@@ -14,10 +14,12 @@ import (
 )
 
 const (
-	cardMaxLive      = 6
-	cardMaxRemoved   = 6
-	cardMaxLeftovers = 3
-	cardLimitMessage = "Home already has 6 cards, the most it can hold. Ask the person which one to remove, or change an existing card with its id."
+	cardMaxLive        = 6
+	cardMaxRemoved     = 6
+	cardMaxLeftovers   = 3
+	cardLimitMessage   = "Home already has 6 cards, the most it can hold. Ask the person which one to remove, or change an existing card with its id."
+	cardChatChangeCard = "card"
+	cardChatChangeData = "saved-data"
 )
 
 // CardStore owns every chat card journal.
@@ -86,18 +88,19 @@ type CardPageRequest struct {
 
 // CardView is one card entry in the viewer's state.
 type CardView struct {
-	ID       string                     `json:"id"`
-	Title    string                     `json:"title,omitempty"`
-	Revision uint64                     `json:"revision"`
-	Card     *CardVersion               `json:"card,omitempty"`
-	CanUndo  bool                       `json:"canUndo"`
-	Pending  *CardPendingState          `json:"pending,omitempty"`
-	Last     *CardOutcome               `json:"last,omitempty"`
-	Removed  bool                       `json:"removed,omitempty"`
-	Page     bool                       `json:"page,omitempty"`
-	Session  string                     `json:"session,omitempty"`
-	Changed  uint64                     `json:"changed,omitempty"`
-	Saved    map[string]json.RawMessage `json:"saved,omitempty"`
+	ID             string                     `json:"id"`
+	Title          string                     `json:"title,omitempty"`
+	Revision       uint64                     `json:"revision"`
+	Card           *CardVersion               `json:"card,omitempty"`
+	CanUndo        bool                       `json:"canUndo"`
+	Pending        *CardPendingState          `json:"pending,omitempty"`
+	Last           *CardOutcome               `json:"last,omitempty"`
+	Removed        bool                       `json:"removed,omitempty"`
+	Page           bool                       `json:"page,omitempty"`
+	Session        string                     `json:"session,omitempty"`
+	Changed        uint64                     `json:"changed,omitempty"`
+	Saved          map[string]json.RawMessage `json:"saved,omitempty"`
+	SavedRevisions map[string]uint64          `json:"savedRevisions,omitempty"`
 }
 
 // CardState is what the author and their agent can see. Top-level fields keep
@@ -216,6 +219,7 @@ func (r *cardRecord) entryView(entry cardEntry) CardView {
 		ID: entryID(entry), Title: entryTitle(entry), Revision: entry.Revision, Card: entry.Current,
 		CanUndo: entry.CanUndo, Last: entry.Last, Removed: entryRemoved(entry),
 		Page: entry.Page, Session: entry.Session, Changed: entry.Changed, Saved: cloneCardSaved(entry.Saved),
+		SavedRevisions: cloneSavedRevisions(entry.SavedRevisions),
 	}
 	if p := entry.Pending; p != nil {
 		pending := &CardPendingState{
@@ -252,27 +256,7 @@ func (r *cardRecord) state() CardState {
 			state.Leftovers = append(state.Leftovers, r.entryView(entry))
 		}
 	}
-	top := -1
-	if r.selected >= 0 && r.selected < len(r.entries) && entryListable(r.entries[r.selected]) {
-		top = r.selected
-	}
-	if top < 0 {
-		for i, entry := range r.entries {
-			if entryListable(entry) {
-				top = i
-				break
-			}
-		}
-	}
-	if top < 0 {
-		for i, entry := range r.entries {
-			if entryLeftover(entry) || entry.Last == nil || entry.Last.Status != CardStatusRemoved {
-				continue
-			}
-			top = i
-			break
-		}
-	}
+	top := r.topEntryIndex()
 	if top >= 0 {
 		view := r.entryView(r.entries[top])
 		state.Revision, state.Card, state.CanUndo = view.Revision, view.Card, view.CanUndo
@@ -492,41 +476,16 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 	if err := s.requireSolo(ctx); err != nil {
 		return CardState{}, err
 	}
-	idx := record.findEntryByID(req.ID)
-	if idx < 0 && req.BaseSelection != 0 && len(record.entries) == 1 {
-		only := record.entries[0]
-		if entryEmpty(only) && only.Revision == req.BaseSelection {
-			idx = 0
-		}
-	}
-	var entry cardEntry
-	reuseDifferentCard := false
-	if idx >= 0 {
-		entry = record.entries[idx]
-		if entryEmpty(entry) {
-			if req.BaseSelection != 0 && req.BaseSelection != entry.Revision {
-				return CardState{}, cardBusyEntry(entry, "the card has changed; list and retry")
-			}
-			reuseDifferentCard = entry.ID != req.ID
-		} else if entry.Revision != req.BaseSelection {
-			return CardState{}, cardBusyEntry(entry, "the card has changed; list and retry")
-		}
-		if entry.Current == nil && countLiveOrWaiting(record.entries) >= cardMaxLive {
-			return CardState{}, cardLimitError()
-		}
-	} else {
-		if req.BaseSelection != 0 {
-			return CardState{}, cardBusy(record, "the card has changed; list and retry")
-		}
-		if countLiveOrWaiting(record.entries) >= cardMaxLive {
-			return CardState{}, cardLimitError()
-		}
-		record.entries = append(record.entries, cardEntry{ID: req.ID})
-		idx = len(record.entries) - 1
+	idx, reuseDifferentCard, err := prepareCardApplyEntry(record, req)
+	if err != nil {
+		return CardState{}, err
 	}
 	if reuseDifferentCard {
 		record.entries[idx].ID = req.ID
 		record.entries[idx].Saved = nil
+		record.entries[idx].SavedRevisions = nil
+		record.entries[idx].DataUndo = nil
+		record.entries[idx].LastChatChange = ""
 	}
 	record.selectEntry(idx)
 	candidate, err := s.drafts.Candidate(author, req.ID, req.Draft, req.Digest)
@@ -535,7 +494,7 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 	}
 	target := CardVersion{
 		DraftID: candidate.ID, DraftRevision: candidate.Revision, Title: candidate.Title, Digest: candidate.Digest,
-		Data: candidate.Data,
+		Data: candidate.Data, Source: candidate.Source,
 	}
 	if err := s.queueApply(record, target); err != nil {
 		return CardState{}, err
@@ -547,6 +506,10 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 		record.sequence++
 		record.changed = record.sequence
 		record.session = author.SessionID
+		record.LastChatChange = cardChatChangeCard
+		record.DataUndo = nil
+	} else if record.LastChatChange == cardChatChangeData {
+		record.LastChatChange = ""
 	}
 	record.remember(req.RequestID, hash)
 	if err := s.save(record); err != nil {
@@ -638,32 +601,26 @@ func (s *CardStore) Rollback(author Author, req CardRollbackRequest) (CardState,
 	if done, err := record.replayed(req.RequestID, hash); done || err != nil {
 		return record.state(), err
 	}
-	if req.ID == "" {
-		matches := 0
-		for _, candidate := range record.entries {
-			if rollbackTargetEntry(candidate, "") {
-				matches++
-			}
-		}
-		if matches > 1 {
-			return CardState{}, draftValidation("card id is required when more than one card matches")
-		}
-	}
-	idx := record.findRollbackEntry(req.ID)
-	if idx < 0 {
-		return CardState{}, ErrDraftNotFound
-	}
-	entry := record.entries[idx]
-	if entry.Revision != req.BaseSelection {
-		return CardState{}, cardBusyEntry(entry, "the card has changed; list and retry")
-	}
-	if entry.Pending != nil {
-		return CardState{}, cardBusyEntry(entry, "another change is waiting; wait for it to finish")
-	}
-	if !entry.CanUndo {
-		return CardState{}, cardBusyEntry(entry, "there is nothing to undo")
+	idx, entry, err := record.rollbackTarget(req)
+	if err != nil {
+		return CardState{}, err
 	}
 	record.selectEntry(idx)
+	if record.prefersDataUndo(author.SessionID) {
+		return CardState{}, &CardDataUndoPreferredError{ID: req.ID}
+	}
+	if err := s.applyCardRollback(record, author, req, entry); err != nil {
+		return CardState{}, err
+	}
+	record.remember(req.RequestID, hash)
+	if err := s.save(record); err != nil {
+		return CardState{}, err
+	}
+	s.notify()
+	return record.state(), nil
+}
+
+func (s *CardStore) applyCardRollback(record *cardRecord, author Author, req CardRollbackRequest, entry cardEntry) error {
 	if record.PageUndo != nil {
 		record.Page, record.CanUndo = record.PageUndo.Page, record.PageUndo.CanUndo
 		record.PageUndo = nil
@@ -672,22 +629,20 @@ func (s *CardStore) Rollback(author Author, req CardRollbackRequest) (CardState,
 			record.sequence++
 			record.changed = record.sequence
 			record.session = author.SessionID
+			record.LastChatChange = cardChatChangeCard
+			record.DataUndo = nil
 		}
-		record.remember(req.RequestID, hash)
-		if err := s.save(record); err != nil {
-			return CardState{}, err
-		}
-		s.notify()
-		return record.state(), nil
+		return nil
 	}
 	if req.RequireRemovalConfirmation && record.Previous == nil {
-		return CardState{}, &CardUndoWouldRemoveError{Title: entryTitle(entry)}
+		return &CardUndoWouldRemoveError{Title: entryTitle(entry)}
 	}
 	if entry.Current == nil && entry.Previous != nil && countLiveOrWaiting(record.entries) >= cardMaxLive {
-		return CardState{}, cardLimitError()
+		return cardLimitError()
 	}
 	if record.Previous == nil {
 		record.Current, record.CanUndo = nil, false
+		record.DataUndo = nil
 		record.Revision++
 		record.Last = &CardOutcome{Operation: uuid.NewString(), Kind: CardKindRollback, Status: CardStatusRemoved}
 		record.flushSelected()
@@ -696,19 +651,14 @@ func (s *CardStore) Rollback(author Author, req CardRollbackRequest) (CardState,
 		record.Pending = s.newPending(CardKindRollback, *record.Previous, record.Revision)
 		record.Last = &CardOutcome{Operation: record.Pending.Operation, Kind: CardKindRollback, Status: CardStatusPending}
 	}
-	if record.selected >= 0 {
-		if author.SessionID != "" {
-			record.sequence++
-			record.changed = record.sequence
-			record.session = author.SessionID
-		}
+	if author.SessionID != "" {
+		record.sequence++
+		record.changed = record.sequence
+		record.session = author.SessionID
+		record.LastChatChange = cardChatChangeCard
+		record.DataUndo = nil
 	}
-	record.remember(req.RequestID, hash)
-	if err := s.save(record); err != nil {
-		return CardState{}, err
-	}
-	s.notify()
-	return record.state(), nil
+	return nil
 }
 
 type cardRemoveTarget struct {
@@ -789,29 +739,9 @@ func (s *CardStore) Remove(author Author, req CardRemoveRequest) (CardState, err
 	if done, err := record.replayed(req.RequestID, hash); done || err != nil {
 		return record.state(), err
 	}
-	if req.ID == "" {
-		matches := 0
-		for _, candidate := range record.entries {
-			if candidate.Current != nil || candidate.Pending != nil {
-				matches++
-			}
-		}
-		if matches > 1 {
-			return CardState{}, draftValidation("card id is required when more than one card matches")
-		}
-	}
-	idx := record.findRemoveEntry(req.ID)
-	if idx < 0 {
-		return CardState{}, ErrDraftNotFound
-	}
-	entry := record.entries[idx]
-	if entry.Revision != req.BaseSelection {
-		return CardState{}, cardBusyEntry(entry, "the card has changed; list and retry")
-	}
-	record.selectEntry(idx)
-	target, ok := findCardRemoveTarget(record, req.ID)
-	if !ok {
-		return CardState{}, ErrDraftNotFound
+	target, err := record.removeTarget(req)
+	if err != nil {
+		return CardState{}, err
 	}
 	wasLive := target.live
 	record.PageUndo = nil
@@ -824,6 +754,7 @@ func (s *CardStore) Remove(author Author, req CardRemoveRequest) (CardState, err
 		}
 	}
 	record.Current, record.Pending = nil, nil
+	record.DataUndo = nil
 	record.Revision++
 	record.Last = &CardOutcome{
 		Operation: uuid.NewString(), Kind: CardKindRemove, Status: CardStatusRemoved,
@@ -832,73 +763,16 @@ func (s *CardStore) Remove(author Author, req CardRemoveRequest) (CardState, err
 		record.sequence++
 		record.changed = record.sequence
 		record.session = author.SessionID
+		record.LastChatChange = cardChatChangeCard
+		record.DataUndo = nil
+	} else if record.LastChatChange == cardChatChangeData {
+		record.LastChatChange = ""
 	}
 	record.flushSelected()
 	if !wasLive && record.Previous == nil {
 		dropEmptyIfMultiple(record)
 	}
 	enforceRemovedLimit(record)
-	record.remember(req.RequestID, hash)
-	if err := s.save(record); err != nil {
-		return CardState{}, err
-	}
-	s.notify()
-	return record.state(), nil
-}
-
-// Page gives one card its own page or removes its page at once. Undo reverses
-// the last page change before an earlier Undo.
-func (s *CardStore) Page(author Author, req CardPageRequest) (CardState, error) {
-	if err := validateDraftAuthor(author); err != nil {
-		return CardState{}, err
-	}
-	if strings.TrimSpace(req.RequestID) == "" {
-		return CardState{}, draftValidation("requestId is required")
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	record, err := s.load(author)
-	if err != nil {
-		return CardState{}, err
-	}
-	hash := draftPayloadHash("page", req.ID, strconv.FormatUint(req.BaseSelection, 10), strconv.FormatBool(req.Page))
-	if done, err := record.replayed(req.RequestID, hash); done || err != nil {
-		return record.state(), err
-	}
-	idx := record.findEntryByID(req.ID)
-	if idx < 0 {
-		return CardState{}, ErrDraftNotFound
-	}
-	entry := record.entries[idx]
-	if entry.Revision != req.BaseSelection {
-		return CardState{}, cardBusyEntry(entry, "the card has changed; list and retry")
-	}
-	if entryRemoved(entry) {
-		return CardState{}, cardBusyEntry(entry, "this card is removed; undo it first")
-	}
-	if req.Page && entryEmpty(entry) {
-		return CardState{}, cardBusyEntry(entry, "a page can only be set on a live card")
-	}
-	if entry.Page == req.Page {
-		return record.state(), nil
-	}
-	record.selectEntry(idx)
-	record.Page = req.Page
-	if record.Current != nil {
-		record.PageUndo = &cardPageUndo{Page: entry.Page, CanUndo: entry.CanUndo}
-		record.CanUndo = true
-	} else {
-		record.PageUndo = nil
-	}
-	record.Revision++
-	if record.Pending != nil {
-		record.Pending.Base = record.Revision
-	}
-	if author.SessionID != "" {
-		record.sequence++
-		record.changed = record.sequence
-		record.session = author.SessionID
-	}
 	record.remember(req.RequestID, hash)
 	if err := s.save(record); err != nil {
 		return CardState{}, err

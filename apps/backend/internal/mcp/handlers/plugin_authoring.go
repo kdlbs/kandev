@@ -60,6 +60,8 @@ type pluginCards interface {
 	Remove(author plugins.Author, req plugins.CardRemoveRequest) (plugins.CardState, error)
 	Page(author plugins.Author, req plugins.CardPageRequest) (plugins.CardState, error)
 	State(viewer plugins.Author) (plugins.CardState, error)
+	ReadData(viewer plugins.Author, id string) (plugins.CardDataResult, error)
+	ChangeData(author plugins.Author, req plugins.CardDataChangeRequest) (plugins.CardDataResult, error)
 }
 
 // SetPluginAuthoring wires the private draft handlers. Both values are
@@ -89,6 +91,110 @@ func (h *Handlers) registerPluginAuthoringHandlers(d mcpActionRegistrar) {
 	d.RegisterFunc(ws.ActionMCPRollbackPlugin, h.handleRollbackPlugin)
 	d.RegisterFunc(ws.ActionMCPRemovePlugin, h.handleRemovePlugin)
 	d.RegisterFunc(ws.ActionMCPSetPluginPage, h.handleSetPagePlugin)
+	d.RegisterFunc(ws.ActionMCPReadPluginCardData, h.handleReadPluginCardData)
+	d.RegisterFunc(ws.ActionMCPChangePluginCardData, h.handleChangePluginCardData)
+}
+
+func (h *Handlers) handleReadPluginCardData(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
+	fields, author, response, err := pluginAuthoringContext(ctx, msg, h.pluginAuthorizer)
+	if response != nil || err != nil {
+		return response, err
+	}
+	if err := pluginAllowFields(fields, "id"); err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	id, err := pluginStringField(fields, "id", true)
+	if err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	result, callErr := h.pluginCards.ReadData(author, id)
+	return h.pluginDataResponse(msg, result, callErr)
+}
+
+func (h *Handlers) handleChangePluginCardData(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
+	fields, author, response, err := pluginAuthoringContext(ctx, msg, h.pluginAuthorizer)
+	if response != nil || err != nil {
+		return response, err
+	}
+	if err := pluginAllowFields(fields, "id", "changes", "undo"); err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	request, err := parsePluginCardDataChange(fields)
+	if err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	result, callErr := h.pluginCards.ChangeData(author, request)
+	return h.pluginDataResponse(msg, result, callErr)
+}
+
+func parsePluginCardDataChange(fields map[string]json.RawMessage) (plugins.CardDataChangeRequest, error) {
+	id, err := pluginStringField(fields, "id", true)
+	if err != nil {
+		return plugins.CardDataChangeRequest{}, err
+	}
+	undo, err := pluginBoolFieldOptional(fields, "undo")
+	if err != nil {
+		return plugins.CardDataChangeRequest{}, err
+	}
+	_, hasUndo := fields["undo"]
+	_, hasChanges := fields["changes"]
+	if hasChanges && hasUndo || !hasChanges && !undo {
+		return plugins.CardDataChangeRequest{}, errors.New("provide either changes or undo:true")
+	}
+	request := plugins.CardDataChangeRequest{ID: id, Undo: undo}
+	if hasChanges {
+		changes, err := parsePluginCardDataChanges(fields["changes"])
+		if err != nil {
+			return plugins.CardDataChangeRequest{}, err
+		}
+		request.Changes = changes
+	}
+	return request, nil
+}
+
+func parsePluginCardDataChanges(raw json.RawMessage) ([]plugins.CardDataChange, error) {
+	var changes []json.RawMessage
+	if json.Unmarshal(raw, &changes) != nil {
+		return nil, errors.New("changes must be an array")
+	}
+	if len(changes) < 1 || len(changes) > 8 {
+		return nil, errors.New("changes must contain 1 to 8 keys")
+	}
+	parsed := make([]plugins.CardDataChange, 0, len(changes))
+	for _, rawChange := range changes {
+		var item map[string]json.RawMessage
+		if json.Unmarshal(rawChange, &item) != nil || item == nil {
+			return nil, errors.New("each change must be an object")
+		}
+		if err := pluginAllowFields(item, "key", "revision", "value"); err != nil {
+			return nil, err
+		}
+		key, err := pluginStringField(item, "key", true)
+		if err != nil {
+			return nil, err
+		}
+		revision, err := pluginRevisionField(item, "revision")
+		if err != nil {
+			return nil, err
+		}
+		value, present := item["value"]
+		if !present || !json.Valid(value) {
+			return nil, errors.New("value must be valid JSON")
+		}
+		parsed = append(parsed, plugins.CardDataChange{Key: key, Revision: revision, Value: value})
+	}
+	return parsed, nil
+}
+
+func (h *Handlers) pluginDataResponse(msg *ws.Message, result plugins.CardDataResult, callErr error) (*ws.Message, error) {
+	if callErr == nil {
+		return ws.NewResponse(msg.ID, msg.Action, result)
+	}
+	var conflict *plugins.CardDataConflictError
+	if errors.As(callErr, &conflict) {
+		return ws.NewResponse(msg.ID, msg.Action, map[string]any{"conflict": true, "values": conflict.Values, "message": conflict.Message})
+	}
+	return h.pluginDraftResponse(msg, nil, callErr)
 }
 
 func (h *Handlers) handleCreatePlugin(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -219,6 +325,7 @@ func pluginCardViewsWithoutSaved(cards []plugins.CardView) []plugins.CardView {
 	views := append([]plugins.CardView(nil), cards...)
 	for i := range views {
 		views[i].Saved = nil
+		views[i].SavedRevisions = nil
 	}
 	return views
 }
@@ -392,6 +499,30 @@ func pluginBoolField(fields map[string]json.RawMessage, name string) (bool, erro
 	return value, nil
 }
 
+func pluginBoolFieldOptional(fields map[string]json.RawMessage, name string) (bool, error) {
+	raw, present := fields[name]
+	if !present {
+		return false, nil
+	}
+	var value bool
+	if json.Unmarshal(raw, &value) != nil {
+		return false, fmt.Errorf("%s must be a boolean", name)
+	}
+	return value, nil
+}
+
+func pluginRevisionField(fields map[string]json.RawMessage, name string) (uint64, error) {
+	value, err := pluginWholeNumberField(fields, name)
+	if err != nil {
+		return 0, err
+	}
+	parsed, parseErr := strconv.ParseUint(value.String(), 10, 64)
+	if parseErr != nil {
+		return 0, fmt.Errorf("%s must be a non-negative integer", name)
+	}
+	return parsed, nil
+}
+
 func pluginAllowFields(fields map[string]json.RawMessage, allowed ...string) error {
 	names := make(map[string]bool, len(allowed))
 	for _, name := range allowed {
@@ -486,6 +617,14 @@ func (h *Handlers) pluginDraftResponse(msg *ws.Message, result any, operationErr
 		return ws.NewResponse(msg.ID, msg.Action, map[string]any{
 			"requiresConfirmation": true,
 			"message":              fmt.Sprintf("This would remove the card %q; ask the user to confirm, then call remove_home_card_kandev.", undoWouldRemove.Title),
+		})
+	}
+	var dataUndoPreferred *plugins.CardDataUndoPreferredError
+	if errors.As(operationErr, &dataUndoPreferred) {
+		return ws.NewResponse(msg.ID, msg.Action, map[string]any{
+			"useDataUndo": true,
+			"message":     "The latest change in this chat is saved card data; call change_home_card_data_kandev with undo:true.",
+			"tool":        "change_home_card_data_kandev", "arguments": map[string]any{"id": dataUndoPreferred.ID, "undo": true},
 		})
 	}
 	switch {

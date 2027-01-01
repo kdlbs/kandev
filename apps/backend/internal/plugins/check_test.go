@@ -547,10 +547,11 @@ func TestRecipeTodoIDsStayUniqueAfterRemoval(t *testing.T) {
 		"type TodoItem = { id: string; text: string; done: boolean }",
 		"type TodoState = { items: TodoItem[]; nextId: number }",
 		`const [text, setText] = useState("")`,
-		"id: String(todo.nextId)",
-		"nextId: todo.nextId + 1",
+		"setTodo((previous) => ({",
+		"id: String(previous.nextId)",
+		"nextId: previous.nextId + 1",
 		"setText(\"\")",
-		"...todo, items: todo.items.filter((item) => item.id !== id)",
+		"items: previous.items.filter((item) => item.id !== id)",
 		"${done} of ${todo.items.length} done",
 		"saved.error",
 	} {
@@ -560,6 +561,9 @@ func TestRecipeTodoIDsStayUniqueAfterRemoval(t *testing.T) {
 	}
 	if strings.Contains(source, "todo.items.length + 1") {
 		t.Fatal("todo ids must not depend on the current item count")
+	}
+	if strings.Count(source, "setTodo((previous) => ({") != 3 || strings.Contains(source, "setTodo({") {
+		t.Fatal("todo list edits must use replayable functional saved-state updates")
 	}
 	for _, forbidden := range []string{"TasksFrame", "useWorkflows", "useCreateTask", "useMoveTask"} {
 		if strings.Contains(source, forbidden) {

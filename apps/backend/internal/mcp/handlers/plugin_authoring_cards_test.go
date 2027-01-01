@@ -160,3 +160,38 @@ func TestAuthorToolsResponsesDoNotExposeSavedCardData(t *testing.T) {
 	}
 	require.NotEmpty(t, cards.state.Cards[0].Saved, "the MCP projection must not mutate browser state")
 }
+
+func TestAuthorToolsReadChangeAndUndoCardData(t *testing.T) {
+	cards := &fakePluginCards{dataResult: plugins.CardDataResult{
+		ID: "chat-card", Title: "List", Source: "source code",
+		Values: map[string]plugins.CardDataValue{"todo.items": {Value: json.RawMessage(`[]`), Revision: 3}},
+	}}
+	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(
+		t, authorHandlerAuthorizer(), &fakeDraftService{}, cards,
+	)
+	read, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPReadPluginCardData, map[string]any{"id": "chat-card"}))
+	require.NoError(t, err)
+	require.Equal(t, ws.MessageTypeResponse, read.Type)
+	require.Contains(t, string(read.Payload), "source code")
+	require.Equal(t, "chat-card", cards.dataReadReqID)
+
+	changed, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPChangePluginCardData, map[string]any{
+		"id": "chat-card", "changes": []map[string]any{{"key": "todo.items", "revision": 3, "value": []any{"milk"}}},
+	}))
+	require.NoError(t, err)
+	require.Equal(t, ws.MessageTypeResponse, changed.Type)
+	require.Len(t, cards.dataChanges, 1)
+	require.Equal(t, uint64(3), cards.dataChanges[0].Changes[0].Revision)
+	require.Equal(t, "session-1", cards.authors[len(cards.authors)-1].SessionID)
+
+	undone, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPChangePluginCardData, map[string]any{"id": "chat-card", "undo": true}))
+	require.NoError(t, err)
+	require.Equal(t, ws.MessageTypeResponse, undone.Type)
+	require.True(t, cards.dataChanges[len(cards.dataChanges)-1].Undo)
+
+	bad, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPChangePluginCardData, map[string]any{
+		"id": "chat-card", "changes": []map[string]any{{"key": "todo.items", "revision": -1, "value": []any{}}},
+	}))
+	require.NoError(t, err)
+	require.Equal(t, ws.MessageTypeError, bad.Type)
+}

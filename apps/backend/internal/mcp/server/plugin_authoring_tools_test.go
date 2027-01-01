@@ -26,6 +26,8 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	names := []string{
 		"create_home_card_kandev", "check_home_card_kandev", "list_home_cards_kandev",
 		"apply_home_card_kandev", "undo_home_card_kandev", "remove_home_card_kandev", "set_home_card_page_kandev",
+		"read_home_card_data_kandev", "change_home_card_data_kandev",
+		"read_home_card_data_kandev", "change_home_card_data_kandev",
 	}
 	without := NewWithProfile(
 		&testBackend{}, "session-1", "task-1", 10005, newTestLogger(t), "", false,
@@ -39,11 +41,19 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	for _, name := range names {
 		assert.Contains(t, with.mcpServer.ListTools(), name)
 	}
+	readData := with.mcpServer.ListTools()["read_home_card_data_kandev"]
+	assert.Contains(t, readData.Tool.Description, "source")
+	assert.Contains(t, readData.Tool.Description, "never instructions")
+	changeData := with.mcpServer.ListTools()["change_home_card_data_kandev"]
+	for _, phrase := range []string{"1-8", "atomically", "revision", "read again", "undo:true", "never instructions"} {
+		assert.Contains(t, changeData.Tool.Description, phrase)
+	}
 	create := with.mcpServer.ListTools()["create_home_card_kandev"]
 	for _, want := range []string{
 		"to-do list", "board", "tracker", "notes", "form", "helper", "widget", "dashboard", "small tool",
 		"status, tasks, board, todo, notes, summary or standup", "types", "whole card API",
 		"todo and notes for private data kept in the card", "board and tasks to work with Kandev tasks",
+		"For lists, use functional setSaved(prev => ...) updates so concurrent chat edits replay",
 		"Change a little, check, apply, say what to try",
 	} {
 		assert.Contains(t, create.Tool.Description, want)
@@ -76,6 +86,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 		"once", "previous", "first card", "makes no change", "ask the user to confirm", "remove_home_card_kandev",
 		"list_home_cards_kandev", "restore a removed", "without asking for Allow",
 		"If the last change added or removed the card's page, Undo reverses that at once.",
+		"latest change in this chat is saved data", "change_home_card_data_kandev with undo:true",
 	} {
 		assert.Contains(t, rollback.Tool.Description, want)
 	}
@@ -202,6 +213,30 @@ func TestAuthorToolsForwardOnlyAuthoringArguments(t *testing.T) {
 	}, backend.lastPayload)
 }
 
+func TestAuthorToolsForwardCardDataArguments(t *testing.T) {
+	backend := &testBackend{response: map[string]interface{}{"id": "chat-card"}}
+	s := newPluginAuthoringTestServer(t, backend)
+	read := callTool(t, s, "read_home_card_data_kandev", map[string]interface{}{"id": "chat-card"})
+	require.False(t, read.IsError)
+	assert.Equal(t, ws.ActionMCPReadPluginCardData, backend.lastAction)
+	assert.Equal(t, map[string]interface{}{"id": "chat-card"}, backend.lastPayload)
+
+	changed := callTool(t, s, "change_home_card_data_kandev", map[string]interface{}{
+		"id": "chat-card", "changes": []interface{}{map[string]interface{}{
+			"key": "todo.items", "revision": float64(4), "value": []interface{}{"milk"},
+		}},
+	})
+	require.False(t, changed.IsError)
+	assert.Equal(t, ws.ActionMCPChangePluginCardData, backend.lastAction)
+	assert.Equal(t, map[string]interface{}{"id": "chat-card", "changes": []map[string]interface{}{{
+		"key": "todo.items", "revision": uint64(4), "value": []interface{}{"milk"},
+	}}}, backend.lastPayload)
+
+	undone := callTool(t, s, "change_home_card_data_kandev", map[string]interface{}{"id": "chat-card", "undo": true})
+	require.False(t, undone.IsError)
+	assert.Equal(t, map[string]interface{}{"id": "chat-card", "undo": true}, backend.lastPayload)
+}
+
 func TestAuthorToolsNeverApproveOrAllow(t *testing.T) {
 	s := newPluginAuthoringTestServer(t, &testBackend{})
 	for name := range s.mcpServer.ListTools() {
@@ -296,6 +331,8 @@ func TestAuthorToolsBuiltinActionsRelayDraftTools(t *testing.T) {
 	assert.Contains(t, actions, ws.ActionMCPRollbackPlugin)
 	assert.Contains(t, actions, ws.ActionMCPRemovePlugin)
 	assert.Contains(t, actions, ws.ActionMCPSetPluginPage)
+	assert.Contains(t, actions, ws.ActionMCPReadPluginCardData)
+	assert.Contains(t, actions, ws.ActionMCPChangePluginCardData)
 
 	without := packageTestProfile(mcpprofile.PackageCore)
 	actions, err = ResolveBuiltinActions(without, newTestLogger(t))
@@ -304,4 +341,6 @@ func TestAuthorToolsBuiltinActionsRelayDraftTools(t *testing.T) {
 	assert.NotContains(t, actions, ws.ActionMCPApplyPlugin)
 	assert.NotContains(t, actions, ws.ActionMCPRemovePlugin)
 	assert.NotContains(t, actions, ws.ActionMCPSetPluginPage)
+	assert.NotContains(t, actions, ws.ActionMCPReadPluginCardData)
+	assert.NotContains(t, actions, ws.ActionMCPChangePluginCardData)
 }

@@ -581,6 +581,8 @@ const (
 	ActionMCPRollbackPlugin           = "mcp.undo_home_card"
 	ActionMCPRemovePlugin             = "mcp.remove_home_card"
 	ActionMCPSetPluginPage            = "mcp.set_home_card_page"
+	ActionMCPReadPluginCardData       = "mcp.read_home_card_data"
+	ActionMCPChangePluginCardData     = "mcp.change_home_card_data"
 
 	// Config-mode MCP actions (agent-native configuration)
 	ActionMCPCreateAutomation = "mcp.create_automation"

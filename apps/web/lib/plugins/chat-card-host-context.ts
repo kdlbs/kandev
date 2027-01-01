@@ -8,7 +8,13 @@ type CardLoad = { digest: string; data?: string };
 
 type ContextHost = {
   subscribeSaved(listener: () => void): () => void;
-  applySavedValue(session: Session, cardId: string, key: string, value: unknown): void;
+  applySavedValue(
+    session: Session,
+    cardId: string,
+    key: string,
+    value: unknown,
+    revision: number,
+  ): void;
 };
 
 const writersBySession = new WeakMap<Session, Map<string, SavedWriteQueue>>();
@@ -24,7 +30,7 @@ function abilities(data: string | undefined): Set<string> {
 function savedWriter(
   session: Session,
   cardId: string,
-  workspaceId: string,
+  load: CardLoad,
   isLive: () => boolean,
   host: ContextHost,
 ): SavedWriteQueue {
@@ -33,13 +39,23 @@ function savedWriter(
     writers = new Map();
     writersBySession.set(session, writers);
   }
-  let writer = writers.get(cardId);
+  const writerKey = `${cardId}\u0000${load.digest}`;
+  let writer = writers.get(writerKey);
   if (writer) return writer;
   writer = createSavedWriteQueue(async (key, value, options) => {
-    await postCardData(workspaceId, cardId, key, value, options?.signal);
-    if (isLive()) host.applySavedValue(session, cardId, key, value);
+    const result = await postCardData({
+      workspaceId: session.workspaceId,
+      id: cardId,
+      key,
+      digest: load.digest,
+      value,
+      baseRevision: options.baseRevision,
+      signal: options.signal,
+    });
+    if (isLive()) host.applySavedValue(session, cardId, key, result.value, result.revision);
+    return result;
   });
-  writers.set(cardId, writer);
+  writers.set(writerKey, writer);
   return writer;
 }
 
@@ -47,8 +63,13 @@ export function flushChatCardSavedWrites(
   session: Session,
   cardId: string,
 ): Promise<void> | undefined {
-  const writer = writersBySession.get(session)?.get(cardId);
-  return writer && !writer.isIdle() ? writer.flush() : undefined;
+  const writers = writersBySession.get(session);
+  if (!writers) return undefined;
+  const cardWriters = [...writers.entries()]
+    .filter(([key]) => key.startsWith(`${cardId}\u0000`))
+    .map(([, writer]) => writer);
+  if (cardWriters.every((writer) => writer.isIdle())) return undefined;
+  return Promise.all(cardWriters.map((writer) => writer.flush())).then(() => undefined);
 }
 
 export function buildChatCardHostContext(
@@ -75,14 +96,15 @@ export function buildChatCardHostContext(
       if (session.state === null) return JSON.stringify([false, false]);
       const saved = cardEntry(session, cardId)?.saved;
       const hasValue = saved ? Object.prototype.hasOwnProperty.call(saved, key) : false;
-      return JSON.stringify([true, hasValue, hasValue ? saved?.[key] : null]);
+      const revision = cardEntry(session, cardId)?.savedRevisions?.[key] ?? 0;
+      return JSON.stringify([true, hasValue, hasValue ? saved?.[key] : null, revision]);
     },
     subscribeSaved: host.subscribeSaved,
-    writeSaved: (key, value) => {
+    writeSaved: (key, value, options) => {
       if (!isLive()) return Promise.reject(new Error("Card is not live"));
-      return savedWriter(session, cardId, session.workspaceId, isLive, host)(key, value);
+      return savedWriter(session, cardId, load, isLive, host)(key, value, options);
     },
     flushSaved: (key, options) =>
-      savedWriter(session, cardId, session.workspaceId, isLive, host).flush(key, options),
+      savedWriter(session, cardId, load, isLive, host).flush(key, options),
   };
 }

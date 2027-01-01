@@ -148,6 +148,9 @@ func (s *CardStore) Confirm(ctx context.Context, viewer Author, session, operati
 		return CardState{}, err
 	}
 	target := p.Target
+	if record.Current == nil || record.Current.Digest != target.Digest {
+		record.DataUndo = nil
+	}
 	outcome := &CardOutcome{Operation: operation, Kind: p.Kind, Status: CardStatusApplied}
 	if p.Kind == CardKindApply {
 		record.Previous, record.CanUndo = record.Current, true

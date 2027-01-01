@@ -95,6 +95,10 @@ type fakePluginCards struct {
 	removeErr     error
 	pageErr       error
 	stateErr      error
+	dataReadReqID string
+	dataChanges   []plugins.CardDataChangeRequest
+	dataResult    plugins.CardDataResult
+	dataErr       error
 }
 
 func (f *fakePluginCards) Apply(_ context.Context, author plugins.Author, req plugins.CardApplyRequest) (plugins.CardState, error) {
@@ -126,6 +130,18 @@ func (f *fakePluginCards) State(viewer plugins.Author) (plugins.CardState, error
 	return f.state, f.stateErr
 }
 
+func (f *fakePluginCards) ReadData(viewer plugins.Author, id string) (plugins.CardDataResult, error) {
+	f.authors = append(f.authors, viewer)
+	f.dataReadReqID = id
+	return f.dataResult, f.dataErr
+}
+
+func (f *fakePluginCards) ChangeData(author plugins.Author, req plugins.CardDataChangeRequest) (plugins.CardDataResult, error) {
+	f.authors = append(f.authors, author)
+	f.dataChanges = append(f.dataChanges, req)
+	return f.dataResult, f.dataErr
+}
+
 func newPluginAuthoringHandlersWithCardsForTest(
 	t *testing.T, authorizer pluginAuthorizer, drafts plugins.DraftService, cards pluginCards,
 ) (*Handlers, *ws.Dispatcher) {
@@ -145,6 +161,7 @@ func TestAuthorToolsHandlersAbsentWithoutWiring(t *testing.T) {
 	for _, action := range []string{
 		ws.ActionMCPCreatePlugin, ws.ActionMCPCheckPlugin, ws.ActionMCPListPlugins,
 		ws.ActionMCPApplyPlugin, ws.ActionMCPRollbackPlugin, ws.ActionMCPRemovePlugin, ws.ActionMCPSetPluginPage,
+		ws.ActionMCPReadPluginCardData, ws.ActionMCPChangePluginCardData,
 	} {
 		require.False(t, dispatcher.HasHandler(action))
 	}
@@ -160,6 +177,8 @@ func TestAuthorToolsHandlersAbsentWithoutWiring(t *testing.T) {
 	require.False(t, withoutCards.HasHandler(ws.ActionMCPRollbackPlugin))
 	require.False(t, withoutCards.HasHandler(ws.ActionMCPRemovePlugin))
 	require.False(t, withoutCards.HasHandler(ws.ActionMCPSetPluginPage))
+	require.False(t, withoutCards.HasHandler(ws.ActionMCPReadPluginCardData))
+	require.False(t, withoutCards.HasHandler(ws.ActionMCPChangePluginCardData))
 	_, withCards := newPluginAuthoringHandlersWithCardsForTest(
 		t, authorHandlerAuthorizer(), &fakeDraftService{}, &fakePluginCards{},
 	)
@@ -167,6 +186,8 @@ func TestAuthorToolsHandlersAbsentWithoutWiring(t *testing.T) {
 	require.True(t, withCards.HasHandler(ws.ActionMCPRollbackPlugin))
 	require.True(t, withCards.HasHandler(ws.ActionMCPRemovePlugin))
 	require.True(t, withCards.HasHandler(ws.ActionMCPSetPluginPage))
+	require.True(t, withCards.HasHandler(ws.ActionMCPReadPluginCardData))
+	require.True(t, withCards.HasHandler(ws.ActionMCPChangePluginCardData))
 }
 
 func TestAuthorToolsHandlersNeverApproveOrAllow(t *testing.T) {

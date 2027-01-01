@@ -117,6 +117,7 @@ type SaveState = {
   readonly error: string;
 };
 
+/** Use functional updates for lists so edits replay on fresh data after a conflict. */
 declare function useSaved<T>(
   key: string,
   initial: T,

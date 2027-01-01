@@ -8,7 +8,14 @@ const { postCardData } = vi.hoisted(() => ({ postCardData: vi.fn() }));
 vi.mock("./chat-card-api", () => ({ postCardData }));
 
 beforeEach(() => {
-  postCardData.mockReset().mockResolvedValue(undefined);
+  postCardData
+    .mockReset()
+    .mockImplementation(
+      async ({ value, baseRevision }: { value: unknown; baseRevision: number }) => ({
+        value,
+        revision: baseRevision + 1,
+      }),
+    );
 });
 
 describe("chat card host context", () => {
@@ -91,13 +98,15 @@ describe("chat card host context", () => {
     await Promise.all([first, second, latest]);
 
     expect(postCardData).toHaveBeenCalledTimes(1);
-    expect(postCardData).toHaveBeenCalledWith(
-      "workspace-1",
-      "card-1",
-      savedKey,
-      finalNote,
-      expect.any(AbortSignal),
-    );
-    expect(applySavedValue).toHaveBeenCalledWith(session, "card-1", savedKey, finalNote);
+    expect(postCardData).toHaveBeenCalledWith({
+      workspaceId: "workspace-1",
+      id: "card-1",
+      key: savedKey,
+      digest: "digest-1",
+      value: finalNote,
+      baseRevision: 0,
+      signal: expect.any(AbortSignal),
+    });
+    expect(applySavedValue).toHaveBeenCalledWith(session, "card-1", savedKey, finalNote, 1);
   });
 });
