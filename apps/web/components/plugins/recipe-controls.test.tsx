@@ -35,6 +35,8 @@ describe("recipe controls", () => {
     fireEvent.change(screen.getByLabelText("Count"), { target: { value: "3" } });
     const dateInput = screen.getByLabelText("Due date") as HTMLInputElement;
     expect(dateInput.type).toBe("date");
+    expect(dateInput.className).toContain("dark:[color-scheme:dark]");
+    expect(dateInput.parentElement?.className).toContain("min-w-36");
     fireEvent.change(dateInput, { target: { value: "2027-04-01" } });
 
     expect(onTextChange).toHaveBeenCalledWith("Updated");
@@ -93,6 +95,7 @@ describe("recipe controls", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(container.querySelector("form")?.getAttribute(LAYOUT_ATTR)).toBe("inline");
     expect(container.querySelector("form")?.className).toContain("flex-row");
+    expect(container.querySelector("form")?.className).toContain("flex-wrap");
   });
 });
 
