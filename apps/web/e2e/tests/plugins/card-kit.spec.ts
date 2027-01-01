@@ -1,3 +1,4 @@
+import { WORKBENCH_ENV } from "../../helpers/workbench-mode";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -87,6 +88,7 @@ function requiredState(): CardKitState {
 async function newBrowserState(browser: Browser, backend: BackendContext): Promise<CardKitState> {
   await backend.restart({
     KANDEV_FEATURES_AUTH: "true",
+    ...WORKBENCH_ENV,
     KANDEV_DATABASE_PATH: path.join(backend.tmpDir, "card-kit-browser.db"),
   });
   const desktopContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });

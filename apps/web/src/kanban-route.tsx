@@ -316,9 +316,16 @@ export function KanbanRoute({
   const redirectHref = useKanbanWorkspaceMismatchRedirect(route);
   const ready = useKanbanRouteBootstrap(route, redirectHref !== null);
   const activeWorkspaceId = useAppStore((state) => state.workspaces.activeId);
+  const workbenchEnabled = useFeature("workbench");
 
   if (redirectHref || !ready) return <>{fallback}</>;
-  if (!activeWorkspaceId && !route.workspaceId && !route.taskId && !route.sessionId) {
+  if (
+    workbenchEnabled &&
+    !activeWorkspaceId &&
+    !route.workspaceId &&
+    !route.taskId &&
+    !route.sessionId
+  ) {
     return <WorkspaceHomeWithoutWorkspace />;
   }
 

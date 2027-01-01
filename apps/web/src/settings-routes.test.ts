@@ -573,18 +573,20 @@ describe("settings breadcrumb coverage", () => {
 
   it("publishes the Office app index and hides it when the Office feature is off", () => {
     const officePath = "/settings/apps/office";
-    const officeRoute = renderSettingsRoute(officePath);
+    const officeRoute = renderSettingsRoute(officePath, true, true);
     if (!isValidElement<{ app: { id: string } }>(officeRoute)) {
       throw new Error("Missing Office app settings page");
     }
     expect(officeRoute.type).toBe(WorkspaceAppSettingsPage);
     expect(officeRoute.props.app.id).toBe("office");
-    const disabledRoute = renderSettingsRoute(officePath, false);
+    const disabledRoute = renderSettingsRoute(officePath, false, true);
     const unknownRoute = renderSettingsRoute("/settings/unknown");
     if (!isValidElement(disabledRoute) || !isValidElement(unknownRoute)) {
       throw new Error("Missing Settings fallback");
     }
     expect(disabledRoute.type).toBe(unknownRoute.type);
+    const featureOffRoute = renderSettingsRoute(officePath) as ReactElement<{ to: string }>;
+    expect(featureOffRoute.props.to).toBe(DEFAULT_SETTINGS_PATH);
     const title = resolveSettingsBreadcrumbs(officePath, echoKey, noRecords);
     expect(title.title).toBe("sidebar:office");
     expect(title.titleFromUrlSegment).toBe(false);

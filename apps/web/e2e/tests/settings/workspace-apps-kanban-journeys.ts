@@ -1,3 +1,4 @@
+import { useWorkbenchMode } from "../../helpers/workbench-mode";
 import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import type { Route } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
@@ -56,6 +57,7 @@ async function rewriteBootPayload(route: Route, modify: (payload: ListingBootPay
 }
 
 export function workspaceAppsKanbanJourneys(mobile: boolean) {
+  useWorkbenchMode(test);
   test.afterEach(async ({ testPage, seedData }) => {
     await setKanban(testPage, seedData.workspaceId, true);
   });

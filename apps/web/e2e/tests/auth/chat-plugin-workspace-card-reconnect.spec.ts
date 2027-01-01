@@ -1,3 +1,4 @@
+import { WORKBENCH_ENV } from "../../helpers/workbench-mode";
 import path from "node:path";
 import { expect } from "@playwright/test";
 import { backendFixture as test } from "../../fixtures/backend";
@@ -23,6 +24,7 @@ test.describe.serial("chat card workspace reconnect", () => {
   test.beforeAll(async ({ backend }) => {
     await backend.restart({
       KANDEV_FEATURES_AUTH: "true",
+      ...WORKBENCH_ENV,
       KANDEV_DATABASE_PATH: path.join(backend.tmpDir, "chat-card-workspace-reconnect.db"),
     });
   });

@@ -685,12 +685,22 @@ describe("SettingsTree plugin inventory", () => {
 });
 
 describe("Apps settings navigation", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    featuresOn.delete("workbench");
+  });
+  it("has no Apps group while the feature is off", () => {
+    state.workspaces.items = [{ id: MAIN_WORKSPACE_ID, name: MAIN_WORKSPACE_NAME }];
+    setMenuMode("flat");
+    render(<SettingsTree pathname="/settings" />);
+    expect(screen.queryByTestId("settings-section-apps")).toBeNull();
+  });
   it("shows one Apps row for Kanban in another readable workspace and hides the empty group", () => {
     state.workspaces.activeId = MAIN_WORKSPACE_ID;
     state.workspaces.items = [{ id: MAIN_WORKSPACE_ID, name: MAIN_WORKSPACE_NAME }];
     setMenuMode("flat");
     state.workspaces.items[0].app_preferences = { enabled: { kanban: false } };
+    featuresOn.add("workbench");
     const { rerender } = render(<SettingsTree pathname="/settings" />);
     expect(screen.queryByTestId("settings-section-apps")).toBeNull();
     state.workspaces.items.push({ id: "another-workspace", name: "Another workspace" });

@@ -192,3 +192,25 @@ func TestWorkspaceAppsOfficeSwitchStampsResume(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, again.AppPreferences.OfficeApp().ResumedAt.Equal(resumed))
 }
+
+func TestWorkspaceAppsDisabledRefusesSwitchesOnly(t *testing.T) {
+	f := settingsServices(t)[0]
+	f.service.SetWorkspaceAppsEnabled(false)
+	ctx := ctxAs("settings-owner")
+	before, err := f.gate.GetWorkspace(ctx, "settings-row")
+	require.NoError(t, err)
+	_, err = f.service.UpdateWorkspace(ctx, before.ID, &UpdateWorkspaceRequest{
+		ExpectedUpdatedAt: &before.UpdatedAt,
+		AppPreferences: &models.WorkspaceAppPreferencesPatch{
+			Enabled: map[string]*bool{models.KanbanAppID: settingsPointer(false)},
+		},
+	})
+	require.ErrorIs(t, err, ErrWorkspaceAppPreferencesInvalid)
+	after, err := f.gate.GetWorkspace(ctx, before.ID)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+	_, err = f.service.UpdateWorkspace(ctx, before.ID, &UpdateWorkspaceRequest{
+		Description: settingsPointer("Still editable"),
+	})
+	require.NoError(t, err)
+}

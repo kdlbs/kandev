@@ -35,7 +35,7 @@ import { WorkspaceAppSettingsPage } from "@/components/settings/workspace-app-se
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { WORKSPACE_SETTINGS_APPS } from "@/lib/navigation/workspace-apps";
 import { LegacyExecutorSettingsRoute } from "@/components/settings/legacy-executor-settings-route";
-import { readLastSettingsPath } from "@/lib/settings/last-settings-page";
+import { DEFAULT_SETTINGS_PATH, readLastSettingsPath } from "@/lib/settings/last-settings-page";
 import {
   SettingsRedirect,
   SettingsRouteFallback,
@@ -269,13 +269,14 @@ export function SettingsRoutes({ pathname }: { pathname: string }) {
   // (async bundle load) re-resolves without requiring a navigation.
   usePluginRegistry();
   const officeEnabled = useFeature("office");
+  const workbenchEnabled = useFeature("workbench");
 
   useRememberSettingsPath(normalizedPathname, SETTINGS_ROUTE_PATHS);
 
   return (
     <SettingsRouteBootstrap pathname={normalizedPathname}>
       <SettingsLayoutClient>
-        {renderSettingsRoute(normalizedPathname, officeEnabled)}
+        {renderSettingsRoute(normalizedPathname, officeEnabled, workbenchEnabled)}
       </SettingsLayoutClient>
     </SettingsRouteBootstrap>
   );
@@ -285,10 +286,16 @@ export function settingsRouteKey(pathname: string): string {
   return normalizeSettingsPath(pathname);
 }
 
-export function renderSettingsRoute(pathname: string, officeEnabled = true) {
+export function renderSettingsRoute(
+  pathname: string,
+  officeEnabled = true,
+  workbenchEnabled = false,
+) {
   const app = WORKSPACE_SETTINGS_APPS.find(
     (item) => item.settingsHref === pathname && (item.id !== "office" || officeEnabled),
   );
+  // A remembered app page can outlive the feature being switched off.
+  if (app && !workbenchEnabled) return <SettingsRedirect to={DEFAULT_SETTINGS_PATH} />;
   if (app) return <WorkspaceAppSettingsPage app={app} />;
   const dynamicRoute = renderDynamicSettingsRoute(pathname);
   if (dynamicRoute) return dynamicRoute;

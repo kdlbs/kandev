@@ -18,6 +18,7 @@ export function useSettingsDiscovery() {
   const isAdmin = useIsAdmin();
   const showSSHConnections = sshEnabled && isAdmin;
   const officeEnabled = useFeature("office");
+  const workbenchEnabled = useFeature("workbench");
   const authMode = useAppStore((state) => state.auth.mode);
   const role = useAppStore((state) => state.auth.user?.role);
   const workspaces = useAppStore((state) => state.workspaces.items);
@@ -46,6 +47,7 @@ export function useSettingsDiscovery() {
         coordinatorEnabled,
         showSSHConnections,
         officeEnabled,
+        workbenchEnabled,
         workspaces,
         agents,
         executors,
@@ -56,6 +58,7 @@ export function useSettingsDiscovery() {
       canManageExecutorPolicy,
       coordinatorEnabled,
       officeEnabled,
+      workbenchEnabled,
       executors,
       plugins,
       showAccount,

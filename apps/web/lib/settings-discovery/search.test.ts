@@ -104,6 +104,7 @@ it("finds Kanban and its canonical links only across readable enabled workspaces
         return key;
       },
       workspaces,
+      workbenchEnabled: true,
       agents: [],
       executors: [],
       showAccount: false,

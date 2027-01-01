@@ -5371,7 +5371,8 @@ plugin template's opt-in `recipes/file-viewer` example for read/disposal wiring.
 
 ### Kandev Home card pages
 
-Kandev's experimental Home cards from chat are built into the host. A live card
+Kandev's experimental Home cards from chat are built into the host and off by
+default (`features.workbench`). A live card
 can be opened as a page while it stays on Home, and Kandev adds that page to the
 existing plugin sidebar group. These pages are not plugin page registrations;
 plugins do not need to call `registerNavItem` for them.

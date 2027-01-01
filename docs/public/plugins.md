@@ -101,7 +101,12 @@ Full-bleed routes that opt out of host topbar chrome own their Status trigger.
 
 ## Home cards from chat
 
-This feature is experimental. You can ask a Home chat for a private to-do list
+This feature is experimental and off by default. An administrator turns on
+**Workspace apps and Home cards** under **Settings > System > Feature Toggles**
+and restarts Kandev. Cards appear on the Home page of a workspace with Kanban
+switched off in its settings, and only chats in such a workspace can build them.
+
+You can ask a Home chat for a private to-do list
 or notes saved in the card, without creating Kandev tasks; a board that reads,
 adds, and moves Kandev tasks; or a summary of task counts by workflow step and
 in total. The agent writes the card, Kandev checks it and returns errors to the

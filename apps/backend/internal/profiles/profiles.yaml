@@ -42,6 +42,14 @@ features:
     dev:  "false"
     e2e:  "false"
 
+  # Workspace apps and Home cards built in chat. Off everywhere, so the
+  # normal browser suite tests the screens that ship. Specs for these
+  # features turn it on for themselves.
+  KANDEV_FEATURES_WORKBENCH:
+    prod: "false"
+    dev:  "false"
+    e2e:  "false"
+
   KANDEV_FEATURES_SSH_CONNECTION_MANAGER:
     prod: "true"
     dev: "true"

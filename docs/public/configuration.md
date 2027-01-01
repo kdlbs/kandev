@@ -679,6 +679,7 @@ Debug and the Coordinator level:
 | `features.needsYouInbox`         | `KANDEV_FEATURES_NEEDS_YOU_INBOX`         | on                 | Inbox for clarification questions and failed tasks in the active workspace. The Failed tab shows a bounded list with its own count. |
 | `features.agentSurvival`         | `KANDEV_FEATURES_AGENT_SURVIVAL`          | off                | Experimental. Lets the `agentctl` control server and its running agents outlive a backend restart or upgrade, for the `local_pc` and worktree executors only. The restarted backend takes the surviving server over and reconnects to the sessions still running on it. **Unavailable on Windows**, where surviving the backend means giving up the Job Object that guarantees agent processes are cleaned up. |
 | `features.workspaceCollaboration` | `KANDEV_FEATURES_WORKSPACE_COLLABORATION` | off | Experimental. Narrows verified conversation callers by workspace and independent read, report, prompt, and control grants, intersecting native permissions. Off in `prod`, `dev`, and `e2e`; restart required. With the flag off, native APIs keep their existing behavior and saved grants are retained. |
+| `features.workbench` | `KANDEV_FEATURES_WORKBENCH` | off | Experimental. Adds the Kanban and Office switches to workspace settings, and lets an agent chat build cards for the Home page of a workspace with Kanban off. Off in `prod`, `dev`, and `e2e`; restart required. With the flag off, Kanban and Office stay on in every workspace, and saved cards and switches are kept but not used. |
 | `debug.devMode`                  | `KANDEV_DEBUG_DEV_MODE`                   | off                | High-risk diagnostic endpoints and ACP frame logging.                                                                                                                                                                                                                                                                                                                                                          |
 
 The `KANDEV_FEATURES_*` values have no canonical YAML keys. They are selected
@@ -911,6 +912,7 @@ no public YAML key:
   `KANDEV_FEATURES_MULTI_TENANCY`,
   `KANDEV_FEATURES_NEEDS_YOU_INBOX`,
   `KANDEV_FEATURES_WORKSPACE_COLLABORATION`,
+  `KANDEV_FEATURES_WORKBENCH`,
   `KANDEV_FEATURES_SSH_CONNECTION_MANAGER`,
   `KANDEV_FEATURES_CANVASES`,
   `KANDEV_DEBUG_AGENT_MESSAGES`, `KANDEV_DEBUG_ACP_MAX_FILES`,

@@ -192,11 +192,14 @@ export function SettingsTree({
   const authEnabled = useFeature("auth");
   const officeEnabled = useFeature("office");
   const workspaces = useAppStore((s) => s.workspaces.items);
-  const apps = enabledWorkspaceAppSettings(workspaces, officeEnabled).map(({ app }) => ({
-    href: app.settingsHref,
-    labelKey: app.labelKey,
-    icon: app.icon,
-  }));
+  const workbenchEnabled = useFeature("workbench");
+  const apps = workbenchEnabled
+    ? enabledWorkspaceAppSettings(workspaces, officeEnabled).map(({ app }) => ({
+        href: app.settingsHref,
+        labelKey: app.labelKey,
+        icon: app.icon,
+      }))
+    : [];
   const multiTenancyEnabled = useFeature("multiTenancy");
   const authMode = useAppStore((s) => s.auth.mode);
   const isAdmin = useIsAdmin();

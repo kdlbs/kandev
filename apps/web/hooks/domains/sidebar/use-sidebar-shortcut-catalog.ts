@@ -108,10 +108,10 @@ export function useSidebarShortcutCatalog({ active = true }: { active?: boolean 
   const workspaceId = useAppStore((state) => state.workspaces.activeId) ?? undefined;
   const account = useAppStore((state) => state.auth.user?.id ?? "");
   const chatCardSnapshot = useChatCard();
-  const chatCardPagesLoading = isChatCardPageNavLoading(chatCardSnapshot, {
-    account,
-    workspaceId: workspaceId ?? null,
-  });
+  const workbenchEnabled = useFeature("workbench");
+  const chatCardPagesLoading =
+    workbenchEnabled &&
+    isChatCardPageNavLoading(chatCardSnapshot, { account, workspaceId: workspaceId ?? null });
   const automationStoreItems = useAppStore((state) => state.automations.items);
   const canvasesEnabled = useFeature("canvases");
   const staticDestinations = useStaticDestinations("sidebar", ["primary", "plugins", "insights"]);

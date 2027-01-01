@@ -24,6 +24,7 @@ type Repository struct {
 	db                      *sqlx.DB // writer
 	ro                      *sqlx.DB // reader (read-only pool)
 	ownsDB                  bool
+	workspaceAppsIgnored    bool
 	log                     *logger.Logger
 	usageHistoryRetainer    usagehistory.Retainer
 	usageHistoryLifecycle   usagehistory.Lifecycle

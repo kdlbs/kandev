@@ -348,7 +348,7 @@ describe("Home startup fallback", () => {
 
   it("settles an empty workspace list without sending onboarding to Threads", async () => {
     mocks.listWorkspaces.mockResolvedValue({ workspaces: [], total: 0 });
-    render(<Subject />);
+    render(<Subject initialState={{ features: { ...defaultState.features, workbench: true } }} />);
     await waitFor(() => expect(store.getState().userSettings.loaded).toBe(true));
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByRole("link").getAttribute("href")).toBe("/settings/workspaces?new=1");

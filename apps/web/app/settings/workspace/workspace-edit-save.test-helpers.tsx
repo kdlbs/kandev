@@ -13,6 +13,7 @@ import {
   useSettingsSaveCoordinator,
 } from "@/components/settings/settings-save-provider";
 import { clearNavigationBlockerForTests } from "@/lib/routing/navigation-guard";
+import { defaultFeatureFlags } from "@/lib/state/slices/features/types";
 import type { WorkspaceState } from "@/lib/state/store";
 import type { AuthSliceState } from "@/lib/state/slices/auth/types";
 import type { WorkspacePayload } from "@/lib/types/backend";
@@ -159,6 +160,7 @@ export async function mountWorkspace(
     <StateProvider
       initialState={{
         ...(auth ? { auth } : {}),
+        features: { ...defaultFeatureFlags, workbench: true },
         workspaces: {
           items: [workspace(TARGET_ID, overrides), workspace(OTHER_ID)],
           activeId: TARGET_ID,

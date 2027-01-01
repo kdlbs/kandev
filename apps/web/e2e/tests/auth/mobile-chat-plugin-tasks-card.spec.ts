@@ -1,3 +1,4 @@
+import { WORKBENCH_ENV } from "../../helpers/workbench-mode";
 import path from "node:path";
 import { devices, expect } from "@playwright/test";
 import { backendFixture as test } from "../../fixtures/backend";
@@ -30,6 +31,7 @@ test.describe.serial("tasks chat card solo phone", () => {
   test.beforeAll(async ({ backend }) => {
     await backend.restart({
       KANDEV_FEATURES_AUTH: "true",
+      ...WORKBENCH_ENV,
       KANDEV_DATABASE_PATH: path.join(backend.tmpDir, "chat-plugin-tasks-mobile.db"),
     });
   });

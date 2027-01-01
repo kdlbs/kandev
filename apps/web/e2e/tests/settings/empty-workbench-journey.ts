@@ -1,3 +1,4 @@
+import { WORKBENCH_ENV } from "../../helpers/workbench-mode";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
@@ -347,6 +348,7 @@ export function emptyWorkbenchJourney(mobile: boolean) {
         `empty-start-${mobile ? "phone" : "desktop"}.db`,
       ),
       KANDEV_FEATURES_AUTH: "true",
+      ...WORKBENCH_ENV,
     });
   });
 

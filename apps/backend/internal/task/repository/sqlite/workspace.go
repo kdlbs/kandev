@@ -141,7 +141,7 @@ func (r *Repository) scanWorkspaceRow(scanner workspaceScanner) (*models.Workspa
 	if err != nil {
 		return nil, err
 	}
-	if appPreferences.Valid {
+	if appPreferences.Valid && !r.workspaceAppsIgnored {
 		workspace.AppPreferences = decodeWorkspaceAppPreferences(appPreferences.String)
 		if workspace.AppPreferences == nil && r.log != nil {
 			r.log.Warn("invalid stored workspace app preferences", zap.String("workspace_id", workspace.ID))

@@ -1,3 +1,4 @@
+import { WORKBENCH_ENV } from "../../helpers/workbench-mode";
 import crypto from "node:crypto";
 import path from "node:path";
 import { expect } from "@playwright/test";
@@ -75,6 +76,7 @@ test.describe.serial("chat card page desktop", () => {
   test.beforeAll(async ({ backend }) => {
     await backend.restart({
       KANDEV_FEATURES_AUTH: "true",
+      ...WORKBENCH_ENV,
       KANDEV_FEATURES_CANVASES: "true",
       KANDEV_DATABASE_PATH: path.join(
         backend.tmpDir,

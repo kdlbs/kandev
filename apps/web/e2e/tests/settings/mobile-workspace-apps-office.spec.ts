@@ -1,3 +1,4 @@
+import { useWorkbenchMode } from "../../helpers/workbench-mode";
 import { test, expect } from "../../fixtures/office-fixture";
 import {
   APPS_OFFICE_PATH,
@@ -20,6 +21,8 @@ import {
 } from "./workspace-apps-office-helpers";
 
 const SCREENSHOT_ENABLED = Boolean(process.env.OFFICE_SCREENSHOT_DIR);
+
+useWorkbenchMode(test);
 
 test.afterEach(async ({ testPage, officeSeed }) => {
   await setOffice(testPage, officeSeed.workspaceId, true);

@@ -183,6 +183,7 @@ type SpaRouteOptions = {
   canvasesEnabled?: boolean;
   needsYouInboxEnabled?: boolean;
   coordinatorEnabled?: boolean;
+  workbenchEnabled?: boolean;
 };
 
 export function resolveSpaRoute(
@@ -200,7 +201,7 @@ export function resolveSpaRoute(
     resolveRunsRoute(normalized, searchParams) ??
     resolveTopLevelRoute(normalized, searchParams) ??
     resolveCanvasRoute(normalized, options.canvasesEnabled === true) ??
-    resolveChatCardPageRoute(normalized) ??
+    resolveChatCardPageRoute(normalized, options.workbenchEnabled === true) ??
     resolveNeedsYouInboxRoute(normalized, options.needsYouInboxEnabled === true) ??
     resolveCoordinatorRoute(normalized, options.coordinatorEnabled === true) ??
     resolveNestedRoute(normalized) ??
@@ -209,7 +210,8 @@ export function resolveSpaRoute(
   );
 }
 
-function resolveChatCardPageRoute(normalized: string): SpaRoute | null {
+function resolveChatCardPageRoute(normalized: string, workbenchEnabled: boolean): SpaRoute | null {
+  if (!workbenchEnabled) return null;
   const match = normalized.match(/^\/pages\/([^/]+)$/);
   if (!match) return null;
   const id = safeDecodePathSegment(match[1]);
@@ -356,10 +358,12 @@ export function useResolvedSpaRoute(): SpaRoute {
   const canvasesEnabled = useFeature("canvases");
   const needsYouInboxEnabled = useFeature("needsYouInbox");
   const coordinatorEnabled = useFeature("coordinator");
+  const workbenchEnabled = useFeature("workbench");
   return resolveSpaRoute(pathname, searchParams, {
     canvasesEnabled,
     needsYouInboxEnabled,
     coordinatorEnabled,
+    workbenchEnabled,
   });
 }
 

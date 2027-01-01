@@ -1,3 +1,4 @@
+import { useWorkbenchMode } from "../../helpers/workbench-mode";
 import type { ApiClient } from "../../helpers/api-client";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
@@ -359,62 +360,9 @@ function registerHomeConnect() {
 }
 
 export function workspaceAppsHomeJourneys(mobile: boolean) {
+  useWorkbenchMode(test);
   test.afterEach(async ({ testPage, seedData }) => {
     await setKanban(testPage, seedData.workspaceId, true);
-  });
-  test("profile picker keeps a long name pill inside its row", async ({
-    testPage,
-    apiClient,
-    seedData,
-  }) => {
-    const seedProfile = await apiClient.getAgentProfile(seedData.agentProfileId);
-    const { agents } = await apiClient.listAgents();
-    const owner = agents.find((agent) =>
-      agent.profiles?.some((candidate) => candidate.id === seedProfile.id),
-    );
-    if (!owner) throw new Error("Seed profile owner was not found");
-    const longName = "Picker profile with a deliberately long name that needs an ellipsis on phone";
-    const profile = await apiClient.createAgentProfile(owner.id, longName, {
-      model: seedProfile.model,
-    });
-    try {
-      await setKanban(testPage, seedData.workspaceId);
-      await testPage.goto(homeUrl(seedData.workspaceId));
-      const selector = testPage.getByTestId("workspace-home").getByTestId("agent-profile-selector");
-      if (mobile) await selector.tap();
-      else await selector.click();
-      const picker = mobile
-        ? testPage.getByTestId("quick-chat-agent-picker-content")
-        : testPage.getByRole("listbox");
-      const row = picker.getByRole("option").filter({ hasText: longName });
-      await expect(row).toBeVisible();
-      const pill = row.locator("span.rounded-full.border.border-border");
-      await expect(pill).toHaveCount(1);
-      const rowBox = await row.boundingBox();
-      const pillBox = await pill.boundingBox();
-      expect(rowBox).not.toBeNull();
-      expect(pillBox).not.toBeNull();
-      const rowBounds = rowBox!;
-      const pillBounds = pillBox!;
-      expect(pillBounds.x).toBeGreaterThanOrEqual(rowBounds.x - 0.5);
-      expect(pillBounds.x + pillBounds.width).toBeLessThanOrEqual(
-        rowBounds.x + rowBounds.width + 0.5,
-      );
-      if (!mobile) {
-        await pill.hover();
-        const inner = pill.locator(":scope > span");
-        await expect(pill).toHaveText(longName);
-        await expect
-          .poll(async () => {
-            const innerBox = await inner.boundingBox();
-            const hoveredPillBox = await pill.boundingBox();
-            return Boolean(innerBox && hoveredPillBox && innerBox.width > hoveredPillBox.width);
-          })
-          .toBe(true);
-      }
-    } finally {
-      await apiClient.deleteAgentProfile(profile.id, true).catch(() => undefined);
-    }
   });
   // @covers AC-UI-WORKSPACE-APPS-004.1
   test("send: a rejected start keeps the file and text for a corrected submission", async ({

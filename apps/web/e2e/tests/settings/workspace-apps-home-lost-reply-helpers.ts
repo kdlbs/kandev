@@ -1,3 +1,4 @@
+import { useWorkbenchMode } from "../../helpers/workbench-mode";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -58,6 +59,7 @@ async function expectSingleUserMessage(apiClient: ApiClient, sessionId: string, 
 }
 
 export function workspaceAppsHomeLostReplyJourneys(mobile: boolean) {
+  useWorkbenchMode(test);
   test.afterEach(async ({ testPage, seedData }) => {
     await setKanban(testPage, seedData.workspaceId, true);
   });

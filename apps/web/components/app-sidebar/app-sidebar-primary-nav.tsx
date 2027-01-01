@@ -4,6 +4,7 @@ import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { IconHome, IconInbox, IconMessageCircle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { usePathname } from "@/lib/routing/client-router";
+import { selectWorkspaceStartPageId } from "@/lib/navigation/workspace-start-page";
 import { useAppStore } from "@/components/state-provider";
 import { selectOfficeInboxCount } from "@/lib/state/slices/office/selectors";
 import {
@@ -30,11 +31,7 @@ export function AppSidebarHomeItem({ collapsed }: { collapsed: boolean }) {
   const { t } = useTranslation();
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
   const startupPage = useAppStore((s) => s.userSettings.startupPage);
-  const startPageId = useAppStore((s) =>
-    workspaceId
-      ? s.userSettings.sidebarLayoutsByWorkspace?.[workspaceId]?.start_page_id
-      : undefined,
-  );
+  const startPageId = useAppStore((s) => selectWorkspaceStartPageId(s, workspaceId));
   const mode = useOfficeModeState();
   const pathname = usePathname();
   const inOffice = mode === "office";

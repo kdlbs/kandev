@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useWebSocketClient } from "@/lib/ws/connection";
+import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import { startUI, stopUI, refreshUI } from "./ui-only";
 import { buildHostApi } from "./host-api";
@@ -34,6 +35,7 @@ export function PluginBootBridge({ plugins, sidebarGroupings }: PluginBootBridge
   const connectionStatus = useAppStore((state) => state.connection.status);
   const scope = useAppStore(sidebarTaskPageScope);
   const admin = useIsAdmin();
+  const workbenchEnabled = useFeature("workbench");
   const client = useWebSocketClient();
   const authenticated = useAppStore((s) => s.auth.mode === "disabled" || s.auth.authenticated);
   const account = useAppStore((s) => s.auth.user?.id);
@@ -64,5 +66,5 @@ export function PluginBootBridge({ plugins, sidebarGroupings }: PluginBootBridge
     void refreshSidebarGroupingCatalog(store);
   }, [connectionStatus, scope, store]);
 
-  return <ChatCardBridge />;
+  return workbenchEnabled ? <ChatCardBridge /> : null;
 }

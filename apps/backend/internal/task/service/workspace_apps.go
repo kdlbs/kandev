@@ -15,10 +15,19 @@ func (s *Service) SetOfficeRuntimeEnabled(enabled bool) {
 	s.workspaceAppsOfficeEnabled = enabled
 }
 
+// SetWorkspaceAppsEnabled is configured before serving requests. While
+// disabled, requests to change a workspace's app switches are refused.
+func (s *Service) SetWorkspaceAppsEnabled(enabled bool) {
+	s.workspaceAppsDisabled = !enabled
+}
+
 func (s *Service) mergeWorkspaceAppPreferences(workspace *models.Workspace, req *UpdateWorkspaceRequest) (*models.WorkspaceAppPreferences, error) {
 	patch := req.AppPreferences
 	if patch == nil {
 		return nil, nil
+	}
+	if s.workspaceAppsDisabled {
+		return nil, fmt.Errorf("%w: workspace apps are turned off", ErrWorkspaceAppPreferencesInvalid)
 	}
 	if req.ExpectedUpdatedAt == nil {
 		return nil, fmt.Errorf("%w: expected_updated_at is required", ErrWorkspaceAppPreferencesInvalid)

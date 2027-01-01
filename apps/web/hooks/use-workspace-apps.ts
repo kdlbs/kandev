@@ -10,8 +10,11 @@ export function useKanbanOff(workspaceId?: string | null) {
   });
 }
 
+/** Kanban settings hide only once workspaces can switch Kanban off. */
 export function useKanbanSettingsVisible() {
-  return useAppStore((state) =>
-    hasEnabledKanban(state.workspaces?.items ?? [], state.features?.office ?? false),
+  return useAppStore(
+    (state) =>
+      !state.features?.workbench ||
+      hasEnabledKanban(state.workspaces?.items ?? [], state.features?.office ?? false),
   );
 }

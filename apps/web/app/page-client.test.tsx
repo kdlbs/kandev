@@ -7,7 +7,10 @@ const replaceMock = vi.hoisted(() => vi.fn());
 const saveProfileMock = vi.hoisted(() => vi.fn());
 const kanbanWithPreviewMock = vi.hoisted(() => vi.fn(() => null));
 const startupPageMock = vi.hoisted(() => ({ value: "task_overview" }));
-const startPagesMock = vi.hoisted(() => ({ byWorkspace: {} as Record<string, string> }));
+const startPagesMock = vi.hoisted(() => ({
+  enabled: true,
+  byWorkspace: {} as Record<string, string>,
+}));
 const recentTasksMock = vi.hoisted(() => ({
   entries: [] as Array<{ taskId: string; workspaceId: string }>,
 }));
@@ -55,6 +58,7 @@ vi.mock("@/lib/routing/client-router", () => ({
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (
     selector: (state: {
+      features: { workbench: boolean };
       workspaces: { activeId: string | null };
       userSettings: {
         startupPage: string;
@@ -63,6 +67,7 @@ vi.mock("@/components/state-provider", () => ({
     }) => unknown,
   ) =>
     selector({
+      features: { workbench: startPagesMock.enabled },
       workspaces: { activeId: null },
       userSettings: {
         startupPage: startupPageMock.value,
@@ -98,6 +103,7 @@ afterEach(() => {
   kanbanWithPreviewMock.mockClear();
   getRecentTasksMock.mockReset();
   startupPageMock.value = "task_overview";
+  startPagesMock.enabled = true;
   startPagesMock.byWorkspace = {};
   recentTasksMock.entries = [];
   searchMock.value = "";
@@ -160,6 +166,14 @@ describe("PageClient startup routing", () => {
     await waitFor(() =>
       expect(replaceMock).toHaveBeenCalledWith("/pages/card%2Fa?workspaceStart=1"),
     );
+  });
+
+  it("ignores a saved start page while the feature is off", async () => {
+    startPagesMock.enabled = false;
+    startPagesMock.byWorkspace = { [WORKSPACE_ID]: CARD_ID };
+    render(<PageClient workspaceId={WORKSPACE_ID} />);
+    await waitFor(() => expect(replaceMock).toHaveBeenCalled());
+    expect(replaceMock).not.toHaveBeenCalledWith("/pages/card%2Fa?workspaceStart=1");
   });
 
   it("keeps the Home entry on the normal startup route when it bypasses a saved page", async () => {

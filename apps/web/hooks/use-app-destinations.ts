@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
+import { selectWorkspaceStartPageId } from "@/lib/navigation/workspace-start-page";
 import { useAppStore } from "@/components/state-provider";
 import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { useInOffice } from "@/hooks/use-in-office";
@@ -21,11 +22,7 @@ export function useNavContext(): NavContext {
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
   const inOffice = useInOffice();
   const startupPage = useAppStore((s) => s.userSettings.startupPage);
-  const startPageId = useAppStore((s) =>
-    workspaceId
-      ? s.userSettings.sidebarLayoutsByWorkspace?.[workspaceId]?.start_page_id
-      : undefined,
-  );
+  const startPageId = useAppStore((s) => selectWorkspaceStartPageId(s, workspaceId));
   const kanbanOff = useKanbanOff();
   return { workspaceId, inOffice, startupPage, kanbanOff, startPageId };
 }

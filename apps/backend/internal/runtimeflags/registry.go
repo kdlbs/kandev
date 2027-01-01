@@ -90,6 +90,22 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
+			Key:             "features.workbench",
+			EnvVar:          "KANDEV_FEATURES_WORKBENCH",
+			Kind:            KindFeature,
+			Label:           "Workspace apps and Home cards",
+			Description:     "Lets you turn Kanban or Office off in a workspace, and build cards for its Home page by asking an agent in chat.",
+			Stability:       StabilityExperimental,
+			RiskLevel:       RiskMedium,
+			RiskDescription: "Cards run code written by an agent in your browser, and ask you before they use tasks. Turning this off hides cards and brings Kanban and Office back in every workspace. Saved cards and choices are kept.",
+			RestartRequired: true,
+			Mutable:         true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.Workbench },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.Workbench = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
 			Key: "features.sshConnectionManager", EnvVar: "KANDEV_FEATURES_SSH_CONNECTION_MANAGER",
 			Kind: KindFeature, Label: "SSH connection manager",
 			Description: "Enables SSH executors, connection management, and host enrollment. Disabling this blocks SSH executor launches and remote recovery.",

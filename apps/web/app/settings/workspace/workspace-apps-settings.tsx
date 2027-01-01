@@ -39,11 +39,12 @@ export function WorkspaceAppsSettings({
   const { t } = useTranslation();
   const id = useId();
   const officeEnabled = useFeature("office");
+  const workbenchEnabled = useFeature("workbench");
   const [turnOffOpen, setTurnOffOpen] = useState(false);
   const app = resolveWorkspaceApps(workspace, officeEnabled).find(
     (candidate) => candidate.eligible,
   );
-  if (!app) return null;
+  if (!workbenchEnabled || !app) return null;
   const Icon = app.icon;
   const handleChange = (next: boolean) => {
     if (app.id === "office" && !next) {

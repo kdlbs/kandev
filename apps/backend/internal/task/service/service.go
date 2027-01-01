@@ -489,6 +489,7 @@ type Repos struct {
 // Service provides task business logic
 type Service struct {
 	workspaceAppsOfficeEnabled              bool
+	workspaceAppsDisabled                   bool
 	timelineSubscriptions                   sync.Map // session ID -> *timelineSubscription
 	remoteMetricsMu                         sync.RWMutex
 	remoteMetricsReader                     remoteExecutionMetricsReader

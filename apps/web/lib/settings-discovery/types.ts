@@ -57,6 +57,8 @@ export type SettingsDiscoveryContext = {
   coordinatorEnabled?: boolean;
   showSSHConnections?: boolean;
   officeEnabled?: boolean;
+  /** Gates workspace app entries. Defaults to false (flag off). */
+  workbenchEnabled?: boolean;
   workspaces: Array<{
     id: string;
     name: string;

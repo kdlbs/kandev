@@ -77,8 +77,12 @@ it("selects an enabled preferred Home, then its default, then registry order", (
 it("offers the startup setting only while a readable workspace has Kanban enabled", () => {
   const enabled = { id: "enabled", name: "Enabled" };
   const off = { id: "off", name: "Off", app_preferences: { enabled: { kanban: false } } };
-  const hasStartupSetting = (workspaces: (typeof enabled | typeof off)[]) =>
+  const hasStartupSetting = (
+    workspaces: (typeof enabled | typeof off)[],
+    workbenchEnabled = true,
+  ) =>
     resolveSettingsDiscovery({
+      workbenchEnabled,
       t: (key) => key,
       showAccount: false,
       showUsers: false,
@@ -90,6 +94,8 @@ it("offers the startup setting only while a readable workspace has Kanban enable
   expect(hasStartupSetting([off, enabled])).toBe(true);
   expect(hasStartupSetting([off])).toBe(false);
   expect(hasStartupSetting([])).toBe(false);
+  expect(hasStartupSetting([off], false)).toBe(true);
+  expect(hasStartupSetting([], false)).toBe(true);
 });
 
 it.each([
@@ -100,16 +106,22 @@ it.each([
   "preserves current Home, workspace Apps and discovery for binding %s and runtime %s",
   (binding, officeEnabled, kanbanSettings, officeSettings, home) => {
     const workspace = { id: "workspace", name: "Workspace", office_workflow_id: binding };
-    const entries = resolveSettingsDiscovery({
-      t: (key) => key,
-      showAccount: false,
-      showUsers: false,
-      showOrganizations: false,
-      agents: [],
-      executors: [],
-      workspaces: [workspace],
-      officeEnabled,
-    });
+    const discover = (workbenchEnabled: boolean) =>
+      resolveSettingsDiscovery({
+        workbenchEnabled,
+        t: (key) => key,
+        showAccount: false,
+        showUsers: false,
+        showOrganizations: false,
+        agents: [],
+        executors: [],
+        workspaces: [workspace],
+        officeEnabled,
+      });
+    const entries = discover(true);
+    expect(discover(false).some(({ id }) => id.startsWith("app:") || id.endsWith(":apps"))).toBe(
+      false,
+    );
     expect(workspaceHomeHref(workspace, "task_overview", undefined, officeEnabled)).toBe(home);
     expect(entries.some(({ id }) => id === "app:kanban")).toBe(kanbanSettings);
     expect(entries.some(({ id }) => id === "workspace:workspace:apps")).toBe(true);

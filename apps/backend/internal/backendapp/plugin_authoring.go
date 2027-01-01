@@ -9,6 +9,7 @@ import (
 	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/plugins"
+	"github.com/kandev/kandev/internal/task/models"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 	usermodels "github.com/kandev/kandev/internal/user/models"
 )
@@ -25,10 +26,10 @@ func (a pluginAuthorAccounts) IdentityForUser(ctx context.Context, userID string
 	return a.auth.IdentityForUser(ctx, userID)
 }
 
-// newPluginAuthorAccess returns nil, which denies authoring, when a
-// dependency is missing.
+// newPluginAuthorAccess returns nil, which denies authoring, when the feature
+// is off or a dependency is missing.
 func newPluginAuthorAccess(cfg *config.Config, authSvc *auth.Service, tasks *taskservice.Service) *plugins.AuthorAccess {
-	if cfg == nil || authSvc == nil || tasks == nil {
+	if cfg == nil || !cfg.Features.Workbench || authSvc == nil || tasks == nil {
 		return nil
 	}
 	return &plugins.AuthorAccess{
@@ -53,9 +54,22 @@ func wirePluginAuthoringAdmission(
 		return
 	}
 	install(func(ctx context.Context, taskID, sessionID string) bool {
-		_, err := access.Authorize(ctx, taskID, sessionID)
-		return err == nil
+		author, err := access.Authorize(ctx, taskID, sessionID)
+		return err == nil && homeShowsCards(ctx, services.Task, author.WorkspaceID, cfg.Features.Office)
 	})
+}
+
+type workspaceReader interface {
+	GetWorkspace(ctx context.Context, id string) (*models.Workspace, error)
+}
+
+// homeShowsCards reports whether the workspace opens on the Home page that
+// displays cards. With its Kanban or Office app on it opens on that app, so a
+// chat there must not be told to build cards nobody would see.
+func homeShowsCards(ctx context.Context, workspaces workspaceReader, workspaceID string, officeEnabled bool) bool {
+	internal := authn.WithIdentity(ctx, authn.Identity{Synthetic: true, Role: authn.RoleAdmin})
+	workspace, err := workspaces.GetWorkspace(internal, workspaceID)
+	return err == nil && workspace != nil && workspace.KanbanOff(officeEnabled)
 }
 
 const loopbackHostname = "localhost"

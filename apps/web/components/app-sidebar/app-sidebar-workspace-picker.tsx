@@ -132,6 +132,7 @@ export function AppSidebarWorkspacePicker({
   const router = useRouter();
   const officeEnabled = useFeature("office");
   const coordinatorEnabled = useFeature("coordinator");
+  const workbenchEnabled = useFeature("workbench");
   const pathname = usePathname();
   const inControl =
     isWorkspaceOverviewPath(pathname) || (coordinatorEnabled && isIntegratedControlPath(pathname));
@@ -156,7 +157,7 @@ export function AppSidebarWorkspacePicker({
           alreadySelected: workspace.id === activeId && !inControl,
           officeEnabled,
           startupPage,
-          startPageId: sidebarLayouts?.[workspace.id]?.start_page_id,
+          startPageId: workbenchEnabled ? sidebarLayouts?.[workspace.id]?.start_page_id : undefined,
         });
         setOpen(false);
         if (select) selectWorkspace(workspace);
@@ -168,6 +169,7 @@ export function AppSidebarWorkspacePicker({
       activeId,
       startupPage,
       sidebarLayouts,
+      workbenchEnabled,
       router,
       selectWorkspace,
       officeEnabled,

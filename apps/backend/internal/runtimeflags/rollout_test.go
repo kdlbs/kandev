@@ -100,3 +100,19 @@ func assertOverrideLifecycle(t *testing.T, key, envVar string, defaultOn bool) {
 		t.Fatalf("reset effective = %v, want %v", got.EffectiveValue, defaultOn)
 	}
 }
+
+func TestWorkbenchShipsOffEverywhere(t *testing.T) {
+	for _, profile := range []struct{ name, dev, e2e string }{
+		{"prod", "false", "false"}, {"dev", "true", "false"}, {"e2e", "false", "true"},
+	} {
+		t.Run(profile.name, func(t *testing.T) {
+			t.Setenv("KANDEV_DEBUG_DEV_MODE", profile.dev)
+			t.Setenv("KANDEV_E2E_MOCK", profile.e2e)
+			defaults, err := profiles.FeatureFlagDefaults()
+			if err != nil || defaults["workbench"] != "false" {
+				t.Fatalf("workbench default = %q, err = %v", defaults["workbench"], err)
+			}
+		})
+	}
+	assertOverrideLifecycle(t, "features.workbench", "KANDEV_FEATURES_WORKBENCH", false)
+}

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { KanbanWithPreview } from "@/components/kanban-with-preview";
 import { OnboardingDialog } from "@/components/onboarding-dialog";
+import { selectWorkspaceStartPageId } from "@/lib/navigation/workspace-start-page";
 import { useAppStore } from "@/components/state-provider";
 import { getLocalStorage, setLocalStorage } from "@/lib/local-storage";
 import { STORAGE_KEYS } from "@/lib/settings/constants";
@@ -30,12 +31,9 @@ export function PageClient({ workspaceId, initialTaskId, initialSessionId }: Pag
   const { isMobile } = useResponsiveBreakpoint();
   const { preferredView } = useTaskListingView();
   const startupPage = useAppStore((state) => state.userSettings.startupPage);
-  const startPageId = useAppStore((state) => {
-    const activeWorkspaceId = workspaceId ?? state.workspaces.activeId;
-    return activeWorkspaceId
-      ? state.userSettings.sidebarLayoutsByWorkspace?.[activeWorkspaceId]?.start_page_id
-      : undefined;
-  });
+  const startPageId = useAppStore((state) =>
+    selectWorkspaceStartPageId(state, workspaceId ?? state.workspaces.activeId),
+  );
   const startupIntent = readStartupHomeIntent(searchParams, initialTaskId, initialSessionId);
   const skipWorkspaceStart = searchParams.get("workspaceStart") === "home";
   const resolvedIntent = skipWorkspaceStart ? "overview" : startupIntent;

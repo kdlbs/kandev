@@ -1,3 +1,4 @@
+import { WORKBENCH_ENV } from "../../helpers/workbench-mode";
 import path from "node:path";
 import { devices, expect, type Browser, type BrowserContext } from "@playwright/test";
 import { backendFixture as test } from "../../fixtures/backend";
@@ -93,6 +94,7 @@ test("a viewer reads confirmed state on desktop and phone and cannot save apps",
   test.setTimeout(120_000);
   await backend.restart({
     KANDEV_FEATURES_AUTH: "true",
+    ...WORKBENCH_ENV,
     KANDEV_DATABASE_PATH: path.join(backend.tmpDir, "workspace-apps-auth.db"),
   });
   const owner = await browser.newContext({ baseURL: backend.frontendUrl });

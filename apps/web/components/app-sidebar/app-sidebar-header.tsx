@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
+import { selectWorkspaceStartPageId } from "@/lib/navigation/workspace-start-page";
 import { useAppStore } from "@/components/state-provider";
 import { useOfficeModeState } from "@/hooks/use-in-office";
 import { cn } from "@/lib/utils";
@@ -71,11 +72,7 @@ export function AppSidebarHeader({
   const workspaces = useAppStore((s) => s.workspaces);
   const officeEnabled = useAppStore((s) => s.features?.office ?? false);
   const startupPage = useAppStore((s) => s.userSettings.startupPage);
-  const startPageId = useAppStore((s) =>
-    s.workspaces.activeId
-      ? s.userSettings.sidebarLayoutsByWorkspace?.[s.workspaces.activeId]?.start_page_id
-      : undefined,
-  );
+  const startPageId = useAppStore((s) => selectWorkspaceStartPageId(s, s.workspaces.activeId));
   // The global WORKSPACE_PICKER shortcut opens this instance (and only this
   // one) through the store; the mobile sheet keeps its own local open state.
   const pickerOpen = useAppStore((s) => s.appSidebar.workspacePickerOpen);

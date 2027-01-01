@@ -567,6 +567,11 @@ type FeaturesConfig struct {
 	// HTTP/WS route registration, and frontend nav/route visibility.
 	Office bool `mapstructure:"office" json:"office"`
 
+	// Workbench gates the workspace app switches (Kanban and Office) and the
+	// Home cards built in chat. Saved switches and cards are kept, not applied,
+	// while it is off.
+	Workbench bool `mapstructure:"workbench" json:"workbench"`
+
 	// WorkspaceCollaboration narrows conversation callers with explicit grants.
 	WorkspaceCollaboration bool `mapstructure:"workspace_collaboration" json:"workspaceCollaboration"`
 

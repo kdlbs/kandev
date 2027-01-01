@@ -334,6 +334,8 @@ func initCoreTaskServices(
 		},
 	)
 	taskSvc.SetOfficeRuntimeEnabled(cfg.Features.Office)
+	taskSvc.SetWorkspaceAppsEnabled(cfg.Features.Workbench)
+	repos.Task.SetWorkspaceAppsEnabled(cfg.Features.Workbench)
 	if cfg.Features.UsageHistory {
 		if reader, ok := repos.Analytics.(taskservice.SelectedUsageReader); ok {
 			taskSvc.SetSelectedWorkflowUsage(reader)

@@ -1,3 +1,4 @@
+import { useWorkbenchMode } from "../../helpers/workbench-mode";
 import type { Locator, Page } from "@playwright/test";
 import { expect, setupPage, test } from "../../fixtures/test-base";
 import { waitForWebSocketConnected } from "../../helpers/session-store";
@@ -16,6 +17,7 @@ const APP_PATH = "/settings/apps/kanban";
 const SETTINGS_CATALOGUE = (url: URL) => url.pathname === "/api/v1/workspaces";
 
 export function workspaceAppsSettingsJourneys(mobile: boolean) {
+  useWorkbenchMode(test);
   const menuHost = mobile ? "settings-index" : "app-sidebar";
   test("second visual capture of the Kanban settings page", async ({
     testPage,

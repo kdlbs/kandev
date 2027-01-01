@@ -41,6 +41,7 @@ function workspaceDefinitions(
   workspaces: SettingsDiscoveryContext["workspaces"],
   coordinatorEnabled: boolean,
   officeEnabled: boolean,
+  workbenchEnabled: boolean,
 ): SettingsDiscoveryDefinition[] {
   const entries: SettingsDiscoveryDefinition[] = [];
   for (const [workspaceIndex, workspace] of workspaces.entries()) {
@@ -75,7 +76,7 @@ function workspaceDefinitions(
         order: order + index + 1,
       });
     }
-    if (hasWorkspaceAppSettings(workspace, officeEnabled)) {
+    if (workbenchEnabled && hasWorkspaceAppSettings(workspace, officeEnabled)) {
       entries.push({
         id: `${workspaceId}:apps`,
         kind: "section",
@@ -254,6 +255,7 @@ function dynamicDefinitions(context: SettingsDiscoveryContext): SettingsDiscover
       context.workspaces,
       context.coordinatorEnabled ?? false,
       context.officeEnabled ?? false,
+      context.workbenchEnabled ?? false,
     ),
     ...agentProfileDefinitions(context.agents),
     ...executorProfileDefinitions(context.executors),
@@ -268,7 +270,8 @@ function discoveryHref(entry: Pick<SettingsDiscoveryDefinition, "href" | "target
 function appDefinitions(
   context: SettingsDiscoveryContext,
   definitions: SettingsDiscoveryDefinition[],
-) {
+): SettingsDiscoveryDefinition[] {
+  if (!context.workbenchEnabled) return definitions;
   const links = new Map<string, string[]>();
   const addAliases = (href: string, ...aliases: string[]) =>
     links.set(href, [...(links.get(href) ?? []), ...aliases]);
@@ -313,7 +316,10 @@ function appDefinitions(
 
 function isVisible(entry: SettingsDiscoveryDefinition, context: SettingsDiscoveryContext) {
   if (entry.id === "appearance-startup-page") {
-    return hasEnabledKanban(context.workspaces, context.officeEnabled ?? false);
+    return (
+      !context.workbenchEnabled ||
+      hasEnabledKanban(context.workspaces, context.officeEnabled ?? false)
+    );
   }
   if (entry.requires === "office") return context.officeEnabled ?? false;
   if (entry.requires === "account") return context.showAccount;

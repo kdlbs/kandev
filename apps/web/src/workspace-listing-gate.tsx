@@ -1,3 +1,4 @@
+import { selectWorkspaceStartPageId } from "@/lib/navigation/workspace-start-page";
 import { useEffect, useState, type ReactNode } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { WorkspaceHome } from "@/components/workspace-home";
@@ -87,9 +88,7 @@ function DisabledListing({
   const taskId = query.get("taskId");
   const sessionId = query.get("sessionId");
   const retryVersion = useAppStore((state) => state.workspaceContextRead.retryVersion);
-  const startPageId = useAppStore(
-    (state) => state.userSettings.sidebarLayoutsByWorkspace?.[workspace.id]?.start_page_id,
-  );
+  const startPageId = useAppStore((state) => selectWorkspaceStartPageId(state, workspace.id));
   const current = pathname + (query.size > 0 ? `?${query.toString()}` : "");
   const home = resolveHomeHref({ workspaceId: workspace.id, kanbanOff: true });
   const startPageHref = workspaceStartPageHref(startPageId, pathname, query);

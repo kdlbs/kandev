@@ -71,10 +71,10 @@ describe("resolveSpaRoute — plugin fallthrough", () => {
     }
     pluginRegistry.forPlugin(PLUGIN_ID).registerRoute("/pages/chat%2Fboard", PluginPage);
 
-    expect(resolveSpaRoute("/pages/chat%2Fboard", new URLSearchParams())).toEqual({
-      kind: "chatCardPage",
-      id: "chat/board",
-    });
+    const resolve = (workbenchEnabled: boolean) =>
+      resolveSpaRoute("/pages/chat%2Fboard", new URLSearchParams(), { workbenchEnabled });
+    expect(resolve(true)).toEqual({ kind: "chatCardPage", id: "chat/board" });
+    expect(resolve(false)).toEqual({ kind: "plugin", path: "/pages/chat%2Fboard" });
   });
 });
 

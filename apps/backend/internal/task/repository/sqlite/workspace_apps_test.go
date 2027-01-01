@@ -74,3 +74,37 @@ func assertWorkspaceAppsLegacyAndStoredValues(t *testing.T, repo *Repository) {
 	require.NoError(t, err)
 	require.Nil(t, malformed.AppPreferences)
 }
+
+func TestWorkspaceAppsDisabledKeepsSavedSwitches(t *testing.T) {
+	check := func(t *testing.T, repo *Repository) {
+		t.Helper()
+		ctx := t.Context()
+		saved := &models.WorkspaceAppPreferences{
+			Enabled: map[string]bool{models.KanbanAppID: false, models.OfficeAppID: false},
+		}
+		workspace := &models.Workspace{Name: "Saved", AppPreferences: saved}
+		require.NoError(t, repo.CreateWorkspace(ctx, workspace))
+
+		repo.SetWorkspaceAppsEnabled(false)
+		name := "Renamed"
+		_, err := repo.UpdateWorkspaceFields(ctx, workspace.ID, models.WorkspaceFieldUpdate{Name: &name}, nil)
+		require.NoError(t, err)
+		hidden, err := repo.GetWorkspace(ctx, workspace.ID)
+		require.NoError(t, err)
+		require.Nil(t, hidden.AppPreferences)
+		app, err := repo.OfficeApp(ctx, workspace.ID)
+		require.NoError(t, err)
+		require.False(t, app.Off)
+		off, err := repo.OfficeOffWorkspaceIDs(ctx)
+		require.NoError(t, err)
+		require.Empty(t, off)
+
+		repo.SetWorkspaceAppsEnabled(true)
+		restored, err := repo.GetWorkspace(ctx, workspace.ID)
+		require.NoError(t, err)
+		require.Equal(t, name, restored.Name)
+		require.Equal(t, saved, restored.AppPreferences)
+	}
+	t.Run("sqlite", func(t *testing.T) { check(t, newRepoForHealTests(t)) })
+	t.Run("postgres", func(t *testing.T) { check(t, openPostgresRepo(t)) })
+}
