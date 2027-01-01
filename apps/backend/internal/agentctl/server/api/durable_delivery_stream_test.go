@@ -19,7 +19,52 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
+	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/stretchr/testify/require"
 )
+
+func TestReplayStampsDeliveryAge(t *testing.T) {
+	server, _, deliveryJournal := newDurableDeliveryTestServer(t)
+	ctx := context.Background()
+	backendNow := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	agentNow := backendNow.Add(10 * time.Minute)
+	previousNow := agentStreamReplayNow
+	agentStreamReplayNow = func() time.Time { return agentNow }
+	t.Cleanup(func() { agentStreamReplayNow = previousNow })
+
+	ages := []time.Duration{3 * time.Hour, time.Second, 0}
+	for index, age := range ages {
+		payload, err := json.Marshal(adapter.AgentEvent{
+			Type: adapter.EventTypeMessageChunk,
+			Text: fmt.Sprintf("event-%d", index+1),
+		})
+		require.NoError(t, err)
+		_, err = deliveryJournal.Append(ctx, journal.Event{
+			SessionID: "session-1", IncarnationID: "session-1", HarnessGeneration: 1,
+			StreamID: "session-1", Type: adapter.EventTypeMessageChunk, Payload: payload,
+			CreatedAt: agentNow.Add(-age),
+		})
+		require.NoError(t, err)
+	}
+
+	var replay []adapter.AgentEvent
+	_, err := server.replayAgentStream(ctx, 0, func(notification adapter.AgentEvent) error {
+		replay = append(replay, notification)
+		return nil
+	})
+	require.NoError(t, err)
+	require.Len(t, replay, len(ages))
+	require.Equal(t, (3 * time.Hour).Milliseconds(), replay[0].DeliveryAgeMS)
+	require.Equal(t, int64(1000), replay[1].DeliveryAgeMS)
+	require.Zero(t, replay[2].DeliveryAgeMS, "age zero is omitted from the wire payload")
+
+	oldWire, err := json.Marshal(replay[0])
+	require.NoError(t, err)
+	require.Contains(t, string(oldWire), `"delivery_age_ms":10800000`)
+	noAgeWire, err := json.Marshal(replay[2])
+	require.NoError(t, err)
+	require.NotContains(t, string(noAgeWire), "delivery_age_ms")
+}
 
 func TestLoadAgentStreamReplayAddsTransportCursor(t *testing.T) {
 	log := newTestLogger()
@@ -654,4 +699,32 @@ func TestDeliveryAPICancelsCurrentSubmission(t *testing.T) {
 	if err != nil || len(events) != 1 || !events[0].Terminal || events[0].SubmissionID != submission.ID {
 		t.Fatalf("cancel terminal = %+v, %v; want exact retained outcome", events, err)
 	}
+}
+
+func TestCompletionGuidanceSettledReplay(t *testing.T) {
+	s, m, j := newDurableDeliveryTestServer(t)
+	ctx := t.Context()
+	msg := &ws.Message{ID: "first"}
+	req := PromptRequest{Text: "Review\n\nhello", WorkflowPrefix: "Review\n\n", PromptGeneration: 1}
+	id, resp := s.admitDurablePrompt(ctx, msg, req)
+	require.Nil(t, resp)
+	for _, state := range []journal.SubmissionState{journal.SubmissionAccepted, journal.SubmissionDispatching, journal.SubmissionCompleted} {
+		_, err := j.TransitionSubmission(ctx, id, state, time.Time{})
+		require.NoError(t, err)
+	}
+	req.WorkflowPrefix = "Analysis\n\n"
+	req.Text = req.WorkflowPrefix + "hello"
+	req.PromptGeneration = 2
+	_, resp = s.admitDurablePrompt(ctx, msg, req)
+	require.NotNil(t, resp)
+	require.Contains(t, string(resp.Payload), id)
+	req.Text += " changed"
+	_, resp = s.admitDurablePrompt(ctx, msg, req)
+	require.NotNil(t, resp)
+	require.NotContains(t, string(resp.Payload), id)
+	m.TrackDeliverySubmission("next", 3)
+	gen, sub, err := m.RichOutputBinding()
+	require.NoError(t, err)
+	require.Equal(t, uint64(3), gen)
+	require.Equal(t, "next", sub)
 }

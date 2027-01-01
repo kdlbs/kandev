@@ -9,6 +9,27 @@ import {
 } from "./file-browser-parts";
 import { WorkspaceUnavailable } from "./workspace-unavailable";
 
+function SearchResults(props: FileBrowserContentAreaProps) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {props.ignoredSearchTruncated && (
+        <div role="status" className="px-2 py-1 text-xs text-muted-foreground">
+          {t("task:ignoredSearchTruncated")}
+        </div>
+      )}
+      <SearchResultsList
+        searchResults={props.searchResults}
+        repositoryDisplayLabels={props.repositoryDisplayLabels}
+        fileStatuses={props.fileStatuses}
+        onOpenFile={props.onOpenFile}
+        showTouchActions={props.showTouchActions}
+        onAddToChatContext={props.onAddToChatContext}
+      />
+    </>
+  );
+}
+
 export function FileBrowserContentArea(props: FileBrowserContentAreaProps) {
   const { t } = useTranslation();
   const workspaceBlocked = Boolean(
@@ -21,20 +42,14 @@ export function FileBrowserContentArea(props: FileBrowserContentAreaProps) {
         onRetry={props.onRestoreWorkspace}
         retryDisabled={props.restoreWorkspaceDisabled}
         compact
+        contentKind="files"
       />
     );
     if (props.isSearchActive && props.searchResults !== null) {
       return (
         <div className="flex min-h-0 flex-col">
           {notice}
-          <SearchResultsList
-            searchResults={props.searchResults}
-            repositoryDisplayLabels={props.repositoryDisplayLabels}
-            fileStatuses={props.fileStatuses}
-            onOpenFile={props.onOpenFile}
-            showTouchActions={props.showTouchActions}
-            onAddToChatContext={props.onAddToChatContext}
-          />
+          <SearchResults {...props} />
         </div>
       );
     }
@@ -49,16 +64,7 @@ export function FileBrowserContentArea(props: FileBrowserContentAreaProps) {
     return notice;
   }
   if (props.isSearchActive && props.searchResults !== null) {
-    return (
-      <SearchResultsList
-        searchResults={props.searchResults}
-        repositoryDisplayLabels={props.repositoryDisplayLabels}
-        fileStatuses={props.fileStatuses}
-        onOpenFile={props.onOpenFile}
-        showTouchActions={props.showTouchActions}
-        onAddToChatContext={props.onAddToChatContext}
-      />
-    );
+    return <SearchResults {...props} />;
   }
   const loadStateResult = renderSessionOrLoadState({
     isSessionFailed: props.isSessionFailed,
@@ -69,6 +75,7 @@ export function FileBrowserContentArea(props: FileBrowserContentAreaProps) {
     isLoadingTree: props.isLoadingTree,
     tree: props.tree,
     loadError: props.loadError,
+    environmentEnded: props.environmentEnded,
     onRetry: props.onRetry,
     workspaceRestoration: props.workspaceRestoration,
     onRestoreWorkspace: props.onRestoreWorkspace,

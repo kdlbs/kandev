@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "After an update that cleans up old delivery records, the top bar and Settings > Data & Logs now show the cleanup progress, and offer to shrink the database once it frees space. The shrink runs only after you confirm it."}

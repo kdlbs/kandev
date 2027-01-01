@@ -32,7 +32,6 @@ type ExecutionOwnerKind = lifecycle.ExecutionOwnerKind
 type ExecutionOwner = lifecycle.ExecutionOwner
 type OwnerAdmission = lifecycle.OwnerAdmission
 type LaunchRequest = lifecycle.LaunchRequest
-type RouteOverride = lifecycle.RouteOverride
 type AgentStreamEventPayload = lifecycle.AgentStreamEventPayload
 type AgentStreamEventData = lifecycle.AgentStreamEventData
 
@@ -67,6 +66,47 @@ type TurnChangeCaptureHandler = lifecycle.TurnChangeCaptureHandler
 type TurnChangeSummaryProcessor = lifecycle.TurnChangeSummaryProcessor
 type TurnChangeSummaryPublisher = lifecycle.TurnChangeSummaryPublisher
 type RuntimeStorageObservation = lifecycle.RuntimeStorageObservation
+
+// Environment setup contracts cross the runtime boundary through these aliases.
+type AgentProfileCheckResult = lifecycle.AgentProfileCheckResult
+type PrepareStep = lifecycle.PrepareStep
+type PrepareStepStatus = lifecycle.PrepareStepStatus
+type PrepareProgressEventPayload = lifecycle.PrepareProgressEventPayload
+type PrepareCompletedEventPayload = lifecycle.PrepareCompletedEventPayload
+type EnvironmentSetupLaunch = lifecycle.EnvironmentSetupLaunch
+type EnvironmentSetupRepositoryLaunch = lifecycle.EnvironmentSetupRepositoryLaunch
+type EnvironmentSetupSecretBindingLaunch = lifecycle.EnvironmentSetupSecretBindingLaunch
+
+// AgentProfileChecker exposes the runtime check used by executor settings.
+type AgentProfileChecker interface {
+	CheckAgentProfile(ctx context.Context, sessionID, profileID string) (*AgentProfileCheckResult, error)
+}
+
+const (
+	PrepareStepPending   = lifecycle.PrepareStepPending
+	PrepareStepRunning   = lifecycle.PrepareStepRunning
+	PrepareStepCompleted = lifecycle.PrepareStepCompleted
+	PrepareStepFailed    = lifecycle.PrepareStepFailed
+	PrepareStepSkipped   = lifecycle.PrepareStepSkipped
+
+	PrepareStepKindRemoteHelperDownload = lifecycle.PrepareStepKindRemoteHelperDownload
+
+	EnvironmentSetupStepKindShared          = lifecycle.EnvironmentSetupStepKindShared
+	EnvironmentSetupStepKindRepository      = lifecycle.EnvironmentSetupStepKindRepository
+	EnvironmentSetupStepKindRepositoryCheck = lifecycle.EnvironmentSetupStepKindRepositoryCheck
+
+	MetadataKeySpriteName                          = lifecycle.MetadataKeySpriteName
+	MetadataKeySpritesTokenSecret                  = lifecycle.MetadataKeySpritesTokenSecret
+	MetadataKeySpritesAPIToken                     = lifecycle.MetadataKeySpritesAPIToken
+	MetadataKeySpritesTokenProfileFallback         = lifecycle.MetadataKeySpritesTokenProfileFallback
+	MetadataKeySpritesTokenProfileFallbackSecret   = lifecycle.MetadataKeySpritesTokenProfileFallbackSecret
+	MetadataKeySpritesTokenProfileFallbackAPIToken = lifecycle.MetadataKeySpritesTokenProfileFallbackAPIToken
+)
+
+const (
+	RuntimeStorageStateNormal  = lifecycle.RuntimeStorageStateNormal
+	RuntimeStorageStateWarning = lifecycle.RuntimeStorageStateWarning
+)
 
 const (
 	BackgroundWorkloadProbeResultLive    = client.ProbeResultLive
@@ -323,3 +363,7 @@ type TurnChangeCaptureHandlerBinder interface {
 func InstallTurnChangeCaptureHandler(binder TurnChangeCaptureHandlerBinder, handler TurnChangeCaptureHandler) {
 	binder.SetTurnChangeCaptureHandler(handler)
 }
+
+// ErrDeliveryJournalDamaged marks a launch refused because the session's
+// delivery journal content is damaged.
+var ErrDeliveryJournalDamaged = client.ErrDeliveryJournalDamaged

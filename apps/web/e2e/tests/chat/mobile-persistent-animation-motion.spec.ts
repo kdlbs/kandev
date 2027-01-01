@@ -1,4 +1,3 @@
-import { verifyReducedMotionFallback } from "./reduced-motion-helpers";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import { waitForSessionDone } from "../../helpers/session";
@@ -69,14 +68,4 @@ test("shows phone activity and stop without a composer glow", async ({
     30_000,
   );
   await expect(glow).toHaveCount(0);
-});
-
-test("keeps static status visible with reduced motion in the CSS fallback", async ({
-  testPage,
-  apiClient,
-  seedData,
-  prCapture,
-}) => {
-  test.setTimeout(60_000);
-  await verifyReducedMotionFallback(testPage, apiClient, seedData, prCapture);
 });

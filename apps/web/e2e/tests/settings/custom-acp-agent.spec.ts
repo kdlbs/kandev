@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { selectAgentsPageMenuItem } from "../../helpers/agents-settings-menus";
 
 const AGENT_NAME = "E2E Acp Agent";
 const AGENT_SLUG = "e2e-acp-agent";
@@ -10,7 +11,7 @@ test.describe("Custom ACP agent", () => {
 
   test("registers a custom agent kandev drives over ACP", async ({ testPage, apiClient }) => {
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId("new-agent-button").click();
+    await selectAgentsPageMenuItem(testPage, "new-agent-button");
 
     const dialog = testPage.getByRole("dialog", { name: "Add custom agent" });
     await expect(dialog).toBeVisible();

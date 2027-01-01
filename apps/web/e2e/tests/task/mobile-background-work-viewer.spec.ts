@@ -78,6 +78,7 @@ test.describe("Background work viewer on a phone", () => {
       },
     );
     const ws = watchWs(testPage);
+    await testPage.emulateMedia({ colorScheme: "dark" });
     await testPage.goto(`/t/${task.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
@@ -101,6 +102,16 @@ test.describe("Background work viewer on a phone", () => {
     await openBackgroundWorkFromPanels(testPage);
 
     const overview = testPage.getByTestId("background-work-mobile-overview");
+    const activeTab = overview.getByTestId("background-work-tab-active");
+    const search = overview.getByTestId("background-work-search");
+    await expect(activeTab).toHaveCSS("height", "44px");
+    await expect(search).toHaveCSS("height", "36px");
+    const searchBounds = (await search.boundingBox())!;
+    const tabBounds = (await activeTab.boundingBox())!;
+    expect(searchBounds.y + searchBounds.height / 2).toBeCloseTo(
+      tabBounds.y + tabBounds.height / 2,
+      0,
+    );
     await expect(overview).toBeVisible();
     await expect(overview.getByText("Background Work", { exact: true })).toBeVisible();
     await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
@@ -218,8 +229,8 @@ test.describe("Background work viewer on a phone", () => {
     const editor = await session.fillMessage("draft survives the running summary");
     const chip = testPage.getByTestId("background-work-chip");
     await expect(chip).toBeVisible({ timeout: 30_000 });
-    await expect(chip).toHaveAccessibleName("1 Background Job");
-    await expect(chip).toHaveText("Background 1");
+    await expect(chip).toHaveAccessibleName("1 background");
+    await expect(chip).toHaveText("1 background");
     await prCapture.screenshot("composer-background-pill", {
       caption: "Running job count above the composer",
     });
@@ -227,26 +238,23 @@ test.describe("Background work viewer on a phone", () => {
 
     const drawer = testPage.getByTestId("background-work-drawer-content");
     await expect(drawer).toBeHidden();
+    const summaryDrawer = testPage.getByTestId("background-work-summary-drawer");
     const summary = testPage.getByTestId("background-work-summary-list");
+    await expect(summaryDrawer).toBeVisible();
     await expect(summary).toBeVisible();
-    await expect(chip).toBeHidden();
-    await expect(
-      testPage.getByTestId("chat-status-bar").getByTestId("background-work-summary-list"),
-    ).toBeVisible();
+    await expect(chip).toBeVisible();
     await expect(summary.getByTestId(`background-work-summary-item-${RUNNING_ID}`)).toBeVisible();
     await expect(summary.getByTestId(`background-work-summary-item-${WAITING_ID}`)).toHaveCount(0);
     await expect(summary.getByTestId(`background-work-summary-item-${UNKNOWN_ID}`)).toHaveCount(0);
     await prCapture.screenshot("mobile-background-work-summary", {
-      caption: "Phone running summary shows one touch-sized action per running workload",
+      caption: "Phone inset bottom drawer shows one touch-sized action per running workload",
     });
 
     const runningAction = summary.getByTestId(`background-work-open-button-${RUNNING_ID}`);
     await testPage.setViewportSize({ width: 568, height: 320 });
-    await expect(editor).toBeInViewport({ ratio: 1 });
     await expect(summary.getByTestId("background-work-summary-close")).toBeInViewport();
     await runningAction.scrollIntoViewIfNeeded();
     await expect(runningAction).toBeInViewport({ ratio: 1 });
-    await expect(editor).toBeInViewport({ ratio: 1 });
     await testPage.setViewportSize({ width: 390, height: 844 });
     await runningAction.scrollIntoViewIfNeeded();
     const runningActionBox = await runningAction.boundingBox();
@@ -258,10 +266,13 @@ test.describe("Background work viewer on a phone", () => {
     );
     const detail = testPage.getByTestId("background-work-drawer-detail");
     await expect(detail).toBeVisible();
+    await expect(summaryDrawer).toHaveCount(0);
     await expect(testPage.getByTestId("background-work-drawer-back")).toBeVisible();
     await testPage.getByTestId("background-work-drawer-back").tap();
+    await expect(summaryDrawer).toBeVisible();
     await expect(summary).toBeVisible();
     await expect(runningAction).toBeFocused();
+    await expect(editor).toHaveText("draft survives the running summary");
 
     await summary.getByTestId("background-work-view-all-button").tap();
     const overview = testPage.getByTestId("background-work-mobile-overview");
@@ -382,7 +393,7 @@ test.describe("Background work viewer on a phone", () => {
 
     const chip = testPage.getByTestId("background-work-chip");
     await expect(chip).toBeVisible();
-    await expect(chip).toHaveAccessibleName("3 Background Jobs");
+    await expect(chip).toHaveAccessibleName("3 background");
     await chip.tap();
     const summary = testPage.getByTestId("background-work-summary-list");
     await expect(summary).toBeVisible();

@@ -24,8 +24,8 @@ Tasks retains session state, originating turns, and conditional writes.
   native next-message suggestions. It does not guarantee a suggestion for every turn.
 - **Request:** The launch-time choice derived from user preference and session scope.
 - **Effective enablement:** Provider support and a request to use it for this session.
-- **Compatibility evidence:** A documented, verified implementation/version contract
-  used when the provider has no explicit feature advertisement.
+- **Compatibility evidence:** A documented contract based on the official bridge
+  identity and metadata shape, used when the provider has no explicit declaration.
 
 ## Requirements
 
@@ -39,9 +39,9 @@ Tasks retains session state, originating turns, and conditional writes.
   supported native-suggestion contract, Kandev shall recognize support independently
   of its configured agent name, reported name, and selected model.
 - **AC-AGENTS-NATIVE-SUGGEST-001.2:** When an explicit declaration is absent,
-  Kandev shall preserve native support for the verified, pinned Claude bridge
-  through a documented compatibility rule. That rule shall identify its evidence
-  and version limits.
+  Kandev shall preserve native support for the official Claude bridge through a
+  documented compatibility rule based on its reported identity and metadata.
+  A bridge release change alone shall not remove support.
 - **AC-AGENTS-NATIVE-SUGGEST-001.3:** When evidence is unknown, empty, malformed,
   unrelated, or insufficient, Kandev shall report no support and send no
   suggestion-enabling request. A vendor namespace or another capability alone

@@ -228,8 +228,8 @@ class FrontendTestsWorkflowContractTest(unittest.TestCase):
         self.assertLess(checkout_position, local_actions[0].start())
         checkout = gate[checkout_position:].split("\n      - name:", 1)[0]
         relevant_run_condition = (
-            "needs.changes.outputs.run == 'true' && needs.frontend.result == 'success' "
-            "&& needs.frontend_tests.result == 'success'"
+            "needs.changes.outputs.run == 'true' && needs.frontend_tests.result == 'success' "
+            "&& steps.verify.outputs.frontend_static_coverage == 'true'"
         )
         checkout_condition = re.search(r"(?m)^\s+if: (.+)$", checkout)
         self.assertIsNotNone(checkout_condition)
@@ -272,12 +272,18 @@ class FrontendTestsWorkflowContractTest(unittest.TestCase):
         self.assertIn("actions/cache/save@", gate)
         self.assertIn("continue-on-error: true", gate)
         self.assertNotIn("pnpm install", gate)
+        self.assertIn("REUSE_FRONTEND", gate)
+        self.assertIn("frontend_static_coverage=true", gate)
+        self.assertIn("Full CI leaf evidence v1;kind=frontend;", gate)
 
     def test_required_gate_requires_every_frontend_verification_result(self) -> None:
         gate = frontend_gate_job(WORKFLOW.read_text(encoding="utf-8"))
         self.assertIn("needs: [changes, frontend, frontend_tests]", gate)
         self.assertIn("FRONTEND_TESTS_RESULT: ${{ needs.frontend_tests.result }}", gate)
-        self.assertIn('"frontend_tests:${FRONTEND_TESTS_RESULT}"', gate)
+        self.assertIn(
+            '"frontend_tests: expected ${full_expected}, got ${FRONTEND_TESTS_RESULT}"',
+            gate,
+        )
 
     def test_test_step_reproduces_the_production_environment(self) -> None:
         step = run_tests_step(WORKFLOW.read_text(encoding="utf-8"))
@@ -368,6 +374,52 @@ class FrontendTestsWorkflowContractTest(unittest.TestCase):
             lint_workflow,
             "The timing helper's fixtures must run in the always-on CI contract workflow.",
         )
+
+    # @covers AC-CI-QUICK-REUSE-001.1
+    # @covers AC-CI-QUICK-REUSE-002.2
+    def test_quick_reuse_marker_uses_the_same_verified_frontend_baseline(self) -> None:
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        changes = changes_job(workflow)
+        job = frontend_job(workflow)
+        consumer = changes.partition("- name: Validate admitted quick reuse input")[2].partition(NEXT_STEP_MARKER)[0]
+        self.assertIn("permissions:\n      actions: read\n      contents: read\n      pull-requests: read", changes)
+        self.assertIn("github.event_name == 'pull_request'", changes)
+        self.assertNotIn("KANDEV_REVIEW_FIRST_CI", changes)
+        self.assertIn("GITHUB_TOKEN: ${{ github.token }}", consumer)
+        self.assertIn("GITHUB_API_URL: ${{ github.api_url }}", consumer)
+        self.assertIn("FULL_REQUIRED: ${{ inputs.full_suite || github.event_name != 'pull_request' }}", consumer)
+        self.assertNotIn("KANDEV_REVIEW_FIRST_CI", consumer)
+        self.assertIn("quick_reuse_base_sha: ${{ steps.quick-reuse.outputs.base_sha }}", changes)
+        self.assertIn("quick_reuse_image_digest: ${{ steps.quick-reuse.outputs.image_digest }}", changes)
+        self.assertIn("fromJSON(steps.plan.outputs.plan).frontend_runner == 'ubuntu-latest'", changes)
+        self.assertIn("resolve-image-digest.sh ghcr.io/kdlbs/kandev-ci:build-latest", changes)
+        self.assertIn("format('ghcr.io/kdlbs/kandev-ci@{0}'", job)
+        self.assertIn("'ghcr.io/kdlbs/kandev-ci:build-latest'", job)
+        self.assertIn("name: Verify workflow definition revision ${{ github.workflow_sha }}", job)
+
+        baseline = job.partition("- name: Resolve frontend diff baseline")[2].partition("\n      - name: ")[0]
+        self.assertIn("git merge-base HEAD origin/main", baseline)
+        self.assertIn('"$base_sha" == "$first_parent"', baseline)
+        self.assertIn('"$base_sha" == "$EXPECTED_BASE_SHA"', baseline)
+        formatting = job.partition("- name: Check formatting")[2].partition("\n      - name: ")[0]
+        self.assertIn("FRONTEND_BASELINE_SHA: ${{ steps.frontend-baseline.outputs.sha }}", formatting)
+        self.assertIn('BASE_SHA="${FRONTEND_BASELINE_SHA}"', formatting)
+        self.assertNotIn('BASE_SHA="${{ steps.frontend-baseline.outputs.sha }}"', formatting)
+        i18n = job.partition("- name: Run i18n new-code ratchet")[2].partition("\n      - name: ")[0]
+        e2e = job.partition("- name: Run E2E sleep ratchet")[2].partition("\n      - name: ")[0]
+        self.assertIn("steps.frontend-baseline.outputs.sha", formatting)
+        self.assertIn('PULL_REQUEST_BASE_SHA: ${{ steps.frontend-baseline.outputs.sha }}', i18n)
+        self.assertIn('run-i18n-ratchet.mjs --base "${PULL_REQUEST_BASE_SHA}"', i18n)
+        self.assertIn('PULL_REQUEST_BASE_SHA: ${{ steps.frontend-baseline.outputs.sha }}', e2e)
+        self.assertIn('check-new-e2e-sleeps.mjs --base "${PULL_REQUEST_BASE_SHA}"', e2e)
+
+        marker = job.partition("- name: Quick reuse inputs v1;kind=frontend;")[2].partition("\n      - name: ")[0]
+        self.assertTrue(marker, "frontend quick reuse input marker is missing")
+        self.assertIn("github.event_name == 'pull_request'", marker)
+        self.assertNotIn("KANDEV_REVIEW_FIRST_CI", marker)
+        self.assertIn("inputs.full_suite != true", marker)
+        self.assertIn("needs.changes.outputs.full == 'false'", marker)
+        self.assertIn("steps.frontend-baseline.outputs.reuse_eligible == 'true'", marker)
 
 
 if __name__ == "__main__":

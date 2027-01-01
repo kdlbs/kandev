@@ -265,7 +265,7 @@ func TestDeliveryAckSenderAwaitsDurability(t *testing.T) {
 	defer sm.Wait()
 	sm.setAgentDeliveryRepository(repository)
 
-	if err := sm.deliveryAckSender(execution, "stream-1")(context.Background(), 2); err != nil {
+	if err := sm.deliveryAckSender(execution, "stream-1", nil)(context.Background(), 2); err != nil {
 		t.Fatalf("send ACK: %v", err)
 	}
 	if repository.barrierCalls != 1 {
@@ -277,7 +277,7 @@ func TestDeliveryAckSenderAwaitsDurability(t *testing.T) {
 
 	order = order[:0]
 	repository.barrierErr = errors.New("fsync failed")
-	err := sm.deliveryAckSender(execution, "stream-1")(context.Background(), 2)
+	err := sm.deliveryAckSender(execution, "stream-1", nil)(context.Background(), 2)
 	if !errors.Is(err, errDeliveryDurabilityBarrier) {
 		t.Fatalf("error = %v, want a durability barrier error", err)
 	}

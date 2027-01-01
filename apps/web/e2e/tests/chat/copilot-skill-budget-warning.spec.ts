@@ -2,11 +2,14 @@ import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import { taskUnreadSessionIds } from "../../helpers/unread-divider";
 import {
+  checkConnectorDisclosure,
+  copilotConnectorWarning,
   expectCopilotSkillBudgetWarningBeforeSetupReply,
   expectNoCopilotSkillBudgetEchoes,
   markCopilotSkillBudgetSessionRead,
   seedCopilotSkillBudgetTask,
   signalCopilotSkillBudgetIdle,
+  signalCopilotSkillBudgetSetupReply,
   waitForCopilotSkillBudgetDelivery,
   waitForCopilotSkillBudgetStartup,
 } from "./copilot-skill-budget-warning-helpers";
@@ -19,6 +22,7 @@ test.describe("Copilot skill budget warning", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }) => {
     const releaseEnvironment = await backend.useEnv({ KANDEV_E2E_MOCK_COPILOT: "true" });
     let fixture: Awaited<ReturnType<typeof seedCopilotSkillBudgetTask>> | undefined;
@@ -27,12 +31,14 @@ test.describe("Copilot skill budget warning", () => {
       await testPage.goto(`/t/${fixture.taskId}`);
       const session = new SessionPage(testPage);
       await session.waitForLoad();
-      await session.waitForChatIdle({ timeout: 45_000 });
       await waitForCopilotSkillBudgetStartup(apiClient, fixture.tracePath, fixture);
+      signalCopilotSkillBudgetSetupReply(fixture);
+      await session.waitForChatIdle({ timeout: 45_000 });
       const warning = testPage.getByTestId("copilot-skill-budget-warning");
       await expect(warning).toBeVisible();
       await expect(warning).toContainText("100-character");
       await expectCopilotSkillBudgetWarningBeforeSetupReply(session.activeChat());
+      await checkConnectorDisclosure(session.activeChat(), false, prCapture);
       await expectNoCopilotSkillBudgetEchoes(apiClient, fixture.sessionId);
 
       await markCopilotSkillBudgetSessionRead(apiClient, fixture.sessionId);
@@ -54,6 +60,7 @@ test.describe("Copilot skill budget warning", () => {
         [],
       );
 
+      await copilotConnectorWarning(session.activeChat()).getByRole("button").click();
       await testPage.reload();
       await session.waitForLoad();
       await expect(warning).toContainText("450-character");
@@ -68,6 +75,17 @@ test.describe("Copilot skill budget warning", () => {
       );
       await expect(warning).toHaveCount(1);
       await expectNoCopilotSkillBudgetEchoes(apiClient, fixture.sessionId);
+      const second = await seedCopilotSkillBudgetTask(apiClient, backend, seedData);
+      try {
+        await testPage.goto(`/t/${second.taskId}`);
+        await session.waitForLoad();
+        await waitForCopilotSkillBudgetStartup(apiClient, second.tracePath, second);
+        signalCopilotSkillBudgetSetupReply(second);
+        await session.waitForChatIdle({ timeout: 45_000 });
+        await expectCopilotSkillBudgetWarningBeforeSetupReply(session.activeChat());
+      } finally {
+        await second.dispose();
+      }
     } finally {
       await fixture?.dispose();
       await releaseEnvironment();

@@ -6,6 +6,7 @@ import Link from "@/components/routing/app-link";
 import TaskLink from "@/components/routing/task-link";
 import {
   IconCopy,
+  IconExternalLink,
   IconPlayerPause,
   IconPlayerPlay,
   IconPlus,
@@ -18,6 +19,7 @@ import { Button } from "@kandev/ui/button";
 import { Label } from "@kandev/ui/label";
 import { Switch } from "@kandev/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { TaskProperties } from "./task-properties";
 import { ChatActivityTabs } from "./chat-activity-tabs";
 import { ExecutionIndicator } from "@/app/office/components/execution-indicator";
@@ -134,7 +136,7 @@ function useSimplePaneTopbar(task: Task, onToggleAdvanced?: () => void) {
           <div className="flex items-center gap-2">
             <Label
               htmlFor="advanced-toggle"
-              className="text-xs text-muted-foreground cursor-pointer"
+              className="sr-only md:not-sr-only md:text-xs md:text-muted-foreground md:cursor-pointer"
             >
               {t("task:advanced")}
             </Label>
@@ -147,10 +149,11 @@ function useSimplePaneTopbar(task: Task, onToggleAdvanced?: () => void) {
         )}
         <TaskLink
           taskId={task.id}
-          className="text-xs text-muted-foreground underline-offset-2 hover:underline cursor-pointer whitespace-nowrap"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center md:min-h-0 md:min-w-0 text-xs text-muted-foreground underline-offset-2 hover:underline cursor-pointer whitespace-nowrap"
           data-testid="task-cross-link"
         >
-          {t("task:openInAdvancedView")}
+          <IconExternalLink aria-hidden="true" className="size-4 md:hidden" />
+          <span className="sr-only md:not-sr-only">{t("task:openInAdvancedView")}</span>
         </TaskLink>
       </>
     ),
@@ -500,6 +503,7 @@ export function OfficeSimplePane({
   const { treePreview, activeHold, refreshTreePreview } = useTaskTreePreview(task.id);
   const chatTask = useChatTaskWithLiveStatusSummary(task);
 
+  const { isMobile } = useResponsiveBreakpoint();
   useSimplePaneTopbar(task, onToggleAdvanced);
 
   return (
@@ -508,7 +512,7 @@ export function OfficeSimplePane({
         <div
           ref={setScrollParent}
           data-selection-dock-host=""
-          className="flex-1 min-w-0 overflow-y-auto p-6"
+          className="flex-1 min-w-0 overflow-y-auto p-4 md:p-6"
         >
           <TaskHeaderRow task={task} activeHold={activeHold} />
           {task.executionPolicy && (
@@ -547,10 +551,17 @@ export function OfficeSimplePane({
           ) : (
             <ChildIssuesList items={task.children} activeHold={activeHold} />
           )}
+          {isMobile && (
+            <div className="mt-4 border-t pt-4">
+              <TaskProperties task={task} />
+            </div>
+          )}
         </div>
-        <div className="w-80 border-l border-border shrink-0 overflow-y-auto p-4">
-          <TaskProperties task={task} />
-        </div>
+        {!isMobile && (
+          <div className="w-80 border-l border-border shrink-0 overflow-y-auto p-4">
+            <TaskProperties task={task} />
+          </div>
+        )}
         <NewTaskDialog
           open={subIssueOpen}
           onOpenChange={setSubIssueOpen}

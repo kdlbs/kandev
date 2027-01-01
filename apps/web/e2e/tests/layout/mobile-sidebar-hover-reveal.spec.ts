@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, test } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 
@@ -18,7 +19,7 @@ test("phone navigation stays available by tap with no hover rail", async ({
   await testPage.goto(`/t/${first.id}`);
   await new SessionPage(testPage).waitForLoad();
   await expect(testPage.getByTestId("app-sidebar")).toBeHidden();
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
   const drawer = testPage.getByRole("dialog", { name: "Tasks", exact: true });
   await expect(drawer).toBeVisible();
   await drawer.evaluate(async (element) => {

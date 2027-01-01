@@ -1,10 +1,57 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect } from "@playwright/test";
 import { test } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
+import { openPhoneList } from "./mobile-list-helpers";
 
 const TARGET_TITLE = "Mobile inactive summary target";
 
 test.describe("Mobile task status summary", () => {
+  test("keeps running task rows quiet in the phone List", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    const title = `Phone running task row ${Date.now()}`;
+    const task = await apiClient.seedTask(seedData.workspaceId, title, {
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      state: "IN_PROGRESS",
+    });
+    const runningSession = await apiClient.seedTaskSession(task.task_id, {
+      state: "RUNNING",
+      agentProfileId: seedData.agentProfileId,
+    });
+
+    try {
+      await openPhoneList(testPage);
+      const row = testPage
+        .getByTestId("mobile-tasks-list-scroll")
+        .locator(`[data-task-row-id="${task.task_id}"]`);
+      await expect(row).toBeVisible({ timeout: 15_000 });
+      await expect(row.getByTestId("task-state-running")).toBeVisible();
+      const step = seedData.steps.find((candidate) => candidate.id === seedData.startStepId);
+      expect(step).toBeDefined();
+      await expect(row.getByTestId("mobile-task-workflow-step")).toHaveText(step?.name ?? "");
+      await expect(row.getByTestId("mobile-task-activity")).toHaveCount(0);
+      await prCapture.screenshot("mobile-list-running-task-row", {
+        caption: "Phone List running row keeps the workflow step and green leading spinner",
+        locator: row,
+      });
+      await apiClient.seedSessionMessage(runningSession.session_id, {
+        type: "clarification_request",
+        content: "Keep the pending question visible beside the running state",
+      });
+      await expect(row.getByTestId("task-state-running")).toBeVisible();
+      await expect(row.getByTestId("mobile-task-activity")).toHaveText("Question", {
+        timeout: 15_000,
+      });
+    } finally {
+      await apiClient.deleteTask(task.task_id);
+    }
+  });
+
   test("keeps pending CI yellow in native task switcher status updates", async ({
     testPage,
     apiClient,
@@ -58,7 +105,7 @@ test.describe("Mobile task status summary", () => {
     await testPage.goto(`/t/${navTask.task_id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
     const sheet = testPage.getByRole("dialog");
     const targetRow = sheet.getByTestId("sidebar-task-item").filter({
       hasText: TARGET_TITLE,
@@ -84,7 +131,7 @@ test.describe("Mobile task status summary", () => {
       type: "clarification_request",
       content: "Choose a mobile-safe approach",
     });
-    await expect(targetRow.getByTestId("task-state-waiting-for-input")).toBeVisible({
+    await expect(targetRow.getByTestId("mobile-task-activity")).toHaveText("Question", {
       timeout: 15_000,
     });
 
@@ -126,7 +173,7 @@ test.describe("Mobile task status summary", () => {
     await session.tapPRStatusChip();
     const author = session.prStatusChipDrawer().getByTestId("pr-popover-author");
     await expect(author).toBeInViewport({ ratio: 1 });
-    await expect(author).toHaveText("by e2e");
+    await expect(author).toContainText("· e2e");
     await prCapture.screenshot("mobile-task-status-summary-author", {
       caption: "Mobile PR status drawer with the linked author identity",
     });

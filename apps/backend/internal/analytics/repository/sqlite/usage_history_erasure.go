@@ -347,6 +347,7 @@ func (r *Repository) deleteUsageScopeChildrenTx(ctx context.Context, tx *sqlx.Tx
 	for _, statement := range []string{
 		`DELETE FROM usage_collection_guard_erasure WHERE ` + scopeFilter,
 		`DELETE FROM usage_collection_current_targets WHERE ` + scopeFilter,
+		`DELETE FROM usage_ownership_aggregate_splits WHERE ` + scopeFilter,
 		`DELETE FROM usage_ownership_outputs WHERE ` + scopeFilter,
 		`DELETE FROM usage_ownership_claims WHERE ` + scopeFilter,
 		`DELETE FROM usage_ownership_chunks WHERE ` + scopeFilter,

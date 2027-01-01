@@ -11,17 +11,20 @@ export const RICH_OUTPUT_FILE_CONTENT = "RICH_OUTPUT_FILE_PREVIEW\nchecks=38\nfa
 export const RICH_OUTPUT_FILE_UPDATED_CONTENT =
   "RICH_OUTPUT_FILE_PREVIEW_UPDATED\nchecks=99\nfailures=0\n";
 export const RICH_OUTPUT_IMAGE = "rich-output-image.PNG";
+export const RICH_OUTPUT_MISSING_MESSAGE = "File not found in the workspace.";
 
 export async function reopenRichOutputPreviewWithCurrentContents({
   card,
   repositoryPath,
   watcher,
   touch,
+  onMissingFile,
 }: {
   card: Locator;
   repositoryPath: string;
   watcher: WsWatcher;
   touch: boolean;
+  onMissingFile?: () => Promise<void>;
 }): Promise<void> {
   const filePath = path.join(repositoryPath, RICH_OUTPUT_FILE);
   const originalContent = fs.readFileSync(filePath, "utf8");
@@ -29,7 +32,25 @@ export async function reopenRichOutputPreviewWithCurrentContents({
   const activate = () => (touch ? toggle.tap() : toggle.click());
 
   try {
+    fs.rmSync(filePath, { force: true });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const missingReply = watcher
+      .waitForResponse("workspace.file.get", {
+        requestWhere: (payload) => payload.path === RICH_OUTPUT_FILE,
+      })
+      .then(
+        () => Promise.reject(new Error("missing-file read unexpectedly succeeded")),
+        () => undefined,
+      );
+    await activate();
+    await missingReply;
+    await expect(card).toContainText(RICH_OUTPUT_MISSING_MESSAGE);
+    await expect(card).not.toContainText(RICH_OUTPUT_FILE_CONTENT.trim());
+    await onMissingFile?.();
+
+    await activate();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fs.writeFileSync(filePath, originalContent);
     await Promise.all([
       watcher.waitForResponse("workspace.file.get", {
         requestWhere: (payload) => payload.path === RICH_OUTPUT_FILE,
@@ -178,6 +199,7 @@ export async function seedRichOutputTask({
   title,
   historical = false,
   failureRetry = false,
+  taskArtifacts = false,
   payload,
 }: {
   page: Page;
@@ -186,12 +208,14 @@ export async function seedRichOutputTask({
   title: string;
   historical?: boolean;
   failureRetry?: boolean;
+  taskArtifacts?: boolean;
   payload?: unknown;
 }): Promise<SessionPage> {
   fs.writeFileSync(path.join(seedData.repositoryPath, RICH_OUTPUT_FILE), RICH_OUTPUT_FILE_CONTENT);
   fs.writeFileSync(path.join(seedData.repositoryPath, RICH_OUTPUT_CSV), RICH_OUTPUT_CSV_CONTENT);
   let description = richOutputScript();
   if (failureRetry) description = 'e2e:message("Rich output retry fixture ready.")';
+  if (taskArtifacts) description = "e2e:rich-output-task-artifacts";
   if (payload)
     description = `e2e:mcp:kandev-rich-output:show_rich_output_kandev(${JSON.stringify(payload)})\ne2e:message("Rich output complete.")`;
   if (historical) description = 'e2e:message("Historical replay fixture.")';
@@ -204,6 +228,7 @@ export async function seedRichOutputTask({
       workflow_id: seedData.workflowId,
       workflow_step_id: seedData.startStepId,
       repository_ids: [seedData.repositoryId],
+      ...(taskArtifacts ? { executor_profile_id: seedData.worktreeExecutorProfileId } : {}),
     },
   );
   if (historical) {
@@ -421,6 +446,7 @@ export async function checkRichDiffPreview(page: Page, apiClient: ApiClient, see
     },
   });
   const card = session.activeChat().getByTestId("rich-output-file");
+  await expect(session.activeChat().getByTestId("rich-output")).toHaveCount(1);
   await expect(card.getByTestId("rich-output-file-preview-toggle")).toHaveAttribute(
     "aria-expanded",
     "true",

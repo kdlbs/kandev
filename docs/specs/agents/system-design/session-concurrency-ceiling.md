@@ -1,7 +1,7 @@
 ---
 status: current
 system: agents
-updated: 2026-12-09
+updated: 2026-12-10
 requirements:
   - REQ-AGENTS-SESSION-CEILING-001
   - REQ-AGENTS-SESSION-CEILING-002
@@ -90,9 +90,9 @@ retains stale/conflict feedback rather than claiming an unapplied change.
 
 The shared record uses `ceiling_deferred`, `ceiling_launch_kind`,
 `ceiling_launch_payload`, `ceiling_launch_origin`, `ceiling_reason_code`, and
-`ceiling_queued_at`. The payload is nested so replay does not confuse a resume,
-prompt ensure, or dynamic relaunch with a task start. A different pending
-payload returns `ErrCeilingLaunchConflict`; the existing record stays unchanged.
+`ceiling_queued_at`. Nesting distinguishes resumes, prompt ensures, and dynamic
+relaunches from task starts. A different payload returns `ErrCeilingLaunchConflict`
+unless the [stored entry is stale](session-ceiling-stale-deferral.md).
 
 The composition root resolves capacity before starting the orchestrator or other
 automatic launch consumers. A new typed `internal/system/sessioncapacity` service
@@ -224,9 +224,11 @@ foreign, released, superseded and expired claims remain blocked. Renewal errors
 remain retryable and preserve the queued record. A replay that no longer has
 idle-suspension provenance is dropped. Final provider admission
 still revalidates claim and route ownership.
-The sweep clears a record only after
-successful dispatch. A repeated refusal leaves the original timestamp and
-payload in place.
+The sweep clears a record only after dispatch. Repeat refusals keep the
+original timestamp and payload. Replayed `prompt_ensure` and
+`workflow_step_ensure` launches run dispatch-only on the single sweeper;
+equivalence ignores `dispatch_only` for `prompt_ensure` so repeat refusals
+reconcile. Turn errors settle on the session path.
 
 With effective capacity zero, `admit` returns an ordinary admission before the
 population lookup can refuse it. Retain reservation ownership needed by launch

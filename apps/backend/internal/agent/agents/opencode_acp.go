@@ -407,6 +407,7 @@ func (a *OpenCodeACP) Runtime() *RuntimeConfig {
 		// See GH issue #1247.
 		RequiresProcessKill: true,
 		SessionConfig: SessionConfig{
+			LiveSessionLoad:             true,
 			NativeSessionResume:         true,
 			NewSessionOnWorkspaceRebind: true,
 			CanRecover:                  &canRecover,

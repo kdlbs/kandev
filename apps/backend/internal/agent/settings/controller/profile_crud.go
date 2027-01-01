@@ -258,6 +258,11 @@ func (c *Controller) CreateProfile(ctx context.Context, req CreateProfileRequest
 		ProviderAPIKeyWorkspaceSlotID: req.ProviderAPIKeyWorkspaceSlotID,
 		UserModified:                  true,
 	}
+	if agent.Name == agents.CopilotACPAgentID {
+		if err := cliflags.ValidateFusion(profile.CLIFlags, profile.Model, profile.ConfigOptions, profile.CLIPassthrough); err != nil {
+			return nil, err
+		}
+	}
 	prepared, err := profileenv.PrepareSlots(profile.EnvVars, nil)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidProfileEnvVars, err)
@@ -810,6 +815,17 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 			return nil, err
 		}
 		profile.CLIFlags = cliFlagsFromDTO(*req.CLIFlags)
+	}
+	if len(profile.CLIFlags) > 0 && (req.CLIFlags != nil || req.Model != nil || req.ConfigOptions != nil || req.CLIPassthrough != nil) {
+		name, err := resolveAgentName()
+		if err != nil {
+			return nil, err
+		}
+		if name == agents.CopilotACPAgentID {
+			if err := cliflags.ValidateFusion(profile.CLIFlags, profile.Model, profile.ConfigOptions, profile.CLIPassthrough); err != nil {
+				return nil, err
+			}
+		}
 	}
 	// Judge the flags the profile ends up with against the passthrough mode it
 	// ends up in. Validating only the submitted list let a partial update that
@@ -1657,9 +1673,19 @@ func (c *Controller) cleanupEphemeralTasks(ctx context.Context, profileID string
 }
 
 func (c *Controller) toAgentDTO(agent *models.Agent, profiles []*models.AgentProfile) dto.AgentDTO {
+	return c.toAgentDTOWithAccountBlock(agent, profiles, false)
+}
+
+func (c *Controller) toAgentDTOWithAccountBlock(
+	agent *models.Agent, profiles []*models.AgentProfile, includeAccountBlock bool,
+) dto.AgentDTO {
 	profileDTOs := make([]dto.AgentProfileDTO, 0, len(profiles))
 	for _, profile := range profiles {
-		profileDTOs = append(profileDTOs, toProfileDTO(profile))
+		profileDTO := toProfileDTO(profile)
+		if includeAccountBlock {
+			profileDTO.AccountBlockHeld = c.accountBlockHeld(profile)
+		}
+		profileDTOs = append(profileDTOs, profileDTO)
 	}
 	result := dto.AgentDTO{
 		ID:            agent.ID,

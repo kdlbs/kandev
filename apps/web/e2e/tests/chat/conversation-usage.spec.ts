@@ -1,4 +1,5 @@
 import { expect, test } from "../../fixtures/test-base";
+import { waitForFiniteAnimations } from "../../helpers/pr-capture";
 import { SessionPage } from "../../pages/session-page";
 import { openConversationUsageTask } from "./conversation-usage-helpers";
 
@@ -16,15 +17,15 @@ test("shows turn and session usage in the desktop popover", async ({
   await expect(trigger).toBeVisible({ timeout: 15_000 });
   await expect(testPage.getByTestId("conversation-usage-trigger")).toHaveCount(1);
   await expect(trigger).toHaveAccessibleName("Usage");
-  await expect(trigger).toHaveText("");
+  await expect(trigger).toHaveText(/^\$\d+\.\d{2}\+?$/);
   const triggerBox = await trigger.boundingBox();
   expect(triggerBox).not.toBeNull();
-  expect(triggerBox!.width).toBe(24);
+  expect(triggerBox!.width).toBeGreaterThan(24);
   expect(triggerBox!.height).toBe(24);
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
-  const tooltip = testPage.getByRole("tooltip");
+  const tooltip = testPage.getByRole("tooltip").filter({ hasText: "Conversation usage" });
   await trigger.focus();
-  await expect(tooltip).toHaveText("Usage");
+  await expect(tooltip).toContainText("Conversation usage");
   await trigger.press("Enter");
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
 
@@ -32,19 +33,32 @@ test("shows turn and session usage in the desktop popover", async ({
   await expect(popover).toBeVisible();
   await expect(tooltip).toBeHidden();
   await expect(popover.getByTestId("usage-turn-summary")).toContainText("1,200");
-  await expect(popover).toContainText("Estimated cost");
-  await expect(popover).toContainText("$1.23");
+  await expect(popover).toContainText("Estimated cost$1.23");
+  await expect(popover).toContainText("From cache60%");
+  await popover
+    .getByTestId("usage-token-mix")
+    .getByRole("img", { name: /^Cached input/ })
+    .hover();
+  await expect(testPage.getByRole("tooltip", { name: "Cached input 600, 50%" })).toBeVisible();
+  const chart = popover.getByTestId("usage-turn-chart").getByRole("img");
+  await expect(chart).toHaveCount(12);
+  await expect(chart.last()).toHaveAccessibleName("Last turn: 1,200 tokens, $1.23");
+  await chart.nth(10).hover();
+  await expect(testPage.getByRole("tooltip", { name: "1 turn earlier 900 tokens" })).toBeVisible();
+  await prCapture.screenshot("conversation-usage-chart");
+  await popover.getByRole("button", { name: "Last turn details" }).click();
   await expect(popover).toContainText("Last response");
   await expect(popover.getByTestId("usage-last-response")).toContainText("80");
-  await expect(popover).toContainText("Session recorded total");
-  await expect(popover).toContainText("Estimated cost");
   await expect(popover).toBeVisible();
+  // Escape closes the topmost layer, so the bar's tooltip has to be gone first.
+  await popover.getByRole("button", { name: "Close", exact: true }).hover();
+  await expect(testPage.getByRole("tooltip", { name: /Cached input|turn earlier/ })).toHaveCount(0);
   await testPage.keyboard.press("Escape");
   await expect(popover).toBeHidden();
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
   await trigger.hover();
-  await expect(tooltip).toHaveText("Usage");
+  await expect(tooltip).toContainText("Conversation usage");
   await trigger.click();
   await expect(popover).toBeVisible();
   await expect(tooltip).toBeHidden();
@@ -72,9 +86,11 @@ test("uses a touch-sized Usage drawer at a narrow fine-pointer viewport", async 
     .poll(() => testPage.evaluate(() => window.matchMedia("(pointer: fine)").matches))
     .toBe(true);
   await testPage.getByTestId("app-nav-trigger").click();
-  const trigger = testPage.getByTestId("app-nav-sheet").getByTestId("conversation-usage-trigger");
+  const menu = testPage.getByTestId("app-nav-sheet");
+  const trigger = menu.getByTestId("conversation-usage-trigger");
   await expect(trigger).toBeVisible({ timeout: 15_000 });
   await expect(trigger).toHaveAccessibleName("Usage");
+  await waitForFiniteAnimations(menu);
   const triggerBox = await trigger.boundingBox();
   expect(triggerBox).not.toBeNull();
   expect(triggerBox!.width).toBeGreaterThanOrEqual(44);

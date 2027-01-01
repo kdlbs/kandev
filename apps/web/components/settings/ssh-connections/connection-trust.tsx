@@ -6,10 +6,11 @@ import { Button } from "@kandev/ui/button";
 import type { SSHEnrollment, SSHRoute, SSHObservation } from "@/lib/types/http-ssh-connections";
 import type { SSHManager } from "@/hooks/domains/settings/use-ssh-connections";
 import { settingsActionClassName } from "../settings-control";
-import { SettingsDetails, SettingsGroup } from "../settings-group";
+import { SettingsDetails, SettingsRow } from "../settings-group";
 import { AccessStatus, EvidenceRow } from "./access-primitives";
 import { ConnectionAccessLayout } from "./connection-access-layout";
 import { HostTrustReview } from "./host-trust-review";
+import { connectionState } from "./connection-presentation";
 import { OperationFeedback, currentOperation } from "./operation-feedback";
 import { EnrollmentStatus } from "./enrollment-status";
 
@@ -52,7 +53,7 @@ export function ConnectionTrust({
     setObservation(null);
     requestAnimationFrame(() => document.getElementById(observeId)?.focus());
   };
-  const operation = currentOperation(manager, route);
+  const operation = currentOperation(manager, route, "test");
   const mismatch = operation?.kind === "test" && operation.error === "ssh_host_key_changed";
   const [inspectedMismatch, setInspectedMismatch] = useState<string | null>(null);
   const hostChanged = mismatch || inspectedMismatch === route.stamp;
@@ -76,47 +77,50 @@ export function ConnectionTrust({
   const review = matches ? null : currentObservation;
   return (
     <ConnectionAccessLayout checks={setupChecks} reviewing={Boolean(review)}>
-      {loginAvailable && (
-        <fieldset disabled={Boolean(review)} className="min-w-0">
-          <LoginRow
-            route={route}
-            manager={manager}
-            latest={latest}
-            onInstall={onInstall}
-            onSetupChecks={onSetupChecks}
-          />
-        </fieldset>
-      )}
-      <SettingsGroup
-        title={t("settings:sshManager.experience.serverTrust")}
-        action={
+      <fieldset disabled={Boolean(review)} className="min-w-0">
+        <LoginRow
+          route={route}
+          manager={manager}
+          latest={latest}
+          available={loginAvailable}
+          reviewing={Boolean(review)}
+          onInstall={loginAvailable ? onInstall : undefined}
+          onSetupChecks={onSetupChecks}
+        />
+      </fieldset>
+      <SettingsRow
+        label={t("settings:sshManager.setup.serverKey")}
+        className="md:items-start"
+        control={
           <ObserveButton
             id={observeId}
             busy={manager.busy || Boolean(review)}
             onClick={inspect}
-            secondary={trusted}
+            secondary={loginAvailable || Boolean(review)}
           />
         }
-      >
-        <SavedHostKey
-          route={route}
-          trusted={loginAvailable}
-          matches={matches}
-          reviewing={Boolean(review)}
-        />
-        {mismatch && <OperationFeedback manager={manager} route={route} kind="test" />}
-        <OperationFeedback manager={manager} route={route} kind="observe" />
-        {review && (
-          <HostTrustReview
-            route={route}
-            manager={manager}
-            observation={review}
-            onClose={close}
-            onInspect={inspect}
-            onNewConnection={onNewConnection}
-          />
-        )}
-      </SettingsGroup>
+        description={
+          <>
+            <SavedHostKey
+              route={route}
+              trusted={loginAvailable}
+              matches={matches}
+              reviewing={Boolean(review)}
+            />
+            <OperationFeedback manager={manager} route={route} kind="observe" />
+            {review && (
+              <HostTrustReview
+                route={route}
+                manager={manager}
+                observation={review}
+                onClose={close}
+                onInspect={inspect}
+                onNewConnection={onNewConnection}
+              />
+            )}
+          </>
+        }
+      />
     </ConnectionAccessLayout>
   );
 }
@@ -215,39 +219,69 @@ function LoginRow({
   latest,
   onInstall,
   onSetupChecks,
-}: Pick<TrustProps, "route" | "manager" | "latest" | "onInstall" | "onSetupChecks">) {
+  available,
+  reviewing,
+}: Pick<TrustProps, "route" | "manager" | "latest" | "onInstall" | "onSetupChecks"> & {
+  available: boolean;
+  reviewing: boolean;
+}) {
   const { t } = useTranslation();
-  const operation = currentOperation(manager, route);
-  const test = operation?.kind === "test" ? operation : null;
+  const test = currentOperation(manager, route, "test");
   const rejected = test?.status === "failed" && test.error === "ssh_authentication_rejected";
   return (
-    <SettingsGroup
-      title={t("settings:sshManager.experience.sshAccess")}
-      description={t("settings:sshManager.experience.liveTestHelp")}
-      frame="none"
-      contentClassName="space-y-3"
-      action={
+    <SettingsRow
+      label={
+        <span role="heading" aria-level={4}>
+          {t("settings:sshManager.setup.signIn")}
+        </span>
+      }
+      className="md:items-start"
+      control={
         <Button
           id={`ssh-test-${route.destination.id}`}
           className={settingsActionClassName("max-md:w-full aria-disabled:opacity-50")}
-          aria-disabled={manager.busy}
+          variant={
+            !reviewing && available && connectionState(route, manager.identities) !== "ready"
+              ? "default"
+              : "outline"
+          }
+          aria-disabled={manager.busy || !available}
           onClick={() => {
-            if (!manager.busy) void manager.test(route).catch(() => undefined);
+            if (!manager.busy && available) void manager.test(route).catch(() => undefined);
           }}
         >
           {t("settings:sshManager.test")}
         </Button>
       }
-    >
-      <OperationFeedback manager={manager} route={route} kind="test" />
-      <SavedAccessStatus latest={latest} />
-      <LoginRemedies
-        id={route.destination.id}
-        installDisabled={manager.busy || latest?.state === "started"}
-        onInstall={onInstall}
-        onSetupChecks={rejected ? onSetupChecks : undefined}
-      />
-    </SettingsGroup>
+      description={
+        <div className="space-y-2">
+          <p>
+            {t(
+              available
+                ? "settings:sshManager.experience.liveTestHelp"
+                : "settings:sshManager.trustDescription",
+            )}
+          </p>
+          {!test && available && (
+            <p>
+              {t(
+                route.destination.verified_route === route.stamp
+                  ? "settings:sshManager.ready"
+                  : "settings:sshManager.ui.states.unchecked",
+              )}
+            </p>
+          )}
+          <OperationFeedback manager={manager} route={route} kind="test" />
+          <SavedAccessStatus latest={latest} />
+          <LoginRemedies
+            id={route.destination.id}
+            installDisabled={manager.busy || latest?.state === "started"}
+            onInstall={onInstall}
+            onSetupChecks={rejected ? onSetupChecks : undefined}
+          />
+        </div>
+      }
+    />
   );
 }
 

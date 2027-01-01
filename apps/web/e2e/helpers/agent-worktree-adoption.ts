@@ -67,6 +67,9 @@ export async function expectAgentWorktreeGroup(page: Page) {
   const group = agentWorktreeGroup(page);
   await expect(group).toHaveCount(1);
   await expect(group.getByTestId("changes-repo-header")).toBeVisible();
+  // The Changes timeline is virtualized; scroll the group into view so its
+  // file rows mount before callers assert on them.
+  await group.scrollIntoViewIfNeeded();
   return group;
 }
 

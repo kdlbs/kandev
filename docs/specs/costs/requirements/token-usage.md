@@ -101,9 +101,25 @@ This capability adds source-aware measurements and a statistics projection over 
 - **AC-COSTS-TOKEN-USAGE-005.4:** A read failure shall show an error and retry action, not an empty-data or installation state.
 - **AC-COSTS-TOKEN-USAGE-005.5:** Existing native measurements shall suppress installation guidance, even when no plugin measurement exists.
 
+### REQ-COSTS-TOKEN-USAGE-006: Normalize draft ACP v2 model calls
+
+#### Acceptance criteria
+
+- **AC-COSTS-TOKEN-USAGE-006.1:** Collect valid live token_usage deltas by session, originating turn, model and child scope. Tolerate unknown and malformed draft payloads without interrupting the session. Never reconstruct replay gaps.
+- **AC-COSTS-TOKEN-USAGE-006.2:** Count cache reads, cache writes and reasoning once. Price all output including reasoning once. Reject impossible or overflowing breakdowns without losing independent reported cost.
+- **AC-COSTS-TOKEN-USAGE-006.3:** Use the supplied model or, for model-less Codex frames, a single unambiguous model from that turn’s idle _meta.quota.model_usage entry. Preserve pricing provenance and leave unknown or ambiguous usage unpriced.
+- **AC-COSTS-TOKEN-USAGE-006.4:** Disabling the draft collector shall leave reported cost and context updates intact. Keep v1 tokenUsage advertisement off and exclude cumulativeUsage.
+
+### REQ-COSTS-TOKEN-USAGE-007: Normalize legacy ACP usage by dialect
+
+#### Acceptance criteria
+
+- **AC-COSTS-TOKEN-USAGE-007.1:** Grok metadata shall yield one model and disjoint cached and uncached input counts. Antigravity thought tokens included in output shall count and price only once.
+- **AC-COSTS-TOKEN-USAGE-007.2:** OpenCode separate components and explicit provider USD zero shall remain unchanged. Preserve absent versus zero, skip inconsistent arithmetic and keep legacy peers independent of v2 draft collection.
+
 ## Out of scope
 
-- New ACP or Codex app-server collectors, remote transcript transport, and provider billing reconciliation.
+- Other new ACP collectors or new Codex app-server collectors, remote transcript transport, and provider billing reconciliation.
 - Budget enforcement, subscription quotas, currency conversion, and Office ledger migration.
 - A generic plugin slot for the native statistics page.
 - Hourly reports, latency per token, and cache multipliers from the reference screenshots.

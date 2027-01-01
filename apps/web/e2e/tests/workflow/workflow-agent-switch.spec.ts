@@ -85,13 +85,13 @@ async function pollSessionsForEnvironmentInheritance(
 }
 
 const PROFILE_SESSION_START_LABELS = {
-  reuse: "Reuse on start",
-  new: "New on start",
+  reuse: "When entering: reuse",
+  new: "When entering: start new",
 } as const;
 
 const PROFILE_SESSION_END_LABELS = {
-  complete: "Complete on end",
-  park: "Park on end",
+  complete: "When leaving: complete",
+  park: "When leaving: keep for later",
 } as const;
 
 type ProfileSessionStartPolicy = keyof typeof PROFILE_SESSION_START_LABELS;
@@ -155,12 +155,11 @@ async function configureProfileSessionWorkflow(
   await page.goto(seedData.workspaceId);
   const reloadedCard = await page.findWorkflowCard(workflowName);
   await page.selectStep(reloadedCard, "Profile A Again");
-  await expect(page.stepAgentProfileSelect(reloadedCard)).toContainText(
-    PROFILE_SESSION_START_LABELS[startPolicy],
-  );
-  await expect(page.stepAgentProfileSelect(reloadedCard)).toContainText(
-    PROFILE_SESSION_END_LABELS[endPolicy],
-  );
+  await page.stepAgentProfileSelect(reloadedCard).click();
+  const lifecycle = page.stepProfileSessionLifecycleSelect();
+  await expect(lifecycle).toContainText(PROFILE_SESSION_START_LABELS[startPolicy]);
+  await expect(lifecycle).toContainText(PROFILE_SESSION_END_LABELS[endPolicy]);
+  await lifecycle.press("Escape");
 
   return { workflow, inbox, stepA, stepB, stepAAgain, profileA, profileB };
 }
@@ -1056,31 +1055,21 @@ test.describe("Workflow agent profile switching", () => {
       const page = new WorkflowSettingsPage(testPage);
       await page.goto(seedData.workspaceId);
 
-      const card = await page.findWorkflowCard("E2E Workflow");
-      await expect(card).toBeVisible();
-
-      // Click first step to open config panel
-      const stepNodes = card.locator(".group.relative");
-      await stepNodes.first().click();
-
-      // Reset context checkbox should be enabled (no agent profile set)
-      const resetCheckbox = card.getByRole("checkbox", { name: "Reset agent context" });
-      await expect(resetCheckbox).toBeEnabled();
+      const card = page.workflowCard(seedData.workflowId);
+      // A clean context is offered while the step has no agent profile.
+      await page.openStepOptionMenu(card, seedData.steps[0]!.name);
+      await expect(page.stepOptionChoice("clean-context")).toBeVisible();
 
       // Set an agent profile on this step via API
       await apiClient.updateWorkflowStep(stepId, { agent_profile_id: profileA.id });
 
       // Reload and re-open the step
       await page.goto(seedData.workspaceId);
-      const reloadedCard = await page.findWorkflowCard("E2E Workflow");
-      const reloadedSteps = reloadedCard.locator(".group.relative");
-      await reloadedSteps.first().click();
-
-      // Reset context checkbox should be disabled
-      const reloadedCheckbox = reloadedCard.getByRole("checkbox", {
-        name: "Reset agent context",
-      });
-      await expect(reloadedCheckbox).toBeDisabled();
+      const reloadedCard = page.workflowCard(seedData.workflowId);
+      // A fixed agent profile starts its own conversation, so the option goes away.
+      await page.openStepOptionMenu(reloadedCard, seedData.steps[0]!.name);
+      await expect(page.stepOptionChoice("plan-mode")).toBeVisible();
+      await expect(page.stepOptionChoice("clean-context")).toHaveCount(0);
     } finally {
       // Always clean up the seeded step to avoid leaking into other tests
       await apiClient.updateWorkflowStep(stepId, { agent_profile_id: "" });

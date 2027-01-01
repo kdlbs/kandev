@@ -30,18 +30,22 @@ In **Identities**, select **New identity**, enter a name, then select its source
 | Use a key file on this backend | The absolute path as seen by the Kandev backend | The key should stay in a file managed outside Kandev. |
 | Use an SSH agent socket | The absolute path to the backend-visible socket | An external SSH agent should supply the key. The agent needs a usable identity. |
 
+For a key file, choose a discovered backend key or enter its absolute path. Encrypted files are unavailable in the picker; import the key with its passphrase or use an SSH agent instead.
+
 A path refers to the machine or container running the backend. A hosted backend can only use files and sockets available there. Migrated profiles that used the default agent continue to use the socket available to the backend. Managed keys use encrypted storage and are available after restart with the matching database and master key. Back up that pair together.
 
 Select **Create identity**. In the identity detail, use **Edit** and **Save changes** to rename it. If a public key is available, use **Copy public key** or expand **Show public key**. The fingerprint identifies the key for comparison.
 
-You can also select **Create identity** while editing a connection. Kandev saves the connection details, opens identity creation, and returns to the editor with the new identity selected. Save the edit to apply the selection. Cancelling identity creation returns to the connection without creating a key. Cancelling the returned connection edit leaves the already-created identity available in the manager.
+Select **New connection** on an identity page to start a connection with that identity selected. Test the identity by signing in through the connection.
+
+You can also select **Create identity** while editing a connection. Enter a connection name first. Kandev saves the connection details, opens identity creation, and returns to the editor with the new identity selected. Save the edit to apply the selection. Cancelling identity creation returns to the connection without creating a key. Cancelling the returned connection edit leaves the already-created identity available in the manager.
 
 ## Create and test a direct connection
 
 1. Select **New connection**. Enter a name, hostname or address, port, and remote account. Select the identity and leave **Use a bastion** closed.
 2. Select **Save changes**. A partially configured connection can be saved and finished later. Use **Edit** to complete missing details.
 3. Select **Inspect host key**. Compare the fingerprint with one obtained independently from the server operator or console. Select **Trust this host key** only after it matches the expected fingerprint.
-4. Select **Test SSH access**. **SSH verified** means the saved settings passed authentication. Run a fresh test to check current reachability and login.
+4. In **Access**, select **Test SSH access** in the **Sign-in** row. **SSH verified** means the saved settings passed authentication. The last completed test, its time, and any failure reason remain visible after reload. A retry replaces that result; changing the connection settings requires a new test. Run a fresh test to check current reachability and login.
 
 **Server trust** always shows the saved fingerprint. Select **Inspect host key** to compare it with the key the server currently presents. A match appears below the saved fingerprint. If it changed, verify the new fingerprint independently. A retained session may prevent replacing the saved key. In that case, create a separate connection for the replacement server and keep the old connection while the session needs it.
 
@@ -59,7 +63,7 @@ Back or close clears the password from the form. A submitted installation can st
 
 ### Diagnose access
 
-Expand **Local configuration checks** and select **Check setup**. It checks the saved address, account, trust and credential from Kandev’s side. With a bastion, it checks both hops. A clean report means the local check found no issue. **Test SSH access** performs a live login. **Test executor** also checks for a supported remote platform.
+In **Access > Local checks**, select **Check setup**. It checks the saved address, account, trust and credential from Kandev’s side. With a bastion, it checks both hops. A clean report means the local check found no issue. **Test SSH access** performs a live login. **Test executor** also checks for a supported remote platform.
 
 - **Missing key or agent:** Check the file or socket on the backend. Restore access to the credential or edit the connection to select another.
 - **Untrusted or changed host:** Select **Verify this server** from the check result to open the fingerprint review. Compare the fingerprint with the server operator before trusting it. A bastion has its own connection and trust decision.
@@ -83,8 +87,8 @@ If a test identifies a problem at the bastion, **Review bastion access** takes y
 ## Configure and use an SSH executor
 
 1. In **Settings > Executors**, create a profile of type **SSH** or open an existing SSH profile.
-2. Select a ready **Shared connection**. Use **Review connection** to inspect it.
-3. Select **Test executor**. Resolve any login or remote platform error and review separate tool or helper warnings.
+2. Select a **Shared connection**. The picker includes unfinished connections and explains their next step. Use **New connection** when the saved list is empty, or **Review connection** to finish a selected connection’s details and server trust.
+3. Select **Test executor**. For a trusted connection that has not passed sign-in, this first tests SSH access, then checks the remote platform. Resolve any error and review separate tool or helper warnings. Saving stays unavailable until the test succeeds.
 4. Set the workload options and save. Select the profile when starting a task. A first run with a disposable repository checks the shell, Git, agent command, forwarding and task workspace. See [SSH workload settings](executors.md#ssh-workload-settings).
 
 **Manage connections** keeps the executor draft in the current Settings session. **Return to executor** resumes the original selection. **Use connection** returns and selects the ready connection you are viewing. Test the executor again before saving. If another administrator saved a newer profile while you were away, select **Discard draft and reload**, then apply your changes. Reload and sign-out clear unsaved executor context. Saved manager records remain available.
@@ -113,4 +117,4 @@ The guard also applies to identities used through a bastion. If someone adds a d
 
 Existing SSH executors migrate to shared connections at startup. Their profiles and task links are retained. First use can verify imported trust and the platform. Open the manager to repair incomplete routes and run **Test executor** after changing a binding. See [upgrade and recovery guidance](executors.md#upgrading-existing-ssh-executors) for backup and rollback.
 
-If the manager is missing, confirm administrator access and check **SSH Connection Manager** in **Settings > System > Feature Toggles**. A restart applies the change. Disabling the feature blocks remote SSH work and recovery. Local conversion still runs.
+If the manager is missing, confirm administrator access and check **SSH Connection Manager** in **Settings > System > Installation controls**. The control is on by default with a restart-required off switch, running/requested values and environment locks. A restart applies the change. Disabling it blocks remote SSH launch and recovery after restart; local conversion still runs and other installation controls remain independent.

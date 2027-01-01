@@ -113,6 +113,11 @@ The log contains the task, source session, current profile, and destination prof
 Preflight and preparation errors use the existing workflow transition error paths.
 This change does not require a new metric.
 
+## Related designs
+
+- [Conditional workflow step agent](workflow-conditional-agent.md) proposes
+  initial-agent rules that resolve before the task substitution and step profile.
+
 ## Related decisions
 
 - [Task model unification](../../../decisions/0004-task-model-unification.md)

@@ -38,6 +38,10 @@ func (r *resolvedDependencyReader) DependencyGate(context.Context, string) (bool
 	return false, "", nil
 }
 
+func (r *resolvedDependencyReader) ListBlockedPullCandidates(context.Context, *wfmodels.WorkflowStep) ([]string, error) {
+	return nil, nil
+}
+
 func (r *resolvedDependencyReader) ListDependentTaskIDs(context.Context, string) ([]string, error) {
 	return r.dependents, nil
 }

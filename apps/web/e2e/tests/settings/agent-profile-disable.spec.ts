@@ -128,10 +128,11 @@ test.describe("Agent profile — enable/disable", () => {
     const row = testPage
       .getByTestId("agent-profile-row")
       .filter({ has: testPage.getByRole("link", { name: profile.name, exact: true }) });
-    const disabledBadge = row.getByText("Disabled", { exact: true });
+    // The row reports the state as the last part of its one-line summary.
+    const disabledBadge = row.getByText(/(^|, )Disabled$/);
 
     // The list carries no toggle of its own — the header toggle on the profile
-    // page is the single control, and the row reports the result as a badge.
+    // page is the single control, and the row reports the result in its summary.
     const setEnabledFromProfilePage = async (enable: boolean) => {
       await row.getByTestId("agent-profile-row-link").click();
       await expect(testPage).toHaveURL(new RegExp(`/settings/agents/.+/profiles/${profile.id}$`));

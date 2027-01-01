@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Message } from "@/lib/types/http";
-import type { AppState } from "@/lib/state/store";
+import type { SessionTimelineState } from "@/lib/types/session-timeline";
+import { readTimelinePage } from "@/lib/api/domains/session-api";
 import { useOptionalAppStore, useOptionalAppStoreApi } from "@/components/state-provider";
 import type { AssistantMarkdownContextValue } from "@/components/shared/assistant-markdown-context";
 import {
@@ -31,6 +32,105 @@ type HydrationState = {
   status: "loading" | "settled" | "failed";
 };
 
+const MAX_PROJECTED_LOOKUPS = 10;
+
+// A publication can precede the loaded timeline window. Read older projected
+// pages for this reply only, without adding rows to the transcript.
+function useEarlierTurnRows(
+  sessionId: string,
+  turnId: string | undefined,
+  timeline: SessionTimelineState | undefined,
+  needed: boolean,
+) {
+  const [result, setResult] = useState<{
+    key: string;
+    rows: Message[];
+    complete: boolean;
+  } | null>(null);
+  const cursor =
+    needed && turnId && timeline?.has_more && !timeline.timeline_coverage?.[turnId]?.start_complete
+      ? timeline.before
+      : undefined;
+  const key = `${sessionId}\u0000${turnId}\u0000${cursor}`;
+
+  useEffect(() => {
+    if (!cursor) return;
+    const controller = new AbortController();
+    async function read() {
+      const rows: Message[] = [];
+      let before = cursor;
+      let complete = false;
+      for (let page = 0; before && page < MAX_PROJECTED_LOOKUPS; page++) {
+        const window = await readTimelinePage(sessionId, { before }, controller.signal);
+        for (const row of window.rows)
+          if (row.type === "message" && row.turn_id === turnId) rows.push(row.message);
+        const started = window.timeline_coverage?.[turnId!]?.start_complete;
+        complete = Boolean(started) || !window.has_more;
+        before = complete ? undefined : window.before;
+      }
+      setResult({ key, rows, complete });
+    }
+    void read().catch(() => {
+      if (!controller.signal.aborted) setResult({ key, rows: [], complete: false });
+    });
+    return () => controller.abort();
+  }, [cursor, key, sessionId, turnId]);
+
+  const current = result?.key === key ? result : undefined;
+  return {
+    earlier: current?.rows,
+    confirmed: current?.complete ?? false,
+    reading: Boolean(cursor) && !current,
+  };
+}
+
+function useReferenceMessages(
+  sessionId: string,
+  turnId: string | undefined,
+  hasSandboxReference: boolean,
+) {
+  const loaded = useOptionalAppStore((state) => {
+    if (!hasSandboxReference || !sessionId) return EMPTY_MESSAGES;
+    return (
+      state.messages?.timelineBySession?.[sessionId]?.readerMessages ??
+      state.messages?.bySession?.[sessionId] ??
+      EMPTY_MESSAGES
+    );
+  }, EMPTY_MESSAGES);
+  const timeline = useOptionalAppStore(
+    (s) => s.messages?.timelineBySession?.[sessionId],
+    undefined,
+  );
+  const { earlier, confirmed, reading } = useEarlierTurnRows(
+    sessionId,
+    turnId,
+    timeline,
+    hasSandboxReference,
+  );
+  const messages = useMemo(
+    () =>
+      earlier?.length
+        ? Array.from(new Map([...earlier, ...loaded].map((m) => [m.id, m])).values())
+        : loaded,
+    [earlier, loaded],
+  );
+  const raw = useOptionalAppStore((s) => s.messages?.metaBySession?.[sessionId], undefined);
+  const turnComplete =
+    confirmed || Boolean(turnId && timeline?.timeline_coverage?.[turnId]?.start_complete);
+  const meta = useMemo(
+    () =>
+      timeline
+        ? {
+            historyInitialized: true,
+            hasMore: !turnComplete && timeline.has_more,
+            oldestCursor: timeline.before,
+          }
+        : raw,
+    [timeline, raw, turnComplete],
+  );
+  return { messages, timeline, meta, lookingUp: reading };
+}
+
 export function useAssistantSandboxReferences(
   comment: Message,
   content: string,
@@ -38,22 +138,11 @@ export function useAssistantSandboxReferences(
   const store = useOptionalAppStoreApi();
   const sessionId = comment.session_id;
   const hasSandboxReference = useMemo(() => hasSandboxMarkdownReference(content), [content]);
-  const selectMessages = useCallback(
-    (state: AppState) => {
-      if (!hasSandboxReference || !sessionId) return EMPTY_MESSAGES;
-      return state.messages?.bySession?.[sessionId] ?? EMPTY_MESSAGES;
-    },
-    [hasSandboxReference, sessionId],
+  const { messages, timeline, meta, lookingUp } = useReferenceMessages(
+    sessionId,
+    comment.turn_id,
+    hasSandboxReference,
   );
-  const selectMeta = useCallback(
-    (state: AppState) => {
-      if (!hasSandboxReference || !sessionId) return undefined;
-      return state.messages?.metaBySession?.[sessionId];
-    },
-    [hasSandboxReference, sessionId],
-  );
-  const messages = useOptionalAppStore(selectMessages, EMPTY_MESSAGES);
-  const meta = useOptionalAppStore(selectMeta, undefined);
   const analysis = useMemo(
     () =>
       hasSandboxReference ? analyzeAssistantTurnWindow({ comment, messages, meta }) : NO_ANALYSIS,
@@ -76,7 +165,7 @@ export function useAssistantSandboxReferences(
   }\u0000${anchorMessageId ?? ""}`;
 
   useEffect(() => {
-    if (!needsHydration || !store || !sessionId || !anchorMessageId) return;
+    if (!needsHydration || !store || !sessionId || !anchorMessageId || timeline) return;
     let active = true;
     setHydration({ key: hydrationKey, status: "loading" });
     void hydrateAssistantTurnSandboxWindow({
@@ -105,6 +194,7 @@ export function useAssistantSandboxReferences(
     needsHydration,
     sessionId,
     store,
+    timeline,
   ]);
 
   const resolveSandboxTarget = useCallback(
@@ -113,7 +203,9 @@ export function useAssistantSandboxReferences(
     [analysis.complete, analysis.map, hasSandboxReference],
   );
   const hydrationStatus = hydration?.key === hydrationKey ? hydration.status : null;
-  const pending = needsHydration && hydrationStatus !== "failed" && hydrationStatus !== "settled";
+  const pending = timeline
+    ? lookingUp
+    : needsHydration && hydrationStatus !== "failed" && hydrationStatus !== "settled";
   const contextValue = useMemo<AssistantMarkdownContextValue>(
     () => (hasSandboxReference ? { resolveSandboxTarget, pending } : EMPTY_CONTEXT),
     [hasSandboxReference, pending, resolveSandboxTarget],

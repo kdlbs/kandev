@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/db/dialect"
 )
 
@@ -76,6 +77,18 @@ func contextWindowUsed(contextWindow map[string]interface{}) (int64, error) {
 	}
 }
 
+// contextWindowUsedUnknown reports whether the provider withdrew its reading. An
+// unknown sample replaces the visible window but is no evidence of compaction,
+// so it must keep the native baseline.
+func contextWindowUsedUnknown(contextWindow map[string]interface{}) bool {
+	switch contextWindow["state"] {
+	case streams.ContextWindowStateSizeUnknown, streams.ContextWindowStateUsedUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
 // contextWindowCompactionInferenceDisabled reports whether a native sample is
 // excluded from usage-drop compaction inference. Missing or non-boolean
 // markers keep the legacy eligible behavior.
@@ -101,13 +114,13 @@ func updateSessionContextWindowQuery(driver string) string {
 
 func contextWindowUpdateStatement(
 	driver, windowJSON string,
-	disabled, pluginObservation bool,
+	disabled, keepBaseline bool,
 	used int64,
 	now time.Time,
 	sessionID string,
 ) (string, []any) {
 	builder := &contextWindowArgBuilder{collect: true}
-	query := contextWindowUpdateSQLWithBuilder(driver, windowJSON, disabled, pluginObservation, used, now, sessionID, builder)
+	query := contextWindowUpdateSQLWithBuilder(driver, windowJSON, disabled, keepBaseline, used, now, sessionID, builder)
 	return builder.finish(query)
 }
 
@@ -119,22 +132,22 @@ func contextWindowUpdateSQL(driver string, builder *contextWindowArgBuilder) str
 
 func contextWindowUpdateSQLWithBuilder(
 	driver, windowJSON string,
-	disabled, pluginObservation bool,
+	disabled, keepBaseline bool,
 	used int64,
 	now time.Time,
 	sessionID string,
 	b *contextWindowArgBuilder,
 ) string {
 	if dialect.IsPostgres(driver) {
-		return postgresContextWindowUpdateSQL(windowJSON, disabled, pluginObservation, used, now, sessionID, b)
+		return postgresContextWindowUpdateSQL(windowJSON, disabled, keepBaseline, used, now, sessionID, b)
 	}
-	return sqliteContextWindowUpdateSQL(windowJSON, disabled, pluginObservation, used, now, sessionID, b)
+	return sqliteContextWindowUpdateSQL(windowJSON, disabled, keepBaseline, used, now, sessionID, b)
 }
 
 //nolint:dupword // Nested json_set identifiers are intentional SQL nesting.
 func sqliteContextWindowUpdateSQL(
 	windowJSON string,
-	disabled, pluginObservation bool,
+	disabled, keepBaseline bool,
 	used int64,
 	now time.Time,
 	sessionID string,
@@ -151,9 +164,9 @@ func sqliteContextWindowUpdateSQL(
 	count := "MAX(COALESCE(CAST(json_extract(" + base + ", '$.context_compaction_count') AS INTEGER), 0), 0)"
 	prevUsed := "COALESCE(" + storedUsed + ", CASE WHEN " + existingPlugin + " = 0 AND " + usedType + " THEN " + existingUsed + " END)"
 	prevDisabled := "CASE WHEN " + storedUsed + " IS NOT NULL THEN " + storedDisabled + " WHEN " + existingPlugin + " = 0 AND " + usedType + " THEN " + existingDisabled + " ELSE 0 END"
-	newNativeUsed := "CASE WHEN " + b.bind(pluginObservation) + " = 1 THEN COALESCE(" + storedUsed + ", CASE WHEN " + existingPlugin + " = 0 AND " + usedType + " THEN " + existingUsed + " END) ELSE " + b.bind(used) + " END"
-	newNativeDisabled := "CASE WHEN " + b.bind(pluginObservation) + " = 1 THEN CASE WHEN " + storedUsed + " IS NOT NULL THEN " + storedDisabled + " WHEN " + existingPlugin + " = 0 AND " + usedType + " THEN " + existingDisabled + " ELSE NULL END ELSE " + b.bind(disabled) + " END"
-	increment := "CASE WHEN " + b.bind(pluginObservation) + " = 0 AND " + b.bind(disabled) + " = 0 AND " + prevUsed + " IS NOT NULL AND " + prevDisabled + " = 0 AND CAST(" + prevUsed + " AS INTEGER) > " + b.bind(used) + " THEN " + count + " + 1 ELSE " + count + " END"
+	newNativeUsed := "CASE WHEN " + b.bind(keepBaseline) + " = 1 THEN COALESCE(" + storedUsed + ", CASE WHEN " + existingPlugin + " = 0 AND " + usedType + " THEN " + existingUsed + " END) ELSE " + b.bind(used) + " END"
+	newNativeDisabled := "CASE WHEN " + b.bind(keepBaseline) + " = 1 THEN CASE WHEN " + storedUsed + " IS NOT NULL THEN " + storedDisabled + " WHEN " + existingPlugin + " = 0 AND " + usedType + " THEN " + existingDisabled + " ELSE NULL END ELSE " + b.bind(disabled) + " END"
+	increment := "CASE WHEN " + b.bind(keepBaseline) + " = 0 AND " + b.bind(disabled) + " = 0 AND " + prevUsed + " IS NOT NULL AND " + prevDisabled + " = 0 AND CAST(" + prevUsed + " AS INTEGER) > " + b.bind(used) + " THEN " + count + " + 1 ELSE " + count + " END"
 	return `
 		UPDATE task_sessions
 		SET metadata = json_set(
@@ -175,7 +188,7 @@ func sqliteContextWindowUpdateSQL(
 //nolint:dupword // Nested jsonb_set identifiers are intentional SQL nesting.
 func postgresContextWindowUpdateSQL(
 	windowJSON string,
-	disabled, pluginObservation bool,
+	disabled, keepBaseline bool,
 	used int64,
 	now time.Time,
 	sessionID string,
@@ -192,9 +205,9 @@ func postgresContextWindowUpdateSQL(
 	count := "GREATEST(COALESCE(NULLIF((" + base + ") #>> '{context_compaction_count}', '')::bigint, 0), 0)"
 	prevUsed := "COALESCE(" + storedUsed + ", CASE WHEN " + existingPlugin + " = 0 AND " + usedNumber + " THEN " + existingUsed + " END)"
 	prevDisabled := "CASE WHEN " + storedUsed + " IS NOT NULL THEN " + storedDisabled + " WHEN " + existingPlugin + " = 0 AND " + usedNumber + " THEN " + existingDisabled + " ELSE false END"
-	newNativeUsed := "CASE WHEN " + b.bind(pluginObservation) + "::boolean THEN COALESCE(" + storedUsed + ", CASE WHEN " + existingPlugin + " = 0 AND " + usedNumber + " THEN " + existingUsed + " END) ELSE " + b.bind(used) + "::bigint END"
-	newNativeDisabled := "CASE WHEN " + b.bind(pluginObservation) + "::boolean THEN CASE WHEN " + storedUsed + " IS NOT NULL THEN " + storedDisabled + " WHEN " + existingPlugin + " = 0 AND " + usedNumber + " THEN " + existingDisabled + " ELSE NULL END ELSE " + b.bind(disabled) + "::boolean END"
-	increment := "CASE WHEN NOT " + b.bind(pluginObservation) + "::boolean AND NOT " + b.bind(disabled) + "::boolean AND " + prevUsed + " IS NOT NULL AND NOT (" + prevDisabled + ") AND " + prevUsed + " > " + b.bind(used) + "::bigint THEN " + count + " + 1 ELSE " + count + " END"
+	newNativeUsed := "CASE WHEN " + b.bind(keepBaseline) + "::boolean THEN COALESCE(" + storedUsed + ", CASE WHEN " + existingPlugin + " = 0 AND " + usedNumber + " THEN " + existingUsed + " END) ELSE " + b.bind(used) + "::bigint END"
+	newNativeDisabled := "CASE WHEN " + b.bind(keepBaseline) + "::boolean THEN CASE WHEN " + storedUsed + " IS NOT NULL THEN " + storedDisabled + " WHEN " + existingPlugin + " = 0 AND " + usedNumber + " THEN " + existingDisabled + " ELSE NULL END ELSE " + b.bind(disabled) + "::boolean END"
+	increment := "CASE WHEN NOT " + b.bind(keepBaseline) + "::boolean AND NOT " + b.bind(disabled) + "::boolean AND " + prevUsed + " IS NOT NULL AND NOT (" + prevDisabled + ") AND " + prevUsed + " > " + b.bind(used) + "::bigint THEN " + count + " + 1 ELSE " + count + " END"
 	return `
 		UPDATE task_sessions
 		SET metadata = jsonb_set(

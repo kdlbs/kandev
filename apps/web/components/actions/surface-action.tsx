@@ -8,7 +8,11 @@ import type {
   PluginActionPresentation,
   PluginActionSurfaceName,
 } from "@/components/plugins/plugin-action-surface";
-import { surfaceActionClassName, surfaceActionGlyphClassName } from "./surface-action-styles";
+import {
+  surfaceActionClassName,
+  surfaceActionGlyphClassName,
+  surfaceActionRowClassName,
+} from "./surface-action-styles";
 
 const TONE_CLASS: Record<NonNullable<SurfaceActionProps["tone"]>, string> = {
   neutral: "",
@@ -29,9 +33,13 @@ export type SurfaceActionProps = {
   pressed?: boolean;
   disabled?: boolean;
   busy?: boolean;
+  /** Full-width menu row: `text` is the name and `value` sits at the end. */
+  row?: boolean;
+  value?: string;
   ref?: Ref<HTMLButtonElement>;
   type?: "button";
   title?: string;
+  className?: string;
   id?: string;
   "aria-expanded"?: boolean;
   "aria-controls"?: string;
@@ -59,14 +67,35 @@ export type SurfaceActionProps = {
   onMouseLeave?: React.MouseEventHandler<HTMLButtonElement>;
 };
 
+function surfaceActionVariant(props: SurfaceActionProps) {
+  if (props.row) return props.surface === "composer" ? "ghost" : "outline";
+  return props.surface === "topbar" ? "outline" : "ghost";
+}
+
+function RowValue({ value, toneClass }: { value?: string; toneClass: string }) {
+  if (!value) return null;
+  return (
+    <span
+      className={cn(
+        "ml-auto min-w-0 max-w-[50%] truncate pl-2 tabular-nums text-muted-foreground",
+        toneClass,
+      )}
+      data-slot="surface-action-value"
+    >
+      {value}
+    </span>
+  );
+}
+
 export function SurfaceAction(props: SurfaceActionProps) {
   const iconOnly = !props.text && !props.children;
+  const toneClass = TONE_CLASS[props.tone ?? "neutral"];
   const hasIcon = props.icon !== undefined && props.icon !== null;
 
   return (
     <Button
       type="button"
-      variant={props.surface === "topbar" ? "outline" : "ghost"}
+      variant={surfaceActionVariant(props)}
       size={props.surface === "status-bar" ? "sm" : "default"}
       ref={props.ref}
       id={props.id}
@@ -93,8 +122,12 @@ export function SurfaceAction(props: SurfaceActionProps) {
       disabled={props.disabled}
       className={cn(
         "relative min-w-0 focus-visible:ring-[2px] aria-pressed:bg-muted",
-        surfaceActionClassName(props.surface, props.presentation, iconOnly),
-        TONE_CLASS[props.tone ?? "neutral"],
+        props.row
+          ? surfaceActionRowClassName(props.surface)
+          : surfaceActionClassName(props.surface, props.presentation, iconOnly),
+        props.className,
+        // A row keeps its name neutral; only the value carries the tone.
+        !props.row && toneClass,
       )}
       onClick={props.onClick}
       onFocus={props.onFocus}
@@ -115,7 +148,7 @@ export function SurfaceAction(props: SurfaceActionProps) {
           aria-hidden="true"
           className={cn(
             "inline-flex shrink-0 items-center justify-center [&>*]:max-h-full [&>*]:max-w-full [&>svg]:!size-full",
-            surfaceActionGlyphClassName(props.surface),
+            surfaceActionGlyphClassName(props.surface, props.row),
           )}
           data-slot="surface-action-icon"
         >
@@ -128,6 +161,7 @@ export function SurfaceAction(props: SurfaceActionProps) {
         </span>
       ) : null}
       {props.children}
+      <RowValue value={props.value} toneClass={toneClass} />
       {props.badge ? (
         <span
           aria-hidden="true"

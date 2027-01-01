@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- queue panel keeps its responsive controls and row composition together. */
 "use client";
 
-import { queueMutationErrorKey } from "@/lib/queue-mutation-error";
+import { queueMutationErrorKey, sendNowErrorKey } from "@/lib/queue-mutation-error";
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -24,17 +24,16 @@ import {
 } from "@dnd-kit/sortable";
 import { toast } from "@/lib/toast/sonner";
 import { useTranslation } from "react-i18next";
+import { COMPOSER_STATUS_ACTION_CLASS } from "./composer-status-item";
 import { ComposerWarning, ComposerWarningRow } from "./composer-warning";
 import { Collapsible, CollapsibleContent } from "@kandev/ui/collapsible";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { stripSystemTags } from "@/lib/utils/system-tags";
+import { stripSystemTags, stripVoiceRequest } from "@/lib/utils/system-tags";
 import {
   MergeReferenceOverflowError,
-  QueueEditConflictError,
   QueueEntryNotFoundError,
   QueueReorderError,
-  QueueSendNowError,
 } from "@/lib/api/domains/queue-api";
 import { useQueue, type MessageAttachment } from "@/hooks/domains/session/use-queue";
 import { useQueueEditProtection } from "@/hooks/use-queue-edit-protection";
@@ -59,7 +58,7 @@ function canUserEditEntry(entry: QueuedMessage): boolean {
 function headPreviewText(entries: QueuedMessage[]): string {
   const first = entries[0];
   if (!first) return "";
-  const clean = stripSystemTags(first.content);
+  const clean = stripVoiceRequest(stripSystemTags(first.content), first.metadata?.source);
   if (clean.length <= HEAD_PREVIEW_MAX) return clean;
   return clean.slice(0, HEAD_PREVIEW_MAX).trimEnd() + "…";
 }
@@ -144,34 +143,14 @@ type QueuePanelHandlerArgs = {
 
 function useSendNowPanelHandlers(sendEntryNow: (entryId: string) => Promise<void>) {
   const { t } = useTranslation();
-  const sendNowErrorMessage = useCallback(
-    (err: unknown) => {
-      if (err instanceof QueueEntryNotFoundError) return t("chat:sendNowEntryAlreadySent");
-      if (err instanceof QueueEditConflictError) return t("chat:queueEditSaveFailed");
-      if (err instanceof QueueSendNowError) {
-        const messages: Record<string, string> = {
-          queue_empty: "chat:sendNowQueueEmpty",
-          queue_changed: "chat:sendNowQueueChanged",
-          send_now_conflict: "chat:sendNowConflict",
-          turn_changed: "chat:sendNowTurnChanged",
-          send_now_attachment_overflow: "chat:sendNowAttachmentOverflow",
-          send_now_reference_overflow: "chat:sendNowReferenceOverflow",
-        };
-        const key = messages[err.code];
-        if (key) return t(key);
-      }
-      return t(queueMutationErrorKey(err, "chat:failedToSendQueuedMessageNow"));
-    },
-    [t],
-  );
   const handleSendEntryNow = useCallback(
     (entryId: string) => {
       sendEntryNow(entryId).catch((err) => {
         console.error("Failed to send queued message now:", err);
-        toast.error(sendNowErrorMessage(err));
+        toast.error(t(sendNowErrorKey(err)));
       });
     },
-    [sendEntryNow, sendNowErrorMessage],
+    [sendEntryNow, t],
   );
   return { handleSendEntryNow };
 }
@@ -622,13 +601,6 @@ type QueueChipProps = {
   onToggle: () => void;
 };
 
-function chipPalette(isFull: boolean): string {
-  if (isFull) {
-    return "text-amber-600 dark:text-amber-400 border-amber-500/60 hover:bg-amber-500/10";
-  }
-  return "text-muted-foreground border-muted-foreground/40 hover:text-foreground hover:border-muted-foreground/60";
-}
-
 function QueueChip({ count, isFull, previewText, onToggle }: QueueChipProps) {
   const { t } = useTranslation();
   // aria-expanded/aria-controls are intentionally omitted: the chip and the
@@ -644,13 +616,12 @@ function QueueChip({ count, isFull, previewText, onToggle }: QueueChipProps) {
       aria-label={t("chat:queueChipExpand", { count })}
       onClick={onToggle}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5",
-        "text-[11px] font-medium cursor-pointer transition-colors",
-        "[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3",
-        chipPalette(isFull),
+        COMPOSER_STATUS_ACTION_CLASS,
+        isFull &&
+          "text-amber-600 hover:text-amber-600 dark:text-amber-400 dark:hover:text-amber-400",
       )}
     >
-      <IconLayoutList className="h-3 w-3" />
+      <IconLayoutList />
       <span>{t("chat:queuedCount", { count })}</span>
       {isFull && <span className="opacity-80">{t("chat:queueFullSuffix")}</span>}
     </button>

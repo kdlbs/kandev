@@ -16,6 +16,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/common/gitbase"
+	"github.com/kandev/kandev/internal/common/gitfetchdiag"
 	"github.com/kandev/kandev/internal/common/gitlocator"
 	"github.com/kandev/kandev/internal/common/securityutil"
 	"github.com/kandev/kandev/internal/common/subproc"
@@ -42,9 +43,10 @@ type MaterializeRepositoryRequest struct {
 // MaterializeRepositoryResponse deliberately contains no remote locator so a
 // credential accidentally supplied by an untrusted caller cannot be echoed.
 type MaterializeRepositoryResponse struct {
-	Destination string `json:"destination"`
-	Reused      bool   `json:"reused,omitempty"`
-	Error       string `json:"error,omitempty"`
+	Destination             string              `json:"destination"`
+	Reused                  bool                `json:"reused,omitempty"`
+	Error                   string              `json:"error,omitempty"`
+	ContributionFetchReason gitfetchdiag.Reason `json:"contribution_fetch_reason,omitempty"`
 }
 
 // RemoveMaterializedRepositoryRequest identifies a previously materialized,
@@ -114,21 +116,7 @@ func (s *Server) handleWorkspaceMaterializeRepository(c *gin.Context) {
 		req.PRNumber, req.QualifiedPRBase, req.RemoteContribution, req.ContributionDestination, req.CheckoutOptions,
 	)
 	if err != nil {
-		var directoryErr *gitcheckout.DirectoryError
-		if errors.As(err, &directoryErr) {
-			c.JSON(http.StatusUnprocessableEntity, MaterializeRepositoryResponse{Error: directoryErr.Error()})
-			return
-		}
-		if errors.Is(err, errMaterializeCollision) {
-			c.JSON(http.StatusConflict, MaterializeRepositoryResponse{Error: "destination already exists"})
-			return
-		}
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			c.JSON(http.StatusRequestTimeout, MaterializeRepositoryResponse{Error: "repository materialization cancelled"})
-			return
-		}
-		s.logger.Warn("workspace repository materialization failed", zap.String("destination", req.Destination), zap.Error(err))
-		c.JSON(http.StatusUnprocessableEntity, MaterializeRepositoryResponse{Error: "repository materialization failed"})
+		s.respondWorkspaceMaterializationError(c, req.Destination, err)
 		return
 	}
 	status := http.StatusCreated
@@ -136,6 +124,25 @@ func (s *Server) handleWorkspaceMaterializeRepository(c *gin.Context) {
 		status = http.StatusOK
 	}
 	c.JSON(status, MaterializeRepositoryResponse{Destination: req.Destination, Reused: reused})
+}
+
+func (s *Server) respondWorkspaceMaterializationError(c *gin.Context, destination string, err error) {
+	var directoryErr *gitcheckout.DirectoryError
+	switch {
+	case errors.As(err, &directoryErr):
+		c.JSON(http.StatusUnprocessableEntity, MaterializeRepositoryResponse{Error: directoryErr.Error()})
+	case errors.Is(err, errMaterializeCollision):
+		c.JSON(http.StatusConflict, MaterializeRepositoryResponse{Error: "destination already exists"})
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		c.JSON(http.StatusRequestTimeout, MaterializeRepositoryResponse{Error: "repository materialization cancelled"})
+	default:
+		s.logger.Warn("workspace repository materialization failed", zap.String("destination", destination), zap.Error(err))
+		response := MaterializeRepositoryResponse{Error: "repository materialization failed"}
+		if errors.As(err, &response.ContributionFetchReason) {
+			response.Error = response.ContributionFetchReason.Message()
+		}
+		c.JSON(http.StatusUnprocessableEntity, response)
+	}
 }
 
 func (s *Server) handleWorkspaceRemoveMaterializedRepository(c *gin.Context) {
@@ -555,9 +562,8 @@ func (runner materializeGitRunner) materializeRemoteContribution(ctx context.Con
 	}
 
 	remoteRef := "refs/remotes/" + remoteName + "/" + binding.HeadBranch
-	refspec := "+refs/heads/" + binding.HeadBranch + ":" + remoteRef
-	if _, err := runner.materializeGitOutput(ctx, "-C", checkout, "fetch", "--no-tags", remoteName, refspec); err != nil {
-		return errors.New("contribution source branch is unavailable")
+	if err := runner.fetchContributionRef(ctx, checkout, remoteName, "refs/heads/"+binding.HeadBranch, remoteRef); err != nil {
+		return err
 	}
 	actual, err := runner.materializeGitOutput(ctx, "-C", checkout, "rev-parse", "--verify", remoteRef+"^{commit}")
 	if err != nil || !strings.EqualFold(strings.TrimSpace(actual), binding.HeadSHA) {
@@ -693,13 +699,34 @@ func (runner materializeGitRunner) materializeRemoteContributionRef(ctx context.
 		return errMaterializeCollision
 	}
 	remoteRef := "refs/remotes/" + remoteName + "/" + binding.HeadBranch
-	refspec := "+refs/heads/" + binding.HeadBranch + ":" + remoteRef
-	if _, err := runner.materializeGitOutput(ctx, "-C", checkout, "fetch", "--no-tags", remoteName, refspec); err != nil {
+	if err := runner.fetchContributionRef(ctx, checkout, remoteName, "refs/heads/"+binding.HeadBranch, remoteRef); err != nil {
 		return err
 	}
 	actual, err := runner.materializeGitOutput(ctx, "-C", checkout, "rev-parse", "--verify", remoteRef+"^{commit}")
 	if err != nil || !strings.EqualFold(strings.TrimSpace(actual), binding.HeadSHA) {
 		return errors.New("contribution source head changed")
+	}
+	return nil
+}
+
+func (runner materializeGitRunner) fetchContributionRef(ctx context.Context, checkout, remoteName, sourceRef, remoteRef string) error {
+	args := []string{"-C", checkout, "fetch", "--quiet", "--no-tags", remoteName, "+" + sourceRef + ":" + remoteRef}
+	var diagnostics gitfetchdiag.Capture
+	runErr, execCtxErr := subproc.RunGitAfterAcquire(ctx, subproc.GitLifecycle, materializeGitTimeout(args), func(execCtx context.Context) *exec.Cmd {
+		cmd := subproc.NewGitCommand(execCtx, args...)
+		cmd.Env = runner.env
+		cmd.Env = append(cmd.Environ(), "LC_ALL=C")
+		cmd.Stderr = &diagnostics
+		return cmd
+	})
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if errors.Is(execCtxErr, context.DeadlineExceeded) {
+		return gitfetchdiag.Timeout
+	}
+	if runErr != nil || execCtxErr != nil {
+		return diagnostics.Reason(sourceRef)
 	}
 	return nil
 }

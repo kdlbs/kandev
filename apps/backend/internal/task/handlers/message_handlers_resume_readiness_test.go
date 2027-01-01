@@ -66,6 +66,7 @@ type resumeRetryOrchestrator struct {
 	recoveryOwned    bool
 	recoveryIdentity orchestrator.SessionRecoveryIdentity
 	callOrder        []string
+	startErr         error
 	queuePromptCalls int
 	queuePromptErr   error
 	queueMetadata    map[string]interface{}
@@ -148,7 +149,7 @@ func (o *resumeRetryOrchestrator) HasActiveSessionRecoveryForFailure(_ context.C
 func (o *resumeRetryOrchestrator) StartCreatedSession(
 	context.Context, string, string, string, string, bool, bool, bool, []v1.MessageAttachment, []v1.EntityReference,
 ) error {
-	return nil
+	return o.startErr
 }
 
 func (o *resumeRetryOrchestrator) ProcessOnTurnStart(context.Context, string, string) (orchestrator.ProcessOnTurnStartResult, error) {
@@ -380,7 +381,7 @@ func TestForwardMessageAsPrompt_SuppressesGenericErrorWhenRecoveryCardOwnsResume
 	assert.Empty(t, repo.createdMessages, "the existing recovery card must own the resume failure")
 }
 
-func TestForwardMessageAsPrompt_MarksSavedInstructionBlockedWhenRecoveryOwnsDispatch(t *testing.T) {
+func TestForwardMessageAsPrompt_KeepsFallbackDelivery(t *testing.T) {
 	message := &models.Message{
 		ID: "saved-prompt", TaskSessionID: "session-1", TaskID: "task-1",
 		AuthorType: models.MessageAuthorUser, Content: "the saved instruction", Metadata: map[string]interface{}{"plan_mode": true},
@@ -626,4 +627,26 @@ func TestForwardMessageAsPrompt_SuppressesMessageWhenRetryIsAgentReported(t *tes
 	assert.Equal(t, 1, orch.resumeCalls)
 	assert.Empty(t, repo.createdMessages,
 		"the retry's agent-reported error must be recognized and suppressed, not masked into a duplicate 'Request timed out' message")
+}
+
+func TestForwardMessageAsPrompt_StoppedPromptReportsNoFailure(t *testing.T) {
+	for name, startCreated := range map[string]bool{"prompt": false, "created session": true} {
+		t.Run(name, func(t *testing.T) {
+			stopped := fmt.Errorf("prompt: %w", lifecycle.ErrPromptCancelledBeforeDispatch)
+			repo := &resumeRetryRepo{
+				sessionStateSequencer: sessionStateSequencer{
+					states: []models.TaskSessionState{models.TaskSessionStateWaitingForInput},
+				},
+			}
+			orch := &resumeRetryOrchestrator{promptErr: stopped, startErr: stopped}
+			h := newTestMessageHandlersWithOrchestrator(t, repo, orch)
+
+			h.forwardMessageAsPrompt(
+				context.Background(), "task-1", "session-1", "profile-1", "continue",
+				"", false, nil, nil, startCreated, "",
+			)
+
+			assert.Empty(t, repo.createdMessages)
+		})
+	}
 }

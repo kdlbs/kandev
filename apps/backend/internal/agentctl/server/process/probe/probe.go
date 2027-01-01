@@ -11,7 +11,19 @@
 // system-design/orphaned-background-workloads.md).
 package probe
 
-import "time"
+import (
+	"errors"
+	"path/filepath"
+	"runtime"
+	"time"
+)
+
+const (
+	kandevSessionIDEnvVar = "KANDEV_SESSION_ID"
+	goosWindows           = "windows"
+)
+
+var errProcessEnvironmentUnavailable = errors.New("process environment unavailable")
 
 // Result is the probe's three-way outcome (spec D5/D9). ResultUnknown is
 // the fail-closed default for every indeterminate input — a process-table
@@ -31,17 +43,17 @@ const (
 type processInfo struct {
 	PID       int
 	PPID      int
+	PGID      int
 	Name      string
 	StartTime time.Time
 	Zombie    bool
-	// StartTimeDatum is the platform's own start-time datum for this
-	// process: the value the OS reports at process creation and keeps
-	// reporting unchanged for that process's whole life. It is populated
-	// only by readers that also implement environmentReader, and it is
-	// never derived from the current wall clock, unlike StartTime — using
-	// it is the only way to tell a still-running process from a different
+	// StartTimeDatum is the platform's stable process-start identity,
+	// unchanged for the process's whole life and never derived from the
+	// current wall clock. It distinguishes a live process from a different
 	// process that later reused the same pid.
 	StartTimeDatum int64
+	cpuTicks       int64  //nolint:unused // read only by the Windows reader
+	workingSet     uint64 //nolint:unused // read only by the Windows reader
 }
 
 // processTableReader captures the whole host process table in one pass —
@@ -93,26 +105,53 @@ type environmentReader interface {
 // does not hold it returns the descendant-only result unchanged, reading no
 // process environment.
 func ProbeBackgroundWorkloads(agentPID int, turnStart time.Time, sessionID string) (Result, error) {
+	return ProbeWithMatch(agentPID, turnStart, sessionID, nil)
+}
+
+// Match is a local diagnostic. Never include arguments, paths or environment.
+type Match struct {
+	PID        int
+	Executable string
+	Started    time.Time
+	Method     string
+}
+
+func (m *Match) record(p processInfo, method string) {
+	if m == nil {
+		return
+	}
+	name := ""
+	if p.Name != "" {
+		name = filepath.Base(p.Name)
+	}
+	*m = Match{PID: p.PID, Executable: name, Started: p.StartTime, Method: method}
+}
+
+func ProbeWithMatch(agentPID int, turnStart time.Time, sessionID string, match *Match) (Result, error) {
+	// Windows resource snapshots cannot prove that detached work has ended.
+	if runtime.GOOS == goosWindows {
+		return ResultUnknown, nil
+	}
 	reader := platformProcessTableReader()
 	if reader == nil {
 		return ResultUnknown, nil
 	}
-	return probeWithReader(reader, agentPID, turnStart, sessionID)
+	return probeWorkloads(reader, agentPID, turnStart, sessionID, startedDuringTurn, match)
 }
 
 func probeWithReader(reader processTableReader, agentPID int, turnStart time.Time, sessionID string) (Result, error) {
-	return probeWorkloads(reader, agentPID, turnStart, sessionID, startedDuringTurn)
+	return probeWorkloads(reader, agentPID, turnStart, sessionID, startedDuringTurn, nil)
 }
 
-func probeWorkloads(reader processTableReader, agentPID int, turnStart time.Time, sessionID string, matches func(processInfo, time.Time) bool) (Result, error) {
+func probeWorkloads(reader processTableReader, agentPID int, turnStart time.Time, sessionID string, matches func(processInfo, time.Time) bool, match *Match) (Result, error) {
 	table, err := reader.ReadProcessTable()
 	if err != nil {
 		return ResultUnknown, err
 	}
-	return probeWorkloadSnapshot(reader, table, agentPID, turnStart, sessionID, matches)
+	return probeWorkloadSnapshot(reader, table, agentPID, turnStart, sessionID, matches, match)
 }
 
-func probeWorkloadSnapshot(reader processTableReader, table []processInfo, agentPID int, turnStart time.Time, sessionID string, matches func(processInfo, time.Time) bool) (Result, error) {
+func probeWorkloadSnapshot(reader processTableReader, table []processInfo, agentPID int, turnStart time.Time, sessionID string, matches func(processInfo, time.Time) bool, match *Match) (Result, error) {
 	if !agentProcessPresent(table, agentPID) {
 		// D9: "agent process exited | unknown, never settled". An absent
 		// root also means its PPID-linked children are indistinguishable
@@ -128,6 +167,7 @@ func probeWorkloadSnapshot(reader processTableReader, table []processInfo, agent
 			continue
 		}
 		if matches(descendant, truncatedTurnStart) {
+			match.record(descendant, "descendant")
 			return ResultLive, nil
 		}
 	}
@@ -136,7 +176,7 @@ func probeWorkloadSnapshot(reader processTableReader, table []processInfo, agent
 	if !ok || sessionID == "" {
 		return ResultSettled, nil
 	}
-	if orphanCarriesSessionID(envReader, table, descendants, agentPID, truncatedTurnStart, sessionID, matches) {
+	if orphanCarriesSessionID(envReader, table, descendants, agentPID, truncatedTurnStart, sessionID, matches, match) {
 		return ResultLive, nil
 	}
 	return ResultSettled, nil
@@ -152,7 +192,7 @@ func orphanCarriesSessionID(
 	agentPID int,
 	truncatedTurnStart time.Time,
 	sessionID string,
-	matches func(processInfo, time.Time) bool,
+	matches func(processInfo, time.Time) bool, match *Match,
 ) bool {
 	excluded := excludedCandidatePIDs(table, descendants, agentPID)
 	for _, candidate := range table {
@@ -164,6 +204,7 @@ func orphanCarriesSessionID(
 			continue // skip and keep scanning; never turn into unknown
 		}
 		if candidateStillMatches(reader, candidate) {
+			match.record(candidate, "session")
 			return true
 		}
 		// The pid was recycled between the snapshot and this read, or the
@@ -179,7 +220,12 @@ func startedDuringTurn(p processInfo, truncatedTurnStart time.Time) bool {
 // candidateStillMatches re-reads candidate's start-time datum and requires
 // it to equal the value the snapshot recorded, preserving the legacy (pid,
 // start time) identity rule for a bare-pid environment read.
-func candidateStillMatches(reader environmentReader, candidate processInfo) bool {
+func candidateStillMatches(
+	reader interface {
+		StartTimeDatum(int) (int64, error)
+	},
+	candidate processInfo,
+) bool {
 	datum, err := reader.StartTimeDatum(candidate.PID)
 	if err != nil {
 		return false

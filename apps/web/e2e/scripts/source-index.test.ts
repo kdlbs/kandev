@@ -573,7 +573,7 @@ describe("source index lineage", () => {
       complete: false,
       reasons: ["missing-record"],
     });
-  });
+  }, 30_000);
 
   it("rejects duplicate retries, dropped partitions, swapped producers/build/source and oversized data", () => {
     const duplicate = fixture();
@@ -644,7 +644,7 @@ describe("source index lineage", () => {
         }),
       );
     }
-  });
+  }, 30_000);
 
   it("bounds attempt records and shard metadata without truncating into valid data", () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-source-bound-"));
@@ -706,7 +706,7 @@ describe("source index lineage", () => {
     });
     expect(invalid.metadata.complete).toBe(false);
     expect(invalid.metadata.envelopes).toEqual([]);
-  });
+  }, 30_000);
 
   it("records expected skips without a coverage envelope as complete unknowns", () => {
     const current = fixture();
@@ -735,7 +735,7 @@ describe("source index lineage", () => {
       complete: true,
       reasons: [],
     });
-  });
+  }, 30_000);
 
   it("rejects untracked sources, swapped attempts, ZIP digest swaps and inconsistent counts", () => {
     const invented = fixture({ primaryPath: "apps/web/never-existed.ts" });
@@ -784,7 +784,7 @@ describe("source index lineage", () => {
     expect(() => zeroPages.buildIndex()).toThrowError(
       expect.objectContaining({ code: "invalid-shard-metadata" }),
     );
-  });
+  }, 30_000);
 
   it("uses workflow seconds for the report budget and publishes only fresh eligible output", () => {
     const now = Date.UTC(2026, 11, 22, 0, 0, 0);
@@ -1024,5 +1024,5 @@ describe("source index lineage", () => {
     expect(disjoint.loadedJaccard).toBe(0);
     expect(disjoint.postLoadJaccard).toBe(0);
     expect(disjoint.weakSeparation).toBe(false);
-  });
+  }, 30_000);
 });

@@ -61,7 +61,7 @@ func (r *Repository) migrateGitSnapshotContentDigest() error {
 func (r *Repository) backfillGitSnapshotContentDigests() error {
 	rows, err := r.db.Queryx(`
 		SELECT id, branch, remote_branch, head_commit, base_commit, ahead, behind, files
-		FROM task_session_git_snapshots WHERE content_digest = ''`)
+		FROM task_session_git_snapshots WHERE content_digest = '' AND files_packed IS NULL`)
 	if err != nil {
 		return fmt.Errorf("query git snapshots for content_digest backfill: %w", err)
 	}

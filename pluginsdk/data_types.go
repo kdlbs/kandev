@@ -681,6 +681,12 @@ type AgentProfile struct {
 	Name        string
 	Model       string
 	Mode        string
+	// FallbackModel is the model a session switches to when Model is unavailable.
+	FallbackModel string
+	// Kind is "concrete" or "dynamic". A dynamic profile has no model of its own.
+	Kind              string
+	Enabled           bool
+	RequireExactModel bool
 }
 
 // ExecutorProfile is the Go-native mirror of kandev.plugin.v1.ExecutorProfile.
@@ -731,6 +737,11 @@ func (a AgentProfile) toProto() *pluginv1.AgentProfile {
 		Name:        a.Name,
 		Model:       a.Model,
 		Mode:        a.Mode,
+
+		FallbackModel:     a.FallbackModel,
+		Kind:              a.Kind,
+		Enabled:           a.Enabled,
+		RequireExactModel: a.RequireExactModel,
 	}
 }
 
@@ -745,6 +756,11 @@ func agentProfileFromProto(p *pluginv1.AgentProfile) AgentProfile {
 		Name:        p.GetName(),
 		Model:       p.GetModel(),
 		Mode:        p.GetMode(),
+
+		FallbackModel:     p.GetFallbackModel(),
+		Kind:              p.GetKind(),
+		Enabled:           p.GetEnabled(),
+		RequireExactModel: p.GetRequireExactModel(),
 	}
 }
 
@@ -850,6 +866,7 @@ type Session struct {
 	ID               string
 	TaskID           string
 	AgentProfileID   string
+	AgentRegistryID  string
 	AgentDisplayName string
 	Model            string
 	ACPSessionID     string
@@ -860,11 +877,15 @@ type Session struct {
 	UpdatedAt        string
 }
 
+// RegistryID lets plugins detect support for launch-time identity across SDK versions.
+func (s Session) RegistryID() string { return s.AgentRegistryID }
+
 func (s Session) toProto() *pluginv1.Session {
 	return &pluginv1.Session{
 		Id:               s.ID,
 		TaskId:           s.TaskID,
 		AgentProfileId:   s.AgentProfileID,
+		AgentRegistryId:  s.AgentRegistryID,
 		AgentDisplayName: s.AgentDisplayName,
 		Model:            s.Model,
 		AcpSessionId:     s.ACPSessionID,
@@ -884,6 +905,7 @@ func sessionFromProto(p *pluginv1.Session) Session {
 		ID:               p.GetId(),
 		TaskID:           p.GetTaskId(),
 		AgentProfileID:   p.GetAgentProfileId(),
+		AgentRegistryID:  p.GetAgentRegistryId(),
 		AgentDisplayName: p.GetAgentDisplayName(),
 		Model:            p.GetModel(),
 		ACPSessionID:     p.GetAcpSessionId(),

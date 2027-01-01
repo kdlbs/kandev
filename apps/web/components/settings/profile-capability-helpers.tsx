@@ -12,7 +12,7 @@ import {
 } from "@kandev/ui/dialog";
 import { useProfileModelCapabilities } from "@/hooks/domains/settings/use-profile-model-capabilities";
 import { modelConfigOptions } from "@/components/settings/profile-model-config";
-import type { CommandEntry, ModeEntry, ModelConfig } from "@/lib/types/http";
+import type { CommandEntry, ModeEntry, ModelConfig, ModelEntry } from "@/lib/types/http";
 import type { ProfileLaunchSettingsRequest } from "@/lib/types/http";
 import type { ProfileFormData } from "./profile-model-fields";
 
@@ -34,6 +34,9 @@ type ProfileCapabilityContext = {
 
 type ProfileFormCapabilityOptions = ProfileCapabilityContext & {
   onPendingChange?: (pending: boolean) => void;
+  /** Receives the account's model list once verified, otherwise null. */
+  onCatalogChange?: (models: ModelEntry[] | null) => void;
+  forceInitialProbe?: boolean;
 };
 
 export function useProfileFormCapabilities(
@@ -43,7 +46,7 @@ export function useProfileFormCapabilities(
   onChange: (patch: { config_options: Record<string, string> }) => void,
   options: ProfileFormCapabilityOptions = {},
 ) {
-  const { onPendingChange, ...context } = options;
+  const { onPendingChange, onCatalogChange, ...context } = options;
   const result = useProfileModelCapabilities(agentName, profile, modelConfig, onChange, {
     ...context,
     skipCapabilityProbe: profile.provider_kind === "openai_compatible",
@@ -52,6 +55,12 @@ export function useProfileFormCapabilities(
   useEffect(() => {
     onPendingChange?.(result.isConfigResolutionPending);
   }, [onPendingChange, result.isConfigResolutionPending]);
+
+  const { models } = result.capabilities;
+  const verifiedModels = result.discoveryState === "ready" && models.length > 0 ? models : null;
+  useEffect(() => {
+    onCatalogChange?.(verifiedModels);
+  }, [onCatalogChange, verifiedModels]);
 
   return {
     ...result,
@@ -74,7 +83,7 @@ export function CommandsButton({ commands }: { commands: CommandEntry[] }) {
           type="button"
           variant="outline"
           size="sm"
-          className="cursor-pointer"
+          className="h-7 max-w-full cursor-pointer whitespace-normal max-md:min-h-[44px] [@media(pointer:coarse)]:min-h-[44px]"
           data-testid="profile-commands-button"
         >
           <IconTerminal2 className="mr-2 h-4 w-4" />

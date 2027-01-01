@@ -21,6 +21,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
+	"github.com/kandev/kandev/internal/agentctl/server/process/probe"
 	"github.com/kandev/kandev/internal/agentctl/server/utility"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -40,7 +41,10 @@ import (
 
 // Server is the HTTP API server for a single agent instance.
 type Server struct {
+	probeMu                       sync.Mutex
+	lastProbeMatch                probe.Match
 	pendingCanvasGuidance         atomic.Pointer[string] // Successful MCP attachment awaiting its first delivered prompt.
+	promptStart                   atomic.Pointer[promptStart]
 	cfg                           *config.InstanceConfig
 	procMgr                       *process.Manager
 	mcpServer                     *mcp.Server
@@ -166,6 +170,7 @@ func (s *Server) setupRoutes() {
 		api.GET("/runtime/storage", s.handleRuntimeStorage)
 		api.GET("/info", s.handleInfo)
 		api.GET("/system/metrics", s.handleSystemMetrics)
+		api.POST("/system/resource-counters", s.handleResourceCounters)
 
 		// Process control
 		api.POST("/agent/configure", s.providerAdmissionMiddleware(), s.handleAgentConfigure)
@@ -175,6 +180,7 @@ func (s *Server) setupRoutes() {
 		api.GET("/agent/opencode/credentials", s.handleOpenCodeCredentialStatus)
 		api.POST("/agent/managed-runtime/cache-repair", s.providerAdmissionMiddleware(), s.handleManagedRuntimeCacheRepair)
 		api.POST("/agent/background-work/action", s.providerAdmissionMiddleware(), s.handleBackgroundWorkAction)
+		api.POST("/agent/background-work/process-groups", s.providerAdmissionMiddleware(), s.handleTurnProcessGroupList)
 		api.POST("/start", s.providerAdmissionMiddleware(), s.handleStart)
 		api.POST("/stop", s.handleStop)
 		api.GET("/agent/provider-replacement", s.handleProviderReplacement)
@@ -234,12 +240,15 @@ func (s *Server) setupRoutes() {
 		// Workspace file operations (simple HTTP)
 		api.GET("/workspace/tree", s.handleFileTree)
 		api.GET("/workspace/root-files", s.handleWorkspaceRootFiles)
+		api.GET("/workspace/ignored", s.handleWorkspaceIgnoredFiles)
 		api.GET("/workspace/image-preview", s.handleQuestionImage)
 		api.POST("/workspace/file-preview/prepare", s.handlePrepareFilePreview)
 		api.POST("/workspace/file-preview/range", s.handleRangeFilePreview)
 		api.POST("/workspace/file-preview/read", s.handleReadFilePreview)
 		api.POST("/workspace/file-preview/cancel", s.handleCancelFilePreview)
 		api.GET("/workspace/file/content", s.handleFileContent)
+		api.GET("/workspace/file/download", s.handleFileDownload)
+		api.HEAD("/workspace/file/download", s.handleFileDownload)
 		api.GET("/workspace/file/content-at-ref", s.handleFileContentAtRef)
 		api.POST("/workspace/file/content", s.handleFileUpdate)
 		api.POST("/workspace/html-previews", s.handleWorkspacePreviewPublish)

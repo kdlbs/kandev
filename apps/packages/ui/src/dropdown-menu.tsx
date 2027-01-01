@@ -44,11 +44,57 @@ type DropdownMenuContentProps = React.ComponentPropsWithoutRef<
   onOpenAutoFocus?: (event: Event) => void;
 };
 
+// A phone bottom sheet can appear under the finger that opened it, and that tap
+// then finishes as a click on an item. Pointer clicks count only when the press
+// started inside the menu; keyboard and programmatic clicks report detail 0.
+function usePressStartedInside(
+  onPointerDownCapture?: React.PointerEventHandler<HTMLDivElement>,
+  onClickCapture?: React.MouseEventHandler<HTMLDivElement>,
+  onPointerCancelCapture?: React.PointerEventHandler<HTMLDivElement>,
+) {
+  const pressed = React.useRef(false);
+  return {
+    onPointerDownCapture: (event: React.PointerEvent<HTMLDivElement>) => {
+      pressed.current = true;
+      onPointerDownCapture?.(event);
+    },
+    // A press that turns into a scroll never produces a click.
+    onPointerCancelCapture: (event: React.PointerEvent<HTMLDivElement>) => {
+      pressed.current = false;
+      onPointerCancelCapture?.(event);
+    },
+    onClickCapture: (event: React.MouseEvent<HTMLDivElement>) => {
+      const startedInside = pressed.current;
+      pressed.current = false;
+      if (!startedInside && event.detail > 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      onClickCapture?.(event);
+    },
+  };
+}
+
 const DropdownMenuContent = React.forwardRef<HTMLDivElement, DropdownMenuContentProps>(
   function DropdownMenuContent(
-    { className, align = "start", sideOffset = 4, portalContainer, ...props },
+    {
+      className,
+      align = "start",
+      sideOffset = 4,
+      portalContainer,
+      onPointerDownCapture,
+      onClickCapture,
+      onPointerCancelCapture,
+      ...props
+    },
     ref,
   ) {
+    const pressGuard = usePressStartedInside(
+      onPointerDownCapture,
+      onClickCapture,
+      onPointerCancelCapture,
+    );
     return (
       <DropdownMenuPrimitive.Portal container={portalContainer ?? undefined}>
         <DropdownMenuPrimitive.Content
@@ -62,6 +108,7 @@ const DropdownMenuContent = React.forwardRef<HTMLDivElement, DropdownMenuContent
             className,
           )}
           {...props}
+          {...pressGuard}
         />
       </DropdownMenuPrimitive.Portal>
     );

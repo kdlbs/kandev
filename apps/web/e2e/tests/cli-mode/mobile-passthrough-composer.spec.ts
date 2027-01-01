@@ -159,10 +159,11 @@ test.describe("mobile CLI mode: passthrough composer", () => {
     await expect(banner).toContainText("PR #3948 merged");
     const rowBox = (await statusRow.boundingBox())!;
     const bannerBox = (await banner.boundingBox())!;
-    expect(bannerBox.width).toBeGreaterThanOrEqual(rowBox.width - 18);
-    expect(
-      (await statusRow.getByTestId("passthrough-toggle-composer").boundingBox())!.y,
-    ).toBeGreaterThanOrEqual(bannerBox.y + bannerBox.height);
+    expect(bannerBox.width).toBeLessThan(rowBox.width - 18);
+    expect(bannerBox.x).toBeGreaterThanOrEqual(rowBox.x);
+    expect(bannerBox.x + bannerBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+    const toggleBox = (await statusRow.getByTestId("passthrough-toggle-composer").boundingBox())!;
+    expect(bannerBox.y).toBeGreaterThanOrEqual(toggleBox.y + toggleBox.height);
     await expectTouchTarget(banner.getByTestId("pr-merged-archive-button"));
     await expectTouchTarget(banner.getByTestId("pr-merged-dismiss-button"));
 

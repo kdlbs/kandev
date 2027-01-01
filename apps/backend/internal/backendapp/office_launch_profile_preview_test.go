@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	officemodels "github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/routing"
 )
 
 type fakePreviewAgents struct {
@@ -22,56 +21,50 @@ func (f fakePreviewAgents) GetAgentInstance(context.Context, string) (*officemod
 }
 
 type fakePreviewResolver struct {
-	res      *routing.Resolution
-	err      error
-	gotAgent string
-	gotOpts  routing.ResolveOptions
+	profile string
+	err     error
+	gotID   string
 }
 
-func (f *fakePreviewResolver) Resolve(
-	_ context.Context, _ string, agent officemodels.AgentInstance, opts routing.ResolveOptions,
-) (*routing.Resolution, error) {
-	f.gotAgent, f.gotOpts = agent.ID, opts
-	return f.res, f.err
+func (f *fakePreviewResolver) PreviewExecutionProfile(_ context.Context, logicalProfileID string) (string, error) {
+	f.gotID = logicalProfileID
+	return f.profile, f.err
 }
 
-func TestOfficeLaunchProfilePreview_UsesFirstRoutedCandidate(t *testing.T) {
-	resolver := &fakePreviewResolver{res: &routing.Resolution{Candidates: []routing.Candidate{
-		{ExecutionProfileID: "profile-primary"}, {ExecutionProfileID: "profile-fallback"},
-	}}}
+func TestOfficeLaunchProfilePreview_UsesSharedResolverPreview(t *testing.T) {
+	resolver := &fakePreviewResolver{profile: "concrete-profile"}
 	preview := &officeLaunchProfilePreview{
-		agents:   fakePreviewAgents{agent: &officemodels.AgentInstance{ID: "agent-ceo"}},
+		agents:   fakePreviewAgents{agent: &officemodels.AgentInstance{ID: "agent-ceo", WorkspaceID: "ws-1"}},
 		resolver: resolver,
 	}
-
 	got, err := preview.Preview(context.Background(), "ws-1", "agent-ceo")
-
 	require.NoError(t, err)
-	assert.Equal(t, "profile-primary", got)
-	assert.Equal(t, "agent-ceo", resolver.gotAgent)
-	assert.Equal(t, routing.ResolveOptions{}, resolver.gotOpts, "preparation has no run reason or exclusions")
+	assert.Equal(t, "concrete-profile", got)
+	assert.Equal(t, "agent-ceo", resolver.gotID)
 }
 
 func TestOfficeLaunchProfilePreview_NoCandidateKeepsAgentProfile(t *testing.T) {
 	preview := &officeLaunchProfilePreview{
-		agents:   fakePreviewAgents{agent: &officemodels.AgentInstance{ID: "agent-ceo"}},
-		resolver: &fakePreviewResolver{res: &routing.Resolution{Enabled: false}},
+		agents:   fakePreviewAgents{agent: &officemodels.AgentInstance{ID: "agent-ceo", WorkspaceID: "ws-1"}},
+		resolver: &fakePreviewResolver{},
 	}
-
 	got, err := preview.Preview(context.Background(), "ws-1", "agent-ceo")
-
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
 
-func TestOfficeLaunchProfilePreview_PropagatesLookupErrors(t *testing.T) {
+func TestOfficeLaunchProfilePreview_PropagatesErrors(t *testing.T) {
 	agentErr := errors.New("agent lookup failed")
-	resolveErr := errors.New("routing config unavailable")
+	resolveErr := errors.New("routing unavailable")
 	for name, preview := range map[string]*officeLaunchProfilePreview{
 		"agent": {agents: fakePreviewAgents{err: agentErr}, resolver: &fakePreviewResolver{}},
 		"resolve": {
-			agents:   fakePreviewAgents{agent: &officemodels.AgentInstance{ID: "agent-ceo"}},
+			agents:   fakePreviewAgents{agent: &officemodels.AgentInstance{ID: "agent-ceo", WorkspaceID: "ws-1"}},
 			resolver: &fakePreviewResolver{err: resolveErr},
+		},
+		"workspace": {
+			agents:   fakePreviewAgents{agent: &officemodels.AgentInstance{ID: "agent-ceo", WorkspaceID: "other"}},
+			resolver: &fakePreviewResolver{},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -14,6 +14,7 @@ const mockAppState = {
     snapshots: {} as Record<string, { tasks: Array<{ id: string; title: string }> }>,
   },
   taskPRs: { byTaskId: {} as Record<string, unknown> },
+  userSettings: { showMediumPriorityIcon: false },
 };
 
 vi.mock("@/components/state-provider", () => ({
@@ -98,6 +99,22 @@ describe("KanbanCardBody — priority indicator", () => {
       <KanbanCardBody task={{ ...TASK, priority: "medium" }} repositoryChips={[]} />,
     );
     expect(container.querySelector('[data-testid="kanban-card-priority-indicator"]')).toBeNull();
+  });
+
+  it("renders the medium indicator when the user turned it on", () => {
+    mockAppState.userSettings.showMediumPriorityIcon = true;
+    try {
+      const { container } = render(
+        <KanbanCardBody task={{ ...TASK, priority: "medium" }} repositoryChips={[]} />,
+      );
+      expect(
+        container
+          .querySelector('[data-testid="kanban-card-priority-indicator"]')
+          ?.getAttribute("aria-label"),
+      ).toBe("Priority Medium");
+    } finally {
+      mockAppState.userSettings.showMediumPriorityIcon = false;
+    }
   });
 });
 

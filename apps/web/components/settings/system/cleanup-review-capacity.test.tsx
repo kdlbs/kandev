@@ -15,7 +15,8 @@ const ID = {
   review: "database-cleanup-review",
   dialog: "cleanup-review-dialog",
   backup: "cleanup-review-backup",
-  backupHelp: "cleanup-review-backup-help",
+  blocked: "cleanup-review-backup-blocked",
+  shrinkWarning: "cleanup-review-shrink-warning",
   destination: "cleanup-review-backup-destination",
   skipAck: "cleanup-review-skip-ack",
   shrink: "cleanup-review-shrink",
@@ -63,12 +64,9 @@ describe("review capacity when a backup is selected", () => {
   it("shows destination, space needs and backup recovery", async () => {
     const { controller, dialog } = renderView();
     expect(dialog.getByTestId(ID.backup).getAttribute("aria-checked")).toBe("true");
-    expect(dialog.getByTestId(ID.backupHelp).textContent).toContain(
-      "A verified backup will be created",
-    );
     expect(dialog.getByTestId(ID.destination).textContent).toContain("/data/backups");
-    expect(dialog.getByTestId(ID.spaceBackup).textContent).toContain("Backup needs");
-    expect(dialog.getByTestId(ID.spaceShrink).textContent).toContain("Shrink not requested");
+    expect(dialog.getByTestId(ID.spaceBackup).textContent).toBe("Needs 3.0 GB, 8.0 GB free");
+    expect(dialog.getByTestId(ID.spaceShrink).textContent).toBe("Needs 5.0 GB, 5.0 GB left");
     expect(dialog.getByTestId(ID.warning).textContent).toContain(
       "Recovery: restore the verified backup from Backups",
     );
@@ -76,7 +74,7 @@ describe("review capacity when a backup is selected", () => {
       "Restoring a backup replaces the whole database",
     );
     fireEvent.click(dialog.getByTestId(ID.shrink));
-    expect(dialog.getByTestId(ID.spaceShrink).textContent).toContain("Shrink needs");
+    expect(dialog.queryByTestId(ID.shrinkWarning)).toBeNull();
     fireEvent.click(dialog.getByTestId(ID.confirm));
     await waitFor(() => expect(controller.run).toHaveBeenCalledTimes(1));
     expect(vi.mocked(controller.run).mock.calls[0][0]).toMatchObject({
@@ -92,16 +90,17 @@ describe("review capacity when a backup is selected", () => {
       shrink_requirement_bytes: 5 * GIB,
     });
     const confirm = dialog.getByTestId(ID.confirm) as HTMLButtonElement;
-    expect(dialog.getByTestId(ID.spaceBackup).textContent).toContain("Not enough free space");
+    expect(dialog.getByTestId(ID.blocked).textContent).toContain("Not enough free space");
     expect(confirm.disabled).toBe(true);
     fireEvent.click(dialog.getByTestId(ID.backup));
-    expect(dialog.getByTestId(ID.spaceBackup).textContent).toContain("Backup skipped");
+    expect(dialog.queryByTestId(ID.spaceBackup)).toBeNull();
+    expect(dialog.queryByTestId(ID.blocked)).toBeNull();
     expect(confirm.disabled).toBe(true);
     fireEvent.click(dialog.getByTestId(ID.skipAck));
     expect(confirm.disabled).toBe(false);
     fireEvent.click(dialog.getByTestId(ID.shrink));
-    expect(dialog.getByTestId(ID.spaceShrink).textContent).toContain(
-      "Not enough free space for shrink now",
+    expect(dialog.getByTestId(ID.shrinkWarning).textContent).toBe(
+      "Not enough free space to shrink.",
     );
     fireEvent.click(confirm);
     expect(controller.run).toHaveBeenCalledWith(
@@ -110,13 +109,23 @@ describe("review capacity when a backup is selected", () => {
   });
 });
 
+describe("review capacity when backup and shrink do not both fit", () => {
+  it("warns that shrink will not fit after the backup without blocking the run", () => {
+    const { dialog } = renderView({ free_bytes: 6 * GIB });
+    expect(dialog.queryByTestId(ID.shrinkWarning)).toBeNull();
+    fireEvent.click(dialog.getByTestId(ID.shrink));
+    expect(dialog.getByTestId(ID.spaceShrink).textContent).toBe("Needs 5.0 GB, 3.0 GB left");
+    expect(dialog.getByTestId(ID.shrinkWarning).textContent).toContain("after the backup");
+    expect((dialog.getByTestId(ID.confirm) as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
 describe("review capacity when backup is skipped or unknown", () => {
   it("switches to skipped choice, no-backup recovery and acknowledgement", () => {
     const { controller, dialog } = renderView();
     fireEvent.click(dialog.getByTestId(ID.backup));
-    expect(dialog.getByTestId(ID.backupHelp).textContent).toContain("No backup will be created");
     expect(dialog.queryByTestId(ID.destination)).toBeNull();
-    expect(dialog.getByTestId(ID.spaceBackup).textContent).toContain("Backup skipped");
+    expect(dialog.queryByTestId(ID.spaceBackup)).toBeNull();
     expect(dialog.getByTestId(ID.warning).textContent).toContain("no new backup will be created");
     const confirm = dialog.getByTestId(ID.confirm) as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
@@ -137,10 +146,10 @@ describe("review capacity when backup is skipped or unknown", () => {
       shrink_requirement_bytes: undefined,
     });
     expect(dialog.getByTestId(ID.destination).textContent).toContain("unknown");
-    expect(dialog.getByTestId(ID.spaceBackup).textContent).toContain("unknown");
+    expect(dialog.getByTestId(ID.spaceBackup).textContent).toBe("Space is checked when it runs");
     expect(dialog.getByTestId(ID.spaceBackup).textContent).not.toMatch(/\d+ GB/);
     fireEvent.click(dialog.getByTestId(ID.shrink));
-    expect(dialog.getByTestId(ID.spaceShrink).textContent).toContain("unknown");
+    expect(dialog.getByTestId(ID.spaceShrink).textContent).toBe("Space is checked when it runs");
     expect((dialog.getByTestId(ID.confirm) as HTMLButtonElement).disabled).toBe(false);
   });
 });

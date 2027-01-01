@@ -74,6 +74,45 @@ async function openMetadataDialog(
 }
 
 test.describe("Chat message metadata dialog overflow", () => {
+  test("reveals timed message actions on desktop hover", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    const task = await apiClient.createTask(seedData.workspaceId, "Desktop message hover", {
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+    });
+    const { session_id: sessionId } = await apiClient.seedTaskSession(task.id, { state: "IDLE" });
+    const message = "Hover to inspect this desktop reply.";
+    const createdAt = "2026-06-20T10:15:00Z";
+    await apiClient.seedSessionMessage(sessionId, {
+      type: "message",
+      content: message,
+      createdAt,
+      newTurn: true,
+      turnStartedAt: createdAt,
+      turnCompletedAt: "2026-06-20T10:15:07Z",
+    });
+
+    await testPage.setViewportSize({ width: 1280, height: 900 });
+    await testPage.goto("/t/" + task.id);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    const row = session
+      .activeChat()
+      .locator("[data-agent-message-body][data-message-id]")
+      .filter({ hasText: message })
+      .locator("xpath=..");
+    await row.hover();
+    await expect(row.getByRole("button", { name: "Copy message to clipboard" })).toBeVisible();
+    await expect(row).not.toContainText("NaN");
+    await prCapture.screenshot("desktop-message-hover", {
+      caption: "Desktop hover exposes message actions alongside a valid turn duration.",
+    });
+  });
+
   test("scrolls the entries area and keeps turn_metadata reachable", async ({
     testPage,
     apiClient,

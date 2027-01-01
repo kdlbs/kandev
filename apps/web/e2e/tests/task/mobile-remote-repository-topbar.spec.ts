@@ -1,7 +1,7 @@
 import { test, expect } from "../../fixtures/test-base";
 import type { Page } from "@playwright/test";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
-import { seedTaskWithLinkedGitLabMRs, GITLAB_HOST, GITLAB_PROJECT } from "../../helpers/gitlab";
+import { seedTaskWithLinkedGitLabMRs } from "../../helpers/gitlab";
 import { SessionPage } from "../../pages/session-page";
 
 const repositoryOwner = "e2e-phone-owner";
@@ -107,9 +107,8 @@ async function expectCenterIsReachable(locator: ReturnType<Page["locator"]>, lab
 }
 
 test.describe("Mobile task topbar remote repository", () => {
-  // @covers AC-UI-REMOTE-REPO-TOPBAR-001.1, AC-UI-REMOTE-REPO-TOPBAR-001.2,
-  // AC-UI-REMOTE-REPO-TOPBAR-001.5
-  test("keeps the repository link and task picker usable on a phone", async ({
+  // @covers AC-UI-MOBILE-TASK-CHROME-002.9, AC-UI-REMOTE-REPO-TOPBAR-001.5
+  test("keeps the task context usable for a remote repository task", async ({
     testPage,
     apiClient,
     seedData,
@@ -130,47 +129,22 @@ test.describe("Mobile task topbar remote repository", () => {
 
     await testPage.goto(`/t/${task.id}`);
 
-    const repositoryLink = testPage.getByTestId("mobile-task-repository-link");
     const taskPicker = testPage.getByTestId("mobile-task-picker-trigger");
-    await expect(repositoryLink).toHaveAttribute("href", repositoryBrowserUrl);
-    await expect(repositoryLink).toHaveAttribute("target", "_blank");
-    await expect(repositoryLink).toHaveAccessibleName(
-      `GitHub repository ${repositoryOwner}/${repositoryName}`,
-    );
+    const identity = testPage.getByTestId("mobile-task-identity");
     await expect(taskPicker).toContainText(taskTitle);
-
-    const repositoryBox = await repositoryLink.boundingBox();
-    const taskPickerBox = await taskPicker.boundingBox();
-    expect(repositoryBox).not.toBeNull();
-    expect(taskPickerBox).not.toBeNull();
-    expect(repositoryBox!.width).toBeGreaterThanOrEqual(44);
-    expect(repositoryBox!.height).toBeGreaterThanOrEqual(44);
-    expect(taskPickerBox!.width).toBeGreaterThanOrEqual(44);
-    await expect
-      .poll(() =>
-        testPage.getByTestId("mobile-task-repository-name").evaluate((node) => {
-          const label = node as HTMLElement;
-          return label.scrollWidth > label.clientWidth;
-        }),
-      )
-      .toBe(true);
+    await expect(identity).not.toContainText(repositoryName);
+    await expect(identity.getByRole("link", { name: /GitHub repository/ })).toHaveCount(0);
+    await expectCenterIsReachable(taskPicker, "Task context");
     await assertNoDocumentHorizontalOverflow(testPage, "remote repository task topbar");
 
     await prCapture.screenshot("task-topbar-remote-repository-mobile", {
-      caption: "Phone task topbar with a truncated repository link and the task picker.",
+      caption: "The task title stays visible when the task has a long remote repository name.",
     });
-    await testPage
-      .context()
-      .route("https://github.com/**", (route) =>
-        route.fulfill({ status: 200, contentType: "text/html", body: "repository" }),
-      );
-    const popupPromise = testPage.waitForEvent("popup");
-    await repositoryLink.tap();
-    const popup = await popupPromise;
-    await expect.poll(() => popup.url()).toBe(repositoryBrowserUrl);
-    await expect(taskPicker).toBeVisible();
-
     await taskPicker.tap();
+    const context = testPage.getByTestId("mobile-task-context-drawer");
+    await expect(context).toBeVisible();
+    await expect(context).toContainText(taskTitle);
+    await context.getByTestId("mobile-context-switch-task").tap();
     await expect(testPage.getByRole("dialog", { name: "Tasks" })).toBeVisible();
   });
 
@@ -199,56 +173,6 @@ test.describe("Mobile task topbar remote repository", () => {
     await testPage.goto(`/t/${taskId}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.evaluate(
-      ({ workspaceId, repositoryId, remoteUrl, providerHost }) => {
-        const store = (
-          window as unknown as {
-            __KANDEV_E2E_STORE__?: {
-              getState(): {
-                repositories: {
-                  itemsByWorkspaceId: Record<string, Array<Record<string, unknown>>>;
-                };
-              };
-              setState(value: unknown): void;
-            };
-          }
-        ).__KANDEV_E2E_STORE__;
-        if (!store) throw new Error("The E2E app store is unavailable");
-        const state = store.getState();
-        const repositories = state.repositories.itemsByWorkspaceId[workspaceId] ?? [];
-        let found = false;
-        const updatedRepositories = repositories.map((repository) => {
-          if (repository.id !== repositoryId) return repository;
-          found = true;
-          return {
-            ...repository,
-            source_type: "provider",
-            remote_url: remoteUrl,
-            provider: "gitlab",
-            provider_host: providerHost,
-            provider_owner: "platform",
-            provider_name: "kandev",
-          };
-        });
-        if (!found) throw new Error("The task repository is absent from the E2E app store");
-        store.setState({
-          repositories: {
-            ...state.repositories,
-            itemsByWorkspaceId: {
-              ...state.repositories.itemsByWorkspaceId,
-              [workspaceId]: updatedRepositories,
-            },
-          },
-        });
-      },
-      {
-        workspaceId: seedData.workspaceId,
-        repositoryId: seedData.repositoryId,
-        remoteUrl: `${GITLAB_HOST}/${GITLAB_PROJECT}.git`,
-        providerHost: GITLAB_HOST,
-      },
-    );
-    const repositoryLink = testPage.getByTestId("mobile-task-repository-link");
     const taskPicker = testPage.getByTestId("mobile-task-picker-trigger");
     const taskCloud = testPage.getByTestId("executor-settings-button");
     await expect(taskCloud).toBeVisible();
@@ -281,30 +205,14 @@ test.describe("Mobile task topbar remote repository", () => {
     await expect(session.portForwardDialog).toBeHidden();
     await expect(session.mobilePortForwardingOpen).toBeHidden();
 
-    await expect(repositoryLink).toBeVisible();
     await expect(taskPicker).toContainText("Narrow action-rich phone header");
-    const repositoryBox = await repositoryLink.boundingBox();
     const taskPickerBox = await taskPicker.boundingBox();
-    expect(repositoryBox).not.toBeNull();
     expect(taskPickerBox).not.toBeNull();
-    expect(repositoryBox!.width).toBeGreaterThanOrEqual(44);
     expect(taskPickerBox!.width).toBeGreaterThanOrEqual(44);
-    await expectCenterIsReachable(repositoryLink, "Repository link");
-    await expectCenterIsReachable(taskPicker, "Task picker");
-    await assertNoDocumentHorizontalOverflow(testPage, "action-rich 320px remote task topbar");
-
-    await testPage
-      .context()
-      .route(`${GITLAB_HOST}/**`, (route) =>
-        route.fulfill({ status: 200, contentType: "text/html", body: "repository" }),
-      );
-    const popupPromise = testPage.waitForEvent("popup");
-    await repositoryLink.tap();
-    const popup = await popupPromise;
-    await expect.poll(() => popup.url()).toBe(`${GITLAB_HOST}/${GITLAB_PROJECT}`);
-    await popup.close();
+    await expectCenterIsReachable(taskPicker, "Task context");
+    await assertNoDocumentHorizontalOverflow(testPage, "action-rich 320px task topbar");
 
     await taskPicker.tap();
-    await expect(testPage.getByRole("dialog", { name: "Tasks" })).toBeVisible();
+    await expect(testPage.getByTestId("mobile-task-context-drawer")).toBeVisible();
   });
 });

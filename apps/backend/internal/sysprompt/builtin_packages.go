@@ -7,7 +7,7 @@ import (
 	p "github.com/kandev/kandev/internal/mcp/profile"
 )
 
-const officeRichOutputSection = `- show_rich_output_kandev: For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now. Compose version=2,catalog_version=1,spec.root/spec.elements from catalog (Stack,Group,Text,Chart,Table,StatusList,Callout,Metrics,FilePreview). Inline workspace CSV sources supported. Save screenshots in the workspace; pass workspace-relative path to FilePreview. Prefer ordinary relative links; optional FilePreview sandboxUri declares exact export aliases. Use tool discovery. No ASCII/SVG/HTML/separate app. Otherwise prose or small Markdown tables. Kandev owns axes, legends, tooltips, layout, styling. Label series with units. Use Table, StatusList, Callout for comparisons, checks, findings.`
+const officeRichOutputSection = `- show_rich_output_kandev: For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now. Compose version=2,catalog_version=1,spec.root/spec.elements from catalog (Stack,Group,Text,Chart,Table,StatusList,Callout,Metrics,FilePreview). Inline workspace CSV sources. Screenshots: save in cwd, or $KANDEV_TASK_ARTIFACTS_DIR if set (FilePreview: .kandev-artifacts/<file>, no repo). FilePreview sandboxUri: exact alias. Use tool discovery. No ASCII/SVG/HTML/separate app. Otherwise prose or small Markdown tables. Kandev owns axes, legends, tooltips, layout, styling. Label series with units.`
 const richOutputInstruction = "For charts, previews, or metrics with data, call show_rich_output_kandev with its discovered schema."
 
 // officePostMessageTool lists post_message_kandev for Office sessions whose
@@ -15,12 +15,14 @@ const richOutputInstruction = "For charts, previews, or metrics with data, call 
 const officePostMessageTool = "- post_message_kandev: Post Markdown the user must read to this chat as an agent message, verbatim. Send the explanation a question depends on here, wait for its result, then call ask_user_question_kandev with no prose in between. Not for progress updates. Required: content.\n"
 
 const walkthroughSection = "- show_walkthrough_kandev, get_walkthrough_kandev, delete_walkthrough_kandev."
+const subscriptionsSection = "- subscribe_kandev: watch session/task or linked GitHub PR changes; observe by default; mode=wait blocks settlement. Wakes may coalesce; reread target state."
 
 func resolveBuiltinPrompt(name string, values map[string]string, manifest *p.BuiltinManifest) string {
 	values["rich_output_instruction"] = richOutputInstruction
 	values["rich_output_section"] = richOutputSection
 	values["office_rich_output_section"] = officeRichOutputSection
 	values["walkthrough_section"] = walkthroughSection
+	values["subscriptions_section"] = ""
 	values["builtin_package_section"] = ""
 	values["builtin_tools_heading"] = "Selected tools from \"kandev\"."
 	values["builtin_discovery_instruction"] = "Use callable tools from \"kandev\" with their current schemas; otherwise use native tool search or discovery. Search \"kandev\" plus the operation/canonical name; without search, inspect available MCP tools."
@@ -36,6 +38,9 @@ func resolveBuiltinPrompt(name string, values map[string]string, manifest *p.Bui
 		}
 		if manifest.Validate() != nil || !slices.Contains(manifest.Packages, p.PackageWalkthroughs) {
 			values["walkthrough_section"] = ""
+		}
+		if manifest.Validate() == nil && slices.Contains(manifest.Packages, p.PackageSubscriptions) {
+			values["subscriptions_section"] = subscriptionsSection
 		}
 	}
 	return Resolve(name, values)

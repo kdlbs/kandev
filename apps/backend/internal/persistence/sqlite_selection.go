@@ -162,14 +162,18 @@ func databasePathIsExplicit(cfg *config.Config) bool {
 }
 
 func inspectSQLiteCandidate(path string) (sqliteCandidate, error) {
-	return inspectSQLiteCandidateWithMode(path, true)
+	return inspectSQLiteCandidateWithMode(path, true, openSQLiteReadOnly)
 }
 
 func inspectSQLiteCandidateLightweight(path string) (sqliteCandidate, error) {
-	return inspectSQLiteCandidateWithMode(path, false)
+	return inspectSQLiteCandidateWithMode(path, false, openSQLiteReadOnly)
 }
 
-func inspectSQLiteCandidateWithMode(path string, checkIntegrity bool) (sqliteCandidate, error) {
+func inspectSQLiteBackupCandidateLightweight(path string) (sqliteCandidate, error) {
+	return inspectSQLiteCandidateWithMode(path, false, openSQLiteReadOnlyImmutable)
+}
+
+func inspectSQLiteCandidateWithMode(path string, checkIntegrity bool, openReader func(string) (*sqlx.DB, error)) (sqliteCandidate, error) {
 	candidate := sqliteCandidate{path: path}
 	info, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -183,7 +187,7 @@ func inspectSQLiteCandidateWithMode(path string, checkIntegrity bool) (sqliteCan
 	}
 	candidate.exists = true
 
-	reader, err := openSQLiteReadOnly(path)
+	reader, err := openReader(path)
 	if err != nil {
 		return candidate, fmt.Errorf("open sqlite candidate %q: %w", path, err)
 	}
@@ -220,6 +224,23 @@ func openSQLiteReadOnly(path string) (*sqlx.DB, error) {
 		return nil, err
 	}
 	reader := sqlx.NewDb(connection, "sqlite3")
+	if err := reader.Ping(); err != nil {
+		_ = reader.Close()
+		return nil, err
+	}
+	return reader, nil
+}
+
+func openSQLiteReadOnlyImmutable(path string) (*sqlx.DB, error) {
+	absolutePath, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	uri := "file:" + db.EscapeSQLiteURIPath(filepath.ToSlash(absolutePath)) + "?mode=ro&immutable=1"
+	reader, err := sqlx.Open("sqlite3", uri)
+	if err != nil {
+		return nil, err
+	}
 	if err := reader.Ping(); err != nil {
 		_ = reader.Close()
 		return nil, err

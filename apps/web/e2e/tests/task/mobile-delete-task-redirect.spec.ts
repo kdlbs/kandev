@@ -8,7 +8,7 @@ async function deleteFromMobileDrawer(
   session: SessionPage,
   title: string,
 ): Promise<void> {
-  await session.mobileSessionMenu.tap();
+  await session.openPhoneTaskSwitcher();
   const drawer = page.getByRole("dialog", { name: "Tasks" });
   const row = drawer.getByTestId("sidebar-task-item").filter({ hasText: title });
   await expect(row).toBeVisible({ timeout: 15_000 });

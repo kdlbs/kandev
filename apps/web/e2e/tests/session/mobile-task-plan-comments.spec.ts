@@ -159,8 +159,8 @@ test.describe("mobile: task-owned plan comments", () => {
       )
       .toEqual([expect.objectContaining({ id: "legacy-diff", source: "diff" })]);
 
-    const pill = testPage.getByTestId("mobile-sessions-pill");
-    await pill.tap();
+    const contextTrigger = testPage.getByTestId("mobile-task-picker-trigger");
+    await contextTrigger.tap();
     await testPage.getByTestId(`mobile-session-row-${secondary.id}`).tap();
     await expect(session.activeChat().getByText("2 plan comments", { exact: true })).toBeVisible();
     const sendComment = "migrated mobile feedback";
@@ -198,7 +198,7 @@ test.describe("mobile: task-owned plan comments", () => {
         timeout: 15_000,
       })
       .toBe(primary.id);
-    await pill.tap();
+    await contextTrigger.tap();
     await expect(
       testPage.getByTestId(`mobile-session-row-${primary.id}`).locator(".tabler-icon-star"),
     ).toBeVisible({ timeout: 15_000 });

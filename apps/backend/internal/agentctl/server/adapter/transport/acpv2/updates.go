@@ -14,6 +14,10 @@ import (
 )
 
 type projection struct {
+	mcpCalls                 map[string]mcpCallState
+	trustedMCP               map[string]map[string]struct{}
+	backgroundComplete       bool
+	backgroundReported       string
 	messages                 map[messageKey][]wire.ContentBlock
 	tools                    map[string]wire.ToolCallUpdate
 	toolPayloads             map[string]*streams.NormalizedPayload
@@ -26,10 +30,13 @@ type projection struct {
 	backgroundWork           map[backgroundWorkKey]backgroundWorkRecord
 	providerRunning          bool
 	providerBackground       bool
+	providerTerminals        []wire.TerminalID
 	compactions              map[string]*streams.NormalizedPayload
 	unsolicitedRunning       bool
 	unsolicitedActivity      bool
 	unsolicitedOtherActivity bool
+	usage                    map[wire.SessionID]*usageProjection
+	tokens                   turnTokens
 }
 
 type promptIdentity struct {
@@ -47,6 +54,7 @@ func promptIdentityFromEvent(event *streams.AgentEvent) promptIdentity {
 }
 
 type childReference struct {
+	parent             wire.SessionID
 	toolCallID         string
 	origin             promptIdentity
 	hasLaunchReference bool
@@ -55,6 +63,8 @@ type childReference struct {
 
 type subagentProjection struct {
 	update wire.SubagentUpdate
+	// prompt and result are the latest texts exchanged with the parent session.
+	prompt, result string
 }
 
 type messageKey struct {
@@ -92,6 +102,12 @@ func (a *Adapter) logRawUpdate(notification wire.UpdateSessionNotification) {
 }
 
 func (a *Adapter) stageUpdate(attach *sessionAttachment, notification wire.UpdateSessionNotification) {
+	// The attached session stays live until the replacement commits. A state
+	// replayed for the same session is history and carries no authority.
+	if state, ok := notification.Update.Value.(*wire.StateUpdate); ok && notification.SessionID == a.session &&
+		(attach.session != a.session || attach.replayed) {
+		a.syncChildScopesLocked(state)
+	}
 	if attach.session == "" || attach.replayed {
 		attach.live = append(attach.live, notification)
 		return
@@ -104,18 +120,31 @@ func (a *Adapter) stageUpdate(attach *sessionAttachment, notification wire.Updat
 	if state, ok := notification.Update.Value.(*wire.StateUpdate); ok && notification.SessionID == attach.session {
 		attach.state.recordProviderActivity(state)
 	}
+	if usage, ok := notification.Update.Value.(*wire.UsageUpdate); ok {
+		if notification.SessionID == attach.session {
+			a.mergeUsage(&attach.state, attach.session, usage)
+		}
+		return
+	}
 	a.projectEntity(&attach.state, attach.session, notification, nil)
 }
 
 func (a *Adapter) projectUpdate(
 	notification wire.UpdateSessionNotification, batch *eventBatch, allowSynthetic, requireFreshCycle bool,
 ) {
+	if update, ok := notification.Update.Value.(*wire.TokenUsageUpdate); ok {
+		a.recordTokenUsageLocked(notification.SessionID, update)
+		return
+	}
 	// While the scoped plugin owns an attributed scheduled run, its ordered
 	// observations are the sole transcript producer for that run. Suppress
 	// unsolicited ACP frames from the bound root session so the same native
 	// content cannot project twice.
 	if a.suppressesScheduledUnsolicitedUpdate(notification) {
 		return
+	}
+	if allowSynthetic && a.cfg.AgentBackgroundWorkEnabled && a.cfg.AgentID == claudeShellAgentID {
+		defer a.stampBackgroundActivity(batch, len(batch.events))
 	}
 	if notification.SessionID == a.session {
 		before := len(batch.events)
@@ -141,18 +170,15 @@ func (a *Adapter) projectRootUpdate(
 ) bool {
 	switch value := update.(type) {
 	case *wire.StateUpdate:
-		a.state.recordProviderActivity(value)
-		a.projectBackgroundSnapshot(&a.state, a.session, value, batch)
-		a.observeForeground(value, batch)
-		if allowSynthetic && a.turn == nil {
-			a.observeUnsolicitedRootState(value, batch, requireFreshCycle)
-		}
+		a.projectRootState(value, batch, allowSynthetic, requireFreshCycle)
 	case *wire.ConfigOptionUpdate:
 		a.projectSettings(value.ConfigOptions, "", map[string]any{
 			streams.ConfigOptionsSourceKey: streams.ConfigOptionsSourceProviderUpdate,
 		}, batch)
 	case *wire.AvailableCommandsUpdate:
 		a.projectCommands(value.AvailableCommands, batch)
+	case *wire.SessionInfoUpdate:
+		a.projectSessionInfo(value, batch)
 	case *wire.UsageUpdate:
 		a.projectUsage(value, batch)
 	case *wire.PlanUpdate:
@@ -161,6 +187,40 @@ func (a *Adapter) projectRootUpdate(
 		return false
 	}
 	return true
+}
+
+// projectSessionInfo skips metadata-only updates, which carry nothing Kandev
+// stores.
+func (a *Adapter) projectSessionInfo(update *wire.SessionInfoUpdate, batch *eventBatch) {
+	if !update.Title.IsSet() && !update.UpdatedAt.IsSet() {
+		return
+	}
+	title, _ := update.Title.Get()
+	updatedAt, _ := update.UpdatedAt.Get()
+	batch.add(streams.AgentEvent{
+		Type: streams.EventTypeSessionInfo, SessionID: string(a.session),
+		SessionTitle: title, SessionUpdatedAt: updatedAt,
+		TaskTitleCandidate: title != "" && !a.titleForwarded && a.info != nil &&
+			shared.NativeTaskTitleQualified(a.cfg.AgentID, a.info.Info.Version),
+	})
+}
+
+func (a *Adapter) projectRootState(update *wire.StateUpdate, batch *eventBatch, live, requireFreshCycle bool) {
+	start := len(batch.events)
+	a.state.recordProviderActivity(update)
+	a.state.backgroundComplete = live && completeBackgroundList(update)
+	a.projectBackgroundSnapshot(&a.state, a.session, update, batch)
+	a.observeForeground(update, batch)
+	if live {
+		a.syncChildScopesLocked(update)
+	}
+	if live && a.turn == nil {
+		a.state.tokens.observeState(update)
+		a.observeUnsolicitedRootState(update, batch, requireFreshCycle)
+	}
+	if live && update.State == wire.StateIdle {
+		a.emitBackgroundEvidenceWithoutDelta(batch, start)
+	}
 }
 
 func (a *Adapter) noteUnsolicitedForegroundActivity(
@@ -298,22 +358,27 @@ func (a *Adapter) toolIsTerminalBound(session wire.SessionID, toolCallID wire.To
 
 // settleUnsolicitedNotification closes one agent-started notification turn
 // after its live provider activity reaches an explicit idle boundary. It never
-// runs while a foreground prompt turn owns completion, and it requires the
-// activity flag so duplicate or stale idle frames cannot manufacture a turn.
+// runs while a foreground prompt turn owns completion. Completion requires the
+// activity flag, and a refusal without output requires an observed running
+// state, so duplicate or stale idle frames cannot manufacture a turn.
 // Frames evaluated during reconnect commit also require a fresh running
 // boundary after replay_complete.
 func (a *Adapter) settleUnsolicitedNotification(
 	update *wire.StateUpdate, batch *eventBatch, requireFreshCycle bool,
 ) {
-	if update == nil || update.State != wire.StateIdle || !a.state.unsolicitedActivity ||
+	if update == nil || update.State != wire.StateIdle ||
 		(requireFreshCycle && !a.state.unsolicitedRunning) {
 		return
 	}
 	reason, ok := update.StopReason.Get()
+	refused := reason == wire.StopReasonError && a.state.unsolicitedRunning && !a.state.unsolicitedActivity
+	if !a.state.unsolicitedActivity && !refused {
+		return
+	}
 	if !ok || (reason != wire.StopReasonError && !syntheticNotificationStopReason(reason)) {
 		return
 	}
-	maintenanceOnly := !a.state.unsolicitedOtherActivity
+	maintenanceOnly := !a.state.unsolicitedOtherActivity && !refused
 	a.state.unsolicitedRunning = false
 	a.state.unsolicitedActivity = false
 	a.state.unsolicitedOtherActivity = false
@@ -322,20 +387,23 @@ func (a *Adapter) settleUnsolicitedNotification(
 		streams.AgentEventDataSynthetic:       true,
 		streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
 	}
+	a.addBackgroundActivity(data)
 	if maintenanceOnly {
 		data[streams.AgentEventDataMaintenanceOnly] = true
 	}
 	event := streams.AgentEvent{
-		Type:             streams.EventTypeComplete,
-		SessionID:        string(a.session),
-		Data:             data,
-		ReplyDisposition: streams.ReplyDispositionExcluded,
+		Type:                    streams.EventTypeComplete,
+		SessionID:               string(a.session),
+		Data:                    data,
+		ReplyDisposition:        streams.ReplyDispositionExcluded,
+		ProviderTurnEndEvidence: true,
 	}
 	if reason == wire.StopReasonError {
 		event.Type = streams.EventTypeError
 		event.ProviderError = a.stateProviderErrorLocked(update)
 		event.Error = streams.ACPForegroundFailureMessage
 	}
+	event.Usage, event.CurrentModelID = a.terminalObservationLocked(a.session, nil)
 	batch.add(event)
 }
 
@@ -432,11 +500,13 @@ func (a *Adapter) projectEntity(
 	case *wire.ToolCallContentChunk:
 		projected = a.projectTool(state, session, wire.ToolCallUpdate{ToolCallID: update.ToolCallID}, &update.Content, &event, live)
 	case *wire.TerminalUpdate:
-		projected = state.projectTerminal(session, *update, "", &event, live)
+		projected = a.projectTerminalUpdate(state, session, *update, "", &event, live)
 	case *wire.TerminalOutputChunk:
-		projected = state.projectTerminal(session, wire.TerminalUpdate{TerminalID: update.TerminalID}, update.Data, &event, live)
+		projected = a.projectTerminalUpdate(state, session, wire.TerminalUpdate{TerminalID: update.TerminalID}, update.Data, &event, live)
 	case *wire.SubagentUpdate:
-		projected = state.projectSubagent(session, update, &event, live)
+		projected = a.projectSubagentUpdate(state, session, update, &event, live)
+	case *wire.SessionMessage:
+		projected = a.projectSubagentMessage(state, session, update, &event, live)
 	case *wire.CompactionUpdate:
 		projected = a.projectCompaction(state, session, update, &event)
 	case *wire.CompactionSummaryChunk:
@@ -446,6 +516,9 @@ func (a *Adapter) projectEntity(
 	}
 	if projected && live {
 		batch.add(event)
+	}
+	// A terminal frame without an entry of its own still reports background work.
+	if live && (projected || isTerminalFrame(notification)) {
 		a.projectBackgroundEntityUpdate(state, session, notification, batch)
 	}
 	return projected && live
@@ -487,6 +560,9 @@ func setMessageEvent(
 	key messageKey, previous, content []wire.ContentBlock, appendChunk bool, event *streams.AgentEvent,
 ) bool {
 	text := textContent(content)
+	if key.kind == wire.UpdateAgentMessage {
+		event.ContentBlocks = newMessageImages(previous, content, appendChunk)
+	}
 	if !appendChunk {
 		old := textContent(previous)
 		if suffix, ok := strings.CutPrefix(text, old); ok {
@@ -495,7 +571,7 @@ func setMessageEvent(
 			event.ReplaceMessageContent = true
 		}
 	}
-	if text == "" && !event.ReplaceMessageContent {
+	if text == "" && !event.ReplaceMessageContent && len(event.ContentBlocks) == 0 {
 		return false
 	}
 	event.ProtocolMessageID = entityID(key.session, string(key.id))
@@ -546,6 +622,9 @@ func (a *Adapter) observeForeground(update *wire.StateUpdate, batch *eventBatch)
 		return
 	}
 	reason, _ := update.StopReason.Get()
+	if !turn.terminal {
+		turn.tokens.observeState(update)
+	}
 	wasTerminal := turn.terminal
 	turn.observeState(string(update.State), string(reason))
 	// The first terminal state owns the diagnostic even if acknowledgement arrives later.
@@ -556,22 +635,6 @@ func (a *Adapter) observeForeground(update *wire.StateUpdate, batch *eventBatch)
 		a.signalTurnStarted(turn)
 	}
 	a.settleTurn(turn, batch)
-}
-
-func (a *Adapter) projectUsage(update *wire.UsageUpdate, batch *eventBatch) {
-	if update.Size == 0 {
-		return
-	}
-	if a.turn != nil {
-		a.markNativeContextWindow(string(a.session), a.turn.generation)
-	}
-	used := min(update.Used, update.Size)
-	batch.add(streams.AgentEvent{
-		Type: streams.EventTypeContextWindow, SessionID: string(a.session),
-		ContextWindowUsed: int64(used), ContextWindowSize: int64(update.Size),
-		ContextWindowRemaining: int64(update.Size - used),
-		ContextEfficiency:      float64(used) / float64(update.Size) * 100,
-	})
 }
 
 func (a *Adapter) projectPlan(plan wire.Plan, batch *eventBatch) {

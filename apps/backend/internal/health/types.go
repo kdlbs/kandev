@@ -24,13 +24,25 @@ type Issue struct {
 
 // Response is the API response from /api/v1/system/health.
 type Response struct {
-	Healthy bool    `json:"healthy"`
-	Issues  []Issue `json:"issues"`
+	Healthy              bool                      `json:"healthy"`
+	Issues               []Issue                   `json:"issues"`
+	GitHubAuthentication GitHubAuthenticationState `json:"github_authentication,omitempty"`
 	// Checks lists every system check that ran, with a passing flag derived
 	// from whether the check produced any non-info issues. Surfaced so the
 	// UI can show "what's being monitored" alongside actual issues.
 	Checks []CheckSummary `json:"checks"`
 }
+
+// GitHubAuthenticationState summarizes configured workspace connections for
+// consumers that need setup guidance. It does not grant operation access.
+type GitHubAuthenticationState string
+
+const (
+	GitHubAuthenticationAvailable     GitHubAuthenticationState = "available"
+	GitHubAuthenticationNotConfigured GitHubAuthenticationState = "not_configured"
+	GitHubAuthenticationUnusable      GitHubAuthenticationState = "unusable"
+	GitHubAuthenticationUnknown       GitHubAuthenticationState = "unknown"
+)
 
 // CheckSummary describes one health checker for the UI: the user-facing name,
 // the category (matches Issue.Category — useful for grouping), and a passing

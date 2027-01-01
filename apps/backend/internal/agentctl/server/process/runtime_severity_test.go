@@ -119,3 +119,36 @@ func TestRuntimeSeverityBrokenRepositorySubmoduleDiscoveryWarns(t *testing.T) {
 	require.Len(t, entries, 1)
 	require.Equal(t, zapcore.WarnLevel, entries[0].Level)
 }
+
+func TestRuntimeSeverityFileInventoryWithoutRepository(t *testing.T) {
+	isolateTestGitEnv(t)
+	inventory := func(t *testing.T, prepare func(dir string), afterStart func(dir string)) []observer.LoggedEntry {
+		t.Helper()
+		core, observed := observer.New(zapcore.DebugLevel)
+		log, err := logger.NewFromZap(zap.New(core))
+		require.NoError(t, err)
+		dir := t.TempDir()
+		prepare(dir)
+		tracker := NewWorkspaceTrackerForRepo(dir, "", log)
+		afterStart(dir)
+		tracker.RefreshWorkspace(context.Background(), "startup_grace")
+		return observed.FilterMessage("filesystem operation failed").FilterField(zap.String("operation", "stat")).All()
+	}
+	keep := func(string) {}
+
+	require.Empty(t, inventory(t, keep, keep), "a directory without Git is not a failure")
+
+	require.NotEmpty(t, inventory(t, func(dir string) {
+		writeFile(t, dir, ".git", "gitdir: ../missing-git-dir\n")
+	}, keep), "broken metadata must stay visible")
+
+	require.NotEmpty(t, inventory(t, func(dir string) {
+		runGit(t, dir, "init", "--initial-branch=main")
+		runGit(t, dir, "config", "user.email", "test@example.com")
+		runGit(t, dir, "config", "user.name", "Runtime Severity")
+		writeFile(t, dir, "README.md", "tracked\n")
+		runGit(t, dir, "add", ".")
+	}, func(dir string) {
+		require.NoError(t, os.RemoveAll(filepath.Join(dir, ".git")))
+	}), "a repository that lost its metadata must stay visible")
+}

@@ -44,6 +44,8 @@ docs/plans/<initiative>/task-<NN>-<short-slug>.md
 ```
 
 `plan.md` is the work-package manifest. Each `task-*.md` file is one work order.
+Follow [plan artifact limits](../../../docs/specs/guide/plans-and-work-orders.md#plan-artifacts):
+plan text summaries and links, not committed screenshots or dumps.
 
 ## Solution simplicity (KISS)
 
@@ -81,6 +83,15 @@ its scenario mapping in the current work order's results.
 Use `python3 scripts/list-docs.py decisions --text <capability-term> --format paths`
 to locate relevant decisions. Stop when the requirements, system design, ADRs,
 and code disagree on a material boundary.
+
+Before handoff, prove any mechanism the design depends on that existing code
+or tests do not already demonstrate, such as process termination, locking,
+platform behavior or an external protocol. Run the smallest temporary
+[experiment](../interview-me/SKILL.md) on each target environment you can use.
+Record the command, observed result and untested environments in the plan's
+Risks, then remove the experiment. If it fails, revise the design first. If it
+cannot run now, make it the first scenario of the owning order, with
+`"risk":"high"` and `"cadence":"early"`.
 
 ### 2. Write `plan.md`
 
@@ -128,12 +139,16 @@ behavior, verification evidence, and unsupported-shape fallback. Shared
 implementation does not imply that every provider is supported; state
 conditional coverage explicitly.
 
-## ASCII UI preview
+## UI mocks
 
-Required when rendered UI changes. Follow the preview contract in
-`docs/specs/guide/plans-and-work-orders.md`: show labelled views, relevant
-states, desktop/phone composition, and structural requirements. Omit for
-packages without UI changes.
+Required when rendered UI changes. Follow `docs/specs/guide/ui-mocks.md`: link
+`mocks.html`, list the labelled image views with their AC references, and state
+the structural requirements in prose. Changes to existing UI show before and
+after. Omit for packages without UI changes.
+
+When approved mocks exist, list each workspace-relative path with the view,
+viewport and state it shows, for example `mocks/delete-dialog-phone.png`. Name
+any intended difference from the mock. Keep rendered mock images uncommitted.
 
 ## Tests
 
@@ -204,11 +219,11 @@ State the implementation outcome in two or three sentences.
 
 - Give one to three concrete implementation conditions.
 
-## ASCII UI preview
+## UI mocks
 
-For a UI work order, include its relevant view or excerpt from the plan with
-the same view label, a link to the full preview, and applicable AC references.
-Omit for work orders without rendered UI changes.
+For a UI work order, name its view labels, link `mocks.html`, and restate the
+applicable structural requirements and AC references. List the approved mock
+paths this order must match. Omit for work orders without rendered UI changes.
 
 ## Scenarios
 
@@ -248,8 +263,9 @@ Name prior work orders or write `None`.
 
 ## Inputs
 
-- Requirement and system-design sections.
-- Existing code and test patterns.
+- Exact requirement and system-design sections, linked by heading.
+- `path/to/file.go`: `SymbolName`, and why the implementer needs it.
+- `path/to/file_test.go`: `TestName`, the pattern to follow.
 
 ## Resume
 
@@ -278,6 +294,10 @@ If a batch cannot pass independently, keep it with its required integration in
 one work order. Add only dependencies that actually block the outcome. Preserve
 the exact acceptance IDs, likely files, and verification commands in each work order.
 
+List in Inputs the files and symbols you found while planning, so the
+implementer does not repeat the search. Confirm each exists. Name entry points,
+callers that must change and the test to extend. Omit general background.
+
 Use `parallel-safe` only when files are disjoint and the tasks share no schema,
 migration, generated contract, lockfile, or package configuration. A wave does
 not authorize subagents.
@@ -293,6 +313,10 @@ Name the owner and gate. Obtain explicit approval for later gates. Schedule
 high-risk checkpoints early. Assign each shared journey once to an integrated
 order after its contributors. Avoid repeating full suites across orders.
 Group compatible specs in one managed run per project and environment.
+When captures are required, enable them in that run's command
+(`CAPTURE_PR_ASSETS=1`) so the passing run also produces them. Do not schedule a
+separate capture run. Keep each project's captures before the next run, which
+[archives earlier assets](../pr/references/screenshot-publication.md).
 For repeated local host checks use [checked build reuse](../e2e/references/resource-safety.md).
 For Actions changes include workflow syntax and the relevant contract tests.
 
@@ -357,10 +381,9 @@ in the workspace. Do not stage or commit these files unless the user explicitly
 asks. Check `git status --short` and include the changed paths in the handoff.
 
 Report the requirement IDs, system designs, plan, work orders, dependency
-order, exact checks, and open risks. For UI changes, also render a compact
-ASCII preview inline in the final conversation summary; links alone are not
-enough. Follow the shared preview contract, including phone composition when
-it differs. Then end the turn.
+order, exact checks, and open risks. For UI changes, also show the rendered
+mock images in the conversation; links alone are not enough. Follow the
+[UI mocks handoff](../../../docs/specs/guide/ui-mocks.md#handoff). Then end the turn.
 
 Do not ask for plan approval or a model switch. The user reviews the artifacts
 and sends a later explicit implementation request.

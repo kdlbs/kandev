@@ -1,0 +1,9 @@
+- Revision under test: c5c6f05be2d9610a5195d51f65ae0770fe7bc278.
+- Orchestrator regression tests: `cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'EarlyStop|MissingSignal|AgentSubscription'` — passed.
+- SQLite early-stop regression tests: `cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'EarlyStop'` — passed.
+- PostgreSQL query test is present, but skipped in this environment because `KANDEV_TEST_POSTGRES_DSN` is unset.
+- Settings/workspace tests: `pnpm --dir apps/web exec vitest run components/settings app/settings/workspace` — 412 files and 3,165 tests passed.
+- Desktop managed journey: `scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --project chromium e2e/tests/workflow/workflow-early-stop.spec.ts` — 1 passed.
+- Phone managed journey: `scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome e2e/tests/workflow/mobile-workflow-early-stop.spec.ts` — 1 passed.
+- The journey checks one agent marker, one continuation user-message bubble, the singular limit message, and the unchanged Working step after reload; it rechecks the continuation count after the limit appears.
+- Changed-file Prettier, ESLint, and `git diff --check` — passed.

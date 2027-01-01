@@ -45,7 +45,7 @@ var logicalStatsTables = [...]logicalStatsTable{
 	},
 	{
 		name: "task_session_git_snapshots", key: "id",
-		expressions: []string{"LENGTH(files) + LENGTH(metadata)"},
+		expressions: []string{"LENGTH(files) + COALESCE(LENGTH(files_packed), 0) + LENGTH(metadata)"},
 	},
 }
 

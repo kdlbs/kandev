@@ -13,10 +13,11 @@ import (
 
 type sidebarLocalFixtureTask struct {
 	models.Task
-	Summary             json.RawMessage `json:"summary"`
-	ExecutorType        string          `json:"executor_type"`
-	PrimarySessionState string          `json:"primary_session_state"`
-	RepositoryIDs       []string        `json:"repository_ids"`
+	ParkedOnBackgroundWork bool            `json:"parked_on_background_work"`
+	Summary                json.RawMessage `json:"summary"`
+	ExecutorType           string          `json:"executor_type"`
+	PrimarySessionState    string          `json:"primary_session_state"`
+	RepositoryIDs          []string        `json:"repository_ids"`
 }
 type sidebarLocalFixtureCase struct {
 	Name          string                            `json:"name"`
@@ -27,6 +28,7 @@ type sidebarLocalFixtureCase struct {
 	Queues        map[string][2]int                 `json:"expected_queues"`
 	Depths        map[string]int                    `json:"expected_depths"`
 	SubtaskCounts map[string]int                    `json:"expected_subtask_counts"`
+	RunningCounts map[string]int                    `json:"expected_running_subtask_counts"`
 	Continuation  string                            `json:"expected_continuation"`
 	TotalVisible  *int                              `json:"expected_total_visible"`
 }
@@ -66,11 +68,16 @@ func TestSidebarLocalViewSQLiteConformance(t *testing.T) {
 				task.ParentID = ""
 				require.NoError(t, repo.CreateTask(t.Context(), &task))
 			}
+			var parkedIDs []string
 			for _, row := range scenario.Tasks {
 				seedSidebarLocalProjection(t, repo, row)
+				if row.ParkedOnBackgroundWork {
+					parkedIDs = append(parkedIDs, row.ID)
+				}
 			}
 			for _, item := range scenario.Cases {
 				t.Run(item.Name, func(t *testing.T) {
+					item.Preferences.ParkedTaskIDs = parkedIDs
 					page, err := repo.QuerySidebarTaskPage(t.Context(), "conformance", item.Query, item.Preferences)
 					require.NoError(t, err)
 					assertSidebarLocalConformance(t, page, item)
@@ -127,6 +134,9 @@ func assertSidebarLocalConformance(t *testing.T, page *models.SidebarTaskPageRes
 		}
 		if count, ok := expected.SubtaskCounts[entry.TaskID]; ok {
 			require.Equal(t, count, entry.SubtaskCount)
+		}
+		if count, ok := expected.RunningCounts[entry.TaskID]; ok {
+			require.Equal(t, count, entry.RunningSubtaskCount, "running subtasks of %s", entry.TaskID)
 		}
 	}
 	if expected.Groups != nil {

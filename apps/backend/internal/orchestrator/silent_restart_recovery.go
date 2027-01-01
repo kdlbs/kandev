@@ -274,16 +274,20 @@ func (s *Service) startSilentRestoreCandidate(
 	callback := func(callbackCtx context.Context, executionID string) error {
 		return s.markSilentRestoreCandidateLaunching(callbackCtx, store, attemptID, checkpoint, executionID, inputs)
 	}
+	restartSynthesized := silentRestoreRestartSynthesizedBlockMatches(inputs.block, inputs.recovery)
 	options := executor.ResumeOptions{
 		RequiredNativeConversationID:   checkpoint.SourceGeneration.NativeSessionID,
-		InterruptedSubmissionID:        inputs.recovery.SubmissionID,
-		InterruptedStreamID:            inputs.recovery.StreamID,
 		InterruptedHarnessGeneration:   uint64(inputs.recovery.HarnessGeneration),
+		RestartSynthesizedRestore:      restartSynthesized,
 		NoInitialPrompt:                true,
 		SuppressInitialMessageBackfill: true,
 		StartAgentSynchronously:        true, Origin: string(launchOriginAutomatic),
 		CandidateExecutionID: checkpoint.CandidateExecutionID,
 		OnExecutionAllocated: callback,
+	}
+	if !restartSynthesized {
+		options.InterruptedSubmissionID = inputs.recovery.SubmissionID
+		options.InterruptedStreamID = inputs.recovery.StreamID
 	}
 	commitWhenReady := func(readyCtx context.Context, startup *resumeAttempt, execution *executor.TaskExecution) error {
 		if execution == nil || execution.AgentExecutionID != checkpoint.CandidateExecutionID {

@@ -1,5 +1,5 @@
 import type { WebSocketClient } from "@/lib/ws/client";
-import { requestFileTree } from "@/lib/ws/workspace-files";
+import { requestFilesTree } from "./file-browser-ignored";
 import type { FileTreeResponse } from "@/lib/types/backend";
 import type { TreeLoadOwner } from "./file-browser-tree-loader";
 
@@ -18,7 +18,7 @@ export function readOwnedTree(
   }
   const existing = pending.get(path);
   if (existing) return existing;
-  const response = requestFileTree(client, owner.sessionId, path, 1)
+  const response = requestFilesTree(client, owner.sessionId, path)
     .then((value) => {
       if (!isCurrent()) {
         // i18n-exempt: Internal cancellation reason, not displayed as product copy.

@@ -143,6 +143,19 @@ owns its own completion; reconnect clears pending activity and preserves settled
 history; and terminal or background shell updates alone never prove foreground
 completion.
 
+### Refused agent-started turns (002.8)
+
+A provider can report `running` and then an idle error without any content, for
+example when a usage limit refuses the first request. No update arms activity.
+In `settleUnsolicitedNotification`, an idle with the error stop reason settles
+one failure when this live connection observed `running` for the agent-started
+cycle, even without armed activity. Settlement clears that running state, so a
+repeated or stale idle error settles nothing. A non-error idle still requires
+armed activity. A refusal is never `maintenance_only`: the marker would hide the
+failure. Prompt ownership, replay suppression and pending-successor checks keep
+their order before this rule. The process manager never attributes an
+agent-started settlement, completed or failed, to a pending user submission.
+
 ### Compaction-only turns (002.11)
 
 The Claude bridge compacts an idle session shortly before its prompt cache
@@ -228,6 +241,56 @@ readiness gates for disconnected or indeterminate delivery. A historical
 update is neither a readiness acknowledgement nor permission to retry a
 submission. Verify admission with dispatch and recovery call counts.
 
+### Interrupting agent-started turns (002.12, 002.13)
+
+`cancelAgentWhileUnlocked` serves both Stop and silent queue replacement.
+For every managed agent, distinguish a running agent-started turn from an idle
+execution or a numbered prompt before issuing cancellation. Use the captured
+execution, attempt and activity ownership, `captureCancelPromptSnapshot`
+and `promptBarrierOpen`. A closed waiter can survive an earlier prompt.
+Neither generation zero nor a missing waiter alone proves activity.
+
+`Adapter.Cancel` sends a notification. `waitForPromptRPCAfterCancel` has
+nothing to join without a prompt RPC. A successful write, local tool cleanup
+or an already closed prompt barrier does not prove the agent stopped. Accept
+the interruption without retirement only when the adapter reports native
+confirmation, or the provider reports the end of that turn, within the existing
+cancellation deadline. A turn end inferred from silence is not evidence.
+Adapters mark only explicit terminal evidence with
+`AgentEvent.ProviderTurnEndEvidence`: ACP v2 idle with a stop reason, a root
+Codex app-server `turn/completed`, or Claude's usage-origin boundary. A
+confirmed OpenCode native interrupt is returned separately from a successful
+ordinary cancel write. Lifecycle accepts only evidence received after the
+captured cancellation snapshot for the same execution and startup attempt;
+synthetic completion after silence is never evidence by itself.
+When an adapter cannot supply provider end evidence, retire immediately after
+the cancel attempt rather than waiting for the full evidence deadline.
+Otherwise use bounded, execution-owned agent process retirement under the
+existing cancellation operation. Prefer `StopAgentProcess` to workspace
+teardown. Confirm exit, retire the old stream owner and route the next
+prompt through native session resume, not the stopped client's ready path.
+Serialize retirement against new dispatch, recheck ownership before stopping
+and never acquire a teardown writer while holding its client read lease.
+Keep the event path free to drain. A caller disconnect only ends its wait.
+
+Propagate unconfirmed exit, including permission errors, as a cancellation
+failure, not local success via `ErrCancelEscalated`. Do not claim the queue
+selection on failure. On success retain the existing [Send Now
+handoff](../../ui/system-design/message-queue-send-now.md), including
+restoration before acceptance and no resend on uncertain delivery.
+Old callbacks cannot wake or settle a successor. Do not filter fresh calls
+by tool name, delay or missing generation: genuine agent-started turns on a
+live binding remain valid unless a [wakeup hold](../../agents/system-design/wakeup-hold.md)
+applies. Numbered prompts retain their existing cancellation paths.
+
+Turn-end publication runs subscribers synchronously, and the orchestrator's
+ready subscriber waits for an in-flight cancellation. Lifecycle therefore
+records end evidence before it publishes the completion.
+
+The retirement and resume path is provider-neutral. The wakeup hold uses the
+same path. An agent without native session resume continues through the existing
+new-conversation path.
+
 ### MCP startup reports
 
 Codex ACP can report MCP startup failures after the session RPC succeeds. The
@@ -249,6 +312,8 @@ completion drive queued prompt delivery. [Resume prompt queue design](resume-pro
 
 ## Implementation plans
 
+- [Wakeup hold after Stop](../../../plans/wakeup-hold/plan.md).
+- [Copilot agent-started turn cancellation](../../../plans/copilot-async-cancel/plan.md).
 - [Completion callback lease repair](../../../plans/completion-callback-lease/plan.md).
 - [Stuck turn and queue delivery repair](../../../plans/stuck-turn-queue-delivery/plan.md).
 - [Send Now claim loss repair](../../../plans/send-now-claim-loss/plan.md).

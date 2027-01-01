@@ -3,8 +3,29 @@
 Load this reference when checks are pending or a user requests PR monitoring.
 Before waiting, handle `approval_required_runs` as described in
 [PR Fixup](../SKILL.md#1-gather-pr-state).
-Use `scripts/pr-await <PR>` for the wait. It owns the polling loop and returns
-one report. Do not run `pr-state` on a timer in the primary conversation.
+Use one `scripts/pr-await` process. Do not run `pr-state` on a timer.
+
+## Before full CI admission
+
+For label-only direct PR verification, use
+`scripts/pr-await <PR> --mode quick-checks --format json` during Review,
+after correction pushes and before requesting full CI. After draft promotion,
+also pass `--after-ready` for the [registration window](#after-marking-ready).
+Use this mode instead of the ordinary full wait below. Bound initial feedback
+to the remaining review window. Inspect late reviews separately.
+
+The waiter checks six named workflow jobs. Missing jobs remain pending.
+Skipped or neutral quick jobs and failures anywhere on the PR count as
+findings. Exit 0 with `quick-complete` covers quick feedback only. Inspect
+`summary.deferred_checks` and `summary.full_ci` for the remaining work.
+An `unverified` result means the required policy or publisher could not be
+confirmed. Resolve that blocker before relying on a successful status.
+Verify the actual label event, run and tested revision before acting. Never
+infer permission or trigger a duplicate run from a missing admission marker.
+
+Delivery follows the [admission procedure](../../feature-workflow/references/ci.md#label-only-full-verification).
+Once admitted, switch to the default full waiter. Only full verification
+can establish delivery readiness.
 
 ## Initial review window
 
@@ -13,7 +34,8 @@ collects CI and review feedback while QA runs. Count up to 15 minutes from
 publication for initial external feedback. Do not restart the window on
 handoff, resume or each push. For a draft promotion use the procedure below.
 
-Use one `scripts/pr-await <PR>` for active checks. If CI has already settled
+Use the quick waiter before admission. Otherwise use `scripts/pr-await <PR>`.
+If automatic CI has already settled
 and an expected review is still starting, use the following command only
 for the remaining whole minutes, replacing N with a positive integer.
 
@@ -40,16 +62,27 @@ separately by run ID, including manual dispatches. A single `gh run watch`
 cannot cover the PR. Use [bounded waits and explicit handoffs](../../feature-workflow/references/evidence-handoff.md#waiting-for-verification)
 for each outstanding handle.
 
-For a fresh correction head, use `--mode first-failure` once to start
+Before admission, use [quick checks](#before-full-ci-admission) instead.
+For other fresh correction heads, use `--mode first-failure` once to start
 diagnosis while other checks run. If a failure is already known, go
 straight to triage. Confirm the failing job and step. If checks remain,
 continue with one default all-terminal waiter while investigating. Combine
 confirmed findings before pushing. Never treat an early exit as final
 coverage. Preserve explicit holds, deadlines and post-ready registration.
 
+For label-only verification, keep the exact `Review-first Full CI` run ID and current
+PR head alongside the current PR merge SHA. A run's `head_sha` identifies the
+immutable PR source head; verify its `pull_requests` association identifies the
+same PR and source head. A successful `Verify tested revision <github.sha>` step
+in each required job proves the tested merge revision and must match the current
+PR merge SHA. `Full CI Gate` must be on the current source head. When a fork run
+is `action_required`, give the maintainer its URL and keep delivery pending
+until approval and terminal evidence appear.
+
 ## After marking ready
 
-Start `scripts/pr-await <PR> --after-ready` once immediately after an authorized
+Add `--after-ready` to the quick waiter before admission or the default
+waiter otherwise. Start it once immediately after an authorized
 draft-to-ready transition. Use it on resume if promotion happened but the
 post-ready check is unverified. For an existing ready PR with that check
 already recorded, use the normal waiter. Never promote a draft-only request.
@@ -86,8 +119,10 @@ jobs finish within the wait budget. A timeout is inconclusive.
 4. For a terminal infrastructure failure, preserve the failing job URL, attempt
    and cause. When authorized, retry failed jobs once with
    `gh run rerun <run-id> --failed` and resume the waiter. Count previous
-   retries for that run and head across sessions. Respect cooldowns and fork
-   restrictions. Investigate test assertions before retrying.
+   retries for that run and candidate across sessions. Confirm the run still
+   belongs to the same PR, source head and tested merge SHA. Respect cooldowns
+   and fork restrictions. Investigate test assertions before retrying. Do not
+   add another `run-full-ci` label to bypass targeted recovery.
 5. On recurrence, stop automatic retries. Report the repeated failure and
    remaining checks, continue independent work and keep Delivery open.
    Never classify a cancellation you initiated as a runner outage.
@@ -138,17 +173,13 @@ Read the final tool result's `exit_code`, including for PTY/session commands.
 | Exit | Meaning | Action |
 | --- | --- | --- |
 | 0 | Terminal CI/review counts are clean | Refresh and classify review bodies before delivery. |
-| 1 | Findings, review threads, conflicts, or base drift | Triage findings. First-failure mode can leave checks pending. |
+| 1 | Findings, review threads, or conflicts | Triage findings. First-failure mode can leave checks pending. |
 | 2 | Pending checks or an unconfirmed terminal rollup at the deadline | Report the pending work at the user's limit. Otherwise continue waiting. |
 | 3 | Closed PR or unavailable/blocked evidence | Read the stated reason. Never infer a clean result. |
 
-If exit 1 reports only base drift, use the advanced-base procedure in
-[merge-conflicts.md](merge-conflicts.md). Record its separate validation result.
-The helper's exit code remains 1 even when that validation succeeds.
-An `all-terminal` exit 1 can therefore show every check green, such as 59
-passed with 0 failed and 0 pending, when only the base relationship is stale.
-Treat that as a merge-result validation finding, not a CI failure; preserve the
-counts and validate against the live base before deciding what to change.
+An advanced base alone does not change the exit code. The report only notes it.
+Apply the advanced-base procedure in [merge-conflicts.md](merge-conflicts.md)
+before delivery.
 
 Exit 1 can be a review-only blocker: if `failed_checks` and `pending_checks`
 are empty while unresolved review threads remain, proceed to thread disposition

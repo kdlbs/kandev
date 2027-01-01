@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StateProvider, useAppStoreApi } from "@/components/state-provider";
 import type { RepositorySecretBinding } from "@/lib/types/http";
@@ -38,6 +38,11 @@ function StoreProbe() {
 }
 
 vi.mock("@/components/routing/app-link", () => ({ default: "a" }));
+vi.mock("@/components/task/new-session-dialog", () => ({
+  NewSessionDialog: ({ taskId }: { taskId: string }) => (
+    <div data-testid="new-session-dialog">{taskId}</div>
+  ),
+}));
 vi.mock("@/lib/api/domains/secrets-api", () => ({
   listSecrets: vi.fn(async () => [
     { id: "secret", name: "Workspace secret", scope: "workspace", owner_kind: "user" },
@@ -82,6 +87,7 @@ const freshness = {
   status: "ready" as const,
   environment: true,
   recorded: true,
+  untracked: false,
   keys: [],
   identity: "environment:execution",
   lastKnownPending: false,
@@ -147,14 +153,36 @@ describe("EnvironmentPanel freshness status", () => {
     expect(screen.queryByTestId("env-apply-notice")).toBeNull();
   });
 
-  it("shows unknown when the environment has no trustworthy launch record", async () => {
-    renderPanelWithPending({ ...freshness, recorded: false });
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.5
+  it("explains an untracked environment without offering a retry that cannot help", async () => {
+    renderPanelWithPending({ ...freshness, recorded: false, untracked: true });
 
     expect((await screen.findByTestId(STATUS_TEST_ID)).getAttribute(STATUS_ATTRIBUTE)).toBe(
-      "unknown",
+      "untracked",
     );
-    expect(screen.getByTestId("env-retry-pending")).toBeTruthy();
+    expect(screen.getByTestId("env-pending-untracked").textContent).toBe(
+      "Change tracking is off for this session.",
+    );
+    expect(screen.queryByTestId("env-status-details")).toBeNull();
+    fireEvent.click(screen.getByTestId("env-status-why"));
+    expect(screen.getByTestId("env-status-details").textContent).toContain("Reset environment");
+    fireEvent.click(screen.getByTestId("env-new-session"));
+    expect(screen.getByTestId("new-session-dialog").textContent).toBe(TASK_ID);
+    expect(screen.queryByTestId("env-retry-pending")).toBeNull();
+    expect(screen.queryByTestId("env-pending-unavailable")).toBeNull();
     expect(screen.queryByTestId("env-current-environment")).toBeNull();
+  });
+
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-008.5
+  it("labels each Settings destination in the toolbar with visible text", async () => {
+    renderPanelWithPending(freshness);
+
+    const toolbar = await screen.findByTestId("env-toolbar");
+    const links = toolbar.querySelectorAll("a");
+    expect([...links].map((link) => link.textContent?.trim())).toEqual([
+      "Workspace secrets",
+      "Global secrets",
+    ]);
   });
 
   it("shows the distinct no-environment state before the session is provisioned", async () => {

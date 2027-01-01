@@ -10,12 +10,12 @@ An organization is an experimental **tenant identifier** above users. Normal aut
 
 Use organizations to evaluate tenant-aware behavior or organize trusted groups on one server. If groups must be isolated from one another, run separate Kandev instances until the current gaps are closed. If everyone on your server is one team, use [Team Access](team-access.md) instead, which is about sharing *within* one organization.
 
-Organizations are an **experimental runtime feature** and are disabled in every shipped profile. They require experimental [authentication](authentication.md); enabling organizations with authentication off is refused, because a tenant boundary with nobody to belong to it is not a boundary. Feature Toggles prevents saving that pair and explains that **Authentication & users** must be enabled first.
+Organizations are an **experimental runtime feature** and are disabled in every shipped profile. They require [authentication](authentication.md); enabling organizations with authentication off is refused, because a tenant boundary with nobody to belong to it is not a boundary. Feature Toggles blocks enabling Organizations while saved **Authentication & users** is off and links to **Settings > System > Installation controls**. Saving Authentication off while Organizations is saved on is blocked with the inverse link to Feature Toggles.
 
 ## Quick checklist
 
-1. Enable **Authentication & users** and complete the setup wizard.
-2. Enable **Organizations** in `Settings > System > Feature Toggles` and restart. When changing both features together, enable authentication first; when disabling them together, disable organizations first.
+1. Enable **Authentication & users** under **Settings > System > Installation controls**, confirm, restart, and complete the setup wizard.
+2. Enable **Organizations** in `Settings > System > Feature Toggles` and restart. When changing both features together, save and restart authentication first; when disabling them together, turn organizations off first, then disable authentication under Installation controls.
 3. Everything you already had lands in one default organization; the first admin becomes the instance operator.
 4. Create further organizations in `Settings > Access Control > Organizations` and give each one its first administrator.
 5. Review the current isolation gaps before adding organizations that do not trust one another.
@@ -45,7 +45,7 @@ Startup refuses to run when the resolved configuration has **Organizations** on 
 
 1. Use a protected maintenance environment: bind Kandev to loopback or block remote traffic. While authentication is off, requests receive a synthetic admin identity, including install-wide routes such as backup download.
 2. Temporarily force organizations off, for example `KANDEV_FEATURES_MULTI_TENANCY=false`, and stop forcing authentication off with an environment value.
-3. Start Kandev in that maintenance environment and enable **Authentication & users** in `Settings > System > Feature Toggles`.
+3. Start Kandev in that maintenance environment and enable **Authentication & users** under **Settings > System > Installation controls**.
 4. Restart Kandev with authentication enabled. Complete first-admin setup if prompted and verify that you can sign in.
 5. Restore the previous value of `KANDEV_FEATURES_MULTI_TENANCY` or remove the temporary override if it was previously unset. Leave `KANDEV_FEATURES_AUTH=false` unset. Restart again.
 6. Confirm that anonymous visitors must sign in and that the operator can open Organizations before restoring remote access.

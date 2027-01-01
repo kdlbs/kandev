@@ -1,7 +1,7 @@
 import { test } from "../../fixtures/test-base";
 import { verifyReadOnlyResume } from "./read-only-resume-helpers";
 
-test("touch Resume remains available after automatic read-only workspace recovery", async ({
+test("touch Resume remains available after explicit read-only workspace recovery", async ({
   testPage,
   apiClient,
   seedData,

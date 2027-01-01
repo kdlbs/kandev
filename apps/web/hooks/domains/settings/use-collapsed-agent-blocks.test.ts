@@ -212,3 +212,38 @@ describe("useCollapsedAgentBlocks storage event filtering", () => {
     expect(result.current.collapsed("claude")).toBe(false);
   });
 });
+
+describe("useCollapsedAgentBlocks group defaults", () => {
+  beforeEach(() => {
+    localStorageMock.clear();
+  });
+  afterEach(() => {
+    localStorageMock.clear();
+  });
+
+  it("applies the caller's default to an agent with no stored entry", () => {
+    const { result } = renderHook(() => useCollapsedAgentBlocks());
+    expect(result.current.collapsed("claude", true)).toBe(true);
+    expect(result.current.collapsed("codex", false)).toBe(false);
+  });
+
+  it("lets a stored false win over a collapsed default", () => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ claude: false }));
+    const { result } = renderHook(() => useCollapsedAgentBlocks());
+    expect(result.current.collapsed("claude", true)).toBe(false);
+  });
+
+  it("lets a stored true win over an expanded default", () => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ claude: true }));
+    const { result } = renderHook(() => useCollapsedAgentBlocks());
+    expect(result.current.collapsed("claude", false)).toBe(true);
+  });
+
+  it("keeps a toggled choice when the group default changes", async () => {
+    const { result } = renderHook(() => useCollapsedAgentBlocks());
+    act(() => {
+      result.current.setCollapsed("claude", false);
+    });
+    await waitFor(() => expect(result.current.collapsed("claude", true)).toBe(false));
+  });
+});

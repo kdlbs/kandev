@@ -1,5 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { workloadDisplayLabel } from "./presentation";
+import {
+  workloadDisplayLabel,
+  workloadRowStatusLabelKey,
+  workloadStateBadgeVariant,
+} from "./presentation";
+
+describe("workloadStateBadgeVariant", () => {
+  it("uses neutral styling for failed work", () => {
+    expect(workloadStateBadgeVariant("failed")).toBe("outline");
+  });
+});
+
+describe("workloadRowStatusLabelKey", () => {
+  it.each([
+    [{ state: "failed", exit_code: 2 }, "task:backgroundExitStatus"],
+    [{ state: "failed", exit_code: undefined }, "task:backgroundStateFailed"],
+    [{ state: "failed", exit_code: 0 }, "task:backgroundStateFailed"],
+  ] as const)("uses the appropriate history label for %o", (workload, expected) => {
+    expect(workloadRowStatusLabelKey(workload)).toBe(expected);
+  });
+});
 
 describe("workloadDisplayLabel", () => {
   // @covers AC-AGENTS-BACKGROUND-WORK-005.3, AC-AGENTS-BACKGROUND-WORK-005.5

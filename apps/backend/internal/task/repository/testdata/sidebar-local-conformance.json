@@ -4170,6 +4170,879 @@
           ]
         }
       ]
+    },
+    {
+      "name": "running-subtasks",
+      "tasks": [
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "COMPLETED",
+          "position": 1,
+          "created_at": "2026-09-29T12:00:01Z",
+          "updated_at": "2026-09-29T12:00:01Z",
+          "metadata": {},
+          "origin": "",
+          "id": "root",
+          "title": "A root"
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "COMPLETED",
+          "position": 2,
+          "created_at": "2026-09-29T12:00:02Z",
+          "updated_at": "2026-09-29T12:00:02Z",
+          "metadata": {},
+          "origin": "",
+          "id": "mid",
+          "title": "B mid",
+          "parent_id": "root"
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "COMPLETED",
+          "position": 3,
+          "created_at": "2026-09-29T12:00:03Z",
+          "updated_at": "2026-09-29T12:00:03Z",
+          "metadata": {},
+          "origin": "",
+          "id": "leaf",
+          "title": "C leaf",
+          "parent_id": "mid",
+          "summary": {
+            "has_running_session": true,
+            "primary_session": {
+              "state": "RUNNING"
+            }
+          }
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "COMPLETED",
+          "position": 4,
+          "created_at": "2026-09-29T12:00:04Z",
+          "updated_at": "2026-09-29T12:00:04Z",
+          "metadata": {},
+          "origin": "",
+          "id": "stale",
+          "title": "D stale",
+          "parent_id": "root",
+          "summary": {
+            "has_running_session": false,
+            "primary_session": {
+              "state": "RUNNING"
+            }
+          }
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "COMPLETED",
+          "position": 5,
+          "created_at": "2026-09-29T12:00:05Z",
+          "updated_at": "2026-09-29T12:00:05Z",
+          "metadata": {},
+          "origin": "",
+          "id": "other",
+          "title": "E other",
+          "parent_id": "root",
+          "summary": {
+            "has_running_session": true,
+            "primary_session": {
+              "state": "RUNNING"
+            }
+          }
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "COMPLETED",
+          "position": 6,
+          "created_at": "2026-09-29T12:00:06Z",
+          "updated_at": "2026-09-29T12:00:06Z",
+          "metadata": {},
+          "origin": "",
+          "id": "solo",
+          "title": "F solo",
+          "summary": {
+            "has_running_session": true,
+            "primary_session": {
+              "state": "RUNNING"
+            }
+          }
+        }
+      ],
+      "cases": [
+        {
+          "name": "nested",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "title",
+              "direction": "asc"
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "root",
+            "mid",
+            "leaf",
+            "stale",
+            "other",
+            "solo"
+          ],
+          "expected_running_subtask_counts": {
+            "root": 2,
+            "mid": 1,
+            "leaf": 0,
+            "stale": 0,
+            "other": 0,
+            "solo": 0
+          }
+        },
+        {
+          "name": "collapsed",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "title",
+              "direction": "asc"
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [
+              "root"
+            ],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "root",
+            "solo"
+          ],
+          "expected_running_subtask_counts": {
+            "root": 2,
+            "solo": 0
+          }
+        },
+        {
+          "name": "off-page",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "title",
+              "direction": "asc"
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 1,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "root"
+          ],
+          "expected_running_subtask_counts": {
+            "root": 2
+          }
+        },
+        {
+          "name": "filtered",
+          "query": {
+            "filters": [
+              {
+                "dimension": "titleMatch",
+                "op": "in",
+                "value": [
+                  "A root",
+                  "B mid",
+                  "C leaf"
+                ]
+              }
+            ],
+            "sort": {
+              "key": "title",
+              "direction": "asc"
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "root",
+            "mid",
+            "leaf"
+          ],
+          "expected_running_subtask_counts": {
+            "root": 1,
+            "mid": 1,
+            "leaf": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "background priority",
+      "tasks": [
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "id": "idle",
+          "title": "idle",
+          "state": "REVIEW",
+          "created_at": "2026-09-29T12:00:04Z",
+          "updated_at": "2026-09-29T12:00:04Z",
+          "summary": {
+            "last_activity_at": "2026-09-29T12:00:04Z",
+            "has_running_session": false
+          }
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "id": "purple",
+          "title": "purple",
+          "state": "REVIEW",
+          "created_at": "2026-09-29T12:00:03Z",
+          "updated_at": "2026-09-29T12:00:03Z",
+          "summary": {
+            "last_activity_at": "2026-09-29T12:00:03Z",
+            "foreground_activity": "background",
+            "primary_session": {
+              "state": "RUNNING"
+            },
+            "has_running_session": true
+          },
+          "parent_id": "parent"
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "id": "older",
+          "title": "older",
+          "state": "REVIEW",
+          "created_at": "2026-09-29T12:00:02Z",
+          "updated_at": "2026-09-29T12:00:02Z",
+          "summary": {
+            "last_activity_at": "2026-09-29T12:00:02Z",
+            "has_running_session": false
+          },
+          "parked_on_background_work": true
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "id": "yellow",
+          "title": "yellow",
+          "state": "REVIEW",
+          "created_at": "2026-09-29T12:00:01Z",
+          "updated_at": "2026-09-29T12:00:01Z",
+          "summary": {
+            "last_activity_at": "2026-09-29T12:00:01Z",
+            "foreground_activity": "generating",
+            "has_running_session": false
+          },
+          "parked_on_background_work": true
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "id": "parent",
+          "title": "parent",
+          "state": "REVIEW",
+          "created_at": "2026-09-29T12:00:00Z",
+          "updated_at": "2026-09-29T12:00:00Z",
+          "summary": {
+            "last_activity_at": "2026-09-29T12:00:00Z",
+            "has_running_session": false
+          }
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "id": "permission",
+          "title": "permission",
+          "state": "REVIEW",
+          "created_at": "2026-09-29T12:00:05Z",
+          "updated_at": "2026-09-29T12:00:05Z",
+          "summary": {
+            "last_activity_at": "2026-09-29T12:00:05Z",
+            "foreground_activity": "background",
+            "pending_action": "permission",
+            "has_running_session": false
+          },
+          "parked_on_background_work": true
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "id": "clarification",
+          "title": "clarification",
+          "state": "REVIEW",
+          "created_at": "2026-09-29T12:00:06Z",
+          "updated_at": "2026-09-29T12:00:06Z",
+          "summary": {
+            "last_activity_at": "2026-09-29T12:00:06Z",
+            "foreground_activity": "generating",
+            "pending_action": "clarification",
+            "has_running_session": false
+          }
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "id": "todo",
+          "title": "todo",
+          "state": "TODO",
+          "created_at": "2026-09-29T12:00:07Z",
+          "updated_at": "2026-09-29T12:00:07Z",
+          "summary": {
+            "last_activity_at": "2026-09-29T12:00:07Z",
+            "has_running_session": false
+          }
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "id": "quiet",
+          "title": "quiet",
+          "state": "REVIEW",
+          "created_at": "2026-09-29T12:00:00Z",
+          "updated_at": "2026-09-29T12:00:00Z",
+          "summary": {
+            "last_activity_at": "2026-09-29T12:00:00Z",
+            "has_running_session": false
+          }
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "id": "parked",
+          "title": "parked",
+          "state": "REVIEW",
+          "created_at": "2026-09-29T12:00:02Z",
+          "updated_at": "2026-09-29T12:00:02Z",
+          "summary": {
+            "last_activity_at": "2026-09-29T12:00:02.500Z",
+            "has_running_session": false
+          },
+          "parked_on_background_work": true,
+          "parent_id": "quiet"
+        }
+      ],
+      "cases": [
+        {
+          "name": "desc",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "state",
+              "direction": "desc",
+              "then_by": [
+                {
+                  "key": "lastActivityAt",
+                  "direction": "desc"
+                }
+              ]
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "todo",
+            "yellow",
+            "parent",
+            "purple",
+            "quiet",
+            "parked",
+            "older",
+            "clarification",
+            "permission",
+            "idle"
+          ]
+        },
+        {
+          "name": "asc",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "state",
+              "direction": "asc",
+              "then_by": [
+                {
+                  "key": "lastActivityAt",
+                  "direction": "desc"
+                }
+              ]
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "clarification",
+            "permission",
+            "idle",
+            "parent",
+            "purple",
+            "quiet",
+            "parked",
+            "older",
+            "yellow",
+            "todo"
+          ]
+        },
+        {
+          "name": "state grouping",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "state",
+              "direction": "desc",
+              "then_by": [
+                {
+                  "key": "lastActivityAt",
+                  "direction": "desc"
+                }
+              ]
+            },
+            "group": "state",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "todo",
+            "parent",
+            "purple",
+            "yellow",
+            "quiet",
+            "parked",
+            "older",
+            "clarification",
+            "permission",
+            "idle"
+          ],
+          "expected_group_keys": [
+            "TODO",
+            "IN_PROGRESS",
+            "REVIEW"
+          ]
+        },
+        {
+          "name": "running control",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "running",
+              "direction": "desc",
+              "then_by": [
+                {
+                  "key": "lastActivityAt",
+                  "direction": "desc"
+                }
+              ]
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "parent",
+            "purple",
+            "todo",
+            "clarification",
+            "permission",
+            "idle",
+            "quiet",
+            "parked",
+            "older",
+            "yellow"
+          ],
+          "expected_running_subtask_counts": {
+            "parent": 1
+          }
+        },
+        {
+          "name": "filtered child",
+          "query": {
+            "filters": [
+              {
+                "dimension": "titleMatch",
+                "op": "not_matches",
+                "value": "purple"
+              }
+            ],
+            "sort": {
+              "key": "state",
+              "direction": "desc",
+              "then_by": [
+                {
+                  "key": "lastActivityAt",
+                  "direction": "desc"
+                }
+              ]
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "todo",
+            "yellow",
+            "quiet",
+            "parked",
+            "older",
+            "clarification",
+            "permission",
+            "idle",
+            "parent"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "priority",
+      "tasks": [
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "TODO",
+          "created_at": "2026-12-30T10:01:00Z",
+          "updated_at": "2026-12-30T10:01:00Z",
+          "id": "critical",
+          "title": "Echo",
+          "summary": {
+            "has_running_session": false
+          },
+          "priority": "critical"
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-b",
+          "workflow_step_id": "step-b",
+          "state": "TODO",
+          "created_at": "2026-12-30T10:06:00Z",
+          "updated_at": "2026-12-30T10:06:00Z",
+          "id": "high",
+          "title": "Delta",
+          "summary": {
+            "has_running_session": false
+          },
+          "priority": "high"
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "TODO",
+          "created_at": "2026-12-30T10:02:00Z",
+          "updated_at": "2026-12-30T10:02:00Z",
+          "id": "medium-old",
+          "title": "Alpha",
+          "summary": {
+            "has_running_session": false
+          },
+          "priority": "medium"
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-b",
+          "workflow_step_id": "step-b",
+          "state": "TODO",
+          "created_at": "2026-12-30T10:05:00Z",
+          "updated_at": "2026-12-30T10:05:00Z",
+          "id": "medium-new",
+          "title": "Bravo",
+          "summary": {
+            "has_running_session": true
+          },
+          "priority": "medium"
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "TODO",
+          "created_at": "2026-12-30T10:07:00Z",
+          "updated_at": "2026-12-30T10:07:00Z",
+          "id": "low",
+          "title": "Charlie",
+          "summary": {
+            "has_running_session": false
+          },
+          "priority": "low"
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "TODO",
+          "created_at": "2026-12-30T10:09:00Z",
+          "updated_at": "2026-12-30T10:09:00Z",
+          "id": "low-child",
+          "title": "Yankee",
+          "summary": {
+            "has_running_session": false
+          },
+          "priority": "low",
+          "parent_id": "low"
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "TODO",
+          "created_at": "2026-12-30T10:08:00Z",
+          "updated_at": "2026-12-30T10:08:00Z",
+          "id": "critical-child",
+          "title": "Zulu",
+          "summary": {
+            "has_running_session": false
+          },
+          "priority": "critical",
+          "parent_id": "low"
+        }
+      ],
+      "cases": [
+        {
+          "name": "highest-first",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "priority",
+              "direction": "desc"
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "critical",
+            "high",
+            "medium-new",
+            "medium-old",
+            "low",
+            "critical-child",
+            "low-child"
+          ]
+        },
+        {
+          "name": "lowest-first",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "priority",
+              "direction": "asc"
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "low",
+            "low-child",
+            "critical-child",
+            "medium-new",
+            "medium-old",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "ties-follow-next-rule",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "priority",
+              "direction": "desc",
+              "then_by": [
+                {
+                  "key": "title",
+                  "direction": "asc"
+                }
+              ]
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "critical",
+            "high",
+            "medium-old",
+            "medium-new",
+            "low",
+            "critical-child",
+            "low-child"
+          ]
+        },
+        {
+          "name": "breaks-ties-of-earlier-rule",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "running",
+              "direction": "desc",
+              "then_by": [
+                {
+                  "key": "priority",
+                  "direction": "desc"
+                }
+              ]
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "medium-new",
+            "critical",
+            "high",
+            "medium-old",
+            "low",
+            "critical-child",
+            "low-child"
+          ]
+        },
+        {
+          "name": "ranks-inside-groups",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "priority",
+              "direction": "desc"
+            },
+            "group": "workflowStep",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "critical",
+            "medium-old",
+            "low",
+            "critical-child",
+            "low-child",
+            "high",
+            "medium-new"
+          ],
+          "expected_group_keys": [
+            "step-a",
+            "step-b"
+          ]
+        },
+        {
+          "name": "pinned-root-keeps-precedence",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "priority",
+              "direction": "desc"
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "preferences": {
+            "pinned_task_ids": [
+              "medium-old"
+            ]
+          },
+          "expected_task_ids": [
+            "medium-old",
+            "critical",
+            "high",
+            "medium-new",
+            "low",
+            "critical-child",
+            "low-child"
+          ]
+        },
+        {
+          "name": "ranks-before-paging",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "priority",
+              "direction": "desc"
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 2,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "critical",
+            "high"
+          ],
+          "expected_total_visible": 7
+        }
+      ]
     }
   ]
 }

@@ -25,8 +25,10 @@ An agent can dispatch subagents — a review wave, a research fan-out, a paralle
 - **AC-UI-SUBAGENT-OBSERVABILITY-001.4:** `result_text` is a general subagent-payload field, not a Claude-specific one: its existing Auggie producer is unchanged, and a value already set by an earlier frame is not overwritten by a later empty one.
 - **AC-UI-SUBAGENT-OBSERVABILITY-001.5:** The captured text is stored verbatim on the message payload. Truncation is a rendering concern, not a persistence one.
 - **AC-UI-SUBAGENT-OBSERVABILITY-001.6:** A subagent is never collapsed into a turn group. When a turn group would contain subagent messages, those messages render at the group's own level, in chronological position, and the group collapses only the remaining tool calls. A group left with no non-subagent tool calls renders no collapsed row.
-- **AC-UI-SUBAGENT-OBSERVABILITY-001.7:** The collapsed face of a subagent card shows, when the data is present: the subagent type, a description, the child tool-call count, duration, token count, model, and the **first line of `result_text`** as a single-line result summary.
-- **AC-UI-SUBAGENT-OBSERVABILITY-001.8:** The result summary is the first non-empty line of `result_text`, truncated with an ellipsis to fit one line. The full `result_text` is shown in the expanded body, above any nested child messages.
+- **AC-UI-SUBAGENT-OBSERVABILITY-001.7:** The [one-line chat row](../../agents/requirements/subagent-navigation.md) shows the **first line of `result_text`** as its result summary. Agent details show, when the data is present: the subagent type, a description, the child tool-call count, duration, token count and model.
+- **AC-UI-SUBAGENT-OBSERVABILITY-001.8:** The result summary is the first non-empty line of `result_text`, truncated with an ellipsis to fit one line. The full `result_text` is shown in agent details.
+
+[Subagent navigation](../../agents/requirements/subagent-navigation.md) supersedes the card layout, expanded body and header-status presentation described in the migrated detail below. Capture, grouping and board behavior remain in force.
 
 ## Migrated source detail
 
@@ -101,7 +103,7 @@ over.
   `Test-supervisor review of new invariant tests`, leaving
   `review of new invariant tests`).
 - The `tools` metadata chip is suppressed when the reported `tool_use_count`
-  equals the rendered child-message count, since the header already states it.
+  equals the rendered child tool-call count, since the header already states it.
   A divergence between the two keeps both.
 
 ### Header status
@@ -193,8 +195,9 @@ over.
   The text is surfaced verbatim; kandev does not interpret it.
 - Result capture for non-Claude subagent dialects beyond the existing Auggie
   path. OpenCode, Cursor, and Amp continue to report only what they report.
-- A dedicated subagent list, drill-down panel, or per-subagent filtering on the
-  board. The board gets a count chip only.
+- Per-subagent filtering on the board. The board gets a count chip only. The
+  agent list and details belong to
+  [subagent navigation](../../agents/requirements/subagent-navigation.md).
 - A Running / Failed / Done chip on the subagent metadata row. Status stays a
   header glyph (Working copy while live, then a muted check or a red X).
 - Promoting identity chips (UUID, model) into the active header. They remain

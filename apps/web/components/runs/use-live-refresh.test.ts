@@ -3,12 +3,63 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LIVE_REFRESH_INTERVAL_MS, useLiveRefresh } from "./use-live-refresh";
 
+function setVisibility(value: DocumentVisibilityState) {
+  Object.defineProperty(document, "visibilityState", { configurable: true, value });
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
+  setVisibility("visible");
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  setVisibility("visible");
+});
+
+it("skips a tick while the previous automatic read is pending", async () => {
+  let resolve!: () => void;
+  const refresh = vi.fn(
+    () =>
+      new Promise<void>((yes) => {
+        resolve = yes;
+      }),
+  );
+  renderHook(() => useLiveRefresh(true, refresh));
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS);
+  });
+  expect(refresh).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS * 2);
+  });
+  expect(refresh).toHaveBeenCalledTimes(1);
+
+  await act(async () => resolve());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS);
+  });
+  expect(refresh).toHaveBeenCalledTimes(2);
+});
+
+it("does not let a rejected read block later ticks", async () => {
+  const refresh = vi
+    .fn<() => Promise<void>>()
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue(undefined);
+  renderHook(() => useLiveRefresh(true, refresh));
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS);
+  });
+  expect(refresh).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS);
+  });
+  expect(refresh).toHaveBeenCalledTimes(2);
 });
 
 describe("useLiveRefresh", () => {
@@ -36,6 +87,23 @@ describe("useLiveRefresh", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it("skips ticks while the document is hidden and resumes when visible", async () => {
+    const refresh = vi.fn();
+    renderHook(() => useLiveRefresh(true, refresh));
+    setVisibility("hidden");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS * 3);
+    });
+    expect(refresh).not.toHaveBeenCalled();
+
+    setVisibility("visible");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS);
+    });
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("stops once the last run finishes", async () => {
     const refresh = vi.fn();
     const { rerender } = renderHook(({ active }) => useLiveRefresh(active, refresh), {
@@ -59,7 +127,11 @@ describe("useLiveRefresh", () => {
     // Callers construct refresh inline. Depending on it would restart the
     // interval on every render, so it would never actually fire.
     let calls = 0;
-    const { rerender } = renderHook(() => useLiveRefresh(true, () => (calls += 1)));
+    const { rerender } = renderHook(() =>
+      useLiveRefresh(true, () => {
+        calls += 1;
+      }),
+    );
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS / 2);

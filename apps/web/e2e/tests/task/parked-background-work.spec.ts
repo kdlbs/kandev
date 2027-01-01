@@ -37,6 +37,7 @@ import { dwell } from "../../helpers/causal-waits";
 import { expect, test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { SessionPage } from "../../pages/session-page";
+import { checkLiveStatusOrder, showProcessFallback } from "./parked-background-work-helpers";
 
 test.use({ trace: "retain-on-failure" });
 
@@ -186,6 +187,24 @@ test.describe("Parked on background work", () => {
     await backend.restart();
   });
 
+  test("live Status order while a background job settles", async ({
+    apiClient,
+    seedData,
+    testPage,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    const profile = await createClaudeAcpProfile(apiClient);
+    await checkLiveStatusOrder(
+      testPage,
+      apiClient,
+      seedData,
+      { mobile: false, prCapture },
+      (beforeSettle) =>
+        createParkedTask(apiClient, seedData, profile, "Status order tests", beforeSettle),
+    );
+  });
+
   test("AC-73/AC-62: live samples show the affordance in the sidebar, settle clears it via WS", async ({
     apiClient,
     seedData,
@@ -242,6 +261,7 @@ test.describe("Parked on background work", () => {
     apiClient,
     seedData,
     testPage,
+    prCapture,
   }) => {
     test.setTimeout(120_000);
     const claudeAcpProfileId = await createClaudeAcpProfile(apiClient);
@@ -259,7 +279,7 @@ test.describe("Parked on background work", () => {
     await expect(navSession.sidebar).toBeVisible({ timeout: 10_000 });
 
     let parkedSession: SessionPage | undefined;
-    await createParkedTask(
+    const { sessionId } = await createParkedTask(
       apiClient,
       seedData,
       claudeAcpProfileId,
@@ -279,10 +299,18 @@ test.describe("Parked on background work", () => {
       timeout: 20_000,
     });
 
+    const processChip = await showProcessFallback(testPage, apiClient, sessionId);
+    await processChip.click();
+    await expect(testPage.getByText(/agent has not provided job details/)).toBeVisible();
+    await prCapture.screenshot("process-details", {
+      caption: "Background process without provider job details.",
+    });
+    await testPage.keyboard.press("Escape");
     // The probe is still scripted to hold "live" forever — AC-68 must clear
     // on the state transition alone, never by waiting for a different probe
     // answer.
     await session.sendMessage("keep going");
+    await expect(processChip).toHaveCount(0);
 
     await expect(parkedRow.getByTestId("task-state-background-running")).toHaveCount(0, {
       timeout: 10_000,

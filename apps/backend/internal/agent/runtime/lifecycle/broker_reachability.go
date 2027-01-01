@@ -18,15 +18,18 @@ var ErrGitCredentialBrokerUnreachable = errors.New("git credential broker is unr
 // predate provider-neutral leases.
 var ErrGitHubCredentialBrokerUnreachable = ErrGitCredentialBrokerUnreachable
 
-const brokerReachabilityScript = `if ! command -v curl >/dev/null 2>&1; then
+const brokerReachabilityScript = `command -v curl >/dev/null 2>&1 || {
   echo "curl is required to reach the Kandev Git credential broker" >&2
   exit 69
-fi
+}
 broker_status=$(curl -sS --connect-timeout 5 --max-time 10 -o /dev/null -w '%{http_code}' "$KANDEV_GITHUB_CREDENTIAL_BROKER_URL") || exit 69
-if [ "$broker_status" != "204" ]; then
-  echo "Kandev Git credential broker readiness returned HTTP $broker_status" >&2
-  exit 69
-fi`
+case "$broker_status" in
+  204) ;;
+  *)
+    echo "Kandev Git credential broker readiness returned HTTP $broker_status" >&2
+    exit 69
+    ;;
+esac`
 
 type brokerCommandRunner func(context.Context, string, map[string]string) ([]byte, error)
 

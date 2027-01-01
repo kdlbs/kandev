@@ -2,6 +2,10 @@ import { test, expect } from "../../fixtures/test-base";
 import { KanbanPage } from "../../pages/kanban-page";
 import { waitForSessionDone } from "../../helpers/session";
 import { failAutomaticRecovery } from "../../helpers/automatic-recovery-owner";
+import {
+  checkRecoveryNoticeAction,
+  openRecoveryTechnicalDetails,
+} from "../../helpers/recovery-notice";
 
 test("Plan keeps automatic recovery reachable in the preview", async ({
   testPage,
@@ -50,7 +54,7 @@ test("Plan keeps automatic recovery reachable in the preview", async ({
   const panelBox = await preview.boundingBox();
   expect(recoveryBox!.y).toBeGreaterThan(tabsBox!.y + tabsBox!.height);
   expect(recoveryBox!.y + recoveryBox!.height).toBeGreaterThan(panelBox!.y + panelBox!.height - 30);
-  await recovery.getByText("Technical details", { exact: true }).click();
+  await openRecoveryTechnicalDetails(testPage, recovery);
   await expect(recovery.locator("pre")).toContainText("Automatic resume transport failed");
   await expect(recovery.locator("pre")).toContainText("Automatic workspace restore failed");
   await prCapture.screenshot("plan-recovery-feedback", {
@@ -60,7 +64,9 @@ test("Plan keeps automatic recovery reachable in the preview", async ({
   await resume.click();
   await expect.poll(() => attempts.manual).toBe(1);
   await expect(resume).toBeDisabled();
-  await expect(recovery.getByTestId("recovery-fresh-button")).toBeDisabled();
+  await checkRecoveryNoticeAction(testPage, recovery, "recovery-fresh-button", (action) =>
+    expect(action).toBeDisabled(),
+  );
   attempts.finishManual();
   await expect(resume).toBeEnabled();
   await expect(recovery.getByTestId("session-recovery-error")).toBeVisible();

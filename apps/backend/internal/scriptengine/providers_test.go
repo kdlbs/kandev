@@ -1,12 +1,14 @@
 package scriptengine
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -43,7 +45,8 @@ func TestAgentInstallProvider(t *testing.T) {
 		}
 		provider := AgentInstallProvider(scripts)
 		vars := provider()
-		want := "npm install -g @anthropic-ai/claude-code@2.1.50\nnpm install -g @openai/codex@0.104.0"
+		want := "(\ncd \"$HOME\" || exit\nnpm install -g @anthropic-ai/claude-code@2.1.50\n" +
+			"npm install -g @openai/codex@0.104.0\n)"
 		if got := vars["kandev.agents.install"]; got != want {
 			t.Fatalf("got %q, want %q", got, want)
 		}
@@ -53,11 +56,46 @@ func TestAgentInstallProvider(t *testing.T) {
 		scripts := []string{"  npm install -g foo  ", "", "   ", "npm install -g bar"}
 		provider := AgentInstallProvider(scripts)
 		vars := provider()
-		want := "npm install -g foo\nnpm install -g bar"
+		want := "(\ncd \"$HOME\" || exit\nnpm install -g foo\nnpm install -g bar\n)"
 		if got := vars["kandev.agents.install"]; got != want {
 			t.Fatalf("got %q, want %q", got, want)
 		}
 	})
+}
+
+func TestAgentInstallProviderRunsOutsideRepository(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	root := t.TempDir()
+	repository := filepath.Join(root, "repository")
+	home := filepath.Join(root, "home")
+	bin := filepath.Join(root, "bin")
+	for _, dir := range []string{repository, home, bin} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if output, err := exec.Command("git", "init", "-q", repository).CombinedOutput(); err != nil {
+		t.Fatalf("initialize temporary repository: %v: %s", err, output)
+	}
+	if err := os.WriteFile(filepath.Join(repository, ".npmrc"), []byte("fail=true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	npm := "#!/bin/sh\nprintf '%s' \"$PWD\" >\"$HOME/install.cwd\"\n[ ! -f .npmrc ]\n"
+	if err := os.WriteFile(filepath.Join(bin, "npm"), []byte(npm), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	script := AgentInstallProvider([]string{"npm install -g example-agent"})()["kandev.agents.install"]
+	cmd := exec.Command("bash", "-e", "-c", script)
+	cmd.Dir = repository
+	cmd.Env = append(os.Environ(), "HOME="+home, "PATH="+bin+":"+os.Getenv("PATH"))
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("agent installation failed: %v: %s", err, output)
+	}
+	if data, err := os.ReadFile(filepath.Join(home, "install.cwd")); err != nil || string(data) != home {
+		t.Fatalf("install working directory = %q, err=%v, want %q", data, err, home)
+	}
 }
 
 func TestAgentctlProviderSupportsExecutorBinaryPath(t *testing.T) {
@@ -82,11 +120,11 @@ func TestAgentctlProviderShellQuotesExecutorBinaryAndWorkspacePaths(t *testing.T
 	if got, want := vars["kandev.agentctl.install"], "chmod +x "+shellQuote(binaryPath); got != want {
 		t.Fatalf("kandev.agentctl.install = %q, want %q", got, want)
 	}
-	wantStart := "nohup " + shellQuote(binaryPath) +
-		" --port 8765 --workdir " + shellQuote(workspacePath) +
-		" > /tmp/agentctl.log 2>&1 &\nsleep 1"
-	if got := vars["kandev.agentctl.start"]; got != wantStart {
-		t.Fatalf("kandev.agentctl.start = %q, want %q", got, wantStart)
+	start := vars["kandev.agentctl.start"]
+	wantStart := "nohup " + shellQuote(binaryPath) + " --port 8765 --workdir " + shellQuote(workspacePath) + " > /tmp/agentctl.log 2>&1 &"
+	if !strings.Contains(start, "health_url='http://127.0.0.1:8765/health'") || strings.Index(start, wantStart) < strings.Index(start, "health_url=") ||
+		!strings.Contains(start, `curl -fsS --connect-timeout 1 --max-time 1 "$health_url"`) {
+		t.Fatalf("kandev.agentctl.start = %q, want a quoted launch and health probe", start)
 	}
 }
 
@@ -103,15 +141,209 @@ func TestAgentctlProviderCanLeaveStartToManagedBootstrap(t *testing.T) {
 
 func TestAgentctlProviderPreservesLegacyExpansions(t *testing.T) {
 	got := AgentctlProvider(8765, "/workspace")()
-	want := map[string]string{
-		"kandev.agentctl.port":    "8765",
-		"kandev.agentctl.install": "chmod +x '/usr/local/bin/agentctl'",
-		"kandev.agentctl.start":   "nohup 'agentctl' --port 8765 --workdir '/workspace' > /tmp/agentctl.log 2>&1 &\nsleep 1",
+	if got["kandev.agentctl.port"] != "8765" || got["kandev.agentctl.install"] != "chmod +x '/usr/local/bin/agentctl'" {
+		t.Fatalf("AgentctlProvider() = %#v", got)
 	}
+	if !strings.Contains(got["kandev.agentctl.start"], "health_url='http://127.0.0.1:8765/health'") ||
+		!strings.Contains(got["kandev.agentctl.start"], "nohup 'agentctl' --port 8765 --workdir '/workspace'") {
+		t.Fatalf("legacy start command lost its executable or paths: %q", got["kandev.agentctl.start"])
+	}
+}
 
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("AgentctlProvider() = %#v, want %#v", got, want)
+func TestAgentctlProviderWaitsForHealth(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	bin := filepath.Join(root, "bin")
+	if err := os.Mkdir(home, 0o700); err != nil {
+		t.Fatal(err)
 	}
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	pidFile := filepath.Join(home, "controller.pid")
+	t.Cleanup(func() { stopProviderTestProcess(t, pidFile) })
+	for name, content := range map[string]string{
+		"agentctl": "#!/bin/sh\nprintf '%s' \"$$\" >\"$HOME/controller.pid\"\nprintf started >\"$HOME/controller.started\"\nexec /bin/sleep 30\n",
+		"curl":     "#!/bin/sh\nprintf checked >\"$HOME/controller.health\"\n[ -f \"$HOME/controller.started\" ]\n",
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(content), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := AgentctlProvider(8765, "/workspace")()["kandev.agentctl.start"]
+	cmd := exec.Command("bash", "-e", "-c", start)
+	cmd.Env = append(os.Environ(), "HOME="+home, "PATH="+bin+":"+os.Getenv("PATH"))
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("agentctl start failed: %v: %s\nscript:\n%s", err, output, start)
+	}
+	if data, err := os.ReadFile(filepath.Join(home, "controller.health")); err != nil || string(data) != "checked" {
+		t.Fatalf("health probe result = %q, err=%v", data, err)
+	}
+}
+
+func TestAgentctlProviderChecksExistingHealthBeforeStart(t *testing.T) {
+	root := t.TempDir()
+	bin := filepath.Join(root, "bin")
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	started := filepath.Join(root, "started")
+	pidFile := filepath.Join(root, "pid")
+	logFile := filepath.Join(root, "controller.log")
+	t.Cleanup(func() { stopProviderTestProcess(t, pidFile) })
+	if err := os.WriteFile(logFile, []byte("existing log"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	commands := map[string]string{
+		"agentctl": "#!/bin/sh\nprintf '%s' \"$$\" >" + shellQuote(pidFile) + "\nprintf started >" + shellQuote(started) + "\nexec /bin/sleep 30\n",
+		"curl":     "#!/bin/sh\n/bin/sleep 0.1\nexit 0\n",
+	}
+	for name, content := range commands {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(content), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := AgentctlProvider(8765, "/workspace")()["kandev.agentctl.start"]
+	start = strings.ReplaceAll(start, "/tmp/agentctl.log", logFile)
+	cmd := exec.Command("bash", "-e", "-c", start)
+	cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("start command failed: %v: %s", err, output)
+	}
+	if _, err := os.Stat(started); !os.IsNotExist(err) {
+		t.Fatalf("healthy controller was started again: %v", err)
+	}
+	if data, err := os.ReadFile(logFile); err != nil || string(data) != "existing log" {
+		t.Fatalf("healthy controller log = %q, err=%v", data, err)
+	}
+}
+
+func TestAgentctlProviderAllowsSlowHealthWhenControllerKeepsRunning(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	bin := filepath.Join(root, "bin")
+	for _, dir := range []string{home, bin} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pidFile := filepath.Join(home, "controller.pid")
+	t.Cleanup(func() { stopProviderTestProcess(t, pidFile) })
+	commands := map[string]string{
+		"agentctl": "#!/bin/sh\nprintf '%s' \"$$\" >\"$HOME/controller.pid\"\nexec /bin/sleep 30\n",
+		"curl":     "#!/bin/sh\nexit 1\n",
+	}
+	for name, content := range commands {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(content), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := AgentctlProvider(8765, "/workspace")()["kandev.agentctl.start"]
+	cmd := exec.Command("bash", "-e", "-c", start)
+	cmd.Env = append(os.Environ(), "HOME="+home, "PATH="+bin+":"+os.Getenv("PATH"))
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("slow controller health failed start: %v: %s", err, output)
+	}
+	if _, err := os.Stat(pidFile); err != nil {
+		t.Fatalf("controller was not left running for the backend health wait: %v", err)
+	}
+}
+
+func TestAgentctlProviderFailsWhenStartedControllerExits(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	bin := filepath.Join(root, "bin")
+	for _, dir := range []string{home, bin} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, content := range map[string]string{
+		"agentctl": "#!/bin/sh\nexit 7\n",
+		"curl":     "#!/bin/sh\nexit 1\n",
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(content), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := AgentctlProvider(8765, "/workspace")()["kandev.agentctl.start"]
+	cmd := exec.Command("bash", "-e", "-c", start)
+	cmd.Env = append(os.Environ(), "HOME="+home, "PATH="+bin+":"+os.Getenv("PATH"))
+	if output, err := cmd.CombinedOutput(); err == nil {
+		t.Fatalf("exited controller was accepted: %s", output)
+	}
+}
+
+func TestAgentctlProviderAllowsRunningControllerWithoutCurl(t *testing.T) {
+	root := t.TempDir()
+	bin := filepath.Join(root, "bin")
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	started := filepath.Join(root, "started")
+	pidFile := filepath.Join(root, "pid")
+	t.Cleanup(func() { stopProviderTestProcess(t, pidFile) })
+	if err := os.WriteFile(filepath.Join(bin, "agentctl"), []byte("#!/bin/sh\nprintf '%s' \"$$\" >"+
+		shellQuote(pidFile)+"\nprintf started >"+shellQuote(started)+"\nexec /bin/sleep 30\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, utility := range []string{"cat", "nohup", "sleep"} {
+		path, err := exec.LookPath(utility)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(path, filepath.Join(bin, utility)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := AgentctlProvider(8765, "/workspace")()["kandev.agentctl.start"]
+	cmd := exec.Command("bash", "-e", "-c", start)
+	cmd.Env = []string{"PATH=" + bin, "HOME=" + root}
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		stopProviderTestProcess(t, pidFile)
+		t.Fatalf("controller without curl failed start: %v: %s", err, output)
+	}
+	if err := waitForProviderTestFile(started); err != nil {
+		t.Fatalf("controller was not started: %v\nscript:\n%s\noutput: %s", err, start, output)
+	}
+	stopProviderTestProcess(t, pidFile)
+}
+
+func waitForProviderTestFile(path string) error {
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(path); err == nil {
+			return nil
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return fmt.Errorf("%s did not appear", path)
+}
+
+func stopProviderTestProcess(t *testing.T, path string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil || pid <= 1 {
+		t.Fatalf("invalid test controller pid %q: %v", data, err)
+	}
+	process, err := os.FindProcess(pid)
+	if err == nil {
+		_ = process.Kill()
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if !providerTestProcessExists(pid) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("test controller process %d remained after exact-PID cleanup", pid)
 }
 
 func TestRepositoryProvider_UsesRepositorySetupScriptKey(t *testing.T) {

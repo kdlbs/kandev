@@ -290,6 +290,9 @@ func (e *Executor) buildLastAgentError(
 			}
 		} else {
 			details = routingerr.Sanitize(launchErr.Error())
+			if errors.Is(launchErr, agentruntime.ErrDeliveryJournalDamaged) {
+				causes, _ = bootstrapFailureCause(launchErr, true)
+			}
 		}
 	}
 	details = models.NormalizeAgentErrorDetails(details, causes)
@@ -417,6 +420,12 @@ func bootstrapFailureCause(launchErr error, fromResume bool) ([]models.AgentErro
 	operation := models.AgentErrorCauseOperationStart
 	if fromResume {
 		operation = models.AgentErrorCauseOperationResume
+	}
+	if errors.Is(launchErr, agentruntime.ErrDeliveryJournalDamaged) {
+		return []models.AgentErrorCause{{
+			Operation: operation,
+			Code:      models.AgentErrorCauseCodeDeliveryRecordDamaged,
+		}}, models.AgentErrorCauseCodeDeliveryRecordDamaged
 	}
 	class := agentruntime.ClassifyUnknownBootstrapError(launchErr)
 	return []models.AgentErrorCause{{

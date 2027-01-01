@@ -460,3 +460,31 @@ func assertWorkspaceContentSearchErrorCode(t *testing.T, response *ws.Message, w
 		t.Fatalf("error code = %q, want %q", payload.Code, want)
 	}
 }
+
+func TestWorkspaceFileHandlersReportTooLargeContentWithItsSize(t *testing.T) {
+	h := workspaceHandlerServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusRequestEntityTooLarge)
+		_, _ = w.Write([]byte(`{"error":"any wording","size":32212254720}`))
+	})
+	msg, err := ws.NewRequest("id", ws.ActionWorkspaceFileContentGet, map[string]any{"session_id": "s", "path": "prod.dump"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := h.wsGetFileContent(context.Background(), msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertWorkspaceContentSearchErrorCode(t, response, ws.ErrorCodeValidation)
+	var payload struct {
+		Details struct {
+			Reason string `json:"reason"`
+			Size   int64  `json:"size"`
+		} `json:"details"`
+	}
+	if err := json.Unmarshal(response.Payload, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Details.Reason != "file_too_large" || payload.Details.Size != 32212254720 {
+		t.Fatalf("details = %+v", payload.Details)
+	}
+}

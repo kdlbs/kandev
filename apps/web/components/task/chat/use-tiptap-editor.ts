@@ -7,10 +7,8 @@ import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
 import HardBreak from "@tiptap/extension-hard-break";
 import History from "@tiptap/extension-history";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
-import { matchesShortcut } from "@/lib/keyboard/utils";
-import { getShortcut, type StoredShortcutOverrides } from "@/lib/keyboard/shortcut-overrides";
 import { Extension } from "@tiptap/core";
+import { createSubmitKeymapExtension, type SubmitKeymapRefs } from "./tiptap-submit-keymap";
 import { useHistoryKeymap } from "./tiptap-editor-history";
 import Code from "@tiptap/extension-code";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
@@ -40,6 +38,8 @@ import type { TaskMentionData } from "@/hooks/use-inline-mention";
 import type { SlashCommand } from "./slash-command-types";
 import type { EntityReference } from "@/lib/types/entity-reference";
 import type { MessageHistoryEntry } from "./message-history";
+import type { NativeComposerDraftOperations } from "@/lib/plugins/composer-capability";
+import { captureEditorDraft, insertEditorLineBreak } from "./tiptap-draft-operations";
 
 export type TipTapInputHandle = {
   focus: () => void;
@@ -60,6 +60,8 @@ export type TipTapInputHandle = {
   clear: () => void;
   getTextareaElement: () => HTMLElement | null;
   insertText: (text: string, from: number, to: number) => void;
+  /** Editing operations behind the plugin composer capability. */
+  draft: NativeComposerDraftOperations;
   getMentions: () => ContextFile[];
   getTaskMentions: () => TaskMentionData[];
   getEntityReferences: () => EntityReference[];
@@ -83,6 +85,7 @@ type UseTipTapEditorOptions = {
   value: string;
   onChange: (value: string) => void;
   onSubmit?: () => void;
+  onSendNow?: () => void;
   placeholder: string;
   disabled: boolean;
   className?: string;
@@ -123,6 +126,7 @@ type UseTipTapEditorOptions = {
 
 function useTipTapRefs(opts: UseTipTapEditorOptions) {
   const onSubmitRef = useRef(opts.onSubmit);
+  const onSendNowRef = useRef(opts.onSendNow);
   const submitKeyRef = useRef(opts.submitKey);
   const disabledRef = useRef(opts.disabled);
   const onChangeRef = useRef(opts.onChange);
@@ -142,6 +146,7 @@ function useTipTapRefs(opts: UseTipTapEditorOptions) {
   const keyboardShortcutsRef = useRef(keyboardShortcuts);
   useLayoutEffect(() => {
     onSubmitRef.current = opts.onSubmit;
+    onSendNowRef.current = opts.onSendNow;
     submitKeyRef.current = opts.submitKey;
     disabledRef.current = opts.disabled;
     onChangeRef.current = opts.onChange;
@@ -160,6 +165,7 @@ function useTipTapRefs(opts: UseTipTapEditorOptions) {
   });
   return {
     onSubmitRef,
+    onSendNowRef,
     submitKeyRef,
     disabledRef,
     onChangeRef,
@@ -273,6 +279,7 @@ export function useTipTapEditor(opts: UseTipTapEditorOptions) {
     disabledRef: refs.disabledRef,
     submitKeyRef: refs.submitKeyRef,
     onSubmitRef: refs.onSubmitRef,
+    onSendNowRef: refs.onSendNowRef,
     planModeEnabledRef: refs.planModeEnabledRef,
     onPlanModeChangeRef: refs.onPlanModeChangeRef,
     isSuggestionMenuOpenRef: refs.isSuggestionMenuOpenRef,
@@ -486,94 +493,11 @@ export function shouldRestoreFocusOnEnable(hadFocusBeforeDisable: boolean): bool
   return active === null || active === document.body;
 }
 
-// ── Submit shortcut decision ────────────────────────────────────────
-
-export type SubmitShortcutDecision = "consume-noop" | "submit" | "defer";
-
-/** Pure decision for whether an Enter/Mod-Enter press in the chat input should
- *  submit the message, defer to the next ProseMirror handler (e.g. the slash/
- *  mention suggestion plugin or paragraph-split), or no-op while disabled.
- *  Kept pure so the keymap contract is unit-testable without mounting TipTap. */
-export function decideSubmitShortcut(args: {
-  pressed: "enter" | "mod-enter";
-  disabled: boolean;
-  submitKey: "enter" | "cmd_enter";
-  isSuggestionMenuOpen: boolean;
-}): SubmitShortcutDecision {
-  if (args.disabled) return "consume-noop";
-  if (args.pressed === "enter") {
-    if (args.submitKey !== "enter") return "defer";
-    if (args.isSuggestionMenuOpen) return "defer";
-    return "submit";
-  }
-  if (args.submitKey !== "cmd_enter") return "defer";
-  return "submit";
-}
-
 // ── Submit keymap hook ──────────────────────────────────────────────
 
-function useSubmitKeymap(refs: {
-  disabledRef: React.RefObject<boolean | undefined>;
-  submitKeyRef: React.RefObject<"enter" | "cmd_enter">;
-  onSubmitRef: React.RefObject<(() => void) | undefined>;
-  planModeEnabledRef: React.RefObject<boolean>;
-  onPlanModeChangeRef: React.RefObject<((enabled: boolean) => void) | undefined>;
-  isSuggestionMenuOpenRef: React.RefObject<boolean>;
-  keyboardShortcutsRef: React.RefObject<StoredShortcutOverrides | undefined>;
-}) {
-  const {
-    disabledRef,
-    submitKeyRef,
-    onSubmitRef,
-    planModeEnabledRef,
-    onPlanModeChangeRef,
-    isSuggestionMenuOpenRef,
-    keyboardShortcutsRef,
-  } = refs;
-  return useMemo(() => {
-    return Extension.create({
-      name: "submitKeymap",
-      addKeyboardShortcuts() {
-        const editor = this.editor;
-        const run = (pressed: "enter" | "mod-enter") => {
-          const decision = decideSubmitShortcut({
-            pressed,
-            disabled: !!disabledRef.current,
-            submitKey: submitKeyRef.current ?? "cmd_enter",
-            isSuggestionMenuOpen: isSuggestionMenuOpenRef.current,
-          });
-          if (decision === "consume-noop") return true;
-          if (decision === "submit") {
-            submitWithPromptSuggestion(editor, () => onSubmitRef.current?.());
-            return true;
-          }
-          return false;
-        };
-        return {
-          Enter: () => run("enter"),
-          "Mod-Enter": () => run("mod-enter"),
-        };
-      },
-      addProseMirrorPlugins() {
-        return [
-          new Plugin({
-            key: new PluginKey("planModeToggle"),
-            props: {
-              handleKeyDown: (_view, event) => {
-                const shortcut = getShortcut("TOGGLE_PLAN_MODE", keyboardShortcutsRef.current);
-                if (matchesShortcut(event, shortcut)) {
-                  onPlanModeChangeRef.current?.(!planModeEnabledRef.current);
-                  return true;
-                }
-                return false;
-              },
-            },
-          }),
-        ];
-      },
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+function useSubmitKeymap(refs: SubmitKeymapRefs) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- refs are stable per editor
+  return useMemo(() => createSubmitKeymapExtension(refs), []);
 }
 
 // ── Imperative handle hook ──────────────────────────────────────────
@@ -584,6 +508,9 @@ function useEditorImperativeHandle(
   onChange: (value: string) => void,
   isSyncingRef: React.RefObject<boolean>,
 ) {
+  // Advances when the host replaces the whole draft, for example after a send,
+  // so an earlier plugin edit cannot be undone into the next message.
+  const draftRevisionRef = useRef(0);
   useImperativeHandle(
     ref,
     () => ({
@@ -603,6 +530,7 @@ function useEditorImperativeHandle(
       },
       setValue: (v: string) => {
         if (!editor) return;
+        draftRevisionRef.current += 1;
         isSyncingRef.current = true;
         if (v === "") {
           editor.commands.clearContent();
@@ -614,6 +542,7 @@ function useEditorImperativeHandle(
       },
       clear: () => {
         if (!editor) return;
+        draftRevisionRef.current += 1;
         isSyncingRef.current = true;
         editor.commands.clearContent();
         isSyncingRef.current = false;
@@ -623,6 +552,11 @@ function useEditorImperativeHandle(
       insertText: (text: string, from: number, to: number) => {
         if (!editor) return;
         editor.chain().focus().insertContentAt({ from, to }, text).run();
+      },
+      draft: {
+        insertLineBreak: () => (editor ? insertEditorLineBreak(editor) : false),
+        clear: () => (editor ? editor.commands.clearContent(true) : false),
+        capture: () => (editor ? captureEditorDraft(editor, draftRevisionRef.current) : null),
       },
       getMentions: () => {
         if (!editor) return [];

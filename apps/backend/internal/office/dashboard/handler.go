@@ -127,16 +127,6 @@ func RegisterRoutes(api *gin.RouterGroup, svc *DashboardService, labelRepo label
 	api.POST("/workspaces/:wsId/git/push", h.gitPush)
 	api.GET("/workspaces/:wsId/git/status", h.gitStatus)
 
-	// Provider routing endpoints (office-provider-routing).
-	api.GET("/workspaces/:wsId/routing", h.getWorkspaceRouting)
-	api.PUT("/workspaces/:wsId/routing", h.updateWorkspaceRouting)
-	api.PUT("/workspaces/:wsId/routing/author-exclusion", h.updateSeatAuthorExclusion)
-	api.POST("/workspaces/:wsId/routing/retry", h.retryWorkspaceProvider)
-	api.GET("/workspaces/:wsId/routing/health", h.listWorkspaceRoutingHealth)
-	api.GET("/workspaces/:wsId/routing/preview", h.getWorkspaceRoutingPreview)
-	api.GET("/runs/:id/attempts", h.listRunAttempts)
-	api.GET("/agents/:id/route", h.getAgentRoute)
-
 	registerLoopHealthRoutes(api, h)
 }
 
@@ -294,7 +284,7 @@ func (h *Handler) getAgentRunDetail(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "agent id and run id required"})
 		return
 	}
-	resp, err := GetRunDetail(c.Request.Context(), h.runDetail, agentID, runID)
+	resp, err := getRunDetail(c.Request.Context(), h.runDetail, agentID, runID)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrRunNotFound), errors.Is(err, ErrRunAgentMismatch):

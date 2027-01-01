@@ -1,7 +1,9 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
-import { waitForLatestSessionDone } from "../../helpers/session";
+import { watchWs } from "../../helpers/causal-waits";
+import { waitForLatestSessionDone, waitForSessionDone } from "../../helpers/session";
 import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { SessionPage } from "../../pages/session-page";
 import type { ApiClient } from "../../helpers/api-client";
@@ -61,11 +63,12 @@ test("phone project drafts survive portrait and landscape resize", async ({
 
     for (const viewport of [
       { width: 844, height: 390 },
+      { width: 844, height: 900 },
       { width: 390, height: 844 },
     ]) {
       await testPage.setViewportSize(viewport);
       form = testPage.getByTestId(
-        viewport.width < 768 ? "agent-project-form-mobile" : "agent-project-form-desktop",
+        viewport.height === 900 ? "agent-project-form-desktop" : "agent-project-form-mobile",
       );
       await expect(form).toBeVisible();
       await expect(form.getByTestId("agent-project-name")).toHaveValue("Rotation keeps this draft");
@@ -91,6 +94,7 @@ test("phone navigation manages Agent Projects and opens shared context in coordi
   test.setTimeout(240_000);
   const fixtureName = `agent-project-mobile-${Date.now()}`;
   const fixture = await setupAgentProjectFixture(apiClient, backend, seedData, fixtureName);
+  const ws = watchWs(testPage);
   let projectId = "";
   let projectName = "Agent Project phone";
   try {
@@ -103,6 +107,7 @@ test("phone navigation manages Agent Projects and opens shared context in coordi
     );
     await expect(menu.getByText("No projects yet")).not.toBeVisible();
     const createButton = menu.getByTestId("agent-project-create-open");
+    await settleProjectSurface(menu);
     await assertProjectTouchTarget(createButton);
     await createButton.tap();
     const form = testPage.getByTestId("agent-project-form-mobile");
@@ -167,11 +172,8 @@ test("phone navigation manages Agent Projects and opens shared context in coordi
     const editForm = testPage.getByTestId("agent-project-form-mobile");
     await editForm.getByTestId("agent-project-name").fill(`${projectName} edited`);
     await testPage.setViewportSize({ width: 844, height: 390 });
-    const landscapeEditForm = testPage.getByTestId("agent-project-form-desktop");
-    await expect(landscapeEditForm).toBeVisible();
-    await expect(landscapeEditForm.getByTestId("agent-project-name")).toHaveValue(
-      `${projectName} edited`,
-    );
+    await expect(editForm).toBeVisible();
+    await expect(editForm.getByTestId("agent-project-name")).toHaveValue(`${projectName} edited`);
     await testPage.setViewportSize({ width: 390, height: 844 });
     await expect(editForm).toBeVisible();
     await expect(editForm.getByTestId("agent-project-name")).toHaveValue(`${projectName} edited`);
@@ -188,9 +190,7 @@ test("phone navigation manages Agent Projects and opens shared context in coordi
       .poll(async () => (await apiClient.listTaskSessions(project.main_task_id)).sessions.length)
       .toBe(1);
     await switchMobileTaskView(testPage, "Chat");
-    await testPage.getByTestId("mobile-sessions-pill").tap();
-    const sessionsDrawer = testPage.getByRole("dialog").filter({ hasText: "Sessions" });
-    await expect(sessionsDrawer).toBeVisible();
+    const sessionsDrawer = await openPhoneTaskContext(testPage);
     await settleProjectSurface(sessionsDrawer);
     await sessionsDrawer.getByTestId("mobile-launch-session").tap();
     const launchDialog = coordinator.newSessionDialog();
@@ -200,30 +200,29 @@ test("phone navigation manages Agent Projects and opens shared context in coordi
     await expect(prompt).toHaveValue("/e2e:agent-project-create-worker");
     const startAgent = coordinator.newSessionStartButton();
     await expect(startAgent).toBeEnabled();
-    await startAgent.tap();
+    const [launch] = await Promise.all([
+      ws.waitForResponse("session.launch", {
+        requestWhere: (payload) => payload.task_id === project.main_task_id,
+      }),
+      startAgent.tap(),
+    ]);
+    expect(launch.payload).toMatchObject({ success: true, session_id: expect.any(String) });
+    const coordinatorSessionId = String(launch.payload.session_id);
     await expect(launchDialog).not.toBeVisible({ timeout: 10_000 });
-    await expect
-      .poll(async () => (await apiClient.listTaskSessions(project.main_task_id)).sessions.length, {
-        timeout: 30_000,
-        message: "Waiting for the phone coordinator session to be created",
-      })
-      .toBe(2);
-    await waitForLatestSessionDone(
+    await expect(sessionsDrawer).toBeHidden();
+    await expect(coordinator.activeChat()).toHaveAttribute("data-session-id", coordinatorSessionId);
+    await waitForSessionDone(
       apiClient,
       project.main_task_id,
-      2,
+      coordinatorSessionId,
       "Waiting for the phone coordinator to create its worker through MCP",
       120_000,
     );
-    const coordinatorSessions = await apiClient.listTaskSessions(project.main_task_id);
-    const coordinatorMessages = await apiClient.listSessionMessages(
-      coordinatorSessions.sessions[0]!.id,
-    );
+    expect((await apiClient.listTaskSessions(project.main_task_id)).sessions).toHaveLength(2);
+    const coordinatorMessages = await apiClient.listSessionMessages(coordinatorSessionId);
     expect(coordinatorMessages.messages.map((message) => message.content).join("\n")).toContain(
       "The project worker was created.",
     );
-    await testPage.getByTestId(`mobile-session-row-${coordinatorSessions.sessions[0]!.id}`).tap();
-    await expect(testPage.getByTestId("mobile-launch-session")).toBeHidden();
 
     await expect
       .poll(async () => {

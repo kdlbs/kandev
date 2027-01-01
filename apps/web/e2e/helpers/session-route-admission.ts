@@ -1,3 +1,4 @@
+import { openPhoneTaskContext, openPhoneTaskSwitcher } from "./phone-task-navigation";
 import { switchMobileTaskView } from "./mobile-task-views";
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
@@ -135,7 +136,7 @@ export async function expectConversationRouteAfterRemoval(
     .poll(async () => (await sessionReadState(api, primary.session_id)).cursor)
     .toBe(primaryTail);
   if (options.rememberPlan) {
-    await page.getByTestId("mobile-sessions-pill").tap();
+    await openPhoneTaskContext(page);
     await page.getByTestId(`mobile-session-row-${other.session_id}`).tap();
     await expect(viewer.activeChat()).toHaveAttribute("data-session-id", other.session_id);
     await switchMobileTaskView(page, "Plan");
@@ -196,7 +197,7 @@ export async function expectConversationRouteAfterRemoval(
     await expect
       .poll(() => taskUnreadSessionIds(api, seed.workspaceId, task.task_id))
       .toEqual([other.session_id]);
-    await page.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(page);
     const picker = page.getByRole("dialog");
     const row = picker.getByTestId("sidebar-task-item").filter({ hasText: "Owned removal choice" });
     await expect(row.getByRole("img", { name: TASK_UNREAD_DOT_LABEL })).toBeVisible();
@@ -263,7 +264,7 @@ async function holdTaskIdentityDispatch(page: Page, taskId: string) {
     release: () => gate.resolve(),
     dispose: async () => {
       gate.resolve();
-      while (running.size) await Promise.all([...running]);
+      while (running.size) await Promise.all(running);
       await page.unroute(pattern, handler);
     },
   };
@@ -280,13 +281,6 @@ async function seedRoutePrimary(api: ApiClient, seed: SeedData, taskId: string) 
     content: "New authoritative primary conversation",
   });
   return { primary, tail };
-}
-
-async function openPrimaryPreview(actor: Page, taskId: string, sessionId: string) {
-  await actor.goto(`/?taskId=${taskId}&sessionId=${sessionId}`);
-  await expect(
-    actor.getByTestId("task-preview-panel").locator('[data-testid="session-chat"]:visible'),
-  ).toHaveAttribute("data-session-id", sessionId);
 }
 
 async function selectConversationAcrossMove(
@@ -345,7 +339,7 @@ async function selectConversationAcrossMove(
     );
     if (!destination) throw new Error("Missing workflow destination");
     if (phone) {
-      await page.getByTestId("mobile-task-picker-trigger").tap();
+      await openPhoneTaskSwitcher(page);
       await page
         .getByRole("dialog", { name: "Tasks", exact: true })
         .getByTestId("sidebar-task-item")
@@ -359,6 +353,7 @@ async function selectConversationAcrossMove(
       await page.getByTestId(`workflow-step-${destination.name}`).hover();
       if (entry.outcome === "skip") {
         await page.getByTestId("workflow-step-move-options-trigger").click();
+        await page.getByTestId("workflow-move-more-options").click();
         await page.getByTestId("workflow-move-skip-step-prompt").check();
       }
       await page.getByTestId("workflow-step-move-here").click();
@@ -386,7 +381,6 @@ async function selectConversationAcrossMove(
 
 export async function expectPrimarySwapDuringRouteAdmission(
   page: Page,
-  actor: Page,
   api: ApiClient,
   seed: SeedData,
   options: { createAfterMembership?: boolean; explicitMember?: boolean } = {},
@@ -423,7 +417,6 @@ export async function expectPrimarySwapDuringRouteAdmission(
     content: "Former primary conversation",
   });
   await api.setPrimarySession(previous.session_id);
-  if (prepared) await openPrimaryPreview(actor, task.task_id, prepared.primary.session_id);
   await new KanbanPage(page).goto(seed.workspaceId);
   const reads = observeReadTraffic(page);
   const gate = await holdTaskIdentityDispatch(page, task.task_id);
@@ -441,14 +434,10 @@ export async function expectPrimarySwapDuringRouteAdmission(
     if (!prepared || requested) {
       if (!prepared) expect(old.sessions.map((row) => row.id)).toEqual([previous.session_id]);
       prepared = await seedRoutePrimary(api, seed, task.task_id);
-      await openPrimaryPreview(actor, task.task_id, prepared.primary.session_id);
     }
     const { primary } = prepared;
-    const preview = actor.getByTestId("task-preview-panel");
-    await preview
-      .getByTestId(`preview-session-tab-${primary.session_id}`)
-      .click({ button: "right" });
-    await actor.getByRole("menuitem", { name: "Set as Primary", exact: true }).click();
+    // Keep both conversations unread until the route being tested admits one.
+    await api.setPrimarySession(primary.session_id);
     await expect
       .poll(
         async () =>
@@ -606,7 +595,13 @@ export async function expectTabletConversationRoute(
     await expect(fileTab).toHaveAttribute("data-state", "active");
     expect((await sessionReadState(api, sessionId)).cursor).toBe(tail.messageId);
     expect(reads.markReads.filter((read) => read.messageId === later.messageId)).toEqual([]);
+    await expect
+      .poll(() =>
+        page.evaluate((id) => sessionStorage.getItem(`kandev.openFiles.${id}`), sessionId),
+      )
+      .toContain("Dockerfile");
     await page.reload();
+    await waitForActiveTaskSession(page, taskId, sessionId);
     await expect(fileTab).toBeVisible();
     await dwell(
       page,

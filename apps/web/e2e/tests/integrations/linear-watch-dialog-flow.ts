@@ -207,7 +207,9 @@ export async function linearWatchDialogFlow(
     await heldWrite.release();
     await ack;
     await expect(
-      page.getByText(create ? "Watcher created" : "Watcher updated", { exact: true }),
+      page
+        .getByTestId("toast-message")
+        .getByText(create ? "Watcher created" : "Watcher updated", { exact: true }),
     ).toBeVisible();
     await expect(watchRow(page, saved.id, mobile)).toContainText(rawOld.trim());
     await expect(query).toHaveValue(rawNew);

@@ -203,6 +203,8 @@ export type AgentProfile = {
    */
   enabled?: boolean;
   userModified?: boolean;
+  /** Read-only runtime account-block hold for concrete global profiles. */
+  accountBlockHeld?: boolean;
 
   // --- Office orchestration (always populated by office API,
   //     absent on kanban-served rows; consumers should null-check) ---
@@ -294,6 +296,7 @@ export type AgentProfilePayload = {
   copilot_selected_plugins?: string[];
   enabled?: boolean;
   user_modified?: boolean;
+  account_block_held?: boolean;
   created_at: string;
   updated_at: string;
   dynamic?: {

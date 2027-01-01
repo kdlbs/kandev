@@ -1,5 +1,8 @@
+export const STORAGE_FAILURE_CODE = "agent_storage_unavailable";
+
 type RecoveryMetadata = {
   retrying?: boolean;
+  failure_code?: string;
   recovery_mode?: string;
   recovery_phase?: string;
   recovery_disposition?: string;
@@ -90,5 +93,7 @@ export function retryNoticeVisible(state: string | undefined, metadata: Recovery
   if (!metadata.retrying || state === "COMPLETED" || state === "CANCELLED" || state === "FAILED")
     return false;
   if (continuationActivityConfirmed(metadata)) return false;
+  if (metadata.failure_code === STORAGE_FAILURE_CODE && metadata.recovery_mode === "continue")
+    return true;
   return Boolean(continuationPhase(metadata)) || (state !== "RUNNING" && state !== "STARTING");
 }

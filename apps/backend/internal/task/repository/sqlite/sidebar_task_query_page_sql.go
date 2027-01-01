@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -17,7 +18,7 @@ func sidebarPageCTEs(driver string, query models.SidebarTaskViewQuery, prefs mod
 	page.args = append(page.args, query.PageSize, query.Page)
 	ctes += sidebarSelectedTreeCTEs(query, page)
 	page.args = append(page.args, page.childArgs...)
-	ctes += sidebarPageResultCTEs(query.Group)
+	ctes += sidebarPageResultCTEs(driver, query.Group)
 	return ctes, page.args
 }
 
@@ -220,6 +221,10 @@ func sidebarPageBuildContextFor(driver string, query models.SidebarTaskViewQuery
 		stateJoin = ` LEFT JOIN effective_tree_state effective_state ON effective_state.task_id = v.id`
 	}
 	stateCTEs := sidebarStateCTEs(query)
+	if sidebarQueryHasSort(query, sidebarStateKey) && len(prefs.ParkedTaskIDs) > 0 {
+		ids, _ := json.Marshal(prefs.ParkedTaskIDs)
+		args = append([]any{string(ids)}, args...)
+	}
 	activityCTEs, activityJoin := sidebarActivityCTEs(driver, query)
 	runningCTEs, runningJoin := sidebarRunningCTEs(driver, query)
 	if prefs.PluginGrouping != nil {
@@ -236,11 +241,11 @@ func sidebarPageBuildContextFor(driver string, query models.SidebarTaskViewQuery
 		stateJoin: stateJoin, stateCTEs: stateCTEs,
 		runningJoin: runningJoin, runningCTEs: runningCTEs,
 		repositoryCTEs: repositoryCTEs, repositoryJoin: repositoryJoin,
-		ancestorCTEs: sidebarAncestorCTE(driver, query), activityCTEs: activityCTEs, activityJoin: activityJoin, args: args, childArgs: childArgs,
+		ancestorCTEs: sidebarAncestorCTE(driver, query, len(prefs.ParkedTaskIDs) > 0), activityCTEs: activityCTEs, activityJoin: activityJoin, args: args, childArgs: childArgs,
 	}
 }
 
-func sidebarAncestorCTE(driver string, query models.SidebarTaskViewQuery) string {
+func sidebarAncestorCTE(driver string, query models.SidebarTaskViewQuery, parked bool) string {
 	state := sidebarQueryHasSort(query, sidebarStateKey)
 	activity := sidebarQueryHasSort(query, sidebarActivitySortField)
 	running := sidebarQueryHasSort(query, sidebarRunningSortField)
@@ -256,9 +261,9 @@ func sidebarAncestorCTE(driver string, query models.SidebarTaskViewQuery) string
 		recursiveValues = append(recursiveValues, "walk.activity_at")
 	}
 	if state {
-		walkFields = append(walkFields, "state", "state_bucket", "primary_session_state")
-		anchorValues = append(anchorValues, "source.state", "source.state_bucket", "source.primary_session_state")
-		recursiveValues = append(recursiveValues, "walk.state", "walk.state_bucket", "walk.primary_session_state")
+		walkFields = append(walkFields, "state", "state_bucket", "primary_session_state", "activity_rank")
+		anchorValues = append(anchorValues, "source.state", "source.state_bucket", "source.primary_session_state", sidebarMemberRank(driver, parked))
+		recursiveValues = append(recursiveValues, "walk.state", "walk.state_bucket", "walk.primary_session_state", "walk.activity_rank")
 	}
 	walkColumnProjection, anchorProjection, recursiveProjection := "", "", ""
 	if len(walkFields) > 0 {
@@ -291,23 +296,39 @@ func sidebarAncestorCTE(driver string, query models.SidebarTaskViewQuery) string
 	)`
 }
 
+// Only the Status sort uses runtime activity. Group membership still follows workflow state.
+func sidebarMemberRank(driver string, parked bool) string {
+	background := "source.status_activity = 'background'"
+	if parked {
+		ids := "SELECT value FROM json_each(?)"
+		if dialect.IsPostgres(driver) {
+			ids = "SELECT jsonb_array_elements_text(?::jsonb)"
+		}
+		background += " OR (COALESCE(source.status_activity, '') <> 'prompt' AND source.id IN (" + ids + "))"
+	}
+	return `CASE WHEN source.status_activity = 'generating' THEN 2
+        WHEN ` + background + ` THEN 1
+        WHEN source.state IN ('IN_PROGRESS','SCHEDULING') OR source.primary_session_state = 'RUNNING' THEN 2
+        ELSE 0 END`
+}
+
 func sidebarStateCTEs(query models.SidebarTaskViewQuery) string {
 	if query.Group != sidebarStateKey && !sidebarQueryHasSort(query, sidebarStateKey) {
 		return ""
 	}
 	members := `, state_members AS NOT MATERIALIZED (
-		SELECT source_key, ancestor_key, state, state_bucket, primary_session_state FROM ancestor_walk
+		SELECT source_key, ancestor_key, state, state_bucket, primary_session_state, activity_rank FROM ancestor_walk
 	)`
 	if !sidebarQueryHasSort(query, sidebarStateKey) {
 		// Group identity uses the same complete root memberships as page counts.
 		members = `, state_members AS MATERIALIZED (
 			SELECT source.id AS source_key, member.root_id AS ancestor_key,
-				source.state, source.state_bucket, source.primary_session_state
+				source.state, source.state_bucket, source.primary_session_state, 0 AS activity_rank
 			FROM root_members member JOIN filtered source ON source.id = member.id
 		)`
 	}
 	return members + `, state_aggregate AS (
-		SELECT member.ancestor_key AS task_id,
+		SELECT member.ancestor_key AS task_id, MAX(member.activity_rank) AS activity_rank,
 			MAX(CASE WHEN member.state = 'IN_PROGRESS' OR member.primary_session_state = 'RUNNING' THEN 1 ELSE 0 END) AS has_active,
 			MAX(CASE WHEN member.state = 'SCHEDULING' THEN 1 ELSE 0 END) AS has_scheduling,
 			CASE WHEN SUM(CASE WHEN member.state = 'COMPLETED' THEN 1 ELSE 0 END) = COUNT(*) THEN 1 ELSE 0 END AS all_completed,
@@ -331,7 +352,7 @@ func sidebarStateCTEs(query models.SidebarTaskViewQuery) string {
 			AND aggregate.has_active = 0 AND aggregate.has_scheduling = 0 AND aggregate.all_completed = 0
 			AND (aggregate.first_state <> aggregate.last_state OR aggregate.first_bucket <> aggregate.last_bucket)
 	), effective_tree_state AS (
-		SELECT aggregate.task_id,
+		SELECT aggregate.task_id, aggregate.activity_rank,
 			CASE WHEN aggregate.has_active = 1 THEN 'IN_PROGRESS'
 				WHEN aggregate.has_scheduling = 1 THEN 'SCHEDULING'
 				WHEN aggregate.all_completed = 1 THEN 'COMPLETED'
@@ -449,7 +470,9 @@ func sidebarSortExpression(
 	order := strings.ToUpper(criterion.Direction)
 	switch criterion.Key {
 	case sidebarStateKey:
-		return `CASE effective_state.effective_bucket WHEN 'review' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END ` + order, nil
+		return `CASE WHEN effective_state.activity_rank > 0 THEN effective_state.activity_rank
+        WHEN effective_state.effective_bucket = 'review' THEN 0
+        WHEN effective_state.effective_bucket = 'in_progress' THEN 2 ELSE 3 END ` + order, nil
 	case "updatedAt":
 		return "v.updated_at " + order, nil
 	case sidebarActivitySortField:
@@ -460,6 +483,8 @@ func sidebarSortExpression(
 				OR COALESCE(activity.tree_has_running, 0) = 1 THEN 1 ELSE 0 END ` + order, nil
 		}
 		return `COALESCE(running.has_running, 0) ` + order, nil
+	case sidebarPrioritySortField:
+		return "v.priority_rank " + order, nil
 	case "color":
 		return "CASE WHEN v.effective_color = ? THEN 1 ELSE 0 END " + order, []any{criterion.Color}
 	case "createdAt":

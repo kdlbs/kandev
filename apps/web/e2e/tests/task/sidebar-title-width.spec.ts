@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import { SidebarFilterPopoverPage } from "../../pages/sidebar-filter-popover";
@@ -354,7 +355,7 @@ test("localized time slots respect the fine-pointer width breakpoint", async ({
     expect(await testPage.evaluate(() => matchMedia("(pointer: fine)").matches)).toBe(true);
 
     if (width === 767) {
-      await testPage.getByTestId("mobile-task-picker-trigger").click();
+      await openPhoneTaskSwitcher(testPage, "click");
     }
 
     const row = testPage.locator(
@@ -418,7 +419,7 @@ test("localized time slots respect the fine-pointer width breakpoint", async ({
     ).toBe(true);
 
     if (width === 640) {
-      await coarseDesktopTestPage.getByTestId("mobile-task-picker-trigger").click();
+      await openPhoneTaskSwitcher(coarseDesktopTestPage, "click");
     }
 
     const row = coarseDesktopTestPage.locator(

@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
-	"github.com/kandev/kandev/internal/task/models"
 )
 
 const SettingsKey = "task_sleep_inhibition"
@@ -83,7 +81,7 @@ type Response struct {
 }
 
 type SessionReader interface {
-	ListActiveTaskSessions(ctx context.Context) ([]*models.TaskSession, error)
+	HasWorkingTaskSession(ctx context.Context) (bool, error)
 }
 
 type Lease interface {

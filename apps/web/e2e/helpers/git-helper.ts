@@ -108,6 +108,7 @@ export function makeGitEnv(tmpDir: string): NodeJS.ProcessEnv {
   return {
     ...stripGitConfigOverrides(process.env),
     HOME: tmpDir,
+    XDG_CONFIG_HOME: path.join(tmpDir, ".config"),
     GIT_AUTHOR_NAME: "E2E Test",
     GIT_AUTHOR_EMAIL: "e2e@test.local",
     GIT_COMMITTER_NAME: "E2E Test",

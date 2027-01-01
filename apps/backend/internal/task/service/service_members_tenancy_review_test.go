@@ -29,10 +29,17 @@ func (d tenancyReviewDirectory) LookupStatuses(
 	out := make(map[string]UserAccountStatus, len(userIDs))
 	for _, userID := range userIDs {
 		if status, ok := d.users[userID]; ok {
-			out[userID] = UserAccountStatus{Status: status, Role: string(authz.OrgRoleMember)}
+			out[userID] = UserAccountStatus{Status: status, Role: string(authz.OrgRoleMember), OrgID: "org-b"}
 		}
 	}
 	return out, nil
+}
+
+func (d tenancyReviewDirectory) LookupAccount(
+	_ context.Context, userID string,
+) (UserAccountStatus, bool, error) {
+	status, ok := d.users[userID]
+	return UserAccountStatus{Status: status, Role: string(authz.OrgRoleMember), OrgID: "org-b"}, ok, nil
 }
 
 func TestWorkspaceMembershipRejectsUserFromAnotherOrganization(t *testing.T) {
@@ -44,7 +51,6 @@ func TestWorkspaceMembershipRejectsUserFromAnotherOrganization(t *testing.T) {
 		t.Fatalf("create workspace: %v", err)
 	}
 	svc.SetUserDirectory(tenancyReviewDirectory{users: map[string]string{"user-b": "active"}})
-	svc.SetUserOrgResolver(func(context.Context, string) (string, error) { return "org-b", nil })
 	owner := authn.WithIdentity(ctx, authn.Identity{
 		UserID: "owner-a", OrgID: "org-a", Role: authn.RoleMember,
 	})

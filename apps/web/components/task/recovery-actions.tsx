@@ -211,7 +211,7 @@ function RecoveryWarnings({ id, warnings }: { id: string; warnings: string[] }) 
   );
 }
 
-function RecoveryBusyStatus({
+export function RecoveryBusyStatus({
   busy,
   busyAction,
 }: {
@@ -235,7 +235,9 @@ function RecoveryBusyStatus({
             <GridSpinner className="text-primary" />
           </span>
           <span>
-            {busyAction ? pendingLabel(busyAction, t) : t("task:workflowMovePreviewChecking")}
+            {busyAction
+              ? pendingRecoveryLabel(busyAction, t)
+              : t("task:workflowMovePreviewChecking")}
           </span>
         </>
       )}
@@ -267,7 +269,10 @@ function RecoveryActionIcon({
   return <Icon aria-hidden="true" className="size-3.5 shrink-0" />;
 }
 
-function pendingLabel(action: RecoveryActionKind, t: ReturnType<typeof useTranslation>["t"]) {
+export function pendingRecoveryLabel(
+  action: RecoveryActionKind,
+  t: ReturnType<typeof useTranslation>["t"],
+) {
   if (action === "resume") return t("task:resumingSession");
   if (action === "restore") return t("task:restoring");
   if (action === "fresh_start") return t("task:starting");

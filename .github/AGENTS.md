@@ -50,6 +50,12 @@ Apply this guidance whenever editing `.github/**`.
 - Its `PR documentation coverage` status is revision-specific. The exact
   `no-docs-allow` label is the only policy override, and merge-group evaluation
   must resolve and validate every member independently against the group's
-  entry boundaries. All event types share a non-cancelling target-branch lock
-  with `queue: max` so queued label reevaluations cannot race with merge-group
-  status writes or replace the single pending run.
+  entry boundaries. Ordinary PR status writers serialize by PR number. Exact
+  exception-label reevaluation and merge-group jobs share a non-cancelling
+  normalized target-branch job lock with `queue: max`. Exception transitions
+  publish pending under the PR lock, update affected groups under the branch
+  lock, then reacquire the PR lock and reread current head, base, and labels
+  before publishing the PR result. A run-ID-targeted fence keeps ordinary PR
+  writers pending while group reevaluation is unfinished; only the current
+  generation may publish a terminal fence and PR result. Filter unrelated
+  labels before any lock.

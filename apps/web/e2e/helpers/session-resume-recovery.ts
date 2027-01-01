@@ -249,11 +249,15 @@ export function readPrivateManagedCloneRecoveryArtifacts(
 }
 
 /** Read the durable state of the task's cascade archive cleanup job. */
-export function readCascadeArchiveCleanupState(tmpDir: string, taskId: string): string | null {
+export function readCascadeArchiveCleanupState(
+  tmpDir: string,
+  taskId: string,
+  databaseName = "kandev.db",
+): string | null {
   const { DatabaseSync } = nodeRequire("node:sqlite") as {
     DatabaseSync: new (databasePath: string) => SqliteTestDatabase;
   };
-  const db = new DatabaseSync(path.join(tmpDir, "kandev.db"));
+  const db = new DatabaseSync(path.join(tmpDir, databaseName));
   try {
     const row = db
       .prepare(
@@ -272,16 +276,20 @@ export function readCascadeArchiveCleanupState(tmpDir: string, taskId: string): 
   }
 }
 
-export async function waitForCascadeArchiveCleanup(tmpDir: string, taskId: string) {
+export async function waitForCascadeArchiveCleanup(
+  tmpDir: string,
+  taskId: string,
+  databaseName = "kandev.db",
+) {
   await expect
-    .poll(() => readCascadeArchiveCleanupState(tmpDir, taskId), {
+    .poll(() => readCascadeArchiveCleanupState(tmpDir, taskId, databaseName), {
       timeout: 30_000,
       intervals: [250, 500, 1_000],
       message: `Waiting for cascade archive cleanup job row to be created for task ${taskId}`,
     })
     .not.toBeNull();
   await expect
-    .poll(() => readCascadeArchiveCleanupState(tmpDir, taskId), {
+    .poll(() => readCascadeArchiveCleanupState(tmpDir, taskId, databaseName), {
       timeout: 60_000,
       intervals: [250, 500, 1_000],
       message: `Waiting for cascade archive cleanup to finish for task ${taskId}`,

@@ -11,6 +11,8 @@ type NavigateOptions = {
   scroll?: boolean;
   taskViewActivation?: TaskViewActivation;
   taskSessionActivation?: { taskId: string; sessionId: string };
+  /** The URL names the task's remembered session, which no one asked to focus. */
+  restoredTaskSession?: { taskId: string; sessionId: string };
   /**
    * Runs only once the navigation has actually committed. The unsaved-changes
    * guard can cancel a `push`, and `push` itself returns void, so a caller that
@@ -66,6 +68,12 @@ export function useTaskSessionActivation(taskId: string, sessionId?: string): st
     },
     () => "",
   );
+}
+
+/** Whether the current history entry reopened this session instead of requesting it. */
+export function isRestoredTaskSession(taskId: string, sessionId: string): boolean {
+  const restored = window.history.state?.restoredTaskSession;
+  return restored?.taskId === taskId && restored.sessionId === sessionId;
 }
 
 /** The explicit view is scoped to the task and history entry that received it. */
@@ -127,6 +135,7 @@ function navigate(mode: "push" | "replace", href: string, options?: NavigateOpti
   const state = {
     ...(activation && { taskSessionActivation: activation }),
     ...(viewActivation && { taskViewActivation: viewActivation }),
+    ...(options?.restoredTaskSession && { restoredTaskSession: options.restoredTaskSession }),
   };
   if (mode === "push") {
     pushNavigationState(state, "", href, () => finishNavigation(options));

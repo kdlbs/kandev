@@ -89,7 +89,7 @@ supported agents.
 
 #### Acceptance criteria
 
-- **AC-AGENTS-ACP-SESSION-EVENTS-003.1:** Subject to 003.9 and 003.10, when an agent reports a supported
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.1:** Subject to 003.9, 003.10 and 003.14, when an agent reports a supported
   advisory, chat shall show a status row with its title and optional description.
   The row shall be available at startup, during a turn, and while idle.
 - **AC-AGENTS-ACP-SESSION-EVENTS-003.2:** The row shall distinguish info, warning, and
@@ -136,6 +136,16 @@ supported agents.
   Connectors load warning together with its paired text, chat shall show one
   warning per occurrence and zero assistant messages for the pair. Text received
   without a matching advisory shall follow ordinary message handling.
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.14:** In every affected task, chat shall
+  present Copilot's known connector load warning without connector details as
+  a muted warning triangle and a short localized summary, collapsed by default.
+  Opening it in another task shall not hide or expand this row. Other warnings,
+  including reports with additional details, shall retain their usual presentation.
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.15:** On desktop and phone, users shall
+  be able to show and hide the explanation inline by keyboard, click or tap.
+  It shall explain that Copilot could not load GitHub-managed connectors,
+  local and self-hosted MCP servers remain available, and Copilot did not
+  identify the affected connectors. It shall not guess connector names.
 
 ### REQ-AGENTS-ACP-SESSION-EVENTS-004: Scoped capability advertisement
 
@@ -251,10 +261,31 @@ because it exceeded the skill prompt budget.
   backend restart, chat shall show the last committed details at the same
   timeline position. History replay shall preserve that status.
 
+### REQ-AGENTS-ACP-SESSION-EVENTS-010: Keep session setup and names compatible
+
+- **AC-AGENTS-ACP-SESSION-EVENTS-010.1:** Legacy model, usage and vendor flows shall survive schema refresh. Session references shall remain display-only. Markdown plan paths shall survive decoding and older file plans shall remain readable.
+- **AC-AGENTS-ACP-SESSION-EVENTS-010.2:** Only eligible discovery shall use session/options. Mode-dependent, model-dependent, legacy and credential-sensitive probes shall retain setup checks.
+- **AC-AGENTS-ACP-SESSION-EVENTS-010.3:** Explicit initial settings shall be applied once and verified against setup results. Resumed provider settings shall survive absent user overrides. Speed choices shall remain selectable without breaking unknown categories.
+- **AC-AGENTS-ACP-SESSION-EVENTS-010.4:** A successful local rename shall survive remote normalization, refusal or disconnection. Clearing a label shall remain local. No rename shall start an agent or create a feedback loop.
+
+### REQ-AGENTS-ACP-SESSION-EVENTS-011: Route stable instructions separately
+
+#### Acceptance criteria
+
+- **AC-AGENTS-ACP-SESSION-EVENTS-011.1:** For qualified clients advertising append support, send stable session instructions once via systemPrompt on setup. Preserve the existing prompt path for unsupported, unverified and passthrough sessions.
+- **AC-AGENTS-ACP-SESSION-EVENTS-011.2:** Changing task context shall reach the intended turn exactly once. Setup, resume, v1 load, fallback and replay shall preserve instruction behavior and keep internal text out of user-visible transcripts and title candidates.
+
+### REQ-AGENTS-ACP-SESSION-EVENTS-012: Preserve legacy ACP behavior across SDK upgrades
+
+#### Acceptance criteria
+
+- **AC-AGENTS-ACP-SESSION-EVENTS-012.1:** Eligible structured ACP launches shall offer v2 without a provider allowlist. Only a recognized legacy peer may trigger a fresh v1 process. Ambiguous failures shall remain visible.
+- **AC-AGENTS-ACP-SESSION-EVENTS-012.2:** Legacy model selection, usage, plans, vendor dispatch, ordering, backpressure, error classification and cancellation shall remain compatible across SDK pins.
+- **AC-AGENTS-ACP-SESSION-EVENTS-012.3:** Every SDK adoption shall replay the sanitized baseline and fail on an unexplained difference in normalized events, requests or outcomes. Report unverified providers individually.
+
 ## Out of scope
 
-- Native child sessions, inter-session messages, client-supplied system prompts, and MCP
-  over ACP. No pinned agent supports them in a usable way.
+- Native child sessions, inter-session messages and MCP over ACP remain outside this initiative.
 - Compaction or notice presentation outside the chat timeline, such as toasts or task
   list badges.
 - Provider text inference beyond qualified Copilot recovery and managed plugin warnings.
@@ -265,3 +296,5 @@ because it exceeded the skill prompt budget.
 
 [Copilot native compaction](copilot-native-compaction.md) defines the separate vendor subscription, counter evidence, and root usage.
 Its normalized timeline entries reuse this presentation without giving generic ACP entries counting authority.
+
+The session-label rule in AC-AGENTS-ACP-SESSION-EVENTS-010.4 preserves local tab names. It permits [pending task title adoption](../../tasks/requirements/agent-generated-titles.md) without a session/set_title echo.

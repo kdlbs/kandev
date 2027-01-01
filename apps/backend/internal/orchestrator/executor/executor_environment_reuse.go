@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/agentruntime"
@@ -450,6 +451,14 @@ func extractContainerControlAuthTokenSecretID(metadata map[string]interface{}) s
 	}
 	secretID, _ := metadata[lifecycle.MetadataKeyContainerControlAuthSecret].(string)
 	return secretID
+}
+
+func extractSpritesTokenSecretID(metadata map[string]interface{}) string {
+	if metadata == nil {
+		return ""
+	}
+	secretID, _ := metadata[lifecycle.MetadataKeySpritesTokenSecret].(string)
+	return strings.TrimSpace(secretID)
 }
 
 type repositoryWorktreeKey struct {

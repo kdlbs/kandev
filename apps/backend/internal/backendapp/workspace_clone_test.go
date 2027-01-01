@@ -263,3 +263,12 @@ func cloneLogger(t *testing.T) *logger.Logger {
 	require.NoError(t, err)
 	return log
 }
+
+func TestWorkspaceCloneAgentRule(t *testing.T) {
+	c := workspaceClonePersistence{validateProfile: func(_ context.Context, id string) error {
+		require.Equal(t, "private", id)
+		return repoerrors.ErrWorkspaceCloneConfiguration
+	}}
+	step := &workflowmodels.WorkflowStep{Events: workflowmodels.StepEvents{OnEnter: []workflowmodels.OnEnterAction{{Type: workflowmodels.OnEnterSelectAgentProfile, Config: map[string]any{"rules": []workflowmodels.AgentRule{{InitialAgentName: "codex", AgentProfileID: "private"}}}}}}}
+	require.ErrorIs(t, c.validateGraphProfiles(t.Context(), nil, []*workflowmodels.WorkflowStep{step}), repoerrors.ErrWorkspaceCloneConfiguration)
+}

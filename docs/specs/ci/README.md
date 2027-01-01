@@ -23,6 +23,7 @@ artifact, signing, and backfill semantics.
 - Maintainer approval labels and their persistence rules.
 - Direct contributor allowlist gates and their fail-closed behavior.
 - Workflow event filters and job-level authorization expressions.
+- Review-first verification and merge evidence.
 - Permissions and credential boundaries for review, preview, walkthrough, and
   publication jobs.
 - Workflow contract tests for these boundaries.

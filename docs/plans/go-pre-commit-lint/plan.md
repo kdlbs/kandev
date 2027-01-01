@@ -42,14 +42,15 @@ All named tests are in `scripts/lint-go-changed.test.py`.
 | `AC-PLATFORM-GO-PRE-COMMIT-LINT-001.4` | `test_lint_failure_blocks_commit`, `test_invalid_comparison_base_fails_before_lint`, and the 15 existing resolver checks |
 | `AC-PLATFORM-GO-PRE-COMMIT-LINT-001.5` | `test_ignores_inherited_repository_environment` |
 | `AC-PLATFORM-GO-PRE-COMMIT-LINT-001.6` | `test_lints_each_staged_package_once` preserves unstaged edits |
-| `AC-PLATFORM-GO-PRE-COMMIT-LINT-001.7` | Inspection confirms the CI and Makefile lint commands retain `./...`; neither file is modified |
-| `AC-PLATFORM-GO-PRE-COMMIT-LINT-001.8` | `test_lints_each_staged_package_once`, `test_preserves_explicit_resource_overrides`, `test_bounds_build_workers_without_dropping_other_go_flags` |
+| `AC-PLATFORM-GO-PRE-COMMIT-LINT-001.7` | Inspection confirms the CI and Makefile lint commands retain `./...`; neither file is modified. The criterion was later narrowed for pull requests by [PR lint scope](../pr-lint-scope/plan.md) |
+| `AC-PLATFORM-GO-PRE-COMMIT-LINT-001.8` | `test_lints_each_staged_package_once`, `test_preserves_explicit_resource_overrides`, `test_bounds_build_workers_without_dropping_other_go_flags`, `test_default_cpu_budget_follows_host_up_to_eight` |
 | `AC-PLATFORM-GO-PRE-COMMIT-LINT-001.9` | Harness lint and inspection of backend, PR-fixup, runtime-flag, and verification guidance |
 
 ## Work orders
 
 - [x] [Task 01: Scope Go commit lint to selected packages](task-01-scope-go-lint.md)
 - [x] [Task 02: Bound local lint resources and align harness guidance](task-02-bound-local-resources.md)
+- [x] [Task 03: Scale lint CPU use to the host](task-03-scale-lint-cpus.md)
 
 ## Verification results
 

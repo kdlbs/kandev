@@ -68,12 +68,20 @@ func (a *Adapter) capacityContinuationSnapshot(
 }
 
 func (a *Adapter) sessionHasUnresolvedBackgroundWorkLocked(sessionID string) bool {
+	// OpenCode children can outlive the tool call that started them.
+	if tracker := a.openCodeChildren; tracker != nil && tracker.rootSessionID == sessionID {
+		for _, child := range tracker.children {
+			if child.active && !child.terminal {
+				return true
+			}
+		}
+	}
 	for _, payload := range a.activeToolCalls {
 		if isUnresolvedBackgroundPayload(payload) {
 			return true
 		}
 	}
-	return len(a.activeMonitors[sessionID]) > 0
+	return len(a.activeMonitors[sessionID]) > 0 || a.hasUnsettledOMPWorkLocked()
 }
 
 func isUnresolvedBackgroundPayload(payload *streams.NormalizedPayload) bool {

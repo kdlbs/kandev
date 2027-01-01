@@ -28,11 +28,23 @@ func validateGitHubCLITargets(args []string, getenv func(string) string, scope g
 		if err != nil {
 			return err
 		}
-		if !strings.EqualFold(repo.host, host.String()) || !strings.EqualFold(repo.owner, scope.Owner) || !strings.EqualFold(repo.repo, scope.Repo) {
-			return fmt.Errorf("GitHub CLI repository is outside the managed credential scope")
+		if err := checkGitHubCLIRepositoryScope(repo, scope, host); err != nil {
+			return err
+		}
+	}
+	if operand, found := githubCLIRepositoryOperand(args, host); found {
+		if err := checkGitHubCLIRepositoryScope(operand, scope, host); err != nil {
+			return err
 		}
 	}
 	return validateGitHubCLIHostArguments(args, scope, host)
+}
+
+func checkGitHubCLIRepositoryScope(repo *githubCLIRepository, scope githubBrokerResolveRequest, host githubhost.Host) error {
+	if !strings.EqualFold(repo.host, host.String()) || (!scope.ScratchCLI && !scope.AccountScope && (!strings.EqualFold(repo.owner, scope.Owner) || !strings.EqualFold(repo.repo, scope.Repo))) {
+		return fmt.Errorf("GitHub CLI repository is outside the managed credential scope")
+	}
+	return nil
 }
 
 func validateGitHubCLIHostArguments(args []string, scope githubBrokerResolveRequest, host githubhost.Host) error {
@@ -62,9 +74,8 @@ func validateGitHubCLIHostArguments(args []string, scope githubBrokerResolveRequ
 			continue
 		}
 		target := arg
-		if apiCommand && !strings.Contains(target, "://") {
-			target = host.RESTURL() + "/" + strings.TrimLeft(target, "/")
-			target = strings.NewReplacer("{owner}", scope.Owner, "{repo}", scope.Repo).Replace(target)
+		if apiCommand {
+			target = strings.NewReplacer("{owner}", scope.Owner, "{repo}", scope.Repo).Replace(githubCLIAPITarget(target, host))
 		}
 		if strings.Contains(target, "://") {
 			if err := validateGitHubCLITargetURL(target, scope, host); err != nil {
@@ -73,6 +84,14 @@ func validateGitHubCLIHostArguments(args []string, scope githubBrokerResolveRequ
 		}
 	}
 	return nil
+}
+
+// githubCLIAPITarget expands a relative `gh api` path to its REST URL.
+func githubCLIAPITarget(target string, host githubhost.Host) string {
+	if strings.Contains(target, "://") {
+		return target
+	}
+	return host.RESTURL() + "/" + strings.TrimLeft(target, "/")
 }
 
 func githubCLICommand(args []string) string {
@@ -112,23 +131,35 @@ func validateGitHubCLITargetURL(raw string, scope githubBrokerResolveRequest, ho
 	if !strings.EqualFold(u.Host, host.String()) && !strings.EqualFold(u.Host, api.Host) {
 		return fmt.Errorf("GitHub CLI target URL is outside the managed credential host")
 	}
+	if scope.ScratchCLI || scope.AccountScope {
+		return nil
+	}
 	return validateGitHubCLITargetPath(u, api, scope)
 }
 
 func validateGitHubCLITargetPath(u, api *url.URL, scope githubBrokerResolveRequest) error {
+	owner, repo, found := githubCLITargetRepository(u, api)
+	if found && (!strings.EqualFold(owner, scope.Owner) || !strings.EqualFold(repo, scope.Repo)) {
+		return fmt.Errorf("GitHub CLI target URL is outside the managed credential repository")
+	}
+	return nil
+}
+
+// githubCLITargetRepository names the repository a web or REST URL addresses.
+func githubCLITargetRepository(u, api *url.URL) (string, string, bool) {
 	path := strings.Trim(u.Path, "/")
 	apiPath := strings.Trim(api.Path, "/")
-	isAPI := u.Host == api.Host && (apiPath == "" || path == apiPath || strings.HasPrefix(path, apiPath+"/"))
+	isAPI := strings.EqualFold(u.Host, api.Host) && (apiPath == "" || path == apiPath || strings.HasPrefix(path, apiPath+"/"))
 	if isAPI {
 		path = strings.TrimPrefix(strings.TrimPrefix(path, apiPath), "/")
 		if !strings.HasPrefix(path, "repos/") {
-			return nil
+			return "", "", false
 		}
 		path = strings.TrimPrefix(path, "repos/")
 	}
 	parts := strings.Split(path, "/")
-	if len(parts) >= 2 && (!strings.EqualFold(parts[0], scope.Owner) || !strings.EqualFold(parts[1], scope.Repo)) {
-		return fmt.Errorf("GitHub CLI target URL is outside the managed credential repository")
+	if len(parts) < 2 {
+		return "", "", false
 	}
-	return nil
+	return parts[0], strings.TrimSuffix(parts[1], ".git"), true
 }

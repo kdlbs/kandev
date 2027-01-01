@@ -29,6 +29,12 @@ explicit Cancel semantics are unchanged.
 an exact queue selection, and starts the replacement worker.
 `task_operations.go` owns the guarded prompt claim and its visible side effects.
 
+The composer can include `expected_turn_id` with an entry-scoped
+`message.queue.send_now` request. The service compares it with the active turn
+before replacement and rechecks under the cancellation guard. A stale request
+returns `turn_changed` without claiming or cancelling the successor turn. Queue
+row actions can omit this field and keep their current behavior.
+
 | Phase | Send Now arbitration | Settlement ownership |
 | --- | --- | --- |
 | `queuedDispatchPending` | May restore and supersede the unaccepted FIFO source | Exact reservation |
@@ -87,6 +93,18 @@ its arbitration point.
 No schema, wire payload, feature toggle, provider selection, or new cancellation
 path is required. A dynamic session uses its existing concrete execution for
 cancellation and follows the existing runtime contract for the replacement.
+
+## Failed turns during cancellation
+
+The agent can answer a cancellation with a retained prompt failure. Lifecycle
+then fences new prompts until an owner acknowledges that execution and
+generation. `handleAgentTurnFailed` yields while a cancellation is in flight, so
+the cancellation owns the acknowledgement. `runSilentCancellationOwned`
+releases the session guard after reconciliation succeeds, then calls
+`acknowledgeRetainedPromptFailure` with its captured identity, as explicit
+Cancel does. This runs before the replacement action, for Send Now, peer
+interrupt, reset, and every other silent cancellation. A stale identity is a
+no-op. Failed reconciliation leaves the fence closed.
 
 ## Restored claims
 

@@ -87,6 +87,26 @@ func (j *Journal) RecoveryDescriptor(
 	harnessGeneration uint64,
 	streamID string,
 ) (RecoveryDescriptor, error) {
+	return j.recoveryDescriptor(ctx, sessionID, incarnationID, harnessGeneration, streamID, false)
+}
+
+// RecoveryCursorDescriptor omits scheduled operation evidence.
+func (j *Journal) RecoveryCursorDescriptor(
+	ctx context.Context,
+	sessionID, incarnationID string,
+	harnessGeneration uint64,
+	streamID string,
+) (RecoveryDescriptor, error) {
+	return j.recoveryDescriptor(ctx, sessionID, incarnationID, harnessGeneration, streamID, true)
+}
+
+func (j *Journal) recoveryDescriptor(
+	ctx context.Context,
+	sessionID, incarnationID string,
+	harnessGeneration uint64,
+	streamID string,
+	cursorOnly bool,
+) (RecoveryDescriptor, error) {
 	j.mu.RLock()
 	defer j.mu.RUnlock()
 	db, err := j.dbLocked()
@@ -124,12 +144,15 @@ func (j *Journal) RecoveryDescriptor(
 		descriptor.Unresolved = streamUnresolved || submissionsUnresolved
 		descriptor.SubmissionCount = len(submissions)
 		descriptor.Submissions = boundRecoverySubmissions(submissions, &descriptor.SubmissionsTruncated)
-		scheduledOperations, err := recoveryScheduledOperationsTx(tx, selectedStreamID)
+		if cursorOnly {
+			return ctx.Err()
+		}
+		scheduledOperations, err := j.recoveryScheduledOperationsTx(ctx, tx, stream)
 		if err != nil {
 			return err
 		}
 		descriptor.ScheduledOperations = scheduledOperations
-		return nil
+		return ctx.Err()
 	})
 	if err != nil {
 		return RecoveryDescriptor{}, err

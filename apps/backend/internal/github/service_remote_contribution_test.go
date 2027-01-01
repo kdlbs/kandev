@@ -34,9 +34,9 @@ func TestBuildGitHubRemoteContributionUsesValidatedForkIdentity(t *testing.T) {
 		BaseRepoOwner:       "acme",
 		BaseRepoName:        "widget",
 		BaseDefaultBranch:   "main",
-		HeadBranch:          "feature/remote",
+		HeadBranch:          "feature/로그인",
 		HeadSHA:             strings.Repeat("a", 40),
-		BaseBranch:          "main",
+		BaseBranch:          "release/हिन्दी",
 		MaintainerCanModify: true,
 		Title:               "untrusted title must not persist",
 		Body:                "untrusted body must not persist",
@@ -53,6 +53,9 @@ func TestBuildGitHubRemoteContributionUsesValidatedForkIdentity(t *testing.T) {
 	}
 	if resolution.TargetDefaultBranch != "main" || resolution.TargetProviderID != "99" {
 		t.Fatalf("target identity = (%q, %q), want (main, 99)", resolution.TargetDefaultBranch, resolution.TargetProviderID)
+	}
+	if resolution.Binding.HeadBranch != pr.HeadBranch || resolution.Binding.BaseBranch != pr.BaseBranch {
+		t.Fatalf("branch identity changed: %+v", resolution.Binding)
 	}
 	data, err := json.Marshal(resolution.Binding)
 	if err != nil {

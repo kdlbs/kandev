@@ -61,6 +61,66 @@ func TestForkSessionPreservesKnownPreProviderRefusal(t *testing.T) {
 	}
 }
 
+func TestWorkflowInvocationIDIsForwardedOnlyForBoundSessionRequests(t *testing.T) {
+	operations := []struct {
+		name string
+		run  func(context.Context, *Client) error
+	}{
+		{name: "new", run: func(ctx context.Context, client *Client) error {
+			_, err := client.NewSession(ctx, "/workspace", nil)
+			return err
+		}},
+		{name: "load", run: func(ctx context.Context, client *Client) error {
+			return client.LoadSession(ctx, "native-session", nil)
+		}},
+		{name: "resume", run: func(ctx context.Context, client *Client) error {
+			return client.ResumeSession(ctx, "native-session", "/workspace", nil)
+		}},
+		{name: "reset", run: func(ctx context.Context, client *Client) error {
+			_, err := client.ResetSession(ctx, "/workspace", nil)
+			return err
+		}},
+	}
+	for _, operation := range operations {
+		for _, turnID := range []string{"", "turn-workflow"} {
+			caseName := "unbound"
+			if turnID != "" {
+				caseName = "workflow-turn"
+			}
+			t.Run(operation.name+"/"+caseName, func(t *testing.T) {
+				c, captured := captureStreamRequest(t, okResponse(map[string]any{
+					"success": true, "session_id": "native-session",
+				}))
+				ctx := context.Background()
+				if turnID != "" {
+					ctx = streams.WithWorkflowInvocationID(ctx, turnID)
+				}
+				if err := operation.run(ctx, c); err != nil {
+					t.Fatalf("session request: %v", err)
+				}
+				var payload map[string]json.RawMessage
+				if err := json.Unmarshal(captured().Payload, &payload); err != nil {
+					t.Fatalf("decode session request: %v", err)
+				}
+				value, present := payload["workflow_invocation_id"]
+				if turnID == "" {
+					if present {
+						t.Fatalf("unbound session request contains invocation ID: %s", value)
+					}
+					return
+				}
+				var got string
+				if err := json.Unmarshal(value, &got); err != nil {
+					t.Fatalf("decode invocation ID: %v", err)
+				}
+				if got != turnID {
+					t.Fatalf("workflow invocation ID = %q, want %q", got, turnID)
+				}
+			})
+		}
+	}
+}
+
 func TestSessionOperationAuthenticationError(t *testing.T) {
 	for _, operation := range []struct {
 		name string

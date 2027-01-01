@@ -229,6 +229,7 @@ type UsageObservationBatchV1 struct {
 // context. SubjectBinding is durable after task deletion and is required for
 // every observation or correction.
 type UsageCollectionTargetV1 struct {
+	AgentRegistryID string
 	// SourceScopeStatus is eligible, mixed, or unknown. Only eligible source
 	// context authorizes aggregate collection; a binding alone does not.
 	SourceScopeStatus      string
@@ -244,6 +245,19 @@ type UsageCollectionTargetV1 struct {
 	ExternalSessionID      *string
 	SubjectKind            string
 	ActorAttributionStatus string
+	// AgentReportedUsage is read-only evidence from the Host that every
+	// finished turn has positive agent-reported tokens and cost. Absent on
+	// older Hosts.
+	AgentReportedUsage *UsageAgentReportedUsageV1
+}
+
+// UsageAgentReportedUsageV1 is the Host-computed complete agent report for a
+// session through its last finished turn. Zero values are not a report.
+type UsageAgentReportedUsageV1 struct {
+	Reported     bool
+	Tokens       *UsageTokenAmountsV1
+	CostSubcents int64
+	Currency     string
 }
 
 // UsageOwnershipPriorSourceV1 lets a collector preserve its prior evidence
@@ -562,12 +576,16 @@ func usageCollectionTargetQueryV1FromProto(v *pluginv1.ListUsageCollectionTarget
 	}
 }
 
+func (v UsageCollectionTargetV1) RegistryID() string { return v.AgentRegistryID }
+
 func (v UsageCollectionTargetV1) toProto() *pluginv1.UsageCollectionTargetV1 {
 	return &pluginv1.UsageCollectionTargetV1{
-		SubjectBinding: v.SubjectBinding, TaskId: v.TaskID, SessionId: v.SessionID, SessionStartedAt: v.SessionStartedAt, SessionEndedAt: v.SessionEndedAt, CoverageStart: v.CoverageStart, CoverageEnd: v.CoverageEnd,
+		AgentRegistryId: v.AgentRegistryID,
+		SubjectBinding:  v.SubjectBinding, TaskId: v.TaskID, SessionId: v.SessionID, SessionStartedAt: v.SessionStartedAt, SessionEndedAt: v.SessionEndedAt, CoverageStart: v.CoverageStart, CoverageEnd: v.CoverageEnd,
 		ExternalSessionId: v.ExternalSessionID, SubjectKind: v.SubjectKind, ActorAttributionStatus: v.ActorAttributionStatus,
 		SourceScopeStatus: v.SourceScopeStatus, OwnershipSourceHandle: cloneUsageOwnershipBytes(v.OwnershipSourceHandle),
 		PriorOwnershipSource: v.PriorOwnershipSource.toProto(),
+		AgentReportedUsage:   v.AgentReportedUsage.toProto(),
 	}
 }
 
@@ -576,10 +594,12 @@ func usageCollectionTargetV1FromProto(v *pluginv1.UsageCollectionTargetV1) Usage
 		return UsageCollectionTargetV1{}
 	}
 	return UsageCollectionTargetV1{
-		SubjectBinding: v.GetSubjectBinding(), TaskID: v.GetTaskId(), SessionID: v.SessionId, SessionStartedAt: v.SessionStartedAt, SessionEndedAt: v.SessionEndedAt, CoverageStart: v.CoverageStart, CoverageEnd: v.CoverageEnd,
+		AgentRegistryID: v.GetAgentRegistryId(),
+		SubjectBinding:  v.GetSubjectBinding(), TaskID: v.GetTaskId(), SessionID: v.SessionId, SessionStartedAt: v.SessionStartedAt, SessionEndedAt: v.SessionEndedAt, CoverageStart: v.CoverageStart, CoverageEnd: v.CoverageEnd,
 		ExternalSessionID: v.ExternalSessionId, SubjectKind: v.GetSubjectKind(), ActorAttributionStatus: v.GetActorAttributionStatus(),
 		SourceScopeStatus: v.GetSourceScopeStatus(), OwnershipSourceHandle: cloneUsageOwnershipBytes(v.GetOwnershipSourceHandle()),
 		PriorOwnershipSource: usageOwnershipPriorSourceV1FromProto(v.GetPriorOwnershipSource()),
+		AgentReportedUsage:   usageAgentReportedUsageV1FromProto(v.GetAgentReportedUsage()),
 	}
 }
 

@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	officemodels "github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/routing"
 )
 
 type officeLaunchProfileAgentReader interface {
@@ -13,20 +12,17 @@ type officeLaunchProfileAgentReader interface {
 }
 
 type officeLaunchProfileResolver interface {
-	Resolve(
-		ctx context.Context, workspaceID string, agent officemodels.AgentInstance, opts routing.ResolveOptions,
-	) (*routing.Resolution, error)
+	PreviewExecutionProfile(ctx context.Context, logicalProfileID string) (string, error)
 }
 
-// officeLaunchProfilePreview answers which execution profile Office dispatch
-// would launch an agent with, using the dispatcher's read-only resolver.
+// officeLaunchProfilePreview answers which concrete execution profile a new
+// Office launch of an identity would use, using the shared resolver read-only.
 type officeLaunchProfilePreview struct {
 	agents   officeLaunchProfileAgentReader
 	resolver officeLaunchProfileResolver
 }
 
-// Preview returns the first routed candidate's execution profile, or "" when
-// routing selects no candidate and dispatch would launch the agent directly.
+// Preview returns the shared resolver's preview for the Office identity.
 func (p *officeLaunchProfilePreview) Preview(ctx context.Context, workspaceID, agentID string) (string, error) {
 	agent, err := p.agents.GetAgentInstance(ctx, agentID)
 	if err != nil {
@@ -35,12 +31,15 @@ func (p *officeLaunchProfilePreview) Preview(ctx context.Context, workspaceID, a
 	if agent == nil {
 		return "", fmt.Errorf("load office agent %q: not found", agentID)
 	}
-	res, err := p.resolver.Resolve(ctx, workspaceID, *agent, routing.ResolveOptions{})
-	if err != nil {
-		return "", fmt.Errorf("resolve office launch profile: %w", err)
+	if workspaceID != "" && agent.WorkspaceID != "" && agent.WorkspaceID != workspaceID {
+		return "", fmt.Errorf("load office agent %q: workspace mismatch", agentID)
 	}
-	if res == nil || len(res.Candidates) == 0 {
+	if p.resolver == nil {
 		return "", nil
 	}
-	return res.Candidates[0].ExecutionProfileID, nil
+	preview, err := p.resolver.PreviewExecutionProfile(ctx, agentID)
+	if err != nil {
+		return "", fmt.Errorf("preview office execution profile: %w", err)
+	}
+	return preview, nil
 }

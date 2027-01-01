@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "./phone-task-navigation";
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { PrAssetCapture } from "./pr-asset-capture";
 import type { RecoveryTransport } from "./remote-continuity-restart-transport";
@@ -76,7 +77,7 @@ export async function switchToSession(
   target: ContinuitySessionFixture,
 ): Promise<void> {
   if (ctx.mobile) {
-    await ctx.page.getByTestId("mobile-sessions-pill").tap();
+    await openPhoneTaskContext(ctx.page);
     const row = ctx.page.getByTestId(`mobile-session-row-${target.id}`);
     await expect(row).toBeVisible();
     await row.tap();
@@ -116,21 +117,14 @@ export async function expectMobilePillIndicator(
   target: ContinuitySessionFixture,
   indicator: "progress" | "attention" | null,
 ): Promise<void> {
-  const pill = ctx.page.getByTestId("mobile-sessions-pill");
-  const marker = ctx.page.getByTestId(`mobile-sessions-pill-recovery-${target.id}`);
+  const summary = ctx.page.getByTestId("mobile-task-session-summary");
+  const marker = summary.getByTestId(`mobile-session-recovery-${target.id}`);
   if (indicator === null) {
     await expect(marker).toHaveCount(0);
-    const title = (await pill.getAttribute("title")) ?? "";
-    if (title === target.name || title.startsWith(`${target.name} ·`)) {
-      await expect(pill).not.toHaveAttribute(
-        "aria-label",
-        new RegExp("Session check in progress|Needs attention"),
-      );
-    }
     return;
   }
-  const status = indicator === "progress" ? "Session check in progress" : "Needs attention";
-  await expect(pill).toHaveAttribute("aria-label", new RegExp(status));
+  await expect(marker).toBeVisible();
+  await expect(marker).toHaveAttribute("aria-label", indicatorLabel(target, indicator));
   await expect(marker).toHaveAttribute("data-recovery", indicator);
 }
 
@@ -138,7 +132,7 @@ export async function openMobilePickerIndicators(
   ctx: ContinuityUiContext,
   activeId: string,
 ): Promise<void> {
-  await ctx.page.getByTestId("mobile-sessions-pill").tap();
+  await openPhoneTaskContext(ctx.page);
   await expect(ctx.page.getByTestId(`mobile-session-row-${activeId}`)).toBeVisible();
   await ctx.page.getByTestId(`mobile-session-row-${activeId}`).tap();
 }
@@ -148,15 +142,14 @@ export async function expectMobileRowIndicator(
   target: ContinuitySessionFixture,
   indicator: "progress" | "attention" | null,
 ): Promise<void> {
-  const marker = ctx.page.getByTestId(`mobile-session-recovery-${target.id}`);
+  const row = ctx.page.getByTestId(`mobile-session-row-${target.id}`);
+  const marker = row.getByTestId(`mobile-session-recovery-${target.id}`);
   if (indicator === null) {
     await expect(marker).toHaveCount(0);
     return;
   }
-  await expect(ctx.page.getByTestId(`mobile-session-state-${target.id}`)).toHaveCount(0);
-  const label = ctx.page
-    .getByTestId(`mobile-session-row-${target.id}`)
-    .getByText(target.name, { exact: true });
+  await expect(row.getByTestId(`mobile-session-state-${target.id}`)).toHaveCount(0);
+  const label = row.getByText(target.name, { exact: true });
   await expect(label).toBeVisible();
   expect(await label.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await expect(marker).toBeVisible();
@@ -192,6 +185,7 @@ export async function inspectRecoveryDetails(
   ctx: ContinuityUiContext,
   sessionName: string,
   expected: Record<string, string>,
+  screenshotPath?: string,
 ): Promise<void> {
   const summary = activeSummary(ctx);
   const trigger = summary.getByTestId("remote-continuity-details");
@@ -213,7 +207,12 @@ export async function inspectRecoveryDetails(
     const body = panel.locator("[data-vaul-no-drag]");
     await expect(body).toHaveCSS("overflow-y", "auto");
   }
-  await captureSurface(ctx, "details", `${sessionName} recovery details stay readable and scoped.`);
+  if (screenshotPath) await ctx.page.screenshot({ path: screenshotPath });
+  await captureSurface(
+    ctx,
+    screenshotPath ? "review-details" : "details",
+    `${sessionName} recovery details stay readable and scoped.`,
+  );
   if (ctx.mobile) {
     await panel.getByRole("button", { name: "Close", exact: true }).tap();
   } else {
@@ -230,7 +229,7 @@ export async function verifyCloudFacts(
   const trigger = ctx.page.getByTestId("executor-settings-button");
   await expect(trigger).toBeVisible();
   if (ctx.mobile) await trigger.tap();
-  else await trigger.hover();
+  else await trigger.click();
   const surface = ctx.page.getByTestId(
     ctx.mobile ? "executor-settings-drawer" : "executor-settings-popover",
   );
@@ -249,7 +248,7 @@ export async function verifyCloudFacts(
   if (ctx.mobile) {
     await surface.getByRole("button", { name: "Close", exact: true }).tap();
   } else {
-    await activeEditor(ctx).hover();
+    await trigger.click();
   }
   await expect(surface).toBeHidden();
 }
@@ -266,7 +265,9 @@ export async function verifyStalledMarker(
       last_progress_at: new Date(Date.now() - 57_000).toISOString(),
     }),
   );
-  await expect(activeSummary(ctx)).toHaveAttribute("data-progress", "slow");
+  await expect(ctx.page.getByTestId("executor-recovery-progress")).toHaveText(
+    "Still checking saved messages",
+  );
   await marker(ctx, session, "progress");
   await expect(activeSummary(ctx)).toHaveAttribute("data-progress", "blocked", { timeout: 10_000 });
   await marker(ctx, session, "attention");

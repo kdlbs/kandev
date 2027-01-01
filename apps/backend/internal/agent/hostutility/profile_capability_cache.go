@@ -14,6 +14,7 @@ import (
 )
 
 const (
+	profileRecentBaselineTTL         = 30 * time.Second
 	profileCapabilityCacheTTL        = 5 * time.Minute
 	profileCapabilityCacheMaxEntries = 256
 )
@@ -26,9 +27,10 @@ type profileCapabilityEntry struct {
 }
 
 type profileCapabilityCache struct {
-	mu    sync.Mutex
-	items map[string]*list.Element
-	lru   *list.List
+	recentGeneration uint64
+	mu               sync.Mutex
+	items            map[string]*list.Element
+	lru              *list.List
 }
 
 func newProfileCapabilityCache() *profileCapabilityCache {
@@ -88,6 +90,10 @@ func (c *profileCapabilityCache) setResolution(key, agentType string, resolution
 func (c *profileCapabilityCache) set(key string, entry *profileCapabilityEntry) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.setLocked(key, entry)
+}
+
+func (c *profileCapabilityCache) setLocked(key string, entry *profileCapabilityEntry) {
 	if element := c.items[key]; element != nil {
 		element.Value = profileCapabilityCacheItem{key: key, entry: entry}
 		c.lru.MoveToFront(element)
@@ -221,6 +227,7 @@ func profileHMAC(key, data []byte) string {
 func ptrProfileCapabilityResult(in ProfileCapabilityResult) *ProfileCapabilityResult { return &in }
 
 func cloneProfileCapabilityResult(in ProfileCapabilityResult) ProfileCapabilityResult {
+	in.CopilotFusionTiers = append([]string(nil), in.CopilotFusionTiers...)
 	in.Capabilities = cloneAgentCapabilities(in.Capabilities)
 	return in
 }
@@ -235,4 +242,29 @@ func cloneAgentCapabilities(in AgentCapabilities) AgentCapabilities {
 		return in
 	}
 	return out
+}
+
+func (c *profileCapabilityCache) setRecentBaseline(key, agentType string, result ProfileCapabilityResult, now time.Time, generation uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if generation != c.recentGeneration || result.Capabilities.Status != StatusOK {
+		return
+	}
+	c.setLocked(key, &profileCapabilityEntry{
+		agentType: agentType, expiresAt: now.Add(profileRecentBaselineTTL),
+		capability: ptrProfileCapabilityResult(cloneProfileCapabilityResult(result)),
+	})
+}
+
+// Refresh fences pending shared-baseline writes without retaining per-key tombstones.
+func (c *profileCapabilityCache) beginRecentBaseline(key string, refresh bool) uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if refresh {
+		c.recentGeneration++
+		if element := c.items[key]; element != nil {
+			c.remove(key, element)
+		}
+	}
+	return c.recentGeneration
 }

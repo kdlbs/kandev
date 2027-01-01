@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "ACP v2 tasks no longer stay stuck on \"Background work is running\" after a background shell finishes."
+}

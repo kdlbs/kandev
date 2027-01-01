@@ -192,3 +192,66 @@ export type SessionTodosPayload = {
   }>;
   timestamp: string;
 };
+
+export type SessionRouteEventRow = {
+  id: string;
+  execution_profile_id: string;
+  prior_execution_profile_id?: string;
+  route_generation: number;
+  reason: string;
+  created_at: string;
+};
+
+export type SessionRouteCapabilitiesPayload = {
+  models?: Array<{
+    model_id?: string;
+    modelId?: string;
+    name?: string;
+    description?: string;
+  }>;
+  current_model?: string;
+  current_model_id?: string;
+  modes?: Array<{ id: string; name: string; description?: string }>;
+  current_mode_id?: string;
+  config_options?: Array<{
+    type?: string;
+    id: string;
+    name?: string;
+    description?: string;
+    current_value?: string;
+    category?: string;
+    options?: Array<{ value: string; name: string; description?: string }>;
+  }>;
+  custom_commands?: Array<{
+    name: string;
+    description?: string;
+    input_hint?: string;
+    kind?: string;
+    action?: {
+      kind: string;
+      config_id: string;
+      value: string;
+      reset_value: string;
+    };
+  }>;
+};
+
+export type SessionRouteEventPayload = {
+  session_id: string;
+  task_id?: string;
+  route_generation: number;
+  route_state?: string;
+  execution_profile_id?: string;
+  prior_execution_profile_id?: string;
+  provider?: string;
+  model?: string;
+  reason?: string;
+  error_code?: string;
+  error_class?: string;
+  deadline?: string;
+  pending_outcome?: string;
+  downstream_action?: "created" | "resumed" | string;
+  available_actions?: string[];
+  capabilities?: SessionRouteCapabilitiesPayload;
+  timestamp?: string;
+};

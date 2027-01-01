@@ -48,7 +48,7 @@ This capability defines the missing authentication outcome, including failures b
   Unknown identity eligibility shall not default to a context-resetting restart. A current session snapshot with no native identity, or an explicit negative resume-token projection when that snapshot is unavailable, confirms that Resume is unavailable. Positive native identity or resume-token evidence takes precedence.
   Request admission alone shall not establish successful login or recovery.
 - **AC-AGENTS-SESSION-AUTHENTICATION-001.5:** Unrelated repository, MCP setup, permission, transport, cancellation, timeout, and unknown failures shall retain their classifications.
-  Receiving an advisory ACP authentication status notification shall preserve the session and produce no method-not-found diagnostic.
+  Receiving an advisory ACP authentication or quota status notification shall preserve the session and produce no method-not-found diagnostic.
   A provider authentication rejection before native session creation shall not produce MCP attachment failure evidence for that rejected session operation.
   Stale or foreign attempts shall not change the current session.
   New records, displays, copies, and diagnostic fields shall exclude secrets, private paths, and arbitrary nested provider payloads.
@@ -60,6 +60,11 @@ This capability defines the missing authentication outcome, including failures b
   It shall use the session's recorded executor name, and the executor profile name when one exists, so the Kandev host can be told apart from a container, cluster, or remote machine.
   When no name is recorded, the existing generic execution-host guidance shall remain.
   A failed startup shall leave no task-level launch reservation that rejects the next explicit retry as a concurrent launch.
+
+### REQ-AGENTS-SESSION-AUTHENTICATION-002: Keep auth status advisory
+
+- **AC-AGENTS-SESSION-AUTHENTICATION-002.1:** Task and utility clients shall ignore unsolicited status advisories silently, including before initialization. A request using that name shall still receive a protocol response.
+- **AC-AGENTS-SESSION-AUTHENTICATION-002.2:** SDK subscribers shall receive replacement snapshots with unknown states mapped to unknown and invalid accounts skipped. Kandev shall keep account details out of diagnostics, storage and UI. Typed auth failures retain recovery authority.
 
 ## Compatibility and exclusions
 

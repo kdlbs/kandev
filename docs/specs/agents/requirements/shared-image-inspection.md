@@ -28,6 +28,7 @@ independent [task contract](../../tasks/requirements/question-image-previews.md)
 - **AC-AGENTS-SHARED-IMAGE-INSPECTION-001.3:** Each opening and each change of image source while open shall start in Fit. Inspection shall use the exact already-selected source and shall not initiate an extra workspace read, open a file editor, change attachment delivery, or invoke an agent action.
 - **AC-AGENTS-SHARED-IMAGE-INSPECTION-001.4:** The modal shall contain scrolling and keep its controls reachable, lock background interaction, and dismiss through Escape, close, and outside activation. Dismissal shall restore focus to the opener when it remains available. On phones, controls shall have at least 44px touch targets, remain within safe areas, and introduce no document horizontal overflow.
 - **AC-AGENTS-SHARED-IMAGE-INSPECTION-001.5:** The existing noninteractive image branch, native file-card target replacement and disclosure behavior, and clarification image inspection and answer lifecycle shall retain their existing contracts. Image loading or decoding failure shall not prevent dismissal.
+- **AC-AGENTS-SHARED-IMAGE-INSPECTION-001.6:** Opening a shared image preview on a phone shall show a single control bar with Fit, Actual size and Close. No second toolbar or empty strip shall take space from the image. Controls shall remain reachable during inspection, rotation and image failure. Desktop layout shall remain unchanged.
 
 ## Exclusions
 
@@ -35,6 +36,10 @@ Pinch or drag zoom, arbitrary scaling, downloads, galleries, editor redesign,
 new image formats or preferences, and changes to network, authorization, or
 attachment lifecycles are outside this capability.
 
+Navigation between agent images in a conversation follows
+[agent image thumbnails](../../tasks/requirements/agent-image-thumbnails.md).
+
 ## Implementation plan
 
 - [Shared image inspection](../../../plans/shared-image-inspection/plan.md)
+- [Phone task context](../../../plans/phone-task-context/plan.md)

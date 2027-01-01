@@ -16,6 +16,8 @@ type KeyboardShortcutTooltipProps = {
   enabled?: boolean;
   /** Whether to include the shortcut keys when a description is shown */
   showShortcut?: boolean;
+  /** Shows nothing while another surface covers it, without remounting the children */
+  suppressed?: boolean;
 };
 
 /**
@@ -34,6 +36,7 @@ export function KeyboardShortcutTooltip({
   description,
   enabled = true,
   showShortcut = true,
+  suppressed = false,
 }: KeyboardShortcutTooltipProps) {
   if (!enabled || (!showShortcut && !description)) {
     return <>{children}</>;
@@ -44,18 +47,20 @@ export function KeyboardShortcutTooltip({
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent>
-        <div className="flex items-center gap-2">
-          {description && <span>{description}</span>}
-          {showShortcut && (
-            <KbdGroup>
-              {parts.map((part, index) => (
-                <Kbd key={index}>{part}</Kbd>
-              ))}
-            </KbdGroup>
-          )}
-        </div>
-      </TooltipContent>
+      {!suppressed && (
+        <TooltipContent>
+          <div className="flex items-center gap-2">
+            {description && <span>{description}</span>}
+            {showShortcut && (
+              <KbdGroup>
+                {parts.map((part, index) => (
+                  <Kbd key={index}>{part}</Kbd>
+                ))}
+              </KbdGroup>
+            )}
+          </div>
+        </TooltipContent>
+      )}
     </Tooltip>
   );
 }

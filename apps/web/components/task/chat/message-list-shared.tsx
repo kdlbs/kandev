@@ -91,6 +91,7 @@ export type MessageListProps = {
    * remain mounted while inactive and use this transition to recover missed
    * oldest-page sentinel observations. */
   isVisible?: boolean;
+  dockviewHosted?: boolean;
   /** The task-owned launch card renders the matching failure. */
   launchErrorOwned?: boolean;
   /** Stamp used to distinguish a matching last-agent-error notice. */
@@ -526,6 +527,7 @@ export function MessageListStatus({
   messagesLoading,
   isInitialLoading,
   messagesCount,
+  preparationShown = false,
   onLoadMore,
   showRecovery = false,
   sessionId = null,
@@ -540,6 +542,8 @@ export function MessageListStatus({
   messagesLoading: boolean;
   isInitialLoading: boolean;
   messagesCount: number;
+  /** Preparation progress fills the transcript before the first message. */
+  preparationShown?: boolean;
   /**
    * Explicitly load the previous page of older messages. Rendered as a button so
    * older history is always reachable even when the scroll-up IntersectionObserver
@@ -596,6 +600,7 @@ export function MessageListStatus({
       {!messagesLoading &&
         !isInitialLoading &&
         messagesCount === 0 &&
+        !preparationShown &&
         historyStatus === "ready" && (
           <div className="flex items-center justify-center py-8 text-muted-foreground">
             <span>{t("task:noMessagesYetStartTheConversation")}</span>
@@ -614,6 +619,7 @@ export const MessageItem = memo(function MessageItem({
   worktreePath,
   onOpenFile,
   isTranscriptTailGroup,
+  ownsLiveStatus,
   activeTurnId,
   streamingMessageId,
   onScrollToMessage,
@@ -626,6 +632,7 @@ export const MessageItem = memo(function MessageItem({
   worktreePath?: string;
   onOpenFile?: (path: string, repo?: string) => void;
   isTranscriptTailGroup: boolean;
+  ownsLiveStatus?: boolean;
   activeTurnId?: string | null;
   streamingMessageId?: string | null;
   onScrollToMessage: (id: string) => void;
@@ -664,6 +671,7 @@ export const MessageItem = memo(function MessageItem({
         worktreePath={worktreePath}
         onOpenFile={onOpenFile}
         isTranscriptTailGroup={isTranscriptTailGroup}
+        ownsLiveStatus={ownsLiveStatus}
         isTurnActive={isContainingTurnActive}
         streamingMessageId={streamingMessageId}
         onScrollToMessage={onScrollToMessage}

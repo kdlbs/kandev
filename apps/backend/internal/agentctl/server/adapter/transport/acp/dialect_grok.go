@@ -17,6 +17,11 @@ const (
 	configOptionCategoryThoughtLevel = "thought_level"
 )
 
+const (
+	grokSubagentToolName            = "spawn_subagent"
+	grokSubagentCompletedOutputType = "SubagentCompleted"
+)
+
 func newGrokACPDialect() acpDialect {
 	return acpDialect{
 		normalizeSessionConfig: grokNormalizeSessionConfig,
@@ -28,8 +33,73 @@ func newGrokACPDialect() acpDialect {
 		},
 		contextWindow:        grokContextWindow,
 		normalizePromptUsage: normalizeGrokPromptUsage,
+		subagentFrame:        parseGrokSubagentFrame,
+		subagentResult:       parseGrokSubagentResult,
 		mcpToolCall:          parseCursorMCPToolCall,
 	}
+}
+
+func grokMetaToolName(meta map[string]any) string {
+	if meta == nil {
+		return ""
+	}
+	switch tool := meta["x.ai/tool"].(type) {
+	case map[string]any:
+		name, _ := tool["name"].(string)
+		return name
+	case map[string]string:
+		return tool["name"]
+	default:
+		return ""
+	}
+}
+
+func parseGrokSubagentFrame(meta map[string]any, _ string, rawInput any) (subagentFrame, bool) {
+	if grokMetaToolName(meta) != grokSubagentToolName {
+		return subagentFrame{}, false
+	}
+	input, _ := rawInput.(map[string]any)
+	description, _ := input["description"].(string)
+	prompt, _ := input["prompt"].(string)
+	subagentType, _ := input["subagent_type"].(string)
+	return subagentFrame{
+		provider:     grokSubagentProvider,
+		description:  description,
+		prompt:       prompt,
+		subagentType: subagentType,
+	}, true
+}
+
+// parseGrokSubagentResult distinguishes a real foreground outcome from a
+// detached launch. Only SubagentCompleted is an outcome; every other non-nil
+// completion result leaves the child running in the background.
+func parseGrokSubagentResult(rawOutput any) (SubagentTaskResult, bool) {
+	out, ok := rawOutput.(map[string]any)
+	if !ok {
+		return SubagentTaskResult{}, false
+	}
+	outputType, _ := out["type"].(string)
+	if outputType != grokSubagentCompletedOutputType {
+		return SubagentTaskResult{IsAsync: true, Status: subagentAsyncLaunchedStatus}, true
+	}
+	output, _ := out["output"].(string)
+	childID, _ := out["subagent_id"].(string)
+	subagentType, _ := out["subagent_type"].(string)
+	result := SubagentTaskResult{
+		Status:         toolStatusCompleted,
+		AgentID:        childID,
+		ChildSessionID: childID,
+		SubagentType:   subagentType,
+		ResultText:     output,
+	}
+	if count, present := out["tool_calls"]; present {
+		result.ToolUseCount = int(asInt64(count))
+		result.ToolUseCountKnown = true
+	}
+	if duration, present := out["duration_ms"]; present {
+		result.DurationMs = asInt64(duration)
+	}
+	return result, true
 }
 
 func grokNormalizeSessionConfig(
@@ -83,7 +153,11 @@ func grokModelChangeRequest(change dialectConfigChange) (*dialectRPC, error) {
 			req.Meta = map[string]any{grokReasoningEffortMetaKey: effort}
 		}
 	}
-	return &dialectRPC{request: req, formatError: formatGrokSetModelError}, nil
+	rpc := &dialectRPC{request: req, formatError: formatGrokSetModelError}
+	if acpcompat.HasAdvertisedModelOption(change.config) {
+		rpc.advertisedID = modelConfigOptionID(change.config)
+	}
+	return rpc, nil
 }
 
 func grokConfigChangeRequest(change dialectConfigChange) (*dialectRPC, error) {
@@ -93,6 +167,9 @@ func grokConfigChangeRequest(change dialectConfigChange) (*dialectRPC, error) {
 	if change.configID != configOptionIDReasoningEffort {
 		return nil, nil
 	}
+	if acpcompat.HasAdvertisedModelOption(change.config) {
+		return grokAdvertisedEffortRequest(change), nil
+	}
 	modelID := currentModelFromConfig(change.config)
 	effort, err := acpcompat.ValidateGrokReasoningEffort(
 		toCompatModels(change.models), modelID, change.value,
@@ -101,13 +178,34 @@ func grokConfigChangeRequest(change dialectConfigChange) (*dialectRPC, error) {
 		return nil, err
 	}
 	return &dialectRPC{
-		request: acp.UnstableSetSessionModelRequest{
-			SessionId: acp.SessionId(change.sessionID),
-			ModelId:   modelID,
-			Meta:      map[string]any{grokReasoningEffortMetaKey: effort},
-		},
+		request:     grokEffortRequest(change.sessionID, modelID, effort),
 		formatError: formatGrokReasoningError,
 	}, nil
+}
+
+// grokAdvertisedEffortRequest returns nil when the session does not advertise
+// reasoning effort, leaving the agent to reject the unknown option.
+func grokAdvertisedEffortRequest(change dialectConfigChange) *dialectRPC {
+	if currentGrokEffortFromConfig(change.config) == "" {
+		return nil
+	}
+	rpc := &dialectRPC{advertisedID: change.configID, formatError: formatGrokReasoningError}
+	modelID := currentModelFromConfig(change.config)
+	effort, err := acpcompat.ValidateGrokReasoningEffort(
+		toCompatModels(change.models), modelID, change.value,
+	)
+	if err == nil {
+		rpc.request = grokEffortRequest(change.sessionID, modelID, effort)
+	}
+	return rpc
+}
+
+func grokEffortRequest(sessionID, modelID, effort string) acp.UnstableSetSessionModelRequest {
+	return acp.UnstableSetSessionModelRequest{
+		SessionId: acp.SessionId(sessionID),
+		ModelId:   modelID,
+		Meta:      map[string]any{grokReasoningEffortMetaKey: effort},
+	}
 }
 
 func grokContextWindow(
@@ -119,14 +217,51 @@ func grokContextWindow(
 	return contextWindowSample{used: sample.Used, size: sample.Size}, ok
 }
 
+// normalizeGrokPromptUsage converts Grok counts to the disjoint ledger columns.
+// The reported total decides which counts input and output already contain.
+// Without a matching total, cache belongs to input and reasoning to output.
 func normalizeGrokPromptUsage(
 	usage *streams.PromptUsage,
 	meta map[string]any,
 ) *streams.PromptUsage {
-	if usage != nil && usage.ThoughtTokens == 0 {
-		usage.ThoughtTokens = acpcompat.GrokReasoningTokens(meta)
+	if usage == nil {
+		return nil
+	}
+	reasoning := usage.ThoughtTokens
+	if reasoning == 0 {
+		reasoning = acpcompat.GrokReasoningTokens(meta)
+	}
+	cached := usage.CachedReadTokens + usage.CachedWriteTokens
+	cacheInInput, reasoningInOutput := grokIncludedCounts(usage, cached, reasoning)
+	if cacheInInput {
+		usage.InputTokens -= cached
+	}
+	usage.ThoughtTokens = reasoning
+	if reasoningInOutput {
+		usage.ThoughtTokens = 0
+		if reasoning > 0 {
+			usage.ReasoningOutputTokens = &reasoning
+		}
 	}
 	return usage
+}
+
+func grokIncludedCounts(usage *streams.PromptUsage, cached, reasoning int64) (cacheInInput, reasoningInOutput bool) {
+	cacheFits := cached <= usage.InputTokens
+	reasoningFits := usage.OutputTokensPresent && reasoning <= usage.OutputTokens
+	base := usage.InputTokens + usage.OutputTokens
+	switch usage.TotalTokens {
+	case base:
+		return cacheFits, reasoningFits
+	case base + reasoning:
+		return cacheFits, false
+	case base + cached:
+		return false, reasoningFits
+	case base + cached + reasoning:
+		return false, false
+	default:
+		return cacheFits, reasoningFits
+	}
 }
 
 func toCompatModels(models []modelInfo) []acpcompat.Model {
@@ -156,7 +291,7 @@ func currentGrokEffortFromConfig(config []streams.ConfigOption) string {
 }
 
 func formatGrokReasoningError(err error) error {
-	return fmt.Errorf("set grok reasoning effort via session/set_model failed: %w", err)
+	return fmt.Errorf("set grok reasoning effort failed: %w", err)
 }
 
 func formatGrokSetModelError(err error) error {
@@ -172,9 +307,9 @@ func formatGrokSetModelError(err error) error {
 			}
 			return fmt.Errorf("%s [MODEL_SWITCH_INCOMPATIBLE_AGENT]: %w", message, err)
 		}
-		return fmt.Errorf("set grok model via session/set_model failed: %s: %w", reqErr.Message, err)
+		return fmt.Errorf("set grok model failed: %s: %w", reqErr.Message, err)
 	}
-	return fmt.Errorf("set grok model via session/set_model failed: %w", err)
+	return fmt.Errorf("set grok model failed: %w", err)
 }
 
 func isGrokIncompatibleAgentSwitchError(err error) bool {

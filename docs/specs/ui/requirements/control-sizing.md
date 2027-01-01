@@ -59,9 +59,9 @@ without reducing touch usability.
   toolbar and list-header buttons shall have a 36px visible face within a
   non-overlapping target of at least 44px in each dimension. One line of
   actions shall occupy 44px including the target, with no extra vertical
-  padding around the group. Editable fields and their attached controls,
-  navigation rows, floating creation buttons and dialog footers retain their
-  existing dimensions.
+  padding around the group. Floating buttons and calendar days retain their
+  existing dimensions. Other shared controls follow
+  AC-UI-CONTROL-SIZING-001.15.
 - **AC-UI-CONTROL-SIZING-001.12:** At phone widths from 320px, the Automations
   list shall expose New Automation and a visible secondary menu trigger on
   one line at default English text size. Export and Import YAML shall remain
@@ -77,6 +77,13 @@ without reducing touch usability.
   line when their targets fit without decorative spacing. Office Tasks list
   view shall expose List, Board, Nesting, Filter, Sort and Group by together
   without clipping or horizontal scrolling.
+- **AC-UI-CONTROL-SIZING-001.15:** In touch context, and on a desktop with an
+  additional coarse pointer, shared standard buttons, single-line fields,
+  select triggers and input groups shall paint a 32px face centered in a
+  target of at least 44px at the standard root size. Standalone icon actions
+  shall paint a 32px square. Background, outline, focus, invalid and unsaved
+  states shall follow the face. A tap in the transparent part of the target
+  shall activate the same control. Content that wraps shall enlarge the face.
 
 ## Compatibility
 
@@ -87,7 +94,7 @@ its explicit exception. The sidebar New Task row follows the
 Its compact Quick Chat and Terminal icon controls use 24px on fine-pointer desktop.
 The simple New Task style and its labelled quick-action bar use ordinary 28px
 controls. The old compact creation style retains its 36px navigation-row geometry.
-Phone and coarse-pointer controls retain the 44px minimum.
+Phone and coarse-pointer controls retain the 44px minimum target.
 
 The settings typography contract remains authoritative for text roles.
 This requirement adds the shared height contract for its controls.

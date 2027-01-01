@@ -21,9 +21,6 @@ var (
 	// ErrSessionShutdownUnconfirmed reports that shutdown could not be proven
 	// complete and the session must remain available for a fresh retry.
 	ErrSessionShutdownUnconfirmed = errors.New("session shutdown unconfirmed")
-	// ErrSessionDeleteIneligible reports that the session state cannot be
-	// deleted until it is stopped.
-	ErrSessionDeleteIneligible = errors.New("session cannot be deleted in its current state")
 	// ErrSessionTargetChanged reports that the captured queue/execution
 	// identity no longer belongs to the current session row.
 	ErrSessionTargetChanged = errors.New("session target changed")
@@ -44,6 +41,15 @@ type sessionAdmissionState struct {
 	deletionToken uint64
 	launchRefs    int
 	stopRefs      int
+	// drained is closed when a claimed deletion has no launch or stop left.
+	drained chan struct{}
+}
+
+func (state *sessionAdmissionState) signalDrainedLocked() {
+	if state.drained != nil && state.launchRefs == 0 && state.stopRefs == 0 {
+		close(state.drained)
+		state.drained = nil
+	}
 }
 
 type sessionAdmissionRegistry struct {
@@ -92,17 +98,48 @@ func (r *sessionAdmissionRegistry) beginStop(sessionID string) (func(), error) {
 		r.mu.Unlock()
 		return nil, fmt.Errorf("%w: session %s stop is already in progress", ErrSessionOperationBusy, sessionID)
 	}
-	state.stopRefs++
+	release := r.retainStopLocked(sessionID, state)
 	r.mu.Unlock()
+	return release, nil
+}
+
+// retainDeletionStop keeps a detached stop visible to later operations after
+// the deletion that started it gives up waiting.
+func (r *sessionAdmissionRegistry) retainDeletionStop(sessionID string) func() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.retainStopLocked(sessionID, r.stateLocked(sessionID))
+}
+
+func (r *sessionAdmissionRegistry) retainStopLocked(sessionID string, state *sessionAdmissionState) func() {
+	state.stopRefs++
 	var once sync.Once
 	return func() {
 		once.Do(func() {
 			r.mu.Lock()
 			state.stopRefs--
+			state.signalDrainedLocked()
 			r.cleanupLocked(sessionID, state)
 			r.mu.Unlock()
 		})
-	}, nil
+	}
+}
+
+// deletionDrain returns a channel closed once no launch or stop is admitted,
+// and whether a launch is still active.
+func (r *sessionAdmissionRegistry) deletionDrain(sessionID string) (<-chan struct{}, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	state, ok := r.states[sessionID]
+	if !ok || (state.launchRefs == 0 && state.stopRefs == 0) {
+		drained := make(chan struct{})
+		close(drained)
+		return drained, false
+	}
+	if state.drained == nil {
+		state.drained = make(chan struct{})
+	}
+	return state.drained, state.launchRefs > 0 && state.stopRefs == 0
 }
 
 func (r *sessionAdmissionRegistry) addLaunch(sessionID string) (func(), error) {
@@ -122,12 +159,15 @@ func (r *sessionAdmissionRegistry) addLaunch(sessionID string) (func(), error) {
 		once.Do(func() {
 			r.mu.Lock()
 			state.launchRefs--
+			state.signalDrainedLocked()
 			r.cleanupLocked(sessionID, state)
 			r.mu.Unlock()
 		})
 	}, nil
 }
 
+// claimDeletion refuses new launches at once. Launches and stops admitted
+// earlier keep running until the owner drains them.
 func (r *sessionAdmissionRegistry) claimDeletion(sessionID string) (func(), uint64, error) {
 	if sessionID == "" {
 		return func() {}, 0, nil
@@ -137,10 +177,6 @@ func (r *sessionAdmissionRegistry) claimDeletion(sessionID string) (func(), uint
 	if state.deleting {
 		r.mu.Unlock()
 		return nil, 0, fmt.Errorf("%w: session %s deletion is already in progress", ErrSessionOperationBusy, sessionID)
-	}
-	if state.launchRefs > 0 || state.stopRefs > 0 {
-		r.mu.Unlock()
-		return nil, 0, fmt.Errorf("%w: session %s has an admitted operation", ErrSessionOperationBusy, sessionID)
 	}
 	r.nextToken++
 	token := r.nextToken
@@ -365,6 +401,7 @@ func (s *Service) StopSessionAndWaitWithIdentity(
 	if err := s.validateExpectedStopIdentity(operationCtx, sessionID, expected); err != nil {
 		return err
 	}
+	s.cancelStartupRound(sessionID, "")
 	s.logger.Info("stopping session execution",
 		zap.String("session_id", sessionID),
 		zap.String("reason", reason),
@@ -582,17 +619,6 @@ func (s *Service) resolveDeletionExecutionTarget(
 	return "", nil
 }
 
-func expectedExecutionIdentityChanged(expected *SessionShutdownIdentity, targetExecutionID string) bool {
-	if expected == nil || expected.AgentExecutionID == nil {
-		return false
-	}
-	target := strings.TrimSpace(targetExecutionID)
-	if target == "" {
-		return false
-	}
-	return strings.TrimSpace(*expected.AgentExecutionID) != target
-}
-
 // quiesceSessionExecutionBeforeDeletion stops the captured execution before a
 // session row is removed. It reconciles the in-memory registry with the
 // persisted inventory already read by DeleteSession and fails closed on
@@ -603,7 +629,6 @@ func (s *Service) quiesceSessionExecutionBeforeDeletion(
 	session *models.TaskSession,
 	running *models.ExecutorRunning,
 	claimToken uint64,
-	expected *SessionShutdownIdentity,
 ) error {
 	if session == nil {
 		return fmt.Errorf("%w: session is missing before deletion", ErrSessionOperationBusy)
@@ -622,9 +647,6 @@ func (s *Service) quiesceSessionExecutionBeforeDeletion(
 	targetExecutionID, err := s.resolveDeletionExecutionTarget(ctx, sessionID, running)
 	if err != nil {
 		return err
-	}
-	if expectedExecutionIdentityChanged(expected, targetExecutionID) {
-		return fmt.Errorf("%w: session %s resolved execution changed", ErrSessionTargetChanged, sessionID)
 	}
 	if targetExecutionID == "" {
 		return nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/task/models"
@@ -27,6 +28,10 @@ func (sm *StreamManager) projectReceivedDeliveryEvent(ctx context.Context, execu
 	event.DeliveryHarnessGeneration = uint64(retained.HarnessGeneration)
 	event.DeliverySequence = uint64(retained.Sequence)
 	event.DeliverySubmissionID = retained.SubmissionID
+	if retained.EventTime.IsZero() {
+		retained.EventTime = recoveredDeliveryEventTime(retained.ReceivedAt, time.Now().UTC())
+	}
+	event.EventTime = retained.EventTime
 	if canonicalAgentDeliveryEvent(event) {
 		if _, supported := delivery.(canonicalAgentDeliveryProjector); !supported {
 			return ErrDeliveryRecoveryBlocked

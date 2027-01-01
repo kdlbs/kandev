@@ -6,18 +6,21 @@ export type ConfigurableShortcutId =
   | "FILE_SEARCH"
   | "CONTENT_SEARCH"
   | "QUICK_CHAT"
+  | "QUICK_TERMINAL"
   | "BOTTOM_TERMINAL"
   | "TOGGLE_SIDEBAR"
   | "COMMAND_PANEL"
   | "NEW_TASK"
   | "FOCUS_INPUT"
   | "FOCUS_PASSTHROUGH_INPUT"
+  | "SEND_NOW"
   | "TOGGLE_PLAN_MODE"
   | "TASK_SWITCHER"
   | "TASK_SWITCHER_REVERSE"
   | "REVERSE_SEARCH"
   | "OPEN_TASK_PR"
-  | "WORKSPACE_PICKER";
+  | "WORKSPACE_PICKER"
+  | "TASK_MANAGER";
 
 export type StoredShortcutOverrides = Record<
   string,
@@ -50,6 +53,7 @@ export const CONFIGURABLE_SHORTCUTS: Record<
     default: SHORTCUTS.CONTENT_SEARCH,
   },
   QUICK_CHAT: { labelKey: "settings:shortcutQuickChat", default: SHORTCUTS.QUICK_CHAT },
+  QUICK_TERMINAL: { labelKey: "settings:shortcutQuickTerminal", default: UNBOUND_SHORTCUT },
   BOTTOM_TERMINAL: {
     labelKey: "settings:shortcutBottomTerminal",
     default: SHORTCUTS.BOTTOM_TERMINAL,
@@ -62,6 +66,7 @@ export const CONFIGURABLE_SHORTCUTS: Record<
     labelKey: "settings:shortcutFocusCliChatInput",
     default: SHORTCUTS.FOCUS_PASSTHROUGH_INPUT,
   },
+  SEND_NOW: { labelKey: "settings:shortcutSendNow", default: SHORTCUTS.SEND_NOW },
   TOGGLE_PLAN_MODE: {
     labelKey: "settings:shortcutTogglePlanMode",
     default: SHORTCUTS.TOGGLE_PLAN_MODE,
@@ -86,6 +91,10 @@ export const CONFIGURABLE_SHORTCUTS: Record<
     labelKey: "settings:shortcutOpenWorkspacePicker",
     default: SHORTCUTS.WORKSPACE_PICKER,
   },
+  TASK_MANAGER: {
+    labelKey: "settings:shortcutTaskManager",
+    default: SHORTCUTS.TASK_MANAGER,
+  },
 };
 
 export function validActionShortcut(shortcut: KeyboardShortcut) {
@@ -98,17 +107,29 @@ export function validActionShortcut(shortcut: KeyboardShortcut) {
   );
 }
 
+export function validSendNowShortcut(shortcut: KeyboardShortcut) {
+  if (typeof shortcut.key !== "string" || shortcut.key.length === 0) return false;
+  const mods = shortcut.modifiers;
+  const hasCommandModifier = Boolean(mods && (mods.ctrlOrCmd || mods.cmd || mods.ctrl));
+  // Alt can produce printable text on some layouts, so it only protects named keys.
+  const hasSafeAltShortcut = Boolean(mods?.alt && Array.from(shortcut.key).length !== 1);
+  return hasCommandModifier || hasSafeAltShortcut;
+}
+
 export function getShortcut(
   id: ConfigurableShortcutId,
   overrides?: StoredShortcutOverrides,
 ): KeyboardShortcut {
   const override = overrides?.[id];
   if (
-    id === "PALETTE_TASK_ACTIONS" &&
+    (id === "PALETTE_TASK_ACTIONS" || id === "QUICK_TERMINAL") &&
     override &&
     !validActionShortcut(override as KeyboardShortcut)
   )
     return UNBOUND_SHORTCUT;
+  if (id === "SEND_NOW" && override && !validSendNowShortcut(override as KeyboardShortcut)) {
+    return UNBOUND_SHORTCUT;
+  }
   if (override) return override as KeyboardShortcut;
   return CONFIGURABLE_SHORTCUTS[id].default;
 }

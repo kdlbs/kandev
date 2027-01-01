@@ -1,7 +1,13 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
-import { IconChevronLeft, IconChevronRight, IconRobot } from "@tabler/icons-react";
+import {
+  IconArrowBackUp,
+  IconChevronLeft,
+  IconChevronRight,
+  IconFlag,
+  IconRobot,
+} from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import {
   Command,
@@ -23,7 +29,10 @@ import {
   normalizeWorkflowProfileSessionEndPolicy,
   normalizeWorkflowProfileSessionStartPolicy,
 } from "@/lib/types/http";
-import { useHealthyAgentProfiles } from "@/hooks/domains/settings/use-healthy-agent-profiles";
+import { cn } from "@/lib/utils";
+import type { useHealthyAgentProfiles } from "@/hooks/domains/settings/use-healthy-agent-profiles";
+import { hasNoAgentSetup, profileLabel } from "./workflow-step-agent-label";
+import { agentRules } from "./workflow-step-agent-rules-shared";
 
 type StartOption = {
   value: WorkflowProfileSessionStartPolicy;
@@ -70,7 +79,8 @@ const END_OPTIONS: EndOption[] = [
 ];
 
 const PROFILE_SESSION_LIFECYCLE_KEY = "workflows:profileSessionLifecycle";
-const NO_PROFILE_OVERRIDE_KEY = "workflows:noProfileOverride";
+const CHOICE_CLASS = "min-h-11 cursor-pointer";
+const CHOICE_ICON_CLASS = "size-4 shrink-0 text-muted-foreground";
 
 export type SelectorView = "profiles" | "session";
 
@@ -78,6 +88,8 @@ export type WorkflowSessionSelectorSurfaceProps = {
   step: WorkflowStep;
   steps: WorkflowStep[];
   profiles: ReturnType<typeof useHealthyAgentProfiles>;
+  /** The profile that the workflow gives to steps without their own. */
+  defaultAgentProfileId?: string;
   readOnly: boolean;
   profileSelectionDisabled: boolean;
   view: SelectorView;
@@ -98,80 +110,111 @@ function endOption(value: unknown) {
   return END_OPTIONS.find((option) => option.value === normalized) ?? END_OPTIONS[0];
 }
 
-export function lifecycleSummary(step: WorkflowStep, translate: (key: string) => string): string {
+function ChoiceText({
+  title,
+  description,
+  tag,
+}: {
+  title: string;
+  description?: string;
+  tag?: string;
+}) {
   return (
-    translate(startOption(step.profile_session_start_policy).shortLabelKey) +
-    " · " +
-    translate(endOption(step.profile_session_end_policy).shortLabelKey)
+    <span className="min-w-0 flex-1">
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="truncate">{title}</span>
+        {tag && (
+          <span className="shrink-0 rounded-full border border-primary/40 px-1.5 text-[11px] leading-4 text-primary">
+            {tag}
+          </span>
+        )}
+      </span>
+      {description && (
+        <span className="block whitespace-normal text-xs text-muted-foreground">{description}</span>
+      )}
+    </span>
   );
 }
 
-function WorkflowSessionTargetGroup({
+/** Earlier steps that hold their own conversation, nearest first. */
+function conversationSources(step: WorkflowStep, steps: WorkflowStep[]): WorkflowStep[] {
+  const target = step.session_target;
+  return steps
+    .filter(
+      (candidate) =>
+        candidate.id !== step.id &&
+        candidate.position < step.position &&
+        !candidate.session_target &&
+        (!hasNoAgentSetup(candidate) ||
+          (target?.kind === "step" && target.step_id === candidate.id)),
+    )
+    .sort((left, right) => right.position - left.position);
+}
+
+function ConversationGroup({
   step,
   steps,
   profiles,
+  defaultAgentProfileId,
   targetsDisabled,
   onSelectTarget,
-}: Pick<WorkflowSessionSelectorSurfaceProps, "step" | "steps" | "profiles" | "onSelectTarget"> & {
+}: Pick<
+  WorkflowSessionSelectorSurfaceProps,
+  "step" | "steps" | "profiles" | "defaultAgentProfileId" | "onSelectTarget"
+> & {
   targetsDisabled: boolean;
 }) {
   const { t } = useTranslation();
-  const earlierProfileSteps = steps.filter(
-    (candidate) =>
-      candidate.id !== step.id &&
-      candidate.position < step.position &&
-      !!candidate.agent_profile_id &&
-      !candidate.session_target,
-  );
   const selectedTarget = step.session_target;
+  const previous = steps
+    .filter((candidate) => candidate.position < step.position)
+    .sort((left, right) => right.position - left.position)[0];
+  const sourceDescription = (source: WorkflowStep) => {
+    if (agentRules(source).length > 0) return t("workflows:continueStepDescription");
+    const profileId = source.agent_profile_id || defaultAgentProfileId;
+    if (!profileId) return t("workflows:continueStepDescription");
+    return profileLabel(profileId, profiles) ?? t("workflows:profileUnavailable");
+  };
 
   return (
-    <CommandGroup heading={t("workflows:workflowSessions")}>
-      <CommandItem
-        value={"initial " + t("workflows:initialAgentSession")}
-        disabled={targetsDisabled}
-        aria-selected={selectedTarget?.kind === "initial"}
-        data-checked={selectedTarget?.kind === "initial"}
-        data-testid={step.id + "-session-target-initial"}
-        onSelect={() => onSelectTarget({ kind: "initial" })}
-        className="min-h-11 cursor-pointer"
-      >
-        <IconRobot className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="min-w-0 truncate">
-          <span className="block truncate">{t("workflows:initialAgentSession")}</span>
-          <span className="block truncate text-xs text-muted-foreground">
-            {t("workflows:initialAgentSessionDescription")}
-          </span>
-        </span>
-      </CommandItem>
-      {earlierProfileSteps.map((source) => {
-        const profile = profiles.find((candidate) => candidate.id === source.agent_profile_id);
+    <CommandGroup heading={t("workflows:continueConversation")}>
+      {conversationSources(step, steps).map((source) => {
         const selected = selectedTarget?.kind === "step" && selectedTarget.step_id === source.id;
         return (
           <CommandItem
             key={source.id}
-            value={source.name + " " + (profile?.label ?? source.agent_profile_id)}
+            value={`${source.id} ${source.name} ${sourceDescription(source)}`}
             disabled={targetsDisabled}
             aria-selected={selected}
             data-checked={selected}
             data-testid={step.id + "-session-target-step-" + source.id}
             onSelect={() => onSelectTarget({ kind: "step", step_id: source.id })}
-            className="min-h-11 cursor-pointer"
+            className={CHOICE_CLASS}
           >
-            {profile ? (
-              <AgentLogo agentName={profile.agent_name} className="shrink-0" />
-            ) : (
-              <IconRobot className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            )}
-            <span className="truncate">
-              {t("workflows:sessionTargetStepLabel", {
-                stepName: source.name,
-                profileName: profile?.label ?? t("workflows:profileUnavailable"),
-              })}
-            </span>
+            <IconArrowBackUp className={CHOICE_ICON_CLASS} aria-hidden="true" />
+            <ChoiceText
+              title={source.name}
+              description={sourceDescription(source)}
+              tag={source.id === previous?.id ? t("workflows:previousStepTag") : undefined}
+            />
           </CommandItem>
         );
       })}
+      <CommandItem
+        value={"initial " + t("workflows:firstConversation")}
+        disabled={targetsDisabled}
+        aria-selected={selectedTarget?.kind === "initial"}
+        data-checked={selectedTarget?.kind === "initial"}
+        data-testid={step.id + "-session-target-initial"}
+        onSelect={() => onSelectTarget({ kind: "initial" })}
+        className={CHOICE_CLASS}
+      >
+        <IconFlag className={CHOICE_ICON_CLASS} aria-hidden="true" />
+        <ChoiceText
+          title={t("workflows:firstConversation")}
+          description={t("workflows:firstConversationDescription")}
+        />
+      </CommandItem>
     </CommandGroup>
   );
 }
@@ -179,90 +222,122 @@ function WorkflowSessionTargetGroup({
 function AgentProfileGroup({
   step,
   profiles,
+  defaultAgentProfileId,
   readOnly,
   onSelect,
-}: Pick<WorkflowSessionSelectorSurfaceProps, "step" | "profiles" | "readOnly"> & {
+}: Pick<
+  WorkflowSessionSelectorSurfaceProps,
+  "step" | "profiles" | "defaultAgentProfileId" | "readOnly"
+> & {
   onSelect: (profileId: string) => void;
 }) {
   const { t } = useTranslation();
-  const selectedTarget = step.session_target;
+  const usesDefault = !step.agent_profile_id && !step.session_target;
+  const defaultDescription = defaultAgentProfileId
+    ? t("workflows:defaultAgentWorkflowDescription", {
+        profile: profileLabel(defaultAgentProfileId, profiles) ?? t("workflows:profileUnavailable"),
+      })
+    : t("workflows:defaultAgentCurrentDescription");
   return (
-    <CommandGroup heading={t("workflows:agentProfiles")}>
+    <CommandGroup heading={t("workflows:useAnAgent")}>
       <CommandItem
-        value={"none " + t(NO_PROFILE_OVERRIDE_KEY)}
+        value={"none " + t("workflows:defaultAgent")}
         disabled={readOnly}
-        aria-selected={!step.agent_profile_id && !selectedTarget}
-        data-checked={!step.agent_profile_id && !selectedTarget}
+        aria-selected={usesDefault}
+        data-checked={usesDefault}
         data-testid={step.id + "-profile-option-none"}
         onSelect={() => onSelect("")}
-        className="min-h-11 cursor-pointer"
+        className={CHOICE_CLASS}
       >
-        <IconRobot className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="truncate">{t(NO_PROFILE_OVERRIDE_KEY)}</span>
+        <IconRobot className={CHOICE_ICON_CLASS} aria-hidden="true" />
+        <ChoiceText title={t("workflows:defaultAgent")} description={defaultDescription} />
       </CommandItem>
-      {profiles.map((profile) => (
-        <CommandItem
-          key={profile.id}
-          value={profile.id + " " + profile.label}
-          disabled={readOnly}
-          aria-selected={!selectedTarget && step.agent_profile_id === profile.id}
-          data-checked={!selectedTarget && step.agent_profile_id === profile.id}
-          data-testid={step.id + "-profile-option-" + profile.id}
-          onSelect={() => onSelect(profile.id)}
-          className="min-h-11 cursor-pointer"
-        >
-          <AgentLogo agentName={profile.agent_name} className="shrink-0" />
-          <span className="truncate">{profile.label}</span>
-        </CommandItem>
-      ))}
+      {profiles.map((profile) => {
+        const selected = !step.session_target && step.agent_profile_id === profile.id;
+        return (
+          <CommandItem
+            key={profile.id}
+            value={profile.id + " " + profile.label}
+            disabled={readOnly}
+            aria-selected={selected}
+            data-checked={selected}
+            data-testid={step.id + "-profile-option-" + profile.id}
+            onSelect={() => onSelect(profile.id)}
+            className={CHOICE_CLASS}
+          >
+            <AgentLogo agentName={profile.agent_name} className="shrink-0" />
+            <ChoiceText title={profile.label} />
+          </CommandItem>
+        );
+      })}
     </CommandGroup>
   );
 }
+
+type ProfileOptionListProps = Pick<
+  WorkflowSessionSelectorSurfaceProps,
+  | "step"
+  | "steps"
+  | "profiles"
+  | "defaultAgentProfileId"
+  | "readOnly"
+  | "profileSelectionDisabled"
+  | "onSelectTarget"
+  | "onSelectProfile"
+> & { autoFocusSearch: boolean; listClassName: string };
 
 function ProfileOptionList({
   step,
   steps,
   profiles,
+  defaultAgentProfileId,
   readOnly,
   profileSelectionDisabled,
   onSelectTarget,
   onSelectProfile,
-}: Pick<
-  WorkflowSessionSelectorSurfaceProps,
-  | "step"
-  | "steps"
-  | "profiles"
-  | "readOnly"
-  | "profileSelectionDisabled"
-  | "onSelectTarget"
-  | "onSelectProfile"
->) {
+  autoFocusSearch,
+  listClassName,
+}: ProfileOptionListProps) {
   const { t } = useTranslation();
+  const hasRules = agentRules(step).length > 0;
   return (
     <Command shouldFilter>
       <CommandInput
-        autoFocus
-        placeholder={t("agents:searchDynamicCandidates")}
-        aria-label={t("agents:searchDynamicCandidates")}
+        autoFocus={autoFocusSearch}
+        placeholder={t("workflows:searchStepsAndAgents")}
+        aria-label={t("workflows:searchStepsAndAgents")}
       />
       <CommandList
-        className="max-h-none !overflow-visible overscroll-contain"
+        className={cn("overscroll-contain", listClassName)}
         onWheel={(event) => event.stopPropagation()}
       >
-        <CommandEmpty>{t("agents:profileNotFound")}</CommandEmpty>
-        <WorkflowSessionTargetGroup
-          step={step}
-          steps={steps}
-          profiles={profiles}
-          targetsDisabled={profileSelectionDisabled}
-          onSelectTarget={onSelectTarget}
-        />
+        <CommandEmpty>{t("workflows:noStepsOrAgentsFound")}</CommandEmpty>
+        {/* A step cannot have both rules and a conversation, so keep only a saved conversation. */}
+        {(!hasRules || step.session_target) && (
+          <ConversationGroup
+            step={step}
+            steps={steps}
+            profiles={profiles}
+            defaultAgentProfileId={defaultAgentProfileId}
+            targetsDisabled={profileSelectionDisabled || hasRules}
+            onSelectTarget={onSelectTarget}
+          />
+        )}
         <AgentProfileGroup
           step={step}
           profiles={profiles}
+          defaultAgentProfileId={defaultAgentProfileId}
           readOnly={readOnly || profileSelectionDisabled}
           onSelect={onSelectProfile}
         />
+        {hasRules && (
+          <p
+            className="px-3 pb-2 pt-1 text-xs text-muted-foreground"
+            data-testid={step.id + "-session-targets-off"}
+          >
+            {t("workflows:agentRulesBlockSession")}
+          </p>
+        )}
       </CommandList>
     </Command>
   );
@@ -344,17 +419,25 @@ function LifecycleNavigation({
   return (
     <button
       type="button"
-      className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md border border-border/70 px-3 py-2 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+      className="flex min-h-11 w-full cursor-pointer items-center gap-3 border-t border-border bg-popover px-3 py-2 text-left text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       data-testid={step.id + "-profile-session-lifecycle-select"}
       onClick={onOpen}
     >
-      <span className="min-w-0 flex-1">
-        <span className="block text-xs font-medium text-muted-foreground">
-          {t(PROFILE_SESSION_LIFECYCLE_KEY)}
+      <span className="flex min-w-0 flex-1 flex-wrap gap-x-3 gap-y-0.5 text-muted-foreground">
+        <span>
+          {t("workflows:lifecycleWhenEntering")}{" "}
+          <span className="text-foreground">
+            {t(startOption(step.profile_session_start_policy).shortLabelKey)}
+          </span>
         </span>
-        <span className="block truncate font-medium">{lifecycleSummary(step, t)}</span>
+        <span>
+          {t("workflows:lifecycleWhenLeaving")}{" "}
+          <span className="text-foreground">
+            {t(endOption(step.profile_session_end_policy).shortLabelKey)}
+          </span>
+        </span>
       </span>
-      <IconChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <IconChevronRight className={CHOICE_ICON_CLASS} aria-hidden="true" />
     </button>
   );
 }
@@ -363,6 +446,7 @@ export function SelectorSurface({
   step,
   steps,
   profiles,
+  defaultAgentProfileId,
   readOnly,
   profileSelectionDisabled,
   view,
@@ -407,20 +491,19 @@ export function SelectorSurface({
 
   return (
     <div className="min-w-0">
-      <div className="border-t border-border p-2">
-        <LifecycleNavigation step={step} onOpen={() => setView("session")} />
-      </div>
-      <div className="max-h-[min(70vh,32rem,calc(var(--radix-popover-content-available-height)-4rem))] overflow-y-auto overscroll-contain">
-        <ProfileOptionList
-          step={step}
-          steps={steps}
-          profiles={profiles}
-          readOnly={readOnly}
-          profileSelectionDisabled={profileSelectionDisabled}
-          onSelectTarget={onSelectTarget}
-          onSelectProfile={onSelectProfile}
-        />
-      </div>
+      <ProfileOptionList
+        step={step}
+        steps={steps}
+        profiles={profiles}
+        defaultAgentProfileId={defaultAgentProfileId}
+        readOnly={readOnly}
+        profileSelectionDisabled={profileSelectionDisabled}
+        onSelectTarget={onSelectTarget}
+        onSelectProfile={onSelectProfile}
+        autoFocusSearch
+        listClassName="max-h-[min(60vh,26rem,calc(var(--radix-popover-content-available-height)-6.5rem))]"
+      />
+      <LifecycleNavigation step={step} onOpen={() => setView("session")} />
     </div>
   );
 }
@@ -429,6 +512,7 @@ export function MobileSelectorSurface({
   step,
   steps,
   profiles,
+  defaultAgentProfileId,
   readOnly,
   profileSelectionDisabled,
   view,
@@ -480,20 +564,20 @@ export function MobileSelectorSurface({
       title={t("workflows:agentProfile")}
       description={t("workflows:sessionTargetAndProfileDescription")}
       contentTestId={step.id + "-profile-picker-content"}
-      fixedContent={
-        <div className="border-b border-border p-2">
-          <LifecycleNavigation step={step} onOpen={() => setView("session")} />
-        </div>
-      }
+      bodyClassName="pb-2"
+      fixedFooter={<LifecycleNavigation step={step} onOpen={() => setView("session")} />}
     >
       <ProfileOptionList
         step={step}
         steps={steps}
         profiles={profiles}
+        defaultAgentProfileId={defaultAgentProfileId}
         readOnly={readOnly}
         profileSelectionDisabled={profileSelectionDisabled}
         onSelectTarget={onSelectTarget}
         onSelectProfile={onSelectProfile}
+        autoFocusSearch={false}
+        listClassName="max-h-none overflow-visible"
       />
     </MobilePickerSheet>
   );

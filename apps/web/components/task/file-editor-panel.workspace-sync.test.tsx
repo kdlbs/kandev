@@ -20,6 +20,7 @@ import {
   selectSession,
   transport,
 } from "@/hooks/file-editors-sync.test-helpers";
+import { WebSocketRequestError } from "@/lib/ws/request-error";
 import { FileEditorPanel } from "./file-editor-panel";
 
 const EDITOR_CONTEXT = "code-editor";
@@ -129,6 +130,21 @@ describe("real activation lifetime @covers AC-UI-FILE-EDITOR-MUTATION-001.8", ()
     expect(panel.panel.setTitle).not.toHaveBeenCalled();
   });
 
+  it("drops a too-large refusal that arrives after the panel is gone", async () => {
+    const panel = mountPanel(false, false, false, { loaded: false });
+    panel.hide();
+    await act(async () => {
+      wire.requests[0].reject(
+        new WebSocketRequestError("too large", "BAD_REQUEST", {
+          reason: "file_too_large",
+          size: 1,
+        }),
+      );
+      await wire.requests[0].promise.catch(() => undefined);
+    });
+    expect(buffer()).toBeUndefined();
+  });
+
   it("cannot admit a captured retired callback after disposal", async () => {
     const panel = mountPanel();
     const callback = [...panel.listeners][0];
@@ -231,4 +247,29 @@ it("uses the latest Markdown default when an initial load completes without anot
   await wire.reply(0, "# README");
   await waitFor(() => expect(buffer("README.md").renderedPreview).toBe(false));
   expect(wire.requests).toHaveLength(1);
+});
+
+it("shows the too-large screen, then opens the file once it is small enough", async () => {
+  const panel = mountPanel(false, false, false, { path: "app.log", loaded: false });
+  await act(async () => {
+    wire.requests[0].reject(
+      new WebSocketRequestError("any wording", "VALIDATION_ERROR", {
+        reason: "file_too_large",
+        size: 11_534_336,
+      }),
+    );
+  });
+  expect(await screen.findByText("This file is too large to open")).toBeTruthy();
+  expect(screen.getByText("11.0 MB")).toBeTruthy();
+
+  panel.activate();
+  await wire.reply(1, "rotated log");
+  await waitFor(() => expect(screen.queryByTestId("file-too-large")).toBeNull());
+  expect(
+    useDockviewStore.getState().openFiles.get(buildRepoScopedItemId("app.log", REPO)),
+  ).toMatchObject({
+    content: "rotated log",
+    originalHash: expectedHash("rotated log"),
+    tooLarge: undefined,
+  });
 });

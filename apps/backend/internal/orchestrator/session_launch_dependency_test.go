@@ -10,6 +10,7 @@ import (
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/task/models"
 	taskservice "github.com/kandev/kandev/internal/task/service"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
@@ -20,6 +21,10 @@ type launchDependencyReader struct {
 
 func (r *launchDependencyReader) DependencyGate(context.Context, string) (bool, string, error) {
 	return r.blocked, "pending", r.err
+}
+
+func (r *launchDependencyReader) ListBlockedPullCandidates(context.Context, *wfmodels.WorkflowStep) ([]string, error) {
+	return nil, nil
 }
 
 func (r *launchDependencyReader) ListDependentTaskIDs(context.Context, string) ([]string, error) {

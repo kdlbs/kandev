@@ -59,13 +59,14 @@ func (s *Service) SetSessionPromptChecker(check func(ctx context.Context, sessio
 }
 
 // authorizeTaskPrompt is the task-keyed sibling of authorizeSessionPrompt, for
-// entry points that name a task rather than a session. Same fallback rule.
-func (s *Service) authorizeTaskPrompt(ctx context.Context, taskID string) error {
+// entry points that name a task. sessionID is empty when no session is known.
+// Same fallback rule.
+func (s *Service) authorizeTaskPrompt(ctx context.Context, taskID, sessionID string) error {
 	if taskID == "" {
 		return nil
 	}
 	if s.taskPromptCheck != nil {
-		return s.taskPromptCheck(ctx, taskID)
+		return s.taskPromptCheck(ctx, taskID, sessionID)
 	}
 	if s.taskAccessCheck == nil {
 		return nil
@@ -74,7 +75,7 @@ func (s *Service) authorizeTaskPrompt(ctx context.Context, taskID string) error 
 }
 
 // SetTaskPromptChecker installs the task-keyed session.prompt boundary.
-func (s *Service) SetTaskPromptChecker(check func(ctx context.Context, taskID string) error) {
+func (s *Service) SetTaskPromptChecker(check func(ctx context.Context, taskID, sessionID string) error) {
 	s.taskPromptCheck = check
 }
 
@@ -85,7 +86,7 @@ func (s *Service) authorizeTaskSessionPromptPair(ctx context.Context, taskID, se
 	if err := s.authorizeSessionPrompt(ctx, sessionID); err != nil {
 		return err
 	}
-	if err := s.authorizeTaskPrompt(ctx, taskID); err != nil {
+	if err := s.authorizeTaskPrompt(ctx, taskID, sessionID); err != nil {
 		return err
 	}
 	if taskID == "" || sessionID == "" || s.repo == nil {

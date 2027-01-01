@@ -3,6 +3,7 @@
 import { memo } from "react";
 import type { Message } from "@/lib/types/http";
 import { RichBlocks } from "@/components/task/chat/messages/rich-blocks";
+import { hasVisibleRichContent, isImageOnlyMessage } from "@/components/task/chat/types";
 import { MessageActions } from "@/components/task/chat/messages/message-actions";
 import { useChatTextMotion } from "../chat-motion";
 import { MemoizedMarkdown } from "@/components/shared/memoized-markdown";
@@ -49,6 +50,9 @@ export const AgentMessageContent = memo(function AgentMessageContent({
     assistantSandboxContent(showRaw, comment.content),
   );
   const Markdown = isProseMessage ? ChatPrMarkdown : MemoizedMarkdown;
+  const imageOnly = isImageOnlyMessage(comment);
+  const fallbackContent =
+    showRichBlocks && hasVisibleRichContent(comment.metadata) ? "" : t("task:empty");
   return (
     <div className="flex items-start gap-2 sm:gap-3 w-full group">
       <div
@@ -58,43 +62,46 @@ export const AgentMessageContent = memo(function AgentMessageContent({
           isFavorite ? "bg-yellow-200/50 dark:bg-yellow-500/10" : "bg-transparent",
         )}
       >
-        {showRaw ? (
-          <pre className="whitespace-pre-wrap font-mono text-xs bg-muted/20 p-3 rounded-md">
-            {comment.raw_content || comment.content || t("task:empty")}
-          </pre>
-        ) : (
-          <MessageCommentSurface
-            message={comment}
-            sessionId={sessionId}
-            isTurnActive={isTurnActive}
-          >
-            <AssistantMarkdownContext.Provider value={assistantMarkdownContext}>
-              <div className="markdown-body max-w-none">
-                <Markdown
-                  components={agentTaskReferenceComponents}
-                  animateText={animateText}
-                  content={comment.content || t("task:empty")}
-                  taskId={comment.task_id}
-                  worktreePath={worktreePath}
-                  onOpenFile={onOpenFile}
-                />
-              </div>
-            </AssistantMarkdownContext.Provider>
-          </MessageCommentSurface>
-        )}
+        {!imageOnly &&
+          (showRaw ? (
+            <pre className="whitespace-pre-wrap font-mono text-xs bg-muted/20 p-3 rounded-md">
+              {comment.raw_content || comment.content || t("task:empty")}
+            </pre>
+          ) : (
+            <MessageCommentSurface
+              message={comment}
+              sessionId={sessionId}
+              isTurnActive={isTurnActive}
+            >
+              <AssistantMarkdownContext.Provider value={assistantMarkdownContext}>
+                <div className="markdown-body max-w-none">
+                  <Markdown
+                    components={agentTaskReferenceComponents}
+                    animateText={animateText}
+                    content={comment.content || fallbackContent}
+                    taskId={comment.task_id}
+                    worktreePath={worktreePath}
+                    onOpenFile={onOpenFile}
+                  />
+                </div>
+              </AssistantMarkdownContext.Provider>
+            </MessageCommentSurface>
+          ))}
         {!showRaw && showRichBlocks ? <RichBlocks comment={comment} /> : null}
-        <MessageActions
-          message={comment}
-          showCopy={true}
-          showTimestamp={true}
-          showRawToggle={true}
-          showModel={true}
-          showNavigation={false}
-          isRawView={showRaw}
-          onToggleRaw={onToggleRaw}
-          isFavorite={isFavorite}
-          onToggleFavorite={toggleFavorite}
-        />
+        {!imageOnly && (
+          <MessageActions
+            message={comment}
+            showCopy={true}
+            showTimestamp={true}
+            showRawToggle={true}
+            showModel={true}
+            showNavigation={false}
+            isRawView={showRaw}
+            onToggleRaw={onToggleRaw}
+            isFavorite={isFavorite}
+            onToggleFavorite={toggleFavorite}
+          />
+        )}
       </div>
     </div>
   );

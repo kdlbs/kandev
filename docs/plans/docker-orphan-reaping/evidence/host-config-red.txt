@@ -1,0 +1,11 @@
+Test-first unit regression
+
+Command: go test -trimpath ./internal/agent/docker -run '^TestBuildHostConfig' -count=1
+Working directory: apps/backend
+Result: expected failure before the production change.
+
+--- FAIL: TestBuildHostConfig_RunsAnInit (0.00s)
+    client_test.go:200: Init = <nil>, want true so orphaned processes are reaped
+FAIL
+FAIL github.com/kandev/kandev/internal/agent/docker 0.006s
+FAIL

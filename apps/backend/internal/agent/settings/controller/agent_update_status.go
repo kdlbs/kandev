@@ -254,7 +254,7 @@ func (c *Controller) runtimeUpdateStatusTargets(ctx context.Context) ([]runtimeU
 	}
 	available := map[string]bool{}
 	if c.discovery != nil {
-		results, err := c.hostAvailabilityForCatalog(ctx)
+		results, err := c.hostAvailability(ctx, false)
 		if err != nil {
 			return nil, fmt.Errorf("detect available agents: %w", err)
 		}

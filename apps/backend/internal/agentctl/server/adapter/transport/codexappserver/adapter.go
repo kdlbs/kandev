@@ -31,6 +31,11 @@ const (
 
 var errNoActiveThread = errors.New("codex app-server thread is not active")
 
+// errTurnChangedBeforeInterrupt reports that the turn a cancel waited for ended
+// and a successor started before the cancel resumed. The successor is not the
+// turn the cancel targeted, so it must not be interrupted.
+var errTurnChangedBeforeInterrupt = errors.New("codex app-server turn ended before the cancel could interrupt it")
+
 type serverRequestDisposition uint8
 
 const (
@@ -83,6 +88,8 @@ type Adapter struct {
 	threadID                 string
 	turnID                   string
 	promptPending            bool
+	turnStart                chan struct{} // Closed when the pending turn/start is resolved.
+	turnStartSeq             uint64        // Increments with each turn/start, so a waiter can detect a rollover.
 	modelID                  string
 	activeGeneration         uint64
 	turnSequence             uint64
@@ -239,7 +246,7 @@ func (a *Adapter) NewSession(ctx context.Context, servers []agenttypes.McpServer
 	a.mu.Lock()
 	a.threadID = response.Thread.ID
 	a.turnID = ""
-	a.promptPending = false
+	a.resolveTurnStartLocked()
 	a.children = make(map[string]childBinding)
 	a.childStatuses = make(map[string]string)
 	a.earlyChildActivities = make(map[string]string)
@@ -288,7 +295,7 @@ func (a *Adapter) LoadSession(ctx context.Context, threadID string, servers []ag
 	a.mu.Lock()
 	a.threadID = threadID
 	a.turnID = ""
-	a.promptPending = false
+	a.resolveTurnStartLocked()
 	if response.Model != "" {
 		a.modelID = response.Model
 	}
@@ -354,6 +361,8 @@ func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.M
 	}
 	a.activeGeneration = generation
 	a.promptPending = true
+	a.turnStart = make(chan struct{})
+	a.turnStartSeq++
 	a.providerTurnStart = time.Now()
 	a.mu.Unlock()
 	input := []protocol.UserInput{{Type: "text", Text: message}}
@@ -367,23 +376,59 @@ func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.M
 			if flushErr := client.FlushInbound(context.Background()); flushErr != nil {
 				a.log.Warn("failed to flush Codex events before turn error", zap.Error(flushErr))
 			}
-			a.emitTerminal(threadID, "", generation, err.Error(), streams.ReplyDispositionExcluded)
+			a.emitTerminal(threadID, "", generation, err.Error(), streams.ReplyDispositionExcluded, false)
 			return
 		}
 		if isTerminal(response.Turn.Status) {
 			if err := client.FlushInbound(context.Background()); err != nil {
 				a.log.Warn("failed to flush Codex events before turn completion", zap.Error(err))
 			}
-			a.emitTerminal(threadID, response.Turn.ID, generation, turnError(response.Turn), codexReplyDisposition(response.Turn.Status))
+			a.emitTerminal(threadID, response.Turn.ID, generation, turnError(response.Turn), codexReplyDisposition(response.Turn.Status), false)
 		}
 	}()
 	return nil
 }
 
-func (a *Adapter) Cancel(ctx context.Context) error {
+// resolveTurnStartLocked ends the interval in which turn/start was sent and its
+// turn ID is unknown. The caller holds a.mu.
+func (a *Adapter) resolveTurnStartLocked() {
+	a.promptPending = false
+	if a.turnStart != nil {
+		close(a.turnStart)
+		a.turnStart = nil
+	}
+}
+
+// interruptibleTurn returns the active turn. A pending turn/start has no turn ID
+// to interrupt yet, so it waits for that request to resolve. The waited start is
+// identified by its sequence: if a later turn/start began meanwhile, the turn the
+// caller targeted has ended and the current turn is not interrupted.
+func (a *Adapter) interruptibleTurn(ctx context.Context) (threadID, turnID string, err error) {
 	a.mu.RLock()
-	threadID, turnID := a.threadID, a.turnID
+	threadID, turnID, turnStart, startSeq := a.threadID, a.turnID, a.turnStart, a.turnStartSeq
 	a.mu.RUnlock()
+	if turnID != "" || turnStart == nil {
+		return threadID, turnID, nil
+	}
+	select {
+	case <-turnStart:
+	case <-a.updatesDone:
+	case <-ctx.Done():
+		return "", "", fmt.Errorf("wait for Codex turn start: %w", ctx.Err())
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if a.turnStartSeq != startSeq {
+		return "", "", errTurnChangedBeforeInterrupt
+	}
+	return a.threadID, a.turnID, nil
+}
+
+func (a *Adapter) Cancel(ctx context.Context) error {
+	threadID, turnID, err := a.interruptibleTurn(ctx)
+	if err != nil {
+		return err
+	}
 	if threadID == "" || turnID == "" {
 		return errors.New("codex app-server has no active turn to interrupt")
 	}
@@ -446,7 +491,8 @@ func (a *Adapter) Close() error {
 	return err
 }
 
-func (a *Adapter) RequiresProcessKill() bool { return a.cfg.RequiresProcessKill }
+func (a *Adapter) RequiresProcessKill() bool           { return a.cfg.RequiresProcessKill }
+func (*Adapter) SupportsProviderTurnEndEvidence() bool { return true }
 
 func (a *Adapter) SetModel(_ context.Context, modelID string) error {
 	modelID = strings.TrimSpace(modelID)
@@ -566,7 +612,7 @@ func (a *Adapter) handleTurnStarted(threadID, rootThreadID, turnID string, isRoo
 	generation := a.activeGeneration
 	if a.promptPending && turnID != "" {
 		a.turnID = turnID
-		a.promptPending = false
+		a.resolveTurnStartLocked()
 	}
 	a.mu.Unlock()
 	a.emit(streams.AgentEvent{Type: streams.EventTypeTurnStarted, SessionID: rootThreadID, OperationID: turnID, PromptGeneration: generation})
@@ -596,7 +642,7 @@ func (a *Adapter) handleTurnCompleted(params map[string]any, threadID, rootThrea
 		a.emitChildStatus(threadID, turn.Status)
 		return
 	}
-	a.emitTerminal(rootThreadID, turn.ID, 0, turnError(turn), codexReplyDisposition(turn.Status))
+	a.emitTerminal(rootThreadID, turn.ID, 0, turnError(turn), codexReplyDisposition(turn.Status), true)
 	go a.refreshBackgroundTerminals(context.Background(), rootThreadID)
 }
 
@@ -646,6 +692,9 @@ func (a *Adapter) emitItem(params map[string]any, rootThreadID, sourceThreadID, 
 		typeName = streams.EventTypeToolUpdate
 	}
 	event := streams.AgentEvent{Type: typeName, SessionID: rootThreadID, OperationID: turnID, ParentToolCallID: parentToolCallID, ToolCallID: itemID, ToolName: name, ToolTitle: title, ToolStatus: status}
+	if itemType == "mcpToolCall" && itemID != "" {
+		applyNativeMCP(&event, item)
+	}
 	if itemID == "" {
 		event.ToolCallID = turnID + ":" + name
 	}
@@ -653,7 +702,13 @@ func (a *Adapter) emitItem(params map[string]any, rootThreadID, sourceThreadID, 
 	_ = sourceThreadID
 }
 
-func (a *Adapter) emitTerminal(threadID, turnID string, generation uint64, message string, disposition streams.ReplyDisposition) {
+func (a *Adapter) emitTerminal(
+	threadID, turnID string,
+	generation uint64,
+	message string,
+	disposition streams.ReplyDisposition,
+	providerTurnEndEvidence bool,
+) {
 	a.mu.Lock()
 	if generation == 0 {
 		generation = a.activeGeneration
@@ -672,7 +727,7 @@ func (a *Adapter) emitTerminal(threadID, turnID string, generation uint64, messa
 	}
 	if a.activeGeneration == generation {
 		a.activeGeneration = 0
-		a.promptPending = false
+		a.resolveTurnStartLocked()
 	}
 	a.mu.Unlock()
 	if message != "" {
@@ -682,8 +737,12 @@ func (a *Adapter) emitTerminal(threadID, turnID string, generation uint64, messa
 		})
 	}
 	a.emit(streams.AgentEvent{
-		Type: streams.EventTypeComplete, SessionID: threadID, OperationID: turnID,
-		PromptGeneration: generation, ReplyDisposition: disposition,
+		Type:                    streams.EventTypeComplete,
+		SessionID:               threadID,
+		OperationID:             turnID,
+		PromptGeneration:        generation,
+		ReplyDisposition:        disposition,
+		ProviderTurnEndEvidence: providerTurnEndEvidence,
 	})
 }
 

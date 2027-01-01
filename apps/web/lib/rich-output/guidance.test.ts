@@ -43,11 +43,14 @@ it("includes schema-derived StatusList statuses", () => {
   );
 });
 
-// @covers AC-AGENTS-AGENT-RICH-OUTPUT-002.12
-it("identifies FilePreview with a workspace-relative image path", () => {
+// @covers AC-AGENTS-AGENT-RICH-OUTPUT-002.12, AC-AGENTS-RICH-OUTPUT-FILES-001.5
+it("identifies FilePreview with a workspace-relative image path and repo guidance", () => {
   const description = createRichOutputDescription(createRichOutputToolSchema());
 
-  expect(description).toContain("FilePreview image: workspace-relative path.");
+  expect(description).toContain(
+    "FilePreview: cwd or .kandev-artifacts/; multi-repo: set repo, except artifacts.",
+  );
+  expect(description).toContain("Callout{kind,title?,text}.");
   expect(Array.from(description).length).toBeLessThanOrEqual(650);
 });
 

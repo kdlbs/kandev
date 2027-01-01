@@ -1,18 +1,28 @@
+/* eslint-disable max-lines -- session runtime state and actions share one slice contract. */
 import type {
   BuiltinMCPPackage,
   BuiltinMCPManifest,
   BuiltinMCPAcceptedBinding,
 } from "@/lib/types/builtin-mcp";
-import type { WorkloadRunObservation, WorkloadOutputChunk } from "@/lib/types/background-work";
+import type {
+  TurnProcessGroupListResponse,
+  WorkloadRunObservation,
+  WorkloadOutputChunk,
+} from "@/lib/types/background-work";
 import type {
   WorkspaceRestorationAttempt,
   WorkspaceRestorationState,
 } from "./workspace-restoration";
-import type { NativeMCPDiagnostic } from "@/lib/prepare/native-mcp-diagnostic";
+import type { PrepareStepInfo } from "./prepare-step-info";
+export type { PrepareStepInfo } from "./prepare-step-info";
 import type { ModelCatalog } from "@kandev/types/model-catalog";
 import type { UserShellScope } from "@/lib/state/user-shell-scope";
-import type { WorkspaceRootFilesResponse } from "@/lib/types/workspace-files";
+import type {
+  WorkspaceIgnoredListing,
+  WorkspaceRootFilesResponse,
+} from "@/lib/types/workspace-files";
 import type * as ConfigurationFeedback from "./session-configuration-feedback";
+import type { SubagentRun } from "@/lib/types/subagent-run";
 
 export type TerminalState = {
   terminals: Array<{ id: string; output: string[] }>;
@@ -207,6 +217,10 @@ export type GitStatusRefreshState = {
   timestamp?: string;
 };
 
+export type WorkspaceIgnoredFilesState = {
+  byEnvironmentId: Record<string, WorkspaceIgnoredListing>;
+};
+
 export type WorkspaceRootFilesState = {
   byEnvironmentId: Record<string, WorkspaceRootFilesResponse>;
 };
@@ -280,11 +294,15 @@ export type ContextCompactionReporting = {
   revision: number;
 };
 
+export type ContextWindowPresence = "known" | "used_unknown" | "size_unknown";
+
 export type ContextWindowEntry = {
   size: number;
   used: number;
   remaining: number;
   efficiency: number;
+  /** Explicit ACP presence; absent for legacy producers. */
+  state?: ContextWindowPresence;
   compactionCount: number;
   compactionReporting?: ContextCompactionReporting;
   source?: "acp" | "api";
@@ -537,24 +555,6 @@ export type UserShellsState = {
   sharedGeneration: Record<string, number>;
 };
 
-export type PrepareStepInfo = {
-  name: string;
-  kind?: string;
-  remotePlatform?: string;
-  mcpServerId?: string;
-  mcpProvider?: string;
-  failureCode?: string;
-  command?: string;
-  status: string;
-  output?: string;
-  error?: string;
-  warning?: string;
-  warningDetail?: string;
-  mcpDiagnostic?: NativeMCPDiagnostic;
-  startedAt?: string;
-  endedAt?: string;
-};
-
 export type SessionPrepareState = {
   sessionId: string;
   status: string;
@@ -595,10 +595,8 @@ export type EmbeddedVscodeSupportState = {
   bySessionId: Record<string, boolean>;
 };
 
-/**
- * Applied verbatim from a session.launch.warning event — no field is ever
- * re-derived from the reachability settings store. See launch-warning.tsx.
- */
+/** Applied verbatim from a session.launch.warning event; never re-derived
+ * from reachability settings. See launch-warning.tsx. */
 export type LaunchWarningEntry = {
   executorId: string;
   host: string;
@@ -613,6 +611,7 @@ export type LaunchWarningState = {
 
 export type BackgroundWorkState = {
   workloadsBySessionId: Record<string, WorkloadRunObservation[]>;
+  turnProcessGroupsBySessionId: Record<string, TurnProcessGroupListResponse>;
   outputWindowsBySessionId: Record<string, Record<string, BackgroundOutputWindow>>;
   nextOutputWindowGeneration: number;
   activeWorkIdBySessionId: Record<string, string>;
@@ -626,6 +625,10 @@ export type BackgroundOutputWindow = {
   runId: string | undefined;
   generation: number;
   evicted: number;
+};
+
+export type SubagentsState = {
+  runsBySessionId: Record<string, SubagentRun[]>;
 };
 
 export type SessionRuntimeSliceState = ConfigurationFeedback.ConfigurationFeedbackState & {
@@ -656,8 +659,10 @@ export type SessionRuntimeSliceState = ConfigurationFeedback.ConfigurationFeedba
   embeddedVscodeSupport: EmbeddedVscodeSupportState;
   workspaceFilesRefresh: { bySessionId: Record<string, number> };
   workspaceRootFiles: WorkspaceRootFilesState;
+  workspaceIgnoredFiles: WorkspaceIgnoredFilesState;
   workspaceRestoration: WorkspaceRestorationState;
   backgroundWork: BackgroundWorkState;
+  subagents: SubagentsState;
 };
 
 export type SessionRuntimeSliceActions = ConfigurationFeedback.ConfigurationFeedbackActions & {
@@ -689,6 +694,7 @@ export type SessionRuntimeSliceActions = ConfigurationFeedback.ConfigurationFeed
   ) => void;
   bumpWorkspaceFilesRefresh: (sessionId: string) => void;
   setWorkspaceRootFiles: (environmentId: string, files: WorkspaceRootFilesResponse) => void;
+  setWorkspaceIgnoredFiles: (environmentId: string, listing: WorkspaceIgnoredListing) => void;
   /** Drops the pre-multi-repo (empty-repo-name) git-status entries so a
    *  freshly-multi-branch session doesn't surface a stale snapshot from the
    *  workspace tracker that was replaced on the backend during rescan. */
@@ -799,11 +805,15 @@ export type SessionRuntimeSliceActions = ConfigurationFeedback.ConfigurationFeed
   clearLaunchWarning: (sessionId: string) => void;
   beginBackgroundWorkRead: (sessionId: string) => number;
   setBackgroundWorkloads: (sessionId: string, workloads: WorkloadRunObservation[]) => void;
+  setTurnProcessGroups: (sessionId: string, snapshot: TurnProcessGroupListResponse) => void;
   updateBackgroundWorkload: (sessionId: string, workload: WorkloadRunObservation) => void;
   appendBackgroundWorkloadOutput: (sessionId: string, chunk: WorkloadOutputChunk) => void;
   setActiveBackgroundWorkload: (sessionId: string, workId: string) => void;
   clearBackgroundWork: (sessionId: string) => void;
   setBackgroundWorkLoading: (sessionId: string, loading: boolean) => void;
+  setSubagentRuns: (sessionId: string, runs: SubagentRun[]) => void;
+  upsertSubagentRun: (sessionId: string, run: SubagentRun) => void;
+  clearSubagentRuns: (sessionId: string) => void;
 };
 
 export type SessionRuntimeSlice = SessionRuntimeSliceState & SessionRuntimeSliceActions;

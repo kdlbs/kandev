@@ -19,40 +19,51 @@ type featureFieldBinding struct {
 	envVar     string
 }
 
-func TestIntegratedControlIsOptInAndRestartRequired(t *testing.T) {
+func TestIntegratedControlRetired(t *testing.T) {
 	const key = "features.integratedControl"
-	def, ok := DefinitionByKey(key)
-	if !ok || def.EnvVar != "KANDEV_FEATURES_INTEGRATED_CONTROL" {
-		t.Fatalf("Integrated control identity missing or changed: %+v", def)
+	const envVar = "KANDEV_FEATURES_INTEGRATED_CONTROL"
+	if _, ok := DefinitionByKey(key); ok {
+		t.Fatalf("%s remains active after folding Integrated Control into Coordinator", key)
 	}
-	if !def.RestartRequired || !def.Mutable || def.Stability != StabilityExperimental {
-		t.Fatalf("Integrated control must remain a restart-required experimental override: %+v", def)
+	if _, field := featureFieldBindings(t)[key]; field {
+		t.Fatalf("FeaturesConfig still binds %s", key)
 	}
-	for _, profile := range []struct{ name, dev, e2e string }{
-		{name: "prod", dev: "false", e2e: "false"},
-		{name: "dev", dev: "true", e2e: "false"},
-		{name: "e2e", dev: "false", e2e: "true"},
-	} {
-		t.Run(profile.name, func(t *testing.T) {
-			t.Setenv("KANDEV_DEBUG_DEV_MODE", profile.dev)
-			t.Setenv("KANDEV_E2E_MOCK", profile.e2e)
-			defaults, err := profiles.FeatureFlagDefaults()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if defaults["integrated_control"] != "false" {
-				t.Fatalf("Integrated control defaults to %q in %s", defaults["integrated_control"], profile.name)
-			}
-		})
+	defaults, err := profiles.FeatureFlagDefaults()
+	if err != nil {
+		t.Fatal(err)
 	}
-	cfg := &config.Config{}
-	for _, enabled := range []bool{true, false} {
-		ApplyStatesToConfig(cfg, []RuntimeFlagState{{Key: key, EffectiveValue: enabled}})
-		if cfg.Features.IntegratedControl != enabled || ValuesFromConfig(cfg)[key] != enabled {
-			t.Fatalf("Integrated control typed override did not round trip %v", enabled)
+	if _, ok := defaults["integrated_control"]; ok {
+		t.Fatal("integrated_control remains in shipped profile defaults")
+	}
+	retiredKeys, retiredEnvVars := retiredIdentitySets(t)
+	if _, ok := retiredKeys[key]; !ok {
+		t.Fatalf("retired runtime flag key %s is missing", key)
+	}
+	if _, ok := retiredEnvVars[envVar]; !ok {
+		t.Fatalf("retired runtime flag env %s is missing", envVar)
+	}
+	for _, def := range Definitions() {
+		if def.EnvVar == envVar {
+			t.Fatalf("definition %q still binds %s", def.Key, envVar)
 		}
 	}
 }
+
+func TestIntegratedControlFeatureResponseIsAbsent(t *testing.T) {
+	raw, err := json.Marshal(config.FeaturesConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]bool
+	if err := json.Unmarshal(raw, &response); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := response["integratedControl"]; ok {
+		t.Fatal("FeaturesConfig JSON still exposes integratedControl")
+	}
+}
+
+// TestCoordinatorLevelOfAllSixteenMasks is covered in coordinator_level_test.go.
 
 func TestDefinitionsIncludeOfficeExperimentalMetadata(t *testing.T) {
 	def, ok := DefinitionByKey("features.office")
@@ -160,8 +171,8 @@ func TestDefinitionsIncludeCanvasMetadata(t *testing.T) {
 	if def.EnvVar != "KANDEV_FEATURES_CANVASES" {
 		t.Fatalf("EnvVar = %q, want KANDEV_FEATURES_CANVASES", def.EnvVar)
 	}
-	if def.Stability != StabilityExperimental {
-		t.Fatalf("Stability = %q, want %q", def.Stability, StabilityExperimental)
+	if def.Stability != StabilityStable {
+		t.Fatalf("Stability = %q, want %q", def.Stability, StabilityStable)
 	}
 	if def.RiskLevel != RiskHigh {
 		t.Fatalf("RiskLevel = %q, want %q", def.RiskLevel, RiskHigh)
@@ -265,33 +276,32 @@ func TestRetiredRuntimeFlagIdentitiesIncludeAppStatusBar(t *testing.T) {
 	t.Fatal("graduated App status bar identity is missing from the retired identity set")
 }
 
-func TestDefinitionsIncludeClaudeBackgroundPromptHandoffMetadata(t *testing.T) {
-	def, ok := DefinitionByKey("features.claudeBackgroundPromptHandoff")
-	if !ok {
-		t.Fatal("features.claudeBackgroundPromptHandoff definition missing")
-	}
-	if def.EnvVar != "KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF" {
-		t.Fatalf(
-			"EnvVar = %q, want KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF",
-			def.EnvVar,
-		)
-	}
-	if def.Stability != StabilityExperimental {
-		t.Fatalf("Stability = %q, want %q", def.Stability, StabilityExperimental)
-	}
-	if def.RiskLevel != RiskHigh {
-		t.Fatalf("RiskLevel = %q, want %q", def.RiskLevel, RiskHigh)
-	}
-	if def.RiskDescription == "" {
-		t.Fatal("RiskDescription empty")
-	}
-	if !def.RestartRequired {
-		t.Fatal("RestartRequired = false, want true")
-	}
-	if !def.Mutable {
-		t.Fatal("Mutable = false, want true")
+func TestDefinitionsRetireClaudeExperiments(t *testing.T) {
+	for _, tc := range []struct{ key, envVar string }{
+		{"features.claudeBackgroundPromptHandoff", "KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF"},
+		{"features.claudeMidTurnSteering", "KANDEV_FEATURES_CLAUDE_MID_TURN_STEERING"},
+		{"features.providerKeywordContext", "KANDEV_FEATURES_PROVIDER_KEYWORD_CONTEXT"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			if _, ok := DefinitionByKey(tc.key); ok {
+				t.Fatalf("%s remains active", tc.key)
+			}
+			retiredKeys, retiredEnvVars := retiredIdentitySets(t)
+			if _, ok := retiredKeys[tc.key]; !ok {
+				t.Fatalf("%s missing from retired keys", tc.key)
+			}
+			if _, ok := retiredEnvVars[tc.envVar]; !ok {
+				t.Fatalf("%s missing from retired env vars", tc.envVar)
+			}
+			for _, def := range Definitions() {
+				if def.EnvVar == tc.envVar {
+					t.Fatalf("definition %q still binds %s", def.Key, tc.envVar)
+				}
+			}
+		})
 	}
 }
+
 func TestDefinitionsExposeSingleUserFacingDebugToggle(t *testing.T) {
 	def, ok := DefinitionByKey("debug.devMode")
 	if !ok {
@@ -594,25 +604,6 @@ func assertFeatureConfigRoundTrips(t *testing.T, fields map[string]featureFieldB
 	}
 }
 
-func TestDefinitionsIncludeClaudeMidTurnSteeringMetadata(t *testing.T) {
-	def, ok := DefinitionByKey("features.claudeMidTurnSteering")
-	if !ok {
-		t.Fatal("features.claudeMidTurnSteering definition missing")
-	}
-	if def.EnvVar != "KANDEV_FEATURES_CLAUDE_MID_TURN_STEERING" {
-		t.Fatalf("EnvVar = %q, want KANDEV_FEATURES_CLAUDE_MID_TURN_STEERING", def.EnvVar)
-	}
-	if def.Stability != StabilityExperimental {
-		t.Fatalf("Stability = %q, want experimental", def.Stability)
-	}
-	if def.RiskLevel != RiskHigh {
-		t.Fatalf("RiskLevel = %q, want high", def.RiskLevel)
-	}
-	if !def.RestartRequired {
-		t.Fatal("RestartRequired = false, want true")
-	}
-}
-
 // TestDefinitionsIncludeAgentSurvivalMetadata pins the registration for
 // AC-EXECUTORS-SURVIVAL-005.2/5.4: off by default, restart-required, and
 // carrying a host-availability probe (checked separately below).
@@ -684,6 +675,33 @@ func TestCutoverSSHDefaults(t *testing.T) {
 			defaults, err := profiles.FeatureFlagDefaults()
 			if err != nil || defaults["ssh_connection_manager"] != "true" {
 				t.Fatalf("SSH default = %q, err = %v", defaults["ssh_connection_manager"], err)
+			}
+		})
+	}
+}
+
+func TestDefinitionsIncludeInstallationControlMetadata(t *testing.T) {
+	for _, tc := range []struct{ key, envVar string }{
+		{"features.auth", "KANDEV_FEATURES_AUTH"},
+		{"features.sshConnectionManager", "KANDEV_FEATURES_SSH_CONNECTION_MANAGER"},
+		{"features.canvases", "KANDEV_FEATURES_CANVASES"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			def, ok := DefinitionByKey(tc.key)
+			if !ok {
+				t.Fatalf("%s definition missing", tc.key)
+			}
+			if def.EnvVar != tc.envVar || def.Kind != KindFeature {
+				t.Fatalf("definition = %+v, want feature binding %s", def, tc.envVar)
+			}
+			if def.Stability != StabilityStable {
+				t.Fatalf("Stability = %q, want stable", def.Stability)
+			}
+			if def.RiskLevel != RiskHigh || def.RiskDescription == "" {
+				t.Fatalf("installation control risk metadata = %+v", def)
+			}
+			if !def.RestartRequired || !def.Mutable {
+				t.Fatalf("installation control must be restart-required and mutable: %+v", def)
 			}
 		})
 	}

@@ -8,6 +8,8 @@ import { PageTopbar } from "@/components/page-topbar";
 import { AutomationEditor } from "@/components/automations/automation-editor";
 import { SettingsSaveProvider } from "@/components/settings/settings-save-provider";
 import { useAppStore } from "@/components/state-provider";
+import { useForegroundRefresh } from "@/hooks/use-foreground-refresh";
+import { useReconnectRefresh } from "@/hooks/use-reconnect-refresh";
 import { useRouter } from "@/lib/routing/client-router";
 import { cn } from "@/lib/utils";
 import { stopAutomationRun, updateTrigger } from "@/lib/api/domains/automation-api";
@@ -24,6 +26,7 @@ import { isOpenRun } from "./run-status";
 import { AUTOMATIONS_HREF, runHref, type AutomationDetailTab } from "./runs-view";
 import { useAutomationActivity } from "./use-automation-activity";
 import { useLiveRefresh } from "./use-live-refresh";
+import { useAutomationChanged } from "./use-automation-changed";
 import { useAutomationRunRecorded } from "./use-automation-run-recorded";
 import { useRailWidth } from "./use-rail-width";
 import { useManualTrigger } from "./use-manual-trigger";
@@ -173,6 +176,28 @@ function LoadError({ message, onRetry }: { message: string; onRetry: () => void 
       <p className="text-sm text-destructive">{message}</p>
       <Button variant="outline" size="sm" className="cursor-pointer" onClick={onRetry}>
         {t("automations:tryAgain")}
+      </Button>
+    </div>
+  );
+}
+
+/** A deleted automation cannot be retried, so the only way on is back to the list. */
+function AutomationMissing({ onLeave }: { onLeave: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div
+      className="flex flex-col items-center gap-3 px-4 py-16 text-center"
+      role="status"
+      data-testid="automation-missing"
+    >
+      <p className="text-sm text-muted-foreground">{t("automations:automationNoLongerExists")}</p>
+      <Button
+        variant="outline"
+        size="sm"
+        className="cursor-pointer [@media(pointer:coarse)]:min-h-11"
+        onClick={onLeave}
+      >
+        {t("automations:openAutomations")}
       </Button>
     </div>
   );
@@ -396,6 +421,27 @@ function DetailBody({
   );
 }
 
+function needsPolling({
+  foreign,
+  notFound,
+  openRuns,
+  hasVisibleOpenRun,
+  hasPendingRetries,
+  settling,
+  error,
+}: {
+  foreign: boolean;
+  notFound: boolean;
+  openRuns: number;
+  hasVisibleOpenRun: boolean;
+  hasPendingRetries: boolean;
+  settling: boolean;
+  error: string | null;
+}): boolean {
+  if (foreign || notFound) return false;
+  return openRuns > 0 || hasVisibleOpenRun || hasPendingRetries || settling || error != null;
+}
+
 export function AutomationDetailPage({
   automationId,
   tab,
@@ -406,8 +452,17 @@ export function AutomationDetailPage({
   runId?: string;
 }) {
   const router = useRouter();
-  const { automation, runs, openRuns, loading, error, refresh } =
-    useAutomationActivity(automationId);
+  const {
+    automation,
+    runs,
+    openRuns,
+    hasPendingRetries,
+    loading,
+    error,
+    notFound,
+    refresh,
+    refreshIfIdle,
+  } = useAutomationActivity(automationId);
   const { runNow, triggering, settling } = useManualTrigger(automationId, refresh);
   const enableSchedule = useCallback(
     async (triggerId: string) => {
@@ -428,8 +483,26 @@ export function AutomationDetailPage({
   // excludes some task/session states, but the rail still truthfully says
   // Running until the run query returns a terminal status.
   const hasVisibleOpenRun = runs.some((run) => isOpenRun(run.status));
-  useLiveRefresh(!foreign && (openRuns > 0 || hasVisibleOpenRun || settling), refresh);
-  useAutomationRunRecorded(foreign ? undefined : automation?.workspace_id, automationId, refresh);
+  useLiveRefresh(
+    needsPolling({
+      foreign,
+      notFound,
+      openRuns,
+      hasVisibleOpenRun,
+      hasPendingRetries,
+      settling,
+      error,
+    }),
+    refreshIfIdle,
+  );
+  // The active workspace is known before the first read settles, so a change
+  // committed during that read is not missed.
+  const activeWorkspaceId = useAppStore((state) => state.workspaces.activeId);
+  const eventWorkspaceId = foreign ? undefined : (activeWorkspaceId ?? automation?.workspace_id);
+  useAutomationChanged(eventWorkspaceId, automationId, refresh);
+  useAutomationRunRecorded(eventWorkspaceId, automationId, refresh);
+  useForegroundRefresh(refreshIfIdle, !foreign && !notFound, automationId);
+  useReconnectRefresh(refresh, !foreign && !notFound);
   const rail = useRailWidth();
   const { isMobile } = useResponsiveBreakpoint();
 
@@ -447,7 +520,8 @@ export function AutomationDetailPage({
         loading={loading}
         disabled={triggering || !automation || foreign}
       />
-      {error && <LoadError message={error} onRetry={refresh} />}
+      {notFound && <AutomationMissing onLeave={leaveForList} />}
+      {error && !notFound && <LoadError message={error} onRetry={refresh} />}
       {show && (
         <DetailBody
           automation={automation}

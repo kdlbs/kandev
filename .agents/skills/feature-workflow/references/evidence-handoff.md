@@ -85,9 +85,9 @@ Require exit zero and `action=complete`. Pass the identity and base to the
 reviewer. Reconcile all reported paths. Preserve unrelated edits in place
 and use an isolated checkout for a mixed scope. Refresh evidence after any
 input or executable permission change. Keep proof in a private run directory.
-Retain failures with their hashes. Referenced attempts with sanitized
-captures or reports under the package's evidence directory can use PNG,
-JPG, WebM, TXT or JSON. Keep executable inputs explicit.
+Retain failures with their hashes. Keep captures private and include only
+bounded text reports in the package per [plan artifact limits](../../../../docs/specs/guide/plans-and-work-orders.md#plan-artifacts).
+Keep executable inputs explicit.
 
 Use `next --only ID` to report partial progress. A partial selection or
 legacy order without verified evidence cannot certify the entire package.

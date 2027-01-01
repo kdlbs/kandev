@@ -49,6 +49,10 @@ func RegisterRoutes(
 	login.GET("", cfg, h.getAntigravityLogin)
 	login.GET("/:attemptID", cfg, h.getAntigravityLogin)
 	login.DELETE("/:attemptID", cfg, interlock, h.cancelAntigravityLogin)
+	codex := router.Group("/api/v1/codex/login", cfg)
+	codex.POST("", interlock, h.codexLogin)
+	codex.GET("/:attemptID", h.codexLogin)
+	codex.DELETE("/:attemptID", interlock, h.codexLogin)
 }
 
 type capabilitiesResponse struct {

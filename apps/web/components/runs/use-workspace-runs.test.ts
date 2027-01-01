@@ -70,7 +70,9 @@ describe("useWorkspaceRuns", () => {
     const { result } = renderHook(() => useWorkspaceRuns(WORKSPACE));
     await waitFor(() => expect(result.current.error).toBe("boom"));
 
-    act(() => result.current.refresh());
+    act(() => {
+      void result.current.refresh();
+    });
 
     await waitFor(() => expect(result.current.runs.map((r) => r.id)).toEqual(["r2"]));
     expect(result.current.error).toBeNull();
@@ -94,7 +96,9 @@ describe("useWorkspaceRuns request ordering", () => {
 
     const { result } = renderHook(() => useWorkspaceRuns(WORKSPACE));
 
-    act(() => result.current.refresh());
+    act(() => {
+      void result.current.refresh();
+    });
     await waitFor(() => expect(result.current.runs.map((r) => r.id)).toEqual(["fresh"]));
 
     // The stale first response lands only now.
@@ -171,7 +175,9 @@ describe("useWorkspaceRuns request ordering", () => {
           resolveRefresh = resolve;
         }),
     );
-    act(() => result.current.refresh());
+    act(() => {
+      void result.current.refresh();
+    });
 
     // Mid-flight, the previous rows are still there.
     expect(result.current.runs.map((r) => r.id)).toEqual(["r1"]);

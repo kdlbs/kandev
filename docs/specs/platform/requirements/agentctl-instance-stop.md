@@ -1,8 +1,8 @@
 ---
-status: draft
+status: active
 system: platform
 created: 2026-08-26
-updated: 2026-09-27
+updated: 2026-12-26
 owners:
   - kandev
 ---
@@ -46,7 +46,13 @@ cleanup operation.
 - **AC-PLATFORM-AGENTCTL-INSTANCE-STOP-001.9:** Instance information shall expose reservation generation and listener activity through the control API and client. Missing diagnostics from older servers shall remain compatible and shall not authorize reclamation.
 - **AC-PLATFORM-AGENTCTL-INSTANCE-STOP-001.10:** Duplicate stored ports, incomplete probes, and failed inventory reads shall not authorize reservation release. This protection applies to every live non-terminal instance and every instance serving a `WAITING_FOR_INPUT` session. Mixed inventories shall preserve these instances even when another record is terminal or stale.
 
+- **AC-PLATFORM-AGENTCTL-INSTANCE-STOP-001.11:** When Kandev stops a live OpenCode ACP launcher on Linux, including after a session startup timeout, successful cleanup shall leave no verified private server of that launch running, even if the server detached and ignored its parent's exit.
+- **AC-PLATFORM-AGENTCTL-INSTANCE-STOP-001.12:** Stopping one launch shall preserve unrelated and successor processes, including other OpenCode sessions. Uncertain ownership shall never authorize a signal. If a verified server's exit cannot be confirmed, the stop shall report incomplete cleanup within the bounded stop interval and allow a retry against the original owner.
+
 ## Related delivery
+
+The [OpenCode server cleanup package](../../../plans/opencode-server-cleanup/plan.md)
+covers criteria .11 and .12.
 
 The [owned port lease package](../../../plans/agentctl-owned-port-leases/plan.md)
 extends the existing stop contract through provisional creation and diagnostic transport.

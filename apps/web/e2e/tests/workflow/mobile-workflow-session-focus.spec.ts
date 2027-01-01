@@ -78,6 +78,7 @@ test.describe("Mobile workflow session focus", () => {
         new URL(response.url()).pathname === `/api/v1/tasks/${scenario.task.id}/move`,
     );
     await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await testPage.getByTestId("mobile-context-switch-task").tap();
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     const taskRow = sheet.locator(`[data-task-row-id="${scenario.task.id}"]`);
     await expect(taskRow).toBeVisible();
@@ -94,7 +95,7 @@ test.describe("Mobile workflow session focus", () => {
       scenario.secondarySessionId,
     ]);
     await expect(session.activeChat()).toHaveAttribute("data-session-id", destinationSessionId);
-    await expect(testPage.getByTestId("mobile-sessions-pill")).toBeVisible();
+    await expect(testPage.getByTestId("mobile-task-picker-trigger")).toBeVisible();
     await expect(testPage.getByTestId("workflow-step-disclosure")).not.toBeVisible();
 
     const focusedEditable = await testPage.evaluate(() => {

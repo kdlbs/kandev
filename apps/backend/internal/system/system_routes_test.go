@@ -3,11 +3,15 @@ package system
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
@@ -16,9 +20,9 @@ import (
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/system/database"
 	"github.com/kandev/kandev/internal/system/frontenderrors"
+	"github.com/kandev/kandev/internal/system/maintenance"
 	"github.com/kandev/kandev/internal/system/queuesettings"
 	"github.com/kandev/kandev/internal/system/sleepinhibition"
-	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
 )
 
@@ -66,6 +70,59 @@ func TestRegisterRoutesAllowsMemberToRetryDatabaseStats(t *testing.T) {
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("member retry status = %d, want 204; body=%s", response.Code, response.Body.String())
 	}
+}
+
+// @covers AC-SYSTEM-PAGE-DATABASE-MAINTENANCE-PROGRESS-001.6
+// @covers AC-SYSTEM-PAGE-DATABASE-MAINTENANCE-PROGRESS-001.8
+func TestMaintenanceProgressRoute(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	log, err := logger.NewFromZap(zap.NewNop())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 30, 12, 46, 20, 0, time.UTC)
+	registry := maintenance.NewRegistry(func() time.Time { return now })
+	registry.Register("delivery_cleanup").Start(now)
+	registry.Register("second_operation")
+	router := systemRouterForRole(authn.RoleMember)
+	(&Service{Maintenance: registry}).RegisterRoutes(router, log)
+
+	body := readMaintenanceProgress(t, router)
+	if len(body.Operations) != 2 || body.Operations[0]["kind"] != "delivery_cleanup" || body.Operations[1]["kind"] != "second_operation" {
+		t.Fatalf("operations = %+v, want delivery_cleanup then second_operation in registration order", body.Operations)
+	}
+	wantFields := []string{"estimated_seconds_remaining", "kind", "percent", "processed", "remaining", "started_at", "state"}
+	for _, operation := range body.Operations {
+		if got := slices.Sorted(maps.Keys(operation)); !slices.Equal(got, wantFields) {
+			t.Fatalf("operation fields = %v, want exactly %v", got, wantFields)
+		}
+	}
+
+	empty := systemRouterForRole(authn.RoleMember)
+	(&Service{Maintenance: maintenance.NewRegistry(func() time.Time { return now })}).RegisterRoutes(empty, log)
+	if body := readMaintenanceProgress(t, empty); body.Operations == nil || len(body.Operations) != 0 {
+		t.Fatalf("operations without registrations = %v, want an empty list", body.Operations)
+	}
+}
+
+type maintenanceProgressBody struct {
+	Operations []map[string]any `json:"operations"`
+	Shrink     any              `json:"shrink"`
+}
+
+func readMaintenanceProgress(t *testing.T, router http.Handler) maintenanceProgressBody {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/system/database/maintenance", nil)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("member read status = %d, body = %s", response.Code, response.Body.String())
+	}
+	var body maintenanceProgressBody
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode maintenance progress: %v", err)
+	}
+	return body
 }
 
 func TestRegisterRoutesMessageQueueSettingsPermissions(t *testing.T) {
@@ -305,8 +362,8 @@ func (s *systemSleepRawStore) Save(_ context.Context, _ string, value []byte) er
 
 type systemSleepReader struct{}
 
-func (systemSleepReader) ListActiveTaskSessions(context.Context) ([]*models.TaskSession, error) {
-	return nil, nil
+func (systemSleepReader) HasWorkingTaskSession(context.Context) (bool, error) {
+	return false, nil
 }
 
 type systemSleepInhibitor struct{}

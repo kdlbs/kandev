@@ -118,6 +118,15 @@ func (c *workspaceClonePersistence) validateGraphProfiles(ctx context.Context, w
 			profiles[step.AgentProfileID] = struct{}{}
 		}
 		for _, action := range step.Events.OnEnter {
+			if action.Type == workflowmodels.OnEnterSelectAgentProfile {
+				rules, err := workflowmodels.ParseAgentRules(action, false)
+				if err != nil {
+					return err
+				}
+				for _, r := range rules {
+					profiles[r.AgentProfileID] = struct{}{}
+				}
+			}
 			if action.Type == workflowmodels.OnEnterRunCodeReview {
 				if id, ok := action.Config[workflowmodels.ReviewAgentProfileConfigKey].(string); ok && id != "" {
 					profiles[id] = struct{}{}

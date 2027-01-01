@@ -714,14 +714,20 @@ export const i18nGuardFiles = [
   "components/settings/workflow-export-dialog.tsx",
   "components/settings/workflow-pipeline-editor-helpers.tsx",
   "components/settings/workflow-pipeline-editor-panels.tsx",
-  "components/settings/workflow-pipeline-editor-step-actions.tsx",
-  "components/settings/workflow-pipeline-editor-wip-controls.tsx",
   "components/settings/workflow-pipeline-editor.tsx",
   "components/settings/workflow-section-actions.tsx",
   "components/settings/workflow-session-config-carry-warning.tsx",
   "components/settings/workflow-session-config-editor.tsx",
   "components/settings/workflow-session-config-rule-card.tsx",
+  "components/settings/workflow-step-agent-label.ts",
+  "components/settings/workflow-step-card-details.ts",
+  "components/settings/workflow-step-cards.tsx",
+  "components/settings/workflow-step-flow-lanes.tsx",
   "components/settings/workflow-step-mutations.ts",
+  "components/settings/workflow-step-option-controls.tsx",
+  "components/settings/workflow-step-options-section.tsx",
+  "components/settings/workflow-step-options.ts",
+  "components/settings/workflow-step-overrides.tsx",
   "components/settings/workflow-step-prompt-section.tsx",
   "components/settings/workflow-sync-dialog.tsx",
   "components/settings/workflow-sync-section.tsx",
@@ -1327,6 +1333,9 @@ export const i18nGuardFiles = [
   "components/settings/ssh-connection-form.tsx",
   "components/settings/ssh-fingerprint-trust-block.tsx",
   "components/settings/ssh-sessions-card.tsx",
+  "components/settings/ssh-workspaces-card.tsx",
+  "components/settings/ssh-workspace-row.tsx",
+  "components/settings/ssh-workspace-remove-dialog.tsx",
   "components/settings/ssh-settings.tsx",
   "components/plugins/**/*.{ts,tsx}",
   "hooks/domains/plugins/*.ts",
@@ -1594,7 +1603,7 @@ export const i18nGuardFiles = [
   // Task chat surface: the composer, the transcript, the message renderers and
   // the Kandev tool-call renderers. A directory glob rather than a file list —
   // the whole tree is migrated, including the `.ts` helpers that hold copy
-  // (`subagent-meta.ts`, `use-attachment-file-feedback.ts`, `agent-error-label.ts`)
+  // (`use-attachment-file-feedback.ts`, `agent-error-label.ts`)
   // which `mode: "jsx-only"` never inspects; only the pseudo-locale can prove
   // those stay clean.
   //
@@ -1970,11 +1979,6 @@ export const i18nGuardFiles = [
   "hooks/domains/kanban/use-sidebar-archived-tasks.ts",
   "hooks/domains/kanban/use-swimlane-move.ts",
   "hooks/domains/linear/use-linear-issue-watches.ts",
-  "hooks/domains/office/use-agent-route.ts",
-  "hooks/domains/office/use-provider-health.ts",
-  "hooks/domains/office/use-routing-preview.ts",
-  "hooks/domains/office/use-run-attempts.ts",
-  "hooks/domains/office/use-workspace-routing.ts",
   "hooks/domains/session/use-clarification-group.ts",
   "hooks/domains/session/use-cumulative-diff.ts",
   "hooks/domains/session/use-session-launch.ts",

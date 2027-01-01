@@ -33,6 +33,25 @@ vi.mock("@/lib/ws/handlers/agent-project-events", () => ({
   publishAgentProjectTaskEvent: publishProjectTaskEvent,
 }));
 
+describe("task.deleted setup task links", () => {
+  it("reads the setup task links again when a listed setup task is deleted", () => {
+    const store = createAppStore();
+    store.getState().beginEnvironmentSetupTasksLoad("ws-1");
+    store
+      .getState()
+      .finishEnvironmentSetupTasksLoad("ws-1", [
+        { task_id: "setup-1", executor_profile_id: "p-1", title: "Setup", stage: "agent" },
+      ]);
+    const stale = () => store.getState().environmentSetup.tasksByWorkspaceId["ws-1"]?.stale;
+    const deleteTask = registerTasksHandlers(store)["task.deleted"]!;
+
+    deleteTask(makeDeletedMessage({ task_id: "other", workspace_id: "ws-1" }));
+    expect(stale()).toBe(false);
+    deleteTask(makeDeletedMessage({ task_id: "setup-1", workspace_id: "ws-1" }));
+    expect(stale()).toBe(true);
+  });
+});
+
 describe("task.deleted cleanup", () => {
   beforeEach(() => {
     vi.mocked(removeRecentTask).mockClear();

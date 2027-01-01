@@ -29,7 +29,10 @@ describe("CONFIGURABLE_SHORTCUTS", () => {
     expect(ids).toContain("OPEN_TASK_PR");
     expect(ids).toContain("WORKSPACE_PICKER");
     expect(ids).toContain("PALETTE_TASK_ACTIONS");
-    expect(ids).toHaveLength(17);
+    expect(ids).toContain("QUICK_TERMINAL");
+    expect(ids).toContain("TASK_MANAGER");
+    expect(ids).toContain("SEND_NOW");
+    expect(ids).toHaveLength(20);
   });
 
   it("each entry has a catalog key and default matching SHORTCUTS", () => {
@@ -53,12 +56,19 @@ describe("CONFIGURABLE_SHORTCUTS", () => {
     expect(CONFIGURABLE_SHORTCUTS.REVERSE_SEARCH.default).toBe(SHORTCUTS.REVERSE_SEARCH);
     expect(CONFIGURABLE_SHORTCUTS.OPEN_TASK_PR.default).toBe(SHORTCUTS.OPEN_TASK_PR);
     expect(CONFIGURABLE_SHORTCUTS.WORKSPACE_PICKER.default).toBe(SHORTCUTS.WORKSPACE_PICKER);
+    expect(CONFIGURABLE_SHORTCUTS.TASK_MANAGER.default).toBe(SHORTCUTS.TASK_MANAGER);
+    expect(CONFIGURABLE_SHORTCUTS.SEND_NOW.default).toBe(SHORTCUTS.SEND_NOW);
+    expect(SHORTCUTS.TASK_MANAGER).toEqual({
+      key: "Escape",
+      modifiers: { ctrlOrCmd: true, shift: true },
+    });
   });
 });
 
 describe("getShortcut", () => {
   it("returns default when no overrides provided", () => {
     expect(getShortcut("BOTTOM_TERMINAL")).toBe(SHORTCUTS.BOTTOM_TERMINAL);
+    expect(getShortcut("QUICK_TERMINAL")).toBe(UNBOUND_SHORTCUT);
     expect(getShortcut("TOGGLE_SIDEBAR")).toBe(UNBOUND_SHORTCUT);
   });
 
@@ -109,6 +119,17 @@ describe("resolveAllShortcuts", () => {
   });
 });
 
+// @covers AC-PLATFORM-RESOURCES-004.2
+it("resolves a remapped or cleared Task Manager shortcut", () => {
+  expect(getShortcut("TASK_MANAGER")).toEqual({
+    key: "Escape",
+    modifiers: { ctrlOrCmd: true, shift: true },
+  });
+  const remap = { key: "m", modifiers: { alt: true } };
+  expect(getShortcut("TASK_MANAGER", { TASK_MANAGER: remap })).toEqual(remap);
+  expect(isUnboundShortcut(getShortcut("TASK_MANAGER", { TASK_MANAGER: { key: "" } }))).toBe(true);
+});
+
 // @covers AC-TASKS-PALETTE-ACTIONS-002.2
 it("accepts independent modified action keys and rejects unsafe restored values", () => {
   const resolve = (key: string, modifiers?: Record<string, boolean>) =>
@@ -121,4 +142,38 @@ it("accepts independent modified action keys and rejects unsafe restored values"
     expect(isUnboundShortcut(resolve(key, { shift: true }))).toBe(true);
   }
   expect(isUnboundShortcut(resolve("Enter", { ctrlOrCmd: true }))).toBe(true);
+});
+
+// @covers AC-UI-QUICK-TERMINAL-004.1
+it("keeps Quick Terminal unbound for unsafe restored shortcuts", () => {
+  const resolve = (key: string, modifiers?: Record<string, boolean>) =>
+    getShortcut("QUICK_TERMINAL", { QUICK_TERMINAL: { key, modifiers } });
+
+  expect(resolve("y", { ctrlOrCmd: true, shift: true })).toEqual({
+    key: "y",
+    modifiers: { ctrlOrCmd: true, shift: true },
+  });
+  expect(isUnboundShortcut(resolve("t"))).toBe(true);
+  expect(isUnboundShortcut(resolve("Tab"))).toBe(true);
+  expect(isUnboundShortcut(resolve("Tab", { ctrlOrCmd: true }))).toBe(true);
+});
+
+it("keeps Send now unbound when a restored shortcut could fire while typing", () => {
+  expect(isUnboundShortcut(getShortcut("SEND_NOW", { SEND_NOW: { key: "s" } }))).toBe(true);
+  expect(
+    isUnboundShortcut(
+      getShortcut("SEND_NOW", { SEND_NOW: { key: "s", modifiers: { shift: true } } }),
+    ),
+  ).toBe(true);
+  expect(
+    isUnboundShortcut(
+      getShortcut("SEND_NOW", { SEND_NOW: { key: "s", modifiers: { alt: true } } }),
+    ),
+  ).toBe(true);
+  expect(getShortcut("SEND_NOW", { SEND_NOW: { key: "Enter", modifiers: { alt: true } } })).toEqual(
+    { key: "Enter", modifiers: { alt: true } },
+  );
+  expect(
+    getShortcut("SEND_NOW", { SEND_NOW: { key: "s", modifiers: { ctrlOrCmd: true } } }),
+  ).toEqual({ key: "s", modifiers: { ctrlOrCmd: true } });
 });

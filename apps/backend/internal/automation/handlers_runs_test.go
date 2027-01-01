@@ -245,6 +245,44 @@ func TestWsGetAutomationSummary_RequiresAnAutomation(t *testing.T) {
 	}
 }
 
+// @covers AC-PLATFORM-IDLE-LIVE-UPDATES-003.4
+// The detail page stops reading on NOT_FOUND and retries any other failure.
+func TestWsAutomationReadsReportADeletedAutomationAsNotFound(t *testing.T) {
+	svc := newTestService(t)
+	log, _ := logger.NewFromZap(zap.NewNop())
+	ctx := context.Background()
+	svc.SetWorkspaceAuthorizer(func(context.Context, string) error { return nil })
+	a, err := svc.CreateAutomation(ctx, &CreateAutomationRequest{Name: "deleted", WorkspaceID: "ws-A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeleteAutomation(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	handlers := map[string]func(context.Context, *ws.Message) (*ws.Message, error){
+		ws.ActionAutomationGet:      wsGet(svc, log),
+		ws.ActionAutomationRunsList: wsListRuns(svc, log),
+		ws.ActionAutomationSummary:  wsGetAutomationSummary(svc, log),
+	}
+	for action, handle := range handlers {
+		t.Run(action, func(t *testing.T) {
+			req, _ := ws.NewRequest("req-1", action, map[string]any{"id": a.ID, "automation_id": a.ID})
+			resp, err := handle(ctx, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ep ws.ErrorPayload
+			if err := json.Unmarshal(resp.Payload, &ep); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			if ep.Code != ws.ErrorCodeNotFound {
+				t.Errorf("expected NOT_FOUND, got %q", ep.Code)
+			}
+		})
+	}
+}
+
 func TestWsRetryHistoryRequiresOwnership(t *testing.T) {
 	svc := newTestService(t)
 	log, _ := logger.NewFromZap(zap.NewNop())

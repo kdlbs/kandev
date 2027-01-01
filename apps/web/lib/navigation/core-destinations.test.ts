@@ -168,6 +168,7 @@ describe("top-level route coverage", () => {
     // coverage check.
     const PARENT_NAVIGATION: Record<string, string> = {
       "/stats/token-usage": "/stats",
+      "/stats/workflows": "/stats",
     };
 
     // Source-scanned rather than imported: the route table is kept with the

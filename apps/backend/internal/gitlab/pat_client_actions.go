@@ -167,15 +167,24 @@ func (c *PATClient) GetProjectByPath(ctx context.Context, projectPath string) (*
 	return &project, nil
 }
 
-// SearchProjects searches all projects matching `query`. Used by the
-// project-autocomplete and watch-creation flows.
+// projectSearchMaxLimit is GitLab's per_page maximum.
+const projectSearchMaxLimit = 100
+
+// SearchProjects searches the projects the token is a member of for a trimmed
+// query. The query matches the namespace path as well as the project name, and
+// results are ordered by similarity to it. A blank query lists the membership
+// without search parameters. Used by the project-autocomplete and
+// watch-creation flows.
 func (c *PATClient) SearchProjects(ctx context.Context, query string, limit int) ([]Project, error) {
 	if limit <= 0 {
 		limit = 20
 	}
+	if limit > projectSearchMaxLimit {
+		limit = projectSearchMaxLimit
+	}
 	endpoint := fmt.Sprintf("/projects?membership=true&simple=true&per_page=%d", limit)
-	if strings.TrimSpace(query) != "" {
-		endpoint += "&search=" + url.QueryEscape(query)
+	if q := strings.TrimSpace(query); q != "" {
+		endpoint += "&search=" + url.QueryEscape(q) + "&search_namespaces=true&order_by=similarity"
 	}
 	var raw []rawProject
 	if err := c.get(ctx, endpoint, &raw); err != nil {

@@ -1,0 +1,10 @@
+Docker package verification after the production change
+
+Command: go test -trimpath ./internal/agent/docker -count=1
+Working directory: apps/backend
+Result: pass.
+
+ok github.com/kandev/kandev/internal/agent/docker 0.024s
+
+Command: gofmt -l internal/agent/docker/client.go internal/agent/docker/client_test.go
+Result: no output; both files are formatted.

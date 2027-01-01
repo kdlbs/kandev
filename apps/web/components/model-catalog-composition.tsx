@@ -322,7 +322,7 @@ export function CompositionDimensionChoices({
         onBack={onBack}
         testId="model-composition-choices-back"
       />
-      <div className="max-h-[min(18rem,calc(100dvh-10rem))] space-y-1 overflow-y-auto overscroll-contain pr-2">
+      <div className="max-h-[min(18rem,calc(100dvh-10rem))] space-y-1 overflow-y-auto overscroll-contain p-0.5 pr-2 -m-0.5">
         {choices.map((choice) => {
           const available = isDimensionChoiceAvailable(composition, dimension.id, choice.value);
           const isSelected = choice.value === selected;

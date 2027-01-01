@@ -3,6 +3,7 @@ package backendapp
 import (
 	"errors"
 	replaywire "github.com/kandev/kandev/internal/coordinator/replay/wire"
+	environmentsetup "github.com/kandev/kandev/internal/environmentsetup"
 	"github.com/kandev/kandev/internal/sshconnections"
 	taskusage "github.com/kandev/kandev/internal/task/usage"
 
@@ -46,6 +47,7 @@ import (
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/sentry"
 	systemsettings "github.com/kandev/kandev/internal/system/settings"
+	systemtaskmemory "github.com/kandev/kandev/internal/system/taskmemory"
 	taskchanges "github.com/kandev/kandev/internal/task/changes"
 	"github.com/kandev/kandev/internal/task/deliveryretention"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
@@ -98,6 +100,7 @@ type Services struct {
 	LLMProxyBroker           *brokerllm.Broker
 	CredentialRefresh        *credentialrefresh.Coordinator
 	ExecutionPolicy          *policy.Policy
+	TaskMemory               *systemtaskmemory.Service
 	capacityRetryClock       *e2eCapacityRetryClock
 	TurnHistoryStore         *taskchanges.GitHistoryStore
 	TurnHistory              *taskchanges.HistoryService
@@ -193,6 +196,8 @@ type Services struct {
 	// Pricing is the model price lookup the replay harness prices a dream's
 	// replays with. Nil until the lookup is constructed.
 	Pricing replaywire.PriceSource
+	// EnvironmentSetup owns remote profile setup scripts, checks and readiness.
+	EnvironmentSetup *environmentsetup.Service
 }
 
 type schedulerStopper interface {

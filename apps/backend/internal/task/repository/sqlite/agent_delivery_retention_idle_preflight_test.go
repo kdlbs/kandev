@@ -31,7 +31,7 @@ func TestDeliveryRetentionSkipsWriterForUnexpiredReceipts(t *testing.T) {
 					t.Fatal(err)
 				}
 				result, begins := runRetentionBatchCountingWriterBegins(t, repo, models.AgentDeliveryRetentionBatchOptions{})
-				assertIdleRetentionBatch(t, result, begins, 2)
+				assertIdleRetentionBatch(t, result, begins, 0)
 				assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id = ?", events[0].StreamID, 2)
 
 				if _, err := repo.db.Exec(repo.db.Rebind(`UPDATE agent_delivery_cursors SET retired_sequence = 1 WHERE stream_id = ?`), events[0].StreamID); err != nil {
@@ -43,12 +43,16 @@ func TestDeliveryRetentionSkipsWriterForUnexpiredReceipts(t *testing.T) {
 				}
 			})
 
-			t.Run("expired receipts behind an unsettled terminal", func(t *testing.T) {
+			t.Run("expired receipts after an unsettled terminal", func(t *testing.T) {
 				repo, events := seedRetentionBoundsStream(t, engine, "idle-terminal", 3, 1)
 				pruneRetentionInboxPayloads(t, repo, events)
 				result, begins := runRetentionBatchCountingWriterBegins(t, repo, models.AgentDeliveryRetentionBatchOptions{})
-				assertIdleRetentionBatch(t, result, begins, 3)
-				assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id = ?", events[0].StreamID, 3)
+				if begins != 1 || result.EventRowsRetired != 2 || result.EventRowsRetained.Terminal != 1 {
+					t.Fatalf("terminal blocked later receipts: begins=%d result=%+v", begins, result)
+				}
+				assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id = ? AND terminal = 1", events[0].StreamID, 1)
+				result, begins = runRetentionBatchCountingWriterBegins(t, repo, models.AgentDeliveryRetentionBatchOptions{})
+				assertIdleRetentionBatch(t, result, begins, 0)
 			})
 
 			t.Run("age expiry", func(t *testing.T) {
@@ -135,14 +139,9 @@ func TestDeliveryRetentionWrapsPastProtectedReceiptTail(t *testing.T) {
 
 			repo.clockNow = func() time.Time { return base.Add(26 * time.Hour) }
 			options := models.AgentDeliveryRetentionBatchOptions{MaxCandidates: 2}
-			first, _ := runRetentionBatchCountingWriterBegins(t, repo, options)
-			if first.EventRowsRetired != 1 {
-				t.Fatalf("first pass did not retire the expired earlier receipt: %+v", first)
-			}
-			// This pass advances past the partial protected tail instead of
-			// leaving the cursor stuck in front of it.
-			if _, begins := runRetentionBatchCountingWriterBegins(t, repo, options); begins != 1 {
-				t.Fatalf("protected tail did not advance the receipt cursor: begins=%d", begins)
+			first := drainRetentionExpiry(t, repo, options)
+			if first.EventRowsRetired != 2 || first.EventRowsRetained.Terminal != 1 {
+				t.Fatalf("first sweep did not expire both streams: %+v", first)
 			}
 
 			repo.clockNow = func() time.Time { return base.Add(30 * time.Hour) }
@@ -155,7 +154,7 @@ func TestDeliveryRetentionWrapsPastProtectedReceiptTail(t *testing.T) {
 				t.Fatalf("earlier receipt stayed stranded behind the protected tail: retired=%d", retired)
 			}
 			assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id = ?", earlierStream, 0)
-			assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id = ?", protectedStream, 2)
+			assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id = ? AND terminal = 1", protectedStream, 1)
 		})
 	}
 }
@@ -200,15 +199,15 @@ func TestDeliveryRetentionChecksReceiptPageWhenPrimaryFrontierIsUnchanged(t *tes
 			repo.clockNow = func() time.Time { return base.Add(26 * time.Hour) }
 			options := models.AgentDeliveryRetentionBatchOptions{MaxCandidates: 2}
 			retired := 0
-			for pass := 0; pass < 8 && retired == 0; pass++ {
+			for pass := 0; pass < 8 && retired < 2; pass++ {
 				result, _ := runRetentionBatchCountingWriterBegins(t, repo, options)
 				retired += result.EventRowsRetired
 			}
-			if retired != 1 {
+			if retired != 2 {
 				t.Fatalf("receipt page was masked by the unchanged compaction page: retired=%d", retired)
 			}
 			assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id = ?", eligibleStream, 0)
-			assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id = ?", pinnedStream, 2)
+			assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id = ? AND terminal = 1", pinnedStream, 1)
 		})
 	}
 }

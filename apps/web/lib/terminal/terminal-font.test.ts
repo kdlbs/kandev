@@ -13,12 +13,39 @@ describe("buildTerminalFontFamily", () => {
   });
 
   it("returns preset value as-is without wrapping", () => {
-    const preset = '"JetBrains Mono", "Fira Code", Menlo, Consolas, monospace';
+    const preset = '"Hack Nerd Font", Hack, Menlo, Consolas, monospace';
     expect(buildTerminalFontFamily(preset)).toBe(preset);
+  });
+
+  // @covers AC-UI-TERMINAL-FONT-DELIVERY-001.1 AC-UI-TERMINAL-FONT-DELIVERY-001.2
+  it.each([
+    [
+      '"FiraCode Nerd Font", "Fira Code", Menlo, Consolas, monospace',
+      '"FiraCode Nerd Font", "Fira Code", "FiraCodeBundled", "NerdFontTerminalGlyphs", Menlo, Consolas, monospace',
+    ],
+    [
+      '"JetBrainsMono Nerd Font", "JetBrains Mono", Menlo, Consolas, monospace',
+      '"JetBrainsMono Nerd Font", "JetBrains Mono", "JetBrainsMonoBundled", "NerdFontTerminalGlyphs", Menlo, Consolas, monospace',
+    ],
+    [
+      '"JetBrains Mono", "Fira Code", Menlo, Consolas, monospace',
+      '"JetBrains Mono", "JetBrainsMonoBundled", "NerdFontTerminalGlyphs", "Fira Code", Menlo, Consolas, monospace',
+    ],
+    ["Fira Code", 'Fira Code, "FiraCodeBundled", "NerdFontTerminalGlyphs"'],
+  ])("puts the delivered font behind the installed names of %s", (selected, expected) => {
+    expect(buildTerminalFontFamily(selected)).toBe(expected);
   });
 
   it("returns custom string as-is without wrapping", () => {
     const custom = "My Custom Font, monospace";
+    expect(buildTerminalFontFamily(custom)).toBe(custom);
+  });
+
+  it.each([
+    '"Fira Code, Custom", monospace',
+    'Menlo, "Fira Code", monospace',
+    "FiraCode Nerd Font Extra, monospace",
+  ])("leaves unsupported primary font stacks unchanged: %s", (custom) => {
     expect(buildTerminalFontFamily(custom)).toBe(custom);
   });
 });

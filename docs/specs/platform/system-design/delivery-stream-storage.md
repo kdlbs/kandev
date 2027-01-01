@@ -119,6 +119,44 @@ retention proofs pass. It updates live activity or releases the waiter for
 its prompt generation. The original submission requires its actual terminal
 event for settlement. [Handoff recovery design](session-recovery-convergence.md#foreground-handoff-and-unproven-sql-completion).
 
+### Background work notifications
+
+`background_work_updated` qualifies as a nonterminal control when its projection
+and retention proofs pass. The orchestrator writes the workload state and output
+to the background workload and run records, which serve later reads. Each event
+repeats the output so far, so retaining projected copies multiplies storage by the
+number of updates.
+
+`background_work_output` qualifies under the same proofs, as canonical output. The
+orchestrator appends each chunk to the workload record, which keeps the latest
+200 KiB.
+
+With the in-memory event bus, both writes finish before the generic event effect
+completes. Over NATS, publish returns before the orchestrator handles the event,
+so the effect can complete first. In both modes a completed effect prevents
+replay. A failed write is logged and is not repeated from the retained payload,
+and compaction does not change that.
+
+### Accounting evidence in control payloads
+
+Payload cleanup protects recorded usage until a matching usage row proves it.
+Detection uses JSON key names, so descriptive fields with model or token names
+need explicit scope:
+
+| Event type | Descriptive fields excluded from detection |
+| --- | --- |
+| `session_models` | `session_models`, `current_model_id`, `config_options`, `config_baseline_candidate`, `original_config_candidate` |
+| `mcp_attachment` | `mcp_attachment`, `mcp_attachment_attempt` |
+
+These root fields hold the model catalog, configuration choices and MCP
+diagnostics, including tool schemas and tool size estimates. The exclusion applies
+only to the listed event type. Every other field in the payload stays subject to
+detection, so a `usage` object in either event still requires a usage proof.
+A payload that cannot be parsed keeps its existing protection.
+
+`attributable_usage` is a workload capability flag. The key alone is not
+accounting evidence in any event type; detection still inspects a nested value.
+
 ## Replay and checkpoints
 
 Once a proved control payload is compacted, retain its format-1 normalized hash
@@ -127,6 +165,8 @@ result, changed replay fails, and its callback is not repeated.
 Retirement still requires every row from `retired_sequence + 1` to be present and
 independently eligible. An unsupported control between two eligible rows is a genuine
 barrier; neither MAX(sequence) nor a later eligible row permits crossing it.
+On adoption, [automatic reclamation](automatic-delivery-reclamation.md) retains
+such a row and continues past it.
 
 Delete expired inbox rows and only their exact completed generic effects in the same
 transaction as the monotonic retired cursor. Preserve authoritative terminal/workflow
@@ -150,6 +190,22 @@ cancel the timer, release cancellable sends and join the existing worker before 
 its channel. Abrupt process loss can discard an unjournaled pending snapshot, as it can
 discard an existing in-memory queue item; it cannot discard committed journal records.
 Never claim that pending, unaccepted data is durably saved.
+
+### ACP adapter shutdown under backpressure
+
+`Adapter.Close` closes update admission under `Adapter.mu` and releases
+blocked senders through the existing close signal. Teardown can do this while
+an emitter holds `updateEmitMu` waiting for `updatesCh`. The notification
+worker owns the snapshot timer and discards a pending unaccepted snapshot as
+it exits. The close owner joins the worker and in-flight senders before
+closing `updatesCh`.
+
+Closing can offer final buffered OpenCode child output to the queue after
+in-flight sends finish. This offer is nonblocking. Queue saturation can leave
+an unaccepted tail behind, while previously admitted output retains its
+identity and order. OMP job retirement still uses its existing nonblocking
+report path. The live path retains backpressure and graceful prompt completion
+still flushes the pending snapshot before the terminal event.
 
 ## Work and storage bounds
 
@@ -185,6 +241,7 @@ describe periodic live shell snapshots, replay preservation and physical reclama
 
 [Single-PR delivery stream storage repair](../../../plans/delivery-stream-storage/plan.md).
 [Foreground idle receipt retirement](../../../plans/delivery-foreground-idle-retention/plan.md).
+[Background work payload retention](../../../plans/background-work-delivery-retention/plan.md).
 
 ## Incremental delivery extension
 

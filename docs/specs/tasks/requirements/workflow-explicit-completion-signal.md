@@ -9,7 +9,7 @@ owners:
 
 ## Overview
 
-This document is the migrated task-system source for the capability. The source detail below remains authoritative while the system is migrated into separate requirement and design records.
+Agents need to know who controls progression before they signal completion.
 
 ## Requirements
 
@@ -36,6 +36,12 @@ turn without changing the stale-entry or clarification guards below.
   rules allow the move, Kandev shall apply it once without a follow-up message
   or a watchdog retry. A newer turn or a pending user question shall block
   evaluation from the earlier completion event.
+
+- **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.7:** Only a verified owner shall be asked to signal, for a gated reachable move or gated `disable_plan_mode` cleanup. Cleanup-only guidance shall not imply advancement. Conditions, approval-only moves and events alone shall request none. Discovery shall stay conditional. Manual answers shall cause no pending warning or routing request. The .3 receipt remains configuration-only.
+- **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.8:** Desktop and phone settings shall show when the signal choice is inactive without a qualifying move. Removing and restoring the move shall preserve the choice across save and reload. Users shall retain manual navigation.
+
+- **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.9:** Refresh step and policy on each managed Task or Office prompt. Identify owners to peers. Withhold signals for peers or unknown authority or destination. Exclude passthrough.
+- **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.10:** Every mode directs agents to follow requests in any step. Users control manual moves.
 
 ### REQ-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-002: Signal-Gated Manual Move Visibility
 
@@ -124,8 +130,8 @@ Signal-gated Kanban and Office workflows need a reliable distinction between an 
 ## What
 
 - `step_complete_kandev` is a task-session capability. It is registered in `ModeTask` and `ModeOffice`, and is never registered or advertised in `ModeConfig` or `ModeExternal`.
-- Task-mode and Office-mode registration is stable for the lifetime of the MCP server. A workflow step's `auto_advance_requires_signal` setting controls prompt instructions and transition behavior, not whether the tool exists in either tool list.
-- When the current step requires an explicit signal, the first-turn context tells the agent to call `step_complete_kandev` as its last action after satisfying every requirement. Ungated Office steps keep the tool available but do not receive this imperative instruction.
+- Task-mode and Office-mode registration is stable for the lifetime of the MCP server. Tool availability alone never requests completion.
+- When the session owns an eligible step, dispatch guidance tells the agent to call `step_complete_kandev` as its last action after satisfying every requirement. Ungated Office steps keep the tool available but do not receive this imperative instruction.
 - The canonical MCP protocol name is `step_complete_kandev`. Clients may expose a runtime-qualified alias such as `mcp__kandev__step_complete_kandev`; Kandev instructions distinguish the canonical name from client-specific qualification instead of claiming that one display form is universal.
 - `step_complete_kandev` carries no vendor-specific eager-load metadata. Agents use their normal MCP catalog or tool-search mechanism to discover it in Kanban task mode.
 - Creating or loading an ACP session supplies the local Kandev MCP server. After a transient MCP reconnect, the client can list and call `step_complete_kandev` again without a user message or process restart.
@@ -181,10 +187,10 @@ The pending completion signal continues to use `TaskSession.Metadata` as specifi
 ## Scenarios
 
 - **GIVEN** a Kanban task session in `ModeTask`, **WHEN** the client lists or searches tools, **THEN** `step_complete_kandev` is discoverable without vendor-specific eager-load metadata.
-- **GIVEN** a non-Office Kanban workflow step with an agent profile and `auto_advance_requires_signal=true`, **WHEN** its task resolves the step profile as the runner, **THEN** the task remains in `ModeTask`, its first-turn context instructs normal discovery of `step_complete_kandev`, and the task-mode catalog contains the tool.
+- **GIVEN** an owner on a Kanban step with an agent profile and a reachable signal-gated move, **WHEN** its task resolves the step profile as the runner, **THEN** the task remains in `ModeTask`, its first-turn context instructs normal discovery of `step_complete_kandev`, and the task-mode catalog contains the tool.
 - **GIVEN** an Office task session in `ModeOffice`, **WHEN** the client lists tools, **THEN** `step_complete_kandev` is discoverable.
 - **GIVEN** an ungated Office workflow step, **WHEN** its first-turn context is generated, **THEN** the tool remains available but the context does not instruct the agent to call it as the final action.
-- **GIVEN** a signal-gated Office workflow step, **WHEN** its first-turn context is generated, **THEN** the context instructs the agent to call `step_complete_kandev` as the final action.
+- **GIVEN** an Office owner with a reachable signal-gated move, **WHEN** its first-turn context is generated, **THEN** the context instructs the agent to call `step_complete_kandev` as the final action.
 - **GIVEN** a task-mode client has connected to Kandev MCP, **WHEN** its MCP connection drops and reconnects, **THEN** the client can list and call `step_complete_kandev` without another user message.
 - **GIVEN** a signal-gated workflow step, **WHEN** the agent finishes without calling the tool, **THEN** the task remains on the current step and no automatic transition runs.
 - **GIVEN** a step with `auto_advance_requires_signal=true` whose `on_turn_complete` declares a move action the engine runs automatically, **WHEN** an agent calls `step_complete_kandev`, **THEN** the response carries `accepted:true` and `advances:true` with no `note`.

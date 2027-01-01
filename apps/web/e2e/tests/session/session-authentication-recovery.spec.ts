@@ -5,6 +5,7 @@ import {
   SESSION_AUTHENTICATION_PRIVACY_SENTINEL,
 } from "../../helpers/session-authentication-recovery";
 import { SessionPage } from "../../pages/session-page";
+import { openRecoveryTechnicalDetails, recoveryNoticeAction } from "../../helpers/recovery-notice";
 
 test("retains ACP authentication evidence and retries after fixture login", async ({
   testPage,
@@ -31,11 +32,12 @@ test("retains ACP authentication evidence and retries after fixture login", asyn
       { task_id: fixture.taskId, session_id: fixture.sessionId },
     );
     expect(beforeLogin.acp_session_id).toBeUndefined();
+    const executionHostName = await recordedExecutorName(apiClient, fixture.sessionId);
 
     await testPage.goto(`/t/${fixture.taskId}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await expectAuthenticationCard(session);
+    await expectAuthenticationCard(session, executionHostName);
     if (prCapture.capturing) {
       const recovery = session.activeChat().getByTestId("session-recovery-card");
       await waitForFiniteAnimations(recovery);
@@ -45,12 +47,10 @@ test("retains ACP authentication evidence and retries after fixture login", asyn
       });
     }
 
-    const details = session
-      .activeChat()
-      .getByTestId("session-recovery-card")
-      .locator("details")
-      .first();
-    await details.locator("summary").click();
+    const recoveryCard = session.activeChat().getByTestId("session-recovery-card");
+    await expect(recoveryCard.locator("details")).toHaveCount(0);
+    await openRecoveryTechnicalDetails(testPage, recoveryCard);
+    const details = recoveryCard.locator("details").first();
     await expect(details).toContainText("Cause: authentication_required");
     await expect(session.activeChat().getByTestId("session-recovery-card")).not.toContainText(
       SESSION_AUTHENTICATION_PRIVACY_SENTINEL,
@@ -65,11 +65,11 @@ test("retains ACP authentication evidence and retries after fixture login", asyn
     await session.waitForLoad();
     await testPage.reload();
     await session.waitForLoad();
-    await expectAuthenticationCard(session);
+    await expectAuthenticationCard(session, executionHostName);
 
     fixture.completeLogin();
     const retry = session.activeChat().getByTestId("session-recovery-card");
-    await retry.getByTestId("recovery-fresh-button").click();
+    await (await recoveryNoticeAction(testPage, retry, "recovery-fresh-button")).click();
     await expect.poll(() => fixture.loginObservations(), { timeout: 30_000 }).toContain(true);
     await expect.poll(() => fixture.promptRequestCount(), { timeout: 30_000 }).toBeGreaterThan(0);
     await expect
@@ -106,16 +106,43 @@ test("retains ACP authentication evidence and retries after fixture login", asyn
   }
 });
 
-async function expectAuthenticationCard(session: SessionPage) {
+async function recordedExecutorName(
+  apiClient: {
+    getTaskSession: (id: string) => Promise<unknown>;
+    listExecutors: () => Promise<{ executors: Array<{ id: string; name: string }> }>;
+  },
+  sessionId: string,
+) {
+  const result = (await apiClient.getTaskSession(sessionId)) as {
+    session?: { executor_id?: string; executor_snapshot?: Record<string, unknown> | null };
+  };
+  const snapshotName = result.session?.executor_snapshot?.executor_name;
+  if (typeof snapshotName === "string" && snapshotName.trim()) return snapshotName;
+  const executorId = result.session?.executor_id;
+  if (!executorId) throw new Error(`session ${sessionId} has no recorded executor ID`);
+  const { executors } = await apiClient.listExecutors();
+  const executor = executors.find((candidate) => candidate.id === executorId);
+  if (!executor?.name.trim()) throw new Error(`executor ${executorId} has no name`);
+  return executor.name;
+}
+
+async function expectAuthenticationCard(session: SessionPage, executionHostName: string) {
   const card = session.activeChat().getByTestId("session-recovery-card");
+  await expect(card.getByRole("heading", { name: "Sign in to Cursor" })).toBeVisible();
   await expect(card).toContainText(
-    "Cursor authentication is required. Sign in on the execution host before retrying.",
+    `Run this command on ${executionHostName}, then restart the session.`,
   );
-  await expect(card).toContainText("Cursor CLI login");
-  await expect(card).toContainText("cursor_login");
-  await expect(card.getByTestId("recovery-fresh-button")).toContainText("Restart session");
+  await expect(card).not.toContainText("Cursor authentication is required.");
+  await expect(card).not.toContainText("Cursor CLI login");
+  await expect(card).not.toContainText("cursor_login");
+  await expect(card).not.toContainText("cursor_cli_login");
+  await session.checkRecoveryAction("recovery-fresh-button", (action) =>
+    expect(action).toContainText("Restart session"),
+  );
   await expect(card.getByTestId("recovery-resume-button")).toHaveCount(0);
-  await expect(card.getByTestId("recovery-restore-workspace-button")).toBeVisible();
+  await session.checkRecoveryAction("recovery-restore-workspace-button", (action) =>
+    expect(action).toBeVisible(),
+  );
   await expect(card.getByRole("button", { name: "Open terminal" })).toHaveCount(0);
   await expect(card).toContainText("cursor-agent login");
   await expect(card.getByRole("button", { name: "Copy command" })).toBeVisible();

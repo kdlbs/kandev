@@ -123,8 +123,12 @@ describe("TaskArchiveConfirmDialog presentation", () => {
     );
 
     expect(screen.getByTestId(CLEANUP_EFFECTS_TEST_ID).textContent).toMatch(
-      /local changes are deleted on archive/i,
+      /deletes Git worktrees and local changes/i,
     );
+    const toggle = screen.getByRole("button", { name: "What happens to branches?" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByTestId("task-cleanup-notes").textContent).toMatch(
       /Unpublished local branches remain available/i,
     );
@@ -257,12 +261,10 @@ describe("TaskArchiveConfirmDialog direct outcome", () => {
       />,
     );
 
-    expect(screen.getByTestId("task-confirmation-outcome").textContent).toMatch(
-      /Archive [“"]?My task[”"]?\./i,
+    expect(screen.getByRole("alertdialog", { name: "Archive “My task”?" })).toBeTruthy();
+    expect(screen.getByTestId(CLEANUP_EFFECTS_TEST_ID).textContent).toContain(
+      "stops running agent sessions",
     );
-    expect(screen.getByTestId(CLEANUP_EFFECTS_TEST_ID).tagName).toBe("UL");
-    expect(screen.getByTestId(CLEANUP_EFFECTS_TEST_ID).querySelectorAll("li")).toHaveLength(2);
-    expect(screen.getByTestId("task-cleanup-notes").tagName).toBe("DIV");
     expect(screen.queryByText(/Are you sure/i)).toBeNull();
   });
 });
@@ -282,19 +284,30 @@ describe("TaskArchiveConfirmDialog cleanup copy", () => {
     expect(screen.getByText(/directly in your repo/i)).toBeTruthy();
   });
 
-  it("renders conditional worktree cleanup and branch retention copy", () => {
-    renderDialog(
-      <TaskArchiveConfirmDialog
-        open
-        onOpenChange={() => {}}
-        taskTitle="My task"
-        taskId="task-1"
-        executorType="worktree"
-        onConfirm={() => {}}
-      />,
+  it("resets the recursive selection on retarget, loss of eligibility and reopen", () => {
+    const onConfirm = vi.fn();
+    const view = (taskId: string, open = true, total = 1) => (
+      <StateProvider initialState={{}}>
+        <TaskArchiveConfirmDialog
+          open={open}
+          taskId={taskId}
+          onOpenChange={() => {}}
+          onConfirm={onConfirm}
+          subtaskClassification={{ status: "resolved", total }}
+        />
+      </StateProvider>
     );
-    expect(screen.getByText(/local changes are deleted on archive/i)).toBeTruthy();
-    expect(screen.getByText(/Unpublished local branches remain available/i)).toBeTruthy();
+    const { rerender } = render(view("a"));
+    for (const next of [view("b"), view("b", true, 0), view("b", false)]) {
+      fireEvent.click(screen.getByRole("checkbox"));
+      expect(screen.getByText("Includes nested subtasks.")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Archive all" })).toBeTruthy();
+      rerender(next);
+      rerender(view("b"));
+      expect(screen.getByText("Subtasks will stay active.")).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Archive task" }));
+    expect(onConfirm).toHaveBeenCalledWith({ cascade: false });
   });
 
   it("warns about sandbox destruction for sprites executor", () => {

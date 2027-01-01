@@ -9,7 +9,7 @@ import (
 
 // TestClaimActiveClarificationBundleUsesPendingIDIndex is the regression
 // witness for the claim query scanning task_session_messages instead of
-// seeking. idx_messages_metadata_pending_id leads with task_session_id, which
+// seeking. idx_messages_metadata_pending_id_partial leads with task_session_id, which
 // the claim predicate never constrains, so it cannot be used here. The
 // message table is seeded past the row count where SQLite's planner would
 // otherwise favor a scan, so the assertion reflects the query shape rather
@@ -61,7 +61,7 @@ func TestClaimActiveClarificationBundleUsesPendingIDIndex(t *testing.T) {
 			t.Fatalf("claim query plan still scans instead of seeking:\n%s", planText)
 		}
 	}
-	if !strings.Contains(planText, "idx_messages_metadata_pending_id_lookup") {
-		t.Fatalf("claim query plan does not use idx_messages_metadata_pending_id_lookup:\n%s", planText)
+	if !strings.Contains(planText, pendingIDLookupIndexName) {
+		t.Fatalf("claim query plan does not use %s:\n%s", pendingIDLookupIndexName, planText)
 	}
 }

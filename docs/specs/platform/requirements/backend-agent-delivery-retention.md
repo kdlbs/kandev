@@ -56,6 +56,8 @@ Implementation is in progress. The paired [design](../system-design/backend-agen
 - **AC-PLATFORM-DELIVERY-RETENTION-003.1:** At each interruption between terminal projection, outcome settlement, claim settlement and final completion, restart shall finish the original settlement once, even after other eligible data is removed.
 - **AC-PLATFORM-DELIVERY-RETENTION-003.2:** Concurrent receive, projection, cleanup, owner replacement and deletion shall preserve contiguous checkpoints and canonical effects. Stale observations shall not authorize deletion or successor mutation.
 - **AC-PLATFORM-DELIVERY-RETENTION-003.3:** Cleanup shall never resolve recovery blocks, release queue claims, invent outcomes or authorize provider continuation. Existing continuation admission and independent native-state, runtime, authorization and operator causes shall remain effective.
+- **AC-PLATFORM-DELIVERY-RETENTION-003.4:** On each restart, terminals waiting only for a workflow decision shall cause no individual settlement attempts or session updates. A later bound decision or outstanding recovery obligation shall make the original work eligible again, regardless of history size.
+- **AC-PLATFORM-DELIVERY-RETENTION-003.5:** Clearing recovery shall publish one session update when the notice or its bound blocks change and none for unchanged, mismatched or failed clears.
 
 ### REQ-PLATFORM-DELIVERY-RETENTION-004: Explicit deletion and orphan recovery
 
@@ -122,6 +124,10 @@ productive continuation scheduling.
 The [stream storage design](../system-design/delivery-stream-storage.md) and
 [combined repair plan](../../../plans/delivery-stream-storage/plan.md) address
 known control notifications that pin otherwise expired replay receipts.
+
+On adoption, [automatic reclamation](automatic-delivery-reclamation.md) replaces
+the rule in AC-PLATFORM-DELIVERY-RETENTION-005.7 that a protected event stops
+removal of later events.
 
 ## Out of scope
 

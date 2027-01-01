@@ -32,7 +32,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@kandev/ui/dropdown-menu";
-import { PanelHeaderOverflowMenu } from "./panel-primitives";
 import { BaseBranchPicker } from "./base-branch-picker";
 import type { GitCredentialDisplay } from "./changes-git-credential-display";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
@@ -462,7 +461,7 @@ export function ChangesPanelHeaderLeft({
             <Button
               size="sm"
               variant="ghost"
-              className={`${PANEL_ACTION_BUTTON_CLASS} hidden @[350px]/changes-panel:inline-flex`}
+              className={`${PANEL_ACTION_BUTTON_CLASS} hidden md:@[350px]/changes-panel:inline-flex max-md:@[370px]/changes-panel:inline-flex`}
               aria-label={t("task:diff")}
               onClick={onOpenDiffAll}
             >
@@ -525,7 +524,7 @@ function ChangesPanelWalkthroughButton({
     <Tooltip>
       <TooltipTrigger asChild>
         <span
-          className="hidden @[350px]/changes-panel:inline-flex"
+          className="hidden md:@[350px]/changes-panel:inline-flex max-md:@[370px]/changes-panel:inline-flex"
           tabIndex={requestWalkthroughDisabled ? 0 : undefined}
         >
           <Button
@@ -538,7 +537,9 @@ function ChangesPanelWalkthroughButton({
             onClick={onRequestWalkthrough}
           >
             <IconRoute className="h-3 w-3" />
-            <span className="hidden @[350px]/changes-panel:inline">{t("task:walkthrough2")}</span>
+            <span className="hidden md:@[350px]/changes-panel:inline">
+              {t("task:walkthrough2")}
+            </span>
           </Button>
         </span>
       </TooltipTrigger>
@@ -554,16 +555,14 @@ export type ChangesPanelHeaderActionProps = {
   requestWalkthroughDisabled?: boolean;
 };
 
-export function ChangesPanelHeaderOverflowActions({
-  showDiffReview = true,
+export function ChangesPanelHeaderMenuActions({
   onOpenDiffAll,
   onRequestWalkthrough,
   requestWalkthroughDisabled,
-}: ChangesPanelHeaderActionProps) {
+}: Omit<ChangesPanelHeaderActionProps, "showDiffReview">) {
   const { t } = useTranslation();
-  if (!showDiffReview) return null;
   return (
-    <PanelHeaderOverflowMenu label={t("common:showMoreActions")}>
+    <>
       <DropdownMenuItem
         className={ACTION_MENU_ITEM_CLASS}
         disabled={!onOpenDiffAll}
@@ -585,6 +584,6 @@ export function ChangesPanelHeaderOverflowActions({
           {t(WALKTHROUGH_LABEL_KEY)}
         </DropdownMenuItem>
       )}
-    </PanelHeaderOverflowMenu>
+    </>
   );
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -105,6 +106,11 @@ func newGitHubHTTPClient(timeout time.Duration) *http.Client {
 
 type githubNetworkTransport struct{ direct, proxied *http.Transport }
 
+func (t *githubNetworkTransport) CloseIdleConnections() {
+	t.direct.CloseIdleConnections()
+	t.proxied.CloseIdleConnections()
+}
+
 func (t *githubNetworkTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if t.proxied.Proxy != nil {
 		proxy, err := t.proxied.Proxy(req)
@@ -156,9 +162,38 @@ func doGitHubRequest(client *http.Client, req *http.Request) (*http.Response, er
 	if err := requireGitHubOperationCurrent(req.Context()); err != nil {
 		return nil, err
 	}
+	if err := consumeWorkflowCompletionRead(req.Context()); err != nil {
+		return nil, err
+	}
 	bounded := *client
 	bounded.CheckRedirect = rejectGitHubRedirect
-	return bounded.Do(req)
+	if !workflowCompletionReadBudgetActive(req.Context()) {
+		return bounded.Do(req)
+	}
+	requestCtx, cancel := workflowCompletionRequestContext(req.Context())
+	req = req.Clone(requestCtx)
+	response, err := bounded.Do(req)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	if response.Body == nil {
+		cancel()
+		return response, nil
+	}
+	response.Body = &workflowCompletionResponseBody{ReadCloser: response.Body, cancel: cancel}
+	return response, nil
+}
+
+type workflowCompletionResponseBody struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (body *workflowCompletionResponseBody) Close() error {
+	err := body.ReadCloser.Close()
+	body.cancel()
+	return err
 }
 
 func (c *TokenClient) restURL(endpoint string) (string, error) {

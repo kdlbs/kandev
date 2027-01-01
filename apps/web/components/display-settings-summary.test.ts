@@ -7,6 +7,8 @@ import {
   buildDisplaySortSummary,
 } from "./display-settings-summary";
 
+const WORKSPACE_A = "workspace-a";
+
 const t = ((key: string, options?: { count?: number; label?: string }) => {
   const labels: Record<string, string> = {
     "common:loading": "Loading",
@@ -32,10 +34,10 @@ const t = ((key: string, options?: { count?: number; label?: string }) => {
 
 const baseOptions = {
   t,
-  activeWorkflowId: null,
+  workflowFilterIds: [],
   workflows: [],
   showWorkflow: true,
-  repositoryValue: "all",
+  repositoryIds: [],
   repositories: [],
   repositoriesLoading: false,
   showRepository: false,
@@ -52,8 +54,8 @@ describe("display settings summaries", () => {
     expect(
       buildDisplayFilterSummary({
         ...baseOptions,
-        activeWorkflowId: "missing-workflow",
-        repositoryValue: "all",
+        workflowFilterIds: ["missing-workflow"],
+        repositoryIds: [],
         repositoriesLoading: true,
         showRepository: true,
       }),
@@ -62,21 +64,41 @@ describe("display settings summaries", () => {
     expect(
       buildDisplayFilterSummary({
         ...baseOptions,
-        activeWorkflowId: "missing-workflow",
-        repositoryValue: "missing-repository",
+        workflowFilterIds: ["missing-workflow"],
+        repositoryIds: ["missing-repository"],
         showRepository: true,
       }),
     ).toBe("Unavailable, Unavailable, All priorities");
+  });
+
+  it("lists several selections in option order with unavailable IDs last", () => {
+    expect(
+      buildDisplayFilterSummary({
+        ...baseOptions,
+        workflows: [
+          { id: "zzz", workspaceId: WORKSPACE_A, name: "Alpha" },
+          { id: "aaa", workspaceId: WORKSPACE_A, name: "Beta" },
+          { id: "mmm", workspaceId: WORKSPACE_A, name: "Gamma" },
+        ],
+        workflowFilterIds: ["aaa", "gone", "zzz"],
+        repositories: [
+          { id: "r2" as RepositoryId, name: "Second" },
+          { id: "r1" as RepositoryId, name: "First" },
+        ],
+        repositoryIds: ["r1", "r2"],
+        showRepository: true,
+      }),
+    ).toBe("Alpha, Beta, Unavailable, Second, First, All priorities");
   });
 
   it("lists selected priorities and active plugin counts", () => {
     expect(
       buildDisplayFilterSummary({
         ...baseOptions,
-        workflows: [{ id: "wf-a", workspaceId: "workspace-a", name: "Workflow A" }],
-        activeWorkflowId: "wf-a",
+        workflows: [{ id: "wf-a", workspaceId: WORKSPACE_A, name: "Workflow A" }],
+        workflowFilterIds: ["wf-a"],
         repositories: [{ id: "repo-a" as RepositoryId, name: "Repository A" }],
-        repositoryValue: "repo-a",
+        repositoryIds: ["repo-a"],
         showRepository: true,
         priorityFilterTokens: ["critical", "high", "medium", "low"],
         pluginFilters: [

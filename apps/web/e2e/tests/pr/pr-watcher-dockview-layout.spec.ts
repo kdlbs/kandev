@@ -130,7 +130,8 @@ async function waitForLayoutReady(session: SessionPage, timeout = 60_000): Promi
           return "idle";
         if (
           await session
-            .recoveryFreshButton()
+            .activeChat()
+            .getByTestId("session-recovery-card")
             .isVisible()
             .catch(() => false)
         )
@@ -155,7 +156,7 @@ async function waitForLayoutReady(session: SessionPage, timeout = 60_000): Promi
 async function ensurePlanModeAvailable(session: SessionPage): Promise<void> {
   const planButton = session.activeChat().getByTestId("plan-mode-toggle-button");
   if (!(await planButton.isVisible().catch(() => false))) {
-    const freshButton = session.recoveryFreshButton();
+    const freshButton = await session.recoveryAction("recovery-fresh-button");
     await expect(freshButton).toBeVisible({ timeout: 10_000 });
     await freshButton.click();
 
@@ -215,7 +216,7 @@ test.describe("PR watcher dockview layout stability", () => {
           name: "GitHub Test Repo",
           provider: "github",
           provider_owner: "testorg",
-          provider_name: "testrepo",
+          provider_name: "pr-watcher-layout",
         })
       ).id;
       // Each isolated worktree fetches the provider's PR head from the offline origin.
@@ -269,7 +270,7 @@ test.describe("PR watcher dockview layout stability", () => {
           base_branch: "main",
           author_login: "alice",
           repo_owner: "testorg",
-          repo_name: "testrepo",
+          repo_name: "pr-watcher-layout",
           additions: 10,
           deletions: 2,
           requested_reviewers: [{ login: "test-user", type: "User" }],
@@ -282,7 +283,7 @@ test.describe("PR watcher dockview layout stability", () => {
           base_branch: "main",
           author_login: "bob",
           repo_owner: "testorg",
-          repo_name: "testrepo",
+          repo_name: "pr-watcher-layout",
           additions: 80,
           deletions: 5,
           requested_reviewers: [{ login: "test-user", type: "User" }],
@@ -295,7 +296,7 @@ test.describe("PR watcher dockview layout stability", () => {
           base_branch: "main",
           author_login: "charlie",
           repo_owner: "testorg",
-          repo_name: "testrepo",
+          repo_name: "pr-watcher-layout",
           additions: 30,
           deletions: 10,
           requested_reviewers: [{ login: "test-user", type: "User" }],
@@ -314,7 +315,7 @@ test.describe("PR watcher dockview layout stability", () => {
         reviewStep.id,
         seedData.agentProfileId,
         {
-          repos: [{ owner: "testorg", name: "testrepo" }],
+          repos: [{ owner: "testorg", name: "pr-watcher-layout" }],
           prompt: "Review {{pr.link}}",
           executor_profile_id: seedData.worktreeExecutorProfileId,
         },

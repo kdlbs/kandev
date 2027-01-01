@@ -35,6 +35,15 @@ type Repository struct {
 	queuePurgePrepare       func(context.Context, string)
 	queuePurgeNotify        func(context.Context, string)
 	queueSessionPurgeNotify func(context.Context, string, string)
+	// workflowReviewTriggerMu guards the lazy idempotent installation of
+	// durable database triggers that advance review input generations when
+	// provider/local identity rows change.
+	workflowReviewTriggerMu        sync.Mutex
+	workflowReviewPGFunctions      bool
+	workflowReviewPRTriggers       bool
+	workflowReviewSnapTriggers     bool
+	workflowReviewTaskTriggers     bool
+	workflowReviewFallbackTriggers bool
 	// stepArrivalLocks holds one *sync.Mutex per workflow step, serializing
 	// this process's own arrival-position writes (assignArrivalPosition)
 	// against each other for the same step. lockWorkflowStepForWrite alone
@@ -58,6 +67,15 @@ type Repository struct {
 	failGitSnapshotCutoverAfter string
 	// failNativeRouteOwnersAfter injects an error after a native route owner migration step.
 	failNativeRouteOwnersAfter string
+	// Test-only seams around detail packing plans and commits.
+	detailPackingFailpoint     func(string) error
+	detailPackSnapshotEncoder  func([]byte) ([]byte, error)
+	detailPackAfterDiffPlan    func()
+	detailPackAfterMessagePlan func()
+	// detailPackMu guards the scan position kept between packing batches.
+	detailPackMu     sync.Mutex
+	detailPackCursor string
+	detailPackActive *detailPackActiveSession
 	// failConversationJournalCleanupAfter is a test-only failpoint for the
 	// atomic removal of the retired conversation journal. It lets migration
 	// tests prove that a failed cleanup leaves the source tables and legacy

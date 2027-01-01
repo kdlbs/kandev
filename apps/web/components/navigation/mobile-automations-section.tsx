@@ -3,24 +3,37 @@ import { useTranslation } from "react-i18next";
 import { IconChevronDown, IconChevronRight, IconListDetails } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import Link from "@/components/routing/app-link";
-import { useWorkspaceAutomations } from "@/components/runs/use-workspace-automations";
-import { useAutomationSummaries } from "@/components/runs/use-automation-summaries";
-import { useLiveRefresh } from "@/components/runs/use-live-refresh";
-import { useAutomationRunRecorded } from "@/components/runs/use-automation-run-recorded";
 import { buildAutomationRows } from "@/components/runs/automation-rows";
 import { AUTOMATIONS_HREF } from "@/components/runs/runs-view";
 import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
+import type { Automation, AutomationSummary } from "@/lib/types/automation";
 import { MobileAutomationRow } from "./mobile-automation-row";
+
+type MobileAutomationsSectionProps = {
+  workspaceId: string;
+  onNavigate: () => void;
+  automations: Automation[];
+  definitionsLoading: boolean;
+  definitionsError: string | null;
+  summaries: AutomationSummary[];
+  summariesLoading: boolean;
+  summariesError: string | null;
+  refresh: () => void;
+  children?: ReactNode;
+};
 
 export function MobileAutomationsSection({
   workspaceId,
   onNavigate,
   children,
-}: {
-  workspaceId: string;
-  onNavigate: () => void;
-  children?: ReactNode;
-}) {
+  automations,
+  definitionsLoading,
+  definitionsError,
+  summaries,
+  summariesLoading,
+  summariesError,
+  refresh,
+}: MobileAutomationsSectionProps) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   return (
@@ -49,6 +62,13 @@ export function MobileAutomationsSection({
               key={workspaceId}
               workspaceId={workspaceId}
               onNavigate={onNavigate}
+              automations={automations}
+              definitionsLoading={definitionsLoading}
+              definitionsError={definitionsError}
+              summaries={summaries}
+              summariesLoading={summariesLoading}
+              summariesError={summariesError}
+              refresh={refresh}
             />
           )}
           <Button
@@ -76,18 +96,28 @@ export function MobileAutomationsSection({
 function MobileAutomationRows({
   workspaceId,
   onNavigate,
+  automations,
+  definitionsLoading,
+  definitionsError,
+  summaries,
+  summariesLoading,
+  summariesError,
+  refresh,
 }: {
   workspaceId: string;
   onNavigate: () => void;
+  automations: Automation[];
+  definitionsLoading: boolean;
+  definitionsError: string | null;
+  summaries: AutomationSummary[];
+  summariesLoading: boolean;
+  summariesError: string | null;
+  refresh: () => void;
 }) {
   const { t } = useTranslation();
-  const list = useWorkspaceAutomations(workspaceId);
-  const activity = useAutomationSummaries(workspaceId);
-  useLiveRefresh(true, activity.refresh);
-  useAutomationRunRecorded(workspaceId, undefined, activity.refresh);
-  const rows = buildAutomationRows(list.automations, activity.summaries);
-  const pending = list.loading || activity.loading;
-  const error = list.error || activity.error;
+  const rows = buildAutomationRows(automations, summaries);
+  const pending = definitionsLoading || summariesLoading;
+  const error = definitionsError || summariesError;
   return (
     <div className="flex flex-col gap-2">
       {pending && (
@@ -98,24 +128,16 @@ function MobileAutomationRows({
       {error && (
         <div role="alert" className="space-y-2 text-sm">
           <p>
-            {list.error
+            {definitionsError
               ? t("automations:failedToLoadAutomations")
               : t("automations:failedToLoadAutomationActivity")}
           </p>
-          <Button
-            variant="outline"
-            className="cursor-pointer h-11"
-            onClick={() => {
-              list.refresh();
-              activity.refresh();
-            }}
-          >
+          <Button variant="outline" className="cursor-pointer h-11" onClick={refresh}>
             {t("automations:tryAgain")}
           </Button>
         </div>
       )}
-      {!list.loading &&
-        !list.error &&
+      {!definitionsLoading &&
         rows.map(({ automation, state, lastRun }) => (
           <MobileAutomationRow
             key={automation.id}
@@ -131,6 +153,7 @@ function MobileAutomationRows({
               error: Boolean(error),
               lastRun: lastRun ?? undefined,
             }}
+            failureExplained
             onNavigate={onNavigate}
           />
         ))}

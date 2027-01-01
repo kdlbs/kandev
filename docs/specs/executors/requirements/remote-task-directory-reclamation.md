@@ -2,7 +2,7 @@
 status: active
 system: executors
 created: 2026-08-24
-updated: 2026-11-14
+updated: 2026-12-31
 owners:
   - kandev
 ---
@@ -237,6 +237,11 @@ learn the directory is still there instead of being told it was removed.
   system shall still complete the rest of the task's resource cleanup, and shall
   not leave local rows or worktrees uncleaned because a remote host was
   unavailable.
+- **AC-SSH-TASKDIR-RECLAMATION-005.5:** Task or session row purge shall keep a
+  retained SSH runtime's protected route reference while its
+  `executors_running` row still exists, so the cleanup stop can admit the route
+  and reach reclamation; deleting that row in the cleanup transaction shall
+  release the reference.
 
 ### REQ-SSH-TASKDIR-RECLAMATION-006: Opt-in per executor profile
 
@@ -299,8 +304,9 @@ Kandev removes it, so that my script still does its job.
   being pushed or fetched during cleanup.
 - **Reclaiming the shared `agentctl` binary, its cache sidecar, or
   `<workdir_root>` itself.**
-- **A user-facing browser of preserved directories.** Skips are reported; a
-  management UI for them is not part of this capability.
+- **Listing and manual removal.** These belong to
+  [SSH workspace management](ssh-workspace-management.md). Windows removal is
+  specified there and is not implemented yet.
 - **Reclamation for executors other than SSH.** Docker and Sprites own their own
   teardown.
 

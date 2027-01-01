@@ -16,11 +16,23 @@ type RenderSessionOrLoadStateInput = {
   isLoadingTree: boolean;
   tree: FileTreeNode | null;
   loadError: string | null;
+  environmentEnded?: boolean;
   onRetry: () => void;
   workspaceRestoration?: WorkspaceRestorationAttempt | null;
   onRestoreWorkspace?: () => void;
   restoreWorkspaceDisabled?: boolean;
 };
+
+function shouldShowEndedEnvironment({
+  environmentEnded,
+  workspaceRestoration,
+  isLoadingTree,
+}: Pick<
+  RenderSessionOrLoadStateInput,
+  "environmentEnded" | "workspaceRestoration" | "isLoadingTree"
+>) {
+  return Boolean(environmentEnded && !workspaceRestoration && !isLoadingTree);
+}
 
 export function renderSessionOrLoadState({
   isSessionFailed,
@@ -31,6 +43,7 @@ export function renderSessionOrLoadState({
   isLoadingTree,
   tree,
   loadError,
+  environmentEnded,
   onRetry,
   workspaceRestoration,
   onRestoreWorkspace,
@@ -42,12 +55,22 @@ export function renderSessionOrLoadState({
         restoration={workspaceRestoration}
         onRetry={onRestoreWorkspace}
         retryDisabled={restoreWorkspaceDisabled}
+        contentKind="files"
       />
     );
   }
   if (tree) return null;
+  if (shouldShowEndedEnvironment({ environmentEnded, workspaceRestoration, isLoadingTree })) {
+    return (
+      <div data-testid="file-tree-ended" className="p-4 text-sm text-muted-foreground">
+        {t("task:fileBrowserWorkspaceEnded")}
+      </div>
+    );
+  }
   if (isSessionFailed && !sharedAgentctlReady) {
-    return <WorkspaceUnavailable error={sessionError} failedSessionId={sessionId} />;
+    return (
+      <WorkspaceUnavailable error={sessionError} failedSessionId={sessionId} contentKind="files" />
+    );
   }
   if (loadState === "loading" || isLoadingTree) {
     return <PanelLoadingState label={t("task:loadingFiles")} />;
@@ -56,7 +79,9 @@ export function renderSessionOrLoadState({
     return <PanelLoadingState testId="file-tree-waiting" label={t("task:preparingWorkspace")} />;
   }
   if (isSessionFailed) {
-    return <WorkspaceUnavailable error={sessionError} failedSessionId={sessionId} />;
+    return (
+      <WorkspaceUnavailable error={sessionError} failedSessionId={sessionId} contentKind="files" />
+    );
   }
   if (loadState === "manual") {
     return (

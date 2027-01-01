@@ -713,5 +713,9 @@
   "prChangelogMediaURL": "截圖或 GIF 網址（可選）",
   "prChangelogMediaAlt": "圖片描述",
   "prChangelogCategory": "條目型別",
-  "prChangelogOrdinary": "普通變更"
+  "prChangelogOrdinary": "普通變更",
+  "review": "檢視",
+  "openOnGithub": "在 GitHub 上開啟",
+  "prActions": "提取要求操作",
+  "showDetails": "顯示詳細資訊"
 }

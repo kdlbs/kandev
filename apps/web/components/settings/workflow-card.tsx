@@ -72,7 +72,7 @@ type WorkflowCardProps = {
     savedSteps: WorkflowStep[];
     finalizeIdentity: boolean;
   }) => void;
-  onDiscardWorkflow: () => void;
+  onDiscardWorkflow: (savedWorkflow?: Workflow) => void;
 };
 
 function useWorkflowSteps(
@@ -348,6 +348,7 @@ function WorkflowCardBody({
             steps={workflowSteps}
             savedSteps={savedWorkflowSteps}
             diagnostics={diagnostics}
+            defaultAgentProfileId={workflow.agent_profile_id}
             onUpdateStep={stepActions.handleUpdateWorkflowStep}
             onAddStep={stepActions.handleAddWorkflowStep}
             onRemoveStep={stepActions.handleRemoveWorkflowStep}
@@ -401,6 +402,7 @@ function useWorkflowCardState(props: WorkflowCardProps) {
   });
   const workflowDraft = useWorkflowDraftContributor({
     workflow,
+    savedWorkflow: props.savedWorkflow,
     isWorkflowDirty: props.isWorkflowDirty,
     workflowSteps,
     savedWorkflowSteps,

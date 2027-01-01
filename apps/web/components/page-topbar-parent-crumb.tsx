@@ -15,8 +15,41 @@ export type ParentCrumb = {
   title?: string;
 };
 
-export function ParentCrumbLabel({ crumb }: { crumb: ParentCrumb }) {
-  const body = (
+function hasExternalUrl(crumb: ParentCrumb): crumb is ParentCrumb & { externalUrl: string } {
+  return typeof crumb.externalUrl === "string" && crumb.externalUrl.length > 0;
+}
+
+function hasInternalHref(crumb: ParentCrumb): crumb is ParentCrumb & { href: string } {
+  return typeof crumb.href === "string" && crumb.href.length > 0;
+}
+
+export function ParentCrumbLabel({
+  crumb,
+  isMobile = false,
+}: {
+  crumb: ParentCrumb;
+  isMobile?: boolean;
+}) {
+  if (hasExternalUrl(crumb)) {
+    return <ExternalParentCrumb crumb={crumb} />;
+  }
+
+  if (hasInternalHref(crumb)) {
+    return <InternalParentCrumb crumb={crumb} isMobile={isMobile} />;
+  }
+
+  return (
+    <span
+      title={crumb.title ?? crumb.label}
+      className="flex max-w-40 min-w-0 cursor-default items-center gap-1.5 truncate text-muted-foreground/60"
+    >
+      <ParentCrumbBody crumb={crumb} />
+    </span>
+  );
+}
+
+function ParentCrumbBody({ crumb }: { crumb: ParentCrumb }) {
+  return (
     <>
       {crumb.icon && (
         <span aria-hidden="true" className="flex shrink-0 items-center">
@@ -33,59 +66,60 @@ export function ParentCrumbLabel({ crumb }: { crumb: ParentCrumb }) {
       {crumb.ariaLabel && <span className="sr-only">{crumb.ariaLabel}</span>}
     </>
   );
+}
 
-  if (crumb.externalUrl) {
-    return (
+function ExternalParentCrumb({ crumb }: { crumb: ParentCrumb & { externalUrl: string } }) {
+  return (
+    <BreadcrumbLink asChild>
+      <a
+        href={crumb.externalUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={crumb.ariaLabel}
+        title={crumb.title ?? crumb.label}
+        className="flex max-w-40 min-w-0 items-center gap-1.5 truncate cursor-pointer text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+      >
+        <ParentCrumbBody crumb={crumb} />
+      </a>
+    </BreadcrumbLink>
+  );
+}
+
+function InternalParentCrumb({
+  crumb,
+  isMobile,
+}: {
+  crumb: ParentCrumb & { href: string };
+  isMobile: boolean;
+}) {
+  return (
+    <>
       <BreadcrumbLink asChild>
-        <a
-          href={crumb.externalUrl}
-          target="_blank"
-          rel="noopener noreferrer"
+        <Link
+          href={crumb.href}
+          className={cn(
+            "flex max-w-40 min-w-0 items-center gap-1.5 truncate cursor-pointer text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline",
+            crumb.phoneOnlyLink && !isMobile && "hidden",
+            crumb.phoneOnlyLink && isMobile && "min-h-11 px-2",
+          )}
           aria-label={crumb.ariaLabel}
           title={crumb.title ?? crumb.label}
-          className="flex max-w-40 min-w-0 items-center gap-1.5 truncate cursor-pointer text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
         >
-          {body}
-        </a>
+          <ParentCrumbBody crumb={crumb} />
+        </Link>
       </BreadcrumbLink>
-    );
-  }
-
-  if (crumb.href) {
-    return (
-      <>
-        <BreadcrumbLink asChild>
-          <Link
-            href={crumb.href}
-            className={cn(
-              "flex max-w-40 min-w-0 items-center gap-1.5 truncate cursor-pointer text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline",
-              crumb.phoneOnlyLink && "md:hidden",
-            )}
-            aria-label={crumb.ariaLabel}
-            title={crumb.title ?? crumb.label}
-          >
-            {body}
-          </Link>
-        </BreadcrumbLink>
-        {crumb.phoneOnlyLink && (
-          <span
-            title={crumb.title ?? crumb.label}
-            className="hidden max-w-40 min-w-0 cursor-default truncate text-muted-foreground/60 md:inline"
-          >
-            {body}
-          </span>
-        )}
-      </>
-    );
-  }
-
-  return (
-    <span
-      title={crumb.title ?? crumb.label}
-      className="flex max-w-40 min-w-0 cursor-default items-center gap-1.5 truncate text-muted-foreground/60"
-    >
-      {body}
-    </span>
+      {crumb.phoneOnlyLink && (
+        <span
+          title={crumb.title ?? crumb.label}
+          className={cn(
+            "max-w-40 min-w-0 cursor-default truncate text-muted-foreground/60",
+            isMobile ? "hidden" : "inline-flex",
+          )}
+        >
+          <ParentCrumbBody crumb={crumb} />
+        </span>
+      )}
+    </>
   );
 }
 

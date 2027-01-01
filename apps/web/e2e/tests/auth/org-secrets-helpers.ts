@@ -11,7 +11,12 @@ import {
 import { SessionPage } from "../../pages/session-page";
 import type { SecretListItem, SecretUsage } from "../../../lib/types/http-secrets";
 import type { MCPServerDefinition } from "../../../lib/types/http-mcp";
-import { clickOrTap, setupSharedSecretUsers, type SharedSetup } from "./shared-secrets-helpers";
+import {
+  clickOrTap,
+  openExecutorEnvironmentTab,
+  setupSharedSecretUsers,
+  type SharedSetup,
+} from "./shared-secrets-helpers";
 import { createRepoFreeTask } from "./mcp-shared-secrets-helpers";
 
 const ORG_NAME = "Organization documentation credential for Atlas platform and infrastructure";
@@ -290,6 +295,7 @@ async function bindRepository(
 
 async function inspectProfileBinding(page: Page, profileId: string, mobile: boolean) {
   await page.goto(`/settings/executors/${profileId}`);
+  await openExecutorEnvironmentTab(page, mobile);
   const row = page.getByTestId("env-var-row-0");
   await expect(row).toHaveCount(1);
   await expect(row.getByTestId("org-secret-metadata")).toHaveText(ORG_METADATA);

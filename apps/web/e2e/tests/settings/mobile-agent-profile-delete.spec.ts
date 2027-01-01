@@ -39,16 +39,11 @@ test.describe("Agent profile deletion on mobile", () => {
 
     await testPage.goto("/settings/agents");
 
-    const trigger = testPage.getByTestId(`profile-actions-menu-${profile.id}`);
+    const trigger = testPage.getByTestId(`delete-profile-inline-${profile.id}`);
     const row = testPage.getByTestId("agent-profile-row").filter({ has: trigger });
     await expect(row).toHaveCount(1);
     await expect(row).toBeVisible({ timeout: 15_000 });
     await trigger.tap();
-    await expect(trigger).toHaveAttribute("aria-expanded", "true");
-    const menu = testPage.locator('[data-slot="dropdown-menu-content"]:visible');
-    await expect(menu).toBeVisible();
-    await waitForFiniteAnimations(menu);
-    await menu.getByTestId(`delete-profile-${profile.id}`).tap();
 
     const confirmation = testPage.getByRole("dialog", { name: "Delete agent profile?" });
     await expect(confirmation).toBeVisible();
@@ -250,7 +245,7 @@ test.describe("Agent profile deletion on mobile", () => {
       dialogBox!.y + dialogBox!.height,
     );
 
-    for (const label of ["Cancel", "Delete Anyway"]) {
+    for (const label of ["Cancel", "Delete anyway"]) {
       const action = conflictDialog.getByRole("button", { name: label, exact: true });
       const box = await action.boundingBox();
       expect(box).not.toBeNull();
@@ -277,5 +272,111 @@ test.describe("Agent profile deletion on mobile", () => {
     }));
     expect(documentOverflow.scrollWidth).toBeLessThanOrEqual(documentOverflow.clientWidth);
     await apiClient.deleteAgentProfile(profile.id, true);
+  });
+
+  test("archives tasks from the agents list with touch controls", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+
+    const { agent, profile: seedProfile } = await seededAgentProfile(
+      apiClient,
+      seedData.agentProfileId,
+    );
+    const profile = await apiClient.createAgentProfile(agent.id, "Mobile Archive Profile", {
+      model: seedProfile.model,
+    });
+    const taskIds: string[] = [];
+
+    async function openRowDeleteConfirmation() {
+      const trigger = testPage.getByTestId(`delete-profile-inline-${profile.id}`);
+      await trigger.tap();
+      const confirmation = testPage.getByRole("dialog", { name: "Delete agent profile?" });
+      await expect(confirmation).toBeVisible();
+      return confirmation;
+    }
+
+    try {
+      for (const title of ["Mobile archive task one", "Mobile archive task two"]) {
+        const task = await apiClient.createTaskWithAgent(seedData.workspaceId, title, profile.id, {
+          description: 'e2e:message("mobile profile archive test")',
+          workflow_id: seedData.workflowId,
+          workflow_step_id: seedData.startStepId,
+          repository_ids: [seedData.repositoryId],
+        });
+        taskIds.push(task.id);
+      }
+
+      await testPage.goto("/settings/agents");
+      const row = testPage
+        .getByTestId("agent-profile-row")
+        .filter({ has: testPage.getByTestId(`delete-profile-inline-${profile.id}`) });
+      await expect(row).toBeVisible({ timeout: 15_000 });
+
+      const firstConfirmation = await openRowDeleteConfirmation();
+      await firstConfirmation.getByTestId("agent-profile-delete-confirm").tap();
+      const conflictDialog = testPage.getByTestId("agent-profile-delete-conflict-dialog");
+      await expect(conflictDialog).toBeVisible({ timeout: 10_000 });
+      await prCapture.screenshot("mobile-profile-delete-conflict-default", {
+        caption: "Mobile profile delete conflict with task archiving off",
+      });
+      await conflictDialog.getByRole("button", { name: "Cancel", exact: true }).tap();
+      await expect(conflictDialog).not.toBeVisible();
+      await expect(testPage).toHaveURL(/\/settings\/agents$/);
+
+      const secondConfirmation = await openRowDeleteConfirmation();
+      await secondConfirmation.getByTestId("agent-profile-delete-confirm").tap();
+      await expect(conflictDialog).toBeVisible({ timeout: 10_000 });
+      await waitForFiniteAnimations(conflictDialog);
+      const archiveToggle = conflictDialog.getByTestId("profile-conflict-archive-toggle");
+      const toggleBox = await archiveToggle.boundingBox();
+      expect(toggleBox).not.toBeNull();
+      expect(toggleBox!.height).toBeGreaterThanOrEqual(44);
+      await archiveToggle.tap();
+      await expect(
+        conflictDialog.getByRole("checkbox", { name: "Also archive these tasks" }),
+      ).toHaveAttribute("aria-checked", "true");
+
+      const archiveAndDelete = conflictDialog.getByRole("button", {
+        name: "Archive 2 tasks and delete profile",
+      });
+      const actionBox = await archiveAndDelete.boundingBox();
+      expect(actionBox).not.toBeNull();
+      expect(actionBox!.height).toBeGreaterThanOrEqual(44);
+      await expect
+        .poll(async () =>
+          testPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        )
+        .toBe(true);
+      await prCapture.screenshot("mobile-profile-delete-archive-selected", {
+        caption: "Mobile profile delete with task archiving selected",
+      });
+
+      const forcedDeleteResponse = testPage.waitForResponse(
+        (response) =>
+          response.request().method() === "DELETE" &&
+          response.url().includes(profile.id) &&
+          new URL(response.url()).searchParams.get("force") === "true",
+      );
+      await archiveAndDelete.tap();
+      expect((await forcedDeleteResponse).status()).toBe(200);
+      await expect(row).toHaveCount(0, { timeout: 15_000 });
+
+      const { agents: updatedAgents } = await apiClient.listAgents();
+      expect(
+        updatedAgents
+          .find((item) => item.id === agent.id)
+          ?.profiles.some((item) => item.id === profile.id),
+      ).toBe(false);
+      for (const taskId of taskIds) {
+        expect((await apiClient.getTask(taskId)).archived_at).toBeTruthy();
+      }
+    } finally {
+      for (const taskId of taskIds) await apiClient.archiveTask(taskId).catch(() => {});
+      await apiClient.deleteAgentProfile(profile.id, true).catch(() => {});
+    }
   });
 });

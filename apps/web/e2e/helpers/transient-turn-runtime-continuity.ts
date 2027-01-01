@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import fs from "node:fs";
 import { freezeCapacityRetries } from "./capacity-retry-clock";
 import path from "node:path";
@@ -134,15 +135,16 @@ export function assertKnownFailedCommandCapacityACPTrace(tracePath: string) {
 }
 
 export async function expectKnownFailedCommandVisible(session: SessionPage) {
-  const group = session
-    .activeChat()
-    .getByRole("button", { name: /2 tool calls/ })
+  const chat = session.activeChat();
+  const group = chat
+    .getByTestId("activity-toggle")
+    .filter({ hasText: /2 tool calls/ })
     .first();
   await expect(group).toBeVisible({ timeout: 30_000 });
-  const command = session.activeChat().getByText("go test ./focused", { exact: true }).first();
-  if (!(await command.isVisible())) {
+  if ((await group.getAttribute("aria-expanded")) !== "true") {
     await group.click();
   }
+  const command = chat.getByText("go test ./focused", { exact: true }).first();
   await expect(command).toBeVisible();
 }
 
@@ -201,12 +203,23 @@ export function assertRetainedFailureMessage(message: SessionMessage) {
   });
 }
 
+/** The row states the failure in plain words and keeps the provider reason in its details. */
+export async function expectCapacityRow(errorRow: Locator) {
+  await expect(errorRow).toContainText("The agent couldn't finish this turn.");
+  const toggle = errorRow.getByTestId("turn-error-details-toggle");
+  await toggle.click();
+  await expect(errorRow.getByTestId("retained-turn-failure-details")).toContainText(
+    "Selected model is at capacity.",
+  );
+  await toggle.click();
+}
+
 export async function expectRetainedTurnReady(session: SessionPage) {
   const errorRow = session.activeChat().getByTestId("session-recovery-action-message");
   await expect(errorRow).toHaveCount(1);
-  await expect(errorRow).toContainText("Selected model is at capacity.");
+  await expectCapacityRow(errorRow);
   await expect(session.recoveryResumeButton()).toHaveCount(0);
-  await expect(session.recoveryFreshButton()).toHaveCount(0);
+  await session.expectRecoveryActionAbsent("recovery-fresh-button");
   await expect(session.activeChat().getByTestId("session-recovery-card")).toHaveCount(0);
   await expect(session.activeChat().getByTestId("chat-input-area")).toBeVisible();
   await expect(

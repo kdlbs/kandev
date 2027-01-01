@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import type { SeedData } from "../../fixtures/test-base";
@@ -57,7 +58,7 @@ async function seedLegacyPushFailure(
 
 async function switchMobileTask(session: SessionPage, title: string) {
   const page = session.activeChat().page();
-  await page.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(page);
   const sheet = page.getByRole("dialog", { name: "Tasks" });
   const row = sheet.getByTestId("sidebar-task-item").filter({ hasText: title });
   await expect(row).toBeVisible();

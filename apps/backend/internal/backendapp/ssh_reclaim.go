@@ -26,6 +26,7 @@ func (a *sshTaskDirReclaimerAdapter) ReclaimTaskDir(
 	req taskservice.SSHTaskDirReclaimRequest,
 ) (taskservice.SSHTaskDirReclaimResult, error) {
 	result, err := a.reclaimer.ReclaimTaskDir(ctx, agentruntime.SSHTaskDirReclaimRequest{
+		CheckOwnership:            req.CheckOwnership,
 		ConnectionID:              req.ConnectionID,
 		RouteStamp:                req.RouteStamp,
 		IdentityGeneration:        req.IdentityGeneration,

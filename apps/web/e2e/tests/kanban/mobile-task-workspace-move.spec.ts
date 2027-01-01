@@ -141,7 +141,7 @@ test.describe("Phone task workspace move", () => {
       workflow_id: fixture.sourceWorkflow.id,
       workflow_step_id: fixture.sourceStep.id,
     });
-    await testPage.setViewportSize({ width: 767, height: 720 });
+    await testPage.setViewportSize({ width: 767, height: 850 });
     await openSourceBoard(testPage, fixture.sourceWorkflow.id);
     const form = await openMoveDrawer(testPage, task.id);
     await form.choose(
@@ -151,7 +151,7 @@ test.describe("Phone task workspace move", () => {
     );
     await expectPhoneGeometry(testPage, form);
 
-    await testPage.setViewportSize({ width: 768, height: 720 });
+    await testPage.setViewportSize({ width: 768, height: 850 });
     await expect(form.desktopDialog).toBeVisible();
     await expect(form.phoneDrawer).toHaveCount(0);
     await waitForFiniteAnimations(form.desktopDialog);
@@ -250,13 +250,13 @@ test.describe("Phone task workspace move", () => {
         { name: "any-pointer", value: "fine" },
       ],
     });
-    await testPage.setViewportSize({ width: 767, height: 720 });
+    await testPage.setViewportSize({ width: 767, height: 850 });
     await openSourceBoard(testPage, fixture.sourceWorkflow.id);
     const form = await openMoveDrawer(testPage, task.id);
     await expect(form.desktopDialog).toHaveCount(0);
     await expectPhoneGeometry(testPage, form);
 
-    await testPage.setViewportSize({ width: 768, height: 720 });
+    await testPage.setViewportSize({ width: 768, height: 850 });
     await expect(form.desktopDialog).toBeVisible();
     await expect(form.phoneDrawer).toHaveCount(0);
     await assertNoDocumentHorizontalOverflow(testPage, "768px fine-pointer workspace move dialog");

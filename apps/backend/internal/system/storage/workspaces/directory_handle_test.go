@@ -77,6 +77,7 @@ func TestDirectoryHandleReadsEntriesFromPinnedDirectory(t *testing.T) {
 	}
 }
 
+// @covers AC-TASKS-DIRTY-WORKTREE-ARCHIVE-004.7
 func TestDirectoryHandlePinsWorktreeAcrossPathReplacement(t *testing.T) {
 	parent := t.TempDir()
 	original := filepath.Join(parent, "original")

@@ -77,7 +77,7 @@ export function resetTaskForm(
   resetters.setPreferLocalExecutor(initialValues?.preferLocalExecutor ?? false);
   resetters.setWorkspacePath("");
   resetters.setAutopilot(false);
-  resetters.setPriority("medium");
+  resetters.setPriority(initialValues?.priority ?? "medium");
   resetters.setMcpServerIds([]);
   resetters.setMcpServerIdsDirty(false);
   resetters.setInitialWorkspaceLayout("repository");

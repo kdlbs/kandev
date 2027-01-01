@@ -4,16 +4,17 @@ import { useTranslation } from "react-i18next";
 import {
   IconAlertTriangle,
   IconCircleDashedX,
+  IconExternalLink,
   IconFilter,
   IconHourglass,
 } from "@tabler/icons-react";
+import Link from "@/components/routing/app-link";
 import { cn } from "@/lib/utils";
 import {
   ENVIRONMENT_FILTERS,
   type EnvironmentFilter,
   type EnvironmentStateCounts,
 } from "./environment-filter";
-import { SettingsLink } from "./environment-group";
 
 const CHIPS: Record<
   EnvironmentFilter,
@@ -44,6 +45,21 @@ const CHIPS: Record<
   },
 };
 
+/** Settings link that shows its destination as visible text. */
+function LabeledSettingsLink({ href, name }: { href: string; name: string }) {
+  const { t } = useTranslation();
+  return (
+    <Link
+      href={href}
+      title={t("task:envPanelOpenSettings", { name })}
+      className="inline-flex h-6 min-w-6 items-center gap-1 rounded px-1.5 text-[11.5px] text-muted-foreground hover:bg-muted hover:text-foreground max-md:h-11 max-md:min-w-11 max-md:px-2.5 max-md:text-[13px] pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:px-2.5 pointer-coarse:text-[13px] [&_svg]:size-3.5 [&_svg]:shrink-0"
+    >
+      <IconExternalLink aria-hidden />
+      {name}
+    </Link>
+  );
+}
+
 /** One count chip per non-zero state; selecting a chip filters the panel to it. */
 export function EnvironmentToolbar({
   counts,
@@ -59,7 +75,7 @@ export function EnvironmentToolbar({
   const { t } = useTranslation();
   return (
     <div
-      className="flex min-h-8 items-center gap-1 border-b border-border/70 pr-1.5 pl-2 pointer-coarse:min-h-11"
+      className="flex min-h-8 flex-wrap items-center gap-1 border-b border-border/70 pr-1.5 pl-2 pointer-coarse:min-h-11"
       data-testid="env-toolbar"
     >
       {ENVIRONMENT_FILTERS.filter((key) => counts[key] > 0).map((key) => {
@@ -88,12 +104,12 @@ export function EnvironmentToolbar({
       })}
       <span className="flex-1" />
       {workspaceId && (
-        <SettingsLink
+        <LabeledSettingsLink
           href={`/settings/workspace/${workspaceId}/secrets`}
           name={t("task:envPanelGroupWorkspaceSecrets")}
         />
       )}
-      <SettingsLink href="/settings/secrets" name={t("task:envPanelGroupGlobalSecrets")} />
+      <LabeledSettingsLink href="/settings/secrets" name={t("task:envPanelGroupGlobalSecrets")} />
     </div>
   );
 }

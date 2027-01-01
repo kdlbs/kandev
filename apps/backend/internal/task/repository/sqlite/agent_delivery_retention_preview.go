@@ -88,7 +88,7 @@ func (r *Repository) AnalyzeAgentDeliveryRetention(
 	}
 	previewPromptPayloads(prompts, &preview)
 	preview.EventReceiptCandidates, preview.EventReceiptBytes = previewRetirableReceipts(
-		events, now, options.ReplayAge, options.ReplayEvents,
+		events, newAgentDeliveryExpiryWindow(options, now),
 	)
 	var retiredSampleLimited bool
 	preview.RetiredSessionEvidenceRows, preview.RetiredSessionEvidenceBytes, retiredSampleLimited, err = previewRetiredSessionEvidence(
@@ -130,9 +130,7 @@ func (r *Repository) verifiedPreviewEvents(
 		if err != nil {
 			return nil, err
 		}
-		if !proven {
-			continue
-		}
+		candidate.accountingProtected = !proven
 		verified = append(verified, candidate)
 	}
 	return verified, nil
@@ -168,7 +166,7 @@ func previewPromptPayloads(prompts []agentDeliveryPromptRetentionCandidate, prev
 }
 
 func previewEventPayloadHash(candidate *agentDeliveryRetentionCandidate, byteLimit int64) (string, bool) {
-	if candidate.payloadPrunedAt.Valid || !candidate.cursorIdentityValid || !candidate.canPrune ||
+	if candidate.accountingProtected || candidate.payloadPrunedAt.Valid || !candidate.cursorIdentityValid || !candidate.canPrune ||
 		!candidate.payloadLoaded || candidate.payloadLength <= 0 || candidate.payloadLength > byteLimit {
 		return "", false
 	}
@@ -176,28 +174,14 @@ func previewEventPayloadHash(candidate *agentDeliveryRetentionCandidate, byteLim
 	return hash, eligible && err == nil
 }
 
-func previewRetirableReceipts(
-	events []agentDeliveryRetentionCandidate,
-	now time.Time,
-	replayAge time.Duration,
-	replayEvents int,
-) (int, int64) {
+func previewRetirableReceipts(events []agentDeliveryRetentionCandidate, window agentDeliveryExpiryWindow) (int, int64) {
 	count := 0
 	var bytes int64
-	cutoff := now.Add(-replayAge)
 	for _, group := range retentionCandidateStreamGroups(events) {
-		if len(group) == 0 || !group[0].cursorIdentityValid {
-			continue
-		}
-		retired := group[0].retiredSequence
-		for _, candidate := range group {
-			if !agentDeliveryRetentionCandidateReady(candidate, retired+1, group[0].projectedSequence, cutoff, replayEvents) {
-				break
-			}
+		for _, candidate := range planAgentDeliveryStreamExpiry(group, window).removed {
 			count++
 			bytes += int64(160 + len(candidate.event.StreamID) + len(candidate.event.SessionID) +
 				len(candidate.event.IncarnationID) + len(candidate.event.ContentHash) + len(candidate.event.EventType))
-			retired = candidate.event.Sequence
 		}
 	}
 	return count, bytes

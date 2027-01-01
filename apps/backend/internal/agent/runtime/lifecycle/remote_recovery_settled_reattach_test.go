@@ -276,6 +276,7 @@ func insertSettledHistoryResolution(
 }
 
 func TestRemoteSettledReattach(t *testing.T) {
+	t.Run("ordered history", checkOrderedHistory)
 	t.Run("live settled owner reattaches across two restarts without new dispatch", func(t *testing.T) {
 		fixture := newSettledHistoricalFixture(t)
 		for attempt := 1; attempt <= 2; attempt++ {

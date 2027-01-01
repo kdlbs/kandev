@@ -7,16 +7,20 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { CursorMcpDiscoveryDetails } from "./cursor-mcp-discovery-details";
 import { ExpandableRow } from "@/components/task/chat/messages/expandable-row";
-import { isFallbackNoticeStep } from "@/lib/prepare/summarize";
 import { cn } from "@/lib/utils";
 import { stripAnsi } from "@/lib/utils/ansi";
 import { isSetupScriptMessage } from "@/hooks/use-processed-messages";
+import { timelineMessages } from "@/lib/state/slices/session/timeline";
 import type { Message } from "@/lib/types/http";
 import { AgentMcpPrepareActions } from "@/components/task/agent-mcp-prepare-actions";
-import { StepIcon } from "./prepare-step-icon";
+import { StepRowSummary } from "./prepare-progress-step-row-summary";
 import { isAgentMcpAuthWarning } from "@/lib/prepare/agent-mcp-warning";
+import { isEnvironmentScriptStep } from "@/lib/prepare/environment-script-step";
+import { failureNoticeExplainsPreparation } from "@/components/task/chat/prepare-failure-notice";
 import { formatEnvironmentLabel } from "@/lib/environment-label";
+import { formatBytes } from "@/lib/utils/format-bytes";
 import { SessionInfo } from "./prepare-progress-session-info";
+import { StepDetails, StepMessages } from "./prepare-progress-details";
 import { createDebugLogger, isDebug } from "@/lib/debug/log";
 import type {
   PrepareStepInfo,
@@ -28,6 +32,13 @@ import {
   formatStepDuration,
   isSpriteSetupFailure,
 } from "./prepare-progress-status";
+import {
+  getHeaderLabel,
+  isCheckoutStep,
+  isVisibleStep,
+  remoteHelperDownloadStepLabel,
+  type EffectiveStatus,
+} from "./prepare-progress-labels";
 
 const debug = createDebugLogger("chat:prepare-progress");
 
@@ -35,79 +46,9 @@ type PrepareProgressProps = {
   sessionId: string;
 };
 
-type EffectiveStatus =
-  | "preparing"
-  | "failed"
-  | "completed"
-  | "completed_with_error"
-  | "completed_with_warnings";
-
 /** True when the command is short enough to display inline next to the step name. */
 function isInlineCommand(cmd: string): boolean {
   return !cmd.includes("\n") && cmd.length <= 60;
-}
-
-function StepDetails({ step, blockCommand }: { step: PrepareStepInfo; blockCommand?: string }) {
-  return (
-    <div className="border-muted-foreground/20 mt-1 ml-0.5 border-l pl-3">
-      {blockCommand && (
-        <pre className="bg-muted/50 text-muted-foreground/60 mb-1 max-h-24 overflow-auto rounded px-2 py-1 font-mono text-[10px] whitespace-pre-wrap">
-          {blockCommand}
-        </pre>
-      )}
-      {step.output && (
-        <pre className="text-muted-foreground/60 max-h-48 max-w-full overflow-y-auto whitespace-pre-wrap break-words text-xs">
-          {stripAnsi(step.output)}
-        </pre>
-      )}
-    </div>
-  );
-}
-
-function StepWarning({ warning, warningDetail }: { warning: string; warningDetail?: string }) {
-  const { t } = useTranslation();
-  const [detailExpanded, setDetailExpanded] = useState(false);
-  return (
-    <div data-testid="prepare-warning-banner">
-      <span className="text-amber-500 mt-0.5 block text-xs">{warning}</span>
-      {warningDetail && (
-        <>
-          <button
-            type="button"
-            className="text-amber-500/70 hover:text-amber-500 mt-0.5 flex cursor-pointer items-center gap-0.5 text-xs"
-            onClick={() => setDetailExpanded(!detailExpanded)}
-          >
-            {t("task:details")}
-          </button>
-          {detailExpanded && (
-            <pre className="text-amber-500/60 mt-0.5 max-w-full whitespace-pre-wrap break-words text-xs">
-              {stripAnsi(warningDetail)}
-            </pre>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
-function StepMessages({ step }: { step: PrepareStepInfo }) {
-  const { t } = useTranslation();
-  const remoteHelperDownload = step.kind === "remote_helper_download";
-  return (
-    <>
-      {step.warning && <StepWarning warning={step.warning} warningDetail={step.warningDetail} />}
-      {remoteHelperDownload && step.status === "failed" && (
-        <span className="text-muted-foreground mt-0.5 block text-xs">
-          {t("task:remoteHelperDownloadRecovery")}
-        </span>
-      )}
-      {step.error && (
-        <pre className="text-destructive mt-0.5 max-w-full whitespace-pre-wrap break-words text-xs">
-          {stripAnsi(step.error)}
-        </pre>
-      )}
-    </>
-  );
 }
 
 const AGENT_MCP_STEP_LABEL_KEYS: Record<string, string> = {
@@ -162,16 +103,20 @@ function resolveStepCommands(isAgentMcp: boolean, command?: string) {
 
 function StepRow({
   step,
+  setupContinued,
   sessionId,
   taskId,
 }: {
   step: PrepareStepInfo;
+  /** Setup went on after its failed scripts, so they are warnings. */
+  setupContinued: boolean;
   sessionId: string;
   taskId?: string;
 }) {
   const { t } = useTranslation();
   const isAgentMcp = step.kind?.startsWith("agent_mcp_") === true;
-  const isAuthWarning = isAgentMcpAuthWarning(step);
+  const isWarning =
+    isAgentMcpAuthWarning(step) || (setupContinued && isEnvironmentScriptStep(step));
   const displayName = isAgentMcp
     ? agentMcpStepLabel(t, step)
     : remoteHelperDownloadStepLabel(t, step);
@@ -189,31 +134,17 @@ function StepRow({
 
   return (
     <div className="text-xs">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <div className="flex-shrink-0">
-          <StepIcon
-            status={step.status}
-            hasWarning={Boolean(step.warning)}
-            isWarning={isAuthWarning}
-          />
-        </div>
-        <span className={nameClass}>{displayName || t("task:preparingEllipsis")}</span>
-        {inlineCommand && (
-          <code className="text-muted-foreground/50 min-w-0 break-all font-mono text-[10px]">
-            {inlineCommand}
-          </code>
-        )}
-        {duration && <span className="text-muted-foreground/40 text-[10px]">{duration}</span>}
-        {hasExpandable && (
-          <button
-            type="button"
-            className="text-muted-foreground/40 hover:text-muted-foreground/70 cursor-pointer text-[10px]"
-            onClick={() => setDetailsExpanded(!detailsExpanded)}
-          >
-            {detailsExpanded ? "[-]" : "[+]"}
-          </button>
-        )}
-      </div>
+      <StepRowSummary
+        step={step}
+        isWarning={isWarning}
+        nameClass={nameClass}
+        displayName={displayName || t("task:preparingEllipsis")}
+        inlineCommand={inlineCommand}
+        duration={duration}
+        hasExpandable={hasExpandable}
+        detailsExpanded={detailsExpanded}
+        onToggle={() => setDetailsExpanded(!detailsExpanded)}
+      />
       <div className="ml-[22px]">
         {detailsExpanded && !isAgentMcp && <StepDetails step={step} blockCommand={blockCommand} />}
         <CursorMcpDiscoveryDetails step={step} />
@@ -232,7 +163,6 @@ type DeriveStatusInput = {
   hasFailedStep: boolean;
   hasWarnings: boolean;
   hasRunningStep: boolean;
-  hasPreparationAttempt?: boolean;
 };
 
 export function deriveStatus(input: DeriveStatusInput): EffectiveStatus {
@@ -243,7 +173,6 @@ export function deriveStatus(input: DeriveStatusInput): EffectiveStatus {
     hasFailedStep,
     hasWarnings,
     hasRunningStep,
-    hasPreparationAttempt,
   } = input;
   if (prepareStatus === "failed") return "failed";
   if (prepareStatus === "completed") {
@@ -251,19 +180,17 @@ export function deriveStatus(input: DeriveStatusInput): EffectiveStatus {
     if (hasWarnings) return "completed_with_warnings";
     return "completed";
   }
-  // A step is still running — stay in preparing regardless of agentctl status.
-  if (hasRunningStep) return "preparing";
-  // prepareStatus === "preparing" from here on.
-  // Agentctl ready implies preparation succeeded — treat as completed even if
-  // the completed event hasn't arrived yet.
-  if (!hasPreparationAttempt && agentctlStatus === "ready" && !hasFailedStep && !hasWarnings) {
+  if (sessionState === "FAILED" || sessionState === "CANCELLED") return "failed";
+  if (sessionState === "COMPLETED") return "completed";
+  const sessionHasStarted =
+    sessionState !== undefined && sessionState !== "CREATED" && sessionState !== "STARTING";
+  if (agentctlStatus === "ready" && sessionHasStarted) {
+    if (hasFailedStep) return "completed_with_error";
+    if (hasWarnings) return "completed_with_warnings";
     return "completed";
   }
-  // If the session reached a terminal state but prepare is still "preparing",
-  // treat it as failed — the completed event may have been lost.
-  const isSessionTerminal =
-    sessionState === "FAILED" || sessionState === "COMPLETED" || sessionState === "CANCELLED";
-  return isSessionTerminal ? "failed" : "preparing";
+  if (hasRunningStep) return "preparing";
+  return "preparing";
 }
 
 function usePrepareStatus(sessionId: string) {
@@ -289,7 +216,9 @@ function usePrepareStatus(sessionId: string) {
         prepareState: { sessionId, status: "completed", steps: [] } as SessionPrepareState,
       };
     }
-    return { status: "preparing" as const, prepareState: null };
+    const pending: SessionPrepareState | null =
+      session?.state === "STARTING" ? { sessionId, status: "preparing", steps: [] } : null;
+    return { status: "preparing" as const, prepareState: pending };
   }
 
   const status = deriveStatus({
@@ -297,11 +226,15 @@ function usePrepareStatus(sessionId: string) {
     sessionState: session?.state,
     agentctlStatus,
     hasFailedStep: prepareState.steps.some(
-      (s) => s.status === "failed" && !isAgentMcpAuthWarning(s),
+      (s) => s.status === "failed" && !isAgentMcpAuthWarning(s) && !isEnvironmentScriptStep(s),
     ),
-    hasWarnings: prepareState.steps.some((s) => Boolean(s.warning) || isAgentMcpAuthWarning(s)),
+    hasWarnings: prepareState.steps.some(
+      (s) =>
+        Boolean(s.warning) ||
+        isAgentMcpAuthWarning(s) ||
+        (s.status === "failed" && isEnvironmentScriptStep(s)),
+    ),
     hasRunningStep: prepareState.steps.some((s) => s.status === "running"),
-    hasPreparationAttempt: Boolean(prepareState.preparationId || prepareState.preparationStartedAt),
   });
   return { status, prepareState };
 }
@@ -325,7 +258,8 @@ function useExpandedFlag(sessionId: string, autoExpand: boolean) {
   return [expanded, setExpanded] as const;
 }
 
-function HeaderIcon({ status }: { status: EffectiveStatus }) {
+function HeaderIcon({ status, quiet }: { status: EffectiveStatus; quiet: boolean }) {
+  if (quiet) return <IconTerminal2 className="h-4 w-4 text-muted-foreground" />;
   if (status === "preparing") {
     return (
       <IconLoader2
@@ -341,51 +275,6 @@ function HeaderIcon({ status }: { status: EffectiveStatus }) {
     return <IconAlertTriangle className="h-4 w-4 text-amber-500" />;
   }
   return <IconTerminal2 className="h-4 w-4 text-muted-foreground" />;
-}
-
-function getHeaderLabel(
-  t: TFunction,
-  status: EffectiveStatus,
-  prepareState: SessionPrepareState,
-): string {
-  if (status === "preparing") return t("task:preparingEnvironmentEllipsis");
-  if (status === "failed") return t("task:environmentSetupFailed");
-  if (status === "completed_with_error") {
-    return t("task:environmentSetupFinishedWithErrors");
-  }
-  if (status === "completed_with_warnings") {
-    const warningSteps = prepareState.steps.filter(
-      (s) => Boolean(s.warning) || isAgentMcpAuthWarning(s),
-    );
-    if (warningSteps.length === 1 && isFallbackNoticeStep(warningSteps[0])) {
-      return t("task:environmentPreparedOnFreshSandbox");
-    }
-    return t("task:environmentPreparedWithWarnings");
-  }
-  return t("task:environmentPrepared");
-}
-
-function hasStepDetails(step: PrepareStepInfo): boolean {
-  return Boolean(step.command || step.output || step.error || step.warning || step.warningDetail);
-}
-
-function isVisibleStep(step: PrepareStepInfo): boolean {
-  if (step.status === "skipped" && !hasStepDetails(step)) return false;
-  if (step.kind === "remote_helper_download") return true;
-  if (step.kind?.startsWith("agent_mcp_")) return true;
-  return step.name.trim() !== "" || hasStepDetails(step);
-}
-
-function remoteHelperDownloadStepLabel(t: TFunction, step: PrepareStepInfo): string {
-  if (step.kind !== "remote_helper_download") return step.name;
-  const options = { platform: step.remotePlatform ?? "" };
-  if (step.status === "running") return t("task:remoteHelperDownloadRunning", options);
-  if (step.status === "completed") return t("task:remoteHelperDownloadCompleted", options);
-  if (step.status === "failed" && step.failureCode === "timeout") {
-    return t("task:remoteHelperDownloadTimedOut", options);
-  }
-  if (step.status === "failed") return t("task:remoteHelperDownloadFailed", options);
-  return t("task:preparingEllipsis");
 }
 
 type ScriptStatus = "starting" | "running" | "exited" | "failed";
@@ -442,9 +331,25 @@ function setupScriptMessageToStep(t: TFunction, message: Message): PrepareStepIn
 
 function useSetupScriptSteps(sessionId: string): PrepareStepInfo[] {
   const { t } = useTranslation();
-  const messages = useAppStore((state) => state.messages.bySession[sessionId]);
+  const messages = useAppStore((state) => timelineMessages(state.messages, sessionId));
   if (!messages || messages.length === 0) return [];
   return messages.filter(isSetupScriptMessage).map((m) => setupScriptMessageToStep(t, m));
+}
+
+function displaySettledPrepareState(
+  prepareState: SessionPrepareState,
+  status: EffectiveStatus,
+): SessionPrepareState {
+  if (status === "preparing") return prepareState;
+  const steps = prepareState.steps.filter((step) => step.status !== "running");
+  return steps.length === prepareState.steps.length ? prepareState : { ...prepareState, steps };
+}
+
+function hasActiveCheckout(prepareState: SessionPrepareState, status: EffectiveStatus): boolean {
+  return (
+    status === "preparing" &&
+    prepareState.steps.some((step) => isCheckoutStep(step) && step.status === "running")
+  );
 }
 
 type PrepareSnapshot = {
@@ -509,7 +414,9 @@ export function PrepareProgress({ sessionId }: PrepareProgressProps) {
   const { status, prepareState } = usePrepareStatus(sessionId);
   const session = useAppStore((state) => state.taskSessions.items[sessionId]);
   const setupScriptSteps = useSetupScriptSteps(sessionId);
-  const autoExpand = status === "preparing" || status === "completed_with_warnings";
+  const checkoutOnly = prepareState ? hasActiveCheckout(prepareState, status) : false;
+  const autoExpand =
+    (status === "preparing" && !checkoutOnly) || status === "completed_with_warnings";
   const [expanded, setExpanded] = useExpandedFlag(sessionId, autoExpand);
   const prevSnapshotRef = useRef<PrepareSnapshot | null>(null);
 
@@ -524,7 +431,8 @@ export function PrepareProgress({ sessionId }: PrepareProgressProps) {
   });
 
   if (!prepareState) return null;
-  const visibleSteps = [...prepareState.steps.filter(isVisibleStep), ...setupScriptSteps];
+  const displayPrepareState = displaySettledPrepareState(prepareState, status);
+  const visibleSteps = [...displayPrepareState.steps.filter(isVisibleStep), ...setupScriptSteps];
   const environmentLabel = formatEnvironmentLabel(
     session?.executor_name,
     session?.executor_profile_name,
@@ -534,7 +442,7 @@ export function PrepareProgress({ sessionId }: PrepareProgressProps) {
       sessionId={sessionId}
       taskId={session?.task_id}
       status={status}
-      prepareState={prepareState}
+      prepareState={displayPrepareState}
       visibleSteps={visibleSteps}
       environmentLabel={environmentLabel}
       hasSessionInfo={Boolean(session?.worktree_path || session?.worktree_branch)}
@@ -586,13 +494,9 @@ function PrepareProgressView({
   expanded,
   setExpanded,
 }: PrepareProgressViewProps) {
-  const { t } = useTranslation();
-  const baseHeaderLabel = getHeaderLabel(t, status, prepareState);
-  const headerLabel = environmentLabel
-    ? `${baseHeaderLabel} · ${environmentLabel}`
-    : baseHeaderLabel;
-  const isErrorStatus = status === "failed" || status === "completed_with_error";
-  const hasFailureDetails = isErrorStatus && Boolean(prepareState.errorMessage);
+  const hasFailureDetails = isPrepareProgressError(status) && Boolean(prepareState.errorMessage);
+  const explainedByNotice =
+    status === "failed" && failureNoticeExplainsPreparation(prepareState.steps);
   const duplicateFailureSummary = failedStepErrorDuplicatesSummary(
     prepareState.errorMessage,
     visibleSteps,
@@ -610,37 +514,19 @@ function PrepareProgressView({
       className="min-w-0 max-w-full"
     >
       <ExpandableRow
-        icon={<HeaderIcon status={status} />}
+        icon={<HeaderIcon status={status} quiet={explainedByNotice} />}
         keepStatusIcon={status === "preparing"}
         header={
-          <div className="flex min-w-0 items-center justify-between gap-2">
-            <span
-              data-testid="prepare-progress-toggle"
-              className={cn(
-                "text-xs",
-                isErrorStatus ? "text-destructive" : "text-muted-foreground",
-                "min-w-0 break-words font-medium",
-              )}
-            >
-              {headerLabel}
-            </span>
-            {hasExpandableContent && (
-              <button
-                type="button"
-                aria-expanded={expanded}
-                aria-label={
-                  expanded ? t("task:hidePreparationDetails") : t("task:showPreparationDetails")
-                }
-                className="min-h-11 shrink-0 cursor-pointer whitespace-nowrap text-xs text-muted-foreground underline-offset-4 hover:underline sm:min-h-0"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setExpanded(!expanded);
-                }}
-              >
-                {expanded ? t("task:hideDetails") : t("task:showDetails")}
-              </button>
-            )}
-          </div>
+          <PrepareProgressHeader
+            status={status}
+            explainedByNotice={explainedByNotice}
+            prepareState={prepareState}
+            visibleSteps={visibleSteps}
+            environmentLabel={environmentLabel}
+            hasExpandableContent={hasExpandableContent}
+            expanded={expanded}
+            setExpanded={setExpanded}
+          />
         }
         hasExpandableContent={hasExpandableContent}
         isExpanded={expanded}
@@ -653,11 +539,87 @@ function PrepareProgressView({
         )}
         <div className="space-y-1">
           {visibleSteps.map((step, index) => (
-            <StepRow key={index} step={step} sessionId={sessionId} taskId={taskId} />
+            <StepRow
+              key={index}
+              step={step}
+              setupContinued={status !== "failed"}
+              sessionId={sessionId}
+              taskId={taskId}
+            />
           ))}
         </div>
         <SessionInfo sessionId={sessionId} />
       </ExpandableRow>
+    </div>
+  );
+}
+
+function isPrepareProgressError(status: EffectiveStatus): boolean {
+  return status === "failed" || status === "completed_with_error";
+}
+
+function PrepareProgressHeader({
+  status,
+  explainedByNotice,
+  prepareState,
+  visibleSteps,
+  environmentLabel,
+  hasExpandableContent,
+  expanded,
+  setExpanded,
+}: Pick<
+  PrepareProgressViewProps,
+  "status" | "prepareState" | "visibleSteps" | "environmentLabel" | "expanded" | "setExpanded"
+> & {
+  explainedByNotice: boolean;
+  hasExpandableContent: boolean;
+}) {
+  const { t } = useTranslation();
+  const baseHeaderLabel = explainedByNotice
+    ? t("task:environmentPreparationSteps")
+    : getHeaderLabel(t, status, prepareState);
+  const transfer =
+    status === "preparing"
+      ? visibleSteps.findLast((step) => step.status === "running")?.transfer
+      : undefined;
+  const headerLabel = environmentLabel
+    ? `${baseHeaderLabel} · ${environmentLabel}`
+    : baseHeaderLabel;
+  return (
+    <div className="flex min-w-0 items-center justify-between gap-2">
+      <span
+        data-testid="prepare-progress-toggle"
+        className={cn(
+          "text-xs",
+          isPrepareProgressError(status) && !explainedByNotice
+            ? "text-destructive"
+            : "text-muted-foreground",
+          "min-w-0 break-words font-medium",
+        )}
+      >
+        <span role="status">{headerLabel}</span>
+        {transfer && (
+          <span className="block whitespace-nowrap tabular-nums md:ml-2 md:inline">
+            {transfer.percent}% {transfer.bytes !== undefined && formatBytes(transfer.bytes)}
+          </span>
+        )}
+      </span>
+      {hasExpandableContent && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-label={
+            expanded ? t("task:hidePreparationDetails") : t("task:showPreparationDetails")
+          }
+          className="min-h-11 shrink-0 cursor-pointer whitespace-nowrap text-xs text-muted-foreground underline-offset-4 hover:underline md:min-h-0 pointer-coarse:min-h-11"
+          onClick={(event) => {
+            event.stopPropagation();
+            setExpanded(!expanded);
+          }}
+        >
+          {expanded ? t("task:hideDetails") : t("task:showDetails")}
+        </button>
+      )}
     </div>
   );
 }

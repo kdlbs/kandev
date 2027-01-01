@@ -2,7 +2,7 @@
 status: active
 system: integrations
 created: 2026-08-27
-updated: 2026-08-27
+updated: 2026-12-30
 owners:
   - kandev
 ---
@@ -45,10 +45,10 @@ context, and task.
   consumer does not interrupt the lifecycle used by remaining consumers.
   Removing the last consumer stops future scheduled retries and releases the
   context's connection observer.
-- **AC-INTEGRATIONS-GITHUB-TASK-PR-SYNC-COORDINATION-001.5:** Empty responses,
-  transient failures, permanent failures, retry exhaustion, pull request
-  discovery, and reconnect transitions retain the existing retry and recovery
-  outcomes, with only one owner for each context.
+- **AC-INTEGRATIONS-GITHUB-TASK-PR-SYNC-COORDINATION-001.5:** Transient
+  failures keep the bounded retry schedule. A successful response, including an
+  empty one, a permanent response, pull request discovery, and retry exhaustion
+  end it. A reconnect starts one new read. Each context has only one owner.
 - **AC-INTEGRATIONS-GITHUB-TASK-PR-SYNC-COORDINATION-001.6:** A response from an
   inactive workspace context cannot update the active workspace's pull request
   associations or synchronization state.
@@ -78,7 +78,9 @@ context, and task.
 
 - **GIVEN** two mounted components request the same task in one workspace
   context, **WHEN** the task has no pull request, **THEN** one initial request
-  and one request per retry tick are sent.
+  is sent and no retry follows.
+- **GIVEN** two mounted components share a context, **WHEN** the request fails,
+  **THEN** one request per retry tick is sent until one succeeds.
 - **GIVEN** two consumers share a request, **WHEN** both request a manual refresh
   before it settles, **THEN** both receive the same completion and only one
   WebSocket request is sent.

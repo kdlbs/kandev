@@ -75,6 +75,7 @@ type SidebarTaskViewClause struct {
 // SidebarTaskViewPreferences are authenticated user settings. They are
 // supplied by the settings service, not accepted from the query body.
 type SidebarTaskViewPreferences struct {
+	ParkedTaskIDs           []string                  `json:"-"`
 	PinnedTaskIDs           []string                  `json:"pinned_task_ids"`
 	OrderedTaskIDs          []string                  `json:"ordered_task_ids"`
 	SubtaskOrderByParentID  map[string][]string       `json:"subtask_order_by_parent_id"`
@@ -115,6 +116,8 @@ type SidebarTaskPageEntry struct {
 	WIPQueuePosition int    `json:"wip_queue_position,omitempty"`
 	WIPQueueTotal    int    `json:"wip_queue_total,omitempty"`
 	SubtaskCount     int    `json:"subtask_count,omitempty"`
+	// RunningSubtaskCount counts included descendants that have a running session.
+	RunningSubtaskCount int `json:"running_subtask_count,omitempty"`
 }
 
 type SidebarTaskPageResult struct {
@@ -220,7 +223,7 @@ func validateSidebarSortCriterion(
 	index, criteriaCount int,
 	seenKeys, seenColors map[string]struct{},
 ) *SidebarQueryValidationError {
-	if !oneOf(criterion.Key, "state", "updatedAt", "lastActivityAt", "createdAt", "title", "running", "color", "custom") {
+	if !oneOf(criterion.Key, "state", "updatedAt", "lastActivityAt", "createdAt", "title", "priority", "running", "color", "custom") {
 		return sidebarSortValidationError("unsupported sort key", index)
 	}
 	if criterion.Key == "custom" && criteriaCount != 1 {

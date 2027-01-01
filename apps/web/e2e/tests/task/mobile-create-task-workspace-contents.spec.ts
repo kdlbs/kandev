@@ -1,6 +1,9 @@
+import { phoneTaskCreationAction } from "../../helpers/create-task-dialog";
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "../../fixtures/test-base";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { expectTouchControl, expectTouchSquareControl } from "../../helpers/control-sizing";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { useRegularMode } from "../../helpers/regular-mode";
@@ -105,7 +108,7 @@ test("mobile task creation adds a folder through one contents sheet", async ({
     (response) =>
       response.url().endsWith("/api/v1/tasks") && response.request().method() === "POST",
   );
-  await dialog.getByRole("button", { name: "Create only", exact: true }).tap();
+  await (await phoneTaskCreationAction(dialog)).tap();
   const response = await responsePromise;
   expect(response.ok()).toBe(true);
   const created = (await response.json()) as { id: string };
@@ -154,7 +157,7 @@ test("mobile task creation restores local and remote chips after dismissing", as
   await sheet.getByTestId("mobile-repository-add").tap();
   const localRepository = testPage
     .getByTestId("task-repository-local-option")
-    .filter({ hasText: "E2E Repo" });
+    .and(testPage.locator(`[data-repository-id="${seedData.repositoryId}"]`));
   await expect(localRepository).toBeVisible({ timeout: 15_000 });
   await localRepository.tap();
 
@@ -162,7 +165,9 @@ test("mobile task creation restores local and remote chips after dismissing", as
   await manager.tap();
   await expect(sheet.getByTestId("repo-chip-trigger")).toContainText("E2E Repo");
   await expect(sheet.getByTestId("remote-repo-chip-trigger")).toHaveText("acme/remote-repo");
+  await waitForFiniteAnimations(sheet);
   await testPage.getByTestId("mobile-repository-done").tap();
+  await expect(sheet).not.toBeVisible();
   await dialog.getByTestId("submit-cancel").tap();
   await expect(dialog).not.toBeVisible();
 
@@ -240,7 +245,7 @@ test("mobile delete preflight shows repository and folder consequences after rel
     (response) =>
       response.url().endsWith("/api/v1/tasks") && response.request().method() === "POST",
   );
-  await createDialog.getByRole("button", { name: "Create only", exact: true }).tap();
+  await (await phoneTaskCreationAction(createDialog)).tap();
   const response = await responsePromise;
   expect(response.ok()).toBe(true);
   const created = (await response.json()) as { id: string };
@@ -259,7 +264,7 @@ test("mobile delete preflight shows repository and folder consequences after rel
   await testPage.reload();
   const session = new SessionPage(testPage);
   await session.waitForLoad();
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
   const taskSheet = testPage.getByRole("dialog", { name: "Tasks" });
   const taskRow = taskSheet.getByTestId("sidebar-task-item").filter({ hasText: title });
   await expect(taskRow).toHaveCount(1);
@@ -353,7 +358,7 @@ test("mobile delete explains folder survival and keep-files after reload", async
       (response) =>
         response.url().endsWith("/api/v1/tasks") && response.request().method() === "POST",
     );
-    await folderCreateDialog.getByRole("button", { name: "Create only", exact: true }).tap();
+    await (await phoneTaskCreationAction(folderCreateDialog)).tap();
     const folderCreateResponse = await folderCreateResponsePromise;
     expect(folderCreateResponse.ok()).toBe(true);
     folderTaskId = ((await folderCreateResponse.json()) as { id: string }).id;
@@ -371,7 +376,7 @@ test("mobile delete explains folder survival and keep-files after reload", async
     await testPage.reload();
     const folderSession = new SessionPage(testPage);
     await folderSession.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const folderTaskSheet = testPage.getByRole("dialog", { name: "Tasks" });
     const folderTaskRow = folderTaskSheet
       .getByTestId("sidebar-task-item")
@@ -445,7 +450,7 @@ test("mobile delete explains folder survival and keep-files after reload", async
       (response) =>
         response.url().endsWith("/api/v1/tasks") && response.request().method() === "POST",
     );
-    await repositoryCreateDialog.getByRole("button", { name: "Create only", exact: true }).tap();
+    await (await phoneTaskCreationAction(repositoryCreateDialog)).tap();
     const repositoryCreateResponse = await repositoryCreateResponsePromise;
     expect(repositoryCreateResponse.ok()).toBe(true);
     repositoryTaskId = ((await repositoryCreateResponse.json()) as { id: string }).id;
@@ -455,7 +460,7 @@ test("mobile delete explains folder survival and keep-files after reload", async
     await testPage.reload();
     const repositorySession = new SessionPage(testPage);
     await repositorySession.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const repositoryTaskSheet = testPage.getByRole("dialog", { name: "Tasks" });
     const repositoryTaskRow = repositoryTaskSheet
       .getByTestId("sidebar-task-item")
@@ -549,7 +554,7 @@ test("mobile delete explains folder survival and keep-files after reload", async
       (response) =>
         response.url().endsWith("/api/v1/tasks") && response.request().method() === "POST",
     );
-    await scratchCreateDialog.getByRole("button", { name: "Create only", exact: true }).tap();
+    await (await phoneTaskCreationAction(scratchCreateDialog)).tap();
     const scratchCreateResponse = await scratchCreateResponsePromise;
     expect(scratchCreateResponse.ok()).toBe(true);
     scratchTaskId = ((await scratchCreateResponse.json()) as { id: string }).id;
@@ -562,7 +567,7 @@ test("mobile delete explains folder survival and keep-files after reload", async
     await testPage.reload();
     const scratchSession = new SessionPage(testPage);
     await scratchSession.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const scratchTaskSheet = testPage.getByRole("dialog", { name: "Tasks" });
     const scratchTaskRow = scratchTaskSheet
       .getByTestId("sidebar-task-item")

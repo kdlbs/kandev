@@ -391,7 +391,6 @@ function DesktopHeader({
 function useHeaderView(
   currentPage: TaskListingPage,
   workspaceId: string | undefined,
-  workflowId: string | null,
   onViewModeChange: (mode: string) => void,
 ) {
   const router = useRouter();
@@ -400,7 +399,6 @@ function useHeaderView(
       view: value,
       currentPage,
       workspaceId,
-      workflowId,
     });
     if (!next) return;
     onViewModeChange(next.view);
@@ -424,13 +422,12 @@ export function KanbanHeader({
   const { isMobile, isTablet } = useResponsiveBreakpoint();
   const isMenuOpen = useAppStore((state) => state.mobileKanban.isMenuOpen);
   const setMenuOpen = useAppStore((state) => state.setMobileKanbanMenuOpen);
-  const workflowId = useAppStore((state) => state.workflows.activeId);
   const display = useKanbanDisplaySettings();
   const { effectiveTaskListingView, onViewModeChange, workspaces, activeWorkspaceId } = display;
   const releaseNotes = useReleaseNotes();
   const healthIndicator = useSystemHealthIndicator();
   const toggleValue = resolveToggleValue(currentPage, effectiveTaskListingView);
-  const handleViewChange = useHeaderView(currentPage, workspaceId, workflowId, onViewModeChange);
+  const handleViewChange = useHeaderView(currentPage, workspaceId, onViewModeChange);
   const title = getHeaderTitle(currentPage, t);
   const workspaceLabel = getWorkspaceLabel(workspaces, activeWorkspaceId, t);
 

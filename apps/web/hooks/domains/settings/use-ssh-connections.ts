@@ -124,7 +124,6 @@ export function useSSHConnections() {
   );
   return {
     operation,
-    failedTests: authentication.failedTests,
     identities,
     routes,
     loaded,

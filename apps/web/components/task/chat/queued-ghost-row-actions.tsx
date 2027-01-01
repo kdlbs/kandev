@@ -97,7 +97,7 @@ export function QueuedGhostRowActions({
     <div
       data-testid="queue-entry-actions"
       className={cn(
-        "flex items-center gap-0.5 flex-shrink-0 transition-opacity",
+        "queued-row-line queued-row-actions flex items-center gap-0.5 flex-shrink-0 transition-opacity",
         // Hover-reveal on devices that support hover (desktop); always
         // visible on touch surfaces where there's no hover affordance.
         "opacity-0 group-hover:opacity-100 focus-within:opacity-100",

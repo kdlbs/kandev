@@ -142,9 +142,13 @@ test("contains the mobile change form and preserves native swiping after dismiss
   await testPage.screenshot({ path: testInfo.outputPath("phone-delete-360.png") });
   await ui.press(testPage.getByRole("button", { name: "Cancel", exact: true }));
   await expect(ui.trigger(firstId)).toBeFocused();
-  for (const width of [320, 700, 820]) {
-    await testPage.setViewportSize({ width, height: 640 });
-    const withPicker = width < 768;
+  for (const [width, height, withPicker] of [
+    [320, 640, true],
+    [700, 640, true],
+    [820, 640, true],
+    [820, 852, false],
+  ] as const) {
+    await testPage.setViewportSize({ width, height });
     await expect(ui.column(firstId).getByTestId("thread-picker-trigger")).toHaveCount(
       withPicker ? 1 : 0,
     );

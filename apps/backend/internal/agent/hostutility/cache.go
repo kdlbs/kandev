@@ -18,6 +18,9 @@ func newCache() *cache {
 func (c *cache) set(caps AgentCapabilities) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if caps.Status == StatusProbing && caps.HostSetup == nil {
+		caps.HostSetup = c.byType[caps.AgentType].HostSetup
+	}
 	c.byType[caps.AgentType] = caps
 }
 

@@ -14,6 +14,7 @@ import type { TaskDetailRouteState } from "./task-detail-route-state";
 type TaskDetailRouteRecoveryArgs = {
   taskId: string;
   selectedSessionId?: string;
+  lastFocusedSessionId?: string;
   routeKey: string;
   readState: TaskNavigationReadSnapshot;
   setRouteState: Dispatch<SetStateAction<TaskDetailRouteState>>;
@@ -30,6 +31,7 @@ export function useTaskDetailRouteRecovery(args: TaskDetailRouteRecoveryArgs) {
   const {
     taskId,
     selectedSessionId,
+    lastFocusedSessionId,
     routeKey,
     readState,
     setRouteState,
@@ -60,7 +62,11 @@ export function useTaskDetailRouteRecovery(args: TaskDetailRouteRecoveryArgs) {
     const loadedState: TaskDetailRouteState = {
       routeKey,
       status: "loaded",
-      data: buildTaskNavigationShellData(readState.identity, selectedSessionId),
+      data: buildTaskNavigationShellData(
+        readState.identity,
+        selectedSessionId,
+        lastFocusedSessionId,
+      ),
       forceMergeSession: false,
       navigationContext,
       hydrationEpochsAtRequestStart:
@@ -80,6 +86,7 @@ export function useTaskDetailRouteRecovery(args: TaskDetailRouteRecoveryArgs) {
     readState.revision,
     routeKey,
     selectedSessionId,
+    lastFocusedSessionId,
     setRouteState,
     store,
     taskId,

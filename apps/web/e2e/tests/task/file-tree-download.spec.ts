@@ -1,16 +1,18 @@
 import { type Page } from "@playwright/test";
 import path from "node:path";
 import fs from "node:fs";
+import { randomBytes } from "node:crypto";
 import { test, expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { GitHelper, makeGitEnv, createStandardProfile } from "../../helpers/git-helper";
 import { SessionPage } from "../../pages/session-page";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { watchWs } from "../../helpers/causal-waits";
 
 // Download is wired in file-context-menu.tsx → useFileOperations.downloadFile →
-// downloadFileContent → triggerFileDownload (Blob + <a download>). We drive
-// the visible flow: right-click a file, pick Download, assert the browser
-// download event fires with the right filename and content.
+// HTTP HEAD check → native browser download. We drive the visible flow:
+// right-click a file, pick Download, assert the browser download event fires
+// with the right filename and content.
 
 async function setupTask({
   testPage,
@@ -118,6 +120,85 @@ test.describe("File tree Download", () => {
     const tmpPath = path.join(backend.tmpDir, `dl-${Date.now()}.txt`);
     await download.saveAs(tmpPath);
     expect(fs.readFileSync(tmpPath, "utf8")).toBe(fileContent);
+  });
+
+  test("downloads a binary file above the editor limit and reports one that is gone", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }, testInfo) => {
+    const repoDir = path.join(backend.tmpDir, "repos", "e2e-repo");
+    const git = new GitHelper(repoDir, makeGitEnv(backend.tmpDir));
+    git.exec("git checkout main");
+    git.createFile("download-seed.txt", "seed");
+    git.stageAll();
+    git.commit("seed large download task");
+    git.pushMainWithRetry();
+    const taskTitle = "FT Large Download";
+    const session = await setupTask({
+      testPage,
+      apiClient,
+      seedData,
+      profileName: "ft-dl-large",
+      taskTitle,
+      requiredPath: "download-seed.txt",
+    });
+
+    const taskId = new URL(testPage.url()).pathname.split("/").pop()!;
+    const environment = await apiClient.getTaskEnvironment(taskId);
+    const worktree = [
+      ...(environment?.repos ?? []).map((repository) => repository.worktree_path),
+      environment?.worktree_path,
+      environment?.workspace_path,
+    ].find(
+      (candidate): candidate is string =>
+        Boolean(candidate) && fs.existsSync(path.join(candidate!, "download-seed.txt")),
+    )!;
+    const fileName = "backup.dump";
+    const content = randomBytes(11 * 1024 * 1024);
+    fs.writeFileSync(path.join(worktree, fileName), content);
+
+    const socketRequests: string[] = [];
+    testPage.on("websocket", (socket) =>
+      socket.on("framesent", ({ payload }) => socketRequests.push(String(payload))),
+    );
+    await testPage.reload();
+    await session.waitForLoad();
+    await session.clickTab("Files");
+    const node = await session.fileTree.waitForFileTreeNode(fileName);
+    const chooseDownload = async () => {
+      await node.click({ button: "right" });
+      const item = testPage.getByRole("menuitem", { name: "Download" });
+      await expect(item).toBeVisible();
+      await waitForFiniteAnimations(testPage.getByRole("menu"));
+      await testPage.screenshot({ path: testInfo.outputPath("menu.png") });
+      await item.click();
+    };
+
+    const downloadPromise = testPage.waitForEvent("download");
+    await chooseDownload();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe(fileName);
+    const saved = path.join(backend.tmpDir, `large-${Date.now()}.dump`);
+    await download.saveAs(saved);
+    expect(fs.readFileSync(saved).equals(content)).toBe(true);
+    expect(socketRequests.length).toBeGreaterThan(0);
+    expect(socketRequests.filter((frame) => frame.includes("workspace.file.get"))).toEqual([]);
+
+    // Fail the check itself: removing the file also removes its tree row.
+    let downloads = 0;
+    testPage.on("download", () => (downloads += 1));
+    await testPage.route("**/workspace/files/content?*", (route) =>
+      route.fulfill({ status: 404, body: "" }),
+    );
+    await chooseDownload();
+    const toast = testPage.getByTestId("toast-message");
+    await expect(toast.getByText("Failed to download file")).toBeVisible();
+    await waitForFiniteAnimations(toast);
+    await expect(testPage.getByRole("menu")).toHaveCount(0);
+    await testPage.screenshot({ path: testInfo.outputPath("toast.png") });
+    expect(downloads).toBe(0);
   });
 
   test("Download is hidden for directory nodes", async ({

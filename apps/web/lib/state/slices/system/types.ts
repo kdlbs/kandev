@@ -9,6 +9,7 @@ import type {
   StorageQuarantineEntry,
   RetentionStatus,
 } from "@/lib/types/system";
+import type { SessionResourceEntry, SessionResourceFrame } from "@/lib/types/session-resources";
 
 export type SystemJobsMap = Record<string, SystemJob>;
 
@@ -18,6 +19,8 @@ export type SystemSliceState = {
     updates: UpdatesResponse | null;
     jobs: SystemJobsMap;
     metrics: SystemMetricsSnapshot | null;
+    /** Latest attributed reading per demanded session. */
+    resources: Record<string, SessionResourceEntry>;
     storage: {
       policy: StoragePolicyResponse | null;
       overview: StorageOverviewResponse | null;
@@ -37,6 +40,9 @@ export type SystemSliceActions = {
   clearSystemJob: (jobId: string) => void;
   setSystemMetricsSnapshot: (snapshot: SystemMetricsSnapshot) => void;
   clearSystemMetricsSnapshot: () => void;
+  setSessionResourceFrame: (frame: SessionResourceFrame, receivedAt: number) => void;
+  /** Drops one session's reading, or all of them when no session is named. */
+  clearSessionResources: (sessionId?: string) => void;
   setSystemStoragePolicy: (policy: StoragePolicyResponse) => void;
   setSystemStorageOverview: (overview: StorageOverviewResponse) => void;
   bumpSystemStorageAnalysisRevision: () => void;

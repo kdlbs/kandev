@@ -56,6 +56,7 @@ const (
 	CodeResumeCorrupted             Code = "resume_corrupted"
 	CodeAgentTransportLost          Code = "agent_transport_lost"
 	CodeProviderResourceExhausted   Code = "provider_resource_exhausted"
+	CodeAgentStorageUnavailable     Code = "agent_storage_unavailable"
 	// CodeAccountBlocked is a provider account restriction. Retrying cannot
 	// recover it and repeated requests can extend it, so routing holds the
 	// failing execution profile until its owner releases it.
@@ -148,7 +149,8 @@ type Error struct {
 func ClassForCode(code Code) Class {
 	switch code {
 	case CodeNetworkUnavailable, CodeProviderUnavailable, CodeProviderOverloaded,
-		CodeModelCapacity, CodeRateLimited, CodeAgentTransportLost, CodeProviderResourceExhausted:
+		CodeModelCapacity, CodeRateLimited, CodeAgentTransportLost, CodeProviderResourceExhausted,
+		CodeAgentStorageUnavailable:
 		return ClassTransient
 	case CodeAuthRequired, CodeMissingCredentials, CodeSubscriptionRequired,
 		CodeQuotaLimited, CodeModelUnavailable, CodeProviderNotConfigured, CodeAccountBlocked:
@@ -506,6 +508,12 @@ func applyInvariants(e *Error) *Error {
 		// Exact Cursor retriable resource exhaustion is transient and
 		// auto-retryable against the same provider without fallback or
 		// user action.
+		e.AutoRetryable = true
+		e.FallbackAllowed = false
+		e.UserAction = false
+	case CodeAgentStorageUnavailable:
+		// A recognized OpenCode storage failure recovers in the same runtime.
+		// Other providers and dynamic fallback candidates cannot serve it.
 		e.AutoRetryable = true
 		e.FallbackAllowed = false
 		e.UserAction = false

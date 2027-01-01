@@ -40,7 +40,7 @@ func TestPendingIDLookupIndexFreshReplayAndExistingUpgrade(t *testing.T) {
 	}
 
 	assertSQLiteIndexExists(t, repo, pendingIDLookupIndexName)
-	assertSQLiteIndexExists(t, repo, "idx_messages_metadata_pending_id")
+	assertSQLiteIndexExists(t, repo, "idx_messages_metadata_pending_id_partial")
 
 	var before int
 	if err := repo.db.Get(&before, `SELECT COUNT(*) FROM task_session_messages`); err != nil {
@@ -57,7 +57,7 @@ func TestPendingIDLookupIndexFreshReplayAndExistingUpgrade(t *testing.T) {
 	}
 
 	assertSQLiteIndexExists(t, repo, pendingIDLookupIndexName)
-	assertSQLiteIndexExists(t, repo, "idx_messages_metadata_pending_id")
+	assertSQLiteIndexExists(t, repo, "idx_messages_metadata_pending_id_partial")
 	var after int
 	if err := repo.db.Get(&after, `SELECT COUNT(*) FROM task_session_messages`); err != nil {
 		t.Fatalf("count messages after upgrade replay: %v", err)
@@ -129,8 +129,8 @@ func TestFindMessagesByPendingIDOrdersEqualTimestampsByID(t *testing.T) {
 	if _, err := repo.db.Exec("DROP INDEX " + pendingIDLookupIndexName); err != nil {
 		t.Fatalf("drop ordered pending-ID index: %v", err)
 	}
-	if _, err := repo.db.Exec("DROP INDEX idx_messages_metadata_pending_id"); err != nil {
-		t.Fatalf("drop bare pending-ID index: %v", err)
+	if _, err := repo.db.Exec("DROP INDEX idx_messages_metadata_pending_id_partial"); err != nil {
+		t.Fatalf("drop pending-ID partial index: %v", err)
 	}
 
 	createdAt := time.Date(2026, 9, 5, 21, 30, 0, 0, time.UTC)

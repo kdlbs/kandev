@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -62,13 +63,20 @@ type Client struct {
 	userSubscriptions         map[string]bool // User IDs this client is subscribed to
 	runSubscriptions          map[string]bool // Office run IDs this client is subscribed to (for run.event.appended)
 	systemMetricsSubscribed   bool
-	mu                        sync.RWMutex
-	closed                    bool
-	logger                    *logger.Logger
-	gitRefreshMu              sync.Mutex
-	gitRefreshCancels         map[uint64]context.CancelFunc
-	gitRefreshNextID          uint64
-	gitRefreshClosed          bool
+	resourceSessions          []string
+	// resourceMu orders resource demand changes. Take it before hub.mu.
+	resourceMu         sync.Mutex
+	resourceGeneration uint64
+	mu                 sync.RWMutex
+	closed             bool
+	// localClose holds why this side closed the connection. The first reason
+	// wins, because the read pump only observes the closed socket.
+	localClose        atomic.Pointer[string]
+	logger            *logger.Logger
+	gitRefreshMu      sync.Mutex
+	gitRefreshCancels map[uint64]context.CancelFunc
+	gitRefreshNextID  uint64
+	gitRefreshClosed  bool
 
 	// Replaceable session.message.updated traffic is scheduled separately from
 	// semantic notifications so one noisy session cannot fill the shared FIFO.
@@ -176,7 +184,10 @@ func (c *Client) ReadPump(_ context.Context) {
 	if err := c.conn.SetReadDeadline(time.Now().Add(pongWait)); err != nil {
 		c.logger.Debug("failed to set read deadline", zap.Error(err))
 	}
+	connectedAt := time.Now()
+	lastReceived := connectedAt
 	c.conn.SetPongHandler(func(string) error {
+		lastReceived = time.Now()
 		c.noteKeepalive(deliveryStagePong, "received", 0)
 		return c.conn.SetReadDeadline(time.Now().Add(pongWait))
 	})
@@ -189,12 +200,11 @@ func (c *Client) ReadPump(_ context.Context) {
 			// CloseNoStatusReceived (1005): Client closed without status (normal browser close)
 			// CloseAbnormalClosure (1006): Abnormal close (network drop)
 			outcome := classifyReadClose(err)
-			if outcome != deliveryOutcomeNormal {
-				c.logger.Error("WebSocket read error", zap.Error(err))
-			}
+			c.logReadClose(outcome, err, connectedAt, lastReceived)
 			c.noteKeepalive(deliveryStageClose, outcome, 0)
 			break
 		}
+		lastReceived = time.Now()
 
 		// Parse the message
 		var msg ws.Message
@@ -212,6 +222,40 @@ func (c *Client) ReadPump(_ context.Context) {
 		// Independent requests remain concurrent so long-running handlers
 		// do not block other requests.
 		go c.handleMessageWithTrace(&msg, traceID, started)
+	}
+}
+
+// Reasons for closing the connection from this side.
+const (
+	localCloseSendClosed   = "send_closed"
+	localCloseUnauthorized = "unauthorized"
+	localCloseWriteFailed  = "write_failed"
+	localClosePingFailed   = "ping_failed"
+)
+
+func (c *Client) noteLocalClose(reason string) {
+	c.localClose.CompareAndSwap(nil, &reason)
+}
+
+// logReadClose reports a read that ended for any reason but a normal peer
+// close. A socket this side closed is not a read failure, so it names the
+// reason instead. A lost peer carries the timing that tells a sleeping device
+// from a dropped transport.
+func (c *Client) logReadClose(outcome string, err error, connectedAt, lastReceived time.Time) {
+	fields := []zap.Field{
+		zap.Int64("connection_age_ms", time.Since(connectedAt).Milliseconds()),
+		zap.Int64("since_last_received_ms", time.Since(lastReceived).Milliseconds()),
+	}
+	switch outcome {
+	case deliveryOutcomeNormal:
+	case deliveryOutcomeLocal:
+		reason := "unknown"
+		if noted := c.localClose.Load(); noted != nil {
+			reason = *noted
+		}
+		c.logger.Info("WebSocket closed by server", append(fields, zap.String("reason", reason))...)
+	default:
+		c.logger.Error("WebSocket read error", append(fields, zap.String("outcome", outcome), zap.Error(err))...)
 	}
 }
 
@@ -311,6 +355,12 @@ func (c *Client) handleMessage(msg *ws.Message) {
 		return
 	case ws.ActionSystemMetricsUnsubscribe:
 		c.handleSystemMetricsUnsubscribe(msg)
+		return
+	case ws.ActionSystemResourcesReplace:
+		c.handleSystemResourcesReplace(msg)
+		return
+	case ws.ActionSystemResourcesList:
+		c.handleSystemResourcesList(msg)
 		return
 	}
 
@@ -652,13 +702,28 @@ func (c *Client) handleRunUnsubscribe(msg *ws.Message) {
 }
 
 func (c *Client) handleSystemMetricsSubscribe(msg *ws.Message) {
-	c.hub.SubscribeToSystemMetrics(c)
-	resp, _ := ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
-		"success": true,
-	})
+	newlySubscribed := c.hub.SubscribeToSystemMetrics(c)
+	active := false
+	if len(msg.Payload) > 0 {
+		var demand struct {
+			Active bool `json:"active"`
+		}
+		if err := json.Unmarshal(msg.Payload, &demand); err == nil {
+			active = demand.Active
+		}
+	}
+	c.hub.setSystemMetricsActive(c.ID, active)
+	payload := map[string]interface{}{"success": true}
+	if newlySubscribed {
+		if history, ok := c.hub.hostMetricsHistory(); ok {
+			payload["history"] = history
+		}
+	}
+	resp, _ := ws.NewResponse(msg.ID, msg.Action, payload)
 	c.sendMessage(resp)
 }
 func (c *Client) handleSystemMetricsUnsubscribe(msg *ws.Message) {
+	c.hub.setSystemMetricsActive(c.ID, false)
 	c.hub.UnsubscribeFromSystemMetrics(c)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
 		"success": true,
@@ -1035,6 +1100,7 @@ func (c *Client) WritePump() {
 
 	writeMessage := func(frame outboundNotification) bool {
 		if !authValid() {
+			c.noteLocalClose(localCloseUnauthorized)
 			return false
 		}
 		if frame.authorize != nil {
@@ -1069,12 +1135,14 @@ func (c *Client) WritePump() {
 		}
 		c.noteFrameWrite(frame, started, outcome)
 		if err != nil {
+			c.noteLocalClose(localCloseWriteFailed)
 			c.logger.Debug("failed to write websocket message", zap.Error(err))
 			return false
 		}
 		return true
 	}
 	writeClose := func() {
+		c.noteLocalClose(localCloseSendClosed)
 		if err := c.conn.SetWriteDeadline(time.Now().Add(writeWait)); err != nil {
 			c.logger.Debug("failed to set write deadline", zap.Error(err))
 		}
@@ -1092,6 +1160,7 @@ func (c *Client) WritePump() {
 		started := time.Now()
 		if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
 			c.noteKeepalive(deliveryStagePing, responseErrorKey, time.Since(started))
+			c.noteLocalClose(localClosePingFailed)
 			c.logger.Debug("failed to write websocket ping", zap.Error(err))
 			return false
 		}
@@ -1187,6 +1256,7 @@ func (c *Client) WritePump() {
 		case <-wakeCh:
 		case <-managedCh:
 			if !authValid() {
+				c.noteLocalClose(localCloseUnauthorized)
 				return
 			}
 			if c.hub != nil {

@@ -65,11 +65,13 @@ async function assertRevokeRecovery(page: Page, label: string) {
   await expect(row).toHaveCount(0);
 }
 
+const MANAGEMENT_DATABASE = "external-management-desktop.db";
+
 test.describe.serial("external management token settings", () => {
   test.beforeAll(async ({ backend }) => {
     await backend.restart({
       KANDEV_FEATURES_AUTH: "true",
-      KANDEV_DATABASE_PATH: path.join(backend.tmpDir, "external-management-desktop.db"),
+      KANDEV_DATABASE_PATH: path.join(backend.tmpDir, MANAGEMENT_DATABASE),
     });
   });
   test.afterAll(async ({ backend }) => {
@@ -119,6 +121,8 @@ test.describe.serial("external management token settings", () => {
       const external = await playwrightRequest.newContext({ baseURL: backend.baseUrl });
       try {
         await assertExternalTaskManagement({
+          backendTmpDir: backend.tmpDir,
+          databaseName: MANAGEMENT_DATABASE,
           client: external,
           baseUrl: backend.baseUrl,
           token,

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jmoiron/sqlx"
+
 	"github.com/kandev/kandev/internal/task/statussummary"
 )
 
@@ -68,10 +70,24 @@ func (r *Repository) LoadTaskStatusSummaries(ctx context.Context, taskIDs []stri
 	return result, nil
 }
 
+type taskLastActivityQueryer interface {
+	sqlx.QueryerContext
+	DriverName() string
+	Rebind(string) string
+}
+
 // LoadTaskLastActivity returns the latest bounded activity timestamp for each
 // requested task. Every source is filtered by task ID inside its union branch
 // so the batch remains scoped and does not scan unrelated task history.
 func (r *Repository) LoadTaskLastActivity(ctx context.Context, taskIDs []string) (map[string]time.Time, error) {
+	return loadTaskLastActivity(ctx, r.ro, taskIDs)
+}
+
+func loadTaskLastActivity(
+	ctx context.Context,
+	q taskLastActivityQueryer,
+	taskIDs []string,
+) (map[string]time.Time, error) {
 	result := make(map[string]time.Time, len(taskIDs))
 	if len(taskIDs) == 0 {
 		return result, nil
@@ -79,7 +95,7 @@ func (r *Repository) LoadTaskLastActivity(ctx context.Context, taskIDs []string)
 
 	for _, chunk := range chunkIDs(taskIDs, sqliteMaxHostParams/6) {
 		placeholders, ids := buildInPlaceholders(chunk)
-		lifecycleOnlyPredicate := turnLifecycleOnlyPredicate(r.ro.DriverName(), "task_session_turns")
+		lifecycleOnlyPredicate := turnLifecycleOnlyPredicate(q.DriverName(), "task_session_turns")
 		query := `
 			WITH activity AS (
 				SELECT id AS task_id, created_at AS activity_at
@@ -119,7 +135,7 @@ func (r *Repository) LoadTaskLastActivity(ctx context.Context, taskIDs []string)
 		for range 6 {
 			args = append(args, ids...)
 		}
-		rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(query), args...)
+		rows, err := q.QueryContext(ctx, q.Rebind(query), args...)
 		if err != nil {
 			return nil, fmt.Errorf("load task last activity: %w", err)
 		}

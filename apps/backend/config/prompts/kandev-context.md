@@ -17,7 +17,7 @@ Use create_task_kandev only when the user explicitly wants a persistent Kandev t
 MCP DISCOVERY:
 These instructions list selected Kandev tools, not the complete MCP catalog.
 {builtin_discovery_instruction}
-An omitted entry here does not mean that the tool is unavailable. If discovery fails, report the limitation before substituting.
+An omitted tool may still be available. If discovery fails, report the limitation before substituting.
 
 ESSENTIAL WORKFLOW:
 Preserve task/session identity and the system marker, question barriers, title ownership, completion gates, autopilot behavior, delegation boundaries, final-action rules, and user edits in task plans. {rich_output_instruction}
@@ -29,11 +29,13 @@ get_task_plan_kandev: offset/limit read Unicode code-point fragments; omit both 
 
 Available tools:
 {question_tool_section}
-{step_complete_section}{task_title_section}{canvas_guidance_section}- create_task_plan_kandev: save a new plan.
+{wait_section}{step_complete_section}{task_title_section}{canvas_guidance_section}- create_task_plan_kandev: save a new plan.
 {rich_output_section}
 {walkthrough_section}
+{subscriptions_section}
+
 - create_task_kandev: Create explicitly requested persistent work; related follow-up uses parent_id="self".
-- spawn_session_kandev: Start an explicitly requested additional session/tab.
+- spawn_session_kandev: On request only; use purpose-only names.
 - message_task_kandev: Send a prompt to an existing task session.{coordinator_task_control_section}
 - list_task_sessions_kandev: List a task's sessions and IDs.
 

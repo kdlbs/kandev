@@ -46,6 +46,19 @@ func isAsyncTurnContentEvent(event AgentEvent) bool {
 	}
 }
 
+// isAsyncMainTurnActivity excludes events owned by background or child work.
+func isAsyncMainTurnActivity(event AgentEvent) bool {
+	if event.ParentToolCallID != "" || event.PermissionParentToolCallID != "" ||
+		event.PermissionBackground || event.ProviderDiagnosticCandidate {
+		return false
+	}
+	if event.Type != streams.EventTypeToolUpdate || event.NormalizedPayload == nil {
+		return true
+	}
+	return !event.NormalizedPayload.IsActiveBackgroundWork() &&
+		event.NormalizedPayload.Kind() != streams.ToolKindSubagentTask
+}
+
 // stampUpdateTurnIdentity preserves enqueue-time prompt ownership before
 // journaling. Unowned native chunks receive a replay-stable message scope.
 func (a *Adapter) stampUpdateTurnIdentity(event *AgentEvent, promptGeneration uint64) {
@@ -67,6 +80,18 @@ func (a *Adapter) stampUpdateTurnIdentity(event *AgentEvent, promptGeneration ui
 	a.asyncTurnMu.Lock()
 	defer a.asyncTurnMu.Unlock()
 	finalizer := a.asyncTurnFinalizerLocked(event.SessionID)
+	if event.ParentToolCallID != "" {
+		if finalizer.childMessageIDs == nil {
+			finalizer.childMessageIDs = make(map[string]string)
+		}
+		messageID := finalizer.childMessageIDs[event.ParentToolCallID]
+		if messageID == "" {
+			messageID = "native-async-child-" + uuid.NewString()
+			finalizer.childMessageIDs[event.ParentToolCallID] = messageID
+		}
+		event.ProtocolMessageID = messageID
+		return
+	}
 	if finalizer.messageID == "" {
 		finalizer.messageID = "native-async-" + uuid.NewString()
 	}
@@ -138,8 +163,15 @@ func (a *Adapter) maybeScheduleAsyncTurnComplete(event AgentEvent) {
 	if finalizer == nil {
 		finalizer = a.asyncTurnFinalizerLocked(event.SessionID)
 	}
+	mainActivity := isAsyncMainTurnActivity(event)
+	if mainActivity {
+		finalizer.mainActivity = true
+	}
 	finalizer.trackTool(event)
 	finalizer.trackLaunch(event, nativeSessionID, nativeGeneration)
+	if !mainActivity && finalizer.mainActivity && finalizer.timer != nil {
+		return
+	}
 	finalizer.seq++
 	seq := finalizer.seq
 	finalizer.promptEpoch = a.asyncTurnEpochs[event.SessionID]
@@ -150,6 +182,7 @@ func (a *Adapter) maybeScheduleAsyncTurnComplete(event AgentEvent) {
 	finalizer.recheckUsed = false
 	if finalizer.timer != nil {
 		finalizer.timer.Stop()
+		finalizer.timer = nil
 	}
 	// Silence is not completion while a foreground tool is known to be active.
 	// Keep its finalizer until terminal evidence or a real prompt boundary.
@@ -262,6 +295,7 @@ func (a *Adapter) noteAsyncTurnProviderBoundary(sessionID string) {
 	if finalizer == nil {
 		return
 	}
+	finalizer.mainActivity = true
 	clear(finalizer.activeTools)
 	finalizer.seq++
 	seq := finalizer.seq
@@ -407,7 +441,7 @@ func (a *Adapter) emitCurrentAsyncTurnComplete(sessionID string, seq uint64, pro
 		Type:      streams.EventTypeComplete,
 		SessionID: sessionID,
 		Data: map[string]any{
-			"stop_reason":                         "end_turn",
+			"stop_reason":                         stopReasonEndTurn,
 			"synthetic":                           true,
 			streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
 		},
@@ -418,7 +452,11 @@ func (a *Adapter) beginPromptTurn(sessionID string) {
 	a.asyncTurnMu.Lock()
 	a.asyncTurnEpochs[sessionID]++
 	launches := a.cancelAsyncTurnCompleteLocked(sessionID)
-	a.turnStartedAt[sessionID] = time.Now()
+	startedAt := time.Now()
+	a.turnStartedAt[sessionID] = startedAt
+	if _, recorded := a.providerSettlementStartedAt[sessionID]; !recorded {
+		a.providerSettlementStartedAt[sessionID] = startedAt
+	}
 	a.asyncTurnMu.Unlock()
 	a.retireUnverifiedOpenCodeBackgroundLaunches(launches)
 
@@ -426,9 +464,11 @@ func (a *Adapter) beginPromptTurn(sessionID string) {
 	// both a human prompt and a synthetic ScheduleWakeup self-resume — the
 	// caller never distinguishes them here. The backend clears its
 	// background-launch attestation on this event.
-	a.sendUpdate(AgentEvent{
-		Type:      streams.EventTypeTurnStarted,
-		SessionID: sessionID,
+	a.syncNotifQueueThenBounded(a.lifetimeCtx, cancelQueueDrainTimeout, func() {
+		a.sendUpdate(AgentEvent{
+			Type:      streams.EventTypeTurnStarted,
+			SessionID: sessionID,
+		})
 	})
 }
 

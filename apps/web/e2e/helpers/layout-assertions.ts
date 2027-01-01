@@ -2,11 +2,43 @@ import { expect, type Locator } from "@playwright/test";
 
 export type ElementBox = { x: number; y: number; width: number; height: number };
 
+export async function waitForAnimations(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const animations = document.getAnimations().filter((animation) => {
+      const timing = animation.effect?.getComputedTiming();
+      return (
+        animation.playState === "running" &&
+        timing !== null &&
+        Number.isFinite(timing.iterations) &&
+        typeof timing.duration === "number" &&
+        timing.duration > 0
+      );
+    });
+    await Promise.all(animations.map((animation) => animation.finished.catch(() => undefined)));
+  });
+}
+
 export async function requireBox(locator: Locator, label: string): Promise<ElementBox> {
   const box = await locator.boundingBox();
   expect(box, `${label}: locator has no bounding box`).not.toBeNull();
   if (!box) throw new Error(`${label}: locator has no bounding box`);
   return box;
+}
+
+export async function assertPhoneControlFace(locator: Locator, label: string): Promise<void> {
+  const metrics = await locator.evaluate((element) => {
+    const style = window.getComputedStyle(element);
+    return {
+      height: element.getBoundingClientRect().height,
+      faceHeight:
+        element.getBoundingClientRect().height -
+        Number.parseFloat(style.borderBlockStartWidth) -
+        Number.parseFloat(style.borderBlockEndWidth),
+    };
+  });
+  expect(metrics.height, `${label}: tap target height`).toBeGreaterThanOrEqual(44);
+  expect(metrics.faceHeight, `${label}: visible face height`).toBeGreaterThanOrEqual(28);
+  expect(metrics.faceHeight, `${label}: visible face height`).toBeLessThanOrEqual(34);
 }
 
 export async function assertVerticalCentersAligned(
@@ -181,6 +213,66 @@ export async function assertNoDocumentHorizontalOverflow(
     widths.scroll,
     `${label}: scrollWidth (${widths.scroll}) exceeds clientWidth (${widths.client})`,
   ).toBeLessThanOrEqual(widths.client + 1);
+}
+
+/**
+ * Asserts the phone Settings shell owns the only vertical scroll and reserves
+ * bottom safe-area clearance for its content.
+ */
+export async function assertPhoneSettingsScrollSurface(
+  page: { evaluate: <T>(fn: () => T) => Promise<T> },
+  label = "phone settings",
+): Promise<{ scrollHeight: number; clientHeight: number }> {
+  const metrics = await page.evaluate(() => {
+    const container = document.querySelector<HTMLElement>(
+      '[data-testid="settings-scroll-container"]',
+    );
+    if (!container) return null;
+    const style = getComputedStyle(container);
+    const visibleScrollers: string[] = [];
+    for (const element of Array.from(document.querySelectorAll<HTMLElement>("*"))) {
+      if (element === document.documentElement || element === document.body) continue;
+      const rect = element.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      const elementStyle = getComputedStyle(element);
+      if (
+        (elementStyle.overflowY === "auto" || elementStyle.overflowY === "scroll") &&
+        element.scrollHeight > element.clientHeight + 1
+      ) {
+        visibleScrollers.push(element.dataset.testid ?? element.tagName.toLowerCase());
+      }
+    }
+    return {
+      overflowY: style.overflowY,
+      overscrollBehaviorY: style.overscrollBehaviorY,
+      paddingBottom: Number.parseFloat(style.paddingBottom || "0"),
+      className: container.className,
+      scrollHeight: container.scrollHeight,
+      clientHeight: container.clientHeight,
+      visibleScrollers,
+      documentScrollHeight: document.documentElement.scrollHeight,
+      documentClientHeight: document.documentElement.clientHeight,
+    };
+  });
+  expect(metrics, `${label}: settings scroll container missing`).not.toBeNull();
+  if (!metrics) throw new Error(`${label}: settings scroll container missing`);
+  expect(metrics.overflowY, `${label}: settings scroll owner`).toBe("auto");
+  expect(metrics.overscrollBehaviorY, `${label}: settings scroll containment`).toBe("contain");
+  expect(metrics.className, `${label}: safe-area clearance`).toContain("safe-area-inset-bottom");
+  expect(metrics.className, `${label}: status-bar clearance`).toContain("app-status-bar-height");
+  expect(metrics.paddingBottom, `${label}: bottom padding`).toBeGreaterThanOrEqual(16);
+  expect(metrics.visibleScrollers, `${label}: visible vertical scroll owners`).toEqual([
+    "settings-scroll-container",
+  ]);
+  expect(
+    metrics.scrollHeight,
+    `${label}: content should scroll inside the settings owner`,
+  ).toBeGreaterThan(metrics.clientHeight);
+  expect(
+    metrics.documentScrollHeight,
+    `${label}: document itself must not become a second scroll owner`,
+  ).toBeLessThanOrEqual(metrics.documentClientHeight + 1);
+  return { scrollHeight: metrics.scrollHeight, clientHeight: metrics.clientHeight };
 }
 
 /**

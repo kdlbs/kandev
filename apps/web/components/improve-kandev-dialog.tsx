@@ -8,12 +8,15 @@ import { Checkbox } from "@kandev/ui/checkbox";
 import { IconAlertTriangle, IconStethoscope, IconCheck } from "@tabler/icons-react";
 
 import { useAppStore } from "@/components/state-provider";
-import { fetchSystemHealth } from "@/lib/api/domains/health-api";
 import type { Task } from "@/lib/types/http";
 import {
   useBootstrapKandev,
   type BootstrapState,
 } from "@/hooks/domains/system/use-improve-kandev-bootstrap";
+import {
+  useImproveKandevAuth,
+  type ImproveKandevAuthState,
+} from "@/hooks/domains/system/use-improve-kandev-auth";
 import { buildImproveKandevDescription } from "./improve-kandev-dialog-helpers";
 import { CreateModeView } from "./improve-kandev-dialog-create";
 import {
@@ -25,10 +28,6 @@ import {
 } from "./improve-kandev-dialog-model";
 import { Trans, useTranslation } from "react-i18next";
 
-// Resolve the static fallback when the request completes so locale changes do
-// not restart the GitHub authentication check.
-import { t as tStatic } from "@/lib/i18n";
-
 type ImproveKandevDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -38,17 +37,14 @@ type ImproveKandevDialogProps = {
 
 type Mode = "intro" | "create";
 
-type AuthState =
-  | { kind: "checking" }
-  | { kind: "ok" }
-  | { kind: "missing"; message: string; fixUrl: string; fixLabel: string };
+type AuthState = ImproveKandevAuthState;
 
 export function ImproveKandevDialog(props: ImproveKandevDialogProps) {
   const { t } = useTranslation();
   const { open, onOpenChange, workspaceId, onSuccess } = props;
   const [mode, setMode] = useState<Mode>(() => initialImproveKandevMode(readSkipIntro()));
   const [skipIntro, setSkipIntro] = useState(() => readSkipIntro());
-  const [auth, setAuth] = useState<AuthState>({ kind: "checking" });
+  const auth = useImproveKandevAuth(open, workspaceId);
   const [bootstrap, setBootstrap] = useState<BootstrapState>({ kind: "idle" });
   const [bootstrapRetry, setBootstrapRetry] = useState(0);
   const [captureLogs, setCaptureLogs] = useState(true);
@@ -78,7 +74,6 @@ export function ImproveKandevDialog(props: ImproveKandevDialogProps) {
   useResetOnClose(open, {
     setMode,
     setSkipIntro,
-    setAuth,
     setBootstrap,
     setBootstrapRetry,
     setCaptureLogs,
@@ -86,12 +81,15 @@ export function ImproveKandevDialog(props: ImproveKandevDialogProps) {
     setWorkspaceChoiceConfirmed,
   });
 
-  useGitHubAuthCheck(open, workspaceId, setAuth);
   useBootstrapKandev({
     open,
     mode,
     workspaceId,
-    gate: { workspaceChoiceConfirmed, createWorkspace },
+    gate: {
+      workspaceChoiceConfirmed,
+      createWorkspace,
+      authReady: auth.kind === "ok",
+    },
     setBootstrap,
     retry: bootstrapRetry,
   });
@@ -154,48 +152,6 @@ export function ImproveKandevDialog(props: ImproveKandevDialogProps) {
       </DialogContent>
     </Dialog>
   );
-}
-
-// Only a "no GitHub credential exists anywhere" state can block this flow.
-// The other issues in the `github` category are scoped to something this
-// contribution never touches: a connection that went bad in an unrelated
-// workspace, or an exhausted rate limit that clears itself. Blocking on the
-// whole category meant a user with GitHub configured in one workspace and
-// GitLab in two others could not open the dialog at all, with no
-// setting that would clear it.
-const BLOCKING_GITHUB_ISSUE_IDS = new Set(["github_unavailable", "github_not_authenticated"]);
-
-function useGitHubAuthCheck(
-  open: boolean,
-  workspaceId: string | null,
-  setAuth: (s: AuthState) => void,
-) {
-  useEffect(() => {
-    if (!open || !workspaceId) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const health = await fetchSystemHealth();
-        if (cancelled) return;
-        const ghIssue = health.issues.find((i) => BLOCKING_GITHUB_ISSUE_IDS.has(i.id));
-        if (!ghIssue) {
-          setAuth({ kind: "ok" });
-          return;
-        }
-        setAuth({
-          kind: "missing",
-          message: ghIssue.message,
-          fixUrl: ghIssue.fix_url.replace("{workspaceId}", workspaceId),
-          fixLabel: ghIssue.fix_label || tStatic("common:configureGithub"),
-        });
-      } catch {
-        if (!cancelled) setAuth({ kind: "ok" }); // Fail open — bootstrap will surface real errors.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [open, workspaceId, setAuth]);
 }
 
 function IntroBody({
@@ -269,7 +225,7 @@ function GhAuthMissing({
           {t("common:cancel")}
         </Button>
         <Button asChild className="cursor-pointer">
-          <Link href={auth.fixUrl} onClick={onCancel}>
+          <Link href={auth.fixUrl} onClick={onCancel} className="min-h-12 sm:min-h-9">
             {auth.fixLabel}
           </Link>
         </Button>
@@ -472,7 +428,6 @@ function useResetOnClose(
   setters: {
     setMode: (mode: Mode) => void;
     setSkipIntro: (skip: boolean) => void;
-    setAuth: (auth: AuthState) => void;
     setBootstrap: (bootstrap: BootstrapState) => void;
     setBootstrapRetry: (retry: number) => void;
     setCaptureLogs: (capture: boolean) => void;
@@ -488,7 +443,6 @@ function useResetOnClose(
     /* eslint-disable react-hooks/set-state-in-effect */
     s.setMode(initialImproveKandevMode(readSkipIntro()));
     s.setSkipIntro(readSkipIntro());
-    s.setAuth({ kind: "checking" });
     s.setBootstrap({ kind: "idle" });
     s.setBootstrapRetry(0);
     s.setCaptureLogs(true);

@@ -470,6 +470,12 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
       message: "The unadvertised saved model and mode must fail ordinary strict resume",
       timeout: 60_000,
     });
+    const firstRecoveryMetadata = readTaskSessionMetadata(backend.tmpDir, sessionId);
+    expect(firstRecoveryMetadata.last_agent_error).toEqual(
+      expect.objectContaining({ phase: "bootstrap", stamp: expect.any(String) }),
+    );
+    const firstRecoveryStamp = (firstRecoveryMetadata.last_agent_error as Record<string, unknown>)
+      .stamp as string;
 
     const startupRecoveryCard = session.activeChat().getByTestId("session-recovery-card");
     await expect(
@@ -505,7 +511,7 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
       });
     }
 
-    const restoreWorkspace = session.recoveryRestoreWorkspaceButton();
+    const restoreWorkspace = await session.recoveryAction("recovery-restore-workspace-button");
     await expect(restoreWorkspace).toBeVisible();
     const restoreResponsesBefore = wireFrames.filter(
       (frame) =>
@@ -560,7 +566,6 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
 
     if (mobile) {
       await expect(session.recoveryResumeButton()).toBeVisible();
-      await expect(restoreWorkspace).toBeVisible();
       await expect
         .poll(() =>
           session
@@ -568,9 +573,10 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
             .evaluate((element) => element.getBoundingClientRect().height),
         )
         .toBeGreaterThanOrEqual(44);
-      await expect
-        .poll(() => restoreWorkspace.evaluate((element) => element.getBoundingClientRect().height))
-        .toBeGreaterThanOrEqual(44);
+      await session.checkRecoveryAction("recovery-restore-workspace-button", async (action) => {
+        await expect(action).toBeVisible();
+        expect((await action.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      });
     }
 
     await apiClient.updateAgentProfile(profile.id, {
@@ -605,9 +611,10 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
       message: "the rejected provider load should settle before Resume is retried",
       timeout: 60_000,
     });
-    await expect(recoveryCard.getByRole("heading")).toHaveText(
-      /^(Saved model unavailable|The agent could not start)$/,
-    );
+    await expect(
+      recoveryCard.getByRole("heading", { name: "Couldn't resume the session" }),
+    ).toBeVisible();
+    await expect(recoveryCard.getByTestId("session-recovery-error")).toBeVisible();
     await expect(session.recoveryResumeButton()).toBeVisible();
     await expect(session.activeChat().getByTestId("provider-restored-resume-success")).toHaveCount(
       0,
@@ -656,6 +663,9 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
     await expect(session.idleInput()).toBeVisible();
     await expect(recoveryCard).toHaveCount(0);
 
+    expect(readTaskSessionMetadata(backend.tmpDir, sessionId).recovery_resolutions).toEqual(
+      expect.arrayContaining([expect.objectContaining({ error_stamp: firstRecoveryStamp })]),
+    );
     const persistedOverrides = readTaskSessionMetadata(backend.tmpDir, sessionId)
       .runtime_config_overrides as typeof savedOverrides;
     expect(persistedOverrides).toEqual(savedOverrides);
@@ -790,6 +800,19 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
     await expect(
       session.activeChat().getByTestId("session-recovery-resolved").first(),
     ).toBeVisible();
+    const laterRecoveryMetadata = readTaskSessionMetadata(backend.tmpDir, sessionId);
+    expect(laterRecoveryMetadata.last_agent_error).toEqual(
+      expect.objectContaining({ phase: "bootstrap", stamp: expect.any(String) }),
+    );
+    const laterRecoveryStamp = (laterRecoveryMetadata.last_agent_error as Record<string, unknown>)
+      .stamp as string;
+    expect(laterRecoveryStamp).not.toBe(firstRecoveryStamp);
+    expect(laterRecoveryMetadata.recovery_resolutions).toEqual(
+      expect.arrayContaining([expect.objectContaining({ error_stamp: firstRecoveryStamp })]),
+    );
+    expect(laterRecoveryMetadata.recovery_resolutions).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ error_stamp: laterRecoveryStamp })]),
+    );
     await expectProviderRestoredResumeNotice(page, backend.tmpDir, sessionId, 1);
     expect(readTaskSessionMetadata(backend.tmpDir, sessionId).runtime_config_overrides).toEqual(
       savedOverrides,

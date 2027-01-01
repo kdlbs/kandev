@@ -1,3 +1,4 @@
+import { checkPreviewWidth } from "../../helpers/markdown-preview-width";
 import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -44,29 +45,33 @@ test.describe("Review Markdown preview on mobile", () => {
 
       git.stageFile(markdownFile);
 
-      await switchMobileTaskView(testPage, /Changes$/);
-      const changesPanel = testPage.getByTestId("mobile-changes-panel");
-      await expect(changesPanel).toBeVisible();
-      await expect(
-        testPage.getByTestId(`file-row-${markdownFile.replace(/[/\\]/g, "-")}`),
-      ).toBeVisible({ timeout: 20_000 });
-      await changesPanel.getByRole("button", { name: "Review", exact: true }).tap();
-
       const dialog = testPage.getByRole("dialog", { name: "Review Changes" });
-      await expect(dialog).toBeVisible();
       const header = dialog.locator(
         `[data-testid="review-file-header"][data-file-path="${markdownFile}"]`,
       );
-      await header.getByRole("button", { name: `More actions for ${markdownFile}` }).tap();
-      await testPage
-        .getByTestId("review-file-actions-menu")
-        .getByRole("menuitem", { name: "Preview markdown" })
-        .tap();
+      const reopen = async () => {
+        await switchMobileTaskView(testPage, /Changes$/);
+        const changesPanel = testPage.getByTestId("mobile-changes-panel");
+        await expect(changesPanel).toBeVisible();
+        await expect(
+          testPage.getByTestId(`file-row-${markdownFile.replace(/[/\\]/g, "-")}`),
+        ).toBeVisible({ timeout: 20_000 });
+        await changesPanel.getByRole("button", { name: "Review", exact: true }).tap();
 
-      await expect(dialog).toBeVisible();
+        await header.getByRole("button", { name: `More actions for ${markdownFile}` }).tap();
+        await testPage
+          .getByTestId("review-file-actions-menu")
+          .getByRole("menuitem", { name: "Preview markdown" })
+          .tap();
+
+        await expect(testPage.getByTestId("review-file-actions-menu")).toBeHidden();
+        await expect(dialog).toBeVisible();
+      };
+      await reopen();
       const preview = dialog.getByTestId("review-markdown-diff-preview");
       await expect(preview).toBeVisible({ timeout: 15_000 });
       await expect(preview.locator("h1")).toHaveText("Mobile review preview");
+      await checkPreviewWidth(preview, apiClient, "review", true, reopen);
       await header.getByRole("button", { name: `More actions for ${markdownFile}` }).tap();
       await expect(
         testPage

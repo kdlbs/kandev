@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/antigravityruntime"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
@@ -43,6 +44,7 @@ import (
 	"github.com/kandev/kandev/internal/common/processidentity"
 	"github.com/kandev/kandev/internal/common/securityutil"
 	"github.com/kandev/kandev/internal/common/startupdiag"
+	"github.com/kandev/kandev/internal/common/taskmemory"
 	"github.com/kandev/kandev/internal/gitconfigenv"
 	"github.com/kandev/kandev/internal/githubauth"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
@@ -81,6 +83,11 @@ const defaultUpdatesChannelCapacity = 100
 // errorWrapper wraps an error so it can be stored in atomic.Value (which cannot store nil)
 type errorWrapper struct {
 	err error
+}
+
+type taskMemoryRuntime struct {
+	enabled      bool
+	oomKillCount func() (uint64, error)
 }
 
 // PendingPermission represents a permission request waiting for user response
@@ -144,6 +151,7 @@ type Manager struct {
 	providerScopeOnce      sync.Once
 	providerScopeActivated chan struct{}
 	// postedMessages pairs post_message_kandev calls with committed tool calls.
+	publications              chan publicationRequest
 	postedMessages            postedMessageBarrier
 	postedMessageClaimTimeout time.Duration
 	filePreviewOnce           sync.Once
@@ -178,6 +186,7 @@ type Manager struct {
 	shellDeliveryMu             sync.Mutex
 	shellDelivery               map[shellDeliveryKey]shellDeliveryBaseline
 	deliveryJournalMu           sync.RWMutex
+	journalReclaim              journalReclaimer
 	deliveryJournalClose        sync.Once
 	deliveryJournalCloseErr     error
 	deliveryWakeOnce            sync.Once
@@ -193,11 +202,21 @@ type Manager struct {
 	deliveryBlocked             bool
 	deliveryPressureCancelledID string
 	deliveryPressureTerminalID  string
+	deliveryPressureCauses      map[string]*streams.DeliveryStorageDiagnostic
+	deliveryUserCancelledID     string
 	deliveryCancellationFailed  bool
 	deliveryPromptMu            sync.Mutex
+	publicationEpoch            uint64
 	deliveryPromptByGeneration  map[uint64]string
 	deliverySubmissionHistory   map[uint64]string
 	deliverySubmissionOrder     []uint64
+
+	// deliveryTerminal orders the terminal decision for a submission with a
+	// user cancellation's commit. Taken before deliveryActiveMu when both are needed.
+	deliveryTerminal deliveryTerminalLock
+	// deliveryCommitHook, when set, runs before the ordered writer commits a
+	// batch. Tests use it to hold a commit at a known point.
+	deliveryCommitHook func([]adapter.AgentEvent)
 
 	openCodePluginMu             sync.Mutex
 	openCodePluginSyncMu         sync.Mutex
@@ -227,19 +246,27 @@ type Manager struct {
 	runtimeStorageCache   *streams.RuntimeStorageSnapshot
 
 	// Process state
-	cmd                *exec.Cmd
-	processLifecycle   processLifecycleHandle
-	processLifecycleMu sync.Mutex
-	stdin              io.WriteCloser
-	stdout             io.ReadCloser
-	stderr             io.ReadCloser
-	stderrPipeMu       sync.Mutex
-	stderrReader       io.ReadCloser
-	stderrWriter       io.WriteCloser
-	status             atomic.Value // Status
-	stopInProgress     atomic.Int32
-	exitCode           atomic.Int32
-	exitErr            atomic.Value // error
+	cmd                         *exec.Cmd
+	processLifecycle            processLifecycleHandle
+	processLifecycleMu          sync.Mutex
+	turnProcessGroupMu          sync.Mutex
+	turnProcessGroups           map[string]turnProcessGroupIdentity
+	turnProcessGroupHandles     map[turnProcessGroupKey]string
+	turnProcessGroupInventoryMu sync.Mutex
+	turnProcessGroupInventory   turnProcessGroupInventoryState
+	stdin                       io.WriteCloser
+	stdout                      io.ReadCloser
+	stderr                      io.ReadCloser
+	stderrPipeMu                sync.Mutex
+	stderrReader                io.ReadCloser
+	stderrWriter                io.WriteCloser
+	status                      atomic.Value // Status
+	stopInProgress              atomic.Int32
+	exitCode                    atomic.Int32
+	exitErr                     atomic.Value // error
+	taskMemory                  taskMemoryRuntime
+	oomKillAtStart              atomic.Uint64
+	oomKillRecorded             atomic.Bool
 
 	// Stderr buffering for error context
 	stderrBuffer            []string
@@ -424,12 +451,15 @@ type Manager struct {
 	admissionMu              sync.Mutex
 	admissionCount           int
 	agentStreamAdmissions    int
+	reclaiming               bool
+	reclaimDone              chan struct{}
 	admissionDrained         chan struct{}
 	stopping                 bool
 	instanceCleanupHooks     []func() error
 	lifetimeCtx              context.Context
 	lifetimeCancel           context.CancelFunc
 	mainReapPending          atomic.Bool
+	openCodeServers          atomic.Pointer[[]openCodeServer]
 	startupEvidenceMu        sync.Mutex
 	startupGeneration        uint64
 	startupEvidence          *types.ManagedStartupEvidence
@@ -467,9 +497,10 @@ type Manager struct {
 	waitGroupExitFn  func(context.Context, int) bool
 	managerWaitFn    func(context.Context, <-chan struct{}, time.Duration) bool
 
-	// agentProcessIdentity is the running agent child's process-group identity,
+	// agentProcessIdentity is the running agent child's birth identity,
 	// reported in the delivery descriptor for per-session termination proof.
 	agentProcessIdentity atomic.Pointer[processidentity.Identity]
+	resourceProofs       resourceProofs
 }
 
 // ErrManagerStopping indicates that process admission is closed for teardown.
@@ -481,23 +512,42 @@ var ErrManagerStopping = errors.New("process manager is stopping")
 var ErrConfigureWhileRunning = errors.New("cannot configure while agent is running")
 
 func (m *Manager) admitStart() (func(), error) {
-	return m.admitOperation(false)
+	return m.admitOperation(context.Background(), false)
 }
 
-func (m *Manager) admitOperation(agentStream bool) (func(), error) {
-	m.admissionMu.Lock()
-	if m.stopping {
+func (m *Manager) admitOperation(ctx context.Context, agentStream bool) (func(), error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	for {
+		m.admissionMu.Lock()
+		if m.stopping {
+			m.admissionMu.Unlock()
+			return nil, ErrManagerStopping
+		}
+		if !agentStream && m.reclaiming {
+			done := m.reclaimDone
+			m.admissionMu.Unlock()
+			select {
+			case <-done:
+				continue
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		if m.admissionCount == 0 {
+			m.admissionDrained = make(chan struct{})
+		}
+		m.admissionCount++
+		if agentStream {
+			m.agentStreamAdmissions++
+		}
 		m.admissionMu.Unlock()
-		return nil, ErrManagerStopping
+		return m.admissionRelease(agentStream), nil
 	}
-	if m.admissionCount == 0 {
-		m.admissionDrained = make(chan struct{})
-	}
-	m.admissionCount++
-	if agentStream {
-		m.agentStreamAdmissions++
-	}
-	m.admissionMu.Unlock()
+}
+
+func (m *Manager) admissionRelease(agentStream bool) func() {
 	var once sync.Once
 	return func() {
 		once.Do(func() {
@@ -511,7 +561,72 @@ func (m *Manager) admitOperation(agentStream bool) (func(), error) {
 			}
 			m.admissionMu.Unlock()
 		})
-	}, nil
+	}
+}
+
+// beginOwnedReclamation atomically admits a journal reclamation only when no
+// foreground operation owns an admission. Foreground admissions wait for the
+// active reclamation through admitOperation.
+func (m *Manager) beginOwnedReclamation(parent context.Context) (context.Context, func(), bool, error) {
+	if parent == nil {
+		parent = context.Background()
+	}
+	m.admissionMu.Lock()
+	if m.stopping {
+		m.admissionMu.Unlock()
+		return nil, nil, false, ErrManagerStopping
+	}
+	if m.reclaiming || m.admissionCount > m.agentStreamAdmissions {
+		m.admissionMu.Unlock()
+		return nil, nil, false, nil
+	}
+	m.reclaiming = true
+	m.reclaimDone = make(chan struct{})
+	done := m.reclaimDone
+	if m.admissionCount == 0 {
+		m.admissionDrained = make(chan struct{})
+	}
+	m.admissionCount++
+	m.admissionMu.Unlock()
+	var once sync.Once
+	releaseAdmission := func() {
+		once.Do(func() {
+			m.admissionMu.Lock()
+			m.admissionCount--
+			m.reclaiming = false
+			close(done)
+			if m.admissionCount == 0 {
+				close(m.admissionDrained)
+			}
+			m.admissionMu.Unlock()
+		})
+	}
+	operationCtx, release := m.ownedOperationContext(parent, releaseAdmission)
+	return operationCtx, release, true, nil
+}
+
+func (m *Manager) foregroundIdleForReclaim() bool {
+	m.admissionMu.Lock()
+	defer m.admissionMu.Unlock()
+	return m.reclaiming && m.admissionCount == m.agentStreamAdmissions+1
+}
+
+func (m *Manager) ownedOperationContext(parent context.Context, releaseAdmission func()) (context.Context, func()) {
+	operationCtx, cancel := context.WithCancel(parent)
+	lifetimeCtx := m.lifetimeCtx
+	if lifetimeCtx == nil {
+		lifetimeCtx = context.Background()
+	}
+	stopLifetimeCancel := context.AfterFunc(lifetimeCtx, cancel)
+	var once sync.Once
+	release := func() {
+		once.Do(func() {
+			stopLifetimeCancel()
+			cancel()
+			releaseAdmission()
+		})
+	}
+	return operationCtx, release
 }
 
 // CloseAdmission rejects new process owners without waiting for in-flight
@@ -597,24 +712,11 @@ func (m *Manager) BeginAgentStream(parent context.Context) (context.Context, fun
 }
 
 func (m *Manager) beginOwnedOperation(parent context.Context, agentStream bool) (context.Context, func(), error) {
-	releaseAdmission, err := m.admitOperation(agentStream)
+	releaseAdmission, err := m.admitOperation(parent, agentStream)
 	if err != nil {
 		return nil, nil, err
 	}
-	operationCtx, cancel := context.WithCancel(parent)
-	lifetimeCtx := m.lifetimeCtx
-	if lifetimeCtx == nil {
-		lifetimeCtx = context.Background()
-	}
-	stopLifetimeCancel := context.AfterFunc(lifetimeCtx, cancel)
-	var once sync.Once
-	release := func() {
-		once.Do(func() {
-			stopLifetimeCancel()
-			cancel()
-			releaseAdmission()
-		})
-	}
+	operationCtx, release := m.ownedOperationContext(parent, releaseAdmission)
 	return operationCtx, release, nil
 }
 
@@ -661,12 +763,19 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		updatesCh:                  make(chan adapter.AgentEvent, updatesChannelCapacity),
 		pendingPermissions:         make(map[string]*PendingPermission),
 		lifetimeCtx:                lifetimeCtx,
+		journalReclaim:             newJournalReclaimer(),
 		lifetimeCancel:             lifetimeCancel,
+		publications:               make(chan publicationRequest),
 		deliveryPromptByGeneration: make(map[uint64]string),
 		deliverySubmissionHistory:  make(map[uint64]string),
+		deliveryPressureCauses:     make(map[string]*streams.DeliveryStorageDiagnostic),
 		workspaceSourceRoots:       canonicalWorkspaceSourceRoots(cfg.WorkspaceSourceRoots),
 		workspaceExcludedRoots:     canonicalWorkspaceSourceRoots(cfg.WorkspaceExcludedRoots),
 		trackerGitEnv:              append([]string(nil), cfg.AgentEnv...),
+		taskMemory: taskMemoryRuntime{
+			enabled:      taskmemory.KillPreferenceEnabled(),
+			oomKillCount: taskmemory.OOMKillCount,
+		},
 	}
 	m.refreshAntigravityMCPInventory()
 	if cfg.HomeDir != "" {
@@ -684,35 +793,7 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		m.requireProviderMCPProtocol()
 	}
 	if cfg.DurableJournalPath != "" {
-		if cfg.DurableJournalInitialize != nil && *cfg.DurableJournalInitialize {
-			if prepErr := journal.PrepareFreshOwner(cfg.DurableJournalPath); prepErr != nil {
-				m.deliveryJournalErr = fmt.Errorf("prepare delivery journal: %w", prepErr)
-			}
-		}
-		if m.deliveryJournalErr == nil {
-			openConfig := journal.Config{Path: cfg.DurableJournalPath}
-			switch {
-			case cfg.DurableJournalInitialize != nil && !*cfg.DurableJournalInitialize:
-				openConfig.LegacySessionID = cfg.SessionID
-				openConfig.ExistingOnly = true
-			case cfg.DurableJournalInitialize == nil:
-				if _, err := os.Lstat(cfg.DurableJournalPath); err == nil {
-					openConfig.LegacySessionID = cfg.SessionID
-				}
-			}
-			m.deliveryJournal, m.deliveryJournalErr = journal.Open(openConfig)
-		}
-		if m.deliveryJournalErr == nil {
-			m.deliveryLimit = m.deliveryJournal.MaxEventBytes()
-			sessionID, incarnationID, generation := m.DeliverySubmissionIdentity()
-			m.deliveryJournalErr = m.deliveryJournal.ClassifyAbandonedDispatches(lifetimeCtx, sessionID, incarnationID, m.DeliveryStreamID(), generation)
-			if m.deliveryJournalErr == nil {
-				m.deliveryJournalErr = m.restoreProviderReplacementAdmission(lifetimeCtx)
-			}
-		}
-		if m.deliveryJournalErr != nil {
-			logDeliveryJournalOpenFailure(m.logger, cfg.InstanceID, cfg.SessionID, cfg.DurableJournalPath, m.deliveryJournalErr)
-		}
+		m.startDeliveryJournal(lifetimeCtx)
 	}
 	// Build the root plus any immediate sibling repositories and recursively
 	// declared initialized submodules. The root remains a real empty-named
@@ -726,6 +807,7 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		false,
 	)
 	m.processRunner = NewProcessRunner(m.workspaceTracker, log, cfg.ProcessBufferMaxBytes)
+	m.processRunner.SetInstanceID(cfg.InstanceID)
 	m.workspacePreview = NewWorkspacePreviewManager(log)
 	m.shellMgr = shell.NewManager(cfg.WorkDir, log)
 	m.status.Store(StatusStopped)
@@ -813,6 +895,15 @@ func (m *Manager) DeliveryCapability() journal.StorageCapability {
 // identity and bounded retained-work evidence. A configured journal failure is
 // returned to the caller; it must never look like an empty legacy journal.
 func (m *Manager) DeliveryRecoveryDescriptor(ctx context.Context, streamID string) (journal.RecoveryDescriptor, error) {
+	return m.deliveryRecoveryDescriptor(ctx, streamID, false)
+}
+
+// DeliveryCursorDescriptor reads authenticated cursor metadata without scheduled evidence.
+func (m *Manager) DeliveryCursorDescriptor(ctx context.Context, streamID string) (journal.RecoveryDescriptor, error) {
+	return m.deliveryRecoveryDescriptor(ctx, streamID, true)
+}
+
+func (m *Manager) deliveryRecoveryDescriptor(ctx context.Context, streamID string, cursorOnly bool) (journal.RecoveryDescriptor, error) {
 	if m == nil || m.cfg == nil {
 		return journal.RecoveryDescriptor{}, journal.ErrJournalCorrupt
 	}
@@ -842,7 +933,11 @@ func (m *Manager) DeliveryRecoveryDescriptor(ctx context.Context, streamID strin
 	if err != nil {
 		return journal.RecoveryDescriptor{}, err
 	}
-	descriptor, err := deliveryJournal.RecoveryDescriptor(
+	read := deliveryJournal.RecoveryDescriptor
+	if cursorOnly {
+		read = deliveryJournal.RecoveryCursorDescriptor
+	}
+	descriptor, err := read(
 		ctx,
 		m.cfg.SessionID,
 		m.DeliveryIncarnationID(),
@@ -1167,10 +1262,9 @@ func (m *Manager) activeDeliverySubmissionID() string {
 	return m.deliveryActiveID
 }
 
-// TrackDeliverySubmission associates a prompt generation with its immutable
-// submission. The ACP prompt call returns before the terminal event is
-// emitted, so the active-dispatch marker cannot be the only source of that
-// association.
+// TrackDeliverySubmission associates the current prompt generation with its
+// immutable submission. Older generations remain attributable through bounded
+// history after a successor is dispatched.
 func (m *Manager) TrackDeliverySubmission(submissionID string, promptGeneration uint64) {
 	if m == nil || submissionID == "" {
 		return
@@ -1179,6 +1273,8 @@ func (m *Manager) TrackDeliverySubmission(submissionID string, promptGeneration 
 	if m.deliveryPromptByGeneration == nil {
 		m.deliveryPromptByGeneration = make(map[uint64]string)
 	}
+	m.publicationEpoch++
+	clear(m.deliveryPromptByGeneration)
 	m.deliveryPromptByGeneration[promptGeneration] = submissionID
 	m.recordDeliverySubmissionHistoryLocked(promptGeneration, submissionID)
 	m.deliveryPromptMu.Unlock()
@@ -1215,19 +1311,20 @@ func (m *Manager) deliverySubmissionIDForEvent(update adapter.AgentEvent) string
 	if update.Type == streams.EventTypeMCPStartupWarning || streams.IsSessionNoticeEvent(update.Type) {
 		return ""
 	}
-	if (update.Type == streams.EventTypeComplete || update.Type == streams.EventTypeError) &&
-		update.Data[streams.AgentEventDataSyntheticReason] == streams.SyntheticReasonScheduleWakeup {
-		return ""
-	}
-	if update.Type == streams.EventTypeComplete &&
-		update.Data[streams.AgentEventDataSyntheticReason] == streams.SyntheticReasonAsyncTurnIdle {
-		return ""
-	}
 	active := m.activeDeliverySubmissionID()
 	m.deliveryPromptMu.Lock()
 	defer m.deliveryPromptMu.Unlock()
 	mapped := m.deliveryPromptByGeneration[update.PromptGeneration]
-	if update.Type == adapter.EventTypeComplete || update.Type == adapter.EventTypeError {
+	if mapped == "" && update.PromptGeneration != 0 {
+		mapped = m.deliverySubmissionHistory[update.PromptGeneration]
+	}
+	if isTerminalDeliveryEvent(update) {
+		m.publicationEpoch++
+		switch update.Data[streams.AgentEventDataSyntheticReason] {
+		case streams.SyntheticReasonScheduleWakeup, streams.SyntheticReasonAsyncTurnIdle,
+			streams.SyntheticReasonCancelledPromptEnd:
+			return ""
+		}
 		delete(m.deliveryPromptByGeneration, update.PromptGeneration)
 	}
 	if update.DeliverySubmissionID != "" {
@@ -1354,6 +1451,10 @@ func sameMissingUnknownSubmissionIdentity(existing, requested journal.Submission
 // Unlike retirement, cancellation is valid in the current harness generation
 // and preserves the record as an auditable terminal outcome.
 func (m *Manager) CancelDeliverySubmission(ctx context.Context, id string) error {
+	if err := m.deliveryTerminal.acquire(ctx); err != nil {
+		return err
+	}
+	defer m.deliveryTerminal.release()
 	deliveryJournal, err := m.DeliveryJournal()
 	if err != nil {
 		return err
@@ -1362,6 +1463,10 @@ func (m *Manager) CancelDeliverySubmission(ctx context.Context, id string) error
 	if err != nil {
 		return err
 	}
+	m.deliveryActiveMu.Lock()
+	m.deliveryUserCancelledID = id
+	delete(m.deliveryPressureCauses, id)
+	m.deliveryActiveMu.Unlock()
 	payload, err := json.Marshal(adapter.AgentEvent{
 		Type:                 adapter.EventTypeComplete,
 		SessionID:            submission.SessionID,
@@ -1990,20 +2095,29 @@ func (m *Manager) StopProcess(ctx context.Context, req StopProcessRequest) error
 	return m.processRunner.Stop(ctx, req)
 }
 
-// GetProcess returns a process by ID.
+// GetProcess returns an active or retained terminal process by ID.
 func (m *Manager) GetProcess(id string, includeOutput bool) (*ProcessInfo, bool) {
 	if m.processRunner == nil {
 		return nil, false
 	}
-	return m.processRunner.Get(id, includeOutput)
+	return m.processRunner.Observe(id, includeOutput)
 }
 
-// ListProcesses returns processes for a session (or all if sessionID empty).
+// ListProcesses returns active processes for a session (or all if sessionID empty).
 func (m *Manager) ListProcesses(sessionID string) []ProcessInfo {
 	if m.processRunner == nil {
 		return nil
 	}
 	return m.processRunner.List(sessionID)
+}
+
+// ListProcessObservations returns active and retained terminal processes for
+// session-scoped observation.
+func (m *Manager) ListProcessObservations(sessionID string) []ProcessInfo {
+	if m.processRunner == nil {
+		return nil
+	}
+	return m.processRunner.ListObservations(sessionID)
 }
 
 // RepoSubpaths returns the subpath name (relative to cfg.WorkDir) for every
@@ -2761,7 +2875,7 @@ func (m *Manager) startConfiguredProcess(workspace bool, reservedGeneration uint
 	}
 
 	// Assemble final command (does not start the process yet)
-	if err := m.buildFinalCommand(); err != nil {
+	if err := m.prepareFinalCommand(); err != nil {
 		m.clearPendingLLMProxyNonce()
 		m.status.Store(StatusError)
 		m.closeOpenCodePlugin(context.Background())
@@ -2774,6 +2888,17 @@ func (m *Manager) startConfiguredProcess(workspace bool, reservedGeneration uint
 		m.closeOpenCodePlugin(context.Background())
 	}
 	return generation, err
+}
+
+// prepareFinalCommand verifies the provider runtime on this executor before
+// assembling its command.
+func (m *Manager) prepareFinalCommand() error {
+	if len(m.cfg.AgentArgs) > 0 {
+		if err := agents.VerifyExecutorLaunch(context.Background(), m.cfg.AgentType, m.cfg.AgentArgs[0]); err != nil {
+			return err
+		}
+	}
+	return m.buildFinalCommand()
 }
 
 // injectCopilotAppToken adds the one-shot credential to the final child
@@ -2814,7 +2939,7 @@ func removeEnvEntry(env []string, key string) []string {
 }
 
 func (m *Manager) installPreparedRuntime(prepared *managedruntime.PreparedRuntime) error {
-	if m.mainReapPending.Load() {
+	if m.providerCleanupPending() {
 		return errors.New("previous managed runtime descendants are still owned")
 	}
 	if m.preparedRuntime != nil {
@@ -3652,6 +3777,9 @@ func composeConfiguredAgentEnvironmentWithManagedGitTools(current []string, over
 		return nil, err
 	}
 	activateManagedGitToolsForCurrentAuthorization(merged, tools)
+	if merged[githubauth.CredentialCLIShimDirEnv] == "" && (merged[githubauth.CredentialScratchDeniedEnv] == "1" || githubauth.HasScratchCLIScope(merged)) {
+		return nil, fmt.Errorf("managed workspace GitHub CLI is unavailable: restart agentctl")
+	}
 	keys := make([]string, 0, len(merged))
 	for key := range merged {
 		keys = append(keys, key)
@@ -3665,7 +3793,7 @@ func composeConfiguredAgentEnvironmentWithManagedGitTools(current []string, over
 }
 
 func activateManagedGitToolsForCurrentAuthorization(env map[string]string, tools installedManagedGitTools) {
-	if env[githubauth.CredentialBrokerURLEnv] == "" || env[githubauth.CredentialLeaseEnv] == "" {
+	if env[githubauth.CredentialScratchDeniedEnv] != "1" && (env[githubauth.CredentialBrokerURLEnv] == "" || env[githubauth.CredentialLeaseEnv] == "") {
 		return
 	}
 	if env[githubauth.CredentialHelperPathEnv] == "" {
@@ -3758,14 +3886,34 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 	suppressOrdinaryOutput := false
 	fenceUncertifiable := false
 	var pending *adapter.AgentEvent
+	var request *publicationRequest
+	var segments publicationSegments
+	var remaining int
 	for {
 		var update adapter.AgentEvent
 		var ok bool
 		if pending != nil {
 			update, ok = *pending, true
 			pending = nil
+		} else if request != nil {
+			if remaining == 0 {
+				if m.commitPublication(*request, suppressOrdinaryOutput) {
+					segments.split(request.event)
+				}
+				request = nil
+				continue
+			}
+			remaining--
+			update, ok = <-updatesCh
+			if ok {
+				m.recordAdapterStage()
+			}
 		} else {
 			select {
+			case req := <-m.publications:
+				request = &req
+				remaining = len(updatesCh)
+				continue
 			case update, ok = <-updatesCh:
 				if ok {
 					m.recordAdapterStage()
@@ -3775,7 +3923,7 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 				if fenceUncertifiable || suppressOrdinaryOutput {
 					fenceErr = errDeliveryFenceUncertified
 				}
-				m.drainDeliveryUpdates(updatesCh, fenceErr)
+				m.drainSegmentedUpdates(updatesCh, fenceErr, &segments)
 				return
 			}
 		}
@@ -3790,7 +3938,11 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			update.DeliveryFence(certifyErr)
 			continue
 		}
+		m.prepareProviderEvent(&update)
 		update.DeliverySubmissionID = m.deliverySubmissionIDForEvent(update)
+		if m.RichOutputEnabled() {
+			segments.apply(&update)
+		}
 		m.syncOpenCodePluginClaims(agentAdapter)
 		if suppressOrdinaryOutput && !isTerminalDeliveryEvent(update) {
 			if update.DeliverySubmissionID == "" || update.DeliverySubmissionID == suppressedSubmissionID {
@@ -3810,7 +3962,10 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			suppressedSubmissionID = update.DeliverySubmissionID
 			suppressOrdinaryOutput = true
 			fenceUncertifiable = true
-			m.cancelDeliveryAfterStorageFailure(update.DeliverySubmissionID)
+			m.cancelDeliveryAfterStorageFailure(
+				update.DeliverySubmissionID, streams.DeliveryStorageDiagnosticFromError(err),
+			)
+			rejectPendingPublication(&request, &remaining)
 			cont, terminalCommitted, carried := m.drainAfterDeliveryFailure(updatesCh, stopCh, suppressedSubmissionID)
 			if !cont {
 				return
@@ -3822,8 +3977,9 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			pending = carried
 			continue
 		}
-		if suppressOrdinaryOutput && (isTerminalDeliveryEvent(persisted) ||
-			(persisted.DeliverySubmissionID != "" && persisted.DeliverySubmissionID != suppressedSubmissionID)) {
+		if suppressOrdinaryOutput && (isTerminalDeliveryEvent(persisted) &&
+			persisted.DeliverySubmissionID == suppressedSubmissionID ||
+			persisted.DeliverySubmissionID != "" && persisted.DeliverySubmissionID != suppressedSubmissionID) {
 			suppressedSubmissionID = ""
 			suppressOrdinaryOutput = false
 		}
@@ -3846,6 +4002,10 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 }
 
 func (m *Manager) drainDeliveryUpdates(updates <-chan adapter.AgentEvent, fenceErr error) {
+	m.drainSegmentedUpdates(updates, fenceErr, &publicationSegments{})
+}
+
+func (m *Manager) drainSegmentedUpdates(updates <-chan adapter.AgentEvent, fenceErr error, segments *publicationSegments) {
 	for {
 		select {
 		case update, ok := <-updates:
@@ -3857,7 +4017,9 @@ func (m *Manager) drainDeliveryUpdates(updates <-chan adapter.AgentEvent, fenceE
 				update.DeliveryFence(fenceErr)
 				continue
 			}
+			m.prepareProviderEvent(&update)
 			update.DeliverySubmissionID = m.deliverySubmissionIDForEvent(update)
+			segments.apply(&update)
 			persisted, err := m.persistDeliveryEvent(update)
 			if err != nil {
 				return
@@ -3900,6 +4062,7 @@ func (m *Manager) persistDeliveryEventContext(ctx context.Context, update adapte
 	if eventLimit <= 0 {
 		eventLimit = deliverylimits.MaxEventBytes
 	}
+	update = prepareImageMessage(update, eventLimit)
 	update = streams.PrepareToolEventWithLimit(update, deliverylimits.DisplayBudgetFor(eventLimit))
 	if !configured {
 		return update, nil
@@ -3910,6 +4073,19 @@ func (m *Manager) persistDeliveryEventContext(ctx context.Context, update adapte
 			m.recordDeliveryWriteFailure(err, update, eventLimit)
 		}
 		return update, err
+	}
+	if isTerminalDeliveryEvent(update) {
+		// Classification and the commit that follows must not interleave with a
+		// user cancellation. Otherwise a terminal classified as dispatching can
+		// fail its sequence check after the cancellation commits its own terminal.
+		if err := m.deliveryTerminal.acquire(ctx); err != nil {
+			return update, err
+		}
+		defer m.deliveryTerminal.release()
+	}
+	update, drop := m.resolveCancelledPromptEnd(ctx, deliveryJournal, update)
+	if drop {
+		return adapter.AgentEvent{}, nil
 	}
 	if writer != nil {
 		persisted, err := writer.persist(ctx, update)
@@ -4060,6 +4236,19 @@ func (m *Manager) SendErrorEventWithProviderError(
 	providerError *streams.ProviderError,
 	storage ...*streams.DeliveryStorageDiagnostic,
 ) {
+	m.SendErrorEventWithUsage(errorMessage, promptGeneration, providerError, nil, storage...)
+}
+
+// SendErrorEventWithUsage sends a prompt failure with optional provider usage.
+// The usage payload is persisted with the failure so it keeps the same ordered
+// delivery guarantees as the terminal event.
+func (m *Manager) SendErrorEventWithUsage(
+	errorMessage string,
+	promptGeneration uint64,
+	providerError *streams.ProviderError,
+	usage *streams.PromptUsage,
+	storage ...*streams.DeliveryStorageDiagnostic,
+) {
 	if adpt := m.GetAdapter(); adpt != nil {
 		m.syncOpenCodePluginClaims(adpt)
 	}
@@ -4068,6 +4257,7 @@ func (m *Manager) SendErrorEventWithProviderError(
 		Error:            errorMessage,
 		PromptGeneration: promptGeneration,
 		ProviderError:    providerError,
+		Usage:            usage,
 	}
 	if len(storage) > 0 && storage[0] != nil {
 		event.Storage = storage[0]
@@ -4216,6 +4406,7 @@ func (m *Manager) StopAgentProcess(ctx context.Context) error {
 // StopForTeardown permanently closes process admission and drains prior owners
 // before stopping every process owned by the manager.
 func (m *Manager) StopForTeardown(ctx context.Context) error {
+	stages := newTeardownStages()
 	m.StopOfflineBudget()
 	m.CloseAdmission()
 	passthroughErr := m.passthrough.StopAll(ctx)
@@ -4227,13 +4418,22 @@ func (m *Manager) StopForTeardown(ctx context.Context) error {
 		// mistake shutdown for an empty successful replay.
 		return errors.Join(previewErr, fmt.Errorf("wait for process admission to drain: %w", err), m.closeDeliveryJournal())
 	}
+	m.journalReclaim.wg.Wait()
+	stages.mark("admission_drain")
 	stopErr := m.stop(ctx)
+	stages.mark("runtime_stop")
 	if stopErr == nil {
 		m.restorePiProject(ctx)
 	}
+	stages.mark("project_restore")
 	preparedErr := m.closePreparedRuntimeOwnersAfterTeardown()
+	stages.mark("prepared_owner_cleanup")
 	instanceCleanupErr := m.closeInstanceCleanupHooks()
-	return errors.Join(passthroughErr, previewErr, stopErr, preparedErr, instanceCleanupErr, m.closeDeliveryJournal())
+	stages.mark("instance_hooks")
+	journalErr := m.closeDeliveryJournal()
+	stages.mark("journal_close")
+	stages.report(m.logger, "instance teardown stages")
+	return errors.Join(passthroughErr, previewErr, stopErr, preparedErr, instanceCleanupErr, journalErr)
 }
 
 // RegisterInstanceCleanupHook attaches resources whose lifetime is bounded by
@@ -4273,7 +4473,7 @@ func (m *Manager) closeInstanceCleanupHooks() error {
 }
 
 func (m *Manager) closePreparedRuntimeOwnersAfterTeardown() error {
-	if m.mainReapPending.Load() {
+	if m.providerCleanupPending() {
 		return errors.New("retain private managed runtime while process descendants remain owned")
 	}
 	if m.cmd != nil && m.cmd.Process != nil && m.processGroupAlive(m.cmd.Process.Pid) {
@@ -4986,6 +5186,30 @@ func (m *Manager) ClearStderrBuffer() {
 	m.managedNPMRawOverflow = false
 }
 
+func (m *Manager) recordTaskMemoryStart() {
+	m.oomKillRecorded.Store(false)
+	if !m.taskMemory.enabled || m.taskMemory.oomKillCount == nil {
+		return
+	}
+	count, err := m.taskMemory.oomKillCount()
+	if err != nil {
+		return
+	}
+	m.oomKillAtStart.Store(count)
+	m.oomKillRecorded.Store(true)
+}
+
+func (m *Manager) taskMemoryOOMKilled(err error) bool {
+	if !m.taskMemory.enabled || m.taskMemory.oomKillCount == nil || !m.oomKillRecorded.Load() {
+		return false
+	}
+	if !processExitedByKillSignal(err) {
+		return false
+	}
+	count, err := m.taskMemory.oomKillCount()
+	return err == nil && count > m.oomKillAtStart.Load()
+}
+
 // waitForExit waits for the process to exit
 func (m *Manager) waitForExit(stderrDone <-chan stderrReadResult) {
 	m.waitForExitGeneration(stderrDone, m.ProcessGeneration())
@@ -5001,6 +5225,7 @@ func (m *Manager) waitForExitGeneration(stderrDone <-chan stderrReadResult, gene
 	// without closing the reader. The reader drains the pipe concurrently.
 	err := m.cmd.Wait()
 	m.clearAgentProcessIdentity(pid)
+	m.discardTurnProcessGroupTrackingAfterUnexpectedExit(generation)
 	// Wait has observed process exit; now bound the reader drain in case a child
 	// process inherited the stderr writer and kept the pipe open.
 	stderrComplete, stderrPresent := m.waitForStderrDrain(stderrDone)
@@ -5019,7 +5244,12 @@ func (m *Manager) waitForExitGeneration(stderrDone <-chan stderrReadResult, gene
 			zap.String("exit_disposition", string(evidence.ExitDisposition)),
 			zap.Uint64("process_generation", generation))
 	case err != nil:
-		m.exitErr.Store(errorWrapper{err: err})
+		oomKilled := m.taskMemoryOOMKilled(err)
+		if oomKilled {
+			m.exitErr.Store(errorWrapper{err: fmt.Errorf("tasks ran out of memory: %w", err)})
+		} else {
+			m.exitErr.Store(errorWrapper{err: err})
+		}
 		exitCode := -1
 		if exitErr, ok := err.(*exec.ExitError); ok {
 			exitCode = exitErr.ExitCode()
@@ -5043,19 +5273,26 @@ func (m *Manager) waitForExitGeneration(stderrDone <-chan stderrReadResult, gene
 		// waiting on this same waitForExit goroutine to finish, so reading
 		// stopCh under m.mu here would deadlock against it.
 		errorMsg := fmt.Sprintf("Agent process exited with code %d", exitCode)
+		if oomKilled {
+			errorMsg = fmt.Sprintf("Agent process exited with code %d: tasks ran out of memory", exitCode)
+		}
 		if len(recentStderr) > 0 {
 			errorMsg = fmt.Sprintf("%s: %s", errorMsg, strings.Join(recentStderr, "; "))
+		}
+		data := map[string]any{
+			"exit_code":          exitCode,
+			"recent_stderr":      recentStderr,
+			"process_generation": generation,
+			"process_manager_id": m.ProcessManagerID(),
+			"startup_evidence":   evidence,
+		}
+		if oomKilled {
+			data["reason"] = "out_of_memory"
 		}
 		event := adapter.AgentEvent{
 			Type:  adapter.EventTypeError,
 			Error: errorMsg,
-			Data: map[string]any{
-				"exit_code":          exitCode,
-				"recent_stderr":      recentStderr,
-				"process_generation": generation,
-				"process_manager_id": m.ProcessManagerID(),
-				"startup_evidence":   evidence,
-			},
+			Data:  data,
 		}
 		m.publishProviderExitError(event)
 	default:
@@ -5324,16 +5561,18 @@ func (m *Manager) permissionRequestEvent(pending *PendingPermission) adapter.Age
 		}
 	}
 	event := adapter.AgentEvent{
-		Type:                 adapter.EventTypePermissionRequest,
-		SessionID:            m.permissionSessionID(pending),
-		ToolCallID:           pending.Request.ToolCallID,
-		RequestID:            pending.RequestID,
-		PendingID:            pending.ID,
-		PermissionTitle:      pending.Snapshot.Title,
-		PermissionOptions:    options,
-		PermissionHumanInput: pending.HumanInput,
-		ActionType:           pending.Snapshot.Action.Type,
-		ActionDetails:        permissionActionDetailsForEvent(pending.Snapshot.Action),
+		Type:                       adapter.EventTypePermissionRequest,
+		SessionID:                  m.permissionSessionID(pending),
+		ToolCallID:                 pending.Request.ToolCallID,
+		RequestID:                  pending.RequestID,
+		PendingID:                  pending.ID,
+		PermissionTitle:            pending.Snapshot.Title,
+		PermissionOptions:          options,
+		PermissionHumanInput:       pending.HumanInput,
+		PermissionBackground:       pending.Request.Background,
+		PermissionParentToolCallID: pending.Request.ParentToolCallID,
+		ActionType:                 pending.Snapshot.Action.Type,
+		ActionDetails:              permissionActionDetailsForEvent(pending.Snapshot.Action),
 	}
 	if pending.AutoApproveOption != nil {
 		event.AutoApprovedOptionID = pending.AutoApproveOption.OptionID
@@ -5460,6 +5699,7 @@ func (m *Manager) permissionSnapshot(pending *PendingPermission) streams.Pending
 		},
 		Options:    options,
 		HumanInput: pending.HumanInput,
+		Background: pending.Request.Background,
 		CreatedAt:  pending.CreatedAt,
 		Status:     streams.PermissionStatusPending,
 	}
@@ -5658,17 +5898,29 @@ func permissionOffersOption(pending *PendingPermission, optionID string) bool {
 }
 
 // CancelPendingPermissions cancels all pending permission requests.
-// Called before sending a new prompt so the agent isn't blocked waiting for responses.
 func (m *Manager) CancelPendingPermissions() {
+	m.cancelPermissions(func(*PendingPermission) bool { return true })
+}
+
+// CancelForegroundPermissions cancels the requests that belong to the previous
+// foreground turn before a new prompt. Requests from background subagents
+// outlive that turn.
+func (m *Manager) CancelForegroundPermissions() {
+	m.cancelPermissions(func(p *PendingPermission) bool { return !p.Request.Background })
+}
+
+func (m *Manager) cancelPermissions(include func(*PendingPermission) bool) {
 	m.permissionMu.RLock()
 	pending := make([]*PendingPermission, 0, len(m.pendingPermissions))
 	for _, p := range m.pendingPermissions {
-		pending = append(pending, p)
+		if include(p) {
+			pending = append(pending, p)
+		}
 	}
 	m.permissionMu.RUnlock()
 
 	for _, p := range pending {
-		m.logger.Info("cancelling pending permission before new prompt",
+		m.logger.Info("cancelling pending permission",
 			zap.String("pending_id", p.ID))
 		// Best-effort: another terminal path may have already consumed this
 		// exact generation between the snapshot above and this call.

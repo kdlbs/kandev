@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import { watchWs } from "../../helpers/causal-waits";
 import {
@@ -161,7 +162,7 @@ test.describe("quick chat activity indicators", () => {
     await testPage.goto(`/t/${seeded.task_id}`);
     await new SessionPage(testPage).waitForLoad();
 
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     const entry = sheet.getByTestId("mobile-sheet-quick-chat");
     await expect(entry.getByTestId("quick-chat-activity-indicator")).toHaveCount(0);
@@ -186,7 +187,7 @@ test.describe("quick chat activity indicators", () => {
     await expect(dialog.getByTestId("quick-chat-tab").getByRole("status")).toBeVisible();
     await dialog.getByTestId("quick-chat-close").tap();
 
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const openEntry = testPage
       .getByRole("dialog", { name: "Tasks" })
       .getByTestId("mobile-sheet-quick-chat");
@@ -197,7 +198,7 @@ test.describe("quick chat activity indicators", () => {
     await testPage.keyboard.press("Escape");
 
     await Promise.all([completed, settled]);
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const finishedEntry = testPage
       .getByRole("dialog", { name: "Tasks" })
       .getByTestId("mobile-sheet-quick-chat");

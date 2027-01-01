@@ -210,3 +210,29 @@ translated source subheading. Tablet RED and final desktop/tablet/phone long-lis
 journeys are documented in the parent plan. Source badges retain resolved names
 and every contributing scope; saved selections and process identities were
 preserved through frontend-only deployment on 48595.
+
+## Executor policy on desktop and phone
+
+For AC-PLATFORM-MCP-SESSION-OBSERVABILITY-001.13, .15 and .16, use a disposable
+SSH executor with its default policy. Select an SSE server on the agent
+profile and send a message. The baseline filtered the server silently.
+With the change, desktop Chromium and an emulated Pixel 5 showed a warning
+before opening the MCP menu. Connections showed one notice after a second
+turn and reload. The test URL and header marker stayed out of the notice.
+Allowing SSE on a fresh profile delivered the server. A disabled definition
+and an unsupported provider transport produced no executor warning.
+
+The following Playwright cases also passed with a local executor and a
+mix of name and transport blocks. Run them from `apps/web` with the E2E
+build prepared.
+
+```sh
+pnpm e2e:raw --project=chromium tests/chat/mcp-status.spec.ts --grep "one executor policy"
+pnpm e2e:raw --project=mobile-chrome tests/chat/mobile-mcp-status.spec.ts --grep "one executor policy"
+```
+
+The [screenshots and verification notes](https://github.com/kdlbs/kandev/pull/6196)
+cover a real OpenSSH server and agentctl with a mock agent. The local browser
+build used esbuild for JavaScript because Vite exceeded the 4 GiB limit.
+These checks verified configuration delivery without contacting an external
+MCP service.

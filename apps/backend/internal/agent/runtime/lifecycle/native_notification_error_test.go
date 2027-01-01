@@ -39,6 +39,53 @@ func countFailureEvents(bus *MockEventBusWithTracking) int {
 	return count
 }
 
+func failurePayload(t *testing.T, bus *MockEventBusWithTracking) AgentEventPayload {
+	t.Helper()
+	bus.mu.Lock()
+	defer bus.mu.Unlock()
+	for _, published := range bus.PublishedEvents {
+		if published.Subject == events.AgentFailed {
+			payload, ok := published.Event.Data.(AgentEventPayload)
+			require.True(t, ok, "unexpected payload %T", published.Event.Data)
+			return payload
+		}
+	}
+	t.Fatal("no failure event")
+	return AgentEventPayload{}
+}
+
+// @covers AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.5
+func TestNativeAsyncFailureMarksOnlyLiveAgentStartedWork(t *testing.T) {
+	cases := map[string]struct {
+		mutate func(*agentctl.AgentEvent)
+		want   bool
+	}{
+		"agent-started work": {func(*agentctl.AgentEvent) {}, true},
+		"maintenance only": {func(event *agentctl.AgentEvent) {
+			event.Data[streams.AgentEventDataMaintenanceOnly] = true
+		}, false},
+		"recovered terminal":   {func(event *agentctl.AgentEvent) { event.Recovered = true }, false},
+		"no delivery identity": {func(event *agentctl.AgentEvent) { event.DeliveryStreamID, event.DeliverySequence = "", 0 }, false},
+		"not synthetic idle": {func(event *agentctl.AgentEvent) {
+			delete(event.Data, streams.AgentEventDataSyntheticReason)
+		}, false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			manager, bus := createTestManagerWithTracking()
+			execution := createTestExecution("execution-async-marker", "task", "session")
+			execution.setACPSessionID("session")
+			execution.promptGeneration = 10
+			execution.promptCompletionGeneration = 10
+			require.NoError(t, manager.executionStore.Add(execution))
+			event := syntheticAsyncErrorEvent("session", "stream", 7)
+			tc.mutate(&event)
+			manager.handleAgentEvent(execution, event)
+			require.Equal(t, tc.want, failurePayload(t, bus).NativeAsyncFailure)
+		})
+	}
+}
+
 // @covers AC-TASKS-SESSION-TURN-SETTLEMENT-002.2
 // @covers AC-TASKS-SESSION-TURN-SETTLEMENT-002.8
 func TestNativeAsyncNotificationErrorSafeguards(t *testing.T) {

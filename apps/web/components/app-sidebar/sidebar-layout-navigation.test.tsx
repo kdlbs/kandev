@@ -38,6 +38,13 @@ vi.mock("@/hooks/domains/sidebar/use-sidebar-layout-navigation", () => ({
     catalog: { catalog },
     projection,
     activity: { getActivity: vi.fn() },
+    automations: [],
+    definitionsLoading: false,
+    definitionsError: null,
+    summaries: [],
+    summariesLoading: false,
+    summariesError: null,
+    refresh: vi.fn(),
   }),
 }));
 vi.mock("@/hooks/use-app-destinations", () => ({ useAppDestinations: () => destinations }));

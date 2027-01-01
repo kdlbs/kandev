@@ -3,6 +3,8 @@
 import { memo, useCallback, useMemo, useRef } from "react";
 import { useOptionalAppStore } from "@/components/state-provider";
 import { PluginSlot } from "@/components/plugins/plugin-slot";
+import { usePluginActionRows } from "@/components/plugins/plugin-action-surface";
+import { cn } from "@/lib/utils";
 import { usePluginRegistry } from "@/lib/plugins/registry";
 import type { ChatTopBarSlotProps } from "@/lib/plugins/types";
 import type { AppState } from "@/lib/state/store";
@@ -57,6 +59,7 @@ export function TaskTopBarPluginActions(props: {
       taskId ? (s.taskSessionsByTask.itemsByTaskId[taskId] ?? EMPTY_SESSIONS) : EMPTY_SESSIONS,
     [taskId],
   );
+  const rows = usePluginActionRows();
   const taskSessions = useOptionalAppStore(selectSessions, EMPTY_SESSIONS);
   const sessionIds = useStableSessionIds(taskSessions, sessionId);
 
@@ -83,7 +86,10 @@ export function TaskTopBarPluginActions(props: {
 
   return (
     <div
-      className="flex min-w-0 max-w-full flex-wrap items-center gap-2 overflow-x-clip [&>*]:min-w-0 [&>*]:max-w-full [&_[data-slot=button]]:!min-h-11 [&_[data-slot=button]]:!min-w-11 [&_[data-slot=button]]:!max-w-full [&_[data-slot=button]]:!whitespace-normal"
+      className={cn(
+        "flex min-w-0 max-w-full flex-wrap items-center gap-2 overflow-x-clip [&>*]:min-w-0 [&>*]:max-w-full [&_[data-slot=button]]:!min-h-11 [&_[data-slot=button]]:!min-w-11 [&_[data-slot=button]]:!max-w-full [&_[data-slot=button]]:!whitespace-normal",
+        rows && "flex-col flex-nowrap items-stretch",
+      )}
       data-testid="mobile-chat-top-bar-plugin-actions"
     >
       {content}

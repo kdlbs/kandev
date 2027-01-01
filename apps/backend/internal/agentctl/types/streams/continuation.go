@@ -4,9 +4,10 @@ package streams
 type ContinuationSupport string
 
 const (
-	ContinuationNativeSavedHistoryV1 ContinuationSupport = "native_saved_history_v1"
-	ContinuationNativeSavedHistoryV2 ContinuationSupport = "native_saved_history_completed_tools_v2"
-	ContinuationAgentManagedToolsV3  ContinuationSupport = "native_history_agent_managed_tools_v3"
+	ContinuationNativeSavedHistoryV1            ContinuationSupport = "native_saved_history_v1"
+	ContinuationNativeSavedHistoryV2            ContinuationSupport = "native_saved_history_completed_tools_v2"
+	ContinuationAgentManagedToolsV3             ContinuationSupport = "native_history_agent_managed_tools_v3"
+	ContinuationOpenCodeLiveSessionSettledTools ContinuationSupport = "opencode_live_session_settled_tools_v1"
 )
 
 // ContinuationSafetySnapshot contains no tool inputs or provider conversation content.
@@ -31,6 +32,8 @@ func (s *ContinuationSafetySnapshot) SafeFor(generation uint64) bool {
 		return !s.Pending
 	case ContinuationAgentManagedToolsV3:
 		return s.PermissionsResolved
+	case ContinuationOpenCodeLiveSessionSettledTools:
+		return !s.Pending
 	default:
 		return false
 	}

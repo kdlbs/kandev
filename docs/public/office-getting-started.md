@@ -39,21 +39,15 @@ Enter a workspace name and a task prefix. For example, use **Northstar** and **N
 
 ![Office setup wizard with workspace name and task prefix fields](../screenshots/office-setup-workspace.png)
 
-## 3. Choose the tier profiles
+## 3. Create the coordinator
 
-On **Setup tier agent profiles**, select an execution profile for each of **Frontier**, **Balanced**, and **Economy**. You can use the same working profile for all three initially; the wizard requires all three selections before continuing.
+Give the coordinator a name and select its concrete or dynamic agent profile, then choose its executor preference. **CEO** is the wizard's initial name; it is a role-bearing Office identity, not a requirement to use that title in your organization.
 
-The tiers describe the execution choices available to the team. They are not additional Office agents. Select profiles already configured in Settings, or use the wizard's profile-creation controls for an available CLI.
-
-For a provider fallback chain or later tier changes, use [Office provider routing](office-provider-routing.md).
-
-## 4. Create the coordinator
-
-Give the coordinator a name, select its agent profile, choose its executor preference, and select its default tier. **CEO** is the wizard's initial name; it is a role-bearing Office identity, not a requirement to use that title in your organization.
+The selected profile supplies the provider CLI, account, model, and launch settings. For provider fallback, create a dynamic profile first under **Settings > Agents**; see [Office provider routing](office-provider-routing.md). You can change the coordinator's execution profile later on its **Configuration** page.
 
 Use a local executor for a simple first evaluation when the required tools and files are available locally. Remote or container execution needs its own configured environment; choosing an executor type does not install dependencies or supply credentials.
 
-## 5. Give it a bounded first task
+## 4. Give it a bounded first task
 
 The wizard pre-fills **Setup Workspace**. Its description asks the coordinator to inspect repositories, create projects and an agent team, propose next steps, and wait for human approval before follow-up work. Replace the example `https://github.com/org/repo` with your repository URLs and edit the scope before launching.
 
@@ -65,7 +59,7 @@ A repository URL in the description is context for the agent. For repeatable cod
 
 Choose **Skip** to omit the starter task. This does not disable scheduled Office work: review the default coordinator routine after setup.
 
-## 6. Review and launch
+## 5. Review and launch
 
 Review the workspace, coordinator, execution settings, and starter task, then select **Create & Launch**. With a starter task, onboarding creates the task and queues the coordinator's work. Without one, the workspace is created without that starter task.
 
@@ -73,7 +67,7 @@ The dashboard opens for the new workspace. Open **Tasks** and select the starter
 
 If the coordinator needs a decision, supply it in the task conversation or the relevant approval control. Keep approval instructions explicit, for example: “Proceed with the documentation task only; leave the other proposals for later.”
 
-## 7. Configure the workspace before expanding it
+## 6. Configure the workspace before expanding it
 
 Open **Preferences** in the Office sidebar (the workspace settings) and review approval requirements for new agents, task completion, and skill changes. Open **Costs > Budgets** to inspect the default ceiling and any policies, then check the coordinator's **Permissions** and **Instructions**.
 

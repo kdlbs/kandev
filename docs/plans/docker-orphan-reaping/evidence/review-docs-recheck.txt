@@ -1,0 +1,11 @@
+Verification after the review corrections to docs/public/executors.md
+
+go test -trimpath ./internal/agent/docker -count=1 (apps/backend): pass.
+
+pnpm e2e:run --no-build --project containers tests/docker/docker-launch.spec.ts (apps/web):
+13 failed, 1 skipped. Every launch stopped with "remote helper manifest identity does not
+match the running build". The binaries were built before the last commit, so their commit
+stamp no longer matched HEAD. No container was started.
+
+pnpm e2e:run --project containers tests/docker/docker-launch.spec.ts --max-failures=2 (apps/web):
+exit 0; 13 passed, 1 skipped (existing fixme), with a full build at the current commit.

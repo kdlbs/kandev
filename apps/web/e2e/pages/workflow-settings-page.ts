@@ -5,6 +5,20 @@ type StepProfileSessionLifecycle = {
   endPolicy: "complete" | "park";
 };
 
+export type StepOptionId =
+  | "plan-mode"
+  | "clean-context"
+  | "agent-overrides"
+  | "continue-after-early-stop"
+  | "continue-after-cancel"
+  | "block-manual-moves"
+  | "complete-task"
+  | "task-limit"
+  | "pull-from"
+  | "hide-command-panel"
+  | "auto-archive"
+  | "hold";
+
 export type WorkflowListViewPreference = "compact" | "detailed";
 
 export const WORKFLOW_LIST_VIEW_STORAGE_KEY = "kandev:workflows:settingsListView:v1";
@@ -109,28 +123,32 @@ export class WorkflowSettingsPage {
       : this.page.getByTestId(`workflow-card-not-found-${name}`);
   }
 
-  /** The pipeline step nodes within a specific workflow card. */
+  /** The step cards within a specific workflow card, in order. */
   stepNodes(card: Locator): Locator {
-    return card.locator('[data-slot="alert-dialog-trigger"], .group.relative').filter({
-      has: this.page.locator(".rounded-full"),
+    return card.locator('[data-testid^="workflow-step-node-"]');
+  }
+
+  /** Find a step card by its exact name. Other cards can mention the name in their details. */
+  stepNodeByName(card: Locator, stepName: string): Locator {
+    return this.stepNodes(card).filter({
+      has: this.page
+        .getByTestId("workflow-step-card-name")
+        .and(this.page.getByText(stepName, { exact: true })),
     });
   }
 
-  /** Find a step node by its name text within a card. */
-  stepNodeByName(card: Locator, stepName: string): Locator {
-    return card.locator(".group.relative").filter({ hasText: stepName });
+  /** Open the instructions editor of the selected step, which starts closed when empty. */
+  async openStepInstructions(card: Locator) {
+    await card.locator('[data-testid$="-instructions-add"]').click();
   }
 
-  completeTaskOnEnterCheckbox(card: Locator, stepId: string): Locator {
-    return card.getByTestId(`${stepId}-complete-task-on-enter-checkbox`);
-  }
-
-  completeTaskOnEnterHelp(card: Locator, stepId: string): Locator {
-    return card.getByTestId(`${stepId}-complete-task-on-enter-help`);
+  /** The row of an option that the step uses. */
+  stepOption(card: Locator, stepId: string, option: StepOptionId): Locator {
+    return card.getByTestId(`${stepId}-option-${option}`);
   }
 
   async reorderStep(card: Locator, fromName: string, toName: string): Promise<void> {
-    const source = this.stepNodeByName(card, fromName).locator("button").first();
+    const source = this.stepNodeByName(card, fromName).getByTestId("workflow-step-card-grip");
     const target = this.stepNodeByName(card, toName);
     const sourceBox = await source.boundingBox();
     const targetBox = await target.boundingBox();
@@ -157,63 +175,86 @@ export class WorkflowSettingsPage {
 
   /** Select a step and return its configuration panel. */
   async selectStep(card: Locator, stepName: string, touch = false): Promise<Locator> {
-    const currentName = card.getByPlaceholder("Step name");
-    const alreadySelected =
-      (await currentName.isVisible().catch(() => false)) &&
-      (await currentName.inputValue().catch(() => "")) === stepName;
-    if (!alreadySelected) {
-      await this.activate(this.stepNodeByName(card, stepName), touch);
+    const node = this.stepNodeByName(card, stepName);
+    const nodeTestId = await node.getAttribute("data-testid");
+    if (!nodeTestId?.startsWith("workflow-step-node-")) {
+      throw new Error(`Cannot identify workflow step ${stepName}`);
     }
-    await expect(currentName).toHaveValue(stepName);
-    return currentName.locator(
-      "xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' rounded-lg ')][1]",
+    const panel = card.getByTestId(
+      `workflow-step-panel-${nodeTestId.slice("workflow-step-node-".length)}`,
     );
+    if (!(await panel.isVisible().catch(() => false))) {
+      await this.activate(node.getByTestId("workflow-step-card-select"), touch);
+    }
+    await expect(panel).toBeVisible();
+    return panel;
+  }
+
+  /** Rename the selected step through its inline title editor. */
+  async renameStep(card: Locator, stepName: string, nextName: string, touch = false) {
+    const panel = await this.selectStep(card, stepName, touch);
+    await this.activate(panel.getByTestId("workflow-step-name"), touch);
+    const input = panel.getByPlaceholder("Step name");
+    await expect(input).toBeFocused();
+    await input.fill(nextName);
+    await input.press("Enter");
+    await expect(panel.getByTestId("workflow-step-name")).toHaveText(nextName);
+    await expect(panel.getByTestId("workflow-step-name")).toBeFocused();
+  }
+
+  /** Open the menu that offers the options the step does not use yet. */
+  async openStepOptionMenu(card: Locator, stepName: string, touch = false): Promise<Locator> {
+    const panel = await this.selectStep(card, stepName, touch);
+    const trigger = panel.getByTestId("workflow-step-add-option");
+    await trigger.evaluate((element) =>
+      element.scrollIntoView({ block: "center", inline: "nearest" }),
+    );
+    await this.activate(trigger, touch);
+    await expect(this.page.getByPlaceholder("Search options")).toBeVisible();
+    return panel;
+  }
+
+  /** The menu entry that adds an option. The menu is portalled outside the workflow card. */
+  stepOptionChoice(option: StepOptionId): Locator {
+    return this.page.locator(`[data-testid$="-add-option-${option}"]`);
+  }
+
+  /** Add an option to a step through its menu and return the step's panel. */
+  async addStepOption(card: Locator, stepName: string, option: StepOptionId, touch = false) {
+    const panel = await this.openStepOptionMenu(card, stepName, touch);
+    await this.activate(this.stepOptionChoice(option), touch);
+    await expect(this.stepOptionChoice(option)).toHaveCount(0);
+    return panel;
   }
 
   /** Toggle auto-start for a step through the visible configuration panel. */
   async setAutoStart(card: Locator, stepName: string, enabled: boolean, touch = false) {
     const panel = await this.selectStep(card, stepName, touch);
-    const checkbox = panel.getByRole("checkbox", { name: "Auto-start agent" });
-    if ((await checkbox.isChecked()) !== enabled) {
-      await this.activate(checkbox, touch);
+    const control = panel.getByRole("combobox", { name: "Start mode" });
+    const expected = enabled ? "automatically" : "manually";
+    if ((await control.textContent())?.trim() !== expected) {
+      await this.activate(control, touch);
+      await this.activate(this.page.getByRole("option", { name: expected, exact: true }), touch);
     }
-    if (enabled) await expect(checkbox).toBeChecked();
-    else await expect(checkbox).not.toBeChecked();
+    await expect(control).toContainText(expected);
+  }
+
+  async addEventRule(panel: Locator, event: string, touch = false) {
+    await this.activate(panel.getByTestId("workflow-step-add-rule"), touch);
+    await this.activate(this.page.getByRole("option", { name: event, exact: true }), touch);
+    return panel.getByRole("combobox", { name: `Destination for ${event}` });
   }
 
   /** Set the On Turn Complete transition in a step's configuration panel. */
   async setTurnCompleteTransition(
     card: Locator,
     stepName: string,
-    optionName: string,
+    destination: "next step" | "previous step",
     touch = false,
   ) {
     const panel = await this.selectStep(card, stepName, touch);
-    const transitionSection = panel
-      .getByText("On Turn Complete", { exact: true })
-      .locator("xpath=../..");
-    await this.activate(transitionSection.getByRole("combobox"), touch);
-    await this.activate(this.page.getByRole("option", { name: optionName }), touch);
-  }
-
-  /** Toggle the cancellation policy beneath a configured turn-complete transition. */
-  async setCancelCompletionPolicy(
-    card: Locator,
-    stepName: string,
-    enabled: boolean,
-    touch = false,
-  ) {
-    const panel = await this.selectStep(card, stepName, touch);
-    const checkbox = panel.getByRole("checkbox", {
-      name: "Run completion actions when a turn is cancelled",
-    });
-    if ((await checkbox.isChecked()) !== enabled) {
-      const target = touch ? panel.getByTestId(/-cancel-completion-label$/) : checkbox;
-      await this.activate(target, touch);
-    }
-    if (enabled) await expect(checkbox).toBeChecked();
-    else await expect(checkbox).not.toBeChecked();
-    return checkbox;
+    await this.activate(panel.getByRole("combobox", { name: "Turn-complete destination" }), touch);
+    await this.activate(this.page.getByRole("option", { name: destination, exact: true }), touch);
   }
 
   /** The add-step (+) button within a workflow card. */
@@ -393,10 +434,7 @@ export class WorkflowSettingsPage {
   async clickDeleteStepButton(card: Locator, stepName: string) {
     const node = this.stepNodeByName(card, stepName);
     await node.hover();
-    await node
-      .locator("button")
-      .filter({ has: this.page.locator(".tabler-icon-trash") })
-      .click();
+    await node.getByTestId("workflow-step-card-delete").click();
   }
 
   private async activate(locator: Locator, touch: boolean) {

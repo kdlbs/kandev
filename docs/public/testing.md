@@ -47,9 +47,9 @@ set `KANDEV_GO_LINT_TIMEOUT=15m` for one run. Accepted values range from
 `1m` through `30m`. Check for active jobs before retrying. Queue time outside
 the linter can extend elapsed time beyond this setting.
 
-The wrapper defaults to `GOMEMLIMIT=3GiB`, `GOMAXPROCS=2`, two lint CPUs, and two Go build workers. Explicit environment values and `GOFLAGS=-p=N` override those defaults; other Go flags are preserved. The memory setting is a soft target for each Go process, not a limit on the combined process tree.
+The wrapper defaults to `GOMEMLIMIT=3GiB` and sets `GOMAXPROCS`, lint CPUs, and Go build workers to the number of online CPUs, up to eight. Set `GOMAXPROCS=2` on a machine with little memory. Explicit environment values and `GOFLAGS=-p=N` override those defaults; other Go flags are preserved. The memory setting is a soft target for each Go process, not a limit on the combined process tree.
 
-Run lint and race/build suites sequentially. CI retains full-backend lint coverage. `make lint` and `make lint-backend` still select the entire backend; use OS-level resource limits covering subprocesses when running a full local scan. `--new-from-rev` filters reported findings and does not narrow the packages analyzed.
+Run lint and race/build suites sequentially. PR CI lints the packages you changed, plus the e2e-tagged harness. It lints the whole backend when `.golangci.yml`, `go.mod` or `go.sum` changes, as do `main`, merge-queue and manual runs. `make lint` and `make lint-backend` still select the entire backend; use OS-level resource limits covering subprocesses when running a full local scan. `--new-from-rev` filters reported findings and does not narrow the packages analyzed.
 
 ## Backend tests
 
@@ -63,7 +63,7 @@ CGO_ENABLED=1 go test -tags fts5 ./internal/agent/runtime/lifecycle -run TestNam
 
 Use temporary databases and directories, `httptest`, fake clocks/providers, and existing fixtures. Test validation and state transitions at the service layer, malformed transport input at handlers, and retry/cancellation/status at background boundaries.
 
-A persistence change needs fresh-schema, replay, and representative old-row coverage. PostgreSQL tests read `KANDEV_TEST_POSTGRES_DSN`; CI starts PostgreSQL 16 and gives tests isolated schemas. Run that path when SQL, rebinding, migrations, or backend startup changes.
+A persistence change needs fresh-schema, replay, and representative old-row coverage. PostgreSQL tests read `KANDEV_TEST_POSTGRES_DSN`; CI starts PostgreSQL 16 and gives tests isolated schemas. Run that path when SQL, rebinding, migrations, or backend startup changes. The PostgreSQL 16 jobs run only tests whose source can reach that variable or whose name contains `Postgres`; in the listed packages, read it directly or through `internal/testutil` rather than building the name at run time.
 
 ## Web and CLI tests
 
@@ -112,12 +112,15 @@ Projects in `apps/web/e2e/playwright.config.ts` are:
 
 | Project | Scope |
 |---|---|
-| `routing` | Office routing cases that restart the backend with distinct provider configuration |
+| `dynamic-routing` | Desktop multi-provider dynamic-routing, rollout, workflow, utility, and Office execution-profile specs that restart the backend with distinct provider configuration |
+| `dynamic-routing-mobile` | Pixel 5 dynamic-routing and Office execution-profile specs |
 | `chromium` | Main desktop-browser journeys |
 | `mobile-chrome` | Pixel 5 responsive browser journeys, not a native mobile app |
 | `containers` | Real Docker executor and Docker-hosted SSH target; selectable directly and skipped without Docker |
 
-The root `make test-e2e` target runs the managed runner once per declared project (`routing`, `auth`, `chromium`, `mobile-chrome`, `containers`), so it covers the same projects Playwright would run unscoped. The managed `pnpm e2e:run` command defaults to `chromium`; select another project explicitly.
+The root `make test-e2e` target runs the managed runner once per declared project (`dynamic-routing`, `dynamic-routing-mobile`, `auth`, `chromium`, `mobile-chrome`, `containers`), so it covers the same projects Playwright would run unscoped. The managed `pnpm e2e:run` command defaults to `chromium`; select another project explicitly.
+
+Full review runs skip some mobile specs only when a pull request includes a non-test backend Go change and every changed path is backend, plugin SDK, documentation or release-note content. A mobile spec is skipped only when the run schedules its desktop twin, the same file name without `mobile-`. Runs on `main` keep all of them.
 
 Run container-backed cases explicitly:
 

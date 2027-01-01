@@ -262,6 +262,17 @@ func TestOpenCodeChildWire(t *testing.T) {
 
 // @covers AC-AGENTS-SUBAGENT-LIFECYCLE-006.4
 func TestOpenCodeChildIsolation(t *testing.T) {
+	t.Run("a child outliving its launch prevents session replacement", func(t *testing.T) {
+		child := &openCodeChild{active: true}
+		a := &Adapter{openCodeChildren: &openCodeChildTracker{
+			rootSessionID: "root", children: map[string]*openCodeChild{"child": child},
+		}}
+		require.True(t, a.sessionHasUnresolvedBackgroundWorkLocked("root"))
+		require.False(t, a.sessionHasUnresolvedBackgroundWorkLocked("other"))
+		child.terminal = true
+		require.False(t, a.sessionHasUnresolvedBackgroundWorkLocked("root"))
+	})
+
 	t.Run("legacy task and other peers stay unchanged", func(t *testing.T) {
 		a := newOpenCodeChildTestAdapter(t, true)
 		peer := openCodeChildWire(t, a)

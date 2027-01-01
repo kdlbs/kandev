@@ -34,6 +34,10 @@ import { scheduleFrontendErrorReport } from "@/lib/api/domains/frontend-error-lo
 import { useToast } from "@/components/toast-provider";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import {
+  readinessBlockedReason,
+  useTaskCreateAgentReadiness,
+} from "@/components/task-create-dialog-agent-readiness";
+import {
   useDialogFormState,
   useTaskCreateDialogEffects,
   useDialogHandlers,
@@ -353,6 +357,20 @@ function resolveDialogMode(
   };
 }
 
+function resolveDialogInitialValues(
+  initialValues: TaskCreateDialogProps["initialValues"],
+  editingTask: TaskCreateDialogProps["editingTask"],
+  isEditMode: boolean,
+): TaskCreateDialogProps["initialValues"] {
+  if (!isEditMode || editingTask?.priority === undefined) return initialValues;
+  return {
+    ...initialValues,
+    title: initialValues?.title ?? editingTask.title,
+    description: initialValues?.description ?? editingTask.description,
+    priority: initialValues?.priority ?? editingTask.priority,
+  };
+}
+
 function canUseFreshBranch(fs: DialogFormState, isLocalExecutor: boolean): boolean {
   const selections = resolveRepositorySelections(fs);
   return isLocalExecutor && selections.length === 1 && selections[0]?.kind === "local";
@@ -595,12 +613,13 @@ export function useTaskCreateDialogSetup(
     initialValues,
   } = resolvedProps;
   const { isSessionMode, isEditMode, isTaskStarted } = resolveDialogMode(mode, editingTask);
+  const formInitialValues = resolveDialogInitialValues(initialValues, editingTask, isEditMode);
   const agentGeneratedTaskTitles = useAppStore(
     (state) => state.userSettings.agentGeneratedTaskTitles,
   );
   const autoTitle = mode === "create" && agentGeneratedTaskTitles;
   const isCreateMode = mode === "create";
-  const fs = useDialogFormState(open, workspaceId, workflowId, initialValues, {
+  const fs = useDialogFormState(open, workspaceId, workflowId, formInitialValues, {
     lockedWorkflow: resolvedProps.lockedFields?.workflow === true,
     resumeSources: isCreateMode && !resolvedProps.parentTaskId,
   });
@@ -665,6 +684,36 @@ export function useTaskCreateDialogSetup(
   const workflowAgentOverrideValidation = resolveWorkflowAgentOverrideValidation(mode, fs, data);
   const workflowAgentOverridesBlockedReason =
     mode === "create" ? workflowAgentOverrideValidation.blockedReason : undefined;
+  const shouldCheckEnvironmentSetup = isCreateMode;
+  const agentReadiness = useTaskCreateAgentReadiness({
+    enabled: shouldCheckEnvironmentSetup,
+    executorProfileId: fs.executorProfileId,
+    workspaceId,
+    workflowId: computed.effectiveWorkflowId,
+    agentProfileId: computed.effectiveAgentProfileId,
+    overrides: fs.workflowAgentOverrides,
+  });
+  const readinessBlockedReasonValue = readinessBlockedReason(
+    agentReadiness.current,
+    computed.selectedExecutorProfileName,
+    t,
+  );
+  const readinessErrorBlockedReason =
+    shouldCheckEnvironmentSetup && agentReadiness.status === "error"
+      ? t("task:environmentSetupReadinessError")
+      : null;
+  const environmentSetupReadiness = shouldCheckEnvironmentSetup
+    ? {
+        profileId: fs.executorProfileId,
+        profileName: computed.selectedExecutorProfileName,
+        startingAgentProfileId: computed.effectiveAgentProfileId,
+        loading: agentReadiness.loading,
+        error: agentReadiness.status === "error",
+        response: agentReadiness.current,
+        onTestAgent: (agentProfileId: string) => agentReadiness.testAgent(agentProfileId),
+        onRetry: agentReadiness.retry,
+      }
+    : undefined;
   const mcp = useMCPSetupForDialog(
     resolvedProps,
     fs,
@@ -701,6 +750,8 @@ export function useTaskCreateDialogSetup(
       resolvedProps.submitBlockedReason ??
       savedBaseSubmitBlockedReason ??
       workflowAgentOverridesBlockedReason ??
+      readinessErrorBlockedReason ??
+      readinessBlockedReasonValue ??
       data.executorOwnershipBlockedReason ??
       (computed.executorSourcePolicy.incompatible ? computed.sourcePolicyReason : null),
     recoveryBlocksSubmit || (!isTaskStarted && computed.noCompatibleAgent),
@@ -742,6 +793,8 @@ export function useTaskCreateDialogSetup(
     canonicalInitialDescription,
     savedBaseSubmitBlockedReason,
     workflowAgentOverrideValidation,
+    readinessBlockedReason: readinessBlockedReasonValue,
+    environmentSetupReadiness,
     mcpDefinitions: mcp.definitions,
     mcpDefinitionsLoading: mcp.definitionsLoading,
     mcpInheritedSelections: mcp.inheritedSelections,

@@ -99,7 +99,7 @@ describe("Antigravity runtime setup", () => {
     expect(mocks.state.cliLoginOpen).toBe(false);
   });
 
-  it("shows the CLI setup guide and labels the local install as standalone", () => {
+  it("shows the CLI setup guide and labels the local install as CLI", () => {
     const onInstall = vi.fn();
     render(
       <>
@@ -129,7 +129,7 @@ describe("Antigravity runtime setup", () => {
     expect(screen.getByTestId("antigravity-cli-setup-guide").getAttribute("href")).toBe(
       "https://antigravity.google/docs/cli",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Install standalone ACP server" }));
+    fireEvent.click(screen.getByRole("button", { name: "Install Antigravity CLI" }));
     expect(onInstall).toHaveBeenCalledWith("antigravity-acp");
   });
 });

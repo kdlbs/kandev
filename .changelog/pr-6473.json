@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "When a dynamic profile hits a usage limit and switches agents, the old error no longer blocks the chat. If no other agent can take over, a slim bar shows when the limit resets."}

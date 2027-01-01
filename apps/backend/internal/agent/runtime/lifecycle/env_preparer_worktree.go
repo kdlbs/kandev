@@ -14,7 +14,13 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/gitconfigenv"
 	"github.com/kandev/kandev/internal/githubauth"
+	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/worktree"
+)
+
+const (
+	prepareStepKindRepositoryFetch = "repository_fetch"
+	prepareStepKindWorktreeCreate  = "worktree_create"
 )
 
 // isGitRepoPath reports whether path has a ".git" entry that is either a
@@ -93,7 +99,7 @@ func (p *WorktreePreparer) Prepare(ctx context.Context, req *EnvPrepareRequest, 
 	stepIdx++
 
 	// Steps 2 (and optional sync): Create worktree (with optional pre-sync).
-	wt, _, steps, stepIdx, err := p.createWorktreeWithSync(ctx, req, stepIdx, totalSteps, onProgress, steps)
+	wt, created, steps, stepIdx, err := p.createWorktreeWithSync(ctx, req, stepIdx, totalSteps, onProgress, steps)
 	if err != nil {
 		cause := err
 		if shouldWrapPreparationError(err) {
@@ -106,6 +112,9 @@ func (p *WorktreePreparer) Prepare(ctx context.Context, req *EnvPrepareRequest, 
 	if req.WorkspaceReuseRequired {
 		workspacePath, err := p.effectiveWorkspacePath(req, wt.Path)
 		if err != nil {
+			if req.NativeWorkspacePath != "" && created {
+				p.rollbackWorktrees(ctx, []*worktree.Worktree{wt})
+			}
 			return nil, fmt.Errorf("resolve workspace root: %w", err)
 		}
 		return &EnvPrepareResult{
@@ -131,6 +140,9 @@ func (p *WorktreePreparer) Prepare(ctx context.Context, req *EnvPrepareRequest, 
 
 	workspacePath, err := p.effectiveWorkspacePath(req, wt.Path)
 	if err != nil {
+		if req.NativeWorkspacePath != "" && created {
+			p.rollbackWorktrees(ctx, []*worktree.Worktree{wt})
+		}
 		return nil, fmt.Errorf("resolve workspace root: %w", err)
 	}
 	// Repository setup already ran at wt.Path inside worktree.Manager.Create.
@@ -215,11 +227,47 @@ func repositoryPreparationError(req *EnvPrepareRequest, cause error) error {
 }
 
 func (p *WorktreePreparer) effectiveWorkspacePath(req *EnvPrepareRequest, worktreePath string) (string, error) {
+	if req.NativeWorkspacePath != "" {
+		return validateNativeWorkspacePath(req.NativeWorkspacePath, req.WorkspaceLayout, worktreePath)
+	}
 	parentLayout := req.WorkspaceLayout == workspaceLayoutTaskRoot || (req.WorkspaceLayout == "" && len(req.Repositories) > 1)
 	if !parentLayout || req.TaskDirName == "" {
 		return worktreePath, nil
 	}
 	return p.worktreeMgr.TaskRoot(req.TaskDirName)
+}
+
+func validateNativeWorkspacePath(path, layout, worktreePath string) (string, error) {
+	if !nativeWorkspaceDirectoryExists(path) {
+		return "", nativeWorkspaceIncompatible()
+	}
+	switch layout {
+	case workspaceLayoutRepository:
+		if path == filepath.Clean(worktreePath) {
+			return path, nil
+		}
+	case workspaceLayoutTaskRoot:
+		if models.NativeWorkspaceContains(path, worktreePath) {
+			root, rootErr := filepath.EvalSymlinks(path)
+			checkout, checkoutErr := filepath.EvalSymlinks(worktreePath)
+			if rootErr == nil && checkoutErr == nil && models.NativeWorkspaceContains(root, checkout) {
+				return path, nil
+			}
+		}
+	}
+	return "", nativeWorkspaceIncompatible()
+}
+
+func nativeWorkspaceDirectoryExists(path string) bool {
+	info, err := os.Stat(path)
+	return filepath.IsAbs(path) && err == nil && info.IsDir()
+}
+
+func nativeWorkspaceIncompatible() error {
+	return &RestoreRequiredError{Decision: DecideRestore(RestoreRequest{
+		Action:  RestoreActionNativeResume,
+		Failure: RestoreFailure{Reason: RestoreReasonWorkspaceIncompatible},
+	})}
 }
 
 // validateWorktreeRequest runs the "Validate repository" step.
@@ -270,6 +318,7 @@ func (p *WorktreePreparer) createWorktreeWithSync(
 	syncStepIndex := -1
 	if req.PullBeforeWorktree {
 		s := beginStep("Sync base branch")
+		s.Kind = prepareStepKindRepositoryFetch
 		if req.BaseBranch != "" {
 			s.Command = fmt.Sprintf("git fetch origin %s && git pull origin %s", req.BaseBranch, req.BaseBranch)
 		} else {
@@ -281,11 +330,19 @@ func (p *WorktreePreparer) createWorktreeWithSync(
 		stepIdx++
 	}
 
-	step := beginStep("Create worktree")
-	step.Command = "git worktree add"
-	reportProgress(onProgress, step, stepIdx, totalSteps)
+	var step PrepareStep
+	creationStarted := false
+	startCreation := func() {
+		if creationStarted {
+			return
+		}
+		step = beginCreateWorktreeStep()
+		creationStarted = true
+		reportProgress(onProgress, step, stepIdx, totalSteps)
+	}
 
 	createReq := buildWorktreeCreateRequest(req)
+	createReq.OnWorktreeCreationStarted = startCreation
 	if syncStep != nil {
 		createReq.OnSyncProgress = func(event worktree.SyncProgressEvent) {
 			applySyncProgressEvent(syncStep, event)
@@ -297,6 +354,7 @@ func (p *WorktreePreparer) createWorktreeWithSync(
 	// streams its own step, so this keeps the two from overlapping in the UI.
 	var createdWorktree *worktree.Worktree
 	createReq.OnWorktreeCreated = func(wt *worktree.Worktree) {
+		startCreation()
 		createdWorktree = wt
 		completeCreateWorktreeStep(&step, wt, stepIdx, totalSteps, onProgress)
 	}
@@ -308,18 +366,21 @@ func (p *WorktreePreparer) createWorktreeWithSync(
 		// but a later phase like the setup script failed), leave it green — the
 		// failing phase owns its own step. Only attribute the error to "Create
 		// worktree" when it never completed (the creation itself failed).
-		if createdWorktree == nil {
+		if createdWorktree == nil && creationStarted {
 			completeStepError(&step, err.Error())
 			reportProgress(onProgress, step, stepIdx, totalSteps)
 		}
-		steps = append(steps, step)
+		if creationStarted || createdWorktree != nil {
+			steps = append(steps, step)
+		}
 		p.logger.Error("worktree creation failed", zap.String("task_id", req.TaskID), zap.Error(err))
 		return createdWorktree, createdWorktree != nil, steps, stepIdx, err
 	}
 
 	// Reuse of an existing worktree skips OnWorktreeCreated, so complete the
-	// step here when the callback did not fire.
+	// step here without claiming that a new worktree was being created.
 	if createdWorktree == nil {
+		step = beginCreateWorktreeStep()
 		completeCreateWorktreeStep(&step, wt, stepIdx, totalSteps, onProgress)
 	}
 	// A failed repository setup script is non-fatal: worktree.Manager.Create
@@ -345,6 +406,13 @@ func (p *WorktreePreparer) createWorktreeWithSync(
 	// two warnings always co-occur and FetchWarning is never silently dropped.
 	steps = append(steps, step)
 	return wt, createdWorktree != nil, steps, stepIdx + 1, nil
+}
+
+func beginCreateWorktreeStep() PrepareStep {
+	step := beginStep("Create worktree")
+	step.Kind = prepareStepKindWorktreeCreate
+	step.Command = "git worktree add"
+	return step
 }
 
 // buildWorktreeCreateRequest maps an EnvPrepareRequest onto the worktree
@@ -577,6 +645,7 @@ func (p *WorktreePreparer) prepareMultiRepo(
 		workspaceErr := error(nil)
 		workspacePath, workspaceErr = p.effectiveWorkspacePath(req, worktrees[0].WorktreePath)
 		if workspaceErr != nil {
+			p.rollbackWorktrees(ctx, createdByAttempt)
 			return nil, fmt.Errorf("resolve workspace root: %w", workspaceErr)
 		}
 	}

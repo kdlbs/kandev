@@ -320,6 +320,7 @@ export function buildTaskFromKanban(kanbanTask: KanbanState["tasks"][number]): T
     runner_ineligible_reason: kanbanTask.runnerIneligibleReason,
     autopilot: kanbanTask.autopilot,
     workflow_agent_overrides: kanbanTask.workflowAgentOverrides,
+    workflow_profile_snapshot: kanbanTask.workflowProfileSnapshot,
     parent_id: kanbanTask.parentTaskId ? toTaskId(kanbanTask.parentTaskId) : undefined,
     created_at: kanbanTask.createdAt ?? "",
     updated_at: kanbanTask.updatedAt ?? "",

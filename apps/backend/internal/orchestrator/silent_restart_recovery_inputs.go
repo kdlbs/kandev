@@ -143,7 +143,7 @@ func (s *Service) loadSilentRestoreSession(
 	taskID string,
 ) (*models.TaskSession, models.AgentDeliveryRecovery, bool, error) {
 	session, err := s.repo.GetTaskSession(ctx, candidate.SessionID)
-	if err != nil || session == nil || session.TaskID != taskID || !silentRestoreSessionEligible(session) {
+	if err != nil || session == nil || session.TaskID != taskID || !silentRestoreSessionEligible(session) || hasInterruptedStartupRound(session) {
 		return nil, models.AgentDeliveryRecovery{}, false, err
 	}
 	session, err = s.repairRestartRecoveryPresentation(ctx, session)
@@ -259,14 +259,40 @@ func silentRestoreRecoveryPhase(phase string) bool {
 }
 
 func silentRestoreBlockMatches(block *models.SessionRecoveryBlock, recovery models.AgentDeliveryRecovery) bool {
-	return block != nil && block.ID != "" && block.SessionID == recovery.SessionID &&
+	if block != nil && block.ID != "" && block.SessionID == recovery.SessionID &&
 		recovery.SubmissionID != "" && recovery.StreamID != "" &&
 		block.State == models.RecoveryBlockOpen &&
 		block.ConsumerReference == agentDeliveryConsumer &&
 		block.IncarnationID == recovery.IncarnationID &&
 		block.ExpectedGeneration == recovery.HarnessGeneration &&
 		block.DeliverySubmissionID == recovery.SubmissionID &&
-		block.DeliveryStreamID == recovery.StreamID
+		block.DeliveryStreamID == recovery.StreamID {
+		return true
+	}
+	return silentRestoreRestartSynthesizedBlockMatches(block, recovery)
+}
+
+// silentRestoreRestartSynthesizedBlockMatches admits only a presentation fence
+// created by restart repair, before any delivery identity was bound to it. The
+// synthetic recovery snapshot still names a real canonical SQL submission; the
+// block itself keeps both delivery identity fields empty so nothing is invented.
+func silentRestoreRestartSynthesizedBlockMatches(block *models.SessionRecoveryBlock, recovery models.AgentDeliveryRecovery) bool {
+	return block != nil && block.ID != "" &&
+		block.SessionID == recovery.SessionID &&
+		block.IncarnationID == recovery.IncarnationID &&
+		block.ExpectedGeneration == recovery.HarnessGeneration &&
+		block.State == models.RecoveryBlockOpen &&
+		block.ConsumerReference == agentDeliveryConsumer &&
+		block.Reason == durableDeliveryUnresolvedReason &&
+		block.DeliverySubmissionID == "" && block.DeliveryStreamID == "" &&
+		silentRestartSynthesizedRecovery(recovery)
+}
+
+func silentRestartSynthesizedRecovery(recovery models.AgentDeliveryRecovery) bool {
+	return recovery.SubmissionID != "" && recovery.StreamID == "" &&
+		recovery.AgentExecutionID == "" && recovery.PromptGeneration == 0 &&
+		recovery.HistoryGap == nil && recovery.Reconstruction == nil &&
+		silentRestoreRecoveryPhase(recovery.Phase)
 }
 
 func (s *Service) validateSilentRestoreSubmission(
@@ -279,9 +305,13 @@ func (s *Service) validateSilentRestoreSubmission(
 	if !ok {
 		return errors.New("agent delivery repository is unavailable")
 	}
+	synthesized := silentRestartSynthesizedRecovery(recovery)
 	submission, err := repo.GetAgentDeliverySubmission(ctx, recovery.SubmissionID)
 	if recovery.SubmissionID == "" || errors.Is(err, sql.ErrNoRows) ||
 		errors.Is(err, models.ErrTaskSessionNotFound) || errors.Is(err, taskrepo.ErrAgentDeliverySubmissionNotFound) {
+		if synthesized {
+			return errors.New("restart-synthesized recovery is missing its canonical submission")
+		}
 		// ACP-first recovery accepts a missing SQL submission when the open
 		// agent_delivery block and native generation still fence the incident.
 		return nil
@@ -291,6 +321,9 @@ func (s *Service) validateSilentRestoreSubmission(
 	}
 	if !canonicalRecoverySubmissionMatches(session, recovery, submission, generation) {
 		return errors.New("silent restart source submission identity changed")
+	}
+	if synthesized && terminalDeliverySubmission(submission.State) {
+		return errors.New("restart-synthesized recovery canonical submission is already terminal")
 	}
 	return nil
 }

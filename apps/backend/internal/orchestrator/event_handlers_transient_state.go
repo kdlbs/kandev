@@ -23,7 +23,13 @@ func (s *Service) clearTransientRetryState(sessionID string) bool {
 }
 
 func (s *Service) clearTransientRetryStateLocked(sessionID string, state *transientRetryNoticeState) bool {
-	s.lastTurnPrompt.Delete(sessionID)
+	return s.removeTransientRetryStateLocked(sessionID, state, true)
+}
+
+func (s *Service) removeTransientRetryStateLocked(sessionID string, state *transientRetryNoticeState, clearPrompt bool) bool {
+	if clearPrompt {
+		s.lastTurnPrompt.Delete(sessionID)
+	}
 	v, ok := s.transientRetries.LoadAndDelete(sessionID)
 	if ok {
 		if entry, ok := v.(*transientRetryEntry); ok && entry.cancel != nil {
@@ -77,9 +83,21 @@ func (s *Service) resetTransientRetryWithContextLocked(
 	sessionID string,
 	forceResolve bool,
 ) {
-	if !s.clearTransientRetryStateLocked(sessionID, state) && !forceResolve {
+	if !s.removeTransientRetryStateLocked(sessionID, state, true) && !forceResolve {
 		return
 	}
+	s.retireTransientRetryNoticeLocked(sessionID, state)
+	s.resolveTransientRetryMessagesLocked(context.WithoutCancel(ctx), sessionID)
+}
+
+// resetTransientRetryPreservingPromptLocked retires the retry lifecycle without
+// deleting the dispatch caller's newly cached prompt.
+func (s *Service) resetTransientRetryPreservingPromptLocked(
+	state *transientRetryNoticeState,
+	ctx context.Context,
+	sessionID string,
+) {
+	s.removeTransientRetryStateLocked(sessionID, state, false)
 	s.retireTransientRetryNoticeLocked(sessionID, state)
 	s.resolveTransientRetryMessagesLocked(context.WithoutCancel(ctx), sessionID)
 }

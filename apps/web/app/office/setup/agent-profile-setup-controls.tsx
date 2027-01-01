@@ -7,26 +7,9 @@ import { useAppStoreApi } from "@/components/state-provider";
 import { getCapabilityWarning } from "@/lib/capability-warning";
 import type { AgentProfileOption } from "@/lib/state/slices/settings/types";
 import { toAgentProfileOption } from "@/lib/state/slices/settings/types";
-import type { Tier } from "@/lib/state/slices/office/types";
 import { useAgentProfileOptions } from "@/components/task-create-dialog-options";
 import { useTranslation } from "react-i18next";
 import { insertFirstInAgentGroup } from "@/lib/settings/agent-profile-order";
-
-export type ProfileSetupChange = {
-  agentProfileId?: string;
-  tierProfileIds?: Partial<Record<Tier, string>>;
-};
-
-export function fillMissingTierProfileIds(
-  current: Partial<Record<Tier, string>>,
-  profileId: string,
-): Partial<Record<Tier, string>> {
-  return {
-    frontier: current.frontier || profileId,
-    balanced: current.balanced || profileId,
-    economy: current.economy || profileId,
-  };
-}
 
 export function sortProfiles(profiles: AgentProfileOption[]): AgentProfileOption[] {
   return [...profiles].sort((a, b) => {

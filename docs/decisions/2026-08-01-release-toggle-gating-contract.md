@@ -1,6 +1,6 @@
 # ADR-2026-08-01-release-toggle-gating-contract: Release Toggles Are Install-Wide Fail-Closed Gates
 
-**Status:** proposed
+**Status:** accepted (amended 2026-12-29)
 **Date:** 2026-08-01
 **Area:** backend, frontend, workflow
 
@@ -76,3 +76,14 @@ rather than deleted so downgrade compatibility does not mutate operator state.
 5. **Adopt an external rollout service.** Rejected because Kandev needs
    installation opt-in and a local kill switch, not cohorts, percentage rollout,
    or a hosted control plane.
+
+
+## Amendment (2026-12-29)
+
+Permanent operator controls (Authentication & users, SSH Connection Manager and
+Canvases) are stable feature controls shown under **Settings > System >
+Installation controls**. They retain the same typed runtime-flag identity,
+precedence, lock and restart contracts, but are exempt from the temporary
+release-toggle retirement lifecycle while they remain supported long-lived
+installation policy. Temporary release toggles still must graduate and retire
+their identities. See `2026-12-29-permanent-installation-controls.md`.

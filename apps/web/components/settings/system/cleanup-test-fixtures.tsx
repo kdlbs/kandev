@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { vi } from "vitest";
 import { StateProvider } from "@/components/state-provider";
 import { TooltipProvider } from "@kandev/ui/tooltip";
@@ -294,11 +295,14 @@ export function CleanupTestProviders({
   auth?: typeof CLEANUP_ADMIN_AUTH | typeof CLEANUP_MEMBER_AUTH;
   revealTarget?: (element: HTMLElement) => void;
 }) {
+  const [queryClient] = useState(() => new QueryClient());
   return (
-    <StateProvider initialState={{ auth }}>
-      <TooltipProvider delayDuration={0}>
-        <SettingsTargetProvider revealTarget={revealTarget}>{children}</SettingsTargetProvider>
-      </TooltipProvider>
-    </StateProvider>
+    <QueryClientProvider client={queryClient}>
+      <StateProvider initialState={{ auth }}>
+        <TooltipProvider delayDuration={0}>
+          <SettingsTargetProvider revealTarget={revealTarget}>{children}</SettingsTargetProvider>
+        </TooltipProvider>
+      </StateProvider>
+    </QueryClientProvider>
   );
 }

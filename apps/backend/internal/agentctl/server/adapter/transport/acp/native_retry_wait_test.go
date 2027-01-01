@@ -35,7 +35,9 @@ func TestNativeRetryBudgetDoesNotRestartAndHonorsProviderWindow(t *testing.T) {
 
 func TestNativeRetryProgressPausesWaitWithoutResettingEpisodeBudget(t *testing.T) {
 	a := newTestAdapterForAgent(openCodeAgentID)
-	_, turn := newPromptTurnState(context.Background(), 41, false)
+	_, turn := newPromptTurnState(
+		context.Background(), 41,
+	)
 	turn.nativeRetryWait = 20 * time.Minute
 	a.promptTurn = turn
 
@@ -82,7 +84,15 @@ type nativeRetryAgent struct {
 	kind              string
 	recover           bool
 	successAfterFirst bool
+	observedTools     bool
 	onCancel          func()
+}
+
+func (f *nativeRetryAgent) Initialize(_ context.Context, req sdk.InitializeRequest) (sdk.InitializeResponse, error) {
+	return sdk.InitializeResponse{
+		ProtocolVersion:   req.ProtocolVersion,
+		AgentCapabilities: sdk.AgentCapabilities{LoadSession: true},
+	}, nil
 }
 
 func (f *nativeRetryAgent) NewSession(context.Context, sdk.NewSessionRequest) (sdk.NewSessionResponse, error) {
@@ -93,6 +103,20 @@ func (f *nativeRetryAgent) Prompt(ctx context.Context, _ sdk.PromptRequest) (sdk
 	run := f.prompts.Add(1)
 	if f.successAfterFirst && run > 1 {
 		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
+	}
+	if f.observedTools {
+		for _, raw := range []string{
+			fmt.Sprintf(`{"sessionId":"%s","update":{"sessionUpdate":"tool_call","toolCallId":"native-read-1","title":"Read fixture","kind":"read","status":"completed","rawInput":{"path":"fixture.txt"}}}`, openCodeCapacitySessionID),
+			fmt.Sprintf(`{"sessionId":"%s","update":{"sessionUpdate":"tool_call","toolCallId":"native-failed-1","title":"Run tests","kind":"execute","status":"failed"}}`, openCodeCapacitySessionID),
+		} {
+			var toolNotice sdk.SessionNotification
+			if err := json.Unmarshal([]byte(raw), &toolNotice); err != nil {
+				return sdk.PromptResponse{}, err
+			}
+			if err := f.conn.SessionUpdate(ctx, toolNotice); err != nil {
+				return sdk.PromptResponse{}, err
+			}
+		}
 	}
 	payload := fmt.Sprintf(`{"sessionId":"%s","update":{"sessionUpdate":"session_info_update","_meta":{"opencode/retry":{"attempt":2,"error":{"status":%d,"type":"%s","message":"Native provider temporarily unavailable"}}}}}`, openCodeCapacitySessionID, f.status, f.kind)
 	var n sdk.SessionNotification
@@ -244,7 +268,9 @@ func TestNativeRetryRecognizesConvertedAssistantProgress(t *testing.T) {
 func TestNativeRetryPrefersUserCancellationWhenRPCHasSettled(t *testing.T) {
 	testCtx, stop := context.WithCancel(context.Background())
 	defer stop()
-	_, turn := newPromptTurnState(testCtx, 41, false)
+	_, turn := newPromptTurnState(
+		testCtx, 41,
+	)
 	close(turn.abortCh)
 	close(turn.rpcDone)
 	a := newTestAdapterForAgent(openCodeAgentID)
@@ -304,7 +330,9 @@ func TestSettleNativeRetryBoundsBlockedCancelDispatch(t *testing.T) {
 		writer := &blockingNativeRetryWriter{entered: make(chan struct{}), release: make(chan struct{})}
 		stdoutReader, stdoutWriter := io.Pipe()
 		conn := sdk.NewClientSideConnection(&burstClient{}, writer, stdoutReader)
-		turnCtx, turn := newPromptTurnState(context.Background(), 43, false)
+		turnCtx, turn := newPromptTurnState(
+			context.Background(), 43,
+		)
 		sessionID := "blocked-cancel-session"
 		a.promptTurnMu.Lock()
 		a.promptTurn = turn
@@ -349,7 +377,9 @@ func TestSettleNativeRetryDrainsQueuedProgressBeforeCancel(t *testing.T) {
 		a := newTestAdapterForAgent(openCodeAgentID)
 		a.cancelJoinTimeout = time.Second
 		sessionID := "queued-progress-session"
-		turnCtx, turn := newPromptTurnState(context.Background(), 44, false)
+		turnCtx, turn := newPromptTurnState(
+			context.Background(), 44,
+		)
 		turn.nativeRetryWait = 0
 		a.promptTurnMu.Lock()
 		a.promptTurn = turn
@@ -423,7 +453,9 @@ func TestSettleNativeRetryPrefersUserCancelWhenRPCAndAbortSettleTogether(t *test
 	a := newTestAdapterForAgent(openCodeAgentID)
 	a.cancelJoinTimeout = time.Second
 	sessionID := "cancel-race-session"
-	_, turn := newPromptTurnState(context.Background(), 45, false)
+	_, turn := newPromptTurnState(
+		context.Background(), 45,
+	)
 	a.promptTurnMu.Lock()
 	a.promptTurn = turn
 	a.promptTurnMu.Unlock()

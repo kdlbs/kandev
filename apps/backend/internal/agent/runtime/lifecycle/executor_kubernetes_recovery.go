@@ -414,14 +414,14 @@ func (r *KubernetesExecutor) recoverKubernetesControlInstance(
 		}
 	}
 	control.SetAuthToken(token)
-	info, err := control.GetInstance(ctx, recorded.agentctlInstanceID)
+	info, err := control.GetInstanceExact(ctx, recorded.agentctlInstanceID)
 	if err != nil && isAgentctlAuthError(err) && req.BootstrapNonce != "" && token == req.AuthToken {
 		if info, err = r.refreshKubernetesRecoveryToken(ctx, control, req, record, recorded); err == nil {
 			token = control.AuthToken()
 		}
 	}
 	if errors.Is(err, agentctl.ErrInstanceNotFound) {
-		return nil, "", RecoveryOutcomeNoMatchingInstance
+		return nil, "", RecoveryOutcomeAgentStopped
 	}
 	if err != nil {
 		return nil, "", RecoveryOutcomeUnknown
@@ -443,7 +443,7 @@ func (r *KubernetesExecutor) refreshKubernetesRecoveryToken(
 	if err != nil {
 		return nil, err
 	}
-	info, err := control.GetInstance(ctx, recorded.agentctlInstanceID)
+	info, err := control.GetInstanceExact(ctx, recorded.agentctlInstanceID)
 	if err != nil {
 		return nil, err
 	}

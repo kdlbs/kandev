@@ -100,7 +100,6 @@ func officeParamScopeResolvers(repo *officesqlite.Repository) map[string]officeW
 		// promoted from the embedded *runssqlite.Repository, so `repo.Get...`
 		// dereferences repo at map-build time and would panic on the
 		// fail-closed nil-repository path below.
-		"runs/:id":    func(ctx context.Context, id string) (string, error) { return repo.GetRunWorkspaceID(ctx, id) },
 		"runs/:runId": func(ctx context.Context, id string) (string, error) { return repo.GetRunWorkspaceID(ctx, id) },
 	}
 }
@@ -181,7 +180,7 @@ func inboxDismissScopeRef(body []byte) (string, string, bool) {
 	}
 	switch req.Kind {
 	case "agent_run_failed":
-		return "runs/:id", req.ItemID, true
+		return "runs/:runId", req.ItemID, true
 	case "agent_paused_after_failures":
 		return "agents/:id", req.ItemID, true
 	default:
@@ -289,12 +288,11 @@ func abortWorkspaceManageError(c *gin.Context, err error) {
 	c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
 }
 
-// requiresOfficeWorkspaceManage identifies the workspace-pause mutation routes
-// and the Review on a different provider switches, which edit the workspace's
-// workflow steps. Their ordinary Office scope check grants reach with
-// workspace.read; the state-changing operation also needs the canonical
-// workspace.manage permission. Other Office mutations use their own action
-// scopes.
+// requiresOfficeWorkspaceManage identifies the workspace-pause mutation routes,
+// which edit the workspace state. Their ordinary Office scope check grants
+// reach with workspace.read; the state-changing operation also needs the
+// canonical workspace.manage permission. Other Office mutations use their own
+// action scopes.
 func requiresOfficeWorkspaceManage(c *gin.Context) bool {
 	if c.Param("wsId") == "" {
 		return false
@@ -306,8 +304,7 @@ func requiresOfficeWorkspaceManage(c *gin.Context) bool {
 		http.MethodGet + " " + officeRoutePrefix + "/workspaces/:wsId/agents/:id/chat/project-access",
 		http.MethodPut + " " + officeRoutePrefix + "/workspaces/:wsId/agents/:id/chat/project-access/:projectId",
 		http.MethodPost + " " + officeRoutePrefix + "/workspaces/:wsId/pause",
-		http.MethodPost + " " + officeRoutePrefix + "/workspaces/:wsId/resume",
-		http.MethodPut + " " + officeRoutePrefix + "/workspaces/:wsId/routing/author-exclusion":
+		http.MethodPost + " " + officeRoutePrefix + "/workspaces/:wsId/resume":
 		return true
 	default:
 		return false

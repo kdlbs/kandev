@@ -3,6 +3,9 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -10,6 +13,8 @@ import (
 	"github.com/kandev/kandev/internal/agent/discovery"
 	"github.com/kandev/kandev/internal/agent/hostutility"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
+	"github.com/kandev/kandev/internal/agent/settings/dto"
+	"github.com/stretchr/testify/require"
 )
 
 type managedTestAgent struct {
@@ -82,6 +87,68 @@ func TestUnavailableManagedAgentOmitsRuntimeMetadata(t *testing.T) {
 	}
 	if _, exists := payload["runtime_update"]; exists {
 		t.Fatal("runtime_update present for unavailable agent")
+	}
+}
+
+// @covers AC-AGENTS-SETUP-READINESS-001.1, AC-AGENTS-SETUP-READINESS-001.2, AC-AGENTS-SETUP-READINESS-001.5
+func TestAvailableAgentsHostSetup(t *testing.T) {
+	setupTime := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	setup := &hostutility.HostSetupReadiness{
+		State: hostutility.HostSetupReady, ReasonCode: "verified", Scope: hostutility.HostSetupScopeKandevServer,
+		RuntimeRevision: "opaque-revision", CheckedAt: setupTime, DurationMs: 42,
+	}
+	ag := &testAgent{id: "claude-acp", name: "Claude Code", enabled: true}
+	controller := newTestController(map[string]agents.Agent{ag.ID(): ag})
+	controller.hostUtility = &hostCLICapabilities{caps: hostutility.AgentCapabilities{
+		AgentType: ag.ID(), Status: hostutility.StatusOK, HostSetup: setup,
+	}}
+	item := controller.buildAvailableAgentDTO(context.Background(), ag, discovery.Availability{
+		Name: ag.ID(), Available: true,
+	}, time.Now())
+	if item.HostSetup == nil || item.HostSetup.State != string(hostutility.HostSetupReady) ||
+		item.HostSetup.RuntimeRevision != "opaque-revision" || item.HostSetup.DurationMs != 42 {
+		t.Fatalf("host setup DTO = %+v", item.HostSetup)
+	}
+	encoded, err := json.Marshal(item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "private@example.test") || strings.Contains(string(encoded), "/home/") {
+		t.Fatalf("setup DTO exposed account identity or host path: %s", encoded)
+	}
+
+	controller.hostUtility = nil
+	initial := controller.buildHostSetupDTO("claude-acp")
+	if initial == nil || initial.State != string(hostutility.HostSetupUnverified) || initial.Scope != hostutility.HostSetupScopeKandevServer {
+		t.Fatalf("initial host setup = %+v, want unverified server scope", initial)
+	}
+	if controller.buildHostSetupDTO("opencode-acp") != nil {
+		t.Fatal("host setup was included for an unsupported provider")
+	}
+
+	registryDiscovery, err := discovery.LoadRegistry(context.Background(), controller.agentRegistry, controller.logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	controller.discovery = registryDiscovery
+	controller.hostUtility = &hostCLICapabilities{caps: hostutility.AgentCapabilities{
+		AgentType: ag.ID(), Status: hostutility.StatusOK, HostSetup: setup,
+	}}
+	hub := &captureBroadcaster{}
+	controller.hub = hub
+	controller.BroadcastAvailableAgents()
+	if len(hub.msg) != 1 || hub.msg[0].Action != "agent.available.updated" {
+		t.Fatalf("broadcast = %+v, want available-agent update", hub.msg)
+	}
+	var payload struct {
+		Agents []dto.AvailableAgentDTO `json:"agents"`
+	}
+	if err := json.Unmarshal(hub.msg[0].Payload, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if len(payload.Agents) != 1 || payload.Agents[0].HostSetup == nil ||
+		payload.Agents[0].HostSetup.RuntimeRevision != "opaque-revision" {
+		t.Fatalf("available-agent event = %+v, want projected host setup", payload.Agents)
 	}
 }
 
@@ -227,4 +294,75 @@ func TestResolveDefaultModel_MockAgentSeedsAdvertisedModel(t *testing.T) {
 	if model != "mock-fast" {
 		t.Fatalf("mock default profile model = %q, want %q (an advertised model)", model, "mock-fast")
 	}
+}
+
+type catalogProbe struct {
+	testAgent
+	entered chan struct{}
+	release chan struct{}
+	calls   atomic.Int32
+}
+
+func (a *catalogProbe) IsInstalled(ctx context.Context) (*agents.DiscoveryResult, error) {
+	if a.calls.Add(1) == 1 {
+		close(a.entered)
+	}
+	select {
+	case <-a.release:
+		return &agents.DiscoveryResult{Available: true}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func TestCatalogSweepLifetime(t *testing.T) {
+	t.Setenv("KANDEV_E2E_MOCK", "false")
+	probe := &catalogProbe{testAgent: testAgent{id: "catalog", name: "catalog", enabled: true}, entered: make(chan struct{}), release: make(chan struct{})}
+	ctrl := newTestController(map[string]agents.Agent{probe.ID(): probe})
+	var err error
+	ctrl.discovery, err = discovery.LoadRegistry(t.Context(), ctrl.agentRegistry, ctrl.logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	leader, stop := context.WithCancel(ctx)
+	defer stop()
+	done := make(chan error, 1)
+	go func() { _, err := ctrl.ListDiscovery(leader); done <- err }()
+	select {
+	case <-probe.entered:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	stop()
+	if err := <-done; err != context.Canceled {
+		t.Fatalf("leader: %v", err)
+	}
+	close(probe.release)
+	list, err := ctrl.ListAvailableAgents(ctx)
+	if err != nil || len(list.Agents) != 1 || !list.Agents[0].Available || probe.calls.Load() != 1 {
+		t.Fatalf("catalog: %v err %v calls %d", list, err, probe.calls.Load())
+	}
+}
+
+type failingProbe struct{ testAgent }
+
+func (*failingProbe) IsInstalled(context.Context) (*agents.DiscoveryResult, error) {
+	return nil, errors.New("probe failed")
+}
+
+func TestInitialProfilesSurviveFailedDiscovery(t *testing.T) {
+	t.Setenv("KANDEV_E2E_MOCK", "false")
+	broken := &failingProbe{testAgent{id: "broken", name: "broken", enabled: true}}
+	ctrl := newTestController(map[string]agents.Agent{broken.ID(): broken})
+	var err error
+	ctrl.discovery, err = discovery.LoadRegistry(t.Context(), ctrl.agentRegistry, ctrl.logger)
+	require.NoError(t, err)
+
+	_, err = ctrl.ListDiscovery(t.Context())
+	require.ErrorIs(t, err, discovery.ErrDiscoveryFailed)
+	require.NoError(t, ctrl.EnsureInitialAgentProfiles(t.Context()), "startup must not fail")
+	_, err = ctrl.ListAvailableAgents(t.Context())
+	require.NoError(t, err, "the catalog lists agents as unavailable")
 }

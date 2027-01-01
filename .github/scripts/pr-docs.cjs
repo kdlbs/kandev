@@ -81,6 +81,7 @@ const SECONDARY_RATE_LIMIT_DELAYS_MS = [60_000, 120_000];
 const MAX_RUN_FAILURE_LOG_LENGTH = 300;
 const NO_DOCS_LABEL = 'no-docs-allow';
 const STATUS_CONTEXT = 'PR documentation coverage';
+const EXCEPTION_FENCE_CONTEXT = 'PR documentation coverage exception fence';
 const MERGE_GROUP_REEVALUATION_CONTEXT = 'PR documentation coverage (merge group reevaluation)';
 const GITHUB_API = 'https://api.github.com';
 
@@ -1278,6 +1279,30 @@ class GitHubClient {
     return pullRequest;
   }
 
+  async getLatestCommitStatus(sha, context) {
+    requireCommitSha(sha, 'status revision');
+    if (typeof context !== 'string' || context.length === 0) {
+      throw new Error('commit status context is required');
+    }
+    for (let page = 1; page <= 10; page += 1) {
+      const statuses = await this.request(
+        `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/commits/${sha}/statuses?per_page=100&page=${page}`,
+        { requestClass: 'commit-status' },
+      );
+      if (!Array.isArray(statuses)) {
+        throw new Error('GitHub commit status response is not a list');
+      }
+      const latest = statuses.find(status => status?.context === context);
+      if (latest) {
+        return latest;
+      }
+      if (statuses.length < 100) {
+        return null;
+      }
+    }
+    throw new Error('GitHub commit status history exceeded the supported limit');
+  }
+
   async listFiles(number, expectedCount) {
     requirePullRequestNumber(number);
     const files = [];
@@ -2057,6 +2082,71 @@ async function publishResult(client, sha, result, targetUrl, context = STATUS_CO
   }, context);
 }
 
+async function publishStatusState(client, sha, state, description, targetUrl, context = STATUS_CONTEXT) {
+  await client.createCommitStatus(sha, {
+    description,
+    state,
+    targetUrl,
+  }, context);
+}
+
+async function latestExceptionFence(client, sha) {
+  if (typeof client.getLatestCommitStatus !== 'function') {
+    return null;
+  }
+  const status = await client.getLatestCommitStatus(sha, EXCEPTION_FENCE_CONTEXT);
+  if (status !== null && (!status || !['pending', 'success', 'failure', 'error'].includes(status.state))) {
+    throw new Error('GitHub returned an invalid exception fence status');
+  }
+  return status;
+}
+
+function exceptionGenerationMatches(status, targetUrl) {
+  return ['pending', 'success', 'failure', 'error'].includes(status?.state)
+    && typeof targetUrl === 'string'
+    && status.target_url === targetUrl;
+}
+
+function statusFromFence(status) {
+  return status?.state === 'failure' || status?.state === 'error'
+    ? status.state
+    : 'pending';
+}
+
+async function publishFenceGuardedStatus(client, sha, fence, result, targetUrl) {
+  if (fence && fence.state !== 'success') {
+    const state = statusFromFence(fence);
+    await publishStatusState(
+      client,
+      sha,
+      state,
+      state === 'pending'
+        ? 'Documentation exception reevaluation is still in progress'
+        : 'Documentation exception reevaluation did not pass',
+      fence.target_url ?? targetUrl,
+    );
+    return;
+  }
+  await publishResult(client, sha, result, targetUrl);
+}
+
+async function publishExceptionResult(client, sha, result, targetUrl) {
+  const fence = await latestExceptionFence(client, sha);
+  if (!exceptionGenerationMatches(fence, targetUrl)) {
+    return false;
+  }
+  const state = statusState(result);
+  await client.createCommitStatus(sha, {
+    description: state === 'success'
+      ? 'Documentation exception reevaluation completed'
+      : 'Documentation exception reevaluation did not pass',
+    state,
+    targetUrl,
+  }, EXCEPTION_FENCE_CONTEXT);
+  await publishResult(client, sha, result, targetUrl);
+  return true;
+}
+
 async function evaluateAffectedGroups({ client, pullNumber, targetUrl, entries, publishStatus = true }) {
   const groups = findAffectedMergeGroups({ entries, pullRequestNumber: pullNumber });
   const groupResults = [];
@@ -2093,6 +2183,7 @@ async function run({
   env = process.env,
   event,
   eventName,
+  phase = env.PR_DOCS_PHASE ?? 'all',
   writeSummary,
   writeLog = defaultLog,
   publishStatus = env.PR_DOCS_DRY_RUN !== '1' && env.PR_DOCS_DRY_RUN !== 'true',
@@ -2106,6 +2197,9 @@ async function run({
   })();
   if (!['pull_request_target', 'workflow_dispatch', 'merge_group'].includes(effectiveEventName)) {
     throw new Error(`unsupported GitHub event: ${effectiveEventName}`);
+  }
+  if (!['all', 'pr-pending', 'group-reevaluation', 'pull-request'].includes(phase)) {
+    throw new Error(`unsupported documentation coverage phase: ${phase}`);
   }
 
   let apiClient = client;
@@ -2126,8 +2220,72 @@ async function run({
   const targetUrl = runUrl(env);
   let pendingSha;
   let result;
+  let suppressErrorStatus = false;
   try {
-    if (effectiveEventName === 'merge_group') {
+    if (phase === 'pr-pending') {
+      if (
+        effectiveEventName !== 'pull_request_target'
+        || !['labeled', 'unlabeled'].includes(effectiveEvent.action)
+        || effectiveEvent.label?.name !== NO_DOCS_LABEL
+      ) {
+        throw new Error('pending publication requires a no-docs-allow label transition');
+      }
+      const pullNumber = eventPullRequestNumber(effectiveEvent);
+      const current = await apiClient.getPullRequest(pullNumber);
+      pendingSha = requireCommitSha(current.head.sha, 'pull-request head revision');
+      if (publishStatus) {
+        if (typeof targetUrl !== 'string') {
+          throw new Error('exception generation URL is missing');
+        }
+        await apiClient.createCommitStatus(pendingSha, {
+          description: 'Documentation exception reevaluation is in progress',
+          state: 'pending',
+          targetUrl,
+        }, EXCEPTION_FENCE_CONTEXT);
+        await apiClient.createCommitStatus(pendingSha, {
+          description: 'Evaluating pull-request documentation coverage',
+          state: 'pending',
+          targetUrl,
+        });
+      }
+      result = {
+        headSha: pendingSha,
+        ok: true,
+        status: 'pending',
+      };
+    } else if (phase === 'group-reevaluation') {
+      if (
+        effectiveEventName !== 'pull_request_target'
+        || !['labeled', 'unlabeled'].includes(effectiveEvent.action)
+        || effectiveEvent.label?.name !== NO_DOCS_LABEL
+      ) {
+        throw new Error('group reevaluation requires a no-docs-allow label transition');
+      }
+      const pullNumber = eventPullRequestNumber(effectiveEvent);
+      const current = await apiClient.getPullRequest(pullNumber);
+      const targetBranch = requireBranchName(current.base?.ref, 'pull-request target branch');
+      const entries = await apiClient.listMergeQueueEntries(targetBranch);
+      const groupResults = await evaluateAffectedGroups({
+        client: apiClient,
+        entries,
+        pullNumber,
+        targetUrl,
+        publishStatus,
+      });
+      const failedGroups = groupResults.filter(groupResult => !groupResult.ok);
+      result = {
+        affectedGroups: groupResults,
+        errors: failedGroups.length > 0
+          ? ['An affected merge group does not satisfy documentation coverage.']
+          : [],
+        ok: failedGroups.length === 0,
+        status: groupResults.some(groupResult => groupResult.status === 'error')
+          ? 'error'
+          : failedGroups.length > 0
+            ? 'failure'
+            : 'success',
+      };
+    } else if (effectiveEventName === 'merge_group') {
       const targetBranch = requireBranchName(
         effectiveEvent.merge_group?.base_ref,
         'merge-group target branch',
@@ -2162,12 +2320,37 @@ async function run({
       const pullNumber = eventPullRequestNumber(effectiveEvent);
       const current = await apiClient.getPullRequest(pullNumber);
       pendingSha = requireCommitSha(current.head.sha, 'pull-request head revision');
+      let initialFence = null;
+      if (phase === 'pull-request') {
+        suppressErrorStatus = true;
+        initialFence = await latestExceptionFence(apiClient, pendingSha);
+        if (!exceptionGenerationMatches(initialFence, targetUrl)) {
+          throw new Error('exception generation is no longer current');
+        }
+        suppressErrorStatus = false;
+      } else if (phase === 'all') {
+        initialFence = await latestExceptionFence(apiClient, pendingSha);
+      }
       if (publishStatus) {
-        await apiClient.createCommitStatus(pendingSha, {
-          description: 'Evaluating pull-request documentation coverage',
-          state: 'pending',
-          targetUrl,
-        });
+        if (phase === 'all') {
+          if (initialFence && initialFence.state !== 'success') {
+            await publishFenceGuardedStatus(apiClient, pendingSha, initialFence, { ok: true }, targetUrl);
+          } else {
+            await publishStatusState(
+              apiClient,
+              pendingSha,
+              'pending',
+              'Evaluating pull-request documentation coverage',
+              targetUrl,
+            );
+          }
+        } else {
+          await apiClient.createCommitStatus(pendingSha, {
+            description: 'Evaluating pull-request documentation coverage',
+            state: 'pending',
+            targetUrl,
+          });
+        }
       }
       const pullRequestResult = await evaluatePullRequest({
         client: apiClient,
@@ -2179,34 +2362,61 @@ async function run({
       if (effectiveEventName !== 'workflow_dispatch') {
         const action = effectiveEvent.action;
         if (action === 'labeled' || action === 'unlabeled') {
-          isLabelTransition = true;
-          const targetBranch = requireBranchName(
-            pullRequestResult.baseRef ?? current.base?.ref,
-            'pull-request target branch',
-          );
-          const entries = await apiClient.listMergeQueueEntries(targetBranch);
-          const groupResults = await evaluateAffectedGroups({
-            client: apiClient,
-            entries,
-            pullNumber,
-            targetUrl,
-            publishStatus,
-          });
-          result = {
-            ...pullRequestResult,
-            affectedGroups: groupResults,
-            pullRequestResult,
-          };
-          if (groupResults.some(groupResult => !groupResult.ok)) {
+          if (phase === 'all') {
+            isLabelTransition = true;
+            const targetBranch = requireBranchName(
+              pullRequestResult.baseRef ?? current.base?.ref,
+              'pull-request target branch',
+            );
+            const entries = await apiClient.listMergeQueueEntries(targetBranch);
+            const groupResults = await evaluateAffectedGroups({
+              client: apiClient,
+              entries,
+              pullNumber,
+              targetUrl,
+              publishStatus,
+            });
             result = {
-              ...result,
-              errors: [
-                ...(result.errors ?? []),
-                'An affected merge group does not satisfy documentation coverage.',
-              ],
-              ok: false,
-              status: pullRequestResult.ok ? 'failure' : pullRequestResult.status,
+              ...pullRequestResult,
+              affectedGroups: groupResults,
+              pullRequestResult,
             };
+            if (groupResults.some(groupResult => !groupResult.ok)) {
+              result = {
+                ...result,
+                errors: [
+                  ...(result.errors ?? []),
+                  'An affected merge group does not satisfy documentation coverage.',
+                ],
+                ok: false,
+                status: groupResults.some(groupResult => groupResult.status === 'error')
+                  ? 'error'
+                  : pullRequestResult.ok ? 'failure' : pullRequestResult.status,
+              };
+            }
+          } else if (phase === 'pull-request') {
+            isLabelTransition = true;
+            if (effectiveEvent.label?.name !== NO_DOCS_LABEL) {
+              throw new Error('PR final phase requires a no-docs-allow label transition');
+            }
+            const groupResult = env.PR_DOCS_GROUP_RESULT;
+            if (groupResult !== 'success') {
+              const status = groupResult === 'failure' ? 'failure' : 'error';
+              result = {
+                ...pullRequestResult,
+                errors: [
+                  ...(pullRequestResult.errors ?? []),
+                  groupResult === 'failure'
+                    ? 'Affected merge-group reevaluation found a policy failure.'
+                    : 'Affected merge-group reevaluation did not confirm current group status.',
+                ],
+                groupResult: groupResult ?? 'unknown',
+                ok: false,
+                status: status === 'error' || pullRequestResult.ok ? status : pullRequestResult.status,
+              };
+            } else {
+              result = pullRequestResult;
+            }
           }
         }
       }
@@ -2214,19 +2424,42 @@ async function run({
         result = pullRequestResult;
       }
       if (publishStatus) {
-        await publishResult(
-          apiClient,
-          pullRequestResult.headSha ?? pendingSha,
-          pullRequestResult,
-          targetUrl,
-        );
+        const publishedResult = isLabelTransition && result.status === 'error'
+          ? result
+          : pullRequestResult;
+        const publishedSha = publishedResult.headSha ?? pullRequestResult.headSha ?? pendingSha;
+        if (phase === 'pull-request') {
+          suppressErrorStatus = true;
+          const currentFence = await latestExceptionFence(apiClient, publishedSha);
+          if (!exceptionGenerationMatches(currentFence, targetUrl)) {
+            throw new Error('exception generation is no longer current');
+          }
+          suppressErrorStatus = false;
+          const published = await publishExceptionResult(apiClient, publishedSha, publishedResult, targetUrl);
+          if (!published) {
+            suppressErrorStatus = true;
+            throw new Error('exception generation is no longer current');
+          }
+        } else if (phase === 'all') {
+          const currentFence = await latestExceptionFence(apiClient, publishedSha);
+          await publishFenceGuardedStatus(apiClient, publishedSha, currentFence, publishedResult, targetUrl);
+        } else {
+          await publishResult(apiClient, publishedSha, publishedResult, targetUrl);
+        }
       }
     }
   } catch (error) {
     result = errorCoverageResult(error.message, { headSha: pendingSha });
-    if (pendingSha && publishStatus) {
+    if (pendingSha && publishStatus && phase !== 'group-reevaluation' && !suppressErrorStatus) {
       try {
-        await publishResult(apiClient, pendingSha, result, targetUrl);
+        if (phase === 'pull-request') {
+          await publishExceptionResult(apiClient, pendingSha, result, targetUrl);
+        } else if (phase === 'all') {
+          const fence = await latestExceptionFence(apiClient, pendingSha);
+          await publishFenceGuardedStatus(apiClient, pendingSha, fence, result, targetUrl);
+        } else {
+          await publishResult(apiClient, pendingSha, result, targetUrl);
+        }
       } catch {
         // The original error remains the authoritative failure for the job.
       }
@@ -2236,8 +2469,18 @@ async function run({
   if (!result.ok && typeof writeLog === 'function') {
     writeLog(runnerFailureLog(result));
   }
+  if (
+    phase === 'group-reevaluation'
+    && typeof env.GITHUB_OUTPUT === 'string'
+    && env.GITHUB_OUTPUT.length > 0
+  ) {
+    fs.appendFileSync(env.GITHUB_OUTPUT, `verdict=${result.status}\n`, 'utf8');
+  }
   await writeRunSummary(resultSummary(result), env, writeSummary);
-  return { exitCode: result.ok ? 0 : 1, result };
+  const exitCode = phase === 'group-reevaluation' && result.status === 'failure'
+    ? 0
+    : result.ok ? 0 : 1;
+  return { exitCode, result };
 }
 
 if (require.main === module) {

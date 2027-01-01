@@ -78,6 +78,10 @@ type mockAgent struct {
 var _ acp.Agent = (*mockAgent)(nil)
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--provider-workload-worker" {
+		waitForProviderWorkloadRelease(os.Args[2])
+		return
+	}
 	if len(os.Args) == 3 && os.Args[1] == "--delivery-journal-fixture" {
 		if err := runDeliveryJournalFixture(os.Args[2], os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -159,6 +163,9 @@ func (a *mockAgent) Initialize(ctx context.Context, req acp.InitializeRequest) (
 	a.clientSupportsOpenCodeChildUpdates = req.ClientCapabilities.Meta["opencode/child-session-updates"] == true
 	a.mu.Unlock()
 	traceACP("initialize", "", nil)
+	if err := stallInitializeOnce(ctx); err != nil {
+		return acp.InitializeResponse{}, err
+	}
 	if marker := os.Getenv("E2E_MOCK_AGENT_INITIALIZE_RELEASE_FILE"); marker != "" {
 		if err := waitForScriptFile(ctx, marker); err != nil {
 			return acp.InitializeResponse{}, err
@@ -192,12 +199,13 @@ func (a *mockAgent) Initialize(ctx context.Context, req acp.InitializeRequest) (
 		ProtocolVersion: acp.ProtocolVersionNumber,
 		AgentInfo:       agentInfo,
 		AgentCapabilities: acp.AgentCapabilities{
-			LoadSession: true,
+			LoadSession: mockAgentLoadSessionEnabled(),
 			PromptCapabilities: acp.PromptCapabilities{
 				Image: true,
 			},
 			McpCapabilities: acp.McpCapabilities{Sse: true},
 			SessionCapabilities: acp.SessionCapabilities{
+				Resume:                mockResumeCapability(),
 				AdditionalDirectories: &acp.SessionAdditionalDirectoriesCapabilities{},
 				Close:                 &acp.SessionCloseCapabilities{},
 			},
@@ -457,6 +465,9 @@ func (a *mockAgent) LoadSession(ctx context.Context, req acp.LoadSessionRequest)
 	if err := mockContinuationRestoreFailure(req.SessionId); err != nil {
 		return acp.LoadSessionResponse{}, err
 	}
+	if err := unsavedSessionLoadError(req.SessionId); err != nil {
+		return acp.LoadSessionResponse{}, err
+	}
 	if mockMCPStartupReportEnabled() {
 		if err := a.emitMCPStartupReport(ctx, req.SessionId); err != nil {
 			return acp.LoadSessionResponse{}, err
@@ -514,7 +525,9 @@ func (a *mockAgent) LoadSession(ctx context.Context, req acp.LoadSessionRequest)
 	_, _ = fmt.Fprintf(logOutput, "mock-agent[%d]: resumed session %s\n", os.Getpid(), req.SessionId)
 
 	// Re-emit available commands after the session/load response flushes.
-	primeKandevMCPToolCatalog(ctx)
+	if mockAgentConnectDuringLoad() {
+		primeKandevMCPToolCatalog(ctx)
+	}
 	go a.emitAvailableCommandsAfterDelay(req.SessionId)
 	if err := a.emitCopilotInterruptionReplay(ctx, req.SessionId); err != nil {
 		return acp.LoadSessionResponse{}, err
@@ -528,6 +541,15 @@ func (a *mockAgent) LoadSession(ctx context.Context, req acp.LoadSessionRequest)
 
 func mockMCPStartupReportEnabled() bool {
 	return strings.EqualFold(strings.TrimSpace(os.Getenv("E2E_MOCK_AGENT_MCP_STARTUP_REPORT")), "true")
+}
+
+func mockAgentConnectDuringLoad() bool {
+	value := strings.TrimSpace(os.Getenv("E2E_MOCK_AGENT_CONNECT_DURING_LOAD"))
+	return value == "" || (!strings.EqualFold(value, "false") && value != "0")
+}
+
+func mockAgentLoadSessionEnabled() bool {
+	return !strings.EqualFold(strings.TrimSpace(os.Getenv("E2E_MOCK_AGENT_DISABLE_SESSION_LOAD")), "true")
 }
 
 func (a *mockAgent) emitMCPStartupReport(ctx context.Context, sessionID acp.SessionId) error {
@@ -559,6 +581,7 @@ func (a *mockAgent) Prompt(ctx context.Context, req acp.PromptRequest) (acp.Prom
 		"prompt":        prompt,
 		"prompt_blocks": string(promptBlocks),
 	})
+	recordPromptedSession(req.SessionId)
 	acceptanceMarker, cancelHoldPrompt := cancelHoldAcceptanceMarker(prompt)
 	var cancelHold chan struct{}
 	if cancelHoldPrompt {
@@ -596,6 +619,9 @@ func (a *mockAgent) Prompt(ctx context.Context, req acp.PromptRequest) (acp.Prom
 	if resp, err, handled := a.handleCopilotInterruptionFixture(promptCtx, req.SessionId, prompt); handled {
 		return resp, err
 	}
+	if resp, err, handled := a.handleCopilotBackgroundShellFixture(promptCtx, req.SessionId, prompt); handled {
+		return resp, err
+	}
 	a.emitAvailableCommandsOnce(promptCtx, req.SessionId)
 	if handled, commandErr := a.handleConfigurationCommandFeedback(promptCtx, req.SessionId, prompt); handled {
 		return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, commandErr
@@ -614,6 +640,14 @@ func (a *mockAgent) Prompt(ctx context.Context, req acp.PromptRequest) (acp.Prom
 			time.Sleep(mockCancelHoldDuration())
 		}
 		return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
+	}
+	if resp, err, handled := a.handleConfiguredOnceFailure(); handled {
+		return resp, err
+	}
+	if resp, err, handled := a.handleDynamicFallbackDelivery(
+		promptCtx, req.SessionId, prompt, a.sessionModel(req.SessionId),
+	); handled {
+		return resp, err
 	}
 	// Dynamic unclassified fallback scenarios must return a terminal ACP
 	// RequestError directly from Prompt, just like real provider failures.
@@ -910,6 +944,8 @@ func (a *mockAgent) CloseSession(_ context.Context, req acp.CloseSessionRequest)
 	clearRetainedCapacityCounters(req.SessionId)
 	_ = os.Remove(transportLostCounterPath(req.SessionId))
 	_ = os.Remove(promptErrorCounterPath(req.SessionId))
+	_ = os.Remove(openCodeStorageCounterPath(req.SessionId))
+	_ = os.Remove(openCodeStorageStatePath(req.SessionId))
 	_ = os.Remove(mockContinuationPath(req.SessionId))
 	if dynamicFallbackCounterID == "" {
 		_ = os.Remove(dynamicUnclassifiedFallbackCounterPath(req.SessionId))
@@ -930,10 +966,31 @@ func (a *mockAgent) ListSessions(_ context.Context, _ acp.ListSessionsRequest) (
 	return acp.ListSessionsResponse{}, nil
 }
 
-// ResumeSession is not supported by the mock; LoadSession is used instead.
+func mockResumeCapability() *acp.SessionResumeCapabilities {
+	if !mockAgentLoadSessionEnabled() || os.Getenv("E2E_MOCK_AGENT_LOAD_ONLY") == "true" {
+		return nil
+	}
+	return &acp.SessionResumeCapabilities{}
+}
+
+// ResumeSession refreshes the endpoints of a live conversation without replay.
+// A new process has no live conversation and needs the adapter's session/load fallback.
 func (a *mockAgent) ResumeSession(_ context.Context, req acp.ResumeSessionRequest) (acp.ResumeSessionResponse, error) {
 	a.recordPromptSuggestionRequest(req.SessionId, req.Meta)
-	return acp.ResumeSessionResponse{}, nil
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.sessions[req.SessionId] {
+		return acp.ResumeSessionResponse{}, acp.NewMethodNotFound(acp.AgentMethodSessionResume)
+	}
+	a.sessionMCPServers[req.SessionId] = registerACPMcpServers(req.McpServers)
+	mode := a.sessionModes[req.SessionId]
+	if mode == "" {
+		mode = mockDefaultMode
+	}
+	return acp.ResumeSessionResponse{
+		ConfigOptions: cloneSessionConfigOptions(a.sessionConfig[req.SessionId]),
+		Modes:         mockSessionModes(mode),
+	}, nil
 }
 
 // emitAvailableCommandsOnce sends the available commands list once per session.
@@ -988,6 +1045,7 @@ func mockAvailableCommands() []acp.AvailableCommand {
 		{Name: "async-followup", Description: "Agent-started follow-up with a status-less tool update"},
 		{Name: toolKeyError, Description: "Simulate an error"},
 		{Name: "overloaded", Description: "Simulate a transient 529 Overloaded error (fails once, then recovers)"},
+		{Name: "e2e:dynamic-fallback-delivery", Description: "E2E: fail mock-fast and succeed mock-smart for fallback delivery"},
 		{Name: "transport-lost", Description: "Simulate an ACP transport disconnect (fails once, then recovers)"},
 		{Name: "prompt-error", Description: "Simulate a generic prompt error on a usable connection (fails once, then recovers)"},
 		{Name: "thinking", Description: "Emit thinking/reasoning blocks"},

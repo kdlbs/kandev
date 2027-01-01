@@ -10,6 +10,7 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/events/bus"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"github.com/stretchr/testify/require"
 )
@@ -212,6 +213,97 @@ func TestManager_ResetAgentContext_DelayedProviderSessionIsFenced(t *testing.T) 
 	require.Equal(t, "old-session", exec.ACPSessionID())
 	_, err := mgr.PromptAgent(context.Background(), exec.ID, "late prompt", nil, true)
 	require.ErrorIs(t, err, ErrContextResetFenced)
+}
+
+func newJobReportResetExecution(t *testing.T) (*Manager, *restartMockAgentctlServer, *AgentExecution) {
+	t.Helper()
+	mgr := newTestManager(t)
+	mgr.workspaceInfoProvider = runtimeConfigResetWorkspaceInfo()
+	mock := newRestartMockAgentctlServer(t, false, false)
+	mock.modelState = runtimeConfigResetModelState()
+	client := createTestClient(t, mock.server.URL)
+	t.Cleanup(client.Close)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	execution := runtimeConfigResetExecution(client, true)
+	require.NoError(t, mgr.executionStore.Add(execution))
+	require.NoError(t, client.StreamUpdates(ctx, func(event agentctl.AgentEvent) {
+		mgr.handleAgentEvent(execution, event)
+	}, nil, nil))
+	return mgr, mock, execution
+}
+
+// The held reports are published once the new session is bound. A later failure
+// of the reset does not take them back.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.6
+func TestManager_ResetAgentContext_KeepsAJobResultWhenSettingsAreRejected(t *testing.T) {
+	mgr, mock, execution := newJobReportResetExecution(t)
+	mock.failConfigOptionID = "alpha"
+	mock.onReset = func() {
+		mgr.handleAgentEvent(execution, agentctl.AgentEvent{
+			Type: streams.EventTypeBackgroundWorkUpdated, SessionID: "old-session",
+			BackgroundWork: &streams.WorkloadRunObservation{
+				Kind: streams.WorkloadKindShell, WorkID: "job", RunID: "job",
+				State: streams.RunStateCompleted, SourceCallID: "launch", Output: "result",
+			},
+		})
+	}
+	var outputs []string
+	mgr.eventBus.(*MockEventBus).OnPublish = func(_ string, event *bus.Event) {
+		if payload, ok := event.Data.(AgentStreamEventPayload); ok && payload.Data.BackgroundWork != nil {
+			outputs = append(outputs, payload.Data.BackgroundWork.Output)
+		}
+	}
+
+	require.Error(t, mgr.ResetAgentContext(context.Background(), execution.ID))
+	require.ErrorIs(t, execution.contextResetAdmissionError(), ErrContextResetFenced)
+	require.Equal(t, []string{"result"}, outputs)
+}
+
+// The provider may send a job report only once. One that arrives while the reset
+// publishes the reports it held must not be dropped.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.6
+func TestManager_ResetAgentContext_KeepsJobReportsThatArriveDuringReplay(t *testing.T) {
+	mgr, _, execution := newJobReportResetExecution(t)
+
+	const oldSession = "old-session"
+	report := func(session, work, run string, state streams.RunState) {
+		mgr.handleAgentEvent(execution, agentctl.AgentEvent{
+			Type: streams.EventTypeBackgroundWorkUpdated, SessionID: session,
+			BackgroundWork: &streams.WorkloadRunObservation{
+				Kind: streams.WorkloadKindSubagent, WorkID: work, RunID: run, State: state, SourceCallID: "launch",
+			},
+		})
+	}
+	var published []string
+	mgr.eventBus.(*MockEventBus).OnPublish = func(_ string, event *bus.Event) {
+		if event.Type == events.AgentBootReady {
+			report(oldSession, "held", "run", streams.RunStateCompleted)
+			return
+		}
+		payload, ok := event.Data.(AgentStreamEventPayload)
+		if !ok || payload.Data.BackgroundWork == nil {
+			return
+		}
+		work := payload.Data.BackgroundWork
+		published = append(published, work.WorkID+" "+string(work.State))
+		if work.WorkID != "held" {
+			return
+		}
+		// ACP v2 reports work without a run ID.
+		report(oldSession, "old-delisted", "", streams.RunStateUnknown)
+		report(oldSession, "old-live", "run", streams.RunStateRunning)
+		report(execution.ACPSessionID(), "new-delisted", "", streams.RunStateUnknown)
+		report(execution.ACPSessionID(), "new-live", "run", streams.RunStateRunning)
+	}
+
+	require.NoError(t, mgr.ResetAgentContext(context.Background(), execution.ID))
+	require.NotEqual(t, oldSession, execution.ACPSessionID())
+	require.Equal(t, []string{
+		"held completed", "old-delisted unknown", "old-live running", "new-delisted unknown", "new-live running",
+	}, published)
 }
 
 func assertResetDidNotPublishSuccessEvents(t *testing.T, mgr *Manager) {

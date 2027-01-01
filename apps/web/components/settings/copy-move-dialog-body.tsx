@@ -77,7 +77,7 @@ export function CopyMoveDialogBody({
 
       {/* The middle section scrolls on short viewports; the header and the
           footer stay pinned so actions are never pushed off-screen. */}
-      <div className="min-h-0 space-y-4 overflow-y-auto">
+      <div className="-m-0.5 p-0.5 min-h-0 space-y-4 overflow-y-auto">
         <TransferModeField mode={mode} onModeChange={onModeChange} originToken={originToken} />
 
         <DestinationField

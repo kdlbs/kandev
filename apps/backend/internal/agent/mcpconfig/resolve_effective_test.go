@@ -77,28 +77,55 @@ func TestResolverComposesSelectionsAndAccumulatesOrigins(t *testing.T) {
 }
 
 func TestResolverFiltersDisabledAndReportsPolicyDecisions(t *testing.T) {
-	catalogRepo := newCatalogRepositoryFake()
-	catalog := NewCatalogService(catalogRepo)
-	disabled := false
-	definition, err := catalog.Create(context.Background(), CreateDefinitionInput{
-		WorkspaceID: "workspace-1", RuntimeName: "tools", DisplayName: "Tools",
-		Enabled: &disabled, ExecutionMode: ExecutionModeExistingExecutable,
-		Transport: ServerTypeStdio, Configuration: MCPServerConfiguration{Command: "tools"},
-	})
-	if err != nil {
-		t.Fatalf("create disabled definition: %v", err)
+	catalog := newCatalogRepositoryFake()
+	selections := newSelectionRepositoryFake()
+	key := selections.key(SelectionScopeProfile, "workspace-1", "profile-1")
+	for _, name := range []string{"disabled", "allowed", "transport-tools", "docs", "missing-url", "allow-invalid", "unknown"} {
+		def := &MCPServerDefinition{
+			ID: name, WorkspaceID: "workspace-1", RuntimeName: name, NormalizedRuntimeName: name,
+			Enabled: name != "disabled", ExecutionMode: ExecutionModeExistingExecutable,
+			Transport: ServerTypeStdio, Configuration: MCPServerConfiguration{Command: "tools"},
+		}
+		switch name {
+		case "docs":
+			def.ExecutionMode, def.Transport = ExecutionModeRemote, ServerTypeSSE
+			def.Configuration = MCPServerConfiguration{URL: "https://private.invalid", Headers: map[string]string{"X-Test": "secret"}}
+		case "missing-url":
+			def.ExecutionMode, def.Transport = ExecutionModeRemote, ServerTypeSSE
+			def.Configuration = MCPServerConfiguration{}
+		case "unknown":
+			def.Transport = "unknown"
+		case "allow-invalid":
+			def.Configuration.Command = ""
+		}
+		catalog.definitions[name] = def
+		selections.values[key] = append(selections.values[key], name)
 	}
-	selectionRepo := newSelectionRepositoryFake()
-	selectionRepo.values[selectionRepo.key(SelectionScopeProfile, "workspace-1", "profile-1")] = []string{definition.ID}
-	resolver := NewResolver(catalogRepo, selectionRepo)
-	result, err := resolver.Resolve(context.Background(), ResolutionContext{
+	result, err := NewResolver(catalog, selections).Resolve(context.Background(), ResolutionContext{
 		WorkspaceID: "workspace-1", ProfileID: "profile-1",
-	}, Policy{AllowStdio: false})
+	}, Policy{AllowStdio: true, DenylistServers: []string{"transport-tools", "disabled"}})
 	if err != nil {
-		t.Fatalf("Resolve: %v", err)
+		t.Fatal(err)
 	}
-	if len(result.Servers) != 0 || len(result.Decisions) != 1 || result.Decisions[0].ReasonCode != "definition_disabled" {
-		t.Fatalf("result = %#v", result)
+	if len(result.Servers) != 1 || result.Servers[0].Name != "allowed" {
+		t.Fatal("only the allowed server should reach the agent")
+	}
+	want := map[string]string{
+		"disabled":        "definition_disabled",
+		"transport-tools": "executor_server_policy",
+		"docs":            "executor_transport_policy",
+		"missing-url":     "invalid_transport",
+		"allow-invalid":   "invalid_transport",
+		"unknown":         "invalid_transport",
+	}
+	for _, decision := range result.Decisions {
+		if decision.ReasonCode != want[decision.RuntimeName] {
+			t.Errorf("%s: got %q, want %q", decision.RuntimeName, decision.ReasonCode, want[decision.RuntimeName])
+		}
+		delete(want, decision.RuntimeName)
+	}
+	if len(want) != 0 {
+		t.Errorf("missing decisions: %v", want)
 	}
 }
 

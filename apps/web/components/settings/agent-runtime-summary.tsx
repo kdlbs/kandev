@@ -1,9 +1,7 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { IconInfoCircle } from "@tabler/icons-react";
-import { Button } from "@kandev/ui/button";
 import {
   Drawer,
   DrawerClose,
@@ -11,10 +9,9 @@ import {
   DrawerFooter,
   DrawerHeader,
   DrawerTitle,
-  DrawerTrigger,
 } from "@kandev/ui/drawer";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@kandev/ui/popover";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kandev/ui/tooltip";
+import { Button } from "@kandev/ui/button";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTitle } from "@kandev/ui/popover";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { AgentUpdateStatus } from "@/lib/api";
 import type { AgentDiscovery, AntigravityRuntimeVariant, RuntimeUpdate } from "@/lib/types/http";
@@ -30,34 +27,41 @@ type AgentRuntimeInfoProps = {
   runtimeVariant?: AntigravityRuntimeVariant;
 };
 
-export function AgentRuntimeInfo(props: AgentRuntimeInfoProps) {
+type AgentRuntimeSurfaceProps = AgentRuntimeInfoProps & {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The menu button the desktop popover is positioned against. */
+  anchorRef: RefObject<HTMLElement | null>;
+  /** Hands focus back to the menu button once the surface closes. */
+  onCloseAutoFocus: (event: Event) => void;
+};
+
+/**
+ * The runtime details surface: a popover on desktop, a drawer on touch. It has
+ * no trigger of its own; the agent menu opens it.
+ */
+export function AgentRuntimeInfo({
+  open,
+  onOpenChange,
+  anchorRef,
+  onCloseAutoFocus,
+  ...props
+}: AgentRuntimeSurfaceProps) {
   const { t } = useTranslation();
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
   const titleId = useId();
   const title = t("agents:runtimeDetailsForAgent", { name: props.displayName });
   const surfaceTestId = `agent-runtime-details-${props.agent.name}`;
-  const trigger = (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      className="text-muted-foreground active:scale-95"
-      aria-label={title}
-      data-testid={`agent-runtime-info-${props.agent.name}`}
-    >
-      <IconInfoCircle className="size-4" aria-hidden="true" />
-    </Button>
-  );
   const details = <AgentRuntimeSummary {...props} />;
 
   if (isMobile || !isFinePointer) {
     return (
-      <Drawer autoFocus>
-        <DrawerTrigger asChild>{trigger}</DrawerTrigger>
+      <Drawer open={open} onOpenChange={onOpenChange} autoFocus>
         <DrawerContent
           aria-describedby={undefined}
           className="data-[vaul-drawer-direction=bottom]:max-h-[85dvh]"
           data-testid={surfaceTestId}
+          onCloseAutoFocus={onCloseAutoFocus}
         >
           <DrawerHeader className="shrink-0 border-b border-border group-data-[vaul-drawer-direction=bottom]/drawer-content:text-left">
             <DrawerTitle>{title}</DrawerTitle>
@@ -74,21 +78,17 @@ export function AgentRuntimeInfo(props: AgentRuntimeInfoProps) {
   }
 
   return (
-    <Popover>
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-          </TooltipTrigger>
-          <TooltipContent>{t("agents:runtimeDetailsLabel")}</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverAnchor
+        virtualRef={anchorRef as RefObject<{ getBoundingClientRect: () => DOMRect }>}
+      />
       <PopoverContent
         align="end"
         collisionPadding={12}
         aria-labelledby={titleId}
         className="max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[var(--radix-popover-content-available-width)] gap-0 overflow-y-auto overscroll-contain p-0"
         data-testid={surfaceTestId}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <PopoverTitle id={titleId} className="border-b border-border px-4 py-2.5 wrap-anywhere">
           {title}
@@ -139,6 +139,12 @@ function AgentRuntimeSummary({ agent, runtime, status, runtimeVariant }: AgentRu
           </p>
         )}
         {agent.name === "antigravity-acp" && <AntigravityRuntimeLabel variant={runtimeVariant} />}
+      </section>
+      <section className="space-y-1" data-testid={`agent-mcp-${agent.name}`}>
+        <h3 className="font-medium text-muted-foreground">{t("agents:runtimeMcpLabel")}</h3>
+        <p>
+          {agent.supports_mcp ? t("agents:runtimeMcpSupported") : t("agents:runtimeMcpUnsupported")}
+        </p>
       </section>
       <AgentCLIDiagnostics agent={agent} />
     </div>

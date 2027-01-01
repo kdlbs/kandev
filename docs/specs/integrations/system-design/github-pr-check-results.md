@@ -230,6 +230,35 @@ status read on every poll. When escalation is skipped or fails, apply the covera
 rule above. Missing evidence never erases a failure.
 Provider `checks_state` and merge and automation eligibility are unchanged.
 
+### Confirmation admission
+
+A selected status read makes several sequential REST requests. The PR monitor
+uses non-blocking background admission, which allows one paced request at a
+time and refuses the next. A confirmation under that context would always
+defer itself after its first request, so a retry could never succeed.
+
+Confirmation reads therefore wait for background admission between requests.
+They keep the background work class, so interactive requests retain priority
+and provider reserves and retry boundaries still apply. The batch query and
+all other monitor reads keep non-blocking admission. This rule covers the
+numbered watch phase and the Inbox pass.
+
+One `batchedFailureConfirmationBudget` of 20 seconds bounds all confirmations
+in a phase. The Inbox pass also keeps its earlier apply-reserve deadline. When
+the budget expires, start no further confirmation and record no attempt for
+targets that did not start. They keep their priority for the next cycle.
+Cancellation of the monitor cancels the wait.
+
+A read that outlives its budget is incomplete, even when it returns a status.
+The status read tolerates a failed Actions request, and without Actions
+evidence a superseded failure looks current. Never settle such a result.
+Apply the coverage rule and retry after `PRSyncFreshnessWindow`.
+
+The numbered phase applies every group that needs no confirmation before it
+starts the first confirmation. Waiting cannot withhold a finished update for
+an unrelated PR. Log an unsuccessful confirmation at debug level with its
+repository, PR number, and error.
+
 ### Revalidation of check activity
 
 The [CI badge design](github-pr-ci-bubble.md#failure-with-active-checks)
@@ -374,6 +403,7 @@ path. They verify current links, counts, real failures, refresh, and reload.
 
 - [Repair plan](../../../plans/github-pr-check-results/plan.md)
 - [Stable PR check status plan](../../../plans/github-pr-status-stability/plan.md)
+- [Background check confirmation plan](../../../plans/github-pr-confirmation-admission/plan.md)
 - [Completed workflow-attention package](../../../plans/github-workflow-attention/plan.md)
 
 This repair uses existing integration ownership and provider-evidence boundaries.

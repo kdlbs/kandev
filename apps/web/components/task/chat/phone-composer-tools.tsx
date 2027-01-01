@@ -5,6 +5,7 @@ import { TokenUsageDisplay } from "./token-usage-display";
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  IconAlertTriangle,
   IconAt,
   IconCheck,
   IconDots,
@@ -22,8 +23,13 @@ import { ContextPopover } from "./context-popover";
 import { ResetContextButton } from "./reset-context-button";
 import { McpProgressMarker } from "./mcp-explorer/mcp-composer-progress";
 import { ChatInputPluginActions } from "./chat-input-plugin-actions";
+import { PluginActionRowsContext } from "@/components/plugins/plugin-action-surface";
 import { McpServerExplorer } from "./mcp-explorer/mcp-server-explorer";
-import { buildMcpExplorerServers } from "./mcp-explorer/mcp-explorer-view-model";
+import { McpPolicyBadge } from "./mcp-explorer/mcp-policy-notice";
+import {
+  buildMcpExplorerServers,
+  mcpPolicyExclusions,
+} from "./mcp-explorer/mcp-explorer-view-model";
 import {
   mcpSelectionMarker,
   mcpSelectionStateLabelKey,
@@ -104,7 +110,47 @@ function PlanTools({ toolbar, close }: { toolbar: MobileToolbarProps; close: () 
   );
 }
 
+function PhoneMcpRow({
+  toolbar,
+  policyBlocked,
+  close,
+  launch,
+}: {
+  toolbar: PhoneToolsProps;
+  policyBlocked: boolean;
+  close: () => void;
+  launch: () => void;
+}) {
+  const { t } = useTranslation();
+  const state = toolbar.mcpSelection?.state;
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      className={row}
+      data-testid="mcp-status-trigger"
+      onClick={() => {
+        close();
+        launch();
+      }}
+    >
+      <IconPlugConnected />
+      {t("task:mcpServers")}
+      {policyBlocked && (
+        <IconAlertTriangle
+          data-testid="mcp-policy-row-warning"
+          className="shrink-0 text-amber-600 dark:text-amber-400"
+          aria-label={t("task:mcpPolicyHint")}
+          role="img"
+        />
+      )}
+      {state && <span className="ml-auto text-xs">{t(mcpSelectionStateLabelKey(state))}</span>}
+    </Button>
+  );
+}
+
 function ToolRows({
+  policyBlocked,
   pluginHost,
   toolbar,
   close,
@@ -112,6 +158,7 @@ function ToolRows({
   setResetPending,
   launch,
 }: {
+  policyBlocked: boolean;
   pluginHost: HTMLDivElement;
   toolbar: PhoneToolsProps;
   close: () => void;
@@ -120,7 +167,6 @@ function ToolRows({
   launch: () => void;
 }) {
   const { t } = useTranslation();
-  const state = toolbar.mcpSelection?.state;
   const mountPlugins = useCallback(
     (target: HTMLDivElement | null) => {
       if (!target) return;
@@ -152,20 +198,7 @@ function ToolRows({
         {t("task:sessionContext")}
         {toolbar.contextCount > 0 && <span className="ml-auto">{toolbar.contextCount}</span>}
       </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        className={row}
-        data-testid="mcp-status-trigger"
-        onClick={() => {
-          close();
-          launch();
-        }}
-      >
-        <IconPlugConnected />
-        {t("task:mcpServers")}
-        {state && <span className="ml-auto text-xs">{t(mcpSelectionStateLabelKey(state))}</span>}
-      </Button>
+      <PhoneMcpRow toolbar={toolbar} policyBlocked={policyBlocked} close={close} launch={launch} />
       {!toolbar.isAgentBusy && (
         <>
           <Button
@@ -240,7 +273,7 @@ function usePhonePlugins(capability: MobileToolbarProps["composerCapability"], c
   // The sheet unmounts on dismissal. A session-owned portal keeps active tools alive.
   const [pluginHost] = useState(() => {
     const host = document.createElement("div");
-    host.className = "flex flex-wrap items-center gap-1";
+    host.className = "flex flex-col items-stretch";
     return host;
   });
   const [open, setOpen] = useState(false);
@@ -270,8 +303,26 @@ function usePhonePlugins(capability: MobileToolbarProps["composerCapability"], c
   return { pluginHost, composer, open, setOpen, restoreEditor };
 }
 
+function CloseToolsButton({ close }: { close: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Button
+      type="button"
+      size="icon"
+      variant="ghost"
+      className="min-h-11 min-w-11"
+      aria-label={t("common:close")}
+      onClick={close}
+    >
+      <IconX />
+    </Button>
+  );
+}
+
 export function PhoneComposerTools(props: PhoneToolsProps) {
   const usageId = useId();
+  const policyId = useId();
+  const exclusions = mcpPolicyExclusions(props.mcpAttachmentHistory);
   const { pluginHost, composer, open, setOpen, restoreEditor } = usePhonePlugins(
     props.composerCapability,
     props.contextPopoverOpen,
@@ -288,11 +339,14 @@ export function PhoneComposerTools(props: PhoneToolsProps) {
   return (
     <>
       {createPortal(
-        <PhonePluginActions toolbar={{ ...props, composerCapability: composer }} />,
+        <PluginActionRowsContext.Provider value>
+          <PhonePluginActions toolbar={{ ...props, composerCapability: composer }} />
+        </PluginActionRowsContext.Provider>,
         pluginHost,
       )}
       <McpServerExplorer
         trigger={null}
+        exclusions={exclusions}
         servers={buildMcpExplorerServers(props.mcpServers, props.mcpAttachmentHistory)}
         selection={props.mcpSelection}
         phoneLauncher={(launch, exploring) => (
@@ -304,7 +358,11 @@ export function PhoneComposerTools(props: PhoneToolsProps) {
               ref={ref}
               data-testid="phone-composer-more"
               aria-label={title}
-              aria-describedby={props.compactUsage ? usageId : undefined}
+              aria-describedby={
+                [props.compactUsage && usageId, exclusions.length > 0 && policyId]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
               aria-expanded={open || context}
               aria-haspopup="dialog"
               className="relative min-h-11 min-w-11"
@@ -313,6 +371,7 @@ export function PhoneComposerTools(props: PhoneToolsProps) {
                 setOpen(true);
               }}
             >
+              <McpPolicyBadge id={policyId} active={exclusions.length > 0} />
               <MoreIcon toolbar={props} usageId={usageId} />
             </Button>
             <MobilePickerSheet
@@ -329,18 +388,7 @@ export function PhoneComposerTools(props: PhoneToolsProps) {
                 if (restoreEditor.current) props.composerCapability?.focus();
                 else if (!exploring) ref.current?.focus({ preventScroll: true });
               }}
-              headerAction={
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="min-h-11 min-w-11"
-                  aria-label={t("common:close")}
-                  onClick={close}
-                >
-                  <IconX />
-                </Button>
-              }
+              headerAction={<CloseToolsButton close={close} />}
             >
               {context ? (
                 <ContextPopover
@@ -354,6 +402,7 @@ export function PhoneComposerTools(props: PhoneToolsProps) {
                 />
               ) : (
                 <ToolRows
+                  policyBlocked={exclusions.length > 0}
                   pluginHost={pluginHost}
                   resetPending={resetPending}
                   setResetPending={setResetPending}

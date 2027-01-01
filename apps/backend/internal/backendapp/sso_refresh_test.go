@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -54,6 +55,7 @@ type refreshFixture struct {
 	auth              *auth.Service
 	adapter           *refreshSSOAdapter
 	now               time.Time
+	clockMu           sync.Mutex
 	liveClock         bool
 	liveDigest        string
 	liveSlot          string
@@ -122,8 +124,15 @@ func (a *refreshSSOAdapter) Pin(context.Context, auth.SSOV2BindingSnapshot) (fun
 	return func() {}, nil
 }
 
-func newRefreshFixture(t *testing.T, engine string, tenancy bool) *refreshFixture {
+func newRefreshFixture(t *testing.T, engine string, tenancy bool, initialSSOMode ...authstore.SSOMode) *refreshFixture {
 	t.Helper()
+	mode := authstore.SSOModeActive
+	if len(initialSSOMode) > 1 {
+		t.Fatal("newRefreshFixture accepts at most one initial SSO mode")
+	}
+	if len(initialSSOMode) == 1 {
+		mode = initialSSOMode[0]
+	}
 	var harness bootStateTestHarness
 	if engine == "postgres" {
 		database := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
@@ -137,11 +146,11 @@ func newRefreshFixture(t *testing.T, engine string, tenancy bool) *refreshFixtur
 	if err != nil {
 		t.Fatalf("org store: %v", err)
 	}
-	authStore, err := authstore.New(harness.db, harness.db)
+	authStore, err := authstore.NewWithLatestSSOSchema(harness.db, harness.db)
 	if err != nil {
 		t.Fatalf("auth store: %v", err)
 	}
-	unitStore, err := orgunit.NewStore(pool)
+	unitStore, err := orgunit.NewStoreWithLatestSSOGrantSchema(pool)
 	if err != nil {
 		t.Fatalf("org unit store: %v", err)
 	}
@@ -167,7 +176,8 @@ func newRefreshFixture(t *testing.T, engine string, tenancy bool) *refreshFixtur
 	})
 	taskservice.SetTenancyEnforced(tenancy)
 	t.Cleanup(func() { taskservice.SetTenancyEnforced(false) })
-	f.exec(`UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`)
+	f.exec(`UPDATE auth_sso_mode SET mode = ? WHERE id = 1`, string(mode))
+	unitStore.SetValidatedSSOMode(mode == authstore.SSOModeActive)
 
 	cfg := &config.Config{}
 	cfg.Features.Auth = true
@@ -273,9 +283,29 @@ func (f *refreshFixture) exec(query string, args ...any) {
 }
 
 func (f *refreshFixture) clockNow() time.Time {
+	f.clockMu.Lock()
+	defer f.clockMu.Unlock()
 	if f.liveClock {
 		return time.Now().UTC()
 	}
+	return f.now
+}
+
+func (f *refreshFixture) setLiveClock() {
+	f.clockMu.Lock()
+	f.liveClock = true
+	f.now = time.Now().UTC()
+	f.clockMu.Unlock()
+}
+
+func (f *refreshFixture) advanceClock(delta time.Duration) time.Time {
+	f.clockMu.Lock()
+	defer f.clockMu.Unlock()
+	if f.liveClock {
+		f.liveClock = false
+		f.now = time.Now().UTC()
+	}
+	f.now = f.now.Add(delta)
 	return f.now
 }
 
@@ -365,8 +395,9 @@ func (f *refreshFixture) seedBinding(rules []authstore.SSORoleRule) authstore.SS
 		 'secret-ref', ?, ?, 'package-digest', 1, TRUE, ?, ?)`,
 		string(domainJSON), string(groupJSON), string(ruleJSON), orgID, scopeKind, f.now, f.now)
 	f.exec(`INSERT INTO auth_sso_binding_revisions
-		(binding_id, revision, config_sha256, approved_digest, slot_revision, created_at)
-		VALUES ('binding-refresh', 1, ?, 'approved-digest', ?, ?)`, f.liveDigest, f.liveSlot, f.now)
+		(binding_id, revision, config_sha256, approved_digest, slot_revision, coverage_sha256, created_at)
+		VALUES ('binding-refresh', 1, ?, 'approved-digest', ?, ?, ?)`, f.liveDigest, f.liveSlot,
+		authstore.SSOCoverageSHA256([]string{}, rules), f.now)
 	for _, rule := range rules {
 		if rule.Role == "viewer" || rule.Role == "collaborator" || rule.Role == "maintainer" {
 			f.exec(`INSERT INTO sso_unit_rule_targets

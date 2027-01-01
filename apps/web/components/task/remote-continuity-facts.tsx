@@ -19,6 +19,7 @@ import {
   recoveryOutputText,
   recoveryTurnText,
   recoveryWorkspaceLifetimeText,
+  recoveryStageText,
 } from "@/lib/recovery-display";
 import { formatDateTime } from "@/lib/i18n/formats";
 import { cn } from "@/lib/utils";
@@ -103,6 +104,15 @@ export function RecoveryDetailRows({
             key: "connection",
             label: t("task:recoveryFieldConnection"),
             value: recoveryConnectionText(summary?.connection, t),
+          },
+        ]
+      : []),
+    ...(summary?.stage
+      ? [
+          {
+            key: "stage",
+            label: t("task:recoveryFieldStage"),
+            value: recoveryStageText(summary.stage, t),
           },
         ]
       : []),

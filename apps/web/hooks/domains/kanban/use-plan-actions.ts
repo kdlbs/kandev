@@ -72,7 +72,7 @@ export function useNextWorkflowStep(taskId: string | null) {
     hasEntryAction(nextStep, "auto_start_agent") && !hasEntryAction(nextStep, "enable_plan_mode");
 
   const proceed = useCallback(
-    async (entryOptions?: WorkflowMoveEntryOptions) => {
+    async (entryOptions?: WorkflowMoveEntryOptions, stepAgentProfileId?: string) => {
       if (!taskId || !workflowId || !nextStep) return false;
       const capturedSessionId = activeSessionId;
       setMoveFromSessionId(capturedSessionId);
@@ -82,6 +82,9 @@ export function useNextWorkflowStep(taskId: string | null) {
           workflow_step_id: nextStep.id,
           position: 0,
           entry_options: entryOptions,
+          ...(stepAgentProfileId !== undefined
+            ? { step_agent_profile_id: stepAgentProfileId }
+            : {}),
         });
         // Safety: if the next step reuses the same session (no agent-profile
         // override), activeSessionId never changes and isMoving would be stuck.
@@ -103,7 +106,7 @@ export function useNextWorkflowStep(taskId: string | null) {
           variant: "error",
         });
         setMoveFromSessionId(null);
-        return false;
+        throw err;
       }
     },
     [taskId, workflowId, nextStep, activeSessionId, t, toast],
@@ -324,8 +327,8 @@ export function usePlanActions(opts: PlanActionOptions) {
   // Disable plan mode only after a successful move. A failed workflow move
   // should leave the plan layout and context intact for retry.
   const proceed = useCallback(
-    async (entryOptions?: WorkflowMoveEntryOptions) => {
-      const moved = await rawProceed(entryOptions);
+    async (entryOptions?: WorkflowMoveEntryOptions, stepAgentProfileId?: string) => {
+      const moved = await rawProceed(entryOptions, stepAgentProfileId);
       if (moved && planModeEnabled) {
         disablePlanMode();
       }
@@ -334,6 +337,8 @@ export function usePlanActions(opts: PlanActionOptions) {
     [planModeEnabled, disablePlanMode, rawProceed],
   );
 
+  // The move already reported its own failure; the plan stays open for a retry.
+  const proceedOrStay = () => proceed().catch(() => false);
   const shouldMove = (planModeEnabled || planningStep) && nextStepIsWorkStep;
   const implementationTarget = shouldMove ? proceedPreviewTarget?.workflowStepId : null;
 
@@ -341,13 +346,13 @@ export function usePlanActions(opts: PlanActionOptions) {
     if (!taskId || !resolvedSessionId) return false;
     const attachments = opts.chatInputRef?.current?.getAttachments() ?? [];
     if (!planAttachmentsAreReady(attachments)) return false;
-    if (fresh) return !fromPanel && shouldMove ? proceed() : implementPlan(true);
+    if (fresh) return !fromPanel && shouldMove ? proceedOrStay() : implementPlan(true);
     if (!placementResolved) {
       toast({ description: t("task:workflowAgentsLoadError"), variant: "error" });
       return false;
     }
     if (!shouldMove) return implementPlan(false);
-    const moved = await proceed();
+    const moved = await proceedOrStay();
     if (moved) {
       await markPlanImplementationStartedBestEffort(taskId, resolvedSessionId, setTaskPlan);
     }

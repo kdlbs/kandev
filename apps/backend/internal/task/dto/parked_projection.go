@@ -1,5 +1,7 @@
 package dto
 
+import "github.com/kandev/kandev/internal/task/models"
+
 // ParkedProvider surfaces the orchestrator's session-level runtime
 // parked_on_background_work projection and its process epoch, without
 // coupling task serialization to the orchestrator package (spec:
@@ -29,7 +31,7 @@ func EnrichParkedProjection(session *TaskSessionDTO, provider ParkedProvider) {
 	if session == nil || provider == nil {
 		return
 	}
-	session.ParkedOnBackgroundWork, session.Revision = provider.ParkedSnapshot(session.ID)
+	session.ParkedOnBackgroundWork, session.Revision, session.ParkedOnProcess, session.CommandWait = parkedActivity(provider, session.ID)
 	session.ParkedEpoch = provider.ParkedEpoch()
 }
 
@@ -39,7 +41,7 @@ func EnrichParkedProjectionSummary(session *TaskSessionSummaryDTO, provider Park
 	if session == nil || provider == nil {
 		return
 	}
-	session.ParkedOnBackgroundWork, session.Revision = provider.ParkedSnapshot(session.ID)
+	session.ParkedOnBackgroundWork, session.Revision, session.ParkedOnProcess, session.CommandWait = parkedActivity(provider, session.ID)
 	session.ParkedEpoch = provider.ParkedEpoch()
 }
 
@@ -53,4 +55,20 @@ func EnrichTaskParkedProjection(dto *TaskDTO, provider TaskParkedProvider) {
 	}
 	dto.ParkedOnBackgroundWork, dto.ParkedRevision = provider.TaskParkedSnapshot(dto.ID)
 	dto.ParkedEpoch = provider.ParkedEpoch()
+}
+
+func parkedActivity(provider ParkedProvider, id string) (bool, uint64, bool, *models.CommandWait) {
+	if source, ok := provider.(interface {
+		CommandActivitySnapshot(string) (bool, uint64, bool, *models.CommandWait)
+	}); ok {
+		return source.CommandActivitySnapshot(id)
+	}
+	if source, ok := provider.(interface {
+		ParkedActivitySnapshot(string) (bool, uint64, bool)
+	}); ok {
+		a, b, c := source.ParkedActivitySnapshot(id)
+		return a, b, c, nil
+	}
+	parked, revision := provider.ParkedSnapshot(id)
+	return parked, revision, false, nil
 }

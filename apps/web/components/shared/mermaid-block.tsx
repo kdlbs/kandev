@@ -21,7 +21,11 @@ import {
 } from "./mermaid-utils";
 import { bindMermaidFrameResize } from "./mermaid-frame-resize";
 import { bindMermaidPinch } from "./mermaid-pinch";
-import { useMermaidScale, useMermaidViewportWidth } from "./mermaid-block-hooks";
+import {
+  useMermaidFrameAllowance,
+  useMermaidScale,
+  useMermaidViewportWidth,
+} from "./mermaid-block-hooks";
 import { useToast } from "@/components/toast-provider";
 import { showMermaidErrorToast } from "./mermaid-error-toast";
 import { useTranslation } from "react-i18next";
@@ -249,6 +253,7 @@ export function MermaidBlock({ code, taskId, renderFollowingMarkdown }: MermaidB
     svgSize,
     viewportWidth,
   );
+  const frameAllowance = useMermaidFrameAllowance(svgSize, fitScale, viewportWidth);
 
   useLayoutEffect(() => {
     if (scrollRegionElement && svg && !showCode)
@@ -303,7 +308,7 @@ export function MermaidBlock({ code, taskId, renderFollowingMarkdown }: MermaidB
           style={{
             display: showCode ? "none" : undefined,
             height: svgSize
-              ? `var(--mermaid-frame-height, min(calc(${svgSize.h * fitScale}px + 1.5rem), 50dvh))`
+              ? `var(--mermaid-frame-height, calc(${svgSize.h * fitScale + frameAllowance}px + 1.5rem))`
               : undefined,
           }}
         >

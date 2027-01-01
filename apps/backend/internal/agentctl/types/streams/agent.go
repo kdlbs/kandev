@@ -50,6 +50,10 @@ const (
 	// EventTypeContextWindow indicates a context window update.
 	EventTypeContextWindow = "context_window"
 
+	ContextWindowStateKnown       = "known"
+	ContextWindowStateUsedUnknown = "used_unknown"
+	ContextWindowStateSizeUnknown = "size_unknown"
+
 	// EventTypeForegroundIdle indicates the provider finished its foreground
 	// model cycle even when the prompt RPC remains open for background work.
 	EventTypeForegroundIdle = "foreground_idle"
@@ -128,12 +132,16 @@ const (
 	// contain multiple model responses.
 	EventTypeUsageObservation = "usage_observation"
 
+	// EventTypePromptUsage carries usage observed at a prompt terminal boundary,
+	// including provider-reported cost from an incomplete prompt.
+	EventTypePromptUsage = "prompt_usage"
+
 	// EventTypeContextCompactionObservation carries provider-attributed native
 	// compaction evidence. The authoritative count is committed only by durable
 	// canonical projection.
 	EventTypeContextCompactionObservation = "context_compaction_observation"
 
-	// EventTypeBackgroundWorkUpdated carries an update for an agent background workload.
+	// EventTypeBackgroundWorkUpdated carries a workload update or a change in session background activity evidence.
 	EventTypeBackgroundWorkUpdated = "background_work_updated"
 
 	// EventTypeBackgroundWorkOutput carries a chunk of stdout/stderr from an active background workload.
@@ -142,6 +150,14 @@ const (
 	// EventTypeScheduledTurnUncertain reports that an owned automatic run lost
 	// ordered evidence and its remaining activity is uncertain.
 	EventTypeScheduledTurnUncertain = "scheduled_turn_uncertain"
+
+	// EventTypeWakeupHoldBlocked reports that a native scheduler wakeup was
+	// withheld before it could dispatch a model prompt.
+	EventTypeWakeupHoldBlocked = "wakeup_hold_blocked"
+
+	// EventTypeWakeupHoldBlockFailed reports that Kandev could not confirm
+	// stopping a wakeup, so the session resumed and its output is replayed.
+	EventTypeWakeupHoldBlockFailed = "wakeup_hold_block_failed"
 )
 
 const (
@@ -150,6 +166,7 @@ const (
 	SyntheticReasonAsyncTurnIdle               = "async_turn_idle"
 	SyntheticReasonScheduleWakeup              = "schedule_wakeup"
 	SyntheticReasonOpencodeScheduledTurn       = "opencode_scheduled_turn"
+	SyntheticReasonCancelledPromptEnd          = "cancelled_prompt_end"
 	AgentEventDataMaintenanceOnly              = "maintenance_only"
 	AgentEventDataScheduledTurn                = "scheduled_turn"
 	AgentEventDataScheduledTurnUncertain       = "scheduled_turn_uncertain"
@@ -179,6 +196,16 @@ func IsSyntheticAsyncTurnIdle(data any) bool {
 	synthetic, _ := values[AgentEventDataSynthetic].(bool)
 	reason, _ := values[AgentEventDataSyntheticReason].(string)
 	return synthetic && reason == SyntheticReasonAsyncTurnIdle
+}
+
+// IsCancelledPromptEnd reports whether event data marks the turn end of a prompt
+// whose cancelled outcome was already stored.
+func IsCancelledPromptEnd(data any) bool {
+	values, ok := data.(map[string]any)
+	if !ok {
+		return false
+	}
+	return values[AgentEventDataSyntheticReason] == SyntheticReasonCancelledPromptEnd
 }
 
 // IsMaintenanceOnlyCompletion reports whether event data marks a synthetic
@@ -273,11 +300,6 @@ func (d ReplyDisposition) Valid() bool {
 	}
 }
 
-// AgentEventDataPromptHandoff marks a generation-bearing foreground-idle event
-// whose provider and transport have attested that the next human prompt may
-// take ownership before the held session/prompt RPC returns.
-const AgentEventDataPromptHandoff = "prompt_handoff"
-
 // AgentEventDataConfigurationCommandResult carries a transient result for a
 // configuration command completed by this prompt generation.
 const AgentEventDataConfigurationCommandResult = "configuration_result"
@@ -296,6 +318,7 @@ const (
 //
 // Stream endpoint: ws://.../api/v1/agent/events
 type AgentEvent struct {
+	RichOutput           *RichOutput                   `json:"rich_output_publication,omitempty"`
 	ContinuationSafety   *ContinuationSafetySnapshot   `json:"continuation_safety,omitempty"`
 	CapacityContinuation *CapacityContinuationSnapshot `json:"capacity_continuation,omitempty"`
 	SessionNotice        *SessionNotice                `json:"session_notice,omitempty"`
@@ -303,6 +326,9 @@ type AgentEvent struct {
 	// Type identifies the event type. Use the EventType* constants for supported
 	// values.
 	Type string `json:"type"`
+	// ProviderTurnEndEvidence marks an explicit provider terminal boundary.
+	// Synthetic completion inferred from idle silence must leave it false.
+	ProviderTurnEndEvidence bool `json:"provider_turn_end_evidence,omitempty"`
 
 	// AttemptID identifies the recovery attempt that owns this callback. It is
 	// assigned by lifecycle at the startup stream boundary and is immutable for
@@ -317,6 +343,9 @@ type AgentEvent struct {
 	// process startup that produced this event. It is never accepted from the
 	// provider wire payload.
 	SessionSettingsSourceGeneration uint64 `json:"-"`
+	// ReplayPromptGeneration is set by lifecycle when it replays a held idle
+	// report: the report only applies while that generation is current.
+	ReplayPromptGeneration uint64 `json:"-"`
 
 	// SessionID is the current session identifier.
 	SessionID string `json:"session_id,omitempty"`
@@ -336,6 +365,14 @@ type AgentEvent struct {
 	// DeliverySequence is the committed sequence within DeliveryStreamID.
 	// Consumers use it as a reconnect cursor, never as a product message ID.
 	DeliverySequence uint64 `json:"delivery_sequence,omitempty"`
+
+	// DeliveryAgeMS is the replay age stamped by agentctl from the journal
+	// commit time. It is transport data and never part of the durable payload.
+	DeliveryAgeMS int64 `json:"delivery_age_ms,omitempty"`
+
+	// EventTime is the backend receipt-derived production time. It is backend
+	// context and never serialized back onto the wire.
+	EventTime time.Time `json:"-"`
 
 	// DeliverySubmissionID links an event to the immutable prompt submission
 	// when agentctl can establish that association.
@@ -401,6 +438,16 @@ type AgentEvent struct {
 	// Recovered marks an event re-applied from a retained outcome or durable
 	// journal. It is backend context and never part of the wire payload.
 	Recovered bool `json:"-"`
+	// WakeupHoldReplay bypasses the held-wakeup guard while replaying events
+	// after Kandev could not confirm that the agent process stopped.
+	WakeupHoldReplay bool `json:"-"`
+	// WakeupHoldGuarded records a lifecycle decision made before canonical
+	// delivery projection.
+	WakeupHoldGuarded bool `json:"-"`
+	// WakeupHoldBlocked and WakeupHoldHistoryOnly preserve the guard outcome
+	// until the event reaches its normal lifecycle callback.
+	WakeupHoldBlocked     bool `json:"-"`
+	WakeupHoldHistoryOnly bool `json:"-"`
 
 	// ActivityAt is the observation time retained with a terminal outcome.
 	// Recovery uses it instead of treating replay as newly observed activity.
@@ -569,6 +616,13 @@ type AgentEvent struct {
 	// wire payload, and automatic consumers must leave it pending.
 	PermissionHumanInput bool `json:"permission_human_input,omitempty"`
 
+	// PermissionBackground marks a request from a background subagent. It can
+	// arrive with no foreground turn and must not open one.
+	PermissionBackground bool `json:"permission_background,omitempty"`
+	// PermissionParentToolCallID names the subagent call that owns the permission.
+	// It does not affect routing or wakeup holds.
+	PermissionParentToolCallID string `json:"permission_parent_tool_call_id,omitempty"`
+
 	// RequestedModeID is set on a session_mode event only when Kandev asked for
 	// a mode the agent did not end up in, or could not confirm. It is what makes
 	// a clamped mode distinguishable from an applied one; empty means the
@@ -623,6 +677,11 @@ type AgentEvent struct {
 	// ContextEfficiency is the percentage utilization (0-100).
 	ContextEfficiency float64 `json:"context_efficiency,omitempty"`
 
+	// ContextWindowState carries explicit measurement presence for ACP samples:
+	// known, used_unknown (known capacity, unknown use) or size_unknown
+	// (missing capacity). It is absent for legacy producers.
+	ContextWindowState string `json:"context_window_state,omitempty"`
+
 	// ContextWindowPlugin marks a context reading observed by the OpenCode
 	// integration plugin rather than a native ACP usage report.
 	ContextWindowPlugin bool `json:"context_window_plugin,omitempty"`
@@ -674,11 +733,8 @@ type AgentEvent struct {
 	// SupportsEmbeddedContext indicates the agent supports embedded context.
 	SupportsEmbeddedContext bool `json:"supports_embedded_context"`
 
-	// SupportsPromptQueueing indicates the agent advertised that it accepts a
-	// prompt while another prompt for the same session is still in flight. It is
-	// the negotiated precondition for prompt handoff and mid-turn steering, and
-	// does not by itself promise the agent will fold that prompt into the running
-	// turn. See docs/specs/platform/requirements/mid-turn-steering.md.
+	// SupportsPromptQueueing reports the agent's negotiated capability
+	// advertisement for reporting only; concurrent delivery remains withdrawn.
 	SupportsPromptQueueing bool `json:"supports_prompt_queueing"`
 
 	// SupportsPromptSuggestions indicates this session asked an agent with
@@ -734,6 +790,10 @@ type AgentEvent struct {
 	// SessionTitle is the agent-provided human-readable ACP session title.
 	SessionTitle string `json:"session_title,omitempty"`
 
+	// TaskTitleCandidate marks a live SessionTitle from an agent whose titles are
+	// qualified to name the task. It never marks an echo of a local rename.
+	TaskTitleCandidate bool `json:"task_title_candidate,omitempty"`
+
 	// SessionUpdatedAt is the provider-reported ISO 8601 last activity timestamp.
 	SessionUpdatedAt string `json:"session_updated_at,omitempty"`
 
@@ -753,6 +813,9 @@ type AgentEvent struct {
 
 	// BackgroundWork contains a normalized workload observation.
 	BackgroundWork *WorkloadRunObservation `json:"background_work,omitempty"`
+
+	// ReplayShellExits carries confirmed outcomes for previously recorded shells.
+	ReplayShellExits map[string]ReplayShellExit `json:"replay_shell_exits,omitempty"`
 
 	// BackgroundWorkOutput contains an incremental output stream chunk.
 	BackgroundWorkOutput *WorkloadOutputChunk `json:"background_work_output,omitempty"`
@@ -796,7 +859,7 @@ type PlanEntry struct {
 	// Description is the content/description of the task.
 	Description string `json:"description,omitempty"`
 
-	// Status indicates task status: "pending", "in_progress", "completed", "failed".
+	// Status indicates task status: "pending", "in_progress", "completed", "failed", "cancelled".
 	Status string `json:"status,omitempty"`
 
 	// Priority indicates relative importance.
@@ -964,6 +1027,10 @@ type ConfigOption struct {
 	// Catalog carries the provider's bounded group structure and verified
 	// composition bindings. Options stays the flat compatibility projection.
 	Catalog *modelcatalog.Catalog `json:"catalog,omitempty"`
+
+	// Advertised marks an option the agent sent as an ACP config option, as
+	// opposed to one synthesized from metadata. It stays inside agentctl.
+	Advertised bool `json:"-"`
 }
 
 // ConfigOptionValue represents a selectable value for a ConfigOption.
@@ -1010,11 +1077,14 @@ type PromptUsage struct {
 	// downstream consumers can distinguish false from a legacy missing field.
 	OutputTokensPresent bool `json:"output_tokens_present"`
 
-	CachedReadTokens             int64 `json:"cached_read_tokens,omitempty"`
-	CachedWriteTokens            int64 `json:"cached_write_tokens,omitempty"`
-	ThoughtTokens                int64 `json:"thought_tokens,omitempty"`
-	TotalTokens                  int64 `json:"total_tokens"`
-	ProviderReportedCostSubcents int64 `json:"provider_reported_cost_subcents,omitempty"`
+	CachedReadTokens  int64 `json:"cached_read_tokens,omitempty"`
+	CachedWriteTokens int64 `json:"cached_write_tokens,omitempty"`
+	ThoughtTokens     int64 `json:"thought_tokens,omitempty"`
+	// ReasoningOutputTokens is a non-additive detail for providers that include
+	// reasoning inside OutputTokens. It never adds to totals or prices.
+	ReasoningOutputTokens        *int64 `json:"reasoning_output_tokens,omitempty"`
+	TotalTokens                  int64  `json:"total_tokens"`
+	ProviderReportedCostSubcents int64  `json:"provider_reported_cost_subcents,omitempty"`
 	// ProviderReportedCostPresent distinguishes an explicit provider-reported
 	// zero from a missing cost sample. Providers can legitimately report zero
 	// for BYOK/free turns, and that value must still suppress list-price

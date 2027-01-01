@@ -21,13 +21,29 @@ export const LIVE_REFRESH_INTERVAL_MS = 10_000;
  * it every render, and depending on it would tear down and restart the interval
  * each time, so it would never fire.
  */
-export function useLiveRefresh(active: boolean, refresh: () => void): void {
+export function useLiveRefresh(active: boolean, refresh: () => void | Promise<void>): void {
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
+  const inFlightRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     if (!active) return;
-    const id = setInterval(() => refreshRef.current(), LIVE_REFRESH_INTERVAL_MS);
+    const id = setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      if (inFlightRef.current) return;
+      let request: void | Promise<void>;
+      try {
+        request = refreshRef.current();
+      } catch {
+        return;
+      }
+      const pending = Promise.resolve(request)
+        .catch(() => undefined)
+        .finally(() => {
+          if (inFlightRef.current === pending) inFlightRef.current = null;
+        });
+      inFlightRef.current = pending;
+    }, LIVE_REFRESH_INTERVAL_MS);
     return () => clearInterval(id);
   }, [active]);
 }

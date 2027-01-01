@@ -18,7 +18,7 @@ import (
 
 // @covers AC-AGENTS-BACKGROUND-WORK-010.10
 func TestClaudeBackgroundShellOutputStreamsFromLaunchFile(t *testing.T) {
-	for _, version := range []string{verifiedClaudeTerminalBridgeCurrentVersion, "0.113.0"} {
+	for _, version := range []string{verifiedClaudeTerminalBridgeFloorVersion, "0.120.1"} {
 		t.Run(version, func(t *testing.T) {
 			checkClaudeShellOutputStream(t, version, false)
 		})

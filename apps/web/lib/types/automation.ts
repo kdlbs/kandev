@@ -9,8 +9,15 @@ export type AutomationRunCreatedPayload = {
   status: string;
 };
 
+/** Workspace-scoped notice that an automation definition or its runs changed. */
+export type AutomationChangedPayload = {
+  workspace_id: string;
+  automation_id: string;
+};
+
 export type AutomationBackendMessageMap = {
   "automation.run.created": BackendMessage<"automation.run.created", AutomationRunCreatedPayload>;
+  "automation.changed": BackendMessage<"automation.changed", AutomationChangedPayload>;
 };
 
 export type AutomationMCPSelection = {

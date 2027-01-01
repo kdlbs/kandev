@@ -11,7 +11,6 @@ import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@kandev/ui/alert";
-import { Separator } from "@kandev/ui/separator";
 import { Switch } from "@kandev/ui/switch";
 import { useToast } from "@/components/toast-provider";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
@@ -31,11 +30,11 @@ import {
 } from "@/components/settings/profile-edit/profile-env-vars-section";
 import {
   errorMessage,
-  useProfileDelete,
   useProfileEditorState,
   useProfileSave,
-  useSyncAgentsToStore,
+  useProfileDeletedHandler,
 } from "@/components/settings/agent-profile-page-state";
+import { useAgentProfileDelete } from "@/hooks/domains/settings/use-agent-profile-delete";
 import {
   profileSaveInvalidReason,
   resolveProfileEditorInvalidReason,
@@ -134,12 +133,12 @@ function ProfileEditorHeader({
           {t("agents:agentProfileSettings", { name: agentDisplayName })}
         </p>
       </div>
-      <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:items-center md:gap-3 md:shrink-0">
+      <div className="flex w-full flex-wrap items-center justify-between gap-3 md:w-auto md:shrink-0">
         <Button
           variant="outline"
           onClick={onDuplicate}
           data-testid="duplicate-profile-header"
-          className={settingsActionClassName("w-full md:w-auto")}
+          className={settingsActionClassName("shrink-0")}
           disabled={duplicating || unavailable}
           aria-busy={duplicating}
           title={t("agents:duplicateProfileNamed", { name: savedProfileName })}
@@ -147,17 +146,17 @@ function ProfileEditorHeader({
           <IconCopy className="h-4 w-4 mr-2" />
           {t("agents:duplicate")}
         </Button>
-        <div className="flex items-center gap-1 text-left sm:text-right">
+        <div className="flex shrink-0 items-center gap-2">
           <p className="text-sm font-medium">{t("agents:enabled")}</p>
           <ProfileEnabledHelp />
+          <Switch
+            checked={enabled}
+            onCheckedChange={onEnabledChange}
+            data-testid="profile-enabled-toggle"
+            aria-label={enabled ? t("agents:disableProfile") : t("agents:enableProfile")}
+            disabled={unavailable}
+          />
         </div>
-        <Switch
-          checked={enabled}
-          onCheckedChange={onEnabledChange}
-          data-testid="profile-enabled-toggle"
-          aria-label={enabled ? t("agents:disableProfile") : t("agents:enableProfile")}
-          disabled={unavailable}
-        />
       </div>
     </div>
   );
@@ -281,6 +280,7 @@ function ProfileEditorBody({
       />
 
       <CustomCLIFlagsCard
+        hideFusionPreset={agent.name === "copilot-acp" && !draft.cliPassthrough}
         flags={draft.cliFlags ?? []}
         baselineFlags={savedProfile.cliFlags ?? []}
         onChange={(next) => updateDraft({ cliFlags: next })}
@@ -347,10 +347,8 @@ function ProfileEditor({
   const { t } = useTranslation();
   const { toast } = useToast();
   const [modelConfigResolutionPending, setModelConfigResolutionPending] = useState(false);
-  const settingsAgents = useAppStore((state) => state.settingsAgents.items);
   const nativeCodexAvailable = useAppStore((state) => state.features?.codexAppServer ?? false);
   const nativeCodexUnavailable = agent.name === "codex-app-server" && !nativeCodexAvailable;
-  const syncAgentsToStore = useSyncAgentsToStore();
   const {
     items: secrets,
     loading: secretsLoading,
@@ -426,7 +424,12 @@ function ProfileEditor({
     save: () => handleSave(),
     discard: discardProfileDraft,
   });
-  const deleteState = useProfileDelete(agent, draft, settingsAgents, syncAgentsToStore, toast);
+  const handleProfileDeleted = useProfileDeletedHandler(agent.id, draft.id);
+  const deleteState = useAgentProfileDelete({
+    profileId: draft.id,
+    onDeleted: handleProfileDeleted,
+    toast,
+  });
   const { handleDuplicate: handleDuplicateProfile, duplicating } = useProfileDuplicateAction({
     agent,
     draft,
@@ -435,7 +438,7 @@ function ProfileEditor({
   });
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4">
       {nativeCodexUnavailable && (
         <Alert data-testid="native-codex-profile-unavailable">
           <IconAlertTriangle className="h-4 w-4" />
@@ -472,8 +475,6 @@ function ProfileEditor({
         unavailable={nativeCodexUnavailable}
       />
 
-      <Separator />
-
       <SecretOptionsStatus loading={secretsLoading} failed={secretsFailed} />
       <fieldset disabled={nativeCodexUnavailable} className="min-w-0 space-y-8">
         <ProfileEditorBody
@@ -504,7 +505,7 @@ function ProfileEditor({
         onDelete={deleteState.requestDelete}
         open={deleteState.showDeleteConfirm}
         onOpenChange={deleteState.setShowDeleteConfirm}
-        onConfirm={deleteState.handleDeleteProfile}
+        onConfirm={() => void deleteState.handleDeleteProfile()}
       />
       <AgentProfileDisableConflictDialog
         agents={profileConflict.utilityAgents}
@@ -517,10 +518,14 @@ function ProfileEditor({
       />
       <AgentProfileDeleteConflictDialog
         conflict={deleteState.conflict}
+        profileName={savedProfile.name}
         onOpenChange={(open) => {
-          if (!open) deleteState.setConflict(null);
+          if (!open && !deleteState.isBusy) deleteState.clearConflict();
         }}
-        onConfirm={deleteState.handleForceDelete}
+        onConfirm={deleteState.handleConflictConfirm}
+        isBusy={deleteState.isBusy}
+        archiveProgress={deleteState.archiveProgress}
+        failedTaskIds={deleteState.failedTaskIds}
       />
     </div>
   );

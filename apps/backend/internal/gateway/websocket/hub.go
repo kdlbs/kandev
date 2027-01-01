@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/plugins"
+	"github.com/kandev/kandev/internal/system/metrics"
 	"github.com/kandev/kandev/internal/task/models"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"go.uber.org/zap"
@@ -88,6 +89,8 @@ type Hub struct {
 	// effective mode (paused/slow/fast) transitions. See hub_session_mode.go.
 	sessionMode            *sessionModeTracker
 	metricsInterestTracker SystemMetricsInterestTracker
+	resourceTracker        ResourceInterestTracker
+	resourceLister         metrics.ResourceSessionLister
 
 	// dispatchCtx is the hub's lifetime context, set by Run. Dispatched
 	// message handlers use it instead of the per-connection context so that
@@ -202,6 +205,7 @@ func (h *Hub) closeAllClients() {
 		delete(h.clients, client)
 	}
 	tracker := h.metricsInterestTracker
+	resources := h.resourceTracker
 	listener := h.clientDisconnectListener
 	h.taskSubscribers = make(map[string]map[*Client]bool)
 	h.sessionSubscribers = make(map[string]map[*Client]bool)
@@ -210,6 +214,12 @@ func (h *Hub) closeAllClients() {
 	h.systemMetricsSubscribers = make(map[*Client]bool)
 	h.sessionMode.focusByClient = make(map[string]map[*Client]bool)
 	h.mu.Unlock()
+
+	if resources != nil {
+		for _, clientID := range disconnectedIDs {
+			resources.Release(clientID)
+		}
+	}
 
 	for _, clientID := range metricClientIDs {
 		if tracker != nil {
@@ -270,8 +280,16 @@ func (h *Hub) removeClient(client *Client) {
 		tracker = h.metricsInterestTracker
 	}
 	listener := h.clientDisconnectListener
+	resources := h.resourceTracker
+	client.resourceSessions = nil
 	h.mu.Unlock()
 
+	if resources != nil {
+		// A demand request still in flight must not take a lease after this.
+		client.resourceMu.Lock()
+		resources.Release(client.ID)
+		client.resourceMu.Unlock()
+	}
 	if tracker != nil && metricClientID != "" {
 		tracker.MetricsUnsubscribe(metricClientID)
 	}
@@ -736,7 +754,12 @@ func (h *Hub) pruneUnauthorizedSubscriptions(client *Client) {
 		}
 	}
 	runs := mapKeys(client.runSubscriptions)
+	resourceSessions := append([]string(nil), client.resourceSessions...)
 	h.mu.RUnlock()
+
+	if len(deniedSubscriptionKeys(ctx, resourceSessions, h.authPolicy.Subscriptions.Session)) > 0 {
+		h.releaseResources(client)
+	}
 
 	deniedTasks := deniedSubscriptionKeys(ctx, tasks, h.authPolicy.Subscriptions.Task)
 	deniedSessions := deniedSubscriptionKeys(ctx, sessions, h.authPolicy.Subscriptions.Session)
@@ -1001,15 +1024,15 @@ func (h *Hub) UnsubscribeFromRun(client *Client, runID string) {
 	}
 }
 
-func (h *Hub) SubscribeToSystemMetrics(client *Client) {
+func (h *Hub) SubscribeToSystemMetrics(client *Client) bool {
 	h.mu.Lock()
 	if _, ok := h.clients[client]; !ok {
 		h.mu.Unlock()
-		return
+		return false
 	}
 	if client.systemMetricsSubscribed {
 		h.mu.Unlock()
-		return
+		return false
 	}
 	h.systemMetricsSubscribers[client] = true
 	client.systemMetricsSubscribed = true
@@ -1019,6 +1042,7 @@ func (h *Hub) SubscribeToSystemMetrics(client *Client) {
 	if tracker != nil {
 		tracker.MetricsSubscribe(client.ID)
 	}
+	return true
 }
 
 func (h *Hub) UnsubscribeFromSystemMetrics(client *Client) {

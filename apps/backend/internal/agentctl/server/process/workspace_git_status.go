@@ -12,6 +12,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/common/fsdiagnostics"
+	"github.com/kandev/kandev/internal/common/securityutil"
 	"github.com/kandev/kandev/internal/common/subproc"
 	"go.uber.org/zap"
 	"golang.org/x/sync/singleflight"
@@ -23,8 +24,8 @@ import (
 // taint tracker treats that pattern as a sanitiser barrier in a way it
 // did not recognise when the same check sat behind a helper function.
 // Matches the regex `securityutil.IsValidBranchName` uses; behaviour is
-// unchanged.
-var safeBranchRefPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._/-]*$`)
+// The companion invisible-character check applies at each sink.
+var safeBranchRefPattern = regexp.MustCompile(`^[\p{L}0-9][\p{L}\p{M}0-9._/-]*$`)
 
 const (
 	gitStatusStateReady              = "ready"
@@ -119,9 +120,6 @@ func (wt *WorkspaceTracker) RefreshWorkspace(ctx context.Context, trigger string
 		return
 	}
 	wt.clearAccessDeniedForUserOperation(trigger)
-	if trigger == workspaceManualRefreshTrigger || trigger == workspaceUserSelectTrigger {
-		wt.SetPollMode(PollModeFast)
-	}
 	ctx = withWorkspaceTrigger(ctx, trigger)
 	wt.updateMu.Lock()
 	defer wt.updateMu.Unlock()
@@ -232,7 +230,7 @@ func (wt *WorkspaceTracker) GetGitStatusWithDetails(ctx context.Context, fresh b
 	currentFingerprint := wt.gitStatusFingerprint
 	wt.mu.RUnlock()
 	if currentFingerprint != fingerprint {
-		return current, errGitStatusEvidenceChanged
+		return current, gitStatusEvidenceChanged(gitStatusEvidenceSuperseded)
 	}
 	if current.DetailState != gitStatusDetailReady {
 		return current, errGitStatusDetailsUnavailable
@@ -643,7 +641,7 @@ func (wt *WorkspaceTracker) computeBaseCommit(ctx context.Context, baseBranch st
 	if hasOriginPrefix {
 		check = rest
 	}
-	if !safeBranchRefPattern.MatchString(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
+	if !safeBranchRefPattern.MatchString(check) || securityutil.ContainsInvisibleGitRefCharacters(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
 		return ""
 	}
 	if out, err := wt.runGitOutput(ctx, "merge-base", baseBranch, "HEAD"); err == nil {
@@ -719,7 +717,7 @@ func (wt *WorkspaceTracker) getAheadBehindCounts(ctx context.Context, update *ty
 	if hasOriginPrefix {
 		check = rest
 	}
-	if !safeBranchRefPattern.MatchString(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
+	if !safeBranchRefPattern.MatchString(check) || securityutil.ContainsInvisibleGitRefCharacters(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
 		compareRef = ""
 	}
 	if compareRef == "" {
@@ -798,7 +796,7 @@ func (wt *WorkspaceTracker) getRemoteAheadBehindCounts(ctx context.Context, upda
 	if hasOriginPrefix {
 		check = rest
 	}
-	if !safeBranchRefPattern.MatchString(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
+	if !safeBranchRefPattern.MatchString(check) || securityutil.ContainsInvisibleGitRefCharacters(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
 		carryRemoteSnapshot(update, prior)
 		markGitStatusDetailsUnavailable(update)
 		return
@@ -1026,7 +1024,7 @@ func (wt *WorkspaceTracker) resolveStoredRef(ctx context.Context, stored string)
 	if hasOriginPrefix {
 		check = rest
 	}
-	if !safeBranchRefPattern.MatchString(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
+	if !safeBranchRefPattern.MatchString(check) || securityutil.ContainsInvisibleGitRefCharacters(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
 		return ""
 	}
 	if hasOriginPrefix {
@@ -1126,7 +1124,12 @@ func (wt *WorkspaceTracker) parseGitStatusOutputWithSnapshot(ctx context.Context
 		wt.gitStatusBetweenQueries(ctx)
 	}
 
-	untrackedOut, err := wt.runGitOutputClass(statusCtx, class, true, gitUntrackedFilesArgs...)
+	var untrackedOut []byte
+	if class == subproc.GitBackground {
+		untrackedOut, _, err = wt.backgroundUntracked(statusCtx)
+	} else {
+		untrackedOut, err = wt.runGitOutputClass(statusCtx, class, true, gitUntrackedFilesArgs...)
+	}
 	if err != nil {
 		cleanup()
 		return "", nil, err

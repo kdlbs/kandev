@@ -24,7 +24,7 @@ import (
 const ssoManagedDeadline = 8 * time.Hour
 
 func (s *Service) ssov2LiveApproval(ctx context.Context, binding store.SSOProviderBinding) bool {
-	if !binding.Enabled || binding.Suspended || binding.Revision <= 0 {
+	if !binding.Enabled || binding.Suspended || binding.Revision <= 0 || !store.SSOCoverageApproved(binding) {
 		return false
 	}
 	if s.ssoLiveConfig == nil {
@@ -47,11 +47,16 @@ func (s *Service) SSOBindingLiveApproved(
 	if s.SSOMode() != store.SSOModeActive || bindingID == "" || revision <= 0 {
 		return false
 	}
-	return s.ssov2LiveApproval(ctx, store.SSOProviderBinding{
+	if s.ssoLiveConfig == nil {
+		return true
+	}
+	configDigest, liveSlot, livePackage, err := s.ssoLiveConfig(ctx, store.SSOProviderBinding{
 		ID: bindingID, PluginID: pluginID, PackageDigest: packageDigest,
 		ConfigSHA256: configSHA256, ApprovedDigest: approvedDigest,
 		SlotRevision: slotRevision, Revision: revision, Enabled: true,
 	})
+	return err == nil && configDigest != "" && configDigest == configSHA256 &&
+		liveSlot == slotRevision && livePackage == packageDigest
 }
 
 func (s *Service) tenantDeletionInProgress(ctx context.Context, orgID string) (bool, error) {

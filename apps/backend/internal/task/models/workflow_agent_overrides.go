@@ -24,6 +24,9 @@ type WorkflowAgentOverrideBinding struct {
 	StepID               string `json:"step_id"`
 	SourceProfileID      string `json:"source_profile_id"`
 	ReplacementProfileID string `json:"replacement_profile_id"`
+	// Chosen marks an agent picked for this step in a move. It outranks the
+	// step's agent rules; a creation-time replacement does not.
+	Chosen bool `json:"chosen,omitempty"`
 }
 
 // WorkflowAgentOverrides is the task-owned routing record expanded from the

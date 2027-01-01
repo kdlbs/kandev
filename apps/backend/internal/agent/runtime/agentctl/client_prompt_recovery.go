@@ -83,11 +83,10 @@ func (c *Client) prompt(
 	text string,
 	attachments []v1.MessageAttachment,
 	promptGeneration uint64,
-	steer bool,
 	submissionID string,
 ) error {
 	cancelCh := c.promptCancelSignal()
-	err := c.promptOnce(ctx, text, attachments, promptGeneration, steer, submissionID)
+	err := c.promptOnce(ctx, text, attachments, promptGeneration, submissionID)
 	for attempt, delay := range promptRecoveryBackoff {
 		if !errors.Is(err, ErrDeliveryRecovering) {
 			return err
@@ -99,7 +98,7 @@ func (c *Client) prompt(
 		if waitErr := waitPromptRecoveryRetry(ctx, cancelCh, delay); waitErr != nil {
 			return errors.Join(err, waitErr)
 		}
-		err = c.promptOnce(ctx, text, attachments, promptGeneration, steer, submissionID)
+		err = c.promptOnce(ctx, text, attachments, promptGeneration, submissionID)
 	}
 	return err
 }

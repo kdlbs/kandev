@@ -18,6 +18,13 @@ export type PluginActionSurfaceValue = {
 
 export const PluginActionSurfaceContext = createContext<PluginActionSurfaceValue | null>(null);
 
+/** Set by phone menus: plugin actions render as full-width labelled rows. */
+export const PluginActionRowsContext = createContext(false);
+
+export function usePluginActionRows(): boolean {
+  return useContext(PluginActionRowsContext);
+}
+
 export function PluginActionSurfaceProvider(props: {
   value: PluginActionSurfaceValue | null;
   children: ReactNode;

@@ -25,6 +25,7 @@ import (
 type MockEventBusWithTracking struct {
 	PublishedEvents []trackedEvent
 	mu              sync.Mutex
+	onPublish       func(trackedEvent)
 }
 
 type trackedEvent struct {
@@ -33,9 +34,14 @@ type trackedEvent struct {
 }
 
 func (m *MockEventBusWithTracking) Publish(ctx context.Context, subject string, event *bus.Event) error {
+	published := trackedEvent{Subject: subject, Event: event}
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.PublishedEvents = append(m.PublishedEvents, trackedEvent{Subject: subject, Event: event})
+	m.PublishedEvents = append(m.PublishedEvents, published)
+	onPublish := m.onPublish
+	m.mu.Unlock()
+	if onPublish != nil {
+		onPublish(published)
+	}
 	return nil
 }
 
@@ -2038,7 +2044,6 @@ func TestHandleAgentEvent_StalePromptHandoffCannotReleaseReplacement(t *testing.
 	mgr.handleAgentEvent(execution, agentctl.AgentEvent{
 		Type:             streams.EventTypeForegroundIdle,
 		PromptGeneration: 1,
-		Data:             map[string]any{streams.AgentEventDataPromptHandoff: true},
 	})
 
 	select {

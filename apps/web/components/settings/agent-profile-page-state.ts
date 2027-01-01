@@ -13,11 +13,10 @@ import { removedWorkspaceSlotIDs } from "@/lib/profile-env-slots";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { permissionsToProfilePatch } from "@/lib/agent-permissions";
-import { deleteAgentProfileAction, updateAgentProfileAction } from "@/app/actions/agents";
+import { updateAgentProfileAction } from "@/app/actions/agents";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { isProfileDirty } from "@/components/settings/agent-profile-dirty";
 import type { useToast } from "@/components/toast-provider";
-import type { AgentProfileDeleteConflict } from "@/components/settings/agent-profile-delete-dialog";
 import type {
   DynamicProfileReference,
   UtilityAgentReference,
@@ -66,6 +65,26 @@ export function useSyncAgentsToStore() {
     setAgentProfiles(
       reconcileAgentProfileOptions(storeApi.getState().agentProfiles.items, nextAgents),
     );
+  };
+}
+
+/** Applies a finished deletion; redirects only while the browser is still on that profile. */
+export function useProfileDeletedHandler(agentId: string, profileId: string) {
+  const storeApi = useAppStoreApi();
+  const syncAgentsToStore = useSyncAgentsToStore();
+  return () => {
+    const nextAgents = storeApi
+      .getState()
+      .settingsAgents.items.map((item) =>
+        item.id === agentId
+          ? { ...item, profiles: item.profiles.filter((saved) => saved.id !== profileId) }
+          : item,
+      );
+    syncAgentsToStore(nextAgents);
+    // The delete event unmounts the editor early, so the URL is what shows where the user is.
+    if (window.location.pathname.split("/").includes(profileId)) {
+      window.location.assign("/settings/agents");
+    }
   };
 }
 
@@ -391,90 +410,4 @@ export function preserveNewerProfileDraft(
   saved: AgentProfile,
 ): AgentProfile {
   return current === submitted ? saved : current;
-}
-
-export function useProfileDelete(
-  agent: Agent,
-  draft: AgentProfile,
-  settingsAgents: Agent[],
-  syncAgentsToStore: (agents: Agent[]) => void,
-  toast: ReturnType<typeof useToast>["toast"],
-) {
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [conflict, setConflict] = useState<AgentProfileDeleteConflict | null>(null);
-
-  const removeProfileFromStore = () => {
-    const nextAgents = settingsAgents.map((agentItem: Agent) =>
-      agentItem.id === agent.id
-        ? {
-            ...agentItem,
-            profiles: agentItem.profiles.filter((p: AgentProfile) => p.id !== draft.id),
-          }
-        : agentItem,
-    );
-    syncAgentsToStore(nextAgents);
-    window.location.assign("/settings/agents");
-  };
-
-  const requestDelete = () => {
-    setShowDeleteConfirm(true);
-  };
-
-  const handleDeleteProfile = async () => {
-    setShowDeleteConfirm(false);
-    const result = await deleteAgentProfileAction(draft.id);
-    if (result.status === "ok") {
-      removeProfileFromStore();
-    } else if (result.status === "conflict") {
-      const references = profileConflictReferences(result);
-      setConflict({
-        activeSessions: result.activeSessions,
-        watchers: result.watchers,
-        routingTiers: result.routingTiers,
-        automations: result.automations,
-        utilityAgents: references.utilityAgents,
-        dynamicProfiles: references.dynamicProfiles,
-      });
-    } else if (!result.handled) {
-      toast({
-        title: translate("agents:failedToDeleteProfile"),
-        description: result.message,
-        variant: "error",
-      });
-    }
-  };
-
-  const handleForceDelete = async () => {
-    const result = await deleteAgentProfileAction(draft.id, true);
-    setConflict(null);
-    if (result.status === "ok") {
-      removeProfileFromStore();
-    } else if (result.status === "conflict") {
-      const references = profileConflictReferences(result);
-      setConflict({
-        activeSessions: result.activeSessions,
-        watchers: result.watchers,
-        routingTiers: result.routingTiers,
-        automations: result.automations,
-        utilityAgents: references.utilityAgents,
-        dynamicProfiles: references.dynamicProfiles,
-      });
-    } else if (result.status === "error" && !result.handled) {
-      toast({
-        title: translate("agents:failedToDeleteProfile"),
-        description: result.message,
-        variant: "error",
-      });
-    }
-  };
-
-  return {
-    requestDelete,
-    showDeleteConfirm,
-    setShowDeleteConfirm,
-    handleDeleteProfile,
-    conflict,
-    setConflict,
-    handleForceDelete,
-  };
 }

@@ -115,7 +115,7 @@ func TestPromptTask_BackgroundWorkStaysBusy(t *testing.T) {
 	}
 }
 
-func TestPromptTask_ClaudeExperimentAdmitsRecognizedBackgroundWork(t *testing.T) {
+func TestPromptTask_BackgroundWorkDoesNotAdmitRunningInput(t *testing.T) {
 	cases := []struct {
 		name       string
 		toolCallID string
@@ -193,11 +193,11 @@ func TestPromptTask_ClaudeExperimentAdmitsRecognizedBackgroundWork(t *testing.T)
 
 			if _, err := svc.PromptTask(
 				context.Background(), taskID, sessionID, "are you still working?", "", false, nil, false,
-			); err != nil {
-				t.Fatalf("enabled Claude background handoff rejected input: %v", err)
+			); !errors.Is(err, ErrAgentPromptInProgress) {
+				t.Fatalf("background work admitted RUNNING input: %v", err)
 			}
-			if len(agentMgr.capturedPrompts) != 1 {
-				t.Fatalf("accepted prompt count = %d, want 1", len(agentMgr.capturedPrompts))
+			if len(agentMgr.capturedPrompts) != 0 {
+				t.Fatalf("accepted prompt count = %d, want 0", len(agentMgr.capturedPrompts))
 			}
 		})
 	}

@@ -73,3 +73,68 @@ it("tracks local chat motion edits through revision and save rebasing", () => {
   expect(buildAppearanceUserSettingsPatch(draft, saved)).toEqual({});
   expect(rebaseAppearanceDraft(draft, saved, saved)).toEqual(draft);
 });
+
+it("saves metric labels as text and keeps an edit across a reload of equal values", () => {
+  const saved = createAppearanceSavedState("dark", "flat", true, defaultState.userSettings);
+  const reloaded = { ...saved, labels: { ...saved.labels } };
+  expect(buildAppearanceUserSettingsPatch(reloaded, saved)).toEqual({});
+  const labels = { cpu: "CPU", memory: "", disk: "D" };
+  const draft = { ...saved, labels };
+  expect(buildAppearanceUserSettingsPatch(draft, saved)).toEqual({
+    system_metrics_display: { labels },
+  });
+  expect(rebaseAppearanceDraft(draft, saved, reloaded).labels).toBe(labels);
+  expect(rebaseAppearanceDraft(saved, saved, draft).labels).toBe(labels);
+});
+
+// @covers AC-PLATFORM-RESOURCES-003.5, AC-PLATFORM-RESOURCES-003.6
+it("migrates legacy Compact and saves indicator, rings and details trigger", () => {
+  const legacyUser = {
+    ...defaultState.userSettings,
+    systemMetricsDisplay: { showInTopbar: true, simplified: true },
+  };
+  const legacy = createAppearanceSavedState("dark", "flat", true, legacyUser);
+  expect(legacy).toMatchObject({
+    indicator: "icons",
+    rings: false,
+    values: true,
+    sessionDetailsTrigger: "click",
+  });
+  const draft = {
+    ...legacy,
+    indicator: "none" as const,
+    rings: true,
+    sessionDetailsTrigger: "hover" as const,
+    collectAllSessions: false,
+  };
+  expect(buildAppearanceUserSettingsPatch(draft, legacy)).toEqual({
+    system_metrics_display: {
+      indicator: "none",
+      rings: true,
+      session_details_trigger: "hover",
+      collect_all_sessions: false,
+    },
+  });
+  const next = { ...legacy, appStatusBarEnabled: true };
+  expect(rebaseAppearanceDraft(draft, legacy, next)).toEqual({
+    ...draft,
+    appStatusBarEnabled: true,
+  });
+  expect(appearanceRevision(draft)).not.toBe(appearanceRevision(legacy));
+});
+
+// @covers AC-PLATFORM-RESOURCES-003.5
+it("saves the values preference independently and rebases it", () => {
+  const saved = createAppearanceSavedState("dark", "flat", true, defaultState.userSettings);
+  expect(saved.values).toBe(true);
+  const draft = { ...saved, indicator: "none" as const, rings: true, values: false };
+  expect(buildAppearanceUserSettingsPatch(draft, saved)).toEqual({
+    system_metrics_display: { indicator: "none", values: false },
+  });
+  expect(appearanceRevision(draft)).not.toBe(appearanceRevision(saved));
+  const remote = { ...saved, appStatusBarEnabled: true };
+  expect(rebaseAppearanceDraft(draft, saved, remote)).toEqual({
+    ...draft,
+    appStatusBarEnabled: true,
+  });
+});

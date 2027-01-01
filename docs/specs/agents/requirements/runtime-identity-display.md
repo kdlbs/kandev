@@ -8,6 +8,8 @@ owners:
 
 # Agent runtime identity display requirements
 
+> [Agent readiness overview](agent-readiness-overview.md) proposes replacing the presentation part of AC-AGENTS-RUNTIME-IDENTITY-001.7. The current text applies until that requirement is active.
+
 ## Overview
 
 Users scan the Agents page to find a profile or act on an agent. A single

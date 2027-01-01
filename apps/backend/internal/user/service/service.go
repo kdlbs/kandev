@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/logger"
@@ -68,6 +70,7 @@ type UpdateUserSettingsRequest struct {
 	KanbanViewMode                    *string
 	StartupPage                       *string
 	WorkflowFilterID                  *string
+	WorkflowFilterIDs                 *[]string
 	RepositoryIDs                     *[]string
 	TasksListSort                     *string
 	TasksListGroup                    *string
@@ -79,11 +82,14 @@ type UpdateUserSettingsRequest struct {
 	EscapeCancelsAgent                *bool
 	ChatSubmitKey                     *string
 	ReviewAutoMarkOnScroll            *bool
+	ChangesPanelShowIgnored           *bool
+	FilesPanelShowIgnored             *bool
 	ConfirmTaskArchive                *bool
 	PreventAutoStartAgentOnOpen       *bool
 	UnreadDivider                     *bool
 	UnreadTaskDot                     *bool
 	UnreadTaskDotHideDelaySeconds     *int
+	ShowMediumPriorityIcon            *bool
 	AgentGeneratedTaskTitles          *bool
 	PromptSuggestions                 *bool
 	AutoFocusNewTasks                 *bool
@@ -101,6 +107,7 @@ type UpdateUserSettingsRequest struct {
 	LspAutoInstallLanguages           *[]string
 	LspServerConfigs                  *map[string]map[string]interface{}
 	MarkdownPreviewByDefault          *bool
+	MarkdownPreviewWidth              *string
 	LspStatusLocation                 *string
 	SavedLayouts                      *[]models.SavedLayout
 	SidebarViews                      *[]models.SidebarView
@@ -147,8 +154,15 @@ type UpdateUserSettingsRequest struct {
 }
 
 type SystemMetricsDisplaySettingsPatch struct {
-	ShowInTopbar *bool
-	Simplified   *bool
+	ShowInTopbar          *bool
+	Simplified            *bool
+	SessionVisibility     *string
+	Labels                *models.SystemMetricsLabels
+	Indicator             *string
+	Rings                 *bool
+	Values                *bool
+	SessionDetailsTrigger *string
+	CollectAllSessions    *bool
 }
 
 // NewService builds the user settings service with its repository, event bus,
@@ -476,6 +490,9 @@ func taskCreateLastUsedPatchEmpty(patch models.TaskCreateLastUsed) bool {
 
 // applyBasicSettings copies simple (non-validated) fields from req to settings.
 func applyBasicSettings(settings *models.UserSettings, req *UpdateUserSettingsRequest) error {
+	if req.MarkdownPreviewWidth != nil {
+		settings.MarkdownPreviewWidth = models.NormalizeMarkdownPreviewWidth(*req.MarkdownPreviewWidth)
+	}
 	if req.MarkdownPreviewByDefault != nil {
 		settings.MarkdownPreviewByDefault = *req.MarkdownPreviewByDefault
 	}
@@ -519,7 +536,9 @@ func applyBasicSettings(settings *models.UserSettings, req *UpdateUserSettingsRe
 	if err := applyAgentTabCloseBehavior(settings, req.AgentTabCloseBehavior); err != nil {
 		return err
 	}
-	applySystemMetricsDisplay(settings, req.SystemMetricsDisplay)
+	if err := applySystemMetricsDisplay(settings, req.SystemMetricsDisplay); err != nil {
+		return err
+	}
 	if req.AppStatusBarEnabled != nil {
 		settings.AppStatusBarEnabled = *req.AppStatusBarEnabled
 	}
@@ -544,6 +563,7 @@ func applyBasicSettings(settings *models.UserSettings, req *UpdateUserSettingsRe
 // applyWorkspaceAndTaskListPreferences copies workspace, board, and task-list
 // fields from the patch, validating the hidden-step map and list sort/group.
 func applyWorkspaceAndTaskListPreferences(settings *models.UserSettings, req *UpdateUserSettingsRequest) error {
+	workspaceChanged := req.WorkspaceID != nil && settings.WorkspaceID != "" && *req.WorkspaceID != settings.WorkspaceID
 	if req.WorkspaceID != nil {
 		settings.WorkspaceID = *req.WorkspaceID
 	}
@@ -553,8 +573,8 @@ func applyWorkspaceAndTaskListPreferences(settings *models.UserSettings, req *Up
 	if err := applyStartupPage(settings, req.StartupPage); err != nil {
 		return err
 	}
-	if req.WorkflowFilterID != nil {
-		settings.WorkflowFilterID = *req.WorkflowFilterID
+	if err := applyWorkflowFilter(settings, req, workspaceChanged); err != nil {
+		return err
 	}
 	if req.RepositoryIDs != nil {
 		settings.RepositoryIDs = *req.RepositoryIDs
@@ -708,6 +728,80 @@ func normalizeWorkflowIDsWithAutoHideEmptySteps(workflowIDs []string) ([]string,
 	return normalized, nil
 }
 
+const (
+	maxWorkflowFilterIDs     = 500
+	maxWorkflowFilterIDBytes = 128
+)
+
+// applyWorkflowFilter keeps the workflow selection and the legacy single
+// workflow value consistent after every write. Precedence: an explicit
+// selection, then a workspace change (clears), then a changed legacy value.
+func applyWorkflowFilter(settings *models.UserSettings, req *UpdateUserSettingsRequest, workspaceChanged bool) error {
+	switch {
+	case req.WorkflowFilterIDs != nil:
+		ids, err := normalizeIDSet("workflow_filter_ids", *req.WorkflowFilterIDs)
+		if err != nil {
+			return err
+		}
+		setWorkflowFilter(settings, ids)
+	case workspaceChanged:
+		setWorkflowFilter(settings, nil)
+	case req.WorkflowFilterID != nil && *req.WorkflowFilterID != settings.WorkflowFilterID:
+		ids, err := normalizeIDSet("workflow_filter_id", []string{*req.WorkflowFilterID})
+		if err != nil {
+			return err
+		}
+		setWorkflowFilter(settings, ids)
+	}
+	return nil
+}
+
+func setWorkflowFilter(settings *models.UserSettings, ids []string) {
+	if ids == nil {
+		ids = []string{}
+	}
+	settings.WorkflowFilterIDs = ids
+	settings.WorkflowFilterID = ""
+	if len(ids) == 1 {
+		settings.WorkflowFilterID = ids[0]
+	}
+}
+
+// normalizeIDSet trims, drops empties, dedupes and sorts, then applies the
+// count and per-ID size limits to the normalized set.
+func normalizeIDSet(field string, ids []string) ([]string, error) {
+	seen := make(map[string]struct{}, len(ids))
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	if len(out) > maxWorkflowFilterIDs {
+		return nil, fmt.Errorf("%s: max %d ids allowed", field, maxWorkflowFilterIDs)
+	}
+	for _, id := range out {
+		if len(id) > maxWorkflowFilterIDBytes {
+			return nil, fmt.Errorf("%s: id exceeds %d bytes", field, maxWorkflowFilterIDBytes)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+func nonNilStrings(v []string) []string {
+	if v == nil {
+		return []string{}
+	}
+	return v
+}
+
 // validateKanbanHiddenStepIDs bounds the per-workflow hidden-step-id map so a
 // single settings write cannot grow the users.settings JSON blob unboundedly
 // on the shared single-writer SQLite connection.
@@ -779,6 +873,12 @@ func applyTaskActionPreferences(settings *models.UserSettings, req *UpdateUserSe
 	if req.ReviewAutoMarkOnScroll != nil {
 		settings.ReviewAutoMarkOnScroll = *req.ReviewAutoMarkOnScroll
 	}
+	if req.ChangesPanelShowIgnored != nil {
+		settings.ChangesPanelShowIgnored = *req.ChangesPanelShowIgnored
+	}
+	if req.FilesPanelShowIgnored != nil {
+		settings.FilesPanelShowIgnored = *req.FilesPanelShowIgnored
+	}
 	if req.ConfirmTaskArchive != nil {
 		settings.ConfirmTaskArchive = *req.ConfirmTaskArchive
 	}
@@ -790,6 +890,9 @@ func applyTaskActionPreferences(settings *models.UserSettings, req *UpdateUserSe
 	}
 	if req.UnreadTaskDot != nil {
 		settings.UnreadTaskDot = *req.UnreadTaskDot
+	}
+	if req.ShowMediumPriorityIcon != nil {
+		settings.ShowMediumPriorityIcon = *req.ShowMediumPriorityIcon
 	}
 	if req.AgentGeneratedTaskTitles != nil {
 		settings.AgentGeneratedTaskTitles = *req.AgentGeneratedTaskTitles
@@ -857,9 +960,40 @@ func applyKeyboardShortcuts(settings *models.UserSettings, value *map[string]int
 }
 
 // applySystemMetricsDisplay applies the topbar metrics display patch.
-func applySystemMetricsDisplay(settings *models.UserSettings, value *SystemMetricsDisplaySettingsPatch) {
+func applySystemMetricsDisplay(settings *models.UserSettings, value *SystemMetricsDisplaySettingsPatch) error {
 	if value == nil {
-		return
+		return nil
+	}
+	if value.Labels != nil {
+		labels, err := normalizeSystemMetricsLabels(*value.Labels)
+		if err != nil {
+			return err
+		}
+		settings.SystemMetricsDisplay.Labels = &labels
+	}
+	if err := applySystemMetricsSessionVisibility(&settings.SystemMetricsDisplay, value.SessionVisibility); err != nil {
+		return err
+	}
+	if err := applySystemMetricsIndicator(&settings.SystemMetricsDisplay, value.Indicator); err != nil {
+		return err
+	}
+	if value.Rings != nil {
+		rings := *value.Rings
+		settings.SystemMetricsDisplay.Rings = &rings
+	}
+	if value.Values != nil {
+		values := *value.Values
+		settings.SystemMetricsDisplay.Values = &values
+	}
+	if err := applySystemMetricsDetailsTrigger(&settings.SystemMetricsDisplay, value.SessionDetailsTrigger); err != nil {
+		return err
+	}
+	if value.Indicator != nil || value.Rings != nil || value.Values != nil {
+		migrateSystemMetricsDisplay(&settings.SystemMetricsDisplay)
+	}
+	if value.CollectAllSessions != nil {
+		collectAll := *value.CollectAllSessions
+		settings.SystemMetricsDisplay.CollectAllSessions = &collectAll
 	}
 	if value.ShowInTopbar != nil {
 		settings.SystemMetricsDisplay.ShowInTopbar = *value.ShowInTopbar
@@ -867,6 +1001,73 @@ func applySystemMetricsDisplay(settings *models.UserSettings, value *SystemMetri
 	if value.Simplified != nil {
 		settings.SystemMetricsDisplay.Simplified = *value.Simplified
 	}
+	return nil
+}
+
+func applySystemMetricsSessionVisibility(display *models.SystemMetricsDisplaySettings, value *string) error {
+	if value == nil {
+		return nil
+	}
+	switch *value {
+	case models.SessionVisibilityActive, models.SessionVisibilityAlways, models.SessionVisibilityOff:
+		display.SessionVisibility = *value
+		return nil
+	default:
+		return fmt.Errorf("%w: session_visibility must be 'active', 'always' or 'off'", ErrValidation)
+	}
+}
+
+func applySystemMetricsIndicator(display *models.SystemMetricsDisplaySettings, value *string) error {
+	if value == nil {
+		return nil
+	}
+	switch *value {
+	case models.SystemMetricsIndicatorLabels, models.SystemMetricsIndicatorIcons, models.SystemMetricsIndicatorNone:
+		display.Indicator = *value
+		return nil
+	default:
+		return fmt.Errorf("%w: indicator must be 'labels', 'icons' or 'none'", ErrValidation)
+	}
+}
+
+func applySystemMetricsDetailsTrigger(display *models.SystemMetricsDisplaySettings, value *string) error {
+	if value == nil {
+		return nil
+	}
+	switch *value {
+	case models.SessionDetailsTriggerClick, models.SessionDetailsTriggerHover:
+		display.SessionDetailsTrigger = *value
+		return nil
+	default:
+		return fmt.Errorf("%w: session_details_trigger must be 'click' or 'hover'", ErrValidation)
+	}
+}
+
+func migrateSystemMetricsDisplay(display *models.SystemMetricsDisplaySettings) {
+	if display.Indicator == "" {
+		display.Indicator = display.EffectiveIndicator()
+	}
+	if display.Rings == nil {
+		rings := !display.Simplified
+		display.Rings = &rings
+	}
+	if display.Values == nil {
+		values := display.EffectiveValues()
+		display.Values = &values
+	}
+	display.Simplified = false
+}
+
+func normalizeSystemMetricsLabels(labels models.SystemMetricsLabels) (models.SystemMetricsLabels, error) {
+	for _, label := range []*string{&labels.CPU, &labels.Memory, &labels.Disk} {
+		*label = strings.TrimSpace(*label)
+		if utf8.RuneCountInString(*label) > models.SystemMetricsLabelMaxLength ||
+			strings.ContainsFunc(*label, unicode.IsControl) {
+			return labels, fmt.Errorf("%w: metric labels must be at most %d characters without control characters",
+				ErrValidation, models.SystemMetricsLabelMaxLength)
+		}
+	}
+	return labels, nil
 }
 
 // applyTerminalFontPreferences applies the terminal font family and validates
@@ -1290,6 +1491,7 @@ func (s *Service) publishUserSettingsEvent(ctx context.Context, settings *models
 		"kanban_view_mode":                         settings.KanbanViewMode,
 		"startup_page":                             models.NormalizeStartupPage(settings.StartupPage),
 		"workflow_filter_id":                       settings.WorkflowFilterID,
+		"workflow_filter_ids":                      nonNilStrings(settings.WorkflowFilterIDs),
 		"repository_ids":                           settings.RepositoryIDs,
 		"tasks_list_sort":                          settings.TasksListSort,
 		"tasks_list_group":                         settings.TasksListGroup,
@@ -1301,10 +1503,13 @@ func (s *Service) publishUserSettingsEvent(ctx context.Context, settings *models
 		"escape_cancels_agent":                     settings.EscapeCancelsAgent,
 		"chat_submit_key":                          settings.ChatSubmitKey,
 		"review_auto_mark_on_scroll":               settings.ReviewAutoMarkOnScroll,
+		"changes_panel_show_ignored":               settings.ChangesPanelShowIgnored,
+		"files_panel_show_ignored":                 settings.FilesPanelShowIgnored,
 		"confirm_task_archive":                     settings.ConfirmTaskArchive,
 		"prevent_auto_start_agent_on_open":         settings.PreventAutoStartAgentOnOpen,
 		"unread_divider":                           settings.UnreadDivider,
 		"unread_task_dot":                          settings.UnreadTaskDot,
+		"show_medium_priority_icon":                settings.ShowMediumPriorityIcon,
 		"unread_task_dot_hide_delay_seconds":       settings.UnreadTaskDotHideDelaySeconds,
 		"agent_generated_task_titles":              settings.AgentGeneratedTaskTitles,
 		"prompt_suggestions":                       settings.PromptSuggestions,
@@ -1323,6 +1528,7 @@ func (s *Service) publishUserSettingsEvent(ctx context.Context, settings *models
 		"lsp_auto_install_languages":               settings.LspAutoInstallLanguages,
 		"lsp_server_configs":                       settings.LspServerConfigs,
 		"markdown_preview_by_default":              settings.MarkdownPreviewByDefault,
+		"markdown_preview_width":                   models.NormalizeMarkdownPreviewWidth(settings.MarkdownPreviewWidth),
 		"lsp_status_location":                      models.NormalizeLspStatusLocation(settings.LspStatusLocation),
 		"saved_layouts":                            settings.SavedLayouts,
 		"sidebar_views":                            settings.SidebarViews,

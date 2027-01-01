@@ -17,6 +17,16 @@ import (
 )
 
 func (c *Controller) GetAgent(ctx context.Context, id string) (*dto.AgentDTO, error) {
+	return c.getAgent(ctx, id, false)
+}
+
+// GetAgentForSettings includes configuration-authorized runtime state such as
+// account-block holds. General profile catalogs must use GetAgent instead.
+func (c *Controller) GetAgentForSettings(ctx context.Context, id string) (*dto.AgentDTO, error) {
+	return c.getAgent(ctx, id, true)
+}
+
+func (c *Controller) getAgent(ctx context.Context, id string, includeAccountBlock bool) (*dto.AgentDTO, error) {
 	agent, err := c.repo.GetAgent(ctx, id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -29,7 +39,7 @@ func (c *Controller) GetAgent(ctx context.Context, id string) (*dto.AgentDTO, er
 		return nil, err
 	}
 	snapshot := snapshots[agent.ID]
-	result := c.toAgentDTO(agent, filterGlobalProfiles(snapshot.Profiles))
+	result := c.toAgentDTOWithAccountBlock(agent, filterGlobalProfiles(snapshot.Profiles), includeAccountBlock)
 	result.ProfileOrderRevision = snapshot.Revision
 	if err := c.decorateAgentDTO(ctx, &result); err != nil {
 		return nil, err
@@ -41,6 +51,16 @@ func (c *Controller) GetAgent(ctx context.Context, id string) (*dto.AgentDTO, er
 }
 
 func (c *Controller) ListAgents(ctx context.Context) (*dto.ListAgentsResponse, error) {
+	return c.listAgents(ctx, false)
+}
+
+// ListAgentsForSettings includes configuration-authorized runtime state such
+// as account-block holds. General catalogs must use ListAgents instead.
+func (c *Controller) ListAgentsForSettings(ctx context.Context) (*dto.ListAgentsResponse, error) {
+	return c.listAgents(ctx, true)
+}
+
+func (c *Controller) listAgents(ctx context.Context, includeAccountBlock bool) (*dto.ListAgentsResponse, error) {
 	agents, err := c.repo.ListAgents(ctx)
 	if err != nil {
 		return nil, err
@@ -56,7 +76,7 @@ func (c *Controller) ListAgents(ctx context.Context) (*dto.ListAgentsResponse, e
 	payload := make([]dto.AgentDTO, 0, len(agents))
 	for _, agent := range agents {
 		snapshot := snapshots[agent.ID]
-		entry := c.toAgentDTO(agent, filterGlobalProfiles(snapshot.Profiles))
+		entry := c.toAgentDTOWithAccountBlock(agent, filterGlobalProfiles(snapshot.Profiles), includeAccountBlock)
 		entry.ProfileOrderRevision = snapshot.Revision
 		if err := c.decorateAgentDTO(ctx, &entry); err != nil {
 			return nil, err

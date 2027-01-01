@@ -16,7 +16,7 @@ async function openRealUsageTask(
     title,
     seedData.agentProfileId,
     {
-      description: "/e2e:simple-message",
+      description: "Reply briefly /with-usage",
       workflow_id: seedData.workflowId,
       workflow_step_id: seedData.startStepId,
       repository_ids: [seedData.repositoryId],
@@ -27,8 +27,6 @@ async function openRealUsageTask(
   const session = new SessionPage(testPage);
   await testPage.goto(`/t/${task.id}`);
   await session.waitForLoad();
-  await session.waitForChatIdle({ timeout: 30_000 });
-  await session.sendMessage("Reply briefly /with-usage");
   await session.waitForChatIdle({ timeout: 30_000 });
 
   await expect

@@ -64,7 +64,7 @@ func TestDispatchPromptPreservesSubmissionWithoutDispatchCallback(t *testing.T) 
 	manager := &submissionIdentityPromptManager{mockAgentManager: &mockAgentManager{}}
 	exec := newTestExecutor(t, manager, newMockRepository())
 	if _, err := exec.dispatchToAgent(
-		context.Background(), "execution-1", "prompt", nil, false, nil, nil, false, "prompt:message-1",
+		context.Background(), "execution-1", "prompt", nil, false, nil, nil, "prompt:message-1",
 	); err != nil {
 		t.Fatalf("dispatchToAgent: %v", err)
 	}
@@ -77,7 +77,7 @@ func TestDispatchPromptPreservesSubmissionWithDispatchCallback(t *testing.T) {
 	manager := &submissionIdentityPromptManager{mockAgentManager: &mockAgentManager{}}
 	exec := newTestExecutor(t, manager, newMockRepository())
 	if _, err := exec.dispatchToAgent(
-		context.Background(), "execution-1", "prompt", nil, false, nil, func() {}, false, "prompt:message-2",
+		context.Background(), "execution-1", "prompt", nil, false, nil, func() {}, "prompt:message-2",
 	); err != nil {
 		t.Fatalf("dispatchToAgent: %v", err)
 	}
@@ -90,7 +90,7 @@ func TestDispatchPromptRejectsCallbackManagerWithoutSubmissionCapability(t *test
 	manager := &callbackOnlyPromptManager{mockAgentManager: &mockAgentManager{}}
 	exec := newTestExecutor(t, manager, newMockRepository())
 	_, err := exec.dispatchToAgent(
-		context.Background(), "execution-1", "prompt", nil, false, nil, func() {}, false, "prompt:message-3",
+		context.Background(), "execution-1", "prompt", nil, false, nil, func() {}, "prompt:message-3",
 	)
 	if !errors.Is(err, ErrPromptDispatchCallbackUnsupported) {
 		t.Fatalf("dispatch error = %v, want missing submission-aware capability", err)

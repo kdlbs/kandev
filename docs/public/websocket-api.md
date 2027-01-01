@@ -160,14 +160,15 @@ Request handlers use the server hub's lifetime context, not the socket's lifetim
 
 Subscription actions are handled by the gateway before the normal dispatcher:
 
-| Action                                                    | Payload                              | Result                                                                                                                                                                                                |
-| --------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `task.subscribe` / `task.unsubscribe`                     | `{"task_id":"..."}`                  | Records or removes task interest. Current ordinary task/workflow lifecycle broadcasters are global, so this subscription is not a filter for `task.updated`.                                          |
-| `session.subscribe` / `session.unsubscribe`               | `{"session_id":"..."}`               | Routes session-scoped traffic. Subscribe also pushes currently available initial session data, such as Git status.                                                                                    |
-| `session.focus` / `session.unfocus`                       | `{"session_id":"..."}`               | Marks an actively viewed session, changes its backend polling tier, and on focus pushes fresh session data. Focused clients receive session-scoped traffic even during a transient subscribe handoff. |
-| `user.subscribe` / `user.unsubscribe`                     | `{}` or `{"user_id":"default-user"}` | Empty uses Kandev's default user. Any other user is rejected with `FORBIDDEN`.                                                                                                                        |
-| `run.subscribe` / `run.unsubscribe`                       | `{"run_id":"..."}`                   | Routes future `run.event.appended` messages for one Office run. No snapshot is replayed.                                                                                                              |
-| `system.metrics.subscribe` / `system.metrics.unsubscribe` | `{}`                                 | Starts/stops delivery of live `system.metrics.updated` snapshots and contributes to metrics collection interest.                                                                                      |
+| Action                                                    | Payload                                     | Result                                                                                                                                                                                                                                                |
+| --------------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `task.subscribe` / `task.unsubscribe`                     | `{"task_id":"..."}`                         | Records or removes task interest. Current ordinary task/workflow lifecycle broadcasters are global, so this subscription is not a filter for `task.updated`.                                                                                          |
+| `session.subscribe` / `session.unsubscribe`               | `{"session_id":"..."}`                      | Routes session-scoped traffic. Subscribe also pushes currently available initial session data, such as Git status.                                                                                                                                    |
+| `session.focus` / `session.unfocus`                       | `{"session_id":"..."}`                      | Marks an actively viewed session, changes its backend polling tier, and on focus pushes fresh session data. Focused clients receive session-scoped traffic even during a transient subscribe handoff.                                                 |
+| `user.subscribe` / `user.unsubscribe`                     | `{}` or `{"user_id":"default-user"}`        | Empty uses Kandev's default user. Any other user is rejected with `FORBIDDEN`.                                                                                                                                                                        |
+| `run.subscribe` / `run.unsubscribe`                       | `{"run_id":"..."}`                          | Routes future `run.event.appended` messages for one Office run. No snapshot is replayed.                                                                                                                                                              |
+| `system.metrics.subscribe` / `system.metrics.unsubscribe` | `{}`                                        | Starts/stops delivery of live `system.metrics.updated` snapshots and contributes to metrics collection interest.                                                                                                                                      |
+| `system.resources.replace`                                | `{generation, session_ids, detail_session_ids, active}` | Replaces this connection's sampling interest with at most 500 sessions. An empty list releases it. `detail_session_ids` is a subset of `session_ids` whose frames include process rows and masked commands. A refused session rejects the whole request. Readings arrive as `system.resources.updated`. |
 
 All ordinary subscriptions are connection-local and are removed on
 disconnect. Ordinary `session.subscribe` and `session.focus` can send an
@@ -266,9 +267,11 @@ The agent tool has additional rules:
 
 If `intent` is omitted, the backend infers it from those fields. That inference exists for first-party compatibility; an external client should send an explicit intent so a later field change does not select a different path.
 
+Use `ad_hoc: true` with `start` or `prepare` to open a separate conversation like **New session**. It keeps your prompt, attachments and selected profile without applying workflow instructions or taking over a step. Omit `session_id`, `workflow_step_id`, `recovery_action` and `auto_start`. Only explicit user activation is supported. A prepared conversation remembers this choice when you send its first message. Existing workflow completion permissions still apply.
+
 For an ordinary `start` on an existing task, `workflow_step_id` is optional. If it is omitted, Kandev uses the task's current workflow step to build the first prompt. A supplied ID selects the step for that start. This fallback does not move the task or run the step's entry actions again.
 
-For `intent: "start_created"`, Kandev trims leading and trailing whitespace from `prompt`. A prompt that is empty after trimming uses the normal empty-prompt fallback. A non-empty trimmed prompt is an explicit launch instruction. Kandev preserves it in the first stored and agent-bound message even when the destination step prompt has no `{{task_prompt}}` placeholder. A step prompt with the placeholder inserts the instruction there; a replacing step prompt runs before the retained instruction. When `skip_message_record` is true, no history message is created, so the caller must store the prompt itself if needed. Task creation and other internal callers can transport the task description in the same field. That input keeps the step template's normal replacement behavior, and the backend never infers its origin from text equality. Legacy queued `start_created` payloads created before this behavior was introduced may still replace an explicit brief with a destination step template; review pending launches before relying on the guarantee. Sending an instruction does not grant read-only or other provider permissions.
+For ordinary task sessions with `intent: "start_created"`, Kandev trims leading and trailing whitespace from `prompt`. A prompt that is empty after trimming uses the normal empty-prompt fallback. A non-empty trimmed prompt is an explicit launch instruction. Kandev preserves it in the first stored and agent-bound message even when the destination step prompt has no `{{task_prompt}}` placeholder. A step prompt with the placeholder inserts the instruction there; a replacing step prompt runs before the retained instruction. When `skip_message_record` is true, no history message is created, so the caller must store the prompt itself if needed. Task creation and other internal callers can transport the task description in the same field. That input keeps the step template's normal replacement behavior, and the backend never infers its origin from text equality. Legacy queued `start_created` payloads created before this behavior was introduced may still replace an explicit brief with a destination step template; review pending launches before relying on the guarantee. Sending an instruction does not grant read-only or other provider permissions.
 
 ```json
 {
@@ -322,12 +325,12 @@ Every task-session response includes immutable `queue_incarnation_id`. Kandev ge
 
 The recovery summary notification is `task_session.recovery_summary_changed`. Its payload uses the same revisioned session recovery summary returned in task-session snapshots. Connection state, history integrity, turn outcome, `send_blocked`, and `safe_action` remain independent. Optional foreground progress fields are:
 
-| Field | Contract |
-| --- | --- |
-| `stage` | One of `checking`, `waking`, `attaching`, `verifying`, or `replaying`. |
-| `reason` | One sanitized blocker value: `provider_asleep`, `provider_missing`, `controller_unavailable`, `provider_timeout`, `provider_auth`, `owner_mismatch`, `missing_submission`, `replay_gap`, `provider_unavailable`, or `recovery_blocked`. |
-| `last_progress_at` | Strict RFC3339 timestamp for the last genuine stage or blocker change. Identical repeated snapshots keep the same time. |
-| `recheck_allowed` | True only when a repeatable inspect-only check is safe. |
+| Field              | Contract                                                                                                                                                                                                                                |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stage`            | One of `checking`, `waking`, `attaching`, `verifying`, or `replaying`.                                                                                                                                                                  |
+| `reason`           | One sanitized blocker value: `provider_asleep`, `provider_missing`, `controller_unavailable`, `provider_timeout`, `provider_auth`, `owner_mismatch`, `missing_submission`, `replay_gap`, `provider_unavailable`, or `recovery_blocked`. |
+| `last_progress_at` | Strict RFC3339 timestamp for the last genuine stage or blocker change. Identical repeated snapshots keep the same time.                                                                                                                 |
+| `recheck_allowed`  | True only when a repeatable inspect-only check is safe.                                                                                                                                                                                 |
 
 Older servers omit the optional progress fields, and those missing fields never authorize a new action. Apply existing generation and revision ordering, refresh the authorized session snapshot after a socket reconnect, and keep `send_blocked` and `safe_action` conservative when progress is absent. The server publishes meaningful transitions rather than repeated polling updates.
 
@@ -417,7 +420,6 @@ does not retry an admitted settings write. The probe page is never task data.
 Compaction also disables automatic network retries. Skipped compaction does not
 acknowledge failed predecessor edits that still have an ordinary successor.
 
-
 Complete plugin groupings use `group: "plugin:<plugin-id>:<grouping-id>"`.
 These always use the server query, even when the browser has complete resident
 task coverage. The server authorizes before saved-preference lookup and provider
@@ -499,6 +501,8 @@ success.
 `message.queue.add` accepts the same optional array. `message.queue.update` also accepts it and treats the array as a replacement: send `[]` after removing every generated reference link so stale metadata is cleared. Queue status and message responses return validated entries under `metadata.entity_references`.
 
 Every browser queue read or mutation requires the exact `task_id`, `session_id`, and `session_incarnation_id` triplet. This applies to `message.queue.get`, `message.queue.add`, `message.queue.append`, `message.queue.cancel`, `message.queue.drain`, `message.queue.update`, `message.queue.remove`, `message.queue.merge`, `message.queue.reorder`, `message.queue.send_now`, `message.queue.auto_run.set`, and `message.queue.auto_merge.set`. The gateway authorizes the task/session pair and the queue layer compares the supplied incarnation before acting. A deleted or replaced session returns the same non-enumerating not-found response as an inaccessible session; the request is not redirected to a new session with the same textual ID and clients must not retry it against a freshly looked-up identity.
+
+`message.queue.send_now` accepts optional `expected_turn_id` for an exact `entry` request. When supplied, it must match the active turn before replacement and again under the cancellation guard. A mismatch returns `turn_changed` and leaves the entry queued, so a delayed request does not stop a successor turn.
 
 Ordinary `message.queue.add` admissions capture Auto-merge from one global value/revision snapshot and resolve its session override. An untouched session inherits the current install-wide value, ON by default. `message.queue.auto_merge.set` accepts required `enabled` and creates a persistent explicit override; later global changes no longer affect that session. Auto-merge includes both adjacent folding and sorted same-sender agent folding. There is no separate sorting action or policy tuple.
 
@@ -1139,12 +1143,8 @@ Current lifecycle code broadcasts `session.turn.started` and `session.turn.compl
 `session.activity_changed` carries `task_id`, `session_id`,
 `foreground_activity`, and `active_subagent_count`. The activity is
 `generating` while the session is `RUNNING` and otherwise clears with the
-coarse lifecycle by default; background-work accounting does not expose a
-separate activity tier. When
-`KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF=true`, a persisted Claude
-Code session may instead expose `background` while its foreground has yielded
-and adapter-attested async subagent, background shell, or Monitor work remains
-active. Other providers remain coarse. The count is always an integer and is
+coarse lifecycle; background-work accounting does not expose a separate
+activity tier or relax prompt admission. The count is always an integer and is
 zero when no adapter-attested subagent is live for that session. Task lifecycle
 notifications expose the same count aggregated across the task's sessions as
 `active_subagent_count`. Count-only changes may emit
@@ -1204,7 +1204,17 @@ session.models_updated
 session.info_updated
 session.todos_updated
 session.prompt_usage
+session.subagent.updated
 ```
+
+`session.subagent.updated` carries `session_id` and one subagent launch in the
+row shape returned by `GET /api/v1/task-sessions/:id/subagents`. `tool_call_id`
+identifies the launch, `turn_id` identifies the turn that started it, and
+optional fields are absent when the provider did not report them. `waiting` is true while the subagent has a permission request that
+the user must answer. Read the list again after a reconnect.
+`GET /api/v1/task-sessions/:id/subagents/:callId/messages` returns the launch
+message as `card` and a page of the subagent's `messages`, with `total`,
+`has_more`, and `cursor`. It accepts `before` and `limit`.
 
 Semantic `session.message.added`, `session.message.updated`, and
 `session.message.deleted` notifications can include `pending_action` with
@@ -1272,3 +1282,13 @@ leases are attached, Kandev rejects the new request.
 The browser shows **Reconnecting** for an uncertain transport loss and retries attachment. A browser-reported `1005` or `1006`, graceful backend restart close `1001`, or backend transport close `4009` does not confirm that the language-server process exited. Close `4006` means the task-host process exited; the editor clears that generation's providers and diagnostics and offers **Retry**. Close `4010` means the task runtime stopped, so the editor ends the lease without reconnecting it. A backend restart releases leases, so the next connection starts a fresh process and repeats project analysis.
 
 Related guides: [Configuration](configuration.md), [Executors](executors.md), [Git Operations](git-operations.md), [Operations](operations.md), [Workflow Import / Export](workflow-import-export.md), and [Workflow Sync](workflow-sync.md).
+
+
+## Session activity compatibility
+
+Session records and `session.activity_changed` payloads include the optional legacy
+`supports_steering` boolean. It remains `false` or omitted after withdrawal of the
+Claude concurrent-input experiments; omitted and false have the same queue-first
+meaning. No client should treat the field as true or expect a steer action.
+Running input queues in submission order and drains once on normal completion,
+including with detached background work.

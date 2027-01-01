@@ -21,6 +21,9 @@ import (
 type processManager interface {
 	CloseAdmission()
 	StopForTeardown(context.Context) error
+	// StartJournalReclamation schedules background space recovery for a
+	// reopened delivery journal. It never blocks publication.
+	StartJournalReclamation()
 	// WorkspaceSourceRoots returns the live, current source-root allowlist a
 	// rescan/rebind may have changed since creation (AC-EXECUTORS-SURVIVAL-
 	// 002.14's "workspace source roots" reconstruction row).
@@ -230,8 +233,9 @@ type CreateRequest struct {
 	McpMode string `json:"mcp_mode,omitempty"`
 
 	// McpProviders limits task-mode review automation tools to attached providers.
-	McpProviders []string            `json:"mcp_providers,omitempty"`
-	McpProfile   *mcpprofile.Context `json:"mcp_profile,omitempty"`
+	McpProviders          []string            `json:"mcp_providers,omitempty"`
+	RichOutputPublication bool                `json:"rich_output_publication,omitempty"`
+	McpProfile            *mcpprofile.Context `json:"mcp_profile,omitempty"`
 
 	// NamespacesMCPToolsByServer enables the per-instance MCP name adapter for
 	// clients that append the injected server name to every tool.
@@ -281,18 +285,20 @@ type CreateRequest struct {
 	// Each WorkspaceTracker reads its entry at startup and uses it as the
 	// first candidate when resolving BaseCommit / Ahead / Behind. Empty
 	// disables the override.
-	BaseBranches              map[string]string                         `json:"base_branches,omitempty"`
-	ComparisonTargets         map[string]models.ComparisonTarget        `json:"comparison_targets,omitempty"`
-	RemoteContributions       map[string]models.RemoteContribution      `json:"remote_contributions,omitempty"`
-	ContributionDestinations  map[string]models.ContributionDestination `json:"contribution_destinations,omitempty"`
-	WorkspaceSourceRoots      []string                                  `json:"workspace_source_roots,omitempty"`
-	WorkspaceExcludedRoots    []string                                  `json:"workspace_excluded_roots,omitempty"`
-	TaskWorkspaceRoot         string                                    `json:"task_workspace_root,omitempty"`
-	DurableJournalPath        string                                    `json:"durable_journal_path,omitempty"`
-	DurableJournalInitialize  *bool                                     `json:"durable_journal_initialize,omitempty"`
-	DeliveryStreamID          string                                    `json:"delivery_stream_id,omitempty"`
-	DeliveryIncarnationID     string                                    `json:"delivery_incarnation_id,omitempty"`
-	DeliveryHarnessGeneration uint64                                    `json:"delivery_harness_generation,omitempty"`
+	BaseBranches             map[string]string                         `json:"base_branches,omitempty"`
+	ComparisonTargets        map[string]models.ComparisonTarget        `json:"comparison_targets,omitempty"`
+	RemoteContributions      map[string]models.RemoteContribution      `json:"remote_contributions,omitempty"`
+	ContributionDestinations map[string]models.ContributionDestination `json:"contribution_destinations,omitempty"`
+	WorkspaceSourceRoots     []string                                  `json:"workspace_source_roots,omitempty"`
+	WorkspaceExcludedRoots   []string                                  `json:"workspace_excluded_roots,omitempty"`
+	TaskWorkspaceRoot        string                                    `json:"task_workspace_root,omitempty"`
+	DurableJournalPath       string                                    `json:"durable_journal_path,omitempty"`
+	DurableJournalInitialize *bool                                     `json:"durable_journal_initialize,omitempty"`
+	DeliveryStreamID         string                                    `json:"delivery_stream_id,omitempty"`
+	// DeliveryJournalSetAsideID authorizes replacing a damaged journal.
+	DeliveryJournalSetAsideID string `json:"delivery_journal_set_aside_id,omitempty"`
+	DeliveryIncarnationID     string `json:"delivery_incarnation_id,omitempty"`
+	DeliveryHarnessGeneration uint64 `json:"delivery_harness_generation,omitempty"`
 
 	// OpenCodePluginRuntime is the resolved OpenCode family/source/version for
 	// this launch. Nil keeps the integration off for non-OpenCode launches.

@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { SessionPage } from "../../pages/session-page";
@@ -60,7 +61,7 @@ test.describe("Mobile sidebar automatic task colors", () => {
     await testPage.goto(`/t/${navTask.task_id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     await expect(sheet.getByTestId("sidebar-filter-bar")).toBeVisible();
 
@@ -125,7 +126,7 @@ test.describe("Mobile sidebar automatic task colors", () => {
 
     await testPage.reload();
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
     const reloadedSheet = testPage.getByRole("dialog", { name: "Tasks" });
     await expect(reloadedSheet.getByTestId("sidebar-filter-bar")).toBeVisible();
     await expect(
@@ -177,7 +178,7 @@ test.describe("Mobile sidebar automatic task colors", () => {
     await testPage.goto(`/t/${navTask.task_id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     const row = sheet.locator(`[data-task-row-id="${task.task_id}"]`);
     const marker = row.getByTestId("task-item-color-marker");
@@ -274,6 +275,8 @@ test.describe("Mobile sidebar automatic task colors", () => {
     await waitForFiniteAnimations(testPage.getByRole("menu").filter({ has: purpleMoveUp }));
     await purpleMoveUp.tap();
     await expect(marker).toHaveAttribute("data-color-token", "purple");
+    // A tap made while this menu is still closing does not open the next one.
+    await expect(testPage.getByRole("menu").filter({ has: purpleMoveUp })).toHaveCount(0);
 
     await secondMore.tap();
     const moveUp = testPage.getByTestId(`automatic-color-rule-more-${ruleId}-green-move-up`);
@@ -288,7 +291,7 @@ test.describe("Mobile sidebar automatic task colors", () => {
 
     await testPage.reload();
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const reloadedRow = testPage
       .getByRole("dialog", { name: "Tasks" })
       .locator(`[data-task-row-id="${task.task_id}"]`);

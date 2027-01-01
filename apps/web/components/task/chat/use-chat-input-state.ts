@@ -156,11 +156,12 @@ type SubmitDraftArgs = {
   hasContextComments: boolean;
   inputRef: RefObject<TipTapInputHandle | null>;
   onSubmit: UseChatInputStateProps["onSubmit"];
+  sendNow: boolean;
   clearArgs: Omit<ClearSubmittedInputArgs, "submittedText" | "submittedAttachments">;
 };
 
 type DraftChatSubmitPayload = Required<
-  Omit<ChatSubmitPayload, "planCommentRefs" | "previewFeedbackRefs" | "clientMessageId">
+  Omit<ChatSubmitPayload, "planCommentRefs" | "previewFeedbackRefs" | "clientMessageId" | "sendNow">
 >;
 
 function buildChatSubmitPayload(payload: DraftChatSubmitPayload): ChatSubmitPayload {
@@ -190,16 +191,15 @@ function submitDraft(args: SubmitDraftArgs) {
   const inlineMentions = args.inputRef.current?.getMentions() ?? [];
   const inlineTaskMentions = args.inputRef.current?.getTaskMentions() ?? [];
   const entityReferences = args.inputRef.current?.getEntityReferences() ?? [];
-  const result = args.onSubmit(
-    buildChatSubmitPayload({
-      message: trimmed,
-      reviewComments: allComments,
-      attachments: messageAttachments,
-      inlineMentions,
-      inlineTaskMentions,
-      entityReferences,
-    }),
-  );
+  const payload = buildChatSubmitPayload({
+    message: trimmed,
+    reviewComments: allComments,
+    attachments: messageAttachments,
+    inlineMentions,
+    inlineTaskMentions,
+    entityReferences,
+  });
+  const result = args.onSubmit(args.sendNow ? { ...payload, sendNow: true } : payload);
   handleSubmitResult(result, () =>
     clearSubmittedInput({
       ...args.clearArgs,
@@ -538,7 +538,7 @@ export function useChatInputState({
   );
 
   const handleSubmit = useCallback(
-    (resetHeight: () => void) => {
+    (resetHeight: () => void, sendNow = false) => {
       const visit = getDraftVisit();
       if (!visit) return;
       submitDraft({
@@ -550,6 +550,7 @@ export function useChatInputState({
         hasContextComments,
         inputRef,
         onSubmit,
+        sendNow,
         clearArgs: {
           isCurrentVisit: () => getDraftVisit() === visit,
           valueRef,

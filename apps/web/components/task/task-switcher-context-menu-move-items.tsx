@@ -1,7 +1,9 @@
 "use client";
 
 import { TaskMoveContextMenuItems } from "@/components/task/task-move-context-menu-items";
+import type { TaskMoveStep } from "./task-move-context-menu";
 import type { TaskContextMenuItemsProps } from "./task-switcher-context-menu";
+import type { StepDef } from "./task-switcher-types";
 import { useWorkflowStepProgress } from "@/hooks/domains/kanban/use-workflow-step-progress";
 
 export function TaskMoveItems({
@@ -70,7 +72,11 @@ export function TaskMoveItems({
       currentWorkflowId={workflowId}
       currentStepId={actingOnSelection ? undefined : task.workflowStepId}
       workflows={workflows ?? []}
-      stepsByWorkflowId={stepsByWorkflowId ?? (steps ? { [workflowId]: steps } : {})}
+      stepsByWorkflowId={singleTaskSteps(
+        actingIds,
+        workflowId,
+        stepsByWorkflowId ?? (steps ? { [workflowId]: steps } : {}),
+      )}
       disabled={isDeleting || task.isArchived}
       showSeparator={false}
       onMoveToStep={moveToStep}
@@ -101,6 +107,27 @@ export function TaskMoveItems({
       }
     />
   );
+}
+
+/**
+ * Adds the task and workflow to the current workflow's steps so their move
+ * options can preview the move. A bulk move has no single task to preview.
+ */
+function singleTaskSteps(
+  actingIds: string[],
+  workflowId: string,
+  stepsByWorkflowId: Record<string, StepDef[]>,
+): Record<string, TaskMoveStep[]> {
+  const steps = stepsByWorkflowId[workflowId];
+  if (actingIds.length !== 1 || !steps) return stepsByWorkflowId;
+  return {
+    ...stepsByWorkflowId,
+    [workflowId]: steps.map((step) => ({
+      ...step,
+      task_id: actingIds[0],
+      workflow_id: workflowId,
+    })),
+  };
 }
 
 /** Workflow and workspace changes apply to one task, never to a selection. */

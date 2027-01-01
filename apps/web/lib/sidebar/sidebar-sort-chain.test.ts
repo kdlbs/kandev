@@ -75,6 +75,67 @@ describe("sidebar sort chain normalization", () => {
   });
 });
 
+describe("sidebar priority rule", () => {
+  const ranked = [
+    task({ id: "low", priority: "low" }),
+    task({ id: "unranked" }),
+    task({ id: "critical", priority: "critical" }),
+    task({ id: "medium-b", priority: "medium" }),
+    task({ id: "high", priority: "high" }),
+    task({ id: "medium-a", priority: "medium" }),
+  ];
+
+  it("keeps the rule once at its position in the chain", () => {
+    const normalized = normalizeSidebarSort({
+      key: "running",
+      direction: "desc",
+      thenBy: [
+        { key: "priority", direction: "desc" },
+        { key: "priority", direction: "asc" },
+        { key: "title", direction: "asc" },
+      ],
+    });
+
+    expect(normalized.sort).toEqual({
+      key: "running",
+      direction: "desc",
+      thenBy: [
+        { key: "priority", direction: "desc" },
+        { key: "title", direction: "asc" },
+      ],
+    });
+    expect(normalized.droppedRuleCount).toBe(1);
+  });
+
+  it.each([
+    ["desc", ["critical", "high", "medium-a", "medium-b", "low", "unranked"]],
+    ["asc", ["unranked", "low", "medium-a", "medium-b", "high", "critical"]],
+  ] as const)("ranks %s and leaves ties to the next rule", (direction, expected) => {
+    expect(
+      applySort(ranked, {
+        key: "priority",
+        direction,
+        thenBy: [{ key: "title", direction: "asc" }],
+      }).map(({ id }) => id),
+    ).toEqual(expected);
+  });
+
+  it("compares each task's own priority without promoting its parent", () => {
+    const parent = task({ id: "parent", priority: "low" });
+    const child = task({ id: "child", parentTaskId: "parent", priority: "critical" });
+    const peer = task({ id: "peer", priority: "high" });
+
+    expect(
+      applySort(
+        [parent, peer],
+        { key: "priority", direction: "desc" },
+        [],
+        new Map([["parent", [child]]]),
+      ).map(({ id }) => id),
+    ).toEqual(["peer", "parent"]);
+  });
+});
+
 describe("sidebar sort chain evaluation", () => {
   it("compares each rule in order and aggregates strict running before activity", () => {
     const tasks = [

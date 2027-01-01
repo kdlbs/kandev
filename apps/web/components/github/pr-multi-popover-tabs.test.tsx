@@ -149,7 +149,7 @@ describe("MultiPRCIPopover tabs", () => {
     expect(tab.getAttribute("aria-label")).toContain("Conflicts");
   });
 
-  it("wraps tabs and exposes the full repo and PR number when the label truncates", () => {
+  it("wraps number-only tabs that keep the full repo and PR number accessible", () => {
     const repo = "a-very-long-github-repository-name-that-needs-truncation";
     renderMulti([
       makePR({ id: "long", owner: "long-owner", repo, pr_number: 55 }),
@@ -160,24 +160,15 @@ describe("MultiPRCIPopover tabs", () => {
     const tab = screen.getByTestId(
       "pr-popover-tab-long-owner-a-very-long-github-repository-name-that-needs-truncation-55",
     );
-    const repoLabel = Array.from(tab.querySelectorAll("span")).find(
-      (element) => element.textContent === repo,
-    );
-    const numberLabel = Array.from(tab.querySelectorAll("span")).find(
-      (element) => element.textContent === "#55",
-    );
-
     expect(tablist.className).toContain("flex-wrap");
     expect(tablist.className).toContain("overflow-x-hidden");
     expect(tablist.className).toContain("overflow-y-auto");
     expect(tablist.className).toContain("max-h-24");
-    expect(tablist.className).toContain("max-md:h-[min(8rem,20dvh)]");
+    expect(tablist.className).toContain("max-md:h-[min(3.5rem,20dvh)]");
     expect(tablist.className).not.toContain("overflow-x-auto");
     expect(tab.getAttribute("title")).toBe(`long-owner/${repo} #55`);
     expect(tab.getAttribute("aria-label")).toContain(`long-owner/${repo} #55`);
-    expect(repoLabel?.className).toContain("max-w-[11rem]");
-    expect(repoLabel?.className).toContain("truncate");
-    expect(numberLabel?.className).toContain("shrink-0");
+    expect(tab.textContent).toBe("#55");
   });
 });
 
@@ -187,7 +178,7 @@ describe("MultiPRCIPopover unlink", () => {
   });
   afterEach(cleanup);
 
-  it("unlinks the selected PR from the header and restores focus on collapse", async () => {
+  it("unlinks the selected PR from the actions menu and restores focus on collapse", async () => {
     const onCollapseFocus = vi.fn();
     function RemovablePopover() {
       const [prs, setPrs] = useState([
@@ -208,20 +199,14 @@ describe("MultiPRCIPopover unlink", () => {
     renderMultiMount(<RemovablePopover />);
 
     fireEvent.click(screen.getByTestId("pr-popover-tab-o-r-1"));
-    const removeButton = screen.getByRole("button", { name: REMOVE_FIRST_PR_LABEL });
-    expect(removeButton.closest('[data-testid="pr-popover-header"]')).not.toBeNull();
-    expect(removeButton.className).toContain("h-7 w-7");
-    expect(removeButton.className).toContain("[@media(pointer:coarse)]:min-h-12");
-    expect(removeButton.className).toContain("[@media(pointer:coarse)]:min-w-12");
-    expect(removeButton.className).toContain("[@media(max-width:767px)]:min-h-12");
-    expect(removeButton.className).toContain("[@media(max-width:767px)]:min-w-12");
+    expect(screen.queryByRole("menuitem")).toBeNull();
     expect(screen.getByRole("link", { name: "Open PR" })).not.toBeNull();
+    openActions();
+    const removeButton = screen.getByRole("menuitem", { name: REMOVE_FIRST_PR_LABEL });
     fireEvent.click(removeButton);
 
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: REMOVE_FIRST_PR_LABEL })).toBeNull(),
-    );
-    expect(screen.getByRole("tab", { name: /o\/r #2/ }).textContent).toBe("r#2");
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /o\/r #1/ })).toBeNull());
+    expect(screen.getByRole("tab", { name: /o\/r #2/ }).textContent).toBe("#2");
     expect(onCollapseFocus).toHaveBeenCalledWith(expect.objectContaining({ id: "b" }));
   });
 
@@ -241,14 +226,15 @@ describe("MultiPRCIPopover unlink", () => {
     );
 
     fireEvent.click(screen.getByTestId("pr-popover-tab-o-r-1"));
+    openActions();
     fireEvent.click(screen.getByTestId("pr-popover-remove-o-r-1"));
-    const firstButton = screen.getByTestId("pr-popover-remove-o-r-1") as HTMLButtonElement;
-    await waitFor(() => expect(firstButton.disabled).toBe(true));
-    expect(firstButton.querySelector("svg")?.classList.contains("animate-spin")).toBe(true);
+    const trigger = screen.getByTestId("pr-popover-menu");
+    await waitFor(() => expect(trigger.querySelector("svg.animate-spin")).not.toBeNull());
 
     fireEvent.click(screen.getByTestId("pr-popover-tab-o-r-2"));
-    const secondButton = screen.getByTestId("pr-popover-remove-o-r-2") as HTMLButtonElement;
-    expect(secondButton.disabled).toBe(true);
+    openActions();
+    const secondItem = screen.getByTestId("pr-popover-remove-o-r-2");
+    expect(secondItem.getAttribute("aria-disabled")).toBe("true");
 
     finishRemoval?.();
     await waitFor(() =>
@@ -273,6 +259,7 @@ describe("MultiPRCIPopover unlink", () => {
       onRemovePR,
     );
 
+    openActions();
     fireEvent.click(screen.getByTestId("pr-popover-remove-o-r-1"));
     fireEvent.click(screen.getByTestId("pr-popover-tab-o-r-3"));
     finishRemoval?.();
@@ -294,15 +281,17 @@ describe("MultiPRCIPopover unlink recovery", () => {
     const onRemovePR = vi.fn().mockRejectedValue(new Error(BACKEND_UNAVAILABLE));
     renderMulti([makePR({ id: "a", pr_number: 1 }), makePR({ id: "b", pr_number: 2 })], onRemovePR);
 
-    fireEvent.click(screen.getByRole("button", { name: REMOVE_FIRST_PR_LABEL }));
+    openActions();
+    fireEvent.click(screen.getByRole("menuitem", { name: REMOVE_FIRST_PR_LABEL }));
     await waitFor(() =>
       expect(screen.getByTestId("toast-message").textContent).toContain(BACKEND_UNAVAILABLE),
     );
-    expect(screen.getByRole("button", { name: REMOVE_FIRST_PR_LABEL })).not.toBeNull();
+    expect(screen.getByRole("tab", { name: /o\/r #1/ })).not.toBeNull();
     expect(onRemovePR).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }));
 
     onRemovePR.mockResolvedValueOnce(undefined);
-    fireEvent.click(screen.getByRole("button", { name: REMOVE_FIRST_PR_LABEL }));
+    openActions();
+    fireEvent.click(screen.getByRole("menuitem", { name: REMOVE_FIRST_PR_LABEL }));
     await waitFor(() => expect(onRemovePR).toHaveBeenCalledTimes(2));
   });
 
@@ -327,7 +316,8 @@ describe("MultiPRCIPopover unlink recovery", () => {
 
     const selectedTab = screen.getByRole("tab", { name: /o\/r #2/ });
     expect(selectedTab.getAttribute(ARIA_SELECTED)).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: REMOVE_SECOND_PR_LABEL }));
+    openActions();
+    fireEvent.click(screen.getByRole("menuitem", { name: REMOVE_SECOND_PR_LABEL }));
 
     await waitFor(() => expect(screen.queryByRole("tab", { name: /o\/r #2/ })).toBeNull());
     const nextTab = screen.getByRole("tab", { name: /o\/r #3/ });
@@ -335,6 +325,10 @@ describe("MultiPRCIPopover unlink recovery", () => {
     expect(document.activeElement).toBe(nextTab);
   });
 });
+
+function openActions() {
+  fireEvent.keyDown(screen.getByTestId("pr-popover-menu"), { key: "Enter" });
+}
 
 function renderMultiMount(ui: ReactNode) {
   return render(
@@ -345,3 +339,24 @@ function renderMultiMount(ui: ReactNode) {
     </TooltipProvider>,
   );
 }
+
+describe("MultiPRCIPopover tab context menu", () => {
+  beforeEach(() => {
+    hookMocks.options = null;
+  });
+  afterEach(cleanup);
+
+  it("unlinks the right-clicked PR without selecting it", async () => {
+    const onRemovePR = vi.fn().mockResolvedValue(undefined);
+    renderMulti([makePR({ id: "a", pr_number: 1 }), makePR({ id: "b", pr_number: 2 })], onRemovePR);
+    const selected = screen.getByTestId("pr-popover-tab-o-r-1");
+
+    fireEvent.contextMenu(screen.getByTestId("pr-popover-tab-o-r-2"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: REMOVE_SECOND_PR_LABEL }));
+
+    await waitFor(() =>
+      expect(onRemovePR).toHaveBeenCalledWith(expect.objectContaining({ id: "b" })),
+    );
+    expect(selected.getAttribute(ARIA_SELECTED)).toBe("true");
+  });
+});

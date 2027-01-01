@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -494,6 +495,12 @@ func (s *Service) RecordBackgroundWorkloadObservationWithResult(
 
 		work := s.buildBackgroundWorkloadModel(obs, existing, runContext, taskID, sessionID, workID)
 		run := buildBackgroundRunModel(work, existingRun, obs)
+		if !s.recordCommandFact(ctx, obs, work, run, existingRun) {
+			return obs, false, nil
+		}
+		if existing != nil && run != nil && run.CommandWaitJSON != nil && work.Revision <= existing.Revision {
+			work.Revision = existing.Revision + 1
+		}
 		var expectedRevision *int64
 		if existing != nil {
 			revision := existing.Revision
@@ -652,21 +659,27 @@ func settledWorkloadObservation(work *models.BackgroundWorkload) streams.Workloa
 	return obs
 }
 
-func mergeChunkIntoOutput(currentOutput string, workOffset int64, chunk string, chunkOffset int64) (string, int64, bool) {
+func mergeChunkIntoOutput(
+	currentOutput string,
+	workOffset int64,
+	chunk string,
+	chunkOffset int64,
+) (string, int64, bool, bool) {
 	if chunkOffset <= 0 || workOffset <= 0 {
-		return currentOutput + chunk, workOffset + int64(len(chunk)), false
+		return currentOutput + chunk, max(workOffset, chunkOffset) + int64(len(chunk)), false,
+			chunkOffset > workOffset && chunkOffset > 0
 	}
 	if chunkOffset+int64(len(chunk)) <= workOffset {
-		return currentOutput, workOffset, true
+		return currentOutput, workOffset, true, false
 	}
 	if chunkOffset < workOffset {
 		overlap := workOffset - chunkOffset
 		if int(overlap) < len(chunk) {
 			currentOutput += chunk[overlap:]
 		}
-		return currentOutput, chunkOffset + int64(len(chunk)), false
+		return currentOutput, chunkOffset + int64(len(chunk)), false, false
 	}
-	return currentOutput + chunk, chunkOffset + int64(len(chunk)), false
+	return currentOutput + chunk, chunkOffset + int64(len(chunk)), false, chunkOffset > workOffset
 }
 
 // AppendBackgroundWorkloadOutput appends an incremental output stream chunk to a workload.
@@ -687,7 +700,9 @@ func (s *Service) AppendBackgroundWorkloadOutput(
 		return err
 	}
 
-	newOutput, newOffset, isDuplicate := mergeChunkIntoOutput(work.Output, work.OutputOffset, chunk.Chunk, chunk.Offset)
+	newOutput, newOffset, isDuplicate, hasGap := mergeChunkIntoOutput(
+		work.Output, work.OutputOffset, chunk.Chunk, chunk.Offset,
+	)
 	if isDuplicate {
 		return nil
 	}
@@ -696,10 +711,99 @@ func (s *Service) AppendBackgroundWorkloadOutput(
 	out, trunc := truncateUTF8End(newOutput, maxOutputLength)
 	work.Output = out
 	work.OutputOffset = newOffset
-	if trunc || chunk.Truncated {
+	if trunc || chunk.Truncated || hasGap {
 		work.OutputTruncated = true
 	}
 	work.Revision++
 	work.UpdatedAt = time.Now().UTC()
 	return s.backgroundWork.UpsertBackgroundWorkload(ctx, work)
+}
+
+// MarkBackgroundWorkloadOutputTruncated records a gap when retaining a streamed
+// chunk fails but the workload state itself can still be saved.
+func (s *Service) MarkBackgroundWorkloadOutputTruncated(
+	ctx context.Context,
+	sessionID, workID string,
+) error {
+	if s.backgroundWork == nil {
+		return nil
+	}
+	work, err := s.backgroundWork.GetBackgroundWorkload(ctx, sessionID, workID)
+	if err != nil || work == nil {
+		return err
+	}
+	if work.OutputTruncated {
+		return nil
+	}
+	work.OutputTruncated = true
+	work.Revision++
+	work.UpdatedAt = time.Now().UTC()
+	return s.backgroundWork.UpsertBackgroundWorkload(ctx, work)
+}
+
+// ReconcileReplayShellExits intersects historical terminal evidence with
+// retained jobs. Foreground terminals never enter the background inventory.
+func (s *Service) ReconcileReplayShellExits(ctx context.Context, taskID, sessionID, root string, exits map[string]streams.ReplayShellExit) ([]streams.WorkloadRunObservation, error) {
+	if s.backgroundWork == nil || root == "" || sessionID == "" || len(exits) == 0 {
+		return nil, nil
+	}
+	jobs, err := s.backgroundWork.ListBackgroundWorkloadsBySession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	var changed []streams.WorkloadRunObservation
+	var failures []error
+	prefix := strconv.Quote(root) + ":shell:"
+	for _, job := range jobs {
+		if err := ctx.Err(); err != nil {
+			failures = append(failures, err)
+			break
+		}
+		exit, ok := exits[job.ID]
+		if !ok || !exit.State.IsTerminal() || job.TaskID != taskID || !strings.HasPrefix(job.ID, prefix) {
+			continue
+		}
+		saved, err := s.applyReplayShellExit(ctx, job, exit)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("settle replayed shell %q: %w", job.ID, err))
+			continue
+		}
+		if saved != nil {
+			changed = append(changed, committedWorkloadObservation(saved))
+		}
+	}
+	return changed, errors.Join(failures...)
+}
+
+func (s *Service) applyReplayShellExit(ctx context.Context, job *models.BackgroundWorkload, exit streams.ReplayShellExit) (*models.BackgroundWorkload, error) {
+	sessionID, workID := job.SessionID, job.ID
+	var lastErr error
+	for attempt := 0; attempt < backgroundWorkWriteAttempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if attempt > 0 {
+			var err error
+			job, err = s.backgroundWork.GetBackgroundWorkload(ctx, sessionID, workID)
+			if err != nil {
+				lastErr = err
+				continue
+			}
+		}
+		// Codex ACP terminals have one lifetime per native ID. An explicit run
+		// identity belongs to another execution and cannot be inferred from replay.
+		if job == nil || job.Kind != string(streams.WorkloadKindShell) || job.RunID != "" || streams.RunState(job.State).IsTerminal() {
+			return nil, nil
+		}
+		next := *job
+		now := time.Now().UTC()
+		next.State, next.ExitCode, next.FinishedAt = string(exit.State), exit.ExitCode, &now
+		next.Revision++
+		saved, _, err := s.backgroundWork.CompareAndSwapBackgroundWorkloadAndRun(ctx, &next, nil, &job.Revision)
+		if err == nil {
+			return saved, nil
+		}
+		lastErr = err
+	}
+	return nil, lastErr
 }

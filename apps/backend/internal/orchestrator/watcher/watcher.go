@@ -32,7 +32,9 @@ type TaskEventData struct {
 
 // AgentEventData contains data from agent events
 type AgentEventData struct {
-	RecoveryMode              string                                `json:"-"`
+	RecoveryMode string `json:"-"`
+	// UnownedFailure marks a failure whose history entry must not join the active turn.
+	UnownedFailure            bool                                  `json:"-"`
 	RecoveryAttemptsStarted   int                                   `json:"-"`
 	RecoveryDisposition       string                                `json:"-"`
 	RecoveryPhase             string                                `json:"-"`
@@ -54,8 +56,12 @@ type AgentEventData struct {
 	DeliverySequence          uint64                                `json:"delivery_sequence,omitempty"`
 	DeliverySubmissionID      string                                `json:"delivery_submission_id,omitempty"`
 	DeliveryOutcome           string                                `json:"delivery_outcome,omitempty"`
+	EventTime                 time.Time                             `json:"event_time,omitzero"`
+	BackgroundActivity        string                                `json:"background_activity,omitempty"`
 	NativeAsyncCompletion     bool                                  `json:"native_async_completion,omitempty"`
+	NativeAsyncFailure        bool                                  `json:"native_async_failure,omitempty"`
 	MaintenanceOnlyCompletion bool                                  `json:"maintenance_only_completion,omitempty"`
+	CancelledPromptEnd        bool                                  `json:"cancelled_prompt_end,omitempty"`
 	ScheduledTurnCompletion   bool                                  `json:"scheduled_turn_completion,omitempty"`
 	ScheduledTurnID           string                                `json:"scheduled_turn_id,omitempty"`
 	ScheduledTurnError        string                                `json:"scheduled_turn_error,omitempty"`
@@ -130,9 +136,10 @@ type ACPSessionEventData struct {
 
 // PermissionRequestData contains data from permission_request events
 type PermissionRequestData struct {
-	TaskID        string `json:"task_id"`
-	TaskSessionID string `json:"session_id"`
-	AgentID       string `json:"agent_id"`
+	EventTime     time.Time `json:"event_time"`
+	TaskID        string    `json:"task_id"`
+	TaskSessionID string    `json:"session_id"`
+	AgentID       string    `json:"agent_id"`
 	// OwnerKind is "run" for a run-owned Office execution, which Office
 	// answers; the task permission path ignores it.
 	OwnerKind        string                   `json:"owner_kind,omitempty"`
@@ -141,11 +148,15 @@ type PermissionRequestData struct {
 	RequestID        string                   `json:"request_id"`
 	PendingID        string                   `json:"pending_id"`
 	ToolCallID       string                   `json:"tool_call_id"`
+	ParentToolCallID string                   `json:"parent_tool_call_id,omitempty"`
 	Title            string                   `json:"title"`
 	Options          []map[string]interface{} `json:"options"`
 	// HumanInput marks a provider-native question only a person can answer.
 	// Automatic consumers must leave it pending.
-	HumanInput    bool                   `json:"human_input,omitempty"`
+	HumanInput bool `json:"human_input,omitempty"`
+	// Background marks a request from a background subagent, which must not
+	// open a turn.
+	Background    bool                   `json:"background,omitempty"`
 	ActionType    string                 `json:"action_type"`
 	ActionDetails map[string]interface{} `json:"action_details"`
 	// AutoApprovedOptionID names the option agentctl already selected on the
@@ -185,6 +196,7 @@ type ContextWindowData struct {
 	ContextWindowUsed           int64   `json:"context_window_used"`
 	ContextWindowRemaining      int64   `json:"context_window_remaining"`
 	ContextEfficiency           float64 `json:"context_efficiency"`
+	ContextWindowState          string  `json:"context_window_state,omitempty"`
 	CompactionInferenceDisabled bool    `json:"compaction_inference_disabled,omitempty"`
 	CopilotNativeSessionEvents  bool    `json:"copilot_native_session_events,omitempty"`
 	PluginObservation           bool    `json:"plugin_observation,omitempty"`

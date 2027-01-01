@@ -8,6 +8,18 @@ const TaskPicker = lazy(() =>
   })),
 );
 
+function taskPickerOpener() {
+  const active = document.activeElement;
+  if (
+    active instanceof HTMLElement &&
+    active !== document.body &&
+    !active.closest('[data-testid="mobile-task-context-drawer"]')
+  ) {
+    return active;
+  }
+  return document.querySelector<HTMLElement>('[data-task-context-trigger="true"]');
+}
+
 /** Owns task dialogs above layout changes so rotating a phone preserves drafts. */
 export function ResponsiveTaskPicker({
   workspaceId,
@@ -25,10 +37,7 @@ export function ResponsiveTaskPicker({
   if (entry.open !== open) {
     setEntry({
       open,
-      opener:
-        open && document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : entry.opener,
+      opener: open ? taskPickerOpener() : entry.opener,
     });
   }
   if (!requested && !open) return null;
@@ -40,9 +49,15 @@ export function ResponsiveTaskPicker({
         open={open}
         onOpenChange={setOpen}
         presentation={isMobile ? "drawer" : "sheet"}
+        focusReturnRef={{ current: entry.opener }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           if (entry.opener?.isConnected) entry.opener.focus({ preventScroll: true });
+          else {
+            document
+              .querySelector<HTMLButtonElement>('[data-task-context-trigger="true"]')
+              ?.focus({ preventScroll: true });
+          }
         }}
       />
     </Suspense>

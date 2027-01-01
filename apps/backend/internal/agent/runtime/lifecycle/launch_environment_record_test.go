@@ -88,6 +88,12 @@ func recordLaunch(t *testing.T, m *Manager, req TaskEnvironmentConflictRequest) 
 	m.persistLaunchEnvironmentRecord(ctx, execution, m.newLaunchEnvironmentRecord(ctx, executionID, launch, nil, nil))
 }
 
+// TaskEnvironmentPending is the comparison part of the pending status.
+func (m *Manager) TaskEnvironmentPending(ctx context.Context, sessionID string, req TaskEnvironmentConflictRequest) ([]runtimeenv.KeyChange, bool, error) {
+	result, err := m.TaskEnvironmentPendingStatus(ctx, sessionID, req)
+	return result.Changes, result.Recorded, err
+}
+
 func pendingKeys(t *testing.T, m *Manager, req TaskEnvironmentConflictRequest) map[string]string {
 	t.Helper()
 	changes, recorded, err := m.TaskEnvironmentPending(context.Background(), "session-1", req)

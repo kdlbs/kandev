@@ -5,6 +5,7 @@ requirements:
   - REQ-TASKS-TERMINAL-TARGET-001
   - REQ-TASKS-TERMINAL-TARGET-002
   - REQ-TASKS-TERMINAL-TARGET-003
+  - REQ-TASKS-TERMINAL-TARGET-004
 ---
 
 # Terminal target lifecycle design
@@ -23,6 +24,7 @@ and visible connection state.
 | REQ-TASKS-TERMINAL-TARGET-001 | [Connection outcome](#connection-outcome), [Browser state](#browser-state) |
 | REQ-TASKS-TERMINAL-TARGET-002 | [Plugin executor terminals](#plugin-executor-terminals) |
 | REQ-TASKS-TERMINAL-TARGET-003 | [Remote shell lifecycle](#remote-shell-lifecycle) |
+| REQ-TASKS-TERMINAL-TARGET-004 | [Not-ready outcome](#not-ready-outcome), [Reconnect scheduling](#reconnect-scheduling), [Browser state](#browser-state) |
 
 ## Connection outcome
 
@@ -37,7 +39,8 @@ alone would remain indistinguishable from temporary connection failure to the
 existing browser retry loop. An explicit close reason reuses the existing
 completed-initial-command transport pattern and exposes no shell data.
 
-Other lookup and readiness failures keep their existing 503 and retry behavior.
+A workspace that is not ready has its own [outcome](#not-ready-outcome). Other
+lookup and runtime failures keep their existing 503 and remain retryable.
 Authentication and environment access checks still precede this path. No
 persistence schema, environment identity, or recovery-block policy changes.
 
@@ -49,6 +52,33 @@ the binding before restoring or creating that session's own workspace
 execution and checks the selection again afterwards. Reading the owner does
 not consume a one-shot shell command. The unmanaged remote path uses the
 environment scope described below.
+
+## Not-ready outcome
+
+For an environment terminal WebSocket request, the gateway performs the normal
+origin-checked upgrade and closes with code 1013 (Try Again Later) and reason
+`workspace_not_ready`. It creates no process. Plain HTTP requests keep 503.
+The outcome applies when:
+
+- execution or working-directory resolution returns an error that wraps
+  `lifecycle.ErrSessionWorkspaceNotReady`; or
+- the bounded wait for a remote execution ends before it is ready.
+
+`ErrSandboxPaused`, storage failures, a missing interactive runner, and shell
+start failures keep the 503 handshake. They do not mean that a workspace is
+starting. Agent-mode session terminals also keep their current responses.
+
+The upgrade is necessary for two reasons. A rejected handshake reaches page
+code only as close code 1006, so the page cannot identify the cause. Firefox
+also keeps its own delay per address, path, and port: it starts at 200 to 399 ms,
+grows 1.5 times per failed connection, and stops at 60 seconds. Page timers add
+to that delay and cannot reset it. Firefox clears the record when a connection
+succeeds, so a completed upgrade prevents the delay from accumulating.
+
+`closeUnavailableTerminal` takes the close code as an argument and stays the
+single upgrade-and-close path. For the not-ready outcome it waits at most one
+second for the peer's close frame before it closes the TCP connection. Older
+page bundles treat 1013 as an ordinary retryable close.
 
 ## Plugin executor terminals
 
@@ -185,7 +215,7 @@ restores an instance to carry out terminal operations.
 completed-initial-command, or terminal-runtime-upgrade-required close outcome.
 It passes the close event to the terminal connection state. The browser uses
 the existing ended state for the runtime upgrade outcome. Abnormal closes and
-other normal-close reasons retain exponential backoff.
+all other close outcomes follow [reconnect scheduling](#reconnect-scheduling).
 
 `PassthroughTerminal` tracks the unavailable environment identity separately
 from the connected identity. A confirmed missing destination disables its
@@ -194,8 +224,49 @@ when cached workspace readiness says ready. A different environment starts
 with ordinary connection behavior. Existing socket-identity guards reject
 late callbacks from a replaced connection.
 
+A `workspace_not_ready` close puts the connection state in a waiting state. In
+that state the shell overlay uses the localized "Starting workspace…" label.
+Because the gateway completes the upgrade first, each not-ready attempt opens a
+socket briefly. While waiting, the pane reports connected only after the socket
+delivers its first message or stays open for `STABLE_CONNECTION_MS`. Workspace
+restoration and ended states keep precedence over the waiting label. An
+abnormal close returns to the ordinary connecting label.
+
 Desktop and phone reuse this state and overlay. Existing panel composition,
 scrolling, keyboard controls, and touch targets are unchanged.
+
+## Reconnect scheduling
+
+`startReconnectLoop` owns all scheduling for shell and agent terminals. Delays
+start at 300 ms, double, and stop at 2 seconds. A connection that stays open for
+`STABLE_CONNECTION_MS` resets the sequence.
+
+The loop has one pending timer or one attempt in progress, never both:
+
+| Event | Loop response |
+| --- | --- |
+| Mount | Schedule the first attempt, also when the page is hidden |
+| Retryable close, page visible | Schedule the next attempt |
+| Retryable close, page hidden | Record that an attempt is due; set no timer |
+| Page hidden while a timer is pending | Cancel the timer; an attempt is due |
+| Page visible, window focus, or readiness event | If waiting and visible, reset the delay sequence and attempt now |
+| Permanent close, unmount, or target change | Stop and remove all listeners |
+
+The first attempt runs in a hidden page so that a script terminal opened in a
+background tab still starts its command. An attempt in progress makes every
+wake event a no-op. An open connection is not affected by page visibility.
+
+The readiness signal is the existing `session.agentctl_ready` event on the main
+WebSocket. Its handler updates `sessionAgentctl`. The terminal selects the ready
+observation (`agentExecutionId` and `updatedAt`) of sessions that
+`environmentIdBySessionId` binds to its environment, and wakes the loop when
+that observation changes. It does so through a stable handle, because a changed
+effect dependency would tear down an open connection. The event is an
+optimization: it can be missed, and it can precede a usable workspace path. The
+scheduled attempts remain the fallback in both cases.
+
+Handshakes that still fail, for example while the backend process is down,
+remain subject to the Firefox delay.
 
 ## Verification and observability
 
@@ -211,6 +282,10 @@ an agentctl test server for remote liveness and stop. The terminal persistence
 E2E uses the default local executor and checks status after park and reload.
 The separate `containers` E2E project can exercise real remote targets through
 its SSH fixture when a container runtime is available.
+
+Fake-timer tests cover the scheduling table. A gateway test asserts the 1013
+close frame and the unchanged plain-HTTP 503. Desktop and phone E2E tests cover
+the waiting label, the hidden pause, and connection on return.
 
 A handled missing-environment WebSocket closes normally instead of emitting
 the repeated execution-not-ready warning and 503 request log. Genuine readiness

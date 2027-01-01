@@ -28,8 +28,8 @@ func TestAntigravityUsage(t *testing.T) {
 	t.Run("native typed usage keeps every supplied field", func(t *testing.T) {
 		a := newAntigravityTestAdapter()
 		resp := &acpsdk.PromptResponse{Usage: &acpsdk.Usage{
-			InputTokens:       1200,
-			OutputTokens:      340,
+			InputTokens:       acpsdk.Ptr(1200),
+			OutputTokens:      acpsdk.Ptr(340),
 			CachedReadTokens:  antigravityIntPtr(800),
 			CachedWriteTokens: antigravityIntPtr(120),
 			ThoughtTokens:     antigravityIntPtr(90),
@@ -65,8 +65,8 @@ func TestAntigravityUsage(t *testing.T) {
 	t.Run("omitted optional fields stay zero", func(t *testing.T) {
 		a := newAntigravityTestAdapter()
 		resp := &acpsdk.PromptResponse{Usage: &acpsdk.Usage{
-			InputTokens:  40,
-			OutputTokens: 2,
+			InputTokens:  acpsdk.Ptr(40),
+			OutputTokens: acpsdk.Ptr(2),
 			TotalTokens:  42,
 		}}
 
@@ -105,7 +105,7 @@ func TestAntigravityUsage(t *testing.T) {
 		}
 
 		resp := &acpsdk.PromptResponse{Usage: &acpsdk.Usage{
-			InputTokens: 1200, OutputTokens: 40, TotalTokens: 1240,
+			InputTokens: acpsdk.Ptr(1200), OutputTokens: acpsdk.Ptr(40), TotalTokens: 1240,
 		}}
 		usage := a.dialect.promptUsage(extractUsage(resp), resp.Meta)
 		if usage == nil || usage.InputTokens != 1200 {

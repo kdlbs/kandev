@@ -90,7 +90,8 @@ func newInstallController(t *testing.T, ag agents.Agent) (*Controller, *captureB
 // deadline expires.
 func waitForStatus(t *testing.T, ctrl *Controller, jobID string, want ...dto.InstallJobStatus) *dto.InstallJobDTO {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	// Install jobs launch real shell scripts, which start slowly on a loaded host.
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		snap, ok := ctrl.GetInstallJob(jobID)
 		if ok {
@@ -527,5 +528,39 @@ func TestInstallActionRespectsPolicyAfterQueue(t *testing.T) {
 	}, nil)
 	if !errors.Is(err, policy.ErrHostDisabled) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestLocalInstallRouting(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	if runtime.GOOS != "windows" {
+		if err := os.WriteFile(filepath.Join(dir, "curl"), []byte("#!/bin/sh\nexit 22\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, ag := range []agents.Agent{agents.NewClaudeACP(), agents.NewAntigravityACP()} {
+		ctrl, _ := newInstallController(t, ag)
+		script, err := ctrl.installScriptForSettings(context.Background(), ag)
+		if err != nil || script != "" {
+			t.Errorf("%s local setup: script=%q err=%v", ag.ID(), script, err)
+		}
+		if runtime.GOOS == "windows" {
+			continue
+		}
+		job, err := ctrl.EnqueueInstall(ag.ID())
+		if !supportsLocalInstall(ag) {
+			if !errors.Is(err, ErrInstallScriptEmpty) {
+				t.Fatalf("unsupported host: %v", err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		failed := waitForStatus(t, ctrl, job.JobID, dto.InstallJobStatusFailed)
+		if !strings.Contains(failed.Error, "download CLI installer") {
+			t.Errorf("%s: wrong install action: %s", ag.ID(), failed.Error)
+		}
 	}
 }

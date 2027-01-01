@@ -16,6 +16,13 @@ requirements:
 
 # Kandev integration plugin for OpenCode v2
 
+The [qualified command wait extension](../../disambiguate-waiting/system-design/command-wait.md)
+supersedes the terminal-only, explicit background input and liveness limits
+below for negotiated ACP 1 shell claims. A foreground timeout can supply a
+candidate. Live status additionally requires the native snapshot. All other
+paths retain the baseline contract below.
+
+
 ## Purpose and boundaries
 
 Agents owns the OpenCode integration contract. The
@@ -188,6 +195,8 @@ Maintain a separate native-session generation within the process lease. ACP
 new/load/resume establishes its authoritative native ID. Reset, close, or a
 replacement generation removes its claims. A callback cannot select another
 session merely by supplying its ID.
+
+[Plugin reload](opencode-plugin-reload.md) defines instance replacement within a lease.
 
 ## Versioned protocol
 

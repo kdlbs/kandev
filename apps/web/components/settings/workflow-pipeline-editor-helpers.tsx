@@ -330,3 +330,20 @@ export function hasDisablePlanMode(step: WorkflowStep): boolean {
 export function hasOnExitAction(step: WorkflowStep, type: string): boolean {
   return step.events?.on_exit?.some((a) => a.type === type) ?? false;
 }
+
+/** Text actions that add something to the step, such as a rule, a move or an option. */
+export const STEP_TEXT_ACTION_CLASS =
+  "min-h-7 cursor-pointer px-1.5 text-[13px] text-muted-foreground max-md:min-h-11 [@media(pointer:coarse)]:min-h-11";
+
+/** Icon actions at the end of a step editor row. */
+export const STEP_ICON_BUTTON_CLASS =
+  "size-7 shrink-0 cursor-pointer text-muted-foreground max-md:size-11 [@media(pointer:coarse)]:size-11";
+
+/** Shared compact phrase control used by the natural-language step editor. */
+export function workflowPhraseControlClassName(isTouchPointer = false, className?: string): string {
+  return cn(
+    "h-auto min-h-7 min-w-0 max-w-full shrink whitespace-normal rounded-md border-0 bg-primary/5 px-2 py-1 text-sm font-medium leading-5 text-primary shadow-none hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-primary/35",
+    isTouchPointer && "min-h-11",
+    className,
+  );
+}

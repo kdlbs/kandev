@@ -548,6 +548,7 @@ func (m *Manager) startWorkspaceExecution(ctx context.Context, taskID string, in
 	if err != nil {
 		return nil, err
 	}
+	m.carryLaunchEnvironmentRecordToWorkspace(ctx, execution, info.AgentExecutionID)
 
 	// For workspace-only executions (no agent), wait for agentctl to be ready
 	// then connect the workspace stream so process output can be received.
@@ -939,11 +940,26 @@ func (m *Manager) EnsurePassthroughExecution(ctx context.Context, sessionID stri
 				zap.String("execution_id", execution.ID),
 				zap.String("stale_process_id", execution.PassthroughProcessID))
 		}
+		if err := m.requireNoPendingLaunch(sessionID); err != nil {
+			return nil, err
+		}
 		return m.resumeExistingExecution(ctx, sessionID, execution)
+	}
+	if err := m.requireNoPendingLaunch(sessionID); err != nil {
+		return nil, err
 	}
 
 	// No execution exists - need to create one from session info
 	return m.createExecutionFromSessionInfo(ctx, sessionID)
+}
+
+// requireNoPendingLaunch keeps terminal recovery from starting a process that an
+// accepted launch still owns. The launch carries the submitted prompt.
+func (m *Manager) requireNoPendingLaunch(sessionID string) error {
+	if m.launchPendingCheck != nil && m.launchPendingCheck(sessionID) {
+		return fmt.Errorf("%w: session %s launch is in progress", ErrSessionWorkspaceNotReady, sessionID)
+	}
+	return nil
 }
 
 // resumeExistingExecution starts the passthrough process for an existing execution
@@ -1299,6 +1315,7 @@ func (m *Manager) registerAndPublishCreatedExecution(
 		}
 		return nil, fmt.Errorf("failed to register execution: %w", err)
 	}
+	m.ensureWakeupHoldLoaded(execution)
 	createdRuntimeSecrets, err := m.persistLaunchedRuntimeSecrets(ctx, runtimeInstance, execution)
 	if err != nil {
 		execution.remoteInstanceLifecycleMu.Unlock()
@@ -1531,7 +1548,7 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 			PreviousExecutionID:              info.AgentExecutionID,
 			AuthToken:                        workspace.AuthToken,
 			BootstrapNonce:                   workspace.BootstrapNonce,
-			AgentctlStartupConfig:            agentctlStartupConfigForExecutor(m.agentctlStartupConfig, info.ExecutorType),
+			AgentctlStartupConfig:            agentctlStartupConfigForExecutor(m.agentctlStartupConfig, info.ExecutorType, m.taskMemoryRemote.Load()),
 			RemoteContributions:              workspace.RemoteContributions,
 			ContributionDestinations:         workspace.ContributionDestinations,
 			ManagedRuntimeVersion:            managedRuntimeOptions.ManagedRuntimeVersion,
@@ -1545,6 +1562,9 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 			RetainedResourceCircuitIdentity:  workspace.RetainedResourceCircuitIdentity,
 		},
 		profileInfo: profileInfo,
+	}
+	if err := m.resolveRecoveredSpriteLogin(ctx, info, preparation.request); err != nil {
+		return nil, err
 	}
 	if err := resolveLLMProxyExecutionIntent(preparation.request, executionID); err != nil {
 		return nil, err
@@ -1746,6 +1766,10 @@ func (m *Manager) reconcileWorkspaceWorktrees(ctx context.Context, taskID string
 	}
 	if info.ProjectWorkspace != nil {
 		info.ProjectWorkspace.RepositoryWorktreePaths = nil
+		if info.NativeWorkspaceSelected {
+			// The primary checkout must not replace the recorded native directory.
+			defer func(recorded string) { info.WorkspacePath = recorded }(info.WorkspacePath)
+		}
 		info.WorkspacePath = ""
 	}
 	for index := range info.WorkspaceRepositories {
@@ -1880,6 +1904,8 @@ func (m *Manager) admitWorkspaceRecovery(ctx context.Context, info *WorkspaceInf
 		for index := range info.WorkspaceRepositories {
 			repository := &info.WorkspaceRepositories[index]
 			if repository.RepositoryID == slot.Worktree.RepositoryID && repository.BranchSlug == slot.Worktree.BranchSlug {
+				// A recorded task root stays selected; a recorded checkout follows its recovered path.
+				followsCheckout := !info.NativeWorkspaceSelected || info.WorkspacePath == repository.WorktreePath
 				repository.WorktreeID = slot.Worktree.ID
 				repository.WorktreePath = slot.Worktree.Path
 				repository.WorktreeBranch = slot.Worktree.Branch
@@ -1888,7 +1914,7 @@ func (m *Manager) admitWorkspaceRecovery(ctx context.Context, info *WorkspaceInf
 				if repository.RepositoryPath == "" {
 					repository.RepositoryPath = slot.Worktree.RepositoryPath
 				}
-				if len(info.WorkspaceRepositories) == 1 {
+				if len(info.WorkspaceRepositories) == 1 && followsCheckout {
 					info.WorkspacePath = slot.Worktree.Path
 				}
 				break

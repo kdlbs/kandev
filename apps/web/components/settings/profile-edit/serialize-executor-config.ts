@@ -2,7 +2,12 @@ import type { NetworkPolicyRule } from "@/lib/api/domains/settings-api";
 import type { ExecutorType } from "@/lib/types/http";
 import type { AdditionalNetworkRow } from "@/components/settings/profile-edit/use-docker-networks-form-state";
 import { serializeAdditionalNetworks } from "@/components/settings/profile-edit/build-docker-network-config";
-import { AUTH_MODE_CONFIG_KEY, type AgentAuthMode } from "./executor-profile-baselines";
+import { applySpriteResources, type SpriteResources } from "./sprite-resources";
+import {
+  splitSpriteLogin,
+  AUTH_MODE_CONFIG_KEY,
+  type AgentAuthMode,
+} from "./executor-profile-baselines";
 import {
   LLM_PROXY_BINDINGS_CONFIG_KEY,
   hasLLMProxyBindings,
@@ -29,6 +34,7 @@ export function getExecutorProfileRuntimeFlags(executorType: ExecutorType) {
 export type ExecutorProfileConfigForm = {
   isSprites: boolean;
   networkPolicyRules: NetworkPolicyRule[];
+  spriteResources: SpriteResources;
   isRemote: boolean;
   remoteCredentials: string[];
   configBundleIds: string[];
@@ -48,6 +54,8 @@ export type ExecutorProfileConfigForm = {
   primaryNetwork: string;
   primaryGwPriority: string;
   additionalNetworks: AdditionalNetworkRow[];
+  dockerMemoryLimit: string;
+  dockerMemoryLimitDirty: boolean;
   dockerTmpSize: string;
   dockerTmpSizeDirty: boolean;
   dockerLogMaxSize: string;
@@ -78,6 +86,12 @@ export type LLMProxyBindingsWriteIntent = {
   draft: LLMProxyBindingsDraft;
 };
 
+function applyRemoteCredentials(config: Record<string, string>, form: ExecutorProfileConfigForm) {
+  const { login, methods } = splitSpriteLogin(form.remoteCredentials);
+  setTextConfig(config, "sprites_github_login", form.isSprites ? (login ?? "") : "");
+  setJsonConfig(config, "remote_credentials", form.isRemote, methods);
+}
+
 export function buildSaveConfig(
   form: ExecutorProfileConfigForm,
   baseConfig: Record<string, string> = {},
@@ -88,7 +102,8 @@ export function buildSaveConfig(
   if (form.isRemote) applyAuthModeConfig(config, authMode);
   if (form.isRemote && llmProxy) applyLLMProxyBindingsConfig(config, llmProxy);
   setJsonConfig(config, "sprites_network_policy_rules", form.isSprites, form.networkPolicyRules);
-  setJsonConfig(config, "remote_credentials", form.isRemote, form.remoteCredentials);
+  applySpriteResources(config, form.isSprites, form.spriteResources);
+  applyRemoteCredentials(config, form);
   setJsonConfig(config, "agent_config_bundles", form.isRemote, form.configBundleIds);
   const envVars = Object.fromEntries(
     Object.entries(form.agentEnvVars).filter(([, v]) => v != null),
@@ -171,12 +186,16 @@ function applyDockerStorageConfig(
   form: ExecutorProfileConfigForm,
 ): void {
   if (!form.isDocker) {
+    delete config.docker_memory_limit;
     delete config.docker_tmp_size;
     delete config.docker_log_max_size;
     delete config.docker_log_max_files;
     return;
   }
 
+  if (form.dockerMemoryLimitDirty) {
+    setTextConfig(config, "docker_memory_limit", form.dockerMemoryLimit.trim());
+  }
   if (form.dockerTmpSizeDirty) {
     setTextConfig(config, "docker_tmp_size", form.dockerTmpSize.trim());
   }

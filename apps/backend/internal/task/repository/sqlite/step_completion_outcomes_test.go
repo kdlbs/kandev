@@ -183,6 +183,39 @@ func exerciseStepCompletionOutcomeNewerTurnRejectsAsyncCommit(t *testing.T, repo
 	require.Equal(t, models.StepCompletionOutcomePending, receipt.Outcome)
 }
 
+func exerciseStepCompletionOutcomeLifecycleTurnKeepsSource(t *testing.T, repo *Repository) {
+	t.Helper()
+	seedTurnStepStampSession(t, repo, "task", "step-a", "session")
+	startedAt := time.Now().UTC()
+	createStepCompletionOutcomeTurn(t, repo, "turn-1", "task", "session", startedAt)
+	signal := claimStepCompletionOutcomeSignal(t, repo, "task", "session", "step-a", "turn-1", "done")
+
+	bootAt := startedAt.Add(time.Second)
+	_, err := repo.CreateTurnWithStepStamp(t.Context(), &models.Turn{
+		ID: "boot", TaskSessionID: "session", TaskID: "task",
+		StartedAt: bootAt, CreatedAt: bootAt, CompletedAt: &bootAt,
+		Metadata: map[string]interface{}{models.TurnMetaKeyLifecycleOnly: true},
+	})
+	require.NoError(t, err)
+
+	task, err := repo.GetTask(t.Context(), "task")
+	require.NoError(t, err)
+	ctx := models.WithWorkflowStepCompletionSignalAndTurnGuard(
+		t.Context(), "task", "step-a", *signal.WorkflowStepTransitionID, "session", signal.SignalID, "turn-1",
+	)
+	applied, err := repo.UpdateTaskWithWorkflowStepAdmissionIfAtStep(ctx, task, "step-a", "step-b", 0)
+	require.NoError(t, err)
+	require.True(t, applied, "a lifecycle-only turn must not supersede the source turn")
+
+	stored, err := repo.GetTask(t.Context(), "task")
+	require.NoError(t, err)
+	require.Equal(t, "step-b", stored.WorkflowStepID)
+	receipt, ok, err := repo.GetStepCompletionReceipt(t.Context(), "session", signal.SignalID)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, models.StepCompletionOutcomeTransitionApplied, receipt.Outcome)
+}
+
 // TestStepCompletionOutcome_ReplacementWinsCommitRace covers the source-specific completion contract.
 func TestStepCompletionOutcome_ReplacementWinsCommitRace(t *testing.T) {
 	exerciseStepCompletionOutcomeReplacementWinsCommitRace(t, newTurnStepStampTestRepo(t))
@@ -221,4 +254,9 @@ func TestStepCompletionOutcome_LegacySignalGetsUnprovenReceipt(t *testing.T) {
 	require.NoError(t, err)
 	_, hasReceipt := models.LoadStepCompletionReceipt(session.Metadata)
 	require.False(t, hasReceipt, "legacy signals must remain explicitly unproven")
+}
+
+// @covers AC-TASKS-STEP-AUTHORITY-001.2
+func TestStepCompletionOutcome_LifecycleTurnKeepsSource(t *testing.T) {
+	exerciseStepCompletionOutcomeLifecycleTurnKeepsSource(t, newTurnStepStampTestRepo(t))
 }

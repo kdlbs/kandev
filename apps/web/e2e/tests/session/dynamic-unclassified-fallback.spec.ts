@@ -5,6 +5,8 @@ import {
   cleanupDynamicFallbackProfiles,
   createDynamicFallbackProfile,
   expectCurrentCandidate,
+  expectKeywordFallbackOnce,
+  expectRouteOwnsRecoveryActions,
   retryCurrentDynamicCandidate,
   startDynamicFallbackSession,
   waitForDynamicRouteRecoveryControls,
@@ -21,6 +23,7 @@ test.describe("dynamic unclassified fallback", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }, testInfo) => {
     test.setTimeout(360_000);
     const { frames } = attachGatewayTrafficCapture(testPage);
@@ -52,6 +55,11 @@ test.describe("dynamic unclassified fallback", () => {
       });
       const firstFailure = await waitForRouteActionRequired(apiClient, core.taskId, core.sessionId);
       await waitForDynamicRouteRecoveryControls(testPage, core.sessionId);
+      // @covers AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-002.1, AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-002.3
+      await expectRouteOwnsRecoveryActions(testPage);
+      await prCapture.screenshot("route-recovery-desktop", {
+        caption: "Desktop recovery with a pending route",
+      });
       await expectCurrentCandidate(
         apiClient,
         core.taskId,
@@ -79,6 +87,10 @@ test.describe("dynamic unclassified fallback", () => {
         core.sessionId,
         "successor response settled",
       );
+      // The transcript is current only after the conversation refresh has settled.
+      await expect(
+        core.session.activeChat().getByTestId("conversation-refresh-status"),
+      ).toHaveCount(0);
       await expect(
         core.session.activeChat().getByText(DYNAMIC_FALLBACK_SUCCESS, { exact: true }),
       ).toBeVisible();
@@ -197,6 +209,43 @@ test.describe("dynamic unclassified fallback", () => {
         prompt: "/e2e:dynamic-unclassified:tool:3",
         enabled: true,
       });
+      await runManualCase({
+        suffix: "keyword-ambiguous",
+        prompt: "/e2e:dynamic-unclassified:ambiguous:3",
+        enabled: true,
+      });
+
+      const keywordProfile = await createDynamicFallbackProfile(apiClient, seedData, {
+        name: "Unclassified desktop keyword-only",
+        enabled: false,
+        transientOnExhausted: "skip",
+      });
+      createdDynamicProfileIds.push(keywordProfile.dynamicProfile.id);
+      createdCandidateProfileIds.push(keywordProfile.secondCandidate.id);
+      const keywordAttempt = await startDynamicFallbackSession(testPage, apiClient, seedData, {
+        title: "Unclassified desktop keyword-only",
+        prompt: "/e2e:dynamic-unclassified:keyword:1",
+        profileId: keywordProfile.dynamicProfile.id,
+      });
+      await waitForAgentMessage(
+        apiClient,
+        keywordAttempt.sessionId,
+        DYNAMIC_FALLBACK_SUCCESS,
+        120_000,
+      );
+      await waitForSessionDone(
+        apiClient,
+        keywordAttempt.taskId,
+        keywordAttempt.sessionId,
+        "keyword-only successor response settled",
+      );
+      await expectKeywordFallbackOnce(
+        apiClient,
+        keywordAttempt.taskId,
+        keywordAttempt.sessionId,
+        keywordProfile.dynamicProfile.id,
+        keywordProfile.secondCandidate.id,
+      );
     } catch (error) {
       await testInfo.attach("dynamic-fallback-gateway", {
         body: JSON.stringify(frames, null, 2),

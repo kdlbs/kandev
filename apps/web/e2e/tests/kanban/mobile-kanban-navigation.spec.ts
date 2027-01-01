@@ -44,7 +44,7 @@ test("multiple workflows keep a full-height focused phone board across the table
     await mobile.taskCard(second.taskId).tap();
     await expect(testPage).toHaveURL(new RegExp(`/t/${second.taskId}`));
     await apiClient.saveUserSettings({ workflow_filter_id: "" });
-    await testPage.setViewportSize({ width: 768, height: phoneSize.height });
+    await testPage.setViewportSize({ width: 768, height: Math.max(850, phoneSize.height) });
     await testPage.goto("/");
     await expect(testPage.getByTestId("mobile-kanban-layout")).toHaveCount(0);
     await expect(testPage.getByTestId("tablet-kanban-layout")).toHaveCount(2);
@@ -275,6 +275,85 @@ test.describe("Mobile Kanban navigation and scrolling", () => {
       }));
       expect(pageWidth.scroll).toBeLessThanOrEqual(pageWidth.client);
     }
+  });
+
+  test("fits the board navigator in one compact row at 320px", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    const workflow = await apiClient.createWorkflow(
+      seedData.workspaceId,
+      "A Very Long Workflow Name For Narrow Phone Screens",
+    );
+    const step = await apiClient.createWorkflowStep(
+      workflow.id,
+      "A Very Long Workflow Step Name For Narrow Screens",
+      0,
+      { is_start_step: true },
+    );
+    await apiClient.createTask(seedData.workspaceId, "Navigator compactness task", {
+      workflow_id: workflow.id,
+      workflow_step_id: step.id,
+    });
+    await apiClient.saveUserSettings({
+      workspace_id: seedData.workspaceId,
+      workflow_filter_id: workflow.id,
+    });
+    await testPage.setViewportSize({ width: 320, height: 800 });
+
+    const mobile = new MobileKanbanPage(testPage);
+    await mobile.goto();
+    const navigator = mobile.boardNavigator;
+    await expect(navigator).toBeVisible();
+    await expect(navigator).toContainText("·");
+    await expect(navigator.getByTestId("mobile-board-navigator-workflow-name")).toContainText(
+      "A Very Long Workflow Name For Narrow Phone Screens",
+    );
+    await expect(navigator.getByTestId("mobile-board-navigator-step-name")).toContainText(
+      "A Very Long Workflow Step Name For Narrow Screens",
+    );
+
+    const faceHeight = async (locator: typeof navigator) =>
+      locator.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return (
+          element.getBoundingClientRect().height -
+          Number.parseFloat(style.borderTopWidth) -
+          Number.parseFloat(style.borderBottomWidth)
+        );
+      });
+    const navigatorFace = await faceHeight(navigator);
+    const previous = testPage.getByRole("button", { name: "Previous step" });
+    const next = testPage.getByRole("button", { name: "Next step" });
+    expect(await faceHeight(previous)).toBe(navigatorFace);
+    expect(await faceHeight(next)).toBe(navigatorFace);
+    expect(navigatorFace).toBe(36);
+    for (const control of [navigator, previous, next]) {
+      const box = (await control.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    const workflowName = navigator.getByTestId("mobile-board-navigator-workflow-name");
+    expect(
+      await workflowName.evaluate((element) => element.scrollWidth > element.clientWidth),
+    ).toBe(true);
+    await expectNoDocumentOverflow(testPage);
+    await prCapture.screenshot("mobile-board-navigator-320-light", {
+      caption: "Board workflow and step share a compact row at 320px in light mode.",
+    });
+    await testPage.setViewportSize({ width: 393, height: 852 });
+    await prCapture.screenshot("mobile-board-navigator-393-light", {
+      caption: "Board workflow and step share a compact row at 393px in light mode.",
+    });
+    await testPage.emulateMedia({ colorScheme: "dark" });
+    await prCapture.screenshot("mobile-board-navigator-393-dark", {
+      caption: "Board workflow and step remain legible at 393px in dark mode.",
+    });
+    await testPage.setViewportSize({ width: 320, height: 800 });
+    await prCapture.screenshot("mobile-board-navigator-320-dark", {
+      caption: "Board workflow and step remain legible at 320px in dark mode.",
+    });
   });
 
   test("column tabs show WIP occupancy over limit", async ({ testPage, apiClient, seedData }) => {

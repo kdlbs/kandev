@@ -7,7 +7,10 @@ import (
 	"errors"
 	"os/exec"
 	"syscall"
+	"time"
 )
+
+const nativeMCPGroupProbeInterval = 10 * time.Millisecond
 
 func prepareNativeMCPProcess(cmd *exec.Cmd) error {
 	if cmd.SysProcAttr == nil {
@@ -29,11 +32,29 @@ func attachNativeMCPProcess(cmd *exec.Cmd) (nativeMCPProcessGuard, error) {
 		return nativeMCPProcessGuard{}, errors.New("native MCP process did not start")
 	}
 	pid := cmd.Process.Pid
-	return nativeMCPProcessGuard{terminate: func(context.Context) error {
-		err := syscall.Kill(-pid, syscall.SIGKILL)
-		if errors.Is(err, syscall.ESRCH) {
-			return nil
-		}
-		return err
+	return nativeMCPProcessGuard{terminate: func(ctx context.Context) error {
+		return terminateNativeMCPProcessGroup(ctx, pid, syscall.Kill)
 	}}, nil
+}
+
+// terminateNativeMCPProcessGroup succeeds once the group is gone. A signal error
+// other than ESRCH is inconclusive: macOS returns EPERM for a group that holds
+// only exited, unreaped processes. The group is then probed until ctx ends.
+func terminateNativeMCPProcessGroup(
+	ctx context.Context, pid int, signal func(int, syscall.Signal) error,
+) error {
+	err := signal(-pid, syscall.SIGKILL)
+	if err == nil || errors.Is(err, syscall.ESRCH) {
+		return nil
+	}
+	ticker := time.NewTicker(nativeMCPGroupProbeInterval)
+	defer ticker.Stop()
+	for !errors.Is(signal(-pid, 0), syscall.ESRCH) {
+		select {
+		case <-ctx.Done():
+			return err
+		case <-ticker.C:
+		}
+	}
+	return nil
 }

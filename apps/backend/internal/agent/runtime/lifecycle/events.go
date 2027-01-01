@@ -50,6 +50,19 @@ func (p *EventPublisher) publishAgentEventWithTurnID(
 	p.publishAgentEventWithTurnIDAndEvidence(ctx, eventType, execution, turnID, nil)
 }
 
+func (p *EventPublisher) publishAgentEventWithTurnIDAndTime(
+	ctx context.Context, eventType string, execution *AgentExecution, turnID string, eventTime time.Time,
+) {
+	payload := newAgentEventPayloadWithTurnIDAndEvidence(execution, turnID, nil)
+	if !eventTime.IsZero() {
+		payload.EventTime = eventTime
+	}
+	if attemptID := ResumeAttemptIDFromContext(ctx); attemptID != "" {
+		payload.AttemptID = attemptID
+	}
+	_ = p.publishAgentEventPayload(ctx, eventType, payload)
+}
+
 func (p *EventPublisher) publishAgentEventWithTurnIDAndEvidence(
 	ctx context.Context,
 	eventType string,
@@ -91,11 +104,13 @@ func copyDeliveryTerminalIdentity(
 	if payload == nil || terminal == nil {
 		return
 	}
+	payload.BackgroundActivity, _ = terminal.Data[streams.BackgroundActivityMetadata].(string)
 	payload.DeliveryStreamID = terminal.DeliveryStreamID
 	payload.DeliveryIncarnationID = terminal.DeliveryIncarnationID
 	payload.DeliveryHarnessGeneration = terminal.DeliveryHarnessGeneration
 	payload.DeliverySequence = terminal.DeliverySequence
 	payload.DeliverySubmissionID = terminal.DeliverySubmissionID
+	payload.EventTime = terminal.EventTime
 	payload.DetachedAtCommit = terminal.DetachedAtCommit
 	payload.CommittedAt = terminal.CommittedAt
 	payload.CancelCause = terminal.CancelCause
@@ -104,6 +119,8 @@ func copyDeliveryTerminalIdentity(
 	payload.DeliveryOutcome = string(models.DeliverySubmissionCompleted)
 	if isError, _ := terminal.Data["is_error"].(bool); isError {
 		payload.DeliveryOutcome = string(models.DeliverySubmissionFailed)
+		payload.NativeAsyncFailure = isNativeAsyncIdleCompletion(terminal) &&
+			!streams.IsMaintenanceOnlyCompletion(terminal.Data)
 	} else if terminal.Data["stop_reason"] == string(models.DeliverySubmissionCancelled) {
 		payload.DeliveryOutcome = string(models.DeliverySubmissionCancelled)
 	}
@@ -410,20 +427,23 @@ func adapterVersionForExecution(execution *AgentExecution) string {
 
 // PublishAgentStreamEvent publishes an agent stream event to the event bus for WebSocket streaming.
 // This is different from PublishAgentEvent which publishes lifecycle events (started, stopped, etc.).
-func (p *EventPublisher) PublishAgentStreamEvent(execution *AgentExecution, event agentctl.AgentEvent) {
+func (p *EventPublisher) PublishAgentStreamEvent(execution *AgentExecution, event agentctl.AgentEvent) error {
+	if p.eventBus == nil {
+		return fmt.Errorf("publish agent stream event: event bus is unavailable")
+	}
 	if event.SessionSettingsSourceGeneration == 0 {
 		event.SessionSettingsSourceGeneration = execution.startupAttemptSnapshot()
 	}
-	p.publishAgentStreamEventWithAttempt(execution, event, event.AttemptID)
+	return p.publishAgentStreamEventWithAttempt(execution, event, event.AttemptID)
 }
 
 func (p *EventPublisher) publishAgentStreamEventWithAttempt(
 	execution *AgentExecution,
 	event agentctl.AgentEvent,
 	attemptID string,
-) {
+) error {
 	if p.eventBus == nil {
-		return
+		return fmt.Errorf("publish agent stream event: event bus is unavailable")
 	}
 	if attemptID == "" {
 		attemptID = event.AttemptID
@@ -470,7 +490,9 @@ func (p *EventPublisher) publishAgentStreamEventWithAttempt(
 			zap.String("task_id", execution.TaskID),
 			zap.String("session_id", execution.SessionID),
 			zap.Error(err))
+		return err
 	}
+	return nil
 }
 
 func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData {
@@ -481,6 +503,7 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 	return &AgentStreamEventData{
 		Type:                             event.Type,
 		ACPSessionID:                     event.SessionID,
+		EventTime:                        event.EventTime,
 		OperationID:                      event.OperationID,
 		ProtocolMessageID:                event.ProtocolMessageID,
 		Text:                             event.Text,
@@ -510,6 +533,7 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 		TurnID:                           event.TurnID,
 		Data:                             event.Data,
 		CanonicalProjection:              event.CanonicalProjection,
+		ConversationReceipt:              decodeCanonicalConversationReceipt(event.CanonicalConversationReceipt),
 		ShellOutputHasContent:            event.ShellOutputHasContent,
 		SettledToolUpdate:                event.SettledToolUpdate,
 		ToolOriginResolved:               event.ToolOriginResolved,
@@ -540,6 +564,7 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 		ConfigBaselineCandidate:          event.ConfigBaselineCandidate,
 		OriginalConfigCandidate:          event.OriginalConfigCandidate,
 		SessionTitle:                     event.SessionTitle,
+		TaskTitleCandidate:               event.TaskTitleCandidate,
 		SessionUpdatedAt:                 event.SessionUpdatedAt,
 		SessionMeta:                      event.SessionMeta,
 		Usage:                            event.Usage,
@@ -550,6 +575,7 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 		MCPAttachmentAttempt:             event.MCPAttachmentAttempt,
 		ContextCompaction:                event.ContextCompaction,
 		BackgroundWork:                   event.BackgroundWork,
+		ReplayShellExits:                 event.ReplayShellExits,
 		BackgroundWorkOutput:             event.BackgroundWorkOutput,
 	}
 }
@@ -793,19 +819,21 @@ func (p *EventPublisher) PublishPermissionRequest(execution *AgentExecution, eve
 	}
 
 	payload := PermissionRequestEventPayload{
-		Type:          "permission_request",
-		Timestamp:     time.Now().UTC().Format(time.RFC3339Nano),
-		AgentID:       execution.ID,
-		TaskID:        execution.TaskID,
-		SessionID:     execution.SessionID,
-		RequestID:     event.RequestID,
-		PendingID:     event.PendingID,
-		ToolCallID:    event.ToolCallID,
-		Title:         event.PermissionTitle,
-		Options:       options,
-		HumanInput:    event.PermissionHumanInput,
-		ActionType:    event.ActionType,
-		ActionDetails: event.ActionDetails,
+		Type:             "permission_request",
+		Timestamp:        time.Now().UTC().Format(time.RFC3339Nano),
+		AgentID:          execution.ID,
+		TaskID:           execution.TaskID,
+		SessionID:        execution.SessionID,
+		RequestID:        event.RequestID,
+		PendingID:        event.PendingID,
+		ToolCallID:       event.ToolCallID,
+		ParentToolCallID: event.PermissionParentToolCallID,
+		Title:            event.PermissionTitle,
+		Options:          options,
+		HumanInput:       event.PermissionHumanInput,
+		Background:       event.PermissionBackground,
+		ActionType:       event.ActionType,
+		ActionDetails:    event.ActionDetails,
 
 		AgentExecutionID: execution.ID,
 		OwnerKind:        executionOwnerKind(execution),
@@ -816,6 +844,7 @@ func (p *EventPublisher) PublishPermissionRequest(execution *AgentExecution, eve
 		AgentProfileID:   execution.officeProfileID(),
 		DeliveryStreamID: event.DeliveryStreamID,
 		DeliverySequence: event.DeliverySequence,
+		EventTime:        event.EventTime,
 
 		AutoApprovedOptionID:   event.AutoApprovedOptionID,
 		AutoApprovalPending:    event.AutoApprovalPending,
@@ -966,6 +995,7 @@ func (p *EventPublisher) PublishProcessStatus(execution *AgentExecution, status 
 	payload := ProcessStatusEventPayload{
 		SessionID:  status.SessionID,
 		ProcessID:  status.ProcessID,
+		InstanceID: execution.ID,
 		Kind:       string(status.Kind),
 		ScriptName: status.ScriptName,
 		Status:     string(status.Status),
@@ -987,17 +1017,25 @@ func (p *EventPublisher) PublishProcessStatus(execution *AgentExecution, status 
 
 // PublishContextWindow publishes a native context window update event.
 func (p *EventPublisher) PublishContextWindow(execution *AgentExecution, size, used, remaining int64, efficiency float64) {
-	p.publishContextWindow(execution, size, used, remaining, efficiency, false)
+	p.publishContextWindow(execution, size, used, remaining, efficiency, false, "")
+}
+
+// PublishContextWindowWithState publishes an explicit ACP measurement with its
+// presence state (known, used_unknown or size_unknown).
+func (p *EventPublisher) PublishContextWindowWithState(
+	execution *AgentExecution, size, used, remaining int64, efficiency float64, state string,
+) {
+	p.publishContextWindow(execution, size, used, remaining, efficiency, false, state)
 }
 
 // PublishPluginContextWindow publishes a plugin observation through the same
 // context projection while marking it as ineligible for compaction inference.
 func (p *EventPublisher) PublishPluginContextWindow(execution *AgentExecution, size, used, remaining int64, efficiency float64) {
-	p.publishContextWindow(execution, size, used, remaining, efficiency, true)
+	p.publishContextWindow(execution, size, used, remaining, efficiency, true, "")
 }
 
 func (p *EventPublisher) publishContextWindow(
-	execution *AgentExecution, size, used, remaining int64, efficiency float64, pluginObservation bool,
+	execution *AgentExecution, size, used, remaining int64, efficiency float64, pluginObservation bool, state string,
 ) {
 	if p.eventBus == nil {
 		return
@@ -1013,6 +1051,7 @@ func (p *EventPublisher) publishContextWindow(
 		ContextWindowUsed:           used,
 		ContextWindowRemaining:      remaining,
 		ContextEfficiency:           efficiency,
+		ContextWindowState:          state,
 		CompactionInferenceDisabled: compactionInferenceDisabledForProvider(execution.AgentID),
 		CopilotNativeSessionEvents:  execution.CopilotNativeSessionEvents,
 		PluginObservation:           pluginObservation,

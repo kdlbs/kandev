@@ -78,6 +78,12 @@ export async function clickOrTap(control: Locator, mobile: boolean) {
   else await control.click();
 }
 
+export async function openExecutorEnvironmentTab(page: Page, mobile: boolean) {
+  const tab = page.getByRole("tab", { name: /^Environment(?:,|$)/ });
+  await expect(tab).toBeVisible();
+  await clickOrTap(tab, mobile);
+}
+
 export async function sharedAction(page: Page, name: string, mobile: boolean) {
   await clickOrTap(page.getByRole("button", { name: `Actions for ${SHARED_NAME}` }), mobile);
   await clickOrTap(page.getByRole("menuitem", { name, exact: true }), mobile);

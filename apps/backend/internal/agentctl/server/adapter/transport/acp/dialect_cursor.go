@@ -14,6 +14,7 @@ const (
 	cursorPromptStreamClosedRPCCode    = -32603
 	cursorPromptStreamClosedRPCMessage = "Internal error"
 	cursorPromptStreamClosedDetails    = "WritableIterable is closed"
+	cursorPromptHTTP2ResetDetails      = "[canceled] http/2 stream closed with error code CANCEL (0x8)"
 	cursorRetriableStreamResetPrefix   = "Error: RetriableError:"
 	cursorRetriableStreamResetMessage  = "Error: RetriableError: HTTP/2 stream closed with error code CANCEL (0x8)"
 	cursorRetriableStreamResetMaxTail  = 256
@@ -28,21 +29,36 @@ func newCursorACPDialect() acpDialect {
 }
 
 func cursorPromptStreamClosed(err error) bool {
+	_, ok := cursorPromptStreamClosedDiagnostic(err)
+	return ok
+}
+
+func cursorPromptStreamClosedDiagnostic(err error) (string, bool) {
 	requestErr, ok := remotePromptRequestError(err)
 	if !ok || requestErr.Code != cursorPromptStreamClosedRPCCode ||
 		requestErr.Message != cursorPromptStreamClosedRPCMessage {
-		return false
+		return "", false
 	}
 	return cursorPromptStreamClosedData(requestErr.Data)
 }
 
-func cursorPromptStreamClosedData(data any) bool {
+func cursorPromptStreamClosedData(data any) (string, bool) {
 	object, ok := data.(map[string]any)
 	if !ok || len(object) != 1 {
-		return false
+		return "", false
 	}
 	details, ok := object["details"].(string)
-	return ok && details == cursorPromptStreamClosedDetails
+	if !ok {
+		return "", false
+	}
+	switch details {
+	case cursorPromptStreamClosedDetails:
+		return routingerr.CursorPromptStreamClosedMessage, true
+	case cursorPromptHTTP2ResetDetails:
+		return cursorRetriableStreamResetMessage, true
+	default:
+		return "", false
+	}
 }
 
 type cursorShellWatchFrameKind string
@@ -239,4 +255,88 @@ func stringFromAnyMap(raw map[string]any, key string) string {
 	}
 	value, _ := raw[key].(string)
 	return value
+}
+
+const (
+	cursorTodosToolName        = "updateTodos"
+	cursorTodoToolStatusPrefix = "TODO_STATUS_"
+	cursorTodoStatusPending    = "pending"
+)
+
+type cursorTodo struct {
+	id      string
+	content string
+	status  string
+}
+
+// parseCursorTodos reads the `todos` items shared by the vendor request and the
+// todo tool call. A missing array, or any item without an ID, content or known
+// status, makes the whole report malformed. An empty array is valid.
+func parseCursorTodos(raw map[string]any) ([]cursorTodo, bool) {
+	items, ok := raw["todos"].([]any)
+	if !ok {
+		return nil, false
+	}
+	todos := make([]cursorTodo, 0, len(items))
+	for _, item := range items {
+		fields, ok := item.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		todo := cursorTodo{
+			id:      stringFromAnyMap(fields, "id"),
+			content: stringFromAnyMap(fields, "content"),
+			status:  strings.ToLower(strings.TrimPrefix(stringFromAnyMap(fields, "status"), cursorTodoToolStatusPrefix)),
+		}
+		if todo.id == "" || todo.content == "" || !isCursorTodoStatus(todo.status) {
+			return nil, false
+		}
+		todos = append(todos, todo)
+	}
+	return todos, true
+}
+
+func isCursorTodoStatus(status string) bool {
+	switch status {
+	case cursorTodoStatusPending, toolStatusInProgress, toolStatusCompleted, toolStatusCancelled:
+		return true
+	}
+	return false
+}
+
+// parseCursorTodoMerge reads the merge flag. An absent flag means a full report.
+func parseCursorTodoMerge(raw map[string]any) (merge, ok bool) {
+	value, present := raw["merge"]
+	if !present {
+		return false, true
+	}
+	merge, ok = value.(bool)
+	return merge, ok
+}
+
+// mergeCursorTodos returns a new list with updates applied by ID. Known items
+// keep their position and new items are appended.
+func mergeCursorTodos(base, updates []cursorTodo) []cursorTodo {
+	merged := append(make([]cursorTodo, 0, len(base)+len(updates)), base...)
+	positions := make(map[string]int, len(merged))
+	for i, todo := range merged {
+		positions[todo.id] = i
+	}
+	for _, todo := range updates {
+		if i, ok := positions[todo.id]; ok {
+			merged[i] = todo
+			continue
+		}
+		positions[todo.id] = len(merged)
+		merged = append(merged, todo)
+	}
+	return merged
+}
+
+func cursorTodoPlanEntries(todos []cursorTodo) []streams.PlanEntry {
+	entries := make([]streams.PlanEntry, len(todos))
+	for i, todo := range todos {
+		entries[i] = streams.PlanEntry{Description: todo.content, Status: todo.status}
+	}
+	return entries
 }

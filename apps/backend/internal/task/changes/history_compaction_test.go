@@ -173,7 +173,7 @@ func TestHistoryCompactionBackupRestoresGitContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := service.PublishRetentionBackup(context.Background(), snapshotPath, digest); err != nil {
+	if _, err := service.PublishRetentionBackup(context.Background(), snapshotPath, digest); err != nil {
 		t.Fatalf("publish retention backup: %v", err)
 	}
 	if err := service.VerifyRetentionBackup(context.Background(), snapshotPath, digest); err != nil {
@@ -458,7 +458,7 @@ func TestHistoryCompactionBackupRejectsTruncatedManifest(t *testing.T) {
 	snapshotPath := filepath.Join(t.TempDir(), "manual-truncated.db")
 	writeHistoryBackupSnapshot(t, snapshotPath, row)
 	digest, _ := sha256File(snapshotPath)
-	if err := service.PublishRetentionBackup(context.Background(), snapshotPath, digest); err != nil {
+	if _, err := service.PublishRetentionBackup(context.Background(), snapshotPath, digest); err != nil {
 		t.Fatal(err)
 	}
 	manifestPath := filepath.Join(snapshotPath+".history", "manifest.json")
@@ -501,7 +501,7 @@ func (f *refCleanupHistoryRepository) ClearTurnRepositoryCommonCleanup(context.C
 
 func TestHistoryCompactionBackupRestoresCommonSourceAfterRepositoryLoss(t *testing.T) {
 	archive, repoDir, startTree, endTree := buildTurnArchiveFixture(t)
-	store := NewGitHistoryStore(t.TempDir(), nil)
+	store := NewGitHistoryStore(filepath.Join(t.TempDir(), "history"), nil)
 	row := &models.TurnRepositoryChangeSet{
 		ID: uuid.NewString(), TurnChangeSetID: archive.ChangeSetID, CheckoutID: archive.CheckoutID,
 		RepositoryID: "repo-common-backup", HashAlgorithm: "sha1", SourceGitDir: filepath.Join(repoDir, ".git"),
@@ -513,7 +513,7 @@ func TestHistoryCompactionBackupRestoresCommonSourceAfterRepositoryLoss(t *testi
 	snapshotPath := filepath.Join(t.TempDir(), "manual-common.db")
 	writeHistoryBackupSnapshot(t, snapshotPath, row)
 	digest, _ := sha256File(snapshotPath)
-	if err := service.PublishRetentionBackup(context.Background(), snapshotPath, digest); err != nil {
+	if _, err := service.PublishRetentionBackup(context.Background(), snapshotPath, digest); err != nil {
 		t.Fatalf("publish common backup: %v", err)
 	}
 	if err := service.VerifyRetentionBackup(context.Background(), snapshotPath, digest); err != nil {

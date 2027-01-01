@@ -9,6 +9,7 @@
 // dependency with task-create-dialog.tsx explicitly type-only — bundlers
 // and analysis tools won't treat it as a real runtime cycle.
 import type { TaskCreateDialogProps } from "@/components/task-create-dialog";
+import type { TaskHostSetupActionProps } from "@/components/task-create-dialog-host-setup-action";
 import type { useTaskCreateDialogSetup } from "@/components/task-create-dialog-setup";
 import type {
   DialogFormBodyProps,
@@ -84,12 +85,14 @@ export function resolveDialogLaunchPreview(
 export function buildDialogFormBodyProps(
   setup: ReturnType<typeof useTaskCreateDialogSetup>,
   props: TaskCreateDialogProps,
+  agentTriggerId?: string,
 ): DialogFormBodyProps {
   const { fs, computed, handlers } = setup;
   const repoLocked = !!props.lockedFields?.repository;
   const effectiveWorkflowId = computed.effectiveWorkflowId ?? null;
   const workflowAgentOverrideState = setup.workflowAgentOverrideValidation;
   return {
+    agentTriggerId,
     isSessionMode: setup.isSessionMode,
     isCreateMode: setup.isCreateMode,
     isEditMode: setup.isEditMode,
@@ -104,7 +107,7 @@ export function buildDialogFormBodyProps(
     branchLocked: !!props.lockedFields?.branch,
     initialDescription: fs.currentDefaults.description,
     workspaceId: props.workspaceId,
-    taskId: props.taskId,
+    taskId: props.taskId ?? props.editingTask?.id,
     parentTaskId: props.parentTaskId,
     defaultStepId: props.defaultStepId,
     onJiraImport: setup.handleJiraImport,
@@ -119,6 +122,7 @@ export function buildDialogFormBodyProps(
     workflows: setup.workflows,
     snapshots: setup.snapshots,
     effectiveWorkflowId,
+    effectiveAgentProfileId: computed.effectiveAgentProfileId,
     launchPreview: resolveDialogLaunchPreview(
       setup.isCreateMode,
       effectiveWorkflowId,
@@ -189,6 +193,29 @@ export function buildDialogFormBodyProps(
     mcpInheritedSelections: setup.mcpInheritedSelections,
     mcpSelectionRecovery: setup.mcpSelectionRecovery,
     initialWorkspaceLayoutMode: setup.initialWorkspaceLayoutMode,
+    environmentSetupReadiness: setup.environmentSetupReadiness,
+  };
+}
+
+export function buildDialogHostSetupProps(
+  formBodyProps: Pick<
+    DialogFormBodyProps,
+    "agentProfiles" | "effectiveAgentProfileId" | "fs" | "repositories" | "agentTriggerId"
+  >,
+): Omit<TaskHostSetupActionProps, "executorHint" | "executorSourceNotice" | "className"> {
+  const agentProfileId = formBodyProps.fs.agentProfileId;
+  const effectiveAgentProfileId = formBodyProps.effectiveAgentProfileId;
+  const selectedProfile = formBodyProps.agentProfiles.find(
+    (profile) => profile.id === (effectiveAgentProfileId || agentProfileId),
+  );
+  return {
+    triggerId: formBodyProps.agentTriggerId ?? "",
+    profile: selectedProfile,
+    agentProfileId,
+    effectiveAgentProfileId,
+    executorProfileId: formBodyProps.fs.executorProfileId,
+    selectedRepositories: formBodyProps.fs.noRepository ? [] : formBodyProps.fs.repositories,
+    repositories: formBodyProps.repositories,
   };
 }
 
@@ -240,6 +267,7 @@ export function buildDialogFooterProps(
       workflowAgentOverridesBlockedReason ??
       setup.executorOwnershipBlockedReason ??
       (computed.executorSourcePolicy?.incompatible ? computed.sourcePolicyReason : null),
+    startBlockedReason: props.submitBlockedReason ? null : setup.readinessBlockedReason,
     editDependenciesReady: setup.isEditMode ? setup.editDependencies.ready : undefined,
     editCanonicalReady: setup.isEditMode ? setup.editCanonicalReady : undefined,
   };

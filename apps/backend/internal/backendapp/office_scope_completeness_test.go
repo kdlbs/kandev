@@ -269,7 +269,6 @@ var officeScopeFixtureIDs = map[string]string{
 	"agents/:id":                  "agent",
 	"tasks/:id":                   "task",
 	"tasks/:taskId":               "task",
-	"runs/:id":                    "run",
 	"runs/:runId":                 "run",
 	"routines/:id":                "routine",
 	"routine-triggers/:triggerId": "trigger",

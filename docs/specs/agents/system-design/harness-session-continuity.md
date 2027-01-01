@@ -81,6 +81,10 @@ the previous token and generation stay authoritative. Explicit context continuat
 fresh still create a new generation.
 Delivery: [Context reset native rebind](../../../plans/context-reset-native-rebind/plan.md).
 
+The same rebind applies when a workflow endpoint bind must replace a conversation that
+[never received a prompt](../../tasks/system-design/workflow-endpoint-reattachment.md#conversations-that-never-received-a-prompt).
+This is not a context continuation, because the replaced conversation has no content.
+
 For AC-AGENTS-HARNESS-SESSION-CONTINUITY-001.3, the generation and the executor
 can have different prior identifiers after resume. Under the session lifecycle
 lock and cancellation guard, capture the committed generation and its native ID
@@ -283,6 +287,51 @@ Additional workspace roots do not imply that old tool paths can be rewritten.
 A supported directory override retains native resume.
 An unsupported override produces a typed blocked result and the explicit continuation action.
 Context continuation warns that historical paths refer to the original workspace.
+
+### Recorded workspace selection
+
+For AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3, the current committed
+generation's `current_workspace` selects the native resume directory. The
+environment path and `workspace_layout` are shared, mutable task state: adding
+a repository can promote the path to the task root without changing the layout.
+They are not evidence of where a conversation was created.
+
+One pure resolver in `task/models` compares the recorded directory with the
+session's own Worktree environment and returns a path and a layout:
+
+| Recorded directory | Result |
+| --- | --- |
+| The owned task root, containing every active worktree | That root, `task_root` |
+| The first active worktree directly below the owned task root | That worktree, `repository` |
+| Anything else, including a later worktree, or no committed generation | No selection. Existing resolution applies |
+
+The owned task root is the directory whose base name is the environment's
+`task_dir_name`. An adopted checkout is absent from both rows, so an explicit
+move keeps its new directory. Agent projects, remote and container executors
+retain their own workspace contracts.
+
+Cold resume and workspace-only reconstruction must use this resolver. Either
+can supply the process directory, depending on whether a page opened first.
+
+The selected path is authoritative. The launch request carries the path and its
+layout together, separate from the environment's stored layout. The Worktree
+preparer uses that path instead of deriving a root from the layout, because
+`TaskRoot` follows the current `tasks_base_path` while retained worktrees keep
+their recorded paths. Before start, the path must be an existing directory that
+equals or contains the prepared first worktree, as its layout requires.
+Otherwise launch returns `workspace_incompatible` and starts no process.
+A workspace-only execution in another directory is recreated, not promoted.
+During an authorized branch replacement, a recorded repository directory
+does not constrain the new checkout path. A recorded task root remains the
+launch directory when preparation recreates it. For a selected repository
+directory, admission validates siblings in their durable worktree paths or
+under the owned task root.
+
+The selection is scoped to the session, so the shared environment keeps its
+stored layout. Fresh start and context continuation create
+a new conversation and do not use it.
+
+Delivery: [Recorded native workspace resume](../../../plans/recorded-native-workspace-resume/plan.md).
 
 ## Recovery presentation
 

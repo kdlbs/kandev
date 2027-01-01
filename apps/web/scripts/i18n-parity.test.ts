@@ -85,6 +85,27 @@ function runParity(fixture: Fixture): ParityResult {
 const EN_COMMON = { save: "Save", cancel: "Cancel", close: "Close" };
 
 describe("i18n-parity", () => {
+  // @covers AC-PLATFORM-I18N-001.11
+  it("excludes valid extra plural forms without hiding stray keys", () => {
+    const report = runParity({
+      en: { task: { row_one: "row", row_other: "rows" } },
+      fr: { task: { row_one: "ligne", row_other: "lignes", row_many: "lignes" } },
+      ru: {
+        task: {
+          row_one: "строка",
+          row_other: "строки",
+          row_few: "строки",
+          row_many: "строк",
+          row_two: "строки",
+          old_few: "строки",
+        },
+      },
+    });
+    expect(report.status).toBe(0);
+    expect(report.rows.TOTAL).toEqual({ en: 2, fr: 0, ru: 0 });
+    expect(report.extras).toEqual(["ru / task: row_two", "ru / task: old_few"]);
+  });
+
   it("reports keys missing from a locale", () => {
     const report = runParity({
       en: { common: EN_COMMON },

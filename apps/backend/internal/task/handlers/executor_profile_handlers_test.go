@@ -132,6 +132,22 @@ func TestHTTPGetDefaultScriptRequiresTypeAndReturnsTheScript(t *testing.T) {
 	require.Empty(t, body.CleanupScript)
 }
 
+func TestHTTPGetDefaultScriptReturnsPowerShellForWindowsSSH(t *testing.T) {
+	h := newProfileHandlers(t, executorFixture(), nil)
+	c, rec := newWorkflowRequest(t, http.MethodGet,
+		"/api/v1/executor-profiles/default-script?type=ssh&shell=powershell", "")
+
+	h.httpGetDefaultScript(c)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	var body struct {
+		PrepareScript string `json:"prepare_script"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	require.Contains(t, body.PrepareScript, "$ErrorActionPreference = 'Stop'")
+	require.NotContains(t, body.PrepareScript, "set -euo pipefail")
+}
+
 func TestHTTPListRemoteCredentialsUsesTheWiredAgentLister(t *testing.T) {
 	lister := &recordingAgentLister{}
 	h := newProfileHandlers(t, executorFixture(), lister)
@@ -724,5 +740,23 @@ func TestRemoteContinuityProfile(t *testing.T) {
 		}
 		require.Len(t, executor.Profiles, 1)
 		require.Equal(t, dto.WorkspaceLifetimeResource, executor.Profiles[0].RecoveryEstimate.WorkspaceLifetime)
+	}
+}
+
+func TestSpriteHostAdmission(t *testing.T) {
+	for _, synthetic := range []bool{false, true} {
+		repo := executorFixture()
+		repo.byID["ex-docker"].Type = models.ExecutorTypeSprites
+		h := newProfileHandlers(t, repo, nil)
+		c, rec := newWorkflowRequest(t, http.MethodPatch, "/api/v1/executors/ex-docker/profiles/pr-1", `{"config":{"sprites_github_login":"alex"}}`)
+		c.Request = c.Request.WithContext(authn.WithIdentity(c.Request.Context(), authn.Identity{UserID: "owner", Role: authn.RoleAdmin, Synthetic: synthetic}))
+		c.Params = gin.Params{{Key: "id", Value: "ex-docker"}, {Key: "profileId", Value: "pr-1"}}
+		h.httpUpdateProfile(c)
+		if !synthetic {
+			require.Equal(t, http.StatusBadRequest, rec.Code)
+			continue
+		}
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.Contains(t, rec.Body.String(), `"sprites_github_login":"alex"`)
 	}
 }

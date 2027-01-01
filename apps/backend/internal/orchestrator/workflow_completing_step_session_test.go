@@ -193,14 +193,14 @@ func TestPrepareWorkflowStepSession_CompletingStepRoutingBoundaries(t *testing.T
 			},
 			configure: func(t *testing.T, fixture *profileSwitchFixture) {
 				t.Helper()
-				task, err := fixture.repo.GetTask(ctx, "t1")
-				require.NoError(t, err)
 				overrides, err := models.NewWorkflowAgentOverrides("wf1", []models.WorkflowAgentOverrideBinding{{
 					StepID: "step-done", SourceProfileID: "profile-a", ReplacementProfileID: "profile-b",
 				}})
 				require.NoError(t, err)
-				task.WorkflowAgentOverrides = overrides
-				require.NoError(t, fixture.repo.UpdateTask(ctx, task))
+				encoded, err := models.EncodeWorkflowAgentOverrides(overrides)
+				require.NoError(t, err)
+				_, err = fixture.repo.DB().ExecContext(ctx, `UPDATE tasks SET workflow_agent_overrides = ? WHERE id = ?`, encoded, "t1")
+				require.NoError(t, err)
 			},
 		},
 		{

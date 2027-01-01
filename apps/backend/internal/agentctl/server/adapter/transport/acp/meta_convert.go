@@ -133,6 +133,7 @@ func convertACPConfigOptions(opts []acp.SessionConfigOption) []streams.ConfigOpt
 			Description:  derefStr(s.Description),
 			CurrentValue: string(s.CurrentValue),
 			Catalog:      acpcompat.CatalogFromSelectOptions(s.Options),
+			Advertised:   true,
 		}
 		if s.Category != nil {
 			co.Category = string(*s.Category)
@@ -243,10 +244,14 @@ func fromTypedUsage(u *acp.Usage) *streams.PromptUsage {
 		return nil
 	}
 	usage := &streams.PromptUsage{
-		InputTokens:         int64(u.InputTokens),
-		OutputTokens:        int64(u.OutputTokens),
-		OutputTokensPresent: true,
-		TotalTokens:         int64(u.TotalTokens),
+		TotalTokens: int64(u.TotalTokens),
+	}
+	if u.InputTokens != nil {
+		usage.InputTokens = int64(*u.InputTokens)
+	}
+	if u.OutputTokens != nil {
+		usage.OutputTokens = int64(*u.OutputTokens)
+		usage.OutputTokensPresent = true
 	}
 	if u.CachedReadTokens != nil {
 		usage.CachedReadTokens = int64(*u.CachedReadTokens)

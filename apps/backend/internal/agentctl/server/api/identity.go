@@ -24,6 +24,7 @@ var SurvivalCapabilities = []string{
 	launchwrapper.Capability,
 	acpcompat.AntigravityPersonalAuthCapability,
 	acpcompat.AntigravityCLIRuntimeCapability,
+	p.RichOutputCapability,
 	p.BuiltinPackagesCapability,
 	p.AutomationMCPSelectionCapability,
 	// CopilotNativeCompactionCapability advertises that this agentctl build can
@@ -39,6 +40,7 @@ var SurvivalCapabilities = []string{
 	opencode.CredentialCapability,
 	llmproxytypes.Capability,
 	llmproxytypes.AdapterCapability,
+	agentctltypes.ProcessObservationCapability,
 }
 
 // handleIdentity reports this launch's opaque identity and capability

@@ -14,6 +14,7 @@ const SLOT = "chat-input-actions";
 const ACTION_SURFACE = { surface: "composer" as const, presentation: "desktop" as const };
 const STATEFUL_ACTION_TEST_ID = "stateful-action";
 const PLUGIN_DISCLOSURE_TEST_ID = "plugin-disclosure";
+const PLUGIN_USAGE_TOOLTIP = "5-hour limit. Resets in 2 hours.";
 
 function cleanupPlugin() {
   cleanup();
@@ -215,6 +216,88 @@ describe("host.ui.Action state", () => {
 });
 
 describe("host.ui.Action disclosure", () => {
+  it("keeps mobile plugin details separate from the command action", () => {
+    const onCommand = vi.fn();
+    const action = makeAction({
+      label: "Fixture usage",
+      text: "20%",
+      tooltip: PLUGIN_USAGE_TOOLTIP,
+      onClick: onCommand,
+      "data-testid": "mobile-plugin-status",
+    });
+    register(() => action);
+
+    render(
+      <TooltipProvider>
+        <PluginSlot name={SLOT} actionSurface={{ surface: "topbar", presentation: "mobile" }} />
+      </TooltipProvider>,
+    );
+
+    const command = screen.getByTestId("mobile-plugin-status");
+    const details = screen.getByTestId("mobile-plugin-status-details-trigger");
+    expect(details.getAttribute("aria-label")).toBe("Details: Fixture usage");
+    fireEvent.click(details);
+
+    expect(screen.getByTestId("mobile-plugin-status-details").textContent).toBe(
+      PLUGIN_USAGE_TOOLTIP,
+    );
+    expect(details.getAttribute("aria-expanded")).toBe("true");
+    expect(onCommand).not.toHaveBeenCalled();
+
+    fireEvent.click(command);
+    expect(onCommand).toHaveBeenCalledOnce();
+  });
+
+  it("shows passive mobile status as a labelled full-row disclosure", () => {
+    const status = makeAction({
+      label: "Provider usage",
+      text: "20%",
+      tooltip: PLUGIN_USAGE_TOOLTIP,
+      "data-testid": "mobile-plugin-passive-status",
+    });
+    register(() => status);
+
+    render(
+      <TooltipProvider>
+        <PluginSlot name={SLOT} actionSurface={{ surface: "topbar", presentation: "mobile" }} />
+      </TooltipProvider>,
+    );
+
+    const trigger = screen.getByTestId("mobile-plugin-passive-status");
+    expect(trigger.textContent).toContain("Provider usage");
+    expect(trigger.textContent).toContain("20%");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(trigger);
+
+    const details = screen.getByTestId("mobile-plugin-passive-status-details");
+    expect(details.textContent).toBe(PLUGIN_USAGE_TOOLTIP);
+    expect(details.className).toContain("basis-full");
+    expect(screen.queryByTestId("mobile-plugin-passive-status-details-trigger")).toBeNull();
+  });
+
+  it("keeps passive mobile status labelled when it has no value or description", () => {
+    const status = makeAction({
+      label: "Connection status",
+      icon: React.createElement("svg", { viewBox: "0 0 24 24" }),
+      "data-testid": "mobile-plugin-connection-status",
+    });
+    register(() => status);
+
+    render(
+      <TooltipProvider>
+        <PluginSlot name={SLOT} actionSurface={{ surface: "topbar", presentation: "mobile" }} />
+      </TooltipProvider>,
+    );
+
+    const button = screen.getByTestId("mobile-plugin-connection-status");
+    expect(button.textContent).toBe("Connection status");
+    expect(button.getAttribute("aria-expanded")).toBeNull();
+    expect(button.className).toContain("w-full");
+    expect(screen.queryByTestId("mobile-plugin-connection-status-details-trigger")).toBeNull();
+  });
+});
+
+describe("host.ui.Action popover trigger", () => {
   it("works as a cloneable popover trigger and preserves focus return", async () => {
     const host = buildHostApi(PLUGIN_ID, createAppStore());
     const Popover = host.ui.Popover as React.ComponentType<{ children?: React.ReactNode }>;
@@ -317,5 +400,29 @@ describe("host.ui.ActionGroup", () => {
     expect(screen.queryByTestId("conditional-action")).toBeNull();
     expect(screen.queryByRole("group", { name: "Conditional actions" })).toBeNull();
     expect(readSurface.mock.calls.length).toBeGreaterThan(callsBeforeEmptyGroup);
+  });
+});
+
+describe("host.ui.Action in a phone menu", () => {
+  it("renders a full-width named row with the value at the end", () => {
+    const action = makeAction({
+      label: "Provider usage · 45%",
+      text: "45%",
+      "data-testid": "row-action",
+    });
+    register(() => action);
+
+    render(
+      <pluginActionSurface.PluginActionRowsContext.Provider value>
+        <PluginSlot name={SLOT} actionSurface={{ surface: "composer", presentation: "mobile" }} />
+      </pluginActionSurface.PluginActionRowsContext.Provider>,
+    );
+
+    const button = screen.getByTestId("row-action");
+    expect(button.classList.contains("w-full")).toBe(true);
+    expect(button.querySelector('[data-slot="surface-action-text"]')?.textContent).toBe(
+      "Provider usage",
+    );
+    expect(button.querySelector('[data-slot="surface-action-value"]')?.textContent).toBe("45%");
   });
 });

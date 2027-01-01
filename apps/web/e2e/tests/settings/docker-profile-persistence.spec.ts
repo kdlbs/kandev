@@ -118,12 +118,14 @@ test.describe("Docker executor profile persistence", () => {
 
     try {
       await testPage.goto(`/settings/executors/${profile.id}`);
+      await testPage.getByRole("tab", { name: "General" }).click();
 
       const row = testPage.getByTestId("docker-container-row-container-1");
       await expect(row).toBeVisible({ timeout: 10_000 });
       await expect(row.getByTestId("docker-container-task")).toContainText("Readable Task Title");
       await expect(row.getByText("Up 5 seconds")).toBeVisible();
 
+      await testPage.getByRole("tab", { name: "Advanced" }).click();
       await testPage.getByRole("button", { name: "Delete Profile" }).click();
       await expect(
         testPage.getByText("1 related Docker container will also be removed."),
@@ -232,6 +234,7 @@ test.describe("Docker executor profile persistence", () => {
 
     try {
       await testPage.goto(`/settings/executors/${profile.id}`);
+      await testPage.getByRole("tab", { name: "Advanced" }).click();
       const primary = testPage.locator("#docker-primary-network");
       await expect(primary).toHaveValue("");
 

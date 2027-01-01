@@ -1,8 +1,9 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PageTopbar, TOPBAR_HEIGHT_CLASSNAME, type ParentCrumb } from "./page-topbar";
 
 const isMacTauriWebview = vi.hoisted(() => vi.fn(() => false));
+const responsive = vi.hoisted(() => ({ isMobile: false }));
 vi.mock("@/lib/desktop/window-chrome", () => ({
   isMacTauriWebview,
   macTauriDragRegionProps: () => (isMacTauriWebview() ? { "data-tauri-drag-region": "deep" } : {}),
@@ -11,6 +12,13 @@ vi.mock("@/lib/desktop/window-chrome", () => ({
 vi.mock("@/components/app-status-bar/app-status-surface-provider", () => ({
   AppStatusDrawerTrigger: () => null,
 }));
+vi.mock("@/hooks/use-responsive-breakpoint", () => ({
+  useResponsiveBreakpoint: () => responsive,
+}));
+
+afterEach(() => {
+  responsive.isMobile = false;
+});
 
 const PHONE_HOME = "topbar-phone-home";
 
@@ -21,12 +29,13 @@ describe("PageTopbar home crumb", () => {
   });
 
   it("renders a phone-only home crumb by default", () => {
-    render(<PageTopbar title="Hello E2E" />);
+    const { rerender } = render(<PageTopbar title="Hello E2E" />);
+    expect(screen.getByTestId(PHONE_HOME).classList.contains("hidden")).toBe(true);
 
+    responsive.isMobile = true;
+    rerender(<PageTopbar title="Hello E2E" />);
     const home = screen.getByTestId(PHONE_HOME);
-    expect(home).not.toBeNull();
-    // Hidden from md up, where the always-visible AppSidebar owns Home.
-    expect(home.className).toContain("md:hidden");
+    expect(home.classList.contains("hidden")).toBe(false);
     expect(home.querySelector("a")?.getAttribute("href")).toBe("/?home=overview");
   });
 
@@ -34,7 +43,7 @@ describe("PageTopbar home crumb", () => {
     render(<PageTopbar title="Settings" homeAffordance="always" />);
 
     const home = screen.getByTestId(PHONE_HOME);
-    expect(home.className).not.toContain("md:hidden");
+    expect(home.classList.contains("hidden")).toBe(false);
   });
 
   it("suppresses the crumb for homeAffordance=none", () => {
@@ -58,10 +67,16 @@ describe("PageTopbar home crumb", () => {
   });
 
   it("measures the phone-only home crumb when pressure measurement is enabled", () => {
-    render(<PageTopbar title="Plugins" parents={[{ label: "Workspace", href: "/workspace" }]} />);
-
+    const parents = [{ label: "Workspace", href: "/workspace" }];
+    const { rerender } = render(<PageTopbar title="Plugins" parents={parents} />);
     for (const ghostHome of screen.getAllByTestId("topbar-ghost-home")) {
-      expect(ghostHome.className).toContain("md:hidden");
+      expect(ghostHome.classList.contains("hidden")).toBe(true);
+    }
+
+    responsive.isMobile = true;
+    rerender(<PageTopbar title="Plugins" parents={parents} />);
+    for (const ghostHome of screen.getAllByTestId("topbar-ghost-home")) {
+      expect(ghostHome.classList.contains("hidden")).toBe(false);
     }
   });
 
@@ -91,20 +106,18 @@ describe("PageTopbar parent crumbs", () => {
     { label: "Kanban1", href: "/settings/workspaces/ws-1" },
   ];
 
-  it("collapses all but the last parent into a phone-only overflow menu", () => {
+  it("moves the parent links into the overflow menu on phones", () => {
+    responsive.isMobile = true;
     render(<PageTopbar title="Integrations" parents={parents} />);
 
-    // Last parent stays visible at every width.
-    const lastParent = screen.getByRole("link", { name: "Kanban1" });
-    expect(lastParent.closest("li")?.className).not.toContain("max-md:hidden");
-
-    // Earlier crumbs render for md+ only…
-    const middle = screen.getByRole("link", { name: "Workspaces" });
-    expect(middle.closest("li")?.className).toContain("max-md:hidden");
-
-    // …and reappear inside the phone-only "…" dropdown trigger.
     const overflow = screen.getByTestId("topbar-crumb-overflow");
-    expect(overflow.closest("li")?.className).toContain("md:hidden");
+    expect(overflow.closest("li")?.classList.contains("hidden")).toBe(false);
+    fireEvent.keyDown(overflow, { key: "Enter" });
+    for (const parent of parents) {
+      expect(screen.getByRole("menuitem", { name: parent.label }).getAttribute("href")).toBe(
+        parent.href,
+      );
+    }
   });
 
   it("names the overflow trigger for assistive technology", () => {
@@ -123,9 +136,9 @@ describe("PageTopbar parent crumbs", () => {
 
     expect(screen.queryByTestId("topbar-crumb-overflow")).toBeNull();
     // The lone parent is not collapsed away.
-    expect(screen.getByRole("link", { name: "Settings" }).closest("li")?.className).not.toContain(
-      "max-md:hidden",
-    );
+    expect(
+      screen.getByRole("link", { name: "Settings" }).closest("li")?.classList.contains("hidden"),
+    ).toBe(false);
   });
 
   // @covers AC-UI-REMOTE-REPO-TOPBAR-001.1, AC-UI-REMOTE-REPO-TOPBAR-001.2

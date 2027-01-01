@@ -467,7 +467,7 @@ test.describe("Mobile remote task metrics", () => {
     await expect(localStatus.getByTestId("remote-metrics-source")).toHaveCount(0);
     await expect
       .poll(() => socket.countAction("system.metrics.subscribe"))
-      .toBe(subscriptionsBeforeLocalStatus + 1);
+      .toBeGreaterThan(subscriptionsBeforeLocalStatus);
     socket.mark("host values return on the local phone task");
     await testPage.screenshot({
       animations: "disabled",

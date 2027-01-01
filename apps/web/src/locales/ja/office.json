@@ -1066,5 +1066,10 @@
   "toRecipient": "{{name}} 宛",
   "addInstructionFile": "指示ファイルを追加",
   "advancedUnsupportedPayload": "プランとプレビューのコメントはまだ詳細モードから送信できません。下書きは保持されました。",
-  "taskActivityEmpty": "エージェントがタスクに取り組むとタスクアクティビティが表示されます。"
+  "taskActivityEmpty": "エージェントがタスクに取り組むとタスクアクティビティが表示されます。",
+  "routingMigrationWarningsTitle": "従来の Office ルーティングの確認が必要です",
+  "routingMigrationWarningsDescription": "一部の従来のルーティング設定は自動的に移行できませんでした。以下の警告を確認し、必要に応じて実行プロファイルを明示的に選択してください。",
+  "routingMigrationWarningAgent": "エージェント: {{agent}}",
+  "routingMigrationWarningProvider": "プロバイダー: {{provider}}",
+  "routingMigrationWarningTier": "ティア: {{tier}}"
 }

@@ -291,3 +291,117 @@ describe("refresh lifecycle cleanup", () => {
     expect(requester).toHaveBeenCalledTimes(1);
   });
 });
+
+// @covers AC-EXECUTORS-TASK-STATUS-001.5
+describe("SSH launch status", () => {
+  const request = { ...REQUEST, executorType: "ssh" };
+  const scope = remoteExecutorStatusScope(request);
+
+  it("rechecks an incomplete SSH launch shared by two consumers", async () => {
+    vi.useFakeTimers();
+    const first = Promise.withResolvers<RemoteExecutorStatusData>();
+    const read = vi
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValue(healthyStatus("host"));
+    const resource = createRemoteExecutorStatusResource(read);
+    const leave = resource.subscribe(scope, () => undefined);
+    const stop = resource.subscribe(scope, () => undefined);
+    try {
+      const pending = resource.load(request);
+      expect(resource.load(request, true)).toBe(pending);
+      leave();
+      first.resolve({ state: "CREATED", is_agent_running: false });
+      await pending;
+      await vi.advanceTimersByTimeAsync(1499);
+      await resource.load(request);
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(resource.getSnapshot(scope).loading).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(resource.getSnapshot(scope).status?.remote_state).toBe("running");
+      await vi.advanceTimersByTimeAsync(89_999);
+      expect(read).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(read).toHaveBeenCalledTimes(3);
+    } finally {
+      leave();
+      stop();
+    }
+  });
+
+  it("bounds startup reads across session transitions and explicit refreshes", async () => {
+    vi.useFakeTimers();
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce({ state: "STARTING" })
+      .mockResolvedValue({ state: "RUNNING", is_agent_running: true });
+    const resource = createRemoteExecutorStatusResource(read);
+    const stop = resource.subscribe(scope, () => undefined);
+    try {
+      await resource.load(request);
+      await vi.advanceTimersByTimeAsync(4500);
+      expect(read).toHaveBeenCalledTimes(4);
+      expect(resource.getSnapshot(scope).loading).toBe(false);
+      await resource.load(request, true);
+      await vi.advanceTimersByTimeAsync(89_999);
+      expect(read).toHaveBeenCalledTimes(5);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(read).toHaveBeenCalledTimes(6);
+    } finally {
+      stop();
+    }
+  });
+});
+
+describe("SSH launch subscription lifecycle", () => {
+  const request = { ...REQUEST, executorType: "ssh" };
+  const scope = remoteExecutorStatusScope(request);
+  it("resumes a due launch check once when the document becomes visible", async () => {
+    vi.useFakeTimers();
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce({ state: "CREATED" })
+      .mockResolvedValue(healthyStatus("host"));
+    const resource = createRemoteExecutorStatusResource(read);
+    const stop = resource.subscribe(scope, () => undefined);
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    try {
+      await resource.load(request);
+      visibility.mockReturnValue("hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(read).toHaveBeenCalledTimes(1);
+      visibility.mockReturnValue("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+      stop();
+      visibility.mockRestore();
+    }
+  });
+
+  it("does not schedule a late launch reply after switching sessions", async () => {
+    vi.useFakeTimers();
+    const old = Promise.withResolvers<RemoteExecutorStatusData>();
+    const read = vi.fn().mockReturnValueOnce(old.promise).mockResolvedValue(healthyStatus("new"));
+    const resource = createRemoteExecutorStatusResource(read);
+    const leave = resource.subscribe(scope, () => undefined);
+    const pending = resource.load(request);
+    leave();
+    const next = { ...request, sessionId: "replacement" };
+    const nextScope = remoteExecutorStatusScope(next);
+    const stop = resource.subscribe(nextScope, () => undefined);
+    try {
+      await resource.load(next);
+      old.resolve({ state: "CREATED" });
+      await pending;
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(resource.getSnapshot(nextScope).status?.remote_name).toBe("new");
+    } finally {
+      stop();
+    }
+  });
+});

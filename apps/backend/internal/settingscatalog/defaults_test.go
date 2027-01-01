@@ -105,3 +105,45 @@ func TestCatalogOperationsNeverUsePlaceholderAuthorities(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkflowCompletionConditionsAreOutsideTheSettingsCatalogWriteAllowlist(t *testing.T) {
+	registry, err := DefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	domain, ok := registry.Domain("workflow_step")
+	if !ok {
+		t.Fatal("workflow_step descriptor missing")
+	}
+	for _, field := range domain.Fields {
+		if field.Key != "workflow_step.completion_conditions" {
+			continue
+		}
+		if field.Writable || field.Support != SupportException || field.Recovery == "" {
+			t.Fatalf("completion_conditions descriptor = %+v, want a non-writable exception with recovery guidance", field)
+		}
+		return
+	}
+	t.Fatal("completion_conditions must be explicitly outside the settings catalog write allowlist")
+}
+
+func TestWorkflowEarlyStopIsWritableFromConfigurationTools(t *testing.T) {
+	registry, err := DefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	domain, ok := registry.Domain("workflow_step")
+	if !ok {
+		t.Fatal("workflow_step descriptor missing")
+	}
+	for _, field := range domain.Fields {
+		if field.Key != "workflow_step.early_stop" {
+			continue
+		}
+		if !field.Writable || field.Support != SupportSupported || field.JSONType != "object" || !field.Nullable {
+			t.Fatalf("early_stop descriptor = %+v, want writable nullable supported object", field)
+		}
+		return
+	}
+	t.Fatal("early_stop must be writable through configuration tools")
+}

@@ -109,6 +109,15 @@ describe("useRemoteRepositories registered providers", () => {
   });
 });
 
+// The recent list loads once without text; the built-in search sends only the settled text.
+function expectOnlySettledBuiltInSearch() {
+  const recentLoads = mocks.fetchAccessibleRepos.mock.calls.filter(([opts]) => !opts.q);
+  expect(recentLoads).toHaveLength(1);
+  for (const q of ["t", "tw"]) {
+    expect(mocks.fetchAccessibleRepos).not.toHaveBeenCalledWith(expect.objectContaining({ q }));
+  }
+}
+
 describe("useRemoteRepositories registered provider listings", () => {
   it("lists registered provider repositories with their exact clone URL", async () => {
     pluginRegistry.forPlugin(PLUGIN_ID).registerRepositoryProvider({
@@ -204,7 +213,7 @@ describe("useRemoteRepositories registered provider listings", () => {
     );
     expect(listRepositories).not.toHaveBeenCalledWith(expect.objectContaining({ query: "t" }));
     expect(listRepositories).not.toHaveBeenCalledWith(expect.objectContaining({ query: "tw" }));
-    expect(mocks.fetchAccessibleRepos).toHaveBeenCalledTimes(1);
+    expectOnlySettledBuiltInSearch();
     expect(mocks.listUserProjects).toHaveBeenCalledTimes(1);
   });
 });

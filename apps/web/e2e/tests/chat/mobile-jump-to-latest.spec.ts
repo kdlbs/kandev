@@ -5,6 +5,7 @@ import type { ApiClient } from "../../helpers/api-client";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
+import { stabilizeTranscriptLayout, waitForTranscriptEnd } from "./reading-stability-helpers";
 
 const LATEST_MARKER = "MOBILE_JUMP_TO_LATEST_REPLY_5N7P";
 
@@ -58,7 +59,7 @@ async function seedOverflowingTask(
 async function scrollUpToRevealLatest(list: ReturnType<SessionPage["activeChat"]>) {
   const startTop = await list.evaluate((element) => element.scrollTop);
   await list.evaluate((element) => {
-    element.scrollTop = Math.max(0, element.scrollTop - 80);
+    element.scrollTop = Math.max(0, element.scrollTop - 160);
   });
   await expect
     .poll(async () => startTop - (await list.evaluate((element) => element.scrollTop)))
@@ -81,16 +82,14 @@ test("phone Jump to latest fits coarse targets at 390, 767, and 768 pixels", asy
 
   for (const width of [390, 767, 768]) {
     await testPage.setViewportSize({ width, height: 844 });
-    await expect
-      .poll(async () =>
-        list.evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight),
-      )
-      .toBeLessThan(10);
+    await expect(assistantReply(chat, LATEST_MARKER)).toBeInViewport();
+    await waitForTranscriptEnd(list);
+    await stabilizeTranscriptLayout(testPage, list);
     await expect(button).toHaveCount(0);
     await scrollUpToRevealLatest(list);
     await expect(button).toBeVisible();
 
-    const buttonBox = await button.boundingBox();
+    const buttonBox = await button.boundingBox({ timeout: 5000 });
     const editorBox = await editor.boundingBox();
     expect(buttonBox).not.toBeNull();
     expect(editorBox).not.toBeNull();
@@ -137,9 +136,14 @@ test("archived phone transcript keeps a reachable Jump to latest control", async
   const list = chat.locator(".chat-message-list");
   const button = chat.getByTestId("jump-to-latest-button");
   await expect(testPage.getByTestId("task-unarchive-button")).toBeVisible();
+  await expect(assistantReply(chat, LATEST_MARKER)).toBeInViewport();
+  await waitForTranscriptEnd(list);
+  await stabilizeTranscriptLayout(testPage, list);
   await scrollUpToRevealLatest(list);
   await expect(button).toBeVisible();
-  expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await expect
+    .poll(async () => (await button.boundingBox())?.height ?? 0)
+    .toBeGreaterThanOrEqual(44);
   await button.tap();
 
   await expect

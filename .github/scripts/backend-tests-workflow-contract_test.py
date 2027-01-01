@@ -17,6 +17,7 @@ import unittest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "backend-tests.yml"
 BACKEND_WORKFLOW = WORKFLOW
+PTY_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "pty-compatibility.yml"
 BASE_IMAGE_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci-base-image.yml"
 LINT_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "lint-action-pinning.yml"
 STORECONFORMANCE_PACKAGE = "github.com/kandev/kandev/internal/persistence/storeconformance"
@@ -486,7 +487,14 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
         )
         self.assertIn("./internal/utility/store", persistence_gate)
         self.assertIn('ordinary_packages+=("${package}")', persistence_gate)
-        self.assertIn('go test -v -race -p 2 -timeout 90m "${ordinary_packages[@]}"', persistence_gate)
+        self.assertIn('go run ./cmd/pgtestselect "${POSTGRES_PACKAGES[@]}" ./internal/testutil/...',
+                      persistence_gate)
+        self.assertIn('go test -v -race -p 2 -timeout 90m -run "^(${names})\\$" "${ordinary_packages[@]}"',
+                      persistence_gate)
+        backstop = job_block(self.workflow, "postgres-selection", "sidebar-resources")
+        self.assertIn("needs: [changes, test_shards, repository_tests, postgres-boot]", backstop)
+        self.assertIn("postgres-selection-check.py", backstop)
+        self.assertIn("POSTGRES_SELECTION_RESULT: ${{ needs['postgres-selection'].result }}", self.workflow)
         self.assertIn("./internal/coordinator", persistence_gate)
         self.assertIn("./internal/coordinator/ledger", persistence_gate)
         self.assertIn("./internal/persistence/storeconformance ./internal/backendapp", self.workflow)
@@ -1334,6 +1342,51 @@ func TestSidebarQueryPoolMemoryPlateau(t *testing.T) {
     def test_summary_writer_changes_run_the_backend_workflow(self) -> None:
         detect = step_block(self.workflow, "Detect relevant changes")
         self.assertIn(".github/scripts/bounded-step-summary.py", detect)
+
+    # @covers AC-CI-QUICK-REUSE-001.1
+    # @covers AC-CI-QUICK-REUSE-002.2
+    def test_quick_reuse_marker_binds_backend_leaf_inputs_and_keeps_fallback(self) -> None:
+        changes = job_block(self.workflow, "changes", "sdk_builder")
+        static = job_block(self.workflow, "static_checks", "test_shards")
+        consumer = step_block(self.workflow, "Validate admitted quick reuse input")
+        self.assertIn("permissions:\n      actions: read\n      contents: read\n      pull-requests: read", changes)
+        self.assertIn("github.event_name == 'pull_request'", changes)
+        self.assertNotIn("KANDEV_REVIEW_FIRST_CI", changes)
+        self.assertIn("GITHUB_TOKEN: ${{ github.token }}", consumer)
+        self.assertIn("GITHUB_API_URL: ${{ github.api_url }}", consumer)
+        self.assertIn("FULL_REQUIRED: ${{ inputs.full_suite || github.event_name != 'pull_request' }}", consumer)
+        self.assertNotIn("KANDEV_REVIEW_FIRST_CI", consumer)
+        self.assertIn("quick_reuse_base_sha: ${{ steps.quick-reuse.outputs.base_sha }}", changes)
+        self.assertIn("quick_reuse_image_digest: ${{ steps.quick-reuse.outputs.image_digest }}", changes)
+        self.assertIn("fromJSON(steps.plan.outputs.plan).static_checks_runner == 'ubuntu-latest'", changes)
+        self.assertIn("resolve-image-digest.sh ghcr.io/kdlbs/kandev-ci:build-latest", changes)
+        self.assertIn("image_digest=", changes)
+        self.assertIn("format('ghcr.io/kdlbs/kandev-ci@{0}'", static)
+        self.assertIn("'ghcr.io/kdlbs/kandev-ci:build-latest'", static)
+        self.assertIn("name: Verify workflow definition revision ${{ github.workflow_sha }}", static)
+        marker = static.partition("- name: Quick reuse inputs v1;kind=backend;")[2].partition("\n      - name: ")[0]
+        self.assertTrue(marker, "backend quick reuse input marker is missing")
+        self.assertIn("success()", marker)
+        self.assertIn("github.event_name == 'pull_request'", marker)
+        self.assertNotIn("KANDEV_REVIEW_FIRST_CI", marker)
+        self.assertIn("inputs.full_suite != true", marker)
+        self.assertIn("needs.changes.outputs.full == 'false'", marker)
+        self.assertIn("steps.resolve-base.outputs.sha == needs.changes.outputs.quick_reuse_base_sha", marker)
+        self.assertIn("test \"${BASE_SHA}\" = \"${EXPECTED_BASE_SHA}\"", marker)
+
+
+    def test_windows_runs_provider_replacement_probe(self) -> None:
+        self.assertIn("name: Test Windows provider replacement workload probe", self.workflow)
+        self.assertIn(
+            "go test -trimpath -tags fts5 -race -v -timeout 10m ./internal/agentctl/server/process -run '^TestProviderReplacementWindowsJob$'",
+            self.workflow,
+        )
+
+    def test_macos_runs_provider_replacement_probe_when_its_sources_change(self) -> None:
+        pty_workflow = PTY_WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("apps/backend/internal/agentctl/server/process/provider_workloads*", pty_workflow)
+        self.assertIn("apps/backend/internal/agentctl/server/process/probe/provider.go", pty_workflow)
+        self.assertIn("TestProviderReplacementWorkloadIdentityExcludesWorkspaceProcesses", pty_workflow)
 
 
 if __name__ == "__main__":

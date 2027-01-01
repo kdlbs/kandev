@@ -5,7 +5,7 @@ requirements:
   - REQ-UI-AGENT-TODO-LIST-PANEL-001
   - REQ-UI-AGENT-TODO-LIST-PANEL-002
 created: 2026-08-03
-updated: 2026-08-11
+updated: 2026-12-27
 owners:
   - kandev
 ---
@@ -26,20 +26,29 @@ This design preserves the technical source detail for `REQ-UI-AGENT-TODO-LIST-PA
 
 `ChatStatusBar` supplies the active session's todo items to `TodoIndicator`.
 `useSessionTodoItems` retains the live-session and persisted-message fallback
-used by the pinned panel. `TodoIndicatorContent` remains the shared checklist,
+used by the pinned panel. The persisted message is used only while no live list
+is known. An empty live list means the agent cleared it. `TodoIndicatorContent` remains the shared checklist,
 including its bounded internal list scroll and the panel's `fillHeight` mode.
 
-`TodoIndicator` selects the existing interactive `Popover` when compact task
-chrome is active or `useTouchDrawer` reports a coarse pointer. This local use
-of the pointer predicate does not change the hook's drawer semantics or the
-width-based workbench composition. Fine-pointer desktop retains `HoverCard`
-hover and focus behavior. The existing Popover is retained on phone and tablet
-and used for wide touch: it is a short, temporary checklist, already anchored
-to the chip, with one list scroll owner. The existing trigger has a 44px minimum
-hit area for phones and coarse pointers; the fine desktop chip remains compact.
-The overlay must stay within the viewport, support dismissal and focus return,
-and not introduce horizontal page overflow. Both surfaces share counts, status,
-order and localized copy; no new state, data transport or preference is added.
+`TodoIndicator` follows `BackgroundWorkChip`: a controlled `Popover` on fine
+pointers, and a bottom `Drawer` when `isMobile` is true or `isFinePointer` is
+false. It replaces the earlier `HoverCard` and touch `Popover`. A fine-pointer
+`Tooltip` previews the current item, as the queue chip does, and is hidden while
+the checklist is open. The checklist has one scroll owner. The drawer clears the
+bottom safe area and returns focus to the chip on close.
+
+Opening scrolls the first in-progress item, else the first pending item, into
+view. Live updates do not move the scroll position. The action that opens the
+Todos panel is offered only when the panel would stay open and list the same
+session. `cancelled` joins the display
+statuses. One shared helper derives completed, total and progress for the chip,
+checklist and panel, excluding cancelled items. The chip is absent when the total is
+zero. The same helper selects the current item that is highlighted, previewed and
+scrolled into view.
+
+The open-panel action calls `addTodosPanel` from the Dockview store, which
+focuses an existing panel. It renders only on fine-pointer desktop while the
+store has a workbench API. No preference or saved layout is written.
 
 The earlier panel-only exclusion of changes to the inline chip remains in force
 for panel configuration; this disclosure repair changes only its interaction.

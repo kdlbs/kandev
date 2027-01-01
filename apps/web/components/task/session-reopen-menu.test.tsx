@@ -93,6 +93,9 @@ vi.mock("@/components/state-provider", () => ({
       kanban: { tasks: [{ id: "task-1", primarySessionId: null }] },
       messages: { bySession: mocks.messagesBySession },
       turns: { bySession: {} },
+      sessionModels: { bySessionId: {} },
+      activeModel: { bySessionId: {} },
+      taskSessions: { items: Object.fromEntries(mocks.sessions.map((item) => [item.id, item])) },
     }),
 }));
 
@@ -151,6 +154,45 @@ beforeEach(() => {
 // together (e.g. a prop-name typo passing parked_on_background_work through
 // would still pass the pure predicate tests, but produce no icon here).
 describe("SessionReopenMenuItems icon rendering (AC-51/52)", () => {
+  it("uses the same persisted model label as the named session tab", () => {
+    mocks.sessions = [
+      session("sess-named", {
+        name: "Opus 5.6 · Mobile UX alternatives",
+        metadata: {
+          acp_model_state: {
+            current_model_id: "mock-smart",
+            models: [{ model_id: "mock-smart", name: "Mock Smart" }],
+          },
+        },
+      }),
+    ];
+
+    renderMenu();
+
+    expect(screen.getByTestId("reopen-session-sess-named").textContent).toContain(
+      "Mock Smart · Mobile UX alternatives",
+    );
+  });
+
+  it("shows the running model of an unnamed session and falls back to its profile", () => {
+    mocks.sessions = [
+      session("sess-switched", {
+        metadata: {
+          acp_model_state: {
+            current_model_id: "mock-fast",
+            models: [{ model_id: "mock-fast", name: "Mock Fast" }],
+          },
+        },
+      }),
+      session("sess-unknown"),
+    ];
+
+    renderMenu();
+
+    expect(screen.getByTestId("reopen-session-sess-switched").textContent).toContain("Mock Fast");
+    expect(screen.getByTestId("reopen-session-sess-unknown").textContent).toContain("Alpha");
+  });
+
   it("renders the shared background spinner for a parked-on-background-work session", () => {
     mocks.sessions = [
       session("sess-parked", { parked_on_background_work: true } as Partial<TaskSession>),

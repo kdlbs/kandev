@@ -14,9 +14,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -37,6 +39,7 @@ import (
 	"github.com/kandev/kandev/internal/system/info"
 	"github.com/kandev/kandev/internal/system/jobs"
 	"github.com/kandev/kandev/internal/system/logbundle"
+	"github.com/kandev/kandev/internal/system/maintenance"
 	"github.com/kandev/kandev/internal/system/metrics"
 	systempersistence "github.com/kandev/kandev/internal/system/persistence"
 	"github.com/kandev/kandev/internal/system/queuesettings"
@@ -45,8 +48,10 @@ import (
 	systemsettings "github.com/kandev/kandev/internal/system/settings"
 	"github.com/kandev/kandev/internal/system/sleepinhibition"
 	"github.com/kandev/kandev/internal/system/storage"
+	"github.com/kandev/kandev/internal/system/taskmemory"
 	"github.com/kandev/kandev/internal/system/toolretention"
 	"github.com/kandev/kandev/internal/system/updates"
+	"github.com/kandev/kandev/internal/task/detailpacking"
 	"go.uber.org/zap"
 )
 
@@ -85,12 +90,14 @@ type Wiring struct {
 	MessageQueueConfig         queuesettings.Configuration
 	SessionCapacity            sessioncapacity.Target
 	SessionCapacityEnvironment sessioncapacity.Environment
+	TaskMemory                 *taskmemory.Service
 	TaskSessions               sleepinhibition.SessionReader
 	ToolPayloadChanged         func(context.Context, []string)
 	CleanupHistory             func(context.Context) error
 	HistoryCompaction          toolretention.HistoryCompactor
 	HistoryBackup              backups.RetentionSources
 	CleanupCandidates          cleanup.CleanupCandidates
+	DetailPackingRepository    detailpacking.Repository
 	AgentRuntimeRecovery       AgentRuntimeRecoveryTarget
 }
 
@@ -109,18 +116,21 @@ type Service struct {
 	Jobs                 *jobs.Tracker
 	Disk                 *disk.Service
 	Database             *database.Service
+	Maintenance          *maintenance.Registry
 	Backups              *backups.Service
 	LogBundles           *logbundle.Service
 	FrontendErrors       *frontenderrors.Service
 	Metrics              *metrics.Service
 	MessageQueue         *queuesettings.Service
 	SessionCapacity      *sessioncapacity.Service
+	TaskMemory           *taskmemory.Service
 	SleepInhibition      *sleepinhibition.Service
 	Updates              *updates.Service
 	Restart              restart.Manager
 	Storage              *storage.Handler
 	ToolRetention        *toolretention.Service
 	DataRetention        *dataretention.Service
+	DetailPacking        *detailpacking.Worker
 	Cleanup              *cleanup.Service
 	AgentRuntimeRecovery AgentRuntimeRecoveryTarget
 	// StorageRuntime owns the scheduler, reconciliation, and durable cleanup worker.
@@ -166,11 +176,15 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 	backupsSvc.PersistenceUnavailable = markPersistenceUnavailable
 	retentionSvc := provideToolRetention(pool, backupsSvc, eventBus, log, wiring)
 	dataRetentionSvc := provideDataRetention(pool, backupsSvc, eventBus, log, wiring)
+	var detailPacking *detailpacking.Worker
 	stopRetention := func() {
-		// Both retention workers share maintenance admission, so a destructive
-		// operation must stop both before it takes the writer.
+		// Every background detail worker shares maintenance admission, so a
+		// destructive operation must stop them before it takes the writer.
 		retentionSvc.Stop()
 		dataRetentionSvc.Stop()
+		if detailPacking != nil {
+			detailPacking.Stop()
+		}
 	}
 	var cleanupSvc *cleanup.Service
 	stopCleanup := func() error {
@@ -258,7 +272,8 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 		BackupRequirement: func(ctx context.Context) (int64, error) {
 			return cleanupBackupRequirement(ctx, databasePath, dataDir)
 		},
-		ShrinkReserve: 64 << 20,
+		BackupContentBytes: backupContentBytes(wiring.HistoryBackup),
+		ShrinkReserve:      64 << 20,
 		Log: func(ctx context.Context, message string, err error) {
 			if log != nil {
 				log.Error(message, zap.Error(err))
@@ -266,6 +281,12 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 		},
 	})
 	dbSvc.OnStandaloneVacuum = cleanupSvc.InvalidateDatabase
+	if wiring.DetailPackingRepository != nil {
+		detailPacking = detailpacking.New(wiring.DetailPackingRepository, pool, detailpacking.Options{
+			Logger: log,
+			Paused: cleanupSvc.DetailPackingPaused,
+		})
+	}
 
 	var persistenceHandler *systempersistence.Handler
 	if wiring.RequiredStores != nil {
@@ -280,15 +301,34 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 		retentionSvc.SetAdoptionProbeTx(cleanupSvc.IsAdoptedTx)
 		dataRetentionSvc.SetAdoptionProbeTx(cleanupSvc.IsAdoptedTx)
 	}
+	maintenanceRegistry := maintenance.NewRegistry(time.Now)
+	if eventBus != nil {
+		maintenanceRegistry.SetOnChange(func() {
+			event := bus.NewEvent(
+				events.SystemDatabaseMaintenanceUpdated,
+				"system-maintenance",
+				map[string]any{},
+			)
+			if err := eventBus.Publish(
+				context.Background(),
+				events.SystemDatabaseMaintenanceUpdated,
+				event,
+			); err != nil && log != nil {
+				log.Warn("failed to publish system.database.maintenance.updated", zap.Error(err))
+			}
+		})
+	}
 	return &Service{
 		logger:        log,
 		Info:          info.NewServiceWithBootID(build.Version, build.Commit, build.BuildTime, build.BootID),
 		Jobs:          tracker,
 		Disk:          disk.NewService(homeDir, tracker, log),
 		Database:      dbSvc,
+		Maintenance:   maintenanceRegistry,
 		Backups:       backupsSvc,
 		ToolRetention: retentionSvc,
 		DataRetention: dataRetentionSvc,
+		DetailPacking: detailPacking,
 		Cleanup:       cleanupSvc,
 		LogBundles: logbundle.New(logbundle.Config{
 			HomeDir: homeDir, Version: build.Version, Commit: build.Commit,
@@ -298,6 +338,7 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 		Metrics:              metricsSvc,
 		MessageQueue:         queueSettingsSvc,
 		SessionCapacity:      sessionCapacitySvc,
+		TaskMemory:           wiring.TaskMemory,
 		SleepInhibition:      sleepInhibitionSvc,
 		Updates:              updatesSvc,
 		Restart:              restart.NewManagerFromEnv(),
@@ -345,6 +386,7 @@ func (s *Service) RegisterRoutes(router *gin.Engine, log *logger.Logger) {
 
 	g.GET("/database", database.HandleStats(s.Database))
 	g.POST("/database/refresh", database.HandleRefreshStats(s.Database))
+	g.GET("/database/maintenance", handleMaintenanceProgress(s.Maintenance, s.shrinkFileSpace()))
 	admin.POST("/database/vacuum", database.HandleVacuum(s.Database))
 	admin.POST("/database/optimize", database.HandleOptimize(s.Database))
 	admin.POST("/database/reset", database.HandleReset(s.Database))
@@ -379,6 +421,9 @@ func (s *Service) RegisterRoutes(router *gin.Engine, log *logger.Logger) {
 	}
 	if s.SessionCapacity != nil {
 		sessioncapacity.RegisterRoutes(g, admin, s.SessionCapacity)
+	}
+	if s.TaskMemory != nil {
+		taskmemory.RegisterRoutes(g, admin, s.TaskMemory)
 	}
 	if s.SleepInhibition != nil {
 		sleepinhibition.RegisterRoutes(g, admin, s.SleepInhibition)
@@ -417,6 +462,11 @@ func (s *Service) StartBackground(ctx context.Context) {
 	if s.Cleanup != nil {
 		s.Cleanup.StartBackground(ctx)
 	}
+	if s.DetailPacking != nil {
+		if err := s.DetailPacking.Start(ctx); err != nil && ctx.Err() == nil && s.logger != nil {
+			s.logger.Warn("failed to start detail packing worker", zap.Error(err))
+		}
+	}
 	if s.LogBundles != nil {
 		s.LogBundles.Start(ctx)
 	}
@@ -432,6 +482,9 @@ func (s *Service) StartBackground(ctx context.Context) {
 				s.logger.Warn("failed to start sleep inhibition service", zap.Error(err))
 			}
 		}
+	}
+	if s.Metrics != nil {
+		s.Metrics.StartBackground(ctx)
 	}
 }
 
@@ -449,6 +502,9 @@ func (s *Service) StopBackground() {
 	if s.Cleanup != nil {
 		s.Cleanup.StopBackground()
 	}
+	if s.DetailPacking != nil {
+		s.DetailPacking.Stop()
+	}
 	if s.SleepInhibition != nil {
 		s.SleepInhibition.Stop()
 	}
@@ -457,6 +513,31 @@ func (s *Service) StopBackground() {
 	}
 	if s.StorageRuntime != nil {
 		s.StorageRuntime.Stop()
+	}
+	if s.Metrics != nil {
+		s.Metrics.StopBackground()
+	}
+}
+
+// shrinkFileSpace reads SQLite file space for the shrink suggestion. A nil
+// database service leaves the suggestion unavailable.
+func (s *Service) shrinkFileSpace() fileSpaceReader {
+	if s.Database == nil {
+		return nil
+	}
+	return s.Database.SQLiteFileSpace
+}
+
+// handleMaintenanceProgress serves the in-memory progress of every registered
+// database maintenance operation in registration order. The shrink suggestion
+// reads the file space only after a long run has finished.
+func handleMaintenanceProgress(registry *maintenance.Registry, read fileSpaceReader) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var shrink any
+		if suggestion := readShrinkSuggestion(c.Request.Context(), registry, read); suggestion != nil {
+			shrink = suggestion
+		}
+		c.JSON(http.StatusOK, gin.H{"operations": registry.Statuses(), "shrink": shrink})
 	}
 }
 
@@ -482,6 +563,13 @@ func provideDataRetention(pool *db.Pool, snapshots *backups.Service, eventBus bu
 		Report:       func(ctx context.Context, op *dataretention.Operation) { reportDataRetention(ctx, eventBus, log, op) },
 		Log:          retentionLogger(log),
 	})
+}
+
+func backupContentBytes(sources backups.RetentionSources) func(context.Context) (int64, error) {
+	if sources == nil {
+		return nil
+	}
+	return sources.RetentionContentBytes
 }
 
 func cleanupBackupRequirement(ctx context.Context, databasePath, dataDir string) (int64, error) {

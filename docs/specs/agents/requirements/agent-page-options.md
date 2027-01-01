@@ -8,6 +8,8 @@ owners:
 
 # Agent page options requirements
 
+> [Agent readiness overview](agent-readiness-overview.md) proposes replacing the presentation part of AC-AGENTS-PAGE-OPTIONS-001.1. The current text applies until that requirement is active.
+
 ## Overview
 
 The large navigation preference row separates the installed-agent toolbar from the agent cards.

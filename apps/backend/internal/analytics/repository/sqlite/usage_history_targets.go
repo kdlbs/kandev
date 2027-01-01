@@ -23,6 +23,8 @@ import (
 var ErrUsageNotVisible = usagehistory.ErrNotVisible
 
 type retainedTarget struct {
+	AgentProfileSnapshot  []byte                                 `db:"source_agent_profile_snapshot" json:"-"`
+	SourceTaskCreatedAt   *time.Time                             `db:"source_task_created_at" json:"-"`
 	Sequence              int64                                  `db:"sequence"`
 	BindingID             string                                 `db:"binding_id"`
 	ScopeID               string                                 `db:"scope_id"`
@@ -45,6 +47,29 @@ type retainedTarget struct {
 	OwnershipSourceHandle []byte                                 `db:"-"`
 	PriorOwnershipSource  *pluginsdk.UsageOwnershipPriorSourceV1 `db:"-"`
 	Forked                bool                                   `db:"-"`
+	AgentReportedUsage    *pluginsdk.UsageAgentReportedUsageV1   `db:"-"`
+}
+
+const usageTargetAgentColumns = `b.*, ts.agent_profile_snapshot AS source_agent_profile_snapshot,
+	t.created_at AS source_task_created_at`
+
+const usageTargetAgentJoin = ` LEFT JOIN tasks t ON t.id = b.task_id AND t.workspace_id = b.workspace_id
+	LEFT JOIN task_sessions ts ON ts.task_id = t.id AND ts.id = b.session_id
+		AND COALESCE(NULLIF(ts.queue_incarnation_id, ''), ts.id) = b.session_incarnation_id`
+
+func (v retainedTarget) agentRegistryID() string {
+	if v.SourceScopeStatus != usageSourceEligible || v.ExternalSessionID == "" || v.SourceTaskCreatedAt == nil ||
+		len(v.AgentProfileSnapshot) == 0 || usageTaskIncarnationID(*v.SourceTaskCreatedAt) != v.TaskIncarnationID {
+		return ""
+	}
+	var snapshot struct {
+		AgentName string `json:"agent_name"`
+	}
+	// Legacy snapshots can be malformed; agent identity is optional metadata.
+	if json.Unmarshal(v.AgentProfileSnapshot, &snapshot) != nil {
+		return ""
+	}
+	return snapshot.AgentName
 }
 
 func (v retainedTarget) dto() pluginsdk.UsageCollectionTargetV1 {
@@ -57,9 +82,11 @@ func (v retainedTarget) dto() pluginsdk.UsageCollectionTargetV1 {
 		v.SessionStartedAt, v.SessionEndedAt, v.CoverageStart, v.CoverageEnd = nil, nil, nil, nil
 	}
 	return pluginsdk.UsageCollectionTargetV1{SubjectBinding: v.BindingID, TaskID: v.TaskID, SessionID: nonemptyPtr(v.SessionID), SourceScopeStatus: v.SourceScopeStatus,
+		AgentRegistryID:   v.agentRegistryID(),
 		ExternalSessionID: nonemptyPtr(v.ExternalSessionID), OwnershipSourceHandle: append([]byte(nil), v.OwnershipSourceHandle...),
 		PriorOwnershipSource: v.PriorOwnershipSource, SubjectKind: kind, ActorAttributionStatus: v.ActorStatus,
-		SessionStartedAt: v.SessionStartedAt, SessionEndedAt: v.SessionEndedAt, CoverageStart: v.CoverageStart, CoverageEnd: v.CoverageEnd}
+		SessionStartedAt: v.SessionStartedAt, SessionEndedAt: v.SessionEndedAt, CoverageStart: v.CoverageStart, CoverageEnd: v.CoverageEnd,
+		AgentReportedUsage: v.AgentReportedUsage}
 }
 
 func nonemptyPtr(s string) *string {
@@ -338,7 +365,8 @@ func (r *Repository) listUsageTargetSnapshotTx(ctx context.Context, tx *sqlx.Tx,
 		return page, err
 	}
 	var targets []retainedTarget
-	err = tx.SelectContext(ctx, &targets, r.db.Rebind(`SELECT b.* FROM usage_collection_bindings b WHERE b.scope_id = ? AND b.sequence > ? AND b.sequence <= ?
+	err = tx.SelectContext(ctx, &targets, r.db.Rebind(`SELECT `+usageTargetAgentColumns+` FROM usage_collection_bindings b`+usageTargetAgentJoin+`
+		WHERE b.scope_id = ? AND b.sequence > ? AND b.sequence <= ?
 		AND NOT EXISTS (SELECT 1 FROM usage_collection_bindings n WHERE n.subject_id = b.subject_id AND n.sequence > b.sequence AND n.sequence <= ?)
 		ORDER BY b.sequence LIMIT ?`), scope, last, page.SnapshotUpperBound, page.SnapshotUpperBound, limit+1)
 	if err != nil {
@@ -420,6 +448,9 @@ func (r *Repository) loadUsageTargetSnapshotTx(ctx context.Context, tx *sqlx.Tx,
 func (r *Repository) grantUsageTargetsTx(ctx context.Context, tx *sqlx.Tx, source string, targets []retainedTarget, page *pluginsdk.UsageCollectionTargetPageV1, last int64) (int64, error) {
 	for _, target := range targets {
 		if err := r.attachUsageOwnershipSourceHandleTx(ctx, tx, source, &target); err != nil {
+			return last, err
+		}
+		if err := r.attachAgentReportedUsageTx(ctx, tx, &target); err != nil {
 			return last, err
 		}
 		page.Targets = append(page.Targets, target.dto())

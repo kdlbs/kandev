@@ -20,10 +20,10 @@ import (
 )
 
 const (
-	defaultProbeInterval     = 15 * time.Second
-	defaultConfirmationDelay = 3 * time.Second
-	probeTimeout             = 2 * time.Second
-	probeErrorClassDeadline  = "deadline_exceeded"
+	defaultProbeInterval    = 15 * time.Second
+	contentionGraceWindow   = 60 * time.Second
+	probeTimeout            = 2 * time.Second
+	probeErrorClassDeadline = "deadline_exceeded"
 )
 
 // Health probes the shared database and every table declared by the catalog.
@@ -33,12 +33,13 @@ type Health struct {
 	pool    *db.Pool
 	log     *logger.Logger
 
-	mu                sync.Mutex
-	logMu             sync.Mutex
-	interval          time.Duration
-	confirmationDelay time.Duration
-	cancel            context.CancelFunc
-	done              chan struct{}
+	mu              sync.Mutex
+	logMu           sync.Mutex
+	interval        time.Duration
+	contentionSince time.Time
+	clock           func() time.Time
+	cancel          context.CancelFunc
+	done            chan struct{}
 
 	lastLoggedState    State
 	lastLoggedStoreIDs []string
@@ -62,8 +63,7 @@ type probeResult struct {
 // NewHealth creates a runtime health probe for a completed store tracker.
 func NewHealth(tracker *Tracker, pool *db.Pool, log *logger.Logger) *Health {
 	return &Health{
-		tracker: tracker, pool: pool, log: log,
-		interval: defaultProbeInterval, confirmationDelay: defaultConfirmationDelay,
+		tracker: tracker, pool: pool, log: log, interval: defaultProbeInterval, clock: time.Now,
 	}
 }
 
@@ -74,17 +74,6 @@ func (h *Health) SetInterval(interval time.Duration) {
 	defer h.mu.Unlock()
 	if interval > 0 {
 		h.interval = interval
-	}
-}
-
-// SetConfirmationDelay changes the pause before a periodic SQLite deadline is
-// confirmed. It is intended for tests and controlled embedders; callers must
-// set it before Start.
-func (h *Health) SetConfirmationDelay(delay time.Duration) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if delay > 0 {
-		h.confirmationDelay = delay
 	}
 }
 
@@ -143,6 +132,7 @@ func (h *Health) record(result probeResult) error {
 	if h == nil || h.tracker == nil {
 		return errors.New("required-store health tracker is unavailable")
 	}
+	h.clearContentionGrace()
 	if len(result.storeErrors) != len(h.tracker.catalog) {
 		return errors.New("required-store probe returned an incomplete result")
 	}
@@ -187,6 +177,9 @@ func (h *Health) checkRuntimeDetailed(
 		defer release()
 	}
 	if deferred || err != nil {
+		if deferred {
+			h.clearContentionGrace()
+		}
 		return deferred, result.diagnostic, err
 	}
 	return false, result.diagnostic, h.record(result)
@@ -209,7 +202,7 @@ func (h *Health) probeRuntime(
 	return false, result, release, err
 }
 
-func (h *Health) shouldConfirm(result probeResult) bool {
+func (h *Health) shouldUseContentionGrace(result probeResult) bool {
 	if !h.isSQLite() || !h.Healthy() || len(result.storeErrors) == 0 {
 		return false
 	}
@@ -226,21 +219,33 @@ func (h *Health) shouldConfirm(result probeResult) bool {
 	return hasFailure
 }
 
-func (h *Health) confirmationDelayDuration() time.Duration {
+func (h *Health) contentionGraceAge(probeStartedAt time.Time) time.Duration {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.confirmationDelay
+	if h.contentionSince.IsZero() {
+		h.contentionSince = probeStartedAt
+	}
+	age := probeStartedAt.Sub(h.contentionSince)
+	if age < 0 {
+		return 0
+	}
+	return age
 }
 
-func waitForConfirmation(ctx context.Context, wait time.Duration) bool {
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return false
-	case <-timer.C:
-		return ctx.Err() == nil
+func (h *Health) clearContentionGrace() {
+	if h == nil {
+		return
 	}
+	h.mu.Lock()
+	h.contentionSince = time.Time{}
+	h.mu.Unlock()
+}
+
+func (h *Health) currentTime() time.Time {
+	if h == nil || h.clock == nil {
+		return time.Now()
+	}
+	return h.clock()
 }
 
 func (h *Health) isSQLite() bool {
@@ -398,14 +403,16 @@ func (h *Health) logProbeFailure(diagnostic *probeFailureDiagnostic) {
 	h.log.Warn("required persistence probe failed", diagnostic.logFields()...)
 }
 
-func (h *Health) logUnconfirmedDeadline(diagnostic *probeFailureDiagnostic) {
+func (h *Health) logUnconfirmedDeadline(diagnostic *probeFailureDiagnostic, windowAge time.Duration) {
 	if h == nil || h.log == nil {
 		return
 	}
-	h.log.Warn("required persistence probe deadline unconfirmed", diagnostic.logFields()...)
+	fields := append(diagnostic.logFields(), zap.Duration("window_age", windowAge))
+	h.log.Warn("required persistence probe deadline unconfirmed", fields...)
 }
 
 func (h *Health) recordUnavailable(err error) error {
+	h.clearContentionGrace()
 	for _, descriptor := range h.tracker.catalog {
 		if recordErr := h.tracker.RecordProbe(descriptor.ID, err); recordErr != nil {
 			return recordErr
@@ -452,31 +459,29 @@ func (h *Health) run(ctx context.Context, interval time.Duration, done chan stru
 }
 
 func (h *Health) runProbeCycle(ctx context.Context) bool {
+	probeStartedAt := h.currentTime()
 	checkCtx, cancel := context.WithTimeout(ctx, probeTimeout)
 	deferred, result, release, err := h.probeRuntime(checkCtx)
 	cancel()
 	if deferred {
+		h.clearContentionGrace()
 		return true
 	}
 	if err != nil {
 		if release != nil {
 			release()
 		}
+		h.clearContentionGrace()
 		h.logProbeFailure(result.diagnostic)
 		return true
 	}
-	if h.shouldConfirm(result) {
-		if release != nil {
-			release()
-		}
-		h.logUnconfirmedDeadline(result.diagnostic)
-		if !waitForConfirmation(ctx, h.confirmationDelayDuration()) || ctx.Err() != nil {
-			return false
-		}
-		confirmCtx, confirmCancel := context.WithTimeout(ctx, probeTimeout)
-		deferred, result, release, err = h.probeRuntime(confirmCtx)
-		confirmCancel()
-		if deferred {
+	if h.shouldUseContentionGrace(result) {
+		windowAge := h.contentionGraceAge(probeStartedAt)
+		if windowAge < contentionGraceWindow {
+			if release != nil {
+				release()
+			}
+			h.logUnconfirmedDeadline(result.diagnostic, windowAge)
 			return true
 		}
 	}

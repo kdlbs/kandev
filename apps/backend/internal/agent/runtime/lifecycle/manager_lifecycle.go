@@ -36,6 +36,7 @@ type recoveryOutcomeSummary struct {
 	candidateCountKnown            bool
 	retrackedCount                 int
 	notRetrackedNoMatchingInstance int
+	notRetrackedResourceAbsent     int
 	notRetrackedEnumerationFailed  int
 	notRetrackedDeadline           int
 	notRetrackedCanceled           int
@@ -56,7 +57,7 @@ func (s recoveryOutcomeSummary) notRetrackedCount() int {
 }
 
 func (s recoveryOutcomeSummary) knownNotRetrackedCount() int {
-	return s.notRetrackedNoMatchingInstance + s.notRetrackedEnumerationFailed +
+	return s.notRetrackedNoMatchingInstance + s.notRetrackedResourceAbsent + s.notRetrackedEnumerationFailed +
 		s.notRetrackedDeadline + s.notRetrackedCanceled + s.notRetrackedTaskID +
 		s.notRetrackedEnvironment + s.notRetrackedAgent + s.notRetrackedTurnStatus +
 		s.notRetrackedDuplicate + s.notRetrackedAgentStopped
@@ -77,6 +78,7 @@ func (s recoveryOutcomeSummary) logFields() []zap.Field {
 		zap.Int("retracked_count", s.retrackedCount),
 		zap.Int("not_retracked_count", s.notRetrackedCount()),
 		zap.Int("not_retracked_no_matching_instance", s.notRetrackedNoMatchingInstance),
+		zap.Int("not_retracked_recorded_resource_absent", s.notRetrackedResourceAbsent),
 		zap.Int("not_retracked_enumeration_failed", s.notRetrackedEnumerationFailed),
 		zap.Int("not_retracked_deadline", s.notRetrackedDeadline),
 		zap.Int("not_retracked_canceled", s.notRetrackedCanceled),
@@ -482,6 +484,7 @@ func (m *Manager) Start(ctx context.Context) error {
 					continue
 				}
 				durableExecutionAdded = true
+				m.ensureWakeupHoldLoaded(execution)
 				m.setRuntimeInterest(execution.SessionID, true)
 				if durableRecoveryHasPendingWork(execution) {
 					m.publishRecoveredExecutionRunning(recoveryCtx, execution)
@@ -546,6 +549,7 @@ func (m *Manager) Start(ctx context.Context) error {
 					progress.advance(ctx, execution.SessionID)
 					continue
 				}
+				m.ensureWakeupHoldLoaded(execution)
 			}
 			recordOutcomes[ri.SessionID] = recoveryOutcomeRetracked
 			m.setRuntimeInterest(execution.SessionID, true)
@@ -628,7 +632,7 @@ func (m *Manager) Start(ctx context.Context) error {
 		absenceCtx, cancelAbsence := m.remoteAttemptContext(ctx)
 		settled, err := m.settleRemoteRecoveryAbsence(absenceCtx, pending, record, true, outcome)
 		if err != nil {
-			m.logger.Debug("confirmed remote absence remains guarded until its runtime row is repaired",
+			m.logger.Debug("confirmed remote absence remains guarded until settlement succeeds",
 				zap.String("session_id", record.SessionID), zap.Error(err))
 		} else if settled {
 			progress.advance(ctx, record.SessionID)
@@ -674,6 +678,8 @@ func (m *Manager) Start(ctx context.Context) error {
 			recoveryOutcome.retrackedCount++
 		case string(RecoveryOutcomeNoMatchingInstance):
 			recoveryOutcome.notRetrackedNoMatchingInstance++
+		case string(RecoveryOutcomeRecordedResourceAbsent):
+			recoveryOutcome.notRetrackedResourceAbsent++
 		case string(RecoveryOutcomeEnumerationFailed):
 			recoveryOutcome.notRetrackedEnumerationFailed++
 		case "deadline":
@@ -731,6 +737,7 @@ func (m *Manager) Start(ctx context.Context) error {
 		m.logger.Info("remote status loop started")
 		m.wg.Add(1)
 		go m.dispatchedPromptStallLoop(m.stopContext)
+		m.startStreamCheckLoop(m.stopContext)
 	})
 	// Set up callbacks for passthrough mode (using standalone runtime)
 	if standaloneRT, err := m.executorRegistry.GetBackend(executor.NameStandalone); err == nil {
@@ -784,7 +791,36 @@ func (m *Manager) hydrateRecoveredTaskEnvironmentID(ctx context.Context, executi
 		return errRecoveredTaskEnvironmentAbsent
 	}
 	execution.TaskEnvironmentID = info.TaskEnvironmentID
+	if info.NativeWorkspaceSelected {
+		execution.WorkspacePath = info.WorkspacePath
+		if execution.OriginalWorkspacePath == "" {
+			execution.OriginalWorkspacePath = info.WorkspacePath
+		}
+	} else {
+		m.restoreMissingWorkspacePath(ctx, execution, info)
+	}
 	return nil
+}
+
+// restoreMissingWorkspacePath covers sessions without a git worktree: their
+// inventory record has no worktree path, only the durable environment does.
+func (m *Manager) restoreMissingWorkspacePath(ctx context.Context, execution *AgentExecution, info *WorkspaceInfo) {
+	if execution.WorkspacePath != "" {
+		return
+	}
+	if info.DetachedLocalWorkspacePath != "" {
+		execution.WorkspacePath = info.DetachedLocalWorkspacePath
+	} else {
+		m.resolveWorkspaceInfoPath(ctx, info)
+		if info.WorkspacePath != "" {
+			execution.WorkspacePath = info.WorkspacePath
+		} else if execution.OriginalWorkspacePath != "" {
+			execution.WorkspacePath = execution.OriginalWorkspacePath
+		}
+	}
+	if execution.OriginalWorkspacePath == "" {
+		execution.OriginalWorkspacePath = execution.WorkspacePath
+	}
 }
 
 // reDeriveRecoveredAgentIdentity derives child commands from the authorized
@@ -1079,6 +1115,14 @@ func (m *Manager) CleanupStaleExecutionBySessionID(ctx context.Context, sessionI
 	}
 	return m.cleanupStaleExecution(ctx, execution)
 }
+
+// WithTerminalResumeCleanup authorizes reconciliation of an ambiguous stop
+// only on the stale workspace path of a terminal Resume.
+func WithTerminalResumeCleanup(ctx context.Context) context.Context {
+	return context.WithValue(ctx, terminalResumeCleanupKey{}, true)
+}
+
+type terminalResumeCleanupKey struct{}
 
 // CleanupStaleExecutionBySessionIDIfCurrent cleans up only the execution that
 // the caller observed. The operation shares the session-keyed singleflight
@@ -1383,6 +1427,14 @@ func (m *Manager) cleanupTrackedExecution(
 		}
 		if err := m.stopAgentViaBackend(ctx, execution.ID, execution, reason, false, false); err != nil {
 			return fmt.Errorf("stop stale runtime %s: %w", execution.ID, err)
+		}
+	}
+	if reason == stopReasonStaleExecutionCleanup && ctx.Value(terminalResumeCleanupKey{}) == true {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if current, ok := m.executionStore.GetBySessionID(sessionID); !ok || current != execution {
+			return agentctl.ErrRuntimeStopUnconfirmed
 		}
 	}
 	if checkpoint != nil {

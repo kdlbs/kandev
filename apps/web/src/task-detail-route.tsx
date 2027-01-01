@@ -39,6 +39,7 @@ import {
 import type { TaskNavigationContext } from "@/lib/state/task-navigation-reads";
 import { TaskLoadErrorState } from "@/components/task/task-page-content";
 import { TaskLoadProgressState } from "@/components/task/task-load-progress-state";
+import { getLastFocusedSessionId } from "@/lib/session/last-focused-session";
 import { getOwnedTaskSessionId, useTaskRouteProjection } from "./task-route-projection";
 import { useTaskDetailRouteRecovery } from "./task-detail-route-recovery";
 import { deriveTaskDetailRouteView } from "./task-detail-route-view";
@@ -246,24 +247,33 @@ type TaskDetailRouteData = {
   hydratedState: FetchedSessionData["initialState"] | null;
 };
 
+type TaskEntrySession = {
+  /** The route's session, or the task's session that is already open. */
+  selectedSessionId?: string;
+  /** Used only when nothing is selected and the task's session list contains it. */
+  lastFocusedSessionId?: string;
+};
+
 function useTaskEntrySession(
   store: ReturnType<typeof useAppStoreApi>,
   navigationContext: TaskNavigationContext,
   taskId: string,
   sessionId?: string,
-) {
-  const entry = useRef<{ navigationContext: TaskNavigationContext; sessionId?: string } | null>(
+): TaskEntrySession {
+  const entry = useRef<(TaskEntrySession & { navigationContext: TaskNavigationContext }) | null>(
     null,
   );
   if (entry.current?.navigationContext !== navigationContext) {
     const state = store.getState();
     entry.current = {
       navigationContext,
-      sessionId:
+      selectedSessionId:
         sessionId ?? getOwnedTaskSessionId(state, taskId, state.tasks.activeSessionId) ?? undefined,
+      lastFocusedSessionId:
+        getLastFocusedSessionId(taskId, state.tasks.lastSessionByTaskId) ?? undefined,
     };
   }
-  return entry.current.sessionId;
+  return entry.current;
 }
 
 function useTaskDetailRouteData({
@@ -283,7 +293,7 @@ function useTaskDetailRouteData({
     routeKey,
     sessionId,
   );
-  const selectedSessionForNavigation = useTaskEntrySession(
+  const { selectedSessionId, lastFocusedSessionId } = useTaskEntrySession(
     store,
     navigationContext,
     taskId,
@@ -317,7 +327,8 @@ function useTaskDetailRouteData({
   const retrySessionRead = useTaskDetailRouteFetch({
     taskId,
     sessionId,
-    selectedSessionId: selectedSessionForNavigation,
+    selectedSessionId,
+    lastFocusedSessionId,
     routeKey,
     routeInitialData,
     setRouteState,
@@ -332,7 +343,8 @@ function useTaskDetailRouteData({
   );
   useTaskDetailRouteRecovery({
     taskId,
-    selectedSessionId: selectedSessionForNavigation,
+    selectedSessionId,
+    lastFocusedSessionId,
     routeKey,
     readState,
     setRouteState,
@@ -348,7 +360,7 @@ function useTaskDetailRouteData({
     routeKey,
     taskId,
     routeSessionId: sessionId,
-    selectedSessionId: selectedSessionForNavigation,
+    selectedSessionId,
     projection,
     readState,
   });
@@ -472,6 +484,7 @@ type TaskDetailRouteFetchArgs = {
   taskId: string;
   sessionId?: string;
   selectedSessionId?: string;
+  lastFocusedSessionId?: string;
   routeKey: string;
   routeInitialData: FetchedSessionData | undefined;
   setRouteState: Dispatch<SetStateAction<TaskDetailRouteState>>;
@@ -488,6 +501,7 @@ function useTaskDetailRouteFetch(args: TaskDetailRouteFetchArgs) {
     taskId,
     sessionId,
     selectedSessionId,
+    lastFocusedSessionId,
     routeKey,
     routeInitialData,
     setRouteState,
@@ -509,7 +523,8 @@ function useTaskDetailRouteFetch(args: TaskDetailRouteFetchArgs) {
     ) {
       return;
     }
-    if (routeDataMatchesSelection(routeInitialData, taskId, sessionId)) {
+    // Without a URL session, boot data is admitted only when it is the remembered session.
+    if (routeDataMatchesSelection(routeInitialData, taskId, sessionId ?? lastFocusedSessionId)) {
       const loadedState: TaskDetailRouteState = {
         routeKey,
         status: "loaded",
@@ -537,7 +552,7 @@ function useTaskDetailRouteFetch(args: TaskDetailRouteFetchArgs) {
         const shellState: TaskDetailRouteState = {
           routeKey,
           status: "loaded",
-          data: buildTaskNavigationShellData(identity, selectedSessionId),
+          data: buildTaskNavigationShellData(identity, selectedSessionId, lastFocusedSessionId),
           forceMergeSession: false,
           navigationContext,
           hydrationEpochsAtRequestStart: hydrationEpochsAtRequestStartRef.current,
@@ -565,6 +580,7 @@ function useTaskDetailRouteFetch(args: TaskDetailRouteFetchArgs) {
     routeKey,
     sessionId,
     selectedSessionId,
+    lastFocusedSessionId,
     taskId,
     previousLoadedRouteRef,
     setRouteState,

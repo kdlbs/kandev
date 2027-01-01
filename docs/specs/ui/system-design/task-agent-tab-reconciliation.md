@@ -4,6 +4,7 @@ system: ui
 requirements:
   - REQ-UI-TASK-AGENT-TAB-RECONCILIATION-001
   - REQ-UI-TASK-AGENT-TAB-RECONCILIATION-002
+  - REQ-UI-TASK-AGENT-TAB-RECONCILIATION-003
 ---
 
 # Task Agent Tab Reconciliation System Design
@@ -21,6 +22,7 @@ the user's current Agent-tab selection and projects it into task state.
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `REQ-UI-TASK-AGENT-TAB-RECONCILIATION-001` | [Components and responsibilities](#components-and-responsibilities), [Control flow](#control-flow), [Responsive behavior](#responsive-behavior) |
 | `REQ-UI-TASK-AGENT-TAB-RECONCILIATION-002` | [Inline rename event boundary](#inline-rename-event-boundary), [Responsive behavior](#responsive-behavior), [Verification design](#verification-design) |
+| `REQ-UI-TASK-AGENT-TAB-RECONCILIATION-003` | [Returning to a task](#returning-to-a-task) |
 
 ## Components and responsibilities
 
@@ -97,7 +99,9 @@ this repair adds no mobile rename entry point or new composition.
 
 ## Data and contracts
 
-No new API, persisted value, or store field is required. The existing
+No new API or store field is required. The only new persisted value is the
+browser-local last focused session described in
+[Returning to a task](#returning-to-a-task). The existing
 `taskSessionsByTask.itemsByTaskId` collection is the session-membership source.
 The existing Dockview store `api` value is the readiness source.
 
@@ -138,6 +142,76 @@ continues to reject unrelated Dockview activation events.
 
 The readiness change is an event source, not a second copy of session state.
 The effect always reads current application state when it runs.
+
+## Returning to a task
+
+### Tab order
+
+The environment's saved Dockview layout is the only source of tab order and
+split placement. No separate order list is stored.
+
+`replaceStaleSessionPanels` in `dockview-env-switch.ts` closes only panels that
+do not belong to the incoming task. A visible session in `currentSessionIds` is
+never stale, even when it is not the active session. Hidden sessions and proven
+foreign sessions are still removed. `addCurrentSessionSiblings` then only
+appends sessions that the saved layout did not contain.
+
+The fast environment switch does not call `fromJSON`, and its structural match
+compares component names rather than panel IDs. It therefore cannot reproduce
+order or placement for several sessions. A saved layout with more than one
+session panel uses the existing `fromJSON` path. Tasks with one Agent tab keep
+the fast path.
+
+`buildSwitchToSession` passes the same `sessionListRestoreState` as
+`handOffLayout`. An unloaded session list must not be read as an empty one, or
+valid saved tabs would be closed.
+
+### Last focused session
+
+`tasks.lastSessionByTaskId` stays the in-memory record. `setActiveSession` and an
+admitted workflow focus request also write the session ID to `localStorage`
+under a per-task key. `setActiveSessionAuto` does not write it, so a primary
+session chosen at page load cannot replace the user's choice. Storage failures
+are ignored. `cleanupTaskStorage` removes the key with the task's other local
+state. The in-memory record takes precedence, so a live page is not changed by
+another tab. Values left in `sessionStorage` by earlier builds are not migrated.
+
+#### No remembered session
+
+The session summary gains a read-only `last_activity_at`: the latest turn start,
+turn completion or user message of that session. It reuses the sources and the
+lifecycle-only turn exclusion of `LoadTaskLastActivity`.
+`task_sessions.updated_at` is not used because metadata, rename and state-reset
+writes move it (AC-UI-TASK-AGENT-TAB-RECONCILIATION-003.6).
+
+One web resolver and the Go boot selection (`resolveTaskDetailSessionID`) apply
+the same order: working session, latest `last_activity_at`, primary, first
+listed. Entry paths without a usable remembered session wait for the task's
+session list instead of switching to the primary from cached state. The server
+cannot read the device's remembered value, so the client still applies that
+value over the boot selection.
+
+A shared reader returns the in-memory record, then the stored one. Every task
+entry path uses it:
+
+- `resolvePreferredSessionId` serves the sidebar and phone switcher. After a
+  reload the remembered session may have no loaded environment. The session
+  list is then loaded first, and the remembered ID is checked against that list
+  before the primary fallback.
+- `useTaskEntrySession` and `useTaskRouteProjection` serve board, command panel
+  and link navigation. An explicit route session still wins. The stored ID is a
+  preference: it is used only when the task's session list contains it.
+- `usePreviewSessionDiscovery` serves the board preview. The preview records the
+  session it opens, so it prefers the remembered session over the primary.
+
+`resolveDefaultSessionId` still redirects a dead session to its healthy
+replacement. Active-view restoration already maps a saved Agent selection to
+the resolved session and leaves a selected non-Agent panel alone.
+
+The sidebar puts the restored session in the URL. It marks that history entry as
+restored, so route admission selects the session without raising its panel over
+Plan. Links, conversation hits and pending actions still raise it. Built-in
+layout changes, such as entering Plan mode, keep the selected Agent tab.
 
 ## Failure and recovery
 
@@ -188,3 +262,9 @@ Desktop browser coverage uses the shipped SessionTab context menu and input,
 checks persisted names after reload, and observes rename payloads. Phone
 coverage verifies canonical Unicode labels and native session selection in the
 existing picker, without claiming a mobile rename flow.
+
+Returning to a task is covered at three levels. Real-Dockview tests switch
+environments with equal and different Agent tab counts and compare order,
+placement and selection. Selection tests cover remembered, missing and
+overridden sessions. Chromium and phone journeys leave a task, reload elsewhere
+and return.

@@ -1,8 +1,9 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { SessionPage } from "../../pages/session-page";
-import { writeSidebarFlag } from "./sidebar-task-flags-helpers";
+import { tapSaveUntilDispatched, writeSidebarFlag } from "./sidebar-task-flags-helpers";
 
 test("adds a flag from phone task actions and opens its note by touch", async ({
   testPage,
@@ -15,8 +16,7 @@ test("adds a flag from phone task actions and opens its note by touch", async ({
   const target = await apiClient.seedTask(seedData.workspaceId, title, options);
   await testPage.goto(`/t/${source.task_id}`);
   await new SessionPage(testPage).waitForLoad();
-  const picker = testPage.getByTestId("mobile-task-picker-trigger");
-  await picker.tap();
+  await openPhoneTaskSwitcher(testPage);
   const tasks = testPage.getByRole("dialog", { name: "Tasks", exact: true });
   const row = tasks.getByTestId("sidebar-task-item").filter({ hasText: title });
   await row.getByRole("button", { name: "Task actions" }).tap();
@@ -30,9 +30,10 @@ test("adds a flag from phone task actions and opens its note by touch", async ({
   await expect(note).toHaveAttribute("maxlength", "1024");
   await note.fill(initialNote);
   await assertNoDocumentHorizontalOverflow(testPage, "phone flag editor");
-  await writeSidebarFlag(testPage, target.task_id, initialNote, () => save.tap());
+  await waitForFiniteAnimations(editor);
+  await writeSidebarFlag(testPage, target.task_id, initialNote, () => tapSaveUntilDispatched(save));
   await expect(editor).toBeHidden();
-  await picker.tap();
+  await openPhoneTaskSwitcher(testPage);
   const flag = row.getByRole("button", { name: /flag/i });
   await expect(flag).toBeVisible();
   await waitForFiniteAnimations(tasks);
@@ -47,7 +48,7 @@ test("adds a flag from phone task actions and opens its note by touch", async ({
   await expect(reader.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
   await reader.getByRole("button", { name: "Close", exact: true }).tap();
   await expect(reader).toBeHidden();
-  await picker.tap();
+  await openPhoneTaskSwitcher(testPage);
   await row.getByRole("button", { name: "Task actions" }).tap();
   await testPage.getByRole("button", { name: "Change flag", exact: true }).tap();
   const editFlag = testPage.getByRole("button", { name: "Edit flag", exact: true });
@@ -58,16 +59,17 @@ test("adds a flag from phone task actions and opens its note by touch", async ({
   await expect(editor).toHaveAttribute("data-slot", "drawer-content");
   await expect(note).toHaveValue(initialNote);
   await note.fill(updatedNote);
-  await writeSidebarFlag(testPage, target.task_id, updatedNote, () => save.tap());
+  await waitForFiniteAnimations(editor);
+  await writeSidebarFlag(testPage, target.task_id, updatedNote, () => tapSaveUntilDispatched(save));
   await expect(editor).toBeHidden();
 
   await testPage.reload();
-  await picker.tap();
+  await openPhoneTaskSwitcher(testPage);
   await flag.tap();
   await expect(reader.getByText(updatedNote, { exact: true })).toBeVisible();
   await reader.getByRole("button", { name: "Close", exact: true }).tap();
   await expect(reader).toBeHidden();
-  await picker.tap();
+  await openPhoneTaskSwitcher(testPage);
   await row.getByRole("button", { name: "Task actions" }).tap();
   await testPage.getByRole("button", { name: "Change flag", exact: true }).tap();
   const removeFlag = testPage.getByRole("button", { name: "Remove flag", exact: true });

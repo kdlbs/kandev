@@ -5,7 +5,16 @@ status: completed
 wave: 2
 depends_on: ["01-runtime-rollout-flag"]
 plan: "plan.md"
-spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
+requirements:
+  - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
+acceptance_criteria:
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.1
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.2
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.3
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.4
+system_design:
+  - ../../specs/agents/system-design/dynamic-agent-routing-01.md
+  - ../../specs/agents/system-design/dynamic-agent-routing-02.md
 ---
 
 # Task 02: Virtual profile foundation

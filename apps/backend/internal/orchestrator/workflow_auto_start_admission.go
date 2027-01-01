@@ -29,7 +29,7 @@ func (s *Service) withWorkflowAutoStartAdmission(ctx context.Context, taskID, se
 	if err != nil {
 		return ctx, err
 	}
-	if session == nil || session.TaskID != taskID {
+	if session == nil || session.IsAdHoc() || session.TaskID != taskID {
 		return ctx, messagequeue.ErrSessionIdentityMismatch
 	}
 	identity := messagequeue.QueueSessionIdentity{TaskID: taskID, SessionID: sessionID, SessionIncarnationID: session.QueueIncarnationID}
@@ -72,7 +72,7 @@ func (s *Service) validateWorkflowAutoStartAdmission(ctx context.Context, sessio
 		session.QueueIncarnationID != admission.identity.SessionIncarnationID {
 		return messagequeue.ErrSessionIdentityMismatch
 	}
-	if err := s.authorizeTaskPrompt(ctx, session.TaskID); err != nil {
+	if err := s.authorizeTaskPrompt(ctx, session.TaskID, session.ID); err != nil {
 		return err
 	}
 	if err := s.authorizeTaskSessionPair(ctx, session.TaskID, session.ID); err != nil {
@@ -137,6 +137,9 @@ func (s *Service) validateWorkflowAutoStartResumeAdmission(ctx context.Context, 
 }
 
 func (s *Service) validateWorkflowStepPromptSession(ctx context.Context, taskID string, session *models.TaskSession, step *wfmodels.WorkflowStep) error {
+	if session.IsAdHoc() {
+		return fmt.Errorf("workflow prompt requires a managed session")
+	}
 	if session.TaskID != taskID {
 		return fmt.Errorf("session does not belong to task")
 	}

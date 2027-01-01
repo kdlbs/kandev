@@ -15,6 +15,7 @@ func TestBuiltinMCPInstanceURL(t *testing.T) {
 		{name: "legacy empty host", port: 43120, endpoint: "/mcp", want: "http://localhost:43120/mcp"},
 		{name: "scoped named host", host: "agentctl.internal", port: 43120, instanceID: "exec_A-1", scoped: true, endpoint: "/mcp", want: "http://agentctl.internal:43120/i/exec_A-1/mcp"},
 		{name: "scoped wildcard host", host: "0.0.0.0", port: 43120, instanceID: "exec-1", scoped: true, endpoint: "/sse/packages/diagnostics", want: "http://127.0.0.1:43120/i/exec-1/sse/packages/diagnostics"},
+		{name: "subscriptions package endpoint", host: "agentctl.internal", port: 43120, instanceID: "exec-1", scoped: true, endpoint: "/mcp/packages/subscriptions", want: "http://agentctl.internal:43120/i/exec-1/mcp/packages/subscriptions"},
 		{name: "scoped IPv6 zone", host: "fe80::1%lo0", port: 43120, instanceID: "exec-1", scoped: true, endpoint: "/message", want: "http://[fe80::1%25lo0]:43120/i/exec-1/message"},
 	}
 	for _, tt := range tests {

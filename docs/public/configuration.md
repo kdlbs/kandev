@@ -278,6 +278,9 @@ A grade maximum of zero pauses new admissions for that grade. Ordinary message
 turns use both limits before warm dispatch or a cold resume. Their admitted grade
 is retained through the resume.
 
+The same tab can limit the memory that tasks use. See
+[Task memory limit](executors.md#task-memory-limit).
+
 Profiles and tasks expose an optional `execution_grade` through their existing
 APIs. A nonempty task grade takes precedence over its selected logical profile.
 The grade is fixed when the session is admitted. Under all-execution policy,
@@ -660,25 +663,83 @@ Copying this entire file is unnecessary and can freeze old defaults in a deploym
 
 ## Runtime feature toggles
 
-**Settings → System → Feature Toggles** manages startup-time flags:
+**Settings → System → Installation controls** manages stable installation policy
+(Authentication & users, SSH Connection Manager and Canvases).
+**Settings → System → Feature Toggles** manages experimental release toggles,
+Debug and the Coordinator level:
 
 | Key                              | Environment lock                          | Production default | Effect                                                                                                                                                                                                                                                                                                                                                                                                         |
 | -------------------------------- | ----------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `features.auth`                  | `KANDEV_FEATURES_AUTH`                    | off                | Experimental authentication, users, per-user workspaces, and team access.                                                                                                                                                                                                                                                                                                                                      |
-| `features.multiTenancy`          | `KANDEV_FEATURES_MULTI_TENANCY`           | off                | Experimental organizations above authenticated users. Requires `features.auth`; startup is refused otherwise.                                                                                                                                                                                                                                                                                                  |
-| `features.dynamicAgentRouting` | `KANDEV_FEATURES_DYNAMIC_AGENT_ROUTING` | off | Experimental dynamic profiles with ordered provider-error fallback and shared circuit admission for fixed profiles. Shared resource circuits use the default 1, 5, 15, and 30 minute ladder, then 1, 2, and 4 hours. A clean completed turn resets the count; a later provider reset time can extend the wait. This flag remains off in prod, dev, and e2e and requires a restart. |
-| `features.canvases`              | `KANDEV_FEATURES_CANVASES`                | on                 | Experimental agent-authored isolated web-app canvases for tasks and workspaces. High risk.                                                                                                                                                                                                                                                                                                                     |
-| `features.needsYouInbox`         | `KANDEV_FEATURES_NEEDS_YOU_INBOX`         | off                | Inbox for clarification questions and failed tasks in the active workspace. The Failed tab shows a bounded list with its own count.                                                                                                                                                                                                                                                                            |
+| `features.auth`                  | `KANDEV_FEATURES_AUTH`                    | off                | Supported opt-in authentication, users, per-user workspaces, and team access. Installation controls require direction-specific confirmation before saving an effective change or reset. |
+| `features.sshConnectionManager`  | `KANDEV_FEATURES_SSH_CONNECTION_MANAGER`  | on                 | Stable SSH Connection Manager control. Disabling blocks remote SSH launch and recovery after restart while local conversion remains available. |
+| `features.canvases`              | `KANDEV_FEATURES_CANVASES`                | on                 | Stable agent-authored isolated web-app canvases control. The application runtime remains experimental; the installation switch is supported and permanent. High risk. |
+| `features.multiTenancy`          | `KANDEV_FEATURES_MULTI_TENANCY`           | off                | Experimental organizations above authenticated users. Requires `features.auth`; startup is refused otherwise. Enable Organizations after saving Authentication on; disable Organizations before saving Authentication off. |
+| `features.dynamicAgentRouting` | `KANDEV_FEATURES_DYNAMIC_AGENT_ROUTING` | on | Single parent setting for dynamic profiles, candidate ordering and policies, plus shared circuit admission for fixed profiles even when no dynamic profile exists. Shared resource circuits use the 1, 5, 15, and 30 minute, then 1, 2, and 4 hour ladder; a clean turn resets the count and a later provider reset time can extend the wait. It also enables candidate tier controls. The flag ships on in prod, dev, and e2e and requires a restart. Setting it to `false` disables new dynamic execution and fixed-profile circuit charging/resets while retaining saved profiles and circuit history. |
+| `features.usageHistory` | `KANDEV_FEATURES_USAGE_HISTORY` | on | Experimental. Retained token and cost history: native admission, preservation, background projection, the Token Usage page, and retained Host APIs. On in `prod`, `dev`, and `e2e`; requires a restart. Disabling stops retained collection, import, projection, Stats token usage, and retained plugin access while keeping existing rows, scope erasure, deletion completion, and native conversation accounting. |
+| `features.needsYouInbox`         | `KANDEV_FEATURES_NEEDS_YOU_INBOX`         | on                 | Inbox for clarification questions and failed tasks in the active workspace. The Failed tab shows a bounded list with its own count. |
 | `features.agentSurvival`         | `KANDEV_FEATURES_AGENT_SURVIVAL`          | off                | Experimental. Lets the `agentctl` control server and its running agents outlive a backend restart or upgrade, for the `local_pc` and worktree executors only. The restarted backend takes the surviving server over and reconnects to the sessions still running on it. **Unavailable on Windows**, where surviving the backend means giving up the Job Object that guarantees agent processes are cleaned up. |
 | `features.workspaceCollaboration` | `KANDEV_FEATURES_WORKSPACE_COLLABORATION` | off | Experimental. Narrows verified conversation callers by workspace and independent read, report, prompt, and control grants, intersecting native permissions. Off in `prod`, `dev`, and `e2e`; restart required. With the flag off, native APIs keep their existing behavior and saved grants are retained. |
 | `debug.devMode`                  | `KANDEV_DEBUG_DEV_MODE`                   | off                | High-risk diagnostic endpoints and ACP frame logging.                                                                                                                                                                                                                                                                                                                                                          |
 
 The `KANDEV_FEATURES_*` values have no canonical YAML keys. They are selected
 from the embedded profile and can be overridden by the environment or the
-database-backed toggle controls in this section. Use **Settings → System →
-Feature Toggles** for persistent product changes.
+database-backed controls in this section. Use **Settings → System → Installation
+controls** for stable installation policy and **Settings → System → Feature
+Toggles** for experimental product changes. Each page saves only its visible
+group, never hidden drafts.
 
 UI changes are persisted in the database and require a restart. An explicitly set environment value wins and locks the UI control. Otherwise a database override wins over the embedded profile/default. Resetting a toggle removes its database override.
+
+**Upgrade notice for Navigation and retired controls.** Integrated Control now
+follows the running Coordinator level (Proposals or higher) and has no separate
+toggle. Coordinator defaults are unchanged; E2E keeps Autonomy. Remove
+`KANDEV_FEATURES_INTEGRATED_CONTROL` and old saved
+`features.integratedControl` entries; stale writes are rejected and neither old
+value changes navigation. Kanban overview remains independent.
+
+**Upgrade notice for Dynamic agent routing.** Dynamic agent routing is enabled
+by default in production, development, and E2E. A saved `false` override or
+`KANDEV_FEATURES_DYNAMIC_AGENT_ROUTING=false` still disables dynamic admission
+and fixed-profile circuit charging after upgrade and restart while retaining
+saved profiles and circuit history. Existing fixed profiles and concrete
+bindings keep their provider behavior; routing adds shared resource circuits.
+On upgrade, legacy Office workspace routing, agent overrides, fallback order,
+role tiers, and provider tier mappings are converted once per workspace into
+deterministic dynamic profiles, and unbound Office identities are bound to
+them. Existing bindings and user-edited profiles are never overwritten. Legacy
+Office routing tables and rows remain unchanged but are no longer editable or
+served; the former routing endpoints and settings UI are removed.
+Unrepresentable settings such as wake-reason tier policy are reported as
+migration warnings on the Office dashboard. With Office enabled and dynamic
+routing disabled, concrete Office bindings continue to launch and dynamic
+Office bindings launch their first enabled candidate without fallback. Turning
+routing back on restores dynamic selection and fallback.
+
+**Upgrade notice for Usage history.** Retained usage history is enabled by default in
+production, development, and E2E. A saved `false` override or
+`KANDEV_FEATURES_USAGE_HISTORY=false` still disables it after upgrade and restart.
+On the first enabled boot after upgrade, Kandev resumes bounded background import of
+surviving eligible native usage without a toggle cycle, manual data repair, or plugin
+reinstall; startup does not wait for that import to finish. Missing source data and erased
+history remain unavailable. See [Token Usage and Retained Costs](usage-history.md).
+
+**Upgrade notice for Inbox.** Inbox is enabled by default in production as well
+as development and E2E. A saved or environment false still disables Inbox routes,
+boot count, sidebar entry and page after restart while preserving history and
+existing merge metadata; old unanswered-question and duplicate-merge writes are
+suppressed while off.
+
+**Upgrade notice for Routing classification and Claude experiments.**
+`features.providerKeywordContext` and
+`KANDEV_FEATURES_PROVIDER_KEYWORD_CONTEXT` are retired: contextual classification
+applies only to eligible dynamic attempts while `features.dynamicAgentRouting` is
+on, and fixed/recovery paths use the classifier-off baseline. Both Claude
+concurrent-input experiments (`features.claudeBackgroundPromptHandoff` /
+`KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF` and
+`features.claudeMidTurnSteering` / `KANDEV_FEATURES_CLAUDE_MID_TURN_STEERING`)
+are retired. Running turns queue input in submission order even with old
+opt-ins or a `promptQueueing` advertisement; saved overrides remain inert and
+stale writes fail. Remove obsolete deployment variables.
 
 **Upgrade notice for automatic agent defaults.** ACP v2 negotiation and the
 OpenCode integration plugin now apply automatically to eligible launches in
@@ -704,23 +765,25 @@ observations already recorded in history.
 
 The four coordinator phase switches are presented as one **Coordinator level** selector: Disabled, Proposals, Control, Autonomy, and Measured autonomy. A level is a capability ceiling and never grants permissions inside a coordinator. The four old feature keys remain a compatibility encoding and individual patches to them are rejected. Administrators can update or reset the level with `PUT /api/v1/runtime-flags/coordinator-level` using `{ "level": "disabled" | "proposals" | "control" | "autonomy" | "measured" | null }`. An environment value on any of the four constituent variables (`KANDEV_FEATURES_COORDINATOR`, `KANDEV_FEATURES_COORDINATOR_PHASE2`, `KANDEV_FEATURES_COORDINATOR_PHASE3`, `KANDEV_FEATURES_COORDINATOR_PHASE31`) locks the selector and both saving and resetting. Upgrades resolve the consecutive-true prefix, so mixed legacy values such as coordinator and phase 3.1 without phase 2 resolve to Proposals. The retired `features.dynamicProfileTiers` value is read once during tier-classification migration and is inert afterwards. Retired rows for it and `features.officeAgentErrorSessionVerdict` stay in the database without changing later behavior.
 
+A provider account hold in a session has no **Try now** action. Restore provider access, then release the affected concrete profile from **Settings > Agents**; the chat notice links there for viewers with settings configuration access. See [Release a provider account hold](agents-and-profiles.md#release-a-provider-account-hold).
+
 A toggle can also be **unavailable**, which is distinct from being off: the
 build or platform cannot support it, so the control is disabled and shows the
 reason rather than accepting a value. Neither an environment variable nor a
 database override enables an unavailable toggle.
 
 Canvases are on in the `prod`, `dev`, and `e2e` profiles. To disable canvases, turn off
-`features.canvases` or set `KANDEV_FEATURES_CANVASES=false`. Restart Kandev after
-changing the toggle. With the flag off,
+**Canvases** under **Settings → System → Installation controls** or set
+`KANDEV_FEATURES_CANVASES=false`. Restart Kandev after changing the control. With the flag off,
 Kandev exposes no canvas tools, routes, events, background work, or navigation.
 The database can contain canvas migrations, but Kandev does not read or change
 canvas data while the flag is off. See [Agent-authored Canvases](canvases.md)
 for the experimental user workflow.
 
-`features.needsYouInbox` is off in the production profile and on in the
-development and E2E profiles. Restart Kandev after changing it because the
-backend registers the Inbox routes at startup. With the flag off, the Inbox
-routes, boot count, sidebar entry, and page are unavailable.
+`features.needsYouInbox` is on in the production, development and E2E profiles.
+Restart Kandev after changing it because the backend registers the Inbox routes
+at startup. With the flag off, the Inbox routes, boot count, sidebar entry, and
+page are unavailable while conversation history stays readable.
 
 The same flag enables the unanswered clarification API. It lists eligible pending
 questions from superseded turns for 14 days after the agent asked them. MCP callers can request
@@ -742,11 +805,13 @@ move its key and environment variable to the runtime registry's append-only
 retired identities.
 Plugins are part of the base product and are not a runtime toggle.
 
-The source checkout's `make dev` activates the embedded development profile, which enables Office, debug surfaces, ACP logging, and a mock agent; authentication, organizations, and Claude background prompt handoff remain opt-in. Installed `run`/desktop builds select the safe production profile unless the environment explicitly opts in. E2E mock variables and routes are test-only and must never be enabled on a public deployment.
+The source checkout's `make dev` activates the embedded development profile, which enables Office, debug surfaces, ACP logging, and a mock agent; authentication and organizations remain opt-in. Installed `run`/desktop builds select the safe production profile unless the environment explicitly opts in. E2E mock variables and routes are test-only and must never be enabled on a public deployment.
 
 ## Credentials and product settings
 
 The **Show New divider in transcripts** preference in **Settings > Preferences > Task Behavior > Conversation** controls the Slack-style **New** divider in session transcripts. The **Show unread dot on tasks** preference directly below it controls the unread dot on task rows in the desktop task sidebar and the mobile task switcher. Both default off for each user, persist with user settings, and take effect immediately. While either is on, that user's active transcript view advances the session read cursor. A task row shows the dot when one of its sessions has an agent message you have not seen, including sessions you have never opened; your own messages never count. Reading a session to its end clears its contribution, including messages the transcript hides. The task you have open keeps its dot while another of its sessions is unread. When you open a task that shows the dot, the dot stays for the **Unread dot hide delay**, then clears. The delay appears only while the dot is on, defaults to 2 seconds, accepts 0 to 60 seconds (0 clears it immediately), and changes only how long the dot stays visible: messages are marked read as soon as you view them. Setup output, subagent messages, session start and resume notices, recovery cards, action notices, and permission or clarification requests do not set the dot. Read cursors are shared by every user of a session, so reading a task in one window clears its dot in the others.
+
+The **Show icon for medium priority** preference on the same tab gives medium tasks a priority icon on the board, in the task sidebar, in the mobile task switcher, and in the task list. It defaults off for each user, because medium is the default priority, and takes effect as soon as you save it. Critical, high, and low tasks always show their icon.
 
 Most integrations, executor profiles, agent profiles, MCP servers, repository settings, and UI preferences are persistent database records edited under **Settings**. They are not fields in `config.yaml`. Secret values use an encrypted secret store backed by `<home>/data/master.key`; filesystem permissions, database backups, and key backup are part of the security boundary.
 
@@ -846,8 +911,8 @@ no public YAML key:
   `KANDEV_FEATURES_MULTI_TENANCY`,
   `KANDEV_FEATURES_NEEDS_YOU_INBOX`,
   `KANDEV_FEATURES_WORKSPACE_COLLABORATION`,
-  `KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF`,
-  `KANDEV_FEATURES_CLAUDE_MID_TURN_STEERING`,
+  `KANDEV_FEATURES_SSH_CONNECTION_MANAGER`,
+  `KANDEV_FEATURES_CANVASES`,
   `KANDEV_DEBUG_AGENT_MESSAGES`, `KANDEV_DEBUG_ACP_MAX_FILES`,
   `KANDEV_DEBUG_ACP_RETENTION_HOURS`, `KANDEV_DEBUG_ACP_MAX_FILE_BYTES`,
   `KANDEV_MCP_LOG_FILE`, and `KANDEV_DEBUG_LOG_DIR`.

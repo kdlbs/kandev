@@ -10,19 +10,15 @@ type WorkspaceRun = { id: string; causation_id?: string };
 async function runPermissionRoutine(
   officeApi: OfficeApiClient,
   workspaceId: string,
-  agentProfileId: string,
-  autoApprove: boolean,
+  executionProfileId: string,
 ): Promise<string[]> {
   const agent = await officeApi.createAgent(workspaceId, {
     name: `Taskless Permission Agent ${Date.now()}`,
     role: "worker",
-    agent_profile_id: agentProfileId,
+    agent_profile_id: executionProfileId,
     executor_preference: '{"type":"local_pc"}',
   });
   const agentId = agent.id as string;
-  // Auto-approval follows the launched execution profile. This workspace has no
-  // provider routing, so that is the Office agent's own profile row.
-  if (autoApprove) await officeApi.updateAgent(agentId, { auto_approve: true });
   // AGENTS.md is inlined into the taskless prompt; the mock agent runs the
   // named scenario, which requests a permission before finishing its turn.
   const instructions = await officeApi.rawRequest(
@@ -87,32 +83,41 @@ test.describe("Office taskless routine permissions", () => {
   });
 
   test("rejects the request when the launched profile does not auto-approve", async ({
+    apiClient,
     officeApi,
     officeSeed,
     seedData,
   }) => {
     test.setTimeout(300_000);
+    await apiClient.updateAgentProfile(seedData.agentProfileId, { auto_approve: false });
     const decisions = await runPermissionRoutine(
       officeApi,
       officeSeed.workspaceId,
       seedData.agentProfileId,
-      false,
     );
     expect(decisions).toEqual(["rejected"]);
   });
 
   test("approves the request when the launched profile auto-approves", async ({
+    apiClient,
     officeApi,
     officeSeed,
     seedData,
   }) => {
     test.setTimeout(300_000);
-    const decisions = await runPermissionRoutine(
-      officeApi,
-      officeSeed.workspaceId,
-      seedData.agentProfileId,
-      true,
-    );
-    expect(decisions).toEqual(["approved"]);
+    // Auto-approval follows the bound execution profile, not the Office identity row.
+    await apiClient.updateAgentProfile(seedData.agentProfileId, { auto_approve: true });
+    try {
+      const decisions = await runPermissionRoutine(
+        officeApi,
+        officeSeed.workspaceId,
+        seedData.agentProfileId,
+      );
+      expect(decisions).toEqual(["approved"]);
+    } finally {
+      await apiClient
+        .updateAgentProfile(seedData.agentProfileId, { auto_approve: false })
+        .catch(() => undefined);
+    }
   });
 });

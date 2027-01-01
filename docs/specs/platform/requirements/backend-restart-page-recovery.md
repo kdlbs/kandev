@@ -2,6 +2,7 @@
 status: active
 system: platform
 created: 2026-09-03
+updated: 2026-12-29
 owners:
   - kandev
 ---
@@ -16,7 +17,8 @@ settings interlock token. A later action can fail with an internal error, or it
 can use data that no longer matches the running backend.
 
 Kandev must detect a confirmed backend restart before the next user action. It
-must show one clear reload alert on every authenticated application route.
+must reload a page the user has not touched, or show one clear reload notice on
+every authenticated application route.
 
 ## Terminology
 
@@ -26,6 +28,10 @@ must show one clear reload alert on every authenticated application route.
 - **Reload-required state:** A document state that starts after proof that the
   backend generation changed. It ends only when the browser loads a new
   document.
+- **Untouched document:** A document that has received no pointer press, click,
+  key press, text input, paste, or drop since it loaded, and in which no
+  embedded frame has taken focus. Any of these makes it a touched document
+  until the next load. Scrolling with a wheel does not.
 - **Application route:** An authenticated route inside the shared application
   shell. Login, setup, and other routes outside that shell are not application
   routes.
@@ -53,15 +59,15 @@ backend restarts. This alert stops me from using an old application document.
 - **AC-PLATFORM-BACKEND-RESTART-PAGE-RECOVERY-001.4:** Kandev shall not enter
   the reload-required state because of a disconnect, a failed identity request,
   or a response with the same `boot_id`.
-- **AC-PLATFORM-BACKEND-RESTART-PAGE-RECOVERY-001.5:** Every application route
-  shall show one persistent, non-dismissible, in-flow reload alert while the
-  document is in the reload-required state. Client-side navigation shall not
-  hide or duplicate it.
-- **AC-PLATFORM-BACKEND-RESTART-PAGE-RECOVERY-001.6:** The alert shall state
-  that Kandev restarted and that the user must reload the page to continue. It
-  shall warn that the reload discards unsaved changes.
-- **AC-PLATFORM-BACKEND-RESTART-PAGE-RECOVERY-001.7:** The alert shall include
-  a **Reload page** action. Kandev shall not reload automatically.
+- **AC-PLATFORM-BACKEND-RESTART-PAGE-RECOVERY-001.5:** While the document is in the reload-required state and is not
+  reloading automatically, every application route shall show one persistent,
+  non-dismissible, in-flow reload notice. Client-side navigation shall not hide
+  or duplicate it.
+- **AC-PLATFORM-BACKEND-RESTART-PAGE-RECOVERY-001.6:** The notice shall state that Kandev restarted and that a reload gets
+  live data. It shall warn that the reload discards unsaved edits. It shall use
+  informational styling, not error styling.
+- **AC-PLATFORM-BACKEND-RESTART-PAGE-RECOVERY-001.7:** The notice shall include a **Reload** action. Kandev shall reload
+  automatically only under criterion 001.13.
 - **AC-PLATFORM-BACKEND-RESTART-PAGE-RECOVERY-001.8:** The reload action shall
   reload the current browser location. The new document shall use the current
   backend generation and clear the reload-required state.
@@ -77,16 +83,27 @@ backend restarts. This alert stops me from using an old application document.
 - **AC-PLATFORM-BACKEND-RESTART-PAGE-RECOVERY-001.12:** Desktop, tablet, and
   phone layouts shall provide the same recovery outcome. The action shall
   support keyboard use and a touch target of at least 44px on phone layouts.
-  The alert shall not cause horizontal overflow or cover navigation.
+  The notice shall not cause horizontal overflow or cover navigation.
+- **AC-PLATFORM-BACKEND-RESTART-PAGE-RECOVERY-001.13:** When a `boot_id` change puts an untouched document into the
+  reload-required state, Kandev shall reload the current location once without
+  a user action. This includes a browser tab that was closed and reopened.
+- **AC-PLATFORM-BACKEND-RESTART-PAGE-RECOVERY-001.14:** Kandev shall not reload a touched document automatically. It shall
+  not reload automatically while an intentional restart or self-update flow
+  owns the reload, or after a stale-interlock rejection.
+- **AC-PLATFORM-BACKEND-RESTART-PAGE-RECOVERY-001.15:** Kandev shall reload a tab automatically at most once in 60 seconds.
+  When it cannot record that limit, or the limit is reached, it shall show the
+  notice instead.
 
 ## User-visible contract
 
-The English alert uses this copy:
+The English notice uses this copy:
 
-- Title: **Reload required**
-- Body: **Kandev restarted. Reload this page to continue. Reloading discards
-  unsaved changes.**
-- Action: **Reload page**
+- Title: **Kandev restarted**
+- Body: **Reload to get live data. Unsaved edits on this page will be lost.**
+- Action: **Reload**
+
+The [application recovery notices](../../ui/requirements/application-recovery-notices.md)
+contract owns its presentation.
 
 All visible copy is localized. Diagnostic details and the internal interlock
 message do not appear in this alert.
@@ -95,9 +112,12 @@ message do not appear in this alert.
 
 - **GIVEN** an application document from the current backend, **WHEN** its
   WebSocket reconnects to the same process, **THEN** no reload alert appears.
-- **GIVEN** an open application document, **WHEN** the backend restarts and the
-  WebSocket reconnects, **THEN** the reload alert appears before another user
-  action.
+- **GIVEN** a touched application document, **WHEN** the backend restarts and the
+  WebSocket reconnects, **THEN** the reload notice appears before another user
+  action and the document does not reload.
+- **GIVEN** an untouched application document, **WHEN** the backend restarts and
+  the WebSocket reconnects, **THEN** the document reloads once at the same
+  location and shows no notice.
 - **GIVEN** a system information request fails, **WHEN** Kandev has no process
   identity proof, **THEN** only the existing connectivity behavior applies.
 - **GIVEN** the reload alert is visible, **WHEN** the user changes application
@@ -105,13 +125,14 @@ message do not appear in this alert.
 - **GIVEN** a profile save races with restart detection, **WHEN** the backend
   returns the stale-interlock code, **THEN** the same reload alert appears. The
   internal message stays hidden.
-- **GIVEN** the reload alert is visible, **WHEN** the user selects **Reload
-  page**, **THEN** the browser reloads the current location. The new document
+- **GIVEN** the reload alert is visible, **WHEN** the user selects **Reload**,
+  **THEN** the browser reloads the current location. The new document
   does not contain the alert.
 
 ## Out of scope
 
-- Automatic reload after a backend restart.
+- Automatic reload of a touched document, or detection of individual unsaved
+  edits.
 - Persistence or restoration of unsaved form data.
 - A restart alert based only on a network failure or WebSocket disconnect.
 - Changes to the security claims, token transport, or route scope of the

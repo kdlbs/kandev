@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "../../fixtures/test-base";
+import type { Locator } from "@playwright/test";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import {
@@ -15,13 +16,10 @@ import {
   waitForUserContinueMessages,
 } from "../../helpers/acp-prompt-error-continuity";
 import { SessionPage } from "../../pages/session-page";
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 
 test.setTimeout(300_000);
 test.use({ trace: "retain-on-failure" });
-
-async function openTaskSwitcher(page: Page) {
-  await page.getByRole("button", { name: /^Open task switcher:/ }).tap();
-}
 
 function visibleTaskRow(page: Page, title: string) {
   return page
@@ -31,7 +29,7 @@ function visibleTaskRow(page: Page, title: string) {
 }
 
 async function expectMobileBadge(page: Page, title: string, visible: boolean) {
-  await openTaskSwitcher(page);
+  await openPhoneTaskSwitcher(page);
   const row = visibleTaskRow(page, title);
   await expect(row).toBeVisible();
   const icon = row.getByTestId("task-agent-error-icon");
@@ -42,6 +40,22 @@ async function expectMobileBadge(page: Page, title: string, visible: boolean) {
   }
   await page.keyboard.press("Escape");
   await expect(row).toBeHidden({ timeout: 10_000 });
+}
+
+async function expectQuietRowTouchLayout(row: Locator) {
+  const controls = [
+    row.getByTestId("turn-error-details-toggle"),
+    row.getByTestId("turn-error-continue-button"),
+    row.getByTestId("turn-error-dismiss-button"),
+  ];
+  const boxes = await Promise.all(controls.map((control) => control.boundingBox()));
+  expect(boxes.every((box) => box !== null)).toBe(true);
+  const measured = boxes as NonNullable<(typeof boxes)[number]>[];
+  for (const box of measured) expect(box.height).toBeGreaterThanOrEqual(44);
+  // Details sits beside the sentence; Continue and Dismiss share the row below.
+  expect(measured[0].y).toBeLessThan(measured[1].y);
+  expect(measured[1].x).toBeLessThan(measured[2].x);
+  expect(Math.abs(measured[1].y - measured[2].y)).toBeLessThan(4);
 }
 
 test("phone: generic prompt error shows one inline error with a usable composer", async ({
@@ -60,15 +74,16 @@ test("phone: generic prompt error shows one inline error with a usable composer"
     const row = await expectPromptErrorRow(session);
     await expect(session.activeChat().getByTestId("chat-input-area")).toBeVisible();
     await expect(session.recoveryResumeButton()).toHaveCount(0);
-    await expect(session.recoveryFreshButton()).toHaveCount(0);
+    await session.expectRecoveryActionAbsent("recovery-fresh-button");
     await assertNoDocumentHorizontalOverflow(testPage);
 
     await expectMobileBadge(testPage, fixture.taskTitle, true);
 
-    const details = row.locator("details");
-    await expect(details).toHaveCount(1);
-    await details.locator("summary").tap();
-    await expect(details.locator("pre")).toContainText("acp_prompt");
+    await row.getByTestId("turn-error-details-toggle").tap();
+    await expect(row.getByTestId("turn-error-details-toggle")).toHaveText("Hide details");
+    const details = row.getByTestId("retained-turn-failure-details");
+    await expect(details).toContainText("acp_prompt");
+    await expect(details).toContainText(GENERIC_PROMPT_ERROR);
     await assertNoDocumentHorizontalOverflow(testPage);
 
     const dismiss = row.getByTestId("turn-error-dismiss-button");
@@ -77,14 +92,16 @@ test("phone: generic prompt error shows one inline error with a usable composer"
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
     await dismiss.tap();
     await expect(dismiss).toHaveCount(0);
-    await expect(row).toContainText(GENERIC_PROMPT_ERROR);
+    await expect(row.getByTestId("retained-turn-failure-sentence")).toHaveText(
+      "The agent couldn't finish this turn.",
+    );
     await expectMobileBadge(testPage, fixture.taskTitle, false);
   } finally {
     await fixture.dispose();
   }
 });
 
-test("phone: Dismiss and continue stacks above dismissal with a reachable target", async ({
+test("phone: quiet row controls share a wrapping touch-safe line", async ({
   testPage,
   apiClient,
   backend,
@@ -99,16 +116,14 @@ test("phone: Dismiss and continue stacks above dismissal with a reachable target
     await session.waitForDirectInput();
 
     const row = await expectPromptErrorRow(session, { continue: true });
+    const toggle = row.getByTestId("turn-error-details-toggle");
     const continueButton = row.getByTestId("turn-error-continue-button");
     const dismissButton = row.getByTestId("turn-error-dismiss-button");
     const group = row.getByTestId("turn-error-actions");
     await expect(group).toBeVisible();
 
-    const continueBox = await continueButton.boundingBox();
-    const dismissBox = await dismissButton.boundingBox();
-    expect(continueBox?.height ?? 0).toBeGreaterThanOrEqual(44);
-    expect(dismissBox?.height ?? 0).toBeGreaterThanOrEqual(44);
-    expect(continueBox?.y ?? 0).toBeLessThan(dismissBox?.y ?? 0);
+    await expectQuietRowTouchLayout(row);
+    await expect(toggle).toBeVisible();
     await assertNoDocumentHorizontalOverflow(testPage);
 
     await continueButton.tap();
@@ -138,7 +153,7 @@ test("phone: visible per-row task actions expose Dismiss turn error", async ({
     await session.waitForLoad();
     await waitForPromptError(apiClient, fixture.sessionId);
 
-    await openTaskSwitcher(testPage);
+    await openPhoneTaskSwitcher(testPage);
     const row = visibleTaskRow(testPage, fixture.taskTitle);
     await expect(row).toBeVisible();
     const trigger = row.locator("button.mobile-task-actions-button");

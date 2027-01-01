@@ -55,6 +55,7 @@ type ExecutionStore struct {
 
 type promptLifecycleSnapshot struct {
 	execution            *AgentExecution
+	status               v1.AgentStatus
 	generation           uint64
 	dispatchedGeneration uint64
 	completedGeneration  uint64
@@ -231,11 +232,11 @@ func (s *ExecutionStore) ClaimPromptActivity(
 }
 
 // ActivePromptGeneration returns the generation of the prompt that is dispatched
-// and still in flight for executionID, or 0 if there is none. A steer reuses this
+// and still in flight for executionID, or 0 if there is none.
 // exact generation so the folded completion is attributed to the predecessor's
 // still-open waiter rather than discarded as a mismatch. It deliberately returns
 // 0 for a generation that is only admitted (not yet dispatched — its buffers are
-// mid-reset) or already completed, so a steer never overtakes an about-to-start
+// mid-reset) or already completed, so a follow-up never overtakes an about-to-start
 // turn or attaches to a finished one; those cases fall back to an ordinary prompt.
 func (s *ExecutionStore) ActivePromptGeneration(executionID string) uint64 {
 	s.mu.RLock()
@@ -262,6 +263,7 @@ func (s *ExecutionStore) promptLifecycleSnapshot(executionID string) (promptLife
 	}
 	return promptLifecycleSnapshot{
 		execution:            execution,
+		status:               execution.Status,
 		generation:           execution.promptGeneration,
 		dispatchedGeneration: execution.dispatchedPromptGeneration,
 		completedGeneration:  execution.promptCompletionGeneration,
@@ -404,8 +406,11 @@ func beginExecutionPromptLocked(execution *AgentExecution) uint64 {
 		}
 	}
 	execution.promptCompletionGeneration = 0
+	execution.promptHandoffGeneration = execution.promptGeneration
+	execution.promptAdmittedFromReady = execution.Status == v1.AgentStatusReady
+	execution.deferredIdle = nil
 	// The new generation is not dispatched until its triggerPrompt succeeds; a
-	// steer must not reuse it until then (its buffers are still being reset).
+	// follow-up cannot reuse it until then (its buffers are still being reset).
 	execution.dispatchedPromptGeneration = 0
 	execution.ProviderError = nil
 	execution.Status = v1.AgentStatusRunning
@@ -416,7 +421,7 @@ func beginExecutionPromptLocked(execution *AgentExecution) uint64 {
 
 // MarkPromptDispatched records that generation reached agentctl and is in
 // flight. Ignored if a newer generation has since begun or this one already
-// completed, so a steer can only ever reuse a live dispatched turn.
+// completed, so only a live dispatched turn counts as in-flight.
 func (s *ExecutionStore) MarkPromptDispatched(executionID string, generation uint64) {
 	if generation == 0 {
 		return
@@ -432,6 +437,7 @@ func (s *ExecutionStore) MarkPromptDispatched(executionID string, generation uin
 		return
 	}
 	execution.dispatchedPromptGeneration = generation
+	execution.deferredIdle = nil
 	execution.armAcceptedPromptActivity()
 }
 

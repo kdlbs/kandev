@@ -1,3 +1,4 @@
+import { parkedDetails } from "@/lib/state/slices/session/session-merge";
 import type { StoreApi } from "zustand";
 import type { AppState } from "@/lib/state/store";
 import {
@@ -111,6 +112,7 @@ export function applyForegroundActivity(
     active_subagent_count: pickActiveSubagentCount(payload, existing),
     supports_steering: pickSupportsSteering(payload, existing),
     parked_on_background_work: pickParkedOnBackgroundWork(payload, existing),
+    ...parkedDetails(existing, payload),
     revision: pickParkedRevision(payload, existing),
     parked_epoch: pickParkedEpoch(payload, existing),
   });

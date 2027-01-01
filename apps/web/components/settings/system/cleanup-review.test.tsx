@@ -6,6 +6,7 @@ import type { CleanupRunView } from "@/lib/types/database-cleanup";
 import {
   CLEANUP_MEMBER_AUTH,
   CleanupTestProviders,
+  cleanupCategoryEstimate,
   cleanupController,
   cleanupStats,
   cleanupStatus,
@@ -36,6 +37,10 @@ function renderInteractive(initial: Partial<DatabaseCleanupController> = {}) {
 const CHECKED_ATTR = "aria-checked";
 const SHRINK_FAILED = "shrink_failed";
 const RETRY_SHRINK = "cleanup-run-retry-shrink";
+const RETRY_ANALYSIS = "cleanup-run-retry-analysis";
+const RUN_PANEL = "database-cleanup-run";
+const SCHEDULE_STATE = "database-cleanup-schedule-state";
+const TOOL_PAYLOAD_RULE = "cleanup-schedule-rule-legacy-tool-payload-retention";
 
 function failedShrinkRun(overrides: Partial<CleanupRunView> = {}): CleanupRunView {
   return terminalRun({
@@ -61,6 +66,9 @@ function failedShrinkRun(overrides: Partial<CleanupRunView> = {}): CleanupRunVie
 
 const ID = {
   review: "database-cleanup-review",
+  analyze: "database-cleanup-analyze",
+  options: "database-cleanup-options-toggle",
+  phase: "cleanup-run-phase",
   reviewDialog: "cleanup-review-dialog",
   reviewBackup: "cleanup-review-backup",
   reviewShrink: "cleanup-review-shrink",
@@ -73,6 +81,8 @@ const ID = {
   scheduleBackup: "cleanup-schedule-backup",
   scheduleError: "cleanup-schedule-error",
   schedulePreserved: "cleanup-schedule-preserved",
+  scheduleReview: "cleanup-schedule-review-preserved",
+  schedulePaused: "cleanup-schedule-paused",
 };
 
 function expectDisabled(testId: string, expected = true) {
@@ -134,6 +144,57 @@ afterEach(() => {
   window.history.replaceState({}, "", "/");
 });
 
+/** A wider-scope review with one type that has nothing to remove. */
+function renderWideScopeReview() {
+  render(
+    <CleanupReview
+      open
+      onOpenChange={vi.fn()}
+      draft={{
+        scope: "inactive",
+        age: { value: 30, unit: "days" },
+        categories: [
+          { id: "tool_payloads", enabled: true },
+          { id: "cleanup_jobs", enabled: true },
+        ],
+      }}
+      outcome={{
+        kind: "ready",
+        fresh: true,
+        previewId: "preview-wide",
+        selectedBytes: 1024,
+        totalRows: 1,
+        estimates: {
+          tool_payloads: {
+            id: "tool_payloads",
+            enabled: true,
+            age: { value: 30, unit: "days" },
+            cutoff: "2026-11-18T12:00:00Z",
+            rows: 1,
+            logical_removal_bytes: 1024,
+            allocated_bytes: 1024,
+            external_storage_bytes: 0,
+            disk_savings_known: false,
+            available: true,
+            complete: true,
+          },
+          cleanup_jobs: cleanupCategoryEstimate({
+            id: "cleanup_jobs",
+            rows: 0,
+            logical_removal_bytes: 0,
+          }),
+        },
+        consumed: false,
+        expired: false,
+        checked: 1,
+      }}
+      pending={false}
+      errorText={null}
+      onConfirm={vi.fn().mockResolvedValue(undefined)}
+    />,
+  );
+}
+
 describe("confirm one time", () => {
   it("discloses losses, protected usage and choices, then confirms once and returns focus", async () => {
     const { controller } = renderInteractive();
@@ -141,11 +202,19 @@ describe("confirm one time", () => {
     expectDisabled(ID.review, false);
     fireEvent.click(reviewButton);
     const dialog = await screen.findByTestId(ID.reviewDialog);
-    expect(dialog.textContent).toContain("Review one-time cleanup");
+    expect(dialog.textContent).toContain("of old data?");
     expect(dialog.textContent).toContain("Finished or archived tasks");
     expect(dialog.textContent).toContain("Tool results and terminal output");
-    expect(dialog.textContent).toContain("remove up to 12 rows");
-    expect(dialog.textContent).toContain("Always kept: conversations");
+    expect(within(dialog).getByTestId(ID.reviewConfirm).textContent).toMatch(/Remove \d/);
+    const details = within(dialog).getByTestId("cleanup-review-details") as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(within(dialog).getByTestId("cleanup-review-impact-count").textContent).toContain(
+      "20 matching items",
+    );
+    expect(within(dialog).getByTestId("cleanup-review-loss-tool_payloads").textContent).toMatch(
+      /\d (B|KB|MB|GB)$/,
+    );
+    expect(dialog.textContent).toContain("Conversations, attachments and costs are kept.");
     expect(dialog.textContent).toContain("Restoring a backup replaces the whole database");
     expect(within(dialog).getByTestId(ID.reviewBackup).getAttribute(CHECKED_ATTR)).toBe("true");
     expect(within(dialog).getByTestId(ID.reviewShrink).getAttribute(CHECKED_ATTR)).toBe("false");
@@ -185,45 +254,10 @@ describe("confirm one time", () => {
     fireEvent.click(within(dialog).getByTestId("cleanup-review-back"));
     await waitFor(() => expect(screen.queryByTestId(ID.reviewDialog)).toBeNull());
 
-    render(
-      <CleanupReview
-        open
-        onOpenChange={vi.fn()}
-        draft={{
-          scope: "inactive",
-          age: { value: 30, unit: "days" },
-          categories: [{ id: "tool_payloads", enabled: true }],
-        }}
-        outcome={{
-          kind: "ready",
-          fresh: true,
-          previewId: "preview-wide",
-          selectedBytes: 1024,
-          totalRows: 1,
-          estimates: {
-            tool_payloads: {
-              id: "tool_payloads",
-              enabled: true,
-              age: { value: 30, unit: "days" },
-              cutoff: "2026-11-18T12:00:00Z",
-              rows: 1,
-              logical_removal_bytes: 1024,
-              allocated_bytes: 1024,
-              external_storage_bytes: 0,
-              disk_savings_known: false,
-              available: true,
-              complete: true,
-            },
-          },
-          consumed: false,
-          expired: false,
-          checked: 1,
-        }}
-        pending={false}
-        errorText={null}
-        onConfirm={vi.fn().mockResolvedValue(undefined)}
-      />,
-    );
+    renderWideScopeReview();
+    // A selected type with nothing to remove is not listed.
+    expect(screen.getByTestId("cleanup-review-loss-tool_payloads")).toBeTruthy();
+    expect(screen.queryByTestId("cleanup-review-loss-cleanup_jobs")).toBeNull();
     expect(screen.getByTestId("cleanup-review-wider-scope").textContent).toContain(
       "unfinished tasks",
     );
@@ -252,7 +286,7 @@ describe("recover each stage: live progress", () => {
       </CleanupTestProviders>
     );
     const { rerender } = render(view());
-    expect(screen.getByTestId("cleanup-run-phase").textContent).toBe("Creating backup...");
+    expect(screen.getByTestId(ID.phase).textContent).toBe("Creating backup...");
     fireEvent.click(screen.getByTestId("cleanup-run-cancel"));
     expect(controller.cancel).toHaveBeenCalledWith("run-1");
 
@@ -266,7 +300,7 @@ describe("recover each stage: live progress", () => {
       }),
     });
     rerender(view());
-    expect(screen.getByTestId("cleanup-run-phase").textContent).toBe("Removing details...");
+    expect(screen.getByTestId(ID.phase).textContent).toBe("Removing details...");
     expect(screen.getByTestId("cleanup-run-cancel").textContent).toBe("Stop cleanup");
 
     controller.status = cleanupStatus({
@@ -279,10 +313,10 @@ describe("recover each stage: live progress", () => {
       }),
     });
     rerender(view());
-    expect(screen.getByTestId("cleanup-run-phase").textContent).toBe("Shrinking database file...");
+    expect(screen.getByTestId(ID.phase).textContent).toBe("Shrinking database file...");
     expect(screen.queryByTestId("cleanup-run-cancel")).toBeNull();
-    expect(screen.getByTestId("cleanup-run-cannot-cancel").textContent).toBe(
-      "Cannot cancel while shrinking",
+    expect(screen.getByTestId("cleanup-run-cannot-cancel").textContent).toContain(
+      "It cannot be cancelled.",
     );
 
     // A newly accepted run that has not appeared in status yet still shows progress.
@@ -296,9 +330,7 @@ describe("recover each stage: live progress", () => {
         <DatabaseCleanupView cleanup={awaiting} stats={stats} isAdmin onManageBackups={vi.fn()} />
       </CleanupTestProviders>,
     );
-    expect(screen.getByTestId("database-cleanup-run").textContent).toContain(
-      "Preparing cleanup...",
-    );
+    expect(screen.getByTestId(RUN_PANEL).textContent).toContain("Preparing cleanup...");
   });
 });
 
@@ -318,28 +350,29 @@ describe("recover each stage: receipts", () => {
     expect(screen.getByTestId("cleanup-run-backup").textContent).toContain("Verified backup");
     expect(screen.getByTestId("cleanup-run-cleanup").textContent).toContain("20 rows");
     expect(screen.getByTestId("cleanup-run-shrink").textContent).toContain("Shrink failed");
-    expect(screen.getByTestId("cleanup-run-shrink").textContent).toContain(
-      "Not enough free disk space",
-    );
+    expect(screen.getByTestId(RUN_PANEL).textContent).toContain("Not enough free disk space");
+    expect(screen.getByTestId(RUN_PANEL).querySelectorAll("[data-error-code]")).toHaveLength(1);
     expect(screen.getByTestId("cleanup-run-database-delta").textContent).toBe(
       "Database down 1.5 GB",
     );
     expect(screen.getByTestId("cleanup-run-net-delta").textContent).toBe("Disk use up 1.0 MB");
-    expect(screen.getByTestId("cleanup-run-saved")).toBeTruthy();
-    expect(screen.getByTestId("cleanup-run-low-space")).toBeTruthy();
-    expectDisabled(ID.review);
+    expect(screen.getByTestId(ID.phase).textContent).toContain("Free up disk space and retry.");
+    expect(screen.queryByTestId(ID.review)).toBeNull();
+    expect(screen.getByTestId(RETRY_SHRINK)).toBeTruthy();
     fireEvent.click(screen.getByTestId(RETRY_SHRINK));
     expect(controller.shrink).toHaveBeenCalledWith("run-1");
-    expect(screen.queryByTestId("cleanup-run-retry-analysis")).toBeNull();
+    expect(screen.queryByTestId(RETRY_ANALYSIS)).toBeNull();
+    expect(screen.getByTestId(ID.analyze)).toBeTruthy();
 
     controller.status = cleanupStatus({ run: terminalRun() });
     rerenderView();
     expect(screen.getByTestId("cleanup-run-database-delta").textContent).toBe(
       "Database down 1.5 GB",
     );
-    expect(screen.getByTestId("cleanup-run-saved")).toBeTruthy();
+    expect(screen.getByTestId(ID.phase).textContent).toMatch(/^Removed /);
     expect(screen.queryByTestId(RETRY_SHRINK)).toBeNull();
-    expect(screen.queryByTestId("cleanup-run-retry-analysis")).toBeNull();
+    expect(screen.queryByTestId(RETRY_ANALYSIS)).toBeNull();
+    expect(screen.getByTestId(ID.analyze)).toBeTruthy();
   });
 
   it("reports failed backup and cleanup receipts with safe actions", () => {
@@ -359,16 +392,22 @@ describe("recover each stage: receipts", () => {
           },
           cleanup: { state: "not_started", applied_rows: 0, removed_bytes: 0, pages_committed: 0 },
           shrink: { state: "not_requested", requested: false },
-          measurements: { available: false, reason: "measurement_unavailable" },
+          measurements: { available: true, database_delta: 0, net_disk_delta: 32 * 1024 },
         }),
       }),
     });
     expect(screen.getByTestId("cleanup-run-backup").textContent).toContain("Backup failed");
-    expect(screen.getByTestId("cleanup-run-measure-unavailable").textContent).toContain(
-      "Actual database and disk changes are unavailable",
+    expect(screen.getByTestId("cleanup-run-backup").textContent).toContain(
+      "No details were removed",
     );
+    expect(screen.getByTestId("cleanup-run-cleanup").textContent).toBe("Cleanup: Not started");
+    expect(screen.getByTestId("cleanup-run-net-delta").textContent).toContain("Disk use up");
+    expect(screen.getByTestId("cleanup-run-receipt").textContent).toContain(
+      "A disk-use increase does not confirm that a backup was saved.",
+    );
+    expect(screen.getByTestId(RUN_PANEL).querySelectorAll("[data-error-code]")).toHaveLength(1);
     expect(screen.queryByTestId(RETRY_SHRINK)).toBeNull();
-    fireEvent.click(screen.getByTestId("cleanup-run-retry-analysis"));
+    fireEvent.click(screen.getByTestId(RETRY_ANALYSIS));
     expect(controller.analyze).toHaveBeenCalled();
 
     controller.status = cleanupStatus({
@@ -391,7 +430,6 @@ describe("recover each stage: receipts", () => {
       status: cleanupStatus({ run: failedShrinkRun({ stale: true }) }),
     });
     expect(screen.queryByTestId(RETRY_SHRINK)).toBeNull();
-    expect(screen.queryByTestId("cleanup-run-low-space")).toBeNull();
   });
 });
 
@@ -404,14 +442,19 @@ describe("recover each stage: schedule", () => {
       rules: legacyRules(),
     };
     const { controller } = renderInteractive({ status: cleanupStatus({ schedule }) });
-    expect(screen.getByTestId("database-cleanup-schedule-state").textContent).toBe(
-      "Automatic cleanup: off",
-    );
+    expect(screen.getByTestId(SCHEDULE_STATE).textContent).toBe("On");
     expect(screen.getByTestId(ID.schedulePreserved).textContent).toContain("History compaction");
     expect(screen.getByTestId(ID.schedulePreserved).textContent).toContain("History retention");
-    expect(screen.getByTestId("cleanup-schedule-rule-legacy-tool-payload-retention")).toBeTruthy();
+    expect(screen.getByTestId(TOOL_PAYLOAD_RULE)).toBeTruthy();
+    expect(screen.getByTestId(TOOL_PAYLOAD_RULE).textContent).toContain(
+      "Tool results and terminal output (2 weeks)",
+    );
+    expect(
+      screen.getByTestId("cleanup-schedule-rule-legacy-archived-data-retention").textContent,
+    ).toContain("Next check:");
 
     // One-time draft edits leave the schedule untouched.
+    fireEvent.click(screen.getByTestId(ID.options));
     fireEvent.click(screen.getByTestId("database-cleanup-category-cleanup_jobs"));
     expect(controller.saveSchedule).not.toHaveBeenCalled();
     expect(screen.getByTestId(ID.schedulePreserved)).toBeTruthy();
@@ -493,6 +536,67 @@ describe("recover each stage: schedule", () => {
   });
 });
 
+describe("recover each stage: preserved schedule rows", () => {
+  it("shows paused rules in one line and returns focus to Review", async () => {
+    const pausedRules = [
+      { ...legacyRules()[0], id: "legacy-paused-a", enabled: false },
+      { ...legacyRules()[1], id: "legacy-paused-b", enabled: false, categories: [] },
+    ];
+    const { controller, rerenderView } = renderInteractive({
+      status: cleanupStatus({
+        schedule: { revision: 3, enabled: false, preparation_state: "none", rules: pausedRules },
+      }),
+    });
+    expect(screen.getByTestId(SCHEDULE_STATE).textContent).toBe("Off");
+    expect(screen.getByTestId(ID.schedulePreserved).textContent).toContain(
+      "2 old schedules are paused.",
+    );
+    expect(screen.queryByTestId("cleanup-schedule-rule-legacy-paused-a")).toBeNull();
+    expect(screen.queryByTestId("cleanup-schedule-rule-legacy-paused-b")).toBeNull();
+
+    const review = screen.getByTestId(ID.scheduleReview);
+    expect(review.textContent).toBe("Review");
+    fireEvent.click(review);
+    const editor = await screen.findByTestId(ID.scheduleDialog);
+    expect(within(editor).getByTestId("cleanup-schedule-replace-warning")).toBeTruthy();
+    fireEvent.click(within(editor).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByTestId(ID.scheduleDialog)).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(review));
+
+    const active = {
+      ...legacyRules()[0],
+      categories: [
+        {
+          id: "tool_payloads" as const,
+          enabled: true,
+          age: { value: 3, unit: "months" as const },
+        },
+        {
+          id: "historical_diffs" as const,
+          enabled: true,
+          age: { value: 3, unit: "months" as const },
+        },
+      ],
+    };
+    controller.status = cleanupStatus({
+      schedule: {
+        revision: 3,
+        enabled: false,
+        preparation_state: "none",
+        rules: [active, pausedRules[1]],
+      },
+    });
+    rerenderView();
+    const activeRow = screen.getByTestId(TOOL_PAYLOAD_RULE);
+    expect(activeRow.textContent).toContain("History compaction");
+    expect(activeRow.textContent).toContain("Tool results and terminal output (3 months)");
+    expect(activeRow.textContent).toContain("Historical diffs (3 months)");
+    expect(activeRow.textContent).toContain("Next check:");
+    expect(screen.getByTestId(ID.schedulePaused).textContent).toBe("1 old schedule is paused.");
+    expect(screen.queryByTestId("cleanup-schedule-rule-legacy-paused-b")).toBeNull();
+  });
+});
+
 describe("recover each stage: read-only", () => {
   it("rejects consumed estimates and keeps read-only members from resubmitting", async () => {
     const { controller } = renderInteractive({
@@ -502,11 +606,8 @@ describe("recover each stage: read-only", () => {
         run: terminalRun({ preview_id: "preview-1" }),
       }),
     });
-    expect(screen.getByTestId("database-cleanup-analysis-state").textContent).toContain(
-      "estimate was used",
-    );
-    expectDisabled(ID.review);
-    expect(screen.getByTestId(ID.review)).toBeTruthy();
+    expect(screen.queryByTestId(ID.review)).toBeNull();
+    expect(screen.getByTestId(ID.analyze)).toBeTruthy();
 
     cleanup();
     render(
@@ -522,7 +623,7 @@ describe("recover each stage: read-only", () => {
     expect(screen.getByTestId("database-cleanup-member-note")).toBeTruthy();
     expect(screen.queryByTestId(ID.review)).toBeNull();
     expect(screen.queryByTestId(ID.scheduleOpen)).toBeNull();
-    expect(screen.queryByTestId("database-cleanup-analyze")).toBeNull();
+    expect(screen.queryByTestId(ID.analyze)).toBeNull();
     expect(screen.getByTestId("database-cleanup-storage")).toBeTruthy();
   });
 });

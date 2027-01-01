@@ -2,16 +2,26 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
+import { StateProvider } from "@/components/state-provider";
 import { AgentSetupFields, type AgentSetupFieldsProps } from "./agent-setup-fields";
 import { StepAgents } from "./step-agents";
 import type { AgentSetting } from "./agent-settings";
 import type { AvailableAgent, DynamicModelsResponse } from "@/lib/types/http";
 
-const { useIsAdmin } = vi.hoisted(() => ({ useIsAdmin: vi.fn() }));
+const { useIsAdmin, listInstallJobs } = vi.hoisted(() => ({
+  useIsAdmin: vi.fn(),
+  listInstallJobs: vi.fn(),
+}));
 vi.mock("@/hooks/domains/auth/use-is-admin", () => ({ useIsAdmin }));
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
+  listInstallJobs,
+}));
 
 const TEST_AGENT_NAME = "test-agent";
 const MODEL_SELECTOR_LABEL = "Profile start model settings";
+const INSTALL_AGENTS_LINK_NAME = "Install agents";
+const INSTALL_AGENTS_PATH = "/settings/agents/browse";
 
 function renderFields(props: AgentSetupFieldsProps) {
   return render(
@@ -30,6 +40,7 @@ vi.mock("@/lib/api/domains/profile-capability-api", () => ({
 
 vi.mock("@/lib/api/domains/settings-api", () => ({
   resolveAgentModelConfig: (...args: unknown[]) => resolveAgentModelConfigMock(...args),
+  startHostShell: vi.fn(),
 }));
 
 const mockAgent: AvailableAgent = {
@@ -105,6 +116,7 @@ beforeEach(() => {
     error: null,
     context_revision: "rev-1",
   });
+  listInstallJobs.mockResolvedValue({ jobs: [] });
 });
 
 afterEach(cleanup);
@@ -240,7 +252,7 @@ it("announces authentication failure and links to the saved profile settings", a
   );
 });
 
-it("forwards the profile error with its unsupported status and keeps the collapsed row unhealthy", async () => {
+it("forwards the profile error without moving a Ready agent out of its group", async () => {
   const error = "Saved profile discovery is unsupported";
   probeAgentProfileMock.mockResolvedValue({
     ...capabilityResponse([]),
@@ -258,22 +270,26 @@ it("forwards the profile error with its unsupported status and keeps the collaps
   expect(screen.getByRole("alert").textContent).toBe(error);
   fields.unmount();
   render(
-    <TooltipProvider>
-      <StepAgents
-        availableAgents={[mockAgent]}
-        tools={[]}
-        agentSettings={{ [TEST_AGENT_NAME]: mockSetting }}
-        loading={false}
-        onUpdateSetting={vi.fn()}
-      />
-    </TooltipProvider>,
+    <StateProvider>
+      <TooltipProvider>
+        <StepAgents
+          availableAgents={[mockAgent]}
+          tools={[]}
+          agentSettings={{ [TEST_AGENT_NAME]: mockSetting }}
+          loading={false}
+          onUpdateSetting={vi.fn()}
+        />
+      </TooltipProvider>
+    </StateProvider>,
   );
   const trigger = screen.getByRole("button", { name: /Test Agent/ });
+  expect(trigger.closest('[data-readiness-group="ready"]')).not.toBeNull();
   fireEvent.click(trigger);
-  await screen.findByText("Error");
+  expect((await screen.findByRole("alert")).textContent).toBe(error);
+  expect(trigger.closest('[data-readiness-group="ready"]')).not.toBeNull();
   fireEvent.click(trigger);
-  expect(trigger.textContent).toContain("Error");
-  expect(trigger.textContent).not.toContain("Installed");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(trigger.closest('[data-readiness-group="ready"]')).not.toBeNull();
 });
 
 it("forwards a localized fallback when a failed profile probe has no error text", async () => {
@@ -343,15 +359,17 @@ it("uses the shared selector for profile-context reasoning options without editi
 it("keeps discovery and options when a provider is collapsed and reopened", async () => {
   probeAgentProfileMock.mockResolvedValue(capabilityResponse([{ id: "gpt-4", name: "GPT-4" }]));
   render(
-    <TooltipProvider>
-      <StepAgents
-        availableAgents={[mockAgent]}
-        tools={[]}
-        agentSettings={{ [TEST_AGENT_NAME]: mockSetting }}
-        loading={false}
-        onUpdateSetting={vi.fn()}
-      />
-    </TooltipProvider>,
+    <StateProvider>
+      <TooltipProvider>
+        <StepAgents
+          availableAgents={[mockAgent]}
+          tools={[]}
+          agentSettings={{ [TEST_AGENT_NAME]: mockSetting }}
+          loading={false}
+          onUpdateSetting={vi.fn()}
+        />
+      </TooltipProvider>
+    </StateProvider>,
   );
   const trigger = screen.getByRole("button", { name: /Test Agent/ });
   fireEvent.click(trigger);
@@ -367,6 +385,38 @@ it("keeps discovery and options when a provider is collapsed and reopened", asyn
   expect(resolveAgentModelConfigMock).toHaveBeenCalledTimes(1);
 });
 
+it.each([false, true])(
+  "offers admins the catalog for a scriptless agent with another installed: %s",
+  (installed) => {
+    const step = () => (
+      <StateProvider>
+        <TooltipProvider>
+          <StepAgents
+            availableAgents={[
+              ...(installed ? [mockAgent] : []),
+              { ...mockAgent, name: "claude-acp", available: false, supports_local_install: true },
+            ]}
+            tools={[]}
+            agentSettings={{}}
+            loading={false}
+            onUpdateSetting={vi.fn()}
+          />
+        </TooltipProvider>
+      </StateProvider>
+    );
+    useIsAdmin.mockReturnValue(false);
+    const view = render(step());
+    if (installed) {
+      fireEvent.click(screen.getByTestId("onboarding-install-more-trigger"));
+    }
+    expect(screen.queryByRole("link", { name: INSTALL_AGENTS_LINK_NAME })).toBeNull();
+    useIsAdmin.mockReturnValue(true);
+    view.rerender(step());
+    expect(screen.getByRole("link", { name: INSTALL_AGENTS_LINK_NAME }).getAttribute("href")).toBe(
+      INSTALL_AGENTS_PATH,
+    );
+  },
+);
 it("offers the catalog to administrators for a local-install agent without a copy command", () => {
   const step = () => (
     <StepAgents
@@ -378,11 +428,19 @@ it("offers the catalog to administrators for a local-install agent without a cop
     />
   );
   useIsAdmin.mockReturnValue(false);
-  const view = render(step());
-  expect(screen.queryByRole("link", { name: "Install agents" })).toBeNull();
+  const view = render(
+    <StateProvider>
+      <TooltipProvider>{step()}</TooltipProvider>
+    </StateProvider>,
+  );
+  expect(screen.queryByRole("link", { name: INSTALL_AGENTS_LINK_NAME })).toBeNull();
   useIsAdmin.mockReturnValue(true);
-  view.rerender(step());
-  expect(screen.getByRole("link", { name: "Install agents" }).getAttribute("href")).toBe(
-    "/settings/agents/browse",
+  view.rerender(
+    <StateProvider>
+      <TooltipProvider>{step()}</TooltipProvider>
+    </StateProvider>,
+  );
+  expect(screen.getByRole("link", { name: INSTALL_AGENTS_LINK_NAME }).getAttribute("href")).toBe(
+    INSTALL_AGENTS_PATH,
   );
 });

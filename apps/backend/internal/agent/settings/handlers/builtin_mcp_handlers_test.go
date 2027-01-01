@@ -79,7 +79,7 @@ func TestBuiltinManagementHTTPValidatesCompleteVersionedWrites(t *testing.T) {
 		request(http.MethodPut, "/api/v1/tasks/task/mcp-built-in/preferences", invalid, 400)
 	}
 	require.Equal(t, 1, repo.writes)
-	policy := `{"version":1,"expected_revision":2,"packages":{"configuration":"available","rich-output":"default","walkthroughs":"default","diagnostics":"default"}}`
+	policy := `{"version":1,"expected_revision":2,"packages":{"configuration":"available","rich-output":"default","walkthroughs":"default","diagnostics":"default","subscriptions":"default"}}`
 	request(http.MethodPut, "/api/v1/workspaces/workspace/mcp-built-in/policy", policy, 409)
 	require.Equal(t, 1, repo.writes)
 }

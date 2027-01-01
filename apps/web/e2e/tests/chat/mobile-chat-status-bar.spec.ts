@@ -100,27 +100,26 @@ function touchTargetViolations(
   return violations;
 }
 
-function noticeGeometryViolations(sample: TouchGeometry, required: string[]) {
+function noticeGeometryViolations(sample: TouchGeometry) {
   const violations: string[] = [];
-  if (
-    !sample.banner ||
-    sample.banner.width < sample.bar.width - 1 ||
-    sample.banner.order !== "-9999"
-  ) {
-    violations.push("Notice must span the first status-bar row");
-  }
-  for (const id of required) {
-    const control = sample.controls.find((target) => target.testId === id);
-    if (sample.banner && control && control.y < sample.banner.y + sample.banner.height) {
-      violations.push(`Required control must follow notice: ${id}`);
-    }
+  if (!sample.banner || sample.banner.order !== "0") {
+    violations.push("Notice must keep its place in the wrapping row");
   }
   return violations;
 }
 
+function workflowActionGeometryViolations(sample: TouchGeometry) {
+  const actions = sample.controls.filter((control) => control.testId === "proceed-next-step");
+  const [action] = actions;
+  if (actions.length !== 1 || !action?.rendered) {
+    return ["Workflow action must be unique and rendered"];
+  }
+  const gap = sample.bar.x + sample.bar.width - action.x - action.width;
+  return Math.abs(gap) <= 1 ? [] : ["Workflow action must align with the trailing edge"];
+}
+
 function touchGeometryViolations(sample: TouchGeometry, withBanner: boolean) {
-  const violations: string[] = [];
-  const required = ["proceed-next-step"];
+  const violations = workflowActionGeometryViolations(sample);
   violations.push(
     ...sample.controls
       .filter((control) =>
@@ -128,12 +127,6 @@ function touchGeometryViolations(sample: TouchGeometry, withBanner: boolean) {
       )
       .map((control) => `Duplicate header action: ${control.testId}`),
   );
-  for (const id of required) {
-    const matches = sample.controls.filter((control) => control.testId === id);
-    if (matches.length !== 1 || !matches[0].rendered) {
-      violations.push(`Required control must be unique and rendered: ${id}`);
-    }
-  }
   const controls = sample.controls.filter((control) => control.rendered);
   if (!controls.length) violations.push("No rendered status-bar controls");
   for (const [index, control] of controls.entries()) {
@@ -150,7 +143,7 @@ function touchGeometryViolations(sample: TouchGeometry, withBanner: boolean) {
   }
   if (sample.document.scrollWidth > sample.document.width)
     violations.push("Horizontal document overflow");
-  if (withBanner) violations.push(...noticeGeometryViolations(sample, required));
+  if (withBanner) violations.push(...noticeGeometryViolations(sample));
   return violations;
 }
 
@@ -185,6 +178,7 @@ test("shares the workflow action, status, and transcript controls when they fit"
   seedData,
   prCapture,
 }) => {
+  await testPage.emulateMedia({ colorScheme: "dark" });
   await apiClient.saveUserSettings({ show_transcript_auto_scroll_control: true });
   const { taskId, session } = await openConversationUsageTask(
     testPage,
@@ -205,9 +199,14 @@ test("shares the workflow action, status, and transcript controls when they fit"
   await expect(ci).toBeVisible();
   await expect(autoScroll).toBeVisible();
   const proceed = bar.getByTestId("proceed-next-step");
+  const chat = session.activeChat();
+  const surface = testPage.getByTestId("mobile-task-view-content");
+  const chatBackground = await chat.evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
+  );
+  await expect(surface).toHaveCSS("background-color", chatBackground);
   for (const width of [640, 767]) {
     await testPage.setViewportSize({ width, height: 851 });
-    // The workflow action leads the same row as status icons and utilities.
     await expectSameControlRow(proceed, autoScroll);
     await expectSameControlRow(todo, autoScroll);
     await expectSameControlRow(ci, autoScroll);
@@ -215,16 +214,17 @@ test("shares the workflow action, status, and transcript controls when they fit"
   }
   // A crowded phone row wraps utilities below without shrinking targets.
   await testPage.setViewportSize({ width: 393, height: 851 });
-  await expectSameControlRow(proceed, todo);
   await expectContainedTouchTargets(bar);
   await testPage.setViewportSize({ width: 393, height: 851 });
   await waitForFiniteAnimations(bar);
   await prCapture.screenshot("mobile-composer-shared-row", {
-    caption: "Workflow action and status icons lead a phone row; utilities wrap when crowded",
+    caption: "The workflow action anchors the right edge of the phone composer tray.",
   });
-  await bar.getByTestId("proceed-next-step").focus();
-  await testPage.keyboard.press("Tab");
-  await expect(todo).toBeFocused();
+  const actionOrder = await bar
+    .getByRole("button")
+    .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("data-testid")));
+  expect(actionOrder.at(-1)).toBe("proceed-next-step");
+  await todo.focus();
   await testPage.keyboard.press("Tab");
   await expect(ci).toBeFocused();
   await todo.tap();
@@ -346,7 +346,7 @@ async function removeBoardMembership(page: Page, taskId: string) {
 
 // @covers AC-UI-MOBILE-TASK-ACTION-BAR-001.1 through AC-UI-MOBILE-TASK-ACTION-BAR-001.8
 // Geometry proves containment; actual actions prove the controls still work.
-test("gives the terminal notice its own phone row with reachable actions", async ({
+test("keeps the terminal notice inline with reachable actions", async ({
   testPage,
   apiClient,
   seedData,
@@ -375,9 +375,17 @@ test("gives the terminal notice its own phone row with reachable actions", async
   await expect(bar.getByTestId("proceed-next-step")).toBeVisible();
   await removeBoardMembership(testPage, taskId);
   await expect(bar.getByTestId("proceed-next-step")).toBeVisible();
+  const controls = bar.getByTestId("chat-status-bar-right-controls");
   for (const width of [320, 393, 640, 767]) {
     await testPage.setViewportSize({ width, height: 851 });
     await expectPhoneControls(testPage, banner);
+    // Scroll controls appear and disappear, so they must never share the notice's row.
+    await expect
+      .poll(async () => {
+        const notice = (await banner.boundingBox())!;
+        return (await controls.boundingBox())!.y - (notice.y + notice.height);
+      })
+      .toBeGreaterThanOrEqual(0);
   }
   await testPage.setViewportSize({ width: 393, height: 851 });
   await waitForFiniteAnimations(bar);

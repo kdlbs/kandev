@@ -1,5 +1,6 @@
 "use client";
 
+import { useTaskSignInCoverage } from "@/hooks/domains/settings/use-task-sign-in-coverage";
 import { useMemo } from "react";
 import type { ExecutorProfile } from "@/lib/types/http";
 import type {
@@ -152,7 +153,7 @@ export function filterCompatibleAgentProfiles(
   );
   if (!selectedExecutorProfile || !authLoaded) return selectable;
   return selectable.filter((profile) =>
-    isAgentConfiguredOnExecutor(profile, selectedExecutorProfile, authSpecs),
+    isAgentConfiguredOnExecutor(profile, selectedExecutorProfile, authSpecs, agentProfiles),
   );
 }
 
@@ -315,6 +316,8 @@ function remoteOriginInspectionInvalid(
   });
 }
 
+const NO_REPOSITORIES: DialogFormState["repositories"] = [];
+
 function useDialogExecutorState({
   fs,
   workspaceId,
@@ -368,9 +371,19 @@ function useDialogExecutorState({
     exec.selectedExecutorProfile?.executor_type,
     repositories,
   );
+  // Only a new task has the footer that states a missing sign-in.
+  const signInCovered = useTaskSignInCoverage({
+    agentProfileId: effectiveAgentProfileId,
+    executorProfileId: fs.executorProfileId,
+    selectedRepositories: fs.noRepository ? NO_REPOSITORIES : fs.repositories,
+    repositories,
+  });
   const agentProfileOptions = useAgentProfileOptions(
     exec.compatibleAgentProfiles,
     agentProfileRecentUseContext,
+    signInCovered && agentProfileRecentUseContext === "task_create"
+      ? effectiveAgentProfileId
+      : undefined,
   );
   const defaultExecutorHint = useExecutorHint(
     executors,

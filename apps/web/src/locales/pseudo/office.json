@@ -1066,5 +1066,10 @@
   "toRecipient": "Ţō {{name}}",
   "addInstructionFile": "Àďď ĩńśţŕũćţĩōń ƒĩĺē",
   "advancedUnsupportedPayload": "Ƥĺàń àńď ƥŕēvĩēŵ ćōḿḿēńţś ćàńńōţ ƀē śēńţ ƒŕōḿ Àďvàńćēď ŷēţ. Ŷōũŕ ďŕàƒţ ŵàś ķēƥţ.",
-  "taskActivityEmpty": "Ţàśķ àćţĩvĩţŷ àƥƥēàŕś àƒţēŕ ţĥē àĝēńţ ŵōŕķś ōń à ţàśķ."
+  "taskActivityEmpty": "Ţàśķ àćţĩvĩţŷ àƥƥēàŕś àƒţēŕ ţĥē àĝēńţ ŵōŕķś ōń à ţàśķ.",
+  "routingMigrationWarningsTitle": "Ĺēĝàćŷ Ōƒƒĩćē ŕōũţĩńĝ ńēēďś ŕēvĩēŵ",
+  "routingMigrationWarningsDescription": "Śōḿē ĺēĝàćŷ ŕōũţĩńĝ śēţţĩńĝś ćōũĺď ńōţ ƀē ḿĩĝŕàţēď àũţōḿàţĩćàĺĺŷ. Ŕēvĩēŵ ţĥē ŵàŕńĩńĝś ƀēĺōŵ àńď ćĥōōśē ēxēćũţĩōń ƥŕōƒĩĺēś ēxƥĺĩćĩţĺŷ ŵĥēŕē ńēēďēď.",
+  "routingMigrationWarningAgent": "Àĝēńţ: {{agent}}",
+  "routingMigrationWarningProvider": "Ƥŕōvĩďēŕ: {{provider}}",
+  "routingMigrationWarningTier": "Ţĩēŕ: {{tier}}"
 }

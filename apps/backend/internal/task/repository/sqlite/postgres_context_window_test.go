@@ -80,4 +80,6 @@ func TestPostgresUpdateSessionContextWindowCompactionEligibility(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 3, session.Metadata[models.SessionMetaKeyContextCompactionCount])
 	require.Equal(t, false, session.Metadata["context_window_native_disabled"])
+
+	requireUnknownContextWindowKeepsBaseline(t, repo, sessionID)
 }

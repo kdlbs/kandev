@@ -486,6 +486,33 @@ func (s *Store) assignReviewMRTaskID(ctx context.Context, reviewWatchID string, 
 	return nil
 }
 
+// UpsertReviewWatchTaskMR stores a watch-created link and withdraws it when the
+// task no longer holds the watch reservation. An invalidation advances the watch
+// generation before it deletes tasks, so either this check sees the new
+// generation or the task cleanup runs after the link is stored.
+func (s *Store) UpsertReviewWatchTaskMR(ctx context.Context, reviewWatchID string, generation int64, tm *TaskMR) error {
+	if err := s.UpsertTaskMR(ctx, tm); err != nil {
+		return err
+	}
+	var owned bool
+	if err := s.db.GetContext(ctx, &owned, s.db.Rebind(`
+		SELECT EXISTS (
+			SELECT 1 FROM gitlab_review_mr_tasks r
+			JOIN gitlab_review_watches w ON w.id = r.review_watch_id AND w.generation = r.generation
+			WHERE r.review_watch_id = ? AND r.generation = ? AND r.project_path = ?
+				AND r.mr_iid = ? AND r.task_id = ? AND w.deleting = FALSE
+		)`), reviewWatchID, generation, tm.ProjectPath, tm.MRIID, tm.TaskID); err != nil {
+		return err
+	}
+	if owned {
+		return nil
+	}
+	if _, err := s.db.ExecContext(ctx, s.db.Rebind(`DELETE FROM gitlab_task_mrs WHERE id = ?`), tm.ID); err != nil {
+		return err
+	}
+	return ErrWatchOwnershipLost
+}
+
 // ReleaseReviewMRTask removes the (failed) reservation so future polls can
 // retry on the same MR.
 func (s *Store) ReleaseReviewMRTask(ctx context.Context, reviewWatchID, projectPath string, iid int) error {

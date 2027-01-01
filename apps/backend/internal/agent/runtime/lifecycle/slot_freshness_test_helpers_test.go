@@ -321,12 +321,15 @@ func (f *slotTestFixture) launchWithMetadata(executionID string, metadata map[st
 	return req, env
 }
 
-func (f *slotTestFixture) pending(ctx context.Context) ([]runtimeenv.KeyChange, bool, error) {
-	req := TaskEnvironmentConflictRequest{
+func (f *slotTestFixture) pendingRequest() TaskEnvironmentConflictRequest {
+	return TaskEnvironmentConflictRequest{
 		SessionID: "session-1", TaskID: "task-1", TaskEnvironmentID: "environment-1",
 		WorkspaceID: f.task.WorkspaceID, ExecutorProfileID: "exec-1",
 	}
-	return f.manager.TaskEnvironmentPending(ctx, "session-1", req)
+}
+
+func (f *slotTestFixture) pending(ctx context.Context) ([]runtimeenv.KeyChange, bool, error) {
+	return f.manager.TaskEnvironmentPending(ctx, "session-1", f.pendingRequest())
 }
 
 func slotChangeMap(changes []runtimeenv.KeyChange) map[string]string {

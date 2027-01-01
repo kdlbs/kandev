@@ -81,3 +81,43 @@ func TestSessionLaunchEnvironmentWriteRequiresCurrentExecution(t *testing.T) {
 	require.True(t, ok)
 	require.JSONEq(t, `{"execution_id":"execution-b"}`, string(record))
 }
+
+func TestTaskEnvironmentResetClearsLaunchRecordsOnlyOnRequest(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepoForSessionTests(t)
+	require.NoError(t, repo.CreateTask(ctx, &models.Task{ID: "task-reset-records", Title: "Reset records"}))
+	require.NoError(t, repo.CreateTaskEnvironment(ctx, &models.TaskEnvironment{
+		ID: "environment-reset", TaskID: "task-reset-records", ExecutorType: string(models.ExecutorTypeLocal),
+		Status: models.TaskEnvironmentStatusReady,
+	}))
+	record := func(sessionID, environmentID string) {
+		t.Helper()
+		require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{
+			ID: sessionID, TaskID: "task-reset-records", TaskEnvironmentID: environmentID,
+			State: models.TaskSessionStateWaitingForInput,
+		}))
+		require.NoError(t, repo.UpsertExecutorRunning(ctx, &models.ExecutorRunning{
+			ID: sessionID, SessionID: sessionID, TaskID: "task-reset-records",
+			AgentExecutionID: sessionID + "-execution", Status: models.ExecutorRunningStatusRunning,
+		}))
+		applied, err := repo.PutSessionLaunchEnvironment(ctx, sessionID, sessionID+"-execution", []byte(`{}`))
+		require.NoError(t, err)
+		require.True(t, applied)
+	}
+	record("session-reset", "environment-reset")
+	record("session-other", "environment-other")
+
+	_, err := repo.ClaimTaskEnvironmentReset(ctx, "task-reset-records", "environment-reset", 1, "reset:records")
+	require.NoError(t, err)
+	_, ok, err := repo.GetSessionLaunchEnvironment(ctx, "session-reset")
+	require.NoError(t, err)
+	require.True(t, ok, "claiming a reset that can still fail keeps the launch records")
+
+	require.NoError(t, repo.ClearTaskEnvironmentLaunchRecords(ctx, "environment-reset"))
+	_, ok, err = repo.GetSessionLaunchEnvironment(ctx, "session-reset")
+	require.NoError(t, err)
+	require.False(t, ok, "a reset environment's sessions lose their launch records")
+	_, ok, err = repo.GetSessionLaunchEnvironment(ctx, "session-other")
+	require.NoError(t, err)
+	require.True(t, ok, "sessions of other environments keep their launch records")
+}

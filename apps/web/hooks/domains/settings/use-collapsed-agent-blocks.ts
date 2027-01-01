@@ -75,17 +75,21 @@ function parseSnapshot(snapshot: string): { stored: CollapsedBlocks; overrides: 
 
 /**
  * Whether an agent is collapsed: a session override wins while present, then
- * the stored record (only the literal `true` counts).
+ * the stored record (only the literal `true` counts). An agent with no entry in
+ * either takes the caller's default.
  */
-function isCollapsed(snapshot: string, agentName: string): boolean {
+function isCollapsed(snapshot: string, agentName: string, defaultCollapsed: boolean): boolean {
   const { stored, overrides } = parseSnapshot(snapshot);
-  return agentName in overrides ? overrides[agentName] === true : stored[agentName] === true;
+  if (agentName in overrides) return overrides[agentName] === true;
+  if (agentName in stored) return stored[agentName] === true;
+  return defaultCollapsed;
 }
 
 /**
  * Per-agent collapsed/expanded preference for the Settings > Agents installed
  * agent cards, persisted as one JSON record in `localStorage` keyed by agent
- * name (absent entry = expanded). Uses the same
+ * name. An absent entry takes the default passed to `collapsed`; a stored
+ * entry, true or false, always wins. Uses the same
  * `useSyncExternalStore` + `storage` event + custom-event broadcast shape as
  * the shared `useLocalStorageBoolean` primitive, so every tab re-renders when
  * the preference changes anywhere. Read failures degrade to expanded. A failed
@@ -121,7 +125,8 @@ export function useCollapsedAgentBlocks() {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   const collapsed = useCallback(
-    (agentName: string) => isCollapsed(snapshot, agentName),
+    (agentName: string, defaultCollapsed = false) =>
+      isCollapsed(snapshot, agentName, defaultCollapsed),
     [snapshot],
   );
 

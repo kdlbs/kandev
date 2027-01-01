@@ -51,6 +51,7 @@ func BuiltinPackageCatalog() []BuiltinPackageDescriptor {
 		{ID: PackageRichOutput, RuntimeName: "kandev-rich-output", DefaultPolicy: "default", Surfaces: []Surface{SurfaceKanbanTask, SurfaceOfficeTask}},
 		{ID: PackageWalkthroughs, RuntimeName: "kandev-walkthroughs", DefaultPolicy: "default", Surfaces: []Surface{SurfaceKanbanTask}},
 		{ID: PackageDiagnostics, RuntimeName: "kandev-diagnostics", DefaultPolicy: "default", Surfaces: []Surface{SurfaceKanbanTask}},
+		{ID: PackageSubscriptions, RuntimeName: "kandev-subscriptions", DefaultPolicy: "default", Surfaces: []Surface{SurfaceKanbanTask}},
 	}
 	result[0].RequiredSurfaces = append(slices.Clone(result[0].Surfaces), SurfaceAutomation)
 	for i := range result {
@@ -75,7 +76,7 @@ func BuiltinToolActions(name string) []string {
 		return nil
 	}
 	if name == "show_rich_output_kandev" {
-		return []string{ws.ActionWorkspaceFileContentGet}
+		return []string{ws.ActionWorkspaceFileContentGet, ws.ActionMCPRichOutputReceipt}
 	}
 	actions := []string{"mcp." + strings.TrimSuffix(name, "_kandev")}
 	switch name {

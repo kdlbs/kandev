@@ -222,6 +222,15 @@ the full task list.
   slot's context and error isolation, and does not change desktop/tablet
   placement or plugin destinations in saved sidebar layouts.
 
+### REQ-UI-MOBILE-MENU-009: Compact phone menu and plugin details
+
+This proposed phone composition revises the quick action placement in
+AC-UI-MOBILE-MENU-007.1. Preserve eligible destinations and saved preferences.
+
+- **AC-UI-MOBILE-MENU-009.1:** The phone app menu shall group workspace selection, customization and Close in its header. Search and eligible New task, Quick Chat and Terminal actions shall precede the scrollable navigation groups. Keep custom visibility, order within navigation, task context, metrics preferences and access to utilities. No horizontal scrolling or clipped touch targets.
+- **AC-UI-MOBILE-MENU-009.2:** A host-rendered plugin status shall identify its meaning alongside its value. When details are provided, a visible disclosure shall reveal them inline by tapping any part of the status row. Repeat activation collapses it. Keep the menu open and the trigger stable. No hover or long press is required.
+- **AC-UI-MOBILE-MENU-009.3:** When a plugin supplies both an action and help, an independently labeled information control shall reveal help without running the command. The primary action shall retain its original behavior. A disabled command shall remain inactive with its explanation reachable. Switching workspace or task, closing the menu or removing a plugin shall clear stale details. Preserve desktop hover and keyboard access.
+
 ## Out of scope
 
 - Global bottom navigation, a second top-bar task-actions menu, or redesigned
@@ -241,6 +250,8 @@ the full task list.
 - [Workspace read recovery](../../workspaces/requirements/workspace-read-recovery.md).
 
 ## Implementation plans
+
+- [Phone task context](../../../plans/phone-task-context/plan.md)
 
 - [Unified mobile navigation](../../../plans/unified-mobile-navigation/plan.md)
 - [Coherent mobile plugin menu](../../../plans/mobile-plugin-menu-coherence/plan.md)

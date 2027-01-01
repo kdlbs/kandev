@@ -9,7 +9,7 @@
  * sets `hideSessionsDropdown`, and the desktop chat toolbar itself also hides it
  * below the `md` breakpoint. The session switcher row this AC describes is the
  * mobile picker sheet (components/task/mobile/mobile-sessions-section.tsx),
- * reached via `mobile-sessions-pill` — hence this spec lives in its own
+ * reached via `mobile-task-picker-trigger` — hence this spec lives in its own
  * `mobile-*.spec.ts` file so Playwright's `mobile-.*\.spec\.ts` project match
  * runs it under the Pixel 5 device profile (see e2e/playwright.config.ts).
  *
@@ -20,6 +20,7 @@
 import { expect, test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { SessionPage } from "../../pages/session-page";
+import { checkLiveStatusOrder, showProcessFallback } from "./parked-background-work-helpers";
 
 const PARKED_PROBE_INTERVAL = "1s";
 const PARKED_FIXTURE_SCRIPT = "/parked-fixture 3s";
@@ -66,7 +67,7 @@ async function createParkedTask(
   seedData: { workspaceId: string; repositoryId: string; workflowId: string; startStepId: string },
   agentProfileId: string,
   title: string,
-  beforeSettle?: (taskId: string, sessionId: string) => Promise<void>,
+  beforeSettle?: (taskId: string) => Promise<void>,
 ): Promise<{ taskId: string; sessionId: string }> {
   const task = await apiClient.createTaskWithAgent(seedData.workspaceId, title, agentProfileId, {
     description: PARKED_FIXTURE_SCRIPT,
@@ -81,7 +82,7 @@ async function createParkedTask(
   const sessionId = task.session_id ?? (await waitForFirstSessionId(apiClient, task.id));
   await apiClient.scriptBackgroundProbe(sessionId, ["live"]);
   if (beforeSettle) {
-    await beforeSettle(task.id, sessionId);
+    await beforeSettle(task.id);
   }
 
   await waitForSessionState(
@@ -109,10 +110,34 @@ test.describe("mobile: parked on background work", () => {
     await backend.restart();
   });
 
+  test("live Status order while a background job settles", async ({
+    apiClient,
+    seedData,
+    testPage,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    const { agents } = await apiClient.listAgents();
+    const agent = agents.find((a) => a.name === "claude-acp");
+    if (!agent) throw new Error("Missing claude-acp fixture");
+    const { id: profile } = await apiClient.createAgentProfile(agent.id, "Status fixture", {
+      model: "mock-fast",
+    });
+    await checkLiveStatusOrder(
+      testPage,
+      apiClient,
+      seedData,
+      { mobile: true, prCapture },
+      (beforeSettle) =>
+        createParkedTask(apiClient, seedData, profile, "Status order tests", beforeSettle),
+    );
+  });
+
   test("AC-51/AC-34: session switcher row reflects the parked reading, pending input still wins", async ({
     apiClient,
     seedData,
     testPage,
+    prCapture,
   }) => {
     test.setTimeout(120_000);
 
@@ -141,12 +166,19 @@ test.describe("mobile: parked on background work", () => {
       throw new Error("parked session page should be initialized before settling");
     }
 
+    const processChip = await showProcessFallback(testPage, apiClient, sessionId);
+    await processChip.tap();
+    await expect(testPage.getByText(/agent has not provided job details/)).toBeVisible();
+    await prCapture.screenshot("process-details", {
+      caption: "Background process without provider job details.",
+    });
+    await testPage.keyboard.press("Escape");
     const layout = testPage.locator("[data-testid='mobile-task-layout']:visible");
-    const pill = layout.getByTestId("mobile-sessions-pill");
-    await expect(pill).toBeVisible({ timeout: 30_000 });
-    await pill.tap();
+    const contextTrigger = layout.getByTestId("mobile-task-picker-trigger");
+    await expect(contextTrigger).toBeVisible({ timeout: 30_000 });
+    await contextTrigger.tap();
 
-    const sheet = testPage.getByRole("dialog", { name: "Sessions" });
+    const sheet = testPage.getByTestId("mobile-task-context-drawer");
     await expect(sheet).toBeVisible({ timeout: 5_000 });
     const row = sheet.getByTestId(`mobile-session-row-${sessionId}`);
     await expect(row).toBeVisible({ timeout: 10_000 });
@@ -167,10 +199,10 @@ test.describe("mobile: parked on background work", () => {
     const refreshedSession = new SessionPage(testPage);
     await refreshedSession.waitForLoad();
     const refreshedLayout = testPage.locator("[data-testid='mobile-task-layout']:visible");
-    const refreshedPill = refreshedLayout.getByTestId("mobile-sessions-pill");
-    await expect(refreshedPill).toBeVisible({ timeout: 30_000 });
-    await refreshedPill.tap();
-    const refreshedSheet = testPage.getByRole("dialog", { name: "Sessions" });
+    const refreshedContextTrigger = refreshedLayout.getByTestId("mobile-task-picker-trigger");
+    await expect(refreshedContextTrigger).toBeVisible({ timeout: 30_000 });
+    await refreshedContextTrigger.tap();
+    const refreshedSheet = testPage.getByTestId("mobile-task-context-drawer");
     await expect(refreshedSheet).toBeVisible({ timeout: 5_000 });
     const refreshedRow = refreshedSheet.getByTestId(`mobile-session-row-${sessionId}`);
     await expect(refreshedRow.locator(".tabler-icon-message-question")).toBeVisible({

@@ -193,6 +193,23 @@ describe("resumeWithSilentFallback", () => {
     expect(calls.worktreePaths).toContain("/wt/foo");
   });
 
+  // @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.8
+  it("records the execution started by the resume on the session row", async () => {
+    mockRequest.mockResolvedValueOnce({
+      success: true,
+      state: "STARTING",
+      agent_execution_id: "exec-resumed",
+    });
+    const { setters } = createSetters();
+    const setTaskSession = vi.fn();
+
+    await resumeWithSilentFallback(TASK_ID, SESSION_ID, null, { ...setters, setTaskSession });
+
+    expect(setTaskSession).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: SESSION_ID, agent_execution_id: "exec-resumed" }),
+    );
+  });
+
   it("uses explicit focus recovery intent for an idle-suspended session", async () => {
     mockRequest.mockResolvedValueOnce({
       success: true,

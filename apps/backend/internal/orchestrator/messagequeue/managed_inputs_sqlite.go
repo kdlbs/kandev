@@ -355,7 +355,9 @@ func (r *sqliteRepository) MarkManagedInputRunning(
 	}
 	var headID string
 	err = tx.GetContext(ctx, &headID, r.db.Rebind(`
-		SELECT id FROM queued_messages WHERE session_id = ? ORDER BY position ASC, id ASC LIMIT 1
+		SELECT id FROM queued_messages
+		WHERE session_id = ? AND `+r.dispatchableEntryPredicate()+`
+		ORDER BY position ASC, id ASC LIMIT 1
 	`), identity.SessionID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ManagedInputReceipt{}, false, ErrManagedInputNotPending

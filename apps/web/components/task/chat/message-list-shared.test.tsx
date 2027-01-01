@@ -933,6 +933,8 @@ describe("isElementFullyVisible", () => {
 });
 
 describe("MessageListStatus", () => {
+  afterEach(cleanup);
+
   it("does not render the older control during routine pagination", () => {
     render(
       <MessageListStatus
@@ -1020,6 +1022,25 @@ describe("MessageListStatus", () => {
     );
 
     expect(screen.getByText("No messages yet. Start the conversation!")).toBeTruthy();
+  });
+
+  it("does not invite a conversation while preparation progress is shown", () => {
+    render(
+      <MessageListStatus
+        isLoadingMore={false}
+        hasMore={false}
+        showLoadingState={false}
+        messagesLoading={false}
+        isInitialLoading={false}
+        messagesCount={0}
+        sessionId="sess-1"
+        historyStatus="ready"
+        onRetryHistory={vi.fn()}
+        preparationShown
+      />,
+    );
+
+    expect(screen.queryByText("No messages yet. Start the conversation!")).toBeNull();
   });
 });
 

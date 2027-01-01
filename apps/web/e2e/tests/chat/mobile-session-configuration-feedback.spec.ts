@@ -14,7 +14,7 @@ test.describe("Picker feedback on phone", () => {
     apiClient,
     seedData,
   }) => {
-    const { session } = await seedAndOpenChat(
+    const { session, taskId } = await seedAndOpenChat(
       testPage,
       apiClient,
       seedData,
@@ -123,6 +123,18 @@ test.describe("Picker feedback on phone", () => {
     await dismiss.tap();
     await expect(feedback).toBeHidden();
     await expect(testPage.getByTestId("toast-message")).toHaveCount(0);
+
+    await testPage.unroute("**/set-config-option");
+    await expect
+      .poll(async () => {
+        const { sessions } = await apiClient.listTaskSessionDetails(taskId);
+        const metadata = sessions[0]?.metadata;
+        return (metadata?.runtime_config as { model?: string } | undefined)?.model;
+      })
+      .toBe("mock-smart");
+    await testPage.reload();
+    await session.waitForLoad();
+    await expect(trigger).toContainText("Mock Smart");
   });
 
   test("shows silent command feedback without replacing the draft or reading position", async ({
@@ -156,6 +168,7 @@ test.describe("Picker feedback on phone", () => {
       timeout: 30_000,
     });
     await session.waitForChatIdle();
+    await testPage.setViewportSize({ width: 390, height: 420 });
 
     const transcript = session.activeChat().locator(".chat-message-list");
     await expect

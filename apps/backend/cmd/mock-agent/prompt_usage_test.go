@@ -10,8 +10,9 @@ func TestMockPromptUsageFollowsDirective(t *testing.T) {
 		t.Fatalf("usage without directive = %+v, want nil", usage)
 	}
 	usage := mockPromptUsage("hello " + mockUsageDirective)
-	if usage == nil || usage.InputTokens <= 0 || usage.OutputTokens <= 0 ||
-		usage.TotalTokens != usage.InputTokens+usage.OutputTokens {
+	if usage == nil || usage.InputTokens == nil || usage.OutputTokens == nil ||
+		*usage.InputTokens <= 0 || *usage.OutputTokens <= 0 ||
+		usage.TotalTokens != *usage.InputTokens+*usage.OutputTokens {
 		t.Fatalf("usage with directive = %+v, want positive consistent token counts", usage)
 	}
 }

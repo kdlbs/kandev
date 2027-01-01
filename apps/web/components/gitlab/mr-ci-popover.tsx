@@ -1,15 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import {
-  IconCheck,
-  IconCircleDot,
-  IconExternalLink,
-  IconMessageCircle,
-  IconPlus,
-  IconUnlink,
-} from "@tabler/icons-react";
-import { Button } from "@kandev/ui/button";
+import { useEffect, useState, type ReactNode } from "react";
+import { IconCheck, IconCircleDot, IconMessageCircle, IconPlus } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { formatCompactDuration } from "@/lib/i18n/formats";
 import { useTaskWorkspaceId } from "@/components/task/task-workspace-context";
@@ -18,6 +10,10 @@ import { bucketJobCounts, groupJobsByStage, type JobBucket } from "@/lib/gitlab/
 import type { GitLabPipelineJob, TaskMR } from "@/lib/types/gitlab";
 import { MRAutomationControls } from "./mr-automation-controls";
 import { MRMergeButton } from "./mr-merge-button";
+import { mrKey, mrLink } from "./mr-link";
+import { ChangeRequestCheckRows } from "@/components/integrations/change-request-check-rows";
+import { ChangeRequestPopoverHeader } from "@/components/integrations/change-request-popover-header";
+import type { IntegrationChangeRequestPipelineState } from "@/components/integrations/integration-change-request-status-types";
 
 /**
  * Gates useMRFeedback's fetch on `enabled` by nulling its identity args
@@ -34,32 +30,6 @@ function useMRFeedbackGated(mr: TaskMR, enabled: boolean) {
   );
 }
 
-function MRPopoverTitle({ mr, onOpenDetailPanel }: { mr: TaskMR; onOpenDetailPanel?: () => void }) {
-  const titleClassName = "min-w-0 flex-1 text-left";
-  const content = (
-    <>
-      <div className="truncate text-xs font-medium text-foreground">
-        !{mr.mr_iid} {mr.mr_title}
-      </div>
-      <div className="truncate text-[11px] text-muted-foreground">{mr.project_path}</div>
-    </>
-  );
-  if (!onOpenDetailPanel) return <div className={titleClassName}>{content}</div>;
-  return (
-    <button
-      type="button"
-      data-testid="mr-popover-title"
-      className={`${titleClassName} cursor-pointer`}
-      onClick={(e) => {
-        e.stopPropagation();
-        onOpenDetailPanel();
-      }}
-    >
-      {content}
-    </button>
-  );
-}
-
 function MRPopoverHeader({
   mr,
   onOpenDetailPanel,
@@ -70,36 +40,22 @@ function MRPopoverHeader({
   onUnlink: () => void;
 }) {
   const { t } = useTranslation();
+  const title = `!${mr.mr_iid} ${mr.mr_title}`;
   return (
-    <div className="flex items-start justify-between gap-2 px-1">
-      <MRPopoverTitle mr={mr} onOpenDetailPanel={onOpenDetailPanel} />
-      <div className="flex shrink-0 items-center gap-0.5">
-        <a
-          data-testid="mr-popover-open-in-gitlab"
-          href={mr.mr_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-          aria-label={t("gitlab:mrPopoverOpenInGitlab", { mriid: mr.mr_iid })}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <IconExternalLink className="h-3.5 w-3.5" />
-        </a>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="h-6 w-6 shrink-0 cursor-pointer text-muted-foreground hover:text-destructive"
-          aria-label={t("gitlab:mrPopoverUnlink", { mriid: mr.mr_iid })}
-          onClick={(e) => {
-            e.stopPropagation();
-            onUnlink();
-          }}
-        >
-          <IconUnlink className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-    </div>
+    <ChangeRequestPopoverHeader
+      title={title}
+      byline={mr.project_path}
+      link={mrLink(mr, t)}
+      unlink={{ run: onUnlink, pending: false, testId: `mr-popover-remove-${mrKey(mr)}` }}
+      externalLabel={t("gitlab:mrPopoverOpenInGitlab", { mriid: mr.mr_iid })}
+      onOpenDetails={onOpenDetailPanel}
+      openDetailsLabel={t("integrations:openDetails", { title })}
+      testIds={{
+        title: "mr-popover-title",
+        link: "mr-popover-open-in-gitlab",
+        menu: "mr-popover-menu",
+      }}
+    />
   );
 }
 
@@ -122,69 +78,32 @@ function MRPopoverLinkAnother({ canLink, onLink }: { canLink: boolean; onLink: (
   );
 }
 
+const STAGE_STATE: Record<JobBucket, IntegrationChangeRequestPipelineState> = {
+  failed: "failure",
+  in_progress: "pending",
+  passed: "success",
+};
+
 /**
- * Pass-rate bar: PipelineJobsPass / PipelineJobsTotal, a single green
- * segment — ports cleanly from GitHub's multi-segment bar since GitLab's
- * job buckets collapse to "does it count as passing" for this summary
- * (see plan §2). Renders nothing when there are no jobs to report (AC19
- * falls through to the empty-state row instead).
+ * Job counts and stage rows for the check section. Before the live jobs load,
+ * the cached aggregate assigns every unpassed job to the pipeline's outcome.
  */
-function MRPipelineProgressBar({ passed, total }: { passed: number; total: number }) {
-  const { t } = useTranslation();
-  if (total <= 0) return null;
-  const pct = Math.round((Math.min(passed, total) / total) * 100);
-  return (
-    <div data-testid="mr-pipeline-progress" className="flex flex-col gap-1.5 px-1 pt-1 pb-1.5">
-      <div className="flex items-center justify-between text-xs">
-        <span className="font-medium text-foreground">{t("gitlab:mrPopoverPassRate")}</span>
-        <span className="tabular-nums text-muted-foreground">
-          {passed}/{total} ({pct}%)
-        </span>
-      </div>
-      <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted/70">
-        <div
-          data-segment="passed"
-          className="h-full bg-green-500 transition-[width]"
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function stageGroupIcon(bucket: JobBucket) {
-  if (bucket === "failed") return <IconCircleDot className="h-3.5 w-3.5 text-red-500" />;
-  if (bucket === "in_progress") return <IconCircleDot className="h-3.5 w-3.5 text-yellow-500" />;
-  return <IconCheck className="h-3.5 w-3.5 text-emerald-500" />;
-}
-
-function MRPipelineStageGroups({ jobs }: { jobs: GitLabPipelineJob[] }) {
-  const groups = useMemo(() => groupJobsByStage(jobs), [jobs]);
-  if (groups.length === 0) return null;
-  return (
-    <div data-testid="mr-pipeline-stage-groups" className="flex flex-col gap-0.5">
-      {groups.map((group) => (
-        <a
-          key={group.stage}
-          href={group.webUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center justify-between gap-2 rounded px-1 py-1 text-xs hover:bg-muted/50"
-          onClick={(e) => {
-            if (!group.webUrl) e.preventDefault();
-          }}
-        >
-          <div className="flex min-w-0 items-center gap-1.5">
-            {stageGroupIcon(group.bucket)}
-            <span className="truncate">{group.stage}</span>
-          </div>
-          <span className="shrink-0 tabular-nums text-muted-foreground">
-            {group.passed}/{group.total}
-          </span>
-        </a>
-      ))}
-    </div>
-  );
+function pipelineChecks(mr: TaskMR, jobs: GitLabPipelineJob[]) {
+  if (jobs.length === 0) {
+    const passed = mr.pipeline_jobs_pass;
+    const rest = Math.max(0, mr.pipeline_jobs_total - passed);
+    const failed = mr.pipeline_state === "failure" ? rest : 0;
+    return { counts: { passed, failed, pending: rest - failed }, rows: [] };
+  }
+  const { passed, inProgress, failed } = bucketJobCounts(jobs);
+  const rows = groupJobsByStage(jobs).map((group) => ({
+    id: group.stage,
+    label: group.stage,
+    state: STAGE_STATE[group.bucket],
+    detail: `${group.passed}/${group.total}`,
+    url: group.webUrl || undefined,
+  }));
+  return { counts: { passed, failed, pending: inProgress }, rows };
 }
 
 function MRPipelineEmptyState() {
@@ -308,6 +227,7 @@ export function MRCIPopover({
   onLink: () => void;
   onUnlink: () => void;
 }): ReactNode {
+  const { t } = useTranslation();
   const { feedback, loading, revision } = useMRFeedbackGated(mr, enabled);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   useEffect(() => {
@@ -317,13 +237,8 @@ export function MRCIPopover({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revision, loading]);
 
-  const latestPipeline = feedback?.pipelines?.[0];
-  const jobs = latestPipeline?.jobs ?? [];
-  const precise = jobs.length > 0 ? bucketJobCounts(jobs) : null;
-  const total = precise
-    ? precise.passed + precise.inProgress + precise.failed
-    : mr.pipeline_jobs_total;
-  const passed = precise ? precise.passed : mr.pipeline_jobs_pass;
+  const { counts, rows } = pipelineChecks(mr, feedback?.pipelines?.[0]?.jobs ?? []);
+  const total = counts.passed + counts.pending + counts.failed;
   const unresolvedDiscussions =
     feedback?.discussions?.filter((d) => d.resolvable && !d.resolved).length ?? 0;
 
@@ -334,15 +249,17 @@ export function MRCIPopover({
       onClick={(e) => e.stopPropagation()}
     >
       <MRPopoverHeader mr={mr} onOpenDetailPanel={onOpenDetailPanel} onUnlink={onUnlink} />
-      {total > 0 ? (
-        <>
-          <MRPipelineProgressBar passed={passed} total={total} />
-          <MRPipelineStageGroups jobs={jobs} />
-        </>
-      ) : (
-        <MRPipelineEmptyState />
-      )}
-      <div className="flex flex-col gap-0">
+      <div className="flex flex-col divide-y divide-border/50">
+        {total > 0 ? (
+          <ChangeRequestCheckRows
+            listPassed
+            counts={counts}
+            rows={rows}
+            emptyLabel={t("gitlab:mrPopoverNoPipeline")}
+          />
+        ) : (
+          <MRPipelineEmptyState />
+        )}
         <MRApprovalRow mr={mr} />
         <MRDiscussionsRow unresolvedCount={unresolvedDiscussions} />
       </div>

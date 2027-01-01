@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: agents
 created: 2026-09-03
 owners:
@@ -160,13 +160,12 @@ This table preserves retired IDs from the September draft and links replacements
 
 ### REQ-AGENTS-ANTIGRAVITY-ACP-009: Explicit local runtime installation
 
-**Intent:** Install the official server and harness without overwriting user-managed binaries.
+**Intent:** Install Google's CLI and preserve existing runtimes.
 
 #### Acceptance criteria
 
-- **AC-AGENTS-ANTIGRAVITY-ACP-009.1:** Settings shall identify the standalone install and install both executables from a reviewed release.
-  A qualified CLI satisfies local installation.
-- **AC-AGENTS-ANTIGRAVITY-ACP-009.2:** Installation shall verify trusted digest and bounded size, reject unsafe archive entries, and activate only a complete bundle.
+- **AC-AGENTS-ANTIGRAVITY-ACP-009.1:** Install shall set up Google's `agy` CLI and verify ACP support. Never substitute a standalone download.
+- **AC-AGENTS-ANTIGRAVITY-ACP-009.2:** Existing managed bundles require manifest and executable checks before use.
   Failure or cancellation shall preserve the previous usable installation. Launch and discovery shall never download implicitly.
 - **AC-AGENTS-ANTIGRAVITY-ACP-009.3:** Standalone operations shall resolve the same complete managed bundle, otherwise a complete manual PATH install.
   An invalid existing managed bundle shall fail visibly without silently switching versions. Manual harness overrides shall be validated.
@@ -231,6 +230,7 @@ Criteria 010.1 through 010.6 apply to the standalone server.
 
 - **AC-AGENTS-ANTIGRAVITY-ACP-013.1:** Structured auth, entitlement, model-access, quota, throttling, and provider errors shall map to existing normalized codes.
   Generic `-32000` shall not always mean authentication failure. Unknown errors shall retain a sanitized cause.
+  A standalone refusal without structured evidence shall fail the turn and state that no reason was given.
 - **AC-AGENTS-ANTIGRAVITY-ACP-013.2:** A failed current turn shall not appear successful solely because ACP returned `end_turn`.
   A bounded, read-only native error record may establish failure. Earlier errors, assistant prose, and tool output shall not establish new failures.
   If required native outcome evidence cannot be verified, Kandev shall expose that limitation and withhold success completion.
@@ -268,7 +268,7 @@ Criteria 010.1 through 010.6 apply to the standalone server.
 - **AC-AGENTS-ANTIGRAVITY-ACP-015.3:** New copy shall use localization, accessible status announcements, focus management, and retry/cancel actions.
   Reload shall reattach to active attempts. Closed or expired attempts shall not retain actionable stale URLs.
 - **AC-AGENTS-ANTIGRAVITY-ACP-015.4:** The agent list and profile shall identify the selected runtime and offer its sign-in action.
-  When no compatible runtime is installed, the agent list shall offer CLI setup and the standalone install where supported.
+  With no runtime, offer CLI install where supported and link to Google's setup guide.
 
 ## Out of scope
 

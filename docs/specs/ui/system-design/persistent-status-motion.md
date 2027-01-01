@@ -121,8 +121,12 @@ infinite Web Animations API opacity effect on the HTML span.
 Outside the [standard phone composer](phone-composer-actions.md),
 the chat composer replaces its animated `::after` pseudo-element with an
 `aria-hidden` absolute HTML pulse target inside the existing isolated wrapper.
-The target retains the current running and starting glow classes, box shadows,
-opacity bounds, and two- or three-second cadence. The editor, resize handle,
+The target retains the running and starting glow classes and their two- or
+three-second cadence. Its `fadeSteps` option holds the halo at each extreme and
+uses `steps()` easing between opacity 1 and 0.35, so Chromium draws about five
+frames per second instead of one per display refresh. The CSS keyframes repeat
+the same holds and steps for the fallback path. The halo stays within a few
+pixels of the border to keep its blurred layer small. The editor, resize handle,
 focus behavior, and input geometry remain unchanged.
 
 Long-lived `animate-pulse` status dots on task, session, agent, and run surfaces
@@ -170,6 +174,11 @@ precedence logic. Their icon configuration separates static icon classes from
 the Boolean rotation state. Rotating configurations use the shared wrapper.
 
 ## Desktop and mobile composition
+
+The phone task header and session row replace the static generating dot with
+the existing compositor rotation primitive (AC-UI-PERSISTENT-STATUS-MOTION-001.6).
+The override belongs to these two phone components. `SESSION_STATE_ICONS` keeps
+its `RUNNING` entry, so desktop surfaces do not change.
 
 Desktop and mobile task switchers share task-row rendering. The wrapper keeps
 the current inline size and does not add a new touch target, scroll owner, or

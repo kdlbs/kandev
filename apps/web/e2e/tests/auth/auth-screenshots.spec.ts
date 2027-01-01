@@ -73,18 +73,21 @@ test.describe.serial("auth screenshots", () => {
     await ctx.close();
   });
 
-  test("03 feature toggles (auth control)", async ({ browser, backend }) => {
+  test("03 installation controls (auth control)", async ({ browser, backend }) => {
     const ctx = await browser.newContext({
       baseURL: backend.frontendUrl,
       viewport: { width: 1280, height: 900 },
     });
     await login(ctx, backend.baseUrl, ADMIN);
     const page = await ctx.newPage();
-    // Authentication is enabled/disabled from the Feature Toggles page — the
-    // "Authentication & users" flag — not a dedicated settings section.
-    await page.goto("/settings/system/feature-toggles");
-    await expect(page.getByTestId("feature-toggles-settings")).toBeVisible({ timeout: 15_000 });
-    await shot(page, "04-feature-toggles");
+    // Authentication is a stable installation control alongside SSH and
+    // Canvases; experimental switches stay on Feature Toggles.
+    await page.goto("/settings/system/installation-controls");
+    await expect(page.getByTestId("installation-controls-settings")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByTestId("feature-toggle-features.auth")).toBeVisible();
+    await shot(page, "04-installation-controls");
     await ctx.close();
   });
 

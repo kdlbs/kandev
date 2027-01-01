@@ -89,7 +89,53 @@ func ValidateWorkflowStep(step *WorkflowStep) error {
 	if err := ValidateWorkflowSessionTarget(step.SessionTarget); err != nil {
 		return err
 	}
+	if err := validateWorkflowStepCompletionConditions(step); err != nil {
+		return err
+	}
+	if step.EarlyStop != nil {
+		if err := step.EarlyStop.Validate(); err != nil {
+			return err
+		}
+		if !step.AutoAdvanceRequiresSignal || !step.AdvancesOnTurnComplete() || step.CompleteTaskOnEnter {
+			return fmt.Errorf("early_stop requires a signal-gated step that advances on turn completion and does not complete on entry")
+		}
+	}
 	return ValidateStepEventsWithRouting(step.Events, step.AgentProfileID != "", step.SessionTarget != nil)
+}
+
+func validateWorkflowStepCompletionConditions(step *WorkflowStep) error {
+	if step.CompletionConditions == nil {
+		return nil
+	}
+	if err := step.CompletionConditions.Validate(); err != nil {
+		return err
+	}
+	if step.CompleteTaskOnEnter || !step.AdvancesOnTurnComplete() || hasNonTurnCompleteMove(step.Events) {
+		return fmt.Errorf("completion conditions require a step that moves only on turn completion and does not complete on entry")
+	}
+	return nil
+}
+
+func hasNonTurnCompleteMove(events StepEvents) bool {
+	for _, action := range events.OnTurnStart {
+		switch action.Type {
+		case OnTurnStartMoveToNext, OnTurnStartMoveToPrevious, OnTurnStartMoveToStep:
+			return true
+		}
+	}
+	for _, actions := range [][]GenericAction{
+		events.OnComment, events.OnBlockerResolved, events.OnChildrenCompleted,
+		events.OnApprovalResolved, events.OnHeartbeat, events.OnBudgetAlert,
+		events.OnAgentError, events.OnPRMerged, events.OnPRClosed,
+	} {
+		for _, action := range actions {
+			switch action.Type {
+			case GenericActionMoveToNext, GenericActionMoveToPrevious, GenericActionMoveToStep:
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ValidateStepEvents validates on-enter action invariants for a step shape
@@ -101,9 +147,17 @@ func ValidateStepEvents(events StepEvents, hasAgentProfile bool) error {
 // ValidateStepEventsWithRouting validates on-enter action invariants for a
 // step shape that may select an explicit session target.
 func ValidateStepEventsWithRouting(events StepEvents, hasAgentProfile, hasSessionTarget bool) error {
-	configureCount := 0
+	return validateStepEventsWithRouting(events, hasAgentProfile, hasSessionTarget, false)
+}
+func validateStepEventsWithRouting(events StepEvents, hasAgentProfile, hasSessionTarget, portable bool) error {
+	configureCount, ruleCount := 0, 0
 	for _, action := range events.OnEnter {
 		switch action.Type {
+		case OnEnterSelectAgentProfile:
+			ruleCount++
+			if _, err := ParseAgentRules(action, portable); err != nil {
+				return err
+			}
 		case OnEnterConfigureSession:
 			configureCount++
 			if hasAgentProfile {
@@ -120,6 +174,9 @@ func ValidateStepEventsWithRouting(events StepEvents, hasAgentProfile, hasSessio
 				return fmt.Errorf("set_session_mode requires a non-empty string \"mode\" config")
 			}
 		}
+	}
+	if ruleCount > 1 || ruleCount > 0 && (configureCount > 0 || hasSessionTarget) {
+		return fmt.Errorf("select_agent_profile must be unique and cannot use a session target or configure_session")
 	}
 	if configureCount > 1 {
 		return fmt.Errorf("workflow step may contain at most one configure_session action")

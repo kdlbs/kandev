@@ -43,6 +43,7 @@ func (s *Server) registerCoreTools() {
 		{tasks, (*Server).registerPlanTools},
 		{tasks, (*Server).registerRelatedTasksTool},
 		{tasks, (*Server).registerStepCompleteTool},
+		{kanban, (*Server).registerWorkflowWaitTool},
 		{[]mcpprofile.Surface{mcpprofile.SurfaceOfficeTask}, (*Server).registerTaskDocumentTools},
 	}
 	for _, group := range groups {
@@ -74,6 +75,9 @@ func (s *Server) registerCoreTaskCapabilities() {
 	}
 	if s.profile.HasCapability(mcpprofile.CapabilityCanvas) {
 		s.registerCanvasTools()
+	}
+	if s.profile.HasCapability(mcpprofile.CapabilityEnvironmentSetup) {
+		s.registerEnvironmentSetupTool()
 	}
 }
 

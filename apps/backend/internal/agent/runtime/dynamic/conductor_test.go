@@ -36,9 +36,11 @@ func (d *conductorTestDownstream) Launch(_ context.Context, launch DownstreamLau
 	return DownstreamExecution{ID: "execution-second"}, nil
 }
 
-func (*conductorTestDownstream) Resume(context.Context, string, string) error { return nil }
+func (*conductorTestDownstream) Resume(context.Context, DownstreamResume) (DownstreamExecution, error) {
+	return DownstreamExecution{}, nil
+}
 
-func (*conductorTestDownstream) Stop(context.Context, string, string) error { return nil }
+func (*conductorTestDownstream) Stop(context.Context, DownstreamStop) error { return nil }
 
 func TestConductorFallsBackAfterClassifiedLaunchFailure(t *testing.T) {
 	profile := Profile{
@@ -254,9 +256,11 @@ func (d *recordingConductorTestDownstream) Launch(_ context.Context, launch Down
 	return DownstreamExecution{ID: "execution-recorded"}, nil
 }
 
-func (*recordingConductorTestDownstream) Resume(context.Context, string, string) error { return nil }
+func (*recordingConductorTestDownstream) Resume(context.Context, DownstreamResume) (DownstreamExecution, error) {
+	return DownstreamExecution{}, nil
+}
 
-func (*recordingConductorTestDownstream) Stop(context.Context, string, string) error { return nil }
+func (*recordingConductorTestDownstream) Stop(context.Context, DownstreamStop) error { return nil }
 
 func TestConductorSanitizesAndPersistsPrebuiltContinuation(t *testing.T) {
 	profile := Profile{
@@ -325,17 +329,17 @@ func (d *restoringConductorTestDownstream) LoadExecution(context.Context, string
 	return d.loaded, true, nil
 }
 
-func (d *restoringConductorTestDownstream) Resume(_ context.Context, executionID, _ string) error {
-	d.resumed.ID = executionID
-	return nil
+func (d *restoringConductorTestDownstream) Resume(_ context.Context, request DownstreamResume) (DownstreamExecution, error) {
+	d.resumed = request.Execution
+	return request.Execution, nil
 }
 
-func (*restoringConductorTestDownstream) Stop(context.Context, string, string) error { return nil }
+func (*restoringConductorTestDownstream) Stop(context.Context, DownstreamStop) error { return nil }
 
 func TestConductorRestoresActiveExecutionBeforeResume(t *testing.T) {
 	downstream := &restoringConductorTestDownstream{loaded: DownstreamExecution{ID: "execution-restored"}}
 	conductor := NewConductor(NewEngine(), conductorTestProfileLoader{}, downstream)
-	if err := conductor.Resume(context.Background(), "session-restored", "continue"); err != nil {
+	if err := conductor.Resume(context.Background(), ConductorResume{SessionID: "session-restored", Prompt: "continue"}); err != nil {
 		t.Fatalf("Resume: %v", err)
 	}
 	if downstream.resumed.ID != "execution-restored" {
@@ -436,8 +440,10 @@ func (d *multiFailureConductorTestDownstream) Launch(_ context.Context, launch D
 	return DownstreamExecution{ID: "execution-third"}, nil
 }
 
-func (*multiFailureConductorTestDownstream) Resume(context.Context, string, string) error { return nil }
-func (*multiFailureConductorTestDownstream) Stop(context.Context, string, string) error   { return nil }
+func (*multiFailureConductorTestDownstream) Resume(context.Context, DownstreamResume) (DownstreamExecution, error) {
+	return DownstreamExecution{}, nil
+}
+func (*multiFailureConductorTestDownstream) Stop(context.Context, DownstreamStop) error { return nil }
 
 type conductorContinuationStore struct{ saved []ContinuationRecord }
 
@@ -452,6 +458,8 @@ func (d failingConductorTestDownstream) Launch(context.Context, DownstreamLaunch
 	return DownstreamExecution{}, d.err
 }
 
-func (failingConductorTestDownstream) Resume(context.Context, string, string) error { return nil }
+func (failingConductorTestDownstream) Resume(context.Context, DownstreamResume) (DownstreamExecution, error) {
+	return DownstreamExecution{}, nil
+}
 
-func (failingConductorTestDownstream) Stop(context.Context, string, string) error { return nil }
+func (failingConductorTestDownstream) Stop(context.Context, DownstreamStop) error { return nil }

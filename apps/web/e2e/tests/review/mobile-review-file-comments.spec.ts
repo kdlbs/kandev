@@ -24,7 +24,7 @@ test("phone file menu creates editable whole-file feedback", async ({
   const phoneViewport = testPage.viewportSize()!;
   for (const width of [767, 768]) {
     await dialog.getByRole("button", { name: "Close review", exact: true }).click();
-    await testPage.setViewportSize({ width, height: phoneViewport.height });
+    await testPage.setViewportSize({ width, height: Math.max(850, phoneViewport.height) });
     await expect(
       testPage.getByTestId(width < 768 ? "mobile-task-layout" : "tablet-task-layout"),
     ).toBeVisible();

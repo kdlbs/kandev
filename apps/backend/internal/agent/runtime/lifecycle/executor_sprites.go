@@ -275,7 +275,14 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	spriteName := r.resolveSpriteName(req, reconnect)
 	client := r.newSpritesClient(token)
 	progressPlan := newSpritesProgressPlan(reconnect)
-	report := newSpritesStepReporter(req.OnProgress, progressPlan)
+	reportStep := newSpritesStepReporter(req.OnProgress, progressPlan)
+	var createStep PrepareStep
+	report := func(key spritesStepKey, step PrepareStep) {
+		if key == spriteStepCreateSprite {
+			createStep = step
+		}
+		reportStep(key, step)
+	}
 	destroyOnFailure := !reconnect
 
 	r.logger.Info("creating sprite instance",
@@ -287,7 +294,7 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	// through to fresh provisioning under a new name on the same branch.
 	launchCtx, launchCancel := withLaunchPhaseTimeout(baseCtx)
 	defer launchCancel()
-	sprite, err := r.stepCreateSprite(launchCtx, client, spriteName, reconnect, report)
+	sprite, err := r.stepCreateSprite(launchCtx, client, token, spriteName, req.Metadata, reconnect, report)
 	if err != nil {
 		if reconnect && errors.Is(err, spritesutil.ErrSpriteNotFound) {
 			if !spritesMayAutoProvisionFreshOnMissing(req) {
@@ -301,7 +308,7 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 			launchCancel()
 			launchCtx, launchCancel = withLaunchPhaseTimeout(baseCtx)
 			defer launchCancel()
-			sprite, err = r.stepCreateSprite(launchCtx, client, spriteName, false, report)
+			sprite, err = r.stepCreateSprite(launchCtx, client, token, spriteName, req.Metadata, false, report)
 		}
 		if err != nil {
 			r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
@@ -322,6 +329,13 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	}
 	req.Metadata[MetadataKeySpriteBackend] = string(backend)
 	if !reconnect {
+		if warning := spriteResourceWarning(backend, req.Metadata); warning != "" {
+			r.logger.Warn("sprite resources were not applied",
+				zap.String("instance_id", req.InstanceID), zap.String("backend", string(backend)))
+			createStep.Warning = warning
+			createStep.WarningDetail = spriteResourceWarningDetail
+			report(spriteStepCreateSprite, createStep)
+		}
 		if err := r.stepApplyNetworkPolicy(launchCtx, client, token, backend, spriteName, req, report); err != nil {
 			r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
 			return nil, err
@@ -505,7 +519,8 @@ func spritesAgentInstanceID(req *ExecutorCreateRequest) string {
 func (r *SpritesExecutor) stepCreateSprite(
 	ctx context.Context,
 	client *sprites.Client,
-	name string,
+	token, name string,
+	metadata map[string]interface{},
 	reconnect bool,
 	report func(spritesStepKey, PrepareStep),
 ) (*sprites.Sprite, error) {
@@ -521,7 +536,7 @@ func (r *SpritesExecutor) stepCreateSprite(
 	if reconnect {
 		sprite, err = r.reconnectSprite(ctx, client, name)
 	} else {
-		sprite, err = r.createSprite(ctx, client, name)
+		sprite, err = r.createSprite(ctx, client, token, name, metadata)
 	}
 	if err != nil {
 		completeStepError(&step, err.Error())
@@ -546,6 +561,9 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 	report func(spritesStepKey, PrepareStep),
 	helperContexts ...context.Context,
 ) error {
+	if err := r.prepareSpriteGitHub(ctx, sprite, req, backend, token); err != nil {
+		return err
+	}
 	if reconnect {
 		return nil
 	}
@@ -589,11 +607,14 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 
 	// Step 3: Run prepare script (with output streaming)
 	step = beginStep("Running prepare script")
+	step.Kind = PrepareStepKindPrepareScript
 	report(spriteStepRunPrepareScript, step)
-	err := r.runPrepareScript(ctx, sprite, req, backend, token, func(output string) {
+	result, err := r.runPrepareScriptWithResult(ctx, sprite, req, backend, token, func(output string) {
 		step.Output = output
 		report(spriteStepRunPrepareScript, step)
 	})
+	step.Output = spritePrepareProgress(result.output, req)
+	step.ExitCode = result.exitCode
 	if projectSkillDir := spriteProjectSkillDir(req.Metadata); projectSkillDir != "" {
 		r.ensureSpriteGitExclude(ctx, token, sprite, backend, projectSkillDir)
 	}
@@ -601,6 +622,13 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 		completeStepError(&step, err.Error())
 		report(spriteStepRunPrepareScript, step)
 		return err
+	}
+	if result.failed {
+		step.Warning = prepareFailureWarning(result)
+		step.WarningDetail = step.Output
+		if result.timedOut && step.WarningDetail == "" {
+			step.WarningDetail = prepareScriptTimedOutWarning
+		}
 	}
 	completeStepSuccess(&step)
 	report(spriteStepRunPrepareScript, step)
@@ -709,8 +737,10 @@ func (r *SpritesExecutor) stepEnsureAgentInstance(
 			return nil, false, fmt.Errorf("inspect existing Sprite instance: %w", infoErr)
 		}
 		if infoErr == nil && info.Port > 0 {
+			refresh := shouldRefreshSpriteCredentials(ctx, req)
+			running := !refresh && r.isAgentSubprocessRunning(ctx, token, sprite, backend, info.Port)
 			switch {
-			case hasManagedGitHubBrokerEnv(req.Env) && !isFocusedSpriteExecution(ctx, req.PreviousExecutionID):
+			case refresh || (!running && (spriteHadHostLogin(req) || spriteHostLogin(req))):
 				replacement, replaceErr := replaceSpriteReconnectInstance(ctx,
 					liveSpriteReconnectInstanceControl{executor: r, sprite: sprite, token: token, backend: backend}, req, instanceID)
 				if replaceErr != nil {
@@ -721,10 +751,15 @@ func (r *SpritesExecutor) stepEnsureAgentInstance(
 				instanceResponse = replacement
 				r.logger.Info("deleted existing agent instance to refresh managed GitHub credentials",
 					zap.String("instance_id", instanceID))
-			case r.isAgentSubprocessRunning(ctx, token, sprite, backend, info.Port):
+			case running:
 				instanceResponse = &agentctl.CreateInstanceResponse{ID: info.ID, Port: info.Port, ScopedMCPRoutes: info.ScopedMCPRoutes}
 				reusingExisting = true
 			default:
+				if err := r.prepareSpritePush(ctx, token, sprite, backend, req); err != nil {
+					completeStepError(&step, err.Error())
+					report(spriteStepAgentInstance, step)
+					return nil, false, err
+				}
 				instanceResponse = &agentctl.CreateInstanceResponse{ID: info.ID, Port: info.Port, ScopedMCPRoutes: info.ScopedMCPRoutes}
 				r.logger.Info("existing instance found but agent subprocess not running",
 					zap.String("instance_id", instanceID),
@@ -790,6 +825,7 @@ func (r *SpritesExecutor) buildInstanceResult(
 		helperID = response.ID
 	}
 	metadata := spritesJournalMetadataForInstance(map[string]interface{}{
+		MetadataKeySpriteHostLoginUsed:  spriteHostLogin(req) || (reusingExisting && spriteHadHostLogin(req)),
 		MetadataKeySpriteName:           spriteName,
 		MetadataKeySpriteBackend:        string(backend),
 		MetadataKeySpriteState:          strings.TrimSpace(sprite.Status),

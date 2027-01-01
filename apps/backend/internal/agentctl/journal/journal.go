@@ -136,6 +136,9 @@ type Event struct {
 	Payload     []byte    `json:"payload"`
 	Terminal    bool      `json:"terminal,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
+	// LocalCreatedAt is CreatedAt translated to the reader's clock by a replay
+	// client. It is zero when the peer did not report its own time.
+	LocalCreatedAt time.Time `json:"-"`
 }
 
 type Stream struct {
@@ -181,6 +184,7 @@ type Submission struct {
 type Journal struct {
 	mu                       sync.RWMutex
 	db                       *bolt.DB
+	file                     os.FileInfo
 	pageSize                 int64
 	config                   Config
 	diskCapacityMu           sync.Mutex
@@ -190,6 +194,7 @@ type Journal struct {
 	diskPendingBytes         int64
 	diskReusablePendingBytes int64
 	diskWrittenBytes         int64
+	coverage                 operationCoverage
 }
 
 func Open(config Config) (journal *Journal, err error) {
@@ -242,12 +247,12 @@ func Open(config Config) (journal *Journal, err error) {
 			return os.OpenFile(path, flags&^os.O_CREATE, mode)
 		}
 	}
-	db, err := bolt.Open(config.Path, 0o600, options)
+	db, file, err := openDatabase(config.Path, options)
 	if err != nil {
 		return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), fmt.Errorf("open delivery journal: %w", err))
 	}
 	// Page size is immutable; Info also reads the mapping, so capture it before concurrent writes.
-	journal = &Journal{db: db, pageSize: int64(db.Info().PageSize), config: config}
+	journal = &Journal{db: db, file: file, pageSize: int64(db.Info().PageSize), config: config}
 	err = journal.openValidated(legacyOwner)
 	if err != nil {
 		_ = db.Close()
@@ -261,6 +266,10 @@ func Open(config Config) (journal *Journal, err error) {
 		if markerErr := writeJournalInitializedMarker(config.Path); markerErr != nil {
 			_ = db.Close()
 			return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), markerErr)
+		}
+		// An abandoned copy only uses space, so it must not prevent recovery.
+		if scratchErr := removeAbandonedReclaim(config.Path); scratchErr != nil {
+			RecordJournalError(classifyJournalError(scratchErr))
 		}
 	}
 	journal.refreshMetrics()
@@ -659,19 +668,19 @@ func (j *Journal) Compact(ctx context.Context) error {
 	}
 	j.db = nil
 	if err := os.Rename(temporaryPath, j.config.Path); err != nil {
-		reopened, reopenErr := bolt.Open(j.config.Path, 0o600, &bolt.Options{Timeout: j.config.OpenTimeout, NoSync: false})
+		reopened, file, reopenErr := openDatabase(j.config.Path, &bolt.Options{Timeout: j.config.OpenTimeout, NoSync: false})
 		if reopenErr == nil {
-			j.db = reopened
+			j.db, j.file = reopened, file
 			j.pageSize = int64(reopened.Info().PageSize)
 		}
 		return errors.Join(fmt.Errorf("replace compacted journal: %w", err), reopenErr)
 	}
-	reopened, err := bolt.Open(j.config.Path, 0o600, &bolt.Options{Timeout: j.config.OpenTimeout, NoSync: false})
+	reopened, file, err := openDatabase(j.config.Path, &bolt.Options{Timeout: j.config.OpenTimeout, NoSync: false})
 	if err != nil {
 		j.db = nil
 		return fmt.Errorf("reopen compacted journal: %w", err)
 	}
-	j.db = reopened
+	j.db, j.file = reopened, file
 	j.pageSize = int64(reopened.Info().PageSize)
 	return nil
 }

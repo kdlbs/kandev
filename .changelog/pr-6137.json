@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Antigravity CLI turns that hit a quota limit now fail instead of looking successful, so dynamic profiles can fall back to their next candidate."
+}

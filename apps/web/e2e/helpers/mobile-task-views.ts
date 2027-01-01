@@ -1,6 +1,13 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { waitForFiniteAnimations } from "./animations";
 
+export function mobileTaskHeader(page: Page) {
+  return page
+    .getByTestId("mobile-task-layout")
+    .locator(":scope > .fixed")
+    .filter({ has: page.getByTestId("mobile-task-identity") });
+}
+
 async function pressViewControl(page: Page, control: Locator) {
   await expect(control).toBeVisible();
   if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {

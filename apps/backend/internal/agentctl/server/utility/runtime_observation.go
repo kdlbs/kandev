@@ -18,6 +18,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
+	"github.com/kandev/kandev/internal/common/taskmemory"
 	"go.uber.org/zap"
 )
 
@@ -643,6 +644,7 @@ func runRuntimeObservationCommand(
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
+	taskmemory.PreferOOMKill(cmd.Process.Pid)
 	lifecycle, lifecycleErr := installACPCommandLifecycle(cmd)
 	if lifecycleErr != nil {
 		acpCommandLogger(logger).Warn("runtime observation process lifecycle unavailable",

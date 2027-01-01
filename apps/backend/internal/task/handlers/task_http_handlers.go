@@ -263,6 +263,32 @@ func (h *TaskHandlers) httpListTasks(c *gin.Context) {
 	})
 }
 
+const maxListScopeIDs = 500
+
+// scopeQueryIDs reads a repeatable query parameter: values are trimmed, empties
+// dropped and duplicates removed; more than maxListScopeIDs distinct values is a
+// 400 response (ok=false).
+func scopeQueryIDs(c *gin.Context, key string) ([]string, bool) {
+	seen := map[string]struct{}{}
+	var ids []string
+	for _, raw := range c.QueryArray(key) {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	if len(ids) > maxListScopeIDs {
+		c.JSON(http.StatusBadRequest, gin.H{"error": key + ": at most 500 values allowed"})
+		return nil, false
+	}
+	return ids, true
+}
+
 func (h *TaskHandlers) httpListTasksByWorkspace(c *gin.Context) {
 	summary, ok := parseTaskListView(c)
 	if !ok {
@@ -284,26 +310,31 @@ func (h *TaskHandlers) httpListTasksByWorkspace(c *gin.Context) {
 
 	query := c.Query("query")
 	sort := usermodels.TasksListApiSort(c.Query("sort"))
-	workflowID := c.Query("workflow_id")
-	repositoryID := c.Query("repository_id")
+	workflowIDs, ok := scopeQueryIDs(c, "workflow_id")
+	if !ok {
+		return
+	}
+	repositoryIDs, ok := scopeQueryIDs(c, "repository_id")
+	if !ok {
+		return
+	}
 	includeArchived := c.Query("include_archived") == queryValueTrue
 	onlyArchived := c.Query("only_archived") == queryValueTrue
 	includeEphemeral := c.Query("include_ephemeral") == queryValueTrue
 	onlyEphemeral := c.Query("only_ephemeral") == queryValueTrue
 	excludeConfig := c.Query("exclude_config") == queryValueTrue
 	commandPanelVisible := c.Query("command_panel_visible") == queryValueTrue
-	if commandPanelVisible && (workflowID == "" || query != "") {
+	if commandPanelVisible && (len(workflowIDs) != 1 || query != "") {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "command panel listing requires a workflow and empty query"})
 		return
 	}
 
-	listTasks := h.service.ListTasksByWorkspaceWithArchiveMode
-	if commandPanelVisible {
-		listTasks = h.service.ListTasksByWorkspaceForCommandPanel
-	}
-	tasks, total, err := listTasks(
-		c.Request.Context(), c.Param("id"), workflowID, repositoryID, query, page, pageSize, sort, includeArchived, includeEphemeral, onlyEphemeral, excludeConfig, onlyArchived,
-	)
+	tasks, total, err := h.service.ListTasksByWorkspaceScoped(c.Request.Context(), models.TaskListParams{
+		WorkspaceID: c.Param("id"), WorkflowIDs: workflowIDs, RepositoryIDs: repositoryIDs, Query: query,
+		Page: page, PageSize: pageSize, Sort: sort, IncludeArchived: includeArchived,
+		IncludeEphemeral: includeEphemeral, OnlyEphemeral: onlyEphemeral, ExcludeConfig: excludeConfig,
+		OnlyArchived: onlyArchived, CommandPanelVisible: commandPanelVisible,
+	})
 	if err != nil {
 		handleNotFound(c, h.logger, err, "tasks not found")
 		return
@@ -841,8 +872,11 @@ func writeConditionalTaskSessionResponse(c *gin.Context, response dto.GetTaskSes
 		return
 	}
 
-	digest := sha256.Sum256(body)
-	etag := `"` + hex.EncodeToString(digest[:]) + `"`
+	etag, err := taskSessionValidator(response)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to encode task session"})
+		return
+	}
 	c.Header("ETag", etag)
 	c.Header("Cache-Control", "private, no-cache")
 	if ifNoneMatch(c.Request.Header.Values("If-None-Match"), etag) {
@@ -853,7 +887,26 @@ func writeConditionalTaskSessionResponse(c *gin.Context, response dto.GetTaskSes
 	c.Data(http.StatusOK, "application/json; charset=utf-8", body)
 }
 
+// taskSessionValidator hashes everything a client can show. Without a storage
+// advisory nothing shows when storage was last observed, so that receipt does
+// not invalidate the session. The tag is weak because such bodies can differ.
+func taskSessionValidator(response dto.GetTaskSessionResponse) (string, error) {
+	if health := response.Session.RuntimeStorageHealth; health != nil && !health.HasAdvisory() {
+		quiet := *health
+		quiet.ObservedAt, quiet.AgeSeconds = nil, 0
+		quiet.PressureObservedAt, quiet.PressureAgeSeconds = nil, nil
+		response.Session.RuntimeStorageHealth = &quiet
+	}
+	body, err := json.Marshal(response)
+	if err != nil {
+		return "", err
+	}
+	digest := sha256.Sum256(body)
+	return `W/"` + hex.EncodeToString(digest[:]) + `"`, nil
+}
+
 func ifNoneMatch(values []string, etag string) bool {
+	etag = strings.TrimPrefix(etag, "W/")
 	for _, value := range values {
 		for _, candidate := range strings.Split(value, ",") {
 			candidate = strings.TrimSpace(candidate)
@@ -1495,6 +1548,15 @@ func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequ
 		}
 	}
 
+	if body.StartAgent && !isExternalCreateSurface(c) {
+		if blocked := h.checkCreateStartReadiness(
+			c.Request.Context(), body.WorkspaceID, body.WorkflowID, body.AgentProfileID,
+			body.ExecutorProfileID, body.ExecutorID, body.WorkflowAgentOverrides,
+		); blocked != nil {
+			writeAgentReadinessBlockedHTTP(c, blocked)
+			return createTaskResponse{}, false
+		}
+	}
 	req := h.buildServiceCreateRequest(body, labels, metadata, wsPolicy, repos, deferredLaunch)
 	req.WorkspaceSources = workspaceSources
 	result, err := h.service.CreateTask(c.Request.Context(), req)
@@ -2494,6 +2556,7 @@ type httpMoveTaskRequest struct {
 	Position           int                                        `json:"position"`
 	EntryOptions       *workflowmove.EntryOptions                 `json:"entry_options,omitempty"`
 	WorkflowChange     *models.WorkflowChangeRequest              `json:"workflow_change,omitempty"`
+	StepAgentProfileID *string                                    `json:"step_agent_profile_id,omitempty"`
 	CompletionOverride *service.TaskCompletionMoveOverrideRequest `json:"completion_override,omitempty"`
 }
 
@@ -2575,6 +2638,7 @@ func (h *TaskHandlers) httpMoveTask(c *gin.Context) {
 			StepHistoryActor:          wfmodels.StepTransitionActorHuman,
 			EntryOptions:              body.EntryOptions,
 			WorkflowChange:            body.WorkflowChange,
+			StepAgentProfileID:        body.StepAgentProfileID,
 			CompletionOverride:        body.CompletionOverride,
 		},
 	)

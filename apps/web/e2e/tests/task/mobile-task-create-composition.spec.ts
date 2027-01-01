@@ -19,6 +19,19 @@ function createTaskRequestObserver(requests: Request[]) {
   };
 }
 
+async function openMobileTaskOptions(dialog: Locator) {
+  await dialog.getByRole("button", { name: "Options", exact: true }).tap();
+  const options = dialog.page().getByTestId("task-create-mobile-options");
+  await expect(options).toBeVisible();
+  await expect(options.getByTestId("task-create-priority-select")).toBeVisible();
+  return options;
+}
+
+async function closeMobileTaskOptions(options: Locator) {
+  await options.getByRole("button", { name: "Done", exact: true }).tap();
+  await expect(options).toHaveCount(0);
+}
+
 type TaskCreateGeometry = {
   viewport: { width: number; height: number };
   visualViewport: { top: number; bottom: number; height: number };
@@ -250,8 +263,6 @@ async function expectTaskCreateActionsReachable(dialog: Locator) {
   if (!geometry?.create) return;
   expect(geometry.body.height).toBeGreaterThan(0);
   expect(geometry.body.scrollHeight).toBeGreaterThan(geometry.body.height);
-  expect(geometry.editor.y).toBeGreaterThanOrEqual(geometry.visualViewport.top);
-  expect(geometry.editor.bottom).toBeLessThanOrEqual(geometry.visualViewport.bottom);
   expect(geometry.cancel.y).toBeGreaterThanOrEqual(geometry.visualViewport.top);
   expect(geometry.cancel.bottom).toBeLessThanOrEqual(geometry.visualViewport.bottom);
   expect(geometry.create.y).toBeGreaterThanOrEqual(geometry.visualViewport.top);
@@ -342,14 +353,16 @@ test("phone Create Task retains visible touch submission", async ({
     await titleInput.fill(title);
     await editor.fill(description);
     await expect(primarySubmit).toBeEnabled();
-    const advancedTrigger = dialog.getByTestId("task-create-advanced-settings-trigger");
-    await advancedTrigger.tap();
-    await expect(dialog.getByTestId("task-create-advanced-settings-content")).toBeVisible();
+    const options = await openMobileTaskOptions(dialog);
+    const priority = options.getByTestId("task-create-priority-select");
+    await priority.tap();
+    await testPage.getByTestId("task-create-priority-option-high").tap();
+    await expect(priority).toContainText("High");
     await assertTaskCreateLayout(dialog, "expanded");
-    await prCapture.screenshot("mobile-create-expanded", {
-      caption:
-        "Phone Create Task with Advanced settings open and the form body as its scroll area.",
+    await prCapture.screenshot("mobile-create-options", {
+      caption: "Phone task creation exposes its priority setting in Options.",
     });
+    await closeMobileTaskOptions(options);
 
     await editor.focus();
     await setSimulatedVisualViewport(testPage, 520);
@@ -361,17 +374,22 @@ test("phone Create Task retains visible touch submission", async ({
     await settleTaskCreateDialog(dialog);
     await assertTaskCreateLayout(dialog, "keyboard-sized");
     const body = dialog.getByTestId("task-create-form-body");
-    const footerBeforeScroll = await dialog.getByTestId("task-create-dialog-footer").boundingBox();
-    await body.evaluate((element) => {
-      element.scrollTop = element.scrollHeight;
-    });
-    await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-    const footerAfterScroll = await dialog.getByTestId("task-create-dialog-footer").boundingBox();
-    expect(footerBeforeScroll).not.toBeNull();
-    expect(footerAfterScroll).not.toBeNull();
-    if (!footerBeforeScroll || !footerAfterScroll) return;
-    expect(footerAfterScroll.y).toBeCloseTo(footerBeforeScroll.y, 0);
-    await assertTaskCreateLayout(dialog, "keyboard-scrolled");
+    const attach = dialog.getByRole("button", { name: "Attach files" });
+    const footerBefore = await dialog.getByTestId("task-create-dialog-footer").boundingBox();
+    const [bodyScrollTop, attachBox] = await Promise.all([
+      body.evaluate((element) => element.scrollTop),
+      attach.boundingBox(),
+    ]);
+    expect(bodyScrollTop).toBe(0);
+    expect(attachBox).not.toBeNull();
+    if (!attachBox) return;
+    expect(attachBox.y + attachBox.height).toBeLessThanOrEqual(520);
+    const footerAfter = await dialog.getByTestId("task-create-dialog-footer").boundingBox();
+    expect(footerBefore).not.toBeNull();
+    expect(footerAfter).not.toBeNull();
+    if (!footerBefore || !footerAfter) return;
+    expect(footerAfter.y).toBeCloseTo(footerBefore.y, 0);
+    await assertTaskCreateLayout(dialog, "keyboard-toolbar-visible");
     await prCapture.screenshot("mobile-create-keyboard", {
       caption: "Phone Create Task with a simulated reduced visual viewport and pinned footer.",
     });
@@ -413,9 +431,9 @@ test("phone Create Task retains visible touch submission", async ({
     expect(tasks.filter((task) => task.title === title)).toEqual([
       expect.objectContaining({ id: createdTaskId, title }),
     ]);
-    await expect(
-      testPage.getByTestId("sidebar-task-item").filter({ hasText: title }),
-    ).toBeVisible();
+    await expect.poll(async () => (await apiClient.getTask(createdTaskId!)).priority).toBe("high");
+    await expect(testPage).toHaveURL(new RegExp(`/t/${createdTaskId}(?:\\?.*)?$`));
+    await expect(testPage.getByTestId("mobile-task-picker-trigger")).toContainText(title);
     await prCapture.screenshot("mobile-create-reloaded", {
       caption: "Phone List after reload with the created task present exactly once.",
     });
@@ -434,6 +452,170 @@ test("phone Create Task retains visible touch submission", async ({
       workspace_id: previousWorkspaceId ?? seedData.workspaceId,
       ...(previousLayout === undefined ? {} : { kanban_view_mode: previousLayout }),
     });
+  }
+});
+
+test("phone writing space keeps the attachment action visible through keyboard resizing", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
+  const secondWorkflow = await apiClient.createWorkflow(
+    seedData.workspaceId,
+    `Phone writing space ${Date.now()}`,
+    "simple",
+  );
+  const title = `Phone writing space ${Date.now()}`;
+  const attachmentName = "writing-space-context.txt";
+  let visualViewportSimulated = false;
+  try {
+    await openPhoneList(testPage);
+    await testPage.setViewportSize({ width: 669, height: 951 });
+    await testPage.getByTestId("mobile-fab").tap();
+    const dialog = testPage.getByTestId("create-task-dialog");
+    await expect(dialog).toBeVisible();
+    await settleTaskCreateDialog(dialog);
+    const editor = dialog.getByTestId("task-description-input");
+    await dialog.getByTestId("task-title-input").fill(title);
+    await dialog
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles({
+        name: attachmentName,
+        mimeType: "text/plain",
+        buffer: Buffer.from("Context attached while the prompt grows and shrinks."),
+      });
+    await expect(dialog.getByTestId("composer-context-row")).toContainText(attachmentName);
+    await editor.fill(
+      `${"A long phone task prompt. ".repeat(220)} Keep the final sentence visible.`,
+    );
+
+    const repository = dialog.getByTestId("mobile-repository-manager");
+    const workflow = dialog.getByTestId("workflow-selector-trigger");
+    await expect(repository).toBeVisible();
+    await expect(workflow).toBeVisible();
+    const [repositoryBox, workflowBox, repositoryStyle, workflowStyle] = await Promise.all([
+      repository.boundingBox(),
+      workflow.boundingBox(),
+      repository.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return { border: style.borderTopColor, radius: style.borderTopLeftRadius };
+      }),
+      workflow.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return { border: style.borderTopColor, radius: style.borderTopLeftRadius };
+      }),
+    ]);
+    expect(repositoryBox?.height).toBe(workflowBox?.height);
+    expect(repositoryBox?.width).toBe(workflowBox?.width);
+    expect(repositoryStyle).toEqual(workflowStyle);
+    // The outline button variant carries its own dark-theme fill.
+    const fill = (trigger: typeof workflow) =>
+      trigger.evaluate((element) => {
+        const dark = document.documentElement.classList.contains("dark");
+        document.documentElement.classList.add("dark");
+        element.style.transition = "none";
+        const color = getComputedStyle(element).backgroundColor;
+        document.documentElement.classList.toggle("dark", dark);
+        return color;
+      });
+    expect(await fill(workflow)).toBe(await fill(repository));
+    const labelInset = (trigger: typeof workflow) =>
+      trigger.evaluate((element) => {
+        const label = element.querySelector("span");
+        return label!.getBoundingClientRect().left - element.getBoundingClientRect().left;
+      });
+    expect(Math.abs((await labelInset(workflow)) - (await labelInset(repository)))).toBeLessThan(4);
+    await prCapture.screenshot("mobile-create-matched-choice-frames", {
+      caption: "Repository and workflow controls share a frame in the phone task composer.",
+    });
+
+    await editor.evaluate((element) => element.focus({ preventScroll: true }));
+    await setSimulatedVisualViewport(testPage, 385);
+    visualViewportSimulated = true;
+    await expect
+      .poll(async () => (await readTaskCreateGeometry(dialog))?.visualViewport.height)
+      .toBe(385);
+    await settleTaskCreateDialog(dialog);
+
+    const body = dialog.getByTestId("task-create-form-body");
+    const attach = dialog.getByRole("button", { name: "Attach files" });
+    const footer = dialog.getByTestId("task-create-dialog-footer");
+    const [bodyTop, bodyScrollTop, editorSize, attachBox, footerBox, footerClass] =
+      await Promise.all([
+        body.evaluate((element) => element.getBoundingClientRect().top),
+        body.evaluate((element) => element.scrollTop),
+        editor.evaluate((element) => ({
+          height: element.getBoundingClientRect().height,
+          scrollHeight: element.scrollHeight,
+          clientHeight: element.clientHeight,
+        })),
+        attach.boundingBox(),
+        footer.boundingBox(),
+        footer.getAttribute("class"),
+      ]);
+    expect(editorSize.scrollHeight).toBeGreaterThan(editorSize.clientHeight);
+    expect(bodyScrollTop).toBe(0);
+    expect(attachBox).not.toBeNull();
+    expect(footerBox).not.toBeNull();
+    if (!attachBox || !footerBox) return;
+    expect(attachBox.y).toBeGreaterThanOrEqual(bodyTop);
+    expect(attachBox.y + attachBox.height).toBeLessThanOrEqual(385);
+    expect(footerBox.y + footerBox.height).toBeLessThanOrEqual(385);
+    expect(footerClass).not.toContain("pb-[env(safe-area-inset-bottom,0px)]");
+    const bodyBottom = await body.evaluate((element) => element.getBoundingClientRect().bottom);
+    expect(bodyBottom - (attachBox.y + attachBox.height)).toBeLessThanOrEqual(12);
+    await assertTaskCreateLayout(dialog, "writing-space-keyboard-open");
+    await prCapture.screenshot("mobile-create-writing-space-keyboard", {
+      caption: "The prompt scrolls inside its editor while the attachment toolbar stays visible.",
+    });
+
+    const titleInput = dialog.getByTestId("task-title-input");
+    await titleInput.evaluate((element) => element.focus());
+    const titleBox = await titleInput.boundingBox();
+    expect(titleBox!.y + titleBox!.height).toBeLessThanOrEqual(bodyBottom);
+    await editor.evaluate((element) => element.focus({ preventScroll: true }));
+    await body.evaluate((element) => element.scrollTo({ top: 0 }));
+
+    // Wrapped attachment chips on a narrow phone must not push the toolbar out.
+    await testPage.setViewportSize({ width: 360, height: 740 });
+    await dialog
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles({
+        name: `second-${attachmentName}`,
+        mimeType: "text/plain",
+        buffer: Buffer.from("A second attachment."),
+      });
+    await expect(dialog.getByTestId("composer-context-row")).toContainText(
+      `second-${attachmentName}`,
+    );
+    await expect
+      .poll(() =>
+        attach.evaluate((element) => {
+          const frame = element.closest(".overflow-hidden")!.getBoundingClientRect();
+          return element.getBoundingClientRect().bottom - frame.bottom;
+        }),
+      )
+      .toBeLessThanOrEqual(0);
+    await testPage.setViewportSize({ width: 669, height: 951 });
+
+    await restoreVisualViewport(testPage);
+    visualViewportSimulated = false;
+    await settleTaskCreateDialog(dialog);
+    const restoredEditorHeight = await editor.evaluate(
+      (element) => element.getBoundingClientRect().height,
+    );
+    expect(restoredEditorHeight).toBeGreaterThan(editorSize.height);
+    expect(await footer.getAttribute("class")).toContain("pb-[env(safe-area-inset-bottom,0px)]");
+    await prCapture.screenshot("mobile-create-writing-space-keyboard-closed", {
+      caption: "The prompt grows again when the phone keyboard closes.",
+    });
+  } finally {
+    if (visualViewportSimulated) await restoreVisualViewport(testPage);
+    await testPage.keyboard.press("Escape").catch(() => undefined);
+    await apiClient.deleteWorkflow(secondWorkflow.id).catch(() => undefined);
   }
 });
 
@@ -457,8 +639,7 @@ test("keeps focused task composition reachable in short and panned keyboard view
     const editor = dialog.getByTestId("task-description-input");
     await titleInput.fill(title);
     await editor.fill(description);
-    await dialog.getByTestId("task-create-advanced-settings-trigger").tap();
-    await expect(dialog.getByTestId("task-create-advanced-settings-content")).toBeVisible();
+    await closeMobileTaskOptions(await openMobileTaskOptions(dialog));
     await editor.tap();
     await expect(editor).toBeFocused();
 
@@ -502,7 +683,7 @@ test("keeps focused task composition reachable in short and panned keyboard view
         .toBe(top + height);
       await settleTaskCreateDialog(dialog);
       const state = top === 0 ? `keyboard-${height}` : "keyboard-panned";
-      await assertTaskCreateLayout(dialog, state);
+      await assertTaskCreateLayout(dialog, state, { allowEditorOverflow: true });
       await expectTaskCreateActionsReachable(dialog);
       if (top === 0 && height === 330) {
         const moreOptions = dialog.getByRole("button", { name: "More options" });
@@ -602,8 +783,7 @@ test("reveals a new phone submit error after the form body has scrolled", async 
   await settleTaskCreateDialog(dialog);
   await dialog.getByTestId("task-title-input").fill(title);
   await dialog.getByTestId("task-description-input").fill("This submit should fail once.");
-  await dialog.getByTestId("task-create-advanced-settings-trigger").tap();
-  await expect(dialog.getByTestId("task-create-advanced-settings-content")).toBeVisible();
+  await closeMobileTaskOptions(await openMobileTaskOptions(dialog));
   await setSimulatedVisualViewport(testPage, 420);
   await settleTaskCreateDialog(dialog);
   const body = dialog.getByTestId("task-create-form-body");
@@ -657,8 +837,7 @@ test("opens short-screen submit options without submitting until a choice is mad
     const editor = dialog.getByTestId("task-description-input");
     await titleInput.fill(title);
     await editor.fill("Alternate submission remains available on a short screen.");
-    await dialog.getByTestId("task-create-advanced-settings-trigger").tap();
-    await expect(dialog.getByTestId("task-create-advanced-settings-content")).toBeVisible();
+    await closeMobileTaskOptions(await openMobileTaskOptions(dialog));
     await editor.tap();
     await expect(editor).toBeFocused();
 
@@ -670,6 +849,7 @@ test("opens short-screen submit options without submitting until a choice is mad
     await settleTaskCreateDialog(dialog);
     await assertTaskCreateLayout(dialog, "short-footer-options");
     await expectTaskCreateActionsReachable(dialog);
+    await assertFocusedPromptVisibleInBody(dialog, "short-footer-options");
 
     const moreOptions = dialog.getByRole("button", { name: "More options" });
     const optionsBox = await moreOptions.boundingBox();
@@ -787,8 +967,7 @@ test("keeps the delayed phone plan-mode choice unobstructed and submits it once"
     const editor = dialog.getByTestId("task-description-input");
     await titleInput.fill(title);
     await editor.fill("Keep the plan-mode action available on a short screen.");
-    await dialog.getByTestId("task-create-advanced-settings-trigger").tap();
-    await expect(dialog.getByTestId("task-create-advanced-settings-content")).toBeVisible();
+    await closeMobileTaskOptions(await openMobileTaskOptions(dialog));
     await editor.tap();
     await expect(editor).toBeFocused();
 
@@ -800,6 +979,7 @@ test("keeps the delayed phone plan-mode choice unobstructed and submits it once"
     await settleTaskCreateDialog(dialog);
     await assertTaskCreateLayout(dialog, "short-plan-mode-options");
     await expectTaskCreateActionsReachable(dialog);
+    await assertFocusedPromptVisibleInBody(dialog, "short-plan-mode-options");
     await dwell(
       testPage,
       450,

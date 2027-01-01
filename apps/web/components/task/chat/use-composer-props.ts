@@ -6,6 +6,7 @@ import type {
 } from "@/components/task/chat/chat-input-container";
 import type { ChatPanelState } from "./use-chat-panel-state";
 import type { ChatInputToolbarVariant } from "./chat-input-toolbar";
+import { isDynamicRouteRecoveryPending } from "@/lib/dynamic-route-recovery";
 import { readAgentDeliveryRecovery } from "@/lib/session-agent-delivery-recovery";
 import { hasRemoteRecovery, summaryForSession } from "@/lib/session-recovery-summary";
 import { summarizeRecoveryView } from "./remote-continuity-view";
@@ -122,7 +123,6 @@ function composerIdentityProps(
     onPlanModeChange: panelState.handlePlanModeChange,
     isAgentBusy: panelState.isAgentBusy,
     isWorking: panelState.isWorking,
-    supportsSteering: panelState.supportsSteering,
     isStarting: panelState.isStarting,
     canQueueWhileStarting: derived.canQueueWhileStarting,
     isPreparingEnvironment: panelState.isPreparingEnvironment,
@@ -189,9 +189,10 @@ function recoveryComposerPresentation(panelState: ChatPanelState) {
   if (!session) return { sendBlocked: false, canEditDraft: false };
   const summary = summaryForSession(session);
   const view = summarizeRecoveryView(session, summary, true);
+  const dynamicRoutePending = isDynamicRouteRecoveryPending(session);
   return {
-    sendBlocked: view.sendBlocked,
-    canEditDraft: hasRemoteRecovery(session) && view.canEditDraft,
+    sendBlocked: view.sendBlocked || dynamicRoutePending,
+    canEditDraft: (hasRemoteRecovery(session) && view.canEditDraft) || dynamicRoutePending,
   };
 }
 

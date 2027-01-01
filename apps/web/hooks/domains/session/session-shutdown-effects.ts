@@ -9,7 +9,7 @@ import type {
   SessionShutdownEntry,
 } from "@/lib/session/session-shutdown-state";
 import { invalidateTaskSessionMembership } from "@/lib/state/task-session-reads";
-import { isSessionDeletable, isSessionStoppable } from "./session-action-state";
+import { isSessionStoppable } from "./session-action-state";
 import type { SessionShutdownDeps, SessionStatusResponse } from "./session-shutdown-types";
 
 export function findSession(
@@ -67,7 +67,7 @@ export function actionLabelKey(action: SessionShutdownAction): string {
 
 export function canRetryAction(action: SessionShutdownAction, state: string | undefined): boolean {
   if (!state) return false;
-  if (action === "delete") return isSessionDeletable(state as TaskSessionState);
+  if (action === "delete") return true;
   return isSessionStoppable(state as TaskSessionState) || state === "CANCELLED" || state === "IDLE";
 }
 
@@ -132,9 +132,11 @@ export function applySessionStatus(
   });
 }
 
+/** Delete targets the session; Stop also targets one execution of it. */
 export function relationChanged(entry: SessionShutdownEntry, session: TaskSession): boolean {
   const incarnationChanged =
     (session.queue_incarnation_id ?? "").trim() !== entry.incarnationId.trim();
+  if (entry.action === "delete") return incarnationChanged;
   const capturedExecution = entry.executionId.trim();
   const currentExecution = (session.agent_execution_id ?? "").trim();
   // An empty captured/unchecked execution is distinct from a newly populated

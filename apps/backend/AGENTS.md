@@ -12,7 +12,7 @@ Before changing backend subsystem behavior, read the relevant sections of [backe
 
 ## Execution Flow
 
-When changing task execution or lifecycle, read [execution flow](EXECUTION-FLOW.md).
+When changing task execution or lifecycle, read [execution flow](EXECUTION-FLOW.md) and the [agent runtime concepts](concepts/agent-runtime.md), which hold the lifecycle callback and event rules.
 
 ## Conventions
 
@@ -41,7 +41,7 @@ once. Routine package lint runs in Backend Static Checks. For a required
 local check, coverage gap or lint failure use `bash scripts/lint-go-changed <changed-go-files>` from the repo root. Follow the [lint design](../../docs/specs/platform/system-design/go-pre-commit-lint.md) for file/base selection, resource defaults, and sequential validation; CI owns full-backend lint.
 - **Build cache reuse:** Make build/test targets use `-trimpath`. Include it in direct `go build` and `go test` commands, including race/coverage runs, so identical packages share artifacts across worktrees. Diagnostic source paths use module paths instead of absolute worktree paths.
 - **Orchestrator repository doubles:** never embed the task repository in a test type. Declare a struct with a `Repository` field and pass it to `newRepoDouble`; each embedding costs the compiler about 150 MB. Add a forwarder to `repoDouble` for a newly replaced method. [Windows Vet design](../../docs/specs/platform/system-design/windows-static-verification.md)
-- `internal/launcher/` — native launcher owning every entrypoint (`dev`, `start`, `run`, `service`); `dev` runs `make -C apps/backend dev` with Vite as a supervised child, state under `<repoRoot>/.kandev-dev/`. The root `make dev` prebuilds only the copied launcher; the backend dev target builds the native agentctl and a linux/amd64 helper when the host is not Linux/amd64 (`docs/plans/go-dev-launcher/`).
+- `internal/launcher/` — native launcher owning every entrypoint (`dev`, `start`, `run`, `service`); `dev` runs `make -C apps/backend dev` with Vite as a supervised child, state under `<repoRoot>/.kandev-dev/`. The root `make dev` prebuilds only the copied launcher; the backend dev target builds the native agentctl and a linux/amd64 helper when the host is not Linux/amd64, plus a linux/arm64 helper on ARM64 hosts (`docs/plans/go-dev-launcher/`).
 - `internal/externalagent/apiv1/` defines the external HTTP contract shared by the generated Gin bindings and `kandev remote`. The session and profile adapters in `internal/externalagent/` apply issued grants and live native permissions before calling the owning services. Run `make -C apps/backend check-external-openapi` after contract changes. [External management design](../../docs/specs/integrations/system-design/external-management.md)
 - `internal/agentctl/AGENTS.md` — server routes, adapters, ACP; `cmd/mock-agent/AGENTS.md` — E2E scenario patterns and rebuild requirements
 - `internal/agentctl/server/api/AGENTS.md` — reverse-proxy body rewriting (`Accept-Encoding`), iframe-blocking header stripping

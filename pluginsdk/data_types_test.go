@@ -247,6 +247,11 @@ func TestAgentProfileProtoRoundTrip(t *testing.T) {
 		Name:        "claude-sonnet",
 		Model:       "claude-sonnet-5",
 		Mode:        "code",
+
+		FallbackModel:     "claude-haiku-5",
+		Kind:              "concrete",
+		Enabled:           true,
+		RequireExactModel: true,
 	}
 	proto := profile.toProto()
 	require.Equal(t, profile, agentProfileFromProto(proto))
@@ -371,6 +376,7 @@ func TestSessionProtoRoundTrip(t *testing.T) {
 		TaskID:           "task-1",
 		AgentProfileID:   "profile-1",
 		AgentDisplayName: "Claude Sonnet",
+		AgentRegistryID:  "claude-acp",
 		Model:            "claude-sonnet-5",
 		ACPSessionID:     "acp-1",
 		State:            "running",

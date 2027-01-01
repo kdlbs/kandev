@@ -6,7 +6,6 @@ import {
   IconCurrencyDollar,
   IconHistory,
   IconRepeat,
-  IconRoute,
   IconSettings,
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -32,7 +31,6 @@ const workspaceItems = [
   { icon: IconBoxMultiple, labelKey: "sidebar:skills", href: "/office/workspace/skills" },
   { icon: IconCurrencyDollar, labelKey: "sidebar:costs", href: "/office/workspace/costs" },
   { icon: IconHistory, labelKey: "sidebar:activity", href: "/office/workspace/activity" },
-  { icon: IconRoute, labelKey: "sidebar:routing", href: "/office/workspace/routing" },
   { icon: IconSettings, labelKey: "sidebar:preferences", href: "/office/workspace/settings" },
 ] as const;
 

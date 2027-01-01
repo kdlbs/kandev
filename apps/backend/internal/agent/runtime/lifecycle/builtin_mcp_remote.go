@@ -23,6 +23,7 @@ func requireBuiltinRemoteHelper(ctx context.Context, req *ExecutorCreateRequest,
 	if err := json.Unmarshal(data, &identity); err != nil {
 		return fmt.Errorf("read built-in MCP helper identity: %w", err)
 	}
+	req.RichOutputPublication = agentctl.SupportsRichOutput(req.McpProfile, &identity)
 	return agentctl.ValidateBuiltinHelper(req.McpProfile, req.TaskID, &identity)
 }
 

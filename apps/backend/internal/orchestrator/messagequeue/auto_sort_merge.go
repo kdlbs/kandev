@@ -23,17 +23,28 @@ func isFoldBarrier(row *QueuedMessage) bool {
 		row.QueuedBy == QueuedByWorkflow || row.QueuedBy == QueuedByServer || row.QueuedBy == QueuedByMoveTask
 }
 
-// sortedFoldSender returns the sender task of a source that may move to its
-// latest same-sender entry, or "" when the source keeps FIFO adjacency only.
-func sortedFoldSender(source *QueuedMessage) string {
-	if source.QueuedBy != QueuedByAgent || isFoldBarrier(source) {
+// foldSenderKey identifies an agent entry's sender session, or "" without a
+// sender task. Compatibility requires equal session provenance, so a task-only
+// key would pick another session's entry and give up.
+func foldSenderKey(row *QueuedMessage) string {
+	task := metadataString(row.Metadata, MetadataSenderTaskID)
+	if row.QueuedBy != QueuedByAgent || task == "" {
 		return ""
 	}
-	return metadataString(source.Metadata, MetadataSenderTaskID)
+	return task + "\x00" + metadataString(row.Metadata, MetadataSenderSessionID)
+}
+
+// sortedFoldSender returns the sender key of a source that may move to its
+// latest same-sender entry, or "" when the source keeps FIFO adjacency only.
+func sortedFoldSender(source *QueuedMessage) string {
+	if isFoldBarrier(source) {
+		return ""
+	}
+	return foldSenderKey(source)
 }
 
 func isSameFoldSender(row *QueuedMessage, sender string) bool {
-	return row.QueuedBy == QueuedByAgent && metadataString(row.Metadata, MetadataSenderTaskID) == sender
+	return foldSenderKey(row) == sender
 }
 
 func sortedFoldTarget[T QueuedMessage | *QueuedMessage](rows []T, source *QueuedMessage) (*QueuedMessage, int) {

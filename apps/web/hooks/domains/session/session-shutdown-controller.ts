@@ -351,17 +351,6 @@ async function reconcileAfterRequest(
   return reconcileOnce(deps.store, entry, () => reconcileAfterRequestOwned(deps, entry, feedback));
 }
 
-function toastDepsForRetry(
-  deps: SessionShutdownDeps,
-  entry: SessionShutdownEntry,
-  feedback: SessionActionFeedback,
-) {
-  if (entry.toastId && feedback === "toast" && deps.dismissToast) {
-    deps.dismissToast(entry.toastId);
-  }
-  return deps;
-}
-
 function shutdownIdentity(args: ShutdownArgs, session: TaskSession | undefined): ShutdownIdentity {
   return {
     incarnationId: args.expectedIdentity?.incarnationId ?? session?.queue_incarnation_id ?? "",
@@ -449,6 +438,10 @@ function prepareRemovalForRun(
   );
 }
 
+const STOP_REQUEST_TIMEOUT_MS = 15_000;
+/** Outlasts the server's 15s stop budget so its verdict arrives before the timeout. */
+const DELETE_REQUEST_TIMEOUT_MS = 20_000;
+
 function rememberRemovalForRun(
   store: SessionShutdownDeps["store"],
   entry: SessionShutdownEntry,
@@ -487,7 +480,7 @@ export async function runSessionShutdown(
         expected_queue_incarnation_id: entry.incarnationId,
         expected_agent_execution_id: entry.executionId,
       },
-      15000,
+      action === "stop" ? STOP_REQUEST_TIMEOUT_MS : DELETE_REQUEST_TIMEOUT_MS,
     );
   } catch (error) {
     return handleShutdownFailure(deps, entry, feedback, error);
@@ -519,16 +512,9 @@ export async function retrySessionShutdown(
     releaseRemovalOwner(store, taskId, sessionId);
     return false;
   }
-  const retryEntry = { ...entry };
   clearSessionShutdownEntry(store, taskId, sessionId);
-  const dismissRetryId =
-    feedback === "toast" && retryEntry.toastId ? retryEntry.toastId : undefined;
-  if (dismissRetryId && deps.dismissToast) deps.dismissToast(dismissRetryId);
-  const retryDeps: SessionShutdownDeps = {
-    ...toastDepsForRetry(deps, retryEntry, feedback),
-    onDeleted: deps.onDeleted,
-  };
-  return runSessionShutdown(retryDeps, {
+  if (entry.toastId) deps.dismissToast?.(entry.toastId);
+  return runSessionShutdown(deps, {
     sessionId,
     taskId,
     action: entry.action,
@@ -553,7 +539,7 @@ export async function refreshSessionShutdown(
   // reachable toast instead of updating the dismissed id. This also lets an
   // in-flight reconciliation create fresh feedback through the cleared entry.
   const refreshedEntry =
-    feedback === "toast" && entry.toastId ? { ...entry, toastId: undefined } : entry;
+    feedback !== "inline" && entry.toastId ? { ...entry, toastId: undefined } : entry;
   if (refreshedEntry !== entry) {
     setSessionShutdownEntry(deps.store, refreshedEntry);
     if (entry.toastId) deps.dismissToast?.(entry.toastId);

@@ -14,5 +14,5 @@ func mockPromptUsage(prompt string) *acp.Usage {
 	if !strings.Contains(prompt, mockUsageDirective) {
 		return nil
 	}
-	return &acp.Usage{InputTokens: 120, OutputTokens: 30, TotalTokens: 150}
+	return &acp.Usage{InputTokens: acp.Ptr(120), OutputTokens: acp.Ptr(30), TotalTokens: 150}
 }

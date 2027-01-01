@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -105,9 +106,22 @@ func TestShellTerminalEndpoints_UnknownTerminal(t *testing.T) {
 }
 
 func TestShellTerminalStartAppliesSettingsOnlyOnCreate(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		// The POSIX-command fixture has no terminal emulator for shell startup queries.
+		t.Setenv("SHELL", "/bin/sh")
+	}
 	srv := newTestServer(t)
 	t.Cleanup(func() { require.NoError(t, srv.procMgr.ShellManager().StopAll()) })
 	source := t.TempDir()
+	t.Cleanup(func() {
+		if t.Failed() {
+			data, err := os.ReadFile(filepath.Join(source, "deliveries"))
+			t.Logf("terminal settings deliveries: data=%q err=%v", data, err)
+			if session, ok := srv.procMgr.ShellManager().Get("script-settings"); ok {
+				t.Logf("terminal status=%+v output=%q", session.Status(), session.GetBufferedOutput())
+			}
+		}
+	})
 	srv.procMgr.SetWorkspaceSourceRoots([]string{source})
 	body := map[string]any{
 		"terminal_id":     "script-settings",
@@ -123,6 +137,10 @@ func TestShellTerminalStartAppliesSettingsOnlyOnCreate(t *testing.T) {
 		return result
 	}
 	require.Equal(t, true, start()["created"])
+	require.Eventually(t, func() bool {
+		data, err := os.ReadFile(filepath.Join(source, "deliveries"))
+		return err == nil && string(data) == "x"
+	}, 10*time.Second, 10*time.Millisecond)
 	retry := start()
 	require.Equal(t, false, retry["created"])
 	require.Equal(t, true, retry["initial_command_sent"])
@@ -133,7 +151,7 @@ func TestShellTerminalStartAppliesSettingsOnlyOnCreate(t *testing.T) {
 	require.Eventually(t, func() bool {
 		data, err := os.ReadFile(filepath.Join(source, "deliveries"))
 		return err == nil && string(data) == "xy"
-	}, time.Second, 10*time.Millisecond)
+	}, 10*time.Second, 10*time.Millisecond)
 }
 
 func TestShellTerminalScopedStopAndInstanceTeardown(t *testing.T) {

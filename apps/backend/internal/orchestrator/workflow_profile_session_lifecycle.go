@@ -155,19 +155,34 @@ func (s *Service) parkSessionForProfileSwitchClaimLocked(
 		return false, "", err
 	}
 
-	changed, finalState, err := s.transitionTaskSessionState(
-		ctx,
-		taskID,
-		currentSession.ID,
-		nil,
-		models.TaskSessionStateWaitingForInput,
-		"",
-		nil,
-	)
-	if err != nil {
-		s.clearWorkflowParkingMarker(ctx, currentSession.ID, intent.Stamp)
-		releaseTeardownClaim()
-		return false, "", fmt.Errorf("park workflow profile session %q: %w", currentSession.ID, err)
+	// A launch callback may advance STARTING -> RUNNING while we park. That
+	// nonterminal transition is compatible with parking, so retry the CAS from
+	// the newly observed state instead of failing the switch. Terminal state
+	// changes still fail closed.
+	var changed bool
+	var finalState models.TaskSessionState
+	for attempt := 0; attempt < 3; attempt++ {
+		var err error
+		changed, finalState, err = s.transitionTaskSessionState(
+			ctx,
+			taskID,
+			currentSession.ID,
+			nil,
+			models.TaskSessionStateWaitingForInput,
+			"",
+			nil,
+		)
+		if err != nil {
+			s.clearWorkflowParkingMarker(ctx, currentSession.ID, intent.Stamp)
+			releaseTeardownClaim()
+			return false, "", fmt.Errorf("park workflow profile session %q: %w", currentSession.ID, err)
+		}
+		if changed || finalState == models.TaskSessionStateWaitingForInput {
+			break
+		}
+		if isTerminalSessionState(finalState) {
+			break
+		}
 	}
 	if !changed && finalState != models.TaskSessionStateWaitingForInput {
 		s.clearWorkflowParkingMarker(ctx, currentSession.ID, intent.Stamp)

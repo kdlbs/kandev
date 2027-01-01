@@ -23,6 +23,7 @@ import (
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	taskservice "github.com/kandev/kandev/internal/task/service"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
 func newTestLogger() *logger.Logger {
@@ -56,6 +57,32 @@ func TestBuildLifecycleLaunchRequestForwardsCausingRunID(t *testing.T) {
 	}, "/workspace", "office-profile")
 	if got.CausingRunID != "office-run-1" {
 		t.Fatalf("CausingRunID = %q, want office-run-1", got.CausingRunID)
+	}
+}
+
+func TestModelSwitchDeliveryAdapterCarriesStartupInput(t *testing.T) {
+	attachments := []v1.MessageAttachment{
+		{Type: "image", AttachmentID: "image-1", Name: "screen.png", MimeType: "image/png", SizeBytes: 12, DeliveryMode: "prompt"},
+		{Type: "resource", AttachmentID: "file-1", Name: "notes.txt", MimeType: "text/plain", SizeBytes: 6, DeliveryMode: "path"},
+	}
+	got := buildLifecycleLaunchRequest(&orchestratorexecutor.LaunchAgentRequest{
+		TaskDescription: "switch prompt", Attachments: attachments, ModelSwitchInput: true,
+		ModelSwitchAttemptID: "switch-attempt-1",
+	}, "/workspace", "profile-1")
+
+	if got.TaskDescription != "switch prompt" || !got.ModelSwitchInput || got.ModelSwitchAttemptID != "switch-attempt-1" {
+		t.Fatalf("startup text and marker were not forwarded: %#v", got)
+	}
+	if len(got.Attachments) != len(attachments) {
+		t.Fatalf("Attachments = %#v, want %d ordered descriptors", got.Attachments, len(attachments))
+	}
+	for i, want := range attachments {
+		if got.Attachments[i] != (lifecycle.MessageAttachment{
+			CommentID: want.CommentID, Type: want.Type, Data: want.Data, AttachmentID: want.AttachmentID,
+			MimeType: want.MimeType, Name: want.Name, SizeBytes: want.SizeBytes, DeliveryMode: want.DeliveryMode,
+		}) {
+			t.Fatalf("Attachments[%d] = %#v, want descriptor converted from %#v", i, got.Attachments[i], want)
+		}
 	}
 }
 
@@ -211,23 +238,6 @@ func TestLifecycleWorkspaceFoldersMapsEveryField(t *testing.T) {
 	}
 }
 
-// TestLifecycleRouteOverrideMapsEveryField pins the same all-fields contract on
-// the sibling route-override mapper.
-func TestLifecycleRouteOverrideMapsEveryField(t *testing.T) {
-	if got := lifecycleRouteOverride(nil); got != nil {
-		t.Errorf("lifecycleRouteOverride(nil) = %#v, want nil", got)
-	}
-
-	override := &orchestratorexecutor.RouteOverride{}
-	(&distinctFiller{}).fillStruct(t, override)
-
-	got := lifecycleRouteOverride(override)
-	if got == nil {
-		t.Fatal("lifecycleRouteOverride returned nil for a non-nil override")
-	}
-	assertSameNamedFieldsEqual(t, "route override", *override, *got)
-}
-
 // TestLifecycleRepoLaunchSpecsMapsEveryField pins the all-fields contract on
 // the multi-repo launch spec mapper — the widest of the three (19 fields).
 func TestLifecycleRepoLaunchSpecsMapsEveryField(t *testing.T) {
@@ -266,8 +276,6 @@ func TestBuildLifecycleLaunchRequestWiresMappedCollections(t *testing.T) {
 	for i := range repos {
 		filler.fillStruct(t, &repos[i])
 	}
-	override := &orchestratorexecutor.RouteOverride{}
-	filler.fillStruct(t, override)
 	projectWorkspace := &orchestratorexecutor.ProjectWorkspaceAccess{
 		ContextPath:             "/kandev/agent-projects/project/context",
 		Tier:                    "coordinator",
@@ -276,7 +284,6 @@ func TestBuildLifecycleLaunchRequestWiresMappedCollections(t *testing.T) {
 
 	launchReq := buildLifecycleLaunchRequest(&orchestratorexecutor.LaunchAgentRequest{
 		WorkspaceFolders: folders,
-		RouteOverride:    override,
 		Repositories:     repos,
 		ProjectWorkspace: projectWorkspace,
 	}, "/workspace", "office-profile")
@@ -287,11 +294,6 @@ func TestBuildLifecycleLaunchRequestWiresMappedCollections(t *testing.T) {
 	for i := range folders {
 		assertSameNamedFieldsEqual(t, fmt.Sprintf("launch workspace folder %d", i), folders[i], launchReq.WorkspaceFolders[i])
 	}
-
-	if launchReq.RouteOverride == nil {
-		t.Fatal("RouteOverride was dropped from the launch request")
-	}
-	assertSameNamedFieldsEqual(t, "launch route override", *override, *launchReq.RouteOverride)
 
 	if len(launchReq.Repositories) != len(repos) {
 		t.Fatalf("Repositories length = %d, want %d", len(launchReq.Repositories), len(repos))

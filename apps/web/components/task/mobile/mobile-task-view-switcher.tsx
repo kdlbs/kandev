@@ -37,6 +37,7 @@ type MobileTaskViewSwitcherProps = {
   sessionId?: string | null;
   sessionKind?: "managed" | "passthrough" | null;
   onOpenPorts?: () => void;
+  environmentSetupAvailable?: boolean;
 };
 
 const CORE_VIEWS = [
@@ -173,6 +174,9 @@ export function MobileTaskViewSwitcher(props: MobileTaskViewSwitcherProps) {
     props.onPanelChange(panel);
     sheet.closeThen(props.onPanelSelected);
   };
+  const sessionViewsAvailable = Boolean(
+    props.taskId && props.sessionId && props.sessionKind === "managed",
+  );
   const rows = {
     activePanel: props.activePanel,
     changesBadge: props.changesBadge ?? 0,
@@ -196,10 +200,11 @@ export function MobileTaskViewSwitcher(props: MobileTaskViewSwitcherProps) {
         taskCanvases={props.taskCanvases}
         taskId={props.taskId}
         pluginContext={pluginContext}
-        backgroundWorkAvailable={Boolean(
-          props.taskId && props.sessionId && props.sessionKind === "managed",
-        )}
+        backgroundWorkAvailable={sessionViewsAvailable}
+        agentsAvailable={sessionViewsAvailable}
+        subscriptionsAvailable={Boolean(props.taskId)}
         environmentAvailable={Boolean(props.taskId && props.sessionId)}
+        environmentSetupAvailable={props.environmentSetupAvailable}
         onOpenPorts={props.onOpenPorts}
         onCloseAutoFocus={(event) => {
           if (status.drawerOpen) event.preventDefault();

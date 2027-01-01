@@ -1,10 +1,10 @@
 "use client";
 
 import { memo, useState, type ReactNode, type Ref } from "react";
-import { IconCheck, IconChevronDown, IconLoader2, IconX } from "@tabler/icons-react";
+import { IconChevronDown, IconLoader2, IconX } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
-import { prioritizeSelectedOption, selectorOptionClassName } from "@/lib/utils/selector-options";
+import { prioritizeSelectedOption } from "@/lib/utils/selector-options";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import {
@@ -12,7 +12,6 @@ import {
   CommandEmpty,
   CommandGroup,
   CommandInput,
-  CommandItem,
   CommandList,
   CommandSeparator,
 } from "@kandev/ui/command";
@@ -29,10 +28,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dialog-popover-container";
 import { t } from "@/lib/i18n";
 import { defaultFilter } from "cmdk";
+import { ComboboxOptionItem } from "./combobox-option-item";
 
 export type ComboboxOption = {
   value: string;
   label: string;
+  group?: string;
   description?: string;
   recoveryEstimate?: import("@/lib/types/http").RecoveryEstimate | null;
   keywords?: string[];
@@ -149,55 +150,33 @@ function OptionsList({
       .map((option) => option.value),
   );
 
-  const renderItem = (option: ComboboxOption) => {
-    const item = (
-      <CommandItem
-        key={option.value}
-        value={option.value}
-        keywords={option.keywords ?? [option.label, option.description ?? ""]}
-        onSelect={() => !option.disabled && onSelect(option.value)}
-        disabled={option.disabled}
-        className={cn(
-          "min-w-0 flex-1",
-          selectorOptionClassName(option.value === value, option.disabled, touchTarget),
-        )}
-      >
-        <div className="flex min-w-0 flex-1 items-center">
-          {option.renderLabel ? option.renderLabel() : option.label}
-        </div>
-        <IconCheck
-          className={cn(
-            "absolute right-2 h-4 w-4",
-            value === option.value ? "opacity-100" : "opacity-0",
-          )}
-        />
-      </CommandItem>
-    );
-    // cmdk's CommandItem swallows pointer events with no native tooltip slot;
-    // wrap disabled items in a Tooltip trigger so the disabled reason shows.
-    const optionContent =
-      option.disabled && option.disabledReason ? (
-        <Tooltip key={option.value}>
-          <TooltipTrigger asChild>
-            <div className="min-w-0 flex-1">{item}</div>
-          </TooltipTrigger>
-          <TooltipContent side="right">{option.disabledReason}</TooltipContent>
-        </Tooltip>
-      ) : (
-        item
-      );
-    if (!option.renderOptionAction) return optionContent;
+  const renderItem = (option: ComboboxOption) => (
+    <ComboboxOptionItem
+      key={option.value}
+      option={option}
+      selected={value === option.value}
+      touchTarget={touchTarget}
+      onSelect={onSelect}
+      showAction={visibleActions.has(option.value)}
+    />
+  );
+
+  if (orderedOptions.some((option) => option.group)) {
+    const groups = new Map<string, ComboboxOption[]>();
+    for (const option of options) {
+      const label = option.group ?? "";
+      groups.set(label, [...(groups.get(label) ?? []), option]);
+    }
     return (
-      <div
-        key={option.value}
-        className="flex w-full min-w-0 items-center gap-1"
-        data-testid={`combobox-option-row-${option.value}`}
-      >
-        {optionContent}
-        {visibleActions.has(option.value) ? option.renderOptionAction() : null}
-      </div>
+      <>
+        {[...groups].map(([heading, items]) => (
+          <CommandGroup key={heading || "ungrouped"} heading={heading || undefined}>
+            {items.map(renderItem)}
+          </CommandGroup>
+        ))}
+      </>
     );
-  };
+  }
 
   return (
     <>

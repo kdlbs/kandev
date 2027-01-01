@@ -33,6 +33,7 @@ const (
 	kubernetesAuthEnvPath         = "/run/kandev/auth.env"
 	kubernetesAuthHomePath        = "/run/kandev/home"
 	kubernetesPreparePath         = "/opt/kandev/prepare.sh"
+	kubernetesRequiredPreparePath = "/opt/kandev/required-prepare.sh"
 	kubernetesStartPath           = "/opt/kandev/start"
 	kubernetesControlHost         = "127.0.0.1"
 	kubernetesEnvInstanceID       = "KANDEV_INSTANCE_ID"
@@ -419,6 +420,13 @@ func (l *kubernetesFreshLaunch) rollbackAfterFailure(ctx context.Context, launch
 		if err := l.req.ReleaseRuntimeInventory(rollbackCtx); err != nil {
 			rollbackErrors = append(rollbackErrors, fmt.Errorf(
 				"kubernetes lifecycle: release rolled-back runtime inventory: %w", err,
+			))
+		}
+	}
+	if len(rollbackErrors) == 0 && l.req.ReleaseKubernetesEnvironmentInventory != nil {
+		if err := l.req.ReleaseKubernetesEnvironmentInventory(rollbackCtx); err != nil {
+			rollbackErrors = append(rollbackErrors, fmt.Errorf(
+				"kubernetes lifecycle: release provisional task environment inventory: %w", err,
 			))
 		}
 	}

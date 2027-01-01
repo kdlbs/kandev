@@ -77,7 +77,7 @@ test("uses nested task commands and the move drawer on a phone", async ({
   });
   expect(archiveReceivesCenterTap).toBe(true);
   await archiveCommand.tap();
-  const confirm = testPage.getByRole("dialog", { name: "Archive task?", exact: true });
+  const confirm = testPage.getByRole("dialog", { name: /^Archive “/ });
   await expect(confirm).toBeVisible();
   await expect(palette).toBeHidden({ timeout: 10_000 });
   await expect(testPage.getByRole("combobox")).toHaveCount(0);

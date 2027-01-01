@@ -3,7 +3,7 @@
 import {
   shouldOpenFilePreview,
   previewFileState,
-  canPreviewAfterTextReadFailure,
+  fileStateAfterReadFailure,
 } from "@/lib/plugins/file-viewer-selection";
 import type { MutableRefObject } from "react";
 import { useDockviewStore, type FileEditorState } from "@/lib/state/dockview-store";
@@ -79,8 +79,8 @@ export async function fetchFileEditorState({
   try {
     response = await requestFileContent(client, sessionId, filePath, repo);
   } catch (error) {
-    if (canPreviewAfterTextReadFailure(filePath))
-      return isCurrent() ? previewFileState(filePath, repo) : null;
+    const fallback = fileStateAfterReadFailure(error, filePath, repo);
+    if (fallback) return isCurrent() ? fallback : null;
     throw error;
   }
   if (!isCurrent()) return null;

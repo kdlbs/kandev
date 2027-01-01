@@ -9,6 +9,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 // SSH executor metadata keys read off executor_running rows when a terminal
@@ -109,6 +110,8 @@ func (t sshReclaimTarget) usable() bool {
 // reclamation attempt. It deliberately mirrors the SSH connection tuple rather
 // than importing the lifecycle types, keeping the dependency one-directional.
 type SSHTaskDirReclaimRequest struct {
+	// CheckOwnership re-reads current claims while the workspace lock is held.
+	CheckOwnership            func(context.Context) (bool, string, error)
 	ConnectionID              string
 	RouteStamp                string
 	IdentityGeneration        string
@@ -278,7 +281,7 @@ func (s *Service) reclaimSSHTaskDirs(
 			s.recordSSHReclaimOutcome(target, sshReclaimOutcomeSkipped, sshReclaimSkipShared, detail)
 			s.logSSHReclaim(job.TaskID, *target, sshReclaimOutcomeSkipped, sshReclaimSkipShared, detail)
 		default:
-			if err := s.reclaimOneSSHTaskDir(ctx, job.TaskID, target); err != nil {
+			if err := s.reclaimOneSSHTaskDir(ctx, job.TaskID, snapshot.TaskEnvironment, target); err != nil {
 				errs = append(errs, err)
 			}
 		}
@@ -286,8 +289,32 @@ func (s *Service) reclaimSSHTaskDirs(
 	return errs
 }
 
-func (s *Service) reclaimOneSSHTaskDir(ctx context.Context, taskID string, target *sshReclaimTarget) error {
+func (s *Service) reclaimOneSSHTaskDir(ctx context.Context, taskID string, env *models.TaskEnvironment, target *sshReclaimTarget) error {
 	result, err := s.sshTaskDirReclaimer.ReclaimTaskDir(ctx, SSHTaskDirReclaimRequest{
+		CheckOwnership: func(ctx context.Context) (bool, string, error) {
+			current := env
+			if env != nil {
+				stored, err := s.taskEnvironments.GetTaskEnvironment(ctx, env.ID)
+				if err != nil && !errors.Is(err, repoerrors.ErrTaskEnvironmentNotFound) {
+					return false, "", err
+				}
+				if err == nil {
+					current = stored
+				}
+			}
+			owned, detail := s.taskOwnsItsWorkspace(ctx, taskID, current)
+			if !owned {
+				return false, detail, nil
+			}
+			claims, err := s.remoteTaskDirsClaimedByOtherTasks(ctx, taskID)
+			if err != nil {
+				return false, "", err
+			}
+			if containsRemoteDir(claims, *target) {
+				return false, "another task still holds this remote directory", nil
+			}
+			return true, "", nil
+		},
 		ConnectionID:              target.ConnectionID,
 		RouteStamp:                target.RouteStamp,
 		IdentityGeneration:        target.IdentityGeneration,

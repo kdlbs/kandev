@@ -255,3 +255,17 @@ func drainModeSignals(wt *WorkspaceTracker) {
 		}
 	}
 }
+
+func TestWorkspaceScanPressureBackoff(t *testing.T) {
+	wt, _ := newSlowPollTracker(t)
+	for range 2 {
+		wt.noteSlowPollIdle(&wt.slowIdleMonitorTicks, &wt.monitorOverruns, false, 31*time.Second)
+	}
+	if file, git := slowIntervals(wt); file != time.Minute || git != 30*time.Second {
+		t.Fatalf("intervals %v %v", file, git)
+	}
+	wt.noteSlowPollIdle(&wt.slowIdleMonitorTicks, &wt.monitorOverruns, true, time.Second)
+	if file, _ := slowIntervals(wt); file != 30*time.Second {
+		t.Fatalf("changed file waited %v", file)
+	}
+}

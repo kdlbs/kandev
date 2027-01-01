@@ -825,99 +825,6 @@ func TestExecutionProfileIDFallsBackToOfficeProfile(t *testing.T) {
 	}
 }
 
-func TestConcreteExecutionProfileIgnoresLegacyRouteFlagsAndEnv(t *testing.T) {
-	req := &LaunchRequest{
-		ExecutionProfileID: "claude-profile",
-		Env:                map[string]string{"PROFILE_ENV": "profile"},
-		RouteOverride: &RouteOverride{
-			ExecutionProfileID: "claude-profile",
-			Flags:              []string{"--legacy-route-flag"},
-			Env:                map[string]string{"PROFILE_ENV": "route", "ROUTE_ONLY": "value"},
-		},
-	}
-
-	flags := appendRouteOverrideFlags([]string{"--profile-flag"}, req)
-	if len(flags) != 1 || flags[0] != "--profile-flag" {
-		t.Fatalf("flags = %v, want execution profile flags only", flags)
-	}
-	if err := mergeRouteOverrideEnv(req); err != nil {
-		t.Fatalf("mergeRouteOverrideEnv() error = %v", err)
-	}
-	if req.Env["PROFILE_ENV"] != "profile" {
-		t.Fatalf("PROFILE_ENV = %q, want execution profile value", req.Env["PROFILE_ENV"])
-	}
-	if _, ok := req.Env["ROUTE_ONLY"]; ok {
-		t.Fatalf("legacy route env leaked into concrete execution profile: %v", req.Env)
-	}
-}
-
-func TestLegacyRouteStillAppliesFlagsAndEnv(t *testing.T) {
-	req := &LaunchRequest{
-		Env: map[string]string{"BASE": "value"},
-		RouteOverride: &RouteOverride{
-			Flags: []string{"--legacy-route-flag"},
-			Env:   map[string]string{"ROUTE_ONLY": "value"},
-		},
-	}
-
-	flags := appendRouteOverrideFlags([]string{"--profile-flag"}, req)
-	if len(flags) != 2 || flags[1] != "--legacy-route-flag" {
-		t.Fatalf("flags = %v, want legacy route flag appended", flags)
-	}
-	if err := mergeRouteOverrideEnv(req); err != nil {
-		t.Fatalf("mergeRouteOverrideEnv() error = %v", err)
-	}
-	if req.Env["ROUTE_ONLY"] != "value" {
-		t.Fatalf("legacy route env missing: %v", req.Env)
-	}
-}
-
-func TestLegacyRouteComposesIndexedGitConfig(t *testing.T) {
-	req := &LaunchRequest{
-		Env: map[string]string{
-			"GIT_CONFIG_COUNT":   "1",
-			"GIT_CONFIG_KEY_0":   "core.hooksPath",
-			"GIT_CONFIG_VALUE_0": "/opt/locstat/hooks",
-		},
-		RouteOverride: &RouteOverride{Env: map[string]string{
-			"GIT_CONFIG_COUNT":   "1",
-			"GIT_CONFIG_KEY_0":   gitHubCredentialHelperConfigKey,
-			"GIT_CONFIG_VALUE_0": "!agentctl git-credential",
-		}},
-	}
-
-	if err := mergeRouteOverrideEnv(req); err != nil {
-		t.Fatalf("mergeRouteOverrideEnv() error = %v", err)
-	}
-
-	if got := req.Env["GIT_CONFIG_COUNT"]; got != "2" {
-		t.Fatalf("GIT_CONFIG_COUNT = %q, want 2", got)
-	}
-	if got := req.Env["GIT_CONFIG_KEY_0"]; got != "core.hooksPath" {
-		t.Fatalf("GIT_CONFIG_KEY_0 = %q, want base entry", got)
-	}
-	if got := req.Env["GIT_CONFIG_VALUE_0"]; got != "/opt/locstat/hooks" {
-		t.Fatalf("GIT_CONFIG_VALUE_0 = %q, want base value", got)
-	}
-	if got := req.Env["GIT_CONFIG_KEY_1"]; got != gitHubCredentialHelperConfigKey {
-		t.Fatalf("GIT_CONFIG_KEY_1 = %q, want route entry", got)
-	}
-	if got := req.Env["GIT_CONFIG_VALUE_1"]; got != "!agentctl git-credential" {
-		t.Fatalf("GIT_CONFIG_VALUE_1 = %q, want route value", got)
-	}
-}
-
-func TestLegacyRouteRejectsMalformedIndexedGitConfig(t *testing.T) {
-	req := &LaunchRequest{RouteOverride: &RouteOverride{Env: map[string]string{
-		"GIT_CONFIG_COUNT": "1",
-		"GIT_CONFIG_KEY_0": "core.hooksPath",
-	}}}
-
-	if err := mergeRouteOverrideEnv(req); err == nil {
-		t.Fatal("mergeRouteOverrideEnv() error = nil, want malformed Git config error")
-	}
-}
-
 func TestBuildEnvForExecution_DoesNotCopyTaskDescriptionToEnv(t *testing.T) {
 	mgr := newTestManager(t)
 	env, err := mgr.buildEnvForExecution(
@@ -1495,37 +1402,6 @@ func TestLaunch_UsesPreparedWorkspacePathForWorktree(t *testing.T) {
 	require.NotNil(t, backend.lastRequest)
 	require.Equal(t, "/tmp/ws", backend.lastRequest.WorkspacePath,
 		"worktree runtime must receive the path returned by preparation")
-}
-
-func TestLaunch_PublishesPrepareCompletionOnLegacyRouteEnvError(t *testing.T) {
-	log := newTestLogger()
-	eventBus := &MockEventBusWithTracking{}
-	execRegistry := NewExecutorRegistry(log)
-	execRegistry.Register(&MockExecutor{name: executor.NameStandalone})
-	mgr := NewManager(
-		newTestRegistry(), eventBus, execRegistry,
-		&MockCredentialsManager{}, &MockProfileResolver{}, nil,
-		ExecutorFallbackWarn, "", log,
-	)
-	cleanupManagerStopCh(t, mgr)
-
-	_, err := mgr.Launch(context.Background(), &LaunchRequest{
-		TaskID:         "task-route-env-error",
-		SessionID:      "session-route-env-error",
-		AgentProfileID: "profile-1",
-		ExecutorType:   string(models.ExecutorTypeLocal),
-		IsEphemeral:    true,
-		RouteOverride: &RouteOverride{Env: map[string]string{
-			"GIT_CONFIG_COUNT": "1",
-			"GIT_CONFIG_KEY_0": "core.hooksPath",
-		}},
-	})
-	require.ErrorContains(t, err, "compose legacy route environment")
-
-	completed := prepareCompletedPayloads(eventBus)
-	require.Len(t, completed, 1)
-	require.False(t, completed[0].Success)
-	require.Contains(t, completed[0].ErrorMessage, "compose legacy route environment")
 }
 
 func prepareCompletedPayloads(eventBus *MockEventBusWithTracking) []*PrepareCompletedEventPayload {

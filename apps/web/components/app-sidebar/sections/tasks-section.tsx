@@ -3,6 +3,7 @@
 import { IconCircleDot } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
+import { SetupTaskLinks } from "@/components/task/environment-setup/setup-task-links";
 import { TaskSessionSidebar } from "@/components/task/task-session-sidebar";
 import { WorkspaceRunningTaskCountBadge } from "@/components/workspaces/workspace-running-task-count-badge";
 import { useWorkspaceRunningTaskCountDescription } from "@/hooks/domains/workspace/use-workspace-running-task-counts";
@@ -43,7 +44,8 @@ export function TasksSection({ collapsed }: TasksSectionProps) {
       headerAction={<TasksViewPicker />}
       grow
     >
-      <div className="-mx-2 flex-1 min-h-0 [&_[data-testid=task-sidebar]]:bg-transparent [&_[data-testid=task-sidebar-scroll]]:bg-transparent [&_[data-slot=task-switcher-empty-state]]:px-4">
+      <div className="-mx-2 flex flex-1 min-h-0 flex-col [&_[data-testid=task-sidebar]]:bg-transparent [&_[data-testid=task-sidebar-scroll]]:bg-transparent [&_[data-slot=task-switcher-empty-state]]:px-4">
+        <SetupTaskLinks className="px-2 pb-2" />
         <TaskSessionSidebar workspaceId={workspaceId} workflowId={workflowId} hideFilterBar />
       </div>
     </AppSidebarSection>

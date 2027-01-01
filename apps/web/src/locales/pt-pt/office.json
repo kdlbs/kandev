@@ -1066,5 +1066,10 @@
   "toRecipient": "Para {{name}}",
   "addInstructionFile": "Adicionar ficheiro de instruções",
   "advancedUnsupportedPayload": "Comentários de plano e pré-visualização ainda não podem ser enviados do modo avançado. O seu rascunho foi mantido.",
-  "taskActivityEmpty": "A atividade de tarefas aparece quando o agente trabalha numa tarefa."
+  "taskActivityEmpty": "A atividade de tarefas aparece quando o agente trabalha numa tarefa.",
+  "routingMigrationWarningsTitle": "O encaminhamento herdado do Office precisa de revisão",
+  "routingMigrationWarningsDescription": "Algumas definições de encaminhamento herdadas não puderam ser migradas automaticamente. Reveja os avisos abaixo e escolha perfis de execução explicitamente quando necessário.",
+  "routingMigrationWarningAgent": "Agente: {{agent}}",
+  "routingMigrationWarningProvider": "Fornecedor: {{provider}}",
+  "routingMigrationWarningTier": "Nível: {{tier}}"
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	runtimekind "github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository"
 )
@@ -301,6 +302,15 @@ func (s *Service) resolveInactiveDeliveryRecoveryBlock(
 	return resolver.ResolveInactiveAgentDeliveryRecoveryBlock(ctx, block, time.Now().UTC())
 }
 
+func verifiedDeliveryRetryContext(ctx context.Context, session *models.TaskSession) (context.Context, context.CancelFunc) {
+	const timeout = 30 * time.Second
+	if session.ExecutionRuntime == string(runtimekind.RuntimeSSH) {
+		// Leave time for terminal settlement after the transport window.
+		return context.WithTimeout(ctx, agentruntime.SSHDeliveryRecoveryWindow+timeout)
+	}
+	return context.WithTimeout(context.WithoutCancel(ctx), timeout)
+}
+
 func (s *Service) retryVerifiedSessionDelivery(ctx context.Context, session *models.TaskSession, recovery models.AgentDeliveryRecovery, submission *models.AgentDeliverySubmission) (*SessionDeliveryRecoveryResponse, error) {
 	identity := &SessionDeliveryRecoveryIdentity{
 		SubmissionID: recovery.SubmissionID, StreamID: recovery.StreamID,
@@ -319,7 +329,7 @@ func (s *Service) retryVerifiedSessionDelivery(ctx context.Context, session *mod
 		return sessionDeliveryRecoveryResponse(session.TaskID, session.ID, SessionDeliveryRecoveryAttached,
 			"", recovery.Revision, identity), nil
 	}
-	retryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	retryCtx, cancel := verifiedDeliveryRetryContext(ctx, session)
 	defer cancel()
 	attempt := s.runSessionDeliveryRecovery(retryCtx, agentruntime.AgentDeliveryRecoveryIdentity{
 		OriginalRuntime: recovery.OriginalRuntime,

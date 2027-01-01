@@ -9,6 +9,7 @@ import {
 } from "./workflow-move-preview";
 
 const PREVIEW_DETAILS_TEST_ID = "workflow-move-preview-details";
+const DETAILS_TOGGLE_TEST_ID = "workflow-move-preview-details-toggle";
 
 afterEach(async () => {
   cleanup();
@@ -127,7 +128,7 @@ describe("CompactWorkflowMovePreview", () => {
     );
 
     expect(screen.getByRole("status").textContent).toContain(
-      "Reuse current session · gpt-5.6-astra to gpt-5.6-luna · +2 changes",
+      "Continues the current session · Luna · gpt-5.6-astra to gpt-5.6-luna · +2 changes",
     );
     expect(screen.queryByTestId(PREVIEW_DETAILS_TEST_ID)).toBeNull();
   });
@@ -138,6 +139,7 @@ describe("CompactWorkflowMovePreview", () => {
       <CompactWorkflowMovePreview state={makeSuccessState()} isTouchSurface={false} expanded />,
     );
 
+    fireEvent.click(screen.getByTestId(DETAILS_TOGGLE_TEST_ID));
     expect(screen.getByTestId(PREVIEW_DETAILS_TEST_ID)).toBeTruthy();
     expect(screen.getByText("Analysis conversation")).toBeTruthy();
     expect(screen.getByText("Luna")).toBeTruthy();
@@ -147,15 +149,47 @@ describe("CompactWorkflowMovePreview", () => {
 });
 
 describe("WorkflowMovePreviewDisclosure", () => {
+  it("names the followed step instead of its id for a session target", () => {
+    render(
+      <WorkflowMovePreviewDisclosure
+        state={makeState(
+          makePreview({
+            outcome: "reuse_other",
+            recipient: {
+              session_id: "session-implement",
+              session_name: "121d11ec-61b8-412a-a27e-30cbc2d0a869",
+              profile_id: "profile-b",
+              profile_name: "Profile B (slow)",
+            },
+            step_agent: {
+              mode: "follows_step",
+              source_step_id: "121d11ec-61b8-412a-a27e-30cbc2d0a869",
+              source_step_name: "Implement",
+              effective_profile_id: "profile-b",
+              baseline_source: "none",
+              has_saved_choice: false,
+            },
+          }),
+        )}
+        isTouchSurface={false}
+      />,
+    );
+
+    expect(screen.getByRole("status").textContent).toContain(
+      "Continues Implement's session · Profile B (slow)",
+    );
+    expect(screen.getByRole("status").textContent).not.toContain("121d11ec");
+  });
+
   it("keeps the compact summary to the recipient and model lines", () => {
     render(
       <WorkflowMovePreviewDisclosure state={makeState(makePreview())} isTouchSurface={false} />,
     );
 
     expect(screen.getByTestId("workflow-move-preview")).toBeTruthy();
-    expect(screen.getByText("Reuse current session")).toBeTruthy();
-    expect(screen.getByText("gpt-5.6-astra to gpt-5.6-luna")).toBeTruthy();
-    expect(screen.getByText("+2 changes")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain(
+      "Continues the current session · Luna · gpt-5.6-astra to gpt-5.6-luna · +2 changes",
+    );
     expect(screen.queryByTestId(PREVIEW_DETAILS_TEST_ID)).toBeNull();
   });
 
@@ -164,7 +198,7 @@ describe("WorkflowMovePreviewDisclosure", () => {
       <WorkflowMovePreviewDisclosure state={makeState(makePreview())} isTouchSurface={false} />,
     );
 
-    fireEvent.click(screen.getByTestId("workflow-move-preview-details-toggle"));
+    fireEvent.click(screen.getByTestId(DETAILS_TOGGLE_TEST_ID));
 
     expect(screen.getByTestId(PREVIEW_DETAILS_TEST_ID)).toBeTruthy();
     expect(screen.getByText("Analysis conversation")).toBeTruthy();
@@ -185,7 +219,7 @@ describe("WorkflowMovePreviewDisclosure", () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId("workflow-move-preview-details-toggle"));
+    fireEvent.click(screen.getByTestId(DETAILS_TOGGLE_TEST_ID));
 
     expect(screen.getByText("Agent not started")).toBeTruthy();
   });
@@ -207,7 +241,7 @@ describe("WorkflowMovePreviewDisclosure model and retry states", () => {
         isTouchSurface={false}
       />,
     );
-    expect(screen.getByText("Model not known")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("Model not known");
     expect(screen.queryByText(/gpt-5.6-luna to/)).toBeNull();
 
     rerender(
@@ -224,7 +258,7 @@ describe("WorkflowMovePreviewDisclosure model and retry states", () => {
         isTouchSurface={false}
       />,
     );
-    expect(screen.getByText(/override retained/)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("override retained");
   });
 
   it("labels a profile model as planned before a destination session exists", () => {
@@ -245,7 +279,7 @@ describe("WorkflowMovePreviewDisclosure model and retry states", () => {
     );
 
     expect(screen.getByTestId("workflow-move-preview").textContent).toContain(
-      "gpt-5.6-terra (planned)",
+      "Starts a new session",
     );
   });
 
@@ -298,7 +332,7 @@ describe("WorkflowMovePreviewDisclosure localization", () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId("workflow-move-preview-details-toggle"));
+    fireEvent.click(screen.getByTestId(DETAILS_TOGGLE_TEST_ID));
 
     expect(screen.getByText(/Esforço de raciocínio/)).toBeTruthy();
     expect(screen.getByText(/Médio/)).toBeTruthy();

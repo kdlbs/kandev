@@ -25,7 +25,7 @@ test.describe("Mobile sidebar personal task colors", () => {
     await testPage.goto(`/t/${navTask.task_id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await session.mobileSessionMenu.tap();
+    await session.openPhoneTaskSwitcher();
 
     const drawer = testPage
       .getByTestId("mobile-task-switcher-list")
@@ -39,7 +39,7 @@ test.describe("Mobile sidebar personal task colors", () => {
 
     await testPage.reload();
     await session.waitForLoad();
-    await session.mobileSessionMenu.tap();
+    await session.openPhoneTaskSwitcher();
     const reloadedDrawer = testPage
       .getByTestId("mobile-task-switcher-list")
       .locator("xpath=ancestor::*[@data-slot='drawer-content'][1]");

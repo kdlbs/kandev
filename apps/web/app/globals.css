@@ -73,6 +73,7 @@
 
 :root {
   --app-status-bar-height: 0px;
+  --app-notice-height: 0px;
   --font-geist-sans:
     "Geist", "NerdFontLocalGlyphs", "NerdFontBundledGlyphs", ui-sans-serif, system-ui,
     -apple-system, "Segoe UI", sans-serif;
@@ -223,6 +224,13 @@
 
   [data-settings-dirty="true"] {
     border-color: color-mix(in oklab, var(--success) 65%, var(--border)) !important;
+  }
+
+  /* The shared control face draws its own outline. See `.control-face`. */
+  @media (width < 48rem), (any-pointer: coarse) {
+    .control-face[data-settings-dirty="true"] {
+      border-color: transparent !important;
+    }
   }
 
   [data-settings-dirty="true"]:not(:focus-visible) {
@@ -426,11 +434,11 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
 @media (max-width: 639px) {
   [data-radix-popper-content-wrapper]:has(
     > :is(
-      [data-slot="context-menu-content"],
-      [data-slot="context-menu-sub-content"],
-      [data-slot="dropdown-menu-content"],
-      [data-slot="dropdown-menu-sub-content"]
-    )
+        [data-slot="context-menu-content"],
+        [data-slot="context-menu-sub-content"],
+        [data-slot="dropdown-menu-content"],
+        [data-slot="dropdown-menu-sub-content"]
+      ):not(:where([data-anchored-menu]))
   ) {
     position: fixed !important;
     inset: auto 8px max(8px, env(safe-area-inset-bottom, 0px)) 8px !important;
@@ -453,7 +461,9 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
 
   /* The root positioner owns one backdrop outside the scrolling menu.
      Submenus keep that layer, and Radix retains outside-interaction handling. */
-  [data-radix-popper-content-wrapper]:has(> .mobile-menu-root)::before {
+  [data-radix-popper-content-wrapper]:has(
+      > .mobile-menu-root:not(:where([data-anchored-menu]))
+    )::before {
     @apply bg-black/80 supports-backdrop-filter:backdrop-blur-xs;
     content: "";
     position: fixed;
@@ -473,7 +483,7 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
     [data-slot="context-menu-sub-content"],
     [data-slot="dropdown-menu-content"],
     [data-slot="dropdown-menu-sub-content"]
-  ) {
+  ):not(:where([data-anchored-menu])) {
     width: 100% !important;
     min-width: 0 !important;
     max-width: none !important;
@@ -710,6 +720,12 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
   }
 }
 
+/* The plain terminal renderer puts a character that is wider than its cell, such as an
+   icon, into its own span. Lift it, or the background of the next cell cuts it off. */
+[data-terminal-font-delivery="true"] .xterm-rows span[style*="letter-spacing"] {
+  position: relative;
+}
+
 /* xterm.js scrollbar styling */
 .xterm .xterm-scrollable-element > .scrollbar {
   width: 10px !important;
@@ -915,8 +931,10 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
 
 /* Chat-input "running" affordance.
  *
- * The colored border is a static border-color (painted once). The pulsing glow
- * lives on an absolute HTML target that animates only `opacity`. The target is
+ * The colored border is a static border-color (painted once). The halo lives
+ * on an absolute HTML target that animates only `opacity`, in discrete steps
+ * between holds so the compositor draws only a few frames per second. Keep the
+ * keyframes in sync with `fadeSteps` in CompositorPulse. The target is
  * a child of the OUTER `.relative` wrapper because the inner input box has
  * `overflow-hidden`, which would clip its outer box-shadow. */
 .chat-input-running,
@@ -929,11 +947,21 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
 }
 
 @keyframes chat-input-glow-pulse {
-  0%,
-  100% {
-    opacity: 0.4;
+  0% {
+    opacity: 1;
+  }
+  30% {
+    opacity: 1;
+    animation-timing-function: steps(8);
   }
   50% {
+    opacity: 0.35;
+  }
+  80% {
+    opacity: 0.35;
+    animation-timing-function: steps(8);
+  }
+  100% {
     opacity: 1;
   }
 }
@@ -945,19 +973,19 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
   border-radius: 0.25rem;
   pointer-events: none;
   z-index: -1;
-  animation: chat-input-glow-pulse 3s ease-in-out infinite;
+  animation: chat-input-glow-pulse 3s linear infinite;
 }
 
 .chat-input-glow-running {
   box-shadow:
-    0 0 20px 4px color-mix(in oklab, var(--primary) 20%, transparent),
-    0 0 50px 8px color-mix(in oklab, var(--primary) 10%, transparent);
+    0 0 0 3px color-mix(in oklab, var(--primary) 16%, transparent),
+    0 0 14px 2px color-mix(in oklab, var(--primary) 22%, transparent);
 }
 
 .chat-input-glow-starting {
   box-shadow:
-    0 0 12px 3px color-mix(in oklab, var(--primary) 15%, transparent),
-    0 0 30px 6px color-mix(in oklab, var(--primary) 8%, transparent);
+    0 0 0 2px color-mix(in oklab, var(--primary) 12%, transparent),
+    0 0 10px 1px color-mix(in oklab, var(--primary) 16%, transparent);
   animation-duration: 2s;
 }
 
@@ -2499,9 +2527,97 @@ pre.shiki-placeholder code {
   }
 }
 
+/* Shared controls keep a 44px target on touch screens but paint a 32px face.
+   The transparent block borders belong to the control, so taps near the edge
+   still hit it. Borders cannot outline the face, so an inset shadow does, and
+   Tailwind rings are drawn inside the face. Set `--control-inset: 0px` on a
+   control whose whole target must stay painted. */
+@media (width < 48rem), (any-pointer: coarse) {
+  .control-face:where(:not(.fixed, [data-day])) {
+    --control-stroke: transparent;
+    --control-corner: var(--radius);
+    --tw-ring-inset: inset;
+    border-block: var(--control-inset, 0.375rem) solid transparent;
+    border-radius: calc(var(--control-corner) + 1px) /
+      calc(var(--control-corner) + var(--control-inset, 0.375rem));
+    background-clip: padding-box;
+    /* Keep Tailwind's shadow variables in the list, or unlayered rules would
+       replace shadow-* utilities. */
+    box-shadow:
+      inset 0 0 0 1px var(--control-stroke),
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000);
+  }
+  .control-face-icon:where(:not(.fixed, [data-day])) {
+    border-inline: var(--control-inset, 0.375rem) solid transparent;
+    border-radius: calc(var(--control-corner) + var(--control-inset, 0.375rem));
+  }
+  .control-face.rounded-full:where(:not(.fixed, [data-day])) {
+    --control-corner: 1rem;
+  }
+  .control-face.rounded-none {
+    border-radius: 0;
+  }
+  .control-face.rounded-l-none {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+  .control-face.rounded-r-none {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+  .control-face.border:where(
+      :not(
+        .fixed,
+        .border-transparent,
+        .border-0,
+        .border-none,
+        [class*="border-primary-foreground"]
+      )
+    ) {
+    --control-stroke: var(--border);
+    border-inline-color: transparent;
+  }
+  /* Drop the shared edge between the halves of a split button. */
+  .control-face.border.border-r-0:where(:not(.fixed, [data-day])) {
+    box-shadow:
+      inset 1px 0 var(--control-stroke),
+      inset 0 1px var(--control-stroke),
+      inset 0 -1px var(--control-stroke),
+      var(--tw-ring-shadow);
+  }
+  .control-face.border.border-input {
+    --control-stroke: var(--input);
+  }
+  .control-face.border:is([class~="border-primary/40"], [class~="border-primary/50"]) {
+    --control-stroke: color-mix(in oklab, var(--primary) 45%, transparent);
+  }
+  .control-face.border:is(.border-destructive, [class~="border-destructive/40"]) {
+    --control-stroke: color-mix(in oklab, var(--destructive) 60%, transparent);
+  }
+  .control-face.border[class~="border-amber-500/40"] {
+    --control-stroke: color-mix(in oklab, var(--color-amber-500) 40%, transparent);
+  }
+  .control-face.border[data-settings-dirty="true"]:not(:focus-visible) {
+    --control-stroke: color-mix(in oklab, var(--success) 65%, var(--border));
+  }
+  .control-face.border:focus-visible,
+  .control-face:has([data-slot="input-group-control"]:focus-visible) {
+    --control-stroke: var(--ring);
+  }
+  .control-face.border[aria-invalid="true"],
+  .control-face:has([data-slot][aria-invalid="true"]) {
+    --control-stroke: var(--destructive);
+  }
+}
+
 /* Transparent insets belong to the button so edge taps hit the same action. */
 @media (width < 48rem) {
   .phone-action {
+    --control-inset: 0.25rem;
     min-height: max(44px, 2.75rem);
     min-width: 44px;
     height: auto;
@@ -2516,12 +2632,28 @@ pre.shiki-placeholder code {
   .phone-action.rounded-full {
     border-radius: 50%;
   }
-  .phone-action[data-variant="outline"] {
+  .phone-action[data-variant="outline"]:not(.control-face) {
     border-inline-color: transparent;
     box-shadow: inset 0 0 0 1px var(--border);
   }
-  .phone-action:focus-visible {
+  .phone-action:not(.control-face):focus-visible {
     outline: 2px solid var(--ring);
+  }
+}
+
+/* A 44px tap area around a small text or icon control, with no visual change. */
+@media (width < 48rem) {
+  .phone-hit-area {
+    position: relative;
+  }
+  .phone-hit-area::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 2.75rem, 44px);
+    height: max(100%, 2.75rem, 44px);
+    translate: -50% -50%;
   }
 }
 

@@ -74,7 +74,10 @@ async function expectMonitorCardStatus(
 async function expandMonitorCards(session: SessionPage): Promise<void> {
   const cards = session.activeChat().locator('[data-testid="monitor-card"]:visible');
   if ((await cards.count()) === 2) return;
-  const groups = session.activeChat().getByRole("button", { name: /2 tool calls/ });
+  const groups = session
+    .activeChat()
+    .getByTestId("activity-toggle")
+    .filter({ hasText: /2 tool calls/ });
   const groupCount = await groups.count();
   for (let groupIndex = groupCount - 1; groupIndex >= 0; groupIndex--) {
     const group = groups.nth(groupIndex);
@@ -193,7 +196,7 @@ export async function expectClaudeMonitorLifecycle(
 
   const chip = page.getByTestId("background-work-chip");
   await expect(chip).toBeVisible();
-  await expect(chip).toHaveAccessibleName("2 Background Jobs");
+  await expect(chip).toHaveAccessibleName("2 background");
   if ((page.viewportSize()?.width ?? 0) < 768) {
     await chip.tap();
   } else {
@@ -217,7 +220,7 @@ export async function expectClaudeMonitorLifecycle(
   await expectMonitorCardStatus(session, 0, "watching");
   await expectMonitorCardStatus(session, 1, "watching");
   await expect(chip).toBeVisible();
-  await expect(chip).toHaveAccessibleName("2 Background Jobs");
+  await expect(chip).toHaveAccessibleName("2 background");
   if ((page.viewportSize()?.width ?? 0) < 768) {
     await chip.tap();
   } else {
@@ -249,8 +252,8 @@ export async function expectClaudeMonitorLifecycle(
   await expectMonitorCardStatus(session, 0, "ended");
   await expectMonitorCardStatus(session, 1, "watching");
   await expect(chip).toBeVisible();
-  await expect(chip).toHaveAccessibleName("1 Background Job");
-  await expect(chip).not.toHaveAccessibleName("2 Background Jobs");
+  await expect(chip).toHaveAccessibleName("1 background");
+  await expect(chip).not.toHaveAccessibleName("2 background");
   if ((page.viewportSize()?.width ?? 0) < 768) {
     await chip.tap();
   } else {
@@ -274,7 +277,7 @@ export async function expectClaudeMonitorLifecycle(
   await expect(monitorCards).toHaveCount(2, { timeout: 30_000 });
   await expectMonitorCardStatus(session, 0, "ended");
   await expectMonitorCardStatus(session, 1, "watching");
-  await expect(page.getByTestId("background-work-chip")).toHaveAccessibleName("1 Background Job");
+  await expect(page.getByTestId("background-work-chip")).toHaveAccessibleName("1 background");
   const reloadedEditor = session
     .activeChat()
     .locator('.tiptap.ProseMirror[contenteditable="true"]')

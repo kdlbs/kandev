@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"sync/atomic"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kandev/kandev/internal/common/taskmemory"
 	"go.uber.org/zap"
 )
 
@@ -116,6 +118,7 @@ func (m *Manager) startManagedProcessWithWorkspace(workspace bool, reservedGener
 	}
 
 	m.ClearStderrBuffer()
+	m.recordTaskMemoryStart()
 	// Start the subprocess now that pipes are connected
 	if err := m.cmd.Start(); err != nil {
 		_ = m.closeStderrPipe()
@@ -125,6 +128,7 @@ func (m *Manager) startManagedProcessWithWorkspace(workspace bool, reservedGener
 		}
 		return 0, formatAgentStartError(err, m.cfg.AgentEnv)
 	}
+	taskmemory.PreferOOMKill(m.cmd.Process.Pid)
 	processGeneration := reservedGeneration
 	if processGeneration == 0 {
 		processGeneration = m.beginManagedStartupGeneration()
@@ -139,6 +143,12 @@ func (m *Manager) startManagedProcessWithWorkspace(workspace bool, reservedGener
 	}
 
 	m.recordAgentProcessIdentity(m.cmd.Process.Pid)
+	agentIdentity := m.AgentProcessIdentity()
+	agentPGID := 0
+	if agentIdentity != nil {
+		agentPGID = agentIdentity.GroupID
+	}
+	m.resetTurnProcessGroupTracking(processGeneration, m.ProcessManagerID(), m.cmd.Process.Pid, agentPGID)
 
 	// Start stderr reader and exit waiter. Keep the completion channel local to
 	// this process generation so a delayed reader cannot signal a replacement.
@@ -222,6 +232,12 @@ func (m *Manager) startOneShotWithWorkspace(workspace bool) error {
 
 // validateProviderStart runs under startMu before any process or adapter changes.
 func (m *Manager) validateProviderStart(prepared *managedruntime.PreparedRuntime, expectedRevision, expectedStopGeneration *uint64) error {
+	if m.stopInProgress.Load() > 0 && m.cfg.AgentType == agents.OpenCodeACPAgentID {
+		return ErrManagerStopping
+	}
+	if m.openCodeServers.Load() != nil {
+		return errors.New("previous OpenCode server cleanup is pending")
+	}
 	if m.passthrough.Live() {
 		return fmt.Errorf("passthrough agent is already running")
 	}

@@ -57,6 +57,7 @@ export function registerNativeResumeProjectionTests() {
       backend,
       prCapture,
     }) => {
+      test.setTimeout(120_000);
       const gate = await holdResumeRequest(testPage);
       await verifyNativeResumeClearsRecoveryNotice(testPage, apiClient, seedData, backend.tmpDir, {
         legacy: "readiness",

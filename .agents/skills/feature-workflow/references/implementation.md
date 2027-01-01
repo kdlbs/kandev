@@ -7,7 +7,7 @@ code, apply the test-value gate. Group expensive failing cases by shared
 inputs and preserve the first failure. Use the [batch checkpoint](../../../../docs/specs/guide/plans-and-work-orders.md#batch-checkpoint)
 to continue independent coding before the grouped green run.
 
-Use `python3 scripts/plan.py context <package> --json` for navigation.
+Use `python3 scripts/plan.py context docs/plans/<initiative> --json` for navigation.
 Read the selected order, applicable criteria and missing guidance. Reuse
 unchanged sections already in context. Start searches with scoped paths,
 file names or counts. Open only relevant line ranges. Keep verbose command
@@ -37,6 +37,8 @@ Record missing actionlint coverage. Syntax checks alone cannot prove behavior.
 Batch compatible browser specs by project and environment. Follow
 [resource safety](../../e2e/references/resource-safety.md) for checked reuse.
 
+Keep captures outside the package and summarize results per
+[plan artifact limits](../../../../docs/specs/guide/plans-and-work-orders.md#plan-artifacts).
 Before expensive checks or final evidence, [format task-owned inputs](evidence-handoff.md#formatting-before-evidence).
 Include new tests and helpers. After formatting, refresh any affected
 generated or embedded artifacts before capturing proof or hashing inputs.
@@ -60,12 +62,20 @@ Use [bounded waits](evidence-handoff.md#waiting-for-verification) for long check
    why neither applies.
 3. Keep the first failure. Fix authorized issues and repeat failed and
    adjacent checks. Follow [recovery and retry limits](../../qa/references/ui-review.md#select-and-recheck).
+   If the plan is unclear or wrong, or a problem survives two attempts, do not
+   guess. Ask the plan's owner if you are authorized to, otherwise the user.
+   Include the evidence and your recommendation.
    On a blocker, record observed proof and a Resume checkpoint, recompute
-   `plan.py next <package> --json` across the authorized scope, and continue
+   `plan.py next docs/plans/<initiative> --json` across the authorized scope, and continue
    every safe independent ready order without prompting. Do not reselect
    blocked work or rewrite dependencies. Ask the original planner through an
    authorized existing channel when diagnostics identify an unnecessary
    start dependency. Finish independent checks even if one remains blocked.
+   Continue every ready authorized order in this turn. A status update, a
+   finished order, or an expected test failure is not a reason to end it. Fix
+   command errors and rerun the affected check. End the turn only after the
+   phase handoff check passes, while waiting for a reply or registered event,
+   or on a named blocker.
 4. Include new helpers and fixtures in the inputs. Update Results and the
    manifest. Mark only verified orders `done` and check their manifest items.
    For incomplete work, leave its item unchecked, record the blocker and next
@@ -81,8 +91,13 @@ Use [bounded waits](evidence-handoff.md#waiting-for-verification) for long check
    Pass on explicit user limits separately. An uncommitted candidate or
    unrun hosted CI describes current state only.
 
-Own repairs to blocked builds and QA environments. For other findings,
-combine accepted corrections and recheck affected paths once. If authorized
+Own repairs to blocked builds and QA environments. Independently inspect
+any [reviewer patch](review.md#localized-corrections) against its base and
+exercise the affected behavior on the integrated candidate. Reject stale
+or unsafe edits and report why. Return the patch verdict and proof with
+the tested identity. Combine accepted patches, behavior fixes, quick-check
+failures and external feedback. Refresh affected and invalidated evidence
+once on stable inputs, preserving earlier attempts and valid results. If authorized
 to update the open PR during Review, use normal hooks, push one batch and
 report the verified new head. Never race a reviewer editing the checkout.
 Reproduce review findings first. Add regression coverage when appropriate

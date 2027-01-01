@@ -7,6 +7,8 @@ owners:
 ---
 # Simplify the agent settings profile layout Requirements
 
+> [Agent readiness overview](agent-readiness-overview.md) proposes replacing the presentation part of AC-AGENTS-SETTINGS-PROFILE-LAYOUT-001.1, .2, .4, .6 and .7. The current text applies until that requirement is active.
+
 ## Overview
 
 The agent settings page repeats the profile count and profile creation action in a separate sub-header inside every agent card. This adds a second hierarchy between the agent identity and its profiles and makes the primary action harder to associate with the agent it changes.

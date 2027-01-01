@@ -2,7 +2,7 @@
 status: active
 system: tasks
 created: 2026-08-31
-updated: 2026-12-03
+updated: 2026-12-29
 owners:
   - kandev
 ---
@@ -86,8 +86,9 @@ starts and ends, so repeated stages use the intended context.
   session** value shall remain selected and shall retain its completion
   behavior.
 - **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.8:** When an author edits a mutable
-  workflow, one step selector shall show the recipient and a **Session
-  lifecycle** setting above the searchable choices. That setting shall remain
+  workflow, one step selector shall show the recipient, a search field, and the
+  choices. A setting below the choices shall state the current start and end
+  behavior. That setting shall remain
   visible while the choices scroll or search has no results. It shall present separate **When this
   step starts** and **When this step ends** choices with visible explanations.
   For a new or unset step, **Park the session** shall be selected by default on
@@ -130,11 +131,12 @@ requiring its profile to be known when the workflow is authored.
   resolved when the task obtains its first session, regardless of later
   primary-session or workflow-default changes.
 - **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-002.2:** The selector shall offer each
-  earlier step with an explicit profile override, labelled by step and profile.
+  earlier step that starts its own conversation, labelled by step and by the
+  agent it uses. This includes steps that use the default agent or agent rules.
+  Steps that continue another conversation, and steps with no agent, no
+  automatic start, and no agent settings, shall not be offered.
   Two steps using the same profile shall remain distinct choices. Workflow
-  editing shall not imply that these sessions already exist. Steps that inherit
-  the workflow default are not source-step choices. **Initial agent session**
-  reaches the original conversation, not every step that uses the default.
+  editing shall not imply that these sessions already exist.
 - **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-002.3:** With **Initial agent session**
   and **Reuse an available session**, a parked original conversation shall
   receive the step prompt. An unrelated newer session with the same profile
@@ -169,10 +171,14 @@ requiring its profile to be known when the workflow is authored.
   valid target, clear the target, or undo the source change before saving.
   It shall not silently retarget a step when its source is moved or removed.
 - **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-002.10:** If a task skips the referenced
-  step, Kandev shall create a conversation from that step's configured profile.
+  step, Kandev shall create a conversation from the agent that step would use
+  for the task. If that step has no agent of its own, Kandev shall continue the
+  task's original conversation.
   It shall not execute the skipped step's prompt or actions. If the source
-  profile changes, later entries shall use its new profile with a fresh
-  conversation instead of reusing an incompatible earlier binding.
+  step's effective profile for this task changes, later entries shall use the new
+  profile with a fresh conversation instead of an incompatible earlier binding.
+  On a [pinned task](workflow-step-profile-pinning.md), settings edits do not
+  change the profiles recorded in its pin.
 - **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-002.11:** Desktop and phone selectors
   shall expose the same targets, lifecycle controls, explanations, and saved
   state. A phone shall use the existing inset drawer pattern, touch targets of
@@ -188,6 +194,11 @@ requiring its profile to be known when the workflow is authored.
   The retry shall keep the pending initial prompt and the step instructions.
   A different session, a later entry, a changed step, or an earlier-step target
   without its committed route shall still be refused.
+- **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-002.14:** When an ordinary step create or
+  update that names an earlier step as its session target or pull source overlaps
+  a request that deletes that step, only the first one to commit shall succeed. The other shall be refused without
+  storing any change. Workflow import and synchronization are outside this
+  guarantee.
 
 ### REQ-TASKS-WORKFLOW-PROFILE-SESSIONS-003: Focus the recipient after a manual step move
 

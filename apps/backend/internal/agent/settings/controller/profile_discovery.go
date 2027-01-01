@@ -29,6 +29,25 @@ func (c *Controller) FetchProfileDynamicModels(
 	agentName string,
 	req dto.ProfileCapabilityRequest,
 ) (*dto.DynamicModelsResponse, error) {
+	resp, err := c.probeProfileModels(ctx, agentName, req)
+	if errors.Is(err, errWorkspaceProfileDiscovery) {
+		return resp, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return c.finishDynamicModels(ctx, agentName, resp, req.Refresh), nil
+}
+
+// probeProfileModels returns only what the profile's own account and environment
+// offer. FetchProfileDynamicModels adds the models that the agent's command-line
+// tool lists for the host account. errWorkspaceProfileDiscovery comes with a
+// not_configured response.
+func (c *Controller) probeProfileModels(
+	ctx context.Context,
+	agentName string,
+	req dto.ProfileCapabilityRequest,
+) (*dto.DynamicModelsResponse, error) {
 	if c.agentRegistry == nil {
 		return nil, ErrAgentNotFound
 	}
@@ -44,18 +63,18 @@ func (c *Controller) FetchProfileDynamicModels(
 		Status: string(hostutility.StatusNotConfigured),
 		Models: []dto.ModelEntryDTO{}, Modes: []dto.ModeEntryDTO{},
 	}
-	if errors.Is(err, errWorkspaceProfileDiscovery) {
-		return resp, nil
+	if err != nil {
+		return resp, err
 	}
 	if c.hostUtility == nil {
-		return c.finishDynamicModels(ctx, agentName, resp, req.Refresh), nil
+		return resp, nil
 	}
 	provider, ok := c.hostUtility.(profileHostUtilityProvider)
 	if !ok {
 		resp.Status = string(hostutility.StatusUnsupported)
 		message := "profile discovery is not supported by this host utility"
 		resp.Error = &message
-		return c.finishDynamicModels(ctx, agentName, resp, req.Refresh), nil
+		return resp, nil
 	}
 	result, err := provider.ProbeProfileCapabilities(ctx, agentName, hostutility.ProfileCapabilityRequest{
 		Context: profileContext, Refresh: req.Refresh,
@@ -69,16 +88,17 @@ func (c *Controller) FetchProfileDynamicModels(
 		if currentVariant == "" {
 			resp.RuntimeVariant = ""
 			resp.Status = string(hostutility.StatusNotInstalled)
-			return c.finishDynamicModels(ctx, agentName, resp, req.Refresh), nil
+			return resp, nil
 		}
 		if caps.RuntimeVariant != currentVariant {
 			resp.RuntimeVariant = currentVariant
 			resp.Status = string(hostutility.StatusProbing)
-			return c.finishDynamicModels(ctx, agentName, resp, req.Refresh), nil
+			return resp, nil
 		}
 	}
 	resp.RuntimeVariant = caps.RuntimeVariant
 	resp.Status = string(caps.Status)
+	resp.CheckedAt = caps.LastCheckedAt
 	resp.ContextRevision = result.ContextRevision
 	resp.RuntimeInfo = caps.RuntimeInfo
 	resp.ReasonCode = profileProbeReasonCode(agentName, &profileContext, caps.Status, result.ReasonCode)
@@ -86,6 +106,14 @@ func (c *Controller) FetchProfileDynamicModels(
 		message := profileFailureMessage(caps.Status)
 		resp.Error = &message
 	}
+	setProfileCatalog(resp, caps)
+	if agentName == agents.CopilotACPAgentID && caps.Status == hostutility.StatusOK {
+		resp.CopilotFusionTiers = result.CopilotFusionTiers
+	}
+	return resp, nil
+}
+
+func setProfileCatalog(resp *dto.DynamicModelsResponse, caps hostutility.AgentCapabilities) {
 	resp.CurrentModelID = caps.CurrentModelID
 	resp.CurrentModeID = caps.CurrentModeID
 	for _, model := range caps.Models {
@@ -100,7 +128,6 @@ func (c *Controller) FetchProfileDynamicModels(
 	for _, command := range caps.Commands {
 		resp.Commands = append(resp.Commands, dto.CommandEntryDTO{Name: command.Name, Description: command.Description})
 	}
-	return c.finishDynamicModels(ctx, agentName, resp, req.Refresh), nil
 }
 
 func profileProbeReasonCode(
@@ -162,7 +189,7 @@ func (c *Controller) resolveProfileProbeContext(
 	}
 	scope := profileProbeScope(authorizationScope, agentID, profile)
 	profileContext := hostutility.ProfileProbeContext{
-		Scope: scope, Env: resolvedEnv, CLIFlags: launch.cliTokens, CommandPrefix: launch.prefixTokens,
+		ReuseScope: authorizationScope, Scope: scope, Env: resolvedEnv, CLIFlags: launch.cliTokens, CommandPrefix: launch.prefixTokens,
 		CredentialIdentity: credentialIdentity,
 		CredentialRevision: credentialRevision,
 	}
@@ -316,6 +343,11 @@ func (c *Controller) resolveProfileProbeLaunchSettings(
 		return profileProbeLaunchSettings{}, ErrInvalidProfileDiscovery
 	}
 	profileFlags := normalizeAntigravityCLIFlags(registered.ID(), cliFlagsFromDTO(cliFlags))
+	if registered.ID() == agents.CopilotACPAgentID {
+		if err := cliflags.ValidateFusion(profileFlags, "auto", nil, cliPassthrough); err != nil {
+			return profileProbeLaunchSettings{}, ErrInvalidProfileDiscovery
+		}
+	}
 	cliTokens, err := cliflags.Resolve(profileFlags)
 	if err != nil {
 		return profileProbeLaunchSettings{}, ErrInvalidProfileDiscovery

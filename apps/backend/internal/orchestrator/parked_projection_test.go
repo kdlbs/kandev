@@ -1032,3 +1032,21 @@ func TestPublishTaskParkedTransition_NoPublisherWired_NoOp(t *testing.T) {
 		t.Fatalf("TaskParkedSnapshot = (%v, %d), want (true, 1) even without a wired publisher", parked, revision)
 	}
 }
+
+func TestParkedTaskIDsExcludesSettledAndDeletedTasks(t *testing.T) {
+	svc := &Service{}
+	svc.parkedMu.Lock()
+	svc.recomputeTaskParkedLocked("active", "s1", true)
+	svc.recomputeTaskParkedLocked("active", "s2", true)
+	svc.recomputeTaskParkedLocked("settled", "s3", true)
+	svc.recomputeTaskParkedLocked("settled", "s3", false)
+	svc.recomputeTaskParkedLocked("deleted", "s4", true)
+	svc.parkedMu.Unlock()
+	svc.clearParkedProjectionOnTaskDeleted("deleted")
+	if parked, revision := svc.TaskParkedSnapshot("settled"); parked || revision != 2 {
+		t.Fatalf("expected settled tombstone, got %v at %d", parked, revision)
+	}
+	if ids := svc.ParkedTaskIDs(); len(ids) != 1 || ids[0] != "active" {
+		t.Fatalf("parked IDs = %v, want only active", ids)
+	}
+}

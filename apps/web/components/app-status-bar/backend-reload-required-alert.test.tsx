@@ -7,6 +7,7 @@ const reloadState = vi.hoisted(() => ({
     reloadRequired: false,
     source: null as BackendReloadSnapshot["source"],
     ownerCount: 0,
+    automaticReloadStarted: false,
   },
   listeners: new Set<() => void>(),
 }));
@@ -21,15 +22,29 @@ vi.mock("@/lib/platform/backend-reload-coordinator", () => ({
   },
 }));
 
-import { BackendReloadRequiredAlert } from "./backend-reload-required-alert";
+import {
+  BackendReloadRequiredNotice,
+  useBackendReloadNoticeActive,
+} from "./backend-reload-required-alert";
 
-function setSnapshot(snapshot: typeof reloadState.snapshot): void {
-  reloadState.snapshot = snapshot;
+const NOTICE_TEST_ID = "backend-reload-required-alert";
+
+function BackendReloadRequiredAlert() {
+  return useBackendReloadNoticeActive() ? <BackendReloadRequiredNotice /> : null;
+}
+
+function setSnapshot(snapshot: Partial<typeof reloadState.snapshot>): void {
+  reloadState.snapshot = { ...reloadState.snapshot, ...snapshot };
   reloadState.listeners.forEach((listener) => listener());
 }
 
 beforeEach(() => {
-  reloadState.snapshot = { reloadRequired: false, source: null, ownerCount: 0 };
+  reloadState.snapshot = {
+    reloadRequired: false,
+    source: null,
+    ownerCount: 0,
+    automaticReloadStarted: false,
+  };
   reloadState.listeners.clear();
 });
 
@@ -43,15 +58,13 @@ describe("BackendReloadRequiredAlert", () => {
 
     render(<BackendReloadRequiredAlert />);
 
-    expect(screen.getByTestId("backend-reload-required-alert")).toBeTruthy();
+    expect(screen.getByTestId(NOTICE_TEST_ID)).toBeTruthy();
     expect(screen.getByRole("alert")).toBeTruthy();
-    expect(screen.getByText("Reload required")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Kandev restarted. Reload this page to continue. Reloading discards unsaved changes.",
-      ),
-    ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Reload page" })).toBeTruthy();
+    expect(screen.getByText("Kandev restarted")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Reload to get live data. Unsaved edits on this page will be lost.",
+    );
+    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
   });
 
@@ -59,12 +72,12 @@ describe("BackendReloadRequiredAlert", () => {
     setSnapshot({ reloadRequired: true, source: "boot_id_changed", ownerCount: 1 });
 
     render(<BackendReloadRequiredAlert />);
-    expect(screen.queryByTestId("backend-reload-required-alert")).toBeNull();
+    expect(screen.queryByTestId(NOTICE_TEST_ID)).toBeNull();
 
     act(() => {
       setSnapshot({ reloadRequired: true, source: "boot_id_changed", ownerCount: 0 });
     });
-    expect(screen.getByTestId("backend-reload-required-alert")).toBeTruthy();
+    expect(screen.getByTestId(NOTICE_TEST_ID)).toBeTruthy();
   });
 
   it("reloads the current document only after the user activates the action", () => {
@@ -74,17 +87,13 @@ describe("BackendReloadRequiredAlert", () => {
 
     render(<BackendReloadRequiredAlert />);
     expect(reload).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Reload page" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it("uses a touch-sized full-width action in the phone layout", () => {
-    setSnapshot({ reloadRequired: true, source: "boot_id_changed", ownerCount: 0 });
-
+  it("does not flash while an automatic reload is starting", () => {
+    setSnapshot({ reloadRequired: true, source: "boot_id_changed", automaticReloadStarted: true });
     render(<BackendReloadRequiredAlert />);
-
-    const action = screen.getByRole("button", { name: "Reload page" });
-    expect(action.className).toContain("h-11");
-    expect(action.className).toContain("w-full");
+    expect(screen.queryByTestId(NOTICE_TEST_ID)).toBeNull();
   });
 });

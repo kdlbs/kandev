@@ -42,6 +42,8 @@ type (
 	FileTreeNode                   = streams.FileTreeNode
 	FileTreeRequest                = streams.FileTreeRequest
 	FileTreeResponse               = streams.FileTreeResponse
+	IgnoredEntry                   = streams.IgnoredEntry
+	WorkspaceIgnoredFiles          = streams.WorkspaceIgnoredFiles
 	FileContentRequest             = streams.FileContentRequest
 	FileContentResponse            = streams.FileContentResponse
 	FileSearchRequest              = streams.FileSearchRequest
@@ -103,11 +105,12 @@ const (
 	ShellMsgTypeExit   = streams.ShellMsgTypeExit
 
 	// Process statuses
-	ProcessStatusStarting = streams.ProcessStatusStarting
-	ProcessStatusRunning  = streams.ProcessStatusRunning
-	ProcessStatusExited   = streams.ProcessStatusExited
-	ProcessStatusFailed   = streams.ProcessStatusFailed
-	ProcessStatusStopped  = streams.ProcessStatusStopped
+	ProcessStatusStarting          = streams.ProcessStatusStarting
+	ProcessStatusRunning           = streams.ProcessStatusRunning
+	ProcessStatusExited            = streams.ProcessStatusExited
+	ProcessStatusReasonOutOfMemory = streams.ProcessStatusReasonOutOfMemory
+	ProcessStatusFailed            = streams.ProcessStatusFailed
+	ProcessStatusStopped           = streams.ProcessStatusStopped
 
 	// Process kinds
 	ProcessKindAgentPassthrough = streams.ProcessKindAgentPassthrough
@@ -119,10 +122,11 @@ const (
 // PermissionRequest represents a permission request from the agent.
 // This is used internally by adapters and is not sent over streams directly.
 type PermissionRequest struct {
-	SessionID  string             `json:"session_id"`
-	ToolCallID string             `json:"tool_call_id"`
-	Title      string             `json:"title"`
-	Options    []PermissionOption `json:"options"`
+	SessionID        string             `json:"session_id"`
+	ToolCallID       string             `json:"tool_call_id"`
+	ParentToolCallID string             `json:"-"`
+	Title            string             `json:"title"`
+	Options          []PermissionOption `json:"options"`
 
 	// ToolName is the optional programmatic identity supplied by ACP. It is
 	// retained for internal permission policy decisions and is never serialized
@@ -143,6 +147,10 @@ type PermissionRequest struct {
 	// answer. The host classifies it before any automatic permission policy
 	// runs; it is never inferred from question prose or option count.
 	HumanInput bool `json:"human_input,omitempty"`
+
+	// Background marks a request from a subagent that works independently of
+	// the foreground turn.
+	Background bool `json:"-"`
 
 	// ActionType categorizes the action requiring approval.
 	// Use ActionType* constants: "command", "file_write", "network", "mcp_tool", etc.

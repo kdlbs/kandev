@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/oapi-codegen/nullable"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/auth/authn"
@@ -77,6 +78,8 @@ type externalCreateWorkflowStepBody struct {
 	AutoAdvanceRequiresSignal   *bool                                 `json:"auto_advance_requires_signal,omitempty"`
 	CancelTriggersTurnComplete  *bool                                 `json:"cancel_triggers_turn_complete,omitempty"`
 	CompleteTaskOnEnter         *bool                                 `json:"complete_task_on_enter,omitempty"`
+	CompletionConditions        json.RawMessage                       `json:"completion_conditions,omitempty"`
+	EarlyStop                   json.RawMessage                       `json:"early_stop,omitempty"`
 	ProfileSessionStartPolicy   *string                               `json:"profile_session_start_policy,omitempty"`
 	ProfileSessionEndPolicy     *string                               `json:"profile_session_end_policy,omitempty"`
 	DisableUnclassifiedFallback *bool                                 `json:"disable_unclassified_fallback,omitempty"`
@@ -101,6 +104,8 @@ type externalUpdateWorkflowStepBody struct {
 	AutoAdvanceRequiresSignal   *bool                                 `json:"auto_advance_requires_signal,omitempty"`
 	CancelTriggersTurnComplete  *bool                                 `json:"cancel_triggers_turn_complete,omitempty"`
 	CompleteTaskOnEnter         *bool                                 `json:"complete_task_on_enter,omitempty"`
+	CompletionConditions        json.RawMessage                       `json:"completion_conditions,omitempty"`
+	EarlyStop                   json.RawMessage                       `json:"early_stop,omitempty"`
 	ProfileSessionStartPolicy   *string                               `json:"profile_session_start_policy,omitempty"`
 	ProfileSessionEndPolicy     *string                               `json:"profile_session_end_policy,omitempty"`
 	DisableUnclassifiedFallback *bool                                 `json:"disable_unclassified_fallback,omitempty"`
@@ -442,6 +447,9 @@ func (h *TaskHandlers) CreateWorkflowStep(
 	if !ok {
 		return
 	}
+	if !rejectExternalWorkflowCompletionConditions(c, fields) {
+		return
+	}
 	if !requireExternalExecutionOptIn(c, binding, fields, externalWorkflowStepExecutionFields(false)...) {
 		return
 	}
@@ -461,6 +469,14 @@ func (h *TaskHandlers) CreateWorkflowStep(
 		DisableUnclassifiedFallback: body.DisableUnclassifiedFallback, AgentProfileID: body.AgentProfileID,
 		SessionTarget: body.SessionTarget, WIPLimit: body.WIPLimit, PullFromStepID: body.PullFromStepID,
 		ProfileSessionStartPolicy: body.ProfileSessionStartPolicy, ProfileSessionEndPolicy: body.ProfileSessionEndPolicy,
+	}
+	if len(body.EarlyStop) > 0 {
+		policy, err := externalEarlyStop(body.EarlyStop)
+		if err != nil {
+			writeExternalError(c, http.StatusBadRequest, err.Error())
+			return
+		}
+		request.EarlyStop = policy
 	}
 	response, err := resources.CreateWorkflowStep(
 		c.Request.Context(), binding, workspaceID, workflowID, request,
@@ -524,6 +540,9 @@ func (h *TaskHandlers) UpdateWorkflowStep(
 	if !ok {
 		return
 	}
+	if !rejectExternalWorkflowCompletionConditions(c, fields) {
+		return
+	}
 	if !requireExternalExecutionOptIn(c, binding, fields, externalWorkflowStepExecutionFields(true)...) {
 		return
 	}
@@ -540,6 +559,15 @@ func (h *TaskHandlers) UpdateWorkflowStep(
 		ProfileSessionStartPolicy: body.ProfileSessionStartPolicy, ProfileSessionEndPolicy: body.ProfileSessionEndPolicy,
 		DisableUnclassifiedFallback: body.DisableUnclassifiedFallback, SessionTarget: body.SessionTarget,
 		WIPLimit: body.WIPLimit, PullFromStepID: body.PullFromStepID,
+	}
+	if externalFieldsPresent(fields, "early_stop") {
+		policy, err := externalEarlyStop(body.EarlyStop)
+		if err != nil {
+			writeExternalError(c, http.StatusBadRequest, err.Error())
+			return
+		}
+		request.EarlyStop = policy
+		request.EarlyStopSet = true
 	}
 	response, err := resources.UpdateWorkflowStep(
 		c.Request.Context(), binding, workspaceID, workflowID, stepID, request,
@@ -573,6 +601,7 @@ func externalWorkflowStepExecutionFields(update bool) []string {
 	fields := []string{
 		"stage_type", "prompt", "events", "allow_manual_move", "is_start_step", "agent_profile_id",
 		"auto_advance_requires_signal", "cancel_triggers_turn_complete", "complete_task_on_enter",
+		"early_stop",
 		"profile_session_start_policy", "profile_session_end_policy", "disable_unclassified_fallback",
 		"session_target", "wip_limit", "pull_from_step_id",
 	}
@@ -580,6 +609,28 @@ func externalWorkflowStepExecutionFields(update bool) []string {
 		fields = append(fields, "position", "auto_archive_after_hours")
 	}
 	return fields
+}
+
+func rejectExternalWorkflowCompletionConditions(c *gin.Context, fields map[string]json.RawMessage) bool {
+	if !externalFieldsPresent(fields, "completion_conditions") {
+		return true
+	}
+	writeExternalError(c, http.StatusBadRequest, "completion_conditions must be edited with the workflow settings API")
+	return false
+}
+
+func externalEarlyStop(raw json.RawMessage) (*workflowmodels.EarlyStopPolicy, error) {
+	if len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return nil, nil
+	}
+	var policy workflowmodels.EarlyStopPolicy
+	if err := json.Unmarshal(raw, &policy); err != nil {
+		return nil, err
+	}
+	if err := policy.Validate(); err != nil {
+		return nil, err
+	}
+	return &policy, nil
 }
 
 func (h *TaskHandlers) writeExternalManagementError(c *gin.Context, err error, resource string) {
@@ -665,8 +716,19 @@ func externalManagedWorkflowStep(step *workflowmodels.WorkflowStep) apiv1.Workfl
 		PullFromStepId:             externalOptionalString(step.PullFromStepID),
 		AutoAdvanceRequiresSignal:  step.AutoAdvanceRequiresSignal,
 		CancelTriggersTurnComplete: step.CancelTriggersTurnComplete, CompleteTaskOnEnter: step.CompleteTaskOnEnter,
+		EarlyStop:     externalManagedEarlyStop(step.EarlyStop),
 		OrderRevision: step.OrderRevision, CreatedAt: step.CreatedAt, UpdatedAt: step.UpdatedAt,
 	}
+}
+
+func externalManagedEarlyStop(policy *workflowmodels.EarlyStopPolicy) nullable.Nullable[apiv1.WorkflowEarlyStopPolicy] {
+	if policy == nil {
+		return nullable.NewNullNullable[apiv1.WorkflowEarlyStopPolicy]()
+	}
+	return nullable.NewNullableWithValue(apiv1.WorkflowEarlyStopPolicy{
+		MaxContinues: policy.MaxContinues,
+		Then:         apiv1.WorkflowEarlyStopPolicyThen(policy.Then),
+	})
 }
 
 func externalManagedSessionTarget(target *workflowmodels.WorkflowSessionTarget) *apiv1.WorkflowSessionTarget {

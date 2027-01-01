@@ -115,7 +115,7 @@ export async function exerciseQuickTerminalRenderContinuity(
   const dialog = page.getByRole("dialog", { name: "Quick Chat" });
   await expect(dialog).toBeVisible();
   const terminal = dialog.getByTestId("quick-terminal-terminal");
-  await expect(terminal).toBeVisible();
+  await expect(terminal).toBeVisible({ timeout: 15_000 });
 
   const response = await startResponse;
   const startedSession = (await response.json()) as { session_id?: string };

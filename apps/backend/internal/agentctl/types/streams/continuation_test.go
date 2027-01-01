@@ -28,6 +28,27 @@ func TestContinuationSafetySnapshotFailClosed(t *testing.T) {
 	require.False(t, event.ContinuationSafety.SafeFor(7))
 }
 
+// @covers AC-PLATFORM-OPENCODE-STORE-RECOVERY-001.3
+// @covers AC-PLATFORM-OPENCODE-STORE-RECOVERY-001.4
+func TestContinuationSafetySnapshotOpenCodeSettledTools(t *testing.T) {
+	const wire = `{"support":"opencode_live_session_settled_tools_v1","prompt_generation":7,"known":true,"unsafe":false,"pending":false}`
+	var snapshot ContinuationSafetySnapshot
+	require.NoError(t, json.Unmarshal([]byte(wire), &snapshot))
+	require.Equal(t, ContinuationSupport("opencode_live_session_settled_tools_v1"), snapshot.Support)
+	require.True(t, snapshot.SafeFor(7))
+
+	for _, unsafe := range []string{
+		`{"support":"opencode_live_session_settled_tools_v1","prompt_generation":7,"known":true,"unsafe":true}`,
+		`{"support":"opencode_live_session_settled_tools_v1","prompt_generation":7,"known":true,"pending":true}`,
+		`{"support":"opencode_live_session_settled_tools_v1","prompt_generation":6,"known":true}`,
+		`{"support":"opencode_live_session_settled_tools_v1","prompt_generation":7,"known":false}`,
+	} {
+		var candidate ContinuationSafetySnapshot
+		require.NoError(t, json.Unmarshal([]byte(unsafe), &candidate))
+		require.False(t, candidate.SafeFor(7))
+	}
+}
+
 func TestContinuationSafetySnapshotAgentManagedV3AllowsResolvedPendingTools(t *testing.T) {
 	const wire = `{"support":"native_history_agent_managed_tools_v3","prompt_generation":7,"known":true,"unsafe":false,"pending":true,"permissions_resolved":true}`
 	var snapshot ContinuationSafetySnapshot

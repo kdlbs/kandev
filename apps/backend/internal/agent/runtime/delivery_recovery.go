@@ -7,6 +7,7 @@ type AgentDeliveryRecoveryIdentity = lifecycle.AgentDeliveryRecoveryIdentity
 type DeliveryReconciliationOutcome = lifecycle.DeliveryReconciliationOutcome
 
 const (
+	SSHDeliveryRecoveryWindow                     = lifecycle.SSHDeliveryRecoveryWindow
 	DeliveryReconciliationRunningAttached         = lifecycle.DeliveryReconciliationRunningAttached
 	DeliveryReconciliationTerminalSettled         = lifecycle.DeliveryReconciliationTerminalSettled
 	DeliveryReconciliationUncertain               = lifecycle.DeliveryReconciliationUncertain
@@ -45,6 +46,7 @@ var (
 	ErrDeliveryOwnerMismatch              = lifecycle.ErrDeliveryOwnerMismatch
 	ErrUncertainPromptDelivery            = lifecycle.ErrUncertainPromptDelivery
 	ErrPromptNotDispatched                = lifecycle.ErrPromptNotDispatched
+	ErrPromptCancelledBeforeDispatch      = lifecycle.ErrPromptCancelledBeforeDispatch
 	ErrDurableAdoptionBlocked             = lifecycle.ErrDurableAdoptionBlocked
 	ErrDurableAdoptionEvidenceUnavailable = lifecycle.ErrDurableAdoptionEvidenceUnavailable
 	ErrDurableAdoptionIdentityMismatch    = lifecycle.ErrDurableAdoptionIdentityMismatch

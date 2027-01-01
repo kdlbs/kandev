@@ -176,7 +176,6 @@ func TestSendPromptDrainsAutonomousCompletionAfterAdmission(t *testing.T) {
 				return nil
 			},
 		},
-		false,
 	)
 	require.NoError(t, err)
 	require.Equal(t, uint64(2), receiveDispatchPromptGeneration(t, fixture.promptGenerations))

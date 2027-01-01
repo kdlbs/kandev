@@ -1,7 +1,14 @@
+import type {
+  SessionDetailsTrigger,
+  SystemMetricIndicator,
+  SystemMetricLabels,
+} from "@/lib/types/system";
+import type { SessionResourceVisibility } from "./session-resources";
 import type { WorkspaceId } from "./ids";
 
 export type MCPTaskAgentProfileDefault = "current_task" | "workspace_default";
 export type StartupPage = "task_overview" | "last_task" | "threads";
+export type MarkdownPreviewWidth = "compact" | "wide" | "full";
 export type LspStatusLocation = "toolbar" | "status_bar";
 export type LastSeenDisplay = "absolute" | "relative";
 export type MessageTimeDisplay = "relative" | "absolute_short" | "absolute_long";
@@ -273,6 +280,7 @@ export type UserSettings = {
   kanban_view_mode?: string;
   startup_page?: StartupPage;
   workflow_filter_id?: string;
+  workflow_filter_ids?: string[];
   repository_ids: string[];
   tasks_list_sort?: string;
   tasks_list_group?: string;
@@ -291,10 +299,13 @@ export type UserSettings = {
   show_todo_list_panel_only_when_not_empty?: boolean;
   show_turn_changed_files?: boolean;
   review_auto_mark_on_scroll?: boolean;
+  changes_panel_show_ignored?: boolean;
+  files_panel_show_ignored?: boolean;
   confirm_task_archive?: boolean;
   prevent_auto_start_agent_on_open?: boolean;
   unread_divider?: boolean;
   unread_task_dot?: boolean;
+  show_medium_priority_icon?: boolean;
   unread_task_dot_hide_delay_seconds?: number;
   agent_generated_task_titles?: boolean;
   prompt_suggestions?: boolean;
@@ -307,6 +318,7 @@ export type UserSettings = {
   lsp_auto_install_languages?: string[];
   lsp_server_configs?: Record<string, Record<string, unknown>>;
   markdown_preview_by_default?: boolean;
+  markdown_preview_width?: string;
   lsp_status_location?: LspStatusLocation;
   saved_layouts?: SavedLayout[];
   sidebar_views_by_workspace?: Record<string, SidebarWorkspaceStateApi>;
@@ -339,7 +351,18 @@ export type UserSettings = {
   changes_panel_layout?: "flat" | "tree";
   last_seen_display?: LastSeenDisplay;
   message_time_display?: MessageTimeDisplay;
-  system_metrics_display?: { show_in_topbar?: boolean; simplified?: boolean };
+  system_metrics_display?: {
+    show_in_topbar?: boolean;
+    simplified?: boolean;
+    session_visibility?: SessionResourceVisibility;
+    indicator?: SystemMetricIndicator;
+    rings?: boolean;
+    values?: boolean;
+    session_details_trigger?: SessionDetailsTrigger;
+    collect_all_sessions?: boolean;
+    /** Null or missing until the user changes them. */
+    labels?: SystemMetricLabels | null;
+  };
   app_status_bar_enabled?: boolean;
   sidebar_fast_actions_enabled?: boolean;
   sidebar_new_task_style?: "simple" | "compact";
@@ -366,6 +389,7 @@ export type UserSettingsUpdatePayload = {
   office_task_filters?: OfficeTaskFiltersPatch;
   workspace_id?: string;
   workflow_filter_id?: string;
+  workflow_filter_ids?: string[];
   kanban_view_mode?: string;
   startup_page?: StartupPage;
   repository_ids?: string[];
@@ -385,10 +409,13 @@ export type UserSettingsUpdatePayload = {
   show_todo_list_panel_only_when_not_empty?: boolean;
   show_turn_changed_files?: boolean;
   review_auto_mark_on_scroll?: boolean;
+  changes_panel_show_ignored?: boolean;
+  files_panel_show_ignored?: boolean;
   confirm_task_archive?: boolean;
   prevent_auto_start_agent_on_open?: boolean;
   unread_divider?: boolean;
   unread_task_dot?: boolean;
+  show_medium_priority_icon?: boolean;
   unread_task_dot_hide_delay_seconds?: number;
   agent_generated_task_titles?: boolean;
   prompt_suggestions?: boolean;
@@ -401,6 +428,7 @@ export type UserSettingsUpdatePayload = {
   lsp_auto_install_languages?: string[];
   lsp_server_configs?: Record<string, Record<string, unknown>>;
   markdown_preview_by_default?: boolean;
+  markdown_preview_width?: MarkdownPreviewWidth;
   lsp_status_location?: LspStatusLocation;
   saved_layouts?: SavedLayout[];
   sidebar_layout_state?: {
@@ -449,7 +477,18 @@ export type UserSettingsUpdatePayload = {
   changes_panel_layout?: "flat" | "tree";
   last_seen_display?: LastSeenDisplay;
   message_time_display?: MessageTimeDisplay;
-  system_metrics_display?: { show_in_topbar?: boolean; simplified?: boolean };
+  system_metrics_display?: {
+    show_in_topbar?: boolean;
+    simplified?: boolean;
+    session_visibility?: SessionResourceVisibility;
+    indicator?: SystemMetricIndicator;
+    rings?: boolean;
+    values?: boolean;
+    session_details_trigger?: SessionDetailsTrigger;
+    collect_all_sessions?: boolean;
+    /** Null or missing until the user changes them. */
+    labels?: SystemMetricLabels | null;
+  };
   app_status_bar_enabled?: boolean;
   sidebar_fast_actions_enabled?: boolean;
   sidebar_new_task_style?: "simple" | "compact";

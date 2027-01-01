@@ -71,6 +71,9 @@ type AgentProfileDTO struct {
 	CreatedAt   time.Time               `json:"created_at"`
 	UpdatedAt   time.Time               `json:"updated_at"`
 	Dynamic     *DynamicAgentProfileDTO `json:"dynamic,omitempty"`
+	// AccountBlockHeld is read-only runtime state for covered concrete global
+	// profiles. Nil distinguishes an unavailable runtime from a clear profile.
+	AccountBlockHeld *bool `json:"account_block_held,omitempty"`
 }
 
 // DynamicAgentProfileDTO is the versioned routing document attached to a
@@ -386,11 +389,21 @@ type AvailableAgentDTO struct {
 	MatchedPath          string                          `json:"matched_path,omitempty"`
 	Capabilities         AgentCapabilitiesDTO            `json:"capabilities"`
 	ModelConfig          ModelConfigDTO                  `json:"model_config"`
+	HostSetup            *HostSetupDTO                   `json:"host_setup,omitempty"`
 	PermissionSettings   map[string]PermissionSettingDTO `json:"permission_settings,omitempty"`
 	PassthroughConfig    *PassthroughConfigDTO           `json:"passthrough_config,omitempty"`
 	LoginCommand         *LoginCommandDTO                `json:"login_command,omitempty"`
 	RuntimeUpdate        *RuntimeUpdateDTO               `json:"runtime_update,omitempty"`
 	UpdatedAt            time.Time                       `json:"updated_at"`
+}
+
+type HostSetupDTO struct {
+	State           string     `json:"state"`
+	ReasonCode      string     `json:"reason_code"`
+	Scope           string     `json:"scope"`
+	RuntimeRevision string     `json:"runtime_revision,omitempty"`
+	CheckedAt       *time.Time `json:"checked_at,omitempty"`
+	DurationMs      int        `json:"duration_ms,omitempty"`
 }
 
 // AgentUpdateMode selects the built-in runtime update contract.
@@ -682,19 +695,23 @@ type CommandPreviewResponse struct {
 // DynamicModelsResponse is the response for the /agent-models/:agentName endpoint.
 // Data now comes from the host utility capability cache populated by ACP probes.
 type DynamicModelsResponse struct {
-	AgentName       string              `json:"agent_name"`
-	RuntimeVariant  string              `json:"runtime_variant,omitempty"`
-	Status          string              `json:"status"` // "probing" | "ok" | "auth_required" | "not_installed" | "failed"
-	ReasonCode      string              `json:"reason_code,omitempty"`
-	Models          []ModelEntryDTO     `json:"models"`
-	CurrentModelID  string              `json:"current_model_id,omitempty"`
-	Modes           []ModeEntryDTO      `json:"modes,omitempty"`
-	CurrentModeID   string              `json:"current_mode_id,omitempty"`
-	Commands        []CommandEntryDTO   `json:"commands,omitempty"`
-	Error           *string             `json:"error"`
-	Discovery       *ModelDiscoveryDTO  `json:"discovery,omitempty"`
-	ContextRevision string              `json:"context_revision,omitempty"`
-	RuntimeInfo     *agents.RuntimeInfo `json:"runtime_info,omitempty"`
+	CopilotFusionTiers []string            `json:"copilot_fusion_tiers,omitempty"`
+	AgentName          string              `json:"agent_name"`
+	RuntimeVariant     string              `json:"runtime_variant,omitempty"`
+	Status             string              `json:"status"` // "probing" | "ok" | "auth_required" | "not_installed" | "failed"
+	ReasonCode         string              `json:"reason_code,omitempty"`
+	Models             []ModelEntryDTO     `json:"models"`
+	CurrentModelID     string              `json:"current_model_id,omitempty"`
+	Modes              []ModeEntryDTO      `json:"modes,omitempty"`
+	CurrentModeID      string              `json:"current_mode_id,omitempty"`
+	Commands           []CommandEntryDTO   `json:"commands,omitempty"`
+	Error              *string             `json:"error"`
+	Discovery          *ModelDiscoveryDTO  `json:"discovery,omitempty"`
+	ContextRevision    string              `json:"context_revision,omitempty"`
+	RuntimeInfo        *agents.RuntimeInfo `json:"runtime_info,omitempty"`
+	// CheckedAt is when the profile's own discovery ran. A cached list keeps the
+	// time of its discovery.
+	CheckedAt time.Time `json:"-"`
 }
 
 // ProfileLaunchSettingsRequest is a complete, request-only profile snapshot.

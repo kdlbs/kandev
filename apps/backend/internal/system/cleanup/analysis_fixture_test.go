@@ -50,7 +50,7 @@ func (a repoPreviewAdapter) PreviewPage(
 		Scope: string(selection.Scope), Categories: categories, Cutoffs: cutoffs,
 		Cursor: convertCursorToRepo(cursor), Upper: convertUpperToRepo(upper),
 		Limit: limits.MaxRows, ByteLimit: limits.MaxBytes,
-		Now: time.Now().UTC(),
+		Now: time.Now().UTC(), RuleSetVersion: selection.RuleSetVersion,
 	})
 	if err != nil {
 		if errors.Is(err, tasksqlite.ErrCleanupDatabaseChanged) {
@@ -84,7 +84,7 @@ func (a repoPreviewAdapter) ApplyPage(ctx context.Context, tx *sqlx.Tx, approved
 	}
 	result, err := a.repo.ApplyCleanupPage(ctx, tx, tasksqlite.CleanupApplyRequest{
 		Category: approved.Category, Scope: string(approved.Scope), Cutoff: approved.Cutoff,
-		Now: approved.Now, Items: items,
+		Now: approved.Now, RuleSetVersion: approved.RuleSetVersion, Items: items,
 	})
 	if err != nil {
 		return ApplyResult{}, err

@@ -1,3 +1,4 @@
+import type { AgentProfileOption } from "@/lib/state/slices/settings/types";
 import type { ExecutorProfile } from "@/lib/types/http";
 import type { RemoteAuthSpec } from "@/lib/api/domains/settings-api";
 import { createDebugLogger } from "@/lib/debug/log";
@@ -72,20 +73,18 @@ function decodeSecretBindings(
   return decodeSelection(config?.remote_auth_secrets, {}, isSecretBindingRecord);
 }
 
-/**
- * Reasons a compat check resolved the way it did. Surfaced via the
- * `[executor-compat]` debug logger so triage of the task-create dialog's
- * "No compatible agent profiles" state is greppable.
- *   executor-local: executor doesn't need per-agent creds → allowed
- *   no-spec:        agent isn't in the remote-auth catalog → blocked
- *   no-methods:     spec exists but declares no methods (e.g. mock) → allowed
- *   files-match:    a non-env method id is listed in remote_credentials → allowed
- *   env-secret:     an env method's secret id is set in remote_auth_secrets → allowed
- *   plugin-owned:   plugin profile selects no credentials at all → allowed
- *   no-creds:       spec methods exist but neither files nor env are wired → blocked
- */
+type Profile = Pick<
+  AgentProfileOption,
+  "agent_name" | "kind" | "auth_env" | "candidate_profile_ids" | "enabled"
+>;
+type Candidate = Profile & { id: string };
+type Compatibility = { ok: boolean; reason: CompatReason };
+
 type CompatReason =
-  | "executor-local"
+  | "dynamic"
+  | "invalid-auth"
+  | "profile-env"
+  | "executor-owned"
   | "no-spec"
   | "no-methods"
   | "files-match"
@@ -111,26 +110,25 @@ function isPluginOwnedProfile(
 }
 
 function evalAgentCompat(
-  agent: { agent_name: string },
+  agent: Profile,
   executorProfile: Pick<ExecutorProfile, "config" | "executor_type">,
   authSpecs: RemoteAuthSpec[],
-): { ok: boolean; reason: CompatReason } {
-  if (!executorRequiresAgentCredentials(executorProfile.executor_type)) {
-    return { ok: true, reason: "executor-local" };
-  }
+): Compatibility {
+  const mode = executorProfile.config?.auth_mode;
+  if (mode === "executor") return { ok: true, reason: "executor-owned" };
+  if (mode !== undefined && mode !== "managed") return { ok: false, reason: "invalid-auth" };
   const spec = authSpecs.find((s) => s.id === agent.agent_name);
   if (!spec) return { ok: false, reason: "no-spec" };
   const methods = spec.methods ?? [];
   if (methods.length === 0) return { ok: true, reason: "no-methods" };
 
   const credentials = decodeCredentialMethods(executorProfile.config);
+  const secrets = decodeSecretBindings(executorProfile.config);
+  if (!credentials.valid || !secrets.valid) return { ok: false, reason: "invalid-auth" };
+  const env = checkEnvMethods(agent, methods, secrets.value);
+  if (env) return env;
   if (methods.some((m) => m.type !== "env" && credentials.value.includes(m.method_id))) {
     return { ok: true, reason: "files-match" };
-  }
-
-  const secrets = decodeSecretBindings(executorProfile.config);
-  if (methods.some((m) => m.type === "env" && Boolean(secrets.value[m.method_id]))) {
-    return { ok: true, reason: "env-secret" };
   }
   if (isPluginOwnedProfile(executorProfile, credentials, secrets)) {
     return { ok: true, reason: "plugin-owned" };
@@ -138,31 +136,53 @@ function evalAgentCompat(
   return { ok: false, reason: "no-creds" };
 }
 
-/**
- * For local/worktree executors, agents need no extra credentials → always supported.
- * For remote executors (Docker/Sprites), the executor profile must carry either:
- *   - a non-env auth method ID for the agent's spec in `remote_credentials`, or
- *   - a non-null secret keyed by an env method ID in `remote_auth_secrets`.
- * Agents without a remote-auth spec (Copilot/Amp/TUI) cannot
- * carry credentials on remote executors → blocked. A spec with zero methods
- * means "no credentials needed" (mock-agent for tests) → allowed.
- * A `plugin_remote` profile with no selected methods and no non-empty secret
- * bindings lets the provider own authentication → allowed.
- *
- * Spec IDs are registry-type strings ("claude-acp", "codex-acp", …) which the
- * frontend exposes as `AgentProfileOption.agent_name`. `agent_id` is a DB UUID
- * and is unrelated to the catalog.
- *
- * Per-call decisions are logged to the `[executor-compat]` debug namespace so
- * "agent missing from dialog" reports can be diagnosed by enabling debug logs
- * and reading the reason (no-spec / no-creds / …).
- */
+function checkEnvMethods(
+  agent: Profile,
+  methods: RemoteAuthSpec["methods"],
+  secrets: Record<string, string | null>,
+): Compatibility | undefined {
+  let route: Compatibility | undefined;
+  for (const method of methods) {
+    if (method.type !== "env") continue;
+    const secret = secrets[method.method_id];
+    const binding = agent.auth_env?.find((entry) => entry.key === method.env_var);
+    if (secret && (secret.trim() !== secret || (binding && binding.secret_id !== secret))) {
+      return { ok: false, reason: "invalid-auth" };
+    }
+    if (binding) route = { ok: true, reason: "profile-env" };
+    else if (secret) route = { ok: true, reason: "env-secret" };
+  }
+  return route;
+}
+
+/** Any enabled route may take over later. Never share credentials between candidates. */
 export function isAgentConfiguredOnExecutor(
-  agent: { agent_name: string },
+  agent: Profile,
   executorProfile: Pick<ExecutorProfile, "config" | "executor_type">,
   authSpecs: RemoteAuthSpec[],
+  profiles: readonly Candidate[] = [],
 ): boolean {
-  const result = evalAgentCompat(agent, executorProfile, authSpecs);
+  if (!executorRequiresAgentCredentials(executorProfile.executor_type)) return true;
+  let result: Compatibility;
+  if (agent.kind === "dynamic" || agent.agent_name === "dynamic") {
+    const ids = agent.candidate_profile_ids;
+    const ok = Boolean(
+      ids?.length &&
+      ids.every((id) => {
+        const candidate = profiles.find((profile) => profile.id === id);
+        return (
+          candidate &&
+          candidate.enabled !== false &&
+          candidate.kind !== "dynamic" &&
+          candidate.agent_name !== "dynamic" &&
+          evalAgentCompat(candidate, executorProfile, authSpecs).ok
+        );
+      }),
+    );
+    result = { ok, reason: "dynamic" };
+  } else {
+    result = evalAgentCompat(agent, executorProfile, authSpecs);
+  }
   debug("check", {
     agent: agent.agent_name,
     executor_type: executorProfile.executor_type ?? "-",

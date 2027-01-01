@@ -46,15 +46,22 @@ const EDITABLE_KEYS: SortKey[] = [
   "lastActivityAt",
   "createdAt",
   "title",
+  "priority",
   "running",
   "color",
   "custom",
 ];
 
+const DESCENDING_BY_DEFAULT = new Set<SortKey>([
+  "updatedAt",
+  "lastActivityAt",
+  "priority",
+  "running",
+  "color",
+]);
+
 function defaultDirection(key: SortKey): SortDirection {
-  return key === "running" || key === "color" || key === "updatedAt" || key === "lastActivityAt"
-    ? "desc"
-    : "asc";
+  return DESCENDING_BY_DEFAULT.has(key) ? "desc" : "asc";
 }
 
 function withRules(rules: SortRule[]): SortSpec {

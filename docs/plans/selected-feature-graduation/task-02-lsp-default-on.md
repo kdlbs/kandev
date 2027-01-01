@@ -1,5 +1,5 @@
 ---
-id: selected-feature-graduation-02
+id: 02-lsp-default-on
 title: Promote LSP browser continuity
 status: done
 wave: 2

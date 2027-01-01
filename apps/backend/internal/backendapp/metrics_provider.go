@@ -70,3 +70,27 @@ func (p lifecycleMetricProvider) MetricExecutions() []metrics.ExecutionSource {
 func shouldCollectExecutionMetrics(runtime agentruntime.Runtime) bool {
 	return runtime.IsContainerized() || runtime == agentruntime.RuntimeSSH
 }
+
+func runningResourceSessions(manager metricExecutionLister) []string {
+	if manager == nil {
+		return nil
+	}
+	executions := manager.ListExecutions()
+	seen := make(map[string]bool, len(executions))
+	out := make([]string, 0, len(executions))
+	for _, execution := range executions {
+		if execution == nil || execution.SessionID == "" || seen[execution.SessionID] {
+			continue
+		}
+		client, release := execution.AcquireAgentCtlClient()
+		if release != nil {
+			release()
+		}
+		if client == nil {
+			continue
+		}
+		seen[execution.SessionID] = true
+		out = append(out, execution.SessionID)
+	}
+	return out
+}

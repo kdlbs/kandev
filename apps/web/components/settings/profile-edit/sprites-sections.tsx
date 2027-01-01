@@ -9,6 +9,8 @@ import { Input } from "@kandev/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@kandev/ui/table";
 import type { NetworkPolicyRule } from "@/lib/api/domains/settings-api";
+import { settingsActionClassName } from "@/components/settings/settings-control";
+import { SettingsGroup } from "@/components/settings/settings-group";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { useTranslation } from "react-i18next";
 
@@ -127,12 +129,7 @@ type NetworkPoliciesCardProps = {
   onRulesChange: (rules: NetworkPolicyRule[]) => void;
 };
 
-export function NetworkPoliciesCard({
-  rules,
-  baselineRules,
-  onRulesChange,
-}: NetworkPoliciesCardProps) {
-  const { t } = useTranslation();
+function useNetworkPolicyRules({ rules, baselineRules, onRulesChange }: NetworkPoliciesCardProps) {
   const addRule = useCallback(() => {
     onRulesChange([...rules, { domain: "", action: "allow" }]);
   }, [rules, onRulesChange]);
@@ -153,6 +150,70 @@ export function NetworkPoliciesCard({
 
   const isDirty =
     baselineRules !== undefined && JSON.stringify(rules) !== JSON.stringify(baselineRules);
+  return { addRule, removeRule, updateRule, isDirty };
+}
+
+function NetworkPolicyRules({
+  rules,
+  baselineRules,
+  onUpdate,
+  onRemove,
+  emptyClassName,
+}: Pick<NetworkPoliciesCardProps, "rules" | "baselineRules"> & {
+  onUpdate: (index: number, field: keyof NetworkPolicyRule, val: string) => void;
+  onRemove: (index: number) => void;
+  emptyClassName: string;
+}) {
+  const { t } = useTranslation();
+  if (rules.length === 0) {
+    return <p className={emptyClassName}>{t("executors:noNetworkPolicyRulesConfigured")}</p>;
+  }
+  return (
+    <PolicyRulesTable
+      rules={rules}
+      baselineRules={baselineRules}
+      onUpdate={onUpdate}
+      onRemove={onRemove}
+    />
+  );
+}
+
+/** Network rules as a settings group on the profile page. */
+export function NetworkPoliciesGroup(props: NetworkPoliciesCardProps) {
+  const { t } = useTranslation();
+  const policy = useNetworkPolicyRules(props);
+  return (
+    <SettingsGroup
+      title={t("executors:networkPolicies")}
+      description={t("executors:defineNetworkAccessRulesAppliedWhen")}
+      isDirty={policy.isDirty}
+      inlineAction
+      action={
+        <Button
+          type="button"
+          variant="outline"
+          onClick={policy.addRule}
+          className={settingsActionClassName("cursor-pointer")}
+        >
+          <IconPlus className="size-3.5" aria-hidden="true" />
+          {t("executors:addRule")}
+        </Button>
+      }
+    >
+      <NetworkPolicyRules
+        rules={props.rules}
+        baselineRules={props.baselineRules}
+        onUpdate={policy.updateRule}
+        onRemove={policy.removeRule}
+        emptyClassName="py-3 text-xs text-muted-foreground"
+      />
+    </SettingsGroup>
+  );
+}
+
+export function NetworkPoliciesCard(props: NetworkPoliciesCardProps) {
+  const { t } = useTranslation();
+  const { addRule, removeRule, updateRule, isDirty } = useNetworkPolicyRules(props);
   return (
     <SettingsCard isDirty={isDirty}>
       <CardHeader>
@@ -174,18 +235,13 @@ export function NetworkPoliciesCard({
         </div>
       </CardHeader>
       <CardContent>
-        {rules.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {t("executors:noNetworkPolicyRulesConfigured")}
-          </p>
-        ) : (
-          <PolicyRulesTable
-            rules={rules}
-            baselineRules={baselineRules}
-            onUpdate={updateRule}
-            onRemove={removeRule}
-          />
-        )}
+        <NetworkPolicyRules
+          rules={props.rules}
+          baselineRules={props.baselineRules}
+          onUpdate={updateRule}
+          onRemove={removeRule}
+          emptyClassName="text-sm text-muted-foreground"
+        />
       </CardContent>
     </SettingsCard>
   );

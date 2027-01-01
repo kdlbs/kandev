@@ -42,8 +42,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/components/state-provider", () => ({
-  useAppStore: (selector: (state: { workspaces: { activeId: string | undefined } }) => unknown) =>
-    selector({ workspaces: { activeId: mocks.activeWorkspaceId.current } }),
+  useAppStore: (selector: (state: unknown) => unknown) =>
+    selector({
+      workspaces: { activeId: mocks.activeWorkspaceId.current },
+      connection: { status: "connected" },
+    }),
 }));
 
 vi.mock("@/lib/api/domains/automation-api", () => ({
@@ -632,6 +635,24 @@ describe("AutomationDetailPage run switching", () => {
     await vi.advanceTimersByTimeAsync(60_000);
 
     expect(mocks.getAutomationSummary).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it("keeps polling while a retry is pending", async () => {
+    vi.useFakeTimers();
+    mocks.getAutomationSummary.mockResolvedValue({
+      automation_id: AUTOMATION_ID,
+      open_runs: 0,
+      pending_retries: { count: 1, items: [], limit: 32 },
+    });
+
+    render(<AutomationDetailPage automationId={AUTOMATION_ID} tab="activity" />);
+    await vi.waitFor(() => screen.getByTestId(TRANSCRIPT));
+    const before = mocks.getAutomationSummary.mock.calls.length;
+
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(mocks.getAutomationSummary.mock.calls.length).toBeGreaterThan(before);
     vi.useRealTimers();
   });
 

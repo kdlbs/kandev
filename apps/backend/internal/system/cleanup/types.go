@@ -11,6 +11,7 @@ import (
 	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/system/database"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 // Scope identifies which task cohort a cleanup selection may touch.
@@ -128,14 +129,20 @@ type ResolvedCategory struct {
 }
 
 // NormalizedSelection is the canonical selection bound to a preview identity.
+// RuleSetVersion records the tool payload removal rule set approved for it.
 type NormalizedSelection struct {
-	Scope      Scope              `json:"scope"`
-	Age        Age                `json:"age"`
-	Categories []ResolvedCategory `json:"categories"`
-	Digest     string             `json:"digest,omitempty"`
+	Scope          Scope              `json:"scope"`
+	Age            Age                `json:"age"`
+	Categories     []ResolvedCategory `json:"categories"`
+	Digest         string             `json:"digest,omitempty"`
+	RuleSetVersion int                `json:"rule_set_version,omitempty"`
 }
 
 func NormalizeSelection(selection Selection, now time.Time) (NormalizedSelection, error) {
+	return normalizeSelection(selection, now, int(models.CurrentToolPayloadRuleSet))
+}
+
+func normalizeSelection(selection Selection, now time.Time, ruleSetVersion int) (NormalizedSelection, error) {
 	scope, err := normalizeSelectionScope(selection.Scope)
 	if err != nil {
 		return NormalizedSelection{}, err
@@ -154,6 +161,7 @@ func NormalizeSelection(selection Selection, now time.Time) (NormalizedSelection
 	if enabled == 0 {
 		return NormalizedSelection{}, errors.New("invalid_selection")
 	}
+	out.RuleSetVersion = int(models.NormalizeToolPayloadRuleSet(ruleSetVersion))
 	out.Digest = selectionDigest(out)
 	return out, nil
 }
@@ -216,12 +224,20 @@ func resolveSelectionCategories(
 
 func selectionDigest(selection NormalizedSelection) string {
 	payload, _ := json.Marshal(struct {
-		Scope      Scope              `json:"scope"`
-		Age        Age                `json:"age"`
-		Categories []ResolvedCategory `json:"categories"`
-	}{Scope: selection.Scope, Age: selection.Age, Categories: selection.Categories})
+		Scope          Scope              `json:"scope"`
+		Age            Age                `json:"age"`
+		Categories     []ResolvedCategory `json:"categories"`
+		RuleSetVersion int                `json:"rule_set_version"`
+	}{
+		Scope: selection.Scope, Age: selection.Age,
+		Categories: selection.Categories, RuleSetVersion: selection.RuleSetVersion,
+	})
 	sum := sha256.Sum256(payload)
 	return hex.EncodeToString(sum[:])
+}
+
+func isCurrentToolPayloadRuleSet(version int) bool {
+	return models.NormalizeToolPayloadRuleSet(version) == models.CurrentToolPayloadRuleSet
 }
 
 // AllCategoryCapabilities returns the canonical category catalogue with every
@@ -311,6 +327,7 @@ type ApprovedPage struct {
 	Generation      uint64          `json:"generation"`
 	Now             time.Time       `json:"now,omitempty"`
 	RunID           string          `json:"run_id,omitempty"`
+	RuleSetVersion  int             `json:"rule_set_version,omitempty"`
 	Items           []CandidateItem `json:"items"`
 }
 
@@ -337,6 +354,8 @@ type BackupResult struct {
 	SizeBytes   int64      `json:"size_bytes,omitempty"`
 	CompletedAt *time.Time `json:"completed_at,omitempty"`
 	Error       string     `json:"error,omitempty"`
+	// UnavailableTurns counts old diffs already missing when the backup ran.
+	UnavailableTurns int `json:"unavailable_turns,omitempty"`
 }
 
 // ShrinkResult records optional database file reclamation independently of
@@ -387,7 +406,8 @@ type RunMeasurements struct {
 }
 
 // ScheduleState persists the cleanup schedule plus any preserved legacy
-// approvals awaiting explicit replacement.
+// approvals awaiting explicit replacement. RuleSetVersion records the tool
+// payload removal rule set approved by a saved schedule.
 type ScheduleState struct {
 	Revision         int64               `json:"revision"`
 	Enabled          bool                `json:"enabled"`
@@ -403,6 +423,7 @@ type ScheduleState struct {
 	DisabledReason   string              `json:"disabled_reason,omitempty"`
 	Rules            []ScheduleRule      `json:"rules,omitempty"`
 	Replaced         bool                `json:"replaced,omitempty"`
+	RuleSetVersion   int                 `json:"rule_set_version,omitempty"`
 }
 
 type ScheduleRule struct {
@@ -421,6 +442,7 @@ type ScheduleRule struct {
 	NextDueAt        *time.Time         `json:"next_due_at,omitempty"`
 	LastDueAt        *time.Time         `json:"last_due_at,omitempty"`
 	LastOutcome      string             `json:"last_outcome,omitempty"`
+	RuleSetVersion   int                `json:"rule_set_version,omitempty"`
 }
 
 type CategorySchedule struct {

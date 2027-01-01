@@ -11,6 +11,7 @@ func (v UsageOwnershipGenerationBeginRequestV1) toProto() *pluginv1.BeginUsageOw
 		SchemaVersion: UsageOwnershipSchemaVersionV1, RequestId: requestID.String(), WorkspaceId: v.WorkspaceID,
 		TargetSnapshotId: v.TargetSnapshotID, TargetSnapshotUpperBound: v.TargetSnapshotUpperBound,
 		ReconstructLegacyObservations: v.ReconstructLegacyObservations,
+		DeltaGeneration:               v.DeltaGeneration,
 	}
 }
 
@@ -21,6 +22,7 @@ func usageOwnershipGenerationBeginRequestV1FromProto(v *pluginv1.BeginUsageOwner
 	return UsageOwnershipGenerationBeginRequestV1{
 		RequestID: v.GetRequestId(), WorkspaceID: v.GetWorkspaceId(), TargetSnapshotID: v.GetTargetSnapshotId(),
 		TargetSnapshotUpperBound: v.GetTargetSnapshotUpperBound(), ReconstructLegacyObservations: v.GetReconstructLegacyObservations(),
+		DeltaGeneration: v.GetDeltaGeneration(),
 	}
 }
 
@@ -201,6 +203,7 @@ func (v UsageOwnershipClaimV1) toProto() *pluginv1.UsageOwnershipClaimV1 {
 		KeyDigest: cloneUsageOwnershipBytes(v.KeyDigest), ModelGroup: v.ModelGroup, RawModelId: v.RawModelID,
 		ModelProvider: v.ModelProvider, Client: v.Client, SourceDay: v.SourceDay, Undated: v.Undated,
 		Tokens: tokens, Cost: cost, ServiceTier: v.ServiceTier, SourceTimezone: v.SourceTimezone,
+		FirstOccurrenceAt: v.FirstOccurrenceAt, LastOccurrenceAt: v.LastOccurrenceAt,
 	}
 }
 
@@ -213,6 +216,7 @@ func usageOwnershipClaimV1FromProto(v *pluginv1.UsageOwnershipClaimV1) UsageOwne
 		KeyDigest: cloneUsageOwnershipBytes(v.GetKeyDigest()), ModelGroup: v.GetModelGroup(), RawModelID: v.GetRawModelId(),
 		ModelProvider: v.GetModelProvider(), Client: v.GetClient(), SourceDay: v.SourceDay, Undated: v.GetUndated(),
 		Tokens: usageTokenAmountsV1FromProto(v.GetTokens()), Cost: usageOwnershipCostV1FromProto(v.GetCost()), ServiceTier: v.ServiceTier, SourceTimezone: v.GetSourceTimezone(),
+		FirstOccurrenceAt: v.FirstOccurrenceAt, LastOccurrenceAt: v.LastOccurrenceAt,
 	}
 }
 
@@ -332,4 +336,41 @@ func cloneUsageOwnershipBytes(value []byte) []byte {
 		return nil
 	}
 	return append([]byte(nil), value...)
+}
+
+func (v UsageOwnershipCapabilitiesV1) toProto() *pluginv1.GetUsageOwnershipCapabilitiesV1Response {
+	return &pluginv1.GetUsageOwnershipCapabilitiesV1Response{
+		SupportedSchemaVersion: UsageOwnershipSchemaVersionV1,
+		DeltaGenerations:       v.DeltaGenerations, ClaimOccurrenceTimes: v.ClaimOccurrenceTimes,
+	}
+}
+
+func usageOwnershipCapabilitiesV1FromProto(v *pluginv1.GetUsageOwnershipCapabilitiesV1Response) UsageOwnershipCapabilitiesV1 {
+	if v == nil {
+		return UsageOwnershipCapabilitiesV1{}
+	}
+	return UsageOwnershipCapabilitiesV1{DeltaGenerations: v.GetDeltaGenerations(), ClaimOccurrenceTimes: v.GetClaimOccurrenceTimes()}
+}
+
+func (v *UsageAgentReportedUsageV1) toProto() *pluginv1.UsageAgentReportedUsageV1 {
+	if v == nil {
+		return nil
+	}
+	var tokens *pluginv1.UsageTokenAmountsV1
+	if v.Tokens != nil {
+		tokens = v.Tokens.toProto()
+	}
+	return &pluginv1.UsageAgentReportedUsageV1{
+		Reported: v.Reported, Tokens: tokens, CostSubcents: v.CostSubcents, Currency: v.Currency,
+	}
+}
+
+func usageAgentReportedUsageV1FromProto(v *pluginv1.UsageAgentReportedUsageV1) *UsageAgentReportedUsageV1 {
+	if v == nil {
+		return nil
+	}
+	return &UsageAgentReportedUsageV1{
+		Reported: v.GetReported(), Tokens: usageTokenAmountsV1FromProto(v.GetTokens()),
+		CostSubcents: v.GetCostSubcents(), Currency: v.GetCurrency(),
+	}
 }

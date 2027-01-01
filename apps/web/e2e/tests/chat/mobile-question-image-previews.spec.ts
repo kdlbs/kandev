@@ -47,11 +47,20 @@ test("phone inspection preserves the question draft and all answer controls", as
       caption: "The same clarification card scrolled to its choices and text answer",
     });
   }
-  await inspectAndAnswerImages(testPage, session, true, () =>
-    prCapture.screenshot("phone-question-image-viewer", {
-      caption: "Image inspection preserves the answer draft",
-    }),
-  );
+  await inspectAndAnswerImages(testPage, session, true, {
+    viewer: () =>
+      prCapture.screenshot("phone-question-image-viewer", {
+        caption: "Image inspection preserves the answer draft.",
+      }),
+    actualSize: () =>
+      prCapture.screenshot("phone-question-actual-size", {
+        caption: "Actual-size inspection keeps the clarification draft available.",
+      }),
+    missingImage: () =>
+      prCapture.screenshot("phone-question-image-failure", {
+        caption: "A missing image leaves the phone question answerable.",
+      }),
+  });
 });
 
 test("phone collapse releases previews and preserves the answer draft", async ({

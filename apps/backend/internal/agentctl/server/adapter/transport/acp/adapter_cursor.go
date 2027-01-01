@@ -2,6 +2,7 @@ package acp
 
 import (
 	"encoding/json"
+	"maps"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
@@ -106,4 +107,79 @@ func (a *Adapter) clearCursorTaskMetaLocked(sessionID string) {
 		return
 	}
 	delete(a.cursorTaskMetaBySession, sessionID)
+}
+
+// handleCursorTodos folds a `cursor/update_todos` report into the active
+// session's list and emits the complete list as a plan event.
+func (a *Adapter) handleCursorTodos(params json.RawMessage) {
+	var report map[string]any
+	if err := json.Unmarshal(params, &report); err != nil {
+		a.logger.Debug("ignoring malformed cursor todo report")
+		return
+	}
+	todos, todosOK := parseCursorTodos(report)
+	merge, mergeOK := parseCursorTodoMerge(report)
+	if !todosOK || !mergeOK {
+		a.logger.Debug("ignoring malformed cursor todo report")
+		return
+	}
+	if merge && len(todos) == 0 {
+		return
+	}
+
+	a.cursorTodosMu.Lock()
+	defer a.cursorTodosMu.Unlock()
+
+	a.mu.Lock()
+	sessionID := a.sessionID
+	// A report that arrives while a session is loading has no settled owner.
+	if sessionID == "" || a.isLoadingSession {
+		a.mu.Unlock()
+		return
+	}
+	if merge {
+		todos = mergeCursorTodos(a.cursorTodosBySession[sessionID], todos)
+	}
+	a.storeCursorTodosLocked(sessionID, todos)
+	a.mu.Unlock()
+
+	a.sendUpdate(AgentEvent{
+		Type:        streams.EventTypePlan,
+		SessionID:   sessionID,
+		PlanEntries: cursorTodoPlanEntries(todos),
+	})
+}
+
+// captureReplayCursorTodosLocked rebuilds the list from a replayed todo tool
+// call. Replay omits the merge flag, so every call is treated as partial.
+func (a *Adapter) captureReplayCursorTodosLocked(sessionID string, rawInput any) {
+	input, ok := rawInput.(map[string]any)
+	if !ok || stringFromAnyMap(input, "_toolName") != cursorTodosToolName {
+		return
+	}
+	todos, ok := parseCursorTodos(input)
+	if !ok || len(todos) == 0 {
+		return
+	}
+	a.storeCursorTodosLocked(sessionID, mergeCursorTodos(a.cursorTodosBySession[sessionID], todos))
+}
+
+// snapshotCursorTodos returns a function that puts the current lists back, for a
+// session restore that fails and leaves the previous binding in place.
+func (a *Adapter) snapshotCursorTodos() func() {
+	a.mu.RLock()
+	saved := maps.Clone(a.cursorTodosBySession)
+	a.mu.RUnlock()
+	return func() {
+		a.mu.Lock()
+		a.cursorTodosBySession = saved
+		a.mu.Unlock()
+	}
+}
+
+func (a *Adapter) storeCursorTodosLocked(sessionID string, todos []cursorTodo) {
+	if a.cursorTodosBySession == nil {
+		a.cursorTodosBySession = make(map[string][]cursorTodo)
+	}
+	a.cursorTodosBySession[sessionID] = todos
 }

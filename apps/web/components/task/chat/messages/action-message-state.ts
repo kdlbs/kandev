@@ -1,5 +1,6 @@
 import { useAppStore } from "@/components/state-provider";
 import type { Message } from "@/lib/types/http";
+import { timelineMessages } from "@/lib/state/slices/session/timeline";
 import { hasAgentActivityAfterNotice } from "@/lib/state/slices/session/running-notice-activity";
 import {
   hasFailedAgentBootAfter,
@@ -32,12 +33,14 @@ export function useAgentBootOutcomeAfterMessage(
     isSelectionFailureRecoveryMetadata(metadata) ||
     isSelectionFailureRecoveryMetadata(sessionMetadata?.last_agent_error);
   const messages = useAppStore((state) =>
-    enabled && comment.session_id ? state.messages.bySession[comment.session_id] : undefined,
+    enabled && comment.session_id
+      ? timelineMessages(state.messages, comment.session_id)
+      : undefined,
   );
   const agentRebooted = useAppStore((state) =>
     enabled && comment.session_id
       ? hasSuccessfulAgentBootAfter(
-          state.messages.bySession[comment.session_id],
+          timelineMessages(state.messages, comment.session_id),
           comment.created_at,
           errorStamp,
           requireExactStamp,
@@ -47,7 +50,10 @@ export function useAgentBootOutcomeAfterMessage(
   );
   const agentBootFailed = useAppStore((state) =>
     enabled && comment.session_id && !requireExactStamp
-      ? hasFailedAgentBootAfter(state.messages.bySession[comment.session_id], comment.created_at)
+      ? hasFailedAgentBootAfter(
+          timelineMessages(state.messages, comment.session_id),
+          comment.created_at,
+        )
       : false,
   );
   const recoveryResolved =
@@ -83,7 +89,7 @@ export function useActionMessageSession(sessionId: Message["session_id"]) {
 export function useRunningNoticeResolved(comment: Message, enabled: boolean): boolean {
   return useAppStore((state) =>
     enabled && comment.session_id
-      ? hasAgentActivityAfterNotice(state.messages.bySession[comment.session_id], comment)
+      ? hasAgentActivityAfterNotice(timelineMessages(state.messages, comment.session_id), comment)
       : false,
   );
 }

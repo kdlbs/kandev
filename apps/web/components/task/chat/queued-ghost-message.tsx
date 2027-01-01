@@ -21,13 +21,12 @@ import { toast } from "@/lib/toast/sonner";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { QueueEntryNotFoundError } from "@/lib/api/domains/queue-api";
-import { stripSystemTags } from "@/lib/utils/system-tags";
+import { stripSystemTags, stripVoiceRequest } from "@/lib/utils/system-tags";
 import { SenderTaskBadge } from "@/components/task/chat/messages/sender-task-badge";
 import type { SenderTaskInfo } from "@/hooks/domains/session/use-sender-task-badge-model";
 import {
   WorkflowStepMessageBadge,
-  workflowMessageInfoFromMetadata,
-  type WorkflowStepMessageInfo,
+  workflowMessageInfoFromQueue,
 } from "@/components/task/chat/messages/workflow-step-message-badge";
 import { rehypePlugins, remarkPlugins } from "@/components/shared/markdown-components";
 import type { QueuedMessage } from "@/lib/state/slices/session/types";
@@ -49,6 +48,7 @@ import {
   useQueuedGhostLeaseLoss,
   useQueuedGhostStartEdit,
 } from "@/hooks/use-queue-edit-protection";
+import "./queued-ghost-row.css";
 
 /** Imperative handle for the ghost row, used by chat input "edit last queued" affordance. */
 export type QueuedGhostMessageHandle = {
@@ -58,11 +58,7 @@ export type QueuedGhostMessageHandle = {
 type SenderKind = "user" | "agent" | "workflow" | "system";
 
 export function isWorkflowQueuedMessage(entry: QueuedMessage): boolean {
-  return (
-    entry.queued_by === "workflow" ||
-    entry.queued_by === "workflow-auto-start" ||
-    workflowMessageInfoFromMetadata(entry.metadata) !== null
-  );
+  return workflowMessageInfoFromQueue(entry) !== null;
 }
 
 function senderKindOf(entry: QueuedMessage): SenderKind {
@@ -178,12 +174,6 @@ function getSenderTaskInfo(entry: QueuedMessage): SenderTaskInfo | null {
   };
 }
 
-function getWorkflowMessageInfo(entry: QueuedMessage): WorkflowStepMessageInfo | null {
-  const info = workflowMessageInfoFromMetadata(entry.metadata);
-  if (info) return info;
-  return entry.queued_by === "workflow" || entry.queued_by === "workflow-auto-start" ? {} : null;
-}
-
 type DisplayViewProps = {
   entry: QueuedMessage;
   entityReferences: readonly EntityReference[];
@@ -216,12 +206,12 @@ function DisplayView({
   sendNowDisabled,
 }: DisplayViewProps) {
   const { t } = useTranslation();
-  const visible = stripSystemTags(entry.content);
+  const visible = stripVoiceRequest(stripSystemTags(entry.content), entry.metadata?.source);
   const attachments = (entry.attachments ?? []) as QueuedAttachment[];
   const senderTask = getSenderTaskInfo(entry);
-  const workflowMessage = getWorkflowMessageInfo(entry);
+  const workflowMessage = workflowMessageInfoFromQueue(entry);
   const [expanded, setExpanded] = useState(false);
-  const { previewRef, disclosureButtonRef, canExpand } = useQueuedMessageOverflow(
+  const { rowRef, previewRef, disclosureButtonRef, canExpand } = useQueuedMessageOverflow(
     visible,
     expanded,
     setExpanded,
@@ -231,11 +221,16 @@ function DisplayView({
     [entityReferences],
   );
   return (
-    <div className="group flex items-center gap-2 py-1.5" data-testid="queue-entry">
+    <div
+      ref={rowRef}
+      data-expanded={expanded}
+      className="queued-row group flex items-center gap-2 py-1.5"
+      data-testid="queue-entry"
+    >
       {/* Position label + sender icon are non-interactive; relative keeps them
        * painted above the coarse-pointer touch target, and pointer-events-none
        * lets touches reach the handle behind them. */}
-      <span className="relative flex items-center gap-1.5 text-muted-foreground pointer-events-none">
+      <span className="queued-row-line relative flex items-center gap-1.5 text-muted-foreground pointer-events-none">
         <span
           aria-label={t("task:position", { positionLabel })}
           className="font-mono text-[10px] tabular-nums"
@@ -244,7 +239,7 @@ function DisplayView({
         </span>
         {!senderTask && !workflowMessage && <SenderIcon entry={entry} />}
       </span>
-      <div className="flex-1 min-w-0 space-y-1">
+      <div className="queued-row-content flex-1 min-w-0 space-y-1">
         {workflowMessage && <WorkflowStepMessageBadge workflow={workflowMessage} size="xs" />}
         {senderTask && (
           <SenderTaskBadge sender={senderTask} destinationTaskId={entry.task_id} size="xs" />
@@ -257,9 +252,8 @@ function DisplayView({
             previewTestId="queue-entry-text"
             previewDataExpanded={expanded}
             previewClassName={cn(
-              "markdown-body max-w-none text-sm text-foreground/80 break-words overflow-hidden",
-              "[&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
-              expanded ? "max-h-[40rem]" : "max-h-[2.75rem]",
+              "queued-row-text markdown-body max-w-none text-sm text-foreground/80 break-words overflow-hidden",
+              "max-h-[2.75rem] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
             )}
             renderContent={(preview) => (
               <ReactMarkdown
@@ -327,7 +321,7 @@ function QueueGrabHandle({
       {...dragProps}
       aria-roledescription={t("chat:sortable")}
       className={cn(
-        "absolute top-1/2 z-10 -translate-y-1/2 touch-none rounded-md",
+        "queued-row-handle absolute top-1/2 z-10 -translate-y-1/2 touch-none rounded-md",
         "flex items-center justify-center",
         "left-1 h-3 w-3",
         "text-muted-foreground/70 hover:text-muted-foreground",
@@ -385,7 +379,7 @@ function SortableRowShell({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        "group relative rounded-md border border-border/60 bg-background/40 pr-2 text-sm",
+        "queued-row-shell group relative rounded-md border border-border/60 bg-background/40 pr-2 text-sm",
         "hover:border-border transition-colors",
         showHandle ? "pl-5 [@media(pointer:coarse)]:pl-11" : "pl-2",
         isDragging && "z-10 opacity-40",
@@ -488,6 +482,7 @@ function useQueuedGhostEditEscapeGuard(
   useClarificationEscapeGuard(editing ? editEscapeGuard : null);
 }
 type QueuedGhostSaveArgs = {
+  suffix: string;
   value: string;
   entryContent: string;
   entityReferences: readonly EntityReference[];
@@ -501,6 +496,7 @@ type QueuedGhostSaveArgs = {
 };
 
 function useQueuedGhostSave({
+  suffix,
   value,
   entryContent,
   entityReferences,
@@ -525,9 +521,9 @@ function useQueuedGhostSave({
     try {
       const updatedReferences = survivingEntityReferences(trimmed, entityReferences);
       if (attachments === undefined) {
-        await onSave(trimmed, updatedReferences);
+        await onSave(trimmed + suffix, updatedReferences);
       } else {
-        await onSave(trimmed, updatedReferences, attachments);
+        await onSave(trimmed + suffix, updatedReferences, attachments);
       }
       setEditing(false);
       await onEditComplete?.(editToken, true);
@@ -545,6 +541,7 @@ function useQueuedGhostSave({
     }
   }, [
     value,
+    suffix,
     entryContent,
     onSave,
     onEditComplete,
@@ -612,13 +609,14 @@ export const QueuedGhostMessage = forwardRef<QueuedGhostMessageHandle, QueuedGho
   ) {
     const { t } = useTranslation();
     const [editing, setEditing] = useState(false);
-    const [value, setValue] = useState(entry.content);
+    const editable = stripVoiceRequest(entry.content, entry.metadata?.source);
+    const [value, setValue] = useState(editable);
     const [saving, setSaving] = useState(false);
     const editTokenRef = useRef<string | undefined>(undefined);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const { entityReferences, effectiveCanMerge } = useQueuedGhostMetadata(entry, canMerge);
     useFocusQueuedEdit(editing, textareaRef);
-    useQueuedGhostLeaseLoss(editing, editLeaseActive, entry.content, setValue, setEditing);
+    useQueuedGhostLeaseLoss(editing, editLeaseActive, editable, setValue, setEditing);
     const startEdit = useQueuedGhostStartEdit({
       canEdit,
       editing,
@@ -626,21 +624,22 @@ export const QueuedGhostMessage = forwardRef<QueuedGhostMessageHandle, QueuedGho
       onEditStart,
       onStart: (editToken) => {
         editTokenRef.current = editToken;
-        setValue(entry.content);
+        setValue(editable);
         setEditing(true);
       },
     });
     useImperativeHandle(ref, () => ({ startEdit }), [startEdit]);
     const handleCancel = useQueuedGhostCancel({
-      entryContent: entry.content,
+      entryContent: editable,
       onEditComplete,
       editTokenRef,
       setValue,
       setEditing,
     });
     const handleSave = useQueuedGhostSave({
+      suffix: entry.content.slice(editable.length),
       value,
-      entryContent: entry.content,
+      entryContent: editable,
       entityReferences,
       attachments: entry.attachments,
       onSave,

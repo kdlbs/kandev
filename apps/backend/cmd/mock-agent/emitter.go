@@ -373,24 +373,26 @@ type subagentResult struct {
 	durationMs   int64
 	totalTokens  int64
 	toolUseCount int
+	report       string
 }
 
 // subagentClaudeMetaWithResponse embeds a `toolResponse` block mirroring the
 // real claude-agent-acp completion frame so the kandev adapter's
 // EnrichSubagentResult populates every metric the UI renders.
 func subagentClaudeMetaWithResponse(r subagentResult) any {
+	response := map[string]any{
+		"agentId":           r.agentID,
+		"agentType":         r.subagentType,
+		subagentKeyStatus:   subagentStatusCompleted,
+		"totalDurationMs":   r.durationMs,
+		"totalTokens":       r.totalTokens,
+		"totalToolUseCount": r.toolUseCount,
+	}
+	if r.report != "" {
+		response["content"] = []any{map[string]any{"type": "text", "text": r.report}}
+	}
 	return map[string]any{
-		"claudeCode": map[string]any{
-			"toolName": "Agent",
-			"toolResponse": map[string]any{
-				"agentId":           r.agentID,
-				"agentType":         r.subagentType,
-				subagentKeyStatus:   subagentStatusCompleted,
-				"totalDurationMs":   r.durationMs,
-				"totalTokens":       r.totalTokens,
-				"totalToolUseCount": r.toolUseCount,
-			},
-		},
+		"claudeCode": map[string]any{"toolName": "Agent", "toolResponse": response},
 	}
 }
 
@@ -512,6 +514,9 @@ func (e *emitter) completeDetachedWork() {
 // completeSubagentTool emits the terminal subagent tool_call_update with the
 // result text and the `toolResponse` metadata block.
 func (e *emitter) completeSubagentTool(id acp.ToolCallId, resultText string, r subagentResult) {
+	if r.report == "" {
+		r.report = resultText
+	}
 	withUpdateMeta := func(meta any) acp.ToolCallUpdateOpt {
 		return func(tu *acp.SessionToolCallUpdate) { tu.Meta = toMetaMap(meta) }
 	}
@@ -530,6 +535,19 @@ func (e *emitter) completeSubagentTool(id acp.ToolCallId, resultText string, r s
 // adapter nests it under the parent Task card.
 func subagentChildMeta(parentToolUseID acp.ToolCallId) any {
 	return map[string]any{"claudeCode": map[string]any{"parentToolUseId": string(parentToolUseID)}}
+}
+
+// childText emits one complete text message attributed to a parent subagent.
+func (e *emitter) childText(parent acp.ToolCallId, msg string) {
+	messageID := acp.MessageId(uuid.NewString())
+	_ = e.conn.SessionUpdate(e.ctx, acp.SessionNotification{
+		SessionId: e.sid,
+		Update: acp.SessionUpdate{AgentMessageChunk: &acp.SessionUpdateAgentMessageChunk{
+			Content:   acp.TextBlock(msg),
+			MessageId: &messageID,
+			Meta:      toMetaMap(subagentChildMeta(parent)),
+		}},
+	})
 }
 
 // startChildTool emits a tool_call attributed to a parent subagent (Task).

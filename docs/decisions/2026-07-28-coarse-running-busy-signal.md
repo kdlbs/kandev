@@ -1,6 +1,6 @@
 # ADR-2026-07-28-coarse-running-busy-signal: Default to Coarse Running Prompt Admission
 
-**Status:** accepted
+**Status:** accepted (amended 2026-12-29)
 **Date:** 2026-07-28
 **Area:** backend, frontend, protocol
 
@@ -72,3 +72,12 @@ authoritative.
   Claude-scoped experiment gives the original contributor a controlled way to
   reproduce and improve all supported background modes without changing the
   release default.
+
+
+## Amendment (2026-12-29)
+
+The temporary Claude foreground-handoff exception is withdrawn. Adapter
+attestations and background work remain accounting evidence only; every RUNNING
+session rejects direct prompt admission and exposes generating activity. The
+composer queues input and detached work remains inspectable. See
+`2026-12-29-permanent-installation-controls.md` and the runtime control rollout.

@@ -9,6 +9,7 @@ import {
   clarificationTurnIdForSession,
   findPendingClarification,
   findPendingClarificationGroup,
+  hasPendingPermissionRequest,
   hasPendingClarification,
   newestDurableTurnId,
 } from "./pending-clarification";
@@ -525,5 +526,53 @@ describe("newestDurableTurnId ordering", () => {
         },
       ]),
     ).toBe("turn-a");
+  });
+});
+
+describe("hasPendingPermissionRequest presentation scope", () => {
+  it("does not raise input attention for an automatic pending row", () => {
+    expect(
+      hasPendingPermissionRequest([
+        message({
+          type: "permission_request",
+          metadata: { status: "pending", permission_presentation: "automatic" },
+        }),
+      ]),
+    ).toBe(false);
+  });
+
+  it("does not raise input attention for an unavailable row", () => {
+    expect(
+      hasPendingPermissionRequest([
+        message({
+          type: "permission_request",
+          metadata: { status: "pending", permission_presentation: "unavailable" },
+        }),
+      ]),
+    ).toBe(false);
+  });
+
+  it("keeps an explicitly interactive row actionable", () => {
+    expect(
+      hasPendingPermissionRequest([
+        message({
+          type: "permission_request",
+          metadata: { status: "pending", permission_presentation: "interactive" },
+        }),
+      ]),
+    ).toBe(true);
+  });
+
+  it("does not resurrect an older manual row behind a newer automatic row", () => {
+    expect(
+      hasPendingPermissionRequest([
+        message({ id: "manual", type: "permission_request", metadata: { status: "pending" } }),
+        message({
+          id: "automatic",
+          type: "permission_request",
+          metadata: { status: "pending", permission_presentation: "automatic" },
+        }),
+      ]),
+    ).toBe(false);
   });
 });

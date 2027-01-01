@@ -187,7 +187,9 @@ function register(mobile: boolean) {
       await waitForLLMProxyCatalogAdapter(page, "codex-acp");
       await interceptLLMProxyCatalog(page, { agentId: "codex-acp", qualified: true });
       await page.goto(`/settings/executors/${setup.profileId}`);
-      await page.getByRole("button", { name: /Mock Codex/ }).click();
+      await clickOrTap(page, mobile, page.getByRole("tab", { name: "Credentials" }));
+      await clickOrTap(page, mobile, page.getByTestId("profile-add-agent"));
+      await clickOrTap(page, mobile, page.getByRole("option", { name: /Mock Codex/ }));
       await clickOrTap(page, mobile, page.getByRole("button", { name: "Configure LLM proxy" }));
       const editor = page.getByTestId("llm-proxy-binding-editor");
       await expect(editor).toBeVisible();
@@ -229,7 +231,8 @@ function register(mobile: boolean) {
       );
       expect(revoke.ok(), await revoke.text()).toBe(true);
       await page.reload();
-      await page.getByRole("button", { name: /Mock Codex/ }).click();
+      await clickOrTap(page, mobile, page.getByRole("tab", { name: "Credentials" }));
+      await clickOrTap(page, mobile, page.getByRole("button", { name: /Mock Codex/ }));
       await expect(page.getByTestId("llm-proxy-row-codex-acp")).toContainText(
         /reference is unavailable/i,
       );

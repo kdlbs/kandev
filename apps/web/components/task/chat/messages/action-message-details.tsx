@@ -42,6 +42,7 @@ export type ActionMeta = {
     provider_id?: string;
     error_kind?: string;
     rpc_code?: number;
+    message?: string;
   };
   attempt?: number;
   max_attempts?: number;
@@ -120,7 +121,7 @@ export function ActionMessageDetails({
   );
 }
 
-function providerErrorDetails(
+export function providerErrorDetails(
   providerError: ActionMeta["provider_error"],
   translate: ReturnType<typeof useTranslation>["t"],
 ): SessionErrorDetailsField[] {

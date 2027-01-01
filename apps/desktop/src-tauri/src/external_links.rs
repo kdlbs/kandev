@@ -73,7 +73,7 @@ fn validate_web_url(parsed: Url) -> Result<Url, ExternalLinkError> {
 }
 
 #[cfg(feature = "desktop-runtime")]
-pub fn open_validated_external_url(_app: &tauri::AppHandle, input: &str) -> Result<(), String> {
+pub fn open_validated_external_url(input: &str) -> Result<(), String> {
     let url = validate_external_url(input).map_err(|error| error.to_string())?;
 
     #[cfg(target_os = "macos")]
@@ -85,10 +85,7 @@ pub fn open_validated_external_url(_app: &tauri::AppHandle, input: &str) -> Resu
 
     #[cfg(not(target_os = "macos"))]
     {
-        use tauri_plugin_opener::OpenerExt;
-
-        _app.opener()
-            .open_url(url.as_str(), None::<&str>)
+        open::that_detached(url.as_str())
             .map_err(|error| format!("failed to open external URL: {error}"))
     }
 }
@@ -108,13 +105,12 @@ fn build_macos_open_command(url: &Url) -> Command {
 #[cfg(feature = "desktop-runtime")]
 #[tauri::command]
 pub fn open_external_url(
-    app: tauri::AppHandle,
     backend: tauri::State<'_, crate::backend::BackendState>,
     webview: tauri::WebviewWindow,
     url: String,
 ) -> Result<(), String> {
     backend.require_owned_origin(&webview)?;
-    open_validated_external_url(&app, &url)
+    open_validated_external_url(&url)
 }
 
 #[cfg(test)]

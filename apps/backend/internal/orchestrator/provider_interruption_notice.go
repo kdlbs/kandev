@@ -20,8 +20,11 @@ func (s *Service) updateContinuationPhase(ctx context.Context, taskID, sessionID
 	data := watcher.AgentEventData{TaskID: taskID, SessionID: sessionID, RecoveryMode: recoveryModeContinue, RecoveryPhase: phase}
 	data.ProviderError = &streams.ProviderError{ProviderID: entry.providerID, ModelID: entry.modelID}
 	code := routingerr.CodeAgentTransportLost
-	if entry.continuationPolicy == continuationPolicyCapacityLive {
+	switch entry.continuationPolicy {
+	case continuationPolicyCapacityLive:
 		code = routingerr.CodeModelCapacity
+	case continuationPolicyAgentStoreLive:
+		code = routingerr.CodeAgentStorageUnavailable
 	}
 	s.createTransientRetryStatusMessageLocked(state, ctx, data, &routingerr.Error{Code: code}, entry.attempt, 0, time.Now().UTC())
 }

@@ -620,7 +620,7 @@ func activePreparationMarker(session *models.TaskSession) bool {
 		return false
 	}
 	marker := preparationMarkerFromValue(session.Metadata["prepare_attempt"])
-	if marker.PreparationID == "" || marker.PreparationStartedAt == "" {
+	if marker.Finished || marker.PreparationID == "" || marker.PreparationStartedAt == "" {
 		return false
 	}
 	if _, err := time.Parse(time.RFC3339Nano, marker.PreparationStartedAt); err != nil {
@@ -634,7 +634,7 @@ func activePreparationMarker(session *models.TaskSession) bool {
 	if completed.PreparationID == "" || completed.PreparationStartedAt == "" {
 		return false
 	}
-	return marker != completed && !preparationAttemptIsOlder(
+	return marker.PreparationID != completed.PreparationID && !preparationAttemptIsOlder(
 		marker.PreparationStartedAt,
 		marker.PreparationID,
 		completed.PreparationStartedAt,

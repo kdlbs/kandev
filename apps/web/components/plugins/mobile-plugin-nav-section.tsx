@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AppSidebarWorkspaceActions } from "@/components/app-sidebar/app-sidebar-workspace-actions";
 import { MainTopBarPluginActions } from "@/components/kanban/main-top-bar-plugin-actions";
@@ -10,6 +10,7 @@ import { NO_WORKSPACE_CONTEXT } from "@/lib/navigation/surface-policy";
 import { usePluginRegistry } from "@/lib/plugins/registry";
 import type { TaskListingPage } from "@/lib/task-listing/view-navigation";
 import { cn } from "@/lib/utils";
+import { PluginActionRowsContext } from "./plugin-action-surface";
 import { PluginSlotPresence } from "./plugin-slot-presence";
 
 export type MobilePluginWorkspaceContext = {
@@ -28,6 +29,16 @@ type MobilePluginNavSectionProps = {
   /** Phone app navigation groups workspace slots with page contributions. */
   workspaceContext?: MobilePluginWorkspaceContext;
 };
+
+/**
+ * A plugin panel opens under its trigger and may size itself from the trigger's
+ * position. Scroll a low trigger up before the plugin's own handler measures it.
+ */
+function revealPluginTrigger(event: MouseEvent<HTMLDivElement>) {
+  const trigger = (event.target as Element).closest('button[aria-expanded="false"]');
+  if (!trigger || trigger.getBoundingClientRect().bottom <= window.innerHeight / 2) return;
+  trigger.scrollIntoView({ block: "start" });
+}
 
 /**
  * Mobile counterpart to the desktop sidebar's `<PluginNavItems/>`: the
@@ -75,21 +86,26 @@ export function MobilePluginNavSection({
     >
       <h3 className="text-sm font-medium">{t("common:plugins")}</h3>
       {(hasWorkspaceActions || actions) && (
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {hasWorkspaceActions && workspaceContext && (
-            <WorkspacePluginControls
-              context={workspaceContext}
-              hasMainActions={hasMainActions}
-              hasSidebarActions={hasSidebarActions}
-              excludePluginIds={taskPluginIds}
-            />
-          )}
-          {actions && (
-            <PluginSlotPresence name="chat-top-bar" onChange={setRenderedTaskPluginIds}>
-              {actions}
-            </PluginSlotPresence>
-          )}
-        </div>
+        <PluginActionRowsContext.Provider value>
+          <div
+            className="flex min-w-0 flex-col items-stretch gap-2 [&_[data-slot=button][aria-expanded]]:justify-start [&_[data-slot=button][aria-expanded]]:gap-3 [&_[data-slot=button][aria-expanded]]:px-3"
+            onClickCapture={revealPluginTrigger}
+          >
+            {hasWorkspaceActions && workspaceContext && (
+              <WorkspacePluginControls
+                context={workspaceContext}
+                hasMainActions={hasMainActions}
+                hasSidebarActions={hasSidebarActions}
+                excludePluginIds={taskPluginIds}
+              />
+            )}
+            {actions && (
+              <PluginSlotPresence name="chat-top-bar" onChange={setRenderedTaskPluginIds}>
+                {actions}
+              </PluginSlotPresence>
+            )}
+          </div>
+        </PluginActionRowsContext.Provider>
       )}
       {destinations.length > 0 && (
         <DestinationRows
@@ -114,7 +130,7 @@ function WorkspacePluginControls({
   excludePluginIds: readonly string[];
 }) {
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
+    <div className="flex min-w-0 flex-col items-stretch gap-2">
       {hasMainActions && (
         <MainTopBarPluginActions
           {...context}

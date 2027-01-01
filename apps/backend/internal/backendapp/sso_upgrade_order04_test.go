@@ -315,6 +315,16 @@ func checkOrder04AddedColumnValues(table string, actual ssoTableData, additions 
 			return fmt.Errorf("table %s is missing expected added column %s", table, column)
 		}
 		for rowIndex, row := range actual.Rows {
+			if expectation.Backfill != "" {
+				if row[position] != (ssoCellValue{Kind: "string", Value: expectation.Backfill}) {
+					return fmt.Errorf("table %s row %d added column %s has value %+v, want backfill %q",
+						table, rowIndex, column, row[position], expectation.Backfill)
+				}
+				continue
+			}
+			if expectation.Nullable && !expectation.HasDefault && row[position].Kind == "nil" {
+				continue
+			}
 			if !order04CellMatchesDefault(row[position], expectation.Default) {
 				return fmt.Errorf("table %s row %d added column %s has value %+v, want default %q",
 					table, rowIndex, column, row[position], expectation.Default)
@@ -354,14 +364,37 @@ func compareSSOOrder04Snapshots(
 	if err := compareSSOVersionMarker(current, currentRevision); err != nil {
 		return fmt.Errorf("current marker: %w", err)
 	}
-	if err := compareSSOTableSet(expected.Tables, current.Tables, ssoOrder04AddedTables); err != nil {
+	featureTables, featureColumns, err := ssoCandidateFeatureAdditions(expected, current)
+	if err != nil {
+		return err
+	}
+	environmentTables, err := ssoEnvironmentSetupTableAdditions(expected, current)
+	if err != nil {
+		return err
+	}
+	fullStartupTables, err := ssoCandidateFullStartupTableAdditions(expected, current)
+	if err != nil {
+		return err
+	}
+	featureTables = mergeSSOTableSets(featureTables, environmentTables, fullStartupTables)
+	expected, err = ssoExpectedCandidateTemplateSnapshot(expected, current, expectedRevision, featureTables)
+	if err != nil {
+		return err
+	}
+	if err := compareSSOTableSet(expected.Tables, current.Tables, mergeSSOTableSets(ssoOrder04AddedTables, featureTables)); err != nil {
 		return fmt.Errorf("added table set: %w", err)
 	}
 	for _, marker := range []string{"auth_sso_schema_version", "sso_unit_grant_schema_version"} {
 		if err := validateSSOOrder04Marker(expected, marker, 1); err != nil {
 			return fmt.Errorf("expected %w", err)
 		}
-		if err := validateSSOOrder04Marker(current, marker, 2); err != nil {
+	}
+	authV3 := validateSSOOrder04Marker(current, "auth_sso_schema_version", 3) == nil
+	if err := validateSSOOrder04Marker(current, "sso_unit_grant_schema_version", 2); err != nil {
+		return err
+	}
+	if !authV3 {
+		if err := validateSSOOrder04Marker(current, "auth_sso_schema_version", 2); err != nil {
 			return err
 		}
 	}
@@ -370,14 +403,26 @@ func compareSSOOrder04Snapshots(
 		if !ok {
 			return fmt.Errorf("table %s was removed", name)
 		}
-		additions := ssoOrder04AddedColumns[name]
+		additions := mergeSSOColumnAdditions(ssoOrder04AddedColumns[name], featureColumns[name])
+		if environmentSetupTokenColumnAdded(expectedTable, actual) {
+			additions = mergeSSOColumnAdditions(additions, ssoEnvironmentSetupTokenColumns)
+		}
+		if authV3 {
+			additions = mergeSSOColumnAdditions(additions, ssoOrder05CoverageColumn[name])
+		}
 		if err := compareSSOTableWithAdditionsIgnoringSchemaMarkers(name, expectedTable, actual, additions); err != nil {
 			return err
 		}
 		if err := checkOrder04AddedColumnValues(name, actual, additions); err != nil {
 			return err
 		}
-		if err := compareOrder04IndexSet(name, expectedTable.Indexes, actual.Indexes); err != nil {
+		compareIndexes := func(table string, expected, actual []ssoIndexSchema) error {
+			return compareSSOCandidateIndexSet(table, expected, actual, current.Engine)
+		}
+		if name == "auth_sso_audit_events" {
+			compareIndexes = compareOrder04IndexSet
+		}
+		if err := compareIndexes(name, expectedTable.Indexes, actual.Indexes); err != nil {
 			return err
 		}
 		if err := compareSSOForeignKeySet(name, expectedTable.ForeignKeys, actual.ForeignKeys, nil); err != nil {
@@ -431,6 +476,27 @@ func testSSOOrder04Comparator(t *testing.T) {
 		mutated := ssoOrder04CandidateFixture(control, "candidate")
 		delete(mutated.Tables, "org_deletions")
 		require.ErrorContains(t, compareSSOOrder04Snapshots(control, mutated, ssoUpgradeOrder04ControlRevision, "candidate", nil), "added table set changed")
+	})
+	t.Run("environment setup tables are allowed only as a complete empty set", func(t *testing.T) {
+		mutated := ssoOrder04CandidateFixture(control, "candidate")
+		for _, name := range ssoEnvironmentSetupTableNames {
+			mutated.Tables[name] = ssoTableData{}
+		}
+		require.NoError(t, compareSSOOrder04Snapshots(control, mutated, ssoUpgradeOrder04ControlRevision, "candidate", nil))
+
+		delete(mutated.Tables, ssoEnvironmentSetupTableNames[0])
+		require.ErrorContains(t, compareSSOOrder04Snapshots(control, mutated, ssoUpgradeOrder04ControlRevision, "candidate", nil), "is missing")
+
+		mutated.Tables[ssoEnvironmentSetupTableNames[0]] = ssoTableData{Rows: [][]ssoCellValue{{{Kind: "string", Value: "unexpected"}}}}
+		require.ErrorContains(t, compareSSOOrder04Snapshots(control, mutated, ssoUpgradeOrder04ControlRevision, "candidate", nil), "must be empty")
+	})
+	t.Run("new full-startup table is allowed only when empty", func(t *testing.T) {
+		mutated := ssoOrder04CandidateFixture(control, "candidate")
+		mutated.Tables["github_workspace_connection_versions"] = ssoTableData{}
+		require.NoError(t, compareSSOOrder04Snapshots(control, mutated, ssoUpgradeOrder04ControlRevision, "candidate", nil))
+
+		mutated.Tables["github_workspace_connection_versions"] = ssoTableData{Rows: [][]ssoCellValue{{{Kind: "string", Value: "unexpected"}}}}
+		require.ErrorContains(t, compareSSOOrder04Snapshots(control, mutated, ssoUpgradeOrder04ControlRevision, "candidate", nil), "new full-startup table github_workspace_connection_versions must be empty")
 	})
 	t.Run("unexpected-column", func(t *testing.T) {
 		mutated := ssoOrder04CandidateFixture(control, "candidate")

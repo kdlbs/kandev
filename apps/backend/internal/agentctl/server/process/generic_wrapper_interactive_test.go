@@ -20,11 +20,11 @@ func TestGenericWrapperInteractiveInputAndResize(t *testing.T) {
 		t.Run(map[bool]string{true: "immediate", false: "resize"}[immediate], func(t *testing.T) {
 			dir := t.TempDir()
 			wrapper, child := filepath.Join(dir, "wrapper with spaces"), filepath.Join(dir, "child")
-			receipt, input := filepath.Join(dir, "receipt"), filepath.Join(dir, "input")
+			receipt, input, ready := filepath.Join(dir, "receipt"), filepath.Join(dir, "input"), filepath.Join(dir, "ready")
 			require.NoError(t, os.WriteFile(wrapper, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$RECEIPT\"\nshift\nexec \"$@\"\n"), 0700))
-			require.NoError(t, os.WriteFile(child, []byte("#!/bin/sh\nIFS= read -r line\nprintf '%s' \"$line\" > \"$INPUT\"\n"), 0700))
+			require.NoError(t, os.WriteFile(child, []byte("#!/bin/sh\nprintf ready > \"$READY\"\nIFS= read -r line\nprintf '%s' \"$line\" > \"$INPUT\"\n"), 0700))
 			data, err := json.Marshal(map[string]any{"session_id": "wrapped-session", "command": []string{child, "", "argument with spaces"}, "working_dir": dir,
-				"env": map[string]string{"RECEIPT": receipt, "INPUT": input}, "immediate_start": immediate,
+				"env": map[string]string{"RECEIPT": receipt, "INPUT": input, "READY": ready}, "immediate_start": immediate,
 				"launch_wrapper": map[string]any{"version": 1, "source": "profile", "argv": []string{wrapper, "{{kandev.work_dir}}"}},
 			})
 			require.NoError(t, err)
@@ -37,6 +37,15 @@ func TestGenericWrapperInteractiveInputAndResize(t *testing.T) {
 				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 				defer cancel()
 				_ = runner.Stop(ctx, info.ID)
+			})
+			t.Cleanup(func() {
+				if !t.Failed() {
+					return
+				}
+				for _, path := range []string{receipt, ready, input} {
+					contents, err := os.ReadFile(path)
+					t.Logf("fixture file %s: contents=%q err=%v", path, contents, err)
+				}
 			})
 			require.NoError(t, runner.ResizeByProcessID(info.ID, 90, 30))
 			writer, err := runner.GetPtyWriter(info.ID)

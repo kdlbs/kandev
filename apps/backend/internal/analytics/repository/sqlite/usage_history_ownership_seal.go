@@ -355,6 +355,9 @@ func (r *Repository) validateUsageOwnershipCompleteInventoryTx(ctx context.Conte
 	if manifestRows > int64(pluginsdk.UsageOwnershipMaxManifestPagesV1*pluginsdk.UsageOwnershipMaxSourcesPerPageV1) {
 		return pluginsdk.UsageOwnershipStatusSourceOverflowV1, nil
 	}
+	if generation.DeltaGeneration != 0 {
+		return r.validateUsageOwnershipDeltaInventoryTx(ctx, tx, generation, pages)
+	}
 	status, err = r.validateUsageOwnershipInventoryMembershipTx(ctx, tx, generation)
 	if err != nil || status != pluginsdk.UsageOwnershipStatusAcceptedV1 {
 		return status, err
@@ -392,7 +395,7 @@ func (r *Repository) validateUsageOwnershipInventoryMembershipTx(ctx context.Con
 		if err := tx.GetContext(ctx, &missingPrior, r.db.Rebind(`SELECT COUNT(*) FROM usage_ownership_manifests prior
 			WHERE prior.generation_id = ? AND prior.operation IN ('replace','preserve')
 			AND NOT EXISTS (SELECT 1 FROM usage_ownership_manifests current WHERE current.generation_id = ?
-				AND current.binding_id = prior.binding_id AND current.source_handle = prior.source_handle)`), priorGenerationID, generation.GenerationID); err != nil {
+				AND current.source_handle = prior.source_handle AND prior.binding_id IN `+ownershipBindingLineageSQL("current.binding_id")+`)`), priorGenerationID, generation.GenerationID); err != nil {
 			return "", err
 		}
 	}
@@ -440,6 +443,150 @@ func (r *Repository) validateUsageOwnershipClaimCountsTx(ctx context.Context, tx
 			if chunkCount > 0 && (!minimumChunk.Valid || !maximumChunk.Valid || minimumChunk.Int64 != 0 || maximumChunk.Int64 != chunkCount-1) {
 				return errUsageOwnershipIncomplete
 			}
+		}
+	}
+	return nil
+}
+
+func (r *Repository) validateUsageOwnershipDeltaInventoryTx(
+	ctx context.Context, tx *sqlx.Tx, generation usageOwnershipGenerationRow, pages []pluginsdk.UsageOwnershipManifestPageV1,
+) (string, error) {
+	status, err := r.validateUsageOwnershipLegacyInventoryTx(ctx, tx, generation)
+	if err != nil || status != pluginsdk.UsageOwnershipStatusAcceptedV1 {
+		return status, err
+	}
+	maxPriorRank, err := r.usageOwnershipPriorMaxRankTx(ctx, tx, generation)
+	if err != nil {
+		return "", err
+	}
+	seenRanks := make(map[uint64]string)
+	for _, page := range pages {
+		for _, entry := range page.Sources {
+			valid, err := r.validateUsageOwnershipDeltaSourceTx(ctx, tx, generation, entry, maxPriorRank, seenRanks)
+			if err != nil {
+				return "", err
+			}
+			if !valid {
+				return pluginsdk.UsageOwnershipStatusConflictV1, nil
+			}
+		}
+	}
+	// Every staged replacement must stage its claims; every preserve/retire none.
+	var unstagedChunks int64
+	if err := tx.GetContext(ctx, &unstagedChunks, r.db.Rebind(`SELECT COUNT(*) FROM usage_ownership_chunks c
+		LEFT JOIN usage_ownership_manifests m ON m.generation_id = c.generation_id AND m.binding_id = c.binding_id AND m.source_handle = c.source_handle
+		WHERE c.generation_id = ? AND (m.binding_id IS NULL OR m.operation <> 'replace')`), generation.GenerationID); err != nil {
+		return "", err
+	}
+	if unstagedChunks != 0 {
+		return pluginsdk.UsageOwnershipStatusIncompleteV1, nil
+	}
+	return pluginsdk.UsageOwnershipStatusAcceptedV1, nil
+}
+
+func (r *Repository) usageOwnershipPriorMaxRankTx(
+	ctx context.Context, tx *sqlx.Tx, generation usageOwnershipGenerationRow,
+) (int64, error) {
+	priorGenerationID, err := r.ownershipLatestCommittedGenerationTx(ctx, tx, generation.ScopeID, generation.Collector)
+	if err != nil || priorGenerationID == "" {
+		return -1, err
+	}
+	var maxRank sql.NullInt64
+	if err := tx.GetContext(ctx, &maxRank, r.db.Rebind(`SELECT MAX(source_order_rank) FROM usage_ownership_manifests
+		WHERE generation_id = ? AND operation IN ('replace','preserve')`), priorGenerationID); err != nil {
+		return 0, err
+	}
+	if !maxRank.Valid {
+		return -1, nil
+	}
+	return maxRank.Int64, nil
+}
+
+func (r *Repository) validateUsageOwnershipDeltaSourceTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	generation usageOwnershipGenerationRow,
+	entry pluginsdk.UsageOwnershipSourceManifestV1,
+	maxPriorRank int64,
+	seenRanks map[uint64]string,
+) (bool, error) {
+	handle := ownershipHexDigest(entry.SourceHandle)
+	prior, found, err := r.usageOwnershipPriorSourceTx(ctx, tx, generation, entry.SubjectBinding, handle)
+	if err != nil {
+		return false, err
+	}
+	if found {
+		return uint64(prior.SourceOrderRank) == entry.SourceOrderRank, nil
+	}
+	if entry.Operation != pluginsdk.UsageOwnershipSourceReplaceV1 || entry.ExpectedPriorSourceRevision != 0 ||
+		entry.SourceOrderRank <= uint64(maxPriorRank) {
+		return false, nil
+	}
+	if existing, ok := seenRanks[entry.SourceOrderRank]; ok && existing != handle {
+		return false, nil
+	}
+	seenRanks[entry.SourceOrderRank] = handle
+	return true, nil
+}
+
+// materializeDeltaEffectiveManifestsTx copies unchanged effective source rows
+// into a delta generation after seal. They are not part of the staged pages or
+// digest, but make the next generation's prior lookup and full-generation
+// membership checks complete without copying claims or rewriting outputs.
+func (r *Repository) materializeDeltaEffectiveManifestsTx(ctx context.Context, tx *sqlx.Tx, generation usageOwnershipGenerationRow) error {
+	priorGenerationID, err := r.ownershipLatestCommittedGenerationTx(ctx, tx, generation.ScopeID, generation.Collector)
+	if err != nil || priorGenerationID == "" {
+		return err
+	}
+	var stagedBindings []string
+	if err := tx.SelectContext(ctx, &stagedBindings, r.db.Rebind(`SELECT binding_id FROM usage_ownership_manifests
+		WHERE generation_id = ? AND page_index >= 0`), generation.GenerationID); err != nil {
+		return err
+	}
+	stagedSet := make(map[string]struct{}, len(stagedBindings))
+	for _, binding := range stagedBindings {
+		stagedSet[binding] = struct{}{}
+	}
+	type priorManifest struct {
+		BindingID         string `db:"binding_id"`
+		SourceHandle      string `db:"source_handle"`
+		Rank              int64  `db:"source_order_rank"`
+		Fingerprint       string `db:"source_fingerprint"`
+		Semantics         string `db:"reader_semantics_version"`
+		Revision          int64  `db:"source_revision"`
+		DailyCoverage     string `db:"daily_coverage"`
+		InheritedCoverage string `db:"inherited_daily_coverage"`
+	}
+	var priorRows []priorManifest
+	if err := tx.SelectContext(ctx, &priorRows, r.db.Rebind(`SELECT binding_id,source_handle,source_order_rank,source_fingerprint,
+		reader_semantics_version,source_revision,daily_coverage,inherited_daily_coverage
+		FROM usage_ownership_manifests WHERE generation_id = ? AND operation IN ('replace','preserve')
+		ORDER BY source_order_rank,binding_id`), priorGenerationID); err != nil {
+		return err
+	}
+	for _, row := range priorRows {
+		if _, staged := stagedSet[row.BindingID]; staged {
+			continue
+		}
+		var superseded bool
+		if err := tx.GetContext(ctx, &superseded, r.db.Rebind(`SELECT EXISTS(SELECT 1 FROM usage_ownership_manifests staged
+			WHERE staged.generation_id = ? AND staged.page_index >= 0 AND staged.source_handle = ?
+			AND ? IN `+ownershipBindingLineageSQL("staged.binding_id")+`)`),
+			generation.GenerationID, row.SourceHandle, row.BindingID); err != nil {
+			return err
+		}
+		if superseded {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, r.db.Rebind(`INSERT INTO usage_ownership_manifests
+			(generation_id,scope_id,page_index,page_ordinal,binding_id,source_handle,source_order_rank,source_fingerprint,
+			 reader_semantics_version,operation,expected_claim_count,expected_chunk_count,expected_prior_source_revision,
+			 source_revision,daily_coverage,inherited_daily_coverage,received_claim_count,received_chunk_count)
+			VALUES (?,?,?, ?,?,?,?,?,?,?,0,0,?,?,?,?,0,0)`),
+			generation.GenerationID, generation.ScopeID, -1, 0, row.BindingID, row.SourceHandle, row.Rank,
+			row.Fingerprint, row.Semantics, pluginsdk.UsageOwnershipSourcePreserveV1, row.Revision, row.Revision,
+			row.DailyCoverage, row.InheritedCoverage); err != nil {
+			return err
 		}
 	}
 	return nil

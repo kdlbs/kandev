@@ -7,6 +7,7 @@ import type { DefaultState } from "./default-state";
 // eslint-disable-next-line max-lines-per-function -- this explicit projection documents the state merge boundary
 export function buildStateOverrides(m: DefaultState) {
   return {
+    agentSubscriptions: m.agentSubscriptions,
     themeInventory: m.themeInventory,
     kanban: m.kanban,
     kanbanMulti: m.kanbanMulti,
@@ -49,6 +50,8 @@ export function buildStateOverrides(m: DefaultState) {
     terminal: m.terminal,
     shell: m.shell,
     processes: m.processes,
+    backgroundWork: m.backgroundWork,
+    subagents: m.subagents,
     gitStatus: m.gitStatus,
     gitCheckoutGeneration: m.gitCheckoutGeneration,
     contextWindow: m.contextWindow,

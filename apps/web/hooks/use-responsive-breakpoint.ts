@@ -2,12 +2,14 @@ import * as React from "react";
 
 const MOBILE_BREAKPOINT = 768;
 const DESKTOP_BREAKPOINT = 1024;
+const PHONE_LANDSCAPE_HEIGHT = 768;
 
-export type Breakpoint = "mobile" | "tablet" | "compactDesktop" | "desktop";
+export type Breakpoint = "mobile" | "widePhone" | "tablet" | "compactDesktop" | "desktop";
 
 export type ResponsiveBreakpoint = {
   breakpoint: Breakpoint;
   isMobile: boolean;
+  isWidePhone: boolean;
   isTablet: boolean;
   isDesktop: boolean;
   isCompactDesktop: boolean;
@@ -16,9 +18,22 @@ export type ResponsiveBreakpoint = {
   usesDesktopWorkbench: boolean;
 };
 
-function getBreakpoint(width: number, isFinePointer: boolean): Breakpoint {
+function getBreakpoint(
+  width: number,
+  height: number,
+  isFinePointer: boolean,
+  hasTouchInput: boolean,
+): Breakpoint {
   if (width < MOBILE_BREAKPOINT) {
     return "mobile";
+  }
+  if (
+    width < DESKTOP_BREAKPOINT &&
+    width > height &&
+    height < PHONE_LANDSCAPE_HEIGHT &&
+    hasTouchInput
+  ) {
+    return "widePhone";
   }
   if (width < DESKTOP_BREAKPOINT && isFinePointer) {
     return "compactDesktop";
@@ -29,12 +44,18 @@ function getBreakpoint(width: number, isFinePointer: boolean): Breakpoint {
   return "desktop";
 }
 
-function buildResponsiveBreakpoint(width: number, isFinePointer: boolean): ResponsiveBreakpoint {
-  const breakpoint = getBreakpoint(width, isFinePointer);
+function buildResponsiveBreakpoint(
+  width: number,
+  height: number,
+  isFinePointer: boolean,
+  hasTouchInput: boolean,
+): ResponsiveBreakpoint {
+  const breakpoint = getBreakpoint(width, height, isFinePointer, hasTouchInput);
   const usesDesktopWorkbench = breakpoint === "compactDesktop" || breakpoint === "desktop";
   return {
     breakpoint,
-    isMobile: breakpoint === "mobile",
+    isMobile: breakpoint === "mobile" || breakpoint === "widePhone",
+    isWidePhone: breakpoint === "widePhone",
     isTablet: breakpoint === "tablet",
     isDesktop: usesDesktopWorkbench,
     isCompactDesktop: breakpoint === "compactDesktop",
@@ -51,14 +72,35 @@ function getPointerMode(): boolean {
   return window.matchMedia("(pointer: fine)").matches;
 }
 
-function getCurrentResponsiveBreakpoint(): ResponsiveBreakpoint {
-  if (typeof window === "undefined") {
-    return buildResponsiveBreakpoint(DESKTOP_BREAKPOINT, true);
-  }
-  return buildResponsiveBreakpoint(window.innerWidth, getPointerMode());
+function hasTouchInput(isFinePointer: boolean): boolean {
+  if (typeof window === "undefined") return false;
+  if (!isFinePointer) return true;
+  return (
+    typeof navigator !== "undefined" &&
+    navigator.maxTouchPoints > 0 &&
+    !window.matchMedia("(hover: hover)").matches
+  );
 }
 
-const SERVER_SNAPSHOT = buildResponsiveBreakpoint(DESKTOP_BREAKPOINT, true);
+export function getCurrentResponsiveBreakpoint(): ResponsiveBreakpoint {
+  if (typeof window === "undefined") {
+    return buildResponsiveBreakpoint(DESKTOP_BREAKPOINT, DESKTOP_BREAKPOINT, true, false);
+  }
+  const isFinePointer = getPointerMode();
+  return buildResponsiveBreakpoint(
+    window.innerWidth,
+    window.innerHeight,
+    isFinePointer,
+    hasTouchInput(isFinePointer),
+  );
+}
+
+const SERVER_SNAPSHOT = buildResponsiveBreakpoint(
+  DESKTOP_BREAKPOINT,
+  DESKTOP_BREAKPOINT,
+  true,
+  false,
+);
 
 // Render-time reads use the shared snapshot. Only browser change events read
 // viewport geometry, so mounting/rerendering consumers cannot force layout.
@@ -91,7 +133,9 @@ function subscribeMediaQueries(): () => void {
     `(max-width: ${MOBILE_BREAKPOINT - 1}px)`,
     `(min-width: ${MOBILE_BREAKPOINT}px) and (max-width: ${DESKTOP_BREAKPOINT - 1}px)`,
     `(min-width: ${DESKTOP_BREAKPOINT}px)`,
+    `(max-height: ${PHONE_LANDSCAPE_HEIGHT - 1}px)`,
     "(pointer: fine)",
+    "(hover: hover)",
   ];
   const mediaQueryLists = mediaQueries.map((query) => window.matchMedia(query));
   mediaQueryLists.forEach((mql) => mql.addEventListener("change", updateClientSnapshot));
@@ -139,8 +183,5 @@ export function useResponsiveBreakpoint(): ResponsiveBreakpoint {
  * Defaults to true without `matchMedia`, matching the desktop server snapshot.
  */
 export function isAppSidebarViewport(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-    return true;
-  }
-  return window.matchMedia(`(min-width: ${MOBILE_BREAKPOINT}px)`).matches;
+  return !getCurrentResponsiveBreakpoint().isMobile;
 }

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/agent/agents"
 	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
@@ -22,6 +23,10 @@ import (
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"go.uber.org/zap"
 )
+
+// ErrExecutionChanged reports a stop whose expected concrete execution no
+// longer owns the session. The replacement execution is left untouched.
+var ErrExecutionChanged = errors.New("session execution changed before stop")
 
 // Stop stops an active execution by session ID
 func (e *Executor) Stop(ctx context.Context, sessionID string, reason string, force bool) error {
@@ -38,6 +43,63 @@ func (e *Executor) Stop(ctx context.Context, sessionID string, reason string, fo
 		return ErrExecutionNotFound
 	}
 	return e.stopWithSession(ctx, session, reason, force)
+}
+
+// StopLoaded stops a session from an already loaded row. It avoids a second
+// repository read when the caller already inspected the row for routing.
+func (e *Executor) StopLoaded(
+	ctx context.Context,
+	session *models.TaskSession,
+	reason string,
+	force bool,
+) error {
+	if session == nil {
+		return ErrExecutionNotFound
+	}
+	return e.stopWithSession(ctx, session, reason, force)
+}
+
+// StopExpected stops the session only while expectedExecutionID is still its
+// live execution. An empty expectation means no live execution may exist, so
+// a replacement that appeared after the caller's decision is never stopped.
+func (e *Executor) StopExpected(
+	ctx context.Context,
+	sessionID, expectedExecutionID, reason string,
+	force bool,
+) error {
+	session, err := e.repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		if errors.Is(err, models.ErrTaskSessionNotFound) {
+			return fmt.Errorf("%w: %w: %w", ErrExecutionNotFound, runtimeapi.ErrNotFound, err)
+		}
+		return ErrExecutionNotFound
+	}
+	sessionLock := e.getSessionLock(session.ID)
+	sessionLock.Lock()
+	defer sessionLock.Unlock()
+	executionID, err := e.resolveExecutionIDForStop(ctx, session.ID)
+	if err != nil {
+		return err
+	}
+	if expectedExecutionID == "" || executionID != expectedExecutionID {
+		return fmt.Errorf("%w: expected %q, found %q", ErrExecutionChanged, expectedExecutionID, executionID)
+	}
+	return e.stopWithSessionExecution(ctx, session, executionID, reason, force, true)
+}
+
+// StopExecutionExpected stops only the exact live execution id. The conductor
+// owns selecting and fencing the predecessor; the runtime must never resolve a
+// replacement execution from a stale session snapshot for this stop.
+func (e *Executor) StopExecutionExpected(
+	ctx context.Context,
+	_ string,
+	expectedExecutionID, reason string,
+	force bool,
+) error {
+	if expectedExecutionID == "" {
+		return ErrExecutionNotFound
+	}
+	return e.StopExecution(ctx, expectedExecutionID, reason, force)
 }
 
 // StopSessionSynchronously cancels a session and waits for its agent process to
@@ -65,6 +127,39 @@ func (e *Executor) StopSessionSynchronously(ctx context.Context, sessionID, reas
 		return err
 	}
 	if result.ExecutionID == "" {
+		return nil
+	}
+	return e.stopExecutionIfPresent(ctx, result.ExecutionID, reason, force)
+}
+
+// CompleteSessionSynchronously stops the runtime for a session that finished
+// normally and records COMPLETED with no error text. The setup task uses this
+// when a passing check saves its setup so the task conversation ends cleanly.
+func (e *Executor) CompleteSessionSynchronously(ctx context.Context, sessionID, reason string, force bool) error {
+	session, err := e.repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		if !errors.Is(err, models.ErrTaskSessionNotFound) {
+			return ErrExecutionNotFound
+		}
+		err = e.stopMissingSessionSynchronously(ctx, sessionID, reason, force, err)
+		if runtimeapi.IsNotFound(err) {
+			return nil
+		}
+		return err
+	}
+	result, err := e.completeSession(ctx, session, reason, force)
+	if err != nil {
+		if runtimeapi.IsNotFound(err) {
+			return nil
+		}
+		return err
+	}
+	if result.ExecutionID == "" {
+		if _, _, stateErr := e.transitionSessionState(
+			ctx, session.TaskID, session.ID, models.TaskSessionStateCompleted, "",
+		); stateErr != nil {
+			return fmt.Errorf("complete session %q: %w", session.ID, stateErr)
+		}
 		return nil
 	}
 	return e.stopExecutionIfPresent(ctx, result.ExecutionID, reason, force)
@@ -353,6 +448,30 @@ func (e *Executor) stopSession(
 	reason string,
 	force bool,
 ) (SessionStopResult, error) {
+	return e.stopSessionWithState(
+		ctx, session, reason, force, models.TaskSessionStateCancelled, reason,
+	)
+}
+
+func (e *Executor) completeSession(
+	ctx context.Context,
+	session *models.TaskSession,
+	reason string,
+	force bool,
+) (SessionStopResult, error) {
+	return e.stopSessionWithState(
+		ctx, session, reason, force, models.TaskSessionStateCompleted, "",
+	)
+}
+
+func (e *Executor) stopSessionWithState(
+	ctx context.Context,
+	session *models.TaskSession,
+	reason string,
+	force bool,
+	finalState models.TaskSessionState,
+	errorMessage string,
+) (SessionStopResult, error) {
 	// Look up the live execution for this session via the lifecycle manager —
 	// the in-memory store is the single source of truth post-refactor.
 	executionID, err := e.agentManager.GetExecutionIDForSession(ctx, session.ID)
@@ -369,19 +488,22 @@ func (e *Executor) stopSession(
 	e.logStop(session, executionID, reason, force)
 	e.registerStopOwner(session.ID, executionID, force)
 
-	changed, finalState, stateErr := e.transitionSessionState(
+	changed, finalStateResult, stateErr := e.transitionSessionState(
 		ctx,
 		session.TaskID,
 		session.ID,
-		models.TaskSessionStateCancelled,
-		reason,
+		finalState,
+		errorMessage,
 	)
 	if stateErr != nil {
-		return SessionStopResult{FinalState: finalState}, fmt.Errorf("cancel session %q: %w", session.ID, stateErr)
+		requestedState := strings.ToLower(string(finalState))
+		return SessionStopResult{FinalState: finalStateResult}, fmt.Errorf(
+			"session %q could not be %s: %w", session.ID, requestedState, stateErr,
+		)
 	}
 	result := SessionStopResult{
 		Changed:     changed,
-		FinalState:  finalState,
+		FinalState:  finalStateResult,
 		ExecutionID: executionID,
 	}
 	if !changed {
@@ -583,15 +705,6 @@ const stopReasonPassthrough = "passthrough_dispatched"
 var ErrPromptDispatchCallbackUnsupported = errors.New("agent manager does not support prompt dispatch callback")
 var ErrPromptAdmissionCallbackUnsupported = errors.New("agent manager does not support prompt admission callback")
 
-// ErrSteerNotDispatched reports that no active prompt generation accepted a
-// steer. The orchestrator must route this outcome through ordinary admission.
-var ErrSteerNotDispatched = lifecycle.ErrSteerNotDispatched
-
-// ErrSteerAttachmentMaterialization identifies a steer attachment failure that
-// happened before agentctl accepted the request. The orchestrator uses it to
-// retry queued draining after it releases the steer slot.
-var ErrSteerAttachmentMaterialization = lifecycle.ErrSteerAttachmentMaterialization
-
 // Prompt sends a follow-up prompt to a running agent for a task
 // Returns PromptResult indicating if the agent needs input
 // Attachments (images) are passed to the agent if provided.
@@ -611,7 +724,7 @@ func (e *Executor) Prompt(ctx context.Context, taskID, sessionID string, prompt 
 // prompt but before waiting for the turn to complete.
 func (e *Executor) PromptWithDispatchCallback(ctx context.Context, taskID, sessionID string, prompt string, attachments []v1.MessageAttachment, dispatchOnly bool, onDispatched func(), preloadedSession ...*models.TaskSession) (*PromptResult, error) {
 	return e.promptWithAdmissionCallbackAndSubmissionID(
-		ctx, taskID, sessionID, prompt, attachments, dispatchOnly, nil, onDispatched, "", false, nil,
+		ctx, taskID, sessionID, prompt, attachments, dispatchOnly, nil, onDispatched, "", nil,
 		preloadedSession...,
 	)
 }
@@ -628,7 +741,7 @@ func (e *Executor) PromptWithAdmissionCallback(
 	preloadedSession ...*models.TaskSession,
 ) (*PromptResult, error) {
 	return e.promptWithAdmissionCallbackAndSubmissionID(
-		ctx, taskID, sessionID, prompt, attachments, dispatchOnly, beforeAdmission, onDispatched, "", false, nil,
+		ctx, taskID, sessionID, prompt, attachments, dispatchOnly, beforeAdmission, onDispatched, "", nil,
 		preloadedSession...,
 	)
 }
@@ -648,7 +761,7 @@ func (e *Executor) PromptWithAdmissionCallbackAndSubmissionID(
 	preloadedSession ...*models.TaskSession,
 ) (*PromptResult, error) {
 	return e.promptWithAdmissionCallbackAndSubmissionID(
-		ctx, taskID, sessionID, prompt, attachments, dispatchOnly, beforeAdmission, onDispatched, submissionID, false, markPassthroughRunning,
+		ctx, taskID, sessionID, prompt, attachments, dispatchOnly, beforeAdmission, onDispatched, submissionID, markPassthroughRunning,
 		preloadedSession...,
 	)
 }
@@ -666,17 +779,7 @@ func (e *Executor) PromptWithDispatchCallbackAndSubmissionID(
 	preloadedSession ...*models.TaskSession,
 ) (*PromptResult, error) {
 	return e.promptWithAdmissionCallbackAndSubmissionID(
-		ctx, taskID, sessionID, prompt, attachments, dispatchOnly, nil, onDispatched, submissionID, false, nil,
-		preloadedSession...,
-	)
-}
-
-// SteerWithDispatchCallback delivers a steer into a still-generating turn. It
-// always uses the dispatch-callback path: steering is a dispatch-and-continue
-// action, so the caller keeps admission serialized until agentctl accepts it.
-func (e *Executor) SteerWithDispatchCallback(ctx context.Context, taskID, sessionID string, prompt string, attachments []v1.MessageAttachment, dispatchOnly bool, onDispatched func(), preloadedSession ...*models.TaskSession) (*PromptResult, error) {
-	return e.promptWithAdmissionCallbackAndSubmissionID(
-		ctx, taskID, sessionID, prompt, attachments, dispatchOnly, nil, onDispatched, "", true, nil,
+		ctx, taskID, sessionID, prompt, attachments, dispatchOnly, nil, onDispatched, submissionID, nil,
 		preloadedSession...,
 	)
 }
@@ -701,17 +804,9 @@ type promptAgentWithSubmissionID interface {
 	PromptAgentWithSubmissionID(context.Context, string, string, []v1.MessageAttachment, bool, string) (*PromptResult, error)
 }
 
-// steerAgentWithDispatchCallback is the optional capability an agent manager
-// implements to accept steers. It is a separate interface (like
-// promptAgentWithDispatchCallback) so the core agentManager interface and its
-// test mocks need no change when steering is unused.
-type steerAgentWithDispatchCallback interface {
-	SteerAgentWithDispatchCallback(context.Context, string, string, []v1.MessageAttachment, bool, func()) (*PromptResult, error)
-}
-
-// dispatchToAgent selects the agent-manager call for a prompt, a dispatch-callback
-// prompt, or a steer. Extracted from prompt() to keep that function under the
-// cyclomatic limit.
+// dispatchToAgent selects the agent-manager call for an ordinary or
+// callback-tagged prompt. Extracted from prompt() to keep that function under
+// the cyclomatic limit.
 func (e *Executor) dispatchToAgent(
 	ctx context.Context,
 	executionID, prompt string,
@@ -719,13 +814,9 @@ func (e *Executor) dispatchToAgent(
 	dispatchOnly bool,
 	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
 	onDispatched func(),
-	steer bool,
 	submissionID string,
 ) (*PromptResult, error) {
 	if beforeAdmission != nil && submissionID != "" {
-		if steer {
-			return nil, ErrPromptAdmissionCallbackUnsupported
-		}
 		notifier, ok := e.agentManager.(promptAgentWithAdmissionCallbackAndSubmissionID)
 		if !ok {
 			return nil, ErrPromptAdmissionCallbackUnsupported
@@ -735,9 +826,6 @@ func (e *Executor) dispatchToAgent(
 		)
 	}
 	if beforeAdmission != nil {
-		if steer {
-			return nil, ErrPromptAdmissionCallbackUnsupported
-		}
 		notifier, ok := e.agentManager.(promptAgentWithAdmissionCallback)
 		if !ok {
 			return nil, ErrPromptAdmissionCallbackUnsupported
@@ -747,9 +835,6 @@ func (e *Executor) dispatchToAgent(
 		)
 	}
 	if submissionID != "" {
-		if steer {
-			return nil, ErrPromptDispatchCallbackUnsupported
-		}
 		notifier, ok := e.agentManager.(promptAgentWithDispatchCallbackAndSubmissionID)
 		if !ok {
 			return nil, ErrPromptDispatchCallbackUnsupported
@@ -757,13 +842,6 @@ func (e *Executor) dispatchToAgent(
 		return notifier.PromptAgentWithDispatchCallbackAndSubmissionID(
 			ctx, executionID, prompt, attachments, dispatchOnly, onDispatched, submissionID,
 		)
-	}
-	if steer {
-		steerer, ok := e.agentManager.(steerAgentWithDispatchCallback)
-		if !ok {
-			return nil, ErrPromptDispatchCallbackUnsupported
-		}
-		return steerer.SteerAgentWithDispatchCallback(ctx, executionID, prompt, attachments, dispatchOnly, onDispatched)
 	}
 	if onDispatched != nil {
 		notifier, ok := e.agentManager.(promptAgentWithDispatchCallback)
@@ -791,7 +869,6 @@ func (e *Executor) promptWithAdmissionCallbackAndSubmissionID(
 	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
 	onDispatched func(),
 	submissionID string,
-	steer bool,
 	markPassthroughRunning func() error,
 	preloadedSession ...*models.TaskSession,
 ) (*PromptResult, error) {
@@ -839,7 +916,7 @@ func (e *Executor) promptWithAdmissionCallbackAndSubmissionID(
 	}
 
 	result, err := e.dispatchToAgent(
-		ctx, executionID, prompt, attachments, dispatchOnly, beforeAdmission, onDispatched, steer, submissionID,
+		ctx, executionID, prompt, attachments, dispatchOnly, beforeAdmission, onDispatched, submissionID,
 	)
 	if err != nil {
 		if errors.Is(err, lifecycle.ErrExecutionNotFound) {
@@ -1123,7 +1200,7 @@ func workspaceFromTaskEnvironment(env *models.TaskEnvironment) string {
 // the agent doesn't support in-place switching, it falls back to stopping and
 // restarting the agent with the new model.
 func (e *Executor) SwitchModel(ctx context.Context, taskID, sessionID, newModel, prompt string) (*PromptResult, error) {
-	return e.switchModel(ctx, taskID, sessionID, newModel, prompt, nil, nil, nil, nil)
+	return e.switchModel(ctx, taskID, sessionID, newModel, prompt, nil, nil, nil, nil, nil)
 }
 
 // SwitchModelWithDispatchCallbacks is the model-switch variant used by a
@@ -1136,7 +1213,7 @@ func (e *Executor) SwitchModelWithDispatchCallbacks(
 	onDispatched func(executionID string),
 	onFailure func(),
 ) (*PromptResult, error) {
-	return e.switchModel(ctx, taskID, sessionID, newModel, prompt, nil, onDispatched, onFailure, nil)
+	return e.switchModel(ctx, taskID, sessionID, newModel, prompt, nil, nil, onDispatched, onFailure, nil)
 }
 
 // SwitchModelWithAdmissionCallbacks adds a final admission callback for the
@@ -1144,13 +1221,14 @@ func (e *Executor) SwitchModelWithDispatchCallbacks(
 func (e *Executor) SwitchModelWithAdmissionCallbacks(
 	ctx context.Context,
 	taskID, sessionID, newModel, prompt string,
+	attachments []v1.MessageAttachment,
 	beforeAdmission func(executionID string) error,
 	onDispatched func(executionID string),
 	onFailure func(),
 	onInPlaceSwitchFallback func(),
 ) (*PromptResult, error) {
 	return e.switchModel(
-		ctx, taskID, sessionID, newModel, prompt,
+		ctx, taskID, sessionID, newModel, prompt, attachments,
 		beforeAdmission, onDispatched, onFailure, onInPlaceSwitchFallback,
 	)
 }
@@ -1158,6 +1236,7 @@ func (e *Executor) SwitchModelWithAdmissionCallbacks(
 func (e *Executor) switchModel(
 	ctx context.Context,
 	taskID, sessionID, newModel, prompt string,
+	attachments []v1.MessageAttachment,
 	beforeAdmission func(executionID string) error,
 	onDispatched func(executionID string),
 	onFailure func(),
@@ -1209,7 +1288,9 @@ func (e *Executor) switchModel(
 		return nil, err
 	}
 
-	req, err := e.buildSwitchModelRequest(ctx, task, session, sessionID, newModel, prompt, acpSessionID, execConfig, existingRunning)
+	req, err := e.buildSwitchModelRequest(
+		ctx, task, session, sessionID, newModel, prompt, attachments, acpSessionID, execConfig, existingRunning,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1433,7 +1514,7 @@ func (e *Executor) launchModelSwitchAgent(
 		return fmt.Errorf("failed to launch agent with new model: %w", err)
 	}
 	if err := e.registerModelSwitchInitialPromptCallbacks(
-		resp.AgentExecutionID, beforeAdmission, onDispatched, onFailure,
+		resp.AgentExecutionID, req.ModelSwitchAttemptID, beforeAdmission, onDispatched, onFailure,
 	); err != nil {
 		e.cleanupUnstartedExecutionAfterPersistError(ctx, sessionID, resp.AgentExecutionID, err)
 		return err
@@ -1471,34 +1552,33 @@ func (e *Executor) launchModelSwitchAgent(
 
 func (e *Executor) registerModelSwitchInitialPromptCallbacks(
 	executionID string,
+	attemptID string,
 	beforeAdmission func(executionID string) error,
 	onDispatched func(executionID string),
 	onFailure func(),
 ) error {
-	if beforeAdmission != nil {
-		return e.registerInitialPromptAdmissionCallbacks(executionID, beforeAdmission, onDispatched, onFailure)
-	}
 	if onDispatched == nil && onFailure == nil {
-		return nil
+		if beforeAdmission == nil {
+			return nil
+		}
 	}
-	return e.registerInitialPromptDispatchCallbacks(executionID, onDispatched, onFailure)
-}
-
-func (e *Executor) registerInitialPromptAdmissionCallbacks(
-	executionID string,
-	beforeAdmission func(executionID string) error,
-	onDispatched func(executionID string),
-	onFailure func(),
-) error {
 	registrar, ok := e.agentManager.(interface {
-		RegisterInitialPromptAdmissionCallbacks(string, func(context.Context, string, []v1.MessageAttachment) error, func(), func()) error
+		RegisterInitialPromptAdmissionCallbacksForAttempt(
+			string, string, func(context.Context, string, []v1.MessageAttachment) error, func(), func(),
+		) error
 	})
 	if !ok {
-		return errors.New("agent manager cannot register initial prompt admission callbacks")
+		return errors.New("agent manager cannot register attempt-owned initial prompt callbacks")
 	}
-	if err := registrar.RegisterInitialPromptAdmissionCallbacks(
+	if err := registrar.RegisterInitialPromptAdmissionCallbacksForAttempt(
 		executionID,
-		func(_ context.Context, _ string, _ []v1.MessageAttachment) error { return beforeAdmission(executionID) },
+		attemptID,
+		func(_ context.Context, _ string, _ []v1.MessageAttachment) error {
+			if beforeAdmission != nil {
+				return beforeAdmission(executionID)
+			}
+			return nil
+		},
 		func() {
 			if onDispatched != nil {
 				onDispatched(executionID)
@@ -1506,7 +1586,7 @@ func (e *Executor) registerInitialPromptAdmissionCallbacks(
 		},
 		onFailure,
 	); err != nil {
-		return fmt.Errorf("failed to register initial prompt admission callbacks: %w", err)
+		return fmt.Errorf("failed to register attempt-owned initial prompt callbacks: %w", err)
 	}
 	return nil
 }
@@ -1544,10 +1624,14 @@ func (e *Executor) registerInitialPromptCallbacks(
 	executionID string,
 	beforeAdmission func(context.Context, string, string, []v1.MessageAttachment) error,
 	onDispatched func(executionID string),
+	onCompleted func(executionID string),
 	onFailure func(),
 ) error {
 	if beforeAdmission == nil {
-		return e.registerInitialPromptDispatchCallbacks(executionID, onDispatched, onFailure)
+		if err := e.registerInitialPromptDispatchCallbacks(executionID, onDispatched, onFailure); err != nil {
+			return err
+		}
+		return e.registerInitialPromptCompletionCallback(executionID, onCompleted)
 	}
 	registrar, ok := e.agentManager.(interface {
 		RegisterInitialPromptAdmissionCallbacks(string, func(context.Context, string, []v1.MessageAttachment) error, func(), func()) error
@@ -1555,19 +1639,52 @@ func (e *Executor) registerInitialPromptCallbacks(
 	if !ok {
 		return errors.New("agent manager cannot register initial prompt admission callbacks")
 	}
-	return registrar.RegisterInitialPromptAdmissionCallbacks(executionID,
+	if err := registrar.RegisterInitialPromptAdmissionCallbacks(executionID,
 		func(ctx context.Context, prompt string, attachments []v1.MessageAttachment) error {
 			return beforeAdmission(ctx, executionID, prompt, attachments)
 		}, func() {
 			if onDispatched != nil {
 				onDispatched(executionID)
 			}
-		}, onFailure)
+		}, onFailure); err != nil {
+		return err
+	}
+	return e.registerInitialPromptCompletionCallback(executionID, onCompleted)
+}
+
+func (e *Executor) registerInitialPromptCompletionCallback(
+	executionID string,
+	onCompleted func(executionID string),
+) error {
+	if onCompleted == nil {
+		return nil
+	}
+	registrar, ok := e.agentManager.(interface {
+		RegisterInitialPromptCompletionCallback(string, func()) error
+	})
+	if !ok {
+		return errors.New("agent manager cannot register initial prompt completion callback")
+	}
+	if err := registrar.RegisterInitialPromptCompletionCallback(executionID, func() {
+		onCompleted(executionID)
+	}); err != nil {
+		return fmt.Errorf("failed to register initial prompt completion callback: %w", err)
+	}
+	return nil
 }
 
 // buildSwitchModelRequest constructs a LaunchAgentRequest for a model switch, applying
 // repository and worktree config from the existing session.
-func (e *Executor) buildSwitchModelRequest(ctx context.Context, task *models.Task, session *models.TaskSession, sessionID, newModel, prompt, acpSessionID string, execConfig executorConfig, running *models.ExecutorRunning) (*LaunchAgentRequest, error) {
+func (e *Executor) buildSwitchModelRequest(
+	ctx context.Context,
+	task *models.Task,
+	session *models.TaskSession,
+	sessionID, newModel, prompt string,
+	attachments []v1.MessageAttachment,
+	acpSessionID string,
+	execConfig executorConfig,
+	running *models.ExecutorRunning,
+) (*LaunchAgentRequest, error) {
 	req := &LaunchAgentRequest{
 		TaskID:                  task.ID,
 		OwnerUserID:             e.managedRuntimeOwnerUserID(ctx, task.WorkspaceID),
@@ -1576,6 +1693,9 @@ func (e *Executor) buildSwitchModelRequest(ctx context.Context, task *models.Tas
 		TaskTitle:               task.Title,
 		AgentProfileID:          session.AgentProfileID,
 		TaskDescription:         prompt,
+		Attachments:             append([]v1.MessageAttachment(nil), attachments...),
+		ModelSwitchInput:        true,
+		ModelSwitchAttemptID:    uuid.NewString(),
 		ModelOverride:           newModel,
 		ACPSessionID:            acpSessionID,
 		ExecutorType:            execConfig.ExecutorType,

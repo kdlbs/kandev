@@ -16,7 +16,7 @@ describe("SessionTabCloseAction", () => {
 
     fireEvent.click(button);
 
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledExactlyOnceWith(button);
   });
 
   it("renders a disabled spinner and blocks close while deleting", () => {
