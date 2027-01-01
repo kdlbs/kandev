@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -175,7 +176,7 @@ func (wt *WorkspaceTracker) listWorkspaceWorktrees(ctx context.Context) ([]types
 		if resolved == self || !pathWithinWorkspaceRoot(resolved, wt.workspaceRoot) {
 			continue
 		}
-		if resolveGitIndexPath(resolved) == "" {
+		if linkedWorktreeIndexMissing(resolved) {
 			// git worktree add registers the branch before it writes the
 			// index at the end of checkout. Leave the gate stamp unchanged so
 			// the next tick lists again and waits for checkout to finish.
@@ -190,6 +191,27 @@ func (wt *WorkspaceTracker) listWorkspaceWorktrees(ctx context.Context) ([]types
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Path < entries[j].Path })
 	return entries, omittedMissingIndex, nil
+}
+
+// linkedWorktreeIndexMissing reports whether Git has not written the index of a
+// linked worktree yet. It reads the filesystem only, so a busy Git pool cannot
+// make a healthy worktree look unfinished.
+func linkedWorktreeIndexMissing(worktreePath string) bool {
+	pointer, err := os.ReadFile(filepath.Join(worktreePath, ".git"))
+	if err != nil {
+		// Only the main worktree has a .git directory instead of a pointer file.
+		_, err = os.Stat(filepath.Join(worktreePath, ".git", "index"))
+		return errors.Is(err, os.ErrNotExist)
+	}
+	gitDir, ok := strings.CutPrefix(strings.TrimRight(string(pointer), "\r\n"), "gitdir: ")
+	if !ok {
+		return true
+	}
+	if !filepath.IsAbs(gitDir) {
+		gitDir = filepath.Join(worktreePath, gitDir)
+	}
+	_, err = os.Stat(filepath.Join(gitDir, "index"))
+	return errors.Is(err, os.ErrNotExist)
 }
 
 type worktreePorcelainRecord struct {

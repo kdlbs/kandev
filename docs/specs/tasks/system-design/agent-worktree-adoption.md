@@ -169,7 +169,8 @@ The observer never writes Git state and never changes the tracker graph itself.
 
 `git worktree add` registers the branch before it writes the index at the end of checkout. An entry
 whose index does not exist yet is not ready: the observer omits it and keeps the previous gate stamp,
-so the next tick lists again. A tracker resolves its Git index once, at construction. Graph
+so the next tick lists again. This check reads only the filesystem, so a busy Git pool cannot omit a
+ready worktree. A tracker resolves its Git index once, at construction. Graph
 reconciliation therefore does not reuse a tracker without a Git index when the rebuilt tracker for
 the same scope has one; it replaces the old tracker like any other retired scope.
 
@@ -213,7 +214,9 @@ branch slug, and base branch. After commit it moves the nested workspace exclusi
 Two callers share this operation:
 
 - **Observation:** the subscriber processes a snapshot in the order relocate, retire, adopt. A move
-  then never collides with the old row's branch in the duplicate check.
+  then never collides with the old row's branch in the duplicate check. While a recovery claim owns
+  the environment, a snapshot with a missing adopted root changes nothing. The worker retries it
+  until the claim is released or a newer snapshot replaces it.
 - **Recovery admission:** `admitSelectedWorktreeRecovery` runs before every launch and resume, when no
   runtime may exist to observe the workspace. If an adopted row's path is missing, it asks the task
   service to reconcile moves using a host-side `git worktree list`, then reloads the environment rows

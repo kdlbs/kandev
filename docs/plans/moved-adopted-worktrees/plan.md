@@ -79,7 +79,7 @@ these rows. No schema change is needed.
 | --- | --- |
 | `AC-PLATFORM-GIT-CAPTURE-RECOVERY-002.1`, `002.2` | `workspace_git_poll_test.go`: `TestGitPollTick_ContinuesWhenUpstreamRefIsGone`; replaces the test that requires failure |
 | `AC-TASKS-AGENT-WORKTREE-ADOPTION-002.6` | `workspace_worktree_observer_test.go`: `TestWorktreeObserverWaitsForCheckoutIndex`; `manager_rescan_index_test.go`: `TestRescanRepositories_ReplacesTrackerBuiltBeforeIndex` |
-| `AC-TASKS-AGENT-WORKTREE-ADOPTION-003.7` | `service_worktree_relocation_test.go`: `TestWorktreeObserved_RelocatesMovedRoot` |
+| `AC-TASKS-AGENT-WORKTREE-ADOPTION-003.7` | `service_worktree_relocation_test.go`: `TestWorktreeObserved_RelocatesMovedRoot`, `TestWorktreeObserved_RetriesMovedRootAfterRecoveryClaim` |
 | `AC-TASKS-AGENT-WORKTREE-ADOPTION-003.8` | `service_worktree_relocation_test.go`: `TestReconcileMovedWorktrees`; `executor_worktree_recovery_test.go`: `TestAdmitSelectedWorktreeRecovery_ReconcilesMovedWorktree` |
 
 ## E2E tests
@@ -108,10 +108,21 @@ Implemented all three work orders.
 - `python3 scripts/list-docs.py validate` and `python3 scripts/lint-spec-files.py --all`: passed.
 - Playwright: `pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/task/agent-worktree-adoption.spec.ts -- --grep 'resumes after an adopted worktree moves'` passed (1 test).
 
+### QA pass
+
+- Fixed: a move observed during a recovery claim dropped the attachment and did not adopt the new path.
+- Fixed: a slow or failed Git probe could omit a healthy worktree from the inventory. The index check
+  now reads only the filesystem.
+- Focused process, task service, executor, and sqlite tests passed. Four Playwright scenarios passed
+  across `agent-worktree-adoption.spec.ts` (chromium) and `mobile-agent-worktree-adoption.spec.ts`
+  (mobile-chrome).
+
 ## Risks
 
 - Polling resumes for every task with a deleted upstream. Expect more status events for those tasks.
 - A worktree created with `--no-checkout` has no index. The observer lists again on each poll tick
   until one exists, and does not adopt the worktree before then.
-- Recovery admission calls the task service, which takes the workspace-sources lock. Task 03 must
-  confirm that no admission caller already holds that lock.
+- Recovery admission calls the task service, which takes the workspace-sources lock. The lock holders
+  in the task service do not call launch, resume, or model switch, so the lock is not re-entered.
+- A root moved to the recorded path of another adopted root in the same snapshot is not relocated,
+  because that path still exists on disk.

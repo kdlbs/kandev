@@ -268,6 +268,78 @@ func TestReconcileMovedWorktrees_SkipsWhileRecoveryClaimExists(t *testing.T) {
 	}
 }
 
+func TestWorktreeObserved_RetriesMovedRootAfterRecoveryClaim(t *testing.T) {
+	isolateGitEnvForTest(t)
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	_, primary, linked := setupAdoptionRepository(t)
+	task := createAdoptionTask(t, ctx, svc, repo, primary)
+	createAdoptionEnvironment(t, ctx, repo, task.ID, primary)
+	addLinkedWorktree(t, primary, linked, "fix-b")
+	adopted, err := svc.AdoptWorktree(ctx, AdoptWorktreeRequest{TaskID: task.ID, Path: linked, BaseBranch: "release"})
+	if err != nil {
+		t.Fatalf("AdoptWorktree: %v", err)
+	}
+	environment, err := repo.GetTaskEnvironment(ctx, "env-1")
+	if err != nil {
+		t.Fatalf("GetTaskEnvironment: %v", err)
+	}
+	claim, err := repo.AcquireTaskEnvironmentRecoveryClaim(ctx, models.TaskEnvironmentRecoveryClaimRequest{
+		TaskEnvironmentID: "env-1", OwnerTaskID: task.ID, OwnershipGeneration: environment.OwnershipGeneration,
+		SessionID: "session-1", OperationID: "op-observed-move", ExecutorType: string(models.ExecutorTypeWorktree),
+	})
+	if err != nil {
+		t.Fatalf("AcquireTaskEnvironmentRecoveryClaim: %v", err)
+	}
+	moved := linked + "-moved"
+	moveWorktree(t, primary, linked, moved)
+
+	worker := svc.worktreeObservationWorker()
+	worker.retryDelay = 20 * time.Millisecond
+	processed := make(chan struct{}, 100)
+	worker.process = func(ctx context.Context, payload *events.WorktreeInventoryData) {
+		svc.processWorkspaceWorktreesObserved(ctx, payload)
+		processed <- struct{}{}
+	}
+	svc.StartWorktreeAdoptionWorker(ctx)
+	t.Cleanup(svc.StopWorktreeAdoptionWorker)
+	svc.HandleWorkspaceWorktreesObserved(ctx, observedInventory(task, filepath.Join(primary, ".git"), moved, "fix-b"))
+
+	waitProcessed := func() {
+		t.Helper()
+		select {
+		case <-processed:
+		case <-time.After(10 * time.Second):
+			t.Fatal("deferred snapshot was not processed again")
+		}
+	}
+	waitProcessed()
+	if row := adoptedEnvironmentRow(t, ctx, repo, "env-1"); !sameResolvedPath(row.WorktreePath, linked) ||
+		row.Status != models.TaskEnvironmentRepoStatusActive {
+		t.Fatalf("row changed while the recovery claim was held: %+v", row)
+	}
+	if err := repo.ReleaseTaskEnvironmentRecoveryClaim(ctx, claim); err != nil {
+		t.Fatalf("ReleaseTaskEnvironmentRecoveryClaim: %v", err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for !sameResolvedPath(adoptedEnvironmentRow(t, ctx, repo, "env-1").WorktreePath, moved) {
+		if time.Now().After(deadline) {
+			t.Fatal("moved root was not relocated after the recovery claim was released")
+		}
+		waitProcessed()
+	}
+	rows, err := repo.ListTaskRepositories(ctx, task.ID)
+	if err != nil {
+		t.Fatalf("ListTaskRepositories: %v", err)
+	}
+	for _, row := range rows {
+		if row.ID == adopted.ID && row.BaseBranch == "release" {
+			return
+		}
+	}
+	t.Fatalf("attachment %q was not kept: %+v", adopted.ID, rows)
+}
+
 func adoptedEnvironmentRow(t *testing.T, ctx context.Context, repo interface {
 	ListTaskEnvironmentRepos(context.Context, string) ([]*models.TaskEnvironmentRepo, error)
 }, envID string) *models.TaskEnvironmentRepo {

@@ -56,7 +56,12 @@ func (s *Service) processWorkspaceWorktreesObserved(ctx context.Context, payload
 		return
 	}
 	entries := observedEntrySet(payload)
-	if _, err := s.relocateObservedAdoptedRoots(ctx, payload, environment); err != nil {
+	if _, err := s.relocateObservedAdoptedRoots(ctx, payload, environment); errors.Is(err, errRelocationDeferred) {
+		// Retiring now would drop a root that only moved. agentctl publishes an
+		// inventory once per change, so the snapshot is retried here.
+		s.worktreeObservationWorker().retryLater(payload)
+		return
+	} else if err != nil {
 		s.logger.Warn("worktree observer: relocate moved roots",
 			zap.String("task_id", payload.TaskID), zap.Error(err))
 		return

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.uber.org/zap"
@@ -16,6 +17,10 @@ import (
 )
 
 const gitWorktreeToken = "worktree"
+
+// errRelocationDeferred reports that a missing adopted root was left untouched
+// because a recovery claim owns the environment rows.
+var errRelocationDeferred = errors.New("worktree relocation deferred by a recovery claim")
 
 type movedWorktreeCandidate struct {
 	path   string
@@ -43,6 +48,9 @@ func (s *Service) ReconcileMovedWorktrees(ctx context.Context, taskID string) er
 		return fmt.Errorf("list environment repositories: %w", err)
 	}
 	_, err = s.relocateAdoptedWorktreeRoots(ctx, taskID, environment, rows, s.hostMovedWorktreeCandidates)
+	if errors.Is(err, errRelocationDeferred) {
+		return nil
+	}
 	return err
 }
 
@@ -96,9 +104,15 @@ func (s *Service) relocateAdoptedWorktreeRoots(
 	rows []*models.TaskEnvironmentRepo,
 	candidatesFor func(context.Context, *models.TaskEnvironmentRepo, string) ([]movedWorktreeCandidate, error),
 ) (bool, error) {
+	if !slices.ContainsFunc(rows, movedAdoptedRootIsMissing) {
+		return false, nil
+	}
 	claimed, err := s.environmentHasRecoveryClaim(ctx, environment.ID)
-	if err != nil || claimed {
+	if err != nil {
 		return false, err
+	}
+	if claimed {
+		return false, errRelocationDeferred
 	}
 	root, err := s.taskWorkspaceRoot(environment, rows)
 	if err != nil {

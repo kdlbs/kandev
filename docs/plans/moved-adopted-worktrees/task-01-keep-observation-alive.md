@@ -2,7 +2,7 @@
 id: "01-keep-observation-alive"
 specification_version: 1
 title: "Keep worktree observation alive"
-status: complete
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -45,7 +45,7 @@ from receiving a tracker that never polls.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/agentctl/server/process/workspace_git_poll.go","apps/backend/internal/agentctl/server/process/workspace_git_poll_test.go","apps/backend/internal/agentctl/server/process/workspace_worktree_observer.go","apps/backend/internal/agentctl/server/process/workspace_worktree_observer_test.go","apps/backend/internal/agentctl/server/process/manager_submodules.go","apps/backend/internal/agentctl/server/process/manager_rescan_test.go"],"scenarios":[{"id":"gone-upstream","ac":["AC-PLATFORM-GIT-CAPTURE-RECOVERY-002.1","AC-PLATFORM-GIT-CAPTURE-RECOVERY-002.2"],"owner":"01-keep-observation-alive","setup":"push a branch with an upstream, then delete its tracking ref","action":"run poll ticks, move a linked worktree, and commit","expected":"the new path and commit are observed; a non-repository error still fails the snapshot","check":"Go test at the tracker boundary","surfaces":[]},{"id":"mid-checkout","ac":["AC-TASKS-AGENT-WORKTREE-ADOPTION-002.6"],"owner":"01-keep-observation-alive","setup":"register a linked worktree and hold back its index","action":"observe and rescan, restore the index, then observe and rescan again","expected":"the entry is published only after the index exists and its tracker polls","check":"Go test at the tracker and manager boundary","surfaces":[]}]}
+{"version":1,"inputs":["apps/backend/internal/agentctl/server/process/workspace_git_poll.go","apps/backend/internal/agentctl/server/process/workspace_git_poll_test.go","apps/backend/internal/agentctl/server/process/workspace_worktree_observer.go","apps/backend/internal/agentctl/server/process/workspace_worktree_observer_test.go","apps/backend/internal/agentctl/server/process/manager_submodules.go","apps/backend/internal/agentctl/server/process/manager_rescan_test.go","apps/backend/internal/agentctl/server/process/manager_rescan_index_test.go"],"scenarios":[{"id":"gone-upstream","ac":["AC-PLATFORM-GIT-CAPTURE-RECOVERY-002.1","AC-PLATFORM-GIT-CAPTURE-RECOVERY-002.2"],"owner":"01-keep-observation-alive","setup":"push a branch with an upstream, then delete its tracking ref","action":"run poll ticks, move a linked worktree, and commit","expected":"the new path and commit are observed; a non-repository error still fails the snapshot","check":"Go test at the tracker boundary","surfaces":[]},{"id":"mid-checkout","ac":["AC-TASKS-AGENT-WORKTREE-ADOPTION-002.6"],"owner":"01-keep-observation-alive","setup":"register a linked worktree and hold back its index","action":"observe and rescan, restore the index, then observe and rescan again","expected":"the entry is published only after the index exists and its tracker polls","check":"Go test at the tracker and manager boundary","surfaces":[]}]}
 ```
 
 ## Verification
@@ -87,6 +87,39 @@ None.
 `sequential`
 
 ## Results
+
+```json
+[
+  {
+    "id": "gone-upstream",
+    "attempt": 1,
+    "revision": "PR #6593 head fb49f840ee plus the QA fixes committed with this record",
+    "digest": "04705761e5e0880fa97254f6691c1c6e72f33bb64affd7d16cd925c8b7f7fe17",
+    "observed": "With the tracking ref deleted, the poll tick observed a moved worktree and a new commit. The lookup-error test still fails the snapshot.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/moved-worktrees-qa/process.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/moved-worktrees-qa/process.log": "f8f770f168280aad50e98ddbe9a3e62fd8f1d4af62d798c8178de9b2926c0c02"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "mid-checkout",
+    "attempt": 1,
+    "revision": "PR #6593 head fb49f840ee plus the QA fixes committed with this record",
+    "digest": "04705761e5e0880fa97254f6691c1c6e72f33bb64affd7d16cd925c8b7f7fe17",
+    "observed": "An entry without an index stayed unpublished until the index existed, and rescan replaced the index-less tracker.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/moved-worktrees-qa/process.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/moved-worktrees-qa/process.log": "f8f770f168280aad50e98ddbe9a3e62fd8f1d4af62d798c8178de9b2926c0c02"
+    },
+    "verdict": "pass"
+  }
+]
+```
 
 - Made `getUpstreamSHA` use `rev-parse --verify --quiet @{upstream}` and report exit status 1 as an empty upstream SHA while other errors still propagate.
 - Made `listWorkspaceWorktrees` omit entries whose Git index does not exist yet and preserve the previous observer gate stamp so the next tick lists again.
