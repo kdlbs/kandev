@@ -505,6 +505,33 @@ func (s *Service) markDynamicRouteActionRequired(ctx context.Context, sessionID 
 	)
 }
 
+func (s *Service) restoreCompletedDynamicRelaunchSessionForManualRecovery(ctx context.Context, taskID, sessionID string) {
+	task, taskErr := s.repo.GetTask(ctx, taskID)
+	if taskErr != nil || task == nil || task.State != v1.TaskStateCompleted {
+		return
+	}
+	session, sessionErr := s.repo.GetTaskSession(ctx, sessionID)
+	if sessionErr != nil || session == nil || session.State != models.TaskSessionStateCreated {
+		return
+	}
+	s.setSessionWaitingForInput(ctx, taskID, sessionID, session)
+}
+
+func (s *Service) leaveCompletedDynamicRelaunchInManualRecovery(ctx context.Context, taskID, sessionID string) {
+	task, taskErr := s.repo.GetTask(ctx, taskID)
+	if taskErr != nil || task == nil || task.State != v1.TaskStateCompleted {
+		return
+	}
+	session, sessionErr := s.repo.GetTaskSession(ctx, sessionID)
+	if sessionErr != nil || session == nil {
+		return
+	}
+	if session.RouteGeneration > 0 && session.RouteState != dynamicRouteStatusActionRequired {
+		s.markDynamicRouteActionRequired(ctx, sessionID, session.RouteGeneration, "dynamic_successor_launch_failed")
+	}
+	s.restoreCompletedDynamicRelaunchSessionForManualRecovery(ctx, taskID, sessionID)
+}
+
 // markDynamicRouteActionRequiredForSettlement applies the route and session
 // projection without publishing. The attach-failure settlement publishes one
 // authoritative FAILED transition with the returned row.
@@ -1990,6 +2017,7 @@ const (
 	dynamicRelaunchDeferred
 	dynamicRelaunchSucceeded
 	dynamicRelaunchSuperseded
+	dynamicRelaunchPermanentlyFailed
 )
 
 // relaunchDynamicTaskAfterFailure preserves the historical boolean API for
@@ -2021,6 +2049,7 @@ func (s *Service) relaunchDynamicTaskAfterFailureOutcomeWithBinding(
 	executionProfileID string,
 	origin launchOrigin,
 	binding *models.CeilingWorkflowEntryBinding,
+	routeReasonOverrides ...string,
 ) (outcome dynamicRelaunchOutcome, launchErr error) {
 	if admittedCtx, releaseAdmission, admitErr := s.acquireSessionLaunchAdmission(ctx, data.SessionID); admitErr != nil {
 		return dynamicRelaunchFailed, admitErr
@@ -2037,7 +2066,33 @@ func (s *Service) relaunchDynamicTaskAfterFailureOutcomeWithBinding(
 		}
 		ctx = withCeilingEntryBinding(ctx, binding)
 	}
-	seam5Res, deferredLaunch, err := s.admitOrDeferSeam5WithBinding(ctx, data.TaskID, origin, seam5DynamicRelaunchPayloadWithBinding(data, executionProfileID, binding), binding)
+	routeReason := ""
+	if len(routeReasonOverrides) > 0 {
+		routeReason = routeReasonOverrides[0]
+	} else if data.SessionID != "" {
+		session, sessionErr := s.repo.GetTaskSession(ctx, data.SessionID)
+		if sessionErr != nil {
+			return dynamicRelaunchFailed, sessionErr
+		}
+		if session == nil {
+			return dynamicRelaunchFailed, fmt.Errorf("dynamic relaunch session %s not found", data.SessionID)
+		}
+		routeReason = session.RouteReason
+	}
+	persistedTask, taskErr := s.repo.GetTask(ctx, data.TaskID)
+	if taskErr == nil && persistedTask != nil {
+		if persistedTask.State == v1.TaskStateCancelled {
+			return dynamicRelaunchPermanentlyFailed, errors.New("dynamic relaunch is refused on a cancelled task")
+		}
+		if origin != launchOriginManual && routeReason != agentruntime.RouteReasonAutoProviderFailover &&
+			persistedTask.State == v1.TaskStateCompleted {
+			s.leaveCompletedDynamicRelaunchInManualRecovery(ctx, data.TaskID, data.SessionID)
+			return dynamicRelaunchPermanentlyFailed, errors.New("dynamic relaunch is refused on a completed task")
+		}
+	}
+	payload := seam5DynamicRelaunchPayloadWithBinding(data, executionProfileID, binding)
+	payload[ceilingDynamicRouteReasonKey] = routeReason
+	seam5Res, deferredLaunch, err := s.admitOrDeferSeam5WithBinding(ctx, data.TaskID, origin, payload, binding)
 	if err != nil {
 		s.logger.Zap().Error("could not persist a ceiling deferral; the dynamic relaunch could not be admitted or recorded",
 			zap.String("task_id", data.TaskID), zap.String("session_id", data.SessionID), zap.Error(err))
@@ -2069,10 +2124,19 @@ func (s *Service) relaunchDynamicTaskAfterFailureOutcomeWithBinding(
 			session.RouteGeneration,
 			"dynamic_successor_launch_failed",
 		)
+		if routeReason != agentruntime.RouteReasonAutoProviderFailover {
+			s.restoreCompletedDynamicRelaunchSessionForManualRecovery(markCtx, data.TaskID, data.SessionID)
+		}
 	}()
 
-	task, session, prompt, launchMode, ok := s.prepareDynamicRelaunchAfterFailure(ctx, data, origin)
+	task, session, prompt, launchMode, ok := s.prepareDynamicRelaunchAfterFailure(ctx, data, origin, routeReason)
 	if !ok {
+		if origin != launchOriginManual && routeReason != agentruntime.RouteReasonAutoProviderFailover {
+			currentTask, taskErr := s.repo.GetTask(ctx, data.TaskID)
+			if taskErr == nil && currentTask != nil && currentTask.State == v1.TaskStateCompleted {
+				return dynamicRelaunchPermanentlyFailed, errors.New("dynamic relaunch is refused on a completed task")
+			}
+		}
 		return dynamicRelaunchFailed, nil
 	}
 	if binding != nil {
@@ -2096,6 +2160,7 @@ func (s *Service) prepareDynamicRelaunchAfterFailure(
 	ctx context.Context,
 	data watcher.AgentEventData,
 	origin launchOrigin,
+	routeReasonOverrides ...string,
 ) (*v1.Task, *models.TaskSession, capturedPrompt, dynamicRelaunchLaunchMode, bool) {
 	prompt, promptFound := s.dynamicRelaunchPrompt(ctx, data.SessionID)
 	task, err := s.scheduler.GetTask(ctx, data.TaskID)
@@ -2108,6 +2173,17 @@ func (s *Service) prepareDynamicRelaunchAfterFailure(
 	if err != nil || session == nil {
 		s.logger.Debug("dynamic relaunch declined: session lookup failed",
 			zap.String("session_id", data.SessionID), zap.Error(err))
+		return nil, nil, capturedPrompt{}, dynamicRelaunchLaunchModePrepared, false
+	}
+	routeReason := session.RouteReason
+	if len(routeReasonOverrides) > 0 {
+		routeReason = routeReasonOverrides[0]
+	}
+	if routeReason != "" {
+		session.RouteReason = routeReason
+	}
+	if task.State == v1.TaskStateCancelled || task.State == v1.TaskStateCompleted && origin != launchOriginManual &&
+		routeReason != agentruntime.RouteReasonAutoProviderFailover {
 		return nil, nil, capturedPrompt{}, dynamicRelaunchLaunchModePrepared, false
 	}
 	if session.RouteReason == agentruntime.RouteReasonAutoProviderFailover {
@@ -2306,6 +2382,7 @@ func (s *Service) launchPreparedDynamicRelaunch(
 			promptTaskOptions{
 				capacityIntent:         turnCapacityOverride,
 				allowRouteActionPrompt: true,
+				continuesConversation:  origin == launchOriginManual,
 				deliveryMessageID:      prompt.deliveryMessageID,
 			},
 		)
@@ -2401,9 +2478,10 @@ func (s *Service) startDynamicRelaunchCreatedSession(
 	execution, err := s.startCreatedSession(
 		launchCtx, taskID, session.ID, session.AgentProfileID,
 		prompt.text, true, prompt.planMode, true, prompt.attachments, nil, "", startCreatedSessionOptions{
-			deliveryMessageID:    prompt.deliveryMessageID,
-			preserveDirectPrompt: true,
-			adHoc:                prompt.adHoc,
+			continuesConversation: session.RouteReason == agentruntime.RouteReasonAutoProviderFailover,
+			deliveryMessageID:     prompt.deliveryMessageID,
+			preserveDirectPrompt:  true,
+			adHoc:                 prompt.adHoc,
 			beforeInitialPromptDispatch: func() error {
 				if !registry.holdForInitialPrompt(attempt) {
 					return ErrResumeAttemptCancelled

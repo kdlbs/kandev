@@ -119,7 +119,15 @@ test("prioritizes the writing area and preserves the draft through mobile Option
   // Polled: the dialog may still be scaling up when the prompt first appears.
   await expect
     .poll(async () => (await prompt.boundingBox())?.height)
-    .toBeGreaterThanOrEqual((testPage.viewportSize()?.height ?? 0) / 2 - 2);
+    .toBeGreaterThanOrEqual((testPage.viewportSize()?.height ?? 0) / 3);
+  // The prompt takes the leftover height, so the form needs no scrolling to show the choices.
+  await expect
+    .poll(() =>
+      dialog
+        .getByTestId("task-create-form-body")
+        .evaluate((element) => element.scrollHeight - element.clientHeight),
+    )
+    .toBeLessThanOrEqual(1);
   const promptBounds = await prompt.boundingBox();
   await prompt.fill("Keep this description while changing options");
   const primaryChoices = dialog.getByTestId("task-create-mobile-primary-choices");
@@ -137,9 +145,15 @@ test("prioritizes the writing area and preserves the draft through mobile Option
     ),
     contentType: "application/json",
   });
-  expectPhoneSelectorLayout(layout);
   // A required task name must be on screen, or Start stays disabled with no visible cause.
   await expect(dialog.getByTestId("task-title-input")).toBeInViewport({ ratio: 1 });
+  // The prompt gets the initial space; selectors below it stay reachable by scrolling the form.
+  await agentTrigger.scrollIntoViewIfNeeded();
+  const scrolledLayout = await readMobileCreateLayout(dialog);
+  expectPhoneSelectorLayout(scrolledLayout);
+  await expect(agentTrigger).toBeInViewport({ ratio: 1 });
+  await expectTaskDescription(prompt, "Keep this description while changing options");
+  await prompt.scrollIntoViewIfNeeded();
   await prCapture.screenshot("create-task-phone-writing", {
     caption: "Description-first task creation keeps its Options control visible on a 390px phone.",
   });

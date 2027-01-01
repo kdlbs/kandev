@@ -384,6 +384,12 @@ and applicable output notice in its accessible name. Use **No output** for
 readable jobs with empty retained output and **Output unavailable** for
 unreadable jobs. Either row can open details.
 
+A nonzero exit is often a normal step for an agent, so `WorkloadStateBadge` uses
+the outline variant for `failed`. The overview row replaces the word Failed with
+the existing exit label when the exit code is nonzero, and keeps Failed in the
+row's accessible name. Details keep the state and exit code as separate badges.
+Stored state is unchanged.
+
 ### Width containment
 
 Give overview and summary text tracks `min-w-0` and ellipsis alongside fixed

@@ -46,6 +46,7 @@ type TaskPromptReferenceEditorProps = {
   disabled?: boolean;
   autoFocus?: boolean;
   className?: string;
+  containerClassName?: string;
   promptSuggestions?: PromptSuggestions;
   onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
   onPaste?: (event: ClipboardEvent<HTMLElement>) => void;
@@ -64,6 +65,7 @@ export const TaskPromptReferenceEditor = forwardRef<
     disabled = false,
     autoFocus = false,
     className,
+    containerClassName,
     promptSuggestions,
     onKeyDown,
     onPaste,
@@ -124,9 +126,7 @@ export const TaskPromptReferenceEditor = forwardRef<
     promptInsertMode: "reference",
     anchorToCaret: !promptSuggestions,
   });
-  useLayoutEffect(() => {
-    mentionRef.current = mention;
-  }, [mention]);
+  useLayoutEffect(() => void (mentionRef.current = mention), [mention]);
 
   const handleMentionKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape" && mention.isOpen) {
@@ -161,6 +161,7 @@ export const TaskPromptReferenceEditor = forwardRef<
       mention={mention}
       promptSuggestions={promptSuggestions}
       onKeyDownCapture={handleMentionKeyDownCapture}
+      containerClassName={containerClassName}
     />
   );
 });
@@ -289,6 +290,7 @@ type TaskPromptReferenceEditorViewProps = {
   mention: ReturnType<typeof useTaskCreatePromptMentionForInput>;
   promptSuggestions?: PromptSuggestions;
   onKeyDownCapture: (event: KeyboardEvent<HTMLDivElement>) => void;
+  containerClassName?: string;
 };
 
 function TaskPromptReferenceEditorView({
@@ -296,6 +298,7 @@ function TaskPromptReferenceEditorView({
   mention,
   promptSuggestions,
   onKeyDownCapture,
+  containerClassName,
 }: TaskPromptReferenceEditorViewProps) {
   const listId = useId();
   const listOpen = promptSuggestions && mention.isOpen;
@@ -314,11 +317,16 @@ function TaskPromptReferenceEditorView({
   return (
     <>
       <div
-        className="min-w-0 max-w-full"
+        className={cn("min-w-0 max-w-full", containerClassName)}
         data-prompt-suggestions-open={listOpen || undefined}
         onKeyDownCapture={onKeyDownCapture}
       >
-        <EditorContent editor={editor} />
+        <EditorContent
+          editor={editor}
+          className={
+            containerClassName ? "flex min-h-0 flex-1 flex-col overflow-hidden" : undefined
+          }
+        />
       </div>
       <MentionMenu
         promptList={

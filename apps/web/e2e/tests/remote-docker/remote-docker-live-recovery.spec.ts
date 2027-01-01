@@ -6,6 +6,10 @@ import type { BackendContext } from "../../fixtures/backend";
 import type { ApiClient } from "../../helpers/api-client";
 import { execFileSync } from "node:child_process";
 import { test, expect } from "../../fixtures/remote-docker-test-base";
+import {
+  cleanupDynamicFallbackProfiles,
+  createDynamicFallbackProfile,
+} from "../../helpers/dynamic-unclassified-fallback";
 import { dwell } from "../../helpers/causal-waits";
 import { openTaskSession, waitForAgentMessage, waitForSessionDone } from "../../helpers/session";
 
@@ -54,34 +58,20 @@ async function runAccountFallback({
     KANDEV_AGENTCTL_LINUX_ARM64_BINARY: path.resolve("../backend/bin/agentctl-linux-arm64"),
   });
   try {
-    const original = await apiClient.getAgentProfile(seedData.agentProfileId);
-    const first = await apiClient.createAgentProfile(original.agentId, "Docker fallback first", {
-      model: "mock-fast",
+    const profile = await createDynamicFallbackProfile(apiClient, seedData, {
+      name: "Docker recovery candidates",
+      enabled: false,
+      isolateFirstCandidate: true,
+      threshold: 0,
+      successorModel: "mock-smart",
+      transientOnExhausted: "skip",
     });
-    const second = await apiClient.createAgentProfile(original.agentId, "Docker fallback second", {
-      model: "mock-smart",
-    });
-    const dynamic = await apiClient.createDynamicAgentProfile("Docker recovery candidates", [
-      {
-        executionProfileId: first.id,
-        enabled: true,
-        unclassifiedEnabled: false,
-        consecutiveFailureThreshold: 0,
-        transientOnExhausted: "skip",
-      },
-      {
-        executionProfileId: second.id,
-        enabled: true,
-        unclassifiedEnabled: false,
-        consecutiveFailureThreshold: 0,
-      },
-    ]);
     let taskId = "";
     try {
       const task = await apiClient.createTaskWithAgent(
         seedData.workspaceId,
         "Docker fallback retention",
-        dynamic.id,
+        profile.dynamicProfile.id,
         {
           description: "/e2e:simple-message",
           workflow_id: seedData.workflowId,
@@ -124,8 +114,11 @@ async function runAccountFallback({
         .toBe("");
     } finally {
       if (taskId) await apiClient.deleteTask(taskId);
-      for (const id of [dynamic.id, first.id, second.id])
-        await apiClient.deleteAgentProfile(id, true);
+      await cleanupDynamicFallbackProfiles(
+        apiClient,
+        [profile.dynamicProfile.id],
+        [profile.firstCandidate.id, profile.secondCandidate.id],
+      );
     }
   } finally {
     await releaseFeature();

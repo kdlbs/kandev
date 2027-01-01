@@ -5,7 +5,7 @@ requirements:
   - REQ-UI-MOBILE-TASK-CHROME-001
   - REQ-UI-MOBILE-TASK-CHROME-002
 created: 2026-08-24
-updated: 2026-12-27
+updated: 2026-12-31
 owners:
   - Kandev
 ---
@@ -261,6 +261,10 @@ Back dismisses the drawer first. This proposed entry point changes the
 and [title picker](../requirements/unified-mobile-navigation.md) contracts.
 This supersedes the older phone Git summary placement above. Render
 only resolved context during task changes. Never infer step from agent state.
+
+### Phone row running state (.6)
+
+`TaskItemMobileContext` renders nothing for a status with the `running` tone, including its separator. The status still resolves, so a running task never falls through to an idle or terminal label. `TaskItemStatusIcon` with `greenRunning` is the only running indicator. Request, background, wait and terminal labels are unchanged.
 
 ### Session identity (.3)
 

@@ -2,11 +2,43 @@ import { expect, type Locator } from "@playwright/test";
 
 export type ElementBox = { x: number; y: number; width: number; height: number };
 
+export async function waitForAnimations(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const animations = document.getAnimations().filter((animation) => {
+      const timing = animation.effect?.getComputedTiming();
+      return (
+        animation.playState === "running" &&
+        timing !== null &&
+        Number.isFinite(timing.iterations) &&
+        typeof timing.duration === "number" &&
+        timing.duration > 0
+      );
+    });
+    await Promise.all(animations.map((animation) => animation.finished.catch(() => undefined)));
+  });
+}
+
 export async function requireBox(locator: Locator, label: string): Promise<ElementBox> {
   const box = await locator.boundingBox();
   expect(box, `${label}: locator has no bounding box`).not.toBeNull();
   if (!box) throw new Error(`${label}: locator has no bounding box`);
   return box;
+}
+
+export async function assertPhoneControlFace(locator: Locator, label: string): Promise<void> {
+  const metrics = await locator.evaluate((element) => {
+    const style = window.getComputedStyle(element);
+    return {
+      height: element.getBoundingClientRect().height,
+      faceHeight:
+        element.getBoundingClientRect().height -
+        Number.parseFloat(style.borderBlockStartWidth) -
+        Number.parseFloat(style.borderBlockEndWidth),
+    };
+  });
+  expect(metrics.height, `${label}: tap target height`).toBeGreaterThanOrEqual(44);
+  expect(metrics.faceHeight, `${label}: visible face height`).toBeGreaterThanOrEqual(28);
+  expect(metrics.faceHeight, `${label}: visible face height`).toBeLessThanOrEqual(34);
 }
 
 export async function assertVerticalCentersAligned(

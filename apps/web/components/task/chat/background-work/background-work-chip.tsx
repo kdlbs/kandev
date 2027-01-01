@@ -18,7 +18,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { IconActivity, IconAlertCircle } from "@tabler/icons-react";
+import { IconActivity } from "@tabler/icons-react";
 import { useAppStore } from "@/components/state-provider";
 import { useSubagents } from "@/hooks/domains/session/use-subagents";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
@@ -59,7 +59,6 @@ type TriggerButtonProps = {
 
 const BackgroundWorkTrigger = forwardRef<HTMLButtonElement, TriggerButtonProps>(
   function BackgroundWorkTrigger({ label, segments, open, className, ...buttonProps }, ref) {
-    const onlyFailed = segments.length === 1 && segments[0].kind === "failed";
     return (
       <button
         {...buttonProps}
@@ -75,27 +74,11 @@ const BackgroundWorkTrigger = forwardRef<HTMLButtonElement, TriggerButtonProps>(
           className,
         )}
       >
-        {onlyFailed ? (
-          <IconAlertCircle
-            aria-hidden="true"
-            data-testid="background-work-chip-failed-icon"
-            className="text-destructive"
-          />
-        ) : (
-          <IconActivity aria-hidden="true" />
-        )}
+        <IconActivity aria-hidden="true" />
         <span aria-live="polite" className="inline-flex min-w-0 items-center truncate">
           {segments.map((segment, index) => (
             <span key={segment.kind} className="inline-flex min-w-0 items-center">
               {index > 0 && <span className="whitespace-pre"> · </span>}
-              {segment.kind === "failed" && !onlyFailed && (
-                <IconAlertCircle
-                  aria-hidden="true"
-                  size={14}
-                  data-testid="background-work-chip-failed-icon"
-                  className="mr-1 shrink-0 text-destructive"
-                />
-              )}
               <span className="truncate">{segment.text}</span>
             </span>
           ))}

@@ -4,6 +4,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import type { Route } from "@playwright/test";
 import { test } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
+import { rememberSessionForEntry } from "../../helpers/session-entry";
 import { dwell, watchWs } from "../../helpers/causal-waits";
 import {
   expectLastStoppedSessionRemoval,
@@ -143,6 +144,7 @@ test.describe("Mobile task unread dot", () => {
   }) => {
     test.setTimeout(150_000);
     const seeded = await seedFailedSiblingTask(apiClient, seedData, "Mobile failed sibling");
+    await rememberSessionForEntry(testPage, seeded.taskId, seeded.primarySessionId);
     const unreadIds = () => taskUnreadSessionIds(apiClient, seedData.workspaceId, seeded.taskId);
     const failedState = () => sessionReadState(apiClient, seeded.failedSessionId);
     await expect
@@ -229,6 +231,7 @@ test.describe("Mobile task unread dot", () => {
       backend.tmpDir,
       "Mobile failed resume",
     );
+    await rememberSessionForEntry(testPage, seeded.taskId, seeded.failingSessionId);
     try {
       const unreadIds = () => taskUnreadSessionIds(apiClient, seedData.workspaceId, seeded.taskId);
       const failingState = () => sessionReadState(apiClient, seeded.failingSessionId);
@@ -397,6 +400,7 @@ test.describe("Mobile task unread dot", () => {
     const targetStep = seedData.steps.find((step) => step.id !== seedData.startStepId);
     if (!targetStep) throw new Error("Workflow cancellation requires a destination step");
     await apiClient.setPrimarySession(other.session_id);
+    await rememberSessionForEntry(testPage, task.task_id, other.session_id);
     const proof = await holdRemovalMembership(testPage, task.task_id, old.session_id);
     const movePattern = `**/api/v1/tasks/${task.task_id}/move`;
     const moveStarted = Promise.withResolvers<void>();
@@ -413,6 +417,7 @@ test.describe("Mobile task unread dot", () => {
     await testPage.route(movePattern, failMove);
     const watcher = watchWs(testPage);
     const traffic = observeReadTraffic(testPage);
+    await rememberSessionForEntry(desktopTestPage, task.task_id, primary.session_id);
     const session = new SessionPage(testPage);
     try {
       await testPage.goto(`/t/${task.task_id}`);

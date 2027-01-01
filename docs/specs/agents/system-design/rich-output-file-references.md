@@ -1,8 +1,10 @@
 ---
-status: draft
+status: current
 system: agents
 requirements:
   - REQ-AGENTS-RICH-OUTPUT-FILES-001
+  - REQ-AGENTS-RICH-OUTPUT-FILES-002
+  - REQ-AGENTS-RICH-OUTPUT-FILES-003
 ---
 
 # Rich output file references design
@@ -16,14 +18,16 @@ schema property. `FilePreview` already has an optional `repo`.
 
 | Criteria | Section |
 | --- | --- |
-| .1 to .4 | Agent warning |
-| .5 | Guidance |
-| .6 | File card |
+| 001.3, 002.1 to 002.4 | Existence check |
+| 001.5, 003.6 | Guidance |
+| 001.6 | File card |
+| 003.1 to 003.5 | Task artifacts |
 
-## Agent warning
+## Existence check
 
 `showRichOutputHandler` in `internal/mcp/server/rich_output.go` runs in agentctl,
-beside the workspace. After validation and the binding check, it collects the
+beside the workspace. After validation and the binding check, and
+before it reads CSV sources or publishes, it collects the
 `FilePreview` elements in tree order. There are at most four. It asks the process
 `Manager` whether each file exists, through a small optional interface, as it
 already does for `richOutputPublisher`.
@@ -34,30 +38,62 @@ file without reading its content. It returns one of three results: found, missin
 or unknown. `ErrFileNotFound` means missing. A `repo` that does not resolve also
 means missing, unless `RepoSubpaths` lists it. The resolver decides first, so each
 spelling that the file read accepts is found. Any other error means unknown and
-produces no warning.
+does not block the call.
 
-When a file is missing, the handler adds a separate text item to the tool result.
-The item names the element IDs. If `RepoSubpaths` is not empty, it lists those
-names and asks for `repo`. Otherwise it asks the agent to check the path, and to omit `repo` if it was set. The
-existing success text and CSV snapshot do not change.
+When a file is missing, the handler returns a tool error in both publication and
+legacy echo mode. No journal entry, message, or CSV snapshot is created, so the
+existing failed-call disclosure is the only trace. The text names the element IDs,
+says that nothing was published, and says that paths start in the session working
+directory. If `RepoSubpaths` is not empty, it lists those names and asks for `repo`.
+Otherwise, it asks the agent to omit `repo` if it was set.
 
-Build the published `streams.RichOutput` from the result without the warning, so
-that the stored card is unaffected. In legacy echo mode the web client parses the
-returned result. There, omit the warning when the result contains a CSV snapshot.
+Earlier, a missing file was a warning after publication, because an agent could
+create the file later. In practice the agent corrected the path and called again,
+which left a broken card above the good one. An agent can create the file first. A
+file that disappears after the check still publishes, and the card shows the cause.
 
-A missing file is a warning and not an error because an agent can create the file
-later, and other elements of the presentation remain useful. Kandev does not
-search other repositories: the same path can exist in several, and a guess can
-show the wrong file.
+Kandev does not search other locations for the file: the same path can exist in
+several, and a guess can show the wrong file.
+
+## Task artifacts
+
+Paths use the reserved prefix `.kandev-artifacts/`. With several repositories, the
+session works in the task root, so the prefix already resolves. With one, the
+session works in the checkout and the folder is its sibling. The prefix makes both
+layouts equal, and needs no schema property or transport change. An absolute path is
+not accepted, because it would put a host path into the conversation.
+
+`workspaces.TaskArtifactsDir(workspacePath)` finds the folder from the ownership
+marker of the workspace or its parent. It is the rule that lifecycle uses for
+`KANDEV_TASK_ARTIFACTS_DIR`, moved to the package that owns the marker, so both have
+one source. The agentctl process does not use the variable, because a workspace can
+be read when no agent runs. An executor without a marker gets no folder.
+
+In `WorkspaceTracker`, `withReadablePath` tries the workspace path first, then the
+artifacts folder when the path has the prefix. This one function serves file
+content, CSV sources, download, and the existence check. The folder must be a real
+directory. The canonical target must stay inside it, or the original error is
+returned. `PrepareFilePreviewMode` applies the same rule and uses the folder as the
+selection root, so the selection is internal and needs no external approval.
+
+Writes do not use the fallback. `ApplyFileDiff` reads the current file through
+`GetFileContent`, and its fallback write would create the file in the checkout.
+It therefore rejects a path that resolves only in the artifacts folder. Create,
+rename, delete, tree, and search do not change.
+
+This does not widen what a session can read:
+[ADR 0016](../../../decisions/0016-observed-external-file-reads.md) already permits
+absolute reads.
 
 ## Guidance
 
-Add a description to `repo` in `lib/rich-output/catalog.ts`. In `guidance.ts`,
-replace the `FilePreview` sentence with one that names `repo` for workspaces with
-several repositories. Shorten other wording to stay within the limit of 650
-characters. Regenerate the backend schema and guidance with the existing script.
-Update the `FilePreview` row in `docs/public/automation-and-mcp.md`. The system
-prompt already points to discovery and does not change.
+`lib/rich-output/catalog.ts` describes `path` and `repo`. The `FilePreview` sentence
+in `guidance.ts` names the starting directory, the prefix, and `repo`, within the
+limit of 650 characters. The existing script generates the backend schema and
+guidance. The two rich output lines in `internal/sysprompt` say "working directory"
+instead of "workspace", and name the prefix for use when
+`KANDEV_TASK_ARTIFACTS_DIR` is set. `docs/public/automation-and-mcp.md` and the
+artifacts paragraph in `docs/public/operations.md` say the same.
 
 ## File card
 
@@ -75,9 +111,12 @@ request-generation rules do not change.
 ## Verification
 
 Go tests cover the three existence results, several repositories, an unknown
-repository, publication mode, and legacy mode. Web tests cover both messages.
-Browser tests cover a missing file that is created later, on desktop and phone.
+repository, both delivery modes, and each reader of an artifact, with escaping links
+and the rejected save. Web tests cover both card messages and the guidance. Browser
+tests cover a file deleted after publication, a rejected call followed by a
+corrected one, and an artifact image, on desktop and phone.
 
-## Implementation plan
+## Implementation plans
 
 - [Agent image thumbnails](../../../plans/agent-image-thumbnails/plan.md)
+- [Rich output missing files](../../../plans/rich-output-missing-files/plan.md)

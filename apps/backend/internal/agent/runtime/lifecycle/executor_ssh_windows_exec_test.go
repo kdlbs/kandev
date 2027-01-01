@@ -69,6 +69,32 @@ func windowsTestShells() []string {
 	return shells
 }
 
+func TestSSHWindowsRemoveTaskDirectoryReleasesStopMarker(t *testing.T) {
+	requireWindowsExecution(t)
+	for _, shell := range windowsTestShells() {
+		t.Run(shell, func(t *testing.T) {
+			taskDir := filepath.Join(t.TempDir(), "task")
+			if err := os.Mkdir(taskDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			marker := taskDir + sshUnconfirmedTaskMarkerSuffix
+			if err := os.WriteFile(marker, []byte("runner root\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(shell, "-NoProfile", "-NonInteractive", "-Command", removeWindowsRemoteDirScript(taskDir))
+			if output, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("remove task directory: %v: %s", err, output)
+			}
+			if _, err := os.Stat(taskDir); !os.IsNotExist(err) {
+				t.Fatalf("task directory remains: %v", err)
+			}
+			if _, err := os.Stat(marker); !os.IsNotExist(err) {
+				t.Fatalf("stop marker remains after task directory removal: %v", err)
+			}
+		})
+	}
+}
+
 // newLocalWindowsSSHServer is a fake SSH server whose exec requests run on this
 // machine through cmd.exe, the stock Win32 OpenSSH default shell.
 func newLocalWindowsSSHServer(t *testing.T) *fakeSSHServer {

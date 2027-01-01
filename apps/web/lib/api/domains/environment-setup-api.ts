@@ -44,6 +44,10 @@ export type EnvironmentSetupRevision = {
   id: string;
   executor_profile_id: string;
   run_id?: string;
+  source_task_id?: string;
+  prepare_script?: string;
+  base_prepare_script?: string;
+  prepare_script_changed?: boolean;
   source: "agent" | "manual";
   status: EnvironmentSetupRevisionStatus;
   shared_script: string;

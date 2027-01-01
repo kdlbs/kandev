@@ -17,6 +17,7 @@ test.describe("Mobile subagent navigation journey", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }, testInfo) => {
     test.setTimeout(240_000);
     const signalFile = path.join(
@@ -49,7 +50,7 @@ test.describe("Mobile subagent navigation journey", () => {
         );
         await expect(runningRow.getByTestId("subagent-row-step")).toHaveText("Waiting for you");
         await expect(chip).toBeVisible({ timeout: 30_000 });
-        await expect(chip).toHaveAccessibleName("2 agents · 1 background · 1 failed");
+        await expect(chip).toHaveAccessibleName("2 agents · 1 background");
         const permission = await expectPermissionBelowAgentRow(
           chat,
           runningRow,
@@ -93,7 +94,7 @@ test.describe("Mobile subagent navigation journey", () => {
         await expect(permission).toHaveCount(0, { timeout: 30_000 });
         await expect(runningRow).toHaveAttribute("data-state", "running", { timeout: 30_000 });
         await expect(runningRow.getByTestId("subagent-row-step")).not.toHaveText("Waiting for you");
-        await expect(chip).toHaveAccessibleName("2 agents · 1 background · 1 failed");
+        await expect(chip).toHaveAccessibleName("2 agents · 1 background");
       });
 
       await test.step("chip drawer shows nested agents and View all", async () => {
@@ -205,11 +206,14 @@ test.describe("Mobile subagent navigation journey", () => {
           "data-state",
           "completed",
         );
-        const reloadedChip = testPage.getByTestId("background-work-chip");
-        await expect(reloadedChip).toHaveAccessibleName("1 failed");
-        await reloadedChip.tap();
-        const summaryDrawer = testPage.getByTestId("background-work-summary-drawer");
-        const list = summaryDrawer.getByTestId("background-work-agents-list");
+        // A failed agent alone does not keep the chip.
+        await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+        await prCapture.screenshot("failed-agent-phone", {
+          caption: "Phone: a failed agent stays in the chat without a chip",
+        });
+        await testPage.getByTestId("mobile-task-views-trigger").tap();
+        await testPage.getByTestId("mobile-agents-open").tap();
+        const list = testPage.getByTestId("agents-mobile-panel").getByTestId("agents-panel-list");
         await expect(list.locator('[data-testid^="agent-list-item-"]')).toHaveCount(4);
         for (const title of [
           AGENT_TEAM_TITLES.completed,

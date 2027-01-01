@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
+import { settingsActionClassName } from "../settings-control";
 import {
   Drawer,
   DrawerTrigger,
@@ -15,6 +16,7 @@ import { Select, SelectTrigger, SelectItem, SelectContent, SelectValue } from "@
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { useOptionalAppStore } from "@/components/state-provider";
 import { fetchGitHubCLIAccounts } from "@/lib/api/domains/github-api";
+import { SettingsRow } from "../settings-group";
 import { spriteLoginPrefix, splitSpriteLogin } from "./executor-profile-baselines";
 
 function useHostAccounts(enabled: boolean) {
@@ -109,10 +111,13 @@ export function SpriteHostLogin({
   ids,
   onChange,
   hasSecret,
+  row = false,
 }: {
   ids: string[];
   onChange: (ids: string[]) => void;
   hasSecret: boolean;
+  /** Renders a settings row instead of the section used by the create form. */
+  row?: boolean;
 }) {
   const { t } = useTranslation();
   const single = useOptionalAppStore((state) => state.auth.mode === "disabled", false);
@@ -127,24 +132,61 @@ export function SpriteHostLogin({
     ]);
   if (!single && !login && !retired) return null;
   const missing = Boolean(login && (!enabled || !accounts?.includes(login)));
+  const picker =
+    enabled && accounts?.length && !missing ? (
+      <AccountPicker login={login} accounts={accounts} select={select} />
+    ) : null;
+  const feedback = (
+    <AccountFeedback
+      login={login}
+      retired={retired}
+      hasSecret={hasSecret}
+      loading={enabled && !accounts}
+      unavailable={accountUnavailable(enabled, accounts, missing)}
+      canRemove={Boolean(retired || missing)}
+      reload={reload}
+      remove={() => select("")}
+    />
+  );
+  return (
+    <SpriteHostLoginLayout
+      row={row}
+      title={t("executors:spriteLogin")}
+      picker={picker}
+      feedback={feedback}
+    />
+  );
+}
+
+function SpriteHostLoginLayout({
+  row,
+  title,
+  picker,
+  feedback,
+}: {
+  row: boolean;
+  title: string;
+  picker: ReactNode;
+  feedback: ReactNode;
+}) {
+  if (row) {
+    return (
+      <SettingsRow
+        data-testid="sprite-host-login"
+        label={title}
+        description={<div className="space-y-2">{feedback}</div>}
+        control={picker}
+        controlWrapperClassName={picker ? undefined : "hidden"}
+      />
+    );
+  }
   return (
     <div data-testid="sprite-host-login" className="space-y-2 border-b pb-4 text-sm">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <span className="font-medium">{t("executors:spriteLogin")}</span>
-        {enabled && accounts?.length && !missing ? (
-          <AccountPicker login={login} accounts={accounts} select={select} />
-        ) : null}
+        <span className="font-medium">{title}</span>
+        {picker}
       </div>
-      <AccountFeedback
-        login={login}
-        retired={retired}
-        hasSecret={hasSecret}
-        loading={enabled && !accounts}
-        unavailable={accountUnavailable(enabled, accounts, missing)}
-        canRemove={Boolean(retired || missing)}
-        reload={reload}
-        remove={() => select("")}
-      />
+      {feedback}
     </div>
   );
 }
@@ -180,12 +222,17 @@ function AccountFeedback({
       {hasSecret && <p>{t("executors:spriteLoginConflict")}</p>}
       {loading && <p role="status">{t("common:loading")}</p>}
       {unavailable && (
-        <p role="status">
-          {t("executors:spriteLoginMissing")}{" "}
-          <Button type="button" variant="outline" onClick={reload}>
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="status">{t("executors:spriteLoginMissing")}</p>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={reload}
+            className={settingsActionClassName("cursor-pointer")}
+          >
             {t("executors:spriteLoginRetry")}
           </Button>
-        </p>
+        </div>
       )}
       {canRemove && (
         <Button type="button" variant="outline" onClick={remove}>

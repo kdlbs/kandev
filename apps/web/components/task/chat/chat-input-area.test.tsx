@@ -19,6 +19,7 @@ const mockState = {
   connection: { status: "connected" },
   environmentFreshnessBySession: {},
   environmentApplyPending: {},
+  prepareProgress: { bySessionId: {} },
   taskSessions: { items: {} as Record<string, unknown> },
   userSettings: { keyboardShortcuts: {}, chatSubmitKey: "enter" },
   quickChat: { sessions: [] },

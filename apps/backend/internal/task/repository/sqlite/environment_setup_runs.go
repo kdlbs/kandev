@@ -49,7 +49,15 @@ func (r *Repository) CreateEnvironmentSetupRun(ctx context.Context, run *models.
 	if err != nil {
 		return err
 	}
-	_, err = r.db.ExecContext(ctx, r.db.Rebind(`
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, _, _, err := lockEnvironmentSetupProfileTx(ctx, tx, run.ExecutorProfileID); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, tx.Rebind(`
 		INSERT INTO executor_environment_setup_runs (`+environmentSetupRunColumns+`)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`), run.ID, run.ExecutorProfileID, run.WorkspaceID, run.TaskID, run.SessionID,
@@ -58,7 +66,7 @@ func (r *Repository) CreateEnvironmentSetupRun(ctx context.Context, run *models.
 	if err != nil {
 		return environmentSetupConflictError(err)
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (r *Repository) GetEnvironmentSetupRun(ctx context.Context, id string) (*models.EnvironmentSetupRun, error) {

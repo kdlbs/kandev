@@ -149,7 +149,11 @@ export async function mountProfile(
       throw new Error(`Unexpected transport: ${options?.init?.method ?? "GET"} ${url}`);
     },
   );
-  window.history.replaceState({}, "", PROFILE_ROUTE);
+  window.history.replaceState(
+    {},
+    "",
+    method === "DELETE" ? `${PROFILE_ROUTE}?tab=advanced` : PROFILE_ROUTE,
+  );
   function Consumer() {
     fixture.store = useAppStoreApi();
     fixture.coordinator = useSettingsSaveCoordinator();

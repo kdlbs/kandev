@@ -197,7 +197,8 @@ func newNativeProviderFixture(t *testing.T, configure func(*config.InstanceConfi
 	t.Cleanup(cancel)
 	require.NoError(t, mgr.Start(ctx))
 	provider := mgr.GetAdapter()
-	require.NoError(t, provider.Initialize(ctx))
+	provider, _, err = mgr.InitializeAdapter(ctx, provider, mgr.ProcessGeneration())
+	require.NoError(t, err)
 	var attached []types.McpServer
 	for _, server := range servers {
 		attached = append(attached, types.McpServer{Name: server.Name, URL: server.URL, Type: server.Type})

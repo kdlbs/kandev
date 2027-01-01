@@ -18,17 +18,23 @@ import ptTask from "@/src/locales/pt-pt/task.json";
 
 const clipboardMock = vi.hoisted(() => ({ copy: vi.fn() }));
 const requestMock = vi.fn().mockResolvedValue({});
+const sendMessageRequestMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/utils/copy-to-clipboard", () => ({ copyToClipboard: clipboardMock.copy }));
 
 vi.mock("@/lib/ws/connection", () => ({
   getWebSocketClient: () => ({ request: requestMock }),
 }));
+vi.mock("@/hooks/message-request", () => ({ sendMessageRequest: sendMessageRequestMock }));
+vi.mock("@/components/toast-provider", () => ({
+  useToast: () => ({ toast: vi.fn() }),
+}));
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   requestMock.mockReset().mockResolvedValue({});
+  sendMessageRequestMock.mockReset().mockResolvedValue(undefined);
 });
 
 const RECOVERY_MESSAGE = "Agent encountered an error";

@@ -5,11 +5,18 @@ import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-asserti
 import { refuseRecoveryWithGuard } from "../../helpers/session-error-recovery-ui";
 import {
   createOtherProfile,
+  LONG_PROVIDER_DIAGNOSTIC,
   PROVIDER_MESSAGE,
+  seedResumedUsageLimitSession,
   seedUsageLimitSession,
 } from "../../helpers/usage-limit";
 import { SessionPage } from "../../pages/session-page";
 import { openRecoveryTechnicalDetails } from "../../helpers/recovery-notice";
+import {
+  waitForAgentResponseAfter,
+  waitForUserContinueMessages,
+} from "../../helpers/acp-prompt-error-continuity";
+import { waitForSessionDone } from "../../helpers/session";
 
 async function seedProviderQuotaRecovery(apiClient: ApiClient, seedData: SeedData) {
   const task = await apiClient.createTask(seedData.workspaceId, "OpenCode quota recovery", {
@@ -176,4 +183,89 @@ test("puts Resume first after the reset and explains a failed resume", async ({
   await expect(bar.getByTestId("session-recovery-error")).toHaveText(
     "The last recovery attempt failed.",
   );
+});
+
+// @covers AC-AGENTS-CLAUDE-SESSION-LIMIT-001.16
+// @covers AC-AGENTS-CLAUDE-SESSION-LIMIT-001.17
+test("desktop: usage-limit history explains the unfinished turn and continues once", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
+  const { task, sessionId } = await seedResumedUsageLimitSession(apiClient, seedData);
+  const session = new SessionPage(testPage);
+  await testPage.goto(`/t/${task.id}`);
+  await session.waitForLoad();
+  await session.waitForDirectInput();
+
+  const row = session.activeChat().getByTestId("session-recovery-history");
+  await expect(row).toHaveCount(1);
+  await expect(row).toHaveAttribute("data-row-kind", "usage-limit");
+  await expect(row.getByTestId("usage-limit-history-sentence")).toHaveText(
+    "Claude usage limit reached. The turn did not finish.",
+  );
+  await expect(row).not.toContainText("ACP v2 agent reported a foreground error");
+  await expect(row.getByTestId("session-recovery-resolved")).toHaveCount(0);
+  await expect(row.getByTestId("session-recovery-dismissed")).toHaveCount(0);
+  await expect(row.getByTestId("usage-limit-history-details")).toHaveCount(0);
+  await expect(row.getByTestId("turn-error-dismiss-button")).toHaveCount(0);
+
+  const detailsToggle = row.getByTestId("usage-limit-history-details-summary");
+  await expect(detailsToggle).toHaveText("Show details");
+  await detailsToggle.click();
+  const details = row.getByTestId("usage-limit-history-details");
+  await expect(details).toContainText(PROVIDER_MESSAGE);
+  await expect(details).toContainText(LONG_PROVIDER_DIAGNOSTIC);
+  await expect(details).toContainText("Model: sonnet");
+  await expect(details).toContainText("Attempt: resume-1");
+  await expect(details).toContainText("Execution: 00000000-0000-4000-8000-000000000001");
+  const [chatBox, detailsBox] = await Promise.all([
+    session.activeChat().boundingBox(),
+    details.boundingBox(),
+  ]);
+  expect(chatBox).not.toBeNull();
+  expect(detailsBox).not.toBeNull();
+  if (!chatBox || !detailsBox) throw new Error("usage-limit details are missing layout bounds");
+  expect(detailsBox.x, "desktop details left edge stays inside chat").toBeGreaterThanOrEqual(
+    chatBox.x - 1,
+  );
+  expect(
+    detailsBox.x + detailsBox.width,
+    "desktop details right edge stays inside chat",
+  ).toBeLessThanOrEqual(chatBox.x + chatBox.width + 1);
+  await prCapture.screenshot("usage-limit-history-row-desktop", {
+    caption: "The resumed transcript names the usage limit and keeps its details available.",
+  });
+
+  const editor = await session.fillMessage("keep this unsent draft");
+  const continueButton = row.getByTestId("turn-error-continue-button");
+  await expect(continueButton).toBeVisible();
+  await continueButton.click();
+  const continued = await waitForUserContinueMessages(apiClient, sessionId);
+  expect(continued).toHaveLength(1);
+  if (!continued[0].created_at) throw new Error("continued prompt has no creation time");
+  await waitForAgentResponseAfter(apiClient, sessionId, continued[0].created_at);
+  await waitForSessionDone(
+    apiClient,
+    task.id,
+    sessionId,
+    "waiting for the continued mock-agent turn",
+  );
+  await expect(continueButton).toHaveCount(0);
+  await expect(editor).toHaveText("keep this unsent draft");
+  await assertNoDocumentHorizontalOverflow(testPage, "desktop usage-limit history row");
+
+  await testPage.reload();
+  await session.waitForLoad();
+  const reloadedRow = session.activeChat().getByTestId("session-recovery-history");
+  await expect(reloadedRow).toHaveCount(1);
+  await expect(reloadedRow.getByTestId("usage-limit-history-details")).toHaveCount(0);
+  await expect(reloadedRow.getByTestId("turn-error-continue-button")).toHaveCount(0);
+  await expect(session.activeChat().getByText("continue", { exact: true })).toBeVisible();
+  const { messages } = await apiClient.listSessionMessages(sessionId);
+  expect(
+    messages.filter((message) => message.author_type === "user" && message.content === "continue"),
+  ).toHaveLength(1);
+  await assertNoDocumentHorizontalOverflow(testPage, "reloaded desktop usage-limit row");
 });

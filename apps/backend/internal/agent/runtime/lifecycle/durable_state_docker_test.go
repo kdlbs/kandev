@@ -1,8 +1,10 @@
 package lifecycle
 
 import (
+	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -39,12 +41,30 @@ func TestDurableDockerKeepsProviderKeysOutOfContainerConfigEnv(t *testing.T) {
 	}
 }
 
-func TestDockerDurableEntrypointBlocksOnPrepareFailure(t *testing.T) {
-	entrypoint := buildContainerEntrypoint(ContainerConfig{})
-	script := strings.Join(entrypoint, " ")
-	if !strings.Contains(script, "KANDEV_DURABLE_STATE_REQUIRED") ||
-		!strings.Contains(script, `exit "$prep_rc"`) {
-		t.Fatalf("durable prepare failure is not fatal: %s", script)
+func TestDockerDurableEntrypointBlocksAgentctlOnDurableFailure(t *testing.T) {
+	root := t.TempDir()
+	started := filepath.Join(root, "agentctl-started")
+	agentctl := filepath.Join(root, "agentctl")
+	if err := os.WriteFile(agentctl, []byte("#!/bin/sh\nprintf started >"+shellQuote(started)+"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	entrypoint := buildContainerEntrypoint(ContainerConfig{AgentctlExecutable: agentctl})
+	cmd := exec.Command(entrypoint[0], entrypoint[1], entrypoint[2])
+	cmd.Env = []string{
+		"PATH=" + os.Getenv("PATH"),
+		"KANDEV_DURABLE_STATE_REQUIRED=1",
+		"KANDEV_DURABLE_STATE_SCRIPT=exit 7",
+	}
+	output, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("durable state failure unexpectedly started agentctl: %s", output)
+	}
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 7 {
+		t.Fatalf("durable state result = %v, output=%s; want exit 7", err, output)
+	}
+	if _, err := os.Stat(started); !os.IsNotExist(err) {
+		t.Fatalf("agentctl started after durable state failure: %v", err)
 	}
 }
 

@@ -238,6 +238,44 @@ describe("useExecutorProfileOptions", () => {
     expect(rendered.container.textContent).toContain("Journaled Sprites");
   });
 
+  it("omits a provider label matching the profile name from the selected trigger", () => {
+    const equalLabelProfile = {
+      ...profile,
+      name: "Worktree",
+      executor_name: "Worktree",
+    } as ExecutorProfile;
+    const { result } = renderHook(() => useExecutorProfileOptions([equalLabelProfile]));
+    const option = result.current[0]!;
+    const trigger = render(<>{option.renderTriggerLabel?.()}</>);
+    const row = render(<>{option.renderLabel()}</>);
+
+    expect(
+      trigger.container.querySelector('[data-testid="executor-profile-option-provider"]'),
+    ).toBeNull();
+    expect(
+      row.container.querySelector('[data-testid="executor-profile-option-provider"]')?.textContent,
+    ).toContain("Worktree");
+  });
+
+  it("lets the selected profile name truncate before a differing provider label", () => {
+    const { result } = renderHook(() =>
+      useExecutorProfileOptions([
+        {
+          ...profile,
+          name: "A very long executor profile name",
+          executor_name: "Different provider label",
+        } as ExecutorProfile,
+      ]),
+    );
+    const trigger = render(<>{result.current[0]?.renderTriggerLabel?.()}</>);
+    const name = trigger.getByTestId("executor-profile-option-name");
+    const provider = trigger.getByTestId("executor-profile-option-provider");
+
+    expect(name.className).toContain("truncate");
+    expect(name.className).toContain("flex-1");
+    expect(provider.className).not.toContain("max-w-[35%]");
+  });
+
   it.each(["local", "worktree"] as const)(
     "offers recovery facts for %s profiles when estimates are available",
     (executor_type) => {

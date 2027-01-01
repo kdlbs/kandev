@@ -17,6 +17,7 @@ import {
   seedOlderRemovalSibling,
   seedRemovalChoiceTask,
 } from "../../helpers/session-removal";
+import { rememberSessionForEntry } from "../../helpers/session-entry";
 import { waitForActiveTaskSession, waitForTaskSessionsSettled } from "../../helpers/session-store";
 import {
   observeReadTraffic,
@@ -107,6 +108,8 @@ test("follows removal of the primary after a failed resume", async ({
     backend.tmpDir,
     "Remote retained failure removal",
   );
+  await rememberSessionForEntry(testPage, seeded.taskId, seeded.failingSessionId);
+  await rememberSessionForEntry(desktopTestPage, seeded.taskId, seeded.failingSessionId);
   try {
     const observer = new SessionPage(testPage);
     const deletingClient = new SessionPage(desktopTestPage);
@@ -188,6 +191,7 @@ test.describe("owned removal transcript visibility", () => {
         completedAt: new Date().toISOString(),
       });
       await apiClient.setPrimarySession(old.session_id);
+      await rememberSessionForEntry(testPage, task.task_id, old.session_id);
       const observer = new SessionPage(testPage);
       const watcher = watchWs(testPage);
       const traffic = observeReadTraffic(testPage);
@@ -464,6 +468,7 @@ test.describe("owned removal transcript visibility", () => {
       test.setTimeout(90_000);
       const { task, old, primary, other } = await seedRemovalChoiceTask(apiClient, seedData);
       await apiClient.setPrimarySession(old.session_id);
+      await rememberSessionForEntry(testPage, task.task_id, old.session_id);
       const proof = await holdRemovalMembership(testPage, task.task_id, old.session_id);
       const watcher = watchWs(testPage);
       const traffic = observeReadTraffic(testPage);
@@ -698,6 +703,7 @@ test.describe("owned removal transcript visibility", () => {
         seedData,
         parked !== "live",
       );
+      await rememberSessionForEntry(testPage, task.task_id, primary.session_id);
       const watcher = watchWs(testPage);
       const traffic = observeReadTraffic(testPage);
       const session = new SessionPage(testPage);
@@ -921,6 +927,7 @@ test.describe("owned removal transcript visibility", () => {
         old.session_id,
       );
       await apiClient.setPrimarySession(old.session_id);
+      await rememberSessionForEntry(testPage, task.task_id, old.session_id);
       const proof = await holdRemovalMembership(testPage, task.task_id, old.session_id);
       const watcher = watchWs(testPage);
       const traffic = observeReadTraffic(testPage);
@@ -1060,6 +1067,7 @@ test.describe("owned removal transcript visibility", () => {
     });
     const { task, old, primary, other } = await seedRemovalChoiceTask(apiClient, seedData);
     await apiClient.setPrimarySession(old.session_id);
+    await rememberSessionForEntry(testPage, task.task_id, old.session_id);
     const watcher = watchWs(testPage);
     const traffic = observeReadTraffic(testPage);
     const session = new SessionPage(testPage);
@@ -1153,6 +1161,7 @@ test.describe("owned removal transcript visibility", () => {
       isPassthrough: true,
     });
     await apiClient.setPrimarySession(old.session_id);
+    await rememberSessionForEntry(testPage, task.task_id, old.session_id);
     const proof = await holdRemovalMembership(testPage, task.task_id, old.session_id);
     const watcher = watchWs(testPage);
     const traffic = observeReadTraffic(testPage);
@@ -1224,7 +1233,7 @@ test.describe("owned removal transcript visibility", () => {
       const freshPage = await testPage.context().newPage();
       await setupPage(freshPage, backend);
       const freshSession = new SessionPage(freshPage);
-      await freshPage.goto(`/t/${task.task_id}`);
+      await freshPage.goto(`/t/${task.task_id}?sessionId=${primary.session_id}`);
       await expect(freshSession.activeChat()).toHaveAttribute(
         "data-session-id",
         primary.session_id,

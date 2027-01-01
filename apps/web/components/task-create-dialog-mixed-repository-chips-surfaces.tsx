@@ -97,7 +97,7 @@ function RepositorySummary({
       {count > 1 && (
         <span className="shrink-0 rounded bg-foreground/10 px-1.5 tabular-nums">+{count - 1}</span>
       )}
-      <IconChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <IconChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground" aria-hidden />
     </>
   );
 }
@@ -167,7 +167,7 @@ export function MobileMixedRepositoryChips({
       data-size={inline ? undefined : "icon"}
       className={
         inline
-          ? "phone-action inline-flex min-h-11 w-full min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-md border border-input bg-muted/50 px-2.5 text-sm font-medium hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+          ? "phone-action inline-flex h-11 min-h-11 w-full min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-md border border-input bg-muted/50 px-2.5 text-sm font-medium hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
           : "phone-action inline-flex h-11 min-h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
       }
     >

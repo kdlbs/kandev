@@ -382,6 +382,8 @@ func (h *windowsSSHLaunchHarness) toHostPath(winPath string) string {
 
 func (h *windowsSSHLaunchHarness) handlePowerShell(script, stdin string) sshExecResult {
 	switch {
+	case strings.Contains(script, "kandev-marker-absent"):
+		return sshOut("kandev-marker-absent\r\n")
 	case strings.Contains(script, "KANDEV_WIN_INFO"):
 		return sshOut("KANDEV_WIN_INFO\tWindows_NT\tAMD64\tMicrosoft Windows NT 10.0.22631.0\r\n")
 	case strings.Contains(script, "git --version"):
@@ -405,7 +407,7 @@ func (h *windowsSSHLaunchHarness) handlePowerShell(script, stdin string) sshExec
 			return sshFail(err.Error())
 		}
 		return sshOut(string(data))
-	case strings.Contains(script, "# Prepare an SSH task workspace on a Windows remote host."):
+	case strings.Contains(script, "[KandevScriptJob]::Run("):
 		h.mu.Lock()
 		h.prepareScripts = append(h.prepareScripts, script)
 		h.prepareStdinJSON = append(h.prepareStdinJSON, stdin)
@@ -487,10 +489,12 @@ func TestSSHWindowsCreateInstancePowerShellEndToEnd(t *testing.T) {
 	harness.mu.Lock()
 	defer harness.mu.Unlock()
 	if len(harness.prepareScripts) != 1 || len(harness.prepareStdinJSON) != 1 {
-		t.Fatalf("prepare script invocations = %d/%d, want 1", len(harness.prepareScripts), len(harness.prepareStdinJSON))
+		t.Fatalf("prepare invocations = %d/%d, want 1", len(harness.prepareScripts), len(harness.prepareStdinJSON))
 	}
-	if strings.Contains(harness.prepareScripts[0], "ghs_secret_win_token") {
-		t.Fatal("secret GitHub token leaked into PowerShell script command instead of stdin JSON")
+	for _, script := range harness.prepareScripts {
+		if strings.Contains(script, "ghs_secret_win_token") {
+			t.Fatal("secret GitHub token leaked into PowerShell script command instead of stdin JSON")
+		}
 	}
 	for _, line := range harness.server.commands() {
 		if strings.Contains(line, "ghs_secret_win_token") {

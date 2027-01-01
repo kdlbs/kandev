@@ -4,13 +4,12 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
-
-	mcplib "github.com/mark3labs/mcp-go/mcp"
 )
 
 type richOutputFileChecker interface {
 	RichOutputFileStatus(repo, filePath string) (exists, known bool)
 	RepoSubpaths() []string
+	TaskArtifactsAvailable() bool
 }
 
 type richOutputFileReference struct {
@@ -43,13 +42,7 @@ func richOutputFileReferences(input richOutputComposition) []richOutputFileRefer
 	return references
 }
 
-func (s *Server) richOutputMissingFileWarning(
-	args map[string]interface{},
-	omitForSnapshot bool,
-) string {
-	if omitForSnapshot {
-		return ""
-	}
+func (s *Server) richOutputMissingFileError(args map[string]interface{}) string {
 	checker, ok := s.postedMessagePublisher.(richOutputFileChecker)
 	if !ok {
 		return ""
@@ -70,47 +63,35 @@ func (s *Server) richOutputMissingFileWarning(
 	if len(missing) == 0 {
 		return ""
 	}
-	var warning strings.Builder
-	warning.WriteString("Warning: file not found for ")
+	var message strings.Builder
+	message.WriteString("File not found for ")
 	if len(missing) == 1 {
-		warning.WriteString("element ")
+		message.WriteString("element ")
 	} else {
-		warning.WriteString("elements ")
+		message.WriteString("elements ")
 	}
-	warning.WriteString(strings.Join(missing, ", "))
-	warning.WriteString(".")
+	message.WriteString(strings.Join(missing, ", "))
+	message.WriteString(". Nothing was published. Paths start in the session working directory.")
+	if checker.TaskArtifactsAvailable() {
+		message.WriteString(" Use .kandev-artifacts/ for task artifacts.")
+	}
 	repos := slices.Clone(checker.RepoSubpaths())
 	slices.Sort(repos)
 	switch len(repos) {
 	case 0:
 		if repoSet {
-			warning.WriteString(` This workspace has no named repositories. Omit "repo", check the path, and send the preview again.`)
+			message.WriteString(` This workspace has no named repositories. Omit "repo", check the path, and send the preview again.`)
 		} else {
-			warning.WriteString(" Check the path and send the preview again.")
+			message.WriteString(" Check the path and send the preview again.")
 		}
 	case 1:
-		warning.WriteString(" This workspace has one repository: ")
-		warning.WriteString(repos[0])
-		warning.WriteString(`. Set "repo" and send the preview again.`)
+		message.WriteString(" This workspace has one repository: ")
+		message.WriteString(repos[0])
+		message.WriteString(`. Set "repo" and send the preview again.`)
 	default:
-		warning.WriteString(" This workspace has several repositories: ")
-		warning.WriteString(strings.Join(repos, ", "))
-		warning.WriteString(`. Set "repo" and send the preview again.`)
+		message.WriteString(" This workspace has several repositories: ")
+		message.WriteString(strings.Join(repos, ", "))
+		message.WriteString(`. Set "repo" and send the preview again.`)
 	}
-	return warning.String()
-}
-
-func appendRichOutputWarning(
-	result *mcplib.CallToolResult,
-	warning string,
-) *mcplib.CallToolResult {
-	if warning == "" {
-		return result
-	}
-	copied := *result
-	copied.Content = append(
-		append([]mcplib.Content(nil), result.Content...),
-		mcplib.NewTextContent(warning),
-	)
-	return &copied
+	return message.String()
 }

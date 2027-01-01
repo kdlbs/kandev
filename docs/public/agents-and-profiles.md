@@ -230,6 +230,7 @@ Limits:
   - If the job ends before that, it stays **Unknown** and its output does not appear in Background Work. The agent can still get the result. Changes to the task's MCP packages then wait until you use **Restart session**.
 - A crash or lost connection can leave a job **Unknown** or **Ended**, even if it finished.
 - Changes to the task's MCP packages wait while a job is running or **Unknown**, because applying them restarts Oh My Pi. To apply them without waiting, use [**Restart session**](sessions-and-review.md#manage-session-state), which also ends the job.
+- Applying a package change restarts Oh My Pi and loses variables kept only in its Python or JavaScript interpreter.
 - The `task` message in chat may not show successful results, even from agents that the call waited for.
 - After you cancel a turn, or if it fails, a tool message in chat can show the wrong state or lack its error. The job in Background Work is not affected. If a `task` message still shows as running, changes to the task's MCP packages wait until you use **Restart session**.
 - Commands that a shell starts with `&`, and Oh My Pi named services, do not appear.
@@ -1335,6 +1336,12 @@ continue in a new session with a different profile, or **Resume** after the rese
 **More actions** has **Start fresh session** and the technical details. Kandev
 does not resume the session for you at the reset time. If **Resume** fails, the
 bar shows the reason and offers **Try again**.
+
+When **Resume** returns to the saved conversation, its history row says the
+turn did not finish. Select **Continue** to send one visible `continue` message;
+your composer draft stays in place. Continue is available while no later
+message or response appears and the session accepts input, regardless of the
+reset time.
 
 When a task launch waits for session capacity, Kandev keeps the selected
 destination and retries it automatically. Inspecting another session does not

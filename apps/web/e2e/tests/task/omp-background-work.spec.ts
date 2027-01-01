@@ -71,13 +71,18 @@ test.describe("OMP background jobs", () => {
       const expectOutcomes = async () => {
         for (const [job, outcome] of [
           [evalJob, "Completed"],
-          [failedJob, "Failed"],
+          [failedJob, "Exit 2"],
         ] as const) {
           await expect(job).toHaveCount(1);
           await expect(job.getByTestId(/^background-work-state-/)).toHaveText(outcome);
         }
+        await expect(failedJob.getByRole("button")).toHaveAccessibleName(/Failed/);
       };
       await expectOutcomes();
+      await prCapture.screenshot("omp-failed-job-history", {
+        caption: "Desktop: the failed job keeps its neutral Exit 2 history label",
+        locator: testPage.getByTestId("background-work-overview-panel"),
+      });
 
       // The rows, outcomes and output below come from the reloaded page, which
       // keeps Background Work in front of the chat. The first check includes the
@@ -102,7 +107,14 @@ test.describe("OMP background jobs", () => {
         await job.getByRole("button").click();
         await expect(detail).toContainText(text);
         await expectNoJobControls(testPage, detail);
-        if (job === failedJob) await expect(detail).toContainText("Exit 2");
+        if (job === failedJob) {
+          await expect(detail).toContainText("Failed");
+          await expect(detail).toContainText("Exit 2");
+          await prCapture.screenshot("omp-failed-job-detail", {
+            caption: "Desktop: failed job details retain Failed and Exit 2",
+            locator: detail,
+          });
+        }
         await overviewTab.click();
       }
     } finally {

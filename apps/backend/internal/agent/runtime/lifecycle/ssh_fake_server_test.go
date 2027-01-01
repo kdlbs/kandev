@@ -632,7 +632,30 @@ func unwrapLoginShell(t *testing.T, shell, command string) string {
 		t.Fatalf("command is not wrapped in %s -lc '...': %q", shell, command)
 	}
 	inner := strings.TrimSuffix(strings.TrimPrefix(command, prefix), "'")
-	return strings.ReplaceAll(inner, `'\''`, "'")
+	inner = unquoteCrossShell(inner)
+	if strings.HasPrefix(inner, "sh -c '") && strings.HasSuffix(inner, "'") {
+		return unquoteCrossShell(strings.TrimSuffix(strings.TrimPrefix(inner, "sh -c '"), "'"))
+	}
+	if strings.HasPrefix(inner, `sh -c "`) && strings.HasSuffix(inner, `"`) {
+		inner = strings.TrimSuffix(strings.TrimPrefix(inner, `sh -c "`), `"`)
+		return unescapeShellDoubleQuoted(inner)
+	}
+	return inner
+}
+
+func unquoteCrossShell(value string) string {
+	return strings.NewReplacer(`'\''`, "'", `'\\'`, `\`).Replace(value)
+}
+
+func unescapeShellDoubleQuoted(value string) string {
+	var result strings.Builder
+	for index := 0; index < len(value); index++ {
+		if value[index] == '\\' && index+1 < len(value) {
+			index++
+		}
+		result.WriteByte(value[index])
+	}
+	return result.String()
 }
 
 // sshOK is the canned success result for commands whose output is irrelevant.

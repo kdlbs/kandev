@@ -98,9 +98,11 @@ test.describe("Database maintenance progress on phones", () => {
     await expect(dialog).toContainText(
       "Kandev cannot save changes until this finishes, and you cannot cancel it.",
     );
+    const sheet = page.getByTestId("database-shrink-dialog-drawer");
+    await expect(sheet).toBeInViewport({ ratio: 1 });
     await prCapture.screenshot("phone-dialog");
     // The confirmation is a bottom sheet sized to its content, with two equal buttons.
-    const sheetBox = await page.getByTestId("database-shrink-dialog-drawer").boundingBox();
+    const sheetBox = await sheet.boundingBox();
     expect(sheetBox?.height ?? Number.POSITIVE_INFINITY).toBeLessThan(844 * 0.5);
     const cancelBox = await dialog.getByRole("button", { name: "Cancel" }).boundingBox();
     const confirmBox = await dialog.getByRole("button", { name: "Shrink database" }).boundingBox();

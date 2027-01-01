@@ -12,7 +12,6 @@ requirements:
   - REQ-AGENTS-SUBAGENT-NAVIGATION-001
 acceptance_criteria:
   - AC-AGENTS-SUBAGENT-NAVIGATION-001.1
-  - AC-AGENTS-SUBAGENT-NAVIGATION-001.2
   - AC-AGENTS-SUBAGENT-NAVIGATION-001.3
   - AC-AGENTS-SUBAGENT-NAVIGATION-001.4
   - AC-AGENTS-SUBAGENT-NAVIGATION-001.5
@@ -112,8 +111,7 @@ illustrative. See the [full preview](plan.md#ascii-ui-preview).
   {
    "id": "chip-counts",
    "ac": [
-    "AC-AGENTS-SUBAGENT-NAVIGATION-001.1",
-    "AC-AGENTS-SUBAGENT-NAVIGATION-001.2"
+    "AC-AGENTS-SUBAGENT-NAVIGATION-001.1"
    ],
    "setup": "foreground and detached agents, jobs, failures and an active command wait",
    "action": "finish, fail and send a new user message",
@@ -188,6 +186,12 @@ illustrative. See the [full preview](plan.md#ascii-ui-preview).
 - `apps/web/components/task/chat/background-work/background-work-panel-touch-targets.test.tsx`
 - `apps/web/components/task/chat/background-work/background-work-subagent.test.tsx`
 - `apps/web/components/task/chat/background-work/background-work-summary-surface.tsx`
+
+## Retired criterion
+
+This order also delivered the failed count,
+`AC-AGENTS-SUBAGENT-NAVIGATION-001.2`. That criterion is retired by
+[quiet background failures](../quiet-background-failures/plan.md).
 
 ## Dependencies
 

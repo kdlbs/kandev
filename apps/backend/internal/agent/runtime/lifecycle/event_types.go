@@ -233,6 +233,7 @@ type PrepareProgressEventPayload struct {
 	StepIndex                    int                            `json:"step_index"`
 	TotalSteps                   int                            `json:"total_steps"`
 	Status                       string                         `json:"status"`
+	ExitCode                     *int                           `json:"exit_code,omitempty"`
 	Output                       string                         `json:"output,omitempty"`
 	Error                        string                         `json:"error,omitempty"`
 	Warning                      string                         `json:"warning,omitempty"`

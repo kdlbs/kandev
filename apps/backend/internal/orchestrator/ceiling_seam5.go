@@ -9,6 +9,8 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
+const ceilingDynamicRouteReasonKey = "dynamic_route_reason"
+
 // seam5DynamicRelaunchPayload builds the AC-42f "dynamic_relaunch" replay row
 // from relaunchDynamicTaskAfterFailure's own frame, at the point the gate is
 // consulted.

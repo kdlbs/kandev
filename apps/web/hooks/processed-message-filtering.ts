@@ -228,6 +228,32 @@ export function isSuccessfulAgentBootMessage(message: Message): boolean {
   return isSuccessfulScriptExecutionMetadata(metadata);
 }
 
+/** True when a resolved usage-limit row is still the last action in its resumed conversation. */
+export function canContinueAfterRecovery(
+  messages: readonly Message[] | undefined,
+  comment: Message,
+): boolean {
+  if (!messages) return false;
+  const failureIndex = messages.findIndex((message) => message.id === comment.id);
+  if (failureIndex === -1) return false;
+  const laterMessages = messages.slice(failureIndex + 1);
+  if (
+    laterMessages.some(
+      (message) =>
+        message.author_type === "user" || isRealAgentOutput(message) || isRecoveryMessage(message),
+    )
+  ) {
+    return false;
+  }
+  const laterBoots = laterMessages.filter(isAgentBootMessage);
+  const latestBoot = laterBoots[laterBoots.length - 1];
+  return (
+    latestBoot !== undefined &&
+    laterBoots.every(isAgentBootResumeMessage) &&
+    isSuccessfulAgentBootMessage(latestBoot)
+  );
+}
+
 /** True when a message is an agent boot row, whatever its outcome. */
 function isAgentBootMessage(message: Message): boolean {
   if (message.type !== "script_execution") return false;

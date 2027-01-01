@@ -959,6 +959,30 @@ class PlanTest(unittest.TestCase):
         self.assertTrue(self.query(False)["errors"])
         self.assertEqual(original, {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()})
 
+    def test_context_accepts_bare_folder_name_and_reports_expected_path(self):
+        def context(folder, ok=True):
+            result = subprocess.run(
+                [sys.executable, ROOT / "scripts/plan.py", "context", str(folder), "--json"],
+                cwd=self.root, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0 if ok else 1, result.stdout + result.stderr)
+            return json.loads(result.stdout)
+
+        full_path = context(Path("docs/plans/example"))
+        bare_name = context("example")
+        self.assertEqual(bare_name, full_path)
+
+        unknown = context("missing", ok=False)
+        self.assertIn("docs/plans/<initiative>", " ".join(unknown["errors"]))
+
+        nested = context(Path("docs/plans/example/nested"), ok=False)
+        self.assertIn("docs/plans/<initiative>", " ".join(nested["errors"]))
+
+        alias = self.root / "docs/plans/alias"
+        alias.symlink_to(self.path, target_is_directory=True)
+        symlink = context(Path("docs/plans/alias"), ok=False)
+        self.assertIn("docs/plans/<initiative>", " ".join(symlink["errors"]))
+
     def test_resolution(self):
         self.assertEqual(self.query()["orders"][1]["state"], "blocked")
         self.edit(self.second, "depends_on:", "finishes_after:")

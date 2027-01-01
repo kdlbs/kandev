@@ -16,6 +16,7 @@ func TestAgentSubscriptionRepeatedObservationDoesNotBumpRevision(t *testing.T) {
 	fixture.service.SetGitHubService(&mockGitHubService{taskPRs: []*github.TaskPR{{
 		TaskID: "t1", WorkspaceID: "ws1", GitHubHost: "github.com", Owner: "acme", Repo: "app",
 		PRNumber: 482, PRURL: "https://github.com/acme/app/pull/482", State: "open", HeadSHA: "head-a",
+		ReviewCount: 1, ReviewState: "approved",
 	}}})
 	subscription, _, err := fixture.service.AdmitAgentSubscription(ctx, &models.AgentSubscription{
 		WorkspaceID: "ws1", SubscriberTaskID: "t1", SubscriberSessionID: "s1",
@@ -30,6 +31,7 @@ func TestAgentSubscriptionRepeatedObservationDoesNotBumpRevision(t *testing.T) {
 		subscription.ID, nil, feedback, observedAt, observedAt))
 	first, err := fixture.repo.GetAgentSubscription(ctx, subscription.ID)
 	require.NoError(t, err)
+	require.Zero(t, first.WakeCount, "an unchanged feedback baseline must not create a wake")
 	require.NoError(t, fixture.service.evaluateAgentSubscriptionChangeRequest(ctx,
 		subscription.ID, nil, feedback, observedAt, observedAt))
 	second, err := fixture.repo.GetAgentSubscription(ctx, subscription.ID)

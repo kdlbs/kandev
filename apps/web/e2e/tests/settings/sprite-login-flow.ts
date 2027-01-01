@@ -38,6 +38,9 @@ export function spriteLoginFlow(phone: boolean) {
       );
       watchWs(page);
       await page.goto("/settings/executors/" + profile.id);
+      const credentialsTab = page.getByRole("tab", { name: "Credentials" });
+      if (phone) await credentialsTab.tap();
+      else await credentialsTab.click();
       const row = page.getByTestId("sprite-host-login");
       const title = "Host GitHub CLI account";
       const capture = async (state: string) => {
@@ -66,7 +69,7 @@ export function spriteLoginFlow(phone: boolean) {
           await capture("drawer");
           await page.getByRole("dialog").getByRole("button", { name, exact: true }).tap();
         } else {
-          await row.getByRole("combobox", { name: title }).press("Enter");
+          await row.getByRole("combobox", { name: title }).click();
           await page.getByRole("option", { name, exact: true }).click();
         }
       };

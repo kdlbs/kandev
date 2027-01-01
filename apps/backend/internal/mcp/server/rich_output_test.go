@@ -170,7 +170,7 @@ func TestRichOutputToolDescriptionStaysFocusedAndDiscoverable(t *testing.T) {
 	s := New(&testBackend{}, "session-1", "task-1", 10005, newTestLogger(t), "", false, ModeTask)
 	tool := s.mcpServer.ListTools()[richOutputToolName].Tool
 
-	for _, phrase := range []string{"FilePreview workspace-relative", "multi-repo: set repo", "graph", "plot", "KPI", "metrics"} {
+	for _, phrase := range []string{"FilePreview: cwd or .kandev-artifacts/; multi-repo: set repo, except artifacts.", "graph", "plot", "KPI", "metrics"} {
 		assert.Contains(t, tool.Description, phrase)
 	}
 	for _, phrase := range []string{
@@ -180,7 +180,7 @@ func TestRichOutputToolDescriptionStaysFocusedAndDiscoverable(t *testing.T) {
 		"No ASCII/SVG/HTML/separate app",
 		"Kandev owns axes/legend/tooltip/layout/style",
 		"CSV: workspace-relative",
-		"Small tables: Markdown",
+		"Small Markdown tables",
 		"Label series: units",
 		"Callout{kind,title?,text}",
 	} {

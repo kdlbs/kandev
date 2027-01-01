@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/agentctl/server/config"
+	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
 )
 
 func newRichOutputTestManager(t *testing.T, workDir string) *Manager {
@@ -142,5 +143,30 @@ func TestRichOutputFileStatusListedRepositoryGoneIsUnknown(t *testing.T) {
 				t.Fatalf("RichOutputFileStatus(%q) known=%v, plain spelling known=%v", repo, known, plain)
 			}
 		}
+	}
+}
+
+func TestRichOutputFileStatusReadsTaskArtifactsForSingleRepository(t *testing.T) {
+	taskRoot := t.TempDir()
+	repo := filepath.Join(taskRoot, "repo")
+	if err := os.Mkdir(repo, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := storageworkspaces.WriteOwnershipMarker(taskRoot, storageworkspaces.OwnershipMarker{
+		TaskID: "task", TaskDirName: filepath.Base(taskRoot), LayoutVersion: storageworkspaces.LayoutVersionSemantic,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	artifacts := filepath.Join(taskRoot, storageworkspaces.TaskArtifactsDirName)
+	if err := os.Mkdir(artifacts, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeRichOutputTestFile(t, artifacts, "preview.png")
+	mgr := newRichOutputTestManager(t, repo)
+	if exists, known := mgr.RichOutputFileStatus("", ".kandev-artifacts/preview.png"); !exists || !known {
+		t.Fatalf("artifact status = (%v, %v), want (true, true)", exists, known)
+	}
+	if !mgr.TaskArtifactsAvailable() {
+		t.Fatal("task artifacts directory should be available")
 	}
 }

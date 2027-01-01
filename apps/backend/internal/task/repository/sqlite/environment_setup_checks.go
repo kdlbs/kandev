@@ -74,7 +74,15 @@ func (r *Repository) CreateEnvironmentSetupCheck(ctx context.Context, check *mod
 	if err != nil {
 		return err
 	}
-	_, err = r.db.ExecContext(ctx, r.db.Rebind(`
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, _, _, err := lockEnvironmentSetupProfileTx(ctx, tx, check.ExecutorProfileID); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, tx.Rebind(`
 		INSERT INTO executor_environment_setup_checks (`+environmentSetupCheckColumns+`)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`), check.ID, check.ExecutorProfileID, check.RevisionID, check.Kind, check.Status, check.TaskID,
@@ -83,7 +91,7 @@ func (r *Repository) CreateEnvironmentSetupCheck(ctx context.Context, check *mod
 	if err != nil {
 		return environmentSetupConflictError(err)
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (r *Repository) GetEnvironmentSetupCheck(ctx context.Context, id string) (*models.EnvironmentSetupCheck, error) {

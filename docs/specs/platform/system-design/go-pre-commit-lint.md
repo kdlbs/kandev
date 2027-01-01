@@ -94,9 +94,20 @@ It also records the linter environment to verify resource defaults, explicit
 overrides, and preservation of other Go flags at the subprocess boundary.
 `scripts/resolve-go-lint-base.test.sh` retains the existing resolver coverage.
 
-`.github/workflows/backend-tests.yml` and `apps/backend/Makefile` continue to
-select `./...`. Cross-package effects remain subject to that broader validation;
-the local optimization is not a replacement for CI.
+`apps/backend/Makefile` selects `./...`, and so does
+`.github/workflows/backend-tests.yml` for main pushes, merge groups and manual
+runs. Main pushes also refresh the shared caches.
+
+Pull-request lint selects the packages of changed, renamed or deleted backend Go
+files, drops `testdata` and directories with nothing to build under the lint
+build tags, and skips the step when none remain. A change to `.golangci.yml`
+selects `./...`, as do `go.mod` and `go.sum`. Whenever a package is selected,
+the `e2e`-tagged packages are added: no other pull-request job compiles them.
+Findings are already limited to changed lines, so other unchanged dependents
+contribute none; their compile errors remain the build and test jobs'
+responsibility. Loading every package dominated the hosted step even with a
+restored Go cache, because one widely imported change recompiles much of the
+backend. `scripts/backend-lint-workflow.test.mjs` covers the selection.
 
 The hosted lint step uses a 5 GiB soft memory target per Go process, two
 analysis CPUs, and two build workers. The 20-minute lint budget covers cold

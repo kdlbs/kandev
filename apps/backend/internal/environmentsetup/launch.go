@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	"github.com/kandev/kandev/internal/authz"
 	executorpkg "github.com/kandev/kandev/internal/orchestrator/executor"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 )
@@ -108,6 +109,9 @@ func environmentSetupPlanFromRevision(
 		SharedScript:      revision.SharedScript,
 		RunChecks:         runChecks,
 	}
+	if kind == string(taskmodels.EnvironmentSetupCheckCandidate) {
+		plan.PrepareScript = cloneStringPointer(revision.PrepareScript)
+	}
 	for _, repository := range revision.Repositories {
 		if strings.TrimSpace(repository.Script) == "" && (!runChecks || strings.TrimSpace(repository.CheckCommand) == "") {
 			continue
@@ -122,8 +126,8 @@ func environmentSetupPlanFromRevision(
 	return plan
 }
 
-// EnvironmentSetupSessionAuthorized grants the MCP proposal capability only to
-// the exact persisted setup task and session that own the active run.
+// EnvironmentSetupSessionAuthorized grants setup access to an active setup
+// session or an eligible session in its own remote board environment.
 func (s *Service) EnvironmentSetupSessionAuthorized(ctx context.Context, taskID, sessionID string) (bool, error) {
 	if s.store == nil || s.tasks == nil || taskID == "" || sessionID == "" {
 		return false, nil
@@ -132,15 +136,151 @@ func (s *Service) EnvironmentSetupSessionAuthorized(ctx context.Context, taskID,
 	if err != nil {
 		return false, err
 	}
-	if !setupRunOwnsSession(run, taskID, sessionID) {
-		return false, nil
-	}
 	task, err := s.tasks.GetTask(ctx, taskID)
-	if err != nil || !isSetupTask(task) {
+	if err != nil || task == nil {
 		return false, nil
 	}
 	session, err := s.tasks.GetTaskSession(ctx, sessionID)
 	if err != nil || session == nil || session.TaskID != taskID {
+		return false, nil
+	}
+	if session.IsPassthrough {
+		return false, nil
+	}
+	if isSetupTask(task) {
+		return setupRunOwnsSession(run, taskID, sessionID), nil
+	}
+	if run != nil || !ordinaryBoardTask(task) {
+		return false, nil
+	}
+	return s.ordinaryTaskEnvironmentAuthorized(ctx, task, session)
+}
+
+// EnvironmentSetupLaunchSessionAuthorized permits the initial launch to use
+// its selected remote profile before the task environment row is persisted.
+func (s *Service) EnvironmentSetupLaunchSessionAuthorized(
+	ctx context.Context,
+	taskID string,
+	session *taskmodels.TaskSession,
+) (bool, error) {
+	if !validEnvironmentSetupLaunchSession(s.store, s.tasks, taskID, session) {
+		return false, nil
+	}
+	task, err := s.tasks.GetTask(ctx, taskID)
+	if err != nil || !ordinaryBoardTask(task) {
+		return false, nil
+	}
+	environmentReader, ok := s.tasks.(taskEnvironmentByTaskReader)
+	if !ok {
+		return false, nil
+	}
+	environment, err := environmentReader.GetTaskEnvironmentByTaskID(ctx, taskID)
+	if err != nil {
+		return false, err
+	}
+	if !environmentSetupLaunchOwnsEnvironment(environment, taskID, session) {
+		return false, nil
+	}
+	if err := s.tasks.AuthorizeTaskWorkspaceScope(ctx, taskID, task.WorkspaceID, authz.ScopeWorkspaceRead); err != nil {
+		return false, nil
+	}
+	profile, executor, err := s.loadEligibleProfile(ctx, session.ExecutorProfileID)
+	if err != nil || profile.ID != session.ExecutorProfileID || !EligibleExecutor(executor, profile) {
+		return false, nil
+	}
+	if !environmentSetupLaunchMatchesProfile(environment, profile, executor) {
+		return false, nil
+	}
+	return true, nil
+}
+
+func validEnvironmentSetupLaunchSession(
+	store Store,
+	tasks TaskGateway,
+	taskID string,
+	session *taskmodels.TaskSession,
+) bool {
+	return store != nil && tasks != nil && taskID != "" && session != nil && session.ID != "" &&
+		session.TaskID == taskID && session.ExecutorProfileID != "" && !session.IsPassthrough
+}
+
+func environmentSetupLaunchOwnsEnvironment(
+	environment *taskmodels.TaskEnvironment,
+	taskID string,
+	session *taskmodels.TaskSession,
+) bool {
+	if environment == nil {
+		return session.TaskEnvironmentID == ""
+	}
+	return ownsCreatingTaskEnvironment(environment, taskID, session)
+}
+
+func environmentSetupLaunchMatchesProfile(
+	environment *taskmodels.TaskEnvironment,
+	profile *taskmodels.ExecutorProfile,
+	executor *taskmodels.Executor,
+) bool {
+	return environment == nil ||
+		(environment.ExecutorID == profile.ExecutorID && environment.ExecutorType == string(executor.Type))
+}
+
+func ownsCreatingTaskEnvironment(
+	environment *taskmodels.TaskEnvironment,
+	taskID string,
+	session *taskmodels.TaskSession,
+) bool {
+	return environment != nil && session != nil && environment.ID != "" && environment.ID == session.TaskEnvironmentID &&
+		environment.TaskID == taskID && environment.ExecutorProfileID == session.ExecutorProfileID &&
+		environment.Status == taskmodels.TaskEnvironmentStatusCreating && environment.MaterializationSessionID == session.ID
+}
+
+type taskEnvironmentByTaskReader interface {
+	GetTaskEnvironmentByTaskID(context.Context, string) (*taskmodels.TaskEnvironment, error)
+}
+
+func ordinaryBoardTask(task *taskmodels.Task) bool {
+	if task == nil || task.WorkspaceID == "" || task.IsEphemeral || task.IsFromOffice || task.AgentProjectID != "" {
+		return false
+	}
+	switch task.Origin {
+	case taskmodels.TaskOriginAutomationRun, taskmodels.TaskOriginAutomationTask,
+		taskmodels.TaskOriginCoordinator, taskmodels.TaskOriginOfficeAgentChat,
+		taskmodels.TaskOriginAgentProject, taskmodels.TaskOriginEnvironmentSetup,
+		taskmodels.TaskOriginEnvironmentCheck, taskmodels.TaskOriginOnboarding:
+		return false
+	default:
+		return true
+	}
+}
+
+func (s *Service) ordinaryTaskEnvironmentAuthorized(
+	ctx context.Context,
+	task *taskmodels.Task,
+	session *taskmodels.TaskSession,
+) (bool, error) {
+	environmentReader, ok := s.tasks.(taskEnvironmentByTaskReader)
+	if !ok {
+		return false, nil
+	}
+	environment, err := environmentReader.GetTaskEnvironmentByTaskID(ctx, task.ID)
+	if err != nil || environment == nil || environment.TaskID != task.ID || environment.ExecutorProfileID == "" {
+		return false, err
+	}
+	if environment.ExecutorProfileID != session.ExecutorProfileID {
+		return false, nil
+	}
+	if err := s.tasks.AuthorizeTaskWorkspaceScope(ctx, task.ID, task.WorkspaceID, authz.ScopeWorkspaceRead); err != nil {
+		return false, nil
+	}
+	profile, executor, err := s.loadEligibleProfile(ctx, environment.ExecutorProfileID)
+	if err != nil {
+		return false, nil
+	}
+	if profile.ID != environment.ExecutorProfileID || profile.ExecutorID != environment.ExecutorID ||
+		!taskmodels.IsRemoteExecutorType(taskmodels.ExecutorType(environment.ExecutorType)) {
+		return false, nil
+	}
+	if !EligibleExecutor(executor, profile) {
 		return false, nil
 	}
 	return true, nil

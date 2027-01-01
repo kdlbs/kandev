@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf16"
+
+	"github.com/kandev/kandev/internal/agent/agents"
 )
 
 // windowsCmdLineLimit is the longest command line cmd.exe accepts. Stock
@@ -104,6 +106,23 @@ func TestSSHWindowsEnvelopeKeepsSecretsOffCommandLine(t *testing.T) {
 	}
 	if _, err := newPowerShellCommand("powershell", powerShellEnvelope{Env: map[string]string{"BAD KEY": "x"}}); err == nil {
 		t.Fatal("expected an invalid environment key to be rejected")
+	}
+}
+
+func TestSSHWindowsAgentInstallUsesPowerShellAndRestoresLocation(t *testing.T) {
+	agent := &stubAgent{MockAgent: agents.NewMockAgent(), id: "claude-code", installScript: "npm install -g claude"}
+	executor := &SSHExecutor{agentList: &mockAgentLister{agents: []agents.Agent{agent}}}
+	script, err := executor.resolveWindowsSSHScript(&ExecutorCreateRequest{
+		AgentConfig: agent,
+		Metadata:    map[string]interface{}{},
+	}, `C:\Users\Kandev\task`, "{{kandev.agents.install}}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(script, `cd "$HOME" || exit`) || !strings.Contains(script, "$__kInstallLocation = Get-Location") ||
+		!strings.Contains(script, "Set-Location -LiteralPath $HOME") ||
+		!strings.Contains(script, "Set-Location -LiteralPath $__kInstallLocation") || !strings.Contains(script, "finally") {
+		t.Fatalf("Windows agent install script does not use a PowerShell location scope: %q", script)
 	}
 }
 

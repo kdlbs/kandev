@@ -178,6 +178,7 @@ func TestAgentSubscriptionGitHubCommentIncreaseWakes(t *testing.T) {
 func TestAgentSubscriptionGitHubChecksFinished(t *testing.T) {
 	fixture := newLifecycleDeliveryFixture(t, false)
 	ctx := context.Background()
+	require.NoError(t, fixture.repo.UpdateTaskSessionState(ctx, "s1", models.TaskSessionStateRunning, ""))
 	base := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 	initial := taskPRWithSettlement("head-a", "running", base, base,
 		github.CheckSettlement{Running: 1, Unfinished: 1})
