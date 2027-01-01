@@ -19,28 +19,37 @@ system_design:
 
 ## Summary
 
-Let the mid-turn provider-failover successor start when its task was completed
-while the failed agent was working, and leave the task completed. Refuse an
-non-continuation relaunches on a completed task. Fixes #6496.
+Let the mid-turn provider-failover successor and an explicit manual Retry or
+Try next start when their task was completed while the failed agent was working,
+and leave the task completed. Refuse automatic retries and ordinary starts on a
+completed task. Fixes #6496.
 
 ## In scope
 
 - The `continuesConversation` start option and `scheduleTaskForSessionStart`.
 - Setting the option in `startDynamicRelaunchCreatedSession`.
+- Carrying explicit manual route-action permission through `promptTask` and
+  missing-execution fallback to `startCreatedSession`.
 - Capturing the dynamic route reason in ceiling-deferred replay payloads.
 - Regressions for the two-sweep failed-route retry and refused-session state.
 - Withholding the permission from an `auto_failed_route_retry` relaunch, with a
   regression test.
+- Regressions for manual Retry and Try next on completed tasks through both
+  resumable prompt and cold fresh-start fallback paths.
 
 ## Out of scope
 
-- Manual recovery actions, Office launches and workflow turn-end evaluation.
+- Office launches and workflow turn-end evaluation.
 - The prompt that the failed-route retry sends.
 
 ## Acceptance
 
 - On a completed task, candidate 2 launches once with the continuation package
   and the task stays `COMPLETED` through running and turn end.
+- On a completed task, explicit manual Retry and Try next each dispatch once in
+  a resumable session or start one fresh agent after `ErrExecutionNotFound`; the
+  task stays `COMPLETED` through running and turn end.
+- Manual Retry and Try next remain refused on a cancelled task.
 - On a cancelled task no successor launches.
 - On a completed task the automatic failed-route retry launches nothing, the
   session stays `WAITING_FOR_INPUT`, and the task stays `COMPLETED`.
@@ -66,6 +75,10 @@ non-continuation relaunches on a completed task. Fixes #6496.
     "apps/backend/internal/orchestrator/dynamic_midturn_failover_test.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming_test.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow.go",
+    "apps/backend/internal/orchestrator/prompt_dispatch_failure_handoff_test.go",
+    "apps/backend/internal/orchestrator/wake_request_settlement_test.go",
+    "apps/backend/internal/orchestrator/dynamic_completed_task_manual_recovery_test.go",
     "apps/backend/internal/orchestrator/dynamic_policy_recovery.go",
     "apps/backend/internal/orchestrator/dynamic_policy_recovery_race_test.go"
   ],
@@ -97,6 +110,36 @@ non-continuation relaunches on a completed task. Fixes #6496.
       "setup": "an automatic failed-route Retry is ceiling-deferred while its task is active, then the task completes before replay",
       "action": "run two retryOneDeferredCeilingLaunch sweeps",
       "expected": "no launch; the record is dropped; the session remains WAITING_FOR_INPUT with action_required manual recovery; the task stays COMPLETED",
+      "check": "focused orchestrator Go test",
+      "surfaces": []
+    },
+    {
+      "id": "completed-task-manual-route-action",
+      "ac": ["AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.8"],
+      "owner": "01-completed-task-successor",
+      "setup": "a completed task with a route in action_required and either a resumable execution or a missing execution",
+      "action": "select Retry or Try next and launch the route action",
+      "expected": "one prompt dispatch or one fresh launch; the task remains COMPLETED through running and turn end",
+      "check": "focused orchestrator Go test",
+      "surfaces": []
+    },
+    {
+      "id": "completed-task-manual-retry-replay",
+      "ac": ["AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.8"],
+      "owner": "01-completed-task-successor",
+      "setup": "a persisted manual-origin dynamic relaunch deferral whose task completes before replay, including an older payload without a route reason",
+      "action": "run two retryOneDeferredCeilingLaunch sweeps",
+      "expected": "one fresh launch on the first sweep, no duplicate on the second, and the task remains COMPLETED",
+      "check": "focused orchestrator Go test",
+      "surfaces": []
+    },
+    {
+      "id": "completed-task-manual-cancelled-refused",
+      "ac": ["AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.8"],
+      "owner": "01-completed-task-successor",
+      "setup": "a cancelled task with an explicit manual Retry route action",
+      "action": "launch the route action",
+      "expected": "no prompt or agent launch; task remains CANCELLED",
       "check": "focused orchestrator Go test",
       "surfaces": []
     },
@@ -135,8 +178,8 @@ and read the task from the SQLite repository. Unset inherited `KANDEV_*`
 variables before running tests.
 
 ```bash
-(cd apps/backend && go test -trimpath -race ./internal/orchestrator -run 'MidTurn|DynamicRelaunch|DynamicPolicyRecovery|FailedRoute|LaunchDynamicRouteAction|DynamicRouteAction|ScheduleTaskForSession|StartCreatedSession' -count=1)
-bash scripts/lint-go-changed apps/backend/internal/orchestrator/task_operations.go apps/backend/internal/orchestrator/dynamic_launch.go apps/backend/internal/orchestrator/dynamic_midturn_replacement_test.go apps/backend/internal/orchestrator/dynamic_policy_recovery_race_test.go
+(cd apps/backend && go test -trimpath -race ./internal/orchestrator -run 'MidTurn|DynamicRelaunch|DynamicRouteAction|DynamicPolicyRecovery|FailedRoute|LaunchDynamicRouteAction|ScheduleTaskForSession|StartCreatedSession' -count=1)
+bash scripts/lint-go-changed apps/backend/internal/orchestrator/ceiling_replay.go apps/backend/internal/orchestrator/dynamic_launch.go apps/backend/internal/orchestrator/event_handlers_workflow.go apps/backend/internal/orchestrator/prompt_dispatch_failure_handoff_test.go apps/backend/internal/orchestrator/task_operations.go apps/backend/internal/orchestrator/wake_request_settlement_test.go apps/backend/internal/orchestrator/dynamic_completed_task_manual_recovery_test.go
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -161,11 +204,20 @@ git diff --check
   `COMPLETED`, and the session returns to `WAITING_FOR_INPUT` manual recovery.
 - The deferred-replay test replays a ceiling-deferred successor on a completed
   task and checks the persisted task state.
+- Manual Retry and Try next are exercised through `LaunchDynamicRouteAction`
+  with both a prompt-ready execution and an `ErrExecutionNotFound` fallback.
+  The test checks route activation and preserves `COMPLETED` through running
+  reconciliation and turn end. Manual actions on cancelled tasks launch nothing.
+- Manual ceiling replay uses a persisted `launchOriginManual` record because
+  live manual admission overrides the ceiling. Current and legacy payloads
+  replay on the first sweep, do not launch again on the second, and preserve
+  the completed task state.
 - Duplicate delivery and stale generations use the existing cases in the same
   focused race-test selection.
-- There is no stored continuation permission to recover after restart. Each
-  automatic relaunch supplies the permission at its shared launch boundary;
-  ceiling-deferred replays use their captured route reason for the same choice.
+- Automatic continuation permission is selected from the captured route reason;
+  explicit manual permission is selected from launch origin and carried through
+  prompt fallback. Deferred replay uses the stored launch origin, while the
+  route reason remains available for automatic prompt selection.
 
 ## Files likely touched
 
@@ -175,6 +227,10 @@ git diff --check
 - `apps/backend/internal/orchestrator/ceiling_replay.go`
 - `apps/backend/internal/orchestrator/ceiling_seam5.go`
 - `apps/backend/internal/orchestrator/dynamic_midturn_replacement_test.go`
+- `apps/backend/internal/orchestrator/dynamic_completed_task_manual_recovery_test.go`
+- `apps/backend/internal/orchestrator/event_handlers_workflow.go`
+- `apps/backend/internal/orchestrator/prompt_dispatch_failure_handoff_test.go`
+- `apps/backend/internal/orchestrator/wake_request_settlement_test.go`
 - `apps/backend/internal/orchestrator/dynamic_policy_recovery.go`
 - `apps/backend/internal/orchestrator/dynamic_policy_recovery_race_test.go`
 
@@ -200,6 +256,8 @@ None.
 - `ceiling_replay.go` and `ceiling_seam5.go`: persisted route reason and
   terminal replay result for a completed-task failed-route retry.
 - `dynamic_midturn_replacement_test.go`: `recordSuccessorLaunches`, `failWithUsageLimit`, `requireContinuationLaunch`.
+- `event_handlers_workflow.go`: prompt-dispatch failure handoff and
+  missing-execution fresh-start fallback.
 - `dynamic_policy_recovery.go` and `dynamic_policy_recovery_race_test.go`: due
   timer recovery path and fixture setup for a completed-task policy retry.
 - `event_handlers_streaming_test.go`: persisted task-service adapter used to exercise production task-state reconciliation.
@@ -655,6 +713,123 @@ None.
     },
     "verdict": "pass",
     "resolution": "Keep cancellation refusal independent from the provider-failover continuation."
+  },
+  {
+    "id": "completed-task-successor",
+    "attempt": 8,
+    "revision": "6df8987d2d+dirty",
+    "digest": "1b77adf5495398cb6685d2fddab00d3c99c6804f36a8011a77dfed0330fe42f6",
+    "observed": "The focused race selection passed with the automatic provider-failover successor and its deferred replay preserving COMPLETED through running reconciliation and turn end.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/manual-recovery-20270101/focused-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/manual-recovery-20270101/focused-race.txt": "284ec6266f59e0d264e41b1d9bfccfe8a1e07120760799dab53c52cac880e11e"
+    },
+    "verdict": "pass",
+    "resolution": "Retain automatic provider-failover continuation while adding manual route-action permission from its explicit origin."
+  },
+  {
+    "id": "completed-task-new-start-refused",
+    "attempt": 7,
+    "revision": "6df8987d2d+dirty",
+    "digest": "1b77adf5495398cb6685d2fddab00d3c99c6804f36a8011a77dfed0330fe42f6",
+    "observed": "The focused race selection passed; ordinary scheduling on a completed task remained refused while manual route actions used the explicit-origin path.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/manual-recovery-20270101/focused-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/manual-recovery-20270101/focused-race.txt": "284ec6266f59e0d264e41b1d9bfccfe8a1e07120760799dab53c52cac880e11e"
+    },
+    "verdict": "pass",
+    "resolution": "Keep ordinary scheduling refused while allowing only explicit manual route actions and the provider-failover successor."
+  },
+  {
+    "id": "completed-task-retry-refused",
+    "attempt": 7,
+    "revision": "6df8987d2d+dirty",
+    "digest": "1b77adf5495398cb6685d2fddab00d3c99c6804f36a8011a77dfed0330fe42f6",
+    "observed": "The focused race selection passed; automatic failed-route Retry on a completed task launched nothing and its deferred record was dropped on the first sweep.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/manual-recovery-20270101/focused-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/manual-recovery-20270101/focused-race.txt": "284ec6266f59e0d264e41b1d9bfccfe8a1e07120760799dab53c52cac880e11e"
+    },
+    "verdict": "pass",
+    "resolution": "Keep the automatic failed-route refusal and terminal replay drop separate from manual Retry and Try next."
+  },
+  {
+    "id": "completed-task-manual-route-action",
+    "attempt": 1,
+    "revision": "6df8987d2d+dirty",
+    "digest": "1b77adf5495398cb6685d2fddab00d3c99c6804f36a8011a77dfed0330fe42f6",
+    "observed": "Retry and Try next each dispatched once on a completed task through both resumable prompt and cold ErrExecutionNotFound fallback paths. The task remained COMPLETED through launch, running reconciliation, and turn end.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/manual-recovery-20270101/focused-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/manual-recovery-20270101/focused-race.txt": "284ec6266f59e0d264e41b1d9bfccfe8a1e07120760799dab53c52cac880e11e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "completed-task-manual-retry-replay",
+    "attempt": 1,
+    "revision": "6df8987d2d+dirty",
+    "digest": "1b77adf5495398cb6685d2fddab00d3c99c6804f36a8011a77dfed0330fe42f6",
+    "observed": "Current and legacy manual-origin ceiling records each launched once on the first sweep, did not relaunch on the second sweep, and preserved the completed task state.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/manual-recovery-20270101/focused-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/manual-recovery-20270101/focused-race.txt": "284ec6266f59e0d264e41b1d9bfccfe8a1e07120760799dab53c52cac880e11e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "completed-task-manual-cancelled-refused",
+    "attempt": 1,
+    "revision": "6df8987d2d+dirty",
+    "digest": "1b77adf5495398cb6685d2fddab00d3c99c6804f36a8011a77dfed0330fe42f6",
+    "observed": "A manual Retry on a cancelled task emitted no prompt or fresh launch, and the task remained CANCELLED.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/manual-recovery-20270101/focused-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/manual-recovery-20270101/focused-race.txt": "284ec6266f59e0d264e41b1d9bfccfe8a1e07120760799dab53c52cac880e11e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "completed-task-policy-retry-refused",
+    "attempt": 5,
+    "revision": "6df8987d2d+dirty",
+    "digest": "1b77adf5495398cb6685d2fddab00d3c99c6804f36a8011a77dfed0330fe42f6",
+    "observed": "The focused race selection passed; the due policy recovery sweep launched nothing on a completed task and returned it to manual recovery.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/manual-recovery-20270101/focused-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/manual-recovery-20270101/focused-race.txt": "284ec6266f59e0d264e41b1d9bfccfe8a1e07120760799dab53c52cac880e11e"
+    },
+    "verdict": "pass",
+    "resolution": "Keep timed policy retries refused while explicit manual route actions are allowed."
+  },
+  {
+    "id": "cancelled-task-refused",
+    "attempt": 7,
+    "revision": "6df8987d2d+dirty",
+    "digest": "1b77adf5495398cb6685d2fddab00d3c99c6804f36a8011a77dfed0330fe42f6",
+    "observed": "The focused race selection passed; cancelled tasks refused both the automatic successor and manual Retry and remained CANCELLED.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/manual-recovery-20270101/focused-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/manual-recovery-20270101/focused-race.txt": "284ec6266f59e0d264e41b1d9bfccfe8a1e07120760799dab53c52cac880e11e"
+    },
+    "verdict": "pass",
+    "resolution": "Keep cancellation refusal independent from manual continuation permission."
   }
 ]
 ```

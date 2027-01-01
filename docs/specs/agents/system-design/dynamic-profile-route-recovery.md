@@ -104,15 +104,23 @@ replays a prompt or a tool call.
 - Completing a task does not end the conversation of an agent at work. The
   automatic `auto_provider_failover` successor therefore starts its created
   session with an internal continuation permission that task scheduling accepts
-  on a `COMPLETED` task without writing its state. No other dynamic route reason,
-  including `auto_failed_route_retry` and `retry_due`, sets the permission. A
-  due policy wait/retry returns a completed task to manual recovery instead of
-  resuming it. A ceiling-deferred dynamic relaunch stores its route reason in
-  the payload and uses that captured reason when it replays, even if a failed
-  sweep later changes the session projection.
-  A non-provider-failover relaunch on a completed task is refused and its
+  on a `COMPLETED` task without writing its state. An explicit manual Retry or
+  Try next route action also gets this permission from its manual origin. It
+  carries through prompt dispatch and the missing-execution fresh-start
+  fallback; ordinary prompts and automatic route actions do not receive it. Do
+  not derive manual permission from session route reason, which a failed replay
+  can rewrite. No automatic route reason, including `auto_failed_route_retry`
+  and `retry_due`, sets the permission. A due policy wait/retry returns a
+  completed task to manual recovery instead of resuming it. A ceiling-deferred
+  dynamic relaunch stores its route reason in the payload and uses that captured
+  reason when it replays, even if a failed sweep later changes the session
+  projection. Its persisted launch origin independently preserves explicit
+  manual permission on a replay, including older payloads without a route
+  reason.
+  A non-provider automatic relaunch on a completed task is refused and its
   deferred record is terminally dropped, so a later sweep cannot launch it.
-  The session remains `WAITING_FOR_INPUT` and the route keeps manual recovery.
+  Automatic failed-route retry and due policy retry leave the session in
+  `WAITING_FOR_INPUT` with manual recovery.
   Every other start on a completed task is still refused, as is any start on a
   `CANCELLED` task.
   The existing runtime-state guards keep the task completed while the successor

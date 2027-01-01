@@ -1069,6 +1069,7 @@ func (s *Service) replayCeilingLaunchResume(ctx context.Context, task *models.Ta
 // admission is retained as a non-ceiling failure for the next sweep without
 // being reported as another refusal.
 func (s *Service) replayCeilingLaunchDynamicRelaunch(ctx context.Context, task *models.Task, payload map[string]interface{}, origins ...launchOrigin) ceilingReplayResult {
+	origin := ceilingAdmissionOrigin(origins...)
 	data := watcher.AgentEventData{
 		TaskID:           stringField(payload, metaKeyTaskID),
 		SessionID:        stringField(payload, metaKeySessionID),
@@ -1085,13 +1086,14 @@ func (s *Service) replayCeilingLaunchDynamicRelaunch(ctx context.Context, task *
 			return ceilingReplayFailedResult(nil, "dynamic relaunch session is unavailable")
 		}
 		routeReason = session.RouteReason
-		if task.State == v1.TaskStateCompleted && routeReason != agentruntime.RouteReasonAutoProviderFailover {
+		if task.State == v1.TaskStateCompleted && origin != launchOriginManual &&
+			routeReason != agentruntime.RouteReasonAutoProviderFailover {
 			s.leaveCompletedDynamicRelaunchInManualRecovery(ctx, task.ID, data.SessionID)
 			return ceilingReplayPermanentlyFailedResult(nil, "completed task dynamic relaunch has no safe captured route reason")
 		}
 	}
 	outcome, err := s.relaunchDynamicTaskAfterFailureOutcomeWithBinding(
-		ctx, data, stringField(payload, "execution_profile_id"), ceilingAdmissionOrigin(origins...),
+		ctx, data, stringField(payload, "execution_profile_id"), origin,
 		ceilingEntryBindingFromContext(ctx), routeReason,
 	)
 	switch outcome {

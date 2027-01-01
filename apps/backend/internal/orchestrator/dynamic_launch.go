@@ -2079,9 +2079,13 @@ func (s *Service) relaunchDynamicTaskAfterFailureOutcomeWithBinding(
 		}
 		routeReason = session.RouteReason
 	}
-	if routeReason != agentruntime.RouteReasonAutoProviderFailover {
-		task, taskErr := s.repo.GetTask(ctx, data.TaskID)
-		if taskErr == nil && task != nil && task.State == v1.TaskStateCompleted {
+	persistedTask, taskErr := s.repo.GetTask(ctx, data.TaskID)
+	if taskErr == nil && persistedTask != nil {
+		if persistedTask.State == v1.TaskStateCancelled {
+			return dynamicRelaunchPermanentlyFailed, errors.New("dynamic relaunch is refused on a cancelled task")
+		}
+		if origin != launchOriginManual && routeReason != agentruntime.RouteReasonAutoProviderFailover &&
+			persistedTask.State == v1.TaskStateCompleted {
 			s.leaveCompletedDynamicRelaunchInManualRecovery(ctx, data.TaskID, data.SessionID)
 			return dynamicRelaunchPermanentlyFailed, errors.New("dynamic relaunch is refused on a completed task")
 		}
@@ -2127,7 +2131,7 @@ func (s *Service) relaunchDynamicTaskAfterFailureOutcomeWithBinding(
 
 	task, session, prompt, launchMode, ok := s.prepareDynamicRelaunchAfterFailure(ctx, data, origin, routeReason)
 	if !ok {
-		if routeReason != agentruntime.RouteReasonAutoProviderFailover {
+		if origin != launchOriginManual && routeReason != agentruntime.RouteReasonAutoProviderFailover {
 			currentTask, taskErr := s.repo.GetTask(ctx, data.TaskID)
 			if taskErr == nil && currentTask != nil && currentTask.State == v1.TaskStateCompleted {
 				return dynamicRelaunchPermanentlyFailed, errors.New("dynamic relaunch is refused on a completed task")
@@ -2178,7 +2182,8 @@ func (s *Service) prepareDynamicRelaunchAfterFailure(
 	if routeReason != "" {
 		session.RouteReason = routeReason
 	}
-	if task.State == v1.TaskStateCompleted && routeReason != agentruntime.RouteReasonAutoProviderFailover {
+	if task.State == v1.TaskStateCancelled || task.State == v1.TaskStateCompleted && origin != launchOriginManual &&
+		routeReason != agentruntime.RouteReasonAutoProviderFailover {
 		return nil, nil, capturedPrompt{}, dynamicRelaunchLaunchModePrepared, false
 	}
 	if session.RouteReason == agentruntime.RouteReasonAutoProviderFailover {
@@ -2377,6 +2382,7 @@ func (s *Service) launchPreparedDynamicRelaunch(
 			promptTaskOptions{
 				capacityIntent:         turnCapacityOverride,
 				allowRouteActionPrompt: true,
+				continuesConversation:  origin == launchOriginManual,
 				deliveryMessageID:      prompt.deliveryMessageID,
 			},
 		)

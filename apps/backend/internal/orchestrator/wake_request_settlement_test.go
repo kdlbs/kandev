@@ -220,7 +220,7 @@ func TestDeferredFollowUpPreservesRequestCreatedTurn(t *testing.T) {
 			turnID:               requestTurnID,
 		},
 		false, false, streams.ErrPromptAdmissionDeferred,
-		false, "", "", "", false, nil, false,
+		false, "", "", "", false, nil, false, false,
 	)
 	require.ErrorIs(t, err, streams.ErrPromptAdmissionDeferred)
 	stored, err := repo.GetTurn(ctx, requestTurnID)
