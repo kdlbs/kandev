@@ -72,6 +72,7 @@ var (
 	ErrDynamicProfileCandidate              = errors.New("invalid dynamic profile candidate")
 	ErrDynamicProfileVersionConflict        = store.ErrDynamicProfileVersionConflict
 	ErrDynamicProfileDuplicationUnsupported = errors.New("dynamic profile duplication is not supported")
+	ErrDuplicateProfileChangesDynamic       = errors.New("changes.dynamic is not supported on profile duplication")
 )
 
 type Controller struct {

@@ -374,23 +374,51 @@ func TestDuplicateProfile_NameSuffixFromEmptySourceName(t *testing.T) {
 // attempt with ErrProfileChanged (a concurrent writer), ending with exactly
 // one copy — and that the retried copy reflects the NEW source state (proving
 // the fresh GetAgentProfile happened).
+// @covers AC-AGENTS-PROFILE-DUPLICATE-002.4
+// @covers AC-AGENTS-PROFILE-DUPLICATE-002.5
 func TestDuplicateProfile_RetriesOnConcurrentChange(t *testing.T) {
 	source := sourceProfile()
+	source.CLIPassthrough = false
 	ctrl, st := duplicateSetup(source)
 	st.duplicateChangedOnce = true
+	name, model := "User Variant", "overridden-model"
 
-	result, err := ctrl.DuplicateProfile(context.Background(), DuplicateProfileRequest{ID: source.ID})
+	result, err := ctrl.DuplicateProfile(context.Background(), DuplicateProfileRequest{
+		ID:      source.ID,
+		Changes: &UpdateProfileRequest{ID: source.ID, Name: &name, Model: &model},
+	})
 	if err != nil {
 		t.Fatalf("DuplicateProfile after retry: %v", err)
 	}
 	if result.ID == source.ID || result.ID == "" {
 		t.Fatalf("copy ID = %q, want a fresh ID", result.ID)
 	}
-	if result.Name != "Changed Name Copy" {
-		t.Errorf("copy name = %q, want %q (copy must be built from the re-read source)", result.Name, "Changed Name Copy")
+	if result.Name != name || result.Model != model {
+		t.Errorf("copy name/model = (%q, %q), want overrides (%q, %q)", result.Name, result.Model, name, model)
+	}
+	if result.Mode != "concurrent-mode" {
+		t.Errorf("copy mode = %q, want re-read source value concurrent-mode", result.Mode)
 	}
 	if len(st.created) != 1 {
 		t.Fatalf("stored copies = %d, want exactly 1 after retry", len(st.created))
+	}
+}
+
+// @covers AC-AGENTS-PROFILE-DUPLICATE-002.9
+func TestDuplicateProfile_RejectsNewClaudeExactModelAliasConflict(t *testing.T) {
+	ctrl, st, profileID := newLegacyClaudeConflict(t)
+	createdBefore := len(st.created)
+	model := claudeModelAliasOpus
+
+	_, err := ctrl.DuplicateProfile(context.Background(), DuplicateProfileRequest{
+		ID:      profileID,
+		Changes: &UpdateProfileRequest{ID: profileID, Model: &model},
+	})
+	if !errors.Is(err, ErrClaudeExactModelAliasConflict) {
+		t.Fatalf("DuplicateProfile error = %v, want Claude exact-model alias conflict", err)
+	}
+	if len(st.created) != createdBefore {
+		t.Errorf("created %d profiles, want unchanged count %d", len(st.created), createdBefore)
 	}
 }
 
