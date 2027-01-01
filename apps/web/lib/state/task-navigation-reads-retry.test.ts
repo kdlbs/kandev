@@ -268,6 +268,27 @@ describe("task navigation retry policy", () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
+  // @covers AC-PLATFORM-INTERACTIVE-READS-005.2
+  it("retries a read that the browser aborted", async () => {
+    vi.useFakeTimers();
+    const load = vi
+      .fn<(taskId: string) => Promise<TaskNavigationIdentity>>()
+      .mockRejectedValueOnce(new DOMException("The operation was aborted.", "AbortError"))
+      .mockResolvedValueOnce(identity("task-1"));
+    const reads = createTaskNavigationReads(load);
+    const generation = reads.beginNavigation({}, "/t/task-1");
+    const outcome = reads.read("task-1", generation).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads.getSnapshot("task-1", generation)).toMatchObject({
+      phase: "retrying",
+      temporary: true,
+      exhausted: false,
+    });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await outcome).toMatchObject({ task: { id: "task-1" } });
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it("suspends a scheduled retry while the document is hidden", async () => {
     vi.useFakeTimers();
     const visibility = Object.getOwnPropertyDescriptor(document, "visibilityState");

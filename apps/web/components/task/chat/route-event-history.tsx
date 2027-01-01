@@ -18,6 +18,11 @@ const ROUTE_REASON_KEYS: Record<string, string> = {
   manual_route_action: "dynamicRouteReasonManualRouteAction",
 };
 
+// The first selection of a session picks a profile without replacing one.
+function isInitialSelection(event: SessionRouteEventRow): boolean {
+  return event.route_generation === 1 && event.reason === "candidate_order";
+}
+
 function routeEventIdentity(event: SessionRouteEventRow): string {
   return `${event.execution_profile_id}:${event.route_generation}`;
 }
@@ -100,10 +105,11 @@ export function RouteEventHistory({ sessionId }: { sessionId?: string | null }) 
     };
   }, [sessionId, shouldLoadHistory, store]);
 
-  if (!sessionId || !events || events.length === 0) return null;
+  const changes = events?.filter((event) => !isInitialSelection(event));
+  if (!sessionId || !changes?.length) return null;
   return (
     <div className="max-h-40 overflow-y-auto" data-testid="route-event-history">
-      {events.map((event) => {
+      {changes.map((event) => {
         const profile = agentProfiles.find(
           (candidate) => candidate.id === event.execution_profile_id,
         );

@@ -222,6 +222,20 @@ func (s *Service) nativeAsyncTaskEligible(
 	return err == nil && currentStep == stepID && currentEntry == entry, len(step.Events.OnTurnComplete) == 0
 }
 
+// taskStepHasNoCompletionWork reports whether the task's current step neither
+// waits for a completion signal nor declares actions for a completed turn.
+func (s *Service) taskStepHasNoCompletionWork(ctx context.Context, taskID string) bool {
+	task, err := s.repo.GetTask(ctx, taskID)
+	if err != nil || task == nil || s.workflowStepGetter == nil {
+		return false
+	}
+	if task.WorkflowStepID == "" {
+		return true
+	}
+	step, err := s.workflowStepGetter.GetStep(ctx, task.WorkflowStepID)
+	return err == nil && step != nil && !step.AutoAdvanceRequiresSignal && len(step.Events.OnTurnComplete) == 0
+}
+
 func (s *Service) nativeAsyncTerminalOwnsTurn(
 	ctx context.Context,
 	data watcher.AgentEventData,

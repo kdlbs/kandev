@@ -17,6 +17,10 @@ const (
 	// ordering reader never buffers more than the transport itself accepts.
 	maxUpdateOrderLineBytes = 64 * 1024 * 1024
 	updateOrderWaitTimeout  = 5 * time.Second
+
+	// methodQuotaStatusUpdate is an advisory account quota snapshot. The SDK's
+	// v2 dispatcher has no handler for it and reports it as an unknown method.
+	methodQuotaStatusUpdate = "quota/status_update"
 )
 
 var (
@@ -203,6 +207,8 @@ func (r *updateOrderingReader) gateLine(line []byte) (consume bool, err error) {
 		ID      json.RawMessage `json:"id"`
 		Method  string          `json:"method"`
 		Params  json.RawMessage `json:"params"`
+		Result  json.RawMessage `json:"result"`
+		Error   json.RawMessage `json:"error"`
 	}
 	if json.Unmarshal(trimmed, &frame) != nil {
 		return false, nil
@@ -211,6 +217,9 @@ func (r *updateOrderingReader) gateLine(line []byte) (consume bool, err error) {
 	notification := len(id) == 0 || bytes.Equal(id, []byte("null"))
 	if !notification && frame.Method != "" {
 		return false, r.order.waitHandled()
+	}
+	if frame.Method == methodQuotaStatusUpdate {
+		return frame.Version == "2.0" && frame.ID == nil && frame.Result == nil && frame.Error == nil, nil
 	}
 	if notification && frame.Method == "session/update" {
 		// Only count notifications the SDK will dispatch to handleUpdate. A

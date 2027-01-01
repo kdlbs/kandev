@@ -108,6 +108,8 @@ func (s *Service) persistInitialHarnessGeneration(ctx context.Context, data watc
 	if current, currentErr := store.GetCurrentHarnessSessionGeneration(ctx, session.ID, incarnationID); currentErr == nil && current != nil {
 		if isAdjacentReplacement(current, data) {
 			s.commitReplacementHarnessGeneration(ctx, session, current, data)
+		} else {
+			s.rebindRoutedNativeSession(ctx, session, current, data)
 		}
 		return
 	} else if currentErr != nil && !errors.Is(currentErr, models.ErrTaskSessionNotFound) {
