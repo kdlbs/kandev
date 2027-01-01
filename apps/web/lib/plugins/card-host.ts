@@ -7,7 +7,8 @@ import { listWorkflowSteps } from "@/lib/api/domains/workflow-api";
 import type { Workflow, WorkflowStep } from "@/lib/types/http";
 import type { StoreApi } from "zustand";
 import type { AppState } from "@/lib/state/store";
-import type { CardDataWriteResult } from "./chat-card-api";
+import type { CardDataWriteResult, CardSendResult } from "./chat-card-api";
+import { useCardSendToChat } from "./card-host-send";
 
 export type CardSavedState = {
   readonly loading: boolean;
@@ -34,6 +35,8 @@ export type CardHostContext = {
   isLive(): boolean;
   canReadTasks(): boolean;
   canWriteTasks(): boolean;
+  canSendToChat(): boolean;
+  sendToChat(input: { text: string }): Promise<CardSendResult>;
   getSavedSnapshot(key: string): string;
   subscribeSaved(listener: () => void): () => void;
   writeSaved(
@@ -67,6 +70,7 @@ export type CardV1Api = {
     step?: string;
   }>;
   useMoveTask(): CardAction<{ taskId: string; step: string }>;
+  useSendToChat(): CardAction<{ text: string }>;
 };
 
 type SavedSnapshot = {
@@ -595,5 +599,6 @@ export function buildCardV1(
     useWorkflows: () => useWorkflows(context),
     useCreateTask,
     useMoveTask,
+    useSendToChat: () => useCardSendToChat(context),
   };
 }

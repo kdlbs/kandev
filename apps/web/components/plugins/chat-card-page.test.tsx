@@ -128,7 +128,7 @@ describe("ChatCardPage", () => {
     expect(screen.getByText("Board body")).not.toBeNull();
     expect(screen.getByText(TITLE)).not.toBeNull();
     expect(document.querySelector(".max-w-none")).not.toBeNull();
-    expect(screen.getByTestId("page-card-body").parentElement?.className).toContain(
+    expect(screen.getByTestId("page-card-body").parentElement?.parentElement?.className).toContain(
       "[&_[data-slot='surface-action']]:px-0",
     );
     fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });

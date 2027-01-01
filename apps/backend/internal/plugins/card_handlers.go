@@ -41,10 +41,24 @@ type cardSavedRequest struct {
 	RequestID    string          `json:"requestId"`
 }
 
+type cardSendHTTPRequest struct {
+	WorkspaceID string `json:"workspaceId"`
+	ID          string `json:"id"`
+	Digest      string `json:"digest"`
+	Text        string `json:"text"`
+}
+
 // SetChatCards wires the card routes. localAllowed reports whether the
 // sign-in-off identity may see cards, which needs a loopback-only server.
 func (s *Service) SetChatCards(cards *CardStore, localAllowed bool) {
 	s.cards, s.cardsLocalAllowed = cards, localAllowed
+}
+
+// SetCardSendDeps wires the chat checker and sender for card button messages.
+func (s *Service) SetCardSendDeps(deps CardSendDeps) {
+	if s.cards != nil {
+		s.cards.SetSendDeps(deps)
+	}
 }
 
 // NotifyChatCardChange tells browsers to read their card again. It carries no data.
@@ -65,6 +79,7 @@ func registerChatCardRoutes(api *gin.RouterGroup, ctrl *Controller) {
 	group.POST("/page", ctrl.cardPage)
 	group.POST("/data", ctrl.cardData)
 	group.POST("/refresh", ctrl.cardRefresh)
+	group.POST("/send", ctrl.cardSend)
 }
 
 // cardViewer writes the refusal itself and returns false.
@@ -137,6 +152,28 @@ func cardFail(ctx *gin.Context, err error) {
 		ctx.AbortWithStatusJSON(http.StatusBadRequest, gin.H{
 			"code": "invalidRequest", "message": "The chat is no longer available. Set this schedule again from the chat.",
 		})
+	case errors.Is(err, ErrCardSendNotAllowed):
+		ctx.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+			"code": "sendNotAllowed", "message": "Approve this card before sending a message.",
+		})
+	case errors.Is(err, ErrCardSendChatGone):
+		ctx.AbortWithStatusJSON(http.StatusGone, gin.H{
+			"code": "chatGone", "message": "The chat that made this card is no longer available.",
+		})
+	case errors.Is(err, ErrCardSendChatBusy):
+		ctx.AbortWithStatusJSON(http.StatusConflict, gin.H{
+			"code": "chatBusy", "message": "The chat that made this card is busy. Wait for it to finish and try again.",
+		})
+	case errors.Is(err, ErrCardSendRateLimited):
+		ctx.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
+			"code": "rateLimited", "message": "Please wait a few seconds before sending another message.",
+		})
+	case errors.Is(err, ErrCardSendTooLong):
+		ctx.AbortWithStatusJSON(http.StatusBadRequest, gin.H{
+			"code": "invalidMessage", "message": "Enter a message between 1 and 2000 characters.",
+		})
+	case errors.Is(err, ErrCardSendUnavailable):
+		dataFail(ctx, http.StatusServiceUnavailable, dataCodeUnavailable)
 	case errors.Is(err, ErrDraftNotFound):
 		dataFail(ctx, http.StatusNotFound, "notFound")
 	case errors.Is(err, ErrDraftValidation):
@@ -335,6 +372,27 @@ func (c *Controller) cardRefresh(ctx *gin.Context) {
 	}
 	state, err := c.svc.cards.ControlRefresh(viewer, request.ID, request.Action)
 	cardReply(ctx, state, err)
+}
+
+func (c *Controller) cardSend(ctx *gin.Context) {
+	var request cardSendHTTPRequest
+	if ctx.ContentType() != uiJSONContentType {
+		ctx.AbortWithStatus(http.StatusUnsupportedMediaType)
+		return
+	}
+	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, cardSendBodyLimit)
+	if ctx.ShouldBindJSON(&request) != nil {
+		ctx.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
+	viewer, _, ok := c.cardMutationViewer(ctx, request.WorkspaceID)
+	if !ok {
+		return
+	}
+	result, err := c.svc.cards.SendToChat(ctx.Request.Context(), viewer, CardSendRequest{
+		ID: request.ID, Digest: request.Digest, Text: request.Text,
+	})
+	cardReply(ctx, result, err)
 }
 
 func cardVersionDigest(version *CardVersion) string {

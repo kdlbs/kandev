@@ -1,0 +1,74 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  type ReactNode,
+  type SyntheticEvent,
+} from "react";
+
+export type CardUserGestureGate = {
+  consume(): boolean;
+};
+
+const CardUserGestureContext = createContext<CardUserGestureGate | null>(null);
+
+export function useCardUserGestureGate(): CardUserGestureGate | null {
+  return useContext(CardUserGestureContext);
+}
+
+/**
+ * Tracks a single-use trusted click or form submit that occurred inside one
+ * rendered Home card. Background timers and global page activation cannot arm
+ * or consume this gate.
+ */
+export function CardUserGestureBoundary({ children }: { children: ReactNode }) {
+  const tokenRef = useRef(0);
+
+  const arm = useCallback((event: SyntheticEvent) => {
+    if (event.nativeEvent.isTrusted !== true) {
+      return;
+    }
+    const armed = tokenRef.current + 1;
+    tokenRef.current = armed;
+    // A microtask would run between React's capture and bubble listeners on a
+    // real click. A timer task cannot run until the whole dispatch is done.
+    setTimeout(() => {
+      if (tokenRef.current === armed) {
+        tokenRef.current = 0;
+      }
+    }, 0);
+  }, []);
+
+  const clear = useCallback(() => {
+    tokenRef.current = 0;
+  }, []);
+
+  const gate = useMemo<CardUserGestureGate>(
+    () => ({
+      consume() {
+        if (tokenRef.current === 0) {
+          return false;
+        }
+        tokenRef.current = 0;
+        return true;
+      },
+    }),
+    [],
+  );
+
+  return (
+    <div
+      className="contents"
+      onClickCapture={arm}
+      onSubmitCapture={arm}
+      onClick={clear}
+      onSubmit={clear}
+    >
+      <CardUserGestureContext.Provider value={gate}>{children}</CardUserGestureContext.Provider>
+    </div>
+  );
+}

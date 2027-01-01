@@ -36,6 +36,9 @@ type CardStore struct {
 	hooks *cardStoreHooks
 	// refreshReadErrors prevents repeated logs when one owner's refresh file is unreadable.
 	refreshReadErrors map[string]struct{}
+	sendDeps          CardSendDeps
+	sendInFlight      map[string]struct{}
+	lastSentAt        map[string]time.Time
 }
 
 type cardDrafts interface {
@@ -523,6 +526,7 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 	record.selectEntry(idx)
 	target := CardVersion{
 		DraftID: candidate.ID, DraftRevision: candidate.Revision, Title: candidate.Title, Digest: candidate.Digest,
+		OriginTaskID: author.TaskID, OriginSessionID: author.SessionID,
 		Data: candidate.Data, Source: candidate.Source,
 	}
 	if err := s.queueApply(record, target); err != nil {

@@ -71,6 +71,64 @@ export type CardDataWriteResult = {
   changed?: number;
   digest?: string;
 };
+
+export type CardSendResult = {
+  taskId: string;
+  sessionId: string;
+  status: string;
+};
+
+export type CardSendErrorCode =
+  | "sendNotAllowed"
+  | "chatGone"
+  | "chatBusy"
+  | "rateLimited"
+  | "invalidMessage"
+  | "unavailable";
+
+export class CardSendError extends Error {
+  readonly code: CardSendErrorCode;
+
+  constructor(code: CardSendErrorCode, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+export async function postCardSend(input: {
+  workspaceId: string;
+  id: string;
+  digest: string;
+  text: string;
+  signal?: AbortSignal;
+}): Promise<CardSendResult> {
+  try {
+    return await postCardValue<CardSendResult>(
+      "send",
+      {
+        workspaceId: input.workspaceId,
+        id: input.id,
+        digest: input.digest,
+        text: input.text,
+      },
+      input.signal,
+    );
+  } catch (error) {
+    if (error instanceof ApiError && error.body && typeof error.body === "object") {
+      const code = (error.body as { code?: unknown }).code;
+      if (
+        code === "sendNotAllowed" ||
+        code === "chatGone" ||
+        code === "chatBusy" ||
+        code === "rateLimited" ||
+        code === "invalidMessage"
+      ) {
+        throw new CardSendError(code, error.message);
+      }
+    }
+    throw new CardSendError("unavailable", error instanceof Error ? error.message : "unavailable");
+  }
+}
 export type CardDataWriteRequest = {
   workspaceId: string;
   id: string;

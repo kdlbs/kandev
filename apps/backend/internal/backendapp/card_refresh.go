@@ -107,8 +107,24 @@ func (d pluginCardRefreshDeps) Send(ctx context.Context, taskID, sessionID, text
 	return err
 }
 
+type pluginCardSendDeps struct {
+	pluginCardRefreshDeps
+}
+
+func (d pluginCardSendDeps) Send(ctx context.Context, taskID, sessionID, text string) error {
+	if d.messenger == nil {
+		return errors.New("card send messenger is unavailable")
+	}
+	_, err := d.messenger.SendMessage(syntheticCardRefreshContext(ctx), taskID, sessionID, text, "card-send")
+	return err
+}
+
 type pluginCardRefreshStarter interface {
 	StartCardRefresh(context.Context, plugins.CardRefreshDeps) func() error
+}
+
+type pluginCardSendSetter interface {
+	SetCardSendDeps(plugins.CardSendDeps)
 }
 
 func startPluginCardRefresh(
@@ -128,9 +144,13 @@ func startPluginCardRefresh(
 	if access == nil {
 		return
 	}
-	stop := starter.StartCardRefresh(ctx, pluginCardRefreshDeps{
+	deps := pluginCardRefreshDeps{
 		access: access, tasks: tasks, workspaces: tasks, pendingInput: pendingInput,
 		officeEnabled: cfg.Features.Office, messenger: messenger,
-	})
+	}
+	if setter, ok := starter.(pluginCardSendSetter); ok {
+		setter.SetCardSendDeps(pluginCardSendDeps{pluginCardRefreshDeps: deps})
+	}
+	stop := starter.StartCardRefresh(ctx, deps)
 	addCleanup(stop)
 }

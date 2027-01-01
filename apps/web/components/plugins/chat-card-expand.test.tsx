@@ -35,7 +35,7 @@ describe("ChatCardExpand", () => {
     render(<ChatCardExpand snapshot={snapshot("tasks tasks.write")} onRetry={vi.fn()} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Open larger" }));
-    const body = screen.getByTestId("expanded-card-body").parentElement;
+    const body = screen.getByTestId("expanded-card-body").parentElement?.parentElement;
     expect(body?.className).toContain("[&_[data-testid='tasks-frame-scroll']]:max-h-none");
     expect(body?.className).toContain("[&_[data-testid='tasks-frame-scroll']]:overflow-visible");
   });

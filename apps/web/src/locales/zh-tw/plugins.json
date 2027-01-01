@@ -496,5 +496,14 @@
   "chatCardChartValue": "數值",
   "chatCardTableEmpty": "暫無可顯示的資料列",
   "chatCardTableLabel": "表格",
-  "chatCardTabsLabel": "分區"
+  "chatCardTabsLabel": "分區",
+  "chatCardPermissionChatSend": "當您按一下按鈕時，向建立此卡片的聊天傳送訊息。",
+  "chatCardSendRequiresLive": "此操作僅在卡片已上線時可用。",
+  "chatCardSendPermissionRequired": "請先允許此卡片傳送訊息。",
+  "chatCardSendTextRequired": "請輸入要傳送的訊息。",
+  "chatCardSendTextTooLong": "訊息不能超過 2000 個字元。",
+  "chatCardSendChatGone": "建立此卡片的聊天已無法使用。",
+  "chatCardSendChatBusy": "建立此卡片的聊天正在處理中。請等待完成後再試。",
+  "chatCardSendRateLimited": "請等待幾秒後再傳送另一則訊息。",
+  "chatCardSendError": "無法傳送訊息，請重試。"
 }

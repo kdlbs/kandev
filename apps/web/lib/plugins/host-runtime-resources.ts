@@ -209,6 +209,9 @@ function generationFencedCardV1(cardV1: CardV1Api, isCurrent: () => boolean): Ca
     useMoveTask() {
       return generationFencedCardAction(cardV1.useMoveTask(), isCurrent);
     },
+    useSendToChat() {
+      return generationFencedCardAction(cardV1.useSendToChat(), isCurrent);
+    },
   };
 }
 

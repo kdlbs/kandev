@@ -7,6 +7,7 @@ import { Button } from "@kandev/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { cn } from "@kandev/ui/utils";
 import type { ChatCardSnapshot } from "@/lib/plugins/chat-card";
+import { CardUserGestureBoundary } from "@/lib/plugins/card-user-gesture";
 import { PluginActionSurfaceProvider } from "./plugin-action-surface";
 import { ChatCardErrorBoundary } from "./chat-card-error-boundary";
 import { ChatCardExpand } from "./chat-card-expand";
@@ -87,6 +88,7 @@ function ApprovalState({
   const permissions = [
     abilities.has("tasks") ? t("chatCardPermissionTasks") : null,
     abilities.has("tasks.write") ? t("chatCardPermissionTasksWrite") : null,
+    abilities.has("chat.send") ? t("chatCardPermissionChatSend") : null,
   ].filter((permission): permission is string => permission !== null);
   return (
     <div className="flex flex-col items-start gap-3">
@@ -158,7 +160,9 @@ export function PanelBody({
               />
             )}
           >
-            <Component />
+            <CardUserGestureBoundary>
+              <Component />
+            </CardUserGestureBoundary>
           </ChatCardErrorBoundary>
           <ChatCardRefreshFooter id={snapshot.id} refresh={snapshot.refresh} offline={false} />
         </div>

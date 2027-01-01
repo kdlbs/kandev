@@ -73,10 +73,12 @@ type cardStoreHooks struct {
 
 // CardVersion identifies one pinned module.
 type CardVersion struct {
-	DraftID       string `json:"id"`
-	DraftRevision int64  `json:"draft"`
-	Title         string `json:"title"`
-	Digest        string `json:"digest"`
+	DraftID         string `json:"id"`
+	DraftRevision   int64  `json:"draft"`
+	Title           string `json:"title"`
+	Digest          string `json:"digest"`
+	OriginTaskID    string `json:"originTaskId,omitempty"`
+	OriginSessionID string `json:"originSessionId,omitempty"`
 	// Data is what the checked recipe reads beyond the baseline.
 	Data   string `json:"data,omitempty"`
 	Source string `json:"source,omitempty"`

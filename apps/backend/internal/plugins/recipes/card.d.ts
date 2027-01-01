@@ -143,6 +143,8 @@ declare function useCreateTask(): TaskAction<{
   step?: string;
 }>;
 declare function useMoveTask(): TaskAction<{ taskId: string; step: string }>;
+/** Sends a message to the chat that made this card when the user clicks a button. Requires approval. */
+declare function useSendToChat(): TaskAction<{ text: string }>;
 declare function useWorkflows(): {
   readonly loading: boolean;
   readonly error: string;
