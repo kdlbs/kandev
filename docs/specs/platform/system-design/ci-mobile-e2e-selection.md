@@ -26,7 +26,10 @@ Go. Any error answers `run`.
 ## Scheduling
 
 Only the build job reads the answer. The shard planner and the native catalog
-snapshot drop projects whose name contains `mobile`. Shard and report jobs read
+snapshot drop a mobile case only when a desktop project schedules the same file
+name without its `mobile-` prefix. Other mobile cases stay, including the auth
+specs, whose desktop project is not in the CI catalog. A shared name does not
+prove equal assertions. Shard and report jobs read
 that snapshot, so their completeness checks need no second input. Shard counts
 stay fixed and each shard gets shorter.
 

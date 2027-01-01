@@ -120,7 +120,7 @@ Projects in `apps/web/e2e/playwright.config.ts` are:
 
 The root `make test-e2e` target runs the managed runner once per declared project (`dynamic-routing`, `dynamic-routing-mobile`, `auth`, `chromium`, `mobile-chrome`, `containers`), so it covers the same projects Playwright would run unscoped. The managed `pnpm e2e:run` command defaults to `chromium`; select another project explicitly.
 
-Full review runs skip the mobile browser projects when a pull request changes only backend, plugin SDK, documentation and release-note paths. Runs on `main` keep them.
+Full review runs skip some mobile specs only when a pull request includes a non-test backend Go change and every changed path is backend, plugin SDK, documentation or release-note content. A mobile spec is skipped only when the run schedules its desktop twin, the same file name without `mobile-`. Runs on `main` keep all of them.
 
 Run container-backed cases explicitly:
 

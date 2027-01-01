@@ -473,8 +473,18 @@ export function storageSelection<T extends { file: string; project: string }>(
 
 // The planner and the catalog snapshot must agree, so shard and report jobs
 // that read the snapshot expect exactly the cases that were scheduled.
-export function platformCases<T extends { project: string }>(cases: T[], mobile?: string): T[] {
-  return mobile === "skip" ? cases.filter((entry) => !entry.project.includes("mobile")) : cases;
+// A mobile case is dropped only when its desktop twin is scheduled. Some areas,
+// such as auth, run in CI through their mobile specs alone.
+export function platformCases<T extends { project: string; file: string }>(
+  cases: T[],
+  mobile?: string,
+): T[] {
+  if (mobile !== "skip") return cases;
+  const isMobile = (entry: T) => entry.project.includes("mobile");
+  const desktop = new Set(cases.filter((entry) => !isMobile(entry)).map((entry) => entry.file));
+  return cases.filter(
+    (entry) => !isMobile(entry) || !desktop.has(entry.file.replace(/(^|\/)mobile-/, "$1")),
+  );
 }
 
 export function executionCatalog<T extends { file: string; project: string }>(all: T[]): T[] {

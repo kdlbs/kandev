@@ -62,7 +62,8 @@ class MobileSelectionTests(unittest.TestCase):
     def test_backend_change_with_records_skips_mobile(self):
         self.assertEqual(self.select(SOURCE, 'apps/backend/internal/db/db_test.go',
                                      'docs/public/testing.md', '.changelog/pr-1.json',
-                                     'apps/web/AGENTS.md', 'pluginsdk/client.go'), 'mobile=skip')
+                                     'apps/web/AGENTS.md', 'pluginsdk/client.go',
+                                     'scripts/pluginsdk/build.sh'), 'mobile=skip')
 
     def test_anything_else_keeps_mobile(self):
         for paths in ((SOURCE, 'apps/web/components/a.tsx'),

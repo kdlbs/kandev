@@ -6,7 +6,7 @@ import re
 import subprocess
 
 # Paths that cannot change what a phone renders when they accompany backend code.
-NEUTRAL = re.compile(r'(apps/backend|pluginsdk|docs|\.changelog)/|.*\.md$')
+NEUTRAL = re.compile(r'(apps/backend|pluginsdk|scripts/pluginsdk|docs|\.changelog)/|.*\.md$')
 SOURCE = re.compile(r'apps/backend/.*(?<!_test)\.go$')
 
 

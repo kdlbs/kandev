@@ -12,7 +12,7 @@ legacy_specs: []
 
 ## Overview
 
-Skip the mobile browser projects on backend-only pull requests.
+Skip duplicated mobile browser cases on backend-only pull requests.
 
 ## Scope
 
@@ -25,7 +25,7 @@ catalog in the build job.
 
 ## Tests
 
-`AC-PLATFORM-CI-MOBILE-E2E-SELECTION-001.1` to `.3`: the scenarios in Task 01.
+`AC-PLATFORM-CI-MOBILE-E2E-SELECTION-001.1` to `.4`: the scenarios in Task 01.
 
 ## Verification results
 

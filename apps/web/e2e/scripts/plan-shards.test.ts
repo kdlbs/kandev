@@ -461,24 +461,31 @@ it("retains storage consumers across projects", () => {
 });
 
 describe("platformCases", () => {
+  const entry = (project: string, file: string) => ({ project, file });
   const cases = [
-    "chromium",
-    "mobile-chrome",
-    "dynamic-routing-mobile",
-    "mobile-agent-setup-readiness",
-    "containers",
-  ].map((project) => ({ project }));
+    entry("chromium", "tests/chat/a.spec.ts"),
+    entry("mobile-chrome", "tests/chat/mobile-a.spec.ts"),
+    entry("chromium", "tests/layout/usage.spec.ts"),
+    entry("mobile-chrome", "tests/layout/usage.spec.ts"),
+    entry("dynamic-routing", "tests/b.spec.ts"),
+    entry("dynamic-routing-mobile", "tests/mobile-b.spec.ts"),
+    entry("mobile-chrome", "tests/auth/mobile-secrets.spec.ts"),
+    entry("containers", "tests/docker/c.spec.ts"),
+  ];
 
-  it("keeps every project unless mobile is explicitly skipped", () => {
+  it("keeps every case unless mobile is explicitly skipped", () => {
     for (const value of [undefined, "", "run", "false"]) {
       expect(platformCases(cases, value)).toEqual(cases);
     }
   });
 
-  it("drops every mobile project when skipped", () => {
-    expect(platformCases(cases, "skip").map((entry) => entry.project)).toEqual([
-      "chromium",
-      "containers",
+  it("drops only mobile cases whose desktop twin is scheduled", () => {
+    expect(platformCases(cases, "skip").map(({ project, file }) => `${project} ${file}`)).toEqual([
+      "chromium tests/chat/a.spec.ts",
+      "chromium tests/layout/usage.spec.ts",
+      "dynamic-routing tests/b.spec.ts",
+      "mobile-chrome tests/auth/mobile-secrets.spec.ts",
+      "containers tests/docker/c.spec.ts",
     ]);
   });
 });
