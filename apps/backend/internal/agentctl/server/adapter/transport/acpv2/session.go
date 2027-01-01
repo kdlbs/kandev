@@ -162,6 +162,8 @@ func (a *Adapter) commitAttachment(
 		}
 		if resume && previous == session {
 			attach.state.mergeBackgroundWork(a.state.backgroundWork)
+			// projectSettings below forgets it if the selection changed.
+			attach.state.model = a.state.model
 		}
 		a.state = attach.state
 		// Establish the native counter identity state for this attachment. A

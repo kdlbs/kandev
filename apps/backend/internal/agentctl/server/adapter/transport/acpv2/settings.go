@@ -150,7 +150,7 @@ func (a *Adapter) projectSettings(
 	a.revision++
 	model, mode := optionForCategory(a.settings, modelOptionCategory), optionForCategory(a.settings, "mode")
 	if model.CurrentValue != previousModel {
-		a.state.rootModel = ""
+		a.state.model = rootModel{}
 	}
 	ids, valid := streams.ModelConfigOptionIDs(model.CurrentValue, a.settings)
 	a.settingsComplete = valid && len(ids) == len(options)

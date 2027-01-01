@@ -10,6 +10,14 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
+// rootModel is the latest model the root conversation is known to have used.
+type rootModel struct {
+	name string
+	// reported marks a name from a token report. State metadata can spell the
+	// same model differently, so it does not replace one.
+	reported bool
+}
+
 // tokenCounts holds one report, or the sum of several. incomplete marks a sum
 // whose categories do not cover its total, so it must not be priced.
 type tokenCounts struct {
@@ -75,13 +83,17 @@ func parseTokenCounts(usage wire.TokenUsage) (tokenCounts, bool) {
 }
 
 func (a *Adapter) recordTokenUsageLocked(session wire.SessionID, update *wire.TokenUsageUpdate) {
-	if update == nil || !a.tokenUsageIntakeEnabled() {
+	if update == nil || shared.FeatureDisabled(tokenUsageDisableEnv, a.cfg.AgentID) {
 		return
 	}
 	model, _ := update.Model.Get()
 	model = strings.TrimSpace(model)
+	// A model name needs no qualification, unlike the counts beside it.
 	if session == a.session && model != "" {
-		a.state.rootModel = model
+		a.state.model = rootModel{name: model, reported: true}
+	}
+	if !a.tokenUsageIntakeEnabled() {
+		return
 	}
 	tokens, child := a.tokenOwnerLocked(session)
 	if tokens == nil {
@@ -172,6 +184,18 @@ func (t *turnTokens) observeState(update *wire.StateUpdate) {
 	}
 }
 
+// observeRootTokenStateLocked adds a root state update to tokens and remembers
+// the model it names. It does so on arrival, so that a later model change is
+// not undone when the turn settles. The caller must hold a.mu.
+func (a *Adapter) observeRootTokenStateLocked(tokens *turnTokens, update *wire.StateUpdate) {
+	tokens.observeState(update)
+	model, _ := codexQuotaModel(update.Meta)
+	if update.State != wire.StateIdle || model == "" || tokens.quotaConflict || a.state.model.reported {
+		return
+	}
+	a.state.model = rootModel{name: model}
+}
+
 // codexQuotaModel returns the only model listed in _meta.quota. An ambiguous or
 // malformed quota returns no model.
 func codexQuotaModel(meta json.RawMessage) (model string, hasQuota bool) {
@@ -212,19 +236,6 @@ func (t *turnTokens) pricingModel(agentID string) string {
 	return t.idleModel
 }
 
-// rememberStateModelLocked records the model named by state metadata when no
-// token report names one. Metadata alone never replaces a remembered model,
-// because its spelling can differ from the reported one. The caller must hold
-// a.mu.
-func (a *Adapter) rememberStateModelLocked(tokens turnTokens) {
-	if tokens.idleModel == "" || tokens.quotaConflict || len(tokens.models) > 0 {
-		return
-	}
-	if tokens.reported || a.state.rootModel == "" {
-		a.state.rootModel = tokens.idleModel
-	}
-}
-
 // takeTokenUsageLocked returns the counts to settle with the current
 // completion, and the model that prices them. turn is nil for an agent-started
 // completion. The caller must hold a.mu.
@@ -234,9 +245,6 @@ func (a *Adapter) takeTokenUsageLocked(turn *promptTurn) (*streams.PromptUsage, 
 		tokens, turn.tokens = turn.tokens, turnTokens{}
 	} else {
 		tokens, a.state.tokens = a.state.tokens, turnTokens{}
-	}
-	if turn == nil || turn.session == a.session {
-		a.rememberStateModelLocked(tokens)
 	}
 	if !tokens.reported {
 		return nil, ""

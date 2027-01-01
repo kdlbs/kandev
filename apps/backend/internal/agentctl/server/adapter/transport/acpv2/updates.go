@@ -37,8 +37,7 @@ type projection struct {
 	unsolicitedOtherActivity bool
 	usage                    map[wire.SessionID]*usageProjection
 	tokens                   turnTokens
-	// rootModel is the latest model the root conversation is known to have used.
-	rootModel string
+	model                    rootModel
 }
 
 type promptIdentity struct {
@@ -217,7 +216,7 @@ func (a *Adapter) projectRootState(update *wire.StateUpdate, batch *eventBatch, 
 		a.syncChildScopesLocked(update)
 	}
 	if live && a.turn == nil {
-		a.state.tokens.observeState(update)
+		a.observeRootTokenStateLocked(&a.state.tokens, update)
 		a.observeUnsolicitedRootState(update, batch, requireFreshCycle)
 	}
 	if live && update.State == wire.StateIdle {
@@ -625,7 +624,7 @@ func (a *Adapter) observeForeground(update *wire.StateUpdate, batch *eventBatch)
 	}
 	reason, _ := update.StopReason.Get()
 	if !turn.terminal {
-		turn.tokens.observeState(update)
+		a.observeRootTokenStateLocked(&turn.tokens, update)
 	}
 	wasTerminal := turn.terminal
 	turn.observeState(string(update.State), string(reason))

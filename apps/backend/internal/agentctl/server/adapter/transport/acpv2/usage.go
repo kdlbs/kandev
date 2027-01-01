@@ -297,12 +297,16 @@ func (a *Adapter) terminalUsageLocked(session wire.SessionID) *streams.PromptUsa
 }
 
 // costOnlyModelLocked labels cost that arrives without token reports, such as
-// a context compaction. The caller must hold a.mu.
+// a context compaction. A record without a cost, such as a counter gap, stays
+// unlabelled. The caller must hold a.mu.
 func (a *Adapter) costOnlyModelLocked(session wire.SessionID, usage *streams.PromptUsage) string {
 	if usage == nil || session != a.session {
 		return ""
 	}
-	return a.state.rootModel
+	if !usage.ProviderReportedCostPresent && !usage.ProviderReportedCostCumulativePresent {
+		return ""
+	}
+	return a.state.model.name
 }
 
 // terminalObservationLocked combines the reported cost and the token counts
