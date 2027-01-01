@@ -660,8 +660,10 @@ describe("SettingsTree plugin inventory", () => {
     state.auth.user = null;
     uiInventory.items = [];
     uiInventory.loaded = true;
+    featuresOn.delete("workbench");
   });
   it("counts unique installed plugins as the permitted UI inventory changes", () => {
+    featuresOn.add("workbench");
     uiInventory.loaded = false;
     const tree = <SettingsTree pathname="/settings" />;
     const { rerender } = render(tree);
@@ -679,6 +681,18 @@ describe("SettingsTree plugin inventory", () => {
 
     state.auth.mode = "disabled";
     uiInventory.items = [];
+    rerender(<SettingsTree pathname="/settings" />);
+    expect(screen.getByRole("link", { name: "Plugins 1" })).toBeTruthy();
+  });
+
+  it("ignores UI-only inventory while workbench is off", () => {
+    uiInventory.items = [{ ID: "ui-only" }];
+    uiInventory.loaded = false;
+    const { rerender } = render(<SettingsTree pathname="/settings" />);
+
+    expect(screen.getByRole("link", { name: "Plugins 1" })).toBeTruthy();
+
+    uiInventory.loaded = true;
     rerender(<SettingsTree pathname="/settings" />);
     expect(screen.getByRole("link", { name: "Plugins 1" })).toBeTruthy();
   });

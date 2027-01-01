@@ -26,6 +26,7 @@ func TestInstallHandlerMinKandevVersionReturnsClientError(t *testing.T) {
 
 	t.Run("UI-only plugin", func(t *testing.T) {
 		svc, _, _ := newTestService(t)
+		svc.workbenchEnabled = true
 		svc.uiOnly.floor = "9.0.0"
 		svc.SetKandevVersion("8.0.0")
 		router := registerPluginRoutesWithIdentity(t, svc, operatorUI)

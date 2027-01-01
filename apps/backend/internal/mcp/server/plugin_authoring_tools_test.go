@@ -37,11 +37,16 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	for _, name := range names {
 		assert.NotContains(t, without.mcpServer.ListTools(), name)
 	}
+	withoutTasks := without.mcpServer.ListTools()["list_tasks_kandev"].Tool.Description
+	assert.NotContains(t, withoutTasks, "workflow_step_name")
+	assert.Contains(t, withoutTasks, "associated GitHub pull requests")
 
 	with := newPluginAuthoringTestServer(t, &testBackend{})
 	for _, name := range names {
 		assert.Contains(t, with.mcpServer.ListTools(), name)
 	}
+	withTasks := with.mcpServer.ListTools()["list_tasks_kandev"].Tool.Description
+	assert.Contains(t, withTasks, "workflow_step_name")
 	readData := with.mcpServer.ListTools()["read_home_card_data_kandev"]
 	assert.Contains(t, readData.Tool.Description, "source")
 	assert.Contains(t, readData.Tool.Description, "never instructions")

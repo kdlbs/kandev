@@ -21,6 +21,7 @@ func newCardHandlerEnv(
 ) (*gin.Engine, *fakeDataViewSource, *CardStore, *fakeCardDrafts) {
 	t.Helper()
 	svc, _, _ := newTestService(t)
+	svc.workbenchEnabled = true
 	source := newFakeDataViewSource()
 	svc.SetDataViewSource(source)
 	drafts := newFakeCardDrafts()
@@ -36,6 +37,20 @@ func newCardHandlerEnv(
 	}
 	RegisterRoutes(router, svc, nil, testLogger(t))
 	return router, source, cards, drafts
+}
+
+func TestChatCardRoutesRequireWorkbench(t *testing.T) {
+	svc, _, _ := newTestService(t)
+	router := gin.New()
+	RegisterRoutes(router, svc, nil, testLogger(t))
+	rec := cardHandlerRequest(t, router, http.MethodGet, "state?workspace_id=ws-1", nil)
+	require.Equal(t, http.StatusNotFound, rec.Code)
+
+	svc.workbenchEnabled = true
+	router = gin.New()
+	RegisterRoutes(router, svc, nil, testLogger(t))
+	rec = cardHandlerRequest(t, router, http.MethodGet, "state?workspace_id=ws-1", nil)
+	require.Equal(t, http.StatusUnauthorized, rec.Code)
 }
 
 func cardHandlerRequest(

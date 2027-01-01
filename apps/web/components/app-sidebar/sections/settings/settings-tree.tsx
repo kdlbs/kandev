@@ -67,10 +67,12 @@ function useSettingsMenuCounts(
   );
   const secrets = useSecrets();
   const plugins = usePlugins();
+  const workbenchEnabled = useFeature("workbench");
   const ui = useUIInventory();
-  const pluginsLoaded = plugins.loaded && (!canManagePlugins || ui.loaded);
+  const showUIOnly = canManagePlugins && workbenchEnabled;
+  const pluginsLoaded = plugins.loaded && (!showUIOnly || ui.loaded);
   const pluginIDs = new Set(plugins.items.map(({ id }) => id));
-  if (canManagePlugins) {
+  if (showUIOnly) {
     for (const { ID } of ui.items) pluginIDs.add(ID);
   }
 

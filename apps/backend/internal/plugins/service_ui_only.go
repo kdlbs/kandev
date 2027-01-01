@@ -122,6 +122,9 @@ func (s *Service) stageUI(root *os.Root, policy pkgtar.UIOnlyPolicy, data []byte
 }
 
 func (s *Service) routePackage(ctx context.Context, r io.Reader, source string) (*store.Record, error) {
+	if !s.workbenchEnabled {
+		return s.install(ctx, r, nil)
+	}
 	data, err := io.ReadAll(io.LimitReader(r, pkgtar.MaxPackageBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("read plugin archive: %w", err)
