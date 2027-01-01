@@ -30,6 +30,7 @@ const (
 	cardRefreshActionPause    = "pause"
 	cardRefreshActionResume   = "resume"
 	cardRefreshActionStop     = "stop"
+	cardModuleLintHeader      = "/* eslint-disable no-unused-vars */"
 )
 
 // CardRefreshRequest replaces or removes one saved-data card schedule.
@@ -216,7 +217,7 @@ func (s *CardStore) requireSavedCard(record *cardRecord, id string) error {
 	if err != nil {
 		return err
 	}
-	tokens, err := tokenizeJS(string(module))
+	tokens, err := tokenizeJS(strings.TrimPrefix(string(module), cardModuleLintHeader))
 	if err != nil {
 		return draftValidation("the live card module is invalid")
 	}

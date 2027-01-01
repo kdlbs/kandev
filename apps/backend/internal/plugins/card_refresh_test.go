@@ -111,6 +111,20 @@ func TestCardRefreshSetPersistsTheResolvedTimezoneAndNextTime(t *testing.T) {
 	require.Equal(t, time.Date(2027, time.January, 1, 10, 0, 0, 0, time.UTC), *now)
 }
 
+func TestCardRefreshSetAcceptsCompiledLiveSavedCard(t *testing.T) {
+	compiledModule, diagnostics := buildRecipeModule("card", []byte(
+		`export default function MyCard() { return useSaved("summary", ""); }`,
+	))
+	require.Empty(t, diagnostics)
+	store, _, author, id, _ := cardRefreshFixture(t, compiledModule)
+
+	_, err := callCardRefresh(store, author, CardRefreshRequest{
+		ID: id, EveryMinutes: refreshInterval(30), Instruction: "Update the summary",
+	})
+
+	require.NoError(t, err)
+}
+
 func TestCardRefreshTimezoneDefaultAndWriteOnlyWhenChanged(t *testing.T) {
 	store, _, author, id, _ := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
 	writes := 0
