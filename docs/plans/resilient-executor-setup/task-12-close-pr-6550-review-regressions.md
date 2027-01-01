@@ -63,7 +63,7 @@ the public documentation coverage inventory.
 - The SSH profile editor shows the configured shell's default, and public docs coverage accounts for both environment-setup MCP tools.
 - A failed container result write still warns and starts the controller when tests run with elevated filesystem permissions.
 - Controller cleanup assertions distinguish a live process from a reaped or zombie PID on Unix.
-- The Windows SSH runner's success and timeout cases report enough command output to diagnose a missing confirmation state, then satisfy the stop and continuation contract.
+- The Windows SSH runner test writes its generated run and confirmation commands to temporary UTF-8 PowerShell files, avoiding the Windows process command-line limit; both cases report enough output to diagnose a missing confirmation state and satisfy the stop and continuation contract.
 
 ## Scenarios
 
@@ -234,7 +234,7 @@ the public documentation coverage inventory.
       "owner": "12-close-pr-6550-review-regressions",
       "setup": "run Windows SSH scripts that time out with a child and that succeed with a short-lived background child",
       "action": "confirm the runner state after each command",
-      "expected": "timeout stops all child processes and is confirmed; success preserves the background child and removes runner state",
+      "expected": "the harness launches generated commands from temporary PowerShell files; timeout stops all child processes and is confirmed; success preserves the background child and removes runner state",
       "check": "TestSSHWindowsScriptRunnerJobObject on a Windows runner, with runner and confirmation output included on failure",
       "surfaces": []
     }

@@ -87,8 +87,14 @@ func TestSSHWindowsScriptRunnerJobObject(t *testing.T) {
 			require.NoError(t, err)
 			var commandResults []string
 			run := func(ctx context.Context, command string) (string, error) {
+				scriptPath := filepath.Join(root, fmt.Sprintf("command-%d.ps1", len(commandResults)+1))
+				scriptFile := append([]byte{0xef, 0xbb, 0xbf}, []byte(command)...)
+				if err := os.WriteFile(scriptPath, scriptFile, 0o600); err != nil {
+					commandResults = append(commandResults, fmt.Sprintf("call %d: error=%v", len(commandResults)+1, err))
+					return "", err
+				}
 				cmd := exec.CommandContext(ctx, "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
-					"-ExecutionPolicy", "Bypass", "-EncodedCommand", encodePowerShellCommand(command))
+					"-ExecutionPolicy", "Bypass", "-File", scriptPath)
 				output, err := cmd.CombinedOutput()
 				commandResults = append(commandResults, fmt.Sprintf("call %d: error=%v output=%s", len(commandResults)+1, err, strings.TrimSpace(string(output))))
 				return string(output), err
