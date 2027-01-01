@@ -68,7 +68,8 @@ vi.mock("./task-search-input", () => ({
   TaskSearchInput: () => <input data-testid="mobile-menu-search-input" />,
 }));
 
-vi.mock("@kandev/ui/drawer", () => ({
+vi.mock("@kandev/ui/drawer", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@kandev/ui/drawer")>()),
   Drawer: ({ children }: { children: ReactNode }) => <>{children}</>,
   DrawerContent: ({ children, ...props }: HTMLAttributes<HTMLDivElement>) => (
     <div {...props}>{children}</div>
@@ -76,7 +77,8 @@ vi.mock("@kandev/ui/drawer", () => ({
   DrawerHeader: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   DrawerTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
 }));
-vi.mock("@kandev/ui/sheet", () => ({
+vi.mock("@kandev/ui/sheet", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@kandev/ui/sheet")>()),
   Sheet: ({ children }: { children: ReactNode }) => <>{children}</>,
   SheetContent: ({ children, ...props }: HTMLAttributes<HTMLDivElement>) => (
     <div {...props}>{children}</div>
