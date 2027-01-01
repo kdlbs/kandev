@@ -3,12 +3,15 @@ package automation
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events/bus"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
@@ -558,6 +561,77 @@ func TestWsManualTrigger_DisabledAutomationIsReportedAsSkipped(t *testing.T) {
 	if reloaded.LastTriggeredAt != nil {
 		t.Error("expected last_triggered_at to stay unset for a skipped fire")
 	}
+}
+
+func TestAutomationMutationHandlersMapForbiddenScope(t *testing.T) {
+	svc := newTestService(t)
+	log, _ := logger.NewFromZap(zap.NewNop())
+	ctx := context.Background()
+	a := &Automation{WorkspaceID: "ws-1", Name: "restricted", Enabled: true, WebhookSecret: "secret"}
+	if err := svc.store.CreateAutomation(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	svc.SetWorkspaceAuthorizer(func(context.Context, string) error { return nil })
+	svc.SetWorkspaceScopeAuthorizer(func(_ context.Context, workspaceID string, scope authz.Scope) error {
+		if workspaceID != a.WorkspaceID || scope != authz.ScopeTaskWrite {
+			t.Fatalf("scope authorization called with %q/%q", workspaceID, scope)
+		}
+		return taskservice.ErrForbidden
+	})
+
+	cases := []struct {
+		name    string
+		request *ws.Message
+		handler func(context.Context, *ws.Message) (*ws.Message, error)
+	}{
+		{
+			name:    "manual run",
+			request: mustWSRequest(t, ws.ActionAutomationTrigger, map[string]string{"id": a.ID}),
+			handler: wsManualTrigger(svc, log),
+		},
+		{
+			name:    "webhook secret",
+			request: mustWSRequest(t, ws.ActionAutomationWebhookRevealSecret, map[string]string{"id": a.ID, "workspace_id": a.WorkspaceID}),
+			handler: wsRevealWebhookSecret(svc, log),
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			response, err := test.handler(ctx, test.request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if response.Type != ws.MessageTypeError {
+				t.Fatalf("response type = %q, want error: %s", response.Type, string(response.Payload))
+			}
+			var payload ws.ErrorPayload
+			if err := json.Unmarshal(response.Payload, &payload); err != nil {
+				t.Fatal(err)
+			}
+			if payload.Code != ws.ErrorCodeForbidden {
+				t.Fatalf("error code = %q, want FORBIDDEN", payload.Code)
+			}
+			if strings.Contains(string(response.Payload), a.WebhookSecret) {
+				t.Fatal("forbidden response must not expose the secret")
+			}
+		})
+	}
+	runs, err := svc.store.ListRuns(ctx, a.ID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 0 {
+		t.Fatalf("forbidden manual run created %d runs", len(runs))
+	}
+}
+
+func mustWSRequest(t *testing.T, action string, payload any) *ws.Message {
+	t.Helper()
+	request, err := ws.NewRequest("req-forbidden", action, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return request
 }
 
 // The editor's own regex accepts expressions robfig/cron rejects. Saving one

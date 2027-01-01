@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
@@ -192,7 +193,7 @@ func wsDelete(svc *Service, log *logger.Logger) func(ctx context.Context, msg *w
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "id required", nil)
 		}
 		if err := svc.DeleteAutomation(ctx, id); err != nil {
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, err.Error(), nil)
+			return automationMutationError(msg, err)
 		}
 		return ws.NewResponse(msg.ID, msg.Action, map[string]bool{"deleted": true})
 	}
@@ -245,9 +246,9 @@ func wsManualTrigger(svc *Service, log *logger.Logger) func(ctx context.Context,
 			requestID = uuid.NewString()
 		}
 		dedupKey := fmt.Sprintf("manual:%s:%s", id, requestID)
-		result, fireErr := svc.FireTrigger(ctx, id, triggerID, TriggerTypeManual, data, DedupKey(dedupKey))
+		result, fireErr := svc.FireManualTrigger(ctx, id, triggerID, data, DedupKey(dedupKey))
 		if fireErr != nil {
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, fireErr.Error(), nil)
+			return automationMutationError(msg, fireErr)
 		}
 		return ws.NewResponse(msg.ID, msg.Action, map[string]any{
 			"triggered": !result.Skipped,
@@ -402,6 +403,9 @@ func wsUpdateTrigger(svc *Service, log *logger.Logger) func(ctx context.Context,
 }
 
 func automationMutationError(msg *ws.Message, err error) (*ws.Message, error) {
+	if errors.Is(err, taskservice.ErrForbidden) {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, "forbidden", nil)
+	}
 	if errors.Is(err, ErrCredentialsUnavailable) {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, ErrCredentialsUnavailable.Error(), CredentialValidationDetails(err))
 	}
@@ -514,7 +518,14 @@ func wsRevealWebhookSecret(svc *Service, _ *logger.Logger) func(ctx context.Cont
 		if a == nil || a.WorkspaceID != workspaceID {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "automation not found", nil)
 		}
-		return ws.NewResponse(msg.ID, msg.Action, &RevealWebhookSecretResponse{WebhookSecret: a.WebhookSecret})
+		secret, err := svc.GetWebhookSecret(ctx, id)
+		if errors.Is(err, ErrAutomationNotFound) {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "automation not found", nil)
+		}
+		if err != nil {
+			return automationMutationError(msg, err)
+		}
+		return ws.NewResponse(msg.ID, msg.Action, &RevealWebhookSecretResponse{WebhookSecret: secret})
 	}
 }
 
@@ -549,7 +560,7 @@ func wsDeleteRun(svc *Service, _ *logger.Logger) func(ctx context.Context, msg *
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "run not found", nil)
 		}
 		if err := svc.DeleteRun(ctx, runID); err != nil {
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, err.Error(), nil)
+			return automationMutationError(msg, err)
 		}
 		return ws.NewResponse(msg.ID, msg.Action, map[string]bool{"deleted": true})
 	}
@@ -568,7 +579,7 @@ func wsStopRun(svc *Service, _ *logger.Logger) func(ctx context.Context, msg *ws
 			if errors.Is(err, ErrAutomationNotFound) {
 				return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "automation run not found", nil)
 			}
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, err.Error(), nil)
+			return automationMutationError(msg, err)
 		}
 		return ws.NewResponse(msg.ID, msg.Action, map[string]any{
 			"run_id": run.ID,
@@ -598,7 +609,7 @@ func wsDeleteAllRuns(svc *Service, _ *logger.Logger) func(ctx context.Context, m
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "automation not found", nil)
 		}
 		if err := svc.DeleteAllRuns(ctx, automationID); err != nil {
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, err.Error(), nil)
+			return automationMutationError(msg, err)
 		}
 		return ws.NewResponse(msg.ID, msg.Action, map[string]bool{"deleted": true})
 	}
