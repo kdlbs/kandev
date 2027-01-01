@@ -60,6 +60,15 @@ func readCardRefreshFile(t *testing.T, store *CardStore, author Author) cardRefr
 	return file
 }
 
+func cardRefreshViewJSON(t *testing.T, card CardView) map[string]json.RawMessage {
+	t.Helper()
+	data, err := json.Marshal(card)
+	require.NoError(t, err)
+	var view map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(data, &view))
+	return view
+}
+
 func TestCardRefreshSetPersistsTheResolvedTimezoneAndNextTime(t *testing.T) {
 	store, _, author, id, now := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
 	require.NoError(t, rememberCardRefreshTimezone(store, author, "Europe/Lisbon"))
@@ -267,4 +276,91 @@ func TestCardRefreshAtomicWriteFailureDoesNotPublishSchedule(t *testing.T) {
 	require.ErrorIs(t, err, errCardStorage)
 	_, statErr := os.Stat(filepath.Join(store.cardDir(cardOwnerOf(author)), "refresh.json"))
 	require.ErrorIs(t, statErr, os.ErrNotExist)
+}
+
+func TestCardRefreshStateExposesSafeRefreshMetadata(t *testing.T) {
+	store, _, author, id, _ := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
+	setState, err := store.SetRefresh(author, CardRefreshRequest{
+		ID: id, DailyAt: "08:00", Timezone: "Europe/Lisbon", Instruction: "Private update prompt",
+	})
+	require.NoError(t, err)
+	setCard, ok := cardByID(setState, id)
+	require.True(t, ok)
+	require.Contains(t, cardRefreshViewJSON(t, setCard), "refresh", "the tool result includes its new schedule")
+	state, err := store.State(author)
+	require.NoError(t, err)
+	card, ok := cardByID(state, id)
+	require.True(t, ok)
+	wire := cardRefreshViewJSON(t, card)
+	refreshData, ok := wire["refresh"]
+	require.True(t, ok, "state includes the saved schedule")
+	require.NotContains(t, string(refreshData), "Private update prompt")
+	require.NotContains(t, string(refreshData), author.TaskID)
+	require.NotContains(t, string(refreshData), author.SessionID)
+	var refresh struct {
+		DailyAt  string    `json:"dailyAt"`
+		Timezone string    `json:"timezone"`
+		NextAt   time.Time `json:"nextAt"`
+		Running  bool      `json:"running"`
+		Paused   bool      `json:"paused"`
+	}
+	require.NoError(t, json.Unmarshal(refreshData, &refresh))
+	require.Equal(t, "08:00", refresh.DailyAt)
+	require.Equal(t, "Europe/Lisbon", refresh.Timezone)
+	require.False(t, refresh.Running)
+	require.False(t, refresh.Paused)
+}
+
+func TestCardRefreshStateMapsRunningPauseAndFailure(t *testing.T) {
+	store, _, author, id, now := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
+	_, err := store.SetRefresh(author, CardRefreshRequest{
+		ID: id, EveryMinutes: refreshInterval(30), Instruction: "Update it",
+	})
+	require.NoError(t, err)
+	store.mu.Lock()
+	file, err := store.loadRefresh(cardOwnerOf(author))
+	require.NoError(t, err)
+	schedule := file.Cards[id]
+	schedule.SentAt, schedule.UpdatedAt = now, now
+	schedule.Paused, schedule.PauseReason, schedule.Failures = true, cardRefreshPauseFailures, 3
+	schedule.Error = cardRefreshErrorSend
+	file.Cards[id] = schedule
+	_, err = store.saveRefresh(file)
+	store.mu.Unlock()
+	require.NoError(t, err)
+
+	state, err := store.State(author)
+	require.NoError(t, err)
+	card, ok := cardByID(state, id)
+	require.True(t, ok)
+	refreshData, ok := cardRefreshViewJSON(t, card)["refresh"]
+	require.True(t, ok)
+	var refresh struct {
+		Running     bool       `json:"running"`
+		Paused      bool       `json:"paused"`
+		PauseReason string     `json:"pauseReason"`
+		Error       string     `json:"error"`
+		UpdatedAt   *time.Time `json:"updatedAt"`
+	}
+	require.NoError(t, json.Unmarshal(refreshData, &refresh))
+	require.True(t, refresh.Running)
+	require.True(t, refresh.Paused)
+	require.Equal(t, cardRefreshPauseFailures, refresh.PauseReason)
+	require.Equal(t, cardRefreshErrorSend, refresh.Error)
+	require.NotNil(t, refresh.UpdatedAt)
+}
+
+func TestCardRefreshStateOmitsSchedulesWhenRefreshFileIsCorrupt(t *testing.T) {
+	store, _, author, id, _ := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
+	_, err := store.SetRefresh(author, CardRefreshRequest{
+		ID: id, EveryMinutes: refreshInterval(30), Instruction: "Update it",
+	})
+	require.NoError(t, err)
+	path := filepath.Join(store.cardDir(cardOwnerOf(author)), cardRefreshFileName)
+	require.NoError(t, os.WriteFile(path, []byte(`{"version":99}`), 0o600))
+	state, err := store.State(author)
+	require.NoError(t, err, "card journal reads are independent from a corrupt refresh file")
+	card, ok := cardByID(state, id)
+	require.True(t, ok)
+	require.NotContains(t, cardRefreshViewJSON(t, card), "refresh")
 }

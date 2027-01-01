@@ -101,6 +101,7 @@ func (s *CardStore) SetRefresh(author Author, request CardRefreshRequest) (CardS
 	if _, err := s.saveRefresh(file); err != nil {
 		return CardState{}, err
 	}
+	applyRefreshFile(record, file)
 	s.notify()
 	return record.state(), nil
 }
@@ -113,6 +114,7 @@ func (s *CardStore) stopRefresh(record *cardRecord, file cardRefreshFile, id str
 	if _, err := s.saveRefresh(file); err != nil {
 		return CardState{}, err
 	}
+	applyRefreshFile(record, file)
 	s.notify()
 	return record.state(), nil
 }
@@ -252,6 +254,37 @@ func (s *CardStore) loadRefresh(owner draftOwner) (cardRefreshFile, error) {
 
 func emptyCardRefreshFile(owner draftOwner) cardRefreshFile {
 	return cardRefreshFile{Version: cardRefreshVersion, Owner: owner, Cards: map[string]cardRefreshSchedule{}}
+}
+
+func (s *CardStore) loadRefreshIntoRecord(record *cardRecord, owner draftOwner) {
+	file, err := s.loadRefresh(owner)
+	if err != nil {
+		record.refreshes = nil
+		record.defaultTimezone = ""
+		return
+	}
+	applyRefreshFile(record, file)
+}
+
+func applyRefreshFile(record *cardRecord, file cardRefreshFile) {
+	record.refreshes = file.Cards
+	record.defaultTimezone = file.DefaultTimezone
+}
+
+func cardRefreshView(schedule cardRefreshSchedule) *CardRefreshView {
+	return &CardRefreshView{
+		EveryMinutes: schedule.EveryMinutes, DailyAt: schedule.DailyAt, Timezone: schedule.Timezone,
+		NextAt: schedule.NextAt, UpdatedAt: copyRefreshTime(schedule.UpdatedAt), Running: schedule.SentAt != nil,
+		Paused: schedule.Paused, PauseReason: schedule.PauseReason, Error: schedule.Error,
+	}
+}
+
+func copyRefreshTime(value *time.Time) *time.Time {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
 }
 
 func validateCardRefreshFile(file cardRefreshFile, owner draftOwner) error {
