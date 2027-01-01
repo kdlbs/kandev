@@ -2870,6 +2870,8 @@
   "branchRecreatedBase": "Branch base",
   "branchRecreatedConversation": "O histórico da conversa continua na nova branch.",
   "branchRecreatedCodeNotRecovered": "As alterações de código da branch indisponível não foram recuperadas.",
+  "sendNowFailedWarning": "A sua mensagem em fila não foi enviada.",
+  "sendNowFailedReturned": "Ocorreu um problema ao iniciar o agente. A mensagem voltou para a fila, por isso pode tentar novamente.",
   "dynamicRouteRetry": "Repetir agente atual",
   "dynamicRouteTryNext": "Tentar próximo agente",
   "dynamicRouteRetrying": "A repetir agente...",

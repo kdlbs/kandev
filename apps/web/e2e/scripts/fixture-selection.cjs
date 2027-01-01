@@ -7,6 +7,8 @@ const AUDITED_SPEC_FIXTURES = new Map([
   ["tests/task/task-create-composition.spec.ts", []],
   ["tests/chat/send-now-not-delivered.spec.ts", [SEND_NOW_FIXTURE]],
   ["tests/chat/mobile-send-now-not-delivered.spec.ts", [SEND_NOW_FIXTURE]],
+  ["tests/chat/send-now-failed-notice.spec.ts", []],
+  ["tests/chat/mobile-send-now-failed-notice.spec.ts", []],
   ["tests/session/durable-record-recovery.spec.ts", [DELIVERY_FIXTURE]],
   ["tests/session/mobile-durable-record-recovery.spec.ts", [DELIVERY_FIXTURE]],
   ["tests/session/repeated-native-resume.spec.ts", [DELIVERY_FIXTURE]],

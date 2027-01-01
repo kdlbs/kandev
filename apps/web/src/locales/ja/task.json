@@ -1302,6 +1302,8 @@
   "branchRecreatedBase": "ベースブランチ",
   "branchRecreatedConversation": "会話履歴は新しいブランチで続行される。",
   "branchRecreatedCodeNotRecovered": "利用不可のブランチのコード変更は復元されなかった。",
+  "sendNowFailedWarning": "キューに入れたメッセージは送信されませんでした。",
+  "sendNowFailedReturned": "エージェントの起動中に問題が発生しました。メッセージはキューに戻っているので、もう一度お試しください。",
   "monitor": "監視",
   "monitorCommand": "監視: {{command}}",
   "moreActions": "その他の操作",
