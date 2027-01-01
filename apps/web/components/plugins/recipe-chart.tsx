@@ -48,9 +48,103 @@ const HORIZONTAL_BAR_RADIUS: [number, number, number, number] = [0, 3, 3, 0];
 const VERTICAL_MARGIN = { left: 0, right: 8, top: 4, bottom: 4 } as const;
 const HORIZONTAL_MARGIN = { left: 4, right: 12, top: 4, bottom: 4 } as const;
 const SMALL_SERIES_DOT_LIMIT = 12;
+const FEW_BARS_LABEL_LIMIT = 6;
 const HORIZONTAL_ROW_HEIGHT = 28;
 const HORIZONTAL_MIN_HEIGHT = 160;
 const HORIZONTAL_PADDING = 32;
+
+function clipTickLine(value: string, maxChars: number): string {
+  const chars = Array.from(value);
+  if (chars.length <= maxChars) return value;
+  return `${chars.slice(0, maxChars - 1).join("")}…`;
+}
+
+function splitTickLines(raw: string, maxChars: number): string[] {
+  const trimmed = raw.trim();
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length <= 1) {
+    return [clipTickLine(trimmed, maxChars)];
+  }
+  const first = words[0];
+  const rest = words.slice(1).join(" ");
+  return [clipTickLine(first, maxChars), clipTickLine(rest, maxChars)];
+}
+
+function maxCharsForBarCount(count: number): number {
+  if (count <= 2) return 14;
+  if (count <= 4) return 7;
+  return 5;
+}
+
+function WrappedBarTick({
+  x = 0,
+  y = 0,
+  payload,
+  maxChars,
+}: {
+  x?: number | string;
+  y?: number | string;
+  payload?: { value?: unknown };
+  maxChars: number;
+}) {
+  const lines = splitTickLines(String(payload?.value ?? ""), maxChars);
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <text x={0} y={0} textAnchor="middle" className="fill-muted-foreground text-[10px]">
+        {lines.map((line, index) => (
+          <tspan key={index} x={0} dy={index === 0 ? 11 : 12}>
+            {line}
+          </tspan>
+        ))}
+      </text>
+    </g>
+  );
+}
+
+function renderVerticalBarPlot({
+  data,
+  formatCategoryTick,
+  formatNumericTick,
+}: Omit<PlotProps, "type" | "isHorizontal">) {
+  const isFewBars = data.length <= FEW_BARS_LABEL_LIMIT;
+  const maxTickChars = maxCharsForBarCount(data.length);
+
+  return (
+    <BarChart data={data} accessibilityLayer margin={VERTICAL_MARGIN}>
+      <CartesianGrid vertical={false} />
+      <XAxis
+        dataKey="label"
+        tickFormatter={formatCategoryTick}
+        tickLine={false}
+        axisLine={false}
+        interval={isFewBars ? 0 : "preserveEnd"}
+        minTickGap={isFewBars ? 0 : 20}
+        tickMargin={8}
+        height={isFewBars ? 40 : 30}
+        tick={
+          isFewBars
+            ? (tickProps) => <WrappedBarTick {...tickProps} maxChars={maxTickChars} />
+            : undefined
+        }
+      />
+      <YAxis
+        tickFormatter={formatNumericTick}
+        tickLine={false}
+        axisLine={false}
+        tickMargin={4}
+        width={44}
+      />
+      <ChartTooltip content={<ChartTooltipContent />} />
+      <Bar
+        dataKey="value"
+        fill="var(--color-value)"
+        radius={VERTICAL_BAR_RADIUS}
+        maxBarSize={48}
+        isAnimationActive={false}
+      />
+    </BarChart>
+  );
+}
 
 // Returns a Recharts chart element directly so ResponsiveContainer inside
 // ChartContainer receives BarChart/LineChart rather than a wrapper component.
@@ -127,34 +221,7 @@ function renderPlot({
     );
   }
 
-  return (
-    <BarChart data={data} accessibilityLayer margin={VERTICAL_MARGIN}>
-      <CartesianGrid vertical={false} />
-      <XAxis
-        dataKey="label"
-        tickFormatter={formatCategoryTick}
-        tickLine={false}
-        axisLine={false}
-        minTickGap={20}
-        tickMargin={8}
-      />
-      <YAxis
-        tickFormatter={formatNumericTick}
-        tickLine={false}
-        axisLine={false}
-        tickMargin={4}
-        width={44}
-      />
-      <ChartTooltip content={<ChartTooltipContent />} />
-      <Bar
-        dataKey="value"
-        fill="var(--color-value)"
-        radius={VERTICAL_BAR_RADIUS}
-        maxBarSize={48}
-        isAnimationActive={false}
-      />
-    </BarChart>
-  );
+  return renderVerticalBarPlot({ data, formatCategoryTick, formatNumericTick });
 }
 
 function ChartDataTable({
