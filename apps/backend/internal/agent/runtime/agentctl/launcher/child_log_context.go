@@ -198,7 +198,7 @@ var childLogHTTPMethods = stringSet("GET", "HEAD", "POST", "PUT", "PATCH", "DELE
 
 // childLogRoutePattern accepts a router template such as
 // /api/v1/instances/:id/reclaim. It admits no query, escape, or whitespace.
-var childLogRoutePattern = regexp.MustCompile(`^(/[A-Za-z0-9_-]+|/[:*][A-Za-z][A-Za-z0-9_]*)+$`)
+var childLogRoutePattern = regexp.MustCompile(`^/$|^(/[A-Za-z0-9_-]+|/[:*][A-Za-z][A-Za-z0-9_]*)+/?$`)
 
 var childLogContextValidators = map[string]func(json.RawMessage) bool{
 	childLogComponentField: childLogAllowedString(childLogComponents, 64),

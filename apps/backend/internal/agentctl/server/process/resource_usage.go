@@ -23,6 +23,10 @@ func (m *Manager) ReadResourceTree(
 	defer m.resourceProofs.Unlock()
 	before := liveIdentity(m.agentProcessIdentity.Load())
 	if before == nil {
+		// A running agent without a verified identity cannot be measured.
+		if m.Status() == StatusRunning {
+			return metrics.ResourceTreeCounters{}, probe.ErrResourceCountersUnavailable
+		}
 		return metrics.ResourceTreeCounters{}, probe.ErrResourceAgentNotRunning
 	}
 	generation := m.ProcessGeneration()

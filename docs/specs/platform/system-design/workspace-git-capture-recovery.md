@@ -74,7 +74,7 @@ An evidence-change failure records one warning at the request boundary.
 Unexpected Git failures retain their existing severity and response classification.
 The periodic tracker must use the same classification instead of treating each recoverable race as an application fault.
 An evidence change names the changed part from a closed set, which the warning records as `evidence`.
-Launch baseline capture is the only consumer that reads once and saves the result for the session.
+Launch baseline capture is the only consumer that reads and saves the result for the session.
 `Executor.readBaseCommitStatus` therefore reads again when the result reports `details_unavailable`, at most three reads in total within the existing capture deadline.
 Every other result keeps its single read.
 

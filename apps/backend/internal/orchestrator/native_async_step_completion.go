@@ -226,8 +226,11 @@ func (s *Service) nativeAsyncTaskEligible(
 // waits for a completion signal nor declares actions for a completed turn.
 func (s *Service) taskStepHasNoCompletionWork(ctx context.Context, taskID string) bool {
 	task, err := s.repo.GetTask(ctx, taskID)
-	if err != nil || task == nil || task.WorkflowStepID == "" || s.workflowStepGetter == nil {
+	if err != nil || task == nil || s.workflowStepGetter == nil {
 		return false
+	}
+	if task.WorkflowStepID == "" {
+		return true
 	}
 	step, err := s.workflowStepGetter.GetStep(ctx, task.WorkflowStepID)
 	return err == nil && step != nil && !step.AutoAdvanceRequiresSignal && len(step.Events.OnTurnComplete) == 0

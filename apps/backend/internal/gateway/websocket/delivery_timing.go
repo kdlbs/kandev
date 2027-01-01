@@ -141,7 +141,8 @@ func (r *deliveryTimingRecorder) traceIDForRequest(requestID string) (uint64, ui
 }
 
 // classifyReadClose separates a normal peer close from a read timeout, a socket
-// that this side closed, and an abnormal transport loss. A 1006 close with a deadline expiry is a timeout.
+// that this side closed, and an abnormal transport loss. A 1006 close with a
+// deadline expiry is a timeout.
 func classifyReadClose(err error) string {
 	if err == nil {
 		return deliveryOutcomeNormal

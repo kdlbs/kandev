@@ -90,6 +90,9 @@ func TestTaskPRWorkflowWaitReportsFailureTwiceWhenOtherChecksKeepRunning(t *test
 	require.False(t, rebase)
 
 	result, rebase = running.Compare(finished.Cursor)
-	require.Empty(t, result, "a rerun of a finished failure must not wake the agent")
+	require.Empty(t, result, "a restart under a finished failure must not wake the agent")
 	require.True(t, rebase)
+
+	result, _ = finished.Compare(running.Cursor)
+	require.Equal(t, "ci:updated:failure", result, "the rerun produced a new outcome")
 }

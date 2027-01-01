@@ -489,6 +489,9 @@ func TestPipeOutputForwardsOfflineBudgetContext(t *testing.T) {
 
 // @covers AC-PLATFORM-DIAGNOSTIC-SIGNAL-001.5
 func TestPipeOutputRejectsUnsafeRequestContext(t *testing.T) {
+	for _, route := range []string{`"/"`, `"/debug/pprof/"`} {
+		require.True(t, childLogContextValidators["route"](json.RawMessage(route)), route)
+	}
 	for key, values := range map[string][]string{
 		"method":         {`"POST /private"`, `"get"`, `1`},
 		"route":          {`"/api/v1/x?token=private"`, `"/files/%2Fprivate"`, `"/a b"`, `"relative/path"`, `"/home/user/file.txt"`, `""`, `null`},

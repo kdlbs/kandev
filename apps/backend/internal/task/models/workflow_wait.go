@@ -116,8 +116,9 @@ type WorkflowWaitCIObservation struct {
 }
 
 // Compare leaves an unknown observation alone. Legacy baselines and confirmed
-// reruns advance silently so only a new terminal outcome wakes the agent. A
-// failure with checks still running reports again when they finish.
+// restarted checks advance silently so only a new terminal outcome, including
+// that of a rerun, wakes the agent. A failure with checks still running reports
+// again when they finish.
 func (o WorkflowWaitCIObservation) Compare(previous string) (result string, rebase bool) {
 	if o.Cursor == previous || !strings.HasPrefix(o.Cursor, WorkflowWaitCICursorPrefix) {
 		return "", false
