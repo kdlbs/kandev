@@ -5104,3 +5104,5 @@ func (s *Service) tryQueueAdmissionReadiness(
 func (s *Service) GetEventBus() bus.EventBus {
 	return s.eventBus
 }
+
+// Temporary: exercises package-scoped PR lint. Revert before merge.
