@@ -109,7 +109,7 @@ they share the Inbox service and row components. Order 08 closes after order 01.
 
 Implementation handoff passed with `action=complete` for base
 `50830fa64264e64b31428ba7b63132d6c9665a63` and identity
-`11679ad7c9586e005c732c747facde35896fcc448eba7cf0e7bc1ee38acb7dda`.
+`0a1e93f39e5fcbc643b5b1ca0c5bdcca46921abd260e08c8ec50630f9cb7d0f8`.
 The handoff ran on this candidate without `.changelog/pr-6579.json`, which is
 release metadata outside the plan inputs and is validated separately.
 All eight work orders and 26 scenarios have current passing receipts. Focused
