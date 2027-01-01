@@ -475,9 +475,6 @@ type MessageRepository interface {
 	// compact pending-action projection, under the same turn/session authority
 	// (ADR 0052). Clarification bundles come back as one row per question.
 	ListPendingInteractions(ctx context.Context, filter models.PendingInteractionFilter) ([]*models.Message, error)
-	UpsertInboxItemSidecar(ctx context.Context, entry models.InboxItemSidecar, now time.Time) error
-	DeleteInboxItemSidecar(ctx context.Context, userID, workspaceID string, kind models.InboxItemKind, key string) error
-	ListInboxItemSidecars(ctx context.Context, userID, workspaceID string, now time.Time) ([]models.InboxItemSidecar, error)
 	CompleteActiveClarificationBundle(ctx context.Context, pendingID, status string, responses map[string]interface{}) ([]*models.Message, bool, error)
 	// CompleteActiveClarificationBundleWithAttachments performs the same claim
 	// while atomically adopting every submitted answer file or none. The

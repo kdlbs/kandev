@@ -43,7 +43,7 @@ type clarificationSidecarWrite struct {
 	snoozeUntil *time.Time
 }
 
-func (r readerStub) ListPendingInteractions(_ context.Context, filter models.PendingInteractionFilter) ([]*models.Interaction, error) {
+func (r *readerStub) ListPendingInteractions(_ context.Context, filter models.PendingInteractionFilter) ([]*models.Interaction, error) {
 	if r.interactionErr != nil {
 		return nil, r.interactionErr
 	}
@@ -84,7 +84,7 @@ func (r *readerStub) ListOpenWorkspaceRecoveryBlocks(_ context.Context, options 
 	}
 	return blocks, more, r.blockErr
 }
-func (r readerStub) ListFailedInboxTasks(_ context.Context, options models.ListFailedInboxOptions) (*models.FailedInboxPage, error) {
+func (r *readerStub) ListFailedInboxTasks(_ context.Context, options models.ListFailedInboxOptions) (*models.FailedInboxPage, error) {
 	if r.failed == nil {
 		return nil, r.failedErr
 	}
@@ -141,16 +141,16 @@ func (r *readerStub) ListUnansweredClarificationBundles(_ context.Context, optio
 	}
 	return page, nil
 }
-func (r readerStub) CountHiddenClarificationBundles(context.Context, models.ListClarificationBundlesOptions) (models.ClarificationInboxHiddenSummary, error) {
+func (r *readerStub) CountHiddenClarificationBundles(context.Context, models.ListClarificationBundlesOptions) (models.ClarificationInboxHiddenSummary, error) {
 	return models.ClarificationInboxHiddenSummary{HiddenCount: r.hiddenQuestionCount}, nil
 }
-func (r readerStub) CountUnansweredClarificationBundles(context.Context, models.ListUnansweredClarificationsOptions) (int, error) {
+func (r *readerStub) CountUnansweredClarificationBundles(context.Context, models.ListUnansweredClarificationsOptions) (int, error) {
 	return r.hiddenUnansweredCount, nil
 }
-func (r readerStub) FindMessagesByPendingIDs(context.Context, []string) (map[string][]*models.Message, error) {
+func (r *readerStub) FindMessagesByPendingIDs(context.Context, []string) (map[string][]*models.Message, error) {
 	return r.messages, nil
 }
-func (r readerStub) GetClarificationInboxSidecarStates(_ context.Context, _ string, ids []string) (map[string]models.ClarificationInboxHiddenBundle, error) {
+func (r *readerStub) GetClarificationInboxSidecarStates(_ context.Context, _ string, ids []string) (map[string]models.ClarificationInboxHiddenBundle, error) {
 	states := make(map[string]models.ClarificationInboxHiddenBundle)
 	if r.clarificationStateErr != nil {
 		return states, r.clarificationStateErr
@@ -196,7 +196,7 @@ func (r *readerStub) DeleteClarificationInboxSidecar(_ context.Context, _, pendi
 	r.clarificationDeletes = append(r.clarificationDeletes, pendingID)
 	return nil
 }
-func (r readerStub) GetTasksByIDs(_ context.Context, ids []string) ([]*models.Task, error) {
+func (r *readerStub) GetTasksByIDs(_ context.Context, ids []string) ([]*models.Task, error) {
 	if len(ids) == 0 {
 		return r.tasks, nil
 	}

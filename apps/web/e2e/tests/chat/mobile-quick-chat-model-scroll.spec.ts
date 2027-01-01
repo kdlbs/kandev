@@ -9,7 +9,7 @@ import {
 test("touch scrolls Quick Chat models and selects a revealed model", async ({ testPage }) => {
   // @covers AC-UI-QUICK-CHAT-VIEWPORT-LAYOUT-001.7 AC-UI-QUICK-CHAT-VIEWPORT-LAYOUT-001.8
   await testPage.goto("/");
-  await testPage.getByTestId("mobile-topbar-menu").tap();
+  await testPage.getByTestId("app-nav-trigger").tap();
   await testPage.getByTestId("mobile-quick-chat-button").tap();
   const dialog = testPage.getByRole("dialog", { name: "Quick Chat" });
   await startQuickChatFromSetup(dialog, testPage);
