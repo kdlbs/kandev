@@ -8,7 +8,7 @@ import (
 
 // Admission stays closed until a supported release floor is configured.
 func (c *Controller) registerUIOnlyRoutes(api *gin.RouterGroup) {
-	if c.svc.uiOnly.floor == "" {
+	if !c.svc.workbenchEnabled || c.svc.uiOnly.floor == "" {
 		return
 	}
 	api.GET("/ui-only/v1/active", c.uiInventory(false))

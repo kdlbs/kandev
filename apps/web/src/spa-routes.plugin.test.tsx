@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StateProvider } from "@/components/state-provider";
 import { pluginRegistry } from "@/lib/plugins/registry";
+import { defaultFeatureFlags } from "@/lib/state/slices/features/types";
 import { resolveSpaRoute, SpaRoutes } from "./spa-routes";
 
 const loading = vi.hoisted(() => vi.fn(() => false));
@@ -90,7 +91,7 @@ describe("SpaRoutes — plugin route rendering", () => {
     window.history.pushState({}, "", "/t/task-1");
     loading.mockReturnValue(true);
     render(
-      <StateProvider>
+      <StateProvider initialState={{ features: { ...defaultFeatureFlags, workbench: true } }}>
         <SpaRoutes />
       </StateProvider>,
     );
@@ -104,7 +105,7 @@ describe("SpaRoutes — plugin route rendering", () => {
       .registerRoute(PLUGIN_PATH, () => <input aria-label="Draft" />);
     window.history.pushState({}, "", PLUGIN_PATH);
     const page = () => (
-      <StateProvider>
+      <StateProvider initialState={{ features: { ...defaultFeatureFlags, workbench: true } }}>
         <SpaRoutes />
       </StateProvider>
     );
@@ -129,7 +130,7 @@ describe("SpaRoutes — plugin route rendering", () => {
     window.history.pushState({}, "", PLUGIN_PATH);
 
     render(
-      <StateProvider>
+      <StateProvider initialState={{ features: { ...defaultFeatureFlags, workbench: true } }}>
         <SpaRoutes />
       </StateProvider>,
     );
@@ -145,7 +146,7 @@ describe("SpaRoutes — plugin route rendering", () => {
     window.history.pushState({}, "", PLUGIN_PATH);
 
     render(
-      <StateProvider>
+      <StateProvider initialState={{ features: { ...defaultFeatureFlags, workbench: true } }}>
         <SpaRoutes />
       </StateProvider>,
     );
@@ -165,7 +166,7 @@ describe("SpaRoutes — plugin route rendering", () => {
     window.history.pushState({}, "", PLUGIN_PATH);
 
     render(
-      <StateProvider>
+      <StateProvider initialState={{ features: { ...defaultFeatureFlags, workbench: true } }}>
         <SpaRoutes />
       </StateProvider>,
     );
@@ -183,12 +184,37 @@ describe("SpaRoutes — plugin route rendering", () => {
     window.history.pushState({}, "", PLUGIN_PATH);
 
     render(
-      <StateProvider>
+      <StateProvider initialState={{ features: { ...defaultFeatureFlags, workbench: true } }}>
         <SpaRoutes />
       </StateProvider>,
     );
 
     expect(screen.getByText(/this plugin page failed to load/i)).not.toBeNull();
     errorSpy.mockRestore();
+  });
+});
+
+describe("SpaRoutes — Workbench-off plugin route", () => {
+  afterEach(() => {
+    cleanup();
+    loading.mockReset();
+    cleanupPlugins(PLUGIN_ID);
+    window.history.pushState({}, "", "/");
+  });
+
+  it("does not wait for workbench creation metadata", () => {
+    pluginRegistry
+      .forPlugin(PLUGIN_ID)
+      .registerRoute(PLUGIN_PATH, () => <input aria-label="Draft" />);
+    window.history.pushState({}, "", PLUGIN_PATH);
+    loading.mockReturnValue(true);
+
+    render(
+      <StateProvider initialState={{ features: { ...defaultFeatureFlags, workbench: false } }}>
+        <SpaRoutes />
+      </StateProvider>,
+    );
+
+    expect(screen.getByLabelText("Draft")).toBeTruthy();
   });
 });

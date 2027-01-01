@@ -185,7 +185,7 @@ func (s *Service) registerSideload(id, version string) error {
 	lock := s.lifecycleLocks.lockFor(id)
 	lock.Lock()
 	defer lock.Unlock()
-	if s.uiReserved(id) {
+	if s.workbenchEnabled && s.uiReserved(id) {
 		return errUIConflict
 	}
 	if _, ok := s.registry.Get(id); ok {
@@ -271,7 +271,7 @@ func (s *Service) installTarball(ctx context.Context, path string) (string, erro
 
 	var rec *store.Record
 	var installErr error
-	if s.uiOnly.floor != "" {
+	if s.workbenchEnabled && s.uiOnly.floor != "" {
 		rec, installErr = s.routePackage(ctx, f, "drop")
 	} else {
 		rec, installErr = s.Install(ctx, f)

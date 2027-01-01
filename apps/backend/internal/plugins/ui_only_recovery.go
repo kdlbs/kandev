@@ -70,6 +70,9 @@ func (s *Service) removeCollidingLegacy() {
 }
 
 func (s *Service) recoverUIEntry(root *os.Root, entry os.DirEntry) {
+	if !s.workbenchEnabled {
+		return
+	}
 	id := entry.Name()
 	if removed, ok := strings.CutPrefix(id, uiRemovalPrefix); ok && entry.Type().IsRegular() {
 		if s.uiOnly.floor != "" {
@@ -95,6 +98,9 @@ func (s *Service) recoverUIEntry(root *os.Root, entry os.DirEntry) {
 // Startup runs before any extraction. Later pruning runs under the ID writer
 // and cannot see in-flight private staging directories.
 func (s *Service) prepareUIRoot(dir string) {
+	if !s.workbenchEnabled {
+		return
+	}
 	s.uiOnly.blocked = uiMarker(dir)
 	root, err := os.OpenRoot(dir)
 	if err != nil {

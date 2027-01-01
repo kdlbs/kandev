@@ -116,6 +116,7 @@ func TestWorkspaceScopingListAndGet(t *testing.T) {
 func TestQuickChatAccessStaysWithItsCreatorAfterWorkspaceSharing(t *testing.T) {
 	ctx := context.Background()
 	svc, _, repo := createTestService(t)
+	svc.SetWorkspaceAppsEnabled(true)
 	seedScopedWorkspaces(t, repo)
 	externalID, err := NewQuickChatCreationExternalID("user-b", "c30965fd-95ee-4322-8fbb-780eb3151bc1")
 	if err != nil {
@@ -132,6 +133,10 @@ func TestQuickChatAccessStaysWithItsCreatorAfterWorkspaceSharing(t *testing.T) {
 	}
 	if err := svc.AuthorizeTaskAccess(ctxAs("user-a"), "private-quick-chat"); !errors.Is(err, repoerrors.ErrTaskNotFound) {
 		t.Fatalf("another workspace reader got quick chat access: %v", err)
+	}
+	svc.SetWorkspaceAppsEnabled(false)
+	if err := svc.AuthorizeTaskAccess(ctxAs("user-a"), "private-quick-chat"); err != nil {
+		t.Fatalf("workbench-off access differs from main: %v", err)
 	}
 }
 

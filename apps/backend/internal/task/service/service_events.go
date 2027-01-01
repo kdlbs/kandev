@@ -1023,6 +1023,10 @@ func (s *Service) publishWorkspaceEvent(ctx context.Context, eventType string, w
 	if s.eventBus == nil || workspace == nil {
 		return
 	}
+	updatedAt := workspace.UpdatedAt.Format(time.RFC3339)
+	if !s.workspaceAppsDisabled {
+		updatedAt = workspace.UpdatedAt.Format(time.RFC3339Nano)
+	}
 
 	data := map[string]interface{}{
 		"id":                              workspace.ID,
@@ -1040,10 +1044,10 @@ func (s *Service) publishWorkspaceEvent(ctx context.Context, eventType string, w
 		// would tell clients something changed without telling them what.
 		"unit_id":    workspace.UnitID,
 		"created_at": workspace.CreatedAt.Format(time.RFC3339),
-		"updated_at": workspace.UpdatedAt.Format(time.RFC3339Nano),
+		"updated_at": updatedAt,
 	}
 
-	if workspace.AppPreferences != nil {
+	if !s.workspaceAppsDisabled && workspace.AppPreferences != nil {
 		data["app_preferences"] = workspace.AppPreferences
 	}
 	s.publishEventToBus(ctx, eventType, "workspace", workspace.ID, data)
@@ -1061,7 +1065,7 @@ func (s *Service) publishWorkspaceAccessChanged(ctx context.Context, workspace *
 // A former reader cannot receive a workspace DTO after access is removed.
 // The user-scoped signal carries no workspace identity or workspace data.
 func (s *Service) invalidateWorkspaceAccess(ctx context.Context, userIDs ...string) {
-	if s.eventBus == nil {
+	if s.workspaceAppsDisabled || s.eventBus == nil {
 		return
 	}
 	for _, id := range userIDs {

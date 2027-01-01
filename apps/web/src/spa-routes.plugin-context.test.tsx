@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { StateProvider, useAppStoreApi } from "@/components/state-provider";
 import { buildPluginContextApi } from "@/lib/plugins/plugin-context-api";
 import { pluginRegistry } from "@/lib/plugins/registry";
+import { defaultFeatureFlags } from "@/lib/state/slices/features/types";
 import { workflowId } from "@/lib/types/ids";
 import { registerWorkflowsHandlers } from "@/lib/ws/handlers/workflows";
 import { SpaRoutes } from "./spa-routes";
@@ -37,6 +38,7 @@ function mount(url: string, kanban: boolean, bootSteps: boolean) {
   render(
     <StateProvider
       initialState={{
+        features: { ...defaultFeatureFlags, workbench: true },
         workspaces: {
           activeId: workspaceId,
           items: [

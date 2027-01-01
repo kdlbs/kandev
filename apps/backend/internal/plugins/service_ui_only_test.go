@@ -20,9 +20,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func newUIOnlyTestService(t *testing.T) (*Service, *store.FSStore, *fakeRuntime) {
+	t.Helper()
+	s, fs, rt := newTestService(t)
+	s.workbenchEnabled = true
+	return s, fs, rt
+}
+
+func newUIOnlyTestServiceWithDir(t *testing.T) (*Service, string, *store.FSStore, *fakeRuntime) {
+	t.Helper()
+	s, dir, fs, rt := newTestServiceWithDir(t)
+	s.workbenchEnabled = true
+	return s, dir, fs, rt
+}
+
 // @covers AC-PLUGINS-UI-ONLY-002.1
 func TestUIOnlyReservedID(t *testing.T) {
-	s, dir, _, rt := newTestServiceWithDir(t)
+	s, dir, _, rt := newUIOnlyTestServiceWithDir(t)
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, ".ui-only", "outline"), 0700))
 	_, err := s.Install(t.Context(), testPackage(t, "outline", "1.0.0", false))
 	require.Error(t, err)
@@ -43,11 +57,63 @@ ui:
 	return b.Bytes()
 }
 
+func TestUIOnlyInstallRequiresWorkbench(t *testing.T) {
+	s, dir, _, _ := newTestServiceWithDir(t)
+	s.uiOnly.floor = "9.0.0"
+	s.SetKandevVersion("9.0.0")
+	ctx := authn.WithIdentity(t.Context(), operatorUI)
+	data := uiArchive(t, "1.0.0")
+	normal, err := s.Install(ctx, testPackage(t, "normal", "1.0.0", false))
+	require.NoError(t, err)
+	require.Equal(t, "normal", normal.ID)
+
+	_, err = s.Install(ctx, bytes.NewReader(data))
+	require.Error(t, err)
+	require.NoDirExists(t, filepath.Join(dir, uiDir))
+	require.Len(t, s.registry.List(), 1)
+
+	s.workbenchEnabled = true
+	_, err = s.Install(ctx, bytes.NewReader(data))
+	require.NoError(t, err)
+	require.FileExists(t, filepath.Join(dir, uiDir, "outline", "versions", "1.0.0", "ui", "index.js"))
+}
+
+func TestUIOnlyStoredFilesSurviveDisabledStartup(t *testing.T) {
+	s, dir, fs, _ := newUIOnlyTestServiceWithDir(t)
+	s.uiOnly.floor = "9.0.0"
+	s.SetKandevVersion("9.0.0")
+	ctx := authn.WithIdentity(t.Context(), operatorUI)
+	_, err := s.Install(ctx, bytes.NewReader(uiArchive(t, "1.0.0")))
+	require.NoError(t, err)
+	entry := filepath.Join(dir, uiDir, "outline", "versions", "1.0.0", "ui", "index.js")
+	contents, err := os.ReadFile(entry)
+	require.NoError(t, err)
+
+	off := NewService(fs, NewRegistry(), nil, testLogger(t))
+	off.uiOnly.floor = "9.0.0"
+	t.Cleanup(func() { _ = off.Close() })
+	require.NoError(t, off.SetPluginsDir(dir))
+	afterOff, err := os.ReadFile(entry)
+	require.NoError(t, err)
+	require.Equal(t, contents, afterOff)
+	admin := operatorUI
+	require.Equal(t, 404, uiRequest(uiRouter(off, &admin), "GET", "ui-only/v1/admin", nil).Code)
+
+	on := NewService(fs, NewRegistry(), nil, testLogger(t))
+	on.workbenchEnabled = true
+	on.uiOnly.floor = "9.0.0"
+	t.Cleanup(func() { _ = on.Close() })
+	require.NoError(t, on.SetPluginsDir(dir))
+	response := uiRequest(uiRouter(on, &admin), "GET", "ui-only/v1/admin", nil)
+	require.Equal(t, 200, response.Code)
+	require.Contains(t, response.Body.String(), `"ID":"outline"`)
+}
+
 var operatorUI = authn.Identity{UserID: "alice", SessionID: "session", Role: authn.RoleAdmin, Instance: true}
 
 // @covers AC-PLUGINS-UI-ONLY-002.2
 func TestUIOnlyPromotion(t *testing.T) {
-	s, _, rt := newTestService(t)
+	s, _, rt := newUIOnlyTestService(t)
 	s.uiOnly.floor = "9.0.0"
 	s.SetKandevVersion("9.0.0")
 	ctx := authn.WithIdentity(t.Context(), operatorUI)
@@ -132,6 +198,7 @@ func TestUIOnlyRecovery(t *testing.T) {
 	dir := t.TempDir()
 	reopen := func() *Service {
 		s := NewService(store.NewFSStore(dir), NewRegistry(), nil, testLogger(t))
+		s.workbenchEnabled = true
 		t.Cleanup(func() { _ = s.Close() })
 		require.NoError(t, s.SetPluginsDir(dir))
 		s.uiOnly.floor = "9.0.0"
@@ -187,10 +254,11 @@ func TestUIOnlyRecovery(t *testing.T) {
 
 // @covers AC-PLUGINS-UI-ONLY-002.3
 func TestUIOnlyCollisionAfterDowngrade(t *testing.T) {
-	s, dir, fs, _ := newTestServiceWithDir(t)
+	s, dir, fs, _ := newUIOnlyTestServiceWithDir(t)
 	legacy := installTestPlugin(t, s, "outline")
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, uiDir, legacy.ID), 0700))
 	again := NewService(fs, NewRegistry(), nil, testLogger(t))
+	again.workbenchEnabled = true
 	t.Cleanup(func() { _ = again.Close() })
 	require.NoError(t, again.registry.Load(fs))
 	require.NoError(t, again.SetPluginsDir(dir))
@@ -203,7 +271,7 @@ func TestUIOnlyCollisionAfterDowngrade(t *testing.T) {
 
 // @covers AC-PLUGINS-UI-ONLY-002.1
 func TestUIOnlyDropAndPoller(t *testing.T) {
-	s, dir, _, rt := newTestServiceWithDir(t)
+	s, dir, _, rt := newUIOnlyTestServiceWithDir(t)
 	s.uiOnly.floor = "9.0.0"
 	s.SetKandevVersion("9.0.0")
 	ctx := authn.WithIdentity(t.Context(), operatorUI)
@@ -227,7 +295,7 @@ func TestUIOnlyDropAndPoller(t *testing.T) {
 
 // @covers AC-PLUGINS-UI-ONLY-002.2
 func TestUIOnlyInterruptedPromotion(t *testing.T) {
-	s, dir, _, _ := newTestServiceWithDir(t)
+	s, dir, _, _ := newUIOnlyTestServiceWithDir(t)
 	s.uiOnly.floor = "9.0.0"
 	s.SetKandevVersion("9.0.0")
 	ctx := authn.WithIdentity(t.Context(), operatorUI)
@@ -245,7 +313,7 @@ func TestUIOnlyInterruptedPromotion(t *testing.T) {
 
 // @covers AC-PLUGINS-UI-ONLY-002.2
 func TestUIOnlyCleanupBoundaries(t *testing.T) {
-	s, dir, _, _ := newTestServiceWithDir(t)
+	s, dir, _, _ := newUIOnlyTestServiceWithDir(t)
 	s.uiOnly.floor = "9.0.0"
 	s.SetKandevVersion("9.0.0")
 	ctx := authn.WithIdentity(t.Context(), operatorUI)
@@ -274,7 +342,7 @@ func TestUIOnlyCleanupBoundaries(t *testing.T) {
 
 // @covers AC-PLUGINS-UI-ONLY-002.1
 func TestUIOnlyURLAndLocalOperator(t *testing.T) {
-	s, _, rt := newTestService(t)
+	s, _, rt := newUIOnlyTestService(t)
 	s.uiOnly.floor = "9.0.0"
 	s.SetKandevVersion("9.0.0")
 	data := uiArchive(t, "1.0.0")
@@ -289,7 +357,7 @@ func TestUIOnlyURLAndLocalOperator(t *testing.T) {
 
 // @covers AC-PLUGINS-UI-ONLY-002.3
 func TestUIOnlyFinalRemovalRetry(t *testing.T) {
-	s, dir, _, _ := newTestServiceWithDir(t)
+	s, dir, _, _ := newUIOnlyTestServiceWithDir(t)
 	s.uiOnly.floor = "9.0.0"
 	s.SetKandevVersion("9.0.0")
 	ctx := authn.WithIdentity(t.Context(), operatorUI)
@@ -311,7 +379,7 @@ func TestUIOnlyFinalRemovalRetry(t *testing.T) {
 	require.True(t, blocked.Removing)
 	require.Equal(t, r.Installation, blocked.Installation)
 	require.NoError(t, os.Rename(filepath.Join(base, uiRecordFile), filepath.Join(dir, uiRemovalPath(r.ID))))
-	again, _, _ := newTestService(t)
+	again, _, _ := newUIOnlyTestService(t)
 	again.uiOnly.floor = "9.0.0"
 	again.SetKandevVersion("9.0.0")
 	require.NoError(t, again.SetPluginsDir(dir))
@@ -347,11 +415,12 @@ func TestUIOnlyInvalidRootPreservesLegacy(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, dir, fs, _ := newTestServiceWithDir(t)
+			s, dir, fs, _ := newUIOnlyTestServiceWithDir(t)
 			legacy := installTestPlugin(t, s, "outline")
 			tc.setup(t, filepath.Join(dir, uiDir))
 			for _, floor := range []string{"", "9.0.0"} {
 				again := NewService(fs, NewRegistry(), nil, testLogger(t))
+				again.workbenchEnabled = true
 				t.Cleanup(func() { _ = again.Close() })
 				again.uiOnly.floor = floor
 				again.SetKandevVersion(floor)
@@ -370,7 +439,7 @@ func TestUIOnlyInvalidRootPreservesLegacy(t *testing.T) {
 func TestUIOnlyDiscardOwnershipAndRetry(t *testing.T) {
 	for _, mode := range []string{"corrupt", "marker", "empty-floor", "old-host"} {
 		t.Run(mode, func(t *testing.T) {
-			s, dir, _, _ := newTestServiceWithDir(t)
+			s, dir, _, _ := newUIOnlyTestServiceWithDir(t)
 			s.uiOnly.floor = "9.0.0"
 			s.SetKandevVersion("9.0.0")
 			ctx := authn.WithIdentity(t.Context(), operatorUI)
@@ -401,7 +470,7 @@ func TestUIOnlyDiscardOwnershipAndRetry(t *testing.T) {
 		})
 	}
 	t.Run("missing-owner-with-unowned-data-retains-pending", func(t *testing.T) {
-		s, dir, _, _ := newTestServiceWithDir(t)
+		s, dir, _, _ := newUIOnlyTestServiceWithDir(t)
 		s.uiOnly.floor = "9.0.0"
 		s.SetKandevVersion("9.0.0")
 		ctx := authn.WithIdentity(t.Context(), operatorUI)
@@ -429,7 +498,7 @@ func TestUIOnlyDiscardOwnershipAndRetry(t *testing.T) {
 func TestUIOnlyCleanupInterruptedAcrossRestart(t *testing.T) {
 	for _, mode := range []string{"missing", "empty", "truncated", "partial-payload", "marker-last"} {
 		t.Run(mode, func(t *testing.T) {
-			s, dir, fs, _ := newTestServiceWithDir(t)
+			s, dir, fs, _ := newUIOnlyTestServiceWithDir(t)
 			s.uiOnly.floor = "9.0.0"
 			s.SetKandevVersion("9.0.0")
 			ctx := authn.WithIdentity(t.Context(), operatorUI)
@@ -456,6 +525,7 @@ func TestUIOnlyCleanupInterruptedAcrossRestart(t *testing.T) {
 				require.NoError(t, os.Rename(ownerPath, filepath.Join(base, ".cleanup-"+r.Pending.Version)))
 			}
 			again := NewService(fs, NewRegistry(), nil, testLogger(t))
+			again.workbenchEnabled = true
 			t.Cleanup(func() { _ = again.Close() })
 			again.uiOnly.floor = "9.0.0"
 			again.SetKandevVersion("9.0.0")
@@ -470,7 +540,7 @@ func TestUIOnlyCleanupInterruptedAcrossRestart(t *testing.T) {
 }
 
 func TestUIOnlyUninstallRetryPreservesUnownedVersionFile(t *testing.T) {
-	s, dir, fs, _ := newTestServiceWithDir(t)
+	s, dir, fs, _ := newUIOnlyTestServiceWithDir(t)
 	s.uiOnly.floor = "9.0.0"
 	s.SetKandevVersion("9.0.0")
 	ctx := authn.WithIdentity(t.Context(), operatorUI)
@@ -487,6 +557,7 @@ func TestUIOnlyUninstallRetryPreservesUnownedVersionFile(t *testing.T) {
 	require.NoError(t, os.Remove(filepath.Join(version, "ui", "index.js")))
 
 	again := NewService(fs, NewRegistry(), nil, testLogger(t))
+	again.workbenchEnabled = true
 	t.Cleanup(func() { _ = again.Close() })
 	again.uiOnly.floor = "9.0.0"
 	again.SetKandevVersion("9.0.0")
@@ -509,7 +580,7 @@ func TestUIOnlyUninstallRetryPreservesUnownedVersionFile(t *testing.T) {
 
 // @covers AC-PLUGINS-UI-ONLY-002.2
 func TestUIOnlyExpiredTrialRemoved(t *testing.T) {
-	s, _, _ := newTestService(t)
+	s, _, _ := newUIOnlyTestService(t)
 	s.uiOnly.floor = "9.0.0"
 	s.SetKandevVersion("9.0.0")
 	ctx := authn.WithIdentity(t.Context(), operatorUI)

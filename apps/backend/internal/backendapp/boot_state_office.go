@@ -33,12 +33,17 @@ func (b bootStateBuilder) addOfficeRouteState(ctx context.Context, req *http.Req
 		b.logBootError("list office workspaces", err)
 		return
 	}
+	if !b.p.features.Workbench {
+		for i := range workspaces {
+			workspaces[i].AppPreferences = nil
+		}
+	}
 	state["workspaces"] = map[string]any{
 		"items":    workspaces,
 		"activeId": activeID,
 	}
 	b.addUserSettingsState(ctx, state, activeID)
-	if officeWorkspaceIsOff(workspaces, activeID) {
+	if b.p.features.Workbench && officeWorkspaceIsOff(workspaces, activeID) {
 		return
 	}
 	state["office"] = b.officeState(ctx, activeID)
@@ -93,7 +98,7 @@ func (b bootStateBuilder) officeWorkspaces(ctx context.Context, req *http.Reques
 		readOfficeWorkspaceCookie(req),
 		settingsWorkspaceID,
 	)
-	if routeWorkspaceID := queryValue(req, "workspaceId"); routeWorkspaceID != "" {
+	if routeWorkspaceID := queryValue(req, "workspaceId"); b.p.features.Workbench && routeWorkspaceID != "" {
 		for _, workspace := range officeItems {
 			if workspace.ID == routeWorkspaceID {
 				activeID = routeWorkspaceID

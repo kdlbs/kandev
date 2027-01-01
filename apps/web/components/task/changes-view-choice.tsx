@@ -35,6 +35,7 @@ const DEFAULT_KEY = "native";
 const CHANGE_EVENT = "kandev:changes-view";
 const unsavedChoices = new Map<string, { value: string }>();
 const warned = new WeakMap<PluginChangesViewRegistration, Set<string>>();
+const noChangesViews: readonly PluginChangesViewRegistration[] = [];
 const nativeRenderer: ChangesViewRegistration["render"] = () => ({ kind: "native" });
 
 function usePreferenceKey() {
@@ -107,9 +108,10 @@ type ViewOption = {
   registration: ChangesViewRegistration | PluginChangesViewRegistration;
 };
 
-function useOptions() {
+function useOptions(enabled: boolean) {
   const { t } = useTranslation();
-  const providers = usePluginRegistry().getChangesViews();
+  const registeredProviders = usePluginRegistry().getChangesViews();
+  const providers = enabled ? registeredProviders : noChangesViews;
   const label = t("task:changesViewDefault");
   return useMemo(() => {
     const options: ViewOption[] = [
@@ -143,9 +145,11 @@ export function useChangesViewChoice(
   rootOrder: string[] | undefined,
   contextKey: string,
 ) {
-  const key = usePreferenceKey();
+  const enabled = useAppStore((state) => state.features.workbench);
+  const preferenceKey = usePreferenceKey();
+  const key = enabled ? preferenceKey : null;
   const { choice, select, unsaved } = usePreference(key);
-  const options = useOptions();
+  const options = useOptions(enabled);
   const matches = options.filter((option) => option.key === choice);
   const selected = matches.length === 1 ? matches[0] : undefined;
   const registration = selected?.registration;
@@ -183,7 +187,7 @@ export function useChangesViewChoice(
     [choice, projection, provider, unavailable],
   );
   return {
-    visible: !!key && (options.length > 1 || unavailable || unsaved),
+    visible: enabled && !!key && (options.length > 1 || unavailable || unsaved),
     options,
     select,
     unsaved,

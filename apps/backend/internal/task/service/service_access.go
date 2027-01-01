@@ -317,8 +317,10 @@ func (s *Service) authorizeTaskScopeActionWorkspaceWithCredentialAdmissionForSes
 	if task == nil {
 		return "", repoerrors.ErrTaskNotFound
 	}
-	if err := authorizeQuickChatPrincipal(ctx, task); err != nil {
-		return "", err
+	if !s.workspaceAppsDisabled {
+		if err := authorizeQuickChatPrincipal(ctx, task); err != nil {
+			return "", err
+		}
 	}
 	if task.Origin == models.TaskOriginOfficeAgentChat {
 		if task.WorkspaceID == "" {

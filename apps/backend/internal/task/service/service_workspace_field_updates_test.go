@@ -72,8 +72,10 @@ func settingsServices(t *testing.T) [2]settingsServiceFixture {
 		gate := &settingsSnapshotGate{Repository: repo, observed: make(chan struct{}), continueWrite: make(chan struct{})}
 		bus := NewMockEventBus()
 		t.Cleanup(bus.Close)
+		service := NewService(Repos{Workspaces: gate}, bus, accessTestLogger(t), RepositoryDiscoveryConfig{})
+		service.SetWorkspaceAppsEnabled(true)
 		fixtures[i] = settingsServiceFixture{
-			service: NewService(Repos{Workspaces: gate}, bus, accessTestLogger(t), RepositoryDiscoveryConfig{}),
+			service: service,
 			gate:    gate, bus: bus, database: database,
 		}
 	}
