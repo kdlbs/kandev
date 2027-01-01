@@ -45,7 +45,18 @@ type Theme = "light" | "dark";
 type DeviceName = "desktop" | "phone";
 type CaptureOptions = { title?: string; live?: boolean };
 
+const AFFECTED_PHONE_SCREENSHOT_STATES = new Set([
+  "board-adding",
+  "board-tasks",
+  "board-move-error",
+]);
+
 let shared: CardKitState | undefined;
+
+function shouldWriteScreenshot(device: DeviceName, name: string): boolean {
+  if (process.env.KANDEV_E2E_SCREENSHOT_AFFECTED_PHONE_ONLY !== "1") return true;
+  return device === "phone" && AFFECTED_PHONE_SCREENSHOT_STATES.has(name);
+}
 
 function screenshotDirectory(): string {
   const configured = process.env.KANDEV_E2E_SCREENSHOT_DIR;
@@ -244,6 +255,7 @@ async function capturePanel(
   const { title, live = false } = options;
   const directory = screenshotDirectory();
   const width = device === "phone" ? 390 : 1440;
+  const writeScreenshots = shouldWriteScreenshot(device, name);
   for (const theme of ["light", "dark"] as const) {
     const fullView = page.getByTestId("chat-card-full-view");
     if (device === "phone" && (await fullView.isVisible())) {
@@ -259,17 +271,19 @@ async function capturePanel(
       await expect(target).toBeVisible();
     }
     await target.scrollIntoViewIfNeeded();
-    await page.screenshot({
-      path: path.join(directory, `${device}-${width}-${theme}-${name}.png`),
-      animations: "disabled",
-      fullPage: true,
-      scale: "css",
-    });
-    await target.screenshot({
-      path: path.join(directory, `${device}-${width}-${theme}-${name}-card.png`),
-      animations: "disabled",
-      scale: "css",
-    });
+    if (writeScreenshots) {
+      await page.screenshot({
+        path: path.join(directory, `${device}-${width}-${theme}-${name}.png`),
+        animations: "disabled",
+        fullPage: true,
+        scale: "css",
+      });
+      await target.screenshot({
+        path: path.join(directory, `${device}-${width}-${theme}-${name}-card.png`),
+        animations: "disabled",
+        scale: "css",
+      });
+    }
   }
   if (device === "phone") {
     await expect
@@ -282,6 +296,20 @@ async function expectTouchHeight(control: Locator): Promise<void> {
   await expect
     .poll(() => control.evaluate((element) => element.getBoundingClientRect().height))
     .toBeGreaterThanOrEqual(44);
+}
+
+async function expectSharedTouchFace(control: Locator): Promise<void> {
+  const metrics = await control.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      height: element.getBoundingClientRect().height,
+      borderTopWidth: style.borderTopWidth,
+      borderBottomWidth: style.borderBottomWidth,
+    };
+  });
+  expect(metrics.height).toBeGreaterThanOrEqual(44);
+  expect(metrics.borderTopWidth).toBe("6px");
+  expect(metrics.borderBottomWidth).toBe("6px");
 }
 
 async function activate(page: Page, device: DeviceName, control: Locator): Promise<void> {
@@ -538,9 +566,9 @@ test.describe.serial("home card kit browser journeys", () => {
     });
     await expectTouchHeight(phonePanel.getByRole("textbox", { name: "New task" }));
     await expectTouchHeight(phonePanel.getByRole("button", { name: "Add task", exact: true }));
-    await expectTouchHeight(
-      phonePanel.getByRole("button", { name: "Next step", exact: true }).first(),
-    );
+    const nextStep = phonePanel.getByRole("button", { name: "Next step", exact: true }).first();
+    await expectTouchHeight(nextStep);
+    await expectSharedTouchFace(nextStep);
 
     await failBoardMove(state.desktopPage, desktopPanel, "desktop");
     await expect
