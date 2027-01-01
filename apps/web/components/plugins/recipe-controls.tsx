@@ -1,6 +1,16 @@
 "use client";
 
-import { useContext, useId, type ComponentProps, type FormEvent, type ReactNode } from "react";
+import {
+  Children,
+  Fragment,
+  createContext,
+  isValidElement,
+  useContext,
+  useId,
+  type ComponentProps,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Badge as BadgePrimitive } from "@kandev/ui/badge";
 import { Button as ButtonPrimitive } from "@kandev/ui/button";
 import { Checkbox as CheckboxPrimitive } from "@kandev/ui/checkbox";
@@ -20,17 +30,56 @@ import { cn } from "@kandev/ui/utils";
 import { RecipeButtonScope } from "./recipe-control-context";
 import { useTouchTargets } from "./use-touch-targets";
 
+const RecipeFormStackedContext = createContext(false);
+
+function flattenFormChildren(children: ReactNode): ReactNode[] {
+  const result: ReactNode[] = [];
+  for (const child of Children.toArray(children)) {
+    if (isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment) {
+      result.push(...flattenFormChildren(child.props.children));
+    } else {
+      result.push(child);
+    }
+  }
+  return result;
+}
+
+function shouldStackForm(children: ReactNode): boolean {
+  let fields = 0;
+  for (const child of flattenFormChildren(children)) {
+    if (!isValidElement(child)) continue;
+    if (child.type === Textarea) return true;
+    if (child.type === Input || child.type === Select || child.type === Checkbox) {
+      fields += 1;
+      if (fields >= 2) return true;
+    }
+  }
+  return false;
+}
+
 export type FormProps = { onSubmit: () => void; children?: ReactNode };
 
 export function Form({ onSubmit, children }: FormProps) {
+  const stacked = shouldStackForm(children);
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     onSubmit();
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex min-w-0 flex-row items-end gap-2">
-      {children}
+    <form
+      onSubmit={handleSubmit}
+      data-layout={stacked ? "stacked" : "inline"}
+      className={
+        stacked
+          ? "flex min-w-0 flex-col items-start gap-3"
+          : "flex min-w-0 flex-row items-end gap-2"
+      }
+    >
+      <RecipeFormStackedContext.Provider value={stacked}>
+        {children}
+      </RecipeFormStackedContext.Provider>
     </form>
   );
 }
@@ -54,8 +103,13 @@ export function Input({
 }: InputProps) {
   const id = useId();
   const touchTargets = useTouchTargets();
+  const stacked = useContext(RecipeFormStackedContext);
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+    <div
+      className={
+        stacked ? "flex w-full min-w-0 flex-col gap-1.5" : "flex min-w-0 flex-1 flex-col gap-1.5"
+      }
+    >
       <Label htmlFor={id} className="text-xs font-medium">
         {label}
       </Label>
@@ -82,8 +136,9 @@ export type TextareaProps = {
 
 export function Textarea({ label, value, onValueChange, placeholder, disabled }: TextareaProps) {
   const id = useId();
+  const stacked = useContext(RecipeFormStackedContext);
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <div className={cn("flex min-w-0 flex-col gap-1.5", stacked && "w-full")}>
       <Label htmlFor={id} className="text-xs font-medium">
         {label}
       </Label>
@@ -109,8 +164,15 @@ export type CheckboxProps = {
 export function Checkbox({ label, checked, onCheckedChange, disabled }: CheckboxProps) {
   const id = useId();
   const touchTargets = useTouchTargets();
+  const stacked = useContext(RecipeFormStackedContext);
   return (
-    <div className={cn("flex min-w-0 items-center gap-2", touchTargets && "min-h-11")}>
+    <div
+      className={cn(
+        "flex min-w-0 items-center gap-2",
+        stacked && "w-full",
+        touchTargets && "min-h-11",
+      )}
+    >
       <CheckboxPrimitive
         id={id}
         checked={checked}
@@ -142,8 +204,9 @@ export type SelectProps = {
 export function Select({ label, value, onValueChange, options }: SelectProps) {
   const id = useId();
   const touchTargets = useTouchTargets();
+  const stacked = useContext(RecipeFormStackedContext);
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <div className={cn("flex min-w-0 flex-col gap-1.5", stacked && "w-full")}>
       <Label id={`${id}-label`} htmlFor={id} className="text-xs font-medium">
         {label}
       </Label>
