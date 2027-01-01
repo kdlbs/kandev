@@ -46,8 +46,9 @@ retaining package context and changed-code enforcement.
 - **AC-PLATFORM-GO-PRE-COMMIT-LINT-001.6:** Ordinary commits shall retain
   pre-commit's staged-file selection and restoration of unstaged edits.
 - **AC-PLATFORM-GO-PRE-COMMIT-LINT-001.7:** Pull-request CI shall analyze the
-  complete packages containing changed backend Go files, and the whole backend
-  when the lint configuration changes. Other CI events and the explicit
+  complete packages containing changed backend Go files, together with the
+  build-tagged packages that no other pull-request job compiles, and the whole
+  backend when the lint configuration or module dependencies change. Other CI events and the explicit
   full-backend lint command shall retain backend-wide analysis.
 - **AC-PLATFORM-GO-PRE-COMMIT-LINT-001.8:** Selected-package lint shall default to
   a 3 GiB per-process Go memory target. Analysis CPUs and build workers shall

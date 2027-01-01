@@ -1,7 +1,8 @@
 ---
 id: "01-lint-changed-packages"
+specification_version: 1
 title: "Lint changed packages on pull requests"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 plan: "plan.md"
@@ -23,7 +24,8 @@ limited to changed lines, so pull requests analyze only changed packages.
 ## In scope
 
 - Select changed packages on `pull_request`, including renames and deletions.
-- Keep full-backend lint for other events and for lint configuration changes.
+- Add the `e2e`-tagged packages, which no other pull-request job compiles.
+- Keep full-backend lint for other events and for lint configuration or module changes.
 - Cover the selection with the backend lint workflow contract test.
 
 ## Out of scope
@@ -33,8 +35,14 @@ limited to changed lines, so pull requests analyze only changed packages.
 ## Acceptance
 
 1. AC-PLATFORM-GO-PRE-COMMIT-LINT-001.7 holds for each event type.
-2. A pull request without Go package changes skips the step successfully.
+2. A pull request with no Go, lint configuration or module changes skips the step.
 3. A hosted pull-request run records the lint step duration.
+
+## Scenarios
+
+```json
+{"version":1,"inputs":[".github/workflows/backend-tests.yml","scripts/backend-lint-workflow.test.mjs","apps/backend/internal/agentctl/server/adapter/e2e/harness.go"],"scenarios":[{"id":"package-selection","ac":["AC-PLATFORM-GO-PRE-COMMIT-LINT-001.7"],"owner":"01-lint-changed-packages","setup":"fixture repository with a recording linter","action":"run the workflow lint step per event and change type","expected":"changed and tagged packages on pull requests, ./... otherwise","check":"node --test scripts/backend-lint-workflow.test.mjs","surfaces":[]},{"id":"harness-break","ac":["AC-PLATFORM-GO-PRE-COMMIT-LINT-001.7"],"owner":"01-lint-changed-packages","setup":"rename a config function the e2e harness calls, leaving the harness unchanged","action":"run the lint step with golangci-lint 2.9.0","expected":"typecheck failure in the harness","check":"inspect the exit status and diagnostics","surfaces":[]}]}
+```
 
 ## Verification
 
@@ -54,10 +62,11 @@ python3 scripts/verification-tools.test.py
 
 ## Results
 
-Local checks passed. The step script ran with golangci-lint 2.9.0 on commits
-`dfd5135640` (6 packages) and `be1a9a9fdf` (a large change with deleted files),
-both reporting no issues.
+The step script also ran with golangci-lint 2.9.0 on commits `dfd5135640`
+(6 packages) and `be1a9a9fdf` (a large change with deleted files), before the
+tagged packages were added; both reported no issues.
 
 Hosted [job 164332936376](https://github.com/kdlbs/kandev/actions/runs/53068223978/job/164332936376)
-linted `internal/orchestrator` in 115 s. Twelve successful unscoped pull-request
-runs sampled the same day took 703-973 s, median about 886 s.
+linted `internal/orchestrator` alone in 115 s, also before that addition. Twelve
+successful unscoped pull-request runs sampled the same day took 703-973 s,
+median about 886 s.

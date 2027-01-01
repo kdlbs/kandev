@@ -188,18 +188,30 @@ test("PR lint covers changed packages, and everything for other events or lint c
   add("tagged/tagged_test.go", "//go:build e2e\n\npackage tagged\n");
   add("other/other_windows.go", "package other\n");
   add("changed/testdata/sample.go", "package sample\n");
+  add("broken/broken_test.go", "//go:build e2e &&\n\npackage broken\n");
   rmSync(join(backend, "gone"), { recursive: true });
   const changed = commit();
-  assert.deepEqual(lint(before), ["./changed", "./tagged"]);
+  assert.deepEqual(lint(before), ["./broken", "./changed", "./tagged"]);
   for (const event of ["push", "merge_group", "workflow_dispatch"]) {
     assert.deepEqual(lint(before, event), ["./..."], event);
   }
 
+  add("changed/changed.go", "package changed\n\nconst Name = 1\n");
+  const edited = commit();
+  assert.deepEqual(lint(changed), ["./changed", "./tagged"], "the tagged harness follows any Go change");
+
   add("notes.sql", "SELECT 1;\n");
   commit();
-  assert.deepEqual(lint(changed), []);
+  assert.deepEqual(lint(edited), []);
 
   add(".golangci.yml", "version: \"2\"\n");
   commit();
   assert.deepEqual(lint(changed), ["./..."]);
+
+  git("rm", "-q", "apps/backend/.golangci.yml");
+  commit();
+  const configured = git("rev-parse", "HEAD");
+  add("go.mod", "module fixture\n\ngo 1.26.0\n");
+  commit();
+  assert.deepEqual(lint(configured), ["./..."]);
 });

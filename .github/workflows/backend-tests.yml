@@ -521,10 +521,10 @@ jobs:
 
           # Findings are limited to changed lines, so a PR only needs to analyze
           # the packages it touches. Loading every package dominates this job.
-          # Lint everything for other events and when the lint config changes.
+          # Lint everything for other events and on lint config or dependency changes.
           packages=(./...)
           if [[ "${EVENT_NAME}" == "pull_request" ]] &&
-             git diff --quiet "${BASE_SHA}...${{ github.sha }}" -- .golangci.yml; then
+             git diff --quiet "${BASE_SHA}...${{ github.sha }}" -- .golangci.yml go.mod go.sum; then
             changed="$(mktemp)"
             trap 'rm -f "$changed"' EXIT
             git diff --relative --no-renames --name-only -z "${BASE_SHA}...${{ github.sha }}" -- '*.go' > "$changed"
@@ -535,12 +535,20 @@ jobs:
               [[ "${directory}/" == */testdata/* ]] || directories+=("$directory")
             done < "$changed"
 
+            # Only lint compiles the e2e-tagged harness on a PR, so a change to
+            # a package it imports must load it too.
+            if (( ${#directories[@]} )); then
+              while IFS= read -r file; do
+                directories+=("$(dirname "$file")")
+              done < <(grep -rlE --include='*.go' '^//go:build e2e$' .)
+            fi
+
             packages=()
             if (( ${#directories[@]} )); then
               # golangci-lint fails on an explicit directory with nothing to build,
               # such as a deleted package or one limited to another platform.
               listed="$(go list -e -tags fts5,e2e \
-                -f '{{if or .GoFiles .CgoFiles .TestGoFiles .XTestGoFiles}}{{.Dir}}{{end}}' \
+                -f '{{if or .GoFiles .CgoFiles .TestGoFiles .XTestGoFiles .InvalidGoFiles}}{{.Dir}}{{end}}' \
                 "${directories[@]}" | sort -u)"
               while IFS= read -r directory; do
                 [[ -z "$directory" ]] || packages+=(".${directory#"$PWD"}")

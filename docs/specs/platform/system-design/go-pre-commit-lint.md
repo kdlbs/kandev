@@ -96,13 +96,15 @@ overrides, and preservation of other Go flags at the subprocess boundary.
 
 `apps/backend/Makefile` selects `./...`, and so does
 `.github/workflows/backend-tests.yml` for main pushes, merge groups and manual
-runs, which also refresh the shared caches.
+runs. Main pushes also refresh the shared caches.
 
 Pull-request lint selects the packages of changed, renamed or deleted backend Go
 files, drops `testdata` and directories with nothing to build under the lint
 build tags, and skips the step when none remain. A change to `.golangci.yml`
-selects `./...`. Findings are already limited to changed lines, so unchanged
-dependents contribute none; their compile errors remain the build and test jobs'
+selects `./...`, as do `go.mod` and `go.sum`. Whenever a package is selected,
+the `e2e`-tagged packages are added: no other pull-request job compiles them.
+Findings are already limited to changed lines, so other unchanged dependents
+contribute none; their compile errors remain the build and test jobs'
 responsibility. Loading every package dominated the hosted step even with a
 restored Go cache, because one widely imported change recompiles much of the
 backend. `scripts/backend-lint-workflow.test.mjs` covers the selection.
