@@ -36,8 +36,7 @@ end; here a late start also runs once, but failures stop after three.
 
 1. In a Home chat: "Make a card with a summary of open work and update it every morning."
 2. The agent makes the card, then sets the schedule. No extra Allow.
-3. The card footer reads "Updates daily at 08:00 · First update 08:00" in the browser's timezone;
-   both times use the same next occurrence.
+3. The card footer reads "Updates daily at 08:00 · Updated 07:59" in the browser's timezone.
 4. At 08:00 the chat gets a "Scheduled update" message, the agent writes, the card changes.
 5. The card's "..." menu holds "Pause updates", "Resume updates" and "Stop updates". When paused
    by the person or after failures, the footer also offers inline "Resume"; it is hidden for
@@ -148,13 +147,15 @@ Inside `PanelBody`, under a live card: a block with a top border, `pt-2` and `te
 text-muted-foreground`. The footer is one wrapping status line, with status parts separated by a
 middle dot. When paused by the person or after failures, the footer also shows an inline `Resume`
 button; its phone touch target is 44px. It is not shown for `chat_gone`. The card's "..." menu holds
-Pause updates, Resume updates and Stop updates; for `chat_gone` it offers Stop updates. Menu actions
-use the touch target size on phones. Because the footer is in `PanelBody`, Home, the phone full view
-and the card page show it. The "Open larger" dialog does not. The phone Home row is unchanged.
+"Pause updates", "Resume updates" and "Stop updates"; for `chat_gone` it offers only "Stop updates".
+Menu actions use the touch target size on phones. Because the footer is in `PanelBody`, Home, the
+phone full view and the card page show it. The "Open larger" dialog does not. The phone Home row is
+unchanged.
 
-Status text: "Updates every {{count}} min", "Updates every {{count}} h", "Updates daily at
-{{time}}", "Updated {{time}}", "First update {{time}}", "Next try {{time}}", "Updating now",
-"Updates paused", "Last update failed", "Paused after 3 failed updates", and "The chat that
+Status text: "Updates every {{count}} min" or "Updates every {{count}} h" with "Updated {{time}}";
+"Updates daily at {{time}}" with "Updated {{time}}"; an interval that has never run uses "First
+update {{time}}"; "Updating now"; "Updates paused" with inline "Resume"; "Last update failed" with
+"Next try {{time}}"; "Paused after 3 failed updates" with inline "Resume"; and "The chat that
 updated this card is gone. Ask a chat to set it up again." The inline action text is "Resume" for
 person-paused and failure-paused schedules only. Menu actions read "Pause updates", "Resume updates"
 and "Stop updates". Daily and next-try times use `nextAt` formatted in the browser's zone.
