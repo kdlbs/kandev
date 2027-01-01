@@ -213,12 +213,7 @@ export function UtilityAgentsSection() {
         <PerActionOverridesSection
           builtins={builtins}
           profiles={profiles}
-          defaultLabel={
-            defaultProfileId
-              ? profiles.find((profile) => profile.id === defaultProfileId)?.label ||
-                defaultProfileId
-              : t("settings:default")
-          }
+          defaultLabel={t("settings:utilityUseDefaultProfile")}
           onProfileChange={(agent, value) => updateBuiltinDraft(agent, value, setAgents)}
           onEdit={(agent) => {
             setEditingAgent(agent);

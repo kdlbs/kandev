@@ -15,7 +15,8 @@ import {
   CommandList,
 } from "@kandev/ui/command";
 import type { ModelEntry } from "@/lib/types/http";
-import { settingsControlClassName } from "@/components/settings/settings-control";
+import { selectorOptionClassName } from "@/lib/utils/selector-options";
+import { settingsSelectTriggerClassName } from "@/components/settings/settings-control";
 
 type ModelComboboxProps = {
   value: string;
@@ -95,7 +96,7 @@ export function ModelCombobox({
           role="combobox"
           aria-expanded={open}
           disabled={disabled}
-          className={settingsControlClassName("w-full justify-between font-normal cursor-pointer")}
+          className={cn(settingsSelectTriggerClassName, "w-full justify-between cursor-pointer")}
           data-testid="profile-model-combobox-trigger"
         >
           <TriggerLabel
@@ -133,21 +134,21 @@ export function ModelCombobox({
                     disabled={model.disabled}
                     data-checked={effectiveValue === model.id}
                     className={cn(
+                      selectorOptionClassName(effectiveValue === model.id, model.disabled),
                       "cursor-pointer",
-                      model.disabled && "opacity-40 cursor-not-allowed",
                     )}
                   >
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 truncate">
-                        <span className="truncate">{model.name}</span>
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <span className="min-w-0 truncate">{model.name}</span>
                         {model.id === currentModelId && (
-                          <span className="text-muted-foreground text-xs">
+                          <span className="shrink-0 text-xs text-muted-foreground">
                             {t("agents:defaultSuffix")}
                           </span>
                         )}
                       </div>
                       {model.description && model.description !== model.name && (
-                        <p className="text-xs text-muted-foreground truncate">
+                        <p className="ml-auto max-w-[48%] truncate text-right text-xs text-muted-foreground">
                           {model.description}
                         </p>
                       )}

@@ -814,6 +814,7 @@
   "utilitySearchProfiles": "Rechercher des profils d'agent...",
   "utilityNoProfilesFound": "Aucun profil d'agent correspondant.",
   "utilityNoDefaultProfile": "Aucun profil par défaut",
+  "utilityUseDefaultProfile": "Utiliser la valeur par défaut",
   "utilityUnavailableProfile": "Indisponible : {{name}}",
   "utilityProfileNeedsRepair": "Ce profil est indisponible. Sélectionnez un profil d'inférence activé.",
   "viewAvailableSettings": "Voir les paramètres disponibles",

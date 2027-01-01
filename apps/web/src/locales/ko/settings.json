@@ -808,6 +808,7 @@
   "utilitySearchProfiles": "에이전트 프로필 검색...",
   "utilityNoProfilesFound": "일치하는 에이전트 프로필이 없습니다.",
   "utilityNoDefaultProfile": "기본 프로필 없음",
+  "utilityUseDefaultProfile": "기본값 사용",
   "utilityUnavailableProfile": "사용할 수 없음: {{name}}",
   "utilityProfileNeedsRepair": "이 프로필을 사용할 수 없습니다. 활성화된 추론 프로필을 선택하세요.",
   "viewAvailableSettings": "사용 가능한 설정 보기",

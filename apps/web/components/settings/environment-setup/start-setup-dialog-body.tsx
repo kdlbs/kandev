@@ -53,7 +53,7 @@ export function StartSetupDialogBody({
   model: ActionsState;
 }) {
   const { t } = useTranslation();
-  const agentOptions = useSetupAgentOptions(options);
+  const { profiles: agentProfiles, selectorOptions: agentOptions } = useSetupAgentOptions(options);
   return (
     <div
       className="min-h-0 space-y-5 overflow-y-auto px-5 py-5"
@@ -78,7 +78,8 @@ export function StartSetupDialogBody({
           onBranchChange={workspace.setBranch}
         />
         <SetupAgentField
-          options={agentOptions}
+          profiles={agentProfiles}
+          disabled={agentOptions.length === 0}
           value={agents.setupAgentId}
           onChange={agents.setSetupAgentId}
           credentialState={credentials.states[agents.setupAgentId]}

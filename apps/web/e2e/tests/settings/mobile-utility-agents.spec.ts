@@ -94,6 +94,7 @@ test.describe("Mobile utility agents action rows", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     const { agents } = await apiClient.listAgents();
     const profile = agents
@@ -186,11 +187,16 @@ test.describe("Mobile utility agents action rows", () => {
 
     // The profile selector and edit button must stay clickable, not clipped
     // outside the card.
-    await expect(select).toContainText(profileLabel);
+    await expect(select).toContainText("Use default");
     await select.tap();
     const dropdown = testPage.getByTestId(
       "utility-profile-picker-action-builtin-commit-message-dropdown",
     );
+    await expect(dropdown.getByRole("listbox")).toBeVisible();
+    await expect(dropdown.getByRole("option").first()).toHaveText("Use default");
+    await prCapture.screenshot("agent-profile-picker-open-mobile", {
+      caption: "The default choice and profile details remain visible on a phone.",
+    });
     await dropdown.getByPlaceholder("Search agent profiles...").fill(profile.agentDisplayName);
     const option = dropdown.locator(`[data-value="${profile.id}"]`);
     await expect(option).toHaveAttribute("role", "option");

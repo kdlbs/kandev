@@ -809,6 +809,7 @@
   "utilitySearchProfiles": "搜索智能体配置…",
   "utilityNoProfilesFound": "没有匹配的智能体配置。",
   "utilityNoDefaultProfile": "无默认智能体配置",
+  "utilityUseDefaultProfile": "使用默认",
   "utilityUnavailableProfile": "不可用：{{name}}",
   "utilityProfileNeedsRepair": "此配置不可用。请选择启用的推理配置。",
   "viewAvailableSettings": "查看可用设置",

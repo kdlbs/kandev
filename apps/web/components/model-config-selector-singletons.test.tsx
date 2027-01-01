@@ -387,7 +387,7 @@ describe("ModelConfigSelector composition command identity", () => {
 });
 
 describe("ModelConfigSelector long-path phone context", () => {
-  it("wraps both long disambiguating paths instead of ellipsizing them", () => {
+  it("keeps long disambiguating paths in a single option row", () => {
     responsive.isMobile = true;
     renderCatalogOption(longPathCatalogOption(), LONG_ALPHA_MODEL);
     openPicker();
@@ -396,9 +396,7 @@ describe("ModelConfigSelector long-path phone context", () => {
     const details = rows.map((row) => within(row).getByTestId(MODEL_ROW_CONTEXT));
     expect(details.map((detail) => detail.textContent)).toEqual([LONG_PATH_ALPHA, LONG_PATH_BETA]);
     for (const detail of details) {
-      expect(detail.className).toContain("max-md:whitespace-normal");
-      expect(detail.className).toContain("max-md:break-words");
-      expect(detail.className).toContain("[@media(pointer:coarse)]:whitespace-normal");
+      expect(detail.className).toContain("truncate");
     }
     expect(within(rows[0]).getByText("Alpha default")).toBeTruthy();
     expect(within(rows[1]).getByText("Beta default")).toBeTruthy();

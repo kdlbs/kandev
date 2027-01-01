@@ -22,10 +22,12 @@ import { useSettingsData } from "@/hooks/domains/settings/use-settings-data";
 import { useWorkflows } from "@/hooks/use-workflows";
 import { useWorkflowSteps, stepPlaceholder } from "@/hooks/use-workflow-steps";
 import { SettingsPromptEditor } from "@/components/settings/settings-prompt-editor";
+import { AgentProfilePickerField } from "@/components/settings/agent-profile-picker";
 import { listSentryInstances, listSentryOrganizations } from "@/lib/api/domains/sentry-api";
 import { WatcherRepositoryFields } from "@/components/watcher-repository-fields";
 import { clearWorkspaceScopedForm } from "@/lib/watcher-repository-default";
 import { isSelectableAgentProfile } from "@/lib/state/slices/settings/types";
+import { STEP_DEFAULT, resolveProfileId } from "@/lib/watcher-profile-default";
 import type { ScriptPlaceholder } from "@/components/settings/profile-edit/script-editor-completions";
 import { sentryIssueWatchPlaceholders } from "./sentry-issue-watch-placeholders";
 import { MaxInflightTasksField } from "./sentry-issue-watch-throttle-field";
@@ -75,15 +77,7 @@ function useFormData(workspaceId: string) {
         .flatMap((e) => e.profiles ?? []),
     [executors],
   );
-  const filteredAgentProfiles = useMemo(
-    () =>
-      agentProfiles.filter(
-        (profile) =>
-          !profile.cli_passthrough && isSelectableAgentProfile(profile, dynamicRoutingEnabled),
-      ),
-    [agentProfiles, dynamicRoutingEnabled],
-  );
-  return { workflows, agentProfiles: filteredAgentProfiles, allExecutorProfiles };
+  return { workflows, agentProfiles, dynamicRoutingEnabled, allExecutorProfiles };
 }
 
 // `placeholders` comes from PromptField rather than being rebuilt here: this
@@ -232,7 +226,9 @@ function InstancePicker({
 
 function AutomationFields({ form, setForm }: { form: FormState; setForm: FormSetter }) {
   const { t } = useTranslation();
-  const { workflows, agentProfiles, allExecutorProfiles } = useFormData(form.workspaceId);
+  const { workflows, agentProfiles, dynamicRoutingEnabled, allExecutorProfiles } = useFormData(
+    form.workspaceId,
+  );
   const { steps, loading: stepsLoading } = useWorkflowSteps(form.workflowId);
   return (
     <>
@@ -265,13 +261,18 @@ function AutomationFields({ form, setForm }: { form: FormState; setForm: FormSet
         onBaseBranchChange={(baseBranch) => setForm((p) => ({ ...p, baseBranch }))}
       />
       <div className="grid grid-cols-2 gap-4">
-        <SelectField
+        <AgentProfilePickerField
           label={t("sentry:agentProfile")}
           description={t("sentry:fallsBackToStepDefault")}
-          value={form.agentProfileId}
-          onChange={(v) => setForm((p) => ({ ...p, agentProfileId: v }))}
+          profiles={agentProfiles}
+          value={form.agentProfileId || STEP_DEFAULT}
+          onValueChange={(v) => setForm((p) => ({ ...p, agentProfileId: resolveProfileId(v) }))}
+          profileFilter={(profile) =>
+            !profile.cli_passthrough && isSelectableAgentProfile(profile, dynamicRoutingEnabled)
+          }
+          fallback={{ value: STEP_DEFAULT, label: t("sentry:useStepDefault") }}
           placeholder={t("sentry:useStepDefault")}
-          items={agentProfiles.map((p) => ({ id: p.id, label: p.label }))}
+          testId="sentry-issue-watch-agent-profile"
         />
         <SelectField
           label={t("sentry:executorProfile")}

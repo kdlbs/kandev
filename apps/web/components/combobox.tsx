@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState, type ReactNode, type Ref } from "react";
+import { memo, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { IconChevronDown, IconLoader2, IconX } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
@@ -86,6 +86,10 @@ interface ComboboxProps {
   triggerTooltip?: string;
   /** When false, the trigger renders only its label instead of a chevron. */
   showChevron?: boolean;
+  /** Replaces the default chevron while preserving the trigger's layout. */
+  triggerIcon?: ReactNode;
+  /** Keeps options in caller order instead of pinning the selected value first. */
+  selectedOptionFirst?: boolean;
   /** Optional id for associating a visible form label with the trigger. */
   triggerId?: string;
   /** Ref for consumers that anchor a local confirmation to this trigger. */
@@ -112,6 +116,17 @@ function TriggerLabel({
   return <span className="truncate">{selectedOption?.label || placeholder}</span>;
 }
 
+function openComboboxFromArrowKey(
+  event: KeyboardEvent<HTMLButtonElement>,
+  open: boolean,
+  onOpenChange: (open: boolean) => void,
+) {
+  if (!open && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+    event.preventDefault();
+    onOpenChange(true);
+  }
+}
+
 function OptionsList({
   options,
   value,
@@ -119,6 +134,7 @@ function OptionsList({
   touchTarget,
   searchValue,
   filter,
+  selectedOptionFirst,
 }: {
   options: ComboboxOption[];
   value: string;
@@ -126,8 +142,11 @@ function OptionsList({
   touchTarget: boolean;
   searchValue: string;
   filter?: ComboboxFilter;
+  selectedOptionFirst: boolean;
 }) {
-  const orderedOptions = prioritizeSelectedOption(options, value, (option) => option.value);
+  const orderedOptions = selectedOptionFirst
+    ? prioritizeSelectedOption(options, value, (option) => option.value)
+    : options;
   const selected = orderedOptions.find((option) => option.value === value);
   const remaining = selected
     ? orderedOptions.filter((option) => option.value !== value)
@@ -178,6 +197,10 @@ function OptionsList({
     );
   }
 
+  if (!selectedOptionFirst) {
+    return <CommandGroup>{orderedOptions.map(renderItem)}</CommandGroup>;
+  }
+
   return (
     <>
       {selected && <CommandGroup>{renderItem(selected)}</CommandGroup>}
@@ -203,11 +226,13 @@ function ComboboxTrigger({
   triggerClassName,
   triggerTooltip,
   showChevron,
+  triggerIcon,
   plainTrigger,
   placeholder,
   loading,
   testId,
   triggerId,
+  onOpenChange,
   triggerRef,
   inDrawer,
 }: {
@@ -221,11 +246,13 @@ function ComboboxTrigger({
   triggerClassName?: string;
   triggerTooltip?: string;
   showChevron: boolean;
+  triggerIcon?: ReactNode;
   plainTrigger: boolean;
   placeholder: string;
   loading: boolean;
   testId?: string;
   triggerId?: string;
+  onOpenChange: (open: boolean) => void;
   triggerRef?: Ref<HTMLButtonElement>;
   inDrawer: boolean;
 }) {
@@ -249,6 +276,7 @@ function ComboboxTrigger({
       )}
       disabled={disabled}
       data-testid={testId}
+      onKeyDown={(event) => openComboboxFromArrowKey(event, open, onOpenChange)}
     >
       {loading && !showChevron ? (
         <div className="flex min-w-0 flex-1 items-center justify-center">
@@ -266,7 +294,8 @@ function ComboboxTrigger({
           {loading ? (
             <IconLoader2 className="ml-2 h-4 w-4 shrink-0 animate-spin opacity-50" />
           ) : (
-            showChevron && <IconChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+            showChevron &&
+            (triggerIcon ?? <IconChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />)
           )}
         </>
       )}
@@ -420,6 +449,7 @@ function ComboboxPanel({
   touchTarget,
   searchValue,
   setSearchValue,
+  selectedOptionFirst,
 }: Pick<
   ComboboxProps,
   | "drawerTitle"
@@ -434,6 +464,7 @@ function ComboboxPanel({
   | "emptyMessage"
   | "options"
   | "touchTarget"
+  | "selectedOptionFirst"
   | "onOpenChange"
 > & {
   highlighted: string;
@@ -470,6 +501,7 @@ function ComboboxPanel({
           touchTarget={touchTarget ?? false}
           searchValue={searchValue}
           filter={filter}
+          selectedOptionFirst={selectedOptionFirst ?? true}
           onSelect={(v) =>
             selectComboboxOption({
               selectedValue: v,
@@ -483,6 +515,30 @@ function ComboboxPanel({
       </CommandList>
     </Command>
   );
+}
+
+function useComboboxUiState(value: string, onOpenChange?: (open: boolean) => void) {
+  const [open, setOpen] = useState(false);
+  const [searchValue, setSearchValue] = useState("");
+  const [highlighted, setHighlighted] = useState("");
+  const handleOpenChange = (next: boolean) =>
+    handleComboboxOpenChange({
+      next,
+      value,
+      setOpen,
+      setHighlighted,
+      setSearchValue,
+      onOpenChange,
+    });
+  return {
+    open,
+    setOpen,
+    searchValue,
+    setSearchValue,
+    highlighted,
+    setHighlighted,
+    handleOpenChange,
+  };
 }
 
 export const Combobox = memo(function Combobox(props: ComboboxProps) {
@@ -513,50 +569,42 @@ export const Combobox = memo(function Combobox(props: ComboboxProps) {
     touchTarget = false,
     triggerTooltip,
     showChevron = true,
+    triggerIcon,
+    selectedOptionFirst = true,
     triggerId,
     triggerRef,
     onOpenChange,
   } = props;
-  const [open, setOpen] = useState(false);
-  const [searchValue, setSearchValue] = useState("");
-  // Keep the selected value highlighted when the popover opens, not the first item.
-  const [highlighted, setHighlighted] = useState("");
+  const ui = useComboboxUiState(value, onOpenChange);
 
   return (
     <ComboboxPopup
-      open={open}
+      open={ui.open}
       drawerTitle={drawerTitle}
       className={className}
       popoverSide={popoverSide}
       popoverAlign={popoverAlign}
       popoverPortal={popoverPortal}
-      onOpenChange={(next) =>
-        handleComboboxOpenChange({
-          next,
-          value,
-          setOpen,
-          setHighlighted,
-          setSearchValue,
-          onOpenChange,
-        })
-      }
+      onOpenChange={ui.handleOpenChange}
       trigger={
         <ComboboxTrigger
           options={options}
           value={value}
           ariaLabel={ariaLabel}
           ariaDescribedBy={ariaDescribedBy}
-          open={open}
+          open={ui.open}
           disabled={disabled}
           touchTarget={touchTarget}
           triggerClassName={triggerClassName}
           triggerTooltip={triggerTooltip}
           showChevron={showChevron}
+          triggerIcon={triggerIcon}
           plainTrigger={plainTrigger}
           placeholder={placeholder}
           loading={loading}
           testId={testId}
           triggerId={triggerId}
+          onOpenChange={ui.handleOpenChange}
           triggerRef={triggerRef}
           inDrawer={Boolean(drawerTitle)}
         />
@@ -573,14 +621,15 @@ export const Combobox = memo(function Combobox(props: ComboboxProps) {
         showSearch={showSearch}
         searchPlaceholder={searchPlaceholder}
         emptyMessage={emptyMessage}
-        highlighted={highlighted}
-        setHighlighted={setHighlighted}
-        setOpen={setOpen}
+        highlighted={ui.highlighted}
+        setHighlighted={ui.setHighlighted}
+        setOpen={ui.setOpen}
         onOpenChange={onOpenChange}
         options={options}
         touchTarget={touchTarget}
-        searchValue={searchValue}
-        setSearchValue={setSearchValue}
+        selectedOptionFirst={selectedOptionFirst}
+        searchValue={ui.searchValue}
+        setSearchValue={ui.setSearchValue}
       />
     </ComboboxPopup>
   );

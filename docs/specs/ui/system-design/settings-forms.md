@@ -33,7 +33,7 @@ Replace these other presentations:
 | Current presentation | Callers |
 | --- | --- |
 | Raw `Select` of profiles | `workspace-edit-client.tsx`, GitHub issue and review watch dialogs, GitLab and Jira watch dialogs, `plugin-config-form.tsx` |
-| `AgentSelector` | `automations/config-section.tsx`, `environment-setup/start-setup-dialog-fields.tsx` |
+| `AgentSelector` | `automations/config-section.tsx`, `settings/environment-setup/start-setup-dialog-fields.tsx` |
 | Own trigger and popup | `workflow-step-agent-profile-selector.tsx` |
 
 The Linear and Sentry watch dialogs are checked with the same search, because they share the watch form pattern.

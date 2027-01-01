@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@kandev/ui/textarea";
 import { IconInfoCircle } from "@tabler/icons-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kandev/ui/tooltip";
-import { CliModeIcon } from "@/components/cli-mode-icon";
+import { AgentProfilePickerField } from "@/components/settings/agent-profile-picker";
 import { useAppStore } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useSettingsData } from "@/hooks/domains/settings/use-settings-data";
@@ -137,11 +137,6 @@ function useFormData(workspaceId: string) {
   const workflows = useMemo(() => allWorkflows.filter((w) => !w.hidden), [allWorkflows]);
   const agentProfiles = useAppStore((s) => s.agentProfiles.items);
   const dynamicRoutingEnabled = useFeature("dynamicAgentRouting");
-  const selectableAgentProfiles = useMemo(
-    () =>
-      agentProfiles.filter((profile) => isSelectableAgentProfile(profile, dynamicRoutingEnabled)),
-    [agentProfiles, dynamicRoutingEnabled],
-  );
   const executors = useAppStore((s) => s.executors.items);
   const allExecutorProfiles = useMemo(
     () =>
@@ -150,7 +145,7 @@ function useFormData(workspaceId: string) {
         .flatMap((e) => e.profiles ?? []),
     [executors],
   );
-  return { workflows, agentProfiles: selectableAgentProfiles, allExecutorProfiles };
+  return { workflows, agentProfiles, dynamicRoutingEnabled, allExecutorProfiles };
 }
 
 type SelectFieldItem = { id: string; label: string; icon?: React.ReactNode };
@@ -346,7 +341,9 @@ function AutomationFields({
 }) {
   const { t } = useTranslation();
   const stepDefaultLabel = t("common:useStepDefaultOption");
-  const { workflows, agentProfiles, allExecutorProfiles } = useFormData(form.workspaceId);
+  const { workflows, agentProfiles, dynamicRoutingEnabled, allExecutorProfiles } = useFormData(
+    form.workspaceId,
+  );
   const { steps, loading: stepsLoading } = useWorkflowSteps(form.workflowId);
   return (
     <>
@@ -379,20 +376,16 @@ function AutomationFields({
         onBaseBranchChange={(baseBranch) => setForm((p) => ({ ...p, baseBranch }))}
       />
       <div className="grid grid-cols-2 gap-4">
-        <SelectField
+        <AgentProfilePickerField
           label={t("jira:agentProfile")}
           description={t("jira:optionalFallsBackToStepDefault")}
+          profiles={agentProfiles}
           value={form.agentProfileId || STEP_DEFAULT}
-          onChange={(v) => setForm((p) => ({ ...p, agentProfileId: resolveProfileId(v) }))}
+          onValueChange={(v) => setForm((p) => ({ ...p, agentProfileId: resolveProfileId(v) }))}
+          profileFilter={(profile) => isSelectableAgentProfile(profile, dynamicRoutingEnabled)}
+          fallback={{ value: STEP_DEFAULT, label: stepDefaultLabel }}
           placeholder={stepDefaultLabel}
-          items={[
-            { id: STEP_DEFAULT, label: stepDefaultLabel },
-            ...agentProfiles.map((p) => ({
-              id: p.id,
-              label: p.label,
-              icon: p.cli_passthrough ? <CliModeIcon /> : undefined,
-            })),
-          ]}
+          testId="jira-issue-watch-agent-profile"
         />
         <SelectField
           label={t("jira:executorProfile")}

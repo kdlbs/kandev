@@ -33,6 +33,7 @@ import { useToast } from "@/components/toast-provider";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { SettingsGroup } from "@/components/settings/settings-group";
+import { AgentProfilePicker } from "@/components/settings/agent-profile-picker";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import { SettingsTarget } from "@/components/settings/settings-target";
 import { workspaceDiscoveryTarget } from "@/lib/settings-discovery/dynamic-targets";
@@ -169,12 +170,6 @@ function WorkspaceSettingsCard({
   const { t } = useTranslation();
   const dynamicRoutingEnabled = useFeature("dynamicAgentRouting");
   const executorOptions = activeExecutors.map((e: Executor) => ({ id: e.id, name: e.name }));
-  const profileOptions = agentProfiles
-    .filter((profile) => isSelectableAgentProfile(profile, dynamicRoutingEnabled))
-    .map((p: AgentProfileOption) => ({
-      id: p.id,
-      name: p.label,
-    }));
   return (
     <SettingsGroup
       title={t("workspaces:workspaceSettings")}
@@ -207,18 +202,26 @@ function WorkspaceSettingsCard({
           emptyValue=""
           discoveryTargetId={workspaceDiscoveryTarget(workspaceId, "default-executor")}
         />
-        <SelectField
-          label={t("workspaces:defaultAgentProfile")}
-          placeholder={t("workspaces:selectDefaultAgentProfile")}
-          value={defaultAgentProfileId}
-          isDirty={agentProfileIsDirty}
-          disabled={!canManage}
-          onChange={onAgentProfileChange}
-          options={profileOptions}
-          emptyLabel={t("workspaces:noAgentProfilesAvailable")}
-          emptyValue="empty-agent-profiles"
-          discoveryTargetId={workspaceDiscoveryTarget(workspaceId, "default-agent-profile")}
-        />
+        <SettingsTarget targetId={workspaceDiscoveryTarget(workspaceId, "default-agent-profile")}>
+          <div className="space-y-2" data-settings-dirty={agentProfileIsDirty}>
+            <Label htmlFor="workspace-default-agent-profile">
+              {t("workspaces:defaultAgentProfile")}
+            </Label>
+            <AgentProfilePicker
+              profiles={agentProfiles}
+              value={defaultAgentProfileId}
+              onValueChange={onAgentProfileChange}
+              profileFilter={(profile) => isSelectableAgentProfile(profile, dynamicRoutingEnabled)}
+              fallback={{ value: "none", label: t("workspaces:noDefault") }}
+              placeholder={t("workspaces:selectDefaultAgentProfile")}
+              emptyMessage={t("workspaces:noAgentProfilesAvailable")}
+              testId="workspace-default-agent-profile-picker"
+              triggerId="workspace-default-agent-profile"
+              disabled={!canManage}
+              triggerClassName="w-full"
+            />
+          </div>
+        </SettingsTarget>
       </div>
     </SettingsGroup>
   );

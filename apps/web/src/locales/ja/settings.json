@@ -808,6 +808,7 @@
   "utilitySearchProfiles": "agent profile を検索...",
   "utilityNoProfilesFound": "一致する agent profile が見つからない。",
   "utilityNoDefaultProfile": "default profile なし",
+  "utilityUseDefaultProfile": "デフォルトを使う",
   "utilityUnavailableProfile": "利用不可: {{name}}",
   "utilityProfileNeedsRepair": "この profile は利用不可。有効な inference profile を選択。",
   "viewAvailableSettings": "利用可能な設定を見る",

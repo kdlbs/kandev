@@ -13,6 +13,7 @@ import {
 } from "@kandev/ui/dialog";
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
+import { AgentProfilePickerField } from "@/components/settings/agent-profile-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useAppStore } from "@/components/state-provider";
@@ -103,11 +104,6 @@ function useDialogData(workspaceId: string, workflowId: string) {
   const workflows = useAppStore((state) => state.workflows.items).filter((item) => !item.hidden);
   const agentProfiles = useAppStore((state) => state.agentProfiles.items);
   const dynamicRoutingEnabled = useFeature("dynamicAgentRouting");
-  const selectableAgentProfiles = useMemo(
-    () =>
-      agentProfiles.filter((profile) => isSelectableAgentProfile(profile, dynamicRoutingEnabled)),
-    [agentProfiles, dynamicRoutingEnabled],
-  );
   const executors = useAppStore((state) => state.executors.items);
   const executorProfiles = useMemo(
     () =>
@@ -119,7 +115,8 @@ function useDialogData(workspaceId: string, workflowId: string) {
   const { steps, loading } = useWorkflowSteps(workflowId);
   return {
     workflows,
-    agentProfiles: selectableAgentProfiles,
+    agentProfiles,
+    dynamicRoutingEnabled,
     executorProfiles,
     steps,
     stepsLoading: loading,
@@ -261,18 +258,18 @@ function AutomationFields({ kind, form, setForm }: FormFieldsProps) {
         onBaseBranchChange={(baseBranch) => setForm((current) => ({ ...current, baseBranch }))}
       />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <SelectField
+        <AgentProfilePickerField
           label={t("gitlab:agentProfile")}
           description={t("gitlab:optionalOtherwiseUsesTheWorkflowStep")}
+          profiles={data.agentProfiles}
           value={form.agentProfileId || STEP_DEFAULT}
-          onChange={(value) =>
+          onValueChange={(value) =>
             setForm((current) => ({ ...current, agentProfileId: resolveProfileId(value) }))
           }
+          profileFilter={(profile) => isSelectableAgentProfile(profile, data.dynamicRoutingEnabled)}
+          fallback={{ value: STEP_DEFAULT, label: stepDefaultLabel }}
           placeholder={stepDefaultLabel}
-          items={[
-            { id: STEP_DEFAULT, label: stepDefaultLabel },
-            ...data.agentProfiles.map((item) => ({ id: item.id, label: item.label })),
-          ]}
+          testId="gitlab-watch-agent-profile"
         />
         <SelectField
           label={t("gitlab:executorProfile")}

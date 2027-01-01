@@ -17,12 +17,6 @@ test.describe("Utility Agents settings page", () => {
     prCapture,
   }) => {
     const agentId = "builtin-commit-message";
-    const { agents } = await apiClient.listAgents();
-    const profile = agents
-      .flatMap((agent) => agent.profiles ?? [])
-      .find((candidate) => candidate.id === seedData.agentProfileId);
-    if (!profile) throw new Error(`seed profile ${seedData.agentProfileId} was not found`);
-    const profileLabel = `${profile.agentDisplayName} • ${profile.name}`;
     const baselineResponse = await apiClient.rawRequest("GET", `/api/v1/utility/agents/${agentId}`);
     expect(baselineResponse.ok).toBe(true);
     const baseline = await baselineResponse.json();
@@ -80,7 +74,7 @@ test.describe("Utility Agents settings page", () => {
 
       await testPage.unroute("**/api/v1/utility/agents");
       await testPage.reload();
-      await expect(picker).toContainText(profileLabel, { timeout: 15_000 });
+      await expect(picker).toContainText("Use default", { timeout: 15_000 });
       await expect(
         row.getByText("This profile is unavailable. Select an enabled inference profile.", {
           exact: true,
@@ -115,18 +109,7 @@ test.describe("Utility Agents settings page", () => {
     }
   });
 
-  test("renders the default for an inherited built-in action", async ({
-    testPage,
-    apiClient,
-    seedData,
-  }) => {
-    const { agents } = await apiClient.listAgents();
-    const profile = agents
-      .flatMap((agent) => agent.profiles ?? [])
-      .find((candidate) => candidate.id === seedData.agentProfileId);
-    if (!profile) throw new Error(`seed profile ${seedData.agentProfileId} was not found`);
-    const profileLabel = `${profile.agentDisplayName} • ${profile.name}`;
-
+  test("renders the default for an inherited built-in action", async ({ testPage, seedData }) => {
     await testPage.route("**/api/v1/user/settings", (route) => {
       if (route.request().method() !== "GET") return route.continue();
       return route.fulfill({
@@ -174,7 +157,7 @@ test.describe("Utility Agents settings page", () => {
     const row = testPage.getByTestId("utility-action-row-builtin-commit-message");
     await expect(
       row.getByTestId("utility-profile-picker-action-builtin-commit-message"),
-    ).toContainText(profileLabel);
+    ).toContainText("Use default");
     await expect(
       row.getByText("This profile is unavailable. Select an enabled inference profile.", {
         exact: true,
@@ -362,6 +345,7 @@ test.describe("Utility Agents settings page", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     const { agents } = await apiClient.listAgents();
     const profile = agents
@@ -410,8 +394,8 @@ test.describe("Utility Agents settings page", () => {
 
     const picker = testPage.getByTestId("utility-profile-picker-default");
     const configPicker = testPage.getByTestId("utility-profile-picker-config-chat");
-    await expect(picker).toHaveClass(/border-border/);
-    await expect(configPicker).toHaveClass(/border-border/);
+    await expect(picker).toHaveClass(/control-face/);
+    await expect(configPicker).toHaveClass(/control-face/);
     await expect(
       testPage.getByTestId("config-chat-agent-card").getByText("Agent profile", { exact: true }),
     ).toBeVisible();
@@ -440,8 +424,11 @@ test.describe("Utility Agents settings page", () => {
     await picker.click();
     const listbox = testPage.getByRole("listbox");
     await expect(listbox).toBeVisible();
+    await prCapture.screenshot("agent-profile-picker-open", {
+      caption: "Agent profile choices show the profile, agent, and model in one searchable row.",
+    });
     await testPage.getByPlaceholder("Search agent profiles...").fill(profile.agentDisplayName);
-    const option = listbox.getByRole("option", { name: profileLabel, exact: true });
+    const option = listbox.getByRole("option").filter({ hasText: profileLabel });
     await expect(option).toBeVisible();
     await expect(option.getByTestId("utility-profile-agent-icon")).toBeVisible();
     await option.click();
@@ -455,12 +442,11 @@ test.describe("Utility Agents settings page", () => {
       .getByTestId("utility-profile-picker-config-chat-dropdown")
       .getByPlaceholder("Search agent profiles...")
       .fill(profile.name);
-    await expect(
-      configListbox.getByRole("option", { name: profileLabel, exact: true }),
-    ).toBeVisible();
+    await expect(configListbox.getByRole("option").filter({ hasText: profileLabel })).toBeVisible();
     await expect(
       configListbox
-        .getByRole("option", { name: profileLabel, exact: true })
+        .getByRole("option")
+        .filter({ hasText: profileLabel })
         .getByTestId("utility-profile-agent-icon"),
     ).toBeVisible();
   });
@@ -606,10 +592,9 @@ test.describe("Utility Agents settings page", () => {
     await profileSelect.click();
     const agentListbox = testPage.getByRole("listbox");
     await expect(agentListbox).toBeVisible();
-    await expect(
-      agentListbox.getByRole("option", { name: profileLabel, exact: true }),
-    ).toBeVisible();
-    await agentListbox.getByRole("option", { name: profileLabel, exact: true }).click();
+    const profileOption = agentListbox.getByRole("option").filter({ hasText: profileLabel });
+    await expect(profileOption).toBeVisible();
+    await profileOption.click();
     await expect(agentListbox).not.toBeVisible();
     await expect(profileSelect).toContainText(profileLabel);
 

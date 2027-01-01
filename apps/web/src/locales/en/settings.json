@@ -808,6 +808,7 @@
   "utilitySearchProfiles": "Search agent profiles...",
   "utilityNoProfilesFound": "No matching agent profiles found.",
   "utilityNoDefaultProfile": "No default profile",
+  "utilityUseDefaultProfile": "Use default",
   "utilityUnavailableProfile": "Unavailable: {{name}}",
   "utilityProfileNeedsRepair": "This profile is unavailable. Select an enabled inference profile.",
   "viewAvailableSettings": "View available settings",

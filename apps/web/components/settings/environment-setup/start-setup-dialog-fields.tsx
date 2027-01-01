@@ -16,12 +16,14 @@ import {
 } from "@/components/settings/settings-control";
 import { SettingsField } from "@/components/settings/settings-field";
 import { useAgentProfileOptions } from "@/components/task-create-dialog-options";
-import { AgentSelector } from "@/components/task-create-dialog-selectors";
+import { AgentProfilePicker } from "@/components/settings/agent-profile-picker";
+import { useFeature } from "@/hooks/domains/features/use-feature";
 import { executorProfileCredentialsPath } from "@/lib/settings/executor-settings-routes";
+import { isSelectableAgentProfile } from "@/lib/state/slices/settings/types";
 import type { EnvironmentSetupRun } from "@/lib/api/domains/environment-setup-api";
 import type { Repository } from "@/lib/types/http";
 import type { buildEnvironmentSetupAgentOptions } from "./environment-setup-options";
-import { SETUP_SELECT_TRIGGER_CLASS, SetupMultiSelect } from "./setup-multi-select";
+import { SetupMultiSelect } from "./setup-multi-select";
 import type { AgentCredentialState } from "./use-agent-credential-states";
 
 type WorkspaceOption = { id: string; name: string };
@@ -148,10 +150,9 @@ export function WorkspaceSelectField({
 type SelectorOption = ReturnType<typeof useAgentProfileOptions>[number];
 
 /** The shared agent options, naming the workflows that use each agent. */
-export function useSetupAgentOptions(options: AgentOptions): SelectorOption[] {
+export function useSetupAgentOptions(options: AgentOptions) {
   const { t } = useTranslation();
-  const selectorOptions = useAgentProfileOptions(options);
-  return selectorOptions.map((option) => {
+  const selectorOptions = useAgentProfileOptions(options).map((option) => {
     const workflows = options.find(({ id }) => id === option.value)?.workflowNames ?? [];
     return {
       ...option,
@@ -161,17 +162,20 @@ export function useSetupAgentOptions(options: AgentOptions): SelectorOption[] {
           : t("executors:environmentSetupOtherAgents"),
     };
   });
+  return { profiles: options, selectorOptions };
 }
 
 export function SetupAgentField({
-  options,
+  profiles,
+  disabled,
   value,
   onChange,
   credentialState,
   profileId,
   onRetryCredentials,
 }: {
-  options: SelectorOption[];
+  profiles: AgentOptions;
+  disabled: boolean;
   value: string;
   onChange: (value: string) => void;
   credentialState: AgentCredentialState | undefined;
@@ -179,21 +183,27 @@ export function SetupAgentField({
   onRetryCredentials: () => void;
 }) {
   const { t } = useTranslation();
-  const selected = options.find((option) => option.value === value);
+  const dynamicRoutingEnabled = useFeature("dynamicAgentRouting");
+  const selected = profiles.find((option) => option.id === value);
   return (
     <SettingsField
       label={t("executors:environmentSetupSetupAgent")}
       labelProps={{ htmlFor: "environment-setup-agent" }}
     >
-      <AgentSelector
-        options={options}
+      <AgentProfilePicker
+        profiles={profiles}
         value={value}
         onValueChange={(next) => next && onChange(next)}
-        disabled={options.length === 0}
+        disabled={disabled}
+        profileFilter={(profile) => isSelectableAgentProfile(profile, dynamicRoutingEnabled)}
+        group={(profile) =>
+          profile.workflowNames.length > 0
+            ? t("executors:environmentSetupUsedInWorkflows")
+            : t("executors:environmentSetupOtherAgents")
+        }
         placeholder={t("executors:environmentSetupSelectAgent")}
-        triggerClassName={SETUP_SELECT_TRIGGER_CLASS}
+        triggerClassName="w-full"
         triggerId="environment-setup-agent"
-        popoverPortal
         testId="environment-setup-agent-select"
       />
       {selected && (

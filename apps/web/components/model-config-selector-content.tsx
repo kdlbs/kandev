@@ -194,7 +194,7 @@ function ModelFilterInput({
   return (
     <CommandInput
       placeholder={t("agents:filterModels")}
-      className="h-8"
+      className="h-7"
       value={value}
       onValueChange={onValueChange}
     />

@@ -809,6 +809,7 @@
   "utilitySearchProfiles": "搜尋代理程式設定檔…",
   "utilityNoProfilesFound": "沒有匹配的代理程式設定檔。",
   "utilityNoDefaultProfile": "無預設代理程式設定檔",
+  "utilityUseDefaultProfile": "使用預設",
   "utilityUnavailableProfile": "不可用：{{name}}",
   "utilityProfileNeedsRepair": "此設定不可用。請選擇啓用的推理設定。",
   "viewAvailableSettings": "查看可用設定",

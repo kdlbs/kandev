@@ -787,6 +787,7 @@
   "utilitySearchProfiles": "Pesquisar perfis de agente...",
   "utilityNoProfilesFound": "Não foram encontrados perfis de agente correspondentes.",
   "utilityNoDefaultProfile": "Sem perfil predefinido",
+  "utilityUseDefaultProfile": "Usar a pré-definição",
   "utilityUnavailableProfile": "Indisponível: {{name}}",
   "utilityProfileNeedsRepair": "Este perfil está indisponível. Selecione um perfil de inferência ativo.",
   "viewAvailableSettings": "Ver as definições disponíveis",

@@ -3,6 +3,7 @@
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { SettingsFieldLabel } from "@/components/settings/settings-typography";
+import { AgentProfilePicker } from "@/components/settings/agent-profile-picker";
 import { settingsControlClassName } from "@/components/settings/settings-control";
 import { useAppStore } from "@/components/state-provider";
 import { useSettingsData } from "@/hooks/domains/settings/use-settings-data";
@@ -18,7 +19,7 @@ import {
 } from "./automation-credential-error";
 import { WorkflowSelectorRow } from "@/components/workflow-selector-row";
 import { WorkspaceRepoChips } from "@/components/task-create-dialog-workspace-repo-chips";
-import { AgentSelector, ExecutorProfileSelector } from "@/components/task-create-dialog-selectors";
+import { ExecutorProfileSelector } from "@/components/task-create-dialog-selectors";
 import {
   useAgentProfileOptions,
   useExecutorProfileOptions,
@@ -423,15 +424,25 @@ function AgentCredentialProfile({
   onValueChange: (id: string) => void;
 }) {
   const { t } = useTranslation();
+  const profiles = useAppStore((state) => state.agentProfiles.items);
+  const availableProfileIds = useMemo(
+    () => new Set(options.map((option) => option.value)),
+    [options],
+  );
   return (
     <div className="space-y-1.5" data-settings-dirty={dirty} data-credential-field="agentProfileId">
       <SettingsFieldLabel>{t("automations:agentProfileLabel")}</SettingsFieldLabel>
-      <AgentSelector
-        options={options}
+      <AgentProfilePicker
+        profiles={profiles}
         value={profileId}
         onValueChange={onValueChange}
         disabled={false}
         placeholder={t("automations:agentProfilePlaceholder")}
+        profileFilter={(profile) => availableProfileIds.has(profile.id)}
+        searchPlaceholder={t("task:searchAgents")}
+        emptyMessage={t("task:noAgentFound")}
+        iconTestId="shared-agent-logo"
+        testId="agent-profile-selector"
         triggerClassName={settingsControlClassName()}
         ariaDescribedBy={
           credentials.credentialError?.target === "agentProfileId"
