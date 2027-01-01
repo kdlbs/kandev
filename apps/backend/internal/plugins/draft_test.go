@@ -157,14 +157,14 @@ func TestDraftTasksRecipeStarterAndCheck(t *testing.T) {
 		RequestID: "create-bad", Title: "Bad", Recipe: "calendar",
 	})
 	require.ErrorIs(t, err, ErrDraftValidation)
-	require.Contains(t, err.Error(), "recipe must be status, tasks, board, todo, notes or summary")
+	require.Contains(t, err.Error(), "recipe must be status, tasks, board, todo, notes, summary or standup")
 }
 
 func TestDraftCreateSupportsCardStarters(t *testing.T) {
 	store := NewDraftStore(t.TempDir(), &fakeDraftChecker{})
 	author := testDraftAuthor("user-a", false, "ws-1")
 	for i, recipe := range []string{
-		draftRecipeStatus, draftRecipeTasks, draftRecipeBoard, draftRecipeTodo, draftRecipeNotes, draftRecipeSummary,
+		draftRecipeStatus, draftRecipeTasks, draftRecipeBoard, draftRecipeTodo, draftRecipeNotes, draftRecipeSummary, draftRecipeStandup,
 	} {
 		created, err := store.CreateDraft(context.Background(), author, DraftCreateRequest{
 			RequestID: "create-starter-" + strconv.Itoa(i), Title: recipe, Recipe: recipe,

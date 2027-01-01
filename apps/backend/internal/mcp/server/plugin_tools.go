@@ -50,7 +50,7 @@ func (s *Server) registerPluginDraftTools() {
 			mcp.WithOpenWorldHintAnnotation(false),
 			mcp.WithString(pluginRequestIDArg, mcp.Required(), mcp.Description("Unique request id for safe retries.")),
 			mcp.WithString(pluginTitleArg, mcp.Required(), mcp.Description("Short Home card title.")),
-			mcp.WithString(pluginRecipeArg, mcp.Required(), mcp.Description("Starter name: status, tasks, board, todo, notes or summary.")),
+			mcp.WithString(pluginRecipeArg, mcp.Required(), mcp.Description("Starter name: status, tasks, board, todo, notes, summary or standup.")),
 			mcp.WithString(pluginSourceArg, mcp.Description("Optional complete view.tsx source to use instead of the selected starter.")),
 			mcp.WithBoolean("draftOnly", mcp.Description("Optional; save a draft without checking or applying it.")),
 		),

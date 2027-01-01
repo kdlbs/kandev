@@ -594,6 +594,14 @@ func TestRecipeStartersMatchCardKitBehaviors(t *testing.T) {
 			want: []string{"useSaved(", "saved.error"},
 			omit: []string{"saved.saving", "Saving…"},
 		},
+		{
+			name: "standup", src: string(recipeRegistry[draftRecipeStandup].starter),
+			want: []string{
+				`useSaved("standup.whatDid", "")`, `useSaved("standup.whatIsNext", "")`,
+				"What I did", "What is next", "In review", `toLowerCase().includes("review")`,
+				"renderWhenEmpty", "No tasks in review",
+			},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -621,7 +629,7 @@ func TestRecipeCheckRealCompiler(t *testing.T) {
 	checker := NewRecipeChecker(manager)
 	wantAbilities := map[string]string{
 		"valid": "", "tasks starter": "tasks", "board starter": "tasks tasks.write",
-		"to-do starter": "", "notes starter": "", "summary starter": "tasks",
+		"to-do starter": "", "notes starter": "", "summary starter": "tasks", "standup starter": "tasks",
 		"combined frames": "tasks", "all building blocks": "tasks tasks.write",
 	}
 	for _, tc := range realRecipeCases(t) {
@@ -731,6 +739,7 @@ func realRecipeCases(t *testing.T) []realRecipeCase {
 		{"to-do starter", "todo", string(recipeRegistry[draftRecipeTodo].starter), true, "", "", false},
 		{"notes starter", "notes", string(recipeRegistry[draftRecipeNotes].starter), true, "", "", false},
 		{"summary starter", "summary", string(recipeRegistry[draftRecipeSummary].starter), true, "", "", false},
+		{"standup starter", "standup", string(recipeRegistry[draftRecipeStandup].starter), true, "", "", false},
 		{"all building blocks", "todo", allBuildingBlocks, true, "", "", false},
 		{"tasks row className", "board", boardWithClassName, false, "type", "TS", true},
 		{"combined frames", "tasks", combinedFrames, true, "", "", false},

@@ -1,0 +1,67 @@
+import { useTranslation } from "react-i18next";
+import { Button } from "@kandev/ui/button";
+import { useAppStore } from "@/components/state-provider";
+import { isQuickChatSetupSessionId } from "@/lib/state/slices/ui/quick-chat-session";
+import { useChatCard } from "@/lib/plugins/chat-card-read-model";
+
+const EXAMPLES = [
+  "settings:workspaceHomeExampleTodo",
+  "settings:workspaceHomeExampleBoard",
+  "settings:workspaceHomeExampleStandup",
+] as const;
+
+export function QuickChatHomeExamples({
+  workspaceId,
+  message,
+  hasAvailableAgent,
+  onSelect,
+}: {
+  workspaceId: string;
+  message: string;
+  hasAvailableAgent: boolean;
+  onSelect: (message: string) => void;
+}) {
+  const { t } = useTranslation();
+  const snapshot = useChatCard();
+  const sessions = useAppStore((state) => state.quickChat?.sessions ?? []);
+  const cards = (snapshot.cards ?? (snapshot.phase === "empty" ? [] : [snapshot])).filter(
+    (card) => card.phase !== "empty",
+  );
+  const ownsCards = snapshot.workspaceId === null || snapshot.workspaceId === workspaceId;
+  const hasRecentChat = sessions.some(
+    (session) =>
+      session.workspaceId === workspaceId &&
+      (session.kind ?? "chat") === "chat" &&
+      Boolean(session.taskId) &&
+      !isQuickChatSetupSessionId(session.sessionId),
+  );
+
+  if (!hasAvailableAgent || message.trim() || hasRecentChat || (ownsCards && cards.length > 0)) {
+    return null;
+  }
+
+  return (
+    <div
+      role="group"
+      aria-label={t("settings:workspaceHomeExamples")}
+      data-testid="workspace-home-examples"
+      className="mt-1 flex flex-wrap items-center justify-center gap-x-1 md:flex-nowrap"
+    >
+      {EXAMPLES.map((key) => {
+        const prompt = t(key);
+        return (
+          <Button
+            key={key}
+            type="button"
+            variant="outline"
+            size="sm"
+            className="rounded-full px-3 text-muted-foreground hover:text-foreground [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-h-11"
+            onClick={() => onSelect(prompt)}
+          >
+            {prompt}
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
