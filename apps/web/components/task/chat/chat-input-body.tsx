@@ -75,6 +75,7 @@ export type ChatInputEditorAreaProps = ComposerSendNowProps & {
   toolbarVariant?: ChatInputToolbarVariant;
   hideAgentControls?: boolean;
   hidePlanMode?: boolean;
+  isStarting?: boolean;
   isAgentBusy: boolean;
   onEscape?: (event: React.KeyboardEvent<HTMLElement>) => void;
   canCancelAgent?: boolean;
@@ -368,6 +369,7 @@ export function ChatInputEditorArea(p: ChatInputEditorAreaProps) {
         taskId={taskId}
         taskTitle={taskTitle}
         taskDescription={taskDescription}
+        isStarting={p.isStarting}
         isAgentBusy={isAgentBusy}
         canCancelAgent={p.canCancelAgent}
         hasContent={hasContent}

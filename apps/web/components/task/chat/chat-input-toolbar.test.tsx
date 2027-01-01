@@ -56,11 +56,20 @@ vi.mock("@/components/keyboard-shortcut-tooltip", () => ({
 }));
 
 vi.mock("@/components/task/model-selector", () => ({
-  ModelSelector: ({ triggerClassName }: { triggerClassName?: string }) => (
-    <button type="button" data-testid="mock-model-selector" className={triggerClassName}>
-      model
-    </button>
-  ),
+  ModelSelector: ({
+    triggerClassName,
+    renderPhoneControls,
+  }: {
+    triggerClassName?: string;
+    renderPhoneControls?: (model: React.ReactNode) => React.ReactNode;
+  }) => {
+    const model = (
+      <button type="button" data-testid="mock-model-selector" className={triggerClassName}>
+        model
+      </button>
+    );
+    return renderPhoneControls ? renderPhoneControls(model) : model;
+  },
 }));
 
 vi.mock("@/components/task/mode-selector", () => ({

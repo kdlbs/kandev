@@ -212,13 +212,14 @@ test.describe("Mobile complex selector activation", () => {
   }) => {
     await testPage.setViewportSize({ width: 390, height: 844 });
     await seedAndOpenChat(testPage, apiClient, seedData, "Mobile selector inventory session");
-    const model = testPage
-      .getByTestId("mobile-chat-toolbar-left-actions")
-      .getByTestId("model-config-trigger");
+    const toolbar = testPage.getByTestId("mobile-chat-toolbar-left-actions");
+    await expect(toolbar.getByTestId("session-mode-selector")).toHaveCount(0);
+    const model = toolbar.getByTestId("model-config-trigger");
     await model.tap();
 
-    const mode = testPage.getByTestId("session-mode-selector");
-    const planOption = testPage.getByTestId("session-mode-option-plan-mock");
+    const sheet = testPage.getByTestId("model-config-sheet-scroll");
+    const mode = sheet.getByTestId("session-mode-selector");
+    const planOption = sheet.getByTestId("session-mode-option-plan-mock");
     await expect(mode).toBeVisible();
     await mode.tap();
     await expect(planOption).toBeVisible();

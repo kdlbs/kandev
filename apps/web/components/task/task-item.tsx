@@ -299,7 +299,6 @@ function TaskItemStatusIcon({ isMobile, ...props }: TaskItemStatusIconProps) {
       hasPendingClarification={isMobile ? false : props.hasPendingClarification}
       hasPendingPermission={isMobile ? false : props.hasPendingPermission}
       suppressGenericPendingInput={isMobile}
-      greenRunning={isMobile}
       isPendingRemoval={props.isPendingRemoval}
       interrupted={props.interrupted}
       isOnLastWorkflowStep={props.isOnLastWorkflowStep}
