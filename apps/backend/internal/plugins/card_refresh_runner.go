@@ -90,6 +90,9 @@ func (r *CardRefreshRunner) RunDue(ctx context.Context, now time.Time) {
 		if current, exists := active[chat]; exists && current.id != candidate.id {
 			continue
 		}
+		if err := r.store.requireSolo(ctx); err != nil {
+			continue
+		}
 		author, busy, err := r.deps.Check(ctx, candidate.schedule.TaskID, candidate.schedule.SessionID)
 		if err != nil {
 			if errors.Is(err, ErrCardRefreshHomeHidden) {

@@ -265,6 +265,21 @@ func TestCardRefreshRunDueDistinguishesTransientAndGoneChecks(t *testing.T) {
 	require.Equal(t, cardRefreshPauseChatGone, schedule.PauseReason)
 }
 
+func TestCardRefreshRunDueSkipsWhenInstallIsNoLongerSolo(t *testing.T) {
+	store, author, id, start := setupDueCardRefresh(t)
+	before := readCardRefreshFile(t, store, author).Cards[id]
+	store.solo = soloResult(false, true)
+	deps := newCardRefreshRunnerTestDeps(author)
+	runner := NewCardRefreshRunner(store, deps)
+
+	runner.RunDue(context.Background(), start.Add(31*time.Minute))
+	runner.waitSends()
+	_, sends := deps.counts()
+	require.Zero(t, sends, "shared installs must not deliver private card updates")
+	require.Equal(t, before, readCardRefreshFile(t, store, author).Cards[id],
+		"skipping after a second person joins must leave the schedule unchanged")
+}
+
 func TestCardRefreshRunDueKeepsScheduleAcrossRemoveAndUndo(t *testing.T) {
 	store, author, id, start := setupDueCardRefresh(t)
 	state, err := store.State(author)
