@@ -24,6 +24,7 @@ Stop rendering the running icon and text under phone task titles. The green lead
 ## In scope
 
 - `TaskItemMobileContext` rendering for the `running` tone.
+- Accessible name for the phone task row workflow icon when its session is idle.
 
 ## Out of scope
 
@@ -47,6 +48,8 @@ Reviewed the approved local UI-03 panel: a running row keeps the workflow step a
     "apps/web/components/task/task-item-content.tsx",
     "apps/web/components/task/task-item.tsx",
     "apps/web/components/task/task-item-mobile-context.test.tsx",
+    "apps/web/components/task/task-state-icon.tsx",
+    "apps/web/components/task/task-state-icon.test.ts",
     "apps/web/e2e/tests/task/mobile-task-status-summary.spec.ts"
   ],
   "scenarios": [
@@ -59,6 +62,16 @@ Reviewed the approved local UI-03 panel: a running row keeps the workflow step a
       "expected": "no running text or separator; leading spinner green and named; no fallback to Idle; Question still shown",
       "check": "vitest task-item-mobile-context.test.tsx and mobile-chrome phone List fixture and visual check against ui-03",
       "surfaces": ["phone/list"]
+    },
+    {
+      "id": "idle-in-progress-accessible-name",
+      "ac": ["AC-UI-MOBILE-TASK-CHROME-002.6"],
+      "owner": "02-running-rows",
+      "setup": "phone task row with workflow state IN_PROGRESS and session state IDLE",
+      "action": "resolve the task-state icon accessible label",
+      "expected": "the icon is announced as In progress instead of Not started, while the separate session label remains Idle",
+      "check": "vitest task-state-icon.test.ts and adjacent task row status tests",
+      "surfaces": []
     }
   ]
 }
@@ -79,6 +92,8 @@ pnpm --dir apps install --frozen-lockfile
 - `apps/web/components/task/task-item-content.tsx`
 - `apps/web/components/task/task-item.tsx`
 - `apps/web/components/task/task-item-mobile-context.test.tsx`
+- `apps/web/components/task/task-state-icon.tsx`
+- `apps/web/components/task/task-state-icon.test.ts`
 - `apps/web/e2e/tests/task/mobile-task-status-summary.spec.ts`
 
 ## Dependencies
@@ -153,6 +168,48 @@ None.
         "visual": "Inspected capture: no clipping or obstruction; matches the approved mock where one exists."
       }
     }
+  },
+  {
+    "id": "running-row",
+    "attempt": 3,
+    "revision": "80c43206a5a89bea7439dc6c2c409231d2d9f5f8",
+    "digest": "4b653964ee87821d51f4f0f2619e2411b3d35a9a3ee245d38d63e43bf947e648",
+    "observed": "The phone row remains visually unchanged with one workflow-step line and no running activity line; the focused 40-file suite passed all 296 tests, including task-row status cases.",
+    "evidence": [
+      "docs/plans/mobile-new-task-writing/evidence/qa-results.json",
+      "apps/web/.pr-assets/qa6571/running-row-phone-list.png",
+      "/home/worker/.kandev/tasks/the-new-task-dialog_aynm980a/.kandev-artifacts/runs/delivery-6571/idle-in-progress-accessible-name.json"
+    ],
+    "sha256": {
+      "docs/plans/mobile-new-task-writing/evidence/qa-results.json": "c16bb00be25a6dbe0ae9c868a9f9aa8ab07db14aeb25256d69036be4985f015b",
+      "apps/web/.pr-assets/qa6571/running-row-phone-list.png": "2c532209f05991ba54cfb4c057a5133f95b792638d177e95a07b0f6fb0ff934b",
+      "/home/worker/.kandev/tasks/the-new-task-dialog_aynm980a/.kandev-artifacts/runs/delivery-6571/idle-in-progress-accessible-name.json": "34f28e4683a7cc8d9a427155c0d816f0d4fdcd13e704d5180111c5a15036b63b"
+    },
+    "verdict": "pass",
+    "resolution": "The work order now also covers the idle in-progress icon label; reran the adjacent task and status tests with the expanded inputs.",
+    "review": {
+      "phone/list": {
+        "capture": "apps/web/.pr-assets/qa6571/running-row-phone-list.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A running task keeps its workflow step in the row, while the leading spinner carries the running state.",
+        "visual_verdict": "pass",
+        "visual": "The existing capture confirms the green leading spinner and single workflow-context line; the accessible-name fix does not change visible UI."
+      }
+    }
+  },
+  {
+    "id": "idle-in-progress-accessible-name",
+    "attempt": 1,
+    "revision": "80c43206a5a89bea7439dc6c2c409231d2d9f5f8",
+    "digest": "4b653964ee87821d51f4f0f2619e2411b3d35a9a3ee245d38d63e43bf947e648",
+    "observed": "Before the fix, the task-state icon helper returned common:taskStateNotStarted for an IN_PROGRESS task with an IDLE session. After the fix, the accessible label is common:taskStateInProgress and the separate session label remains Idle. The 40-file focused suite passed all 296 tests.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/the-new-task-dialog_aynm980a/.kandev-artifacts/runs/delivery-6571/idle-in-progress-accessible-name.json"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/the-new-task-dialog_aynm980a/.kandev-artifacts/runs/delivery-6571/idle-in-progress-accessible-name.json": "34f28e4683a7cc8d9a427155c0d816f0d4fdcd13e704d5180111c5a15036b63b"
+    },
+    "verdict": "pass"
   }
 ]
 ```
