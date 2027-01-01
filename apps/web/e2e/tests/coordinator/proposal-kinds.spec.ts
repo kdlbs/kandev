@@ -128,7 +128,10 @@ test.describe("Coordinator proposal kinds", () => {
       await row.getByRole("textbox").fill(note);
       await row.getByRole("button", { name: "Send", exact: true }).click();
 
-      await expect(testPage.getByText(/^Sent to /)).toBeVisible();
+      const sentToast = testPage
+        .getByTestId("toast-message")
+        .getByText(`Sent to ${task.identifier ?? task.id}`, { exact: true });
+      await expect(sentToast).toBeVisible();
       await expect(row.getByRole("textbox")).toBeHidden();
       await expect
         .poll(

@@ -15,6 +15,17 @@ describe("Integrated control route admission", () => {
       ).toEqual({ kind: "integratedControl" });
     },
   );
+  it("admits the Kanban overview independently of the Integrated control flag", () => {
+    expect(resolveSpaRoute("/control/workspace-overview", new URLSearchParams()).kind).toBe(
+      "integratedControl",
+    );
+    expect(
+      resolveSpaRoute("/control/workspace-overview", new URLSearchParams(), {
+        integratedControlEnabled: false,
+        coordinatorEnabled: false,
+      }),
+    ).toEqual({ kind: "integratedControl" });
+  });
   it.each(["/controls", "/tasks", "/workspaces/ws/coordinator"])(
     "retains ordinary route ownership for %s",
     (path) => {

@@ -77,6 +77,7 @@ fn main() {
             let download_tracker_for_handler = download_tracker.clone();
             let window = WebviewWindowBuilder::from_config(app, &window_config)?
                 .devtools(true)
+                .on_navigation(|url| url.scheme() != "file")
                 .on_download(move |_webview, event| {
                     downloads::handle_download_event(
                         &download_app,

@@ -29,7 +29,7 @@ describe("registerRemoteRepositoryAction", () => {
   });
 
   it("posts the locator to the workspace remote repository endpoint", async () => {
-    const repository = await registerRemoteRepositoryAction("ws-1", {
+    const result = await registerRemoteRepositoryAction("ws-1", {
       remote_url: "https://github.com/acme/api",
       default_branch: "main",
     });
@@ -43,6 +43,30 @@ describe("registerRemoteRepositoryAction", () => {
       remote_url: "https://github.com/acme/api",
       default_branch: "main",
     });
-    expect(repository.id).toBe("repo-1");
+    expect(result).toMatchObject({ ok: true, repository: { id: "repo-1" } });
+  });
+
+  it("returns the stable repository selection error code without throwing across the action boundary", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              error: "The selected repository could not be verified.",
+              error_code: "repository_selection_insecure_http",
+            }),
+            { status: 400, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    );
+
+    const result = await registerRemoteRepositoryAction("ws-1", {
+      remote_url: "http://forge.internal:3000/team/widgets",
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      errorCode: "repository_selection_insecure_http",
+    });
   });
 });

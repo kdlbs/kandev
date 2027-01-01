@@ -10,6 +10,10 @@ const githubActionsAppID int64 = 15368
 type selectedPRChecks struct {
 	Checks             []CheckRun
 	ActiveWorkflowRuns bool
+	// FailureRecords counts failing records in the unselected provider
+	// checks. Superseded failures stay in the count so a rollup failure can
+	// be recognized as older evidence than this selection.
+	FailureRecords int
 }
 
 type workflowSuiteSelection struct {
@@ -25,6 +29,7 @@ func selectCurrentPRChecks(pr *PR, checks []CheckRun, runs []WorkflowRun) select
 	return selectedPRChecks{
 		Checks:             reduceSelectedChecks(checksForReduction),
 		ActiveWorkflowRuns: workflowSelection.hasActiveWorkflows,
+		FailureRecords:     countCheckDisplayFailureRecords(checks),
 	}
 }
 

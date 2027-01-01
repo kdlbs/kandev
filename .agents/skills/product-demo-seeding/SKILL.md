@@ -1,6 +1,6 @@
 ---
 name: product-demo-seeding
-description: Seed coherent, disposable Kandev demo scenarios for screenshots, product films, landing-page media, and reproducible UI captures. Use when media needs believable tasks, workflows, agents, executors, integrations, plans, sessions, diffs, reviews, or native-mobile states; invoke before product-video-capture and never use a developer's main instance or data.
+description: Seed isolated demo tasks, sessions and reviews before product-video-capture. Never use live data.
 ---
 
 # Product Demo Seeding

@@ -1,3 +1,4 @@
+import { switchMobileTaskView, openMobileTaskViews } from "../../helpers/mobile-task-views";
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -111,6 +112,9 @@ test.describe("Mobile GitLab parity", () => {
     // @covers AC-UI-MOBILE-CONFIRMATION-001.8
     await expect(gitlab.mobileSidebar).toHaveAttribute("data-vaul-drawer-direction", "bottom");
     await waitForFiniteAnimations(gitlab.mobileSidebar);
+    await expect(
+      testPage.getByTestId("toast-message").getByText("Kandev update available", { exact: true }),
+    ).toBeHidden();
     const originalHeight = (await gitlab.mobileSidebar.boundingBox())!.height;
     const sheetId = await gitlab.mobileSidebar.getAttribute("id");
     const trigger = gitlab.mobileSidebar.getByTestId("gitlab-saved-delete-mobile-gitlab-saved");
@@ -127,7 +131,6 @@ test.describe("Mobile GitLab parity", () => {
       confirmation,
     );
     expect(compactBounds.height).toBeLessThan(originalHeight);
-    await expect(testPage.getByText("Kandev update available", { exact: true })).toBeHidden();
     await testPage.screenshot({
       path: testInfo.outputPath("compact-saved-query-confirmation.png"),
     });
@@ -263,10 +266,14 @@ test.describe("Mobile GitLab parity", () => {
       caption: "Mobile GitLab merge request review with touch-sized task controls",
     });
     await panel.getByRole("button", { name: "Approve", exact: true }).tap();
-    await expect(testPage.getByText("Merge request approved", { exact: true })).toBeVisible();
+    await expect(
+      testPage.getByTestId("toast-message").getByText("Merge request approved", { exact: true }),
+    ).toBeVisible();
     await panel.getByRole("button", { name: "Subscribe to GitLab notifications" }).tap();
     await expect(
-      testPage.getByText("Subscribed to GitLab notifications", { exact: true }),
+      testPage
+        .getByTestId("toast-message")
+        .getByText("Subscribed to GitLab notifications", { exact: true }),
     ).toBeVisible();
     await assertNoDocumentHorizontalOverflow(testPage, "GitLab mobile review");
 
@@ -274,9 +281,10 @@ test.describe("Mobile GitLab parity", () => {
     await expect(testPage.getByTestId("mr-topbar-button")).toHaveCount(0);
     await expect(testPage.getByTestId("mobile-mr-review-panel")).toHaveCount(0);
     await expect(testPage.getByTestId("session-chat")).toBeVisible();
-    await expect(testPage.getByRole("button", { name: "Chat", exact: true })).toHaveClass(
-      /text-primary/,
-    );
+    await expect(
+      (await openMobileTaskViews(testPage)).getByRole("button", { name: "Chat", exact: true }),
+    ).toHaveAttribute("aria-current", "true");
+    await testPage.keyboard.press("Escape");
     await expect
       .poll(() =>
         testPage.evaluate(
@@ -311,22 +319,28 @@ test.describe("Mobile GitLab parity", () => {
     await expectTouchTarget(taskActions, "task actions button");
     await taskActions.click();
 
-    const linkTrigger = testPage.getByRole("menuitem", { name: "Link", exact: true });
+    const linkTrigger = testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Link", exact: true });
     await expect(linkTrigger).toBeVisible();
     await linkTrigger.click();
 
-    const gitLabItem = testPage.getByRole("menuitem", { name: "GitLab Merge Request" });
+    const gitLabItem = testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "GitLab Merge Request" });
     await expect(gitLabItem).toBeVisible();
     await expect(gitLabItem).toHaveCSS("min-height", "48px");
     await expectTouchTarget(gitLabItem, "GitLab merge request link action");
-    const nestedMenu = gitLabItem.locator("xpath=ancestor::*[@role='menu'][1]");
-    await nestedMenu.evaluate((element) =>
-      Promise.all(
-        element
-          .getAnimations({ subtree: true })
-          .map((animation) => animation.finished.catch(() => undefined)),
-      ),
-    );
+    const nestedMenu = testPage.getByTestId("sidebar-task-action-panel");
+    await testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .evaluate((element) =>
+        Promise.all(
+          element
+            .getAnimations({ subtree: true })
+            .map((animation) => animation.finished.catch(() => undefined)),
+        ),
+      );
     const menuBox = await nestedMenu.boundingBox();
     const viewport = testPage.viewportSize();
     if (!menuBox || !viewport) throw new Error("mobile GitLab link menu has no layout box");
@@ -338,6 +352,14 @@ test.describe("Mobile GitLab parity", () => {
     expect(menuBox.y).toBeGreaterThanOrEqual(0);
     expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(viewport.height);
     expect(viewport.height - (menuBox.y + menuBox.height)).toBeGreaterThanOrEqual(8);
+    const scrollBody = testPage.getByTestId("sidebar-task-action-scroll");
+    const [scrollBox, rowBox] = await Promise.all([
+      scrollBody.boundingBox(),
+      gitLabItem.boundingBox(),
+    ]);
+    if (!scrollBox || !rowBox) throw new Error("mobile GitLab choice has no layout box");
+    expect(rowBox.x).toBeGreaterThanOrEqual(scrollBox.x);
+    expect(rowBox.x + rowBox.width).toBeLessThanOrEqual(scrollBox.x + scrollBox.width);
     await assertNoDocumentHorizontalOverflow(testPage, "mobile GitLab task link menu");
 
     await gitLabItem.click();
@@ -406,7 +428,9 @@ test.describe("Mobile GitLab parity", () => {
     await expectTouchTarget(pause, "pause watch button");
     await expectTouchTarget(check, "check watch button");
     await check.tap();
-    await expect(testPage.getByText(/Found 1 matching merge request/)).toBeVisible();
+    await expect(
+      testPage.getByTestId("toast-message").filter({ hasText: /Found 1 matching merge request/ }),
+    ).toBeVisible();
     const taskTitle = `[${GITLAB_PROJECT}!112] Mobile watch dispatch MR`;
     const kanban = new KanbanPage(testPage);
     await kanban.goto();
@@ -416,7 +440,7 @@ test.describe("Mobile GitLab parity", () => {
     await settings.goto(seedData.workspaceId);
     await check.tap();
     await expect(
-      testPage.getByText("No new merge requests matched", { exact: true }),
+      testPage.getByTestId("toast-message").filter({ hasText: "No new merge requests matched" }),
     ).toBeVisible();
     await kanban.goto();
     await expect(kanban.taskCardByTitle(taskTitle)).toHaveCount(1);
@@ -477,10 +501,7 @@ test.describe("Mobile GitLab parity", () => {
     ).toBeVisible({
       timeout: 45_000,
     });
-    await testPage
-      .getByRole("navigation")
-      .getByRole("button", { name: /Changes$/ })
-      .tap();
+    await switchMobileTaskView(testPage, /Changes$/);
     const changes = testPage.getByTestId("mobile-changes-panel");
     const createMR = changes.getByTestId("commits-repo-create-pr");
     await expect(createMR).toBeVisible();

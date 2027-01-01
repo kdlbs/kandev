@@ -9,12 +9,30 @@ requirements:
 
 # Tool Payload Retention System Design
 
+> **Superseded presentation, controls, and mutation API:** The History
+> compaction card, separate save contributor, shared scheduler surface, and
+> legacy mutation API below are superseded after policy adoption by
+> [Database cleanup](../requirements/database-cleanup.md) and its
+> [design](database-cleanup.md). Before adoption the routes below remain
+> authoritative; after adoption both legacy GETs remain sanitized compatibility
+> reads and every legacy mutation route returns HTTP 409 with code
+> `cleanup_policy_adopted` without dispatch. Use `/api/v1/system/database/cleanup`
+> for post-adoption contracts. The reducer, ownership, eligibility, preparation,
+> replay safety, and backup rules in this design remain owner behavior.
+
+## Unified scope amendment
+
+The [unified history-compaction design](history-compaction.md) expands this service to old tool details and historical diff content.
+It owns the combined policy scope, backup coverage, and cross-store cleanup sequencing.
+The tool-specific reducer, activity checks, preparation machinery, and replay guards below remain dependencies.
+There is one policy and operation, not a separate historical-diff control.
+
 ## Presentation allocation
 
 The [settings storage tabs design](../../system-page/system-design/system-data-storage-pages.md)
 defines the shipped page allocation. Office retention lives at Storage > Office retention.
-Message compaction remains in Data & Logs > Database.
-Policy, API, and persistence contracts remain unchanged.
+History compaction remains in Data & Logs > Database.
+The unified-scope amendment updates policy coverage. The old page allocation and controls were later replaced by Database cleanup.
 
 ## Purpose and boundaries
 
@@ -68,7 +86,7 @@ and options.
 
 ## Policy and persistence
 
-Use a dedicated settings key `tool_payload_retention`, version 1:
+Use the existing settings key `tool_payload_retention`; the unified-scope amendment versions the original record:
 `enabled=false`, `age={value:3,unit:"months"}`, and a monotonic `revision`.
 The units are `weeks` and `months`. Reject invalid ranges and unknown fields.
 Never derive enablement from Office or filesystem maintenance settings.
@@ -142,6 +160,12 @@ Skip no-op transformations and rows whose marker makes the result larger.
 Analysis and cleanup use this exact reducer and serialization behavior.
 
 ## Analysis and API contracts
+
+These legacy routes apply only before cleanup policy adoption. After adoption,
+the GET route remains a sanitized compatibility projection, while PUT and POST
+mutation routes return HTTP 409 with code `cleanup_policy_adopted` before
+parsing or dispatch. Direct readers and new clients use the
+[Database cleanup API](database-cleanup.md#storage-and-cleanup-estimates).
 
 Admin routes below `/api/v1/system/database/tool-payload-retention`:
 
@@ -340,9 +364,9 @@ handling, job status, backup list, and `useIsAdmin` conventions.
 Saving an enablement draft requires an explicit inline backup choice. A save
 with pending backup means 'Preparing', not 'Enabled'. Disable is always available.
 
-The card is titled Messages compaction. Control order: description, compact age
+The card is titled History compaction. Control order: description, compact age
 controls and Analyze savings, estimate, Automatic compaction switch, backup
-review, then last/next run and Compact messages now. Place the switch beside its
+review, then last/next run and Compact history now. Place the switch beside its
 label. Show the 24-hour check frequency and that Kandev must be running. Keep
 scan counts, skipped reasons, and scan windows in expandable analysis/run
 details; show outcomes, timestamps, partial results, and errors outside them.

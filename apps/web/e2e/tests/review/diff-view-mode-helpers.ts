@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
@@ -39,6 +40,7 @@ async function toggleChanges(page: Page, header: Locator, split: boolean, mobile
       page.getByRole("menuitem", { name: split ? "Unified view" : "Split view", exact: true }),
       mobile,
     );
+    await expect(page.locator('[data-slot="dropdown-menu-content"]')).toHaveCount(0);
   }
   await assertStored(page, !split);
 }
@@ -91,10 +93,7 @@ export function diffViewModeScenario(mobile: boolean) {
       expect(seedGit.exec("git status --porcelain=v1 --untracked-files=all")).toBe(seedStatus);
       await published;
       if (mobile) {
-        await testPage
-          .getByRole("navigation")
-          .getByRole("button", { name: /Changes$/ })
-          .tap();
+        await switchMobileTaskView(testPage, /Changes$/);
         await activate(
           testPage.getByTestId("mobile-changes-panel").getByTestId(`file-row-${fileName}`),
           true,
@@ -146,7 +145,7 @@ export function diffViewModeScenario(mobile: boolean) {
         await activate(reviewMode, mobile);
         await assertStored(testPage, !initialSplit);
         await activate(dialog.getByRole("button", { name: "Close review", exact: true }), mobile);
-        await expect(dialog).not.toBeVisible();
+        await expect(dialog).toHaveCount(0);
         await toggleChanges(testPage, header, !initialSplit, mobile);
         // Normal Changes toggle establishes the other direction for the next pass.
         await toggleChanges(testPage, header, initialSplit, mobile);

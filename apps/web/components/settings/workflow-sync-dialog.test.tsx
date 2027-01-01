@@ -18,6 +18,7 @@ const REMOVE_CONFIRMATION_TEST_ID = "workflow-sync-remove-confirmation";
 const REMOVE_CONFIRM_TEST_ID = "workflow-sync-remove-confirm";
 
 const EMPTY_FORM: WorkflowSyncFormState = {
+  github_host: "github.com",
   provider: "github",
   repo_owner: "",
   repo_name: "",
@@ -50,6 +51,8 @@ function formForConfig(currentConfig: WorkflowSyncConfig | null): WorkflowSyncFo
   if (!currentConfig) return { ...EMPTY_FORM };
   return {
     provider: currentConfig.provider,
+    github_host:
+      currentConfig.provider === "gitlab" ? "" : (currentConfig.github_host ?? "github.com"),
     repo_owner: currentConfig.repo_owner,
     repo_name: currentConfig.repo_name,
     project_path: currentConfig.project_path,
@@ -71,6 +74,14 @@ function controller(overrides: Partial<WorkflowSyncController> = {}): WorkflowSy
     loading: false,
     saving: false,
     syncing: false,
+    refreshing: false,
+    refreshFailed: false,
+    pendingBlockerTaskId: null,
+    blockerErrorTaskId: null,
+    refreshConfig: vi.fn().mockResolvedValue(true),
+    archiveBlocker: vi.fn().mockResolvedValue(true),
+    loadExecutorType: vi.fn().mockResolvedValue(null),
+    clearBlockerError: vi.fn(),
     update: vi.fn(),
     setUrlInput: vi.fn(),
     setProvider: vi.fn(),

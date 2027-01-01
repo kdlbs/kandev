@@ -1,7 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { Page, Route } from "@playwright/test";
-import type { StorageMaintenanceSettings, StorageSettingsResponse } from "../../lib/types/system";
+import { expect, type Locator, type Page, type Route } from "@playwright/test";
+import type {
+  StorageMaintenanceRun,
+  StorageMaintenanceSettings,
+  StorageSettingsResponse,
+} from "../../lib/types/system";
 import type { ApiClient } from "./api-client";
 
 const ABOVE_DEFAULT_LIMIT_BYTES = 16 * 1024 * 1024 * 1024;
@@ -46,6 +50,8 @@ export function seedManagedGoCache(tmpDir: string): { artifact: string } {
   fs.writeFileSync(path.join(cachePath, ".go-build.kandev-owned"), "kandev-managed-go-cache\n");
   fs.closeSync(fs.openSync(artifact, "w"));
   fs.truncateSync(artifact, ABOVE_DEFAULT_LIMIT_BYTES);
+  const stale = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  fs.utimesSync(artifact, stale, stale);
   return { artifact };
 }
 
@@ -65,10 +71,16 @@ export function seedSystemTemporaryFile(
 
 export async function mockStorageDiskCapacity(
   page: Page,
-  options: { temporaryUsedPercent?: number; temporaryAvailableBytes?: number } = {},
+  options: {
+    mainUsedPercent?: number;
+    temporaryUsedPercent?: number;
+    temporaryAvailableBytes?: number;
+  } = {},
 ): Promise<void> {
+  const mainUsedPercent = options.mainUsedPercent ?? 60;
   const temporaryUsedPercent = options.temporaryUsedPercent ?? 95;
   const temporaryTotalBytes = 100 * 1024 ** 3;
+  const mainAvailableBytes = Math.round((temporaryTotalBytes * (100 - mainUsedPercent)) / 100);
   const temporaryAvailableBytes =
     options.temporaryAvailableBytes ??
     Math.round((temporaryTotalBytes * (100 - temporaryUsedPercent)) / 100);
@@ -79,9 +91,9 @@ export async function mockStorageDiskCapacity(
       body: JSON.stringify({
         path: "/isolated/home",
         total_bytes: temporaryTotalBytes,
-        used_bytes: temporaryTotalBytes * 0.6,
-        available_bytes: temporaryTotalBytes * 0.4,
-        used_percent: 60,
+        used_bytes: temporaryTotalBytes - mainAvailableBytes,
+        available_bytes: mainAvailableBytes,
+        used_percent: mainUsedPercent,
         available: true,
         observed_at: "2026-09-28T10:00:00.000Z",
         temporary_roots: [
@@ -158,6 +170,158 @@ function resolveGoCacheCleanupEligibleSize(options: {
   goCacheCleanupEligible?: number;
 }): number {
   return options.goCacheCleanupEligible ?? options.goCache ?? 7 * 1024 ** 3;
+}
+
+export function storageMaintenanceHistoryRuns(): StorageMaintenanceRun[] {
+  const gib = 1024 ** 3;
+  const parentChangeMessage = Array.from(
+    { length: 12 },
+    () => "go-cache parent changed after scan\npath_changed_or_unsafe",
+  ).join("\n");
+  return [
+    {
+      id: "history-partial",
+      trigger: "scheduled",
+      state: "failed",
+      settings_snapshot: {
+        go_cache: { allow_cleanup_while_busy: true },
+      } as never,
+      result: {
+        go_cache: {
+          result: {
+            reclaimed_bytes: Math.round(10.75 * gib),
+            bytes_after: Math.round(53.69 * gib),
+            partial: true,
+            errors: [
+              "cache_parent_changed",
+              "entry_delete_failed",
+              "cache_parent_changed",
+              "entry_delete_failed",
+            ],
+          },
+          error: parentChangeMessage,
+        },
+        skipped_providers: {
+          workspaces: { reason: "activity_busy" },
+          quarantine: { reason: "activity_busy" },
+        },
+      },
+      message: parentChangeMessage,
+      started_at: "2026-11-03T05:54:07Z",
+    },
+    {
+      id: "history-progress",
+      trigger: "manual",
+      state: "failed",
+      settings_snapshot: {} as never,
+      result: {
+        go_cache: {
+          result: {
+            reclaimed_bytes: Math.round(58.04 * gib),
+            bytes_after: null,
+            partial: true,
+            reason: "cleanup_in_progress",
+            errors: ["entry_limit_reached"],
+          },
+          error: "entry_limit_reached",
+        },
+      },
+      message: "go_cache: entry_limit_reached",
+      started_at: "2026-11-02T23:54:07Z",
+    },
+    {
+      id: "history-unknown",
+      trigger: "manual",
+      state: "failed",
+      settings_snapshot: {} as never,
+      result: {
+        go_cache: {
+          result: { reclaimed_bytes: 0, errors: ["future_code"] },
+          error: "unexpected cleanup failure",
+        },
+      },
+      message: "go_cache: unexpected cleanup failure",
+      started_at: "2026-11-03T06:00:00Z",
+    },
+  ];
+}
+
+export function storageZeroGoCacheRun(
+  options: { skippedWorkspaces?: boolean } = {},
+): StorageMaintenanceRun {
+  const gib = 1024 ** 3;
+  const skippedWorkspaces = options.skippedWorkspaces === true;
+  const measuredBytes = Math.round((skippedWorkspaces ? 19 : 24.37) * gib);
+  return {
+    id: skippedWorkspaces ? "history-zero-go-cache-skipped-workspaces" : "history-zero-go-cache",
+    trigger: "manual",
+    state: "succeeded",
+    settings_snapshot: { go_cache: { max_bytes: (skippedWorkspaces ? 21 : 25) * gib } } as never,
+    result: {
+      go_cache: {
+        result: {
+          reclaimed_bytes: 0,
+          bytes_before: measuredBytes,
+          bytes_before_complete: true,
+          bytes_after: measuredBytes,
+          skipped: false,
+          partial: false,
+          errors: [],
+        },
+      },
+      ...(skippedWorkspaces
+        ? { skipped_providers: { workspaces: { reason: "activity_busy" } } }
+        : {}),
+    },
+    message: "",
+    started_at: "2026-12-20T18:02:00Z",
+  };
+}
+
+export function storageMixedPositiveGoCacheRun(): StorageMaintenanceRun {
+  const gib = 1024 ** 3;
+  return {
+    id: "history-mixed-positive",
+    trigger: "manual",
+    state: "succeeded",
+    settings_snapshot: {} as never,
+    result: {
+      go_cache: {
+        result: {
+          reclaimed_bytes: 4 * gib,
+          bytes_before: 33 * gib,
+          bytes_after: 29 * gib,
+          skipped: false,
+          partial: false,
+          errors: [],
+        },
+      },
+      workspaces: {
+        result: {
+          reclaimed_bytes: 2 * gib,
+        },
+      },
+    },
+    message: "",
+    started_at: "2026-12-20T18:04:00Z",
+  };
+}
+
+export async function mockStorageMaintenanceRuns(
+  page: Page,
+  runs: StorageMaintenanceRun[] = storageMaintenanceHistoryRuns(),
+): Promise<void> {
+  await page.route("**/api/v1/system/storage/runs**", async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ runs }),
+    });
+  });
 }
 
 export function storageBarsSnapshot(
@@ -238,12 +402,15 @@ export function storageBarsSnapshot(
 
 export async function mockStorageAnalysisBarsOverview(page: Page): Promise<{
   setSnapshot: (snapshot: Record<string, unknown>) => void;
+  setRefreshDueAt: (refreshDueAt: string | null) => void;
   holdNextOverviewRefresh: () => {
     started: Promise<void>;
     release: () => void;
   };
 }> {
   let snapshot = storageBarsSnapshot();
+  let refreshDueAtOverride: string | null | undefined;
+  let analysisJobId = 0;
   let heldRefresh: {
     resolveStarted: () => void;
     released: Promise<void>;
@@ -276,6 +443,7 @@ export async function mockStorageAnalysisBarsOverview(page: Page): Promise<{
       stale: false,
       error: null,
       partial_summary: null,
+      ...(refreshDueAtOverride !== undefined ? { refresh_due_at: refreshDueAtOverride } : {}),
     };
     if (heldRefresh) {
       const refresh = heldRefresh;
@@ -290,18 +458,21 @@ export async function mockStorageAnalysisBarsOverview(page: Page): Promise<{
     });
   });
   await page.route("**/api/v1/system/storage/analyze", async (route) => {
+    analysisJobId += 1;
+    const jobId = `storage-bars-analysis-${analysisJobId}`;
     await route.fulfill({
       status: 202,
       contentType: "application/json",
-      body: JSON.stringify({ job_id: "storage-bars-analysis" }),
+      body: JSON.stringify({ job_id: jobId }),
     });
   });
-  await page.route("**/api/v1/system/jobs/storage-bars-analysis", async (route) => {
+  await page.route("**/api/v1/system/jobs/storage-bars-analysis-*", async (route) => {
+    const jobId = new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        id: "storage-bars-analysis",
+        id: jobId,
         kind: "storage-analysis",
         state: "succeeded",
         started_at: new Date().toISOString(),
@@ -310,6 +481,7 @@ export async function mockStorageAnalysisBarsOverview(page: Page): Promise<{
   });
   return {
     setSnapshot: (nextSnapshot) => (snapshot = nextSnapshot),
+    setRefreshDueAt: (nextRefreshDueAt) => (refreshDueAtOverride = nextRefreshDueAt),
     holdNextOverviewRefresh: () => {
       let resolveStarted!: () => void;
       let resolveRelease!: () => void;
@@ -767,4 +939,163 @@ export async function mockProgressiveStorageOverview(page: Page): Promise<{
     });
   });
   return { complete: () => (completed = true) };
+}
+
+export async function openAllDiskUsage(page: Page): Promise<void> {
+  const toggle = page.getByTestId("storage-all-disk-usage");
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+    await toggle.click();
+  }
+  await expect(page.getByTestId("storage-overview-card")).toBeVisible();
+}
+
+export async function openStorageRule(page: Page, rule: string): Promise<void> {
+  const trigger = page.getByTestId(`storage-rule-${rule}-trigger`);
+  await trigger.scrollIntoViewIfNeeded();
+  if ((await trigger.getAttribute("aria-expanded")) !== "true") {
+    await trigger.click();
+  }
+  await expect(page.getByTestId(`storage-rule-${rule}-content`)).toBeVisible();
+}
+
+export async function storageSwitchPaint(locator: Locator) {
+  return locator.evaluate((element) => {
+    const root = window.getComputedStyle(element);
+    const track = window.getComputedStyle(element, "::before");
+    const thumb = element.querySelector<HTMLElement>("[data-slot='switch-thumb']");
+    const rootBackgroundAlpha = (() => {
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("2d");
+      if (!context || !CSS.supports("color", root.backgroundColor)) return null;
+      context.fillStyle = root.backgroundColor;
+      context.fillRect(0, 0, 1, 1);
+      return context.getImageData(0, 0, 1, 1).data[3];
+    })();
+    return {
+      rootBackgroundAlpha,
+      trackBackground: track.backgroundColor,
+      trackContent: track.content,
+      trackWidth: track.width,
+      trackHeight: track.height,
+      trackLeft: track.left,
+      thumbWidth: thumb ? window.getComputedStyle(thumb).width : null,
+      thumbHeight: thumb ? window.getComputedStyle(thumb).height : null,
+      targetWidth: element.getBoundingClientRect().width,
+      targetHeight: element.getBoundingClientRect().height,
+    };
+  });
+}
+
+export async function openStorageReview(
+  page: Page,
+  invoker = "storage-review-open",
+): Promise<void> {
+  const trigger = page.getByTestId(invoker);
+  await trigger.scrollIntoViewIfNeeded();
+  await trigger.click();
+  const dialog = page.getByTestId("storage-review-dialog");
+  const drawer = page.getByTestId("storage-review-drawer");
+  await expect(dialog.or(drawer)).toBeVisible();
+}
+
+export async function reviewOverlay(page: Page) {
+  const dialog = page.getByTestId("storage-review-dialog");
+  return (await dialog.count()) > 0 ? dialog : page.getByTestId("storage-review-drawer");
+}
+
+export async function confirmStorageReview(page: Page): Promise<void> {
+  const overlay = await reviewOverlay(page);
+  await overlay.getByTestId("storage-review-confirm").click();
+}
+
+async function activateReviewControl(locator: Locator, activation: "click" | "tap"): Promise<void> {
+  if (activation === "tap") await locator.tap();
+  else await locator.click();
+}
+
+async function selectReviewResources(
+  overlay: Locator,
+  resources: string[],
+  activation: "click" | "tap",
+): Promise<void> {
+  for (const id of resources) {
+    const option = overlay.getByTestId(`storage-review-option-${id}`);
+    await expect(option).toBeVisible();
+    await expect(option).toBeEnabled();
+    if (!(await option.isChecked())) await activateReviewControl(option, activation);
+    await expect(option).toBeChecked();
+  }
+  const checkboxes = overlay.locator('[data-testid^="storage-review-option-"]');
+  for (let index = 0; index < (await checkboxes.count()); index += 1) {
+    const option = checkboxes.nth(index);
+    const testId = (await option.getAttribute("data-testid")) ?? "";
+    const id = testId.replace("storage-review-option-", "");
+    if (resources.includes(id)) continue;
+    if ((await option.isChecked()) && (await option.isEnabled())) {
+      await activateReviewControl(option, activation);
+      await expect(option).not.toBeChecked();
+    }
+  }
+}
+
+/** Selects exact resources in the review and handles a force-available busy response. */
+export async function submitStorageReviewFor(
+  page: Page,
+  resources: string[],
+  activation: "click" | "tap" = "click",
+): Promise<void> {
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    if (!(await (await reviewOverlay(page)).isVisible().catch(() => false))) {
+      await openStorageReview(page);
+    }
+    const overlay = await reviewOverlay(page);
+    await selectReviewResources(overlay, resources, activation);
+    const confirm = overlay.getByTestId("storage-review-confirm");
+    await expect(confirm).toBeEnabled();
+    const responsePromise = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === "/api/v1/system/storage/run",
+    );
+    await activateReviewControl(confirm, activation);
+    const response = await responsePromise;
+    if (response.status() === 202) {
+      await expect(overlay).toBeHidden({ timeout: 60_000 });
+      return;
+    }
+    expect(response.status()).toBe(409);
+    await expect(overlay.getByTestId("storage-review-busy")).toBeVisible();
+    const runAnyway = overlay.getByTestId("storage-review-run-anyway");
+    if (await runAnyway.isVisible().catch(() => false)) {
+      const forceResponsePromise = page.waitForResponse(
+        (next) =>
+          next.request().method() === "POST" &&
+          new URL(next.url()).pathname === "/api/v1/system/storage/run",
+      );
+      await activateReviewControl(runAnyway, activation);
+      const forceResponse = await forceResponsePromise;
+      if (forceResponse.status() === 202) {
+        await expect(overlay).toBeHidden({ timeout: 60_000 });
+        return;
+      }
+      expect(forceResponse.status()).toBe(409);
+    }
+    await activateReviewControl(overlay.getByTestId("storage-review-cancel"), activation);
+    await expect(overlay).toBeHidden();
+    await expect
+      .poll(
+        async () => {
+          const active = await page.request.get(
+            new URL("/api/v1/system/storage/runs?limit=50", page.url()).toString(),
+          );
+          const { runs } = (await active.json()) as { runs: Array<{ state: string }> };
+          return runs.some((run) => run.state === "queued" || run.state === "running");
+        },
+        { timeout: 60_000, message: "Wait for active storage cleanup before retrying" },
+      )
+      .toBe(false);
+  }
+  throw new Error("Storage review remained busy and was not accepted within 120 seconds");
 }

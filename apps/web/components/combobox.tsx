@@ -1,7 +1,7 @@
 "use client";
 
-import { memo, useState, type Ref } from "react";
-import { IconCheck, IconChevronDown, IconLoader2 } from "@tabler/icons-react";
+import { memo, useState, type ReactNode, type Ref } from "react";
+import { IconCheck, IconChevronDown, IconLoader2, IconX } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
 import { prioritizeSelectedOption, selectorOptionClassName } from "@/lib/utils/selector-options";
@@ -17,18 +17,30 @@ import {
   CommandSeparator,
 } from "@kandev/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@kandev/ui/drawer";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dialog-popover-container";
 import { t } from "@/lib/i18n";
+import { defaultFilter } from "cmdk";
 
 export type ComboboxOption = {
   value: string;
   label: string;
   description?: string;
+  recoveryEstimate?: import("@/lib/types/http").RecoveryEstimate | null;
   keywords?: string[];
   renderLabel?: () => React.ReactNode;
   /** Optional label renderer for the selected value inside the trigger. */
   renderTriggerLabel?: () => React.ReactNode;
+  /** Optional help action rendered beside this option, outside its selectable item. */
+  renderOptionAction?: () => React.ReactNode;
   /** When true the option renders dimmed and isn't selectable. */
   disabled?: boolean;
   /** Tooltip shown on hover when disabled is true. */
@@ -46,6 +58,7 @@ interface ComboboxProps {
   ariaLabel?: string;
   ariaDescribedBy?: string;
   dropdownLabel?: string;
+  drawerTitle?: string;
   placeholder?: string;
   searchPlaceholder?: string;
   emptyMessage?: string;
@@ -68,6 +81,10 @@ interface ComboboxProps {
   loading?: boolean;
   /** When true, keep option and trigger hit areas touch-sized. */
   touchTarget?: boolean;
+  /** Optional tooltip text shown on the trigger. */
+  triggerTooltip?: string;
+  /** When false, the trigger renders only its label instead of a chevron. */
+  showChevron?: boolean;
   /** Optional id for associating a visible form label with the trigger. */
   triggerId?: string;
   /** Ref for consumers that anchor a local confirmation to this trigger. */
@@ -99,11 +116,15 @@ function OptionsList({
   value,
   onSelect,
   touchTarget,
+  searchValue,
+  filter,
 }: {
   options: ComboboxOption[];
   value: string;
   onSelect: (value: string) => void;
   touchTarget: boolean;
+  searchValue: string;
+  filter?: ComboboxFilter;
 }) {
   const orderedOptions = prioritizeSelectedOption(options, value, (option) => option.value);
   const selected = orderedOptions.find((option) => option.value === value);
@@ -112,6 +133,21 @@ function OptionsList({
     : orderedOptions;
   const enabled = remaining.filter((o) => !o.disabled);
   const disabled = remaining.filter((o) => o.disabled);
+  const scoreOption = filter ?? defaultFilter;
+  const visibleActions = new Set(
+    options
+      .filter((option) => {
+        if (!searchValue) return true;
+        return (
+          scoreOption(
+            option.value,
+            searchValue,
+            option.keywords ?? [option.label, option.description ?? ""],
+          ) > 0
+        );
+      })
+      .map((option) => option.value),
+  );
 
   const renderItem = (option: ComboboxOption) => {
     const item = (
@@ -121,7 +157,10 @@ function OptionsList({
         keywords={option.keywords ?? [option.label, option.description ?? ""]}
         onSelect={() => !option.disabled && onSelect(option.value)}
         disabled={option.disabled}
-        className={selectorOptionClassName(option.value === value, option.disabled, touchTarget)}
+        className={cn(
+          "min-w-0 flex-1",
+          selectorOptionClassName(option.value === value, option.disabled, touchTarget),
+        )}
       >
         <div className="flex min-w-0 flex-1 items-center">
           {option.renderLabel ? option.renderLabel() : option.label}
@@ -136,17 +175,28 @@ function OptionsList({
     );
     // cmdk's CommandItem swallows pointer events with no native tooltip slot;
     // wrap disabled items in a Tooltip trigger so the disabled reason shows.
-    if (option.disabled && option.disabledReason) {
-      return (
+    const optionContent =
+      option.disabled && option.disabledReason ? (
         <Tooltip key={option.value}>
           <TooltipTrigger asChild>
-            <div>{item}</div>
+            <div className="min-w-0 flex-1">{item}</div>
           </TooltipTrigger>
           <TooltipContent side="right">{option.disabledReason}</TooltipContent>
         </Tooltip>
+      ) : (
+        item
       );
-    }
-    return item;
+    if (!option.renderOptionAction) return optionContent;
+    return (
+      <div
+        key={option.value}
+        className="flex w-full min-w-0 items-center gap-1"
+        data-testid={`combobox-option-row-${option.value}`}
+      >
+        {optionContent}
+        {visibleActions.has(option.value) ? option.renderOptionAction() : null}
+      </div>
+    );
   };
 
   return (
@@ -172,12 +222,15 @@ function ComboboxTrigger({
   disabled,
   touchTarget,
   triggerClassName,
+  triggerTooltip,
+  showChevron,
   plainTrigger,
   placeholder,
   loading,
   testId,
   triggerId,
   triggerRef,
+  inDrawer,
 }: {
   options: ComboboxOption[];
   value: string;
@@ -187,57 +240,85 @@ function ComboboxTrigger({
   disabled: boolean;
   touchTarget: boolean;
   triggerClassName?: string;
+  triggerTooltip?: string;
+  showChevron: boolean;
   plainTrigger: boolean;
   placeholder: string;
   loading: boolean;
   testId?: string;
   triggerId?: string;
   triggerRef?: Ref<HTMLButtonElement>;
+  inDrawer: boolean;
 }) {
-  return (
-    <PopoverTrigger asChild>
-      <Button
-        ref={triggerRef}
-        id={triggerId}
-        variant="ghost"
-        role="combobox"
-        aria-label={ariaLabel}
-        aria-describedby={ariaDescribedBy}
-        aria-expanded={open}
-        className={cn(
-          controlSizingClassName("standard"),
-          "w-full justify-between",
-          !disabled && "cursor-pointer",
-          touchTarget && "max-md:min-h-12 [@media(pointer:coarse)]:min-h-12",
-          triggerClassName,
-        )}
-        disabled={disabled}
-        data-testid={testId}
-      >
-        <div className="flex min-w-0 flex-1 items-center">
-          <TriggerLabel
-            selectedOption={options.find((option) => option.value === value)}
-            plainTrigger={plainTrigger}
-            placeholder={placeholder}
-          />
+  const Trigger = inDrawer ? DrawerTrigger : PopoverTrigger;
+  const [tooltipOpen, setTooltipOpen] = useState(false);
+  const button = (
+    <Button
+      ref={triggerRef}
+      id={triggerId}
+      variant="ghost"
+      role="combobox"
+      aria-label={ariaLabel}
+      aria-describedby={ariaDescribedBy}
+      aria-expanded={open}
+      className={cn(
+        controlSizingClassName("standard"),
+        "w-full justify-between",
+        !disabled && "cursor-pointer",
+        touchTarget && "max-md:min-h-12 [@media(pointer:coarse)]:min-h-12",
+        triggerClassName,
+      )}
+      disabled={disabled}
+      data-testid={testId}
+    >
+      {loading && !showChevron ? (
+        <div className="flex min-w-0 flex-1 items-center justify-center">
+          <IconLoader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin opacity-50" />
         </div>
-        {loading ? (
-          <IconLoader2 className="ml-2 h-4 w-4 shrink-0 animate-spin opacity-50" />
-        ) : (
-          <IconChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-        )}
-      </Button>
-    </PopoverTrigger>
+      ) : (
+        <>
+          <div className={cn("flex min-w-0 flex-1 items-center", !showChevron && "justify-center")}>
+            <TriggerLabel
+              selectedOption={options.find((option) => option.value === value)}
+              plainTrigger={plainTrigger}
+              placeholder={placeholder}
+            />
+          </div>
+          {loading ? (
+            <IconLoader2 className="ml-2 h-4 w-4 shrink-0 animate-spin opacity-50" />
+          ) : (
+            showChevron && <IconChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          )}
+        </>
+      )}
+    </Button>
+  );
+  const trigger = <Trigger asChild>{button}</Trigger>;
+  if (!triggerTooltip) return trigger;
+  return (
+    <Tooltip open={tooltipOpen && !open} onOpenChange={setTooltipOpen}>
+      <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+      <TooltipContent>{triggerTooltip}</TooltipContent>
+    </Tooltip>
   );
 }
-function handleComboboxOpenChange(
-  next: boolean,
-  value: string,
-  setOpen: (open: boolean) => void,
-  setHighlighted: (value: string) => void,
-  onOpenChange?: (open: boolean) => void,
-) {
+function handleComboboxOpenChange({
+  next,
+  value,
+  setOpen,
+  setHighlighted,
+  setSearchValue,
+  onOpenChange,
+}: {
+  next: boolean;
+  value: string;
+  setOpen: (open: boolean) => void;
+  setHighlighted: (value: string) => void;
+  setSearchValue: (value: string) => void;
+  onOpenChange?: (open: boolean) => void;
+}) {
   setOpen(next);
+  setSearchValue("");
   if (next) setHighlighted(value);
   onOpenChange?.(next);
 }
@@ -274,62 +355,56 @@ function ComboboxHeader({
   );
 }
 
-export const Combobox = memo(function Combobox({
-  options,
-  value,
-  onValueChange,
-  ariaLabel,
-  ariaDescribedBy,
-  dropdownLabel,
-  placeholder = t("common:selectOption"),
-  searchPlaceholder = t("common:searchPlaceholder"),
-  emptyMessage = t("common:noOptionFound"),
-  disabled = false,
-  className,
-  triggerClassName,
-  showSearch = true,
-  testId,
-  dropdownTestId,
-  popoverSide,
-  popoverAlign = "start",
-  popoverPortal = false,
-  plainTrigger = false,
-  filter,
-  headerAction,
-  loading = false,
-  touchTarget = false,
-  triggerId,
-  triggerRef,
+function ComboboxPopup({
+  drawerTitle,
+  open,
   onOpenChange,
-}: ComboboxProps) {
-  const [open, setOpen] = useState(false);
+  trigger,
+  children,
+  className,
+  popoverSide,
+  popoverAlign,
+  popoverPortal,
+}: Pick<
+  ComboboxProps,
+  "className" | "drawerTitle" | "popoverSide" | "popoverAlign" | "popoverPortal"
+> & {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trigger: ReactNode;
+  children: ReactNode;
+}) {
   const portalContainer = useTaskCreateDialogPopoverContainer();
-  // Keep the selected value highlighted when the popover opens, not the first item.
-  const [highlighted, setHighlighted] = useState("");
-
+  if (drawerTitle) {
+    return (
+      <Drawer open={open} onOpenChange={onOpenChange}>
+        {trigger}
+        <DrawerContent
+          aria-describedby={undefined}
+          className="data-[vaul-drawer-direction=bottom]:max-h-[80dvh] overflow-hidden pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+        >
+          <DrawerHeader className="flex shrink-0 flex-row items-center justify-between gap-2 text-left">
+            <DrawerTitle>{drawerTitle}</DrawerTitle>
+            <DrawerClose asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={controlSizingClassName("icon")}
+                aria-label={t("common:close")}
+              >
+                <IconX aria-hidden="true" />
+              </Button>
+            </DrawerClose>
+          </DrawerHeader>
+          {children}
+        </DrawerContent>
+      </Drawer>
+    );
+  }
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) =>
-        handleComboboxOpenChange(next, value, setOpen, setHighlighted, onOpenChange)
-      }
-    >
-      <ComboboxTrigger
-        options={options}
-        value={value}
-        ariaLabel={ariaLabel}
-        ariaDescribedBy={ariaDescribedBy}
-        open={open}
-        disabled={disabled}
-        touchTarget={touchTarget}
-        triggerClassName={triggerClassName}
-        plainTrigger={plainTrigger}
-        placeholder={placeholder}
-        loading={loading}
-        testId={testId}
-        triggerId={triggerId}
-        triggerRef={triggerRef}
-      />
+    <Popover open={open} onOpenChange={onOpenChange}>
+      {trigger}
       <PopoverContent
         className={cn(
           "w-[var(--radix-popover-trigger-width)] min-w-[min(300px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] p-0 max-h-[var(--radix-popover-content-available-height)] pointer-events-auto",
@@ -341,38 +416,193 @@ export const Combobox = memo(function Combobox({
         portalContainer={portalContainer}
         onWheel={(event) => event.stopPropagation()}
       >
-        <Command
-          value={highlighted}
-          onValueChange={setHighlighted}
-          filter={filter}
-          data-testid={dropdownTestId}
-        >
-          <ComboboxHeader dropdownLabel={dropdownLabel} headerAction={headerAction} />
-          {showSearch && (
-            <CommandInput
-              placeholder={searchPlaceholder}
-              className={controlSizingClassName("standard")}
-            />
-          )}
-          <CommandList>
-            <CommandEmpty>{emptyMessage}</CommandEmpty>
-            <OptionsList
-              options={options}
-              value={value}
-              touchTarget={touchTarget}
-              onSelect={(v) =>
-                selectComboboxOption({
-                  selectedValue: v,
-                  currentValue: value,
-                  onValueChange,
-                  setOpen,
-                  onOpenChange,
-                })
-              }
-            />
-          </CommandList>
-        </Command>
+        {children}
       </PopoverContent>
     </Popover>
+  );
+}
+
+function ComboboxPanel({
+  drawerTitle,
+  value,
+  onValueChange,
+  filter,
+  dropdownTestId,
+  dropdownLabel,
+  headerAction,
+  showSearch,
+  searchPlaceholder,
+  emptyMessage,
+  highlighted,
+  setHighlighted,
+  setOpen,
+  onOpenChange,
+  options,
+  touchTarget,
+  searchValue,
+  setSearchValue,
+}: Pick<
+  ComboboxProps,
+  | "drawerTitle"
+  | "value"
+  | "onValueChange"
+  | "filter"
+  | "dropdownTestId"
+  | "dropdownLabel"
+  | "headerAction"
+  | "showSearch"
+  | "searchPlaceholder"
+  | "emptyMessage"
+  | "options"
+  | "touchTarget"
+  | "onOpenChange"
+> & {
+  highlighted: string;
+  setHighlighted: (value: string) => void;
+  setOpen: (open: boolean) => void;
+  searchValue: string;
+  setSearchValue: (value: string) => void;
+}) {
+  return (
+    <Command
+      className={drawerTitle ? "min-h-0" : undefined}
+      value={highlighted}
+      onValueChange={setHighlighted}
+      filter={filter}
+      data-testid={dropdownTestId}
+    >
+      <ComboboxHeader dropdownLabel={dropdownLabel} headerAction={headerAction} />
+      {showSearch && (
+        <CommandInput
+          value={searchValue}
+          onValueChange={setSearchValue}
+          placeholder={searchPlaceholder}
+          className={controlSizingClassName("standard")}
+        />
+      )}
+      <CommandList
+        className={drawerTitle ? "min-h-0 overscroll-contain" : undefined}
+        data-vaul-no-drag={drawerTitle ? true : undefined}
+      >
+        <CommandEmpty>{emptyMessage}</CommandEmpty>
+        <OptionsList
+          options={options}
+          value={value}
+          touchTarget={touchTarget ?? false}
+          searchValue={searchValue}
+          filter={filter}
+          onSelect={(v) =>
+            selectComboboxOption({
+              selectedValue: v,
+              currentValue: value,
+              onValueChange,
+              setOpen,
+              onOpenChange,
+            })
+          }
+        />
+      </CommandList>
+    </Command>
+  );
+}
+
+export const Combobox = memo(function Combobox(props: ComboboxProps) {
+  const {
+    options,
+    value,
+    onValueChange,
+    ariaLabel,
+    ariaDescribedBy,
+    dropdownLabel,
+    drawerTitle,
+    placeholder = t("common:selectOption"),
+    searchPlaceholder = t("common:searchPlaceholder"),
+    emptyMessage = t("common:noOptionFound"),
+    disabled = false,
+    className,
+    triggerClassName,
+    showSearch = true,
+    testId,
+    dropdownTestId,
+    popoverSide,
+    popoverAlign = "start",
+    popoverPortal = false,
+    plainTrigger = false,
+    filter,
+    headerAction,
+    loading = false,
+    touchTarget = false,
+    triggerTooltip,
+    showChevron = true,
+    triggerId,
+    triggerRef,
+    onOpenChange,
+  } = props;
+  const [open, setOpen] = useState(false);
+  const [searchValue, setSearchValue] = useState("");
+  // Keep the selected value highlighted when the popover opens, not the first item.
+  const [highlighted, setHighlighted] = useState("");
+
+  return (
+    <ComboboxPopup
+      open={open}
+      drawerTitle={drawerTitle}
+      className={className}
+      popoverSide={popoverSide}
+      popoverAlign={popoverAlign}
+      popoverPortal={popoverPortal}
+      onOpenChange={(next) =>
+        handleComboboxOpenChange({
+          next,
+          value,
+          setOpen,
+          setHighlighted,
+          setSearchValue,
+          onOpenChange,
+        })
+      }
+      trigger={
+        <ComboboxTrigger
+          options={options}
+          value={value}
+          ariaLabel={ariaLabel}
+          ariaDescribedBy={ariaDescribedBy}
+          open={open}
+          disabled={disabled}
+          touchTarget={touchTarget}
+          triggerClassName={triggerClassName}
+          triggerTooltip={triggerTooltip}
+          showChevron={showChevron}
+          plainTrigger={plainTrigger}
+          placeholder={placeholder}
+          loading={loading}
+          testId={testId}
+          triggerId={triggerId}
+          triggerRef={triggerRef}
+          inDrawer={Boolean(drawerTitle)}
+        />
+      }
+    >
+      <ComboboxPanel
+        drawerTitle={drawerTitle}
+        value={value}
+        onValueChange={onValueChange}
+        filter={filter}
+        dropdownTestId={dropdownTestId}
+        dropdownLabel={dropdownLabel}
+        headerAction={headerAction}
+        showSearch={showSearch}
+        searchPlaceholder={searchPlaceholder}
+        emptyMessage={emptyMessage}
+        highlighted={highlighted}
+        setHighlighted={setHighlighted}
+        setOpen={setOpen}
+        onOpenChange={onOpenChange}
+        options={options}
+        touchTarget={touchTarget}
+        searchValue={searchValue}
+        setSearchValue={setSearchValue}
+      />
+    </ComboboxPopup>
   );
 });

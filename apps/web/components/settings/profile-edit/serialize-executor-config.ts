@@ -2,6 +2,14 @@ import type { NetworkPolicyRule } from "@/lib/api/domains/settings-api";
 import type { ExecutorType } from "@/lib/types/http";
 import type { AdditionalNetworkRow } from "@/components/settings/profile-edit/use-docker-networks-form-state";
 import { serializeAdditionalNetworks } from "@/components/settings/profile-edit/build-docker-network-config";
+import { AUTH_MODE_CONFIG_KEY, type AgentAuthMode } from "./executor-profile-baselines";
+import {
+  LLM_PROXY_BINDINGS_CONFIG_KEY,
+  hasLLMProxyBindings,
+  llmProxyBindingsEqual,
+  serializeLLMProxyBindings,
+  type LLMProxyBindingsDraft,
+} from "./llm-proxy-binding-draft";
 
 export function getExecutorProfileRuntimeFlags(executorType: ExecutorType) {
   const isRemote =
@@ -40,13 +48,45 @@ export type ExecutorProfileConfigForm = {
   primaryNetwork: string;
   primaryGwPriority: string;
   additionalNetworks: AdditionalNetworkRow[];
+  dockerTmpSize: string;
+  dockerTmpSizeDirty: boolean;
+  dockerLogMaxSize: string;
+  dockerLogMaxSizeDirty: boolean;
+  dockerLogMaxFiles: string;
+  dockerLogMaxFilesDirty: boolean;
+};
+
+/**
+ * The edit form's pending auth-mode intent. `draft` is null for automatic mode.
+ * The key is sent only for a valid changed choice; an untouched mode is omitted
+ * so the backend preserves a stored value and legacy profiles stay implicit.
+ */
+export type AuthModeWriteIntent = {
+  baseline: AgentAuthMode | null;
+  draft: AgentAuthMode | null;
+};
+
+/**
+ * The pending per-agent proxy document. `stored` describes what the profile
+ * arrived with so an unchanged save can carry its exact string and a clear can
+ * write the explicit empty document.
+ */
+export type LLMProxyBindingsWriteIntent = {
+  storedRaw: string;
+  storedPresent: boolean;
+  baseline: LLMProxyBindingsDraft;
+  draft: LLMProxyBindingsDraft;
 };
 
 export function buildSaveConfig(
   form: ExecutorProfileConfigForm,
   baseConfig: Record<string, string> = {},
+  authMode?: AuthModeWriteIntent,
+  llmProxy?: LLMProxyBindingsWriteIntent,
 ): Record<string, string> {
   const config = { ...baseConfig };
+  if (form.isRemote) applyAuthModeConfig(config, authMode);
+  if (form.isRemote && llmProxy) applyLLMProxyBindingsConfig(config, llmProxy);
   setJsonConfig(config, "sprites_network_policy_rules", form.isSprites, form.networkPolicyRules);
   setJsonConfig(config, "remote_credentials", form.isRemote, form.remoteCredentials);
   setJsonConfig(config, "agent_config_bundles", form.isRemote, form.configBundleIds);
@@ -71,7 +111,42 @@ export function buildSaveConfig(
   setTextConfig(config, "ssh_shell", form.isSSH ? form.sshShell.trim() : "");
   setBoolConfig(config, "ssh_reclaim_task_dir", form.isSSH, form.sshReclaimTaskDir);
   applyDockerNetworkConfig(config, form);
+  applyDockerStorageConfig(config, form);
   return config;
+}
+
+// `auth_mode` belongs to the profile config of the five built-in remote types.
+// The serializer removes an inherited value so an unrelated save omits it,
+// then writes only a valid changed draft.
+function applyAuthModeConfig(config: Record<string, string>, authMode?: AuthModeWriteIntent): void {
+  delete config[AUTH_MODE_CONFIG_KEY];
+  if (!authMode || authMode.draft === authMode.baseline) return;
+  if (authMode.draft === "managed" || authMode.draft === "executor") {
+    config[AUTH_MODE_CONFIG_KEY] = authMode.draft;
+  }
+}
+
+// A nonempty proxy document requires an explicit managed mode on the wire.
+// An unchanged document keeps its exact stored string; clearing a stored
+// selection writes the explicit empty document so the backend removes it.
+function applyLLMProxyBindingsConfig(
+  config: Record<string, string>,
+  llmProxy: LLMProxyBindingsWriteIntent,
+): void {
+  delete config[LLM_PROXY_BINDINGS_CONFIG_KEY];
+  if (hasLLMProxyBindings(llmProxy.draft)) {
+    const unchanged = llmProxyBindingsEqual(llmProxy.draft, llmProxy.baseline);
+    config[LLM_PROXY_BINDINGS_CONFIG_KEY] =
+      unchanged && llmProxy.storedRaw
+        ? llmProxy.storedRaw
+        : serializeLLMProxyBindings(llmProxy.draft);
+    config[AUTH_MODE_CONFIG_KEY] = "managed";
+    return;
+  }
+  const storedHadEntries = hasLLMProxyBindings(llmProxy.baseline) || Boolean(llmProxy.storedRaw);
+  if (llmProxy.storedPresent && storedHadEntries) {
+    config[LLM_PROXY_BINDINGS_CONFIG_KEY] = "{}";
+  }
 }
 
 // applyDockerNetworkConfig writes the three network keys, or clears them.
@@ -89,6 +164,28 @@ function applyDockerNetworkConfig(
 
   const additional = form.isDocker ? serializeAdditionalNetworks(form.additionalNetworks) : [];
   setJsonConfig(config, "docker_additional_networks", form.isDocker, additional);
+}
+
+function applyDockerStorageConfig(
+  config: Record<string, string>,
+  form: ExecutorProfileConfigForm,
+): void {
+  if (!form.isDocker) {
+    delete config.docker_tmp_size;
+    delete config.docker_log_max_size;
+    delete config.docker_log_max_files;
+    return;
+  }
+
+  if (form.dockerTmpSizeDirty) {
+    setTextConfig(config, "docker_tmp_size", form.dockerTmpSize.trim());
+  }
+  if (form.dockerLogMaxSizeDirty) {
+    setTextConfig(config, "docker_log_max_size", form.dockerLogMaxSize.trim());
+  }
+  if (form.dockerLogMaxFilesDirty) {
+    setTextConfig(config, "docker_log_max_files", form.dockerLogMaxFiles.trim());
+  }
 }
 
 function setJsonConfig(

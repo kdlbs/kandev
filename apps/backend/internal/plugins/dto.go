@@ -41,6 +41,13 @@ type SetAutoUpdateRequest struct {
 	AutoUpdate *bool `json:"auto_update"`
 }
 
+// SetAllowInsecureHTTPRequest is the PUT /api/plugins/:id/insecure-http body.
+// The boolean is required: an omitted field is rejected rather than silently
+// disabling the opt-in.
+type SetAllowInsecureHTTPRequest struct {
+	AllowInsecureHTTP *bool `json:"allow_insecure_http"`
+}
+
 // SyncResult is the body of a successful POST /api/plugins/sync (and the
 // return value of Service.Sync / Service.bootScan): what the filesystem
 // scan under the plugins directory found and did this run, per

@@ -18,6 +18,7 @@ import { useAppStore } from "@/components/state-provider";
 import { findTaskInSnapshots } from "@/lib/kanban/find-task";
 import { selectSessionRecoveryError } from "@/lib/session-recovery-presentation";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
+import { isSpriteControllerStartupErrorForSession } from "@/lib/sprite-controller-recovery";
 
 const EMPTY_REPOSITORIES: Repository[] = [];
 
@@ -27,6 +28,18 @@ export type TaskTopbarRepository = {
   provider: string;
   browserUrl: string | null;
 };
+
+export const CREATION_PENDING_SEARCH_PARAM = "creation";
+export const CREATION_PENDING_SEARCH_VALUE = "pending";
+
+/**
+ * A recovered task is opened with this marker while its original creation
+ * owner may still be preparing its session. The task page must inspect it
+ * without running the normal automatic ensure path.
+ */
+export function isCreationPendingSearch(searchParams: URLSearchParams): boolean {
+  return searchParams.get(CREATION_PENDING_SEARCH_PARAM) === CREATION_PENDING_SEARCH_VALUE;
+}
 
 export function selectWorkspaceRepositories(
   itemsByWorkspaceId: Record<string, Repository[]>,
@@ -40,21 +53,38 @@ export function shouldReservePageLevelMobileFeedbackOffset(params: {
   hasTaskMoveError: boolean;
   hasEnsureSessionError: boolean;
   hasBootstrapRecoveryError: boolean;
+  hasBootstrapRecoveryCard: boolean;
+  hasTaskReadRecovery?: boolean;
   hasComposerRecoveryOwner?: boolean;
-  effectiveSessionId: string | null;
-  isSessionPassthrough: boolean;
   hasResumptionError: boolean;
   hasResumptionNotice: boolean;
+  hasSpriteFeedback?: boolean;
   hasStatusUnavailable: boolean;
 }): boolean {
   const hasPageRecoveryFeedback = params.hasBootstrapRecoveryError
-    ? Boolean(params.effectiveSessionId && params.isSessionPassthrough)
-    : params.hasStatusUnavailable ||
+    ? params.hasBootstrapRecoveryCard
+    : params.hasSpriteFeedback ||
+      params.hasStatusUnavailable ||
       (!params.hasComposerRecoveryOwner &&
         (params.hasResumptionError || params.hasResumptionNotice));
   return (
     params.isMobile &&
-    (params.hasTaskMoveError || params.hasEnsureSessionError || hasPageRecoveryFeedback)
+    (params.hasTaskMoveError ||
+      params.hasEnsureSessionError ||
+      Boolean(params.hasTaskReadRecovery) ||
+      hasPageRecoveryFeedback)
+  );
+}
+
+export function shouldShowTaskPageBootstrapRecoveryCard(
+  error: TaskStatusSummary["active_error"],
+  sessionId: string | null,
+  isPassthrough: boolean,
+): boolean {
+  return Boolean(
+    error &&
+    sessionId &&
+    (isPassthrough || isSpriteControllerStartupErrorForSession(error, sessionId)),
   );
 }
 
@@ -412,6 +442,8 @@ export function useTaskActionsMenuBoardRow(task: Task | null): TaskActionsMenuBo
       id: boardTask.id,
       title: boardTask.title,
       description: boardTask.description,
+      projection: boardTask.projection,
+      descriptionTruncated: boardTask.descriptionTruncated,
       workflowStepId: boardTask.workflowStepId,
       state: boardTask.state,
       priority: boardTask.priority ?? taskPriority,

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   contributionHistoryExplanationKey,
@@ -11,6 +11,7 @@ import { MobileChangesPanel } from "./mobile-changes-panel";
 const mocks = vi.hoisted(() => ({
   data: null as Record<string, unknown> | null,
   headerProps: null as Record<string, unknown> | null,
+  bodyProps: null as Record<string, unknown> | null,
   comparisonTokens: [] as Array<number | undefined>,
 }));
 
@@ -32,8 +33,9 @@ vi.mock("@/hooks/domains/session/use-session-git-refresh", () => ({
 }));
 
 vi.mock("../changes-panel", () => ({
-  ChangesPanelBody: (props: { comparisonRequestToken?: number }) => {
+  ChangesPanelBody: (props: { comparisonRequestToken?: number; fileQuery?: string }) => {
     mocks.comparisonTokens.push(props.comparisonRequestToken);
+    mocks.bodyProps = props;
     return <div data-testid="mobile-changes-body" />;
   },
   ChangesPanelHeader: (props: Record<string, unknown>) => {
@@ -75,6 +77,7 @@ function makeData() {
   return {
     activeTaskId: "task-1",
     activeSessionId: "session-1",
+    contextKey: "task-1/session-1/environment-1",
     refreshStatus: "loading",
     gitStatusPresentation: { hasPriorData: true, failedRepositories: ["frontend"] },
     relation: { kind: "diverged", action: "diverged_replace" },
@@ -125,6 +128,7 @@ afterEach(() => {
 beforeEach(() => {
   mocks.data = makeData();
   mocks.headerProps = null;
+  mocks.bodyProps = null;
   mocks.comparisonTokens = [];
 });
 
@@ -147,5 +151,37 @@ describe("MobileChangesPanel contribution comparison", () => {
 
     expect(screen.getByTestId("mobile-changes-panel")).toBeTruthy();
     expect(mocks.comparisonTokens).toContainEqual(expect.any(Number));
+  });
+});
+
+describe("MobileChangesPanel file filter", () => {
+  type FileFilter = {
+    active: boolean;
+    query: string;
+    open: () => void;
+    onQueryChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  };
+
+  it("owns one filter state and passes it to the header and body", async () => {
+    render(
+      <MobileChangesPanel selectedDiff={null} onClearSelected={vi.fn()} onOpenFile={vi.fn()} />,
+    );
+
+    const filter = mocks.headerProps?.fileFilter as FileFilter;
+    expect(filter.active).toBe(false);
+    expect(mocks.bodyProps?.fileQuery).toBe("");
+
+    act(() => filter.open());
+    const opened = mocks.headerProps?.fileFilter as FileFilter;
+    expect(opened.active).toBe(true);
+    expect(mocks.bodyProps?.fileQuery).toBe("");
+
+    act(() =>
+      opened.onQueryChange({
+        target: { value: "button" },
+      } as React.ChangeEvent<HTMLInputElement>),
+    );
+
+    await waitFor(() => expect(mocks.bodyProps?.fileQuery).toBe("button"));
   });
 });

@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 import { describe, expect, it, vi } from "vitest";
 import { t } from "@/lib/i18n";
 import { buildSidebarTaskCommands, type TaskCommandContext } from "./task-command-items";
+const DELETE_ACTION = "task-delete";
 const PLUGIN_ACTION = "plugin-primary";
 const child = { id: "child", label: "Choice", group: "Tasks", action: vi.fn() };
 function context(overrides: Partial<TaskCommandContext> = {}): TaskCommandContext {
@@ -43,10 +44,22 @@ describe("sidebar task command parity", () => {
       "task-link",
       "task-detach",
       "task-move",
-      "task-change-workflow",
       PLUGIN_ACTION,
-      "task-delete",
+      DELETE_ACTION,
     ]);
+  });
+  // @covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-004.1
+  it("groups step, workflow, and workspace moves under one Move to command", () => {
+    const ctx = { ...context(), onChangeWorkspace: vi.fn() };
+    const move = buildSidebarTaskCommands(ctx).find((c) => c.id === "task-move");
+    // `workflows` holds the existing Different workflow choice.
+    expect(move?.children?.map((c) => c.id)).toEqual([
+      "task-move-step",
+      "child",
+      "task-change-workspace",
+    ]);
+    move?.children?.find((c) => c.id === "task-change-workspace")?.action?.();
+    expect(ctx.onChangeWorkspace).toHaveBeenCalledOnce();
   });
   it("keeps Duplicate disabled and identifies the task", () => {
     const commands = buildSidebarTaskCommands(context());
@@ -61,7 +74,7 @@ describe("sidebar task command parity", () => {
       "task-rename",
       "task-link",
       PLUGIN_ACTION,
-      "task-delete",
+      DELETE_ACTION,
     ]);
   });
   it("invokes existing task handlers and switches pin labels", () => {
@@ -70,7 +83,7 @@ describe("sidebar task command parity", () => {
     const pin = commands.find((c) => c.id === "task-pin");
     expect(pin?.label).toBe(t("task:unpin"));
     pin?.action?.();
-    commands.find((c) => c.id === "task-delete")?.action?.();
+    commands.find((c) => c.id === DELETE_ACTION)?.action?.();
     expect(ctx.onPin).toHaveBeenCalledTimes(1);
     expect(ctx.onDelete).toHaveBeenCalledTimes(1);
   });
@@ -107,4 +120,37 @@ describe("sidebar task command parity", () => {
     expect(commands.map((command) => command.id)).not.toContain("task-move");
     expect(commands.map((command) => command.id)).not.toContain("task-change-workflow");
   });
+});
+
+// @covers AC-TASKS-PALETTE-ACTIONS-001.3
+it("uses the full single-row inventory for search results, including archived exclusions", () => {
+  const extras = {
+    archive: { ...child, id: "archive" },
+    graph: { ...child, id: "graph" },
+    subtask: { ...child, id: "subtask" },
+    flag: { ...child, id: "flag" },
+  };
+  const ctx = context();
+  const commands = () => buildSidebarTaskCommands({ ...ctx, result: extras });
+  expect(commands().map((item) => item.id)).toEqual([
+    "task-pin",
+    "task-color",
+    "task-priority",
+    "task-edit",
+    "task-rename",
+    "flag",
+    "task-duplicate",
+    "graph",
+    "subtask",
+    "task-nest",
+    "task-link",
+    "task-detach",
+    "task-move",
+    PLUGIN_ACTION,
+    "archive",
+    DELETE_ACTION,
+  ]);
+  ctx.task.isArchived = true;
+  ctx.links = [];
+  expect(commands().map((item) => item.id)).toEqual([PLUGIN_ACTION, DELETE_ACTION]);
 });

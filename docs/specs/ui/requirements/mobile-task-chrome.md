@@ -24,7 +24,7 @@ the task identity region.
   `md` breakpoint.
 - **Task drawer:** The task navigator opened from the phone header. Each task
   row exposes its applicable task actions, including workflow movement.
-- **Changes surface:** The phone task panel selected from bottom navigation that
+- **Changes surface:** The phone task panel selected from **Views** that
   owns working-tree, commit, change-request, and remote-contribution controls.
 
 ## Requirements

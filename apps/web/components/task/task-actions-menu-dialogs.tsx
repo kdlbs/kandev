@@ -87,6 +87,8 @@ function TaskActionsMenuEditDialog({
         id: taskId,
         title: taskTitle,
         description: boardRow.description,
+        projection: boardRow.projection,
+        descriptionTruncated: boardRow.descriptionTruncated,
         workflowStepId: boardRow.workflowStepId ?? "",
         state: boardRow.state,
         repositoryId: boardRow.repositoryId,

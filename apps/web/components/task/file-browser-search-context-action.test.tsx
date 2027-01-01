@@ -3,6 +3,10 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FileTreeNode } from "@/lib/types/backend";
 
+vi.mock("@/components/toast-provider", () => ({
+  useToast: () => ({ toast: vi.fn() }),
+}));
+
 vi.mock("./file-context-menu", () => ({
   FileContextMenu: ({
     children,
@@ -126,7 +130,7 @@ describe("file browser search result context actions", () => {
     expect(triggers).toHaveLength(searchResults.length);
     for (const row of rows) {
       expect(row.className).toContain("relative");
-      expect(row.className).toContain("pr-11");
+      expect(row.className).toContain("pr-[3.25rem]");
       expect(within(row).getByText(/long-.*-search-result/).parentElement?.className).toContain(
         "min-w-0",
       );

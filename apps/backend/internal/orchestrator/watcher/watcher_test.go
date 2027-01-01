@@ -32,6 +32,8 @@ func TestAgentLifecycleSettingsPolicyReachesWatcher(t *testing.T) {
 		Status:                    string(v1.AgentStatusReady),
 		SessionSettingsPolicy:     streams.SessionSettingsPolicyProviderRestored,
 		RecoveredAvailabilityOnly: true,
+		ReplyDisposition:          streams.ReplyDispositionContentFiltered,
+		MaintenanceOnlyCompletion: true,
 	}
 	var got AgentEventData
 	if err := w.parseEventData(payload, &got); err != nil {
@@ -40,8 +42,14 @@ func TestAgentLifecycleSettingsPolicyReachesWatcher(t *testing.T) {
 	if got.SessionSettingsPolicy != streams.SessionSettingsPolicyProviderRestored {
 		t.Fatalf("settings policy = %q, want provider_restored", got.SessionSettingsPolicy)
 	}
+	if got.ReplyDisposition != streams.ReplyDispositionContentFiltered {
+		t.Fatalf("reply disposition = %q, want content_filtered", got.ReplyDisposition)
+	}
 	if !got.RecoveredAvailabilityOnly {
 		t.Fatal("recovered availability marker was lost while decoding lifecycle event")
+	}
+	if !got.MaintenanceOnlyCompletion {
+		t.Fatal("maintenance completion marker was lost while decoding lifecycle event")
 	}
 	if got.Status != string(v1.AgentStatusReady) {
 		t.Fatalf("agent status = %q, want ready", got.Status)
@@ -357,8 +365,10 @@ func TestAgentEventHandling(t *testing.T) {
 			"delivery_harness_generation": uint64(7),
 			"delivery_sequence":           uint64(11),
 			"delivery_submission_id":      "submission-123",
+			"native_async_completion":     true,
 			"owner_kind":                  string(lifecycle.ExecutionOwnerTask),
 			"causing_run_id":              "run-cause-123",
+			"terminal_causing_run_id":     "run-cause-123",
 		})
 
 		_ = eventBus.Publish(context.Background(), events.AgentCompleted, event)
@@ -383,9 +393,13 @@ func TestAgentEventHandling(t *testing.T) {
 		if receivedData.CausingRunID != "run-cause-123" {
 			t.Errorf("causing_run_id = %q, want run-cause-123", receivedData.CausingRunID)
 		}
+		if receivedData.TerminalCausingRunID != "run-cause-123" {
+			t.Errorf("terminal_causing_run_id = %q, want run-cause-123", receivedData.TerminalCausingRunID)
+		}
 		if receivedData.TurnID != "turn-123" || receivedData.DeliveryStreamID != "stream-123" ||
 			receivedData.DeliveryIncarnationID != "incarnation-123" || receivedData.DeliveryHarnessGeneration != 7 ||
-			receivedData.DeliverySequence != 11 || receivedData.DeliverySubmissionID != "submission-123" {
+			receivedData.DeliverySequence != 11 || receivedData.DeliverySubmissionID != "submission-123" ||
+			!receivedData.NativeAsyncCompletion {
 			t.Errorf("agent event lost durable terminal identity: %+v", receivedData)
 		}
 	})

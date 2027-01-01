@@ -99,6 +99,7 @@ function WorkspaceSettingsSwitcher({
             officeEnabled={officeEnabled}
             onWorkspaceSelect={handleSelect}
             onNavigate={handleNavigate}
+            onRequestClose={() => setOpen(false)}
           />
         </DropdownMenuContent>
       </DropdownMenu>

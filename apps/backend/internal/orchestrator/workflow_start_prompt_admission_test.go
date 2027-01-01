@@ -48,8 +48,8 @@ func TestCaptureWorkflowStartPromptAdmission_BackfillsLegacyEntry(t *testing.T) 
 }
 
 type workflowStartPromptTransitionReadFailureRepository struct {
-	*sqliterepo.Repository
-	err error
+	Repository *sqliterepo.Repository
+	err        error
 }
 
 func (r *workflowStartPromptTransitionReadFailureRepository) GetLatestTaskStepTransitionID(context.Context, string) (int64, error) {
@@ -58,10 +58,10 @@ func (r *workflowStartPromptTransitionReadFailureRepository) GetLatestTaskStepTr
 
 func TestAutoStartCreatedLaunch_AbortsWhenAdmissionCaptureFails(t *testing.T) {
 	fixture := newWorkflowAsyncStartFailureFixture(t, errors.New("provider startup failed"))
-	fixture.svc.repo = &workflowStartPromptTransitionReadFailureRepository{
+	fixture.svc.repo = newRepoDouble(&workflowStartPromptTransitionReadFailureRepository{
 		Repository: fixture.repo,
 		err:        errors.New("transition ledger unavailable"),
-	}
+	})
 
 	err := fixture.svc.autoStartStepPrompt(
 		context.Background(), fixture.taskID, fixture.session, fixture.step,
@@ -81,8 +81,8 @@ func TestAutoStartCreatedLaunch_AbortsWhenAdmissionCaptureFails(t *testing.T) {
 }
 
 type workflowStartPromptSessionReadFailureRepository struct {
-	*sqliterepo.Repository
-	err error
+	Repository *sqliterepo.Repository
+	err        error
 }
 
 func (r *workflowStartPromptSessionReadFailureRepository) GetTaskSession(context.Context, string) (*models.TaskSession, error) {
@@ -93,10 +93,10 @@ func TestDispatchTakenQueuedMessage_RetainsEntryWhenInputReadFails(t *testing.T)
 	svc, repo, ctx, _, _ := newWorkflowStartPromptAttemptFixture(
 		t, models.TaskSessionStateStarting, "workflow-fence-execution",
 	)
-	svc.repo = &workflowStartPromptSessionReadFailureRepository{
+	svc.repo = newRepoDouble(&workflowStartPromptSessionReadFailureRepository{
 		Repository: repo,
 		err:        errors.New("session metadata temporarily unavailable"),
-	}
+	})
 	if _, err := svc.messageQueue.QueueMessageWithMetadata(
 		ctx, "workflow-fence-session", "workflow-fence-task", "", "",
 		messagequeue.QueuedByWorkflow, false, nil, nil,

@@ -36,6 +36,7 @@ export type SystemSliceActions = {
   upsertSystemJob: (job: SystemJob) => void;
   clearSystemJob: (jobId: string) => void;
   setSystemMetricsSnapshot: (snapshot: SystemMetricsSnapshot) => void;
+  clearSystemMetricsSnapshot: () => void;
   setSystemStoragePolicy: (policy: StoragePolicyResponse) => void;
   setSystemStorageOverview: (overview: StorageOverviewResponse) => void;
   bumpSystemStorageAnalysisRevision: () => void;

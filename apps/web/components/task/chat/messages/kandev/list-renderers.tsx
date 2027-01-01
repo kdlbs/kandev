@@ -26,6 +26,16 @@ import { useTranslation } from "react-i18next";
 
 const UNNAMED_KEY = "task:unnamed";
 
+// A non-negative safe integer `total` is the authoritative count. Otherwise
+// fall back to the length of the named array, which can legitimately be zero.
+// A missing or malformed pair leaves the count unknown so the row can show the
+// completion fallback instead of a false zero.
+function resolveListCount(result: unknown, arrayKey: string): number | undefined {
+  const total = pickNumber(result, "total");
+  if (total !== undefined && Number.isSafeInteger(total) && total >= 0) return total;
+  return pickArray(result, arrayKey)?.length;
+}
+
 // NamedListRow is the canonical row layout for entries with name + id +
 // optional description (workspaces, workflows, executor profiles). The id
 // sits next to the name as a subtle hint; the description occupies its own
@@ -61,13 +71,14 @@ type WorkspaceItem = {
 
 export const ListWorkspacesRenderer: KandevRenderer = ({ result, status }) => {
   const { t } = useTranslation();
+  const total = resolveListCount(result, "workspaces");
   const items = pickArray<WorkspaceItem>(result, "workspaces") ?? [];
-  const total = pickNumber(result, "total") ?? items.length;
   return (
     <KandevRow
       Icon={IconBriefcase}
       title={t("task:kandevListWorkspaces")}
-      summary={t("task:workspaceCount", { count: total })}
+      summary={total === undefined ? undefined : t("task:workspaceCount", { count: total })}
+      completionFallback={total === undefined}
       status={status}
       hasExpandableContent={items.length > 0}
     >
@@ -100,24 +111,23 @@ type WorkflowItem = {
 
 export const ListWorkflowsRenderer: KandevRenderer = ({ args, result, status }) => {
   const { t } = useTranslation();
+  const total = resolveListCount(result, "workflows");
   const items = pickArray<WorkflowItem>(result, "workflows") ?? [];
-  const total = pickNumber(result, "total") ?? items.length;
   const workspaceId = pickString(args, "workspace_id");
   return (
     <KandevRow
       Icon={IconColumns3}
       title={t("task:kandevListWorkflows")}
       summary={
-        <span className="inline-flex items-center gap-1.5">
-          {workspaceId && (
-            <>
-              <IdChip id={workspaceId} />
-              <SummaryDot />
-            </>
-          )}
-          {t("task:workflowCount", { count: total })}
-        </span>
+        !workspaceId && total === undefined ? undefined : (
+          <span className="inline-flex items-center gap-1.5">
+            {workspaceId && <IdChip id={workspaceId} />}
+            {workspaceId && total !== undefined && <SummaryDot />}
+            {total !== undefined && t("task:workflowCount", { count: total })}
+          </span>
+        )
       }
+      completionFallback={total === undefined}
       status={status}
       hasExpandableContent={items.length > 0}
     >
@@ -352,13 +362,14 @@ type AgentItem = {
 
 export const ListAgentsRenderer: KandevRenderer = ({ result, status }) => {
   const { t } = useTranslation();
+  const total = resolveListCount(result, "agents");
   const items = pickArray<AgentItem>(result, "agents") ?? [];
-  const total = pickNumber(result, "total") ?? items.length;
   return (
     <KandevRow
       Icon={IconRobot}
       title={t("task:kandevListAgents")}
-      summary={t("task:agentCount", { count: total })}
+      summary={total === undefined ? undefined : t("task:agentCount", { count: total })}
+      completionFallback={total === undefined}
       status={status}
       hasExpandableContent={items.length > 0}
     >

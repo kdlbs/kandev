@@ -4,6 +4,7 @@ import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 import {
   resolveTaskPageBootstrapRecoveryError,
   shouldReservePageLevelMobileFeedbackOffset,
+  shouldShowTaskPageBootstrapRecoveryCard,
 } from "./task-page-content-helpers";
 
 function pageFeedbackParams(
@@ -14,8 +15,8 @@ function pageFeedbackParams(
     hasTaskMoveError: false,
     hasEnsureSessionError: false,
     hasBootstrapRecoveryError: false,
-    effectiveSessionId: null,
-    isSessionPassthrough: false,
+    hasBootstrapRecoveryCard: false,
+    hasTaskReadRecovery: false,
     hasResumptionError: false,
     hasResumptionNotice: false,
     hasStatusUnavailable: false,
@@ -35,6 +36,11 @@ describe("shouldReservePageLevelMobileFeedbackOffset", () => {
   it("reserves space for page-level status-unavailable feedback", () => {
     expect(
       shouldReservePageLevelMobileFeedbackOffset(
+        pageFeedbackParams({ hasSpriteFeedback: true, hasComposerRecoveryOwner: true }),
+      ),
+    ).toBe(true);
+    expect(
+      shouldReservePageLevelMobileFeedbackOffset(
         pageFeedbackParams({ hasStatusUnavailable: true }),
       ),
     ).toBe(true);
@@ -44,6 +50,15 @@ describe("shouldReservePageLevelMobileFeedbackOffset", () => {
     expect(
       shouldReservePageLevelMobileFeedbackOffset(pageFeedbackParams({ hasTaskMoveError: true })),
     ).toBe(true);
+    expect(
+      shouldReservePageLevelMobileFeedbackOffset(pageFeedbackParams({ hasTaskReadRecovery: true })),
+    ).toBe(true);
+    expect(
+      shouldReservePageLevelMobileFeedbackOffset({
+        ...pageFeedbackParams({ hasTaskReadRecovery: true }),
+        isMobile: false,
+      }),
+    ).toBe(false);
   });
 
   it("reserves space for a resumption error or notice", () => {
@@ -55,22 +70,52 @@ describe("shouldReservePageLevelMobileFeedbackOffset", () => {
     ).toBe(true);
   });
 
-  it("reserves space for a visible passthrough bootstrap recovery card", () => {
+  it("reserves space for a visible bootstrap recovery card", () => {
     expect(
       shouldReservePageLevelMobileFeedbackOffset(
         pageFeedbackParams({
           hasBootstrapRecoveryError: true,
-          effectiveSessionId: "session-1",
-          isSessionPassthrough: true,
+          hasBootstrapRecoveryCard: true,
+        }),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("bootstrap recovery phone clearance", () => {
+  it("reserves space for the visible fresh Sprite setup card before a session is attached", () => {
+    expect(
+      shouldReservePageLevelMobileFeedbackOffset(
+        pageFeedbackParams({
+          hasBootstrapRecoveryError: true,
+          hasBootstrapRecoveryCard: shouldShowTaskPageBootstrapRecoveryCard(
+            {
+              scope: "session",
+              session_id: "session-1",
+              stamp: "bootstrap-failed",
+              occurred_at: "2026-09-28T10:00:00Z",
+              phase: "bootstrap",
+              preview: "The session failed to start",
+              causes: [
+                {
+                  operation: "start",
+                  code: "unknown",
+                  reason: "sprite_controller_digest_mismatch",
+                },
+              ],
+            },
+            "session-1",
+            false,
+          ),
         }),
       ),
     ).toBe(true);
   });
 
-  it("does not reserve page space for a bootstrap error without a passthrough session", () => {
+  it("does not reserve page space for a bootstrap error without a visible recovery card", () => {
     expect(
       shouldReservePageLevelMobileFeedbackOffset(
-        pageFeedbackParams({ hasBootstrapRecoveryError: true }),
+        pageFeedbackParams({ hasBootstrapRecoveryError: true, hasBootstrapRecoveryCard: false }),
       ),
     ).toBe(false);
   });
@@ -102,8 +147,11 @@ describe("shouldReservePageLevelMobileFeedbackOffset", () => {
       shouldReservePageLevelMobileFeedbackOffset(
         pageFeedbackParams({
           hasBootstrapRecoveryError: bootstrapError !== null,
-          effectiveSessionId: "session-1",
-          isSessionPassthrough: true,
+          hasBootstrapRecoveryCard: shouldShowTaskPageBootstrapRecoveryCard(
+            bootstrapError,
+            "session-1",
+            true,
+          ),
         }),
       ),
     ).toBe(true);

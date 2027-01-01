@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { IconArrowUpCircle, IconCheck, IconStar } from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
@@ -23,48 +23,26 @@ type MarketplaceEntryRowProps = {
 };
 
 /** One catalog card: a neutral tile, metadata, stars, and an install-state action. */
-export function MarketplaceEntryRow({
-  entry,
-  busy,
-  onInstall,
-  canManage = true,
-}: MarketplaceEntryRowProps) {
+export function MarketplaceEntryRow(
+  props: MarketplaceEntryRowProps | { entry: MarketplaceEntry; action: ReactNode; error?: string },
+) {
+  const { entry } = props;
+  const theme = entry.kind === "theme";
   return (
     <div
       data-testid={`marketplace-entry-${entry.id}`}
-      className="group flex flex-col gap-3 rounded-xl border border-border/60 bg-card p-4 transition-colors hover:border-border"
+      className="group flex min-w-0 flex-col gap-3 rounded-xl border border-border/60 bg-card p-4 transition-colors hover:border-border"
     >
-      <div className="flex items-start gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         <PluginTile entry={entry} />
 
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="flex items-center gap-2">
-            <span className="truncate text-sm font-medium text-foreground">{entry.name}</span>
-            <span className="text-xs text-muted-foreground">v{entry.version}</span>
-            {entry.source_id !== OFFICIAL_SOURCE_ID && (
-              <Badge variant="outline" className="text-[10px]">
-                {entry.source_name}
-              </Badge>
-            )}
-          </div>
-          {entry.description && (
-            <p className="line-clamp-2 text-xs/relaxed text-muted-foreground">
-              {entry.description}
-            </p>
-          )}
-        </div>
-
-        <MarketplaceEntryAction
-          entry={entry}
-          busy={busy}
-          onInstall={onInstall}
-          canManage={canManage}
-        />
+        <MarketplaceEntryDetails entry={entry} />
+        {"action" in props ? props.action : <MarketplaceEntryAction {...props} />}
       </div>
 
       {entry.previews?.length ? <MarketplacePreviewGallery previews={entry.previews} /> : null}
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
         <span className="inline-flex items-center gap-1">
           <IconStar className="h-3.5 w-3.5" />
           {entry.stars === null ? "-" : formatNumber(entry.stars)}
@@ -78,13 +56,22 @@ export function MarketplaceEntryRow({
             </Trans>
           </span>
         )}
-        {entry.categories.map((cat) => (
+        {theme && entry.license && <span className="break-all">{entry.license}</span>}
+        {[
+          ...entry.categories.filter((cat) => !theme || cat !== "theme"),
+          ...(entry.file_extensions ?? []).map((ext) => `.${ext}`),
+        ].map((cat) => (
           <Badge key={cat} variant="secondary" className={SETTINGS_TYPOGRAPHY.meta}>
             {cat}
           </Badge>
         ))}
         <PluginRepoLink url={entry.repo_url} className="ml-auto" />
       </div>
+      {"error" in props && props.error && (
+        <p role="alert" className="break-words text-sm text-destructive">
+          {props.error}
+        </p>
+      )}
     </div>
   );
 }
@@ -118,7 +105,12 @@ function PluginTile({ entry }: { entry: MarketplaceEntry }) {
   );
 }
 
-function MarketplaceEntryAction({ entry, busy, onInstall, canManage }: MarketplaceEntryRowProps) {
+function MarketplaceEntryAction({
+  entry,
+  busy,
+  onInstall,
+  canManage = true,
+}: MarketplaceEntryRowProps) {
   const { t } = useTranslation();
   if (entry.install_state === "installed") {
     return (
@@ -159,5 +151,33 @@ function MarketplaceEntryAction({ entry, busy, onInstall, canManage }: Marketpla
     >
       {busy ? t("plugins:installing") : t("plugins:install")}
     </Button>
+  );
+}
+
+function MarketplaceEntryDetails({ entry }: { entry: MarketplaceEntry }) {
+  const { t } = useTranslation();
+  const theme = entry.kind === "theme";
+  return (
+    <div className="min-w-0 flex-1 space-y-0.5">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="min-w-0 truncate text-sm font-medium text-foreground">{entry.name}</span>
+        <span className="text-xs text-muted-foreground">
+          v{theme && entry.installed_version ? entry.installed_version : entry.version}
+        </span>
+        {theme && entry.install_state === "update_available" && (
+          <span className="text-xs text-muted-foreground">
+            {t("plugins:updateAvailableVersion", { version: entry.version })}
+          </span>
+        )}
+        {entry.source_id !== OFFICIAL_SOURCE_ID && (
+          <Badge variant="outline" className="max-w-full whitespace-normal break-all text-[10px]">
+            {entry.source_name}
+          </Badge>
+        )}
+      </div>
+      {entry.description && (
+        <p className="line-clamp-2 text-xs/relaxed text-muted-foreground">{entry.description}</p>
+      )}
+    </div>
   );
 }

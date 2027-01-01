@@ -4,9 +4,52 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
+	agentruntime "github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
 )
+
+// Remote recovery presentation stages and sanitized reasons. They are a closed
+// set suitable for clients; raw provider text never crosses this boundary.
+const (
+	RemoteRecoveryStageChecking  = "checking"
+	RemoteRecoveryStageWaking    = "waking"
+	RemoteRecoveryStageAttaching = "attaching"
+	RemoteRecoveryStageVerifying = "verifying"
+	RemoteRecoveryStageReplaying = "replaying"
+
+	RemoteRecoveryReasonProviderAsleep        = "provider_asleep"
+	RemoteRecoveryReasonProviderMissing       = "provider_missing"
+	RemoteRecoveryReasonControllerUnavailable = "controller_unavailable"
+	RemoteRecoveryReasonProviderTimeout       = "provider_timeout"
+	RemoteRecoveryReasonProviderAuth          = "provider_auth"
+	RemoteRecoveryReasonOwnerMismatch         = "owner_mismatch"
+	RemoteRecoveryReasonMissingSubmission     = "missing_submission"
+	RemoteRecoveryReasonReplayGap             = "replay_gap"
+	RemoteRecoveryReasonProviderUnavailable   = "provider_unavailable"
+	RemoteRecoveryReasonRecoveryBlocked       = "recovery_blocked"
+)
+
+// RemoteRecoveryProgress is one ordered, client-safe view of the current
+// recovery step. LastProgressAt only advances on a genuine stage or reason
+// transition, never on repeated polling.
+type RemoteRecoveryProgress struct {
+	SessionID      string
+	ExecutionID    string
+	Stage          string
+	Reason         string
+	LastProgressAt time.Time
+	RecheckAllowed bool
+}
+
+// RemoteRecoveryForegroundResult reports whether an authorized foreground
+// activation or recheck evaluated a pending retained owner.
+type RemoteRecoveryForegroundResult struct {
+	Checked  bool
+	Attached bool
+	Reason   string
+}
 
 // RemoteRecoverySnapshot pins the durable ownership identity and current
 // eligibility of a remote execution during one reconnect attempt.
@@ -35,6 +78,7 @@ type RemoteRecoverySnapshot struct {
 	TaskResourceCleanupRunning     bool
 	RecoverySourcePresent          bool
 	RecoverableDeliveryPending     bool
+	RecoveryPhase                  string
 	RecoveryExecutionID            string
 	RecoverySubmissionID           string
 	RecoveryStreamID               string
@@ -49,6 +93,14 @@ type RemoteRecoverySnapshotProvider interface {
 	GetRemoteRecoverySnapshot(ctx context.Context, sessionID string) (*RemoteRecoverySnapshot, error)
 }
 
+// RemoteRecoveryAbsenceSnapshotProvider re-reads durable ownership after the
+// executor row has disappeared. It must not infer that the old execution is
+// still current from the supplied record; the repository holds owner locks
+// while this snapshot is validated.
+type RemoteRecoveryAbsenceSnapshotProvider interface {
+	GetRemoteRecoveryAbsenceSnapshot(ctx context.Context, record *models.ExecutorRunning) (*RemoteRecoverySnapshot, error)
+}
+
 func validateRemoteRecoverySnapshot(snapshot *RemoteRecoverySnapshot, record *models.ExecutorRunning) error {
 	if err := validateRemoteRecoverySnapshotIdentity(snapshot, record); err != nil {
 		return err
@@ -59,7 +111,10 @@ func validateRemoteRecoverySnapshot(snapshot *RemoteRecoverySnapshot, record *mo
 	if err := validateRemoteRecoverySnapshotEligibility(snapshot); err != nil {
 		return err
 	}
-	return validateRemoteRecoverySnapshotSession(snapshot)
+	if err := validateRemoteRecoverySnapshotSession(snapshot); err != nil {
+		return err
+	}
+	return nil
 }
 
 func validateRemoteRecoverySnapshotIdentity(snapshot *RemoteRecoverySnapshot, record *models.ExecutorRunning) error {
@@ -82,12 +137,24 @@ func validateRemoteRecoverySnapshotOwner(snapshot *RemoteRecoverySnapshot) error
 	if !snapshot.RecoverySourcePresent {
 		return nil
 	}
-	if snapshot.RecoveryExecutionID != snapshot.AgentExecutionID || snapshot.RecoverySubmissionID == "" ||
+	if !validRemoteRecoveryPhase(snapshot.RecoveryPhase) ||
+		snapshot.RecoveryExecutionID != snapshot.AgentExecutionID || snapshot.RecoverySubmissionID == "" ||
 		snapshot.RecoveryStreamID == "" || snapshot.RecoveryIncarnationID == "" ||
 		snapshot.RecoveryHarnessGeneration <= 0 || snapshot.RecoveryRevision <= 0 {
 		return errors.New("remote recovery delivery snapshot is incomplete")
 	}
 	return nil
+}
+
+func validRemoteRecoveryPhase(phase string) bool {
+	switch phase {
+	case models.AgentDeliveryRecoveryReconnecting, models.AgentDeliveryRecoveryUncertain,
+		models.AgentDeliveryRecoveryRecovered, models.AgentDeliveryRecoverySettled,
+		models.AgentDeliveryRecoveryContinued, models.AgentDeliveryRecoveryRestored:
+		return true
+	default:
+		return false
+	}
 }
 
 func validateRemoteRecoverySnapshotEligibility(snapshot *RemoteRecoverySnapshot) error {
@@ -111,9 +178,28 @@ func validateRemoteRecoverySnapshotSession(snapshot *RemoteRecoverySnapshot) err
 	case models.TaskSessionStateCompleted, models.TaskSessionStateCancelled:
 		return fmt.Errorf("remote recovery session is terminal: %s", snapshot.SessionState)
 	case models.TaskSessionStateFailed:
-		if !snapshot.RecoverySourcePresent {
+		if !snapshot.RecoverySourcePresent && !remoteRecoveryNeedsStoppedAgentProof(snapshot) {
 			return fmt.Errorf("failed remote recovery session has no pending delivery proof")
 		}
+	}
+	return nil
+}
+
+func remoteRecoveryNeedsStoppedAgentProof(snapshot *RemoteRecoverySnapshot) bool {
+	if snapshot == nil || snapshot.SessionState != models.TaskSessionStateFailed || snapshot.RecoverySourcePresent {
+		return false
+	}
+	return snapshot.Runtime == string(agentruntime.RuntimeRemoteDocker) ||
+		snapshot.Runtime == string(agentruntime.RuntimePluginRemote)
+}
+
+func validateFailedRemoteRecoveryAgentProof(snapshot *RemoteRecoverySnapshot, instance *ExecutorInstance) error {
+	if !remoteRecoveryNeedsStoppedAgentProof(snapshot) {
+		return nil
+	}
+	if instance == nil || instance.agentSessionAssociation == nil ||
+		instance.agentSessionAssociation.AgentStatus != agentProcessStatusStopped {
+		return errors.New("failed remote recovery without delivery proof requires an authenticated stopped agent")
 	}
 	return nil
 }
@@ -129,9 +215,24 @@ func sameRemoteRecoveryOwner(initial, current *RemoteRecoverySnapshot, record *m
 		sameRemoteRecoveryDelivery(initial, current)
 }
 
+// sameRemoteRecoveryPinnedOwnership compares the exact owner and delivery
+// revision while allowing the session state to advance during attachment.
+func sameRemoteRecoveryPinnedOwnership(initial, current *RemoteRecoverySnapshot, record *models.ExecutorRunning) bool {
+	if initial == nil || current == nil || record == nil {
+		return false
+	}
+	return initial.TaskID == current.TaskID && initial.SessionID == current.SessionID &&
+		initial.AgentExecutionID == current.AgentExecutionID && initial.Runtime == current.Runtime &&
+		sameRemoteRecoveryWorkspace(initial, current) &&
+		sameRemoteRecoveryEnvironment(initial, current) &&
+		sameRemoteRecoveryRoute(initial, current) &&
+		sameRemoteRecoveryDelivery(initial, current)
+}
+
 func sameRemoteRecoveryIdentity(initial, current *RemoteRecoverySnapshot) bool {
 	return initial.TaskID == current.TaskID && initial.SessionID == current.SessionID &&
-		initial.AgentExecutionID == current.AgentExecutionID && initial.Runtime == current.Runtime
+		initial.AgentExecutionID == current.AgentExecutionID && initial.Runtime == current.Runtime &&
+		initial.SessionState == current.SessionState
 }
 
 func sameRemoteRecoveryWorkspace(initial, current *RemoteRecoverySnapshot) bool {
@@ -148,16 +249,20 @@ func sameRemoteRecoveryEnvironment(initial, current *RemoteRecoverySnapshot) boo
 }
 
 func sameRemoteRecoveryRoute(initial, current *RemoteRecoverySnapshot) bool {
-	return initial.RouteGeneration == current.RouteGeneration && initial.IsPassthrough == current.IsPassthrough
+	return initial.RouteState == current.RouteState && initial.RouteGeneration == current.RouteGeneration &&
+		initial.IsPassthrough == current.IsPassthrough
 }
 
 func sameRemoteRecoveryDelivery(initial, current *RemoteRecoverySnapshot) bool {
 	return initial.RecoverySourcePresent == current.RecoverySourcePresent &&
+		initial.RecoverableDeliveryPending == current.RecoverableDeliveryPending &&
+		initial.RecoveryPhase == current.RecoveryPhase &&
 		initial.RecoveryExecutionID == current.RecoveryExecutionID &&
 		initial.RecoverySubmissionID == current.RecoverySubmissionID &&
 		initial.RecoveryStreamID == current.RecoveryStreamID &&
 		initial.RecoveryIncarnationID == current.RecoveryIncarnationID &&
-		initial.RecoveryHarnessGeneration == current.RecoveryHarnessGeneration
+		initial.RecoveryHarnessGeneration == current.RecoveryHarnessGeneration &&
+		initial.RecoveryRevision == current.RecoveryRevision
 }
 
 func remoteRecoverySnapshotMatchesRecord(snapshot *RemoteRecoverySnapshot, record *models.ExecutorRunning) bool {

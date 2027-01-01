@@ -3,6 +3,8 @@ package shared
 import (
 	"time"
 
+	"github.com/kandev/kandev/internal/agentctl/acpcompat"
+	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 )
 
@@ -15,6 +17,11 @@ type Config struct {
 	// WorkDir is the working directory for the agent
 	WorkDir string
 
+	// ClaudeConfigDir is the effective Claude Code data root from the launch
+	// environment. The ACP transport uses it only for qualified Monitor
+	// completion evidence.
+	ClaudeConfigDir string
+
 	// AutoApprove automatically approves permission requests
 	AutoApprove bool
 
@@ -25,9 +32,21 @@ type Config struct {
 	// McpServers is a list of MCP servers to configure for the agent
 	McpServers []McpServerConfig
 
+	// ProjectMCPDelivery is execution-bound evidence that the host materialized
+	// the bound built-in packages into a project configuration file. Session
+	// request payloads cannot replace it.
+	ProjectMCPDelivery *types.ProjectMCPDelivery
+
 	// AgentID is the agent identifier from the registry (e.g., "auggie", "amp", "claude-code").
 	// Used for logging and debug capture. Adapters should use this instead of hardcoded names.
 	AgentID string
+
+	// UsageAccountID carries a verified provider account namespace. Empty
+	// withholds cumulative counters and records an explicit identity gap.
+	UsageAccountID string
+	// UsageCounterEpoch carries a proved provider counter epoch. Empty
+	// withholds cumulative counters and records an explicit identity gap.
+	UsageCounterEpoch string
 
 	// AgentName is the human-readable agent name (e.g., "Auggie", "AMP", "Claude Code").
 	// Used for display purposes.
@@ -61,12 +80,32 @@ type Config struct {
 	// capacity. Zero keeps compatibility for directly constructed test configs.
 	NotificationQueueCapacity int
 
+	// AgentBackgroundWorkEnabled is the effective shared background-work
+	// feature value for this launch. It gates provider attestation whose
+	// later lifecycle the adapter cannot otherwise confirm; older callers
+	// omit it and keep the provider-neutral behavior.
+	AgentBackgroundWorkEnabled bool
+
 	// PromptCancelJoinTimeout is an optional per-adapter ACP cancellation join bound.
 	PromptCancelJoinTimeout time.Duration
 
 	// ProviderGatewayAuth, when set, makes the ACP adapter authenticate the
 	// agent against an OpenAI-compatible gateway right after initialize.
 	ProviderGatewayAuth *acpprovider.GatewayAuth
+
+	// AuthPolicy selects a provider-specific authentication method after
+	// initialize.
+	AuthPolicy *acpcompat.AuthPolicy
+
+	// PromptSuggestions asks an agent with native next-prompt suggestions to
+	// emit them. Only dialects that support native suggestions act on it.
+	PromptSuggestions bool
+
+	// CopilotNativeSessionEvents enables Copilot's opt-in native compaction and
+	// attributed usage notifications for this launch.
+	CopilotNativeSessionEvents bool
+
+	SessionNotices bool
 }
 
 // GetPermissionTimeout returns the configured permission timeout or the default.
@@ -92,5 +131,8 @@ type McpServerConfig struct {
 	// Env holds environment variables for stdio transport
 	Env map[string]string `json:"env,omitempty"`
 	// Headers holds HTTP headers for SSE/HTTP transport
-	Headers map[string]string `json:"headers,omitempty"`
+	Headers            map[string]string       `json:"headers,omitempty"`
+	DefinitionID       string                  `json:"definition_id,omitempty"`
+	DefinitionRevision int64                   `json:"definition_revision,omitempty"`
+	Origins            []types.McpServerOrigin `json:"origins,omitempty"`
 }

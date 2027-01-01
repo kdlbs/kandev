@@ -3,14 +3,15 @@ status: current
 system: tasks
 requirements:
   - REQ-TASKS-SUBTASK-COMPLETION-TRIGGER-002
+  - REQ-TASKS-SUBTASK-COMPLETION-TRIGGER-004
 ---
 
 # Subtask Completion Parent Commit System Design
 
 ## Purpose and boundaries
 
-This design covers how the orchestrator commits the parent's
-`on_children_completed` move. Trigger detection, child-set idempotency, and
+This design covers how the orchestrator selects the source conversation
+for `on_children_completed` and commits the parent's move. Trigger detection, child-set idempotency, and
 step actions follow the [subtask completion trigger
 requirements](../requirements/subtask-completion-trigger.md) and are unchanged.
 
@@ -20,6 +21,41 @@ requirements](../requirements/subtask-completion-trigger.md) and are unchanged.
 | --- | --- |
 | `AC-TASKS-SUBTASK-COMPLETION-TRIGGER-002.1` | Workflow delivery effect scope |
 | `AC-TASKS-SUBTASK-COMPLETION-TRIGGER-002.2` | Commit result |
+| `AC-TASKS-SUBTASK-COMPLETION-TRIGGER-004.1` through `.4` | Parent session selection |
+
+## Parent session selection
+
+After `readyChildCompletionRows` confirms success and the parent passes
+its step and ephemeral checks, `parentCompletionContext` reads
+`ListActiveTaskSessionsByTaskID` once. The repository filters by task and
+active state and returns sessions in descending start order. Fold non-nil
+rows through `preferPrimarySession`. The first active primary wins. If no
+row is primary, keep the first active row. This also preserves repository
+order for ties. Selection itself never writes a primary flag.
+
+An empty result or read error ends this attempt before operation locking,
+evaluation or marking. Log the parent ID and distinguish a failed read
+from an empty list. A later event reads the current sessions again.
+
+`processOnChildrenCompleted` passes the same selection to
+`evaluateChildrenCompleted` and the transition lifecycle. The engine
+receives the selected session's state and ID. A committed move records
+that ID with `StepTransitionTriggerChildrenCompleted`. A same-step
+auto-start uses the [busy parent queue](subtask-completion-busy-parent-wake.md).
+
+On immediate entry, [workflow session routing](workflow-profile-session-lifecycle.md)
+decides whether to keep that conversation or switch. Retain its normal
+promotion, reset and prompt handling. Do not select a second source by
+recency or force the source back to primary after an intentional switch.
+The selection reflects the active list at read time. It introduces no lock
+across entry or guarantee against a concurrent manual change.
+
+A destination at its WIP limit defers entry. The committed move and its
+transition history still name the selected primary, but the later admission
+uses the shared [WIP queue](wip-limit-pull-system.md) and its existing
+recipient rules. That promotion can select a different active session for the
+destination's reset or prompt. This selector does not participate in queue
+promotion or change its routing.
 
 ## Workflow delivery effect scope
 

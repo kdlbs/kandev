@@ -69,13 +69,44 @@ func (r *Repository) RunAgentDeliveryRetentionBatch(
 	options = normalizeAgentDeliveryRetentionOptions(options)
 	workCtx, cancel := context.WithTimeout(ctx, options.WorkTimeout)
 	defer cancel()
+	return r.runAgentDeliveryRetentionBatch(workCtx, options)
+}
+
+func (r *Repository) runAgentDeliveryRetentionBatch(
+	workCtx context.Context,
+	options models.AgentDeliveryRetentionBatchOptions,
+) (models.AgentDeliveryRetentionBatchResult, error) {
 	if err := workCtx.Err(); err != nil {
 		return models.AgentDeliveryRetentionBatchResult{}, err
+	}
+	now := r.nowUTC()
+	preflight, err := r.preflightAgentDeliveryRetentionBatch(workCtx, options, now)
+	if err != nil {
+		return models.AgentDeliveryRetentionBatchResult{}, err
+	}
+	if preflight.idle {
+		return preflight.result, nil
+	}
+	if preflight.progressOnly != nil && !r.agentDeliveryRetentionForceFullPath {
+		result, committed, err := r.commitAgentDeliveryRetentionProgressOnly(
+			workCtx, options, now, preflight.progressOnly,
+		)
+		if err != nil {
+			return models.AgentDeliveryRetentionBatchResult{}, err
+		}
+		if committed {
+			return result, nil
+		}
+		if err := workCtx.Err(); err != nil {
+			return models.AgentDeliveryRetentionBatchResult{}, err
+		}
 	}
 	if err := r.prepareAgentDeliveryReloadStatement(workCtx); err != nil {
 		return models.AgentDeliveryRetentionBatchResult{}, err
 	}
-	now := r.nowUTC()
+	if r.agentDeliveryRetentionBeginTxHook != nil {
+		r.agentDeliveryRetentionBeginTxHook()
+	}
 	tx, err := r.db.BeginTxx(workCtx, nil)
 	if err != nil {
 		return models.AgentDeliveryRetentionBatchResult{}, fmt.Errorf("begin agent delivery retention batch: %w", err)
@@ -90,8 +121,9 @@ func (r *Repository) RunAgentDeliveryRetentionBatch(
 		return models.AgentDeliveryRetentionBatchResult{}, err
 	}
 	cutoff := now.Add(-options.PayloadGrace)
+	ageCutoff := now.Add(-options.ReplayAge)
 	selected, promptSelected, wrapped, promptWrapped, nextPhase, err := r.selectAgentDeliveryRetentionBatch(
-		workCtx, tx, progress, options, cutoff,
+		workCtx, tx, progress, options, cutoff, ageCutoff,
 	)
 	if err != nil {
 		return models.AgentDeliveryRetentionBatchResult{}, err
@@ -141,13 +173,13 @@ func (r *Repository) selectAgentDeliveryRetentionBatch(
 	tx *sqlx.Tx,
 	progress agentDeliveryRetentionProgress,
 	options models.AgentDeliveryRetentionBatchOptions,
-	cutoff time.Time,
+	cutoff, ageCutoff time.Time,
 ) ([]agentDeliveryRetentionCandidate, []agentDeliveryPromptRetentionCandidate, bool, bool, string, error) {
 	if progress.sweepPhase != agentDeliveryRetentionPhaseEvents {
-		return r.selectAgentDeliveryRetentionPromptsFirst(ctx, tx, progress, options, cutoff)
+		return r.selectAgentDeliveryRetentionPromptsFirst(ctx, tx, progress, options, cutoff, ageCutoff)
 	}
 	events, eventWrapped, err := r.selectAgentDeliveryEventRetentionPages(
-		ctx, tx, progress, options.MaxCandidates, cutoff,
+		ctx, tx, progress, options.MaxCandidates, cutoff, ageCutoff, options.ReplayEvents,
 	)
 	if err != nil {
 		return nil, nil, false, false, "", err
@@ -166,7 +198,7 @@ func (r *Repository) selectAgentDeliveryRetentionPromptsFirst(
 	tx *sqlx.Tx,
 	progress agentDeliveryRetentionProgress,
 	options models.AgentDeliveryRetentionBatchOptions,
-	cutoff time.Time,
+	cutoff, ageCutoff time.Time,
 ) ([]agentDeliveryRetentionCandidate, []agentDeliveryPromptRetentionCandidate, bool, bool, string, error) {
 	prompts, promptWrapped, err := r.selectAgentDeliveryPromptRetentionCandidates(
 		ctx, tx, progress.lastSubmissionID, options.MaxCandidates, options.MaxPayloadBytes, cutoff,
@@ -175,7 +207,7 @@ func (r *Repository) selectAgentDeliveryRetentionPromptsFirst(
 		return nil, nil, false, false, "", err
 	}
 	events, eventWrapped, err := r.selectAgentDeliveryEventRetentionPages(
-		ctx, tx, progress, options.MaxCandidates-len(prompts), cutoff,
+		ctx, tx, progress, options.MaxCandidates-len(prompts), cutoff, ageCutoff, options.ReplayEvents,
 	)
 	if err != nil {
 		return nil, nil, false, false, "", err

@@ -136,16 +136,7 @@ Adjust the left and right port when the launcher selected another one. `KANDEV_S
 
 Use the cloud provider's encrypted secret mechanism or short-lived CLI authentication for repository and agent credentials. Avoid placing tokens in the repository. The development processes inherit their shell environment, and agents or Git host CLIs may consume credentials from it. Treat `.kandev-dev`, terminal output, and captured test artifacts as potentially sensitive.
 
-For GitHub PR paths, install and authenticate `gh`. Azure Repos PR creation additionally requires `az`, the `azure-devops` extension, and Azure authentication:
-
-```bash
-az extension add --name azure-devops
-az login
-# Headless alternative supported by Azure CLI tooling:
-export AZURE_DEVOPS_EXT_PAT='...'
-```
-
-The Azure tooling is optional and only needed for Azure Repos operations. See [Git operations](git-operations.md#create-a-pull-request-or-merge-request).
+For GitHub PR paths, install and authenticate `gh`. See [Git operations](git-operations.md#create-a-pull-request-or-merge-request).
 
 <details>
 <summary>Development state, E2E, and executor limitations</summary>
@@ -156,7 +147,7 @@ Normal `make dev` isolates state under `<checkout>/.kandev-dev/`, including its 
 
 When the checkout itself is a Kandev task workspace, the launcher deliberately clears a parent-provided `KANDEV_DATABASE_PATH` and uses the local `.kandev-dev` state. In a normal shell, an explicit `KANDEV_DATABASE_PATH` is honored. If that path is outside a `.kandev-dev` directory, the launcher treats it as production data and creates a verified standalone SQLite snapshot at `~/.kandev/data/backups/dev-prod-db-<timestamp>.db` before starting the backend. It retains the newest five such snapshots only after a new snapshot succeeds. A missing database is skipped; a snapshot failure aborts startup.
 
-The snapshot includes committed WAL content, including WAL left after an interrupted shutdown, and can be opened without the source's sidecar files. The launcher reads the source without migrating or checkpointing it, verifies the copy before publication, and fails if the operation cannot finish within five minutes. This safeguard does not bypass exclusive runtime ownership: stop the existing backend before starting development against the same production state. Create an independent backup through **Settings > System > Backups** as well; see [SQLite backups](operations.md#sqlite-backups).
+The snapshot includes committed WAL content, including WAL left after an interrupted shutdown, and can be opened without the source's sidecar files. The launcher reads the source without migrating or checkpointing it, verifies the copy before publication, and fails if the operation cannot finish within five minutes. This safeguard does not bypass exclusive runtime ownership: stop the existing backend before starting development against the same production state. Create an independent backup through **Settings > System > Data & Logs > Backups** as well; see [SQLite backups](operations.md#sqlite-backups).
 
 An ordinary interrupt during the pre-launch snapshot cancels the attempt, cleans its owned staging and aborts startup. SIGKILL or power loss can leave private staging directories; the launcher does not automatically reclaim those abandoned directories.
 

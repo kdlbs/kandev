@@ -1,9 +1,19 @@
 "use client";
 
-import { IconGitMerge, IconGitPullRequest } from "@tabler/icons-react";
+import { IconGitMerge } from "@tabler/icons-react";
 import Link from "@/components/routing/app-link";
 import { useAppStore } from "@/components/state-provider";
-import { aggregatePRStatusColor } from "@/components/github/pr-task-icon";
+import {
+  getPRStatusColor,
+  hasPRMergeConflict,
+  selectWinningTaskPR,
+} from "@/components/github/pr-task-icon";
+import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
+import {
+  conflictHasFailure,
+  getPRCIState,
+  getTaskPRCornerProgress,
+} from "@/components/github/pr-ci-state";
 import { aggregateMRStatusColor } from "@/components/gitlab/mr-task-icon";
 import { useTaskMRs } from "@/hooks/domains/gitlab/use-task-mr";
 import { linkToTask } from "@/lib/links";
@@ -21,11 +31,16 @@ import type { TaskSubtask } from "@/hooks/domains/kanban/use-task-subtasks";
 function SubtaskCIGlyph({ taskId }: { taskId: string }) {
   const prs = useAppStore((state) => state.taskPRs.byTaskId[taskId]) ?? [];
   const mrs = useTaskMRs(taskId);
-  if (prs.length > 0) {
+  const winner = selectWinningTaskPR(prs);
+  if (winner) {
+    const winnerPRs = [winner];
     return (
-      <IconGitPullRequest
-        aria-hidden="true"
-        className={cn("size-3.5 shrink-0", aggregatePRStatusColor(prs))}
+      <PRStatusGlyph
+        colorClassName={getPRStatusColor(winner)}
+        ciState={getPRCIState(winner)}
+        cornerHasProgress={getTaskPRCornerProgress(winnerPRs)}
+        cornerHasFailure={conflictHasFailure(winnerPRs)}
+        hasMergeConflicts={hasPRMergeConflict(winner)}
       />
     );
   }

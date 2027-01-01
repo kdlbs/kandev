@@ -16,6 +16,22 @@ type repositoryVisibilityClient struct {
 	paginate bool
 }
 
+type repositoryDetailClient struct {
+	repositoryVisibilityClient
+	details map[string]*GitHubRepository
+}
+
+func (c repositoryDetailClient) GetRepository(
+	_ context.Context, owner, repo string,
+) (*GitHubRepository, error) {
+	detail, ok := c.details[strings.ToLower(owner+"/"+repo)]
+	if !ok {
+		return nil, &GitHubAPIError{StatusCode: 404, Endpoint: "/repos/" + owner + "/" + repo}
+	}
+	copy := *detail
+	return &copy, nil
+}
+
 func (c repositoryVisibilityClient) SearchPRs(context.Context, string, string) ([]*PR, error) {
 	return append([]*PR(nil), c.prs...), nil
 }
@@ -312,6 +328,43 @@ func TestPersonalRepositoryResolutionRequiresAutomationVisibility(t *testing.T) 
 	}
 }
 
+func TestInspectRepositoryUsesExactMetadataWithinWorkspaceVisibility(t *testing.T) {
+	const identity = "octo/outside-catalog"
+	automation := repositoryVisibilityClient{
+		Client: NewMockClient(),
+		repos:  map[string]GitHubRepo{identity: testGitHubRepo("octo", "outside-catalog")},
+	}
+	personal := repositoryDetailClient{
+		repositoryVisibilityClient: repositoryVisibilityClient{Client: NewMockClient()},
+		// Deliberately absent from repos, which backs repository autocomplete.
+		details: map[string]*GitHubRepository{identity: {
+			FullName: identity, Owner: "octo", Name: "outside-catalog",
+			CloneURL: "https://github.com/octo/outside-catalog.git", DefaultBranch: "stable",
+		}},
+	}
+	service := personalBoundaryTestServiceWithProviderClients(t, automation, personal)
+
+	repository, err := service.InspectRepositoryForWorkspace(
+		context.Background(), "workspace-1", "user-1", "octo", "outside-catalog",
+	)
+	if err != nil {
+		t.Fatalf("InspectRepositoryForWorkspace: %v", err)
+	}
+	if repository.FullName != identity || repository.DefaultBranch != "stable" {
+		t.Fatalf("repository metadata = %+v", repository)
+	}
+
+	denied := personalBoundaryTestServiceWithProviderClients(t, repositoryVisibilityClient{
+		Client: NewMockClient(), repos: map[string]GitHubRepo{},
+	}, personal)
+	_, err = denied.InspectRepositoryForWorkspace(
+		context.Background(), "workspace-1", "user-1", "octo", "outside-catalog",
+	)
+	if !errors.Is(err, ErrRepoNotResolvable) {
+		t.Fatalf("personal metadata outside automation visibility error = %v, want repository boundary denial", err)
+	}
+}
+
 func TestPersonalAccessibleReposIntersectAutomationVisibility(t *testing.T) {
 	service := personalBoundaryTestService(t,
 		map[string]GitHubRepo{"acme/allowed": testGitHubRepo("acme", "allowed")},
@@ -322,13 +375,59 @@ func TestPersonalAccessibleReposIntersectAutomationVisibility(t *testing.T) {
 	)
 
 	repos, err := service.ListAccessibleReposForWorkspace(
-		context.Background(), "workspace-1", "user-1", "", 50,
+		context.Background(), "workspace-1", "user-1", "", 50, false,
 	)
 	if err != nil {
 		t.Fatalf("ListAccessibleReposForWorkspace() error = %v", err)
 	}
 	if len(repos) != 1 || repos[0].FullName != "acme/allowed" {
 		t.Fatalf("accessible repositories = %+v, want only automation-visible repository", repos)
+	}
+}
+
+func TestScopeEditorReposIgnoreSavedScopeAndKeepAutomationVisibility(t *testing.T) {
+	service := personalBoundaryTestService(t,
+		map[string]GitHubRepo{
+			"acme/allowed": testGitHubRepo("acme", "allowed"),
+			"acme/addable": testGitHubRepo("acme", "addable"),
+		},
+		map[string]GitHubRepo{
+			"acme/allowed":       testGitHubRepo("acme", "allowed"),
+			"acme/addable":       testGitHubRepo("acme", "addable"),
+			"personal-only/repo": testGitHubRepo("personal-only", "repo"),
+		},
+	)
+	ctx := context.Background()
+	if err := service.store.UpsertWorkspaceSettings(ctx, &WorkspaceSettings{
+		WorkspaceID:   "workspace-1",
+		RepoScopeMode: RepoScopeModeRepos,
+		RepoScopeRepos: []RepoFilter{
+			{Owner: "acme", Name: "allowed"},
+		},
+	}); err != nil {
+		t.Fatalf("set restricted workspace scope: %v", err)
+	}
+
+	ordinary, err := service.ListAccessibleReposForWorkspace(ctx, "workspace-1", "user-1", "", 50, false)
+	if err != nil {
+		t.Fatalf("ListAccessibleReposForWorkspace() error = %v", err)
+	}
+	if len(ordinary) != 1 || ordinary[0].FullName != "acme/allowed" {
+		t.Fatalf("ordinary repositories = %+v, want only saved-scope repository", ordinary)
+	}
+
+	scopeOptions, err := service.ListScopeEditorReposForWorkspace(ctx, "workspace-1", "user-1", "", 50, false)
+	if err != nil {
+		t.Fatalf("ListScopeEditorReposForWorkspace() error = %v", err)
+	}
+	got := repositorySet(scopeOptions)
+	for _, want := range []string{"acme/allowed", "acme/addable"} {
+		if _, ok := got[want]; !ok {
+			t.Errorf("scope-editor repositories = %+v, missing %q", scopeOptions, want)
+		}
+	}
+	if _, ok := got["personal-only/repo"]; ok {
+		t.Errorf("scope-editor repositories include a repository outside automation visibility: %+v", scopeOptions)
 	}
 }
 
@@ -361,6 +460,42 @@ func TestPersonalSearchAndStatusResultsIntersectAutomationVisibility(t *testing.
 	}
 	if len(statuses) != 1 || statuses[prStatusCacheKey("acme", "allowed", 1)] == nil {
 		t.Fatalf("status batch = %+v, want only automation-visible repository", statuses)
+	}
+}
+
+// @covers AC-INTEGRATIONS-GITHUB-REPOSITORY-SCOPE-001.5
+func TestPersonalSearchScopeUnionDoesNotExpandAutomationVisibility(t *testing.T) {
+	service := personalBoundaryTestServiceWithClients(t,
+		map[string]GitHubRepo{"acme/allowed": testGitHubRepo("acme", "allowed")},
+		map[string]GitHubRepo{
+			"acme/allowed":       testGitHubRepo("acme", "allowed"),
+			"outside/tool":       testGitHubRepo("outside", "tool"),
+			"personal-only/repo": testGitHubRepo("personal-only", "repo"),
+		},
+		[]*PR{
+			{RepoOwner: "acme", RepoName: "allowed", Number: 1},
+			{RepoOwner: "outside", RepoName: "tool", Number: 2},
+			{RepoOwner: "personal-only", RepoName: "repo", Number: 3},
+		},
+		[]*Issue{
+			{RepoOwner: "acme", RepoName: "allowed", Number: 1},
+			{RepoOwner: "outside", RepoName: "tool", Number: 2},
+			{RepoOwner: "personal-only", RepoName: "repo", Number: 3},
+		}, false,
+	)
+	if err := service.store.UpsertWorkspaceSettings(context.Background(), &WorkspaceSettings{
+		WorkspaceID: "workspace-1", RepoScopeMode: RepoScopeModeSelected,
+		RepoScopeOrgs: []string{"acme"}, RepoScopeRepos: []RepoFilter{{Owner: "outside", Name: "tool"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	prs, err := service.SearchUserPRsPagedForWorkspaceUser(context.Background(), "workspace-1", "user-1", "", "", 1, 25)
+	if err != nil || len(prs.PRs) != 1 || prs.PRs[0].RepoOwner != "acme" || prs.TotalCount != 1 {
+		t.Fatalf("personal PR search escaped workspace automation visibility: %+v, %v", prs, err)
+	}
+	issues, err := service.SearchUserIssuesPagedForWorkspaceUser(context.Background(), "workspace-1", "user-1", "", "", 1, 25)
+	if err != nil || len(issues.Issues) != 1 || issues.Issues[0].RepoOwner != "acme" || issues.TotalCount != 1 {
+		t.Fatalf("personal issue search escaped workspace automation visibility: %+v, %v", issues, err)
 	}
 }
 
@@ -422,6 +557,16 @@ func personalBoundaryTestServiceWithClients(
 	issues []*Issue,
 	paginate bool,
 ) *Service {
+	automationClient := repositoryVisibilityClient{Client: NewMockClient(), repos: automationRepos}
+	personalClient := repositoryVisibilityClient{
+		Client: NewMockClient(), repos: personalRepos, prs: prs, issues: issues, paginate: paginate,
+	}
+	return personalBoundaryTestServiceWithProviderClients(t, automationClient, personalClient)
+}
+
+func personalBoundaryTestServiceWithProviderClients(
+	t *testing.T, automationClient, personalClient Client,
+) *Service {
 	t.Helper()
 	store := newTestStore(t)
 	seedConnectionWorkspaces(t, store, "workspace-1")
@@ -447,10 +592,6 @@ func personalBoundaryTestServiceWithClients(
 			},
 		},
 	}
-	automationClient := repositoryVisibilityClient{Client: NewMockClient(), repos: automationRepos}
-	personalClient := repositoryVisibilityClient{
-		Client: NewMockClient(), repos: personalRepos, prs: prs, issues: issues, paginate: paginate,
-	}
 	resolver := NewCredentialResolver(connections, nil)
 	resolver.SetAutomationProvider(testAutomationCredentialProvider{client: automationClient})
 	resolver.SetUserProvider(fixedUserCredentialProvider{client: personalClient})
@@ -461,4 +602,30 @@ func personalBoundaryTestServiceWithClients(
 
 func testGitHubRepo(owner, name string) GitHubRepo {
 	return GitHubRepo{FullName: owner + "/" + name, Owner: owner, Name: name}
+}
+
+// A local repository-scope rejection must satisfy BOTH sentinels: HTTP
+// boundaries need ErrRepoOutsideWorkspaceScope to answer with an actionable
+// message under the same 404 as an unresolvable repository, while the "stop
+// hammering a dead repo" callers (isRepoNotResolvableErr,
+// wsSyncTaskPR) must keep seeing ErrRepoNotResolvable or they would start
+// retrying a pure policy rejection on every poll.
+func TestRepoOutsideScopeErrContract(t *testing.T) {
+	err := newRepoOutsideScopeErr("tenequm", "pond")
+
+	if !errors.Is(err, ErrRepoOutsideWorkspaceScope) {
+		t.Fatal("scope rejection must match ErrRepoOutsideWorkspaceScope")
+	}
+	if !errors.Is(err, ErrRepoNotResolvable) {
+		t.Fatal("scope rejection must keep matching ErrRepoNotResolvable for the negative-cache contract")
+	}
+	if !isRepoNotResolvableErr(err) {
+		t.Fatal("isRepoNotResolvableErr must classify a scope rejection as deterministic")
+	}
+	if !strings.Contains(err.Error(), "outside this workspace's scope") {
+		t.Fatalf("message must name the real failure, got: %v", err)
+	}
+	if !strings.Contains(err.Error(), "tenequm/pond") {
+		t.Fatalf("message must name the repository, got: %v", err)
+	}
 }

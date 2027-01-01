@@ -55,7 +55,7 @@ func (s *Service) ResolveGitLabExecutionCredentials(ctx context.Context, workspa
 		}
 		return cfg.Host, strings.TrimSpace(token), nil
 	}
-	token, err := s.resolveWorkspaceToken(ctx, workspaceID, cfg.AuthMethod, "")
+	token, err := s.resolveWorkspaceToken(ctx, workspaceID, cfg.AuthMethod, "", cfg.Host)
 	if err != nil {
 		return "", "", err
 	}
@@ -76,6 +76,9 @@ func (s *Service) GetConfigForWorkspace(ctx context.Context, workspaceID string)
 		return nil, errors.New("gitlab store not configured")
 	}
 	cfg, err := store.GetConfigForWorkspace(ctx, workspaceID)
+	if cfg != nil {
+		cfg.CanManage = s.teamManagement.CanManage(ctx, workspaceID, cfg.TeamManaged)
+	}
 	if err != nil || cfg == nil || secrets == nil {
 		return cfg, err
 	}
@@ -86,11 +89,17 @@ func (s *Service) GetConfigForWorkspace(ctx context.Context, workspaceID string)
 // SetConfigForWorkspace validates credentials before replacing the saved
 // connection, so a failed probe leaves the previous row and secret untouched.
 func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string, req *SetConfigRequest) (*GitLabConfig, error) {
+	if req == nil {
+		return nil, fmt.Errorf("%w: request required", ErrInvalidConfig)
+	}
 	workspaceID = strings.TrimSpace(workspaceID)
 	if workspaceID == "" {
 		return nil, ErrWorkspaceRequired
 	}
-	cfg, token, err := s.resolveConfigRequest(ctx, workspaceID, req)
+	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
+		return nil, err
+	}
+	cfg, token, previous, err := s.prepareConfigChange(ctx, workspaceID, req)
 	if err != nil {
 		return nil, err
 	}
@@ -105,39 +114,48 @@ func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string,
 		}
 		return nil, fmt.Errorf("test GitLab connection: %w", err)
 	}
+	s.configMutationMu.Lock()
+	defer s.configMutationMu.Unlock()
+	current, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	if !sameConnectionRevision(previous, current) {
+		return nil, fmt.Errorf("%w: connection changed during probe; retry", ErrInvalidConfig)
+	}
 	cfg.Username = username
-	if err := s.persistWorkspaceConfig(ctx, workspaceID, cfg, token); err != nil {
+	if err := s.persistWorkspaceConfigLocked(ctx, s.store, s.workspaceSecrets, workspaceID, cfg, token); err != nil {
 		return nil, err
 	}
 	return s.GetConfigForWorkspace(ctx, workspaceID)
 }
 
-// TestConfigForWorkspace probes supplied or stored settings without persisting.
-func (s *Service) TestConfigForWorkspace(ctx context.Context, workspaceID string, req *SetConfigRequest) *TestConnectionResult {
-	cfg, token, err := s.resolveConfigRequest(ctx, strings.TrimSpace(workspaceID), req)
+// prepareConfigChange captures the authoritative revision and credentials together.
+// Provider work runs after the existing mutation gate is released.
+func (s *Service) prepareConfigChange(ctx context.Context, workspaceID string, req *SetConfigRequest) (*GitLabConfig, string, *GitLabConfig, error) {
+	s.configMutationMu.Lock()
+	defer s.configMutationMu.Unlock()
+	team, err := s.authorizeConfigManagement(ctx, workspaceID, req.TeamManaged)
 	if err != nil {
-		return &TestConnectionResult{Error: publicConfigError(err)}
+		return nil, "", nil, err
 	}
-	client, err := s.buildWorkspaceClient(ctx, cfg, token)
+	previous, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
 	if err != nil {
-		return &TestConnectionResult{Error: "GitLab connection test failed"}
+		return nil, "", nil, err
 	}
-	username, err := client.GetAuthenticatedUser(ctx)
+	cfg, token, err := s.resolveConfigRequest(ctx, workspaceID, req)
 	if err != nil {
-		return &TestConnectionResult{Error: "GitLab connection test failed"}
+		return nil, "", nil, err
 	}
-	return &TestConnectionResult{OK: username != "", Username: username}
+	cfg.TeamManaged = team
+	return cfg, token, previous, nil
 }
 
-func publicConfigError(err error) string {
-	switch {
-	case errors.Is(err, ErrWorkspaceRequired):
-		return "workspace_id required"
-	case errors.Is(err, ErrInvalidConfig):
-		return err.Error()
-	default:
-		return "GitLab connection test failed"
+func sameConnectionRevision(previous, current *GitLabConfig) bool {
+	if previous == nil || current == nil {
+		return previous == nil && current == nil
 	}
+	return previous.Revision == current.Revision && previous.CreatedAt.Equal(current.CreatedAt)
 }
 
 func (s *Service) resolveConfigRequest(ctx context.Context, workspaceID string, req *SetConfigRequest) (*GitLabConfig, string, error) {
@@ -160,10 +178,13 @@ func (s *Service) resolveConfigRequest(ctx context.Context, workspaceID string, 
 	if !validWorkspaceAuthMethod(authMethod) {
 		return nil, "", fmt.Errorf("%w: unsupported auth_method %q", ErrInvalidConfig, authMethod)
 	}
+	if err := s.authorizeAmbientConfig(ctx, workspaceID, authMethod); err != nil {
+		return nil, "", err
+	}
 	if err := s.validateEnvironmentTokenHost(authMethod, normalizedHost); err != nil {
 		return nil, "", err
 	}
-	token, err := s.resolveWorkspaceToken(ctx, workspaceID, authMethod, strings.TrimSpace(req.Token))
+	token, err := s.resolveWorkspaceToken(ctx, workspaceID, authMethod, strings.TrimSpace(req.Token), normalizedHost)
 	if err != nil {
 		return nil, "", err
 	}
@@ -238,7 +259,7 @@ func (s *Service) validateEnvironmentTokenHost(authMethod, host string) error {
 	return nil
 }
 
-func (s *Service) resolveWorkspaceToken(ctx context.Context, workspaceID, authMethod, supplied string) (string, error) {
+func (s *Service) resolveWorkspaceToken(ctx context.Context, workspaceID, authMethod, supplied, host string) (string, error) {
 	if authMethod == AuthMethodEnvironment {
 		token := strings.TrimSpace(os.Getenv(secretNameToken))
 		if token == "" {
@@ -257,6 +278,17 @@ func (s *Service) resolveWorkspaceToken(ctx context.Context, workspaceID, authMe
 	s.mu.RUnlock()
 	if secrets == nil {
 		return "", fmt.Errorf("%w: token required", ErrInvalidConfig)
+	}
+	config, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return "", err
+	}
+	if config == nil {
+		return "", fmt.Errorf("%w: token required for a new connection", ErrInvalidConfig)
+	}
+	storedHost, err := normalizeHostOrigin(config.Host)
+	if err != nil || !strings.EqualFold(storedHost, host) {
+		return "", fmt.Errorf("%w: a replacement token is required when changing the GitLab origin", ErrInvalidConfig)
 	}
 	token, err := secrets.Reveal(ctx, SecretKeyForWorkspace(workspaceID))
 	if err != nil || strings.TrimSpace(token) == "" {
@@ -277,6 +309,18 @@ func (s *Service) persistWorkspaceConfig(ctx context.Context, workspaceID string
 }
 
 func (s *Service) persistWorkspaceConfigLocked(ctx context.Context, store *Store, secrets WorkspaceSecretStore, workspaceID string, cfg *GitLabConfig, token string) error {
+	team, err := s.authorizeConfigManagement(ctx, workspaceID, nil)
+	if err != nil {
+		return err
+	}
+	if cfg.TeamManaged {
+		requested := true
+		team, err = s.authorizeConfigManagement(ctx, workspaceID, &requested)
+		if err != nil {
+			return err
+		}
+	}
+	cfg.TeamManaged = team
 	if store == nil {
 		return errors.New("gitlab store not configured")
 	}
@@ -578,9 +622,10 @@ func (s *Service) GetStatusForWorkspace(ctx context.Context, workspaceID string)
 		return nil, err
 	}
 	if cfg == nil {
-		return &Status{Host: DefaultHost, AuthMethod: AuthMethodNone, RequiredScopes: []string{"api", "read_user"}}, nil
+		return &Status{CanManage: s.teamManagement.CanManage(ctx, workspaceID, true), Host: DefaultHost, AuthMethod: AuthMethodNone, RequiredScopes: []string{"api", "read_user"}}, nil
 	}
 	status := &Status{
+		TeamManaged: cfg.TeamManaged, CanManage: cfg.CanManage,
 		Username:        cfg.Username,
 		AuthMethod:      cfg.AuthMethod,
 		Host:            cfg.Host,
@@ -663,6 +708,9 @@ func (s *Service) clientForTaskStrict(ctx context.Context, taskID string) (Clien
 
 // DeleteConfigForWorkspace deletes one workspace's metadata and PAT.
 func (s *Service) DeleteConfigForWorkspace(ctx context.Context, workspaceID string) error {
+	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
+		return err
+	}
 	workspaceID = strings.TrimSpace(workspaceID)
 	if workspaceID == "" {
 		return ErrWorkspaceRequired
@@ -676,6 +724,9 @@ func (s *Service) DeleteConfigForWorkspace(ctx context.Context, workspaceID stri
 	s.mu.RUnlock()
 	if store == nil {
 		return errors.New("gitlab store not configured")
+	}
+	if err := s.authorizeExistingConfigManagement(ctx, workspaceID); err != nil {
+		return err
 	}
 	snapshot, err := snapshotWorkspaceConnection(ctx, store, secrets, workspaceID)
 	if err != nil {

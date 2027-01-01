@@ -1,10 +1,18 @@
 "use client";
 
+import {
+  branchPullRequestUrls,
+  groupRootPullRequests,
+  resolveChangesRoots,
+  type RootPullRequest,
+} from "./changes-root-pull-requests";
+import { useTaskRepositories } from "@/hooks/domains/kanban/use-task-repositories";
+import { useReviewPRSelection } from "@/hooks/domains/github/use-review-pr-selection";
+import { useActiveTaskRepositoryRoots } from "@/hooks/domains/session/use-task-repository-roots";
 import { useMemo } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { useSessionGit } from "@/hooks/domains/session/use-session-git";
 import { useSessionFileReviews } from "@/hooks/use-session-file-reviews";
-import { useEnvironmentSessionId } from "@/hooks/use-environment-session-id";
 import { useToast } from "@/components/toast-provider";
 import { useVcsDialogs } from "@/components/vcs/vcs-dialogs";
 import type { PRChangedFile } from "./changes-panel-timeline";
@@ -34,7 +42,6 @@ import {
   getBaseBranchDisplay,
   mapPRFilesToChangedFiles,
   mapToChangedFiles,
-  buildPrByRepoMap,
   buildRepoNameById,
   selectPRFilesForReviewProgress,
   type ReviewProgressPRSource,
@@ -70,7 +77,7 @@ import {
 function useChangesPanelStoreData() {
   const { t } = useTranslation();
   const activeTaskId = useAppStore((state) => state.tasks.activeTaskId);
-  const activeSessionId = useEnvironmentSessionId();
+  const activeSessionId = useAppStore((state) => state.tasks.activeSessionId);
   const hasCommitData = useAppStore((state) => {
     if (!activeSessionId) return false;
     const envKey = state.environmentIdBySessionId[activeSessionId] ?? activeSessionId;
@@ -172,6 +179,8 @@ export type ChangesPanelBodyProps = {
     pushAhead: number;
     pullBehind: number;
   }>;
+  rootLinks?: Map<string | null, RootPullRequest[]>;
+  rootOrder?: string[];
   prByRepo?: Record<string, string | undefined>;
   workspaceRestoration?: WorkspaceRestorationAttempt | null;
   onRestoreWorkspace?: () => void;
@@ -181,6 +190,8 @@ export type ChangesPanelBodyProps = {
   inlineCommitDetails: ChangesInlineCommitState;
   inlineCommitDetailVersion: number;
   contextKey: string;
+  /** Deferred path query from the shared Changes search bar. */
+  fileQuery?: string;
 };
 
 function usePerRepoCallbacks(
@@ -359,10 +370,11 @@ function useChangesPanelPRData(repositoryNames: string[], sessionId: string | nu
     prFiles,
     useRepositoryKeys,
     relation: relationState.relation,
-    prs,
+    repoNameById,
     repositoryScope: relationState.repositoryScope,
     repositoryName: relationState.repositoryName,
     selectedPR: taskPR,
+    branchPRs: prs,
     refreshProviderEvidence: relationState.refreshProviderEvidence,
     contributionHistoryTarget: relationState.contributionHistoryTarget,
   };
@@ -481,15 +493,11 @@ export function useChangesPanelData() {
   const dialogs = { ...localDialogs, ...vcsDialogs };
   const repoCallbacks = usePerRepoCallbacks(git, vcsDialogs, gitHandlers);
   const repoDisplayName = useRepoDisplayName(activeSessionId);
-  const reposByWorkspace = useAppStore((s) => s.repositories.itemsByWorkspaceId);
-  const repoNameById = useMemo(() => buildRepoNameById(reposByWorkspace), [reposByWorkspace]);
-  const pendingByRepo = useAppStore((state) =>
-    activeTaskId ? state.pendingPrUrlByTaskId.byTaskId[activeTaskId] : undefined,
-  );
-  const existingPrUrl = prData.selectedPR?.pr_url ?? pendingByRepo?.[""];
-  const prByRepo = useMemo(
-    () => buildPrByRepoMap(prData.prs, repoNameById, pendingByRepo),
-    [prData.prs, repoNameById, pendingByRepo],
+  const rootData = useChangesRootData(
+    activeTaskId,
+    prData,
+    reviewRepositoryNames,
+    git.perRepoStatus,
   );
   return {
     activeTaskId,
@@ -507,8 +515,7 @@ export function useChangesPanelData() {
     dialogs,
     repoCallbacks,
     repoDisplayName,
-    prByRepo,
-    existingPrUrl,
+    ...rootData,
     gitCredentialDisplay,
     resolution,
     resolutionTarget: contributionState.resolutionTarget,
@@ -521,3 +528,49 @@ export function useChangesPanelData() {
 }
 
 export { buildChangesPanelBodyProps } from "./changes-panel-body-props";
+
+function useChangesRootData(
+  activeTaskId: string | null,
+  prData: ReturnType<typeof useChangesPanelPRData>,
+  reviewRepositoryNames: string[],
+  statuses: ReturnType<typeof useSessionGit>["perRepoStatus"],
+) {
+  const { roots: checkouts } = useActiveTaskRepositoryRoots();
+  const repositories = useTaskRepositories(activeTaskId);
+  const { prs } = useReviewPRSelection(activeTaskId);
+  const roots = useMemo(
+    () =>
+      resolveChangesRoots(
+        repositories,
+        checkouts,
+        prData.repoNameById,
+        reviewRepositoryNames,
+        statuses,
+      ),
+    [repositories, checkouts, prData.repoNameById, reviewRepositoryNames, statuses],
+  );
+  const multi = prData.useRepositoryKeys || roots.length > 1;
+  const rootOrder = useMemo(
+    () => (multi ? roots.map((root) => root.trackerName) : []),
+    [multi, roots],
+  );
+  const pendingByRepo = useAppStore((state) =>
+    activeTaskId ? state.pendingPrUrlByTaskId.byTaskId[activeTaskId] : undefined,
+  );
+  const rootLinks = useMemo(
+    () =>
+      groupRootPullRequests(
+        prs.map((pr) => ({ ...pr, prKey: prTaskKey(pr) })),
+        roots,
+        multi,
+        pendingByRepo,
+      ),
+    [prs, roots, multi, pendingByRepo],
+  );
+  const existingPrUrl = prData.selectedPR?.pr_url ?? pendingByRepo?.[""];
+  const prByRepo = useMemo(
+    () => branchPullRequestUrls(rootLinks, prData.branchPRs, pendingByRepo),
+    [rootLinks, prData.branchPRs, pendingByRepo],
+  );
+  return { prByRepo, rootLinks, rootOrder, existingPrUrl };
+}

@@ -5,6 +5,7 @@ import {
 import { test } from "../../fixtures/test-base";
 import {
   assertRetentionRecoveryControls,
+  deleteRetentionTaskAfterTest,
   pruneSavedDelivery,
 } from "../../helpers/delivery-retention";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
@@ -39,7 +40,7 @@ test("preserves phone history and touch recovery after actual delivery cleanup",
     });
     await assertNoDocumentHorizontalOverflow(testPage);
   } finally {
-    if (taskId) await apiClient.deleteTask(taskId, { discardWorktreeChanges: true });
+    if (taskId) await deleteRetentionTaskAfterTest(apiClient, backend, taskId);
     await apiClient.deleteAgentProfile(capacity.profileId, true);
     await backend.restart();
   }

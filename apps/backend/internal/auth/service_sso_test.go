@@ -65,9 +65,16 @@ func TestAuthenticateExternalProvisionsMember(t *testing.T) {
 		t.Fatalf("provisioned user = %+v, want normalized member", user)
 	}
 	// The minted session authenticates as a non-admin member.
-	identity, ok := f.svc.ResolveSessionToken(ctx, token, "")
+	identity, ok, _ := f.svc.ResolveSessionToken(ctx, token, "")
 	if !ok || identity.UserID != user.ID || identity.IsAdmin() {
 		t.Fatalf("session identity = %+v ok=%v, want member %s", identity, ok, user.ID)
+	}
+	session, err := f.svc.store.GetSessionByTokenHash(ctx, HashToken(token))
+	if err != nil {
+		t.Fatalf("read SSO session provenance: %v", err)
+	}
+	if session.CredentialProvenance != store.CredentialProvenanceSSO {
+		t.Fatalf("SSO session provenance = %q, want %q", session.CredentialProvenance, store.CredentialProvenanceSSO)
 	}
 
 	// A second login for the same (provider, subject) reuses the account —
@@ -111,7 +118,7 @@ func TestAuthenticateExternalLinksExistingMemberByEmail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("authenticate: %v", err)
 	}
-	identity, ok := f.svc.ResolveSessionToken(ctx, token, "")
+	identity, ok, _ := f.svc.ResolveSessionToken(ctx, token, "")
 	if !ok || identity.UserID != user.ID || identity.IsAdmin() {
 		t.Fatalf("linked member session = %+v ok=%v, want non-admin member", identity, ok)
 	}

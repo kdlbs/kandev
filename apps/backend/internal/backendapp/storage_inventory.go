@@ -75,7 +75,9 @@ func (i *storageInventory) activeWorktreePaths(ctx context.Context) ([]string, e
 		"INNER JOIN task_environments te ON te.id = ter.task_environment_id " +
 		"INNER JOIN tasks t ON t.id = te.task_id " +
 		"WHERE ter.status = 'active' " +
-		"AND ter.deleted_at IS NULL AND ter.worktree_path <> ''"
+		"AND ter.deleted_at IS NULL AND ter.worktree_path <> '' " +
+		"UNION SELECT worktree_preparation_root FROM task_environments " +
+		"WHERE COALESCE(worktree_preparation_root, '') <> ''"
 	if err := i.reader.SelectContext(ctx, &paths, query); err != nil {
 		return nil, err
 	}

@@ -67,3 +67,39 @@ func TestSessionBroadcastEvictsSubscriberAndFocusAfterAccessRevocation(t *testin
 		t.Fatalf("revoked session recipients = %d, want 0", len(clients))
 	}
 }
+
+func TestRunBroadcastEvictsSubscriberAfterAccessRevocation(t *testing.T) {
+	hub := newTestHub(t)
+	allowed := true
+	hub.setAuthPolicy(AuthPolicy{Subscriptions: SubscriptionAccessPolicy{
+		Run: func(context.Context, string) error {
+			if !allowed {
+				return errors.New("access revoked")
+			}
+			return nil
+		},
+	}})
+	client := newTestClient("revoked-run-client")
+	client.hub = hub
+	client.identity = authn.Identity{UserID: "revoked-user", Role: authn.RoleMember}
+	hub.SubscribeToRun(client, "run-1")
+
+	message, err := ws.NewNotification(ws.ActionOfficeRunProcessed, map[string]string{"run_id": "run-1"})
+	if err != nil {
+		t.Fatalf("build notification: %v", err)
+	}
+	hub.BroadcastToRun("run-1", message)
+	if got := nextClientFrame(t, client); got.Action != ws.ActionOfficeRunProcessed {
+		t.Fatalf("initial run notification action = %q", got.Action)
+	}
+
+	allowed = false
+	hub.BroadcastToRun("run-1", message)
+	assertNoMoreFrames(t, client)
+	if client.runSubscriptions["run-1"] {
+		t.Fatal("revoked client retained its run subscription")
+	}
+	if clients := hub.getSubscribersLocked(hub.runSubscribers, "run-1"); len(clients) != 0 {
+		t.Fatalf("revoked run subscribers = %d, want 0", len(clients))
+	}
+}

@@ -81,9 +81,9 @@ standard web protocol that the Plugins system owns.
 PR #3061's declarative implementation is superseded, not a prerequisite.
 
 The runtime flag identity is `features.canvases`. Its environment variable is
-`KANDEV_FEATURES_CANVASES`. The first implementation sets `prod`, `dev`, and
-`e2e` profile defaults to `false`. Focused development and end-to-end tests set
-the environment variable explicitly.
+`KANDEV_FEATURES_CANVASES`. The `prod`, `dev`, and `e2e` profiles enable
+the feature by default. An installation override or explicit environment
+value can still disable it.
 
 The flag requires a restart because it changes MCP tool registration and
 backend composition. When the flag is off, Kandev does not register backend
@@ -430,8 +430,10 @@ The endpoint performs these steps:
 2. Create a normal Quick Chat session with `origin: canvas_edit` metadata.
 3. Record the target canvas and active release in trusted session metadata.
 4. Materialize the active release source in the Quick Chat workspace.
-5. Open Quick Chat with a prompt that describes the requested edit workflow.
+5. Dispatch the edit prompt and return the session IDs once accepted.
 6. Restrict canvas publish tools to the target canvas.
+
+If setup or dispatch fails after task creation, roll back the new task.
 
 The user describes changes in Quick Chat. The agent edits the materialized
 source, builds static assets, and calls the normal publish tool. The active

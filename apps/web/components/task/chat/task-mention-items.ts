@@ -98,7 +98,7 @@ export async function loadTaskMentionItems(
     if (signal.aborted || !isCurrent()) return [];
     const candidates = response.tasks
       .filter((task) => task.workspace_id === workspaceId)
-      .map(toKanbanTask);
+      .map((task) => toKanbanTask(task));
     return buildTaskMentionItems(state, currentTaskId, candidates);
   } catch {
     return signal.aborted || !isCurrent() ? [] : buildTaskMentionItems(state, currentTaskId);

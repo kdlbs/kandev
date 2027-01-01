@@ -45,6 +45,7 @@ export function PreviewRecoveryRegion({
     <PreviewRecoveryFeedback
       resumption={resumption}
       ownedByChat={ownedByChat}
+      sessionId={session?.id ?? null}
       workspaceId={workspaceId}
     />
   );
@@ -53,16 +54,19 @@ export function PreviewRecoveryRegion({
 function PreviewRecoveryFeedback({
   resumption,
   ownedByChat,
+  sessionId,
   workspaceId,
 }: {
   resumption: ReturnType<typeof useSessionResumption>;
   ownedByChat: boolean;
+  sessionId?: string | null;
   workspaceId?: string | null;
 }) {
   return (
     <SessionRecoveryFeedback
       {...resumption}
       ownedByChat={ownedByChat}
+      sessionId={sessionId}
       workspaceId={workspaceId ?? null}
       onRetry={getSessionRecoveryRetry(resumption)}
       retryDisabled={
@@ -129,6 +133,7 @@ function PlanRecoveryCard({
       <PreviewRecoveryFeedback
         resumption={resumption}
         ownedByChat={Boolean(recovery?.model)}
+        sessionId={sessionId}
         workspaceId={workspaceId}
       />
       <NewSessionDialog

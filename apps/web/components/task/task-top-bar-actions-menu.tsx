@@ -6,6 +6,8 @@ import { TaskActionsMenuTrigger } from "@/components/task/task-actions-menu-trig
 import { TaskActionsMenuDialogs } from "@/components/task/task-actions-menu-dialogs";
 import { useTaskActionsMenu, type TaskActionsMenuBoardRow } from "@/hooks/use-task-actions-menu";
 import { useArchiveAndSwitchTask, useDeleteAndSwitchTask } from "@/hooks/use-task-actions";
+import { useWorkspaceCollaborationMenu } from "@/hooks/use-workspace-collaboration-menu";
+import { WorkspaceCollaborationDialog } from "./workspace-collaboration-dialog";
 
 /**
  * The detail surface has no board of its own to lean on, so a workflow move
@@ -81,6 +83,7 @@ type TaskTopBarActionsMenuProps = {
   boardRow: TaskActionsMenuBoardRow | null;
   workspaceId: string | null;
   isArchived?: boolean;
+  isAgentProjectWorker?: boolean;
   /** The subject's own workflow step and executor type, independent of
    * `boardRow`: the board excludes archived tasks and can lag/miss a
    * cross-workflow row, but plugin context and the delete confirmation's
@@ -124,10 +127,12 @@ export function TaskTopBarActionsMenu({
   boardRow,
   workspaceId,
   isArchived,
+  isAgentProjectWorker,
   subjectWorkflowStepId,
   subjectPrimaryExecutorType,
 }: TaskTopBarActionsMenuProps) {
   const [open, setOpen] = useState(false);
+  const collaboration = useWorkspaceCollaborationMenu(isArchived ? null : taskId, workspaceId);
   const archiveAndSwitch = useArchiveAndSwitchTask();
   const deleteAndSwitch = useDeleteAndSwitchTask();
   const archiving = useTrackedSwitchAfterAction(archiveAndSwitch);
@@ -138,26 +143,43 @@ export function TaskTopBarActionsMenu({
     taskTitle,
     workspaceId,
     isArchived: Boolean(isArchived),
-    boardRow,
+    boardRow: isAgentProjectWorker ? null : boardRow,
     isArchiving: archiving.pending,
     isDeleting: deleting.pending,
     onArchive: (opts) => (taskId ? archiving.invoke(taskId, opts) : undefined),
     onDelete: (opts) => (taskId ? deleting.invoke(taskId, opts) : undefined),
     subjectWorkflowStepId,
   });
-  useCloseMenuOnTaskGone(taskId, setOpen, menu.closeDialogs);
+  const closeDialogs = useCallback(() => {
+    menu.closeDialogs();
+    collaboration.close();
+  }, [menu.closeDialogs, collaboration.close]);
+  useCloseMenuOnTaskGone(taskId, setOpen, closeDialogs);
 
   if (!taskId) return null;
 
   return (
     <>
       <TaskActionsMenuTrigger
-        entries={menu.entries}
+        entries={[...menu.entries, ...collaboration.entries]}
         testId="task-topbar-actions-menu"
         triggerRef={menu.triggerRef}
         open={open}
         onOpenChange={setOpen}
       />
+      {collaboration.open && collaboration.taskId && collaboration.sourceId && (
+        <WorkspaceCollaborationDialog
+          key={`${collaboration.taskId}:${collaboration.sourceId}`}
+          taskId={collaboration.taskId}
+          workspaceId={collaboration.sourceId}
+          title={taskTitle}
+          sourceName={collaboration.sourceName}
+          open
+          onOpenChange={(next) => {
+            if (!next) collaboration.close();
+          }}
+        />
+      )}
       <TaskActionsMenuDialogs
         taskId={taskId}
         taskTitle={taskTitle}

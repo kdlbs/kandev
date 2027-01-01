@@ -26,6 +26,8 @@ export async function verifyShareMarkdownPreview(
   await session.waitForChatIdle({ timeout: 30_000 });
   await session.composerReady();
 
+  if (await testPage.getByTestId("app-nav-trigger").isVisible())
+    await testPage.getByTestId("app-nav-trigger").click();
   await testPage.getByTestId("share-task-button").click();
   const dialog = testPage.getByRole("dialog", { name: "Share this task" });
   await expect(dialog.getByRole("heading", { level: 2, name: "Summary" })).toBeVisible();

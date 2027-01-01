@@ -11,12 +11,14 @@ import (
 	"sync"
 	"time"
 
+	"go.uber.org/zap"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/watch"
+	"k8s.io/client-go/dynamic"
 	kubernetesclient "k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
@@ -25,6 +27,7 @@ import (
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kandev/kandev/internal/common/logger"
 )
 
 type kubernetesResourceClient interface {
@@ -38,6 +41,7 @@ type kubernetesResourceClient interface {
 }
 
 type kubernetesRuntimeClient struct {
+	sandboxes dynamic.Interface
 	resources kubernetesResourceClient
 	streams   *kubeexecutor.StreamOperations
 }
@@ -45,8 +49,24 @@ type kubernetesRuntimeClient struct {
 type kubernetesRuntimeClientFactory func(kubeexecutor.ExecutorConfig) (*kubernetesRuntimeClient, error)
 type kubernetesAgentctlBinaryResolver func(context.Context, *ExecutorCreateRequest, kubeexecutor.Platform) ([]byte, error)
 
-func newKubernetesRuntimeClient(config kubeexecutor.ExecutorConfig) (*kubernetesRuntimeClient, error) {
+// newKubernetesRuntimeClientFactory binds the executor's logger to the live
+// client so the exec transport can report its connections.
+func newKubernetesRuntimeClientFactory(log *logger.Logger) kubernetesRuntimeClientFactory {
+	var transportLogger *zap.Logger
+	if log != nil {
+		transportLogger = log.Zap()
+	}
+	return func(config kubeexecutor.ExecutorConfig) (*kubernetesRuntimeClient, error) {
+		return newKubernetesRuntimeClient(config, transportLogger)
+	}
+}
+
+func newKubernetesRuntimeClient(config kubeexecutor.ExecutorConfig, transportLogger *zap.Logger) (*kubernetesRuntimeClient, error) {
 	client, err := kubeexecutor.NewClient(config, kubeexecutor.ConfigLoader{}, nil)
+	if err != nil {
+		return nil, err
+	}
+	sandboxClient, err := client.SandboxClient()
 	if err != nil {
 		return nil, err
 	}
@@ -56,14 +76,30 @@ func newKubernetesRuntimeClient(config kubeexecutor.ExecutorConfig) (*kubernetes
 		return nil, fmt.Errorf("kubernetes lifecycle: create timeout-free watch client: %w", err)
 	}
 	resources := &liveKubernetesResources{client: client, watchClient: watchClient}
+	executor := &liveKubernetesExecutor{config: streamingConfig, resources: resources}
 	streams := kubeexecutor.NewStreamOperations(
-		&liveKubernetesExecutor{config: streamingConfig, resources: resources},
-		&liveKubernetesForwarder{
+		executor, newKubernetesForwarder(config, executor, &liveKubernetesForwarder{
 			config: streamingConfig, resources: resources,
 			handshakeTimeout: kubernetesPortForwardHandshakeTimeout(config.RequestTimeoutSeconds),
-		},
+		}, transportLogger),
 	)
-	return &kubernetesRuntimeClient{resources: resources, streams: streams}, nil
+	return &kubernetesRuntimeClient{resources: resources, streams: streams, sandboxes: sandboxClient}, nil
+}
+
+// newKubernetesForwarder selects the executor's stream transport. The exec
+// transport runs the uploaded agentctl as the in-Pod bridge.
+func newKubernetesForwarder(
+	config kubeexecutor.ExecutorConfig,
+	executor kubeexecutor.PodExecutor,
+	portForwarder kubeexecutor.PortForwarder,
+	transportLogger *zap.Logger,
+) kubeexecutor.PortForwarder {
+	if config.EffectiveTransport() == kubeexecutor.StreamTransportExec {
+		return &kubeexecutor.ExecPortForwarder{
+			Executor: executor, BridgePath: kubernetesAgentctlPath, Logger: transportLogger,
+		}
+	}
+	return portForwarder
 }
 
 func kubernetesStreamingRESTConfig(apiConfig *rest.Config) *rest.Config {
@@ -376,6 +412,9 @@ type liveKubernetesExecutor struct {
 }
 
 func (e *liveKubernetesExecutor) Exec(ctx context.Context, request kubeexecutor.ExecRequest) error {
+	if err := verifyKubernetesStreamPod(ctx, e.resources, request.Namespace, request.Pod, request.PodUID); err != nil {
+		return err
+	}
 	targetURL := e.resources.client.Clientset.CoreV1().RESTClient().Get().
 		Resource("pods").Namespace(request.Namespace).Name(request.Pod).SubResource("exec").
 		VersionedParams(&corev1.PodExecOptions{
@@ -419,6 +458,9 @@ func (f *liveKubernetesForwarder) Forward(
 	request kubeexecutor.PortForwardRequest,
 ) (kubeexecutor.PortForwardSession, error) {
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := verifyKubernetesStreamPod(ctx, f.resources, request.Namespace, request.Pod, request.PodUID); err != nil {
 		return nil, err
 	}
 	targetURL := f.resources.client.Clientset.CoreV1().RESTClient().Get().
@@ -528,4 +570,20 @@ func (s *liveKubernetesForwardSession) signalClose() {
 		}
 		close(s.stop)
 	})
+}
+
+// Kubernetes streams use names, so check the expected identity directly before
+// sending the exec or port-forward request.
+func verifyKubernetesStreamPod(ctx context.Context, resources kubernetesResourceClient, namespace, name string, uid types.UID) error {
+	if uid == "" {
+		return nil
+	}
+	pod, err := resources.GetPod(ctx, namespace, name)
+	if err != nil {
+		return fmt.Errorf("kubernetes lifecycle: verify Pod before opening a stream: %w", err)
+	}
+	if pod == nil || pod.Namespace != namespace || pod.Name != name || pod.UID != uid || pod.DeletionTimestamp != nil {
+		return errors.New("kubernetes lifecycle: Pod identity changed before opening a stream")
+	}
+	return nil
 }

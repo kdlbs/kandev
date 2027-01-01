@@ -65,7 +65,6 @@ export function TransientRetryNotice({
   }, [retryAt, metadata.retry_in_seconds, phase]);
 
   const remaining = Math.max(0, deadline - now);
-  const reasonKey = transientRetryReasonKey(metadata.failure_code);
   const provider = metadata.provider_name?.trim();
   const model = metadata.model_id?.trim();
   const context = transientRetryContext(t, provider, model);
@@ -77,7 +76,7 @@ export function TransientRetryNotice({
       data-testid="transient-retry-card"
       role={phase ? undefined : "status"}
       aria-live={phase ? undefined : "polite"}
-      className="flex w-full min-w-0 flex-col items-stretch gap-2 sm:flex-row sm:items-center rounded-md border border-amber-500/25 bg-amber-500/[0.06] px-2 py-1.5 sm:gap-3 sm:px-3"
+      className="flex w-full min-w-0 flex-col items-stretch gap-2 rounded-md border border-amber-500/25 bg-amber-500/[0.06] px-2 py-1.5 sm:flex-row sm:items-center sm:gap-3 sm:px-3"
     >
       {phase && (
         <span className="sr-only" role="status" aria-live="polite">
@@ -86,30 +85,13 @@ export function TransientRetryNotice({
       )}
       <IconAlertTriangle className="h-4 w-4 flex-shrink-0 text-amber-500" aria-hidden="true" />
       <div className="min-w-0 flex-1 text-xs wrap-anywhere">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-amber-600 dark:text-amber-400">
-          <span>{t(reasonKey)}</span>
-          <span aria-label={t("chat:transientRetryCountdownLabel")}>{countdown}</span>
-        </div>
-        {context && <div className="mt-0.5 wrap-anywhere text-muted-foreground">{context}</div>}
-        {phase && (
-          <div className="mt-0.5 text-muted-foreground">
-            {t("chat:continuationHistoryPreserved")}
-          </div>
-        )}
-        <div className="mt-0.5 text-muted-foreground">
-          {t("chat:transientRetryAttempt", {
-            attempt: metadata.attempt ?? 1,
-            maxAttempts: metadata.max_attempts ?? 1,
-          })}
-        </div>
-        {windowEndsAt !== undefined && (
-          <div
-            className="text-xs text-muted-foreground wrap-anywhere"
-            data-testid="retry-window-deadline"
-          >
-            {t("chat:capacityRetryWindowEndsAt", { time: formatDateTime(windowEndsAt) })}
-          </div>
-        )}
+        <RetryWarningBody
+          metadata={metadata}
+          phase={phase}
+          countdown={countdown}
+          context={context}
+          windowEndsAt={windowEndsAt}
+        />
       </div>
       {metadata.actions && metadata.actions.length > 0 && (
         <ActionButtons
@@ -119,6 +101,48 @@ export function TransientRetryNotice({
         />
       )}
     </section>
+  );
+}
+
+function RetryWarningBody({
+  metadata,
+  phase,
+  countdown,
+  context,
+  windowEndsAt,
+}: {
+  metadata: ActionMeta;
+  phase: ReturnType<typeof continuationPhase>;
+  countdown: string;
+  context: string | null;
+  windowEndsAt: ReturnType<typeof parseRetryAt>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-amber-600 dark:text-amber-400">
+        <span>{t(transientRetryReasonKey(metadata.failure_code))}</span>
+        <span aria-label={t("chat:transientRetryCountdownLabel")}>{countdown}</span>
+      </div>
+      {context && <div className="mt-0.5 wrap-anywhere text-muted-foreground">{context}</div>}
+      {phase && (
+        <div className="mt-0.5 text-muted-foreground">{t("chat:continuationHistoryPreserved")}</div>
+      )}
+      <div className="mt-0.5 text-muted-foreground">
+        {t("chat:transientRetryAttempt", {
+          attempt: metadata.attempt ?? 1,
+          maxAttempts: metadata.max_attempts ?? 1,
+        })}
+      </div>
+      {windowEndsAt !== undefined && (
+        <div
+          className="text-xs text-muted-foreground wrap-anywhere"
+          data-testid="retry-window-deadline"
+        >
+          {t("chat:capacityRetryWindowEndsAt", { time: formatDateTime(windowEndsAt) })}
+        </div>
+      )}
+    </>
   );
 }
 

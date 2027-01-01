@@ -142,6 +142,30 @@ func TestExecutorOwnershipSessionRetainsAuthenticatedActor(t *testing.T) {
 	require.Equal(t, "alice", actor)
 }
 
+func TestExecutorOwnershipReadOnlyAdmissionPreservesSessionActor(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := t.Context()
+	executor := &models.Executor{ID: "readonly-executor", Name: "Shared", Type: models.ExecutorTypeLocal, Status: models.ExecutorStatusActive}
+	require.NoError(t, repo.CreateExecutor(ctx, executor))
+	profile := &models.ExecutorProfile{ID: "readonly-profile", ExecutorID: executor.ID, Name: "Shared"}
+	require.NoError(t, repo.CreateExecutorProfile(ctx, profile))
+	seedExecutorSession(t, repo, "readonly-session", executor.ID)
+	_, err := repo.DB().ExecContext(ctx, "UPDATE task_sessions SET executor_actor_user_id = 'launch-actor' WHERE id = 'readonly-session'")
+	require.NoError(t, err)
+	viewer := authn.WithIdentity(ctx, authn.Identity{UserID: "eligible-viewer", Role: authn.RoleMember})
+	_, err = svc.PrepareExecutorAdmission(viewer, "readonly-session", executor.ID, profile.ID)
+	require.NoError(t, err)
+	var actor string
+	require.NoError(t, repo.DB().QueryRowContext(ctx, "SELECT executor_actor_user_id FROM task_sessions WHERE id = 'readonly-session'").Scan(&actor))
+	require.Equal(t, "eligible-viewer", actor)
+	_, err = repo.DB().ExecContext(ctx, "UPDATE task_sessions SET executor_actor_user_id = 'launch-actor' WHERE id = 'readonly-session'")
+	require.NoError(t, err)
+	_, err = svc.PrepareExecutorAdmission(models.WithReadOnlyExecutorAdmission(viewer), "readonly-session", executor.ID, profile.ID)
+	require.NoError(t, err)
+	require.NoError(t, repo.DB().QueryRowContext(ctx, "SELECT executor_actor_user_id FROM task_sessions WHERE id = 'readonly-session'").Scan(&actor))
+	require.Equal(t, "launch-actor", actor, "read-only preview admission must not rewrite session attribution")
+}
+
 func TestExecutorOwnershipMCPDoesNotBorrowWorkspaceOwner(t *testing.T) {
 	svc, _, repo := createTestService(t)
 	seedExecutorSession(t, repo, "mcp-actor", "")
@@ -185,6 +209,47 @@ func TestExecutorOwnershipAutonomousCreatorAndInitiator(t *testing.T) {
 	_, err = svc.PrepareAutonomousExecutor(ctx, "", "source-shared")
 	require.NoError(t, err)
 	_, err = svc.PrepareAutonomousExecutor(ctx, "disabled", "source-private")
+	require.Error(t, err)
+}
+
+func TestAutomationCredentialActorRequiresActiveCreatorAndPromptScope(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := t.Context()
+	executor := &models.Executor{ID: "credential-shared", Name: "Shared", Type: models.ExecutorTypeLocal}
+	require.NoError(t, repo.CreateExecutor(ctx, executor))
+	require.NoError(t, repo.CreateExecutorProfile(ctx, &models.ExecutorProfile{ID: "credential-profile", ExecutorID: executor.ID, Name: "Shared"}))
+	require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: "credential-workspace", Name: "Credential workspace", OwnerID: "workspace-owner"}))
+	require.NoError(t, repo.UpsertWorkspaceMember(ctx, &models.WorkspaceMember{
+		WorkspaceID: "credential-workspace", UserID: "creator", Role: string(authz.WorkspaceRoleCollaborator),
+	}))
+	statuses := map[string]string{"creator": "active", "inactive": "inactive", "demoted": "active"}
+	svc.SetExecutorIdentityResolver(func(_ context.Context, userID string) (authn.Identity, bool) {
+		if statuses[userID] != "active" {
+			return authn.Identity{}, false
+		}
+		return authn.Identity{UserID: userID, Role: authn.RoleMember}, true
+	})
+	caller := authn.WithIdentity(ctx, authn.Identity{UserID: "demoted", Role: authn.RoleMember})
+	require.NoError(t, repo.UpsertWorkspaceMember(caller, &models.WorkspaceMember{
+		WorkspaceID: "credential-workspace", UserID: "demoted", Role: string(authz.WorkspaceRoleViewer),
+	}))
+
+	for _, creatorID := range []string{"missing", "inactive"} {
+		t.Run(creatorID, func(t *testing.T) {
+			_, err := svc.PrepareAutonomousExecutor(ctx, creatorID, "credential-profile")
+			require.Error(t, err)
+		})
+	}
+	_, err := svc.PrepareAutomationCredentialActorContext(ctx, "credential-workspace", "demoted", "credential-profile")
+	require.Error(t, err)
+	prepared, err := svc.PrepareAutomationCredentialActorContext(ctx, "credential-workspace", "creator", "credential-profile")
+	require.NoError(t, err)
+	identity, ok := authn.IdentityFromContext(prepared)
+	require.True(t, ok)
+	require.Equal(t, "creator", identity.UserID)
+	// The older shared-executor path must not continue under the scheduler's
+	// unscoped context when restoring the saved creator fails.
+	_, err = svc.PrepareAutonomousExecutor(ctx, "missing", "credential-profile")
 	require.Error(t, err)
 }
 

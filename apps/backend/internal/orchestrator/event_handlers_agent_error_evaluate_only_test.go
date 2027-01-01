@@ -407,15 +407,13 @@ func (b *blockingAgentErrorDecisionStore) ClearStepDecisions(context.Context, st
 // can prove a blocked dispatch's own state load has not yet started —
 // distinct from the lock's ref count, which only proves a goroutine is
 // registered as a waiter, not that it has been kept from reaching
-// resolveAgentErrorDispatchTarget. It embeds the concrete repository (rather
-// than the narrower sessionExecutorStore interface) so every other
-// type-asserted repo capability the commit path relies on — e.g.
-// workflowMoveAdmissionRepository in updateTransitionTask — stays promoted
-// through the wrapper; embedding the interface would silently drop those.
+// resolveAgentErrorDispatchTarget. Behind repoDouble, every other type-asserted
+// repo capability the commit path relies on stays available, e.g.
+// workflowMoveAdmissionRepository in updateTransitionTask.
 type agentErrorCountingGetTaskSessionRepo struct {
-	*sqliterepo.Repository
-	mu    sync.Mutex
-	calls int
+	Repository *sqliterepo.Repository
+	mu         sync.Mutex
+	calls      int
 }
 
 func (r *agentErrorCountingGetTaskSessionRepo) GetTaskSession(
@@ -479,7 +477,7 @@ func TestDispatchKanbanAgentErrorTrigger_ConcurrentSameOperationExactlyOneCommit
 	countingRepo := &agentErrorCountingGetTaskSessionRepo{Repository: repo}
 	svc, logs := newAgentErrorTestService(t, repo, stepGetter, func(s *Service) {
 		s.engineDecisions = decisions
-		s.repo = countingRepo
+		s.repo = newRepoDouble(countingRepo)
 	})
 
 	data := watcher.AgentEventData{TaskID: "t1", SessionID: "s1", AgentExecutionID: "exec-1", ErrorMessage: "boom"}
@@ -579,13 +577,9 @@ func TestDispatchKanbanAgentErrorTrigger_ConcurrentSameOperationExactlyOneCommit
 // agentErrorBlockingCommitRepo blocks the first
 // UpdateTaskWithWorkflowStepAdmission call (the transition commit) until the
 // test releases it, and counts GetTaskSession calls the same way
-// agentErrorCountingGetTaskSessionRepo does. It embeds the concrete
-// *sqliterepo.Repository, not the narrower sessionExecutorStore interface,
-// for the same reason agentErrorCountingGetTaskSessionRepo does: the commit
-// path type-asserts s.repo against workflowMoveAdmissionRepository, and an
-// interface embed would silently drop that capability.
+// agentErrorCountingGetTaskSessionRepo does.
 type agentErrorBlockingCommitRepo struct {
-	*sqliterepo.Repository
+	Repository *sqliterepo.Repository
 
 	sessionMu    sync.Mutex
 	sessionCalls int
@@ -611,9 +605,12 @@ func (r *agentErrorBlockingCommitRepo) sessionCallCount() int {
 	return r.sessionCalls
 }
 
-func (r *agentErrorBlockingCommitRepo) UpdateTaskWithWorkflowStepAdmission(
-	ctx context.Context, task *models.Task, sourceStepID, targetStepID string, limit int,
-) (bool, error) {
+// enterCommit counts a commit call and blocks the first one until the test
+// releases it. The automatic-transition path commits through the
+// applied-reporting variant, so this wrapper must intercept that method too;
+// intercepting only the plain admission would let the real commit run
+// unblocked and the entered channel would never close.
+func (r *agentErrorBlockingCommitRepo) enterCommit() {
 	r.commitMu.Lock()
 	r.commitCalls++
 	first := r.commitCalls == 1
@@ -622,7 +619,20 @@ func (r *agentErrorBlockingCommitRepo) UpdateTaskWithWorkflowStepAdmission(
 		close(r.entered)
 		<-r.release
 	}
+}
+
+func (r *agentErrorBlockingCommitRepo) UpdateTaskWithWorkflowStepAdmission(
+	ctx context.Context, task *models.Task, sourceStepID, targetStepID string, limit int,
+) (bool, error) {
+	r.enterCommit()
 	return r.Repository.UpdateTaskWithWorkflowStepAdmission(ctx, task, sourceStepID, targetStepID, limit)
+}
+
+func (r *agentErrorBlockingCommitRepo) UpdateTaskWithWorkflowStepAdmissionReportingApplied(
+	ctx context.Context, task *models.Task, sourceStepID, targetStepID string, limit int,
+) (bool, bool, error) {
+	r.enterCommit()
+	return r.Repository.UpdateTaskWithWorkflowStepAdmissionReportingApplied(ctx, task, sourceStepID, targetStepID, limit)
 }
 
 // TestDispatchKanbanAgentErrorTrigger_ConcurrentSameOperationLockSpansThroughCommit
@@ -653,7 +663,7 @@ func TestDispatchKanbanAgentErrorTrigger_ConcurrentSameOperationLockSpansThrough
 	stepGetter.steps["step2"] = &wfmodels.WorkflowStep{ID: "step2", WorkflowID: "wf1", Name: "Step 2", Position: 1}
 
 	blockingRepo := &agentErrorBlockingCommitRepo{Repository: repo, entered: make(chan struct{}), release: make(chan struct{})}
-	svc, logs := newAgentErrorTestService(t, repo, stepGetter, func(s *Service) { s.repo = blockingRepo })
+	svc, logs := newAgentErrorTestService(t, repo, stepGetter, func(s *Service) { s.repo = newRepoDouble(blockingRepo) })
 
 	data := watcher.AgentEventData{TaskID: "t1", SessionID: "s1", AgentExecutionID: "exec-1", ErrorMessage: "boom"}
 	operationID := agentErrorOperationID("s1", "exec-1")

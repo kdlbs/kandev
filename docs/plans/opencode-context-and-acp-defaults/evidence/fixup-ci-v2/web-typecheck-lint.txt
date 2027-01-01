@@ -1,0 +1,15 @@
+Web typecheck, lint and formatting after restoring opt-in ACP v2 mock-agent behavior
+Command: pnpm run typecheck
+> @kandev/web@0.1.0 typecheck /root/.kandev/tasks/task-idf5115f0c-c572_be9qbr5k/kdlbs-kandev/apps/web
+> pnpm run rich-output:check && tsrs --noEmit --fast
+
+> @kandev/web@0.1.0 rich-output:check /root/.kandev/tasks/task-idf5115f0c-c572_be9qbr5k/kdlbs-kandev/apps/web
+> tsx scripts/generate-rich-output-catalog.ts --check
+
+Command: pnpm run lint
+> @kandev/web@0.1.0 lint /root/.kandev/tasks/task-idf5115f0c-c572_be9qbr5k/kdlbs-kandev/apps/web
+> oxlint -c oxlint.config.mjs --deny-warnings .
+
+Command: pnpm exec prettier --check <changed web TypeScript files>
+Checking formatting...
+All matched files use Prettier code style!

@@ -13,6 +13,13 @@ export async function listWorkspaceMembers(workspaceId: string, options?: ApiReq
   );
 }
 
+export async function listTaskAssignees(workspaceId: string, options?: ApiRequestOptions) {
+  return fetchJson<ListDirectoryUsersResponse>(
+    `/api/v1/workspaces/${workspaceId}/task-assignees`,
+    options,
+  );
+}
+
 export async function upsertWorkspaceMember(
   workspaceId: string,
   userId: string,

@@ -134,6 +134,112 @@ func TestPostgresBootstrapFailureAndExecutorRegistrationShareSessionLock(t *test
 	}
 }
 
+func TestPostgresCommitWorkflowReplacementAttachFailure(t *testing.T) {
+	db := openIsolatedPostgresMultiConn(t, testutil.PostgresDSNFromEnv(t), 2)
+	repo, err := NewWithDB(db, db, nil)
+	if err != nil {
+		t.Fatalf("init postgres schema: %v", err)
+	}
+	ctx := context.Background()
+	errorValue := models.LastAgentError{
+		Message:    "The replacement workspace could not be attached.",
+		OccurredAt: time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC),
+		Scope:      models.ErrorScopeSession,
+		Phase:      models.LaunchErrorPhaseBootstrap,
+		Code:       models.LaunchErrorCategoryGenericLaunchFailure,
+		StampValue: "pg-attach-failure-stamp",
+	}
+	const taskID, sessionID = "task-pg-attach", "session-pg-attach"
+	seedPostgresTaskSession(t, repo, taskID, sessionID)
+	if _, err := db.Exec(db.Rebind(`
+		UPDATE task_sessions
+		SET state = ?, is_primary = 0, queue_incarnation_id = ?, route_generation = ?, metadata = ?
+		WHERE id = ?
+	`), string(models.TaskSessionStateCreated), "incarnation-pg-attach", 3, `{"other_key":"keep me"}`, sessionID); err != nil {
+		t.Fatalf("seed replacement: %v", err)
+	}
+
+	changed, updatedAt, err := repo.CommitWorkflowReplacementAttachFailure(
+		ctx, taskID, sessionID, "incarnation-pg-attach", 3, errorValue,
+	)
+	if err != nil {
+		t.Fatalf("commit attach failure: %v", err)
+	}
+	if !changed || updatedAt.IsZero() {
+		t.Fatalf("changed = %t updatedAt = %v, want an accepted failure", changed, updatedAt)
+	}
+	stored, err := repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		t.Fatalf("load failed replacement: %v", err)
+	}
+	if stored.State != models.TaskSessionStateFailed || stored.ErrorMessage != errorValue.Message || stored.CompletedAt == nil {
+		t.Fatalf("failed replacement = %+v", stored)
+	}
+	persisted, ok := models.LoadLastAgentError(stored.Metadata)
+	if !ok || persisted.Stamp() != errorValue.Stamp() {
+		t.Fatalf("persisted error = %+v, found=%t", persisted, ok)
+	}
+	if stored.Metadata["other_key"] != "keep me" {
+		t.Fatalf("unrelated metadata = %#v, want preserved", stored.Metadata["other_key"])
+	}
+
+	const raceTaskID, raceSessionID = "task-pg-attach-race", "session-pg-attach-race"
+	seedPostgresTaskSession(t, repo, raceTaskID, raceSessionID)
+	if _, err := db.Exec(db.Rebind(`
+		UPDATE task_sessions
+		SET state = ?, is_primary = 0, queue_incarnation_id = ?, route_generation = ?
+		WHERE id = ?
+	`), string(models.TaskSessionStateCreated), "incarnation-pg-attach-race", 4, raceSessionID); err != nil {
+		t.Fatalf("seed race replacement: %v", err)
+	}
+	holder, err := db.BeginTxx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin lock holder: %v", err)
+	}
+	defer func() { _ = holder.Rollback() }()
+	if _, err := holder.ExecContext(ctx, `SELECT id FROM task_sessions WHERE id = $1 FOR UPDATE`, raceSessionID); err != nil {
+		t.Fatalf("lock race replacement: %v", err)
+	}
+	raceDone := make(chan struct {
+		changed bool
+		err     error
+	}, 1)
+	go func() {
+		changed, _, commitErr := repo.CommitWorkflowReplacementAttachFailure(
+			ctx, raceTaskID, raceSessionID, "incarnation-pg-attach-race", 4, errorValue,
+		)
+		raceDone <- struct {
+			changed bool
+			err     error
+		}{changed: changed, err: commitErr}
+	}()
+	select {
+	case result := <-raceDone:
+		t.Fatalf("attach failure completed while ownership transaction held the lock: %+v", result)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if _, err := holder.ExecContext(ctx, db.Rebind(`UPDATE task_sessions SET state = ? WHERE id = ?`), string(models.TaskSessionStateStarting), raceSessionID); err != nil {
+		t.Fatalf("advance replacement ownership: %v", err)
+	}
+	if err := holder.Commit(); err != nil {
+		t.Fatalf("commit ownership change: %v", err)
+	}
+	result := <-raceDone
+	if result.err != nil {
+		t.Fatalf("race attach failure commit: %v", result.err)
+	}
+	if result.changed {
+		t.Fatal("stale attach failure committed after a successor claimed the destination")
+	}
+	raceStored, err := repo.GetTaskSession(ctx, raceSessionID)
+	if err != nil {
+		t.Fatalf("load race replacement: %v", err)
+	}
+	if raceStored.State != models.TaskSessionStateStarting {
+		t.Fatalf("race replacement state = %q, want STARTING", raceStored.State)
+	}
+}
+
 func TestPostgresSessionMetadataLaunchErrorCASUsesJSONB(t *testing.T) {
 	db := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
 	repo, err := NewWithDB(db, db, nil)

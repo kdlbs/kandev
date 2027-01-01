@@ -69,7 +69,7 @@ test.describe("Coordinator copilot activity display", () => {
       timeout: 30_000,
     });
     await expect(statusLine).toHaveCount(0);
-    const chip = panel.getByTestId("activity-chip").getByRole("button");
+    const chip = panel.getByTestId("activity-chip-toggle");
     await expect(panel.getByTestId("activity-chip")).toHaveCount(1);
     await expect(chip).toHaveText(/Checked 2 sources/);
     await expect(chip).toHaveAttribute("aria-expanded", "false");

@@ -88,7 +88,7 @@ test.describe("Runner switch before materialization", () => {
     await expect(executorSelector).toContainText(first.name);
 
     await executorSelector.click();
-    await testPage.getByRole("option", { name: new RegExp(second.name) }).click();
+    await testPage.locator(`[role="option"][data-value="${second.id}"]`).click();
 
     const switched = ws.waitForResponse("task.runner");
     await saveEditWithoutStartingAgent(testPage, dialog);
@@ -147,7 +147,7 @@ test.describe("Runner switch before materialization", () => {
 
     const executorSelector = dialog.getByTestId("executor-profile-selector");
     await executorSelector.click();
-    await testPage.getByRole("option", { name: new RegExp(second.name) }).click();
+    await testPage.locator(`[role="option"][data-value="${second.id}"]`).click();
 
     // Simulate a concurrent change that makes the task ineligible between the
     // dialog opening (with a stale eligible snapshot) and Save: the server
@@ -156,9 +156,9 @@ test.describe("Runner switch before materialization", () => {
 
     await saveEditWithoutStartingAgent(testPage, dialog);
 
-    const toast = testPage.getByTestId("toast-message");
-    await expect(toast).toBeVisible();
-    await expect(toast).toContainText("archived");
+    const error = dialog.getByTestId("task-submit-error");
+    await expect(error).toBeVisible();
+    await expect(error).toContainText("archived");
     await expect(dialog).toBeVisible();
 
     const afterRejection = await apiClient.getTask(task.id);

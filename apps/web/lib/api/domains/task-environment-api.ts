@@ -1,4 +1,5 @@
 import { fetchJson, type ApiRequestOptions } from "../client";
+import type { SystemMetricsSource } from "@/lib/types/system";
 
 export type TaskEnvironment = {
   id: string;
@@ -56,20 +57,35 @@ export type PluginExecutorLiveStatus = {
   reason?: string;
 };
 
+export type RemoteExecutionMetricsSnapshot = {
+  task_id: string;
+  session_id: string;
+  agent_execution_id: string;
+  timestamp: string;
+  interval_seconds: number;
+  source: SystemMetricsSource;
+};
+
 export type TaskEnvironmentLiveResponse = {
   environment: TaskEnvironment;
   container?: ContainerLiveStatus;
   ssh?: SSHLiveStatus;
   plugin_executor?: PluginExecutorLiveStatus;
+  remote_metrics?: RemoteExecutionMetricsSnapshot;
 };
 
 export async function fetchTaskEnvironment(taskId: string, options?: ApiRequestOptions) {
   return fetchJson<TaskEnvironment>(`/api/v1/tasks/${taskId}/environment`, options);
 }
 
-export async function fetchTaskEnvironmentLive(taskId: string, options?: ApiRequestOptions) {
+export async function fetchTaskEnvironmentLive(
+  taskId: string,
+  sessionId?: string | null,
+  options?: ApiRequestOptions,
+) {
+  const query = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : "";
   return fetchJson<TaskEnvironmentLiveResponse>(
-    `/api/v1/tasks/${taskId}/environment/live`,
+    `/api/v1/tasks/${taskId}/environment/live${query}`,
     options,
   );
 }

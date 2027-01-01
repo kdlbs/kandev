@@ -44,9 +44,11 @@ parameter. Setting it once on a `*sql.DB` would not survive the pool replacing
 its connection. `internal/db` therefore registers a separate writer driver
 name whose `sqlite3.SQLiteDriver.ConnectHook` runs
 `PRAGMA journal_size_limit = 67108864` on every new writer connection.
-`OpenSQLite` opens that driver name with an unchanged DSN. `OpenSQLiteReader`
-keeps the stock `sqlite3` driver because read-only connections never reset the
-WAL.
+`OpenSQLite` opens that writer driver name with an unchanged WAL/durability
+configuration. Read-only connections never reset the WAL and therefore keep the
+default `journal_size_limit` with no WAL or durability pragmas; connection-local
+memory pragmas (`temp_store`, `cache_size`) on SQLite connections are owned by
+the [SQLite reader pool design](sqlite-reader-pool.md).
 
 The hook calls the pragma through the standard `driver.ExecerContext`
 interface. The cgo `SQLiteConn` implements it. The non-cgo go-sqlite3 stub does

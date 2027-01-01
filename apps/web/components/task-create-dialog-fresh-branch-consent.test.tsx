@@ -12,17 +12,22 @@ vi.mock("@/lib/api", () => ({
   createTask: (...args: unknown[]) => defaultCreateTaskMock(...args),
 }));
 
+const checkRepositoryStatus = vi.hoisted(() => vi.fn());
+vi.mock("@/app/actions/workspaces", () => ({
+  getLocalRepositoryStatusAction: checkRepositoryStatus,
+}));
+
 import { useFreshBranchConsent } from "./task-create-dialog-fresh-branch-consent";
 
 const response = { id: "task-1" } as CreateTaskResponse;
 
-function renderConsent(createTask?: TaskCreateSubmit) {
+function renderConsent(createTask?: TaskCreateSubmit, reportSubmitError = vi.fn()) {
   return renderHook(() =>
     useFreshBranchConsent({
       isFreshBranchActive: true,
       workspaceId: WORKSPACE_ID,
       repositoryLocalPath: "/repo",
-      toast: vi.fn(),
+      reportSubmitError,
       createTask,
     }),
   );
@@ -34,6 +39,18 @@ beforeEach(() => {
 });
 
 describe("useFreshBranchConsent task creation", () => {
+  it("reports a failed preflight and stops before creating a task", async () => {
+    checkRepositoryStatus.mockRejectedValueOnce(new Error("Repository is unavailable"));
+    const reportSubmitError = vi.fn();
+    const { result } = renderConsent(undefined, reportSubmitError);
+
+    await expect(result.current.ensureFreshBranchConsent()).resolves.toBeNull();
+    expect(reportSubmitError).toHaveBeenCalledWith(
+      expect.objectContaining({ description: "Repository is unavailable" }),
+    );
+    expect(defaultCreateTaskMock).not.toHaveBeenCalled();
+  });
+
   it("keeps the REST task creator as the default", async () => {
     const { result } = renderConsent();
 

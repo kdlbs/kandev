@@ -25,6 +25,8 @@ const (
 
 	defaultChangesPanelLayout = "tree"
 	jsonNull                  = "null"
+	sqliteSettingsJSONBase    = "CASE WHEN settings IS NULL OR settings = 'null' OR settings = '' THEN '{}' ELSE settings END"
+	postgresSettingsJSONBase  = "(CASE WHEN settings IS NULL OR settings = 'null' OR settings = '' THEN '{}'::jsonb ELSE settings::jsonb END)"
 )
 
 type sqliteRepository struct {
@@ -82,6 +84,15 @@ func (r *sqliteRepository) initSchema() error {
 		revision BIGINT NOT NULL DEFAULT 0,
 		updated_at TIMESTAMP NOT NULL,
 		PRIMARY KEY (user_id, context),
+		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+	);
+	CREATE TABLE IF NOT EXISTS user_repository_recent_use (
+		user_id TEXT NOT NULL,
+		workspace_id TEXT NOT NULL,
+		repository_ids TEXT NOT NULL DEFAULT '[]',
+		revision BIGINT NOT NULL DEFAULT 0,
+		updated_at TIMESTAMP NOT NULL,
+		PRIMARY KEY (user_id, workspace_id),
 		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 	);
 	`
@@ -167,7 +178,7 @@ const userColumns = "id, email, display_name, role, status, org_id, is_operator,
 
 // GetUser returns the user row for the given id.
 func (r *sqliteRepository) GetUser(ctx context.Context, id string) (*models.User, error) {
-	row := r.ro.QueryRowContext(ctx, r.ro.Rebind(`
+	row := db.QueryerFor(ctx, r.ro).QueryRowContext(ctx, r.ro.Rebind(`
 		SELECT `+userColumns+`
 		FROM users WHERE id = ?
 	`), id)
@@ -215,8 +226,7 @@ func (r *sqliteRepository) DeleteUser(ctx context.Context, id string) error {
 	return err
 }
 
-// CreateUser inserts a new user row with an empty settings blob, stamping
-// creation timestamps.
+// CreateUser inserts a new account with default preferences and timestamps.
 func (r *sqliteRepository) CreateUser(ctx context.Context, user *models.User) error {
 	now := time.Now().UTC()
 	user.CreatedAt = now
@@ -327,23 +337,30 @@ func (r *sqliteRepository) UpsertUserSettingsPreservingTaskCreateLastUsed(
 	if dialect.IsPostgres(r.db.DriverName()) {
 		return r.upsertUserSettingsPreservingTaskCreateLastUsedPostgres(ctx, settings, settingsPayload, patch, expectedRevision)
 	}
-	settingsExpr := `json_set(
+	settingsExpr := fmt.Sprintf(`json_set(
 		json(?),
 		'$.task_create_last_used',
 		json(COALESCE(json_extract(
-			CASE WHEN settings IS NULL OR settings = 'null' OR settings = '' THEN '{}' ELSE settings END,
+			%s,
 			'$.task_create_last_used'
 		), '{}'))
-	)`
+	)`, sqliteSettingsJSONBase)
 	args := []any{string(settingsPayload)}
 	if patch != nil {
-		patchArgs := makeTaskCreateLastUsedJSONSetArgs(*patch)
-		if len(patchArgs) > 0 {
-			placeholders := strings.TrimSuffix(strings.Repeat("?, ?, ", len(patchArgs)/2), ", ")
-			settingsExpr = fmt.Sprintf("json_set(%s, %s)", settingsExpr, placeholders)
+		patchSQL, patchArgs := makeTaskCreateLastUsedJSONSetSQL(*patch)
+		if patchSQL != "" {
+			settingsExpr = fmt.Sprintf("json_set(%s, %s)", settingsExpr, patchSQL)
 			args = append(args, patchArgs...)
 		}
 	}
+	settingsExpr = fmt.Sprintf(`json_set(
+		%s,
+		'$.quick_chat_last_used_by_workspace',
+		json(COALESCE(json_extract(
+			%s,
+			'$.quick_chat_last_used_by_workspace'
+		), '{}'))
+	)`, settingsExpr, sqliteSettingsJSONBase)
 	query := fmt.Sprintf(`
 		UPDATE users
 		SET settings = %s, updated_at = ?, settings_revision = settings_revision + 1
@@ -356,6 +373,69 @@ func (r *sqliteRepository) UpsertUserSettingsPreservingTaskCreateLastUsed(
 		r.db.QueryRowContext(ctx, r.db.Rebind(query), args...),
 		settings.UserID,
 	)
+}
+
+func (r *sqliteRepository) UpdateQuickChatLastUsedByWorkspace(
+	ctx context.Context,
+	userID, workspaceID string,
+	value models.QuickChatLastUsed,
+) (*models.UserSettings, bool, error) {
+	if !isSafeTaskCreateWorkspacePathKey(workspaceID) {
+		return nil, false, fmt.Errorf("invalid workspace id for Quick Chat last-used settings")
+	}
+	if value.WorkspaceSources == nil {
+		value.WorkspaceSources = []models.TaskCreateLastUsedSource{}
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return nil, false, err
+	}
+	var query string
+	var args []any
+	if dialect.IsPostgres(r.db.DriverName()) {
+		base := postgresSettingsJSONBase
+		path := "ARRAY['quick_chat_last_used_by_workspace', ?::text]"
+		// jsonb_set cannot create a nested key under a missing parent object,
+		// so create the parent first; otherwise the first write is silently dropped.
+		withParent := fmt.Sprintf(
+			"jsonb_set(%s, '{quick_chat_last_used_by_workspace}', CASE WHEN jsonb_typeof(%s->'quick_chat_last_used_by_workspace') = 'object' THEN %s->'quick_chat_last_used_by_workspace' ELSE '{}'::jsonb END, true)",
+			base, base, base,
+		)
+		query = fmt.Sprintf(`
+			UPDATE users
+			SET settings = jsonb_set(%s, %s, ?::jsonb, true)::text,
+				updated_at = ?, settings_revision = settings_revision + 1
+			WHERE id = ? AND COALESCE(%s #> %s, '{}'::jsonb) IS DISTINCT FROM ?::jsonb
+			RETURNING settings, updated_at, settings_revision
+		`, withParent, path, base, path)
+		args = []any{workspaceID, string(encoded), time.Now().UTC(), userID, workspaceID, string(encoded)}
+	} else {
+		base := sqliteSettingsJSONBase
+		jsonPath := "$.quick_chat_last_used_by_workspace." + workspaceID
+		query = fmt.Sprintf(`
+			UPDATE users
+			SET settings = json_set(%s, ?, json(?)),
+				updated_at = ?, settings_revision = settings_revision + 1
+			WHERE id = ? AND json(COALESCE(json_extract(%s, ?), '{}')) IS NOT json(?)
+			RETURNING settings, updated_at, settings_revision
+		`, base, base)
+		args = []any{jsonPath, string(encoded), time.Now().UTC(), userID, jsonPath, string(encoded)}
+	}
+	settings, err := scanUserSettings(r.db.QueryRowContext(ctx, r.db.Rebind(query), args...), userID)
+	if err == nil {
+		return settings, true, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, false, err
+	}
+	current, getErr := r.getUserSettings(ctx, r.db, userID)
+	if getErr != nil {
+		if errors.Is(getErr, sql.ErrNoRows) {
+			return nil, false, fmt.Errorf("user not found: %s", userID)
+		}
+		return nil, false, getErr
+	}
+	return current, false, nil
 }
 
 // upsertUserSettingsPreservingTaskCreateLastUsedPostgres writes the settings via a Postgres jsonb_set UPDATE that merges the task_create_last_used patch.
@@ -377,68 +457,110 @@ func (r *sqliteRepository) upsertUserSettingsPreservingTaskCreateLastUsedPostgre
 }
 
 // UpdateTaskCreateLastUsed merges the last task-creation choices into the
-// stored settings JSON and bumps the revision.
-func (r *sqliteRepository) UpdateTaskCreateLastUsed(ctx context.Context, userID string, patch models.TaskCreateLastUsed) (*models.UserSettings, error) {
-	if dialect.IsPostgres(r.db.DriverName()) {
-		return r.updateTaskCreateLastUsedPostgres(ctx, userID, patch)
+// stored settings JSON, bumps the revision only when a supplied choice differs
+// from the stored value, and reports whether the row changed. An equal patch
+// leaves the settings, timestamp, and revision untouched.
+func (r *sqliteRepository) UpdateTaskCreateLastUsed(ctx context.Context, userID string, patch models.TaskCreateLastUsed) (*models.UserSettings, bool, error) {
+	query, setArgs, diffArgs, hasPatch := buildTaskCreateLastUsedUpdate(r.db.DriverName(), patch)
+	if !hasPatch {
+		settings, err := r.getUserSettings(ctx, r.db, userID)
+		return settings, false, err
 	}
-	patchArgs := makeTaskCreateLastUsedJSONSetArgs(patch)
-	if len(patchArgs) == 0 {
-		return r.getUserSettings(ctx, r.db, userID)
+	args := append([]any{}, setArgs...)
+	args = append(args, time.Now().UTC(), userID)
+	args = append(args, diffArgs...)
+	settings, err := scanUserSettings(
+		r.db.QueryRowContext(ctx, r.db.Rebind(query), args...),
+		userID,
+	)
+	if err == nil {
+		return settings, true, nil
 	}
-	base := "CASE WHEN settings IS NULL OR settings = 'null' OR settings = '' THEN '{}' ELSE settings END"
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, false, err
+	}
+	current, getErr := r.getUserSettings(ctx, r.db, userID)
+	if getErr != nil {
+		if errors.Is(getErr, sql.ErrNoRows) {
+			return nil, false, fmt.Errorf("user not found: %s", userID)
+		}
+		return nil, false, getErr
+	}
+	return current, false, nil
+}
+
+// buildTaskCreateLastUsedUpdate builds a conditional update that only writes
+// when at least one supplied choice differs from the stored JSON. The
+// comparison runs in the same statement so a reader precheck cannot miss a
+// concurrent color or choice write.
+func buildTaskCreateLastUsedUpdate(driver string, patch models.TaskCreateLastUsed) (string, []any, []any, bool) {
+	if dialect.IsPostgres(driver) {
+		return buildPostgresTaskCreateLastUsedUpdate(patch)
+	}
+	return buildSQLiteTaskCreateLastUsedUpdate(patch)
+}
+
+func buildSQLiteTaskCreateLastUsedUpdate(patch models.TaskCreateLastUsed) (string, []any, []any, bool) {
+	patchSQL, patchArgs := makeTaskCreateLastUsedJSONSetSQL(patch)
+	if patchSQL == "" {
+		return "", nil, nil, false
+	}
+	base := sqliteSettingsJSONBase
 	settingsExpr := fmt.Sprintf(
 		"json_set(%s, '$.task_create_last_used', json(COALESCE(json_extract(%s, '$.task_create_last_used'), '{}')))",
 		base,
 		base,
 	)
-	placeholders := strings.TrimSuffix(strings.Repeat("?, ?, ", len(patchArgs)/2), ", ")
-	settingsExpr = fmt.Sprintf("json_set(%s, %s)", settingsExpr, placeholders)
-	query := `
+	settingsExpr = fmt.Sprintf("json_set(%s, %s)", settingsExpr, patchSQL)
+	diffExpr, diffArgs := makeTaskCreateLastUsedDifferenceSQLite(patch)
+	query := fmt.Sprintf(`
 		UPDATE users
 		SET settings = %s, updated_at = ?, settings_revision = settings_revision + 1
-		WHERE id = ?
+		WHERE id = ? AND (%s)
 		RETURNING settings, updated_at, settings_revision
-	`
-	now := time.Now().UTC()
-	args := append([]any{}, patchArgs...)
-	args = append(args, now, userID)
-	return scanUpdatedUserSettings(
-		r.db.QueryRowContext(ctx, r.db.Rebind(fmt.Sprintf(query, settingsExpr)), args...),
-		userID,
-	)
+	`, settingsExpr, diffExpr)
+	return query, patchArgs, diffArgs, true
 }
 
-// updateTaskCreateLastUsedPostgres merges the patch via a Postgres jsonb_set
-// expression.
-func (r *sqliteRepository) updateTaskCreateLastUsedPostgres(ctx context.Context, userID string, patch models.TaskCreateLastUsed) (*models.UserSettings, error) {
-	query, args := buildPostgresTaskCreateLastUsedUpdate(patch)
-	if len(args) == 0 {
-		return r.getUserSettings(ctx, r.db, userID)
+// makeTaskCreateLastUsedDifferenceSQLite compares every supplied field against
+// the current stored value. COALESCE treats an absent field and an empty string
+// as the same choice.
+func makeTaskCreateLastUsedDifferenceSQLite(patch models.TaskCreateLastUsed) (string, []any) {
+	base := sqliteSettingsJSONBase
+	pairs := makeTaskCreateLastUsedJSONSetPairs(patch)
+	clauses := make([]string, 0, len(pairs))
+	args := make([]any, 0, len(pairs)*2)
+	for _, pair := range pairs {
+		clauses = append(clauses, fmt.Sprintf("COALESCE(json_extract(%s, ?), '') IS NOT ?", base))
+		args = append(args, pair.path, pair.value)
 	}
-	now := time.Now().UTC()
-	args = append(args, now, userID)
-	return scanUpdatedUserSettings(
-		r.db.QueryRowContext(ctx, r.db.Rebind(query), args...),
-		userID,
-	)
+	return strings.Join(clauses, " OR "), args
 }
 
-// makeTaskCreateLastUsedJSONSetArgs flattens the patch into JSON1 json_set
-// path/value arguments, skipping empty fields and unsafe workspace path keys.
-func makeTaskCreateLastUsedJSONSetArgs(patch models.TaskCreateLastUsed) []any {
-	args := []any{}
+type taskCreateLastUsedJSONSetPair struct {
+	path    string
+	value   any
+	rawJSON bool
+}
+
+// makeTaskCreateLastUsedJSONSetPairs converts the patch into JSON1 path/value
+// pairs, skipping empty fields and unsafe workspace path keys.
+func makeTaskCreateLastUsedJSONSetPairs(patch models.TaskCreateLastUsed) []taskCreateLastUsedJSONSetPair {
+	pairs := []taskCreateLastUsedJSONSetPair{}
+	appendPair := func(path string, value any) {
+		pairs = append(pairs, taskCreateLastUsedJSONSetPair{path: path, value: value})
+	}
 	if patch.RepositoryID != "" {
-		args = append(args, "$.task_create_last_used.repository_id", patch.RepositoryID)
+		appendPair("$.task_create_last_used.repository_id", patch.RepositoryID)
 	}
 	if patch.Branch != "" || patch.RepositoryID != "" {
-		args = append(args, "$.task_create_last_used.branch", patch.Branch)
+		appendPair("$.task_create_last_used.branch", patch.Branch)
 	}
 	if patch.AgentProfileID != "" {
-		args = append(args, "$.task_create_last_used.agent_profile_id", patch.AgentProfileID)
+		appendPair("$.task_create_last_used.agent_profile_id", patch.AgentProfileID)
 	}
 	if patch.ExecutorProfileID != "" {
-		args = append(args, "$.task_create_last_used.executor_profile_id", patch.ExecutorProfileID)
+		appendPair("$.task_create_last_used.executor_profile_id", patch.ExecutorProfileID)
 	}
 	workflowIDs := make([]string, 0, len(patch.WorkflowIDsByWorkspace))
 	for workspaceID := range patch.WorkflowIDsByWorkspace {
@@ -453,12 +575,49 @@ func makeTaskCreateLastUsedJSONSetArgs(patch models.TaskCreateLastUsed) []any {
 		// Workspace IDs are generated UUIDs. SQLite JSON1 does not support
 		// PostgreSQL-style parameterized path segments, so reject punctuation
 		// rather than interpolating a key that could change the JSON path.
-		args = append(args,
-			"$.task_create_last_used.workflow_ids_by_workspace."+workspaceID,
-			workflowID,
-		)
+		appendPair("$.task_create_last_used.workflow_ids_by_workspace."+workspaceID, workflowID)
+	}
+	for _, pair := range taskCreateLastUsedSourcePairs(patch) {
+		pairs = append(pairs, taskCreateLastUsedJSONSetPair{
+			path:    "$.task_create_last_used.workspace_sources_by_workspace." + pair.workspaceID,
+			value:   pair.json,
+			rawJSON: true,
+		})
+	}
+	return pairs
+}
+
+// makeTaskCreateLastUsedJSONSetArgs flattens the patch into JSON1 json_set
+// path/value arguments. It remains useful to test path filtering independently
+// from the SQL expression that marks source arrays as raw JSON.
+func makeTaskCreateLastUsedJSONSetArgs(patch models.TaskCreateLastUsed) []any {
+	pairs := makeTaskCreateLastUsedJSONSetPairs(patch)
+	args := make([]any, 0, len(pairs)*2)
+	for _, pair := range pairs {
+		args = append(args, pair.path, pair.value)
 	}
 	return args
+}
+
+// makeTaskCreateLastUsedJSONSetSQL builds the JSON1 argument list. Values
+// containing a serialized source array must pass through json(?) so SQLite
+// stores an array/object instead of a quoted string.
+func makeTaskCreateLastUsedJSONSetSQL(patch models.TaskCreateLastUsed) (string, []any) {
+	pairs := makeTaskCreateLastUsedJSONSetPairs(patch)
+	if len(pairs) == 0 {
+		return "", nil
+	}
+	placeholders := make([]string, 0, len(pairs))
+	args := make([]any, 0, len(pairs)*2)
+	for _, pair := range pairs {
+		valuePlaceholder := "?"
+		if pair.rawJSON {
+			valuePlaceholder = "json(?)"
+		}
+		placeholders = append(placeholders, "?, "+valuePlaceholder)
+		args = append(args, pair.path, pair.value)
+	}
+	return strings.Join(placeholders, ", "), args
 }
 
 // isSafeTaskCreateWorkspacePathKey reports whether a workspace id can be
@@ -480,10 +639,10 @@ func isSafeTaskCreateWorkspacePathKey(value string) bool {
 	return true
 }
 
-// buildPostgresTaskCreateLastUsedUpdate builds the jsonb_set UPDATE statement
-// and its arguments for a task_create_last_used patch.
-func buildPostgresTaskCreateLastUsedUpdate(patch models.TaskCreateLastUsed) (string, []any) {
-	base := "(CASE WHEN settings IS NULL OR settings = 'null' OR settings = '' THEN '{}'::jsonb ELSE settings::jsonb END)"
+// buildPostgresTaskCreateLastUsedUpdate builds the conditional jsonb_set
+// UPDATE statement and its arguments for a task_create_last_used patch.
+func buildPostgresTaskCreateLastUsedUpdate(patch models.TaskCreateLastUsed) (string, []any, []any, bool) {
+	base := postgresSettingsJSONBase
 	expr := fmt.Sprintf(
 		"jsonb_set(%s, '{task_create_last_used}', %s, true)",
 		base,
@@ -491,22 +650,84 @@ func buildPostgresTaskCreateLastUsedUpdate(patch models.TaskCreateLastUsed) (str
 	)
 	args := []any{}
 	expr, args = applyPostgresTaskCreateLastUsedPatch(expr, patch, args)
+	if len(args) == 0 {
+		return "", nil, nil, false
+	}
+	diffExpr, diffArgs := makeTaskCreateLastUsedDifferencePostgres(patch)
 	query := fmt.Sprintf(`
 		UPDATE users
 		SET settings = %s::text, updated_at = ?, settings_revision = settings_revision + 1
-		WHERE id = ?
+		WHERE id = ? AND (%s)
 		RETURNING settings, updated_at, settings_revision
-	`, expr)
-	return query, args
+	`, expr, diffExpr)
+	return query, args, diffArgs, true
+}
+
+// makeTaskCreateLastUsedDifferencePostgres mirrors the SQLite predicate with
+// JSONB operators. A missing key and an empty string compare as equal.
+func makeTaskCreateLastUsedDifferencePostgres(patch models.TaskCreateLastUsed) (string, []any) {
+	base := postgresSettingsJSONBase
+	clauses := []string{}
+	args := []any{}
+	add := func(path, value string) {
+		clauses = append(clauses, fmt.Sprintf("COALESCE(%s #>> '%s', '') IS DISTINCT FROM ?", base, path))
+		args = append(args, value)
+	}
+	addWorkspace := func(workspaceID, value string) {
+		clauses = append(clauses, fmt.Sprintf(
+			"COALESCE(%s #>> ARRAY['task_create_last_used','workflow_ids_by_workspace',?]::text[], '') IS DISTINCT FROM ?",
+			base,
+		))
+		args = append(args, workspaceID, value)
+	}
+	if patch.RepositoryID != "" {
+		add("{task_create_last_used,repository_id}", patch.RepositoryID)
+	}
+	if patch.Branch != "" || patch.RepositoryID != "" {
+		add("{task_create_last_used,branch}", patch.Branch)
+	}
+	if patch.AgentProfileID != "" {
+		add("{task_create_last_used,agent_profile_id}", patch.AgentProfileID)
+	}
+	if patch.ExecutorProfileID != "" {
+		add("{task_create_last_used,executor_profile_id}", patch.ExecutorProfileID)
+	}
+	for _, workspaceID := range safeTaskCreateWorkspaceKeys(patch) {
+		addWorkspace(workspaceID, patch.WorkflowIDsByWorkspace[workspaceID])
+	}
+	for _, pair := range taskCreateLastUsedSourcePairs(patch) {
+		clauses = append(clauses, fmt.Sprintf(
+			"%s #> ARRAY['task_create_last_used','workspace_sources_by_workspace',?]::text[] IS DISTINCT FROM ?::jsonb",
+			base,
+		))
+		args = append(args, pair.workspaceID, pair.json)
+	}
+	return strings.Join(clauses, " OR "), args
+}
+
+// safeTaskCreateWorkspaceKeys returns the sorted workspace IDs eligible for a
+// workflow history update.
+func safeTaskCreateWorkspaceKeys(patch models.TaskCreateLastUsed) []string {
+	keys := make([]string, 0, len(patch.WorkflowIDsByWorkspace))
+	for workspaceID, workflowID := range patch.WorkflowIDsByWorkspace {
+		if !isSafeTaskCreateWorkspacePathKey(workspaceID) || workflowID == "" {
+			continue
+		}
+		keys = append(keys, workspaceID)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 // buildPostgresUserSettingsPreservingTaskCreateLastUsedUpdate builds the
 // jsonb_set UPDATE for a full settings write that merges the patch.
 func buildPostgresUserSettingsPreservingTaskCreateLastUsedUpdate(patch *models.TaskCreateLastUsed) (string, []any) {
-	base := "(CASE WHEN settings IS NULL OR settings = 'null' OR settings = '' THEN '{}'::jsonb ELSE settings::jsonb END)"
+	base := postgresSettingsJSONBase
 	expr := fmt.Sprintf(
-		"jsonb_set(?::jsonb, '{task_create_last_used}', %s, true)",
+		"jsonb_set(jsonb_set(?::jsonb, '{task_create_last_used}', %s, true), '{quick_chat_last_used_by_workspace}', CASE WHEN jsonb_typeof(%s->'quick_chat_last_used_by_workspace') = 'object' THEN %s->'quick_chat_last_used_by_workspace' ELSE '{}'::jsonb END, true)",
 		normalizePostgresTaskCreateLastUsedExpr(base),
+		base,
+		base,
 	)
 	args := []any{}
 	if patch != nil {
@@ -522,7 +743,7 @@ func buildPostgresUserSettingsPreservingTaskCreateLastUsedUpdate(patch *models.T
 }
 
 // normalizePostgresTaskCreateLastUsedExpr builds the jsonb expression that
-// reads (or defaults) the task_create_last_used object and its workflow map.
+// reads (or defaults) the task_create_last_used object and its workspace maps.
 func normalizePostgresTaskCreateLastUsedExpr(base string) string {
 	taskCreate := fmt.Sprintf("COALESCE(%s->'task_create_last_used', '{}'::jsonb)", base)
 	workflowMap := fmt.Sprintf(
@@ -530,10 +751,20 @@ func normalizePostgresTaskCreateLastUsedExpr(base string) string {
 		taskCreate,
 		taskCreate,
 	)
-	return fmt.Sprintf(
+	sourcesMap := fmt.Sprintf(
+		"CASE WHEN jsonb_typeof(%s->'workspace_sources_by_workspace') = 'object' THEN %s->'workspace_sources_by_workspace' ELSE '{}'::jsonb END",
+		taskCreate,
+		taskCreate,
+	)
+	workflowNormalized := fmt.Sprintf(
 		"jsonb_set(%s, '{workflow_ids_by_workspace}', %s, true)",
 		taskCreate,
 		workflowMap,
+	)
+	return fmt.Sprintf(
+		"jsonb_set(%s, '{workspace_sources_by_workspace}', %s, true)",
+		workflowNormalized,
+		sourcesMap,
 	)
 }
 
@@ -563,7 +794,7 @@ func applyPostgresTaskCreateLastUsedPatch(expr string, patch models.TaskCreateLa
 	sort.Strings(workflowIDs)
 	for _, workspaceID := range workflowIDs {
 		workflowID := patch.WorkflowIDsByWorkspace[workspaceID]
-		if workspaceID == "" || workflowID == "" {
+		if !isSafeTaskCreateWorkspacePathKey(workspaceID) || workflowID == "" {
 			continue
 		}
 		expr = fmt.Sprintf(
@@ -572,7 +803,41 @@ func applyPostgresTaskCreateLastUsedPatch(expr string, patch models.TaskCreateLa
 		)
 		args = append(args, workspaceID, workflowID)
 	}
+	for _, pair := range taskCreateLastUsedSourcePairs(patch) {
+		expr = fmt.Sprintf(
+			"jsonb_set(%s, ARRAY['task_create_last_used','workspace_sources_by_workspace',?::text], ?::jsonb, true)",
+			expr,
+		)
+		args = append(args, pair.workspaceID, pair.json)
+	}
 	return expr, args
+}
+
+type taskCreateLastUsedSourcePair struct {
+	workspaceID string
+	json        string
+}
+
+func taskCreateLastUsedSourcePairs(patch models.TaskCreateLastUsed) []taskCreateLastUsedSourcePair {
+	ids := make([]string, 0, len(patch.WorkspaceSourcesByWorkspace))
+	for workspaceID := range patch.WorkspaceSourcesByWorkspace {
+		if isSafeTaskCreateWorkspacePathKey(workspaceID) {
+			ids = append(ids, workspaceID)
+		}
+	}
+	sort.Strings(ids)
+	pairs := make([]taskCreateLastUsedSourcePair, 0, len(ids))
+	for _, workspaceID := range ids {
+		sources := patch.WorkspaceSourcesByWorkspace[workspaceID]
+		if sources == nil {
+			sources = []models.TaskCreateLastUsedSource{}
+		}
+		encoded, err := json.Marshal(sources)
+		if err == nil {
+			pairs = append(pairs, taskCreateLastUsedSourcePair{workspaceID: workspaceID, json: string(encoded)})
+		}
+	}
+	return pairs
 }
 
 // marshalUserSettingsPayload serializes the settings model to the stored JSON
@@ -613,6 +878,10 @@ func marshalUserSettingsPayload(settings *models.UserSettings) ([]byte, error) {
 		keyboardShortcuts = map[string]interface{}{}
 	}
 	quickChatTabOrderByWorkspace := CloneStringSliceMap(settings.QuickChatTabOrderByWorkspace)
+	quickChatLastUsedByWorkspace := settings.QuickChatLastUsedByWorkspace
+	if quickChatLastUsedByWorkspace == nil {
+		quickChatLastUsedByWorkspace = map[string]models.QuickChatLastUsed{}
+	}
 	return json.Marshal(map[string]interface{}{
 		"workspace_id":                             settings.WorkspaceID,
 		"kanban_view_mode":                         settings.KanbanViewMode,
@@ -626,12 +895,16 @@ func marshalUserSettingsPayload(settings *models.UserSettings) ([]byte, error) {
 		"preferred_shell":                          settings.PreferredShell,
 		"default_editor_id":                        settings.DefaultEditorID,
 		"enable_preview_on_click":                  settings.EnablePreviewOnClick,
+		"escape_cancels_agent":                     settings.EscapeCancelsAgent,
 		"chat_submit_key":                          settings.ChatSubmitKey,
 		"review_auto_mark_on_scroll":               settings.ReviewAutoMarkOnScroll,
 		"confirm_task_archive":                     settings.ConfirmTaskArchive,
 		"prevent_auto_start_agent_on_open":         settings.PreventAutoStartAgentOnOpen,
 		"unread_divider":                           settings.UnreadDivider,
+		"unread_task_dot":                          settings.UnreadTaskDot,
+		"unread_task_dot_hide_delay_seconds":       settings.UnreadTaskDotHideDelaySeconds,
 		"agent_generated_task_titles":              settings.AgentGeneratedTaskTitles,
+		"prompt_suggestions":                       settings.PromptSuggestions,
 		"auto_focus_new_tasks":                     settings.AutoFocusNewTasks,
 		"mcp_task_agent_profile_default":           models.NormalizeMCPTaskAgentProfileDefault(settings.MCPTaskAgentProfileDefault),
 		"show_anchored_prompt_bar":                 settings.ShowAnchoredPromptBar,
@@ -646,11 +919,13 @@ func marshalUserSettingsPayload(settings *models.UserSettings) ([]byte, error) {
 		"lsp_auto_start_languages":                 lspAutoStart,
 		"lsp_auto_install_languages":               lspAutoInstall,
 		"lsp_server_configs":                       lspServerConfigs,
+		"markdown_preview_by_default":              settings.MarkdownPreviewByDefault,
 		"lsp_status_location":                      models.NormalizeLspStatusLocation(settings.LspStatusLocation),
 		"saved_layouts":                            savedLayouts,
 		"sidebar_views":                            sidebarViews,
 		"sidebar_views_by_workspace":               settings.SidebarViewsByWorkspace,
 		"sidebar_layouts_by_workspace":             settings.SidebarLayoutsByWorkspace,
+		"office_task_filters_by_workspace":         settings.OfficeTaskFiltersByWorkspace,
 		"sidebar_workspace_version":                settings.SidebarWorkspaceVersion,
 		"sidebar_active_view_id":                   settings.SidebarActiveViewID,
 		"sidebar_draft":                            settings.SidebarDraft,
@@ -661,13 +936,13 @@ func marshalUserSettingsPayload(settings *models.UserSettings) ([]byte, error) {
 		"sidebar_task_color_automation":            sidebarTaskColorAutomation,
 		"sidebar_task_colors":                      sidebarTaskColors,
 		"task_create_last_used":                    settings.TaskCreateLastUsed,
+		"quick_chat_last_used_by_workspace":        quickChatLastUsedByWorkspace,
 		"jira_saved_views":                         settings.JiraSavedViews,
 		"jira_default_view_id":                     settings.JiraDefaultViewID,
 		"jira_task_presets":                        settings.JiraTaskPresets,
 		"github_saved_presets":                     settings.GitHubSavedPresets,
 		"github_default_query_presets":             settings.GitHubDefaultQueryPresets,
 		"gitlab_saved_presets":                     settings.GitLabSavedPresets,
-		"azure_devops_browse_preferences":          settings.AzureDevOpsBrowsePreferences,
 		"default_utility_agent_id":                 settings.DefaultUtilityAgentID,
 		"default_utility_model":                    settings.DefaultUtilityModel,
 		"default_utility_agent_profile_id":         settings.DefaultUtilityAgentProfileID,
@@ -690,19 +965,10 @@ func marshalUserSettingsPayload(settings *models.UserSettings) ([]byte, error) {
 		"quick_chat_tab_order_by_workspace":        quickChatTabOrderByWorkspace,
 		"kanban_hidden_step_ids":                   settings.KanbanHiddenStepIDs,
 		"workflow_ids_with_auto_hide_empty_steps":  settings.WorkflowIDsWithAutoHideEmptySteps,
+		"repository_picker_sort":                   models.NormalizeRepositoryPickerSort(settings.RepositoryPickerSort),
 		"kanban_sort":                              models.NormalizeKanbanSort(settings.KanbanSort),
 		"kanban_priority_filter_tokens":            settings.KanbanPriorityFilterTokens,
 	})
-}
-
-// scanUpdatedUserSettings scans a settings row after an UPDATE, mapping a
-// missing row to a user-not-found error.
-func scanUpdatedUserSettings(scanner interface{ Scan(dest ...any) error }, userID string) (*models.UserSettings, error) {
-	settings, err := scanUserSettings(scanner, userID)
-	if err == sql.ErrNoRows {
-		return nil, fmt.Errorf("user not found: %s", userID)
-	}
-	return settings, err
 }
 
 // scanConditionalSettingsUpdate scans a revision-conditional settings UPDATE,
@@ -746,6 +1012,8 @@ func defaultUserSettings(userID string) *models.UserSettings {
 		ReviewAutoMarkOnScroll:            true,
 		ConfirmTaskArchive:                true,
 		UnreadDivider:                     false,
+		UnreadTaskDot:                     false,
+		UnreadTaskDotHideDelaySeconds:     models.UnreadTaskDotHideDelayDefaultSeconds,
 		AgentGeneratedTaskTitles:          true,
 		AutoFocusNewTasks:                 true,
 		MCPTaskAgentProfileDefault:        models.MCPTaskAgentProfileDefaultCurrentTask,
@@ -755,14 +1023,16 @@ func defaultUserSettings(userID string) *models.UserSettings {
 		ShowTranscriptAutoScrollControl:   false,
 		ShowTodoListPanel:                 false,
 		ShowTodoListPanelOnlyWhenNotEmpty: false,
-		ShowTurnChangedFiles:              false,
+		ShowTurnChangedFiles:              true,
 		ShowReleaseNotification:           true,
 		LspAutoStartLanguages:             []string{},
 		LspAutoInstallLanguages:           []string{},
 		LspServerConfigs:                  map[string]map[string]interface{}{},
+		MarkdownPreviewByDefault:          true,
 		LspStatusLocation:                 models.LspStatusLocationToolbar,
 		SavedLayouts:                      []models.SavedLayout{},
 		SidebarLayoutsByWorkspace:         map[string]models.SidebarLayout{},
+		OfficeTaskFiltersByWorkspace:      map[string]models.OfficeTaskFilters{},
 		ChatSubmitKey:                     "cmd_enter",
 		KeyboardShortcuts:                 map[string]interface{}{},
 		TerminalLinkBehavior:              "new_tab",
@@ -777,6 +1047,7 @@ func defaultUserSettings(userID string) *models.UserSettings {
 		SidebarTaskPrefs:                  normalizeSidebarTaskPrefs(models.SidebarTaskPrefs{}),
 		SidebarTaskColorAutomation:        models.DefaultSidebarTaskColorAutomation(),
 		SidebarTaskColors:                 map[string]*string{},
+		QuickChatLastUsedByWorkspace:      map[string]models.QuickChatLastUsed{},
 		AppStatusBarEnabled:               false,
 		SidebarNewTaskStyle:               "simple",
 		SidebarHoverEnabled:               true,
@@ -786,6 +1057,7 @@ func defaultUserSettings(userID string) *models.UserSettings {
 		QuickChatTabOrderByWorkspace:      map[string][]string{},
 		KanbanHiddenStepIDs:               map[string][]string{},
 		WorkflowIDsWithAutoHideEmptySteps: []string{},
+		RepositoryPickerSort:              models.RepositoryPickerSortDefault,
 		KanbanSort:                        models.KanbanSortDefault,
 		KanbanPriorityFilterTokens:        []string{},
 	}
@@ -830,12 +1102,16 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 		PreferredShell                    string                                  `json:"preferred_shell"`
 		DefaultEditorID                   string                                  `json:"default_editor_id"`
 		EnablePreviewOnClick              bool                                    `json:"enable_preview_on_click"`
+		EscapeCancelsAgent                bool                                    `json:"escape_cancels_agent"`
 		ChatSubmitKey                     string                                  `json:"chat_submit_key"`
 		ReviewAutoMarkOnScroll            *bool                                   `json:"review_auto_mark_on_scroll"`
 		ConfirmTaskArchive                *bool                                   `json:"confirm_task_archive"`
 		PreventAutoStartAgentOnOpen       *bool                                   `json:"prevent_auto_start_agent_on_open"`
 		UnreadDivider                     *bool                                   `json:"unread_divider"`
+		UnreadTaskDot                     *bool                                   `json:"unread_task_dot"`
+		UnreadTaskDotHideDelaySeconds     json.RawMessage                         `json:"unread_task_dot_hide_delay_seconds"`
 		AgentGeneratedTaskTitles          *bool                                   `json:"agent_generated_task_titles"`
+		PromptSuggestions                 *bool                                   `json:"prompt_suggestions"`
 		AutoFocusNewTasks                 *bool                                   `json:"auto_focus_new_tasks"`
 		MCPTaskAgentProfileDefault        string                                  `json:"mcp_task_agent_profile_default"`
 		ShowAnchoredPromptBar             *bool                                   `json:"show_anchored_prompt_bar"`
@@ -850,10 +1126,12 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 		LspAutoStartLanguages             []string                                `json:"lsp_auto_start_languages"`
 		LspAutoInstallLanguages           []string                                `json:"lsp_auto_install_languages"`
 		LspServerConfigs                  map[string]map[string]interface{}       `json:"lsp_server_configs"`
+		MarkdownPreviewByDefault          *bool                                   `json:"markdown_preview_by_default"`
 		LspStatusLocation                 string                                  `json:"lsp_status_location"`
 		SavedLayouts                      []models.SavedLayout                    `json:"saved_layouts"`
 		SidebarViewsByWorkspace           map[string]models.SidebarWorkspaceState `json:"sidebar_views_by_workspace"`
 		SidebarLayoutsByWorkspace         map[string]models.SidebarLayout         `json:"sidebar_layouts_by_workspace"`
+		OfficeTaskFiltersByWorkspace      map[string]models.OfficeTaskFilters     `json:"office_task_filters_by_workspace"`
 		SidebarWorkspaceVersion           int                                     `json:"sidebar_workspace_version"`
 		SidebarViews                      json.RawMessage                         `json:"sidebar_views"`
 		SidebarActiveViewID               json.RawMessage                         `json:"sidebar_active_view_id"`
@@ -865,13 +1143,13 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 		SidebarTaskColorAutomation        json.RawMessage                         `json:"sidebar_task_color_automation"`
 		SidebarTaskColors                 json.RawMessage                         `json:"sidebar_task_colors"`
 		TaskCreateLastUsed                models.TaskCreateLastUsed               `json:"task_create_last_used"`
+		QuickChatLastUsedByWorkspace      map[string]models.QuickChatLastUsed     `json:"quick_chat_last_used_by_workspace"`
 		JiraSavedViews                    json.RawMessage                         `json:"jira_saved_views"`
 		JiraDefaultViewID                 string                                  `json:"jira_default_view_id"`
 		JiraTaskPresets                   json.RawMessage                         `json:"jira_task_presets"`
 		GitHubSavedPresets                json.RawMessage                         `json:"github_saved_presets"`
 		GitHubDefaultQueryPresets         json.RawMessage                         `json:"github_default_query_presets"`
 		GitLabSavedPresets                json.RawMessage                         `json:"gitlab_saved_presets"`
-		AzureDevOpsBrowsePreferences      json.RawMessage                         `json:"azure_devops_browse_preferences"`
 		DefaultUtilityAgentID             string                                  `json:"default_utility_agent_id"`
 		DefaultUtilityModel               string                                  `json:"default_utility_model"`
 		DefaultUtilityAgentProfileID      string                                  `json:"default_utility_agent_profile_id"`
@@ -894,6 +1172,7 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 		QuickChatTabOrderByWorkspace      map[string][]string                     `json:"quick_chat_tab_order_by_workspace"`
 		KanbanHiddenStepIDs               json.RawMessage                         `json:"kanban_hidden_step_ids"`
 		WorkflowIDsWithAutoHideEmptySteps json.RawMessage                         `json:"workflow_ids_with_auto_hide_empty_steps"`
+		RepositoryPickerSort              string                                  `json:"repository_picker_sort"`
 		KanbanSort                        string                                  `json:"kanban_sort"`
 		KanbanPriorityFilterTokens        json.RawMessage                         `json:"kanban_priority_filter_tokens"`
 	}
@@ -915,6 +1194,7 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 	settings.PreferredShell = payload.PreferredShell
 	settings.DefaultEditorID = payload.DefaultEditorID
 	settings.EnablePreviewOnClick = payload.EnablePreviewOnClick
+	settings.EscapeCancelsAgent = payload.EscapeCancelsAgent
 	if payload.ChatSubmitKey != "" {
 		settings.ChatSubmitKey = payload.ChatSubmitKey
 	}
@@ -930,8 +1210,19 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 	if payload.UnreadDivider != nil {
 		settings.UnreadDivider = *payload.UnreadDivider
 	}
+	if payload.UnreadTaskDot != nil {
+		settings.UnreadTaskDot = *payload.UnreadTaskDot
+	}
+	var dotHideDelay *int
+	if json.Unmarshal(payload.UnreadTaskDotHideDelaySeconds, &dotHideDelay) == nil && dotHideDelay != nil &&
+		models.ValidUnreadTaskDotHideDelaySeconds(*dotHideDelay) {
+		settings.UnreadTaskDotHideDelaySeconds = *dotHideDelay
+	}
 	if payload.AgentGeneratedTaskTitles != nil {
 		settings.AgentGeneratedTaskTitles = *payload.AgentGeneratedTaskTitles
+	}
+	if payload.PromptSuggestions != nil {
+		settings.PromptSuggestions = *payload.PromptSuggestions
 	}
 	if payload.AutoFocusNewTasks != nil {
 		settings.AutoFocusNewTasks = *payload.AutoFocusNewTasks
@@ -974,6 +1265,9 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 	if settings.LspServerConfigs == nil {
 		settings.LspServerConfigs = map[string]map[string]interface{}{}
 	}
+	if payload.MarkdownPreviewByDefault != nil {
+		settings.MarkdownPreviewByDefault = *payload.MarkdownPreviewByDefault
+	}
 	settings.LspStatusLocation = models.NormalizeLspStatusLocation(payload.LspStatusLocation)
 	settings.SavedLayouts = payload.SavedLayouts
 	if settings.SavedLayouts == nil {
@@ -1000,6 +1294,9 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 	}
 	settings.SidebarViewsByWorkspace = payload.SidebarViewsByWorkspace
 	settings.SidebarLayoutsByWorkspace = payload.SidebarLayoutsByWorkspace
+	if payload.OfficeTaskFiltersByWorkspace != nil {
+		settings.OfficeTaskFiltersByWorkspace = payload.OfficeTaskFiltersByWorkspace
+	}
 	if settings.SidebarLayoutsByWorkspace == nil {
 		settings.SidebarLayoutsByWorkspace = map[string]models.SidebarLayout{}
 	}
@@ -1040,13 +1337,16 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 	settings.SidebarTaskColorAutomation = decodeSidebarTaskColorAutomation(payload.SidebarTaskColorAutomation)
 	settings.SidebarTaskColors = decodeSidebarTaskColors(payload.SidebarTaskColors)
 	settings.TaskCreateLastUsed = payload.TaskCreateLastUsed
+	settings.QuickChatLastUsedByWorkspace = payload.QuickChatLastUsedByWorkspace
+	if settings.QuickChatLastUsedByWorkspace == nil {
+		settings.QuickChatLastUsedByWorkspace = map[string]models.QuickChatLastUsed{}
+	}
 	settings.JiraSavedViews = payload.JiraSavedViews
 	settings.JiraDefaultViewID = payload.JiraDefaultViewID
 	settings.JiraTaskPresets = payload.JiraTaskPresets
 	settings.GitHubSavedPresets = payload.GitHubSavedPresets
 	settings.GitHubDefaultQueryPresets = payload.GitHubDefaultQueryPresets
 	settings.GitLabSavedPresets = payload.GitLabSavedPresets
-	settings.AzureDevOpsBrowsePreferences = payload.AzureDevOpsBrowsePreferences
 	settings.DefaultUtilityAgentID = payload.DefaultUtilityAgentID
 	settings.DefaultUtilityModel = payload.DefaultUtilityModel
 	settings.DefaultUtilityAgentProfileID = payload.DefaultUtilityAgentProfileID
@@ -1096,6 +1396,7 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 	settings.AgentTabCloseBehavior = normalizeAgentTabCloseBehaviorStored(payload.AgentTabCloseBehavior)
 	settings.KanbanHiddenStepIDs = decodeKanbanHiddenStepIDs(payload.KanbanHiddenStepIDs)
 	settings.WorkflowIDsWithAutoHideEmptySteps = decodeStringIDs(payload.WorkflowIDsWithAutoHideEmptySteps)
+	settings.RepositoryPickerSort = models.NormalizeRepositoryPickerSort(payload.RepositoryPickerSort)
 	settings.KanbanSort = models.NormalizeKanbanSort(payload.KanbanSort)
 	settings.KanbanPriorityFilterTokens = decodeKanbanPriorityFilterTokens(payload.KanbanPriorityFilterTokens)
 	return settings, nil

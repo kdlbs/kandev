@@ -1053,6 +1053,31 @@ func TestPreparedWorkspaceInventoryRequestRequiresReuseForPersistedRuntime(t *te
 	}
 }
 
+func TestPreparedWorkspaceInventoryRequestIgnoresUnboundTaskProfile(t *testing.T) {
+	repo := newMockRepository()
+	repo.executors["executor-worktree"] = &models.Executor{ID: "executor-worktree", Type: models.ExecutorTypeWorktree}
+	repo.executors["executor-plugin"] = &models.Executor{ID: "executor-plugin", Type: models.ExecutorTypePluginRemote}
+	repo.executorProfiles["profile-plugin"] = &models.ExecutorProfile{
+		ID: "profile-plugin", ExecutorID: "executor-plugin",
+	}
+	executor := newTestExecutor(t, &mockAgentManager{}, repo)
+	task := &v1.Task{
+		ID: "task", WorkspaceID: "workspace",
+		Metadata: map[string]interface{}{
+			models.MetaKeyExecutorID:        "executor-plugin",
+			models.MetaKeyExecutorProfileID: "profile-plugin",
+		},
+	}
+	session := &models.TaskSession{ID: "session", ExecutorID: "executor-worktree"}
+
+	req := executor.preparedWorkspaceInventoryRequest(
+		context.Background(), task, session, "executor-worktree", nil, nil,
+	)
+	if req.ExecutorType != string(models.ExecutorTypeWorktree) {
+		t.Fatalf("ExecutorType = %q, want %q", req.ExecutorType, models.ExecutorTypeWorktree)
+	}
+}
+
 // TestApplyExecutorRunningMetadata_SkipsSessionScopedKeys pins the guard
 // that prevents a SECOND session on the same task from inheriting the FIRST
 // session's session-scoped runtime resources — agentctl PID/port, remote

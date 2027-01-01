@@ -47,9 +47,13 @@ func (s *Service) dispatchPreparedPrompt(
 	ctx context.Context, taskID string, session *models.TaskSession, executionID, prompt string,
 	attachments []v1.MessageAttachment, dispatchOnly bool, options promptTaskOptions, submissionID string,
 	validateAdmission func() error, onDispatched func(),
+	guard *lockedCancelInFlightGuard,
 ) (*executor.PromptResult, *agentDeliverySubmissionRuntime, error) {
 	var delivery *agentDeliverySubmissionRuntime
 	beforeAdmission := func(admissionCtx context.Context, finalPrompt string, finalAttachments []v1.MessageAttachment) error {
+		if options.claimEntryID == "" && s.builtinApplicationBlocksQueue(admissionCtx, session.ID) {
+			return markPromptAdmissionRejected(agentruntime.ErrProviderMCPApplicationPending)
+		}
 		if validateAdmission != nil {
 			if err := validateAdmission(); err != nil {
 				return err
@@ -72,7 +76,8 @@ func (s *Service) dispatchPreparedPrompt(
 	}
 	result, execErr := s.executor.PromptWithAdmissionCallbackAndSubmissionID(
 		ctx, taskID, session.ID, prompt, attachments, dispatchOnly,
-		beforeAdmission, onDispatched, submissionID, session,
+		beforeAdmission, onDispatched, submissionID,
+		s.guardedPassthroughRunning(ctx, session.ID, guard), session,
 	)
 	return result, delivery, execErr
 }

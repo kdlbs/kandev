@@ -1,4 +1,5 @@
 import { expect, test } from "../../fixtures/test-base";
+import { waitForHttp } from "../../helpers/causal-waits";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
 
@@ -122,5 +123,49 @@ workflows:
       const imported = workflows.find((workflow) => workflow.name === workflowName);
       if (imported) await apiClient.deleteWorkflow(imported.id).catch(() => {});
     }
+  });
+
+  test("renders a requested profile name in the phone drawer", async ({ testPage, seedData }) => {
+    test.setTimeout(60_000);
+    const workflowName = `Mobile named profile ${Date.now()}`;
+    const yamlContent = `version: 1
+type: kandev_workflow
+workflows:
+  - name: ${workflowName}
+    steps:
+      - name: Implement
+        position: 0
+        color: bg-blue-500
+        agent_profile:
+          agent_name: Dynamic
+          profile_name: Missing Mobile Route
+        complete_task_on_enter: false`;
+
+    const page = new WorkflowSettingsPage(testPage);
+    await page.goto(seedData.workspaceId);
+    await testPage.getByRole("button", { name: "Import", exact: true }).tap();
+    const importDialog = testPage.getByRole("dialog");
+    await importDialog.locator("textarea").fill(yamlContent);
+    const preview = waitForHttp(
+      testPage,
+      "POST",
+      new RegExp(
+        `/api/v1/workspaces/${encodeURIComponent(seedData.workspaceId)}/workflows/import/preview$`,
+      ),
+    );
+    await importDialog.getByRole("button", { name: "Import", exact: true }).tap();
+    expect((await preview).ok()).toBe(true);
+
+    const selection = testPage.getByTestId("workflow-import-profile-selection");
+    await expect(selection).toBeVisible();
+    await expect(selection.getByTestId("workflow-import-profile-step-0:0")).toContainText(
+      "Missing Mobile Route",
+    );
+    await assertNoDocumentHorizontalOverflow(testPage, "workflow import requested profile name");
+
+    const selectProfile = selection.getByTestId("workflow-import-profile-select-0:0");
+    const selectBox = await selectProfile.boundingBox();
+    expect(selectBox).not.toBeNull();
+    expect(selectBox!.height).toBeGreaterThanOrEqual(44);
   });
 });

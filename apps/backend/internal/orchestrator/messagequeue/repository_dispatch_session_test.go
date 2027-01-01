@@ -218,6 +218,9 @@ func TestLifecycleAcknowledgementRequiresCurrentReservation(t *testing.T) {
 func TestSQLiteQueueDispatchClaimMigratesLegacyAttemptID(t *testing.T) {
 	ctx := context.Background()
 	repo := newTestSQLiteRepo(t).(*sqliteRepository)
+	if _, err := repo.db.ExecContext(ctx, `DROP TABLE queue_dispatch_claims`); err != nil {
+		t.Fatal(err)
+	}
 	_, err := repo.db.ExecContext(ctx, `
 		CREATE TABLE queue_dispatch_claims (
 			entry_id TEXT PRIMARY KEY,

@@ -43,6 +43,17 @@ func TestTransferTaskPreservesIdentityAndIsIdempotent(t *testing.T) {
 	repo, task := seedTaskTransferFixture(t)
 	ctx := context.Background()
 	command := taskTransferCommand(task)
+	now := time.Now().UTC()
+	if _, err := repo.db.Exec(repo.db.Rebind(`
+		INSERT INTO task_session_compactions
+			(session_id, provider, native_session_id, compaction_attempt_id,
+			 incarnation_id, harness_generation, delivery_stream_id, delivery_sequence,
+			 observed_at, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		"session-running", "copilot-acp", "native-transfer", "attempt-transfer",
+		"incarnation-transfer", 1, "stream-transfer", 1, now, now); err != nil {
+		t.Fatalf("seed compaction receipt: %v", err)
+	}
 
 	receipt, err := repo.TransferTask(ctx, command)
 	if err != nil {
@@ -57,7 +68,8 @@ func TestTransferTaskPreservesIdentityAndIsIdempotent(t *testing.T) {
 		t.Fatalf("session census = %+v", receipt.Sessions)
 	}
 	if receipt.PreservationDigest == "" || receipt.PreservationCounts["task_plans"] != 1 ||
-		receipt.PreservationCounts["task_repositories"] != 1 {
+		receipt.PreservationCounts["task_repositories"] != 1 ||
+		receipt.PreservationCounts["task_session_compactions"] != 1 {
 		t.Fatalf("preservation receipt = %+v", receipt)
 	}
 
@@ -173,8 +185,8 @@ func TestTransferTaskAuditsValidationAndTransactionFailuresAfterCancellation(t *
 			command := taskTransferCommand(task)
 			command.DestinationWorkflowID = ""
 			return command
-		}, result: taskTransferResultConflict},
-		{name: "transaction failure", command: taskTransferCommand, result: taskTransferResultFailed},
+		}, result: models.TaskTransferAuditConflict},
+		{name: "transaction failure", command: taskTransferCommand, result: models.TaskTransferAuditFailed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -193,6 +205,28 @@ func TestTransferTaskAuditsValidationAndTransactionFailuresAfterCancellation(t *
 				t.Fatalf("audit rows = %d, want 1", audits)
 			}
 		})
+	}
+}
+
+func TestDurableTransferInterruptionLeavesKeyRetryable(t *testing.T) {
+	repo, task := seedTaskTransferFixture(t)
+	command := taskTransferCommand(task)
+	command.DurableRejection = true
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := repo.TransferTask(ctx, command); err == nil {
+		t.Fatal("TransferTask unexpectedly succeeded")
+	}
+	var barriers int
+	if err := repo.db.Get(&barriers, `SELECT COUNT(*) FROM task_transfer_audit
+		WHERE task_id = ? AND result = ?`, task.ID, models.TaskTransferAuditFailed); err != nil {
+		t.Fatalf("read barrier rows: %v", err)
+	}
+	if barriers != 0 {
+		t.Fatalf("failed barrier rows = %d, want 0", barriers)
+	}
+	if _, err := repo.TransferTask(context.Background(), command); err != nil {
+		t.Fatalf("exact retry after interruption: %v", err)
 	}
 }
 
@@ -244,6 +278,9 @@ func TestTransferTaskConflictsLeavePlacementUntouched(t *testing.T) {
 		}},
 		{name: "different semantic lane", mutate: func(c *models.TaskTransferCommand) {
 			c.DestinationStepID = "step-destination-blocked"
+		}, setup: func(t *testing.T, repo *Repository) {
+			mustExecTransferTest(t, repo, `UPDATE workflow_steps SET prompt = ? WHERE id = ?`,
+				"different instructions", "step-destination-blocked")
 		}},
 		{name: "incompatible destination label", setup: func(t *testing.T, repo *Repository) {
 			mustExecTransferTest(t, repo, `CREATE TABLE office_labels (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, name TEXT NOT NULL)`)

@@ -99,7 +99,7 @@ async function taskRepositoryWorktreePath(
   );
 }
 
-/** Open a markdown file from the Files panel and enable preview mode. */
+/** Open a Markdown file in its default Preview mode. */
 async function openFileInPreview(
   testPage: Page,
   session: SessionPage,
@@ -116,7 +116,6 @@ async function openFileInPreview(
 
   const previewToggle = testPage.getByTestId("markdown-preview-toggle").first();
   await expect(previewToggle).toBeVisible({ timeout: 10_000 });
-  await previewToggle.click();
 
   await expect(testPage.getByTestId("markdown-preview")).toBeVisible({ timeout: 5_000 });
 }
@@ -134,6 +133,12 @@ async function openFileInCode(
 
   const editorTab = testPage.locator(`.dv-default-tab:has-text('${fileName}')`);
   await expect(editorTab).toBeVisible({ timeout: 10_000 });
+  const preview = testPage.getByTestId("markdown-preview").filter({ visible: true });
+  await expect(preview).toHaveCount(1);
+  await expect(preview).toBeVisible();
+  const toggle = preview.getByTestId("markdown-preview-toggle");
+  await expect(toggle).toHaveCount(1);
+  await toggle.click();
   await expect(testPage.locator(".monaco-editor").first()).toBeVisible({ timeout: 10_000 });
 }
 
@@ -178,7 +183,10 @@ test.describe("Markdown preview", () => {
     const previewToggle = testPage.getByTestId("markdown-preview-toggle").first();
     await expect(previewToggle).toBeVisible({ timeout: 10_000 });
 
-    // Click to enable markdown preview
+    // New Markdown files start in Preview. Both mode switches remain available.
+    await expect(testPage.getByTestId("markdown-preview")).toBeVisible();
+    await previewToggle.click();
+    await expect(testPage.locator(".monaco-editor").first()).toBeVisible();
     await previewToggle.click();
 
     // The markdown preview should be visible with rendered content
@@ -231,9 +239,8 @@ test.describe("Markdown preview", () => {
     await expect(centeredContent.locator("p").first()).toHaveAttribute("data-md-source-start", "7");
     await expect(centeredContent.locator("details")).toContainText("Collapsible README content.");
     await expect(centeredContent.locator("summary")).toHaveText("More information");
-    await expect(centeredContent.locator("a", { hasText: "Unsafe link" })).not.toHaveAttribute(
-      "href",
-    );
+    await expect(centeredContent).toContainText("Unsafe link");
+    await expect(centeredContent.locator("a", { hasText: "Unsafe link" })).toHaveCount(0);
     await expect(preview.locator("script")).toHaveCount(0);
     expect(await testPage.evaluate(() => "markdownXss" in window)).toBe(false);
   });

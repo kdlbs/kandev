@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "ACP v2 sessions now preserve sanitized quota errors, letting eligible dynamic routes switch accounts when a provider limit is reached."
+}

@@ -75,11 +75,12 @@ func (a *SkillReaderAdapter) GetSkillFromConfig(ctx context.Context, idOrSlug st
 		content = a.expander.AppendSkillReferenceExpansions(ctx, content, a.expanderLog)
 	}
 	return &runtimeskill.Skill{
-		Slug:       sk.Slug,
-		Content:    content,
-		Files:      runtimeSkillFiles(sk.FileInventory),
-		SourceType: string(sk.SourceType),
-		IsSystem:   sk.IsSystem,
+		Slug:          sk.Slug,
+		Content:       content,
+		Files:         runtimeSkillFiles(sk.FileInventory),
+		SourceType:    string(sk.SourceType),
+		IsSystem:      sk.IsSystem,
+		ApprovalState: string(sk.ApprovalState),
 	}, nil
 }
 

@@ -20,24 +20,31 @@ func (r *SpritesExecutor) uploadCredentials(
 	ctx context.Context,
 	sprite *sprites.Sprite,
 	req *ExecutorCreateRequest,
+	backend spriteBackend,
+	token string,
+	remoteHomeDir string,
 	onOutput func(string),
 ) error {
 	catalog := r.buildRemoteAuthCatalog()
-
-	// Handle secret-based auth (e.g., GITHUB_TOKEN from a stored secret)
-	r.resolveAuthSecrets(ctx, req, catalog)
-
-	// Run auth setup scripts for env-type methods (e.g., Claude Code credential files)
-	r.runAuthSetupScripts(ctx, sprite, req, catalog, onOutput)
+	suppressCredentials := suppressDirectProviderCredentials(req)
 
 	var selectedMethodIDs []string
-	if credsJSON, _ := req.Metadata["remote_credentials"].(string); credsJSON != "" {
-		if err := json.Unmarshal([]byte(credsJSON), &selectedMethodIDs); err != nil {
-			return fmt.Errorf("failed to parse remote_credentials: %w", err)
+	if !suppressCredentials {
+		// Handle secret-based auth (e.g., GITHUB_TOKEN from a stored secret)
+		if err := r.resolveAuthSecrets(ctx, req, catalog); err != nil {
+			return err
+		}
+
+		// Run auth setup scripts for env-type methods (e.g., Claude Code credential files)
+		r.runAuthSetupScripts(ctx, sprite, backend, token, req, catalog, onOutput)
+
+		ids, err := selectedCredentialFiles(req)
+		if err != nil {
+			return err
 		}
 		// Ignore the retired host-global gh token method in stale profiles. GitHub
 		// automation credentials are supplied by the workspace credential broker.
-		selectedMethodIDs = r.resolveGHToken(selectedMethodIDs)
+		selectedMethodIDs = r.resolveGHToken(ids)
 	}
 	selectedBundles := selectedPortableConfigBundleIDs(req.Metadata)
 	if len(selectedMethodIDs) == 0 && len(selectedBundles) == 0 {
@@ -59,11 +66,19 @@ func (r *SpritesExecutor) uploadCredentials(
 	stepCtx, cancel := context.WithTimeout(ctx, spriteUploadTimeout)
 	defer cancel()
 
-	uploader := &spriteFileUploader{sprite: sprite, runtime: r}
-	targetHomeDir, err := r.resolveRemoteAuthHomeDir(stepCtx, req, uploader)
-	if err != nil {
+	uploader := &spriteFileUploader{sprite: sprite, runtime: r, token: token, backend: backend}
+	targetHomeDir := remoteHomeDir
+	if targetHomeDir == "" {
+		var err error
+		targetHomeDir, err = r.resolveRemoteAuthHomeDir(stepCtx, req, uploader)
+		if err != nil {
+			return err
+		}
+	}
+	if err := validateSpriteAuthHome(targetHomeDir); err != nil {
 		return err
 	}
+	uploader.allowedRoot = targetHomeDir
 	var uploadErr error
 	if len(fileMethods) > 0 {
 		uploadErr = UploadCredentialFiles(stepCtx, uploader, fileMethods, targetHomeDir, r.logger)
@@ -84,6 +99,8 @@ func (r *SpritesExecutor) uploadCredentials(
 func (r *SpritesExecutor) runAuthSetupScripts(
 	ctx context.Context,
 	sprite *sprites.Sprite,
+	backend spriteBackend,
+	token string,
 	req *ExecutorCreateRequest,
 	catalog remoteauth.Catalog,
 	onOutput func(string),
@@ -102,9 +119,7 @@ func (r *SpritesExecutor) runAuthSetupScripts(
 			}
 
 			stepCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			cmd := sprite.CommandContext(stepCtx, "sh", "-c", method.SetupScript)
-			cmd.Env = r.buildSpriteEnv(req.Env, req.AgentctlStartupConfig)
-			out, err := cmd.CombinedOutput()
+			out, err := r.runSpriteCommandCombinedEnv(stepCtx, token, sprite, backend, "sh", r.buildSpriteEnv(req.Env, req.AgentctlStartupConfig), "-c", method.SetupScript)
 			cancel()
 
 			if err != nil {
@@ -135,30 +150,37 @@ func (r *SpritesExecutor) resolveAuthSecrets(
 	ctx context.Context,
 	req *ExecutorCreateRequest,
 	catalog remoteauth.Catalog,
-) {
-	authSecretsJSON, _ := req.Metadata["remote_auth_secrets"].(string)
-	if authSecretsJSON == "" {
-		return
+) error {
+	authSecretsJSON := ""
+	if req.ExecutorProfileResolved {
+		authSecretsJSON = req.ExecutorProfileConfig["remote_auth_secrets"]
+	} else {
+		authSecretsJSON, _ = req.Metadata["remote_auth_secrets"].(string)
 	}
-	var authSecrets map[string]string
+	if authSecretsJSON == "" {
+		return nil
+	}
+	var authSecrets map[string]*string
 	if err := json.Unmarshal([]byte(authSecretsJSON), &authSecrets); err != nil {
-		r.logger.Warn("failed to parse remote_auth_secrets", zap.Error(err))
-		return
+		return fmt.Errorf("%w: selected authentication bindings are invalid", ErrSelectedAuthUnavailable)
 	}
 	for methodID, secretID := range authSecrets {
-		if secretID == "" {
+		if secretID == nil || *secretID == "" {
 			continue
 		}
 		method, ok := catalog.FindMethod(methodID)
 		if !ok || method.Type != "env" || method.EnvVar == "" {
 			continue
 		}
-		value, err := revealGlobalSecret(ctx, r.secretStore, secretID)
-		if err != nil {
-			r.logger.Warn("failed to resolve auth secret",
-				zap.String("method_id", methodID),
-				zap.Error(err))
+		if req.Env[method.EnvVar] != "" {
 			continue
+		}
+		value, err := revealSelectedAuthSecret(ctx, r.secretStore, *secretID, req.WorkspaceID, method.EnvVar)
+		if err != nil {
+			return fmt.Errorf("%w: secret for %s", ErrSelectedAuthUnavailable, method.EnvVar)
+		}
+		if strings.TrimSpace(value) == "" || strings.Contains(value, "\x00") {
+			return fmt.Errorf("%w: secret for %s is empty or invalid", ErrSelectedAuthUnavailable, method.EnvVar)
 		}
 		if req.Env == nil {
 			req.Env = make(map[string]string)
@@ -166,6 +188,7 @@ func (r *SpritesExecutor) resolveAuthSecrets(
 		req.Env[method.EnvVar] = value
 		r.logger.Debug("set env from auth secret", zap.String("key", method.EnvVar), zap.String("method_id", methodID))
 	}
+	return nil
 }
 
 func (r *SpritesExecutor) buildRemoteAuthCatalog() remoteauth.Catalog {
@@ -184,6 +207,9 @@ func (r *SpritesExecutor) resolveRemoteAuthHomeDir(
 		if override, ok := req.Metadata[MetadataKeyRemoteAuthHome].(string); ok {
 			trimmed := strings.TrimSpace(override)
 			if trimmed != "" {
+				if err := validateSpriteAuthHome(trimmed); err != nil {
+					return "", err
+				}
 				r.logger.Debug("using remote auth home override", zap.String("home_dir", trimmed))
 				return trimmed, nil
 			}
@@ -201,6 +227,9 @@ func (r *SpritesExecutor) resolveRemoteAuthHomeDir(
 	home := strings.TrimSpace(string(out))
 	if home == "" {
 		return "", fmt.Errorf("failed to resolve remote user home for credential upload: empty HOME")
+	}
+	if err := validateSpriteAuthHome(home); err != nil {
+		return "", err
 	}
 	r.logger.Debug("resolved remote auth home", zap.String("home_dir", home))
 	return home, nil

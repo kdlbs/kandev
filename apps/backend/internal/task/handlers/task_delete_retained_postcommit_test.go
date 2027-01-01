@@ -35,7 +35,8 @@ func TestHTTPRetainedDeletePreservesStopStatusAfterPostCommitFailure(t *testing.
 			log := newTestLogger(t)
 			svc := service.NewService(service.Repos{
 				Workspaces: repo, Tasks: repo, TaskRepos: repo, Workflows: repo, Messages: repo, Turns: repo,
-				Sessions: repo, GitSnapshots: repo, RepoEntities: repo, Executors: repo, Environments: repo,
+				WorkspaceFolders: repo,
+				Sessions:         repo, GitSnapshots: repo, RepoEntities: repo, Executors: repo, Environments: repo,
 				TaskEnvironments: repo, Reviews: repo, ResourceCleanups: retainedPostCommitJobs{state: state},
 			}, nil, log, service.RepositoryDiscoveryConfig{})
 			svc.SetWorktreeCleanup(authzDeleteCleanup{})
@@ -75,7 +76,8 @@ func TestHTTPUnverifiedDeletePreservesCommittedResult(t *testing.T) {
 			log := newTestLogger(t)
 			svc := service.NewService(service.Repos{
 				Workspaces: repo, Tasks: repo, TaskRepos: repo, Workflows: repo, Messages: repo, Turns: repo,
-				Sessions: repo, GitSnapshots: repo, RepoEntities: repo, Executors: repo, Environments: repo,
+				WorkspaceFolders: repo,
+				Sessions:         repo, GitSnapshots: repo, RepoEntities: repo, Executors: repo, Environments: repo,
 				TaskEnvironments: repo, Reviews: repo, ResourceCleanups: unverifiedPostCommitJobs{state: state},
 			}, nil, log, service.RepositoryDiscoveryConfig{})
 			svc.SetWorktreeCleanup(authzDeleteCleanup{})

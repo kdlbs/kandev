@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"strconv"
 	"strings"
 	"sync"
@@ -44,10 +45,12 @@ type GitHubService interface {
 	CreatePRWatchForWorkspace(ctx context.Context, workspaceID, sessionID, taskID, repositoryID, owner, repo string, prNumber int, branch string) (*github.PRWatch, error)
 	EnsurePRWatchForWorkspace(ctx context.Context, workspaceID, sessionID, taskID, repositoryID, owner, repo, branch string) (*github.PRWatch, error)
 	FindPRByBranchForWorkspace(ctx context.Context, workspaceID, owner, repo, branch string) (*github.PR, error)
+	GetPRWatch(ctx context.Context, id string) (*github.PRWatch, error)
 	GetPRWatchBySessionAndRepo(ctx context.Context, sessionID, repositoryID string) (*github.PRWatch, error)
 	GetPRWatchBySessionRepoAndBranch(ctx context.Context, sessionID, repositoryID, branch string) (*github.PRWatch, error)
 	ListPRWatchesBySession(ctx context.Context, sessionID string) ([]*github.PRWatch, error)
 	UpdatePRWatchBranchIfSearching(ctx context.Context, id, branch string) error
+	ApplyPRWatchDiscoveryResult(ctx context.Context, watch *github.PRWatch, pr *github.PR) (bool, error)
 	UpdatePRWatchPRNumber(ctx context.Context, id string, prNumber int) error
 	UpdatePRWatchRepository(ctx context.Context, id, owner, repo string) error
 	ResetPRWatch(ctx context.Context, id, branch string) error
@@ -122,13 +125,15 @@ type RepositoryResolver interface {
 
 // ReviewTaskRequest contains the data for creating a task from a review watch PR.
 type ReviewTaskRequest struct {
-	WorkspaceID    string
-	WorkflowID     string
-	WorkflowStepID string
-	Title          string
-	Description    string
-	Metadata       map[string]interface{}
-	Repositories   []ReviewTaskRepository
+	MCPServerIDs          []string
+	BuiltinMCPPreferences *mcpconfig.BuiltinCreationPreferences
+	WorkspaceID           string
+	WorkflowID            string
+	WorkflowStepID        string
+	Title                 string
+	Description           string
+	Metadata              map[string]interface{}
+	Repositories          []ReviewTaskRepository
 	// IsEphemeral marks a quick-chat-style task. Automation runs do NOT set
 	// it: they are hidden from the board by their Origin instead, which is
 	// what lets them keep their worktree and reach a terminal run status.
@@ -199,7 +204,7 @@ func (s *Service) handlePRFeedback(ctx context.Context, event *bus.Event) error 
 			s.logger.Debug("failed to load task PR for CI automation", zap.String("task_id", feedbackEvt.TaskID), zap.Error(err))
 			return nil
 		}
-		if pr != nil {
+		if pr != nil && !github.IsObservationTaskPR(pr) {
 			if err := s.githubService.InvalidatePRFeedbackForAutomation(ctx, pr.WorkspaceID, pr.Owner, pr.Repo, pr.PRNumber); err != nil {
 				s.logger.Debug("failed to invalidate PR feedback for CI automation", zap.String("task_id", pr.TaskID), zap.Error(err))
 				return nil
@@ -213,6 +218,9 @@ func (s *Service) handlePRFeedback(ctx context.Context, event *bus.Event) error 
 func (s *Service) handleTaskPRUpdated(ctx context.Context, event *bus.Event) error {
 	pr, ok := event.Data.(*github.TaskPR)
 	if !ok || pr == nil {
+		return nil
+	}
+	if github.IsObservationTaskPR(pr) {
 		return nil
 	}
 	s.startTaskPRCIAutomation(ctx, pr)
@@ -234,6 +242,9 @@ func (s *Service) handleTaskCIOptionsUpdated(ctx context.Context, event *bus.Eve
 		s.recordTaskCIOptionsSyncError(detachedCtx, options.TaskID, prs, err)
 	}
 	for _, pr := range prs {
+		if github.IsObservationTaskPR(pr) {
+			continue
+		}
 		s.startTaskPRCIAutomationWithoutRefresh(ctx, pr)
 	}
 	return nil
@@ -281,6 +292,9 @@ func (s *Service) recordTaskCIOptionsSyncError(ctx context.Context, taskID strin
 		return
 	}
 	for _, pr := range prsByTask[taskID] {
+		if pr == nil || github.IsObservationTaskPR(pr) {
+			continue
+		}
 		if _, ok := syncedKeys[ciAutomationTaskPRSyncKeyFor(pr)]; ok {
 			continue
 		}
@@ -482,6 +496,7 @@ func (s *Service) createReviewTask(ctx context.Context, evt *github.NewReviewPRE
 		return
 	}
 
+	ctx = github.WithGitHubWatchConnection(ctx, evt.GitHubHost, evt.CredentialGeneration)
 	pr := evt.PR
 	repoSlug := fmt.Sprintf("%s/%s", pr.RepoOwner, pr.RepoName)
 
@@ -830,11 +845,26 @@ func (s *Service) detectPushAndAssociatePRWithIdentity(
 		return
 	}
 	if err == nil && existing != nil {
+		if existing.RetiredAt != nil {
+			return
+		}
 		if existing.PRNumber > 0 {
 			return // PR already found and being monitored
 		}
 		s.searchPRForExistingWatch(ctx, workspaceID, existing, sessionID, taskID, branch)
 		return
+	}
+	if admission, ok := s.githubService.(interface {
+		CheckPRWatchTargetAdmissionForWorkspace(context.Context, string, string, string, string, string) error
+	}); ok {
+		if err := admission.CheckPRWatchTargetAdmissionForWorkspace(
+			ctx, workspaceID, sessionID, taskID, identity.repositoryID, branch,
+		); err != nil {
+			if !errors.Is(err, github.ErrPRWatchRetired) {
+				s.logger.Debug("PR discovery skipped because watch admission failed", zap.Error(err))
+			}
+			return
+		}
 	}
 
 	foundPR := s.discoverPRAfterPush(ctx, workspaceID, sessionID, taskID, identity, branch)
@@ -876,6 +906,18 @@ func (s *Service) discoverPRAfterPush(
 		}
 		if prDiscoveryContextCanceled(ctx) {
 			return nil
+		}
+		if admission, ok := s.githubService.(interface {
+			CheckPRWatchTargetAdmissionForWorkspace(context.Context, string, string, string, string, string) error
+		}); ok {
+			if err := admission.CheckPRWatchTargetAdmissionForWorkspace(
+				ctx, workspaceID, sessionID, taskID, identity.repositoryID, branch,
+			); err != nil {
+				if !errors.Is(err, github.ErrPRWatchRetired) {
+					s.logger.Debug("PR discovery retry skipped because watch admission failed", zap.Error(err))
+				}
+				return nil
+			}
 		}
 		attemptCount++
 		foundPR, findErr := s.githubService.FindPRByBranchForWorkspace(
@@ -966,75 +1008,119 @@ func prDiscoveryContextCanceled(ctx context.Context) bool {
 	return ctx.Err() != nil
 }
 
-// resolvePushRepo returns (owner, name, repository_id) for the per-repo push
-// detection.
-//
-//   - Empty repositoryName → session's primary repo (legacy single-repo).
-//   - Exact match on repoObj.Name → multi-repo path: that repository.
-//   - Subdir prefix match (`<repo.Name>-<branch-slug>`) → multi-branch path:
-//     the named subdir belongs to a sibling worktree of the same repo, so
-//     resolve back to that repository's id. Without this fallback the
-//     secondary branch's push event arrives with a tracker-tag that no
-//     `task_repositories` row matches, push detection short-circuits, and
-//     the secondary PR never registers.
+// resolvePushRepo uses the emitting session's checkout before legacy name matching.
+// The directory can retain its original branch suffix after a switch.
 func (s *Service) resolvePushRepo(
 	ctx context.Context, sessionID, taskID, repositoryName string,
 ) (owner, repo, repositoryID string) {
+	owner, repo, repositoryID, _ = s.resolvePushRepoWithRetry(ctx, sessionID, taskID, repositoryName)
+	return owner, repo, repositoryID
+}
+
+func (s *Service) resolvePushRepoWithRetry(
+	ctx context.Context, sessionID, taskID, repositoryName string,
+) (owner, repo, repositoryID string, retryable bool) {
 	if repositoryName == "" {
 		o, r := s.resolveSessionRepo(ctx, sessionID)
-		return o, r, s.resolvePrimaryTaskRepositoryID(ctx, taskID)
+		return o, r, s.resolvePrimaryTaskRepositoryID(ctx, taskID), false
 	}
 	store, ok := s.repo.(repoStore)
 	if !ok {
-		return "", "", ""
+		return "", "", "", false
+	}
+	repoObj, retryable := s.resolveNamedPushRepo(ctx, store, sessionID, taskID, repositoryName)
+	if repoObj == nil {
+		return "", "", "", retryable
+	}
+	if repoObj.ProviderOwner == "" && repoObj.LocalPath != "" {
+		if p, o, n := service.ResolveGitRemoteProvider(repoObj.LocalPath); o != "" {
+			repoObj.Provider = p
+			repoObj.ProviderOwner = o
+			repoObj.ProviderName = n
+			go s.backfillRepoProvider(store, repoObj)
+		}
+	}
+	return repoObj.ProviderOwner, repoObj.ProviderName, repoObj.ID, false
+}
+
+func (s *Service) resolveNamedPushRepo(ctx context.Context, store repoStore, sessionID, taskID, tag string) (*models.Repository, bool) {
+	if repository, retryable, handled := s.resolvePushRepoFromWorktreeInventory(ctx, store, sessionID, taskID, tag); handled {
+		return repository, retryable
 	}
 	links, err := store.ListTaskRepositories(ctx, taskID)
 	if err != nil {
-		return "", "", ""
+		return nil, true
 	}
-	// Two passes: exact name first so a repo whose name is a prefix of a
-	// sibling (e.g. "backend" vs "backend-admin") doesn't swallow a push
-	// tagged with the longer name via isMultiBranchSubdir.
-	if owner, repo, id := matchPushRepo(ctx, s, store, links, repositoryName, true); id != "" {
-		return owner, repo, id
-	}
-	return matchPushRepo(ctx, s, store, links, repositoryName, false)
+	return legacyPushRepo(ctx, store, links, tag), false
 }
 
-// matchPushRepo walks links once and returns the first matching repo. When
-// exactOnly is true only Name == repositoryName matches; otherwise the
-// multi-branch subdir prefix is also accepted.
-func matchPushRepo(
+func (s *Service) resolvePushRepoFromWorktreeInventory(
 	ctx context.Context,
-	s *Service,
 	store repoStore,
-	links []*models.TaskRepository,
-	repositoryName string,
-	exactOnly bool,
-) (owner, repo, repositoryID string) {
-	for _, link := range links {
-		repoObj, err := store.GetRepository(ctx, link.RepositoryID)
-		if err != nil || repoObj == nil {
-			continue
-		}
-		matched := repoObj.Name == repositoryName
-		if !matched && !exactOnly {
-			matched = isMultiBranchSubdir(repositoryName, repoObj.Name)
-		}
-		if !matched {
-			continue
-		}
-		if repoObj.ProviderOwner == "" && repoObj.LocalPath != "" {
-			if p, o, n := service.ResolveGitRemoteProvider(repoObj.LocalPath); o != "" {
-				repoObj.Provider = p
-				repoObj.ProviderOwner = o
-				repoObj.ProviderName = n
-				go s.backfillRepoProvider(store, repoObj)
-			}
-		}
-		return repoObj.ProviderOwner, repoObj.ProviderName, link.RepositoryID
+	sessionID, taskID, tag string,
+) (*models.Repository, bool, bool) {
+	lister, ok := store.(titleBranchWorktreeLister)
+	if !ok {
+		return nil, false, false
 	}
-	return "", "", ""
+	rows, err := lister.ListTaskSessionWorktrees(ctx, sessionID)
+	if err != nil {
+		return nil, true, true
+	}
+	matches := worktreesByBasename(rows, tag)
+	if len(matches) == 0 {
+		return nil, false, false
+	}
+	if len(matches) > 1 {
+		return nil, false, true
+	}
+	for id := range matches {
+		holds, err := taskRepositoryLinkStatus(ctx, store, taskID, id)
+		if err != nil {
+			return nil, true, true
+		}
+		if !holds {
+			return nil, false, true
+		}
+		repository, err := store.GetRepository(ctx, id)
+		if err != nil || repository == nil {
+			return nil, true, true
+		}
+		return repository, false, true
+	}
+	return nil, false, false
+}
+
+// Legacy tags may identify an exact repository name or a branch directory.
+// Multiple branches of one repository still identify a single repository.
+func legacyPushRepo(ctx context.Context, store repoStore, links []*models.TaskRepository, tag string) *models.Repository {
+	var exact, prefix *models.Repository
+	ambiguous := false
+	for _, link := range links {
+		if link == nil || link.RepositoryID == "" {
+			continue
+		}
+		r, err := store.GetRepository(ctx, link.RepositoryID)
+		if err != nil || r == nil {
+			continue
+		}
+		switch {
+		case r.Name == tag:
+			if exact != nil && exact.ID != r.ID {
+				return nil
+			}
+			exact = r
+		case isMultiBranchSubdir(tag, r.Name):
+			if prefix != nil && prefix.ID != r.ID {
+				ambiguous = true
+			}
+			prefix = r
+		}
+	}
+	if exact != nil || ambiguous {
+		return exact
+	}
+	return prefix
 }
 
 // isMultiBranchSubdir reports whether subdir is a multi-branch sibling of
@@ -1056,6 +1142,21 @@ func (s *Service) searchPRForExistingWatch(
 	ctx context.Context, workspaceID string, watch *github.PRWatch,
 	sessionID, taskID, branch string,
 ) {
+	if watch == nil || watch.RetiredAt != nil {
+		return
+	}
+	if admission, ok := s.githubService.(interface {
+		CheckPRWatchTargetAdmissionForWorkspace(context.Context, string, string, string, string, string) error
+	}); ok {
+		if err := admission.CheckPRWatchTargetAdmissionForWorkspace(
+			ctx, workspaceID, sessionID, taskID, watch.RepositoryID, branch,
+		); err != nil {
+			if !errors.Is(err, github.ErrPRWatchRetired) {
+				s.logger.Debug("PR discovery skipped because watch admission failed", zap.Error(err))
+			}
+			return
+		}
+	}
 	// Update branch if the agent switched branches since the watch was created.
 	// Use the atomic variant to guard against a concurrent PR association.
 	if watch.Branch != branch {
@@ -1065,7 +1166,17 @@ func (s *Service) searchPRForExistingWatch(
 				zap.String("old_branch", watch.Branch),
 				zap.String("new_branch", branch),
 				zap.Error(err))
+			return
 		}
+		current, err := s.githubService.GetPRWatch(ctx, watch.ID)
+		if err != nil {
+			s.logger.Warn("failed to refresh PR watch after branch update", zap.String("watch_id", watch.ID), zap.Error(err))
+			return
+		}
+		if current == nil || current.RetiredAt != nil {
+			return
+		}
+		watch = current
 	}
 	// Immediate search — if found, update the existing watch and associate.
 	// We must not call associatePRFromPush here because it calls CreatePRWatch,
@@ -1101,36 +1212,13 @@ func (s *Service) searchPRForExistingWatch(
 			zap.String("branch", branch))
 		return
 	}
-	if foundPR.RepoOwner != "" && foundPR.RepoName != "" &&
-		(!strings.EqualFold(watch.Owner, foundPR.RepoOwner) || !strings.EqualFold(watch.Repo, foundPR.RepoName)) {
-		if err := s.githubService.UpdatePRWatchRepository(ctx, watch.ID, foundPR.RepoOwner, foundPR.RepoName); err != nil {
-			s.logger.Warn("failed to rebind PR watch repository",
-				zap.String("watch_id", watch.ID),
-				zap.String("owner", foundPR.RepoOwner),
-				zap.String("repo", foundPR.RepoName),
-				zap.Error(err))
-			return
-		}
-		watch.Owner = foundPR.RepoOwner
-		watch.Repo = foundPR.RepoName
+	applied, applyErr := s.githubService.ApplyPRWatchDiscoveryResult(ctx, watch, foundPR)
+	if applyErr != nil {
+		s.logger.Warn("failed to apply PR discovery result", zap.String("watch_id", watch.ID), zap.Error(applyErr))
+		return
 	}
-	if err := s.githubService.UpdatePRWatchPRNumber(ctx, watch.ID, foundPR.Number); err != nil {
-		s.logger.Warn("failed to update PR watch number",
-			zap.String("watch_id", watch.ID),
-			zap.Int("pr_number", foundPR.Number),
-			zap.Error(err))
-	}
-	// Use the watch's own repository_id so the association lands on the
-	// correct per-repo TaskPR row (matters once multi-repo watches exist;
-	// for legacy single-repo watches this is empty and matches the old
-	// "delete all" behavior).
-	if _, err := s.githubService.AssociatePRWithTaskForWorkspace(
-		ctx, workspaceID, taskID, watch.RepositoryID, foundPR,
-	); err != nil {
-		s.logger.Error("failed to associate PR with task",
-			zap.String("task_id", taskID),
-			zap.Int("pr_number", foundPR.Number),
-			zap.Error(err))
+	if !applied {
+		return
 	}
 	s.logger.Info("auto-detected PR from push (existing watch)",
 		zap.String("session_id", sessionID),
@@ -1212,7 +1300,7 @@ func (s *Service) ensureSessionPRWatch(ctx context.Context, taskID, sessionID, f
 		effectiveTaskID := s.resolveEffectivePushTaskIDForSession(ctx, sessionID, taskID, t.RepositoryID)
 		if _, err := s.githubService.EnsurePRWatchForWorkspace(
 			ctx, workspaceID, sessionID, effectiveTaskID, t.RepositoryID, t.Owner, t.Repo, t.Branch,
-		); err != nil {
+		); err != nil && !errors.Is(err, github.ErrPRWatchRetired) {
 			s.logger.Warn("failed to ensure PR watch for session",
 				zap.String("session_id", sessionID),
 				zap.String("repository_id", t.RepositoryID),
@@ -1491,25 +1579,26 @@ func (s *Service) associatePRFromPushScoped(
 		ctx, workspaceID, sessionID, taskID, repositoryID, watchOwner, watchRepo, pr.Number, branch,
 	)
 	if watchErr != nil {
+		if errors.Is(watchErr, github.ErrPRWatchRetired) {
+			return
+		}
 		s.logger.Error("failed to create PR watch on push detection",
 			zap.String("session_id", sessionID),
 			zap.String("repository_id", repositoryID),
 			zap.Error(watchErr))
-	} else if watch != nil && watch.ID != "" &&
-		(!strings.EqualFold(watch.Owner, watchOwner) || !strings.EqualFold(watch.Repo, watchRepo)) {
-		if err := s.githubService.UpdatePRWatchRepository(ctx, watch.ID, watchOwner, watchRepo); err != nil {
-			s.logger.Warn("failed to rebind existing PR watch repository",
-				zap.String("watch_id", watch.ID), zap.Error(err))
-		}
+		return
 	}
-
-	if _, assocErr := s.githubService.AssociatePRWithTaskForWorkspace(
-		ctx, workspaceID, taskID, repositoryID, pr,
-	); assocErr != nil {
-		s.logger.Error("failed to associate PR with task on push detection",
-			zap.String("task_id", taskID),
-			zap.String("repository_id", repositoryID),
-			zap.Error(assocErr))
+	if watch == nil {
+		return
+	}
+	applied, applyErr := s.githubService.ApplyPRWatchDiscoveryResult(ctx, watch, pr)
+	if applyErr != nil {
+		s.logger.Error("failed to apply PR discovery on push detection",
+			zap.String("task_id", taskID), zap.String("repository_id", repositoryID), zap.Error(applyErr))
+		return
+	}
+	if !applied {
+		return
 	}
 
 	s.logger.Info("auto-detected PR from push",
@@ -1550,10 +1639,15 @@ func (s *Service) CheckSessionPR(ctx context.Context, taskID, sessionID string) 
 	repositoryID := s.resolvePrimaryTaskRepositoryID(ctx, taskID)
 	effectiveTaskID := s.resolveEffectivePushTaskIDForSession(ctx, sessionID, taskID, repositoryID)
 
-	// Check if a PR is already associated with the effective task.
-	existing, err := s.githubService.GetTaskPR(ctx, effectiveTaskID)
-	if err == nil && existing != nil {
-		return true, nil
+	// Check if a watchable PR is already associated with the effective task.
+	// Observation-only rows do not suppress branch discovery or watch creation.
+	existingPRs, err := s.githubService.ListTaskPRs(ctx, []string{effectiveTaskID})
+	if err == nil {
+		for _, existing := range existingPRs[effectiveTaskID] {
+			if existing != nil && !github.IsObservationTaskPR(existing) {
+				return true, nil
+			}
+		}
 	}
 
 	// Resolve the GitHub owner/repo from the task's repository. This, and
@@ -1575,12 +1669,32 @@ func (s *Service) CheckSessionPR(ctx context.Context, taskID, sessionID string) 
 	if workspaceID == "" {
 		return false, github.ErrGitHubWorkspaceRequired
 	}
-	if _, watchErr := s.githubService.EnsurePRWatchForWorkspace(
+	watch, watchErr := s.githubService.EnsurePRWatchForWorkspace(
 		ctx, workspaceID, sessionID, effectiveTaskID, repositoryID, owner, repoName, branch,
-	); watchErr != nil {
+	)
+	if watchErr != nil {
+		if errors.Is(watchErr, github.ErrPRWatchRetired) {
+			return false, nil
+		}
 		s.logger.Warn("failed to ensure PR watch during check",
 			zap.String("session_id", sessionID),
 			zap.Error(watchErr))
+		return false, nil
+	}
+	if watch == nil {
+		return false, nil
+	}
+	if admission, ok := s.githubService.(interface {
+		CheckPRWatchTargetAdmissionForWorkspace(context.Context, string, string, string, string, string) error
+	}); ok {
+		if err := admission.CheckPRWatchTargetAdmissionForWorkspace(
+			ctx, watch.WorkspaceID, watch.SessionID, watch.TaskID, watch.RepositoryID, watch.Branch,
+		); err != nil {
+			if !errors.Is(err, github.ErrPRWatchRetired) {
+				s.logger.Debug("PR check skipped because watch admission failed", zap.Error(err))
+			}
+			return false, nil
+		}
 	}
 
 	// Try to find the PR immediately
@@ -1836,6 +1950,7 @@ func (s *Service) createIssueTask(ctx context.Context, evt *github.NewIssueEvent
 		return
 	}
 
+	ctx = github.WithGitHubWatchConnection(ctx, evt.GitHubHost, evt.CredentialGeneration)
 	issue := evt.Issue
 	repoSlug := fmt.Sprintf("%s/%s", issue.RepoOwner, issue.RepoName)
 

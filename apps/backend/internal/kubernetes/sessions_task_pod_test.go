@@ -36,6 +36,7 @@ func TestSharedTaskPodStatusUsesCanonicalInventory(t *testing.T) {
 	repo := &taskPodStatusRepository{fakeResourceRepository: &fakeResourceRepository{
 		executor: &models.Executor{ID: "executor-1", Type: models.ExecutorTypeKubernetes, Config: validHandlerExecutorConfig()},
 		runs:     []*models.ExecutorRunning{run}, sessions: map[string]*models.TaskSession{session.ID: session},
+		taskTitles: map[string]string{"task-1": "Review Inline Sandbox"},
 	}, environment: &models.KubernetesEnvironment{EnvironmentID: "environment-1", TaskID: "task-1", Metadata: metadata}}
 	pod := kubernetesOwnedPodForIdentity("pod-1", "new-uid", agentkubernetes.ResourceIdentity{ExecutorID: "executor-1", ProfileID: "profile-1", InstanceID: "environment-1", TaskID: "task-1", SessionID: "session-1", EnvironmentID: "environment-1", TaskOwned: true})
 	clientset := kubernetesfake.NewSimpleClientset(pod)
@@ -53,6 +54,7 @@ func TestSharedTaskPodStatusUsesCanonicalInventory(t *testing.T) {
 	require.Len(t, clientset.Actions(), 1, "probe shared Pod once per request")
 	require.Empty(t, rows[0].FailureReason)
 	require.Equal(t, "session-2", rows[0].SessionID)
+	require.Equal(t, []string{"task-1"}, repo.taskTitleReads)
 	require.Equal(t, "Running", rows[0].PodPhase)
 	repo.environment.TaskID = "foreign-task"
 	rows, err = handler.listSessions(context.Background(), "executor-1", SessionFilter{})
@@ -69,7 +71,8 @@ func TestSharedTaskPodStatusRetainedWithoutSessions(t *testing.T) {
 	run.Metadata[agentkubernetes.MetadataKeyTaskOwned] = true
 	run.Metadata[agentkubernetes.MetadataKeyOwnershipVersion] = agentkubernetes.TaskOwnershipVersion
 	repo := &taskPodStatusRepository{fakeResourceRepository: &fakeResourceRepository{
-		executor: &models.Executor{ID: "executor-1", Type: models.ExecutorTypeKubernetes, Config: validHandlerExecutorConfig()},
+		executor:   &models.Executor{ID: "executor-1", Type: models.ExecutorTypeKubernetes, Config: validHandlerExecutorConfig()},
+		taskTitles: map[string]string{"task-1": "Review Inline Sandbox"},
 	}, environment: &models.KubernetesEnvironment{EnvironmentID: "environment-1", TaskID: "task-1", Metadata: run.Metadata}}
 	identity, _ := recordedResourceIdentity(run.Metadata)
 	pod := kubernetesOwnedPodForIdentity("pod-1", "pod-uid", identity)
@@ -83,6 +86,7 @@ func TestSharedTaskPodStatusRetainedWithoutSessions(t *testing.T) {
 	require.Len(t, rows, 1, "retained task pod must remain visible after deleting every session")
 	require.Empty(t, rows[0].SessionID)
 	require.Equal(t, "task-1", rows[0].TaskID)
+	require.Equal(t, "Review Inline Sandbox", rows[0].TaskTitle)
 	require.Equal(t, "retained", rows[0].RetentionState)
 	require.Equal(t, "Running", rows[0].PodPhase)
 	require.NotEmpty(t, access.calls)

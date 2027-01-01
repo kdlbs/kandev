@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { useToast } from "@/components/toast-provider";
 import { useEnvironmentSessionId } from "@/hooks/use-environment-session-id";
+import { useEnvironmentAgentctlReady } from "@/hooks/domains/session/use-session-agentctl";
 import { requestCommitDetail, CommitDetailProtocolError } from "./commit-detail-request";
 import {
   ChangesInlineCommitState,
@@ -33,15 +34,13 @@ export function useChangesPanelContextIdentity(): ChangesPanelContextIdentity {
 export function useChangesInlineCommitDetails(context: ChangesPanelContextIdentity) {
   const { t } = useTranslation();
   const { toast } = useToast();
-  const { activeTaskId, activeSessionId, contextKey } = context;
+  const { activeTaskId, contextKey } = context;
+  // New requests use the selected session's execution and readiness.
+  const activeSessionId = useAppStore((state) => state.tasks.activeSessionId);
   const sessionTaskId = useAppStore((state) =>
     activeSessionId ? state.taskSessions.items[activeSessionId]?.task_id : undefined,
   );
-  const agentctlReady = useAppStore((state) =>
-    activeSessionId
-      ? state.sessionAgentctl.itemsBySessionId[activeSessionId]?.status === "ready"
-      : false,
-  );
+  const agentctlReady = useEnvironmentAgentctlReady(activeSessionId);
   const requestContextRef = useRef({
     activeSessionId,
     taskId: sessionTaskId ?? activeTaskId,

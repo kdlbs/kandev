@@ -31,8 +31,10 @@ vi.mock("./use-advanced-session", () => ({
 }));
 
 vi.mock("../../components/execution-indicator", () => ({
-  ExecutionIndicator: ({ status }: { status: string }) => (
-    <div data-testid="execution-indicator">{status}</div>
+  ExecutionIndicator: ({ status, isRunning }: { status: string; isRunning: boolean }) => (
+    <div data-testid="execution-indicator" data-running={isRunning}>
+      {status}
+    </div>
   ),
 }));
 
@@ -84,22 +86,18 @@ function renderAdvanced(task: Task) {
 }
 
 describe("TaskAdvancedMode ExecutionIndicator wiring", () => {
-  // Regression: the detail page's store-seeded task must feed ExecutionIndicator
-  // the raw backend status, not the normalized canonical one, so it still tells
-  // SCHEDULING (live) apart from WAITING_FOR_INPUT (not live) — the same
-  // distinction task-row.tsx already preserves for the board/list views.
-  it("prefers rawStatus over status so a SCHEDULING task still shows Live", () => {
-    renderAdvanced({ ...baseTask, status: "todo", rawStatus: "SCHEDULING" } as Task);
-    expect(screen.getByTestId("execution-indicator").textContent).toBe("SCHEDULING");
+  it("uses the workflow status independently of running activity", () => {
+    renderAdvanced({ ...baseTask, status: "in_review" });
+    expect(screen.getByTestId("execution-indicator").textContent).toBe("in_review");
+    expect(screen.getByTestId("execution-indicator").getAttribute("data-running")).toBe("false");
   });
 
-  it("prefers rawStatus over status so a WAITING_FOR_INPUT task does not falsely show Live", () => {
-    renderAdvanced({ ...baseTask, status: "in_progress", rawStatus: "WAITING_FOR_INPUT" } as Task);
-    expect(screen.getByTestId("execution-indicator").textContent).toBe("WAITING_FOR_INPUT");
-  });
-
-  it("falls back to status when rawStatus is absent", () => {
-    renderAdvanced({ ...baseTask, status: "in_progress" });
-    expect(screen.getByTestId("execution-indicator").textContent).toBe("in_progress");
+  it("uses runtime evidence to show activity while in review", () => {
+    renderAdvanced({
+      ...baseTask,
+      status: "in_review",
+      statusSummary: { revision: 1, updated_at: baseTask.updatedAt, has_running_session: true },
+    });
+    expect(screen.getByTestId("execution-indicator").getAttribute("data-running")).toBe("true");
   });
 });

@@ -1,221 +1,81 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { retainedCronSchedule, validateScheduleDraft, type CronDraft } from "./cron-reconcile";
 import type { RoutineTrigger } from "@/lib/state/slices/office/types";
-import { reconcileCronTrigger } from "./cron-reconcile";
-import {
-  createRoutineTrigger,
-  deleteRoutineTrigger,
-  listRoutineTriggers,
-} from "@/lib/api/domains/office-api";
 
-vi.mock("@/lib/api/domains/office-api", () => ({
-  createRoutineTrigger: vi.fn(),
-  deleteRoutineTrigger: vi.fn(),
-  listRoutineTriggers: vi.fn(),
-}));
-
-const createRoutineTriggerMock = vi.mocked(createRoutineTrigger);
-const deleteRoutineTriggerMock = vi.mocked(deleteRoutineTrigger);
-const listRoutineTriggersMock = vi.mocked(listRoutineTriggers);
-
-afterEach(() => {
-  vi.clearAllMocks();
-});
-
-const TIMESTAMP = "2026-05-04T00:00:00Z";
-const CRON_EXPR = "*/5 * * * *";
-const NEW_TRIGGER_ID = "new-trigger";
-const DELETE_REJECTED_MESSAGE = "delete rejected";
-
-function makeTrigger(overrides: Partial<RoutineTrigger> = {}): RoutineTrigger {
+function trigger(patch: Partial<RoutineTrigger>): RoutineTrigger {
   return {
     id: "trigger-1",
     routineId: "routine-1",
     kind: "cron",
-    cronExpression: CRON_EXPR,
+    cronExpression: "0 9 * * 1",
     timezone: "UTC",
     enabled: true,
-    createdAt: TIMESTAMP,
-    updatedAt: TIMESTAMP,
-    ...overrides,
-  };
+    createdAt: "",
+    ...patch,
+  } as RoutineTrigger;
 }
 
-describe("reconcileCronTrigger: no-op branches", () => {
-  it("does nothing for a webhook draft", async () => {
-    const outcome = await reconcileCronTrigger(
-      "routine-1",
-      { triggerKind: "webhook", cronExpression: "", timezone: "UTC" },
-      [],
+const UNSUPPORTED = "unsupported-kind";
+
+const cached: CronDraft = {
+  triggerKind: "cron",
+  cronExpression: "0 9 * * 1",
+  timezone: "UTC",
+};
+
+describe("validateScheduleDraft", () => {
+  it("keeps a valid replacement schedule", () => {
+    expect(validateScheduleDraft({ ...cached, cronExpression: "0 10 * * 1" }, [trigger({})])).toBe(
+      null,
     );
-    expect(outcome).toEqual({ kind: "unchanged" });
-    expect(createRoutineTriggerMock).not.toHaveBeenCalled();
   });
 
-  it("does nothing when the cron expression is empty after trimming", async () => {
-    const outcome = await reconcileCronTrigger(
-      "routine-1",
-      { triggerKind: "cron", cronExpression: "   ", timezone: "UTC" },
-      [makeTrigger()],
+  it("rejects a blank replacement of an existing cron schedule", () => {
+    expect(validateScheduleDraft({ ...cached, cronExpression: "  " }, [trigger({})])).toBe(
+      "missing-expression",
     );
-    expect(outcome).toEqual({ kind: "unchanged" });
-    expect(createRoutineTriggerMock).not.toHaveBeenCalled();
-    expect(deleteRoutineTriggerMock).not.toHaveBeenCalled();
   });
 
-  it("does nothing when the expression and effective timezone are unchanged", async () => {
-    const outcome = await reconcileCronTrigger(
-      "routine-1",
-      { triggerKind: "cron", cronExpression: CRON_EXPR, timezone: "UTC" },
-      [makeTrigger()],
-    );
-    expect(outcome).toEqual({ kind: "unchanged" });
-    expect(createRoutineTriggerMock).not.toHaveBeenCalled();
+  it("allows a routine without a schedule to save unrelated edits", () => {
+    expect(validateScheduleDraft({ ...cached, cronExpression: "" }, [])).toBe(null);
   });
 
-  it("treats an absent stored timezone and an explicit UTC draft as the same effective timezone", async () => {
-    const outcome = await reconcileCronTrigger(
-      "routine-1",
-      { triggerKind: "cron", cronExpression: CRON_EXPR, timezone: "UTC" },
-      [makeTrigger({ timezone: undefined })],
+  it("rejects creating or converting to webhook", () => {
+    expect(validateScheduleDraft({ ...cached, triggerKind: "webhook" }, [trigger({})])).toBe(
+      UNSUPPORTED,
     );
-    expect(outcome).toEqual({ kind: "unchanged" });
+    expect(validateScheduleDraft({ ...cached, triggerKind: "webhook" }, [])).toBe(UNSUPPORTED);
   });
 
-  it("treats a stored UTC timezone and an unset draft timezone as the same effective timezone", async () => {
-    const outcome = await reconcileCronTrigger(
-      "routine-1",
-      { triggerKind: "cron", cronExpression: CRON_EXPR, timezone: "" },
-      [makeTrigger({ timezone: "UTC" })],
-    );
-    expect(outcome).toEqual({ kind: "unchanged" });
-    expect(createRoutineTriggerMock).not.toHaveBeenCalled();
-  });
-});
-
-describe("reconcileCronTrigger: create/delete orchestration", () => {
-  it("creates a trigger and skips delete when the routine has no cron trigger yet", async () => {
-    createRoutineTriggerMock.mockResolvedValue(makeTrigger({ id: NEW_TRIGGER_ID }));
-    listRoutineTriggersMock.mockResolvedValue({ triggers: [makeTrigger({ id: NEW_TRIGGER_ID })] });
-
-    const outcome = await reconcileCronTrigger(
-      "routine-1",
-      { triggerKind: "cron", cronExpression: CRON_EXPR, timezone: "UTC" },
-      [],
-    );
-
-    expect(createRoutineTriggerMock).toHaveBeenCalledWith("routine-1", {
-      kind: "cron",
-      cronExpression: CRON_EXPR,
-      timezone: "UTC",
-    });
-    expect(deleteRoutineTriggerMock).not.toHaveBeenCalled();
-    expect(outcome).toEqual({ kind: "success", triggers: [makeTrigger({ id: NEW_TRIGGER_ID })] });
+  it("keeps reading an existing webhook routine", () => {
+    expect(
+      validateScheduleDraft({ ...cached, triggerKind: "webhook" }, [
+        trigger({ kind: "webhook", cronExpression: "" }),
+      ]),
+    ).toBe(null);
   });
 
-  it("creates the replacement before deleting the existing trigger, then re-lists", async () => {
-    const calls: string[] = [];
-    createRoutineTriggerMock.mockImplementation(async () => {
-      calls.push("create");
-      return makeTrigger({ id: NEW_TRIGGER_ID });
-    });
-    deleteRoutineTriggerMock.mockImplementation(async () => {
-      calls.push("delete");
-    });
-    listRoutineTriggersMock.mockResolvedValue({ triggers: [makeTrigger({ id: NEW_TRIGGER_ID })] });
-
-    const outcome = await reconcileCronTrigger(
-      "routine-1",
-      { triggerKind: "cron", cronExpression: "0 * * * *", timezone: "UTC" },
-      [makeTrigger()],
+  it("rejects converting between existing trigger kinds", () => {
+    expect(
+      validateScheduleDraft({ ...cached, triggerKind: "webhook" }, [
+        trigger({}),
+        trigger({ id: "trigger-2", kind: "webhook", cronExpression: "" }),
+      ]),
+    ).toBe(UNSUPPORTED);
+    expect(validateScheduleDraft(cached, [trigger({ kind: "webhook", cronExpression: "" })])).toBe(
+      UNSUPPORTED,
     );
-
-    expect(calls).toEqual(["create", "delete"]);
-    expect(deleteRoutineTriggerMock).toHaveBeenCalledWith("trigger-1");
-    expect(outcome).toEqual({ kind: "success", triggers: [makeTrigger({ id: NEW_TRIGGER_ID })] });
-  });
-
-  it("leaves the existing trigger in place and issues no delete when create is rejected", async () => {
-    createRoutineTriggerMock.mockRejectedValue(new Error("bad cron"));
-    listRoutineTriggersMock.mockResolvedValue({ triggers: [makeTrigger()] });
-
-    const outcome = await reconcileCronTrigger(
-      "routine-1",
-      { triggerKind: "cron", cronExpression: "bad", timezone: "UTC" },
-      [makeTrigger()],
-    );
-
-    expect(deleteRoutineTriggerMock).not.toHaveBeenCalled();
-    expect(outcome).toEqual({
-      kind: "create-failed",
-      message: "bad cron",
-      triggers: [makeTrigger()],
-    });
-  });
-
-  it("reports create-failed with unknown triggers when the re-list after a create failure also fails", async () => {
-    createRoutineTriggerMock.mockRejectedValue(new Error("bad cron"));
-    listRoutineTriggersMock.mockRejectedValue(new Error("network down"));
-
-    const outcome = await reconcileCronTrigger(
-      "routine-1",
-      { triggerKind: "cron", cronExpression: "bad", timezone: "UTC" },
-      [makeTrigger()],
-    );
-
-    expect(outcome).toEqual({ kind: "create-failed", message: "bad cron", triggers: null });
   });
 });
 
-describe("reconcileCronTrigger: delete-failure and stale re-list outcomes", () => {
-  it("reports delete-failed with the re-listed triggers when delete fails after a successful create", async () => {
-    createRoutineTriggerMock.mockResolvedValue(makeTrigger({ id: NEW_TRIGGER_ID }));
-    deleteRoutineTriggerMock.mockRejectedValue(new Error(DELETE_REJECTED_MESSAGE));
-    listRoutineTriggersMock.mockResolvedValue({
-      triggers: [makeTrigger(), makeTrigger({ id: NEW_TRIGGER_ID })],
-    });
-
-    const outcome = await reconcileCronTrigger(
-      "routine-1",
-      { triggerKind: "cron", cronExpression: "0 * * * *", timezone: "UTC" },
-      [makeTrigger()],
+describe("retainedCronSchedule", () => {
+  it("names the active expression and timezone", () => {
+    expect(retainedCronSchedule([trigger({ timezone: "Europe/Lisbon" })])).toBe(
+      "0 9 * * 1 (Europe/Lisbon)",
     );
-
-    expect(outcome).toEqual({
-      kind: "delete-failed",
-      message: DELETE_REJECTED_MESSAGE,
-      triggers: [makeTrigger(), makeTrigger({ id: NEW_TRIGGER_ID })],
-    });
   });
 
-  it("reports delete-failed with unknown triggers when the re-list after a delete failure also fails", async () => {
-    createRoutineTriggerMock.mockResolvedValue(makeTrigger({ id: NEW_TRIGGER_ID }));
-    deleteRoutineTriggerMock.mockRejectedValue(new Error(DELETE_REJECTED_MESSAGE));
-    listRoutineTriggersMock.mockRejectedValue(new Error("network down"));
-
-    const outcome = await reconcileCronTrigger(
-      "routine-1",
-      { triggerKind: "cron", cronExpression: "0 * * * *", timezone: "UTC" },
-      [makeTrigger()],
-    );
-
-    expect(outcome).toEqual({
-      kind: "delete-failed",
-      message: DELETE_REJECTED_MESSAGE,
-      triggers: null,
-    });
-  });
-
-  it("reports success with null triggers (stale) when the re-list fails after create and delete both succeed", async () => {
-    createRoutineTriggerMock.mockResolvedValue(makeTrigger({ id: NEW_TRIGGER_ID }));
-    deleteRoutineTriggerMock.mockResolvedValue(undefined);
-    listRoutineTriggersMock.mockRejectedValue(new Error("network down"));
-
-    const outcome = await reconcileCronTrigger(
-      "routine-1",
-      { triggerKind: "cron", cronExpression: "0 * * * *", timezone: "UTC" },
-      [makeTrigger()],
-    );
-
-    expect(outcome).toEqual({ kind: "success", triggers: null });
+  it("returns null when there is no cron schedule", () => {
+    expect(retainedCronSchedule([])).toBe(null);
   });
 });

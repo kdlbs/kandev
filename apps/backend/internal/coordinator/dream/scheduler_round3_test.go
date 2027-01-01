@@ -33,9 +33,7 @@ func TestTick_SendsTheInstructionFrameAheadOfTheEvidence(t *testing.T) {
 	f.sch.Tick(context.Background(), f.coord.ID)
 	f.waitFinished()
 
-	f.ep.mu.Lock()
-	msg := f.ep.message
-	f.ep.mu.Unlock()
+	msg := f.ep.promptedMessage()
 	if !strings.HasPrefix(msg, Frame) || !strings.Contains(msg, "<data kind=\"coordinator-evidence\">") {
 		t.Fatalf("message must be the frame then the data block: %q", msg)
 	}
@@ -114,9 +112,7 @@ func TestTick_UnchangedInputStoresOneSkippedRowAndStartsNothing(t *testing.T) {
 	f.sch.Tick(ctx, f.coord.ID)
 	f.sch.Tick(ctx, f.coord.ID)
 
-	f.ep.mu.Lock()
-	prompted := f.ep.message != ""
-	f.ep.mu.Unlock()
+	prompted := f.ep.promptedMessage() != ""
 	if prompted || len(f.rp.calls) != 0 {
 		t.Fatal("an unchanged input must start no episode and no replay")
 	}

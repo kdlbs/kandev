@@ -1,0 +1,8 @@
+$ python3 scripts/go-build-diagnostics.test.py -k isolation
+test_isolation (__main__.DiagnosticsTest.test_isolation) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 5.998s
+
+OK
+exit=0

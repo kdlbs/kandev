@@ -2,6 +2,7 @@ package models
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -210,8 +211,8 @@ type StepDefinition struct {
 	WIPLimit                    int                                          `json:"wip_limit,omitempty" yaml:"wip_limit,omitempty"`
 	PullFromStepID              string                                       `json:"pull_from_step_id,omitempty" yaml:"pull_from_step_id,omitempty"`
 	// StageType mirrors WorkflowStep.StageType for templates so the office
-	// default + coordination workflows can declare their UX role
-	// ("work", "review", "approval", "custom") in YAML.
+	// default + coordination workflows can declare their step nature
+	// ("work", "review", "approval", "custom", "hold") in YAML.
 	StageType StageType `json:"stage_type,omitempty"`
 	// AutoAdvanceRequiresSignal gates on_turn_complete transitions on an
 	// explicit `step_complete_kandev` MCP signal from the agent (ADR 0015).
@@ -243,10 +244,11 @@ type WorkflowStep struct {
 	SessionTarget               *WorkflowSessionTarget                       `json:"session_target,omitempty"`
 	WIPLimit                    int                                          `json:"wip_limit,omitempty"`
 	PullFromStepID              string                                       `json:"pull_from_step_id,omitempty"`
-	// StageType is a Phase 2 (ADR-0004) semantic hint for the frontend
-	// ("work", "review", "approval", "custom"). The engine does not branch
-	// on it. Stored as TEXT in workflow_steps.stage_type, defaulting to
-	// "custom" so existing rows remain unchanged.
+	// StageType is a Phase 2 (ADR-0004) statement of the step's nature
+	// ("work", "review", "approval", "custom", "hold"). The execution engine
+	// does not branch on it; the frontend reads it to choose presentation.
+	// Stored as TEXT in workflow_steps.stage_type, defaulting to "custom" so
+	// existing rows remain unchanged.
 	StageType StageType `json:"stage_type,omitempty"`
 	// AutoAdvanceRequiresSignal gates on_turn_complete transitions on an
 	// explicit `step_complete_kandev` MCP signal from the agent (ADR 0015).
@@ -479,12 +481,8 @@ func CollectStepEventReferences(events StepEvents) StepEventReferences {
 			refs.addStep(a.Config)
 		}
 	}
-	for _, actions := range [][]GenericAction{
-		events.OnComment, events.OnBlockerResolved, events.OnChildrenCompleted,
-		events.OnApprovalResolved, events.OnHeartbeat, events.OnBudgetAlert, events.OnAgentError,
-		events.OnPRMerged, events.OnPRClosed,
-	} {
-		for _, a := range actions {
+	for _, actions := range events.genericActionLists() {
+		for _, a := range *actions {
 			switch a.Type {
 			case GenericActionMoveToStep:
 				refs.addStep(a.Config)
@@ -494,6 +492,31 @@ func CollectStepEventReferences(events StepEvents) StepEventReferences {
 		}
 	}
 	return refs
+}
+
+func (events *StepEvents) genericActionLists() []*[]GenericAction {
+	return []*[]GenericAction{
+		&events.OnComment, &events.OnBlockerResolved, &events.OnChildrenCompleted,
+		&events.OnApprovalResolved, &events.OnHeartbeat, &events.OnBudgetAlert, &events.OnAgentError,
+		&events.OnPRMerged, &events.OnPRClosed,
+	}
+}
+
+// OmitStepEventTaskTargets copies events without queue actions targeting the given tasks.
+func OmitStepEventTaskTargets(events StepEvents, omittedIDs map[string]struct{}) StepEvents {
+	omit := func(config map[string]any) bool {
+		_, found := omittedIDs[configID(config, "task_id")]
+		return found
+	}
+	events.OnEnter = slices.DeleteFunc(slices.Clone(events.OnEnter), func(action OnEnterAction) bool {
+		return action.Type == OnEnterQueueRun && omit(action.Config)
+	})
+	for _, actions := range events.genericActionLists() {
+		*actions = slices.DeleteFunc(slices.Clone(*actions), func(action GenericAction) bool {
+			return action.Type == GenericActionQueueRun && omit(action.Config)
+		})
+	}
+	return events
 }
 
 func (r *StepEventReferences) addStep(config map[string]any) {

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/service"
 	ws "github.com/kandev/kandev/pkg/websocket"
@@ -82,9 +83,10 @@ func (r *bgWorkMockRepo) GetTaskSession(ctx context.Context, id string) (*models
 	return &models.TaskSession{ID: id, TaskID: "task-1"}, nil
 }
 
-type mockDispatcher struct{}
+type mockDispatcher struct{ calls int }
 
 func (d *mockDispatcher) ExecuteBackgroundWorkAction(ctx context.Context, executionID string, req streams.BackgroundWorkActionRequest) (streams.BackgroundWorkActionResponse, error) {
+	d.calls++
 	return streams.BackgroundWorkActionResponse{
 		Success: true,
 		WorkID:  req.WorkID,
@@ -104,6 +106,12 @@ func newTestBackgroundWorkHandlers(t *testing.T) (*TaskHandlers, *bgWorkMockRepo
 				Kind:      "shell",
 				Title:     "Build",
 				State:     "running",
+				Capabilities: streams.EncodeWorkloadCapabilities(streams.WorkloadCapabilities{
+					Discovery: "snapshot",
+					Actions: map[streams.WorkloadActionKind]streams.ActionCapability{
+						streams.WorkloadActionStop: {Supported: true, Available: true},
+					},
+				}),
 			},
 		},
 	}
@@ -115,7 +123,6 @@ func newTestBackgroundWorkHandlers(t *testing.T) (*TaskHandlers, *bgWorkMockRepo
 	}, nil, log, service.RepositoryDiscoveryConfig{})
 	svc.SetBackgroundWorkActionDispatcher(&mockDispatcher{})
 	h := &TaskHandlers{service: svc, logger: log}
-	h.SetBackgroundWorkEnabled(true)
 	return h, repo
 }
 
@@ -143,6 +150,76 @@ func TestHTTPGetBackgroundWorkload(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), "Build")
+}
+
+// TestToWorkloadObservationUsesPersistedCapabilities pins that HTTP/WS
+// hydration reads the adapter's recorded declaration instead of reconstructing
+// controls from the row state or kind.
+func TestToWorkloadObservationUsesPersistedCapabilities(t *testing.T) {
+	stopSupported := streams.WorkloadCapabilities{
+		Discovery: "snapshot",
+		Output:    "stream",
+		Actions: map[streams.WorkloadActionKind]streams.ActionCapability{
+			streams.WorkloadActionStop: {Supported: true, Available: true},
+			streams.WorkloadActionInterrupt: {
+				Supported: false,
+				Available: false,
+				Reason:    string(streams.ActionReasonUnsupported),
+			},
+		},
+	}
+	row := &models.BackgroundWorkload{
+		State:        string(streams.RunStateRunning),
+		Kind:         string(streams.WorkloadKindShell),
+		Command:      "npm run build --watch",
+		Capabilities: streams.EncodeWorkloadCapabilities(stopSupported),
+	}
+
+	running := toWorkloadObservation(row)
+	require.Equal(t, "snapshot", running.Capabilities.Discovery)
+	require.Equal(t, "stream", running.Capabilities.Output)
+	require.True(t, running.Capabilities.Actions[streams.WorkloadActionStop].Available)
+	require.Equal(t, row.Command, running.Command)
+
+	row.State = string(streams.RunStateCompleted)
+	completed := toWorkloadObservation(row)
+	require.True(t, completed.Capabilities.Actions[streams.WorkloadActionStop].Supported,
+		"static support is preserved")
+	require.False(t, completed.Capabilities.Actions[streams.WorkloadActionStop].Available,
+		"a terminal workload cannot accept a control")
+}
+
+// TestToWorkloadObservationHydratesObservationOnlyDeclaration pins the
+// observation-only OpenCode shape through the same HTTP/WS projection: output
+// is explicitly unavailable and no control is exposed, even while running.
+func TestToWorkloadObservationHydratesObservationOnlyDeclaration(t *testing.T) {
+	declaration := streams.WorkloadCapabilities{
+		Discovery: "events_only",
+		Output:    "none",
+	}
+	row := &models.BackgroundWorkload{
+		State:        string(streams.RunStateRunning),
+		Kind:         string(streams.WorkloadKindShell),
+		Capabilities: streams.EncodeWorkloadCapabilities(declaration),
+	}
+	obs := toWorkloadObservation(row)
+	require.Equal(t, "events_only", obs.Capabilities.Discovery)
+	require.Equal(t, "none", obs.Capabilities.Output)
+	require.Empty(t, obs.Capabilities.Actions)
+}
+
+// TestToWorkloadObservationWithoutDeclarationFallsBackToUnavailable pins the
+// truthful fallback for rows with no adapter declaration, including legacy rows
+// and observation-only OpenCode jobs. No control or live output is invented.
+func TestToWorkloadObservationWithoutDeclarationFallsBackToUnavailable(t *testing.T) {
+	row := &models.BackgroundWorkload{
+		State: string(streams.RunStateRunning),
+		Kind:  string(streams.WorkloadKindShell),
+	}
+	obs := toWorkloadObservation(row)
+	require.Empty(t, obs.Capabilities.Discovery)
+	require.Empty(t, obs.Capabilities.Output)
+	require.Empty(t, obs.Capabilities.Actions)
 }
 
 func TestHTTPExecuteBackgroundAction(t *testing.T) {
@@ -194,4 +271,70 @@ func TestWSBackgroundWorkHandlers(t *testing.T) {
 
 func (r *bgWorkMockRepo) SettleBackgroundWorkloads(context.Context, string, time.Time) ([]*models.BackgroundWorkload, error) {
 	return nil, nil
+}
+
+func (r *bgWorkMockRepo) RepairUnverifiedBackgroundLaunches(context.Context, string) ([]*models.BackgroundWorkload, error) {
+	return nil, nil
+}
+
+func (r *bgWorkMockRepo) UpsertBackgroundWorkloadAndRun(
+	_ context.Context,
+	workload *models.BackgroundWorkload,
+	_ *models.BackgroundRun,
+) error {
+	r.workloads[workload.ID] = workload
+	return nil
+}
+
+func (r *bgWorkMockRepo) CompareAndSwapBackgroundWorkloadAndRun(
+	_ context.Context,
+	workload *models.BackgroundWorkload,
+	run *models.BackgroundRun,
+	_ *int64,
+) (*models.BackgroundWorkload, *models.BackgroundRun, error) {
+	r.workloads[workload.ID] = workload
+	return workload, run, nil
+}
+
+func TestBackgroundWorkTransportAccess(t *testing.T) {
+	h, _ := newTestBackgroundWorkHandlers(t)
+	dispatcher := &mockDispatcher{}
+	h.service.SetBackgroundWorkActionDispatcher(dispatcher)
+	for _, tc := range []struct {
+		name, session, action string
+		ctx                   context.Context
+	}{
+		{"unowned", "session-1", "stop", authn.WithIdentity(context.Background(), authn.Identity{UserID: "other", Role: authn.RoleMember})},
+		{"wrong session", "session-2", "stop", context.Background()},
+		{"unsupported", "session-1", "write_input", context.Background()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := map[string]string{"session_id": tc.session, "work_id": "work-1", "action": tc.action}
+			if tc.name != "unsupported" {
+				rec := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(rec)
+				c.Request = httptest.NewRequestWithContext(tc.ctx, http.MethodGet, "/", nil)
+				c.Params = gin.Params{{Key: "id", Value: tc.session}, {Key: "workId", Value: "work-1"}}
+				h.httpGetBackgroundWorkload(c)
+				require.GreaterOrEqual(t, rec.Code, 400)
+				msg, err := ws.NewRequest("read", ws.ActionSessionBackgroundWorkGet, payload)
+				require.NoError(t, err)
+				reply, err := h.wsGetBackgroundWorkload(tc.ctx, msg)
+				require.NoError(t, err)
+				require.Equal(t, ws.MessageTypeError, reply.Type)
+			}
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequestWithContext(tc.ctx, http.MethodPost, "/", strings.NewReader(`{"action":"`+tc.action+`"}`))
+			c.Params = gin.Params{{Key: "id", Value: tc.session}, {Key: "workId", Value: "work-1"}}
+			h.httpExecuteBackgroundAction(c)
+			require.Equal(t, http.StatusBadRequest, rec.Code)
+			msg, err := ws.NewRequest("action", ws.ActionSessionBackgroundWorkAction, payload)
+			require.NoError(t, err)
+			reply, err := h.wsExecuteBackgroundAction(tc.ctx, msg)
+			require.NoError(t, err)
+			require.Equal(t, ws.MessageTypeError, reply.Type)
+			require.Zero(t, dispatcher.calls)
+		})
+	}
 }

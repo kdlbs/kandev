@@ -57,6 +57,13 @@ func TestRunVerifiesExpectedIdentityAndEmitsDigest(t *testing.T) {
 	if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
 		t.Fatalf("json.Unmarshal() error: %v", err)
 	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(stdout.Bytes(), &fields); err != nil {
+		t.Fatalf("json.Unmarshal() output fields: %v", err)
+	}
+	if _, exists := fields["signed"]; exists {
+		t.Fatalf("output contains retired signed field: %s", stdout.String())
+	}
 	if got.ID != "kandev-plugin-test" || got.Version != "1.2.3" || got.SHA256 != wantDigest {
 		t.Fatalf("output = %+v, want verified identity and digest %s", got, wantDigest)
 	}

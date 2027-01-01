@@ -6,7 +6,9 @@ import (
 	"net/url"
 
 	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/editors/capabilities"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"go.uber.org/zap"
 )
@@ -77,6 +79,9 @@ func (h *VscodeHandlers) wsVscodeStart(ctx context.Context, msg *ws.Message) (*w
 	execution, err := h.lifecycleMgr.GetOrEnsureExecution(ctx, req.SessionID)
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "session not found or no active execution: "+err.Error(), nil)
+	}
+	if !supportsEmbeddedVscode(execution.RuntimeName, execution.MetadataSnapshot()) {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeUnavailable, "embedded VS Code is unavailable for this executor", nil)
 	}
 
 	client, releaseClient := execution.AcquireAgentCtlClient()
@@ -210,6 +215,13 @@ func buildVscodeProxyURL(sessionID, workspacePath string) string {
 	return base + "?folder=" + url.QueryEscape(workspacePath)
 }
 
+func supportsEmbeddedVscode(runtime agentruntime.Runtime, metadata map[string]interface{}) bool {
+	if runtime != agentruntime.RuntimePluginRemote {
+		return true
+	}
+	return capabilities.SupportsPluginRemoteEmbeddedVscode(runtime, metadata)
+}
+
 func (h *VscodeHandlers) wsVscodeOpenFile(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
 	var req VscodeOpenFileRequest
 	if err := msg.ParsePayload(&req); err != nil {
@@ -226,6 +238,9 @@ func (h *VscodeHandlers) wsVscodeOpenFile(ctx context.Context, msg *ws.Message) 
 	execution, err := h.lifecycleMgr.GetOrEnsureExecution(ctx, req.SessionID)
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "session not found or no active execution: "+err.Error(), nil)
+	}
+	if !supportsEmbeddedVscode(execution.RuntimeName, execution.MetadataSnapshot()) {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeUnavailable, "embedded VS Code is unavailable for this executor", nil)
 	}
 
 	client, releaseClient := execution.AcquireAgentCtlClient()

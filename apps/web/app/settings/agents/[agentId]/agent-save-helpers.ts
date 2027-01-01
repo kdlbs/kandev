@@ -1,3 +1,5 @@
+import { areEnvVarsEqual } from "@/components/settings/profile-edit/profile-env-vars-section";
+import { removedWorkspaceSlotIDs } from "@/lib/profile-env-slots";
 import {
   createAgentAction,
   createAgentProfileAction,
@@ -12,7 +14,6 @@ import type {
   McpServerDef,
   PermissionSetting,
   ModelConfig,
-  ProfileEnvVar,
 } from "@/lib/types/http";
 import { arePermissionsDirty, permissionsToProfilePatch } from "@/lib/agent-permissions";
 import { isProviderConfigDirty } from "@/components/settings/agent-profile-dirty";
@@ -20,6 +21,7 @@ import { areCLIFlagsEqual } from "@/lib/cli-flags";
 import { areConfigOptionsEqual } from "@/lib/config-options";
 import { t } from "@/lib/i18n";
 import { toAgentProfilePayload } from "@/lib/api/domains/agent-profile-normalize";
+import { areStringSetsEqual } from "@/lib/string-set-equality";
 import type { ProfileFormData } from "@/components/settings/profile-form-fields";
 import type { AgentCreationPublication } from "@/hooks/domains/settings/use-agent-creation-store-sync";
 
@@ -42,7 +44,9 @@ const profilePatchFieldMap: Array<[keyof ProfileFormData, keyof AgentProfile]> =
   ["cursor_plugins_mcp_enabled", "cursorPluginsMcpEnabled"],
   ["mcp_selection_mode", "mcpSelectionMode"],
   ["mcp_selected_servers", "mcpSelectedServers"],
+  ["copilot_selected_plugins", "copilotSelectedPlugins"],
   ["cli_flags", "cliFlags"],
+  ["env_vars", "envVars"],
   ["command_prefix", "commandPrefix"],
   ["provider_kind", "providerKind"],
 ];
@@ -54,40 +58,32 @@ const profilePatchFieldMap: Array<[keyof ProfileFormData, keyof AgentProfile]> =
  * patches like { cli_passthrough: true } would land as a new snake_case
  * key and the camelCase reader would never see them.
  */
-export function toAgentProfilePatch(patch: Partial<ProfileFormData>): Partial<AgentProfile> {
-  const next: Partial<AgentProfile> = {};
+export function toAgentProfilePatch(patch: Partial<ProfileFormData>): Partial<DraftProfile> {
+  const next: Partial<DraftProfile> = {};
   for (const [formKey, profileKey] of profilePatchFieldMap) {
     if (patch[formKey] !== undefined) {
       (next as Record<string, unknown>)[profileKey] = patch[formKey];
     }
   }
+  if (patch.devin_sandbox_inherited !== undefined) {
+    next.devinSandboxInherited = patch.devin_sandbox_inherited;
+  }
   return next;
 }
 
-/**
- * OpenAI-compatible provider fields for a profile save payload. The backend
- * normalizes them (clears everything when the kind is not
- * `openai_compatible`), so sending the cleared triple is safe and lets a
- * switch back to Native persist.
- */
+/** Provider fields for a new profile; the backend creates its workspace slot. */
 function providerPayloadFields(profile: DraftProfile) {
+  const isOpenAI = (profile.providerKind ?? "") === "openai_compatible";
+  const workspaceProvided =
+    isOpenAI &&
+    Boolean(profile.providerApiKeyWorkspaceProvided ?? profile.providerApiKeyWorkspaceSlotId);
   return {
     provider_kind: profile.providerKind ?? "",
-    provider_base_url: profile.providerBaseUrl ?? "",
-    provider_api_key_secret_id: profile.providerApiKeySecretId ?? "",
+    provider_base_url: isOpenAI ? (profile.providerBaseUrl ?? "") : "",
+    provider_api_key_secret_id:
+      isOpenAI && !workspaceProvided ? (profile.providerApiKeySecretId ?? "") : "",
+    provider_api_key_workspace_provided: workspaceProvided,
   };
-}
-
-function areEnvVarsEqual(a?: ProfileEnvVar[], b?: ProfileEnvVar[]): boolean {
-  const left = a ?? [];
-  const right = b ?? [];
-  if (left.length !== right.length) return false;
-  return left.every(
-    (ev, i) =>
-      ev.key === right[i]?.key &&
-      (ev.value ?? "") === (right[i]?.value ?? "") &&
-      (ev.secret_id ?? "") === (right[i]?.secret_id ?? ""),
-  );
 }
 
 type DraftMcpConfig = {
@@ -108,6 +104,7 @@ type DraftMcpConfig = {
  * draft unchanged.
  */
 export type DraftProfile = AgentProfile & {
+  devinSandboxInherited?: boolean;
   allow_indexing?: boolean;
   auto_approve?: boolean;
   isNew?: boolean;
@@ -260,10 +257,12 @@ function buildCreateProfilePayload(profile: DraftProfile) {
     cursor_plugins_mcp_enabled: profile.cursorPluginsMcpEnabled ?? true,
     mcp_selection_mode: profile.mcpSelectionMode ?? "inherit",
     mcp_selected_servers: profile.mcpSelectedServers ?? [],
+    copilot_selected_plugins: [...(profile.copilotSelectedPlugins ?? [])].sort(),
     cli_flags: profile.cliFlags ?? [],
     command_prefix: profile.commandPrefix ?? "",
     ...providerPayloadFields(profile),
     env_vars: profile.envVars ?? [],
+    devin_sandbox_inherited: profile.devinSandboxInherited ?? false,
     dynamic: dynamicProfilePayload(profile),
   };
 }
@@ -281,7 +280,7 @@ function changedCursorPreferences(profile: DraftProfile, savedProfile: AgentProf
     (profile.mcpSelectionMode ?? "inherit") === (savedProfile.mcpSelectionMode ?? "inherit")
       ? undefined
       : (profile.mcpSelectionMode ?? "inherit");
-  const selectedServers = areSelectedServerIdsEqual(
+  const selectedServers = areStringSetsEqual(
     profile.mcpSelectedServers,
     savedProfile.mcpSelectedServers,
   )
@@ -293,13 +292,6 @@ function changedCursorPreferences(profile: DraftProfile, savedProfile: AgentProf
     mcp_selection_mode: selectionMode,
     mcp_selected_servers: selectedServers,
   };
-}
-
-function areSelectedServerIdsEqual(left: string[] = [], right: string[] = []): boolean {
-  if (left.length !== right.length) return false;
-  const sortedLeft = [...left].sort();
-  const sortedRight = [...right].sort();
-  return sortedLeft.every((serverId, index) => serverId === sortedRight[index]);
 }
 
 function buildUpdateProfilePayload(profile: DraftProfile, savedProfile: AgentProfile) {
@@ -314,10 +306,21 @@ function buildUpdateProfilePayload(profile: DraftProfile, savedProfile: AgentPro
     ...permissionsToProfilePatch(profile),
     cli_passthrough: profile.cliPassthrough ?? false,
     ...changedCursorPreferences(profile, savedProfile),
+    copilot_selected_plugins: areStringSetsEqual(
+      profile.copilotSelectedPlugins,
+      savedProfile.copilotSelectedPlugins,
+    )
+      ? undefined
+      : [...(profile.copilotSelectedPlugins ?? [])].sort(),
     cli_flags: profile.cliFlags ?? [],
     command_prefix: profile.commandPrefix ?? "",
     ...providerPayloadFields(profile),
     env_vars: profile.envVars ?? [],
+    removed_workspace_secret_slot_ids: removedWorkspaceSlotIDs(
+      savedProfile.envVars,
+      profile.envVars ?? [],
+    ),
+    devin_sandbox_inherited: profile.devinSandboxInherited ?? false,
     dynamic: dynamicProfilePayload(profile),
   };
 }
@@ -638,7 +641,8 @@ function isProfileSettingsDirty(draft: DraftProfile, saved: AgentProfile): boole
     (draft.cursorMcpAuthEnabled ?? true) !== (saved.cursorMcpAuthEnabled ?? true) ||
     (draft.cursorPluginsMcpEnabled ?? true) !== (saved.cursorPluginsMcpEnabled ?? true) ||
     (draft.mcpSelectionMode ?? "inherit") !== (saved.mcpSelectionMode ?? "inherit") ||
-    !areSelectedServerIdsEqual(draft.mcpSelectedServers, saved.mcpSelectedServers) ||
+    !areStringSetsEqual(draft.mcpSelectedServers, saved.mcpSelectedServers) ||
+    !areStringSetsEqual(draft.copilotSelectedPlugins, saved.copilotSelectedPlugins) ||
     arePermissionsDirty(draft, saved)
   );
 }

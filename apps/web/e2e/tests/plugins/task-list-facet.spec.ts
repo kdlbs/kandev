@@ -1,7 +1,8 @@
+import { createReadStream } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
-import { installFixturePlugin, PLUGIN_ID } from "../../helpers/plugin-fixture";
+import { PACKAGE_PATH, PLUGIN_ID } from "../../helpers/plugin-fixture";
 import { waitForHttp } from "../../helpers/causal-waits";
 
 const FACET = `facet:${PLUGIN_ID}:fixture-tags`;
@@ -47,10 +48,21 @@ async function showOnlyFixtureTasks(page: Page) {
   await expect(page.getByTestId("tasks-list-row-title")).toHaveCount(3);
 }
 
+async function resetFacetPlugin({ apiClient }: { apiClient: ApiClient }) {
+  // Plugin installations belong to the worker backend, even across workspace resets.
+  const response = await apiClient.rawRequest("DELETE", `/api/plugins/${PLUGIN_ID}`);
+  expect([200, 404], await response.text()).toContain(response.status);
+}
+
 test.describe("Plugin task-list facet", () => {
-  test.afterEach(async ({ apiClient }) => {
-    await apiClient.rawRequest("DELETE", `/api/plugins/${PLUGIN_ID}`).catch(() => undefined);
+  test.beforeEach(async ({ apiClient, testPage, backend }) => {
+    await resetFacetPlugin({ apiClient });
+    const install = await testPage.request.post(`${backend.baseUrl}/api/plugins/install`, {
+      multipart: { package: createReadStream(PACKAGE_PATH) },
+    });
+    expect(install.ok(), await install.text()).toBe(true);
   });
+  test.afterEach(resetFacetPlugin);
 
   test("sorts, sections, handles a failed task, and re-sections from workspace user state", async ({
     testPage,
@@ -58,7 +70,6 @@ test.describe("Plugin task-list facet", () => {
     seedData,
   }) => {
     test.setTimeout(120_000);
-    await installFixturePlugin(testPage);
     const ids = await seedTasks(apiClient, seedData);
     await putValues(apiClient, seedData.workspaceId, {
       [ids.multi]: [
@@ -140,7 +151,6 @@ test.describe("Plugin task-list facet", () => {
     seedData,
   }) => {
     test.setTimeout(120_000);
-    await installFixturePlugin(testPage);
     const ids = await seedTasks(apiClient, seedData);
     await putValues(apiClient, seedData.workspaceId, {
       [ids.multi]: [{ value: "alpha", label: "Alpha" }],
@@ -202,7 +212,6 @@ test.describe("Plugin task-list facet", () => {
     seedData,
   }) => {
     test.setTimeout(120_000);
-    await installFixturePlugin(testPage);
     const ids = await seedTasks(apiClient, seedData);
     await putValues(apiClient, seedData.workspaceId, {
       [ids.multi]: [{ value: "alpha", label: "Alpha" }],

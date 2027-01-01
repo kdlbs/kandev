@@ -39,7 +39,7 @@ func TestParseRetryAfterBoundaries(t *testing.T) {
 func TestStatusErrorWrappedClassification(t *testing.T) {
 	for _, code := range []int{http.StatusTooManyRequests, http.StatusUnauthorized, http.StatusServiceUnavailable} {
 		t.Run(http.StatusText(code), func(t *testing.T) {
-			cause := newStatusError("test", code, http.Header{"Retry-After": {"120"}}, []byte("provider refusal"))
+			cause := newStatusError("test", code, http.Header{"Retry-After": {"120"}})
 			err := fmt.Errorf("usage caller: %w", cause)
 			var status statusCodeHint
 			var hint retryAfterHint

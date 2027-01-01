@@ -67,10 +67,9 @@ One presentational GitHub PR status glyph owns the PR shape, size variants,
 conflict bubble, and optional automation dots. `PRTaskIconGlyph` uses it at the
 small task-row size; `PRTopbarButton` uses it at top-bar size for single and
 aggregate buttons and for each multi-PR menu row. Both surfaces supply the
-same conflict derivation from full `TaskPR` records. The top-right corner is
-reserved for a confirmed conflict. The existing auto-merge dot moves to the
-lower-right corner wherever automation badges are supplied; auto-fix keeps its
-upper-left position. The bubble is a separate semantic mark, not a new
+same conflict derivation from full `TaskPR` records. Use the [shared placement rules](github-pr-ci-bubble.md#shared-presentation)
+for the conflict triangle and automation dots, including the lower triangle
+during activity. The bubble is a separate semantic mark, not a new
 clickable control. `getPRStatusColor`, `aggregatePRStatusColor`, PR count,
 ready-to-merge attributes, and status-summary rows retain their current rules.
 

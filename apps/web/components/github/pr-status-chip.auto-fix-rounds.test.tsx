@@ -217,6 +217,7 @@ describe("PRStatusChip auto-fix round display", () => {
     fireEvent.mouseEnter(screen.getByTestId(CHIP_TESTID));
     expect(screen.queryByTestId(ROUND_EXPLANATION_TESTID)).toBeNull();
 
+    fireEvent.click(await screen.findByTestId("pr-ci-automation-trigger"));
     const roundHelp = await screen.findByTestId(ROUND_HELP_TESTID);
     fireEvent.pointerMove(roundHelp, { pointerType: "mouse" });
     fireEvent.pointerEnter(roundHelp, { pointerType: "mouse" });
@@ -252,6 +253,7 @@ describe("PRStatusChip auto-fix round display", () => {
 
     expect(screen.queryByTestId(ROUND_EXPLANATION_TESTID)).toBeNull();
 
+    fireEvent.click(screen.getByTestId("pr-ci-automation-trigger"));
     fireEvent.click(screen.getByTestId(ROUND_HELP_TESTID));
     const explanation = await screen.findByTestId(ROUND_EXPLANATION_TESTID);
     expect(explanation.textContent).toContain("Auto-fix has used 2 of 10 rounds");

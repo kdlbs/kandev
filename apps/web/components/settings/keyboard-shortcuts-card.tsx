@@ -1,16 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { IconAlertTriangle, IconRotate, IconX } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { Kbd } from "@kandev/ui/kbd";
+import { Input } from "@kandev/ui/input";
 import type { Key, KeyboardShortcut } from "@/lib/keyboard/constants";
 import { formatShortcut } from "@/lib/keyboard/utils";
 import {
   CONFIGURABLE_SHORTCUTS,
   UNBOUND_SHORTCUT,
+  validActionShortcut,
   isUnboundShortcut,
   resolveAllShortcuts,
   type ConfigurableShortcutId,
@@ -50,27 +52,16 @@ type ShortcutRecorderProps = {
   touchSized?: boolean;
 };
 
-export function ShortcutRecorder({
-  shortcutId,
-  label,
-  defaultShortcut,
-  current,
-  onChange,
-  onReset,
-  onClear,
-  isDirty = false,
-  conflictsWith,
-  touchSized = false,
-}: ShortcutRecorderProps) {
-  const statusId = useId();
+function useShortcutRecorder(shortcutId: string, onChange: ShortcutRecorderProps["onChange"]) {
+  const [invalid, setInvalid] = useState(false);
   const [recording, setRecording] = useState(false);
-  const isDefault = JSON.stringify(current) === JSON.stringify(defaultShortcut);
-  const isUnbound = isUnboundShortcut(current);
-  const defaultIsUnbound = isUnboundShortcut(defaultShortcut);
-
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (!recording) return;
+      if (e.target instanceof HTMLElement && e.target.dataset.shortcutFilter === "true") {
+        setRecording(false);
+        return;
+      }
       if (["Control", "Meta", "Alt", "Shift"].includes(e.key)) return;
       if (shortcutId.startsWith("integration:") && isFocusTraversalKey(e)) {
         setRecording(false);
@@ -93,6 +84,11 @@ export function ShortcutRecorder({
         delete newShortcut.modifiers;
       }
 
+      if (shortcutId === "PALETTE_TASK_ACTIONS" && !validActionShortcut(newShortcut)) {
+        setInvalid(true);
+        setRecording(false);
+        return;
+      }
       onChange(shortcutId, newShortcut);
       setRecording(false);
     },
@@ -112,6 +108,31 @@ export function ShortcutRecorder({
     return () => window.removeEventListener("blur", handleBlur);
   }, [recording]);
 
+  return { recording, setRecording, invalid, setInvalid };
+}
+
+export function ShortcutRecorder({
+  shortcutId,
+  label,
+  defaultShortcut,
+  current,
+  onChange,
+  onReset,
+  onClear,
+  isDirty = false,
+  conflictsWith,
+  touchSized = false,
+}: ShortcutRecorderProps) {
+  const statusId = useId();
+  const { t } = useTranslation();
+  const { recording, setRecording, invalid, setInvalid } = useShortcutRecorder(
+    shortcutId,
+    onChange,
+  );
+  const isDefault = JSON.stringify(current) === JSON.stringify(defaultShortcut);
+  const isUnbound = isUnboundShortcut(current);
+  const defaultIsUnbound = isUnboundShortcut(defaultShortcut);
+
   return (
     <div
       className={
@@ -120,7 +141,14 @@ export function ShortcutRecorder({
           : "flex items-center justify-between py-2"
       }
     >
-      <ShortcutRecorderLabel label={label} conflictsWith={conflictsWith} />
+      <div>
+        <ShortcutRecorderLabel label={label} conflictsWith={conflictsWith} />
+        {invalid && (
+          <p role="alert" className="text-xs text-destructive">
+            {t("settings:shortcutPaletteInvalid")}
+          </p>
+        )}
+      </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <button
           data-testid={`shortcut-recorder-${shortcutId}`}
@@ -128,7 +156,10 @@ export function ShortcutRecorder({
           aria-label={label}
           aria-describedby={statusId}
           data-settings-dirty={isDirty}
-          onClick={() => setRecording(!recording)}
+          onClick={() => {
+            setInvalid(false);
+            setRecording(!recording);
+          }}
           className={`${controlSizingClassName("standard", "min-w-0 px-3 rounded-md border text-sm")}
             ${
               recording
@@ -296,7 +327,14 @@ export function KeyboardShortcutsCard({
 }) {
   const { t } = useTranslation();
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
+  const [query, setQuery] = useState("");
   const integrations = integrationEntries ?? buildIntegrationShortcutEntries([], [], t);
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const matches = (label: string) => label.toLocaleLowerCase().includes(normalizedQuery);
+  const visibleIds = CONFIGURABLE_SHORTCUT_IDS.filter((id) =>
+    matches(t(CONFIGURABLE_SHORTCUTS[id].labelKey)),
+  );
+  const visibleIntegrations = integrations.filter((entry) => matches(entry.label));
   const shortcuts = resolveAllShortcuts(overrides);
   const baselineShortcuts = resolveAllShortcuts(baselineOverrides);
 
@@ -334,8 +372,12 @@ export function KeyboardShortcutsCard({
         <CardTitle className="text-base">{t("settings:keyboardShortcuts")}</CardTitle>
       </CardHeader>
       <CardContent>
+        <ShortcutFilter query={query} onQueryChange={setQuery} />
+        {normalizedQuery && visibleIds.length === 0 && visibleIntegrations.length === 0 && (
+          <p className="text-sm text-muted-foreground">{t("settings:noMatchingShortcuts")}</p>
+        )}
         <div className="divide-y divide-border">
-          {CONFIGURABLE_SHORTCUT_IDS.map((id) => (
+          {visibleIds.map((id) => (
             <ShortcutRecorder
               key={id}
               shortcutId={id}
@@ -350,20 +392,61 @@ export function KeyboardShortcutsCard({
             />
           ))}
         </div>
-        <IntegrationShortcutRows
-          entries={integrations}
-          overrides={overrides}
-          baselineOverrides={baselineOverrides}
-          conflictLabels={conflictLabels}
-          touchSized={isMobile || !isFinePointer}
-          onChange={handleChange}
-          onReset={handleReset}
-        />
+        {(!normalizedQuery || visibleIntegrations.length > 0) && (
+          <IntegrationShortcutRows
+            entries={visibleIntegrations}
+            overrides={overrides}
+            baselineOverrides={baselineOverrides}
+            conflictLabels={conflictLabels}
+            touchSized={isMobile || !isFinePointer}
+            onChange={handleChange}
+            onReset={handleReset}
+          />
+        )}
         <p className="text-xs text-muted-foreground mt-3">
           {t("settings:clickAShortcutToRecordA")}
         </p>
       </CardContent>
     </SettingsCard>
+  );
+}
+
+function ShortcutFilter({
+  query,
+  onQueryChange,
+}: {
+  query: string;
+  onQueryChange: (value: string) => void;
+}) {
+  const { t } = useTranslation();
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <div className="mb-3 flex min-w-0 items-center gap-2">
+      <Input
+        ref={inputRef}
+        data-shortcut-filter="true"
+        value={query}
+        onChange={(event) => onQueryChange(event.target.value)}
+        placeholder={t("common:searchEllipsis")}
+        aria-label={t("settings:searchShortcuts")}
+      />
+      {query && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={controlSizingClassName("icon", "shrink-0 cursor-pointer")}
+          onClick={() => {
+            onQueryChange("");
+            inputRef.current?.focus();
+          }}
+          aria-label={t("tasks:clearSearch")}
+          title={t("tasks:clearSearch")}
+        >
+          <IconX className="size-4" />
+        </Button>
+      )}
+    </div>
   );
 }
 

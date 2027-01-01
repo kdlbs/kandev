@@ -34,7 +34,7 @@ const POLL_INTERVAL_MS = 800;
  * Returns a single job by id, or undefined if not tracked.
  *
  * Polling fallback: while `jobId` is set and the locally observed job has not
- * reached a terminal state (succeeded/failed), this hook fetches
+ * reached a terminal state (succeeded/failed/cancelled), this hook fetches
  * `GET /api/v1/system/jobs/:id` every ~800ms and upserts the response into
  * the store. This is needed because the primary signal (the
  * `system.job.update` WS broadcast) can be dropped when the WS connection
@@ -48,7 +48,7 @@ export function useSystemJob(jobId: string | null | undefined): SystemJob | unde
 
   useEffect(() => {
     if (!jobId) return;
-    if (job?.state === "succeeded" || job?.state === "failed") return;
+    if (job?.state === "succeeded" || job?.state === "failed" || job?.state === "cancelled") return;
 
     let cancelled = false;
     const tick = async () => {

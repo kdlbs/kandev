@@ -82,6 +82,17 @@ func (j *Journal) ListSubmissions(ctx context.Context, sessionID string) ([]Subm
 // may acknowledge an interrupted unknown outcome in the same generation;
 // unproven terminal labels retain their state; live work requires a newer generation.
 func (j *Journal) RetireSubmission(ctx context.Context, id string, recoveryGeneration uint64) (Submission, error) {
+	return j.retireSubmission(ctx, id, recoveryGeneration, false)
+}
+
+// RetireStaleSubmission seals a same-generation submission whose dispatcher is
+// proven idle. The caller owns that proof; retirement never dispatches the
+// payload and records an interrupted unknown outcome.
+func (j *Journal) RetireStaleSubmission(ctx context.Context, id string, recoveryGeneration uint64) (Submission, error) {
+	return j.retireSubmission(ctx, id, recoveryGeneration, true)
+}
+
+func (j *Journal) retireSubmission(ctx context.Context, id string, recoveryGeneration uint64, allowStale bool) (Submission, error) {
 	j.mu.RLock()
 	defer j.mu.RUnlock()
 	db, err := j.dbLocked()
@@ -92,12 +103,12 @@ func (j *Journal) RetireSubmission(ctx context.Context, id string, recoveryGener
 	if err != nil {
 		return Submission{}, err
 	}
-	if !canRetireSubmissionAtGeneration(current, recoveryGeneration) {
+	if !canRetireSubmission(current, recoveryGeneration, allowStale) {
 		return Submission{}, ErrSubmissionGeneration
 	}
 	updatedAt := time.Now().UTC()
 	current.Retired = true
-	if current.State == SubmissionPrepared || current.State == SubmissionAccepted || current.State == SubmissionDispatching {
+	if isStaleNonTerminalSubmission(current.State) {
 		current.State = SubmissionInterruptedUnknown
 	}
 	current.UpdatedAt = updatedAt
@@ -112,7 +123,7 @@ func (j *Journal) RetireSubmission(ctx context.Context, id string, recoveryGener
 	var retired Submission
 	err = j.updateLocked(func(tx *bolt.Tx) error {
 		var updateErr error
-		retired, updateErr = retireSubmissionTx(ctx, tx, id, recoveryGeneration, updatedAt)
+		retired, updateErr = retireSubmissionTx(ctx, tx, id, recoveryGeneration, updatedAt, allowStale)
 		return updateErr
 	})
 	j.finishDiskCapacityReservation(diskReservation, err == nil)
@@ -123,12 +134,24 @@ func (j *Journal) RetireSubmission(ctx context.Context, id string, recoveryGener
 	return retired, err
 }
 
+func canRetireSubmission(submission Submission, recoveryGeneration uint64, allowStale bool) bool {
+	if canRetireSubmissionAtGeneration(submission, recoveryGeneration) {
+		return true
+	}
+	return allowStale && recoveryGeneration > 0 && recoveryGeneration == submission.HarnessGeneration &&
+		isStaleNonTerminalSubmission(submission.State)
+}
+
+func isStaleNonTerminalSubmission(state SubmissionState) bool {
+	return state == SubmissionPrepared || state == SubmissionAccepted || state == SubmissionDispatching
+}
+
 func canRetireSubmissionAtGeneration(submission Submission, recoveryGeneration uint64) bool {
 	return recoveryGeneration > 0 && (recoveryGeneration > submission.HarnessGeneration ||
 		(recoveryGeneration == submission.HarnessGeneration && HasUnprovenOutcome(submission)))
 }
 
-func retireSubmissionTx(ctx context.Context, tx *bolt.Tx, id string, recoveryGeneration uint64, updatedAt time.Time) (Submission, error) {
+func retireSubmissionTx(ctx context.Context, tx *bolt.Tx, id string, recoveryGeneration uint64, updatedAt time.Time, allowStale bool) (Submission, error) {
 	var current Submission
 	if err := ctx.Err(); err != nil {
 		return current, err
@@ -141,11 +164,11 @@ func retireSubmissionTx(ctx context.Context, tx *bolt.Tx, id string, recoveryGen
 	if err := json.Unmarshal(raw, &current); err != nil {
 		return current, ErrJournalCorrupt
 	}
-	if !canRetireSubmissionAtGeneration(current, recoveryGeneration) {
+	if !canRetireSubmission(current, recoveryGeneration, allowStale) {
 		return current, ErrSubmissionGeneration
 	}
 	current.Retired = true
-	if current.State == SubmissionPrepared || current.State == SubmissionAccepted || current.State == SubmissionDispatching {
+	if isStaleNonTerminalSubmission(current.State) {
 		current.State = SubmissionInterruptedUnknown
 	}
 	current.UpdatedAt = updatedAt
@@ -210,8 +233,9 @@ func (j *Journal) PutSubmission(ctx context.Context, submission Submission) (Sub
 	if submission.ID == "" || submission.Hash == "" {
 		return Submission{}, fmt.Errorf("submission id and hash are required")
 	}
-	if int64(len(submission.Payload)) > j.config.MaxEventBytes {
-		return Submission{}, fmt.Errorf("%w: %d bytes", ErrStreamFull, len(submission.Payload))
+	if int64(len(submission.Payload)) > j.config.MaxSubmissionBytes {
+		return Submission{}, NewStorageError(StorageReasonEventTooLarge, ErrStreamFull,
+			WithEventBytes(int64(len(submission.Payload))), withLimitBytes(j.config.MaxSubmissionBytes))
 	}
 	if submission.CreatedAt.IsZero() {
 		submission.CreatedAt = time.Now().UTC()
@@ -301,15 +325,17 @@ func putSubmissionTx(ctx context.Context, tx *bolt.Tx, submission Submission, jo
 			return Submission{}, false, err
 		}
 		if count >= MaxStreamSubmissions {
-			return Submission{}, false, ErrStreamFull
+			return Submission{}, false, NewStorageError(StorageReasonStreamLimitReached, ErrStreamFull,
+				WithLogicalMeasurements(int64(count), MaxStreamSubmissions))
 		}
 	}
 	encoded, err := json.Marshal(submission)
 	if err != nil {
 		return Submission{}, false, err
 	}
-	if exceedsLimit(journalBytes, int64(len(encoded)), logicalLimit(maxJournalBytes, reserveBytes)) {
-		return Submission{}, false, ErrJournalFull
+	if limit := logicalLimit(maxJournalBytes, reserveBytes); exceedsLimit(journalBytes, int64(len(encoded)), limit) {
+		return Submission{}, false, NewStorageError(StorageReasonJournalLimitReached, ErrJournalFull,
+			WithLogicalMeasurements(journalBytes, limit), WithEventBytes(int64(len(encoded))))
 	}
 	if err := bucket.Put([]byte(submission.ID), encoded); err != nil {
 		return Submission{}, false, err
@@ -402,7 +428,8 @@ func markSubmissionTerminalTx(ctx context.Context, tx *bolt.Tx, event Event, max
 		return err
 	}
 	if newBytes > oldBytes && exceedsLimit(journalBytes, newBytes-oldBytes, maxJournalBytes) {
-		return ErrJournalFull
+		return NewStorageError(StorageReasonJournalLimitReached, ErrJournalFull,
+			WithLogicalMeasurements(journalBytes, maxJournalBytes), WithEventBytes(newBytes-oldBytes))
 	}
 	if err := bucket.Put([]byte(event.SubmissionID), encoded); err != nil {
 		return err
@@ -568,7 +595,8 @@ func (j *Journal) transitionSubmissionTx(ctx context.Context, tx *bolt.Tx, id st
 	oldBytes := int64(len(raw))
 	newBytes := int64(len(encoded))
 	if newBytes > oldBytes && exceedsLimit(journalBytes, newBytes-oldBytes, j.config.MaxJournalBytes) {
-		return submission, ErrJournalFull
+		return submission, NewStorageError(StorageReasonJournalLimitReached, ErrJournalFull,
+			WithLogicalMeasurements(journalBytes, j.config.MaxJournalBytes), WithEventBytes(newBytes-oldBytes))
 	}
 	if err := bucket.Put([]byte(id), encoded); err != nil {
 		return submission, err

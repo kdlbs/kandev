@@ -123,6 +123,7 @@ func TestHandleAskParentQuestion_PersistsRoutesAndPauses(t *testing.T) {
 	status := orch.queue.GetStatus(context.Background(), parentSession.ID)
 	require.Len(t, status.Entries, 1)
 	require.Equal(t, questionID, status.Entries[0].Metadata[models.MetaKeyParentQuestionID])
+	require.Contains(t, status.Entries[0].Content, "AUTOPILOT CHILD QUESTION")
 	require.Contains(t, status.Entries[0].Content, questionID)
 	require.Contains(t, status.Entries[0].Content, "Which database should I use?")
 }

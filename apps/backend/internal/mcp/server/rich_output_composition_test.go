@@ -91,14 +91,14 @@ func TestRichOutputRejectsStaleAuthoringBeforeCSVRead(t *testing.T) {
 	assert.Empty(t, backend.lastAction)
 }
 
-func TestRichOutputDiscoveryExamples(t *testing.T) {
-	var schema struct {
-		Examples []map[string]interface{} `json:"examples"`
-	}
-	require.NoError(t, json.Unmarshal(richOutputCatalogSchema, &schema))
-	require.GreaterOrEqual(t, len(schema.Examples), 5)
+func TestRichOutputAuthoringExamples(t *testing.T) {
+	encoded, err := os.ReadFile("testdata/rich_output_catalog_v1.examples.json")
+	require.NoError(t, err)
+	var examples []map[string]interface{}
+	require.NoError(t, json.Unmarshal(encoded, &examples))
+	require.GreaterOrEqual(t, len(examples), 5)
 	components := map[string]bool{}
-	for _, example := range schema.Examples {
+	for _, example := range examples {
 		require.NoError(t, validateRichOutput(example))
 		data, err := json.Marshal(example)
 		require.NoError(t, err)

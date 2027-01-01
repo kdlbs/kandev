@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"os"
 	"testing"
 	"time"
 
@@ -11,23 +12,42 @@ import (
 
 	"github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kandev/kandev/internal/testutil"
 	usermodels "github.com/kandev/kandev/internal/user/models"
 	userstore "github.com/kandev/kandev/internal/user/store"
 )
 
 type serviceFixture struct {
 	svc       *Service
-	users     userstore.Repository
+	authDB    *sqlx.DB
+	users     userstore.AccountRepository
 	backfills *[]string
+	engine    string
 }
 
 func newServiceFixture(t *testing.T, authEnabled bool) *serviceFixture {
 	t.Helper()
-	conn, err := sqlx.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
+	engine := os.Getenv("KANDEV_SSO_TEST_ENGINE")
+	if engine == "" {
+		engine = "sqlite"
 	}
-	t.Cleanup(func() { _ = conn.Close() })
+	var conn *sqlx.DB
+	switch engine {
+	case "sqlite":
+		var err error
+		conn, err = sqlx.Open("sqlite3", ":memory:")
+		if err != nil {
+			t.Fatalf("open sqlite: %v", err)
+		}
+		conn.SetMaxOpenConns(1)
+		t.Cleanup(func() { _ = conn.Close() })
+	case "postgres":
+		conn = testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+		conn.SetMaxOpenConns(4)
+		conn.SetMaxIdleConns(4)
+	default:
+		t.Fatalf("unsupported SSO test engine %q", engine)
+	}
 	users, cleanup, err := userstore.Provide(conn, conn)
 	if err != nil {
 		t.Fatalf("user store: %v", err)
@@ -53,7 +73,7 @@ func newServiceFixture(t *testing.T, authEnabled bool) *serviceFixture {
 	if err != nil {
 		t.Fatalf("new service: %v", err)
 	}
-	return &serviceFixture{svc: svc, users: users, backfills: &claimed}
+	return &serviceFixture{svc: svc, authDB: conn, users: users, backfills: &claimed, engine: engine}
 }
 
 // enableAuth flips the features.auth flag on and recomputes the mode, the way
@@ -106,7 +126,7 @@ func TestEnableThenSetupPromotesDefaultUser(t *testing.T) {
 		t.Fatalf("mode after setup = %s, want enabled", f.svc.Mode())
 	}
 	// The minted session authenticates.
-	identity, ok := f.svc.ResolveSessionToken(ctx, token, "")
+	identity, ok, _ := f.svc.ResolveSessionToken(ctx, token, "")
 	if !ok || identity.UserID != userstore.DefaultUserID || !identity.IsAdmin() {
 		t.Fatalf("session identity = %+v ok=%v", identity, ok)
 	}
@@ -142,7 +162,7 @@ func TestLoginFlow(t *testing.T) {
 	if user.Email != "admin@x.dev" {
 		t.Fatalf("unexpected user: %+v", user)
 	}
-	identity, ok := f.svc.ResolveSessionToken(ctx, token, "")
+	identity, ok, _ := f.svc.ResolveSessionToken(ctx, token, "")
 	if !ok || !identity.IsAdmin() {
 		t.Fatalf("resolve: %+v ok=%v", identity, ok)
 	}
@@ -150,8 +170,8 @@ func TestLoginFlow(t *testing.T) {
 	if err := f.svc.Logout(ctx, identity.SessionID, identity.UserID); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := f.svc.ResolveSessionToken(ctx, token, ""); ok {
-		t.Fatal("session must be dead after logout")
+	if _, ok, err := f.svc.ResolveSessionToken(ctx, token, ""); ok || err != nil {
+		t.Fatalf("session must be invalid with nil error after logout: ok=%v err=%v", ok, err)
 	}
 }
 
@@ -182,16 +202,16 @@ func TestChangePasswordRevokesOtherSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	identityA, _ := f.svc.ResolveSessionToken(ctx, tokenA, "")
+	identityA, _, _ := f.svc.ResolveSessionToken(ctx, tokenA, "")
 
 	if err := f.svc.ChangePassword(ctx, identityA.UserID, identityA.SessionID, "adminpass123", "newpass12345"); err != nil {
 		t.Fatalf("change password: %v", err)
 	}
-	if _, ok := f.svc.ResolveSessionToken(ctx, tokenA, ""); !ok {
+	if _, ok, _ := f.svc.ResolveSessionToken(ctx, tokenA, ""); !ok {
 		t.Fatal("current session must survive password change")
 	}
-	if _, ok := f.svc.ResolveSessionToken(ctx, tokenB, ""); ok {
-		t.Fatal("other sessions must be revoked")
+	if _, ok, err := f.svc.ResolveSessionToken(ctx, tokenB, ""); ok || err != nil {
+		t.Fatalf("revoked session must be invalid with nil error: ok=%v err=%v", ok, err)
 	}
 	if _, _, err := f.svc.Login(ctx, "admin@x.dev", "newpass12345", "", ""); err != nil {
 		t.Fatalf("login with new password: %v", err)
@@ -218,7 +238,7 @@ func TestInviteFlow(t *testing.T) {
 	if user.Role != usermodels.RoleMember {
 		t.Fatalf("role = %s, want member", user.Role)
 	}
-	identity, ok := f.svc.ResolveSessionToken(ctx, sessionToken, "")
+	identity, ok, _ := f.svc.ResolveSessionToken(ctx, sessionToken, "")
 	if !ok || identity.IsAdmin() {
 		t.Fatalf("member identity: %+v ok=%v", identity, ok)
 	}
@@ -256,17 +276,17 @@ func TestAdminUserManagement(t *testing.T) {
 	if err != nil || record.ID == "" {
 		t.Fatalf("mint token: %v", err)
 	}
-	if _, ok := f.svc.ResolveBearer(ctx, pat); !ok {
+	if _, ok, _ := f.svc.ResolveBearer(ctx, pat); !ok {
 		t.Fatal("fresh PAT must authenticate")
 	}
 	if _, err := f.svc.AdminSetRoleStatus(ctx, member.ID, "", "disabled"); err != nil {
 		t.Fatalf("disable member: %v", err)
 	}
-	if _, ok := f.svc.ResolveSessionToken(ctx, memberToken, ""); ok {
-		t.Fatal("disabled member session must fail")
+	if _, ok, err := f.svc.ResolveSessionToken(ctx, memberToken, ""); ok || err != nil {
+		t.Fatalf("disabled member session must be invalid with nil error: ok=%v err=%v", ok, err)
 	}
-	if _, ok := f.svc.ResolveBearer(ctx, pat); ok {
-		t.Fatal("disabled member PAT must fail")
+	if _, ok, err := f.svc.ResolveBearer(ctx, pat); ok || err != nil {
+		t.Fatalf("disabled member PAT must be invalid with nil error: ok=%v err=%v", ok, err)
 	}
 	if _, _, err := f.svc.Login(ctx, "m@x.dev", "memberpass123", "", ""); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("disabled member login: %v", err)
@@ -275,8 +295,8 @@ func TestAdminUserManagement(t *testing.T) {
 
 func TestResolveBearerIgnoresNonPAT(t *testing.T) {
 	f := newServiceFixture(t, false)
-	if _, ok := f.svc.ResolveBearer(context.Background(), "eyJhbGciOiJIUzI1NiJ9.agent.jwt"); ok {
-		t.Fatal("non-PAT bearer must not resolve")
+	if _, ok, err := f.svc.ResolveBearer(context.Background(), "eyJhbGciOiJIUzI1NiJ9.agent.jwt"); ok || err != nil {
+		t.Fatalf("non-PAT bearer must be invalid with nil error: ok=%v err=%v", ok, err)
 	}
 }
 
@@ -334,7 +354,7 @@ func TestResolveSessionTokenRefreshesChangedIP(t *testing.T) {
 
 	t.Run("different IP refreshes stored IP", func(t *testing.T) {
 		token, hash, _, _ := seedAgedSession("1.1.1.1")
-		if _, ok := f.svc.ResolveSessionToken(ctx, token, "2.2.2.2"); !ok {
+		if _, ok, _ := f.svc.ResolveSessionToken(ctx, token, "2.2.2.2"); !ok {
 			t.Fatal("resolve failed")
 		}
 		if got := sessionByHash(hash).IP; got != "2.2.2.2" {
@@ -344,7 +364,7 @@ func TestResolveSessionTokenRefreshesChangedIP(t *testing.T) {
 
 	t.Run("non-empty request IP backfills empty stored IP", func(t *testing.T) {
 		token, hash, _, _ := seedAgedSession("")
-		if _, ok := f.svc.ResolveSessionToken(ctx, token, "2.2.2.2"); !ok {
+		if _, ok, _ := f.svc.ResolveSessionToken(ctx, token, "2.2.2.2"); !ok {
 			t.Fatal("resolve failed")
 		}
 		if got := sessionByHash(hash).IP; got != "2.2.2.2" {
@@ -354,7 +374,7 @@ func TestResolveSessionTokenRefreshesChangedIP(t *testing.T) {
 
 	t.Run("same IP keeps stored IP and still touches", func(t *testing.T) {
 		token, hash, seededLastSeen, seededExpires := seedAgedSession("1.1.1.1")
-		if _, ok := f.svc.ResolveSessionToken(ctx, token, "1.1.1.1"); !ok {
+		if _, ok, _ := f.svc.ResolveSessionToken(ctx, token, "1.1.1.1"); !ok {
 			t.Fatal("resolve failed")
 		}
 		got := sessionByHash(hash)
@@ -379,7 +399,7 @@ func TestResolveSessionTokenRefreshesChangedIP(t *testing.T) {
 
 	t.Run("empty request IP keeps stored IP and still touches", func(t *testing.T) {
 		token, hash, seededLastSeen, seededExpires := seedAgedSession("1.1.1.1")
-		if _, ok := f.svc.ResolveSessionToken(ctx, token, ""); !ok {
+		if _, ok, _ := f.svc.ResolveSessionToken(ctx, token, ""); !ok {
 			t.Fatal("resolve failed")
 		}
 		got := sessionByHash(hash)
@@ -419,7 +439,7 @@ func TestResolveSessionTokenRefreshesChangedIP(t *testing.T) {
 		if err := f.svc.store.CreateSession(ctx, session); err != nil {
 			t.Fatal(err)
 		}
-		if _, ok := f.svc.ResolveSessionToken(ctx, token, "2.2.2.2"); !ok {
+		if _, ok, _ := f.svc.ResolveSessionToken(ctx, token, "2.2.2.2"); !ok {
 			t.Fatal("resolve must succeed for future-seed session")
 		}
 		got := sessionByHash(hash)
@@ -434,7 +454,7 @@ func TestResolveSessionTokenRefreshesChangedIP(t *testing.T) {
 		if err := f.svc.store.TouchSession(ctx, session.ID, now.Add(-2*time.Hour), future, ""); err != nil {
 			t.Fatal(err)
 		}
-		if _, ok := f.svc.ResolveSessionToken(ctx, token, "2.2.2.2"); !ok {
+		if _, ok, _ := f.svc.ResolveSessionToken(ctx, token, "2.2.2.2"); !ok {
 			t.Fatal("resolve after aging failed")
 		}
 		if got := sessionByHash(hash).IP; got != "2.2.2.2" {

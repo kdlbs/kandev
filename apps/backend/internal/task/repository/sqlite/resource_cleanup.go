@@ -54,6 +54,17 @@ func (r *Repository) createTaskResourceCleanupJob(
 	if claim, err := managed.DeletionEnvelope(job.ResourceSnapshot); err != nil || claim != nil {
 		return false, managed.ErrUnavailable
 	}
+	if expectedArchivedAt != nil {
+		// Persisted reclaim operations need no admission or mutation. New intents
+		// still pass every authority and generation check in the writer transaction.
+		var persisted bool
+		err := r.ro.QueryRowContext(ctx, r.ro.Rebind(`
+			SELECT EXISTS (SELECT 1 FROM task_resource_cleanup_jobs WHERE operation_id = ?)
+		`), job.OperationID).Scan(&persisted)
+		if err != nil || persisted {
+			return false, err
+		}
+	}
 	if job.ID == "" {
 		job.ID = uuid.NewString()
 	}
@@ -340,14 +351,21 @@ func (r *Repository) ListArchivedActiveWorktreeReclaimCandidates(
 }
 
 func (r *Repository) MarkTaskResourceCleanupJobRunning(ctx context.Context, id string) (bool, error) {
-	now := time.Now().UTC()
+	return r.MarkTaskResourceCleanupJobRunningAt(ctx, id, time.Now().UTC())
+}
+
+func (r *Repository) MarkTaskResourceCleanupJobRunningAt(ctx context.Context, id string, now time.Time) (bool, error) {
+	now = now.UTC()
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
 		UPDATE task_resource_cleanup_jobs
 		SET state = ?, attempts = attempts + 1, next_attempt_at = NULL, updated_at = ?
-		WHERE id = ? AND state IN (?, ?, ?)
+		WHERE id = ? AND (
+			state = ? OR
+			(state IN (?, ?) AND (next_attempt_at IS NULL OR next_attempt_at <= ?))
+		)
 	`), models.TaskResourceCleanupStateRunning, now, id,
 		models.TaskResourceCleanupStatePending, models.TaskResourceCleanupStateRetryWait,
-		models.TaskResourceCleanupStateWaitingForClean)
+		models.TaskResourceCleanupStateWaitingForClean, now)
 	if err != nil {
 		return false, err
 	}

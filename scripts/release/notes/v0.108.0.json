@@ -1,0 +1,90 @@
+[
+  {
+    "sha": "db1f69dc0648366a906ca8537aa266ba19daee57",
+    "number": "5873",
+    "entry": {
+      "schemaVersion": 2,
+      "summary": "Switch between tasks with less delay."
+    }
+  },
+  {
+    "sha": "099b1b60571083e00b4d5b868cf7677415c4e446",
+    "number": "5867",
+    "entry": {
+      "schemaVersion": 2,
+      "summary": "A failed Local Docker launch now preserves your existing work for the next attempt."
+    }
+  },
+  {
+    "sha": "1a00f28b01dd8c58bcce8a9a5284e6e81d85252a",
+    "number": "4841",
+    "entry": {
+      "schemaVersion": 2,
+      "summary": "Use your saved task views on your phone to pick up the same filtered list you use on desktop."
+    }
+  },
+  {
+    "sha": "9e6a848cfb49a024f8104210f4c1bf8c6c881fd7",
+    "number": "5830",
+    "entry": {
+      "schemaVersion": 2,
+      "summary": "Manage workspace maintainers from workspace settings."
+    }
+  },
+  {
+    "sha": "6db4cf5d2a8c1990fc24f547968541765ad866e7",
+    "number": "5863",
+    "entry": {
+      "schemaVersion": 2,
+      "summary": "Find saved prompts near the top of the suggestions when you type @ in chat."
+    }
+  },
+  {
+    "sha": "820d50abf357b2e07e6744c6efb7333328e2892c",
+    "number": "5836",
+    "entry": {
+      "schemaVersion": 2,
+      "summary": "Find a file by name in the Changes panel without scrolling through a long diff."
+    }
+  },
+  {
+    "sha": "a345629defd80d11e0cb78a3fbadf12ba8fab22d",
+    "number": "5650",
+    "entry": {
+      "schemaVersion": 2,
+      "summary": "Enable mid-turn failover on a dynamic agent profile so another provider can take over when a request fails."
+    }
+  },
+  {
+    "sha": "ccf530134af5d1ebc57995e51f1c20bb87905282",
+    "number": "5832",
+    "entry": {
+      "schemaVersion": 2,
+      "summary": "Opening a task now takes you to its newest live session."
+    }
+  },
+  {
+    "sha": "b004e9aa514689ad9a4fb58b4c2c91b9885f2369",
+    "number": "5841",
+    "entry": {
+      "schemaVersion": 2,
+      "summary": "See how many tasks are running in each workspace without switching between workspaces."
+    }
+  },
+  {
+    "sha": "888a658ce613cc4fa745f5758465bf05a2883033",
+    "number": "5837",
+    "entry": {
+      "schemaVersion": 2,
+      "summary": "Choose French as your Kandev interface language."
+    }
+  },
+  {
+    "sha": "77fbf2db049197c1866c35f65dcdef2d930defce",
+    "number": "5818",
+    "entry": {
+      "schemaVersion": 2,
+      "summary": "See failed checks alongside checks that are still running on a pull request."
+    }
+  }
+]

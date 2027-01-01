@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 )
 
 // WorktreeRecoveryError reports an existing checkout that must be preserved
@@ -155,6 +157,8 @@ var (
 	// failure — the launch's environment persistence records the worktree.
 	ErrEnvironmentNotResolved = errors.New("session has no task environment")
 
+	errWorktreePreparationRetained = errors.New("worktree preparation no longer owns its environment")
+
 	// ErrTaskCleanupInProgress is returned by the store when the owning
 	// task has an active lifecycle cleanup barrier. The caller compensates
 	// the just-created physical worktree instead of admitting it after
@@ -177,6 +181,14 @@ var (
 	// delete the other task's live checkout.
 	ErrWorktreePathOwnedByAnotherTask = errors.New("worktree path is owned by another task")
 )
+
+func permanentReuseRefusal(reason string, cause error) error {
+	marked := taskmodels.PermanentWorkspaceReuseError(reason)
+	if cause == nil {
+		return fmt.Errorf("%w: %w", ErrReuseWorktreeUnavailable, marked)
+	}
+	return fmt.Errorf("%w: %w: %w", ErrReuseWorktreeUnavailable, marked, cause)
+}
 
 // BranchUnrecoverableError identifies the branch that could not be restored.
 // It wraps ErrBranchUnrecoverable so callers can preserve the existing

@@ -153,6 +153,11 @@
   "mergeRequestApproved": "合併請求已批准",
   "mergeRequestLabels": "合併請求標籤",
   "mergeRequestMerged": "合併請求已合併",
+  "actionMarkReady": "標記為就緒",
+  "mergeRequestMarkedReady": "合併請求已標記為就緒",
+  "markAsReady": "標記為就緒",
+  "draftMergeHint": "此合併請求是草稿。請先將其標記為就緒。",
+  "checkingMergeStatus": "正在檢查合併狀態",
   "mergeRequestReviewWatches": "合併請求審閱監控",
   "mergeRequestUnlinked": "合併請求已取消關聯",
   "mergeRequestUrl": "合併請求 URL",
@@ -380,5 +385,6 @@
   "presetAssigned": "指派給我",
   "presetAuthored": "我建立的",
   "presetCreated": "我建立的",
-  "presetReviewRequested": "請求我審查"
+  "presetReviewRequested": "請求我審查",
+  "replacementTokenRequiredForHost": "請輸入新 GitLab 主機的個人存取權杖。"
 }

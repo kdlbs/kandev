@@ -1,4 +1,5 @@
 "use client";
+import { createContext, useContext } from "react";
 import { workflowMoveShortcutLabel } from "./task/use-workflow-move-submit";
 
 import { ConversationExcerpt } from "./command-panel-conversation";
@@ -65,14 +66,16 @@ function CommandItemRow({
   cmd: CommandItemType;
   onSelect: (cmd: CommandItemType) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <CommandItem
+      data-checked={cmd.checked}
       key={cmd.id}
       value={cmd.id}
       keywords={getCommandSearchTerms(cmd)}
       disabled={cmd.disabled}
       className={cn(
-        "cursor-pointer [@media(pointer:coarse)]:min-h-12",
+        "cursor-pointer max-md:min-h-11 [@media(pointer:coarse)]:min-h-12",
         cmd.destructive && "text-destructive",
       )}
       onSelect={() => {
@@ -90,6 +93,7 @@ function CommandItemRow({
       )}
       <span className="min-w-0 flex-1">
         <span className="block truncate">{cmd.label}</span>
+        {cmd.checked && <span className="sr-only">{t("common:commandSelected")}</span>}
         {cmd.context && (
           <span className="block truncate text-[0.625rem] leading-4 text-muted-foreground">
             {cmd.context}
@@ -116,6 +120,8 @@ type TaskResultItemProps = {
   onSelect: (task: Task) => void;
 };
 
+export const PaletteTaskContext = createContext<((task: Task) => void) | undefined>(undefined);
+
 function TaskResultItem({
   task,
   stepMap,
@@ -124,6 +130,7 @@ function TaskResultItem({
   lastStepIdByWorkflowId,
   onSelect,
 }: TaskResultItemProps) {
+  const showActions = useContext(PaletteTaskContext);
   const { t } = useTranslation();
   const locale = useDateLocale();
   const isArchived = task.archived_at != null;
@@ -151,6 +158,12 @@ function TaskResultItem({
       className="max-sm:min-h-11 data-[conversation=true]:flex-col data-[conversation=true]:items-start data-[conversation=true]:gap-1 data-[conversation=true]:[&>svg:last-child]:hidden"
       data-conversation={Boolean(task.conversation_match)}
       value={getTaskResultValue(task)}
+      onContextMenu={(event) => {
+        if (!showActions) return;
+        event.preventDefault();
+        event.stopPropagation();
+        showActions(task);
+      }}
       onSelect={() => onSelect(task)}
       forceMount
     >

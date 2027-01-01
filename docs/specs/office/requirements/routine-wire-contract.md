@@ -10,28 +10,8 @@ owners:
 
 ## Overview
 
-The Office routine HTTP contract is snake_case in both directions:
-`CreateRoutineRequest`, `UpdateRoutineRequest` and `CreateTriggerRequest`
-(`apps/backend/internal/office/routines/dto.go`) bind keys like `task_template`
-and `cron_expression`, and `models.Routine`, `models.RoutineTrigger` and
-`models.RoutineRun` serialize the same keys. The web client sends and reads
-camelCase. Go's `encoding/json` matches case-insensitively but does not fold
-underscores, so every multi-word key crosses the boundary and is discarded.
-
-This is measured, not inferred: binding the real DTOs through `gin`
-`ShouldBindJSON`, a camelCase routine body binds `name` alone, a camelCase
-`cronExpression` is rejected as a 400, and a `task_template` sent as a JSON
-object fails to bind.
-
-Both consequences are live. On write, a routine's assignee, policies, catch-up
-max and task template are silently dropped, so the UI reports success and
-persists defaults. On the trigger path nothing is silent: a cron schedule cannot
-be armed at all, removing the product's only path to an unattended routine. On read, only `routine-row.tsx` has snake_case fallbacks
-and only for two fields, so the detail form, the expanded row, the Schedule
-card and the Runs list render blanks.
-
-The create request adds optional nested `trigger` with snake_case keys. Other
-contract fields, storage and scheduler behavior stay unchanged.
+Users need saved routines to reflect the schedule, policy and task template
+they entered. Unsupported changes must leave the last confirmed schedule visible.
 
 ## Terminology
 
@@ -174,6 +154,9 @@ so that the routine runs without me firing it by hand.
   sends one it shall send that trimmed string, so whitespace alone is empty at
   every gate and never reaches the server. The three live gates disagree today
   (system design, [Control flow](../system-design/routine-wire-contract.md#control-flow)).
+
+- **AC-OFFICE-ROUTINE-WIRE-002.15:** An unsupported trigger switch or a blank replacement for an existing schedule must not report success. Show which schedule remains active and how to pause it. Preserve unsaved input. A routine without a schedule may still save unrelated changes.
+- **AC-OFFICE-ROUTINE-WIRE-002.16:** Clearly distinguish a paused routine from an invalid schedule. Identify each field, action and switch by accessible name. Phone users can read the routine name and next firing time without horizontal scrolling.
 
 ### REQ-OFFICE-ROUTINE-WIRE-003: Routine and trigger reads render persisted values
 

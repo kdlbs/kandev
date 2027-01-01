@@ -83,7 +83,8 @@ func (h *DevHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, i18n.T(i18n.FromRequest(r), "webapp.devServerUnavailable"), http.StatusBadGateway)
 		return
 	}
-	payload := h.payloadFor(r, route)
+	options := BootPayloadOptions{TaskSummary: HTMLSupportsTaskSummary(indexHTML)}
+	payload := h.payloadFor(r, route, options)
 	html, err := RenderShellHTML(indexHTML, payload)
 	if err != nil {
 		http.Error(w, i18n.T(i18n.FromRequest(r), "webapp.shellUnavailable"), http.StatusServiceUnavailable)
@@ -91,7 +92,7 @@ func (h *DevHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Cache-Control", "no-store, no-transform")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(html)
 }

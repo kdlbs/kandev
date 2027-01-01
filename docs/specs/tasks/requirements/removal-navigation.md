@@ -2,7 +2,7 @@
 status: active
 system: tasks
 created: 2026-09-10
-updated: 2026-09-30
+updated: 2026-12-15
 owners:
   - kandev
 ---
@@ -54,6 +54,12 @@ removal, replacement eligibility, and recovery depend on the task lifecycle.
   acceptance; the destination shall use the existing full task or overview
   surface. Focus shall move to the destination or its loading status, without
   returning to a removed control.
+- **AC-TASKS-REMOVAL-NAVIGATION-001.6:** An automatic replacement shall exclude
+  every task under a pending removal in the current workspace. This includes
+  independently accepted actions. If a candidate enters another removal during
+  validation or session loading, the system shall select the next eligible
+  candidate or the overview. A later user navigation shall cancel automatic
+  selection.
 
 ### REQ-TASKS-REMOVAL-NAVIGATION-002: Recovery and concurrent navigation
 
@@ -73,12 +79,19 @@ removal, replacement eligibility, and recovery depend on the task lifecycle.
   removal shall not issue duplicate mutations. Bulk partial failure shall retain
   failed tasks for retry and shall not restore successfully removed tasks.
 - **AC-TASKS-REMOVAL-NAVIGATION-002.4:** Pending removal shall not claim archive
-  or deletion success. Success shall produce one concise notification per
-  operation or bulk batch. Uncertain failures shall not recreate a deleted task,
+  or deletion success. Single and bulk archive and delete operations shall
+  produce no generic success toast or corresponding toast announcement.
+  Errors, retained files and pending cleanup shall retain their existing
+  feedback. Uncertain failures shall not recreate a deleted task,
   unarchive a task, or start a session to restore the view.
 - **AC-TASKS-REMOVAL-NAVIGATION-002.5:** The outgoing task shall not create or
   restart a session because removal empties its session list. After confirmed
   failure, ordinary task behavior shall resume only for an available task.
+- **AC-TASKS-REMOVAL-NAVIGATION-002.6:** Independent archive actions shall retain
+  separate pending states on desktop and phone. Completion or failure of one
+  action shall not clear another target's busy controls or duplicate protection.
+  Unrelated task actions, navigation, and list scrolling shall remain usable
+  before the archive requests complete.
 
 ### REQ-TASKS-REMOVAL-NAVIGATION-003: Immediate archive visibility
 
@@ -104,24 +117,21 @@ active task navigation after the archive operation completes.
   show confirmed archived tasks according to their filters; pending archive
   intent shall not manufacture a confirmed archived task.
 
-### REQ-TASKS-REMOVAL-NAVIGATION-004: Archive progress feedback
+### REQ-TASKS-REMOVAL-NAVIGATION-004: Quiet task archive
 
-**Intent:** Give users persistent, truthful feedback when a user-initiated
-archive request takes time to finish.
+**Intent:** Let task state convey routine progress and completion. Interrupt
+the user only when an archive needs attention.
 
 #### Acceptance criteria
 
-- **AC-TASKS-REMOVAL-NAVIGATION-004.1:** When a user accepts an archive action
-  from any desktop or phone task surface, the system shall show one localized
-  loading toast for that operation or bulk batch in the existing bottom-right
-  toast stack. The English source copy shall read `Archiving in progress`, the
-  toast shall include a loading indicator, and the existing polite live region
-  shall announce it.
-- **AC-TASKS-REMOVAL-NAVIGATION-004.2:** The archive progress toast shall not
-  auto-dismiss while any archive request in its operation or batch remains
-  pending. After every request settles, the progress toast shall disappear and
-  the existing success or failure feedback shall remain the only terminal
-  notification.
+- **AC-TASKS-REMOVAL-NAVIGATION-004.1:** While a single, concurrent or bulk
+  archive is pending on desktop or phone, no archive progress toast or
+  corresponding toast announcement shall appear. Existing pending rows
+  shall retain their busy state and disabled controls.
+- **AC-TASKS-REMOVAL-NAVIGATION-004.2:** Successful archives shall update
+  the affected views without a success toast or toast announcement. Failed
+  or partially failed operations shall retain actionable error feedback
+  without an accompanying success toast.
 - **AC-TASKS-REMOVAL-NAVIGATION-004.3:** Cancelling or dismissing archive
   confirmation shall show no progress toast and issue no request. Programmatic,
   API, CLI, MCP, and agent-driven archive operations shall remain unchanged.
@@ -157,7 +167,7 @@ Existing archive confirmation preferences and cascade choices remain governed
 by [archive confirmation](archive-confirmation.md). Backend deletion admission,
 cleanup, and discard consent remain governed by [runtime cleanup](runtime-cleanup.md).
 This adds local user-action presentation guarantees; it does not change task APIs,
-permissions, session-only deletion, Quick Chat expiration/close, or server cleanup.
+permissions, session-only deletion, Quick Chat manual lifetime and tab close, or server cleanup.
 Remote/API/MCP removal retains existing lifecycle reconciliation and redirects.
 Cold unavailable task routes retain [their current contract](missing-task-route-recovery.md).
 Undo, new settings, and a new mobile navigation composition are excluded.
@@ -174,3 +184,5 @@ Undo, new settings, and a new mobile navigation composition are excluded.
 - [Archive progress feedback](../../../plans/archive-progress-feedback/plan.md)
 
 - [Sidebar delete loading](../../../plans/sidebar-delete-loading/plan.md)
+- [Rapid sidebar archive](../../../plans/rapid-sidebar-archive/plan.md)
+- [Quiet task archive](../../../plans/quiet-task-archive/plan.md)

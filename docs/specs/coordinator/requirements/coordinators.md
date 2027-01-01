@@ -19,7 +19,11 @@ context text. Each coordinator reads the whole workspace in phase 1. This
 system owns coordinator identity because the coordinator's conversation,
 proposals and attention count are keyed by it.
 
-Everything in this document exists only while `features.coordinator` is on.
+Everything in this document exists only while the installation coordinator level
+is Proposals or higher (`features.coordinator` is on). The level is chosen once
+for the installation and encoded in the four compatibility flags; phases below
+take effect only when their cumulative prefix is present. Mixed legacy bits use
+their consecutive-true prefix.
 
 ## Terminology
 
@@ -49,9 +53,12 @@ chrome, not product; the data is seeded fiction.
 
 #### Acceptance criteria
 
-- **AC-COORDINATOR-COORDINATORS-001.1:** The runtime flag `features.coordinator`
-  shall default to `"false"` in the `prod` and `dev` profiles and to `"true"` in
-  the `e2e` profile, and shall be restart-required.
+- **AC-COORDINATOR-COORDINATORS-001.1:** The installation coordinator level
+  shall default to Disabled in `prod` and `dev` and Autonomy in `e2e`, exposed
+  as one selector whose four compatibility bits (`features.coordinator`,
+  `features.coordinatorPhase2`, `features.coordinatorPhase3`,
+  `features.coordinatorPhase31`) remain restart-required and are resolved
+  cumulatively by their consecutive-true prefix.
 - **AC-COORDINATOR-COORDINATORS-001.2:** When the flag is off, every
   `/api/v1/workspaces/:id/coordinators*` and `/api/v1/workspaces/:id/coordinator-stalls`
   route shall return 404, and no coordinator settings tab, sidebar entry, route
@@ -235,11 +242,11 @@ install.
 
 #### Acceptance criteria
 
-- **AC-COORDINATOR-COORDINATORS-007.1:** The runtime flag
-  `features.coordinatorPhase2` (`KANDEV_FEATURES_COORDINATOR_PHASE2`) shall
-  default to `"false"` in the `prod` and `dev` profiles and to `"true"` in the
-  `e2e` profile, shall be restart-required, and shall take effect only while
-  `features.coordinator` is also on.
+- **AC-COORDINATOR-COORDINATORS-007.1:** The phase-2 surface shall be
+  effective at the installation coordinator level Control or higher; the
+  compatibility flag `features.coordinatorPhase2`
+  (`KANDEV_FEATURES_COORDINATOR_PHASE2`) remains restart-required, and mixed
+  bits without the coordinator prerequisite resolve to Disabled.
 - **AC-COORDINATOR-COORDINATORS-007.2:** While the phase-2 flag is off, the
   coordinator shall behave exactly as phase 1 specifies: the phase-2 routes
   shall return 404, no phase-2 section, launcher, card kind, action or note

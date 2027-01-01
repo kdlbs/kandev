@@ -30,6 +30,7 @@
   "renamed": "组织已重命名。",
   "resume": "恢复",
   "resumed": "组织已恢复。",
+  "selfActionReason": "您不能暂停或删除自己的组织。",
   "statusActive": "活动",
   "statusSuspended": "已暂停",
   "suspend": "暂停",

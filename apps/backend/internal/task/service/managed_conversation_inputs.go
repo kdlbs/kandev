@@ -13,7 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/task/models"
 	taskrepo "github.com/kandev/kandev/internal/task/repository"
-	"github.com/kandev/kandev/pkg/pluginsdk"
+	"github.com/kdlbs/kandev/pluginsdk"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -89,7 +89,7 @@ func (s *AgentConversationService) EnqueueManagedInput(
 
 	unlock := s.lockEnsureKey(managedConversationIdentity(installationID, input.WorkspaceID, input.InstanceKey))
 	target, err := s.resolveManagedInputTarget(ctx, deps, installationID, input.WorkspaceID,
-		input.InstanceKey, input.ExpectedConversationRevision, input.ApprovalRevision, input.ManifestDigest)
+		input.InstanceKey, input.ExpectedConversationRevision, input.ApprovalRevision, input.ManifestDigest, true)
 	if err != nil {
 		unlock()
 		return pluginsdk.ManagedAgentInputReceipt{}, false, err
@@ -142,7 +142,7 @@ func (s *AgentConversationService) GetManagedInput(
 		return pluginsdk.ManagedAgentInputReceipt{}, status.Error(codes.Unavailable, "managed input storage is unavailable")
 	}
 	target, err := s.resolveManagedInputTarget(ctx, deps, installationID, query.WorkspaceID,
-		query.InstanceKey, 0, query.ApprovalRevision, query.ManifestDigest)
+		query.InstanceKey, 0, query.ApprovalRevision, query.ManifestDigest, false)
 	if err != nil {
 		return pluginsdk.ManagedAgentInputReceipt{}, err
 	}
@@ -173,7 +173,7 @@ func (s *AgentConversationService) ListManagedInputs(
 		return pluginsdk.ManagedAgentInputPage{}, status.Error(codes.Unavailable, "managed input storage is unavailable")
 	}
 	target, err := s.resolveManagedInputTarget(ctx, deps, installationID, query.WorkspaceID,
-		query.InstanceKey, 0, query.ApprovalRevision, query.ManifestDigest)
+		query.InstanceKey, 0, query.ApprovalRevision, query.ManifestDigest, false)
 	if err != nil {
 		return pluginsdk.ManagedAgentInputPage{}, err
 	}
@@ -228,7 +228,7 @@ func (s *AgentConversationService) CancelManagedInput(
 	}
 	unlock := s.lockEnsureKey(managedConversationIdentity(installationID, input.WorkspaceID, input.InstanceKey))
 	target, err := s.resolveManagedInputTarget(ctx, deps, installationID, input.WorkspaceID,
-		input.InstanceKey, input.ExpectedConversationRevision, input.ApprovalRevision, input.ManifestDigest)
+		input.InstanceKey, input.ExpectedConversationRevision, input.ApprovalRevision, input.ManifestDigest, false)
 	if err != nil {
 		unlock()
 		return pluginsdk.ManagedAgentInputReceipt{}, false, err
@@ -331,7 +331,7 @@ func (s *AgentConversationService) DispatchManagedInput(
 	unlock := s.lockEnsureKey(managedConversationIdentity(installationID, input.WorkspaceID, input.InstanceKey))
 	defer unlock()
 	target, err := s.resolveManagedInputTarget(ctx, deps, installationID, input.WorkspaceID,
-		input.InstanceKey, input.ExpectedConversationRevision, input.ApprovalRevision, input.ManifestDigest)
+		input.InstanceKey, input.ExpectedConversationRevision, input.ApprovalRevision, input.ManifestDigest, true)
 	if err != nil {
 		return "", pluginsdk.ManagedAgentConversationDescriptor{}, err
 	}
@@ -497,6 +497,7 @@ func (s *AgentConversationService) resolveManagedInputTarget(
 	installationID, workspaceID, instanceKey string,
 	expectedRevision, approvalRevision uint64,
 	manifestDigest string,
+	requireAgentSupport bool,
 ) (managedInputTarget, error) {
 	task, err := s.findRetainedManagedConversation(ctx, installationID, workspaceID, instanceKey)
 	if err != nil {
@@ -514,6 +515,11 @@ func (s *AgentConversationService) resolveManagedInputTarget(
 	if approvalRevision == 0 || managedConversationUint(task.Metadata[metaKeyManagedApprovalRevision]) != approvalRevision ||
 		models.StringFromAny(task.Metadata[metaKeyManagedManifestDigest]) != manifestDigest {
 		return managedInputTarget{}, status.Error(codes.PermissionDenied, "managed conversation approval does not match")
+	}
+	if requireAgentSupport {
+		if err := s.requireManagedAgentSupport(ctx, models.StringFromAny(task.Metadata[models.MetaKeyAgentProfileID])); err != nil {
+			return managedInputTarget{}, err
+		}
 	}
 	session, err := s.sess.GetPrimarySessionByTaskID(ctx, task.ID)
 	if errors.Is(err, taskrepo.ErrNoPrimarySession) || (err == nil && session == nil) {

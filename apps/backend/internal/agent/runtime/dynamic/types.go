@@ -5,6 +5,7 @@ package dynamic
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -41,17 +42,36 @@ var (
 )
 
 type Candidate struct {
-	ID         string
-	Enabled    bool
-	BindingKey string
-	Rules      map[string]Action
-	Policies   routingpolicy.Document
+	KeywordContextEnabled bool
+	KeywordAccountID      string
+	ModelID               string
+	ID                    string
+	Enabled               bool
+	BindingKey            string
+	Rules                 map[string]Action
+	Policies              routingpolicy.Document
+	SelectionJSON         json.RawMessage
+	Usage                 CandidateUsage `json:"-"`
 }
 
 type Profile struct {
-	ID         string
-	Version    int64
-	Candidates []Candidate
+	ID string
+	// HistoryProfileID scopes round-robin selection ordinals to the canonical
+	// dynamic profile that owns the candidate set (e.g. when an Office agent
+	// binds a dynamic ExecutionAgentProfileID). Empty falls back to ID.
+	HistoryProfileID string
+	Version          int64
+	Candidates       []Candidate
+	// LegacyFlat keeps the pre-tier traversal for profiles without active tier
+	// metadata. Ordered tiers are the default once dynamic routing is on.
+	LegacyFlat bool
+}
+
+func (p Profile) historyProfileID() string {
+	if p.HistoryProfileID != "" {
+		return p.HistoryProfileID
+	}
+	return p.ID
 }
 
 type RouteState struct {
@@ -80,6 +100,10 @@ type PolicyState struct {
 	Deadline         *time.Time                `json:"deadline,omitempty"`
 	PendingOutcome   routingpolicy.Outcome     `json:"pending_outcome"`
 	Unclassified     *UnclassifiedStreak       `json:"unclassified_streak,omitempty"`
+	SelectionChain   *SelectionChain           `json:"selection_chain,omitempty"`
+	// FailedRouteRetry is the opt-in automatic retry chain; see
+	// failed_route_retry.go. It is carried to every new route generation.
+	FailedRouteRetry *FailedRouteRetryChain `json:"failed_route_retry,omitempty"`
 }
 
 // UnclassifiedStreak is the bounded durable identity for one sequence of
@@ -110,6 +134,7 @@ func (s *UnclassifiedStreak) valid() bool {
 type RouteDecision struct {
 	SessionID          string
 	LogicalProfileID   string
+	HistoryProfileID   string
 	ExecutionProfileID string
 	Generation         int64
 	ProfileVersion     int64
@@ -126,11 +151,19 @@ type RouteDecision struct {
 type RouteAttempt struct {
 	SessionID          string
 	LogicalProfileID   string
+	HistoryProfileID   string
 	ExecutionProfileID string
 	Generation         int64
 	ProfileVersion     int64
 	Reason             string
 	CreatedAt          time.Time
+	SelectionOrdinal   *int64
+}
+
+// RouteSelectionHistoryReader returns committed positive ordinals by concrete
+// candidate. Legacy attempts without a causal ordinal do not initialize RR.
+type RouteSelectionHistoryReader interface {
+	LastRouteSelectionOrdinals(context.Context, string) (map[string]int64, error)
 }
 
 // UnclassifiedFailureOrigin names one trusted producer boundary that can
@@ -171,6 +204,9 @@ type UnclassifiedFailureEvidence struct {
 	EvidenceKnown      bool
 	OutputObserved     bool
 	EffectObserved     bool
+	// StrictStartupModelRejection is set only after the typed pre-prompt
+	// requested-model rejection has been verified by the launch owner.
+	StrictStartupModelRejection bool
 }
 
 func (e UnclassifiedFailureEvidence) currentFor(

@@ -63,6 +63,30 @@ describe("deriveChangesPanelGitStatus", () => {
     expect(result.showEmpty).toBe(false);
   });
 
+  it("keeps an unnamed root failure generic instead of rendering a blank repository", () => {
+    const result = deriveChangesPanelGitStatus({
+      gitStatus: status({ status_state: "unavailable" }),
+      repositoryRefresh: {
+        "": { state: "unavailable", error_code: "repository_unavailable" },
+      },
+    });
+
+    expect(result.unavailable).toBe(true);
+    expect(result.failedRepositories).toEqual([]);
+  });
+
+  it("names only real failed repositories beside an unnamed root failure", () => {
+    const result = deriveChangesPanelGitStatus({
+      statusByRepo: [
+        { repository_name: "backend", status: status({ status_state: "unavailable" }) },
+      ],
+      repositoryRefresh: { "": { state: "unavailable", error_code: "repository_unavailable" } },
+    });
+
+    expect(result.unavailable).toBe(true);
+    expect(result.failedRepositories).toEqual(["backend"]);
+  });
+
   it("reports failed repositories without hiding complete sibling files", () => {
     const result = deriveChangesPanelGitStatus({
       statusByRepo: [{ repository_name: "frontend", status: status() }],
@@ -211,6 +235,31 @@ describe("recoverable Git detail failures", () => {
   );
 });
 
+describe("deriveChangesPanelGitStatus — empty worktree", () => {
+  it("keeps pending branch details visible when the worktree has no files", () => {
+    const result = deriveChangesPanelGitStatus({
+      gitStatus: status({ detail_state: "pending" }),
+    });
+
+    expect(result.detailsPending).toBe(true);
+    expect(result.loading).toBe(false);
+    expect(result.membershipReady).toBe(true);
+    expect(result.showEmpty).toBe(true);
+    expect(deriveChangesPanelToolbarStatus(result, false)).toBe("loading");
+  });
+
+  it("removes the toolbar loading state after empty worktree details are ready", () => {
+    const result = deriveChangesPanelGitStatus({
+      gitStatus: status({ detail_state: "ready" }),
+    });
+
+    expect(result.detailsPending).toBe(false);
+    expect(result.membershipReady).toBe(true);
+    expect(result.showEmpty).toBe(true);
+    expect(deriveChangesPanelToolbarStatus(result, false)).toBeNull();
+  });
+});
+
 describe("deriveChangesPanelToolbarStatus", () => {
   const ready = deriveChangesPanelGitStatus({ gitStatus: status() });
 
@@ -223,6 +272,9 @@ describe("deriveChangesPanelToolbarStatus", () => {
         status_state: "ready",
         files_complete: true,
         detail_state: "pending",
+        files: {
+          "src/a.ts": { path: "src/a.ts", status: "modified", staged: false },
+        },
       }),
     });
 

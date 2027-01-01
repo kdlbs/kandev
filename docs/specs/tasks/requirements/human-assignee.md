@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: tasks
 created: 2026-08-24
 owners:
@@ -64,6 +64,24 @@ that I can continue it without waiting for them to hand it off.
 - **AC-TASKS-HUMAN-ASSIGNEE-001.9:** When authentication is not enabled, the
   web interface shall hide all human-assignee controls and indicators. It shall
   not clear a stored assignment.
+- **AC-TASKS-HUMAN-ASSIGNEE-001.10:** For an authenticated task editor,
+  the system shall offer only active people visible to the caller who can
+  reach the task workspace. Other accounts shall not trigger collaboration UI.
+- **AC-TASKS-HUMAN-ASSIGNEE-001.11:** When an unassigned task has no eligible
+  colleague, the desktop top bar and Office properties at every viewport
+  shall omit the human assignment control and its space automatically.
+- **AC-TASKS-HUMAN-ASSIGNEE-001.12:** With an eligible colleague, the desktop
+  top bar shall show a person-plus icon for an unassigned task and an avatar
+  for an assigned task. Both pickers shall expose the current owner by name
+  to assistive technology, support keyboard and touch, and offer each eligible
+  person once, including a single searchable self-assignment choice.
+- **AC-TASKS-HUMAN-ASSIGNEE-001.13:** An existing assignment shall remain
+  visible and clearable by an authenticated editor even after the last
+  colleague leaves. Clearing shall restore the solo layout when applicable.
+- **AC-TASKS-HUMAN-ASSIGNEE-001.14:** While eligibility is unknown or fails
+  to load, the interface shall preserve existing owners, offer no stale
+  candidates and recover on reopening the task. Rejected changes shall
+  show an error and restore the saved assignment.
 
 ### REQ-TASKS-HUMAN-ASSIGNEE-002: Actor attribution
 

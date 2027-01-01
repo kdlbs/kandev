@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useEffect, useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { PanelRoot } from "./panel-primitives";
 import { useIsTaskArchived, ArchivedPanelPlaceholder } from "./task-archived-context";
 import { ChangesPanelHeader } from "./changes-panel-header";
@@ -11,12 +12,15 @@ import {
 } from "./changes-panel-helpers";
 import { useChangesPanelData, buildChangesPanelBodyProps } from "./changes-panel-data";
 import { ChangesPanelBody } from "./changes-panel-body";
+import { useChangesFileFilter } from "./changes-panel-file-filter";
 import type {
   CommitDetailTarget,
   CommitFileNavigationRequest,
   OpenDiffOptions,
 } from "@/lib/state/diff-target-types";
 import { useRequestChangesWalkthrough } from "@/hooks/domains/session/use-request-changes-walkthrough";
+import { useSessionGitRefresh } from "@/hooks/domains/session/use-session-git-refresh";
+import { usePanelActive } from "@/hooks/use-panel-active";
 import {
   consumeContributionComparisonRequest,
   useContributionComparisonRequest,
@@ -26,6 +30,7 @@ import { contributionHistoryExplanationKey } from "@/hooks/domains/session/use-c
 export { filterUnpushedCommits, mergeCommits, separateCommitHistories };
 
 type ChangesPanelProps = {
+  panelId: string;
   onOpenDiffFile: (path: string, options?: OpenDiffOptions) => void;
   onEditFile: (path: string, repo?: string) => void;
   onOpenCommitDetail?: (
@@ -37,14 +42,18 @@ type ChangesPanelProps = {
 };
 
 const ChangesPanel = memo(function ChangesPanel(props: ChangesPanelProps) {
+  const { t } = useTranslation();
   const isArchived = useIsTaskArchived();
   const data = useChangesPanelData();
+  const isVisible = usePanelActive(props.panelId);
+  useSessionGitRefresh(data.activeSessionId, isVisible);
   const requestWalkthrough = useRequestChangesWalkthrough({
     taskId: data.activeTaskId,
     sessionId: data.activeSessionId,
     ready: data.walkthroughRequestReady,
   });
   const comparisonRequest = useContributionComparisonRequest();
+  const fileFilter = useChangesFileFilter(data.contextKey);
   const contributionKey = useMemo(
     () => contributionHistoryExplanationKey(data.contributionHistoryTarget),
     [data.contributionHistoryTarget],
@@ -78,6 +87,7 @@ const ChangesPanel = memo(function ChangesPanel(props: ChangesPanelProps) {
         hasChanges={data.git.hasChanges}
         hasCommits={data.git.hasCommits}
         hasPRFiles={data.hasPRFiles}
+        hasPRCommits={data.hasPRCommits}
         displayBranch={data.git.branch}
         baseBranchDisplay={data.baseBranchDisplay}
         baseBranchByRepo={data.baseBranchByRepo}
@@ -106,9 +116,20 @@ const ChangesPanel = memo(function ChangesPanel(props: ChangesPanelProps) {
         resolutionTarget={data.resolutionTarget}
         remoteContributionUrl={data.selectedPR?.pr_url ?? data.existingPrUrl}
         remoteContributionNumber={data.selectedPR?.pr_number}
+        fileFilter={fileFilter}
       />
+      {data.git.gitReadsPaused && (
+        <div
+          role="status"
+          data-testid="changes-recovery-paused"
+          className="mx-3 mt-2 rounded-md border border-border bg-muted/50 px-2.5 py-2 text-xs text-muted-foreground break-words [overflow-wrap:anywhere]"
+        >
+          {t("task:changesRecoveryPaused")}
+        </div>
+      )}
       <ChangesPanelBody
         {...buildChangesPanelBodyProps(data, props)}
+        fileQuery={fileFilter.deferredQuery}
         comparisonRequestToken={comparisonRequestToken}
       />
     </PanelRoot>

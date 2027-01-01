@@ -1,0 +1,58 @@
+name: PR Walkthrough Recovery
+
+# Recover one interrupted PR Walkthrough generation attempt through the
+# trusted default-branch workflow. This job reads GitHub metadata and requests
+# one rerun of the verified generation job; it never checks out or executes
+# pull request code, artifacts, caches, or workflow logs.
+on:
+  workflow_run:
+    workflows: ["PR Walkthrough"]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: pr-walkthrough-recovery-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  pr-walkthrough-recovery:
+    if: >
+      vars.PR_WALKTHROUGH_ENABLED == 'true' &&
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.status == 'completed' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.event == 'pull_request_target' &&
+      github.event.workflow_run.path == '.github/workflows/pr-walkthrough.yml' &&
+      github.event.workflow_run.repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+
+    steps:
+      - name: Checkout trusted recovery helper
+        timeout-minutes: 2
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Recover interrupted walkthrough generation
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRUSTED_SHA: ${{ github.workflow_sha }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}
+          PR_WALKTHROUGH_ENABLED: ${{ vars.PR_WALKTHROUGH_ENABLED }}
+          CLAUDE_REVIEW_ALLOWLIST: ${{ vars.CLAUDE_REVIEW_ALLOWLIST }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TRUSTED_SHA"
+          test -f .github/scripts/pr-walkthrough-recovery.py
+          python3 .github/scripts/pr-walkthrough-recovery.py

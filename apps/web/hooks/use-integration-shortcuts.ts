@@ -1,11 +1,12 @@
 "use client";
 
+import { useShortcutTargets } from "@/lib/keyboard/shortcut-targets";
 import { useEffect, useRef } from "react";
 import { useAppStoreApi } from "@/components/state-provider";
 import { useNavContext } from "@/hooks/use-app-destinations";
 import { useRouter } from "@/lib/routing/client-router";
 import { resolveHref } from "@/lib/navigation/resolve-destinations";
-import { coreShortcutEntries, resolveShortcutEntry } from "@/lib/keyboard/plugin-shortcuts";
+import { coreShortcutsForEvent, resolveShortcutEntry } from "@/lib/keyboard/plugin-shortcuts";
 import {
   isFocusTraversalKey,
   isValidIntegrationShortcut,
@@ -16,6 +17,7 @@ import { isEditableKeydownTarget, matchesShortcut } from "@/lib/keyboard/utils";
 import { useIntegrationShortcutEntries } from "./use-integration-shortcut-entries";
 
 export function useIntegrationShortcuts(): void {
+  const shortcutTargets = useShortcutTargets();
   const store = useAppStoreApi();
   const entries = useIntegrationShortcutEntries();
   const context = useNavContext();
@@ -29,7 +31,9 @@ export function useIntegrationShortcuts(): void {
       if (isFocusTraversalKey(event)) return;
       if (document.querySelector('[data-shortcut-recording="true"]')) return;
       const overrides = store.getState().userSettings.keyboardShortcuts;
-      const core = coreShortcutEntries().map((entry) => resolveShortcutEntry(entry, overrides));
+      const core = coreShortcutsForEvent(event).map((entry) =>
+        resolveShortcutEntry(entry, overrides),
+      );
       const reserved = NON_CONFIGURABLE_CORE_SHORTCUT_IDS.map((id) => SHORTCUTS[id]);
       if ([...core, ...reserved].some((shortcut) => matchesShortcut(event, shortcut))) return;
       const {
@@ -47,7 +51,6 @@ export function useIntegrationShortcuts(): void {
       }
     };
     // Keep registration order stable across context and catalog updates.
-    window.addEventListener("keydown", handler, true);
-    return () => window.removeEventListener("keydown", handler, true);
-  }, [store]);
+    return shortcutTargets.listen("keydown", handler, true);
+  }, [store, shortcutTargets]);
 }

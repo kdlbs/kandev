@@ -14,13 +14,10 @@ import (
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 )
 
-// Automation runs are hidden from human-facing surfaces by their origin rather
-// than by is_ephemeral, so every aggregate here has to say so explicitly. Built
-// from the same constant the task and office repositories build theirs from —
-// spelling the literal out per query is how one of them gets missed.
+// Board analytics exclude hidden automation runs and private Office chat tasks.
 const (
-	andNotAutomationOrigin  = ` AND COALESCE(origin, '') != '` + taskmodels.TaskOriginAutomationRun + `'`
-	andNotAutomationOriginT = ` AND COALESCE(t.origin, '') != '` + taskmodels.TaskOriginAutomationRun + `'`
+	andNotAutomationOrigin  = ` AND COALESCE(origin, '') NOT IN ('` + taskmodels.TaskOriginAutomationRun + `', '` + taskmodels.TaskOriginOfficeAgentChat + `')`
+	andNotAutomationOriginT = ` AND COALESCE(t.origin, '') NOT IN ('` + taskmodels.TaskOriginAutomationRun + `', '` + taskmodels.TaskOriginOfficeAgentChat + `')`
 )
 
 // parseTimeString parses time strings in various SQLite formats
@@ -32,6 +29,8 @@ func parseTimeString(s string) time.Time {
 	formats := []string{
 		time.RFC3339,
 		time.RFC3339Nano,
+		"2006-01-02 15:04:05Z07:00",
+		"2006-01-02 15:04:05.999999999Z07:00",
 		"2006-01-02 15:04:05",
 		"2006-01-02T15:04:05Z",
 		"2006-01-02T15:04:05.000Z",
@@ -387,15 +386,14 @@ func (r *Repository) GetDailyActivity(
 				COUNT(DISTINCT task_id) AS task_count
 			FROM turn_scope
 			GROUP BY activity_date
-		), message_days AS (
-			SELECT DISTINCT task_session_id, activity_date
-			FROM turn_scope
 		), message_activity AS (
-			SELECT md.activity_date, COUNT(msg.id) AS message_count
-			FROM message_days md
-			JOIN task_session_messages msg ON msg.task_session_id = md.task_session_id
-			WHERE %s = md.activity_date
-			GROUP BY md.activity_date
+			SELECT d.date AS activity_date, COUNT(msg.id) AS message_count
+			FROM task_session_messages msg
+			JOIN task_sessions s ON s.id = msg.task_session_id
+			JOIN tasks t ON t.id = s.task_id
+			JOIN dates d ON d.date = %s
+			WHERE t.workspace_id = ? AND t.is_ephemeral = 0`+andNotAutomationOriginT+`
+			GROUP BY d.date
 		)
 		SELECT
 			%s AS date,
@@ -408,7 +406,7 @@ func (r *Repository) GetDailyActivity(
 		ORDER BY d.date ASC
 	`, dateStart, datePlus, curDate, dateOfTurn, dateOfTurn, dateOfMsg, dateText)
 
-	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(query), days-1, workspaceID)
+	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(query), days-1, workspaceID, workspaceID)
 	if err != nil {
 		return nil, err
 	}

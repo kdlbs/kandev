@@ -179,6 +179,8 @@ type ProcessRunner struct {
 	workspaceTracker   workspaceStreamNotifier // WebSocket stream coordinator (can be nil)
 	workspaceTrackerMu sync.RWMutex            // Protects workspaceTracker during tracker graph replacement
 	bufferMaxBytes     int64                   // Default output buffer size for new processes
+	stripEnvMu         sync.RWMutex
+	stripEnv           []string
 
 	mu               sync.RWMutex               // Protects processes map
 	processes        map[string]*commandProcess // Active processes by ID
@@ -206,6 +208,15 @@ func (r *ProcessRunner) BeginStop() {
 //   - log: Logger instance for process lifecycle events
 //   - bufferMaxBytes: Default output buffer size (typically 2MB). Individual processes
 //     can override via StartProcessRequest.BufferMaxBytes.
+//
+// SetStripEnv replaces the ambient environment keys removed from spawned
+// command subprocesses.
+func (r *ProcessRunner) SetStripEnv(keys []string) {
+	r.stripEnvMu.Lock()
+	r.stripEnv = append([]string(nil), keys...)
+	r.stripEnvMu.Unlock()
+}
+
 func NewProcessRunner(workspaceTracker *WorkspaceTracker, log *logger.Logger, bufferMaxBytes int64) *ProcessRunner {
 	var notifier workspaceStreamNotifier
 	if workspaceTracker != nil {
@@ -281,7 +292,10 @@ func (r *ProcessRunner) Start(ctx context.Context, req StartProcessRequest) (*Pr
 	if req.WorkingDir != "" {
 		cmd.Dir = req.WorkingDir
 	}
-	cmd.Env = mergeEnv(req.Env)
+	r.stripEnvMu.RLock()
+	stripEnv := append([]string(nil), r.stripEnv...)
+	r.stripEnvMu.RUnlock()
+	cmd.Env = mergeEnvWithStrip(req.Env, stripEnv)
 	// Create new process group for clean shutdown (allows killing entire subprocess tree)
 	setManagedProcGroup(cmd)
 

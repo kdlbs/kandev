@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Single-repository SSH sessions now use their verified current branch for change-request creation and generated title updates, including when a missing observation is recovered after launch."}

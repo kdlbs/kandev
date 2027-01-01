@@ -1,98 +1,77 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
-import type { DatabaseStats } from "@/lib/types/system";
+import { cleanupDatabaseStats, cleanupStats } from "./cleanup-test-fixtures";
 import { DatabaseStatsCard } from "./database-stats-card";
 
 const mocks = vi.hoisted(() => ({
-  value: {
-    database: null as DatabaseStats | null,
-    isLoading: false,
-    error: null as string | null,
-    reload: vi.fn(),
-    retry: vi.fn(),
-  },
+  vacuumDatabase: vi.fn(),
+  optimizeDatabase: vi.fn(),
 }));
 
-vi.mock("@/hooks/domains/system/use-database-stats", () => ({
-  useDatabaseStats: () => mocks.value,
+vi.mock("@/lib/api/domains/system-api", () => ({
+  vacuumDatabase: mocks.vacuumDatabase,
+  optimizeDatabase: mocks.optimizeDatabase,
 }));
 vi.mock("./job-progress-indicator", () => ({ JobProgressIndicator: () => null }));
-vi.mock("./factory-reset-dialog", () => ({ FactoryResetDialog: () => null }));
+vi.mock("./factory-reset-dialog", () => ({
+  FactoryResetDialog: ({ open }: { open: boolean }) =>
+    open ? <div data-testid="reset-open" /> : null,
+}));
 
-const database: DatabaseStats = {
-  driver: "sqlite",
-  path: "/data/kandev.db",
-  backup_directory: "/data/backups",
-  size_bytes: 1024,
-  wal_size_bytes: 128,
-  message_content_bytes: null,
-  message_metadata_bytes: null,
-  message_payload_bytes: null,
-  git_snapshot_bytes: null,
-  logical_stats_state: "unavailable",
-  logical_stats_measured_at: null,
-  logical_stats_error: "scan_failed",
-  metadata_stale: true,
-  metadata_measured_at: "2026-09-27T10:00:00Z",
-  schema_version: "1",
-  last_backup_at: null,
-};
-
-type DatabaseStatsResult = {
-  database: DatabaseStats | null;
-  isLoading: boolean;
-  error: string | null;
-  reload: () => Promise<void>;
-  retry: () => Promise<void>;
-};
+const VACUUM = "system-vacuum-button";
+const OPTIMIZE = "system-optimize-button";
+const RESET = "system-factory-reset-button";
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.value = { database: null, isLoading: false, error: null, reload: vi.fn(), retry: vi.fn() };
+  mocks.vacuumDatabase.mockResolvedValue({ job_id: "vacuum-job" });
+  mocks.optimizeDatabase.mockResolvedValue({ job_id: "optimize-job" });
 });
+
 afterEach(cleanup);
 
-function renderCard(stats: DatabaseStatsResult) {
+function renderCard(stats = cleanupStats({ database: cleanupDatabaseStats() }), isAdmin = true) {
   return render(
     <TooltipProvider>
-      <DatabaseStatsCard stats={stats} />
+      <DatabaseStatsCard stats={stats} isAdmin={isAdmin} />
     </TooltipProvider>,
   );
 }
 
-// @covers AC-SYSTEM-PAGE-DATABASE-STATS-SNAPSHOT-001.5
-it("keeps database details and maintenance actions visible when logical totals are unavailable", () => {
-  renderCard({ ...mocks.value, database });
+describe("DatabaseStatsCard maintenance", () => {
+  it("keeps maintenance and danger controls available for SQLite and runs actions", async () => {
+    const stats = cleanupStats({ database: cleanupDatabaseStats() });
+    renderCard(stats);
+    expect(screen.getByTestId("system-database-card")).toBeTruthy();
+    expect(screen.getByTestId(VACUUM)).toBeTruthy();
+    expect(screen.getByTestId(OPTIMIZE)).toBeTruthy();
+    fireEvent.click(screen.getByTestId(VACUUM));
+    await waitFor(() => expect(mocks.vacuumDatabase).toHaveBeenCalled());
+    expect(stats.reload).toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId(OPTIMIZE));
+    await waitFor(() => expect(mocks.optimizeDatabase).toHaveBeenCalled());
+    fireEvent.click(screen.getByTestId(RESET));
+    expect(screen.getByTestId("reset-open")).toBeTruthy();
+  });
 
-  expect(screen.getByTestId("system-db-path").textContent).toBe("/data/kandev.db");
-  expect(screen.getByTestId("system-db-logical-stats-status").textContent).toMatch(
-    /Logical totals are unavailable/i,
-  );
-  expect(screen.getByTestId("system-db-metadata-stale").textContent).toMatch(
-    /Database details may be out of date/i,
-  );
-  expect(screen.getByTestId("system-vacuum-button")).toBeTruthy();
-  expect(screen.getByTestId("system-factory-reset-button")).toBeTruthy();
-});
+  it("keeps the detail surface in the cleanup workspace and reports unsupported engines", () => {
+    const stats = cleanupStats({
+      database: cleanupDatabaseStats({ driver: "postgres", path: "", size_bytes: 2048 }),
+    });
+    renderCard(stats);
+    expect(screen.queryByTestId(VACUUM)).toBeNull();
+    expect(screen.queryByTestId("system-db-path")).toBeNull();
+    expect(screen.getByTestId("system-database-maintenance-unavailable").textContent).toContain(
+      "PostgreSQL",
+    );
+  });
 
-it("offers a retry when the logical snapshot is unavailable", () => {
-  const retry = vi.fn().mockResolvedValue(undefined);
-  const reload = vi.fn().mockResolvedValue(undefined);
-  renderCard({ ...mocks.value, database, retry, reload });
-  fireEvent.click(screen.getByTestId("system-db-logical-stats-retry"));
-  expect(retry).toHaveBeenCalledOnce();
-  expect(reload).not.toHaveBeenCalled();
-});
-
-it("shows the last measurement time while an expired snapshot refreshes", () => {
-  const refreshing: DatabaseStats = {
-    ...database,
-    logical_stats_state: "refreshing",
-    logical_stats_measured_at: "2026-09-27T10:00:00Z",
-  };
-  renderCard({ ...mocks.value, database: refreshing });
-  expect(screen.getByTestId("system-db-logical-stats-status").textContent).toMatch(
-    /Logical totals measured .* Updating/i,
-  );
+  it("hides mutating maintenance controls from read-only members", () => {
+    renderCard(cleanupStats({ database: cleanupDatabaseStats() }), false);
+    expect(screen.getByTestId("database-maintenance-admin-only")).toBeTruthy();
+    expect(screen.queryByTestId(VACUUM)).toBeNull();
+    expect(screen.queryByTestId(OPTIMIZE)).toBeNull();
+    expect(screen.queryByTestId(RESET)).toBeNull();
+  });
 });

@@ -387,6 +387,7 @@ func beginExecutionPromptLocked(execution *AgentExecution) uint64 {
 	// a stale pre-restart completion (see recoveredPromptGenerationPending).
 	execution.recoveredPromptGenerationPending.Store(false)
 	execution.cancelEscalatedPromptGeneration.Store(0)
+	execution.setOfficeRunIDsLocked(execution.CausingRunID, execution.CausingRunID)
 	execution.promptGeneration++
 	if execution.promptTurnID != "" {
 		if execution.promptTurnIDs == nil {

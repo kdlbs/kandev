@@ -26,6 +26,13 @@ func TestBootTaskDetailSessionSelectionRequiresTaskMembership(t *testing.T) {
 	if got := resolveTaskDetailSessionID(task, sessions, ""); got != "session-primary" {
 		t.Fatalf("default session = %q, want task primary", got)
 	}
+	sessions[0].DefaultSessionID = "session-sibling"
+	if got := resolveTaskDetailSessionID(task, sessions, ""); got != "session-sibling" {
+		t.Fatalf("default session = %q, want projected destination", got)
+	}
+	if got := resolveTaskDetailSessionID(task, sessions, "session-primary"); got != "session-primary" {
+		t.Fatalf("explicit session = %q, want requested primary", got)
+	}
 }
 
 func TestTaskDetailSidebarQueryUsesWorkspaceDraftAndPreferences(t *testing.T) {

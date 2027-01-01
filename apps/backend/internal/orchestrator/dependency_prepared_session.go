@@ -94,8 +94,17 @@ func preparedDependencyPrimary(taskID string, sessions []*models.TaskSession) *m
 }
 
 func (s *Service) isPreparedDependencyPrimary(primary *models.TaskSession, profileID, executorID, executorProfileID string) bool {
-	if primary.State != models.TaskSessionStateCreated || primary.CompletedAt != nil || primary.ErrorMessage != "" ||
-		primary.AgentProfileID != profileID || (executorID != "" && primary.ExecutorID != executorID) || primary.ExecutorProfileID != executorProfileID ||
+	if !s.isPreparedSessionCandidate(primary) {
+		return false
+	}
+	return primary.AgentProfileID == profileID &&
+		(executorID == "" || primary.ExecutorID == executorID) &&
+		primary.ExecutorProfileID == executorProfileID
+}
+
+func (s *Service) isPreparedSessionCandidate(primary *models.TaskSession) bool {
+	if primary == nil || primary.State != models.TaskSessionStateCreated || !primary.IsPrimary ||
+		primary.CompletedAt != nil || primary.ErrorMessage != "" ||
 		primary.DownstreamACPSessionID != "" || s.currentACPSessionID(primary.ID) != "" {
 		return false
 	}
@@ -104,6 +113,16 @@ func (s *Service) isPreparedDependencyPrimary(primary *models.TaskSession, profi
 	}
 	acp, ok := primary.Metadata["acp"].(map[string]interface{})
 	return !ok || acp["session_id"] == nil || acp["session_id"] == ""
+}
+
+func (s *Service) isWorkspaceOnlyPreparedPrimary(
+	ctx context.Context, session *models.TaskSession,
+) bool {
+	if session == nil || !s.isPreparedSessionCandidate(session) {
+		return false
+	}
+	empty, err := s.preparedDependencyConversationEmpty(ctx, session)
+	return err == nil && empty
 }
 
 func (s *Service) dependencyLaunchHasActiveSession(ctx context.Context, sessions []*models.TaskSession, primaryID string) bool {

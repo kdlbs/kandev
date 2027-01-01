@@ -5,6 +5,10 @@ import type {
   RepositoryScript,
   RepositorySet,
 } from "@/lib/types/http";
+import type {
+  WorkspaceRunningTaskCountsActions,
+  WorkspaceRunningTaskCountsState,
+} from "./workspace-running-counts";
 
 export type WorkspaceState = {
   items: Array<{
@@ -26,6 +30,8 @@ export type WorkspaceState = {
     acp_idle_suspension_enabled?: boolean;
     acp_idle_timeout_minutes?: number;
     office_workflow_id?: string | null;
+    /** Office task identifier prefix (e.g. "KAN"). */
+    task_prefix?: string;
     created_at: string;
     updated_at: string;
   }>;
@@ -44,6 +50,8 @@ export type RepositoriesState = {
   itemsByWorkspaceId: Record<string, Repository[]>;
   loadingByWorkspaceId: Record<string, boolean>;
   loadedByWorkspaceId: Record<string, boolean>;
+  /** Advances when a saved repository is published ahead of the next complete list. */
+  revisionByWorkspaceId?: Record<string, number>;
 };
 
 /**
@@ -88,6 +96,7 @@ export type RepositoryScriptsState = {
 
 export type WorkspaceSliceState = {
   workspaces: WorkspaceState;
+  workspaceRunningTaskCounts: WorkspaceRunningTaskCountsState;
   repositories: RepositoriesState;
   repositorySets: RepositorySetsState;
   repositoryBranchPolicies: RepositoryBranchPoliciesState;
@@ -95,7 +104,7 @@ export type WorkspaceSliceState = {
   repositoryScripts: RepositoryScriptsState;
 };
 
-export type WorkspaceSliceActions = {
+export type WorkspaceSliceActions = WorkspaceRunningTaskCountsActions & {
   setActiveWorkspace: (workspaceId: string | null) => void;
   setWorkspaces: (workspaces: WorkspaceState["items"]) => void;
   setRepositories: (workspaceId: string, repositories: Repository[]) => void;

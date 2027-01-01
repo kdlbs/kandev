@@ -215,4 +215,35 @@ describe("provider config save payloads", () => {
       expect.objectContaining({ provider_kind: OPENAI_COMPATIBLE, provider_base_url: BASE_URL }),
     );
   });
+
+  it("preserves workspace provider-key intent when creating a profile", async () => {
+    const savedAgent = agentWithProfiles([baseProfile]);
+    const newProfile = draftFrom(baseProfile, {
+      id: NEW_PROFILE_ID,
+      name: NEW_PROFILE_NAME,
+      providerKind: OPENAI_COMPATIBLE,
+      providerBaseUrl: BASE_URL,
+      providerApiKeyWorkspaceProvided: true,
+      providerApiKeyWorkspaceSlotId: "",
+    });
+    const draftAgent = agentWithProfiles([baseProfile, newProfile]);
+    const { callbacks } = createTestCallbacks(draftAgent);
+    vi.mocked(createAgentProfileAction).mockResolvedValue({
+      ...newProfile,
+      id: PERSISTED_PROFILE_ID,
+    });
+
+    await saveExistingAgent(draftAgent, savedAgent, false, callbacks);
+
+    expect(createAgentProfileAction).toHaveBeenCalledWith(
+      savedAgent.id,
+      expect.objectContaining({
+        provider_kind: OPENAI_COMPATIBLE,
+        provider_api_key_workspace_provided: true,
+      }),
+    );
+    expect(vi.mocked(createAgentProfileAction).mock.calls[0]?.[1]).not.toHaveProperty(
+      "provider_api_key_workspace_slot_id",
+    );
+  });
 });

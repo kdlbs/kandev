@@ -1,5 +1,17 @@
 # E2E and Frontend Test Resource Safety
 
+Batch compatible spec paths in one invocation. Keep projects, incompatible
+environment flags and isolation requirements separate. For repeated runs in
+one trusted local checkout use `pnpm e2e:run --host --reuse-build` from
+`apps/web`. It checks backend, Vite and plugin outputs independently. Use a
+fresh build for CI, containers, changed external tools or uncertain inputs.
+Never share a build directory between simultaneous builds.
+
+Before building, the runner checks free space on the checkout and temporary
+filesystems. The default reserve is 4096 MiB. On low space report the affected
+path and stop expensive retries. Only remove known disposable task artifacts.
+Recheck capacity before resuming. Never delete another task's files.
+
 Keep local browser runs bounded. The managed and raw E2E entry points enforce
 one Playwright worker per shard. The guard recognizes `--workers`,
 `--workers=N`, `-j N`, `-j=N`, and compact `-jN` forms, so a worker override

@@ -25,6 +25,7 @@ const (
 	StateRunning   State = "running"
 	StateSucceeded State = "succeeded"
 	StateFailed    State = "failed"
+	StateCancelled State = "cancelled"
 )
 
 // Job is a tracked unit of long-running work.

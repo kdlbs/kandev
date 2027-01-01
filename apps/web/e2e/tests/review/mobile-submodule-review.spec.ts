@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import {
@@ -30,10 +31,7 @@ test.describe("Nested submodule Review on mobile", () => {
       const worktreePath = await fixture.waitForWorktree(apiClient);
       await fixture.applyNestedChanges(worktreePath);
 
-      await testPage
-        .getByRole("navigation")
-        .getByRole("button", { name: /Changes$/ })
-        .tap();
+      await switchMobileTaskView(testPage, /Changes$/);
       const changesPanel = testPage.getByTestId("mobile-changes-panel");
       await expect(changesPanel).toBeVisible({ timeout: 15_000 });
       await expect(changesPanel.getByText("README.md").first()).toBeVisible({
@@ -55,7 +53,7 @@ test.describe("Nested submodule Review on mobile", () => {
         )
         .toBe(3);
       const repositoryLabels = review.getByTestId("review-file-repository");
-      await expect(repositoryLabels).toHaveCount(2);
+      await expect(repositoryLabels).toHaveCount(2, { timeout: 15_000 });
       await expect(repositoryLabels.filter({ hasText: /^vendor\/outer$/ })).toBeVisible();
       const innerLabel = repositoryLabels.filter({
         hasText: /^vendor\/outer\/vendor\/inner$/,

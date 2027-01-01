@@ -15,6 +15,8 @@ const quickChatSessionViewMounts = vi.hoisted(() => [] as Array<Record<string, u
 vi.mock("./use-coordinator-copilot", () => ({ useCoordinatorCopilot }));
 
 vi.mock("@/components/state-provider", () => ({
+  useOptionalAppStore: (selector: (state: unknown) => unknown) =>
+    selector({ taskSessions: { items: taskSessionItems } }),
   useAppStore: (selector: (state: unknown) => unknown) =>
     selector({
       messages: { bySession: messagesBySession },

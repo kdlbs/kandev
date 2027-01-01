@@ -73,10 +73,12 @@ type TaskMutation struct {
 // MutationComment is the slim view of a comment relevant to the
 // reactivity pipeline.
 type MutationComment struct {
-	ID         string
-	Body       string
-	AuthorType string // "user" | "agent"
-	AuthorID   string
+	ID                   string
+	Body                 string
+	AuthorType           string // "user" | "agent"
+	AuthorID             string
+	TargetAgentProfileID string
+	TargetSessionID      string
 	// SkipAssigneeWake suppresses only the assignee task_comment wake.
 	// Mention fan-out still runs.
 	SkipAssigneeWake bool
@@ -362,19 +364,25 @@ func (ss *SchedulerService) reactToComment(
 	queue func(string, RunContext),
 ) {
 	closed := isClosedStatus(task.State)
-	selfComment := comment.AuthorType == "agent" && comment.AuthorID == task.AssigneeAgentProfileID
+	targetAgentID := comment.TargetAgentProfileID
+	if targetAgentID == "" {
+		targetAgentID = task.AssigneeAgentProfileID
+	}
+	selfComment := comment.AuthorType == assignmentWakeActorTypeAgent && comment.AuthorID == targetAgentID
 
-	// Assignee wake — skip if self-comment or task is closed.
-	if !comment.SkipAssigneeWake && !selfComment && !closed {
-		key := commentkeys.TaskComment(comment.ID) + ":" + task.AssigneeAgentProfileID
-		queue(task.AssigneeAgentProfileID, RunContext{
-			Reason:         RunReasonTaskComment,
-			TaskID:         task.ID,
-			WorkspaceID:    task.WorkspaceID,
-			ActorID:        comment.AuthorID,
-			ActorType:      comment.AuthorType,
-			CommentID:      comment.ID,
-			IdempotencyKey: key,
+	// Assignee wake — skip if self-comment or task is closed. The target is
+	// the recipient admitted with the comment, not a later reassignment.
+	if !comment.SkipAssigneeWake && !selfComment && !closed && targetAgentID != "" {
+		key := commentkeys.TaskComment(comment.ID) + ":" + targetAgentID
+		queue(targetAgentID, RunContext{
+			Reason:          RunReasonTaskComment,
+			TaskID:          task.ID,
+			WorkspaceID:     task.WorkspaceID,
+			ActorID:         comment.AuthorID,
+			ActorType:       comment.AuthorType,
+			CommentID:       comment.ID,
+			TargetSessionID: comment.TargetSessionID,
+			IdempotencyKey:  key,
 		})
 	}
 
@@ -759,7 +767,7 @@ func childrenCompletedIdempotencyKey(parentID, agentID string, children []sqlite
 }
 
 // allBlockersResolvedExcept returns true if every blocker on `taskID`
-// other than `excludeBlockerID` is in a terminal step, alongside the full
+// other than `excludeBlockerID` is satisfied, alongside the full
 // blocker-task-id set it read to decide — the caller digests that same
 // slice for the wake's dedup key rather than re-reading it (AC-001.9
 // applied to a set: a second read could observe a different set than the
@@ -775,11 +783,11 @@ func (ss *SchedulerService) allBlockersResolvedExcept(
 		if b.BlockerTaskID == excludeBlockerID {
 			continue
 		}
-		done, err := ss.repo.IsTaskInTerminalStep(ctx, b.BlockerTaskID)
+		status, err := ss.repo.GetBlockerStatus(ctx, b.BlockerTaskID)
 		if err != nil {
 			return false, nil, err
 		}
-		if !done {
+		if status != models.BlockerSatisfied {
 			return false, blockers, nil
 		}
 	}

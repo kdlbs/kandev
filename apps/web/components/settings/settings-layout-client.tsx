@@ -1,5 +1,6 @@
 "use client";
 
+import { SSHSetupContinuationProvider } from "./ssh-connections/setup-continuation";
 import { usePathname } from "@/lib/routing/client-router";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { PageShell } from "@/components/page-shell";
@@ -11,6 +12,8 @@ import { safeDecodePathSegment } from "@/lib/routing/path";
 import { SettingsSaveProvider } from "@/components/settings/settings-save-provider";
 import { SettingsTargetProvider } from "@/components/settings/settings-target-provider";
 import { useSettingsBreadcrumbs } from "@/components/settings/use-settings-breadcrumbs";
+import { useConfigChatHeaderAction } from "@/components/config-chat/config-chat-header-action";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { SettingsCloseButton } from "./settings-close-button";
 
 export function SettingsLayoutClient({ children }: { children: React.ReactNode }) {
@@ -18,15 +21,17 @@ export function SettingsLayoutClient({ children }: { children: React.ReactNode }
   const { parents, title } = useSettingsBreadcrumbs(pathname);
 
   return (
-    <SettingsShell
-      title={title}
-      backHref="/"
-      backLabel="Kandev"
-      parents={parents}
-      showIntegrationCopyAction={integrationFromPathname(pathname) !== null}
-    >
-      {children}
-    </SettingsShell>
+    <SSHSetupContinuationProvider>
+      <SettingsShell
+        title={title}
+        backHref="/"
+        backLabel="Kandev"
+        parents={parents}
+        showIntegrationCopyAction={integrationFromPathname(pathname) !== null}
+      >
+        {children}
+      </SettingsShell>
+    </SSHSetupContinuationProvider>
   );
 }
 
@@ -86,6 +91,20 @@ function copySourceWorkspaceId(
   return activeId ?? workspaces[0]?.id ?? null;
 }
 
+/** Mount point for the phone Configuration Chat action; the panel portals into it. */
+function ConfigChatHeaderActionSlot() {
+  const action = useConfigChatHeaderAction();
+  const { isMobile } = useResponsiveBreakpoint();
+  if (!action || !isMobile) return null;
+  return (
+    <div
+      ref={action.setHeaderActionHost}
+      className="contents"
+      data-testid="config-chat-header-action"
+    />
+  );
+}
+
 function SettingsShell({
   title,
   backHref,
@@ -102,27 +121,23 @@ function SettingsShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  // A settings form floats its Save action above the fold and needs room to
-  // scroll clear of it. #2466 moved that action from the viewport to this
-  // column (`placement="content"`), which brought it closer to the bottom and
-  // so shrank the reservation. The index floats only the search field, a third
-  // of the height, and the form's padding there is dead scroll below the last
-  // row.
+  // The phone save bar occupies its own row. Reserve overlap clearance
+  // for the floating search field and the larger layouts' save bar.
   const contentBottomPadding =
     pathname === "/settings"
       ? "pb-[calc(5.25rem_+_env(safe-area-inset-bottom)_+_var(--app-status-bar-height))]"
-      : "pb-[calc(8rem_+_env(safe-area-inset-bottom)_+_var(--app-status-bar-height))] md:pb-[calc(5.5rem_+_env(safe-area-inset-bottom)_+_var(--app-status-bar-height))]";
+      : "pb-[calc(1rem_+_env(safe-area-inset-bottom)_+_var(--app-status-bar-height))] md:pb-[calc(5.5rem_+_env(safe-area-inset-bottom)_+_var(--app-status-bar-height))]";
 
   return (
     <TooltipProvider>
-      {/* The positioning ancestor `placement="content"` resolves against: it
+      {/* The positioning ancestor `placement="column"` resolves against: it
           wraps the topbar and the scroll container, so the floating Save bar
           centres on the settings column rather than on the viewport (which
           would sit it under the sidebar). Upstream used the `<main>` this
           shell used to own; `PageShell` renders no landmark of its own, since
           `AppShell` already owns the page's one `<main>`. */}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-        <SettingsSaveProvider key={pathname} placement="content">
+        <SettingsSaveProvider key={pathname} placement="column">
           <SettingsTargetProvider>
             <PageShell
               title={title}
@@ -134,6 +149,7 @@ function SettingsShell({
               actions={
                 <>
                   {showIntegrationCopyAction && <IntegrationCopyConfigAction />}
+                  <ConfigChatHeaderActionSlot />
                   <SettingsCloseButton />
                 </>
               }

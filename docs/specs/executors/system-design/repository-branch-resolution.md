@@ -4,6 +4,7 @@ system: executors
 requirements:
   - REQ-EXECUTORS-REPOSITORY-BRANCH-001
   - REQ-EXECUTORS-REPOSITORY-BRANCH-002
+  - REQ-EXECUTORS-REPOSITORY-BRANCH-003
 ---
 
 # Repository branch resolution
@@ -12,6 +13,7 @@ requirements:
 
 `internal/scriptengine.RepositoryProvider` owns the repository branch placeholder.
 Sprites, SSH, Docker, Kubernetes, and local setup scripts use this provider.
+SSH preparation on a Windows host uses `windowsRepositoryProvider`, which applies the same branch conversion.
 The existing URL resolver reads `origin`; this correction does not introduce remote discovery.
 
 ## Requirement mapping
@@ -22,11 +24,13 @@ The existing URL resolver reads `origin`; this correction does not introduce rem
 | AC-EXECUTORS-REPOSITORY-BRANCH-001.3 | Preserved state |
 | AC-EXECUTORS-REPOSITORY-BRANCH-001.4 | Script integration; Template expansion |
 | AC-EXECUTORS-REPOSITORY-BRANCH-001.5 | Failure behavior |
+| AC-EXECUTORS-REPOSITORY-BRANCH-002.6, .7, .8 | Remote materialization request budget |
 
 ## Branch conversion
 
 The provider retains its current precedence: nonempty `base_branch`, then `repository_branch`.
-A package-private pure helper converts that value before `shellQuote`.
+The pure helper `RepositoryBranchName` converts that value before `shellQuote`.
+`windowsRepositoryProvider` calls the same helper before `powerShellQuote`, so a Windows host receives the same branch name.
 It removes at most one recognized prefix, in this order:
 
 1. `refs/heads/`
@@ -38,7 +42,7 @@ Thus `refs/heads/origin/topic` becomes `origin/topic`, and `origin/origin/topic`
 Empty values retain existing behavior. Invalid values do not acquire a default branch.
 
 The worktree package has a similar private normalizer. This change does not import that package or broaden its behavior.
-The script helper serves the existing placeholder contract and requires no new public API or architectural boundary.
+The helper is exported only so the Windows SSH placeholder provider shares the conversion; it adds no architectural boundary.
 
 ## Preserved state
 
@@ -142,6 +146,7 @@ empty inputs/maps/values, precedence, and opaque script fragments. The complete
 - [Remote clone branch correction](../../../plans/remote-clone-branch/plan.md)
 - [Remote PR review checkout](../../../plans/remote-pr-review-checkout/plan.md)
 - [Literal executor placeholder expansion](../../../plans/executor-literal-placeholder-expansion/plan.md)
+- [Repository materialization timeout](../../../plans/repository-materialization-timeout/plan.md)
 
 ## Selected remote checkout
 
@@ -203,3 +208,112 @@ Execute both current and saved clone-based prepare templates, then assert branch
 Also cover same-repository PRs, plain explicit branches, missing PR refs, conflicting local branch state, shell metacharacters, no selection, and resume.
 Shared resolver tests must cover Docker, SSH, and Kubernetes so selection propagation does not diverge by executor.
 Abbreviated AC references in this section belong to `AC-EXECUTORS-REPOSITORY-BRANCH-002`.
+
+## Remote materialization request budget
+
+The executor system owns this contract because repository preparation must finish before the remote agent starts.
+The [task attachment design](../../tasks/system-design/attach-workspace-sources.md) also consumes the same materialization client for live source attachment.
+
+`lifecycle.reconcileLaunchWorkspace` selects the repository projection before agent startup.
+Plugin remote executors include the primary repository because they have no built-in repository prepare script.
+Other clone-based executors prepare the primary repository separately and materialize additional repositories through agentctl.
+The shared path reaches `client.Client.MaterializeRepository` in `internal/agent/runtime/agentctl/client_workspace_sources.go`.
+
+`MaterializeRepository` must send its existing JSON request through `longRunningHTTPClient`.
+`newClient` initializes that client with a five-minute total timeout.
+The ordinary `httpClient` retains its 60-second timeout for other operations.
+`http.NewRequestWithContext` retains the supplied context, so earlier deadlines and cancellation still stop this request.
+The timeout covers the whole HTTP operation, including the response body.
+This design adds no retry or detached clone request.
+
+Both clients receive authentication, instance identity, and runtime binding transports during construction.
+`NewEndpointClient` also configures both clients with the same provider connection transport and redirect policy.
+The correction must reuse that wiring without a new transport or credential path.
+Request fields, response decoding, and `WorkspaceMaterializationError` retain their existing behavior.
+`RemoveMaterializedRepository`, lifecycle rollback, reconciliation, and rescan retain their current clients and contexts.
+
+The server handler passes the request context to `materializeGitRunner`.
+`materializeGitTimeout` independently limits clone commands to five minutes and fetch commands to 30 seconds after admission.
+Several Git operations and admission waits can consume one HTTP request budget.
+This correction therefore removes the premature one-minute limit without guaranteeing success for every large repository.
+Script-based primary clones and caller launch budgets retain their existing limits.
+
+### Regression coverage for request budgets
+
+Use `testing/synctest` and a context-aware in-memory HTTP transport to advance time without a network clone.
+Exercise the real client constructor and materialization method.
+A response after 61 simulated seconds must succeed, while an earlier caller deadline or cancellation must remain observable through `errors.Is`.
+A response beyond five simulated minutes must produce a timeout error.
+The existing typed-error test must initialize both clients and retain its authentication and checkout-identity assertions.
+Existing loopback HTTP tests cover wire behavior. Lifecycle projection tests cover primary and additional repository selection and batch rollback.
+These checks establish the shared client contract. They do not claim live cloud-provider or multi-gigabyte clone coverage.
+
+## SSH clone head observation
+
+REQ-EXECUTORS-REPOSITORY-BRANCH-003 extends the executor's handoff of the
+prepared checkout to session consumers. The executor owns this observation
+because only the bound runtime can read Git in the remote workspace.
+
+### Observation and recovery (.1, .3)
+
+Keep the slot-only projection in `environmentReposForLaunch`. After environment
+persistence, reuse the successful Git read in `captureBaseCommit` independently
+of merge-base availability. Bind the read to the originating execution, task,
+session, environment and sole repository slot before observing Git. Accept a
+successful named local branch from the primary checkout, excluding submodules,
+detached HEAD, incomplete or mismatched responses. A fresh Git observation
+must come from Git; never substitute a base, slot slug, requested name or
+running-executor metadata for it.
+
+Expose the same operation through a narrow host callback for an empty branch
+after task, session and repository authorization in `verifyTaskSessionAction`
+and before title binding in `RenameGeneratedBranchesForTaskTitle`. On this
+path use a bounded, caller-cancellable `GetGitStatusFresh` on the same live
+execution. Initial capture may finish after the executor row enters `prepared`,
+so `prepared` is eligible only with the same exact task, session, environment,
+execution and sole repository slot checks as other live states. Re-read
+canonical data after recovery, including both title projections. Do not retry
+plugin calls or change launch readiness. Once saved, the ordinary session
+projection works without a runtime.
+
+When fresh Git recovery is unavailable, the create action may read the stored
+executor branch only when the task has one repository and the session has one
+pathless slot for it, and task, session, environment, runtime and execution
+identities all match. Accept a `starting`, `running`, `ready` or `prepared`
+row, or a suspended row that is resumable. Validate the stored branch before
+dispatch. A detached, unready, changed or unverified Git observation prevents
+this fallback because it may conflict with the stored value. Never use the
+fallback for a multi-repository task, multiple slots, a physical checkout, or
+a replaced execution. Return a stable recovery reason for detached,
+unavailable, unready, changed and unverified checkouts so callers can explain
+recovery and retry.
+
+Under the session environment availability guard, conditionally update only
+`worktree_branch` and the update timestamp. Recheck the execution and session
+binding, SSH environment ownership, exact active row identity and revision,
+empty branch, absent physical ID and path, and exactly one matching task
+and environment slot. Reject replaced or conflicting bindings and multiple
+slots under the [multi-branch model](../../../decisions/0013-multi-branch-tasks.md).
+Serialize with inventory changes and keep the empty condition in the write.
+A lost race requires fresh readback of the same binding. Never use a stale
+observation for dispatch. Preserve normal branch-switch and rename writes,
+repair receipts and checkout admission. No schema change or offline backfill.
+
+### Title ownership (.2)
+
+For a pathless SSH clone, `titleBranchGeneratedSnapshot` cannot prove ownership
+by comparing two views of the same mutable row. Carry the generated branch
+candidate privately into fresh SSH preparation, and retain ownership on the
+live execution only when the Kandev postlude reports that its `git checkout -b`
+created the local branch. Reusing an existing local branch or checking out
+an origin branch supplies no such proof. Compare the immutable candidate with
+the observed head before rename and keep the runtime expected-old-branch check.
+Missing provenance after reconnection, or a mismatch, preserves the branch.
+This does not restrict change requests on a verified user-selected head.
+
+After the runtime rename succeeds, persist the environment repository snapshot
+with a compare-and-swap on row ID, expected branch and update timestamp under
+the environment availability guard. A concurrent user branch switch or row
+replacement must fail the write. If the runtime returns a successful operation
+with a post-operation error, still attempt the environment snapshot write so
+the durable views can converge.

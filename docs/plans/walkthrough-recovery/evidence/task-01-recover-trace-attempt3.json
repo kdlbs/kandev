@@ -1,0 +1,42 @@
+{
+  "scenario": "recover",
+  "attempt": 3,
+  "acceptance_criterion": "AC-CI-WALKTHROUGH-RECOVERY-001.1",
+  "command": "python3 .github/scripts/pr-walkthrough-recovery_test.py -v && python3 .github/scripts/pr-walkthrough-workflow-contract_test.py -v",
+  "review_fix": "Resolve a missing run PR association through GET /repos/{repo}/commits/{head_sha}/pulls, requiring one matching linked PR; preserve the original head SHA and live checks.",
+  "sanitized_api_trace": {
+    "repository": "kdlbs/kandev",
+    "source_run_id": 49658838758,
+    "workflow_id": 123456,
+    "attempt": 1,
+    "target_job_id": 152951595587,
+    "pull_request_number": 42,
+    "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "post_requests": 1,
+    "post_path": "/repos/kdlbs/kandev/actions/jobs/152951595587/rerun",
+    "summary_result": "dispatched",
+    "summary_reason": "job rerun requested",
+    "missing_run_association_fallback": {
+      "commit_pull_requests_gets": 1,
+      "ordered_before_live_pr_get": true,
+      "resolved_unique_pr": 42
+    },
+    "initial_and_refreshed_reads": {
+      "source_run": 2,
+      "attempt_jobs": 2,
+      "pull_request": 2,
+      "workflow_runs": 1
+    }
+  },
+  "gates": {
+    "generation_receipt_and_verification": "retained unchanged",
+    "publication_requires_generated_true": "workflow contract test passes",
+    "link_requires_publication_success_and_head_url": "workflow contract test passes",
+    "retried_generation_live_check_before_context": "workflow contract test passes"
+  },
+  "verdict": "pass",
+  "evidence": [
+    "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt3.txt",
+    "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt3.txt"
+  ]
+}

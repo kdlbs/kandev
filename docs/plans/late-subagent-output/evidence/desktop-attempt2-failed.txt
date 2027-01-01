@@ -1,0 +1,59 @@
+Command: (cd apps/web && pnpm e2e:run --host --project chromium tests/chat/subagent.spec.ts --grep 'late subagent')
+Attempt: 2
+Result: FAIL — expanded card renders the nested shell command echo late-child-marker rather than its stored title
+
+2026-12-19T02:06:51.236Z	WARN	logger/logger.go:245	{"level":"warn","timestamp":"2026-12-19T02:06:51.236Z","caller":"logger/logger.go:245","msg":"no valid git repository found, git polling not started","component":"workspace-tracker"}	{"component": "agentctl-launcher", "stream": "stdout"}
+2026-12-19T02:06:51.236Z	WARN	logger/logger.go:245	{"level":"warn","timestamp":"2026-12-19T02:06:51.236Z","caller":"logger/logger.go:245","msg":"no valid git repository found, file monitor not polling","component":"workspace-tracker"}	{"component": "agentctl-launcher", "stream": "stdout"}
+2026-12-19T02:06:51.236Z	WARN	logger/logger.go:245	{"level":"warn","timestamp":"2026-12-19T02:06:51.236Z","caller":"logger/logger.go:245","msg":"no valid git repository found, file monitor not polling","component":"workspace-tracker"}	{"component": "agentctl-launcher", "stream": "stdout"}
+2026-12-19T02:06:51.453Z	WARN	logger/logger.go:245	jira: secret delete failed	{"error": "secret not found: jira:c089184c-f2a1-4b2d-8709-e739a87af146:token"}
+2026-12-19T02:06:51.453Z	WARN	logger/logger.go:245	jira: oauth access token delete failed	{"error": "secret not found: jira:c089184c-f2a1-4b2d-8709-e739a87af146:oauth_access_token"}
+2026-12-19T02:06:51.453Z	WARN	logger/logger.go:245	jira: oauth refresh token delete failed	{"error": "secret not found: jira:c089184c-f2a1-4b2d-8709-e739a87af146:oauth_refresh_token"}
+2026-12-19T02:06:51.461Z	WARN	logger/logger.go:245	linear: secret delete failed	{"error": "secret not found: linear:c089184c-f2a1-4b2d-8709-e739a87af146:token"}
+2026-12-19T02:06:51.485Z	WARN	logger/logger.go:245	jira: secret delete failed	{"error": "secret not found: jira:31327e50-886e-40df-9f2b-8166b636e6aa:token"}
+2026-12-19T02:06:51.485Z	WARN	logger/logger.go:245	jira: oauth access token delete failed	{"error": "secret not found: jira:31327e50-886e-40df-9f2b-8166b636e6aa:oauth_access_token"}
+2026-12-19T02:06:51.485Z	WARN	logger/logger.go:245	jira: oauth refresh token delete failed	{"error": "secret not found: jira:31327e50-886e-40df-9f2b-8166b636e6aa:oauth_refresh_token"}
+2026-12-19T02:06:51.492Z	WARN	logger/logger.go:245	linear: secret delete failed	{"error": "secret not found: linear:31327e50-886e-40df-9f2b-8166b636e6aa:token"}
+2026-12-19T02:06:51.507Z	WARN	logger/logger.go:245	http	{"server": "kandev", "method": "DELETE", "path": "/api/v1/gitlab/mock/reset", "status": 503, "duration_ms": 0, "bytes": 52}
+2026-12-19T02:06:52.771Z	WARN	logger/logger.go:245	task environment executor type unavailable	{"component": "task-environment-handlers", "session_id": "aea00769-f1f4-4883-a161-91c5c3b7e4a8", "operation": "pending_check"}
+2026-12-19T02:06:53.037Z	WARN	logger/logger.go:245	task environment executor type unavailable	{"component": "task-environment-handlers", "session_id": "aea00769-f1f4-4883-a161-91c5c3b7e4a8", "operation": "pending_check"}
+
+  ✘  1 [chromium] › e2e/tests/chat/subagent.spec.ts:231:7 › Subagent card › stays ready after late subagent child activity (9.7s)
+
+
+  1) [chromium] › e2e/tests/chat/subagent.spec.ts:231:7 › Subagent card › stays ready after late subagent child activity 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: locator('[data-testid=\'session-chat\']:visible').first().locator('[data-testid="subagent-card"]').first()
+    Expected substring: "Late child marker"
+    Received string:    "general-purposeLate subagent exploration1 tool callbackground2.2s9,987 tokens3 toolsecho late-child-markerOutput · 24 B"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toContainText" with timeout 5000ms
+      - waiting for locator('[data-testid=\'session-chat\']:visible').first().locator('[data-testid="subagent-card"]').first()
+        14 × locator resolved to <div class="w-full" data-testid="subagent-card">…</div>
+           - unexpected value "general-purposeLate subagent exploration1 tool callbackground2.2s9,987 tokens3 toolsecho late-child-markerOutput · 24 B"
+
+
+       at chat/subagent-background-work-helpers.ts:214
+
+      212 |   await expectReadyComposer(session, page);
+      213 |   await expandSubagentCard(cards.first());
+    > 214 |   await expect(cards.first()).toContainText("Late child marker");
+          |                               ^
+      215 |   if (testInfo) {
+      216 |     await page.screenshot({ path: testInfo.outputPath("late-subagent-ready.png") });
+      217 |   }
+        at expectLateSubagentReadyAfterChild (/root/.kandev/tasks/task-id3ff20689-5362_67sj3yu7/kdlbs-kandev/apps/web/e2e/tests/chat/subagent-background-work-helpers.ts:214:31)
+        at /root/.kandev/tasks/task-id3ff20689-5362_67sj3yu7/kdlbs-kandev/apps/web/e2e/tests/chat/subagent.spec.ts:243:7
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    e2e/test-results/chat-subagent-Subagent-car-15c99-ate-subagent-child-activity-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: e2e/test-results/chat-subagent-Subagent-car-15c99-ate-subagent-child-activity-chromium/error-context.md
+
+  1 failed
+    [chromium] › e2e/tests/chat/subagent.spec.ts:231:7 › Subagent card › stays ready after late subagent child activity 
+ ELIFECYCLE  Command failed with exit code 1.

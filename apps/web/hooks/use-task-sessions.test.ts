@@ -131,7 +131,12 @@ describe("useTaskSessions initial load", () => {
         }),
       ),
     );
-    expect(mockState.setTaskSessionsForTask).toHaveBeenCalledWith(TASK_ID, [session("sess-1")], {});
+    expect(mockState.setTaskSessionsForTask).toHaveBeenCalledWith(
+      TASK_ID,
+      [session("sess-1")],
+      {},
+      new Set(["sess-1"]),
+    );
   });
 
   it("loads sessions on mount when the WebSocket is disconnected", async () => {
@@ -147,7 +152,12 @@ describe("useTaskSessions initial load", () => {
         }),
       ),
     );
-    expect(mockState.setTaskSessionsForTask).toHaveBeenCalledWith(TASK_ID, [session("sess-1")], {});
+    expect(mockState.setTaskSessionsForTask).toHaveBeenCalledWith(
+      TASK_ID,
+      [session("sess-1")],
+      {},
+      new Set(["sess-1"]),
+    );
   });
 
   it("reconciles existing live rows while exposing an initial load error", async () => {
@@ -168,14 +178,21 @@ describe("useTaskSessions initial load", () => {
         }),
       ),
     );
-    expect(mockState.setTaskSessionsForTask).toHaveBeenCalledWith(TASK_ID, liveSessions, {
-      existing: { activity: 0, readCursor: 0, workspaceRecovery: 0 },
-      "live-upsert": { activity: 0, readCursor: 0, workspaceRecovery: 0 },
-    });
+    expect(mockState.setTaskSessionsForTask).toHaveBeenCalledWith(
+      TASK_ID,
+      liveSessions,
+      {
+        existing: { activity: 0, readCursor: 0, workspaceRecovery: 0 },
+        "live-upsert": { activity: 0, readCursor: 0, workspaceRecovery: 0 },
+      },
+      new Set(),
+    );
     expect(mockState.setTaskSessionsError).toHaveBeenCalledWith(TASK_ID, SERVICE_UNAVAILABLE);
     expect(consoleError).toHaveBeenCalledWith("Failed to load task sessions:", error);
   });
+});
 
+describe("useTaskSessions initial load retry", () => {
   it("exposes an initial load error and clears it after retry success", async () => {
     const error = new Error(SERVICE_UNAVAILABLE);
     apiMock.listTaskSessions.mockRejectedValueOnce(error).mockResolvedValueOnce({
@@ -272,6 +289,7 @@ describe("useTaskSessions live reconciliation", () => {
         {
           [existing.id]: { activity: 0, readCursor: 0, workspaceRecovery: 0 },
         },
+        new Set([existing.id]),
       ),
     );
 
@@ -283,6 +301,7 @@ describe("useTaskSessions live reconciliation", () => {
         [existing.id]: { activity: 0, readCursor: 0, workspaceRecovery: 0 },
         [liveHydrated.id]: { activity: 0, readCursor: 0, workspaceRecovery: 0 },
       },
+      new Set([existing.id, liveHydrated.id]),
     );
   });
 });
@@ -336,6 +355,7 @@ describe("useTaskSessions refreshes", () => {
       TASK_ID,
       [session("old", "COMPLETED")],
       { old: { activity: 0, readCursor: 0, workspaceRecovery: 0 } },
+      new Set(["old"]),
     );
   });
 
@@ -355,9 +375,14 @@ describe("useTaskSessions refreshes", () => {
     rerender();
 
     await waitFor(() =>
-      expect(mockState.setTaskSessionsForTask).toHaveBeenCalledWith(TASK_ID, [existing], {
-        [existing.id]: { activity: 4, readCursor: 7, workspaceRecovery: 0 },
-      }),
+      expect(mockState.setTaskSessionsForTask).toHaveBeenCalledWith(
+        TASK_ID,
+        [existing],
+        {
+          [existing.id]: { activity: 4, readCursor: 7, workspaceRecovery: 0 },
+        },
+        new Set([existing.id]),
+      ),
     );
   });
 
@@ -428,6 +453,7 @@ describe("useTaskSessions queued reconnect refreshes", () => {
       TASK_ID,
       [session("old", "COMPLETED")],
       { old: { activity: 0, readCursor: 0, workspaceRecovery: 0 } },
+      new Set(["old"]),
     );
   });
 
@@ -460,6 +486,7 @@ describe("useTaskSessions queued reconnect refreshes", () => {
       TASK_ID,
       [session("old", "COMPLETED")],
       {},
+      new Set(["old"]),
     );
   });
 });
@@ -499,6 +526,7 @@ describe("useTaskSessions foreground refresh", () => {
       TASK_ID,
       [session("old", "COMPLETED")],
       { old: { activity: 0, readCursor: 0, workspaceRecovery: 0 } },
+      new Set(["old"]),
     );
   });
 });
@@ -547,6 +575,7 @@ describe("useTaskSessions queued refreshes", () => {
       TASK_ID,
       [session("old", "COMPLETED")],
       { old: { activity: 0, readCursor: 0, workspaceRecovery: 0 } },
+      new Set(["old"]),
     );
   });
 
@@ -590,6 +619,7 @@ it("refreshes compact membership when a live event adds a sibling row", async ()
       TASK_ID,
       [session("first"), sibling],
       expect.anything(),
+      new Set(["first", "sibling"]),
     ),
   );
   expect(apiMock.listTaskSessions).toHaveBeenCalledTimes(1);

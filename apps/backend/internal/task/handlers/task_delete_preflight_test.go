@@ -32,6 +32,42 @@ func (taskDeletePreflightHTTPRepo) GetTask(_ context.Context, id string) (*model
 	return &models.Task{ID: id, Title: id, CreatedAt: now, UpdatedAt: now}, nil
 }
 
+func (r taskDeletePreflightHTTPRepo) GetTasksByIDs(ctx context.Context, ids []string) ([]*models.Task, error) {
+	tasks := make([]*models.Task, 0, len(ids))
+	for _, id := range ids {
+		task, err := r.GetTask(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, task)
+	}
+	return tasks, nil
+}
+
+func (taskDeletePreflightHTTPRepo) ListTaskWorkspaceFoldersByTaskIDs(
+	_ context.Context, taskIDs []string,
+) (map[string][]*models.TaskWorkspaceFolder, error) {
+	return make(map[string][]*models.TaskWorkspaceFolder, len(taskIDs)), nil
+}
+
+func (taskDeletePreflightHTTPRepo) ListTaskWorkspaceFolders(
+	context.Context, string,
+) ([]*models.TaskWorkspaceFolder, error) {
+	return nil, nil
+}
+
+func (taskDeletePreflightHTTPRepo) CreateWorkspaceSourceBatch(
+	context.Context, *models.WorkspaceSourceBatch,
+) error {
+	return nil
+}
+
+func (taskDeletePreflightHTTPRepo) CompensateWorkspaceSourceBatch(
+	context.Context, *models.WorkspaceSourceBatch,
+) error {
+	return nil
+}
+
 func (taskDeletePreflightHTTPCleanup) OnTaskDeleted(context.Context, string) error { return nil }
 
 func (taskDeletePreflightHTTPCleanup) GetAllByTaskID(
@@ -60,7 +96,7 @@ func newTaskDeletePreflightRouter(t *testing.T, cleanup service.WorktreeCleanup,
 	}
 	repo := &taskDeletePreflightHTTPRepo{}
 	svc := service.NewService(service.Repos{
-		Workspaces: repo, Tasks: repo, TaskRepos: repo,
+		Workspaces: repo, Tasks: repo, TaskRepos: repo, WorkspaceFolders: repo,
 		Workflows: repo, Messages: repo, Turns: repo,
 		Sessions: repo, GitSnapshots: repo, RepoEntities: repo,
 		Executors: repo, Environments: repo, TaskEnvironments: repo,
@@ -96,6 +132,11 @@ func TestHTTPTaskDeletePreflightReturnsNoStoreConsent(t *testing.T) {
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
 	require.True(t, response.RequiresDiscardConsent)
 	require.NotEmpty(t, response.ConfirmationID)
+	require.NotNil(t, response.Scope.Folders)
+	require.NotNil(t, response.Scope.Locations)
+	require.NotNil(t, response.Scope.CleanupExecutorCounts)
+	require.Empty(t, response.Scope.Folders)
+	require.Empty(t, response.Scope.CleanupExecutorCounts)
 }
 
 func TestHTTPTaskDeletePreflightRejectsEmptySelection(t *testing.T) {

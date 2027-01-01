@@ -10,6 +10,7 @@ requirements:
   - REQ-WORKSPACES-LOCAL-REPOSITORIES-002
   - REQ-WORKSPACES-LOCAL-REPOSITORIES-003
   - REQ-WORKSPACES-LOCAL-REPOSITORIES-004
+  - REQ-WORKSPACES-REPOSITORY-SAVE-001
 ---
 
 # Local Repository Discovery System Design
@@ -31,6 +32,7 @@ discovered repository into a saved repository grant.
 | REQ-WORKSPACES-LOCAL-REPOSITORIES-002 | Runtime policy, Desktop folder selection, Home scan exclusions, Persistence and state, Upgrade behavior |
 | REQ-WORKSPACES-LOCAL-REPOSITORIES-003 | Discovery flow, User interface, Persistence and state |
 | REQ-WORKSPACES-LOCAL-REPOSITORIES-004 | Workspace polling, Diagnostics, Failure handling |
+| REQ-WORKSPACES-REPOSITORY-SAVE-001 | Published local repository saves |
 
 ## Goals
 
@@ -497,6 +499,14 @@ When neither validator succeeds, their errors are joined to retain diagnostics.
 
 The explicit repository validation contract is recorded in [Explicit submodule
 repository trust](../../../decisions/2026-08-28-explicit-submodule-repository-trust.md).
+
+
+### Published local repository saves
+
+Publish acknowledged local repositories by workspace and repository ID.
+Preserve readiness and scope the write to its original client context.
+Apply hydration only at the current workspace revision. Unversioned
+snapshots can seed revision zero. Retry a superseded live read once.
 
 ### Settings manual validation ownership
 

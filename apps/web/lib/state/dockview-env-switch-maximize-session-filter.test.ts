@@ -2,6 +2,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { DockviewApi, SerializedDockview } from "dockview-react";
 import type { LayoutState } from "./layout-manager";
 import { performLayoutSwitch, useDockviewStore } from "./dockview-store";
+import {
+  hideSessionPanel,
+  clearHiddenSessionPanel,
+} from "@/components/task/dockview-hidden-session-panels";
 
 vi.mock("@/lib/local-storage", () => ({
   getEnvLayout: vi.fn(() => null),
@@ -331,9 +335,8 @@ function persistAuthoritativeSessionCleanup(): void {
 
   const savedState = vi.mocked(setEnvMaximizeState).mock.calls[0]?.[1];
   expect(savedState).toBeDefined();
-  const savedPanelIds = (
-    (savedState?.preMaximizeLayout as unknown as LayoutState).columns[0]?.groups[0]?.panels ?? []
-  ).map((panel) => panel.id);
+  const savedLayout = savedState?.preMaximizeLayout as unknown as LayoutState | undefined;
+  const savedPanelIds = (savedLayout?.columns[0]?.groups[0]?.panels ?? []).map((panel) => panel.id);
   expect(savedPanelIds).toEqual(expect.arrayContaining([activePanelId, siblingPanelId]));
   expect(savedPanelIds).not.toContain(stalePanelId);
 }
@@ -383,9 +386,10 @@ function persistSessionReconciliationBeforeMaximizeSave(): void {
 
     const savedState = vi.mocked(setEnvMaximizeState).mock.calls[0]?.[1];
     expect(savedState).toBeDefined();
-    const savedPanelIds = (
-      (savedState?.preMaximizeLayout as unknown as LayoutState).columns[0]?.groups[0]?.panels ?? []
-    ).map((panel) => panel.id);
+    const savedLayout = savedState?.preMaximizeLayout as unknown as LayoutState | undefined;
+    const savedPanelIds = (savedLayout?.columns[0]?.groups[0]?.panels ?? []).map(
+      (panel) => panel.id,
+    );
     expect(savedPanelIds).toEqual(expect.arrayContaining([activePanelId, siblingPanelId]));
     expect(savedPanelIds).not.toContain(stalePanelId);
   } finally {
@@ -434,9 +438,8 @@ function persistFilteredRestoreSnapshot(): void {
 
   const savedState = vi.mocked(setEnvMaximizeState).mock.calls[0]?.[1];
   expect(savedState).toBeDefined();
-  const savedPanelIds = (
-    (savedState?.preMaximizeLayout as unknown as LayoutState).columns[0]?.groups[0]?.panels ?? []
-  ).map((panel) => panel.id);
+  const savedLayout = savedState?.preMaximizeLayout as unknown as LayoutState | undefined;
+  const savedPanelIds = (savedLayout?.columns[0]?.groups[0]?.panels ?? []).map((panel) => panel.id);
   expect(savedPanelIds).toEqual(expect.arrayContaining([activePanelId, siblingPanelId]));
   expect(savedPanelIds).not.toContain(stalePanelId);
 }
@@ -484,6 +487,43 @@ function preserveRestoringStateAfterEnvironmentSwitch(): void {
     requestFrame.mockRestore();
   }
 }
+
+it("keeps a visit-local hide made while maximized out of the restored layout", async () => {
+  const original = useDockviewStore.getState();
+  const api = makeMockApi();
+  const layout: LayoutState = {
+    columns: [
+      {
+        id: "center",
+        groups: [
+          {
+            id: CENTER_GROUP_ID,
+            activePanel: "session:a",
+            panels: ["a", "b"].map((id) => ({ id: `session:${id}`, component: "chat", title: id })),
+          },
+        ],
+      },
+    ],
+  };
+  vi.mocked(fromDockviewApi).mockReturnValue(layout);
+  useDockviewStore.setState({ api, preMaximizeLayout: null, currentLayoutEnvId: null });
+  try {
+    useDockviewStore.getState().maximizeGroup(CENTER_GROUP_ID);
+    await flushRaf();
+    hideSessionPanel(api, "b", "task");
+    useDockviewStore.getState().exitMaximizedLayout();
+    await flushRaf();
+    expect(vi.mocked(api.fromJSON).mock.lastCall![0].panels).not.toHaveProperty("session:b");
+    clearHiddenSessionPanel(api, "b");
+    useDockviewStore.getState().maximizeGroup(CENTER_GROUP_ID);
+    await flushRaf();
+    useDockviewStore.getState().exitMaximizedLayout();
+    await flushRaf();
+    expect(vi.mocked(api.fromJSON).mock.lastCall![0].panels).toHaveProperty("session:b");
+  } finally {
+    useDockviewStore.setState(original);
+  }
+});
 
 describe("environment-switch maximize session filtering", () => {
   beforeEach(() => {

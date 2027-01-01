@@ -32,7 +32,33 @@ Use a five-field cron expression such as `0 9 * * 1-5` for 09:00 Monday through 
 
 ![Office routine detail showing general settings, concurrency and catch-up policies, and schedule configuration](../screenshots/office-routine.png)
 
-The UI also offers a webhook trigger. Selecting it does not configure an external service to send requests; verify the endpoint and authentication for your deployment before relying on inbound delivery. Use cron for a first scheduled evaluation.
+Existing webhook routines remain readable, but the editor does not create or convert a routine to a webhook trigger yet. Use cron for a first scheduled evaluation and configure inbound delivery only where the deployment already supports it.
+
+## Connect recurring work to its project and source results
+
+When configuring a heavy routine through the routine API or config sync, its
+JSON-encoded `task_template` can include `project_id` and `blocked_by`. The decoded
+template looks like this:
+
+```json
+{
+  "title": "Prepare the project report",
+  "description": "Read the source task's result and prepare the next report.",
+  "project_id": "<office-project-id>",
+  "blocked_by": ["<source-task-id>"]
+}
+```
+
+Use project and source-task IDs from the same workspace. The task is created with
+the project's repository settings and normal dependency edges before it starts.
+A source task is an explicit document-handoff dependency: unfinished sources
+hold execution, while a completed source remains readable through that relation.
+Project membership alone does not allow reading unrelated tasks.
+
+These optional settings apply to newly created routine tasks. They do not move
+or reopen earlier tasks, attach repositories retroactively, or change the
+routine's concurrency policy. The optional `required_subtask_count` remains a
+separate minimum for durable child assignments. No database migration is needed.
 
 ## Choose concurrency behavior
 
@@ -41,8 +67,10 @@ Concurrency determines what a fire does when matching routine work is already ac
 | Policy | When to use it |
 | --- | --- |
 | **Skip if active** | The current check is enough; another fire can be dropped. |
-| **Coalesce if active** | Reuse active routine work instead of creating another task for every tick. |
+| **Coalesce if active** | Reuse active work from the same routine instead of creating another task for every tick. |
 | **Always create** | Each fire needs independent work; account for overlap and additional spend. |
+
+With **Coalesce if active**, Kandev reuses a run only when that run belongs to the same routine. A different routine starts a separate run.
 
 These policies govern routine work. Agent session limits, workspace admission limits, pause state, provider availability, and budgets can still delay or prevent execution.
 
@@ -64,6 +92,8 @@ If no run appears, check workspace pause state and the saved trigger. If a run e
 
 ## Edit or pause a routine
 
-Open the routine, edit its fields, and select **Save**. Check the resulting schedule status, last fire, and next fire rather than assuming a saved description also updated the trigger successfully. The UI reports schedule reconciliation errors separately; reload and resolve them before relying on the new timing.
+Open the routine, edit its fields, and select **Save**. Check the resulting schedule status, last fire, and next fire rather than assuming a saved description also updated the trigger successfully.
+
+Changing an existing cron schedule to an unsupported trigger kind, or clearing its expression, is rejected instead of reported as saved. The routine keeps its previous schedule and shows the active expression with a **Pause routine** action. A routine with no schedule can still save unrelated fields. Paused routines show no next firing time until you resume them.
 
 Set the routine status to **Paused** when you want to suspend that routine. Use **Archived** when it should leave active use. To stop all Office work in a workspace, including event-driven wakes and manual routine launches, use the [workspace pause](office-operations.md#pause-and-resume-a-workspace).

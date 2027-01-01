@@ -221,10 +221,10 @@ func TestCreateBootMessage_MarksResumedSession(t *testing.T) {
 	bootSvc := &MockBootMessageService{}
 	mgr.bootMessageService = bootSvc
 	execution := &AgentExecution{
-		TaskID:       "task-1",
-		SessionID:    "session-1",
-		ACPSessionID: "acp-session-1",
+		TaskID:    "task-1",
+		SessionID: "session-1",
 	}
+	execution.setACPSessionID("acp-session-1")
 
 	message, stopCh := mgr.createBootMessage(
 		context.Background(),
@@ -254,9 +254,9 @@ func TestCreateBootMessageSkipsSilentRestoreStatus(t *testing.T) {
 	execution := &AgentExecution{
 		TaskID:                    "task-1",
 		SessionID:                 "session-1",
-		ACPSessionID:              "acp-session-1",
 		suppressBootStatusMessage: true,
 	}
+	execution.setACPSessionID("acp-session-1")
 
 	message, stopCh := mgr.createBootMessage(context.Background(), execution, "agent --resume", "Mock")
 	if message != nil || stopCh != nil {

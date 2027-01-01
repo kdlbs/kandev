@@ -29,7 +29,7 @@ func (f *fakeRunDetailRepo) ListRunEvents(_ context.Context, _ string, _, _ int)
 func (f *fakeRunDetailRepo) ListRunSkillSnapshots(_ context.Context, _ string) ([]models.RunSkillSnapshot, error) {
 	return nil, nil
 }
-func (f *fakeRunDetailRepo) ListRunsForAgentPaged(_ context.Context, _ string, _ time.Time, _ string, _ int) ([]*runsmodels.Run, error) {
+func (f *fakeRunDetailRepo) ListSharedRunsForAgentPaged(_ context.Context, _ string, _ time.Time, _ string, _ int) ([]*runsmodels.Run, error) {
 	return nil, nil
 }
 func (f *fakeRunDetailRepo) GetAgentInstance(_ context.Context, _ string) (*models.AgentInstance, error) {

@@ -16,7 +16,10 @@ import { WebSocketRequestError } from "@/lib/ws/client";
 import { i18n } from "@/lib/i18n";
 import ptTask from "@/src/locales/pt-pt/task.json";
 
+const clipboardMock = vi.hoisted(() => ({ copy: vi.fn() }));
 const requestMock = vi.fn().mockResolvedValue({});
+
+vi.mock("@/lib/utils/copy-to-clipboard", () => ({ copyToClipboard: clipboardMock.copy }));
 
 vi.mock("@/lib/ws/connection", () => ({
   getWebSocketClient: () => ({ request: requestMock }),
@@ -34,6 +37,7 @@ const FRESH_TEST_ID = "recovery-fresh-button";
 const RESTORE_BUTTON_TEST_ID = "recovery-restore-workspace-button";
 const SESSION_RECOVERY_METHOD = "session.recover";
 const BRANCH_FAILURE_MESSAGE = "The saved branch is no longer available.";
+const PROVIDER_UNAVAILABLE_MESSAGE = "Provider is unavailable";
 const RECOVERY_ERROR_TEST_ID = "session-recovery-error";
 const TEST_SESSION_ID = "sess-1";
 const TEST_TASK_ID = "task-1";
@@ -234,15 +238,42 @@ describe("ActionMessage — recovery history remains after the agent is back", (
   });
 
   it("does not offer branch continuation for an ordinary recovery failure", async () => {
-    requestMock.mockRejectedValueOnce(new Error("Provider is unavailable"));
+    requestMock.mockRejectedValueOnce(new Error(PROVIDER_UNAVAILABLE_MESSAGE));
 
     renderWithTranscript("WAITING_FOR_INPUT", []);
     fireEvent.click(screen.getByTestId(RESUME_TEST_ID));
 
-    expect(await screen.findByText("Provider is unavailable")).toBeTruthy();
+    expect(await screen.findByText(PROVIDER_UNAVAILABLE_MESSAGE)).toBeTruthy();
     expect(screen.queryByTestId("recovery-new-branch-button")).toBeNull();
 
     expect(screen.getByTestId(RESTORE_BUTTON_TEST_ID)).toBeTruthy();
+  });
+
+  it("labels a failed fresh start by its operation", async () => {
+    requestMock.mockRejectedValueOnce(new Error(PROVIDER_UNAVAILABLE_MESSAGE));
+
+    renderWithTranscript("WAITING_FOR_INPUT", []);
+    fireEvent.click(screen.getByTestId(FRESH_TEST_ID));
+
+    expect(await screen.findByText("Failed to start fresh session")).toBeTruthy();
+    expect(screen.getByText(PROVIDER_UNAVAILABLE_MESSAGE)).toBeTruthy();
+  });
+});
+
+describe("ActionMessage workspace availability", () => {
+  it("does not offer restore when failure metadata says no workspace exists", async () => {
+    requestMock.mockRejectedValueOnce(new Error(PROVIDER_UNAVAILABLE_MESSAGE));
+    const comment = recoveryMessage();
+    comment.metadata = {
+      ...(comment.metadata as Record<string, unknown>),
+      workspace_restorable: false,
+    };
+
+    renderWithTranscript("WAITING_FOR_INPUT", [], undefined, comment);
+    fireEvent.click(screen.getByTestId(RESUME_TEST_ID));
+
+    expect(await screen.findByTestId(RECOVERY_ERROR_TEST_ID)).toBeTruthy();
+    expect(screen.queryByTestId(RESTORE_BUTTON_TEST_ID)).toBeNull();
   });
 });
 
@@ -391,6 +422,48 @@ describe("ActionMessage — a recovery that failed keeps its controls", () => {
   });
 });
 
+// @covers AC-AGENTS-UNKNOWN-BOOTSTRAP-CLASS-001.3
+it("shows and copies the startup class in recovery history after the agent returns", async () => {
+  const reason = "remote_initial_prompt_uncertain";
+  const cause = { operation: "start", code: "unknown", reason };
+  const comment = recoveryMessage();
+  comment.metadata = {
+    ...comment.metadata,
+    phase: "bootstrap",
+    error_stamp: "prior-failure",
+    causes: [cause],
+    error_output: `agent_bootstrap; cause=${reason}`,
+  };
+  clipboardMock.copy.mockResolvedValue(true);
+
+  renderWithTranscript(
+    "WAITING_FOR_INPUT",
+    [bootMessage(BOOTED_AFTER_FAILURE)],
+    {
+      last_agent_error: {
+        message: "The agent could not start.",
+        occurred_at: FAILED_AT,
+        phase: "bootstrap",
+        stamp: "current-failure",
+        causes: [cause],
+      },
+    },
+    comment,
+  );
+
+  fireEvent.click(screen.getByTestId("session-recovery-history-details-summary"));
+  const detailText = screen.getByTestId("session-recovery-history-details").querySelector("pre");
+  expect(detailText).not.toBeNull();
+  const reasonLabel = i18n.t("task:sessionErrorDetailReason");
+  const expectedLine = `${reasonLabel}: ${reason}`;
+  expect(detailText?.textContent).toContain(expectedLine);
+
+  fireEvent.click(screen.getByRole("button", { name: /copy details/i }));
+  await waitFor(() =>
+    expect(clipboardMock.copy).toHaveBeenCalledWith(expect.stringContaining(expectedLine)),
+  );
+});
+
 it("offers confirmed relocation after restore reports a managed-clone refusal", async () => {
   requestMock.mockRejectedValueOnce(new Error("The first resume failed.")).mockRejectedValueOnce(
     new WebSocketRequestError("Workspace relocation is required.", "CONFLICT", {
@@ -462,11 +535,13 @@ it("redacts a workspace failure after a transcript recovery guard", async () => 
         retryable: true,
       }),
     )
+    .mockResolvedValueOnce({ state: "FAILED" })
     .mockRejectedValueOnce(new Error("Restore failed: token=transcript-secret-fixture"));
   renderWithTranscript("FAILED", [recoveryMessage()]);
   fireEvent.click(screen.getByTestId(RESUME_TEST_ID));
   fireEvent.click(await screen.findByTestId(RESTORE_BUTTON_TEST_ID));
-  await waitFor(() => expect(requestMock).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(requestMock).toHaveBeenCalledTimes(3));
+  expect(requestMock.mock.calls[1][0]).toBe("task.session.status");
   await waitFor(() =>
     expect(screen.getByTestId(RESTORE_BUTTON_TEST_ID)).toHaveProperty("disabled", false),
   );

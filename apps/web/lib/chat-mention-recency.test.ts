@@ -38,11 +38,44 @@ const WORKSPACE_ID = "workspace-1";
 const OTHER_WORKSPACE_ID = "workspace-2";
 const FILE_PATH = "src/app.ts";
 
-describe("chat mention recency", () => {
-  beforeEach(() => {
-    window.localStorage.clear();
+beforeEach(() => {
+  window.localStorage.clear();
+});
+
+describe("saved prompt mention priority", () => {
+  // @covers AC-UI-COMPOSER-MENTION-RECENCY-001.9
+  it("lists prompts first for an empty query without selection history", () => {
+    const task = makeItem("task", "task-1", "Release");
+    const plan = makeItem("plan", "__plan__", "Plan");
+    const file = makeItem("file", FILE_PATH, FILE_PATH);
+    const prompt = makeItem("prompt", "prompt-1", "Release notes");
+
+    expect(rankMentionItems([task, plan, prompt, file], "", WORKSPACE_ID)).toEqual([
+      prompt,
+      task,
+      plan,
+      file,
+    ]);
   });
 
+  // @covers AC-UI-COMPOSER-MENTION-RECENCY-001.9
+  it("lists matching prompts before recent tasks and files with stronger matches", () => {
+    const task = makeItem("task", "task-1", "Release task");
+    const file = makeItem("file", "release.md", "release.md");
+    const prompt = makeItem("prompt", "prompt-1", "Draft release notes");
+    const unmatched = makeItem("prompt", "prompt-2", "Daily notes");
+
+    expect(
+      rankMentionItems([task, prompt, file, unmatched], "release", WORKSPACE_ID, [
+        { kind: "file", id: file.id, workspaceId: WORKSPACE_ID },
+        { kind: "task", id: task.id },
+        { kind: "prompt", id: unmatched.id },
+      ]),
+    ).toEqual([prompt, file, task]);
+  });
+});
+
+describe("chat mention recency", () => {
   it("preserves baseline filtering and stable source order without history", () => {
     const items = [
       makeItem("prompt", "contains", "Acontainsneedle"),
@@ -76,31 +109,32 @@ describe("chat mention recency", () => {
   });
 
   it("orders multiple recent candidates by newest selection before text score", () => {
-    const older = makeItem("task", "task:older", "Older task", "older");
+    const older = makeItem("prompt", "prompt:older", "Prompt older");
     const newer = makeItem("prompt", "prompt:newer", "Newer prompt");
-    const unselected = makeItem("task", "task:unselected", "Unselected task", "unselected");
+    const unselected = makeItem("prompt", "prompt:unselected", "Prompt unselected");
 
     expect(
-      rankMentionItems([older, newer, unselected], "", WORKSPACE_ID, [
+      rankMentionItems([older, newer, unselected], "prompt", WORKSPACE_ID, [
         { kind: "prompt", id: newer.id },
-        { kind: "task", id: "older" },
+        { kind: "prompt", id: older.id },
       ]),
     ).toEqual([newer, older, unselected]);
   });
 
-  it("keeps the Plan action at its baseline index while reordering candidates", () => {
+  // @covers AC-UI-COMPOSER-MENTION-RECENCY-001.10
+  it("keeps the Plan action at its baseline index when there are no matching prompts", () => {
     const first = makeItem("task", "task:first", "First task", "first");
     const plan = makeItem("plan", "__plan__", "Plan");
-    const recent = makeItem("prompt", "prompt-recent", "Recent prompt");
+    const recent = makeItem("file", FILE_PATH, FILE_PATH);
 
     expect(
       rankMentionItems([first, plan, recent], "", WORKSPACE_ID, [
-        { kind: "prompt", id: recent.id },
+        { kind: "file", id: recent.id, workspaceId: WORKSPACE_ID },
       ]),
     ).toEqual([recent, plan, first]);
   });
 
-  it("uses Plan's filtered baseline position for non-empty queries", () => {
+  it("moves matching prompts above the Plan action for non-empty queries", () => {
     const filtered = makeItem("task", "task:filtered", "Unrelated task", "filtered");
     const plan = makeItem("plan", "__plan__", "Plan");
     const recent = makeItem("prompt", "prompt-recent", "Plan prompt");
@@ -109,7 +143,7 @@ describe("chat mention recency", () => {
       rankMentionItems([filtered, plan, recent], "plan", WORKSPACE_ID, [
         { kind: "prompt", id: recent.id },
       ]),
-    ).toEqual([plan, recent]);
+    ).toEqual([recent, plan]);
   });
 
   it("scopes file identities to the active workspace", () => {
@@ -130,10 +164,6 @@ describe("chat mention recency", () => {
 });
 
 describe("chat mention recency storage", () => {
-  beforeEach(() => {
-    window.localStorage.clear();
-  });
-
   it("normalizes malformed history, removes duplicate identities, and bounds the list", () => {
     const entries = normalizeChatMentionRecentEntries([
       { kind: "prompt", id: "prompt-1" },

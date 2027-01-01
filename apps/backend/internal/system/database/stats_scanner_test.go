@@ -105,7 +105,7 @@ func TestScanLogicalStorageStatsObservesCancellation(t *testing.T) {
 func TestDatabaseMetadataUnavailableWithoutLastGoodSnapshot(t *testing.T) {
 	svc := NewService(newFakePostgresStatsPool(t), filepath.Join(t.TempDir(), "kandev.db"), ResetDirs{}, nil, nil)
 	svc.SetPersistenceHealthProbe(func() bool { return false })
-	_, _, _, err := svc.readMetadata(context.Background())
+	_, _, _, _, err := svc.readMetadata(context.Background())
 	if err == nil || err.Error() != "database metadata unavailable" {
 		t.Fatalf("metadata error = %v, want unavailable", err)
 	}

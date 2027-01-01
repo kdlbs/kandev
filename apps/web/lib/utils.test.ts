@@ -214,6 +214,24 @@ describe("formatRelativeTime", () => {
     }
   });
 
+  it("formats the calendar fallback in the active locale", async () => {
+    await i18n.changeLanguage("fr");
+    try {
+      const date = new Date(NOW.getTime() - 10 * DAY);
+      expect(formatRelativeTime(date.toISOString())).toBe(
+        new Intl.DateTimeFormat("fr").format(date),
+      );
+      expect(formatPreciseTime(date.toISOString())).toBe(
+        new Intl.DateTimeFormat("fr", {
+          month: "short",
+          day: "numeric",
+        }).format(date) + ", 12:00",
+      );
+    } finally {
+      await i18n.changeLanguage("en");
+    }
+  });
+
   it("switches to seconds at 10s and holds until the 60s boundary", () => {
     expect(formatRelativeTime(ago(10 * SECOND))).toBe("10s ago");
     expect(formatRelativeTime(ago(59 * SECOND))).toBe("59s ago");

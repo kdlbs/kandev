@@ -20,11 +20,12 @@ func TestStopSessionSynchronouslyRegistersTeardownOwner(t *testing.T) {
 	}
 	exec := newTestExecutor(t, manager, repo)
 	var claimed bool
-	exec.SetOnExecutionStopOwnerRegistration(func(sessionID, executionID string, force bool) {
+	exec.SetOnExecutionStopOwnerRegistration(func(sessionID, executionID string, force bool) func() {
 		if sessionID != "session-sync-owner" || executionID != "execution-sync-owner" || force {
 			t.Fatalf("stop claim = (%q, %q, %v)", sessionID, executionID, force)
 		}
 		claimed = true
+		return nil
 	})
 
 	if err := exec.StopSessionSynchronously(

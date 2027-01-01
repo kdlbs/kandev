@@ -5,21 +5,22 @@ import { useEffect, useRef, useState } from "react";
 import { MessageTimeDisplaySettings } from "@/components/settings/message-time-display-settings";
 import { AgentTabCloseBehaviorSettings } from "./agent-tab-close-behavior-settings";
 import { AgentGeneratedTaskTitleSettings } from "@/components/settings/agent-generated-task-title-settings";
+import { RepositoryOrderSettings } from "./repository-order-settings";
 import { AnchoredPromptBarSettings } from "@/components/settings/anchored-prompt-bar-settings";
 import { ArchiveConfirmationSettings } from "@/components/settings/archive-confirmation-settings";
 import { CreationAutoFocusSettings } from "@/components/settings/creation-auto-focus-settings";
 import { MCPTaskAgentProfileDefaultSettings } from "@/components/settings/mcp-task-agent-profile-default-settings";
 import { PreventAutoStartAgentSettings } from "@/components/settings/prevent-auto-start-agent-settings";
+import { PromptSuggestionSettings } from "@/components/settings/prompt-suggestion-settings";
 import { SettingsGroup } from "@/components/settings/settings-group";
 import { SettingsTarget } from "@/components/settings/settings-target";
 import { SleepInhibitionSettings } from "@/components/settings/sleep-inhibition-settings";
 import { TodoListPanelSettings } from "@/components/settings/todo-list-panel-settings";
 import { TurnChangedFilesSettings } from "@/components/settings/turn-changed-files-settings";
 import { UnreadDividerSettings } from "@/components/settings/unread-divider-settings";
-import {
-  MessageQueueSettingsContent,
-  useMessageQueueSettingsDraft,
-} from "@/components/settings/system/message-queue-settings";
+import { UnreadTaskDotSettings } from "@/components/settings/unread-task-dot-settings";
+import { MessageQueueSettingsContent } from "@/components/settings/system/message-queue-settings";
+import { useMessageQueueSettingsDraft } from "@/components/settings/system/use-message-queue-settings-draft";
 import { SessionCapacitySettingsContent } from "@/components/settings/system/session-capacity-settings";
 import { useSessionCapacitySettings } from "@/components/settings/system/use-session-capacity-settings";
 import { GENERAL_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/preferences";
@@ -105,6 +106,7 @@ export function TaskBehaviorSettings() {
           >
             <CreationAutoFocusSettings presentation="row" />
             <AgentGeneratedTaskTitleSettings presentation="row" />
+            <RepositoryOrderSettings />
             <MCPTaskAgentProfileDefaultSettings presentation="row" />
             <PreventAutoStartAgentSettings presentation="row" />
           </SettingsGroup>
@@ -124,9 +126,11 @@ export function TaskBehaviorSettings() {
           >
             <AgentTabCloseBehaviorSettings />
             <UnreadDividerSettings presentation="row" />
+            <UnreadTaskDotSettings />
             <TurnChangedFilesSettings />
             <AnchoredPromptBarSettings presentation="row" />
             <TodoListPanelSettings presentation="row" />
+            <PromptSuggestionSettings />
             <MessageTimeDisplaySettings />
           </SettingsGroup>
         </SettingsTabsPanel>

@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Remote executor setup failures now show clear recovery steps instead of misleading continuity warnings, OpenCode credential errors identify the failing stage, and failed sibling tabs can still browse the shared workspace."}

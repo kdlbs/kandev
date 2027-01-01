@@ -49,6 +49,20 @@ describe("ModelConfigSelector", () => {
     expect(screen.getByRole("option", { name: "Sonnet" })).toBeTruthy();
   });
 
+  it("exposes one trigger identity and its expanded state", () => {
+    render(
+      <ModelConfigSelector
+        modelOptions={[{ id: "sonnet", name: "Sonnet" }]}
+        currentModel="sonnet"
+        onModelChange={() => {}}
+      />,
+    );
+    const trigger = screen.getByTestId("model-config-trigger");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("passes custom trigger classes to the button", () => {
     render(
       <ModelConfigSelector
@@ -433,8 +447,7 @@ describe("ModelConfigSelector provider descriptions", () => {
           modelOptions={[{ id: providerModelId, name: providerModelName }]}
           currentModel={providerModelId}
           onModelChange={() => {}}
-          triggerSummary="changed"
-          configBaseline={{ effort: "high", fast_mode: "off" }}
+          triggerSummary="chat"
           configOptions={[
             {
               type: "select",
@@ -505,7 +518,7 @@ describe("ModelConfigSelector fallback suffix", () => {
           currentModel="gpt-5"
           onModelChange={() => {}}
           currentModelSuffix=" (fallback)"
-          triggerSummary="changed"
+          triggerSummary="chat"
         />
       </TooltipProvider>,
     );
@@ -523,7 +536,7 @@ describe("ModelConfigSelector fallback suffix", () => {
           currentModel="gpt-5"
           onModelChange={() => {}}
           currentModelSuffix=" (fallback)"
-          triggerSummary="changed"
+          triggerSummary="chat"
           configOptions={[
             {
               type: "select",

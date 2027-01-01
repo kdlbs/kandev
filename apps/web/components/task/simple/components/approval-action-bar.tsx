@@ -38,8 +38,11 @@ const USER_VIEWER_TYPE = "user" as const;
 // DTO and returns the role(s) the current user holds. The downstream
 // gate logic in approval-action-bar already prefers "approver" over
 // "reviewer" since approvers gate completion.
-function resolveViewerRoles(_task: Task): TaskDecisionRole[] {
-  return [];
+function resolveViewerRoles(task: Task): TaskDecisionRole[] {
+  // Workspace task-completion approval creates an implicit human approver.
+  // It has no agent profile; the backend records the singleton user's
+  // decision under the stable "user" id.
+  return task.requiresHumanApproval ? ["approver"] : [];
 }
 
 function viewerHasActiveDecision(decisions: TaskDecision[]): boolean {

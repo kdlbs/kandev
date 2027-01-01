@@ -198,6 +198,27 @@ describe("requestOlderMessages", () => {
   });
 });
 
+describe("requestOlderMessages — monotonic metadata", () => {
+  it("preserves an older loaded boundary and exhausted history", async () => {
+    const { store, meta, bySession } = makeStore();
+    bySession.s1 = [{ id: "m1", created_at: "2026-01-01T00:00:01.000Z" }];
+    store.getState().setMessagesMetadata("s1", { hasMore: false, oldestCursor: "m1" });
+    listTaskSessionMessages.mockResolvedValue(pageResponse(["m2", "m3"], true));
+
+    const result = await requestOlderMessages({
+      sessionId: "s1",
+      cursor: "m2",
+      limit: 20,
+      store,
+    });
+
+    expect(meta.s1.oldestCursor).toBe("m1");
+    expect(meta.s1.hasMore).toBe(false);
+    expect(result.oldestCursor).toBe("m1");
+    expect(result.hasMore).toBe(false);
+  });
+});
+
 describe("requestOlderMessages — joins and purged-session lifecycle", () => {
   it("exposes the in-flight promise via joinOlderMessages and shares its result", async () => {
     const { store, bySession } = makeStore();

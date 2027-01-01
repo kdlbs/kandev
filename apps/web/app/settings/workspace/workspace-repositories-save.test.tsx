@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { StateProvider } from "@/components/state-provider";
+import { StateProvider, useAppStoreApi } from "@/components/state-provider";
 import { ToastProvider } from "@/components/toast-provider";
 import {
   SettingsSaveProvider,
@@ -55,6 +55,7 @@ type Ticket = {
   finish: (ok?: boolean) => void;
 };
 let state: ReturnType<typeof useWorkspaceRepositoriesPage>;
+let store: ReturnType<typeof useAppStoreApi>;
 let coordinator: ReturnType<typeof useSettingsSaveCoordinator>;
 let tickets: Ticket[];
 let stored: Map<string, RepositoryScript>;
@@ -69,6 +70,7 @@ function json(value: unknown, status = 200) {
   });
 }
 function Harness({ initial }: { initial: RepositoryWithScripts[] }) {
+  store = useAppStoreApi();
   state = useWorkspaceRepositoriesPage(workspace, initial);
   coordinator = useSettingsSaveCoordinator();
   return <WorkspaceRepositoriesSection workspaceId={workspace.id} readOnly={false} state={state} />;
@@ -108,6 +110,7 @@ async function stageNew() {
     await state.handleValidateManualPath();
   });
   act(() => state.handleConfirmLocalRepository());
+  expect(store.getState().repositories.itemsByWorkspaceId[workspace.id]).toBeUndefined();
 }
 async function save(expected: number) {
   fireEvent.click(screen.getByRole("button", { name: /^(Save changes|Retry save)$/ }));
@@ -362,9 +365,11 @@ it("Reset restores the acknowledged baseline after partial failure without persi
   expect(current().scripts.map((s) => s.id)).toEqual([...stored.keys()]);
   expect(tickets).toHaveLength(2);
 });
+// @covers AC-WORKSPACES-REPOSITORY-SAVE-001.5
 it.each(["established", "new"])("completes an ordinary %s repository Save", async (kind) => {
   if (kind === "new") await stageNew();
   else mount();
+  act(() => store.getState().setRepositories(workspace.id, []));
   add("Build");
   add("Lint");
   await save(2);
@@ -373,6 +378,15 @@ it.each(["established", "new"])("completes an ordinary %s repository Save", asyn
   await clean();
   expect(current().scripts.map((s) => s.id)).toEqual([tickets[0].id, tickets[1].id]);
   expect(stored.size).toBe(2);
+  const published = store.getState().repositories.itemsByWorkspaceId[workspace.id];
+  expect(published).toHaveLength(1);
+  expect(published[0]).toMatchObject({
+    id: current().id,
+    workspace_id: workspace.id,
+    local_path: current().local_path,
+  });
+  expect(published[0]).not.toHaveProperty("scripts");
+  expect(store.getState().repositories.loadedByWorkspaceId[workspace.id]).toBe(true);
 });
 it.each(["established", "new"])("keeps all rejected %s script drafts retryable", async (kind) => {
   if (kind === "new") await stageNew();
@@ -403,6 +417,7 @@ it.each(["established", "new"])(
     await failed();
     expect(tickets).toHaveLength(0);
     expect(stored.size).toBe(0);
+    expect(store.getState().repositories.itemsByWorkspaceId[workspace.id]).toBeUndefined();
     metadataFails = false;
     await save(1);
     await settle(0);
@@ -440,6 +455,9 @@ it("keeps accepted repository metadata and clean scripts after a sibling failure
   await settle(0, false);
   await failed();
   expect(state.savedRepositoriesById.get(repository.id)?.name).toBe("Accepted metadata");
+  expect(store.getState().repositories.itemsByWorkspaceId[workspace.id]).toMatchObject([
+    { id: repository.id, name: "Accepted metadata", workspace_id: workspace.id },
+  ]);
   expect(state.savedRepositoriesById.get(repository.id)?.scripts).toEqual(scripts);
   expect(tickets.map((ticket) => ticket.method)).toEqual(["POST"]);
   await save(2);

@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { CompositorSpin } from "@kandev/ui/compositor-spin";
 import { formatRelativeTime } from "@/lib/utils";
 import { useAppStore } from "@/components/state-provider";
-import { selectLiveSessionForTask } from "@/lib/state/slices/session/selectors";
+import { selectOfficeTaskIsRunning } from "@/lib/state/slices/office/selectors";
 import type { OfficeTask } from "@/lib/state/slices/office/types";
 import { StatusIcon } from "./status-icon";
 import { ExecutionIndicator } from "../components/execution-indicator";
@@ -31,10 +31,7 @@ export function TaskRow({
 }: TaskRowProps) {
   const { t } = useTranslation();
   const router = useRouter();
-  // Show an animated yellow spinner instead of the static status icon
-  // while any session for this task is RUNNING. Drives the "this task
-  // is being worked on right now" affordance in the task list.
-  const isRunning = useAppStore((s) => selectLiveSessionForTask(s, task.id) !== null);
+  const isRunning = useAppStore((s) => selectOfficeTaskIsRunning(s, task));
 
   const handleClick = () => {
     router.push(`/office/tasks/${task.id}`);
@@ -104,7 +101,7 @@ export function TaskRow({
           })}
         </span>
       )}
-      <ExecutionIndicator status={task.rawStatus ?? task.status} />
+      <ExecutionIndicator status={task.status} isRunning={isRunning} />
       {agentName && (
         <span className="text-xs text-muted-foreground shrink-0 truncate max-w-[100px]">
           {agentName}

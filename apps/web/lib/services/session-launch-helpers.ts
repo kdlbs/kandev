@@ -24,6 +24,7 @@ export function buildStartRequest(
     autoStart?: boolean;
     profileExplicit?: boolean;
     attachments?: MessageAttachment[];
+    mcpServerIds?: string[];
   },
 ): BuildResult {
   return {
@@ -39,6 +40,9 @@ export function buildStartRequest(
       auto_start: opts?.autoStart,
       attachments: opts?.attachments,
       ...(opts?.profileExplicit !== undefined ? { profile_explicit: opts.profileExplicit } : {}),
+      ...(opts?.mcpServerIds && opts.mcpServerIds.length > 0
+        ? { mcp_server_ids: opts.mcpServerIds }
+        : {}),
     },
     layout: opts?.planMode ? "plan" : "default",
   };
@@ -106,12 +110,17 @@ export function buildResumeRequest(
   };
 }
 
-export function buildRestoreWorkspaceRequest(taskId: string, sessionId: string): BuildResult {
+export function buildRestoreWorkspaceRequest(
+  taskId: string,
+  sessionId: string,
+  activationSource?: LaunchActivationSource,
+): BuildResult {
   return {
     request: {
       task_id: taskId,
       intent: "restore_workspace",
       session_id: sessionId,
+      ...(activationSource ? { activation_source: activationSource } : {}),
     },
     layout: "default",
   };

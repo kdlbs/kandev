@@ -128,6 +128,7 @@ func TestManagedGoCacheRecoveryFlows(t *testing.T) {
 	orchestratorExecutor := orchestratorexecutor.NewExecutor(
 		adapter, harness.taskRepo, log, orchestratorexecutor.ExecutorConfig{},
 	)
+	orchestratorExecutor.SetCapabilities(adapter)
 	_, err = orchestratorExecutor.LaunchPreparedSession(ctx, task.ToAPI(), initialSession.ID,
 		orchestratorexecutor.LaunchOptions{AgentProfileID: "mock-profile", StartAgent: true})
 	require.NoError(t, err)
@@ -302,13 +303,33 @@ type managedGoCacheAgentCtlServer struct {
 	configureFailures int
 	nextSession       int
 	upgrader          websocket.Upgrader
+	healthGate        <-chan struct{}
+	healthEntered     chan<- struct{}
 }
 
 func newManagedGoCacheAgentCtlServer(t *testing.T) *managedGoCacheAgentCtlServer {
 	t.Helper()
 	s := &managedGoCacheAgentCtlServer{upgrader: websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		gate, entered := s.healthGate, s.healthEntered
+		s.mu.Unlock()
+		if entered != nil {
+			select {
+			case entered <- struct{}{}:
+			default:
+			}
+		}
+		if gate != nil {
+			select {
+			case <-gate:
+			case <-r.Context().Done():
+				return
+			}
+		}
+		w.WriteHeader(http.StatusOK)
+	})
 	mux.HandleFunc("/api/v1/agent/configure", func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
 			Env map[string]string `json:"env"`
@@ -348,6 +369,15 @@ func newManagedGoCacheAgentCtlServer(t *testing.T) *managedGoCacheAgentCtlServer
 }
 
 func (s *managedGoCacheAgentCtlServer) URL() string { return s.server.URL }
+
+// GateHealth holds readiness probes until gate closes and reports each probe
+// attempt on entered. A closed gate stops future blocking.
+func (s *managedGoCacheAgentCtlServer) GateHealth(gate <-chan struct{}, entered chan<- struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.healthGate = gate
+	s.healthEntered = entered
+}
 
 func (s *managedGoCacheAgentCtlServer) FailNextConfigure() {
 	s.mu.Lock()

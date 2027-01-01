@@ -96,6 +96,9 @@ function buildTaskRowProps(
     selectedTaskId: props.selectedTaskId,
     showActivityTime: props.showActivityTime,
     taskRowPresentation: props.taskRowPresentation,
+    unreadMessagesEnabled: props.unreadMessagesEnabled,
+    unreadDotHideDelayMs: props.unreadDotHideDelayMs,
+    displayedSessionId: props.displayedSessionId,
     showRepository: shouldShowRowRepository(props.grouped),
     onSelectTask: handlers.onSelectTask,
     onEditTask: optionalHandler(props, handlers, "onEditTask"),
@@ -116,8 +119,6 @@ function buildTaskRowProps(
     onTogglePin: optionalHandler(props, handlers, "onTogglePin"),
     pinnedTaskIds: props.pinnedTaskIds,
     deletingTaskId: props.deletingTaskId,
-    archivingTaskId: props.archivingTaskId,
-    isArchiving: props.isArchiving,
     selectedTaskIds: props.selectedTaskIds,
     onToggleSelectTask: optionalHandler(props, handlers, "onToggleSelectTask"),
     onSelectTaskRange: optionalHandler(props, handlers, "onSelectTaskRange"),
@@ -165,7 +166,7 @@ function buildGroupSectionProps(
   return {
     group,
     grouping: grouped.groupKey,
-    subTasksByParentId: grouped.subTasksByParentId,
+    subTasksByParentId: group.subTasksByParentId ?? grouped.subTasksByParentId,
     getNestHierarchyTasks,
     rowProps,
     pinnedSet,
@@ -238,14 +239,15 @@ export const TaskSwitcher = memo(function TaskSwitcher(props: TaskSwitcherProps)
     return (
       <>
         {loadErrorNotice}
-        {!loadError && (
-          <div
-            data-slot="task-switcher-empty-state"
-            className="px-3 py-3 text-xs text-muted-foreground"
-          >
-            {t("sidebar:noTasksYet")}
-          </div>
-        )}
+        {!loadError &&
+          (props.emptyState ?? (
+            <div
+              data-slot="task-switcher-empty-state"
+              className="px-3 py-3 text-xs text-muted-foreground"
+            >
+              {t("sidebar:noTasksYet")}
+            </div>
+          ))}
       </>
     );
   }

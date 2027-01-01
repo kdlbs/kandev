@@ -1,0 +1,58 @@
+{
+  "diagnostic_status": "completed",
+  "diagnostic_failure_stage": "none",
+  "status_http_code": 200,
+  "source_count": 8,
+  "pre_import_source_access_events": 0,
+  "oracle": {
+    "input_tokens": 4794045,
+    "output_tokens": 390053,
+    "cache_read_tokens": 247356032,
+    "cache_write_tokens": 0,
+    "reasoning_tokens": 661798,
+    "total_tokens": 253201928,
+    "cost_subcents": null,
+    "cost_usd": 0,
+    "cost_basis": "unknown",
+    "cost_coverage": "unknown",
+    "estimated": false,
+    "partial": false
+  },
+  "usage": {
+    "input_tokens": 4794045,
+    "output_tokens": 390053,
+    "cache_read_tokens": 247356032,
+    "cache_write_tokens": 0,
+    "reasoning_tokens": 661798,
+    "total_tokens": 253201928,
+    "cost_subcents": null,
+    "cost_usd": null,
+    "cost_basis": "unknown",
+    "cost_coverage": "missing",
+    "estimated": false,
+    "partial": true
+  },
+  "unknown_cost_ui_state": {
+    "schema_version": 1,
+    "stage": "control diagnostic",
+    "assertion_stage": "unknown_basis_label",
+    "route_state": "token_usage",
+    "usage_api_status": 200,
+    "summary_visible": true,
+    "cost_value_state": "unavailable",
+    "unknown_basis_visible": true,
+    "basis_state": "unknown",
+    "coverage_state": "missing"
+  },
+  "daily_reconciliation": {
+    "http_status": 200,
+    "status": "completed",
+    "next_daily_state": "future"
+  },
+  "per_session": {
+    "selected_sessions": 8,
+    "oracle_sessions_with_usage": 8,
+    "api_sessions_with_usage": 8,
+    "exact_assignments": true
+  }
+}

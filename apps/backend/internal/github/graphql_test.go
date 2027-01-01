@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -32,12 +33,306 @@ func (s *stubGraphQLExecutor) ExecuteGraphQL(_ context.Context, query string, _ 
 	return json.Unmarshal([]byte(response), out)
 }
 
+type reorderedBatchExecutor struct {
+	calls   int
+	deferAt int
+}
+
+var batchedRepoAliasPattern = regexp.MustCompile(`(?s)repo(\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\) \{\s*pr0: pullRequest\(number: (\d+)\)`)
+
+func (e *reorderedBatchExecutor) ExecuteGraphQL(_ context.Context, query string, _ map[string]any, out any) error {
+	e.calls++
+	if e.calls == e.deferAt {
+		return &AdmissionDeferredError{Delay: time.Millisecond, Reason: "test chunk pacing"}
+	}
+	data := make(map[string]any)
+	for _, match := range batchedRepoAliasPattern.FindAllStringSubmatch(query, -1) {
+		data["repo"+match[1]] = map[string]any{
+			"pr0": batchedPRFixture("PR "+match[4], "https://x/"+match[4], 0, nil, false, ""),
+		}
+	}
+	payload, err := json.Marshal(map[string]any{"data": data})
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(payload, out)
+}
+
 func resolvedReviewThreadNodes(count int) []map[string]bool {
 	nodes := make([]map[string]bool, count)
 	for i := range nodes {
 		nodes[i] = map[string]bool{"isResolved": true}
 	}
 	return nodes
+}
+
+// @covers AC-INTEGRATIONS-GITHUB-RATE-003.5
+// TestBatchedPRQueryResumesChunkAfterAdmissionPacing keeps the successful
+// production fetch chunk when real nonblocking admission defers the next one.
+func TestBatchedPRQueryResumesChunkAfterAdmissionPacing(t *testing.T) {
+	client, requests := newRecordingPATServer(t, map[string]string{
+		"/graphql": `{"data":{}}`,
+	})
+	coordinator := NewRateCoordinator(nil, nil)
+	tracker, admission := coordinator.coordinate(defaultGitHubHost, AuthPrincipal{
+		Kind: AuthPrincipalHuman, Login: "batch-progress-test",
+	}, nil)
+	client.WithRateTracker(tracker).withRateAdmission(admission)
+
+	refs := make([]graphQLPRRef, graphQLBatchChunkSize+1)
+	for i := range refs {
+		refs[i] = graphQLPRRef{Owner: "owner", Repo: fmt.Sprintf("repo-%02d", i), Number: i + 1}
+	}
+	ctx := pollerContext(context.Background())
+	watches := make([]*PRWatch, len(refs))
+	for i, ref := range refs {
+		watches[i] = &PRWatch{Owner: ref.Owner, Repo: ref.Repo, PRNumber: ref.Number}
+	}
+	service := &Service{}
+	combined := make(map[string]*PRStatus)
+	const progressKey = "workspace:test:batched-fetch"
+	if err := service.fetchBatchedPRStatuses(ctx, client, "test-scope", progressKey, watches, combined, 0); err == nil {
+		t.Fatal("first invocation succeeded, want admission to defer chunk two")
+	} else {
+		var deferred *AdmissionDeferredError
+		if !errors.As(err, &deferred) {
+			t.Fatalf("first invocation error = %v, want admission deferral", err)
+		}
+		if got := len(*requests); got != 1 {
+			t.Fatalf("HTTP requests before pacing wait = %d, want one successful chunk", got)
+		}
+		if err := deferred.Wait(ctx); err != nil {
+			t.Fatalf("wait for real admission pacing: %v", err)
+		}
+	}
+
+	if err := service.fetchBatchedPRStatuses(ctx, client, "test-scope", progressKey, watches, combined, 0); err != nil {
+		t.Fatalf("resume batched GraphQL query: %v", err)
+	}
+	if got := len(*requests); got != 2 {
+		t.Fatalf("total HTTP requests = %d, want one per chunk without refetching chunk one", got)
+	}
+	service.batchedProgressMu.Lock()
+	defer service.batchedProgressMu.Unlock()
+	if got := len(service.batchedPRProgress); got != 0 {
+		t.Fatalf("completed query left %d saved continuations, want none", got)
+	}
+}
+
+// @covers AC-INTEGRATIONS-GITHUB-RATE-003.5
+type mixedBatchExecutor struct {
+	prResponse     string
+	branchResponse string
+	prQueries      int
+	branchQueries  int
+	deferBranch    bool
+}
+
+func (e *mixedBatchExecutor) ExecuteGraphQL(_ context.Context, query string, _ map[string]any, out any) error {
+	if strings.Contains(query, "query Branches") {
+		e.branchQueries++
+		if e.deferBranch {
+			e.deferBranch = false
+			return &AdmissionDeferredError{Delay: time.Millisecond, Reason: "test branch pacing"}
+		}
+		return json.Unmarshal([]byte(e.branchResponse), out)
+	}
+	e.prQueries++
+	return json.Unmarshal([]byte(e.prResponse), out)
+}
+
+// TestBatchedWatchPhases_NumberedPhaseSurvivesSearchingDeferral protects mixed
+// numbered/searching batches. A numbered result must remain available when the
+// following branch phase is deferred, otherwise every retry re-runs the
+// numbered query and keeps re-triggering branch pacing forever.
+func TestBatchedWatchPhases_NumberedPhaseSurvivesSearchingDeferral(t *testing.T) {
+	exec := &mixedBatchExecutor{
+		prResponse:     batchedPRReviewThreadsResponse(t, 0, nil, false, ""),
+		branchResponse: batchedBranchReviewThreadsResponse(t, 0, nil, false, ""),
+		deferBranch:    true,
+	}
+	service := &Service{}
+	numbered := []*PRWatch{{Owner: "o", Repo: "r", PRNumber: 42}}
+	searching := []*PRWatch{{Owner: "o", Repo: "r", Branch: "feat"}}
+	ctx := pollerContext(context.Background())
+
+	numberedStatuses, err := service.fetchBatchedNumberedPhase(
+		ctx, NewMockClient(), exec, "test-scope", numbered, false,
+	)
+	if err != nil {
+		t.Fatalf("numbered phase: %v", err)
+	}
+	if numberedStatuses[prStatusCacheKey("o", "r", 42)] == nil {
+		t.Fatal("completed numbered phase was withheld by the deferred branch phase")
+	}
+	searchingStatuses := newTestBatchedWatchStatuses()
+	err = service.fetchBatchedSearchingPhase(
+		ctx, NewMockClient(), exec, "test-scope", searching, searchingStatuses, false,
+	)
+	var deferred *AdmissionDeferredError
+	if !errors.As(err, &deferred) {
+		t.Fatalf("searching phase error = %v, want admission deferral", err)
+	}
+	if exec.prQueries != 1 || exec.branchQueries != 1 {
+		t.Fatalf("first pass queries = PR %d, branch %d; want one each", exec.prQueries, exec.branchQueries)
+	}
+
+	// Resume only the unfinished phase, exactly as the monitor continuation does.
+	if err := service.fetchBatchedSearchingPhase(
+		ctx, NewMockClient(), exec, "test-scope", searching, searchingStatuses, false,
+	); err != nil {
+		t.Fatalf("resume searching phase: %v", err)
+	}
+	if exec.prQueries != 1 || exec.branchQueries != 2 {
+		t.Fatalf("resumed queries = PR %d, branch %d; want numbered preserved and branch retried", exec.prQueries, exec.branchQueries)
+	}
+	if searchingStatuses.byKey[graphqlBranchKey("o", "r", "feat")] == nil {
+		t.Fatal("resumed searching phase omitted its result")
+	}
+}
+
+func newTestBatchedWatchStatuses() *batchedWatchStatuses {
+	return &batchedWatchStatuses{
+		byKey:               make(map[string]*PRStatus),
+		branchResolvedEmpty: make(map[string]struct{}),
+	}
+}
+
+// TestBatchedWatchPhases_DiscardProgressWhenEffectiveRefsChange prevents a
+// completed phase retained for branch pacing from surviving a negative-cache
+// filter. Once the filter is lifted, that watch must fetch a fresh numbered
+// result instead of publishing the retained one.
+func TestBatchedWatchPhases_DiscardProgressWhenEffectiveRefsChange(t *testing.T) {
+	exec := &mixedBatchExecutor{
+		prResponse:     batchedPRReviewThreadsResponse(t, 0, nil, false, ""),
+		branchResponse: batchedBranchReviewThreadsResponse(t, 0, nil, false, ""),
+		deferBranch:    true,
+	}
+	service := &Service{repoErrorCache: newRepoErrorCache()}
+	numbered := []*PRWatch{{Owner: "o", Repo: "r", PRNumber: 42}}
+	searching := []*PRWatch{{Owner: "o", Repo: "r", Branch: "feat"}}
+	ctx := pollerContext(context.Background())
+
+	if _, err := service.fetchBatchedNumberedPhase(ctx, NewMockClient(), exec, "test-scope", numbered, false); err != nil {
+		t.Fatalf("first numbered phase: %v", err)
+	}
+	if err := service.fetchBatchedSearchingPhase(
+		ctx, NewMockClient(), exec, "test-scope", searching, newTestBatchedWatchStatuses(), false,
+	); err == nil {
+		t.Fatal("first searching phase succeeded, want branch admission deferral")
+	}
+	service.markRepoAsMissingForScope("test-scope", "o", "r", service.repoErrorGenSnapshot())
+	if _, err := service.fetchBatchedNumberedPhase(ctx, NewMockClient(), exec, "test-scope", numbered, false); err != nil {
+		t.Fatalf("negative-cached numbered phase: %v", err)
+	}
+	if err := service.fetchBatchedSearchingPhase(
+		ctx, NewMockClient(), exec, "test-scope", searching, newTestBatchedWatchStatuses(), false,
+	); err != nil {
+		t.Fatalf("negative-cached searching phase: %v", err)
+	}
+	service.repoErrorCache.clear()
+
+	numberedStatuses, err := service.fetchBatchedNumberedPhase(ctx, NewMockClient(), exec, "test-scope", numbered, false)
+	if err != nil {
+		t.Fatalf("numbered phase after negative-cache clear: %v", err)
+	}
+	if err := service.fetchBatchedSearchingPhase(
+		ctx, NewMockClient(), exec, "test-scope", searching, newTestBatchedWatchStatuses(), false,
+	); err != nil {
+		t.Fatalf("searching phase after negative-cache clear: %v", err)
+	}
+	if exec.prQueries != 2 || exec.branchQueries != 2 {
+		t.Fatalf("queries after effective-ref change = PR %d, branch %d; want fresh fetches", exec.prQueries, exec.branchQueries)
+	}
+	if numberedStatuses[prStatusCacheKey("o", "r", 42)] == nil {
+		t.Fatal("fresh numbered phase omitted its result")
+	}
+}
+
+// TestBatchedPRProgressDiscardsReorderedRefs keeps chunk continuations bound
+// to the request order they index. A reordered retry must fetch a new batch;
+// otherwise completed chunk one belongs to a different set of chunk positions.
+func TestBatchedPRProgressDiscardsReorderedRefs(t *testing.T) {
+	watches := make([]*PRWatch, graphQLBatchChunkSize+1)
+	for i := range watches {
+		watches[i] = &PRWatch{Owner: "o", Repo: fmt.Sprintf("repo-%02d", i), PRNumber: i + 1}
+	}
+	exec := &reorderedBatchExecutor{deferAt: 2}
+	service := &Service{}
+	ctx := pollerContext(context.Background())
+	const progressKey = "workspace:test:reordered-batch"
+	combined := make(map[string]*PRStatus)
+
+	progress, err := service.fetchBatchedPRStatusesWithProgress(ctx, exec, "test-scope", progressKey, watches, combined, 0)
+	if err == nil {
+		t.Fatal("first batch succeeded, want admission deferral after chunk one")
+	}
+	service.finishBatchedPRQueryProgress(progressKey, progress, true)
+
+	reordered := append(append([]*PRWatch(nil), watches[1:]...), watches[0])
+	combined = make(map[string]*PRStatus)
+	progress, err = service.fetchBatchedPRStatusesWithProgress(ctx, exec, "test-scope", progressKey, reordered, combined, 0)
+	if err != nil {
+		t.Fatalf("reordered retry: %v", err)
+	}
+	service.finishBatchedPRQueryProgress(progressKey, progress, false)
+	if exec.calls != 4 {
+		t.Fatalf("GraphQL calls = %d, want four: first chunk, deferral, and two fresh reordered chunks", exec.calls)
+	}
+	if len(combined) != len(reordered) {
+		t.Fatalf("reordered result count = %d, want %d", len(combined), len(reordered))
+	}
+	for _, watch := range reordered {
+		if combined[prStatusCacheKey(watch.Owner, watch.Repo, watch.PRNumber)] == nil {
+			t.Fatalf("reordered result omitted %s/%s#%d", watch.Owner, watch.Repo, watch.PRNumber)
+		}
+	}
+}
+
+func TestBatchedBranchQueryResumesChunkAfterAdmissionPacing(t *testing.T) {
+	client, requests := newRecordingPATServer(t, map[string]string{
+		"/graphql": `{"data":{}}`,
+	})
+	coordinator := NewRateCoordinator(nil, nil)
+	tracker, admission := coordinator.coordinate(defaultGitHubHost, AuthPrincipal{
+		Kind: AuthPrincipalHuman, Login: "branch-progress-test",
+	}, nil)
+	client.WithRateTracker(tracker).withRateAdmission(admission)
+
+	watches := make([]*PRWatch, graphQLBatchChunkSize+1)
+	for i := range watches {
+		watches[i] = &PRWatch{
+			Owner: "owner", Repo: fmt.Sprintf("repo-%02d", i), Branch: fmt.Sprintf("branch-%02d", i),
+		}
+	}
+	service := &Service{}
+	combined := &batchedWatchStatuses{
+		byKey:               make(map[string]*PRStatus),
+		branchResolvedEmpty: make(map[string]struct{}),
+	}
+	const progressKey = "workspace:test:branch-batched-fetch"
+	ctx := pollerContext(context.Background())
+	if err := service.fetchBatchedBranchStatuses(ctx, client, "test-scope", progressKey, watches, combined, 0); err == nil {
+		t.Fatal("first invocation succeeded, want admission to defer chunk two")
+	} else {
+		var deferred *AdmissionDeferredError
+		if !errors.As(err, &deferred) {
+			t.Fatalf("first invocation error = %v, want admission deferral", err)
+		}
+		if got := len(*requests); got != 1 {
+			t.Fatalf("HTTP requests before pacing wait = %d, want one successful chunk", got)
+		}
+		if err := deferred.Wait(ctx); err != nil {
+			t.Fatalf("wait for real admission pacing: %v", err)
+		}
+	}
+
+	if err := service.fetchBatchedBranchStatuses(ctx, client, "test-scope", progressKey, watches, combined, 0); err != nil {
+		t.Fatalf("resume batched branch query: %v", err)
+	}
+	if got := len(*requests); got != 2 {
+		t.Fatalf("total HTTP requests = %d, want one per chunk without refetching chunk one", got)
+	}
 }
 
 func mustJSON(t *testing.T, value any) string {
@@ -62,6 +357,19 @@ func reviewThreadsFixture(
 	}
 }
 
+func reviewHistoryFixture(
+	totalCount int,
+	nodes []map[string]any,
+	hasPreviousPage bool,
+	startCursor string,
+) map[string]any {
+	return map[string]any{
+		"totalCount": totalCount,
+		"nodes":      nodes,
+		"pageInfo":   map[string]any{"hasPreviousPage": hasPreviousPage, "startCursor": startCursor},
+	}
+}
+
 func batchedPRFixture(
 	title string,
 	url string,
@@ -75,7 +383,7 @@ func batchedPRFixture(
 		"headRefName": "feat", "baseRefName": "main", "headRefOid": "abc",
 		"author":    map[string]any{"login": "alice"},
 		"createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z",
-		"reviews":        map[string]any{"nodes": []any{}},
+		"reviews":        reviewHistoryFixture(0, []map[string]any{}, false, ""),
 		"reviewRequests": map[string]any{"totalCount": 0},
 		"reviewThreads":  reviewThreadsFixture(totalCount, nodes, hasNextPage, endCursor),
 		"commits":        map[string]any{"nodes": []any{}},
@@ -120,6 +428,17 @@ func reviewThreadPagesResponse(t *testing.T, pages ...map[string]any) string {
 	return mustJSON(t, map[string]any{
 		"data": data,
 	})
+}
+
+func reviewHistoryPageResponse(t *testing.T, pages ...map[string]any) string {
+	t.Helper()
+	data := make(map[string]any, len(pages))
+	for i, page := range pages {
+		data[fmt.Sprintf("repo%d", i)] = map[string]any{
+			"pr0": map[string]any{"reviews": page},
+		}
+	}
+	return mustJSON(t, map[string]any{"data": data})
 }
 
 func batchedBranchReviewThreadsResponse(
@@ -440,6 +759,163 @@ func TestRunBatchedPRQuery_PaginatesResolvedReviewThreads(t *testing.T) {
 	status := got[prStatusCacheKey("o", "r", 42)]
 	if status.UnresolvedReviewThreads != 0 {
 		t.Fatalf("UnresolvedReviewThreads = %d, want 0", status.UnresolvedReviewThreads)
+	}
+}
+
+func TestRunBatchedPRQuery_PaginatesReviewHistory(t *testing.T) {
+	const reviewPageSize = graphQLReviewHistoryPageSize
+	latestReviews := []map[string]any{
+		{
+			"state": "COMMENTED", "author": map[string]any{"login": "alice"},
+			"submittedAt": "2026-01-03T00:00:00Z",
+		},
+	}
+	for i := 1; i < reviewPageSize; i++ {
+		latestReviews = append(latestReviews, map[string]any{
+			"state": "COMMENTED", "author": map[string]any{"login": fmt.Sprintf("reviewer-%02d", i)},
+			"submittedAt": "2026-01-02T00:00:00Z",
+		})
+	}
+	olderReviews := make([]map[string]any, 0, reviewPageSize)
+	for i := 0; i < reviewPageSize; i++ {
+		olderReviews = append(olderReviews, map[string]any{
+			"state": "COMMENTED", "author": map[string]any{"login": fmt.Sprintf("older-reviewer-%02d", i)},
+			"submittedAt": "2026-01-02T00:00:00Z",
+		})
+	}
+	oldestReviews := []map[string]any{
+		{
+			"state": "APPROVED", "author": map[string]any{"login": "alice"},
+			"submittedAt": "2026-01-01T00:00:00Z",
+		},
+		{
+			"state": "CHANGES_REQUESTED", "author": map[string]any{"login": "carol"},
+			"submittedAt": "2026-01-01T00:00:00Z",
+		},
+	}
+	initialPR := batchedPRFixture("Busy PR", "https://x/42", 0, nil, false, "")
+	initialPR["reviews"] = reviewHistoryFixture(202, latestReviews, true, "history-start")
+	exec := &stubGraphQLExecutor{responses: []string{
+		mustJSON(t, map[string]any{"data": map[string]any{"repo0": map[string]any{"pr0": initialPR}}}),
+		reviewHistoryPageResponse(t, reviewHistoryFixture(202, olderReviews, true, "history-middle")),
+		reviewHistoryPageResponse(t, reviewHistoryFixture(202, oldestReviews, false, "history-older")),
+	}}
+
+	got, err := runBatchedPRQuery(context.Background(), exec, []graphQLPRRef{
+		{Owner: "o", Repo: "r", Number: 42},
+	})
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if len(exec.queries) != 3 {
+		t.Fatalf("GraphQL query count = %d, want initial and two history pages", len(exec.queries))
+	}
+	if !strings.Contains(exec.queries[0], `reviews(last: 100)`) ||
+		!strings.Contains(exec.queries[0], `totalCount nodes`) ||
+		!strings.Contains(exec.queries[0], `pageInfo { hasPreviousPage startCursor }`) ||
+		!strings.Contains(exec.queries[1], `query ReviewHistoryPages`) ||
+		!strings.Contains(exec.queries[1], `before: "history-start"`) ||
+		!strings.Contains(exec.queries[2], `before: "history-middle"`) {
+		t.Fatalf("review history pagination queries are incomplete: %#v", exec.queries)
+	}
+	status := got[prStatusCacheKey("o", "r", 42)]
+	if !status.ReviewCountsPopulated || status.ReviewCount != 1 || status.ReviewState != computedReviewStateChangesRequested {
+		t.Fatalf("review history = populated:%v approvals:%d state:%q, want true, 1 and changes_requested",
+			status.ReviewCountsPopulated, status.ReviewCount, status.ReviewState)
+	}
+}
+
+func TestRunBatchedBranchQuery_PaginatesReviewHistory(t *testing.T) {
+	latestReviews := []map[string]any{
+		{
+			"state": "COMMENTED", "author": map[string]any{"login": "alice"},
+			"submittedAt": "2026-01-02T00:00:00Z",
+		},
+	}
+	for i := 1; i < graphQLReviewHistoryPageSize; i++ {
+		latestReviews = append(latestReviews, map[string]any{
+			"state": "COMMENTED", "author": map[string]any{"login": fmt.Sprintf("reviewer-%02d", i)},
+			"submittedAt": "2026-01-02T00:00:00Z",
+		})
+	}
+	pr := batchedPRFixture("Busy branch PR", "https://x/42", 0, nil, false, "")
+	pr["number"] = 42
+	pr["reviews"] = reviewHistoryFixture(101, latestReviews, true, "branch-history-start")
+	exec := &stubGraphQLExecutor{responses: []string{
+		mustJSON(t, map[string]any{"data": map[string]any{
+			"b0": map[string]any{"pullRequests": map[string]any{"nodes": []any{pr}}},
+		}}),
+		reviewHistoryPageResponse(t, reviewHistoryFixture(101, []map[string]any{
+			{
+				"state": "CHANGES_REQUESTED", "author": map[string]any{"login": "alice"},
+				"submittedAt": "2026-01-01T00:00:00Z",
+			},
+		}, false, "branch-history-older")),
+	}}
+
+	got, err := runBatchedBranchQuery(context.Background(), exec, []graphQLBranchRef{
+		{Owner: "o", Repo: "r", Branch: "feat"},
+	})
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	status := got.Statuses[graphqlBranchKey("o", "r", "feat")]
+	if status == nil || !status.ReviewCountsPopulated || status.ReviewState != computedReviewStateChangesRequested {
+		t.Fatalf("branch review history = %#v, want complete changes-requested status", status)
+	}
+}
+
+func TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage(t *testing.T) {
+	latestReviews := []map[string]any{
+		{
+			"state": "COMMENTED", "author": map[string]any{"login": "alice"},
+			"submittedAt": "2026-01-02T00:00:00Z",
+		},
+	}
+	for i := 1; i < graphQLReviewHistoryPageSize; i++ {
+		latestReviews = append(latestReviews, map[string]any{
+			"state": "COMMENTED", "author": map[string]any{"login": fmt.Sprintf("reviewer-%02d", i)},
+			"submittedAt": "2026-01-02T00:00:00Z",
+		})
+	}
+	initialPR := batchedPRFixture("Busy PR", "https://x/42", 0, nil, false, "")
+	initialPR["reviews"] = reviewHistoryFixture(101, latestReviews, true, "history-start")
+	exec := &stubGraphQLExecutor{responses: []string{
+		mustJSON(t, map[string]any{"data": map[string]any{"repo0": map[string]any{"pr0": initialPR}}}),
+		reviewHistoryPageResponse(t, reviewHistoryFixture(101, []map[string]any{}, false, "history-older")),
+	}}
+
+	got, err := runBatchedPRQuery(context.Background(), exec, []graphQLPRRef{
+		{Owner: "o", Repo: "r", Number: 42},
+	})
+	if err == nil || got != nil {
+		t.Fatalf("incomplete review page returned statuses %#v and error %v, want error without partial status", got, err)
+	}
+}
+
+func TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory(t *testing.T) {
+	initialPR := batchedPRFixture("Busy PR", "https://x/42", 0, nil, false, "")
+	initialPR["reviews"] = map[string]any{
+		"totalCount": 101,
+		"nodes":      []any{nil},
+		"pageInfo":   map[string]any{"hasPreviousPage": true, "startCursor": "history-start"},
+	}
+	exec := &stubGraphQLExecutor{responses: []string{
+		mustJSON(t, map[string]any{"data": map[string]any{"repo0": map[string]any{"pr0": initialPR}}}),
+	}}
+
+	got, err := runBatchedPRQuery(context.Background(), exec, []graphQLPRRef{
+		{Owner: "o", Repo: "r", Number: 42},
+	})
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if len(exec.queries) != 1 {
+		t.Fatalf("GraphQL query count = %d, want only the incomplete initial observation", len(exec.queries))
+	}
+	status := got[prStatusCacheKey("o", "r", 42)]
+	if status.ReviewCountsPopulated {
+		t.Fatal("malformed initial review history was completed from older pages")
 	}
 }
 

@@ -7,9 +7,11 @@ import {
   IconFolder,
   IconGitBranch,
   IconGitPullRequest,
+  IconKey,
   IconLayoutGrid,
   IconListCheck,
   IconNetwork,
+  IconTerminal2,
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -26,6 +28,7 @@ import { reviewPanelId } from "@/lib/state/dockview-review-panel-id";
 import { pluginRegistry, usePluginRegistry } from "@/lib/plugins/registry";
 import { resolvePluginIcon } from "@/lib/plugins/icons";
 import { registrationIsVisible } from "./plugin-task-panel";
+import { useTaskPanelContext } from "./task-panel-context";
 import { resolveTaskPanelTitle } from "@/lib/state/layout-manager/plugin-panels";
 import type { PluginSessionKind, ReviewItemSummary } from "@/lib/plugins/types";
 import type { TaskPR } from "@/lib/types/github";
@@ -208,15 +211,11 @@ function PluginTaskPanelMenuItems({
   if (sessionId) {
     sessionKind = state.isPassthrough ? "passthrough" : "managed";
   }
-  const panels = state.taskId
-    ? pluginRegistry.getTaskPanels().filter((registration) =>
-        registrationIsVisible(registration, {
-          taskId: state.taskId!,
-          sessionId,
-          sessionKind,
-          presentation: "desktop",
-        }),
-      )
+  const context = useTaskPanelContext(state.taskId, sessionId, sessionKind, "desktop");
+  const panels = context
+    ? pluginRegistry
+        .getTaskPanels()
+        .filter((registration) => registrationIsVisible(registration, context))
     : [];
 
   return (
@@ -303,6 +302,30 @@ function missingBuiltInReviews(
   };
 }
 
+/** History and empty states stay reachable without a composer chip. */
+function BackgroundWorkMenuItems({
+  groupId,
+  state,
+}: {
+  groupId: string;
+  state: AddPanelMenuState;
+}) {
+  const { t } = useTranslation();
+  const sessionId = useAppStore((store) => store.tasks.activeSessionId);
+  const addBackgroundWorkPanel = useDockviewStore((s) => s.addBackgroundWorkPanel);
+  if (state.isPassthrough || !sessionId) return null;
+  return (
+    <DropdownMenuItem
+      onClick={() => addBackgroundWorkPanel({ sessionId, groupId, inCenter: true })}
+      className={MENU_ITEM_CLASS}
+      data-testid="add-panel-background-work"
+    >
+      <IconTerminal2 className={MENU_ICON_CLASS} />
+      {t("task:panelBackgroundWork")}
+    </DropdownMenuItem>
+  );
+}
+
 /** Renders the dockview "+" menu: session/terminal reopen entries, browser,
  * VS Code, plan, port-forwarding toggle, plugin task panels, task canvases,
  * todos, changes/files, review panels, and repository scripts. */
@@ -319,6 +342,7 @@ export function AddPanelMenuItems({
   const addVscodePanel = useDockviewStore((s) => s.addVscodePanel);
   const addPlanPanel = useDockviewStore((s) => s.addPlanPanel);
   const addTodosPanel = useDockviewStore((s) => s.addTodosPanel);
+  const addEnvironmentPanel = useDockviewStore((s) => s.addEnvironmentPanel);
   const addFilesPanel = useDockviewStore((s) => s.addFilesPanel);
   const addChangesPanel = useDockviewStore((s) => s.addChangesPanel);
   const api = useDockviewStore((s) => s.api);
@@ -365,10 +389,21 @@ export function AddPanelMenuItems({
       )}
       <PluginTaskPanelMenuItems groupId={groupId} state={state} />
       <TaskCanvasMenuItems groupId={groupId} taskId={state.taskId} />
+      <BackgroundWorkMenuItems groupId={groupId} state={state} />
       {!state.isPassthrough && (
         <DropdownMenuItem onClick={() => addTodosPanel({ groupId })} className={MENU_ITEM_CLASS}>
           <IconListCheck className={MENU_ICON_CLASS} />
           {t("common:todos")}
+        </DropdownMenuItem>
+      )}
+      {state.taskId && (
+        <DropdownMenuItem
+          onClick={() => addEnvironmentPanel({ groupId })}
+          className={MENU_ITEM_CLASS}
+          data-testid="add-environment-panel"
+        >
+          <IconKey className={MENU_ICON_CLASS} />
+          {t("task:environmentPanel")}
         </DropdownMenuItem>
       )}
       {!state.hasChanges && (

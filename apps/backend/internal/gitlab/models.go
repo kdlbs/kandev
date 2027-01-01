@@ -9,6 +9,8 @@ import "time"
 // GitLabConfig is the workspace-owned GitLab connection metadata. Credentials
 // are stored separately under SecretKeyForWorkspace and never serialized.
 type GitLabConfig struct {
+	TeamManaged   bool       `json:"team_managed" db:"team_managed"`
+	CanManage     bool       `json:"can_manage" db:"-"`
 	WorkspaceID   string     `json:"workspace_id" db:"workspace_id"`
 	Host          string     `json:"host" db:"host"`
 	AuthMethod    string     `json:"auth_method" db:"auth_method"`
@@ -25,9 +27,10 @@ type GitLabConfig struct {
 // SetConfigRequest creates or updates a workspace GitLab connection. An empty
 // token retains the existing PAT when AuthMethod is pat.
 type SetConfigRequest struct {
-	Host       string `json:"host"`
-	AuthMethod string `json:"auth_method"`
-	Token      string `json:"token,omitempty"`
+	TeamManaged *bool  `json:"team_managed,omitempty"`
+	Host        string `json:"host"`
+	AuthMethod  string `json:"auth_method"`
+	Token       string `json:"token,omitempty"`
 }
 
 // TestConnectionResult is returned by the non-persisting connection probe.
@@ -229,14 +232,16 @@ type IssueSearchPage struct {
 
 // Project represents a GitLab project (lightweight, for autocomplete).
 type Project struct {
-	ID                int64  `json:"id"`
-	PathWithNamespace string `json:"path_with_namespace"`
-	Namespace         string `json:"namespace"`
-	Path              string `json:"path"`
-	Name              string `json:"name"`
-	Visibility        string `json:"visibility"` // private, internal, public
-	WebURL            string `json:"web_url"`
-	DefaultBranch     string `json:"default_branch"`
+	ID                int64      `json:"id"`
+	PathWithNamespace string     `json:"path_with_namespace"`
+	Namespace         string     `json:"namespace"`
+	Path              string     `json:"path"`
+	Name              string     `json:"name"`
+	Visibility        string     `json:"visibility"` // private, internal, public
+	WebURL            string     `json:"web_url"`
+	HTTPURLToRepo     string     `json:"-"`
+	DefaultBranch     string     `json:"default_branch"`
+	LastActivityAt    *time.Time `json:"last_activity_at,omitempty"`
 }
 
 // Group represents a GitLab group the authenticated user belongs to.
@@ -271,6 +276,8 @@ type RepoTreeEntry struct {
 
 // Status represents GitLab connection status surfaced to the frontend.
 type Status struct {
+	TeamManaged     bool             `json:"team_managed"`
+	CanManage       bool             `json:"can_manage"`
 	Authenticated   bool             `json:"authenticated"`
 	Username        string           `json:"username"`
 	AuthMethod      string           `json:"auth_method"` // "glab_cli", "pat", "none"

@@ -1,0 +1,23 @@
+Pending-seal recovery checks
+
+Plugin checkout: /root/.cache/session-cost-main.L5tpxc/plugin
+Private SDK override: /tmp/session-cost-ownership.mod (local validation only)
+
+Commands:
+
+GOFLAGS=-modfile=/tmp/session-cost-ownership.mod go test -count=1 ./server
+GOFLAGS=-modfile=/tmp/session-cost-ownership.mod go vet ./server
+git diff --check -- server/import.go server/import_lifecycle_test.go server/usage_ownership.go server/usage_ownership_pending.go server/usage_ownership_fixture_test.go server/usage_ownership_pending_test.go
+
+All commands passed. The focused recovery cases cover restart Seal replay on the same generation, no payload reread, exact committed publication, scope-change invalidation, pre-Seal cancellation abort, bounded sealed cancellation recovery, and generic collection recovery. Public cancellation status omits pending generation details. The pending import state is capped at 2 MiB; a test builds the corresponding SDK SetState protobuf and verifies it remains below the default 4 MiB gRPC receive limit.
+
+Final plugin source hashes:
+
+server/import.go 747bbe205bb8e1f033e789bed6ea9df07c00e3928e595d8a8a4167244f1befd1
+server/usage_ownership.go a12670830aecce7b89cc6e3abd07c4ab6bb5d43ecfe493f73fc8daf91f08e93a
+server/usage_ownership_pending.go c8cc4c2f6ee9f298a765f63e4233cab12f28cd8b39e3ef9f406ae0d7c66e03ff
+server/import_lifecycle_test.go 4800a9f2270539aab73ead91c1184d28f5dda138f9238a78aa962ccd84433898
+server/usage_ownership_fixture_test.go cf366eead46946877fc45d6b1435c74c57ed00308ebbd09283b8db3f343154d5
+server/usage_ownership_pending_test.go 57856f1307f2b2e363734786b9e899637abe4aecfbb4273d0510080a924ef4ae
+
+This is the plugin unit-test and static-check record. Installed paired-package acceptance is recorded separately after the scale rerun.

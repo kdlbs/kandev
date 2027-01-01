@@ -154,6 +154,7 @@ export async function updateExecutorProfile(
     prepare_script?: string;
     cleanup_script?: string;
     env_vars?: ProfileEnvVar[];
+    removed_workspace_secret_slot_ids?: string[];
   },
   options?: ApiRequestOptions,
 ): Promise<ExecutorProfile> {

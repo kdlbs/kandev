@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"sync"
 	"time"
 
@@ -34,15 +35,17 @@ type RepositoryLookup interface {
 // Service orchestrates Linear config storage, the cached client, and the
 // fetch/transition operations used by the WebSocket + HTTP handlers.
 type Service struct {
-	executorContext func(context.Context, string, string) (context.Context, error)
-	store           *Store
-	secrets         SecretStore
-	log             *logger.Logger
-	mu              sync.Mutex
-	clientFn        ClientFactory
-	clients         map[string]Client
-	probeHook       func()
-	eventBus        bus.EventBus
+	configMutationMu sync.Mutex
+	teamManagement   workspacescope.Management
+	executorContext  func(context.Context, string, string) (context.Context, error)
+	store            *Store
+	secrets          SecretStore
+	log              *logger.Logger
+	mu               sync.Mutex
+	clientFn         ClientFactory
+	clients          map[string]Client
+	probeHook        func()
+	eventBus         bus.EventBus
 	// taskDeleter is the cascade-delete entry point used by ResetIssueWatch.
 	// Wired post-construction via SetTaskDeleter to avoid an import cycle
 	// with the task service.
@@ -59,6 +62,9 @@ type Service struct {
 	// post-construction via SetWorkspaceAuthorizer. Nil (unit tests, auth
 	// disabled) means unscoped — every workspace is visible, as before auth.
 	workspaceAuthorizer func(context.Context, string) error
+	// workspaceWriteAuthorizer protects state changes exposed to users. Plugin
+	// writeback uses its existing broker policy and does not call this boundary.
+	workspaceWriteAuthorizer func(context.Context, string) error
 }
 
 // SetWorkspaceAuthorizer installs the per-user workspace access boundary applied
@@ -68,6 +74,14 @@ type Service struct {
 func (s *Service) SetWorkspaceAuthorizer(authorizer func(context.Context, string) error) {
 	if s != nil {
 		s.workspaceAuthorizer = authorizer
+	}
+}
+
+// SetWorkspaceWriteAuthorizer installs the per-user write boundary for
+// user-facing Linear issue state changes.
+func (s *Service) SetWorkspaceWriteAuthorizer(authorizer func(context.Context, string) error) {
+	if s != nil {
+		s.workspaceWriteAuthorizer = authorizer
 	}
 }
 
@@ -166,6 +180,7 @@ func (s *Service) GetConfigForWorkspace(ctx context.Context, workspaceID string)
 	if err != nil || cfg == nil {
 		return cfg, err
 	}
+	cfg.CanManage = s.teamManagement.CanManage(ctx, workspaceID, cfg.TeamManaged)
 	if s.secrets == nil {
 		return cfg, nil
 	}
@@ -178,7 +193,12 @@ func (s *Service) GetConfigForWorkspace(ctx context.Context, workspaceID string)
 }
 
 // ErrInvalidConfig is returned by SetConfig when the request fails validation.
-var ErrInvalidConfig = errors.New("linear: invalid configuration")
+var (
+	ErrInvalidConfig = errors.New("linear: invalid configuration")
+	// ErrWorkspaceWriteForbidden reports that a user can read the workspace but
+	// cannot change an issue state in it.
+	ErrWorkspaceWriteForbidden = errors.New("linear: workspace write access denied")
+)
 
 // SetConfig is upsert. An empty Secret on update keeps the existing token.
 func (s *Service) SetConfig(ctx context.Context, req *SetConfigRequest) (*LinearConfig, error) {
@@ -192,6 +212,12 @@ func (s *Service) SetConfig(ctx context.Context, req *SetConfigRequest) (*Linear
 // SetConfigForWorkspace is upsert for one workspace. An empty Secret on update
 // keeps the existing token.
 func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string, req *SetConfigRequest) (*LinearConfig, error) {
+	s.configMutationMu.Lock()
+	defer s.configMutationMu.Unlock()
+	return s.setConfigForWorkspaceLocked(ctx, workspaceID, req)
+}
+
+func (s *Service) setConfigForWorkspaceLocked(ctx context.Context, workspaceID string, req *SetConfigRequest) (*LinearConfig, error) {
 	workspaceID, err := s.resolveWorkspaceID(ctx, workspaceID)
 	if err != nil {
 		return nil, err
@@ -199,16 +225,34 @@ func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string,
 	if err := validateConfigRequest(req); err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidConfig, err.Error())
 	}
+	team, err := s.authorizeConfigManagement(ctx, workspaceID, req.TeamManaged)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.rejectOrphanCredential(ctx, workspaceID, req.Secret); err != nil {
+		return nil, err
+	}
+	existing, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
 	cfg := &LinearConfig{
+		TeamManaged:    team,
 		AuthMethod:     req.AuthMethod,
 		DefaultTeamKey: req.DefaultTeamKey,
+	}
+	// A new row must not grant authority over a retained credential before replacement succeeds.
+	if existing == nil {
+		if err := s.storeSuppliedSecret(ctx, workspaceID, req.Secret); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.store.UpsertConfigForWorkspace(ctx, workspaceID, cfg); err != nil {
 		return nil, fmt.Errorf("upsert linear config: %w", err)
 	}
-	if req.Secret != "" && s.secrets != nil {
-		if err := s.secrets.Set(ctx, SecretKeyForWorkspace(workspaceID), "Linear API key", req.Secret); err != nil {
-			return nil, fmt.Errorf("store linear secret: %w", err)
+	if existing != nil {
+		if err := s.storeSuppliedSecret(ctx, workspaceID, req.Secret); err != nil {
+			return nil, err
 		}
 	}
 	s.invalidateClient(workspaceID)
@@ -230,8 +274,13 @@ func (s *Service) DeleteConfig(ctx context.Context) error {
 
 // DeleteConfigForWorkspace removes both the config row and the stored secret.
 func (s *Service) DeleteConfigForWorkspace(ctx context.Context, workspaceID string) error {
+	s.configMutationMu.Lock()
+	defer s.configMutationMu.Unlock()
 	workspaceID, err := s.resolveWorkspaceID(ctx, workspaceID)
 	if err != nil {
+		return err
+	}
+	if err := s.authorizeExistingConfigManagement(ctx, workspaceID); err != nil {
 		return err
 	}
 	if err := s.store.DeleteConfigForWorkspace(ctx, workspaceID); err != nil {
@@ -269,7 +318,13 @@ func (s *Service) TestConnectionForWorkspace(ctx context.Context, workspaceID st
 	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
 		return nil, err
 	}
+	s.configMutationMu.Lock()
+	if _, err := s.authorizeConfigManagement(ctx, workspaceID, nil); err != nil {
+		s.configMutationMu.Unlock()
+		return nil, err
+	}
 	cfg, secret, err := s.resolveCredentials(ctx, workspaceID, req)
+	s.configMutationMu.Unlock()
 	if err != nil {
 		return &TestConnectionResult{OK: false, Error: err.Error()}, nil
 	}
@@ -401,6 +456,22 @@ func (s *Service) SetIssueState(ctx context.Context, issueID, stateID string) er
 		return err
 	}
 	return client.SetIssueState(ctx, issueID, stateID)
+}
+
+// SetIssueStateForWorkspaceAsUser applies the user write scope before changing
+// an issue. Resolve an omitted workspace once so authorization and client
+// selection use the same workspace.
+func (s *Service) SetIssueStateForWorkspaceAsUser(ctx context.Context, workspaceID, issueID, stateID string) error {
+	workspaceID, err := s.normalizeWorkspaceID(workspaceID)
+	if err != nil {
+		return err
+	}
+	if s.workspaceWriteAuthorizer != nil {
+		if err := s.workspaceWriteAuthorizer(ctx, workspaceID); err != nil {
+			return err
+		}
+	}
+	return s.SetIssueStateForWorkspace(ctx, workspaceID, issueID, stateID)
 }
 
 // ListTeams populates the team selector on the settings page.
@@ -550,6 +621,13 @@ func (s *Service) resolveCredentials(ctx context.Context, workspaceID string, re
 	if s.secrets == nil {
 		return nil, "", errors.New("no secret store configured")
 	}
+	stored, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return nil, "", err
+	}
+	if stored == nil {
+		return nil, "", ErrInvalidConfig
+	}
 	secret, err := s.revealSecret(ctx, workspaceID)
 	if err != nil {
 		s.log.Warn("linear: secret reveal failed", zap.Error(err))
@@ -557,12 +635,6 @@ func (s *Service) resolveCredentials(ctx context.Context, workspaceID string, re
 	}
 	if secret == "" {
 		return nil, "", errors.New("no api key stored — paste one to test")
-	}
-	stored, storeErr := s.store.GetConfigForWorkspace(ctx, workspaceID)
-	if storeErr != nil {
-		// Soft-fail: a transient DB error here only loses the saved-config
-		// fallback values; the inline credentials still work for the test.
-		s.log.Warn("linear: load stored config for credential resolution failed", zap.Error(storeErr))
 	}
 	if stored != nil && cfg.AuthMethod == "" {
 		cfg.AuthMethod = stored.AuthMethod
@@ -605,6 +677,13 @@ func (s *Service) revealSecret(ctx context.Context, workspaceID string) (string,
 	}
 	if !s.legacySecretAppliesTo(workspaceID) {
 		return "", err
+	}
+	cfg, configErr := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if configErr != nil {
+		return "", configErr
+	}
+	if cfg == nil || cfg.TeamManaged {
+		return "", errors.Join(err, ErrNotConfigured)
 	}
 	legacy, legacyErr := s.secrets.Reveal(ctx, SecretKey)
 	if legacyErr == nil && legacy != "" {

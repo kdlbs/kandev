@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -330,4 +332,311 @@ func (s *resultRunStore) TransitionRun(
 	run, err := s.recordingRunStore.TransitionRun(ctx, id, state, result, message)
 	s.terminal = run
 	return run, err
+}
+
+func TestGoCacheContinuationAdmission(t *testing.T) {
+	enabled := DefaultSettings()
+	enabled.Enabled = true
+	enabled.GoCache.Enabled = true
+	enabled.IdleForMinutes = 0
+
+	t.Run("active task blocks continuation unless busy cleanup is allowed", func(t *testing.T) {
+		coordinator := activity.NewCoordinator(activity.Options{})
+		task, err := coordinator.AcquireTask(context.Background(), activity.KindTestCommand)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer task.Release()
+		blocked := &continuationTestProvider{token: "live-token", progress: 1}
+		other := &testNamedCleanupProvider{name: "workspaces"}
+		blockedSettings := enabled
+		blockedSettings.GoCache.AllowCleanupWhileBusy = false
+		blockedRunner := NewRunner(RunnerConfig{
+			Activity: coordinator, Store: &threadSafeRunStore{},
+			Providers: []CleanupProvider{blocked, other},
+		})
+		run, err := blockedRunner.RunGoCacheContinuation(
+			context.Background(), RunTriggerScheduled, blockedSettings, "live-token",
+		)
+		if err != nil || run.State != RunStateSkippedBusy {
+			t.Fatalf("blocked continuation = (%#v, %v), want skipped busy", run, err)
+		}
+		if blocked.continuationCalls != 0 || other.calls != 0 {
+			t.Fatalf("blocked calls go=%d other=%d, want 0/0", blocked.continuationCalls, other.calls)
+		}
+
+		allowed := &continuationTestProvider{token: "live-token", progress: 1, clearTokenOnSuccess: true}
+		allowedSettings := enabled
+		allowedSettings.GoCache.AllowCleanupWhileBusy = true
+		store := &threadSafeRunStore{}
+		allowedRunner := NewRunner(RunnerConfig{
+			Activity: coordinator, Store: store,
+			Providers: []CleanupProvider{allowed, other},
+		})
+		run, err = allowedRunner.RunGoCacheContinuation(
+			context.Background(), RunTriggerScheduled, allowedSettings, "live-token",
+		)
+		if err != nil || run.State != RunStateSucceeded {
+			t.Fatalf("allowed continuation = (%#v, %v), want success", run, err)
+		}
+		if allowed.continuationCalls != 1 || other.calls != 0 {
+			t.Fatalf("allowed calls go=%d other=%d, want 1/0", allowed.continuationCalls, other.calls)
+		}
+		var result map[string]json.RawMessage
+		if err := json.Unmarshal(run.Result, &result); err != nil {
+			t.Fatal(err)
+		}
+		if len(result) != 1 || len(result["go_cache"]) == 0 {
+			t.Fatalf("continuation result = %s, want only go_cache", run.Result)
+		}
+		duplicate, err := allowedRunner.RunGoCacheContinuation(
+			context.Background(), RunTriggerScheduled, allowedSettings, "live-token",
+		)
+		if err != nil || duplicate.ID != "" {
+			t.Fatalf("duplicate wake = (%#v, %v), want no run", duplicate, err)
+		}
+		if allowed.continuationCalls != 1 || len(store.created) != 1 {
+			t.Fatalf("duplicate wake calls=%d runs=%d, want 1/1", allowed.continuationCalls, len(store.created))
+		}
+	})
+
+	t.Run("disabled policy and stale token never dispatch or record a sweep", func(t *testing.T) {
+		provider := &continuationTestProvider{token: "live-token", progress: 1}
+		store := &threadSafeRunStore{}
+		runner := NewRunner(RunnerConfig{
+			Activity: activity.NewCoordinator(activity.Options{}), Store: store,
+			Providers: []CleanupProvider{provider},
+		})
+		for name, changed := range map[string]StorageMaintenanceSettings{
+			"disabled": func() StorageMaintenanceSettings { value := enabled; value.Enabled = false; return value }(),
+			"go off":   func() StorageMaintenanceSettings { value := enabled; value.GoCache.Enabled = false; return value }(),
+		} {
+			t.Run(name, func(t *testing.T) {
+				run, err := runner.RunGoCacheContinuation(context.Background(), RunTriggerScheduled, changed, "live-token")
+				if err != nil || run.ID != "" || provider.continuationCalls != 0 || len(store.created) != 0 {
+					t.Fatalf("disabled continuation = (%#v, %v) calls=%d runs=%d", run, err, provider.continuationCalls, len(store.created))
+				}
+			})
+		}
+		run, err := runner.RunGoCacheContinuation(context.Background(), RunTriggerScheduled, enabled, "stale-token")
+		if err != nil || run.ID != "" || provider.continuationCalls != 0 || len(store.created) != 0 {
+			t.Fatalf("stale continuation = (%#v, %v) calls=%d runs=%d", run, err, provider.continuationCalls, len(store.created))
+		}
+	})
+
+	t.Run("waiting continuation cancels while the manual owner completes", func(t *testing.T) {
+		coordinator := activity.NewCoordinator(activity.Options{})
+		provider := &continuationTestProvider{
+			token: "live-token", progress: 1,
+			manualStarted: make(chan struct{}), manualRelease: make(chan struct{}),
+			continuationStarted: make(chan struct{}), blockContinuation: true,
+		}
+		store := &threadSafeRunStore{}
+		runner := NewRunner(RunnerConfig{
+			Activity: coordinator, Store: store,
+			Providers: []CleanupProvider{provider},
+		})
+		manualDone := make(chan error, 1)
+		go func() {
+			_, err := provider.Cleanup(context.Background())
+			manualDone <- err
+		}()
+		select {
+		case <-provider.manualStarted:
+		case <-time.After(time.Second):
+			t.Fatal("manual cleanup did not start")
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		continuationDone := make(chan runnerResult, 1)
+		go func() {
+			run, err := runner.RunGoCacheContinuation(ctx, RunTriggerScheduled, enabled, "live-token")
+			continuationDone <- runnerResult{run: run, err: err}
+		}()
+		select {
+		case <-provider.continuationStarted:
+		case <-time.After(time.Second):
+			t.Fatal("continuation did not wait for the mutation gate")
+		}
+		cancel()
+		select {
+		case outcome := <-continuationDone:
+			if outcome.run.State != RunStateCancelled || provider.continuationCalls != 0 {
+				t.Fatalf("cancelled continuation = (%#v, %v) calls=%d", outcome.run, outcome.err, provider.continuationCalls)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("cancelled continuation did not return")
+		}
+		close(provider.manualRelease)
+		select {
+		case err := <-manualDone:
+			if err != nil {
+				t.Fatalf("manual owner failed: %v", err)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("manual owner did not complete")
+		}
+	})
+
+	t.Run("provider and manual failures remain in history", func(t *testing.T) {
+		providerErr := errors.New("go-cache provider failure")
+		provider := &continuationTestProvider{token: "live-token", progress: 3, continuationErr: providerErr}
+		store := &threadSafeRunStore{}
+		runner := NewRunner(RunnerConfig{
+			Activity: activity.NewCoordinator(activity.Options{}), Store: store,
+			Providers: []CleanupProvider{provider},
+		})
+		run, err := runner.RunGoCacheContinuation(context.Background(), RunTriggerScheduled, enabled, "live-token")
+		if err == nil || !strings.Contains(err.Error(), providerErr.Error()) || run.State != RunStateFailed {
+			t.Fatalf("provider error continuation = (%#v, %v), want failed", run, err)
+		}
+		if !strings.Contains(string(run.Result), "go-cache provider failure") {
+			t.Fatalf("failed continuation result = %s, want provider error", run.Result)
+		}
+		store.mu.Lock()
+		lastState := store.states[len(store.states)-1]
+		store.mu.Unlock()
+		if lastState != RunStateFailed {
+			t.Fatalf("stored continuation state = %q, want failed", lastState)
+		}
+
+		manualErr := errors.New("manual cleanup failed")
+		manualProvider := &continuationTestProvider{token: "manual-token", cleanupErr: manualErr}
+		manualStore := &threadSafeRunStore{}
+		manualRunner := NewRunner(RunnerConfig{
+			Activity: activity.NewCoordinator(activity.Options{}), Store: manualStore,
+			Providers: []CleanupProvider{manualProvider},
+		})
+		manualRun, manualRunErr := manualRunner.Run(context.Background(), RunTriggerManual, enabled)
+		if manualRunErr == nil || manualRun.State != RunStateFailed {
+			t.Fatalf("manual failure = (%#v, %v), want failed", manualRun, manualRunErr)
+		}
+		stale, staleErr := manualRunner.RunGoCacheContinuation(
+			context.Background(), RunTriggerScheduled, enabled, "expired-token",
+		)
+		if staleErr != nil || stale.ID != "" || manualProvider.continuationCalls != 0 {
+			t.Fatalf("stale continuation = (%#v, %v) calls=%d, want refused", stale, staleErr, manualProvider.continuationCalls)
+		}
+		manualStore.mu.Lock()
+		failedManual := 0
+		for _, state := range manualStore.states {
+			if state == RunStateFailed {
+				failedManual++
+			}
+		}
+		manualStore.mu.Unlock()
+		if failedManual != 1 {
+			t.Fatalf("manual failure states = %d, want 1 retained", failedManual)
+		}
+	})
+}
+
+type threadSafeRunStore struct {
+	mu      sync.Mutex
+	created []MaintenanceRun
+	states  []RunState
+}
+
+func (s *threadSafeRunStore) CreateRun(_ context.Context, run *MaintenanceRun) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.created = append(s.created, *run)
+	return nil
+}
+
+func (s *threadSafeRunStore) TransitionRun(
+	_ context.Context,
+	id string,
+	state RunState,
+	result json.RawMessage,
+	message string,
+) (MaintenanceRun, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.states = append(s.states, state)
+	now := time.Now().UTC()
+	return MaintenanceRun{ID: id, State: state, Result: result, Message: message, CompletedAt: &now}, nil
+}
+
+type continuationTestProvider struct {
+	mu                  sync.Mutex
+	token               string
+	progress            uint64
+	cleanupCalls        int
+	continuationCalls   int
+	cleanupErr          error
+	continuationErr     error
+	manualStarted       chan struct{}
+	manualRelease       chan struct{}
+	continuationStarted chan struct{}
+	blockContinuation   bool
+	clearTokenOnSuccess bool
+	startedOnce         sync.Once
+	continuationOnce    sync.Once
+}
+
+func (p *continuationTestProvider) Name() string { return "go_cache" }
+
+func (p *continuationTestProvider) Cleanup(ctx context.Context) (map[string]any, error) {
+	p.mu.Lock()
+	p.cleanupCalls++
+	started := p.manualStarted
+	release := p.manualRelease
+	err := p.cleanupErr
+	p.mu.Unlock()
+	if started != nil {
+		p.startedOnce.Do(func() { close(started) })
+	}
+	if release != nil {
+		<-release
+	}
+	if err != nil {
+		return map[string]any{"partial": true}, err
+	}
+	return map[string]any{"reclaimed_bytes": int64(1)}, nil
+}
+
+func (p *continuationTestProvider) CleanupWithSettings(
+	ctx context.Context, _ StorageMaintenanceSettings,
+) (map[string]any, error) {
+	return p.Cleanup(ctx)
+}
+
+func (p *continuationTestProvider) CleanupContinuationWithSettings(
+	ctx context.Context, _ StorageMaintenanceSettings, token string,
+) (map[string]any, bool, error) {
+	p.mu.Lock()
+	started := p.continuationStarted
+	block := p.blockContinuation
+	p.mu.Unlock()
+	if started != nil {
+		p.continuationOnce.Do(func() { close(started) })
+	}
+	if block {
+		<-ctx.Done()
+		return map[string]any{"partial": true, "errors": []string{"cleanup_cancelled"}}, false, ctx.Err()
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.token == "" || token != p.token {
+		return nil, false, nil
+	}
+	p.continuationCalls++
+	err := p.continuationErr
+	if err != nil {
+		return map[string]any{"partial": true, "errors": []string{"provider_error"}}, true, err
+	}
+	p.progress++
+	if p.clearTokenOnSuccess {
+		p.token = ""
+	}
+	return map[string]any{"reclaimed_bytes": int64(1)}, true, nil
+}
+
+func (p *continuationTestProvider) ContinuationStatus() (string, uint64, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.token == "" {
+		return "", 0, false
+	}
+	return p.token, p.progress, true
 }

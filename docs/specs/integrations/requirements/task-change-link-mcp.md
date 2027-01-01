@@ -2,7 +2,7 @@
 status: active
 system: integrations
 created: 2026-09-14
-updated: 2026-09-14
+updated: 2026-12-14
 owners:
   - kandev
 ---
@@ -62,7 +62,16 @@ without me editing task records by hand.
   and returns the resulting canonical linked set in the same response.
   A bare number without repository identity is rejected, and same-number
   change requests in a fork and a canonical repository remain distinct
-  associations.
+  associations. A distinct observation-only link accepts `operation=link`,
+  `association_mode=observation`, and a full GitHub pull request `url`. It
+  binds to the calling task, resolves a unique authorized workspace
+  repository (which need not be attached to the task checkout), verifies the
+  returned base repository and number, and persists one idempotent association.
+  Observation links never change existing link settings, comparisons,
+  automation, or watches, and mixed identity or execution-authority fields
+  are rejected. An existing active association wins; a detached tombstone
+  stays suppressed; denied, unknown, or ambiguous targets return a generic
+  unavailable outcome and stay unlinked.
 - **AC-INTEGRATIONS-TASK-CHANGE-LINK-MCP-001.2:** When a caller requests an
   operation for a task outside its reachable workspace set, the system
   rejects the request without mutating any store.
@@ -95,13 +104,15 @@ without me editing task records by hand.
   GitHub-capable tasks shall also expose the outcome-reporting tool. GitLab-only tasks shall not expose that tool.
   Unsupported providers shall not gain capabilities through tool visibility. Existing mode restrictions shall remain effective.
 - **AC-INTEGRATIONS-TASK-CHANGE-LINK-MCP-002.3:** `list_tasks_kandev` and `list_related_tasks_kandev` shall retain `change_requests` and the legacy GitHub-only `prs` field.
+  Read projections shall include active observation links without granting them comparison, mutation, automation, or workflow authority.
 - **AC-INTEGRATIONS-TASK-CHANGE-LINK-MCP-002.4:** Failed provider reads shall identify incomplete results. They shall not appear as an empty linked set or disabled settings.
   Capability support shall remain distinct from temporary credential or provider availability.
 
 ### REQ-INTEGRATIONS-TASK-CHANGE-LINK-MCP-003: Manage associations with explicit intent
 
-- **AC-INTEGRATIONS-TASK-CHANGE-LINK-MCP-003.1:** `manage_task_change_request_kandev` shall require `operation: link | unlink | replace`, target task, and complete contribution identity.
+- **AC-INTEGRATIONS-TASK-CHANGE-LINK-MCP-003.1:** `manage_task_change_request_kandev` shall require `operation: link | unlink | replace`, target task, and complete contribution identity, except that the distinct observation-only link takes the calling task, `association_mode: observation`, and a GitHub pull request `url` instead.
   Replacement shall additionally require complete old identity. Other operations shall reject old identity fields.
+  Observation URL links shall reject mixed identity or old-identity fields and user-supplied execution identity.
   Unknown fields, unsupported providers, fractional numbers, and incomplete identities shall fail before mutation.
 - **AC-INTEGRATIONS-TASK-CHANGE-LINK-MCP-003.2:** Replacement shall remain a single call and permit only the same provider.
   It shall establish the new link before removing the old link. An identical replacement shall be a no-op.
@@ -109,6 +120,10 @@ without me editing task records by hand.
 - **AC-INTEGRATIONS-TASK-CHANGE-LINK-MCP-003.3:** Stale associations shall remain removable after repository detachment.
   Removal events shall describe committed deletion only. Failed replacement shall report original failure, compensation failure, and known remaining associations.
   When remaining state cannot be read, the response shall identify that uncertainty.
+- **AC-INTEGRATIONS-TASK-CHANGE-LINK-MCP-003.4:** The management tool shall describe `repository_id` as a Kandev repository ID.
+  When an authorized explicit `link` call supplies an ID that matches no repository attached to the target task, the tool shall return a validation error that names `repository_id`.
+  The tool shall reject the call before contacting the provider or writing an association.
+  Observation URL links validate their unique authorized workspace repository instead and are not limited to repositories attached to the task checkout.
 
 ### REQ-INTEGRATIONS-TASK-CHANGE-LINK-MCP-004: Target automation explicitly
 
@@ -155,5 +170,6 @@ No new provider, database migration, or generic provider persistence framework i
 
 ## Implementation Plans
 
+- [Repository ID validation for MCP links](../../../plans/mcp-change-request-repository-id/plan.md).
 - [Provider-neutral change request tools](../../../plans/provider-neutral-change-request-mcp/plan.md): the implementation package.
 - [Merged association delivery](../../../plans/manage-task-pr-and-m/plan.md): historical baseline, completed in PR #3506.

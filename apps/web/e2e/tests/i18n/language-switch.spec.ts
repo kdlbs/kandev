@@ -98,6 +98,13 @@ test.describe("i18n language switcher", () => {
       screenshot: "korean-locale-desktop",
       caption: "Settings > General > Appearance with Korean active",
     },
+    {
+      id: "fr",
+      option: "Français",
+      displayLanguage: "Langue d'affichage",
+      screenshot: "french-locale-desktop",
+      caption: "Settings > General > Appearance with French active",
+    },
   ] as const) {
     test(`switching to ${locale.option} persists through reload and can restore English`, async ({
       testPage,

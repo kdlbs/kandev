@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   wsRequest: vi.fn(),
   touch: false,
 }));
+const STATUS_STATE_ID = "remote-executor-status-state";
 const STATUS_TRIGGER_ID = "remote-executor-status-trigger";
 const EAGER_TASK_ID = "task-eager";
 const EAGER_SESSION_ID = "session-eager";
@@ -141,6 +142,37 @@ describe("RemoteCloudTooltip relative timestamps", () => {
   });
 });
 
+describe("RemoteCloudTooltip Sandbox compute", () => {
+  it.each([
+    { touch: false, state: "paused", label: "Paused" },
+    { touch: true, state: "missing", label: "Missing" },
+  ])("shows $state compute separately from the session state", async ({ touch, state, label }) => {
+    mocks.touch = touch;
+    mocks.getKubernetesTaskSession.mockResolvedValue({
+      task_id: `task-${state}`,
+      session_id: `session-${state}`,
+      workload_type: "sandbox",
+      sandbox_state: state,
+      session_state: "CANCELLED",
+      restarts: 0,
+    });
+    render(
+      <RemoteCloudTooltip
+        taskId={`task-${state}`}
+        sessionId={`session-${state}`}
+        executorId="executor-sandbox"
+        executorType="k8s"
+      />,
+    );
+    if (touch) fireEvent.click(screen.getByTestId(STATUS_TRIGGER_ID));
+    else openTooltip();
+    expect((await screen.findByTestId("remote-executor-session-state")).textContent).toContain(
+      "Cancelled",
+    );
+    expect(screen.getByTestId(STATUS_STATE_ID).textContent).toContain(label);
+  });
+});
+
 describe("RemoteCloudTooltip live status", () => {
   it("eagerly uses exact Kubernetes status and refetches after each reopen", async () => {
     mocks.getKubernetesTaskSession
@@ -190,7 +222,7 @@ describe("RemoteCloudTooltip live status", () => {
     openTooltip();
     await waitFor(() => expect(mocks.getKubernetesTaskSession).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByTestId("remote-executor-status-error")).toBeNull());
-    expect(screen.getByTestId("remote-executor-status-state").textContent).toContain("Running");
+    expect(screen.getByTestId(STATUS_STATE_ID).textContent).toContain("Running");
 
     reopenTooltip();
     await waitFor(() => expect(mocks.getKubernetesTaskSession).toHaveBeenCalledTimes(3));
@@ -246,6 +278,35 @@ describe("RemoteCloudTooltip live status", () => {
 });
 
 describe("RemoteCloudTooltip shared status presentation", () => {
+  it.each([
+    { touch: false, state: "warm", label: "Standby" },
+    { touch: true, state: "cold", label: "Sleeping" },
+    { touch: true, state: "unknown", label: "Unknown" },
+    { touch: true, state: "running", label: "Disconnected" },
+    { touch: false, state: "cold", label: "Stopped", stopped: true },
+  ])(
+    "shows the $state Sprite state without claiming connectivity",
+    ({ touch, state, label, stopped }) => {
+      mocks.touch = touch;
+      render(
+        <RemoteCloudTooltip
+          taskId="task-sprite"
+          executorType="sprites"
+          status={{
+            remote_state: state,
+            is_agent_running: false,
+            shutdown_confirmed: stopped,
+            remote_checked_at: new Date().toISOString(),
+          }}
+        />,
+      );
+      if (touch) fireEvent.click(screen.getByTestId(STATUS_TRIGGER_ID));
+      else openTooltip();
+      expect(screen.getByTestId(STATUS_STATE_ID).textContent).toContain(label);
+      expect(screen.getByTestId(STATUS_TRIGGER_ID).className).not.toContain("text-emerald");
+    },
+  );
+
   it("uses the pending tone for a waiting Kubernetes container", () => {
     render(
       <RemoteCloudTooltip
@@ -256,7 +317,7 @@ describe("RemoteCloudTooltip shared status presentation", () => {
       />,
     );
 
-    const row = screen.getByTestId("remote-executor-status-state");
+    const row = screen.getByTestId(STATUS_STATE_ID);
     expect(row.querySelector("dd")?.className).toContain("text-amber-600");
   });
 
@@ -315,7 +376,7 @@ describe("RemoteCloudTooltip shared status presentation", () => {
     expect(screen.getByTestId("remote-executor-status-identity").textContent).toBe(
       "pod-structured",
     );
-    expect(screen.getByTestId("remote-executor-status-state").textContent).toContain("running");
+    expect(screen.getByTestId(STATUS_STATE_ID).textContent).toContain("running");
     expect(screen.getByTestId("remote-executor-status-restarts").textContent).toContain("4");
     expect(screen.getByTestId("remote-executor-status-workspace").textContent).toContain(
       "managed_pvc",

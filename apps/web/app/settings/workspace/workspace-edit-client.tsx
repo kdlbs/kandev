@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
 import { useRouter } from "@/lib/routing/client-router";
@@ -37,9 +37,8 @@ import { useSettingsSaveContributor } from "@/components/settings/settings-save-
 import { SettingsTarget } from "@/components/settings/settings-target";
 import { workspaceDiscoveryTarget } from "@/lib/settings-discovery/dynamic-targets";
 import { WorkspaceSectionHeader } from "@/components/settings/workspaces/workspace-section-header";
-import { WorkspacePlacementCard } from "@/components/settings/workspaces/workspace-placement-card";
-import { WorkspaceTeamAccessCard } from "@/components/settings/workspaces/workspace-team-access-card";
-import { hasScope, SCOPE } from "@/lib/types/team-access";
+import { WorkspaceAccessSettings } from "./workspace-access-settings";
+import { canConfigureWorkspace, hasScope, SCOPE } from "@/lib/types/team-access";
 import { WorkspaceIdlePolicyFormSection } from "./workspace-idle-policy-form-section";
 
 type WorkspaceEditClientProps = {
@@ -83,6 +82,7 @@ type SelectFieldProps = {
   placeholder: string;
   value: string;
   isDirty: boolean;
+  disabled: boolean;
   onChange: (v: string) => void;
   options: { id: string; name: string }[];
   emptyLabel: string;
@@ -95,6 +95,7 @@ function SelectField({
   placeholder,
   value,
   isDirty,
+  disabled,
   onChange,
   options,
   emptyLabel,
@@ -102,11 +103,16 @@ function SelectField({
   discoveryTargetId,
 }: SelectFieldProps) {
   const { t } = useTranslation();
+  const controlId = useId();
   return (
     <SettingsTarget targetId={discoveryTargetId} className="space-y-2">
-      <Label>{label}</Label>
-      <Select value={value || "none"} onValueChange={(v) => onChange(v === "none" ? "" : v)}>
-        <SelectTrigger className="w-full" data-settings-dirty={isDirty}>
+      <Label htmlFor={controlId}>{label}</Label>
+      <Select
+        value={value || "none"}
+        onValueChange={(v) => onChange(v === "none" ? "" : v)}
+        disabled={disabled}
+      >
+        <SelectTrigger id={controlId} className="w-full" data-settings-dirty={isDirty}>
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
@@ -194,6 +200,7 @@ function WorkspaceSettingsCard({
           placeholder={t("workspaces:selectDefaultExecutor")}
           value={defaultExecutorId}
           isDirty={executorIsDirty}
+          disabled={!canManage}
           onChange={onExecutorChange}
           options={executorsEmpty ? [] : executorOptions}
           emptyLabel={t("workspaces:noExecutorsAvailable")}
@@ -205,6 +212,7 @@ function WorkspaceSettingsCard({
           placeholder={t("workspaces:selectDefaultAgentProfile")}
           value={defaultAgentProfileId}
           isDirty={agentProfileIsDirty}
+          disabled={!canManage}
           onChange={onAgentProfileChange}
           options={profileOptions}
           emptyLabel={t("workspaces:noAgentProfilesAvailable")}
@@ -458,6 +466,7 @@ type WorkspaceFormSaveOptions = {
   idleTimeoutMinutes: string;
   idleTimeoutValid: boolean;
   isDirty: boolean;
+  canConfigure: boolean;
   save: () => Promise<void>;
   discard: () => void;
 };
@@ -465,7 +474,6 @@ type WorkspaceFormSaveOptions = {
 function useWorkspaceFormSaveContributor(options: WorkspaceFormSaveOptions) {
   const { t } = useTranslation();
   const hasWorkspaceName = Boolean(options.workspaceNameDraft.trim());
-  const invalidReason = workspaceDraftInvalidReason(hasWorkspaceName, options.idleTimeoutValid, t);
   useSettingsSaveContributor({
     id: `workspace:${options.workspaceId}`,
     revision: JSON.stringify({
@@ -476,8 +484,10 @@ function useWorkspaceFormSaveContributor(options: WorkspaceFormSaveOptions) {
       idleTimeoutMinutes: options.idleTimeoutMinutes,
     }),
     isDirty: options.isDirty,
-    canSave: hasWorkspaceName && options.idleTimeoutValid,
-    invalidReason,
+    canSave: options.canConfigure && hasWorkspaceName && options.idleTimeoutValid,
+    invalidReason: options.canConfigure
+      ? workspaceDraftInvalidReason(hasWorkspaceName, options.idleTimeoutValid, t)
+      : undefined,
     save: options.save,
     discard: options.discard,
   });
@@ -524,6 +534,7 @@ function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
   // Owner-only controls are gated on the server-issued scope, never on an
   // owner-id comparison, so the UI and the API agree on one answer.
   const canManage = hasScope(workspace.scopes, SCOPE.workspaceManage);
+  const canConfigure = canConfigureWorkspace(workspace.scopes);
   const { t } = useTranslation();
 
   useWorkspaceFormSaveContributor({
@@ -535,6 +546,7 @@ function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
     idleTimeoutMinutes,
     idleTimeoutValid,
     isDirty,
+    canConfigure,
     save: handleSave,
     discard: handleDiscard,
   });
@@ -544,7 +556,7 @@ function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
       <WorkspaceSectionHeader tab="overview" description={t("workspaces:manageWorkspaceDetails")} />
       <Separator />
       <WorkspaceSettingsCard
-        canManage={canManage}
+        canManage={canConfigure}
         workspaceId={currentWorkspace.id}
         workspaceNameDraft={workspaceNameDraft}
         nameIsDirty={workspaceNameDraft.trim() !== savedState.name}
@@ -560,7 +572,7 @@ function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
         agentProfiles={agentProfiles}
       />
       <WorkspaceIdlePolicyFormSection
-        canManage={canManage}
+        canManage={canConfigure}
         enabled={idleSuspensionEnabled}
         timeoutMinutes={idleTimeoutMinutes}
         timeoutValid={idleTimeoutValid}
@@ -570,24 +582,7 @@ function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
         onEnabledChange={setIdleSuspensionEnabled}
         onTimeoutChange={setIdleTimeoutMinutes}
       />
-      {/*
-        Reads the live store item rather than the form's captured snapshot:
-        scopes arrive with hydration, which can land after this
-        form mounts, and a snapshot would freeze the owner out of their own
-        workspace.
-      */}
-      <WorkspacePlacementCard
-        workspaceId={workspace.id}
-        unitId={workspace.unit_id}
-        scopes={workspace.scopes}
-      />
-      <Separator />
-      <WorkspaceTeamAccessCard
-        workspaceId={workspace.id}
-        ownerId={workspace.owner_id ?? ""}
-        scopes={workspace.scopes}
-      />
-      <Separator />
+      <WorkspaceAccessSettings workspace={workspace} />
       <DeleteWorkspaceCard
         canManage={canManage}
         workspaceName={currentWorkspace.name}

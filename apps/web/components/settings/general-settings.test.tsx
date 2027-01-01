@@ -15,6 +15,7 @@ const INITIAL_REVISION = 1;
 const OLDER_LIVE_REVISION = 2;
 const SAVED_REVISION = 3;
 const themeMocks = vi.hoisted(() => ({
+  savedTheme: "system",
   previewTheme: vi.fn(),
   commitTheme: vi.fn(),
   restoreTheme: vi.fn(),
@@ -41,13 +42,35 @@ vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
     selector(storeMocks.state),
   useAppStoreApi: () => ({ getState: () => storeMocks.state }),
+  useOptionalAppStoreApi: () => ({ getState: () => storeMocks.state }),
+}));
+
+vi.mock("@/hooks/use-nav-availability", () => ({
+  useNavIntegrationPolicy: () => ({ hideDisabled: false, scopedWorkspaceId: null }),
 }));
 
 vi.mock("@/components/theme/app-theme", () => ({
   useTheme: () => ({
-    savedTheme: "system",
+    theme: "system",
+    savedTheme: themeMocks.savedTheme,
+    resolvedTheme: "light",
+    systemTheme: "light",
+    effectiveTheme: {
+      reference: "system",
+      base: "light",
+      digest: "builtin-light",
+      status: "ready",
+    },
+    themeInventory: { boot_id: "test", revision: 0, themes: [] },
+    themeError: null,
+    refreshThemes: vi.fn(),
+    setTheme: themeMocks.commitTheme,
     previewTheme: themeMocks.previewTheme,
     commitTheme: themeMocks.commitTheme,
+    captureThemeSaveGuard: () => {
+      const saved = themeMocks.savedTheme;
+      return () => saved === themeMocks.savedTheme;
+    },
     restoreTheme: themeMocks.restoreTheme,
   }),
 }));
@@ -111,6 +134,7 @@ async function verifyUntouchedExternalAppearanceValueIsNotOverwritten() {
   await waitFor(() => expect(apiMocks.updateUserSettings).toHaveBeenCalledOnce());
   const payload = apiMocks.updateUserSettings.mock.calls[0]?.[0];
   expect(payload).toMatchObject({ app_status_bar_enabled: false });
+
   expect(payload).not.toHaveProperty("changes_panel_layout");
 }
 
@@ -195,13 +219,10 @@ async function verifyEditDuringSaveSurvivesItsLiveUpdate() {
   expect(toggle.getAttribute(DATA_SETTINGS_DIRTY_ATTRIBUTE)).toBe("true");
 }
 
-async function verifyNewerSaveResponseWinsOverOlderLiveUpdate() {
-  let resolveSave: (value: ReturnType<typeof appearanceSettingsResponse>) => void = () => {};
-  apiMocks.updateUserSettings.mockReturnValueOnce(
-    new Promise((resolve) => {
-      resolveSave = resolve;
-    }),
-  );
+async function verifyNewerSaveResponseWinsOverOlderLiveUpdate(includeTheme: boolean) {
+  const { promise, resolve: resolveSave } =
+    Promise.withResolvers<ReturnType<typeof appearanceSettingsResponse>>();
+  apiMocks.updateUserSettings.mockReturnValueOnce(promise);
   storeMocks.state = {
     ...storeMocks.state,
     userSettings: {
@@ -210,6 +231,12 @@ async function verifyNewerSaveResponseWinsOverOlderLiveUpdate() {
     },
   };
   const view = renderAppearance();
+  const picker = document.getElementById("theme")!;
+  const choose = async (name: string) => {
+    fireEvent.keyDown(picker, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name }));
+  };
+  if (includeTheme) await choose("Light");
 
   fireEvent.click(screen.getByRole("switch", { name: SHOW_STATUS_BAR_LABEL }));
   fireEvent.click(await screen.findByRole("button", { name: SAVE_CHANGES_LABEL }));
@@ -223,11 +250,17 @@ async function verifyNewerSaveResponseWinsOverOlderLiveUpdate() {
       revision: OLDER_LIVE_REVISION,
     },
   };
+  // @covers AC-UI-APP-THEMES-003.5
+  if (includeTheme) await choose("System");
+  themeMocks.previewTheme.mockClear();
+  themeMocks.savedTheme = "dark";
   view.rerender(
     <SettingsSaveProvider>
       <AppearanceSettings />
     </SettingsSaveProvider>,
   );
+
+  expect(picker.textContent).toContain("Dark");
   resolveSave(
     appearanceSettingsResponse({
       app_status_bar_enabled: false,
@@ -236,6 +269,10 @@ async function verifyNewerSaveResponseWinsOverOlderLiveUpdate() {
   );
 
   await waitFor(() => expect(storeMocks.setUserSettings).toHaveBeenCalledOnce());
+  expect(picker.textContent).toContain("Dark");
+  expect(themeMocks.commitTheme).not.toHaveBeenCalled();
+  expect(themeMocks.previewTheme).not.toHaveBeenCalled();
+  expect(picker.getAttribute(DATA_SETTINGS_DIRTY_ATTRIBUTE)).toBe("false");
   expect(storeMocks.setUserSettings).toHaveBeenCalledWith(
     expect.objectContaining({ appStatusBarEnabled: false, revision: SAVED_REVISION }),
   );
@@ -244,6 +281,7 @@ async function verifyNewerSaveResponseWinsOverOlderLiveUpdate() {
 beforeEach(() => {
   apiMocks.updateUserSettings.mockReset();
   storeMocks.setUserSettings.mockReset();
+  themeMocks.savedTheme = "system";
   themeMocks.previewTheme.mockReset();
   themeMocks.commitTheme.mockReset();
   themeMocks.restoreTheme.mockReset();
@@ -257,6 +295,7 @@ beforeEach(() => {
   storeMocks.restoreRichOutputAnimations.mockReset();
   storeMocks.restoreChatAnimations.mockReset();
   storeMocks.state = {
+    auth: { mode: "enabled", user: { id: "test-admin", role: "admin" } },
     userSettings: {
       ...defaultSettingsState.userSettings,
       appStatusBarEnabled: true,
@@ -433,8 +472,8 @@ describe("AppearanceSettings status bar preference", () => {
     verifyEditDuringSaveSurvivesItsLiveUpdate,
   );
 
-  it(
-    "applies a newer save response after an older live update",
+  it.each([false, true])(
+    "keeps the palette choice when a newer save response follows an older live update (theme submitted: %s)",
     verifyNewerSaveResponseWinsOverOlderLiveUpdate,
   );
 });
@@ -481,6 +520,27 @@ function keyboardStore(patch: Record<string, unknown> = {}) {
     },
   };
 }
+
+it("saves the opt-in Escape cancellation preference", async () => {
+  keyboardStore();
+  apiMocks.updateUserSettings.mockResolvedValue({
+    settings: { escape_cancels_agent: true, chat_submit_key: "enter", revision: 2 },
+  });
+  renderKeyboardSettings();
+  const toggle = screen.getByRole("switch", { name: "Escape pauses the agent" });
+  expect(toggle.getAttribute("data-state")).toBe("unchecked");
+  fireEvent.click(toggle);
+  fireEvent.click(await screen.findByRole("button", { name: SAVE_CHANGES_LABEL }));
+  await waitFor(() =>
+    expect(apiMocks.updateUserSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ escape_cancels_agent: true }),
+    ),
+  );
+  expect(storeMocks.setUserSettings).toHaveBeenCalledWith(
+    expect.objectContaining({ escapeCancelsAgent: true }),
+  );
+});
+
 const GITHUB_INTEGRATION_SHORTCUT_ID = "integration:github";
 const GITHUB_INTEGRATION_RECORDER_ID = `shortcut-recorder-${GITHUB_INTEGRATION_SHORTCUT_ID}`;
 

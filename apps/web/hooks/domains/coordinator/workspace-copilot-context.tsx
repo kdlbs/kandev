@@ -7,6 +7,11 @@ import {
 
 const WorkspaceCopilotStoreContext = createContext<WorkspaceCopilotStore | null>(null);
 
+/** The phone task header's slot for the closed launcher; null without a host. */
+const WorkspaceCopilotLauncherSlotContext = createContext<
+  ((slot: HTMLElement | null) => void) | null
+>(null);
+
 /** Never written: stands in for the host store where no host is mounted. */
 const ABSENT_HOST_STORE = createWorkspaceCopilotStore();
 
@@ -26,6 +31,27 @@ export function WorkspaceCopilotStoreProvider({
 
 export function useWorkspaceCopilotStore(): WorkspaceCopilotStore | null {
   return useContext(WorkspaceCopilotStoreContext);
+}
+
+export function WorkspaceCopilotLauncherSlotProvider({
+  register,
+  children,
+}: {
+  register: (slot: HTMLElement | null) => void;
+  children: ReactNode;
+}) {
+  return (
+    <WorkspaceCopilotLauncherSlotContext.Provider value={register}>
+      {children}
+    </WorkspaceCopilotLauncherSlotContext.Provider>
+  );
+}
+
+/** Registers the phone task header slot with the host; null when no host is mounted. */
+export function useWorkspaceCopilotLauncherSlotRegistration():
+  | ((slot: HTMLElement | null) => void)
+  | null {
+  return useContext(WorkspaceCopilotLauncherSlotContext);
 }
 
 /** How the board preview shares the right-hand slot with the workspace copilot.

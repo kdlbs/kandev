@@ -11,6 +11,7 @@ export type OfficeEventType =
   | "office.task.moved"
   | "office.task.status_changed"
   | "office.comment.created"
+  | "office.agent.created"
   | "office.agent.completed"
   | "office.agent.failed"
   | "office.agent.updated"
@@ -35,12 +36,13 @@ export type OfficeEventPayload = {
   [key: string]: unknown;
 };
 
-export type OfficeBackendMessageMap = {
+export type OfficeBackendMessageMap = import("./automation").AutomationBackendMessageMap & {
   "office.task.updated": BackendMessage<"office.task.updated", OfficeEventPayload>;
   "office.task.created": BackendMessage<"office.task.created", OfficeEventPayload>;
   "office.task.moved": BackendMessage<"office.task.moved", OfficeEventPayload>;
   "office.task.status_changed": BackendMessage<"office.task.status_changed", OfficeEventPayload>;
   "office.comment.created": BackendMessage<"office.comment.created", OfficeEventPayload>;
+  "office.agent.created": BackendMessage<"office.agent.created", OfficeEventPayload>;
   "office.agent.completed": BackendMessage<"office.agent.completed", OfficeEventPayload>;
   "office.agent.failed": BackendMessage<"office.agent.failed", OfficeEventPayload>;
   "office.agent.updated": BackendMessage<"office.agent.updated", OfficeEventPayload>;

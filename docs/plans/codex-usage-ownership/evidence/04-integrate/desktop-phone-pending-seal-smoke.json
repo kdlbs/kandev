@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "result": "passed",
+  "package_sha256": "a8cd26a14b77fc45d584acfd01aa89fe43e481bad3e8777803e4cd175c891dda",
+  "host_sha256": "76e6ce5b7b2c6dab48d29da9f5a354a294c8b2f461a7fd70a31fd166ee142e39",
+  "plugin_sha256": "8d0c8b47d7ca74c7a7a9ea0ccdab5f4661b452068abd5d898d127c8bfb0112f8",
+  "reader_sha256": "0d3dbf5910ab1f6752de79b7dd7bd2b9662f952e84033b1d20bcbc2b71ebed21",
+  "desktop_exit": 0,
+  "phone_exit": 0,
+  "private_evidence": {
+    "desktop_capture_examples": [
+      "/root/.cache/kdev-control/runs/ownership-3ff2/smoke-review-13215/desktop-running.png",
+      "/root/.cache/kdev-control/runs/ownership-3ff2/smoke-review-13215/desktop-completed.png"
+    ],
+    "phone_capture_examples": [
+      "/root/.cache/kdev-control/runs/ownership-3ff2/smoke-review-13215/phone-running.png",
+      "/root/.cache/kdev-control/runs/ownership-3ff2/smoke-review-13215/phone-completed.png"
+    ],
+    "launcher": {
+      "path": "/root/.cache/kdev-control/runs/ownership-3ff2/smoke-command.txt",
+      "sha256": "41d827f677b000646f9754266ace3b966b4c200e396d234d383899cd94081ec6"
+    },
+    "paired_inputs": {
+      "path": "/root/.cache/kdev-control/runs/ownership-3ff2/smoke-new.txt",
+      "sha256": "a91ae433e08574737161fe0d1dcd89d4385ed8b123f8128d80b5353bcf02676c"
+    },
+    "desktop_runner_log": {
+      "path": "/root/.cache/kdev-control/runs/ownership-3ff2/smoke-review-13215/desktop/runner.log",
+      "sha256": "6cbfbe507ad393e953678d4d83595bf6fba4366abcd248717ea447fa083b0c98"
+    },
+    "phone_runner_log": {
+      "path": "/root/.cache/kdev-control/runs/ownership-3ff2/smoke-review-13215/phone/runner.log",
+      "sha256": "9990c0e5c31e489703825ac798692c7a215e7fbe80b8bea8b15c09af06c01f14"
+    },
+    "summary_log": {
+      "path": "/root/.cache/kdev-control/runs/ownership-3ff2/final-smoke.log",
+      "sha256": "e3502daf46c87dfbe3ec46a95ac165de63e9bff56416ead764cda3b964e9c8c5"
+    }
+  }
+}

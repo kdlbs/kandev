@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 func (c *Controller) registerConfigRoutes(api *gin.RouterGroup) {
@@ -107,7 +109,11 @@ func (c *Controller) httpTestConfig(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{responseErrorKey: "invalid payload"})
 		return
 	}
-	result := c.service.TestConfigForWorkspace(ctx.Request.Context(), c.workspaceID(ctx), &req)
+	result, err := c.service.TestConfigForWorkspace(ctx.Request.Context(), c.workspaceID(ctx), &req)
+	if err != nil {
+		writeConfigMutationError(ctx, err)
+		return
+	}
 	ctx.JSON(http.StatusOK, result)
 }
 
@@ -128,6 +134,10 @@ func writeConfigMutationError(ctx *gin.Context, err error) {
 	status := http.StatusInternalServerError
 	message := "GitLab connection operation failed"
 	switch {
+	case errors.Is(err, workspacescope.ErrManagementForbidden):
+		status, message = http.StatusForbidden, "integration management permission denied"
+	case errors.Is(err, repoerrors.ErrWorkspaceNotFound):
+		status, message = http.StatusNotFound, "workspace not found"
 	case errors.Is(err, ErrWorkspaceRequired):
 		status = http.StatusBadRequest
 		message = "workspace_id query parameter required"

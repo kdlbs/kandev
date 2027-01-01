@@ -5,21 +5,50 @@ import (
 	"fmt"
 )
 
+type permanentWorkspaceReuseRefusal struct {
+	err error
+}
+
+func (e permanentWorkspaceReuseRefusal) Error() string { return e.err.Error() }
+
+func (e permanentWorkspaceReuseRefusal) Unwrap() error { return e.err }
+
+func (e permanentWorkspaceReuseRefusal) Is(target error) bool {
+	return target == ErrWorkspaceReusePermanent
+}
+
+func markPermanentWorkspaceReuse(err error) error {
+	return permanentWorkspaceReuseRefusal{err: err}
+}
+
 // Workspace binding errors are returned before a new session is persisted.
 // They deliberately describe state rather than filesystem details: callers can
 // offer a bounded retry without exposing a checkout path or branch name.
 var (
 	ErrWorkspacePreparing        = errors.New("workspace is preparing")
 	ErrWorkspaceReuseUnsafe      = errors.New("workspace reuse is unsafe")
-	ErrWorkspaceReuseUnsupported = errors.New("workspace reuse is unsupported")
+	ErrWorkspaceReusePermanent   = errors.New("permanent workspace reuse refusal")
+	ErrWorkspaceReuseUnsupported = markPermanentWorkspaceReuse(errors.New("workspace reuse is unsupported"))
+	// ErrInheritedWorkspacePending marks an unsafe-reuse refusal that can still
+	// succeed: the parent is live and has not materialized any environment yet.
+	// It is always returned wrapped together with ErrWorkspaceReuseUnsafe.
+	ErrInheritedWorkspacePending = errors.New("inherited workspace is not materialized yet")
+	ErrWorkspaceExecutorMismatch = markPermanentWorkspaceReuse(fmt.Errorf(
+		"%w: selected executor does not match the canonical task workspace", ErrWorkspaceReuseUnsafe))
 	// ErrTaskEnvironmentResetRequired is the reuse refusal for a failed task
 	// environment that still holds workspace resources. A start cannot
 	// re-materialize it; resetting the task environment clears it.
-	ErrTaskEnvironmentResetRequired = fmt.Errorf(
+	ErrTaskEnvironmentResetRequired = markPermanentWorkspaceReuse(fmt.Errorf(
 		"%w: the task environment failed with workspace resources; reset the task environment to start again",
-		ErrWorkspaceReuseUnsafe,
-	)
+		ErrWorkspaceReuseUnsafe))
 )
+
+// PermanentWorkspaceReuseError marks a confirmed ownership or lifecycle
+// refusal. Inconclusive repository reads must return their original error
+// instead so the caller can retry.
+func PermanentWorkspaceReuseError(reason string) error {
+	return markPermanentWorkspaceReuse(fmt.Errorf("%w: %s", ErrWorkspaceReuseUnsafe, reason))
+}
 
 const (
 	WorkspaceReuseUnsupportedRetry   = "create a task with workspace_mode=\"new_workspace\""
@@ -53,4 +82,10 @@ func DescribeInheritedEnvironmentUnavailable(parentID string, parent *Task) stri
 		return fmt.Sprintf("inherited task environment is unavailable: parent task %s was archived and its workspace was removed", parentID)
 	}
 	return fmt.Sprintf("inherited task environment is unavailable: parent task %s workspace could not be resolved", parentID)
+}
+
+// DescribeInheritedEnvironmentPending builds the reason clause for an
+// inherit_parent task whose live parent has no environment yet.
+func DescribeInheritedEnvironmentPending(parentID string) string {
+	return fmt.Sprintf("inherited task environment is unavailable: parent task %s has not materialized a workspace yet", parentID)
 }

@@ -110,7 +110,7 @@
     .wt-brand-pr { font-size: .8125rem; font-weight: 600; white-space: nowrap; }
     .wt-mobile-nav { position: relative; }
     .wt-mobile-nav summary {
-      display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 .625rem; border: 1px solid var(--wt-border);
+      display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 .625rem; border: 1px solid var(--wt-border);
       border-radius: .375rem; color: var(--wt-muted); cursor: pointer; list-style: none; font-size: .75rem; font-weight: 600;
     }
     .wt-mobile-nav summary::-webkit-details-marker { display: none; }
@@ -123,7 +123,7 @@
     }
     html.dark .wt-mobile-menu { background: var(--wt-dark-surface); }
     .wt-mobile-menu a {
-      display: block; min-height: 2.5rem; padding: .65rem .75rem; border-radius: .375rem; color: var(--wt-muted);
+      display: block; min-height: 2.75rem; padding: .65rem .75rem; border-radius: .375rem; color: var(--wt-muted);
       font-size: .8125rem; font-weight: 550; text-decoration: none;
     }
     .wt-mobile-menu a:hover, .wt-mobile-menu a:focus-visible { background: rgba(79, 70, 229, .09); color: var(--wt-primary); outline: none; }
@@ -132,6 +132,44 @@
       border: 1px solid var(--wt-border); border-radius: .375rem; color: var(--wt-muted); background: transparent; cursor: pointer;
     }
     .wt-theme-toggle:hover { border-color: rgba(79, 70, 229, .5); color: var(--wt-primary); background: rgba(79, 70, 229, .07); }
+
+    .wt-review-summary { display: grid; gap: .75rem; margin-top: 1.5rem; }
+    .wt-review-summary > article {
+      display: flex; flex-direction: column; align-items: flex-start; gap: .625rem; min-width: 0;
+      padding: 1rem 1.125rem; border: 1px solid var(--wt-border); border-radius: var(--wt-radius);
+      background: var(--wt-surface); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere;
+    }
+    .wt-review-summary > article h2 { font-size: 1rem; line-height: 1.4; }
+    .wt-summary-answer { display: flex; align-items: center; gap: .5rem; font-weight: 650; font-size: 1rem; }
+    .wt-summary-status { border-radius: .375rem; padding: .125rem .5rem; }
+    .wt-review-summary dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem .75rem; }
+    .wt-review-summary dt { font-weight: 650; }
+    .wt-summary-note { color: var(--wt-muted); }
+    .wt-review-summary a {
+      display: inline-flex; align-items: center; min-height: 28px; margin-top: auto;
+      color: var(--wt-primary-deep); text-decoration: underline; text-underline-offset: .15em;
+    }
+    html.dark .wt-review-summary a { color: var(--wt-primary-soft); }
+    @media (max-width: 767px), (pointer: coarse) {
+      .wt-review-summary a { min-height: 44px; }
+    }
+
+    .wt-comparison {
+      display: grid; gap: 1px; margin-bottom: 1.5rem; overflow: hidden;
+      background: var(--wt-border); border: 1px solid var(--wt-border); border-radius: var(--wt-radius);
+    }
+    .wt-comparison > div { min-width: 0; padding: 1rem 1.125rem; background: var(--wt-surface); }
+    .wt-comparison > div + div { box-shadow: inset 0 2px var(--wt-primary-soft); }
+    .wt-comparison h3 { margin-bottom: .375rem; font-size: .9rem; font-weight: 650; }
+    .wt-comparison p, .wt-implementation li { overflow-wrap: anywhere; }
+    .wt-implementation { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem 1.5rem; }
+    .wt-implementation figure { flex: 3 1 28rem; min-width: 0; margin: 0; }
+    .wt-implementation ol { flex: 2 1 17rem; min-width: 0; }
+    @media (min-width: 768px) {
+      .wt-review-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .wt-comparison { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+    }
+
     /* Shiki dual-theme via defaultColor:false. Light by default, dark on html.dark. */
     .shiki, .shiki span { color: var(--shiki-light); background-color: var(--shiki-light-bg); }
     html.dark .shiki, html.dark .shiki span { color: var(--shiki-dark) !important; background-color: var(--shiki-dark-bg) !important; }
@@ -430,11 +468,10 @@
         <span class="wt-brand-pr">PR #{{PR_NUMBER}}</span>
       </a>
       <nav class="hidden lg:flex items-center gap-4 text-sm text-slate-500 dark:text-slate-400">
-        <a href="#why" class="hover:text-brand">Why</a>
+        <a href="#why" class="hover:text-brand">How it works</a>
         <a id="nav-impact" href="#impact" class="hover:text-brand">Impact</a>
         <a id="nav-feature-flags" href="#feature-flags" class="hover:text-brand">Flags</a>
         <a id="nav-data" href="#data" class="hover:text-brand">Data</a>
-        <a id="nav-architecture" href="#architecture" class="hover:text-brand">Architecture</a>
         <a href="#changes" class="hover:text-brand">Changes</a>
         <a href="#risk" class="hover:text-brand">Risk</a>
         <a href="#review" class="hover:text-brand">Review</a>
@@ -442,11 +479,10 @@
       <details id="mobile-nav" class="wt-mobile-nav lg:hidden">
         <summary aria-label="Jump to walkthrough section">Sections</summary>
         <nav class="wt-mobile-menu" aria-label="Walkthrough sections">
-          <a href="#why">Why</a>
+          <a href="#why">How it works</a>
           <a id="mobile-nav-impact" href="#impact">Impact</a>
           <a id="mobile-nav-feature-flags" href="#feature-flags">Feature flags</a>
           <a id="mobile-nav-data" href="#data">Data</a>
-          <a id="mobile-nav-architecture" href="#architecture">Architecture</a>
           <a href="#changes">Changes</a>
           <a href="#risk">Risk</a>
           <a href="#review">Review</a>
@@ -499,16 +535,14 @@
     const saved = localStorage.getItem('wt-theme');
     if (saved === 'light') root.classList.remove('dark');
     else if (saved === 'dark') root.classList.add('dark');
-    document.getElementById('theme-toggle').addEventListener('click', () => {
+    const themeToggle = document.getElementById('theme-toggle');
+    themeToggle.addEventListener('click', () => {
       root.classList.toggle('dark');
       localStorage.setItem('wt-theme', root.classList.contains('dark') ? 'dark' : 'light');
     });
 
-    // ---- Hide nav links whose section the renderer omitted ----
-    // build.py drops the Architecture and Data sections on a PR that has no
-    // such data, so their topbar anchors would scroll nowhere. Hide each link
-    // unless its section exists.
-    for (const id of ['architecture', 'data', 'impact', 'feature-flags']) {
+    // Hide nav links whose section the renderer omitted.
+    for (const id of ['data', 'impact', 'feature-flags']) {
       if (!document.getElementById(id)) {
         const link = document.getElementById('nav-' + id);
         if (link) link.hidden = true;
@@ -568,8 +602,7 @@
 
     // ---- Risk meter: place the knob and set the level from data-score ----
     (function initRisk() {
-      // One source of truth for the level text and color, shared by the risk
-      // section pill and the topbar badge so they never diverge.
+      // Share risk colors across the summary, the meter, and code block chips.
       const clampScore = (v) => Math.min(10, Math.max(1, Number(v) || 1));
       const riskStyle = (score) => {
         if (score <= 3) return { text: 'Low', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' };
@@ -590,6 +623,8 @@
           if (!level.textContent.trim() || level.textContent.includes('{{')) level.textContent = text;
           level.className = 'ml-auto rounded-full px-3 py-1 text-sm font-semibold ' + cls;
         }
+        const summaryLevel = document.getElementById('risk-summary-level');
+        if (summaryLevel) summaryLevel.classList.add(...cls.split(' '));
       }
 
       // Topbar badge: same score, same color, plus the level word.
@@ -616,8 +651,6 @@
     })();
 
     // ---- Mermaid (ESM, pinned via the head import map) ----
-    // Diagrams render once with the theme active at load. Both themes stay readable
-    // in light and dark, so a later toggle does not re-render them.
     // The diagram source is agent-generated from PR content and this page is
     // published, so the rendered SVG goes through DOMPurify before innerHTML.
     // In securityLevel 'loose' Mermaid does not sanitize HTML in node labels, so
@@ -628,43 +661,57 @@
     // keep the label markup while script/on* handlers are still removed.
     Promise.all([import('mermaid'), import('dompurify')])
       .then(([{ default: mermaid }, { default: DOMPurify }]) => {
-      const dark = root.classList.contains('dark');
-      mermaid.initialize({ startOnLoad: false, theme: dark ? 'dark' : 'default', securityLevel: 'loose' });
       const sanitizeSvg = (svg) => DOMPurify.sanitize(svg, {
         USE_PROFILES: { svg: true, svgFilters: true, html: true },
         ADD_TAGS: ['foreignObject'],
         ADD_ATTR: ['dominant-baseline', 'xmlns', 'requiredExtensions'],
         HTML_INTEGRATION_POINTS: { foreignobject: true },
       });
-      document.querySelectorAll('pre.mermaid-src').forEach((pre, i) => {
+      const diagrams = Array.from(document.querySelectorAll('pre.mermaid-src'), (pre) => {
         const host = document.createElement('div');
         host.className = 'mermaid-host';
-        pre.replaceWith(host);
-        mermaid.render('m' + i, pre.textContent).then(({ svg }) => {
-          host.innerHTML = sanitizeSvg(svg);
-          const el = host.querySelector('svg');
-          if (el) {
-            // Render every diagram at its intrinsic size and never scale it up.
-            // Mermaid designs each node at a comfortable size; the earlier code
-            // forced a fixed height on wide "LR" chains and full width on tall
-            // "TD" charts, and both of those upscaled the nodes (a 94px-tall LR
-            // strip stretched to 190px doubled every node). Instead, read the
-            // viewBox and pin the SVG to its natural width and height. max-width
-            // 100% lets a diagram wider than the column shrink to fit while
-            // keeping its aspect ratio, and the host scrolls sideways only when
-            // the natural width genuinely exceeds the available space. Nothing
-            // is ever magnified, so nodes stay legible at their designed size.
-            const vb = (el.getAttribute('viewBox') || '').split(/\s+/).map(Number);
-            const w = Math.round(vb[2] || el.clientWidth || 1);
-            el.style.width = w + 'px';
-            el.style.height = 'auto';
-            el.style.maxWidth = '100%';
-            el.style.display = 'block';
-            el.style.margin = '0 auto';
-            host.style.overflowX = 'auto';
-          }
-        });
+        const source = pre.textContent;
+        pre.after(host);
+        return { source, host, pre };
       });
+      if (!diagrams.length) return;
+
+      const renderDiagram = async ({ source, host, pre }, id) => {
+        try {
+          const { svg } = await mermaid.render(id, source);
+          host.innerHTML = sanitizeSvg(svg);
+          const diagram = host.querySelector('svg');
+          if (!diagram) return;
+          const viewBox = diagram.viewBox.baseVal;
+          const width = Math.round(viewBox.width || diagram.clientWidth || 1);
+          diagram.style.width = width + 'px';
+          diagram.style.height = 'auto';
+          // Small diagrams fit the frame. Wide diagrams scroll before the
+          // labels become too small to read.
+          diagram.style.maxWidth = pre.closest('#architecture') ? 'max(100%, ' + Math.ceil(width * .8) + 'px)' : '100%';
+          diagram.style.display = 'block';
+          diagram.style.margin = '0 auto';
+          host.style.overflowX = 'auto';
+          pre.hidden = true;
+        } catch (e) {
+          console.warn('Mermaid diagram failed:', e);
+        }
+      };
+
+      let renderQueue = Promise.resolve();
+      let renderedTheme;
+      const renderDiagrams = () => {
+        // Mermaid shares theme configuration across renders.
+        renderQueue = renderQueue.then(async () => {
+          const theme = root.classList.contains('dark') ? 'dark' : 'default';
+          if (theme === renderedTheme) return;
+          mermaid.initialize({ startOnLoad: false, theme, securityLevel: 'loose' });
+          await Promise.all(diagrams.map((diagram, i) => renderDiagram(diagram, 'm' + i + '-' + theme)));
+          renderedTheme = theme;
+        }).catch((e) => console.warn('Mermaid failed:', e));
+      };
+      themeToggle.addEventListener('click', renderDiagrams);
+      renderDiagrams();
     }).catch((e) => console.warn('Mermaid failed:', e));
 
     // ---- Markdown render (ESM, pinned via the head import map) ----

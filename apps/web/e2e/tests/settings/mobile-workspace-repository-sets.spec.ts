@@ -53,8 +53,18 @@ test.describe("Mobile workspace repository sets", () => {
       await testPage.getByTestId(`repository-set-edit-${set.id}`).tap();
       await testPage.getByTestId(`repository-set-base-${repository.id}`).tap();
       const dropdown = testPage.getByTestId(`repository-set-base-dropdown-${repository.id}`);
+      await waitForFiniteAnimations(
+        testPage.locator('[data-slot="drawer-content"]:visible').last(),
+      );
       const list = dropdown.getByRole("listbox");
       await expect(list.getByRole("option", { name: /scroll-test-39/ })).toBeAttached();
+      await expect
+        .poll(async () => {
+          const box = await list.boundingBox();
+          const viewport = testPage.viewportSize();
+          return Boolean(box && viewport && box.y >= 0 && box.y + box.height <= viewport.height);
+        })
+        .toBe(true);
       const box = await list.boundingBox();
       expect(box).not.toBeNull();
       const cdp = await testPage.context().newCDPSession(testPage);
@@ -157,6 +167,8 @@ test.describe("Mobile workspace repository sets", () => {
     await addRepository.tap();
     await testPage.getByRole("option", { name: /E2E Repo/ }).tap();
     await expect(testPage.getByRole("option", { name: /E2E Repo/ })).toHaveCount(0);
+    // Finish closing the add picker before opening the branch picker; its
+    // deferred focus restoration must not dismiss the next popover.
     await expect(testPage.getByTestId("repository-set-add-repository-dropdown")).toHaveCount(0);
     await expect(addRepository).toBeFocused();
     await expect(
@@ -187,6 +199,7 @@ test.describe("Mobile workspace repository sets", () => {
     const basePicker = testPage.getByTestId(`repository-set-base-${seedData.repositoryId}`);
     await basePicker.tap();
     const dropdown = testPage.getByTestId(`repository-set-base-dropdown-${seedData.repositoryId}`);
+    await waitForFiniteAnimations(testPage.locator('[data-slot="drawer-content"]:visible').last());
     await expect(dropdown).toBeVisible();
     await waitForFiniteAnimations(dropdown);
     await expect(dropdown.getByPlaceholder("Search branches...")).toBeVisible();
@@ -196,14 +209,15 @@ test.describe("Mobile workspace repository sets", () => {
     await expect(remoteMainOption.getByText("origin", { exact: true })).toBeVisible();
 
     const refreshButton = dropdown.getByTestId("branch-refresh-button");
+    await waitForFiniteAnimations(dropdown);
     await expect(refreshButton).toBeVisible();
     await expect(refreshButton).toBeEnabled();
+    await expect(refreshButton).toBeInViewport();
     const refreshButtonBox = await refreshButton.boundingBox();
     expect(refreshButtonBox).not.toBeNull();
     expect(refreshButtonBox!.height).toBeGreaterThanOrEqual(44);
     expect(refreshButtonBox!.width).toBeGreaterThanOrEqual(44);
     await waitForFiniteAnimations(dropdown);
-    await refreshButton.scrollIntoViewIfNeeded();
     const refreshReceivesCenterTap = await refreshButton.evaluate((element) => {
       const rect = element.getBoundingClientRect();
       const target = document.elementFromPoint(

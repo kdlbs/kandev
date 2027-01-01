@@ -446,6 +446,7 @@ func TestUpdateAgentInstance_PersistsEveryMutableField(t *testing.T) {
 		t.Fatalf("CreateAgentInstance: %v", err)
 	}
 	createdAt := agent.CreatedAt
+	expectedPermissions := "{}"
 
 	lastRun := time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC)
 	agent.Name = "After"
@@ -468,8 +469,8 @@ func TestUpdateAgentInstance_PersistsEveryMutableField(t *testing.T) {
 	agent.AutoApprove = true
 	agent.AllowIndexing = true
 	agent.CLIPassthrough = true
-	if err := repo.UpdateAgentInstance(ctx, agent); err != nil {
-		t.Fatalf("UpdateAgentInstance: %v", err)
+	if err := repo.UpdateAgentInstancePatch(ctx, agent, &expectedPermissions); err != nil {
+		t.Fatalf("UpdateAgentInstancePatch: %v", err)
 	}
 
 	got, err := repo.GetAgentInstance(ctx, "u-1")
@@ -502,12 +503,13 @@ func TestUpdateAgentInstance_NormalisesEmptyJSONAndStatus(t *testing.T) {
 
 	agent.Status = ""
 	agent.Settings = ""
+	expectedPermissions := agent.Permissions
 	agent.Permissions = "  "
 	agent.SkillIDs = ""
 	agent.DesiredSkills = ""
 	agent.FailureThreshold = nil
-	if err := repo.UpdateAgentInstance(ctx, agent); err != nil {
-		t.Fatalf("UpdateAgentInstance: %v", err)
+	if err := repo.UpdateAgentInstancePatch(ctx, agent, &expectedPermissions); err != nil {
+		t.Fatalf("UpdateAgentInstancePatch: %v", err)
 	}
 
 	got, err := repo.GetAgentInstance(ctx, "u-2")

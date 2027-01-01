@@ -15,8 +15,8 @@ import (
 //
 // The reaper is a single owner of one background goroutine on Service. It
 // The reaper runs two separate policies over executors_running. The existing
-// disconnected-owner pass reclaims dead rows after a minimum age and never
-// stops a live process. The workspace ACP policy separately suspends settled,
+// disconnected-owner pass reclaims dead rows after a minimum age and releases
+// the runtime of settled failed or cancelled sessions. The workspace ACP policy separately suspends settled,
 // resumable sessions when their workspace opts in; it stops only the selected
 // ACP process and preserves task-owned resources.
 //
@@ -37,10 +37,9 @@ import (
 // edit and re-deploy; consumers do not.
 //
 // Disconnected-owner reclaim invariants:
-//   - Never call StopAgent / StopAgentWithReason / Kill. reclaimIdleSession
-//     routes through repairDeadRowLiveness (status=stopped, LocalPID=0,
-//     resume_token preserved); a live executor is short-circuited inside
-//     reclaimIdleSession before any side effect.
+//   - Never call StopAgent / StopAgentWithReason / Kill directly. The lifecycle
+//     cleanup handles settled failed or cancelled sessions; live resumable
+//     sessions are skipped and the resume token is preserved.
 //   - reclaimIdleSession is fail-closed: an uncertain guard is a skip,
 //     never a force. The reaper just calls the primitive in a loop,
 //     so the same invariant carries.
@@ -321,12 +320,14 @@ func (s *Service) suspendWorkspaceIdleSessionsOnce(ctx context.Context) {
 	if !ok || suspender == nil {
 		return
 	}
+	scanStartedAt := time.Now().UTC()
 	rows, err := s.repo.ListExecutorsRunning(ctx)
 	if err != nil {
 		s.logger.Warn("workspace idle suspension scan skipped; inventory read failed", zap.Error(err))
 		return
 	}
 	now := time.Now().UTC()
+	liveSessions := idleParkingSessionIDs(rows)
 	summary := idleParkingScanSummary{
 		observed: make(map[idleParkingCandidateKey]struct{}),
 		skipped:  make(map[idleParkingSkipReason]int),
@@ -334,8 +335,18 @@ func (s *Service) suspendWorkspaceIdleSessionsOnce(ctx context.Context) {
 	for _, row := range rows {
 		s.processWorkspaceIdleRow(ctx, row, now, suspender, &summary)
 	}
-	s.pruneIdleParkingCandidates(summary.observed)
+	s.pruneIdleParkingCandidates(summary.observed, liveSessions, scanStartedAt)
 	s.logWorkspaceIdleScan(summary)
+}
+
+func idleParkingSessionIDs(rows []*models.ExecutorRunning) map[string]struct{} {
+	sessions := make(map[string]struct{}, len(rows))
+	for _, row := range rows {
+		if row != nil && row.SessionID != "" {
+			sessions[row.SessionID] = struct{}{}
+		}
+	}
+	return sessions
 }
 
 type idleParkingScanSummary struct {
@@ -384,10 +395,17 @@ func (s *Service) suspendWorkspaceIdleCandidate(
 	revalidated := false
 	revalidationCtx, cancelRevalidation := context.WithTimeout(ctx, idleSuspensionRevalidationTimeout)
 	suspendErr := s.withSessionPromptAdmission(revalidationCtx, row.SessionID, func(admittedCtx context.Context) error {
-		releaseLifecycleLock := s.acquireSessionLifecycleLock(row.SessionID)
+		// A busy lifecycle lock means the session is not idle; a later scan retries.
+		releaseLifecycleLock, acquired := s.tryAcquireSessionLifecycleLock(row.SessionID)
+		if !acquired {
+			return nil
+		}
 		defer releaseLifecycleLock()
 		current, _, currentOK := s.workspaceIdleCandidate(admittedCtx, row, time.Now().UTC())
 		if !currentOK || current.key != candidate.key || current.identity != candidate.identity {
+			return nil
+		}
+		if !s.idleParkingCandidateDue(current.key, time.Now().UTC(), current.timeout) {
 			return nil
 		}
 		identity = current.identity
@@ -590,7 +608,11 @@ func buildWorkspaceIdleCandidate(
 }
 
 func (s *Service) sessionHasKnownIdleWork(ctx context.Context, sessionID string) bool {
-	if s == nil || s.agentManager == nil || sessionID == "" || s.sessionHasActiveTurn(ctx, sessionID) ||
+	return s == nil || s.sessionHasActiveTurn(ctx, sessionID) || s.sessionHasKnownIdleWorkBeyondTurn(ctx, sessionID, false)
+}
+
+func (s *Service) sessionHasKnownIdleWorkBeyondTurn(ctx context.Context, sessionID string, runtimeAbsent bool) bool {
+	if s == nil || s.agentManager == nil || sessionID == "" ||
 		(s.lspLeases != nil && s.lspLeases.HasActiveLSPLease(sessionID)) || s.hasKnownBackgroundWork(sessionID) {
 		return true
 	}
@@ -598,9 +620,11 @@ func (s *Service) sessionHasKnownIdleWork(ctx context.Context, sessionID string)
 	if err != nil || len(clarifications) > 0 {
 		return true
 	}
-	permissions, err := s.agentManager.ListPendingPermissionsBySessionID(ctx, sessionID)
-	if err != nil || len(permissions) > 0 {
-		return true
+	if !runtimeAbsent {
+		permissions, err := s.agentManager.ListPendingPermissionsBySessionID(ctx, sessionID)
+		if err != nil || len(permissions) > 0 {
+			return true
+		}
 	}
 	hasPending, err := s.messageQueue.HasPendingForSession(ctx, sessionID)
 	return err != nil || hasPending
@@ -682,7 +706,11 @@ func (s *Service) finishIdleParkingCandidate(key idleParkingCandidateKey, succee
 	}
 }
 
-func (s *Service) pruneIdleParkingCandidates(observed map[idleParkingCandidateKey]struct{}) {
+func (s *Service) pruneIdleParkingCandidates(
+	observed map[idleParkingCandidateKey]struct{},
+	liveSessions map[string]struct{},
+	scanStartedAt time.Time,
+) {
 	s.idleParkingMu.Lock()
 	defer s.idleParkingMu.Unlock()
 	for key := range s.idleParkingCandidates {
@@ -690,12 +718,9 @@ func (s *Service) pruneIdleParkingCandidates(observed map[idleParkingCandidateKe
 			delete(s.idleParkingCandidates, key)
 		}
 	}
-	observedSessions := make(map[string]struct{}, len(observed))
-	for key := range observed {
-		observedSessions[key.sessionID] = struct{}{}
-	}
-	for sessionID := range s.idleParkingFocusAt {
-		if _, exists := observedSessions[sessionID]; !exists {
+	for sessionID, focusedAt := range s.idleParkingFocusAt {
+		_, live := liveSessions[sessionID]
+		if !live && focusedAt.Before(scanStartedAt) {
 			delete(s.idleParkingFocusAt, sessionID)
 		}
 	}

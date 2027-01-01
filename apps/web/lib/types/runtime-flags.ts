@@ -34,6 +34,17 @@ export interface RuntimeFlagState {
   availability?: RuntimeFlagAvailability | null;
 }
 
+export type CoordinatorLevel = "disabled" | "proposals" | "control" | "autonomy" | "measured";
+
+export interface CoordinatorLevelState {
+  running: CoordinatorLevel;
+  requested: CoordinatorLevel;
+  env_locked: boolean;
+  locking_env_vars?: string[];
+  requires_restart_to_apply: boolean;
+}
+
 export interface RuntimeFlagsResponse {
   flags: RuntimeFlagState[];
+  coordinator_level?: CoordinatorLevelState;
 }

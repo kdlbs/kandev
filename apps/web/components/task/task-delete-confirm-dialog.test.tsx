@@ -1,11 +1,17 @@
 /* eslint-disable max-lines -- This test file covers the dialog's complete focus, preflight, cleanup, and bulk-operation contract. */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useRef, useState, type ReactNode } from "react";
-import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
+import { act, render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
 import { StateProvider } from "@/components/state-provider";
+import type { TaskDeletePreflightScope } from "@/lib/api/domains/kanban-api";
 
 const mockGetSubtaskCount = vi.fn();
 const mockGetTaskDeletePreflight = vi.fn();
+const responsive = vi.hoisted(() => ({ isFinePointer: true }));
+
+vi.mock("@/hooks/use-responsive-breakpoint", () => ({
+  useResponsiveBreakpoint: () => ({ isFinePointer: responsive.isFinePointer }),
+}));
 
 vi.mock("@/lib/api", () => ({
   getSubtaskCount: (...args: unknown[]) => mockGetSubtaskCount(...args),
@@ -52,11 +58,14 @@ const WARNING_TESTID = "still-working-warning";
 const DISCARD_CHECKBOX_TESTID = "delete-discard-worktree-checkbox";
 const CASCADE_CHECKBOX_TESTID = "delete-cascade-checkbox";
 const UNVERIFIED_CHECKBOX_TESTID = "delete-unverified-workspace-checkbox";
+const KEEP_FILES_CHECKBOX_TESTID = "delete-keep-files-checkbox";
+const KEEP_FILES_INFO_DISCLOSURE_TESTID = "delete-keep-files-info-disclosure";
 const ARIA_CHECKED = "aria-checked";
 const TASK_ID = "task-1";
 const CONFIRMATION_ID = "confirmation-1";
 
 beforeEach(() => {
+  responsive.isFinePointer = true;
   mockGetSubtaskCount.mockReset();
   mockGetTaskDeletePreflight.mockReset();
   mockGetTaskDeletePreflight.mockResolvedValue({
@@ -64,6 +73,27 @@ beforeEach(() => {
     confirmation_id: CONFIRMATION_ID,
   });
 });
+
+function makeDeleteScope(
+  overrides: Partial<TaskDeletePreflightScope> = {},
+): TaskDeletePreflightScope {
+  const scope: TaskDeletePreflightScope = {
+    folder_only_host: false,
+    folders: [],
+    folder_count: 0,
+    folder_task_count: 0,
+    locations: ["host"],
+    cleanup_executor_counts: {},
+    task: {
+      executor_type: "local",
+      executor_name: "Local",
+      location: "host",
+      repositories: [],
+      folders: [],
+    },
+  };
+  return { ...scope, ...overrides };
+}
 
 afterEach(cleanup);
 
@@ -438,8 +468,10 @@ describe("TaskDeleteConfirmDialog executor cleanup copy", () => {
       />,
     );
 
-    expect(screen.getByTestId("task-confirmation-outcome").textContent).toMatch(
-      /Delete [“"]?My task[”"]?\. This action cannot be undone\./i,
+    expect(screen.getByTestId("task-delete-heading").textContent).toBe('Delete "My task"');
+    expect(screen.getByTestId("task-delete-heading").getAttribute("title")).toBe("My task");
+    expect(screen.getByTestId("task-confirmation-outcome").textContent).toBe(
+      "This action cannot be undone.",
     );
     expect(screen.getByTestId("task-cleanup-effects").tagName).toBe("UL");
     expect(screen.getByTestId("task-cleanup-effects").querySelectorAll("li")).toHaveLength(2);
@@ -508,6 +540,236 @@ describe("TaskDeleteConfirmDialog executor cleanup copy", () => {
     );
     expect(screen.getByText(/Any running agent sessions will be stopped/i)).toBeTruthy();
     expect(screen.queryByTestId(DISCARD_CHECKBOX_TESTID)).toBeNull();
+  });
+});
+
+it("uses the preflight scope for repository and folder consequences", async () => {
+  mockGetSubtaskCount.mockResolvedValue({ count: 0 });
+  mockGetTaskDeletePreflight.mockResolvedValue({
+    requires_discard_consent: false,
+    confirmation_id: CONFIRMATION_ID,
+    scope: {
+      folder_only_host: false,
+      folders: [{ display_name: "Assets", local_path: "/repo/assets" }],
+      folder_count: 1,
+      folder_task_count: 1,
+      locations: ["host"],
+      cleanup_executor_counts: { worktree: 1 },
+      task: null,
+    },
+  });
+  renderDialog(
+    <TaskDeleteConfirmDialog
+      open
+      onOpenChange={() => {}}
+      taskTitle="My task"
+      taskId={TASK_ID}
+      executorType="local"
+      onConfirm={() => {}}
+    />,
+  );
+
+  expect(await screen.findByText(/worktree and its branch will be deleted/i)).toBeTruthy();
+  expect(
+    screen.getByText(
+      /Folders used by this task are not deleted\. Their files stay where they are\./i,
+    ),
+  ).toBeTruthy();
+});
+
+describe("TaskDeleteConfirmDialog execution context and keep-files help", () => {
+  it("keeps single-root context through cascade and opens remote help on focus", async () => {
+    mockGetSubtaskCount.mockResolvedValue({ count: 2 });
+    const scope = makeDeleteScope({
+      task: {
+        executor_type: "plugin_remote",
+        executor_name: "prod-cluster",
+        location: "remote",
+        repositories: [{ name: "kdlbs/ingest", branch: "feature/queue-v2" }],
+        folders: [{ display_name: "Assets", local_path: "/workspace/assets" }],
+      },
+    });
+    mockGetTaskDeletePreflight.mockImplementation((_ids: string[], cascade: boolean) =>
+      Promise.resolve({
+        requires_discard_consent: false,
+        workspace_inspection: "complete",
+        confirmation_id: `ticket-${cascade}`,
+        scope,
+      }),
+    );
+    renderDialog(
+      <TaskDeleteConfirmDialog
+        open
+        onOpenChange={() => {}}
+        taskTitle="Remote task"
+        taskId={TASK_ID}
+        onConfirm={() => {}}
+      />,
+    );
+
+    const panel = await screen.findByTestId("task-delete-context-panel");
+    const panelText = panel.textContent ?? "";
+    expect(panelText).toContain("prod-cluster");
+    expect(panelText).toContain("Remote");
+    expect(panelText).toContain("kdlbs/ingest");
+    expect(panelText).toContain("feature/queue-v2");
+    expect(panelText).toContain("/workspace/assets");
+    const info = await screen.findByRole("button", {
+      name: "More about keeping workspace files",
+    });
+    fireEvent.focus(info);
+    expect((await screen.findByRole("tooltip")).textContent).toContain(
+      "Keeps the task's workspace on prod-cluster",
+    );
+
+    fireEvent.click(screen.getByTestId(CASCADE_CHECKBOX_TESTID));
+    await waitFor(() => expect(mockGetTaskDeletePreflight).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId("task-delete-context-panel").textContent).toContain("prod-cluster");
+  });
+});
+
+describe("TaskDeleteConfirmDialog phone keep-files disclosure", () => {
+  it("uses the fallback title, omits unknown context rows, and exposes a phone disclosure", async () => {
+    responsive.isFinePointer = false;
+    mockGetSubtaskCount.mockResolvedValue({ count: 0 });
+    mockGetTaskDeletePreflight.mockResolvedValue({
+      requires_discard_consent: false,
+      workspace_inspection: "complete",
+      confirmation_id: CONFIRMATION_ID,
+      scope: makeDeleteScope({
+        folders: [{ display_name: "Logs", local_path: "/home/me/logs" }],
+        folder_count: 1,
+        task: {
+          executor_type: "",
+          executor_name: "",
+          location: "host",
+          repositories: [],
+          folders: [{ display_name: "Logs", local_path: "/home/me/logs" }],
+        },
+      }),
+    });
+    renderDialog(
+      <TaskDeleteConfirmDialog
+        open
+        onOpenChange={() => {}}
+        taskId={TASK_ID}
+        onConfirm={() => {}}
+      />,
+    );
+
+    await screen.findByTestId(KEEP_FILES_CHECKBOX_TESTID);
+    expect(screen.getByTestId("task-delete-heading").textContent).toBe("Delete task");
+    const panel = await screen.findByTestId("task-delete-context-panel");
+    expect(panel.textContent).toContain("/home/me/logs");
+    expect(panel.textContent).not.toContain("Runs on");
+    expect(panel.textContent).not.toContain("Repository");
+    const checkbox = screen.getByTestId(KEEP_FILES_CHECKBOX_TESTID);
+    const info = await screen.findByRole("button", {
+      name: "More about keeping workspace files",
+    });
+    expect(info.className).toContain("min-h-11");
+    fireEvent.click(info);
+    expect(await screen.findByTestId(KEEP_FILES_INFO_DISCLOSURE_TESTID)).toBeTruthy();
+    expect(checkbox.getAttribute(ARIA_CHECKED)).toBe("false");
+    fireEvent.pointerDown(screen.getByText("This action cannot be undone."), {
+      pointerType: "touch",
+    });
+    expect(screen.queryByTestId(KEEP_FILES_INFO_DISCLOSURE_TESTID)).toBeNull();
+    fireEvent.click(info);
+    expect(await screen.findByTestId(KEEP_FILES_INFO_DISCLOSURE_TESTID)).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId(KEEP_FILES_INFO_DISCLOSURE_TESTID)).toBeNull());
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+  });
+});
+
+describe("TaskDeleteConfirmDialog folder-only notice", () => {
+  it("replaces keep-files with a bounded folder notice and never retains after cascade", async () => {
+    mockGetSubtaskCount.mockResolvedValue({ count: 1 });
+    let resolveInitial:
+      | ((response: {
+          requires_discard_consent: boolean;
+          workspace_inspection: "complete";
+          confirmation_id: string;
+          scope: TaskDeletePreflightScope;
+        }) => void)
+      | undefined;
+    const folders = Array.from({ length: 10 }, (_, index) => ({
+      display_name: `Folder ${index + 1}`,
+      local_path: `/home/me/folder-${index + 1}`,
+    }));
+    const scope = makeDeleteScope({
+      folder_only_host: true,
+      folders,
+      folder_count: 12,
+      folder_task_count: 1,
+      cleanup_executor_counts: {},
+      task: {
+        executor_type: "local",
+        executor_name: "Local",
+        location: "host",
+        repositories: [],
+        folders,
+      },
+    });
+    const response = {
+      requires_discard_consent: false,
+      workspace_inspection: "complete" as const,
+      confirmation_id: "folder-ticket",
+      scope,
+    };
+    mockGetTaskDeletePreflight.mockImplementation(
+      (_ids: string[], _cascade: boolean, _discard: boolean) => {
+        if (mockGetTaskDeletePreflight.mock.calls.length === 1) {
+          return new Promise((resolve) => {
+            resolveInitial = resolve;
+          });
+        }
+        return Promise.resolve(response);
+      },
+    );
+    const onConfirm = vi.fn();
+    renderDialog(
+      <TaskDeleteConfirmDialog
+        open
+        onOpenChange={() => {}}
+        taskTitle="Folder task"
+        taskId={TASK_ID}
+        confirmTestId="confirm"
+        onConfirm={onConfirm}
+      />,
+    );
+
+    const checkbox = await screen.findByTestId(KEEP_FILES_CHECKBOX_TESTID);
+    await screen.findByTestId("delete-preflight-loading");
+    expect(screen.getByTestId("task-delete-context-loading")).toBeTruthy();
+    expect(screen.queryByTestId("delete-keep-files-info")).toBeNull();
+    fireEvent.click(checkbox);
+    expect(checkbox.getAttribute(ARIA_CHECKED)).toBe("true");
+    await waitFor(() => expect(mockGetTaskDeletePreflight).toHaveBeenCalledTimes(2));
+    await act(async () => resolveInitial?.(response));
+    const notice = await screen.findByTestId("folder-only-delete-notice");
+    expect(notice.textContent).toContain("Your folders are not deleted");
+    expect(notice.querySelectorAll("li")).toHaveLength(10);
+    expect(screen.getByTestId("folder-only-delete-more").textContent).toContain("+2 more");
+    expect(screen.queryByTestId(KEEP_FILES_CHECKBOX_TESTID)).toBeNull();
+    expect(screen.queryByTestId("task-cleanup-note")).toBeNull();
+    await waitFor(() => expect(mockGetTaskDeletePreflight).toHaveBeenCalledTimes(3));
+
+    const retainedRequests = () =>
+      mockGetTaskDeletePreflight.mock.calls.filter((call) => call[4]?.workspaceCleanup === "retain")
+        .length;
+    const retainCountBeforeCascade = retainedRequests();
+    fireEvent.click(screen.getByTestId(CASCADE_CHECKBOX_TESTID));
+    await waitFor(() => expect(mockGetTaskDeletePreflight).toHaveBeenCalledTimes(4));
+    expect(retainedRequests()).toBe(retainCountBeforeCascade);
+    await waitFor(() => expect(screen.queryByTestId(KEEP_FILES_CHECKBOX_TESTID)).toBeNull());
+    fireEvent.click(screen.getByTestId("confirm"));
+    expect(onConfirm).toHaveBeenCalledWith({
+      cascade: true,
+      discardWorktreeChanges: false,
+      confirmationId: "folder-ticket",
+    });
   });
 });
 
@@ -679,7 +941,7 @@ it("allows an explicit keep-files preview after workspace inspection fails", asy
     requires_discard_consent: false,
     confirmation_id: "retain-ticket",
   });
-  fireEvent.click(screen.getByTestId("delete-keep-files-checkbox"));
+  fireEvent.click(screen.getByTestId(KEEP_FILES_CHECKBOX_TESTID));
   const action = await screen.findByRole("button", { name: "Delete task and keep files" });
   await waitFor(() => expect((action as HTMLButtonElement).disabled).toBe(false));
   expect(mockGetTaskDeletePreflight).toHaveBeenLastCalledWith([TASK_ID], false, false, undefined, {

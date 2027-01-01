@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"net/url"
 	"strconv"
 	"strings"
@@ -84,6 +85,15 @@ func buildRunningFromExecution(execution *AgentExecution, prior *models.Executor
 	if metadata == nil {
 		metadata = make(map[string]interface{})
 	}
+	if execution.DeliveryStreamID != "" {
+		metadata[MetadataKeyDeliveryStreamID] = execution.DeliveryStreamID
+	}
+	if execution.DeliveryIncarnationID != "" {
+		metadata[MetadataKeyDeliveryIncarnationID] = execution.DeliveryIncarnationID
+	}
+	if execution.DeliveryHarnessGeneration != 0 {
+		metadata[MetadataKeyDeliveryHarnessGeneration] = execution.DeliveryHarnessGeneration
+	}
 	delete(metadata, idleActivityMetadataKey)
 	if !activityAt.IsZero() {
 		metadata[idleActivityMetadataKey] = map[string]interface{}{
@@ -123,6 +133,12 @@ func buildRunningFromExecution(execution *AgentExecution, prior *models.Executor
 		Metadata:           FilterPersistentMetadata(metadata),
 		LastSeenAt:         lastSeenAt,
 	}
+	if execution.TaskEnvironmentID != "" {
+		if running.Metadata == nil {
+			running.Metadata = make(map[string]interface{})
+		}
+		running.Metadata[MetadataKeyTaskEnvironmentID] = execution.TaskEnvironmentID
+	}
 	if officeProfileID := strings.TrimSpace(execution.OfficeAgentProfileID); officeProfileID != "" {
 		if running.Metadata == nil {
 			running.Metadata = make(map[string]interface{})
@@ -154,9 +170,12 @@ func buildRunningFromExecution(execution *AgentExecution, prior *models.Executor
 			running.Metadata = make(map[string]interface{})
 		}
 		for k, v := range prior.Metadata {
-			if k == metadataKeyPassthroughMCPClaims || k == idleActivityMetadataKey {
+			if mcpprofile.IsProviderMCPMetadataKey(k) || k == metadataKeyPassthroughMCPClaims || k == idleActivityMetadataKey || k == mcpprofile.BuiltinBindingMetadataKey ||
+				k == MetadataKeySSHLaunchReceipt || IsRuntimeSecretMetadataKey(k) {
 				// Current execution metadata owns claim state. Copying an absent
-				// claim or clock from a prior row would undo its removal.
+				// claim or clock from a prior row would undo its removal. The SSH
+				// launch receipt is the same shape of fact: a replacement launch
+				// that cleared it must never inherit the predecessor's proof.
 				continue
 			}
 			if _, ok := running.Metadata[k]; !ok {
@@ -568,6 +587,8 @@ func (m *Manager) ListLivePluginExecutorsRunning(ctx context.Context) ([]*models
 // ListLiveRemoteExecutorsRunning returns supported remote runtime rows from a
 // single persisted inventory snapshot. Plugin rows keep their separate
 // lister because it intentionally includes terminal rows for plugin cleanup.
+// A stopped row is included only when an active pending delivery recovery and
+// intact owner bindings identify it as a previously misclassified live owner.
 func (m *Manager) ListLiveRemoteExecutorsRunning(ctx context.Context) ([]*models.ExecutorRunning, error) {
 	lister, ok := m.runningWriter.(executorRunningInventoryLister)
 	if !ok {
@@ -580,8 +601,13 @@ func (m *Manager) ListLiveRemoteExecutorsRunning(ctx context.Context) ([]*models
 	remote := make([]*models.ExecutorRunning, 0, len(rows))
 	for _, row := range rows {
 		if row == nil || remoteRecoveryOwnerUnsupported(row) || !isRemoteRecoveryRuntime(row.Runtime) || row.Runtime == agentruntime.RuntimePluginRemote ||
-			row.SessionID == "" || row.AgentExecutionID == "" || isTerminalExecutorRunningStatus(row.Status) {
+			row.SessionID == "" || row.AgentExecutionID == "" {
 			continue
+		}
+		if isTerminalExecutorRunningStatus(row.Status) {
+			if row.Status != models.ExecutorRunningStatusStopped || !m.stoppedRemoteOwnerInspectable(ctx, row) {
+				continue
+			}
 		}
 		remote = append(remote, cloneRemoteRecoveryRecord(row))
 	}
@@ -598,5 +624,42 @@ type executorRunningCASWriter interface {
 		ctx context.Context,
 		sessionID, expectedExecutionID string,
 		expectedUpdatedAt time.Time,
+	) error
+}
+
+type executorRunningOwnerCASWriter interface {
+	RepairExecutorRunningDeadIfOwnerCurrent(
+		ctx context.Context,
+		sessionID, expectedExecutionID string,
+		expectedUpdatedAt time.Time,
+		owner models.RemoteRecoveryOwnerLockIDs,
+		validateOwner func(context.Context) error,
+	) error
+}
+
+type stoppedRemoteExecutionOwnerCASWriter interface {
+	SettleStoppedRemoteExecutionIfOwnerCurrent(
+		ctx context.Context,
+		sessionID, expectedExecutionID string,
+		expectedUpdatedAt time.Time,
+		expectedSessionState models.TaskSessionState,
+		interruptedTurnID string,
+		terminalOutcome models.DeliverySubmissionState,
+		workflowOutcome *models.AgentDeliveryEffect,
+		owner models.RemoteRecoveryOwnerLockIDs,
+		validateOwner func(context.Context) error,
+	) (bool, time.Time, error)
+}
+
+type activeSessionTurnReader interface {
+	GetActiveTurnBySessionID(ctx context.Context, sessionID string) (*models.Turn, error)
+}
+
+type executorRunningOwnerAbsentWriter interface {
+	ConfirmExecutorRunningAbsentIfOwnerCurrent(
+		ctx context.Context,
+		sessionID string,
+		owner models.RemoteRecoveryOwnerLockIDs,
+		validateOwner func(context.Context) error,
 	) error
 }

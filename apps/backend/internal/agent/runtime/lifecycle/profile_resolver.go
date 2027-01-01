@@ -37,8 +37,9 @@ func (e *DeletedProfileError) Unwrap() error { return store.ErrAgentProfileDelet
 
 // StoreProfileResolver implements ProfileResolver using the agent settings store
 type StoreProfileResolver struct {
-	store    store.Repository
-	registry *registry.Registry
+	store              store.Repository
+	registry           *registry.Registry
+	resourceCircuitKey func(*models.AgentProfile) string
 }
 
 // NewStoreProfileResolver creates a new profile resolver using the given store and registry.
@@ -79,32 +80,36 @@ func (r *StoreProfileResolver) ResolveProfile(ctx context.Context, profileID str
 	model, nativeSessionResume := r.resolveAgentCapabilities(agent.Name, profile.Model)
 
 	return &AgentProfileInfo{
-		ProfileID:                  profile.ID,
-		ProfileName:                profile.Name,
-		AgentID:                    agent.ID,
-		AgentName:                  agent.Name,
-		Model:                      model,
-		Mode:                       profile.Mode,
-		FallbackModel:              profile.FallbackModel,
-		AutoFallback:               profile.AutoFallback,
-		RequireExactModel:          profile.RequireExactModel,
-		ConfigOptions:              profile.ConfigOptions,
-		AutoApprove:                profile.AutoApprove,
-		DangerouslySkipPermissions: profile.DangerouslySkipPermissions,
-		AllowIndexing:              profile.AllowIndexing,
-		CLIFlags:                   profile.CLIFlags,
-		CommandPrefix:              profile.CommandPrefix,
-		EnvVars:                    profile.EnvVars,
-		ProviderKind:               profile.ProviderKind,
-		ProviderBaseURL:            profile.ProviderBaseURL,
-		ProviderAPIKeySecretID:     profile.ProviderAPIKeySecretID,
-		CLIPassthrough:             profile.CLIPassthrough,
-		CursorMCPAuthEnabled:       profile.CursorMCPAuthEnabled,
-		CursorPluginsMCPEnabled:    profile.CursorPluginsMCPEnabled,
-		MCPSelectionMode:           profile.MCPSelectionMode,
-		MCPSelectedServers:         append([]string{}, profile.MCPSelectedServers...),
-		NativeSessionResume:        nativeSessionResume,
-		SupportsMCP:                agent.SupportsMCP,
+		ExecutionGrade:                profile.ExecutionGrade,
+		ResourceCircuitKey:            r.resolveResourceCircuitKey(profile),
+		ProfileID:                     profile.ID,
+		ProfileName:                   profile.Name,
+		AgentID:                       agent.ID,
+		AgentName:                     agent.Name,
+		Model:                         model,
+		Mode:                          profile.Mode,
+		FallbackModel:                 profile.FallbackModel,
+		AutoFallback:                  profile.AutoFallback,
+		RequireExactModel:             profile.RequireExactModel,
+		ConfigOptions:                 profile.ConfigOptions,
+		AutoApprove:                   profile.AutoApprove,
+		DangerouslySkipPermissions:    profile.DangerouslySkipPermissions,
+		AllowIndexing:                 profile.AllowIndexing,
+		CLIFlags:                      profile.CLIFlags,
+		CommandPrefix:                 profile.CommandPrefix,
+		EnvVars:                       profile.EnvVars,
+		ProviderKind:                  profile.ProviderKind,
+		ProviderBaseURL:               profile.ProviderBaseURL,
+		ProviderAPIKeySecretID:        profile.ProviderAPIKeySecretID,
+		ProviderAPIKeyWorkspaceSlotID: profile.ProviderAPIKeyWorkspaceSlotID,
+		CLIPassthrough:                profile.CLIPassthrough,
+		CursorMCPAuthEnabled:          profile.CursorMCPAuthEnabled,
+		CursorPluginsMCPEnabled:       profile.CursorPluginsMCPEnabled,
+		MCPSelectionMode:              profile.MCPSelectionMode,
+		MCPSelectedServers:            append([]string{}, profile.MCPSelectedServers...),
+		CopilotSelectedPlugins:        append([]string{}, profile.CopilotSelectedPlugins...),
+		NativeSessionResume:           nativeSessionResume,
+		SupportsMCP:                   agent.SupportsMCP,
 	}, nil
 }
 

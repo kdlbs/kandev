@@ -1,0 +1,18 @@
+{
+  "tabLabel": "Échecs",
+  "openTask": "Ouvrir la tâche",
+  "reasonUnknown": "Aucun motif d'échec n'a été enregistré.",
+  "unknownFailureTime": "Heure de l'échec inconnue",
+  "originAgentCreated": "Créée par un agent",
+  "originRoutine": "Créée par une routine",
+  "originOnboarding": "Créée lors de l'intégration",
+  "originAutomationRun": "Exécution d'automatisation",
+  "originAutomationTask": "Créée par automatisation",
+  "originGeneric": "Automatisée",
+  "emptyTitle": "Aucun échec dans {{workspace}}.",
+  "emptyTitleUnnamedWorkspace": "Aucun échec dans cet espace de travail.",
+  "emptyDescription": "Les tâches en échec apparaissent ici pour être triées. Elles ne sont jamais comptées dans le total de la barre latérale.",
+  "errorTitle": "Impossible de charger les tâches en échec",
+  "errorDescription": "Impossible de charger les tâches en échec. Kandev réessaiera automatiquement.",
+  "truncatedNotice": "Affichage des premières tâches en échec. D'autres sont en attente."
+}

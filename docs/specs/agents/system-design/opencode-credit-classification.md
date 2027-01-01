@@ -44,10 +44,21 @@ uses the same line-start shape as the other OpenCode rules and yields
 high-confidence `quota_limited` with fallback allowed. It runs after the period
 rule, so a stderr notice with a reset time keeps that rule and its hint.
 
+The same rule accepts a second line-leading diagnostic outside Markdown
+fences. Match the ACP prefix `Internal error: invalid_request_error:` followed
+on the same line by `Your OpenCode Go limit is used up. Use balance is on, but
+your balance is empty.` Ignore subsequent payment instructions. Neither
+RPC code `-32603` nor the wrapper alone identifies quota exhaustion.
+Keep the existing `hardQuotaRuleOutranksRateStatus` exception for HTTP 429
+and preserve other structured decisions. The diagnostic supplies no usage
+measurement, account identifier or reset timestamp.
+
 The `opencode.stderr.credit.v1` rule recognizes `credit limit reached`, `out of
 credit(s)`, `insufficient credit(s)`, and `insufficient balance`. The bounded
 phrases do not match an unrelated mention of credits. A match yields
-high-confidence `quota_limited` with fallback allowed.
+high-confidence `quota_limited` with fallback allowed. The rule also recognizes
+the line-leading ACP diagnostic `Internal error: Dev Plan credit limit reached`
+outside fenced examples.
 
 The `opencode.stderr.subscription.v1` rule recognizes `payment required`. It
 runs after the credit rule, so a message that states both payment requirement
@@ -64,6 +75,11 @@ The dynamic runtime classifies failures from the existing OpenCode ACP error
 path. It applies the candidate's stored policy to the resulting error code and
 class. Quota exhaustion follows the hard-error policy. The default outcome
 skips the exhausted candidate and selects the next eligible route.
+
+Use the failed candidate's existing credential binding to suspend shared
+routes. The policy's probe deadline is distinct from a provider reset time.
+Fixed-profile recovery stays manual under the
+[provider recovery policy](../../../decisions/2026-08-08-provider-neutral-agent-error-recovery.md).
 
 Payment-only errors use the subscription category. The category marks the
 route for user action and disables automatic retry. Dynamic routing may still

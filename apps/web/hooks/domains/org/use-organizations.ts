@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/components/toast-provider";
+import { ApiError } from "@/lib/api/client";
 import {
   createOrg,
   createOrgAdmin,
@@ -12,6 +13,8 @@ import {
   updateOrg,
 } from "@/lib/api/domains/org-api";
 import type { Org } from "@/lib/types/org";
+
+export const SELF_ACTION_FORBIDDEN = "organization_self_action_forbidden";
 
 /**
  * Operator-side organization management.
@@ -23,19 +26,24 @@ export function useOrganizations() {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [orgs, setOrgs] = useState<Org[]>([]);
+  const [currentOrg, setCurrentOrg] = useState<Org | null>(null);
   const [isOperator, setIsOperator] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
       const current = await getCurrentOrg();
-      setIsOperator(current.is_operator);
+      setCurrentOrg(current.org);
       if (!current.is_operator) {
         setOrgs([]);
+        setIsOperator(false);
         return;
       }
-      setOrgs((await listOrgs()).orgs ?? []);
+      const listed = await listOrgs();
+      setOrgs(listed.orgs ?? []);
+      setIsOperator(true);
     } catch {
+      setCurrentOrg(null);
       setIsOperator(false);
     }
   }, []);
@@ -52,10 +60,17 @@ export function useOrganizations() {
         await refresh();
         toast({ title: success });
       } catch (error) {
-        toast({
-          title: error instanceof Error ? error.message : t("orgs:genericError"),
-          variant: "error",
-        });
+        if (error instanceof ApiError && error.errorCode === SELF_ACTION_FORBIDDEN) {
+          // A stale page can still send a self-action. Show the same reason
+          // the disabled control does and re-read the current organization.
+          await refresh();
+          toast({ title: t("orgs:selfActionReason"), variant: "error" });
+        } else {
+          toast({
+            title: error instanceof Error ? error.message : t("orgs:genericError"),
+            variant: "error",
+          });
+        }
       } finally {
         setBusy(false);
       }
@@ -65,6 +80,7 @@ export function useOrganizations() {
 
   return {
     orgs,
+    currentOrg,
     isOperator,
     busy,
     create: (name: string, onDone: () => void) =>

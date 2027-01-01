@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import fs from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
@@ -422,7 +423,7 @@ test.describe("mobile: multi-repository managed clone recovery", () => {
     expect(recovery.requestCounts.relocate_and_resume).toBe(1);
     await expect(progress).toHaveCount(0, { timeout: 30_000 });
 
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
     const repositoryNames = await Promise.all(
       fixture.slots.map(
         async (slot) => (await apiClient.getRepository(slot.repositoryId))?.name ?? "",
@@ -451,7 +452,7 @@ test.describe("mobile: multi-repository managed clone recovery", () => {
     expect((await contextAction.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await contextAction.tap();
     await fixture.session.fileTreeTouchAddToChatContextItem().tap();
-    await testPage.getByRole("button", { name: "Chat", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Chat");
     await expect(fixture.session.chatContextFile(canonicalPath)).toContainText(repositoryName);
     await assertNoDocumentHorizontalOverflow(testPage, "mobile repository-labelled Files search");
   });

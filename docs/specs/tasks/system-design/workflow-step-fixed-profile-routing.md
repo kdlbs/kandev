@@ -14,7 +14,7 @@ A fixed step profile is a session-routing instruction.
 This instruction does not depend on the ACP or CLI-passthrough transport.
 The agent runtime controls how each selected session starts and stops its process.
 
-Conditional session settings are separate. They modify the original session without changing its profile and do not use this routing flow.
+Conditional session settings are separate. They modify the active session without changing its profile and do not use this routing flow.
 
 ## Requirement mapping
 

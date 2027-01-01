@@ -10,6 +10,7 @@ import {
   remarkPlugins,
   type MarkdownFileLinkContextValue,
 } from "@/components/shared/markdown-components";
+import { markdownUrlTransform } from "@/lib/markdown/url-transform";
 import { ChatMotionSpan, useChatMarkdownMotion } from "./chat-markdown-motion";
 import { normalizeCached } from "@/lib/markdown/normalize-cache";
 
@@ -17,36 +18,60 @@ const MAX_RENDER_ENTRIES = 128;
 const MAX_RENDER_CHARACTERS = 512_000;
 const renderedMarkdown = new Map<string, ReturnType<typeof ReactMarkdown>>();
 let renderedCharacters = 0;
+let nextComponentSetId = 0;
+const componentSetIds = new WeakMap<Components, number>();
 
-/** Cache only the synchronous library renderer's context-free element tree.
- * Task/file-link providers and animated or custom renderers remain per mount. */
-function renderStaticMarkdown(content: string): ReturnType<typeof ReactMarkdown> {
-  const cached = renderedMarkdown.get(content);
-  if (cached) {
-    renderedMarkdown.delete(content);
-    renderedMarkdown.set(content, cached);
-    return cached;
+/** Opt module-stable component maps into static rendering. Components can
+ * still read context when React mounts the cached elements. */
+export function cacheableMarkdownComponents(components: Components): Components {
+  if (!componentSetIds.has(components)) {
+    componentSetIds.set(components, ++nextComponentSetId);
   }
-  // This cache requires react-markdown's synchronous, hook-free export.
-  // Re-check that contract when upgrading the dependency.
-  const result = ReactMarkdown({
+  return Object.freeze(components);
+}
+
+cacheableMarkdownComponents(markdownComponents);
+
+// Keep the same React tree when motion starts or ends so completed blocks
+// retain their state. Both paths rely on react-markdown's synchronous,
+// hook-free export. Re-check that contract when upgrading the dependency.
+function renderMarkdown(content: string, components: Components, plugins = rehypePlugins) {
+  return ReactMarkdown({
     children: content,
     remarkPlugins,
-    rehypePlugins,
-    components: markdownComponents,
+    rehypePlugins: plugins,
+    components,
+    urlTransform: markdownUrlTransform,
   });
-  if (content.length > MAX_RENDER_CHARACTERS) return result;
+}
+
+/** Cache only the synchronous library renderer's context-free element tree.
+ * Task/file-link providers and animated renderers remain per mount. */
+function renderStaticMarkdown(
+  content: string,
+  components: Components,
+  componentSetId: number,
+): ReturnType<typeof ReactMarkdown> {
+  const key = `${componentSetId}:${content}`;
+  const cached = renderedMarkdown.get(key);
+  if (cached) {
+    renderedMarkdown.delete(key);
+    renderedMarkdown.set(key, cached);
+    return cached;
+  }
+  const result = renderMarkdown(content, components);
+  if (key.length > MAX_RENDER_CHARACTERS) return result;
   while (
     renderedMarkdown.size >= MAX_RENDER_ENTRIES ||
-    renderedCharacters + content.length > MAX_RENDER_CHARACTERS
+    renderedCharacters + key.length > MAX_RENDER_CHARACTERS
   ) {
     const oldest = renderedMarkdown.keys().next().value;
     if (oldest === undefined) break;
     renderedMarkdown.delete(oldest);
     renderedCharacters -= oldest.length;
   }
-  renderedMarkdown.set(content, result);
-  renderedCharacters += content.length;
+  renderedMarkdown.set(key, result);
+  renderedCharacters += key.length;
   return result;
 }
 
@@ -59,7 +84,7 @@ function renderStaticMarkdown(content: string): ReturnType<typeof ReactMarkdown>
  * string and standard static element tree have bounded LRU caches,
  * so remounting a visited transcript does not repeat Markdown parsing.
  */
-type MemoizedMarkdownProps = MarkdownFileLinkContextValue & {
+type MemoizedMarkdownProps = Omit<MarkdownFileLinkContextValue, "sessionId"> & {
   content: string;
   components?: Components;
   taskId?: string | null;
@@ -69,6 +94,8 @@ type MemoizedMarkdownProps = MarkdownFileLinkContextValue & {
 export const MemoizedMarkdown = memo(function MemoizedMarkdown({
   content,
   worktreePath,
+  relativeBasePath,
+  sourcePrefixes,
   onOpenFile,
   fileRootAliases,
   components,
@@ -78,16 +105,24 @@ export const MemoizedMarkdown = memo(function MemoizedMarkdown({
   const inheritedContext = useContext(MarkdownFileLinkContext);
   const fileLinkContext = useMemo(
     () => ({
+      sessionId: inheritedContext.sessionId,
       worktreePath: worktreePath ?? inheritedContext.worktreePath,
+      relativeBasePath: relativeBasePath ?? inheritedContext.relativeBasePath,
+      sourcePrefixes: sourcePrefixes ?? inheritedContext.sourcePrefixes,
       onOpenFile: onOpenFile ?? inheritedContext.onOpenFile,
       fileRootAliases: fileRootAliases ?? inheritedContext.fileRootAliases,
     }),
     [
       fileRootAliases,
+      inheritedContext.sessionId,
       inheritedContext.fileRootAliases,
       inheritedContext.onOpenFile,
+      inheritedContext.relativeBasePath,
+      inheritedContext.sourcePrefixes,
       inheritedContext.worktreePath,
       onOpenFile,
+      relativeBasePath,
+      sourcePrefixes,
       worktreePath,
     ],
   );
@@ -111,20 +146,14 @@ export const MemoizedMarkdown = memo(function MemoizedMarkdown({
     };
   }, [animateText, components]);
 
+  const staticComponents = components ?? markdownComponents;
+  const componentSetId = componentSetIds.get(staticComponents);
   return (
     <MarkdownTaskContext.Provider value={taskId}>
       <MarkdownFileLinkContext.Provider value={fileLinkContext}>
-        {(!components || components === markdownComponents) && motionPlugins.length === 0 ? (
-          renderStaticMarkdown(normalized)
-        ) : (
-          <ReactMarkdown
-            remarkPlugins={remarkPlugins}
-            rehypePlugins={[...rehypePlugins, ...motionPlugins]}
-            components={resolvedComponents}
-          >
-            {normalized}
-          </ReactMarkdown>
-        )}
+        {componentSetId !== undefined && motionPlugins.length === 0
+          ? renderStaticMarkdown(normalized, staticComponents, componentSetId)
+          : renderMarkdown(normalized, resolvedComponents, [...rehypePlugins, ...motionPlugins])}
       </MarkdownFileLinkContext.Provider>
     </MarkdownTaskContext.Provider>
   );

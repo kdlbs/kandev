@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OpenFileTab } from "@/lib/types/backend";
-import { upsertOpenFileTab } from "./task-center-panel-file-tabs";
+import { upsertOpenFileTab, mergeRestoredFileTabs } from "./task-center-panel-file-tabs";
 
 const file: OpenFileTab = {
   path: "README.md",
@@ -54,6 +54,12 @@ describe("upsertOpenFileTab", () => {
     ]);
   });
 
+  it("retains a dirty repo-scoped tab when Files opens its workspace path", () => {
+    const existing = { ...file, repo: "frontend", content: "unsaved", isDirty: true };
+    const result = upsertOpenFileTab([existing], { ...file, path: "frontend/README.md" });
+    expect(result).toEqual([existing]);
+  });
+
   it("adds a new tab", () => {
     expect(upsertOpenFileTab([], file)).toMatchObject([file]);
   });
@@ -72,4 +78,14 @@ describe("upsertOpenFileTab", () => {
     expect(result[0]?.path).toBe("file1.md");
     expect(result[3]).toMatchObject(newFile);
   });
+});
+
+it("keeps live editors at capacity when older restoration finishes", () => {
+  const live = Array.from({ length: 4 }, (_, index) => ({
+    ...file,
+    path: `live-${index}`,
+    isDirty: true,
+    instanceId: Symbol(),
+  }));
+  expect(mergeRestoredFileTabs(live, [file])).toBe(live);
 });

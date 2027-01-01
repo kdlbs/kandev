@@ -105,13 +105,42 @@ describe("computePendingApprovers", () => {
     const pending = computePendingApprovers(
       { approvers: baseTask.approvers, decisions: [approvedDecision] },
       lookup,
+      "You",
     );
     expect(pending).toEqual(["Eng Lead"]);
   });
 
   it("falls back to the agent id when the lookup is missing the name", () => {
-    const pending = computePendingApprovers({ approvers: ["agent-x"], decisions: [] }, {});
+    const pending = computePendingApprovers({ approvers: ["agent-x"], decisions: [] }, {}, "You");
     expect(pending).toEqual(["agent-x"]);
+  });
+
+  it("adds the implicit human approver until the singleton user approves", () => {
+    expect(
+      computePendingApprovers(
+        { approvers: [], decisions: [], requiresHumanApproval: true },
+        {},
+        "You",
+      ),
+    ).toEqual(["You"]);
+    expect(
+      computePendingApprovers(
+        {
+          approvers: [],
+          decisions: [
+            {
+              ...approvedDecision,
+              deciderType: "user",
+              deciderId: "user",
+              role: "approver",
+            },
+          ],
+          requiresHumanApproval: true,
+        },
+        {},
+        "You",
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -167,5 +196,23 @@ describe("PendingApprovalBadge", () => {
       </Wrapper>,
     );
     expect(screen.queryByTestId("pending-approval-badge")).toBeNull();
+    expect(
+      computePendingApprovers(
+        {
+          approvers: [],
+          decisions: [
+            {
+              ...approvedDecision,
+              deciderType: "user",
+              deciderId: "operator-1",
+              role: "approver",
+            },
+          ],
+          requiresHumanApproval: true,
+        },
+        {},
+        "You",
+      ),
+    ).toEqual([]);
   });
 });

@@ -1,5 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, expect, it } from "vitest";
+import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import {
   ACCEPTED_NAME,
   CREATED_ID,
@@ -25,6 +27,53 @@ import type { WorkspaceUpdates } from "./workspace-edit-save";
 afterEach(cleanupWorkspaceFixture);
 
 const LIVE_OTHER_NAME = "Live renamed other";
+
+it("keeps a queued workspace draft pending when configuration access is revoked", async () => {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  function EarlierSave() {
+    const [dirty, setDirty] = useState(true);
+    useSettingsSaveContributor({
+      id: "earlier-setting",
+      order: -1,
+      revision: 1,
+      isDirty: dirty,
+      save: async () => {
+        started.resolve();
+        await release.promise;
+        setDirty(false);
+      },
+      discard: () => setDirty(false),
+    });
+    return null;
+  }
+  const current = await mountWorkspace(
+    { scopes: ["workspace.configure"] },
+    undefined,
+    <EarlierSave />,
+  );
+  editName();
+  await act(async () => {
+    current.saves.push(current.coordinator.saveAll());
+    await started.promise;
+  });
+  act(() => {
+    current.store
+      .getState()
+      .setWorkspaces(
+        catalogue(current).map((row) =>
+          row.id === TARGET_ID ? { ...row, scopes: ["workspace.read"] } : row,
+        ),
+      );
+  });
+  await act(async () => release.resolve());
+  expect(current.tickets).toHaveLength(0);
+  await expect(current.saves[0]).resolves.toMatchObject({ canLeave: false, failedIds: new Set() });
+  expect(screen.getByLabelText("Name")).toHaveProperty("value", ACCEPTED_NAME);
+  expect(screen.getByRole("button", { name: "Save changes" })).toHaveProperty("disabled", true);
+  fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+  expect(screen.getByLabelText("Name")).toHaveProperty("value", workspace(TARGET_ID).name);
+});
 
 // @covers AC-WORKSPACES-SETTINGS-UPDATES-002.1 AC-WORKSPACES-SETTINGS-UPDATES-002.2
 it("preservesCreatedWorkspaceChoiceWhenSaveIsAcknowledged", async () => {

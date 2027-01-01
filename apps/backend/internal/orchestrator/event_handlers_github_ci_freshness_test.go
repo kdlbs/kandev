@@ -17,11 +17,13 @@ func setupCIAutomationFreshnessTest(t *testing.T) (*Service, *github.TaskPR) {
 	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
 	t.Cleanup(svc.stopCIAutomationWorkers)
 	now := time.Now().UTC()
-	return svc, &github.TaskPR{
+	pr := &github.TaskPR{
 		TaskID: "task-1", RepositoryID: "repo-1", Owner: "acme", Repo: "widget",
 		PRNumber: 42, State: "open", ChecksState: "success", ReviewState: "approved",
-		MergeableState: "clean", HeadSHA: "observed-head", LastSyncedAt: &now,
+		MergeableState: "clean", LastSyncedAt: &now,
 	}
+	observeNoReviewRequests(pr, "observed-head", now)
+	return svc, pr
 }
 
 // @covers AC-INTEGRATIONS-GITHUB-CI-PR-FRESHNESS-001.1
@@ -94,7 +96,7 @@ func TestCIAutomationStaleStatusRefreshes(t *testing.T) {
 			t.Run(mode+"/"+timestamp, func(t *testing.T) {
 				svc, pr := setupCIAutomationFreshnessTest(t)
 				refreshed := *pr
-				refreshed.HeadSHA = "refreshed-head"
+				observeNoReviewRequests(&refreshed, "refreshed-head", *refreshed.LastSyncedAt)
 				pr.ChecksState = "pending"
 				if timestamp == "missing" {
 					pr.LastSyncedAt = nil

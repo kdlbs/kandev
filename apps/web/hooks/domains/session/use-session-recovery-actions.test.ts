@@ -49,6 +49,7 @@ const mocks = vi.hoisted(() => ({
   getWorkspaceRecoveryStatus: vi.fn(),
   setWorkspaceRecoveryProjection: vi.fn(),
   managedCloneRelocationRecoveryDetails: vi.fn().mockReturnValue(null),
+  guidanceOwner: {},
   appState: null as unknown as RecoveryEligibilityState,
 }));
 
@@ -79,6 +80,8 @@ vi.mock("react-i18next", () => ({
 }));
 
 vi.mock("@/components/state-provider", () => ({
+  useAppStoreApi: () => mocks.guidanceOwner,
+  useOptionalAppStoreApi: () => mocks.guidanceOwner,
   useAppStore: (selector: (state: never) => unknown) => selector(mocks.appState as never),
 }));
 
@@ -92,6 +95,7 @@ const MANAGED_CLONE_RELOCATION_ERROR = "workspace needs relocation";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.guidanceOwner = {};
   mocks.appState = emptyRecoveryEligibilityState();
 });
 
@@ -342,6 +346,25 @@ describe("useSessionRecoveryActions", () => {
     expect(result.current.manualRecoveryFailure).toBeNull();
     expect(result.current.busyAction).toBeNull();
   });
+
+  it.each(["fresh_start", "runtime_retry"] as const)(
+    "records %s failure as a fresh-start operation",
+    async (action) => {
+      mocks.requestSessionRecover.mockRejectedValueOnce(new Error(PROVIDER_UNAVAILABLE));
+      const { result } = renderHook(() =>
+        useSessionRecoveryActions({ taskId: TASK_ID, sessionId: SESSION_ID }),
+      );
+
+      await act(async () => {
+        await result.current.handleRecover(action);
+      });
+
+      expect(result.current.manualRecoveryFailure).toMatchObject({
+        operation: "fresh_start",
+        sessionId: SESSION_ID,
+      });
+    },
+  );
 
   it("keeps restore failure state safe across repeated retries", async () => {
     const rawError = `backend secret ${"x".repeat(600)}`;

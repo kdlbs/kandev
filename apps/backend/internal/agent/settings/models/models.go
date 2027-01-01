@@ -56,10 +56,14 @@ type TUIConfigJSON struct {
 }
 
 type AgentProfile struct {
-	ID               string `json:"id" db:"id"`
-	AgentID          string `json:"agent_id" db:"agent_id"`
-	Name             string `json:"name" db:"name"`
-	AgentDisplayName string `json:"agent_display_name" db:"agent_display_name"`
+	// ExpectedCredentialSources fences full writes against changes since a native read or write.
+	// Nil retains the legacy full-snapshot contract for constructed internal profiles.
+	ExpectedCredentialSources *AgentProfileCredentialSources `json:"-" db:"-"`
+	ExecutionGrade            string                         `json:"execution_grade" db:"execution_grade"`
+	ID                        string                         `json:"id" db:"id"`
+	AgentID                   string                         `json:"agent_id" db:"agent_id"`
+	Name                      string                         `json:"name" db:"name"`
+	AgentDisplayName          string                         `json:"agent_display_name" db:"agent_display_name"`
 
 	// BillingType is computed at read time from credential files — not stored in the DB.
 	// Values: "api_key" | "subscription".
@@ -117,6 +121,11 @@ type AgentProfile struct {
 	// user. The store persists this slice as JSON in mcp_selected_servers.
 	MCPSelectedServers []string `json:"mcp_selected_servers" db:"-"`
 
+	// CopilotSelectedPlugins contains stable Copilot plugin identities selected
+	// for this concrete profile. The store persists this slice as JSON in
+	// copilot_selected_plugins. Versions and roots never enter the identity.
+	CopilotSelectedPlugins []string `json:"copilot_selected_plugins" db:"-"`
+
 	// Enabled gates the profile from new-work selection: when false, the
 	// profile is hidden from task/session creation pickers but keeps serving
 	// existing sessions and remains editable in settings. Independent of
@@ -146,7 +155,8 @@ type AgentProfile struct {
 	// ProviderAPIKeySecretID references a Kandev global secret holding the
 	// bearer key for the provider. The value itself is never stored on the
 	// profile or returned by any API.
-	ProviderAPIKeySecretID string `json:"provider_api_key_secret_id,omitempty" db:"provider_api_key_secret_id"`
+	ProviderAPIKeySecretID        string `json:"provider_api_key_secret_id,omitempty" db:"provider_api_key_secret_id"`
+	ProviderAPIKeyWorkspaceSlotID string `json:"provider_api_key_workspace_slot_id,omitempty" db:"provider_api_key_workspace_slot_id"`
 
 	// AllowIndexing is retained for backward compatibility with existing
 	// auggie profiles. The launch path no longer consults it — it is read

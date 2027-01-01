@@ -32,6 +32,9 @@ export function ContextMenuTab(props: IDockviewPanelHeaderProps) {
   const { api, containerApi } = props;
   const onDoubleClick = useTabMaximizeOnDoubleClick(api);
   const { handleClose, handleCloseOthers } = useTabContextActions(api, containerApi);
+  const params = props.params as { workId?: unknown } | undefined;
+  const workloadId = typeof params?.workId === "string" ? params.workId : undefined;
+  const isBackgroundWorkDetail = api.component === "background-work" && Boolean(workloadId);
 
   const extraItems: TabContextMenuItem[] =
     (props.params as TabContextMenuParams | undefined)?.contextMenuItems ?? [];
@@ -39,8 +42,11 @@ export function ContextMenuTab(props: IDockviewPanelHeaderProps) {
   return (
     <ContextMenu>
       <ContextMenuTrigger
-        className="flex h-full items-center cursor-pointer select-none"
+        className="flex h-full min-w-0 cursor-pointer select-none items-center"
         onDoubleClick={onDoubleClick}
+        data-tab-kind={isBackgroundWorkDetail ? "background-work-detail" : undefined}
+        data-workload-id={isBackgroundWorkDetail ? workloadId : undefined}
+        data-testid={isBackgroundWorkDetail ? "background-work-tab" : undefined}
       >
         <DockviewDefaultTab {...props} />
       </ContextMenuTrigger>

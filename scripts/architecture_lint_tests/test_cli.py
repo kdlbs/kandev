@@ -1,12 +1,9 @@
 """CLI, ordering, annotation, and modular-layout tests."""
 
-import os
-import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
-from support import ArchitectureFixture, LINTER, REPO_ROOT, RULES, RUNTIME_IMPORT
+from support import ArchitectureFixture, REPO_ROOT, RULES, RUNTIME_IMPORT
 
 
 class CliTest(ArchitectureFixture):
@@ -43,14 +40,8 @@ class CliTest(ArchitectureFixture):
         path = "apps/backend/internal/example/new_service.go"
         self.write(path, f'package example\nimport "{RUNTIME_IMPORT}"\n')
         self.track_all()
-        result = subprocess.run(
-            [sys.executable, str(LINTER), "--all"],
-            cwd=self.repo,
-            env={**os.environ, "GITHUB_ACTIONS": "true"},
-            text=True,
-            capture_output=True,
-            check=False,
-        )
+        self.env["GITHUB_ACTIONS"] = "true"
+        result = self.run_cli("--all")
 
         self.assertEqual(result.returncode, 1)
         self.assertIn(f"::error file={path},line=2::", result.stdout)

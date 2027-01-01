@@ -2,6 +2,7 @@ package backendapp
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
+	"github.com/stretchr/testify/require"
 
 	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
 	"github.com/kandev/kandev/internal/auth"
@@ -22,7 +24,9 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/events/bus"
+	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
 	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
+	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	taskservice "github.com/kandev/kandev/internal/task/service"
@@ -63,6 +67,9 @@ func newEnabledAuthService(t *testing.T, cfg *config.Config) *auth.Service {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
+	// A shared in-memory database exists per connection. Keep this fixture on
+	// one connection so concurrent handler tests see one schema.
+	conn.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = conn.Close() })
 	users, cleanup, err := userstore.Provide(conn, conn)
 	if err != nil {
@@ -84,6 +91,48 @@ func newEnabledAuthService(t *testing.T, cfg *config.Config) *auth.Service {
 		t.Fatalf("mode = %s, want enabled", svc.Mode())
 	}
 	return svc
+}
+
+func newEnabledSSOTestAuthService(t *testing.T, cfg *config.Config) *auth.Service {
+	t.Helper()
+	conn := openSSOTestDatabase(t)
+	users, cleanup, err := userstore.Provide(conn, conn)
+	if err != nil {
+		t.Fatalf("user store: %v", err)
+	}
+	t.Cleanup(func() { _ = cleanup() })
+	st, err := authstore.New(conn, conn)
+	if err != nil {
+		t.Fatalf("auth store: %v", err)
+	}
+	svc, err := auth.NewService(context.Background(), auth.Deps{Cfg: cfg, Store: st, Users: users})
+	if err != nil {
+		t.Fatalf("auth service: %v", err)
+	}
+	if _, _, err := svc.Setup(context.Background(), "admin@x.dev", "adminpass123", "Admin", "", ""); err != nil {
+		t.Fatalf("setup admin: %v", err)
+	}
+	if svc.Mode() != auth.ModeEnabled {
+		t.Fatalf("mode = %s, want enabled", svc.Mode())
+	}
+	return svc
+}
+
+func TestProductionSSOModeAcceptsLegacyAndRefusesActive(t *testing.T) {
+	conn := openSSOTestDatabase(t)
+	store, err := authstore.New(conn, conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validateProductionSSOMode(context.Background(), store); err != nil {
+		t.Fatalf("legacy mode: %v", err)
+	}
+	if _, err := conn.Exec(`UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateProductionSSOMode(context.Background(), store); err == nil {
+		t.Fatal("active mode must be refused by production startup")
+	}
 }
 
 // ssoBridgeCookieNames runs the real pluginSSOBridge LoginExternal on a Gin
@@ -117,7 +166,7 @@ func TestPluginSSOBridgeSetsScopedSessionCookie(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Features.Auth = true
 	cfg.Auth.SessionTTLHours = 720
-	svc := newEnabledAuthService(t, cfg)
+	svc := newEnabledSSOTestAuthService(t, cfg)
 
 	names := ssoBridgeCookieNames(t, svc, "127.0.0.1:8443")
 	if len(names) != 1 || names[0] != "kandev_session_8443" {
@@ -133,7 +182,7 @@ func TestPluginSSOBridgeCustomCookieNameVerbatim(t *testing.T) {
 	cfg.Features.Auth = true
 	cfg.Auth.SessionTTLHours = 720
 	cfg.Auth.CookieName = "sso_session"
-	svc := newEnabledAuthService(t, cfg)
+	svc := newEnabledSSOTestAuthService(t, cfg)
 
 	names := ssoBridgeCookieNames(t, svc, "127.0.0.1:8443")
 	if len(names) != 1 || names[0] != "sso_session" {
@@ -147,7 +196,7 @@ func TestPluginSSOBridgeDefaultPortPlainName(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Features.Auth = true
 	cfg.Auth.SessionTTLHours = 720
-	svc := newEnabledAuthService(t, cfg)
+	svc := newEnabledSSOTestAuthService(t, cfg)
 
 	names := ssoBridgeCookieNames(t, svc, "example.com")
 	if len(names) != 1 || names[0] != "kandev_session" {
@@ -356,4 +405,89 @@ func TestGatewayAuthPolicyWiresRunSubscriptionCheck(t *testing.T) {
 	if err := policy.Subscriptions.Run(context.Background(), runID); err == nil {
 		t.Fatal("gatewayAuthPolicy(...).Subscriptions.Run(empty workspace) = nil, want a denial error")
 	}
+}
+
+type fakeCollaborationLookup struct {
+	task       *models.Task
+	session    *models.TaskSession
+	workspace  *models.Workspace
+	grant      *models.WorkspaceCollaborationGrant
+	grantErr   error
+	sessionErr error
+}
+
+func (f *fakeCollaborationLookup) GetTask(context.Context, string) (*models.Task, error) {
+	return f.task, nil
+}
+
+func (f *fakeCollaborationLookup) GetTaskSession(context.Context, string) (*models.TaskSession, error) {
+	return f.session, f.sessionErr
+}
+
+func (f *fakeCollaborationLookup) GetWorkspace(context.Context, string) (*models.Workspace, error) {
+	return f.workspace, nil
+}
+
+func (f *fakeCollaborationLookup) GetWorkspaceCollaborationGrant(context.Context, string, string, string) (*models.WorkspaceCollaborationGrant, error) {
+	return f.grant, f.grantErr
+}
+
+func collaborationTestBoundary(enabled bool, grant *models.WorkspaceCollaborationGrant) (*workspaceCollaborationBoundary, context.Context) {
+	lookup := &fakeCollaborationLookup{
+		task:      &models.Task{ID: "caller-task", WorkspaceID: "source-ws"},
+		session:   &models.TaskSession{ID: "caller-session", TaskID: "caller-task"},
+		workspace: &models.Workspace{ID: "source-ws"},
+		grant:     grant,
+	}
+	boundary := &workspaceCollaborationBoundary{enabled: enabled, store: lookup}
+	ctx := mcpscope.WithPrincipal(context.Background(), mcpscope.Principal{
+		WorkspaceID: "source-ws", CallerTaskID: "caller-task", CallerSessionID: "caller-session",
+	})
+	return boundary, ctx
+}
+
+func TestWorkspaceCollaborationDisabledAndNativeCallersKeepReach(t *testing.T) {
+	boundary, ctx := collaborationTestBoundary(false, nil)
+	require.NoError(t, boundary.Authorize(ctx, "target-ws", models.CollaborationControl))
+	require.NoError(t, boundary.Authorize(context.Background(), "target-ws", models.CollaborationRead))
+
+	boundary, ctx = collaborationTestBoundary(true, nil)
+	require.NoError(t, boundary.Authorize(context.Background(), "target-ws", models.CollaborationControl))
+	require.NoError(t, boundary.Authorize(ctx, "source-ws", models.CollaborationControl))
+}
+
+func TestWorkspaceCollaborationGrantsAreIndependent(t *testing.T) {
+	boundary, ctx := collaborationTestBoundary(true, &models.WorkspaceCollaborationGrant{Read: true, Report: true})
+	require.NoError(t, boundary.Authorize(ctx, "target-ws", models.CollaborationRead))
+	require.NoError(t, boundary.Authorize(ctx, "target-ws", models.CollaborationReport))
+	require.True(t, taskservice.IsForbidden(boundary.Authorize(ctx, "target-ws", models.CollaborationPrompt)))
+	require.True(t, taskservice.IsForbidden(boundary.Authorize(ctx, "target-ws", models.CollaborationControl)))
+}
+
+func TestWorkspaceCollaborationFailsClosed(t *testing.T) {
+	boundary, ctx := collaborationTestBoundary(true, nil)
+	require.True(t, taskservice.IsForbidden(boundary.Authorize(ctx, "target-ws", models.CollaborationRead)))
+
+	lookup := boundary.store.(*fakeCollaborationLookup)
+	lookup.grantErr = errors.New("store unavailable")
+	require.ErrorIs(t, boundary.Authorize(ctx, "target-ws", models.CollaborationRead), taskservice.ErrWorkspaceCollaborationUnavailable)
+
+	lookup = &fakeCollaborationLookup{
+		task:    &models.Task{ID: "caller-task", WorkspaceID: "source-ws"},
+		session: &models.TaskSession{ID: "caller-session", TaskID: "other-task"},
+	}
+	boundary = &workspaceCollaborationBoundary{enabled: true, store: lookup}
+	require.ErrorIs(t, boundary.Authorize(ctx, "target-ws", models.CollaborationRead), taskservice.ErrWorkspaceCollaborationUnavailable)
+
+	lookup.session = &models.TaskSession{ID: "caller-session", TaskID: "caller-task"}
+	lookup.sessionErr = errors.New("session unavailable")
+	require.ErrorIs(t, boundary.Authorize(ctx, "target-ws", models.CollaborationRead), taskservice.ErrWorkspaceCollaborationUnavailable)
+}
+
+func TestWorkspaceCollaborationPluginCallRequiresConversationCaller(t *testing.T) {
+	boundary, ctx := collaborationTestBoundary(true, nil)
+	require.NoError(t, boundary.validatePluginCall(context.Background(), false))
+	require.Error(t, boundary.validatePluginCall(context.Background(), true))
+	require.NoError(t, boundary.validatePluginCall(ctx, true))
+	require.NoError(t, boundary.validatePluginCall(ctx, false))
 }

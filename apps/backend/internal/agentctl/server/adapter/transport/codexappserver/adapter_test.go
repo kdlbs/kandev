@@ -111,6 +111,9 @@ func TestConversationLifecycleAndMCPOverlay(t *testing.T) {
 				if event.PromptGeneration != 42 {
 					t.Errorf("completion generation = %d, want 42", event.PromptGeneration)
 				}
+				if event.ReplyDisposition != streams.ReplyDispositionCompleted {
+					t.Errorf("completion reply disposition = %q, want completed", event.ReplyDisposition)
+				}
 			}
 		case <-deadline:
 			t.Fatal("timed out waiting for turn completion")
@@ -767,6 +770,9 @@ func newProtocolServer(t *testing.T, handle func(map[string]json.RawMessage, fun
 				continue
 			}
 			if err := handle(request, write); err != nil {
+				if errors.Is(err, io.ErrClosedPipe) {
+					return
+				}
 				t.Errorf("fake app-server: %v", err)
 				return
 			}

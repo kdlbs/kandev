@@ -592,6 +592,17 @@ type mcpResultCaptureAdapter struct{ mcpCaptureAdapter }
 
 func (*mcpResultCaptureAdapter) PublishesMCPAttachmentResults() bool { return true }
 
+type resumeErrorAdapter struct {
+	mcpCaptureAdapter
+	resumeErr error
+}
+
+func (*resumeErrorAdapter) SupportsSessionResume() bool { return true }
+func (*resumeErrorAdapter) SupportsSessionLoad() bool   { return true }
+func (a *resumeErrorAdapter) ResumeSession(context.Context, string, []types.McpServer) error {
+	return a.resumeErr
+}
+
 type newSessionDeadlineCaptureAdapter struct {
 	promptErrorAdapter
 	remaining time.Duration
@@ -637,6 +648,26 @@ func TestPublishMCPAttachmentResultDoesNotDuplicateAdapterFilteredEvidence(t *te
 	case event := <-s.procMgr.GetUpdates():
 		t.Fatalf("unexpected generic attachment result: %+v", event)
 	default:
+	}
+}
+
+func TestHandleWSResumeSessionSanitizesAdapterError(t *testing.T) {
+	s := newTestServer(t)
+	s.procMgr.SetAdapterForTest(&resumeErrorAdapter{resumeErr: errors.New("provider details should stay server-side")})
+	msg, err := ws.NewRequest("req-resume", "agent.session.resume", ResumeSessionRequest{SessionID: "session-1"})
+	if err != nil {
+		t.Fatalf("NewRequest: %v", err)
+	}
+	resp := s.handleWSResumeSession(context.Background(), msg)
+	if resp.Type != ws.MessageTypeError {
+		t.Fatalf("response type = %q, want error", resp.Type)
+	}
+	var payload ws.ErrorPayload
+	if err := resp.ParsePayload(&payload); err != nil {
+		t.Fatalf("ParsePayload: %v", err)
+	}
+	if payload.Message != "session resume failed" {
+		t.Fatalf("error message = %q, want sanitized message", payload.Message)
 	}
 }
 
@@ -1027,6 +1058,37 @@ func TestAgentStreamWS_RequestResponseFlow(t *testing.T) {
 	}
 }
 
+func TestStoppedInstanceCanReclaimWithOpenAgentStream(t *testing.T) {
+	s := newTestServer(t)
+	server := httptest.NewServer(s.router)
+	defer server.Close()
+	conn := dialTestWS(t, server)
+	defer func() { _ = conn.Close() }()
+	if got := sendWSRequest(t, conn, "agent.stderr", nil); got.Type != ws.MessageTypeResponse {
+		t.Fatalf("agent stream response type = %q", got.Type)
+	}
+
+	_, release, err := s.procMgr.BeginOwnedOperation(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.procMgr.CloseAdmissionIfIdle() {
+		t.Error("workspace operation should prevent reclaim")
+	}
+	release()
+	if !s.procMgr.CloseAdmissionIfIdle() {
+		t.Fatal("an idle delivery stream prevented reclaim of a stopped instance")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := s.procMgr.StopForTeardown(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := conn.ReadMessage(); err == nil {
+		t.Fatal("the old agent stream survived reclaim")
+	}
+}
+
 func TestAgentStreamWS_UnknownActionReturnsError(t *testing.T) {
 	s := newTestServer(t)
 	server := httptest.NewServer(s.router)
@@ -1173,7 +1235,10 @@ func TestAgentStreamWS_MalformedMessage(t *testing.T) {
 func TestInjectKandevMcpServers_HttpFirst(t *testing.T) {
 	srv := newTestServer(t)
 
-	got := srv.injectKandevMcpServers(nil)
+	got, err := srv.injectKandevMcpServers(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(got) != 2 {
 		t.Fatalf("expected 2 kandev entries, got %d: %+v", len(got), got)
 	}
@@ -1192,7 +1257,10 @@ func TestInjectKandevMcpServers_HttpFirst(t *testing.T) {
 		{Name: "other", Type: "stdio", Command: "x"},
 		{Name: kandevMcpServerName, Type: mcpTransportSSE, URL: "http://stale/sse"},
 	}
-	got = srv.injectKandevMcpServers(upstream)
+	got, err = srv.injectKandevMcpServers(upstream)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(got) != 3 {
 		t.Fatalf("expected 3 entries (http+sse+other), got %d: %+v", len(got), got)
 	}

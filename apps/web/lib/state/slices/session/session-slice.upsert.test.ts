@@ -12,6 +12,7 @@ import {
   repositoryId as toRepositoryId,
   sessionId as toSessionId,
   taskId as toTaskId,
+  type RecoverySummary,
   type TaskSession,
 } from "@/lib/types/http";
 
@@ -31,6 +32,9 @@ function makeStore() {
 const TASK_ID = toTaskId("task-1");
 const SESSION_ID = toSessionId("session-1");
 const TS = "2026-04-20T00:00:00Z";
+const TASK_ROOT = "/task-root";
+const NATIVE_WORKSPACE = `${TASK_ROOT}/master`;
+const PRIMARY_WORKSPACE = `${TASK_ROOT}/kandev`;
 const LATER_TS = "2026-04-20T00:01:00Z";
 const INCARNATION_ID = "incarnation-1";
 const FIRST_AGENT_EXECUTION_ID = "execution-1";
@@ -113,15 +117,97 @@ describe("upsertTaskSessionFromEvent", () => {
       .getState()
       .upsertTaskSessionFromEvent(
         TASK_ID,
-        makeSession({ workspace_path: "/task-root", worktree_path: "/task-root/kandev" }),
+        makeSession({ workspace_path: TASK_ROOT, worktree_path: PRIMARY_WORKSPACE }),
       );
     store.getState().setTaskSessionsForTask(TASK_ID, [makeSession()], {});
 
     const session = store.getState().taskSessions.items[SESSION_ID];
-    expect(session.workspace_path).toBe("/task-root");
-    expect(session.worktree_path).toBe("/task-root/kandev");
+    expect(session.workspace_path).toBe(TASK_ROOT);
+    expect(session.worktree_path).toBe(PRIMARY_WORKSPACE);
+  });
+});
+
+describe("workflow replacement metadata", () => {
+  it("retains workflow replacement metadata", () => {
+    const store = makeStore();
+
+    store
+      .getState()
+      .upsertTaskSessionFromEvent(
+        TASK_ID,
+        makeSession({ metadata: { workflow_replacement: true } }),
+      );
+    store.getState().upsertTaskSessionFromEvent(TASK_ID, makeSession({ state: "STARTING" }));
+    store
+      .getState()
+      .upsertTaskSessionFromEvent(TASK_ID, makeSession({ metadata: { plan_mode: true } }));
+
+    let session = store.getState().taskSessions.items[SESSION_ID];
+    expect(session.metadata?.workflow_replacement).toBe(true);
+    expect(session.metadata?.plan_mode).toBe(true);
+
+    store.getState().removeTaskSession(TASK_ID, SESSION_ID);
+    store.getState().upsertTaskSessionFromEvent(TASK_ID, makeSession({ state: "STARTING" }));
+    store
+      .getState()
+      .setTaskSessionsForTask(
+        TASK_ID,
+        [makeSession({ metadata: { workflow_replacement: true } })],
+        {},
+      );
+    store.getState().upsertTaskSessionFromEvent(TASK_ID, makeSession({ state: "RUNNING" }));
+
+    session = store.getState().taskSessions.items[SESSION_ID];
+    expect(session.metadata?.workflow_replacement).toBe(true);
+  });
+});
+
+describe("upsertTaskSessionFromEvent native workspace", () => {
+  it("preserves the native workspace across a partial refresh that omits it", () => {
+    const store = makeStore();
+
+    store.getState().upsertTaskSessionFromEvent(
+      TASK_ID,
+      makeSession({
+        workspace_path: TASK_ROOT,
+        worktree_path: NATIVE_WORKSPACE,
+        agent_workspace_path: NATIVE_WORKSPACE,
+      }),
+    );
+    store.getState().setTaskSessionsForTask(TASK_ID, [makeSession()], {});
+
+    const session = store.getState().taskSessions.items[SESSION_ID];
+    expect(session.workspace_path).toBe(TASK_ROOT);
+    expect(session.agent_workspace_path).toBe(NATIVE_WORKSPACE);
   });
 
+  it("clears the native workspace only on an authoritative null", () => {
+    const store = makeStore();
+
+    store
+      .getState()
+      .upsertTaskSessionFromEvent(TASK_ID, makeSession({ agent_workspace_path: NATIVE_WORKSPACE }));
+    store
+      .getState()
+      .upsertTaskSessionFromEvent(TASK_ID, makeSession({ agent_workspace_path: null }));
+
+    expect(store.getState().taskSessions.items[SESSION_ID].agent_workspace_path).toBeNull();
+  });
+
+  it("records a native workspace carried by a session event", () => {
+    const store = makeStore();
+
+    store
+      .getState()
+      .upsertTaskSessionFromEvent(TASK_ID, makeSession({ agent_workspace_path: NATIVE_WORKSPACE }));
+
+    expect(store.getState().taskSessions.items[SESSION_ID].agent_workspace_path).toBe(
+      NATIVE_WORKSPACE,
+    );
+  });
+});
+
+describe("upsertTaskSessionFromEvent environment registry", () => {
   it("does not seed environmentIdBySessionId when task_environment_id is absent", () => {
     const store = makeStore();
 
@@ -273,6 +359,25 @@ describe("agentctl readiness from session snapshots", () => {
       status: "ready",
       agentExecutionId: FIRST_AGENT_EXECUTION_ID,
       updatedAt: TS,
+    });
+  });
+});
+
+describe("stale agentctl readiness snapshots", () => {
+  it("does not promote a restarted execution from an older live session snapshot", () => {
+    const store = makeStore();
+    store.getState().setSessionAgentctlStatus(SESSION_ID, {
+      status: "starting",
+      agentExecutionId: SECOND_AGENT_EXECUTION_ID,
+      updatedAt: LATER_TS,
+    });
+
+    store.getState().setTaskSession(makeSession({ state: "WAITING_FOR_INPUT", updated_at: TS }));
+
+    expect(store.getState().sessionAgentctl.itemsBySessionId[SESSION_ID]).toEqual({
+      status: "starting",
+      agentExecutionId: SECOND_AGENT_EXECUTION_ID,
+      updatedAt: LATER_TS,
     });
   });
 });
@@ -897,5 +1002,107 @@ describe("queue state reincarnation", () => {
     store.getState().setTaskSession(makeSession({ queue_incarnation_id: "new-incarnation" }));
 
     expectQueueStateCleared(store);
+  });
+});
+
+function recoverySummary(
+  taskId: ReturnType<typeof toTaskId>,
+  sessionId: ReturnType<typeof toSessionId>,
+  overrides: Partial<RecoverySummary> = {},
+): RecoverySummary {
+  return {
+    task_id: taskId,
+    session_id: sessionId,
+    generation: 2,
+    revision: 3,
+    workspace_lifetime: "persistent_volume",
+    output_recovery: "journaled",
+    offline_budget_minutes: 15,
+    offline_cancellation: "supported",
+    connection: "connected",
+    last_confirmed_sync_at: "2026-04-20T00:00:00Z",
+    history_integrity: "verified",
+    turn_disposition: "completed",
+    safe_action: "none",
+    ...overrides,
+  };
+}
+
+describe("remote continuity recovery summary ordering", () => {
+  it("keeps the latest authorized summary for the correct task only", () => {
+    const store = makeStore();
+    const secondTask = toTaskId("task-2");
+    const secondSession = toSessionId("session-2");
+    store
+      .getState()
+      .upsertTaskSessionFromEvent(
+        TASK_ID,
+        makeSession({ recovery_summary: recoverySummary(TASK_ID, SESSION_ID) }),
+      );
+    store.getState().upsertTaskSessionFromEvent(
+      secondTask,
+      makeSession({
+        id: secondSession,
+        recovery_summary: recoverySummary(secondTask, secondSession, {
+          connection: "stopped",
+          safe_action: "resume",
+        }),
+      }),
+    );
+
+    // Delayed old generation with a larger revision is rejected.
+    store.getState().upsertTaskSessionFromEvent(
+      TASK_ID,
+      makeSession({
+        recovery_summary: recoverySummary(TASK_ID, SESSION_ID, {
+          generation: 1,
+          revision: 999,
+          connection: "reconnecting",
+        }),
+      }),
+    );
+    // Delayed old revision within the same generation is rejected.
+    store.getState().upsertTaskSessionFromEvent(
+      TASK_ID,
+      makeSession({
+        recovery_summary: recoverySummary(TASK_ID, SESSION_ID, {
+          generation: 2,
+          revision: 2,
+          connection: "reconnecting",
+        }),
+      }),
+    );
+    expect(store.getState().taskSessions.items[SESSION_ID].recovery_summary).toMatchObject({
+      generation: 2,
+      revision: 3,
+      connection: "connected",
+    });
+    expect(store.getState().taskSessions.items[secondSession].recovery_summary?.connection).toBe(
+      "stopped",
+    );
+
+    // A snapshot from a higher generation supersedes the previous owner.
+    store.getState().setTaskSession(
+      makeSession({
+        recovery_summary: recoverySummary(TASK_ID, SESSION_ID, {
+          generation: 3,
+          revision: 1,
+          connection: "catching_up",
+          history_integrity: "unverified",
+        }),
+      }),
+    );
+    expect(store.getState().taskSessions.items[SESSION_ID].recovery_summary).toMatchObject({
+      generation: 3,
+      revision: 1,
+      connection: "catching_up",
+    });
+    expect(store.getState().taskSessions.items[secondSession].recovery_summary?.connection).toBe(
+      "stopped",
+    );
+
+    // A duplicate snapshot omitting the projection does not erase it.
+    store.getState().upsertTaskSessionFromEvent(TASK_ID, makeSession({ state: "RUNNING" }));
+    expect(store.getState().taskSessions.items[SESSION_ID].recovery_summary?.generation).toBe(3);
   });
 });

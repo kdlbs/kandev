@@ -39,6 +39,8 @@ export type {
   UserSettingsState,
   AgentProfileRecentUseState,
   AgentProfileRecentUseRecord,
+  RepositoryRecentUseState,
+  RepositoryRecentUseRecord,
   MessagesState,
   TurnsState,
   TaskSessionsState,
@@ -87,8 +89,4 @@ export type {
   LinearSliceState,
   LinearSliceActions,
   LinearIssueWatchesState,
-  AzureDevOpsSlice,
-  AzureDevOpsSliceState,
-  AzureDevOpsSliceActions,
-  AzureDevOpsTaskPullRequestsState,
 } from "./slices";

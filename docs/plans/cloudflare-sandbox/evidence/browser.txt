@@ -1,0 +1,4 @@
+kandev-linux-x64.tar.gz: OK
+Desktop sandbox created, edited, reloaded and selected
+Phone sandbox created, edited, reloaded and selected
+Worker validation, redaction, lifecycle and browser checks passed

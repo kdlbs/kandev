@@ -8,6 +8,7 @@ import type { ApiClient } from "./api-client";
 import { makeGitEnv } from "./git-helper";
 import { KanbanPage } from "../pages/kanban-page";
 import { MobileKanbanPage } from "../pages/mobile-kanban-page";
+import { SessionPage } from "../pages/session-page";
 
 type Options = {
   testPage: Page;
@@ -18,6 +19,11 @@ type Options = {
   mobile?: boolean;
   failPreparation?: boolean;
 };
+
+async function reloadChat(page: Page) {
+  await page.reload();
+  await new SessionPage(page).waitForLoad();
+}
 
 export async function assertPreparationAttachments(options: Options) {
   const {
@@ -35,6 +41,8 @@ export async function assertPreparationAttachments(options: Options) {
   const release = path.join(fixture, "release");
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
   const { settings } = await apiClient.getUserSettings();
+  const originalWorkspaceSourcesByWorkspace =
+    settings.task_create_last_used.workspace_sources_by_workspace ?? {};
   let taskId: string | undefined;
   let repositoryId: string | undefined;
   const cleanupErrors: unknown[] = [];
@@ -65,6 +73,16 @@ export async function assertPreparationAttachments(options: Options) {
         agent_profile_id: seedData.agentProfileId,
         executor_profile_id: seedData.worktreeExecutorProfileId,
         workflow_ids_by_workspace: { [seedData.workspaceId]: seedData.workflowId },
+        workspace_sources_by_workspace: {
+          [seedData.workspaceId]: [
+            {
+              kind: "repository",
+              repository_id: repository.id,
+              base_branch: "main",
+              checkout_branch: "main",
+            },
+          ],
+        },
       },
     });
     if (mobile) {
@@ -80,9 +98,18 @@ export async function assertPreparationAttachments(options: Options) {
     await expect(dialog).toBeVisible();
     await dialog.getByTestId("task-title-input").fill("Preparation attachment previews");
     await dialog.getByTestId("task-description-input").fill("/e2e:simple-message");
-    await expect(dialog.getByTestId("repo-chip-trigger").first()).toContainText(
-      "Preparation preview repository",
-    );
+    if (mobile) {
+      await dialog.getByTestId("mobile-repository-manager").tap();
+      const management = page.getByTestId("mobile-repository-management");
+      await expect(management.getByTestId("repo-chip-trigger").first()).toContainText(
+        "Preparation preview repository",
+      );
+      await page.getByTestId("mobile-repository-done").tap();
+    } else {
+      await expect(dialog.getByTestId("repo-chip-trigger").first()).toContainText(
+        "Preparation preview repository",
+      );
+    }
     const imageBytes = fs.readFileSync(
       path.join(process.cwd(), "public/web-app-manifest-192x192.png"),
     );
@@ -123,7 +150,7 @@ export async function assertPreparationAttachments(options: Options) {
     }
     const file = bubble.getByTestId("message-file-attachment");
     await expect(file).toContainText("notes.txt");
-    await page.reload();
+    await reloadChat(page);
     await expect(
       bubble.getByRole("button", { name: "Open Attachment 2", exact: true }),
     ).toBeVisible();
@@ -144,7 +171,7 @@ export async function assertPreparationAttachments(options: Options) {
       .getAttribute("src");
     expect(firstSource).toBeTruthy();
     await page.route(firstSource!, (route) => route.fulfill({ status: 404, body: "not found" }));
-    await page.reload();
+    await reloadChat(page);
     await expect(bubble).toContainText("/e2e:simple-message");
     await expect(file).toBeVisible();
     await page.unroute(firstSource!);
@@ -155,7 +182,7 @@ export async function assertPreparationAttachments(options: Options) {
       await expect(panel).toHaveAttribute("data-status", "completed_with_warnings", {
         timeout: 60_000,
       });
-      await page.reload();
+      await reloadChat(page);
       await expect(
         bubble.getByRole("button", { name: "Open Attachment 2", exact: true }),
       ).toBeVisible();
@@ -170,7 +197,7 @@ export async function assertPreparationAttachments(options: Options) {
         )
         .toBe(1);
       await expect(bubble).toHaveCount(1);
-      await page.reload();
+      await reloadChat(page);
       await expect(bubble).toHaveCount(1);
       await expect(
         bubble.getByRole("button", { name: "Open Attachment 2", exact: true }),
@@ -189,9 +216,10 @@ export async function assertPreparationAttachments(options: Options) {
     });
     await runCleanup(() =>
       apiClient.saveUserSettings({
-        task_create_last_used: settings.task_create_last_used as Parameters<
-          ApiClient["saveUserSettings"]
-        >[0]["task_create_last_used"],
+        task_create_last_used: {
+          ...settings.task_create_last_used,
+          workspace_sources_by_workspace: originalWorkspaceSourcesByWorkspace,
+        },
       }),
     );
     await runCleanup(() => fs.rmSync(fixture, { recursive: true, force: true }));

@@ -286,8 +286,8 @@ func seedHybridCutoverState(t *testing.T, db *sqlx.DB, suffix string) legacySeed
 	seedLegacyTask(t, db, seed, now)
 	if _, err := db.Exec(db.Rebind(`
 		INSERT INTO task_environments (
-			id, task_id, executor_type, status, workspace_path, created_at, updated_at
-		) VALUES (?, ?, 'worktree', 'ready', '/tasks/hybrid', ?, ?)`),
+			id, task_id, executor_type, status, workspace_path, worktree_preparation_root, created_at, updated_at
+		) VALUES (?, ?, 'worktree', 'ready', '/tasks/hybrid', '/tasks/hybrid-preparation', ?, ?)`),
 		seed.envID, seed.taskID, now, now); err != nil {
 		t.Fatalf("seed normalized environment: %v", err)
 	}
@@ -334,6 +334,9 @@ func assertHybridCutoverResult(t *testing.T, repo *Repository, seed legacySeed) 
 	env, err := repo.GetTaskEnvironment(context.Background(), seed.envID)
 	if err != nil {
 		t.Fatalf("get normalized environment: %v", err)
+	}
+	if env.WorktreePreparationRoot != "/tasks/hybrid-preparation" {
+		t.Fatalf("preparation root = %q, want preserved root", env.WorktreePreparationRoot)
 	}
 	if len(env.Repos) != 2 {
 		t.Fatalf("normalized repositories = %+v", env.Repos)
@@ -413,10 +416,17 @@ func indexExists(t *testing.T, db *sqlx.DB, index string) bool {
 func TestCutover_NormalizesLegacyFlatEnvironment(t *testing.T) {
 	db := openLegacyDB(t)
 	now := time.Now().UTC().Truncate(time.Second)
+	retiredAt := now.Add(-time.Hour)
 	seed := legacySeed{envID: "env-1", taskID: "task-1", repoID: "repo-1", sessionID: "sess-1"}
 	seedLegacyTask(t, db, seed, now)
 	seedLegacySessionWorktree(t, db, "sess-1", "wt-1", "repo-1", "", "/tasks/t-1/kandev", "feature/x", "active", now)
 	seedLegacyFlatEnv(t, db, seed, "wt-1", "/tasks/t-1/kandev", "feature/x", now)
+	if _, err := db.Exec(`ALTER TABLE task_environments ADD COLUMN retired_at TIMESTAMP`); err != nil {
+		t.Fatalf("add task environment retirement timestamp: %v", err)
+	}
+	if _, err := db.Exec(db.Rebind(`UPDATE task_environments SET retired_at = ? WHERE id = ?`), retiredAt, seed.envID); err != nil {
+		t.Fatalf("seed task environment retirement timestamp: %v", err)
+	}
 
 	repo, err := NewWithDB(db, db, nil)
 	if err != nil {
@@ -433,6 +443,9 @@ func TestCutover_NormalizesLegacyFlatEnvironment(t *testing.T) {
 	}
 	if len(env.Repos) != 1 {
 		t.Fatalf("env repos = %d, want 1", len(env.Repos))
+	}
+	if env.RetiredAt == nil || !env.RetiredAt.Equal(retiredAt) {
+		t.Fatalf("retired_at = %v, want %v", env.RetiredAt, retiredAt)
 	}
 	row := env.Repos[0]
 	if row.RepositoryID != "repo-1" || row.WorktreeID != "wt-1" ||

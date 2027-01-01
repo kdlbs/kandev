@@ -456,7 +456,7 @@ func assertFreshStartSubmissionReplay(t *testing.T, scenario freshStartSubmissio
 			Repository: repo, sessionID: sessionID,
 			listMessagesEntered: make(chan struct{}), allowListMessages: make(chan struct{}),
 		}
-		svc.repo = queueAdmissionBarrier
+		svc.repo = newRepoDouble(queueAdmissionBarrier)
 		t.Cleanup(func() {
 			select {
 			case <-queueAdmissionBarrier.allowListMessages:
@@ -677,7 +677,7 @@ func assertFreshStartSubmissionReplay(t *testing.T, scenario freshStartSubmissio
 }
 
 type freshStartListMessagesBarrierRepo struct {
-	*sqliterepo.Repository
+	Repository          *sqliterepo.Repository
 	sessionID           string
 	listMessagesEntered chan struct{}
 	allowListMessages   chan struct{}

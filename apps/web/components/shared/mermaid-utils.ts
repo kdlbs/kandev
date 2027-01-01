@@ -17,7 +17,7 @@ type MermaidFitScaleInput = {
   svgWidth: number;
 };
 
-function clampScale(scale: number): number {
+export function clampScale(scale: number): number {
   return Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale));
 }
 
@@ -132,6 +132,7 @@ function escapeSequenceMessageSemicolons(code: string): string {
 
 /**
  * Index ranges of every top-level `"..."` span (start = opening `"`, end = closing `"`).
+ * Mermaid treats backslashes literally, so every quote delimits a span.
  * Scan stops at newline so an unterminated `"` on one line cannot pair with a
  * `"` on a later line and silently suppress sanitization of unrelated content.
  */
@@ -139,10 +140,10 @@ function findQuotedRanges(s: string): Array<[number, number]> {
   const out: Array<[number, number]> = [];
   let i = 0;
   while (i < s.length) {
-    if (s[i] === '"' && s[i - 1] !== "\\") {
+    if (s[i] === '"') {
       const start = i;
       i++;
-      while (i < s.length && s[i] !== "\n" && !(s[i] === '"' && s[i - 1] !== "\\")) i++;
+      while (i < s.length && s[i] !== "\n" && s[i] !== '"') i++;
       if (i < s.length && s[i] === '"') out.push([start, i]);
     }
     i++;
@@ -166,8 +167,15 @@ const inAnyRange = (offset: number, ranges: Array<[number, number]>): boolean =>
  * inject nested quotes into pre-quoted content.
  */
 export function sanitizeMermaidCode(code: string): string {
-  code = escapeSequenceMessageSemicolons(code);
+  // Frontmatter and directives use YAML/JSON quoting rules, independent of diagram labels.
+  const metadata = /(^[ \t]*---[ \t]*\r?\n[\s\S]*?\n[ \t]*---[ \t]*\r?\n|%%\{[\s\S]*?\}%%)/;
+  return escapeSequenceMessageSemicolons(code)
+    .split(metadata)
+    .map((part, index) => (index % 2 === 0 ? quoteMermaidLabels(part) : part))
+    .join("");
+}
 
+function quoteMermaidLabels(code: string): string {
   // Quote node labels: [text] or [[text]] etc. Match brackets that aren't already quoted.
   let quoted = findQuotedRanges(code);
   let result = code.replace(/(\[+)([^\]\n"]+?)(\]+)/g, (match, open, text, close, offset) => {
@@ -180,8 +188,8 @@ export function sanitizeMermaidCode(code: string): string {
 
   // Quote edge labels: |text|
   quoted = findQuotedRanges(result);
-  result = result.replace(/\|([^|\n"]+?)\|/g, (match, text, offset) => {
-    if (inAnyRange(offset, quoted)) return match;
+  result = result.replace(/\|(?:"[^"\n]*"|([^|\n"]+?))\|/g, (match, text, offset) => {
+    if (!text || inAnyRange(offset, quoted)) return match;
     if (SPECIAL_CHARS_RE.test(text)) {
       return `|"${text}"|`;
     }
@@ -203,4 +211,54 @@ export function sanitizeMermaidCode(code: string): string {
   });
 
   return result;
+}
+
+export type MermaidSourceSelection = {
+  diagramSource: string;
+  followingMarkdown?: string;
+};
+
+type MermaidSourceValidator = (source: string) => Promise<boolean>;
+
+function findMermaidFenceCandidates(
+  source: string,
+): Array<{ diagramSource: string; followingMarkdown: string }> {
+  return [...source.matchAll(/(^|[\r\n])([ ]{0,3})(`{3,})(?!`)(?=[^\s`])[^\r\n]*/g)].map(
+    (candidate) => {
+      const lineStart = candidate.index + candidate[1].length;
+      const markerEnd = lineStart + candidate[2].length + candidate[3].length;
+      return {
+        diagramSource: source.slice(0, lineStart),
+        followingMarkdown: source.slice(markerEnd),
+      };
+    },
+  );
+}
+
+/** Select a verified diagram/prose boundary from an explicitly tagged Mermaid block. */
+export async function selectMermaidSource(
+  source: string,
+  validate: MermaidSourceValidator,
+): Promise<MermaidSourceSelection> {
+  const candidates = findMermaidFenceCandidates(source);
+  if (candidates.length === 0) return { diagramSource: source };
+
+  let sourceIsValid: boolean;
+  try {
+    sourceIsValid = await validate(sanitizeMermaidCode(source));
+  } catch {
+    return { diagramSource: source };
+  }
+  if (sourceIsValid) return { diagramSource: source };
+
+  for (const candidate of candidates) {
+    try {
+      if (await validate(sanitizeMermaidCode(candidate.diagramSource))) {
+        return candidate;
+      }
+    } catch {
+      return { diagramSource: source };
+    }
+  }
+  return { diagramSource: source };
 }

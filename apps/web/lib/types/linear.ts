@@ -1,6 +1,8 @@
+import type { WorkspaceResourceAuthority } from "./workspace-resource-authority";
+
 export type LinearAuthMethod = "api_key";
 
-export interface LinearConfig {
+export interface LinearConfig extends WorkspaceResourceAuthority {
   workspaceId?: string;
   authMethod: LinearAuthMethod;
   defaultTeamKey: string;
@@ -113,6 +115,11 @@ export interface LinearSearchFilter {
   estimateMin?: number;
   /** Inclusive upper bound on point estimate. */
   estimateMax?: number;
+  /**
+   * Watch-only: skip issues whose Linear blockers are not all completed. Not a
+   * search condition, so it does not make a filter non-empty on its own.
+   */
+  requireBlockersDone?: boolean;
 }
 
 export type LinearIssueSortBy =

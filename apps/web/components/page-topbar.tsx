@@ -21,6 +21,7 @@ import {
 } from "@/components/page-topbar-parent-crumb";
 export type { ParentCrumb } from "@/components/page-topbar-parent-crumb";
 import { AppStatusDrawerTrigger } from "@/components/app-status-bar/app-status-surface-provider";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useTopbarPressure } from "@/hooks/use-topbar-pressure";
 import { linkToTaskOverview } from "@/lib/links";
 import { macTauriDragRegionProps } from "@/lib/desktop/window-chrome";
@@ -269,8 +270,10 @@ function ParentCrumbs({
   forceCollapsed: boolean;
 }) {
   const { t } = useTranslation();
+  const { isMobile } = useResponsiveBreakpoint();
   if (!parents || parents.length === 0) return null;
-  const collapsed = parents.slice(0, -1);
+  const collapseAll = isMobile && parents.length > 1;
+  const collapsed = collapseAll ? parents : parents.slice(0, -1);
   const lastParent = parents[parents.length - 1];
   const expandedClass = forceCollapsed ? "hidden shrink-0" : "max-md:hidden shrink-0";
   const collapsedClass = forceCollapsed ? "shrink-0" : "shrink-0 md:hidden";
@@ -313,10 +316,14 @@ function ParentCrumbs({
           <BreadcrumbSeparator className={collapsedClass} />
         </>
       )}
-      <BreadcrumbItem key={`${lastParent.href ?? lastParent.label}-item`} className="shrink-0">
-        <ParentCrumbLabel crumb={lastParent} />
-      </BreadcrumbItem>
-      <BreadcrumbSeparator className="shrink-0" />
+      {!collapseAll && (
+        <>
+          <BreadcrumbItem key={`${lastParent.href ?? lastParent.label}-item`} className="shrink-0">
+            <ParentCrumbLabel crumb={lastParent} />
+          </BreadcrumbItem>
+          <BreadcrumbSeparator className="shrink-0" />
+        </>
+      )}
     </>
   );
 }

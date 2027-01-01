@@ -121,6 +121,192 @@ func waitForEventType(t *testing.T, a *Adapter, eventType string) AgentEvent {
 	}
 }
 
+func collectEventsUntilType(t *testing.T, a *Adapter, eventType string) []AgentEvent {
+	t.Helper()
+	var events []AgentEvent
+	for {
+		select {
+		case event := <-a.updatesCh:
+			events = append(events, event)
+			if event.Type == eventType {
+				return events
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out waiting for %q event; collected %+v", eventType, events)
+		}
+	}
+}
+
+// @covers AC-AGENTS-SUBAGENT-LIFECYCLE-003.1, AC-AGENTS-SUBAGENT-LIFECYCLE-003.2, AC-AGENTS-SUBAGENT-LIFECYCLE-003.7
+func TestClaudePromptEndAfterForegroundIdleWithoutTransferSettlesAsyncSubagent(t *testing.T) {
+	a, fake, conn := setupHandoffFakeAgent(t)
+	a.dialect = newACPDialect(claudeAgentID)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	if err := a.Initialize(ctx); err != nil {
+		t.Fatalf("initialize: %v", err)
+	}
+	if _, err := a.NewSession(ctx, nil); err != nil {
+		t.Fatalf("new session: %v", err)
+	}
+
+	firstDone := make(chan error, 1)
+	go func() {
+		firstDone <- a.Prompt(ctx, "launch a detached child", nil, 41)
+	}()
+	if call := <-fake.entered; call.number != 1 {
+		t.Fatalf("first provider prompt call = %d, want 1", call.number)
+	}
+	sendHandoffSubagentLaunch(t, conn)
+	launch := waitForEventType(t, a, streams.EventTypeToolCall)
+	if launch.NormalizedPayload == nil || launch.NormalizedPayload.BackgroundWork() == nil ||
+		launch.NormalizedPayload.BackgroundWork().WorkID != "subagent-1" {
+		t.Fatalf("launch did not anchor its workload identity to the tool call: %+v", launch.NormalizedPayload)
+	}
+	sendHandoffSubagentAsyncUpdate(t, conn)
+	update := waitForEventType(t, a, streams.EventTypeToolUpdate)
+	if update.ToolCallID != "subagent-1" {
+		t.Fatalf("async update tool call = %q, want subagent-1", update.ToolCallID)
+	}
+	sendCapturedUpdate(t, conn, `{
+		"sessionId":"session-handoff",
+		"update":{
+			"sessionUpdate":"usage_update",
+			"size":1000000,
+			"used":23638,
+			"_meta":{"_claude/origin":{"kind":"human"}}
+		}
+	}`)
+	_ = waitForEventType(t, a, streams.EventTypeForegroundIdle)
+	fake.releasePrompts()
+
+	events := collectEventsUntilType(t, a, streams.EventTypeComplete)
+	settled := findClaudeSubagentEvent(events, "subagent-1")
+	if settled == nil || settled.BackgroundWork == nil {
+		t.Fatalf("un-transferred prompt end did not settle the async subagent: %+v", events)
+	}
+	if settled.BackgroundWork.State != streams.RunStateCompleted ||
+		settled.BackgroundWork.FinishedAt == nil {
+		t.Fatalf("settlement observation = %+v, want completed with finish time", settled.BackgroundWork)
+	}
+	select {
+	case err := <-firstDone:
+		if err != nil {
+			t.Fatalf("first prompt: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("first prompt did not complete")
+	}
+}
+
+// @covers AC-AGENTS-SUBAGENT-LIFECYCLE-003.2, AC-AGENTS-SUBAGENT-LIFECYCLE-003.7
+func TestClaudeTransferredPromptDoesNotSettleAsyncSubagent(t *testing.T) {
+	a, fake, conn := setupHandoffFakeAgent(t)
+	a.dialect = newACPDialect(claudeAgentID)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	if err := a.Initialize(ctx); err != nil {
+		t.Fatalf("initialize: %v", err)
+	}
+	if _, err := a.NewSession(ctx, nil); err != nil {
+		t.Fatalf("new session: %v", err)
+	}
+
+	firstDone := make(chan error, 1)
+	go func() {
+		firstDone <- a.Prompt(ctx, "launch a detached child", nil, 41)
+	}()
+	if call := <-fake.entered; call.number != 1 {
+		t.Fatalf("first provider prompt call = %d, want 1", call.number)
+	}
+	sendHandoffSubagentLaunch(t, conn)
+	_ = waitForEventType(t, a, streams.EventTypeToolCall)
+	sendHandoffSubagentAsyncUpdate(t, conn)
+	_ = waitForEventType(t, a, streams.EventTypeToolUpdate)
+	sendCapturedUpdate(t, conn, `{
+		"sessionId":"session-handoff",
+		"update":{
+			"sessionUpdate":"usage_update",
+			"size":1000000,
+			"used":23638,
+			"_meta":{"_claude/origin":{"kind":"human"}}
+		}
+	}`)
+	_ = waitForEventType(t, a, streams.EventTypeForegroundIdle)
+
+	secondDone := make(chan error, 1)
+	go func() {
+		secondDone <- a.Prompt(ctx, "human follow-up", nil, 42)
+	}()
+	select {
+	case call := <-fake.entered:
+		if call.number != 2 {
+			t.Fatalf("replacement provider prompt = %+v, want call 2", call)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("human follow-up did not transfer the prompt gate")
+	}
+	fake.releasePrompts()
+
+	events := collectEventsUntilType(t, a, streams.EventTypeComplete)
+	for _, event := range events {
+		if event.ToolCallID != "subagent-1" {
+			continue
+		}
+		if event.BackgroundWork != nil {
+			t.Fatalf("transferred prompt settled the still-running subagent: %+v", event)
+		}
+		if event.NormalizedPayload != nil && event.NormalizedPayload.SubagentTask() != nil &&
+			event.NormalizedPayload.SubagentTask().Status == "completed" {
+			t.Fatalf("transferred prompt completed the still-running subagent card: %+v", event)
+		}
+	}
+	for name, done := range map[string]<-chan error{"first": firstDone, "second": secondDone} {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("%s prompt: %v", name, err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%s prompt did not complete", name)
+		}
+	}
+}
+
+func sendHandoffSubagentLaunch(t *testing.T, conn *sdk.AgentSideConnection) {
+	t.Helper()
+	sendCapturedUpdate(t, conn, `{
+		"sessionId":"session-handoff",
+		"update":{
+			"sessionUpdate":"tool_call",
+			"toolCallId":"subagent-1",
+			"title":"Task",
+			"kind":"other",
+			"status":"in_progress",
+			"rawInput":{"description":"detached child","prompt":"keep working","subagent_type":"general-purpose"},
+			"_meta":{"claudeCode":{"toolName":"Agent"}}
+		}
+	}`)
+}
+
+func sendHandoffSubagentAsyncUpdate(t *testing.T, conn *sdk.AgentSideConnection) {
+	t.Helper()
+	sendCapturedUpdate(t, conn, `{
+		"sessionId":"session-handoff",
+		"update":{
+			"sessionUpdate":"tool_call_update",
+			"toolCallId":"subagent-1",
+			"_meta":{"claudeCode":{"toolResponse":{
+				"agentId":"agent-handoff-1",
+				"agentType":"general-purpose",
+				"status":"async_launched",
+				"isAsync":true,
+				"canReadOutputFile":false
+			}}}
+		}
+	}`)
+}
+
 func TestHumanPromptHandoffAfterAuthoritativeForegroundIdle(t *testing.T) {
 	a, fake, conn := setupHandoffFakeAgent(t)
 	ctx, cancel := context.WithCancel(context.Background())

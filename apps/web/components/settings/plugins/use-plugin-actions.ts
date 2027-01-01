@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "@/lib/toast/sonner";
 // Module-level `t`: these callbacks fire outside a render, so each message
 // resolves when the action runs rather than at import.
 import { t } from "@/lib/i18n";
 import type { StoreApi } from "zustand";
+import { ApiError } from "@/lib/api/client";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import {
   disablePlugin,
@@ -18,13 +19,36 @@ import {
   syncPlugins,
   uninstallPlugin,
 } from "@/lib/api/domains/plugins-api";
+import { prepareThemeURL, commitThemeReview, removeTheme } from "@/lib/api/domains/themes-api";
 import { toActivePlugin } from "@/lib/plugins/active-plugin";
 import { buildHostApi } from "@/lib/plugins/host-api";
 import { loadPlugins, unloadPlugin } from "@/lib/plugins/host";
 import { summarizeSyncResult } from "@/lib/plugins/sync-summary";
 import type { InstallResult } from "@/lib/api/domains/plugins-api";
-import type { PluginRecord, PluginStatus, SyncError } from "@/lib/types/plugins";
+import type { PluginRecord, PluginStatus, SyncError, MarketplaceEntry } from "@/lib/types/plugins";
 import type { AppState } from "@/lib/state/store";
+
+async function installMarketplaceRelease(entry: MarketplaceEntry): Promise<InstallResult> {
+  const installed = await getPlugin(entry.id, { cache: "no-store" });
+  const installedTheme = installed.distribution?.kind === "theme";
+  if (!installedTheme && entry.kind !== "theme") return installPluginFromUrl(entry.package_url);
+  if (!installedTheme || entry.kind !== "theme") {
+    throw new Error(t("plugins:failedToUpdatePlugin", { name: entry.name }));
+  }
+  return installThemeRelease(entry);
+}
+
+async function installThemeRelease(entry: MarketplaceEntry, createOnly = false) {
+  const review = await prepareThemeURL(
+    entry.package_url,
+    entry.id,
+    entry.version,
+    entry.package_sha256,
+  );
+  return createOnly
+    ? commitThemeReview(review.id, { createOnly: true })
+    : commitThemeReview(review.id);
+}
 
 function withStatus(plugin: PluginRecord, status: PluginStatus): PluginRecord {
   if (status === "active") {
@@ -237,11 +261,11 @@ function useInstallAction(upsertPlugin: (p: PluginRecord) => void) {
   // `{ ok, error, pluginId }` lets callers that need the outcome (the manual
   // update action and the Browse tab) reconcile local update state without
   // also duplicating the toast.
-  const marketplaceInstall = async (
-    url: string,
+  const finishMarketplaceInstall = async (
+    install: () => Promise<InstallResult>,
   ): Promise<{ ok: boolean; error?: string; pluginId?: string }> => {
     try {
-      const result = await installPluginFromUrl(url);
+      const result = await install();
       await afterInstall(result);
       return { ok: true, pluginId: result.plugin.id };
     } catch (err) {
@@ -259,7 +283,9 @@ function useInstallAction(upsertPlugin: (p: PluginRecord) => void) {
     installError,
     submitInstallUrl: (url: string) => runInstall(() => installPluginFromUrl(url)),
     submitInstallFile: (file: File) => runInstall(() => installPluginUpload(file)),
-    marketplaceInstall,
+    marketplaceInstall: (url: string) => finishMarketplaceInstall(() => installPluginFromUrl(url)),
+    marketplaceUpdate: (entry: MarketplaceEntry) =>
+      finishMarketplaceInstall(() => installMarketplaceRelease(entry)),
     closeInstallDialog,
   };
 }
@@ -305,6 +331,52 @@ function useSyncAction(setPlugins: (plugins: PluginRecord[]) => void) {
   return { syncBusy, syncErrors, handleSync };
 }
 
+export type ThemeActionErrors = Record<
+  string,
+  { installing: boolean; message: string } | undefined
+>;
+
+function themeActionMessage(error: unknown, name: string, installing: boolean) {
+  if (error instanceof ApiError && error.status === 409) return t("plugins:themeChanged", { name });
+  return installing
+    ? t("plugins:themeInstallFailed", { name })
+    : t("plugins:failedToUninstall", { name });
+}
+
+function useThemeActions() {
+  const store = useAppStoreApi();
+  const pending = useRef(new Set<string>());
+  const [themeBusy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [themeErrors, setErrors] = useState<ThemeActionErrors>({});
+  const [themeRevision, setThemeRevision] = useState(0);
+  const changeTheme = async (entry: MarketplaceEntry, installationID?: string) => {
+    const { id, installed_version: installedVersion } = entry;
+    if (pending.current.has(id) || entry.kind !== "theme") return;
+    pending.current.add(id);
+    setBusy(new Set(pending.current));
+    setErrors((previous) => ({ ...previous, [id]: undefined }));
+    const installing = entry.install_state === "available";
+    try {
+      if (installing) {
+        const { plugin } = await installThemeRelease(entry, true);
+        store.getState().upsertPlugin(plugin);
+      } else {
+        if (!installedVersion || !installationID) throw new Error("theme_target_required");
+        await removeTheme(id, installedVersion, installationID);
+        store.getState().removePlugin(id);
+      }
+    } catch (error) {
+      const message = themeActionMessage(error, entry.name, installing);
+      setErrors((previous) => ({ ...previous, [id]: { installing, message } }));
+    } finally {
+      setThemeRevision((value) => value + 1);
+      pending.current.delete(id);
+      setBusy(new Set(pending.current));
+    }
+  };
+  return { changeTheme, themeBusy, themeErrors, themeRevision };
+}
+
 export function usePluginActions() {
   const upsertPlugin = useAppStore((s) => s.upsertPlugin);
   const removePlugin = useAppStore((s) => s.removePlugin);
@@ -316,5 +388,6 @@ export function usePluginActions() {
   const install = useInstallAction(upsertPlugin);
   const sync = useSyncAction(setPlugins);
 
-  return { ...enableDisable, ...autoUpdate, ...uninstall, ...install, ...sync };
+  const themes = useThemeActions();
+  return { ...themes, ...enableDisable, ...autoUpdate, ...uninstall, ...install, ...sync };
 }

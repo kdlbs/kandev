@@ -19,6 +19,7 @@ let mockSessionItems: Record<
     started_at?: string;
     updated_at?: string;
     state?: string;
+    metadata?: Record<string, unknown>;
     session_recovery_blocks?: Array<{ consumer_reference?: string }>;
   }
 > = {};
@@ -70,6 +71,8 @@ const STARTED_AT = "2026-01-01T00:00:00.000Z";
 const LATER_AT = "2026-01-02T00:00:00.000Z";
 const RESUME_TRANSPORT_ERROR = "Resume transport failed";
 const WORKSPACE_RESTORE_ERROR = "Workspace restore failed";
+// A successful restore_workspace response names the execution it activated.
+const RESTORE_EXECUTION_ID = "exec-restore";
 
 afterEach(() => {
   cleanup();
@@ -320,6 +323,7 @@ describe("resumeWithSilentFallback", () => {
         task_id: TASK_ID,
         session_id: SESSION_ID,
         state: FAILED_STATE,
+        agent_execution_id: RESTORE_EXECUTION_ID,
         worktree_path: "/wt/foo",
       });
     const { setters, calls } = createSetters();
@@ -336,7 +340,7 @@ describe("resumeWithSilentFallback", () => {
     expect(mockRequest).toHaveBeenNthCalledWith(
       2,
       LAUNCH_ACTION,
-      expect.objectContaining({ intent: "restore_workspace" }),
+      expect.objectContaining({ intent: "restore_workspace", activation_source: "session_open" }),
       expect.any(Number),
     );
     // Final state is "resumed" (from successful restore), no error surfaced.
@@ -349,12 +353,39 @@ describe("resumeWithSilentFallback", () => {
     });
   });
 
+  it("clears a suppressed passive restore without reporting a restored workspace", async () => {
+    mockRequest
+      .mockResolvedValueOnce({ success: false, task_id: TASK_ID, state: FAILED_STATE })
+      .mockResolvedValueOnce({ success: true, activation_disposition: "suppressed" });
+    const { setters, calls } = createSetters();
+    const attempt = {
+      taskId: TASK_ID,
+      sessionId: SESSION_ID,
+      environmentId: "sandbox-environment",
+      revision: 1,
+      status: "pending" as const,
+    };
+    const clear = vi.fn(() => true);
+    setters.workspaceRestoration = {
+      begin: () => attempt,
+      complete: vi.fn(() => true),
+      fail: vi.fn(() => true),
+      clear,
+    };
+
+    expect(await resumeWithSilentFallback(TASK_ID, SESSION_ID, null, setters)).toBe(false);
+    expect(clear).toHaveBeenCalledWith(attempt);
+    expect(calls.resumptionStates.at(-1)).toBe("idle");
+    expect(calls.notices.at(-1)).toBeNull();
+  });
+
   it("falls back to restore_workspace silently when resume throws", async () => {
     mockRequest.mockRejectedValueOnce(new Error("ws timeout")).mockResolvedValueOnce({
       success: true,
       task_id: TASK_ID,
       session_id: SESSION_ID,
       state: FAILED_STATE,
+      agent_execution_id: RESTORE_EXECUTION_ID,
     });
     const { setters, calls } = createSetters();
 
@@ -385,7 +416,9 @@ describe("resumeWithSilentFallback", () => {
           task_id: TASK_ID,
           session_id: SESSION_ID,
           state: FAILED_STATE,
-          ...(restored ? {} : { error: WORKSPACE_RESTORE_ERROR }),
+          ...(restored
+            ? { agent_execution_id: RESTORE_EXECUTION_ID }
+            : { error: WORKSPACE_RESTORE_ERROR }),
         });
       const { setters, calls } = createSetters();
       await resumeWithSilentFallback(TASK_ID, SESSION_ID, null, setters);
@@ -476,6 +509,95 @@ describe("resumeWithSilentFallback", () => {
     await resumeWithSilentFallback(TASK_ID, SESSION_ID, null, setters);
 
     expect(setAgentctlReady).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    "recognizes a concurrent resume with workspace fallback enabled=%s",
+    async (allowWorkspaceFallback) => {
+      const { setters, calls } = createSetters();
+      const setResumeSkipped = vi.fn();
+      setters.setResumeSkipped = setResumeSkipped;
+      let liveState = "STARTING";
+      mockRequest.mockImplementationOnce(async () => {
+        liveState = "RUNNING";
+        throw new WebSocketRequestTimeoutError(LAUNCH_ACTION);
+      });
+      setters.getLiveSession = () => ({
+        state: liveState,
+        started_at: STARTED_AT,
+        updated_at: LATER_AT,
+      });
+      const beginRestore = vi.fn();
+      setters.workspaceRestoration = {
+        begin: beginRestore,
+        complete: vi.fn(() => true),
+        fail: vi.fn(() => true),
+        clear: vi.fn(() => true),
+      };
+
+      const resumed = await resumeWithSilentFallback(
+        TASK_ID,
+        SESSION_ID,
+        { state: "STARTING", started_at: STARTED_AT, updated_at: LATER_AT },
+        setters,
+        { allowWorkspaceFallback },
+      );
+
+      expect(resumed).toBe(true);
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+      expect(mockRequest).toHaveBeenCalledWith(
+        LAUNCH_ACTION,
+        expect.objectContaining({ intent: "resume" }),
+        expect.any(Number),
+      );
+      expect(beginRestore).not.toHaveBeenCalled();
+      expect(calls.resumptionStates.at(-1)).toBe("running");
+      expect(setResumeSkipped).toHaveBeenCalledWith(SESSION_ID, false);
+      expect(calls.errors.at(-1)).toBeNull();
+      expect(calls.notices.at(-1)).toBeNull();
+      expect(calls.recoveryFailures.at(-1)).toBeNull();
+    },
+  );
+
+  it("keeps read-only fallback when a stale RUNNING session fails to resume", async () => {
+    mockRequest
+      .mockRejectedValueOnce(new WebSocketRequestTimeoutError(LAUNCH_ACTION))
+      .mockResolvedValueOnce({
+        success: true,
+        task_id: TASK_ID,
+        session_id: SESSION_ID,
+        state: "RUNNING",
+        agent_execution_id: RESTORE_EXECUTION_ID,
+      });
+    const { setters, calls } = createSetters();
+    setters.getLiveSession = () => ({
+      state: "RUNNING",
+      started_at: STARTED_AT,
+      updated_at: LATER_AT,
+    });
+
+    const restored = await resumeWithSilentFallback(
+      TASK_ID,
+      SESSION_ID,
+      { state: "RUNNING", started_at: STARTED_AT, updated_at: LATER_AT },
+      setters,
+    );
+
+    expect(restored).toBe(true);
+    expect(mockRequest).toHaveBeenCalledTimes(2);
+    expect(mockRequest).toHaveBeenNthCalledWith(
+      2,
+      LAUNCH_ACTION,
+      expect.objectContaining({ intent: "restore_workspace" }),
+      expect.any(Number),
+    );
+    expect(calls.notices.at(-1)).toBe("Workspace restored in read-only mode");
+    expect(calls.recoveryFailures.at(-1)).toEqual(
+      expect.objectContaining({
+        outcome: "workspace_read_only",
+        resumeError: expect.any(String),
+      }),
+    );
   });
 
   it("keeps workspace-only restore failures out of global recovery feedback", async () => {
@@ -586,6 +708,43 @@ describe("useSessionResumption", () => {
     };
   });
 
+  it.each(["warm", "cold"])("wakes a %s Sprite only on visible focus", async (remote_state) => {
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    const status = {
+      task_id: TASK_ID,
+      session_id: SESSION_ID,
+      state: "WAITING_FOR_INPUT",
+      is_agent_running: false,
+      needs_resume: true,
+      is_resumable: true,
+      executor_type: "sprites",
+      remote_state,
+      auto_resume_allowed: true,
+      remote_checked_at: LATER_AT,
+    };
+    mockRequest.mockImplementation(async (action: string) =>
+      action === STATUS_ACTION ? status : { success: true, agent_execution_id: "restored" },
+    );
+    try {
+      await act(async () => {
+        renderHook(() => useSessionResumption(TASK_ID, SESSION_ID));
+      });
+      expect(mockRequest.mock.calls.filter(([action]) => action === LAUNCH_ACTION)).toHaveLength(0);
+      visibility.mockReturnValue("visible");
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+        window.dispatchEvent(new Event("focus"));
+      });
+      const calls = mockRequest.mock.calls.filter(([action]) => action === LAUNCH_ACTION);
+      expect(calls).toHaveLength(1);
+      expect(calls[0][1]).toMatchObject({ activation_source: "session_focus", intent: "resume" });
+    } finally {
+      visibility.mockRestore();
+      focus.mockRestore();
+    }
+  });
+
   it("prioritizes visible restart restoration before a pending startup status request settles", async () => {
     const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     const status = Promise.withResolvers<unknown>();
@@ -615,6 +774,85 @@ describe("useSessionResumption", () => {
       });
       expect(mockRequest.mock.calls.filter(([action]) => action === LAUNCH_ACTION)).toHaveLength(1);
       unmount();
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
+  it("does not prioritize a restart focus for a suspendable session when the preference is on", async () => {
+    mockPreventAutoStart = true;
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const status = Promise.withResolvers<unknown>();
+    mockSessionItems[SESSION_ID] = {
+      state: "WAITING_FOR_INPUT",
+      session_recovery_blocks: [{ consumer_reference: "agent_delivery" }],
+    };
+    mockRequest.mockImplementation((action: string) =>
+      action === STATUS_ACTION ? status.promise : Promise.resolve({ success: true }),
+    );
+    try {
+      renderHook(() => useSessionResumption(TASK_ID, SESSION_ID));
+      await waitFor(() =>
+        expect(mockRequest).toHaveBeenCalledWith(
+          STATUS_ACTION,
+          expect.anything(),
+          expect.any(Number),
+        ),
+      );
+      expect(mockRequest.mock.calls.some(([action]) => action === LAUNCH_ACTION)).toBe(false);
+
+      await act(async () =>
+        status.resolve({
+          session_id: SESSION_ID,
+          task_id: TASK_ID,
+          state: "WAITING_FOR_INPUT",
+          is_agent_running: false,
+          is_resumable: true,
+          needs_resume: true,
+          is_idle_suspended: true,
+          auto_resume_allowed: true,
+          resume_reason: "idle_suspension",
+          updated_at: STARTED_AT,
+        }),
+      );
+      await waitFor(() => expect(mockSetResumeSkipped).toHaveBeenCalledWith(SESSION_ID, true));
+      expect(mockRequest.mock.calls.some(([action]) => action === LAUNCH_ACTION)).toBe(false);
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
+  it("sends one focus resume for a live settled session after skipping restart priority", async () => {
+    mockPreventAutoStart = true;
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    mockSessionItems[SESSION_ID] = {
+      state: "WAITING_FOR_INPUT",
+      session_recovery_blocks: [{ consumer_reference: "agent_delivery" }],
+    };
+    mockRequest.mockResolvedValueOnce({
+      session_id: SESSION_ID,
+      task_id: TASK_ID,
+      state: "WAITING_FOR_INPUT",
+      is_agent_running: true,
+      is_resumable: false,
+      needs_resume: false,
+      is_idle_suspended: false,
+      updated_at: LATER_AT,
+    });
+    try {
+      renderHook(() => useSessionResumption(TASK_ID, SESSION_ID));
+      await waitFor(() =>
+        expect(mockRequest).toHaveBeenCalledWith(
+          LAUNCH_ACTION,
+          expect.objectContaining({
+            activation_source: "session_focus",
+            intent: "resume",
+            session_id: SESSION_ID,
+          }),
+          expect.any(Number),
+        ),
+      );
+      expect(mockRequest.mock.calls.filter(([action]) => action === LAUNCH_ACTION)).toHaveLength(1);
     } finally {
       visibility.mockRestore();
     }
@@ -1001,6 +1239,181 @@ describe("useSessionResumption prevent-auto-start gate", () => {
   });
 });
 
+function resetSessionResumptionMocks() {
+  vi.clearAllMocks();
+  mockConnectionStatus = "connected";
+  mockPreventAutoStart = false;
+  mockSessionItems = { s1: { started_at: STARTED_AT } };
+}
+
+describe("useSessionResumption active agent start attempt", () => {
+  beforeEach(resetSessionResumptionMocks);
+
+  it("does not auto-resume a session with an active agent start attempt", async () => {
+    mockSessionItems = {
+      s1: {
+        started_at: STARTED_AT,
+        state: "STARTING",
+        metadata: { agent_start_attempt_id: "attempt-1" },
+      },
+    };
+    mockRequest.mockImplementation(async (action: string) => {
+      if (action === STATUS_ACTION) {
+        return {
+          session_id: SESSION_ID,
+          task_id: TASK_ID,
+          state: "STARTING",
+          is_agent_running: false,
+          is_resumable: true,
+          needs_resume: true,
+        };
+      }
+      return { success: true, session_id: SESSION_ID, task_id: TASK_ID, state: "STARTING" };
+    });
+
+    renderHook(() => useSessionResumption(TASK_ID, SESSION_ID));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe("useSessionResumption while automatic resume starts", () => {
+  beforeEach(resetSessionResumptionMocks);
+
+  it("keeps the workspace fallback when the pending resume enters STARTING", async () => {
+    const resume = Promise.withResolvers<unknown>();
+    mockRequest
+      .mockResolvedValueOnce({
+        session_id: SESSION_ID,
+        task_id: TASK_ID,
+        state: "WAITING_FOR_INPUT",
+        is_agent_running: false,
+        is_resumable: true,
+        needs_resume: true,
+      })
+      .mockReturnValueOnce(resume.promise)
+      .mockResolvedValueOnce({ success: true, agent_execution_id: RESTORE_EXECUTION_ID });
+    const { rerender } = renderHook(() => useSessionResumption(TASK_ID, SESSION_ID));
+    await waitFor(() => expect(mockRequest.mock.calls[1]?.[1]).toMatchObject({ intent: "resume" }));
+    mockSessionItems = {
+      s1: {
+        started_at: STARTED_AT,
+        state: "STARTING",
+        metadata: { agent_start_attempt_id: "resume-1" },
+      },
+    };
+    rerender();
+    await act(async () => resume.resolve({ success: false, error: "Resume failed" }));
+    expect(mockRequest.mock.calls[2]?.[1]).toMatchObject({ intent: "restore_workspace" });
+  });
+});
+
+describe("useSessionResumption after agent start arrives during status", () => {
+  beforeEach(resetSessionResumptionMocks);
+
+  it("does not resume when a fresh start attempt arrives during the status read", async () => {
+    const status = Promise.withResolvers<unknown>();
+    mockRequest.mockReturnValueOnce(status.promise);
+    const { rerender } = renderHook(
+      ({ revision }) => {
+        void revision;
+        return useSessionResumption(TASK_ID, SESSION_ID);
+      },
+      { initialProps: { revision: 0 } },
+    );
+    await waitFor(() =>
+      expect(mockRequest).toHaveBeenCalledWith(STATUS_ACTION, expect.anything(), 10000),
+    );
+
+    mockSessionItems = {
+      s1: {
+        started_at: STARTED_AT,
+        state: "STARTING",
+        metadata: { agent_start_attempt_id: "attempt-1" },
+      },
+    };
+    rerender({ revision: 1 });
+    await act(async () =>
+      status.resolve({
+        session_id: SESSION_ID,
+        task_id: TASK_ID,
+        state: "IDLE",
+        is_agent_running: false,
+        is_resumable: true,
+        needs_resume: true,
+      }),
+    );
+
+    expect(mockRequest.mock.calls.map(([action]) => action)).toEqual([STATUS_ACTION]);
+  });
+});
+
+describe("useSessionResumption failed agent start attempt", () => {
+  beforeEach(resetSessionResumptionMocks);
+
+  it("still surfaces a failed launch when its attempt metadata remains", async () => {
+    mockSessionItems = {
+      s1: {
+        started_at: STARTED_AT,
+        state: "FAILED",
+        metadata: { agent_start_attempt_id: "attempt-1" },
+      },
+    };
+    mockRequest.mockResolvedValueOnce({
+      session_id: SESSION_ID,
+      task_id: TASK_ID,
+      state: "FAILED",
+      error: "Agent start failed",
+    });
+
+    const { result } = renderHook(() => useSessionResumption(TASK_ID, SESSION_ID));
+    await waitFor(() => expect(result.current.error).toBe("Agent start failed"));
+
+    expect(mockRequest).toHaveBeenCalledWith(STATUS_ACTION, expect.anything(), 10000);
+    expect(mockRequest.mock.calls.map(([action]) => action)).toEqual([STATUS_ACTION]);
+  });
+
+  it("does not auto-restore a failed bootstrap launch when status still requests workspace restore", async () => {
+    mockSessionItems = {
+      s1: {
+        started_at: STARTED_AT,
+        state: "FAILED",
+        metadata: {
+          agent_start_attempt_id: "start-attempt-1",
+          last_agent_error: {
+            scope: "session",
+            phase: "bootstrap",
+            message: "The agent could not start.",
+            attempt_id: "execution-1",
+            agent_execution_id: "execution-1",
+            occurred_at: LATER_AT,
+          },
+        },
+      },
+    };
+    mockRequest.mockResolvedValueOnce({
+      session_id: SESSION_ID,
+      task_id: TASK_ID,
+      state: "FAILED",
+      is_agent_running: false,
+      is_resumable: false,
+      needs_resume: false,
+      needs_workspace_restore: true,
+    });
+
+    const { result } = renderHook(() => useSessionResumption(TASK_ID, SESSION_ID));
+    await waitFor(() => expect(result.current.sessionStatus?.needs_workspace_restore).toBe(true));
+
+    expect(result.current.resumptionState).toBe("idle");
+    expect(mockRequest.mock.calls.map(([action]) => action)).toEqual([STATUS_ACTION]);
+    expect(mockSetTaskSession).not.toHaveBeenCalled();
+  });
+});
+
 describe("useSessionResumption skipAutomaticRecovery", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -1362,7 +1775,7 @@ describe("idle-suspended session focus recovery", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockConnectionStatus = "connected";
-    mockPreventAutoStart = true;
+    mockPreventAutoStart = false;
     mockSessionItems = {
       s1: {
         started_at: STARTED_AT,
@@ -1430,45 +1843,134 @@ describe("idle-suspended session focus recovery", () => {
     expect(mockRequest.mock.calls.some(([action]) => action === LAUNCH_ACTION)).toBe(false);
   });
 
-  it("resumes the selected session without a prompt despite the preference", async () => {
-    mockRequest
-      .mockResolvedValueOnce({
-        session_id: SESSION_ID,
-        task_id: TASK_ID,
-        state: "WAITING_FOR_INPUT",
-        is_agent_running: false,
-        is_resumable: true,
-        needs_resume: true,
-        is_idle_suspended: true,
-        auto_resume_allowed: true,
-        resume_reason: "idle_suspension",
-        updated_at: STARTED_AT,
-      })
-      .mockResolvedValueOnce({
-        success: true,
-        task_id: TASK_ID,
-        session_id: SESSION_ID,
-        state: "STARTING",
-      })
-      .mockResolvedValueOnce({
-        session_id: SESSION_ID,
-        task_id: TASK_ID,
-        state: "RUNNING",
-        is_agent_running: true,
-        is_resumable: false,
-        needs_resume: false,
-      });
+  it("keeps an idle-suspended session stopped when the preference is on", async () => {
+    mockPreventAutoStart = true;
+    mockRequest.mockResolvedValueOnce({
+      session_id: SESSION_ID,
+      task_id: TASK_ID,
+      state: "WAITING_FOR_INPUT",
+      is_agent_running: false,
+      is_resumable: true,
+      needs_resume: true,
+      is_idle_suspended: true,
+      auto_resume_allowed: true,
+      resume_reason: "idle_suspension",
+      updated_at: STARTED_AT,
+    });
 
     renderHook(() => useSessionResumption(TASK_ID, SESSION_ID));
 
     await waitFor(() => {
-      expect(mockRequest).toHaveBeenCalledWith(
-        LAUNCH_ACTION,
-        expect.objectContaining({ intent: "resume", activation_source: "session_focus" }),
-        expect.any(Number),
-      );
+      expect(mockSetResumeSkipped).toHaveBeenCalledWith(SESSION_ID, true);
     });
-    expect(mockSetResumeSkipped).not.toHaveBeenCalledWith(SESSION_ID, true);
+    expect(mockRequest.mock.calls.some(([action]) => action === LAUNCH_ACTION)).toBe(false);
+  });
+
+  it("does not resume an idle-suspended session on window focus when the preference is on", async () => {
+    mockPreventAutoStart = true;
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    let statusRequestCount = 0;
+    const settledStatus = {
+      session_id: SESSION_ID,
+      task_id: TASK_ID,
+      state: "COMPLETED",
+      is_agent_running: false,
+      is_resumable: false,
+      needs_resume: false,
+      updated_at: STARTED_AT,
+    };
+    const suspendedStatus = {
+      session_id: SESSION_ID,
+      task_id: TASK_ID,
+      state: "WAITING_FOR_INPUT",
+      is_agent_running: false,
+      is_resumable: true,
+      needs_resume: true,
+      is_idle_suspended: true,
+      auto_resume_allowed: true,
+      resume_reason: "idle_suspension",
+      updated_at: LATER_AT,
+    };
+    mockRequest.mockImplementation((action: string) => {
+      if (action === STATUS_ACTION) {
+        statusRequestCount += 1;
+        return Promise.resolve(statusRequestCount === 1 ? settledStatus : suspendedStatus);
+      }
+      return Promise.resolve(undefined);
+    });
+
+    try {
+      renderHook(() => useSessionResumption(TASK_ID, SESSION_ID));
+      await waitFor(() => expect(statusRequestCount).toBe(1));
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      await waitFor(() => expect(statusRequestCount).toBe(2));
+      await waitFor(() => {
+        expect(mockSetResumeSkipped).toHaveBeenCalledWith(SESSION_ID, true);
+      });
+      expect(mockRequest.mock.calls.some(([action]) => action === LAUNCH_ACTION)).toBe(false);
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
+  it("resumes an idle-suspended session on window focus when the preference is off", async () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    let statusRequestCount = 0;
+    const settledStatus = {
+      session_id: SESSION_ID,
+      task_id: TASK_ID,
+      state: "COMPLETED",
+      is_agent_running: false,
+      is_resumable: false,
+      needs_resume: false,
+      updated_at: STARTED_AT,
+    };
+    const suspendedStatus = {
+      session_id: SESSION_ID,
+      task_id: TASK_ID,
+      state: "WAITING_FOR_INPUT",
+      is_agent_running: false,
+      is_resumable: true,
+      needs_resume: true,
+      is_idle_suspended: true,
+      auto_resume_allowed: true,
+      resume_reason: "idle_suspension",
+      updated_at: LATER_AT,
+    };
+    mockRequest.mockImplementation((action: string) => {
+      if (action === STATUS_ACTION) {
+        statusRequestCount += 1;
+        return Promise.resolve(statusRequestCount === 1 ? settledStatus : suspendedStatus);
+      }
+      if (action === LAUNCH_ACTION) {
+        return Promise.resolve({
+          success: true,
+          task_id: TASK_ID,
+          session_id: SESSION_ID,
+          state: "STARTING",
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+
+    try {
+      renderHook(() => useSessionResumption(TASK_ID, SESSION_ID));
+      await waitFor(() => expect(statusRequestCount).toBe(1));
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      await waitFor(() => {
+        expect(mockRequest).toHaveBeenCalledWith(
+          LAUNCH_ACTION,
+          expect.objectContaining({ intent: "resume", activation_source: "session_focus" }),
+          expect.any(Number),
+        );
+      });
+    } finally {
+      visibility.mockRestore();
+    }
   });
 
   it("joins an in-flight startup recovery when the selected session receives focus", async () => {

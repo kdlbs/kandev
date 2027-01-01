@@ -28,6 +28,7 @@ func (s *Server) handleSystemMetrics(c *gin.Context) {
 	snapshot.ID = "agentctl"
 	snapshot.Label = "Execution"
 	snapshot.Kind = "execution"
+	snapshot.Machine = s.metricsCollector.MachineFacts()
 	snapshot.Metrics = s.mergeMetricsInRequestOrder(metricIDs, snapshot.Metrics)
 	c.JSON(http.StatusOK, snapshot)
 }

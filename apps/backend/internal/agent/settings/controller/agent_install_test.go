@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -515,5 +516,16 @@ func TestFilteredInstallEnv(t *testing.T) {
 		if _, ok := got[k]; !ok {
 			t.Errorf("%s should have been kept", k)
 		}
+	}
+}
+
+func TestInstallActionRespectsPolicyAfterQueue(t *testing.T) {
+	store := &JobStore{executionPolicy: policy.New([]string{"local"}, policy.Settings{})}
+	err := store.runLocalInstall(t.Context(), func(context.Context, func(string)) error {
+		t.Fatal("blocked installer ran")
+		return nil
+	}, nil)
+	if !errors.Is(err, policy.ErrHostDisabled) {
+		t.Fatalf("got %v", err)
 	}
 }

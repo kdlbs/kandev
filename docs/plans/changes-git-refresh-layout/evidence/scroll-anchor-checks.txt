@@ -1,0 +1,26 @@
+Changes panel scroll verification
+
+Before the follow-up, using c001968565cb
+- A refresh with equal rows immediately after scrolling moved the viewport
+  from 280 px to 0 px. It read scrollHeight twice and scrollTop once.
+- The desktop and phone commit spacing tests both failed at the anchor
+  assertion after a measurement refresh. These match the failures in
+  E2E Tests run 49844531863, attempt 2, shards 16 and 17.
+
+After the follow-up, using the work order inputs
+- Vitest: 39 tests passed across the viewport, measurement, layout key and
+  panel context suites. Membership refreshes retain the layout key with
+  listed files and update it when the list is empty.
+- Rendering equal rows keeps the offset at zero or 280 px, including a
+  refresh immediately after scrolling. It reads neither scrollTop nor
+  scrollHeight.
+- Two prepends before a scroll event preserve the original row's position.
+  The offset progresses from 280 px to 308 px to 336 px. A later scroll to
+  560 px stays in place on the next refresh.
+- Chromium E2E: two tests passed with retries disabled. The Git refresh
+  updated the displayed file with the same scroll owner and zero reads of
+  scrollHeight or getBoundingClientRect. The commit spacing test preserved
+  the anchor through refresh, resize and reopening.
+- Mobile Chromium E2E: the commit spacing test passed with retries disabled.
+  The visible anchor and contiguous spacing survived refresh and resizing.
+- TypeScript checking, changed-file web lint and Prettier checking passed.

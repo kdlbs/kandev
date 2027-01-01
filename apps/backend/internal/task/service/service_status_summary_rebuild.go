@@ -96,6 +96,10 @@ func (s *Service) ReconcileTaskStatusSummaries(
 	if err := ctx.Err(); err != nil {
 		return summaries, err
 	}
+	s.reconcileLegacyPRProjections(ctx, tasks, summaries)
+	if err := ctx.Err(); err != nil {
+		return summaries, err
+	}
 	activityByTask, activityObserved := s.loadSummaryActivity(ctx, taskIDs(tasks))
 	if err := ctx.Err(); err != nil {
 		return summaries, err
@@ -108,10 +112,24 @@ func (s *Service) ReconcileTaskStatusSummaries(
 	if err := ctx.Err(); err != nil {
 		return summaries, err
 	}
+	var unread summaryUnreadObservation
+	if sessionsByTask != nil {
+		unread = s.loadSummaryUnread(ctx, flattenTaskSessions(tasks, sessionsByTask))
+	}
 	failedTaskIDs, reconcileErr := s.reconcileExistingSummaries(
 		ctx, tasks, sessionsByTask, sessionsByTask != nil, pendingBySession, summaries, activityByTask,
-		activityObserved, launchQueueByTask, completionGates, completionGatesLoaded,
+		activityObserved, launchQueueByTask, completionGates, completionGatesLoaded, unread,
 	)
+	if err := ctx.Err(); err != nil {
+		return summaries, err
+	}
+	quotaWaits, err := s.loadSummaryQuotaWaits(ctx, taskIDs(tasks))
+	if err != nil {
+		if s.logger != nil && !isRequestCancellationError(ctx, err) {
+			s.logger.Warn("failed to load task quota waits for status summary", zap.Error(err))
+		}
+		quotaWaits = nil
+	}
 	if err := ctx.Err(); err != nil {
 		return summaries, err
 	}
@@ -129,12 +147,116 @@ func (s *Service) ReconcileTaskStatusSummaries(
 	}
 	summaries = s.rebuildMissingSummaries(
 		ctx, rebuildTasks, sessionsByTask, pendingBySession, summaries, activityByTask,
-		activityObserved, launchQueueByTask, completionGates, completionGatesLoaded,
+		activityObserved, launchQueueByTask, completionGates, completionGatesLoaded, unread, quotaWaits,
 	)
 	if err := ctx.Err(); err != nil {
 		return summaries, err
 	}
+	if quotaWaits != nil {
+		for _, task := range tasks {
+			if task == nil || summaries[task.ID] == nil {
+				continue
+			}
+			repaired, repairErr := s.reconcileSummaryQuotaWait(ctx, task, summaries[task.ID], quotaWaits[task.ID])
+			if repairErr != nil {
+				if repaired != nil {
+					summaries[task.ID] = repaired
+				}
+				s.logSummaryRepairFailure(ctx, task.ID, "quota wait", repairErr)
+				continue
+			}
+			summaries[task.ID] = repaired
+		}
+	}
 	return summaries, reconcileErr
+}
+
+func (s *Service) reconcileLegacyPRProjections(
+	ctx context.Context,
+	tasks []*models.Task,
+	summaries map[string]*statussummary.TaskStatusSummary,
+) {
+	stale := make([]*models.Task, 0, len(tasks))
+	for _, task := range tasks {
+		if task == nil || task.ID == "" {
+			continue
+		}
+		current := summaries[task.ID]
+		if current != nil && current.PRProjectionVersion < statussummary.CurrentPRProjectionVersion {
+			stale = append(stale, task)
+		}
+	}
+	if len(stale) == 0 {
+		return
+	}
+	pullRequests, observed := s.loadSummaryPRs(ctx, taskIDs(stale))
+	if !observed || ctx.Err() != nil {
+		return
+	}
+	now := time.Now().UTC()
+	for _, task := range stale {
+		if ctx.Err() != nil {
+			return
+		}
+		s.reconcileLegacyPRProjection(ctx, task, pullRequests[task.ID], summaries, now)
+	}
+}
+
+func (s *Service) reconcileLegacyPRProjection(
+	ctx context.Context,
+	task *models.Task,
+	pullRequests []statussummary.PullRequestInput,
+	summaries map[string]*statussummary.TaskStatusSummary,
+	now time.Time,
+) {
+	current := summaries[task.ID]
+	for attempt := 0; current != nil && current.PRProjectionVersion < statussummary.CurrentPRProjectionVersion && attempt < maxSummaryReconcileAttempts; attempt++ {
+		prSummary := statussummary.BuildFromAuthoritative(statussummary.RebuildInput{
+			PRObserved: true, PullRequests: pullRequests, Now: now,
+		}).PullRequest
+		next := *current
+		next.PullRequest = prSummary
+		next.PRProjectionVersion = statussummary.CurrentPRProjectionVersion
+		next.Revision = current.Revision + 1
+		next.UpdatedAt = now
+		if err := next.Validate(); err != nil {
+			s.logSummaryRepairFailure(ctx, task.ID, "PR projection validate", err)
+			return
+		}
+		accepted, err := s.statusSummaries.CompareAndUpdateTaskStatusSummary(ctx, &statussummary.StoredTaskStatusSummary{
+			TaskID: task.ID, WorkspaceID: task.WorkspaceID, Summary: next,
+		})
+		if err != nil {
+			s.logSummaryRepairFailure(ctx, task.ID, "PR projection persist", err)
+			return
+		}
+		if accepted {
+			summaries[task.ID] = &next
+			s.publishReconciledSummary(ctx, task, next)
+			return
+		}
+		current, err = s.reloadLegacyPRProjection(ctx, task, summaries)
+		if err != nil {
+			s.logSummaryRepairFailure(ctx, task.ID, "PR projection reload", err)
+			return
+		}
+	}
+}
+
+func (s *Service) reloadLegacyPRProjection(
+	ctx context.Context,
+	task *models.Task,
+	summaries map[string]*statussummary.TaskStatusSummary,
+) (*statussummary.TaskStatusSummary, error) {
+	rows, err := s.statusSummaries.LoadTaskStatusSummaries(ctx, []string{task.ID})
+	if err != nil {
+		return nil, err
+	}
+	current := rows[task.ID]
+	if current != nil {
+		summaries[task.ID] = current
+	}
+	return current, nil
 }
 
 func (s *Service) reconcileExistingSummaries(
@@ -149,6 +271,7 @@ func (s *Service) reconcileExistingSummaries(
 	launchQueueByTask map[string]*statussummary.LaunchQueueSummary,
 	completionGates map[string]completionGateSummaryObservation,
 	completionGatesLoaded bool,
+	unread summaryUnreadObservation,
 ) (map[string]struct{}, error) {
 	var reconcileErr error
 	failedTaskIDs := make(map[string]struct{})
@@ -164,6 +287,7 @@ func (s *Service) reconcileExistingSummaries(
 		action := pendingActionForTask(sessions, pendingBySession)
 		var reconciled *statussummary.TaskStatusSummary
 		var err error
+		unreadValue := unread.forTask(sessions)
 		if completionGatesLoaded {
 			observation, ok := completionGates[task.ID]
 			if !ok {
@@ -171,12 +295,12 @@ func (s *Service) reconcileExistingSummaries(
 			}
 			reconciled, err = s.reconcileExistingSummaryWithGateObservation(
 				ctx, task, summaries[task.ID], action, activityByTask[task.ID], activityObserved,
-				runningSessions, observation, launchQueueByTask[task.ID],
+				runningSessions, observation, unreadValue, launchQueueByTask[task.ID],
 			)
 		} else {
 			reconciled, err = s.reconcileExistingSummary(
 				ctx, task, summaries[task.ID], action, activityByTask[task.ID], activityObserved,
-				runningSessions, launchQueueByTask[task.ID],
+				runningSessions, unreadValue, launchQueueByTask[task.ID],
 			)
 		}
 		if err != nil {
@@ -219,6 +343,8 @@ func (s *Service) rebuildMissingSummaries(
 	launchQueueByTask map[string]*statussummary.LaunchQueueSummary,
 	completionGates map[string]completionGateSummaryObservation,
 	completionGatesLoaded bool,
+	unread summaryUnreadObservation,
+	quotaWaits map[string]*statussummary.QuotaWaitSummary,
 ) map[string]*statussummary.TaskStatusSummary {
 	if ctx.Err() != nil {
 		return summaries
@@ -273,8 +399,10 @@ func (s *Service) rebuildMissingSummaries(
 		if ctx.Err() != nil {
 			return summaries
 		}
-		s.rebuildMissingSummary(ctx, task, summaries, s.rebuildInput(
+		input := s.rebuildInput(
 			taskLaunchErrorSummary(task),
+			taskTurnErrorSummary(task),
+			true,
 			sessionsByTask[task.ID],
 			environmentIDsByTask[task.ID],
 			pendingBySession,
@@ -290,7 +418,10 @@ func (s *Service) rebuildMissingSummaries(
 			activityObserved,
 			sessionsByTask != nil,
 			now,
-		))
+		)
+		input.QuotaWait = quotaWaits[task.ID]
+		unread.applyToRebuild(&input)
+		s.rebuildMissingSummary(ctx, task, summaries, input)
 	}
 	return summaries
 }

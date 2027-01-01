@@ -18,6 +18,7 @@ test.describe("Coordinator Needs you and Queue", () => {
     seedData,
   }) => {
     test.setTimeout(90_000);
+    await testPage.setViewportSize({ width: 1280, height: 1200 });
     const coordinator = await apiClient.createCoordinator(seedData.workspaceId, {
       name: "Planner",
       agent_profile_id: seedData.agentProfileId,
@@ -63,7 +64,23 @@ test.describe("Coordinator Needs you and Queue", () => {
     await expect(card.getByText("The agent is waiting for your answer")).toBeVisible();
     // AC-COORDINATOR-RELAY-001.1: with phase 3 effective (the e2e profile), Answer here
     // replaces the phase 1 "Your answer, on the task" text for an answerable question.
-    await expect(card.getByRole("button", { name: "Answer here" })).toBeVisible();
+    const answerHere = card.getByRole("button", { name: "Answer here" });
+    await expect(answerHere).toBeVisible();
+    await answerHere.click();
+    const answerPanel = card.getByTestId("question-answer");
+    const container = answerPanel.getByTestId("clarification-overlay-container");
+    await expect(container).toBeVisible();
+    const hostMax = Number(await container.getAttribute("data-host-max-height"));
+    expect(hostMax).toBeGreaterThan(Math.round((await testPage.evaluate(() => innerHeight)) * 0.5));
+    const sizeToggle = answerPanel.getByTestId("clarification-panel-size-toggle");
+    await expect(sizeToggle).toHaveCount(1);
+    await expect(sizeToggle).toHaveAttribute("aria-label", "Expand");
+    await expect(sizeToggle).toBeEnabled();
+    await sizeToggle.click();
+    await expect(container).toHaveCSS("height", `${hostMax}px`);
+    await expect(sizeToggle).toHaveAttribute("aria-label", "Restore");
+    await sizeToggle.click();
+    await expect.poll(() => container.evaluate((el) => (el as HTMLElement).style.height)).toBe("");
 
     const askAboutThis = card.getByRole("button", { name: "Ask about this" });
     await expect(askAboutThis).toBeVisible();
@@ -190,6 +207,24 @@ test.describe("Coordinator Needs you and Queue", () => {
       ([readyPRs, inReviewPRs]) => readyPRs.length === 1 && inReviewPRs.length === 1,
       15_000,
       "waiting for both seeded PR associations to read back",
+    );
+
+    // The Queue classifies from task.status_summary.pull_request.aggregate_state,
+    // which the PR projector updates asynchronously. Navigating before both
+    // summaries project the expected states makes the count strip race the
+    // update and can leave the In review count at 0.
+    await pollUntil(
+      async () => (await apiClient.listTasks(seedData.workspaceId)).tasks,
+      (tasks) => {
+        const readySummary = tasks.find((task) => task.id === readyTask.id)?.status_summary;
+        const inReviewSummary = tasks.find((task) => task.id === inReviewTask.id)?.status_summary;
+        return (
+          readySummary?.pull_request?.aggregate_state === "ready" &&
+          inReviewSummary?.pull_request?.aggregate_state === "awaiting_review"
+        );
+      },
+      15_000,
+      "waiting for both seeded PR aggregate states to reach task summaries",
     );
 
     const prsPromise = waitForHttp(testPage, "GET", /\/api\/v1\/github\/task-prs$/);

@@ -27,6 +27,7 @@ func TestManagedNPMRuntimeContracts(t *testing.T) {
 		{"gemini", NewGemini(), "@google/gemini-cli", []string{"--acp"}},
 		{"pi", NewPiACP(), "pi-acp", nil},
 		{"muse", NewMuseACP(), "@bex-co/muse-code-acp", nil},
+		{"zcode", NewZCodeACP(), "zcode-acp-server", []string{"server", "--backend", "zcode"}},
 	}
 
 	for _, tt := range tests {
@@ -158,6 +159,7 @@ func TestManagedAgentsHonorExactVersionCommandOption(t *testing.T) {
 		{"gemini", NewGemini()},
 		{"pi", NewPiACP()},
 		{"muse", NewMuseACP()},
+		{"zcode", NewZCodeACP()},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

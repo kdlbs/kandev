@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Storage cleanup now explains when Go cache cleanup can run and records the measured size and saved trigger when a run removes nothing."}

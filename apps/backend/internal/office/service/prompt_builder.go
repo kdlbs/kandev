@@ -23,13 +23,19 @@ const RunPayloadOneTimeInstructionsKey = "one_time_instructions"
 
 // PromptContext holds the data needed to build a run prompt.
 type PromptContext struct {
-	Reason string
+	ChatProject string
+	AgentChat   bool
+	ChatHistory string
+	Reason      string
 
 	// OneTimeInstructions carries a workflow move's one-shot instructions for
 	// this run only. When set, BuildPrompt appends it after the per-reason
 	// prompt body. Office runs build their prompt from a template rather than
 	// the durable step, so move instructions ride on the run payload.
 	OneTimeInstructions string
+	RoutineID           string
+	RoutineName         string
+	RoutineDescription  string
 
 	// Task fields
 	TaskID          string
@@ -43,6 +49,13 @@ type PromptContext struct {
 	CommentBody       string
 	CommentAuthor     string
 	CommentAuthorType string
+
+	// Handoff completion fields come from the durable delivery-task record.
+	HandoffDeliveryTaskID string
+	HandoffDeliveryTitle  string
+	HandoffDeliveryState  string
+	HandoffWorkerRunID    string
+	HandoffWorkerSummary  string
 
 	// Blocker fields
 	ResolvedBlockerTitles []string
@@ -71,6 +84,10 @@ type PromptContext struct {
 	FailedAgentID     string
 	FailedSessionID   string
 	AgentErrorMessage string
+
+	// Blocker failure fields (task_blocker_failed escalation)
+	BlockerFailure            *BlockerFailurePrompt
+	AdditionalBlockerFailures []BlockerFailurePrompt
 
 	// Stage fields (execution policy)
 	StageID         string   // execution policy stage ID
@@ -118,11 +135,16 @@ func BuildPrompt(pc *PromptContext) string {
 	case RunReasonTaskChangesRequested:
 		prompt = buildReworkPrompt(pc)
 	case RunReasonTaskComment:
-		if isReviewOrApprovalStage(pc.StageType) {
+		switch {
+		case pc.AgentChat:
+			prompt = "You are in your ongoing Office chat. Answer the message directly. Your final reply appears in the conversation. Use your existing Office tools when the user requests work. When delegating to another project card's current runner, send one task message with the requested work and ask for the result on that card. Office wakes this chat after the delegated run finishes. End this turn after acknowledging dispatch. Read status without posting checkpoint messages.\n\n" + pc.ChatHistory + "Current message:\n" + pc.CommentBody
+		case isReviewOrApprovalStage(pc.StageType):
 			prompt = buildGateCommentPrompt(pc)
-		} else {
+		default:
 			prompt = buildTaskCommentPrompt(pc)
 		}
+	case RunReasonHandoffCompleted:
+		prompt = buildHandoffCompletedPrompt(pc)
 	case RunReasonTaskBlockersResolved:
 		prompt = buildBlockersResolvedPrompt(pc)
 	case legacyRunReasonBlockersResolved:
@@ -139,10 +161,19 @@ func BuildPrompt(pc *PromptContext) string {
 		prompt = buildBudgetAlertPrompt(pc)
 	case RunReasonAgentError:
 		prompt = buildAgentErrorPrompt(pc)
+	case RunReasonTaskBlockerFailed:
+		prompt = buildBlockerFailedPrompt(pc)
 	default:
 		prompt = fmt.Sprintf("You have been woken for reason: %s.", pc.Reason)
 	}
+	if pc.Reason != RunReasonTaskBlockerFailed &&
+		(pc.BlockerFailure != nil || len(pc.AdditionalBlockerFailures) > 0) {
+		prompt += "\n\n" + buildBlockerFailedPrompt(pc)
+	}
 	prompt = appendOneTimeInstructions(prompt, pc.OneTimeInstructions)
+	if pc.RoutineID != "" {
+		prompt += fmt.Sprintf("\n\n## Routine work contract\n\nRoutine: %s (%s)\n\n%s\n\nPreserve the target, evidence locations, and result references above. Reuse existing work; do not replay completed tasks. Record a result reference or the exact blocker; a successful wake is not completion of the routine's work.", pc.RoutineName, pc.RoutineID, pc.RoutineDescription)
+	}
 	prompt = appendMissedTicksSection(prompt, pc)
 	prompt = appendHandoffSection(prompt, pc.HandoffContext)
 	return appendRuntimeContext(prompt, pc)
@@ -293,6 +324,9 @@ func appendRuntimeContext(prompt string, pc *PromptContext) string {
 	if pc.SessionID != "" {
 		fmt.Fprintf(&b, "- Session ID: %s\n", pc.SessionID)
 	}
+	if pc.ChatProject != "" {
+		fmt.Fprintf(&b, "- Selected Office project: %s\n", pc.ChatProject)
+	}
 	if len(pc.TaskScope) > 0 {
 		fmt.Fprintf(&b, "- Task scope: %s\n", strings.Join(pc.TaskScope, ", "))
 	}
@@ -411,6 +445,25 @@ func buildTaskCommentPrompt(pc *PromptContext) string {
 	}
 	fmt.Fprintf(&b, "Comment: %s\n", pc.CommentBody)
 	b.WriteString("Address this comment.")
+	return b.String()
+}
+
+func buildHandoffCompletedPrompt(pc *PromptContext) string {
+	if pc.ChatProject != "" {
+		return fmt.Sprintf("A worker finished the task message you delegated to %s from this Office chat (run %s, outcome %s). Read the worker's report on that card. Reply here with the result, evidence or blocker, and next step. This is a result notification; do not dispatch the completed request again.\n\nWorker report excerpt:\n%s", pc.HandoffDeliveryTaskID, pc.HandoffWorkerRunID, pc.HandoffDeliveryState, pc.HandoffWorkerSummary)
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "The handed-off task %q (%s) reached state %s.\n",
+		pc.HandoffDeliveryTitle, pc.HandoffDeliveryTaskID, pc.HandoffDeliveryState)
+	if pc.CommentBody != "" {
+		fmt.Fprintf(&b, "\nCompletion report:\n%s\n", pc.CommentBody)
+		fmt.Fprintf(&b, "\nReview the completion report for your task %s: %s, then continue if work remains.",
+			taskRef(pc), pc.TaskTitle)
+	} else {
+		fmt.Fprintf(&b, "\nReview this completion status for your task %s: %s, then continue if work remains.",
+			taskRef(pc), pc.TaskTitle)
+	}
 	return b.String()
 }
 

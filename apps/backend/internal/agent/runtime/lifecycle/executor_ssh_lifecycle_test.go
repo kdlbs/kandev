@@ -4,7 +4,10 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"encoding/pem"
+	"errors"
+	"github.com/kandev/kandev/internal/sshconnections"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +22,8 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/kandev/kandev/internal/agent/executor"
+	commonconfig "github.com/kandev/kandev/internal/common/config"
+	"github.com/kandev/kandev/internal/common/sshlaunch"
 	"github.com/kandev/kandev/internal/githubauth"
 )
 
@@ -82,107 +87,6 @@ func TestSSHExecutorStaticSurface(t *testing.T) {
 	}
 }
 
-func TestSSHExecutorTargetFromMetadata(t *testing.T) {
-	t.Run("maps every connection field", func(t *testing.T) {
-		exec := NewSSHExecutor(nil, nil, nil, newTestLogger())
-		target, err := exec.targetFromMetadata(map[string]interface{}{
-			MetadataKeySSHHost:            "build.example",
-			MetadataKeySSHPort:            "2222",
-			MetadataKeySSHUser:            "deploy",
-			MetadataKeySSHHostFingerprint: "SHA256:pinned",
-			MetadataKeySSHIdentitySource:  string(SSHIdentitySourceFile),
-			MetadataKeySSHIdentityFile:    "/keys/id_ed25519",
-			MetadataKeySSHProxyJump:       "bastion.example",
-		})
-		if err != nil {
-			t.Fatalf("targetFromMetadata: %v", err)
-		}
-		if target.Host != "build.example" || target.Port != 2222 || target.User != "deploy" {
-			t.Fatalf("target = %+v", target)
-		}
-		if target.PinnedFingerprint != "SHA256:pinned" {
-			t.Fatalf("PinnedFingerprint = %q", target.PinnedFingerprint)
-		}
-		if target.IdentitySource != SSHIdentitySourceFile || target.IdentityFile != "/keys/id_ed25519" {
-			t.Fatalf("identity = %q / %q", target.IdentitySource, target.IdentityFile)
-		}
-		if target.ProxyJump != "bastion.example" {
-			t.Fatalf("ProxyJump = %q", target.ProxyJump)
-		}
-	})
-
-	t.Run("host alias alone is accepted", func(t *testing.T) {
-		exec := NewSSHExecutor(nil, nil, nil, newTestLogger())
-		target, err := exec.targetFromMetadata(map[string]interface{}{
-			MetadataKeySSHHostAlias:       "prod-box",
-			MetadataKeySSHUser:            "deploy",
-			MetadataKeySSHHostFingerprint: "SHA256:pinned",
-			MetadataKeySSHIdentitySource:  string(SSHIdentitySourceAgent),
-		})
-		if err != nil {
-			t.Fatalf("targetFromMetadata: %v", err)
-		}
-		if target.Host != "prod-box" {
-			t.Fatalf("Host = %q, want the alias used as hostname", target.Host)
-		}
-	})
-
-	tests := []struct {
-		name     string
-		metadata map[string]interface{}
-		wantErr  string
-	}{
-		{
-			name:     "host is required",
-			metadata: map[string]interface{}{MetadataKeySSHHostFingerprint: "SHA256:x"},
-			wantErr:  "host (or host_alias) is required",
-		},
-		{
-			name: "fingerprint is required",
-			metadata: map[string]interface{}{
-				MetadataKeySSHHost: "build.example",
-			},
-			wantErr: "host_fingerprint is required",
-		},
-		{
-			name: "non-numeric port is rejected loudly",
-			metadata: map[string]interface{}{
-				MetadataKeySSHHost:            "build.example",
-				MetadataKeySSHPort:            "abc",
-				MetadataKeySSHHostFingerprint: "SHA256:x",
-			},
-			wantErr: `invalid ssh_port "abc"`,
-		},
-		{
-			name: "port zero is rejected rather than defaulted to 22",
-			metadata: map[string]interface{}{
-				MetadataKeySSHHost:            "build.example",
-				MetadataKeySSHPort:            "0",
-				MetadataKeySSHHostFingerprint: "SHA256:x",
-			},
-			wantErr: `invalid ssh_port "0"`,
-		},
-		{
-			name: "out-of-range port is rejected",
-			metadata: map[string]interface{}{
-				MetadataKeySSHHost:            "build.example",
-				MetadataKeySSHPort:            "70000",
-				MetadataKeySSHHostFingerprint: "SHA256:x",
-			},
-			wantErr: `invalid ssh_port "70000"`,
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			exec := NewSSHExecutor(nil, nil, nil, newTestLogger())
-			_, err := exec.targetFromMetadata(tc.metadata)
-			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-				t.Fatalf("error = %v, want %q", err, tc.wantErr)
-			}
-		})
-	}
-}
-
 func TestSSHExecutorWorkdirRoot(t *testing.T) {
 	exec := NewSSHExecutor(nil, nil, nil, newTestLogger())
 	if got := exec.workdirRoot(nil); got != sshDefaultWorkdir {
@@ -236,10 +140,21 @@ func TestSSHExecutorCloseSSHClientFallsBackToTheRealClose(t *testing.T) {
 	exec.closeClient = nil
 	server := newFakeSSHServer(t, nil)
 	client := server.dial(t)
+	closed := make(chan struct{})
+	go func() {
+		_ = client.Wait()
+		close(closed)
+	}()
+	t.Cleanup(func() {
+		_ = client.Close()
+		<-closed
+	})
 	if err := exec.closeSSHClient(client); err != nil {
 		t.Fatalf("closeSSHClient: %v", err)
 	}
-	if _, err := client.NewSession(); err == nil {
+	select {
+	case <-closed:
+	case <-time.After(10 * time.Second):
 		t.Fatal("client must actually be closed when no closeClient seam is set")
 	}
 }
@@ -252,6 +167,7 @@ type sshLaunchHarness struct {
 	// createRequests captures each create-instance body the control server saw.
 	createRequests []string
 	handshakes     int
+	launchBinding  sshlaunch.Binding
 	mu             sync.Mutex
 }
 
@@ -262,15 +178,31 @@ func newSSHLaunchHarness(t *testing.T, pid string) *sshLaunchHarness {
 	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
-		switch r.URL.Path {
-		case "/auth/handshake":
+		switch {
+		case r.URL.Path == "/auth/handshake":
 			h.handshakes++
-			_, _ = io.WriteString(w, `{"token":"launch-token"}`)
-		case "/api/v1/instances":
+			response := map[string]interface{}{"token": "launch-token"}
+			if h.launchBinding.Owner.TaskID != "" {
+				receipt := newTestSSHLaunchReceipt(h.launchBinding.Owner, 4242)
+				receipt.Generation = h.launchBinding.Generation
+				response["launch"] = receipt
+			}
+			_ = json.NewEncoder(w).Encode(response)
+		case r.URL.Path == "/api/v1/instances":
 			body, _ := io.ReadAll(r.Body)
 			h.createRequests = append(h.createRequests, string(body))
 			_, _ = io.WriteString(w, `{"id":"remote-instance","port":41234}`)
-		case "/health":
+		case strings.HasPrefix(r.URL.Path, "/api/v1/instances/"):
+			if r.Header.Get("Authorization") != "Bearer persisted-token" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			id := strings.TrimPrefix(r.URL.Path, "/api/v1/instances/")
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"id": id, "port": 41234, "status": "running", "workspace_path": h.remoteHome,
+				"session_id": "session-1", "task_id": "task-1", "scoped_mcp_routes": true,
+			})
+		case r.URL.Path == "/health":
 			_, _ = io.WriteString(w, "ok")
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -284,7 +216,7 @@ func newSSHLaunchHarness(t *testing.T, pid string) *sshLaunchHarness {
 		t.Fatalf("seed remote bin dir: %v", err)
 	}
 
-	h.server = newFakeSSHServer(t, func(command, _ string) sshExecResult {
+	h.server = newFakeSSHServer(t, func(command, stdin string) sshExecResult {
 		switch {
 		case command == "uname -a":
 			return sshOut("Linux remote 6.1.0\n")
@@ -301,9 +233,14 @@ func newSSHLaunchHarness(t *testing.T, pid string) *sshLaunchHarness {
 		case strings.Contains(command, "test -x"):
 			return sshOK
 		case strings.Contains(command, "nohup"):
+			if binding, ok := sshLaunchBindingFromEnvScript(stdin); ok {
+				h.mu.Lock()
+				h.launchBinding = binding
+				h.mu.Unlock()
+			}
 			return sshOut(pid + "\n")
 		case strings.Contains(command, "agentctl.log"):
-			return sshOut("HTTP server bound successfully\n")
+			return sshOut("{\"msg\":\"HTTP server bound successfully\",\"address\":\"127.0.0.1:41235\"}\n")
 		case strings.Contains(command, "kill -0"):
 			return sshOK
 		default:
@@ -314,6 +251,23 @@ func newSSHLaunchHarness(t *testing.T, pid string) *sshLaunchHarness {
 	h.server.enableSFTP()
 	h.server.forwardTo(strings.TrimPrefix(control.URL, "http://"))
 	return h
+}
+
+// sshLaunchBindingFromEnvScript reads the managed startup contract out of the
+// launch environment the executor feeds to the remote shell.
+func sshLaunchBindingFromEnvScript(stdin string) (sshlaunch.Binding, bool) {
+	for _, line := range strings.Split(stdin, "\n") {
+		raw, ok := strings.CutPrefix(line, commonconfig.InternalAgentctlStartupConfigEnv+"=")
+		if !ok {
+			continue
+		}
+		decoded, err := commonconfig.DecodeAgentctlStartupConfig(strings.Trim(strings.TrimSpace(raw), "'"))
+		if err != nil || decoded.SSHLaunch == nil {
+			return sshlaunch.Binding{}, false
+		}
+		return *decoded.SSHLaunch, true
+	}
+	return sshlaunch.Binding{}, false
 }
 
 func (h *sshLaunchHarness) createInstanceBodies() []string {
@@ -329,6 +283,7 @@ func TestSSHExecutorCreateInstanceProvisionsAndTracksTheSession(t *testing.T) {
 	t.Cleanup(func() { _ = exec.Close() })
 
 	metadata := sshConnectionMetadata(t, harness.server)
+	wireSavedSSHLaunch(exec, metadata)
 	metadata[MetadataKeySetupScript] = "echo prepared"
 	metadata[MetadataKeyBaseBranch] = "main"
 	metadata[MetadataKeyWorktreeBranch] = "feature/task-1"
@@ -540,12 +495,14 @@ func TestSSHExecutorCreateInstanceRejectsUnsupportedRemotePlatform(t *testing.T)
 	})
 	exec := NewSSHExecutor(nil, nil, NewAgentctlResolver(newTestLogger()), newTestLogger())
 
+	metadata := sshConnectionMetadata(t, server)
+	wireSavedSSHLaunch(exec, metadata)
 	var failedSteps []PrepareStep
 	_, err := exec.CreateInstance(context.Background(), &ExecutorCreateRequest{
 		InstanceID: "instance-1",
 		TaskID:     "task-1",
 		SessionID:  "session-1",
-		Metadata:   sshConnectionMetadata(t, server),
+		Metadata:   metadata,
 		OnProgress: func(step PrepareStep, _, _ int) {
 			if step.Status == PrepareStepFailed {
 				failedSteps = append(failedSteps, step)
@@ -572,7 +529,7 @@ func TestSSHExecutorCreateInstanceRejectsBadConnectionMetadata(t *testing.T) {
 		InstanceID: "instance-1",
 		Metadata:   map[string]interface{}{MetadataKeySSHHost: "build.example"},
 	})
-	if err == nil || !strings.Contains(err.Error(), "host_fingerprint is required") {
+	if err == nil || !errors.Is(err, sshconnections.ErrInvalidRoute) {
 		t.Fatalf("error = %v", err)
 	}
 }

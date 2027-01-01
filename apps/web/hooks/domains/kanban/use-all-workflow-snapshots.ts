@@ -22,25 +22,17 @@ import { acceptWorkflowSnapshotOverview } from "./workflow-snapshot-overviews";
 import type { TaskCoverage, WorkflowSnapshot } from "@/lib/types/http";
 import { getWorkflowSnapshotReads } from "@/lib/state/workflow-snapshot-reads";
 import { raceSharedRead } from "@/lib/state/shared-resource-reads";
+import { preserveLiveMarkerFields } from "./workflow-snapshot-live-markers";
+import {
+  canUseBootSnapshots,
+  isEmptyWorkflowInventoryReady,
+  isBootHydratedSnapshot,
+  useWorkflowSnapshotReadiness,
+} from "./workflow-snapshot-readiness";
 
 type KanbanTask = KanbanState["tasks"][number];
 type Workflow = { id: string; name: string };
 type WorkspaceContextRequest = { workspaceId: string; generation: number };
-
-function isBootHydratedSnapshot(snapshot: WorkflowSnapshotData | undefined): boolean {
-  return !!snapshot && snapshot.isPlaceholder !== true && snapshot.fetchFailed !== true;
-}
-
-function canUseBootSnapshots(
-  connectionStatus: string,
-  workflows: Workflow[],
-  snapshots: Record<string, WorkflowSnapshotData>,
-): boolean {
-  return (
-    connectionStatus !== "connected" &&
-    workflows.every((wf) => isBootHydratedSnapshot(snapshots[wf.id]))
-  );
-}
 
 function hasNewerLivePlacement(existing: KanbanTask, fetchStart: KanbanTask | undefined): boolean {
   return (
@@ -67,36 +59,6 @@ function hasNewerLiveStatusSummary(
   return existingRevision > (fetchStart.statusSummary?.revision ?? -1);
 }
 
-function hasNewerLiveAutoStartFailed(
-  existing: KanbanTask,
-  fetchStart: KanbanTask | undefined,
-): boolean {
-  if (!fetchStart) return true;
-  return existing.autoStartFailed !== fetchStart.autoStartFailed;
-}
-
-function hasNewerLiveInterrupted(
-  existing: KanbanTask,
-  fetchStart: KanbanTask | undefined,
-): boolean {
-  if (!fetchStart) return true;
-  if (
-    existing.interruptedGeneration !== undefined ||
-    fetchStart.interruptedGeneration !== undefined
-  ) {
-    return existing.interruptedGeneration !== fetchStart.interruptedGeneration;
-  }
-  return existing.interrupted !== fetchStart.interrupted;
-}
-
-function hasNewerLiveWorkspaceOrphaned(
-  existing: KanbanTask,
-  fetchStart: KanbanTask | undefined,
-): boolean {
-  if (!fetchStart) return true;
-  return existing.workspaceOrphaned !== fetchStart.workspaceOrphaned;
-}
-
 function hasNewerLiveExecutor(existing: KanbanTask, fetchStart: KanbanTask | undefined): boolean {
   if (!fetchStart) return true;
   return (
@@ -105,30 +67,6 @@ function hasNewerLiveExecutor(existing: KanbanTask, fetchStart: KanbanTask | und
     existing.primaryExecutorName !== fetchStart.primaryExecutorName ||
     existing.isRemoteExecutor !== fetchStart.isRemoteExecutor
   );
-}
-
-function preserveLiveMarkerFields(
-  merged: KanbanTask,
-  existing: KanbanTask,
-  fetchStart: KanbanTask | undefined,
-): void {
-  // A task.updated event can set or clear either marker while the snapshot
-  // is in flight. Preserve the newer live value instead of rolling it back.
-  if (merged.interrupted === undefined || hasNewerLiveInterrupted(existing, fetchStart)) {
-    merged.interrupted = existing.interrupted;
-  }
-  if (existing.interruptedGeneration !== undefined) {
-    merged.interruptedGeneration = existing.interruptedGeneration;
-  }
-  if (merged.autoStartFailed === undefined || hasNewerLiveAutoStartFailed(existing, fetchStart)) {
-    merged.autoStartFailed = existing.autoStartFailed;
-  }
-  if (
-    merged.workspaceOrphaned === undefined ||
-    hasNewerLiveWorkspaceOrphaned(existing, fetchStart)
-  ) {
-    merged.workspaceOrphaned = existing.workspaceOrphaned;
-  }
 }
 
 function preserveLiveExecutorBinding(
@@ -397,7 +335,12 @@ function safeErrorMessage(error: unknown): string {
 
 function mapSnapshotTask(task: Task, stepIds: Set<string>): KanbanTask | null {
   if (!task.workflow_step_id || !stepIds.has(task.workflow_step_id)) return null;
-  return toKanbanTask(task);
+  const mapped = toKanbanTask(task, { defaultProjection: "full" });
+  return {
+    ...mapped,
+    interrupted: task.interrupted ?? false,
+    interruptionStamp: task.interruption_stamp ?? "",
+  };
 }
 
 export function useWorkflowSnapshotById(
@@ -479,9 +422,12 @@ export function useAllWorkflowSnapshots(
   const store = useAppStoreApi();
   const connectionStatus = useAppStore((state) => state.connection.status);
   const workflows = useAppStore((state) => state.workflows.items);
+  const workflowCoverage = useAppStore((state) => state.workflows.taskWorkflowCoverage);
   const workspaceContextRetryVersion = useAppStore(
     (state) => state.workspaceContextRead?.retryVersion ?? 0,
   );
+  const { initialSnapshotsReady, markInitialSnapshotsReady } =
+    useWorkflowSnapshotReadiness(workspaceId);
   const lastFetchedRef = useRef<string>("");
   const lastRefreshNonceRef = useRef(0);
   const lastRecoveryRetryVersionRef = useRef(workspaceContextRetryVersion);
@@ -518,6 +464,11 @@ export function useAllWorkflowSnapshots(
     .map((w) => w.id)
     .sort()
     .join(",")}`;
+  const emptyWorkflowInventoryReady = isEmptyWorkflowInventoryReady(
+    workspaceId,
+    workspaceWorkflows.length,
+    workflowCoverage,
+  );
 
   // eslint-disable-next-line max-lines-per-function -- this effect owns one cancellable snapshot request lifecycle
   useEffect(() => {
@@ -542,6 +493,7 @@ export function useAllWorkflowSnapshots(
 
     const workspaceWorkflows = workspaceWorkflowsRef.current;
     if (workspaceWorkflows.length === 0) {
+      markInitialSnapshotsReady(emptyWorkflowInventoryReady);
       resolveRefreshes(fetchGenRef.current);
       lastRefreshNonceRef.current = refreshNonce;
       lastRecoveryRetryVersionRef.current = workspaceContextRetryVersion;
@@ -583,6 +535,7 @@ export function useAllWorkflowSnapshots(
       lastFetchedRef.current = key;
       lastRefreshNonceRef.current = refreshNonce;
       lastRecoveryRetryVersionRef.current = workspaceContextRetryVersion;
+      markInitialSnapshotsReady();
       resolveRefreshes(fetchGenRef.current);
       return;
     }
@@ -633,6 +586,7 @@ export function useAllWorkflowSnapshots(
         return;
       }
       store.getState().setKanbanMultiLoading(false);
+      markInitialSnapshotsReady();
       const snapshotError = workspaceWorkflows.some((wf) => failedWorkflowIdsRef.current.has(wf.id))
         ? (failure ?? "transient")
         : null;
@@ -660,12 +614,14 @@ export function useAllWorkflowSnapshots(
   }, [
     workspaceId,
     workspaceWorkflowKey,
+    emptyWorkflowInventoryReady,
     connectionStatus,
     refreshNonce,
+    markInitialSnapshotsReady,
     resolveRefreshes,
     store,
     workspaceContextRetryVersion,
   ]);
 
-  return { refresh };
+  return { refresh, initialSnapshotsReady };
 }

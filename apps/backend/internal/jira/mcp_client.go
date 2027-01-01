@@ -11,9 +11,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kandev/kandev/internal/common/logger"
 	mcpclient "github.com/mark3labs/mcp-go/client"
 	mcptransport "github.com/mark3labs/mcp-go/client/transport"
 	"github.com/mark3labs/mcp-go/mcp"
+	"go.uber.org/zap"
 )
 
 // MCPClient implements the Client interface by calling Jira APIs through
@@ -343,17 +345,73 @@ func (c *MCPClient) DoTransition(ctx context.Context, ticketKey, transitionID st
 	return err
 }
 
+// getVisibleJiraProjects returns Jira's paged project-search envelope (50 per
+// page by default), so ListProjects walks pages with startAt until the provider
+// reports the last page. mcpProjectMaxPages bounds the walk against a provider
+// that never reports isLast.
+const (
+	mcpProjectPageSize = 50
+	mcpProjectMaxPages = 40
+)
+
+// ListProjects returns every project visible to the OAuth user, following
+// getVisibleJiraProjects pagination so inventories larger than one page are
+// complete. Any page error is returned unchanged rather than a partial list.
+// If the page cap is reached before the provider reports the last page, the
+// result is truncated; that case is logged as a warning.
 func (c *MCPClient) ListProjects(ctx context.Context) ([]JiraProject, error) {
+	out := make([]JiraProject, 0)
+	seen := make(map[string]struct{})
+	startAt := 0
+	done := false
+	for page := 0; page < mcpProjectMaxPages && !done; page++ {
+		values, isLast, err := c.listProjectsPage(ctx, startAt)
+		if err != nil {
+			return nil, err
+		}
+		added := 0
+		for _, p := range values {
+			id := p.ID + "\x00" + p.Key
+			if _, dup := seen[id]; dup {
+				continue
+			}
+			seen[id] = struct{}{}
+			out = append(out, p)
+			added++
+		}
+		// isLast is the provider's end signal; a short page ends the walk only
+		// when the response omits it. A page that adds nothing new stops a
+		// provider ignoring startAt from repeating until the page cap.
+		lastPage := len(values) < mcpProjectPageSize
+		if isLast != nil {
+			lastPage = *isLast
+		}
+		done = lastPage || len(values) == 0 || added == 0
+		startAt += len(values)
+	}
+	if !done {
+		logger.Default().Warn("jira: OAuth project inventory truncated at page cap",
+			zap.Int("projects", len(out)), zap.Int("max_pages", mcpProjectMaxPages))
+	}
+	return out, nil
+}
+
+// listProjectsPage returns one project page and the provider's isLast flag,
+// which is nil when the response omits it.
+func (c *MCPClient) listProjectsPage(ctx context.Context, startAt int) ([]JiraProject, *bool, error) {
 	result, err := c.call(ctx, "tools/call", map[string]interface{}{
 		"name": "getVisibleJiraProjects",
 		"arguments": map[string]interface{}{
-			"cloudId": c.cloudID,
+			"cloudId":    c.cloudID,
+			"startAt":    startAt,
+			"maxResults": mcpProjectPageSize,
 		},
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var resp struct {
+		IsLast *bool `json:"isLast"`
 		Values []struct {
 			Key  string `json:"key"`
 			Name string `json:"name"`
@@ -361,13 +419,13 @@ func (c *MCPClient) ListProjects(ctx context.Context) ([]JiraProject, error) {
 		} `json:"values"`
 	}
 	if err := json.Unmarshal([]byte(result), &resp); err != nil {
-		return nil, fmt.Errorf("decode projects: %w", err)
+		return nil, nil, fmt.Errorf("decode projects: %w", err)
 	}
 	out := make([]JiraProject, 0, len(resp.Values))
 	for _, p := range resp.Values {
 		out = append(out, JiraProject{Key: p.Key, Name: p.Name, ID: p.ID})
 	}
-	return out, nil
+	return out, resp.IsLast, nil
 }
 
 // ListProjectStatuses fetches project workflow statuses. The MCP server
@@ -416,7 +474,17 @@ func (c *MCPClient) ListProjectStatuses(ctx context.Context, projectKey string) 
 	return out, nil
 }
 
+// SearchTickets runs a JQL search through the MCP search tool. maxResults is
+// normalized like CloudClient.searchTickets: callers that omit it (the HTTP
+// handler parses a missing max_results as 0) get the default page size, and
+// Jira's rejection of out-of-range values is never reached.
 func (c *MCPClient) SearchTickets(ctx context.Context, jql, pageToken string, maxResults int) (*SearchResult, error) {
+	if maxResults <= 0 {
+		maxResults = searchDefaultMaxResults
+	}
+	if maxResults > searchMaxResults {
+		maxResults = searchMaxResults
+	}
 	args := map[string]interface{}{
 		"cloudId":    c.cloudID,
 		"jql":        jql,

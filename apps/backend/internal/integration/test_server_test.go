@@ -150,13 +150,18 @@ type testMessageCreatorAdapter struct {
 	svc *taskservice.Service
 }
 
-func (a *testMessageCreatorAdapter) CreateAgentMessage(ctx context.Context, taskID, content, agentSessionID, turnID string) error {
+func (a *testMessageCreatorAdapter) CreateAgentMessage(ctx context.Context, taskID, content, agentSessionID, turnID, parentToolCallID string) error {
+	metadata := map[string]interface{}{}
+	if parentToolCallID != "" {
+		metadata["parent_tool_call_id"] = parentToolCallID
+	}
 	_, err := a.svc.CreateMessage(ctx, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,
 		TaskID:        taskID,
 		TurnID:        turnID,
 		Content:       content,
 		AuthorType:    "agent",
+		Metadata:      metadata,
 	})
 	return err
 }
@@ -182,6 +187,28 @@ func (a *testMessageCreatorAdapter) CreateUserMessageIdempotent(
 		TaskSessionID: agentSessionID,
 		TaskID:        taskID,
 		TurnID:        turnID,
+		Content:       content,
+		AuthorType:    "user",
+		Metadata:      metadata,
+	})
+	return err
+}
+
+func (a *testMessageCreatorAdapter) SetUserMessageDeliveryStatus(
+	ctx context.Context,
+	messageID, agentSessionID, status string,
+) (bool, error) {
+	return a.svc.SetUserMessageDeliveryStatus(ctx, messageID, agentSessionID, status)
+}
+
+func (a *testMessageCreatorAdapter) CreateCompletedUserMessageIdempotent(
+	ctx context.Context,
+	messageID, taskID, content, agentSessionID string,
+	metadata map[string]interface{},
+) error {
+	_, err := a.svc.CreateCompletedUserMessageIdempotent(ctx, messageID, &taskservice.CreateMessageRequest{
+		TaskSessionID: agentSessionID,
+		TaskID:        taskID,
 		Content:       content,
 		AuthorType:    "user",
 		Metadata:      metadata,
@@ -267,7 +294,7 @@ func (a *testMessageCreatorAdapter) CreateLifecycleSessionMessage(ctx context.Co
 	return err
 }
 
-func (a *testMessageCreatorAdapter) CreatePermissionRequestMessage(ctx context.Context, taskID, sessionID, requestID, pendingID, toolCallID, title, turnID string, options []map[string]interface{}, actionType string, actionDetails map[string]interface{}, decision *models.PermissionDecision) (string, error) {
+func (a *testMessageCreatorAdapter) CreatePermissionRequestMessage(ctx context.Context, taskID, sessionID, requestID, pendingID, toolCallID, title, turnID string, options []map[string]interface{}, actionType string, actionDetails map[string]interface{}, messageOptions models.PermissionRequestMessageOptions) (string, error) {
 	metadata := map[string]interface{}{
 		"request_id":     requestID,
 		"pending_id":     pendingID,
@@ -276,8 +303,13 @@ func (a *testMessageCreatorAdapter) CreatePermissionRequestMessage(ctx context.C
 		"action_type":    actionType,
 		"action_details": actionDetails,
 	}
-	if decision != nil {
-		metadata["permission_decision"] = decision
+	presentation := messageOptions.Presentation
+	if presentation == "" {
+		presentation = models.PermissionPresentationInteractive
+	}
+	metadata[models.PermissionPresentationMetadataKey] = string(presentation)
+	if messageOptions.Decision != nil {
+		metadata["permission_decision"] = messageOptions.Decision
 		metadata["status"] = string(models.PermissionStatusApproved)
 	}
 	request := &taskservice.CreateMessageRequest{
@@ -307,6 +339,10 @@ func (a *testMessageCreatorAdapter) UpdatePermissionMessage(ctx context.Context,
 	return a.svc.UpdatePermissionMessage(ctx, taskID, sessionID, requestID, pendingID, status)
 }
 
+func (a *testMessageCreatorAdapter) UpdatePermissionPresentation(ctx context.Context, request models.PermissionPresentationUpdate) (*models.Message, bool, error) {
+	return a.svc.UpdatePermissionPresentation(ctx, request)
+}
+
 func (a *testMessageCreatorAdapter) ClaimPermissionResolution(ctx context.Context, request models.PermissionResolutionClaimRequest) (*models.PermissionResolutionClaimResult, error) {
 	return a.svc.ClaimPermissionResolution(ctx, request)
 }
@@ -319,7 +355,11 @@ func (a *testMessageCreatorAdapter) GetPermissionResolutionAudit(ctx context.Con
 	return a.svc.GetPermissionResolutionAudit(ctx, taskID, sessionID, requestID, pendingID)
 }
 
-func (a *testMessageCreatorAdapter) CreateAgentMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string) error {
+func (a *testMessageCreatorAdapter) CreateAgentMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID, parentToolCallID string) error {
+	metadata := map[string]interface{}{}
+	if parentToolCallID != "" {
+		metadata["parent_tool_call_id"] = parentToolCallID
+	}
 	_, err := a.svc.CreateMessageWithID(ctx, messageID, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,
 		TaskID:        taskID,
@@ -327,6 +367,7 @@ func (a *testMessageCreatorAdapter) CreateAgentMessageStreaming(ctx context.Cont
 		Content:       content,
 		AuthorType:    "agent",
 		Type:          "content",
+		Metadata:      metadata,
 	})
 	return err
 }
@@ -335,7 +376,13 @@ func (a *testMessageCreatorAdapter) AppendAgentMessage(ctx context.Context, mess
 	return a.svc.AppendMessageContent(ctx, messageID, additionalContent)
 }
 
-func (a *testMessageCreatorAdapter) CreateThinkingMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string) error {
+func (a *testMessageCreatorAdapter) CreateThinkingMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID, parentToolCallID string) error {
+	metadata := map[string]interface{}{
+		"thinking": content,
+	}
+	if parentToolCallID != "" {
+		metadata["parent_tool_call_id"] = parentToolCallID
+	}
 	_, err := a.svc.CreateMessageWithID(ctx, messageID, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,
 		TaskID:        taskID,
@@ -343,9 +390,7 @@ func (a *testMessageCreatorAdapter) CreateThinkingMessageStreaming(ctx context.C
 		Content:       "",
 		AuthorType:    "agent",
 		Type:          "thinking",
-		Metadata: map[string]interface{}{
-			"thinking": content,
-		},
+		Metadata:      metadata,
 	})
 	return err
 }

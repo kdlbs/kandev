@@ -1,5 +1,6 @@
 "use client";
 
+import { useShortcutTargets } from "@/lib/keyboard/shortcut-targets";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { KeyboardShortcut } from "@/lib/keyboard/constants";
 import {
@@ -48,6 +49,7 @@ function useReviewShortcutLifecycle({
   cancelPicker,
   openSelectedTarget,
 }: ReviewShortcutLifecycleOptions) {
+  const shortcutTargets = useShortcutTargets();
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && openRef.current) {
@@ -83,18 +85,19 @@ function useReviewShortcutLifecycle({
       if (document.visibilityState === "hidden" && openRef.current) cancelPicker();
     };
 
-    window.addEventListener("keydown", handleKeyDown, true);
-    window.addEventListener("keyup", handleKeyUp, true);
-    window.addEventListener("blur", handleBlur);
+    const stopKeyDown = shortcutTargets.listen("keydown", handleKeyDown, true);
+    const stopKeyUp = shortcutTargets.listen("keyup", handleKeyUp, true);
+    const stopBlur = shortcutTargets.listenForBlur(handleBlur);
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
-      window.removeEventListener("keydown", handleKeyDown, true);
-      window.removeEventListener("keyup", handleKeyUp, true);
-      window.removeEventListener("blur", handleBlur);
+      stopKeyDown();
+      stopKeyUp();
+      stopBlur();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [
     activeShortcutRef,
+    shortcutTargets,
     advanceSelection,
     cancelledRef,
     cancelPicker,

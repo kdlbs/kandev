@@ -332,6 +332,7 @@ export function ReviewProgressBar({
       <TooltipTrigger asChild>
         <div
           className="shrink-0 flex items-center gap-2 pt-2 border-t border-border/40 cursor-pointer transition-colors"
+          data-testid="changes-review-progress"
           onClick={onOpenReview}
         >
           <div className="flex-1 h-0.5 rounded-full bg-muted-foreground/10 overflow-hidden">

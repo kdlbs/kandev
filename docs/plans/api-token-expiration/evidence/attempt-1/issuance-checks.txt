@@ -1,0 +1,16 @@
+Command: (cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/auth/...)
+ok  	github.com/kandev/kandev/internal/auth	13.092s
+?   	github.com/kandev/kandev/internal/auth/authn	[no test files]
+ok  	github.com/kandev/kandev/internal/auth/hostnames	0.373s
+ok  	github.com/kandev/kandev/internal/auth/httpapi	4.190s
+ok  	github.com/kandev/kandev/internal/auth/httpmw	3.365s
+ok  	github.com/kandev/kandev/internal/auth/store	0.018s
+Exit: 0
+
+Command: (cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestExternalAgentAPI(CreateReplayAndRevoke|TokenExpirationBoundary)' ./internal/backendapp)
+ok  	github.com/kandev/kandev/internal/backendapp	0.829s
+Exit: 0
+
+Command: bash scripts/lint-go-changed apps/backend/internal/auth/service_external_tokens.go apps/backend/internal/auth/service_external_tokens_test.go apps/backend/internal/auth/httpapi/handlers_admin.go apps/backend/internal/auth/httpapi/external_agent_tokens_test.go apps/backend/internal/backendapp/external_agent_api_expiration_test.go
+0 issues.
+Exit: 0

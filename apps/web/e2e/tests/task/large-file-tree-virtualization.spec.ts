@@ -18,6 +18,7 @@ test.describe("Large file tree virtualization", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }) => {
     test.setTimeout(120_000);
     const gateway = watchWs(testPage);
@@ -45,6 +46,9 @@ test.describe("Large file tree virtualization", () => {
     await expect
       .poll(() => session.visibleFileTreeNodes().count(), { timeout: 5_000 })
       .toBeLessThan(80);
+    await prCapture.screenshot("desktop-large-file-tree", {
+      caption: "Desktop Files tree retains its existing dense rows and desktop controls.",
+    });
 
     const viewport = session.fileTreeScrollViewport();
     await expect(viewport).toBeVisible();
@@ -128,7 +132,8 @@ test.describe("Large file tree virtualization", () => {
 
     await folder.click();
     const firstFile = largeFileTreePath(0);
-    await session.fileTree.waitForFileTreeNode(firstFile);
+    // The top row must mount without a search sweep changing the viewport.
+    await expect(session.fileTreeNode(firstFile)).toBeVisible({ timeout: 30_000 });
     await expectContiguousVisibleFileTreeRows(viewport);
     const expandedTopPaths = await visibleFileTreePaths(viewport);
 
@@ -136,7 +141,7 @@ test.describe("Large file tree virtualization", () => {
     await expect(session.files).toBeHidden();
     await waitForFileTreeLayoutSettle(testPage);
     await session.clickTab("Files");
-    await session.fileTree.waitForFileTreeNode(firstFile);
+    await expect(session.fileTreeNode(firstFile)).toBeVisible({ timeout: 30_000 });
     await expectContiguousVisibleFileTreeRows(viewport);
     await expectVisibleFileTreePaths(viewport, expandedTopPaths);
 

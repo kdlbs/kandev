@@ -1,3 +1,5 @@
+import { ExecutorAvailabilityProvider } from "@/hooks/domains/system/use-executor-policy";
+import { ShortcutTargetProvider } from "@/lib/keyboard/shortcut-targets";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import "katex/dist/katex.min.css";
@@ -21,9 +23,12 @@ import { installVitePreloadRecovery } from "./vite-preload-recovery";
 import { installBfcacheRestoreReload } from "./bfcache-restore-reload";
 import { markRenderingEngine } from "@/lib/browser/rendering-engine";
 import { applyTitlePrefix } from "@/lib/browser/document-title";
+import { registerServiceWorker } from "@/lib/pwa/register-sw";
+import { useServiceWorkerNavigation } from "@/lib/pwa/sw-messages";
 
 installVitePreloadRecovery();
 installBfcacheRestoreReload();
+registerServiceWorker();
 markRenderingEngine(document.documentElement);
 setBackendReloadDiagnosticReporter((source) => {
   scheduleFrontendErrorReport({ source: "backend-reload", title: source });
@@ -48,20 +53,23 @@ function useUnauthorizedRedirect() {
 
 function AppBody({ payload }: { payload: BootPayload }) {
   useUnauthorizedRedirect();
+  useServiceWorkerNavigation();
   const decision = useAuthGateDecision();
   if (decision !== "app") {
     return <AuthGatedScreen decision={decision} />;
   }
   return (
     <SystemInfoQueryProvider bootId={payload.runtime?.bootId}>
-      <>
-        <PluginBootBridge plugins={payload.plugins} />
-        <AppShell>
-          <RouteErrorBoundary>
-            <SpaRoutes routeData={payload.routeData} />
-          </RouteErrorBoundary>
-        </AppShell>
-      </>
+      <ExecutorAvailabilityProvider>
+        <PluginBootBridge plugins={payload.plugins} sidebarGroupings={payload.sidebarGroupings} />
+        <ShortcutTargetProvider>
+          <AppShell>
+            <RouteErrorBoundary>
+              <SpaRoutes routeData={payload.routeData} />
+            </RouteErrorBoundary>
+          </AppShell>
+        </ShortcutTargetProvider>
+      </ExecutorAvailabilityProvider>
     </SystemInfoQueryProvider>
   );
 }

@@ -15,6 +15,7 @@ import {
   deriveCIAutomationQueueState,
 } from "@/lib/github/ci-automation";
 import type {
+  ForkCIApprovalOptions,
   TaskCIAutomationPatch,
   TaskCIPRAutomationState,
   TaskPR,
@@ -49,6 +50,28 @@ export function CIAutomationInfoButton() {
         {t("github:ciAutomationQueueRecoveryHelp")}
       </TooltipContent>
     </Tooltip>
+  );
+}
+
+export function CIAutomationPolicyRow({ policy }: { policy?: ForkCIApprovalOptions }) {
+  const { t } = useTranslation();
+  if (!policy) return null;
+  let value = t("github:autoApproveCIOff");
+  if (policy.enabled) {
+    value = policy.workflow_name
+      ? t("github:autoApproveCIOnVia", { workflow: policy.workflow_name })
+      : t("github:autoApproveCIOn");
+  }
+  return (
+    <div
+      data-testid="ci-fork-approval-policy"
+      className="flex min-h-7 items-center justify-between gap-3 px-1"
+    >
+      <span className="min-w-0 flex-1 text-xs leading-5 text-muted-foreground">
+        {t("github:autoApproveCI")}
+      </span>
+      <span className="min-w-0 truncate text-right text-[11px] text-muted-foreground">{value}</span>
+    </div>
   );
 }
 

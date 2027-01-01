@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -57,6 +58,139 @@ func TestDiscoverLocalRepositoriesSkipsIgnoredRoots(t *testing.T) {
 		if path != expected[i] {
 			t.Fatalf("expected repo %q, got %q", expected[i], path)
 		}
+	}
+}
+
+func TestRepositoryDiscoverySkipsKandevRootsAndLinkedWorktrees(t *testing.T) {
+	isolateGitEnvForTest(t)
+	root := canonicalTempDir(t)
+	cloneRoot := filepath.Join(root, "managed-clones")
+	taskRoot := filepath.Join(root, "task-worktrees")
+	ordinaryRepo := filepath.Join(root, "ordinary")
+	developerOrigin := filepath.Join(root, ".developer-origin")
+	developerWorktree := filepath.Join(root, "developer-worktree")
+	kandevOrigin := filepath.Join(cloneRoot, "_providers", "origin")
+	kandevWorktree := filepath.Join(root, "kandev-linked-worktree")
+
+	makeRepo(t, ordinaryRepo)
+	makeRepo(t, filepath.Join(taskRoot, "task-repository"))
+	makeRepo(t, filepath.Join(cloneRoot, "workspaces", "workspace-repository"))
+	initRealGitRepo(t, developerOrigin)
+	initRealGitRepo(t, kandevOrigin)
+	for _, worktree := range []struct {
+		origin string
+		path   string
+		branch string
+	}{
+		{origin: developerOrigin, path: developerWorktree, branch: "developer-linked"},
+		{origin: kandevOrigin, path: kandevWorktree, branch: "kandev-linked"},
+	} {
+		cmd := exec.Command("git", "worktree", "add", "-b", worktree.branch, worktree.path, "main")
+		cmd.Dir = worktree.origin
+		cmd.Env = isolatedGitEnv()
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git worktree add %s: %v: %s", worktree.branch, err, output)
+		}
+	}
+
+	scan, err := scanRootForReposWithExcludedRoots(context.Background(), root, 8, []string{cloneRoot, taskRoot})
+	if err != nil {
+		t.Fatalf("scan discovery root: %v", err)
+	}
+	paths := make([]string, 0, len(scan.repositories))
+	for _, repository := range scan.repositories {
+		paths = append(paths, repository.Path)
+	}
+	sort.Strings(paths)
+	want := []string{ordinaryRepo, developerWorktree}
+	sort.Strings(want)
+	if !reflect.DeepEqual(paths, want) {
+		t.Fatalf("discovered paths = %#v, want ordinary repo and developer worktree %#v", paths, want)
+	}
+
+	svc := newDiscoveryService(t, root)
+	svc.SetRepoCloneLocation(stubCloneLocation{path: cloneRoot})
+	effectiveRoots, err := svc.effectiveDiscoveryRoots(context.Background())
+	if err != nil {
+		t.Fatalf("effective discovery roots: %v", err)
+	}
+	for _, effectiveRoot := range effectiveRoots {
+		if effectiveRoot == cloneRoot {
+			t.Fatalf("managed clone root %q remains an automatic discovery root", cloneRoot)
+		}
+	}
+	if !isPathAllowed(cloneRoot, svc.discoveryRoots()) {
+		t.Fatalf("managed clone root %q lost explicit read/branch allow-list access", cloneRoot)
+	}
+	if _, err := svc.resolveDiscoveryRoots(context.Background(), cloneRoot); !errors.Is(err, ErrPathNotAllowed) {
+		t.Fatalf("explicit clone-root scan error = %v, want ErrPathNotAllowed", err)
+	}
+}
+
+func TestRepositoryDiscoveryExcludesSymlinkedKandevRootsAndLinkedWorktrees(t *testing.T) {
+	isolateGitEnvForTest(t)
+	root := canonicalTempDir(t)
+	cloneRoot := filepath.Join(root, "managed-clones")
+	taskRoot := filepath.Join(root, "task-worktrees")
+	cloneAlias := filepath.Join(t.TempDir(), "managed-clones-link")
+	taskAlias := filepath.Join(t.TempDir(), "task-worktrees-link")
+	if err := os.MkdirAll(cloneRoot, 0o755); err != nil {
+		t.Fatalf("create clone root: %v", err)
+	}
+	if err := os.MkdirAll(taskRoot, 0o755); err != nil {
+		t.Fatalf("create task worktree root: %v", err)
+	}
+	if err := os.Symlink(cloneRoot, cloneAlias); err != nil {
+		t.Skipf("directory symlinks unavailable: %v", err)
+	}
+	if err := os.Symlink(taskRoot, taskAlias); err != nil {
+		t.Skipf("directory symlinks unavailable: %v", err)
+	}
+
+	ordinaryRepo := filepath.Join(root, "ordinary")
+	developerOrigin := filepath.Join(root, ".developer-origin")
+	developerWorktree := filepath.Join(root, "developer-worktree")
+	cloneOrigin := filepath.Join(cloneRoot, "_providers", "origin")
+	cloneWorktree := filepath.Join(root, "managed-linked-worktree")
+	taskOrigin := filepath.Join(taskRoot, "origins", "origin")
+	taskLinkedWorktree := filepath.Join(root, "task-linked-worktree")
+
+	makeRepo(t, ordinaryRepo)
+	makeRepo(t, filepath.Join(cloneRoot, "workspaces", "workspace-repository"))
+	makeRepo(t, filepath.Join(taskRoot, "task-repository"))
+	initRealGitRepo(t, developerOrigin)
+	initRealGitRepo(t, cloneOrigin)
+	initRealGitRepo(t, taskOrigin)
+	for _, worktree := range []struct {
+		origin string
+		path   string
+		branch string
+	}{
+		{origin: developerOrigin, path: developerWorktree, branch: "developer-linked"},
+		{origin: cloneOrigin, path: cloneWorktree, branch: "managed-linked"},
+		{origin: taskOrigin, path: taskLinkedWorktree, branch: "task-linked"},
+	} {
+		cmd := exec.Command("git", "worktree", "add", "-b", worktree.branch, worktree.path, "main")
+		cmd.Dir = worktree.origin
+		cmd.Env = isolatedGitEnv()
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git worktree add %s: %v: %s", worktree.branch, err, output)
+		}
+	}
+
+	scan, err := scanRootForReposWithExcludedRoots(context.Background(), root, 8, []string{cloneAlias, taskAlias})
+	if err != nil {
+		t.Fatalf("scan discovery root: %v", err)
+	}
+	paths := make([]string, 0, len(scan.repositories))
+	for _, repository := range scan.repositories {
+		paths = append(paths, repository.Path)
+	}
+	sort.Strings(paths)
+	want := []string{ordinaryRepo, developerWorktree}
+	sort.Strings(want)
+	if !reflect.DeepEqual(paths, want) {
+		t.Fatalf("discovered paths = %#v, want ordinary repo and developer worktree %#v", paths, want)
 	}
 }
 

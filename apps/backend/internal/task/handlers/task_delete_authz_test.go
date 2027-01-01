@@ -56,6 +56,18 @@ func (r *authzDeleteRepo) GetTask(_ context.Context, id string) (*models.Task, e
 	return &models.Task{ID: id, WorkspaceID: "ws-b", Title: "Victim"}, nil
 }
 
+func (r *authzDeleteRepo) GetTasksByIDs(ctx context.Context, ids []string) ([]*models.Task, error) {
+	tasks := make([]*models.Task, 0, len(ids))
+	for _, id := range ids {
+		task, err := r.GetTask(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, task)
+	}
+	return tasks, nil
+}
+
 func (r *authzDeleteRepo) GetWorkspace(_ context.Context, id string) (*models.Workspace, error) {
 	return &models.Workspace{ID: id, Name: "B's", OwnerID: "user-b"}, nil
 }
@@ -131,7 +143,8 @@ func newAuthzTaskHandlers(t *testing.T, repo *authzDeleteRepo) *TaskHandlers {
 	log := newTestLogger(t)
 	svc := service.NewService(service.Repos{
 		Workspaces: repo, Tasks: repo, TaskRepos: repo,
-		Workflows: repo, Messages: repo, Turns: repo,
+		WorkspaceFolders: repo,
+		Workflows:        repo, Messages: repo, Turns: repo,
 		Sessions: repo, GitSnapshots: repo, RepoEntities: repo,
 		Executors: repo, Environments: repo, TaskEnvironments: repo,
 		Reviews: repo,

@@ -1,0 +1,2 @@
+{"sessionId":"session-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Some plugins required by your organization admin could not be prepared. Continuing with the current setup.\n\nCould not reach the marketplace remote https://plugins.example.invalid/catalog.json: connection refused"}}}
+{"sessionId":"session-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Plugins required by your organization admin could not be checked. Continuing with the current setup."}}}

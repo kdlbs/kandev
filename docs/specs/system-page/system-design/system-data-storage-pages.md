@@ -38,28 +38,40 @@ Do not put a second page heading or tab strip inside the content.
 
 | Path | Query | Content order |
 | --- | --- | --- |
-| `/settings/system/data-storage` | `tab=database` (default) | DatabaseStatsCard, ToolPayloadRetentionCard, BackupsTable |
+| `/settings/system/data-storage` | `tab=database` (default) | DatabaseCleanup, DatabaseStatsCard |
+| `/settings/system/data-storage` | `tab=backups` | BackupsTable |
 | `/settings/system/data-storage` | `tab=logs` | LogViewer |
 | `/settings/system/storage` | `tab=host` (default) | StorageMaintenanceSettings |
 | `/settings/system/storage` | `tab=office-retention` | Retention status, retention policy |
 
-`DataLogsSettings` is the Data & Logs tab composition.
+`DataLogsSettings` is the Data & Logs tab composition with Database, Backups, and Logs
+tabs in that order. The Database tab mounts `DatabaseCleanup` above the always-reachable
+`DatabaseStatsCard` maintenance and danger controls. `BackupsTable` owns the Backups tab.
 `StorageSettings` wraps existing host maintenance and Office retention.
 Settings menu labels and breadcrumb paths remain unchanged.
 Storage description includes host cleanup and Office history retention.
 
-In `lib/settings-discovery/catalog/system.ts`, move the retention entry to the Storage discovery parent.
-Keep stable target IDs and add tab queries to all affected entries.
-Backups and compaction resolve to Database, log results to Logs, and all existing host targets to Host.
+The former `ToolPayloadRetentionCard` and `ArchivedDataRetentionCard` are replaced by
+`DatabaseCleanup`, which owns the shared selection, analysis, review, run receipts,
+schedule editing, Details, and local size warning. Existing target IDs
+`setting-system-tool-payload-retention` and `setting-system-archived-data-retention`
+remain aliases to the single `setting-system-database-cleanup` anchor, while discovery
+catalogues one `system-database-cleanup` entry without duplicate search hits.
+
+In `lib/settings-discovery/catalog/system.ts`, keep the retention entry on the Storage discovery parent.
+Backups entries resolve to the Backups tab; cleanup resolves to the Database cleanup
+anchor; logs resolve to Logs; all existing host targets resolve to Host.
 A recognized target fragment selects its owning tab before focus/highlight.
 A manually selected tab removes the old target fragment so it cannot override later navigation.
 
 Legacy routes resolve as follows:
 
 - `/settings/system/database` -> Data & Logs, Database.
-- `/settings/system/backups` -> Data & Logs, Database, existing backups target.
+- `/settings/system/backups` -> Data & Logs, Backups, existing backups target.
+- Old Data & Logs backup fragment -> Data & Logs, Backups, existing backups target.
 - `/settings/system/logs` -> Data & Logs, Logs.
-- Old Data & Logs retention fragments -> Storage, Office retention, same retention target.
+- Old retention fragments -> Database cleanup anchor, preserving one matching target.
+- Old Data & Logs Office retention fragments -> Storage, Office retention, same retention target.
 
 Unrelated query parameters survive redirects. Legacy redirects use replacement navigation.
 An unqualified Data & Logs link still opens Database because it cannot identify a historical retention intent.
@@ -69,10 +81,41 @@ Other backend behavior and health issue identities remain unchanged.
 
 ## State and permissions
 
+### Office availability
+
+The [visibility fix package](../../../plans/office-retention-visibility/plan.md)
+records the implemented correction for criteria 002.2 and 002.6 through 002.8.
+System-page owns this correction because it owns Storage composition and destinations.
+Office retains ownership of retention operations.
+
+`StorageSettings` reads the effective flag through `useFeature("office")`.
+Use that value to include the retention tab, its target mapping, and its panel.
+Omit the entire retention panel when disabled so its hooks and save contributor cannot mount.
+Do not infer availability from an individual agent profile or workspace mode.
+
+Keep Host targets in the mapping. Add the retention target only while Office is enabled.
+This matters because `useSettingsTab` gives recognized fragments precedence over query validation.
+With the retention mapping absent, a disabled retention query falls back to Host.
+Legacy redirects keep their existing paths and fragments, then receive the same destination fallback.
+Do not add a redirect loop or rewrite unrelated query parameters.
+If the effective flag changes, recalculate the available tabs and unmount the unavailable panel.
+
+Extend `SettingsDiscoveryContext` with optional `officeEnabled`, defaulting to false.
+Extend the existing `requires` union and resolver with an `office` gate.
+Apply that gate to the `system-retention` catalog entry.
+`useSettingsDiscovery` supplies the effective flag and includes it in memo dependencies.
+Keep the catalog identity stable. Enabled discovery still opens the existing target.
+
+Both viewports reuse `SettingsTabs` and the existing page scroll owner.
+Desktop retains header alignment. Phone retains tabs below the description and 44px touch targets.
+No new copy, animation, permission rule, backend flag, or retention policy is required.
+The operations guide states that the tab requires Office.
+
+### Retained settings state
+
 The existing `SettingsSaveProvider` is keyed by pathname, not query.
 Use the UI design's same-path tab replacement and retained stateful panels.
-Keep contributors `system:storage-policy`, `system:retention`, and `system:tool-payload-retention` in their owning page.
-Do not duplicate them or reset their dirty baselines on tab activation.
+Keep Storage contributors `system:storage-policy` and `system:retention` in their owning page; the former retention card contributors were replaced by the Database cleanup workspace. Do not duplicate them or reset their dirty baselines on tab activation.
 Visit panels lazily, then retain forms until route exit. The Logs panel mounts
 `LogViewer` on first activation and keeps it mounted while hidden so an in-progress
 diagnostic bundle can finish and download.
@@ -154,9 +197,7 @@ Remove the repeated age sentence. Keep a concise visible stale-age/quarantine co
 Help explains that shared temporary folders and unrelated package caches are excluded from this provider.
 Preserve the scheduled opt-in switch, manual action, disabled reasons, confirmations, and quarantine behavior.
 
-Remove `max-w-3xl` from `ToolPayloadRetentionCard` and retain `min-w-0`.
-The card fills the Database content row, while controls keep compact widths and wrap on phones.
-Keep existing analysis, backup preparation, automatic compaction, manual compaction, and space-reuse explanations.
+`DatabaseCleanup` fills the Database content row without `max-w-3xl`, while controls keep compact widths and wrap on phones. It retains analysis, backup preparation, review, receipts, automatic schedule editing, and space-reuse explanations from the [database cleanup design](database-cleanup.md).
 
 ## Mobile design contract
 

@@ -22,7 +22,8 @@ primary session that stopped or was deleted.
 - **Promotion:** Making one session primary and demoting every other session of
   the task in one operation.
 - **Automatic promotion:** A promotion that Kandev starts when the primary
-  session stops or is deleted.
+  session stops or is deleted, or when a newer session becomes live over a
+  dead primary.
 - **Parked session:** A nonterminal session stopped by a workflow profile switch.
 
 ## Requirements
@@ -47,7 +48,16 @@ return to an earlier conversation.
 - **AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.2:** When the primary session stops
   or is deleted, an automatic promotion shall prefer a nonterminal session that
   uses the current step's effective profile and shall rank a parked session
-  last. Within a rank, running, then other active, then idle sessions win.
+  below other healthy candidates. A session with an open recovery block for
+  its current incarnation and generation, an unreadable recovery block, or an
+  action-required dynamic route shall not inherit the role after a stop. If
+  no other active candidate exists, the stopped primary keeps the role.
+  After a deletion, a nonterminal session awaiting recovery shall remain the
+  last fallback. Within a rank, running, then other active, then idle sessions
+  win. A FAILED rollback while a live, unaccepted resume attempt still owns
+  startup shall not start an automatic promotion. Once the provider accepts
+  that attempt, ordinary failed-session promotion applies even before its
+  deferred finish.
 - **AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.3:** An automatic promotion shall
   never select a terminal session. After a stop, it shall still require an
   active session. After a deletion, it may select any nonterminal session. When
@@ -56,6 +66,15 @@ return to an earlier conversation.
 - **AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.4:** An automatic promotion shall
   not move queued messages between sessions or change an explicit session
   selection.
+- **AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.5:** When a non-primary session
+  enters RUNNING or WAITING_FOR_INPUT without a recorded error, an open
+  recovery block, an action-required dynamic route, or a workflow parking
+  marker, and it started after the primary session, it shall become primary
+  if the primary session is terminal, awaits recovery, or waits for input
+  behind a recorded error. A healthy primary keeps the role. When a task or
+  card opens on its primary or remembered session and that session is dead in
+  the same sense, the web app shall open the newest healthy live session
+  started after it; a session requested by URL is still honored.
 
 ## Out of scope
 

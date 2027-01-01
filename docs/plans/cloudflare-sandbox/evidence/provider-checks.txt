@@ -1,0 +1,28 @@
+53f694d244a57b069a86b5700a4cfe16d920f2f5
+=== RUN   TestBootstrapFailure
+--- PASS: TestBootstrapFailure (0.00s)
+=== RUN   TestSandboxLifecycle
+--- PASS: TestSandboxLifecycle (0.00s)
+=== RUN   TestConnectionLease
+--- PASS: TestConnectionLease (0.00s)
+=== RUN   TestCloudflareProviderContract
+--- PASS: TestCloudflareProviderContract (0.00s)
+=== RUN   TestValidateExecutorProfile
+--- PASS: TestValidateExecutorProfile (0.00s)
+PASS
+ok  	kandev-plugin-cloudflare/server	1.027s
+package verifier negative tests passed
+release version negative tests passed
+c86461d6009c83174b1c2ee4736cb5c91f31bd6b4722b9569320557439705780  kandev-plugin-cloudflare-0.1.0.tar.gz
+manifest.yaml: OK
+server/plugin-darwin-amd64: OK
+server/plugin-darwin-arm64: OK
+server/plugin-linux-amd64: OK
+server/plugin-linux-arm64: OK
+server/plugin-windows-amd64.exe: OK
+manifest.yaml: OK
+server/plugin-darwin-amd64: OK
+server/plugin-darwin-arm64: OK
+server/plugin-linux-amd64: OK
+server/plugin-linux-arm64: OK
+server/plugin-windows-amd64.exe: OK

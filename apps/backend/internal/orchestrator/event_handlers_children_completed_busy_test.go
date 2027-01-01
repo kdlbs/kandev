@@ -227,13 +227,25 @@ const (
 	busyParentStepPrompt = "Review the finished subtasks."
 )
 
-// setupBusyParentChildrenCompleted seeds a parent whose session is running a
-// turn, on a step whose on_children_completed starts the agent, and one
-// completed child.
+// setupBusyParentChildrenCompleted seeds a parent whose primary session is
+// running a turn, on a step whose on_children_completed starts the agent, plus
+// a newer waiting helper and one completed child.
 func setupBusyParentChildrenCompleted(t *testing.T) (*sqliterepo.Repository, *Service, *mockAgentManager) {
 	t.Helper()
+	ctx := context.Background()
 	repo := setupTestRepo(t)
 	seedSession(t, repo, busyParentID, busyParentSessionID, "step_coordinate")
+	require.NoError(t, repo.SetSessionPrimary(ctx, busyParentSessionID))
+	seedExecutorRunning(t, repo, busyParentSessionID, busyParentID, "exec-parent")
+
+	runningSession, err := repo.GetTaskSession(ctx, busyParentSessionID)
+	require.NoError(t, err)
+	helperStartedAt := runningSession.StartedAt.Add(time.Minute)
+	require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{
+		ID: "parent-helper", TaskID: busyParentID, State: models.TaskSessionStateWaitingForInput,
+		StartedAt: helperStartedAt, UpdatedAt: helperStartedAt,
+	}))
+	seedExecutorRunning(t, repo, "parent-helper", busyParentID, "exec-parent-helper")
 
 	stepGetter := newMockStepGetter()
 	stepGetter.steps["step_coordinate"] = &wfmodels.WorkflowStep{
@@ -245,7 +257,6 @@ func setupBusyParentChildrenCompleted(t *testing.T) (*sqliterepo.Repository, *Se
 
 	agentMgr := &mockAgentManager{isAgentRunning: true, repoForExecutionLookup: repo}
 	svc := createEngineService(t, repo, stepGetter, agentMgr)
-	seedExecutorRunning(t, repo, busyParentSessionID, busyParentID, "exec-parent")
 	svc.messageCreator = &mockMessageCreator{}
 
 	now := time.Now().UTC()

@@ -56,9 +56,9 @@ task menu, so that a task no longer points to the wrong PR.
   localized, association-specific accessible name and be operable by keyboard.
   Phone menu entries shall have touch targets of at least 44 pixels and remain
   within the viewport without horizontal page overflow.
-- **AC-INTEGRATIONS-GITHUB-PR-UNLINK-MENUS-001.8:** In the multi-PR information surface, each unlink control shall appear inside its PR tab's visual boundary. Revealing the control shall not shift the label or adjacent tabs.
-- **AC-INTEGRATIONS-GITHUB-PR-UNLINK-MENUS-001.9:** On a desktop with a fine pointer, the unlink control shall appear on tab hover or keyboard focus within that tab. Otherwise it shall stay hidden, including on the selected tab. Pending unlink feedback shall remain visible until the request settles.
-- **AC-INTEGRATIONS-GITHUB-PR-UNLINK-MENUS-001.10:** On phones or coarse pointers, the control shall remain visible with a hit area of at least 44 by 44 pixels. Activating it shall unlink only its PR without activating another tab. Existing failure recovery, adjacent-tab focus, and two-to-one collapse shall remain available.
+- **AC-INTEGRATIONS-GITHUB-PR-UNLINK-MENUS-001.8:** *(Superseded for multi-PR popover layout by `REQ-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002` in [GitHub multi-PR status presentation](github-multi-pr-status-presentation.md).)* Multi-PR popover and drawer unlink controls appear alongside **Open PR** in the selected PR header rather than inside each tab pill.
+- **AC-INTEGRATIONS-GITHUB-PR-UNLINK-MENUS-001.9:** *(Superseded by `AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.3`.)* On desktop, the selected PR header unlink control remains directly reachable by pointer and keyboard without hover-reveal inside tab pills; pending unlink feedback remains visible until the request settles.
+- **AC-INTEGRATIONS-GITHUB-PR-UNLINK-MENUS-001.10:** *(Amended by `AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.3`.)* On phones or coarse pointers, the header unlink control shall remain visible with a hit area of at least 44 by 44 pixels. Activating it shall unlink only the selected PR without activating another tab. Existing failure recovery, adjacent-tab focus, and two-to-one collapse shall remain available.
 
 ## Out of scope
 

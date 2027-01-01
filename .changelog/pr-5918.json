@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Chat replies now resolve published sandbox image and file references to the workspace artifact, showing generated previews inline and opening links in the file viewer."}

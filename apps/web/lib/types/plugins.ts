@@ -6,6 +6,23 @@
  * see lib/api/client.ts fetchJson).
  */
 
+import type { BackendMessage } from "./backend-message";
+
+export type PluginBackendMessageMap = {
+  "plugin.themes_changed": BackendMessage<
+    "plugin.themes_changed",
+    { boot_id: string; revision: number }
+  >;
+  "plugin.sidebar-grouping.updated": BackendMessage<
+    "plugin.sidebar-grouping.updated",
+    {
+      catalog?: boolean;
+      plugin_id?: string;
+      workspace_id?: string;
+    }
+  >;
+};
+
 export type PluginStatus = "registered" | "active" | "error" | "disabled" | "uninstalled";
 
 export interface PluginCapabilities {
@@ -25,6 +42,13 @@ export interface PluginWebhook {
    * values override either default. See docs/public/plugins-manifest.md. */
   access?: "public" | "authenticated";
   max_body_bytes?: number;
+}
+
+export interface PluginSidebarGrouping {
+  id: string;
+  label: string;
+  label_key?: string;
+  action: string;
 }
 
 export interface PluginUIPage {
@@ -53,7 +77,15 @@ export interface PluginKeybinding {
   allow_in_editor?: boolean;
 }
 
+export interface PluginFileViewerDeclaration {
+  read_mode?: "range";
+  id: string;
+  title: string;
+  extensions: string[];
+}
+
 export interface PluginUISection {
+  file_viewers?: PluginFileViewerDeclaration[];
   pages?: PluginUIPage[];
   bundle?: string;
   styles?: string[];
@@ -70,6 +102,8 @@ export interface PluginUISection {
  * /api/plugins/{id}/bundle regardless of that path.
  */
 export interface PluginRecord {
+  installation_id?: string;
+  distribution?: { schema_version: number; kind: "theme" | "canvas" };
   id: string;
   api_version: number;
   version: string;
@@ -87,14 +121,15 @@ export interface PluginRecord {
   capabilities: PluginCapabilities;
   /** Manifest-owned repository providers, serialized by the plugin API. */
   repository_providers?: string[];
+  /** Manifest-owned source-issue tracker providers, serialized by the plugin API. */
+  source_issue_providers?: string[];
   webhooks?: PluginWebhook[];
+  sidebar_groupings?: PluginSidebarGrouping[];
   config_schema?: Record<string, unknown>;
   ui?: PluginUISection;
   status: PluginStatus;
   /** Absolute path the package was extracted to: ~/.kandev/plugins/<id>/<version>/ */
   install_path: string;
-  /** false when checksums.txt.sig was missing/unverifiable at install time. */
-  signed: boolean;
   installed_at: string;
   /** Crash-restart attempts since install (health-check backoff counter). */
   restart_count: number;
@@ -111,6 +146,12 @@ export interface PluginRecord {
    * (`auto_update`, omitempty), so an absent field decodes as "inherit".
    */
   auto_update?: boolean | null;
+  /**
+   * Admin-managed plain-HTTP repository transport opt-in for this plugin's
+   * providers while the plugin is active. Absent/false keeps this plugin's
+   * repository clone URLs HTTPS-only; other plugins keep their own policy.
+   */
+  allow_insecure_http?: boolean;
 }
 
 /**
@@ -182,6 +223,24 @@ export interface RevokePluginCapabilityApprovalInput {
   audit_id: string;
 }
 
+/** One external account linked to a Kandev user through a plugin
+ * installation (backend plugins.IdentityLinkDTO). */
+export interface PluginIdentityLink {
+  id: string;
+  provider: string;
+  subject: string;
+  display_name: string;
+  user_id: string;
+  user_display_name: string;
+  created_at: string;
+}
+
+/** A single-use link code the external surface redeems within ten minutes. */
+export interface PluginIdentityLinkCode {
+  code: string;
+  expires_at: string;
+}
+
 /**
  * Derived install state of a marketplace catalog entry relative to what is
  * installed locally. Mirrors marketplace.InstallState
@@ -208,8 +267,9 @@ export interface MarketplacePermissions {
  * marketplace.CatalogEntry.
  */
 export interface MarketplaceEntry {
+  file_extensions?: string[];
   id: string;
-  kind?: "plugin" | "canvas";
+  kind?: "plugin" | "canvas" | "theme";
   name: string;
   description: string;
   author: string;
@@ -223,6 +283,7 @@ export interface MarketplaceEntry {
   package_url: string;
   package_sha256: string;
   previews?: MarketplacePreview[];
+  changelog?: unknown;
   permissions?: MarketplacePermissions;
   /** Null when the registry couldn't read the repo's star count. */
   stars: number | null;
@@ -255,6 +316,7 @@ export interface MarketplaceSource {
 export interface MarketplaceCatalog {
   plugins: MarketplaceEntry[];
   canvases?: MarketplaceEntry[];
+  themes?: MarketplaceEntry[];
   sources: MarketplaceSource[];
 }
 

@@ -77,6 +77,9 @@ test.describe.serial("member plugin settings", () => {
 
       await page.goto("/settings/plugins");
       await row.getByTestId(`plugin-row-link-${PLUGIN_ID}`).click();
+      await expect(settingsPanel.getByTestId("fixture-personal-settings")).toBeVisible();
+      await expect(settingsPanel.getByTestId("fixture-admin-settings")).toHaveCount(0);
+      await settingsPanel.getByTestId("plugin-details").locator("summary").click();
       await expect(settingsPanel.getByTestId("plugin-manifest-card")).toBeVisible();
       await expect(settingsPanel.getByTestId("plugin-settings-card")).toHaveCount(0);
       await expect(settingsPanel.getByRole("button", { name: "Uninstall" })).toHaveCount(0);

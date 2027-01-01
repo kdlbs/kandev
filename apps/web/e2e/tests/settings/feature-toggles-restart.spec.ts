@@ -2,7 +2,9 @@ import path from "node:path";
 
 import { test, expect } from "../../fixtures/test-base";
 import {
+  RESTART_REQUIRED_CARD,
   gotoFeatureToggles,
+  saveRestartRequiredOverride,
   stubCapabilityFailure,
   stubFeatureToggles,
 } from "./feature-toggles-restart-helpers";
@@ -17,6 +19,34 @@ const SHOT_DIR = path.join(__dirname, "..", "..", ".restart-screenshots");
  * clicks Restart, which would bounce the worker's backend.
  */
 test.describe("Feature Toggles restart action", () => {
+  test("saves a restart-required override for the next restart", async ({ testPage }) => {
+    await saveRestartRequiredOverride(testPage, false);
+  });
+
+  test("locks the integrated control toggle when the environment controls it", async ({
+    backend,
+    testPage,
+  }) => {
+    const release = await backend.useEnv({ KANDEV_FEATURES_INTEGRATED_CONTROL: "true" });
+    try {
+      const settings = await gotoFeatureToggles(testPage);
+      const card = settings.getByTestId(RESTART_REQUIRED_CARD);
+      const toggle = card.getByRole("switch", { name: "Toggle Integrated control" });
+      await expect(toggle).toBeChecked();
+      await expect(toggle).toBeDisabled();
+    } finally {
+      await release();
+    }
+  });
+
+  test("omits the retired ACP v2 and OpenCode plugin controls", async ({ testPage }) => {
+    const settings = await gotoFeatureToggles(testPage);
+
+    await expect(settings.getByTestId("feature-toggle-features.acpV2")).toHaveCount(0);
+    await expect(settings.getByTestId("feature-toggle-features.opencodePlugin")).toHaveCount(0);
+    await expect(settings.getByTestId(RESTART_REQUIRED_CARD)).toBeVisible();
+  });
+
   test("offers an in-app restart when the backend reports a supervisor", async ({ testPage }) => {
     await stubFeatureToggles(testPage, {
       supported: true,

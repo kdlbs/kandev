@@ -26,6 +26,8 @@
 // scope set as GITHUB_TOKEN gives higher, more predictable rate limits.
 
 import fs from "node:fs/promises";
+import { pluginChangelogReleases } from "./plugin-changelog.mjs";
+import { pluginChangelogBytes } from "../scripts/release/pr-changelog-format.mjs";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import os from "node:os";
@@ -413,6 +415,23 @@ function humanize(pluginId) {
 }
 
 /**
+ * The reviewed registry pointer's owner segment is the native catalog
+ * identity. Manifest declarations and GitHub metadata never replace it.
+ */
+function curatedOwner(repo) {
+  return repo.split("/", 1)[0];
+}
+
+/**
+ * Correct a retained native record's attribution without mutating the prior
+ * document, preserving its release evidence.
+ */
+function attributeRetainedRecord(prior, spec) {
+  if ((spec.kind || "plugin") !== "plugin") return prior;
+  return { ...prior, author: curatedOwner(spec.repo) };
+}
+
+/**
  * Resolve a single plugins.yaml spec into a full index.json record.
  * @returns {Promise<{record?: object, error?: string}>}
  */
@@ -430,7 +449,7 @@ export async function buildEntry(
   const kind = spec.kind || "plugin";
   const previewError = validatePreviews(spec.previews, kind === "canvas");
   if (previewError) return { error: `${pluginId}: ${previewError}` };
-  if (kind !== "plugin" && kind !== "canvas") return { error: `${pluginId}: unsupported kind ${kind}` };
+  if (kind !== "plugin" && kind !== "canvas" && kind !== "theme") return { error: `${pluginId}: unsupported kind ${kind}` };
 
   let release;
   try {
@@ -460,12 +479,14 @@ export async function buildEntry(
         ),
         pluginId,
         version,
+        kind,
       });
     } catch (error) {
       return {
         error: `${pluginId}: package verification failed (${error.message})`,
       };
     }
+    if ((verified.kind || "plugin") !== kind || (kind === "theme" && !verified.license?.trim())) return {error: `${pluginId}: package kind or theme license does not match the listing`};
     if (verified.id !== pluginId || verified.version !== version) {
       return {
         error:
@@ -503,21 +524,34 @@ export async function buildEntry(
       return { error: `${pluginId}: inspected package repository does not match the registry entry` };
     }
   }
+  const changelog = kind === "plugin"
+    ? await readPluginChangelog(release, pluginId, repo, version)
+    : [];
   const presentation = kind === "canvas" ? { ...manifest, ...inspectedDescriptor } : manifest;
   const record = {
     id: pluginId,
     kind,
-    // Canvas presentation comes from the inspected archive. Plugins retain
-    // the existing manifest-first projection and fallback behavior.
+    // Canvas presentation comes from the inspected archive and keeps its
+    // metadata-owner fallback. Native plugins take their identity from the
+    // curated pointer, not the package manifest or GitHub metadata, so a
+    // manifest author cannot spoof the catalog owner.
     name: presentation.display_name || humanize(pluginId),
     description: presentation.description || release.name || "",
-    author: presentation.author || meta.author,
-    categories: manifest.categories || spec.categories || [],
+    author: kind === "canvas" ? presentation.author || meta.author : curatedOwner(repo),
+    categories: [
+      ...new Set([
+        ...(manifest.categories ?? []),
+        ...(spec.categories ?? []),
+        ...(verified?.file_extensions?.length ? ["File viewers"] : []),
+      ]),
+    ],
+    file_extensions: verified?.file_extensions ?? [],
+    ...(changelog.length ? { changelog } : {}),
     icon_url: iconUrl,
     repo_url: presentation.repo_url || canonicalRepoURL,
     version: version || null,
     min_kandev_version: presentation.min_kandev_version ?? null,
-    ...(kind === "canvas" ? { license: inspectedDescriptor.license } : {}),
+    ...(kind === "canvas" ? { license: inspectedDescriptor.license } : kind === "theme" ? {license: verified.license} : {}),
     package_url: asset.browser_download_url,
     package_sha256: kind === "canvas" ? packageSHA256 : verified.sha256,
     ...(kind === "canvas"
@@ -538,11 +572,48 @@ export async function buildEntry(
   return { record };
 }
 
+async function readPluginChangelog(
+  { assets, tag_name: tag, published_at },
+  id,
+  repo,
+  version,
+) {
+  const name = "kandev-changelog.json";
+  const expectedURL = `https://github.com/${repo}/releases/download/${tag}/${name}`;
+  if (
+    !assets?.some(
+      (asset) =>
+        asset.name === name && asset.browser_download_url === expectedURL,
+    )
+  )
+    return [];
+  try {
+    const bytes = await fetchBytes(expectedURL, pluginChangelogBytes);
+    const notes = pluginChangelogReleases(
+      JSON.parse(bytes.toString("utf8")),
+      id,
+      repo,
+      version,
+      compareVersions,
+    );
+    const date =
+      typeof published_at === "string" ? published_at.slice(0, 10) : "";
+    return notes.map((group) =>
+      group.version === version && /^\d{4}-\d{2}-\d{2}$/.test(date)
+        ? { ...group, date }
+        : group,
+    );
+  } catch {
+    return [];
+  }
+}
+
 async function verifyReleasePackage({
   asset,
   checksumAsset,
   pluginId,
   version,
+  kind = "plugin",
 }) {
   const packageBytes = await fetchBytes(
     asset.browser_download_url,
@@ -566,6 +637,8 @@ async function verifyReleasePackage({
         pluginId,
         "--expected-version",
         version,
+        "--expected-kind",
+        kind,
       ],
       { maxBuffer: 1 << 20, timeout: 60_000, killSignal: "SIGKILL" },
     );
@@ -704,13 +777,13 @@ async function fetchRepoMeta(repo, pluginId) {
         ? repoMeta.stargazers_count
         : null,
       updatedAt: repoMeta.pushed_at || null,
-      author: repoMeta.owner?.login || repo.split("/", 1)[0],
+      author: repoMeta.owner?.login || curatedOwner(repo),
     };
   } catch (error) {
     console.error(
       `warning: ${pluginId}: star/metadata lookup failed, emitting stars=null (${error.message})`,
     );
-    return { stars: null, updatedAt: null, author: repo.split("/", 1)[0] };
+    return { stars: null, updatedAt: null, author: curatedOwner(repo) };
   }
 }
 
@@ -733,7 +806,7 @@ export async function buildIndex(
       if ((spec.kind || "plugin") === "canvas") canvasErrors.push(error);
       const prior = trustedPriorRecord(priorDocument, spec);
       if (prior) {
-        records.push(prior);
+        records.push(attributeRetainedRecord(prior, spec));
         retained.push(spec.id);
         console.error(`retain: ${error}`);
       } else {

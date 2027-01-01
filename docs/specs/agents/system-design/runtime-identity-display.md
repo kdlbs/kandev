@@ -14,26 +14,17 @@ uses existing metadata without introducing storage, launch policy, or an indepen
 
 | Requirement | Design sections |
 | --- | --- |
-| REQ-AGENTS-RUNTIME-IDENTITY-001 | Identity projection; Card and diagnostics; Verification |
+| REQ-AGENTS-RUNTIME-IDENTITY-001 | Identity projection, Runtime details action, verification |
 
 Related contracts: [runtime updates](runtime-updates-01.md),
 [runtime ownership](runtime-update-notifications.md), and
 [host CLI discovery](host-cli-model-discovery.md).
 
-## Existing evidence
-
-`CopilotACP.IsInstalled` discovers `copilot` on PATH; `CopilotACP.BuildCommand`
-uses `ManagedNPMRuntime().ACPCommand`. Detection and execution are different facts.
-`AvailableAgentDTO.RuntimeUpdate` contains managed package and effective version;
-`AgentUpdateStatus` also carries runtime owner, mechanism, management, and selected source.
-`InstalledAgentCard` already receives both projections but `InstalledAgentIdentity`
-currently renders `matched_path` directly and uses `presentHostCLIVersion` for the next line.
-
 ## Identity projection
 
-Add a small pure presentation reducer in `apps/web/lib/agent-runtime-identity.ts`.
-It consumes the card's runtime metadata and returns structural variants for managed npm,
-native, harness-owned, custom, and unknown. Return data and discriminants; translate during render.
+Use `presentAgentRuntimeIdentity` for the selected runtime and
+`presentHostCLIVersion` for the observed CLI. Both projections use fields
+already available to `InstalledAgentCard`. Resolve translated labels during render.
 Do not branch on Copilot's provider ID, PATH contents, translated strings, or the mere presence
 of an npm package. Update ownership describes the selected structured runtime through
 `RuntimeUpdateCapabilities`, rather than the installer of a detected authentication CLI.
@@ -53,33 +44,55 @@ combination returns unknown. A known runtime with no effective version shows unk
 Never substitute `current_version`, host `cli_version`, latest release, or an observed fallback
 version for the effective managed selection. Status read failure preserves diagnostics access.
 
-## Card and diagnostics
+## Runtime details action
 
-Pass runtime metadata into `InstalledAgentIdentity`. Render the session runtime summary below
-the agent heading, independently of collapsed profile state. For managed npm, use two lines:
-`Session runtime: Managed by Kandev` and `package · effective version`.
-Provide a short localized indication that the selection is for new sessions; avoid a health claim.
-Native and harness-owned variants name their source without claiming an exact executable path
-for a running process. Unknown has an explicit localized label.
+Put a ghost info button immediately before the runtime update and profile
+collapse controls in `InstalledAgentCard`'s action group. Align it with the
+neighboring icon buttons. Preserve header status, authentication, and setup
+affordances, including the Antigravity CLI setup link when applicable.
+Profile collapse controls only the profile list. The info button is available
+even for a saved agent whose installed runtime identity is unknown.
 
-Move the existing detected path and host CLI version presentation into one initially closed
-semantic `details`/`summary` region labelled `Diagnostics`. Preserve existing version error
-handling; render paths as plain text with wrapping rather than relying on a title attribute.
-No new network request, mutation, shell command, or polling loop is needed for expanding it.
+Render the body only on demand. One short heading scopes the selected runtime
+to new sessions. Show its source and any relevant package and effective
+version. Use the ACP bridge label for a managed Codex ACP selection and keep
+the exact package with the selected runtime. Show Antigravity's selected
+variant with its runtime details. When `matched_path` or
+`presentHostCLIVersion` provides evidence, show a Diagnostics group beneath
+the runtime. Keep the existing unknown-version reasons. Render technical
+values as selectable text that wraps, including paths with no whitespace.
+The button owns transient view state. Opening it consumes already loaded data.
 
-Desktop keeps actions beside the identity; phone places actions below a full-width identity. Reuse the current agent settings
-card as the mobile exemplar and the mobile runtime settings tests as the route precedent.
-The page keeps its existing scroll owner; no overlay or new navigation is introduced.
-The summary is 28px on desktop and at least 44px on phones/coarse pointers. Long technical
-values wrap inside a min-width-zero container. Keep essential identity visible without disclosure.
-Add English, pt-pt, zh-cn, ja, ko, generated zh-tw/zh-hk, and pseudo copy via existing tooling.
+### Desktop and phone
+
+Match the info icon and quiet treatment of `SettingsInfo`. On fine-pointer
+desktop, use a click-open, non-modal `Popover` anchored to the button. The
+body stays inside the available viewport space and can scroll when constrained.
+Use collision padding and the shared popover's available-width and
+available-height values.
+
+Use the `SettingsInfo` drawer as the phone precedent. Branch on
+`useResponsiveBreakpoint` for phone width or a non-fine pointer. The card's
+actions wrap beneath the identity and the info button opens the shared bottom
+`Drawer`. A fixed title names the agent, one bounded body scrolls inside the
+drawer, and a Close button clears the bottom safe area. Use dynamic viewport
+height for the drawer limit. Both presentations render the same details
+body from the same projections.
+
+Use 28px on fine-pointer desktop and at least 44px in both dimensions on
+phones and coarse pointers. The button's translated name includes the agent.
+Give the surface an accessible title, support Escape to dismiss, and return
+focus to the opening button on keyboard dismissal or explicit close. Desktop
+also dismisses on outside interaction. Use all shipped locales and the
+existing generated catalogs.
 
 ## Verification
 
 Reducer tests cover Copilot with a detected native binary, native with managed fallback,
 harness-owned updates, custom, unknown/missing data, and differing selected/observed versions.
-Existing component tests retain local version/error coverage. Browser tests prove diagnostics
-start closed, expand by keyboard or touch, and contain the former path/version content. Desktop and mobile Playwright tests render the real settings card with
-controlled API fixtures, assert managed identity and hidden diagnostics, expand the disclosure,
-and check a long path without horizontal page overflow. Record screenshots of both states.
-No production or permanent test changes occur in the design turn.
+Component tests cover opening details from a collapsed card, selected and
+observed versions, missing metadata, and the conditional Diagnostics group.
+Extend the existing desktop and mobile runtime identity and host CLI
+Playwright cases. Verify compact cards, keyboard opening and dismissal,
+touch drawer targets, focus return, long-path containment, and read-only
+behavior. Inspect screenshots of the card and the open surface at both sizes.

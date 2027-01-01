@@ -10,6 +10,71 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestObservationURL(t *testing.T) {
+	backend := &testBackend{response: map[string]interface{}{
+		"task_id": "task-current", "links": []interface{}{}, "outcome": "linked", "state_known": true,
+	}}
+	s := newTaskModeServer(t, backend, "task-current")
+
+	tool, ok := s.mcpServer.ListTools()["manage_task_change_request_kandev"]
+	require.True(t, ok)
+	var schema map[string]interface{}
+	require.NoError(t, json.Unmarshal(tool.Tool.RawInputSchema, &schema))
+	properties, ok := schema["properties"].(map[string]interface{})
+	require.True(t, ok)
+	for _, field := range []string{"url", "association_mode", "task_id"} {
+		assert.Contains(t, properties, field)
+	}
+	assert.Equal(t, []interface{}{"operation"}, schema["required"])
+
+	result := callTool(t, s, "manage_task_change_request_kandev", map[string]interface{}{
+		"operation":        "link",
+		"association_mode": "observation",
+		"url":              "https://github.com/acme/site/pull/42",
+	})
+	require.False(t, result.IsError)
+	assert.Equal(t, "mcp.manage_task_change_request", backend.lastAction)
+	payload, ok := backend.lastPayload.(map[string]interface{})
+	require.True(t, ok)
+	assert.NotContains(t, payload, "task_id", "omitted task_id must bind to the calling task")
+	assert.NotContains(t, payload, "provider")
+	assert.NotContains(t, payload, "repository_id")
+	assert.NotContains(t, payload, "number")
+	assert.Equal(t, "task-current", payload["caller_task_id"])
+	assert.Equal(t, "https://github.com/acme/site/pull/42", payload["url"])
+	assert.Equal(t, "observation", payload["association_mode"])
+
+	invalid := []map[string]interface{}{
+		{
+			"operation": "link", "association_mode": "observation",
+			"url": "https://github.com/acme/site/pull/42", "provider": "github",
+		},
+		{
+			"operation": "link", "association_mode": "observation",
+			"url": "https://github.com/acme/site/pull/42", "repository_id": "repo-1",
+		},
+		{
+			"operation": "link", "association_mode": "observation",
+			"url": "https://github.com/acme/site/pull/42", "task_id": "task-other",
+		},
+		{
+			"operation": "unlink", "association_mode": "observation",
+			"url": "https://github.com/acme/site/pull/42",
+		},
+		{"operation": "link", "association_mode": "observation"},
+		{
+			"operation": "link", "association_mode": "observation",
+			"url": "https://github.com/acme/site/pull/42", "caller_task_id": "task-other",
+		},
+	}
+	for _, args := range invalid {
+		backend.lastAction = ""
+		result := callTool(t, s, "manage_task_change_request_kandev", args)
+		assert.True(t, result.IsError, "args: %#v", args)
+		assert.Empty(t, backend.lastAction, "invalid input must not reach the backend: %#v", args)
+	}
+}
+
 func TestManageTaskChangeRequestSchemaAndDispatch(t *testing.T) {
 	backend := &testBackend{response: map[string]interface{}{
 		"task_id": "task-target",
@@ -21,6 +86,8 @@ func TestManageTaskChangeRequestSchemaAndDispatch(t *testing.T) {
 
 	tool, ok := s.mcpServer.ListTools()["manage_task_change_request_kandev"]
 	require.True(t, ok, "neutral task change request tool must be registered")
+	assert.Contains(t, tool.Tool.Description, "Kandev repository ID")
+	assert.Contains(t, tool.Tool.Description, "attached to the target task")
 
 	var schema map[string]interface{}
 	require.NoError(t, json.Unmarshal(tool.Tool.RawInputSchema, &schema))

@@ -426,7 +426,7 @@ describe("listTasksByWorkspace", () => {
 
     expect(fetchSpy).toHaveBeenCalledOnce();
     expect(fetchSpy.mock.calls[0][0]).toBe(
-      `${API_BASE_URL}/api/v1/workspaces/ws-1/tasks?page=2&page_size=100&only_archived=true&sort=updated_desc`,
+      `${API_BASE_URL}/api/v1/workspaces/ws-1/tasks?view=summary&page=2&page_size=100&only_archived=true&sort=updated_desc`,
     );
   });
 });
@@ -469,8 +469,9 @@ describe("querySidebarTasks", () => {
 
     expect(fetchSpy).toHaveBeenCalledOnce();
     const [url, init] = fetchSpy.mock.calls[0];
-    expect(url).toBe(`${API_BASE_URL}/api/v1/workspaces/ws-1/sidebar/query`);
+    expect(url).toBe(`${API_BASE_URL}/api/v1/workspaces/ws-1/sidebar/query?view=summary`);
     expect(init).toMatchObject({ method: "POST", body: JSON.stringify(query) });
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty("view");
   });
 });
 

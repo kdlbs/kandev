@@ -15,7 +15,7 @@ function parseFrame(message: string): Frame | null {
   }
 }
 
-/** Let explicit recovery inspect a legacy workspace before background Git reads do. */
+/** Let explicit recovery inspect a legacy workspace before background reads do. */
 export async function holdLegacyRecoveryReads(page: Page, sessionId: string): Promise<void> {
   let held = true;
   await page.routeWebSocket(/\/ws$/, (socket) => {
@@ -32,7 +32,9 @@ export async function holdLegacyRecoveryReads(page: Page, sessionId: string): Pr
         if (frame?.type === "request" && frame.payload?.session_id === sessionId) {
           if (
             held &&
-            (frame.action === "session.git.commits" || frame.action === "session.cumulative_diff")
+            (frame.action === "session.git.commits" ||
+              frame.action === "session.cumulative_diff" ||
+              frame.action === "workspace.root_files.list")
           ) {
             waiting.push(part);
             continue;

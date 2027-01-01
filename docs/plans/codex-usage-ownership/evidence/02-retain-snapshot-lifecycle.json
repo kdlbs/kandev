@@ -1,0 +1,51 @@
+{
+  "scenario": "retain",
+  "finding": "A new target discovery snapshot deleted the older persisted import snapshot, so restart-time authorization returned usage target not found.",
+  "red": {
+    "test": "TestUsageOwnershipSnapshotSurvivesNewerDiscoverySnapshot",
+    "expected": "The first snapshot remains valid for snapshot-only authorization after a newer discovery snapshot is opened.",
+    "observed": "The previous cleanup removed the first snapshot and its grants; validation failed with usage target not found."
+  },
+  "fix": "Persist bounded role pins for current and pending imports and reconciliation checkpoints. Keep at most 16 unpinned snapshots per scope and collector, preserve active generation snapshots, and revalidate current scope, grant revocation and erasure state before pinning an existing snapshot. Erasure deletes pins. Older Hosts fail closed because role operations require an explicit applied acknowledgment.",
+  "checks": [
+    {
+      "command": "GOCACHE=/tmp/kdev-ownership-snapshot-gocache TMPDIR=/tmp GOMAXPROCS=2 go test -trimpath ./internal/analytics/repository/sqlite -run '^TestUsageOwnership' -count=1",
+      "result": "pass"
+    },
+    {
+      "command": "KANDEV_TEST_POSTGRES_DSN loaded from the restricted disposable PostgreSQL 18.6 DSN file; GOCACHE=/tmp/kdev-ownership-snapshot-gocache TMPDIR=/tmp GOMAXPROCS=2 go test -trimpath ./internal/analytics/repository/sqlite -run '^TestUsageOwnershipPostgres' -count=1",
+      "result": "pass"
+    },
+    {
+      "command": "GOFLAGS='-trimpath -modfile=/tmp/session-cost-ownership.mod' go test -trimpath . -run '^TestUsageTargetSnapshotRetention' -count=1",
+      "working_directory": "pluginsdk",
+      "result": "pass; reported by the SDK/plugin integration agent"
+    },
+    {
+      "command": "GOFLAGS='-trimpath -modfile=/tmp/session-cost-ownership.mod' go test ./server -run '^(TestStartupDoesNotResumeWorkersUntilSnapshotPinsAreRestored|TestPersistedSnapshotsAreRetainedBeforeWorkersResume|TestReviewSourceContractImportRestartsPreparationAndRevalidatesLegacyTarget|TestHistoricalTrustedLongIntervalCancelsDuringBoundedRead|TestHistoricalImportResumesAndPersistsDatedUsage)$' -count=1",
+      "working_directory": "plugin checkout",
+      "result": "pass; reported by the SDK/plugin integration agent"
+    },
+    {
+      "command": "KANDEV_TEST_POSTGRES_DSN loaded from the restricted disposable PostgreSQL 18.6 DSN file; GOCACHE=/tmp/kdev-ownership-snapshot-gocache TMPDIR=/tmp GOMAXPROCS=2 go test -race -trimpath ./internal/persistence/storeconformance -run '^TestPreviousStableUpgrade$' -count=1 -timeout=180s",
+      "working_directory": "apps/backend",
+      "result": "pass on SQLite and PostgreSQL"
+    },
+    {
+      "command": "GOCACHE=/tmp/kdev-ownership-snapshot-gocache TMPDIR=/tmp GOMAXPROCS=2 go run -trimpath ./cmd/sqlguard ./internal",
+      "working_directory": "apps/backend",
+      "result": "pass"
+    },
+    {
+      "command": "GOCACHE=/tmp/kdev-ownership-snapshot-gocache TMPDIR=/tmp GOMAXPROCS=2 bash scripts/lint-go-changed apps/backend/internal/analytics/repository/sqlite/usage_history_snapshot_retention.go apps/backend/internal/analytics/repository/sqlite/usage_history_snapshot_retention_test.go apps/backend/internal/analytics/repository/sqlite/usage_history_targets.go apps/backend/internal/analytics/repository/sqlite/usage_history_contract_schema.go apps/backend/internal/analytics/repository/sqlite/usage_history_erasure.go apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_publish.go apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_legacy_test.go apps/backend/internal/persistence/requiredstores/catalog.go",
+      "working_directory": "repository root",
+      "result": "pass; zero issues"
+    },
+    {
+      "command": "gofmt -l apps/backend/internal/analytics/repository/sqlite/usage_history_snapshot_retention.go apps/backend/internal/analytics/repository/sqlite/usage_history_snapshot_retention_test.go apps/backend/internal/analytics/repository/sqlite/usage_history_targets.go apps/backend/internal/analytics/repository/sqlite/usage_history_contract_schema.go apps/backend/internal/analytics/repository/sqlite/usage_history_erasure.go apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_publish.go apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_legacy_test.go apps/backend/internal/persistence/requiredstores/catalog.go; git diff --check",
+      "working_directory": "repository root",
+      "result": "pass; no formatting or whitespace issues"
+    }
+  ],
+  "privacy": "No workspace, organization, source, binding, snapshot, or record identifiers are included."
+}

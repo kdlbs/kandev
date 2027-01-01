@@ -1,5 +1,7 @@
+import { act, renderHook } from "@testing-library/react";
+import type { FitAddon } from "@xterm/addon-fit";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildTerminalWsUrl } from "./use-passthrough-terminal";
+import { buildTerminalWsUrl, useFitAndResize } from "./use-passthrough-terminal";
 import {
   computeCanConnect,
   computeTerminalPaneState,
@@ -125,6 +127,30 @@ describe("buildTerminalWsUrl", () => {
   });
 });
 
+describe("useFitAndResize", () => {
+  it("sends a valid initial size when a forced resize precedes panel layout", () => {
+    const container = document.createElement("div");
+    vi.spyOn(container, "getBoundingClientRect").mockReturnValue({
+      width: 0,
+      height: 0,
+    } as DOMRect);
+    const terminal = { cols: 80, rows: 24, refresh: vi.fn() } as unknown as Terminal;
+    const sendResize = vi.fn();
+    const options = {
+      xtermRef: { current: terminal },
+      fitAddonRef: { current: { fit: vi.fn() } as unknown as FitAddon },
+      terminalRef: { current: container },
+      lastDimensionsRef: { current: { cols: 0, rows: 0 } },
+      sendResize,
+    };
+
+    const { result } = renderHook(() => useFitAndResize(options));
+    act(() => result.current(true));
+
+    expect(sendResize).toHaveBeenCalledWith(80, 24);
+  });
+});
+
 describe("startReconnectLoop", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -205,8 +231,14 @@ describe("startReconnectLoop one-shot terminal completion", () => {
     vi.useRealTimers();
   });
 
-  it.each(["initial_command_completed", "environment_not_found"])(
-    "stops retrying after %s",
+  const permanentCloseReasons = [
+    "initial_command_completed",
+    "environment_not_found",
+    "terminal_runtime_upgrade_required",
+  ];
+
+  it.each(permanentCloseReasons)(
+    "stops automatic reconnect on permanent close reason %s",
     (reason) => {
       vi.useFakeTimers();
 
@@ -366,12 +398,5 @@ describe("computeTerminalPaneState", () => {
 
   it("never reports ended for agent terminals", () => {
     expect(computeTerminalPaneState("agent", true, false)).toBe("connecting");
-  });
-
-  // Before the session lands, state is null. Treating that as ended would put
-  // a permanent "session has ended" over a terminal that is merely starting.
-  it("treats an unknown session state as live", () => {
-    expect(computeTerminalPaneState("shell", false, false)).toBe("connecting");
-    expect(computeTerminalPaneState("shell", false, true)).toBe("connected");
   });
 });

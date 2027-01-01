@@ -108,7 +108,9 @@ describe("useTaskEnvironment Kubernetes status", () => {
     mocks.getKubernetesTaskSession.mockResolvedValue(KUBERNETES_SESSION);
 
     const first = renderHook(() => useEnvironmentWithSession(TASK_ONE, SESSION_ONE, false));
-    const second = renderHook(() => useExecutorEnvironmentAvailability(TASK_ONE, true));
+    const second = renderHook(() =>
+      useExecutorEnvironmentAvailability(TASK_ONE, true, SESSION_ONE),
+    );
 
     expect(mocks.fetchTaskEnvironmentLive).toHaveBeenCalledTimes(1);
 

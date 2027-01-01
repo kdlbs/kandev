@@ -10,6 +10,8 @@ const PLUGIN_URL = `${PLUGIN_HOST}/curtis/tooling`;
 const PLUGIN_CLONE_URL = `${PLUGIN_URL}.git`;
 const WORKSPACE_ID = "workspace-1";
 const PLUGIN_FULL_NAME = "curtis/tooling";
+const GITLAB_HOST = "https://gitlab.example.test:8443";
+const GITLAB_URL = `${GITLAB_HOST}/group/subgroup/project`;
 
 const mocks = vi.hoisted(() => ({
   registerRemoteRepositoryAction: vi.fn(),
@@ -32,7 +34,9 @@ vi.mock("@/hooks/domains/integrations/use-remote-repositories", async () => {
       const accessible = support.makeAccessible({ repos: [support.githubSite()] });
       return {
         ...accessible,
-        matchesURL: (url: string) => url.startsWith(`${PLUGIN_HOST}/`),
+        gitlabHost: GITLAB_HOST,
+        matchesURL: (url: string) =>
+          url.startsWith(`${PLUGIN_HOST}/`) || url.startsWith(`${GITLAB_HOST}/`),
         availableProviders: ["github", "forgejo"],
         repos: [
           ...accessible.repos,
@@ -142,11 +146,15 @@ function pickOption(fullName: string, providerTab?: string) {
   fireEvent.click(option);
 }
 
-function pastePluginURL() {
+function pasteURL(url: string) {
   fireEvent.click(screen.getByTestId("remote-repo-chip-trigger"));
   const input = screen.getByTestId("remote-repo-input");
-  fireEvent.change(input, { target: { value: PLUGIN_URL } });
+  fireEvent.change(input, { target: { value: url } });
   fireEvent.keyDown(input, { key: "Enter" });
+}
+
+function pastePluginURL() {
+  pasteURL(PLUGIN_URL);
 }
 
 function confirmButton() {
@@ -167,7 +175,7 @@ afterEach(() => {
 describe("AddRemoteRepositoryDialog resolution", () => {
   it("uses the inspected default when branches arrive before plugin inspection", async () => {
     mocks.deferInspection = true;
-    mocks.registerRemoteRepositoryAction.mockResolvedValue(registered);
+    mocks.registerRemoteRepositoryAction.mockResolvedValue({ ok: true, repository: registered });
     const { rerender } = renderDialog();
     pastePluginURL();
     expect(confirmButton().hasAttribute("disabled")).toBe(true);
@@ -198,7 +206,7 @@ describe("AddRemoteRepositoryDialog resolution", () => {
   ])("saves picked %s when optional branch lookup fails", async (fullName, providerTab) => {
     mocks.branchError = new Error("branch service unavailable");
     mocks.inspectionError = new Error("optional inspection unavailable");
-    mocks.registerRemoteRepositoryAction.mockResolvedValue(registered);
+    mocks.registerRemoteRepositoryAction.mockResolvedValue({ ok: true, repository: registered });
     const { onRegistered } = renderDialog();
     pickOption(fullName, providerTab);
     await waitFor(() => expect(confirmButton().hasAttribute("disabled")).toBe(false));
@@ -216,7 +224,7 @@ describe("AddRemoteRepositoryDialog resolution", () => {
   });
 
   it("preserves a chosen branch after inspected metadata refresh", async () => {
-    mocks.registerRemoteRepositoryAction.mockResolvedValue(registered);
+    mocks.registerRemoteRepositoryAction.mockResolvedValue({ ok: true, repository: registered });
     const { rerender } = renderDialog();
     pickOption(PLUGIN_FULL_NAME, "Forgejo");
     fireEvent.click(screen.getByTestId("remote-branch-chip-trigger"));
@@ -248,7 +256,7 @@ describe("AddRemoteRepositoryDialog", () => {
   });
 
   it("registers the picked GitHub repository and reports it back to the page", async () => {
-    mocks.registerRemoteRepositoryAction.mockResolvedValue(registered);
+    mocks.registerRemoteRepositoryAction.mockResolvedValue({ ok: true, repository: registered });
     const { onOpenChange, onRegistered } = renderDialog();
     expect(confirmButton().hasAttribute("disabled")).toBe(true);
 
@@ -265,7 +273,7 @@ describe("AddRemoteRepositoryDialog", () => {
   });
 
   it("sends the provider descriptor for a picked plugin repository", async () => {
-    mocks.registerRemoteRepositoryAction.mockResolvedValue(registered);
+    mocks.registerRemoteRepositoryAction.mockResolvedValue({ ok: true, repository: registered });
     renderDialog();
 
     pickOption(PLUGIN_FULL_NAME, "Forgejo");
@@ -288,7 +296,7 @@ describe("AddRemoteRepositoryDialog", () => {
   });
 
   it("waits for inspection of a pasted plugin URL and submits its verified descriptor", async () => {
-    mocks.registerRemoteRepositoryAction.mockResolvedValue(registered);
+    mocks.registerRemoteRepositoryAction.mockResolvedValue({ ok: true, repository: registered });
     mocks.inspections.set(PLUGIN_URL, {
       providerId: "forgejo",
       providerHost: PLUGIN_HOST,
@@ -350,5 +358,54 @@ describe("AddRemoteRepositoryDialog", () => {
     expect(cancel.hasAttribute("disabled")).toBe(true);
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+});
+
+describe("AddRemoteRepositoryDialog configured GitLab paste", () => {
+  it("registers a pasted configured GitLab URL with its origin hint and branch", async () => {
+    mocks.registerRemoteRepositoryAction.mockResolvedValue({ ok: true, repository: registered });
+    const { onRegistered, rerender } = renderDialog();
+
+    pasteURL(GITLAB_URL);
+
+    await waitFor(() => expect(mocks.settledUrls.has(GITLAB_URL)).toBe(true));
+    rerender();
+    await waitFor(() => expect(confirmButton().hasAttribute("disabled")).toBe(false));
+    fireEvent.click(confirmButton());
+
+    await waitFor(() => expect(onRegistered).toHaveBeenCalledWith(registered));
+    expect(mocks.registerRemoteRepositoryAction).toHaveBeenCalledWith(
+      WORKSPACE_ID,
+      expect.objectContaining({
+        remote_url: GITLAB_URL,
+        default_branch: "main",
+        provider: "gitlab",
+        provider_host: GITLAB_HOST,
+        provider_owner: "group/subgroup",
+        provider_name: "project",
+      }),
+    );
+  });
+});
+
+describe("AddRemoteRepositoryDialog repository selection errors", () => {
+  it("shows the localized insecure HTTP guidance for a policy rejection", async () => {
+    mocks.registerRemoteRepositoryAction.mockResolvedValue({
+      ok: false,
+      errorCode: "repository_selection_insecure_http",
+      message: "The selected repository could not be verified.",
+    });
+    const { onRegistered } = renderDialog();
+
+    pickOption("acme/site");
+    await waitFor(() => expect(confirmButton().hasAttribute("disabled")).toBe(false));
+    fireEvent.click(confirmButton());
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toContain(
+        "This plugin repository requires HTTPS.",
+      ),
+    );
+    expect(onRegistered).not.toHaveBeenCalled();
   });
 });

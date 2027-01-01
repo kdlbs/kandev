@@ -1,0 +1,19 @@
+set -e
+python3 .github/scripts/ci-dependencies_test.py
+node --test .github/scripts/ci-web-dependencies.test.mjs
+
+Exit 0
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.087s
+
+OK
+✔ test_web_closure (2.291701ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 68.067533

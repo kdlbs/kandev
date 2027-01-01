@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Chat replies keep dollar amounts such as $123.45 and $67/day as formatted currency instead of rendering them as math."
+}

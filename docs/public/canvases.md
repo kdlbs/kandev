@@ -11,9 +11,9 @@ This guide explains how users and task agents create and manage isolated web-app
 ## Availability
 
 > [!EXPERIMENTAL]
-> Agent-authored canvases are in progress. `features.canvases` is off in every shipped profile, and this page describes the current contract.
+> Canvases are experimental and enabled by default in every shipped profile.
 
-An administrator can enable `features.canvases` in **Settings > System > Feature Toggles** or set `KANDEV_FEATURES_CANVASES=true`. Restart Kandev after changing the toggle. The restart is required because the feature changes MCP tool registration and backend composition.
+To disable canvases, turn them off in **Settings > System > Feature Toggles** or set `KANDEV_FEATURES_CANVASES=false`. Restart Kandev after you change the toggle. Kandev registers canvas tools at startup. An existing off override still applies after upgrade.
 
 With the flag off, Kandev does not expose canvas tools, routes, events, background work, or navigation. Database migrations can still exist, but Kandev does not read or change canvas data.
 
@@ -138,9 +138,9 @@ Kandev calculates effective access from the package declaration, instance grant,
 
 ### Return to a task after publication
 
-When you return to a task, Kandev checks the current task canvas inventory. It can show an eligible canvas published while the task page was closed, reloaded, or disconnected. Kandev remembers a canvas that was already presented in the current browser tab, including a canvas that you closed. Use the existing task panel or phone canvas picker to open it again.
+When you return to a task, Kandev checks the current task canvas inventory. It can show an eligible canvas published while the task page was closed, reloaded, or disconnected. Kandev remembers a canvas that was already presented in the current browser tab, including a canvas that you closed. Use the task panel on desktop or **Views** in the phone task header to open it again.
 
-On a phone, Kandev opens one new canvas route at a time. Use Back to return to the task. The route does not open again until a new browser tab offers it.
+On a phone, Kandev opens one new canvas at a time. From the canvas header, tap **Views** and choose **Chat**, **Plan**, or **Terminal** to return to that view of the same task. The sheet also lists the task’s other canvases.
 
 ### Reverse proxy requirements
 
@@ -202,7 +202,7 @@ Kandev starts a normal Quick Chat with a trusted canvas target. The agent receiv
 The agent publishes through the canvas release flow. The active release changes
 only after validation and permission review. A new permission request uses the
 same review as promotion. If another edit publishes first, the stale edit is
-rejected and cannot silently replace the newer release. An expired Quick Chat
+rejected and cannot silently replace the newer release. Deleting a Quick Chat
 does not remove the active or prior release.
 
 ## Recover, archive, and remove a canvas

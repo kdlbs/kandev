@@ -2,17 +2,27 @@ package acp
 
 import (
 	"github.com/coder/acp-go-sdk"
+	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"time"
+)
+
+const (
+	acpSessionUpdateToolCall       = "tool_call"
+	acpSessionUpdateToolCallUpdate = "tool_call_update"
+	acpToolCallKindOther           = "other"
 )
 
 // acpDialect contains pure compatibility decisions for an agent's observed
 // ACP implementation. The Adapter remains responsible for RPC execution,
 // session state, serialization, and event delivery.
 type acpDialect struct {
+	goalBridge                  string
+	nativeRetry                 func(AgentEvent, time.Time) nativeRetryObservation
 	continuationSupport         streams.ContinuationSupport
+	continuationSupportForError func(error) streams.ContinuationSupport
 	capacityContinuationSupport streams.CapacityContinuationSupport
 	continuationError           func(error) bool
-	retainedApplicationErr      func(error) bool
 	normalizeSessionConfig      func(
 		[]streams.ConfigOption,
 		[]modelInfo,
@@ -22,17 +32,24 @@ type acpDialect struct {
 		[]streams.ConfigOption,
 		[]modelInfo,
 		string,
-	) []streams.ConfigOption
+	) ([]streams.ConfigOption, []string)
 	modelChangeRequest   func(dialectConfigChange) (*dialectRPC, error)
 	configChangeRequest  func(dialectConfigChange) (*dialectRPC, error)
 	suppressNotification func(acp.SessionNotification) bool
 	contextWindow        func(map[string]any, []modelInfo, []streams.ConfigOption) (contextWindowSample, bool)
 	normalizePromptUsage func(*streams.PromptUsage, map[string]any) *streams.PromptUsage
 	subagentFrame        func(map[string]any, string, any) (subagentFrame, bool)
+	mcpWrapperName       string
 	mcpToolCall          func(map[string]any, any) (mcpToolCallFrame, bool)
+	cursorShellWatch     func(acp.SessionUpdate) (cursorShellWatchFrame, bool)
 	mcpToolResult        func(any) (any, bool)
 	responseAttemptReset func(map[string]any) bool
 	permissionToolName   func(*string, map[string]any, string, string) *string
+	subagentControl      func(string, map[string]any, any) streams.SubagentControl
+	subagentResult       func(any) (SubagentTaskResult, bool)
+	configurationCommand func(string, []modelInfo, []streams.ConfigOption, []streams.AvailableCommand) *configurationCommandSpec
+	noticeStartupModel   func(acp.SessionUpdateNotice) (streams.SessionNoticeStartupModel, bool)
+	replyDisposition     func(string, map[string]any) streams.ReplyDisposition
 }
 
 type mcpToolCallFrame struct {
@@ -60,6 +77,12 @@ type contextWindowSample struct {
 
 func newACPDialect(agentID string) acpDialect {
 	switch agentID {
+	case acpcompat.AntigravityAgentID:
+		return acpDialect{
+			configurationCommand: modelConfigurationCommand,
+			mcpWrapperName:       "call_mcp_tool",
+			mcpToolCall:          parseAntigravityMCPToolCall,
+		}
 	case grokAgentID:
 		return newGrokACPDialect()
 	case codexAgentID:
@@ -68,10 +91,14 @@ func newACPDialect(agentID string) acpDialect {
 		return newCursorACPDialect()
 	case claudeAgentID:
 		return newClaudeACPDialect()
+	case copilotAgentID:
+		return newCopilotACPDialect()
+	case openCodeAgentID:
+		return newOpenCodeACPDialect()
 	case mockAgentID:
 		return newMockACPDialect()
 	}
-	return acpDialect{}
+	return acpDialect{configurationCommand: modelConfigurationCommand}
 }
 
 func (d acpDialect) parseSubagentFrame(meta map[string]any, title string, rawInput any) (subagentFrame, bool) {
@@ -81,8 +108,8 @@ func (d acpDialect) parseSubagentFrame(meta map[string]any, title string, rawInp
 	return d.subagentFrame(meta, title, rawInput)
 }
 
-func (d acpDialect) parseMCPToolCall(meta map[string]any, rawInput any) (mcpToolCallFrame, bool) {
-	if d.mcpToolCall == nil {
+func (d acpDialect) parseMCPToolCall(name *string, meta map[string]any, rawInput any) (mcpToolCallFrame, bool) {
+	if d.mcpToolCall == nil || (d.mcpWrapperName != "" && (name == nil || *name != d.mcpWrapperName)) {
 		return mcpToolCallFrame{}, false
 	}
 	return d.mcpToolCall(meta, rawInput)
@@ -115,9 +142,9 @@ func (d acpDialect) modelConfigAfterChange(
 	config []streams.ConfigOption,
 	models []modelInfo,
 	modelID string,
-) []streams.ConfigOption {
+) ([]streams.ConfigOption, []string) {
 	if d.configAfterModelChange == nil {
-		return config
+		return config, nil
 	}
 	return d.configAfterModelChange(config, models, modelID)
 }
@@ -175,4 +202,56 @@ func (d acpDialect) normalizePermissionToolName(
 		return name
 	}
 	return d.permissionToolName(name, meta, title, actionType)
+}
+
+func (d acpDialect) parseSubagentControl(
+	toolName string,
+	meta map[string]any,
+	rawInput any,
+) streams.SubagentControl {
+	if d.subagentControl == nil {
+		return ""
+	}
+	return d.subagentControl(toolName, meta, rawInput)
+}
+
+func (d acpDialect) parseSubagentResult(rawOutput any) (SubagentTaskResult, bool) {
+	if d.subagentResult == nil {
+		return SubagentTaskResult{}, false
+	}
+	return d.subagentResult(rawOutput)
+}
+
+// noticeStartupModelEvidence returns provider evidence for a notice that is a
+// startup model warning in this dialect. Unknown dialects keep ordinary notice
+// delivery.
+func (d acpDialect) noticeStartupModelEvidence(notice acp.SessionUpdateNotice) (streams.SessionNoticeStartupModel, bool) {
+	if d.noticeStartupModel == nil {
+		return streams.SessionNoticeStartupModel{}, false
+	}
+	return d.noticeStartupModel(notice)
+}
+
+// replyDispositionFor normalizes a prompt response's terminal status. Only a
+// clean end_turn establishes an ordinary successful reply; cancellation,
+// refusal, limits and unknown reasons are excluded. A dialect may add verified
+// structured filter evidence, and invalid evidence fails closed.
+func (d acpDialect) replyDispositionFor(
+	stopReason string,
+	meta map[string]any,
+) streams.ReplyDisposition {
+	if d.replyDisposition != nil {
+		disposition := d.replyDisposition(stopReason, meta)
+		if disposition.Valid() {
+			if disposition != "" {
+				return disposition
+			}
+		} else {
+			return streams.ReplyDispositionExcluded
+		}
+	}
+	if stopReason == string(acp.StopReasonEndTurn) {
+		return streams.ReplyDispositionCompleted
+	}
+	return streams.ReplyDispositionExcluded
 }

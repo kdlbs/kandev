@@ -83,6 +83,11 @@ func (d *Deployer) appendSkills(ctx context.Context, manifest *Manifest, profile
 				continue
 			}
 		}
+		if skill.ApprovalState != "" && skill.ApprovalState != "approved" {
+			d.logger.Debug("skip unapproved skill",
+				zap.String("key", key), zap.String("state", skill.ApprovalState))
+			continue
+		}
 		if skill.IsSystem && !officeRuntime {
 			d.logger.Debug("skip system skill: no office runtime env",
 				zap.String("key", key))

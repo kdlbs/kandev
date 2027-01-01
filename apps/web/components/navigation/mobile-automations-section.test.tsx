@@ -34,6 +34,9 @@ it("defers reads until opened and exposes the existing detail route", async () =
   expect(all.textContent).toBe(OPEN_AUTOMATIONS);
   expect(all.getAttribute("href")).toBe("/automations");
   expect(all.closest("#mobile-automations-body")).not.toBeNull();
+  expect(screen.getByRole("link", { name: "Set up an automation" }).getAttribute("href")).toBe(
+    "/settings/workspaces/one/automations/new",
+  );
   fireEvent.click(all);
   expect(onNavigate).toHaveBeenCalledOnce();
 });

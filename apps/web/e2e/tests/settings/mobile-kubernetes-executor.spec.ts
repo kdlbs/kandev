@@ -188,6 +188,7 @@ test("administrator creates, tests, saves, and reloads contained Kubernetes YAML
     await yaml.fill(POD_TEMPLATE);
     await page.getByTestId("kubernetes-workspace-size").fill("3Gi");
     await page.getByTestId("kubernetes-storage-class").fill("standard");
+    await page.getByRole("radio", { name: "Use remote host credentials" }).tap();
 
     const yamlBox = await yaml.boundingBox();
     const cardBox = await page.getByTestId("kubernetes-workload-card").boundingBox();
@@ -209,6 +210,7 @@ test("administrator creates, tests, saves, and reloads contained Kubernetes YAML
       config: { namespace: "mobile-e2e", kubeconfig_path: "/tmp/mobile-e2e.kubeconfig" },
       profile_config: { pod_template_yaml: POD_TEMPLATE, "workspace.size": "3Gi" },
     });
+    expect(request.postDataJSON().profile_config).not.toHaveProperty("auth_mode");
     await expect(page.getByTestId("kubernetes-test-step-streaming")).toBeVisible();
 
     await expectTouchTarget(page, /^reset$/i);
@@ -222,11 +224,19 @@ test("administrator creates, tests, saves, and reloads contained Kubernetes YAML
     await expect
       .poll(async () => (await apiClient.getExecutorProfile(executor!.id, profileId)).name)
       .toBe("Mobile profile");
+    await expect
+      .poll(async () => (await apiClient.getExecutorProfile(executor!.id, profileId)).config)
+      .toMatchObject({ auth_mode: "executor" });
+    expect((await apiClient.getExecutor(executor!.id)).config?.auth_mode).toBe("kubeconfig");
     await expect(page).toHaveURL(`/settings/executors/${profileId}`);
     await expectTouchTarget(page, /delete profile/i);
     await assertNoDocumentHorizontalOverflow(page, "mobile Kubernetes saved profile");
     await page.reload();
     await expect(page.getByTestId("kubernetes-executor-name")).toHaveValue(name);
+    await expect(page.getByRole("radio", { name: "Use remote host credentials" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     await expect(page.getByTestId("kubernetes-pod-template")).toHaveValue(POD_TEMPLATE);
     await expect(page.getByTestId("kubernetes-workspace-size")).toHaveValue("3Gi");
     await expectLeadingProfileClusterSection(page, true);

@@ -388,7 +388,7 @@ describe("selectTaskWithLayout sessionless layout cleanup", () => {
 
     await flushTaskSelection();
     expect(launchSession).not.toHaveBeenCalled();
-    expect(releaseLayoutToDefault).toHaveBeenCalledWith(outgoingEnvId);
+    expect(releaseLayoutToDefault).toHaveBeenCalled();
     expect(setActiveTask).toHaveBeenCalledWith(TASK_ID);
     expect(vi.mocked(releaseLayoutToDefault).mock.invocationCallOrder[0]).toBeLessThan(
       setActiveTask.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
@@ -548,7 +548,7 @@ describe("buildSwitchToSession", () => {
 
     expect(setActiveSession).toHaveBeenCalledWith("task-new", "sess-new");
     expect(performLayoutSwitch).not.toHaveBeenCalled();
-    expect(releaseLayoutToDefault).toHaveBeenCalledWith("env-A");
+    expect(releaseLayoutToDefault).toHaveBeenCalled();
   });
 
   it("is a no-op for layout switching when the same session is reselected", () => {

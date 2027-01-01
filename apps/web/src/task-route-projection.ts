@@ -5,6 +5,7 @@ import {
   buildTaskFromKanban,
   resolveLatestTaskProjection,
 } from "@/components/task/task-page-content-helpers";
+import { resolveDefaultSessionId } from "@/lib/session/default-session";
 import type { AppState } from "@/lib/state/store";
 
 export function getOwnedTaskSessionId(state: AppState, taskId: string, sessionId?: string | null) {
@@ -25,11 +26,11 @@ export function useTaskRouteProjection(taskId: string, requestedSessionId?: stri
       }
       const requested = getOwnedTaskSessionId(state, taskId, requestedSessionId);
       if (requestedSessionId && !requested) return [null, null] as const;
-      const selected =
-        requested ??
+      const preferred =
         getOwnedTaskSessionId(state, taskId, state.tasks.activeSessionId) ??
         getOwnedTaskSessionId(state, taskId, task.primarySessionId);
-      return [task, selected] as const;
+      const summaries = state.taskSessionsByTask.itemsByTaskId[taskId] ?? [];
+      return [task, requested ?? resolveDefaultSessionId(summaries, preferred) ?? null] as const;
     }),
   );
   const task = useMemo(() => (projection ? buildTaskFromKanban(projection) : null), [projection]);

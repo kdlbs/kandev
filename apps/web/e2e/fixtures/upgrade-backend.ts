@@ -123,7 +123,6 @@ export class UpgradeBackend {
       KANDEV_MOCK_JIRA: "true",
       KANDEV_MOCK_LINEAR: "true",
       KANDEV_MOCK_SENTRY: "true",
-      KANDEV_MOCK_AZURE_DEVOPS: "true",
       KANDEV_FEATURES_AGENT_SURVIVAL: "false",
       KANDEV_DOCKER_ENABLED: "false",
       KANDEV_WORKTREE_ENABLED: "true",
@@ -171,7 +170,7 @@ export class UpgradeBackend {
   sealBaseline() {
     this.baselineSealed = true;
   }
-  async start(which: "baseline" | "candidate") {
+  async start(which: "baseline" | "candidate", infoBearer?: string) {
     if (which === "candidate" && !this.baselineSealed)
       throw new Error("candidate cannot initialize storage before baseline seed");
     await this.stop();
@@ -221,7 +220,9 @@ export class UpgradeBackend {
     if (which === "baseline")
       expect(JSON.stringify(health)).toContain(this.manifest.tag.replace(/^v/, ""));
     else {
-      const response = await fetch(`${this.baseUrl}/api/v1/system/info`);
+      const response = await fetch(`${this.baseUrl}/api/v1/system/info`, {
+        headers: infoBearer ? { Authorization: `Bearer ${infoBearer}` } : undefined,
+      });
       expect(response.ok, "candidate build information is available").toBe(true);
       const buildInfo = await response.json();
       expect(buildInfo.commit).toBe((this.evidence.candidate as { commit: string }).commit);

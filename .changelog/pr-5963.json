@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Inbox health no longer mistakes local background pacing for GitHub rate limiting."
+}

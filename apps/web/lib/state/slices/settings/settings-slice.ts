@@ -15,6 +15,10 @@ import {
   mergeAgentProfileRecentUseState,
   type AgentProfileRecentUseState,
 } from "@/lib/agent-profile-recent-use";
+import {
+  mergeRepositoryRecentUseState,
+  type RepositoryRecentUseState,
+} from "@/lib/repository-recent-use";
 
 import {
   acceptAgentOrdersFromSnapshot,
@@ -34,6 +38,7 @@ export const defaultSettingsState: SettingsSliceState = {
   agentProfiles: { items: [], version: 0, orderByAgent: {} },
   installJobs: { byAgent: {} },
   updateJobs: { byAgent: {} },
+  runtimeUpdateBatch: { status: "idle", authority: "", order: [], rows: {} },
   agentRuntimeUpdates: { byAgent: {}, checkedAt: 0, loading: false },
   editors: { items: [], loaded: false, loading: false },
   prompts: { items: [], loaded: false, loading: false },
@@ -50,6 +55,7 @@ export const defaultSettingsState: SettingsSliceState = {
   sleepInhibition: { response: null, loaded: false, loading: false, error: false },
   userSettings: createDefaultUserSettings(),
   agentProfileRecentUse: { records: {}, loaded: false },
+  repositoryRecentUse: { records: {}, loaded: false },
   sshReachability: { byExecutorId: {} },
 };
 
@@ -143,7 +149,11 @@ function createAgentUpdateJobActions(
   set: ImmerSet,
 ): Pick<
   SettingsSlice,
-  "setAgentUpdateJobs" | "upsertAgentUpdateJob" | "appendAgentUpdateOutput" | "clearAgentUpdateJob"
+  | "setAgentUpdateJobs"
+  | "upsertAgentUpdateJob"
+  | "appendAgentUpdateOutput"
+  | "clearAgentUpdateJob"
+  | "setRuntimeUpdateBatch"
 > {
   return {
     setAgentUpdateJobs: (jobs) =>
@@ -194,6 +204,10 @@ function createAgentUpdateJobActions(
     clearAgentUpdateJob: (agentName) =>
       set((draft) => {
         delete draft.updateJobs.byAgent[agentName];
+      }),
+    setRuntimeUpdateBatch: (state) =>
+      set((draft) => {
+        draft.runtimeUpdateBatch = state;
       }),
   };
 }
@@ -441,6 +455,32 @@ function createAgentProfileRecentUseActions(
   };
 }
 
+function createRepositoryRecentUseActions(
+  set: ImmerSet,
+): Pick<SettingsSlice, "setRepositoryRecentUse" | "applyRepositoryRecentUse"> {
+  return {
+    setRepositoryRecentUse: (state) =>
+      set((draft) => {
+        draft.repositoryRecentUse = mergeRepositoryRecentUseState(
+          draft.repositoryRecentUse as unknown as RepositoryRecentUseState,
+          state,
+        ) as unknown as typeof draft.repositoryRecentUse;
+      }),
+    applyRepositoryRecentUse: (workspaceId, record) =>
+      set((draft) => {
+        const current = draft.repositoryRecentUse.records[workspaceId];
+        if (!current || record.revision > current.revision) {
+          draft.repositoryRecentUse.records[workspaceId] = {
+            workspaceId,
+            repositoryIds: [...record.repositoryIds],
+            revision: record.revision,
+            updatedAt: record.updatedAt,
+          };
+        }
+      }),
+  };
+}
+
 function createSleepInhibitionActions(
   set: ImmerSet,
 ): Pick<
@@ -589,6 +629,7 @@ export const createSettingsSlice: SliceCreator<SettingsSlice> = (set) => ({
   ...createAvailableAgentActions(set),
   ...createCoreActions(set),
   ...createAgentProfileRecentUseActions(set),
+  ...createRepositoryRecentUseActions(set),
   ...createSleepInhibitionActions(set),
   ...createInstallJobActions(set),
   ...createAgentUpdateJobActions(set),

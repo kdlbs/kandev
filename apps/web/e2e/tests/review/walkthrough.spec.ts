@@ -1,6 +1,13 @@
+import { expandLastActivity } from "../../helpers/chat-activity";
+import {
+  exerciseWalkthroughFeedback,
+  checkFeedbackReload,
+  checkFeedbackViewport,
+} from "./walkthrough-feedback";
+import { watchWs } from "../../helpers/causal-waits";
 import { test, expect } from "../../fixtures/test-base";
 import { dwell } from "../../helpers/causal-waits";
-import { activeTaskSessionId, waitForSessionAgentctlReady } from "../../helpers/session-store";
+import { waitForSessionAgentctlReady } from "../../helpers/session-store";
 import { SessionPage } from "../../pages/session-page";
 import { waitForSessionState } from "../../helpers/session";
 import type { ApiClient } from "../../helpers/api-client";
@@ -185,6 +192,7 @@ test.describe("Code walkthrough", () => {
       await expect(session.activeChat()).not.toContainText("Changed files:");
       await expect(session.activeChat()).not.toContainText("walkthrough_a.txt [");
       await expect(session.activeChat()).not.toContainText("E2E_CUSTOM_CHANGES_WALKTHROUGH");
+      await expandLastActivity(session.activeChat(), false);
       await expect(session.activeChat()).toContainText("Walkthrough: Tour of the change", {
         timeout: 45_000,
       });
@@ -247,9 +255,29 @@ test.describe("Code walkthrough", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
+    // @covers AC-TASKS-WALKTHROUGH-TIME-001.1, AC-TASKS-WALKTHROUGH-TIME-001.2
+    const ws = watchWs(testPage);
     await seedWalkthroughTask(testPage, apiClient, seedData, "walkthrough-basic", "5-step tour");
+    const savedWalkthrough = ws.waitForResponse("task.walkthrough.get");
     const card = await openWalkthrough(testPage);
+    const savedAt = (await savedWalkthrough).payload.updated_at;
+    expect(typeof savedAt).toBe("string");
+    const generatedAt = card.getByTestId("walkthrough-generated-at");
+    await expect(generatedAt).toHaveAttribute("datetime", savedAt as string);
+    await expect(generatedAt).toContainText("Generated");
+    await expect(generatedAt).toHaveCSS("text-align", "left");
+    const timeBounds = await generatedAt.boundingBox();
+    const badgeTextLeft = await card.getByTestId("walkthrough-badge").evaluate((badge) => {
+      const range = document.createRange();
+      range.selectNodeContents(badge);
+      return range.getBoundingClientRect().x;
+    });
+    expect(timeBounds!.x).toBeCloseTo(badgeTextLeft, 0);
+    await prCapture.screenshot("walkthrough-generation-time", {
+      caption: "Left-aligned generation time with timezone available on hover",
+    });
     const header = card.getByTestId("walkthrough-step-header");
     const body = card.getByTestId("walkthrough-step-body");
 
@@ -270,7 +298,7 @@ test.describe("Code walkthrough", () => {
     await expectStep(2, "WALKTHROUGH_CHANGE_A");
     const nextNavigation = await card.getByTestId("walkthrough-navigation").boundingBox();
     if (!nextNavigation) throw new Error("walkthrough navigation missing after step change");
-    expect(Math.abs(nextNavigation.y - initialNavigation.y)).toBeLessThan(1);
+    expect(nextNavigation.y).toBeLessThan(initialNavigation.y);
     const viewport = testPage.viewportSize();
     if (viewport) {
       expect(nextNavigation.y + nextNavigation.height).toBeLessThanOrEqual(viewport.height);
@@ -279,6 +307,7 @@ test.describe("Code walkthrough", () => {
     await expectStep(4, "WALKTHROUGH_CHANGE_C");
     await expectStep(5, "WALKTHROUGH_UNCHANGED");
     await expect(card.getByTestId("walkthrough-next")).toBeDisabled();
+    await expect(generatedAt).toHaveAttribute("datetime", savedAt as string);
 
     // The unchanged/base file is opened in an editor tab, but it does not belong
     // in the Review diff because it was not changed by this task.
@@ -294,6 +323,48 @@ test.describe("Code walkthrough", () => {
     await expect(
       dialog.getByTestId("changes-repo-group").getByText("walkthrough_base.txt"),
     ).toHaveCount(0);
+    await testPage.reload();
+    const reloadedCard = await openWalkthrough(testPage);
+    await expect(reloadedCard.getByTestId("walkthrough-generated-at")).toHaveAttribute(
+      "datetime",
+      savedAt as string,
+    );
+  });
+
+  // @covers AC-UI-WALKTHROUGH-EDITOR-REVEAL-001.1, AC-UI-WALKTHROUGH-EDITOR-REVEAL-001.2
+  test("reveals the first Monaco range on open", async ({ testPage, apiClient, seedData }) => {
+    await seedWalkthroughTask(
+      testPage,
+      apiClient,
+      seedData,
+      "walkthrough-first-range",
+      "walkthrough-first-range complete",
+    );
+    const card = await openWalkthrough(testPage);
+    const editor = testPage.getByTestId("monaco-editor-area").filter({ visible: true });
+    const marker = editor.getByTestId("walkthrough-editor-range");
+    const rangeBoundsInViewport = () =>
+      marker.evaluate((element) => {
+        const rangeBounds = element.getBoundingClientRect();
+        const viewport = element.parentElement!.getBoundingClientRect();
+        return rangeBounds.top >= viewport.top && rangeBounds.bottom <= viewport.bottom;
+      });
+    const expectRangeInViewport = async (range: string) => {
+      await expect(marker).toHaveAttribute("data-line-range", range);
+      await expect.poll(rangeBoundsInViewport).toBe(true);
+    };
+
+    await expect(card.getByTestId("walkthrough-step-header")).toContainText("Step 1 / 2");
+    await expectRangeInViewport("153-154");
+    await card.getByTestId("walkthrough-next").click();
+    await expectRangeInViewport("1-2");
+    await card.getByTestId("walkthrough-prev").click();
+    await expectRangeInViewport("153-154");
+
+    await editor.click({ position: { x: 80, y: 100 } });
+    await testPage.keyboard.press("Control+Home");
+    await expect.poll(rangeBoundsInViewport).toBe(false);
+    await expect(card.getByTestId("walkthrough-step-header")).toContainText("Step 1 / 2");
   });
 
   test("editor walkthrough shows range marker, connector, and supports dragging", async ({
@@ -358,6 +429,18 @@ test.describe("Code walkthrough", () => {
     if (!after) throw new Error("walkthrough card missing after drag");
     expect(Math.abs(after.x - before.x)).toBeGreaterThan(40);
     expect(Math.abs(after.y - before.y)).toBeGreaterThan(30);
+    await testPage.mouse.move(after.x + 100, after.y + 12);
+    await testPage.mouse.down();
+    await testPage.mouse.move(after.x + 100, testPage.viewportSize()!.height - 20, { steps: 6 });
+    await testPage.mouse.up();
+    await card.getByTestId("walkthrough-comment-trigger").click();
+    await expect
+      .poll(async () => {
+        const bounds = (await card.boundingBox())!;
+        return bounds.y + bounds.height;
+      })
+      .toBeLessThanOrEqual(testPage.viewportSize()!.height - 16);
+    await expect(card.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
   });
 
   test("step file label is shown and opens the file", async ({ testPage, apiClient, seedData }) => {
@@ -372,24 +455,21 @@ test.describe("Code walkthrough", () => {
     });
   });
 
-  test("ask box offers Add (queue) and Run (ask now)", async ({
+  test("keeps step feedback, drafts, counts, and submitted history", async ({
     testPage,
     apiClient,
     seedData,
     prCapture,
   }) => {
+    const ws = watchWs(testPage);
     await seedWalkthroughTask(testPage, apiClient, seedData, "walkthrough-basic", "5-step tour");
     const card = await openWalkthrough(testPage);
-
-    await expect(card.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
-    await card.getByRole("textbox").fill("Why does this line exist?");
-    await expect(card.getByRole("button", { name: "Add" })).toBeEnabled();
-    await expect(card.getByRole("button", { name: "Run" })).toBeEnabled();
+    await exerciseWalkthroughFeedback(testPage, card, ws);
+    await checkFeedbackReload(testPage, card);
+    await checkFeedbackViewport(testPage, card);
     await prCapture.screenshot("desktop-walkthrough-feedback-controls", {
-      caption: "Desktop walkthrough keeps Add and Run without an inert Cancel action",
+      caption: "Step comments and counts with an on-demand composer",
     });
-    await card.getByRole("button", { name: "Run" }).click();
-    await expect(card.getByRole("textbox")).toHaveValue("");
   });
 
   test("closing minimizes the card but keeps the launcher; reopen restores it", async ({
@@ -447,6 +527,8 @@ test.describe("Code walkthrough", () => {
       "asserts the walkthrough behind the dialog never scrolls the review or advances its progress; both checks are absences, so they need the window in which a stray scroll or auto-review would land to elapse first",
     );
     await expect(reviewDialog.getByTestId("review-diff-scroll")).toHaveJSProperty("scrollTop", 0);
+    // File discovery may add more diff entries while the dialog is open; the
+    // invariant here is that the walkthrough did not mark any of them reviewed.
     await expect(reviewProgress).toHaveText(/^0 of \d+ files reviewed$/);
     await expectWalkthroughBehindDialog(testPage, reviewDialog, [
       { locator: card, name: "walkthrough window" },
@@ -502,6 +584,7 @@ test.describe("Code walkthrough", () => {
       seedData,
     }) => {
       test.setTimeout(180_000);
+      const ws = watchWs(testPage);
       const walkthroughStep = await apiClient.createWorkflowStep(
         seedData.workflowId,
         "Walkthrough Re-emission",
@@ -509,22 +592,23 @@ test.describe("Code walkthrough", () => {
       );
       let taskId: string | undefined;
       try {
-        const task = await apiClient.createTask(seedData.workspaceId, "Walkthrough re-emission", {
-          description: "/e2e:walkthrough-reemit",
-          workflow_id: seedData.workflowId,
-          workflow_step_id: walkthroughStep.id,
-          agent_profile_id: seedData.agentProfileId,
-          repository_ids: [seedData.repositoryId],
-        });
+        const task = await apiClient.createTaskWithAgent(
+          seedData.workspaceId,
+          "Walkthrough re-emission",
+          seedData.agentProfileId,
+          {
+            description: "/e2e:walkthrough-reemit",
+            workflow_id: seedData.workflowId,
+            workflow_step_id: walkthroughStep.id,
+            repository_ids: [seedData.repositoryId],
+          },
+        );
         taskId = task.id;
+        const sessionId = task.session_id;
+        if (!sessionId) throw new Error("walkthrough task did not start a session");
         await testPage.goto(`/t/${task.id}`);
         const session = new SessionPage(testPage);
         await session.waitForLoad();
-
-        const startButton = testPage.getByTestId("task-description-start-button");
-        await expect(startButton).toBeVisible({ timeout: 30_000 });
-        await startButton.click();
-        const sessionId = await activeTaskSessionId(testPage);
         await waitForSessionAgentctlReady(testPage, sessionId, 60_000);
         try {
           await expect(
@@ -570,16 +654,34 @@ test.describe("Code walkthrough", () => {
         const card = await openWalkthrough(testPage);
         await expect(card.getByTestId("walkthrough-step-header")).toContainText("Step 1 / 2");
         await expect(card.getByTestId("walkthrough-step-body")).toContainText("REEMIT_FIRST");
+        const generatedAt = card.getByTestId("walkthrough-generated-at");
+        const firstGeneration = await generatedAt.getAttribute("datetime");
+        expect(firstGeneration).toBeTruthy();
+        await card.getByTestId("walkthrough-comment-trigger").click();
+        await card.getByRole("textbox").fill("Feedback for the original revision");
+        await card.getByRole("button", { name: "Add", exact: true }).click();
+        await expect(card.getByTestId("walkthrough-comment")).toHaveCount(1);
+        await expect(generatedAt).toHaveAttribute("datetime", firstGeneration!);
 
+        const replacementSaved = ws.waitForEvent("task.walkthrough.updated", {
+          timeout: 45_000,
+          where: (payload) => payload.task_id === task.id,
+        });
         await apiClient.addUserMessage(
           task.id,
           primarySession.id,
           "/e2e:walkthrough-reemit-second",
         );
+        const replacementTimestamp = (await replacementSaved).payload.updated_at;
+        expect(typeof replacementTimestamp).toBe("string");
         await expect(card.getByTestId("walkthrough-step-header")).toContainText("Step 1 / 3");
         await expect(testPage.getByTestId("walkthrough-launcher")).toHaveCount(1);
         await expect(card.getByTestId("walkthrough-step-body")).toContainText("REEMIT_SECOND");
+        await expect(generatedAt).not.toHaveAttribute("datetime", firstGeneration!);
+        await expect(generatedAt).toHaveAttribute("datetime", replacementTimestamp as string);
         await expect(card.getByTestId("walkthrough-step-body")).not.toContainText("REEMIT_FIRST");
+        await expect(card.getByTestId("walkthrough-comment")).toHaveCount(0);
+        await expect(card.getByTestId("walkthrough-comment-trigger")).toContainText("(0)");
         await waitForSessionState(apiClient, {
           taskId: task.id,
           sessionId: primarySession.id,

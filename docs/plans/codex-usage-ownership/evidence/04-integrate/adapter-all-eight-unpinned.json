@@ -1,0 +1,32 @@
+{
+  "aggregate_sha256": "1d511c690e941a138c5f0a10ae5ff5ee3cc0a30a68d9efd4fdae86cd15fce7c9",
+  "check": "production_source_ownership_adapter_unpinned_all_eight",
+  "chunk_count": 14,
+  "claim_callbacks": 14,
+  "claim_count": 1725,
+  "dated_claim_count": 1725,
+  "error_class": "none",
+  "manifest_batches": 1,
+  "manifest_count": 8,
+  "metadata_batch_size": 8,
+  "missing": 0,
+  "private_readonly_source_copies": 8,
+  "read_failed": 0,
+  "reader_sha256": "33955e9a70170d29c46943eecb0438e738292a0f8a37efc000352ab1b5e85bb2",
+  "ready": 8,
+  "result": "passed",
+  "runner_calls": 9,
+  "source_count": 8,
+  "target_count": 8,
+  "timezone_comparison": "every_dated_claim_matches_private_runtime_source_timezone",
+  "timezone_mismatch_count": 0,
+  "token_totals": {
+    "cache_read": 247356032,
+    "cache_write": 0,
+    "input": 4794045,
+    "output": 390053,
+    "reasoning": 661798
+  },
+  "tokscale_config": "empty_private_directory",
+  "unsupported": 0
+}

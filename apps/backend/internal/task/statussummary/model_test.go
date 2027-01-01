@@ -95,6 +95,24 @@ func TestTaskStatusSummarySemanticJSONIsBoundedAndOmitsTransportMetadata(t *test
 	}
 }
 
+func TestTaskStatusSummarySemanticJSONRoundTripsPRProjectionVersion(t *testing.T) {
+	summary := TaskStatusSummary{PRProjectionVersion: CurrentPRProjectionVersion}
+	payload, err := summary.SemanticJSON()
+	if err != nil {
+		t.Fatalf("semantic JSON: %v", err)
+	}
+	if !strings.Contains(string(payload), `"pr_projection_version":1`) {
+		t.Fatalf("PR projection version missing from semantic JSON: %s", payload)
+	}
+	var decoded TaskStatusSummary
+	if err := json.Unmarshal(payload, &decoded); err != nil {
+		t.Fatalf("decode semantic JSON: %v", err)
+	}
+	if decoded.PRProjectionVersion != CurrentPRProjectionVersion {
+		t.Fatalf("round-tripped PR projection version = %d, want %d", decoded.PRProjectionVersion, CurrentPRProjectionVersion)
+	}
+}
+
 func TestTaskStatusSummaryQueuedPromptCountRoundTripsThroughSemanticJSON(t *testing.T) {
 	summary := TaskStatusSummary{QueuedPromptCount: 4}
 	payload, err := summary.SemanticJSON()

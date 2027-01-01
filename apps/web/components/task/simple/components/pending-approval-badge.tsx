@@ -12,15 +12,27 @@ import { useTranslation } from "react-i18next";
 // recorded an active "approved" decision. Used to render the gated
 // status badge tooltip when the task sits in `in_review`.
 export function computePendingApprovers(
-  task: Pick<Task, "approvers" | "decisions">,
+  task: Pick<Task, "approvers" | "decisions" | "requiresHumanApproval">,
   agentNames: Record<string, string>,
+  humanLabel: string,
 ): string[] {
-  const approvedIds = new Set(
+  const approvedAgents = new Set(
     task.decisions
-      .filter((d) => d.role === "approver" && d.decision === "approved")
+      .filter(
+        (d) => d.deciderType === "agent" && d.role === "approver" && d.decision === "approved",
+      )
       .map((d) => d.deciderId),
   );
-  return task.approvers.filter((id) => !approvedIds.has(id)).map((id) => agentNames[id] ?? id);
+  const humanApproved = task.decisions.some(
+    (d) => d.deciderType === "user" && d.role === "approver" && d.decision === "approved",
+  );
+  const pending = task.approvers
+    .filter((id) => !approvedAgents.has(id))
+    .map((id) => agentNames[id] ?? id);
+  if (task.requiresHumanApproval && !humanApproved) {
+    pending.push(humanLabel);
+  }
+  return pending;
 }
 
 // pickActiveDecisions reduces a decisions list to the most recent
@@ -50,7 +62,11 @@ export function PendingApprovalBadge({ task }: PendingApprovalBadgeProps) {
     return map;
   }, [agents]);
 
-  const pending = useMemo(() => computePendingApprovers(task, agentLookup), [task, agentLookup]);
+  const humanLabel = t("common:you");
+  const pending = useMemo(
+    () => computePendingApprovers(task, agentLookup, humanLabel),
+    [task, agentLookup, humanLabel],
+  );
 
   if (task.status !== "in_review" || pending.length === 0) return null;
 

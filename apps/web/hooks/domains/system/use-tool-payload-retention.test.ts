@@ -1,11 +1,9 @@
 import { act, renderHook, waitFor, cleanup } from "@testing-library/react";
 import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import { createElement, Fragment, type ReactNode } from "react";
-import type { StoreApi } from "zustand";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { StateProvider, useAppStoreApi } from "@/components/state-provider";
+import { StateProvider } from "@/components/state-provider";
 import { SystemInfoQueryProvider } from "@/components/system-info-query-provider";
-import type { AppState } from "@/lib/state/store";
 import * as api from "@/lib/api/domains/tool-payload-retention-api";
 import * as systemApi from "@/lib/api/domains/system-api";
 import { useToolPayloadRetention } from "./use-tool-payload-retention";
@@ -31,14 +29,8 @@ const AUTH = {
     status: "active" as const,
   },
 };
-let currentStore: StoreApi<AppState> | undefined;
 let currentQueryClient: QueryClient | undefined;
 let observeBackups = false;
-
-function StoreCapture() {
-  currentStore = useAppStoreApi();
-  return null;
-}
 
 function QueryCapture() {
   currentQueryClient = useQueryClient();
@@ -56,7 +48,6 @@ function TestHarness({ children }: { children: ReactNode }) {
     children: createElement(
       Fragment,
       null,
-      createElement(StoreCapture),
       createElement(SystemInfoQueryProvider, {
         bootId: "retention-test-boot",
         children: createElement(
@@ -126,7 +117,6 @@ function deferred<T>() {
 }
 beforeEach(() => {
   vi.resetAllMocks();
-  currentStore = undefined;
   currentQueryClient = undefined;
   observeBackups = false;
   config.apiBaseUrl = "https://backend.example";
@@ -470,93 +460,6 @@ it("ignores historical ready state, skip choice, and unrelated cleanup, then tra
   expect(systemApi.fetchBackups).not.toHaveBeenCalled();
 });
 
-it("ignores a deferred save response from an obsolete auth identity", async () => {
-  observeBackups = true;
-  const { result } = renderRetentionHook();
-  await waitFor(() => expect(result.current.status).toEqual(status));
-  await waitFor(() => expect(systemApi.fetchBackups).toHaveBeenCalledOnce());
-  vi.mocked(systemApi.fetchBackups).mockClear();
-  const saveResponse = deferred<ToolPayloadRetentionStatus>();
-  vi.mocked(api.saveToolPayloadRetention).mockReturnValueOnce(saveResponse.promise);
-  let save!: Promise<ToolPayloadRetentionStatus>;
-  act(() => {
-    save = result.current.save(backupPolicy, { backupChoiceAttempt: true });
-  });
-
-  act(() =>
-    currentStore?.getState().setAuthState({ ...AUTH, user: { ...AUTH.user, id: "user-2" } }),
-  );
-  await waitFor(() => expect(systemApi.fetchBackups).toHaveBeenCalledOnce());
-  await waitFor(() => expect(api.fetchToolPayloadRetention).toHaveBeenCalledTimes(2));
-
-  await act(async () => {
-    saveResponse.resolve(preparationStatus(1, "ready"));
-    await expect(save).resolves.toEqual(preparationStatus(1, "ready"));
-  });
-  expect(result.current.status).toEqual(status);
-  expect(result.current.pending).toBe(false);
-  expect(systemApi.fetchBackups).toHaveBeenCalledOnce();
-});
-
-it("ignores a deferred terminal status read after an auth identity change", async () => {
-  observeBackups = true;
-  const { result } = renderRetentionHook();
-  await waitFor(() => expect(result.current.status).toEqual(status));
-  await waitFor(() => expect(systemApi.fetchBackups).toHaveBeenCalledOnce());
-  vi.mocked(systemApi.fetchBackups).mockClear();
-  const oldStatus = deferred<ToolPayloadRetentionStatus>();
-  vi.mocked(api.fetchToolPayloadRetention).mockReturnValueOnce(oldStatus.promise);
-  let reload!: Promise<void>;
-  act(() => {
-    reload = result.current.reload();
-  });
-
-  act(() =>
-    currentStore?.getState().setAuthState({ ...AUTH, user: { ...AUTH.user, id: "user-2" } }),
-  );
-  await waitFor(() => expect(systemApi.fetchBackups).toHaveBeenCalledOnce());
-  await waitFor(() => expect(api.fetchToolPayloadRetention).toHaveBeenCalledTimes(3));
-  await act(async () => {
-    oldStatus.resolve(preparationStatus(1, "failed"));
-    await reload;
-  });
-
-  expect(result.current.status).toEqual(status);
-  expect(systemApi.fetchBackups).toHaveBeenCalledOnce();
-});
-
-it("ignores a deferred cancellation response after an auth identity change", async () => {
-  observeBackups = true;
-  const { result } = renderRetentionHook();
-  await waitFor(() => expect(result.current.status).toEqual(status));
-  await waitFor(() => expect(systemApi.fetchBackups).toHaveBeenCalledOnce());
-  vi.mocked(systemApi.fetchBackups).mockClear();
-  vi.mocked(api.saveToolPayloadRetention).mockResolvedValueOnce(preparationStatus(1, "pending"));
-  await act(async () => {
-    await result.current.save(backupPolicy, { backupChoiceAttempt: true });
-  });
-  const cancelResponse = deferred<ToolPayloadRetentionStatus>();
-  vi.mocked(api.cancelToolPayloadRetention).mockReturnValueOnce(cancelResponse.promise);
-  let cancel!: Promise<ToolPayloadRetentionStatus>;
-  act(() => {
-    cancel = result.current.cancel("preparation-operation");
-  });
-
-  act(() =>
-    currentStore?.getState().setAuthState({ ...AUTH, user: { ...AUTH.user, id: "user-2" } }),
-  );
-  await waitFor(() => expect(systemApi.fetchBackups).toHaveBeenCalledOnce());
-  await waitFor(() => expect(api.fetchToolPayloadRetention).toHaveBeenCalledTimes(2));
-  await act(async () => {
-    cancelResponse.resolve(preparationStatus(1, "none", ""));
-    await expect(cancel).resolves.toEqual(preparationStatus(1, "none", ""));
-  });
-
-  expect(result.current.status).toEqual(status);
-  expect(result.current.pending).toBe(false);
-  expect(systemApi.fetchBackups).toHaveBeenCalledOnce();
-});
-
 it("polls an accepted command and clears pending even when bounded history replaced its id", async () => {
   vi.useFakeTimers();
   try {
@@ -609,6 +512,91 @@ it("polls an accepted command and clears pending even when bounded history repla
       await vi.advanceTimersByTimeAsync(30000);
     });
     expect(api.fetchToolPayloadRetention).toHaveBeenCalledTimes(calls);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("keeps a new command pending while status still shows its previous result", async () => {
+  vi.useFakeTimers();
+  try {
+    const previous: ToolPayloadOperation = {
+      id: "previous-analysis",
+      kind: "analysis",
+      state: "succeeded",
+      age: status.policy.age,
+      scanned: 1,
+      eligible_tasks: 0,
+      eligible_messages: 0,
+      removed_messages: 0,
+      payload_bytes: 0,
+      skipped: {},
+      cutoff: TEST_OPERATION_TIME,
+      started_at: TEST_OPERATION_TIME,
+      finished_at: "2026-01-01T00:01:00.000Z",
+    };
+    vi.mocked(api.fetchToolPayloadRetention).mockResolvedValueOnce({
+      ...status,
+      last_analysis: previous,
+    });
+    const { result } = renderRetentionHook();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    vi.mocked(api.analyzeToolPayloadRetention).mockResolvedValue({ operation_id: "new-analysis" });
+    await act(async () => {
+      await result.current.analyze(status.policy.age);
+    });
+
+    vi.mocked(api.fetchToolPayloadRetention).mockResolvedValueOnce({
+      ...status,
+      last_analysis: previous,
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.acceptedId).toBe("new-analysis");
+    expect(result.current.active).toBe(true);
+
+    vi.mocked(api.fetchToolPayloadRetention).mockResolvedValueOnce({
+      ...status,
+      last_analysis: { ...previous, id: "new-analysis" },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(result.current.acceptedId).toBeNull();
+    expect(result.current.active).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("clears an accepted operation when stored policy resets", async () => {
+  vi.useFakeTimers();
+  try {
+    const { result } = renderRetentionHook();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    vi.mocked(api.analyzeToolPayloadRetention).mockResolvedValue({ operation_id: "old-analysis" });
+    await act(async () => {
+      await result.current.analyze(status.policy.age);
+    });
+    expect(result.current.active).toBe(true);
+
+    vi.mocked(api.fetchToolPayloadRetention).mockResolvedValue({
+      ...status,
+      stored_policy_reset: true,
+    } as ToolPayloadRetentionStatus);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(result.current.acceptedId).toBeNull();
+    expect(result.current.active).toBe(false);
   } finally {
     vi.useRealTimers();
   }

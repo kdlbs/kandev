@@ -14,6 +14,20 @@ import (
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
+func TestStorageInventoryProtectsInterruptedWorktreeRoot(t *testing.T) {
+	database := newContainerInventoryDatabase(t)
+	insertContainerInventoryTask(t, database, "task", v1.TaskStateInProgress, true)
+	if _, err := database.Exec(`INSERT INTO task_environments (id, task_id, status, worktree_preparation_root)
+		VALUES ('old', 'task', 'failed', '/tasks/interrupted'), ('new', 'task', 'creating', '/tasks/retry')`); err != nil {
+		t.Fatal(err)
+	}
+	paths, err := (&storageInventory{reader: database}).activeWorktreePaths(context.Background())
+	want := []string{"/tasks/interrupted", "/tasks/retry"}
+	if err != nil || !reflect.DeepEqual(paths, want) {
+		t.Fatalf("protected paths = %v, %v; want %v", paths, err, want)
+	}
+}
+
 func TestWorkspaceInventoryOnlyProtectsActiveTaskEnvironments(t *testing.T) {
 	database := newContainerInventoryDatabase(t)
 	insertContainerInventoryTask(t, database, "active", v1.TaskStateInProgress, false)
@@ -268,7 +282,8 @@ func newContainerInventoryDatabase(t *testing.T) *sqlx.DB {
 			id TEXT PRIMARY KEY,
 			task_id TEXT NOT NULL,
 			status TEXT NOT NULL,
-			workspace_path TEXT NOT NULL DEFAULT ''
+			workspace_path TEXT NOT NULL DEFAULT '',
+			worktree_preparation_root TEXT
 		);
 		CREATE TABLE task_sessions (
 			id TEXT PRIMARY KEY,

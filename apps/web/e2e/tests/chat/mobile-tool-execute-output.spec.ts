@@ -54,6 +54,7 @@ test.describe("mobile: shell command output", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     const chat = session.activeChat();
+    await chat.getByTestId("activity-toggle").tap();
 
     await expect(chat.getByTestId("tool-execute-command").filter({ hasText: command })).toBeVisible(
       { timeout: 15_000 },
@@ -110,6 +111,7 @@ test.describe("mobile: shell command output", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     const chat = session.activeChat();
+    await chat.getByTestId("activity-toggle").tap();
     const commandRow = chat.getByTestId("tool-execute-command").filter({ hasText: command });
     const disclosure = chat.getByRole("button", { name: "Show command output" });
 

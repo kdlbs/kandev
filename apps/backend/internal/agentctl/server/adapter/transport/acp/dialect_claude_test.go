@@ -22,6 +22,7 @@ func TestClaudePermissionIdentity(t *testing.T) {
 		ActionType: string(streams.ActionTypeOther),
 		ToolMeta: map[string]any{
 			"claudeCode": map[string]any{"toolName": "mcp__kandev__update_task_plan_kandev"},
+			"jetbrains":  map[string]any{"air": map[string]any{"version": 1, "mcp": map[string]any{"server": "kandev", "tool": "update_task_plan_kandev"}}},
 		},
 		Options: []PermissionOption{{
 			OptionID: "allow-once",

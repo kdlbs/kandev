@@ -41,12 +41,13 @@ type MockAgent struct {
 	// binary can be registered under multiple canonical routing provider
 	// IDs (e.g. "claude-acp", "codex-acp") in E2E mode. When empty the
 	// defaults ("mock-agent", "Mock Agent", "Mock") are returned.
-	id          string
-	name        string
-	displayName string
-	enabled     bool
-	binaryPath  string
-	supportsMCP bool
+	id           string
+	name         string
+	displayName  string
+	enabled      bool
+	binaryPath   string
+	supportsMCP  bool
+	displayOrder int
 }
 
 func NewMockAgent() *MockAgent {
@@ -67,7 +68,8 @@ func NewMockAgent() *MockAgent {
 				BufferMaxBytes:    DefaultBufferMaxBytes,
 			},
 		},
-		supportsMCP: true,
+		supportsMCP:  true,
+		displayOrder: 99,
 	}
 }
 
@@ -87,6 +89,9 @@ func NewMockAgentWithID(id, name, displayName string) *MockAgent {
 
 // SetEnabled enables or disables the mock agent at runtime.
 func (a *MockAgent) SetEnabled(enabled bool) { a.enabled = enabled }
+
+// SetDisplayOrder changes the listing priority for this mock instance.
+func (a *MockAgent) SetDisplayOrder(order int) { a.displayOrder = order }
 
 // SetBinaryPath overrides the mock-agent binary path.
 // Also updates the passthrough command to use the same binary.
@@ -108,6 +113,10 @@ func (a *MockAgent) SetSupportsMCP(v bool) { a.supportsMCP = v }
 
 // SupportsMCPEnabled reports the current MCP support setting.
 func (a *MockAgent) SupportsMCPEnabled() bool { return a.supportsMCP }
+
+// SupportsProjectWorkspaceDirectories reports that the ACP mock accepts the
+// standard server-owned additionalDirectories session field in tests/dev.
+func (a *MockAgent) SupportsProjectWorkspaceDirectories() bool { return true }
 
 func (a *MockAgent) ID() string {
 	if a.id != "" {
@@ -131,9 +140,12 @@ func (a *MockAgent) Description() string {
 	return "Mock agent for testing. Generates simulated responses with all message types."
 }
 func (a *MockAgent) Enabled() bool     { return a.enabled }
-func (a *MockAgent) DisplayOrder() int { return 99 }
+func (a *MockAgent) DisplayOrder() int { return a.displayOrder }
 
 func (a *MockAgent) Logo(v LogoVariant) []byte {
+	if a.ID() == AntigravityACPAgentID {
+		return NewAntigravityACP().Logo(v)
+	}
 	if v == LogoDark {
 		return mockLogoDark
 	}
@@ -192,15 +204,22 @@ func (a *MockAgent) BuildCommand(opts CommandOptions) Command {
 }
 
 func (a *MockAgent) Runtime() *RuntimeConfig {
+	env := map[string]string{}
+	if a.ID() == "pi-acp" {
+		env["KANDEV_MOCK_PI_THINKING"] = "true"
+	}
 	canRecover := true
 	return &RuntimeConfig{
 		Cmd:             Cmd(mockAgentDefaultID).Build(),
 		WorkingDir:      "{workspace}",
-		Env:             map[string]string{},
+		Env:             env,
 		ResourceLimits:  ResourceLimits{MemoryMB: 512, CPUCores: 0.5, Timeout: time.Hour},
 		Protocol:        agent.ProtocolACP,
 		ProjectSkillDir: DefaultProjectSkillDir,
 		UserSkillDir:    ".mock-agent/skills",
+		// The deterministic E2E peer stands in for a provider that can enforce
+		// the managed tool policy. No production adapter advertises it yet.
+		SupportsManagedToolPolicy: true,
 		SessionConfig: SessionConfig{
 			NativeSessionResume: true,
 			CanRecover:          &canRecover,
@@ -272,6 +291,12 @@ func (a *MockAgent) LoginCommand() *LoginCommand {
 func (a *MockAgent) BillingType() usage.BillingType { return defaultBillingType() }
 
 func (a *MockAgent) PermissionSettings() map[string]PermissionSetting {
+	if a.ID() == CopilotACPAgentID {
+		return copilotPermSettings
+	}
+	if a.ID() == AntigravityACPAgentID {
+		return antigravityACPPermSettings
+	}
 	return emptyPermSettings
 }
 

@@ -22,6 +22,7 @@ and [Browser access](../requirements/port-proxy-browser-panel.md).
 | .1, .2, .5 | Projection and ordering |
 | .3, .6, .7 | Presentation and responsive behavior |
 | .4, .8 | State transitions and response scope |
+| .9 | Dedicated and proxy URL construction |
 
 ## Components and responsibilities
 
@@ -76,7 +77,7 @@ rows remain compact and ordinary controls are 28px. On phones, put each URL on
 its own line and actions beneath it, with at least 44px targets. Use the canonical
 phone/coarse-pointer conditions rather than `sm:` alone for touch sizing.
 
-The [discovery design](port-forwarding-discovery.md) supplies phone Panels
+The [discovery design](port-forwarding-discovery.md) supplies phone **Views**
 access and a tall native bottom Drawer. Wider layouts retain Dialog. Both reuse
 one session controller, fixed header, `min-h-0` scroll body, dynamic viewport,
 and safe-area geometry. One content scroller contains both groups and manual
@@ -90,6 +91,19 @@ between independently mounted group containers. This preserves row state and
 focus as grouping changes. Maintain visible focus, localized accessible names,
 Escape/dismiss focus restoration, and no reorder animation. Reuse the existing
 mutation toast feedback rather than adding duplicate live announcements.
+
+## Dedicated and proxy URL construction
+
+`PortListSection` shares URL construction across the desktop Dialog and phone
+Drawer. Construct a dedicated URL with `http:`, the hostname parsed from the
+configured backend base URL, and the active map's returned tunnel port at `/`.
+The gateway's dedicated listener is an `http.Server` served without TLS; the
+dashboard's scheme therefore does not describe that listener. Do not reuse the
+backend's port for the dedicated URL. Continue to append the existing
+`/port-proxy/<session>/<target>/` path to the unmodified backend base URL for
+proxy access. Feed the same computed URL to row text, Copy, and system-browser
+Open; preserve the proxy-only Browser panel action. No listener, API, lifecycle,
+authorization, layout, or translation changes are needed.
 
 ## State transitions and response scope
 
@@ -133,3 +147,4 @@ database schema, permissions, logs, metrics, or runtime flag changes.
 ## Implementation Plans
 
 - [Active-first port forwarding](../../../plans/port-forwarding-active-first/plan.md)
+- [Dedicated tunnel URL scheme](../../../plans/dedicated-tunnel-url-scheme/plan.md)

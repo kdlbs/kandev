@@ -71,6 +71,55 @@ func TestTaskChangeLinkRequestRejectsMissingCallerTask(t *testing.T) {
 	assertWSError(t, resp, ws.ErrorCodeValidation)
 }
 
+func TestManageTaskChangeRequestObservationURLBindsCallingTask(t *testing.T) {
+	svc, repo := newTestTaskService(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-current", Name: "Current", CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, repo.CreateTask(ctx, &models.Task{ID: "task-current", WorkspaceID: "ws-current", Title: "Current", State: v1.TaskStateTODO, CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, repo.CreateTask(ctx, &models.Task{ID: "task-other", WorkspaceID: "ws-current", Title: "Other", State: v1.TaskStateTODO, CreatedAt: now, UpdatedAt: now}))
+
+	h := &Handlers{taskSvc: svc}
+	ctx = scope.WithPrincipal(ctx, scope.Principal{
+		WorkspaceID: "ws-current", CallerTaskID: "task-current", CallerSessionID: "session-current",
+	})
+	msg := makeWSMessage(t, ws.ActionMCPManageTaskChangeRequest, map[string]any{
+		"operation": "link", "caller_task_id": "task-current",
+		"url": "https://github.com/acme/site/pull/42", "association_mode": "observation",
+	})
+	payload, response, err := h.parseTaskChangeRequestPayload(ctx, msg)
+	require.NoError(t, err)
+	require.Nil(t, response)
+	assert.Equal(t, "task-current", payload.TaskID)
+	assert.Equal(t, "https://github.com/acme/site/pull/42", payload.URL)
+	assert.Equal(t, "observation", payload.AssociationMode)
+	assert.Equal(t, taskChangeOperationLink, payload.Operation)
+
+	for name, overrides := range map[string]map[string]any{
+		"mixed provider": {"provider": "github"},
+		"mixed number":   {"number": 42},
+		"old identity":   {"old_provider": "github"},
+		"other task":     {"task_id": "task-other"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			body := map[string]any{
+				"operation": "link", "caller_task_id": "task-current",
+				"url": "https://github.com/acme/site/pull/42", "association_mode": "observation",
+			}
+			for key, value := range overrides {
+				body[key] = value
+			}
+			msg := makeWSMessage(t, ws.ActionMCPManageTaskChangeRequest, body)
+			_, response, err := h.parseTaskChangeRequestPayload(ctx, msg)
+			require.NoError(t, err)
+			if response == nil {
+				t.Fatal("mixed observation input produced no error response")
+			}
+			assertWSError(t, response, ws.ErrorCodeValidation)
+		})
+	}
+}
+
 func TestTaskChangeLinkRequestParsesReplacementIdentity(t *testing.T) {
 	svc, repo := newTestTaskService(t)
 	ctx := context.Background()

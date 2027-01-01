@@ -81,7 +81,7 @@ export function mainContainerStateValue(session: KubernetesSession): string {
 
 export function translateTaskLink(session: KubernetesSession, t: TFunction): string {
   return t("executors:kubernetesOpenTask", {
-    task: session.task_id,
+    task: session.task_title?.trim() || session.task_id,
     session: session.session_id,
   });
 }

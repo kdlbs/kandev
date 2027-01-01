@@ -185,3 +185,44 @@ func TestPostgresStoreSchemaReplay(t *testing.T) {
 		t.Fatalf("get GitLab action presets: %v", err)
 	}
 }
+
+func TestPostgresTeamManagedSchemaUpgradeAndReplay(t *testing.T) {
+	database := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+	if _, err := database.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY); CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ)`); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := NewStore(database, database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	if _, err := database.Exec(`INSERT INTO workspaces (id) VALUES ('legacy')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpsertConfigForWorkspace(ctx, "legacy", &GitLabConfig{Host: DefaultHost, AuthMethod: AuthMethodPAT}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec("ALTER TABLE gitlab_configs DROP COLUMN team_managed"); err != nil {
+		t.Fatal(err)
+	}
+	store, err = NewStore(database, database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	protected, err := store.GetConfigForWorkspace(ctx, "legacy")
+	if err != nil || protected == nil || protected.TeamManaged {
+		t.Fatalf("legacy authority: %+v, %v", protected, err)
+	}
+	if _, err := database.Exec("UPDATE gitlab_configs SET team_managed = TRUE"); err != nil {
+		t.Fatal(err)
+	}
+	store, err = NewStore(database, database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := store.GetConfigForWorkspace(ctx, "legacy")
+	if err != nil || team == nil || !team.TeamManaged {
+		t.Fatalf("replayed authority: %+v, %v", team, err)
+	}
+}

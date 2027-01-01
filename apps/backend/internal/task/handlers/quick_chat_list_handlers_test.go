@@ -6,11 +6,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/service"
 )
@@ -19,8 +22,60 @@ import (
 // must ignore, so the endpoint's filtering and payload shape are pinned.
 type quickChatListRepo struct {
 	mockRepository
-	tasks    []*models.Task
-	sessions map[string]*models.TaskSession
+	tasks         []*models.Task
+	sessions      map[string]*models.TaskSession
+	notices       map[string][]models.SessionNotice
+	noticeReadIDs []string
+}
+
+func (r *quickChatListRepo) ListTaskSessionNoticesBySession(_ context.Context, ids []string) (map[string][]models.SessionNotice, error) {
+	r.noticeReadIDs = ids
+	return r.notices, nil
+}
+
+func TestHTTPListQuickChatSessionsProjectsCreationID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	log := newTestLogger(t)
+	creationID := "a7c0fd51-6526-4732-95bc-c6e25f745e7f"
+	externalID, err := service.NewQuickChatCreationExternalID("user-a", creationID)
+	require.NoError(t, err)
+	failedCreationID := "c30965fd-95ee-4322-8fbb-780eb3151bc1"
+	failedExternalID, err := service.NewQuickChatCreationExternalID("user-a", failedCreationID)
+	require.NoError(t, err)
+	repo := &quickChatListRepo{
+		tasks: []*models.Task{
+			{ID: "task-chat", WorkspaceID: "ws-1", IsEphemeral: true, ExternalID: externalID},
+			{ID: "task-failed", WorkspaceID: "ws-1", IsEphemeral: true, ExternalID: failedExternalID},
+		},
+		sessions: map[string]*models.TaskSession{
+			"task-chat":   {ID: "session-chat", TaskID: "task-chat", State: models.TaskSessionStateCreated},
+			"task-failed": {ID: "session-failed", TaskID: "task-failed", State: models.TaskSessionStateFailed},
+		},
+	}
+	svc := service.NewService(service.Repos{
+		Workspaces: repo, Tasks: repo, TaskRepos: repo,
+		Workflows: repo, Messages: repo, Turns: repo,
+		Sessions: repo, GitSnapshots: repo, RepoEntities: repo,
+		Executors: repo, Environments: repo, TaskEnvironments: repo,
+		Reviews: repo,
+	}, nil, log, service.RepositoryDiscoveryConfig{})
+	h := &TaskHandlers{service: svc, logger: log}
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodGet, "/workspaces/ws-1/quick-chats", nil)
+	c.Request = c.Request.WithContext(authn.WithIdentity(c.Request.Context(), authn.Identity{
+		UserID: "user-a", Role: authn.RoleMember, Synthetic: true,
+	}))
+	c.Params = gin.Params{{Key: "id", Value: "ws-1"}}
+
+	h.httpListQuickChatSessions(c)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var body httpListQuickChatSessionsResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	require.Len(t, body.Sessions, 2)
+	assert.Equal(t, creationID, body.Sessions[0].CreationID)
+	assert.Equal(t, failedCreationID, body.Sessions[1].CreationID)
 }
 
 func (r *quickChatListRepo) ListTasksByWorkspace(
@@ -41,6 +96,10 @@ func (r *quickChatListRepo) GetPrimarySessionInfoByTaskIDs(
 func TestHTTPListQuickChatSessions(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	log := newTestLogger(t)
+	notice := models.SessionNotice{
+		Key: "receipt:quick-chat:1", FirstAt: time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC),
+		SessionNotice: streams.SessionNotice{AgentType: "claude-acp", Severity: "info", Title: "Model fallback"},
+	}
 	repo := &quickChatListRepo{
 		tasks: []*models.Task{
 			{
@@ -54,6 +113,7 @@ func TestHTTPListQuickChatSessions(t *testing.T) {
 			"task-chat":     {ID: "session-chat", TaskID: "task-chat"},
 			"task-workflow": {ID: "session-workflow", TaskID: "task-workflow"},
 		},
+		notices: map[string][]models.SessionNotice{"session-chat": {notice}},
 	}
 	svc := service.NewService(service.Repos{
 		Workspaces: repo, Tasks: repo, TaskRepos: repo,
@@ -90,6 +150,8 @@ func TestHTTPListQuickChatSessions(t *testing.T) {
 	require.Len(t, body.TaskSessions, 1)
 	assert.Equal(t, "task-chat", body.TaskSessions[0].TaskID)
 	assert.True(t, body.TaskSessions[0].CancellationPending)
+	assert.Equal(t, []string{"session-chat"}, repo.noticeReadIDs)
+	assert.Equal(t, []models.SessionNotice{notice}, body.TaskSessions[0].SessionNotices)
 }
 
 // TestHTTPListQuickChatSessionsEmptyIsArray keeps the empty response an array

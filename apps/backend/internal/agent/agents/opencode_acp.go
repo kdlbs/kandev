@@ -25,6 +25,13 @@ var opencodeACPLogoDark []byte
 
 const opencodeACPPackage = managedruntime.OpenCodeV1Package
 
+// Proxy qualification floors observed through the real V1 and V2 CLIs. The
+// families are independent: neither floor may admit the other package.
+const (
+	opencodeACPV1ProxyMinRuntimeVersion = "1.19.6"
+	opencodeACPV2ProxyMinRuntimeVersion = "2.4.2"
+)
+
 // OpenCodeACPAgentID is the registry identifier for OpenCode's ACP provider.
 const OpenCodeACPAgentID = "opencode-acp"
 
@@ -46,6 +53,7 @@ var (
 	_ HostUtilityInferenceAgent = (*OpenCodeACP)(nil)
 	_ ManagedNPMRuntimeAgent    = (*OpenCodeACP)(nil)
 	_ NativeBinaryAgent         = (*OpenCodeACP)(nil)
+	_ StateSpecAgent            = (*OpenCodeACP)(nil)
 )
 
 // OpenCodeACP is the ACP protocol variant of OpenCode.
@@ -203,6 +211,9 @@ func (a *OpenCodeACP) detectManagedRuntime(
 }
 
 func openCodeManagedRuntimeCached(ctx context.Context, spec ManagedNPMRuntimeSpec, version string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
 	if _, err := exec.LookPath("npm"); err != nil {
 		return false, nil
 	}
@@ -215,6 +226,9 @@ func openCodeManagedRuntimeCached(ctx context.Context, spec ManagedNPMRuntimeSpe
 		}
 		return false, nil
 	}
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
 	cacheRoot := strings.TrimSpace(string(output))
 	if cacheRoot == "" || !filepath.IsAbs(cacheRoot) {
 		return false, nil
@@ -222,13 +236,56 @@ func openCodeManagedRuntimeCached(ctx context.Context, spec ManagedNPMRuntimeSpe
 	packageSpec := spec.PackageSpec(version)
 	cacheTree := filepath.Join(cacheRoot, "_npx", managedruntime.NpxExecutionCacheKey(packageSpec))
 	info, err := os.Lstat(cacheTree)
+	if ctx.Err() != nil {
+		return false, ctx.Err()
+	}
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return openCodePackageCachedInNpx(ctx, filepath.Join(cacheRoot, "_npx"), spec.Package)
+		}
+		return false, err
+	}
+	return info.IsDir() && info.Mode()&os.ModeSymlink == 0, nil
+}
+
+func openCodePackageCachedInNpx(ctx context.Context, npxDir, packageName string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	npxInfo, err := os.Lstat(npxDir)
+	if err != nil {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
 		if errors.Is(err, os.ErrNotExist) {
 			return false, nil
 		}
 		return false, err
 	}
-	return info.IsDir() && info.Mode()&os.ModeSymlink == 0, nil
+	if !npxInfo.IsDir() || npxInfo.Mode()&os.ModeSymlink != 0 {
+		return false, nil
+	}
+	entries, err := os.ReadDir(npxDir)
+	if err != nil {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		return false, err
+	}
+	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		if !entry.IsDir() {
+			continue
+		}
+		manifest := filepath.Join(npxDir, entry.Name(), "node_modules", filepath.FromSlash(packageName), "package.json")
+		info, err := os.Lstat(manifest)
+		if err == nil && info.Mode().IsRegular() {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // NativeBinaryName returns the standalone opencode CLI name probed for in the
@@ -307,6 +364,33 @@ func OpenCodeACPArgsForVersion(version string) ([]string, error) {
 	return []string{"acp", "--print-logs"}, nil
 }
 
+// StateSpec locates native OpenCode session data below XDG_DATA_HOME. MCP
+// OAuth stores share that directory, and no qualification run has exercised
+// OpenCode's MCP OAuth control, so durable state remains gated for both
+// families. The loopback proxy delivery is still qualified.
+func (a *OpenCodeACP) StateSpec() *AgentStateSpec {
+	return &AgentStateSpec{
+		StateSubdir:           "xdg-data",
+		StateEnvVar:           "XDG_DATA_HOME",
+		DurableSafeDeliveries: []string{StateDeliveryLLMProxy},
+		Qualified:             false,
+		RuntimeVariants: []AgentStateRuntimeSpec{
+			{
+				Family:            string(managedruntime.OpenCodeFamilyV1),
+				RuntimePackage:    opencodeACPPackage,
+				MinRuntimeVersion: opencodeACPV1ProxyMinRuntimeVersion,
+				Qualified:         false,
+			},
+			{
+				Family:            string(managedruntime.OpenCodeFamilyV2),
+				RuntimePackage:    managedruntime.OpenCodeV2Package,
+				MinRuntimeVersion: opencodeACPV2ProxyMinRuntimeVersion,
+				Qualified:         false,
+			},
+		},
+	}
+}
+
 func (a *OpenCodeACP) Runtime() *RuntimeConfig {
 	canRecover := true
 	return &RuntimeConfig{
@@ -336,6 +420,11 @@ func (a *OpenCodeACP) Runtime() *RuntimeConfig {
 }
 
 func (a *OpenCodeACP) RemoteAuth() *RemoteAuth {
+	if selected, err := a.ResolveSelectedRuntime(context.Background()); err == nil && selected.Family == managedruntime.OpenCodeFamilyV2 {
+		return &RemoteAuth{Methods: []RemoteAuthMethod{{
+			Type: remoteAuthMethodTypeFiles, Label: remoteAuthLabelCopyFiles, ProvisionAtLaunch: true,
+		}}}
+	}
 	return &RemoteAuth{
 		Methods: []RemoteAuthMethod{
 			{

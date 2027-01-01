@@ -5,10 +5,13 @@ import type { TaskStatusSummaryActiveError } from "@/lib/types/task-status-summa
 import { extractKandevStem } from "./messages/kandev/parse";
 
 export type SubagentTaskPayload = {
+  name?: string;
+  provider?: "copilot";
   description?: string;
   prompt?: string;
   subagent_type?: string;
   status?: string; // result lifecycle, e.g. "complete" | "error" | "async_launched"
+  resume_count?: number; // Claude background subagent resumes
   agent_id?: string; // Claude
   model?: string; // OpenCode, e.g. "opencode/big-pickle"
   child_session_id?: string; // OpenCode child session
@@ -30,6 +33,18 @@ export type GenericPayload = {
   name?: string;
   input?: unknown;
   output?: unknown;
+  subagent_control?: "wait" | "close" | "message" | "read" | "list" | "resume";
+};
+
+export type ContextCompactionPayload = {
+  compaction_id?: string;
+  status?: "in_progress" | "completed" | "failed" | "cancelled" | string;
+  summary?: string;
+  error?: string;
+  trigger?: string;
+  pre_tokens?: number;
+  post_tokens?: number;
+  duration_ms?: number;
 };
 
 // MonitorView is the structured shape the kandev ACP adapter writes into the
@@ -88,15 +103,24 @@ export type CodeSearchPayload = {
 
 export type FileMutation = {
   type?: string;
+  file_path?: string;
   content?: string;
   old_content?: string;
   new_content?: string;
   diff?: string;
+  new_path?: string;
+  start_line?: number;
+  end_line?: number;
+  additions?: number;
+  deletions?: number;
+  line_count?: number;
 };
 
 export type ModifyFilePayload = {
   file_path?: string;
   mutations?: FileMutation[];
+  omitted?: boolean;
+  error?: string;
 };
 
 export type ShellExecOutputSummary = {
@@ -168,6 +192,7 @@ export type NormalizedPayload = {
   modify_file?: ModifyFilePayload;
   shell_exec?: ShellExecPayload;
   http_request?: HttpRequestPayload;
+  context_compaction?: ContextCompactionPayload;
 };
 
 export type ToolCallMetadata = {
@@ -184,7 +209,8 @@ export type ToolCallMetadata = {
     | "success"
     | "error"
     | "failed"
-    | "cancelled";
+    | "cancelled"
+    | "unknown";
   args?: Record<string, unknown>;
   result?: string;
   normalized?: NormalizedPayload;
@@ -197,9 +223,11 @@ function hasForeignKandevProvider(input: unknown): boolean {
   const rawInput = (input as Record<string, unknown>).raw_input;
   if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) return false;
   const rawInputRecord = rawInput as Record<string, unknown>;
-  if (!Object.hasOwn(rawInputRecord, "providerIdentifier")) return false;
-  const provider = rawInputRecord.providerIdentifier;
-  return typeof provider !== "string" || provider.trim() !== "kandev";
+  return ["providerIdentifier", "server"].some((field) => {
+    if (!Object.hasOwn(rawInputRecord, field)) return false;
+    const provider = rawInputRecord[field];
+    return typeof provider !== "string" || provider.trim() !== "kandev";
+  });
 }
 
 function legacyKandevToolCandidates(
@@ -232,6 +260,11 @@ export function isRichOutputMessage(message: Message): boolean {
 export function isSubagentMessage(message: Message): boolean {
   const metadata = message.metadata as ToolCallMetadata | undefined;
   return metadata?.normalized?.kind === "subagent_task";
+}
+
+export function isContextCompactionMessage(message: Message): boolean {
+  const metadata = message.metadata as ToolCallMetadata | undefined;
+  return metadata?.normalized?.kind === "context_compaction";
 }
 
 export type TaskLaunchErrorIdentity = Pick<TaskStatusSummaryActiveError, "session_id" | "stamp">;
@@ -319,6 +352,7 @@ export type StatusMetadata = {
   // Running-only action notices are hidden once the session settles. They use
   // compact neutral presentation instead of the normal recovery/error card.
   action_visibility?: "running";
+  copilot_interruption_notice?: "clarification" | "tool";
 };
 
 export type RecoveryAuthMethod = {
@@ -382,6 +416,24 @@ export type RichMetadata = {
   diff?: unknown;
   content_blocks?: ContentBlock[];
 };
+
+/** True when agent message metadata renders content beyond its text body. */
+export function hasVisibleRichContent(metadata: unknown): boolean {
+  if (!metadata || typeof metadata !== "object") return false;
+  const rich = metadata as RichMetadata;
+  return (
+    Boolean(rich.thinking) ||
+    (Array.isArray(rich.todos) && rich.todos.length > 0) ||
+    Boolean(rich.diff) ||
+    (Array.isArray(rich.content_blocks) &&
+      rich.content_blocks.some(
+        (block) =>
+          !!block &&
+          typeof block === "object" &&
+          (block.type === "image" || block.type === "resource_link"),
+      ))
+  );
+}
 
 export type DiffPayload = {
   hunks: string[];

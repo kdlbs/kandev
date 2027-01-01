@@ -31,6 +31,14 @@ Adjacent contracts this design uses but does not own:
 - `ClaudeUsageClient` and `CodexUsageClient` fetch one provider reading. On a
   non-OK response they return a typed status failure carrying the HTTP status
   and the provider's `Retry-After` hint rather than an opaque message string.
+- `hostusage.Adapter` owns the host CLIs' subscription login files
+  (`~/.claude/.credentials.json` and `~/.codex/auth.json`). It reads the
+  backend host account, performs Claude's expiry-margin refresh and Codex's
+  single rejected-token rotation, and writes rotated grants back atomically
+  while preserving unknown fields. Quota clients receive access-only
+  resolvers: the access value, plan, and account metadata cross that boundary,
+  while credential-file reads, refresh grants, and writeback stay inside the
+  adapter.
 - `UsageCache` coalesces concurrent fetches per key, keeps the last success and
   the last failure independently, and applies the backoff and stale policy.
 
@@ -85,9 +93,14 @@ No usage reading is persisted to SQLite.
 
 ## Security
 
-Usage requests carry the agent's own subscription credential, read from the
-profile-resolved credentials file. The cache stores only the reading, never the
-credential or token.
+Usage requests carry the access value returned by the backend host-usage
+credential adapter. Provider clients and their callers receive no credential
+path and no refresh grant, and they never read a sandbox or workspace
+credential fixture. The adapter owns refresh and writeback; a rotation is
+written only while the host file still matches the observed snapshot, so a
+newer host CLI login wins. The cache stores only the reading, never the
+credential or token, and provider error bodies are not included in returned
+errors.
 
 ## Observability
 
@@ -101,14 +114,16 @@ None.
 
 ## Current consumer scope
 
-`backendapp.usageProviderAdapter` registers direct provider clients using the
-backend process home directory, or the explicit loopback TeamClaude resolver.
-Direct provider cache keys include the provider and credential path; profiles
-using the same path share a cache entry and backoff. Re-registering a client does
-not invalidate that entry, and credential contents are not part of the key.
-`Invalidate` explicitly clears a key; it has no current production caller.
-This change does not add account-generation invalidation or change credential
-resolution.
+`backendapp.usageProviderAdapter` selects the quota source from the authorized
+registered agent profile and the backend host account. It constructs one
+`hostusage.Adapter` for the backend process home and injects its access-only
+resolver into the Claude and Codex clients. Direct provider cache keys include
+the provider and credential-source path, so profiles using the same host login
+share a cache entry and backoff. Re-registering a client does not invalidate
+that entry, and credential contents are not part of the key. `Invalidate`
+explicitly clears a key; it has no current production caller. The explicit
+loopback TeamClaude resolver remains credential-free and never invokes the
+host-usage adapter.
 
 The Office agent utilization handler serializes `ProviderUsage` directly, so
 `stale` and the original `fetched_at` are present in its JSON response. The web

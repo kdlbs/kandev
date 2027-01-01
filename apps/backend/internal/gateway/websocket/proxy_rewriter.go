@@ -49,6 +49,10 @@ const scriptTagName = "script"
 // user JS can run.
 const headTagName = "head"
 
+const htmlTagName = "html"
+
+const bodyTagName = "body"
+
 // runtimeShimTemplate is the JS bootstrap injected at the top of `<head>` for
 // every HTML response we proxy. It overrides the network-facing browser APIs
 // (fetch, XMLHttpRequest, WebSocket) plus the URL-mutating navigation APIs
@@ -73,10 +77,12 @@ const runtimeShimTemplate = `(function(){` +
 	// (leading C0/space trimmed, embedded tabs/newlines removed) AFTER the
 	// URL-API classification passes, matching what the browser resolves: a
 	// space-prefixed dynamic src cannot escape the subtree when the browser
-	// trims it at fetch time. %s is the optional capability-append logic
+	// trims it at fetch time. `f` marks a programmatic request: it suppresses
+	// document-capability matching so Fetch, XHR, and WebSocket inputs always
+	// gain the fresh capability. %s is the optional capability-append logic
 	// (empty when no capability is minted, keeping the auth-disabled output
 	// free of capability bytes).
-	`function r(u){if(typeof u!=='string')return u;if(!u||u.charAt(0)==='#'||u.indexOf('//')===0)return u;try{var ru=new URL(u,(typeof document!=='undefined'&&document.baseURI)||window.location.href);if(ru.protocol!=='http:'&&ru.protocol!=='https:'||ru.origin!==window.location.origin)return u}catch(e){return u}if(nz(u).charAt(0)!=='/'&&!insub(ru))return u;u=nz(u);if(u.charAt(0)==='/'){if(!(u===P||u.indexOf(P+'/')===0||u.indexOf(P+'?')===0||u.indexOf(P+'#')===0))u=P+u;if(u.indexOf('/.')!==-1){var dd=rd(u);if(!(dd===P||dd.indexOf(P+'/')===0||dd.indexOf(P+'?')===0||dd.indexOf(P+'#')===0))return u;u=dd}}%sreturn u;}` +
+	`function r(u,f){if(typeof u!=='string')return u;if(!u||u.charAt(0)==='#'||u.indexOf('//')===0)return u;try{var ru=new URL(u,(typeof document!=='undefined'&&document.baseURI)||window.location.href);if(ru.protocol!=='http:'&&ru.protocol!=='https:'||ru.origin!==window.location.origin)return u}catch(e){return u}if(nz(u).charAt(0)!=='/'&&!insub(ru))return u;u=nz(u);if(u.charAt(0)==='/'){if(!(u===P||u.indexOf(P+'/')===0||u.indexOf(P+'?')===0||u.indexOf(P+'#')===0))u=P+u;if(u.indexOf('/.')!==-1){var dd=rd(u);if(!(dd===P||dd.indexOf(P+'/')===0||dd.indexOf(P+'?')===0||dd.indexOf(P+'#')===0))return u;u=dd}}%sreturn u;}` +
 	// insub(ru): reports whether a resolved URL's path is boundary-inside
 	// the proxy subtree. Root-absolute references are always rewritten INTO
 	// the subtree by the prefix, but relative references resolve against the
@@ -117,9 +123,12 @@ const runtimeShimTemplate = `(function(){` +
 	// page's origin (the gateway, in an iframe) get their pathname rewritten
 	// through r() with scheme+host preserved; cross-origin inputs, other
 	// schemes (blob:, data:, file:, about:), and non-URL inputs pass through
-	// unchanged. ws:/wss: origins are compared as http:/https: so WebSocket
-	// URLs match the page origin.
-	`function norm(u){var s=typeof u==='string'?u:(u&&typeof u==='object'&&typeof u.href==='string'?u.href:null);if(s===null)return u;if(typeof s==='string'&&s.indexOf('//')===0)return u;var x;try{x=new URL(s,(typeof document!=='undefined'&&document.baseURI)||window.location.href)}catch(e){return u}var p=x.protocol;if(p!=='http:'&&p!=='https:'&&p!=='ws:'&&p!=='wss:')return u;if(x.username||x.password)return u;var o=x.origin.replace(/^ws:/,'http:').replace(/^wss:/,'https:');if(o!==window.location.origin)return u;if(nz(s).charAt(0)!=='/'&&!insub(x))return u;return x.origin+r(x.pathname+(x.search||'')+(x.hash||''));}` +
+	// unchanged. The fresh-only flag makes programmatic requests append the
+	// fresh capability even when the input carries only the document
+	// capability, which expires earlier than the shim's credential.
+	// ws:/wss: origins are compared as http:/https: so WebSocket URLs match
+	// the page origin.
+	`function norm(u){var s=typeof u==='string'?u:(u&&typeof u==='object'&&typeof u.href==='string'?u.href:null);if(s===null)return u;if(typeof s==='string'&&s.indexOf('//')===0)return u;var x;try{x=new URL(s,(typeof document!=='undefined'&&document.baseURI)||window.location.href)}catch(e){return u}var p=x.protocol;if(p!=='http:'&&p!=='https:'&&p!=='ws:'&&p!=='wss:')return u;if(x.username||x.password)return u;var o=x.origin.replace(/^ws:/,'http:').replace(/^wss:/,'https:');if(o!==window.location.origin)return u;if(nz(s).charAt(0)!=='/'&&!insub(x))return u;return x.origin+r(x.pathname+(x.search||'')+(x.hash||''),1);}` +
 	// fetch — string, real URL-object, and real Request-object input forms.
 	// Only branded URL/Request instances are rewritten: native fetch accepts
 	// only USVString or Request, and plain duck-typed {href}/{url} objects
@@ -178,12 +187,26 @@ const runtimeShimTemplate = `(function(){` +
 	`function rwe(el){if(!el||el.nodeType!==1)return;for(var i=0;i<ATTRS.length;i++)rwa(el,ATTRS[i])}` +
 	`var OBS=['href','src','action','formaction','cite','data','poster','background','manifest','srcset','imagesrcset','ping','rel','style','content','http-equiv'];` +
 	`var MO=window.MutationObserver;if(MO&&document.documentElement){try{new MO(function(rs){for(var i=0;i<rs.length;i++){var rec=rs[i];if(rec.type==='attributes'){rwe(rec.target)}else{for(var j=0;j<rec.addedNodes.length;j++){var n=rec.addedNodes[j];rwe(n);if(n.querySelectorAll){var nl=n.querySelectorAll('[href],[src],[action],[formaction],[cite],[data],[poster],[background],[manifest],[srcset],[imagesrcset],[ping],[style],[content]');for(var k=0;k<nl.length;k++)rwe(nl[k])}}}}}).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:OBS})}catch(e){}}` +
+	webglPreserveShimJS +
 	// Console forwarding: announce readiness without console data, then bind to
 	// the parent origin from an explicit response. This supports a UI and gateway
 	// on different origins while keeping console data off wildcard messages.
 	`var PO='';window.addEventListener('message',function(e){try{var d=e.data;if(e.source===window.parent&&d&&d.source==='kandev-inspector'&&d.type==='console-bind'&&e.origin)PO=e.origin}catch(x){}});try{window.parent.postMessage({source:'kandev-inspector',type:'console-ready',payload:{}},'*')}catch(e){}` +
 	`var LV=['log','warn','error','info','debug'];LV.forEach(function(lv){var orig=console[lv];if(!orig)return;console[lv]=function(){try{var out=[];for(var i=0;i<arguments.length;i++){var a=arguments[i];if(a instanceof Error){out.push('Error: '+a.message+(a.stack?'\n'+a.stack:''))}else if(typeof a==='object'&&a!==null){try{out.push(JSON.parse(JSON.stringify(a)))}catch(e){out.push(String(a))}}else{out.push(a)}}if(PO)window.parent.postMessage({source:'kandev-inspector',type:'console',payload:{level:lv,args:out}},PO)}catch(e){}return orig.apply(console,arguments)}});` +
 	`})();`
+
+// webglPreserveShimJS makes WebGL contexts created on the page's main thread
+// keep their drawing buffer after compositing. Without it a DOM-based preview
+// screenshot reads a cleared buffer and every canvas comes out blank. Only the
+// preserveDrawingBuffer attribute changes; other context types and attributes
+// pass through, and the wrapper installs at most once per prototype. It must
+// not contain a '%' because it is part of a fmt template.
+const webglPreserveShimJS = `(function(){try{var G={webgl:1,webgl2:1,'experimental-webgl':1};` +
+	`function wrap(C){if(!C||!C.prototype||typeof C.prototype.getContext!=='function'||C.prototype.getContext.__kandevPreserve)return;` +
+	`var o=C.prototype.getContext;var w=function(t,a){if(typeof t==='string'&&Object.prototype.hasOwnProperty.call(G,t)){var c={};` +
+	`if(a&&typeof a==='object'){for(var k in a)c[k]=a[k]}c.preserveDrawingBuffer=true;return o.call(this,t,c)}return o.apply(this,arguments)};` +
+	`Object.defineProperty(w,'__kandevPreserve',{value:true});C.prototype.getContext=w}` +
+	`wrap(window.HTMLCanvasElement);wrap(window.OffscreenCanvas)}catch(e){}})();`
 
 // runtimeShim returns the runtime shim's JavaScript body with the given proxy
 // prefix baked in. %q produces a JS-safe double-quoted string literal (slashes
@@ -192,17 +215,22 @@ const runtimeShimTemplate = `(function(){` +
 // When `capability` is non-empty, the shim's network path rewriter appends the
 // subtree capability to every URL it rewrites (fetch/XHR/WebSocket and
 // dynamically injected DOM), so those requests stay authorized in contexts
-// where cookies are not sent. Navigation APIs (history/location) deliberately
-// use a prefix-only rewriter: a bearer in the address bar or history would leak
-// through copied URLs and cross-origin Referers, and the subtree cookie covers
-// same-origin navigations.
+// where cookies are not sent. `documentCapability` is the credential the
+// preview document carried when it was proxied: the shim recognizes it on
+// already-rewritten URLs while it is unexpired, so a parser-loaded asset keeps
+// its original URL, while new URLs still receive the fresh capability.
+// Navigation APIs (history/location) deliberately use a prefix-only rewriter:
+// a bearer in the address bar or history would leak through copied URLs and
+// cross-origin Referers, and the subtree cookie covers same-origin
+// navigations.
 //
 // The shim is served as an external same-origin JavaScript file by the port
 // proxy (reserved path __kandev_runtime_shim.js) and injected as a <script
 // src> tag: an app's Content-Security-Policy (script-src 'self') blocks inline
 // scripts but allows a same-origin script.
-func runtimeShim(prefix, capability string) string {
-	return fmt.Sprintf(runtimeShimTemplate, prefix, shimCapabilityJS(capability))
+func runtimeShim(prefix, capability, documentCapability string, documentExpiresAt int64) string {
+	return fmt.Sprintf(runtimeShimTemplate, prefix,
+		shimCapabilityJS(capability, documentCapability, documentExpiresAt))
 }
 
 // runtimeShimPath is the reserved per-subtree path the port proxy serves the
@@ -458,23 +486,35 @@ func intersectNonceSets(constraining [][]string) string {
 // rewriter so runtime-rewritten URLs carry the subtree capability. It appends
 // the capability as a query parameter: any URL fragment is split off first so
 // the query lands before it and existing query strings are preserved. The
-// append is idempotent for the EXACT issued capability: a URL whose query has
-// a kandev_cap parameter whose DECODED key matches and whose value equals the
-// issued capability is not touched (this stops the MutationObserver from
-// looping on its own rewrites), while an app's own different kandev_cap value
-// still gets the issued capability appended — the gateway accepts any valid
-// value among duplicates. A substring like `/foo/kandev_cap=x` in the path or
-// `?note=kandev_cap=x` in another parameter does NOT suppress the append.
-// Empty when no capability is minted, so the auth-disabled output carries no
-// capability bytes (see TestRuntimeShim_NoCapabilityBytes).
-func shimCapabilityJS(capability string) string {
+// append is idempotent for the exact issued capability, and for observed DOM
+// resources also the document capability while it is unexpired: a URL whose
+// query has a kandev_cap parameter whose DECODED key matches and whose value
+// equals either valid credential is not touched (this stops the
+// MutationObserver from looping on its own rewrites and keeps the document's
+// parser-loaded assets on their original URL). Once the document credential
+// expires, the DOM rewriter falls through to the fresh capability.
+// Programmatic requests pass a fresh-only flag, so a URL carrying only the
+// document capability still gains the fresh credential. An app's own different
+// kandev_cap value still gets the fresh capability appended — the gateway
+// accepts any valid value among duplicates. A substring like
+// `/foo/kandev_cap=x` in the path or `?note=kandev_cap=x` in another parameter
+// does NOT suppress the append. Empty when no capability is minted, so the
+// auth-disabled output carries no capability bytes (see
+// TestRuntimeShim_NoCapabilityBytes).
+func shimCapabilityJS(capability, documentCapability string, documentExpiresAt int64) string {
 	if capability == "" {
 		return ""
 	}
 	param := proxyCapabilityQueryParam + "="
-	return fmt.Sprintf(`var K=%q;`+
-		`function hcp(u){var qi=u.indexOf('?');if(qi===-1)return false;var ps=u.slice(qi+1).split('&');for(var i=0;i<ps.length;i++){var p=ps[i];var e=p.indexOf('=');var k=e===-1?p:p.slice(0,e);var v=e===-1?'':p.slice(e+1);var d;try{d=decodeURIComponent(k)}catch(x){d=k}var vd;try{vd=decodeURIComponent(v)}catch(x){vd=v}if(d==='kandev_cap'&&vd===K)return true}return false}`+
-		`var fr='';var fh=u.indexOf('#');if(fh!==-1){fr=u.slice(fh);u=u.slice(0,fh)}if(!hcp(u))u+=(u.indexOf('?')===-1?'?':'&')+%q+K;return u+fr;`,
+	documentJS := ""
+	match := "vd===K"
+	if documentCapability != "" {
+		documentJS = fmt.Sprintf(`var D=%q;var DE=%d;`, documentCapability, documentExpiresAt)
+		match = "vd===K||(!f&&vd===D&&DE>Math.floor(Date.now()/1000))"
+	}
+	return fmt.Sprintf(`var K=%q;`+documentJS+
+		`function hcp(u,f){var qi=u.indexOf('?');if(qi===-1)return false;var ps=u.slice(qi+1).split('&');for(var i=0;i<ps.length;i++){var p=ps[i];var e=p.indexOf('=');var k=e===-1?p:p.slice(0,e);var v=e===-1?'':p.slice(e+1);var d;try{d=decodeURIComponent(k)}catch(x){d=k}var vd;try{vd=decodeURIComponent(v)}catch(x){vd=v}if(d==='kandev_cap'&&(`+match+`))return true}return false}`+
+		`var fr='';var fh=u.indexOf('#');if(fh!==-1){fr=u.slice(fh);u=u.slice(0,fh)}if(!hcp(u,f))u+=(u.indexOf('?')===-1?'?':'&')+%q+K;return u+fr;`,
 		capability, param)
 }
 
@@ -610,6 +650,7 @@ type htmlRewriteState struct {
 	inStyle      bool
 	inScript     bool
 	shimInjected bool
+	htmlDocument bool
 	// basePath is the effective document base DIRECTORY (root-absolute,
 	// resolved against the subtree). "" means the effective base resolves
 	// OUTSIDE the proxy subtree (scheme-bearing, network-relative, or
@@ -653,15 +694,42 @@ func (s *htmlRewriteState) applyBase(token *html.Token) {
 	}
 }
 
+// discoverBase records the effective base before an early shim can emit a
+// capability-bearing script URL into a document with an external base.
+func (s *htmlRewriteState) discoverBase(body []byte) {
+	tok := html.NewTokenizer(bytes.NewReader(body))
+	for {
+		tokenType := tok.Next()
+		if tokenType == html.ErrorToken {
+			return
+		}
+		if tokenType != html.StartTagToken && tokenType != html.SelfClosingTagToken {
+			continue
+		}
+		token := tok.Token()
+		if token.Data != "base" {
+			continue
+		}
+		s.applyBase(&token)
+		if s.baseSet {
+			return
+		}
+	}
+}
+
 // onStartTag emits the (URL-rewritten) start tag and updates raw-text
-// element tracking. Also injects the runtime shim immediately after `<head>`.
+// element tracking. It injects the runtime shim after `<head>`, or before
+// document content when the browser must infer the head.
 func (s *htmlRewriteState) onStartTag(token html.Token) {
+	if token.Data == htmlTagName {
+		s.htmlDocument = true
+	}
 	s.applyBase(&token)
 	rewriteTokenURLs(&token, s.prefix, s.capability, s.nonce, s.depth, s.basePath)
+	s.injectShimBeforeDocumentContent(token.Data)
 	s.out.WriteString(token.String())
 	if !s.shimInjected && token.Data == headTagName {
-		s.out.WriteString(s.shim)
-		s.shimInjected = true
+		s.injectShim()
 	}
 	switch token.Data {
 	case styleTagName:
@@ -669,6 +737,32 @@ func (s *htmlRewriteState) onStartTag(token html.Token) {
 	case scriptTagName:
 		s.inScript = true
 	}
+}
+
+func (s *htmlRewriteState) injectShimBeforeDocumentContent(tagName string) {
+	if s.shimInjected || tagName == htmlTagName || tagName == headTagName {
+		return
+	}
+	if s.htmlDocument || tagName == bodyTagName || isImpliedHeadContent(tagName) {
+		s.injectShim()
+	}
+}
+
+func isImpliedHeadContent(tagName string) bool {
+	switch tagName {
+	case "base", "link", "meta", scriptTagName, styleTagName, "title":
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *htmlRewriteState) injectShim() {
+	if s.shimInjected || (s.baseSet && s.basePath == "") {
+		return
+	}
+	s.out.WriteString(s.shim)
+	s.shimInjected = true
 }
 
 // onEndTag clears raw-text element tracking, then writes the end tag.
@@ -729,6 +823,7 @@ func rewriteHTMLURLsAtDepthWithBase(body []byte, prefix, capability, nonce strin
 	var out bytes.Buffer
 	out.Grow(len(body) + 256 + len(runtimeShimTemplate))
 	s := &htmlRewriteState{out: &out, prefix: prefix, capability: capability, shim: runtimeShimTag(prefix, capability, nonce), nonce: nonce, depth: depth, basePath: basePath}
+	s.discoverBase(body)
 	for {
 		tt := tok.Next()
 		if tt == html.ErrorToken {
@@ -742,14 +837,24 @@ func rewriteHTMLURLsAtDepthWithBase(body []byte, prefix, capability, nonce strin
 		case html.StartTagToken:
 			s.onStartTag(token)
 		case html.SelfClosingTagToken:
+			if token.Data == htmlTagName {
+				s.htmlDocument = true
+			}
 			s.applyBase(&token)
 			rewriteTokenURLs(&token, prefix, capability, nonce, depth, s.basePath)
+			s.injectShimBeforeDocumentContent(token.Data)
 			out.WriteString(token.String())
+			if !s.shimInjected && token.Data == headTagName {
+				s.injectShim()
+			}
 		case html.EndTagToken:
 			s.onEndTag(token)
 		case html.TextToken:
 			s.onTextToken(token)
 		default:
+			if tt == html.DoctypeToken {
+				s.htmlDocument = true
+			}
 			out.WriteString(token.String())
 		}
 	}

@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useState, useCallback, useRef, useMemo } fr
 import type React from "react";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import type { FileTreeNode } from "@/lib/types/backend";
-import { useSessionAgentctl } from "@/hooks/domains/session/use-session-agentctl";
+import { useEnvironmentAgentctlReady } from "@/hooks/domains/session/use-session-agentctl";
 import { getFilesPanelExpandedPaths, setFilesPanelExpandedPaths } from "@/lib/local-storage";
 import { useTree, type VisibleRow } from "@/hooks/use-tree";
 import { compareTreeNodes, sortRootChildren } from "./file-tree-utils";
@@ -14,6 +14,7 @@ import { useFileTreeState } from "./file-browser-tree-state";
 import type { FileTreeCacheBinding } from "./file-browser-tree-cache";
 import { createDebugLogger, isDebug } from "@/lib/debug/log";
 import { applyFileChanges, invalidateFileChanges, FolderRefreshes } from "./file-browser-refresh";
+import type { FileBrowserChange } from "./file-browser-refresh";
 
 const debugLoad = createDebugLogger("file-browser:load");
 const debugChanges = createDebugLogger("file-browser:changes");
@@ -26,6 +27,12 @@ const FB_IS_DIR = (n: FileTreeNode) => n.is_dir;
 export type FileBrowserRow = VisibleRow<FileTreeNode>;
 
 export type LoadState = "loading" | "waiting" | "loaded" | "manual" | "error";
+
+type FolderReadGuard = {
+  isCurrent: () => boolean;
+  applied: () => void;
+  fail: () => void;
+};
 
 type FileBrowserTreeResult = {
   tree: FileTreeNode | null;
@@ -44,8 +51,9 @@ type FileBrowserTreeResult = {
   isLoading: (path: string) => boolean;
   collapseAll: () => void;
   isCurrentTree: () => boolean;
-  invalidateChanges: (changes: Array<{ path: string }>) => void;
-  refreshChanges: (changes: Array<{ path: string }>) => void;
+  beginFolderRead: (path: string) => FolderReadGuard;
+  invalidateChanges: (changes: FileBrowserChange[]) => void;
+  refreshChanges: (changes: FileBrowserChange[]) => void;
 };
 
 function useMemoizedFileBrowserTreeResult(result: FileBrowserTreeResult) {
@@ -68,6 +76,7 @@ function useMemoizedFileBrowserTreeResult(result: FileBrowserTreeResult) {
       result.isLoading,
       result.collapseAll,
       result.isCurrentTree,
+      result.beginFolderRead,
       result.invalidateChanges,
       result.refreshChanges,
     ],
@@ -246,14 +255,14 @@ function useFileChangeSubscription({
     [refreshes, cacheBinding],
   );
   const invalidateChanges = useCallback(
-    (changes: Array<{ path: string }>) => {
+    (changes: FileBrowserChange[]) => {
       if (!isCurrentTree()) return;
       invalidateFileChanges({ changes, expandedPaths: expandedPathsRef.current }, refreshes);
     },
     [expandedPathsRef, refreshes, isCurrentTree],
   );
   const refreshChanges = useCallback(
-    (changes: Array<{ path: string }>) => {
+    (changes: FileBrowserChange[]) => {
       const client = getWebSocketClient();
       if (!client || !isCurrentTree() || changes.length === 0) return;
       applyFileChanges({
@@ -268,6 +277,20 @@ function useFileChangeSubscription({
       });
     },
     [sessionId, expandedPathsRef, setTree, setLoadState, refreshes, isCurrentTree],
+  );
+  const beginFolderRead = useCallback(
+    (path: string): FolderReadGuard => {
+      const ticket = refreshes.begin(path);
+      return {
+        isCurrent: () => ticket.current && isCurrentTree(),
+        applied: () => {
+          ticket.treeApplied = true;
+          ticket.stateApplied = true;
+        },
+        fail: () => refreshes.fail(path, ticket),
+      };
+    },
+    [refreshes, isCurrentTree],
   );
   useEffect(() => refreshes.committed());
   useLayoutEffect(() => {
@@ -295,7 +318,7 @@ function useFileChangeSubscription({
       unsubscribe();
     };
   }, [sessionId, expandedPathsRef, refreshes, refreshChanges]);
-  return { refreshChanges, invalidateChanges, isCurrentTree };
+  return { refreshChanges, invalidateChanges, isCurrentTree, beginFolderRead };
 }
 
 function useExpandedFileTree(tree: FileTreeNode | null) {
@@ -313,10 +336,24 @@ function useExpandedFileTree(tree: FileTreeNode | null) {
   return { treeApi, expandedPaths, setExpandedPaths, visibleRows, expandedPathsRef };
 }
 
+function usePersistExpanded(
+  effectiveResetKey: string,
+  isLoadingTree: boolean,
+  hasInitializedExpandedRef: React.MutableRefObject<string | null>,
+  expandedPaths: ReadonlySet<string>,
+) {
+  useEffect(() => {
+    if (isLoadingTree || hasInitializedExpandedRef.current !== effectiveResetKey) return;
+    setFilesPanelExpandedPaths(effectiveResetKey, Array.from(expandedPaths));
+  }, [expandedPaths, effectiveResetKey, isLoadingTree, hasInitializedExpandedRef]);
+}
+
 export function useFileBrowserTree(
   sessionId: string,
   resetKey?: string,
   cacheBinding?: FileTreeCacheBinding,
+  environmentId?: string | null,
+  requireSiblingReadiness = false,
 ) {
   const effectiveResetKey = resetKey ?? sessionId;
   const { tree, setTree } = useFileTreeState(effectiveResetKey, cacheBinding);
@@ -330,7 +367,9 @@ export function useFileBrowserTree(
   const lastResetKeyRef = useRef<string | null>(null);
   const retryAttemptRef = useRef(0);
   const retryTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const agentctlStatus = useSessionAgentctl(sessionId);
+  const agentctlIsReady = useEnvironmentAgentctlReady(sessionId, environmentId, {
+    requireSibling: requireSiblingReadiness,
+  });
   const { visibleLoadingPaths, showLoading, hideLoading, isLoading } = useLoadingTimers();
   const clearRetryTimer = useCallback(() => {
     if (retryTimerRef.current) {
@@ -353,16 +392,16 @@ export function useFileBrowserTree(
     setLoadError,
     cacheBinding,
   });
-  const agentctlIsReadyRef = useRef(agentctlStatus.isReady);
+  const agentctlIsReadyRef = useRef(agentctlIsReady);
   const loadStateRef = useRef(loadState);
   const treeRef = useRef(tree);
-  agentctlIsReadyRef.current = agentctlStatus.isReady;
+  agentctlIsReadyRef.current = agentctlIsReady;
   loadStateRef.current = loadState;
   treeRef.current = tree;
   useTreeLoadEffects({
     sessionId,
     effectiveResetKey,
-    agentctlIsReady: agentctlStatus.isReady,
+    agentctlIsReady,
     agentctlIsReadyRef,
     loadStateRef,
     treeRef,
@@ -380,11 +419,8 @@ export function useFileBrowserTree(
     lastResetKeyRef,
     cacheBinding,
   });
-  useEffect(() => {
-    if (isLoadingTree || hasInitializedExpandedRef.current !== effectiveResetKey) return;
-    setFilesPanelExpandedPaths(effectiveResetKey, Array.from(expandedPaths));
-  }, [expandedPaths, effectiveResetKey, isLoadingTree]);
-  const { refreshChanges, invalidateChanges, isCurrentTree } = useFileChangeSubscription({
+  usePersistExpanded(effectiveResetKey, isLoadingTree, hasInitializedExpandedRef, expandedPaths);
+  const changeSubscription = useFileChangeSubscription({
     sessionId,
     resetKey: effectiveResetKey,
     cacheBinding,
@@ -408,9 +444,7 @@ export function useFileBrowserTree(
     hideLoading,
     isLoading,
     collapseAll: treeApi.collapseAll,
-    refreshChanges,
-    invalidateChanges,
-    isCurrentTree,
+    ...changeSubscription,
   });
 }
 

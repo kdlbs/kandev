@@ -1,0 +1,622 @@
+{
+  "adapter_probe": {
+    "claims": 1725,
+    "path": "docs/plans/codex-usage-ownership/evidence/04-integrate/adapter-all-eight-unpinned.json",
+    "result": "passed",
+    "sha256": "42279a6a967194ba3a229f7ee02a8d9188eb45e6554c464255bb4fa96dbebfe4",
+    "targets": 8,
+    "timezone_mismatches": 0
+  },
+  "core": {
+    "binary_sha256": "76e6ce5b7b2c6dab48d29da9f5a354a294c8b2f461a7fd70a31fd166ee142e39",
+    "checkout": "/root/.kandev/tasks/https-github-com-kdl_melx3asr/kandev",
+    "files": [
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_contract.go",
+        "sha256": "e4f400c1886f22ee669d8c196bbf35b2da78db128628d8d6bec06b69abe310c0"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_contract_schema.go",
+        "sha256": "e38ff2da1f41acaac78648f35845014c5fe0ab13b976cfa82db042fb8bf9d3ce"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_current_target.go",
+        "sha256": "4c8c70d6c5ae6835d42a95eb67421009950a0cb566c27d459af3260d29685ed2"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_erasure.go",
+        "sha256": "bb8a6b89a07a011fa398c3f3ad8304bb1a0bdb353008e447906ea978f296ba9c"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_aggregate.go",
+        "sha256": "42c6b6339e0635e66bce5c3cb78b23cdb6d751ae7e910f9635e518eeb19444ae"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_aggregate_publish.go",
+        "sha256": "17e5b5b1e27757749bdaa7edd485d89f66b521a6e4bf21c85f99406293bee595"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_aggregate_test.go",
+        "sha256": "f8e4297a0fa89071bf1e51adf38b45d04875934eeca4c342380e52efcf4e768a"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_chunks.go",
+        "sha256": "80884464a672d4537f0c1583f7e94408b51a1cdcc3d4f8179d4d839265b512e9"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_erasure_test.go",
+        "sha256": "8b784b72d4d5c92b340267567bf0cb5edc56b7958cad9210369df6ac7e9ac885"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_inventory_test.go",
+        "sha256": "6ef65a59da28cea027136c21d906395879023d9306846280450bfe90d603fc84"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_legacy.go",
+        "sha256": "c92e31a24a9163ef8bcbd30d60095aabaf0ed125edce97e7693c1740132f6915"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_legacy_test.go",
+        "sha256": "d015740cd6dddd90959ec3aa8280f704baffbfac29b823e2c6dc992dc2fd410b"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_manifest.go",
+        "sha256": "f36c62ed885911775adcff085db8cbfa353d9cf678181e3cb63081045bdbea6e"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_namespace.go",
+        "sha256": "c926496d80157e8b58022e704b456e986dec93659160d68530d5b39fe18cb31c"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_publish.go",
+        "sha256": "143e9346d25c5e1cf6f80d47085eae03714f4d219ede6c9a43fcc66ce158d2ee"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_publish_test.go",
+        "sha256": "a50bca07c954a05ec68300c4a2dd99f6084e992c639a212c37ccd9ed7e61df94"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_schema.go",
+        "sha256": "8c6d285e5fdbf8f0878dff50c2634a39b836a29cf47caf35fa7223bf978e8306"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_seal.go",
+        "sha256": "6892cd3411d28c6abc0c48fe95120e6ecf95235a59283073dd7fddc4ac778169"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_stage.go",
+        "sha256": "fb6584279da25f6a654f701ee01df4f33cb109198f5811dfe425b99f5ad18252"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_stage_test.go",
+        "sha256": "49ba151f58c25f68cc48d5944f91ae11fb87015677ada0a43041ea5129ef5788"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_target_test.go",
+        "sha256": "39af0d7045b284534dfa23554dc1cc1fe32fc1d8eeef2e8d42d7e47469881ad7"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_projection_reconcile.go",
+        "sha256": "f956ba6faab297459f273a7da7712f94a0cabe4b81b7fb8c911900abb22fbe53"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_report.go",
+        "sha256": "21d74bceea247cae30185de3d16f4b8e16fcd5723fe341536d842a59d9be5d65"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_report_coverage.go",
+        "sha256": "56b730863a0200b154b7a4bbfaf9fdcb807592d8988907d526fb010dcbe601c8"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_report_coverage_test.go",
+        "sha256": "dc63fec40352985efe9beb86c25a79aa16356735fcc446c5f1cbc3bcbb76e20c"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_report_partial_cost_test.go",
+        "sha256": "305f2625cc44d4b682370343a1a726ac88e3b3fc0a6190ad78031f7d5db6733d"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_report_source.go",
+        "sha256": "43070473126a45de022d8ec31840644e9fb381984b5db68e5be9565f4f7afcd3"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_snapshot_retention.go",
+        "sha256": "d6c647547a32647a507d8d0d9ec8b92c1368b8cc970678d49208cdbce5fe06c9"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_snapshot_retention_test.go",
+        "sha256": "a62d7dba8985c90264ffcd344e12661c69a45cb34cb9424f699b64dbca9fad54"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_snapshot_validate.go",
+        "sha256": "1ad11b7f94662312162d41509e7b1c4d2bb5deb6cee2887c2cafbfe1134b7e5d"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_snapshot_validation_test.go",
+        "sha256": "0fdfee71403d69de1d8ecd1a6519f585ae3611b9ca14243e6b1421db3104720f"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_target_coverage_test.go",
+        "sha256": "69a700082036fdc9ed9abf8c67869c28e28d54306444d72982b7aa7dad8363b8"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/sqlite/usage_history_targets.go",
+        "sha256": "70e890f2f8fb9a5b3e72eb0731c587bbecb86f2607b25e804ec5b180c33fb3bb"
+      },
+      {
+        "path": "apps/backend/internal/analytics/repository/usage_history.go",
+        "sha256": "7ac2c63a34d7ed693010d9dff02072ba5ff51b1728c030e25ba5bb510458617a"
+      },
+      {
+        "path": "apps/backend/internal/analytics/service/usage_history_ownership.go",
+        "sha256": "461375e1810a29204aa7b23eafda8c72c26da2d4b945821942d40abb3503299a"
+      },
+      {
+        "path": "apps/backend/internal/analytics/service/usage_history_ownership_test.go",
+        "sha256": "ff88222ddac58a7637492f5d169002e41d7ec0341e5935ea9e81a2975bd0eff3"
+      },
+      {
+        "path": "apps/backend/internal/plugins/host_usage_history.go",
+        "sha256": "e0f6ed8f704d86887b3d2fc122f32a270bc548722ff511f1d805061941d7b0f5"
+      },
+      {
+        "path": "apps/backend/internal/plugins/host_usage_ownership.go",
+        "sha256": "bbb2c65f17023d3b88d0ae87dd8e39e7bcbca74ed01ed5a26fd7ded3ac373f51"
+      },
+      {
+        "path": "apps/backend/internal/plugins/host_usage_ownership_error_test.go",
+        "sha256": "c6c96654d2c26a55392ef88e77cc602c1d62cb19c5e228276f13d2e912fd5014"
+      },
+      {
+        "path": "apps/backend/internal/plugins/host_usage_ownership_test.go",
+        "sha256": "85c33f226b26142a83ac60e922206c2f793bb48a74e57cd22bf6d4277aea5bb0"
+      },
+      {
+        "path": "docs/plans/plugins/GRPC-CONTRACT.md",
+        "sha256": "06834f732a36afe85cf2666f7f3873277f04711ebbacf7f1aa7b064bd71ffec3"
+      },
+      {
+        "path": "pluginsdk/host_call_classification.go",
+        "sha256": "a333ce2ddfa94d4eef1611499c540a3b5a48496f4231f6d2e6e8746eb9b176fa"
+      },
+      {
+        "path": "pluginsdk/host_usage_history.go",
+        "sha256": "2f1b9ead6526e7c86b69268ec2328b0f0b2b2d36603f7cd9c30259ae2f94c4b7"
+      },
+      {
+        "path": "pluginsdk/host_usage_ownership.go",
+        "sha256": "d685d8ef00b2fc696bf8d3e79f7b5660056bbb24d7d84a3ed82f56a586a95357"
+      },
+      {
+        "path": "pluginsdk/host_usage_ownership_test.go",
+        "sha256": "3c1bebb5d32aaf22d789520ea59693e8c3ec15e4e421c733a19731ed4f17f8bf"
+      },
+      {
+        "path": "pluginsdk/proto/kandev/plugin/v1/plugin.pb.go",
+        "sha256": "0ce22dd651f45b795424dbf00bfc1fd87c2904cfca85dd9d76b716142a541344"
+      },
+      {
+        "path": "pluginsdk/proto/kandev/plugin/v1/plugin.proto",
+        "sha256": "037ec20ec113c847acc894de2d313f676efc26205abe2df3cae3bea59a9024c6"
+      },
+      {
+        "path": "pluginsdk/proto/kandev/plugin/v1/plugin_grpc.pb.go",
+        "sha256": "8c9ca1f457cee066c4707e308c86352af4c7c0dd36c0d86c8a368a0b611a017f"
+      },
+      {
+        "path": "pluginsdk/usage_history.go",
+        "sha256": "5f9ad1a9695869fdebd44161c27e8500c78e2a65a7ad7868e58259b32fec72a4"
+      },
+      {
+        "path": "pluginsdk/usage_history_current_target.go",
+        "sha256": "42ef78d4f222c257d199b1821e3944a2d073773a3b7b11fb5032f2315f89abda"
+      },
+      {
+        "path": "pluginsdk/usage_history_current_target_test.go",
+        "sha256": "1be2a7046900539cfa1b24578d3dea7a1b429829679c9b12c94c6a5ac4dba95b"
+      },
+      {
+        "path": "pluginsdk/usage_history_retention_test.go",
+        "sha256": "e792a88f55038c7c5bca52191387ccd2d67b7231c154c622c82fa6efa0d7a465"
+      },
+      {
+        "path": "pluginsdk/usage_ownership.go",
+        "sha256": "5f05ae14c97d94ef616ce5153b6149146681f9410642161b40d48d9f7687a77b"
+      },
+      {
+        "path": "pluginsdk/usage_ownership_identity.go",
+        "sha256": "172d4472086914ba74e2a88d3e8bfdc729074ae175a8b93f2f2dd2d0ff49b405"
+      },
+      {
+        "path": "pluginsdk/usage_ownership_proto.go",
+        "sha256": "63ee1d26c1da05a1646cc11a6320b6a0f2f0de52eb8535dec0e3fe89efb05a3e"
+      },
+      {
+        "path": "pluginsdk/usage_ownership_test.go",
+        "sha256": "1caea97ee851edd927dadb4c8dfc1c3a0ee7b1fc14a62983358246bce9a0da7e"
+      },
+      {
+        "path": "pluginsdk/usage_ownership_validation.go",
+        "sha256": "77de660dd14c0eb4ee3138dedc76521bb1f81194b9951cf9605da53e2ca9a562"
+      }
+    ],
+    "files_sha256": "28cb1b1bf6c9b94e3388462a2f2315b703a0a85f8bc1710b2426ff172977c242",
+    "revision": "a238eeaed126cea5fa21d28a21683375e23d9893"
+  },
+  "files_digest_algorithm": "SHA-256 of compact JSON serialization of each sorted {path,sha256} file list",
+  "plugin": {
+    "binary_sha256": "8d0c8b47d7ca74c7a7a9ea0ccdab5f4661b452068abd5d898d127c8bfb0112f8",
+    "checkout": "/root/.cache/session-cost-main.L5tpxc/plugin",
+    "files": [
+      {
+        "path": "Makefile",
+        "sha256": "f1ee96df4eb7ab75455bf6468e5e9119cecae794c11d7d4a34f2046452e88c7a"
+      },
+      {
+        "path": "go.mod",
+        "sha256": "ab8ab824cd1f17a20ebc3fd9f3cb8c145f7f48212b7211a6ae7310218d6d031e"
+      },
+      {
+        "path": "manifest.yaml",
+        "sha256": "118c36f387d33ead87dc5606eb6c604d6091685cffaf6be63480bb7896baed6a"
+      },
+      {
+        "path": "reader-rs/Cargo.lock",
+        "sha256": "2f651283a3c0444e7545e1c2da0414be754e73904324a8b851e079e63127573f"
+      },
+      {
+        "path": "reader-rs/Cargo.toml",
+        "sha256": "2a51d7f57513faaa4f75d6d060643a907005a5118fc7ae2ebabcbf7ff990f813"
+      },
+      {
+        "path": "reader-rs/src/main.rs",
+        "sha256": "9ddff6f9a27bdcddd0066b84df4110792896d3351742b1f198b0c419c05e4766"
+      },
+      {
+        "path": "scripts/build-plugin.sh",
+        "sha256": "8e2ad75da07108402275694c66da69962c7bd34c21178ba3e9eb2c6af323d534"
+      },
+      {
+        "path": "server/canonical_usage.go",
+        "sha256": "b70193fc84010c6f622d99724a2b9dd4900326f9b64fb0a17c5a6b954bb415d5"
+      },
+      {
+        "path": "server/collector.go",
+        "sha256": "3e5f1eb9876c5842115965d0a7d33a6b76607b67abc199768742dfcef898774d"
+      },
+      {
+        "path": "server/collector_isolation_test.go",
+        "sha256": "f55bc9758f867826d00f1387bca18fe3bfcc44f19d655a7c4448911f90936034"
+      },
+      {
+        "path": "server/import.go",
+        "sha256": "747bbe205bb8e1f033e789bed6ea9df07c00e3928e595d8a8a4167244f1befd1"
+      },
+      {
+        "path": "server/import_backfill_test.go",
+        "sha256": "f689e15a3283baf37598548f7dc7aa26e887fe9ea3230118cf1b1d4d90659b60"
+      },
+      {
+        "path": "server/import_engine_test.go",
+        "sha256": "fc5e9d0efdce6dc5b4033a9e6086f3a201507a300fdde5b54c2e902de4df5759"
+      },
+      {
+        "path": "server/import_lifecycle_test.go",
+        "sha256": "4800a9f2270539aab73ead91c1184d28f5dda138f9238a78aa962ccd84433898"
+      },
+      {
+        "path": "server/import_status_test.go",
+        "sha256": "ae22db9596afa100212325aa0d18e9d3594aaf649032ebbfc095be7c53878f03"
+      },
+      {
+        "path": "server/live_usage_action_test.go",
+        "sha256": "e366f8f918f68b127a25e0164b9c389f36a1c037e7ae2f97bfe481e41aa5c86e"
+      },
+      {
+        "path": "server/ownership_coverage.go",
+        "sha256": "3754b9bae109f91bafb9c6c7ef010b759a6cc8ca67b1a20900c0c7ad128e1de3"
+      },
+      {
+        "path": "server/plugin.go",
+        "sha256": "c4610c552cd03692555d943da7dc3c0a97d7f90fd9c99b56e3bda2489e05abf3"
+      },
+      {
+        "path": "server/reconcile.go",
+        "sha256": "0b1ef2c32cd962250196d9cf016c04900375a09e2e42474a6268d0e2ed4998f5"
+      },
+      {
+        "path": "server/reconcile_test.go",
+        "sha256": "fbaa3a029920224d4e7abb9b838a124cdf0ec333e9842bbacb3c4d363f5fbd0d"
+      },
+      {
+        "path": "server/responsive.go",
+        "sha256": "781d36f5f0cba909339b33e01b2bf07d751fe4934ae12009ec850fa5dc7f2468"
+      },
+      {
+        "path": "server/responsive_usage_test.go",
+        "sha256": "0fd5e613946af97e92bc660adcbb77a3a1541081f380c0f1f564162e9c845b34"
+      },
+      {
+        "path": "server/review_import_scope_test.go",
+        "sha256": "94ecd4d814096057989c9eb1afb2b412f97c4b9244ac43e2b9698cd1c92f2bea"
+      },
+      {
+        "path": "server/review_regression_test.go",
+        "sha256": "838c798c5e99b3be529e1275937b60ce209b8bf68bb2d4ea7ee0725f2ceef6c5"
+      },
+      {
+        "path": "server/source_ownership_preserve_test.go",
+        "sha256": "f956218a536bb1f353a3a5d692ce7f37234cf805eef4040b59923074cc36e967"
+      },
+      {
+        "path": "server/source_reader.go",
+        "sha256": "0d5c04b3cf4ebccc33528199f100336e3cdfe28806a236b4bd94e7c89eabcfed"
+      },
+      {
+        "path": "server/source_reader_embed.go",
+        "sha256": "d94dd0a44ad7a8bd6819914aafde5e8149e4d98669ddf1e1da51d863e6be9691"
+      },
+      {
+        "path": "server/source_reader_noembed.go",
+        "sha256": "5a321d9eab8beffc1d813671ec83fdfdccf8aa88c0ff5991f78f30ff2aec8edc"
+      },
+      {
+        "path": "server/source_reader_test.go",
+        "sha256": "460d402bd94de031b57fa9bafe07d74d005b722ff49ccca38006bb9989971650"
+      },
+      {
+        "path": "server/source_timezone.go",
+        "sha256": "cebc09c838bd03f53efe2162ff72fc0612d90ed7071cdd9e8ca3e90c713ada2b"
+      },
+      {
+        "path": "server/source_timezone_test.go",
+        "sha256": "82ae3d9eb1fc038ea622e9ea701d346948a17e78fca0c9cd89eb3e60756a8414"
+      },
+      {
+        "path": "server/timezone_unix_test.go",
+        "sha256": "7ad8d6d9a5cbafd7abe95d4092efd32b7e16d4a0852c658f6b29d5a0489e592b"
+      },
+      {
+        "path": "server/toolbar_report.go",
+        "sha256": "e355848707c0f756f5d7ae81dc74fe7605694b47dbfd0841e5d09c4ad1cf021a"
+      },
+      {
+        "path": "server/usage_history.go",
+        "sha256": "0d9ceb57436c1f425d36bdd9d080dcdd47e50754f69a7ff6f82b80bda39f1cf5"
+      },
+      {
+        "path": "server/usage_history_test.go",
+        "sha256": "e963c245a3b17cc51b58da10760e33aa84b22ad920bf11d0ce2e715870d40f43"
+      },
+      {
+        "path": "server/usage_ownership.go",
+        "sha256": "a12670830aecce7b89cc6e3abd07c4ab6bb5d43ecfe493f73fc8daf91f08e93a"
+      },
+      {
+        "path": "server/usage_ownership_fixture_test.go",
+        "sha256": "cf366eead46946877fc45d6b1435c74c57ed00308ebbd09283b8db3f343154d5"
+      },
+      {
+        "path": "server/usage_ownership_pending.go",
+        "sha256": "c8cc4c2f6ee9f298a765f63e4233cab12f28cd8b39e3ef9f406ae0d7c66e03ff"
+      },
+      {
+        "path": "server/usage_ownership_pending_test.go",
+        "sha256": "57856f1307f2b2e363734786b9e899637abe4aecfbb4273d0510080a924ef4ae"
+      },
+      {
+        "path": "server/usage_ownership_test.go",
+        "sha256": "fb34cab235489acf387b6fb889a38eae01b92849c9cee9e4229f6f5aa76506a2"
+      },
+      {
+        "path": "server/usage_scope.go",
+        "sha256": "5c9f64ec2f98dda42b91b2dedfaf028be275b76ad538f621c5090616bdf65efb"
+      },
+      {
+        "path": "server/usage_state_privacy.go",
+        "sha256": "43359dea10bf9ddb3a72a09c54b405c1aee5f208ba4e528cd16d24fc4644ff84"
+      },
+      {
+        "path": "test/bundle.test.mjs",
+        "sha256": "34147c96643062d4caf3c29928d7c1501d96ee40763411dbaa418b6007f5676c"
+      },
+      {
+        "path": "test/codex-rollout-fixture.mjs",
+        "sha256": "1c7afa8d9f8caf4f7df23278535454a8187b01b9a207e94366ebbda3cff6673c"
+      },
+      {
+        "path": "test/historical-import-scale-helper.mjs",
+        "sha256": "e14437a2e9d68ddcc63d47a8b4892a06770c0ad25694f0bb007e49167805c7cf"
+      },
+      {
+        "path": "test/historical-import-scale.spec.mjs",
+        "sha256": "1757bed418fde916d0d79ab9c3d4800e44d326f8c843b7f506642c1fac2e4cf0"
+      },
+      {
+        "path": "test/historical-import-smoke-helper.mjs",
+        "sha256": "172d8a4852546d61fef35d67081ce8b7ac6b8ca07cee58867b2935f6de0d7e00"
+      },
+      {
+        "path": "ui/bundle.js",
+        "sha256": "df426528462bcfeb8c465f592cbc430f146284b933b8239540af060a5e1b531e"
+      }
+    ],
+    "files_sha256": "820001e4e10dde8088fdd08cd706f9dacadc29259ff24a0201ea28316394c7ca",
+    "manifest_host_floor": "0.109.0 (unchanged)",
+    "package_sha256": "a8cd26a14b77fc45d584acfd01aa89fe43e481bad3e8777803e4cd175c891dda",
+    "public_go_sdk_pin": "github.com/kdlbs/kandev/pluginsdk v0.9.0 (unchanged)",
+    "reader_sha256": "0d3dbf5910ab1f6752de79b7dd7bd2b9662f952e84033b1d20bcbc2b71ebed21",
+    "revision": "4bf08d03a51747f8eb71138a65a249f24d8dc110",
+    "tokscale_core_revision": "5569a0397b52c6c445e346814747a772fc3c0a11"
+  },
+  "private_sdk_override": {
+    "path": "/tmp/session-cost-ownership.mod",
+    "sha256": "bcec8b81e5ee7aa4254407f293357f2a7d277729d6adae1a2563cdac636bb746",
+    "used_only_for_local_validation": true
+  },
+  "purpose": "Paired SDK, reader, snapshot validation, committed receipt, and pending-seal recovery inputs for ownership integration and usage-import-reporting Tasks 05-08 recheck",
+  "schema_version": 1,
+  "pricing_provenance_probe": {
+    "path": "docs/plans/codex-usage-ownership/evidence/04-integrate/paired-pricing-provenance.json",
+    "sha256": "fa3da8f0a9206e58344aa0ba4397b0cf2d59f38a353b1a47b7809698306330fe",
+    "result": "passed",
+    "modes": [
+      "empty cache / unknown",
+      "positive cached pricing",
+      "known zero cached pricing"
+    ],
+    "claims": {
+      "empty": 2,
+      "positive": 2,
+      "zero": 2
+    },
+    "offline_tokscale_cli_sha256": "3f2fe0d7df41e302598a1942b38deba6e117fca78f88ac44c2c8b3d594c31f04",
+    "reader_sha256": "3e78ef416fa83ec74127d586a69d096c7b8cae59cdd57920f18933baf80c620c",
+    "adapter_probe_source_sha256": "f477508bad2dfd77435135fe0dfeaea0cf91ca6563e53fc13c73847321c55d33"
+  },
+  "unpriced_control_probe": {
+    "path": "docs/plans/codex-usage-ownership/evidence/04-integrate/control-priced-provenance.json",
+    "sha256": "c15810a9d9a9135399efac0a2cf701e8ee8aa54da2432b30ca4e17388571c364",
+    "result": "passed",
+    "claims": 1725,
+    "contribution_absent": 1725,
+    "coverage_incomplete": 1725,
+    "aggregate_cost_usd": 0
+  },
+  "installed_control": {
+    "claims": 356,
+    "cost_amount_present": false,
+    "cost_basis": "unknown",
+    "cost_coverage": "missing",
+    "host_sha256": "76e6ce5b7b2c6dab48d29da9f5a354a294c8b2f461a7fd70a31fd166ee142e39",
+    "package_sha256": "a8cd26a14b77fc45d584acfd01aa89fe43e481bad3e8777803e4cd175c891dda",
+    "path": "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/import-progress.jsonl",
+    "progress_sha256": "b8b4ea7819eaaff14c2fc60167d099f8aeeb551adbea68a9be9fb25011a37ab6",
+    "ui_path": "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/ui-state.json",
+    "ui_sha256": "69b888a6b4a04772352116f068ac0511d5fac940af149109e1c4d8e0d69d4b61",
+    "sources": 8,
+    "status": "passed",
+    "sessions_found": 8,
+    "sessions_imported": 8,
+    "receipt_present": true,
+    "published_scope_generation": 1,
+    "unknown_basis_visible": true
+  },
+  "latest_paired_candidate": {
+    "core_revision": "a238eeaed126cea5fa21d28a21683375e23d9893",
+    "host_sha256": "76e6ce5b7b2c6dab48d29da9f5a354a294c8b2f461a7fd70a31fd166ee142e39",
+    "package_sha256": "a8cd26a14b77fc45d584acfd01aa89fe43e481bad3e8777803e4cd175c891dda",
+    "plugin_binary_sha256": "8d0c8b47d7ca74c7a7a9ea0ccdab5f4661b452068abd5d898d127c8bfb0112f8",
+    "plugin_revision": "4bf08d03a51747f8eb71138a65a249f24d8dc110",
+    "reader_sha256": "0d3dbf5910ab1f6752de79b7dd7bd2b9662f952e84033b1d20bcbc2b71ebed21",
+    "verification": "verify-package-host passed; independent installed desktop and phone smoke passed; Attempt50 pending-seal replay, restart/resume no-reread, repeat, cancellation cleanup and API parity checks passed; the later full-scale CLI comparison stopped because the offline CLI executable was unavailable"
+  },
+  "resume_accounting_probe": {
+    "path": "docs/plans/codex-usage-ownership/evidence/04-integrate/attempt42-scale-api-parity.json",
+    "sha256": "284e71588ad8d6736ea88d52fcbebf2763602abb45e49c7d3ea7da37debb4c3e",
+    "result": "counter, token, per-session and replay-sibling parity passed; priced assertion was not a valid input because its custom pricing file was absent",
+    "sessions_found": 324,
+    "sessions_imported": 323,
+    "sessions_unverified": 1
+  },
+  "pricing_preflight": {
+    "path": "docs/plans/codex-usage-ownership/evidence/04-integrate/attempt43-pricing-preflight.json",
+    "sha256": "04b38a035de1ec9bceffff61fdfae539323d9e5a2eafcc986787ad0b88f4b569",
+    "result": "passed",
+    "oracle_and_reader_cost_subcents": 40,
+    "input_tokens": 400,
+    "same_private_pricing_config": true
+  },
+  "installed_smoke": {
+    "path": "docs/plans/codex-usage-ownership/evidence/04-integrate/desktop-phone-pending-seal-smoke.json",
+    "sha256": "719569fda84f36dfc0a40119f7c47841be5516d9b6bfadacf20517fa697f160c",
+    "desktop_exit": 0,
+    "phone_exit": 0
+  },
+  "pending_seal_recovery": {
+    "path": "docs/plans/codex-usage-ownership/evidence/04-integrate/pending-seal-recovery-tests.txt",
+    "sha256": "711e17efa5826ad6ea8c151f383e2c5355600950ac4ea207e42f2f3f90537879",
+    "result": "passed",
+    "coverage": [
+      "same-generation seal replay after restart",
+      "no source reread",
+      "exact receipt validation",
+      "scope-change invalidation",
+      "pre-seal cancellation abort",
+      "bounded sealed cancellation recovery",
+      "generic collection recovery",
+      "pending checkpoint transport bound"
+    ],
+    "installed_attempt": {
+      "result_path": "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/pending-seal-recovery.json",
+      "sha256": "aa7b68ba2d749d764e591e9962f99ab004e60e40c5734577350e07819dcebcd3",
+      "status": "passed",
+      "completed_reader_claim_passes": 1,
+      "reader_claim_events_after_pending_seal": 0,
+      "lifecycle_result": "completed"
+    }
+  },
+  "restart_resume_probe": {
+    "path": "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/scale-api-parity.json",
+    "sha256": "9f23815ce9875431ff1baeef04d3caa025be5651007a1261f09313f3463dabe4",
+    "result": "passed",
+    "sessions_found": 324,
+    "sessions_imported": 323,
+    "sessions_unverified": 1,
+    "tokens_matched": true,
+    "cost_matcher_passed": true,
+    "expected_cost_subcents": 28841,
+    "observed_cost_subcents": 28840,
+    "cost_coverage": "partial",
+    "cost_basis": "mixed"
+  },
+  "cancellation_teardown_probe": {
+    "path": "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/cancellation-teardown.json",
+    "sha256": "b4b62ce6a4df683946e966b215a1f76b845b1925c690adca8e4a5563977b3020",
+    "result": "passed",
+    "staging_generations": 0,
+    "receipts": 0,
+    "published_count": 0,
+    "reader_process_count": 0,
+    "elapsed_ms": 28
+  },
+  "package_verification": {
+    "path": "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/verify-package-host.summary.json",
+    "sha256": "189e60a7aef61614e52064198dd00f00e1ed451ce098c51691ef24c8d0dcf2d1",
+    "result": "passed"
+  },
+  "full_scale_limitation": {
+    "path": "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/safe-failure-location.json",
+    "sha256": "47d975a7b3062f4bde1bf31e36965a6e814795882b43e3dbc36b81c3f2557abb",
+    "stage": "changed_api_parity",
+    "result": "stopped_before_final_gate",
+    "reason": "offline Tokscale CLI executable unavailable in shared npx cache; full scale acceptance remains with Task 04-scale"
+  },
+  "plugin_gates": {
+    "path": "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/plugin-gates.txt",
+    "sha256": "baa3198e2c9768be33ffc7e32959d6b5ff50aa421bf41be9483a58acd66d3534",
+    "result": "passed",
+    "rust_tests": "12/12",
+    "node_tests": "86/86",
+    "server_tests": "passed",
+    "go_vet": "passed",
+    "package_negative_tests": "passed",
+    "release_version_negative_tests": "passed"
+  },
+  "current_attempt_control": {
+    "path": "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/import-progress.jsonl",
+    "sha256": "b8b4ea7819eaaff14c2fc60167d099f8aeeb551adbea68a9be9fb25011a37ab6",
+    "status": "passed",
+    "sources": 8,
+    "claims": 356,
+    "sessions_found": 8,
+    "sessions_imported": 8,
+    "receipt_present": true,
+    "published_scope_generation": 1,
+    "api_ui_path": "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/ui-state.json",
+    "api_ui_sha256": "69b888a6b4a04772352116f068ac0511d5fac940af149109e1c4d8e0d69d4b61",
+    "api_http_status": 200,
+    "cost_state": "unavailable",
+    "unknown_basis_visible": true
+  }
+}

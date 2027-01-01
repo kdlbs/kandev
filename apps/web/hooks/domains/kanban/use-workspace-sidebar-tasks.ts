@@ -15,6 +15,8 @@ import { getDestinationQueue, type WipQueueStatus } from "@/lib/kanban/wip-queue
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 import { pickFreshestStatusSummary } from "@/lib/task-status-summary";
 import { useShallow } from "zustand/react/shallow";
+import type { SidebarTaskQueryOverrides } from "./use-sidebar-page-context";
+import { pendingTaskRemovalAction } from "@/lib/state/task-removal";
 
 export type WorkspaceSidebarTasksResult = AggregatedSidebarTasks & {
   pendingRemovalTaskIds: ReadonlySet<string>;
@@ -166,7 +168,9 @@ function projectSidebarTasks(
 ) {
   return entries.flatMap((entry): SidebarTask[] => {
     if (entry.kind !== "task") return [];
-    const task = byId[entry.task_id ?? ""] ?? (entry.task ? toKanbanTask(entry.task) : undefined);
+    const task =
+      byId[entry.task_id ?? ""] ??
+      (entry.task ? toKanbanTask(entry.task, { defaultProjection: "full" }) : undefined);
     if (!task || (!activeTaskOnly && !eligibleArchiveMembership(task, filters))) return [];
     return [
       {
@@ -275,10 +279,17 @@ function useSidebarPageTasks(
         pageEntries,
         byId,
         statusSummaryByTaskId,
-        page.view.filters,
+        page.queryView?.filters ?? page.view.filters,
         activeTaskOnly,
       ),
-    [pageEntries, statusSummaryByTaskId, byId, page.view.filters, activeTaskOnly],
+    [
+      pageEntries,
+      statusSummaryByTaskId,
+      byId,
+      page.queryView?.filters,
+      page.view.filters,
+      activeTaskOnly,
+    ],
   );
   const previousTasksRef = useRef<SidebarTask[]>([]);
   const allTasks = useMemo(() => {
@@ -298,13 +309,17 @@ function useSidebarPageTasks(
 export function useWorkspaceSidebarTasks(
   workspaceId: string | null,
   activeTaskOnly = false,
+  queryOverrides?: SidebarTaskQueryOverrides,
+  enabled = true,
 ): WorkspaceSidebarTasksResult {
   const pageWorkspaceId = activeTaskOnly ? null : workspaceId;
-  const storeTasks = useSidebarStoreTasks(pageWorkspaceId);
+  const hasWorkspaceSearch = Boolean(queryOverrides?.query);
+  const storeTasks = useSidebarStoreTasks(pageWorkspaceId, queryOverrides);
   const page = useSidebarTaskPage(
     pageWorkspaceId,
-    !activeTaskOnly && storeTasks === null,
-    storeTasks,
+    enabled && !activeTaskOnly && (storeTasks === null || hasWorkspaceSearch),
+    hasWorkspaceSearch ? null : storeTasks,
+    queryOverrides,
   );
   const taskRemoval = useAppStore((state) => state.taskRemoval);
   const { filteredWorkflows, stepsByWorkflowId, allSteps } =
@@ -320,16 +335,10 @@ export function useWorkspaceSidebarTasks(
   const pendingRemovalTaskIds = useMemo(() => {
     const pending = new Set<string>();
     for (const task of allTasks) {
-      const token = taskRemoval.pendingTokenByTaskId[task.id];
-      if (!token) continue;
-      const operation = taskRemoval.operationsByToken[token];
-      if (
-        operation?.workspaceId === workspaceId &&
-        (operation?.action === "delete" ||
-          (operation?.action === "archive" && task.isArchived !== true))
-      ) {
-        pending.add(task.id);
-      }
+      const action = pendingTaskRemovalAction(taskRemoval, task.id, workspaceId);
+      if (action === null) continue;
+      if (action === "archive" && task.isArchived === true) continue;
+      pending.add(task.id);
     }
     return pending;
   }, [allTasks, taskRemoval, workspaceId]);

@@ -8,6 +8,7 @@ import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "pr-walkthrough.yml"
+RECOVERY_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "pr-walkthrough-recovery.yml"
 RECONCILE_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "pr-walkthrough-reconcile.yml"
 PREVIEW_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "preview-env.yml"
 REVIEW_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "opencode-code-review.yml"
@@ -37,6 +38,11 @@ class PRWalkthroughWorkflowContractTest(unittest.TestCase):
         if not WORKFLOW.is_file():
             raise AssertionError("PR walkthrough must have a dedicated workflow file")
         cls.workflow = WORKFLOW.read_text(encoding="utf-8")
+        cls.recovery_workflow = (
+            RECOVERY_WORKFLOW.read_text(encoding="utf-8")
+            if RECOVERY_WORKFLOW.is_file()
+            else ""
+        )
         cls.reconcile_workflow = (
             RECONCILE_WORKFLOW.read_text(encoding="utf-8")
             if RECONCILE_WORKFLOW.is_file()
@@ -48,6 +54,11 @@ class PRWalkthroughWorkflowContractTest(unittest.TestCase):
         cls.generation = workflow_job(cls.workflow, "pr-walkthrough-generate")
         cls.publication = workflow_job(cls.workflow, "pr-walkthrough-publish")
         cls.link = workflow_job(cls.workflow, "pr-walkthrough-link")
+        cls.recovery = (
+            workflow_job(cls.recovery_workflow, "pr-walkthrough-recovery")
+            if cls.recovery_workflow
+            else ""
+        )
         cls.reconcile = (
             workflow_job(cls.reconcile_workflow, "pr-walkthrough-reconcile")
             if cls.reconcile_workflow
@@ -75,6 +86,9 @@ class PRWalkthroughWorkflowContractTest(unittest.TestCase):
         self.assertIn("vars.PR_WALKTHROUGH_ENABLED == 'true'", self.generation)
         self.assertIn("vars.PR_WALKTHROUGH_ENABLED == 'true'", self.publication)
         self.assertNotIn("OPENCODE_REVIEW_ENABLED", self.workflow)
+        self.assertIn("environment: opencode-review-trusted", self.same_repo_review)
+        self.assertNotIn("opencode-review-trusted", self.fork_review)
+        self.assertNotIn("opencode-review-trusted", self.workflow)
 
     def test_generation_is_limited_to_authorized_repository_events(self) -> None:
         self.assertIn("pull_request_target:", self.workflow)
@@ -182,16 +196,30 @@ class PRWalkthroughWorkflowContractTest(unittest.TestCase):
         self.assertIn("managed runner", self.skill)
         self.assertIn("arbitrary Git or shell commands", self.skill)
 
-    def test_generation_uses_requested_model_native_high_reasoning_variant(self) -> None:
-        model = "opencode/deepseek-v4.1-flash-free"
-        variant = "high"
-        self.assertIn(f"PR_WALKTHROUGH_MODEL: {model}", self.workflow)
-        self.assertIn(f"PR_WALKTHROUGH_VARIANT: {variant}", self.workflow)
-        self.assertIn(f'model: "{model}"', self.generation)
-        self.assertIn('--model "$PR_WALKTHROUGH_MODEL"', self.generation)
-        self.assertIn('--variant "$PR_WALKTHROUGH_VARIANT"', self.generation)
-        self.assertNotIn("#high", self.workflow)
-        self.assertNotIn("reasoningEffort", self.generation)
+    def test_generation_discovers_models_and_keeps_a_fallback_model(self) -> None:
+        self.assertNotIn("PR_WALKTHROUGH_MODEL", self.workflow)
+        self.assertNotIn("PR_WALKTHROUGH_VARIANT", self.workflow)
+        self.assertIn('--model \'{model}\'', self.generation)
+        self.assertIn('--variant \'{variant}\'', self.generation)
+        self.assertNotIn('model: "opencode/deepseek-v4.1-flash-free"', self.generation)
+        self.assertIn("OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}", self.generation)
+        runner = (REPO_ROOT / ".github" / "scripts" / "pr-walkthrough-runner.py").read_text(
+            encoding="utf-8"
+        )
+        for value in (
+            'PREFERRED_FREE_MODEL = "opencode/deepseek-v4.1-flash-free"',
+            'FREE_MODEL_PROVIDER = "opencode"',
+            'GO_FALLBACK_MODEL = "opencode-go/muse-spark-1.3-contributor"',
+            '"models", "--verbose", "--refresh"',
+            "build_candidates",
+            "classify_provider_error",
+            "RATE_LIMIT_ERROR_PATTERNS",
+            "FreeUsageLimitError",
+            "free_tier_exhausted",
+            "provider_error_scope",
+        ):
+            self.assertIn(value, runner)
+        self.assertIn("retain or train on", self.generation)
 
     def test_generation_keeps_untrusted_head_out_of_secret_bearing_workspace(self) -> None:
         self.assertIn("ref: ${{ github.workflow_sha }}", self.generation)
@@ -239,32 +267,69 @@ class PRWalkthroughWorkflowContractTest(unittest.TestCase):
             "python3 .github/scripts/pr-walkthrough-runner.py -- \\",
             '"$HOME/.opencode/bin/opencode" run',
             "--agent github-pr-walkthrough",
-            '--model "$PR_WALKTHROUGH_MODEL"',
-            '--variant "$PR_WALKTHROUGH_VARIANT"',
+            "--model '{model}'",
+            "--variant '{variant}'",
             "--file .pr-walkthrough/guidelines.md",
         ):
             self.assertIn(value, self.generation)
         self.assertNotIn("for attempt in 1 2; do", self.generation)
         self.assertNotIn("opencode_status", self.generation)
 
+    # @covers AC-UI-PR-WALKTHROUGH-001.15
+    def test_generation_is_best_effort_and_warns_instead_of_failing(self) -> None:
+        run_step = self.generation.split("- name: Run OpenCode walkthrough", 1)[1].split(
+            "- name:", 1
+        )[0]
+        self.assertIn("continue-on-error: true", run_step)
+        self.assertIn("--print-logs", run_step)
+
+        self.assertIn("generated: ${{ steps.report.outputs.generated }}", self.generation)
+        report_step = self.generation.split(
+            "- name: Report walkthrough generation outcome", 1
+        )[1]
+        self.assertIn('echo "generated=true" >> "$GITHUB_OUTPUT"', report_step)
+        self.assertIn('echo "generated=false" >> "$GITHUB_OUTPUT"', report_step)
+        self.assertIn("GENERATE_OUTCOME: ${{ steps.generate.outcome }}", report_step)
+        self.assertIn("PR_NUMBER: ${{ github.event.pull_request.number }}", report_step)
+        self.assertIn("HEAD_SHA: ${{ github.event.pull_request.head.sha }}", report_step)
+        self.assertIn("pr-walkthrough-${PR_NUMBER}-${HEAD_SHA}", report_step)
+        self.assertIn("::warning title=PR walkthrough skipped::", report_step)
+        self.assertIn("## PR walkthrough skipped", report_step)
+        self.assertIn("best effort", report_step)
+
+        self.assertIn(
+            "needs.pr-walkthrough-generate.outputs.generated == 'true'",
+            self.publication,
+        )
+        self.assertIn("if-no-files-found: warn", self.generation)
+        for step_name in ("Stage walkthrough artifact", "Upload walkthrough artifact"):
+            step = self.generation.split(f"- name: {step_name}", 1)[1].split(
+                "- name:", 1
+            )[0]
+            self.assertIn(
+                "continue-on-error: ${{ steps.generate.outcome != 'success' }}", step
+            )
+
     def test_generation_budgets_preparation_and_generation_time(self) -> None:
-        self.assertIn("timeout-minutes: 25", self.generation)
+        self.assertIn("timeout-minutes: 37", self.generation)
         budgets = (
             ("Checkout trusted workflow", "2"),
+            ("Verify live eligibility on rerun", "1"),
             ("Fetch trusted and PR history", "4"),
             ("Prepare trusted walkthrough context", "3"),
             ("Install OpenCode", "1"),
-            ("Run OpenCode walkthrough", "11"),
+            ("Run OpenCode walkthrough", "23"),
         )
         for name, timeout in budgets:
             step = self.generation.split(f"- name: {name}", 1)[1].split("- name:", 1)[0]
             self.assertIn(f"timeout-minutes: {timeout}", step)
-        self.assertLessEqual(sum(int(timeout) for _, timeout in budgets), 24)
+        self.assertLessEqual(sum(int(timeout) for _, timeout in budgets), 36)
         self.assertNotIn("name: Verify agent-built walkthrough", self.generation)
         runner = (REPO_ROOT / ".github" / "scripts" / "pr-walkthrough-runner.py").read_text(
             encoding="utf-8"
         )
-        self.assertIn("TOTAL_DEADLINE_SECONDS = 600", runner)
+        self.assertIn("TOTAL_DEADLINE_SECONDS = 1320", runner)
+        self.assertIn("MODEL_DEADLINE_SECONDS = 600", runner)
         self.assertIn("VERIFIER_TIMEOUT_SECONDS = 30", runner)
 
     def test_generation_uses_trusted_base_skill_renderer_and_helper(self) -> None:
@@ -350,7 +415,7 @@ class PRWalkthroughWorkflowContractTest(unittest.TestCase):
         )
         self.assertIn("- name: Stage walkthrough artifact\n        if: always()", self.generation)
         self.assertIn("path: pr-walkthrough-artifact/", self.generation)
-        self.assertIn("if-no-files-found: error", self.generation)
+        self.assertIn("if-no-files-found: warn", self.generation)
 
     def test_walkthrough_runs_are_serialized_for_the_entire_pr_pipeline(self) -> None:
         workflow_header = self.workflow.split("jobs:", 1)[0]
@@ -427,13 +492,8 @@ class PRWalkthroughWorkflowContractTest(unittest.TestCase):
 
     def test_all_opencode_jobs_use_the_trusted_reusable_setup_action(self) -> None:
         workflows = self.workflow + self.review_workflow
-        self.assertEqual(workflows.count("uses: ./.trusted-actions/setup-opencode"), 3)
-        self.assertEqual(
-            workflows.count(
-                'git show "$BASE_SHA:.github/actions/setup-opencode/action.yml"'
-            ),
-            2,
-        )
+        self.assertEqual(self.workflow.count("uses: ./.trusted-actions/setup-opencode"), 1)
+        self.assertEqual(self.review_workflow.count("uses: ./.github/actions/setup-opencode"), 2)
         self.assertEqual(
             workflows.count(
                 'git show "$TRUSTED_SHA:.github/actions/setup-opencode/action.yml"'
@@ -449,12 +509,12 @@ class PRWalkthroughWorkflowContractTest(unittest.TestCase):
             action,
         )
 
-    def test_fork_job_fetches_base_before_materializing_setup_action(self) -> None:
-        fetch = self.fork_review.index('git fetch --no-tags --prune origin "$BASE_SHA"')
-        materialize = self.fork_review.index(
-            'git show "$BASE_SHA:.github/actions/setup-opencode/action.yml"'
-        )
-        self.assertLess(fetch, materialize)
+    def test_fork_job_prepares_verified_objects_before_trusted_setup(self) -> None:
+        self.assertIn("ref: ${{ github.workflow_sha }}", self.fork_review)
+        prepare = self.fork_review.index('bash .github/scripts/prepare-pr-review.sh')
+        install = self.fork_review.index('uses: ./.github/actions/setup-opencode')
+        self.assertLess(prepare, install)
+        self.assertNotIn("ref: ${{ github.event.pull_request.head.sha }}", self.fork_review)
 
     def test_publication_is_artifact_only_and_exports_validated_url(self) -> None:
         self.assertIn("needs: pr-walkthrough-generate", self.publication)
@@ -568,10 +628,121 @@ class PRWalkthroughWorkflowContractTest(unittest.TestCase):
         ):
             self.assertIn(value, self.link)
 
+    def test_recovery_workflow_recovers_only_completed_failed_first_attempts(self) -> None:
+        self.assertTrue(self.recovery_workflow, "PR walkthrough recovery workflow is missing")
+        self.assertIn("workflow_run:", self.recovery_workflow)
+        self.assertIn('workflows: ["PR Walkthrough"]', self.recovery_workflow)
+        self.assertIn("types: [completed]", self.recovery_workflow)
+        self.assertIn("permissions: {}", self.recovery_workflow)
+        header = self.recovery_workflow.split("jobs:", 1)[0]
+        self.assertIn(
+            "group: pr-walkthrough-recovery-${{ github.event.workflow_run.id }}",
+            header,
+        )
+        self.assertIn("cancel-in-progress: false", header)
+        for condition in (
+            "vars.PR_WALKTHROUGH_ENABLED == 'true'",
+            "github.event_name == 'workflow_run'",
+            "github.event.workflow_run.status == 'completed'",
+            "github.event.workflow_run.conclusion == 'failure'",
+            "github.event.workflow_run.run_attempt == 1",
+            "github.event.workflow_run.event == 'pull_request_target'",
+            "github.event.workflow_run.path == '.github/workflows/pr-walkthrough.yml'",
+            "github.event.workflow_run.repository.full_name == github.repository",
+        ):
+            self.assertIn(condition, self.recovery)
+        for permission in (
+            "actions: write",
+            "contents: read",
+            "pull-requests: read",
+        ):
+            self.assertIn(permission, self.recovery)
+        self.assertNotIn("pull-requests: write", self.recovery)
+        self.assertNotIn("contents: write", self.recovery)
+        self.assertNotIn("OPENCODE_API_KEY", self.recovery)
+        self.assertNotIn("CLOUDFLARE_R2", self.recovery)
+        self.assertIn("timeout-minutes:", self.recovery)
+
+    def test_recovery_job_uses_pinned_trusted_checkout_and_hardened_helper(self) -> None:
+        self.assertIn(
+            "uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6",
+            self.recovery,
+        )
+        for value in (
+            "ref: ${{ github.workflow_sha }}",
+            "fetch-depth: 1",
+            "persist-credentials: false",
+            'test "$(git rev-parse HEAD)" = "$TRUSTED_SHA"',
+            "TRUSTED_SHA: ${{ github.workflow_sha }}",
+            "GH_TOKEN: ${{ github.token }}",
+            "SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}",
+            "PR_WALKTHROUGH_ENABLED: ${{ vars.PR_WALKTHROUGH_ENABLED }}",
+            "CLAUDE_REVIEW_ALLOWLIST: ${{ vars.CLAUDE_REVIEW_ALLOWLIST }}",
+            "python3 .github/scripts/pr-walkthrough-recovery.py",
+        ):
+            self.assertIn(value, self.recovery)
+        recovery_helper = (
+            REPO_ROOT / ".github" / "scripts" / "pr-walkthrough-recovery.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            'LIVE_ELIGIBILITY_STEP = "Verify live eligibility on rerun"',
+            recovery_helper,
+        )
+        run_step = self.recovery.split(
+            "- name: Recover interrupted walkthrough generation", 1
+        )[1].split("\n      - name:", 1)[0]
+        shell_block = run_step.split("run: |", 1)[1]
+        self.assertNotIn("${{", shell_block)
+        for forbidden in (
+            "download-artifact",
+            "gh run",
+            "github.event.workflow_run.head_sha",
+            "github.event.workflow_run.head_branch",
+            "github.event.workflow_run.pull_requests",
+            "actions/cache",
+        ):
+            self.assertNotIn(forbidden, shell_block)
+
+    def test_retried_generation_rechecks_live_eligibility_before_context(self) -> None:
+        marker = "- name: Verify live eligibility on rerun"
+        self.assertIn(marker, self.generation)
+        step = self.generation.split(marker, 1)[1].split("- name:", 1)[0]
+        for value in (
+            "if: github.run_attempt > 1",
+            "GH_TOKEN: ${{ github.token }}",
+            "PR_NUMBER: ${{ github.event.pull_request.number }}",
+            "HEAD_SHA: ${{ github.event.pull_request.head.sha }}",
+            "HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}",
+            "PR_WALKTHROUGH_ENABLED: ${{ vars.PR_WALKTHROUGH_ENABLED }}",
+            "CLAUDE_REVIEW_ALLOWLIST: ${{ vars.CLAUDE_REVIEW_ALLOWLIST }}",
+            "python3 .github/scripts/pr-walkthrough-recovery.py --verify-live",
+        ):
+            self.assertIn(value, step)
+        self.assertLess(
+            self.generation.index(marker),
+            self.generation.index("- name: Prepare trusted walkthrough context"),
+        )
+        self.assertNotIn("actions: write", self.generation)
+        self.assertNotIn("pull-requests: write", self.generation)
+
+    def test_recovery_preserves_publication_and_link_gates(self) -> None:
+        self.assertIn(
+            "needs.pr-walkthrough-generate.outputs.generated == 'true'",
+            self.publication,
+        )
+        self.assertIn("needs: pr-walkthrough-generate", self.publication)
+        self.assertIn("needs.pr-walkthrough-publish.result == 'success'", self.link)
+        self.assertIn("needs: pr-walkthrough-publish", self.link)
+        self.assertIn("HEAD_SHA: ${{ github.event.pull_request.head.sha }}", self.publication)
+        self.assertIn("HEAD_SHA: ${{ github.event.pull_request.head.sha }}", self.link)
+        self.assertIn('SHORT_HEAD_SHA="${HEAD_SHA:0:12}"', self.publication)
+        self.assertIn("--head-sha \"$HEAD_SHA\"", self.link)
+
     def test_lint_workflow_runs_contract_and_body_helper_tests(self) -> None:
         lint_workflow = LINT_WORKFLOW.read_text(encoding="utf-8")
         for command in (
             "python3 .github/scripts/pr-walkthrough-workflow-contract_test.py",
+            "python3 .github/scripts/pr-walkthrough-recovery_test.py",
             "python3 .github/scripts/pr-walkthrough-runner_test.py",
             "bash .github/scripts/pr-walkthrough-history_test.sh",
             "python3 scripts/pr-walkthrough-pr-body.test.py",

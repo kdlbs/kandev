@@ -97,7 +97,7 @@ describe("useRunLiveSync", () => {
     rerender();
     expect(handlers.unsubscribers[0]).toHaveBeenCalledOnce();
     expect(firstClient.subscribeRun.mock.results[0]?.value).toHaveBeenCalledOnce();
-    expect(secondClient.subscribeRun).toHaveBeenCalledWith("run-1");
+    expect(secondClient.subscribeRun).toHaveBeenCalledWith("run-1", expect.any(Function));
     act(() => handlers.listener?.({ run_id: "run-1", event: runEvent(1, "finished") }));
     expect(result.current.status).toBe("finished");
   });
@@ -171,7 +171,7 @@ describe("useRunLiveSync", () => {
       initialStatus: "finished",
     });
 
-    expect(clients.active.subscribeRun).toHaveBeenCalledWith("run-1");
+    expect(clients.active.subscribeRun).toHaveBeenCalledWith("run-1", expect.any(Function));
 
     const delayedWarning = runEvent(1, "continuation_summary.upsert_failed");
     act(() => {

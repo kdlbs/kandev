@@ -1,5 +1,6 @@
 import type {
   AttachTaskWorkspaceSourcesRequest,
+  Branch,
   WorkspaceRepositorySourceRequest,
   WorkspaceSourceRequest,
 } from "@/lib/types/http";
@@ -21,6 +22,8 @@ export type WorkspaceSourceRow = {
   baseBranch?: string;
   checkoutBranch?: string;
   displayName?: string;
+  /** Branches of the origin a clone-based executor will fetch; display-only, never sent. */
+  remoteBranches?: Branch[];
 };
 
 type RowKind = NonNullable<WorkspaceSourceRow["sourceType"]> | WorkspaceSourceRow["kind"];
@@ -31,6 +34,7 @@ export function addWorkspaceSourceRow(
   rows: WorkspaceSourceRow[],
   kind: RowKind,
   executorType?: string | null,
+  patch?: Partial<WorkspaceSourceRow>,
 ): WorkspaceSourceRow[] {
   if (kind === "folder" && !getWorkspaceSourceCapabilities(executorType).canAddFolders) return rows;
   nextKey += 1;
@@ -39,8 +43,8 @@ export function addWorkspaceSourceRow(
   return [
     ...rows,
     sourceType === "folder"
-      ? { key, kind: "folder", sourceType, localPath: "", displayName: "" }
-      : { key, kind: "repository", sourceType, baseBranch: "" },
+      ? { localPath: "", displayName: "", ...patch, key, kind: "folder", sourceType }
+      : { baseBranch: "", ...patch, key, kind: "repository", sourceType },
   ];
 }
 

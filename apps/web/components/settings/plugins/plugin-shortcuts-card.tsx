@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
@@ -18,7 +18,9 @@ import {
 } from "@/components/settings/keyboard-shortcuts-card";
 import { SettingsCard } from "../settings-card";
 import { useShortcutDraft } from "../use-shortcut-draft";
+import { useSettingsTargetRegistration } from "../settings-target-provider";
 import { useIntegrationShortcutEntries } from "@/hooks/use-integration-shortcut-entries";
+import { pluginShortcutTargetId } from "@/lib/settings-discovery/plugin-targets";
 
 type PluginShortcutEntry = Extract<ShortcutEntry, { source: "plugin" }>;
 
@@ -117,20 +119,29 @@ function PluginShortcutRow({
 }) {
   const keybinding = plugin.ui?.keybindings?.find(({ id }) => id === entry.keybindingId);
   const current = resolveShortcutEntry(entry, overrides);
+  const registerTarget = useSettingsTargetRegistration(
+    pluginShortcutTargetId(plugin.id, entry.keybindingId),
+  );
+  const setTargetRef = useCallback(
+    (element: HTMLDivElement | null) => registerTarget(element),
+    [registerTarget],
+  );
   return (
-    <ShortcutRecorder
-      shortcutId={entry.id}
-      label={keybinding?.description ?? entry.label}
-      defaultShortcut={entry.default}
-      current={current}
-      onChange={onChange}
-      onReset={onReset}
-      onClear={onClear}
-      isDirty={
-        JSON.stringify(current) !== JSON.stringify(resolveShortcutEntry(entry, baselineOverrides))
-      }
-      conflictsWith={conflictsWith}
-      touchSized={touchSized}
-    />
+    <div ref={setTargetRef} className="min-w-0">
+      <ShortcutRecorder
+        shortcutId={entry.id}
+        label={keybinding?.description ?? entry.label}
+        defaultShortcut={entry.default}
+        current={current}
+        onChange={onChange}
+        onReset={onReset}
+        onClear={onClear}
+        isDirty={
+          JSON.stringify(current) !== JSON.stringify(resolveShortcutEntry(entry, baselineOverrides))
+        }
+        conflictsWith={conflictsWith}
+        touchSized={touchSized}
+      />
+    </div>
   );
 }

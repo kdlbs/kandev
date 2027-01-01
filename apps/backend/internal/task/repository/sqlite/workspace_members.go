@@ -8,6 +8,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
+	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -46,7 +47,7 @@ func (r *Repository) ListWorkspaceMembers(ctx context.Context, workspaceID strin
 // none. A missing row is not an error: it is the common case.
 func (r *Repository) GetWorkspaceMember(ctx context.Context, workspaceID, userID string) (*models.WorkspaceMember, error) {
 	member := &models.WorkspaceMember{}
-	err := r.ro.QueryRowContext(ctx, r.ro.Rebind(`
+	err := db.QueryerFor(ctx, r.ro).QueryRowContext(ctx, r.ro.Rebind(`
 		SELECT `+workspaceMemberColumns+`
 		FROM workspace_members WHERE workspace_id = ? AND user_id = ?
 	`), workspaceID, userID).Scan(
@@ -144,6 +145,9 @@ func (r *Repository) CountWorkspaceMembers(ctx context.Context) (map[string]int,
 // TransferWorkspaceOwnership moves the accountable owner in one transaction:
 // workspaces.owner_id and the mirroring owner row must never disagree.
 func (r *Repository) TransferWorkspaceOwnership(ctx context.Context, workspaceID, fromUserID, toUserID string) error {
+	if fromUserID == toUserID {
+		return nil
+	}
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return err
@@ -156,7 +160,9 @@ func (r *Repository) TransferWorkspaceOwnership(ctx context.Context, workspaceID
 	// this the second would move ownership off B while demoting the stale A,
 	// leaving B holding an owner row that owner_id no longer names.
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`
-		UPDATE workspaces SET owner_id = ?, updated_at = ? WHERE id = ? AND owner_id = ?
+		UPDATE workspaces
+		SET owner_id = ?, ownership_revision = ownership_revision + 1, updated_at = ?
+		WHERE id = ? AND owner_id = ?
 	`), toUserID, now, workspaceID, fromUserID)
 	if err != nil {
 		return err

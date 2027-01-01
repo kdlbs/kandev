@@ -387,7 +387,7 @@ func (r *Repository) ListFailedRunsForInbox(
 		       COALESCE(w.finished_at, w.requested_at) AS failed_at
 		FROM runs w
 		JOIN agent_profiles a ON a.id = w.agent_profile_id
-		WHERE w.status = 'failed'
+		WHERE w.status = 'failed' AND `+r.sharedRunFilter("w.payload")+`
 		  AND a.workspace_id = ?
 		  AND (a.pause_reason IS NULL OR a.pause_reason NOT LIKE 'Auto-paused:%')
 		  AND NOT EXISTS (

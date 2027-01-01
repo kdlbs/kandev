@@ -372,6 +372,62 @@ func TestScanUserSettingsUnreadDividerDefault(t *testing.T) {
 	}
 }
 
+// TestScanUserSettingsUnreadTaskDotDefault verifies unread_task_dot defaults to false
+// independently of unread_divider and honors explicit values.
+func TestScanUserSettingsUnreadTaskDotDefault(t *testing.T) {
+	tests := []struct {
+		name string
+		raw  string
+		want bool
+	}{
+		{name: "empty settings disable the dot", raw: `{}`, want: false},
+		{name: "enabled divider leaves the dot disabled", raw: `{"unread_divider":true}`, want: false},
+		{name: "explicit false disables the dot", raw: `{"unread_task_dot":false}`, want: false},
+		{name: "explicit true enables the dot without the divider", raw: `{"unread_divider":false,"unread_task_dot":true}`, want: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			settings, err := scanUserSettings(settingsScanner{raw: tt.raw}, DefaultUserID)
+			if err != nil {
+				t.Fatalf("scan settings: %v", err)
+			}
+			if settings.UnreadTaskDot != tt.want {
+				t.Fatalf("UnreadTaskDot = %v, want %v", settings.UnreadTaskDot, tt.want)
+			}
+		})
+	}
+}
+
+// TestScanUserSettingsUnreadTaskDotHideDelay verifies the hide delay defaults
+// to five seconds and that an out-of-range stored value falls back to it.
+func TestScanUserSettingsUnreadTaskDotHideDelay(t *testing.T) {
+	tests := []struct {
+		name string
+		raw  string
+		want int
+	}{
+		{name: "missing delay uses the default", raw: `{}`, want: 2},
+		{name: "zero hides at once", raw: `{"unread_task_dot_hide_delay_seconds":0}`, want: 0},
+		{name: "maximum is kept", raw: `{"unread_task_dot_hide_delay_seconds":60}`, want: 60},
+		{name: "above maximum uses the default", raw: `{"unread_task_dot_hide_delay_seconds":61}`, want: 2},
+		{name: "negative uses the default", raw: `{"unread_task_dot_hide_delay_seconds":-1}`, want: 2},
+		{name: "non-integer uses the default", raw: `{"unread_task_dot_hide_delay_seconds":"7"}`, want: 2},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			settings, err := scanUserSettings(settingsScanner{raw: tt.raw}, DefaultUserID)
+			if err != nil {
+				t.Fatalf("scan settings: %v", err)
+			}
+			if settings.UnreadTaskDotHideDelaySeconds != tt.want {
+				t.Fatalf("UnreadTaskDotHideDelaySeconds = %d, want %d", settings.UnreadTaskDotHideDelaySeconds, tt.want)
+			}
+		})
+	}
+}
+
 // TestScanUserSettingsAgentGeneratedTaskTitlesDefault verifies agent_generated_task_titles defaults to true and honors explicit values.
 func TestScanUserSettingsAgentGeneratedTaskTitlesDefault(t *testing.T) {
 	tests := []struct {
@@ -1187,12 +1243,15 @@ func TestSQLiteRepositoryUpdateTaskCreateLastUsedPatchesNonEmptyFields(t *testin
 	}
 	upsertUserSettingsForTest(t, repo, ctx, settings)
 
-	got, err := repo.UpdateTaskCreateLastUsed(ctx, DefaultUserID, models.TaskCreateLastUsed{
+	got, changed, err := repo.UpdateTaskCreateLastUsed(ctx, DefaultUserID, models.TaskCreateLastUsed{
 		Branch:         "feature",
 		AgentProfileID: "agent-2",
 	})
 	if err != nil {
 		t.Fatalf("update task-create last-used: %v", err)
+	}
+	if !changed {
+		t.Fatal("expected changed update")
 	}
 
 	if got.TaskCreateLastUsed.RepositoryID != "repo-1" {
@@ -1239,11 +1298,14 @@ func TestSQLiteRepositoryUpdateTaskCreateLastUsedPreservesWorkflowHistory(t *tes
 	}
 	upsertUserSettingsForTest(t, repo, ctx, settings)
 
-	got, err := repo.UpdateTaskCreateLastUsed(ctx, DefaultUserID, models.TaskCreateLastUsed{
+	got, changed, err := repo.UpdateTaskCreateLastUsed(ctx, DefaultUserID, models.TaskCreateLastUsed{
 		WorkflowIDsByWorkspace: map[string]string{"workspace-3": "workflow-3"},
 	})
 	if err != nil {
 		t.Fatalf("update task-create workflow history: %v", err)
+	}
+	if !changed {
+		t.Fatal("expected changed update")
 	}
 
 	if got.TaskCreateLastUsed.RepositoryID != "repo-1" {
@@ -1256,6 +1318,53 @@ func TestSQLiteRepositoryUpdateTaskCreateLastUsedPreservesWorkflowHistory(t *tes
 	}
 	if !reflect.DeepEqual(got.TaskCreateLastUsed.WorkflowIDsByWorkspace, want) {
 		t.Fatalf("workflow history = %#v, want %#v", got.TaskCreateLastUsed.WorkflowIDsByWorkspace, want)
+	}
+}
+
+func TestSQLiteRepositoryUpdateTaskCreateLastUsedPreservesWorkspaceSourceSnapshot(t *testing.T) {
+	conn, err := sqlx.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	conn.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = conn.Close() })
+	repo, err := newSQLiteRepositoryWithDB(conn, conn)
+	if err != nil {
+		t.Fatalf("new repo: %v", err)
+	}
+
+	ctx := context.Background()
+	patch := models.TaskCreateLastUsed{
+		WorkspaceSourcesByWorkspace: map[string][]models.TaskCreateLastUsedSource{
+			"workspace-a": {
+				{Kind: "folder", LocalPath: "/work/assets", DisplayName: "assets"},
+				{Kind: "repository", RepositoryID: "repo-a", BaseBranch: "main", CheckoutBranch: "feature/a"},
+			},
+			"workspace-empty": {},
+		},
+	}
+	first, changed, err := repo.UpdateTaskCreateLastUsed(ctx, DefaultUserID, patch)
+	if err != nil || !changed {
+		t.Fatalf("update source snapshots: changed = %v, err = %v", changed, err)
+	}
+	second, changed, err := repo.UpdateTaskCreateLastUsed(ctx, DefaultUserID, patch)
+	if err != nil || changed || first.Revision != second.Revision {
+		t.Fatalf("identical source snapshot should not advance the settings revision: changed = %v, err = %v", changed, err)
+	}
+
+	settings, err := repo.GetUserSettings(ctx, DefaultUserID)
+	if err != nil {
+		t.Fatalf("read source snapshots: %v", err)
+	}
+	want := map[string][]models.TaskCreateLastUsedSource{
+		"workspace-a": {
+			{Kind: "folder", LocalPath: "/work/assets", DisplayName: "assets"},
+			{Kind: "repository", RepositoryID: "repo-a", BaseBranch: "main", CheckoutBranch: "feature/a"},
+		},
+		"workspace-empty": {},
+	}
+	if !reflect.DeepEqual(settings.TaskCreateLastUsed.WorkspaceSourcesByWorkspace, want) {
+		t.Fatalf("workspace source snapshots = %#v, want %#v", settings.TaskCreateLastUsed.WorkspaceSourcesByWorkspace, want)
 	}
 }
 
@@ -1285,11 +1394,14 @@ func TestSQLiteRepositoryUpdateTaskCreateLastUsedClearsBranchOnRepositoryChange(
 	}
 	upsertUserSettingsForTest(t, repo, ctx, settings)
 
-	got, err := repo.UpdateTaskCreateLastUsed(ctx, DefaultUserID, models.TaskCreateLastUsed{
+	got, changed, err := repo.UpdateTaskCreateLastUsed(ctx, DefaultUserID, models.TaskCreateLastUsed{
 		RepositoryID: "repo-after",
 	})
 	if err != nil {
 		t.Fatalf("update task-create last-used: %v", err)
+	}
+	if !changed {
+		t.Fatal("expected changed update")
 	}
 
 	if got.TaskCreateLastUsed.RepositoryID != "repo-after" {
@@ -1308,13 +1420,16 @@ func TestSQLiteRepositoryUpdateTaskCreateLastUsedClearsBranchOnRepositoryChange(
 
 // TestBuildPostgresTaskCreateLastUsedUpdatePatchesNonEmptyFields verifies the generated Postgres update patches task-create fields with jsonb_set.
 func TestBuildPostgresTaskCreateLastUsedUpdatePatchesNonEmptyFields(t *testing.T) {
-	query, args := buildPostgresTaskCreateLastUsedUpdate(models.TaskCreateLastUsed{
+	query, setArgs, diffArgs, hasPatch := buildPostgresTaskCreateLastUsedUpdate(models.TaskCreateLastUsed{
 		RepositoryID:      "repo-1",
 		Branch:            "feature",
 		AgentProfileID:    "agent-1",
 		ExecutorProfileID: "exec-1",
 	})
 
+	if !hasPatch {
+		t.Fatal("expected a patch")
+	}
 	if strings.Contains(query, "json(") || strings.Contains(query, "json_extract") {
 		t.Fatalf("postgres update must not use sqlite JSON functions: %s", query)
 	}
@@ -1331,14 +1446,30 @@ func TestBuildPostgresTaskCreateLastUsedUpdatePatchesNonEmptyFields(t *testing.T
 		!strings.Contains(query, "{task_create_last_used,executor_profile_id}") {
 		t.Fatalf("postgres update should patch task-create fields: %s", query)
 	}
-	if len(args) != 4 {
-		t.Fatalf("expected one arg per task-create field, got %d", len(args))
+	if len(setArgs) != 4 || len(diffArgs) != 4 {
+		t.Fatalf("expected set and comparison args per task-create field, got %d/%d", len(setArgs), len(diffArgs))
+	}
+	if !strings.Contains(query, "IS DISTINCT FROM") {
+		t.Fatalf("postgres update should compare current choices: %s", query)
+	}
+}
+
+// TestBuildPostgresTaskCreateLastUsedUpdateSkipsUnsafeWorkspaceKeys verifies
+// unsafe-only workflow maps do not produce an empty conditional update.
+func TestBuildPostgresTaskCreateLastUsedUpdateSkipsUnsafeWorkspaceKeys(t *testing.T) {
+	query, setArgs, diffArgs, hasPatch := buildPostgresTaskCreateLastUsedUpdate(models.TaskCreateLastUsed{
+		WorkflowIDsByWorkspace: map[string]string{
+			"workspace.with.dot": "workflow-dot",
+		},
+	})
+	if hasPatch {
+		t.Fatalf("unsafe-only patch must be a no-op: query=%s set=%#v diff=%#v", query, setArgs, diffArgs)
 	}
 }
 
 // TestBuildPostgresTaskCreateLastUsedUpdatePatchesWorkflowHistoryEntries verifies the generated Postgres update patches workflow history entries.
 func TestBuildPostgresTaskCreateLastUsedUpdatePatchesWorkflowHistoryEntries(t *testing.T) {
-	query, args := buildPostgresTaskCreateLastUsedUpdate(models.TaskCreateLastUsed{
+	query, setArgs, diffArgs, _ := buildPostgresTaskCreateLastUsedUpdate(models.TaskCreateLastUsed{
 		WorkflowIDsByWorkspace: map[string]string{
 			"workspace-1": "workflow-1",
 			"workspace-2": "workflow-2",
@@ -1354,8 +1485,24 @@ func TestBuildPostgresTaskCreateLastUsedUpdatePatchesWorkflowHistoryEntries(t *t
 	if !strings.Contains(query, "{workflow_ids_by_workspace}") {
 		t.Fatalf("postgres update should initialize the workflow history object: %s", query)
 	}
-	if len(args) != 4 {
-		t.Fatalf("expected workspace and workflow args per entry, got %d", len(args))
+	if len(setArgs) != 4 || len(diffArgs) != 4 {
+		t.Fatalf("expected set and comparison args per entry, got %d/%d", len(setArgs), len(diffArgs))
+	}
+}
+
+func TestBuildPostgresTaskCreateLastUsedUpdatePatchesWorkspaceSourceSnapshots(t *testing.T) {
+	query, args, diffArgs, changed := buildPostgresTaskCreateLastUsedUpdate(models.TaskCreateLastUsed{
+		WorkspaceSourcesByWorkspace: map[string][]models.TaskCreateLastUsedSource{
+			"workspace-1": {{Kind: "folder", LocalPath: "/work/assets"}},
+		},
+	})
+
+	if !strings.Contains(query, "{workspace_sources_by_workspace}") ||
+		!strings.Contains(query, "ARRAY['task_create_last_used','workspace_sources_by_workspace',?::text]") {
+		t.Fatalf("postgres update should patch workspace source snapshots: %s", query)
+	}
+	if !changed || !reflect.DeepEqual(args, diffArgs) || len(args) != 2 || args[0] != "workspace-1" || args[1] != `[{"kind":"folder","local_path":"/work/assets"}]` {
+		t.Fatalf("unexpected workspace source args: %#v", args)
 	}
 }
 
@@ -1378,9 +1525,30 @@ func TestMakeTaskCreateLastUsedJSONSetArgsRejectsUnsafeWorkspacePathKeys(t *test
 	}
 }
 
+func TestMakeTaskCreateLastUsedJSONSetArgsPreservesWorkspaceSnapshotPresence(t *testing.T) {
+	args := makeTaskCreateLastUsedJSONSetArgs(models.TaskCreateLastUsed{
+		WorkspaceSourcesByWorkspace: map[string][]models.TaskCreateLastUsedSource{
+			"workspace-empty":    {},
+			"workspace-safe":     {{Kind: "folder", LocalPath: "/work/assets"}},
+			"workspace.with.dot": {{Kind: "folder", LocalPath: "/work/ignored"}},
+		},
+	})
+
+	require := func(condition bool, message string, values ...any) {
+		if !condition {
+			t.Fatalf(message, values...)
+		}
+	}
+	require(len(args) == 4, "expected two safe source paths, got %#v", args)
+	require(args[0] == "$.task_create_last_used.workspace_sources_by_workspace.workspace-empty", "unexpected empty snapshot path: %#v", args)
+	require(args[1] == "[]", "empty snapshot must serialize as an empty array: %#v", args)
+	require(args[2] == "$.task_create_last_used.workspace_sources_by_workspace.workspace-safe", "unexpected source snapshot path: %#v", args)
+	require(args[3] == `[{"kind":"folder","local_path":"/work/assets"}]`, "unexpected source snapshot value: %#v", args)
+}
+
 // TestBuildPostgresTaskCreateLastUsedUpdateClearsBranchOnRepositoryChange verifies the generated Postgres update clears the branch when the repository changes.
 func TestBuildPostgresTaskCreateLastUsedUpdateClearsBranchOnRepositoryChange(t *testing.T) {
-	query, args := buildPostgresTaskCreateLastUsedUpdate(models.TaskCreateLastUsed{
+	query, setArgs, diffArgs, _ := buildPostgresTaskCreateLastUsedUpdate(models.TaskCreateLastUsed{
 		RepositoryID: "repo-after",
 	})
 
@@ -1392,11 +1560,14 @@ func TestBuildPostgresTaskCreateLastUsedUpdateClearsBranchOnRepositoryChange(t *
 		strings.Contains(query, "{task_create_last_used,executor_profile_id}") {
 		t.Fatalf("postgres update should not patch profile fields: %s", query)
 	}
-	if len(args) != 2 {
-		t.Fatalf("expected repository and empty branch args, got %d", len(args))
+	if len(setArgs) != 2 || len(diffArgs) != 2 {
+		t.Fatalf("expected set and comparison args for repository and branch, got %d/%d", len(setArgs), len(diffArgs))
 	}
-	if args[0] != "repo-after" || args[1] != "" {
-		t.Fatalf("expected repo-after and empty branch args, got %#v", args)
+	if setArgs[0] != "repo-after" || setArgs[1] != "" {
+		t.Fatalf("expected repo-after and empty branch set args, got %#v", setArgs)
+	}
+	if diffArgs[0] != "repo-after" || diffArgs[1] != "" {
+		t.Fatalf("expected repo-after and empty branch comparison args, got %#v", diffArgs)
 	}
 }
 
@@ -1425,6 +1596,9 @@ func TestBuildPostgresUserSettingsPreservingTaskCreateLastUsedUpdateUsesJSONB(t 
 		!strings.Contains(query, "{task_create_last_used,agent_profile_id}") ||
 		!strings.Contains(query, "{task_create_last_used,executor_profile_id}") {
 		t.Fatalf("postgres update missing task-create paths: %s", query)
+	}
+	if !strings.Contains(query, "{quick_chat_last_used_by_workspace}") {
+		t.Fatalf("postgres update must preserve Quick Chat last-used settings: %s", query)
 	}
 	if len(args) != 4 {
 		t.Fatalf("expected one arg per task-create field, got %d", len(args))

@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Late subagent output now stays with its own subagent card instead of reopening the parent conversation or interrupting your next prompt."}

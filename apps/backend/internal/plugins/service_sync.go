@@ -191,7 +191,7 @@ func (s *Service) registerSideload(id, version string) error {
 	if err := m.Validate(); err != nil {
 		return fmt.Errorf("invalid %s: %w", manifestFileName, err)
 	}
-	if !m.IsManaged() {
+	if !m.IsManaged() && !m.IsThemeDistribution() {
 		return fmt.Errorf("%s is not runtime-managed (runtime.type must be \"binary\")", manifestFileName)
 	}
 	if m.ID != id {
@@ -199,12 +199,12 @@ func (s *Service) registerSideload(id, version string) error {
 	}
 
 	rec := &store.Record{
-		Manifest:       *m,
-		Status:         StatusDisabled,
-		InstallationID: uuid.NewString(),
-		InstallPath:    versionDir,
-		Signed:         false,
-		InstalledAt:    time.Now().UTC(),
+		Manifest:               *m,
+		Status:                 StatusDisabled,
+		InstallationID:         uuid.NewString(),
+		AgentToolPolicyVersion: uuid.NewString(),
+		InstallPath:            versionDir,
+		InstalledAt:            time.Now().UTC(),
 	}
 	if err := s.store.Save(rec); err != nil {
 		return fmt.Errorf("persist sideloaded record: %w", err)

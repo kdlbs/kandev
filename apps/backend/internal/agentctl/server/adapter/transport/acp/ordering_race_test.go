@@ -87,7 +87,7 @@ func TestACPMessageChunkOrdering(t *testing.T) {
 
 	// Create ACP client with update handler that records chunk order
 	client := acpclient.NewClient(
-		acpclient.WithUpdateHandler(func(n acp.SessionNotification) {
+		acpclient.WithUpdateHandler(func(n acp.SessionNotification, _ int) {
 			if n.Update.AgentMessageChunk != nil && n.Update.AgentMessageChunk.Content.Text != nil {
 				mu.Lock()
 				receivedChunks = append(receivedChunks, n.Update.AgentMessageChunk.Content.Text.Text)
@@ -167,7 +167,7 @@ func TestACPUpdateHandlerOrdering(t *testing.T) {
 	var handlerMu sync.Mutex
 
 	client := acpclient.NewClient(
-		acpclient.WithUpdateHandler(func(n acp.SessionNotification) {
+		acpclient.WithUpdateHandler(func(n acp.SessionNotification, _ int) {
 			// PROPOSED FIX: Serialize processing with a mutex
 			handlerMu.Lock()
 			defer handlerMu.Unlock()
@@ -235,7 +235,7 @@ func TestNotificationOrderingFix(t *testing.T) {
 	var receivedChunks []string
 
 	client := acpclient.NewClient(
-		acpclient.WithUpdateHandler(func(n acp.SessionNotification) {
+		acpclient.WithUpdateHandler(func(n acp.SessionNotification, _ int) {
 			if n.Update.AgentMessageChunk != nil && n.Update.AgentMessageChunk.Content.Text != nil {
 				mu.Lock()
 				receivedChunks = append(receivedChunks, n.Update.AgentMessageChunk.Content.Text.Text)
@@ -290,7 +290,7 @@ func TestNotificationOrderingWithMultipleSessions(t *testing.T) {
 	receivedBySession := make(map[string][]string)
 
 	client := acpclient.NewClient(
-		acpclient.WithUpdateHandler(func(n acp.SessionNotification) {
+		acpclient.WithUpdateHandler(func(n acp.SessionNotification, _ int) {
 			if n.Update.AgentMessageChunk != nil && n.Update.AgentMessageChunk.Content.Text != nil {
 				mu.Lock()
 				sessionID := string(n.SessionId)
@@ -361,7 +361,7 @@ func TestNotificationOrderingWithLargePayloads(t *testing.T) {
 	var receivedChunks []string
 
 	client := acpclient.NewClient(
-		acpclient.WithUpdateHandler(func(n acp.SessionNotification) {
+		acpclient.WithUpdateHandler(func(n acp.SessionNotification, _ int) {
 			if n.Update.AgentMessageChunk != nil && n.Update.AgentMessageChunk.Content.Text != nil {
 				mu.Lock()
 				// Extract just the chunk ID from the payload
@@ -432,7 +432,7 @@ func TestNotificationOrderingStressTest(t *testing.T) {
 			var receivedChunks []string
 
 			client := acpclient.NewClient(
-				acpclient.WithUpdateHandler(func(n acp.SessionNotification) {
+				acpclient.WithUpdateHandler(func(n acp.SessionNotification, _ int) {
 					if n.Update.AgentMessageChunk != nil && n.Update.AgentMessageChunk.Content.Text != nil {
 						mu.Lock()
 						receivedChunks = append(receivedChunks, n.Update.AgentMessageChunk.Content.Text.Text)
@@ -489,7 +489,7 @@ func TestMixedNotificationTypes(t *testing.T) {
 	var receivedEvents []string
 
 	client := acpclient.NewClient(
-		acpclient.WithUpdateHandler(func(n acp.SessionNotification) {
+		acpclient.WithUpdateHandler(func(n acp.SessionNotification, _ int) {
 			mu.Lock()
 			defer mu.Unlock()
 

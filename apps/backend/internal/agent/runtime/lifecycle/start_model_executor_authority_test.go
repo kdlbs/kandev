@@ -116,6 +116,14 @@ func TestApplyStartModelPolicyExecutorAuthority(t *testing.T) {
 			wantErr:       `failed to set start model "requested"`,
 		},
 		{
+			name:          "exact selection overrides auto fallback after advertised apply error",
+			state:         modelState("requested"),
+			policy:        StartModelPolicy{Model: "requested", AutoFallback: true, RequireExactModel: true},
+			applierErrors: []error{errors.New("rejected")},
+			wantCalls:     []string{"requested"},
+			wantErr:       `failed to set start model "requested"`,
+		},
+		{
 			name:          "auto fallback warns after advertised apply error",
 			state:         modelState("requested"),
 			policy:        StartModelPolicy{Model: "requested", AutoFallback: true},

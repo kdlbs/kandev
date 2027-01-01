@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- submit lifecycle regressions share one fixture. */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderHook, act } from "@testing-library/react";
+import { renderHook, act, waitFor } from "@testing-library/react";
 import { createRef } from "react";
 import { ApiError } from "@/lib/api/client";
 import { WebSocketRequestError } from "@/lib/ws/client";
@@ -73,6 +73,7 @@ type BuildCreateTaskPayloadCall = {
   executorId: string;
   executorProfileId: string;
   initialWorkspaceLayout?: "repository" | "task_root";
+  mcpServerIds?: string[];
   withAgent: boolean;
   trimmedDescription: string;
 };
@@ -133,7 +134,12 @@ vi.mock("@/components/task-create-dialog-fresh-branch-consent", () => ({
   }),
 }));
 
-import { taskSubmitErrorMessage, useTaskSubmitHandlers } from "./task-create-dialog-submit";
+import {
+  taskSubmitErrorMessage,
+  useRecoveryDiscard,
+  useTaskSubmitHandlers,
+} from "./task-create-dialog-submit";
+import { useTaskCreationRecovery } from "./task-create-dialog-recovery";
 import {
   readQueuedTaskCreateLastUsedState,
   resetTaskCreateLastUsedSync,
@@ -196,6 +202,8 @@ function makeDeps(overrides: Partial<SubmitHandlersDeps>): SubmitHandlersDeps {
     setRemoteRepos: vi.fn(),
     setAgentProfileId: vi.fn(),
     setExecutorId: vi.fn(),
+    setMcpServerIds: vi.fn(),
+    setMcpServerIdsDirty: vi.fn(),
     setSelectedWorkflowId: vi.fn(),
     setFetchedSteps: vi.fn(),
     setInitialWorkspaceLayout: vi.fn(),
@@ -205,6 +213,8 @@ function makeDeps(overrides: Partial<SubmitHandlersDeps>): SubmitHandlersDeps {
     repositoryLocalPath: "",
     noRepository: true,
     workspacePath: "",
+    mcpServerIds: [],
+    mcpServerIdsDirty: false,
     ...overrides,
   };
 }
@@ -227,6 +237,217 @@ beforeEach(() => {
   recordRecentUseMock.mockClear();
   switchTaskRunnerMock.mockClear();
   switchTaskRunnerMock.mockResolvedValue({ id: TASK_ID });
+});
+
+function deferredMCPWrite() {
+  let resolve!: () => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<void>((accept, fail) => {
+    resolve = accept;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+function mcpEditDeps(overrides: Partial<SubmitHandlersDeps> = {}) {
+  return makeDeps({
+    isEditMode: true,
+    editingTask: {
+      id: TASK_ID,
+      title: ORIGINAL_TITLE,
+      description: ORIGINAL_PROMPT,
+      workflowStepId: "step-1",
+      state: TODO_STATE,
+    },
+    descriptionInputRef: makeRef(UPDATED_PROMPT),
+    mcpServerIds: ["mcp-first"],
+    mcpServerIdsDirty: true,
+    ...overrides,
+  });
+}
+
+function submitEdit(handlers: ReturnType<typeof useTaskSubmitHandlers>, start: boolean) {
+  return start
+    ? handlers.handleSubmit({ preventDefault: vi.fn() } as never)
+    : handlers.handleUpdateWithoutAgent();
+}
+
+const RECOVERY_ARGS = {
+  enabled: true,
+  open: true,
+  userId: "user-1",
+  workspaceId: "ws-1",
+  draftId: "task",
+};
+
+function discardPayload() {
+  return {
+    workspace_id: "ws-1",
+    workflow_id: "wf-1",
+    title: "Discard confirmation task",
+    description: "Task brief",
+    state: "IN_PROGRESS",
+    start_agent: true,
+  } as never;
+}
+
+describe("useRecoveryDiscard close and reopen", () => {
+  it("closes the confirmation for a receipt that survives a close and reopen", () => {
+    window.sessionStorage.clear();
+    const { result, rerender } = renderHook(
+      (args: typeof RECOVERY_ARGS) => {
+        const recovery = useTaskCreationRecovery(args);
+        return { recovery, discard: useRecoveryDiscard(recovery, () => undefined) };
+      },
+      { initialProps: RECOVERY_ARGS },
+    );
+    act(() => {
+      result.current.recovery.beginSubmission(discardPayload());
+    });
+    act(() => {
+      result.current.recovery.applyLookupMiss(result.current.recovery.receipt!);
+    });
+    act(() => {
+      result.current.discard.begin();
+    });
+    expect(result.current.discard.confirming).toBe(true);
+    const submissionId = result.current.recovery.receipt!.submissionId;
+
+    rerender({ ...RECOVERY_ARGS, open: false });
+    expect(result.current.discard.confirming).toBe(false);
+
+    rerender({ ...RECOVERY_ARGS, open: true });
+    expect(result.current.discard.confirming).toBe(false);
+    expect(result.current.recovery.receipt?.submissionId).toBe(submissionId);
+
+    act(() => {
+      result.current.discard.begin();
+    });
+    expect(result.current.discard.confirming).toBe(true);
+    window.sessionStorage.clear();
+  });
+
+  it("prepares fresh attachments only when discard confirms", () => {
+    window.sessionStorage.clear();
+    const prepare = vi.fn();
+    const { result } = renderHook(
+      (args: typeof RECOVERY_ARGS) => {
+        const recovery = useTaskCreationRecovery(args);
+        return { recovery, discard: useRecoveryDiscard(recovery, prepare) };
+      },
+      { initialProps: RECOVERY_ARGS },
+    );
+    act(() => {
+      result.current.recovery.beginSubmission(discardPayload());
+    });
+    act(() => {
+      result.current.recovery.applyLookupMiss(result.current.recovery.receipt!);
+    });
+
+    act(() => {
+      result.current.discard.begin();
+    });
+    expect(prepare).not.toHaveBeenCalled();
+    act(() => {
+      result.current.discard.cancel();
+    });
+    expect(prepare).not.toHaveBeenCalled();
+
+    act(() => {
+      result.current.discard.begin();
+    });
+    act(() => {
+      result.current.discard.discard();
+    });
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(result.current.recovery.receipt).toBeNull();
+    window.sessionStorage.clear();
+  });
+});
+
+describe("task edit MCP save transaction", () => {
+  it.each([false, true])(
+    "retains a failed draft and waits for retry before success (start=%s)",
+    async (start) => {
+      const first = deferredMCPWrite();
+      const retry = deferredMCPWrite();
+      const save = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(retry.promise);
+      const dependencies = vi.fn(async () => undefined);
+      const deps = mcpEditDeps({
+        saveTaskMCPSelections: save,
+        editDependencies: { isDirty: true, ready: true, save: dependencies },
+      });
+      const { result, rerender } = renderHook((props) => useTaskSubmitHandlers(props), {
+        initialProps: deps,
+      });
+      let pending!: Promise<void>;
+      act(() => {
+        pending = submitEdit(result.current, start);
+      });
+      await waitFor(() => expect(save).toHaveBeenCalledWith(["mcp-first"]));
+      expect(updateTaskMock).toHaveBeenCalledOnce();
+      expect(dependencies).not.toHaveBeenCalled();
+      expect(launchSessionMock).not.toHaveBeenCalled();
+      expect(deps.onOpenChange).not.toHaveBeenCalled();
+      await act(async () => {
+        first.reject(new Error("MCP selection rejected"));
+        await pending;
+      });
+      expect(toastMock).toHaveBeenCalledWith(
+        expect.objectContaining({ description: "MCP selection rejected", variant: "error" }),
+      );
+      expect(deps.onSuccess).not.toHaveBeenCalled();
+      expect(deps.onOpenChange).not.toHaveBeenCalled();
+      expect(deps.clearDraft).not.toHaveBeenCalled();
+      expect(deps.setMcpServerIds).not.toHaveBeenCalled();
+      expect(deps.setIsCreatingTask).toHaveBeenLastCalledWith(false);
+      rerender({ ...deps, taskName: "Latest draft", mcpServerIds: ["mcp-latest"] });
+      act(() => {
+        pending = submitEdit(result.current, start);
+      });
+      await waitFor(() => expect(save).toHaveBeenLastCalledWith(["mcp-latest"]));
+      expect(updateTaskMock).toHaveBeenLastCalledWith(
+        TASK_ID,
+        expect.objectContaining({ title: "Latest draft" }),
+      );
+      expect(dependencies).not.toHaveBeenCalled();
+      expect(launchSessionMock).not.toHaveBeenCalled();
+      expect(deps.onSuccess).not.toHaveBeenCalled();
+      await act(async () => {
+        retry.resolve();
+        await pending;
+      });
+      expect(dependencies).toHaveBeenCalledOnce();
+      expect(launchSessionMock).toHaveBeenCalledTimes(start ? 1 : 0);
+      expect(deps.onSuccess).toHaveBeenCalledOnce();
+      expect(deps.onOpenChange).toHaveBeenCalledWith(false);
+    },
+  );
+
+  it.each([
+    { dirty: true, started: false, writes: 1 },
+    { dirty: false, started: false, writes: 0 },
+    { dirty: true, started: true, writes: 0 },
+  ])(
+    "persists an explicit empty selection only for dirty unstarted edits: %j",
+    async ({ dirty, started, writes }) => {
+      const save = vi.fn(async () => undefined);
+      const deps = mcpEditDeps({
+        mcpServerIds: [],
+        mcpServerIdsDirty: dirty,
+        saveTaskMCPSelections: save,
+      });
+      if (started) deps.editingTask = { ...deps.editingTask!, state: "IN_PROGRESS" };
+      const { result } = renderHook(() => useTaskSubmitHandlers(deps));
+      await act(async () => {
+        await result.current.handleUpdateWithoutAgent();
+      });
+      expect(save).toHaveBeenCalledTimes(writes);
+      if (writes) expect(save).toHaveBeenCalledWith([]);
+      expect(deps.onSuccess).toHaveBeenCalledOnce();
+      expect(deps.onOpenChange).toHaveBeenCalledWith(false);
+    },
+  );
 });
 
 // eslint-disable-next-line max-lines-per-function -- grouped edit regressions share one fixture.
@@ -370,10 +591,38 @@ describe("useTaskSubmitHandlers — started task edits", () => {
     });
 
     expect(updateTaskMock).toHaveBeenCalledWith(TASK_ID, {
-      description: ORIGINAL_PROMPT,
       repositories: [],
     });
     expect(buildRepositoriesPayloadMock).toHaveBeenCalled();
+  });
+
+  it("blocks every edit submit entry point before canonical hydration completes", async () => {
+    const onOpenChange = vi.fn();
+    const deps = makeDeps({
+      isEditMode: true,
+      taskName: RENAMED_TITLE,
+      editingTask: {
+        id: TASK_ID,
+        title: ORIGINAL_TITLE,
+        description: ORIGINAL_PROMPT,
+        workflowStepId: "step-1",
+        state: TODO_STATE,
+      },
+      descriptionInputRef: makeRef(UPDATED_PROMPT),
+      editCanonicalReady: false,
+      onOpenChange,
+    });
+    const { result } = renderHook(() => useTaskSubmitHandlers(deps));
+
+    await act(async () => {
+      await result.current.handleUpdateWithoutAgent();
+      await result.current.handleSubmit({ preventDefault: vi.fn() } as never);
+      await result.current.handleCreateWithPlanMode();
+    });
+
+    expect(updateTaskMock).not.toHaveBeenCalled();
+    expect(launchSessionMock).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it("uses the update-only path when the started edit form is submitted", async () => {
@@ -728,6 +977,11 @@ describe("useTaskSubmitHandlers — repository selection edit failures", () => {
       description: "The selected repository could not be verified.",
     },
     {
+      code: "repository_selection_insecure_http",
+      description:
+        "This plugin repository requires HTTPS. Enable insecure HTTP for the plugin in Settings > Plugins to allow it.",
+    },
+    {
       code: "repository_selection_not_found",
       description: "The selected repository was not found.",
     },
@@ -971,20 +1225,44 @@ describe("useTaskSubmitHandlers — handleCreateSubmit (CLI-mode parity)", () =>
     expect(payloadArg.trimmedDescription).toBe("refactor module");
   });
 
-  it("passes the selected initial workspace layout to the create payload builder", async () => {
+  it.each([false, true])(
+    "preserves MCP choices and workspace layout when creating (start=%s)",
+    async (start) => {
+      const deps = makeDeps({
+        initialWorkspaceLayout: "task_root",
+        mcpServerIds: ["mcp-selected"],
+        mcpServerIdsDirty: true,
+        descriptionInputRef: makeRef("use the parent workspace"),
+      });
+      const { result } = renderHook(() => useTaskSubmitHandlers(deps));
+
+      await act(async () => {
+        if (start) await result.current.handleSubmit({ preventDefault: () => {} } as never);
+        else await result.current.handleCreateWithoutAgent();
+      });
+
+      expect(buildCreateTaskPayloadMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          initialWorkspaceLayout: "task_root",
+          mcpServerIds: ["mcp-selected"],
+          withAgent: start,
+        }),
+      );
+    },
+  );
+
+  it("clears MCP choices and workspace layout when cancelling the draft", () => {
     const deps = makeDeps({
       initialWorkspaceLayout: "task_root",
-      descriptionInputRef: makeRef("use the parent workspace"),
+      mcpServerIds: ["mcp-selected"],
+      mcpServerIdsDirty: true,
     });
     const { result } = renderHook(() => useTaskSubmitHandlers(deps));
-
-    await act(async () => {
-      await result.current.handleSubmit({ preventDefault: () => {} } as never);
-    });
-
-    expect(buildCreateTaskPayloadMock).toHaveBeenCalledWith(
-      expect.objectContaining({ initialWorkspaceLayout: "task_root" }),
-    );
+    act(() => result.current.handleCancel());
+    expect(deps.setInitialWorkspaceLayout).toHaveBeenCalledWith("repository");
+    expect(deps.setMcpServerIds).toHaveBeenCalledWith([]);
+    expect(deps.setMcpServerIdsDirty).toHaveBeenCalledWith(false);
+    expect(deps.onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it("replaces the queued last-used overlay with the final create payload", async () => {

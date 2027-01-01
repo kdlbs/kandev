@@ -84,7 +84,14 @@ export function catalogUnitsFromCases(
   cases: CatalogCase[],
 ): CatalogUnit[] {
   const allowedProjects = new Set(
-    cohort === "containers" ? ["containers"] : ["chromium", "mobile-chrome"],
+    cohort === "containers"
+      ? ["containers"]
+      : [
+          "chromium",
+          "mobile-chrome",
+          "first-profile-capability",
+          "mobile-first-profile-capability",
+        ],
   );
   const counts = new Map<string, { project: string; file: string; testCount: number }>();
   for (const { project, file } of cases) {
@@ -410,23 +417,112 @@ function writePlans(outputDir: string, plans: ShardManifest[]): void {
   }
 }
 
+export function selectedShardCount(
+  units: CatalogUnit[],
+  cohort: Cohort,
+  profile?: TimingProfile,
+): number {
+  if (!units.length) return 0;
+  const planned = units.map((unit) => estimateUnit(unit, cohort, profile, CHANGED_FILE_MULTIPLIER));
+  const cap = cohort === "normal" ? NORMAL_SHARD_COUNT : CONTAINER_SHARD_COUNT;
+  return Math.min(
+    cap,
+    schedulingGroups(planned, cohort).length,
+    Math.max(1, Math.ceil(groupSeconds(planned) / 600)),
+  );
+}
+
+export function storageSelection<T extends { file: string; project: string }>(
+  all: T[],
+  smoke: string[],
+): T[] {
+  const selected = all.filter(
+    (unit) =>
+      smoke.includes(unit.file) ||
+      /^tests\/(system|settings|auth|coordinator)\//.test(unit.file) ||
+      unit.file.includes("storage"),
+  );
+  if (
+    all.some((u) => u.project === "containers") &&
+    !selected.some(
+      (u) => u.project === "containers" && u.file === "tests/docker/storage-maintenance.spec.ts",
+    )
+  )
+    throw new Error("Missing Docker storage coverage");
+  if (
+    all.some((u) => u.project !== "containers") &&
+    (!smoke.length ||
+      smoke.some((file) => !selected.some((unit) => unit.file === file)) ||
+      !["chromium", "mobile-chrome"].every((project) =>
+        selected.some(
+          (unit) =>
+            unit.project === project &&
+            unit.file.startsWith("tests/system/") &&
+            unit.file.includes("storage"),
+        ),
+      ))
+  ) {
+    throw new Error("Missing required storage or smoke tests");
+  }
+  return selected;
+}
+
+export function executionCatalog<T extends { file: string; project: string }>(all: T[]): T[] {
+  const selection = process.env.KANDEV_E2E_SELECTION;
+  if (!selection) return all;
+  const { smoke, merge, reason } = JSON.parse(selection);
+  if (!merge || merge !== process.env.GITHUB_SHA || reason !== "storage")
+    throw new Error("Invalid E2E selection");
+  return storageSelection(all, smoke);
+}
+
 function runCli(): void {
   const args = parseArguments(process.argv.slice(2));
   const webRoot = path.resolve(args["web-root"] ?? process.cwd());
   const outputDir = path.resolve(args["output-dir"] ?? path.join(webRoot, "e2e", "manifests"));
   const profile = args.profile ? readTimingProfile(path.resolve(args.profile)) : undefined;
   const generatedAt = args.generated ?? new Date().toISOString();
-  const normalCatalog = discoverTestCatalog(webRoot, "normal");
-  const containerCatalog = discoverTestCatalog(webRoot, "containers");
+  const all = discoverTestCatalog(webRoot, "normal");
+  const allContainers = discoverTestCatalog(webRoot, "containers");
+  const impact = JSON.parse(process.env.KANDEV_CI_IMPACT || '{"mode":"full"}');
+  let normalCatalog = all;
+  let containerCatalog = allContainers;
+  let shardCount = NORMAL_SHARD_COUNT;
+  let containerCount = CONTAINER_SHARD_COUNT;
+  if (impact.mode === "shadow" || impact.mode === "selected") {
+    const proposed = storageSelection(all, impact.smoke);
+    const docker = storageSelection(allContainers, impact.smoke);
+    const count = selectedShardCount(proposed, "normal", profile);
+    const dockerCount = selectedShardCount(docker, "containers", profile);
+    const proposal = {
+      impact,
+      count,
+      dockerCount,
+      files: [...new Set([...proposed, ...docker].map((u) => u.file))].sort(),
+    };
+    fs.mkdirSync(outputDir, { recursive: true });
+    fs.writeFileSync(path.join(outputDir, "proposal.json"), JSON.stringify(proposal));
+    if (impact.mode === "selected") {
+      normalCatalog = proposed;
+      containerCatalog = docker;
+      shardCount = count;
+      containerCount = dockerCount;
+    }
+  }
+  if (process.env.GITHUB_OUTPUT)
+    fs.appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `count=${shardCount}\ncontainers=${containerCount}\n`,
+    );
   const normal = createShardPlan(normalCatalog, {
     cohort: "normal",
-    shardCount: NORMAL_SHARD_COUNT,
+    shardCount,
     profile,
     generatedAt,
   });
   const containers = createShardPlan(containerCatalog, {
     cohort: "containers",
-    shardCount: CONTAINER_SHARD_COUNT,
+    shardCount: containerCount,
     profile,
     generatedAt,
   });

@@ -39,6 +39,7 @@ type MockState = {
 let mockState: MockState;
 
 vi.mock("@/components/state-provider", () => ({
+  useAppStoreApi: () => ({ getState: () => mockState }),
   useAppStore: (selector: (state: MockState) => unknown) => selector(mockState),
 }));
 vi.mock("@/hooks/use-foreground-refresh", () => ({ useForegroundRefresh: vi.fn() }));

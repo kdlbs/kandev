@@ -37,6 +37,7 @@ type taskDeletePreview struct {
 	allowUnverifiedWorkspaceChanges bool
 	workspaceCleanup                models.WorkspaceCleanupMode
 	ownerUserID                     string
+	credentialID                    string
 	rootIDs                         map[string]struct{}
 	rootDigests                     map[string]string
 	cascade                         bool
@@ -73,6 +74,18 @@ func (s *Service) WithTaskDeleteConfirmation(
 }
 
 func (s *Service) WithTaskDeleteConfirmationOptions(ctx context.Context, confirmationID, rootID string, cascade bool, options DeleteTaskOptions, deleteFn func() error) error {
+	return s.withTaskDeleteConfirmationOptions(ctx, confirmationID, rootID, cascade, options, "", nil, deleteFn)
+}
+
+func (s *Service) withTaskDeleteConfirmationOptions(
+	ctx context.Context,
+	confirmationID, rootID string,
+	cascade bool,
+	options DeleteTaskOptions,
+	credentialID string,
+	authorizeTarget TaskDeleteTargetAuthorizer,
+	deleteFn func() error,
+) error {
 	if err := options.validate(); err != nil {
 		return err
 	}
@@ -98,7 +111,7 @@ func (s *Service) WithTaskDeleteConfirmationOptions(ctx context.Context, confirm
 		s.taskDeletePreviewMu.Unlock()
 		return ErrTaskDeleteConfirmationExpired
 	}
-	if !preview.matches(userID, cascade, options) {
+	if !preview.matches(userID, credentialID, cascade, options) {
 		s.taskDeletePreviewMu.Unlock()
 		return ErrTaskDeleteConfirmationMismatch
 	}
@@ -110,7 +123,7 @@ func (s *Service) WithTaskDeleteConfirmationOptions(ctx context.Context, confirm
 		s.taskDeletePreviewMu.Unlock()
 		return ErrTaskDeleteConfirmationReplay
 	}
-	digest, err := s.taskDeletePreviewDigest(ctx, rootID, cascade)
+	digest, err := s.taskDeletePreviewDigest(ctx, rootID, cascade, authorizeTarget)
 	if err != nil {
 		s.taskDeletePreviewMu.Unlock()
 		return fmt.Errorf("validate task deletion preview: %w", err)
@@ -130,6 +143,17 @@ func (s *Service) issueTaskDeletePreview(ctx context.Context, roots []string, ca
 }
 
 func (s *Service) issueTaskDeletePreviewWithOptions(ctx context.Context, roots []string, cascade bool, options DeleteTaskOptions) (string, error) {
+	return s.issueTaskDeletePreviewWithCredential(ctx, roots, cascade, options, "", nil)
+}
+
+func (s *Service) issueTaskDeletePreviewWithCredential(
+	ctx context.Context,
+	roots []string,
+	cascade bool,
+	options DeleteTaskOptions,
+	credentialID string,
+	authorizeTarget TaskDeleteTargetAuthorizer,
+) (string, error) {
 	userID, ok := taskDeletePreviewUserID(ctx)
 	if !ok {
 		return "", ErrTaskDeleteConfirmationIdentity
@@ -137,7 +161,7 @@ func (s *Service) issueTaskDeletePreviewWithOptions(ctx context.Context, roots [
 	rootIDs := make(map[string]struct{}, len(roots))
 	rootDigests := make(map[string]string, len(roots))
 	for _, rootID := range roots {
-		digest, err := s.taskDeletePreviewDigest(ctx, rootID, cascade)
+		digest, err := s.taskDeletePreviewDigest(ctx, rootID, cascade, authorizeTarget)
 		if err != nil {
 			return "", fmt.Errorf("create task deletion preview: %w", err)
 		}
@@ -148,7 +172,8 @@ func (s *Service) issueTaskDeletePreviewWithOptions(ctx context.Context, roots [
 	preview := taskDeletePreview{
 		workspaceCleanup:                options.WorkspaceCleanup.Normalized(),
 		allowUnverifiedWorkspaceChanges: options.AllowUnverifiedWorkspaceChanges,
-		ownerUserID:                     userID, rootIDs: rootIDs, rootDigests: rootDigests,
+		ownerUserID:                     userID, credentialID: credentialID,
+		rootIDs: rootIDs, rootDigests: rootDigests,
 		cascade: cascade, discardWorktreeChanges: options.DiscardWorktreeChanges,
 		expiresAt: time.Now().UTC().Add(taskDeleteConfirmationTTL), consumedRoots: make(map[string]struct{}),
 	}
@@ -162,23 +187,16 @@ func (s *Service) issueTaskDeletePreviewWithOptions(ctx context.Context, roots [
 	return confirmationID, nil
 }
 
-func (s *Service) taskDeletePreviewDigest(ctx context.Context, rootID string, cascade bool) (string, error) {
-	ids, err := s.resolveTaskDeletePreflightTargets(ctx, []string{rootID}, cascade)
+func (s *Service) taskDeletePreviewDigest(
+	ctx context.Context,
+	rootID string,
+	cascade bool,
+	authorizeTarget TaskDeleteTargetAuthorizer,
+) (string, error) {
+	ids, err := s.taskDeletePreviewTargetIDs(ctx, []string{rootID}, cascade)
 	if err != nil {
 		return "", err
 	}
-	if !cascade {
-		children, err := s.tasks.ListChildrenIncludingArchived(ctx, rootID)
-		if err != nil {
-			return "", fmt.Errorf("list affected direct children: %w", err)
-		}
-		for _, child := range children {
-			if child != nil && child.ID != "" {
-				ids = append(ids, child.ID)
-			}
-		}
-	}
-	ids = normalizeTaskDeletePreflightIDs(ids)
 	sort.Strings(ids)
 	rows := make([]taskDeletePreviewRow, 0, len(ids))
 	for _, id := range ids {
@@ -188,6 +206,11 @@ func (s *Service) taskDeletePreviewDigest(ctx context.Context, rootID string, ca
 		}
 		if task == nil || task.ID != id {
 			return "", ErrTaskDeleteConfirmationStale
+		}
+		if authorizeTarget != nil {
+			if err := authorizeTarget(ctx, task.ID); err != nil {
+				return "", err
+			}
 		}
 		archivedAt := ""
 		if task.ArchivedAt != nil {
@@ -213,6 +236,27 @@ func (s *Service) taskDeletePreviewDigest(ctx context.Context, rootID string, ca
 	return hex.EncodeToString(digest[:]), nil
 }
 
+func (s *Service) taskDeletePreviewTargetIDs(ctx context.Context, roots []string, cascade bool) ([]string, error) {
+	ids, err := s.resolveTaskDeletePreflightTargets(ctx, roots, cascade)
+	if err != nil {
+		return nil, err
+	}
+	if !cascade {
+		for _, rootID := range roots {
+			children, childErr := s.tasks.ListChildrenIncludingArchived(ctx, rootID)
+			if childErr != nil {
+				return nil, fmt.Errorf("list affected direct children: %w", childErr)
+			}
+			for _, child := range children {
+				if child != nil && child.ID != "" {
+					ids = append(ids, child.ID)
+				}
+			}
+		}
+	}
+	return normalizeTaskDeletePreflightIDs(ids), nil
+}
+
 func (s *Service) pruneTaskDeletePreviewsLocked(now time.Time) {
 	for id, preview := range s.taskDeletePreviews {
 		if !now.Before(preview.expiresAt) {
@@ -228,6 +272,6 @@ func deletePreviewMode(modes []models.WorkspaceCleanupMode) models.WorkspaceClea
 	return modes[0].Normalized()
 }
 
-func (p *taskDeletePreview) matches(userID string, cascade bool, options DeleteTaskOptions) bool {
-	return p.allowUnverifiedWorkspaceChanges == options.AllowUnverifiedWorkspaceChanges && p.workspaceCleanup.Normalized() == options.WorkspaceCleanup.Normalized() && p.ownerUserID == userID && p.cascade == cascade && p.discardWorktreeChanges == options.DiscardWorktreeChanges
+func (p *taskDeletePreview) matches(userID, credentialID string, cascade bool, options DeleteTaskOptions) bool {
+	return p.allowUnverifiedWorkspaceChanges == options.AllowUnverifiedWorkspaceChanges && p.workspaceCleanup.Normalized() == options.WorkspaceCleanup.Normalized() && p.ownerUserID == userID && p.credentialID == credentialID && p.cascade == cascade && p.discardWorktreeChanges == options.DiscardWorktreeChanges
 }

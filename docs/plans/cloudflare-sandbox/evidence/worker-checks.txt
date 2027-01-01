@@ -1,0 +1,31 @@
+53f694d244a57b069a86b5700a4cfe16d920f2f5
+
+> test
+> node --test test/*.test.ts
+
+✔ authenticate before allocation and fence retries and late starts (12.218553ms)
+✔ absence is final even when the provision request arrives late (0.609586ms)
+✔ only complete verified artifacts can start once (26.153416ms)
+✔ a canceled waiter cannot cancel an admitted operation (0.987278ms)
+✔ upload a full batch without building an array of characters (44.610444ms)
+✔ bind a lease to the exact port, generation and handle (36.948335ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 210.891532
+
+> typecheck
+> tsc --noEmit
+
+
+> build
+> esbuild src/index.ts --bundle --platform=neutral --external:cloudflare:* --format=esm --outfile=dist/index.js
+
+
+  dist/index.js  10.7kb
+
+⚡ Done in 7ms

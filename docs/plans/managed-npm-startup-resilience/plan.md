@@ -14,6 +14,9 @@ legacy_specs: []
 
 ## Overview
 
+The later [managed npm review-fix package](../managed-npm-review-fixes/plan.md) aligns launcher recognition with profile CLI arguments.
+It preserves this package's retry budget, historical completion, and verification results.
+
 Recover temporary managed npm setup failures automatically within the original launch operation.
 This is the primary package for [issue 4152](https://github.com/kdlbs/kandev/issues/4152), following the user's explicit priority change.
 The earlier [failed-session inspection package](../superseded-failed-session-recovery/plan.md) is deferred secondary work.
@@ -79,7 +82,8 @@ and [decision](../../decisions/2026-10-02-bounded-managed-npm-startup-retry.md) 
 5. Existing generation fences suppress obsolete exits. Final failure passes through the existing recovery pipeline once.
 
 Existing peers without new evidence retain strict ETARGET handling, but no heuristic early-exit fallback.
-Match both offline- and online-preferred trusted command shapes for the new classification; do not reject a valid managed command solely because it already prefers online.
+A cache-preferred task launch can also retry a stable exact dependency ETARGET when complete npm evidence matches the failed process generation. Prerelease versions and version ranges do not qualify.
+Classify both offline- and online-preferred trusted command shapes. Only an offline-preferred command can admit the automatic online dependency retry.
 Never derive a command, package, path, or registry from stderr.
 
 | Provider/transport/executor | Behavior | Verification |

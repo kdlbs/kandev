@@ -1,6 +1,11 @@
 package streams
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+
+	"github.com/kandev/kandev/internal/common/modelcatalog"
+)
 
 // AgentEvent type constants define the types of events streamed from the agent.
 const (
@@ -82,6 +87,10 @@ const (
 	// EventTypeSessionInfo indicates ACP session metadata such as title changed.
 	EventTypeSessionInfo = "session_info"
 
+	// EventTypePromptSuggestion carries the agent's native prediction of the
+	// user's next prompt, emitted after a turn completes. Text holds it.
+	EventTypePromptSuggestion = "prompt_suggestion"
+
 	// EventTypeResponseAttemptReset indicates that the provider abandoned its
 	// current response attempt and will continue the active prompt with a new one.
 	EventTypeResponseAttemptReset = "response_attempt_reset"
@@ -97,6 +106,15 @@ const (
 	// protocol frames, tool payloads, credentials, and full endpoints.
 	EventTypeMCPAttachment = "mcp_attachment"
 
+	// EventTypeMCPStartupWarning carries a Codex ACP MCP startup failure as
+	// session metadata rather than a work-turn tool call.
+	EventTypeMCPStartupWarning = "mcp_startup_warning"
+
+	// EventTypeCopilotManagedPluginsWarning carries the non-blocking Copilot
+	// managed-plugin refresh warning as session metadata rather than assistant
+	// text. It never creates a turn or unread activity.
+	EventTypeCopilotManagedPluginsWarning = "copilot_managed_plugins_warning"
+
 	// EventTypeTurnStarted marks the single turn boundary this feature relies
 	// on: agentctl's own session/prompt dispatch, emitted on both a human
 	// prompt and a synthetic ScheduleWakeup self-resume. It carries only the
@@ -110,12 +128,101 @@ const (
 	// contain multiple model responses.
 	EventTypeUsageObservation = "usage_observation"
 
+	// EventTypeContextCompactionObservation carries provider-attributed native
+	// compaction evidence. The authoritative count is committed only by durable
+	// canonical projection.
+	EventTypeContextCompactionObservation = "context_compaction_observation"
+
 	// EventTypeBackgroundWorkUpdated carries an update for an agent background workload.
 	EventTypeBackgroundWorkUpdated = "background_work_updated"
 
 	// EventTypeBackgroundWorkOutput carries a chunk of stdout/stderr from an active background workload.
 	EventTypeBackgroundWorkOutput = "background_work_output"
+
+	// EventTypeScheduledTurnUncertain reports that an owned automatic run lost
+	// ordered evidence and its remaining activity is uncertain.
+	EventTypeScheduledTurnUncertain = "scheduled_turn_uncertain"
 )
+
+const (
+	AgentEventDataSynthetic                    = "synthetic"
+	AgentEventDataSyntheticReason              = "synthetic_reason"
+	SyntheticReasonAsyncTurnIdle               = "async_turn_idle"
+	SyntheticReasonScheduleWakeup              = "schedule_wakeup"
+	SyntheticReasonOpencodeScheduledTurn       = "opencode_scheduled_turn"
+	AgentEventDataMaintenanceOnly              = "maintenance_only"
+	AgentEventDataScheduledTurn                = "scheduled_turn"
+	AgentEventDataScheduledTurnUncertain       = "scheduled_turn_uncertain"
+	AgentEventDataScheduledTurnReason          = "scheduled_turn_reason"
+	AgentEventDataScheduledTurnUncertainReason = "uncertain_reason"
+	AgentEventDataCopilotInterruptionNotice    = "copilot_interruption_notice"
+	CopilotInterruptionClarification           = "clarification"
+	CopilotInterruptionTool                    = "tool"
+	EventTypeCopilotInterruptionNotice         = "copilot_interruption_notice"
+
+	// AgentEventDataCopilotManagedPluginsWarning carries the verified warning
+	// kind. AgentEventDataCopilotManagedPluginsWarningFirst marks the delivery
+	// whose durable projection committed the session timestamp.
+	AgentEventDataCopilotManagedPluginsWarning        = "copilot_managed_plugins_warning"
+	AgentEventDataCopilotManagedPluginsWarningFirst   = "copilot_managed_plugins_warning_first"
+	AgentEventDataCopilotManagedPluginsWarningFirstAt = "copilot_managed_plugins_warning_first_at"
+	CopilotManagedPluginsWarningType                  = "managed_plugins"
+)
+
+// IsSyntheticAsyncTurnIdle reports whether event data marks a native idle
+// terminal emitted when an asynchronous output turn ended.
+func IsSyntheticAsyncTurnIdle(data any) bool {
+	values, ok := data.(map[string]any)
+	if !ok {
+		return false
+	}
+	synthetic, _ := values[AgentEventDataSynthetic].(bool)
+	reason, _ := values[AgentEventDataSyntheticReason].(string)
+	return synthetic && reason == SyntheticReasonAsyncTurnIdle
+}
+
+// IsMaintenanceOnlyCompletion reports whether event data marks a synthetic
+// completion for a turn that contained only provider maintenance.
+func IsMaintenanceOnlyCompletion(data any) bool {
+	values, ok := data.(map[string]any)
+	if !ok {
+		return false
+	}
+	maintenance, _ := values[AgentEventDataMaintenanceOnly].(bool)
+	return maintenance
+}
+
+// IsOpencodeScheduledTurnData reports whether event data belongs to an
+// attributed OpenCode scheduled-run observation rather than a dispatched
+// foreground prompt or ordinary client run.
+func IsOpencodeScheduledTurnData(data any) bool {
+	values, ok := data.(map[string]any)
+	if !ok {
+		return false
+	}
+	if scheduled, _ := values[AgentEventDataScheduledTurn].(bool); scheduled {
+		return true
+	}
+	reason, _ := values[AgentEventDataSyntheticReason].(string)
+	return reason == SyntheticReasonOpencodeScheduledTurn
+}
+
+// CopilotInterruptionNoticeType returns the supported classification carried by
+// an assistant event, or an empty string when the marker is absent or invalid.
+func CopilotInterruptionNoticeType(raw any) string {
+	data, ok := raw.(map[string]any)
+	if !ok {
+		return ""
+	}
+	switch data[AgentEventDataCopilotInterruptionNotice] {
+	case CopilotInterruptionClarification:
+		return CopilotInterruptionClarification
+	case CopilotInterruptionTool:
+		return CopilotInterruptionTool
+	default:
+		return ""
+	}
+}
 
 // PromptFailureDisposition identifies a host-validated outcome for a failed
 // prompt. Unknown values are invalid and must retain conservative terminal
@@ -138,10 +245,42 @@ func (d PromptFailureDisposition) Valid() bool {
 	}
 }
 
+// ReplyDisposition identifies a transport-normalized terminal reply outcome.
+// It is presentation evidence only: it tells task chat whether a successful
+// turn produced an ordinary reply, was explicitly blocked by a content filter,
+// or cannot supply either conclusion. Provider payloads never set it directly.
+type ReplyDisposition string
+
+const (
+	// ReplyDispositionCompleted marks an ordinary successful end of turn.
+	ReplyDispositionCompleted ReplyDisposition = "completed"
+	// ReplyDispositionContentFiltered marks explicit structured filter evidence
+	// from a verified provider extension.
+	ReplyDispositionContentFiltered ReplyDisposition = "content_filtered"
+	// ReplyDispositionExcluded marks a terminal that cannot establish an
+	// ordinary reply, such as cancellation, refusal, limits, failure, or an
+	// unknown status.
+	ReplyDispositionExcluded ReplyDisposition = "excluded"
+)
+
+// Valid reports whether the optional disposition is omitted or recognized.
+func (d ReplyDisposition) Valid() bool {
+	switch d {
+	case "", ReplyDispositionCompleted, ReplyDispositionContentFiltered, ReplyDispositionExcluded:
+		return true
+	default:
+		return false
+	}
+}
+
 // AgentEventDataPromptHandoff marks a generation-bearing foreground-idle event
 // whose provider and transport have attested that the next human prompt may
 // take ownership before the held session/prompt RPC returns.
 const AgentEventDataPromptHandoff = "prompt_handoff"
+
+// AgentEventDataConfigurationCommandResult carries a transient result for a
+// configuration command completed by this prompt generation.
+const AgentEventDataConfigurationCommandResult = "configuration_result"
 
 // Session status constants for EventTypeSessionStatus events.
 const (
@@ -159,6 +298,7 @@ const (
 type AgentEvent struct {
 	ContinuationSafety   *ContinuationSafetySnapshot   `json:"continuation_safety,omitempty"`
 	CapacityContinuation *CapacityContinuationSnapshot `json:"capacity_continuation,omitempty"`
+	SessionNotice        *SessionNotice                `json:"session_notice,omitempty"`
 
 	// Type identifies the event type. Use the EventType* constants for supported
 	// values.
@@ -201,6 +341,27 @@ type AgentEvent struct {
 	// when agentctl can establish that association.
 	DeliverySubmissionID string `json:"delivery_submission_id,omitempty"`
 
+	// DeliveryFence is a process-local synchronization callback carried on the
+	// adapter update queue. The forwarding consumer calls it with nil once all
+	// earlier events are committed, or with an error when it cannot certify
+	// that position (for example after a failed write). It is never serialized.
+	DeliveryFence func(certifyErr error) `json:"-"`
+
+	// DetachedAtCommit is stamped on a terminal event when the instance had no
+	// live backend stream at the moment agentctl committed it, and CommittedAt
+	// is the agentctl clock at that moment.
+	DetachedAtCommit bool       `json:"detached_at_commit,omitempty"`
+	CommittedAt      *time.Time `json:"committed_at,omitempty"`
+
+	// CancelCause is "offline_budget" when the offline budget cancelled the
+	// turn; CancelDecidedAt is the time of that expiry decision.
+	CancelCause     string     `json:"cancel_cause,omitempty"`
+	CancelDecidedAt *time.Time `json:"cancel_decided_at,omitempty"`
+	// DeliveryEventID is a stable producer identity for an observation that
+	// can be retried after a lost acknowledgement. The journal stores it
+	// beside the committed event so a retry cannot project twice.
+	DeliveryEventID string `json:"delivery_event_id,omitempty"`
+
 	// OperationID identifies an operation when the agent exposes an operation ID.
 	// It may be empty when no operation ID is available.
 	OperationID string `json:"operation_id,omitempty"`
@@ -215,6 +376,15 @@ type AgentEvent struct {
 	// It travels with the completion frame so consumers do not have to infer
 	// ownership from cross-subject event ordering.
 	TurnID string `json:"turn_id,omitempty"`
+
+	// ReplyDisposition is host-generated presentation evidence for a terminal
+	// prompt event. It is bound to the matching prompt generation by the
+	// transport that observed the provider's terminal status.
+	ReplyDisposition ReplyDisposition `json:"reply_disposition,omitempty"`
+
+	// ConfigurationCommandResult is set only for the live prompt completion
+	// that observed the result of this configuration command.
+	ConfigurationCommandResult *ConfigurationCommandResult `json:"configuration_result,omitempty"`
 
 	// ControlTurnID is the control-server-assigned turn identifier
 	// (AC-EXECUTORS-SURVIVAL-004.1), stamped onto a terminal event at the
@@ -238,6 +408,14 @@ type AgentEvent struct {
 	// RecoveredActivityAt is replay context, excluded from durable payload identity.
 	RecoveredActivityAt *time.Time `json:"-"`
 
+	// TrailingEvents carries adapter-internal follow-up events emitted by one
+	// provider frame. It is never serialized or persisted directly.
+	TrailingEvents []AgentEvent `json:"-"`
+
+	// CanonicalMessageBaseID is the stable identity before segment-boundary
+	// resolution. Retries always derive from this value, never a resolved ID.
+	CanonicalMessageBaseID string `json:"canonical_message_base_id,omitempty"`
+
 	// CanonicalMessageID is assigned by the backend inbox projector for output
 	// events. It is stable across reconnects and is not a transport cursor.
 	CanonicalMessageID string `json:"canonical_message_id,omitempty"`
@@ -246,9 +424,23 @@ type AgentEvent struct {
 	// cursor were committed before the event was published to consumers.
 	CanonicalProjection bool `json:"canonical_projection,omitempty"`
 
+	// CanonicalConversationReceipt is attached by the host after SQL commit.
+	// It is never accepted from agent transport or persisted in the journal.
+	CanonicalConversationReceipt json.RawMessage `json:"-"`
+
 	// CanonicalMessageAppend tells lifecycle/UI consumers whether the stable
 	// canonical message already existed when this event was projected.
 	CanonicalMessageAppend bool `json:"canonical_message_append,omitempty"`
+
+	// SettledToolUpdate marks a tool update positively attributed to a
+	// completed turn. Consumers may persist its output, but it must not wake an
+	// idle execution, refresh or complete a successor, or clean up active
+	// successor work. It is local lifecycle provenance and never serialized.
+	SettledToolUpdate bool `json:"-"`
+
+	// ToolOriginResolved records that lifecycle or adapter ownership checks
+	// already classified this event's turn origin. It is local provenance.
+	ToolOriginResolved bool `json:"-"`
 
 	// --- Message fields (for "message_chunk" type) ---
 
@@ -262,6 +454,9 @@ type AgentEvent struct {
 	// ProtocolMessageID identifies the source-protocol message this chunk belongs to.
 	// It is distinct from the Kandev message record ID used by downstream streaming.
 	ProtocolMessageID string `json:"protocol_message_id,omitempty"`
+
+	// ReplaceMessageContent applies this snapshot to the same protocol message.
+	ReplaceMessageContent bool `json:"replace_message_content,omitempty"`
 
 	// RetractedMessageIDs identifies Kandev transcript records owned by an
 	// abandoned response attempt. It is populated only on response-attempt resets.
@@ -292,6 +487,14 @@ type AgentEvent struct {
 
 	// ToolStatus indicates the current status: "started", "running", "completed", "error".
 	ToolStatus string `json:"tool_status,omitempty"`
+	// ToolStatusMissing retains ACP wire provenance. It crosses the agentctl
+	// stream so the backend lifecycle boundary can use the same evidence as the
+	// local turn finalizer when deciding whether an update starts a turn.
+	ToolStatusMissing bool `json:"tool_status_missing,omitempty"`
+
+	// ToolOutputBytes preserves legacy v1 receipt serialization, including explicit zero.
+	// New producers leave this read-compatibility field unset.
+	ToolOutputBytes *uint64 `json:"tool_output_bytes,omitempty"`
 
 	// NormalizedPayload contains the normalized tool data as a typed discriminated union.
 	// Provides typed access to tool parameters based on the Kind field.
@@ -327,6 +530,10 @@ type AgentEvent struct {
 	// Error contains error message when Type is "error".
 	Error string `json:"error,omitempty"`
 
+	// Storage carries host-owned storage evidence for this error. It is never
+	// populated from provider prose or tool output.
+	Storage *DeliveryStorageDiagnostic `json:"storage,omitempty"`
+
 	// ProviderError contains a validated, sanitized provider diagnostic for a
 	// terminal error. Raw stderr never crosses this boundary.
 	ProviderError *ProviderError `json:"provider_error,omitempty"`
@@ -338,6 +545,10 @@ type AgentEvent struct {
 	// MCPAttachmentAttempt starts a new backend-owned evidence timeline. It is
 	// present only on the first EventTypeMCPAttachment event for an attempt.
 	MCPAttachmentAttempt *MCPAttachmentAttempt `json:"mcp_attachment_attempt,omitempty"`
+
+	// ContextCompaction carries validated native compaction evidence when Type
+	// is EventTypeContextCompactionObservation.
+	ContextCompaction *ContextCompactionObservation `json:"context_compaction,omitempty"`
 
 	// --- Permission request fields (for "permission_request" type) ---
 	// RequestID is the Kandev-generated identity for this exact request
@@ -352,6 +563,11 @@ type AgentEvent struct {
 
 	// PermissionOptions contains the available permission choices.
 	PermissionOptions []PermissionOption `json:"permission_options,omitempty"`
+
+	// PermissionHumanInput marks a provider-native question that only a person
+	// can answer. It is set by the host classification, never by the provider
+	// wire payload, and automatic consumers must leave it pending.
+	PermissionHumanInput bool `json:"permission_human_input,omitempty"`
 
 	// RequestedModeID is set on a session_mode event only when Kandev asked for
 	// a mode the agent did not end up in, or could not confirm. It is what makes
@@ -407,6 +623,10 @@ type AgentEvent struct {
 	// ContextEfficiency is the percentage utilization (0-100).
 	ContextEfficiency float64 `json:"context_efficiency,omitempty"`
 
+	// ContextWindowPlugin marks a context reading observed by the OpenCode
+	// integration plugin rather than a native ACP usage report.
+	ContextWindowPlugin bool `json:"context_window_plugin,omitempty"`
+
 	// --- Available commands fields (for "available_commands" type) ---
 
 	// AvailableCommands contains the slash commands available from the agent.
@@ -461,6 +681,18 @@ type AgentEvent struct {
 	// turn. See docs/specs/platform/requirements/mid-turn-steering.md.
 	SupportsPromptQueueing bool `json:"supports_prompt_queueing"`
 
+	// SupportsPromptSuggestions indicates this session asked an agent with
+	// established native support for next-prompt suggestions. It is the
+	// effective enablement value: support alone is not enough. Only such
+	// sessions show suggestions.
+	SupportsPromptSuggestions bool `json:"supports_prompt_suggestions,omitempty"`
+
+	// NativePromptSuggestionsSupported reports provider support independently
+	// of user preference and session scope. A new ACP producer emits an explicit
+	// true or false; nil/absence means unknown from an older producer or another
+	// transport. Consumers must not treat it as effective enablement.
+	NativePromptSuggestionsSupported *bool `json:"native_prompt_suggestions_supported,omitempty"`
+
 	// AuthMethods lists authentication methods from ACP initialize.
 	AuthMethods []AuthMethodInfo `json:"auth_methods,omitempty"`
 
@@ -483,6 +715,10 @@ type AgentEvent struct {
 
 	// ConfigOptions lists session configuration options from ACP _meta.
 	ConfigOptions []ConfigOption `json:"config_options,omitempty"`
+
+	// VerifiedConfigOptionIDs identifies options reported for CurrentModelID
+	// when only part of the displayed catalog is verified.
+	VerifiedConfigOptionIDs []string `json:"verified_config_option_ids,omitempty"`
 
 	// ConfigBaselineCandidate carries an authoritative response snapshot for
 	// lifecycle settlement without replacing the event's newer live options.
@@ -527,6 +763,8 @@ type AgentEvent struct {
 type NativeUsageObservation struct {
 	SchemaVersion            int    `json:"schema_version"`
 	Source                   string `json:"source"`
+	ProviderAccountID        string `json:"provider_account_id,omitempty"`
+	ProviderEpoch            string `json:"provider_epoch,omitempty"`
 	ProviderThreadID         string `json:"provider_thread_id"`
 	ProviderTurnID           string `json:"provider_turn_id"`
 	ProviderResponseID       string `json:"provider_response_id,omitempty"`
@@ -656,12 +894,18 @@ type SessionModelInfo struct {
 // created or loaded session. It lets lifecycle callers apply a saved model
 // before the asynchronous session_models stream event is dispatched.
 type SessionModelState struct {
-	CurrentModelID string             `json:"current_model_id,omitempty"`
-	Models         []SessionModelInfo `json:"models,omitempty"`
-	ConfigOptions  []ConfigOption     `json:"config_options,omitempty"`
+	SessionID                 string             `json:"session_id,omitempty"`
+	CurrentModelID            string             `json:"current_model_id,omitempty"`
+	Models                    []SessionModelInfo `json:"models,omitempty"`
+	ConfigOptions             []ConfigOption     `json:"config_options,omitempty"`
+	SessionSettingsGeneration uint64             `json:"session_settings_generation,omitempty"`
+	// ConfigOptionsComplete means the report accounts for every option for CurrentModelID.
+	ConfigOptionsComplete   bool     `json:"config_options_complete,omitempty"`
+	VerifiedConfigOptionIDs []string `json:"verified_config_option_ids,omitempty"`
 	// ConfigOptionsSettled distinguishes a complete empty provider snapshot
 	// from the transient empty state sent before startup settles.
-	ConfigOptionsSettled bool `json:"config_options_settled,omitempty"`
+	ConfigOptionsSettled     bool `json:"config_options_settled,omitempty"`
+	ConfigOptionsDisplayOnly bool `json:"config_options_display_only,omitempty"`
 }
 
 // AuthMethodInfo represents an authentication method from ACP initialize.
@@ -716,6 +960,10 @@ type ConfigOption struct {
 
 	// Options lists the selectable values.
 	Options []ConfigOptionValue `json:"options,omitempty"`
+
+	// Catalog carries the provider's bounded group structure and verified
+	// composition bindings. Options stays the flat compatibility projection.
+	Catalog *modelcatalog.Catalog `json:"catalog,omitempty"`
 }
 
 // ConfigOptionValue represents a selectable value for a ConfigOption.
@@ -776,6 +1024,25 @@ type PromptUsage struct {
 	// PriceSuppressed marks a native measurement whose input categories do
 	// not map to the ledger's reviewed pricing components.
 	PriceSuppressed bool `json:"price_suppressed,omitempty"`
+
+	// ProviderReportedCostCumulativeSubcents carries an absolute cumulative
+	// provider cost reading for a verified counter. It is only authoritative
+	// when ProviderReportedCostCumulativePresent is true; zero is a valid
+	// reading. The accepted ledger derives spend by subtracting the durable
+	// high-water checkpoint, never the adapter-local baseline.
+	ProviderReportedCostCumulativeSubcents int64  `json:"provider_reported_cost_cumulative_subcents,omitempty"`
+	ProviderReportedCostCumulativePresent  bool   `json:"provider_reported_cost_cumulative_present,omitempty"`
+	CostCurrency                           string `json:"cost_currency,omitempty"`
+	CounterKey                             string `json:"counter_key,omitempty"`
+	CounterMode                            string `json:"counter_mode,omitempty"`
+	CounterEpoch                           string `json:"counter_epoch,omitempty"`
+	CounterStartMode                       string `json:"counter_start_mode,omitempty"`
+	CounterBaselinePresent                 bool   `json:"counter_baseline_present,omitempty"`
+	CounterBaselineSubcents                int64  `json:"counter_baseline_subcents,omitempty"`
+	CounterGapReason                       string `json:"counter_gap_reason,omitempty"`
+	UsageTransport                         string `json:"usage_transport,omitempty"`
+	UsageLifecycle                         string `json:"usage_lifecycle,omitempty"`
+	CorrelationID                          string `json:"correlation_id,omitempty"`
 }
 
 // ToolCallContentItem represents a content item produced by a tool call.

@@ -40,6 +40,21 @@ function AgentCardInner({ summary }: Props) {
         {subtitle}
       </p>
       {pill ? <TaskPill pill={pill} isLive={isLive} /> : null}
+      {summary.latest_run ? (
+        <Link
+          href={`/office/agents/${summary.agent_id}/runs/${summary.latest_run.run_id}`}
+          data-testid="agent-card-latest-run"
+          className="flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground"
+        >
+          <span>
+            {summary.latest_run.reason.toLowerCase().includes("heartbeat")
+              ? t("office:heartbeat")
+              : t("office:run")}
+          </span>
+          <span className="font-mono">{summary.latest_run.run_id_short}</span>
+          <span className="underline underline-offset-2">{t("office:viewRun")}</span>
+        </Link>
+      ) : null}
       {recent.length > 0 ? (
         <div className="mt-2 border-t pt-2 space-y-1.5 max-h-32 overflow-auto">
           {recent.slice(0, 5).map((s) => (
@@ -59,18 +74,31 @@ function AgentCardInner({ summary }: Props) {
  * every card (and React DevTools highlight outlines flash on the
  * right edge of the recent-session row).
  */
+function scalarSummaryEqual(a: AgentSummary, b: AgentSummary): boolean {
+  return (
+    a.agent_id === b.agent_id &&
+    a.agent_name === b.agent_name &&
+    a.agent_role === b.agent_role &&
+    a.status === b.status &&
+    a.last_run_status === b.last_run_status &&
+    a.pause_reason === b.pause_reason &&
+    a.consecutive_failures === b.consecutive_failures
+  );
+}
+
 function summariesEqualForRender(a: AgentSummary, b: AgentSummary): boolean {
   if (a === b) return true;
-  if (a.agent_id !== b.agent_id) return false;
-  if (a.agent_name !== b.agent_name) return false;
-  if (a.agent_role !== b.agent_role) return false;
-  if (a.status !== b.status) return false;
-  if (a.last_run_status !== b.last_run_status) return false;
-  if (a.pause_reason !== b.pause_reason) return false;
-  if (a.consecutive_failures !== b.consecutive_failures) return false;
+  if (!scalarSummaryEqual(a, b)) return false;
   if (!sessionEqual(a.live_session, b.live_session)) return false;
   if (!sessionEqual(a.last_session, b.last_session)) return false;
+  if (!latestRunEqual(a.latest_run, b.latest_run)) return false;
   return recentSessionsEqual(a.recent_sessions, b.recent_sessions);
+}
+
+function latestRunEqual(a?: AgentSummary["latest_run"], b?: AgentSummary["latest_run"]): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.run_id === b.run_id && a.status === b.status && a.finished_at === b.finished_at;
 }
 
 function sessionEqual(a?: SessionSummary | null, b?: SessionSummary | null): boolean {
@@ -241,7 +269,16 @@ function pickSubtitle(t: TFunction, summary: AgentSummary): string {
   if (summary.status === "live") return t("office:liveNow");
   if (summary.status === "never_run") return t("office:neverRun");
   const last = summary.last_session;
-  if (!last) return "-";
+  if (!last) {
+    if (summary.latest_run) {
+      const ts = summary.latest_run.finished_at ?? summary.latest_run.requested_at;
+      if (summary.last_run_status === "failed") {
+        return t("office:lastRunFailedAgo", { ago: timeAgo(ts) });
+      }
+      return t("office:finishedAgo", { ago: timeAgo(ts) });
+    }
+    return "-";
+  }
   const ts = last.completed_at ?? last.started_at;
   if (summary.last_run_status === "failed") {
     return t("office:lastRunFailedAgo", { ago: timeAgo(ts) });
@@ -255,6 +292,9 @@ function isAutoPaused(summary: AgentSummary): boolean {
 
 function pickActiveTask(summary: AgentSummary): ActivePill | null {
   const ref = summary.live_session ?? summary.last_session;
-  if (!ref) return null;
-  return { taskId: ref.task_id, identifier: ref.task_identifier, title: ref.task_title };
+  if (ref) return { taskId: ref.task_id, identifier: ref.task_identifier, title: ref.task_title };
+  if (summary.latest_run?.task_id) {
+    return { taskId: summary.latest_run.task_id, identifier: "", title: "" };
+  }
+  return null;
 }

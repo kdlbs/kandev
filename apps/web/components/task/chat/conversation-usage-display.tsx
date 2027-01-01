@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { IconChartBar, IconX } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -22,6 +22,8 @@ type ConversationUsageDisplayProps = {
   taskId?: string | null;
   sessionId: string | null;
   detailActive?: boolean;
+  /** Show subscription cost guidance for the Antigravity personal path. */
+  subscriptionBilling?: boolean;
 };
 
 function UsageValue({ label, value }: { label: string; value: number }) {
@@ -33,12 +35,17 @@ function UsageValue({ label, value }: { label: string; value: number }) {
   );
 }
 
+function UsageUnavailable() {
+  const { t } = useTranslation();
+  return (
+    <p className="text-sm text-muted-foreground">{t("task:conversationUsage.notAvailable")}</p>
+  );
+}
+
 function UsageResponseDetails({ response }: { response?: UsageResponse }) {
   const { t } = useTranslation();
   if (!response) {
-    return (
-      <p className="text-sm text-muted-foreground">{t("task:conversationUsage.notAvailable")}</p>
-    );
+    return <UsageUnavailable />;
   }
   return (
     <div className="space-y-1" data-testid="usage-last-response">
@@ -150,7 +157,7 @@ function UsageTurnSummary({ turn }: { turn: UsageTurn | null }) {
         <h3 className="text-xs font-semibold text-muted-foreground">
           {t("task:conversationUsage.thisTurn")}
         </h3>
-        <p className="text-sm text-muted-foreground">{t("task:conversationUsage.notAvailable")}</p>
+        <UsageUnavailable />
       </section>
     );
   }
@@ -277,7 +284,7 @@ function UsageSessionSummary({ usage }: { usage: ConversationUsage }) {
           )}
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">{t("task:conversationUsage.pending")}</p>
+        <UsageUnavailable />
       )}
     </section>
   );
@@ -325,24 +332,140 @@ function UsageDisclosureActions({
   );
 }
 
-function UsageDisclosure({ usage, close }: { usage: ConversationUsage; close: () => void }) {
+function SubscriptionCostDisclosure() {
+  const { t } = useTranslation();
+  return (
+    <section className="space-y-1 border-t pt-3" data-testid="usage-subscription-cost-disclosure">
+      <p className="text-xs text-muted-foreground">
+        {t("task:conversationUsage.subscriptionEstimateNotice")}
+      </p>
+      <p className="text-xs text-muted-foreground">
+        {t("task:conversationUsage.subscriptionNativeUsageNotice", { command: "/usage" })}
+      </p>
+    </section>
+  );
+}
+
+function UsageDisclosure({
+  usage,
+  close,
+  subscriptionBilling,
+}: {
+  usage: ConversationUsage;
+  close: () => void;
+  subscriptionBilling: boolean;
+}) {
   const detail = usageDetailForTurn(usage.latestTurn, usage.detail);
   const currentUsage = detail ? usage : { ...usage, detail: null };
   const turn = detail?.turn ?? usage.latestTurn;
   return (
     <div className="space-y-4" data-testid="conversation-usage-content">
       <UsageLoadStatus usage={currentUsage} />
-      {turn ? (
+      {(turn || usage.totals || (!usage.loading && !usage.error)) && (
         <>
           <UsageTurnSummary turn={turn} />
-          <UsageTurnDetails usage={currentUsage} turn={turn} />
+          {turn && <UsageTurnDetails usage={currentUsage} turn={turn} />}
+          <UsageSessionSummary usage={currentUsage} />
         </>
-      ) : (
-        <UsageTurnSummary turn={null} />
       )}
-      <UsageSessionSummary usage={currentUsage} />
+      {subscriptionBilling && <SubscriptionCostDisclosure />}
       <UsageDisclosureActions usage={currentUsage} turn={turn} close={close} />
     </div>
+  );
+}
+
+function UsageDesktopPopover({
+  open,
+  onOpenChange,
+  trigger,
+  usage,
+  subscriptionBilling,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trigger: ReactNode;
+  usage: ConversationUsage;
+  subscriptionBilling: boolean;
+}) {
+  const { t } = useTranslation();
+  const close = () => onOpenChange(false);
+  return (
+    <Tooltip open={open ? false : undefined}>
+      <Popover open={open} onOpenChange={onOpenChange}>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top">{t("task:conversationUsage.open")}</TooltipContent>
+        <PopoverContent
+          align="end"
+          side="top"
+          className="max-h-[min(75dvh,34rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto p-4"
+          data-testid="conversation-usage-popover"
+        >
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">{t("task:conversationUsage.title")}</h2>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              aria-label={t("common:close")}
+              onClick={close}
+            >
+              <IconX className="h-4 w-4" />
+            </Button>
+          </div>
+          <UsageDisclosure usage={usage} close={close} subscriptionBilling={subscriptionBilling} />
+        </PopoverContent>
+      </Popover>
+    </Tooltip>
+  );
+}
+
+export function hasConversationUsage(usage: ConversationUsage) {
+  return (usage.totals?.event_count ?? 0) > 0 || usage.loading || usage.error;
+}
+
+export function ConversationUsageDrawer({
+  open,
+  setOpen,
+  usage,
+  subscriptionBilling,
+  closeFocus,
+}: {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  usage: ConversationUsage;
+  subscriptionBilling: boolean;
+  closeFocus: (event: Event) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <MobilePickerSheet
+      open={open}
+      onOpenChange={setOpen}
+      title={t("task:conversationUsage.title")}
+      contentTestId="conversation-usage-drawer"
+      onCloseAutoFocus={closeFocus}
+      headerAction={
+        <DrawerClose asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 min-w-11"
+            aria-label={t("common:close")}
+          >
+            <IconX className="h-4 w-4" />
+          </Button>
+        </DrawerClose>
+      }
+    >
+      <UsageDisclosure
+        usage={usage}
+        close={() => setOpen(false)}
+        subscriptionBilling={subscriptionBilling}
+      />
+    </MobilePickerSheet>
   );
 }
 
@@ -350,6 +473,7 @@ export function ConversationUsageDisplay({
   taskId,
   sessionId,
   detailActive = true,
+  subscriptionBilling = false,
 }: ConversationUsageDisplayProps) {
   const { t } = useTranslation();
   const label = t("task:conversationUsage.open");
@@ -359,8 +483,7 @@ export function ConversationUsageDisplay({
   const touch = isMobile || touchDrawer;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const usage = useConversationUsage(taskId ?? null, sessionId, detailActive);
-  const hasUsage = (usage.totals?.event_count ?? 0) > 0;
-  if (!taskId || !sessionId || (!hasUsage && !usage.loading && !usage.error)) return null;
+  if (!taskId || !sessionId || !hasConversationUsage(usage)) return null;
 
   const openDisclosure = () => {
     setOpen(true);
@@ -392,60 +515,24 @@ export function ConversationUsageDisplay({
     return (
       <>
         {trigger}
-        <MobilePickerSheet
+        <ConversationUsageDrawer
           open={open}
-          onOpenChange={setOpen}
-          title={t("task:conversationUsage.title")}
-          contentTestId="conversation-usage-drawer"
-          onCloseAutoFocus={closeFocus}
-          headerAction={
-            <DrawerClose asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                className="h-11 min-w-11"
-                aria-label={t("common:close")}
-              >
-                <IconX className="h-4 w-4" />
-              </Button>
-            </DrawerClose>
-          }
-        >
-          <UsageDisclosure usage={usage} close={() => setOpen(false)} />
-        </MobilePickerSheet>
+          setOpen={setOpen}
+          usage={usage}
+          subscriptionBilling={subscriptionBilling}
+          closeFocus={closeFocus}
+        />
       </>
     );
   }
 
   return (
-    <Tooltip open={open ? false : undefined}>
-      <Popover open={open} onOpenChange={setOpen}>
-        <TooltipTrigger asChild>
-          <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="top">{label}</TooltipContent>
-        <PopoverContent
-          align="end"
-          side="top"
-          className="max-h-[min(75dvh,34rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto p-4"
-          data-testid="conversation-usage-popover"
-        >
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold">{t("task:conversationUsage.title")}</h2>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              aria-label={t("common:close")}
-              onClick={() => setOpen(false)}
-            >
-              <IconX className="h-4 w-4" />
-            </Button>
-          </div>
-          <UsageDisclosure usage={usage} close={() => setOpen(false)} />
-        </PopoverContent>
-      </Popover>
-    </Tooltip>
+    <UsageDesktopPopover
+      open={open}
+      onOpenChange={setOpen}
+      trigger={trigger}
+      usage={usage}
+      subscriptionBilling={subscriptionBilling}
+    />
   );
 }

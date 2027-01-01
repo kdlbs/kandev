@@ -57,7 +57,8 @@ func TestApplyProfile_DefaultsToProd(t *testing.T) {
 	}
 }
 
-func TestCanvasFeatureFlagIsDisabledInEveryProfile(t *testing.T) {
+// @covers AC-CANVASES-DEFAULT-AVAILABILITY-001.1
+func TestCanvasFeatureFlagIsEnabledInEveryProfile(t *testing.T) {
 	for _, profile := range []struct {
 		name     string
 		selector map[string]string
@@ -85,8 +86,8 @@ func TestCanvasFeatureFlagIsDisabledInEveryProfile(t *testing.T) {
 			if err != nil {
 				t.Fatalf("EnvironmentDefaults: %v", err)
 			}
-			if got := defaults["KANDEV_FEATURES_CANVASES"]; got != "false" {
-				t.Fatalf("KANDEV_FEATURES_CANVASES = %q in %s, want false", got, profile.name)
+			if got := defaults["KANDEV_FEATURES_CANVASES"]; got != "true" {
+				t.Fatalf("KANDEV_FEATURES_CANVASES = %q in %s, want true", got, profile.name)
 			}
 		})
 	}
@@ -127,7 +128,7 @@ func TestOfficeSessionIdentityIsAbsentFromEveryProfile(t *testing.T) {
 	}
 }
 
-func TestLSPBrowserContinuityIsEnabledInEveryProfile(t *testing.T) {
+func TestLSPBrowserContinuityIsAbsentFromEveryProfile(t *testing.T) {
 	for _, profile := range []struct {
 		name     string
 		selector map[string]string
@@ -155,8 +156,8 @@ func TestLSPBrowserContinuityIsEnabledInEveryProfile(t *testing.T) {
 			if err != nil {
 				t.Fatalf("EnvironmentDefaults: %v", err)
 			}
-			if got := defaults["KANDEV_FEATURES_LSP_BROWSER_CONTINUITY"]; got != "true" {
-				t.Fatalf("KANDEV_FEATURES_LSP_BROWSER_CONTINUITY = %q in %s, want true", got, profile.name)
+			if _, exists := defaults["KANDEV_FEATURES_LSP_BROWSER_CONTINUITY"]; exists {
+				t.Fatalf("retired KANDEV_FEATURES_LSP_BROWSER_CONTINUITY remains in %s profile", profile.name)
 			}
 		})
 	}
@@ -358,6 +359,34 @@ func TestFeatureFlagDefaults_LowercasesShortName(t *testing.T) {
 			"claude_background_prompt_handoff",
 			defaults,
 		)
+	}
+}
+
+func TestShippedProfilesOmitBackgroundWorkFlag(t *testing.T) {
+	clearProfileSelectors(t)
+	clearProfilesYAMLVars(t)
+
+	for _, selector := range []struct {
+		name  string
+		env   string
+		value string
+	}{
+		{"prod", "", ""},
+		{"dev", "KANDEV_DEBUG_DEV_MODE", "true"},
+		{"e2e", "KANDEV_E2E_MOCK", "true"},
+	} {
+		t.Run(selector.name, func(t *testing.T) {
+			if selector.env != "" {
+				t.Setenv(selector.env, selector.value)
+			}
+			defaults, err := EnvironmentDefaults()
+			if err != nil {
+				t.Fatalf("EnvironmentDefaults: %v", err)
+			}
+			if _, ok := defaults["KANDEV_FEATURES_AGENT_BACKGROUND_WORK"]; ok {
+				t.Fatal("retired background work flag in profile")
+			}
+		})
 	}
 }
 

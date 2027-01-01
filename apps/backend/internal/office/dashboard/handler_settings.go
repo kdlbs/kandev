@@ -158,6 +158,12 @@ func allPermissionMeta() []PermissionMeta {
 			Type:        "bool",
 		},
 		{
+			Key:         shared.PermCanUpdateTasks,
+			Label:       "Update tasks",
+			Description: "Control status changes, renaming and reparenting within this agent's task scope.",
+			Type:        "task_update",
+		},
+		{
 			Key:         shared.PermCanAssignTasks,
 			Label:       "Assign tasks",
 			Description: "Allow this agent to assign tasks to other agents",

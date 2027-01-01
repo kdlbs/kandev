@@ -130,7 +130,10 @@ func (s *Store) initSchema() error {
 	if err := s.addOAuthColumns(); err != nil {
 		return err
 	}
-	return s.migrateExecutorCreators()
+	if err := s.migrateExecutorCreators(); err != nil {
+		return err
+	}
+	return workspacescope.AddTeamManagedColumn(s.db, "jira_configs")
 }
 
 func (s *Store) addConfigHealthColumns() error {
@@ -398,7 +401,7 @@ func schemaSQLForDriver(schema, driver string) string {
 	return dialect.MustRenderSchema(driver, schema)
 }
 
-const selectConfigColumns = `workspace_id, site_url, email, auth_method, instance_type, default_project_key,
+const selectConfigColumns = `team_managed, workspace_id, site_url, email, auth_method, instance_type, default_project_key,
 		last_checked_at, last_ok, last_error, created_at, updated_at,
 		client_id, cloud_id, token_expires_at`
 
@@ -445,6 +448,10 @@ func (s *Store) UpsertConfig(ctx context.Context, cfg *JiraConfig) error {
 
 // UpsertConfigForWorkspace inserts or updates a workspace config row.
 func (s *Store) UpsertConfigForWorkspace(ctx context.Context, workspaceID string, cfg *JiraConfig) error {
+	return s.upsertConfigForWorkspace(ctx, s.db, workspaceID, cfg)
+}
+
+func (s *Store) upsertConfigForWorkspace(ctx context.Context, exec sqlx.ExtContext, workspaceID string, cfg *JiraConfig) error {
 	workspaceID, err := s.resolveWorkspaceID(workspaceID)
 	if err != nil {
 		return err
@@ -460,10 +467,10 @@ func (s *Store) UpsertConfigForWorkspace(ctx context.Context, workspaceID string
 	if cfg.InstanceType == "" {
 		cfg.InstanceType = InstanceTypeCloud
 	}
-	_, err = s.db.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO jira_configs (workspace_id, site_url, email, auth_method, instance_type, default_project_key,
+	_, err = exec.ExecContext(ctx, s.db.Rebind(`
+		INSERT INTO jira_configs (team_managed, workspace_id, site_url, email, auth_method, instance_type, default_project_key,
 			client_id, cloud_id, token_expires_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(workspace_id) DO UPDATE SET
 			site_url = excluded.site_url,
 			email = excluded.email,
@@ -474,7 +481,7 @@ func (s *Store) UpsertConfigForWorkspace(ctx context.Context, workspaceID string
 			cloud_id = excluded.cloud_id,
 			token_expires_at = excluded.token_expires_at,
 			updated_at = excluded.updated_at`),
-		workspaceID, cfg.SiteURL, cfg.Email, cfg.AuthMethod, cfg.InstanceType, cfg.DefaultProjectKey,
+		cfg.TeamManaged, workspaceID, cfg.SiteURL, cfg.Email, cfg.AuthMethod, cfg.InstanceType, cfg.DefaultProjectKey,
 		cfg.ClientID, cfg.CloudID, cfg.TokenExpiresAt, cfg.CreatedAt, cfg.UpdatedAt)
 	return err
 }
@@ -534,11 +541,29 @@ func (s *Store) UpdateAuthHealth(ctx context.Context, ok bool, errMsg string, ch
 // UpdateAuthHealthForWorkspace records the result of a credential probe for a
 // single workspace config row.
 func (s *Store) UpdateAuthHealthForWorkspace(ctx context.Context, workspaceID string, ok bool, errMsg string, checkedAt time.Time) error {
+	return s.updateAuthHealthForWorkspace(ctx, s.db, workspaceID, ok, errMsg, checkedAt)
+}
+
+// UpdateAuthHealthForWorkspaceSince drops probe results that started before a newer credential write.
+func (s *Store) UpdateAuthHealthForWorkspaceSince(ctx context.Context, workspaceID string, ok bool, errMsg string, startedAt, checkedAt time.Time) error {
 	workspaceID, err := s.resolveWorkspaceID(workspaceID)
 	if err != nil {
 		return err
 	}
 	_, err = s.db.ExecContext(ctx, s.db.Rebind(`
+		UPDATE jira_configs
+		SET last_checked_at = ?, last_ok = CASE WHEN ? THEN 1 ELSE 0 END, last_error = ?
+		WHERE workspace_id = ? AND (last_checked_at IS NULL OR last_checked_at <= ?)`),
+		checkedAt, ok, errMsg, workspaceID, startedAt)
+	return err
+}
+
+func (s *Store) updateAuthHealthForWorkspace(ctx context.Context, exec sqlx.ExtContext, workspaceID string, ok bool, errMsg string, checkedAt time.Time) error {
+	workspaceID, err := s.resolveWorkspaceID(workspaceID)
+	if err != nil {
+		return err
+	}
+	_, err = exec.ExecContext(ctx, s.db.Rebind(`
 		UPDATE jira_configs
 		SET last_checked_at = ?, last_ok = CASE WHEN ? THEN 1 ELSE 0 END, last_error = ?
 		WHERE workspace_id = ?`),
@@ -744,26 +769,6 @@ func (s *Store) DeleteIssueWatch(ctx context.Context, id string) error {
 	return tx.Commit()
 }
 
-// ReserveIssueWatchTask atomically claims a slot for a (watch, ticket) pair via
-// INSERT OR IGNORE. Returns true when this caller won the race and should
-// proceed to create the task. False either means another handler already
-// reserved the same ticket or the row already exists from a prior run.
-func (s *Store) ReserveIssueWatchTask(ctx context.Context, watchID, issueKey, issueURL string) (bool, error) {
-	res, err := s.db.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO jira_issue_watch_tasks (id, issue_watch_id, issue_key, issue_url, task_id, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT(issue_watch_id, issue_key) DO NOTHING`),
-		uuid.New().String(), watchID, issueKey, issueURL, "", time.Now().UTC())
-	if err != nil {
-		return false, err
-	}
-	rows, err := res.RowsAffected()
-	if err != nil {
-		return false, err
-	}
-	return rows == 1, nil
-}
-
 // AssignIssueWatchTaskID stamps the created task ID onto a previously-reserved
 // dedup row. Returns an error if no reservation matches — callers should treat
 // that as a programming bug since they only call this after a successful
@@ -793,24 +798,6 @@ func (s *Store) ReleaseIssueWatchTask(ctx context.Context, watchID, issueKey str
 		`DELETE FROM jira_issue_watch_tasks WHERE issue_watch_id = ? AND issue_key = ?`),
 		watchID, issueKey)
 	return err
-}
-
-// ListSeenIssueKeys returns the set of ticket keys already reserved against a
-// watch. Returning a set in one query is cheaper than per-ticket existence
-// checks — a single JQL search can return up to 50 tickets per tick, so the
-// per-call savings scale with the workspace's watch count.
-func (s *Store) ListSeenIssueKeys(ctx context.Context, watchID string) (map[string]struct{}, error) {
-	var keys []string
-	err := s.ro.SelectContext(ctx, &keys, s.ro.Rebind(
-		`SELECT issue_key FROM jira_issue_watch_tasks WHERE issue_watch_id = ?`), watchID)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]struct{}, len(keys))
-	for _, k := range keys {
-		out[k] = struct{}{}
-	}
-	return out, nil
 }
 
 // ListIssueWatchTaskIDs returns every task_id recorded against a watch,

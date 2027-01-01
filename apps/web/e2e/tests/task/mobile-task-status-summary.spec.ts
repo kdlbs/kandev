@@ -101,7 +101,7 @@ test.describe("Mobile task status summary", () => {
     await expect(targetRow.getByTestId("task-agent-error-icon")).toBeVisible({ timeout: 15_000 });
 
     const prIcon = targetRow.getByTestId(`pr-task-icon-${targetTask.task_id}`);
-    await expect(prIcon).toHaveAttribute("data-pr-state", "Open", { timeout: 15_000 });
+    await expect(prIcon).toHaveAttribute("data-pr-state", "open", { timeout: 15_000 });
     await expect(prIcon).toHaveClass(/text-yellow-500/);
     await prCapture.screenshot("mobile-task-switcher-pending-ci", {
       caption: "Mobile task switcher keeps pending CI yellow after reload",

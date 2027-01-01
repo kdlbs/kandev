@@ -61,10 +61,9 @@ running agents unattended.
   dependencies have resolved but which is not WIP-admitted (`wip_admitted =
   false`) stays queued and launches when the WIP queue promotes it. Dependency
   resolution grants **eligibility**, never a bypass.
-- A dependency resolves only on **successful** completion of the predecessor.
-  `FAILED`, `CANCELLED`, and archival do not resolve a dependency. The
-  dependent task stays blocked and its blocked reason changes to name the
-  failed predecessor, so a chain never proceeds on a failed step.
+- A dependency resolves only on **successful** completion, including archived
+  `COMPLETED` predecessors. `FAILED`/`CANCELLED` stay failed; archival alone
+  does not resolve unfinished work.
 - A dependency-failed state SHALL raise a notification and SHALL require
   explicit human action to clear (retry the predecessor, remove the edge, or
   start the dependent manually). Kandev never auto-retries a failed
@@ -94,23 +93,26 @@ running agents unattended.
 
 ### Relationship to existing mechanisms
 
-This feature deliberately extends four shipped mechanisms rather than adding
-parallel ones. The reuse is part of the contract because the guarantees below
-(single launch, restart survival, WIP interaction) are inherited from them.
-
 | Existing mechanism | Role here |
 |---|---|
 | `task_blockers` table + BFS cycle detection (`office/dashboard.AddTaskBlocker`) | The dependency edge store and cycle validator, promoted from Office-only to a core task relationship. |
 | Deferred launch intent (`tasks.metadata.deferred_launch`, claimed atomically) | Storage and idempotent consumption of "start automatically when unblocked". |
-| Automated launch guards (`orchestrator.autoStartTaskForStep` and `orchestrator.launchStart`) | `autoStartTaskForStep` gates workflow, queue, watcher, and dependency-resolution starts before claims. `launchStart` gates `LaunchSession` auto-starts, including `session.ensure`, and downgrades blocked requests to workspace-only prepare. |
+| Automated launch guards | `autoStartTaskForStep` gates ordinary moves, watchers and resolution. `launchStart` downgrades blocked auto-starts, including `session.ensure`, to workspace preparation. |
 | WIP admission and queue promotion ([`tasks/wip-limit-pull-system`](wip-limit-pull-system.md)) | Decides whether an unblocked, auto-start-intent task launches now or on promotion. |
 
-Two existing behaviors are intentionally *not* changed:
+Feeder (`task.moved`) and same-step (`task.queue_promoted`) promotions check
+`dependencyBlocksAutoStart` before claiming. A real block keeps admission and
+a saved request for replay, or settles the entry without launching;
+a read error keeps both for retry. A prepared workspace primary awaits its
+first start and resumes via the saved request and prepared-primary reuse.
+Feeder replays claim the pinned identity atomically.
+
+Related behavior stays unchanged.
 
 - **Parent/child completion signalling** ([`tasks/subtask-completion-trigger`](../requirements/subtask-completion-trigger.md))
-  fires `on_children_completed` when all children reach any terminal state,
-  including `FAILED`. Dependency resolution uses a stricter definition
-  (success only). The two must not be unified.
+  fires `on_children_completed` only when all counted direct children are
+  `COMPLETED`; failures and cancellations keep the parent waiting. Dependency
+  resolution has separate membership and wake semantics.
 - **Office's blocker reaction** (`office/scheduler.cascadeBlockersResolved`)
   queues an Office run to the blocked task's *assignee* when a blocker's status
   becomes done. It stays as-is. For a task that qualifies for both reactions,
@@ -130,9 +132,9 @@ CHECK (task_id != blocker_task_id)
 
 - The row reads "`task_id` is blocked by `blocker_task_id`".
 - Edges are workspace-local: both tasks MUST belong to the same workspace.
-- No new column is added. Edge deletion on task delete/archive is enforced by
-  the owning repository, not by a SQLite `ON DELETE CASCADE`, because the table
-  predates the foreign key.
+- No new column is added. The owning repository removes edges on task deletion;
+  archiving preserves them. No SQLite `ON DELETE CASCADE` is used because the
+  table predates that foreign key.
 - The table currently ships from the Office repository's
   `createTaskExtensionTables`. Reading and writing it becomes a core task
   concern; the Office reader methods stay valid against the same rows.
@@ -164,7 +166,7 @@ dependency-completion cycle.
 
 A predecessor is **failed** when `state` is `FAILED` or `CANCELLED`.
 
-A predecessor is **pending** in every other case, including archived.
+Other states are **pending**. Archival preserves this outcome and the edge.
 
 ## API surface
 
@@ -378,7 +380,7 @@ dependencies. A user who removes the edge is taking manual control.
 | Edge would create a cycle | `409` with the cycle path; no row written. |
 | Edge is a self-edge or crosses workspaces | `400`; no row written. |
 | Predecessor enters `FAILED`/`CANCELLED` | Dependent stays blocked with `blocked_reason: "failed"`; `task.dependency_failed` published; notification raised; no launch. |
-| Predecessor is archived while a dependent is blocked | Treated as pending, not resolved. The dependent stays blocked and the reason names the archived predecessor. |
+| Predecessor is archived | Preserve its state-derived status and edge: completed resolves, failed/cancelled fail, and unfinished stays pending. |
 | Predecessor is deleted | Edge is removed. The dependent may become unblocked but its launch intent does not fire. |
 | Dependent has no deferred launch intent | It unblocks and waits for a user or for its step's normal `on_enter` behavior on a later move. |
 | Dependent is not WIP-admitted when its dependencies resolve | No launch. The existing WIP promotion path launches it once capacity opens; the intent survives. |
@@ -472,8 +474,9 @@ Failure paths:
   intent fires exactly once.
 - **GIVEN** B depends on A and A is `CANCELLED`, **WHEN** the dependency state
   is read, **THEN** B is blocked with `blocked_reason: "failed"`.
-- **GIVEN** B depends on A, **WHEN** A is archived, **THEN** B stays blocked
-  and A is reported as a pending predecessor.
+- **GIVEN** B depends on A, **WHEN** A is archived, **THEN** its state-derived
+  outcome and edge remain: completed resolves, failed/cancelled fail,
+  and unfinished stays pending.
 - **GIVEN** B depends on A and B has an intent, **WHEN** A is deleted, **THEN**
   the edge is removed, B unblocks, and no session is created.
 - **GIVEN** A has completed and B has launched, **WHEN** A is reopened to

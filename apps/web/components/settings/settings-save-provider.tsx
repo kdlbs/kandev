@@ -31,6 +31,9 @@ export class SettingsSaveCancelledError extends Error {
   }
 }
 
+/** Keeps a draft pending without cancelling saves for independent contributors. */
+export class SettingsSaveDeferredError extends SettingsSaveCancelledError {}
+
 export type SettingsSaveContributor = {
   id: string;
   order?: number;
@@ -473,12 +476,19 @@ function useSaveCoordinator(
     const failedIds = new Set<string>();
     let hasNewerChanges = false;
     for (const { contributor } of submitted) {
+      // Authority can be revoked after the snapshot. Keep the draft dirty and
+      // never run a save whose contributor no longer accepts saves.
+      if (contributors.get(contributor.id)?.contributor.canSave === false) {
+        hasNewerChanges = true;
+        continue;
+      }
       try {
         await contributor.save(contributor.revision);
         hasNewerChanges ||= hasNewerRevision(contributors, contributor);
       } catch (error) {
         if (error instanceof SettingsSaveCancelledError) {
           hasNewerChanges = true;
+          if (error instanceof SettingsSaveDeferredError) continue;
           break;
         }
         failedIds.add(contributor.id);

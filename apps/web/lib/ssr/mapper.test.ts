@@ -81,6 +81,13 @@ describe("snapshotToState", () => {
     expect(state.kanban?.tasks[0]?.primarySessionPendingAction).toBeUndefined();
   });
 
+  it("hydrates a saved flag note from the workflow snapshot", () => {
+    const snapshot = snapshotWithPendingAction(undefined);
+    snapshot.tasks[0].flag_note = "Investigate before merging";
+
+    expect(snapshotToState(snapshot).kanban?.tasks[0]?.flagNote).toBe("Investigate before merging");
+  });
+
   // The server-rendered boot payload is the first thing a board paints from,
   // so a dropped assignee here shows every card as unassigned until the first
   // WS update happens to arrive.
@@ -362,8 +369,6 @@ it.each([
   ["jira_issue_watch_id", true, false],
   ["linear_issue_watch_id", true, false],
   ["sentry_issue_watch_id", true, false],
-  ["azure_devops_work_item_watch_id", true, false],
-  ["azure_devops_pr_watch_id", false, true],
 ] as const)("preserves watcher %s in initial task mapping", (key, issue, review) => {
   const snapshot = snapshotWithPendingAction(undefined);
   snapshot.tasks[0].metadata = { [key]: "watch" };

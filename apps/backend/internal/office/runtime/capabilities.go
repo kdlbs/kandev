@@ -14,6 +14,7 @@ const WildcardTaskScope = "*"
 // to run tokens and runtime API handlers.
 const (
 	CapabilityPostComment      = "post_comment"
+	CapabilityUpdateTask       = "update_task"
 	CapabilityUpdateTaskStatus = "update_task_status"
 	CapabilityCreateTask       = "create_task"
 	CapabilityCreateSubtask    = "create_subtask"
@@ -41,6 +42,8 @@ func (c Capabilities) Allows(key string) bool {
 	switch key {
 	case CapabilityPostComment:
 		return c.CanPostComments
+	case CapabilityUpdateTask:
+		return c.CanUpdateTasks
 	case CapabilityUpdateTaskStatus:
 		return c.CanUpdateTaskStatus
 	case CapabilityCreateTask:
@@ -98,6 +101,7 @@ func (c Capabilities) WithTaskScope(taskIDs ...string) Capabilities {
 func (c Capabilities) AllowedKeys() []string {
 	keys := []string{
 		CapabilityPostComment,
+		CapabilityUpdateTask,
 		CapabilityUpdateTaskStatus,
 		CapabilityCreateTask,
 		CapabilityCreateSubtask,
@@ -130,9 +134,12 @@ func FromAgent(agent *models.AgentInstance) Capabilities {
 		return Capabilities{}
 	}
 	perms := shared.ResolvePermissions(shared.AgentRole(agent.Role), agent.Permissions)
+	_, configured := perms[shared.PermCanUpdateTasks]
+	edit := shared.HasPermission(perms, shared.PermCanUpdateTasks)
 	return Capabilities{
+		CanUpdateTasks:      edit,
 		CanPostComments:     true,
-		CanUpdateTaskStatus: true,
+		CanUpdateTaskStatus: !configured || edit,
 		CanCreateTasks:      shared.HasPermission(perms, shared.PermCanCreateTasks),
 		CanCreateSubtasks:   shared.HasPermission(perms, shared.PermCanCreateTasks),
 		CanCreateAgents:     shared.HasPermission(perms, shared.PermCanCreateAgents),
@@ -147,5 +154,7 @@ func FromAgent(agent *models.AgentInstance) Capabilities {
 		CanModifyAgents:     shared.HasPermission(perms, shared.PermCanCreateAgents),
 		CanDeleteSkills:     false,
 		CanHandoffTasks:     shared.HasPermission(perms, shared.PermCanHandoffTasks),
+
+		StatusDeniedBySetting: configured && !edit,
 	}
 }

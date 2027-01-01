@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -179,7 +180,7 @@ func assertDeliveryRecordReconstructed(t *testing.T, repo *tasksqlite.Repository
 	var count int
 	require.NoError(t, repo.DB().QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM agent_delivery_submissions WHERE session_id = ?`, sessionID).Scan(&count))
-	require.Equal(t, 1, count, "Retry must create exactly one canonical submission")
+	require.Equal(t, 1, count, "recovery must create exactly one canonical submission")
 	session, err := repo.GetTaskSession(ctx, sessionID)
 	require.NoError(t, err)
 	recovery, ok := models.LoadAgentDeliveryRecovery(session.Metadata)
@@ -188,11 +189,9 @@ func assertDeliveryRecordReconstructed(t *testing.T, repo *tasksqlite.Repository
 	require.Zero(t, recovery.PromptGeneration)
 	require.NotNil(t, recovery.Reconstruction)
 	require.False(t, recovery.Reconstruction.ProcessIdentityKnown)
-	require.Equal(t, models.AgentDeliveryRecoveryUncertain, recovery.Phase)
-	block, err := repo.GetOpenSessionRecoveryBlock(ctx, session.ID, recovery.IncarnationID, recovery.HarnessGeneration)
-	require.NoError(t, err)
-	require.Equal(t, recovery.SubmissionID, block.DeliverySubmissionID)
-	require.Equal(t, recovery.StreamID, block.DeliveryStreamID)
+	require.Equal(t, models.AgentDeliveryRecoveryRestored, recovery.Phase)
+	_, err = repo.GetOpenSessionRecoveryBlock(ctx, session.ID, recovery.IncarnationID, recovery.HarnessGeneration)
+	require.ErrorIs(t, err, sql.ErrNoRows, "restored delivery must release the recovery block")
 	submission, err := repo.GetAgentDeliverySubmission(ctx, recovery.SubmissionID)
 	require.NoError(t, err)
 	require.Equal(t, models.DeliverySubmissionInterruptedUnknown, submission.State)
@@ -204,7 +203,7 @@ func assertDeliveryRecordReconstructed(t *testing.T, repo *tasksqlite.Repository
 			userMessages++
 		}
 	}
-	require.Equal(t, 1, userMessages, "Retry must not duplicate the saved user instruction")
+	require.Equal(t, 1, userMessages, "recovery must not duplicate the saved user instruction")
 	fmt.Println("KANDEV_E2E_RECORD_FIXTURE:reconstructed_once")
 }
 

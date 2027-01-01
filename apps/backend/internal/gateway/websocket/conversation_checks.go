@@ -81,7 +81,7 @@ func (h *Hub) conversationAuthorized(client *Client, subscription conversationSu
 	// Synthetic and identity-less clients are the unscoped single-user mode.
 	// They do not have an account to revalidate, so an account-backed active
 	// user hook must not terminate their conversation subscriptions.
-	if identityIsScoped(client.identity) && policy.ActiveUser != nil && !policy.ActiveUser(ctx, subscription.UserID) {
+	if identityIsScoped(client.identitySnapshot()) && policy.ActiveUser != nil && !policy.ActiveUser(ctx, subscription.UserID) {
 		return false
 	}
 	if policy.Subscriptions.Session != nil && policy.Subscriptions.Session(ctx, subscription.SessionID) != nil {
@@ -135,6 +135,7 @@ func (h *Hub) sendConversationPayload(client *Client, subscription conversationS
 	}
 	encoded, err := json.Marshal(message)
 	if err == nil {
-		client.sendNotification(encoded, ws.ActionSessionConversationChanged)
+		client.sendNotificationFrame(newOutboundNotification(encoded, ws.ActionSessionConversationChanged).
+			withAuthorizer(h.sessionAuthorizer(subscription.SessionID)))
 	}
 }

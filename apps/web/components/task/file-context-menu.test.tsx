@@ -5,6 +5,7 @@ import type { FileTreeNode } from "@/lib/types/backend";
 
 const DELETE_INLINE_CONFIRM_ID = "file-delete-inline-confirmation";
 const DELETE_CONFIRM_ID = "file-delete-confirm";
+const FILE_TREE_NODE_ACTIONS = "file-tree-node-actions";
 
 const responsive = vi.hoisted(() => ({ isFinePointer: true, isMobile: false }));
 
@@ -66,7 +67,7 @@ it("hands phone file deletion from the touch menu to a named sheet without repla
       </div>
     </FileContextMenu>,
   );
-  const trigger = screen.getByTestId("file-tree-node-actions");
+  const trigger = screen.getByTestId(FILE_TREE_NODE_ACTIONS);
   fireEvent.pointerDown(trigger);
   fireEvent.click(screen.getByTestId("file-tree-touch-delete"));
   const sheet = await screen.findByRole("dialog", { name: "Delete README.md" });
@@ -464,6 +465,25 @@ describe("FileContextMenu bulk deletion", () => {
 });
 
 describe("FileContextMenu touch actions", () => {
+  it("closes a touch menu when touch actions disappear", async () => {
+    responsive.isMobile = true;
+    responsive.isFinePointer = false;
+    const Wrapper = ({ showTouchActions }: { showTouchActions: boolean }) => (
+      <FileTreeNodeTouchActions node={FILE_NODE} showTouchActions={showTouchActions} />
+    );
+    const view = render(<Wrapper showTouchActions />);
+
+    const trigger = screen.getByTestId(FILE_TREE_NODE_ACTIONS);
+    fireEvent.pointerDown(trigger, { pointerType: "touch", button: 0 });
+    fireEvent.click(trigger);
+    expect(await screen.findByRole("menu")).toBeTruthy();
+    view.rerender(<Wrapper showTouchActions={false} />);
+    expect(screen.queryByRole("menu")).toBeNull();
+    view.rerender(<Wrapper showTouchActions />);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.getByTestId(FILE_TREE_NODE_ACTIONS)).toBeTruthy();
+  });
+
   it("keeps the touch trigger mounted while coarse-pointer deletion uses a sheet", async () => {
     responsive.isFinePointer = false;
     const onDeleteFile = vi.fn().mockResolvedValue(true);
@@ -481,7 +501,7 @@ describe("FileContextMenu touch actions", () => {
       </FileContextMenu>,
     );
 
-    const trigger = screen.getByTestId("file-tree-node-actions");
+    const trigger = screen.getByTestId(FILE_TREE_NODE_ACTIONS);
     fireEvent.pointerDown(trigger);
     fireEvent.click(screen.getByTestId("file-tree-touch-delete"));
 

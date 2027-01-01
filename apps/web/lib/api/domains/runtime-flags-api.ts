@@ -1,5 +1,5 @@
 import { fetchJson, type ApiRequestOptions } from "../client";
-import type { RuntimeFlagsResponse } from "@/lib/types/runtime-flags";
+import type { CoordinatorLevel, RuntimeFlagsResponse } from "@/lib/types/runtime-flags";
 
 const RUNTIME_FLAGS_BASE = "/api/v1/runtime-flags";
 
@@ -21,6 +21,20 @@ export function updateRuntimeFlag(
       ...(options?.init ?? {}),
       method: "PATCH",
       body: JSON.stringify({ override }),
+    },
+  });
+}
+
+export function updateCoordinatorLevel(
+  level: CoordinatorLevel | null,
+  options?: ApiRequestOptions,
+): Promise<RuntimeFlagsResponse> {
+  return fetchJson<RuntimeFlagsResponse>(`${RUNTIME_FLAGS_BASE}/coordinator-level`, {
+    ...options,
+    init: {
+      ...(options?.init ?? {}),
+      method: "PUT",
+      body: JSON.stringify({ level }),
     },
   });
 }

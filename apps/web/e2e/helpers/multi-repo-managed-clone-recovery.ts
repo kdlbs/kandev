@@ -260,7 +260,7 @@ export async function seedMultiRepoManagedCloneRelocationFixture(
   for (let index = 0; index < repoNames.length; index += 1) {
     const source = index === 0 ? seedData.repositoryPath : extraSeedPath;
     fs.mkdirSync(path.dirname(sourceClonePaths[index]), { recursive: true });
-    execFileSync("git", ["clone", "--local", source, sourceClonePaths[index]], {
+    execFileSync("git", ["clone", "--local", "--branch", "main", source, sourceClonePaths[index]], {
       env: gitEnv,
       stdio: "pipe",
     });
@@ -328,11 +328,21 @@ export async function seedMultiRepoManagedCloneRelocationFixture(
       throw new Error("multi-repository relocation task did not create two selected worktrees");
     }
 
+    // Keep background Git polling from discovering relocation during fixture setup.
+    await page.goto("/");
+
     for (let index = 0; index < repoIds.length; index += 1) {
       fs.mkdirSync(path.dirname(destinationClonePaths[index]), { recursive: true });
       execFileSync(
         "git",
-        ["clone", "--local", sourceClonePaths[index], destinationClonePaths[index]],
+        [
+          "clone",
+          "--local",
+          "--branch",
+          "main",
+          sourceClonePaths[index],
+          destinationClonePaths[index],
+        ],
         {
           env: gitEnv,
           stdio: "pipe",
@@ -692,6 +702,7 @@ export async function stopAndSeedLegacySessionFailure(
     .toBe(false);
   await holdLegacyRecoveryReads(fixture.page, sessionId);
   seedLegacyGenericSessionError(tmpDir, sessionId);
+  await fixture.page.goto(`/t/${fixture.task.id}`);
 }
 
 export async function cleanupMultiRepoManagedCloneRelocationFixture(

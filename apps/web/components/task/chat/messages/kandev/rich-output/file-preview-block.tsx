@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useEffect } from "react";
+import { useCallback, useId, useMemo, useEffect, useState } from "react";
 import { IconChevronDown, IconChevronRight, IconExternalLink, IconFile } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { useTranslation } from "react-i18next";
@@ -14,8 +14,16 @@ import {
 } from "@/hooks/domains/session/use-workspace-file-preview";
 import type { FilePreviewProps } from "@/lib/rich-output/catalog";
 
+import { usePluginRegistry } from "@/lib/plugins/registry";
+import { shouldOpenFilePreview, fileViewerCandidates } from "@/lib/plugins/file-viewer-selection";
+import { PluginFilePreview } from "@/components/task/plugin-file-preview";
+
 import { useRichOutputViewState } from "./view-state";
 
+import { parsePreviewDiff } from "./diff-preview-model";
+import { DiffPreview } from "./diff-preview";
+
+const DIFF_PATH = /\.(diff|patch)$/i;
 const TEXT_PREVIEW_CHARS = 2000;
 
 function FilePreviewContent({
@@ -26,6 +34,12 @@ function FilePreviewContent({
   state: WorkspaceFilePreviewState;
 }) {
   const { t } = useTranslation();
+  const content =
+    "response" in state && !state.response.is_binary ? state.response.content : undefined;
+  const diff = useMemo(
+    () => (content && DIFF_PATH.test(file.path) ? parsePreviewDiff(content) : null),
+    [content, file.path],
+  );
   if (state.kind === "loading") {
     return (
       <div className="flex min-h-20 items-center justify-center gap-2 text-xs text-muted-foreground">
@@ -57,6 +71,7 @@ function FilePreviewContent({
       </div>
     );
   }
+  if (diff) return <DiffPreview diff={diff} />;
   const clipped = state.response.content.slice(0, TEXT_PREVIEW_CHARS);
   const wasClipped = state.response.content.length > TEXT_PREVIEW_CHARS;
   return (
@@ -76,28 +91,41 @@ type NativeFilePreviewProps = FilePreviewProps & {
   onOpenFile?: (path: string, repo?: string) => void;
 };
 
+function expandByDefault(path: string, pluginPreview: boolean, expandImages: boolean) {
+  if (pluginPreview) return fileViewerCandidates(path).length > 0;
+  return DIFF_PATH.test(path) || (getFileCategory(path) === "image" && expandImages);
+}
+
 export function FilePreview({ sessionId, onOpenFile, ...file }: NativeFilePreviewProps) {
   const { t } = useTranslation();
   const previewId = useId();
+  usePluginRegistry();
+  const eligible = shouldOpenFilePreview(file.path);
+  // Keep the permission-aware route if a plugin disappears while this card is open.
+  const [pluginPreview, setPluginPreview] = useState(eligible);
+  if (eligible && !pluginPreview) setPluginPreview(true);
+  const fileCategory = getFileCategory(file.path);
   const defaultExpanded = useOptionalAppStore(
     (store) => store.imagePreviewsExpandedByDefault,
     true,
   );
   const [expanded, setExpanded] = useRichOutputViewState(
     JSON.stringify([file.repo, file.path]),
-    getFileCategory(file.path) === "image" && defaultExpanded,
+    expandByDefault(file.path, pluginPreview, defaultExpanded),
   );
   const { load, state } = useWorkspaceFilePreview(sessionId, file.path, file.repo);
 
   useEffect(() => {
-    if (expanded && state.kind === "idle") void load();
-  }, [expanded, load, state.kind]);
+    if (!pluginPreview && expanded && state.kind === "idle") void load();
+  }, [pluginPreview, expanded, load, state.kind]);
 
   const handleToggle = useCallback(() => {
     const next = !expanded;
+    if (!pluginPreview && next && (fileCategory !== "image" || state.kind === "error")) {
+      void load();
+    }
     setExpanded(next);
-    if (next && state.kind === "error") void load();
-  }, [expanded, load, state.kind]);
+  }, [pluginPreview, expanded, fileCategory, state.kind, load]);
 
   return (
     <article
@@ -153,7 +181,16 @@ export function FilePreview({ sessionId, onOpenFile, ...file }: NativeFilePrevie
       </div>
       {expanded && (
         <div id={previewId} className="border-t border-border/50 px-3 py-2">
-          <FilePreviewContent file={file} state={state} />
+          {pluginPreview && sessionId ? (
+            <div
+              className="h-[min(32rem,70dvh)] min-h-80 overflow-hidden"
+              data-testid="rich-output-plugin-viewport"
+            >
+              <PluginFilePreview path={file.path} repo={file.repo} sessionId={sessionId} />
+            </div>
+          ) : (
+            <FilePreviewContent file={file} state={state} />
+          )}
         </div>
       )}
     </article>

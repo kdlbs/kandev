@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
@@ -192,7 +193,7 @@ test.describe("Mobile Status drawer", () => {
       workflow_step_id: seedData.startStepId,
     });
     await testPage.goto(`/t/${task.id}`);
-    await testPage.getByRole("button", { name: "Status", exact: true }).click();
+    await switchMobileTaskView(testPage, "Status");
     await expect(testPage.locator("#hello-status-left")).toContainText(`mobile-drawer ${task.id}`);
     await testPage.keyboard.press("Escape");
 

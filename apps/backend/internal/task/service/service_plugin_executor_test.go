@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -361,5 +362,63 @@ func TestPluginExecutorNoLocalFallback(t *testing.T) {
 	}
 	if got := models.ExecutorType("missing-provider").Runtime(); got != "" {
 		t.Fatalf("unknown executor model runtime = %q, want empty fail-closed value", got)
+	}
+}
+
+func TestExecutorProviderProfileForRecovery_ReportsUnavailableInstallation(t *testing.T) {
+	svc, _, _ := createTestService(t)
+	ctx := context.Background()
+	catalog := pluginExecutorTestCatalog(true)
+	svc.SetExecutorProviderCatalog(catalog)
+	svc.SetSecretStore(newPluginProfileSecretStore())
+
+	executors, err := svc.ListExecutors(ctx)
+	if err != nil {
+		t.Fatalf("ListExecutors(): %v", err)
+	}
+	var remote *models.Executor
+	for _, candidate := range executors {
+		if candidate.Type == models.ExecutorTypePluginRemote {
+			remote = candidate
+			break
+		}
+	}
+	if remote == nil {
+		t.Fatal("provider catalog did not expose a remote executor")
+	}
+	profile, err := svc.CreateExecutorProfile(ctx, &CreateExecutorProfileRequest{
+		ExecutorID: remote.ID, Name: "Recovery", Config: map[string]string{"region": "eu-west-1"},
+	})
+	if err != nil {
+		t.Fatalf("CreateExecutorProfile(): %v", err)
+	}
+
+	catalog.providers[0].Available = false
+	_, err = svc.ExecutorProviderProfileForRecovery(
+		ctx, profile.ID, "task-recovery-unavailable", "environment-recovery-unavailable",
+		catalog.providers[0].Identity, 7,
+		map[string]string{"region": "eu-west-1"}, nil,
+	)
+	if !errors.Is(err, ErrExecutorProviderUnavailable) {
+		t.Fatalf("ExecutorProviderProfileForRecovery() error = %v, want ErrExecutorProviderUnavailable", err)
+	}
+	if !errors.Is(err, models.ErrExecutorProviderInstallationUnavailable) {
+		t.Fatalf("ExecutorProviderProfileForRecovery() error = %v, want ErrExecutorProviderInstallationUnavailable", err)
+	}
+	if err == nil || !strings.Contains(err.Error(), "recorded provider installation is unavailable") {
+		t.Fatalf("ExecutorProviderProfileForRecovery() error = %v, want the unavailable installation cause", err)
+	}
+
+	catalog.providers[0].Available = true
+	_, err = svc.ExecutorProviderProfileForRecovery(
+		ctx, profile.ID, "task-recovery-owner-changed", "environment-recovery-owner-changed",
+		catalog.providers[0].Identity, 7,
+		map[string]string{"region": "eu-west-1"}, nil,
+	)
+	if !errors.Is(err, ErrExecutorProviderUnavailable) {
+		t.Fatalf("active provider recovery error = %v, want ErrExecutorProviderUnavailable", err)
+	}
+	if errors.Is(err, models.ErrExecutorProviderInstallationUnavailable) {
+		t.Fatalf("active provider recovery error = %v, must not report an unavailable installation", err)
 	}
 }

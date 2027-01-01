@@ -13,6 +13,9 @@ vi.mock("@/components/navigation/mobile-task-navigation-provider", () => ({
   MobileTaskNavigationProvider: mocks.passthrough,
 }));
 vi.mock("@/components/app-sidebar/app-sidebar", () => ({ AppSidebar: () => null }));
+vi.mock("@/components/agent-projects/agent-project-dialog-provider", () => ({
+  AgentProjectDialogProvider: mocks.passthrough,
+}));
 vi.mock("@/components/app-status-bar/app-status-surface-provider", () => ({
   AppStatusSurfaceProvider: mocks.passthrough,
 }));
@@ -33,6 +36,9 @@ vi.mock("@/components/quick-chat/quick-chat-provider", () => ({
   QuickChatProvider: mocks.passthrough,
 }));
 vi.mock("@/components/task/recent-task-switcher", () => ({ RecentTaskSwitcher: () => null }));
+vi.mock("@/components/task/task-workspace-move-host", () => ({
+  TaskWorkspaceMoveHost: () => null,
+}));
 vi.mock("@/components/session-failure-toast-bridge", () => ({
   SessionFailureToastBridge: () => null,
 }));
@@ -54,6 +60,9 @@ vi.mock("@/app/coordinator/copilot/workspace-copilot-host", () => ({
   WorkspaceCopilotHost: mocks.passthrough,
 }));
 vi.mock("@/components/ws-connector", () => ({ WebSocketConnector: () => null }));
+vi.mock("@/components/workspace-running-counts-bridge", () => ({
+  WorkspaceRunningCountsBridge: () => null,
+}));
 vi.mock("@/hooks/use-task-color-migration", () => ({
   useTaskColorMigration: () => undefined,
 }));

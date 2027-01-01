@@ -16,7 +16,7 @@ import (
 	taskservice "github.com/kandev/kandev/internal/task/service"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
-	"github.com/kandev/kandev/pkg/pluginsdk"
+	"github.com/kdlbs/kandev/pluginsdk"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -783,11 +783,12 @@ func TestPluginHost_Sessions_ACPSessionIDFromMetadata(t *testing.T) {
 	d.tasks.tasksByWorkspace = map[string][]*taskmodels.Task{"ws-1": {{ID: "task-1", WorkspaceID: "ws-1"}}}
 	d.tasks.sessionsByTask = map[string][]*taskmodels.TaskSession{
 		"task-1": {{
-			ID:        "session-1",
-			TaskID:    "task-1",
-			State:     taskmodels.TaskSessionStateRunning,
-			StartedAt: time.Now(),
-			Metadata:  map[string]any{"acp": map[string]any{"session_id": "acp-from-metadata"}},
+			ID:                   "session-1",
+			TaskID:               "task-1",
+			State:                taskmodels.TaskSessionStateRunning,
+			StartedAt:            time.Now(),
+			Metadata:             map[string]any{"acp": map[string]any{"session_id": "acp-from-metadata"}},
+			AgentProfileSnapshot: map[string]any{"agent_name": "claude-acp", "name": "My profile"},
 		}},
 	}
 	// Also seed an executors_running row so the test proves metadata wins
@@ -802,6 +803,9 @@ func TestPluginHost_Sessions_ACPSessionIDFromMetadata(t *testing.T) {
 	}
 	if len(sessions) != 1 || sessions[0].ACPSessionID != "acp-from-metadata" {
 		t.Fatalf("List() = %+v, want ACPSessionID=acp-from-metadata", sessions)
+	}
+	if sessions[0].AgentDisplayName != "claude-acp" || sessions[0].AgentProfileName != "My profile" {
+		t.Fatal("session agent and custom profile name must remain distinct")
 	}
 }
 
@@ -1141,6 +1145,7 @@ func TestPluginHost_Messages_SucceedsAndStripsSystemContent(t *testing.T) {
 			Content:       "<kandev-system>secret prompt</kandev-system>Please summarize yesterday.",
 			Type:          taskmodels.MessageTypeMessage,
 			CreatedAt:     created,
+			Metadata:      map[string]interface{}{"source": "plugin:discord"},
 		},
 		{
 			ID:            "m2",
@@ -1151,6 +1156,7 @@ func TestPluginHost_Messages_SucceedsAndStripsSystemContent(t *testing.T) {
 			Content:       "Here is the summary.",
 			Type:          "", // empty type must default to "message"
 			CreatedAt:     created.Add(time.Minute),
+			Metadata:      map[string]interface{}{"source": 42}, // non-string source is not provenance
 		},
 	}
 
@@ -1177,6 +1183,9 @@ func TestPluginHost_Messages_SucceedsAndStripsSystemContent(t *testing.T) {
 	}
 	if msgs[0].CreatedAt != "2026-07-20T09:30:00Z" {
 		t.Fatalf("created_at = %q, want RFC3339", msgs[0].CreatedAt)
+	}
+	if msgs[0].Source != "plugin:discord" || msgs[1].Source != "" {
+		t.Fatalf("sources = %q/%q, want plugin:discord and empty", msgs[0].Source, msgs[1].Source)
 	}
 	if info == nil || info.HasMore {
 		t.Fatalf("PageInfo = %+v, want HasMore=false", info)

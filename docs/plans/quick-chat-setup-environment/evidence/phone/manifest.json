@@ -1,0 +1,125 @@
+{
+  "generated_at": "2026-12-18T01:07:48.141Z",
+  "assets": [
+    {
+      "name": "phone-quick-chat-auth-recovery",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-quick-chat-auth-recovery--phone-quick-chat-auth-recovery.png",
+      "test": "mobile-quick-chat-auth-recovery.spec.ts",
+      "caption": "The phone names the selected Worktree environment and keeps Restart session available after authentication is rejected."
+    },
+    {
+      "name": "quick-chat-created-task-phone",
+      "type": "screenshot",
+      "format": "png",
+      "file": "quick-chat-created-task-environment-flow--quick-chat-created-task-phone.png",
+      "test": "quick-chat-created-task-environment-flow.spec.ts",
+      "caption": "A task created in Quick Chat shows the environment inherited from its session on phone"
+    },
+    {
+      "name": "short-viewport-composer-phone",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-quick-chat-opening-composer--short-viewport-composer-phone.png",
+      "test": "mobile-quick-chat-opening-composer.spec.ts",
+      "caption": "Quick Chat composer controls remain usable at a 360px phone height"
+    },
+    {
+      "name": "toolbar-phone",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-quick-chat-opening-composer--toolbar-phone.png",
+      "test": "mobile-quick-chat-opening-composer.spec.ts",
+      "caption": "Phone Quick Chat with repositories and images in one wrapping context row"
+    },
+    {
+      "name": "configuration-source-hidden-phone",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-quick-chat-opening-composer--configuration-source-hidden-phone.png",
+      "test": "mobile-quick-chat-opening-composer.spec.ts",
+      "caption": "Configuration mode hides repository controls on the phone composer"
+    },
+    {
+      "name": "opening-message-transcript-phone",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-quick-chat-opening-composer--opening-message-transcript-phone.png",
+      "test": "mobile-quick-chat-opening-composer.spec.ts",
+      "caption": "The opening prompt appears once in the phone conversation transcript after startup."
+    },
+    {
+      "name": "agent-profile-picker-phone",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-quick-chat-repository--agent-profile-picker-phone.png",
+      "test": "mobile-quick-chat-repository.spec.ts",
+      "caption": "The phone agent picker truncates its trigger label with an ellipsis."
+    },
+    {
+      "name": "repository-help-phone",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-quick-chat-repository--repository-help-phone.png",
+      "test": "mobile-quick-chat-repository.spec.ts",
+      "caption": "Quick Chat repository isolation guidance on phone"
+    },
+    {
+      "name": "environment-disabled-reason-phone",
+      "type": "screenshot",
+      "format": "png",
+      "file": "quick-chat-environment-flow--environment-disabled-reason-phone.png",
+      "test": "quick-chat-environment-flow.spec.ts",
+      "caption": "Quick Chat explains why SSH is unavailable in the phone environment picker"
+    },
+    {
+      "name": "environment-phone",
+      "type": "screenshot",
+      "format": "png",
+      "file": "quick-chat-environment-flow--environment-phone.png",
+      "test": "quick-chat-environment-flow.spec.ts",
+      "caption": "Quick Chat environment choices in the phone picker"
+    },
+    {
+      "name": "quick-chat-memory-before-phone",
+      "type": "screenshot",
+      "format": "png",
+      "file": "quick-chat-setup-memory-flow--quick-chat-memory-before-phone.png",
+      "test": "quick-chat-setup-memory-flow.spec.ts",
+      "caption": "Quick Chat setup before saving the successful selection"
+    },
+    {
+      "name": "quick-chat-memory-restored-phone",
+      "type": "screenshot",
+      "format": "png",
+      "file": "quick-chat-setup-memory-flow--quick-chat-memory-restored-phone.png",
+      "test": "quick-chat-setup-memory-flow.spec.ts",
+      "caption": "Quick Chat setup restored from backend user settings in a new tab"
+    },
+    {
+      "name": "remote-source-phone",
+      "type": "screenshot",
+      "format": "png",
+      "file": "quick-chat-sources-flow--remote-source-phone.png",
+      "test": "quick-chat-sources-flow.spec.ts",
+      "caption": "Quick Chat shows a pasted remote repository on phone"
+    },
+    {
+      "name": "quick-chat-creation-pending-phone",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-quick-chat-startup-acceptance--quick-chat-creation-pending-phone.png",
+      "test": "mobile-quick-chat-startup-acceptance.spec.ts",
+      "caption": "Phone Quick Chat keeps the opening request and recovery actions reachable"
+    },
+    {
+      "name": "quick-chat-typed-during-startup-phone",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-quick-chat-startup-acceptance--quick-chat-typed-during-startup-phone.png",
+      "test": "mobile-quick-chat-startup-acceptance.spec.ts",
+      "caption": "A newer draft remains editable while phone Quick Chat waits for startup"
+    }
+  ]
+}

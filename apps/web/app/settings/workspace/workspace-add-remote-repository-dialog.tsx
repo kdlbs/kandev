@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@kandev/ui/dialog";
 import { Spinner } from "@kandev/ui/spinner";
+import { TaskCreateDialogPopoverContainerProvider } from "@/hooks/use-task-create-dialog-popover-container";
 import { RemoteRepoChip } from "@/components/task-create-dialog-remote-repo-chip";
 import {
   inspectedRemoteRepositoryUpdate,
@@ -24,6 +25,7 @@ import { usePRInfoByURL } from "@/hooks/domains/github/use-pr-info-by-url";
 import { registerRemoteRepositoryAction } from "@/app/actions/workspaces";
 import type { Repository } from "@/lib/types/http";
 import { remoteRepositoryRegistrationPayload } from "./workspace-remote-repository-registration";
+import { repositorySelectionMessageForCode } from "@/lib/repository-selection-errors";
 
 const EMPTY_ROW: TaskRemoteRepoRow = { key: "remote", url: "", branch: "", source: "paste" };
 
@@ -48,27 +50,30 @@ export function AddRemoteRepositoryDialog({
 }: AddRemoteRepositoryDialogProps) {
   const { t } = useTranslation();
   const [submitting, setSubmitting] = useState(false);
+  const [popoverContainer, setPopoverContainer] = useState<HTMLDivElement | null>(null);
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen && submitting) return;
     onOpenChange(nextOpen);
   };
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-xl">
+      <DialogContent ref={setPopoverContainer} className="max-w-xl">
         <DialogHeader>
           <DialogTitle>{t("workspaces:addRemoteRepository")}</DialogTitle>
           <DialogDescription>{t("workspaces:addRemoteRepositoryDescription")}</DialogDescription>
         </DialogHeader>
-        <RemoteRepositoryForm
-          workspaceId={workspaceId}
-          submitting={submitting}
-          setSubmitting={setSubmitting}
-          onRegistered={(repository) => {
-            onRegistered(repository);
-            onOpenChange(false);
-          }}
-          onCancel={() => onOpenChange(false)}
-        />
+        <TaskCreateDialogPopoverContainerProvider container={popoverContainer}>
+          <RemoteRepositoryForm
+            workspaceId={workspaceId}
+            submitting={submitting}
+            setSubmitting={setSubmitting}
+            onRegistered={(repository) => {
+              onRegistered(repository);
+              onOpenChange(false);
+            }}
+            onCancel={() => onOpenChange(false)}
+          />
+        </TaskCreateDialogPopoverContainerProvider>
       </DialogContent>
     </Dialog>
   );
@@ -116,11 +121,18 @@ function RemoteRepositoryForm({
     setSubmitting(true);
     setError(null);
     try {
-      const repository = await registerRemoteRepositoryAction(
+      const result = await registerRemoteRepositoryAction(
         workspaceId,
         remoteRepositoryRegistrationPayload(row),
       );
-      onRegistered(repository);
+      if (result.ok) {
+        onRegistered(result.repository);
+      } else {
+        setError(
+          repositorySelectionMessageForCode(result.errorCode) ??
+            (result.message || t("workspaces:couldNotAddRemoteRepository")),
+        );
+      }
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : t("workspaces:couldNotAddRemoteRepository"),

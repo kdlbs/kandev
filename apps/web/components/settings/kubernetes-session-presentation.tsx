@@ -2,6 +2,7 @@
 
 import { useTranslation } from "react-i18next";
 import { Badge } from "@kandev/ui/badge";
+import { sandboxStateLabel } from "@/lib/settings/kubernetes-sandbox-state";
 import type { KubernetesSession } from "@/lib/types/http-kubernetes";
 import {
   normalizedState,
@@ -18,8 +19,10 @@ export function SessionIdentity({ session }: { session: KubernetesSession }) {
   const { t } = useTranslation();
   return (
     <div className="min-w-0 space-y-1.5">
-      <p className="break-all font-mono text-sm">{session.pod_name || "-"}</p>
-      <SessionIdentityValue label={t("executors:task")} value={session.task_id} />
+      <p className="text-sm font-medium [overflow-wrap:anywhere]">
+        {session.task_title?.trim() || session.task_id}
+      </p>
+      {session.pod_name && <p className="break-all font-mono text-xs">{session.pod_name}</p>}
       <SessionIdentityValue label={t("executors:session")} value={session.session_id} />
     </div>
   );
@@ -40,33 +43,47 @@ export function SessionStatusSummary({ session }: { session: KubernetesSession }
   const retentionState = normalizedState(session.retention_state);
   const podPhase = podPhaseValue(session);
   const mainContainerState = mainContainerStateValue(session);
+  const isSandbox = session.workload_type === "sandbox";
   return (
     <div className="min-w-0 space-y-1.5" data-testid="kubernetes-session-status-summary">
-      <div className="flex flex-nowrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         <Badge variant={sessionState === "running" ? "default" : "secondary"}>
-          {sessionStateLabel(sessionState, t)}
+          {isSandbox
+            ? t("executors:kubernetesSessionStateValue", {
+                value: sessionStateLabel(sessionState, t),
+              })
+            : sessionStateLabel(sessionState, t)}
         </Badge>
         <Badge variant={retentionState === "retained" ? "outline" : "secondary"}>
           {retentionLabel(retentionState, t)}
         </Badge>
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-1 text-xs text-muted-foreground md:flex-nowrap md:whitespace-nowrap">
-        <span>
-          {t("executors:kubernetesPodCompactValue", { value: podStatusLabel(podPhase, t) })}
-        </span>
-        <span aria-hidden="true">·</span>
-        <span>
-          {t("executors:kubernetesContainerCompactValue", {
-            value: podStatusLabel(mainContainerState, t),
+      {isSandbox && (
+        <p className="text-xs text-foreground" data-testid="kubernetes-sandbox-compute-state">
+          {t("executors:kubernetesSandboxStateValue", {
+            value: sandboxStateLabel(session.sandbox_state, t),
           })}
-        </span>
-        {session.restarts > 0 && (
-          <>
-            <span aria-hidden="true">·</span>
-            <RestartCount count={session.restarts} />
-          </>
-        )}
-      </div>
+        </p>
+      )}
+      {(!isSandbox || session.pod_phase || session.container_state) && (
+        <div className="flex min-w-0 flex-wrap items-center gap-1 text-xs text-muted-foreground md:flex-nowrap md:whitespace-nowrap">
+          <span>
+            {t("executors:kubernetesPodCompactValue", { value: podStatusLabel(podPhase, t) })}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {t("executors:kubernetesContainerCompactValue", {
+              value: podStatusLabel(mainContainerState, t),
+            })}
+          </span>
+          {session.restarts > 0 && (
+            <>
+              <span aria-hidden="true">·</span>
+              <RestartCount count={session.restarts} />
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -76,6 +93,7 @@ export function SessionRuntimeDetails({ session }: { session: KubernetesSession 
   const retentionState = normalizedState(session.retention_state);
   const podPhase = podPhaseValue(session);
   const mainContainerState = mainContainerStateValue(session);
+  const isSandbox = session.workload_type === "sandbox";
   return (
     <div
       className="grid gap-x-6 gap-y-1 text-xs text-muted-foreground md:grid-cols-2 xl:grid-cols-4"
@@ -91,13 +109,26 @@ export function SessionRuntimeDetails({ session }: { session: KubernetesSession 
           value: retentionLabel(retentionState, t),
         })}
       </p>
-      <p>{t("executors:kubernetesPodStateValue", { value: podStatusLabel(podPhase, t) })}</p>
-      <p>
-        {t("executors:kubernetesContainerStateValue", {
-          value: podStatusLabel(mainContainerState, t),
-        })}
-      </p>
-      <p>{t("executors:kubernetesRestarts", { count: session.restarts })}</p>
+      {isSandbox && (
+        <p>
+          {t("executors:kubernetesSandboxStateValue", {
+            value: sandboxStateLabel(session.sandbox_state, t),
+          })}
+        </p>
+      )}
+      {(!isSandbox || session.pod_phase) && (
+        <p>{t("executors:kubernetesPodStateValue", { value: podStatusLabel(podPhase, t) })}</p>
+      )}
+      {(!isSandbox || session.container_state) && (
+        <p>
+          {t("executors:kubernetesContainerStateValue", {
+            value: podStatusLabel(mainContainerState, t),
+          })}
+        </p>
+      )}
+      {(!isSandbox || session.container_state) && (
+        <p>{t("executors:kubernetesRestarts", { count: session.restarts })}</p>
+      )}
       <p>
         {t("executors:kubernetesWorkspaceValue", {
           value: workspaceLabel(session.workspace_kind, t),
@@ -119,6 +150,9 @@ export function RequestSummary({
 }) {
   const { t } = useTranslation();
   const requests = session.main_container_requests;
+  if (session.workload_type === "sandbox" && !requests) {
+    return showLabel ? null : <span aria-hidden="true">–</span>;
+  }
   const values = [
     requests?.cpu ? t("executors:kubernetesRequestCpu", { value: requests.cpu }) : null,
     requests?.memory ? t("executors:kubernetesRequestMemory", { value: requests.memory }) : null,

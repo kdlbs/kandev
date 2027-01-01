@@ -9,18 +9,21 @@
     "files_changed": 5,
     "added": 148,
     "removed": 21,
-    "tldr": "Webhook delivery now retries transient failures with bounded backoff. Permanent failures stop immediately, which protects downstream services from repeated invalid requests."
+    "tldr": "Bounded retries let webhook delivery recover from temporary endpoint errors."
   },
   "why": {
     "audience": "Operators who depend on webhook delivery during brief endpoint outages.",
-    "problem": "The delivery worker treats every send failure the same. A short network interruption loses a webhook, while repeated retries of a rejected payload waste worker capacity.",
-    "outcome": "Transient failures receive up to three attempts. Permanent failures stop immediately.",
+    "problem": "A temporary server error can end webhook delivery before the endpoint recovers.",
+    "outcome": "The worker makes up to three attempts for temporary failures. It stops on permanent failures.",
     "what": [
-      "Classify transient and permanent send failures.",
-      "Retry transient failures with three attempts and exponential backoff.",
-      "Record a terminal failure after the retry budget is exhausted.",
-      "Add tests for recovery, permanent failure, and exhausted retries."
+      "The sender classifies rate limits and server errors as temporary failures.",
+      "The worker checks the failure type and the remaining attempts.",
+      "If the policy permits a retry, the worker waits and sends again."
     ]
+  },
+  "architecture": {
+    "caption": "The failure type and attempt limit decide whether the worker retries.",
+    "mermaid": "flowchart TD\n  accTitle: Webhook retry decision\n  accDescr: The sender classifies the failure. The worker retries temporary failures while attempts remain and stops otherwise.\n  Failure[Webhook send fails] --> Classify[Classify the failure]\n  Classify --> Check{Retry allowed?}\n  Check -- Yes --> Retry[Wait, then retry]\n  Check -- No --> Stop[Record failure]"
   },
   "impact": {
     "breaking": {
@@ -51,10 +54,6 @@
       "items": [],
       "note": "This example changes a background delivery worker. It adds no visible controls or messages."
     }
-  },
-  "architecture": {
-    "caption": "The worker checks the retry policy before each send. Exhausted jobs move to the dead-letter queue.",
-    "mermaid": "flowchart LR\n  Worker[Delivery worker] --> Policy[Retry policy]\n  Policy --> Sender[Webhook sender]\n  Sender --> Endpoint[Remote endpoint]\n  Policy -- exhausted --> DeadLetter[(Dead-letter queue)]"
   },
   "changes": [
     {
@@ -120,7 +119,7 @@
   "risk": {
     "score": 4,
     "reasons": [
-      "A policy mistake could delay delivery or drop a transient failure.",
+      "Wrong error classification can delay or drop deliveries that use the shared retry policy.",
       "The attempt cap bounds extra traffic to the remote endpoint.",
       "Existing successful deliveries keep the same single-send path."
     ]

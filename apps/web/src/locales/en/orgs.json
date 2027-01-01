@@ -30,6 +30,7 @@
   "renamed": "Organization renamed.",
   "resume": "Resume",
   "resumed": "Organization resumed.",
+  "selfActionReason": "You can't suspend or delete your own organization.",
   "statusActive": "Active",
   "statusSuspended": "Suspended",
   "suspend": "Suspend",

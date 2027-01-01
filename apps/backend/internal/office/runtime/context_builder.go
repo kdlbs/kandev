@@ -12,7 +12,7 @@ import (
 	"github.com/kandev/kandev/internal/office/shared"
 )
 
-// scopeRunnerSetCap bounds a taskless run's materialized task scope.
+// scopeRunnerSetCap bounds the task IDs included in taskless and project chat run scopes.
 const scopeRunnerSetCap = 500
 
 // maxScopeSwapAttempts bounds the derive-and-swap retry loop in
@@ -85,8 +85,16 @@ type DecisionSeatResolver interface {
 	HoldsDecisionSeat(ctx context.Context, taskID, agentProfileID string) (bool, error)
 }
 
+// ChatProjectReader resolves the project chosen for an authenticated employee chat.
+type ChatProjectReader interface {
+	AgentChatRunProject(context.Context, string, string, string, string) (string, error)
+	AgentChatProjectRunnerTasks(context.Context, string, string, string, int) ([]string, error)
+	AgentChatProjectCanRunTask(context.Context, string, string, string, string) (bool, error)
+}
+
 // ContextBuilder builds the runtime context for a claimed run.
 type ContextBuilder struct {
+	ChatProjects ChatProjectReader
 	Agents       shared.AgentReader
 	Runs         RunSnapshotStore
 	Seats        DecisionSeatResolver
@@ -150,7 +158,26 @@ func (b *ContextBuilder) build(ctx context.Context, run *runsmodels.Run) (RunCon
 		Capabilities:     caps,
 		AvailableActions: availableActions,
 	}
+	if b.ChatProjects != nil && taskID != "" && (run.Reason == shared.RunReasonTaskComment || run.Reason == shared.RunReasonHandoffCompleted) {
+		if err := runCtx.bindChatProject(ctx, b.ChatProjects, agent); err != nil {
+			return RunContext{}, scopeDerivation{}, err
+		}
+	}
 	return runCtx, derivation, nil
+}
+
+func (run *RunContext) bindChatProject(ctx context.Context, reader ChatProjectReader, agent *models.AgentInstance) error {
+	id, err := reader.AgentChatRunProject(ctx, run.RunID, run.AgentID, run.WorkspaceID, run.TaskID)
+	if err != nil || id == "" {
+		return err
+	}
+	ids, err := reader.AgentChatProjectRunnerTasks(ctx, run.WorkspaceID, id, run.AgentID, scopeRunnerSetCap)
+	if err != nil {
+		return err
+	}
+	run.Capabilities = FromAgent(agent).WithTaskScope(ids...)
+	run.Capabilities.ChatProjectID = id
+	return nil
 }
 
 // resolveAvailableActions reports advisory tools for the run prompt. A

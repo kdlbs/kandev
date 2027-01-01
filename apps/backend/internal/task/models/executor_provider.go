@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 )
 
 const (
@@ -11,6 +12,12 @@ const (
 	ExecutorProviderIDPrefix    = "exec-plugin-"
 	ExecutorProfileSecretPrefix = "$kandev-secret:"
 )
+
+// ErrExecutorProviderInstallationUnavailable identifies the specific recovery
+// failure where the recorded plugin installation is no longer active. Other
+// profile recovery errors, such as changed environment ownership or failed
+// credential validation, keep their own classification.
+var ErrExecutorProviderInstallationUnavailable = errors.New("recorded provider installation is unavailable")
 
 // ExecutorProfileSecretReference encodes a vault ID in the existing scalar
 // profile map without adding a schema column or exposing cleartext.

@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
+	"github.com/kandev/kandev/internal/system/metrics"
 	"github.com/kandev/kandev/internal/system/storage"
 	"github.com/kandev/kandev/internal/system/storage/filescan"
 )
@@ -38,6 +40,8 @@ type Config struct {
 	Mutations  *storage.MutationGate
 	Scanner    *filescan.Limiter
 	OnProgress func(filescan.Progress)
+	// EntryLimit bounds cleanup examinations per pass; zero uses the default.
+	EntryLimit int
 	mountID    func(string) (string, error)
 }
 
@@ -46,6 +50,8 @@ type Provider struct {
 	config       Config
 	cleanupMu    sync.Mutex
 	cleanupState *cleanupSession
+	now          func() time.Time
+	diskUsage    func(context.Context, string) (metrics.DiskCapacity, error)
 }
 
 // Analysis describes the configured cache without changing it.
@@ -315,9 +321,16 @@ func (p *Provider) cleanupWithSettingsLocked(
 		return result, err
 	}
 	return p.cleanupContentsWithPreparedRoot(
-		ctx, cachePath, adopted, settings.GoCache.MaxBytes, cleanupEntryLimit,
+		ctx, cachePath, adopted, settings.GoCache.MaxBytes, p.cleanupEntryLimit(),
 		"filesystem", cacheFilesystemIdentity, rootHandle,
 	)
+}
+
+func (p *Provider) cleanupEntryLimit() int {
+	if p.config.EntryLimit > 0 {
+		return p.config.EntryLimit
+	}
+	return cleanupEntryLimit
 }
 
 // ValidateAdoption verifies an explicitly confirmed external cache path.

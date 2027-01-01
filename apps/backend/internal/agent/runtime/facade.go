@@ -14,6 +14,7 @@ import (
 const (
 	StopReasonRecoverableAgentFailure = lifecycle.StopReasonRecoverableAgentFailure
 	StopReasonAgentBootstrapFailed    = lifecycle.StopReasonAgentBootstrapFailed
+	StopReasonSessionRemoved          = lifecycle.StopReasonSessionRemoved
 )
 
 // New returns a Runtime backed by the supplied Backend (typically a
@@ -25,7 +26,26 @@ func New(backend Backend) Runtime {
 // IsNotFound reports whether err identifies runtime execution state that no
 // longer exists, including the lifecycle sentinel behind the runtime facade.
 func IsNotFound(err error) bool {
+	if errors.Is(err, lifecycle.ErrExecutionAbsenceUnconfirmed) {
+		return false
+	}
 	return errors.Is(err, ErrNotFound) || errors.Is(err, lifecycle.ErrExecutionNotFound)
+}
+
+// IsTerminalPermissionError reports whether a permission operation returned a
+// result that cannot be changed by retrying the same request.
+func IsTerminalPermissionError(err error) bool {
+	type permissionError interface{ PermissionCode() string }
+	var coded permissionError
+	if !errors.As(err, &coded) {
+		return false
+	}
+	switch coded.PermissionCode() {
+	case streams.PermissionErrorAlreadyResolved, streams.PermissionErrorStale, streams.PermissionErrorNotFound:
+		return true
+	default:
+		return false
+	}
 }
 
 // facade is the default Runtime implementation: a thin adapter over
@@ -139,7 +159,7 @@ func (f *facade) Stop(ctx context.Context, executionID string, reason string) er
 		return fmt.Errorf("runtime: executionID is required")
 	}
 	err := f.backend.StopAgentWithReason(ctx, executionID, reason, false)
-	if errors.Is(err, lifecycle.ErrExecutionNotFound) {
+	if !errors.Is(err, lifecycle.ErrExecutionAbsenceUnconfirmed) && errors.Is(err, lifecycle.ErrExecutionNotFound) {
 		return errors.Join(ErrNotFound, err)
 	}
 	return err
@@ -204,6 +224,42 @@ func (f *facade) ExecuteBackgroundWorkAction(ctx context.Context, executionID st
 	return f.backend.ExecuteBackgroundWorkAction(ctx, executionID, req)
 }
 
+type runPermissionBackend interface {
+	ResolveRunPermission(ctx context.Context, executionID, requestID, pendingID, optionID string) error
+	CancelRunPermission(ctx context.Context, executionID, requestID, pendingID string) error
+}
+
+func (f *facade) runPermissionBackend(executionID string) (runPermissionBackend, error) {
+	if executionID == "" {
+		return nil, fmt.Errorf("runtime: executionID is required")
+	}
+	backend, ok := f.backend.(runPermissionBackend)
+	if !ok {
+		return nil, ErrUnsupported
+	}
+	return backend, nil
+}
+
+// ResolveRunPermission delegates to a backend that can address permissions
+// by execution.
+func (f *facade) ResolveRunPermission(ctx context.Context, executionID, requestID, pendingID, optionID string) error {
+	backend, err := f.runPermissionBackend(executionID)
+	if err != nil {
+		return err
+	}
+	return backend.ResolveRunPermission(ctx, executionID, requestID, pendingID, optionID)
+}
+
+// CancelRunPermission delegates to a backend that can address permissions
+// by execution.
+func (f *facade) CancelRunPermission(ctx context.Context, executionID, requestID, pendingID string) error {
+	backend, err := f.runPermissionBackend(executionID)
+	if err != nil {
+		return err
+	}
+	return backend.CancelRunPermission(ctx, executionID, requestID, pendingID)
+}
+
 // launchRequestFromSpec builds the lifecycle.LaunchRequest the backend
 // expects. If the caller supplies a pre-built *lifecycle.LaunchRequest
 // in Metadata["launch_request"], we use it as the base and overlay the
@@ -213,6 +269,9 @@ func launchRequestFromSpec(spec LaunchSpec) *lifecycle.LaunchRequest {
 	if base, ok := spec.Metadata["launch_request"].(*lifecycle.LaunchRequest); ok && base != nil {
 		copy := *base
 		req = &copy
+	}
+	if spec.LLMProxy != nil {
+		req.LLMProxy = spec.LLMProxy
 	}
 	if spec.AgentProfileID != "" {
 		req.AgentProfileID = spec.AgentProfileID
@@ -284,7 +343,7 @@ func executionFromAgentExecution(exec *lifecycle.AgentExecution) *Execution {
 		FinishedAt:     exec.FinishedAt,
 		ExitCode:       exec.ExitCode,
 		ErrorMessage:   exec.ErrorMessage,
-		ACPSessionID:   exec.ACPSessionID,
+		ACPSessionID:   exec.ACPSessionID(),
 		Owner:          exec.OwnerSnapshot(),
 		Metadata:       exec.MetadataSnapshot(),
 	}

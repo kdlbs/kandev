@@ -216,6 +216,14 @@ This design preserves the technical source detail for `REQ-INTEGRATIONS-GITHUB-A
   disclosure is opened, **THEN** both show the same credential policy, method, actor truth, and
   transport without horizontal overflow.
 
+For native GitHub PR creation, agentctl resolves the executable before building
+the subprocess command. It uses PATH and, on Windows, PATHEXT from the task
+environment. It passes that same environment to the selected executable. The
+managed shim can then redeem the task lease for the GitHub repository. A missing
+task PATH or one without a usable `gh` causes an executable lookup error without
+searching the agentctl process PATH.
+See `AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.23`.
+
 ## Success Criteria
 
 - No runtime, callback, webhook, cache, broker, or status path resolves a GitHub App without both
@@ -240,7 +248,8 @@ This design preserves the technical source detail for `REQ-INTEGRATIONS-GITHUB-A
 - Automatically editing an imported App's GitHub settings or uninstalling an App on disconnect.
 - Automatic private-key/client-secret rotation; users replace an unbound stored registration or
   import the replacement App credentials through the guided flow.
-- GitHub Enterprise Server, enterprise-owned Apps, or hosts other than `github.com`.
+- Enterprise-owned Apps. GHES and GHE.com host support is defined in the
+  [GitHub Enterprise host design](github-enterprise-hosts.md).
 - Kandev multi-user login, workspace membership, or RBAC implementation.
 - Publishing Apps to GitHub Marketplace.
 - Discovering or verifying the actor behind inherited credential managers, SSH agents, or explicit

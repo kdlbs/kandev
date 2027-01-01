@@ -3,6 +3,8 @@ package workflowsync
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"testing"
 	"time"
 
@@ -12,6 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/common/authcircuit"
+	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kandev/kandev/internal/github"
 )
 
 func setupTestStore(t *testing.T) *Store {
@@ -65,7 +69,7 @@ func TestStore_UpsertResetsSyncStatus(t *testing.T) {
 	require.NoError(t, err)
 	failAt := time.Now().UTC().Truncate(time.Second)
 	require.NoError(t, store.RecordSyncStatus(
-		ctx, "ws-1", false, "boom", nil, "", failAt,
+		ctx, "ws-1", false, "boom", nil, nil, "", failAt,
 		authcircuit.State{FailureClass: authcircuit.FailureClassConfig, ConsecutiveFailures: 3, NextRetryAt: &failAt},
 	))
 
@@ -92,7 +96,7 @@ func TestStore_RecordSyncStatusRoundtrip(t *testing.T) {
 	at := time.Now().UTC().Truncate(time.Second)
 	warnings := []string{"workflow \"X\" not updated", "flows/broken.yml: bad yaml"}
 	require.NoError(t, store.RecordSyncStatus(
-		ctx, "ws-1", false, "boom", warnings, "hash-2", at,
+		ctx, "ws-1", false, "boom", warnings, nil, "hash-2", at,
 		authcircuit.State{FailureClass: authcircuit.FailureClassTransient, ConsecutiveFailures: 1, NextRetryAt: &at},
 	))
 
@@ -120,7 +124,7 @@ func TestStore_RecordSyncStatus_SuccessClearsCircuit(t *testing.T) {
 
 	failAt := time.Now().UTC().Truncate(time.Second)
 	require.NoError(t, store.RecordSyncStatus(
-		ctx, "ws-1", false, "boom", nil, "", failAt,
+		ctx, "ws-1", false, "boom", nil, nil, "", failAt,
 		authcircuit.State{FailureClass: authcircuit.FailureClassAuth, ConsecutiveFailures: 2, NextRetryAt: &failAt},
 	))
 
@@ -129,7 +133,7 @@ func TestStore_RecordSyncStatus_SuccessClearsCircuit(t *testing.T) {
 	require.Equal(t, authcircuit.FailureClassAuth, cfg.FailureClass)
 
 	okAt := failAt.Add(time.Minute)
-	require.NoError(t, store.RecordSyncStatus(ctx, "ws-1", true, "", nil, "hash-ok", okAt, authcircuit.State{}))
+	require.NoError(t, store.RecordSyncStatus(ctx, "ws-1", true, "", nil, nil, "hash-ok", okAt, authcircuit.State{}))
 
 	cfg, err = store.GetConfigForWorkspace(ctx, "ws-1")
 	require.NoError(t, err)
@@ -186,6 +190,27 @@ func TestStore_addCircuitColumns_UsesPostgresTimestampType(t *testing.T) {
 	assert.Equal(t, "TIMESTAMPTZ", columnType)
 }
 
+func TestStore_RecordSyncStatusBindsRecoveryResetTypes(t *testing.T) {
+	rawDB, err := sql.Open("workflowsync-record-status-args", "")
+	require.NoError(t, err)
+	db := sqlx.NewDb(rawDB, "sqlite3")
+	t.Cleanup(func() { _ = db.Close() })
+	store := &Store{db: db, ro: db}
+
+	err = store.RecordSyncStatus(
+		context.Background(),
+		"ws-1",
+		true,
+		"",
+		nil,
+		nil,
+		"hash-1",
+		time.Date(2026, 8, 29, 7, 0, 0, 0, time.UTC),
+		authcircuit.State{},
+	)
+	require.NoError(t, err)
+}
+
 func TestStore_ListConfigs(t *testing.T) {
 	store := setupTestStore(t)
 	ctx := context.Background()
@@ -230,4 +255,102 @@ func TestStore_PollEnabledRoundtrip(t *testing.T) {
 	cfg, err = store.UpsertConfigForWorkspace(ctx, "ws-1", req)
 	require.NoError(t, err)
 	assert.False(t, cfg.PollEnabled)
+}
+
+func TestStore_WorkflowSyncRecoveryColumnsExist(t *testing.T) {
+	store := setupTestStore(t)
+	rows, err := store.db.Query(`PRAGMA table_info(workflow_sync_configs)`)
+	if rows != nil {
+		t.Cleanup(func() { _ = rows.Close() })
+	}
+	require.NoError(t, err)
+	columns := map[string]bool{}
+	for rows.Next() {
+		var cid, notNull, primaryKey int
+		var name, columnType string
+		var defaultValue any
+		require.NoError(t, rows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &primaryKey))
+		columns[name] = true
+	}
+	require.NoError(t, rows.Err())
+	for _, name := range []string{
+		"consecutive_failures", "next_retry_at", "last_error_class",
+		"poll_suspended", "poll_suspension_reason",
+	} {
+		assert.True(t, columns[name], "missing workflow-sync recovery column %s", name)
+	}
+}
+
+func TestStore_RecordSyncFailureRoundtripAndConfigSaveReset(t *testing.T) {
+	store := setupTestStore(t)
+	ctx := context.Background()
+	_, err := store.UpsertConfigForWorkspace(ctx, "ws-1", testRequest())
+	require.NoError(t, err)
+	now := time.Date(2026, 8, 29, 7, 0, 0, 0, time.UTC)
+	nextAttempt := now.Add(5 * time.Minute)
+	require.NoError(t, store.RecordSyncFailure(ctx, "ws-1", "rate limited", failureDirective{
+		Class: string(github.FailureSecondaryRateLimit), Consecutive: 3,
+		NextAttemptAt: &nextAttempt,
+		Suspended:     true,
+	}, now))
+
+	cfg, err := store.GetConfigForWorkspace(ctx, "ws-1")
+	require.NoError(t, err)
+	assert.Equal(t, 3, cfg.ConsecutiveFailures)
+	require.NotNil(t, cfg.NextAttemptAt)
+	assert.Equal(t, nextAttempt, *cfg.NextAttemptAt)
+	assert.Equal(t, string(github.FailureSecondaryRateLimit), cfg.LastErrorClass)
+	assert.True(t, cfg.PollSuspended)
+
+	cfg, err = store.UpsertConfigForWorkspace(ctx, "ws-1", testRequest())
+	require.NoError(t, err)
+	assert.Zero(t, cfg.ConsecutiveFailures)
+	assert.Nil(t, cfg.NextAttemptAt)
+	assert.Empty(t, cfg.LastErrorClass)
+	assert.False(t, cfg.PollSuspended)
+	assert.Empty(t, cfg.PollSuspensionReason)
+}
+
+func TestSchemaSQLForDriverRendersBooleanDefaultsForPostgres(t *testing.T) {
+	schema := "poll_suspended BOOLEAN NOT NULL DEFAULT 0, next_attempt_at DATETIME"
+	assert.Equal(t,
+		"poll_suspended BOOLEAN NOT NULL DEFAULT FALSE, next_attempt_at TIMESTAMPTZ",
+		schemaSQLForDriver(schema, dialect.PGX),
+	)
+}
+
+func init() {
+	sql.Register("workflowsync-record-status-args", recordStatusArgDriver{})
+}
+
+type recordStatusArgDriver struct{}
+
+func (recordStatusArgDriver) Open(string) (driver.Conn, error) {
+	return recordStatusArgConn{}, nil
+}
+
+type recordStatusArgConn struct{}
+
+func (recordStatusArgConn) Prepare(string) (driver.Stmt, error) {
+	return nil, errors.New("prepare is not supported")
+}
+
+func (recordStatusArgConn) Close() error {
+	return nil
+}
+
+func (recordStatusArgConn) Begin() (driver.Tx, error) {
+	return nil, errors.New("transactions are not supported")
+}
+
+func (recordStatusArgConn) ExecContext(_ context.Context, _ string, args []driver.NamedValue) (driver.Result, error) {
+	if _, ok := args[11].Value.(bool); !ok {
+		return nil, errors.New("poll_suspended reset argument must be bool")
+	}
+	switch args[12].Value.(type) {
+	case int64:
+		return driver.RowsAffected(1), nil
+	default:
+		return nil, errors.New("poll_suspension_reason reset argument must be integer")
+	}
 }

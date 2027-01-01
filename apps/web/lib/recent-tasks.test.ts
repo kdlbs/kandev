@@ -15,8 +15,6 @@ function entry(taskId: string, title = taskId): RecentTaskEntry {
     taskId,
     title,
     visitedAt: `2026-05-02T10:00:${taskId.padStart(2, "0")}Z`,
-    taskState: "TODO",
-    sessionState: null,
     repositoryPath: null,
     workflowId: "workflow-1",
     workflowName: "Main Workflow",
@@ -34,6 +32,26 @@ describe("recent task storage", () => {
     window.localStorage.setItem(RECENT_TASKS_STORAGE_KEY, "{not json");
 
     expect(getRecentTasks()).toEqual([]);
+  });
+
+  it("keeps legacy visits without preserving old status on write", () => {
+    const saved = {
+      ...entry("1", "Finished task"),
+      taskState: "IN_PROGRESS",
+      sessionState: "RUNNING",
+    };
+    window.localStorage.setItem(RECENT_TASKS_STORAGE_KEY, JSON.stringify([saved]));
+
+    const [visit] = getRecentTasks();
+    expect(visit).toMatchObject({
+      taskId: "1",
+      title: "Finished task",
+      visitedAt: saved.visitedAt,
+    });
+    setRecentTasks([saved]);
+    const [stored] = JSON.parse(window.localStorage.getItem(RECENT_TASKS_STORAGE_KEY) ?? "[]");
+    expect(stored).not.toHaveProperty("taskState");
+    expect(stored).not.toHaveProperty("sessionState");
   });
 
   it("stores newest visits first and deduplicates by task id", () => {

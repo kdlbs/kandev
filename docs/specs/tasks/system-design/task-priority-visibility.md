@@ -48,14 +48,18 @@ Office task surface remains a separate consumer with its own vocabulary.
   renders a non-medium indicator, and the shared card menu sends priority
   changes through the existing update hook. The Priority submenu uses a
   leading icon consistent with the other card actions.
+- The shared `TaskPriorityIndicator` renders `critical` with Tabler
+  `IconChevronsUp` in the existing red, 14-pixel badge. Failed session rows
+  render the warning triangle through `getSessionStateIcon`. The two glyphs
+  differ at the badge size in both themes (`AC-TASKS-PRIORITY-VISIBILITY-001.11`).
 - The desktop sidebar and the phone or tablet task-navigation surface render the
   shared `TaskSwitcher`. Its task projection carries priority, its row uses the
   same task-owned indicator presentation as the kanban card, and its single-task
   context menu uses the existing priority update hook. The row renders priority
   in its existing inline badge area after the title, outside the fixed leading
   state-icon column, so priority presence does not change title alignment. The
-  shared task priority metadata owns token order, localized label keys,
-  indicator shapes and colors; no sidebar-specific priority vocabulary is added.
+  shared task priority metadata supplies token order and localized label keys.
+  `TaskPriorityIndicator` owns the shared indicator shapes and colors.
 - The `/tasks` task list view renders each row's title line through
   `PrimaryTaskLine` in `apps/web/app/tasks/rich-task-list-row.tsx`, which both
   the compact and the detailed row displays share. That line renders the shared
@@ -168,6 +172,9 @@ from a touch disclosure for coarse pointers.
   persistence, and the live `task.updated` result.
 - Existing desktop priority tests continue to cover the card indicator, create
   dialog, both menu triggers, idempotent writes, and remote convergence.
+- The shared indicator regression compares the rendered Critical SVG shape with
+  the failed-session SVG shape. Existing desktop and phone kanban priority
+  scenarios verify the Critical glyph on the card.
 - Task-switcher projection tests verify that desktop and mobile adapters retain
   priority. Shared row tests verify the non-medium display contract and invalid
   value fallback. Task-switcher menu tests verify the icon, option order, current

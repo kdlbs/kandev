@@ -18,7 +18,7 @@ import { getWebSocketClient } from "@/lib/ws/connection";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { findTaskInSnapshots } from "@/lib/kanban/find-task";
 import { useArchiveAndSwitchTask, useTaskActions } from "@/hooks/use-task-actions";
-import { useTaskRemoval, useTaskRemovalSuccessNotifier } from "@/hooks/use-task-removal";
+import { useTaskRemoval } from "@/hooks/use-task-removal";
 import type { MessageAction } from "@/components/task/chat/types";
 import { TaskDeleteConfirmDialog } from "@/components/task/task-delete-confirm-dialog";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
@@ -270,8 +270,7 @@ function DeleteActionButton({
   );
   const store = useAppStoreApi();
   const { deleteTaskById } = useTaskActions();
-  const notifySuccess = useTaskRemovalSuccessNotifier();
-  const { runTaskRemoval } = useTaskRemoval({ store, notifySuccess });
+  const { runTaskRemoval } = useTaskRemoval({ store });
 
   const handleDeleteConfirm = useCallback(
     async ({

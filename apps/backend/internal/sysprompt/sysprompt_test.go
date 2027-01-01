@@ -45,6 +45,8 @@ func TestConfigContext_ContainsAllTools(t *testing.T) {
 		"update_mcp_config_kandev",
 		"list_shared_prompts_kandev",
 		"get_shared_prompt_kandev",
+		"export_shared_prompts_kandev",
+		"import_shared_prompts_kandev",
 		"search_settings_kandev",
 		"describe_setting_kandev",
 		"list_settings_resources_kandev",
@@ -115,6 +117,13 @@ func TestConfigContext_DocumentsSettingsDiscoveryFlow(t *testing.T) {
 	assert.Contains(t, ctx, "Describe the setting with describe_setting_kandev before reading or writing it.")
 }
 
+func TestConfigContextRequiresExplicitPromptChanges(t *testing.T) {
+	ctx := ConfigContext()
+	assert.Contains(t, ctx, "explicitly requested or agreed")
+	assert.Contains(t, ctx, "read back")
+	assert.NotContains(t, ctx, "Allow agent edits")
+}
+
 func TestInjectConfigContext_WrapsInSystemTags(t *testing.T) {
 	result := InjectConfigContext(testSessionID, testConfigPrompt)
 	assert.True(t, strings.HasPrefix(result, TagStart))
@@ -167,12 +176,41 @@ func TestFormatKandevContext_UserQuestionIsHardInputBarrier(t *testing.T) {
 	})
 
 	assert.Contains(t, context, "hard user-input barrier")
-	assert.Contains(t, context, "do not call another tool")
-	assert.Contains(t, context, "do not continue working")
-	assert.Contains(t, context, "do not provide a final response")
-	assert.Contains(t, context, "until the tool returns completed user answers or a structured rejection")
-	assert.Contains(t, context, "If the tool reports a validation error before creating a question, correct the request and retry")
-	assert.Contains(t, context, "If an accepted question returns without completed answers or a structured rejection, end your turn immediately")
+	assert.Contains(t, context, "do no more work, make no tool calls, or send a final response until completed answers or structured rejection")
+	assert.Contains(t, context, "On validation error before question creation, correct and retry")
+	assert.Contains(t, context, "If an accepted call returns incomplete")
+	assert.Contains(t, context, "end the turn without inferring an answer or continuing work")
+}
+
+func TestFormatKandevContext_ConciseQuestionContext(t *testing.T) {
+	normalTask := FormatKandevContextWithOptions("task-abc", "session-xyz", KandevContextOptions{
+		IncludeUserQuestionTool: true,
+	})
+	for _, expected := range []string{
+		"1-3 short sentences or brief bullets",
+		"about 100 words or fewer",
+		"full reports, logs, and repeated conversation outside this call, before it",
+		"each question and its options self-contained",
+		"hard user-input barrier",
+	} {
+		assert.Contains(t, normalTask, expected)
+	}
+
+	for name, options := range map[string]KandevContextOptions{
+		"autopilot child": {
+			Autopilot:                 true,
+			IncludeParentQuestionTool: true,
+		},
+		"autopilot root": {
+			Autopilot: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			context := FormatKandevContextWithOptions("task-abc", "session-xyz", options)
+			assert.NotContains(t, context, "1-3 short sentences or brief bullets")
+			assert.NotContains(t, context, "about 100 words or fewer")
+		})
+	}
 }
 
 func TestFormatKandevContext_TitleToolFollowsCapability(t *testing.T) {
@@ -516,6 +554,70 @@ func TestInjectKandevContext_SystemContentStrippable(t *testing.T) {
 	result := InjectKandevContext("task-abc", "session-xyz", "Do something", false)
 	stripped := StripSystemContent(result)
 	assert.Equal(t, "Do something", stripped)
+}
+
+func TestInjectAgentProjectInstructionsReplacesPriorWorkspaceAndKeepsPathsAsData(t *testing.T) {
+	old := AgentProjectInstructions("coordinator", "/old/context", "/old/repo", []string{"/old/repo"})
+	prompt := InjectAgentProjectInstructions("Do the work", old)
+	current := AgentProjectInstructions("coordinator", "/new/context", "/new/repo", []string{"/new/repo", "/sibling/repo"})
+	got := InjectAgentProjectInstructions(prompt, current)
+
+	assert.Contains(t, got, `"/new/context"`)
+	assert.Contains(t, got, `"/new/repo"`)
+	assert.Contains(t, got, `"/sibling/repo"`)
+	assert.NotContains(t, got, "/old/context")
+	assert.Equal(t, 1, strings.Count(got, "KANDEV AGENT PROJECT CONTEXT"))
+	assert.Contains(t, got, "create_agent_project_worker_kandev")
+	assert.Contains(t, got, "accept_agent_project_worker_kandev")
+	assert.NotContains(t, StripSystemContent(got), "KANDEV AGENT PROJECT CONTEXT")
+}
+
+func TestAgentProjectWorkerInstructionsDoNotGrantCoordinatorRole(t *testing.T) {
+	content := AgentProjectInstructions("economy", "/project/context", "/project/repo", []string{"/project/repo"})
+	assert.Contains(t, content, "You are the Worker")
+	assert.Contains(t, content, "get_agent_project_task_kandev")
+	assert.Contains(t, content, "report_agent_project_worker_kandev")
+	assert.NotContains(t, content, "create_agent_project_worker_kandev")
+}
+
+func TestAgentProjectInstructionsKnowledgeGuidance(t *testing.T) {
+	for _, tt := range []struct {
+		tier        string
+		coordinator bool
+	}{
+		{tier: "coordinator", coordinator: true},
+		{tier: "economy"},
+		{tier: "frontier"},
+	} {
+		t.Run(tt.tier, func(t *testing.T) {
+			content := AgentProjectInstructions(tt.tier, "/project/context", "/project/repo", []string{"/project/repo"})
+			indexPosition := strings.Index(content, "index.md")
+			notesPosition := strings.Index(content, "notes.md")
+			assert.GreaterOrEqual(t, indexPosition, 0)
+			assert.Greater(t, notesPosition, indexPosition, "the index must be the entry point before notes")
+			assert.Contains(t, content, "If index.md is missing")
+			assert.Contains(t, content, "directory entries")
+			assert.Contains(t, content, "non-empty string `type`")
+			assert.Contains(t, content, "index.md and log.md")
+			assert.Contains(t, content, "relative links")
+			assert.Contains(t, content, "unfamiliar metadata")
+			assert.Contains(t, content, "legacy Markdown")
+			assert.Contains(t, content, "Do not invent source or verification claims")
+			assert.Contains(t, content, "metadata does not grant permissions")
+			assert.Contains(t, content, "KANDEV AGENT PROJECT CONTEXT")
+			assert.Contains(t, content, `"/project/context"`)
+
+			if tt.coordinator {
+				assert.Contains(t, content, "Keep notes concise")
+				assert.Contains(t, content, "maintain index links and descriptions")
+				assert.Contains(t, content, "create_agent_project_worker_kandev")
+			} else {
+				assert.Contains(t, content, "You are the Worker")
+				assert.NotContains(t, content, "maintain index links and descriptions")
+				assert.NotContains(t, content, "create_agent_project_worker_kandev")
+			}
+		})
+	}
 }
 
 // --- StripSystemContent tests ---

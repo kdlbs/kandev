@@ -1,4 +1,6 @@
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { useLayoutEffect, useRef } from "react";
+import { ShortcutTargetProvider, useShortcutTargets } from "@/lib/keyboard/shortcut-targets";
 import type { Editor, TiptapEditorHTMLElement } from "@tiptap/core";
 import type { StoreApi } from "zustand";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -89,13 +91,26 @@ function mountedEditor(container: HTMLElement) {
   return { element, editor: element.editor };
 }
 
-async function mountPanel() {
+function CanvasFrame() {
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const targets = useShortcutTargets();
+  useLayoutEffect(() => {
+    const canvas = frameRef.current?.contentDocument;
+    if (canvas) return targets.addCanvas(canvas);
+  }, [targets]);
+  return <iframe ref={frameRef} title="Canvas" />;
+}
+
+async function mountPanel(withCanvas = false) {
   const view = render(
     <StateProvider>
       <ToastProvider>
         <TooltipProvider>
           <CaptureStore />
-          <TaskPlanPanel taskId={TASK} />
+          <ShortcutTargetProvider>
+            {withCanvas && <CanvasFrame />}
+            <TaskPlanPanel taskId={TASK} />
+          </ShortcutTargetProvider>
         </TooltipProvider>
       </ToastProvider>
     </StateProvider>,
@@ -186,34 +201,57 @@ describe("real Plan panel save continuity", () => {
   );
 
   // @covers AC-TASKS-DOCUMENTS-003.5, AC-TASKS-DOCUMENTS-003.3
-  it("routes Ctrl+S through the same protected draft lifecycle", async () => {
-    Object.assign(fixture.breakpoint, {
-      breakpoint: "desktop",
-      isMobile: false,
-      isDesktop: true,
-      isFullDesktop: true,
-      isFinePointer: true,
-      usesDesktopWorkbench: true,
-    });
-    const request = deferredSave();
-    fixture.update.mockImplementationOnce(() => request.promise);
-    const view = await mountPanel();
-    typeOutline(view.editor, SUBMITTED);
-    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
-    expect(fixture.update).toHaveBeenCalledExactlyOnceWith(TASK, SUBMITTED, "Plan");
-    typeOutline(view.editor, NEWER);
-    await act(async () => {
-      request.resolve(planFor(SUBMITTED));
-      await Promise.resolve();
-    });
-    expect(view.container.querySelector(".ProseMirror")).toBe(view.element);
-    expect(view.editor.getText()).toBe(NEWER);
-    await advanceAutosave();
-    expect(fixture.update).toHaveBeenCalledTimes(2);
-    expect(fixture.update).toHaveBeenLastCalledWith(TASK, NEWER, "Plan");
+  it.each(["host", "canvas"])(
+    "routes Ctrl+S through the protected draft lifecycle from %s",
+    async (origin) => {
+      Object.assign(fixture.breakpoint, {
+        breakpoint: "desktop",
+        isMobile: false,
+        isDesktop: true,
+        isFullDesktop: true,
+        isFinePointer: true,
+        usesDesktopWorkbench: true,
+      });
+      const request = deferredSave();
+      fixture.update.mockImplementationOnce(() => request.promise);
+      const view = await mountPanel(origin === "canvas");
+      const frame = view.container.querySelector<HTMLIFrameElement>('iframe[title="Canvas"]');
+      const keyboardTarget = origin === "canvas" ? frame!.contentDocument!.body : window;
+      const pressSave = () =>
+        fireEvent(
+          keyboardTarget,
+          new KeyboardEvent("keydown", {
+            key: "s",
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      expect(pressSave()).toBe(false);
+      expect(fixture.update).not.toHaveBeenCalled();
+      typeOutline(view.editor, SUBMITTED);
+      expect(fixture.update).not.toHaveBeenCalled();
+      expect(pressSave()).toBe(false);
+      expect(fixture.update).toHaveBeenCalledExactlyOnceWith(TASK, SUBMITTED, "Plan");
+      typeOutline(view.editor, NEWER);
+      expect(pressSave()).toBe(false);
+      expect(fixture.update).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        request.resolve(planFor(SUBMITTED));
+        await Promise.resolve();
+      });
+      expect(view.container.querySelector(".ProseMirror")).toBe(view.element);
+      expect(view.editor.getText()).toBe(NEWER);
+      await advanceAutosave();
+      expect(fixture.update).toHaveBeenCalledTimes(2);
+      expect(fixture.update).toHaveBeenLastCalledWith(TASK, NEWER, "Plan");
 
-    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
-    await advanceAutosave(3);
-    expect(fixture.update).toHaveBeenCalledTimes(2);
-  });
+      fireEvent(
+        keyboardTarget,
+        new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+      await advanceAutosave(3);
+      expect(fixture.update).toHaveBeenCalledTimes(2);
+    },
+  );
 });

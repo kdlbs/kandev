@@ -137,3 +137,20 @@ describe("helpers", () => {
     });
   });
 });
+
+it("blocks remote cleartext credential transport for pending workspace keys", () => {
+  expect(
+    providerConfigInvalidReasonKey({
+      providerKind: "openai_compatible",
+      providerBaseUrl: "http://remote.invalid/v1",
+      providerApiKeyWorkspaceProvided: true,
+    }),
+  ).toBe("agents:providerBaseUrlInvalid");
+  expect(
+    providerConfigInvalidReasonKey({
+      providerKind: "openai_compatible",
+      providerBaseUrl: "https://remote.invalid/v1",
+      providerApiKeyWorkspaceSlotId: "slot",
+    }),
+  ).toBeUndefined();
+});

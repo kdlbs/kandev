@@ -3,9 +3,10 @@
 import { IconAlertCircle, IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { useActiveTaskRepositoryRoots } from "@/hooks/domains/session/use-task-repository-roots";
+import { RootContextMenuIfAvailable } from "./root-context-menu";
 import { Button } from "@kandev/ui/button";
 import { useDockviewStore } from "@/lib/state/dockview-store";
-import { groupByRepositoryName } from "@/lib/group-by-repo";
 import type { CommitDetailTarget, OpenDiffOptions } from "@/lib/state/diff-target-types";
 import type { CommitItem } from "./commit-row";
 import { CommitRow, createCommitFileNavigationRequest } from "./commit-row";
@@ -112,17 +113,22 @@ function HistorySectionRow({
     ]),
   );
 
-  const groups = groupByRepositoryName(sectionCommits, (commit) => commit.repository_name);
-  const singleUnscopedRepo = groups.length === 1 && groups[0]?.repositoryName === "";
-  const canShowActions = row.historyKind === "commits" && row.showActions && singleUnscopedRepo;
+  const singleUnscopedRepo =
+    sectionCommits.length > 0 && sectionCommits.every((commit) => !commit.repository_name);
+  const repo = row.rootName ?? "";
+  const canShowActions =
+    row.historyKind === "commits" &&
+    row.showActions &&
+    (row.rootName !== undefined || singleUnscopedRepo);
+  const prExists = !!actions.prByRepo?.[repo];
   const sectionAction = canShowActions ? (
     <CommitsGroupActions
-      repositoryName=""
-      aheadCount={aheadByRepo.get("") ?? 0}
-      prExists={!!actions.prByRepo?.[""]}
-      canCreatePR={!!actions.onRepoCreatePR && !actions.prByRepo?.[""]}
+      repositoryName={repo}
+      aheadCount={aheadByRepo.get(repo) ?? 0}
+      prExists={prExists}
+      canCreatePR={!prExists}
       onRepoPush={!actions.pushDisabled ? actions.onRepoPush : undefined}
-      onRepoCreatePR={actions.onRepoCreatePR}
+      onRepoCreatePR={prExists ? undefined : actions.onRepoCreatePR}
       stop={(event) => event.stopPropagation()}
     />
   ) : undefined;
@@ -159,6 +165,13 @@ function HistorySectionRow({
   );
 }
 
+function headerLabelForRoot(
+  root: ReturnType<typeof useActiveTaskRepositoryRoots>["roots"][number] | undefined,
+  fallback: string,
+): string {
+  return root ? root.displayLabel : fallback;
+}
+
 function HistoryRepositoryRow({
   row,
   actions,
@@ -178,25 +191,33 @@ function HistoryRepositoryRow({
   const label =
     actions.repoDisplayName?.(row.repositoryName) || row.repositoryName || t("common:repository");
   const showCommitActions = sectionCommitActionsEnabled(row);
-  const prExists = !!(actions.prByRepo?.[row.repositoryName] ?? actions.prByRepo?.[""]);
+  const prExists = !!actions.prByRepo?.[row.repositoryName];
+  const roots = useActiveTaskRepositoryRoots();
+  const root = roots.byTrackerName.get(row.repositoryName);
+  const headerLabel = headerLabelForRoot(root, label);
+  const headerButton = (
+    <button
+      type="button"
+      className="flex min-h-6 min-w-0 items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/80 cursor-pointer hover:text-foreground/80 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+      data-testid={row.historyKind === "pr" ? "pr-files-repo-header" : "commits-repo-header"}
+      data-changes-row-focus
+      aria-expanded={!row.collapsed}
+      onClick={() => onToggleRepository(row.sectionKey, row.repositoryName)}
+    >
+      {row.collapsed ? (
+        <IconChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/50" />
+      ) : (
+        <IconChevronDown className="h-3 w-3 shrink-0 text-muted-foreground/50" />
+      )}
+      <span className="truncate">{headerLabel}</span>
+      <span className="text-muted-foreground/50 normal-case tracking-normal">{row.count}</span>
+    </button>
+  );
   return (
     <div className="flex items-center justify-between gap-2 px-1 py-0.5">
-      <button
-        type="button"
-        className="flex min-h-6 min-w-0 items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/80 cursor-pointer hover:text-foreground/80 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-        data-testid={row.historyKind === "pr" ? "pr-files-repo-header" : "commits-repo-header"}
-        data-changes-row-focus
-        aria-expanded={!row.collapsed}
-        onClick={() => onToggleRepository(row.sectionKey, row.repositoryName)}
-      >
-        {row.collapsed ? (
-          <IconChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/50" />
-        ) : (
-          <IconChevronDown className="h-3 w-3 shrink-0 text-muted-foreground/50" />
-        )}
-        <span className="truncate">{label}</span>
-        <span className="text-muted-foreground/50 normal-case tracking-normal">{row.count}</span>
-      </button>
+      <RootContextMenuIfAvailable root={root} surface="changes">
+        {headerButton}
+      </RootContextMenuIfAvailable>
       {showCommitActions && (
         <CommitsGroupActions
           repositoryName={row.repositoryName}
@@ -204,7 +225,7 @@ function HistoryRepositoryRow({
           prExists={prExists}
           canCreatePR={!!actions.onRepoCreatePR && !prExists}
           onRepoPush={!actions.pushDisabled ? actions.onRepoPush : undefined}
-          onRepoCreatePR={actions.onRepoCreatePR}
+          onRepoCreatePR={prExists ? undefined : actions.onRepoCreatePR}
           stop={(event) => event.stopPropagation()}
         />
       )}
@@ -316,6 +337,13 @@ function CommitStatusHistoryRow({
   if (row.status === "empty") {
     return (
       <div className="px-3 py-3 text-xs text-muted-foreground">{t("task:noFilesInThisCommit")}</div>
+    );
+  }
+  if (row.status === "no-match") {
+    return (
+      <div role="status" aria-live="polite" className="px-3 py-3 text-xs text-muted-foreground">
+        {t("task:changesFilterCommitNoMatches")}
+      </div>
     );
   }
   return (

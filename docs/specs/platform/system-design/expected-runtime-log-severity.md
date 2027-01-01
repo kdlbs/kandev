@@ -23,7 +23,7 @@ level.
 
 | Requirement | Design section |
 | --- | --- |
-| `REQ-PLATFORM-EXPECTED-RUNTIME-LOG-SEVERITY-001` | [Child log forwarding](#child-log-forwarding), [Task-environment fallback](#task-environment-fallback), [Frontend restart recovery](#frontend-restart-recovery), [MCP observations during shutdown](#mcp-observations-during-shutdown), and [Session recovery projection](#session-recovery-projection) |
+| `REQ-PLATFORM-EXPECTED-RUNTIME-LOG-SEVERITY-001` | [Child log forwarding](#child-log-forwarding), [Task-environment fallback](#task-environment-fallback), [Frontend restart recovery](#frontend-restart-recovery), [MCP observations during shutdown](#mcp-observations-during-shutdown), [Session recovery projection](#session-recovery-projection), and [High-frequency polling and no-op reconciliation](#high-frequency-polling-and-no-op-reconciliation) |
 
 ## Child log forwarding
 
@@ -157,6 +157,31 @@ filtering tests. Check HTTP conditional responses and orchestrator events.
 See [durable harness boundaries](../../../decisions/2026-09-10-durable-harness-session-boundaries.md)
 for the existing persistence and recovery-admission guarantees.
 
+## High-frequency polling and no-op reconciliation
+
+Implements acceptance criteria `.25` and `.26`.
+
+- `internal/github/service_comparison_target.go` and
+  `internal/gitlab/service_comparison_target.go` log
+  `ComparisonTargetSameRepository` and `ComparisonTargetNoMatch` outcomes at
+  `Debug` level while keeping `ComparisonTargetMatched` and
+  `ComparisonTargetAmbiguous` at `Info` and failures at `Warn`.
+- `internal/orchestrator/event_handlers_git.go` logs routine push-detected
+  PR/MR workspace-group owner redirections at `Debug` level rather than `Info`.
+- `internal/common/httpmw/logging.go` defines
+  `defaultQuietPathSlowThreshold = 250 * time.Millisecond` and adds
+  `RequestLoggerWithQuietPaths(log, serverName, slowThreshold, quietPaths...)`.
+  `internal/agentctl/server/api/server.go` (`agentctl-instance`) passes
+  `defaultQuietPathSlowThreshold` and quiet paths `/health`, `/api/v1/status`,
+  `/api/v1/system/metrics`, `/api/v1/agent/delivery`, and
+  `/api/v1/agent/delivery/stream/ack`. Quiet paths suppress `DEBUG` log emission
+  only when `status >= 200 && status < 300` and `latency < slowThreshold`; slow
+  quiet-path `2xx` requests (`latency >= slowThreshold`) retain `DEBUG` HTTP
+  logging (not promoted to `INFO`), `>= 400` responses (except routine 404/499)
+  retain `WARN`, and all non-quiet endpoints keep existing logging.
+  `agentctl-control` (`internal/agentctl/server/api/control_server.go`) is
+  explicitly out of scope and retains `RequestLogger`.
+
 ## Failure and recovery
 
 An unknown child record remains a warning. This rule prevents a parser change
@@ -201,3 +226,4 @@ to release teardown without waiting for ACK.
 
 - [MCP attachment shutdown log classification](../../../plans/mcp-attachment-shutdown-logging/plan.md).
 - [Fresh-session recovery projection](../../../plans/fresh-session-recovery-projection/plan.md).
+- [Instance performance and DB contention](../../../plans/instance-performance-and-db-contention/plan.md).

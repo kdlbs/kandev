@@ -1,0 +1,20 @@
+Task 03 busy-turn evidence (2026-12-19)
+
+Replaced the four message-queue predecessor sleeps with mockTurnGate holds:
+- Quick chat keyboard/button case: active prompt is held; two queued entries
+  observed; release after count 2; completion marker then markers in FIFO order.
+- Task page submit-button case: release after visible Remove control; completion
+  marker then queued marker delivered before idle.
+- Auto-run OFF case: release after Auto-run toggled unchecked with three rows;
+  completion marker, idle, paused rows survive reload, then toggle delivers in order.
+- Plan-mode case: release after queue panel clean text and plan indicator
+  (data-plan-enabled=true); completion marker then queued marker and plan input.
+Each test owns its mockTurnGate marker and releases in finally.
+Verification:
+- `vitest run e2e/helpers/mock-turn-gate.test.ts
+  components/task/chat/clarification-panel-section.test.tsx`: 29 passed.
+- `e2e:run --host --shards 1 --project chromium
+  tests/chat/clarification.spec.ts tests/chat/message-queue.spec.ts`: 44 passed.
+- Deliberately failed intermediate probe before release in the Auto-run OFF case:
+  exited 1 in 10s, finally released the held mock turn, no hang; file restored
+  byte-for-byte (sha256 verified).

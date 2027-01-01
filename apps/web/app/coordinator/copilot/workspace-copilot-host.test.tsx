@@ -6,6 +6,7 @@ import type { Coordinator } from "@/lib/api/domains/coordinator-api";
 
 const IDS = vi.hoisted(() => ({
   launcher: "workspace-copilot-launcher",
+  headerSlot: "phone-task-header-slot",
   panel: "stub-panel",
   main: "page-main",
   goneButton: "stub-gone",
@@ -24,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   listCoordinators: vi.fn(),
   panelRenders: [] as string[],
   taskHasWalkthrough: false,
+  isMobile: false,
 }));
 
 vi.mock("@/hooks/domains/features/use-feature", () => ({
@@ -33,6 +35,9 @@ vi.mock("@/components/workspace-scope-provider", () => ({
   useWorkspaceScope: () => mocks.scope,
 }));
 vi.mock("@/src/spa-routes", () => ({ useResolvedSpaRoute: () => mocks.route }));
+vi.mock("@/hooks/use-responsive-breakpoint", () => ({
+  useResponsiveBreakpoint: () => ({ isMobile: mocks.isMobile }),
+}));
 vi.mock("@/lib/api/domains/coordinator-api", () => ({
   listCoordinators: mocks.listCoordinators,
   getCoordinator: vi.fn(),
@@ -42,14 +47,21 @@ vi.mock("@/components/right-side-panel", () => ({
     open,
     main,
     children,
+    onClose,
   }: {
     open: boolean;
     main: ReactNode;
     children: ReactNode;
+    onClose: () => void;
   }) => (
     <div>
       <div data-testid={IDS.main}>{main}</div>
-      {open && <div data-testid="rsp-panel">{children}</div>}
+      {open && (
+        <div data-testid="rsp-panel">
+          <button type="button" data-testid="rsp-close" onClick={onClose} />
+          {children}
+        </div>
+      )}
     </div>
   ),
 }));
@@ -88,27 +100,52 @@ vi.mock("./workspace-copilot-panel", () => ({
 }));
 
 import { WorkspaceCopilotHost } from "./workspace-copilot-host";
+import { useWorkspaceCopilotLauncherSlotRegistration } from "@/hooks/domains/coordinator/workspace-copilot-context";
+import {
+  TaskShellInteractiveProvider,
+  useTaskShellInteractive,
+} from "@/components/task/task-shell-interactive-context";
 
 const coordinator = (id: string) => ({ id, name: id }) as Coordinator;
 const LIST = { coordinators: [coordinator("c-1"), coordinator("c-2")] };
 
-function tree() {
+function PhoneTaskHeader() {
+  const register = useWorkspaceCopilotLauncherSlotRegistration();
+  const interactive = useTaskShellInteractive();
+  if (!register || !interactive) return null;
+  return <div ref={register} data-testid={IDS.headerSlot} />;
+}
+
+function tree(withHeader = false) {
   return (
     <TooltipProvider>
       <WorkspaceCopilotHost>
-        <span>page</span>
+        {withHeader ? <PhoneTaskHeader /> : <span>page</span>}
       </WorkspaceCopilotHost>
     </TooltipProvider>
   );
 }
 
-function mount() {
-  return render(tree());
+function mount(withHeader = false) {
+  return render(tree(withHeader));
+}
+
+function interactiveTree(interactive: boolean) {
+  return (
+    <TooltipProvider>
+      <WorkspaceCopilotHost>
+        <TaskShellInteractiveProvider interactive={interactive}>
+          <PhoneTaskHeader />
+        </TaskShellInteractiveProvider>
+      </WorkspaceCopilotHost>
+    </TooltipProvider>
+  );
 }
 
 beforeEach(() => {
   window.localStorage.clear();
   mocks.taskHasWalkthrough = false;
+  mocks.isMobile = false;
   mocks.flags.coordinator = true;
   mocks.flags.coordinatorPhase2 = true;
   mocks.scope.workspace = { scopes: ["workspace.manage"] };
@@ -240,6 +277,71 @@ describe("WorkspaceCopilotHost opening and choosing", () => {
     fireEvent.click(screen.getByTestId(IDS.switchButton));
     expect(panelCoordinator()).toBe("c-2");
     expect(window.localStorage.getItem(IDS.lastUsedKey)).toBe("c-2");
+  });
+});
+
+describe("WorkspaceCopilotHost phone task header slot", () => {
+  it("renders the one launcher in the phone task header", async () => {
+    mocks.isMobile = true;
+    mocks.route = { kind: "taskDetail", taskId: "t-1" };
+    mount(true);
+    await waitFor(() => expect(screen.queryByTestId(IDS.headerSlot)).not.toBeNull());
+    await waitFor(() => expect(launcher()).not.toBeNull());
+    expect(screen.getAllByTestId(IDS.launcher)).toHaveLength(1);
+    expect(screen.getByTestId(IDS.headerSlot).contains(launcher())).toBe(true);
+    expect(launcher()?.className).toContain("size-11");
+    expect(launcher()?.className).not.toContain("fixed");
+  });
+
+  it("floats when the route is not a task page even with a registered slot", async () => {
+    mocks.isMobile = true;
+    mocks.route = { kind: "kanban" };
+    mount(true);
+    await waitFor(() => expect(launcher()).not.toBeNull());
+    expect(screen.getByTestId(IDS.headerSlot).contains(launcher())).toBe(false);
+    expect(launcher()?.className).toContain("fixed");
+  });
+
+  it("floats on a task page without the phone breakpoint", async () => {
+    mocks.isMobile = false;
+    mocks.route = { kind: "taskDetail", taskId: "t-1" };
+    mount(true);
+    await waitFor(() => expect(launcher()).not.toBeNull());
+    expect(launcher()?.className).toContain("fixed");
+  });
+
+  it("floats while the mounted header is inert", async () => {
+    mocks.isMobile = true;
+    mocks.route = { kind: "taskDetail", taskId: "t-1" };
+    const view = render(interactiveTree(false));
+    await waitFor(() => expect(launcher()).not.toBeNull());
+    expect(screen.queryByTestId(IDS.headerSlot)).toBeNull();
+    expect(launcher()?.className).toContain("fixed");
+
+    view.rerender(interactiveTree(true));
+    await waitFor(() => expect(screen.getByTestId(IDS.headerSlot).contains(launcher())).toBe(true));
+    expect(launcher()?.className).not.toContain("fixed");
+  });
+
+  it("floats when the header slot unmounts", async () => {
+    mocks.isMobile = true;
+    mocks.route = { kind: "taskDetail", taskId: "t-1" };
+    const view = mount(true);
+    await waitFor(() => expect(screen.getByTestId(IDS.headerSlot).contains(launcher())).toBe(true));
+    view.rerender(tree(false));
+    await waitFor(() => expect(screen.queryByTestId(IDS.headerSlot)).toBeNull());
+    expect(launcher()?.className).toContain("fixed");
+  });
+
+  it("returns focus to the header launcher after close", async () => {
+    mocks.isMobile = true;
+    mocks.route = { kind: "taskDetail", taskId: "t-1" };
+    mount(true);
+    await waitFor(() => expect(launcher()).not.toBeNull());
+    fireEvent.click(launcher()!);
+    await waitFor(() => expect(screen.queryByTestId("rsp-close")).not.toBeNull());
+    fireEvent.click(screen.getByTestId("rsp-close"));
+    await waitFor(() => expect(document.activeElement).toBe(launcher()));
   });
 });
 

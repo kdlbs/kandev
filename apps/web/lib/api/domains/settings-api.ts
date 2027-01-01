@@ -1,4 +1,4 @@
-import { fetchJson, fetchJsonWithRetry, type ApiRequestOptions } from "../client";
+import { fetchJson, fetchJsonWithRetry, fetchResponse, type ApiRequestOptions } from "../client";
 import { getBackendConfig } from "@/lib/config";
 import type {
   Agent,
@@ -350,7 +350,7 @@ export async function createPrompt(
 
 export async function updatePrompt(
   promptId: string,
-  payload: { name?: string; content?: string; allow_agent_edits?: boolean },
+  payload: { name?: string; content?: string; expected_updated_at: string },
   options?: ApiRequestOptions,
 ) {
   return fetchJson<CustomPrompt>(`/api/v1/prompts/${promptId}`, {
@@ -363,6 +363,24 @@ export async function deletePrompt(promptId: string, options?: ApiRequestOptions
   return fetchJson<{ success: boolean }>(`/api/v1/prompts/${promptId}`, {
     ...options,
     init: { method: "DELETE", ...(options?.init ?? {}) },
+  });
+}
+
+// Prompt transfer returns the portable YAML document as text, not JSON.
+export async function exportPrompts(options?: ApiRequestOptions) {
+  const response = await fetchResponse("/api/v1/prompts/export", options);
+  return response.text();
+}
+
+export async function exportPrompt(promptId: string, options?: ApiRequestOptions) {
+  const response = await fetchResponse(`/api/v1/prompts/${promptId}/export`, options);
+  return response.text();
+}
+
+export async function importPrompts(yaml: string, options?: ApiRequestOptions) {
+  return fetchJson<{ created: string[]; skipped: string[] }>("/api/v1/prompts/import", {
+    ...options,
+    init: { method: "POST", body: JSON.stringify({ yaml }), ...(options?.init ?? {}) },
   });
 }
 

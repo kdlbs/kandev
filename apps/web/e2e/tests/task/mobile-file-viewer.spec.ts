@@ -1,3 +1,5 @@
+import { expandLastActivity } from "../../helpers/chat-activity";
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 // Routing: /t/{taskId} (task-keyed). File starts with "mobile-" so it runs on
 // the mobile-chrome Playwright project (Pixel 5 emulation).
 //
@@ -14,6 +16,18 @@ import { GitHelper, makeGitEnv, createStandardProfile } from "../../helpers/git-
 import { selectMarkdownPreviewText } from "../../helpers/markdown-preview";
 import { waitForWorkspacePath } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
+import {
+  restoreCodeEditorProvider,
+  setCodeEditorProvider,
+} from "../../helpers/file-selection-comments";
+
+test.beforeEach(async ({ testPage }) => {
+  await setCodeEditorProvider(testPage, "codemirror");
+});
+
+test.afterEach(async ({ testPage }) => {
+  await restoreCodeEditorProvider(testPage);
+});
 
 function createLongFileContent(lines = 500): string {
   return Array.from(
@@ -113,7 +127,7 @@ test.describe("Mobile file tree keyboard shortcuts", () => {
       taskTitle: "Mobile File Create Select All",
     });
 
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
     await session.fileTree.waitForFileTreeNode(filePath, 15_000);
 
     const directNewFile = testPage.getByRole("button", { name: "New file" });
@@ -167,7 +181,7 @@ test.describe("Mobile file viewer panel", () => {
     });
 
     // Navigate to the Files panel via the bottom nav
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
 
     // Wait for the file to appear in the browser tree
     const fileNode = await session.fileTree.waitForFileTreeNode(filePath, 15_000);
@@ -196,7 +210,7 @@ test.describe("Mobile file viewer panel", () => {
       taskTitle: "Mobile FV Close",
     });
 
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
 
     const fileNode = await session.fileTree.waitForFileTreeNode(filePath, 15_000);
     await fileNode.tap();
@@ -226,7 +240,7 @@ test.describe("Mobile file viewer panel", () => {
       options: { extension: "bin", content: Buffer.from([0x00, 0x01, 0x02, 0x03, 0xff, 0x10]) },
     });
 
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
 
     const fileNode = await session.fileTree.waitForFileTreeNode(filePath, 15_000);
     await fileNode.tap();
@@ -254,7 +268,7 @@ test.describe("Mobile file viewer panel", () => {
       options: { extension: "bin", content: binary },
     });
 
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
     const fileNode = await session.fileTree.waitForFileTreeNode(filePath);
     await fileNode.tap();
     const viewer = testPage.getByTestId("mobile-file-viewer-panel");
@@ -289,7 +303,7 @@ test.describe("Mobile file viewer panel", () => {
       taskTitle: "Mobile FV Upload Menu",
     });
 
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
     const createMenu = testPage.getByTestId("files-create-menu");
     const triggerBox = await createMenu.boundingBox();
     expect(triggerBox?.height).toBeGreaterThanOrEqual(44);
@@ -325,7 +339,7 @@ test.describe("Mobile file viewer panel", () => {
       options: { extension: "ts", content: createLongFileContent(1_000) },
     });
 
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
 
     const fileNode = await session.fileTree.waitForFileTreeNode(filePath, 15_000);
     await fileNode.tap();
@@ -348,11 +362,13 @@ test.describe("Mobile file viewer panel", () => {
       clientHeight: element.clientHeight,
       scrollHeight: element.scrollHeight,
       touchAction: getComputedStyle(element).touchAction,
+      overscrollBehavior: getComputedStyle(element).overscrollBehavior,
       overflowY: getComputedStyle(element).overflowY,
     }));
     expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
     // touch-action must allow vertical pan or mobile touch scroll won't work.
-    expect(metrics.touchAction).toMatch(/pan-y|auto/);
+    expect(metrics.touchAction).toContain("pan-y");
+    expect(metrics.overscrollBehavior).toContain("contain");
     expect(metrics.overflowY).toMatch(/auto|scroll/);
 
     const scrollTopAfterMove = await cmScroller.evaluate((element) => {
@@ -417,7 +433,7 @@ test.describe("Mobile file viewer panel", () => {
       },
     });
 
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
 
     const fileNode = await session.fileTree.waitForFileTreeNode(filePath, 15_000);
     await fileNode.tap();
@@ -425,7 +441,6 @@ test.describe("Mobile file viewer panel", () => {
     const viewer = testPage.getByTestId("mobile-file-viewer-panel");
     await expect(viewer).toBeVisible({ timeout: 5_000 });
 
-    await viewer.getByTestId("markdown-preview-toggle").tap();
     await expect(viewer.getByTestId("markdown-preview")).toBeVisible();
     await expect(viewer.locator('div[align="center"]')).toContainText("Embedded HTML body");
 
@@ -452,7 +467,7 @@ test.describe("Mobile file viewer panel", () => {
     await testPage.getByRole("button", { name: "Update", exact: true }).tap();
     await expect(testPage.getByText("Updated mobile comment.")).toBeVisible({ timeout: 5_000 });
 
-    await testPage.getByRole("button", { name: "Chat", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Chat");
     const fileName = filePath.split("/").pop() ?? filePath;
     await expect(session.activeChat().getByText(`${fileName} (1)`)).toBeVisible({
       timeout: 5_000,
@@ -484,13 +499,12 @@ test.describe("Mobile file viewer panel", () => {
       },
     });
 
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
     const fileNode = await session.fileTree.waitForFileTreeNode(filePath, 30_000);
     await fileNode.tap();
 
     const viewer = testPage.getByTestId("mobile-file-viewer-panel");
     await expect(viewer).toBeVisible({ timeout: 5_000 });
-    await viewer.getByTestId("markdown-preview-toggle").tap();
 
     const preview = viewer.getByTestId("markdown-preview");
     const table = preview.locator("table", { hasText: marker });
@@ -528,7 +542,7 @@ test.describe("Mobile file viewer panel", () => {
       options: { directory },
     });
 
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
 
     const dirNode = await session.fileTree.waitForFileTreeNode(directory, 15_000);
     await dirNode.tap();
@@ -613,6 +627,7 @@ test.describe("Mobile file viewer panel", () => {
     // FilePathButton preserves the recorded path in its title while displaying
     // the relative suffix.
     const chat = session.activeChat();
+    await expandLastActivity(chat, true);
     const fileLink = chat.locator(`button[title="${absoluteFilePath}"]`);
     await expect(fileLink).toBeVisible({ timeout: 15_000 });
     await fileLink.tap();
@@ -656,7 +671,7 @@ test.describe("Mobile file viewer panel", () => {
       options: { extension: "ts", content: createLongFileContent(500) },
     });
 
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
     const fileNode = await session.fileTree.waitForFileTreeNode(filePath, 15_000);
     await fileNode.tap();
 

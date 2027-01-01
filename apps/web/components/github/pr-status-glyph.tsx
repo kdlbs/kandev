@@ -1,7 +1,11 @@
 "use client";
 
-import { IconAlertTriangleFilled, IconGitPullRequest, IconLockFilled } from "@tabler/icons-react";
+import { IconGitPullRequest } from "@tabler/icons-react";
+import type { PRCIState } from "@/lib/types/github";
 import { cn } from "@/lib/utils";
+import { PRStatusCorner } from "./pr-status-corner";
+
+export { PRCIMixedMark } from "./pr-status-corner";
 
 export function AutomationIndicatorDots({
   autoFixEnabled,
@@ -15,14 +19,14 @@ export function AutomationIndicatorDots({
       {autoFixEnabled && (
         <span
           data-testid="pr-task-automation-auto-fix"
-          className="absolute left-0 top-0 h-1.5 w-1.5 rounded-full bg-yellow-400 ring-1 ring-background"
+          className="absolute -left-0.5 -top-0.5 size-1 rounded-full bg-yellow-400 ring-1 ring-background"
           aria-hidden="true"
         />
       )}
       {autoMergeEnabled && (
         <span
           data-testid="pr-task-automation-auto-merge"
-          className="absolute right-0 bottom-0 h-1.5 w-1.5 rounded-full bg-purple-500 ring-1 ring-background"
+          className="absolute left-1/2 -translate-x-1/2 -bottom-[3px] size-1 rounded-full bg-purple-500 ring-1 ring-background"
           aria-hidden="true"
         />
       )}
@@ -31,49 +35,53 @@ export function AutomationIndicatorDots({
 }
 
 export function PRStatusGlyph({
+  count,
   colorClassName,
   hasMergeConflicts = false,
-  hasWorkflowApprovalRequired = false,
+  ciState = "none",
+  cornerHasProgress = false,
+  cornerHasFailure = false,
   autoFixEnabled = false,
   autoMergeEnabled = false,
   size = "task",
+  className,
 }: {
+  count?: number;
   colorClassName?: string;
   hasMergeConflicts?: boolean;
-  hasWorkflowApprovalRequired?: boolean;
+  ciState?: PRCIState;
+  cornerHasProgress?: boolean;
+  cornerHasFailure?: boolean;
   autoFixEnabled?: boolean;
   autoMergeEnabled?: boolean;
   size?: "task" | "topbar";
+  className?: string;
 }) {
-  // The topbar button shrinks SVGs without an explicit size-* class.
-  const dimension = size === "topbar" ? "size-4" : "h-3.5 w-3.5";
+  // Explicit size classes keep button and menu defaults from resizing the SVGs.
+  const dimension = size === "topbar" ? "size-4" : "size-3.5";
   return (
     <span
-      className={cn("relative inline-flex shrink-0", dimension, colorClassName)}
+      className={cn(
+        "inline-flex shrink-0 items-center",
+        size === "task" ? "w-[21px]" : "w-[23px]",
+        className,
+      )}
       aria-hidden="true"
     >
-      <IconGitPullRequest className={cn(dimension, colorClassName)} />
-      <AutomationIndicatorDots
-        autoFixEnabled={autoFixEnabled}
-        autoMergeEnabled={autoMergeEnabled}
-      />
-      {/* Reserve top-right for conflict warnings; auto-merge dots occupy lower-right. */}
-      {hasMergeConflicts && (
-        <span
-          data-testid="pr-merge-conflict-warning"
-          className="absolute -right-1 -top-1 inline-flex h-2.5 w-2.5 items-center justify-center rounded-full bg-background text-red-500"
-        >
-          <IconAlertTriangleFilled className="h-2 w-2" />
-        </span>
-      )}
-      {!hasMergeConflicts && hasWorkflowApprovalRequired && (
-        <span
-          data-testid="pr-workflow-approval-warning"
-          className="absolute -right-1 -top-1 inline-flex h-2.5 w-2.5 items-center justify-center rounded-full bg-background text-[#D97706] dark:text-[#FBBF24]"
-        >
-          <IconLockFilled className="h-2 w-2" />
-        </span>
-      )}
+      <span className={cn("relative inline-flex shrink-0", dimension, colorClassName)}>
+        <IconGitPullRequest className={cn(dimension, colorClassName)} />
+        <AutomationIndicatorDots
+          autoFixEnabled={autoFixEnabled}
+          autoMergeEnabled={autoMergeEnabled}
+        />
+        <PRStatusCorner
+          count={count}
+          ciState={ciState}
+          hasMergeConflicts={hasMergeConflicts}
+          cornerHasProgress={cornerHasProgress}
+          cornerHasFailure={cornerHasFailure}
+        />
+      </span>
     </span>
   );
 }

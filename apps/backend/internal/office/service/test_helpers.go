@@ -21,6 +21,21 @@ func (s *Service) ListRunEventsForTest(
 	return s.repo.ListRunEvents(ctx, runID, -1, 0)
 }
 
+// RecheckPendingAgentFailureForTest drives the same bounded re-check the
+// deferred-failure timer runs, so tests can order it against session events
+// without wall-clock sleeps.
+func (s *Service) RecheckPendingAgentFailureForTest(ctx context.Context, sessionID string) {
+	value, ok := s.agentErrorVerdict.pending.Load(sessionID)
+	if !ok {
+		return
+	}
+	pending, ok := value.(*pendingAgentFailure)
+	if !ok {
+		return
+	}
+	s.recheckPendingAgentFailure(ctx, sessionID, pending)
+}
+
 // GetContinuationSummaryForTest exposes the repo's continuation-summary
 // read so tests can verify refreshContinuationSummary's upsert without
 // duplicating the raw agent_continuation_summaries query.
@@ -327,4 +342,10 @@ func (s *Service) QueueTaskAssignedRunForTest(
 	ctx context.Context, taskID, agentProfileID string, assignmentGeneration *int64,
 ) error {
 	return s.queueTaskAssignedRun(ctx, taskID, agentProfileID, assignmentGeneration, false)
+}
+
+// SetTasklessPermissionRetryDelaysForTest shortens the waits between attempts
+// to answer a taskless permission request.
+func (s *Service) SetTasklessPermissionRetryDelaysForTest(delays []time.Duration) {
+	s.permissionRetryDelays = delays
 }

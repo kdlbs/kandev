@@ -1,7 +1,7 @@
 import { test, expect } from "../../fixtures/test-base";
 import { OfficeApiClient } from "../../helpers/office-api-client";
 import { KanbanPage } from "../../pages/kanban-page";
-import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
+import { seedWorkflowListView, WorkflowSettingsPage } from "../../pages/workflow-settings-page";
 
 test.describe("Workspace settings", () => {
   test("creates a Kanban workflow with template steps through workspace settings", async ({
@@ -12,6 +12,7 @@ test.describe("Workspace settings", () => {
     const workspaceName = `Settings Kanban ${Date.now().toString(36)}`;
     const taskTitle = `Kanban Bootstrap Task ${Date.now().toString(36)}`;
 
+    await seedWorkflowListView(testPage, "detailed");
     await testPage.goto("/settings/workspaces");
     await testPage.getByRole("button", { name: "Add Workspace" }).click();
     await testPage.getByLabel("Workspace Name").fill(workspaceName);
@@ -57,7 +58,7 @@ test.describe("Workspace settings", () => {
 
       // Select the new workspace from the user-facing picker, then verify the
       // bootstrap immediately makes its workflow usable by the standard New
-      // Task flow. Scratch mode avoids introducing a repository as test setup.
+      // Task flow. A new workspace starts with an explicitly empty source list.
       const kanban = new KanbanPage(testPage);
       await kanban.goto();
       await testPage.getByTestId("sidebar-workspace-trigger").click();
@@ -71,7 +72,7 @@ test.describe("Workspace settings", () => {
       const dialog = testPage.getByTestId("create-task-dialog");
       await expect(dialog).toBeVisible();
 
-      await dialog.getByTestId("source-mode-scratch").click();
+      await expect(dialog.getByTestId("repo-chip-trigger")).toHaveCount(0);
       await dialog.getByTestId("task-title-input").fill(taskTitle);
       await dialog.getByTestId("task-description-input").fill("Created without starting an agent");
       await expect(dialog.getByTestId("submit-start-agent-chevron")).toBeEnabled();

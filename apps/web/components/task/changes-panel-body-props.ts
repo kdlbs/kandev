@@ -97,7 +97,7 @@ export function buildChangesPanelBodyProps(
     data.workspaceRestoration.status !== null && data.workspaceRestoration.status !== "ready";
   const workspaceActions = buildChangesPanelWorkspaceActions(data, workspaceBlocked);
   return {
-    hasAnything: git.hasAnything || data.hasPRFiles || data.hasPRCommits,
+    hasAnything: !!data.rootLinks?.size || git.hasAnything || data.hasPRFiles || data.hasPRCommits,
     hasUnstaged: git.hasUnstaged,
     hasStaged: git.hasStaged,
     hasCommits: git.hasCommits,
@@ -143,6 +143,8 @@ export function buildChangesPanelBodyProps(
     repoDisplayName: data.repoDisplayName,
     perRepoStatus: git.perRepoStatus,
     prByRepo: data.prByRepo,
+    rootLinks: data.rootLinks,
+    rootOrder: data.rootOrder,
     workspaceRestoration: data.workspaceRestoration.attempt,
     onRestoreWorkspace: () => void data.workspaceRestoration.restore(),
     restoreWorkspaceDisabled: data.workspaceRestoration.status === "pending",

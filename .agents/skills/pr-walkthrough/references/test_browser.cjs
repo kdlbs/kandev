@@ -44,8 +44,45 @@ async function main() {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       await page.goto(pathToFileURL(output).href);
       await page.waitForFunction(() => getComputedStyle(document.querySelector('main')).maxWidth !== 'none');
+      const compatibility = page.locator('#compatibility-summary');
+      const riskSummary = page.locator('#risk-summary');
+      const compatibilityBox = await compatibility.boundingBox();
+      const riskBox = await riskSummary.boundingBox();
+      assert.ok(compatibilityBox && riskBox);
+      if (width < 768) {
+        assert.ok(riskBox.y >= compatibilityBox.y + compatibilityBox.height);
+      } else {
+        assert.equal(riskBox.y, compatibilityBox.y);
+        assert.ok(riskBox.x >= compatibilityBox.x + compatibilityBox.width);
+      }
+      const explanation = page.locator('#why');
+      assert.equal(await explanation.getByRole('heading', { name: 'How the change works' }).count(), 1);
+      const before = await explanation.getByRole('heading', { name: 'Before', exact: true }).boundingBox();
+      const after = await explanation.getByRole('heading', { name: 'After', exact: true }).boundingBox();
+      if (width < 768) {
+        assert.equal(before.x, after.x);
+        assert.ok(after.y > before.y);
+      } else {
+        assert.equal(before.y, after.y);
+        assert.ok(after.x > before.x);
+      }
+      const diagram = explanation.locator('figure svg');
+      await diagram.waitFor({ state: 'visible' });
+      assert.match(await diagram.locator('title').textContent(), /Webhook retry decision/);
+      assert.match(await diagram.textContent(), /Wait, then retry/);
+      assert.ok(await diagram.evaluate(svg => svg.parentElement.scrollWidth <= svg.parentElement.clientWidth));
       for (const dark of [true, false]) {
-        await page.evaluate((value) => document.documentElement.classList.toggle('dark', value), dark);
+        if (!dark) {
+          const previousStroke = await diagram.locator('.flowchart-link').first().evaluate(el => getComputedStyle(el).stroke);
+          await page.locator('#theme-toggle').click();
+          await page.waitForFunction((stroke) => {
+            const edge = document.querySelector('#architecture svg .flowchart-link');
+            return edge && getComputedStyle(edge).stroke !== stroke;
+          }, previousStroke);
+        }
+        assert.match(await compatibility.innerText(), /Will this break existing users\?\s+Yes/);
+        assert.match(await compatibility.innerText(), /Select a matching model/);
+        assert.match(await riskSummary.innerText(), /Overall risk\s+Medium\s+4\/10/);
         assert.equal(await page.locator('#impact table').count(), 5);
         assert.match(await page.locator('#impact').innerText(), /Breaking changes detected/);
         assert.match(await page.locator('#impact-mcp').innerText(), /net \+1/);
@@ -76,7 +113,23 @@ async function main() {
           assert.ok((await page.locator('#feature-flags a').first().boundingBox()).height >= 44);
         }
       }
+      const breakingLink = compatibility.getByRole('link', {name:'View breaking changes'});
+      const riskLink = riskSummary.getByRole('link', {name:'View risk details'});
+      if (width < 768) {
+        assert.ok((await breakingLink.boundingBox()).height >= 44);
+        assert.ok((await riskLink.boundingBox()).height >= 44);
+      }
+      await breakingLink.click();
+      assert.equal(new URL(page.url()).hash, '#impact-breaking');
+      await riskLink.click();
+      assert.equal(new URL(page.url()).hash, '#risk');
       // The shipped menu opens below the shell's desktop navigation breakpoint.
+      if (width < 1024) await page.locator('#mobile-nav summary').click();
+      const explanationLink = page.getByRole('link', { name: 'How it works', exact: true });
+      if (width < 1024) assert.ok((await explanationLink.boundingBox()).height >= 44);
+      await explanationLink.click();
+      assert.equal(new URL(page.url()).hash, '#why');
+      assert.equal(await page.locator('#mobile-nav').getAttribute('open'), null);
       const mobileLink = page.locator('#mobile-nav-impact');
       const desktopLink = page.locator('#nav-impact');
       if (await desktopLink.isVisible()) {
@@ -97,8 +150,14 @@ async function main() {
       assert.equal(new URL(page.url()).hash, '#feature-flags');
       assert.ok(await page.locator('#feature-flags a').first().getAttribute('href').then(url => url.includes('/files#diff-')));
       await page.close();
-      console.log(`PASS ${width}px: impact and flag content, themes, layout, source links, navigation`);
+      console.log(`PASS ${width}px: compatibility, risk, explanation, impact, flags, themes, and navigation`);
     }
+    const fallback = await browser.newPage();
+    await fallback.route(/\/npm\/mermaid@/, route => route.abort());
+    await fallback.goto(pathToFileURL(output).href);
+    assert.ok(await fallback.locator('#architecture pre.mermaid-src').isVisible());
+    assert.match(await fallback.locator('#architecture figcaption').innerText(), /failure type and attempt limit/);
+    await fallback.close();
   } finally {
     await browser.close();
     fs.rmSync(dir, { recursive: true, force: true });

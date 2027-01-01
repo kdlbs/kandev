@@ -23,6 +23,7 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 	terminalrepo "github.com/kandev/kandev/internal/terminal/repository"
 	terminalservice "github.com/kandev/kandev/internal/terminal/service"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 	_ "github.com/mattn/go-sqlite3"
 )
 
@@ -58,7 +59,7 @@ func TestCursorMCPAuthenticateAfterCompletedTerminalReconnectStartsFreshLogin(t 
 		lifecycle.ExecutorFallbackDeny, t.TempDir(), log)
 	execution := &lifecycle.AgentExecution{
 		ID: "exec-auth-integration", TaskID: "task-auth-integration", SessionID: "session-auth-integration",
-		TaskEnvironmentID: "env-auth-integration", WorkspacePath: workspace,
+		TaskEnvironmentID: "env-auth-integration", WorkspacePath: workspace, Status: v1.AgentStatusReady,
 	}
 	if err := manager.ExecutionStoreForTesting().Add(execution); err != nil {
 		t.Fatal(err)
@@ -66,6 +67,16 @@ func TestCursorMCPAuthenticateAfterCompletedTerminalReconnectStartsFreshLogin(t 
 	if err := manager.SetExecutionEnv(context.Background(), execution.ID, map[string]string{"PATH": os.Getenv("PATH")}); err != nil {
 		t.Fatal(err)
 	}
+	// Managed terminals run in their persisted owner's execution, which the
+	// manager resolves from the owner task's session and environment.
+	ownerSession := &models.TaskSession{
+		ID: execution.SessionID, TaskID: execution.TaskID, TaskEnvironmentID: execution.TaskEnvironmentID,
+	}
+	ownerEnvironment := &models.TaskEnvironment{
+		ID: execution.TaskEnvironmentID, TaskID: execution.TaskID, Status: models.TaskEnvironmentStatusReady,
+	}
+	manager.SetWorkspaceInfoProvider(cursorTerminalOwnerWorkspace{session: ownerSession, workspacePath: workspace})
+	manager.SetExecutorProfileReader(cursorTerminalOwnerReader{session: ownerSession, environment: ownerEnvironment})
 
 	recoveryManager := &fakeCursorMCPRecoveryManager{authSpec: runtime.CursorMCPAuthenticationSpec{
 		TaskID: execution.TaskID, TaskEnvironmentID: execution.TaskEnvironmentID,
@@ -158,6 +169,57 @@ func TestCursorMCPAuthenticateAfterCompletedTerminalReconnectStartsFreshLogin(t 
 	startLogin(secondConn)
 	waitForMarker("xx")
 	_ = secondConn.Close()
+}
+
+// cursorTerminalOwnerWorkspace resolves the single task session that owns the
+// integration test's managed terminals.
+type cursorTerminalOwnerWorkspace struct {
+	session       *models.TaskSession
+	workspacePath string
+}
+
+func (w cursorTerminalOwnerWorkspace) info() *lifecycle.WorkspaceInfo {
+	return &lifecycle.WorkspaceInfo{
+		TaskID: w.session.TaskID, SessionID: w.session.ID,
+		TaskEnvironmentID: w.session.TaskEnvironmentID, WorkspacePath: w.workspacePath,
+	}
+}
+
+func (w cursorTerminalOwnerWorkspace) GetWorkspaceInfoForSession(context.Context, string, string) (*lifecycle.WorkspaceInfo, error) {
+	return w.info(), nil
+}
+
+func (w cursorTerminalOwnerWorkspace) GetWorkspaceInfoForEnvironment(context.Context, string) (*lifecycle.WorkspaceInfo, error) {
+	return w.info(), nil
+}
+
+func (w cursorTerminalOwnerWorkspace) ListTaskSessions(context.Context, string) ([]*models.TaskSession, error) {
+	return []*models.TaskSession{w.session}, nil
+}
+
+type cursorTerminalOwnerReader struct {
+	session     *models.TaskSession
+	environment *models.TaskEnvironment
+}
+
+func (r cursorTerminalOwnerReader) GetTask(_ context.Context, id string) (*models.Task, error) {
+	return &models.Task{ID: id}, nil
+}
+
+func (r cursorTerminalOwnerReader) GetTaskSession(context.Context, string) (*models.TaskSession, error) {
+	return r.session, nil
+}
+
+func (cursorTerminalOwnerReader) HasActiveTaskResourceCleanupJob(context.Context, string) (bool, error) {
+	return false, nil
+}
+
+func (r cursorTerminalOwnerReader) GetTaskEnvironment(context.Context, string) (*models.TaskEnvironment, error) {
+	return r.environment, nil
+}
+
+func (cursorTerminalOwnerReader) GetExecutorProfile(context.Context, string) (*models.ExecutorProfile, error) {
+	return nil, nil
 }
 
 func waitForUserShellExit(t *testing.T, runner *agentprocess.InteractiveRunner, scopeID, terminalID string) {

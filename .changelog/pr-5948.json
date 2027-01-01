@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Check how long a remote workspace keeps files, whether output can be recovered, and when an offline task will pause. Reconnect to supported remote tasks to recover output after a helper restart."}

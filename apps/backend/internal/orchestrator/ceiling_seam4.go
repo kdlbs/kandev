@@ -2,14 +2,16 @@ package orchestrator
 
 import (
 	"context"
+	"time"
 
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
 const (
-	resumePayloadAllowCompletedKey = "allow_completed_session_resume"
-	resumePayloadIdleProvenanceKey = "require_idle_suspension_provenance"
+	resumePayloadAllowCompletedKey  = "allow_completed_session_resume"
+	resumePayloadIdleProvenanceKey  = "require_idle_suspension_provenance"
+	resumePayloadSpriteExecutionKey = "focused_sprite_execution_id"
 )
 
 // seam4ResumePayload builds the AC-42 "resume" replay row from
@@ -29,6 +31,9 @@ func seam4ResumePayloadWithBinding(
 		resumePayloadAllowCompletedKey: options.AllowCompletedSessionResume,
 		resumePayloadIdleProvenanceKey: options.RequireIdleSuspensionProvenance,
 	}
+	if options.FocusedSpriteExecutionID != "" {
+		payload[resumePayloadSpriteExecutionKey] = options.FocusedSpriteExecutionID
+	}
 	if binding != nil {
 		payload[models.CeilingLaunchEntryBindingKey] = map[string]interface{}{
 			"workflow_id":            binding.WorkflowID,
@@ -37,6 +42,11 @@ func seam4ResumePayloadWithBinding(
 			"entry_identity":         binding.EntryIdentity,
 			"destination_session_id": binding.DestinationSessionID,
 		}
+	}
+	if !options.TransientRetryUpdatedAt.IsZero() {
+		payload["transient_retry_attempt_id"] = options.TransientRetryAttemptID
+		payload["transient_retry_error_stamp"] = options.TransientRetryErrorStamp
+		payload["transient_retry_updated_at"] = options.TransientRetryUpdatedAt.UTC().Format(time.RFC3339Nano)
 	}
 	return payload
 }

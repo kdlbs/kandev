@@ -24,6 +24,8 @@ import (
 // task_environment_id on user-shell RPCs.
 const errTaskEnvIDRequired = "task_environment_id is required"
 
+var errShellEnvironmentNotFound = errors.New("task environment not found")
+
 // JSON keys shared by user_shell.* responses (extracted so the goconst
 // linter doesn't complain about literal duplication across handlers).
 const (
@@ -52,11 +54,7 @@ type ShellHandlers struct {
 	scriptService scripts.ScriptService
 	logger        *logger.Logger
 	// terminalSvc, when set, owns the ordinary user-terminal path
-	// (DB-backed, sticky, renameable). Non-ordinary ids — bottom-panel and
-	// script-* — keep going through the original agentctl-direct code
-	// regardless. Wired via SetTerminalService once the storage layer is
-	// up; left nil in unit tests, where the legacy in-memory runner path
-	// is exercised directly.
+	// (DB-backed, sticky, renameable) and provides scoped remote PTY access.
 	terminalSvc *terminalservice.Service
 }
 
@@ -315,37 +313,13 @@ func (h *ShellHandlers) wsUserShellList(ctx context.Context, msg *ws.Message) (*
 		return nil, errors.New(errTaskEnvIDRequired)
 	}
 
-	items := []userShellListItem{}
-
-	// Ordinary terminals — backed by the terminal service when wired.
-	if h.terminalSvc != nil && req.TaskID != "" {
-		ordinary, err := h.terminalSvc.List(ctx, req.TaskID, req.IncludeParked)
-		if err != nil {
-			return nil, fmt.Errorf("list ordinary terminals: %w", err)
-		}
-		for _, it := range ordinary {
-			items = append(items, userShellListItem{
-				ID:             it.ID,
-				Kind:           it.Kind,
-				Seq:            it.Seq,
-				DisplayName:    it.DisplayName,
-				CustomName:     it.CustomName,
-				State:          it.State,
-				PTYStatus:      it.PTYStatus,
-				InitialCommand: terminalservice.TerminalListInitialCommand(it.ID, it.InitialCommand),
-			})
-		}
+	if err := h.checkShellEnvironment(ctx, req.TaskID, req.TaskEnvironmentID); err != nil {
+		return nil, err
 	}
-
-	// Non-managed terminals — passthrough straight from agentctl. Filters
-	// out anything an ordinary row already covers so a managed id never
-	// appears twice.
-	// When the terminal service is wired and a task scope was supplied,
-	// managed-shaped orphans are dropped (no DB row → not user-visible).
-	// Without those preconditions we're on the legacy passthrough path,
-	// so any agentctl-side shell stays visible regardless of id shape.
-	managedCovered := h.terminalSvc != nil && req.TaskID != ""
-	items = appendUnmanagedShells(items, h.lifecycleMgr.GetInteractiveRunner(), req.TaskEnvironmentID, managedCovered)
+	items, err := h.listScopedShells(ctx, req.TaskID, req.TaskEnvironmentID, req.IncludeParked)
+	if err != nil {
+		return nil, err
+	}
 
 	h.logger.Debug("listing user shells",
 		zap.String("task_id", req.TaskID),
@@ -431,6 +405,8 @@ type UserShellCreateRequest struct {
 	ScriptID          string `json:"script_id,omitempty"`
 	Command           string `json:"command,omitempty"`
 	Label             string `json:"label,omitempty"`
+	WorkingDir        string `json:"working_dir,omitempty"`
+	ActivateWorkspace bool   `json:"activate_workspace,omitempty"`
 }
 
 // wsUserShellCreate creates a new user shell terminal and returns the assigned ID and label.
@@ -447,6 +423,12 @@ func (h *ShellHandlers) wsUserShellCreate(ctx context.Context, msg *ws.Message) 
 	label, command, err := h.resolveShellScript(ctx, &req)
 	if err != nil {
 		return nil, err
+	}
+
+	if req.ActivateWorkspace {
+		if err := h.lifecycleMgr.ActivateSandboxTerminalWorkspace(ctx, req.TaskEnvironmentID); err != nil {
+			return nil, fmt.Errorf("activate Sandbox terminal workspace: %w", err)
+		}
 	}
 
 	scopeID := req.TaskEnvironmentID
@@ -474,7 +456,7 @@ func (h *ShellHandlers) wsUserShellCreate(ctx context.Context, msg *ws.Message) 
 
 	// Plain ordinary shell — DB-backed when the terminal service is wired.
 	if h.terminalSvc != nil && req.TaskID != "" {
-		term, err := h.terminalSvc.Create(ctx, req.TaskID, scopeID, "")
+		term, err := h.terminalSvc.CreateWithWorkingDir(ctx, req.TaskID, scopeID, "", req.WorkingDir)
 		if err != nil {
 			return nil, fmt.Errorf("create ordinary terminal: %w", err)
 		}
@@ -572,7 +554,7 @@ func (h *ShellHandlers) wsUserShellStop(ctx context.Context, msg *ws.Message) (*
 	// Exec scope, not read: this path tears a PTY down. A caller who may only
 	// list terminals must not be able to stop one.
 	if err := h.lifecycleMgr.CheckEnvironmentExecAccess(ctx, req.TaskEnvironmentID); err != nil {
-		return nil, errors.New("task environment not found")
+		return nil, errShellEnvironmentNotFound
 	}
 
 	// Managed terminal — route through the service so the DB row is
@@ -587,8 +569,13 @@ func (h *ShellHandlers) wsUserShellStop(ctx context.Context, msg *ws.Message) (*
 	// keep working — the service rejects with ErrTaskMismatch on empty
 	// task_id, which we treat as "this isn't a DB-backed terminal,
 	// behave like the old code did".
+	if req.TaskID != "" {
+		if err := h.lifecycleMgr.CheckTaskEnvironmentAccess(ctx, req.TaskID, req.TaskEnvironmentID); err != nil {
+			return nil, errShellEnvironmentNotFound
+		}
+	}
 	if h.terminalSvc != nil && req.TaskID != "" && terminalservice.IsManaged(req.TerminalID) {
-		if err := h.terminalSvc.Destroy(ctx, req.TaskID, req.TerminalID); err != nil {
+		if err := h.terminalSvc.DestroyInEnvironment(ctx, req.TaskID, req.TaskEnvironmentID, req.TerminalID); err != nil {
 			h.logger.Warn("destroy ordinary terminal",
 				zap.String("terminal_id", req.TerminalID), zap.Error(err))
 			return nil, fmt.Errorf("destroy terminal: %w", err)
@@ -596,17 +583,8 @@ func (h *ShellHandlers) wsUserShellStop(ctx context.Context, msg *ws.Message) (*
 		return ws.NewResponse(msg.ID, msg.Action, map[string]any{"success": true})
 	}
 
-	// Non-managed, no service wired, or legacy caller without task_id —
-	// best-effort PTY tear-down via the runner.
-	interactiveRunner := h.lifecycleMgr.GetInteractiveRunner()
-	if interactiveRunner == nil {
-		return nil, fmt.Errorf("interactive runner not available")
-	}
-	if err := interactiveRunner.StopUserShell(ctx, req.TaskEnvironmentID, req.TerminalID); err != nil {
-		h.logger.Warn("failed to stop user shell",
-			zap.String("task_environment_id", req.TaskEnvironmentID),
-			zap.String("terminal_id", req.TerminalID),
-			zap.Error(err))
+	if err := h.stopShellWithoutPersistedDestroy(ctx, req.TaskEnvironmentID, req.TerminalID); err != nil {
+		return nil, err
 	}
 	return ws.NewResponse(msg.ID, msg.Action, map[string]any{"success": true})
 }
@@ -815,27 +793,11 @@ func (h *ShellHandlers) httpListTaskTerminals(c *gin.Context) {
 		return
 	}
 
-	items := []userShellListItem{}
-	if h.terminalSvc != nil {
-		ordinary, err := h.terminalSvc.List(c.Request.Context(), taskID, false)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
-		for _, it := range ordinary {
-			items = append(items, userShellListItem{
-				ID:             it.ID,
-				Kind:           it.Kind,
-				Seq:            it.Seq,
-				DisplayName:    it.DisplayName,
-				CustomName:     it.CustomName,
-				State:          it.State,
-				PTYStatus:      it.PTYStatus,
-				InitialCommand: terminalservice.TerminalListInitialCommand(it.ID, it.InitialCommand),
-			})
-		}
+	items, err := h.listScopedShells(c.Request.Context(), taskID, envID, false)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
 	}
-	items = appendUnmanagedShells(items, h.lifecycleMgr.GetInteractiveRunner(), envID, h.terminalSvc != nil)
 
 	c.JSON(http.StatusOK, gin.H{"terminals": items})
 }

@@ -3,6 +3,7 @@ import type {
   TaskCIPRAutomationState,
   TaskPR,
   TaskPRAutomationOptions,
+  WorkflowAttention,
 } from "@/lib/types/github";
 
 const DEFAULT_AUTO_FIX_MAX_ROUNDS = 10;
@@ -270,6 +271,53 @@ export function findCIAutomationStateForPR(
   return states?.find(
     (state) => state.pr_number === pr.pr_number && state.repository_id === repositoryID,
   );
+}
+
+export type ForkCIApprovalErrorMatch = {
+  key: string;
+  runID: number;
+  runAttempt: number;
+};
+
+// forkCIApprovalErrorMatch resolves the localized approval error only while
+// the stored failure still belongs to a run on the current attention head.
+export function forkCIApprovalErrorMatch(
+  attention: WorkflowAttention | null | undefined,
+  state: TaskCIPRAutomationState | undefined,
+): ForkCIApprovalErrorMatch | null {
+  if (!attention || !state?.fork_ci_approval_error_code) return null;
+  if (state.fork_ci_approval_head_sha !== attention.head_sha) return null;
+  const run = attention.runs.find(
+    (candidate) =>
+      candidate.run_id === state.fork_ci_approval_run_id &&
+      candidate.run_attempt === (state.fork_ci_approval_run_attempt ?? 1),
+  );
+  if (!run) return null;
+  return {
+    key: forkCIApprovalErrorKeyForCode(state.fork_ci_approval_error_code),
+    runID: run.run_id,
+    runAttempt: run.run_attempt,
+  };
+}
+
+export function forkCIApprovalErrorKey(
+  attention: WorkflowAttention | null | undefined,
+  state: TaskCIPRAutomationState | undefined,
+): string | null {
+  return forkCIApprovalErrorMatch(attention, state)?.key ?? null;
+}
+
+function forkCIApprovalErrorKeyForCode(code: string): string {
+  switch (code) {
+    case "permission":
+      return "github:forkCIApprovalErrorPermission";
+    case "ambiguous":
+      return "github:forkCIApprovalErrorAmbiguous";
+    case "rejected":
+      return "github:forkCIApprovalErrorRejected";
+    default:
+      return "github:forkCIApprovalErrorUnavailable";
+  }
 }
 
 export function autoFixRoundForState(

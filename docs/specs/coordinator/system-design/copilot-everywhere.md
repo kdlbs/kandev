@@ -6,7 +6,7 @@ system: coordinator
 owners:
   - kandev
 created: 2026-09-29
-last_updated: 2026-09-29
+last_updated: 2026-12-10
 requirements:
   - REQ-COORDINATOR-COPILOT-EVERYWHERE-001
   - REQ-COORDINATOR-COPILOT-EVERYWHERE-002
@@ -131,11 +131,10 @@ phase-1 one: its accessible name and tooltip are the new string "Ask your
 coordinator", it names no coordinator and shows no working state, and no
 coordinator GET is made while the panel is closed. The coordinator is chosen
 when the panel opens (see [Choosing the coordinator](#choosing-the-coordinator)).
-It is fixed at the bottom right; on a task page that shows `WalkthroughOverlay`'s
-launcher (same corner) it sits directly above that launcher, and on a phone its
-offset clears the bottom navigation's height plus the safe-area inset, with a
-stacking order above it (`001.7`). The launcher's strings go through `t()` in
-all six locales.
+The floating launcher sits at the bottom right. At or above `md`, it sits
+directly above the launcher from `WalkthroughOverlay` when both are present.
+The phone workbench supplies a header slot for the same control (`001.7`).
+The launcher's strings go through `t()` in all six locales.
 
 **Task page load failure.** The host follows `workspaces.activeId` only. If a
 task page fails to load, `activeId` is unchanged: the panel stays open for the
@@ -250,13 +249,30 @@ reload the panel is closed, so a saved preview restores as before.
 
 ## Phone
 
-The host passes `mobileFullScreen` to `RightSidePanel`, the opt-in phase-1
-task 11 adds (see the precondition in [Host](#host)), so on phone width (the
-application's mobile breakpoint, `useResponsiveBreakpoint().isMobile`) the
-panel is a full-screen sheet with its Close control (`001.7`). The sheet
-stacks above the session mobile bottom navigation, which is also fixed at the
-bottom of the viewport, so the composer is never covered. The closed launcher
-sits above the mobile bottom navigation.
+The host passes `mobileFullScreen` to `RightSidePanel`. On phone-width screens
+(`useResponsiveBreakpoint().isMobile`), the sheet covers the bottom navigation
+and provides its own Close control (`001.7`).
+
+`SessionMobileTopBar` registers a slot beside the app navigation button through
+the workspace copilot context. The slot takes up space only when it holds the
+launcher. On a phone `taskDetail` route with a mounted, interactive slot, the
+host renders its one launcher into the slot with a React portal. The button
+occupies space in the header row. The header's existing top inset protects its
+touch target, and the task chat composer keeps its own space above the bottom
+navigation.
+
+The header keeps its title controls usable before placing another action. When
+the identity controls are squeezed, the MR control moves into the app
+navigation and the port-forward shortcut leaves the header for its existing
+Panels entry. The copilot and app-navigation controls stay in the header.
+
+The slot clears when its header unmounts or when the task shell becomes inert
+while a newer same-workspace task read loads over it. The host uses the
+floating launcher in that inert window, when a task route has no workbench
+header (such as a load error or simple view), and on the board and Inbox. On a
+phone, the floating offset clears the bottom navigation and safe-area inset.
+Both placements use the host's open handler and button ref. When the manager
+closes the panel, focus returns to the launcher in its current placement.
 
 ## Page context
 

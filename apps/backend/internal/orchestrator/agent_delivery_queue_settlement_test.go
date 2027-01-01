@@ -34,7 +34,7 @@ func TestDeliveryRetentionSettlesBeforeQueuedSuccessor(t *testing.T) {
 		return &executor.PromptResult{}, nil
 	}
 	f.service.agentManager = mgr
-	f.service.executor = executor.NewExecutor(mgr, f.repo, testLogger(), executor.ExecutorConfig{})
+	f.service.executor = withTestCapabilities(executor.NewExecutor(mgr, f.repo, testLogger(), executor.ExecutorConfig{}))
 	if _, err := f.service.messageQueue.QueueMessage(f.ctx, f.session.ID, f.taskID, "queued successor", "", "user", false, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestDeliveryRetentionSettlesBeforeQueuedSuccessor(t *testing.T) {
 }
 
 type queueSettlementFailureRepository struct {
-	*sqliterepo.Repository
+	Repository *sqliterepo.Repository
 }
 
 func (r *queueSettlementFailureRepository) RecordAgentDeliveryWorkflowOutcome(context.Context, string, *models.AgentDeliveryEffect) (bool, error) {
@@ -67,12 +67,12 @@ func TestDeliveryRetentionQueuedSettlementFailureRetainsInput(t *testing.T) {
 	seedExecutorRunning(t, f.repo, f.session.ID, f.taskID, "queued-execution")
 	mgr := &mockAgentManager{isAgentRunning: true, repoForExecutionLookup: f.repo, promptDone: make(chan struct{})}
 	f.service.agentManager = mgr
-	f.service.executor = executor.NewExecutor(mgr, f.repo, testLogger(), executor.ExecutorConfig{})
+	f.service.executor = withTestCapabilities(executor.NewExecutor(mgr, f.repo, testLogger(), executor.ExecutorConfig{}))
 	queued, err := f.service.messageQueue.QueueMessage(f.ctx, f.session.ID, f.taskID, "retained successor", "", "user", false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.service.repo = &queueSettlementFailureRepository{Repository: f.repo}
+	f.service.repo = newRepoDouble(&queueSettlementFailureRepository{Repository: f.repo})
 	ctx := withWorkflowEffect(f.ctx, f.effect)
 	if f.service.drainQueuedBeforeWorkflowTransition(ctx, f.taskID, f.session.ID, f.session) {
 		t.Fatal("successor dispatched after receipt write failed")

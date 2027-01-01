@@ -5,58 +5,62 @@ import type { SessionRecoveryOwner } from "@/lib/session-recovery-presentation";
 import type { SessionErrorDetailsField } from "@/lib/session-error-details";
 import { normalizeAgentErrorCauses } from "@/lib/session-last-agent-error";
 import { sanitizeSessionErrorDetails } from "@/lib/session-error-details";
+import {
+  isProcessExitCause,
+  processExitPrerequisite,
+  processExitSummary,
+  processExitTitleKey,
+} from "./session-process-exit-recovery";
+import { causeLabel } from "./session-bootstrap-cause-labels";
+import { sessionRecoveryFailureLabel } from "./session-recovery-failure-label";
+import { spriteControllerReasonKey } from "./session-bootstrap-sprite-recovery";
+import {
+  openCodeCredentialDetailMessage,
+  openCodeCredentialReasonKey,
+} from "./session-bootstrap-opencode-recovery";
+import { appendDetailField } from "./session-bootstrap-detail-fields";
+import { appendCauseDetailFields } from "./session-bootstrap-cause-detail-fields";
 import type {
   AgentErrorCause,
   TaskStatusSummaryActiveError,
 } from "@/lib/types/task-status-summary";
 
 const selectionCauseCodes = new Set([
+  "thinking_level_unavailable",
+  "thinking_level_failed",
+  "thinking_level_mismatch",
+  "thinking_level_unconfirmed",
   "model_unavailable",
   "model_selection_failed",
   "permission_mode_failed",
   "permission_mode_unconfirmed",
   "permission_mode_mismatch",
 ]);
-
-export function causeLabel(code: string | undefined, translate: TFunction): string {
-  switch (code) {
-    case "authentication_required":
-      return translate("task:sessionBootstrapCauseAuthenticationRequired");
-    case "permission_denied":
-      return translate("task:sessionBootstrapCausePermissionDenied");
-    case "destination_invalid":
-      return translate("task:sessionBootstrapCauseDestinationInvalid");
-    case "source_branch_missing":
-      return translate("task:sessionBootstrapCauseSourceBranchMissing");
-    case "runtime_cleanup_failed":
-      return translate("task:sessionRuntimeCleanupFailedBody");
-    case "transport_unavailable":
-      return translate("task:sessionBootstrapCauseTransportUnavailable");
-    case "timeout":
-      return translate("task:sessionBootstrapCauseTimeout");
-    case "model_unavailable":
-      return translate("task:sessionBootstrapCauseModelUnavailable");
-    case "model_selection_failed":
-      return translate("task:sessionBootstrapCauseModelSelectionFailed");
-    case "permission_mode_failed":
-      return translate("task:sessionBootstrapCausePermissionModeFailed");
-    case "permission_mode_unconfirmed":
-      return translate("task:sessionBootstrapCausePermissionModeUnconfirmed");
-    case "permission_mode_mismatch":
-      return translate("task:sessionBootstrapCausePermissionModeMismatch");
-    default:
-      return translate("task:sessionBootstrapCauseUnknown");
-  }
-}
-
-export function operationLabel(operation: string | undefined, translate: TFunction): string {
-  if (operation === "start") return translate("task:sessionRecoveryStartAttempt");
-  if (operation === "restore_workspace") {
-    return translate("task:sessionRecoveryRestoreAttempt");
-  }
-  return translate("task:sessionRecoveryResumeAttempt");
-}
-
+const pluginRuntimeReasonKey = "task:sessionBootstrapPluginReasonRuntime";
+const pluginInventoryReasonKey = "task:sessionBootstrapPluginReasonInventory";
+const pluginInstallationReasonKey = "task:sessionBootstrapPluginReasonInstallation";
+const pluginSelectionReasonKey = "task:sessionBootstrapPluginReasonSelection";
+const pluginFailureReasonKeys: Record<string, string> = {
+  cli_unavailable: pluginRuntimeReasonKey,
+  timeout: pluginRuntimeReasonKey,
+  cancelled: pluginRuntimeReasonKey,
+  output_limit: pluginInventoryReasonKey,
+  invalid_inventory: pluginInventoryReasonKey,
+  legacy_errors: pluginInventoryReasonKey,
+  runtime_unsupported: pluginRuntimeReasonKey,
+  plugin_loading_unsupported: pluginRuntimeReasonKey,
+  unsupported_launch_context: pluginRuntimeReasonKey,
+  metadata_unavailable: pluginInstallationReasonKey,
+  ambiguous_identity: pluginInstallationReasonKey,
+  missing_root: pluginInstallationReasonKey,
+  manifest_mismatch: pluginInstallationReasonKey,
+  unsafe_root: pluginInstallationReasonKey,
+  builtin_not_mountable: pluginSelectionReasonKey,
+  external_not_mountable: pluginSelectionReasonKey,
+  unsupported_source: pluginSelectionReasonKey,
+  manual_mount_conflict: pluginSelectionReasonKey,
+  policy_unverified: pluginSelectionReasonKey,
+};
 export function automaticRecoveryCauses(
   recovery: SessionRecoveryOwner | null | undefined,
   translate: TFunction,
@@ -121,14 +125,12 @@ function manualRecoveryCauses(
     return [];
   }
   if (failure.causes?.length) return normalizeAgentErrorCauses(failure.causes);
-  const restore = failure.operation === "restore_workspace";
+  const operation = failure.operation === "fresh_start" ? "start" : failure.operation;
   return [
     {
-      operation: restore ? "restore_workspace" : "resume",
+      operation,
       code: "unknown",
-      detail:
-        manualError?.message ??
-        translate(restore ? "task:failedToRestoreWorkspace" : "task:failedToResumeSession"),
+      detail: manualError?.message ?? sessionRecoveryFailureLabel(failure.operation, translate),
     },
   ];
 }
@@ -146,9 +148,17 @@ export type RecoveryCardModel = {
   freshStartWarning: boolean;
   detailFields: SessionErrorDetailsField[];
   hasTypedSelectionCause: boolean;
+  hasTypedPluginCause: boolean;
   hasTypedCleanupCause: boolean;
+  hasTypedProcessCause: boolean;
+  prerequisite: string | null;
   titleKey: string;
   summary: string;
+};
+
+type RecoveryCopyOptions = {
+  workspaceRestorable?: boolean;
+  freshPreAttachmentBootstrap?: boolean;
 };
 
 type RecoveryTranslationOptions = {
@@ -156,6 +166,8 @@ type RecoveryTranslationOptions = {
   model?: string;
   mode?: string;
   effectiveMode?: string;
+  level?: string;
+  effectiveLevel?: string;
 };
 
 function recoveryTitleKey(isReadOnly: boolean, hasRecoveryFailure: boolean): string {
@@ -165,6 +177,7 @@ function recoveryTitleKey(isReadOnly: boolean, hasRecoveryFailure: boolean): str
 }
 
 function selectionTitleKey(cause: AgentErrorCause): string | null {
+  if (cause.code?.startsWith("thinking_level_")) return "task:sessionBootstrapThinkingFailedTitle";
   switch (cause.code) {
     case "model_unavailable":
       return "task:sessionBootstrapModelUnavailableTitle";
@@ -239,6 +252,17 @@ function modeSelectionSummaryKey(cause: AgentErrorCause): string | null {
 }
 
 function selectionSummaryKey(cause: AgentErrorCause): string | null {
+  if (cause.code?.startsWith("thinking_level_")) {
+    if (!cause.requested_setting) return "task:sessionBootstrapThinkingUnknownBody";
+    if (cause.code === "thinking_level_unavailable")
+      return "task:sessionBootstrapThinkingUnavailableBody";
+    if (cause.code === "thinking_level_mismatch" && cause.effective_setting)
+      return "task:sessionBootstrapThinkingMismatchBody";
+    if (cause.code === "thinking_level_unconfirmed")
+      return "task:sessionBootstrapThinkingUnconfirmedBody";
+    return "task:sessionBootstrapThinkingFailedBody";
+  }
+
   return modelSelectionSummaryKey(cause) ?? modeSelectionSummaryKey(cause);
 }
 
@@ -258,20 +282,63 @@ function selectorSummaryOptions(
       : cause.requested_model;
   return {
     agent: safeAgent,
+    ...(cause.requested_setting ? { level: cause.requested_setting } : {}),
+    ...(cause.effective_setting ? { effectiveLevel: cause.effective_setting } : {}),
     ...(model ? { model } : {}),
     ...(cause.requested_mode ? { mode: cause.requested_mode } : {}),
     ...(cause.effective_mode ? { effectiveMode: cause.effective_mode } : {}),
   };
 }
 
+function missingCauseSummary(copyOptions: RecoveryCopyOptions, translate: TFunction): string {
+  if (copyOptions.freshPreAttachmentBootstrap) {
+    return translate("task:sessionBootstrapFreshSetupFailedSummary");
+  }
+  if (copyOptions.workspaceRestorable === false) {
+    return translate("task:sessionBootstrapRecoverySummaryWithoutRestore");
+  }
+  return translate("task:sessionBootstrapRecoverySummary");
+}
+
+function pluginFailureSummary(cause: AgentErrorCause, translate: TFunction): string {
+  const reason = translate(
+    pluginFailureReasonKeys[cause.reason ?? ""] ?? "task:sessionBootstrapPluginReasonUnknown",
+  );
+  if (cause.runtime_version) {
+    return translate("task:sessionBootstrapPluginFailureSummaryWithRuntime", {
+      reason,
+      runtime: cause.runtime_version,
+    });
+  }
+  return translate("task:sessionBootstrapPluginFailureSummary", { reason });
+}
+
+function openCodeFailureSummary(cause: AgentErrorCause, translate: TFunction): string {
+  const key = openCodeCredentialReasonKey(cause.reason);
+  if (!key) return "";
+  return openCodeCredentialDetailMessage(cause.reason, cause.detail, translate) ?? translate(key);
+}
+
 function causeSummary(
   cause: AgentErrorCause | null,
   agentDisplayName: string | undefined,
   translate: TFunction,
+  copyOptions: RecoveryCopyOptions,
 ): string {
-  if (!cause) return translate("task:sessionBootstrapRecoverySummary");
+  if (!cause) return missingCauseSummary(copyOptions, translate);
+  if (isProcessExitCause(cause)) return processExitSummary(cause, translate);
+  if (cause.code === "plugin_preparation_failed") {
+    return pluginFailureSummary(cause, translate);
+  }
+  const spriteReasonKey = spriteControllerReasonKey(cause.reason);
+  if (spriteReasonKey) return translate(spriteReasonKey);
+  const openCodeSummary = openCodeFailureSummary(cause, translate);
+  if (openCodeSummary) return openCodeSummary;
   const key = isStartupSelectionCause(cause) ? selectionSummaryKey(cause) : null;
   if (key) return translate(key, selectorSummaryOptions(cause, agentDisplayName, translate));
+  if (copyOptions.freshPreAttachmentBootstrap && cause.code === "unknown") {
+    return translate("task:sessionBootstrapFreshSetupFailedSummary");
+  }
   return causeLabel(cause.code, translate);
 }
 
@@ -285,6 +352,8 @@ function isStartupSelectionCause(cause: AgentErrorCause): boolean {
 function selectPrimaryCause(causes: AgentErrorCause[]): AgentErrorCause | null {
   return (
     causes.find((cause) => cause.code === "runtime_cleanup_failed") ??
+    causes.find((cause) => cause.code === "plugin_preparation_failed") ??
+    causes.find((cause) => cause.code === "process_exited") ??
     causes.find(isStartupSelectionCause) ??
     causes.find((cause) => cause.operation !== "restore_workspace") ??
     causes[0] ??
@@ -302,56 +371,7 @@ function recoveryDetailFields(
     appendDetailField(fields, translate("task:sessionErrorDetailPhase"), error.phase);
   }
   for (const cause of causes) {
-    appendDetailField(
-      fields,
-      translate("task:sessionErrorDetailOperation"),
-      operationLabel(cause.operation, translate),
-    );
-    if (cause.code)
-      appendDetailField(fields, translate("task:sessionErrorDetailCause"), cause.code);
-    if (cause.reason)
-      appendDetailField(fields, translate("task:sessionErrorDetailReason"), cause.reason);
-    appendSelectorDetail(
-      fields,
-      "task:sessionErrorDetailRequestedModel",
-      cause.requested_model,
-      translate,
-    );
-    appendSelectorDetail(
-      fields,
-      "task:sessionErrorDetailAttemptedModel",
-      cause.attempted_model,
-      translate,
-    );
-    appendSelectorDetail(
-      fields,
-      "task:sessionErrorDetailEffectiveModel",
-      cause.effective_model,
-      translate,
-    );
-    appendSelectorDetail(
-      fields,
-      "task:sessionErrorDetailRequestedMode",
-      cause.requested_mode,
-      translate,
-    );
-    appendSelectorDetail(
-      fields,
-      "task:sessionErrorDetailEffectiveMode",
-      cause.effective_mode,
-      translate,
-    );
-    if (typeof cause.prompt_not_sent === "boolean") {
-      appendDetailField(
-        fields,
-        translate("task:sessionErrorDetailPromptSent"),
-        translate(
-          cause.prompt_not_sent ? "task:sessionErrorPromptNotSent" : "task:sessionErrorPromptSent",
-        ),
-      );
-    }
-    if (cause.detail)
-      appendDetailField(fields, translate("task:sessionErrorDetailMessage"), cause.detail);
+    appendCauseDetailFields(fields, cause, translate);
   }
   if (error.occurred_at && !Number.isNaN(Date.parse(error.occurred_at))) {
     appendDetailField(fields, translate("task:sessionErrorDetailOccurred"), error.occurred_at);
@@ -371,19 +391,6 @@ function recoveryDetailFields(
     });
   }
   return fields;
-}
-
-function appendSelectorDetail(
-  fields: SessionErrorDetailsField[],
-  key: string,
-  value: string | undefined,
-  translate: TFunction,
-) {
-  if (value) appendDetailField(fields, translate(key), value);
-}
-
-function appendDetailField(fields: SessionErrorDetailsField[], label: string, value: string) {
-  fields.push({ label, value });
 }
 
 type RecoveryCardStatus = Pick<
@@ -416,8 +423,13 @@ function readOnlyWorkspaceOutcome(
 function anyRecoveryFailure(
   automaticRecovery: SessionRecoveryOwner | null | undefined,
   manualFailureExists: boolean,
+  manualReadOnlyRecovery: boolean,
 ): boolean {
-  return automaticRecovery?.recoveryFailure?.outcome === "recovery_failed" || manualFailureExists;
+  return (
+    (!manualReadOnlyRecovery &&
+      automaticRecovery?.recoveryFailure?.outcome === "recovery_failed") ||
+    manualFailureExists
+  );
 }
 
 function displayReadOnlyWorkspace(
@@ -454,6 +466,7 @@ function recoveryCardStatus({
   const hasRecoveryFailure = anyRecoveryFailure(
     automaticRecovery,
     currentManualRecoveryFailure(error, manualFailure),
+    recoveryNoticeKind === "workspace_read_only",
   );
   const isReadOnly = displayReadOnlyWorkspace(
     automaticRecovery,
@@ -479,6 +492,8 @@ export function buildRecoveryCardModel({
   recoveryNoticeKind,
   translate,
   agentDisplayName,
+  workspaceRestorable,
+  freshPreAttachmentBootstrap,
 }: {
   error: TaskStatusSummaryActiveError;
   automaticRecovery?: SessionRecoveryOwner | null;
@@ -488,6 +503,8 @@ export function buildRecoveryCardModel({
   recoveryNoticeKind?: SessionRecoveryNoticeKind | null;
   translate: TFunction;
   agentDisplayName?: string;
+  workspaceRestorable?: boolean;
+  freshPreAttachmentBootstrap?: boolean;
 }): RecoveryCardModel {
   const causes = [
     ...normalizeAgentErrorCauses(error.causes),
@@ -505,12 +522,15 @@ export function buildRecoveryCardModel({
     translate,
   });
   const hasTypedSelectionCause = causes.some(isStartupSelectionCause);
-  const causeTitleKey =
-    primaryCause && isStartupSelectionCause(primaryCause) ? selectionTitleKey(primaryCause) : null;
+  const hasTypedPluginCause = causes.some((cause) => cause.code === "plugin_preparation_failed");
+  const hasTypedProcessCause = causes.some(isProcessExitCause);
   const hasTypedCleanupCause = primaryCause?.code === "runtime_cleanup_failed";
-  const titleKey = hasTypedCleanupCause
-    ? "task:sessionRuntimeCleanupFailedTitle"
-    : (causeTitleKey ?? recoveryTitleKey(status.isReadOnly, status.hasRecoveryFailure));
+  const titleKey = recoveryCardTitleKey(
+    primaryCause,
+    status,
+    hasTypedPluginCause,
+    hasTypedCleanupCause,
+  );
 
   return {
     causes,
@@ -526,8 +546,34 @@ export function buildRecoveryCardModel({
     freshStartWarning: Boolean(primaryCause && isStartupSelectionCause(primaryCause)),
     detailFields: recoveryDetailFields(error, causes, translate),
     hasTypedSelectionCause,
+    hasTypedPluginCause,
     hasTypedCleanupCause,
+    hasTypedProcessCause,
+    prerequisite: processExitPrerequisite(primaryCause, translate),
     titleKey,
-    summary: causeSummary(primaryCause, agentDisplayName, translate),
+    summary: causeSummary(primaryCause, agentDisplayName, translate, {
+      workspaceRestorable,
+      freshPreAttachmentBootstrap,
+    }),
   };
+}
+
+function recoveryCardTitleKey(
+  primaryCause: AgentErrorCause | null,
+  status: RecoveryCardStatus,
+  hasTypedPluginCause: boolean,
+  hasTypedCleanupCause: boolean,
+): string {
+  if (hasTypedCleanupCause) return "task:sessionRuntimeCleanupFailedTitle";
+  if (hasTypedPluginCause && primaryCause?.code === "plugin_preparation_failed") {
+    return "task:sessionBootstrapPluginFailureTitle";
+  }
+  if (primaryCause && isStartupSelectionCause(primaryCause)) {
+    return (
+      selectionTitleKey(primaryCause) ??
+      recoveryTitleKey(status.isReadOnly, status.hasRecoveryFailure)
+    );
+  }
+  if (primaryCause?.code === "process_exited") return processExitTitleKey(primaryCause);
+  return recoveryTitleKey(status.isReadOnly, status.hasRecoveryFailure);
 }

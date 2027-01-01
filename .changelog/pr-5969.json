@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Delete confirmations now show which local folders stay in place and which worktrees or executor resources will be removed before you confirm."
+}

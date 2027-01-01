@@ -104,6 +104,97 @@ test.describe("Workspace copilot everywhere", () => {
     await expect(panel.getByTestId("coordinator-about-tag")).toHaveCount(1);
   });
 
+  test("stacks above the walkthrough and moves between the header and the corner", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(150_000);
+    await apiClient.createCoordinator(seedData.workspaceId, {
+      name: "Breakpoint Coordinator",
+      agent_profile_id: seedData.agentProfileId,
+      executor_profile_id: seedData.worktreeExecutorProfileId,
+      task_agent_profile_id: seedData.agentProfileId,
+      task_executor_profile_id: seedData.worktreeExecutorProfileId,
+    });
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Copilot walkthrough task",
+      seedData.agentProfileId,
+      {
+        description: "/e2e:walkthrough-basic",
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+      },
+    );
+
+    await testPage.goto(linkToTask(task.id));
+    await expect(testPage.getByText("5-step tour", { exact: false })).toBeVisible({
+      timeout: 45_000,
+    });
+    const copilot = testPage.getByTestId("workspace-copilot-launcher");
+    const walkthrough = testPage.getByTestId("walkthrough-launcher");
+    await expect(copilot).toBeVisible({ timeout: 15_000 });
+    await expect(walkthrough).toBeVisible({ timeout: 30_000 });
+
+    const floatStyle = (locator: typeof copilot) =>
+      locator.evaluate((element) => window.getComputedStyle(element).position);
+    await expect.poll(() => floatStyle(copilot)).toBe("fixed");
+    await expect
+      .poll(async () => {
+        const [copilotBox, walkthroughBox] = await Promise.all([
+          copilot.boundingBox(),
+          walkthrough.boundingBox(),
+        ]);
+        if (!copilotBox || !walkthroughBox) return false;
+        const sameRightEdge =
+          Math.abs(copilotBox.x + copilotBox.width - (walkthroughBox.x + walkthroughBox.width)) < 2;
+        return sameRightEdge && copilotBox.y + copilotBox.height <= walkthroughBox.y;
+      })
+      .toBe(true);
+
+    await testPage.setViewportSize({ width: 767, height: 900 });
+    await expect(testPage.getByTestId("mobile-task-layout")).toBeVisible({ timeout: 15_000 });
+    await expect(copilot).toHaveCount(1);
+    await expect(copilot).toBeVisible();
+    const header = testPage
+      .locator("header")
+      .filter({ has: testPage.getByTestId("mobile-topbar-actions") });
+    const [headerBox, headerLauncherBox] = await Promise.all([
+      header.boundingBox(),
+      copilot.boundingBox(),
+    ]);
+    expect(headerBox).not.toBeNull();
+    expect(headerLauncherBox).not.toBeNull();
+    expect(headerLauncherBox!.x).toBeGreaterThanOrEqual(headerBox!.x);
+    expect(headerLauncherBox!.x + headerLauncherBox!.width).toBeLessThanOrEqual(
+      headerBox!.x + headerBox!.width,
+    );
+    expect(headerLauncherBox!.y).toBeGreaterThanOrEqual(headerBox!.y);
+    expect(headerLauncherBox!.y + headerLauncherBox!.height).toBeLessThanOrEqual(
+      headerBox!.y + headerBox!.height,
+    );
+    expect(headerLauncherBox!.width).toBeGreaterThanOrEqual(44);
+    expect(headerLauncherBox!.height).toBeGreaterThanOrEqual(44);
+
+    await testPage.setViewportSize({ width: 768, height: 900 });
+    await expect(testPage.getByTestId("dockview-task-layout")).toBeVisible({ timeout: 15_000 });
+    await expect(copilot).toHaveCount(1);
+    await expect(copilot).toBeVisible();
+    await expect.poll(() => floatStyle(copilot)).toBe("fixed");
+    await expect(walkthrough).toBeVisible({ timeout: 15_000 });
+
+    await testPage.setViewportSize({ width: 390, height: 667 });
+    await testPage.goto(`${linkToTask(task.id)}?simple=true`);
+    await expect(copilot).toBeVisible({ timeout: 15_000 });
+    await expect(testPage.getByTestId("mobile-task-layout")).toHaveCount(0);
+    await expect.poll(() => floatStyle(copilot)).toBe("fixed");
+    expect(
+      await testPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+    ).toBe(false);
+  });
+
   test("no launcher without a coordinator, and the panel does not reopen after a reload", async ({
     testPage,
     apiClient,

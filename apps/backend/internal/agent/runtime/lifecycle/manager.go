@@ -11,8 +11,11 @@ import (
 	"go.uber.org/zap"
 	"golang.org/x/sync/singleflight"
 
+	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/copilotplugins"
 	"github.com/kandev/kandev/internal/agent/docker"
 	"github.com/kandev/kandev/internal/agent/executor"
+	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/agent/registry"
@@ -23,35 +26,56 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/worktree"
 )
 
-// ExecutorFallbackPolicy controls behavior when a requested runtime is unavailable.
+// ExecutorFallbackPolicy is retained for internal source compatibility only.
+// A concrete executor selection is always required: an unavailable mapped
+// backend is refused instead of replaced, regardless of this value. The
+// constants remain so existing wiring and tests can migrate independently of
+// the required-runtime correction.
 type ExecutorFallbackPolicy string
 
 const (
-	// ExecutorFallbackAllow silently falls back to the default runtime (current behavior).
+	// ExecutorFallbackAllow is retained for compatibility; it no longer
+	// authorizes replacing a concrete selection with the default runtime.
 	ExecutorFallbackAllow ExecutorFallbackPolicy = "allow"
-	// ExecutorFallbackWarn falls back but logs a warning (current behavior, explicit).
+	// ExecutorFallbackWarn is retained for compatibility; it no longer
+	// authorizes replacing a concrete selection with the default runtime.
 	ExecutorFallbackWarn ExecutorFallbackPolicy = "warn"
-	// ExecutorFallbackDeny returns an error if the requested runtime is unavailable.
+	// ExecutorFallbackDeny expresses the required-runtime intent. Production
+	// wiring uses it, although selection admission no longer depends on it.
 	ExecutorFallbackDeny ExecutorFallbackPolicy = "deny"
 )
 
 // Manager manages agent instance lifecycles
 type Manager struct {
-	registry              *registry.Registry
-	eventBus              bus.EventBus
-	credsMgr              CredentialsManager
-	profileResolver       ProfileResolver
-	ownerAdmission        OwnerAdmission
-	worktreeMgr           *worktree.Manager
-	mcpProvider           McpConfigProvider
-	cursorInventoryLoader func(context.Context) (mcpconfig.CursorNativeInventory, error)
-	cursorNativeMCPRunner mcpconfig.NativeMCPCommandRunner
-	logger                *logger.Logger
+	executionPolicy          *policy.Policy
+	openCodeCredentialSource openCodeCredentialSource
+	registry                 *registry.Registry
+	eventBus                 bus.EventBus
+	credsMgr                 CredentialsManager
+	profileResolver          ProfileResolver
+	ownerAdmission           OwnerAdmission
+	worktreeMgr              *worktree.Manager
+	mcpProvider              McpConfigProvider
+	mcpResolver              MCPResolutionProvider
+	mcpStateRepo             mcpconfig.SessionMCPSelectionStateRepository
+	cursorInventoryLoader    func(context.Context) (mcpconfig.CursorNativeInventory, error)
+	cursorNativeMCPRunner    mcpconfig.NativeMCPCommandRunner
+	// copilotPlugins is the bounded native inventory runner. Tests inject a
+	// fake so plugin resolution never requires an installed Copilot runtime.
+	copilotPlugins copilotplugins.Runner
+	// copilotAppGrants resolves a saved protected Copilot App grant only at
+	// the authenticated start boundary.
+	copilotAppGrants CopilotAppGrantResolver
+	// passthroughRunnerOverride is a test seam for the interactive process
+	// boundary. Production always resolves the executor-backed runner.
+	passthroughRunnerOverride executionPassthroughRunner
+	logger                    *logger.Logger
 	// dataDir is the kandev root directory. Misnamed for historical reasons:
 	// cmd/kandev/agents.go passes cfg.ResolvedHomeDir() (the kandev root —
 	// typically ~/.kandev) here, not ResolvedDataDir(). Used for:
@@ -69,6 +93,7 @@ type Manager struct {
 
 	// Refactored components for separation of concerns
 	executionStore *ExecutionStore        // Thread-safe execution tracking
+	llmProxyBroker *brokerllm.Broker      // Optional Mechanism A credential broker
 	commandBuilder *CommandBuilder        // Builds agent commands from registry config
 	sessionManager *SessionManager        // Handles ACP session initialization
 	streamManager  *StreamManager         // Manages WebSocket streams
@@ -83,6 +108,10 @@ type Manager struct {
 	workspaceInfoProvider          WorkspaceInfoProvider
 	workspaceRecoveryErrorReporter WorkspaceRecoveryErrorReporter
 	turnChangeCaptureHandler       TurnChangeCaptureHandler
+	// beforeUnnumberedCompletionStoreLock pauses the unowned completion claim
+	// before it reads execution state under the store lock. Tests use it to order
+	// a recovery generation change against a live completion callback.
+	beforeUnnumberedCompletionStoreLock func()
 
 	// taskRuntimeFences serialize runtime creation with task-scoped cleanup.
 	taskRuntimeFences taskRuntimeOwnershipFences
@@ -100,6 +129,10 @@ type Manager struct {
 	// startupRecoveryDelay overrides the managed-runtime retry delay in tests.
 	startupRecoveryDelay func() time.Duration
 
+	// managedRuntimeSingleUserOwner supplies the disabled-authentication
+	// single-user repair owner. Backend composition owns the live auth mode.
+	managedRuntimeSingleUserOwner func() (string, bool)
+
 	// preparerRegistry maps executor types to environment preparers.
 	preparerRegistry *PreparerRegistry
 
@@ -114,12 +147,24 @@ type Manager struct {
 	sessionExecCheck  func(ctx context.Context, sessionID string) error
 	executorAdmission func(context.Context, string, string, string) (context.Context, error)
 
+	// mistralVibeLogin resolves the read-only Vibe login for the launch
+	// guard. Wired to the process-environment resolver in NewManager; tests
+	// replace it with a fake per login state.
+	mistralVibeLogin func(context.Context) agents.MistralVibeLogin
+
 	// recoveryGuard is the in-memory per-session acquire-or-observe map of
 	// AC-EXECUTORS-SURVIVAL-002.8, taken over the live standalone
 	// recovery-inventory records at startup step 3 before any control server
 	// is contacted, and consulted by Launch to refuse a concurrent request
 	// for a session that might still be re-tracking. Always non-nil.
 	recoveryGuard *RecoveryGuard
+
+	// runtimeStorage holds the latest owner-verified advisory capacity per
+	// session. It is runtime-only and never persisted.
+	runtimeStorage *runtimeStorageProbeState
+	// runtimeStorageClock is a test seam for independent capacity and pressure
+	// receipt ages.
+	runtimeStorageClock func() time.Time
 
 	// retrackedSessionsMu guards retrackedSessions.
 	retrackedSessionsMu sync.RWMutex
@@ -222,6 +267,11 @@ type Manager struct {
 	remoteRecoveryMu         sync.Mutex
 	remoteRecoveryPending    map[string]*remoteRecoveryRetry
 	remoteRecoveryCursor     string
+	remoteRecoveryProgressMu sync.Mutex
+	remoteRecoveryProgress   map[string]RemoteRecoveryProgress
+	remoteRecoveryListener   func(string)
+	remoteWakeMu             sync.Mutex
+	remoteWakes              map[string]*remoteWakeOperation
 	stopContext              context.Context
 	cancelStop               context.CancelFunc
 	// Bounds the non-mutating contribution push check before agent launch.
@@ -255,6 +305,9 @@ type Manager struct {
 	// launches. See manager_base_branches.go.
 	baseBranchProvider BaseBranchProvider
 
+	// promptSuggestionsPreference reads the user's next-prompt suggestion opt-in at launch.
+	promptSuggestionsPreference PromptSuggestionsPreference
+
 	// comparisonTargetProvider hydrates task-repository comparison bindings so
 	// every workspace creation path can seed agentctl from durable state.
 	comparisonTargetProvider ComparisonTargetProvider
@@ -262,6 +315,10 @@ type Manager struct {
 	// secretStore encrypts/decrypts runtime auth tokens (e.g., agentctl handshake tokens).
 	// Used to persist tokens across backend restarts for remote executor recovery.
 	secretStore secrets.SecretStore
+	// secretRuntimeResolver resolves workspace secret values with role and use
+	// policy enforcement. Nil preserves the store-level reveal behavior.
+	secretRuntimeResolver        secrets.RuntimeResolver
+	workspaceProfileSlotResolver func(context.Context, string, string) (string, error)
 
 	// runningWriter persists the executors_running row in lockstep with executionStore.
 	// See SetExecutorRunningWriter and persistence.go. The lifecycle manager is the
@@ -273,17 +330,21 @@ type Manager struct {
 	// environment so user shell terminals can be given the same profile env
 	// vars the agent subprocess gets. See executor_profile_env.go. Nil → the
 	// terminal inherits only the backend process environment.
-	executorProfileReader         ExecutorProfileReader
-	sessionSettingsSnapshotWriter SessionSettingsSnapshotWriter
-	pluginExecutorProfileLoader   PluginExecutorProfileLoader
-	pluginRuntimeAPIURL           string
-	pluginExecutorCallbackMu      sync.Mutex
-	pluginExecutorCallbacks       map[string]*ExecutorCreateRequest
+	executorProfileReader            ExecutorProfileReader
+	launchEnvironmentStore           LaunchEnvironmentRecordStore
+	executionPrincipalVerifier       func(context.Context, string, string, string) error
+	legacyExecutionPrincipalVerifier func(context.Context, string, string) error
+	sessionSettingsSnapshotWriter    SessionSettingsSnapshotWriter
+	pluginExecutorProfileLoader      PluginExecutorProfileLoader
+	pluginRuntimeAPIURL              string
+	pluginExecutorCallbackMu         sync.Mutex
+	pluginExecutorCallbacks          map[string]*ExecutorCreateRequest
 
 	// agentProfileReader resolves the full agent_profiles row (including the
 	// office-enrichment fields added in ADR 0005 Wave A) for the launch-prep
 	// SkillDeployer hook. Nil → skill deploy is skipped.
-	agentProfileReader AgentProfileReader
+	agentProfileReader                AgentProfileReader
+	automationCredentialBindingReader AutomationCredentialBindingReader
 
 	// reachabilityReader resolves an ssh executor's stored reachability
 	// record for the launch-time session.launch.warning producer. Nil →
@@ -341,6 +402,12 @@ func (m *Manager) SetCursorNativeMCPCommandRunner(runner mcpconfig.NativeMCPComm
 	m.cursorNativeMCPRunner = runner
 }
 
+// SetCopilotPluginRunner installs the bounded runner used to resolve Copilot
+// plugin directories for new local processes. Production uses the exec runner.
+func (m *Manager) SetCopilotPluginRunner(runner copilotplugins.Runner) {
+	m.copilotPlugins = runner
+}
+
 // SetOwnerAdmission wires the durable owner gate used by run-owned launches.
 // Task launches keep their existing task/session admission when no owner gate
 // is configured.
@@ -359,10 +426,29 @@ func (m *Manager) SetManagedGoCacheEnvironmentProvider(provider ManagedGoCacheEn
 	m.managedGoCache = provider
 }
 
+// SetManagedRuntimeSingleUserOwner wires the live authentication mode and the
+// established single-user identity. The callback must return allowed=false for
+// setup, enabled, unknown, or unavailable authentication.
+func (m *Manager) SetManagedRuntimeSingleUserOwner(owner func() (string, bool)) {
+	m.managedRuntimeSingleUserOwner = owner
+}
+
 // SetManagedRuntimeSelectionStore wires the install-wide exact-version
 // resolver used by standalone managed-agent launches.
 func (m *Manager) SetManagedRuntimeSelectionStore(store managedruntime.SelectionReader) {
 	m.managedRuntimeSelections = store
+}
+
+// SetMCPResolver wires the workspace catalog and additive scope resolver.
+// Leaving it unset preserves legacy profile JSON behavior for compatibility.
+func (m *Manager) SetMCPResolver(resolver MCPResolutionProvider) {
+	m.mcpResolver = resolver
+}
+
+// SetMCPSelectionStateRepository wires durable desired/applied state for
+// task-session MCP reconfiguration. It is optional for embedded managers.
+func (m *Manager) SetMCPSelectionStateRepository(repo mcpconfig.SessionMCPSelectionStateRepository) {
+	m.mcpStateRepo = repo
 }
 
 // SetActivityCoordinator wires the install-wide host-resource activity gate.
@@ -488,6 +574,7 @@ func NewManager(
 	}
 
 	mgr := &Manager{
+		openCodeCredentialSource:       captureOpenCodeCredentialSource(),
 		registry:                       reg,
 		eventBus:                       eventBus,
 		executorRegistry:               executorRegistry,
@@ -511,16 +598,19 @@ func NewManager(
 		skillDeployer:                  NoopSkillDeployer(),
 		remediateNpxCache:              routingerr.RemediateNpxCache,
 		recoveryGuard:                  NewRecoveryGuard(),
+		runtimeStorage:                 newRuntimeStorageProbeState(),
 		retrackedSessions:              make(map[string]struct{}),
 		standaloneOwnSessions:          make(map[string]struct{}),
 		passthroughMCPActiveClaims:     make(map[string]map[string]passthroughMCPFileClaim),
 		passthroughMCPActiveExecutions: make(map[string]map[string]*AgentExecution),
+		mistralVibeLogin:               agents.DefaultMistralVibeLoginResolver().ResolveContext,
 	}
 	// Initialize stream manager with callbacks that delegate to manager methods
 	// mcpHandler will be set later via SetMCPHandler.
 	// stopCh is shared with the manager so workspace-stream backoff drains on Stop.
 	mgr.streamManager = NewStreamManager(log, StreamCallbacks{
 		OnAgentEvent:                     mgr.handleAgentEvent,
+		OnSessionNotice:                  mgr.publishSessionNotice,
 		OnStreamDisconnect:               mgr.handleStreamDisconnect,
 		OnAgentEventWithGeneration:       mgr.handleAgentEventWithStartupGeneration,
 		OnStreamDisconnectWithGeneration: mgr.handleStreamDisconnectWithStartupGeneration,
@@ -529,6 +619,7 @@ func NewManager(
 		OnGitReset:                       mgr.handleGitResetDetected,
 		OnBranchSwitch:                   mgr.handleBranchSwitch,
 		OnFileChange:                     mgr.handleFileChangeNotification,
+		OnWorktreeInventory:              mgr.handleWorktreeInventory,
 		OnShellOutput:                    mgr.handleShellOutput,
 		OnShellExit:                      mgr.handleShellExit,
 		OnProcessOutput:                  mgr.handleProcessOutput,
@@ -539,10 +630,14 @@ func NewManager(
 		return exists && current == execution && mgr.runtimeExecutionCurrent(execution)
 	}
 	mgr.streamManager.onDeliveryReconciliationPhase = mgr.recordDeliveryReconciliationPhase
+	mgr.streamManager.onRuntimeStorageProbe = mgr.applyRuntimeStorageProbe
+	mgr.streamManager.onRuntimeStoragePressure = mgr.applyRuntimeStoragePressure
+	mgr.streamManager.onRuntimeStorageDetached = mgr.retireRuntimeStorageObservation
 
 	// Set session manager dependencies for full orchestration
 	sessionManager.SetDependencies(eventPublisher, mgr.streamManager, executionStore, historyManager)
 	sessionManager.SetPromptStarter(mgr.BeginPrompt)
+	sessionManager.preparePromptMCP = mgr.preparePromptMCP
 	sessionManager.persistPromptTurnBinding = mgr.persistExecutorRunningResult
 	sessionManager.SetInitialPromptFailureHandler(mgr.handleInitialPromptFailure)
 	sessionManager.SetTurnChangeCaptureCallbacks(mgr.admitTurnChangeCapture, mgr.failTurnChangeDispatch)
@@ -571,17 +666,19 @@ func (m *Manager) handleInitialPromptFailure(failure InitialPromptFailure) {
 			zap.Uint64("prompt_generation", failure.PromptGeneration))
 		return
 	}
-	settled := m.handleErrorEvent(execution, agentctl.AgentEvent{
+	storage, _ := agentctl.StorageDiagnosticFromError(failure.Err)
+	settled := m.handleErrorEventWithInitialPromptReservation(execution, agentctl.AgentEvent{
 		Type: toolStatusError,
 		// Preserve the ACP prompt failure. Dynamic profiles classify this exact
 		// provider diagnostic to decide whether a safe pre-result retry or
 		// fallback is permitted; replacing it with a generic label makes a 529
 		// indistinguishable from a local delivery failure.
 		Error:            routingerr.Sanitize(failure.Err.Error()),
+		Storage:          storage,
 		SessionID:        failure.SessionID,
 		PromptGeneration: failure.PromptGeneration,
 		TurnID:           failure.TurnID,
-	})
+	}, failure.InitialPromptReservation)
 	if !settled {
 		m.logger.Debug("ignoring superseded initial prompt delivery failure",
 			zap.String("execution_id", failure.ExecutionID),
@@ -713,6 +810,13 @@ func (m *Manager) SetSessionExecAccessChecker(check func(ctx context.Context, se
 // It falls back to the read check when no exec checker is wired, so an
 // unwired build is no more permissive than before this scope existed.
 func (m *Manager) CheckSessionExecAccess(ctx context.Context, sessionID string) error {
+	if m.executionPolicy != nil {
+		if execution, ok := m.executionStore.GetBySessionID(sessionID); ok {
+			if err := m.CheckExecutionPolicy(executionPolicyType(execution)); err != nil {
+				return err
+			}
+		}
+	}
 	if m.sessionExecCheck == nil {
 		return m.CheckSessionAccess(ctx, sessionID)
 	}
@@ -967,11 +1071,21 @@ func (m *Manager) SetSecretStore(store secrets.SecretStore) {
 	m.wireKubernetesEnvironmentStore()
 }
 
+// SetSecretRuntimeResolver wires role-aware workspace secret resolution for
+// task environments. A nil resolver keeps the store-level reveal behavior.
+func (m *Manager) SetSecretRuntimeResolver(resolver secrets.RuntimeResolver) {
+	m.secretRuntimeResolver = resolver
+}
+
 // SetAgentProfileReader wires the reader the launch-prep SkillDeployer uses
 // to resolve full agent_profiles rows by id. Without it, the skill deploy
 // step is silently skipped.
 func (m *Manager) SetAgentProfileReader(reader AgentProfileReader) {
 	m.agentProfileReader = reader
+}
+
+func (m *Manager) SetAutomationCredentialBindingReader(reader AutomationCredentialBindingReader) {
+	m.automationCredentialBindingReader = reader
 }
 
 // SetSkillDeployer plugs in a concrete deployer that materialises per-profile
@@ -1020,5 +1134,15 @@ func (m *Manager) SetExecutorAdmission(admit func(context.Context, string, strin
 	m.executorAdmission = admit
 	if m.sessionManager != nil {
 		m.sessionManager.executorAdmission = admit
+	}
+}
+
+func (m *Manager) SetExecutionPolicy(p *policy.Policy) {
+	m.executionPolicy = p
+	if m.executorRegistry != nil {
+		backend, _ := m.executorRegistry.GetBackend(executor.NameStandalone)
+		if standalone, ok := backend.(*StandaloneExecutor); ok {
+			standalone.executionPolicy = p
+		}
 	}
 }

@@ -52,7 +52,7 @@ func TestProfileMCPSelectionContractPreservesDefaultsAndExplicitEmpty(t *testing
 
 func TestProfileUpdateRequestPreservesOmissionAndExplicitValues(t *testing.T) {
 	var req ProfileUpdateRequest
-	if err := json.Unmarshal([]byte(`{"id":"profile-1","auto_approve":false,"name":""}`), &req); err != nil {
+	if err := json.Unmarshal([]byte(`{"id":"profile-1","auto_approve":false,"name":"","removed_workspace_secret_slot_ids":["removed-slot"]}`), &req); err != nil {
 		t.Fatalf("decode profile update: %v", err)
 	}
 	if req.ID != "profile-1" {
@@ -64,8 +64,60 @@ func TestProfileUpdateRequestPreservesOmissionAndExplicitValues(t *testing.T) {
 	if req.Name == nil || *req.Name != "" {
 		t.Fatalf("name = %#v, want explicit empty string", req.Name)
 	}
+	if len(req.RemovedWorkspaceSecretSlotIDs) != 1 || req.RemovedWorkspaceSecretSlotIDs[0] != "removed-slot" {
+		t.Fatalf("removal intent = %#v", req.RemovedWorkspaceSecretSlotIDs)
+	}
 	if req.Model != nil {
 		t.Fatalf("omitted model = %#v, want nil", req.Model)
+	}
+}
+
+func TestCopilotPluginSelectionContract(t *testing.T) {
+	var omitted ProfileUpdateRequest
+	if err := json.Unmarshal([]byte(`{"id":"profile-1"}`), &omitted); err != nil {
+		t.Fatal(err)
+	}
+	if omitted.CopilotSelectedPlugins.Set {
+		t.Fatal("omitted selection must remain distinguishable")
+	}
+	var explicitEmpty ProfileUpdateRequest
+	if err := json.Unmarshal([]byte(`{"id":"profile-1","copilot_selected_plugins":[]}`), &explicitEmpty); err != nil {
+		t.Fatal(err)
+	}
+	if !explicitEmpty.CopilotSelectedPlugins.Set || explicitEmpty.CopilotSelectedPlugins.Value == nil || len(explicitEmpty.CopilotSelectedPlugins.Value) != 0 {
+		t.Fatalf("explicit empty selection = %#v", explicitEmpty.CopilotSelectedPlugins)
+	}
+	if err := explicitEmpty.Validate(); err != nil {
+		t.Fatalf("explicit empty selection rejected: %v", err)
+	}
+	var nullSelection ProfileUpdateRequest
+	if err := json.Unmarshal([]byte(`{"id":"profile-1","copilot_selected_plugins":null}`), &nullSelection); err == nil {
+		t.Fatal("null selection unexpectedly decoded")
+	}
+
+	valid := `{"id":"profile-1","copilot_selected_plugins":["installed:copilot-plugins/spark","live:fixture-market/harness"]}`
+	var selected ProfileUpdateRequest
+	if err := json.Unmarshal([]byte(valid), &selected); err != nil {
+		t.Fatal(err)
+	}
+	if err := selected.Validate(); err != nil {
+		t.Fatalf("valid selection rejected: %v", err)
+	}
+	duplicate := `{"id":"profile-1","copilot_selected_plugins":["installed:m/p","installed:m/p"]}`
+	var duplicated ProfileUpdateRequest
+	if err := json.Unmarshal([]byte(duplicate), &duplicated); err != nil {
+		t.Fatal(err)
+	}
+	if err := duplicated.Validate(); err == nil {
+		t.Fatal("duplicate selection unexpectedly validated")
+	}
+	invalid := `{"id":"profile-1","copilot_selected_plugins":["not-an-identity"]}`
+	var malformed ProfileUpdateRequest
+	if err := json.Unmarshal([]byte(invalid), &malformed); err != nil {
+		t.Fatal(err)
+	}
+	if err := malformed.Validate(); err == nil {
+		t.Fatal("malformed selection unexpectedly validated")
 	}
 }
 

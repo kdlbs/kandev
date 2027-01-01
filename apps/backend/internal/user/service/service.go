@@ -27,6 +27,7 @@ var (
 	ErrValidation                    = errors.New("validation error")
 	ErrUserSettingsConflict          = store.ErrUserSettingsRevisionConflict
 	ErrAgentProfileRecentUseConflict = store.ErrAgentProfileRecentUseRevisionConflict
+	ErrRepositoryRecentUseConflict   = store.ErrRepositoryRecentUseRevisionConflict
 )
 
 const (
@@ -37,12 +38,13 @@ const (
 )
 
 type Service struct {
-	sidebarWorkspaceAccess func(context.Context) ([]string, error)
-	repo                   store.Repository
-	recentUseRepo          store.AgentProfileRecentUseRepository
-	eventBus               bus.EventBus
-	logger                 *logger.Logger
-	defaultUser            string
+	sidebarWorkspaceAccess  func(context.Context) ([]string, error)
+	repo                    store.Repository
+	recentUseRepo           store.AgentProfileRecentUseRepository
+	repositoryRecentUseRepo store.RepositoryRecentUseRepository
+	eventBus                bus.EventBus
+	logger                  *logger.Logger
+	defaultUser             string
 }
 
 type TurnChangedFilesPolicyResolutionKind = turnchanges.PolicyResolutionKind
@@ -61,6 +63,7 @@ type TurnChangedFilesCapturePolicy = turnchanges.CapturePolicy
 type UpdateUserSettingsRequest struct {
 	SidebarViewState                  *models.SidebarWorkspacePatch
 	SidebarLayoutState                *models.SidebarLayoutPatch
+	OfficeTaskFilters                 *models.OfficeTaskFiltersPatch
 	WorkspaceID                       *string
 	KanbanViewMode                    *string
 	StartupPage                       *string
@@ -73,12 +76,16 @@ type UpdateUserSettingsRequest struct {
 	PreferredShell                    *string
 	DefaultEditorID                   *string
 	EnablePreviewOnClick              *bool
+	EscapeCancelsAgent                *bool
 	ChatSubmitKey                     *string
 	ReviewAutoMarkOnScroll            *bool
 	ConfirmTaskArchive                *bool
 	PreventAutoStartAgentOnOpen       *bool
 	UnreadDivider                     *bool
+	UnreadTaskDot                     *bool
+	UnreadTaskDotHideDelaySeconds     *int
 	AgentGeneratedTaskTitles          *bool
+	PromptSuggestions                 *bool
 	AutoFocusNewTasks                 *bool
 	MCPTaskAgentProfileDefault        *string
 	ShowAnchoredPromptBar             *bool
@@ -93,6 +100,7 @@ type UpdateUserSettingsRequest struct {
 	LspAutoStartLanguages             *[]string
 	LspAutoInstallLanguages           *[]string
 	LspServerConfigs                  *map[string]map[string]interface{}
+	MarkdownPreviewByDefault          *bool
 	LspStatusLocation                 *string
 	SavedLayouts                      *[]models.SavedLayout
 	SidebarViews                      *[]models.SidebarView
@@ -111,7 +119,6 @@ type UpdateUserSettingsRequest struct {
 	GitHubSavedPresets                **json.RawMessage
 	GitHubDefaultQueryPresets         **json.RawMessage
 	GitLabSavedPresets                **json.RawMessage
-	AzureDevOpsBrowsePreferences      **json.RawMessage
 	DefaultUtilityAgentID             *string
 	DefaultUtilityModel               *string
 	DefaultUtilityAgentProfileID      *string
@@ -134,6 +141,7 @@ type UpdateUserSettingsRequest struct {
 	QuickChatTabOrderByWorkspace      *map[string][]string
 	KanbanHiddenStepIDs               *map[string][]string
 	WorkflowIDsWithAutoHideEmptySteps *[]string
+	RepositoryPickerSort              *string
 	KanbanSort                        *string
 	KanbanPriorityFilterTokens        *[]string
 }
@@ -147,17 +155,19 @@ type SystemMetricsDisplaySettingsPatch struct {
 // and logger.
 func NewService(repo store.Repository, eventBus bus.EventBus, log *logger.Logger) *Service {
 	recentUseRepo, _ := repo.(store.AgentProfileRecentUseRepository)
+	repositoryRecentUseRepo, _ := repo.(store.RepositoryRecentUseRepository)
 	if recentUseLogger, ok := repo.(interface {
 		SetAgentProfileRecentUseLogger(*logger.Logger)
 	}); ok {
 		recentUseLogger.SetAgentProfileRecentUseLogger(log.WithFields(zap.String("component", "user-store")))
 	}
 	return &Service{
-		repo:          repo,
-		recentUseRepo: recentUseRepo,
-		eventBus:      eventBus,
-		logger:        log.WithFields(zap.String("component", "user-service")),
-		defaultUser:   store.DefaultUserID,
+		repo:                    repo,
+		recentUseRepo:           recentUseRepo,
+		repositoryRecentUseRepo: repositoryRecentUseRepo,
+		eventBus:                eventBus,
+		logger:                  log.WithFields(zap.String("component", "user-service")),
+		defaultUser:             store.DefaultUserID,
 	}
 }
 
@@ -232,6 +242,13 @@ func (s *Service) GetDefaultUtilitySettings(ctx context.Context) (agentID, model
 	return settings.DefaultUtilityAgentID, settings.DefaultUtilityModel, nil
 }
 
+// PromptSuggestionsEnabled reports whether the user opted in to next-prompt
+// suggestions. A settings read failure leaves suggestions off.
+func (s *Service) PromptSuggestionsEnabled(ctx context.Context) bool {
+	settings, err := s.repo.GetUserSettings(ctx, s.settingsUserID(ctx))
+	return err == nil && settings != nil && settings.PromptSuggestions
+}
+
 // GetDefaultUtilityAgentProfileID returns the profile used by new built-in utility actions.
 func (s *Service) GetDefaultUtilityAgentProfileID(ctx context.Context) (string, error) {
 	settings, err := s.repo.GetUserSettings(ctx, s.settingsUserID(ctx))
@@ -257,10 +274,7 @@ func (s *Service) UpdateUserSettings(ctx context.Context, req *UpdateUserSetting
 			return nil, err
 		}
 	}
-	if err := s.validateSidebarWorkspacePatch(ctx, req, sidebarWorkspaceIDs); err != nil {
-		return nil, err
-	}
-	if err := s.validateSidebarLayoutPatch(ctx, req, sidebarWorkspaceIDs); err != nil {
+	if err := s.validateWorkspaceSettingsPatches(ctx, req, sidebarWorkspaceIDs); err != nil {
 		return nil, err
 	}
 	if s.sidebarWorkspaceAccess != nil {
@@ -282,6 +296,7 @@ func (s *Service) UpdateUserSettings(ctx context.Context, req *UpdateUserSetting
 		// mutating them in place. In-place mutation would alias before and make
 		// DeepEqual miss the write.
 		before := *settings
+		applyOfficeTaskFiltersPatch(settings, req.OfficeTaskFilters)
 		if err := applySidebarWorkspacePatch(settings, req); err != nil {
 			return false, err
 		}
@@ -420,17 +435,32 @@ func (s *Service) RecordTaskCreateLastUsed(ctx context.Context, patch models.Tas
 	if taskCreateLastUsedPatchEmpty(patch) {
 		return nil
 	}
-	settings, err := s.updateTaskCreateLastUsed(ctx, patch)
+	settings, changed, err := s.repo.UpdateTaskCreateLastUsed(ctx, s.settingsUserID(ctx), patch)
 	if err != nil {
 		return err
 	}
-	s.publishUserSettingsEvent(ctx, settings)
+	if changed {
+		s.publishUserSettingsEvent(ctx, settings)
+	}
 	return nil
 }
 
-// updateTaskCreateLastUsed delegates the patch to the repository.
-func (s *Service) updateTaskCreateLastUsed(ctx context.Context, patch models.TaskCreateLastUsed) (*models.UserSettings, error) {
-	return s.repo.UpdateTaskCreateLastUsed(ctx, s.settingsUserID(ctx), patch)
+// RecordQuickChatLastUsed persists the successful setup for one workspace.
+func (s *Service) RecordQuickChatLastUsed(ctx context.Context, workspaceID string, value models.QuickChatLastUsed) error {
+	if workspaceID == "" {
+		return fmt.Errorf("workspace id is required for Quick Chat last-used settings")
+	}
+	if value.WorkspaceSources == nil {
+		value.WorkspaceSources = []models.TaskCreateLastUsedSource{}
+	}
+	settings, changed, err := s.repo.UpdateQuickChatLastUsedByWorkspace(ctx, s.settingsUserID(ctx), workspaceID, value)
+	if err != nil {
+		return err
+	}
+	if changed {
+		s.publishUserSettingsEvent(ctx, settings)
+	}
+	return nil
 }
 
 // taskCreateLastUsedPatchEmpty reports whether every field of the patch is
@@ -440,11 +470,15 @@ func taskCreateLastUsedPatchEmpty(patch models.TaskCreateLastUsed) bool {
 		patch.Branch == "" &&
 		patch.AgentProfileID == "" &&
 		patch.ExecutorProfileID == "" &&
-		len(patch.WorkflowIDsByWorkspace) == 0
+		len(patch.WorkflowIDsByWorkspace) == 0 &&
+		len(patch.WorkspaceSourcesByWorkspace) == 0
 }
 
 // applyBasicSettings copies simple (non-validated) fields from req to settings.
 func applyBasicSettings(settings *models.UserSettings, req *UpdateUserSettingsRequest) error {
+	if req.MarkdownPreviewByDefault != nil {
+		settings.MarkdownPreviewByDefault = *req.MarkdownPreviewByDefault
+	}
 	if req.ShowTurnChangedFiles != nil {
 		settings.ShowTurnChangedFiles = *req.ShowTurnChangedFiles
 	}
@@ -455,6 +489,9 @@ func applyBasicSettings(settings *models.UserSettings, req *UpdateUserSettingsRe
 		return err
 	}
 	if err := applySidebarHoverSettings(settings, req); err != nil {
+		return err
+	}
+	if err := applyUnreadTaskDotHideDelay(settings, req); err != nil {
 		return err
 	}
 	if err := applyWorkspaceAndTaskListPreferences(settings, req); err != nil {
@@ -554,6 +591,13 @@ func applyWorkspaceAndTaskListPreferences(settings *models.UserSettings, req *Up
 			return err
 		}
 		settings.WorkflowIDsWithAutoHideEmptySteps = workflowIDs
+	}
+	if req.RepositoryPickerSort != nil {
+		value := *req.RepositoryPickerSort
+		if models.NormalizeRepositoryPickerSort(value) != value {
+			return errors.New("invalid repository_picker_sort")
+		}
+		settings.RepositoryPickerSort = value
 	}
 	if err := applyKanbanSort(settings, req.KanbanSort); err != nil {
 		return err
@@ -729,6 +773,9 @@ func applyStartupPage(settings *models.UserSettings, value *string) error {
 // (archive confirmation, auto-start prevention, transcript display toggles,
 // MCP default profile, release notification) from the patch.
 func applyTaskActionPreferences(settings *models.UserSettings, req *UpdateUserSettingsRequest) error {
+	if req.EscapeCancelsAgent != nil {
+		settings.EscapeCancelsAgent = *req.EscapeCancelsAgent
+	}
 	if req.ReviewAutoMarkOnScroll != nil {
 		settings.ReviewAutoMarkOnScroll = *req.ReviewAutoMarkOnScroll
 	}
@@ -741,8 +788,14 @@ func applyTaskActionPreferences(settings *models.UserSettings, req *UpdateUserSe
 	if req.UnreadDivider != nil {
 		settings.UnreadDivider = *req.UnreadDivider
 	}
+	if req.UnreadTaskDot != nil {
+		settings.UnreadTaskDot = *req.UnreadTaskDot
+	}
 	if req.AgentGeneratedTaskTitles != nil {
 		settings.AgentGeneratedTaskTitles = *req.AgentGeneratedTaskTitles
+	}
+	if req.PromptSuggestions != nil {
+		settings.PromptSuggestions = *req.PromptSuggestions
 	}
 	if req.AutoFocusNewTasks != nil {
 		settings.AutoFocusNewTasks = *req.AutoFocusNewTasks
@@ -1087,6 +1140,9 @@ func applySidebarViews(settings *models.UserSettings, req *UpdateUserSettingsReq
 		if strings.TrimSpace(views[i].Name) == "" {
 			return errors.New("sidebar_views: view name must not be empty")
 		}
+		if err := validateSidebarPluginView(&views[i]); err != nil {
+			return fmt.Errorf("sidebar_views: %w", err)
+		}
 		if _, dup := seen[views[i].ID]; dup {
 			return fmt.Errorf("sidebar_views: duplicate view id %q", views[i].ID)
 		}
@@ -1114,6 +1170,11 @@ func applySidebarViewState(settings *models.UserSettings, req *UpdateUserSetting
 		settings.SidebarActiveViewID = activeViewID
 	}
 	if req.SidebarDraft != nil {
+		if *req.SidebarDraft != nil {
+			if err := validateSidebarPluginGrouping((*req.SidebarDraft).Group); err != nil {
+				return err
+			}
+		}
 		settings.SidebarDraft = *req.SidebarDraft
 	}
 	return nil
@@ -1132,7 +1193,7 @@ func sidebarViewIDExists(views []models.SidebarView, id string) bool {
 const maxUserPreferenceBlobBytes = 64 * 1024
 
 // applyUserPreferenceBlobs applies each free-form preference blob (sidebar
-// task prefs, Jira/GitHub/GitLab/Azure saved views and presets), validating
+// task prefs, Jira/GitHub/GitLab saved views and presets), validating
 // size and shape via applyUserPreferenceBlob.
 func applyUserPreferenceBlobs(settings *models.UserSettings, req *UpdateUserSettingsRequest) error {
 	if req.SidebarTaskPrefs != nil {
@@ -1151,9 +1212,6 @@ func applyUserPreferenceBlobs(settings *models.UserSettings, req *UpdateUserSett
 		return err
 	}
 	if err := applyUserPreferenceBlob("gitlab_saved_presets", req.GitLabSavedPresets, &settings.GitLabSavedPresets); err != nil {
-		return err
-	}
-	if err := applyUserPreferenceBlob("azure_devops_browse_preferences", req.AzureDevOpsBrowsePreferences, &settings.AzureDevOpsBrowsePreferences); err != nil {
 		return err
 	}
 	return nil
@@ -1217,6 +1275,7 @@ func addSidebarWorkspaceState(data map[string]interface{}, settings *models.User
 	if include {
 		data["sidebar_views_by_workspace"] = settings.SidebarViewsByWorkspace
 		data["sidebar_layouts_by_workspace"] = settings.SidebarLayoutsByWorkspace
+		data["office_task_filters_by_workspace"] = settings.OfficeTaskFiltersByWorkspace
 	}
 }
 
@@ -1239,12 +1298,16 @@ func (s *Service) publishUserSettingsEvent(ctx context.Context, settings *models
 		"preferred_shell":                          settings.PreferredShell,
 		"default_editor_id":                        settings.DefaultEditorID,
 		"enable_preview_on_click":                  settings.EnablePreviewOnClick,
+		"escape_cancels_agent":                     settings.EscapeCancelsAgent,
 		"chat_submit_key":                          settings.ChatSubmitKey,
 		"review_auto_mark_on_scroll":               settings.ReviewAutoMarkOnScroll,
 		"confirm_task_archive":                     settings.ConfirmTaskArchive,
 		"prevent_auto_start_agent_on_open":         settings.PreventAutoStartAgentOnOpen,
 		"unread_divider":                           settings.UnreadDivider,
+		"unread_task_dot":                          settings.UnreadTaskDot,
+		"unread_task_dot_hide_delay_seconds":       settings.UnreadTaskDotHideDelaySeconds,
 		"agent_generated_task_titles":              settings.AgentGeneratedTaskTitles,
+		"prompt_suggestions":                       settings.PromptSuggestions,
 		"auto_focus_new_tasks":                     settings.AutoFocusNewTasks,
 		"mcp_task_agent_profile_default":           models.NormalizeMCPTaskAgentProfileDefault(settings.MCPTaskAgentProfileDefault),
 		"show_anchored_prompt_bar":                 settings.ShowAnchoredPromptBar,
@@ -1259,6 +1322,7 @@ func (s *Service) publishUserSettingsEvent(ctx context.Context, settings *models
 		"lsp_auto_start_languages":                 settings.LspAutoStartLanguages,
 		"lsp_auto_install_languages":               settings.LspAutoInstallLanguages,
 		"lsp_server_configs":                       settings.LspServerConfigs,
+		"markdown_preview_by_default":              settings.MarkdownPreviewByDefault,
 		"lsp_status_location":                      models.NormalizeLspStatusLocation(settings.LspStatusLocation),
 		"saved_layouts":                            settings.SavedLayouts,
 		"sidebar_views":                            settings.SidebarViews,
@@ -1271,13 +1335,13 @@ func (s *Service) publishUserSettingsEvent(ctx context.Context, settings *models
 		"sidebar_task_color_automation":            settings.SidebarTaskColorAutomation,
 		"sidebar_task_colors":                      models.CloneSidebarTaskColors(settings.SidebarTaskColors),
 		"task_create_last_used":                    settings.TaskCreateLastUsed,
+		"quick_chat_last_used_by_workspace":        settings.QuickChatLastUsedByWorkspace,
 		"jira_saved_views":                         settings.JiraSavedViews,
 		"jira_default_view_id":                     settings.JiraDefaultViewID,
 		"jira_task_presets":                        settings.JiraTaskPresets,
 		"github_saved_presets":                     settings.GitHubSavedPresets,
 		"github_default_query_presets":             settings.GitHubDefaultQueryPresets,
 		"gitlab_saved_presets":                     settings.GitLabSavedPresets,
-		"azure_devops_browse_preferences":          settings.AzureDevOpsBrowsePreferences,
 		"default_utility_agent_id":                 settings.DefaultUtilityAgentID,
 		"default_utility_model":                    settings.DefaultUtilityModel,
 		"default_utility_agent_profile_id":         settings.DefaultUtilityAgentProfileID,
@@ -1298,6 +1362,7 @@ func (s *Service) publishUserSettingsEvent(ctx context.Context, settings *models
 		"app_status_bar_order":                     settings.AppStatusBarOrder,
 		"kanban_hidden_step_ids":                   settings.KanbanHiddenStepIDs,
 		"workflow_ids_with_auto_hide_empty_steps":  settings.WorkflowIDsWithAutoHideEmptySteps,
+		"repository_picker_sort":                   settings.RepositoryPickerSort,
 		"kanban_sort":                              settings.KanbanSort,
 		"kanban_priority_filter_tokens":            settings.KanbanPriorityFilterTokens,
 		"revision":                                 settings.Revision,
@@ -1323,7 +1388,8 @@ func (s *Service) emitUserSettingsEvent(ctx context.Context, data map[string]int
 }
 
 // validateKeyboardShortcuts checks the shortcut map shape: each entry must be
-// an object with a non-empty key and boolean-only modifiers.
+// an object with a key and boolean-only modifiers. The empty key unbinds a
+// shortcut, and the Space key is a literal space.
 func validateKeyboardShortcuts(shortcuts map[string]interface{}) error {
 	for name, raw := range shortcuts {
 		shortcut, ok := raw.(map[string]interface{})
@@ -1331,8 +1397,8 @@ func validateKeyboardShortcuts(shortcuts map[string]interface{}) error {
 			return fmt.Errorf("keyboard_shortcuts.%s must be an object", name)
 		}
 		key, ok := shortcut["key"].(string)
-		if !ok || strings.TrimSpace(key) == "" {
-			return fmt.Errorf("keyboard_shortcuts.%s.key must be a non-empty string", name)
+		if !ok || (key != "" && key != " " && strings.TrimSpace(key) == "") {
+			return fmt.Errorf("keyboard_shortcuts.%s.key must be a valid key string", name)
 		}
 		if modsRaw, exists := shortcut["modifiers"]; exists {
 			mods, ok := modsRaw.(map[string]interface{})

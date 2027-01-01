@@ -5,6 +5,7 @@ requirements:
   - REQ-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-001
   - REQ-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-002
   - REQ-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-003
+  - REQ-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-004
 created: 2026-09-06
 owners:
   - kandev
@@ -27,8 +28,7 @@ The operator can also change an instance type without a workflow edit.
 The design changes only runner placement. The duration-aware planner, shard
 manifests, build artifacts, reports, required gates, and workflow permissions
 remain authoritative. Host-Docker, Kind, compatibility, image-resolution,
-desktop, service, Windows, checkout-token, report-token, release, and
-deployment jobs remain outside the initial pilot.
+desktop, service, Windows, E2E reporting, release and deployment jobs remain hosted.
 
 ## Requirement mapping
 
@@ -37,6 +37,7 @@ deployment jobs remain outside the initial pilot.
 | `REQ-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-001` | [Runner-selection contract](#runner-selection-contract), [Job placement](#job-placement), [Failure and recovery](#failure-and-recovery) |
 | `REQ-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-002` | [Security and trust boundary](#security-and-trust-boundary), [Rollout and observability](#rollout-and-observability) |
 | `REQ-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-003` | [Percentage allocation](#percentage-allocation), [Workflow integration](#workflow-integration), [Failure and recovery](#failure-and-recovery) |
+| `REQ-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-004` | [Burst prerequisites](#burst-prerequisites), [Job placement](#job-placement), [Security](#security-and-trust-boundary) |
 
 ## Runner-selection contract
 
@@ -46,8 +47,8 @@ The repository stores these Actions variables:
 | --- | --- | --- |
 | `KANDEV_CI_EXTERNAL_ENABLED` | Activates configured external tiers only when its value is `true`. | Unset or `false` |
 | `KANDEV_CI_EXTERNAL_PERCENT` | Selects the percentage of eligible job instances assigned to external capacity when burst mode is active. | Unset or `0` |
-| `KANDEV_CI_RUNNER_LIGHT` | Selects capacity for eligible backend and frontend required gates. | `ubicloud-standard-2-ubuntu-2404` |
-| `KANDEV_CI_RUNNER_STANDARD` | Selects capacity for eligible browser and frontend test jobs. | `ubicloud-standard-4-ubuntu-2404` |
+| `KANDEV_CI_RUNNER_LIGHT` | Selects capacity for change detection and eligible gates. | `ubicloud-standard-2-ubuntu-2404` |
+| `KANDEV_CI_RUNNER_STANDARD` | Selects capacity for E2E build and eligible test and static jobs. | `ubicloud-standard-4-ubuntu-2404` |
 
 The workflow consumes the planner's resolved light-tier value with this
 `runs-on` expression:
@@ -63,7 +64,7 @@ dispatches the job.
 
 Percentage rollout cannot be implemented safely with a direct `runs-on`
 expression. GitHub expressions provide comparisons and boolean operators but no
-random or modulo operator. The hosted `changes` job therefore computes assignments before
+random or modulo operator. The `changes` job therefore computes assignments before
 eligible jobs start and exposes one JSON plan through a job output. Downstream
 jobs consume that plan with `needs` and `fromJSON`.
 
@@ -71,9 +72,9 @@ If burst mode is active, the expression selects the complete label for that
 tier. An empty tier label uses `ubuntu-latest`. A non-empty invalid label stays
 visible as a queued or failed job.
 
-Variable changes affect jobs that GitHub dispatches after the change. GitHub
-does not migrate queued or active jobs. To recover from an external incident,
-set `KANDEV_CI_EXTERNAL_ENABLED` to `false` and rerun the workflow.
+Use the configuration captured when the workflow queues. For recovery set
+the switch to `false` and start a fresh run. Queued runs may retain earlier
+values even when change detection starts later.
 
 The workflow does not parse provider names or instance sizes. It also does not
 mix instance types inside one shard cohort. Comparable runner capacity keeps
@@ -81,8 +82,9 @@ the duration-aware timing profile useful across normal shards.
 
 ## Percentage allocation
 
-`.github/scripts/runner-plan.py` is a generic read-only planner that runs on
-`ubuntu-latest`. It receives the workflow identifier, run identifier,
+The generic planner `.github/scripts/runner-plan.py` runs in change detection.
+It receives the workflow identifier, run identifier,
+
 workflow-owned JSON family descriptors, burst switch, percentage, and tier
 labels. It contains no workflow or job-family catalog. It validates the
 percentage and emits one JSON assignment plan plus a visible warning when the
@@ -91,7 +93,7 @@ percentage is invalid.
 The planner applies these rules:
 
 1. Any burst value other than `true`, or a percentage of `0`, assigns every
-   eligible instance to `ubuntu-latest`.
+   sampled instance to `ubuntu-latest`.
 2. A percentage of `100` assigns every eligible instance with a non-empty tier
    label to that tier. Empty tier labels still use `ubuntu-latest`.
 3. For a matrix family with `N` instances, it hashes the workflow, job family,
@@ -105,19 +107,37 @@ The planner applies these rules:
    warning. It never emits an unvalidated external label for invalid input.
 
 Each job family is allocated independently. At 50 percent, the twenty-eight E2E
-shards receive fourteen external assignments. Protected backend checkout jobs
-remain hosted; the backend aggregate gate and frontend jobs are still
-eligible. Singleton jobs use a stable hash cohort, so their share approaches
-50 percent across runs. The planner does not promise an exact percentage of
+shards receive fourteen external assignments. Four Go and three repository
+shards receive two and one respectively. Static checks use a singleton bucket.
+The planner does not promise an exact percentage of
+
 total compute across workflows with different family sizes.
+
+## Burst prerequisites
+
+GitHub evaluates `changes.runs-on` before checkout. Use the existing switch
+and light label directly on all three change detectors. Use the same rule
+with the standard label on E2E `build`, retaining its selection condition.
+These four prerequisites bypass singleton sampling for a positive burst.
+
+Require the enabled switch, a canonical positive integer percentage through
+100 and a nonempty tier label. Otherwise use `ubuntu-latest`. Test membership
+against a constant list of decimal strings. Avoid loose numeric coercion
+of fractions and exponents or parsing untrusted variable text as JSON.
+Use the same predicate across workflows. Document GitHub's case-insensitive
+switch comparison for direct selection. Use lowercase `true` and unpadded
+decimal values for consistent behavior with the existing Python planner,
+which checks exact case and accepts padded integers.
 
 ## Workflow integration
 
-Each workflow with eligible jobs adds a small planner job on `ubuntu-latest`.
-Eligible jobs depend on the planner only for their runner assignment; their
-existing test dependencies, matrices, artifacts, timeouts, permissions, and
-required conclusions remain unchanged. A workflow with no eligible jobs does
-not run the planner.
+Reuse the existing checkout and planner in each change detector. In the
+backend family JSON retain `test` and add standard `static_checks`,
+`test_shards` and `repository_tests`. Preserve the four (shard, index) pairs
+(1,0) through (4,3) and repository shard numbers 1 through 3. Consume
+`static_checks_runner`, `test_shards_matrix` and `repository_tests_matrix`
+from `fromJSON(needs.changes.outputs.plan)`. Both matrices use
+`matrix.runner` and keep fail-fast disabled. Preserve previous family keys.
 
 The planner steps use the reusable composite action at
 `.github/actions/plan-external-runners/action.yml`. The action owns the
@@ -127,7 +147,7 @@ job contract explicit without copying planner logic or teaching Python about
 workflow-specific families.
 
 The JSON plan contains only resolved runner labels and matrix data declared by
-the workflow. Protected jobs keep explicit `runs-on: ubuntu-latest` and do not
+the workflow. Protected jobs keep explicit hosted labels and do not
 consume planner output. Contract tests assert the output wiring and the
 protected-job boundary.
 
@@ -138,14 +158,15 @@ non-empty configured runner label still remains visible.
 
 ## Job placement
 
-| Job | Initial runner selection | Rationale |
+| Job | Runner selection | Rationale |
 | --- | --- | --- |
-| `E2E changes` | `ubuntu-latest` | Change detection and allocation share one hosted checkout. |
-| `E2E build`, `e2e-report` | `ubuntu-latest` | They query GitHub history or download artifacts with the job token. |
-| `e2e` | Standard tier with GitHub fallback | The twenty-eight normal shards need comparable CPU and memory and do not use explicit repository-token inputs. |
-| `Backend changes`, `static_checks`, `test_shards`, `repository_tests`, `test_ambient_env` | `ubuntu-latest` | Their checkout action receives the short-lived job token. |
+| All three `changes` jobs | Light during a positive burst | Each job produces its own plan. |
+| E2E `build` | Standard during a positive burst | Releases the browser matrix. |
+| E2E `helper_compile`, `e2e-report` | `ubuntu-latest` | Outside the expanded set. |
+| `e2e` | Standard by percentage | Twenty-eight regular browser shards. |
+| Backend `static_checks`, `test_shards`, `repository_tests` | Standard by percentage | Independent Linux workloads with no service containers. |
+| Backend SDK jobs and `test_ambient_env` | `ubuntu-latest` | Preserve host and environment assumptions. |
 | `Backend test` gate | Light tier with GitHub fallback | The aggregate gate is short and has no checkout or service dependency. |
-| `Frontend changes` | `ubuntu-latest` | Change detection and allocation share one hosted checkout. |
 | `frontend-gate` | Light tier with GitHub fallback | The aggregate gate remains short and queue-sensitive. |
 | `Frontend frontend`, `frontend_tests` | Standard tier with GitHub fallback | Static verification and two unit-test shards retain the eligible frontend boundary. |
 | `Architecture lint`, action-pinning, harness-lint | `ubuntu-latest` | Their checkout action receives the short-lived job token. |
@@ -153,7 +174,7 @@ non-empty configured runner label still remains visible.
 | `e2e-containers` | `ubuntu-latest` | Requires direct host Docker and creates Kind resources. |
 | `e2e-kubernetes-compatibility` | `ubuntu-latest` | Requires direct host Docker and pinned Kind clusters. |
 | `desktop-e2e` | `ubuntu-latest` | Retains the dedicated desktop container and toolchain boundary during the pilot. |
-| Backend `postgres-boot`, Windows, and container/service jobs | `ubuntu-latest` | Preserve host-service, operating-system, and credential boundaries. |
+| Backend `postgres-boot`, Windows, and service jobs | Original hosted OS | Preserve host-service, operating-system, and credential boundaries. |
 
 The runner expression does not alter `needs`, `if`, the matrix, the container
 image, the environment, the timeout, or artifacts. The gate keeps
@@ -164,7 +185,7 @@ image, the environment, the timeout, or artifacts. The gate keeps
 The E2E, backend, and frontend workflow contract tests own the executable
 placement contract. Dedicated checks verify that architecture-lint,
 action-pinning, and harness-lint do not create planner jobs. They also verify
-that every protected CI job uses `runs-on: ubuntu-latest` without the burst,
+that every protected CI job uses its original hosted label without the burst,
 percentage, or tier variables.
 
 The contract test also protects the provider-neutral behavior: it asserts the
@@ -177,12 +198,13 @@ An external runner executes pull-request and merge-group code. It receives the
 short-lived job token, source, artifacts, and logs for its job. Provider
 isolation does not make the provider part of GitHub's hosted trust boundary.
 
-The initial eligible jobs keep the workflow's existing top-level read-only
-permissions: `contents: read`, `actions: read`, and `packages: read`. Checkout
-continues to use `persist-credentials: false`. Jobs whose checkout, GitHub API,
-or artifact action receives the short-lived token remain on `ubuntu-latest`.
-The change adds no repository, environment, deployment, publishing, signing,
-or production secret.
+Limit new placements to the named prerequisites and Linux backend families.
+Retain `contents: read`, `packages: read` and the existing E2E-only
+`actions: read`. Keep `persist-credentials: false`. The build uses
+`github.token` to read timing history and fetch artifacts. Treat the provider
+as trusted for those reads, plan outputs, cache contents, generated binaries
+and uploaded evidence. Preserve cache writer conditions and branch isolation.
+No new secrets, write grants or privileged triggers are allowed.
 
 The initial Ubicloud installation uses clean ephemeral x64 VMs and just-in-time
 runner registration. Keep the default branch protection if the Ubicloud
@@ -190,7 +212,7 @@ transparent cache is enabled. Do not replace the pinned `actions/cache`
 references during this rollout.
 
 Jobs triggered by `pull_request_target`, jobs with production or deployment
-credentials, checkout-token paths, E2E build/report token paths, releases,
+credentials, unlisted checkout paths, E2E reporting, releases,
 publishing, signing, and Windows builds are not eligible for burst mode.
 Future container jobs can use a heavy tier only after a separate host-
 dependency, performance, and security review.
@@ -203,7 +225,7 @@ the account level, so that setting cannot provide job-level tier selection.
 | Condition | Required behavior |
 | --- | --- |
 | Burst mode is absent, empty, or not `true` | GitHub dispatches every eligible job to `ubuntu-latest`. |
-| Burst mode is `true` and the tier has an approved label | GitHub dispatches new jobs in that class to the configured fleet. |
+| Burst mode selects the job and its tier has an approved label | GitHub dispatches new jobs in that class to the configured fleet. |
 | Burst mode is `true` and the tier label is empty | GitHub dispatches that job class to `ubuntu-latest`. |
 | A non-empty tier label is unavailable or invalid | The job remains visibly queued or fails. No unreviewed fallback runs. |
 | External provider has an incident | Set burst mode to `false` and rerun. GitHub does not migrate queued or active jobs. |
@@ -220,12 +242,12 @@ the account level, so that setting cannot provide job-level tier selection.
    `ubicloud-standard-2-ubuntu-2404`.
 6. Configure `KANDEV_CI_RUNNER_STANDARD` as
    `ubicloud-standard-4-ubuntu-2404`.
-7. When the GitHub queue is full, set `KANDEV_CI_EXTERNAL_ENABLED` to `true`.
+7. Set the percentage (e.g. `50`). When the GitHub queue is full, set `KANDEV_CI_EXTERNAL_ENABLED` to `true`.
 8. Observe at least three representative pull-request or merge-group runs.
    Record runner labels, queue delay, build duration, shard tail, report/gate
    delay, cancellations, retries, infrastructure failures, and cache behavior.
 9. After the queue recovers, set `KANDEV_CI_EXTERNAL_ENABLED` to `false`.
-10. If the pilot shows a regression, disable burst mode and rerun failed jobs.
+10. If the pilot shows a regression, disable burst mode and start a new run.
 
 Keep the two tier labels configured between bursts. Change the standard-tier
 label to `ubicloud-standard-8-ubuntu-2404` only after CPU or memory evidence.
@@ -238,6 +260,7 @@ is not attributed to runner capacity.
 
 ## Related decisions
 
+- [Start Linux verification on burst capacity](../../../decisions/2026-12-19-ci-burst-prerequisites.md)
 - [Opt in selected Linux CI jobs to external runners](../../../decisions/2026-09-06-opt-in-external-e2e-runners.md)
 - [Duration-aware E2E sharding uses rolling `main` timings](../../../decisions/2026-08-10-duration-aware-e2e-sharding.md)
 - [Cache host-runner E2E browser provisioning](../../../decisions/2026-08-30-e2e-browser-cache.md)

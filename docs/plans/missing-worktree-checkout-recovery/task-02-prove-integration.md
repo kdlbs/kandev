@@ -175,3 +175,13 @@ advanced route" --retries=0 --workers=1 --repeat-each=3`.
 
 The PR-fixup Chromium E2E completed with 3 passed and 0 failed. The current
 head's public-doc test suite and validator also passed (62 tests and 47 pages).
+
+## Office session binding follow-up
+
+When a new Office session selects its task's existing worktree, admission
+compares the binding stored on the session. The launch uses the resolved
+environment. The same owner, generation, and repository inventory checks
+still apply.
+
+`TestWorktreeRecoveryLaunchIntegration` covers both a session with an existing
+binding and one whose binding is still empty when admission runs.

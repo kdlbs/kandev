@@ -188,3 +188,38 @@ describe("projectWorkflowTasks repository membership", () => {
     },
   );
 });
+
+describe("descriptionSearchPreview", () => {
+  it("matches a suffix-only query identically before and after hydration", () => {
+    const prefix = "a".repeat(512);
+    const fullDescription = `${prefix}hidden-tail-token`;
+    const summaryDescription = fullDescription.slice(0, 512);
+    const fullSnapshots = {
+      [WORKFLOW_ID]: {
+        tasks: [{ ...task("full"), description: fullDescription }],
+        steps: [{ id: "step-1" }],
+      },
+    };
+    const summarySnapshots = {
+      [WORKFLOW_ID]: {
+        tasks: [
+          {
+            ...task("summary"),
+            description: summaryDescription,
+            projection: "summary" as const,
+            descriptionTruncated: true,
+          },
+        ],
+        steps: [{ id: "step-1" }],
+      },
+    };
+    for (const query of [prefix.slice(500), "hidden-tail-token"]) {
+      expect(
+        filterTasks(fullSnapshots, WORKFLOW_ID, new Set(), { searchQuery: query }),
+      ).toHaveLength(query.startsWith("hidden") ? 0 : 1);
+      expect(
+        filterTasks(summarySnapshots, WORKFLOW_ID, new Set(), { searchQuery: query }),
+      ).toHaveLength(query.startsWith("hidden") ? 0 : 1);
+    }
+  });
+});

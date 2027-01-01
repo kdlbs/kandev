@@ -9,11 +9,9 @@ import {
   setAppStatusBarEnabled,
   type AppStatusBarSettingsBaseline,
 } from "../../helpers/app-status-bar-settings";
+import { expectTouchDimension } from "../../helpers/touch-targets";
 
-function expectTouchDimension(dimension: number) {
-  // Playwright reports fractional CSS pixels; allow only float-rounding noise.
-  expect(dimension + 0.01).toBeGreaterThanOrEqual(44);
-}
+test.use({ trace: "retain-on-failure" });
 
 async function assertGlyphSize(action: Locator, size: number): Promise<void> {
   const svg = action.locator('[data-slot="surface-action-icon"] > svg');
@@ -33,10 +31,11 @@ test.describe("Plugin action UX, composer on phone", () => {
     statusBarBaseline = undefined;
   });
 
-  test("keeps actions beside the composer with touch targets and working busy stop", async ({
+  test("preserves plugin controls across More dismissal and supports busy stop", async ({
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     test.setTimeout(120_000);
     await installFixturePlugin(testPage);
@@ -57,8 +56,20 @@ test.describe("Plugin action UX, composer on phone", () => {
     await session.waitForLoad();
     await session.composerReady();
     const chat = session.activeChat();
-    const action = chat.getByTestId("e2e-standard-composer-action");
-    const busyStop = chat.getByTestId("e2e-busy-stop-action");
+    // @covers AC-UI-PHONE-COMPOSER-001.10
+    const more = chat.getByTestId("phone-composer-more");
+    const toolbar = chat.getByTestId("mobile-chat-input-toolbar");
+    await session.waitForChatIdle({ timeout: 30000 });
+    const bounds = await toolbar.boundingBox();
+    expect(bounds!.height).toBeLessThanOrEqual(46);
+    const shell = chat.getByTestId("chat-input-editor-shell");
+    await expect(shell).toHaveCSS("height", "110px");
+    await expect(shell.getByTestId("submit-message-button")).toBeDisabled();
+    await prCapture.screenshot("compact");
+    await more.tap();
+    const tools = testPage.getByRole("dialog", { name: "More actions" });
+    const action = tools.getByTestId("e2e-standard-composer-action");
+    const busyStop = tools.getByTestId("e2e-busy-stop-action");
     const attach = chat.getByTestId("chat-attachments-button");
     await expect(action).toBeVisible();
     await expect(busyStop).toBeEnabled();
@@ -77,10 +88,16 @@ test.describe("Plugin action UX, composer on phone", () => {
     expectTouchDimension(actionBox!.width);
     expect(actionBox!.width).toBeCloseTo(actionBox!.height, 1);
 
+    await prCapture.screenshot("tools");
     await action.tap();
     await expect(action).toHaveAttribute("aria-pressed", "true");
+    await tools.getByRole("button", { name: "Close", exact: true }).tap();
+    await expect(more).toBeFocused();
+    await more.tap();
+    await expect(action).toHaveAttribute("aria-pressed", "true");
+    await prCapture.screenshot("reopened");
     await busyStop.tap();
-    await expect(chat.getByTestId("e2e-composer-action")).toHaveAttribute(
+    await expect(tools.getByTestId("e2e-composer-action")).toHaveAttribute(
       "data-status",
       "busy-stop-activated",
     );
@@ -281,8 +298,8 @@ test.describe("Plugin action UX, composer on phone", () => {
     await expect(drawerAction).toBeVisible();
     const drawerActionBox = await drawerAction.boundingBox();
     expect(drawerActionBox).not.toBeNull();
-    expect(drawerActionBox!.height).toBeGreaterThanOrEqual(44);
-    expect(drawerActionBox!.width).toBeGreaterThanOrEqual(44);
+    expectTouchDimension(drawerActionBox!.height);
+    expectTouchDimension(drawerActionBox!.width);
     await drawerAction.focus();
     await testPage.keyboard.press("Enter");
 
@@ -306,8 +323,8 @@ test.describe("Plugin action UX, composer on phone", () => {
     await expect(statusAction).toBeVisible();
     const statusActionBox = await statusAction.boundingBox();
     expect(statusActionBox).not.toBeNull();
-    expect(statusActionBox!.height).toBeGreaterThanOrEqual(44);
-    expect(statusActionBox!.width).toBeGreaterThanOrEqual(44);
+    expectTouchDimension(statusActionBox!.height);
+    expectTouchDimension(statusActionBox!.width);
     await statusAction.focus();
     await testPage.keyboard.press("Enter");
 

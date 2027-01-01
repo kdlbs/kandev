@@ -15,9 +15,14 @@ import type { KubernetesSession } from "@/lib/types/http-kubernetes";
 import { formatDateTime } from "@/lib/i18n/formats";
 import { copyToClipboard } from "@/lib/utils/copy-to-clipboard";
 import { getExecutorIcon } from "@/lib/executor-icons";
-import { resolveExecutorEnvironmentStatus, type StatusTone } from "./executor-environment-status";
+import {
+  resolveExecutorEnvironmentStatus,
+  type StatusTone,
+  type ExecutorEnvironmentStatus,
+} from "./executor-environment-status";
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
+import { sessionStateLabel } from "@/components/settings/kubernetes-session-utils";
 
 const TONE_CLASSES: Record<StatusTone, string> = {
   running: "border-green-500/30 bg-green-500/10 text-green-700 dark:text-green-300",
@@ -31,6 +36,7 @@ const KubernetesPodIcon = getExecutorIcon("k8s");
 const KUBERNETES_POD_KEY = "executors:kubernetesPod";
 
 export function EnvironmentInfo({
+  spriteStatus,
   env,
   container,
   ssh,
@@ -41,6 +47,7 @@ export function EnvironmentInfo({
   kubernetesActions,
   pluginExecutor,
 }: {
+  spriteStatus?: ExecutorEnvironmentStatus | null;
   env: TaskEnvironment | null;
   container: ContainerLiveStatus | null;
   ssh?: SSHLiveStatus | null;
@@ -87,6 +94,7 @@ export function EnvironmentInfo({
       <div className="flex items-center justify-between gap-2">
         <span className="font-medium text-foreground">{formatExecutorType(env.executor_type)}</span>
         <StatusBadge
+          spriteStatus={spriteStatus}
           env={env}
           container={container}
           kubernetes={kubernetes ?? null}
@@ -108,6 +116,7 @@ export function EnvironmentInfo({
 }
 
 function StatusBadge({
+  spriteStatus,
   env,
   container,
   kubernetes,
@@ -115,6 +124,7 @@ function StatusBadge({
   kubernetesError,
   pluginExecutor,
 }: {
+  spriteStatus?: ExecutorEnvironmentStatus | null;
   env: TaskEnvironment;
   container: ContainerLiveStatus | null;
   kubernetes: KubernetesSession | null;
@@ -124,14 +134,16 @@ function StatusBadge({
 }) {
   // For container-backed envs the live state is the source of truth; for the
   // others fall back to the recorded TaskEnvironment.status.
-  const { label, tone } = resolveExecutorEnvironmentStatus(
-    env,
-    container,
-    env.executor_type === "k8s"
-      ? { session: kubernetes, loaded: kubernetesLoaded, error: kubernetesError }
-      : undefined,
-    pluginExecutor,
-  );
+  const { label, tone } =
+    spriteStatus ??
+    resolveExecutorEnvironmentStatus(
+      env,
+      container,
+      env.executor_type === "k8s"
+        ? { session: kubernetes, loaded: kubernetesLoaded, error: kubernetesError }
+        : undefined,
+      pluginExecutor,
+    );
   const className = TONE_CLASSES[tone];
   return (
     <Badge variant="outline" className={`h-6 rounded-full px-2.5 text-[11px] ${className}`}>
@@ -164,7 +176,12 @@ function KubernetesEnvironmentSummary({
         </div>
         <div className="min-w-0 flex-1 pt-0.5">
           <h3 className="text-sm font-semibold tracking-tight text-foreground">
-            {formatExecutorType(env.executor_type)} {t(KUBERNETES_POD_KEY)}
+            {formatExecutorType(env.executor_type)}{" "}
+            {t(
+              session?.workload_type === "sandbox"
+                ? "executors:kubernetesSandbox"
+                : KUBERNETES_POD_KEY,
+            )}
           </h3>
           <div className="mt-1">
             <StatusBadge
@@ -180,63 +197,77 @@ function KubernetesEnvironmentSummary({
       </div>
 
       {session ? (
-        <>
-          {session.pod_name ? (
-            <div className="rounded-lg border border-border/70 bg-muted/25 px-3 py-2.5">
-              <p className="text-[11px] font-medium text-muted-foreground">
-                {t(KUBERNETES_POD_KEY)}
-              </p>
-              <div className="mt-0.5 flex min-w-0 items-center gap-2">
-                <span className="min-w-0 flex-1 break-all font-mono text-xs text-foreground">
-                  {session.pod_name}
-                </span>
-                <CopyButton label={t(KUBERNETES_POD_KEY)} value={session.pod_name} />
-              </div>
-            </div>
-          ) : null}
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-            {session.pod_phase ? (
-              <KubernetesFact label={t("task:status")} value={session.pod_phase} />
-            ) : null}
-            {session.container_state ? (
-              <KubernetesFact label={t("task:container")} value={session.container_state} />
-            ) : null}
-            <KubernetesFact
-              label={t("task:restarts")}
-              value={String(session.restarts)}
-              testId="kubernetes-restart-count"
-              tabular
-            />
-            {session.workspace_kind ? (
-              <KubernetesFact
-                label={t("task:workspaceMode")}
-                value={session.workspace_kind}
-                technical
-              />
-            ) : null}
-            {session.created_at ? (
-              <KubernetesFact
-                className="col-span-2"
-                label={t("task:created")}
-                value={formatDateTime(session.created_at)}
-              />
-            ) : null}
-          </dl>
-          {session.failure_reason ? (
-            <div className="rounded-lg border border-red-500/25 bg-red-500/8 px-3 py-2.5">
-              <p className="text-[11px] font-medium text-red-700 dark:text-red-300">
-                {t("task:error")}
-              </p>
-              <p className="mt-1 break-words text-xs text-foreground">{session.failure_reason}</p>
-            </div>
-          ) : null}
-        </>
+        <KubernetesSessionDetails session={session} />
       ) : (
         <p className="rounded-lg border border-dashed border-border px-3 py-4 text-xs text-muted-foreground">
           {error || (loaded ? t("task:executorEnvironmentIsUnavailable") : t("task:loadingStatus"))}
         </p>
       )}
     </section>
+  );
+}
+
+function KubernetesSessionDetails({ session }: { session: KubernetesSession }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {session.pod_name ? (
+        <div className="rounded-lg border border-border/70 bg-muted/25 px-3 py-2.5">
+          <p className="text-[11px] font-medium text-muted-foreground">{t(KUBERNETES_POD_KEY)}</p>
+          <div className="mt-0.5 flex min-w-0 items-center gap-2">
+            <span className="min-w-0 flex-1 break-all font-mono text-xs text-foreground">
+              {session.pod_name}
+            </span>
+            <CopyButton label={t(KUBERNETES_POD_KEY)} value={session.pod_name} />
+          </div>
+        </div>
+      ) : null}
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+        {session.workload_type === "sandbox" && (
+          <KubernetesFact
+            label={t("executors:session")}
+            value={sessionStateLabel(session.session_state, t)}
+          />
+        )}
+        {session.pod_phase ? (
+          <KubernetesFact label={t("task:status")} value={session.pod_phase} />
+        ) : null}
+        {session.container_state ? (
+          <KubernetesFact label={t("task:container")} value={session.container_state} />
+        ) : null}
+        {session.workload_type !== "sandbox" ||
+        (session.container_state && session.container_state !== "unknown") ? (
+          <KubernetesFact
+            label={t("task:restarts")}
+            value={String(session.restarts)}
+            testId="kubernetes-restart-count"
+            tabular
+          />
+        ) : null}
+        {session.workspace_kind ? (
+          <KubernetesFact
+            label={t("task:workspaceMode")}
+            value={session.workspace_kind}
+            technical
+          />
+        ) : null}
+        {session.created_at ? (
+          <KubernetesFact
+            className="col-span-2"
+            label={t("task:created")}
+            value={formatDateTime(session.created_at)}
+          />
+        ) : null}
+      </dl>
+      {session.failure_reason ? (
+        <div className="rounded-lg border border-red-500/25 bg-red-500/8 px-3 py-2.5">
+          <p className="text-[11px] font-medium text-red-700 dark:text-red-300">
+            {t("task:error")}
+          </p>
+          <p className="mt-1 break-words text-xs text-foreground">{session.failure_reason}</p>
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -307,6 +338,7 @@ function EnvironmentFields({
     [container, env, kubernetes, ssh],
   );
   if (fields.length === 0) {
+    if (env.executor_type === "sprites") return null;
     if (env.executor_type === "k8s") {
       let message = t("task:loadingStatus");
       if (kubernetesError) message = kubernetesError;

@@ -8,6 +8,7 @@ async function updateFixtureConfig(
   const response = await apiClient.rawRequest("PATCH", `/api/plugins/${PLUGIN_ID}`, {
     config: {
       api_token: "utility-invocation-e2e-token",
+      numbers_format: "inline",
       agent_profile: profileID,
     },
   });

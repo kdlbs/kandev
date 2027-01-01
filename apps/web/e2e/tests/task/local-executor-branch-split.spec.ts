@@ -5,6 +5,7 @@ import { test, expect } from "../../fixtures/test-base";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { KanbanPage } from "../../pages/kanban-page";
 import { makeGitEnv } from "../../helpers/git-helper";
+import { waitForRepositoryPickerClose } from "../../helpers/task-create-picker";
 
 /**
  * Regression suite for the "new branch on local executor empties the changes
@@ -36,6 +37,7 @@ import { makeGitEnv } from "../../helpers/git-helper";
 
 // Exercises the regular task-create dialog (New Task in the sidebar); run with office off.
 useRegularMode();
+test.use({ trace: "retain-on-failure" });
 
 test.describe("Local executor branch split", () => {
   test.describe.configure({ retries: 1 });
@@ -137,6 +139,7 @@ test.describe("Local executor branch split", () => {
       .getByRole("option", { name: new RegExp(`^${escapeRe(opts.repoName)}\\b`, "i") })
       .first()
       .click();
+    await waitForRepositoryPickerClose(testPage);
 
     const executorProfileSelector = testPage.getByTestId("executor-profile-selector");
     await executorProfileSelector.click();
@@ -457,13 +460,14 @@ test.describe("Local executor + fresh-branch toggle", () => {
       // bypass, base_branch would be "main" and applyFreshBranch would fork
       // from the wrong base.
       const payload = JSON.parse(req.postData() ?? "{}") as {
-        repositories?: Array<{
+        workspace_sources?: Array<{
+          kind?: string;
           base_branch?: string;
           checkout_branch?: string;
           fresh_branch?: boolean;
         }>;
       };
-      const repo = payload.repositories?.[0];
+      const repo = payload.workspace_sources?.find((source) => source.kind === "repository");
       expect(repo?.base_branch).toBe("develop");
       expect(repo?.checkout_branch ?? undefined).toBeUndefined();
       expect(repo?.fresh_branch).toBe(true);
@@ -522,10 +526,15 @@ test.describe("Local executor + fresh-branch toggle", () => {
       const req = (await createTaskResponse).request();
 
       const payload = JSON.parse(req.postData() ?? "{}") as {
-        repositories?: Array<{ base_branch?: string; checkout_branch?: string }>;
+        workspace_sources?: Array<{
+          kind?: string;
+          base_branch?: string;
+          checkout_branch?: string;
+        }>;
       };
-      expect(payload.repositories?.[0]?.base_branch).toBe("main");
-      expect(payload.repositories?.[0]?.checkout_branch ?? undefined).toBeUndefined();
+      const repo = payload.workspace_sources?.find((source) => source.kind === "repository");
+      expect(repo?.base_branch).toBe("main");
+      expect(repo?.checkout_branch ?? undefined).toBeUndefined();
     } finally {
       await apiClient.deleteExecutorProfile(setup.profileId).catch(() => {});
     }

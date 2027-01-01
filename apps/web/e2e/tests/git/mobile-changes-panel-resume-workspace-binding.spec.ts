@@ -1,3 +1,4 @@
+import { openMobileTaskViews } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import fs from "node:fs";
 import { expectTouchControl } from "../../helpers/control-sizing";
@@ -40,7 +41,9 @@ test.describe("Mobile Changes after resume workspace binding recovery", () => {
       );
 
       await test.step("open the phone Changes panel", async () => {
-        const changesButton = testPage.getByTestId("mobile-session-nav-changes");
+        const changesButton = (await openMobileTaskViews(testPage)).getByTestId(
+          "mobile-task-view-changes",
+        );
         await expect(changesButton).toHaveCount(1);
         await expectTouchControl(changesButton);
         await changesButton.tap();

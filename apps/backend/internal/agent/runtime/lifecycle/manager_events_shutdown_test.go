@@ -275,3 +275,26 @@ func TestHandleCompleteEvent_ShutdownRaceStillSignalsPromptDone(t *testing.T) {
 		t.Errorf("status = %v, want %v", got.Status, v1.AgentStatusStopped)
 	}
 }
+
+func TestMarkStoppedDuringShutdown_IgnoresReplacedExecution(t *testing.T) {
+	mgr, eventBus := createTestManagerWithTracking()
+	stale := createTestExecution("exec-1", "task-1", "session-1")
+	current := createTestExecution(stale.ID, stale.TaskID, stale.SessionID)
+	if err := mgr.executionStore.Add(current); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, applied := mgr.applyCompletionStatus(stale, 1, "late disconnect"); applied {
+		t.Fatal("late completion claimed the replacement")
+	}
+	setShuttingDownFlag(mgr)
+	if err := mgr.markStoppedDuringShutdown(stale, 1, "late disconnect"); err != nil {
+		t.Fatal(err)
+	}
+	if current.Status != v1.AgentStatusRunning || current.FinishedAt != nil {
+		t.Fatal("stale shutdown completed the replacement")
+	}
+	if n := countSubject(publishedSubjects(eventBus), events.AgentStopped); n != 0 {
+		t.Fatalf("published %d stale stops", n)
+	}
+}

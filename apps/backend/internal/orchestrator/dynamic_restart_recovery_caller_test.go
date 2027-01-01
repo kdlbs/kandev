@@ -20,7 +20,7 @@ func TestResumeCallerReportsActivationFailureAndRecoversSameExecution(t *testing
 	persistence := &failingRouteActivationRepo{Repository: repo}
 	resolver := newWorkflowDynamicProfileResolverWithCandidates(t, "dynamic-logical",
 		[]workflowDynamicCandidate{{executionProfileID: "candidate-1", enabled: true}},
-		dynamicruntime.WithPersistence(persistence), dynamicruntime.WithStateLoader(repo))
+		dynamicruntime.WithPersistence(newRepoDouble(persistence)), dynamicruntime.WithStateLoader(repo))
 	engine := dynamicruntime.NewEngine(dynamicruntime.WithPersistence(repo))
 	decision := seedClaimedDynamicRoute(t, ctx, repo, engine, "session1", "old-execution")
 	launches := 0
@@ -54,7 +54,7 @@ func TestResumeCallerReportsActivationFailureAndRecoversSameExecution(t *testing
 	seedMockTaskState(tasks, "task1", v1.TaskStateInProgress)
 	svc := createTestServiceWithAgent(repo, newMockStepGetter(), tasks, manager)
 	svc.SetProfileExecutionResolver(resolver)
-	svc.executor = executor.NewExecutor(manager, repo, testLogger(), executor.ExecutorConfig{})
+	svc.executor = withTestCapabilities(executor.NewExecutor(manager, repo, testLogger(), executor.ExecutorConfig{}))
 	result, err := svc.resumeTaskSessionWithContinuation(ctx, "task1", "session1",
 		executor.ResumeOptions{RecoveryAction: recoveryActionResume}, nil)
 	if result != nil || !errors.Is(err, errInjectedRouteActivation) {

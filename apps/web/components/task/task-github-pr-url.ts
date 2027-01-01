@@ -37,13 +37,12 @@ export function githubReposForTask(
     .filter((repo) => repo.owner && repo.repo);
 }
 
-export function parseGitHubPullRequestURL(input: string): ParsedPullRequestURL | null {
-  const match = input
-    .trim()
-    .match(/^(?:https?:\/\/)?github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)(?:[/?#].*)?$/i);
-  if (!match) return null;
-  const [, owner, repo, number] = match;
-  const parsedNumber = Number(number);
+function buildParsedPullRequestURL(
+  owner: string,
+  repo: string,
+  numberInput: string,
+): ParsedPullRequestURL | null {
+  const parsedNumber = Number(numberInput);
   if (!Number.isSafeInteger(parsedNumber) || parsedNumber <= 0) return null;
   return {
     owner,
@@ -51,6 +50,56 @@ export function parseGitHubPullRequestURL(input: string): ParsedPullRequestURL |
     number: parsedNumber,
     url: `https://github.com/${owner}/${repo}/pull/${parsedNumber}`,
   };
+}
+
+export function parseGitHubPullRequestURL(input: string): ParsedPullRequestURL | null {
+  const match = input
+    .trim()
+    .match(/^(?:https?:\/\/)?github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)(?:[/?#].*)?$/i);
+  if (!match) return null;
+  return buildParsedPullRequestURL(match[1], match[2], match[3]);
+}
+
+const CHAT_PATH_PART_RE = /^[A-Za-z0-9_.-]+$/;
+
+function isChatPullRequestPath(pathname: string): boolean {
+  if (pathname.includes("%") || pathname.includes("\\")) return false;
+  const trimmed = pathname.replace(/^\/+|\/+$/g, "");
+  const parts = trimmed.split("/");
+  if (parts.length < 4 || parts[2] !== "pull") return false;
+  if (!parts.slice(0, 2).every((part) => CHAT_PATH_PART_RE.test(part) && !part.includes(".."))) {
+    return false;
+  }
+  if (!/^\d+$/.test(parts[3])) return false;
+  return parts.slice(4).every((part) => part.length > 0);
+}
+
+/**
+ * Strict GitHub PR URL parser for chat links. Chat validation requires HTTPS,
+ * public github.com without credentials or a custom port, and a canonical
+ * owner/repo/pull/number path with an optional suffix, query, or fragment.
+ * Manual linking keeps the looser parseGitHubPullRequestURL contract.
+ */
+export function parseChatGitHubPullRequestURL(input: string): ParsedPullRequestURL | null {
+  const raw = input.trim();
+  if (!raw) return null;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (
+    url.protocol !== "https:" ||
+    url.hostname !== "github.com" ||
+    url.username ||
+    url.password ||
+    url.port ||
+    !isChatPullRequestPath(url.pathname)
+  ) {
+    return null;
+  }
+  return parseGitHubPullRequestURL(`https://github.com${url.pathname}${url.search}${url.hash}`);
 }
 
 function positivePullRequestNumber(input: string): string | null {

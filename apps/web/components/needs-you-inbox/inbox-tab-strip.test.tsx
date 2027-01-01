@@ -14,6 +14,7 @@ function renderStrip(
     onSelectTab: (tab: InboxTab) => void;
     needsYouCount: number;
     needsYouHasMore: boolean;
+    needsYouIncomplete: boolean;
     failedCount: number | undefined;
     failedTruncated: boolean;
     historyCount: number;
@@ -26,6 +27,7 @@ function renderStrip(
       onSelectTab={vi.fn()}
       needsYouCount={0}
       needsYouHasMore={false}
+      needsYouIncomplete={false}
       failedCount={undefined}
       failedTruncated={false}
       historyCount={0}
@@ -52,6 +54,25 @@ describe("InboxTabStrip", () => {
     // Radix TabsTrigger switches tabs on mousedown, not click (@radix-ui/react-tabs).
     fireEvent.mouseDown(screen.getByRole("tab", { name: /Failed/ }));
     expect(onSelectTab).toHaveBeenCalledWith("failed");
+  });
+
+  it("renders + for capped Needs-you counts and ! for incomplete sources", () => {
+    const { rerender } = renderStrip({ needsYouCount: 50, needsYouHasMore: true });
+    expect(screen.getByTestId("inbox-tab-needs-you-badge").textContent).toBe("50+");
+
+    rerender(
+      <InboxTabStrip
+        selectedTab="needs-you"
+        onSelectTab={vi.fn()}
+        needsYouCount={50}
+        needsYouHasMore={true}
+        needsYouIncomplete={true}
+        failedCount={undefined}
+        failedTruncated={false}
+        historyCount={0}
+      />,
+    );
+    expect(screen.getByTestId("inbox-tab-needs-you-badge").textContent).toBe("50 !");
   });
 
   it("renders no failed badge before a response is known (AC .16)", () => {

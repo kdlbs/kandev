@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/kandev/kandev/internal/agent/executor"
@@ -219,5 +220,120 @@ func TestSuspendIdleRejectsStaleIdentityAndMissingRestoreData(t *testing.T) {
 				require.NotEqual(t, events.AgentStopped, published.Event.Type)
 			}
 		})
+	}
+}
+
+func TestInterruptedStartupStopPublication(t *testing.T) {
+	const resumeToken = "saved-conversation-token"
+	for _, tc := range []struct {
+		name      string
+		stopped   bool
+		marked    bool
+		reason    string
+		wantEvent bool
+	}{
+		{
+			name:    "marked bootstrap cleanup on a stopped manager stays silent",
+			stopped: true, marked: true, reason: StopReasonAgentBootstrapFailed,
+		},
+		{
+			name:   "marked bootstrap cleanup on a live manager publishes",
+			marked: true, reason: StopReasonAgentBootstrapFailed, wantEvent: true,
+		},
+		{
+			name:    "unmarked bootstrap cleanup on a stopped manager publishes",
+			stopped: true, reason: StopReasonAgentBootstrapFailed, wantEvent: true,
+		},
+		{
+			name:    "ordinary stop on a stopped manager publishes",
+			stopped: true, marked: true, reason: "user stop", wantEvent: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			repo, _ := runOwnerTestRepository(t)
+			mgr, eventBus := createTestManagerWithTracking()
+			mgr.SetExecutorRunningWriter(repo)
+			backend := &runOwnerRecoveryExecutor{MockExecutor: MockExecutor{name: executor.NameStandalone}}
+			mgr.executorRegistry = NewExecutorRegistry(mgr.logger)
+			mgr.executorRegistry.Register(backend)
+			execution := &AgentExecution{
+				ID: "execution-interrupted-publication", TaskID: "task-interrupted-publication",
+				SessionID: "session-interrupted-publication",
+				Owner: ExecutionOwner{
+					Kind: ExecutionOwnerTask, TaskID: "task-interrupted-publication",
+					SessionID: "session-interrupted-publication",
+				},
+				Status: v1.AgentStatusReady, RuntimeName: executor.NameStandalone,
+				standaloneInstanceID: "execution-interrupted-publication",
+			}
+			require.NoError(t, mgr.executionStore.Add(execution))
+			require.NoError(t, mgr.persistExecutorRunningResult(ctx, execution))
+			running, err := repo.GetExecutorRunningBySessionID(ctx, execution.SessionID)
+			require.NoError(t, err)
+			running.ResumeToken = resumeToken
+			running.Resumable = true
+			require.NoError(t, repo.UpsertExecutorRunning(ctx, running))
+			if tc.stopped {
+				mgr.closeStopCh()
+			}
+			stopCtx := ctx
+			if tc.marked {
+				stopCtx = WithInterruptedStartupCleanup(ctx)
+			}
+
+			require.NoError(t, mgr.StopAgentWithReason(stopCtx, execution.ID, tc.reason, true))
+
+			_, tracked := mgr.executionStore.Get(execution.ID)
+			require.False(t, tracked, "stop must remove the retired execution")
+			require.Equal(t, execution.ID, backend.stoppedID, "stop must target the captured execution")
+			running, err = repo.GetExecutorRunningBySessionID(ctx, execution.SessionID)
+			require.NoError(t, err)
+			require.Equal(t, models.ExecutorRunningStatusStopped, running.Status,
+				"cleanup must preserve the stopped recovery inventory")
+			require.Equal(t, resumeToken, running.ResumeToken)
+			published := false
+			for _, tracked := range eventBus.PublishedEvents {
+				if tracked.Event != nil && tracked.Event.Type == events.AgentStopped {
+					published = true
+				}
+			}
+			require.Equal(t, tc.wantEvent, published)
+		})
+	}
+}
+
+func TestInterruptedStartupStopFailureStaysRetryable(t *testing.T) {
+	ctx := context.Background()
+	repo, _ := runOwnerTestRepository(t)
+	mgr, eventBus := createTestManagerWithTracking()
+	mgr.SetExecutorRunningWriter(repo)
+	backend := &runOwnerRecoveryExecutor{
+		MockExecutor: MockExecutor{name: executor.NameStandalone},
+		stopErr:      errors.New("runtime unavailable"),
+	}
+	mgr.executorRegistry = NewExecutorRegistry(mgr.logger)
+	mgr.executorRegistry.Register(backend)
+	execution := &AgentExecution{
+		ID: "execution-interrupted-stop-failure", TaskID: "task-interrupted-stop-failure",
+		SessionID: "session-interrupted-stop-failure", Status: v1.AgentStatusReady,
+		RuntimeName: executor.NameStandalone,
+	}
+	require.NoError(t, mgr.executionStore.Add(execution))
+	require.NoError(t, mgr.persistExecutorRunningResult(ctx, execution))
+	mgr.closeStopCh()
+
+	err := mgr.StopAgentWithReason(
+		WithInterruptedStartupCleanup(ctx), execution.ID, StopReasonAgentBootstrapFailed, true,
+	)
+	require.Error(t, err)
+	_, tracked := mgr.executionStore.Get(execution.ID)
+	require.True(t, tracked, "a failed stop remains tracked for a later retry")
+	running, err := repo.GetExecutorRunningBySessionID(ctx, execution.SessionID)
+	require.NoError(t, err)
+	require.NotEqual(t, models.ExecutorRunningStatusStopped, running.Status)
+	for _, published := range eventBus.PublishedEvents {
+		require.NotEqual(t, events.AgentStopped, published.Event.Type,
+			"a failed stop must not publish completion")
 	}
 }

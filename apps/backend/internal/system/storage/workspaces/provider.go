@@ -417,16 +417,21 @@ func (p *Provider) permanentDelete(
 	if !force && p.config.Now().Before(entry.DeleteAfter) {
 		return entry, fmt.Errorf("%w: quarantine retention deadline has not elapsed", storage.ErrConflict)
 	}
-	if _, err := directorySizeNoFollow(entry.QuarantinePath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return entry, fmt.Errorf("validate quarantined workspace: %w", err)
-	}
 	if p.config.Pruner != nil {
 		if err := p.config.Pruner.PruneQuarantinedWorkspace(ctx, entry); err != nil {
 			_, _ = p.config.Store.TransitionQuarantineEntry(ctx, id, storage.QuarantineStateFailed, err.Error())
 			return entry, fmt.Errorf("prune stale Git worktree registration: %w", err)
 		}
 	}
-	if err := os.RemoveAll(entry.QuarantinePath); err != nil {
+	tasksRoot, trashTasks, err := p.roots()
+	if err != nil {
+		return entry, err
+	}
+	anchor, err := storage.CommonPath(tasksRoot, trashTasks)
+	if err != nil {
+		return entry, err
+	}
+	if err := removeQuarantinedTree(ctx, anchor, trashTasks, entry.QuarantinePath); err != nil {
 		_, _ = p.config.Store.TransitionQuarantineEntry(ctx, id, storage.QuarantineStateFailed, err.Error())
 		return entry, fmt.Errorf("delete quarantined workspace: %w", err)
 	}

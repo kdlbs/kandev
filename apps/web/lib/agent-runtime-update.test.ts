@@ -189,7 +189,7 @@ describe("missing current version under a non-English locale", () => {
     installInFlight: false,
   };
 
-  it.each(["en", "pt-pt", "zh-cn", "zh-tw", "zh-hk", "pseudo"])(
+  it.each(["en", "pt-pt", "zh-cn", "zh-tw", "zh-hk", "fr", "pseudo"])(
     "stays un-approvable in %s",
     async (locale) => {
       await i18n.changeLanguage(locale);

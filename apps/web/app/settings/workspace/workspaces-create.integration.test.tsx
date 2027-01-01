@@ -1,5 +1,6 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { softNavigate } from "@/lib/routing/client-router";
 import {
   ACCEPTED,
   BASE,
@@ -272,6 +273,40 @@ describe("selection and ownership controls", () => {
     expect(catalogue(current).items[0].id).toBe(ACCEPTED);
     expect(catalogue(otherRoot)).toEqual(separate);
   });
+});
+
+// @covers AC-WORKSPACES-CREATION-002.1 AC-WORKSPACES-CREATION-002.3
+describe("workspace picker creation entry", () => {
+  it.each(["/settings/workspaces", "/settings/workspaces/"])(
+    "consumesCreationFlagWhenWorkspacesAlreadyOpen: %s",
+    async (pathname) => {
+      await mountCatalogue();
+      const creationHref = `${pathname}?new=1&keep=1#details`;
+      expect(screen.queryByLabelText(NAME_LABEL)).toBeNull();
+
+      await act(async () => softNavigate(creationHref));
+      expect(await screen.findByLabelText(NAME_LABEL)).toBeDefined();
+      await waitFor(() => expect(window.location.search).toBe("?keep=1"));
+      expect(window.location.pathname).toBe(pathname);
+      expect(window.location.hash).toBe("#details");
+
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByLabelText(NAME_LABEL)).toBeNull();
+
+      // The consumed entry no longer opens the form when it is visited again.
+      await act(async () => softNavigate(`${pathname}?keep=1#details`));
+      expect(screen.queryByLabelText(NAME_LABEL)).toBeNull();
+
+      await act(async () => softNavigate(creationHref));
+      expect(await screen.findByLabelText(NAME_LABEL)).toBeDefined();
+      await waitFor(() => expect(window.location.search).toBe("?keep=1"));
+
+      // Returning through history to the already-consumed entry closes the form
+      // even when the pathname and search match the current entry.
+      act(() => window.dispatchEvent(new PopStateEvent("popstate")));
+      expect(screen.queryByLabelText(NAME_LABEL)).toBeNull();
+    },
+  );
 });
 
 // @covers AC-WORKSPACES-SETTINGS-UPDATES-003.5

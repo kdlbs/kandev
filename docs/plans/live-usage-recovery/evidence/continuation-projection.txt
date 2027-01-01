@@ -1,0 +1,69 @@
+Before incorporating main, SQLite and PostgreSQL 16 race checks
+Disposable PostgreSQL 16 plus SQLite
+go test -trimpath -tags fts5 -p 2 -race -count=1 -v -run TestLiveUsageSourceSelection\|TestUsageOwnership.\*\(Aggregate\|CompactionRetainsLatestGenerationPerCollector\|PublicationMovesClaimsAndRetainsCompleteHistory\)\|Test.\*LiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats ./internal/analytics/repository/sqlite
+=== RUN   TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats
+--- PASS: TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats (0.59s)
+=== RUN   TestPostgresLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats
+--- PASS: TestPostgresLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats (9.07s)
+=== RUN   TestLiveUsageSourceSelection
+--- PASS: TestLiveUsageSourceSelection (0.45s)
+=== RUN   TestUsageOwnershipAggregateAccumulatesExactCostBeforeRounding
+--- PASS: TestUsageOwnershipAggregateAccumulatesExactCostBeforeRounding (0.55s)
+=== RUN   TestUsageOwnershipPostgresAggregateAccumulatesExactCostBeforeRounding
+--- PASS: TestUsageOwnershipPostgresAggregateAccumulatesExactCostBeforeRounding (7.49s)
+=== RUN   TestUsageOwnershipAggregateSelectsOneTranscriptTokenSource
+--- PASS: TestUsageOwnershipAggregateSelectsOneTranscriptTokenSource (0.48s)
+=== RUN   TestUsageOwnershipPostgresAggregateSelectsOneTranscriptTokenSource
+--- PASS: TestUsageOwnershipPostgresAggregateSelectsOneTranscriptTokenSource (13.14s)
+=== RUN   TestUsageOwnershipAggregateCostUsesSourceOrder
+--- PASS: TestUsageOwnershipAggregateCostUsesSourceOrder (0.00s)
+=== RUN   TestUsageOwnershipAggregateMissingCostKeepsUnknownBasis
+--- PASS: TestUsageOwnershipAggregateMissingCostKeepsUnknownBasis (0.00s)
+=== RUN   TestUsageOwnershipCompactionRetainsLatestGenerationPerCollector
+--- PASS: TestUsageOwnershipCompactionRetainsLatestGenerationPerCollector (0.61s)
+=== RUN   TestUsageOwnershipPostgresCompactionRetainsLatestGenerationPerCollector
+--- PASS: TestUsageOwnershipPostgresCompactionRetainsLatestGenerationPerCollector (13.94s)
+=== RUN   TestUsageOwnershipPublicationMovesClaimsAndRetainsCompleteHistory
+--- PASS: TestUsageOwnershipPublicationMovesClaimsAndRetainsCompleteHistory (1.27s)
+=== RUN   TestUsageOwnershipPostgresPublicationMovesClaimsAndRetainsCompleteHistory
+--- PASS: TestUsageOwnershipPostgresPublicationMovesClaimsAndRetainsCompleteHistory (11.07s)
+=== RUN   TestUsageOwnershipAggregateRepairPreservesTrustedIdentity
+--- PASS: TestUsageOwnershipAggregateRepairPreservesTrustedIdentity (0.69s)
+=== RUN   TestUsageOwnershipPostgresAggregateRepairPreservesTrustedIdentity
+--- PASS: TestUsageOwnershipPostgresAggregateRepairPreservesTrustedIdentity (7.66s)
+ok  	github.com/kandev/kandev/internal/analytics/repository/sqlite	68.142s
+
+After incorporating main, SQLite and PostgreSQL 18.6 checks
+Disposable PostgreSQL 18.6 plus SQLite
+go test -trimpath -tags fts5 -p 2 -count=1 -v -run TestLiveUsageSourceSelection\|TestUsageOwnership.\*\(Aggregate\|CompactionRetainsLatestGenerationPerCollector\|PublicationMovesClaimsAndRetainsCompleteHistory\)\|Test.\*LiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats ./internal/analytics/repository/sqlite
+=== RUN   TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats
+--- PASS: TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats (0.61s)
+=== RUN   TestPostgresLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats
+--- PASS: TestPostgresLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats (7.67s)
+=== RUN   TestLiveUsageSourceSelection
+--- PASS: TestLiveUsageSourceSelection (0.37s)
+=== RUN   TestUsageOwnershipAggregateAccumulatesExactCostBeforeRounding
+--- PASS: TestUsageOwnershipAggregateAccumulatesExactCostBeforeRounding (0.58s)
+=== RUN   TestUsageOwnershipPostgresAggregateAccumulatesExactCostBeforeRounding
+--- PASS: TestUsageOwnershipPostgresAggregateAccumulatesExactCostBeforeRounding (5.28s)
+=== RUN   TestUsageOwnershipAggregateSelectsOneTranscriptTokenSource
+--- PASS: TestUsageOwnershipAggregateSelectsOneTranscriptTokenSource (0.41s)
+=== RUN   TestUsageOwnershipPostgresAggregateSelectsOneTranscriptTokenSource
+--- PASS: TestUsageOwnershipPostgresAggregateSelectsOneTranscriptTokenSource (6.13s)
+=== RUN   TestUsageOwnershipAggregateCostUsesSourceOrder
+--- PASS: TestUsageOwnershipAggregateCostUsesSourceOrder (0.00s)
+=== RUN   TestUsageOwnershipAggregateMissingCostKeepsUnknownBasis
+--- PASS: TestUsageOwnershipAggregateMissingCostKeepsUnknownBasis (0.00s)
+=== RUN   TestUsageOwnershipCompactionRetainsLatestGenerationPerCollector
+--- PASS: TestUsageOwnershipCompactionRetainsLatestGenerationPerCollector (0.40s)
+=== RUN   TestUsageOwnershipPostgresCompactionRetainsLatestGenerationPerCollector
+--- PASS: TestUsageOwnershipPostgresCompactionRetainsLatestGenerationPerCollector (6.70s)
+=== RUN   TestUsageOwnershipPublicationMovesClaimsAndRetainsCompleteHistory
+--- PASS: TestUsageOwnershipPublicationMovesClaimsAndRetainsCompleteHistory (0.72s)
+=== RUN   TestUsageOwnershipPostgresPublicationMovesClaimsAndRetainsCompleteHistory
+--- PASS: TestUsageOwnershipPostgresPublicationMovesClaimsAndRetainsCompleteHistory (7.56s)
+=== RUN   TestUsageOwnershipAggregateRepairPreservesTrustedIdentity
+--- PASS: TestUsageOwnershipAggregateRepairPreservesTrustedIdentity (0.40s)
+=== RUN   TestUsageOwnershipPostgresAggregateRepairPreservesTrustedIdentity
+--- PASS: TestUsageOwnershipPostgresAggregateRepairPreservesTrustedIdentity (5.21s)
+ok  	github.com/kandev/kandev/internal/analytics/repository/sqlite	42.146s

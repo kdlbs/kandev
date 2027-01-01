@@ -86,6 +86,9 @@ func (c *ContainmentChecker) scanAgentProfile(ctx context.Context, co *Coordinat
 	}
 	scan.source(launch, profile.UpdatedAt)
 	c.scanEnvVars(ctx, profile.EnvVars, launch, scan)
+	if profile.ProviderAPIKeyWorkspaceSlotID != "" {
+		scan.unverified = true
+	}
 	if profile.ProviderAPIKeySecretID != "" {
 		if value, ok := c.reveal(ctx, profile.ProviderAPIKeySecretID, launch, scan); ok {
 			scan.definition("", value)
@@ -97,6 +100,10 @@ func (c *ContainmentChecker) scanAgentProfile(ctx context.Context, co *Coordinat
 func (c *ContainmentChecker) scanEnvVars(ctx context.Context, vars []taskmodels.ProfileEnvVar, launch launchInfo, scan *credentialScan) {
 	for _, ev := range vars {
 		if ev.Key == "" {
+			continue
+		}
+		if ev.WorkspaceSecretSlotID != "" {
+			scan.unverified = true
 			continue
 		}
 		value := ev.Value

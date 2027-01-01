@@ -1,8 +1,6 @@
 "use client";
 
 import { useAppStore } from "@/components/state-provider";
-import { useAzureDevOpsAvailable } from "@/hooks/domains/azure-devops/use-azure-devops-availability";
-import { useAzureDevOpsEnabled } from "@/hooks/domains/azure-devops/use-azure-devops-enabled";
 import { useGitHubStatus } from "@/hooks/domains/github/use-github-status";
 import { useGitHubEnabled } from "@/hooks/domains/github/use-github-enabled";
 import { useGitLabAvailable } from "@/hooks/domains/gitlab/use-task-mr";
@@ -41,10 +39,48 @@ export function getGitHubIntegrationStatus(status: GitHubStatus | null, loading:
   return { ready: false, label: getStatusLabel(loading) };
 }
 
+function useActiveWorkspaceScope() {
+  const activeWorkspaceId = useAppStore((s) => s.workspaces.activeId);
+  const activeWorkspaceExists = useAppStore((s) =>
+    s.workspaces.items.some((item) => item.id === s.workspaces.activeId),
+  );
+  // Guard against a stale active id: if the active workspace was removed but
+  // activeId was not reconciled (e.g. setWorkspaces keeps a non-null id),
+  // scoping to the deleted id would return no config and hide the links even
+  // when another workspace is configured. Fall back to null so the backend's
+  // default-workspace resolution applies instead.
+  return { scopedWorkspaceId: activeWorkspaceExists ? activeWorkspaceId : null };
+}
+
+/** Navigation-only policy for plugin integration links; no provider probes. */
+export function useNavIntegrationPolicy(): Pick<
+  NavAvailability,
+  "hideDisabled" | "scopedWorkspaceId"
+> {
+  const { scopedWorkspaceId } = useActiveWorkspaceScope();
+  const { hideDisabled } = useHideDisabledIntegrationsInNav();
+  return { hideDisabled, scopedWorkspaceId };
+}
+
+export type NavAvailability = {
+  /** First-party integration availability for the current workspace. */
+  availability: AvailabilityMap;
+  /** The user's "hide disabled integrations from left panel navigation" setting. */
+  hideDisabled: boolean;
+  /**
+   * The active workspace id only while it resolves to a known workspace.
+   * A stale id has no workspace to scope plugin publications to.
+   */
+  scopedWorkspaceId: string | null;
+};
+
 /**
- * Availability map the navigation manifest filters on
- * (`lib/navigation/`) — currently which integrations are
- * configured. Extend here when a destination gains a gate.
+ * Integration availability plus the policy inputs that use it.
+ *
+ * Returns the first-party availability map the navigation manifest filters on
+ * (`lib/navigation/`) — currently which integrations are configured — together
+ * with the hide-disabled preference and the validated active workspace for
+ * plugin-owned integration links.
  *
  * Extracted from `useConfiguredIntegrationLinks` so the sidebar link list and the
  * mobile menu gate on one implementation instead of each calling the five domain
@@ -63,7 +99,7 @@ export function getGitHubIntegrationStatus(status: GitHubStatus | null, loading:
  * `docs/specs/integrations/requirements/enable-disable-toggle.md`.
  *
  * Availability is **not** deduplicated across consumers. GitHub and GitLab are
- * store-backed, but Jira, Linear and Azure DevOps go through
+ * store-backed, but Jira and Linear go through
  * `useIntegrationAuthed`, which owns a fetch plus a 90s `setInterval` per mounted
  * consumer (`hooks/domains/integrations/use-integration-availability.ts`). So each
  * mounted caller of this hook may add its own polling subscription: keep the
@@ -75,22 +111,13 @@ export function getGitHubIntegrationStatus(status: GitHubStatus | null, loading:
  * Not to be confused with `hooks/domains/integrations/use-integration-availability`,
  * which is the generic per-integration primitive these hooks are built on.
  */
-export function useNavAvailability(): AvailabilityMap {
+export function useNavAvailability(): NavAvailability {
   // Jira and Linear are per-workspace integrations, so their availability must
   // be checked against the active workspace. Omitting the id makes the backend
   // fall back to a legacy default-workspace resolver that can point at the
   // wrong workspace, hiding a configured integration from the sidebar. GitHub,
   // Jira, and Linear all follow the active workspace; GitLab remains install-wide.
-  const activeWorkspaceId = useAppStore((s) => s.workspaces.activeId);
-  const activeWorkspaceExists = useAppStore((s) =>
-    s.workspaces.items.some((item) => item.id === s.workspaces.activeId),
-  );
-  // Guard against a stale active id: if the active workspace was removed but
-  // activeId was not reconciled (e.g. setWorkspaces keeps a non-null id),
-  // scoping to the deleted id would return no config and hide the links even
-  // when another workspace is configured. Fall back to null so the backend's
-  // default-workspace resolution applies instead.
-  const scopedWorkspaceId = activeWorkspaceExists ? activeWorkspaceId : null;
+  const { scopedWorkspaceId } = useActiveWorkspaceScope();
   // The toggles are browser-local, so a null id has no backend to resolve it:
   // it would read the unscoped key while the probes above answer for whichever
   // workspace the backend picked, and the two could then disagree about the
@@ -103,12 +130,10 @@ export function useNavAvailability(): AvailabilityMap {
   const gitlabConfigured = useGitLabAvailable();
   const jiraConfigured = useJiraAuthed(scopedWorkspaceId);
   const linearConfigured = useLinearAuthed(scopedWorkspaceId);
-  const azureDevOpsConfigured = useAzureDevOpsAvailable(scopedWorkspaceId);
   const githubConfigured = getGitHubIntegrationStatus(status, loading).ready;
 
   // The toggles are per-workspace too: a workspace that has GitHub turned off
   // must not hide it from the nav while another workspace is active.
-  const { enabled: azureDevOpsEnabled } = useAzureDevOpsEnabled(toggleWorkspaceId);
   const { enabled: githubEnabled } = useGitHubEnabled(toggleWorkspaceId);
   const { enabled: gitlabEnabled } = useGitLabEnabled(toggleWorkspaceId);
   const { enabled: jiraEnabled } = useJiraEnabled(toggleWorkspaceId);
@@ -119,10 +144,13 @@ export function useNavAvailability(): AvailabilityMap {
     configured && (!hideDisabled || enabled);
 
   return {
-    "azure-devops": visible(!!azureDevOpsConfigured, azureDevOpsEnabled),
-    github: visible(githubConfigured, githubEnabled),
-    gitlab: visible(gitlabConfigured, gitlabEnabled),
-    jira: visible(jiraConfigured, jiraEnabled),
-    linear: visible(linearConfigured, linearEnabled),
+    availability: {
+      github: visible(githubConfigured, githubEnabled),
+      gitlab: visible(gitlabConfigured, gitlabEnabled),
+      jira: visible(jiraConfigured, jiraEnabled),
+      linear: visible(linearConfigured, linearEnabled),
+    },
+    hideDisabled,
+    scopedWorkspaceId,
   };
 }

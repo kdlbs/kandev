@@ -1,0 +1,45 @@
+{
+  "attempt": 39,
+  "kind": "diagnostic_only_uninterrupted_import",
+  "matched_inputs": {
+    "core_revision": "a238eeaed126cea5fa21d28a21683375e23d9893",
+    "host_sha256": "c5363a7af534ce1e4ee5a8aeb36dd5dfe2b7fba44fe084e24178d99d434cacc1",
+    "package_sha256": "4c066338151ea1de88558fb8997eb89e5c0f7ca09f0d79f7c595c63035362c41",
+    "plugin_binary_sha256": "d783a66e4635d40f7f3ad5b8c9a5d7b8f0de63961049bf09b7efdc012abc0060",
+    "plugin_revision": "4bf08d03a51747f8eb71138a65a249f24d8dc110",
+    "reader_sha256": "3e78ef416fa83ec74127d586a69d096c7b8cae59cdd57920f18933baf80c620c"
+  },
+  "privacy": "Aggregate-only evidence; no transcript IDs, paths, or source content.",
+  "private_artifact_sha256": {
+    "lifecycle_trace": "720f0640db80ee388754bb3aa4f528219982bc6d498be3c59a1c94e8846da75a",
+    "summary": "b868437c006f77eef7aa5bb9f32d0bcbe668dda201c4a068717ef354c62d2873"
+  },
+  "process_diagnostics": {
+    "health_failure_observed": false,
+    "host_alive": true,
+    "plugin_alive": true,
+    "plugin_max_rss_kib": 54472,
+    "process_liveness_changed": false,
+    "restart_or_exit_observed": false,
+    "signal_or_oom_marker_observed": false
+  },
+  "result": {
+    "chunks": 648,
+    "claims": 104877,
+    "days_done": 7,
+    "days_total": 7,
+    "final_status_http": 200,
+    "final_status_request_ms": 21,
+    "manifest_sources": 324,
+    "publication_status": "committed",
+    "published_scope_generation": 1,
+    "reader_claims_elapsed_ms": 100100,
+    "seal_publish_elapsed_ms": 10700,
+    "targets_found": 325,
+    "targets_imported": 324,
+    "targets_unverified": 1,
+    "unverified_source_class": "malformed"
+  },
+  "schema_version": 1,
+  "scope_note": "Synthetic diagnostic confirms uninterrupted 325-target import and publication; it does not exercise cancellation or replay."
+}

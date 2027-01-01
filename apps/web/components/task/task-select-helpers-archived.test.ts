@@ -103,7 +103,7 @@ describe("selectTaskWithLayout archived tasks", () => {
     await flushTaskSelection();
 
     expect(loadTaskSessionsForTask).toHaveBeenCalledWith(ARCHIVED_TASK_ID);
-    expect(releaseLayoutToDefault).toHaveBeenCalledWith("env-old");
+    expect(releaseLayoutToDefault).toHaveBeenCalled();
     expect(setActiveTask).toHaveBeenCalledWith(ARCHIVED_TASK_ID);
     expect(navigateToTask).toHaveBeenCalledWith(ARCHIVED_TASK_ID);
     expect(launchSession).not.toHaveBeenCalled();

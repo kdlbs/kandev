@@ -3,15 +3,9 @@ package lifecycle
 import (
 	"context"
 	"errors"
-	"math/rand"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
-
-	sprites "github.com/superfly/sprites-go"
-	"go.uber.org/zap"
 
 	commonconfig "github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/githubauth"
@@ -63,41 +57,17 @@ func rewriteGitHubSSHToHTTPS(remoteURL string) string {
 	}
 }
 
-func (r *SpritesExecutor) writeFileWithRetry(
-	ctx context.Context,
-	sprite *sprites.Sprite,
-	path string,
-	data []byte,
-	mode os.FileMode,
-) error {
-	backoff := 700 * time.Millisecond
-	var lastErr error
-	for attempt := 1; attempt <= spriteUploadMaxRetries+1; attempt++ {
-		err := sprite.Filesystem().WriteFileContext(ctx, path, data, mode)
-		if err == nil {
-			return nil
-		}
-		lastErr = err
-		if attempt > spriteUploadMaxRetries || !isTransientUploadError(err) || ctx.Err() != nil {
-			break
-		}
-
-		jitter := time.Duration(rand.Intn(300)) * time.Millisecond
-		wait := backoff + jitter
-		r.logger.Warn("retrying sprite file upload after transient error",
-			zap.String("path", path),
-			zap.Int("attempt", attempt),
-			zap.Duration("retry_in", wait),
-			zap.Error(err))
-		time.Sleep(wait)
-		backoff *= 2
-	}
-	return lastErr
-}
-
 func isTransientUploadError(err error) bool {
 	if err == nil {
 		return false
+	}
+	var cleanupErr *spriteTransferCleanupError
+	if errors.As(err, &cleanupErr) {
+		return false
+	}
+	var transportErr *spriteCommandTransportError
+	if errors.As(err, &transportErr) {
+		return true
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return true
@@ -179,13 +149,13 @@ func newSpritesProgressPlan(reconnect bool) *spritesProgressPlan {
 	}
 	return buildPlan([]spritesStepKey{
 		spriteStepCreateSprite,
+		spriteStepApplyNetworkPolicy,
 		spriteStepResolveAgentctl,
 		spriteStepUploadAgentctl,
 		spriteStepUploadCredentials,
 		spriteStepRunPrepareScript,
 		spriteStepWaitHealthy,
 		spriteStepAgentInstance,
-		spriteStepApplyNetworkPolicy,
 	})
 }
 

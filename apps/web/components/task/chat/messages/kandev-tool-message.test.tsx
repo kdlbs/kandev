@@ -19,6 +19,9 @@ describe("hasKandevRenderer", () => {
     expect(hasKandevRenderer(kandevToolCall({ toolName: "kandev: show_rich_output_kandev" }))).toBe(
       true,
     );
+    expect(hasKandevRenderer(kandevToolCall({ toolName: "kandev-show_rich_output_kandev" }))).toBe(
+      true,
+    );
     expect(
       hasKandevRenderer(kandevToolCall({ toolName: "mcp__kandev__propose_task_kandev" })),
     ).toBe(true);
@@ -33,6 +36,9 @@ describe("hasKandevRenderer", () => {
     expect(
       hasKandevRenderer(kandevToolCall({ toolName: "mcp__kandev__never_heard_of_it_kandev" })),
     ).toBe(false);
+    expect(hasKandevRenderer(kandevToolCall({ toolName: "kandev-never_heard_of_it_kandev" }))).toBe(
+      false,
+    );
   });
 });
 
@@ -296,23 +302,22 @@ describe("KandevToolMessage walkthrough renderer", () => {
     text: "This handler persists the walkthrough.",
   };
 
-  it("renders show_walkthrough with a walkthrough icon and title", () => {
-    const html = renderToStaticMarkup(
-      <KandevToolMessage
-        comment={kandevToolCall({
-          status: "running",
-          toolName: "mcp__kandev__show_walkthrough_kandev",
-          input: {
-            task_id: "task-1",
-            title: CHANGE_TOUR,
-            steps: [step],
-          },
-        })}
-      />,
-    );
+  it("shows the walkthrough icon when closed and a chevron with the steps when open", () => {
+    const renderWalkthrough = (status: "running" | "complete") =>
+      renderToStaticMarkup(
+        <KandevToolMessage
+          comment={kandevToolCall({
+            status,
+            toolName: "mcp__kandev__show_walkthrough_kandev",
+            input: { task_id: "task-1", title: CHANGE_TOUR, steps: [step] },
+          })}
+        />,
+      );
 
+    expect(renderWalkthrough("complete")).toContain("tabler-icon-route");
+    const html = renderWalkthrough("running");
     expect(html).toContain("Walkthrough: Change tour");
-    expect(html).toContain("tabler-icon-route");
+    expect(html).toContain("tabler-icon-chevron-down");
     expect(html).toContain("1 step");
     expect(html).toContain("apps/backend/internal/mcp/handlers.go:42-45");
     expect(html).toContain("Review handler");

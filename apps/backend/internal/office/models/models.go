@@ -139,6 +139,13 @@ type RunSession struct {
 	Version            int64           `json:"version" db:"version"`
 }
 
+// RunSessionCapacity is the minimal identity needed to count an active Office
+// execution against shared session capacity.
+type RunSessionCapacity struct {
+	ID             string `db:"id"`
+	AgentProfileID string `db:"agent_profile_id"`
+}
+
 // ProjectStatus represents the status of a project.
 type ProjectStatus string
 
@@ -637,6 +644,36 @@ type TaskBlocker struct {
 	CreatedAt     time.Time `json:"created_at" db:"created_at"`
 }
 
+// BlockerStatus classifies a blocker task for its Office dependents. Only a
+// successfully completed blocker satisfies a dependent; a failed or cancelled
+// blocker keeps it held.
+type BlockerStatus int
+
+const (
+	BlockerPending BlockerStatus = iota
+	BlockerSatisfied
+	BlockerFailed
+)
+
+// String returns the log label for the status.
+func (s BlockerStatus) String() string {
+	switch s {
+	case BlockerSatisfied:
+		return "satisfied"
+	case BlockerFailed:
+		return "failed"
+	default:
+		return "pending"
+	}
+}
+
+// RelationModel represents a symmetric, non-blocking task relationship.
+type RelationModel struct {
+	TaskIDLow  string    `json:"task_id_low" db:"task_id_low"`
+	TaskIDHigh string    `json:"task_id_high" db:"task_id_high"`
+	CreatedAt  time.Time `json:"created_at" db:"created_at"`
+}
+
 // Participant role values for the office_task_participants table.
 // The DB has a CHECK constraint that pins these to two literals.
 const (
@@ -663,14 +700,22 @@ const (
 
 // TaskComment represents an asynchronous comment on a task.
 type TaskComment struct {
-	ID             string    `json:"id" db:"id"`
-	TaskID         string    `json:"task_id" db:"task_id"`
-	AuthorType     string    `json:"author_type" db:"author_type"`
-	AuthorID       string    `json:"author_id" db:"author_id"`
-	Body           string    `json:"body" db:"body"`
-	Source         string    `json:"source" db:"source"`
-	ReplyChannelID string    `json:"reply_channel_id" db:"reply_channel_id"`
-	CreatedAt      time.Time `json:"created_at" db:"created_at"`
+	// ChatSourceRunID is set by the authenticated runtime only when sending work to another runner.
+	ChatSourceRunID string `json:"-" db:"-"`
+	ID              string `json:"id" db:"id"`
+	TaskID          string `json:"task_id" db:"task_id"`
+	AuthorType      string `json:"author_type" db:"author_type"`
+	AuthorID        string `json:"author_id" db:"author_id"`
+	Body            string `json:"body" db:"body"`
+	Source          string `json:"source" db:"source"`
+	ReplyChannelID  string `json:"reply_channel_id" db:"reply_channel_id"`
+	// TargetAgentProfileID / TargetSessionID bind an Advanced submission to
+	// the recipient and session the sender saw. They are consumed by wake
+	// dispatch so a later reassignment cannot redirect the message.
+	TargetAgentProfileID string    `json:"-" db:"target_agent_profile_id"`
+	TargetSessionID      string    `json:"-" db:"target_session_id"`
+	DispatchState        string    `json:"-" db:"dispatch_state"`
+	CreatedAt            time.Time `json:"created_at" db:"created_at"`
 }
 
 // InboxItem represents a computed inbox entry for the user.
@@ -755,4 +800,37 @@ type CostBreakdown struct {
 	GroupLabel    string `json:"group_label" db:"group_label"`
 	TotalSubcents int64  `json:"total_subcents" db:"total_subcents"`
 	Count         int    `json:"count" db:"count"`
+}
+
+// UsageDeliveryReceipt is the immutable idempotency receipt for one accepted
+// task usage obligation projected into office_cost_events.
+type UsageDeliveryReceipt struct {
+	ReceiptID    string    `json:"receipt_id" db:"receipt_id"`
+	ObligationID string    `json:"obligation_id" db:"obligation_id"`
+	WorkspaceID  string    `json:"workspace_id" db:"workspace_id"`
+	TaskID       string    `json:"task_id" db:"task_id"`
+	CostEventID  string    `json:"cost_event_id" db:"cost_event_id"`
+	UsageEventID string    `json:"usage_event_id" db:"usage_event_id"`
+	OccurredAt   time.Time `json:"occurred_at" db:"occurred_at"`
+	CreatedAt    time.Time `json:"created_at" db:"created_at"`
+}
+
+// UsageObligation is the Office-readable view of a pending task usage
+// projection obligation.
+type UsageObligation struct {
+	ObligationID      string     `json:"obligation_id" db:"obligation_id"`
+	ReceiptID         string     `json:"receipt_id" db:"receipt_id"`
+	UsageEventID      string     `json:"usage_event_id" db:"usage_event_id"`
+	TaskID            string     `json:"task_id" db:"task_id"`
+	SessionID         string     `json:"session_id" db:"session_id"`
+	TurnID            string     `json:"turn_id" db:"turn_id"`
+	WorkspaceID       string     `json:"workspace_id" db:"workspace_id"`
+	OccurredAt        time.Time  `json:"occurred_at" db:"occurred_at"`
+	Payload           string     `json:"payload" db:"payload"`
+	Status            string     `json:"status" db:"status"`
+	Attempts          int        `json:"attempts" db:"attempts"`
+	LastError         string     `json:"last_error" db:"last_error"`
+	DeliveryReceiptID string     `json:"delivery_receipt_id" db:"delivery_receipt_id"`
+	CreatedAt         time.Time  `json:"created_at" db:"created_at"`
+	DeliveredAt       *time.Time `json:"delivered_at" db:"delivered_at"`
 }

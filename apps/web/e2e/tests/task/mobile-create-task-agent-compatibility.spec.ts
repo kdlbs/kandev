@@ -1,4 +1,5 @@
 import { expect, test } from "../../fixtures/test-base";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
 import { seedIncompatibleAgentScenario, seedLockedWorkflow } from "./agent-compatibility-helpers";
@@ -115,6 +116,19 @@ test.describe("Task creation agent compatibility on mobile", () => {
       await dialog.getByTestId("task-title-input").fill("Mobile replacement task");
       await dialog.getByTestId("task-description-input").fill("executor switch on a phone");
 
+      // This scenario verifies agent replacement. Remove the workspace's local
+      // fixture repository so the remote Docker source policy does not add an
+      // unrelated origin-eligibility constraint to the assertion.
+      const repositoryManager = dialog.getByTestId("mobile-repository-manager");
+      if (await repositoryManager.count()) {
+        await repositoryManager.tap();
+        await expect(testPage.getByTestId("mobile-repository-management")).toBeVisible();
+      }
+      const removeRepository = testPage.getByTestId("remove-repo-chip").first();
+      await expect(removeRepository).toBeVisible();
+      await removeRepository.tap();
+      await testPage.getByTestId("mobile-repository-done").tap();
+
       const agentSelector = dialog.getByTestId("agent-profile-selector");
       if (!(await agentSelector.textContent())?.includes(scenario.seedProfileName)) {
         await agentSelector.tap();
@@ -130,11 +144,17 @@ test.describe("Task creation agent compatibility on mobile", () => {
       await expect(executorSelector).toBeVisible();
       await expect(executorSelector).toBeEnabled();
       await executorSelector.tap();
+      const executorDrawer = testPage
+        .getByRole("dialog")
+        .filter({ has: testPage.getByTestId("executor-profile-selector-dropdown") });
+      await expect(executorDrawer).toBeVisible();
+      await waitForFiniteAnimations(executorDrawer);
       const executorOption = testPage.getByRole("option", {
         name: /Mobile Docker Codex Only/i,
       });
       await expect(executorOption).toBeVisible();
       await executorOption.tap();
+      await expect(executorSelector).toHaveAttribute("aria-expanded", "false");
       await expect(executorSelector).toContainText("Mobile Docker Codex Only");
 
       await expect(agentSelector).toContainText(scenario.secondAgentDisplayName);

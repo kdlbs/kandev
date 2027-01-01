@@ -15,6 +15,7 @@ import {
   CONTROL_VIEW_LABEL_KEYS,
   controlHref,
   controlView,
+  isWorkspaceOverviewPath,
 } from "@/lib/navigation/integrated-control";
 import { cn } from "@/lib/utils";
 import { useIntegratedControl } from "./integrated-control-provider";
@@ -32,7 +33,8 @@ export function IntegratedControlNavigation({
 }) {
   const { t } = useTranslation();
   const control = useIntegratedControl();
-  const view = controlView(usePathname());
+  const pathname = usePathname();
+  const view = isWorkspaceOverviewPath(pathname) ? null : controlView(pathname);
   if (!control?.active) return null;
   return (
     <div

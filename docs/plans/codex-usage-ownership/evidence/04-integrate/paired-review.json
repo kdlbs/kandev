@@ -1,0 +1,33 @@
+{
+  "tested_sources": {
+    "core": {
+      "revision": "ffc2ebbf1b0c7116167d9e125f9645039f265031",
+      "files": {
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_identity.go": "b05c32458b90af21e244b62e1e4dd691774acbfb679d937d2b23c7de31115c0f",
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_publish.go": "180d6985f7086ada47f3bab01b6a6c105ea7e1378474db2358f3f1e8e5a99cfb",
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_review_test.go": "d751cb39170aebc21c74acce5fca6b1e25395b2d32fc7f2992a3e2866473bf07",
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_stage.go": "767532955e5268805a8449b437e0e7fa0fee23ec9b5273a192ff09ba16a27a6e",
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_stage_test.go": "146955a227119d48ca3dac6d8fce86f1896f633005bfc20e35ab3981548299e2",
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_report_aggregate.go": "8dcd947a99bcf7cdcc04f2c75ff48640c22a46fd972ec34a79e57ebb21baa198",
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_report_partial_cost_test.go": "219768a444354674b990f51a3e6edda6ac30b4f7c57c4c5468154c4062a417c3",
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_report_range.go": "4042e2c73ccacf4db76e9ff479b1f00bf4b08471db894130fa5e738df4b126e9",
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_report_source.go": "de06922d685a1f5f0b62a5c0b58ef53fe5b770d5a1014fdcae6c96913ae527be",
+        "docs/public/plugins-authoring.md": "d5d5cfeffb1ec825af5cd241bf2cf6f9f9de574359a9baad0d896943e1878d24",
+        "pluginsdk/host_usage_ownership.go": "559209dbc9fec023edcd623e95ec59cbba1506d1690c14ab30b190eb807e3298",
+        "pluginsdk/usage_history_current_target.go": "f8c9b973c4173c5d723ebf8ff767c84a2ea3b4f71cbbda8a2d4b1c28de841b95",
+        "pluginsdk/usage_ownership_identity.go": "27025ba481e6c9ac4f1d56b330cac95dc6f8c199b1659085b20660ba4a568e92",
+        "pluginsdk/usage_ownership_validation.go": "49bd182b066d4c363e0163f651595052842975306b7f734888c86bbcec7b96f4"
+      }
+    },
+    "plugin": {
+      "revision": "9d7b825b91e7251b8e8ff29e57f4b1139898b047",
+      "files": {
+        "go.mod": "a27bcf25e2616a90086a2dbe27cc2fc6b38733a721f4acd7e7a1cc350370cb9b",
+        "server/import.go": "278c3538f241b9e517226d7b388eabc847d941b0b3b25f7f3346a398d65500d9",
+        "server/import_lifecycle_test.go": "7b17a5dffcc7430ea17e7573c1e1a755b373e2fec82086d6dfded2fbf898cdc5",
+        "server/usage_ownership_fixture_test.go": "89ffa1023e5473ddd8cd0d150a44da30dfa671224bdcb366b4547a7e897b12f8"
+      }
+    }
+  },
+  "validation": "Focused SQLite and PostgreSQL 18.6 checks and paired plugin cancellation tests. The scale sample was measured before the review corrections."
+}

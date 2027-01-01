@@ -43,7 +43,7 @@ test.describe("Settings typography contract on mobile", () => {
     await testPage.goto("/settings/preferences/appearance");
 
     await expect(testPage.getByRole("heading", { level: 2 })).toBeVisible();
-    const section = testPage.getByRole("heading", { level: 3, name: "Appearance", exact: true });
+    const section = testPage.getByRole("heading", { level: 3, name: "Settings Menu", exact: true });
     await expect(section).toBeVisible();
     const controlBox = await testPage
       .getByTestId("theme-settings-card")

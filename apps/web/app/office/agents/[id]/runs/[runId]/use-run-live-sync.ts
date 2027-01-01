@@ -20,6 +20,7 @@ const TERMINAL_STATUSES: ReadonlySet<Status> = new Set<Status>(["finished", "fai
 type Options = {
   agentId?: string;
   initialOutputSummary?: string;
+  onSubscriptionReady?: () => void;
 };
 
 /**
@@ -64,6 +65,8 @@ export function useRunLiveSync(
   });
   const outputSnapshotRef = useRef({ runId, value: initialOutputSummary });
   const refreshedTerminalRunRef = useRef<string | null>(null);
+  const onSubscriptionReadyRef = useRef(options.onSubscriptionReady);
+  onSubscriptionReadyRef.current = options.onSubscriptionReady;
   const client = useWebSocketClient();
 
   useEffect(() => {
@@ -128,7 +131,6 @@ export function useRunLiveSync(
 
   useEffect(() => {
     if (!client) return;
-    const unsubscribeWs = client.subscribeRun(runId);
     const unsubscribeListener = subscribeRunEvents(runId, (payload) => {
       if (payload.run_id !== runId) return;
       const evt = payload.event;
@@ -138,6 +140,7 @@ export function useRunLiveSync(
       const next = TERMINAL_EVENT_STATUS[evt.event_type];
       if (next) setStatus(next);
     });
+    const unsubscribeWs = client.subscribeRun(runId, () => onSubscriptionReadyRef.current?.());
 
     return () => {
       unsubscribeListener();

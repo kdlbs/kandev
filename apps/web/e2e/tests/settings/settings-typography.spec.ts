@@ -11,7 +11,7 @@ test.describe("Settings typography contract on desktop", () => {
     const pageTitle = testPage.getByRole("heading", { level: 2, name: "Appearance", exact: true });
     const sectionTitle = testPage.getByRole("heading", {
       level: 3,
-      name: "Appearance",
+      name: "Settings Menu",
       exact: true,
     });
     const card = testPage.getByTestId("theme-settings-card");

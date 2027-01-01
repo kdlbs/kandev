@@ -5,6 +5,8 @@ import { ChangesInlineCommitState } from "./changes-inline-commit-state";
 import {
   useCommitSections,
   useHistoryRowRenderer,
+  useHistoryRows,
+  useHistorySections,
   type CommitSection,
   type HistoryExpansionState,
 } from "./changes-panel-timeline-history";
@@ -64,6 +66,38 @@ function historyExpansion(): HistoryExpansionState {
   };
 }
 
+describe("Changes panel history file query", () => {
+  it("passes the active file query into commit sections", () => {
+    const props = { ...timelineProps(), fileQuery: "button" };
+    const detailState = new ChangesInlineCommitState({
+      contextKey: "task/session/environment",
+      request: async () => ({}),
+    });
+    const commitSection: CommitSection = {
+      sectionKey: "commits",
+      label: "Commits",
+      testId: "commits-section",
+      commits: [],
+      defaultCollapsed: false,
+      showActions: true,
+    };
+    const hook = renderHook(() =>
+      useHistorySections({
+        props,
+        commitSections: [commitSection],
+        expansion: historyExpansion(),
+        detailState,
+        detailStateVersion: 0,
+        layout: "flat",
+      }),
+    );
+
+    expect(hook.result.current.find((section) => section.kind === "commits")).toMatchObject({
+      fileQuery: "button",
+    });
+  });
+});
+
 describe("Changes panel history model memoization", () => {
   it("reuses commit sections when a parent rerenders with unchanged history inputs", () => {
     const props = timelineProps();
@@ -95,4 +129,37 @@ describe("Changes panel history model memoization", () => {
 
     expect(hook.result.current).toBe(initialRenderer);
   });
+});
+
+it("keeps a clean root's commits open when its sibling has local edits", () => {
+  const props = {
+    ...timelineProps(),
+    hasStaged: true,
+    stagedRepositoryCounts: { core: 1 },
+    commits: [
+      { ...commits[0], repository_name: "core" },
+      { ...commits[0], repository_name: "plugin" },
+    ],
+  };
+  const { result } = renderHook(() => useCommitSections(props));
+  expect(result.current).toMatchObject([
+    { rootName: "core", defaultCollapsed: true },
+    { rootName: "plugin", defaultCollapsed: false },
+  ]);
+});
+
+it("retains a file section for each linked PR", () => {
+  const sections = ["first", "second"].map((sectionKey) => ({
+    kind: "pr" as const,
+    sectionKey,
+    rootName: sectionKey,
+    label: sectionKey,
+    testId: "pr-files-section",
+    collapsed: true,
+    files: [],
+    count: 1,
+    collapsedRepositories: new Set<string>(),
+  }));
+  const { result } = renderHook(() => useHistoryRows(sections));
+  expect(result.current.map((row) => row.sectionKey)).toEqual(["first", "second"]);
 });

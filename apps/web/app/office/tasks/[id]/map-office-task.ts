@@ -16,6 +16,10 @@ export function mapDecisionDTO(d: TaskDecisionDTO): TaskDecision {
   };
 }
 
+function mapRequiresHumanApproval(extra: { requiresHumanApproval?: boolean }): boolean {
+  return extra.requiresHumanApproval === true;
+}
+
 export function mapOfficeTaskToTask(
   raw: OfficeTask,
   supplement?: {
@@ -29,6 +33,7 @@ export function mapOfficeTaskToTask(
   const extra = raw as OfficeTask & {
     reviewers?: string[];
     approvers?: string[];
+    requiresHumanApproval?: boolean;
     decisions?: TaskDecisionDTO[];
     blockedBy?: string[];
     status_summary?: Task["statusSummary"];
@@ -61,6 +66,7 @@ export function mapOfficeTaskToTask(
     })),
     reviewers: extra.reviewers ?? [],
     approvers: extra.approvers ?? [],
+    requiresHumanApproval: mapRequiresHumanApproval(extra),
     decisions: (extra.decisions ?? []).map(mapDecisionDTO),
     createdBy: "",
     startedAt: raw.startedAt,

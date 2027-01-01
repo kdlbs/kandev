@@ -13,7 +13,23 @@ const state = {
   userSettings: { ...defaultState.userSettings },
   features: { ...defaultFeatureFlags } as FeatureFlags,
   office: { inboxCountByWorkspaceId: {} as Record<string, number> },
-  needsYouInbox: { byWorkspaceId: {} as Record<string, { count: number; hasMore?: boolean }> },
+  prAttention: {
+    byWorkspaceId: {
+      "ws-1": {
+        count: 0,
+        complete: true,
+        hasMore: false,
+        status: "ready",
+        health: { state: "ready" },
+      },
+    },
+  },
+  needsYouInbox: {
+    byWorkspaceId: {} as Record<
+      string,
+      { count: number; hasMore?: boolean; lastAppliedOk?: boolean }
+    >,
+  },
   inboxHistory: { byWorkspaceId: {} as Record<string, { total: number }> },
   quickChat: {
     isOpen: false,
@@ -227,7 +243,7 @@ describe("AppSidebarPrimaryNav — Needs-you Inbox nav entry", () => {
 
   it("shows the count from the active workspace's needs-you-inbox state as a badge", () => {
     state.features.needsYouInbox = true;
-    state.needsYouInbox.byWorkspaceId["ws-1"] = { count: 3 };
+    state.needsYouInbox.byWorkspaceId["ws-1"] = { lastAppliedOk: true, count: 3 };
     renderNav(false);
 
     const link = screen.getByRole("link", { name: "Inbox" });
@@ -236,17 +252,45 @@ describe("AppSidebarPrimaryNav — Needs-you Inbox nav entry", () => {
 
   it("presents the count as capped when the list is truncated (AC .14)", () => {
     state.features.needsYouInbox = true;
-    state.needsYouInbox.byWorkspaceId["ws-1"] = { count: 50, hasMore: true };
+    state.needsYouInbox.byWorkspaceId["ws-1"] = { lastAppliedOk: true, count: 50, hasMore: true };
     renderNav(false);
 
     const link = screen.getByRole("link", { name: "Inbox" });
     expect(link.textContent).toContain("50+");
   });
 
+  it("shows ! when PR attention is incomplete and stays quiet when not_configured has no PRs", () => {
+    state.features.needsYouInbox = true;
+    state.needsYouInbox.byWorkspaceId["ws-1"] = { lastAppliedOk: true, count: 0 };
+    state.prAttention.byWorkspaceId["ws-1"] = {
+      count: 0,
+      complete: true,
+      hasMore: false,
+      status: "ready",
+      health: { state: "not_configured" },
+    };
+    const { rerender } = renderNav(false);
+    expect(screen.getByRole("link", { name: "Inbox" }).textContent).toBe("Inbox");
+
+    state.prAttention.byWorkspaceId["ws-1"] = {
+      count: 2,
+      complete: false,
+      hasMore: false,
+      status: "ready",
+      health: { state: "not_configured" },
+    };
+    rerender(
+      <TooltipProvider>
+        <AppSidebarPrimaryNav collapsed={false} />
+      </TooltipProvider>,
+    );
+    expect(screen.getByRole("link", { name: "Inbox" }).textContent).toContain("2 !");
+  });
+
   // @covers AC-UI-INBOX-HISTORY-001.17
   it("leaves the Needs-you badge unset when History is populated and Needs-you is empty", () => {
     state.features.needsYouInbox = true;
-    state.needsYouInbox.byWorkspaceId["ws-1"] = { count: 0 };
+    state.needsYouInbox.byWorkspaceId["ws-1"] = { lastAppliedOk: true, count: 0 };
     state.inboxHistory.byWorkspaceId["ws-1"] = { total: 12 };
     renderNav(false);
 

@@ -24,7 +24,7 @@ type RunDetailRepo interface {
 	ListTasksTouchedByRun(ctx context.Context, runID string) ([]string, error)
 	ListRunEvents(ctx context.Context, runID string, afterSeq, limit int) ([]*runsmodels.RunEvent, error)
 	ListRunSkillSnapshots(ctx context.Context, runID string) ([]models.RunSkillSnapshot, error)
-	ListRunsForAgentPaged(
+	ListSharedRunsForAgentPaged(
 		ctx context.Context, agentInstanceID string, cursor time.Time, cursorID string, limit int,
 	) ([]*runsmodels.Run, error)
 	GetAgentInstance(ctx context.Context, id string) (*models.AgentInstance, error)
@@ -202,7 +202,7 @@ func ListAgentRunsPaged(
 		}
 		cursor = t.UTC()
 	}
-	rows, err := repo.ListRunsForAgentPaged(ctx, agentID, cursor, cursorID, limit)
+	rows, err := repo.ListSharedRunsForAgentPaged(ctx, agentID, cursor, cursorID, limit)
 	if err != nil {
 		return nil, err
 	}

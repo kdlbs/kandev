@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const breakpoint = vi.hoisted(() => ({ isFinePointer: true }));
@@ -7,7 +7,7 @@ vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => breakpoint,
 }));
 
-import { SessionHistoryFeedback } from "./session-entry-feedback";
+import { CachedHistoryFeedback, SessionHistoryFeedback } from "./session-entry-feedback";
 
 afterEach(() => {
   cleanup();
@@ -51,5 +51,28 @@ describe("SessionHistoryFeedback", () => {
     render(<SessionHistoryFeedback status="unavailable" error={null} onRetry={vi.fn()} />);
 
     expect(screen.getByTestId("session-history-retry").className).toContain("min-h-11");
+  });
+});
+
+describe("cached conversation refresh feedback", () => {
+  it("shows only a refresh that remains pending past the display delay", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const feedback = <CachedHistoryFeedback unavailable={false} error={null} />;
+    const view = render(feedback);
+    const status = () => screen.queryByTestId("conversation-refresh-status");
+    try {
+      act(() => vi.advanceTimersByTime(249));
+      expect(status()).toBeNull();
+      view.rerender(<></>);
+      act(() => vi.advanceTimersByTime(250));
+      expect(status()).toBeNull();
+
+      view.rerender(feedback);
+      act(() => vi.advanceTimersByTime(250));
+      expect(status()).toBeTruthy();
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
   });
 });

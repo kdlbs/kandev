@@ -17,7 +17,7 @@ pages retain their existing routes and behavior.
 
 | Acceptance criteria | Design section |
 | --- | --- |
-| AC-EXECUTORS-PROFILE-EDITOR-001.1, .2, .7 | Components and navigation |
+| AC-EXECUTORS-PROFILE-EDITOR-001.1, .2, .7, .28 | Components and navigation |
 | AC-EXECUTORS-PROFILE-EDITOR-001.3, .4 | Bookmark compatibility |
 | AC-EXECUTORS-PROFILE-EDITOR-001.5 | State and permissions |
 | AC-EXECUTORS-PROFILE-EDITOR-001.6 | Phone composition |
@@ -30,18 +30,20 @@ pages retain their existing routes and behavior.
 
 ## Components and navigation
 
-`apps/web/app/settings/executors/[profileId]/page.tsx` remains the single
-editor implementation. Its `ProfileEditPage` resolves profile ownership from
-the hydrated executor store. Its existing section components determine which
-controls apply to the executor type.
-
-`executorProfileSettingsPath` in
-`apps/web/lib/settings/executor-settings-routes.ts` takes only `profileId` and
-returns `/settings/executors/${encodeURIComponent(profileId)}`. Profile
-navigation does not depend on executor type. Connection helpers remain separate.
-
+`ProfileEditPage` at `apps/web/app/settings/executors/[profileId]/page.tsx`
+resolves ownership from the hydrated store and selects type-specific controls.
 Hub, settings tree, profile list, task disclosure, discovery, creation and
-credential links use this helper; discovery retains its fragments.
+credential links use `executorProfileSettingsPath(profileId)` from
+`apps/web/lib/settings/executor-settings-routes.ts`, yielding the encoded
+`/settings/executors/:profileId` route independent of executor type. Discovery
+retains fragments; connection helpers remain separate.
+
+Hub and legacy detail share `ExecutorProfilesCard`. A native, focus-visible
+button, named by profile and badge, opens via `onOpen` on Enter, Space, click
+or touch. Sibling delete keeps its refresh path and precedes the right chevron.
+Padding and chevron also open. Phone targets are 44px minimum without
+overlap; desktop delete is 28px. Retain truncation, state and scroll;
+no drawer or copy.
 
 ## Bookmark compatibility
 
@@ -80,19 +82,13 @@ settings shell continues to own unsaved-change prompts and discard behavior.
 
 ## Phone composition
 
-The existing settings index and executor hub provide direct phone navigation.
-`mobile-settings-sidebar.spec.ts` confirms that phones do not expose the desktop
-settings sidebar. No new menu or drawer is required.
-
-The canonical editor (`mobile-executor-profile-spacing.spec.ts`) reuses the
-curated `components/kanban-with-preview.tsx` direct-navigation pattern for a
-primary destination with a long form.
-
-The settings content region remains the single page scroll owner. Cards retain
-their existing vertical rhythm. The shared floating save control remains the
-primary action and retains safe-area clearance. Touch controls retain their
-existing phone sizing. Phone tests cover navigation, editing, save, reload,
-bookmark recovery, and zero horizontal document overflow.
+The settings index and hub provide direct phone navigation without the desktop
+sidebar or a new drawer (`mobile-settings-sidebar.spec.ts`). The canonical
+editor (`mobile-executor-profile-spacing.spec.ts`) follows the curated
+`components/kanban-with-preview.tsx` direct-navigation pattern. Settings content
+remains the single scroll owner; card rhythm, touch sizing, and the floating
+save control's safe-area clearance remain. Phone tests cover navigation,
+editing, save, reload, bookmark recovery, and no horizontal document overflow.
 
 ## Verification boundaries
 
@@ -268,13 +264,18 @@ real delete confirmation, successful navigation and rejection without invoking
 private callbacks. Unmount, settle held promises, restore navigation and drain
 owned timers on all exits.
 
-This is state/data normalization inside an existing component. Layout, touch,
-scroll, navigation structure, copy and viewport-dependent interaction do not
-change. The mobile-parity state/data exception permits these targeted component
-tests instead of new phone/browser tests or builds. No new persistence, schema,
-API, telemetry or arbitration boundary is introduced, so no new ADR is needed.
+Catalogue publication alone is viewport independent. Component tests cover
+its state changes on both layouts.
 
 ## Normal creation catalogue publication
+
+For AC-EXECUTORS-PROFILE-EDITOR-001.2, .7 and .18, Add on a Sprites card in
+`ExecutorProfilesCard` uses guarded navigation to the full creation form on
+desktop and phone. Add passes the selected executor ID in `executorId`.
+The catalogue link can use `/settings/executors/new/sprites`. The form verifies the
+owner type before saving to that ID. Other types keep their dialogs. The shared form requires a
+personal global secret in `SpritesApiKeyCard` and sends its ID under
+`SPRITES_API_TOKEN` in `env_vars`. Opening the form performs no profile write.
 
 `CreateProfilePage` at `/settings/executors/new/:type` dispatches Local,
 Worktree, Docker and Sprites to `CreateProfileForm` and `useCreateProfileSave`
@@ -323,10 +324,7 @@ eligibility and membership counts, not names alone; zero unhandled errors.
 Settle promises/coordinator work, unmount, restore guards/history and drain owned
 timers on every exit. Same-owner preservation needs independent causal coverage.
 
-This state-only publication keeps composition, copy, touch, scrolling, routes
-and breakpoint behavior. Mobile-parity permits targeted component evidence
-without new phone Playwright tests, UI sketches or browser builds. Reassess if
-those assumptions change. Existing store ownership/upsert semantics need no ADR.
+Test the Sprites entry through save and reload on desktop and phone.
 
 ## Executor policy acknowledgement publication
 
@@ -373,10 +371,7 @@ Assert held transport and visible live changes before settlement, then catalogue
 and options after success. Settle coordinator/promises, unmount, restore
 connection/history/guards and drain owned timers on every exit.
 
-State-only publication keeps layout, copy, touch, scroll, routes and breakpoints.
-Mobile-parity permits real component/options evidence without browser/build/E2E
-replay or sketches. Public executor/MCP instructions remain accurate. This local
-correction creates no architecture or operational boundary requiring an ADR.
+Component and options tests cover policy publication on both layouts.
 
 ## Connection save catalogue publication
 
@@ -516,11 +511,7 @@ completion and newer-read failure. Assert live state and displayed inventory
 while GET is pending and after settlement. Clean up held promises, providers,
 history/guards and subscriptions on every exit; require no unhandled errors.
 
-Desktop/phone share this state-only outcome. Mobile-parity's explicit exception
-permits rendered component/transport/store/options tests without new mobile E2E,
-whole-app builds or UI sketches because markup, copy, layout, touch, scrolling,
-routes and breakpoint behavior are unchanged. Reassess if implementation changes
-those surfaces. Public executor instructions and screenshots remain accurate.
+Component and options tests cover card refresh on both layouts.
 
 ## Implementation plans
 
@@ -531,3 +522,5 @@ those surfaces. Public executor instructions and screenshots remain accurate.
 - [Preserve choices during executor policy saves](../../../plans/executor-policy-catalogue-preservation/plan.md)
 - [Preserve choices during connection refresh](../../../plans/executor-connection-catalogue-preservation/plan.md)
 - [Preserve live executors during profile-card refresh](../../../plans/executor-profile-card-refresh-preservation/plan.md)
+- [Profile-card keyboard access](../../../plans/executor-profile-card-keyboard-navigation/plan.md)
+- [Sprites profile creation](../../../plans/sprites-profile-creation/plan.md)

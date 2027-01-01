@@ -80,6 +80,18 @@ type startupGate struct {
 	releaseOnce sync.Once
 }
 
+type blockingIdleAdmissionManager struct {
+	processManager
+	entered chan struct{}
+	release <-chan struct{}
+}
+
+func (m *blockingIdleAdmissionManager) CloseAdmissionIfIdle() bool {
+	close(m.entered)
+	<-m.release
+	return false
+}
+
 func holdStartup(t *testing.T, mgr *Manager) *startupGate {
 	t.Helper()
 	gate := &startupGate{reached: make(chan struct{}, 16), release: make(chan struct{})}
@@ -175,6 +187,60 @@ func TestConcurrentCreationsOverlapStartup(t *testing.T) {
 		if resp.StatusCode != http.StatusOK {
 			t.Errorf("instance %d status = %d, want 200", i, resp.StatusCode)
 		}
+	}
+}
+
+func TestSlowIdleAdmissionCheckDoesNotBlockOtherInstances(t *testing.T) {
+	mgr := newConcurrencyTestManager(t, 4)
+	target, err := mgr.CreateInstance(t.Context(), &CreateRequest{ID: "slow-admission", WorkspacePath: t.TempDir()})
+	if err != nil {
+		t.Fatalf("create target: %v", err)
+	}
+	inst, ok := mgr.GetInstance(target.ID)
+	if !ok {
+		t.Fatal("target instance was not published")
+	}
+
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseAdmissionCheck := func() { releaseOnce.Do(func() { close(release) }) }
+	defer releaseAdmissionCheck()
+	entered := make(chan struct{})
+	inst.manager = &blockingIdleAdmissionManager{
+		processManager: inst.manager,
+		entered:        entered,
+		release:        release,
+	}
+	reclaimDone := make(chan error, 1)
+	go func() { reclaimDone <- mgr.ReclaimIdleInstance(t.Context(), inst) }()
+	select {
+	case <-entered:
+	case <-time.After(concurrencyTestWait):
+		t.Fatal("idle reclaim did not reach the blocking admission check")
+	}
+
+	listDone := make(chan struct{})
+	go func() {
+		mgr.ListInstances()
+		close(listDone)
+	}()
+	select {
+	case <-listDone:
+	case <-time.After(concurrencyTestWait):
+		t.Fatal("slow idle admission check blocked the global instance registry")
+	}
+	if _, ok := mgr.GetInstance(target.ID); !ok {
+		t.Fatal("target instance disappeared during idle admission check")
+	}
+	if _, err := mgr.CreateInstance(t.Context(), &CreateRequest{ID: "unrelated", WorkspacePath: t.TempDir()}); err != nil {
+		t.Fatalf("create unrelated instance during idle check: %v", err)
+	}
+
+	releaseAdmissionCheck()
+	if err, ok := receiveWithin(reclaimDone); !ok {
+		t.Fatal("idle reclaim did not finish after releasing the instance check")
+	} else if !errors.Is(err, ErrInstanceBusy) {
+		t.Fatalf("idle reclaim error = %v, want ErrInstanceBusy", err)
 	}
 }
 

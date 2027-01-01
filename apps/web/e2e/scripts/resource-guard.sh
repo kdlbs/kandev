@@ -3,6 +3,25 @@
 # Shared resource limits for local Playwright entry points. Playwright's
 # backend fixture is worker-scoped, so one worker per shard is the safe default.
 
+e2e_check_build_space() {
+  local minimum="${KANDEV_E2E_MIN_FREE_MIB:-4096}" path available
+  if [[ ! "$minimum" =~ ^[1-9][0-9]{0,8}$ ]]; then
+    echo "KANDEV_E2E_MIN_FREE_MIB must be a positive integer" >&2
+    return 1
+  fi
+  for path in "$@"; do
+    available="$(LC_ALL=C df -Pk "$path" | awk 'NR==2 {print $4}')" || return 1
+    if [[ ! "$available" =~ ^[0-9]+$ ]]; then
+      echo "Cannot determine available disk space for $path" >&2
+      return 1
+    fi
+    if (( available < minimum * 1024 )); then
+      echo "Low disk space at $path: $((available / 1024)) MiB free, need $minimum MiB before building. Free task-owned artifacts or wait for capacity." >&2
+      return 1
+    fi
+  done
+}
+
 e2e_allow_unsafe_parallelism() {
   [[ "${KANDEV_E2E_ALLOW_UNSAFE_PARALLELISM:-}" == "1" ]]
 }

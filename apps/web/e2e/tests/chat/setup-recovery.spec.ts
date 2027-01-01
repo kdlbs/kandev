@@ -7,6 +7,13 @@ import {
   E2E_MCP_SERVER_ID,
   installAgentMcpRecoveryRoutes,
 } from "../../helpers/agent-mcp-preparation";
+import {
+  FRESH_REMOTE_FAILURE_ERROR,
+  FRESH_REMOTE_FAILURE_PREPARE_OUTPUT,
+  seedFailedSiblingSession,
+  seedFreshRemoteFailureTask,
+} from "../../helpers/remote-failure-fixture";
+import { waitForSessionDone, waitForWorkspacePath } from "../../helpers/session";
 
 import { openQuickChatSetup, selectAgentIfNeeded } from "./quick-chat-helpers";
 
@@ -60,9 +67,12 @@ test.describe("Setup recovery UX (desktop)", () => {
         return;
       }
       await route.fulfill({
-        status: 500,
+        status: 400,
         contentType: "application/json",
-        body: JSON.stringify({ error: "Invalid repository configuration" }),
+        body: JSON.stringify({
+          error: "Invalid repository configuration",
+          error_code: "quick_chat_creation_rejected",
+        }),
       });
     });
 
@@ -148,111 +158,265 @@ test.describe("Setup recovery UX (desktop)", () => {
     seedData,
   }) => {
     test.setTimeout(90_000);
-    const failure = "The agent could not start.";
-    let created!: { task_id: string; session_id: string };
-    await testPage.route("**/quick-chat", async (route) => {
-      if (route.request().method() !== "POST") return route.continue();
-      const response = await route.fetch();
-      expect(response.ok()).toBe(true);
-      created = await response.json();
+    const { settings } = await apiClient.getUserSettings();
+    await apiClient.saveUserSettings({ prevent_auto_start_agent_on_open: true });
+    try {
+      const failure = "The agent could not start.";
+      let created!: { task_id: string; session_id: string };
+      await testPage.route("**/quick-chat", async (route) => {
+        if (route.request().method() !== "POST") return route.continue();
+        const response = await route.fetch();
+        expect(response.ok()).toBe(true);
+        created = await response.json();
+        await expect
+          .poll(
+            async () =>
+              (await apiClient.listTaskSessions(created.task_id)).sessions.find(
+                (row) => row.id === created.session_id,
+              )?.state,
+            { timeout: 30_000 },
+          )
+          .toMatch(/WAITING_FOR_INPUT|COMPLETED/);
+        expect(
+          await apiClient.stopSession({ session_id: created.session_id, force: true }),
+        ).toEqual({
+          success: true,
+        });
+        await expect
+          .poll(
+            async () =>
+              (
+                await apiClient.wsRequest<{ is_agent_running: boolean }>("task.session.status", {
+                  task_id: created.task_id,
+                  session_id: created.session_id,
+                })
+              ).is_agent_running,
+            { message: "a synthetic bootstrap failure must not retain a live mock runtime" },
+          )
+          .toBe(false);
+        const occurredAt = new Date().toISOString();
+        await apiClient.seedTaskSession(created.task_id, {
+          state: "FAILED",
+          completedAt: occurredAt,
+          sessionId: created.session_id,
+          agentProfileId: seedData.agentProfileId,
+          errorMessage: failure,
+          metadata: {
+            last_agent_error: {
+              message: failure,
+              occurred_at: occurredAt,
+              code: "generic_launch_failure",
+              phase: "bootstrap",
+              scope: "session",
+              stamp: "retained-setup-e2e",
+            },
+          },
+        });
+        await apiClient.seedSessionMessage(created.session_id, {
+          type: "status",
+          content: failure,
+          createdAt: occurredAt,
+          metadata: {
+            recovery_actions: true,
+            scope: "session",
+            error_stamp: "retained-setup-e2e",
+            actions: [
+              {
+                type: "ws_request",
+                label: "Resume session",
+                icon: "refresh",
+                test_id: "recovery-resume-button",
+                params: {
+                  method: "session.recover",
+                  payload: {
+                    task_id: created.task_id,
+                    session_id: created.session_id,
+                    action: "resume",
+                  },
+                },
+              },
+            ],
+          },
+        });
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "failed to start session", ...created }),
+        });
+      });
+      const dialog = await openQuickChatSetup(testPage);
+      await selectAgentIfNeeded(dialog, testPage);
+      await dialog.getByTestId("task-description-input").fill("Keep this request for recovery.");
+      const retainedResponse = testPage.waitForResponse(
+        (response) =>
+          response.url().endsWith("/quick-chat") && response.request().method() === "POST",
+      );
+      await dialog.getByTestId("quick-chat-send").click();
+      expect((await retainedResponse).status()).toBe(500);
+      await expect(
+        dialog.getByTestId("session-recovery-action-message").getByText(failure, { exact: true }),
+      ).toBeVisible();
+      await expect(
+        dialog.getByTestId("session-recovery-action-message").getByTestId("recovery-resume-button"),
+      ).toBeVisible();
+      await testPage.reload();
+      const modifier = process.platform === "darwin" ? "Meta" : "Control";
+      await testPage.keyboard.press(`${modifier}+Shift+q`);
       await expect
         .poll(
           async () =>
             (await apiClient.listTaskSessions(created.task_id)).sessions.find(
               (row) => row.id === created.session_id,
             )?.state,
-          { timeout: 30_000 },
-        )
-        .toMatch(/WAITING_FOR_INPUT|COMPLETED/);
-      const occurredAt = new Date().toISOString();
-      await apiClient.seedTaskSession(created.task_id, {
-        state: "FAILED",
-        completedAt: occurredAt,
-        sessionId: created.session_id,
-        agentProfileId: seedData.agentProfileId,
-        errorMessage: failure,
-        metadata: {
-          last_agent_error: {
-            message: failure,
-            occurred_at: occurredAt,
-            code: "generic_launch_failure",
-            phase: "bootstrap",
-            scope: "session",
-            stamp: "retained-setup-e2e",
+          {
+            timeout: 30_000,
+            message: "the persisted setup failure should remain failed after reload",
           },
-        },
+        )
+        .toBe("FAILED");
+      await expect(
+        dialog.getByTestId("session-recovery-action-message").getByText(failure, { exact: true }),
+      ).toBeVisible();
+      await expect(
+        dialog.getByTestId("session-recovery-action-message").getByTestId("recovery-resume-button"),
+      ).toBeVisible();
+      const sessions = (await apiClient.listTaskSessions(created.task_id)).sessions;
+      expect(sessions).toHaveLength(1);
+      expect(sessions[0].id).toBe(created.session_id);
+      expect(sessions[0].state).toBe("FAILED");
+    } finally {
+      await apiClient.saveUserSettings({
+        prevent_auto_start_agent_on_open: settings.prevent_auto_start_agent_on_open === true,
       });
-      await apiClient.seedSessionMessage(created.session_id, {
-        type: "status",
-        content: failure,
-        createdAt: occurredAt,
-        metadata: {
-          recovery_actions: true,
-          scope: "session",
-          error_stamp: "retained-setup-e2e",
-          actions: [
-            {
-              type: "ws_request",
-              label: "Resume session",
-              icon: "refresh",
-              test_id: "recovery-resume-button",
-              params: {
-                method: "session.recover",
-                payload: {
-                  task_id: created.task_id,
-                  session_id: created.session_id,
-                  action: "resume",
-                },
-              },
-            },
-          ],
-        },
-      });
-      await route.fulfill({
-        status: 500,
-        contentType: "application/json",
-        body: JSON.stringify({ error: "failed to start session", ...created }),
-      });
+    }
+  });
+
+  test("renders an ANSI-free deduplicated prepare failure with one recovery surface", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const fixture = await seedFreshRemoteFailureTask({
+      apiClient,
+      backend,
+      seedData,
+      title: `Fresh remote setup failure ${Date.now()}`,
+      withSiblingSession: true,
     });
-    const dialog = await openQuickChatSetup(testPage);
-    await selectAgentIfNeeded(dialog, testPage);
-    await dialog.getByTestId("task-description-input").fill("Keep this request for recovery.");
-    const retainedResponse = testPage.waitForResponse(
-      (response) =>
-        response.url().endsWith("/quick-chat") && response.request().method() === "POST",
+    try {
+      await testPage.goto(`/t/${fixture.taskId}?sessionId=${fixture.sessionId}`);
+      const session = new SessionPage(testPage);
+      await session.waitForLoad();
+
+      const panel = session.activeChat().getByTestId("prepare-progress-panel");
+      await expect(panel).toBeVisible({ timeout: 30_000 });
+      await expect(panel).toHaveAttribute("data-status", "failed");
+      await panel.getByRole("button", { name: /show preparation details/i }).click();
+      const panelText = (await panel.textContent()) ?? "";
+      expect(panelText).not.toContain("\u001b");
+      expect(panelText).not.toContain("[36m");
+      expect(panelText).toContain("Installing backend dependencies...");
+      expect(panelText).toContain(FRESH_REMOTE_FAILURE_ERROR);
+      const errorBoxes = panel.locator("pre").filter({ hasText: FRESH_REMOTE_FAILURE_ERROR });
+      await expect(errorBoxes).toHaveCount(1);
+
+      const recoveryCard = session.activeChat().getByTestId("session-recovery-card");
+      await expect(recoveryCard).toBeVisible({ timeout: 30_000 });
+      await expect(recoveryCard).toContainText(
+        "Environment setup failed before the agent started. Retry setup to provision a new sandbox.",
+      );
+      await expect(recoveryCard).not.toContainText("restore the workspace in read-only mode");
+      await expect(recoveryCard.getByTestId("recovery-fresh-button")).toContainText("Retry setup");
+      await expect(recoveryCard.getByTestId("recovery-fresh-button")).not.toHaveAttribute(
+        "title",
+        /Starting fresh uses the same workspace/,
+      );
+      await expect(testPage.getByTestId("session-recovery-history")).toHaveCount(0);
+      await expect(testPage.getByText(/Saved messages haven't been checked/i)).toHaveCount(0);
+      await expect(testPage.getByTestId("remote-continuity-warning")).toHaveCount(0);
+
+      const cloudButton = testPage.getByTestId("executor-settings-button");
+      await expect(cloudButton).toBeVisible();
+      if (fixture.siblingSessionId) {
+        const siblingTab = session.sessionTabBySessionId(fixture.siblingSessionId);
+        await expect(siblingTab).toBeVisible({ timeout: 15_000 });
+        await siblingTab.click();
+        await expect(cloudButton).toBeVisible();
+        await session.sessionTabBySessionId(fixture.sessionId).click();
+        await expect(cloudButton).toBeVisible();
+      }
+      await expect(testPage.getByText(FRESH_REMOTE_FAILURE_PREPARE_OUTPUT)).toBeVisible();
+      await testPage.screenshot({
+        path: testInfo.outputPath("fresh-remote-setup-failure-desktop.png"),
+        fullPage: true,
+      });
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  test("keeps task Files populated when the selected sibling session failed", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      `Shared environment files ${Date.now()}`,
+      seedData.agentProfileId,
+      {
+        description: "/e2e:simple-message",
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+      },
     );
-    await dialog.getByTestId("quick-chat-send").click();
-    expect((await retainedResponse).status()).toBe(500);
-    await expect(
-      dialog.getByTestId("session-recovery-action-message").getByText(failure, { exact: true }),
-    ).toBeVisible();
-    await expect(
-      dialog.getByTestId("session-recovery-action-message").getByTestId("recovery-resume-button"),
-    ).toBeVisible();
-    await testPage.reload();
-    const modifier = process.platform === "darwin" ? "Meta" : "Control";
-    await testPage.keyboard.press(`${modifier}+Shift+q`);
-    await expect
-      .poll(
-        async () =>
-          (await apiClient.listTaskSessions(created.task_id)).sessions.find(
-            (row) => row.id === created.session_id,
-          )?.state,
-        {
-          timeout: 30_000,
-          message: "the persisted setup failure should remain failed after reload",
-        },
-      )
-      .toBe("FAILED");
-    await expect(
-      dialog.getByTestId("session-recovery-action-message").getByText(failure, { exact: true }),
-    ).toBeVisible();
-    await expect(
-      dialog.getByTestId("session-recovery-action-message").getByTestId("recovery-resume-button"),
-    ).toBeVisible({ timeout: 30_000 });
-    const sessions = (await apiClient.listTaskSessions(created.task_id)).sessions;
-    expect(sessions).toHaveLength(1);
-    expect(sessions[0].id).toBe(created.session_id);
-    expect(sessions[0].state).toBe("FAILED");
+    if (!task.session_id) throw new Error("shared environment fixture has no session");
+    try {
+      await waitForSessionDone(apiClient, task.id, task.session_id, "initial mock session");
+      const workspacePath = await waitForWorkspacePath(apiClient, task.id, task.session_id);
+      const env = await apiClient.getTaskEnvironment(task.id);
+      if (!env?.id) throw new Error("shared environment fixture has no environment");
+      const failedSiblingId = await seedFailedSiblingSession({
+        apiClient,
+        backend,
+        seedData,
+        taskId: task.id,
+        environmentId: env.id,
+        workspacePath,
+      });
+
+      await testPage.goto(`/t/${task.id}`);
+      const session = new SessionPage(testPage);
+      await session.waitForLoad();
+      const failedTab = session.sessionTabBySessionId(failedSiblingId);
+      await expect(failedTab).toBeVisible({ timeout: 15_000 });
+      await failedTab.click();
+      await expect(session.files).toBeVisible({ timeout: 15_000 });
+      await expect(session.files.getByTestId("workspace-unavailable")).toHaveCount(0);
+      await expect(session.files.getByTestId("file-tree-node").first()).toBeVisible({
+        timeout: 30_000,
+      });
+
+      await testPage.goto(`/t/${task.id}?sessionId=${failedSiblingId}`);
+      const reopened = new SessionPage(testPage);
+      await reopened.waitForLoad();
+      await expect(reopened.files).toBeVisible({ timeout: 15_000 });
+      await expect(reopened.files.getByTestId("workspace-unavailable")).toHaveCount(0);
+      await expect(reopened.files.getByTestId("file-tree-node").first()).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(testPage.getByTestId("last-agent-error-notice")).toHaveCount(0);
+      await testPage.screenshot({
+        path: testInfo.outputPath("shared-environment-failed-sibling-desktop.png"),
+        fullPage: true,
+      });
+    } finally {
+      await apiClient.deleteTask(task.id).catch(() => undefined);
+    }
   });
 });

@@ -16,6 +16,9 @@ type StoreWorkflow = {
   agent_profile_id?: string;
   hidden?: boolean;
   style?: "kanban" | "office" | "custom";
+  source?: string;
+  source_path?: string;
+  auto_approve_fork_ci?: boolean;
 };
 
 type MockState = { workflows: { items: StoreWorkflow[] } };
@@ -26,6 +29,7 @@ vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (s: MockState) => unknown) => selector(mockState),
 }));
 
+import { mapWorkflowItem } from "@/lib/routing/route-bootstrap";
 import { useWorkflowSettings } from "./use-workflow-settings";
 
 function setStore(items: StoreWorkflow[]) {
@@ -66,6 +70,39 @@ function renderWithStoreItem(initial: Workflow[], store: StoreWorkflow) {
 
 beforeEach(() => {
   setStore([]);
+});
+
+describe("useWorkflowSettings provenance", () => {
+  const synced = { source: "github", source_path: ".kandev/workflows/review.yaml" };
+
+  it("keeps provenance on workflows first seen through the store", () => {
+    const { result } = renderWithStoreItem([], { ...STORE_B1, ...synced });
+    expect(result.current.workflowItems[0]).toMatchObject(synced);
+    expect(result.current.savedWorkflowItems[0]).toMatchObject(synced);
+  });
+
+  it("tracks sync and removal without discarding local field drafts", () => {
+    const manual = { source: "manual", source_path: "" };
+    const initial = { ...wf("wf-b1", "ws-b", NAME_B1), ...manual };
+    const { result, rerender } = renderWithStoreItem([initial], { ...STORE_B1, ...manual });
+    act(() => {
+      result.current.setWorkflowItems((items) =>
+        items.map((item) => ({ ...item, description: UNSAVED_LOCAL_DRAFT })),
+      );
+    });
+    rerender({ storeItems: [{ ...STORE_B1, ...synced }] });
+    expect(result.current.workflowItems[0]).toMatchObject({
+      ...synced,
+      description: UNSAVED_LOCAL_DRAFT,
+    });
+    expect(result.current.savedWorkflowItems[0]).toMatchObject(synced);
+    rerender({ storeItems: [{ ...STORE_B1, ...manual }] });
+    expect(result.current.workflowItems[0]).toMatchObject({
+      ...manual,
+      description: UNSAVED_LOCAL_DRAFT,
+    });
+    expect(result.current.savedWorkflowItems[0]).toMatchObject(manual);
+  });
 });
 
 describe("useWorkflowSettings — store boundary filters", () => {
@@ -263,6 +300,23 @@ describe("useWorkflowSettings — cross-tab field sync", () => {
     expect(result.current.savedWorkflowItems[0].prompt).toBe(NEW_PROMPT);
   });
 
+  it("keeps the saved prompt and description when a route hydrated the store from the workflow list", () => {
+    // The kanban board and session routes hydrate the store before the user
+    // opens settings. A store entry without the prompt read as a cleared server
+    // value, and the next step save persisted that empty prompt.
+    const listed = {
+      ...wf("wf-b1", "ws-b", NAME_B1),
+      description: OLD_DESCRIPTION,
+      prompt: OLD_PROMPT,
+    };
+    const { result } = renderWithStoreItem([listed], mapWorkflowItem(listed));
+
+    expect(result.current.workflowItems[0].prompt).toBe(OLD_PROMPT);
+    expect(result.current.workflowItems[0].description).toBe(OLD_DESCRIPTION);
+    expect(result.current.savedWorkflowItems[0].prompt).toBe(OLD_PROMPT);
+    expect(result.current.isWorkflowDirty(result.current.workflowItems[0])).toBe(false);
+  });
+
   it("does not overwrite a dirty prompt when the store refreshes, but still moves the dirty-flag baseline", () => {
     const initial = [{ ...wf("wf-b1", "ws-b", NAME_B1), prompt: OLD_PROMPT }];
     const store: StoreWorkflow = { ...STORE_B1, prompt: OLD_PROMPT };
@@ -422,6 +476,49 @@ describe("useWorkflowSettings — cross-tab field sync (absent-vs-empty normaliz
     expect(result.current.workflowItems[0].description).toBe(NEW_DESCRIPTION);
     expect(result.current.savedWorkflowItems[0].description).toBe(NEW_DESCRIPTION);
     expect(result.current.isWorkflowDirty(result.current.workflowItems[0])).toBe(true);
+  });
+});
+
+describe("useWorkflowSettings — fork CI policy drafts", () => {
+  it("syncs a saved-value reversal instead of treating it as a local draft", () => {
+    const initial = [
+      {
+        ...wf("wf-b1", "ws-b", NAME_B1),
+        auto_approve_fork_ci: false,
+        auto_approve_fork_ci_touched: true,
+      },
+    ];
+    const store: StoreWorkflow = { ...STORE_B1, auto_approve_fork_ci: false };
+    const { result, rerender } = renderWithStoreItem(initial, store);
+
+    act(() => {
+      result.current.setWorkflowItems((items) =>
+        items.map((item) => ({
+          ...item,
+          auto_approve_fork_ci: true,
+          auto_approve_fork_ci_touched: true,
+        })),
+      );
+    });
+    act(() => {
+      result.current.setWorkflowItems((items) =>
+        items.map((item) => ({
+          ...item,
+          auto_approve_fork_ci: false,
+          auto_approve_fork_ci_touched: true,
+        })),
+      );
+    });
+    expect(result.current.isWorkflowDirty(result.current.workflowItems[0])).toBe(false);
+
+    act(() => {
+      rerender({ storeItems: [{ ...store, auto_approve_fork_ci: true }] });
+    });
+
+    expect(result.current.workflowItems[0].auto_approve_fork_ci).toBe(true);
+    expect(result.current.workflowItems[0].auto_approve_fork_ci_touched).toBe(false);
+    expect(result.current.savedWorkflowItems[0].auto_approve_fork_ci).toBe(true);
+    expect(result.current.isWorkflowDirty(result.current.workflowItems[0])).toBe(false);
   });
 });
 

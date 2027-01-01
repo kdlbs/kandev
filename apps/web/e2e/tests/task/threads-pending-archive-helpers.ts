@@ -1,6 +1,8 @@
+import { writeFileSync } from "node:fs";
 import { expect, type Page, type Route, type TestInfo } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import type { SeedData } from "../../fixtures/test-base";
+import { observeToasts } from "../../helpers/toast-observation";
 import { seedActionThreads, ThreadActionsPage } from "./threads-task-actions-helpers";
 import { holdMutationResponse } from "./removal-transition-helpers";
 import { swipeDeckLeft } from "./mobile-threads-swipe-helpers";
@@ -22,7 +24,7 @@ function watchColumnDeparture(page: Page, taskId: string) {
   }, taskId);
 }
 
-// @covers AC-TASKS-THREADS-ACTIONS-003.4, AC-TASKS-THREADS-ACTIONS-003.7, AC-TASKS-THREADS-ACTIONS-003.8, AC-TASKS-THREADS-ACTIONS-004.6
+// @covers AC-TASKS-THREADS-ACTIONS-003.4, AC-TASKS-THREADS-ACTIONS-003.7, AC-TASKS-THREADS-ACTIONS-003.8, AC-TASKS-THREADS-ACTIONS-004.6, AC-TASKS-REMOVAL-NAVIGATION-004.1, AC-TASKS-REMOVAL-NAVIGATION-004.2
 export async function pendingArchiveRecovery(
   page: Page,
   api: ApiClient,
@@ -39,15 +41,18 @@ export async function pendingArchiveRecovery(
     pending = route;
   };
   await page.route(path, handler);
+  let observation: Awaited<ReturnType<typeof observeToasts>> | null = null;
   try {
     await page.goto(`/threads?workspace=${seed.workspaceId}&taskId=${a.id}`);
     await ui.open(a.id);
+    observation = await observeToasts(page);
     await ui.pick("Archive");
     await expect(page.getByTestId("archive-task-confirm")).toBeVisible();
     await expect(ui.column(a.id)).toHaveCount(1);
     await ui.press(page.getByRole("button", { name: "Cancel", exact: true }));
     await expect(ui.column(a.id)).toHaveCount(1);
     expect(pending).toBeNull();
+    expect(await observation.read()).toEqual({ messages: [], announcements: [] });
 
     await ui.open(a.id);
     await ui.pick("Archive");
@@ -66,6 +71,7 @@ export async function pendingArchiveRecovery(
     await ui.press(editor);
     await editor.fill("Keep reading and drafting while archive finishes");
     await expect(editor).toBeFocused();
+    expect(await observation.read()).toEqual({ messages: [], announcements: [] });
     await page.screenshot({ path: testInfo.outputPath("archive-pending.png") });
 
     await pending!.fulfill({
@@ -74,7 +80,15 @@ export async function pendingArchiveRecovery(
       body: JSON.stringify({ error: "Archive temporarily unavailable" }),
     });
     pending = null;
-    await expect(page.getByText("Failed to archive task", { exact: true })).toBeVisible();
+    await expect(
+      page.getByTestId("toast-message").getByText("Failed to archive task", { exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(async () => (await observation!.read()).messages)
+      .toEqual(["Failed to archive task"]);
+    await expect
+      .poll(async () => (await observation!.read()).announcements)
+      .toContain("Failed to archive task");
     await expect(ui.column(a.id)).toHaveCount(1);
     await expect(ui.column(a.id)).not.toHaveAttribute("data-focused", "true");
     await expect(editor).toHaveText("Keep reading and drafting while archive finishes");
@@ -90,13 +104,20 @@ export async function pendingArchiveRecovery(
       await expect(ui.trigger(a.id)).toBeInViewport();
     }
     await page.screenshot({ path: testInfo.outputPath("archive-rejected.png") });
+    const history = await observation.read();
+    expect(history.messages).toEqual(["Failed to archive task"]);
+    writeFileSync(
+      testInfo.outputPath("archive-toast-history.json"),
+      JSON.stringify(history, null, 2),
+    );
   } finally {
+    if (observation) await observation.dispose().catch(() => undefined);
     if (pending) await (pending as Route).abort();
     await page.unroute(path, handler);
   }
 }
 
-// @covers AC-TASKS-THREADS-ACTIONS-003.3, AC-TASKS-THREADS-ACTIONS-003.7
+// @covers AC-TASKS-THREADS-ACTIONS-003.3, AC-TASKS-THREADS-ACTIONS-003.7, AC-TASKS-REMOVAL-NAVIGATION-004.1, AC-TASKS-REMOVAL-NAVIGATION-004.2
 export async function pendingLastArchive(
   page: Page,
   api: ApiClient,
@@ -113,7 +134,9 @@ export async function pendingLastArchive(
   if (mobile) await expect(page.getByTestId("threads-mobile-topbar")).toBeInViewport();
   const held = await holdMutationResponse(page, `**/api/v1/tasks/${a.id}/archive`, "POST");
   const departure = await watchColumnDeparture(page, a.id);
+  let observation: Awaited<ReturnType<typeof observeToasts>> | null = null;
   try {
+    observation = await observeToasts(page);
     await ui.open(a.id);
     await ui.pick("Archive");
     const empty = page.getByTestId("threads-empty-state");
@@ -122,21 +145,33 @@ export async function pendingLastArchive(
     expect(held.requestCount()).toBe(1);
     await expect(ui.column(a.id)).toHaveCount(0);
     await expect(page.getByTestId("thread-swipe-cue")).toHaveCount(0);
-    await expect(page.getByText("Archived 1 task.", { exact: true })).toHaveCount(0);
+    expect(await observation.read()).toEqual({ messages: [], announcements: [] });
     if (mobile) await expect(page.getByTestId("threads-mobile-topbar")).toBeInViewport();
     await page.screenshot({ path: testInfo.outputPath("last-archive-pending.png") });
+    const settled = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        response.url().includes(`/api/v1/tasks/${a.id}/archive`),
+    );
     held.release();
-    await expect(page.getByText("Archived 1 task.", { exact: true })).toBeVisible();
+    await settled;
     await expect(empty).toBeVisible();
     await expect(empty).toBeFocused();
+    expect(await observation.read()).toEqual({ messages: [], announcements: [] });
     await expect(ui.column(a.id)).toHaveCount(0);
     expect(
       await departure.evaluate(({ departed, reappeared }) => ({ departed, reappeared })),
     ).toEqual({ departed: true, reappeared: false });
+    await page.screenshot({ path: testInfo.outputPath("last-archive-settled.png") });
+    writeFileSync(
+      testInfo.outputPath("last-archive-toast-history.json"),
+      JSON.stringify(await observation.read(), null, 2),
+    );
     await departure.evaluate((state) => state.disconnect());
     await page.reload();
     await expect(empty).toBeVisible();
   } finally {
+    if (observation) await observation.dispose().catch(() => undefined);
     held.release();
     await held.dispose();
     await departure.evaluate((state) => state.disconnect()).catch(() => undefined);

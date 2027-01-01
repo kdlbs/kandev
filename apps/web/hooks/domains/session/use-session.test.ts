@@ -19,7 +19,10 @@ const mocks = vi.hoisted(() => {
     state,
     store: { current: { getState: () => state } },
     fetchTaskSessionConditional: vi.fn(),
-    subscribeSession: vi.fn(() => vi.fn()),
+    subscribeSessionWithReady: vi.fn(() => ({
+      unsubscribe: vi.fn(),
+      ready: new Promise<void>(() => {}),
+    })),
   };
 });
 
@@ -33,7 +36,7 @@ vi.mock("@/lib/api", () => ({
 }));
 
 vi.mock("@/lib/ws/connection", () => ({
-  getWebSocketClient: () => ({ subscribeSession: mocks.subscribeSession }),
+  getWebSocketClient: () => ({ subscribeSessionWithReady: mocks.subscribeSessionWithReady }),
 }));
 
 import { useSession } from "./use-session";
@@ -66,6 +69,11 @@ async function flushPromises(): Promise<void> {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  mocks.subscribeSessionWithReady.mockReset();
+  mocks.subscribeSessionWithReady.mockImplementation(() => ({
+    unsubscribe: vi.fn(),
+    ready: new Promise<void>(() => {}),
+  }));
   // Reconciler ownership is scoped to a store instance. Keep hook consumers
   // joined within a test while isolating any in-flight request from other tests.
   mocks.store.current = { getState: () => mocks.state };
@@ -96,18 +104,21 @@ afterEach(() => {
 describe("useSession polling ownership", () => {
   it("keeps cached session state while detail demand is inactive", () => {
     const unsubscribe = vi.fn();
-    mocks.subscribeSession.mockReturnValue(unsubscribe);
+    mocks.subscribeSessionWithReady.mockReturnValue({
+      unsubscribe,
+      ready: new Promise<void>(() => {}),
+    });
     const { result, rerender } = renderHook(
       ({ detailActive }: { detailActive: boolean }) => useSession(SESSION_ID, { detailActive }),
       { initialProps: { detailActive: false } },
     );
 
     expect(result.current.session?.id).toBe(SESSION_ID);
-    expect(mocks.subscribeSession).not.toHaveBeenCalled();
+    expect(mocks.subscribeSessionWithReady).not.toHaveBeenCalled();
     expect(mocks.fetchTaskSessionConditional).not.toHaveBeenCalled();
 
     rerender({ detailActive: true });
-    expect(mocks.subscribeSession).toHaveBeenCalledTimes(1);
+    expect(mocks.subscribeSessionWithReady).toHaveBeenCalledTimes(1);
     expect(mocks.fetchTaskSessionConditional).toHaveBeenCalledTimes(1);
 
     rerender({ detailActive: false });
@@ -155,6 +166,45 @@ describe("useSession polling ownership", () => {
     await vi.advanceTimersByTimeAsync(750);
 
     expect(mocks.fetchTaskSessionConditional).toHaveBeenCalledTimes(2);
+    hook.unmount();
+  });
+});
+
+describe("useSession subscription readiness", () => {
+  it("reconciles the warning field when it commits before subscription registration", async () => {
+    let resolveReady: (() => void) | undefined;
+    const ready = new Promise<void>((resolve) => {
+      resolveReady = resolve;
+    });
+    mocks.subscribeSessionWithReady.mockReturnValue({ unsubscribe: vi.fn(), ready });
+    const warningAt = "2026-11-30T10:00:05Z";
+    mocks.fetchTaskSessionConditional
+      .mockResolvedValueOnce({
+        status: "ok",
+        data: { session: session(RUNNING_SESSION_STATE, INITIAL_SESSION_TIMESTAMP) },
+        etag: null,
+      })
+      .mockResolvedValueOnce({
+        status: "ok",
+        data: {
+          session: {
+            ...session(RUNNING_SESSION_STATE, INITIAL_SESSION_TIMESTAMP),
+            copilot_managed_plugins_warning_at: warningAt,
+          },
+        },
+        etag: null,
+      });
+    const hook = renderHook(() => useSession(SESSION_ID));
+    await flushPromises();
+
+    resolveReady?.();
+    await flushPromises();
+
+    expect(mocks.fetchTaskSessionConditional).toHaveBeenCalledTimes(2);
+    expect(mocks.state.setTaskSession).toHaveBeenLastCalledWith(
+      expect.objectContaining({ copilot_managed_plugins_warning_at: warningAt }),
+      expect.anything(),
+    );
     hook.unmount();
   });
 });

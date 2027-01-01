@@ -1,0 +1,28 @@
+$ python3 scripts/lint-spec-files.py --all
+All specification files passed.
+exit=0
+$ python3 scripts/list-docs.py validate
+Validated 518 decisions and 2403 specifications.
+exit=0
+$ python3 .github/scripts/lint-harness-files.py TOOLING-GUIDANCE.md scripts/go-build-diagnostics.py scripts/go-build-diagnostics.test.py docs/plans/go-build-diagnostics/plan.md docs/plans/go-build-diagnostics/task-01-measure.md docs/plans/go-build-diagnostics/ci-evidence.json docs/plans/go-build-diagnostics/baseline.md docs/specs/platform/system-design/go-build-diagnostics.md docs/specs/platform/requirements/go-build-diagnostics.md
+All 0 harness file(s) passed.
+exit=0
+$ python3 scripts/verification_format.py TOOLING-GUIDANCE.md scripts/go-build-diagnostics.py scripts/go-build-diagnostics.test.py docs/plans/go-build-diagnostics/plan.md docs/plans/go-build-diagnostics/task-01-measure.md docs/plans/go-build-diagnostics/ci-evidence.json docs/plans/go-build-diagnostics/baseline.md docs/specs/platform/system-design/go-build-diagnostics.md docs/specs/platform/requirements/go-build-diagnostics.md
+Checked 0 hook-selected files
+exit=0
+$ git diff --check
+exit=0
+$ git diff --check origin/main...HEAD
+exit=0
+$ node /tmp/opencode/docs-coverage-r4.js
+{"ok":true,"status":"covered","errors":[],"workOrders":["docs/plans/go-build-diagnostics/task-01-measure.md"]}
+exit=0
+$ python3 scripts/plan.py validate docs/plans/go-build-diagnostics
+Validated 1 work orders
+exit=0
+$ python3 scripts/plan.py context docs/plans/go-build-diagnostics --json
+{"phase": "implement", "errors": [], "next": "01-measure", "eligible": ["01-measure"], "advisory": true, "verification_pending": [], "ready": {"implementation": false, "review": false, "delivery": false}, "orders": [{"id": "01-measure", "state": "resumable", "path": "docs/plans/go-build-diagnostics/task-01-measure.md", "gaps": ["implement: go-baseline: unsuccessful"], "start": [], "finish": []}], "focus": {"digest": "d51f5043cd807f1e4284dd473446c6a0efcb76b7818cfa9501a2eea12b02703c", "scenarios": [{"id": "isolation", "cadence": "early", "risk": "high", "gate": "implement", "owner": "01-measure", "evidence": "current"}, {"id": "attribution", "cadence": "focused", "risk": "standard", "gate": "implement", "owner": "01-measure", "evidence": "current"}, {"id": "go-baseline", "cadence": "focused", "risk": "standard", "gate": "implement", "owner": "01-measure", "evidence": "refresh"}]}}
+exit=0
+$ python3 scripts/plan.py handoff docs/plans/go-build-diagnostics --phase implement --base origin/main --check-format --summary
+{"action": "invalid", "errors": ["implementation gate blocked: ['01-measure']"]}
+exit=1

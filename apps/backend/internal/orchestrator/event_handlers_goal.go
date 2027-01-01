@@ -39,7 +39,7 @@ func mergeACPGoalMetaWithClearWatermark(
 		}
 		return merged, watermark
 	}
-	if watermark != nil && !goalIsAtLeastAsFresh(parsed, watermark) {
+	if watermark != nil && goalIsAtLeastAsFresh(watermark, parsed) {
 		merged[goalKey] = nil
 		return merged, watermark
 	}

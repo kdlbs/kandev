@@ -4,6 +4,7 @@
 import hashlib
 import json
 import re
+import shutil
 import textwrap
 import os
 from pathlib import Path
@@ -44,6 +45,55 @@ def job_block(workflow: str, job: str, next_job: str) -> str:
 
 
 class E2EWorkflowContractTest(unittest.TestCase):
+    def test_execution_jobs_cache_the_resolved_pnpm_store_before_frozen_install(self) -> None:
+        workflow = E2E_WORKFLOW.read_text()
+        jobs = (
+            ("e2e", "playwright_image"),
+            ("e2e-containers", "e2e-kubernetes-compatibility"),
+            ("e2e-kubernetes-compatibility", "desktop-e2e"),
+            ("desktop-e2e", "e2e-report"),
+        )
+        for job_name, next_job in jobs:
+            with self.subTest(job=job_name):
+                block = job_block(workflow, job_name, next_job)
+                resolver_match = re.search(
+                    r"(?ms)^      - name: Resolve pnpm store path\n(.*?)(?=^      - name:)",
+                    block,
+                )
+                cache_match = re.search(
+                    r"(?ms)^      - name: Cache pnpm store\n(.*?)(?=^      - name:)",
+                    block,
+                )
+                install_match = re.search(
+                    r"(?ms)^      - name: Install dependencies\n(.*?)(?=^      - name:|\Z)",
+                    block,
+                )
+                self.assertIsNotNone(resolver_match, "missing in-environment store resolution")
+                self.assertIsNotNone(cache_match, "missing pnpm store cache")
+                self.assertIsNotNone(install_match, "missing frozen dependency installation")
+                resolver = resolver_match.group(1)
+                cache = cache_match.group(1)
+                install = install_match.group(1)
+
+                self.assertIn("working-directory: apps", resolver)
+                self.assertIn("continue-on-error: true", resolver)
+                self.assertIn('STORE_PATH="$(pnpm store path --silent)"', resolver)
+                self.assertIn('PNPM_VERSION="$(pnpm --version)"', resolver)
+                self.assertIn('path: ${{ steps.pnpm_store.outputs.path }}', cache)
+                self.assertIn(
+                    "key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm_store.outputs.version }}-${{ hashFiles('apps/pnpm-lock.yaml') }}",
+                    cache,
+                )
+                self.assertIn(
+                    "restore-keys: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm_store.outputs.version }}-",
+                    cache,
+                )
+                self.assertIn("continue-on-error: true", cache)
+                self.assertIn("run: pnpm install --frozen-lockfile", install)
+                self.assertNotIn("if:", install)
+                self.assertLess(block.index("Resolve pnpm store path"), block.index("Cache pnpm store"))
+                self.assertLess(block.index("Cache pnpm store"), block.index("Install dependencies"))
+
     def test_required_report_reconciles_the_build_catalog(self) -> None:
         workflow = E2E_WORKFLOW.read_text()
         report = workflow.partition("  e2e-report:\n")[2]
@@ -57,6 +107,16 @@ class E2EWorkflowContractTest(unittest.TestCase):
         self.assertIn("catalog_attempt: ${{ steps.e2e_catalog.outputs.attempt }}", build)
         self.assertIn('"$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"', build)
 
+    def test_pnpm_self_installers_use_job_local_destinations(self) -> None:
+        workflow = E2E_WORKFLOW.read_text()
+        setups = re.findall(
+            r"(?ms)^      - name: Set up pnpm\n(.*?)(?=^      - name:|\Z)", workflow
+        )
+        self.assertEqual(len(setups), workflow.count("uses: pnpm/action-setup@"))
+        self.assertTrue(setups)
+        for setup in setups:
+            self.assertIn("dest: ${{ runner.temp }}/kandev-e2e-pnpm", setup)
+
     def test_browser_free_jobs_bootstrap_host_tools_and_share_one_store_writer(self) -> None:
         workflow = E2E_WORKFLOW.read_text()
         build = job_block(workflow, "build", "e2e")
@@ -64,7 +124,6 @@ class E2EWorkflowContractTest(unittest.TestCase):
         for job in (build, report):
             self.assertNotIn("COREPACK_HOME: ${{ runner.", job.partition("    steps:\n")[0])
             self.assertNotRegex(job, r"(?m)^    container:")
-            self.assertIn("runs-on: ubuntu-latest", job)
             self.assertIn("uses: pnpm/action-setup@", job)
             self.assertIn("version: 9.15.9", job)
             self.assertIn("uses: actions/setup-node@", job)
@@ -93,21 +152,32 @@ class E2EWorkflowContractTest(unittest.TestCase):
         families = workflow.split("families: >-\n", 1)[1].split("burst:", 1)[0]
         family = next(f for f in json.loads(families) if f["name"] == "e2e")
         self.assertEqual(family["instances"], [{"shard": n} for n in range(1, count + 1)])
-        self.assertIn("name: E2E Shard ${{ matrix.shard }}/28", workflow)
+        self.assertIn("name: E2E Shard ${{ matrix.shard }}/${{ needs.build.outputs.count }}", workflow)
 
-    def test_independent_helper_cache_snapshots_refresh_after_source_changes(self) -> None:
+    def test_independent_helper_uses_shared_daily_cache_identity(self) -> None:
         workflow = E2E_WORKFLOW.read_text()
-        dependency = "${{ runner.os }}-${{ hashFiles('apps/backend/go.mod', 'apps/backend/go.sum') }}"
         block = job_block(workflow, "helper_compile", "build")
-        prefix = f"go-e2e-helpers-{dependency}"
-        self.assertIn(f"key: {prefix}-${{{{ github.sha }}}}", block)
-        self.assertIn(f"restore-keys: |\n            {prefix}-\n", block)
+        self.assertIn("uses: ./.github/actions/cache-go", block)
+        self.assertIn("family: e2e-helpers", block)
+        self.assertIn(
+            "save-mode: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'build' || 'none' }}",
+            block,
+        )
+        self.assertNotIn("uses: actions/cache@", block)
+        self.assertIn(
+            "make -C apps/backend build-agentctl-linux-arm64 build-agentctl-darwin-arm64 build-agentctl-darwin-amd64 build-agentctl-windows-amd64 build-acpdbg build-codexdbg build-winjob",
+            block,
+        )
 
     def test_build_reuses_optional_daily_cache_without_conditioning_verification(self) -> None:
         workflow = E2E_WORKFLOW.read_text()
         build = job_block(workflow, "build", "e2e")
         self.assertIn("uses: ./.github/actions/cache-go", build)
-        self.assertIn("family: e2e-build", build)
+        self.assertIn(
+            "family: e2e-build\n          save-mode: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'all' || 'none' }}",
+            build,
+        )
+        self.assertIn("timeout-minutes: 35", build)
         self.assertNotIn("key: go-e2e-build-", build)
         self.assertNotIn("steps.cache", build)
         self.assertIn(".github/actions/cache-go/**", workflow)
@@ -115,11 +185,16 @@ class E2EWorkflowContractTest(unittest.TestCase):
         self.assertIn("make -C apps/backend build-kandev", build)
         self.assertIn("make build-web-e2e", build)
         action = (REPO_ROOT / ".github/actions/cache-go/action.yml").read_text()
-        self.assertEqual(action.count("continue-on-error: true"), 4)
-        self.assertIn("key: ${{ steps.identity.outputs.buildKey }}", action)
-        self.assertIn("restore-keys: ${{ steps.identity.outputs.buildPrefix }}", action)
+        self.assertIn("save-mode:", action)
+        self.assertIn("actions/cache/restore@", action)
+        self.assertIn("actions/cache@", action)
+        self.assertIn("steps.identity.outputs.buildKey", action)
+        self.assertIn("steps.identity.outputs.buildPrefix", action)
         lint = LINT_WORKFLOW.read_text()
-        self.assertIn("node --test .github/scripts/go-cache-identity.test.mjs", lint)
+        self.assertIn(
+            "node --test .github/scripts/go-cache-identity.test.mjs .github/scripts/cache-go-action.test.mjs",
+            lint,
+        )
 
     def test_parallel_build_joins_both_children_and_preserves_each_failure(self) -> None:
         source = E2E_WORKFLOW.read_text().split("      - name: Build backend and web\n", 1)[1]
@@ -134,6 +209,12 @@ set -eu
 if [[ "$1" == -C ]]; then shift 2; fi
 target=$1
 if [[ "$target" == build-kandev || "$target" == build-web-e2e ]]; then
+  if [[ "$target" == build-kandev ]]; then
+    [[ "$GOMAXPROCS" == 2 ]] || exit 93
+    [[ "$VERSION" == "0.0.0-e2e.$GITHUB_SHA" ]] || exit 96
+  else
+    [[ "$RAYON_NUM_THREADS" == 2 ]] || exit 94
+  fi
   touch "$target.started"
   other=build-kandev
   if [[ "$target" == build-kandev ]]; then other=build-web-e2e; fi
@@ -145,6 +226,7 @@ if [[ "$target" == build-kandev || "$target" == build-web-e2e ]]; then
   touch "$target.joined"
   [[ "$FAIL_TARGET" != "$target" ]] || exit 7
 else
+  [[ "$GOMAXPROCS" == 2 && "$GOMEMLIMIT" == 6GiB ]] || exit 95
   [[ -f build-kandev.joined && -f build-web-e2e.joined ]] || exit 92
   touch fixture.built
 fi
@@ -158,6 +240,11 @@ fi
                 self.assertTrue((root / "build-kandev.joined").exists())
                 self.assertTrue((root / "build-web-e2e.joined").exists())
                 self.assertEqual((root / "fixture.built").exists(), not failing)
+                for stage, target in (("backend", "build-kandev"), ("web", "build-web-e2e")):
+                    status = 7 if failing == target else 0
+                    self.assertIn(f"stage={stage} status={status} elapsed=", result.stdout)
+                if not failing:
+                    self.assertIn("stage=fixtures status=0", result.stdout)
 
     def test_browser_build_and_parallel_compile_preserve_the_original_binary_union(self) -> None:
         workflow = E2E_WORKFLOW.read_text()
@@ -170,18 +257,25 @@ fi
         self.assertNotIn("helper_compile", job_block(workflow, "e2e", "playwright_image"))
         host = ["build-kandev", "build-agentctl", "build-agentctl-linux", "build-mock-agent"]
         other = ["build-agentctl-linux-arm64", "build-agentctl-darwin-arm64",
-                 "build-agentctl-darwin-amd64", "build-acpdbg", "build-codexdbg", "build-winjob"]
+                 "build-agentctl-darwin-amd64", "build-agentctl-windows-amd64",
+                 "build-acpdbg", "build-codexdbg", "build-winjob"]
         self.assertIn("make -C apps/backend " + " ".join(host) + " &", build)
         self.assertIn("make -C apps/backend " + " ".join(other), helpers)
         self.assertIn("run: make -C apps/backend build-mock-agent-linux", build)
         self.assertNotIn("make build-backend", build)
-        self.assertIn("make build-e2e-delivery-fixture", build)
+        self.assertIn("make build-e2e-delivery-fixture build-e2e-send-now-fixture", build)
         def outputs(targets):
             result = subprocess.run(["make", "-n", "-C", str(REPO_ROOT / "apps/backend"), *targets],
                                     capture_output=True, text=True, check=True)
             return set(re.findall(r"-o (bin/[^ ]+)", result.stdout))
-        self.assertEqual(outputs(host + other + ["build-mock-agent-linux", "build-e2e-delivery-fixture"]),
-                         outputs(["build", "build-mock-agent-linux", "build-e2e-delivery-fixture"]))
+        fixture = subprocess.check_output(
+            ["make", "-n", "-C", str(REPO_ROOT / "apps/backend"), "build-e2e-send-now-fixture"],
+            text=True,
+        )
+        self.assertIn("e2e_send_now_not_delivered_fixture_test.go", fixture)
+        self.assertNotIn(".TestGoFiles", fixture)
+        self.assertEqual(outputs(host + other + ["build-mock-agent-linux", "build-e2e-delivery-fixture", "build-e2e-send-now-fixture"]),
+                         outputs(["build", "build-mock-agent-linux", "build-e2e-delivery-fixture", "build-e2e-send-now-fixture"]))
         report = workflow.split("  e2e-report:\n", 1)[1]
         self.assertIn("needs: [changes, helper_compile, build,", report)
         self.assertIn("HELPER_COMPILE_RESULT: ${{ needs.helper_compile.result }}", report)
@@ -223,7 +317,7 @@ if (( count <= FAKE_DOCKER_FAILURES )); then
 fi
 if (( count <= FAKE_DOCKER_FAILURES + FAKE_DOCKER_STALLS )); then
   echo "stalled registry lookup" >&2
-  /bin/sleep 1
+  "$FAKE_DOCKER_SLEEP" 1
   exit 1
 fi
 if (( count <= FAKE_DOCKER_FAILURES + FAKE_DOCKER_STALLS + FAKE_DOCKER_INVALID_RESPONSES )); then
@@ -245,6 +339,7 @@ cat "${FAKE_DOCKER_MANIFEST}"
                 {
                     "PATH": f"{bin_dir}:{env['PATH']}",
                     "FAKE_DOCKER_COUNT": str(count_file),
+                    "FAKE_DOCKER_SLEEP": shutil.which("sleep"),
                     "FAKE_DOCKER_FAILURES": str(failures_before_success),
                     "FAKE_DOCKER_STALLS": str(stalls_before_success),
                     "FAKE_DOCKER_INVALID_MANIFEST": str(invalid_manifest_file),
@@ -324,7 +419,8 @@ cat "${FAKE_DOCKER_MANIFEST}"
         self.assertIn("image: ghcr.io/kdlbs/kandev-ci:desktop-latest", desktop_job)
         self.assertIn("options: --ipc=host", desktop_job)
         self.assertIn("git config --global --add safe.directory", desktop_job)
-        self.assertIn("path: ~/.local/share/pnpm/store", desktop_job)
+        self.assertIn("path: ${{ steps.pnpm_store.outputs.path }}", desktop_job)
+        self.assertIn("pnpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm_store.outputs.version }}", desktop_job)
         self.assertIn("actions/setup-go@", desktop_job)
         self.assertIn("go-version-file: apps/backend/go.mod", desktop_job)
         self.assertIn("pnpm install --frozen-lockfile", desktop_job)
@@ -351,11 +447,11 @@ cat "${FAKE_DOCKER_MANIFEST}"
         workflow = E2E_WORKFLOW.read_text(encoding="utf-8")
         normal_job = job_block(workflow, "e2e", "playwright_image")
 
-        self.assertIn(
-            "# 45 min covers the serial count-fallback tail and setup overhead",
-            normal_job,
+        self.assertIn("hosted-runner variance", normal_job)
+        timeout_line = next(
+            line.strip() for line in normal_job.splitlines() if "timeout-minutes:" in line
         )
-        self.assertIn("timeout-minutes: 45", normal_job)
+        self.assertGreaterEqual(int(timeout_line.split(":", maxsplit=1)[1]), 60)
         self.assertNotIn("timeout-minutes: 25", normal_job)
 
     def test_normal_resource_observation_preserves_native_execution_and_artifacts(self) -> None:
@@ -415,18 +511,16 @@ cat "${FAKE_DOCKER_MANIFEST}"
         workflow = E2E_WORKFLOW.read_text(encoding="utf-8")
 
         changes = job_block(workflow, "changes", "helper_compile")
-        self.assertIn("runs-on: ubuntu-latest", changes)
         self.assertNotIn("    needs:", changes)
         self.assertNotIn("  e2e-gate:\n", workflow)
         e2e_job = job_block(workflow, "e2e", "playwright_image")
         self.assertIn("runs-on: ${{ matrix.runner }}", e2e_job)
         self.assertIn(
-            "matrix: ${{ fromJSON(needs.changes.outputs.plan).e2e_matrix }}",
+            "matrix: ${{ fromJSON(needs.build.outputs.allocation).e2e_matrix }}",
             e2e_job,
         )
 
         protected_jobs = {
-            "build": "e2e",
             "e2e-report": "e2e-gate",
             "playwright_image": "e2e-containers",
             "e2e-containers": "e2e-kubernetes-compatibility",
@@ -484,6 +578,18 @@ cat "${FAKE_DOCKER_MANIFEST}"
             workflow.count("uses: ./.github/actions/download-artifact-retry"),
             12,
         )
+
+        # Retry cleanup deletes its destination, so it must never own apps/web.
+        for job, next_job in (
+            ("e2e", "playwright_image"),
+            ("e2e-containers", "e2e-kubernetes-compatibility"),
+            ("e2e-kubernetes-compatibility", "desktop-e2e"),
+        ):
+            with self.subTest(job=job):
+                block = job_block(workflow, job, next_job)
+                download = block.partition("      - name: Download web build\n")[2].partition("      - name:")[0]
+                self.assertIn("          path: e2e-web-build/\n", download)
+                self.assertIn("tar -xf e2e-web-build/web-dist.tar -C apps/web", block)
 
         action = DOWNLOAD_ARTIFACT_RETRY_ACTION.read_text(encoding="utf-8")
         self.assertEqual(action.count("uses: actions/download-artifact@"), 3)
@@ -669,6 +775,174 @@ cat "${FAKE_DOCKER_MANIFEST}"
                 self.assertEqual(attempts, 5)
                 self.assertEqual(result.stdout, "")
                 self.assertIn("Could not resolve an immutable digest", result.stderr)
+
+    # @covers AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.3
+    # @covers AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.4
+    def test_coverage_gates(self) -> None:
+        import yaml
+
+        workflow_text = E2E_WORKFLOW.read_text(encoding="utf-8")
+        workflow = yaml.safe_load(workflow_text)
+        for event in ("push", "pull_request", "merge_group", "workflow_dispatch"):
+            self.assertIn(event, workflow[True])
+
+        opt_in = "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '1' || '' }}"
+        build = job_block(workflow_text, "build", "e2e")
+        self.assertIn(f"KANDEV_E2E_SOURCE_MAPS: {opt_in}", build)
+        self.assertIn("source_map_valid: ${{ steps.source_map.outputs.valid }}", build)
+        self.assertIn("source_map_digest: ${{ steps.source_map.outputs.digest }}", build)
+        self.assertIn("source_map_bytes: ${{ steps.source_map.outputs.bytes }}", build)
+        self.assertIn("build_attempt: ${{ steps.e2e_catalog.outputs.attempt }}", build)
+        self.assertIn(
+            'verify-source-map-lookup.mjs" --mode build',
+            build,
+        )
+        build_verify = build[build.index("name: Verify E2E source map lookup"):build.index("name: Package web build")]
+        self.assertNotIn("node <<'NODE'", build_verify)
+        self.assertLess(build.index("name: Verify E2E source map lookup"), build.index("name: Package web build"))
+        self.assertIn('tar -cf apps/web/web-dist.tar -C apps/web dist source-map-lookup.json', build)
+        self.assertIn('rm -f apps/web/source-map-lookup.json', build)
+
+        flag = "E2E_SOURCE_COVERAGE"
+        with self.subTest(scope="workflow"):
+            self.assertEqual(workflow["env"].get(flag), "0")
+        for job_name in ("e2e", "e2e-containers", "e2e-report"):
+            job = workflow["jobs"][job_name]
+            with self.subTest(job=job_name):
+                self.assertNotIn(flag, job.get("env", {}))
+                for step in job["steps"]:
+                    self.assertNotIn(flag, step.get("env", {}))
+
+        normal = job_block(workflow_text, "e2e", "playwright_image")
+        containers = job_block(workflow_text, "e2e-containers", "e2e-kubernetes-compatibility")
+        for name, block in (("e2e", normal), ("e2e-containers", containers)):
+            with self.subTest(job=name):
+                self.assertIn("KANDEV_E2E_SHARD_PRODUCER_ATTEMPT: ${{ github.run_attempt }}", block)
+                self.assertIn("KANDEV_E2E_SOURCE_LOOKUP_DIGEST: ${{ needs.build.outputs.source_map_digest }}", block)
+                self.assertIn("KANDEV_E2E_SOURCE_LOOKUP_BYTES: ${{ needs.build.outputs.source_map_bytes }}", block)
+                self.assertIn("KANDEV_E2E_SOURCE_REVISION: ${{ github.sha }}", block)
+                extract = block.index("name: Extract web build")
+                verify = block.index("name: Verify extracted E2E source map lookup")
+                run_tests = block.index("name: Run planned")
+                self.assertLess(extract, verify)
+                self.assertLess(verify, run_tests)
+                verify_step = block[verify:run_tests].partition("\n      - name:")[0]
+                self.assertIn('verify-source-map-lookup.mjs" --mode shard', verify_step)
+                self.assertNotIn("node <<'NODE'", verify_step)
+                self.assertNotIn("exit 1", verify_step)
+
+        report = workflow_text.partition("  e2e-report:\n")[2]
+        self.assertIn("KANDEV_E2E_BUILD_ATTEMPT: ${{ needs.build.outputs.build_attempt }}", report)
+        self.assertIn("id: required_evidence", report)
+        self.assertIn("id: compare", report)
+        self.assertIn("name: Record report start time", report)
+        coverage = report.partition("      - name: Publish source coverage candidate\n")[2].partition("      - name:")[0]
+        self.assertIn("continue-on-error: true", coverage)
+        self.assertIn("id: source_coverage", coverage)
+        self.assertIn("timeout-minutes: 2", coverage)
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", coverage)
+        self.assertIn("rm -f e2e/source-index.json", coverage)
+        self.assertIn("--input e2e/blob-reports", coverage)
+        self.assertIn('--catalog "$GITHUB_WORKSPACE/e2e-manifests/native-catalog.json"', coverage)
+        self.assertIn("--output e2e/source-index.json", coverage)
+        self.assertIn("REQUIRED_EVIDENCE_OUTCOME: ${{ steps.required_evidence.outcome }}", coverage)
+        self.assertIn("COMPARE_OUTCOME: ${{ steps.compare.outcome }}", coverage)
+        self.assertIn("E2E_CONTAINERS_RESULT: ${{ needs['e2e-containers'].result }}", coverage)
+        upload = report.partition("      - name: Upload source coverage candidate\n")[2].partition("      - name:")[0]
+        for name, block in (("generate", coverage), ("upload", upload)):
+            with self.subTest(candidate=name):
+                self.assertIn("if: always() && env.E2E_SOURCE_COVERAGE == '1' && ", block)
+        self.assertIn("continue-on-error: true", upload)
+        self.assertIn("steps.source_coverage.outcome == 'success'", upload)
+        self.assertIn("hashFiles('apps/web/e2e/source-index.json') != ''", upload)
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", upload)
+        self.assertIn("name: e2e-source-coverage-index-${{ github.run_id }}-${{ github.run_attempt }}", upload)
+        self.assertIn("retention-days: 7", upload)
+        self.assertIn("if-no-files-found: ignore", upload)
+        self.assertIn("path: apps/web/e2e/source-index.json", upload)
+        self.assertLess(
+            report.index("name: Verify required jobs and evidence"),
+            report.index("name: Publish source coverage candidate"),
+        )
+        self.assertLess(
+            report.index("name: Compare proposed selection with full results"),
+            report.index("name: Publish source coverage candidate"),
+        )
+
+        permissions = workflow.get("permissions", {})
+        self.assertEqual(permissions, {"contents": "read", "actions": "read", "packages": "read"})
+
+        source_index = (REPO_ROOT / "apps/web/e2e/scripts/source-index.ts").read_text(encoding="utf-8")
+        for token in (
+            'env.GITHUB_REPOSITORY !== "kdlbs/kandev"',
+            'env.GITHUB_WORKFLOW !== "E2E Tests"',
+            'env.GITHUB_EVENT_NAME !== "push"',
+            'env.GITHUB_REF !== "refs/heads/main"',
+            'env.KANDEV_E2E_SELECTION !== ""',
+            'requiredResults.some((key) => env[key] !== "success")',
+            "options.buildAttempt !== options.reportAttempt",
+            "options.catalogAttempt !== options.reportAttempt",
+            'state: partial ? "partial" : "complete"',
+            "not published",
+            "REPORT_BUDGET_SECONDS = 480",
+            "nowMs / 1000 - startedSeconds",
+            "report-budget-exceeded",
+            "source-lineage-mismatch",
+            "partition-lineage-mismatch",
+        ):
+            self.assertIn(token, source_index)
+        verifier = (REPO_ROOT / ".github/scripts/verify-source-map-lookup.mjs").read_text(encoding="utf-8")
+        for token in (
+            "export function verifySourceMapLookup",
+            "EXPECTED_BUILD_JOB",
+            "lookup.producer?.runAttempt",
+            "Source coverage disabled for this shard",
+            "E2E_SOURCE_COVERAGE=",
+        ):
+            self.assertIn(token, verifier)
+
+        # Mandatory gate fixtures: only a successful, fully accounted run passes;
+        # failures, cancellations and observer faults cannot flip the gate.
+        report_block = workflow_text.partition("  e2e-report:\n")[2]
+        verify_step = report_block.partition("      - name: Verify required jobs and evidence\n")[2].partition("\n      - name: ")[0]
+        script = textwrap.dedent(verify_step.split("        run: |\n", 1)[1])
+        env = {key: "success" for key in re.findall(r"^          (\w+_RESULT):", verify_step, re.M)}
+        self.assertIn("REPORT_RESULT", env)
+        self.assertIn("BUILD_RESULT", env)
+        self.assertNotIn("source-index", script)
+        self.assertNotIn("E2E_SOURCE_COVERAGE", script)
+        for mode in ("full-main", "draft", "ready", "merge-group", "dispatch", "selected"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                working = dict(env)
+                working.update(RUN_REQUIRED="true", RUNNER_PLAN="{}", SKIP_REASON="irrelevant-paths")
+                working["GITHUB_STEP_SUMMARY"] = str(Path(directory) / "summary")
+                if mode == "selected":
+                    working["KANDEV_E2E_SELECTION"] = "storage"
+                    working["E2E_KUBERNETES_COMPATIBILITY_RESULT"] = "skipped"
+                for filename in ("apps/web/e2e/retry-summary.json", "apps/web/e2e/timing-profile.json", "apps/web/e2e/merged-report.json"):
+                    target = Path(directory) / filename
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text("{}")
+                self.assertEqual(
+                    subprocess.run(["bash", "-c", script], env={**os.environ, **working}, cwd=directory, capture_output=True, text=True).returncode,
+                    0,
+                    mode,
+                )
+                for key in [item for item in working if item.endswith("_RESULT")]:
+                    if mode == "selected" and key == "E2E_KUBERNETES_COMPATIBILITY_RESULT":
+                        continue
+                    for outcome in ("failure", "cancelled", "skipped", ""):
+                        self.assertNotEqual(
+                            subprocess.run(["bash", "-c", script], env={**os.environ, **working, key: outcome}, cwd=directory, capture_output=True, text=True).returncode,
+                            0,
+                            (mode, key, outcome),
+                        )
+                observer = {**working, "PUBLISH_COVERAGE_OUTCOME": "failure"}
+                self.assertEqual(
+                    subprocess.run(["bash", "-c", script], env={**os.environ, **observer}, cwd=directory, capture_output=True, text=True).returncode,
+                    0,
+                    mode,
+                )
 
     def test_image_digest_resolver_fails_closed_after_bounded_retries(self) -> None:
         self.assertTrue(IMAGE_DIGEST_RESOLVER.exists())

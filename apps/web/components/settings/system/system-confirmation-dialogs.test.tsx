@@ -23,11 +23,15 @@ const restoreDialogTestState = vi.hoisted(() => ({
 }));
 const systemApiMocks = vi.hoisted(() => ({
   resetDatabase: vi.fn(),
+  restoreBackup: vi.fn(),
+  fetchRestoreRecovery: vi.fn(),
   fetchBackups: vi.fn(),
 }));
 
 vi.mock("@/lib/api/domains/system-api", () => ({
   resetDatabase: systemApiMocks.resetDatabase,
+  restoreBackup: systemApiMocks.restoreBackup,
+  fetchRestoreRecovery: systemApiMocks.fetchRestoreRecovery,
   fetchBackups: systemApiMocks.fetchBackups,
 }));
 
@@ -51,6 +55,7 @@ const AUTH = {
     status: "active" as const,
   },
 };
+const RESTORE_RESTART_TEST_ID = "system-restore-restart";
 const FACTORY_RESET_INPUT_TEST_ID = "system-factory-reset-input";
 const FACTORY_RESET_CONFIRM_TEST_ID = "system-factory-reset-confirm";
 const FACTORY_RESET_PENDING_TEST_ID = "system-factory-reset-pending";
@@ -177,14 +182,43 @@ describe("system type-to-confirm dialogs", () => {
     expect(confirm.disabled).toBe(false);
   });
 
+  it("uses the restore proof to confirm success without a WebSocket notification", async () => {
+    systemApiMocks.restoreBackup.mockResolvedValue({
+      job_id: "restore-job",
+      recovery_proof: "restore-proof",
+    });
+    let reconnect!: (value: object) => void;
+    systemApiMocks.fetchRestoreRecovery
+      .mockRejectedValueOnce(new Error("503"))
+      .mockImplementationOnce(() => new Promise<object>((resolve) => (reconnect = resolve)));
+    render(<RestoreDialog open onOpenChange={vi.fn()} name="snapshot-1.db" />);
+    fireEvent.change(screen.getByTestId("system-restore-input"), {
+      target: { value: "RESTORE" },
+    });
+    fireEvent.click(screen.getByTestId("system-restore-confirm"));
+    await waitFor(() => expect(systemApiMocks.fetchRestoreRecovery).toHaveBeenCalledTimes(2), {
+      timeout: 2_000,
+    });
+    expect(screen.getByTestId("system-restore-pending")).toBeTruthy();
+    expect(screen.queryByTestId(RESTORE_RESTART_TEST_ID)).toBeNull();
+    await act(async () =>
+      reconnect({
+        job: { state: "succeeded", result: { restart_required: true } },
+        boot_id: "old-boot",
+        restart_supported: true,
+      }),
+    );
+    expect(screen.getByTestId(RESTORE_RESTART_TEST_ID)).toBeTruthy();
+  });
+
   it("requires a restart after a successful restore", () => {
     restoreDialogTestState.job = { state: "succeeded" };
     render(<RestoreDialog open onOpenChange={vi.fn()} name="snapshot-1.db" />);
 
-    expect(screen.getByTestId("system-restore-restart")).toBeTruthy();
+    expect(screen.getByTestId(RESTORE_RESTART_TEST_ID)).toBeTruthy();
     expect(screen.queryByTestId("system-restore-close")).toBeNull();
 
-    fireEvent.click(screen.getByTestId("system-restore-restart"));
+    fireEvent.click(screen.getByTestId(RESTORE_RESTART_TEST_ID));
     expect(restoreDialogTestState.restart.start).toHaveBeenCalledOnce();
   });
 });

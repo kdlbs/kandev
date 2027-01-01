@@ -1,0 +1,20 @@
+Task 01 sidebar-isolation evidence (2026-12-19)
+
+Desktop Chromium command:
+  pnpm --filter @kandev/web e2e:run --host --shards 1 --project chromium \
+    tests/settings/sidebar-customization.spec.ts \
+    tests/settings/sidebar-direct-customization.spec.ts
+Result: 10 passed (0 failed, 0 skipped, 0 retried).
+
+Mobile mobile-chrome command:
+  pnpm --filter @kandev/web e2e:run --host --shards 1 --project mobile-chrome \
+    tests/settings/mobile-sidebar-customization.spec.ts \
+    tests/settings/mobile-sidebar-direct-customization.spec.ts
+Result: 10 passed (0 failed, 0 skipped, 0 retried).
+
+Coverage: saved customizations (hidden destinations, shortcut groups, split/zero
+height, phone drawer layout) open a usable default navigation and New Task on
+the next case in the same worker; custom workspace revision advances once per
+combined save. No skip/retry/conflict. Logs:
+/tmp/opencode/verify/task-01/e2e-after-desktop.log,
+/tmp/opencode/verify/task-01/e2e-after-mobile.log (private).

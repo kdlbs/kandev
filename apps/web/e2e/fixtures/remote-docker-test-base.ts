@@ -1,9 +1,10 @@
-import type { Page } from "@playwright/test";
+import { devices, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { backendFixture, type BackendContext } from "./backend";
+import { SOURCE_COVERAGE_TIMEOUT_MS, withObservedPage } from "./source-coverage";
 import {
   buildE2EImage,
   E2E_IMAGE_TAG,
@@ -15,6 +16,7 @@ import { ApiClient } from "../helpers/api-client";
 import { makeGitEnv } from "../helpers/git-helper";
 import { startHTTPGitFixture } from "../helpers/http-git-server";
 import { startRemoteDockerHost } from "../helpers/remote-docker";
+import { setupPage } from "./test-base";
 import { stopSSHServer, type SSHServerHandle } from "../helpers/ssh";
 import type { WorkflowStep } from "../../lib/types/http";
 
@@ -41,9 +43,42 @@ export type RemoteDockerSeedData = {
  * both are required.
  */
 export const remoteDockerTest = backendFixture.extend<
-  { testPage: Page; remoteDockerCleanup: void },
+  {
+    rawRemoteDockerTestPage: Page;
+    coveredRemoteDockerTestPage: void;
+    testPage: Page;
+    remoteDockerCleanup: void;
+  },
   { apiClient: ApiClient; seedData: RemoteDockerSeedData }
 >({
+  rawRemoteDockerTestPage: [
+    async ({ browser, backend, sourceCoverage }, use) => {
+      const context = await sourceCoverage.createRawContext(browser, {
+        ...devices["Desktop Chrome"],
+        baseURL: backend.frontendUrl,
+      });
+      const page = await context.newPage();
+      try {
+        await use(page);
+      } finally {
+        await context.close();
+      }
+    },
+    { scope: "test" },
+  ],
+
+  coveredRemoteDockerTestPage: [
+    async ({ rawRemoteDockerTestPage, sourceCoverage, browser }, use) => {
+      await withObservedPage({ page: rawRemoteDockerTestPage }, sourceCoverage, browser, use);
+    },
+    { timeout: SOURCE_COVERAGE_TIMEOUT_MS },
+  ],
+
+  testPage: async ({ rawRemoteDockerTestPage, coveredRemoteDockerTestPage, backend }, use) => {
+    void coveredRemoteDockerTestPage;
+    await setupPage(rawRemoteDockerTestPage, backend);
+    await use(rawRemoteDockerTestPage);
+  },
   apiClient: [
     async ({ backend }, use) => {
       await use(new ApiClient(backend.baseUrl));

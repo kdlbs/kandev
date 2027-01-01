@@ -125,3 +125,29 @@ describe("useSessionRecoveryActions", () => {
     expect(result.current.recoveryError).toBeNull();
   });
 });
+
+describe("useSessionRecoveryActions failed recovery reason", () => {
+  it("shows the failed plugin recovery reason from a retryable guard refusal", async () => {
+    mockRequestSessionRecover.mockRejectedValueOnce(
+      new WebSocketRequestError("blocked", "CONFLICT", {
+        kind: "session_recovery_in_progress",
+        retryable: true,
+        session_id: SESSION_ID,
+        reason: "executor_plugin_unavailable",
+      }),
+    );
+    const { result } = renderHook(
+      () => useSessionRecoveryActions({ taskId: TASK_ID, sessionId: SESSION_ID }),
+      { wrapper: stateProviderWrapper },
+    );
+
+    await act(async () => {
+      await result.current.handleRecover("resume");
+    });
+
+    expect(result.current.guardDetails?.reason).toBe("executor_plugin_unavailable");
+    expect(result.current.recoveryError?.message).toBe(
+      "The executor plugin was unavailable during recovery. Kandev will retry.",
+    );
+  });
+});

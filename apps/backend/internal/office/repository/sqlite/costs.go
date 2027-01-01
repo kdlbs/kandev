@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/office/models"
 )
 
@@ -83,7 +84,7 @@ func (r *Repository) CreateCostEvent(ctx context.Context, event *models.CostEven
 	`), event.ID, event.SessionID, event.TaskID, event.AgentProfileID,
 		event.ProjectID, event.Model, event.Provider, event.TokensIn,
 		event.TokensCachedIn, event.TokensCachedRead, event.TokensCachedWrite,
-		event.TokensOut, event.CostSubcents, event.Estimated,
+		event.TokensOut, event.CostSubcents, dialect.BoolToInt(event.Estimated),
 		event.TurnID, event.UsageEventID, event.CostSource,
 		event.RateInputPerMillion, event.RateCachedReadPerMillion,
 		event.RateCachedWritePerMillion, event.RateOutputPerMillion,

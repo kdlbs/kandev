@@ -15,6 +15,7 @@ const TASK_METADATA_KEYS = [
   "workflow_session_route",
   "initial_session_runtime_config",
   "initial_session_runtime_config_profile_id",
+  "initial_session_runtime_config_digest",
 ] as const;
 
 const SESSION_METADATA_KEYS = [
@@ -24,6 +25,7 @@ const SESSION_METADATA_KEYS = [
   "runtime_config",
   "runtime_config_overrides",
   "original_effective_config",
+  "user_session_settings",
   "acp_config_baseline",
   "session_mode",
 ] as const;

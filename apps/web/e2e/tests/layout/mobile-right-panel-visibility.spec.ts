@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -35,18 +36,11 @@ test.describe("mobile right-panel navigation", () => {
       .poll(() => testPage.evaluate(() => matchMedia("(any-pointer: coarse)").matches))
       .toBe(true);
 
-    const chat = testPage.getByRole("button", { name: "Chat", exact: true });
-    const files = testPage.getByRole("button", { name: "Files", exact: true });
-    const terminal = testPage.getByRole("button", { name: "Terminal", exact: true });
-    await expect(chat).toBeVisible();
-    await expect(files).toBeVisible();
-    await expect(terminal).toBeVisible();
-
-    await files.tap();
+    await switchMobileTaskView(testPage, "Files");
     await expect(testPage.getByTestId("file-tree-scroll")).toBeVisible();
-    await terminal.tap();
+    await switchMobileTaskView(testPage, "Terminal");
     await expect(session.terminal).toBeVisible();
-    await chat.tap();
+    await switchMobileTaskView(testPage, "Chat");
     await expect(session.activeChat()).toBeVisible();
     await assertNoDocumentHorizontalOverflow(testPage, "mobile right-panel navigation");
   });

@@ -1,3 +1,6 @@
+import { SSH_CONNECTIONS_SETTINGS_HREF } from "@/lib/settings/ssh-connection-settings-routes";
+/* eslint-disable max-lines -- the settings route table is one public dispatch boundary. */
+
 import type { ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 
@@ -19,6 +22,7 @@ import AutomationsPage from "@/app/settings/workspace/[id]/automations/page";
 import AutomationEditorPage from "@/app/settings/workspace/[id]/automations/[automationId]/page";
 import NewAutomationPage from "@/app/settings/workspace/[id]/automations/new/page";
 import WorkspaceEditPage from "@/app/settings/workspace/[id]/page";
+import WorkspaceMCPServersPage from "@/app/settings/workspace/[id]/mcp-servers/page";
 import WorkspacesPage from "@/app/settings/workspace/page";
 import Link from "@/components/routing/app-link";
 import { useAppStore } from "@/components/state-provider";
@@ -38,6 +42,8 @@ import { renderWorkspaceCoordinatorRoute } from "./settings-routes.coordinators"
 import { NotificationsSettings } from "@/components/settings/notifications-settings";
 import { LayoutSettings } from "@/components/settings/layouts/layout-settings";
 import { PromptsSettings } from "@/components/settings/prompts-settings";
+import { SSHConnectionsSettings } from "@/components/settings/ssh-connections/settings";
+import { WorkspaceProfileCredentials } from "@/components/settings/workspaces/workspace-profile-credentials";
 import { SecretsSettings } from "@/components/settings/secrets-settings";
 import { SettingsLayoutClient } from "@/components/settings/settings-layout-client";
 import { PluginShortcutsCard } from "@/components/settings/plugins/plugin-shortcuts-card";
@@ -49,6 +55,7 @@ import { SecuritySettings } from "@/components/settings/account/security-setting
 import { UsersTable } from "@/components/settings/system/users-table";
 import { DataLogsSettings } from "@/components/settings/system/data-logs-settings";
 import { DiskUsageCard } from "@/components/settings/system/disk-usage-card";
+import { ExecutorPolicySettings } from "@/components/settings/executor-policy-settings";
 import { FeatureTogglesRoute } from "@/components/settings/system/feature-toggles-route";
 import { OrganizationsPage } from "@/components/settings/system/organizations/organizations-page";
 import { UnitsPage } from "@/components/settings/units/units-page";
@@ -57,6 +64,7 @@ import { SystemPageShell } from "@/components/settings/system/system-page-shell"
 import { SystemRouteShell } from "@/components/settings/system/system-route-shell";
 import { StorageSettings } from "@/components/settings/system/storage-settings";
 import { UIStateCard } from "@/components/settings/system/ui-state-card";
+import { ChangelogSettings } from "@/components/settings/changelog-settings";
 import { UpdatesCard } from "@/components/settings/system/updates-card";
 import { VersionSummaryCard } from "@/components/settings/system/version-summary-card";
 import {
@@ -75,6 +83,7 @@ import {
 } from "@/lib/settings-discovery/catalog/preferences";
 import {
   EXECUTORS_SETTINGS_HREF,
+  EXECUTOR_POLICY_SETTINGS_HREF,
   SECRETS_SETTINGS_HREF,
   SYSTEM_ABOUT_SETTINGS_HREF,
   SYSTEM_DATA_STORAGE_SETTINGS_HREF,
@@ -138,6 +147,8 @@ const SETTINGS_ROUTES: Record<string, RouteRenderer> = {
   "/settings/workspaces": () => <WorkspacesPage />,
   "/settings/workspace": () => <SettingsRedirect to={WORKSPACES_SETTINGS_HREF} />,
   "/settings/secrets": () => <SecretsSettings />,
+  "/settings/ssh-connections": () => <SettingsRedirect to={SSH_CONNECTIONS_SETTINGS_HREF} />,
+  "/settings/executors/ssh-connections": () => <SSHConnectionsSettings />,
   "/settings/agents": () => <AgentsSettingsPage />,
   "/settings/agents/browse": () => <AgentsBrowsePage />,
   "/settings/automations": () => <ActiveWorkspaceSectionRedirect section="automations" />,
@@ -150,9 +161,6 @@ const SETTINGS_ROUTES: Record<string, RouteRenderer> = {
   // Integrations are per-workspace pages now; the old install-level paths
   // forward into the active workspace's Integrations tab.
   "/settings/integrations": () => <ActiveWorkspaceSectionRedirect section="integrations" />,
-  "/settings/integrations/azure-devops": () => (
-    <ActiveWorkspaceSectionRedirect section="integrations/azure-devops" />
-  ),
   "/settings/integrations/github": () => (
     <ActiveWorkspaceSectionRedirect section="integrations/github" />
   ),
@@ -184,7 +192,7 @@ const SETTINGS_ROUTES: Record<string, RouteRenderer> = {
   "/settings/system/data-storage": () => <DataLogsSettings />,
   "/settings/system/backups": () => (
     <SettingsRedirect
-      to={`${SYSTEM_DATA_STORAGE_SETTINGS_HREF}?tab=database#setting-system-backups`}
+      to={`${SYSTEM_DATA_STORAGE_SETTINGS_HREF}?tab=backups#setting-system-backups`}
     />
   ),
   "/settings/system/database": () => (
@@ -202,6 +210,8 @@ const SETTINGS_ROUTES: Record<string, RouteRenderer> = {
       <OrganizationsPage />
     </SystemRouteShell>
   ),
+  "/settings/system/executor-policy": () => <SettingsRedirect to={EXECUTOR_POLICY_SETTINGS_HREF} />,
+  "/settings/executors/executor-policy": () => <ExecutorPolicySettings />,
   "/settings/system/feature-toggles": () => (
     <SystemRouteShell
       titleKey="system:navFeatureToggles"
@@ -227,7 +237,7 @@ const SETTINGS_ROUTES: Record<string, RouteRenderer> = {
   ),
   "/settings/system/storage": () => <StorageSettings />,
   "/settings/system/updates": renderUpdatesRoute,
-  "/settings/changelog": () => <SettingsRedirect to="/settings/system/updates" />,
+  "/settings/changelog": () => <ChangelogSettings />,
 };
 
 /**
@@ -360,7 +370,12 @@ function renderExecutorSettingsRoute(pathname: string): ReactNode {
     return <LegacyExecutorSettingsRoute executorId={executorId} />;
   }
   const profileId = matchSingle(pathname, /^\/settings\/executors\/([^/]+)$/);
-  if (profileId) return <ProfileEditPage profileId={profileId} />;
+  if (
+    profileId &&
+    pathname !== SSH_CONNECTIONS_SETTINGS_HREF &&
+    pathname !== EXECUTOR_POLICY_SETTINGS_HREF
+  )
+    return <ProfileEditPage profileId={profileId} />;
   const executorType = matchSingle(pathname, /^\/settings\/executors\/new\/([^/]+)$/);
   if (executorType) return <CreateProfilePage executorType={executorType} />;
   const sshExecutorId = matchSingle(pathname, /^\/settings\/executors\/ssh\/([^/]+)$/);
@@ -373,13 +388,21 @@ function renderExecutorSettingsRoute(pathname: string): ReactNode {
 // chain: the nested version pushed the enclosing matcher over both the
 // cyclomatic and cognitive complexity limits.
 // Keep in step with the alternation in the sub-page pattern below.
-type WorkspaceSubpageSection = "repositories" | "workflows" | "automations" | "secrets";
+type WorkspaceSubpageSection =
+  | "repositories"
+  | "workflows"
+  | "automations"
+  | "profile-credentials"
+  | "secrets"
+  | "mcp-servers";
 
 const WORKSPACE_SUBPAGE_PAGES: Record<WorkspaceSubpageSection, (id: string) => ReactNode> = {
   repositories: (id) => <WorkspaceRepositoriesRoute workspaceId={id} />,
   workflows: (id) => <WorkspaceWorkflowsRoute workspaceId={id} />,
   automations: (id) => <AutomationsPage workspaceId={id} />,
+  "profile-credentials": (id) => <WorkspaceProfileCredentials key={id} workspaceId={id} />,
   secrets: (id) => <SecretsSettings scope="workspace" workspaceId={id} />,
+  "mcp-servers": (id) => <WorkspaceMCPServersPage workspaceId={id} />,
 };
 
 function renderWorkspaceIntegrationRoute(match: RegExpMatchArray): ReactNode {
@@ -452,7 +475,7 @@ function renderWorkspaceSettingsRoute(pathname: string): ReactNode {
 
   const workspaceSubpage = matchDouble(
     pathname,
-    /^\/settings\/workspaces\/([^/]+)\/(repositories|workflows|automations|secrets)$/,
+    /^\/settings\/workspaces\/([^/]+)\/(repositories|workflows|automations|profile-credentials|secrets|mcp-servers)$/,
   );
   if (workspaceSubpage) {
     const [id, section] = workspaceSubpage;

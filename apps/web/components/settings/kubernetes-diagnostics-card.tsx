@@ -22,6 +22,9 @@ const STEP_LABEL_KEYS: Record<string, string> = {
   "admission.pvc": "executors:kubernetesStepPvcAdmission",
   "storage.existing_claim": "executors:kubernetesStepExistingClaim",
   "admission.pod": "executors:kubernetesStepPodAdmission",
+  "sandbox.discovery": "executors:kubernetesStepSandboxDiscovery",
+  "sandbox.source": "executors:kubernetesStepSandboxSource",
+  "sandbox.controller": "executors:kubernetesStepSandboxController",
   streaming: "executors:kubernetesStepStreaming",
 };
 
@@ -62,8 +65,10 @@ export function KubernetesDiagnosticsCard({
             data-testid="kubernetes-test-button"
             className={settingsActionClassName("w-full cursor-pointer md:w-auto")}
           >
-            {testing ? <IconLoader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
-            {testing ? t("executors:kubernetesTesting") : t("executors:kubernetesTest")}
+            {testing ? (
+              <IconLoader2 aria-hidden="true" className="mr-1.5 h-4 w-4 motion-safe:animate-spin" />
+            ) : null}
+            {t("executors:kubernetesTest")}
           </Button>
         }
       />
@@ -71,6 +76,9 @@ export function KubernetesDiagnosticsCard({
         {!canManage && (
           <p className="text-sm text-muted-foreground">{t("executors:kubernetesAdminTestOnly")}</p>
         )}
+        <p className="sr-only" role="status">
+          {testing && t("executors:kubernetesTesting")}
+        </p>
         {Boolean(error) && (
           <p role="alert" className="break-words text-sm text-destructive">
             {error instanceof Error && error.message

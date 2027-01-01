@@ -13,6 +13,8 @@ type SettingsSectionProps = {
   children: ReactNode;
   discoveryTargetId?: string;
   framed?: boolean;
+  /** Hides the heading when the page header already names this group. */
+  showHeader?: boolean;
   /**
    * Rule the heading off from the body. For a section that *is* its page — the
    * workspace Repositories and Workflows tabs, which have no page heading of
@@ -32,6 +34,7 @@ export function SettingsSection({
   children,
   discoveryTargetId,
   framed = true,
+  showHeader = true,
   divided = false,
 }: SettingsSectionProps) {
   return (
@@ -48,6 +51,7 @@ export function SettingsSection({
       action={action}
       discoveryTargetId={discoveryTargetId}
       frame={framed ? "card" : "none"}
+      showHeader={showHeader}
       contentClassName={divided ? "border-t border-border/70" : undefined}
     >
       {children}

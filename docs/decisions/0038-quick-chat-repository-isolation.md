@@ -1,6 +1,6 @@
 # 0038: Quick Chat Repository Isolation
 
-**Status:** accepted
+**Status:** superseded by [2026-12-15-quick-chat-kubernetes-repositories](2026-12-15-quick-chat-kubernetes-repositories.md)
 **Date:** 2026-07-14
 **Area:** backend, frontend
 

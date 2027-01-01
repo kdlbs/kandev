@@ -1,6 +1,7 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { t } from "@/lib/i18n";
+import { intlLocale } from "@/lib/i18n/formats";
 export { generateUUID } from "./uuid";
 import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 
@@ -179,7 +180,7 @@ export function formatRelativeTime(dateString: string | Date, now: number = Date
   if (diffHour < 24) return t("common:relativeHoursAgo", { count: diffHour });
   if (diffDay === 1) return t("common:relativeYesterday");
   if (diffDay < 7) return t("common:relativeDaysAgo", { count: diffDay });
-  return date.toLocaleDateString();
+  return date.toLocaleDateString(intlLocale());
 }
 
 /**
@@ -198,7 +199,7 @@ export function formatPreciseTime(dateString: string): string {
   if (diffSec < 60) return t("common:relativeSecondsAgo", { count: diffSec });
   if (diffMin < 60) return t("common:relativeMinutesAgo", { count: diffMin });
 
-  const time = date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const time = date.toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" });
   const sameDay =
     date.getFullYear() === now.getFullYear() &&
     date.getMonth() === now.getMonth() &&
@@ -214,7 +215,7 @@ export function formatPreciseTime(dateString: string): string {
   if (isYesterday) return t("common:preciseYesterday", { time });
 
   const sameYear = date.getFullYear() === now.getFullYear();
-  const dateLabel = date.toLocaleDateString(undefined, {
+  const dateLabel = date.toLocaleDateString(intlLocale(), {
     month: "short",
     day: "numeric",
     year: sameYear ? undefined : "numeric",

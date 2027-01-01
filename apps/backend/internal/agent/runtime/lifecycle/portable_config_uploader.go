@@ -50,6 +50,25 @@ func selectedPortableConfigBundleIDs(metadata map[string]interface{}) []string {
 	return ids
 }
 
+// authorizedPortableConfigBundleIDs reads the portable configuration selection
+// from the authorized executor profile config. Task metadata is caller-writable
+// and a bundle can carry inline API keys, so an unresolved profile or an empty
+// saved selection disables the copy.
+func authorizedPortableConfigBundleIDs(profileResolved bool, profileConfig map[string]string) []string {
+	if !profileResolved {
+		return nil
+	}
+	raw := strings.TrimSpace(profileConfig[MetadataKeyAgentConfigBundles])
+	if raw == "" {
+		return nil
+	}
+	var ids []string
+	if json.Unmarshal([]byte(raw), &ids) != nil {
+		return nil
+	}
+	return ids
+}
+
 const (
 	portableConfigMaxFileBytes           int64 = 1 << 20
 	portableConfigMaxLaunchBytes         int64 = 4 << 20
@@ -87,7 +106,9 @@ func reportPortableConfigWarnings(onProgress PrepareProgressCallback, warnings [
 // UploadPortableConfigBundles copies selected, backend-declared configuration
 // files from the host home into an executor home. Every copy is optional:
 // invalid, missing, oversized, or failed files produce warnings and the next
-// file continues. The raw data never enters metadata or the browser.
+// file continues. IDs the launched agent does not declare are skipped, because
+// an executor profile stores selections for every agent row. The raw data never
+// enters metadata or the browser.
 func UploadPortableConfigBundles(
 	ctx context.Context,
 	uploader FileUploader,
@@ -114,7 +135,8 @@ func UploadPortableConfigBundles(
 		seen[bundleID] = struct{}{}
 		bundle, ok := catalog.FindBundle(bundleID)
 		if !ok {
-			warnings = append(warnings, PortableConfigWarning{BundleID: bundleID, Reason: "unknown_bundle"})
+			// The profile can select bundles for other agent rows; only this
+			// agent's declarations reach the host copy.
 			continue
 		}
 		for _, file := range bundle.Files {

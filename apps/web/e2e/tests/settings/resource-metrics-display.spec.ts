@@ -60,10 +60,22 @@ test.describe("Resource metrics display", () => {
     });
   });
 
-  test("renders simplified metrics in the status bar", async ({ testPage }) => {
+  test("renders simplified metrics in the status bar", async ({ testPage, prCapture }) => {
     await testPage.goto("/settings/preferences/appearance");
-    const showMetrics = testPage.getByRole("switch", { name: "Show host metrics in status bar" });
+    const showMetrics = testPage.getByRole("switch", {
+      name: "Show resource metrics in status bar",
+    });
     const simplified = testPage.getByRole("switch", { name: "Simplified metrics" });
+    await expect(showMetrics).toBeVisible();
+    await expect(simplified).toBeVisible();
+    await showMetrics.scrollIntoViewIfNeeded();
+    await expect(showMetrics).toBeInViewport();
+    await expect(simplified).toBeInViewport();
+    if (prCapture.capturing) {
+      await prCapture.screenshot("appearance-resource-metrics-options", {
+        caption: "Appearance explains resource metric display and the compact layout option",
+      });
+    }
     if ((await showMetrics.getAttribute("aria-checked")) !== "true") await showMetrics.click();
     if ((await simplified.getAttribute("aria-checked")) !== "true") await simplified.click();
 

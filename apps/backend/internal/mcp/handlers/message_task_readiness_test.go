@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/orchestrator"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
@@ -223,6 +224,14 @@ type mcpReadinessAgentManager struct {
 	accepted chan<- mcpReadinessAcceptedPrompt
 }
 
+func (*mcpReadinessAgentManager) RequiresCloneURL(string) bool          { return false }
+func (*mcpReadinessAgentManager) ShouldApplyPreferredShell(string) bool { return false }
+func (*mcpReadinessAgentManager) ValidateExecutorRuntime(string) error  { return nil }
+
+func (*mcpReadinessAgentManager) ValidateExecutionRuntime(context.Context, string, string, string) error {
+	return nil
+}
+
 func (m *mcpReadinessAgentManager) IsAgentRunningForSession(context.Context, string) bool {
 	return true
 }
@@ -265,6 +274,12 @@ func (m *mcpReadinessAgentManager) PromptAgentWithDispatchCallback(
 		return nil, ctx.Err()
 	}
 	return &executor.PromptResult{}, nil
+}
+
+func (m *mcpReadinessAgentManager) ListPendingPermissionsBySessionID(
+	context.Context, string,
+) ([]streams.PendingAgentPermission, error) {
+	return nil, nil
 }
 
 func (m *mcpReadinessAgentManager) PromptAgentWithAdmissionCallback(

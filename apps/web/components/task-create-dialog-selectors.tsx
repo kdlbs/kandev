@@ -10,6 +10,7 @@ import {
   memo,
   useCallback,
   useMemo,
+  type ReactNode,
 } from "react";
 import { Textarea } from "@kandev/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
@@ -36,18 +37,11 @@ import {
 } from "@kandev/ui/drawer";
 import { IconCheck, IconChevronDown, IconX } from "@tabler/icons-react";
 import { formatBytes } from "@/lib/utils/format-bytes";
+import type { FileAttachment } from "@/components/task/chat/file-attachment";
 import {
-  processFile,
-  MAX_FILES,
-  MAX_TOTAL_SIZE,
-  type FileAttachment,
-} from "@/components/task/chat/file-attachment";
-import {
-  useAttachmentCountFeedback,
-  useAttachmentFileFeedback,
-  useAttachmentTotalSizeFeedback,
-  useUnreadablePastedImageFeedback,
-} from "@/components/task/chat/use-attachment-file-feedback";
+  useTaskCreateAttachments,
+  type TaskCreateAttachmentController,
+} from "@/hooks/domains/task/use-task-create-attachments";
 import {
   readClipboardAttachments,
   type ImagePasteIssue,
@@ -71,9 +65,8 @@ import type { JiraTicket } from "@/lib/types/jira";
 import type { LinearIssue } from "@/lib/types/linear";
 import { useTaskCreatePromptMention } from "@/hooks/use-task-create-prompt-mention";
 import { cn } from "@/lib/utils";
+import { defaultFilter } from "cmdk";
 import { useTaskTitleSelectionRestore } from "@/hooks/use-task-title-selection-restore";
-import { deleteAttachment, uploadAttachment } from "@/lib/api/domains/attachment-api";
-import { ApiError } from "@/lib/api/client";
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
 import { PluginSlot } from "@/components/plugins/plugin-slot";
@@ -91,29 +84,6 @@ export { BranchSelector } from "./branch-selector";
 export type { BranchOption, BranchSelectorProps } from "./branch-selector";
 
 const CURSOR_POINTER_CLASS = "cursor-pointer";
-
-type AttachmentLimitRejection = "count" | "total-size" | null;
-
-function acceptAttachmentsWithinLimits(
-  existing: FileAttachment[],
-  processed: FileAttachment[],
-): { accepted: FileAttachment[]; rejection: AttachmentLimitRejection } {
-  let nextCount = existing.length;
-  let nextTotalSize = existing.reduce((sum, att) => sum + att.size, 0);
-  const accepted: FileAttachment[] = [];
-
-  for (const att of processed) {
-    if (nextCount >= MAX_FILES) return { accepted, rejection: "count" };
-    if (nextTotalSize + att.size > MAX_TOTAL_SIZE) {
-      return { accepted, rejection: "total-size" };
-    }
-    accepted.push(att);
-    nextCount += 1;
-    nextTotalSize += att.size;
-  }
-
-  return { accepted, rejection: null };
-}
 
 type RepositoryOption = {
   value: string;
@@ -221,6 +191,7 @@ type ExecutorSelectorProps = {
   placeholder: string;
   triggerClassName?: string;
   popoverPortal?: boolean;
+  ariaDescribedBy?: string;
 };
 
 export const ExecutorSelector = memo(function ExecutorSelector({
@@ -258,7 +229,54 @@ export type ExecutorProfileSelectorProps = {
   placeholder: string;
   triggerClassName?: string;
   popoverPortal?: boolean;
+  ariaDescribedBy?: string;
 };
+
+type TouchExecutorProfileOptionContext = {
+  value: string;
+  searchValue: string;
+  onValueChange: (value: string) => void;
+  closeDrawer: () => void;
+};
+
+function renderTouchExecutorProfileOption(
+  option: ComboboxOption,
+  { value, searchValue, onValueChange, closeDrawer }: TouchExecutorProfileOptionContext,
+): ReactNode {
+  const keywords = option.keywords ?? [option.label, option.description ?? ""];
+  if (searchValue && defaultFilter(option.value, searchValue, keywords) <= 0) return null;
+  const item = (
+    <CommandItem
+      key={option.value}
+      value={option.value}
+      keywords={keywords}
+      disabled={option.disabled}
+      className="min-w-0 flex-1 min-h-12 py-2"
+      onSelect={() => {
+        if (option.disabled) return;
+        onValueChange(option.value);
+        closeDrawer();
+      }}
+    >
+      <span className="flex min-w-0 flex-1 items-center">
+        {option.renderLabel ? option.renderLabel() : option.label}
+      </span>
+      <IconCheck
+        className={cn(
+          "ml-2 h-4 w-4 shrink-0",
+          option.value === value ? "opacity-100" : "opacity-0",
+        )}
+      />
+    </CommandItem>
+  );
+  if (!option.renderOptionAction) return item;
+  return (
+    <div key={option.value} className="flex w-full min-w-0 items-center gap-1">
+      {item}
+      {option.renderOptionAction()}
+    </div>
+  );
+}
 
 function TouchExecutorProfileSelector({
   options,
@@ -267,17 +285,34 @@ function TouchExecutorProfileSelector({
   disabled,
   placeholder,
   triggerClassName,
+  ariaDescribedBy,
 }: ExecutorProfileSelectorProps) {
   const { t } = useTranslation();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [searchValue, setSearchValue] = useState("");
   const selected = options.find((option) => option.value === value);
+  const remaining = selected ? options.filter((option) => option.value !== value) : options;
+  const renderOption = (option: ComboboxOption) =>
+    renderTouchExecutorProfileOption(option, {
+      value,
+      searchValue,
+      onValueChange,
+      closeDrawer: () => setDrawerOpen(false),
+    });
   return (
-    <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
+    <Drawer
+      open={drawerOpen}
+      onOpenChange={(next) => {
+        setDrawerOpen(next);
+        if (next) setSearchValue("");
+      }}
+    >
       <DrawerTrigger asChild>
         <Button
           variant="ghost"
           role="combobox"
           aria-label={t("task:executorProfile2")}
+          aria-describedby={ariaDescribedBy}
           aria-expanded={drawerOpen}
           aria-haspopup="dialog"
           disabled={disabled}
@@ -312,35 +347,16 @@ function TouchExecutorProfileSelector({
           className="min-h-0 flex-1 border-t"
           data-testid="executor-profile-selector-dropdown"
         >
-          <CommandInput placeholder={t("task:searchProfiles")} className="h-11 min-h-12" />
+          <CommandInput
+            value={searchValue}
+            onValueChange={setSearchValue}
+            placeholder={t("task:searchProfiles")}
+            className="h-11 min-h-12"
+          />
           <CommandList className="min-h-0 flex-1 overflow-y-auto" data-vaul-no-drag>
             <CommandEmpty>{t("task:noProfileFound")}</CommandEmpty>
-            <CommandGroup>
-              {options.map((option) => (
-                <CommandItem
-                  key={option.value}
-                  value={option.value}
-                  keywords={[option.label, option.description ?? ""]}
-                  disabled={option.disabled}
-                  className="min-h-12 py-2"
-                  onSelect={() => {
-                    if (option.disabled) return;
-                    onValueChange(option.value);
-                    setDrawerOpen(false);
-                  }}
-                >
-                  <span className="flex min-w-0 flex-1 items-center">
-                    {option.renderLabel ? option.renderLabel() : option.label}
-                  </span>
-                  <IconCheck
-                    className={cn(
-                      "ml-2 h-4 w-4 shrink-0",
-                      option.value === value ? "opacity-100" : "opacity-0",
-                    )}
-                  />
-                </CommandItem>
-              ))}
-            </CommandGroup>
+            {selected ? <CommandGroup>{renderOption(selected)}</CommandGroup> : null}
+            {remaining.length ? <CommandGroup>{remaining.map(renderOption)}</CommandGroup> : null}
           </CommandList>
         </Command>
       </DrawerContent>
@@ -356,6 +372,7 @@ export const ExecutorProfileSelector = memo(function ExecutorProfileSelector({
   placeholder,
   triggerClassName,
   popoverPortal,
+  ariaDescribedBy,
 }: ExecutorProfileSelectorProps) {
   const { t } = useTranslation();
   const usesTouchDrawer = useTouchDrawer();
@@ -368,6 +385,7 @@ export const ExecutorProfileSelector = memo(function ExecutorProfileSelector({
         disabled={disabled}
         placeholder={placeholder}
         triggerClassName={triggerClassName}
+        ariaDescribedBy={ariaDescribedBy}
       />
     );
   }
@@ -381,6 +399,7 @@ export const ExecutorProfileSelector = memo(function ExecutorProfileSelector({
       emptyMessage={t("task:noProfileFound")}
       disabled={disabled}
       dropdownLabel={t("task:executorProfile2")}
+      ariaDescribedBy={ariaDescribedBy}
       className={disabled ? undefined : CURSOR_POINTER_CLASS}
       triggerClassName={cn("min-w-0", triggerClassName)}
       popoverPortal={popoverPortal}
@@ -437,12 +456,15 @@ type TaskFormInputsProps = {
   onDescriptionValueChange?: (value: string) => void;
   initialAttachments?: FileAttachment[];
   onAttachmentsChange?: (attachments: FileAttachment[]) => boolean | void;
+  /** An external controller keeps uploads alive above a closing dialog. */
+  attachmentController?: TaskCreateAttachmentController;
   quickChatComposer?: boolean;
   composerSubmitDisabled?: boolean;
   toolbarActions?: React.ReactNode;
   toolbarLeadingActions?: React.ReactNode;
   toolbarAttachmentActions?: React.ReactNode;
   contextLeadingContent?: React.ReactNode;
+  hideEmptyContextRow?: boolean;
   onPendingAttachmentUploadsChange?: (pending: boolean) => void;
   onKeyDown: (e: React.KeyboardEvent) => void;
   descriptionValueRef: React.RefObject<TaskFormInputsHandle | null>;
@@ -470,156 +492,6 @@ type TaskFormInputsProps = {
    */
   onComposerSubmit?: () => boolean | Promise<boolean>;
 };
-
-// eslint-disable-next-line max-lines-per-function
-function useFileAttachments(
-  workspaceId: string | null | undefined,
-  onPendingAttachmentUploadsChange?: (pending: boolean) => void,
-  initialAttachments: FileAttachment[] = [],
-  onAttachmentsChange?: (attachments: FileAttachment[]) => boolean | void,
-) {
-  const [attachments, setAttachments] = useState<FileAttachment[]>(initialAttachments);
-  const attachmentsRef = useRef<FileAttachment[]>(initialAttachments);
-
-  const updateAttachment = useCallback(
-    (id: string, update: Partial<FileAttachment>): boolean => {
-      const next = attachmentsRef.current.map((attachment) =>
-        attachment.id === id ? { ...attachment, ...update } : attachment,
-      );
-      attachmentsRef.current = next;
-      setAttachments(next);
-      return onAttachmentsChange?.(next) !== false;
-    },
-    [onAttachmentsChange],
-  );
-
-  const uploadPendingAttachment = useCallback(
-    async (attachment: FileAttachment) => {
-      if (!workspaceId || !attachment.file || attachment.attachmentId) return;
-      if (!updateAttachment(attachment.id, { uploadStatus: "uploading" })) return;
-      try {
-        const uploaded = await uploadAttachment(attachment.file, {
-          workspaceId,
-          kind: attachment.isImage ? "image" : "resource",
-          deliveryMode: attachment.deliveryMode,
-        });
-        if (!attachmentsRef.current.some((current) => current.id === attachment.id)) {
-          void deleteAttachment(uploaded.attachment_id).catch(() => undefined);
-          return;
-        }
-        const keptByDraft = updateAttachment(attachment.id, {
-          attachmentId: uploaded.attachment_id,
-          expiresAt: uploaded.expires_at,
-          uploadStatus: "ready",
-          size: uploaded.size_bytes,
-        });
-        if (!keptByDraft) void deleteAttachment(uploaded.attachment_id).catch(() => undefined);
-      } catch (error) {
-        updateAttachment(attachment.id, {
-          uploadStatus: "failed",
-          uploadError: error instanceof ApiError ? error.message : t("task:uploadFailed"),
-        });
-      }
-    },
-    [updateAttachment, workspaceId],
-  );
-
-  useEffect(() => {
-    if (!workspaceId) return;
-    for (const attachment of attachmentsRef.current) {
-      if (attachment.file && !attachment.attachmentId && attachment.uploadStatus !== "uploading") {
-        void uploadPendingAttachment(attachment);
-      }
-    }
-  }, [uploadPendingAttachment, workspaceId]);
-
-  const [isDragging, setIsDragging] = useState(false);
-  const warnAttachmentCountLimit = useAttachmentCountFeedback();
-  const rejectOversizedFile = useAttachmentFileFeedback();
-  const warnAttachmentTotalSizeLimit = useAttachmentTotalSizeFeedback();
-  const warnUnreadablePastedImage = useUnreadablePastedImageFeedback();
-
-  useEffect(() => {
-    onPendingAttachmentUploadsChange?.(
-      attachments.some((attachment) => attachment.file && !attachment.attachmentId),
-    );
-  }, [attachments, onPendingAttachmentUploadsChange, workspaceId]);
-
-  const addFiles = useCallback(
-    async (files: File[], issue?: ImagePasteIssue) => {
-      if (issue === "unreadable-image") {
-        warnUnreadablePastedImage();
-        return;
-      }
-      const processed: FileAttachment[] = [];
-      for (const file of files) {
-        if (rejectOversizedFile(file)) continue;
-        const attachment = await processFile(file);
-        if (attachment) processed.push(attachment);
-      }
-      if (processed.length === 0) return;
-
-      const { accepted, rejection } = acceptAttachmentsWithinLimits(
-        attachmentsRef.current,
-        processed,
-      );
-      if (rejection === "count") {
-        warnAttachmentCountLimit();
-      } else if (rejection === "total-size") {
-        warnAttachmentTotalSizeLimit();
-      }
-      if (accepted.length === 0) return;
-
-      const next = [...attachmentsRef.current, ...accepted];
-      attachmentsRef.current = next;
-      setAttachments(next);
-      for (const attachment of accepted) void uploadPendingAttachment(attachment);
-    },
-    [
-      rejectOversizedFile,
-      warnAttachmentCountLimit,
-      warnAttachmentTotalSizeLimit,
-      warnUnreadablePastedImage,
-      uploadPendingAttachment,
-    ],
-  );
-
-  const handleRemoveAttachment = useCallback((id: string) => {
-    const removed = attachmentsRef.current.find((attachment) => attachment.id === id);
-    const next = attachmentsRef.current.filter((att) => att.id !== id);
-    attachmentsRef.current = next;
-    setAttachments(next);
-    if (removed?.attachmentId) void deleteAttachment(removed.attachmentId).catch(() => undefined);
-  }, []);
-
-  const clearAttachments = useCallback(() => {
-    const current = attachmentsRef.current;
-    attachmentsRef.current = [];
-    setAttachments([]);
-    current.forEach((attachment) => {
-      if (attachment.attachmentId)
-        void deleteAttachment(attachment.attachmentId).catch(() => undefined);
-    });
-  }, []);
-
-  const handleRetryAttachment = useCallback(
-    (id: string) => {
-      const attachment = attachmentsRef.current.find((item) => item.id === id);
-      if (attachment) void uploadPendingAttachment(attachment);
-    },
-    [uploadPendingAttachment],
-  );
-
-  return {
-    attachments,
-    isDragging,
-    setIsDragging,
-    addFiles,
-    handleRemoveAttachment,
-    handleRetryAttachment,
-    clearAttachments,
-  };
-}
 
 function useAttachmentHandlers(
   disabled: boolean | undefined,
@@ -683,30 +555,39 @@ function useAttachmentHandlers(
   return { handlePaste, handleDragOver, handleDragLeave, handleDrop };
 }
 
+function areAttachmentsMutable(controller?: TaskCreateAttachmentController): boolean {
+  return controller ? controller.isAccepting : true;
+}
+
 function toContextItems(
   attachments: FileAttachment[],
+  mutable: boolean,
   onRemove: (id: string) => void,
   onRetry: (id: string) => void,
 ): ContextItem[] {
-  return attachments.map((att) =>
-    att.isImage
+  return attachments.map((att) => {
+    const controls = mutable
+      ? {
+          onRemove: () => onRemove(att.id),
+          ...(att.file ? { onRetry: () => onRetry(att.id) } : {}),
+        }
+      : {};
+    return att.isImage
       ? ({
           kind: "image" as const,
           id: `image:${att.id}`,
           label: t("task:imageWithSize", { bytes: formatBytes(att.size) }),
           attachment: att,
-          onRemove: () => onRemove(att.id),
-          onRetry: () => onRetry(att.id),
+          ...controls,
         } as ImageContextItem)
       : ({
           kind: "file-attachment" as const,
           id: `file:${att.id}`,
           label: att.fileName,
           attachment: att,
-          onRemove: () => onRemove(att.id),
-          onRetry: () => onRetry(att.id),
-        } as FileAttachmentContextItem),
-  );
+          ...controls,
+        } as FileAttachmentContextItem);
+  });
 }
 
 function AttachButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
@@ -742,6 +623,7 @@ type DescriptionInputOptions = {
   onDescriptionValueChange?: (value: string) => void;
   attachments: FileAttachment[];
   clearAttachments: () => void;
+  resetAttachmentClaims?: () => void;
 };
 
 function useDescriptionInput({
@@ -752,6 +634,7 @@ function useDescriptionInput({
   onDescriptionValueChange,
   attachments,
   clearAttachments,
+  resetAttachmentClaims,
 }: DescriptionInputOptions) {
   const [description, setDescription] = useState(initialDescription);
   const descriptionRef = useRef(initialDescription);
@@ -781,9 +664,16 @@ function useDescriptionInput({
         setValue: setDescriptionValue,
         getAttachments: () => attachments,
         clearAttachments,
+        resetAttachmentClaims,
       };
     }
-  }, [attachments, clearAttachments, descriptionValueRef, setDescriptionValue]);
+  }, [
+    attachments,
+    clearAttachments,
+    descriptionValueRef,
+    resetAttachmentClaims,
+    setDescriptionValue,
+  ]);
 
   useEffect(() => {
     const textarea = textareaRef.current;
@@ -839,6 +729,7 @@ function useDescriptionInput({
 type FormInputsToolbarProps = {
   onAttach: () => void;
   disabled?: boolean;
+  quickChatComposer?: boolean;
   onEnhancePrompt?: () => void;
   isEnhancingPrompt?: boolean;
   isUtilityConfigured?: boolean;
@@ -856,6 +747,7 @@ type FormInputsToolbarProps = {
 function FormInputsToolbar({
   onAttach,
   disabled,
+  quickChatComposer,
   onEnhancePrompt,
   isEnhancingPrompt,
   isUtilityConfigured,
@@ -870,7 +762,10 @@ function FormInputsToolbar({
   toolbarAttachmentActions,
 }: FormInputsToolbarProps) {
   return (
-    <div className="flex items-center p-1">
+    <div
+      className="flex min-w-0 items-center p-1"
+      data-testid={quickChatComposer ? "quick-chat-composer-toolbar" : undefined}
+    >
       {toolbarLeadingActions}
       <AttachButton onClick={onAttach} disabled={disabled} />
       {toolbarAttachmentActions}
@@ -903,7 +798,11 @@ function FormInputsToolbar({
           onImport={linearImport.onImport}
         />
       )}
-      <div className="ml-auto flex items-center gap-1">
+      <div
+        className={`ml-auto flex min-w-0 items-center gap-1 ${
+          quickChatComposer ? "shrink" : "shrink-0"
+        }`}
+      >
         {pluginActions}
         {toolbarActions}
       </div>
@@ -1167,8 +1066,10 @@ export const TaskFormInputs = memo(function TaskFormInputs({
   onDescriptionValueChange,
   initialAttachments,
   onAttachmentsChange,
+  attachmentController,
   quickChatComposer,
   contextLeadingContent,
+  hideEmptyContextRow,
   composerSubmitDisabled,
   toolbarActions,
   toolbarLeadingActions,
@@ -1193,28 +1094,39 @@ export const TaskFormInputs = memo(function TaskFormInputs({
   useEffect(() => {
     if (!hasLaunchPromptPreview) setIsLaunchPromptPreview(false);
   }, [hasLaunchPromptPreview]);
+  const internalAttachmentController = useTaskCreateAttachments({
+    workspaceId,
+    enabled: !attachmentController,
+    initialAttachments,
+    onPendingAttachmentUploadsChange,
+    onAttachmentsChange,
+  });
   const {
     attachments,
+    validationError,
     isDragging,
     setIsDragging,
     addFiles,
     handleRemoveAttachment,
     handleRetryAttachment,
     clearAttachments,
-  } = useFileAttachments(
-    workspaceId,
-    onPendingAttachmentUploadsChange,
-    initialAttachments,
-    onAttachmentsChange,
-  );
+    resetAttachmentClaims,
+  } = attachmentController ?? internalAttachmentController;
   const { handlePaste, handleDragOver, handleDragLeave, handleDrop } = useAttachmentHandlers(
     disabled,
     addFiles,
     setIsDragging,
   );
+  const attachmentsMutable = areAttachmentsMutable(attachmentController);
   const contextItems = useMemo(
-    () => toContextItems(attachments, handleRemoveAttachment, handleRetryAttachment),
-    [attachments, handleRemoveAttachment, handleRetryAttachment],
+    () =>
+      toContextItems(
+        attachments,
+        attachmentsMutable,
+        handleRemoveAttachment,
+        handleRetryAttachment,
+      ),
+    [attachments, attachmentsMutable, handleRemoveAttachment, handleRetryAttachment],
   );
   const { description, descriptionRef, textareaRef, setDescriptionValue, insertAtCursor } =
     useDescriptionInput({
@@ -1225,6 +1137,7 @@ export const TaskFormInputs = memo(function TaskFormInputs({
       onDescriptionValueChange,
       attachments,
       clearAttachments,
+      resetAttachmentClaims,
     });
   useEffect(() => {
     onAttachmentsChange?.(attachments);
@@ -1313,7 +1226,17 @@ export const TaskFormInputs = memo(function TaskFormInputs({
           leadingContent={contextLeadingContent}
           rowClassName={quickChatComposer ? "gap-2 px-3 py-2" : undefined}
           scrollable={!quickChatComposer}
+          hideEmptyRow={hideEmptyContextRow}
         />
+        {validationError && (
+          <p
+            role="alert"
+            data-testid="task-attachment-error"
+            className="px-3 py-1 text-xs text-destructive"
+          >
+            <strong>{validationError.title}</strong> {validationError.description}
+          </p>
+        )}
         <TaskDescriptionInput
           isLaunchPromptPreview={isLaunchPromptPreview}
           launchPromptPreview={launchPromptPreview}
@@ -1335,6 +1258,7 @@ export const TaskFormInputs = memo(function TaskFormInputs({
         <FormInputsToolbar
           onAttach={handleAttachClick}
           disabled={disabled}
+          quickChatComposer={quickChatComposer}
           onEnhancePrompt={onEnhancePrompt}
           isEnhancingPrompt={isEnhancingPrompt}
           isUtilityConfigured={isUtilityConfigured}

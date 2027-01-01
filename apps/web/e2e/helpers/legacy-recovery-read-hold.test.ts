@@ -50,10 +50,11 @@ it.each(["response", "error"])(
     const socket = connect();
     const commits = frame("commits", "session.git.commits");
     const diff = frame("diff", "session.cumulative_diff");
+    const rootFiles = frame("root-files", "workspace.root_files.list");
     const status = frame("status", "task.session.status");
     const otherSession = frame("other", "session.git.commits", "other");
     const restore = frame("restore", "session.launch", "target", "restore_workspace");
-    socket.fromClient([commits, status, diff, otherSession, restore].join("\n"));
+    socket.fromClient([commits, status, diff, rootFiles, otherSession, restore].join("\n"));
     expect(socket.toServer.mock.calls.map(([message]) => message)).toEqual([
       status,
       otherSession,
@@ -75,9 +76,10 @@ it.each(["response", "error"])(
       restore,
       commits,
       diff,
+      rootFiles,
     ]);
     socket.fromServer(response);
-    expect(socket.toServer).toHaveBeenCalledTimes(5);
+    expect(socket.toServer).toHaveBeenCalledTimes(6);
     const reconnected = connect();
     reconnected.fromClient(diff);
     expect(reconnected.toServer).toHaveBeenCalledWith(diff);

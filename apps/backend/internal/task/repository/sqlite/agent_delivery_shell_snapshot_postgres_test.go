@@ -49,7 +49,8 @@ func TestIncrementalShellPostgresSnapshotDuringReplacement(t *testing.T) {
 	var agent streams.AgentEvent
 	require.NoError(t, json.Unmarshal(next.Payload, &agent))
 	agent.ToolStatus = "complete"
-	require.NoError(t, repo.persistCanonicalShellOutputTx(ctx, writer, next, agent))
+	_, err = repo.persistCanonicalShellOutputTx(ctx, writer, next, agent)
+	require.NoError(t, err)
 	require.NoError(t, writer.Commit())
 	require.NoError(t, <-read)
 	output, ok := models.ExtractShellExecOutput(message.Metadata)

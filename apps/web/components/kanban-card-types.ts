@@ -15,6 +15,10 @@ export interface Task {
   state?: TaskState;
   priority?: TaskPriority;
   description?: string;
+  /** Bounded list projection marker propagated from the shared task store. */
+  projection?: "full" | "summary" | "partial";
+  /** True when a summary description was truncated at the 512-rune cap. */
+  descriptionTruncated?: boolean;
   position?: number;
   repositoryId?: string;
   /** All repositories linked to the task; used to render a "+N" chip for multi-repo. */
@@ -91,6 +95,7 @@ export interface Task {
   blockedReason?: string;
   dependsOn?: TaskDependencyRef[];
   blocks?: TaskDependencyRef[];
+  related?: TaskDependencyRef[];
   startWhenUnblocked?: boolean;
   queuedAt?: string;
   issueUrl?: string;

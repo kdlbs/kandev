@@ -1,11 +1,13 @@
 "use client";
 
+import { useOpenTaskGraph } from "@/hooks/domains/task/use-open-task-graph";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   buildCardPluginEntries,
   useKanbanCardMoveTargets,
   type KanbanCardMenuEntry,
+  type PluginEntryInputs,
 } from "@/components/kanban-card-menu-items";
 import { buildKanbanCardMenuEntries } from "@/components/kanban-card-menu-builder";
 import { useTaskPluginLinkActions } from "@/components/task/task-session-sidebar-link-actions";
@@ -24,6 +26,8 @@ import { useTaskMultiSelectStore } from "@/hooks/use-task-multi-select";
 import { useDetachTask } from "@/hooks/use-detach-task";
 import { useUpdateTaskPriority } from "@/hooks/use-update-task-priority";
 import { useTaskMenuDialogState } from "@/hooks/use-task-menu-dialog-state";
+import { useAppStoreApi } from "@/components/state-provider";
+import { requestTaskWorkspaceMove } from "@/lib/kanban/task-workspace-move-request";
 import type { Repository, TaskPriority } from "@/lib/types/http";
 import type { PluginTaskMenuContext } from "@/lib/plugins/types";
 import { usePluginRegistry } from "@/lib/plugins/registry";
@@ -203,6 +207,53 @@ function useTaskMenuConfirmations(
   return { handleDetachConfirm, requestDetachConfirmation, requestArchiveConfirmation };
 }
 
+/** Show in graph applies to one card, not a multi-selection. */
+function useShowGraphHandler(
+  taskId: string,
+  moveMenu: { moveTargets: { currentWorkflowId?: string | null } },
+  multiSelection: boolean,
+): (() => void) | undefined {
+  const { showInGraph } = useOpenTaskGraph();
+  const workflowId = moveMenu.moveTargets.currentWorkflowId ?? undefined;
+  return multiSelection ? undefined : () => showInGraph(taskId, workflowId);
+}
+
+/**
+ * Builds the plugin entries once for both menu variants. They share every input
+ * the entries depend on (the processing flags, the edit handler and the context),
+ * so each plugin action's items() is evaluated once per card per render (see
+ * buildCardPluginEntries).
+ */
+function buildSharedPluginMenu(
+  flags: Pick<
+    PluginEntryInputs,
+    "disabled" | "isDeleting" | "isArchiving" | "isDetaching" | "onEdit"
+  >,
+  unlinkMenu: { entries: KanbanCardMenuEntry[]; loadingLabel?: string },
+  pluginMenuContext: PluginTaskMenuContext,
+) {
+  const nativeUnlinkEntries = unlinkMenu.entries;
+  const loadingUnlinkLabel = unlinkMenu.loadingLabel;
+  const pluginEntries = buildCardPluginEntries({
+    disabled: flags.disabled,
+    isDeleting: flags.isDeleting,
+    isArchiving: flags.isArchiving,
+    isDetaching: flags.isDetaching,
+    onEdit: flags.onEdit,
+    nativeUnlinkEntries,
+    loadingUnlinkLabel,
+    pluginMenuContext,
+  });
+  return { pluginMenuContext, pluginEntries, nativeUnlinkEntries, loadingUnlinkLabel };
+}
+
+/** Opens the app-level workspace move form for one captured task. */
+function useWorkspaceMoveRequest(taskId: string, workspaceId: string | null) {
+  const store = useAppStoreApi();
+  if (!workspaceId) return undefined;
+  return () => requestTaskWorkspaceMove(store, taskId, workspaceId);
+}
+
 export function useKanbanCardMenus({
   task,
   workspaceId,
@@ -227,6 +278,7 @@ export function useKanbanCardMenus({
   usePluginRegistry();
   const moveMenu = useKanbanCardMoveMenuActions({ task, steps, isSelected, selectedIds, onMove });
   const dialogs = useTaskMenuDialogState();
+  const onChangeWorkspace = useWorkspaceMoveRequest(task.id, workspaceId);
   const { detachTask, detachingTaskId } = useDetachTask();
   const updateTaskPriority = useUpdateTaskPriority();
   const prUnlinkMenu = useCardPRUnlinkEntries(task);
@@ -238,6 +290,7 @@ export function useKanbanCardMenus({
   const disabled = Boolean(isDeleting || isArchiving || isDetaching);
   const moveDisabled = Boolean(disabled || isMoving);
   const actingOnMultiSelection = Boolean(isSelected && selectedIds && selectedIds.size > 1);
+  const onShowGraph = useShowGraphHandler(task.id, moveMenu, actingOnMultiSelection);
 
   const menuBase = {
     currentWorkflowId: moveMenu.moveTargets.currentWorkflowId,
@@ -256,30 +309,21 @@ export function useKanbanCardMenus({
     onArchive: onArchive ? requestArchiveConfirmation : undefined,
     onDelete: onDelete ? () => dialogs.setShowDeleteConfirm(true) : undefined,
     onDetach: task.parentTaskId && !actingOnMultiSelection ? requestDetachConfirmation : undefined,
+    onShowGraph,
     ...buildLinkDialogHandlers(externalLinkAvailability, dialogs),
     onChangeWorkflow: () => {
       window.setTimeout(() => dialogs.setShowChangeWorkflow(true), 300);
     },
+    onChangeWorkspace,
     pluginLinkActions,
   };
 
-  const pluginMenuContext = buildPluginMenuContext(task, workspaceId, presentation);
-  const nativeUnlinkEntries = prUnlinkMenu.entries;
-  const loadingUnlinkLabel = prUnlinkMenu.loadingLabel;
-  // Both variants below share every input the plugin entries depend on -- the
-  // processing flags, the edit handler and the context -- so build them once:
-  // passing one result to both keeps each plugin action's items() to a single
-  // evaluation per card per render (see buildCardPluginEntries).
-  const pluginEntries = buildCardPluginEntries({
-    disabled: menuBase.disabled,
-    isDeleting: menuBase.isDeleting,
-    isArchiving: menuBase.isArchiving,
-    isDetaching: menuBase.isDetaching,
-    onEdit: menuBase.onEdit,
-    nativeUnlinkEntries,
-    loadingUnlinkLabel,
-    pluginMenuContext,
-  });
+  const { pluginMenuContext, pluginEntries, nativeUnlinkEntries, loadingUnlinkLabel } =
+    buildSharedPluginMenu(
+      menuBase,
+      prUnlinkMenu,
+      buildPluginMenuContext(task, workspaceId, presentation),
+    );
 
   return {
     ...dialogs,

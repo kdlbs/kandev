@@ -257,7 +257,13 @@ func (s *Service) scanDiscoveryRoots(
 			return RepositoryDiscoveryResult{}, err
 		}
 		s.logFilesystemInfo("repository discovery scan started", "repository.discovery.scan", root, trigger)
-		scan, err := s.discoveryScanRoot(ctx, root, s.discoveryMaxDepth())
+		var scan repositoryDiscoveryScanResult
+		var err error
+		if s.discoveryScanRoot != nil {
+			scan, err = s.discoveryScanRoot(ctx, root, s.discoveryMaxDepth())
+		} else {
+			scan, err = scanRootForReposWithExcludedRoots(ctx, root, s.discoveryMaxDepth(), s.discoveryExcludedRoots())
+		}
 		if err != nil {
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 				return RepositoryDiscoveryResult{}, err
@@ -393,7 +399,20 @@ func (s *Service) resolveDiscoveryRoots(ctx context.Context, requestedRoot strin
 	if !isPathAllowed(absRoot, roots) {
 		return nil, ErrPathNotAllowed
 	}
+	if pathAtOrInsideAnyRoot(absRoot, s.discoveryExcludedRoots()) {
+		return nil, ErrPathNotAllowed
+	}
 	return []string{filepath.Clean(absRoot)}, nil
+}
+
+func (s *Service) discoveryExcludedRoots() []string {
+	roots := append([]string(nil), s.discoveryConfig.TaskWorktreeRoots...)
+	if s.repoCloneLocation != nil {
+		if base, err := s.repoCloneLocation.ExpandedBasePath(); err == nil && base != "" {
+			roots = append(roots, base)
+		}
+	}
+	return normalizeRoots(roots)
 }
 
 func (s *Service) effectiveDiscoveryRoots(ctx context.Context) ([]string, error) {
@@ -414,11 +433,6 @@ func (s *Service) effectiveDiscoveryRoots(ctx context.Context) ([]string, error)
 			if root != nil {
 				roots = append(roots, root.Path)
 			}
-		}
-	}
-	if s.repoCloneLocation != nil {
-		if base, err := s.repoCloneLocation.ExpandedBasePath(); err == nil && base != "" {
-			roots = append(roots, base)
 		}
 	}
 	return normalizeRoots(roots), nil

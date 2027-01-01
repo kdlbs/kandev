@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 // Filename starts with "mobile-" so this runs under the mobile-chrome project.
 import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
@@ -38,7 +39,7 @@ async function seedMobilePlan(
   await expect.poll(() => apiClient.getTaskPlan(task.id), { timeout: 30_000 }).not.toBeNull();
   await session.waitForChatIdle({ timeout: 45_000 });
   await session.togglePlanMode();
-  await testPage.getByRole("navigation").getByRole("button", { name: "Plan", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Plan");
   await expect(session.planPanel).toBeVisible({ timeout: 10_000 });
   await expect(session.planPanel).toContainText(PLAN_TEXT, { timeout: 15_000 });
   return session;
@@ -82,7 +83,7 @@ test.describe("mobile: Plan formatting toolbar", () => {
     await expect(toolbar).toBeVisible({ timeout: 10_000 });
     if (prCapture.capturing) {
       await prCapture.screenshot("mobile-plan-formatting-toolbar", {
-        caption: "Mobile Plan formatting controls docked above the task navigation.",
+        caption: "Mobile Plan formatting controls docked at the bottom of the view.",
       });
     }
 
@@ -171,7 +172,7 @@ test.describe("mobile: Plan formatting toolbar", () => {
       .toBe("auto");
     await expect
       .poll(() => editor.evaluate((element) => getComputedStyle(element, "::after").height))
-      .toBe("296px");
+      .toBe(`${keyboardHeight + 48}px`);
 
     const finalLine = editor.getByText(FINAL_LINE, { exact: true });
     const editorScrollContainer = testPage.getByTestId("plan-editor-scroll-container");

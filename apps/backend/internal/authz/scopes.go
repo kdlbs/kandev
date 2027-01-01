@@ -25,15 +25,17 @@ const (
 
 // Workspace scopes are granted by the workspace role, per workspace.
 const (
-	ScopeWorkspaceRead    Scope = "workspace.read"
-	ScopeWorkspaceManage  Scope = "workspace.manage"
-	ScopeTaskWrite        Scope = "task.write"
-	ScopeSessionPrompt    Scope = "session.prompt"
-	ScopeSessionControl   Scope = "session.control"
-	ScopeSessionExec      Scope = "session.exec"
-	ScopeRepositoryManage Scope = "repository.manage"
-	ScopeSecretManage     Scope = "secret.manage"
-	ScopeMemberManage     Scope = "member.manage"
+	ScopeWorkspaceRead      Scope = "workspace.read"
+	ScopeWorkspaceManage    Scope = "workspace.manage"
+	ScopeWorkspaceConfigure Scope = "workspace.configure"
+	ScopeTeamConfigManage   Scope = "team.config.manage"
+	ScopeTaskWrite          Scope = "task.write"
+	ScopeSessionPrompt      Scope = "session.prompt"
+	ScopeSessionControl     Scope = "session.control"
+	ScopeSessionExec        Scope = "session.exec"
+	ScopeRepositoryManage   Scope = "repository.manage"
+	ScopeSecretManage       Scope = "secret.manage"
+	ScopeMemberManage       Scope = "member.manage"
 )
 
 // Definition is a registry entry. Description is developer- and UI-facing
@@ -62,13 +64,15 @@ var registry = []Definition{
 	{ScopeUnitManage, KindOrg, "Create, rename, move, and delete organization units, and place workspaces in them"},
 
 	{ScopeWorkspaceRead, KindWorkspace, "See the workspace, its board, tasks, and transcripts"},
-	{ScopeWorkspaceManage, KindWorkspace, "Rename the workspace, change its defaults, move it between units, delete it"},
+	{ScopeWorkspaceManage, KindWorkspace, "Change workspace access, move it between units, and delete it"},
+	{ScopeWorkspaceConfigure, KindWorkspace, "Author workflows, automations, and ordinary workspace defaults"},
+	{ScopeTeamConfigManage, KindWorkspace, "Manage team-owned workspace credentials, integrations, and MCP definitions"},
 	{ScopeTaskWrite, KindWorkspace, "Create, edit, move, assign, archive, and delete tasks"},
 	{ScopeSessionPrompt, KindWorkspace, "Start or resume a session and message an agent"},
 	{ScopeSessionControl, KindWorkspace, "Stop or cancel a running agent"},
 	{ScopeSessionExec, KindWorkspace, "Open a terminal, run shell commands, write files, and open port previews"},
 	{ScopeRepositoryManage, KindWorkspace, "Add or remove workspace repositories"},
-	{ScopeSecretManage, KindWorkspace, "Manage workspace secrets and integration credentials"},
+	{ScopeSecretManage, KindWorkspace, "Manage workspace secrets, integration credentials, and MCP definitions"},
 	{ScopeMemberManage, KindWorkspace, "Add or remove workspace members and transfer ownership"},
 }
 

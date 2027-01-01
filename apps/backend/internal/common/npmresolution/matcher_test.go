@@ -1,6 +1,47 @@
 package npmresolution
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
+
+func TestNotargetPackageSpecs(t *testing.T) {
+	tests := []struct {
+		name   string
+		stderr string
+		want   []string
+	}{
+		{
+			name: "canonical scoped package",
+			stderr: "npm error code ETARGET\n" +
+				"npm error notarget No matching version found for @scope/dependency@1.2.3.",
+			want: []string{"@scope/dependency@1.2.3"},
+		},
+		{
+			name: "legacy npm prefix",
+			stderr: "npm ERR! code ETARGET\n" +
+				"npm ERR! notarget No matching version found for dependency@1.2.3",
+			want: []string{"dependency@1.2.3"},
+		},
+		{
+			name: "release policy excludes all candidates",
+			stderr: "npm error code ETARGET\n" +
+				"npm error notarget No matching version found for top-level@1.2.3 with a date before <release-date>\n" +
+				"npm error notarget No matching version found for dependency@2.3.4",
+		},
+		{
+			name:   "missing ETARGET code",
+			stderr: "npm error notarget No matching version found for dependency@1.2.3",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := NotargetPackageSpecs(tt.stderr); !slices.Equal(got, tt.want) {
+				t.Fatalf("NotargetPackageSpecs() = %#v, want %#v", got, tt.want)
+			}
+		})
+	}
+}
 
 func TestMatchesReleaseAgePolicyForExactTopLevelPackage(t *testing.T) {
 	const packageSpec = "@agentclientprotocol/claude-agent-acp@0.81.0"

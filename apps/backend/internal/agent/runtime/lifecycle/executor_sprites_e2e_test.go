@@ -31,6 +31,47 @@ import (
 
 var spritesInteractive = flag.Bool("sprites.interactive", false, "block after setup for manual sprite debugging")
 
+func TestSpritesE2ERemoteContinuity(t *testing.T) {
+	spec := remoteContinuityProviderSpec{
+		Name: "Sprites", EnvKey: "SPRITES", ExecutorType: "sprites",
+		Journaled: true, PersistentFiles: true, Sprites: true,
+	}
+	if err := validateRemoteContinuitySpritesCredential(os.Getenv("SPRITES_API_TOKEN"), os.Getenv(remoteContinuitySpritesDisposableOrgEnv)); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("HostRestartRecovery", func(t *testing.T) {
+		runRemoteContinuityRestartTrials(t, spec)
+	})
+	t.Run("HostRestartFailure", func(t *testing.T) {
+		runRemoteContinuityAbsentWorkerScenario(t, spec)
+		runRemoteContinuityExplicitStopScenario(t, spec)
+	})
+	t.Run("ExplicitResume", func(t *testing.T) {
+		mixed := spec
+		mixed.RequireSpritesListOnlyToken = true
+		mixed.RequireSpritesV1Fixture = true
+		runRemoteContinuityExplicitResumeScenario(t, mixed)
+	})
+	t.Run("Sprite2Resume", func(t *testing.T) {
+		v2 := spec
+		v2.RequireSpritesListOnlyToken = true
+		runRemoteContinuityExplicitResumeScenario(t, v2)
+	})
+	t.Run("IdleOwnerDuplicateResumeLateResponse", func(t *testing.T) {
+		runRemoteContinuityIdleOwnerDuplicateResumeScenario(t, spec)
+	})
+	t.Run("RestartNoDispatch", func(t *testing.T) {
+		runRemoteContinuityRestartNoDispatchScenario(t, spec)
+	})
+}
+
+func TestSpritesRemoteContinuityOvernight(t *testing.T) {
+	runRemoteContinuityOvernightScenario(t, remoteContinuityProviderSpec{
+		Name: "Sprites", EnvKey: "SPRITES", ExecutorType: "sprites",
+		Journaled: true, PersistentFiles: true, Sprites: true,
+	})
+}
+
 func TestSpritesE2E_FullFlow(t *testing.T) {
 	t.Skip("")
 	token := os.Getenv("SPRITES_API_TOKEN")

@@ -8,6 +8,7 @@ import {
   type TaskArchiveState,
 } from "@/hooks/domains/session/use-session-resumption";
 import { useTaskStatusSummary } from "@/hooks/domains/task/use-task-status-summary";
+import { useQuickChatTaskSummary } from "@/hooks/domains/task/use-quick-chat-task-summary";
 import { PassthroughTerminal } from "@/components/task/passthrough-terminal";
 import { SessionRecoveryFeedback } from "@/components/task/ensure-session-error";
 import { TaskLaunchErrorProvider } from "@/components/task/task-launch-error-context";
@@ -16,9 +17,11 @@ import type { TaskSession } from "@/lib/types/http";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 import type { QuickChatSession } from "@/lib/state/slices/ui/types";
 import { QuickChatContent } from "./quick-chat-content";
+import type { ChatInputToolbarVariant } from "@/components/task/chat/chat-input-toolbar";
 import { readLastAgentError } from "@/lib/session-last-agent-error";
 import { useTranslation } from "react-i18next";
 import { ConfigChatRestartStatus } from "@/components/config-chat/config-chat-restart-status";
+import { isQuickChatStartupPending } from "./quick-chat-startup-state";
 
 function useIsQuickChatPassthrough(sessionId: string) {
   return useAppStore((state) => {
@@ -41,9 +44,9 @@ type QuickChatSessionViewProps = {
    *  `skipAutomaticRecovery`, so the check-and-resume and remote-status
    *  retry effects do nothing; resume/retry/restore stay manual actions. */
   automaticRecovery?: boolean;
-  /** Renders `QuickChatContent` with `minimalToolbar` (Submit and Stop, no
-   *  mode or model selector) in addition to kind `config`'s own minimal
-   *  toolbar. */
+  /** Renders `QuickChatContent` with the `minimal` toolbar (Submit and Stop,
+   *  no mode, model, or attach control) instead of the standard or kind
+   *  `config` `attachments` toolbar. */
   hideSessionSelectors?: boolean;
   /** Any value other than `undefined`, `null` included, overrides
    *  `resolveTaskArchiveState`. */
@@ -74,14 +77,15 @@ function resolveTaskArchiveState(
   return quickChatTaskId === taskId ? false : null;
 }
 
-/** `hideSessionSelectors` widens kind `config`'s own minimal toolbar to every
- *  kind, rather than replacing it. */
-function resolveMinimalToolbar(
+/** `hideSessionSelectors` reduces every kind to submit/stop; kind `config`
+ *  keeps the attach control beside submit. */
+function resolveToolbarVariant(
   hideSessionSelectors: boolean | undefined,
   kind: QuickChatSession["kind"],
-): boolean {
-  if (hideSessionSelectors) return true;
-  return kind === "config";
+): ChatInputToolbarVariant {
+  if (hideSessionSelectors) return "minimal";
+  if (kind === "config") return "attachments";
+  return "standard";
 }
 
 /** Any value other than `undefined`, `null` included, overrides
@@ -101,8 +105,10 @@ function preventQuickChatAutoResume(
   taskId: string | null,
   taskSession: TaskSession | null,
   summary: TaskStatusSummary | null | undefined,
+  acceptedStartupPending: boolean,
 ): boolean {
   return Boolean(
+    acceptedStartupPending ||
     (taskId && !taskSession) ||
     (summary?.active_error &&
       (summary.active_error.scope === "task" || summary.active_error.session_id === sessionId)) ||
@@ -120,6 +126,7 @@ export function QuickChatSessionView(props: QuickChatSessionViewProps) {
   return <ActiveQuickChatSessionView {...props} />;
 }
 
+// eslint-disable-next-line max-lines-per-function -- composes session, recovery, and inline-chat state for one tab
 function ActiveQuickChatSessionView({
   session,
   onInitialPromptAttempted,
@@ -144,12 +151,19 @@ function ActiveQuickChatSessionView({
   const taskId = taskSession ? (session.taskId ?? taskSession.task_id ?? null) : quickChatTaskId;
   const task = useTask(taskId);
   const statusSummary = useTaskStatusSummary(taskId, task?.statusSummary);
+  useQuickChatTaskSummary(taskId, Boolean(task), session.workspaceId);
   const taskArchiveState = resolveEffectiveTaskArchiveState(
     taskArchiveStateProp,
     taskId,
     task,
     quickChatTaskId,
   );
+  const acceptedStartupPending =
+    session.kind === "chat" &&
+    isQuickChatStartupPending({
+      startupPending: session.startupPending,
+      sessionState: taskSession?.state,
+    });
   const resumption = useSessionResumption(taskId, session.sessionId, taskArchiveState, {
     skipAutomaticRecovery: !automaticRecovery,
     preventAutoResume: preventQuickChatAutoResume(
@@ -157,6 +171,7 @@ function ActiveQuickChatSessionView({
       taskId,
       taskSession,
       statusSummary,
+      acceptedStartupPending,
     ),
   });
   const isPassthrough = useIsQuickChatPassthrough(session.sessionId);
@@ -184,12 +199,16 @@ function ActiveQuickChatSessionView({
         <QuickChatContent
           loadSettings={loadSettings}
           sessionId={session.sessionId}
-          minimalToolbar={resolveMinimalToolbar(hideSessionSelectors, session.kind)}
+          workspaceId={session.workspaceId}
+          taskId={taskId}
+          openingMessageEnabled={session.kind === "chat"}
+          toolbarVariant={resolveToolbarVariant(hideSessionSelectors, session.kind)}
           placeholderOverride={
             session.kind === "config" ? t("chat:configChatPlaceholder") : undefined
           }
           initialPrompt={session.initialPrompt}
           onInitialPromptAttempted={onInitialPromptAttempted}
+          startupPending={acceptedStartupPending}
           initialDraft={initialDraft}
           transformOutgoing={transformOutgoing}
           hideStartupRows={hideStartupRows}

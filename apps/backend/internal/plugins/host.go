@@ -11,11 +11,12 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/kandev/kandev/internal/auth"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/plugins/manifest"
 	"github.com/kandev/kandev/internal/plugins/state"
-	"github.com/kandev/kandev/pkg/pluginsdk"
+	"github.com/kdlbs/kandev/pluginsdk"
 )
 
 // pluginHost implements pluginsdk.Host (the kandev.plugin.v1 Host RPCs, §3
@@ -39,13 +40,14 @@ type pluginHost struct {
 	// host_data.go; this embed only remains as defense-in-depth.
 	pluginsdk.UnimplementedHostData
 
-	service         *Service
-	pluginID        string
-	installationID  string
-	commandStore    *state.CommandStore
-	capabilities    manifest.Capabilities
-	exactSnapshotMu sync.Mutex
-	exactSnapshots  *exactReadSnapshotStore
+	service             *Service
+	pluginID            string
+	installationID      string
+	commandStore        *state.CommandStore
+	capabilities        manifest.Capabilities
+	hasSidebarGroupings bool
+	exactSnapshotMu     sync.Mutex
+	exactSnapshots      *exactReadSnapshotStore
 	// repositoryProviders is the manifest-declared set of provider IDs this
 	// plugin owns. Only these IDs may use the trusted remote-descriptor path
 	// when creating a task; a plugin cannot claim another provider merely by
@@ -72,6 +74,7 @@ type pluginHost struct {
 	workflowSteps    workflowStepLister
 	agentProfiles    agentProfileDataSource
 	sessionCodeStats sessionCodeStatsSource
+	usageDep         func() sessionUsageSource
 	messageData      messageDataSource
 	interactionData  interactionDataSource
 	taskPRs          taskPRSource
@@ -122,6 +125,7 @@ type pluginHost struct {
 	agentConversations         func() AgentConversationService
 	managedConversations       func() ManagedAgentConversationService
 	managedAutomationSchedules func() ManagedConversationScheduleService
+	automationHistoryDataDep   func() AutomationHistoryDataSource
 
 	// log receives the dependency-derivation-failure diagnostic emitted by
 	// attachDependencies (see host_data_dependencies.go). nil on a bare test
@@ -190,14 +194,22 @@ func (h *pluginHost) SetState(ctx context.Context, scope, scopeID, key string, v
 	if err != nil {
 		return fmt.Errorf("plugins: marshal state value: %w", err)
 	}
-	return h.state.Set(ctx, h.pluginID, scope, scopeID, key, raw)
+	if err := h.state.Set(ctx, h.pluginID, scope, scopeID, key, raw); err != nil {
+		return err
+	}
+	h.notifySidebarGroupingState(ctx, scope, scopeID)
+	return nil
 }
 
 func (h *pluginHost) DeleteState(ctx context.Context, scope, scopeID, key string) error {
 	if !h.capabilities.State {
 		return permissionDenied("state")
 	}
-	return h.state.Delete(ctx, h.pluginID, scope, scopeID, key)
+	if err := h.state.Delete(ctx, h.pluginID, scope, scopeID, key); err != nil {
+		return err
+	}
+	h.notifySidebarGroupingState(ctx, scope, scopeID)
+	return nil
 }
 
 func (h *pluginHost) ListState(ctx context.Context, scope, scopeID string) ([]pluginsdk.StateEntry, error) {
@@ -301,7 +313,17 @@ func (h *pluginHost) SetSecret(ctx context.Context, key, value string) error {
 		return err
 	}
 	vaultID := pluginSecretID(h.pluginID, key)
-	return h.secrets.Set(ctx, vaultID, vaultID, value)
+	fences, _, err := h.suspendSSOSecretWrite(ctx, vaultID)
+	if err != nil {
+		return err
+	}
+	if err := h.secrets.Set(ctx, vaultID, vaultID, value); err != nil {
+		return err
+	}
+	if h.service != nil {
+		return h.service.completeSSOBindingWrite(ctx, fences)
+	}
+	return nil
 }
 
 // DeleteSecret removes a plugin-owned secret. Deleting a missing key is not
@@ -310,11 +332,28 @@ func (h *pluginHost) DeleteSecret(ctx context.Context, key string) error {
 	if err := h.checkSecretAccess(key); err != nil {
 		return err
 	}
-	err := h.secrets.Delete(ctx, pluginSecretID(h.pluginID, key))
-	if isSecretNotFound(err) {
-		return nil
+	vaultID := pluginSecretID(h.pluginID, key)
+	fences, _, err := h.suspendSSOSecretWrite(ctx, vaultID)
+	if err != nil {
+		return err
 	}
-	return err
+	err = h.secrets.Delete(ctx, vaultID)
+	if err != nil && !isSecretNotFound(err) {
+		return err
+	}
+	if h.service != nil {
+		if completeErr := h.service.completeSSOBindingWrite(ctx, fences); completeErr != nil {
+			return completeErr
+		}
+	}
+	return nil
+}
+
+func (h *pluginHost) suspendSSOSecretWrite(ctx context.Context, vaultID string) ([]auth.SSOBindingWriteFence, string, error) {
+	if h.service == nil {
+		return nil, "", nil
+	}
+	return h.service.suspendSSOSecretWrite(ctx, h.pluginID, vaultID)
 }
 
 // checkSecretAccess is the shared gate for the plugin-scoped secret RPCs:
@@ -353,6 +392,9 @@ func (h *pluginHost) EmitEvent(ctx context.Context, name string, payload map[str
 	}
 	subject := "plugin." + h.pluginID + "." + name
 	event := bus.NewEvent(subject, "plugin:"+h.pluginID, payload)
+	if h.HostCallContextEnabled() {
+		event.PluginOrigin = &bus.PluginEventOrigin{PluginID: h.pluginID, Reference: pluginsdk.HostCallReference(ctx)}
+	}
 	return h.bus.Publish(ctx, subject, event)
 }
 

@@ -47,7 +47,7 @@ export async function installNewerNegativePRProjectionFixture(
     { taskId, prNumber, updatedAt: COMPACT_SUMMARY_UPDATED_AT },
   );
 
-  await page.route("**/api/v1/workspaces/*/sidebar/query", async (route) => {
+  await page.route("**/api/v1/workspaces/*/sidebar/query*", async (route) => {
     const response = await route.fetch();
     const pageData = (await response.json()) as SidebarTaskPageResponse;
     for (const entry of pageData.entries) {
@@ -67,7 +67,7 @@ export async function installNewerNegativePRProjectionFixture(
     await route.fulfill({ response, json: pageData });
   });
 
-  await page.route("**/api/v1/workflows/*/snapshot", async (route) => {
+  await page.route("**/api/v1/workflows/*/snapshot*", async (route) => {
     const response = await route.fetch();
     const snapshot = (await response.json()) as WorkflowSnapshot;
     const task = snapshot.tasks.find((candidate) => candidate.id === taskId);

@@ -7,6 +7,7 @@ import { CHAT_MENTION_RECENCY_STORAGE_KEY } from "../../../lib/chat-mention-rece
 
 const RECENT_PROMPT_NAME = "Project-Mention-Recency-Prompt";
 const STRONGER_PROMPT_NAME = "Mention-Recency-Strong-Prompt";
+const TASK_TITLE = "Mention-Recency-Mobile-Task";
 
 async function typeMention(editor: Locator, query: string) {
   await expect(editor).toBeEditable();
@@ -44,6 +45,7 @@ test.describe("Mobile chat mention recency", () => {
   // @covers AC-UI-COMPOSER-MENTION-RECENCY-001.1
   // @covers AC-UI-COMPOSER-MENTION-RECENCY-001.4
   // @covers AC-UI-COMPOSER-MENTION-RECENCY-001.8
+  // @covers AC-UI-COMPOSER-MENTION-RECENCY-001.9
   test("touch selection uses the shared recency order in the mobile popup", async ({
     testPage,
     apiClient,
@@ -60,6 +62,10 @@ test.describe("Mobile chat mention recency", () => {
     );
 
     try {
+      await apiClient.seedTask(seedData.workspaceId, TASK_TITLE, {
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+      });
       await testPage.goto("/");
       await testPage.evaluate(
         (key) => window.localStorage.removeItem(key),
@@ -75,7 +81,9 @@ test.describe("Mobile chat mention recency", () => {
         name: /Mention tasks, files, prompts/i,
       });
       await expect(baselineMenu).toBeVisible({ timeout: 10_000 });
+      await expect(baselineMenu.getByRole("option").filter({ hasText: TASK_TITLE })).toBeVisible();
       await expect(baselineMenu.getByRole("option").first()).toContainText(STRONGER_PROMPT_NAME);
+      await expect(baselineMenu.getByRole("option").nth(1)).toContainText(RECENT_PROMPT_NAME);
       await editor.press("Escape");
 
       await typeMention(editor, "Project-Mention");
@@ -85,6 +93,7 @@ test.describe("Mobile chat mention recency", () => {
       await expect(uniqueMenu).toBeVisible({ timeout: 10_000 });
       await uniqueMenu.getByRole("option").filter({ hasText: RECENT_PROMPT_NAME }).tap();
       await expect(uniqueMenu).toHaveCount(0);
+      await expect(editor).toContainText(RECENT_PROMPT_NAME);
 
       await typeMention(editor, "mention");
       const rankedMenu = testPage.getByRole("listbox", {
@@ -93,7 +102,7 @@ test.describe("Mobile chat mention recency", () => {
       await expect(rankedMenu).toBeVisible({ timeout: 10_000 });
       await expect(rankedMenu.getByRole("option").first()).toContainText(RECENT_PROMPT_NAME);
       await prCapture.screenshot("mobile-mention-recency-menu", {
-        caption: "A touch-selected prompt leads the mobile mention popup",
+        caption: "The touch-selected saved prompt leads the mixed mobile mention menu.",
       });
     } finally {
       await apiClient.deletePrompt(recentPrompt.id).catch(() => undefined);

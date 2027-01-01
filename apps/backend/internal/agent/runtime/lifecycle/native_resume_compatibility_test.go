@@ -43,7 +43,8 @@ func TestNativeResumeLegacyCompatibilityDoesNotHideStorageErrors(t *testing.T) {
 					"interrupted": {ID: "interrupted", SessionID: "session", State: models.DeliverySubmissionInterruptedUnknown},
 				}})
 			}
-			execution := &AgentExecution{ID: "execution", SessionID: "session", ACPSessionID: "native", agentctl: agentctl.NewClient(host, port, newTestLogger())}
+			execution := &AgentExecution{ID: "execution", SessionID: "session", agentctl: agentctl.NewClient(host, port, newTestLogger())}
+			execution.setACPSessionID("native")
 			execution.setSessionInitialized(true)
 			require.NoError(t, manager.executionStore.Add(execution))
 			err = manager.AcknowledgeNativeResumeDelivery(context.Background(), "session")

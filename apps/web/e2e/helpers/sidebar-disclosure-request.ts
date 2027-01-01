@@ -15,7 +15,7 @@ export async function heldDisclosure(page: Page, header: Locator, verify: () => 
   const collapsing = (await header.getAttribute("aria-expanded")) === "true";
   const matches = (query: { collapsed_group_keys: string[] }) =>
     query.collapsed_group_keys.includes(key!) === collapsing;
-  await page.route("**/sidebar/query", async (route) => {
+  await page.route("**/sidebar/query*", async (route) => {
     if (!matches(route.request().postDataJSON())) return route.continue();
     arrived.release();
     await release.promise;
@@ -23,7 +23,7 @@ export async function heldDisclosure(page: Page, header: Locator, verify: () => 
   });
   const response = page.waitForResponse(
     (result) =>
-      result.url().endsWith("/sidebar/query") &&
+      new URL(result.url()).pathname.endsWith("/sidebar/query") &&
       result.request().method() === "POST" &&
       matches(result.request().postDataJSON()),
   );

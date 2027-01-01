@@ -56,6 +56,18 @@ func TestKubernetesTaskPodRejectsDifferentProfile(t *testing.T) {
 	require.Len(t, f.resources.createdPods, 1)
 }
 
+func TestKubernetesRetainedPodKeepsUnscopedAuthAfterProfileEdit(t *testing.T) {
+	f := newTaskPodFixture(t)
+	f.launch(t, 1)
+	req := taskPodRequest(2)
+	req.Metadata[MetadataKeyKubernetesWorkloadType] = string(kubeexecutor.WorkloadTypeSandbox)
+	instance, err := f.runtime.CreateInstance(t.Context(), req)
+	require.NoError(t, err)
+	_, active, _ := f.control.snapshot()
+	require.False(t, active[instance.InstanceID].ScopedInstanceAuth)
+	require.Equal(t, instance.AuthToken, instance.Client.AuthToken())
+}
+
 func TestKubernetesTaskPodMissingRetainedCredentialsExplainsReuseRefusal(t *testing.T) {
 	f := newTaskPodFixture(t)
 	instance := f.launch(t, 1)

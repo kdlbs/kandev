@@ -2,6 +2,11 @@ import type { Locator } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
+import { addSecondSpritesProfile } from "./sprites-profile-creation";
+
+test("Add a second Sprites profile", async ({ testPage, apiClient }) => {
+  await addSecondSpritesProfile(testPage, apiClient, true);
+});
 
 const INITIAL_IMAGE_TAG = "kandev/e2e:mobile-routing-initial";
 const EDITED_IMAGE_TAG = "kandev/e2e:mobile-routing-edited";
@@ -73,7 +78,9 @@ test("phone profile navigation reaches the complete Docker editor", async ({
     );
     await saveButton.tap();
     await saveResponse;
-    await expect(testPage.getByText("Profile saved")).toBeVisible();
+    await expect(
+      testPage.getByTestId("toast-message").getByText("Profile saved", { exact: true }),
+    ).toBeVisible();
     await expect
       .poll(
         async () => (await apiClient.getExecutorProfile(executor.id, profile.id)).config?.image_tag,

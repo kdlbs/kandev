@@ -82,6 +82,86 @@ func TestWorkflowAttention_JoblessForkApproval(t *testing.T) {
 	}
 }
 
+func TestWorkflowAttention_ForkReviewEventRunIsApprovalHold(t *testing.T) {
+	client := &workflowAttentionTestClient{MockClient: NewMockClient()}
+	pr := &PR{
+		Number:        143,
+		State:         "open",
+		HeadSHA:       "head-sha",
+		HeadBranch:    "feature/approval",
+		HeadRepoOwner: "contributor",
+		HeadRepoName:  "widget-fork",
+		RepoOwner:     "acme",
+		RepoName:      "widget",
+	}
+	client.AddPR(pr)
+	created := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
+	client.ReplaceWorkflowRuns("acme", "widget", pr.HeadSHA, []WorkflowRun{{
+		ID: 901, RunAttempt: 1, WorkflowID: 77, Name: "Claude Code",
+		Event: workflowEventPullRequestReviewComment, Status: workflowStatusCompleted,
+		Conclusion: workflowConclusionActionRequired,
+		HeadSHA:    pr.HeadSHA, HeadBranch: pr.HeadBranch,
+		HeadRepoOwner: "contributor", HeadRepoName: "widget-fork",
+		PullRequests: []WorkflowRunPullRequest{{
+			Number: pr.Number, HeadSHA: pr.HeadSHA, HeadBranch: pr.HeadBranch,
+			HeadRepoOwner: "contributor", HeadRepoName: "widget-fork",
+		}},
+		CreatedAt: created, UpdatedAt: created,
+	}})
+
+	status, err := client.GetPRStatus(context.Background(), "acme", "widget", 143)
+	if err != nil {
+		t.Fatalf("GetPRStatus() error = %v", err)
+	}
+	if status.WorkflowAttention == nil ||
+		status.WorkflowAttention.State != WorkflowAttentionApprovalRequired {
+		t.Fatalf("attention = %#v, want approval_required", status.WorkflowAttention)
+	}
+	if len(status.WorkflowAttention.Runs) != 1 ||
+		status.WorkflowAttention.Runs[0].Reason != workflowAttentionApprovalRequiredReason {
+		t.Fatalf("attention runs = %#v, want one approval reason", status.WorkflowAttention.Runs)
+	}
+}
+
+func TestWorkflowAttention_BaseSourcedReviewEventRunStaysActionRequired(t *testing.T) {
+	client := &workflowAttentionTestClient{MockClient: NewMockClient()}
+	pr := &PR{
+		Number:        143,
+		State:         "open",
+		HeadSHA:       "head-sha",
+		HeadBranch:    "feature/approval",
+		HeadRepoOwner: "contributor",
+		HeadRepoName:  "widget-fork",
+		RepoOwner:     "acme",
+		RepoName:      "widget",
+	}
+	client.AddPR(pr)
+	created := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
+	client.ReplaceWorkflowRuns("acme", "widget", pr.HeadSHA, []WorkflowRun{{
+		ID: 900, RunAttempt: 1, WorkflowID: 77, Name: "Claude Code",
+		Event: workflowEventPullRequestReview, Status: workflowStatusCompleted,
+		Conclusion: workflowConclusionActionRequired,
+		HeadSHA:    pr.HeadSHA, HeadBranch: pr.HeadBranch,
+		// REST reports the base repository as the source and omits the
+		// association for review-event runs.
+		HeadRepoOwner: "acme", HeadRepoName: "widget",
+		CreatedAt: created, UpdatedAt: created,
+	}})
+
+	status, err := client.GetPRStatus(context.Background(), "acme", "widget", 143)
+	if err != nil {
+		t.Fatalf("GetPRStatus() error = %v", err)
+	}
+	if status.WorkflowAttention == nil ||
+		status.WorkflowAttention.State != WorkflowAttentionActionRequired {
+		t.Fatalf("attention = %#v, want generic action_required", status.WorkflowAttention)
+	}
+	if len(status.WorkflowAttention.Runs) != 1 ||
+		status.WorkflowAttention.Runs[0].Reason != workflowAttentionActionRequiredReason {
+		t.Fatalf("attention runs = %#v, want one generic reason", status.WorkflowAttention.Runs)
+	}
+}
+
 func TestWorkflowAttention_LatestRunAndAssociationFiltering(t *testing.T) {
 	client := &workflowAttentionTestClient{MockClient: NewMockClient()}
 	pr := &PR{
@@ -274,6 +354,63 @@ func TestWorkflowAttention_DeniedReadIsUnknown(t *testing.T) {
 	}
 	if attention.State != WorkflowAttentionUnknown || attention.HeadSHA != pr.HeadSHA {
 		t.Fatalf("attention = %#v, want unknown same-head observation", attention)
+	}
+}
+
+// @covers AC-INTEGRATIONS-GITHUB-WORKFLOW-ATTENTION-001.6
+// @covers AC-INTEGRATIONS-GITHUB-WORKFLOW-ATTENTION-001.10
+func TestWorkflowAttention_UnavailableJobEvidenceIsUnknown(t *testing.T) {
+	pr := &PR{
+		Number: 40, State: "open", HeadSHA: "head-sha", HeadBranch: "feature",
+		RepoOwner: "acme", RepoName: "widget",
+		HeadRepoOwner: "contributor", HeadRepoName: "widget-fork",
+	}
+	runs := make([]WorkflowRun, 0, 8)
+	for index := 0; index < 8; index++ {
+		runs = append(runs, WorkflowRun{
+			ID: int64(100 + index), RunAttempt: 1, WorkflowID: int64(10 + index),
+			Name: "CI " + string(rune('A'+index)), Event: "pull_request",
+			Status: "completed", Conclusion: "action_required",
+			HeadSHA: pr.HeadSHA, HeadBranch: pr.HeadBranch,
+			HeadRepoOwner: pr.HeadRepoOwner, HeadRepoName: pr.HeadRepoName,
+		})
+	}
+	reads := 0
+	readJobs := func(_ context.Context, runID int64, _ int) ([]WorkflowJob, error) {
+		reads++
+		if runID == runs[len(runs)-1].ID {
+			return nil, &AdmissionDeferredError{Delay: time.Second, Reason: "test pacing"}
+		}
+		return nil, nil
+	}
+
+	attention := classifyWorkflowAttentionWithJobs(context.Background(), "acme", "widget", pr, runs, readJobs)
+	if attention.State != WorkflowAttentionUnknown || attention.HeadSHA != pr.HeadSHA || len(attention.Runs) != 0 {
+		t.Fatalf("attention = %#v, want unknown with no runs", attention)
+	}
+	if reads != len(runs) {
+		t.Fatalf("job reads = %d, want %d before the deferred read", reads, len(runs))
+	}
+
+	previous := &TaskPR{
+		HeadSHA: pr.HeadSHA,
+		WorkflowAttention: &WorkflowAttention{
+			State:      WorkflowAttentionApprovalRequired,
+			HeadSHA:    pr.HeadSHA,
+			ObservedAt: time.Now().UTC().Add(-time.Minute),
+			Runs:       []WorkflowAttentionRun{{RunID: 100, Name: "CI A", Reason: workflowAttentionApprovalRequiredReason}},
+		},
+	}
+	resolved := resolveTaskPRWorkflowAttention(previous, &PRStatus{
+		PR:                         pr,
+		WorkflowAttention:          attention,
+		WorkflowAttentionPopulated: true,
+	}, pr.HeadSHA)
+	if resolved == nil || resolved.State != WorkflowAttentionApprovalRequired || !resolved.Stale {
+		t.Fatalf("resolved attention = %#v, want stale preserved approval", resolved)
+	}
+	if !resolved.ObservedAt.Equal(previous.WorkflowAttention.ObservedAt) {
+		t.Fatalf("observed_at = %v, want %v", resolved.ObservedAt, previous.WorkflowAttention.ObservedAt)
 	}
 }
 

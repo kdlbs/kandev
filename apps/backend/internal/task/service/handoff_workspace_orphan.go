@@ -27,10 +27,10 @@ var errWorkspaceMetadataChangedConcurrently = errors.New("workspace metadata cha
 // (cascade and manual root) must clear exactly what was stamped — routing
 // the mutation through one place is what keeps them from drifting apart.
 const (
-	orphanedWorkspaceKey         = "orphaned"
-	orphanedReasonWorkspaceKey   = "orphaned_reason"
-	orphanedParentIDKey          = "orphaned_parent_id"
-	orphanedAtKey                = "orphaned_at"
+	orphanedWorkspaceKey         = models.WorkspaceOrphanedKey
+	orphanedReasonWorkspaceKey   = models.WorkspaceOrphanedReasonKey
+	orphanedParentIDKey          = models.WorkspaceOrphanedParentIDKey
+	orphanedAtKey                = models.WorkspaceOrphanedAtKey
 	orphanedReasonParentArchived = "parent_archived"
 )
 

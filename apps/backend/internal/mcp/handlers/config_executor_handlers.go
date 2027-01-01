@@ -230,7 +230,7 @@ func executorOwnershipCode(err error) string {
 		return ws.ErrorCodeNotFound
 	case errors.Is(err, service.ErrForbidden):
 		return ws.ErrorCodeForbidden
-	case errors.Is(err, models.ErrExecutorOwnershipChanged):
+	case errors.Is(err, models.ErrExecutorOwnershipChanged), errors.Is(err, models.ErrProfileCredentialSourcesChanged):
 		return ws.ErrorCodeConflict
 	case errors.Is(err, models.ErrExecutorOwnershipInvalid):
 		return ws.ErrorCodeValidation

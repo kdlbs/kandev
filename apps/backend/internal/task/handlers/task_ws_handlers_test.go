@@ -14,6 +14,8 @@ import (
 	"github.com/kandev/kandev/internal/orchestrator"
 	"github.com/kandev/kandev/internal/task/dto"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository"
+	"github.com/kandev/kandev/internal/task/repository/completion"
 	"github.com/kandev/kandev/internal/task/service"
 	usermodels "github.com/kandev/kandev/internal/user/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -70,6 +72,18 @@ func (r *wsTaskRepo) GetTask(_ context.Context, id string) (*models.Task, error)
 	return &models.Task{ID: "task-b", WorkspaceID: "ws-b", Title: "Victim", State: v1.TaskStateTODO}, nil
 }
 
+func (r *wsTaskRepo) GetTasksByIDs(ctx context.Context, ids []string) ([]*models.Task, error) {
+	tasks := make([]*models.Task, 0, len(ids))
+	for _, id := range ids {
+		task, err := r.GetTask(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, task)
+	}
+	return tasks, nil
+}
+
 func (r *wsTaskRepo) GetWorkspace(_ context.Context, id string) (*models.Workspace, error) {
 	if id != "ws-b" {
 		return nil, fmt.Errorf("workspace not found: %s", id)
@@ -104,6 +118,12 @@ func (r *wsTaskRepo) ReparentDirectChildrenInWorkspace(_ context.Context, _, _, 
 	return nil
 }
 
+func (r *wsTaskRepo) ReparentDirectChildrenInWorkspaceReturningIDs(
+	context.Context, string, string, string, []string,
+) ([]string, error) {
+	return nil, nil
+}
+
 func (r *wsTaskRepo) ArchiveTask(_ context.Context, id string) error {
 	r.archived = append(r.archived, id)
 	return nil
@@ -116,6 +136,28 @@ func (r *wsTaskRepo) ArchiveTaskIfActiveWithVacatedStep(_ context.Context, id, _
 func (r *wsTaskRepo) UpdateTaskState(_ context.Context, id string, _ v1.TaskState) error {
 	r.stateUpdates = append(r.stateUpdates, id)
 	return nil
+}
+
+func (r *wsTaskRepo) UpdateTaskStateWithCompletionAdmission(ctx context.Context, id string, state v1.TaskState, _ *completion.Admission) error {
+	return r.UpdateTaskState(ctx, id, state)
+}
+
+func (r *wsTaskRepo) UpdateTaskFieldsWithParentAdmissionAndCompletionAdmission(
+	ctx context.Context,
+	id string,
+	update models.TaskFieldUpdate,
+	validate repository.TaskParentValidator,
+	_ *completion.Admission,
+) (*models.TaskFieldUpdateResult, error) {
+	return r.UpdateTaskFieldsWithParentAdmission(ctx, id, update, validate)
+}
+
+func (r *wsTaskRepo) UpdateTaskPreservingDeferredLaunchWithCompletionAdmission(
+	ctx context.Context,
+	task *models.Task,
+	_ *completion.Admission,
+) error {
+	return r.UpdateTaskPreservingDeferredLaunch(ctx, task)
 }
 
 func (r *wsTaskRepo) CreateTask(_ context.Context, task *models.Task) error {
@@ -151,12 +193,37 @@ func newWSTaskHandlers(t *testing.T, repo *wsTaskRepo) *TaskHandlers {
 	log := newTestLogger(t)
 	svc := service.NewService(service.Repos{
 		Workspaces: repo, Tasks: repo, TaskRepos: repo,
-		Workflows: repo, Messages: repo, Turns: repo,
+		WorkspaceFolders: repo,
+		Workflows:        repo, Messages: repo, Turns: repo,
 		Sessions: repo, GitSnapshots: repo, RepoEntities: repo,
 		Executors: repo, Environments: repo, TaskEnvironments: repo,
 		Reviews: repo,
 	}, nil, log, service.RepositoryDiscoveryConfig{})
 	return &TaskHandlers{service: svc, logger: log}
+}
+
+func TestWSCreateTaskConversionPreservesMixedRepositoryOrder(t *testing.T) {
+	got := convertToServiceRepos([]dto.TaskRepositoryInput{
+		{RepositoryID: "repo-local", BaseBranch: "develop", CheckoutBranch: "feature/local", CheckoutSource: "remote_origin", ExpectedOrigin: "https://github.com/acme/local.git"},
+		{
+			RemoteURL: "https://git.example.test/acme/remote.git", BaseBranch: "main",
+			CheckoutBranch: "feature/remote", Provider: "fixture-source-control",
+			ProviderHost: "https://git.example.test", ProviderScope: "workspace-a",
+			ProviderRepoID: "remote-42", ProviderOwner: "acme", ProviderName: "remote", PRNumber: 42,
+		},
+	})
+
+	require.Len(t, got, 2)
+	assert.Equal(t, service.TaskRepositoryInput{
+		RepositoryID: "repo-local", BaseBranch: "develop", CheckoutBranch: "feature/local",
+		CheckoutSource: "remote_origin", ExpectedOrigin: "https://github.com/acme/local.git",
+	}, got[0])
+	assert.Equal(t, service.TaskRepositoryInput{
+		RemoteURL: "https://git.example.test/acme/remote.git", BaseBranch: "main",
+		CheckoutBranch: "feature/remote", Provider: "fixture-source-control",
+		ProviderHost: "https://git.example.test", ProviderScope: "workspace-a",
+		ProviderRepoID: "remote-42", ProviderOwner: "acme", ProviderName: "remote", PRNumber: 42,
+	}, got[1])
 }
 
 // asUser returns a context carrying a scoped identity. An identity-free

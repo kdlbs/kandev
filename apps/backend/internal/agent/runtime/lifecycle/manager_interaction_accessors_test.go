@@ -405,7 +405,7 @@ func TestStopAgentWithReasonRetainsExecutionWhenBackendCleanupFails(t *testing.T
 	mgr := NewManager(newTestRegistry(), bus, execRegistry, nil, nil, nil, ExecutorFallbackWarn, "", log)
 	cleanupManagerStopCh(t, mgr)
 	runtimeSecrets := newInMemorySecretStore()
-	for id := range map[string]struct{}{"legacy-auth-ref": {}, "legacy-nonce-ref": {}} {
+	for id := range map[string]struct{}{"kandev-runtime:exec-k8s:agentctl-auth": {}, "kandev-runtime:exec-k8s:agentctl-bootstrap": {}} {
 		require.NoError(t, runtimeSecrets.Create(context.Background(), &secrets.SecretWithValue{
 			Secret: secrets.Secret{ID: id, Name: id}, Value: "secret",
 		}))
@@ -415,8 +415,8 @@ func TestStopAgentWithReasonRetainsExecutionWhenBackendCleanupFails(t *testing.T
 		ID: "exec-k8s", TaskID: "task-k8s", SessionID: "session-k8s",
 		RuntimeName: executor.NameKubernetes, Status: v1.AgentStatusRunning,
 		metadata: map[string]interface{}{
-			MetadataKeyAuthTokenSecret:      "legacy-auth-ref",
-			MetadataKeyBootstrapNonceSecret: "legacy-nonce-ref",
+			MetadataKeyAuthTokenSecret:      "kandev-runtime:exec-k8s:agentctl-auth",
+			MetadataKeyBootstrapNonceSecret: "kandev-runtime:exec-k8s:agentctl-bootstrap",
 		},
 	}))
 
@@ -467,15 +467,18 @@ func testPersistedKubernetesCleanupAfterRestart(t *testing.T, reason string, for
 	metadata[MetadataKeyKubernetesKubeContext] = "stale-context"
 	metadata[MetadataKeyKubernetesRequestTimeoutSeconds] = "10"
 	runtimeSecrets := newInMemorySecretStore()
+	ownerID := getMetadataString(metadata, MetadataKeyKubernetesResourceInstanceID)
+	authID := kubernetesRuntimeSecretID(ownerID, runtimeAuthKind)
+	nonceID := kubernetesRuntimeSecretID(ownerID, runtimeBootstrapKind)
 	for id, value := range map[string]string{
-		"legacy-auth-ref": "agentctl-token", "legacy-nonce-ref": "bootstrap-nonce",
+		authID: "agentctl-token", nonceID: "bootstrap-nonce",
 	} {
 		require.NoError(t, runtimeSecrets.Create(context.Background(), &secrets.SecretWithValue{
 			Secret: secrets.Secret{ID: id, Name: id}, Value: value,
 		}))
 	}
-	metadata[MetadataKeyAuthTokenSecret] = "legacy-auth-ref"
-	metadata[MetadataKeyBootstrapNonceSecret] = "legacy-nonce-ref"
+	metadata[MetadataKeyAuthTokenSecret] = authID
+	metadata[MetadataKeyBootstrapNonceSecret] = nonceID
 	row := &models.ExecutorRunning{
 		ID: instance.SessionID, SessionID: instance.SessionID, TaskID: instance.TaskID,
 		ExecutorID: "executor-1", ExecutionProfileID: "agent-profile-1", AgentExecutionID: instance.InstanceID,

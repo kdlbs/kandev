@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "PR check indicators stay yellow while checks are still running instead of briefly turning red because of a superseded failure."
+}

@@ -3,7 +3,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { ToastProvider } from "@/components/toast-provider";
-import { processFile, type FileAttachment } from "@/components/task/chat/file-attachment";
+import {
+  MAX_FILE_SIZE,
+  processFile,
+  type FileAttachment,
+} from "@/components/task/chat/file-attachment";
 import { useQuickChatSetupDraft } from "@/components/quick-chat/use-quick-chat-setup-draft";
 import type { PluginComposerSlotProps } from "@/lib/plugins/types";
 import type { TaskFormInputsHandle } from "./task-create-dialog-types";
@@ -199,7 +203,7 @@ it("uses the task-less Quick Chat plugin surface and submits its current draft",
   expect(submit).toHaveBeenCalledOnce();
 });
 
-it("restores staged attachments and reports opening draft edits", () => {
+it("restores staged attachments and clears validation when a file is removed", async () => {
   const formRef = createRef<TaskFormInputsHandle>();
   const onAttachmentsChange = vi.fn();
   const onDescriptionValueChange = vi.fn();
@@ -213,7 +217,7 @@ it("restores staged attachments and reports opening draft edits", () => {
     deliveryMode: "path",
     uploadStatus: "ready",
   };
-  render(
+  const { container } = render(
     <TaskFormInputs
       isSessionMode
       autoFocus={false}
@@ -234,6 +238,16 @@ it("restores staged attachments and reports opening draft edits", () => {
   });
   expect(onDescriptionValueChange).toHaveBeenCalledWith("updated prompt");
   expect(onAttachmentsChange).toHaveBeenLastCalledWith([attachment]);
+
+  const oversized = new File(["oversized"], "large.txt", { type: TEXT_MIME_TYPE });
+  Object.defineProperty(oversized, "size", { value: MAX_FILE_SIZE + 1 });
+  chooseFile(container, oversized);
+  expect(await screen.findByTestId("task-attachment-error")).toBeTruthy();
+  fireEvent.click(screen.getByTestId("context-chip-remove"));
+
+  expect(screen.queryByTestId("task-attachment-error")).toBeNull();
+  expect(formRef.current?.getValue()).toBe("updated prompt");
+  expect(onAttachmentsChange).toHaveBeenLastCalledWith([]);
 });
 
 it("keeps a completed upload ready when Quick Chat setup unmounts and returns", async () => {

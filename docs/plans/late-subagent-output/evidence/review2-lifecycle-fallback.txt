@@ -1,0 +1,13 @@
+Command: cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle -run 'TestLateSubagentFallbackOwnership' -v
+Result: PASS
+
+=== RUN   TestLateSubagentFallbackOwnership
+=== RUN   TestLateSubagentFallbackOwnership/message_buffers_coalescing_and_protocol_appends_preserve_child_owner
+=== RUN   TestLateSubagentFallbackOwnership/reasoning_buffers_coalescing_and_protocol_appends_preserve_child_owner
+=== RUN   TestLateSubagentFallbackOwnership/buffer_flush_preserves_message_and_reasoning_owners
+--- PASS: TestLateSubagentFallbackOwnership (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/message_buffers_coalescing_and_protocol_appends_preserve_child_owner (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/reasoning_buffers_coalescing_and_protocol_appends_preserve_child_owner (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/buffer_flush_preserves_message_and_reasoning_owners (0.00s)
+PASS
+ok  	github.com/kandev/kandev/internal/agent/runtime/lifecycle	0.029s

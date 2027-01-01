@@ -5,13 +5,71 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
+	"github.com/stretchr/testify/require"
 )
+
+func TestSyntheticIdleCompletionDoesNotSettlePendingDelivery(t *testing.T) {
+	ctx := context.Background()
+	manager := NewManager(&config.InstanceConfig{
+		WorkDir: t.TempDir(), SessionID: "session", DeliveryStreamID: "stream",
+		DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 1,
+		DurableJournalPath: filepath.Join(t.TempDir(), "delivery.bbolt"),
+	}, newTestLogger(t))
+	require.NoError(t, manager.deliveryJournalErr)
+	t.Cleanup(func() { require.NoError(t, manager.closeDeliveryJournal()) })
+	submission, err := manager.AdmitDeliverySubmission(ctx, journal.Submission{
+		ID: "pending", SessionID: "session", IncarnationID: "incarnation",
+		HarnessGeneration: 1, StreamID: "stream", Hash: "hash", Payload: []byte("prompt"),
+	})
+	require.NoError(t, err)
+	_, err = manager.deliveryJournal.TransitionSubmission(ctx, submission.ID, journal.SubmissionDispatching, time.Now().UTC())
+	require.NoError(t, err)
+	manager.deliveryActiveMu.Lock()
+	manager.deliveryActiveID = submission.ID
+	manager.deliveryActiveMu.Unlock()
+	manager.TrackDeliverySubmission(submission.ID, 1)
+
+	updates := make(chan adapter.AgentEvent, 2)
+	done := make(chan struct{})
+	var closeOnce sync.Once
+	closeUpdates := func() { closeOnce.Do(func() { close(updates) }) }
+	manager.wg.Add(1)
+	go func() {
+		manager.forwardUpdates(&stubAdapter{updatesCh: updates}, make(chan struct{}))
+		close(done)
+	}()
+	t.Cleanup(func() { closeUpdates(); <-done })
+	updates <- adapter.AgentEvent{
+		Type: adapter.EventTypeComplete,
+		Data: map[string]any{"synthetic": true, "synthetic_reason": "async_turn_idle"},
+	}
+	require.Eventually(t, func() bool {
+		retained, _, replayErr := manager.deliveryJournal.Replay(ctx, "stream", 0, 10)
+		return replayErr == nil && len(retained) == 1
+	}, 5*time.Second, 10*time.Millisecond)
+	pending, err := manager.deliveryJournal.GetSubmission(ctx, submission.ID)
+	require.NoError(t, err)
+	require.Equal(t, journal.SubmissionDispatching, pending.State)
+	updates <- adapter.AgentEvent{Type: adapter.EventTypeComplete, PromptGeneration: 1}
+	closeUpdates()
+	<-done
+
+	retained, _, err := manager.deliveryJournal.Replay(ctx, "stream", 0, 10)
+	require.NoError(t, err)
+	require.Len(t, retained, 2)
+	require.Empty(t, retained[0].SubmissionID)
+	require.Equal(t, submission.ID, retained[1].SubmissionID)
+	after, err := manager.deliveryJournal.GetSubmission(ctx, submission.ID)
+	require.NoError(t, err)
+	require.Equal(t, journal.SubmissionCompleted, after.State)
+}
 
 func TestDetachedDurableProducerExceedsQueue(t *testing.T) {
 	// Exceed the one-slot notification queue without making disk throughput

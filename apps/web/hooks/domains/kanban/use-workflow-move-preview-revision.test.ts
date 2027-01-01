@@ -597,3 +597,54 @@ it("exposes the authoritative revision through the hook", () => {
   rerender();
   expect(result.current).not.toBe(first);
 });
+
+it("invalidates move previews when the summary runtime-config digest changes", () => {
+  resetState();
+  const task = state.kanban.tasks[0]!;
+  task.metadata = {
+    ...(task.metadata ?? {}),
+    initial_session_runtime_config_digest: "digest-a",
+  };
+  const first = getWorkflowMovePreviewRevision(state as AppState, TASK_ID, WORKFLOW_ID, "step-2");
+
+  task.metadata = {
+    ...task.metadata,
+    initial_session_runtime_config_digest: "digest-b",
+  };
+  const afterDigest = getWorkflowMovePreviewRevision(
+    state as AppState,
+    TASK_ID,
+    WORKFLOW_ID,
+    "step-2",
+  );
+  expect(afterDigest).not.toBe(first);
+
+  task.metadata = {
+    ...task.metadata,
+    initial_session_runtime_config_digest: "digest-b",
+    unrelated: true,
+  };
+  expect(getWorkflowMovePreviewRevision(state as AppState, TASK_ID, WORKFLOW_ID, "step-2")).toBe(
+    afterDigest,
+  );
+});
+
+it("invalidates previews when user settings change but ignores capture state", () => {
+  resetState();
+  const session = state.taskSessionsByTask.itemsByTaskId[TASK_ID]![0]!;
+  const revision = () =>
+    getWorkflowMovePreviewRevision(state as AppState, TASK_ID, WORKFLOW_ID, "step-2");
+  session.metadata = {
+    starting_config_capture_pending: true,
+    user_session_settings: { model: "mock-slow" },
+  };
+  const first = revision();
+  session.metadata = {
+    starting_config_capture_pending: false,
+    starting_config_capture_step_id: "step-2",
+    user_session_settings: { model: "mock-slow" },
+  };
+  expect(revision()).toBe(first);
+  session.metadata = { ...session.metadata, user_session_settings: { model: "mock-fast" } };
+  expect(revision()).not.toBe(first);
+});

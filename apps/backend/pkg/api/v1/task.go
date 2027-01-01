@@ -160,12 +160,14 @@ type TaskWorkspaceFolder struct {
 
 // Task represents a Kanban task
 type Task struct {
+	ExecutionGrade         string                 `json:"execution_grade"`
 	ID                     string                 `json:"id"`
 	WorkspaceID            string                 `json:"workspace_id"`
 	InitialWorkspaceLayout string                 `json:"initial_workspace_layout,omitempty"`
 	WorkflowID             string                 `json:"workflow_id"`
 	Title                  string                 `json:"title"`
 	Description            string                 `json:"description"`
+	FlagNote               string                 `json:"flag_note"`
 	State                  TaskState              `json:"state"`
 	Priority               string                 `json:"priority"`
 	Repositories           []TaskRepository       `json:"repositories,omitempty"`
@@ -194,6 +196,8 @@ type Task struct {
 	WorkspaceOrphaned bool   `json:"workspace_orphaned,omitempty"`
 	IsEphemeral       bool   `json:"is_ephemeral"`        // Ephemeral tasks are not shown in kanban, used for quick chat
 	ParentID          string `json:"parent_id,omitempty"` // FK to parent task for subtasks
+	AgentProjectID    string `json:"agent_project_id,omitempty"`
+	AgentProjectTier  string `json:"agent_project_tier,omitempty"`
 	Autopilot         bool   `json:"autopilot"`
 	Identifier        string `json:"identifier,omitempty"`
 }
@@ -206,15 +210,45 @@ type TaskRepositoryInput struct {
 	BranchPolicyID  string                     `json:"branch_policy_id,omitempty"`
 }
 
+// TaskWorkspaceSourceInput is one ordered repository or local-folder source
+// used when creating a task. The complete list is presence-aware at transport
+// boundaries so an empty list means an explicit scratch workspace.
+type TaskWorkspaceSourceInput struct {
+	Kind                string                     `json:"kind"`
+	CheckoutOptions     *RepositoryCheckoutOptions `json:"checkout_options,omitempty"`
+	RepositoryID        string                     `json:"repository_id,omitempty"`
+	LocalPath           string                     `json:"local_path,omitempty"`
+	GitHubURL           string                     `json:"github_url,omitempty"`
+	RemoteURL           string                     `json:"remote_url,omitempty"`
+	Provider            string                     `json:"provider,omitempty"`
+	ProviderHost        string                     `json:"provider_host,omitempty"`
+	ProviderScope       string                     `json:"provider_scope,omitempty"`
+	ProviderRepoID      string                     `json:"provider_repo_id,omitempty"`
+	ProviderOwner       string                     `json:"provider_owner,omitempty"`
+	ProviderName        string                     `json:"provider_name,omitempty"`
+	CheckoutSource      string                     `json:"checkout_source,omitempty"`
+	ExpectedOrigin      string                     `json:"expected_origin,omitempty"`
+	BaseBranch          string                     `json:"base_branch,omitempty"`
+	CheckoutBranch      string                     `json:"checkout_branch,omitempty"`
+	BranchPolicyID      string                     `json:"branch_policy_id,omitempty"`
+	PRNumber            int                        `json:"pr_number,omitempty"`
+	DisplayName         string                     `json:"display_name,omitempty"`
+	FreshBranch         bool                       `json:"fresh_branch,omitempty"`
+	NewBranchName       string                     `json:"new_branch_name,omitempty"`
+	ConfirmDiscard      bool                       `json:"confirm_discard,omitempty"`
+	ConsentedDirtyFiles []string                   `json:"consented_dirty_files,omitempty"`
+}
+
 // CreateTaskRequest for creating a new task
 type CreateTaskRequest struct {
-	Title          string                 `json:"title" binding:"required,max=500"`
-	Description    string                 `json:"description" binding:"required"`
-	Priority       string                 `json:"priority,omitempty" binding:"omitempty,oneof=critical high medium low"`
-	Repositories   []TaskRepositoryInput  `json:"repositories,omitempty"`
-	Metadata       map[string]interface{} `json:"metadata,omitempty"`
-	StartAgent     bool                   `json:"start_agent,omitempty"`
-	AgentProfileID string                 `json:"agent_profile_id,omitempty"`
+	Title            string                      `json:"title" binding:"required,max=500"`
+	Description      string                      `json:"description" binding:"required"`
+	Priority         string                      `json:"priority,omitempty" binding:"omitempty,oneof=critical high medium low"`
+	Repositories     []TaskRepositoryInput       `json:"repositories,omitempty"`
+	WorkspaceSources *[]TaskWorkspaceSourceInput `json:"workspace_sources,omitempty"`
+	Metadata         map[string]interface{}      `json:"metadata,omitempty"`
+	StartAgent       bool                        `json:"start_agent,omitempty"`
+	AgentProfileID   string                      `json:"agent_profile_id,omitempty"`
 }
 
 // UpdateTaskRequest for updating an existing task
@@ -247,6 +281,7 @@ type TaskEvent struct {
 // Type determines the ACP content block: "image" → ImageBlock, "audio" → AudioBlock,
 // "resource" → ResourceBlock (text or blob based on MIME type).
 type MessageAttachment struct {
+	CommentID    string `json:"comment_id,omitempty"`
 	Type         string `json:"type"`                    // "image", "audio", "resource"
 	AttachmentID string `json:"attachment_id,omitempty"` // File-backed attachment descriptor ID
 	Data         string `json:"data,omitempty"`          // Base64-encoded data
@@ -254,10 +289,18 @@ type MessageAttachment struct {
 	Name         string `json:"name,omitempty"`          // Display name (e.g., filename)
 	SizeBytes    int64  `json:"size_bytes,omitempty"`    // Raw byte size for file-backed descriptors
 	DeliveryMode string `json:"delivery_mode,omitempty"` // "prompt" (native/default) or "path"
+	// Path is a trusted runtime-only executor path. It is never serialized into
+	// durable message or queue metadata.
+	Path string `json:"-"`
 }
 
+const (
+	attachmentDeliveryPath   = "path"
+	attachmentDeliveryPrompt = "prompt"
+)
+
 func (a MessageAttachment) HasValidDeliveryMode() bool {
-	return a.DeliveryMode == "" || a.DeliveryMode == "prompt" || a.DeliveryMode == "path"
+	return a.DeliveryMode == "" || a.DeliveryMode == attachmentDeliveryPrompt || a.DeliveryMode == attachmentDeliveryPath
 }
 
 // ContextFileMeta represents a context file reference attached to a message.
@@ -288,6 +331,10 @@ type Message struct {
 	// ascending, ties by id ascending), present only on user messages
 	// produced by an indexed server payload; omitted when zero.
 	PromptIndex int `json:"prompt_index,omitempty"`
+	// TurnErrorAcknowledgementFailed is response-only feedback for an accepted
+	// manual prompt whose client-observed turn-error acknowledgement could not
+	// be persisted. The message itself was accepted; the badge remains visible.
+	TurnErrorAcknowledgementFailed bool `json:"turn_error_acknowledgement_failed,omitempty"`
 }
 
 // CreateMessageRequest for adding a message to a task session

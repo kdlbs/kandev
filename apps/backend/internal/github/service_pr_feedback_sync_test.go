@@ -58,6 +58,48 @@ func addMergedFeedbackPR(mockClient *MockClient, number int, mergedAt time.Time)
 	})
 }
 
+// addOpenFeedbackPR registers an open PR the workspace's credentials can
+// reach so the feedback path can collect workflow evidence for it.
+func addOpenFeedbackPR(mockClient *MockClient, number int) {
+	mockClient.AddRepos("test-user", []GitHubRepo{{
+		Owner: feedbackSyncOwner, Name: feedbackSyncRepo,
+		FullName: feedbackSyncOwner + "/" + feedbackSyncRepo,
+	}})
+	mockClient.AddPR(&PR{
+		Number: number, Title: "Collapse the dual writers", State: prStateOpen,
+		HTMLURL:    "https://github.com/owner/repo/pull/2408",
+		HeadBranch: "feature/collapse", BaseBranch: "main", HeadSHA: feedbackSyncHead,
+		RepoOwner: feedbackSyncOwner, RepoName: feedbackSyncRepo,
+		CreatedAt: time.Now().UTC().Add(-3 * time.Hour), UpdatedAt: time.Now().UTC(),
+	})
+}
+
+func feedbackAmbiguousWorkflowRun(attempt int) WorkflowRun {
+	created := time.Now().UTC()
+	return WorkflowRun{
+		ID: 501, RunAttempt: attempt, WorkflowID: 77, Name: "Claude Code",
+		Event: workflowEventPullRequestReviewComment, Status: workflowStatusCompleted,
+		Conclusion: workflowConclusionActionRequired,
+		HeadSHA:    feedbackSyncHead, HeadBranch: "feature/collapse",
+		HeadRepoOwner: feedbackSyncOwner, HeadRepoName: feedbackSyncRepo,
+		HTMLURL:   "https://github.com/owner/repo/actions/runs/501",
+		CreatedAt: created, UpdatedAt: created,
+	}
+}
+
+func seedFeedbackWorkflowAttention(t *testing.T, tp *TaskPR, attempt int, reason string) {
+	t.Helper()
+	tp.HeadSHA = feedbackSyncHead
+	tp.WorkflowAttention = &WorkflowAttention{
+		State: WorkflowAttentionState(reason), HeadSHA: feedbackSyncHead,
+		ObservedAt: time.Now().UTC().Add(-time.Minute),
+		Runs: []WorkflowAttentionRun{{
+			RunID: 501, RunAttempt: attempt, WorkflowID: 77, Name: "Claude Code",
+			URL: "https://github.com/owner/repo/actions/runs/501", Reason: reason,
+		}},
+	}
+}
+
 // The bug this collapses: GetPRFeedbackForWorkspace already holds an
 // authoritative live *PR server-side, but used to return it without persisting.
 // The browser then patched only its in-memory Zustand copy, so opening a PR's
@@ -365,5 +407,191 @@ func TestSyncTaskPR_AllowsReopeningAClosedRow(t *testing.T) {
 	}
 	if got.ClosedAt != nil {
 		t.Error("closed_at must clear when the PR reopens")
+	}
+}
+
+func TestGetPRFeedbackForWorkspace_ResolvesUnknownAttemptAgainstStoredEvidence(t *testing.T) {
+	_, svc, mockClient, store := setupPollerTest(t)
+	ctx := context.Background()
+	seedTask(t, store, "task-1", false)
+	seedFeedbackTaskPR(t, store, "task-1", 2408, func(tp *TaskPR) {
+		seedFeedbackWorkflowAttention(t, tp, 0, workflowAttentionApprovalRequiredReason)
+	})
+	addOpenFeedbackPR(mockClient, 2408)
+	mockClient.ReplaceWorkflowRuns(feedbackSyncOwner, feedbackSyncRepo, feedbackSyncHead,
+		[]WorkflowRun{feedbackAmbiguousWorkflowRun(1)})
+
+	feedback, err := svc.GetPRFeedbackForWorkspace(
+		ctx, testWorkspaceID, "", feedbackSyncOwner, feedbackSyncRepo, 2408,
+	)
+	if err != nil {
+		t.Fatalf("GetPRFeedbackForWorkspace: %v", err)
+	}
+	attention := feedback.WorkflowAttention
+	if attention == nil || attention.State != WorkflowAttentionApprovalRequired {
+		t.Fatalf("feedback attention = %#v, want preserved approval", attention)
+	}
+	if len(attention.Runs) != 1 || attention.Runs[0].RunAttempt != 1 ||
+		attention.Runs[0].Reason != workflowAttentionApprovalRequiredReason {
+		t.Fatalf("feedback runs = %#v, want attempt-1 approval", attention.Runs)
+	}
+
+	got, err := store.GetTaskPRByRepoAndNumber(ctx, "task-1", "repo-1", 2408)
+	if err != nil || got == nil {
+		t.Fatalf("GetTaskPRByRepoAndNumber: %v (row %+v)", err, got)
+	}
+	if got.WorkflowAttention == nil || got.WorkflowAttention.State != WorkflowAttentionApprovalRequired {
+		t.Fatalf("stored attention = %#v, want preserved approval", got.WorkflowAttention)
+	}
+	if len(got.WorkflowAttention.Runs) != 1 || got.WorkflowAttention.Runs[0].RunAttempt != 1 ||
+		got.WorkflowAttention.Runs[0].Reason != workflowAttentionApprovalRequiredReason {
+		t.Fatalf("stored runs = %#v, want attempt-1 approval", got.WorkflowAttention.Runs)
+	}
+}
+
+func TestGetPRFeedbackForWorkspace_CachedFeedbackKeepsResolvedReason(t *testing.T) {
+	_, svc, mockClient, store := setupPollerTest(t)
+	ctx := context.Background()
+	seedTask(t, store, "task-1", false)
+	seedFeedbackTaskPR(t, store, "task-1", 2408, func(tp *TaskPR) {
+		seedFeedbackWorkflowAttention(t, tp, 0, workflowAttentionApprovalRequiredReason)
+	})
+	addOpenFeedbackPR(mockClient, 2408)
+	mockClient.ReplaceWorkflowRuns(feedbackSyncOwner, feedbackSyncRepo, feedbackSyncHead,
+		[]WorkflowRun{feedbackAmbiguousWorkflowRun(1)})
+
+	first, err := svc.GetPRFeedbackForWorkspace(
+		ctx, testWorkspaceID, "", feedbackSyncOwner, feedbackSyncRepo, 2408,
+	)
+	if err != nil || first.WorkflowAttention == nil ||
+		first.WorkflowAttention.State != WorkflowAttentionApprovalRequired {
+		t.Fatalf("first feedback = %+v, err = %v; want resolved approval", first, err)
+	}
+	row, err := store.GetTaskPRByRepoAndNumber(ctx, "task-1", "repo-1", 2408)
+	if err != nil || row == nil {
+		t.Fatalf("GetTaskPRByRepoAndNumber: %v (row %+v)", err, row)
+	}
+	writtenAt := row.LastSyncedAt
+	row.PRTitle = "newer stored title"
+	if err := store.UpdateTaskPR(ctx, row); err != nil {
+		t.Fatalf("update stored title: %v", err)
+	}
+
+	cached, err := svc.GetPRFeedbackForWorkspace(
+		ctx, testWorkspaceID, "", feedbackSyncOwner, feedbackSyncRepo, 2408,
+	)
+	if err != nil || cached.WorkflowAttention == nil ||
+		cached.WorkflowAttention.State != WorkflowAttentionApprovalRequired {
+		t.Fatalf("cached feedback = %+v, err = %v; want resolved approval", cached, err)
+	}
+	after, err := store.GetTaskPRByRepoAndNumber(ctx, "task-1", "repo-1", 2408)
+	if err != nil || after == nil {
+		t.Fatalf("GetTaskPRByRepoAndNumber: %v (row %+v)", err, after)
+	}
+	if after.PRTitle != "newer stored title" {
+		t.Fatalf("cached feedback rewrote the row title: %q", after.PRTitle)
+	}
+	if !timeEqual(after.LastSyncedAt, writtenAt) {
+		t.Errorf("cached feedback rewrote the row: last_synced_at %v -> %v", writtenAt, after.LastSyncedAt)
+	}
+}
+
+func TestGetPRFeedbackForWorkspace_DisagreeingStoredReasonsKeepGenericAttention(t *testing.T) {
+	_, svc, mockClient, store := setupPollerTest(t)
+	ctx := context.Background()
+	seedTask(t, store, "task-1", false)
+	seedTask(t, store, "task-2", false)
+	seedFeedbackTaskPR(t, store, "task-1", 2408, func(tp *TaskPR) {
+		seedFeedbackWorkflowAttention(t, tp, 0, workflowAttentionApprovalRequiredReason)
+	})
+	seedFeedbackTaskPR(t, store, "task-2", 2408, func(tp *TaskPR) {
+		seedFeedbackWorkflowAttention(t, tp, 0, workflowAttentionActionRequiredReason)
+	})
+	addOpenFeedbackPR(mockClient, 2408)
+	mockClient.ReplaceWorkflowRuns(feedbackSyncOwner, feedbackSyncRepo, feedbackSyncHead,
+		[]WorkflowRun{feedbackAmbiguousWorkflowRun(1)})
+
+	feedback, err := svc.GetPRFeedbackForWorkspace(
+		ctx, testWorkspaceID, "", feedbackSyncOwner, feedbackSyncRepo, 2408,
+	)
+	if err != nil {
+		t.Fatalf("GetPRFeedbackForWorkspace: %v", err)
+	}
+	attention := feedback.WorkflowAttention
+	if attention == nil || attention.State != WorkflowAttentionActionRequired {
+		t.Fatalf("feedback attention = %#v, want generic attention", attention)
+	}
+	if len(attention.Runs) != 1 || attention.Runs[0].Reason != workflowAttentionActionRequiredReason {
+		t.Fatalf("feedback runs = %#v, want incoming generic reason", attention.Runs)
+	}
+}
+
+func TestGetPRFeedbackForWorkspace_DoesNotWritePromotedReasonToOtherRows(t *testing.T) {
+	tests := []struct {
+		name        string
+		seedOther   func(*TaskPR)
+		wantDisplay WorkflowAttentionState
+	}{
+		{
+			name:        "other row has no matching evidence",
+			wantDisplay: WorkflowAttentionApprovalRequired,
+		},
+		{
+			name: "other row has an explicit same-head clear",
+			seedOther: func(tp *TaskPR) {
+				tp.HeadSHA = feedbackSyncHead
+				tp.WorkflowAttention = workflowAttentionNone(feedbackSyncHead)
+			},
+			wantDisplay: WorkflowAttentionActionRequired,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, svc, mockClient, store := setupPollerTest(t)
+			ctx := context.Background()
+			seedTask(t, store, "task-1", false)
+			seedTask(t, store, "task-2", false)
+			seedFeedbackTaskPR(t, store, "task-1", 2408, func(tp *TaskPR) {
+				seedFeedbackWorkflowAttention(t, tp, 0, workflowAttentionApprovalRequiredReason)
+			})
+			seedFeedbackTaskPR(t, store, "task-2", 2408, func(tp *TaskPR) {
+				if test.seedOther != nil {
+					test.seedOther(tp)
+				}
+			})
+			addOpenFeedbackPR(mockClient, 2408)
+			mockClient.ReplaceWorkflowRuns(feedbackSyncOwner, feedbackSyncRepo, feedbackSyncHead,
+				[]WorkflowRun{feedbackAmbiguousWorkflowRun(1)})
+
+			feedback, err := svc.GetPRFeedbackForWorkspace(
+				ctx, testWorkspaceID, "", feedbackSyncOwner, feedbackSyncRepo, 2408,
+			)
+			if err != nil {
+				t.Fatalf("GetPRFeedbackForWorkspace: %v", err)
+			}
+			if feedback.WorkflowAttention == nil || feedback.WorkflowAttention.State != test.wantDisplay {
+				t.Fatalf("feedback attention = %#v, want %q", feedback.WorkflowAttention, test.wantDisplay)
+			}
+
+			approved, err := store.GetTaskPRByRepoAndNumber(ctx, "task-1", "repo-1", 2408)
+			if err != nil || approved == nil {
+				t.Fatalf("approved row: %v (row %+v)", err, approved)
+			}
+			if approved.WorkflowAttention == nil ||
+				approved.WorkflowAttention.State != WorkflowAttentionApprovalRequired ||
+				len(approved.WorkflowAttention.Runs) != 1 ||
+				approved.WorkflowAttention.Runs[0].RunAttempt != 1 {
+				t.Fatalf("approved row attention = %#v, want attempt-1 approval", approved.WorkflowAttention)
+			}
+
+			other, err := store.GetTaskPRByRepoAndNumber(ctx, "task-2", "repo-1", 2408)
+			if err != nil || other == nil {
+				t.Fatalf("other row: %v (row %+v)", err, other)
+			}
+			if other.WorkflowAttention == nil ||
+				other.WorkflowAttention.State != WorkflowAttentionActionRequired {
+				t.Fatalf("other row attention = %#v, want independent generic attention", other.WorkflowAttention)
+			}
+		})
 	}
 }

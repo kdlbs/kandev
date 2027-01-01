@@ -59,6 +59,7 @@ func RegisterOfficeNotifications(ctx context.Context, eventBus bus.EventBus, hub
 	b.subscribe(eventBus, events.OfficeCommentCreated, ws.ActionOfficeCommentCreated)
 
 	// Agent lifecycle events
+	b.subscribe(eventBus, events.OfficeAgentCreated, ws.ActionOfficeAgentCreated)
 	b.subscribe(eventBus, events.AgentCompleted, ws.ActionOfficeAgentCompleted)
 	b.subscribe(eventBus, events.AgentFailed, ws.ActionOfficeAgentFailed)
 	b.subscribe(eventBus, events.OfficeAgentUpdated, ws.ActionOfficeAgentUpdated)
@@ -129,6 +130,9 @@ func stripPayloadKeys(data interface{}, dropKeys []string) interface{} {
 // would otherwise mis-classify the envelope as session-routed for accounting.
 func (b *OfficeEventBroadcaster) subscribeWithout(eventBus bus.EventBus, subject, action string, dropKeys ...string) {
 	sub, err := eventBus.Subscribe(subject, func(ctx context.Context, event *bus.Event) error {
+		if b.hub.officeChatEvent(ctx, event.Data) {
+			return nil
+		}
 		data := stripPayloadKeys(event.Data, dropKeys)
 		msg, err := ws.NewNotification(action, data)
 		if err != nil {

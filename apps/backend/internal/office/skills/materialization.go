@@ -14,6 +14,8 @@ import (
 
 	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/office/models"
+
+	"go.uber.org/zap"
 )
 
 // skillSourceTypeGit is the source type for skills fetched from a git repository.
@@ -43,6 +45,11 @@ func (s *SkillService) MaterializeSkills(ctx context.Context, skillIDs []string,
 		skill, err := s.GetSkillFromConfig(ctx, id)
 		if err != nil {
 			s.logger.Warn("skipping skill: " + err.Error())
+			continue
+		}
+		if skill.ApprovalState != "" && skill.ApprovalState != models.SkillApprovalStateApproved {
+			s.logger.Debug("skipping unapproved skill",
+				zap.String("skill_id", skill.ID), zap.String("state", string(skill.ApprovalState)))
 			continue
 		}
 		sd, err := materializeSkill(ctx, skill, cacheDir, allowedRoot)

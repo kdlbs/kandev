@@ -349,42 +349,44 @@ func TestGitCapacityTestSeam(t *testing.T) {
 }
 
 func TestRunGitOutputAfterAcquireStartsTimeoutAfterAdmission(t *testing.T) {
+	const execTimeout = 5 * time.Second
 	restore := Git().SetCapForTest(1)
 	t.Cleanup(restore)
 	hold, err := AcquireGit(context.Background(), GitInteractive)
 	if err != nil {
 		t.Fatalf("hold slot: %v", err)
 	}
+	t.Cleanup(hold)
 
 	type result struct {
-		out     []byte
-		runErr  error
-		execErr error
+		out      []byte
+		runErr   error
+		execErr  error
+		deadline time.Time
 	}
 	resultCh := make(chan result, 1)
-	started := make(chan struct{})
 	go func() {
-		out, runErr, execErr := RunGitOutputAfterAcquire(context.Background(), GitInteractive, 50*time.Millisecond, func(execCtx context.Context) *exec.Cmd {
-			close(started)
+		var deadline time.Time
+		out, runErr, execErr := RunGitOutputAfterAcquire(t.Context(), GitInteractive, execTimeout, func(execCtx context.Context) *exec.Cmd {
+			deadline, _ = execCtx.Deadline()
 			return exec.CommandContext(execCtx, "sh", "-c", "printf ok")
 		})
-		resultCh <- result{out: out, runErr: runErr, execErr: execErr}
+		resultCh <- result{out: out, runErr: runErr, execErr: execErr, deadline: deadline}
 	}()
 	waitForClassWaiters(t, Git(), GitInteractive, 1)
+	earliestDeadline := time.Now().Add(execTimeout)
 	hold()
 
 	select {
 	case got := <-resultCh:
 		if got.runErr != nil || got.execErr != nil || strings.TrimSpace(string(got.out)) != "ok" {
-			t.Fatalf("result = %+v, want successful command after queued admission", got)
+			t.Fatalf("queued command: stdout = %q, run error = %v, execution error = %v", got.out, got.runErr, got.execErr)
 		}
-	case <-time.After(time.Second):
+		if got.deadline.Before(earliestDeadline) {
+			t.Fatalf("execution deadline = %v, want at least %v after queued admission", got.deadline, earliestDeadline)
+		}
+	case <-time.After(10 * time.Second):
 		t.Fatal("queued command did not complete after admission")
-	}
-	select {
-	case <-started:
-	default:
-		t.Fatal("command builder did not run after admission")
 	}
 }
 
@@ -408,7 +410,7 @@ func TestRunGitOutputAfterAcquireWithExecutionContextDetachesAdmissionDeadline(t
 			acquireCtx,
 			context.Background(),
 			GitInteractive,
-			100*time.Millisecond,
+			5*time.Second,
 			func(execCtx context.Context) *exec.Cmd {
 				if deadline, ok := execCtx.Deadline(); ok {
 					remaining = time.Until(deadline)
@@ -430,7 +432,7 @@ func TestRunGitOutputAfterAcquireWithExecutionContextDetachesAdmissionDeadline(t
 	if err := <-resultCh; err != nil {
 		t.Fatalf("queued command failed: %v", err)
 	}
-	if remaining < 80*time.Millisecond {
+	if remaining < 4*time.Second {
 		t.Fatalf("execution deadline has only %v remaining; admission deadline leaked into execution", remaining)
 	}
 }

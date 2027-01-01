@@ -150,6 +150,12 @@ func (r *workflowRepo) ListTasks(context.Context, string) ([]*models.Task, error
 	return r.snapshotTasks, nil
 }
 
+func (r *workflowRepo) ListTasksByWorkspace(
+	context.Context, string, string, string, string, int, int, string, bool, bool, bool, bool,
+) ([]*models.Task, int, error) {
+	return r.snapshotTasks, len(r.snapshotTasks), nil
+}
+
 // stubStepLister satisfies WorkflowStepLister without a workflow repository.
 type stubStepLister struct {
 	steps []*workflowmodels.WorkflowStep

@@ -143,3 +143,24 @@ func TestHandleFileUpdate_SequentialDistinctFiles(t *testing.T) {
 	}
 	assertFileUpdateSaveBytes(t, fixture.repo, "neighbor.txt", "neighbor unchanged\n")
 }
+
+func TestHandleFileUpdate_HoldsAdmissionUntilSaveCompletes(t *testing.T) {
+	fixture := newFileUpdateSaveFixture(t)
+	ctx, release, pending := holdFileUpdateAdmission(t)
+	req := fileUpdateSaveRequests()[0]
+	result := startFileUpdateSave(t, fixture.server, req, pending)
+	awaitQueuedFileUpdates(t, ctx, 1)
+
+	if fixture.server.procMgr.CloseAdmissionIfIdle() {
+		release()
+		t.Fatal("instance reclaim admitted while a browser save was still in flight")
+	}
+
+	release()
+	rec := awaitFileUpdateSave(t, ctx, result)
+	pending.Wait()
+	assertFileUpdateSaved(t, fixture, req, rec)
+	if !fixture.server.procMgr.CloseAdmissionIfIdle() {
+		t.Fatal("instance reclaim stayed closed after the completed save released admission")
+	}
+}

@@ -12,16 +12,21 @@ import (
 	"github.com/kandev/kandev/internal/repoclone"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 	taskservice "github.com/kandev/kandev/internal/task/service"
-	"github.com/kandev/kandev/pkg/pluginsdk"
+	"github.com/kdlbs/kandev/pluginsdk"
 )
 
 type fakePluginCredentialService struct {
-	found  bool
-	remote pluginCredentialRemote
+	found             bool
+	remote            pluginCredentialRemote
+	allowInsecureHTTP bool
 }
 
 func (s fakePluginCredentialService) Provider(string) (string, string, pluginCredentialRemote, bool) {
 	return "kandev-plugin-bitbucket", "1.2.3", s.remote, s.found
+}
+
+func (s fakePluginCredentialService) AllowsInsecureHTTPForProvider(string) bool {
+	return s.allowInsecureHTTP
 }
 
 type recordingPluginCredentialRemote struct {
@@ -271,6 +276,54 @@ func TestGitHubBrokerScopeAuthorizerValidatesSessionOwnershipAndState(t *testing
 	}
 }
 
+func TestGitHubCredentialReissueRejectsArchivedTaskWithLiveSession(t *testing.T) {
+	archivedAt := time.Date(2026, time.November, 18, 12, 0, 0, 0, time.UTC)
+	repo := &fakeGitHubBrokerTaskRepository{
+		task:       &taskmodels.Task{ID: "task-1", WorkspaceID: "workspace-1"},
+		session:    &taskmodels.TaskSession{ID: "session-1", TaskID: "task-1", State: taskmodels.TaskSessionStateRunning},
+		repository: &taskmodels.Repository{ID: "repository-1", WorkspaceID: "workspace-1", Provider: "github", ProviderHost: "https://github.com", ProviderOwner: "kdlbs", ProviderName: kandevName},
+		links:      []*taskmodels.TaskRepository{{TaskID: "task-1", RepositoryID: "repository-1"}},
+	}
+	signer, err := gitcredentials.NewReissueCapabilitySigner("archived-task-test-key")
+	if err != nil {
+		t.Fatalf("NewReissueCapabilitySigner() error = %v", err)
+	}
+	broker := gitcredentials.NewBroker(factoryTestGitCredentialResolver{}, &githubBrokerScopeAuthorizer{repo: repo})
+	broker.SetReissueCapabilitySigner(signer)
+	scope := gitcredentials.Scope{
+		ProviderID: "github", WorkspaceID: "workspace-1", TaskID: "task-1", SessionID: "session-1",
+		RepositoryID: "repository-1", Host: "github.com", Path: "/kdlbs/kandev.git",
+	}
+	lease, capability, err := broker.IssueWithReissueCapability(t.Context(), scope)
+	if err != nil {
+		t.Fatalf("IssueWithReissueCapability() error = %v", err)
+	}
+
+	// Archive commits the task flag before session cancellation can complete.
+	repo.task.ArchivedAt = &archivedAt
+	if repo.session.State != taskmodels.TaskSessionStateRunning {
+		t.Fatalf("session state = %q, want nonterminal RUNNING", repo.session.State)
+	}
+	broker.RevokeTask("task-1")
+	if got := broker.ActiveLeaseCount(); got != 0 {
+		t.Fatalf("active lease count after archive revocation = %d, want 0", got)
+	}
+	if _, err := broker.Redeem(t.Context(), gitcredentials.Redemption{
+		Lease: lease.Token, TaskID: scope.TaskID, SessionID: scope.SessionID, RepositoryID: scope.RepositoryID,
+		Host: scope.Host, Path: scope.Path,
+	}); err == nil {
+		t.Fatal("revoked lease redeemed after archive")
+	}
+
+	_, err = broker.Reissue(t.Context(), gitcredentials.ReissueRequest{
+		Capability: capability.Token, TaskID: scope.TaskID, SessionID: scope.SessionID,
+		RepositoryID: scope.RepositoryID, Host: scope.Host, Path: scope.Path,
+	})
+	if err == nil || !strings.Contains(err.Error(), "task is archived") {
+		t.Fatalf("Reissue() error = %v, want archived-task denial", err)
+	}
+}
+
 func TestGitHubBrokerScopeAuthorizerAllowsOnlyTheBoundContributionFork(t *testing.T) {
 	binding := taskmodels.RemoteContribution{
 		Version:              taskmodels.RemoteContributionVersion,
@@ -407,7 +460,7 @@ func TestGitCredentialBrokerFactoryWiresGitHubDestinationVerifier(t *testing.T) 
 		links:      []*taskmodels.TaskRepository{{TaskID: "task-factory", RepositoryID: "repository-factory", Metadata: metadata}},
 	}
 	verifier := &fakeContributionDestinationVerifier{}
-	broker := newGitCredentialBroker(&factoryTestGitHubCredentialSource{verifier: verifier}, nil, repo, "")
+	broker := newGitCredentialBroker(&factoryTestGitHubCredentialSource{verifier: verifier}, nil, repo, nil)
 
 	if _, err := broker.Issue(context.Background(), gitcredentials.Scope{
 		ProviderID: "github", WorkspaceID: "workspace-factory", TaskID: "task-factory", SessionID: "session-factory",
@@ -481,5 +534,81 @@ func TestPluginRuntimeAPIURLRequiresAPublicBaseURL(t *testing.T) {
 	}
 	if got := pluginRuntimeAPIURL(&config.Config{Server: config.ServerConfig{Port: 49123}}); got != "" {
 		t.Fatalf("plugin runtime API URL without a public base URL = %q, want empty", got)
+	}
+}
+
+func TestRepositoryCloneCredentialProviderCanonicalizesHTTPOrigin(t *testing.T) {
+	remote := &recordingPluginCredentialRemote{binding: "connection:7"}
+	provider := repositoryCloneCredentialProvider{
+		plugins: fakePluginCredentialService{found: true, remote: remote, allowInsecureHTTP: true},
+	}
+	_, _, err := provider.ResolveGitCredential(context.Background(), repoclone.GitCredentialRequest{
+		WorkspaceID: "workspace-1", RepositoryID: "repository-1",
+		Provider: "forgejo", ProviderHost: "http://Forge.Internal:80",
+		CloneURL: "http://Forge.Internal:80/team/widgets.git", Owner: "team", Name: "widgets",
+	})
+	if err != nil {
+		t.Fatalf("ResolveGitCredential() error = %v", err)
+	}
+	if remote.request == nil || remote.request.Host != "forge.internal" ||
+		remote.request.Path != "/team/widgets.git" {
+		t.Fatalf("plugin credential request = %#v, want canonical forge.internal host", remote.request)
+	}
+}
+
+func TestRepositoryCloneCredentialProviderRejectsHTTPWithoutOptIn(t *testing.T) {
+	remote := &recordingPluginCredentialRemote{binding: "connection:7"}
+	provider := repositoryCloneCredentialProvider{
+		plugins: fakePluginCredentialService{found: true, remote: remote},
+	}
+	_, _, err := provider.ResolveGitCredential(context.Background(), repoclone.GitCredentialRequest{
+		WorkspaceID: "workspace-1", RepositoryID: "repository-1",
+		Provider: "forgejo", ProviderHost: "http://forge.internal:3000",
+		CloneURL: "http://forge.internal:3000/team/widgets.git", Owner: "team", Name: "widgets",
+	})
+	if err == nil {
+		t.Fatal("ResolveGitCredential() accepted HTTP without opt-in")
+	}
+	if remote.request != nil {
+		t.Fatal("plugin credential RPC was called after policy rejection")
+	}
+}
+
+type fakeGitHubCloneCredentialService struct{ calls int }
+
+func (s *fakeGitHubCloneCredentialService) ResolveGitCredentialForHost(
+	context.Context, string, string, string, string, string,
+) (string, string, error) {
+	s.calls++
+	return "x-access-token", "token", nil
+}
+
+func TestRepositoryCloneCredentialProviderRejectsGitHubHTTP(t *testing.T) {
+	github := &fakeGitHubCloneCredentialService{}
+	provider := repositoryCloneCredentialProvider{
+		github:  github,
+		plugins: fakePluginCredentialService{found: true, remote: &recordingPluginCredentialRemote{}, allowInsecureHTTP: true},
+	}
+	username, password, err := provider.ResolveGitCredential(context.Background(), repoclone.GitCredentialRequest{
+		WorkspaceID: "workspace-1", RepositoryID: "repository-1",
+		Provider: "github", ProviderHost: "https://github.com",
+		CloneURL: "https://github.com/team/widgets.git", Owner: "team", Name: "widgets",
+	})
+	if err != nil || username != "x-access-token" || password != "token" {
+		t.Fatalf("HTTPS control ResolveGitCredential() = (%q, %q, %v)", username, password, err)
+	}
+	if github.calls != 1 {
+		t.Fatalf("GitHub credential calls = %d, want 1", github.calls)
+	}
+	_, _, err = provider.ResolveGitCredential(context.Background(), repoclone.GitCredentialRequest{
+		WorkspaceID: "workspace-1", RepositoryID: "repository-1",
+		Provider: "github", ProviderHost: "http://github.com",
+		CloneURL: "http://github.com/team/widgets.git", Owner: "team", Name: "widgets",
+	})
+	if err == nil {
+		t.Fatal("ResolveGitCredential() accepted HTTP for GitHub")
+	}
+	if github.calls != 1 {
+		t.Fatalf("GitHub credential calls after HTTP rejection = %d, want 1", github.calls)
 	}
 }

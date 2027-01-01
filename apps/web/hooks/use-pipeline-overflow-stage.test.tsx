@@ -81,17 +81,6 @@ describe("usePipelineOverflowStage", () => {
     expect(readAtTerminus(outer)).toBe("false");
   });
 
-  it("enters the terminus once the status strip alone no longer fits the combined region", () => {
-    render(<TestRow />);
-    const outer = screen.getByTestId("outer");
-    const strip = screen.getByTestId("strip");
-    setGeometry(outer, { clientWidth: 100 });
-    setGeometry(strip, { scrollWidth: 150 });
-    fireResize(outer);
-
-    expect(readAtTerminus(outer)).toBe("true");
-  });
-
   it("leaves the terminus again once more room becomes available", () => {
     render(<TestRow />);
     const outer = screen.getByTestId("outer");

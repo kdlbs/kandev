@@ -8,9 +8,9 @@ import {
   IconFolder,
   IconRefresh,
   IconGitBranch,
-  IconLoader2,
 } from "@tabler/icons-react";
 import { sanitizeSessionErrorDetails } from "@/lib/session-error-details";
+import { GridSpinner } from "@/components/grid-spinner";
 import { cn } from "@kandev/ui/lib/utils";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
@@ -26,6 +26,7 @@ export type RecoveryChoice = {
   kind: RecoveryActionKind;
   label: string;
   onClick: () => void;
+  icon?: "retry";
   testId?: string;
   disabled?: boolean;
   tooltip?: string;
@@ -125,6 +126,7 @@ export function RecoveryActions(props: RecoveryActionsProps) {
         onCheckStatus={props.onCheckWorkspaceRecoveryStatus}
       />
       <RecoveryDisclosures disclosures={view.disclosures} />
+      <RecoveryBusyStatus busy={props.busy ?? false} busyAction={props.busyAction} />
       <RecoveryChoiceButtons
         actions={view.ordered}
         primary={view.primary}
@@ -134,7 +136,6 @@ export function RecoveryActions(props: RecoveryActionsProps) {
         trailingActions={props.trailingActions}
       />
       <RecoveryWarnings id={warningId} warnings={view.warnings} />
-      <RecoveryBusyStatus busy={props.busy ?? false} busyAction={props.busyAction} />
     </div>
   );
 }
@@ -192,7 +193,7 @@ function RecoveryChoiceButtons({
               "h-auto min-h-7 w-full cursor-pointer gap-1.5 whitespace-normal py-0.5 md:w-auto",
             )}
           >
-            <RecoveryActionIcon kind={action.kind} />
+            <RecoveryActionIcon kind={action.kind} icon={action.icon} />
             {action.label}
           </Button>
         ))}
@@ -221,25 +222,37 @@ function RecoveryBusyStatus({
   return (
     <div
       role="status"
+      data-testid="recovery-progress-status"
+      aria-live="polite"
       className={cn(
-        "flex items-center gap-2 text-xs text-muted-foreground",
+        "flex items-center gap-2 text-sm font-medium text-foreground",
         busy && "mt-2 min-h-5",
       )}
     >
       {busy && (
         <>
-          <IconLoader2
-            aria-hidden="true"
-            className="size-3.5 animate-spin motion-reduce:animate-none"
-          />
-          {busyAction ? pendingLabel(busyAction, t) : t("task:workflowMovePreviewChecking")}
+          <span className="flex shrink-0" aria-hidden="true">
+            <GridSpinner className="text-primary" />
+          </span>
+          <span>
+            {busyAction ? pendingLabel(busyAction, t) : t("task:workflowMovePreviewChecking")}
+          </span>
         </>
       )}
     </div>
   );
 }
 
-function RecoveryActionIcon({ kind }: { kind: RecoveryActionKind }) {
+function RecoveryActionIcon({
+  kind,
+  icon,
+}: {
+  kind: RecoveryActionKind;
+  icon?: RecoveryChoice["icon"];
+}) {
+  if (icon === "retry") {
+    return <IconRefresh aria-hidden="true" className="size-3.5 shrink-0" />;
+  }
   const icons = {
     fresh_start: IconPlus,
     restore: IconFolder,
@@ -255,9 +268,11 @@ function RecoveryActionIcon({ kind }: { kind: RecoveryActionKind }) {
 }
 
 function pendingLabel(action: RecoveryActionKind, t: ReturnType<typeof useTranslation>["t"]) {
+  if (action === "resume") return t("task:resumingSession");
   if (action === "restore") return t("task:restoring");
   if (action === "fresh_start") return t("task:starting");
   if (action === "retry_connection") return t("task:retryingConnection");
+  if (action === "continue_from_history") return t("task:continuingFromHistory");
   if (action === "runtime_retry") return t("task:retrying");
   return t("task:resuming");
 }

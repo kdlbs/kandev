@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Automatic Go cache cleanup now keeps recent entries warm and resumes bounded work, while Storage settings show disk health, cleanup history, timing presets, and a scoped review before permanent deletion."}

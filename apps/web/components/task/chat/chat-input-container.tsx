@@ -1,6 +1,9 @@
 "use client";
 
-import { forwardRef, useCallback } from "react";
+import { useTaskSessionMCPSelection } from "@/hooks/domains/session/use-task-session-mcp-selection";
+
+import { forwardRef, useCallback, type ReactNode } from "react";
+import { useAppStore } from "@/components/state-provider";
 import type { ContextFile } from "@/lib/state/context-files-store";
 import type { Message } from "@/lib/types/http";
 import type { ReviewComment } from "@/lib/state/slices/comments";
@@ -13,6 +16,7 @@ import { SessionRecoveryCard } from "./session-recovery-card";
 import { useSessionComposerRecovery } from "./session-recovery-context";
 import { NewSessionDialog } from "@/components/task/new-session-dialog";
 import { SessionStoppedBanner } from "./session-stopped-banner";
+import { McpProgressSlot } from "./mcp-explorer/mcp-progress-slot";
 import { DeliveryHistoryNotice } from "./delivery-history-notice";
 import { useSessionRecoveryActions } from "@/hooks/domains/session/use-session-recovery-actions";
 import {
@@ -20,6 +24,7 @@ import {
   type ChatInputContextAreaProps,
   type ChatInputEditorAreaProps,
 } from "./chat-input-body";
+import type { ChatInputToolbarVariant } from "./chat-input-toolbar";
 import type { ContextItem } from "@/lib/types/context";
 import { useUtilityAgentGenerator } from "@/hooks/use-utility-agent-generator";
 import { useIsUtilityConfigured } from "@/hooks/use-is-utility-configured";
@@ -44,6 +49,7 @@ export type MessageAttachment = {
   name?: string;
   size_bytes?: number;
   delivery_mode?: "prompt" | "path";
+  comment_id?: string;
 };
 
 export type ChatInputContainerHandle = {
@@ -58,7 +64,7 @@ export type ChatInputContainerHandle = {
   getAttachments: () => MessageAttachment[];
 };
 
-export type ChatSubmitResult = void | boolean | Promise<void | boolean>;
+export type ChatSubmitResult = void | boolean | "fallback" | Promise<void | boolean | "fallback">;
 
 export type ChatSubmitPayload = {
   message: string;
@@ -107,6 +113,9 @@ type ChatInputContainerProps = {
   isPreparingEnvironment?: boolean;
   isMoving?: boolean;
   isSending: boolean;
+  /** Additional surface-owned submission gate; the editor remains available. */
+  submitDisabled?: boolean;
+  submitDisabledReason?: string;
   onCancel: () => void;
   placeholder?: string;
   pendingClarification?: Message | null;
@@ -119,12 +128,18 @@ type ChatInputContainerProps = {
   hasAgentCommands?: boolean;
   isFailed?: boolean;
   isCompleted?: boolean;
+  /** Show the draft editor beside stopped-session recovery controls after an explicit Edit action. */
+  showComposerForStoppedSession?: boolean;
+  /** Called after the editor has mounted beside stopped-session recovery controls. */
+  onComposerMounted?: () => void;
   sessionErrorMessage?: string;
   uncertainDelivery?: boolean;
   deliveryRecoveryPhase?: "reconnecting" | "uncertain";
   needsRecovery?: boolean;
   /** The task-owned launch card renders the failed-start recovery. */
   launchErrorOwned?: boolean;
+  /** Active foreground recovery keeps the draft editable while dispatch stays blocked. */
+  recoveryDraftEditable?: boolean;
   executorUnavailable?: boolean;
   executorUnavailableReason?: string;
   contextItems?: ContextItem[];
@@ -134,10 +149,14 @@ type ChatInputContainerProps = {
   onAddContextFile?: (file: ContextFile) => void;
   onImplementPlan?: (fresh: boolean) => void;
   hideSessionsDropdown?: boolean;
-  minimalToolbar?: boolean;
+  toolbarVariant?: ChatInputToolbarVariant;
   hideAgentControls?: boolean;
   /** Hide the plan mode toggle button (for ephemeral/quick chat sessions) */
   hidePlanMode?: boolean;
+  /** Next-prompt suggestion for the current turn, rendered as ghost text. */
+  promptSuggestion?: string | null;
+  onPromptSuggestionDismiss?: () => void;
+  keyboardDocked?: boolean;
 };
 
 type ContainerState = ReturnType<typeof useChatInputContainer>;
@@ -187,6 +206,7 @@ function buildContextAreaProps(
 }
 
 type EnhancePromptExtras = {
+  mcpSelection?: ChatInputEditorAreaProps["mcpSelection"];
   onEnhancePrompt?: () => void;
   isEnhancingPrompt?: boolean;
   isUtilityConfigured?: boolean;
@@ -199,18 +219,21 @@ function buildEditorAreaProps(
 ): ChatInputEditorAreaProps {
   return {
     inputRef: s.inputRef,
+    onComposerMounted: p.onComposerMounted,
     value: s.value,
     handleChange: s.handleChange,
     handleSubmitWithReset: s.handleSubmitWithReset,
     inputPlaceholder: s.inputPlaceholder,
     isDisabled: s.isDisabled,
-    submitDisabled: s.submitDisabled,
-    submitDisabledReason: s.submitDisabledReason,
+    submitDisabled: s.submitDisabled || p.submitDisabled === true,
+    submitDisabledReason: p.submitDisabledReason ?? s.submitDisabledReason,
     hasPendingAttachmentUploads: s.hasPendingAttachmentUploads,
+    hasSubmitComments: s.hasPendingComments || p.hasContextComments,
     planModeEnabled: p.planModeEnabled,
     planModeAvailable: p.planModeAvailable ?? true,
     mcpServers: p.mcpServers ?? [],
     mcpAttachmentHistory: p.mcpAttachmentHistory,
+    mcpSelection: extras.mcpSelection,
     submitKey: p.submitKey,
     setIsInputFocused: s.setIsInputFocused,
     sessionId: p.sessionId,
@@ -228,6 +251,7 @@ function buildEditorAreaProps(
     canCancelAgent:
       p.showCancelAgent !== false &&
       shouldShowCancelAgent(p.isWorking, p.pendingClarification, p.sessionId),
+    hasPendingClarification: Boolean(p.pendingClarification),
     onPlanModeChange: p.onPlanModeChange,
     taskTitle: p.taskTitle,
     taskDescription: p.taskDescription,
@@ -242,8 +266,10 @@ function buildEditorAreaProps(
     isEnhancingPrompt: extras.isEnhancingPrompt,
     isUtilityConfigured: extras.isUtilityConfigured,
     hideSessionsDropdown: p.hideSessionsDropdown,
-    minimalToolbar: p.minimalToolbar,
+    toolbarVariant: p.toolbarVariant,
     hideAgentControls: p.hideAgentControls,
+    promptSuggestion: p.promptSuggestion ?? null,
+    onPromptSuggestionDismiss: p.onPromptSuggestionDismiss,
     hidePlanMode: p.hidePlanMode,
   };
 }
@@ -341,10 +367,17 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
     const { sessionId, taskId, taskTitle, taskDescription, isAgentBusy, isStarting, isSending } =
       props;
     const p = normalizeChatInputProps(props);
+    const escapeCancelsAgent = useAppStore((state) => state.userSettings.escapeCancelsAgent);
+    const mcpSelection = useTaskSessionMCPSelection({
+      taskId,
+      sessionId,
+      workspaceId: props.workspaceId,
+    });
     const isMoving = props.isMoving ?? false;
     const executorUnavailable = props.executorUnavailable ?? false;
     const isBusyVisual = isStarting || isMoving;
     const useUncertainDeliveryControls = props.uncertainDelivery && !p.isCompleted;
+    const recoveryEditing = props.recoveryDraftEditable ?? false;
 
     const s = useChatInputContainer({
       ref,
@@ -357,8 +390,13 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       isPreparingEnvironment: props.isPreparingEnvironment ?? false,
       canQueueWhileStarting: props.canQueueWhileStarting ?? false,
       isMoving,
-      isFailed: p.isFailed && !props.isRestarting,
+      isFailed:
+        p.isFailed &&
+        !props.isRestarting &&
+        !props.showComposerForStoppedSession &&
+        !props.recoveryDraftEditable,
       needsRecovery: props.needsRecovery ?? false,
+      recoveryDraftEditable: props.recoveryDraftEditable ?? false,
       executorUnavailable,
       isAgentBusy,
       supportsSteering: props.supportsSteering ?? false,
@@ -371,6 +409,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       hasContextComments: props.hasContextComments ?? false,
       showRequestChangesTooltip: p.showRequestChangesTooltip,
       onRequestChangesTooltipDismiss: props.onRequestChangesTooltipDismiss,
+      keyboardDocked: props.keyboardDocked,
       onSubmit: props.onSubmit,
     });
 
@@ -402,8 +441,9 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       return null;
     }
 
+    let stoppedRecoverySurface: ReactNode = null;
     if (!props.isRestarting && composerRecovery?.model && taskId && !useUncertainDeliveryControls) {
-      return (
+      stoppedRecoverySurface = (
         <>
           <SessionRecoveryCard
             model={composerRecovery.model}
@@ -421,10 +461,9 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
           />
         </>
       );
-    }
-
-    if (
+    } else if (
       !props.isRestarting &&
+      !composerRecovery?.bootstrapSetupError &&
       shouldRenderStoppedSessionBanner({
         isFailed: p.isFailed,
         isCompleted: p.isCompleted,
@@ -433,7 +472,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
         uncertainDelivery: useUncertainDeliveryControls,
       })
     ) {
-      return (
+      stoppedRecoverySurface = (
         <SessionStoppedBanner
           mode={p.isCompleted ? "completed" : "recoverable"}
           showDialog={s.showNewSessionDialog}
@@ -443,16 +482,23 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
           workspaceId={props.workspaceId}
           uncertainDelivery={props.uncertainDelivery}
           deliveryRecoveryPhase={props.deliveryRecoveryPhase}
+          workspaceRestorable={composerRecovery?.model?.metadata?.workspace_restorable}
           recoveryActions={recoveryActions}
           {...buildStoppedBannerProps(props)}
         />
       );
     }
 
+    if (stoppedRecoverySurface && !props.showComposerForStoppedSession && !recoveryEditing) {
+      return stoppedRecoverySurface;
+    }
+
     return (
-      <>
+      <McpProgressSlot>
+        {stoppedRecoverySurface}
         <DeliveryHistoryNotice sessionId={sessionId} />
         <ChatInputBody
+          keyboardDocked={p.keyboardDocked ?? false}
           containerRef={s.containerRef}
           height={s.height}
           resizeHandleProps={s.resizeHandleProps}
@@ -462,8 +508,11 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
           showRequestChangesTooltip={p.showRequestChangesTooltip}
           hasPendingComments={s.hasPendingComments}
           planModeEnabled={props.planModeEnabled}
-          showFocusHint={s.showFocusHint}
-          needsRecovery={(props.needsRecovery ?? false) || executorUnavailable}
+          showFocusHint={s.showFocusHint && !(p.promptSuggestion && !s.value.trim())}
+          needsRecovery={
+            ((props.needsRecovery ?? false) || executorUnavailable) &&
+            !(props.recoveryDraftEditable ?? false)
+          }
           addFiles={s.addFiles}
           contextAreaProps={buildContextAreaProps(s, p)}
           promptResultRecovery={
@@ -475,13 +524,17 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
               />
             ) : null
           }
-          editorAreaProps={buildEditorAreaProps(s, p, {
-            onEnhancePrompt: promptEnhancement.handleEnhancePrompt,
-            isEnhancingPrompt: promptEnhancement.isEnhancingPrompt,
-            isUtilityConfigured: promptEnhancement.isUtilityConfigured,
-          })}
+          editorAreaProps={{
+            ...buildEditorAreaProps(s, p, {
+              mcpSelection,
+              onEnhancePrompt: promptEnhancement.handleEnhancePrompt,
+              isEnhancingPrompt: promptEnhancement.isEnhancingPrompt,
+              isUtilityConfigured: promptEnhancement.isUtilityConfigured,
+            }),
+            escapeCancelsAgent,
+          }}
         />
-      </>
+      </McpProgressSlot>
     );
   },
 );

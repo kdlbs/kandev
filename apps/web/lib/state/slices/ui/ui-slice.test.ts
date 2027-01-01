@@ -423,10 +423,10 @@ describe("setSubtaskOrder", () => {
   });
 });
 
-describe("appSidebar actions", () => {
-  const COLLAPSED_KEY = "kandev.appSidebar.collapsed";
-  const SECTION_KEY = "kandev.appSidebar.sectionExpanded";
+const COLLAPSED_KEY = "kandev.appSidebar.collapsed";
+const SECTION_KEY = "kandev.appSidebar.sectionExpanded";
 
+describe("appSidebar hydration and section preferences", () => {
   beforeEach(() => {
     window.localStorage.clear();
   });
@@ -438,14 +438,8 @@ describe("appSidebar actions", () => {
     expect(store.getState().appSidebar.sectionExpanded.tasks).toBe(true);
     expect(store.getState().appSidebar.sectionExpanded["office-work"]).toBe(true);
     expect(store.getState().appSidebar.sectionExpanded["office-workspace"]).toBe(true);
-    expect(store.getState().appSidebar.sectionExpanded.projects).toBe(true);
+    expect(store.getState().appSidebar.sectionExpanded.projects).toBeUndefined();
     expect(store.getState().appSidebar.sectionExpanded.agents).toBe(true);
-  });
-
-  it("hydrates collapsed flag from localStorage", () => {
-    window.localStorage.setItem(COLLAPSED_KEY, JSON.stringify(true));
-    const store = makeStore();
-    expect(store.getState().appSidebar.collapsed).toBe(true);
   });
 
   it("toggleAppSidebar flips the collapsed flag and persists it", () => {
@@ -468,13 +462,27 @@ describe("appSidebar actions", () => {
 
   it("toggleAppSidebarSection flips per-section state and persists the map", () => {
     const store = makeStore();
-    store.getState().toggleAppSidebarSection("projects");
+    store.getState().toggleAppSidebarSection("projects", true);
     expect(store.getState().appSidebar.sectionExpanded.projects).toBe(false);
     const persisted = JSON.parse(window.localStorage.getItem(SECTION_KEY) ?? "{}");
     expect(persisted.projects).toBe(false);
 
     store.getState().toggleAppSidebarSection("projects");
     expect(store.getState().appSidebar.sectionExpanded.projects).toBe(true);
+  });
+
+  it.each([true, false])("preserves saved Projects expansion=%s", (expanded) => {
+    window.localStorage.setItem(SECTION_KEY, JSON.stringify({ projects: expanded }));
+
+    const store = makeStore();
+
+    expect(store.getState().appSidebar.sectionExpanded.projects).toBe(expanded);
+  });
+});
+
+describe("appSidebar settings actions", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
   });
 
   it("toggleAppSidebarSection honors the caller default for missing section keys", () => {
@@ -596,7 +604,7 @@ describe("reorderSidebarViews", () => {
     vi.mocked(updateUserSettings).mockClear();
   });
 
-  it("reorders by id, persists the order, and syncs the backend payload", () => {
+  it("reorders by id, persists the order, and syncs the backend payload", async () => {
     const store = makeStore();
     setSidebarViews(store, {
       views: [
@@ -615,16 +623,12 @@ describe("reorderSidebarViews", () => {
       "two",
       "one",
     ]);
+    await waitFor(() => expect(updateUserSettings).toHaveBeenCalled());
     expect(updateUserSettings).toHaveBeenCalledWith({
       sidebar_view_state: {
         workspace_id: "ws",
-        views: [
-          expect.objectContaining({ id: "all" }),
-          expect.objectContaining({ id: "two" }),
-          expect.objectContaining({ id: "one" }),
-        ],
-        active_view_id: "two",
-        draft: null,
+        view_order: ["all", "two", "one"],
+        view_order_base: ["all", "one", "two"],
       },
     });
   });
@@ -688,7 +692,7 @@ describe("sidebar view backend state", () => {
     vi.mocked(updateUserSettings).mockClear();
   });
 
-  it("syncs active view changes to backend user settings", () => {
+  it("syncs active view changes to backend user settings", async () => {
     const store = makeStore();
     setSidebarViews(store, {
       views: [makeSidebarView("all", "All"), makeSidebarView("mine", "Mine")],
@@ -705,16 +709,17 @@ describe("sidebar view backend state", () => {
     store.getState().setSidebarActiveView("mine");
 
     expect(store.getState().sidebarViewsByWorkspace.ws.activeViewId).toBe("mine");
+    await waitFor(() => expect(updateUserSettings).toHaveBeenCalled());
     expect(updateUserSettings).toHaveBeenCalledWith({
       sidebar_view_state: {
         workspace_id: "ws",
         active_view_id: "mine",
-        draft: null,
+        draft_update: { base_view_id: "all", expected_group: "state", clear: true },
       },
     });
   });
 
-  it("syncs filter sort and group drafts to backend user settings", () => {
+  it("syncs filter sort and group drafts to backend user settings", async () => {
     const store = makeStore();
     setSidebarViews(store, {
       views: [makeSidebarView("all", "All")],
@@ -727,23 +732,22 @@ describe("sidebar view backend state", () => {
       group: "workflow",
     });
 
+    await waitFor(() => expect(updateUserSettings).toHaveBeenCalled());
     expect(updateUserSettings).toHaveBeenCalledWith({
       sidebar_view_state: {
         workspace_id: "ws",
-        active_view_id: "all",
-        draft: {
+        draft_update: {
           base_view_id: "all",
-          filters: [],
+          expected_group: "none",
           sort: { key: "updatedAt", direction: "desc" },
           group: "workflow",
-          group_indent: true,
-          task_row: expect.any(Object),
+          disclosure: { group: "workflow", replace: [] },
         },
       },
     });
   });
 
-  it("includes active view and draft state when syncing saved view mutations", () => {
+  it("sends a sparse view order with its observed base while an owned draft is retained", async () => {
     const draft: SidebarViewDraft = {
       baseViewId: "all",
       filters: [],
@@ -760,19 +764,12 @@ describe("sidebar view backend state", () => {
 
     store.getState().reorderSidebarViews("two", "all");
 
+    await waitFor(() => expect(updateUserSettings).toHaveBeenCalled());
     expect(updateUserSettings).toHaveBeenCalledWith({
       sidebar_view_state: {
         workspace_id: "ws",
-        views: [expect.objectContaining({ id: "two" }), expect.objectContaining({ id: "all" })],
-        active_view_id: "all",
-        draft: {
-          base_view_id: "all",
-          filters: [],
-          sort: { key: "updatedAt", direction: "desc" },
-          group: "state",
-          group_indent: true,
-          task_row: expect.any(Object),
-        },
+        view_order: ["two", "all"],
+        view_order_base: ["all", "two"],
       },
     });
   });

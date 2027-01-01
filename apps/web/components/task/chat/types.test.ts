@@ -5,6 +5,7 @@ import {
   isMatchingTaskLaunchError,
   isTaskLaunchErrorOwnedBySession,
   isRichOutputMessage,
+  hasVisibleRichContent,
   kandevToolStemOf,
   type ToolCallMetadata,
 } from "./types";
@@ -27,7 +28,58 @@ function toolCall(rawName: string, field: "tool_name" | "title" | "content" = "t
   };
 }
 
+describe("historical Kandev provider fallback", () => {
+  it.each([
+    "kandev",
+    "kandev-configuration",
+    "kandev-rich-output",
+    "kandev-walkthroughs",
+    "kandev-diagnostics",
+    "kandev-rich-output-extra",
+    "foreign",
+    null,
+  ])(
+    "checks the explicit historical provider %s before package-title fallback",
+    (providerIdentifier) => {
+      const message = toolCall("kandev-rich-output: show_rich_output_kandev");
+      const metadata = message.metadata as ToolCallMetadata;
+      metadata.normalized!.generic!.input = { raw_input: { providerIdentifier, args: {} } };
+      expect(kandevToolStemOf(message)).toBe(
+        providerIdentifier === "kandev" ? "show_rich_output" : null,
+      );
+    },
+  );
+
+  it.each(["kandev", "kandev-rich-output", "foreign", null])(
+    "checks the explicit historical Codex server %s before package-title fallback",
+    (server) => {
+      const message = toolCall("mcp.kandev-rich-output.show_rich_output_kandev");
+      const metadata = message.metadata as ToolCallMetadata;
+      metadata.normalized!.generic!.input = {
+        raw_input: { server, tool: "show_rich_output_kandev", arguments: {} },
+      };
+      expect(kandevToolStemOf(message)).toBe(server === "kandev" ? "show_rich_output" : null);
+    },
+  );
+});
+
 describe("kandevToolStemOf", () => {
+  // @covers AC-AGENTS-AGENT-RICH-OUTPUT-002.9
+  it("uses the persisted built-in package identity", () => {
+    const message = toolCall("mcp.kandev-rich-output.show_rich_output_kandev");
+    const metadata = message.metadata as ToolCallMetadata;
+    metadata.normalized!.generic!.name = "kandev-rich-output/show_rich_output_kandev";
+    expect(kandevToolStemOf(message)).toBe("show_rich_output");
+    expect(isRichOutputMessage(message)).toBe(true);
+  });
+
+  it("does not let a package title override a normalized foreign identity", () => {
+    const message = toolCall("mcp.kandev-rich-output.show_rich_output_kandev");
+    (message.metadata as ToolCallMetadata).normalized!.generic!.name =
+      "foreign/show_rich_output_kandev";
+    expect(kandevToolStemOf(message)).toBeNull();
+  });
+
   it.each(["tool_name", "title", "content"] as const)("reads the %s field", (field) => {
     expect(kandevToolStemOf(toolCall("mcp__kandev__show_rich_output_kandev", field))).toBe(
       "show_rich_output",
@@ -52,6 +104,15 @@ describe("kandevToolStemOf", () => {
     expect(kandevToolStemOf(toolCall("kandev: show_rich_output_kandev"))).toBe("show_rich_output");
   });
 
+  it("recognizes the Copilot title and content", () => {
+    const copilotTitle = "kandev-show_rich_output_kandev";
+    const message = toolCall(copilotTitle);
+    message.content = copilotTitle;
+
+    expect(kandevToolStemOf(message)).toBe("show_rich_output");
+    expect(isRichOutputMessage(message)).toBe(true);
+  });
+
   it("rejects a Kandev title for a foreign persisted provider", () => {
     const message = toolCall("kandev: show_rich_output_kandev");
     const metadata = message.metadata as ToolCallMetadata;
@@ -64,6 +125,27 @@ describe("kandevToolStemOf", () => {
     };
 
     expect(kandevToolStemOf(message)).toBeNull();
+  });
+
+  it("rejects a Copilot title when normalized identity is foreign", () => {
+    const message = toolCall("kandev-show_rich_output_kandev");
+    const metadata = message.metadata as ToolCallMetadata;
+    metadata.normalized!.generic!.name = "github/show_rich_output_kandev";
+
+    expect(kandevToolStemOf(message)).toBeNull();
+    expect(isRichOutputMessage(message)).toBe(false);
+  });
+
+  it("rejects a Copilot title when raw_input names a foreign provider", () => {
+    const message = toolCall("kandev-show_rich_output_kandev");
+    const metadata = message.metadata as ToolCallMetadata;
+    metadata.normalized!.generic!.input = {
+      kind: "other",
+      raw_input: { providerIdentifier: "github" },
+    };
+
+    expect(kandevToolStemOf(message)).toBeNull();
+    expect(isRichOutputMessage(message)).toBe(false);
   });
 });
 
@@ -91,6 +173,25 @@ describe("isRichOutputMessage", () => {
       false,
     );
   });
+});
+
+describe("hasVisibleRichContent", () => {
+  it.each([
+    { thinking: "reasoning" },
+    { todos: ["Review the change"] },
+    { diff: "--- a/file\n+++ b/file" },
+    { content_blocks: [{ type: "image", data: "image-data" }] },
+    { content_blocks: [{ type: "resource_link", uri: "https://example.test" }] },
+  ])("recognizes rendered rich metadata %#", (metadata) => {
+    expect(hasVisibleRichContent(metadata)).toBe(true);
+  });
+
+  it.each([undefined, null, "metadata", {}, { todos: [] }, { content_blocks: [{ type: "text" }] }])(
+    "ignores metadata without rendered rich content %#",
+    (metadata) => {
+      expect(hasVisibleRichContent(metadata)).toBe(false);
+    },
+  );
 });
 
 describe("task launch error presentation predicates", () => {

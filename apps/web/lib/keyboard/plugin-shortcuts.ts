@@ -13,9 +13,11 @@
 import type { PluginRecord } from "@/lib/types/plugins";
 import type { IntegrationShortcutEntry } from "./integration-shortcuts";
 import type { KeyboardShortcut } from "./constants";
+import { getKeydownElement } from "./utils";
 import { parseCombo } from "./parse-combo";
 import {
   CONFIGURABLE_SHORTCUTS,
+  getShortcut,
   type ConfigurableShortcutId,
   type StoredShortcutOverrides,
 } from "./shortcut-overrides";
@@ -112,7 +114,18 @@ export function resolveShortcutEntry(
   entry: ShortcutEntry,
   overrides?: StoredShortcutOverrides,
 ): KeyboardShortcut {
+  if (entry.source === "core" && entry.id === "PALETTE_TASK_ACTIONS")
+    return getShortcut(entry.id, overrides);
   const override = overrides?.[entry.id];
   if (override) return override as KeyboardShortcut;
   return entry.default;
+}
+
+// The action chord belongs to the palette only while a task result can receive it.
+export function coreShortcutsForEvent(event: KeyboardEvent) {
+  return coreShortcutEntries().filter(
+    (entry) =>
+      entry.id !== "PALETTE_TASK_ACTIONS" ||
+      getKeydownElement(event)?.closest("[data-palette-actions-scope]"),
+  );
 }

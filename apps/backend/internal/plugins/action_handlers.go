@@ -12,10 +12,12 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/common/securityutil"
 	"github.com/kandev/kandev/internal/plugins/manifest"
 	"github.com/kandev/kandev/internal/plugins/store"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/pkg/pluginsdk"
+	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/pluginsdk"
 )
 
 // --- Authenticated action relay ---
@@ -23,14 +25,17 @@ import (
 const (
 	actionErrorField              = "error"
 	authenticationRequiredMessage = "authentication required"
+	sshRuntimeName                = "ssh"
 )
 
 type actionHTTPEnvelope struct {
-	WorkspaceID  string          `json:"workspaceId"`
-	TaskID       string          `json:"taskId"`
-	SessionID    string          `json:"sessionId"`
-	RepositoryID string          `json:"repositoryId"`
-	Body         json.RawMessage `json:"body"`
+	NotificationFormatter  *formatterActionContext `json:"notificationFormatter,omitempty"`
+	NotificationProviderID string                  `json:"notificationProviderId"`
+	WorkspaceID            string                  `json:"workspaceId"`
+	TaskID                 string                  `json:"taskId"`
+	SessionID              string                  `json:"sessionId"`
+	RepositoryID           string                  `json:"repositoryId"`
+	Body                   json.RawMessage         `json:"body"`
 }
 
 // action serves POST /api/plugins/:id/actions/:key. Unlike webhooks, this
@@ -51,6 +56,8 @@ func (c *Controller) action(ctx *gin.Context) {
 	if !authorizeActionAccess(ctx, declared) {
 		return
 	}
+	cancelManagement := boundFormatterManagement(ctx, declared.ResourceScope)
+	defer cancelManagement()
 
 	envelope, ok := readActionEnvelope(ctx, declared.MaxBodyBytes)
 	if !ok {
@@ -60,6 +67,16 @@ func (c *Controller) action(ctx *gin.Context) {
 	if !ok {
 		return
 	}
+	var formatterCurrent func() bool
+	if declared.ResourceScope == manifest.ActionScopeNotificationProvider {
+		release, current, ok := c.beginFormatterAction(ctx, record, verified, envelope.NotificationFormatter)
+		if !ok {
+			return
+		}
+		defer release()
+		formatterCurrent = current
+		verified.NotificationFormatterKey = envelope.NotificationFormatter.FormatterKey
+	}
 	if c.actionInvoker == nil {
 		ctx.JSON(http.StatusServiceUnavailable, gin.H{actionErrorField: "plugin action unavailable"})
 		return
@@ -67,11 +84,18 @@ func (c *Controller) action(ctx *gin.Context) {
 
 	invokeCtx, cancel := context.WithTimeout(ctx.Request.Context(), pluginActionTimeout)
 	defer cancel()
+	liveUsage, ok := c.prepareLiveUsageAction(invokeCtx, ctx, record, declared, &verified)
+	if !ok {
+		return
+	}
 	resp, err := c.actionInvoker.InvokeAction(invokeCtx, record.ID, dispatchGeneration(record), &pluginsdk.PluginActionRequest{
 		ActionKey: ctx.Param("key"),
 		Context:   verified,
 		Body:      envelope.Body,
 	})
+	if err == nil {
+		err = invokeCtx.Err()
+	}
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(invokeCtx.Err(), context.DeadlineExceeded) {
 			ctx.JSON(http.StatusGatewayTimeout, gin.H{actionErrorField: "plugin action timed out"})
@@ -80,7 +104,7 @@ func (c *Controller) action(ctx *gin.Context) {
 		if errors.Is(ctx.Request.Context().Err(), context.Canceled) {
 			return
 		}
-		c.log.Warn("plugin action invocation failed", zap.String("plugin", record.ID), zap.String("action", declared.Key), zap.Error(err))
+		c.log.Warn("plugin action invocation failed", zap.String("plugin", record.ID), zap.String("action", declared.Key), actionFailureDetail(declared.ResourceScope, err))
 		ctx.JSON(http.StatusServiceUnavailable, gin.H{actionErrorField: "plugin action unavailable"})
 		return
 	}
@@ -88,8 +112,15 @@ func (c *Controller) action(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadGateway, gin.H{actionErrorField: "plugin returned an empty action response"})
 		return
 	}
-	if len(resp.Body) > maxPluginActionResponseBytes {
+	if len(resp.Body) > actionResponseLimit(declared.ResourceScope) {
 		ctx.JSON(http.StatusBadGateway, gin.H{actionErrorField: "plugin action response exceeds maximum size"})
+		return
+	}
+	if formatterCurrent != nil && !formatterCurrent() {
+		ctx.JSON(http.StatusConflict, gin.H{actionErrorField: "notification formatter binding changed"})
+		return
+	}
+	if liveUsage != nil && !c.revalidateLiveUsageAction(invokeCtx, ctx, verified, *liveUsage) {
 		return
 	}
 	c.writeActionResponse(ctx, resp)
@@ -165,6 +196,13 @@ func (c *Controller) verifyActionContext(
 		ctx.JSON(http.StatusUnauthorized, gin.H{actionErrorField: authenticationRequiredMessage})
 		return pluginsdk.VerifiedActionContext{}, false
 	}
+	if resourceScope == manifest.ActionScopeNotificationProvider {
+		return c.verifyNotificationProviderAction(ctx, envelope)
+	}
+	if envelope.NotificationProviderID != "" || envelope.NotificationFormatter != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{actionErrorField: "unexpected notification provider selector"})
+		return pluginsdk.VerifiedActionContext{}, false
+	}
 	if c.svc.taskData == nil {
 		ctx.JSON(http.StatusServiceUnavailable, gin.H{actionErrorField: "plugin action authorization unavailable"})
 		return pluginsdk.VerifiedActionContext{}, false
@@ -184,6 +222,27 @@ func (c *Controller) verifyActionContext(
 		ctx.JSON(http.StatusServiceUnavailable, gin.H{actionErrorField: "plugin action has invalid resource scope"})
 		return pluginsdk.VerifiedActionContext{}, false
 	}
+}
+
+func (c *Controller) verifyNotificationProviderAction(ctx *gin.Context, envelope actionHTTPEnvelope) (pluginsdk.VerifiedActionContext, bool) {
+	if envelope.NotificationProviderID == "" || envelope.WorkspaceID != "" || envelope.TaskID != "" || envelope.SessionID != "" || envelope.RepositoryID != "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{actionErrorField: "notification provider action requires only notificationProviderId"})
+		return pluginsdk.VerifiedActionContext{}, false
+	}
+	identity, _ := authn.FromGin(ctx)
+	owner := identity.UserID
+	if identity.Synthetic {
+		owner = userstore.DefaultUserID
+	}
+	if c.svc.notificationProviders == nil {
+		ctx.JSON(http.StatusServiceUnavailable, gin.H{actionErrorField: "notification provider authorization unavailable"})
+		return pluginsdk.VerifiedActionContext{}, false
+	}
+	if _, err := c.svc.notificationProviders.NotificationProviderType(ctx.Request.Context(), owner, envelope.NotificationProviderID); err != nil {
+		ctx.JSON(http.StatusNotFound, gin.H{actionErrorField: "notification provider not found"})
+		return pluginsdk.VerifiedActionContext{}, false
+	}
+	return pluginsdk.VerifiedActionContext{ActorID: owner, NotificationProviderID: envelope.NotificationProviderID}, true
 }
 
 func (c *Controller) verifyWorkspaceAction(
@@ -241,6 +300,13 @@ func (c *Controller) verifyTaskAction(
 	return verified, true
 }
 
+type sshCloneRecovery func(context.Context, *taskmodels.TaskSession) (*taskmodels.TaskSession, string)
+
+// SetSSHCloneRecovery wires the host's live checkout reader at startup.
+func (s *Service) SetSSHCloneRecovery(recoverClone sshCloneRecovery) {
+	s.recoverSSHClone = recoverClone
+}
+
 func (c *Controller) verifyTaskSessionAction(
 	ctx *gin.Context, task *taskmodels.Task, sessionID, repositoryID string,
 ) (string, string, bool) {
@@ -258,11 +324,142 @@ func (c *Controller) verifyTaskSessionAction(
 		return session.ID, "", true
 	}
 	headBranch := sessionRepositoryBranch(session, repositoryID)
+	recoveryCode := ""
+	if headBranch == "" && len(task.Repositories) == 1 {
+		headBranch, recoveryCode = c.recoverSessionBranch(ctx.Request.Context(), task, session, repositoryID)
+	}
 	if headBranch == "" {
+		if recoveryCode != "" {
+			status, message := sshCloneRecoveryError(recoveryCode)
+			ctx.JSON(status, gin.H{actionErrorField: message, "code": recoveryCode})
+			return "", "", false
+		}
 		ctx.JSON(http.StatusNotFound, gin.H{actionErrorField: "session repository checkout not found"})
 		return "", "", false
 	}
 	return session.ID, headBranch, true
+}
+
+func (c *Controller) recoverSessionBranch(
+	ctx context.Context,
+	task *taskmodels.Task,
+	session *taskmodels.TaskSession,
+	repositoryID string,
+) (string, string) {
+	if !eligibleSSHCloneBranchSession(task, session, repositoryID) || !validSSHCloneBranchSlot(session, repositoryID) {
+		return "", ""
+	}
+	branch, recoveryCode := c.recoverLiveSSHCloneBranch(ctx, task, session, repositoryID)
+	if branch != "" {
+		return branch, ""
+	}
+	if recoveryCode != "" && recoveryCode != taskmodels.SSHCloneRecoveryCodeUnavailable {
+		return "", recoveryCode
+	}
+	return c.recoverRunningSSHCloneBranch(ctx, task, session, repositoryID, recoveryCode)
+}
+
+func eligibleSSHCloneBranchSession(task *taskmodels.Task, session *taskmodels.TaskSession, repositoryID string) bool {
+	return task != nil && session != nil && session.ExecutionRuntime == sshRuntimeName &&
+		len(task.Repositories) == 1 && task.Repositories[0] != nil &&
+		task.Repositories[0].RepositoryID == repositoryID
+}
+
+func validSSHCloneBranchSlot(session *taskmodels.TaskSession, repositoryID string) bool {
+	if session == nil || len(session.Worktrees) != 1 {
+		return false
+	}
+	slot := session.Worktrees[0]
+	return slot != nil && slot.RepositoryID == repositoryID && slot.TaskEnvironmentID != "" &&
+		slot.TaskEnvironmentID == session.TaskEnvironmentID && slot.WorktreeID == "" && slot.WorktreePath == ""
+}
+
+func (c *Controller) recoverLiveSSHCloneBranch(
+	ctx context.Context,
+	task *taskmodels.Task,
+	session *taskmodels.TaskSession,
+	repositoryID string,
+) (string, string) {
+	if c.svc.recoverSSHClone == nil {
+		return "", ""
+	}
+	current, code := c.svc.recoverSSHClone(ctx, session)
+	if current == nil || current.ID != session.ID || current.TaskID != task.ID {
+		return "", code
+	}
+	branch := sessionRepositoryBranch(current, repositoryID)
+	if branch == "" || !securityutil.IsValidExpectedBranchName(branch) {
+		return "", code
+	}
+	return branch, ""
+}
+
+func (c *Controller) recoverRunningSSHCloneBranch(
+	ctx context.Context,
+	task *taskmodels.Task,
+	session *taskmodels.TaskSession,
+	repositoryID string,
+	recoveryCode string,
+) (string, string) {
+	running, err := c.svc.taskData.GetExecutorRunningBySessionID(ctx, session.ID)
+	if err != nil || !validSSHCloneBranchFallback(task, session, repositoryID, running) {
+		return "", recoveryCode
+	}
+	branch := strings.TrimSpace(running.WorktreeBranch)
+	if branch == "" {
+		if recoveryCode == "" {
+			recoveryCode = taskmodels.SSHCloneRecoveryCodeUnavailable
+		}
+		return "", recoveryCode
+	}
+	if !securityutil.IsValidExpectedBranchName(branch) {
+		return "", taskmodels.SSHCloneRecoveryCodeUnverified
+	}
+	return branch, ""
+}
+
+func validSSHCloneBranchFallback(
+	task *taskmodels.Task,
+	session *taskmodels.TaskSession,
+	repositoryID string,
+	running *taskmodels.ExecutorRunning,
+) bool {
+	if !eligibleSSHCloneBranchSession(task, session, repositoryID) || running == nil ||
+		session.AgentExecutionID == "" || running.SessionID != session.ID || running.TaskID != task.ID ||
+		string(running.Runtime) != sshRuntimeName || running.AgentExecutionID != session.AgentExecutionID ||
+		!validSSHCloneBranchSlot(session, repositoryID) {
+		return false
+	}
+	return validSSHCloneBranchRunningState(running)
+}
+
+func validSSHCloneBranchRunningState(running *taskmodels.ExecutorRunning) bool {
+	switch running.Status {
+	case taskmodels.ExecutorRunningStatusStarting,
+		taskmodels.ExecutorRunningStatusRunning,
+		taskmodels.ExecutorRunningStatusReady,
+		taskmodels.ExecutorRunningStatusPrepared:
+		return true
+	default:
+		return running.IdleSuspensionState == taskmodels.ExecutorIdleSuspensionSuspended && running.Resumable
+	}
+}
+
+func sshCloneRecoveryError(code string) (int, string) {
+	switch code {
+	case taskmodels.SSHCloneRecoveryCodeDetached:
+		return http.StatusConflict, "SSH checkout has no branch checked out. Check out a branch and retry."
+	case taskmodels.SSHCloneRecoveryCodeUnavailable:
+		return http.StatusServiceUnavailable, "SSH checkout is unavailable. Reconnect the SSH executor and retry."
+	case taskmodels.SSHCloneRecoveryCodeUnready:
+		return http.StatusConflict, "SSH checkout branch is not ready yet. Wait for setup to finish and retry."
+	case taskmodels.SSHCloneRecoveryCodeChanged:
+		return http.StatusConflict, "SSH checkout changed while its branch was being verified. Retry the action."
+	case taskmodels.SSHCloneRecoveryCodeUnverified:
+		return http.StatusConflict, "SSH checkout branch could not be verified. Check out a named branch and retry."
+	default:
+		return http.StatusConflict, "SSH checkout branch could not be verified. Ensure it is available and retry."
+	}
 }
 
 func findTaskSession(sessions []*taskmodels.TaskSession, taskID, sessionID string) *taskmodels.TaskSession {

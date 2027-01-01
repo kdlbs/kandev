@@ -18,6 +18,8 @@ const AuthMethodAPIKey = "api_key"
 // LinearConfig is the workspace-scoped configuration for the Linear
 // integration. The API key is stored separately in the encrypted secret store.
 type LinearConfig struct {
+	TeamManaged    bool   `json:"team_managed" db:"team_managed"`
+	CanManage      bool   `json:"can_manage" db:"-"`
 	WorkspaceID    string `json:"workspaceId,omitempty" db:"workspace_id"`
 	AuthMethod     string `json:"authMethod" db:"auth_method"`
 	DefaultTeamKey string `json:"defaultTeamKey" db:"default_team_key"`
@@ -40,6 +42,7 @@ type LinearConfig struct {
 // Linear configuration. When Secret is empty on update, the existing secret
 // is retained; when non-empty it replaces the stored value.
 type SetConfigRequest struct {
+	TeamManaged    *bool  `json:"team_managed,omitempty"`
 	AuthMethod     string `json:"authMethod"`
 	DefaultTeamKey string `json:"defaultTeamKey"`
 	Secret         string `json:"secret"`
@@ -96,6 +99,28 @@ type LinearIssue struct {
 	ProjectURL         string `json:"projectUrl,omitempty"`
 	ProjectSummary     string `json:"projectSummary,omitempty"`
 	ProjectDescription string `json:"projectDescription,omitempty"`
+	// Blockers lists the issues that block this one through a Linear "blocks"
+	// relation. It is populated only by searches whose filter sets
+	// RequireBlockersDone. BlockersTruncated reports that Linear returned more
+	// relations than were fetched, so the list is incomplete.
+	Blockers          []LinearIssueBlocker `json:"blockers,omitempty"`
+	BlockersTruncated bool                 `json:"blockersTruncated,omitempty"`
+}
+
+// stateTypeCompleted is the Linear workflow state type of finished work.
+const stateTypeCompleted = "completed"
+
+// LinearIssueBlocker is one issue that blocks another, with the Linear state
+// type that decides whether it still blocks.
+type LinearIssueBlocker struct {
+	Identifier string `json:"identifier"`
+	StateType  string `json:"stateType"`
+}
+
+// Done reports whether the blocker no longer holds back the issue it blocks.
+// Only a completed blocker releases it; a canceled blocker keeps it blocked.
+func (b LinearIssueBlocker) Done() bool {
+	return b.StateType == stateTypeCompleted
 }
 
 // ProjectDescriptionPlaceholder is the watch prompt placeholder for the
@@ -105,11 +130,11 @@ const ProjectDescriptionPlaceholder = "{{issue.project.description}}"
 
 // IssueSortBy selects the order in which a watch's matched issues are published
 // (and therefore dispatched) under the per-watch in-flight cap. The empty value
-// preserves Linear's API order (updatedAt asc).
+// preserves Linear's API order (updatedAt desc).
 type IssueSortBy string
 
 const (
-	SortByDefault      IssueSortBy = ""             // preserve Linear API order (updatedAt asc)
+	SortByDefault      IssueSortBy = ""             // preserve Linear API order (updatedAt desc)
 	SortByPriorityDesc IssueSortBy = "priority"     // most important first: urgent>high>medium>low>none
 	SortByPriorityAsc  IssueSortBy = "priority_asc" // least important first
 	SortByCreatedDesc  IssueSortBy = "created_desc" // newest created first
@@ -191,6 +216,15 @@ type SearchFilter struct {
 	// that bound; the two together act as a closed range.
 	EstimateMin *float64 `json:"estimateMin,omitempty"`
 	EstimateMax *float64 `json:"estimateMax,omitempty"`
+	// RequireBlockersDone makes an issue watch skip issues whose Linear
+	// blockers are not all completed. It is applied after the Linear search,
+	// does not narrow the search itself, and does not count as a filter
+	// condition for the non-empty filter rule.
+	RequireBlockersDone bool `json:"requireBlockersDone,omitempty"`
+	// IssueIDs restricts a search to these Linear issue IDs. Only the watch
+	// service sets it, to re-check held issues; it is never stored or read
+	// from a request.
+	IssueIDs []string `json:"-"`
 }
 
 // SearchResult is a page of issues from a search. Linear uses cursor-based

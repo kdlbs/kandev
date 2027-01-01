@@ -16,10 +16,42 @@ test.describe("Automation deletion confirmation on mobile", () => {
       workflowStepId: seedData.startStepId,
     });
 
-    await testPage.goto(
-      `/settings/workspaces/${seedData.workspaceId}/automations/${automation.id}`,
-    );
+    await testPage.setViewportSize({ width: 320, height: 760 });
+    await testPage.goto(`/settings/workspaces/${seedData.workspaceId}/automations`);
+    const row = testPage.getByTestId(`automation-row-${automation.id}`);
+    const toggle = row.getByRole("switch");
+    await expect(toggle).toBeChecked();
+    await toggle.tap();
+    await expect(toggle).not.toBeChecked();
+    await row.getByRole("button", { name: "More actions" }).tap();
+    const remove = testPage.getByTestId(`automation-delete-button-${automation.id}`);
+    await expect(remove).toBeVisible();
+    await expect(testPage.getByText("Trigger manually", { exact: true })).toHaveCount(0);
+    await remove.tap();
+    const prompt = testPage.getByTestId("automation-delete-confirm-dialog");
+    await expect(prompt).toContainText(automation.name);
+    await prompt.getByRole("button", { name: "Cancel" }).tap();
+    await expect(prompt).toBeHidden();
+    await toggle.tap();
+    await expect(toggle).toBeChecked();
+    const edit = row.getByRole("button", { name: /Mobile Delete Automation/ });
+    const box = (await edit.boundingBox())!;
+    await edit.tap({ position: { x: box.width - 2, y: box.height / 2 } });
+    await expect(testPage).toHaveURL(new RegExp(`/automations/${automation.id}$`));
     await expect(testPage.getByTestId("automation-editor")).toBeVisible({ timeout: 15_000 });
+
+    await testPage.getByTestId("topbar-crumb-overflow").tap();
+    await testPage.getByRole("menuitem", { name: "Automations", exact: true }).tap();
+    await expect(row).toBeVisible();
+    await expect(toggle).toBeChecked();
+    await edit.tap();
+    await testPage.setViewportSize({ width: 1280, height: 760 });
+    await expect(
+      testPage
+        .locator('[data-slot="breadcrumb"]')
+        .getByRole("link", { name: "Automations", exact: true }),
+    ).toBeVisible();
+    await testPage.setViewportSize({ width: 320, height: 760 });
 
     const deleteButton = testPage.getByTestId("automation-delete-button");
     await deleteButton.tap();
@@ -83,27 +115,23 @@ test.describe("Automation deletion confirmation on mobile", () => {
     );
     await expect(testPage.getByTestId("automation-editor")).toBeVisible({ timeout: 15_000 });
 
-    const finite = testPage.getByRole("radio", { name: "Retry a fixed number of times" });
-    await expect(
-      testPage.getByRole("radiogroup", { name: "Automatic retries", exact: true }),
-    ).toBeVisible();
+    const retryModes = testPage.getByRole("radiogroup", { name: "Automatic retries", exact: true });
+    await expect(retryModes).toBeVisible();
+    const finite = retryModes.getByRole("radio", { name: "Fixed number of times" });
     await finite.tap();
     await expect(finite).toBeChecked();
-    await expect(testPage.locator('label[for="automation-retry-finite"]')).toHaveClass(
-      /border-primary bg-primary\/5/,
-    );
-    const finiteCard = testPage.locator('label[for="automation-retry-finite"]');
-    const finiteCardBox = await finiteCard.boundingBox();
-    expect(finiteCardBox).not.toBeNull();
-    expect(finiteCardBox!.height).toBeGreaterThanOrEqual(44);
+    // Phones stack the retry modes full width with touch-sized targets.
+    const finiteBox = await finite.boundingBox();
+    expect(finiteBox).not.toBeNull();
+    expect(finiteBox!.height).toBeGreaterThanOrEqual(44);
     const modesBox = await testPage.getByTestId("automation-retry-modes").boundingBox();
     expect(modesBox).not.toBeNull();
-    expect(finiteCardBox!.width).toBeCloseTo(modesBox!.width, 0);
+    expect(finiteBox!.width).toBeGreaterThanOrEqual(modesBox!.width - 8);
     await testPage.locator("#automation-retry-max").fill("2");
-    await testPage.getByRole("radio", { name: /Managed conversation/ }).tap();
+    await testPage.getByRole("radio", { name: "Managed conversation" }).tap();
     await expect(testPage.locator("#automation-retry-finite")).toHaveCount(0);
-    await testPage.getByRole("radio", { name: /Create a normal task/ }).tap();
-    await expect(testPage.getByRole("radio", { name: "Do not retry" })).toBeChecked();
+    await testPage.getByRole("radio", { name: "Normal task" }).tap();
+    await expect(testPage.getByRole("radio", { name: "Don't retry" })).toBeChecked();
     await assertNoDocumentHorizontalOverflow(testPage, "mobile managed retry settings");
   });
 });

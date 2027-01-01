@@ -123,6 +123,14 @@ describe("toAgentProfilePatch", () => {
     });
   });
 
+  it("maps profile environment entries to the camelCase field", () => {
+    expect(
+      toAgentProfilePatch({
+        env_vars: [{ key: "DEVIN_SANDBOX", value: "true" }],
+      }),
+    ).toEqual({ envVars: [{ key: "DEVIN_SANDBOX", value: "true" }] });
+  });
+
   it("maps require_exact_model to the camelCase field", () => {
     expect(toAgentProfilePatch({ require_exact_model: true })).toEqual({
       requireExactModel: true,
@@ -603,3 +611,13 @@ function agentWithProfiles(profiles: DraftProfile[]): DraftAgent {
     updated_at: "",
   };
 }
+
+it("keeps workspace source changes dirty in the legacy profile editor", () => {
+  const saved = { ...baseProfile, envVars: [{ key: "TOKEN", value: "" }] };
+  expect(
+    isProfileDirty(
+      draftFrom(saved, { envVars: [{ key: "TOKEN", workspace_provided: true }] }),
+      saved,
+    ),
+  ).toBe(true);
+});
