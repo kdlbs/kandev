@@ -44,7 +44,7 @@ func cardApplySelection(
 
 func cardApplyEntryIndex(record *cardRecord, req CardApplyRequest) int {
 	index := record.findEntryByID(req.ID)
-	if index < 0 && req.BaseSelection != 0 && len(record.entries) == 1 {
+	if index < 0 && !req.AutoApply && req.BaseSelection != 0 && len(record.entries) == 1 {
 		only := record.entries[0]
 		if entryEmpty(only) && only.Revision == req.BaseSelection {
 			return 0

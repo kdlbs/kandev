@@ -616,7 +616,9 @@ func (s *CardStore) Rollback(author Author, req CardRollbackRequest) (CardState,
 	}
 	record.selectEntry(idx)
 	if record.prefersDataUndo(author.SessionID) {
-		return CardState{}, &CardDataUndoPreferredError{ID: req.ID}
+		return CardState{}, &CardDataUndoPreferredError{
+			ID: entryID(entry), Selection: entry.Revision, Changed: entry.Changed, Digest: currentCardDigest(entry),
+		}
 	}
 	if err := s.applyCardRollback(record, author, req, entry); err != nil {
 		return CardState{}, err

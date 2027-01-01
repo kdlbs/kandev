@@ -102,7 +102,12 @@ func (e *CardDataConflictError) Error() string { return e.Message }
 func (e *CardDataConflictError) Unwrap() error { return ErrDraftConflict }
 
 // CardDataUndoPreferredError directs card rollback to the data undo operation.
-type CardDataUndoPreferredError struct{ ID string }
+type CardDataUndoPreferredError struct {
+	ID        string
+	Selection uint64
+	Changed   uint64
+	Digest    string
+}
 
 func (*CardDataUndoPreferredError) Error() string {
 	return "use change_home_card_data_kandev with undo:true"
