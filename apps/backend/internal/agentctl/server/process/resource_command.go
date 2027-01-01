@@ -65,6 +65,35 @@ func resourceCommand(args []string) string {
 	}), " "))
 }
 
+// resourceProgram names the executable from argv[0] alone, so a path that contains
+// spaces still yields its file name.
+func resourceProgram(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	return resourceCommand([]string{programBase(args[0])})
+}
+
+// resourceArguments is the masked command line without its executable.
+func resourceArguments(args []string) string {
+	if len(args) < 2 {
+		return ""
+	}
+	return resourceCommand(args[1:])
+}
+
+var windowsExecutable = regexp.MustCompile(`^(?:[A-Za-z]:|\\\\)`)
+
+// programBase keeps the text after the last separator. Backslashes separate
+// only for Windows-style paths, where they are not legal in a POSIX file name.
+func programBase(executable string) string {
+	separators := "/"
+	if windowsExecutable.MatchString(executable) {
+		separators = `/\`
+	}
+	return executable[strings.LastIndexAny(executable, separators)+1:]
+}
+
 // maskSecretArgs hides whole arguments while their boundaries are still known.
 func maskSecretArgs(args []string) []string {
 	masked := make([]string, len(args))

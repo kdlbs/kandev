@@ -6,6 +6,7 @@ import type { SessionResourceEntry, ResourceSessionRow } from "@/lib/types/sessi
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { formatBytes } from "@/lib/utils/format-bytes";
 import { formatPromptDuration } from "@/lib/turn-duration";
+import { displayProcessCommand } from "./process-command";
 import { orderProcessTree, resolveOutputWorkload } from "./task-manager-model";
 import { useResourceFormat } from "./session-resource-details";
 
@@ -18,24 +19,6 @@ function processDuration(seconds: number | undefined, t: ReturnType<typeof useTr
     m: t("task:durationUnitMinutes"),
     h: t("task:durationUnitHours"),
   });
-}
-
-function splitProcessCommand(
-  process: NonNullable<SessionResourceEntry["frame"]["processes"]>[number],
-) {
-  const full = process.command || process.name;
-  const program = process.name || full.split(/\s+/)[0] || full;
-  if (!process.command) return { full, program, args: "" };
-  const trimmed = process.command.trim();
-  const match = trimmed.match(/^(\S+)(?:\s+([\s\S]*))?$/);
-  if (!match) return { full, program, args: "" };
-  const executable = match[1];
-  const rest = match[2] ?? "";
-  const sameProgram =
-    executable === program ||
-    executable.endsWith(`/${program}`) ||
-    executable.endsWith(`\\${program}`);
-  return { full, program, args: sameProgram ? rest : trimmed };
 }
 
 export function ProcessesPanel({
@@ -79,7 +62,7 @@ function ProcessRow({
 }) {
   const { t } = useTranslation();
   const format = useResourceFormat();
-  const command = splitProcessCommand(process);
+  const command = displayProcessCommand(process);
   return (
     <tr
       className="border-b border-border/70"

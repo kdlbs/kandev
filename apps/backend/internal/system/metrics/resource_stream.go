@@ -78,7 +78,10 @@ type ResourceProcessRow struct {
 	Birth     int64  `json:"birth"`
 	Name      string `json:"name"`
 	// Command is the command line with likely secrets masked.
-	Command    string  `json:"command,omitempty"`
+	Command string `json:"command,omitempty"`
+	// Program is the masked executable file name; Arguments is the masked rest of the command line.
+	Program    string  `json:"program,omitempty"`
+	Arguments  string  `json:"arguments,omitempty"`
 	WorkID     string  `json:"work_id,omitempty"`
 	AgeSeconds float64 `json:"age_seconds"`
 	Overhead   bool    `json:"overhead"`
@@ -573,7 +576,7 @@ func (s *ResourceStream) publish(ctx context.Context, frame ResourceFrame) {
 func resourceRow(rate ProcessResourceRate) ResourceProcessRow {
 	p := rate.Process
 	return ResourceProcessRow{
-		PID: p.PID, ParentPID: p.ParentPID, Birth: p.Birth, Name: p.Name, Command: p.Command, WorkID: p.WorkID,
+		PID: p.PID, ParentPID: p.ParentPID, Birth: p.Birth, Name: p.Name, Command: p.Command, Program: p.Program, Arguments: p.Arguments, WorkID: p.WorkID,
 		AgeSeconds: p.AgeSeconds, Overhead: p.Overhead,
 		ResourceTotals: ResourceTotals{
 			CPUCores: rate.CPUCores, MemoryBytes: p.ResidentBytes,

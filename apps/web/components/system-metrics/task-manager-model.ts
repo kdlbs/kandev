@@ -242,17 +242,42 @@ export type ProcessTreeRow = {
   depth: number;
 };
 
-function processOrderValue(process: SessionResourceProcess) {
-  return [process.cpu_cores ?? 0, process.memory_bytes ?? 0, -process.pid] as const;
+type SubtreeUsage = { cpu: number; memory: number };
+
+/**
+ * Totals each process with its descendants in one pass over the children map.
+ * A parent cycle cannot recurse forever; a process reached again through the
+ * cycle is counted at its partial total. Live process tables have no cycles.
+ */
+function subtreeUsage(
+  byPid: Map<number, SessionResourceProcess>,
+  children: Map<number, SessionResourceProcess[]>,
+) {
+  const usage = new Map<number, SubtreeUsage>();
+  const total = (process: SessionResourceProcess): SubtreeUsage => {
+    const known = usage.get(process.pid);
+    if (known) return known;
+    const sum = { cpu: process.cpu_cores ?? 0, memory: process.memory_bytes ?? 0 };
+    usage.set(process.pid, sum);
+    for (const child of children.get(process.pid) ?? []) {
+      const childTotal = total(child);
+      sum.cpu += childTotal.cpu;
+      sum.memory += childTotal.memory;
+    }
+    return sum;
+  };
+  for (const process of byPid.values()) total(process);
+  return usage;
 }
 
-function compareProcesses(left: SessionResourceProcess, right: SessionResourceProcess) {
-  const a = processOrderValue(left);
-  const b = processOrderValue(right);
-  for (let index = 0; index < a.length; index++) {
-    if (a[index] !== b[index]) return b[index] - a[index];
-  }
-  return left.pid - right.pid;
+function bySubtreeUsage(usage: Map<number, SubtreeUsage>) {
+  return (left: SessionResourceProcess, right: SessionResourceProcess) => {
+    const a = usage.get(left.pid);
+    const b = usage.get(right.pid);
+    return (
+      (b?.cpu ?? 0) - (a?.cpu ?? 0) || (b?.memory ?? 0) - (a?.memory ?? 0) || left.pid - right.pid
+    );
+  };
 }
 
 /** Flattens process rows into a parent-first tree with cycle-safe roots. */
@@ -273,8 +298,9 @@ export function orderProcessTree(processes: SessionResourceProcess[]): ProcessTr
     list.push(process);
     children.set(parent, list);
   }
-  roots.sort(compareProcesses);
-  for (const list of children.values()) list.sort(compareProcesses);
+  const compare = bySubtreeUsage(subtreeUsage(byPid, children));
+  roots.sort(compare);
+  for (const list of children.values()) list.sort(compare);
   const result: ProcessTreeRow[] = [];
   const visited = new Set<number>();
   const visit = (process: SessionResourceProcess, depth: number) => {
@@ -284,6 +310,6 @@ export function orderProcessTree(processes: SessionResourceProcess[]): ProcessTr
     for (const child of children.get(process.pid) ?? []) visit(child, depth + 1);
   };
   for (const root of roots) visit(root, 0);
-  for (const process of [...byPid.values()].sort(compareProcesses)) visit(process, 0);
+  for (const process of [...byPid.values()].sort(compare)) visit(process, 0);
   return result;
 }
