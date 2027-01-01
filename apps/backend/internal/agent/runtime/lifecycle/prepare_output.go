@@ -6,7 +6,12 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/kandev/kandev/internal/common/securityutil"
 )
+
+const prepareScriptTimedOutWarning = "Prepare script timed out"
 
 // ansiEscapeSequence matches SGR/CSI and OSC escape sequences emitted by shell
 // tooling (for example pnpm progress output) that should not reach persisted
@@ -18,6 +23,54 @@ func stripPrepareANSI(s string) string {
 		return s
 	}
 	return ansiEscapeSequence.ReplaceAllString(s, "")
+}
+
+func sanitizePrepareText(value string, secrets map[string]string) string {
+	value = securityutil.RedactSecretValues(value, secrets)
+	value = securityutil.SanitizeCredentialsUnbounded(strings.ToValidUTF8(value, "�"))
+	value = strings.ReplaceAll(value, "<kandev-system>", "")
+	value = strings.ReplaceAll(value, "</kandev-system>", "")
+	return value
+}
+
+func sanitizePrepareStep(step PrepareStep, secrets map[string]string) PrepareStep {
+	step.Command = sanitizePrepareText(step.Command, secrets)
+	step.Output = tailPrepareOutput(sanitizePrepareText(step.Output, secrets), MaxStepOutputBytes)
+	step.Error = sanitizePrepareText(step.Error, secrets)
+	step.Warning = sanitizePrepareText(step.Warning, secrets)
+	step.WarningDetail = tailPrepareOutput(sanitizePrepareText(step.WarningDetail, secrets), MaxStepOutputBytes)
+	return step
+}
+
+func prepareSecretEnvironmentValues(env map[string]string, approvedKeys []string) map[string]string {
+	values := make(map[string]string)
+	for _, key := range approvedKeys {
+		if value := env[key]; value != "" {
+			values[key] = value
+		}
+	}
+	for key, value := range env {
+		name := strings.ToUpper(key)
+		if len(value) >= securityutil.MinSecretValueLength && (strings.Contains(name, "SECRET") || strings.Contains(name, "TOKEN") ||
+			strings.Contains(name, "PASSWORD") || strings.Contains(name, "CREDENTIAL") ||
+			strings.Contains(name, "PRIVATE_KEY") || strings.Contains(name, "API_KEY")) {
+			values[key] = value
+		}
+	}
+	return values
+}
+
+func tailPrepareOutput(output string, limit int) string {
+	if limit <= 0 || len(output) <= limit {
+		return output
+	}
+	const marker = "... (truncated)\n"
+	budget := limit - len(marker)
+	start := len(output) - budget
+	for start < len(output) && !utf8.RuneStart(output[start]) {
+		start++
+	}
+	return marker + output[start:]
 }
 
 type prepareScriptFailure struct {
@@ -49,6 +102,13 @@ func prepareScriptFailureError(err error) error {
 		message: fmt.Sprintf("prepare script failed: %s", stripPrepareANSI(safeErr.Error())),
 		cause:   safeErr,
 	}
+}
+
+func prepareFailureWarning(result scriptRunResult) string {
+	if result.timedOut {
+		return prepareScriptTimedOutWarning + "; required steps completed"
+	}
+	return "Prepare script failed; required steps completed"
 }
 
 func spriteExitStatus(errs ...error) (int, bool) {

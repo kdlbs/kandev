@@ -1974,6 +1974,9 @@ func (r *SSHExecutor) report(cb PrepareProgressCallback, name string, status Pre
 		return
 	}
 	step := beginStep(name)
+	if name == "Running prepare script" {
+		step.Kind = PrepareStepKindPrepareScript
+	}
 	step.Status = status
 	step.Output = output
 	cb(step, 0, 0)

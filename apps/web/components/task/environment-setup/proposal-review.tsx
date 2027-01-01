@@ -5,6 +5,11 @@ import { useTranslation } from "react-i18next";
 import { diffLines } from "diff";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
+import { cn } from "@/lib/utils";
+import {
+  settingsActionClassName,
+  settingsControlClassName,
+} from "@/components/settings/settings-control";
 import { Textarea } from "@kandev/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { IconKey, IconShieldCheck } from "@tabler/icons-react";
@@ -16,6 +21,12 @@ import type {
 import type { SecretListItem } from "@/lib/types/http-secrets";
 import { environmentSetupErrorMessage } from "@/lib/settings/environment-setup-errors";
 import { SetupScriptTabs } from "./setup-script-tabs";
+
+const REQUEST_CHANGES_POINTER_CLASS = "cursor-pointer";
+const SCRIPT_ACTION_CLASS = settingsActionClassName(REQUEST_CHANGES_POINTER_CLASS);
+const SCRIPT_CONTROL_CLASS = settingsControlClassName(
+  `w-full ${REQUEST_CHANGES_POINTER_CLASS} sm:w-56`,
+);
 
 function diffLineClassName(part: { added?: boolean; removed?: boolean }): string | undefined {
   if (part.added) return "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300";
@@ -103,7 +114,7 @@ function SecretsSection({
                 onValueChange={(value) => onBind(secret.key, value)}
               >
                 <SelectTrigger
-                  className="w-full cursor-pointer max-md:min-h-11 sm:w-56"
+                  className={SCRIPT_CONTROL_CLASS}
                   aria-label={t("executors:environmentSetupChooseSecretFor", { key: secret.key })}
                   data-testid={`environment-setup-secret-select-${secret.key}`}
                 >
@@ -163,7 +174,7 @@ export function RequestChangesControl({
       <Button
         type="button"
         variant="outline"
-        className={`cursor-pointer max-md:min-h-11 ${className ?? ""}`}
+        className={settingsActionClassName(cn(REQUEST_CHANGES_POINTER_CLASS, className))}
         onClick={() => setMessageOpen(true)}
         disabled={disabled || busy}
         data-testid="environment-setup-request-changes"
@@ -193,7 +204,7 @@ export function RequestChangesControl({
         <Button
           type="button"
           variant="ghost"
-          className="cursor-pointer max-md:min-h-11"
+          className={SCRIPT_ACTION_CLASS}
           onClick={() => setMessageOpen(false)}
           disabled={busy}
         >
@@ -202,7 +213,7 @@ export function RequestChangesControl({
         <Button
           type="button"
           variant="outline"
-          className="cursor-pointer max-md:min-h-11"
+          className={SCRIPT_ACTION_CLASS}
           onClick={() => void submitChanges()}
           disabled={busy || !message.trim()}
           data-testid="environment-setup-send-request-changes"
@@ -259,6 +270,11 @@ function ActiveProposalTab({
   revision: EnvironmentSetupRevision;
   activeRevision?: EnvironmentSetupRevision;
 }) {
+  if (activeTab === "prepare") {
+    return (
+      <ScriptDiff previous={revision.base_prepare_script} next={revision.prepare_script ?? ""} />
+    );
+  }
   if (activeTab === "shared") {
     return <ScriptDiff previous={activeRevision?.shared_script} next={revision.shared_script} />;
   }
@@ -285,12 +301,11 @@ function ProposalFooter({
   const { t } = useTranslation();
   return (
     <div className="sticky bottom-0 z-10 -mx-1 space-y-2 border-t border-border/70 bg-card px-1 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-end sm:justify-end">
-        <RequestChangesControl onRequestChanges={onRequestChanges} disabled={busy} />
+      <div className="flex flex-wrap items-start gap-2">
         {onApprove && (
           <Button
             type="button"
-            className="cursor-pointer max-md:min-h-11"
+            className={SCRIPT_ACTION_CLASS}
             onClick={onApprove}
             disabled={busy || missing > 0}
             data-testid="environment-setup-approve"
@@ -298,9 +313,10 @@ function ProposalFooter({
             {t("executors:environmentSetupApproveAndCheck")}
           </Button>
         )}
+        <RequestChangesControl onRequestChanges={onRequestChanges} disabled={busy} />
       </div>
       {missing > 0 && (
-        <p className="text-right text-[11px] text-muted-foreground">
+        <p className="text-[11px] text-muted-foreground">
           {t("executors:environmentSetupMissingSecrets", { count: missing })}
         </p>
       )}
@@ -308,15 +324,29 @@ function ProposalFooter({
   );
 }
 
-function ProposalHeader({ summary }: { summary?: string }) {
+function changesOnlyPrepareScript(revision: EnvironmentSetupRevision): boolean {
+  return (
+    revision.prepare_script !== undefined &&
+    !revision.shared_script.trim() &&
+    revision.repositories.length === 0
+  );
+}
+
+function ProposalHeader({ revision }: { revision: EnvironmentSetupRevision }) {
   const { t } = useTranslation();
+  const onlyPrepareScript = changesOnlyPrepareScript(revision);
   return (
     <div className="space-y-1">
-      <h3 className="text-sm font-medium">{t("executors:environmentSetupReviewTitle")}</h3>
+      <h3 className="text-sm font-medium">
+        {t(
+          onlyPrepareScript
+            ? "executors:environmentSetupReviewPrepareTitle"
+            : "executors:environmentSetupReviewTitle",
+        )}
+      </h3>
       <p className="text-xs text-muted-foreground">
-        {t("executors:environmentSetupReviewDescription")}
+        {revision.summary || t("executors:environmentSetupReviewDescription")}
       </p>
-      {summary && <p className="text-xs text-muted-foreground">{summary}</p>}
     </div>
   );
 }
@@ -337,28 +367,35 @@ function ProposalScripts({
   activeRevision,
 }: Pick<ProposalReviewProps, "revision" | "activeRevision">) {
   const { t } = useTranslation();
-  const [activeTab, setActiveTab] = useState("shared");
+  const [activeTab, setActiveTab] = useState(() =>
+    revision.prepare_script !== undefined ? "prepare" : "shared",
+  );
   const tabs = useMemo(
     () => [
+      ...(revision.prepare_script !== undefined
+        ? [{ value: "prepare", label: t("executors:prepareScript") }]
+        : []),
       { value: "shared", label: t("executors:environmentSetupSharedScript") },
       ...revision.repositories.map((repository, index) => ({
         value: `repo-${index}`,
         label: repository.repository_name || repository.repository_id,
       })),
     ],
-    [revision.repositories, t],
+    [revision.prepare_script, revision.repositories, t],
   );
 
   return (
-    <div className="min-w-0">
-      <SetupScriptTabs
-        tabs={tabs}
-        activeTab={activeTab}
-        onSelect={setActiveTab}
-        label={t("executors:environmentSetupReviewTabsLabel")}
-        testIdPrefix="environment-setup-proposal-tab"
-      />
-      <div className="min-w-0 space-y-3 pt-3">
+    <div className="min-w-0 space-y-3">
+      {!changesOnlyPrepareScript(revision) && (
+        <SetupScriptTabs
+          tabs={tabs}
+          activeTab={activeTab}
+          onSelect={setActiveTab}
+          label={t("executors:environmentSetupReviewTabsLabel")}
+          testIdPrefix="environment-setup-proposal-tab"
+        />
+      )}
+      <div className="min-w-0 space-y-3">
         <ActiveProposalTab
           activeTab={activeTab}
           revision={revision}
@@ -415,7 +452,23 @@ export function ProposalReview({
 
   return (
     <section className="min-w-0 space-y-4" data-testid="environment-setup-proposal-review">
-      <ProposalHeader summary={revision.summary} />
+      <ProposalHeader revision={revision} />
+      {revision.status === "failed" && (
+        <div
+          className="rounded-md border border-destructive/30 bg-destructive/5 p-2.5 text-xs text-destructive"
+          data-testid="environment-setup-proposal-failed"
+        >
+          {t("executors:environmentSetupProposalFailed")}
+        </div>
+      )}
+      {revision.prepare_script_changed && (
+        <div
+          className="rounded-md border border-warning/40 bg-warning/10 p-2.5 text-xs"
+          data-testid="environment-setup-prepare-script-changed"
+        >
+          {t("executors:environmentSetupPrepareScriptChanged")}
+        </div>
+      )}
       <ProposalScripts key={revision.id} revision={revision} activeRevision={activeRevision} />
       <SecretsSection
         revision={revision}
@@ -442,7 +495,11 @@ export function ProposalReview({
         <ProposalFooter
           missing={missing}
           busy={busy}
-          onApprove={showApprove && onApprove ? () => void approve() : undefined}
+          onApprove={
+            showApprove && onApprove && !revision.prepare_script_changed
+              ? () => void approve()
+              : undefined
+          }
           onRequestChanges={onRequestChanges}
         />
       )}

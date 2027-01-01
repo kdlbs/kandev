@@ -119,6 +119,10 @@ func (r *Repository) initEnvironmentSetupSchema() error {
 		{"executor_environment_setup_runs.live_index", `CREATE UNIQUE INDEX IF NOT EXISTS uniq_env_setup_active_run ON executor_environment_setup_runs(executor_profile_id) WHERE status IN ('starting', 'active')`},
 		{"executor_environment_setup_runs.launch_error", `ALTER TABLE executor_environment_setup_runs ADD COLUMN launch_error TEXT NOT NULL DEFAULT ''`},
 		{"executor_environment_setup_runs.cleanup_error", `ALTER TABLE executor_environment_setup_runs ADD COLUMN cleanup_error TEXT NOT NULL DEFAULT ''`},
+		{"executor_environment_setup_revisions.source_task_id", `ALTER TABLE executor_environment_setup_revisions ADD COLUMN source_task_id TEXT NOT NULL DEFAULT ''`},
+		{"executor_environment_setup_revisions.source_session_id", `ALTER TABLE executor_environment_setup_revisions ADD COLUMN source_session_id TEXT NOT NULL DEFAULT ''`},
+		{"executor_environment_setup_revisions.prepare_script", `ALTER TABLE executor_environment_setup_revisions ADD COLUMN prepare_script TEXT`},
+		{"executor_environment_setup_revisions.base_prepare_script", `ALTER TABLE executor_environment_setup_revisions ADD COLUMN base_prepare_script TEXT`},
 	} {
 		if err := r.migrate.Apply(migration.name, migration.query); err != nil {
 			return err
@@ -141,19 +145,27 @@ func deleteEnvironmentSetupForProfileTx(ctx context.Context, tx *sqlx.Tx, profil
 	return nil
 }
 
-const environmentSetupRevisionColumns = `id, executor_profile_id, run_id, source, status, shared_script,
+const environmentSetupRevisionColumns = `id, executor_profile_id, run_id, source_task_id, source_session_id, prepare_script, base_prepare_script, source, status, shared_script,
 	repositories, required_secrets, secret_bindings, summary, digest, approved_by, approved_at, created_at, updated_at`
 
 func scanEnvironmentSetupRevision(scanner interface{ Scan(...any) error }) (*models.EnvironmentSetupRevision, error) {
 	var revision models.EnvironmentSetupRevision
 	var repositoriesJSON, requiredJSON, bindingsJSON string
 	var approvedAt sql.NullTime
+	var prepareScript, basePrepareScript sql.NullString
 	if err := scanner.Scan(
-		&revision.ID, &revision.ExecutorProfileID, &revision.RunID, &revision.Source, &revision.Status,
+		&revision.ID, &revision.ExecutorProfileID, &revision.RunID, &revision.SourceTaskID, &revision.SourceSessionID,
+		&prepareScript, &basePrepareScript, &revision.Source, &revision.Status,
 		&revision.SharedScript, &repositoriesJSON, &requiredJSON, &bindingsJSON, &revision.Summary,
 		&revision.Digest, &revision.ApprovedBy, &approvedAt, &revision.CreatedAt, &revision.UpdatedAt,
 	); err != nil {
 		return nil, err
+	}
+	if prepareScript.Valid {
+		revision.PrepareScript = &prepareScript.String
+	}
+	if basePrepareScript.Valid {
+		revision.BasePrepareScript = &basePrepareScript.String
 	}
 	if approvedAt.Valid {
 		value := approvedAt.Time
@@ -182,6 +194,13 @@ func normalizeEnvironmentSetupRevision(revision *models.EnvironmentSetupRevision
 	if revision.SecretBindings == nil {
 		revision.SecretBindings = []models.EnvironmentSetupSecretBinding{}
 	}
+}
+
+func stringPointerValue(value *string) any {
+	if value == nil {
+		return nil
+	}
+	return *value
 }
 
 func decodeEnvironmentSetupJSON(raw string, out any) error {
@@ -228,8 +247,10 @@ func (r *Repository) CreateEnvironmentSetupRevision(ctx context.Context, revisio
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
 		INSERT INTO executor_environment_setup_revisions (`+environmentSetupRevisionColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`), revision.ID, revision.ExecutorProfileID, revision.RunID, revision.Source, revision.Status,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`), revision.ID, revision.ExecutorProfileID, revision.RunID, revision.SourceTaskID, revision.SourceSessionID,
+		stringPointerValue(revision.PrepareScript), stringPointerValue(revision.BasePrepareScript),
+		revision.Source, revision.Status,
 		revision.SharedScript, string(repositoriesJSON), string(requiredJSON), string(bindingsJSON),
 		revision.Summary, revision.Digest, revision.ApprovedBy, revision.ApprovedAt,
 		revision.CreatedAt, revision.UpdatedAt); err != nil {
@@ -420,8 +441,46 @@ func (r *Repository) SetEnvironmentSetupRevisionChecking(
 	if err != nil {
 		return nil, err
 	}
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var profileID string
+	if err := tx.QueryRowContext(ctx, tx.Rebind(`
+		SELECT executor_profile_id FROM executor_environment_setup_revisions WHERE id = ?
+	`), id).Scan(&profileID); errors.Is(err, sql.ErrNoRows) {
+		return nil, models.ErrEnvironmentSetupRevisionNotFound
+	} else if err != nil {
+		return nil, err
+	}
+	_, _, currentPrepareScript, err := lockEnvironmentSetupProfileTx(ctx, tx, profileID)
+	if err != nil {
+		return nil, err
+	}
+	revision, err := scanEnvironmentSetupRevision(tx.QueryRowContext(ctx, tx.Rebind(
+		`SELECT `+environmentSetupRevisionColumns+` FROM executor_environment_setup_revisions WHERE id = ?`), id))
+	if err != nil {
+		return nil, err
+	}
+	if revision.Digest != digest ||
+		(revision.Status != models.EnvironmentSetupRevisionProposed && revision.Status != models.EnvironmentSetupRevisionFailed) {
+		return nil, models.ErrEnvironmentSetupRevisionChanged
+	}
+	if revision.PrepareScript != nil &&
+		(revision.BasePrepareScript == nil || *revision.BasePrepareScript != currentPrepareScript) {
+		if _, err := tx.ExecContext(ctx, tx.Rebind(`
+			UPDATE executor_environment_setup_revisions SET status = 'failed', updated_at = ? WHERE id = ?
+		`), time.Now().UTC(), id); err != nil {
+			return nil, err
+		}
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		return nil, models.ErrEnvironmentSetupPrepareScriptChanged
+	}
 	now := time.Now().UTC()
-	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
+	result, err := tx.ExecContext(ctx, tx.Rebind(`
 		UPDATE executor_environment_setup_revisions
 		SET status = 'checking', secret_bindings = ?, approved_by = ?, approved_at = ?, updated_at = ?
 		WHERE id = ? AND digest = ? AND status IN ('proposed', 'failed')
@@ -432,6 +491,9 @@ func (r *Repository) SetEnvironmentSetupRevisionChecking(
 	affected, _ := result.RowsAffected()
 	if affected == 0 {
 		return nil, models.ErrEnvironmentSetupRevisionChanged
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
 	}
 	return r.GetEnvironmentSetupRevision(ctx, id)
 }
@@ -449,7 +511,7 @@ func (r *Repository) ActivateEnvironmentSetupRevision(
 		return nil, nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	currentEnv, config, err := lockEnvironmentSetupProfileTx(ctx, tx, profileID)
+	currentEnv, config, currentPrepareScript, err := lockEnvironmentSetupProfileTx(ctx, tx, profileID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -457,11 +519,16 @@ func (r *Repository) ActivateEnvironmentSetupRevision(
 	if expectedCredentialEnv != nil && profileenv.SlotSourcesChanged(*expectedCredentialEnv, currentEnv, mergedEnv) {
 		return nil, nil, models.ErrProfileCredentialSourcesChanged
 	}
-	if err := requireCheckingRevisionTx(ctx, tx, profileID, revisionID); err != nil {
+	revision, err := requireCheckingRevisionTx(ctx, tx, profileID, revisionID)
+	if err != nil {
 		return nil, nil, err
 	}
+	if revision.PrepareScript != nil &&
+		(revision.BasePrepareScript == nil || *revision.BasePrepareScript != currentPrepareScript) {
+		return nil, nil, models.ErrEnvironmentSetupPrepareScriptChanged
+	}
 	now := time.Now().UTC()
-	revision, err := activateCheckedRevisionTx(ctx, tx, profileID, revisionID, bindings, mergedEnv, now)
+	revision, err = activateCheckedRevisionTx(ctx, tx, profileID, revision, bindings, mergedEnv, now)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -469,64 +536,70 @@ func (r *Repository) ActivateEnvironmentSetupRevision(
 		return nil, nil, err
 	}
 	profile := &models.ExecutorProfile{
-		ID:        profileID,
-		Config:    config,
-		EnvVars:   mergedEnv,
-		UpdatedAt: now,
+		ID:            profileID,
+		Config:        config,
+		EnvVars:       mergedEnv,
+		PrepareScript: currentPrepareScript,
+		UpdatedAt:     now,
+	}
+	if revision.PrepareScript != nil {
+		profile.PrepareScript = *revision.PrepareScript
 	}
 	return profile, revision, nil
 }
 
 // lockEnvironmentSetupProfileTx reads the profile's environment and config for
 // an update in the same transaction.
-func lockEnvironmentSetupProfileTx(ctx context.Context, tx *sqlx.Tx, profileID string) ([]models.ProfileEnvVar, map[string]string, error) {
-	query := `SELECT env_vars, config FROM executor_profiles WHERE id = ?`
+func lockEnvironmentSetupProfileTx(ctx context.Context, tx *sqlx.Tx, profileID string) ([]models.ProfileEnvVar, map[string]string, string, error) {
+	query := `SELECT env_vars, config, prepare_script FROM executor_profiles WHERE id = ?`
 	if dialect.IsPostgres(tx.DriverName()) {
 		query += forUpdateClause
 	}
 	var envVarsJSON sql.NullString
 	var configJSON string
-	if err := tx.QueryRowContext(ctx, tx.Rebind(query), profileID).Scan(&envVarsJSON, &configJSON); err != nil {
+	var prepareScript string
+	if err := tx.QueryRowContext(ctx, tx.Rebind(query), profileID).Scan(&envVarsJSON, &configJSON, &prepareScript); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil, fmt.Errorf("%w: %s", repoerrors.ErrExecutorProfileNotFound, profileID)
+			return nil, nil, "", fmt.Errorf("%w: %s", repoerrors.ErrExecutorProfileNotFound, profileID)
 		}
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	var envVars []models.ProfileEnvVar
 	if envVarsJSON.Valid && envVarsJSON.String != "" && envVarsJSON.String != jsonNull {
 		if err := json.Unmarshal([]byte(envVarsJSON.String), &envVars); err != nil {
-			return nil, nil, fmt.Errorf("decode executor profile env vars: %w", err)
+			return nil, nil, "", fmt.Errorf("decode executor profile env vars: %w", err)
 		}
 	}
 	config := map[string]string{}
 	if configJSON != "" && configJSON != "{}" {
 		_ = json.Unmarshal([]byte(configJSON), &config)
 	}
-	return envVars, config, nil
+	return envVars, config, prepareScript, nil
 }
 
-func requireCheckingRevisionTx(ctx context.Context, tx *sqlx.Tx, profileID, revisionID string) error {
+func requireCheckingRevisionTx(ctx context.Context, tx *sqlx.Tx, profileID, revisionID string) (*models.EnvironmentSetupRevision, error) {
 	revision, err := scanEnvironmentSetupRevision(tx.QueryRowContext(ctx, tx.Rebind(
 		`SELECT `+environmentSetupRevisionColumns+` FROM executor_environment_setup_revisions WHERE id = ?`), revisionID))
 	if errors.Is(err, sql.ErrNoRows) {
-		return models.ErrEnvironmentSetupRevisionNotFound
+		return nil, models.ErrEnvironmentSetupRevisionNotFound
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if revision.ExecutorProfileID != profileID {
-		return models.ErrEnvironmentSetupRevisionNotFound
+		return nil, models.ErrEnvironmentSetupRevisionNotFound
 	}
 	if revision.Status != models.EnvironmentSetupRevisionChecking {
-		return models.ErrEnvironmentSetupRevisionChanged
+		return nil, models.ErrEnvironmentSetupRevisionChanged
 	}
-	return nil
+	return revision, nil
 }
 
 func activateCheckedRevisionTx(
 	ctx context.Context,
 	tx *sqlx.Tx,
-	profileID, revisionID string,
+	profileID string,
+	revision *models.EnvironmentSetupRevision,
 	bindings []models.EnvironmentSetupSecretBinding,
 	mergedEnv []models.ProfileEnvVar,
 	now time.Time,
@@ -535,16 +608,20 @@ func activateCheckedRevisionTx(
 		UPDATE executor_environment_setup_revisions
 		SET status = 'superseded', updated_at = ?
 		WHERE executor_profile_id = ? AND status = 'active' AND id != ?
-	`), now, profileID, revisionID); err != nil {
+	`), now, profileID, revision.ID); err != nil {
 		return nil, err
 	}
 	mergedJSON, err := json.Marshal(mergedEnv)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := tx.ExecContext(ctx, tx.Rebind(`
-		UPDATE executor_profiles SET env_vars = ?, updated_at = ? WHERE id = ?
-	`), string(mergedJSON), now, profileID); err != nil {
+	query := `UPDATE executor_profiles SET env_vars = ?, updated_at = ? WHERE id = ?`
+	args := []any{string(mergedJSON), now, profileID}
+	if revision.PrepareScript != nil {
+		query = `UPDATE executor_profiles SET env_vars = ?, prepare_script = ?, updated_at = ? WHERE id = ?`
+		args = []any{string(mergedJSON), *revision.PrepareScript, now, profileID}
+	}
+	if _, err := tx.ExecContext(ctx, tx.Rebind(query), args...); err != nil {
 		return nil, err
 	}
 	bindingsJSON, err := json.Marshal(nonNilSecretBindings(bindings))
@@ -555,7 +632,7 @@ func activateCheckedRevisionTx(
 		UPDATE executor_environment_setup_revisions
 		SET status = 'active', secret_bindings = ?, updated_at = ?
 		WHERE id = ? AND status = 'checking'
-	`), string(bindingsJSON), now, revisionID)
+	`), string(bindingsJSON), now, revision.ID)
 	if err != nil {
 		return nil, environmentSetupConflictError(err)
 	}
@@ -563,7 +640,7 @@ func activateCheckedRevisionTx(
 		return nil, models.ErrEnvironmentSetupRevisionChanged
 	}
 	return scanEnvironmentSetupRevision(tx.QueryRowContext(ctx, tx.Rebind(
-		`SELECT `+environmentSetupRevisionColumns+` FROM executor_environment_setup_revisions WHERE id = ?`), revisionID))
+		`SELECT `+environmentSetupRevisionColumns+` FROM executor_environment_setup_revisions WHERE id = ?`), revision.ID))
 }
 
 func nonNilSecretBindings(bindings []models.EnvironmentSetupSecretBinding) []models.EnvironmentSetupSecretBinding {

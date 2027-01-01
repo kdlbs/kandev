@@ -26,6 +26,8 @@ type SettingsGroupProps = Omit<ComponentProps<"section">, "title"> & {
   title: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
+  /** Keeps a short action beside the heading on phones. */
+  inlineAction?: boolean;
   titleAccessory?: ReactNode;
   children: ReactNode;
   isDirty?: boolean;
@@ -88,15 +90,21 @@ function SettingsGroupHeader({
   title,
   description,
   action,
+  inlineAction,
   titleTestId,
   titleAccessory,
   dirty,
 }: Pick<
   SettingsGroupProps,
-  "title" | "description" | "action" | "titleTestId" | "titleAccessory"
+  "title" | "description" | "action" | "inlineAction" | "titleTestId" | "titleAccessory"
 > & { dirty: boolean }) {
   return (
-    <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+    <div
+      className={cn(
+        "flex gap-3 md:flex-row md:items-start md:justify-between",
+        inlineAction ? "items-center justify-between" : "flex-col",
+      )}
+    >
       <div className="min-w-0">
         <div className="flex items-center gap-2">
           <h3 className={SETTINGS_TYPOGRAPHY.sectionTitle} data-testid={titleTestId}>
@@ -107,7 +115,9 @@ function SettingsGroupHeader({
         </div>
         {description && <p className={SETTINGS_TYPOGRAPHY.sectionDescription}>{description}</p>}
       </div>
-      {action && <div className="w-full shrink-0 md:w-auto">{action}</div>}
+      {action && (
+        <div className={cn("shrink-0 md:w-auto", !inlineAction && "w-full")}>{action}</div>
+      )}
     </div>
   );
 }
@@ -142,6 +152,7 @@ export function SettingsGroup({
   title,
   description,
   action,
+  inlineAction = false,
   titleAccessory,
   children,
   isDirty = false,
@@ -225,6 +236,7 @@ export function SettingsGroup({
                     title={title}
                     description={description}
                     action={action}
+                    inlineAction={inlineAction}
                     titleTestId={titleTestId}
                     titleAccessory={titleAccessory}
                     dirty={groupIsDirty}
@@ -254,6 +266,11 @@ type SettingsRowProps = Omit<ComponentProps<"div">, "children"> & {
   discoveryTargetId?: string;
   isDirty?: boolean;
 };
+
+/** Keeps a short control, such as one button, beside its label on phones. */
+export const SETTINGS_INLINE_ROW_CLASS =
+  "max-md:flex-row max-md:items-center max-md:justify-between";
+export const SETTINGS_INLINE_CONTROL_CLASS = "max-md:w-auto";
 
 /** A row keeps a setting's label, explanation, control, and discovery target together. */
 export function SettingsRow({

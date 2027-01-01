@@ -174,9 +174,8 @@ test("administrator creates, tests, saves, and reloads contained Kubernetes YAML
   });
   try {
     await page.goto("/settings/executors");
-    const card = page.getByText("Kubernetes", { exact: true }).first();
-    await expect(card).toBeVisible();
-    await card.tap();
+    await page.getByTestId("new-profile-menu-trigger").tap();
+    await page.getByTestId("new-profile-type-k8s").tap();
     await expect(page).toHaveURL((url) => new URL(url).pathname === "/settings/executors/new/k8s");
 
     await page.getByTestId("kubernetes-executor-name").fill(name);
@@ -229,14 +228,16 @@ test("administrator creates, tests, saves, and reloads contained Kubernetes YAML
       .toMatchObject({ auth_mode: "executor" });
     expect((await apiClient.getExecutor(executor!.id)).config?.auth_mode).toBe("kubeconfig");
     await expect(page).toHaveURL(`/settings/executors/${profileId}`);
-    await expectTouchTarget(page, /delete profile/i);
     await assertNoDocumentHorizontalOverflow(page, "mobile Kubernetes saved profile");
     await page.reload();
+    await page.getByRole("tab", { name: "General" }).tap();
     await expect(page.getByTestId("kubernetes-executor-name")).toHaveValue(name);
-    await expect(page.getByRole("radio", { name: "Use remote host credentials" })).toHaveAttribute(
+    await page.getByRole("tab", { name: "Credentials" }).tap();
+    await expect(page.getByRole("radio", { name: "Already on host" })).toHaveAttribute(
       "aria-checked",
       "true",
     );
+    await page.getByRole("tab", { name: "General" }).tap();
     await expect(page.getByTestId("kubernetes-pod-template")).toHaveValue(POD_TEMPLATE);
     await expect(page.getByTestId("kubernetes-workspace-size")).toHaveValue("3Gi");
     await expectLeadingProfileClusterSection(page, true);
@@ -304,9 +305,11 @@ test("member boundaries stay read-only and touch-visible on mobile", async ({
     const testButton = page.getByTestId("kubernetes-test-button");
     await expect(testButton).toBeDisabled();
     await expectTouchLocator(testButton, "Disabled Kubernetes test button");
-    const deleteButton = page.getByRole("button", { name: /delete profile/i });
-    await expect(deleteButton).toBeDisabled();
-    await expectTouchLocator(deleteButton, "Disabled delete executor button");
+    await page.getByRole("tab", { name: "Advanced" }).tap();
+    const deleteProfile = page.getByRole("button", { name: /delete profile/i });
+    await expect(deleteProfile).toBeDisabled();
+    await expectTouchLocator(deleteProfile, "Disabled Delete profile button");
+    await page.getByRole("tab", { name: "General" }).tap();
     await expect(page.getByTestId("settings-floating-save")).toHaveCount(0);
     await assertNoDocumentHorizontalOverflow(page, "mobile Kubernetes member profile");
 

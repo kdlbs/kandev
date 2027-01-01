@@ -11,10 +11,12 @@ import {
   DialogTitle,
 } from "@kandev/ui/dialog";
 import { Button } from "@kandev/ui/button";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import type {
   EnvironmentSetupRevision,
   EnvironmentSetupRevisionInput,
 } from "@/lib/api/domains/environment-setup-api";
+import type { EnvironmentScriptTarget } from "@/lib/settings/environment-script-link";
 import { ScriptEditorBody } from "./setup-script-editor-fields";
 import { useScriptEditorContent, useScriptEditorWorkspace } from "./use-setup-script-editor";
 
@@ -23,9 +25,18 @@ type SetupScriptEditorProps = {
   onOpenChange: (open: boolean) => void;
   initial?: EnvironmentSetupRevision | null;
   onSave: (input: EnvironmentSetupRevisionInput) => Promise<void>;
+  initialTarget?: EnvironmentScriptTarget;
+  missingRepositoryScript?: boolean;
 };
 
-export function SetupScriptEditor({ open, onOpenChange, initial, onSave }: SetupScriptEditorProps) {
+export function SetupScriptEditor({
+  open,
+  onOpenChange,
+  initial,
+  onSave,
+  initialTarget,
+  missingRepositoryScript,
+}: SetupScriptEditorProps) {
   const { t } = useTranslation();
   const workspace = useScriptEditorWorkspace(open, initial?.id);
   const content = useScriptEditorContent({ open, initial, onSave, onOpenChange, t });
@@ -61,12 +72,14 @@ export function SetupScriptEditor({ open, onOpenChange, initial, onSave }: Setup
           requiredSecrets={content.requiredSecrets}
           onSecretsChange={content.setRequiredSecrets}
           error={content.error}
+          initialTarget={initialTarget}
+          missingRepositoryScript={missingRepositoryScript}
         />
         <DialogFooter className="border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <Button
             type="button"
             variant="outline"
-            className="cursor-pointer max-md:min-h-11"
+            className={settingsActionClassName("cursor-pointer")}
             onClick={() => onOpenChange(false)}
             disabled={content.busy}
           >
@@ -74,7 +87,7 @@ export function SetupScriptEditor({ open, onOpenChange, initial, onSave }: Setup
           </Button>
           <Button
             type="button"
-            className="cursor-pointer max-md:min-h-11"
+            className={settingsActionClassName("cursor-pointer")}
             onClick={() => void content.submit()}
             disabled={content.busy || !content.canSave}
             data-testid="environment-setup-script-save"

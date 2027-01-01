@@ -22,5 +22,7 @@
   "office:heartbeat": "\"Heartbeat\" is the established monitoring term used in Portuguese technical UI.",
   "integrations:pullRequests": "Portuguese keeps the technical term \"pull requests\".",
   "task:workflowUsage.tokens": "Portuguese uses the same technical term for this UI label.",
-  "task:conversationUsage.tokenAmount": "Token is used untranslated in European Portuguese."
+  "task:conversationUsage.tokenAmount": "Token is used untranslated in European Portuguese.",
+  "executors:scriptsGroup": "\"Scripts\" is the ordinary word in Portuguese technical text; translating it would change nothing.",
+  "executors:sandboxGroup": "\"Sandbox\" is the ordinary word in Portuguese technical text; translating it would change nothing."
 }

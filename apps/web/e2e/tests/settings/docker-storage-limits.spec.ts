@@ -1,4 +1,5 @@
 import { expect, test } from "../../fixtures/test-base";
+import { dwell } from "../../helpers/causal-waits";
 import {
   createDockerStorageProfile,
   deleteDockerStorageProfile,
@@ -16,6 +17,7 @@ test.describe("Docker profile storage limits", () => {
       const { executor, profile } = await createDockerStorageProfile(apiClient, type, "desktop");
       try {
         await testPage.goto(`/settings/executors/${profile.id}`);
+        await testPage.getByRole("tab", { name: "Advanced" }).click();
         const memoryLimit = testPage.locator("#docker-memory-limit");
         const tmpSize = testPage.locator("#docker-tmp-size");
         const logMaxSize = testPage.locator("#docker-log-max-size");
@@ -27,9 +29,22 @@ test.describe("Docker profile storage limits", () => {
         await memoryLimit.fill("lots");
         await expect(memoryLimit).toHaveAttribute("aria-invalid", "true");
         await expect(testPage.locator("#docker-memory-limit-help")).toContainText("10g");
+        const invalidSave = testPage
+          .getByTestId("settings-floating-save")
+          .getByRole("button", { name: /save/i });
+        const patchRequests: string[] = [];
+        testPage.on("request", (request) => {
+          if (request.method() === "PATCH" && request.url().includes(`/profiles/${profile.id}`)) {
+            patchRequests.push(request.url());
+          }
+        });
+        await expect(invalidSave).toBeEnabled();
+        await invalidSave.click();
+        await dwell(testPage, 150, "negative-assertion", "invalid storage values must not save");
+        expect(patchRequests).toEqual([]);
         await expect(
-          testPage.getByTestId("settings-floating-save").getByRole("button", { name: /save/i }),
-        ).toBeDisabled();
+          testPage.getByTestId("settings-floating-save").getByRole("status"),
+        ).toContainText("Fix the container limits to save.");
         await memoryLimit.fill("10g");
         await expect(memoryLimit).toHaveAttribute("aria-invalid", "false");
         await tmpSize.fill("2g");

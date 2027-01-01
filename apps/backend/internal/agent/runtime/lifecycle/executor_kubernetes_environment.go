@@ -314,6 +314,7 @@ func (r *KubernetesExecutor) taskKubernetesCreateRequest(ctx context.Context, or
 	case req.WorkspaceReuseRequired || isSandboxEnvironment(req.Metadata):
 		return nil, fmt.Errorf("%w: retained Kubernetes runtime inventory is missing", models.ErrWorkspaceReuseUnsafe)
 	}
+	r.installProvisionalEnvironmentInventoryRelease(req, record)
 	layout, err := kubernetesTaskStorageLayout(req, record)
 	if err != nil {
 		return nil, err
@@ -361,6 +362,35 @@ func (r *KubernetesExecutor) taskKubernetesCreateRequest(ctx context.Context, or
 		return nil
 	}
 	return req, nil
+}
+
+func (r *KubernetesExecutor) installProvisionalEnvironmentInventoryRelease(
+	req *ExecutorCreateRequest,
+	record *models.KubernetesEnvironment,
+) {
+	if len(record.Metadata) != 0 || record.ControlSecretID != "" || record.BootstrapSecretID != "" ||
+		req.PreviousExecutionID != "" || getMetadataString(req.Metadata, MetadataKeyKubernetesPodName) != "" ||
+		isSandboxEnvironment(req.Metadata) ||
+		getMetadataString(req.Metadata, MetadataKeyKubernetesWorkspaceMode) == string(kubeexecutor.WorkspaceModeExistingClaim) {
+		return
+	}
+	originalMetadata := cloneKubernetesMetadata(record.Metadata)
+	originalControlSecretID := record.ControlSecretID
+	originalBootstrapSecretID := record.BootstrapSecretID
+	req.ReleaseKubernetesEnvironmentInventory = func(ctx context.Context) error {
+		cleared := *record
+		cleared.Metadata = cloneKubernetesMetadata(originalMetadata)
+		cleared.ControlSecretID = originalControlSecretID
+		cleared.BootstrapSecretID = originalBootstrapSecretID
+		if err := r.environmentStore.SaveKubernetesEnvironment(ctx, &cleared, false); err != nil {
+			return err
+		}
+		record.Metadata = cleared.Metadata
+		record.ControlSecretID = cleared.ControlSecretID
+		record.BootstrapSecretID = cleared.BootstrapSecretID
+		record.Revision = cleared.Revision
+		return nil
+	}
 }
 
 // kubernetesTaskStorageLayout pins the layout for the task environment. New

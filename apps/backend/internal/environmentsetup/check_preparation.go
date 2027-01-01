@@ -240,6 +240,11 @@ func translatePreparationSteps(steps []agentruntime.PrepareStep) []taskmodels.En
 			if entry.Output == "" {
 				entry.Output = sanitizeStepOutput(step.WarningDetail)
 			}
+		} else if step.Warning != "" && kind == checkStepKindPreparation {
+			entry.Error = securityutil.SanitizeCredentialsUnbounded(step.Warning)
+			if entry.Output == "" {
+				entry.Output = sanitizeStepOutput(step.WarningDetail)
+			}
 		}
 		out = append(out, entry)
 	}

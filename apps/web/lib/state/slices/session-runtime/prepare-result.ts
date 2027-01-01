@@ -14,6 +14,8 @@ type RawPrepareStep = {
   mcp_server_id?: string;
   mcp_provider?: string;
   failure_code?: string;
+  environment_setup_kind?: string;
+  environment_setup_repository_id?: string;
   command?: string;
   status: string;
   output?: string;
@@ -119,6 +121,8 @@ export function prepareResultToSessionState(
         mcpServerId: s.mcp_server_id,
         mcpProvider: s.mcp_provider,
         failureCode: s.failure_code,
+        environmentSetupKind: s.environment_setup_kind,
+        environmentSetupRepositoryId: s.environment_setup_repository_id,
         command: isMcp ? undefined : s.command,
         status: s.status,
         output: isMcp ? undefined : s.output,

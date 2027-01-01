@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
+import { dwell } from "../../helpers/causal-waits";
 
 /**
  * Docker executor profile editing on a phone.
@@ -39,6 +40,7 @@ test.describe("docker profile editing on mobile", () => {
 
     try {
       await testPage.goto(`/settings/executors/${profile.id}`);
+      await testPage.getByRole("tab", { name: "Advanced" }).tap();
       const primary = testPage.locator("#docker-primary-network");
       await expect(primary).toBeVisible();
       await primary.fill("kandev-bridge");
@@ -62,7 +64,16 @@ test.describe("docker profile editing on mobile", () => {
 
       // A fractional priority would save and then fail every launch.
       await testPage.locator("#docker-additional-priority-0").fill("1.5");
-      await expect(saveButton).toBeDisabled();
+      const patchRequests: string[] = [];
+      testPage.on("request", (request) => {
+        if (request.method() === "PATCH" && request.url().includes(`/profiles/${profile.id}`)) {
+          patchRequests.push(request.url());
+        }
+      });
+      await expect(saveButton).toBeEnabled();
+      await saveButton.tap();
+      await dwell(testPage, 150, "negative-assertion", "invalid gateway priority must not save");
+      expect(patchRequests).toEqual([]);
       await expect(testPage.getByText("Gateway priority must be a whole number.")).toBeVisible();
       await testPage.locator("#docker-additional-priority-0").fill("10");
 

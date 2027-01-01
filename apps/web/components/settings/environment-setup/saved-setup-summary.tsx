@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import {
   IconChevronDown,
   IconFolder,
@@ -20,7 +21,7 @@ import type {
 } from "@/lib/api/domains/environment-setup-api";
 import { SetupScriptTabs } from "@/components/task/environment-setup/setup-script-tabs";
 
-const ACTION_CLASS = "cursor-pointer max-md:min-h-11";
+const ACTION_CLASS = settingsActionClassName("cursor-pointer");
 
 function SavedRepositories({
   repositories,
@@ -115,7 +116,7 @@ function RemoveSetupActions({
         type="button"
         size="sm"
         variant="outline"
-        className="cursor-pointer text-destructive max-md:min-h-11"
+        className={settingsActionClassName("cursor-pointer text-destructive")}
         onClick={onRemove}
         data-testid="environment-setup-remove"
       >
@@ -130,7 +131,7 @@ function RemoveSetupActions({
         type="button"
         size="sm"
         variant="ghost"
-        className="cursor-pointer max-md:min-h-11"
+        className={settingsActionClassName("cursor-pointer")}
         onClick={onCancel}
         disabled={busy}
       >
@@ -140,7 +141,7 @@ function RemoveSetupActions({
         type="button"
         size="sm"
         variant="destructive"
-        className="cursor-pointer max-md:min-h-11"
+        className={settingsActionClassName("cursor-pointer")}
         disabled={busy}
         onClick={onConfirm}
         data-testid="environment-setup-remove-confirm"

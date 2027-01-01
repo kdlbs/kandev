@@ -31,6 +31,8 @@ type InlineSecretSelectProps = {
   label?: string;
   placeholder?: string;
   isDirty?: boolean;
+  /** Names the select when a surrounding row shows the visible label. */
+  ariaLabel?: string;
 };
 
 export function InlineSecretSelect({
@@ -40,6 +42,7 @@ export function InlineSecretSelect({
   label,
   placeholder,
   isDirty = false,
+  ariaLabel,
 }: InlineSecretSelectProps) {
   const { t } = useTranslation();
   const [creating, setCreating] = useState(false);
@@ -57,8 +60,9 @@ export function InlineSecretSelect({
       {label && <SettingsFieldLabel>{label}</SettingsFieldLabel>}
       <Select value={secretId ?? NONE_VALUE} onValueChange={handleValueChange}>
         <SelectTrigger
-          className={settingsControlClassName("cursor-pointer")}
+          className={settingsControlClassName("w-full cursor-pointer")}
           data-settings-dirty={isDirty}
+          aria-label={ariaLabel}
         >
           <SelectValue placeholder={placeholder ?? t("executors:selectASecret")} />
         </SelectTrigger>

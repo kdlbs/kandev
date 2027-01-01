@@ -40,9 +40,10 @@ type EnvironmentSetupLaunch struct {
 	RevisionID        string
 	ExecutorProfileID string
 	// Kind is active, candidate or verify.
-	Kind         string
-	SharedScript string
-	Repositories []EnvironmentSetupRepositoryLaunch
+	Kind          string
+	SharedScript  string
+	PrepareScript *string
+	Repositories  []EnvironmentSetupRepositoryLaunch
 	// RunChecks runs each repository's check_command during the stage. Clean
 	// checks and saved-setup verification set it; ordinary task launches do
 	// not.
@@ -51,6 +52,25 @@ type EnvironmentSetupLaunch struct {
 	// resolved into launch environment variables by the orchestrator so a
 	// clean check runs with the same credentials a later task will receive.
 	SecretBindings []EnvironmentSetupSecretBindingLaunch
+}
+
+func strictEnvironmentSetupPrepareFailure(req *LaunchRequest, steps []PrepareStep) error {
+	if req == nil || req.EnvironmentSetup == nil || !req.EnvironmentSetup.RunChecks || req.EnvironmentSetup.PrepareScript == nil {
+		return nil
+	}
+	for _, step := range steps {
+		if step.Kind == PrepareStepKindPrepareScript &&
+			(step.Status == PrepareStepFailed || strings.TrimSpace(step.Warning) != "") {
+			return errors.New("proposed prepare script failed during the clean check")
+		}
+	}
+	return nil
+}
+
+func applyEnvironmentSetupPrepareScript(req *LaunchRequest) {
+	if req != nil && req.EnvironmentSetup != nil && req.EnvironmentSetup.PrepareScript != nil {
+		req.SetupScript = *req.EnvironmentSetup.PrepareScript
+	}
 }
 
 // EnvironmentSetupSecretBindingLaunch identifies one secret value to add to
@@ -108,9 +128,7 @@ func shouldRunEnvironmentSetupStage(req *LaunchRequest, instance *ExecutorInstan
 // runEnvironmentSetupStage runs the shared setup script once at the workspace
 // root, then each attached repository script in request order in its
 // materialized directory. The scripts share the preparation timeout budget
-// with bootstrap. A shared script failure or any timeout returns an error so
-// the caller rolls the new environment back; a repository failure records a
-// step warning and lets launch continue.
+// with bootstrap.
 func (m *Manager) runEnvironmentSetupStage(
 	ctx context.Context,
 	req *LaunchRequest,
@@ -161,40 +179,85 @@ func (m *Manager) runEnvironmentSetupJobs(
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
 			step := beginEnvironmentSetupStep(job)
-			return m.failEnvironmentSetupJob(report, index, total, &step, environmentSetupTimeoutMessage, errors.New(environmentSetupTimeoutMessage))
+			if strict {
+				return m.failEnvironmentSetupJob(report, index, total, &step, environmentSetupTimeoutMessage, errors.New(environmentSetupTimeoutMessage))
+			}
+			warnEnvironmentSetupJob(report, index, total, &step, environmentSetupTimeoutMessage)
+			continue
 		}
 		step := beginEnvironmentSetupStep(job)
 		report(step, index, total)
-		output, err := runAgentctlCommand(ctx, agentctlCommandRequest{
-			Client:    client,
-			SessionID: req.SessionID,
-			Command:   job.script,
-			WorkDir:   job.workDir,
-			Env:       cloneLaunchEnv(req.Env),
-			Timeout:   remaining,
-			OnOutput: func(current string) {
-				step.Output = boundedAgentctlOutput(current)
-				report(step, index, total)
-			},
-		})
-		step.Output = boundedAgentctlOutput(string(output))
-		if errors.Is(err, errAgentctlCommandTimedOut) || errors.Is(err, context.DeadlineExceeded) {
-			return m.failEnvironmentSetupJob(report, index, total, &step, environmentSetupTimeoutMessage, errors.New(environmentSetupTimeoutMessage))
-		}
-		if err != nil {
-			if job.kind == EnvironmentSetupStepKindShared || strict {
-				return m.failEnvironmentSetupJob(report, index, total, &step, err.Error(), err)
-			}
-			completeStepSuccess(&step)
-			step.Warning = fmt.Sprintf("Repository setup failed: %v", err)
-			step.WarningDetail = step.Output
+		result, err := runEnvironmentSetupScript(ctx, client, req, job, remaining, func(current string) {
+			step.Output = boundedAgentctlOutput(current)
 			report(step, index, total)
+		})
+		step.Output = boundedAgentctlOutput(result.output)
+		step.ExitCode = result.exitCode
+		if err != nil {
+			message := sanitizePrepareText(err.Error(), prepareSecretEnvironmentValues(req.Env, req.ApprovedSecretEnvKeys))
+			cause := &prepareResultError{message: message, cause: err}
+			return m.failEnvironmentSetupJob(report, index, total, &step, message, cause)
+		}
+		if result.failed {
+			message := scriptFailureStatus(result)
+			if strict {
+				return m.failEnvironmentSetupJob(report, index, total, &step, message, errors.New(message))
+			}
+			warnEnvironmentSetupJob(report, index, total, &step, environmentSetupWarning(job, message))
 			continue
 		}
 		completeStepSuccess(&step)
 		report(step, index, total)
 	}
 	return nil
+}
+
+func scriptFailureStatus(result scriptRunResult) string {
+	if result.timedOut {
+		return "timed out"
+	}
+	if result.exitCode == nil {
+		return "script failed"
+	}
+	return fmt.Sprintf("exit status %d", *result.exitCode)
+}
+
+func runEnvironmentSetupScript(
+	ctx context.Context,
+	client agentctlCommandClient,
+	req *LaunchRequest,
+	job environmentSetupStageJob,
+	remaining time.Duration,
+	onOutput func(string),
+) (scriptRunResult, error) {
+	if remaining <= 0 {
+		return scriptRunResult{}, errors.New(environmentSetupTimeoutMessage)
+	}
+	invocation, err := newScriptRunnerInvocation([]string{"sh", "-e", "-c", job.script}, remaining)
+	if err != nil {
+		return scriptRunResult{}, err
+	}
+	return runScriptWithConfirmation(ctx, invocation, func(commandCtx context.Context, command string) (string, error) {
+		output, err := runAgentctlCommand(commandCtx, agentctlCommandRequest{
+			Client: client, SessionID: req.SessionID, Command: command, WorkDir: job.workDir,
+			Env: cloneLaunchEnv(req.Env), Timeout: invocation.runTimeout, OnOutput: onOutput,
+		})
+		return string(output), err
+	})
+}
+
+func warnEnvironmentSetupJob(report PrepareProgressCallback, index, total int, step *PrepareStep, warning string) {
+	completeStepSuccess(step)
+	step.Warning = warning
+	step.WarningDetail = step.Output
+	report(*step, index, total)
+}
+
+func environmentSetupWarning(job environmentSetupStageJob, detail string) string {
+	if job.kind == EnvironmentSetupStepKindShared {
+		return fmt.Sprintf("Shared setup failed: %s", detail)
+	}
+	return fmt.Sprintf("Repository setup failed: %s", detail)
 }
 
 func beginEnvironmentSetupStep(job environmentSetupStageJob) PrepareStep {

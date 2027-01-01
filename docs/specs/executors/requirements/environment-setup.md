@@ -61,13 +61,15 @@ each new task, so that agents start working instead of installing tools.
   the task without requiring setup for that repository.
 - **AC-EXECUTORS-ENVIRONMENT-SETUP-001.3:** When a session resumes or joins an
   existing environment, the system shall not run the environment setup again.
-- **AC-EXECUTORS-ENVIRONMENT-SETUP-001.4:** When the shared script fails or runs
-  out of preparation time, the system shall stop the launch, show the failed
-  step with its output, and offer Retry. A failed repository script shall show a
-  warning with its output and shall let the agent start.
+- **AC-EXECUTORS-ENVIRONMENT-SETUP-001.4:** When a saved script fails or runs out
+  of preparation time in an ordinary task, the system shall show a warning with
+  its output and start the agent, as
+  [failure recovery](environment-failure-recovery.md) defines.
 - **AC-EXECUTORS-ENVIRONMENT-SETUP-001.5:** The existing prepare script, cleanup
-  script and local repository setup scripts shall keep their content and
-  behavior. A profile without a saved setup shall launch as it does today.
+  script and local repository setup scripts shall keep their content, except for
+  an approved prepare script change that
+  [failure recovery](environment-failure-recovery.md) defines. A profile without
+  a saved setup shall run only its prepare script.
 - **AC-EXECUTORS-ENVIRONMENT-SETUP-001.6:** Users shall be able to write or edit
   the setup by hand, read earlier versions, start a new proposal from an earlier
   version, and remove the setup. Removal shall affect only later environments.
@@ -85,7 +87,9 @@ each new task, so that agents start working instead of installing tools.
   choose one or more repositories with branches and the agent that does the
   setup, and shall be able to choose agents to test and add instructions. No
   prompt shall be required. Agents used by fixed workflow steps in the workspace
-  shall be offered first and name their workflow.
+  shall be offered first under the heading Used in your workflows. Repositories
+  shall come first in the dialog, and workspace and instructions shall be
+  optional details.
 - **AC-EXECUTORS-ENVIRONMENT-SETUP-002.3:** When the setup agent has no usable
   credential on the profile, the system shall prevent the start, name the agent
   and link to its credentials. No sandbox shall be created.
@@ -99,9 +103,10 @@ each new task, so that agents start working instead of installing tools.
   stage, including review and clean check. Setup tasks shall not appear as
   board cards or ordinary chats.
 - **AC-EXECUTORS-ENVIRONMENT-SETUP-002.6:** Only a setup task started by this
-  action shall be able to submit a proposal, and only for its own profile. A task
-  prompt, another task or an external client shall not gain that ability. The
-  setup agent shall not be able to approve or save its proposal. While its run
+  action, or an ordinary task allowed by
+  [failure recovery](environment-failure-recovery.md), shall be able to submit a
+  proposal, and only for its own profile. A task prompt or an external client
+  shall not gain that ability. The proposing agent shall not be able to approve or save its proposal. While its run
   is still starting and has no recorded session ID, a session belonging to that
   exact ephemeral setup task may submit; after the session is recorded, only
   that session may submit.
@@ -309,3 +314,4 @@ setup without deployment-specific feature configuration.
 - [Remote environment setup](../../../plans/remote-environment-setup/plan.md)
 - [Remote environment setup review fixes](../../../plans/remote-environment-setup-review-fixes/plan.md)
 - [Environment setup flag retirement](../../../plans/environment-setup-flag-retirement/plan.md)
+- [Resilient executor setup](../../../plans/resilient-executor-setup/plan.md)

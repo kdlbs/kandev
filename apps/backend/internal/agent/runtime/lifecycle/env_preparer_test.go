@@ -93,7 +93,7 @@ func TestSerializePrepareResult(t *testing.T) {
 		steps := serialized["steps"].([]map[string]interface{})
 		output := steps[0]["output"].(string)
 
-		require.True(t, strings.HasSuffix(output, "\n... (truncated)"))
+		require.True(t, strings.HasPrefix(output, "... (truncated)\n"))
 		// The output should be valid UTF-8 (no partial runes)
 		require.True(t, strings.ToValidUTF8(output, "") == output, "output should be valid UTF-8")
 	})

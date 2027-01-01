@@ -2,6 +2,7 @@
 
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import { IconLoader2, IconRefresh } from "@tabler/icons-react";
 import type {
   EnvironmentSetupRevision,
@@ -51,7 +52,7 @@ export function SavedSetupNotice({
             type="button"
             size="sm"
             variant="outline"
-            className="cursor-pointer max-md:min-h-11"
+            className={settingsActionClassName("cursor-pointer")}
             onClick={() => void onRetryCleanup(cleanupRun.id)}
             data-testid="environment-setup-panel-retry-cleanup"
           >

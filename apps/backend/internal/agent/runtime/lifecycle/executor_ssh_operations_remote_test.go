@@ -625,6 +625,7 @@ func TestEnsureRemoteTaskDir(t *testing.T) {
 	t.Run("creates the dir under the expanded workdir root", func(t *testing.T) {
 		server := newFakeSSHServer(t, newSSHScriptedHandler(t,
 			sshScriptRule{match: remoteHomeCommand, result: sshOut("/home/kandev")},
+			sshScriptRule{match: "kandev-marker-absent", result: sshOut("kandev-marker-absent\n")},
 			sshScriptRule{match: "mkdir -p", result: sshOK},
 		).handle)
 		taskDir, err := ensureRemoteTaskDir(context.Background(), server.dial(t), "~/.kandev", "task-42", SSHRemotePlatform{})
@@ -653,6 +654,9 @@ func TestEnsureRemoteTaskDir(t *testing.T) {
 
 	t.Run("mkdir failure is wrapped with the path", func(t *testing.T) {
 		server := newFakeSSHServer(t, func(command, _ string) sshExecResult {
+			if strings.Contains(command, "kandev-marker-absent") {
+				return sshOut("kandev-marker-absent\n")
+			}
 			if strings.HasPrefix(command, "mkdir") {
 				return sshFail("permission denied")
 			}
@@ -685,6 +689,7 @@ func TestEnsureRemoteSessionDir(t *testing.T) {
 
 	t.Run("does not recreate a task directory deleted after the reuse probe", func(t *testing.T) {
 		server := newFakeSSHServer(t, newSSHScriptedHandler(t,
+			sshScriptRule{match: "kandev-marker-absent", result: sshOut("kandev-marker-absent\n")},
 			sshScriptRule{match: "test -d", result: sshOK},
 			sshScriptRule{match: "cd --", result: sshFail("no such file or directory")},
 		).handle)
@@ -722,18 +727,20 @@ func TestEnsureRemoteSessionDir(t *testing.T) {
 func TestEnsureReuseRequiredRemoteTaskDirExists(t *testing.T) {
 	t.Run("existing canonical directory is accepted without creating it", func(t *testing.T) {
 		server := newFakeSSHServer(t, newSSHScriptedHandler(t,
+			sshScriptRule{match: "kandev-marker-absent", result: sshOut("kandev-marker-absent\n")},
 			sshScriptRule{match: "test -d", result: sshOK},
 		).handle)
 		if err := ensureReuseRequiredRemoteTaskDirExists(context.Background(), server.dial(t), "/remote/task"); err != nil {
 			t.Fatalf("ensureReuseRequiredRemoteTaskDirExists: %v", err)
 		}
-		if got := server.commands(); len(got) != 1 || got[0] != "test -d '/remote/task'" {
-			t.Fatalf("commands = %v, want only the non-mutating directory probe", got)
+		if got := server.commands(); len(got) != 2 || !strings.Contains(got[0], "kandev-marker-absent") || got[1] != "test -d '/remote/task'" {
+			t.Fatalf("commands = %v, want stop-marker and non-mutating directory probes", got)
 		}
 	})
 
 	t.Run("missing canonical directory fails closed", func(t *testing.T) {
 		server := newFakeSSHServer(t, newSSHScriptedHandler(t,
+			sshScriptRule{match: "kandev-marker-absent", result: sshOut("kandev-marker-absent\n")},
 			sshScriptRule{match: "test -d", result: sshFail("missing")},
 		).handle)
 		err := ensureReuseRequiredRemoteTaskDirExists(context.Background(), server.dial(t), "/remote/task")

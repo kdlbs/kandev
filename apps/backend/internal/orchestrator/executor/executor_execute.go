@@ -294,7 +294,9 @@ func (e *Executor) resolveTaskSessionMCPProfile(ctx context.Context, taskID stri
 		capabilities = append(capabilities, mcpprofile.CapabilityTaskTitle)
 	}
 	profile := mcpprofile.New(surface, capabilities, nil)
-	if task.Origin == models.TaskOriginEnvironmentSetup && session != nil && e.environmentSetupReader != nil {
+	setupCapabilityTask := task.Origin == models.TaskOriginEnvironmentSetup ||
+		(surface == mcpprofile.SurfaceKanbanTask && !task.IsEphemeral && session != nil && !session.IsPassthrough)
+	if setupCapabilityTask && session != nil && !session.IsPassthrough && e.environmentSetupReader != nil {
 		authorized, authErr := e.environmentSetupReader.EnvironmentSetupSessionAuthorized(ctx, task.ID, session.ID)
 		if authErr != nil {
 			return mcpprofile.Context{}, authErr

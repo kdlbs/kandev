@@ -5,12 +5,27 @@ import { useAppStore } from "@/components/state-provider";
 import { fetchTask } from "@/lib/api/domains/kanban-api";
 import { useDockviewStore } from "@/lib/state/dockview-store";
 import { useEnvironmentSetup } from "@/components/settings/environment-setup/use-environment-setup";
+import type {
+  EnvironmentSetupRevision,
+  EnvironmentSetupSnapshot,
+} from "@/lib/api/domains/environment-setup-api";
 
 type TaskSetupIdentity = {
   profileId: string | null;
   executorType: string | null;
   resolved: boolean;
 };
+
+export function environmentSetupProposalForTask(
+  snapshot: EnvironmentSetupSnapshot | null | undefined,
+  taskId: string | null,
+): EnvironmentSetupRevision | undefined {
+  if (!taskId) return undefined;
+  const proposal = snapshot?.open_revision;
+  if (proposal?.source_task_id === taskId) return proposal;
+  const active = snapshot?.active_revision;
+  return active?.source_task_id === taskId ? active : undefined;
+}
 
 function identityFromOverview(
   row:
@@ -65,8 +80,9 @@ export function useTaskEnvironmentSetup(taskId: string | null) {
     fetchedIdentity ?? { profileId: null, executorType: null, resolved: false };
   const setup = useEnvironmentSetup(identity.profileId, Boolean(identity.profileId));
   const setupRun = setup.snapshot?.active_run ?? setup.snapshot?.latest_run;
+  const taskProposal = environmentSetupProposalForTask(setup.snapshot, taskId);
   const available = Boolean(
-    setup.loaded && setup.snapshot?.eligible && setupRun?.task_id === taskId,
+    setup.loaded && setup.snapshot?.eligible && (setupRun?.task_id === taskId || taskProposal),
   );
   return {
     profileId: identity.profileId,
@@ -74,6 +90,7 @@ export function useTaskEnvironmentSetup(taskId: string | null) {
     identityResolved: identity.resolved,
     available,
     snapshot: setup.snapshot,
+    taskProposal,
     setupLoaded: setup.loaded,
     retryIdentity: () => setRequestVersion((value) => value + 1),
   };
