@@ -2,12 +2,18 @@
 
 import type { PointerEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { IconCheck, IconCopy } from "@tabler/icons-react";
+import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
+import { copyToClipboard } from "@/lib/utils/copy-to-clipboard";
 import { t } from "@/lib/i18n";
+
+const COPIED_FEEDBACK_DURATION_MS = 1500;
 
 type DebugOverlayProps = {
   title?: string;
   entries: Record<string, unknown>;
+  copyKeys?: readonly string[];
   className?: string;
 };
 
@@ -23,7 +29,66 @@ function formatValue(value: unknown): string {
   }
 }
 
-export function DebugOverlay({ title = t("common:debug"), entries, className }: DebugOverlayProps) {
+export function formatDebugCopyText(
+  entries: Record<string, unknown>,
+  copyKeys: readonly string[],
+): string {
+  return copyKeys
+    .filter((key) => Object.hasOwn(entries, key))
+    .map((key) => `${key}: ${formatValue(entries[key])}`)
+    .join("\n");
+}
+
+function CopyIdsButton({ copyText }: { copyText: string }) {
+  const { t: translate } = useTranslation();
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timeout = window.setTimeout(() => setCopied(false), COPIED_FEEDBACK_DURATION_MS);
+    return () => window.clearTimeout(timeout);
+  }, [copied]);
+
+  const handleCopy = () => {
+    void copyToClipboard(copyText).then((success) => {
+      if (success) setCopied(true);
+    });
+  };
+
+  const buttonText = translate(copied ? "task:copied2" : "common:copy");
+  const stableLabel = translate("task:copyToClipboard");
+
+  return (
+    <>
+      <button
+        type="button"
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={handleCopy}
+        aria-label={stableLabel}
+        title={stableLabel}
+        data-testid="debug-overlay-copy-ids"
+        className="inline-flex h-5 cursor-pointer items-center gap-1 rounded border border-border/50 px-1.5 text-[10px] uppercase tracking-wide text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground pointer-coarse:min-h-[32px]"
+      >
+        {copied ? (
+          <IconCheck className="h-3 w-3 text-green-500" />
+        ) : (
+          <IconCopy className="h-3 w-3" />
+        )}
+        <span>{buttonText}</span>
+      </button>
+      <span role="status" className="sr-only">
+        {copied ? translate("task:copied2") : ""}
+      </span>
+    </>
+  );
+}
+
+export function DebugOverlay({
+  title = t("common:debug"),
+  entries,
+  copyKeys,
+  className,
+}: DebugOverlayProps) {
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const dragOffsetRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -69,6 +134,11 @@ export function DebugOverlay({ title = t("common:debug"), entries, className }: 
     [entries],
   );
 
+  const copyText = useMemo(
+    () => (copyKeys?.length ? formatDebugCopyText(entries, copyKeys) : ""),
+    [entries, copyKeys],
+  );
+
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     dragOffsetRef.current = {
       x: event.clientX - positionRef.current.x,
@@ -105,7 +175,10 @@ export function DebugOverlay({ title = t("common:debug"), entries, className }: 
         onPointerUp={handlePointerUp}
       >
         <span>{title}</span>
-        <span className="text-[10px] opacity-70">drag</span>
+        <div className="flex items-center gap-2">
+          {copyText ? <CopyIdsButton copyText={copyText} /> : null}
+          <span className="text-[10px] opacity-70">drag</span>
+        </div>
       </div>
       <div className="space-y-1">
         {displayEntries.map((entry) => (
