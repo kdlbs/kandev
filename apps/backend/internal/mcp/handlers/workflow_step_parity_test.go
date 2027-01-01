@@ -157,6 +157,10 @@ func TestWorkflowStepCreateEventParityAcrossSurfaces(t *testing.T) {
 		"auto_advance_requires_signal":  true,
 		"cancel_triggers_turn_complete": true,
 		"wip_limit":                     4,
+		"early_stop":                    map[string]interface{}{"max_continues": 3, "then": "user"},
+		"events": map[string]interface{}{
+			"on_turn_complete": []map[string]interface{}{{"type": "move_to_next"}},
+		},
 	}
 
 	mcpPayload := map[string]interface{}{"position": 0}

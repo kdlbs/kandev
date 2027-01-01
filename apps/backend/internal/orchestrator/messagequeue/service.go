@@ -2655,6 +2655,10 @@ func copyMessageMetadataReflect(value reflect.Value) reflect.Value {
 // queued_by matches userID. Otherwise inserts a new entry. Returns
 // ErrQueueFull when an insert would exceed the cap.
 func (s *Service) AppendContent(ctx context.Context, sessionID, taskID, content, model, userID string, planMode bool, attachments []MessageAttachment) (*QueuedMessage, bool, error) {
+	return s.AppendContentWithMetadata(ctx, sessionID, taskID, content, model, userID, planMode, attachments, nil)
+}
+
+func (s *Service) AppendContentWithMetadata(ctx context.Context, sessionID, taskID, content, model, userID string, planMode bool, attachments []MessageAttachment, metadata map[string]interface{}) (*QueuedMessage, bool, error) {
 	identity, err := s.repo.ResolveSessionIdentity(ctx, taskID, sessionID)
 	if err != nil {
 		if errors.Is(err, ErrSessionIdentityMismatch) {
@@ -2669,7 +2673,7 @@ func (s *Service) AppendContent(ctx context.Context, sessionID, taskID, content,
 					return ErrEditConflict
 				}
 				msg, appended, err = s.repo.AppendOrInsertTail(
-					admittedCtx, sessionID, taskID, content, model, userID, planMode, attachments, nil, s.MaxPerSession(),
+					admittedCtx, sessionID, taskID, content, model, userID, planMode, attachments, metadata, s.MaxPerSession(),
 				)
 				return err
 			})
@@ -2684,11 +2688,15 @@ func (s *Service) AppendContent(ctx context.Context, sessionID, taskID, content,
 		}
 		return nil, false, err
 	}
-	return s.AppendContentForSession(ctx, identity, content, model, userID, planMode, attachments)
+	return s.AppendContentWithMetadataForSession(ctx, identity, content, model, userID, planMode, attachments, metadata)
 }
 
 // AppendContentForSession admits content only for the exact session incarnation.
 func (s *Service) AppendContentForSession(ctx context.Context, identity QueueSessionIdentity, content, model, userID string, planMode bool, attachments []MessageAttachment) (*QueuedMessage, bool, error) {
+	return s.AppendContentWithMetadataForSession(ctx, identity, content, model, userID, planMode, attachments, nil)
+}
+
+func (s *Service) AppendContentWithMetadataForSession(ctx context.Context, identity QueueSessionIdentity, content, model, userID string, planMode bool, attachments []MessageAttachment, metadata map[string]interface{}) (*QueuedMessage, bool, error) {
 	var msg *QueuedMessage
 	var appended bool
 	err := s.WithSessionAdmission(ctx, identity.SessionID, func(admittedCtx context.Context) error {
@@ -2699,7 +2707,7 @@ func (s *Service) AppendContentForSession(ctx context.Context, identity QueueSes
 		if blocked {
 			return ErrEditConflict
 		}
-		msg, appended, err = s.repo.AppendOrInsertTailForSession(admittedCtx, identity, content, model, userID, planMode, attachments, nil, s.MaxPerSession())
+		msg, appended, err = s.repo.AppendOrInsertTailForSession(admittedCtx, identity, content, model, userID, planMode, attachments, metadata, s.MaxPerSession())
 		return err
 	})
 	if err != nil {

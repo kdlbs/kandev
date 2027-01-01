@@ -5309,7 +5309,7 @@ func TestRecordInitialMessage_DoesNotChangeSessionState(t *testing.T) {
 	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
 	svc.messageCreator = mc
 
-	svc.recordInitialMessage(ctx, "task1", "session1", "hello world", false, false, nil)
+	svc.recordInitialMessage(ctx, "task1", "session1", "hello world", false, false, true, nil)
 
 	// Session state must remain STARTING — recordInitialMessage should not modify state.
 	session, err := repo.GetTaskSession(ctx, "session1")
@@ -5327,6 +5327,9 @@ func TestRecordInitialMessage_DoesNotChangeSessionState(t *testing.T) {
 	if mc.userMessages[0].content != "hello world" {
 		t.Fatalf("expected message content %q, got %q", "hello world", mc.userMessages[0].content)
 	}
+	if mc.userMessages[0].metadata[models.MessageMetaKeyDirectUserInput] != true {
+		t.Fatalf("expected direct-user marker on human initial message, got %v", mc.userMessages[0].metadata)
+	}
 }
 
 func TestPostLaunchCreated_SkipMessage_DoesNotChangeSessionState(t *testing.T) {
@@ -5336,7 +5339,7 @@ func TestPostLaunchCreated_SkipMessage_DoesNotChangeSessionState(t *testing.T) {
 
 	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
 
-	svc.postLaunchCreated(ctx, "task1", "session1", "prompt", true, false, false, nil)
+	svc.postLaunchCreated(ctx, "task1", "session1", "prompt", true, false, false, false, nil)
 
 	// Session state must remain STARTING when skipMessage=true.
 	session, err := repo.GetTaskSession(ctx, "session1")
@@ -5357,7 +5360,7 @@ func TestPostLaunchCreated_WithMessage_DoesNotChangeSessionState(t *testing.T) {
 	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
 	svc.messageCreator = mc
 
-	svc.postLaunchCreated(ctx, "task1", "session1", "hello", false, false, false, nil)
+	svc.postLaunchCreated(ctx, "task1", "session1", "hello", false, false, false, true, nil)
 
 	// Session state must remain STARTING — postLaunchCreated delegates to
 	// recordInitialMessage which only creates the message.
@@ -5371,6 +5374,9 @@ func TestPostLaunchCreated_WithMessage_DoesNotChangeSessionState(t *testing.T) {
 
 	if len(mc.userMessages) != 1 {
 		t.Fatalf("expected 1 user message, got %d", len(mc.userMessages))
+	}
+	if mc.userMessages[0].metadata[models.MessageMetaKeyDirectUserInput] != true {
+		t.Fatalf("expected direct-user marker on human initial message, got %v", mc.userMessages[0].metadata)
 	}
 }
 
@@ -5387,13 +5393,16 @@ func TestPostLaunchCreated_AutoStart_SetsMetadata(t *testing.T) {
 	// recorded user message so HasUserAuthoredMessage skips it. This
 	// asserts the metadata wiring in recordInitialMessage directly —
 	// the broader behavior is tested in cmd/kandev TestHasUserAuthoredMessage.
-	svc.postLaunchCreated(ctx, "task1", "session1", "auto-started by workflow", false, false, true, nil)
+	svc.postLaunchCreated(ctx, "task1", "session1", "auto-started by workflow", false, false, true, false, nil)
 
 	if len(mc.userMessages) != 1 {
 		t.Fatalf("expected 1 user message, got %d", len(mc.userMessages))
 	}
 	if mc.userMessages[0].metadata["auto_start"] != true {
 		t.Fatalf("expected auto_start=true in metadata, got %v", mc.userMessages[0].metadata)
+	}
+	if mc.userMessages[0].metadata[models.MessageMetaKeyDirectUserInput] == true {
+		t.Fatalf("automatic launch was marked as direct user input: %v", mc.userMessages[0].metadata)
 	}
 }
 
@@ -5406,7 +5415,7 @@ func TestPostLaunchCreated_PlanMode_SetsMetadata(t *testing.T) {
 	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
 	svc.messageCreator = mc
 
-	svc.postLaunchCreated(ctx, "task1", "session1", "plan this", false, true, false, nil)
+	svc.postLaunchCreated(ctx, "task1", "session1", "plan this", false, true, false, true, nil)
 
 	// User message should have plan_mode metadata.
 	if len(mc.userMessages) != 1 {

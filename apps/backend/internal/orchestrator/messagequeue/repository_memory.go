@@ -686,6 +686,7 @@ func (r *memoryRepository) appendOrInsertTailLocked(ctx context.Context, session
 		tail := list[len(list)-1]
 		if tail.QueuedBy == queuedBy {
 			tail.Content = tail.Content + "\n\n---\n\n" + content
+			tail.Metadata = retainDirectUserInput(tail.Metadata, directUserInput(metadata))
 			r.resumeAutoRunAfterStopLocked(nil, sessionID, ResumeStopIDFromContext(ctx))
 			out := cloneQueuedMessage(tail)
 			return out, true, nil

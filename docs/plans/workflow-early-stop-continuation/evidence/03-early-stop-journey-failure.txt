@@ -1,0 +1,17 @@
+Desktop workflow-early-stop.spec.ts result (2026-12-31)
+
+Command:
+
+  pnpm run e2e:run --host --reuse-build --project chromium e2e/tests/workflow/workflow-early-stop.spec.ts
+
+The initial task turn completed and the workflow stayed on Working. The continuation
+did not appear. At the failure boundary, the session was WAITING_FOR_INPUT and the
+queue held one durable workflow_early_stop_prompt entry with auto_run=true. Its
+early_stop record had pending=false and count=1. The desktop journey reproduced this
+state in six attempts, including two short diagnostic attempts. The task remained on
+its current workflow step. This is a failure of the integrated continuation journey;
+the focused orchestrator tests do not establish end-to-end dispatch.
+
+The remaining question is which dispatch owner should retry after lifecycle enqueue
+when the durable queue entry has not been claimed. The initial planner has been asked
+to decide this against the current queue and workflow event paths.
