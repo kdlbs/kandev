@@ -1492,6 +1492,7 @@ func (s *Service) wrapCreatedSessionPrompt(
 			IncludeTaskTitleTool:             !configMode && titleOwner,
 			IncludeCanvasGuidance:            includeCanvasGuidance,
 			IncludeHomeCardGuidance:          includeHomeCardGuidance,
+			WorkspaceID:                      dbTask.WorkspaceID,
 			IncludeTaskChangeRequestGuidance: !configMode,
 			IncludeWorktreeAdoption:          s.worktreeAdoptionGuidance(ctx, taskID, sessionID),
 			Autopilot:                        dbTask.Autopilot,
@@ -2528,6 +2529,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 			includeTaskTitleTool:      !configMode && titleOwner,
 			includeCanvasGuidance:     includeCanvasGuidance,
 			includeHomeCardGuidance:   includeHomeCardGuidance,
+			workspaceID:               task.WorkspaceID,
 			includeWorktreeAdoption:   s.worktreeAdoptionGuidance(ctx, task.ID, sessionID),
 			autopilot:                 task.Autopilot,
 			includeParentQuestionTool: task.Autopilot && task.ParentID != "",
@@ -2689,6 +2691,7 @@ type launchPromptContext struct {
 	includeTaskTitleTool      bool
 	includeCanvasGuidance     bool
 	includeHomeCardGuidance   bool
+	workspaceID               string
 	includeWorktreeAdoption   bool
 	autopilot                 bool
 	includeParentQuestionTool bool
@@ -2734,6 +2737,7 @@ func (s *Service) applyLaunchPromptContext(ctx context.Context, p launchPromptCo
 		IncludeTaskTitleTool:             p.includeTaskTitleTool,
 		IncludeCanvasGuidance:            p.includeCanvasGuidance,
 		IncludeHomeCardGuidance:          p.includeHomeCardGuidance,
+		WorkspaceID:                      p.workspaceID,
 		IncludeTaskChangeRequestGuidance: !p.configMode,
 		IncludeWorktreeAdoption:          p.includeWorktreeAdoption,
 		Autopilot:                        p.autopilot,

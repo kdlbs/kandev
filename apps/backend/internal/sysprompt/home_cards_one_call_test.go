@@ -7,13 +7,17 @@ import (
 )
 
 func TestHomeCardGuidanceUsesOneStepAndAnswersQuestionsInChat(t *testing.T) {
-	got := FormatKandevContextWithOptions("task", "session", KandevContextOptions{IncludeHomeCardGuidance: true})
+	got := FormatKandevContextWithOptions("task", "session", KandevContextOptions{
+		IncludeHomeCardGuidance: true, WorkspaceID: "workspace-1",
+	})
 	for _, want := range []string{
 		"Make a Home card with one create_home_card_kandev call",
 		"Change a card with one check_home_card_kandev call and its complete source",
 		"Questions like \"show me\", \"which\", and \"how many\" get an answer in chat",
 		"means a Home card, also in an empty workspace",
 		"say \"done\" only when state is live",
+		"Use workspace_id workspace-1 for task, workflow and repository tools",
+		"\"undo that\" means your latest change in this chat, also after a question",
 	} {
 		require.Contains(t, got, want)
 	}
@@ -23,5 +27,5 @@ func TestHomeCardGuidanceUsesOneStepAndAnswersQuestionsInChat(t *testing.T) {
 	} {
 		require.NotContains(t, got, omitted)
 	}
-	require.LessOrEqual(t, len([]rune(homeCardGuidanceSection)), 1250)
+	require.LessOrEqual(t, len([]rune(homeCardGuidanceSection)), 1300)
 }

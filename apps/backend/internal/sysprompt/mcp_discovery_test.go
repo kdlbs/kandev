@@ -75,7 +75,7 @@ func TestFormatKandevContext_HomeCardGuidanceFollowsCapability(t *testing.T) {
 	} {
 		assert.Contains(t, withHomeCard, want)
 	}
-	require.LessOrEqual(t, utf8.RuneCountInString(homeCardGuidanceSection), 1250)
+	require.LessOrEqual(t, utf8.RuneCountInString(homeCardGuidanceSection), 1300)
 	assert.NotContains(t, withHomeCard, "create_canvas_kandev")
 
 	both := FormatKandevContextWithOptions("task", "session", KandevContextOptions{

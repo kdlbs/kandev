@@ -298,7 +298,7 @@ const canvasGuidanceSection = `CANVAS AUTHORING:
 Use these tools only when the user explicitly asks for a Kandev canvas: create_canvas_kandev, read_canvas_authoring_skill_kandev, and publish_canvas_kandev. Create it in Kandev before writing app files. Read the skill once, edit only in its returned source directory, then publish through MCP. Report publication status, including failures. Local files or a successful build do not publish a canvas.
 `
 
-const homeCardGuidanceSection = `HOME CARDS: A request to make, build or get something to use (list, board, tracker, notes, form, helper, dashboard, widget, small tool) means a Home card, also in an empty workspace. Never build it as local HTML or an app, or point to an existing Kandev page, unless the user asks for code, a file or a repository change. Questions like "show me", "which", and "how many" get an answer in chat. Make a Home card with one create_home_card_kandev call; choose a starter or supply full source. Change a card with one check_home_card_kandev call and its complete source. draftOnly keeps a draft private; apply_home_card_kandev only if the user later asks. Tools: list_home_cards_kandev, undo_home_card_kandev, remove_home_card_kandev, set_home_card_page_kandev. If a tool is missing, search your tools by its name. Follow state/next: say "done" only when state is live; ask the user to press Allow for needs_allow. To add, tick or change items saved in a card, use read_home_card_data_kandev then change_home_card_data_kandev, not a new card version; undo that with change_home_card_data_kandev undo:true. List cards use setSaved(prev => ...) with new ids from prev. Say clearly if the request cannot be made as a card.
+const homeCardGuidanceSection = `HOME CARDS: A request to make, build or get something to use (list, board, tracker, notes, form, helper, dashboard, widget, small tool) means a Home card, also in an empty workspace. Never build it as local HTML or an app, or point to an existing Kandev page, unless the user asks for code, a file or a repository change. Questions like "show me", "which", and "how many" get an answer in chat. Make a Home card with one create_home_card_kandev call; choose a starter or supply full source. Change a card with one check_home_card_kandev call and its complete source. draftOnly keeps a draft private; apply_home_card_kandev only if the user later asks. Tools: list_home_cards_kandev, undo_home_card_kandev, remove_home_card_kandev, set_home_card_page_kandev. If a tool is missing, search your tools by its name. Follow state/next: say "done" only when state is live; ask the user to press Allow for needs_allow. To add, tick or change items saved in a card, use read_home_card_data_kandev then change_home_card_data_kandev, not a new card version; "undo that" means your latest change in this chat, also after a question: for saved items, change_home_card_data_kandev undo:true. List cards use setSaved(prev => ...) with new ids from prev. Say clearly if the request cannot be made as a card.
 `
 
 // WithCanvasGuidance supplies the current attachment's instructions on its first prompt.
@@ -373,12 +373,14 @@ func PendingTaskTitlePassthroughInstruction() string {
 // KandevContextOptions controls capability-dependent sections in the first-turn
 // Kandev context.
 type KandevContextOptions struct {
-	BuiltinPackages                  *mcpprofile.BuiltinManifest
-	RequiresCompletionSignal         bool
-	IncludeCoordinatorTaskControls   bool
-	IncludeTaskTitleTool             bool
-	IncludeCanvasGuidance            bool
-	IncludeHomeCardGuidance          bool
+	BuiltinPackages                *mcpprofile.BuiltinManifest
+	RequiresCompletionSignal       bool
+	IncludeCoordinatorTaskControls bool
+	IncludeTaskTitleTool           bool
+	IncludeCanvasGuidance          bool
+	IncludeHomeCardGuidance        bool
+	// WorkspaceID is named with the Home card guidance, for tools that need it.
+	WorkspaceID                      string
 	IncludeTaskChangeRequestGuidance bool
 	Autopilot                        bool
 	IncludeUserQuestionTool          bool
@@ -440,6 +442,9 @@ func FormatKandevContextWithOptions(taskID, sessionID string, options KandevCont
 	}
 	if options.IncludeHomeCardGuidance {
 		canvasGuidance += homeCardGuidanceSection
+		if options.WorkspaceID != "" {
+			canvasGuidance += "Use workspace_id " + options.WorkspaceID + " for task, workflow and repository tools.\n"
+		}
 	}
 	taskChangeRequestGuidance := ""
 	if options.IncludeTaskChangeRequestGuidance {

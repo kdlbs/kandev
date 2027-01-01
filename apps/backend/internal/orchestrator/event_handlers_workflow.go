@@ -7237,6 +7237,9 @@ func (s *Service) injectAutoStartRuntimeContext(
 		IncludeParentQuestionTool:        taskForPrompt != nil && taskForPrompt.Autopilot && taskForPrompt.ParentID != "",
 		IncludePostMessageTool:           s.postMessageGuidance(state.ctx, state.taskID, state.sessionID),
 	}
+	if taskForPrompt != nil {
+		options.WorkspaceID = taskForPrompt.WorkspaceID
+	}
 	return sysprompt.InjectKandevContextWithOptions(
 			state.taskID, state.sessionID, recordedPrompt, options,
 			referenceContext, pullRequestTargetContext, state.promptReferenceContext,

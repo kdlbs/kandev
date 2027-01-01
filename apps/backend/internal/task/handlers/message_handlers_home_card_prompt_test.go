@@ -89,6 +89,7 @@ func TestWSAddMessage_HomeCardGuidanceResolverControlsSavedPrompt(t *testing.T) 
 				if tt.wantCard {
 					assert.Contains(t, stored, "Make a Home card with one create_home_card_kandev call")
 					assert.Contains(t, stored, "read_home_card_data_kandev")
+					assert.Contains(t, stored, "Use workspace_id workspace-1 ")
 				}
 				assert.NotContains(t, stored, "create_canvas_kandev")
 				assert.Equal(t, 1, orch.homeCardCalls)

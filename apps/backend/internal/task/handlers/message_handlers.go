@@ -338,6 +338,7 @@ func (h *MessageHandlers) injectMessageContext(
 		IncludeTaskTitleTool:             !configMode && titleOwner,
 		IncludeCanvasGuidance:            includeCanvasGuidance,
 		IncludeHomeCardGuidance:          includeHomeCardGuidance,
+		WorkspaceID:                      task.WorkspaceID,
 		IncludeTaskChangeRequestGuidance: !configMode,
 		IncludeWorktreeAdoption:          includeWorktreeAdoption,
 		Autopilot:                        task.Autopilot,
