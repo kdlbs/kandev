@@ -44,7 +44,7 @@ Capture the session's model from the newest state that agentctl reported, and re
   "inputs": [
     "apps/backend/internal/agent/runtime/agentctl/agent.go",
     "apps/backend/internal/agent/runtime/agentctl/client.go",
-    "apps/backend/internal/agent/runtime/agentctl/agent_session_test.go",
+    "apps/backend/internal/agent/runtime/agentctl/agent_session_model_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/cursor_mcp_recovery.go",
     "apps/backend/internal/agent/runtime/lifecycle/cursor_mcp_recovery_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go",
@@ -55,6 +55,7 @@ Capture the session's model from the newest state that agentctl reported, and re
     "apps/backend/internal/agent/runtime/lifecycle/manager_mcp_reconfiguration_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/workflow_invocation_model_test.go",
     "apps/web/e2e/helpers/remote-acp-v2.ts",
+    "apps/web/e2e/tests/task/mobile-session-shutdown.spec.ts",
     "apps/web/e2e/tests/workflow/workflow-readopted-completion.spec.ts",
     ".changelog/pr-6553.json"
   ],
@@ -134,6 +135,7 @@ The assertion in `remote-acp-v2.ts` runs in the `containers` CI job, or locally 
 (cd apps/backend && go test -trimpath -tags fts5 -race -count=1 -run 'WorkflowInvocation|SessionMCP|NewestSessionModelState|RuntimeConfig|ResetAgentContext|CursorMCP' ./internal/agent/runtime/lifecycle)
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/workflow/workflow-readopted-completion.spec.ts)
+scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/task/mobile-session-shutdown.spec.ts -- --workers=1 --retries=0 --grep 'reconciles a lost mobile delete reply once and selects the survivor'
 git diff --check
 ```
 
@@ -322,6 +324,87 @@ None.
     },
     "verdict": "pass",
     "resolution": "Repeated after the review corrections to the tests."
+  },
+  {
+    "id": "queued-model-event",
+    "attempt": 3,
+    "revision": "9f781d0d9d3bd59974dfc852e11b5e364b209bb7",
+    "digest": "78d842817aeb86a80a5385bd6621c42d8053a9e310b2c11fbf946bc6eb7d76fe",
+    "observed": "The agentctl package and selected lifecycle race tests passed on the updated base.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/agentctl-main-merged.log",
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/lifecycle-race-main-merged.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/agentctl-main-merged.log": "1126f3890d55f80d1d9e610a108b294c2dddf30dfd53142ad2648f993010dda1",
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/lifecycle-race-main-merged.log": "d895b3072b5550a802127821dea7404f18cce770847e5dda73809ebcc30056b6"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after merging origin/main at f957a859 and applying the approved test-only mobile fallback correction."
+  },
+  {
+    "id": "readopted-catalog",
+    "attempt": 3,
+    "revision": "9f781d0d9d3bd59974dfc852e11b5e364b209bb7",
+    "digest": "78d842817aeb86a80a5385bd6621c42d8053a9e310b2c11fbf946bc6eb7d76fe",
+    "observed": "The selected lifecycle race tests and Chromium restart/readoption E2E passed on the updated base.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/lifecycle-race-main-merged.log",
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/restart-readoption-e2e-main-merged.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/lifecycle-race-main-merged.log": "d895b3072b5550a802127821dea7404f18cce770847e5dda73809ebcc30056b6",
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/restart-readoption-e2e-main-merged.log": "6a10c45535d669f48c2007923fe4a5823c2ba0df7023acafb2b3c4714f893126"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after merging origin/main at f957a859 and applying the approved test-only mobile fallback correction."
+  },
+  {
+    "id": "state-selection",
+    "attempt": 3,
+    "revision": "9f781d0d9d3bd59974dfc852e11b5e364b209bb7",
+    "digest": "78d842817aeb86a80a5385bd6621c42d8053a9e310b2c11fbf946bc6eb7d76fe",
+    "observed": "The selected lifecycle race tests passed; the higher-generation same-conversation selection matrix remains green.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/lifecycle-race-main-merged.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/lifecycle-race-main-merged.log": "d895b3072b5550a802127821dea7404f18cce770847e5dda73809ebcc30056b6"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after merging origin/main at f957a859 and applying the approved test-only mobile fallback correction."
+  },
+  {
+    "id": "waiting-replacement",
+    "attempt": 3,
+    "revision": "9f781d0d9d3bd59974dfc852e11b5e364b209bb7",
+    "digest": "78d842817aeb86a80a5385bd6621c42d8053a9e310b2c11fbf946bc6eb7d76fe",
+    "observed": "The selected lifecycle race tests passed, including the waiting client-replacement case.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/lifecycle-race-main-merged.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/lifecycle-race-main-merged.log": "d895b3072b5550a802127821dea7404f18cce770847e5dda73809ebcc30056b6"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after merging origin/main at f957a859 and applying the approved test-only mobile fallback correction."
+  },
+  {
+    "id": "restart-journey",
+    "attempt": 3,
+    "revision": "9f781d0d9d3bd59974dfc852e11b5e364b209bb7",
+    "digest": "78d842817aeb86a80a5385bd6621c42d8053a9e310b2c11fbf946bc6eb7d76fe",
+    "observed": "The Chromium restart/readoption E2E and approved mobile latest-activity fallback E2E each passed (one test, retries disabled). Remote Docker and SSH ACP v2 remain pending hosted CI.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/restart-readoption-e2e-main-merged.log",
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/mobile-session-e2e-main-merged.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/restart-readoption-e2e-main-merged.log": "6a10c45535d669f48c2007923fe4a5823c2ba0df7023acafb2b3c4714f893126",
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/mobile-session-e2e-main-merged.log": "9efdce91d76461ddcf604603515aa7e09815359f61b83a763819f4a0c52e14ea"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after merging origin/main at f957a859 and applying the approved test-only mobile fallback correction."
   }
 ]
 ```

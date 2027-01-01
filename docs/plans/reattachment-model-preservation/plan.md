@@ -83,7 +83,7 @@ AC-TASKS-WORKFLOW-SESSION-SETTINGS-001.4 is covered by:
 | No second client lease | `TestSetWorkflowInvocationIDWithWaitingClientReplacement` in the same file |
 | MCP update | `TestApplyPendingSessionMCPUsesReattachedModelCatalog` in `lifecycle/manager_mcp_reconfiguration_test.go` |
 | Cursor MCP recovery | `TestRetryCursorMCPConnectionLoadsSameACPSessionWithoutPromptReplay` in `lifecycle/cursor_mcp_recovery_test.go` |
-| Confirmed reply is remembered | `TestSetModelWithResultRemembersConfirmedState` in `agentctl/agent_session_test.go` |
+| Confirmed reply is remembered | `TestSetModelWithResultRemembersConfirmedState` in `agentctl/agent_session_model_test.go` |
 
 ## E2E tests
 
@@ -103,6 +103,11 @@ AC-TASKS-WORKFLOW-SESSION-SETTINGS-001.4 is covered by:
 - Review follow-up: a temporary `chromium` probe ran the ACP v2 restart helper with a surviving local agent. It passed with the fix and failed with `catalog_empty` without the reply caching.
 - Changed-file Go lint, web lint/format, and `git diff --check` passed.
 - The Remote ACP v2 `containers` journey was not run locally because Docker is unavailable; its assertion remains unproven pending CI.
+- After merging `main` at `f957a859963e34bdd24906bd799e61d831dbbdb9`,
+  the agentctl package and selected lifecycle race tests passed.
+- The mobile session-deletion E2E verifies that the surviving session has the
+  latest activity and is selected after reload; it passed with retries
+  disabled. The Chromium restart/readoption E2E also passed (1 test).
 
 ## Risks
 
