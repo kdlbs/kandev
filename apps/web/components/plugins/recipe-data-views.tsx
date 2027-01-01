@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Empty, EmptyHeader, EmptyTitle } from "@kandev/ui/empty";
 import {
@@ -39,16 +39,85 @@ function EmptyMessage({ text }: { text: string }) {
   );
 }
 
+type ScrollEdges = { left: boolean; right: boolean };
+
+const NO_SCROLL_EDGES: ScrollEdges = { left: false, right: false };
+
+function readScrollEdges(element: HTMLElement | null): ScrollEdges {
+  if (!element) return NO_SCROLL_EDGES;
+  return {
+    left: element.scrollLeft > 1,
+    right: element.scrollWidth - element.clientWidth - element.scrollLeft > 1,
+  };
+}
+
+function TableScrollArea({ children }: { children: ReactNode }) {
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState<ScrollEdges>(NO_SCROLL_EDGES);
+
+  const syncEdges = useCallback(() => {
+    const next = readScrollEdges(scrollerRef.current);
+    setEdges((previous) =>
+      previous.left === next.left && previous.right === next.right ? previous : next,
+    );
+  }, []);
+
+  useEffect(() => {
+    syncEdges();
+  }, [syncEdges, children]);
+
+  useEffect(() => {
+    const element = scrollerRef.current;
+    if (!element) return;
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(syncEdges);
+      observer.observe(element);
+      const table = element.querySelector("table");
+      if (table) observer.observe(table);
+    }
+    window.addEventListener("resize", syncEdges);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", syncEdges);
+    };
+  }, [syncEdges]);
+
+  return (
+    <div data-testid="recipe-table-frame" className="relative min-w-0 max-w-full">
+      <div
+        ref={scrollerRef}
+        data-testid="recipe-table-scroll"
+        onScroll={syncEdges}
+        className="min-w-0 max-w-full overflow-x-auto [scrollbar-width:thin] [&>[data-slot=table-container]]:overflow-visible"
+      >
+        {children}
+      </div>
+      {edges.left ? (
+        <div
+          aria-hidden="true"
+          data-testid="recipe-table-fade-left"
+          className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-card to-transparent"
+        />
+      ) : null}
+      {edges.right ? (
+        <div
+          aria-hidden="true"
+          data-testid="recipe-table-fade-right"
+          className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-card to-transparent"
+        />
+      ) : null}
+    </div>
+  );
+}
+
 export function Table({ columns, rows, emptyText }: TableProps) {
   const { t } = useTranslation();
   if (columns.length === 0 || rows.length === 0) {
     return <EmptyMessage text={emptyText ?? t("plugins:chatCardTableEmpty")} />;
   }
   return (
-    <div
-      data-testid="recipe-table-scroll"
-      className="min-w-0 max-w-full overflow-x-auto [scrollbar-width:thin] [&>[data-slot=table-container]]:overflow-visible"
-    >
+    <TableScrollArea>
       <TablePrimitive aria-label={t("plugins:chatCardTableLabel")}>
         <TableHeader>
           <TableRow>
@@ -78,7 +147,7 @@ export function Table({ columns, rows, emptyText }: TableProps) {
           ))}
         </TableBody>
       </TablePrimitive>
-    </div>
+    </TableScrollArea>
   );
 }
 

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Badge } from "./recipe-controls";
 
@@ -17,6 +17,9 @@ const EXPENSE_FORM = "Expense form";
 const SECTIONS = "Sections";
 const TEXT_RIGHT = "text-right";
 const ARIA_SELECTED = "aria-selected";
+const TABLE_SCROLLER = "recipe-table-scroll";
+const TABLE_FADE_LEFT = "recipe-table-fade-left";
+const TABLE_FADE_RIGHT = "recipe-table-fade-right";
 
 const COLUMNS = [
   { key: "item", label: "Item" },
@@ -68,7 +71,7 @@ describe("recipe Table", () => {
   it("keeps wide tables scrolling inside their own wrapper", () => {
     const { container } = render(<Table columns={COLUMNS} rows={ROWS} />);
 
-    const scroller = screen.getByTestId("recipe-table-scroll");
+    const scroller = screen.getByTestId(TABLE_SCROLLER);
     expect(scroller.className).toContain("min-w-0");
     expect(scroller.className).toContain("max-w-full");
     expect(scroller.className).toContain("overflow-x-auto");
@@ -99,6 +102,111 @@ describe("recipe Table", () => {
 
     expect(screen.getByText(NO_ROWS)).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
+  });
+});
+
+function setScrollable(
+  scroller: HTMLElement,
+  metrics: { scrollWidth: number; clientWidth: number; scrollLeft: number },
+): void {
+  Object.defineProperty(scroller, "scrollWidth", {
+    value: metrics.scrollWidth,
+    configurable: true,
+  });
+  Object.defineProperty(scroller, "clientWidth", {
+    value: metrics.clientWidth,
+    configurable: true,
+  });
+  Object.defineProperty(scroller, "scrollLeft", {
+    value: metrics.scrollLeft,
+    writable: true,
+    configurable: true,
+  });
+}
+
+describe("recipe Table scroll cues", () => {
+  it("hides scroll cues when the table fits", () => {
+    render(<Table columns={COLUMNS} rows={ROWS} />);
+
+    expect(screen.queryByTestId(TABLE_FADE_LEFT)).toBeNull();
+    expect(screen.queryByTestId(TABLE_FADE_RIGHT)).toBeNull();
+  });
+
+  it("shows edge fades while more columns are hidden and hides them at each edge", () => {
+    const { rerender } = render(<Table columns={COLUMNS} rows={ROWS} />);
+    const scroller = screen.getByTestId(TABLE_SCROLLER);
+    setScrollable(scroller, { scrollWidth: 480, clientWidth: 300, scrollLeft: 0 });
+
+    rerender(<Table columns={COLUMNS} rows={ROWS} />);
+    expect(screen.queryByTestId(TABLE_FADE_LEFT)).toBeNull();
+    expect(screen.getByTestId(TABLE_FADE_RIGHT)).toBeTruthy();
+
+    scroller.scrollLeft = 120;
+    fireEvent.scroll(scroller);
+    expect(screen.getByTestId(TABLE_FADE_LEFT)).toBeTruthy();
+    expect(screen.getByTestId(TABLE_FADE_RIGHT)).toBeTruthy();
+
+    scroller.scrollLeft = 180;
+    fireEvent.scroll(scroller);
+    expect(screen.getByTestId(TABLE_FADE_LEFT)).toBeTruthy();
+    expect(screen.queryByTestId(TABLE_FADE_RIGHT)).toBeNull();
+
+    scroller.scrollLeft = 0;
+    fireEvent.scroll(scroller);
+    expect(screen.queryByTestId(TABLE_FADE_LEFT)).toBeNull();
+    expect(screen.getByTestId(TABLE_FADE_RIGHT)).toBeTruthy();
+  });
+
+  it("wraps the scroller in a relative frame and makes fades pointer transparent", () => {
+    const { rerender } = render(<Table columns={COLUMNS} rows={ROWS} />);
+    const scroller = screen.getByTestId(TABLE_SCROLLER);
+    expect(scroller.parentElement?.className).toContain("relative");
+    expect(scroller.parentElement?.className).toContain("min-w-0");
+    expect(scroller.parentElement?.className).toContain("max-w-full");
+
+    setScrollable(scroller, { scrollWidth: 480, clientWidth: 300, scrollLeft: 0 });
+    rerender(<Table columns={COLUMNS} rows={ROWS} />);
+
+    const right = screen.getByTestId(TABLE_FADE_RIGHT);
+    expect(right.className).toContain("pointer-events-none");
+    expect(right.className).toContain("bg-gradient-to-l");
+    expect(right.className).toContain("from-card");
+    expect(right.getAttribute("aria-hidden")).toBe("true");
+
+    scroller.scrollLeft = 180;
+    fireEvent.scroll(scroller);
+
+    const left = screen.getByTestId(TABLE_FADE_LEFT);
+    expect(left.className).toContain("pointer-events-none");
+    expect(left.className).toContain("bg-gradient-to-r");
+    expect(left.className).toContain("from-card");
+    expect(left.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("updates scroll cues when the scroller resizes", () => {
+    const callbacks: Array<() => void> = [];
+    class FakeResizeObserver {
+      constructor(callback: () => void) {
+        callbacks.push(callback);
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    try {
+      render(<Table columns={COLUMNS} rows={ROWS} />);
+      const scroller = screen.getByTestId(TABLE_SCROLLER);
+      setScrollable(scroller, { scrollWidth: 480, clientWidth: 300, scrollLeft: 0 });
+
+      act(() => {
+        for (const callback of callbacks) callback();
+      });
+
+      expect(screen.getByTestId(TABLE_FADE_RIGHT)).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
