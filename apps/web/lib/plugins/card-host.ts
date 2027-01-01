@@ -70,7 +70,7 @@ export type CardV1Api = {
     step?: string;
   }>;
   useMoveTask(): CardAction<{ taskId: string; step: string }>;
-  useSendToChat(): CardAction<{ text: string; openChat?: boolean }>;
+  useSendToChat(): CardAction<{ text: string }>;
 };
 
 type SavedSnapshot = {

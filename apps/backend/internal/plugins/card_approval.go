@@ -23,9 +23,11 @@ const (
 )
 
 type cardApproval struct {
-	DraftID string `json:"id"`
-	Data    string `json:"data"`
-	Digest  string `json:"digest,omitempty"`
+	DraftID         string `json:"id"`
+	Data            string `json:"data"`
+	Digest          string `json:"digest,omitempty"`
+	OriginTaskID    string `json:"originTaskId,omitempty"`
+	OriginSessionID string `json:"originSessionId,omitempty"`
 }
 
 // allows reports whether version may run and read its data.
@@ -43,8 +45,10 @@ func (r *cardRecord) approvedVersion(version CardVersion, ability string) bool {
 		if approval.DraftID != version.DraftID || !cardAbilitiesContain(approval.Data, ability) {
 			continue
 		}
-		// Sending messages to an agent requires re-approval whenever the card code changes.
-		if ability == cardDataChatSend && approval.Digest != version.Digest {
+		// Sending messages to an agent requires re-approval whenever the card code or target chat changes.
+		if ability == cardDataChatSend && (approval.Digest != version.Digest ||
+			approval.OriginTaskID != version.OriginTaskID ||
+			approval.OriginSessionID != version.OriginSessionID) {
 			continue
 		}
 		return true
@@ -84,6 +88,8 @@ func (s *CardStore) Allow(ctx context.Context, viewer Author, operation string) 
 			approval := cardApproval{DraftID: p.Target.DraftID, Data: ability}
 			if ability == cardDataChatSend {
 				approval.Digest = p.Target.Digest
+				approval.OriginTaskID = p.Target.OriginTaskID
+				approval.OriginSessionID = p.Target.OriginSessionID
 			}
 			record.Approvals = append(record.Approvals, approval)
 		}

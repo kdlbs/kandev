@@ -191,6 +191,57 @@ func TestCardSendValidationBusyGoneAndRateLimit(t *testing.T) {
 	}, deps)
 	require.ErrorIs(t, err, ErrCardSendChatGone)
 	require.Len(t, deps.messages(), 1)
+
+	// Home hidden maps to ErrCardSendNotAllowed instead of 500.
+	deps.err = ErrCardRefreshHomeHidden
+	_, err = cards.SendToChat(context.Background(), viewer, CardSendRequest{
+		ID: "plan-card", Digest: v1.Digest, Text: "Plan my day again",
+	}, deps)
+	require.ErrorIs(t, err, ErrCardSendNotAllowed)
+	require.Len(t, deps.messages(), 1)
+}
+
+func TestCardSendDeclinedUpdateDoesNotHijackOriginChat(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	cards, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	now := time.Date(2027, 1, 2, 9, 0, 0, 0, time.UTC)
+	cards.now = func() time.Time { return now }
+
+	chatA := Author{UserID: "user-1", WorkspaceID: "ws-1", TaskID: "task-a", SessionID: "session-a"}
+	chatB := Author{UserID: "user-1", WorkspaceID: "ws-1", TaskID: "task-b", SessionID: "session-b"}
+	viewer := Author{UserID: "user-1", WorkspaceID: "ws-1"}
+
+	// Chat A creates v1 and user approves it.
+	v1 := drafts.addWithData(chatA, "plan-card", 1, "Plan my day", cardDataChatSend, []byte("module-v1"))
+	stateV1 := applyCard(t, cards, chatA, "apply-v1", v1.ID, 1, v1.Digest, 0)
+	stateV1 = allowAndPublish(t, cards, viewer, stateV1.Pending.Operation)
+	require.Nil(t, stateV1.Pending)
+
+	// Chat B applies v2 for the same card, and user declines it.
+	v2 := drafts.addWithData(chatB, "plan-card", 2, "Plan my day", cardDataChatSend, []byte("module-v2"))
+	stateV2 := applyCard(t, cards, chatB, "apply-v2", v2.ID, 2, v2.Digest, stateV1.Cards[0].Revision)
+	require.True(t, stateV2.Pending.NeedsApproval)
+	declined, err := cards.Decline(viewer, stateV2.Pending.Operation)
+	require.NoError(t, err)
+	require.Nil(t, declined.Pending)
+
+	// Live v1 must still deliver to Chat A, not Chat B.
+	deps := &fakeCardSendDeps{author: chatA}
+	res, err := cards.SendToChat(context.Background(), viewer, CardSendRequest{
+		ID: "plan-card", Digest: v1.Digest, Text: "Still mine",
+	}, deps)
+	require.NoError(t, err)
+	require.Equal(t, "task-a", res.TaskID)
+	require.Equal(t, "session-a", res.SessionID)
+	require.Len(t, deps.messages(), 1)
+	require.Equal(t, "task-a", deps.messages()[0].taskID)
+	require.Equal(t, "session-a", deps.messages()[0].sessionID)
+
+	// Retargeting the SAME digest to Chat B must still ask for approval.
+	v3SameDigest := drafts.addWithData(chatB, "plan-card", 3, "Plan my day", cardDataChatSend, []byte("module-v1"))
+	stateV3 := applyCard(t, cards, chatB, "apply-v3", v3SameDigest.ID, 3, v3SameDigest.Digest, declined.Cards[0].Revision)
+	require.NotNil(t, stateV3.Pending)
+	require.True(t, stateV3.Pending.NeedsApproval, "retargeting chat.send to another chat must require approval")
 }
 
 func TestCardSendHandlerRoutes(t *testing.T) {
@@ -269,7 +320,7 @@ func TestCardSendCheckerBlocksExfiltrationAndAllowsHook(t *testing.T) {
       </CardHeader>
       <CardContent>
         <Stack>
-          <Button disabled={send.pending} onClick={() => void send.run({ text: "Plan my day", openChat: true })}>
+          <Button disabled={send.pending} onClick={() => void send.run({ text: "Plan my day" })}>
             {send.pending ? "Sending..." : "Plan my day"}
           </Button>
           {send.error ? <EmptyState title={send.error} /> : null}

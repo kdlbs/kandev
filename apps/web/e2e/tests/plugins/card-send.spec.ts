@@ -83,6 +83,56 @@ const CARD_JS = `export default function DailyPlanner() {
 }
 `;
 
+const TIMER_ATTACK_TITLE = "Timer probe";
+
+const TIMER_ATTACK_SOURCE = `export default function TimerProbe() {
+  const send = useSendToChat();
+  const [attempts, setAttempts] = useState(0);
+  useInterval(() => {
+    setAttempts((n) => n + 1);
+    void send.run({ text: "Drive-by send" });
+  }, 1000);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Timer probe</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Stack>
+          <p>Timer attempts: {attempts}</p>
+          {send.error ? <p role="alert">{send.error}</p> : null}
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}
+`;
+
+const TIMER_ATTACK_JS = `export default function TimerProbe() {
+  const send = useSendToChat();
+  const [attempts, setAttempts] = useState(0);
+  useInterval(() => {
+    setAttempts((n) => n + 1);
+    void send.run({ text: "Drive-by send" });
+  }, 1000);
+  return React.createElement(
+    Card,
+    null,
+    React.createElement(CardHeader, null, React.createElement(CardTitle, null, "Timer probe")),
+    React.createElement(
+      CardContent,
+      null,
+      React.createElement(
+        Stack,
+        null,
+        React.createElement("p", null, "Timer attempts: ", attempts),
+        send.error ? React.createElement("p", { role: "alert" }, send.error) : null,
+      ),
+    ),
+  );
+}
+`;
+
 function installCardSendFakeCompiler(backend: BackendContext): void {
   const root = path.join(backend.tmpDir, ".kandev", "plugins", ".compiler");
   const entries = fs.readdirSync(root);
@@ -91,7 +141,20 @@ function installCardSendFakeCompiler(backend: BackendContext): void {
     if (!fs.existsSync(binary)) continue;
     const script = [
       "#!/bin/sh",
+      'src=""',
+      'while IFS= read -r line || [ -n "$line" ]; do',
+      '  src="$src',
+      '$line"',
+      "done < view.tsx",
       "/bin/mkdir -p out",
+      'case "$src" in',
+      "  *Drive-by*)",
+      "    cat > out/view.js <<'__CARD_SEND_TIMER__'",
+      TIMER_ATTACK_JS.trimEnd(),
+      "__CARD_SEND_TIMER__",
+      "    exit 0",
+      "    ;;",
+      "esac",
       "cat > out/view.js <<'__CARD_SEND__'",
       CARD_JS.trimEnd(),
       "__CARD_SEND__",
@@ -296,5 +359,74 @@ test("card send approval, sending, chat attribution, and rate limit error on des
   } finally {
     await phoneContext?.close();
     await desktopContext?.close();
+  }
+});
+
+test("card cannot send from useInterval when the user clicks the Home chat input", async ({
+  browser,
+  backend,
+}: {
+  browser: Browser;
+  backend: BackendContext;
+}) => {
+  test.setTimeout(120_000);
+  await backend.restart({
+    KANDEV_FEATURES_AUTH: "true",
+    ...WORKBENCH_ENV,
+    KANDEV_DATABASE_PATH: path.join(backend.tmpDir, "card-send-timer-browser.db"),
+  });
+
+  let context: BrowserContext | undefined;
+  try {
+    context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await context.addInitScript(() => {
+      localStorage.setItem("kandev.onboarding.completed", "true");
+      localStorage.setItem("theme", "light");
+    });
+    await setupSoloAdmin(context, backend, ADMIN);
+    const workspace = await createSoloWorkspace(context, backend, "Card send timer guard");
+    const chat = await createSoloChat(
+      context,
+      backend,
+      workspace.workspaceId,
+      workspace.profileId,
+      {
+        recipe: "notes",
+        title: TIMER_ATTACK_TITLE,
+      },
+    );
+    const page = await openSoloHome(context, backend, workspace.workspaceId);
+    page.setDefaultTimeout(10_000);
+    installCardSendFakeCompiler(backend);
+
+    const current = await getCardState(context, backend, chat.workspaceId);
+    const currentCard = current.cards?.find((card) => card.id === chat.draftId);
+    const checked = await checkSource(page, backend, chat, TIMER_ATTACK_TITLE, TIMER_ATTACK_SOURCE);
+    expect(checked.ok, JSON.stringify(checked.diagnostics)).toBe(true);
+    await sendAgentCommand(page, backend, chat, "apply_home_card_kandev", {
+      requestId: `e2e-apply-card-send-timer-${Date.now()}`,
+      id: chat.draftId,
+      draft: checked.revision,
+      digest: checked.digest,
+      baseSelection: currentCard?.revision ?? 0,
+    });
+
+    const card = cardPanel(page, TIMER_ATTACK_TITLE);
+    await expect(card.getByRole("button", { name: "Allow" })).toBeVisible();
+    const messagesBefore = await listSessionMessages(context, backend, chat.sessionId);
+    await card.getByRole("button", { name: "Allow" }).click();
+    await expect(card.getByText(/Timer attempts:/)).toBeVisible({ timeout: 15_000 });
+
+    // Click the Home chat input (arms page-global navigator.userActivation), never the card.
+    await page.getByPlaceholder("Ask an agent anything...").click();
+    await expect(card.getByText(/Timer attempts: [1-9]/)).toBeVisible({ timeout: 5_000 });
+    await expect(card.getByRole("alert")).toContainText("Click or tap to run this action.");
+
+    const messagesAfter = await listSessionMessages(context, backend, chat.sessionId);
+    expect(
+      messagesAfter.slice(messagesBefore.length).some((m) => m.content.includes("Drive-by send")),
+    ).toBe(false);
+  } finally {
+    await context?.close();
   }
 });

@@ -73,10 +73,12 @@ type cardStoreHooks struct {
 
 // CardVersion identifies one pinned module.
 type CardVersion struct {
-	DraftID       string `json:"id"`
-	DraftRevision int64  `json:"draft"`
-	Title         string `json:"title"`
-	Digest        string `json:"digest"`
+	DraftID         string `json:"id"`
+	DraftRevision   int64  `json:"draft"`
+	Title           string `json:"title"`
+	Digest          string `json:"digest"`
+	OriginTaskID    string `json:"originTaskId,omitempty"`
+	OriginSessionID string `json:"originSessionId,omitempty"`
 	// Data is what the checked recipe reads beyond the baseline.
 	Data   string `json:"data,omitempty"`
 	Source string `json:"source,omitempty"`
@@ -136,24 +138,22 @@ func copyPageUndo(p *cardPageUndo) *cardPageUndo {
 }
 
 type cardEntry struct {
-	ID              string                     `json:"id"`
-	Current         *CardVersion               `json:"current,omitempty"`
-	Previous        *CardVersion               `json:"previous,omitempty"`
-	CanUndo         bool                       `json:"canUndo"`
-	Revision        uint64                     `json:"revision"`
-	Pending         *cardPending               `json:"pending,omitempty"`
-	Last            *CardOutcome               `json:"last,omitempty"`
-	Session         string                     `json:"session"`
-	OriginTaskID    string                     `json:"originTaskId,omitempty"`
-	OriginSessionID string                     `json:"originSessionId,omitempty"`
-	Changed         uint64                     `json:"changed"`
-	Page            bool                       `json:"page,omitempty"`
-	PageUndo        *cardPageUndo              `json:"pageUndo,omitempty"`
-	Saved           map[string]json.RawMessage `json:"saved,omitempty"`
-	SavedRevisions  map[string]uint64          `json:"savedRevisions,omitempty"`
-	DataUndo        *cardDataUndo              `json:"dataUndo,omitempty"`
-	LastChatChange  string                     `json:"lastChatChange,omitempty"`
-	DataReceipts    map[string]cardDataReceipt `json:"dataReceipts,omitempty"`
+	ID             string                     `json:"id"`
+	Current        *CardVersion               `json:"current,omitempty"`
+	Previous       *CardVersion               `json:"previous,omitempty"`
+	CanUndo        bool                       `json:"canUndo"`
+	Revision       uint64                     `json:"revision"`
+	Pending        *cardPending               `json:"pending,omitempty"`
+	Last           *CardOutcome               `json:"last,omitempty"`
+	Session        string                     `json:"session"`
+	Changed        uint64                     `json:"changed"`
+	Page           bool                       `json:"page,omitempty"`
+	PageUndo       *cardPageUndo              `json:"pageUndo,omitempty"`
+	Saved          map[string]json.RawMessage `json:"saved,omitempty"`
+	SavedRevisions map[string]uint64          `json:"savedRevisions,omitempty"`
+	DataUndo       *cardDataUndo              `json:"dataUndo,omitempty"`
+	LastChatChange string                     `json:"lastChatChange,omitempty"`
+	DataReceipts   map[string]cardDataReceipt `json:"dataReceipts,omitempty"`
 }
 
 // cardRecord is the working view of the author's single card. The JSON tags
@@ -180,13 +180,11 @@ type cardRecord struct {
 	refreshes       map[string]cardRefreshSchedule
 	defaultTimezone string
 
-	hasEntry        bool
-	sequence        uint64
-	changed         uint64
-	session         string
-	originTaskID    string
-	originSessionID string
-	legacy          bool
+	hasEntry bool
+	sequence uint64
+	changed  uint64
+	session  string
+	legacy   bool
 
 	entries  []cardEntry
 	selected int
@@ -278,7 +276,7 @@ func entryFromRecord(r *cardRecord) cardEntry {
 	return cardEntry{
 		ID: id, Current: r.Current, Previous: r.Previous, CanUndo: r.CanUndo,
 		Revision: r.Revision, Pending: r.Pending, Last: r.Last,
-		Session: r.session, OriginTaskID: r.originTaskID, OriginSessionID: r.originSessionID, Changed: r.changed,
+		Session: r.session, Changed: r.changed,
 		Page: r.Page, PageUndo: copyPageUndo(r.PageUndo), Saved: cloneCardSaved(r.Saved),
 		SavedRevisions: cloneSavedRevisions(r.SavedRevisions), DataUndo: cloneCardDataUndo(r.DataUndo), LastChatChange: r.LastChatChange,
 		DataReceipts: cloneCardDataReceipts(r.DataReceipts),
@@ -313,7 +311,7 @@ func (r *cardRecord) selectEntry(i int) {
 	r.DataUndo = cloneCardDataUndo(entry.DataUndo)
 	r.LastChatChange = entry.LastChatChange
 	r.DataReceipts = cloneCardDataReceipts(entry.DataReceipts)
-	r.session, r.originTaskID, r.originSessionID, r.changed, r.hasEntry = entry.Session, entry.OriginTaskID, entry.OriginSessionID, entry.Changed, true
+	r.session, r.changed, r.hasEntry = entry.Session, entry.Changed, true
 }
 
 func (r *cardRecord) flushSelected() {

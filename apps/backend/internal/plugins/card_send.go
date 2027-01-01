@@ -110,8 +110,8 @@ func (s *CardStore) SendToChat(
 		s.mu.Unlock()
 		return CardSendResult{}, ErrCardSendNotAllowed
 	}
-	taskID := record.originTaskID
-	sessionID := record.originSessionID
+	taskID := record.Current.OriginTaskID
+	sessionID := record.Current.OriginSessionID
 	title := record.Current.Title
 	if taskID == "" || sessionID == "" {
 		s.mu.Unlock()
@@ -150,6 +150,9 @@ func (s *CardStore) SendToChat(
 
 	author, busy, err := deps.Check(ctx, taskID, sessionID)
 	if err != nil {
+		if errors.Is(err, ErrCardRefreshHomeHidden) {
+			return CardSendResult{}, ErrCardSendNotAllowed
+		}
 		if errors.Is(err, ErrCardRefreshChatGone) || errors.Is(err, ErrCardRefreshAccessDenied) {
 			return CardSendResult{}, ErrCardSendChatGone
 		}

@@ -7,6 +7,7 @@ import { Button } from "@kandev/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@kandev/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kandev/ui/tooltip";
 import type { ChatCardSnapshot } from "@/lib/plugins/chat-card";
+import { CardUserGestureBoundary } from "@/lib/plugins/card-user-gesture";
 import { cardReadsTasks } from "@/lib/plugins/chat-card-data-access";
 import { ChatCardErrorBoundary } from "./chat-card-error-boundary";
 import { PluginActionSurfaceProvider } from "./plugin-action-surface";
@@ -73,7 +74,9 @@ export function ChatCardExpand({ snapshot, onRetry }: ChatCardExpandProps) {
               )}
             >
               <PluginActionSurfaceProvider value={{ surface: "composer", presentation: "desktop" }}>
-                <Component />
+                <CardUserGestureBoundary>
+                  <Component />
+                </CardUserGestureBoundary>
               </PluginActionSurfaceProvider>
             </ChatCardErrorBoundary>
           </div>

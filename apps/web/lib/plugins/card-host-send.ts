@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCardUserGestureGate } from "./card-user-gesture";
 import { CardSendError, type CardSendResult } from "./chat-card-api";
 
 export type CardSendHost = {
@@ -9,7 +10,7 @@ export type CardSendHost = {
 };
 
 export type CardSendAction = {
-  run: (input: { text: string; openChat?: boolean }) => Promise<boolean>;
+  run: (input: { text: string }) => Promise<boolean>;
   readonly pending: boolean;
   readonly error: string;
   readonly done: boolean;
@@ -46,15 +47,16 @@ function sendErrorMessage(reason: unknown, t: (key: string) => string): string {
 
 export function useCardSendToChat(context: CardSendHost): CardSendAction {
   const { t } = useTranslation("plugins");
+  const gestureGate = useCardUserGestureGate();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
   const inFlight = useRef(false);
 
   const run = useCallback(
-    async (input: { text: string; openChat?: boolean }): Promise<boolean> => {
+    async (input: { text: string }): Promise<boolean> => {
       if (inFlight.current) return false;
-      if (!hasUserActivation()) {
+      if (!gestureGate?.consume() || !hasUserActivation()) {
         setError(t("chatCardTaskClickRequired"));
         setDone(false);
         return false;
@@ -75,7 +77,7 @@ export function useCardSendToChat(context: CardSendHost): CardSendAction {
         setDone(false);
         return false;
       }
-      if (trimmed.length > MAX_SEND_LENGTH) {
+      if ([...trimmed].length > MAX_SEND_LENGTH) {
         setError(t("chatCardSendTextTooLong"));
         setDone(false);
         return false;
@@ -96,7 +98,7 @@ export function useCardSendToChat(context: CardSendHost): CardSendAction {
         setPending(false);
       }
     },
-    [context, t],
+    [context, gestureGate, t],
   );
 
   return { run, pending, error, done };

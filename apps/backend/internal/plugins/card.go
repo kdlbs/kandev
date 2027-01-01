@@ -522,12 +522,11 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 		record.entries[idx].DataUndo = nil
 		record.entries[idx].DataReceipts = nil
 		record.entries[idx].LastChatChange = ""
-		record.entries[idx].OriginTaskID = ""
-		record.entries[idx].OriginSessionID = ""
 	}
 	record.selectEntry(idx)
 	target := CardVersion{
 		DraftID: candidate.ID, DraftRevision: candidate.Revision, Title: candidate.Title, Digest: candidate.Digest,
+		OriginTaskID: author.TaskID, OriginSessionID: author.SessionID,
 		Data: candidate.Data, Source: candidate.Source,
 	}
 	if err := s.queueApply(record, target); err != nil {
@@ -541,10 +540,6 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 		record.changed = record.sequence
 		record.session = author.SessionID
 		record.LastChatChange = cardChatChangeCard
-		if author.TaskID != "" {
-			record.originTaskID = author.TaskID
-			record.originSessionID = author.SessionID
-		}
 	} else if record.LastChatChange == cardChatChangeData {
 		record.LastChatChange = ""
 	}
