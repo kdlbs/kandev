@@ -9,6 +9,7 @@ import { TaskPanelLayoutProvider } from "./task-panel-context";
 
 const owner = "layers";
 const state = {
+  features: { workbench: true },
   auth: { mode: "enabled", authenticated: true, user: { id: "alice" } },
   tasks: { activeTaskId: "task" },
   taskOverview: { byId: { task: { workspaceId: "one" } } },
@@ -54,9 +55,31 @@ afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
   pluginRegistry.unregisterPlugin(owner);
+  state.features.workbench = true;
   state.auth.user.id = "alice";
   state.taskOverview.byId.task.workspaceId = "one";
 });
+
+it.each([false, true])(
+  "uses native Changes with the flag %s and applies the saved plugin view only when enabled",
+  (enabled) => {
+    state.features.workbench = enabled;
+    const render = vi.fn(renderGroups);
+    publish(render);
+    const key = "kandev:changes-view:v1:" + JSON.stringify(["user", "alice", "one"]);
+    const selected = JSON.stringify([owner, "layer"]);
+    localStorage.setItem(key, selected);
+
+    const { result } = renderHook(useChoice);
+
+    expect(result.current.visible).toBe(enabled);
+    expect(result.current.current.registration.id).toBe(enabled ? "layer" : "native");
+    if (enabled) expect(result.current.view).toBeDefined();
+    else expect(result.current.view).toBeUndefined();
+    expect(render).toHaveBeenCalledTimes(enabled ? 1 : 0);
+    expect(localStorage.getItem(key)).toBe(selected);
+  },
+);
 
 // @covers AC-PLUGINS-CHANGES-VIEWS-001.4 AC-PLUGINS-CHANGES-VIEWS-001.6
 it("scopes preferences, updates other consumers and reports a failed write", () => {
