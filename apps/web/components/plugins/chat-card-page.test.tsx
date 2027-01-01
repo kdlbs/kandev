@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({ snapshot: null as ChatCardSnapshot | null }));
 const CARD_ID = "chat-a";
 const TITLE = "Task board";
 const CARD_ACTIONS = "Card actions";
+const REMOVE_PAGE_MENU_ITEM = "Remove page";
 const actions = vi.hoisted(() => ({
   allow: vi.fn(),
   decline: vi.fn(),
@@ -131,7 +132,12 @@ describe("ChatCardPage", () => {
       "[&_[data-slot='surface-action']]:px-0",
     );
     fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove page" }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual([
+      "Undo",
+      "Use as start page",
+      REMOVE_PAGE_MENU_ITEM,
+    ]);
+    fireEvent.click(await screen.findByRole("menuitem", { name: REMOVE_PAGE_MENU_ITEM }));
     expect(actions.setPage).toHaveBeenCalledWith(CARD_ID, false);
   });
 
@@ -143,7 +149,7 @@ describe("ChatCardPage", () => {
     };
     renderPageInWorkspace("ws-1");
     fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
-    const removePage = await screen.findByRole("menuitem", { name: "Remove page" });
+    const removePage = await screen.findByRole("menuitem", { name: REMOVE_PAGE_MENU_ITEM });
     expect(removePage.getAttribute("aria-disabled")).toBe("true");
   });
 
@@ -162,6 +168,11 @@ describe("ChatCardPage", () => {
     cleanup();
     renderPageInWorkspace("ws-1", undefined, CARD_ID);
     fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual([
+      "Undo",
+      "Stop using as start page",
+      REMOVE_PAGE_MENU_ITEM,
+    ]);
     fireEvent.click(await screen.findByRole("menuitem", { name: "Stop using as start page" }));
     expect(actions.mutateSidebar).toHaveBeenCalledTimes(1);
     const clearStartPage = actions.mutateSidebar.mock.calls[0]?.[0] as (

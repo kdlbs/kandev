@@ -117,6 +117,22 @@ it("recovers a committed layout when its HTTP response is lost", async () => {
   ).toBe(false);
 });
 
+it("stores a start page without saving default sidebar nodes", async () => {
+  const saved = { ...defaultSidebarLayout(), revision: 1, startPageId: "card/a" };
+  mocks.update.mockResolvedValue({
+    settings: { revision: 1, sidebar_layouts_by_workspace: { a: toApiSidebarLayout(saved) } },
+  });
+  const { result } = renderHook(() => useSidebarCustomization());
+
+  await act(async () => {
+    await result.current.mutate((layout) => ({ ...layout, startPageId: "card/a" }));
+  });
+
+  const savedLayout = mocks.update.mock.calls[0]?.[0].sidebar_layout_state.layout;
+  expect(savedLayout.start_page_id).toBe("card/a");
+  expect(savedLayout.nodes).toEqual([]);
+});
+
 it("retains acknowledged preferences and reports the original error if refresh also fails", async () => {
   mocks.update.mockRejectedValueOnce(new Error("offline"));
   mocks.fetch.mockRejectedValueOnce(new Error("offline"));

@@ -255,8 +255,10 @@ func projectSidebarLayouts(settings *models.UserSettings, ids []string) map[stri
 			fallback.Revision = maxInt64(layout.Revision, 0)
 			fallback.UnsupportedVersion = true
 			layout = fallback
-		case layout.Nodes == nil:
-			layout.Nodes = []models.SidebarLayoutNode{}
+		case len(layout.Nodes) == 0:
+			// An empty saved node list means the user saved a start-page-only
+			// preference. Project current defaults so future defaults keep appearing.
+			layout.Nodes = models.DefaultSidebarLayout().Nodes
 		}
 		layout.Nodes = materializeCoordinatorNode(layout.Nodes)
 		projected[id] = layout

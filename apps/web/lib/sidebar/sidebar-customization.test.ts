@@ -76,6 +76,19 @@ describe("saved sidebar customization", () => {
     expect(saved.startPageId).toBe("card/a");
     expect(toApiSidebarLayout(saved).start_page_id).toBe("card/a");
   });
+
+  it("projects current defaults for a start-page-only layout", () => {
+    const saved = fromApiSidebarLayout({
+      version: 1,
+      revision: 1,
+      start_page_id: "card/a",
+      nodes: [],
+    });
+    expect(saved.startPageId).toBe("card/a");
+    expect(saved.nodes.map((node) => node.id)).toEqual(
+      defaultSidebarLayout().nodes.map((node) => node.id),
+    );
+  });
 });
 
 describe("legacy Coordinator node ID collisions", () => {
