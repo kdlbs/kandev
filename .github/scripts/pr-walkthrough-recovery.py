@@ -199,6 +199,7 @@ def linked_pull_request_number(
     run: dict[str, object],
     repository: str,
     require_repository_details: bool,
+    expected_head_ref: str | None = None,
 ) -> int:
     if not isinstance(entry, dict):
         raise SkipRecovery("malformed linked pull request")
@@ -210,6 +211,8 @@ def linked_pull_request_number(
         raise SkipRecovery("malformed linked pull request")
     if linked_head.get("sha") != run["head_sha"]:
         raise SkipRecovery("linked pull request head mismatch")
+    if expected_head_ref is not None and linked_head.get("ref") != expected_head_ref:
+        raise SkipRecovery("linked pull request head ref mismatch")
     linked_repo = linked_head.get("repo")
     if not isinstance(linked_repo, dict):
         raise SkipRecovery("missing linked pull request head repository")
@@ -265,6 +268,25 @@ def resolve_source_pull_request_number(
     response = client.request(
         "GET", f"/repos/{repository}/commits/{head_sha}/pulls"
     )
+    expected_head_ref = None
+    if response == []:
+        head_repository = run["head_repository"]
+        assert isinstance(head_repository, dict)
+        fork = require_repository(head_repository.get("full_name"), "source head repository")
+        if fork.casefold() != repository.casefold():
+            ref = run.get("head_branch")
+            if not isinstance(ref, str) or not ref or ref.strip() != ref:
+                raise SkipRecovery("missing or malformed source head ref")
+            expected_head_ref = ref
+            owner = fork.split("/", 1)[0]
+            # Use the ref only to bound discovery. The association still requires
+            # the exact head SHA and repository from the source run.
+            query = urllib.parse.urlencode(
+                {"state": "all", "head": f"{owner}:{ref}", "per_page": 2}
+            )
+            response = client.request(
+                "GET", f"/repos/{repository}/pulls?{query}"
+            )
     if not isinstance(response, list):
         raise SkipRecovery("malformed commit pull request association")
     if not response:
@@ -276,6 +298,7 @@ def resolve_source_pull_request_number(
         run=run,
         repository=repository,
         require_repository_details=True,
+        expected_head_ref=expected_head_ref,
     )
 
 
