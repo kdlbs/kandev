@@ -62,6 +62,7 @@ type pluginCards interface {
 	State(viewer plugins.Author) (plugins.CardState, error)
 	ReadData(viewer plugins.Author, id string) (plugins.CardDataResult, error)
 	ChangeData(author plugins.Author, req plugins.CardDataChangeRequest) (plugins.CardDataResult, error)
+	SetRefresh(author plugins.Author, req plugins.CardRefreshRequest) (plugins.CardState, error)
 }
 
 // SetPluginAuthoring wires the private draft handlers. Both values are
@@ -93,6 +94,7 @@ func (h *Handlers) registerPluginAuthoringHandlers(d mcpActionRegistrar) {
 	d.RegisterFunc(ws.ActionMCPSetPluginPage, h.handleSetPagePlugin)
 	d.RegisterFunc(ws.ActionMCPReadPluginCardData, h.handleReadPluginCardData)
 	d.RegisterFunc(ws.ActionMCPChangePluginCardData, h.handleChangePluginCardData)
+	d.RegisterFunc(ws.ActionMCPSetPluginRefresh, h.handleSetPluginRefresh)
 }
 
 func (h *Handlers) handleReadPluginCardData(ctx context.Context, msg *ws.Message) (*ws.Message, error) {

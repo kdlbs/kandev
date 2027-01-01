@@ -119,6 +119,7 @@ func (s *Server) registerPluginCardActions() {
 	)
 	s.registerPluginRemoveTool()
 	s.registerPluginPageAndDataTools()
+	s.registerPluginRefreshTool()
 }
 
 func (s *Server) registerPluginRemoveTool() {

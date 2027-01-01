@@ -63,6 +63,10 @@ func (*singleCallCards) Page(plugins.Author, plugins.CardPageRequest) (plugins.C
 	return plugins.CardState{}, nil
 }
 
+func (*singleCallCards) SetRefresh(plugins.Author, plugins.CardRefreshRequest) (plugins.CardState, error) {
+	return plugins.CardState{}, nil
+}
+
 func (*singleCallCards) ReadData(plugins.Author, string) (plugins.CardDataResult, error) {
 	return plugins.CardDataResult{}, nil
 }

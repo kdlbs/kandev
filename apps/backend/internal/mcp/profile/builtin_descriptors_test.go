@@ -62,6 +62,10 @@ func TestSubscriptionsPackageEligibilityAndDescriptor(t *testing.T) {
 	}, descriptorToolNames(*descriptor))
 }
 
+func TestHomeCardRefreshToolBelongsToCorePackage(t *testing.T) {
+	require.Equal(t, PackageCore, BuiltinToolPackage("set_home_card_refresh_kandev"))
+}
+
 func descriptorToolNames(descriptor BuiltinPackageDescriptor) []string {
 	names := make([]string, 0, len(descriptor.Tools))
 	for _, tool := range descriptor.Tools {
