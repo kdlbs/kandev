@@ -7,6 +7,7 @@ export type SavedWrite = (
 export type SavedWriteFlushOptions = { interrupt?: boolean };
 
 export type SavedWriteQueue = SavedWrite & {
+  isIdle: (key?: string) => boolean;
   flush: (key?: string, options?: SavedWriteFlushOptions) => Promise<void>;
 };
 
@@ -90,6 +91,8 @@ export function createSavedWriteQueue(write: SavedWrite, delayMs = SAVE_DELAY_MS
     }, delayMs);
     return saved;
   }) as SavedWriteQueue;
+
+  save.isIdle = (key) => (key === undefined ? queues.size === 0 : !queues.has(key));
 
   save.flush = async (key?: string, options?: SavedWriteFlushOptions) => {
     const keys = key === undefined ? [...queues.keys()] : [key];

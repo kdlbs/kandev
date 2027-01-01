@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { buildChatCardHostContext } from "./chat-card-host-context";
+import { buildChatCardHostContext, flushChatCardSavedWrites } from "./chat-card-host-context";
 import type { ChatCardState } from "./chat-card-types";
 import type { Session } from "./chat-card-session";
 
@@ -81,10 +81,13 @@ describe("chat card host context", () => {
       { subscribeSaved: () => () => {}, applySavedValue },
     );
 
+    expect(flushChatCardSavedWrites(session, "card-1")).toBeUndefined();
     const first = context.writeSaved(savedKey, "F");
     const second = context.writeSaved(savedKey, "Fi");
     const latest = context.writeSaved(savedKey, finalNote);
-    await context.flushSaved(savedKey);
+    const flush = flushChatCardSavedWrites(session, "card-1");
+    expect(flush).toBeInstanceOf(Promise);
+    await flush;
     await Promise.all([first, second, latest]);
 
     expect(postCardData).toHaveBeenCalledTimes(1);

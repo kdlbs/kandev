@@ -218,17 +218,6 @@ describe("task layout touch and props", () => {
     );
   });
 
-  it("applies min-h-11 only on touch layouts", () => {
-    setViewport({ isMobile: false, isFinePointer: false });
-    const { container } = render(<TaskRow task={row({ id: "task-1" })} onOpen={vi.fn()} />);
-    expect(container.querySelector("button")!.className).toContain("min-h-11");
-
-    cleanup();
-    setViewport({ isMobile: true });
-    const phone = render(<TaskRow task={row({ id: "task-1" })} onOpen={vi.fn()} />);
-    expect(phone.container.querySelector("button")!.className).toContain("min-h-11");
-  });
-
   it("gives task row actions a quiet outline default and shows nearby errors", () => {
     render(
       <TaskRow task={row({ id: "task-1" })} error="Could not move the task.">
@@ -276,5 +265,30 @@ describe("task layout touch and props", () => {
     expect(host.ui.TaskRow).toBe(TaskRow);
     expect(host.ui.Columns).toBe(Columns);
     expect(host.ui.Column).toBe(Column);
+  });
+});
+
+describe("touch task action sizing", () => {
+  it("keeps task actions at 44px on touch with the shared 32px control face", () => {
+    setViewport({ isMobile: false, isFinePointer: false });
+    render(
+      <TaskRow task={row({ id: "task-1" })}>
+        <RecipeButton>Next step</RecipeButton>
+      </TaskRow>,
+    );
+    const nextStep = screen.getByRole("button", { name: "Next step" });
+    expect(nextStep.className).toContain("min-h-11");
+    expect(nextStep.className).toContain("control-face");
+
+    cleanup();
+    setViewport({ isMobile: false, isFinePointer: true });
+    render(
+      <TaskRow task={row({ id: "task-1" })}>
+        <RecipeButton>Next step</RecipeButton>
+      </TaskRow>,
+    );
+    const desktopNextStep = screen.getByRole("button", { name: "Next step" });
+    expect(desktopNextStep.className).not.toContain("min-h-11");
+    expect(desktopNextStep.className).not.toContain("control-face");
   });
 });

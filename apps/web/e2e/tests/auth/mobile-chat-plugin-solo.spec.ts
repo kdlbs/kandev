@@ -298,8 +298,11 @@ test.describe.serial("private chat card solo phone", () => {
       const removedPanel = page.getByTestId("chat-card-panel");
       await expect(removedPanel.getByText("Card removed", { exact: true })).toBeVisible();
       await expect(page.locator('[data-testid="chat-card-panel"][data-slot="card"]')).toBeVisible();
-      await expect(removedPanel.getByRole("button", { name: "Undo" })).toBeVisible();
-      await removedPanel.getByRole("button", { name: "Undo" }).tap();
+      const undo = removedPanel.getByRole("button", { name: "Undo" });
+      await expect(undo).toBeVisible();
+      const undoBox = await undo.boundingBox();
+      expect(undoBox!.height).toBeGreaterThanOrEqual(44);
+      await undo.tap();
       const restored = await waitForCard(
         context,
         backend,

@@ -8,6 +8,7 @@ const FAILED_TEXT = "This card couldn't load. Undo the change, or ask the agent 
 const OPEN_LARGER = "Open larger";
 const CARD_ACTIONS = "Card actions";
 const TASK_BOARD_TITLE = "Task board";
+const PHONE_TOUCH_TARGET_CLASS = "max-md:min-h-[44px]";
 
 function snap(overrides: Partial<ChatCardSnapshot> = {}): ChatCardSnapshot {
   return {
@@ -230,9 +231,25 @@ describe("ChatCardPanel touch targets", () => {
     );
     render(<ChatCardPanel {...p} variant="phone" />);
 
-    expect(screen.getByRole("button", { name: "Try again" }).className).toContain(
-      "max-md:min-h-[44px]",
+    const retry = screen.getByRole("button", { name: "Try again" });
+    expect(retry.className).toContain(PHONE_TOUCH_TARGET_CLASS);
+    expect(retry.className).toContain("control-face");
+  });
+
+  it("keeps Back to chat touch-sized through the shared button control", () => {
+    const p = props(
+      snap({
+        phase: "removed",
+        card: null,
+        component: null,
+        canUndo: false,
+        title: null,
+      }),
     );
+    render(<ChatCardPanel {...p} snapshot={{ ...p.snapshot, canUndo: false }} variant="phone" />);
+    const backToChat = screen.getByRole("button", { name: "Back to chat" });
+    expect(backToChat.className).toContain(PHONE_TOUCH_TARGET_CLASS);
+    expect(backToChat.className).toContain("control-face");
   });
 });
 
@@ -531,8 +548,8 @@ describe("ChatCardPanel approval touch targets", () => {
     );
     const allow = screen.getByRole("button", { name: "Allow" });
     const notNow = screen.getByRole("button", { name: "Not now" });
-    expect(allow.className).toContain("max-md:min-h-[44px]");
-    expect(notNow.className).toContain("max-md:min-h-[44px]");
+    expect(allow.className).toContain(PHONE_TOUCH_TARGET_CLASS);
+    expect(notNow.className).toContain(PHONE_TOUCH_TARGET_CLASS);
     expect(screen.getByRole("button", { name: "Back" })).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });

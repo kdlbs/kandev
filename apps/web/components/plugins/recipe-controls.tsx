@@ -228,7 +228,7 @@ export function Button({
     <ButtonPrimitive
       variant={variant ?? defaultVariant}
       size={size ?? defaultSize}
-      className={cn(className, touchTargets && "min-h-11")}
+      className={cn(className, touchTargets && "control-face min-h-11")}
       {...props}
     />
   );

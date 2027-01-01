@@ -43,8 +43,12 @@ function savedWriter(
   return writer;
 }
 
-export async function flushChatCardSavedWrites(session: Session, cardId: string): Promise<void> {
-  await writersBySession.get(session)?.get(cardId)?.flush();
+export function flushChatCardSavedWrites(
+  session: Session,
+  cardId: string,
+): Promise<void> | undefined {
+  const writer = writersBySession.get(session)?.get(cardId);
+  return writer && !writer.isIdle() ? writer.flush() : undefined;
 }
 
 export function buildChatCardHostContext(
