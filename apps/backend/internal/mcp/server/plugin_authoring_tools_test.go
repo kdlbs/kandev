@@ -49,9 +49,12 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 		assert.Contains(t, changeData.Tool.Description, phrase)
 	}
 	changeProps := toolInputProperties(t, with, "change_home_card_data_kandev")
-	for _, required := range []string{"id", "selection", "changed", "digest"} {
+	for _, required := range []string{"id"} {
 		_, ok := changeProps[required].(map[string]interface{})
 		require.True(t, ok, required)
+	}
+	for _, optional := range []string{"selection", "changed", "digest"} {
+		assert.NotContains(t, changeData.Tool.InputSchema.Required, optional)
 	}
 	create := with.mcpServer.ListTools()["create_home_card_kandev"]
 	for _, want := range []string{
@@ -247,6 +250,17 @@ func TestAuthorToolsForwardCardDataArguments(t *testing.T) {
 	assert.Equal(t, map[string]interface{}{
 		"id": "chat-card", "undo": true, "selection": uint64(3), "changed": uint64(7), "digest": "live-digest",
 	}, backend.lastPayload)
+
+	undoneWithoutScope := callTool(t, s, "change_home_card_data_kandev", map[string]interface{}{
+		"id": "chat-card", "undo": true,
+	})
+	require.False(t, undoneWithoutScope.IsError)
+	assert.Equal(t, map[string]interface{}{"id": "chat-card", "undo": true}, backend.lastPayload)
+
+	partialUndo := callTool(t, s, "change_home_card_data_kandev", map[string]interface{}{
+		"id": "chat-card", "undo": true, "selection": float64(3),
+	})
+	require.True(t, partialUndo.IsError)
 }
 
 func TestAuthorToolsForwardOptionalOneCallArguments(t *testing.T) {

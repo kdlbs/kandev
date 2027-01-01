@@ -56,12 +56,13 @@ type CardDataChange struct {
 
 // CardDataChangeRequest applies a chat batch or its one-level inverse.
 type CardDataChangeRequest struct {
-	ID        string
-	Changes   []CardDataChange
-	Undo      bool
-	Selection uint64
-	Changed   uint64
-	Digest    string
+	ID            string
+	Changes       []CardDataChange
+	Undo          bool
+	ScopeProvided bool
+	Selection     uint64
+	Changed       uint64
+	Digest        string
 }
 
 type cardDataPrevious struct {
@@ -70,10 +71,13 @@ type cardDataPrevious struct {
 }
 
 type cardDataUndo struct {
-	Previous map[string]cardDataPrevious `json:"previous"`
-	Produced map[string]uint64           `json:"produced"`
-	Digest   string                      `json:"digest"`
-	Session  string                      `json:"session,omitempty"`
+	Previous   map[string]cardDataPrevious `json:"previous"`
+	Produced   map[string]uint64           `json:"produced"`
+	Digest     string                      `json:"digest"`
+	Session    string                      `json:"session,omitempty"`
+	Selection  uint64                      `json:"selection,omitempty"`
+	Changed    uint64                      `json:"changed,omitempty"`
+	ScopeKnown bool                        `json:"scopeKnown,omitempty"`
 }
 
 type cardDataReceipt struct {
@@ -147,7 +151,11 @@ func cloneCardDataUndo(undo *cardDataUndo) *cardDataUndo {
 	if undo == nil {
 		return nil
 	}
-	copy := &cardDataUndo{Digest: undo.Digest, Session: undo.Session, Previous: make(map[string]cardDataPrevious, len(undo.Previous)), Produced: cloneSavedRevisions(undo.Produced)}
+	copy := &cardDataUndo{
+		Digest: undo.Digest, Session: undo.Session, Selection: undo.Selection, Changed: undo.Changed,
+		ScopeKnown: undo.ScopeKnown, Previous: make(map[string]cardDataPrevious, len(undo.Previous)),
+		Produced: cloneSavedRevisions(undo.Produced),
+	}
 	for key, previous := range undo.Previous {
 		previous.Value = append(json.RawMessage(nil), previous.Value...)
 		copy.Previous[key] = previous
@@ -277,9 +285,11 @@ func (s *CardStore) ChangeData(author Author, req CardDataChangeRequest) (CardDa
 	if entry.Current == nil || entry.Current.DraftID != req.ID {
 		return CardDataResult{}, ErrDraftNotFound
 	}
-	if conflict := cardDataScopeConflict(entry, req.Selection, req.Changed, req.Digest); conflict != nil {
-		conflict.Values = cardDataValuesForEntry(entry, changedCardDataKeys(req))
-		return CardDataResult{}, conflict
+	if !req.Undo || req.ScopeProvided {
+		if conflict := cardDataScopeConflict(entry, req.Selection, req.Changed, req.Digest); conflict != nil {
+			conflict.Values = cardDataValuesForEntry(entry, changedCardDataKeys(req))
+			return CardDataResult{}, conflict
+		}
 	}
 	record.selectEntry(idx)
 	if record.Saved == nil {
@@ -338,15 +348,22 @@ func currentCardDigest(entry cardEntry) string {
 
 func updateCardData(record *cardRecord, req CardDataChangeRequest, sessionID string) ([]string, error) {
 	if req.Undo {
-		return undoCardData(record, sessionID)
+		return undoCardData(record, sessionID, req.ScopeProvided)
 	}
 	return applyCardDataChanges(record, req.Changes)
 }
 
-func undoCardData(record *cardRecord, sessionID string) ([]string, error) {
+func undoCardData(record *cardRecord, sessionID string, scopeProvided bool) ([]string, error) {
 	undo := record.DataUndo
 	if undo == nil || record.Current == nil || undo.Digest != record.Current.Digest {
 		return nil, &DraftConflictError{Reason: "there is no current Home card data change to undo", CurrentRevision: int64(record.Revision)}
+	}
+	if undo.ScopeKnown {
+		if undo.Selection != record.Revision || undo.Changed != record.changed {
+			return nil, &DraftConflictError{Reason: "the card changed after the saved data change; read again before undo", CurrentRevision: int64(record.Revision)}
+		}
+	} else if !scopeProvided {
+		return nil, &DraftConflictError{Reason: "read the card data before undoing this older saved change", CurrentRevision: int64(record.Revision)}
 	}
 	if undo.Session == "" || undo.Session != sessionID {
 		return nil, &DraftConflictError{Reason: "the latest saved data change belongs to another chat; read the card data again", CurrentRevision: int64(record.Revision)}
@@ -406,7 +423,10 @@ func applyCardDataChanges(record *cardRecord, changes []CardDataChange) ([]strin
 	if err := validateCardSaved(record.Saved); err != nil {
 		return nil, err
 	}
-	record.DataUndo = &cardDataUndo{Previous: previous, Produced: produced, Digest: record.Current.Digest, Session: record.session}
+	record.DataUndo = &cardDataUndo{
+		Previous: previous, Produced: produced, Digest: record.Current.Digest, Session: record.session,
+		Selection: record.Revision, Changed: record.changed, ScopeKnown: true,
+	}
 	return keys, nil
 }
 

@@ -171,6 +171,48 @@ func TestCardDataUndoIsBoundToTheChatThatMadeIt(t *testing.T) {
 	require.JSONEq(t, `null`, string(latest.Values["notes.text"].Value))
 }
 
+func TestCardDataUndoDoesNotRequireCardScopeArguments(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-data", "workspace-1", false)
+	author.SessionID = "data-chat"
+	_, candidate, _ := publishCard(t, store, drafts, author, "chat-data", "Shopping", []byte("module"), 0)
+	_, err := changeCardDataForTest(t, store, author, CardDataChangeRequest{
+		ID:      candidate.ID,
+		Changes: []CardDataChange{{Key: "todo.items", Revision: 0, Value: json.RawMessage(`[]`)}},
+	})
+	require.NoError(t, err)
+
+	undone, err := store.ChangeData(author, CardDataChangeRequest{ID: candidate.ID, Undo: true})
+	require.NoError(t, err)
+	require.Empty(t, undone.Values["todo.items"].Value)
+	latest, err := readCardDataForTest(store, author, candidate.ID)
+	require.NoError(t, err)
+	require.JSONEq(t, `null`, string(latest.Values["todo.items"].Value))
+}
+
+func TestCardDataUndoWithoutScopeStillRefusesAfterCardChange(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-data", "workspace-1", false)
+	author.SessionID = "data-chat"
+	_, candidate, _ := publishCard(t, store, drafts, author, "chat-data", "Shopping", []byte("module"), 0)
+	_, err := changeCardDataForTest(t, store, author, CardDataChangeRequest{
+		ID:      candidate.ID,
+		Changes: []CardDataChange{{Key: "todo.items", Revision: 0, Value: json.RawMessage(`[]`)}},
+	})
+	require.NoError(t, err)
+	state, err := store.State(author)
+	require.NoError(t, err)
+	_, err = store.Page(author, CardPageRequest{
+		RequestID: "page-after-data", ID: candidate.ID, BaseSelection: state.Revision, Page: true,
+	})
+	require.NoError(t, err)
+
+	_, err = store.ChangeData(author, CardDataChangeRequest{ID: candidate.ID, Undo: true})
+	require.ErrorIs(t, err, ErrDraftConflict, "an omitted scope must not let data undo cross a newer card change")
+}
+
 func TestCardDataChangesAreAtomicAndRejectStaleOrDifferentTypes(t *testing.T) {
 	drafts := newFakeCardDrafts()
 	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
