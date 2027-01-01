@@ -736,7 +736,13 @@ test.describe.serial("home card kit browser journeys", () => {
         },
       )) as { useDataUndo?: boolean; arguments?: { id?: string; undo?: boolean } };
       expect(cardUndo.useDataUndo).toBe(true);
-      expect(cardUndo.arguments).toEqual({ id: todo!.draftId, undo: true });
+      expect(cardUndo.arguments).toEqual({
+        id: todo!.draftId,
+        undo: true,
+        selection: expect.any(Number),
+        changed: expect.any(Number),
+        digest: expect.any(String),
+      });
 
       const dataUndo = (await sendAgentCommand(
         state.desktopPage,
