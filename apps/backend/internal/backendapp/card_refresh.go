@@ -22,10 +22,15 @@ type cardRefreshMessenger interface {
 	SendMessage(ctx context.Context, taskID, sessionID, text, source string) (plugins.PluginMessageResult, error)
 }
 
+type cardRefreshPendingInputChecker interface {
+	SessionHasPendingUserInput(ctx context.Context, sessionID string) bool
+}
+
 type pluginCardRefreshDeps struct {
 	access        *plugins.AuthorAccess
 	tasks         cardRefreshTaskSessions
 	workspaces    workspaceReader
+	pendingInput  cardRefreshPendingInputChecker
 	officeEnabled bool
 	messenger     cardRefreshMessenger
 }
@@ -85,6 +90,9 @@ func (d pluginCardRefreshDeps) Check(
 		return plugins.Author{}, false, plugins.ErrCardRefreshHomeHidden
 	}
 	busy := session.State == taskmodels.TaskSessionStateRunning || session.State == taskmodels.TaskSessionStateStarting
+	if d.pendingInput != nil && d.pendingInput.SessionHasPendingUserInput(internal, sessionID) {
+		busy = true
+	}
 	return author, busy, nil
 }
 
@@ -105,6 +113,7 @@ func startPluginCardRefresh(
 	cfg *config.Config,
 	authSvc *auth.Service,
 	tasks *taskservice.Service,
+	pendingInput cardRefreshPendingInputChecker,
 	messenger cardRefreshMessenger,
 	starter pluginCardRefreshStarter,
 	addCleanup func(func() error),
@@ -117,7 +126,8 @@ func startPluginCardRefresh(
 		return
 	}
 	stop := starter.StartCardRefresh(ctx, pluginCardRefreshDeps{
-		access: access, tasks: tasks, workspaces: tasks, officeEnabled: cfg.Features.Office, messenger: messenger,
+		access: access, tasks: tasks, workspaces: tasks, pendingInput: pendingInput,
+		officeEnabled: cfg.Features.Office, messenger: messenger,
 	})
 	addCleanup(stop)
 }
