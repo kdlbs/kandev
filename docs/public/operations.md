@@ -528,6 +528,10 @@ in the task directory beside its checkouts. It is opt-in: only tools that read t
 there, and temporary-directory settings stay as above. Archiving removes it with the task directory.
 Deleting the task removes this folder and leaves your other files beside the checkouts. Choosing to
 keep workspace files, or a workspace that another task still uses, preserves it.
+To preview an artifact in rich output, pass `.kandev-artifacts/<path>` to `FilePreview`,
+even though the folder is beside the checkout. In a task with one repository, you cannot save edits
+to an opened artifact. In a multi-repository task, omit `repo` for task artifacts; use it for files
+inside a checkout.
 
 Persistent Go build caching is separate: Go's default `GOCACHE` is not derived from `TMPDIR`, and
 Kandev injects its managed Go-cache location only when that opt-in Storage setting is enabled. If

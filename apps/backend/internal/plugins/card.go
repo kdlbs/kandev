@@ -34,6 +34,8 @@ type CardStore struct {
 	epoch string
 	// hooks injects save-step failures in tests; production stores keep it nil.
 	hooks *cardStoreHooks
+	// refreshReadErrors prevents repeated logs when one owner's refresh file is unreadable.
+	refreshReadErrors map[string]struct{}
 }
 
 type cardDrafts interface {
@@ -92,6 +94,20 @@ type CardView struct {
 	Changed        uint64                     `json:"changed,omitempty"`
 	Saved          map[string]json.RawMessage `json:"saved,omitempty"`
 	SavedRevisions map[string]uint64          `json:"savedRevisions,omitempty"`
+	Refresh        *CardRefreshView           `json:"refresh,omitempty"`
+}
+
+// CardRefreshView is the safe browser view of a saved-data schedule.
+type CardRefreshView struct {
+	EveryMinutes int        `json:"everyMinutes,omitempty"`
+	DailyAt      string     `json:"dailyAt,omitempty"`
+	Timezone     string     `json:"timezone,omitempty"`
+	NextAt       time.Time  `json:"nextAt"`
+	UpdatedAt    *time.Time `json:"updatedAt,omitempty"`
+	Running      bool       `json:"running"`
+	Paused       bool       `json:"paused"`
+	PauseReason  string     `json:"pauseReason,omitempty"`
+	Error        string     `json:"error,omitempty"`
 }
 
 // CardState is what the author and their agent can see. Top-level fields keep
@@ -215,6 +231,9 @@ func (r *cardRecord) entryView(entry cardEntry) CardView {
 		CanUndo: entry.CanUndo, Last: entry.Last, Removed: entryRemoved(entry) || entryRemovedTombstone(entry),
 		Page: entry.Page, Session: entry.Session, Changed: entry.Changed, Saved: cloneCardSaved(entry.Saved),
 		SavedRevisions: cloneSavedRevisions(entry.SavedRevisions),
+	}
+	if schedule, ok := r.refreshes[view.ID]; ok {
+		view.Refresh = cardRefreshView(schedule)
 	}
 	if p := entry.Pending; p != nil {
 		pending := &CardPendingState{

@@ -378,6 +378,7 @@ func TestAgentSubscriptionEndedFinalNoticeAndFallback(t *testing.T) {
 	require.Equal(t, "ended", ended.LastEvent)
 }
 
+// @covers AC-TASKS-AGENT-SUBSCRIPTION-OWN-TASK-001.4
 func TestAgentSubscriptionTaskTargetSettledCyclesAndBlockers(t *testing.T) {
 	fixture := newLifecycleDeliveryFixture(t, false)
 	ctx := context.Background()

@@ -1,0 +1,9 @@
+Task 02 implementation recheck on f2565e2d31c8d6e8a652c9b1dd71ef0cf827d182.
+
+- Orchestrator early-stop, missing-signal, and subscription race regressions:
+  `cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'EarlyStop|MissingSignal|AgentSubscription'` — passed.
+- SQLite early-stop repository race regressions:
+  `cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'EarlyStop'` — passed.
+
+The one-continuation, holds, and limit/help scenarios passed on the final
+implementation inputs.

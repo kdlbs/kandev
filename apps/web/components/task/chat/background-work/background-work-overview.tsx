@@ -22,7 +22,11 @@ import {
 import { cn } from "@/lib/utils";
 
 const TOUCH_TARGET_CLASS = "min-h-11 min-w-11";
-import { workloadKindLabelKey } from "./presentation";
+import {
+  workloadKindLabelKey,
+  workloadRowStatusLabelKey,
+  workloadStateLabelKey,
+} from "./presentation";
 import { WorkloadStateBadge } from "./workload-state-badge";
 
 export type BackgroundWorkOverviewProps = {
@@ -387,6 +391,9 @@ export function WorkloadCard({
   const { t } = useTranslation();
   const title = workload.title.trim() ? workload.title : undefined;
   const kindLabel = t(workloadKindLabelKey(workload.kind));
+  const stateLabelKey = workloadStateLabelKey(workload.state);
+  const rowStatusLabelKey = workloadRowStatusLabelKey(workload);
+  const showsExitStatus = rowStatusLabelKey !== stateLabelKey;
   const outputNotice =
     !workload.output &&
     t(
@@ -414,7 +421,13 @@ export function WorkloadCard({
             >
               {title ?? kindLabel}
             </span>
-            <WorkloadStateBadge workload={workload} />
+            <WorkloadStateBadge
+              workload={workload}
+              label={
+                showsExitStatus ? t(rowStatusLabelKey, { code: workload.exit_code }) : undefined
+              }
+            />
+            {showsExitStatus && <span className="sr-only">{t(stateLabelKey)}</span>}
             <IconChevronRight
               className="size-4 shrink-0 text-muted-foreground"
               aria-hidden="true"

@@ -1,6 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { IconChevronRight } from "@tabler/icons-react";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
+import { cn } from "@/lib/utils";
 import type { EnvironmentSetupRun } from "@/lib/api/domains/environment-setup-api";
 import type { EnvironmentSetupAgentOption } from "./environment-setup-options";
 import type {
@@ -51,7 +55,10 @@ export function StartSetupDialogBody({
   const { t } = useTranslation();
   const agentOptions = useSetupAgentOptions(options);
   return (
-    <div className="min-h-0 space-y-4 overflow-y-auto px-4 py-4">
+    <div
+      className="min-h-0 space-y-5 overflow-y-auto px-5 py-5"
+      data-testid="environment-setup-dialog-scroll-area"
+    >
       {activeRun && (
         <ActiveSetupRunNotice
           activeRun={activeRun}
@@ -62,26 +69,14 @@ export function StartSetupDialogBody({
           onCancelRun={() => void model.cancelActiveRun()}
         />
       )}
-      <div className="grid gap-4 md:grid-cols-2">
-        {workspaces.length > 1 && (
-          <WorkspaceSelectField
-            workspaces={workspaces}
-            value={workspace.workspaceId}
-            onChange={(next) => {
-              model.setConfirmReplace(false);
-              workspace.changeWorkspace(next);
-            }}
-          />
-        )}
-        <div className={workspaces.length > 1 ? undefined : "md:col-span-2"}>
-          <RepositoriesField
-            repositories={workspace.repositories}
-            loading={workspace.repositoriesLoading}
-            selected={workspace.selectedRepos}
-            onToggle={workspace.toggleRepo}
-            onBranchChange={workspace.setBranch}
-          />
-        </div>
+      <div className="space-y-5">
+        <RepositoriesField
+          repositories={workspace.repositories}
+          loading={workspace.repositoriesLoading}
+          selected={workspace.selectedRepos}
+          onToggle={workspace.toggleRepo}
+          onBranchChange={workspace.setBranch}
+        />
         <SetupAgentField
           options={agentOptions}
           value={agents.setupAgentId}
@@ -107,10 +102,74 @@ export function StartSetupDialogBody({
           {t("executors:environmentSetupSshNotice")}
         </div>
       )}
-      <ExtraInstructionsField value={agents.instructions} onChange={agents.setInstructions} />
+      <SetupMoreOptions
+        workspaces={workspaces}
+        workspace={workspace}
+        instructions={agents.instructions}
+        onInstructionsChange={agents.setInstructions}
+        model={model}
+      />
       {model.error && (
         <div role="alert" className="rounded-md bg-destructive/10 p-2 text-xs text-destructive">
           {model.error}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SetupMoreOptions({
+  workspaces,
+  workspace,
+  instructions,
+  onInstructionsChange,
+  model,
+}: {
+  workspaces: SetupWorkspaceOption[];
+  workspace: WorkspaceState;
+  instructions: string;
+  onInstructionsChange: AgentsState["setInstructions"];
+  model: ActionsState;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        className={controlSizingClassName(
+          "standard",
+          "inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-left text-xs text-muted-foreground hover:text-foreground",
+        )}
+        data-testid="environment-setup-more-options"
+        onClick={() => setOpen((current) => !current)}
+      >
+        <IconChevronRight
+          className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")}
+          aria-hidden="true"
+        />
+        <span className="truncate">
+          {t(
+            workspaces.length > 1
+              ? "executors:environmentSetupMoreOptionsWithWorkspace"
+              : "executors:environmentSetupMoreOptions",
+          )}
+        </span>
+      </button>
+      {open && (
+        <div className="space-y-4 pt-2">
+          {workspaces.length > 1 && (
+            <WorkspaceSelectField
+              workspaces={workspaces}
+              value={workspace.workspaceId}
+              onChange={(next) => {
+                model.setConfirmReplace(false);
+                workspace.changeWorkspace(next);
+              }}
+            />
+          )}
+          <ExtraInstructionsField value={instructions} onChange={onInstructionsChange} />
         </div>
       )}
     </div>

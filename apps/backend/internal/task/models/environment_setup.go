@@ -70,6 +70,10 @@ type EnvironmentSetupRevision struct {
 	ID                string                           `json:"id"`
 	ExecutorProfileID string                           `json:"executor_profile_id"`
 	RunID             string                           `json:"run_id,omitempty"`
+	SourceTaskID      string                           `json:"source_task_id,omitempty"`
+	SourceSessionID   string                           `json:"source_session_id,omitempty"`
+	PrepareScript     *string                          `json:"prepare_script,omitempty"`
+	BasePrepareScript *string                          `json:"base_prepare_script,omitempty"`
 	Source            string                           `json:"source"` // agent or manual
 	Status            EnvironmentSetupRevisionStatus   `json:"status"`
 	SharedScript      string                           `json:"shared_script"`
@@ -88,21 +92,34 @@ type EnvironmentSetupRevision struct {
 // excludes IDs, summaries, timestamps and user attribution so the digest binds
 // only to the content the user reviewed.
 type EnvironmentSetupDigestInput struct {
-	SharedScript    string                           `json:"shared_script"`
-	Repositories    []EnvironmentSetupRepository     `json:"repositories"`
-	RequiredSecrets []EnvironmentSetupRequiredSecret `json:"required_secrets"`
+	SharedScript      string                           `json:"shared_script"`
+	Repositories      []EnvironmentSetupRepository     `json:"repositories"`
+	RequiredSecrets   []EnvironmentSetupRequiredSecret `json:"required_secrets"`
+	PrepareScript     *string                          `json:"prepare_script,omitempty"`
+	BasePrepareScript *string                          `json:"base_prepare_script,omitempty"`
 }
 
 // ComputeEnvironmentSetupDigest returns the SHA-256 hex digest of a revision's
 // scripts, repository checks, and required secret names.
 func ComputeEnvironmentSetupDigest(shared string, repositories []EnvironmentSetupRepository, secrets []EnvironmentSetupRequiredSecret) string {
+	return computeEnvironmentSetupDigest(shared, repositories, secrets, nil, nil)
+}
+
+func computeEnvironmentSetupDigest(
+	shared string,
+	repositories []EnvironmentSetupRepository,
+	secrets []EnvironmentSetupRequiredSecret,
+	prepareScript, basePrepareScript *string,
+) string {
 	repos := append([]EnvironmentSetupRepository(nil), repositories...)
 	required := append([]EnvironmentSetupRequiredSecret(nil), secrets...)
 	sort.SliceStable(required, func(i, j int) bool { return required[i].Key < required[j].Key })
 	encoded, err := json.Marshal(EnvironmentSetupDigestInput{
-		SharedScript:    shared,
-		Repositories:    repos,
-		RequiredSecrets: required,
+		SharedScript:      shared,
+		Repositories:      repos,
+		RequiredSecrets:   required,
+		PrepareScript:     prepareScript,
+		BasePrepareScript: basePrepareScript,
 	})
 	if err != nil {
 		return ""
@@ -116,7 +133,9 @@ func (r *EnvironmentSetupRevision) RefreshDigest() {
 	if r == nil {
 		return
 	}
-	r.Digest = ComputeEnvironmentSetupDigest(r.SharedScript, r.Repositories, r.RequiredSecrets)
+	r.Digest = computeEnvironmentSetupDigest(
+		r.SharedScript, r.Repositories, r.RequiredSecrets, r.PrepareScript, r.BasePrepareScript,
+	)
 }
 
 // EnvironmentSetupRunStatus tracks one setup agent run.
@@ -235,11 +254,15 @@ type EnvironmentSetupAgentResult struct {
 // Environment setup persistence sentinels. HTTP handlers map them to stable
 // conflict codes and not-found responses.
 var (
-	ErrEnvironmentSetupRevisionNotFound = errors.New("environment setup revision not found")
-	ErrEnvironmentSetupRunNotFound      = errors.New("environment setup run not found")
-	ErrEnvironmentSetupCheckNotFound    = errors.New("environment setup check not found")
-	ErrEnvironmentSetupRevisionChanged  = errors.New("environment setup revision changed")
-	ErrEnvironmentSetupRunActive        = errors.New("environment setup run already active")
-	ErrEnvironmentSetupRunNotStarting   = errors.New("environment setup run is no longer starting")
-	ErrEnvironmentSetupCheckRunning     = errors.New("environment setup check already running")
+	ErrEnvironmentSetupRevisionNotFound      = errors.New("environment setup revision not found")
+	ErrEnvironmentSetupRunNotFound           = errors.New("environment setup run not found")
+	ErrEnvironmentSetupCheckNotFound         = errors.New("environment setup check not found")
+	ErrEnvironmentSetupRevisionChanged       = errors.New("environment setup revision changed")
+	ErrEnvironmentSetupActiveRevisionChanged = errors.New("active environment setup revision changed")
+	ErrEnvironmentSetupProposalOpen          = errors.New("environment setup proposal is already open")
+	ErrEnvironmentSetupPrepareScriptChanged  = errors.New("prepare_script_changed")
+	ErrEnvironmentSetupRunActive             = errors.New("environment setup run already active")
+	ErrEnvironmentSetupRunInactive           = errors.New("environment setup run is no longer active")
+	ErrEnvironmentSetupRunNotStarting        = errors.New("environment setup run is no longer starting")
+	ErrEnvironmentSetupCheckRunning          = errors.New("environment setup check already running")
 )

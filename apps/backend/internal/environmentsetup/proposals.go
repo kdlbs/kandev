@@ -15,12 +15,14 @@ import (
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 )
 
+const activeRevisionProposalAttempts = 3
+
 const (
 	maxScriptBytes          = 64 * 1024
 	maxCheckCommandBytes    = 4 * 1024
 	maxSecretCount          = 50
 	maxSummaryBytes         = 16 * 1024
-	minSecretLeakValueChars = 8
+	minSecretLeakValueChars = securityutil.MinSecretValueLength
 )
 
 // ProposalRepositoryInput is one repository entry supplied by the setup agent.
@@ -36,6 +38,7 @@ type ProposalInput struct {
 	SharedScript    string                                      `json:"shared_script"`
 	Repositories    []ProposalRepositoryInput                   `json:"repositories"`
 	RequiredSecrets []taskmodels.EnvironmentSetupRequiredSecret `json:"required_secrets"`
+	PrepareScript   *string                                     `json:"prepare_script,omitempty"`
 }
 
 // SubmitProposal validates an agent proposal and stores it as the profile's
@@ -48,16 +51,25 @@ func (s *Service) SubmitProposal(ctx context.Context, taskID, sessionID string, 
 	if strings.TrimSpace(taskID) == "" || strings.TrimSpace(sessionID) == "" {
 		return nil, ErrNotFound
 	}
+	task, err := s.tasks.GetTask(ctx, taskID)
+	if err != nil || task == nil {
+		return nil, ErrNotFound
+	}
+	if ordinaryBoardTask(task) {
+		return s.SubmitTaskProposal(ctx, taskID, sessionID, input)
+	}
 	run, err := s.store.GetStartingOrActiveEnvironmentSetupRunForSession(ctx, taskID, sessionID)
 	if err != nil || !setupRunOwnsSession(run, taskID, sessionID) {
 		return nil, ErrNotFound
 	}
-	task, err := s.tasks.GetTask(ctx, taskID)
-	if err != nil || !isSetupTask(task) {
+	if !isSetupTask(task) {
 		return nil, ErrNotFound
 	}
 	profile, _, err := s.loadEligibleProfile(ctx, run.ExecutorProfileID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.validatePrepareScriptReplacement(ctx, run, profile, input); err != nil {
 		return nil, err
 	}
 	repos, err := s.validateProposalInput(ctx, task, input)
@@ -67,21 +79,36 @@ func (s *Service) SubmitProposal(ctx context.Context, taskID, sessionID string, 
 	if err := s.rejectSecretValues(ctx, run, profile, input); err != nil {
 		return nil, err
 	}
-	if err := s.discardOpenRevision(ctx, run.ExecutorProfileID, ""); err != nil {
-		return nil, err
-	}
-	revision := &taskmodels.EnvironmentSetupRevision{
-		ExecutorProfileID: run.ExecutorProfileID,
-		RunID:             run.ID,
-		Source:            "agent",
-		Status:            taskmodels.EnvironmentSetupRevisionProposed,
-		SharedScript:      input.SharedScript,
-		Repositories:      repos,
-		RequiredSecrets:   append([]taskmodels.EnvironmentSetupRequiredSecret(nil), input.RequiredSecrets...),
-		Summary:           strings.TrimSpace(input.Summary),
-	}
-	revision.RefreshDigest()
-	if err := s.store.CreateEnvironmentSetupRevision(ctx, revision); err != nil {
+	revision, err := s.createProposalRetryingActiveRevision(ctx, run.ExecutorProfileID, func(active *taskmodels.EnvironmentSetupRevision) *taskmodels.EnvironmentSetupRevision {
+		sharedScript := input.SharedScript
+		requiredSecrets := append([]taskmodels.EnvironmentSetupRequiredSecret(nil), input.RequiredSecrets...)
+		proposalRepositories := append([]taskmodels.EnvironmentSetupRepository(nil), repos...)
+		if prepareScriptOnlyProposal(input) && active != nil {
+			sharedScript = active.SharedScript
+			proposalRepositories = mergeTaskProposalRepositories(active, proposalRepositories)
+			requiredSecrets = mergeTaskProposalSecrets(active, requiredSecrets)
+		}
+		proposal := &taskmodels.EnvironmentSetupRevision{
+			ExecutorProfileID: run.ExecutorProfileID,
+			RunID:             run.ID,
+			SourceTaskID:      taskID,
+			SourceSessionID:   sessionID,
+			Source:            "agent",
+			Status:            taskmodels.EnvironmentSetupRevisionProposed,
+			PrepareScript:     cloneStringPointer(input.PrepareScript),
+			BasePrepareScript: proposalPrepareScriptBase(profile, input.PrepareScript),
+			SharedScript:      sharedScript,
+			Repositories:      proposalRepositories,
+			RequiredSecrets:   requiredSecrets,
+			Summary:           strings.TrimSpace(input.Summary),
+		}
+		if prepareScriptOnlyProposal(input) && active != nil {
+			proposal.SecretBindings = append([]taskmodels.EnvironmentSetupSecretBinding(nil), active.SecretBindings...)
+		}
+		proposal.RefreshDigest()
+		return proposal
+	})
+	if err != nil {
 		return nil, err
 	}
 	s.publishUpdated(ctx, run.ExecutorProfileID)
@@ -91,16 +118,50 @@ func (s *Service) SubmitProposal(ctx context.Context, taskID, sessionID string, 
 	return s.revisionView(ctx, revision, profile)
 }
 
+func (s *Service) createProposalRetryingActiveRevision(
+	ctx context.Context,
+	profileID string,
+	build func(*taskmodels.EnvironmentSetupRevision) *taskmodels.EnvironmentSetupRevision,
+) (*taskmodels.EnvironmentSetupRevision, error) {
+	for attempt := 0; attempt < activeRevisionProposalAttempts; attempt++ {
+		active, err := s.store.GetActiveEnvironmentSetupRevision(ctx, profileID)
+		if err != nil {
+			return nil, err
+		}
+		revision := build(active)
+		expectedActiveID := ""
+		if active != nil {
+			expectedActiveID = active.ID
+		}
+		err = s.store.CreateEnvironmentSetupProposal(ctx, revision, expectedActiveID)
+		if errors.Is(err, taskmodels.ErrEnvironmentSetupActiveRevisionChanged) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		return revision, nil
+	}
+	return nil, taskmodels.ErrEnvironmentSetupRevisionChanged
+}
+
 func (s *Service) validateProposalInput(
 	ctx context.Context,
 	task *taskmodels.Task,
 	input ProposalInput,
 ) ([]taskmodels.EnvironmentSetupRepository, error) {
-	if len(input.SharedScript) > maxScriptBytes || len(input.Summary) > maxSummaryBytes {
+	if len(input.SharedScript) > maxScriptBytes || len(input.Summary) > maxSummaryBytes ||
+		(input.PrepareScript != nil && len(*input.PrepareScript) > maxScriptBytes) {
 		return nil, fmt.Errorf("%w: proposal text exceeds its limit", ErrInvalidInput)
+	}
+	if input.PrepareScript != nil && strings.TrimSpace(*input.PrepareScript) == "" {
+		return nil, fmt.Errorf("%w: prepare_script cannot be empty", ErrInvalidInput)
 	}
 	if len(input.RequiredSecrets) > maxSecretCount {
 		return nil, fmt.Errorf("%w: too many required secrets", ErrInvalidInput)
+	}
+	if prepareScriptOnlyProposal(input) {
+		return []taskmodels.EnvironmentSetupRepository{}, nil
 	}
 	if len(input.Repositories) == 0 {
 		return nil, fmt.Errorf("%w: at least one repository entry is required", ErrInvalidInput)
@@ -118,6 +179,11 @@ func (s *Service) validateProposalInput(
 		return nil, ErrForbidden
 	}
 	return out, nil
+}
+
+func prepareScriptOnlyProposal(input ProposalInput) bool {
+	return input.PrepareScript != nil && input.SharedScript == "" &&
+		len(input.Repositories) == 0 && len(input.RequiredSecrets) == 0
 }
 
 // validateProposalRepositories requires exactly one valid entry for every
@@ -200,6 +266,9 @@ func (s *Service) rejectSecretValues(
 		return nil
 	}
 	texts := []string{input.SharedScript, input.Summary}
+	if input.PrepareScript != nil {
+		texts = append(texts, *input.PrepareScript)
+	}
 	for _, entry := range input.Repositories {
 		texts = append(texts, entry.Script, entry.CheckCommand)
 	}
@@ -214,6 +283,52 @@ func (s *Service) rejectSecretValues(
 		}
 	}
 	return nil
+}
+
+func (s *Service) validatePrepareScriptReplacement(
+	ctx context.Context,
+	run *taskmodels.EnvironmentSetupRun,
+	profile *taskmodels.ExecutorProfile,
+	input ProposalInput,
+) error {
+	if input.PrepareScript == nil {
+		return nil
+	}
+	values := s.setupSecretValues(ctx, run, profile)
+	if prepareScriptWithheld(profile.PrepareScript, values) {
+		s.logger.Warn("prepare script replacement refused because the saved script is withheld",
+			zap.String("profile_id", profile.ID))
+		return fmt.Errorf("%w: saved prepare script is withheld", ErrSecretValueIncluded)
+	}
+	for secretID, value := range values {
+		if strings.Contains(profile.PrepareScript, value) {
+			key := secretKeyForValue(profile, input, secretID)
+			s.logger.Warn("prepare script replacement refused because the saved script contains a secret value",
+				zap.String("profile_id", profile.ID), zap.String("secret_key", key))
+			return fmt.Errorf("%w: saved prepare script contains %s", ErrSecretValueIncluded, key)
+		}
+	}
+	return nil
+}
+
+func prepareScriptWithheld(script string, values map[string]string) bool {
+	return securityutil.RedactSecretValues(script, values) != script || securityutil.SanitizeCredentialsUnbounded(script) != script
+}
+
+func proposalPrepareScriptBase(profile *taskmodels.ExecutorProfile, proposed *string) *string {
+	if proposed == nil || profile == nil {
+		return nil
+	}
+	base := profile.PrepareScript
+	return &base
+}
+
+func cloneStringPointer(value *string) *string {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
 }
 
 // setupSecretValues reveals the secrets the setup session could read, keyed by
@@ -242,7 +357,7 @@ func (s *Service) setupSecretValues(
 }
 
 func (s *Service) setupAgentEnvVars(ctx context.Context, run *taskmodels.EnvironmentSetupRun) []settingsmodels.ProfileEnvVar {
-	if run.SessionID == "" {
+	if run.SessionID == "" || s.agentProfiles == nil {
 		return nil
 	}
 	session, err := s.tasks.GetTaskSession(ctx, run.SessionID)
@@ -318,6 +433,9 @@ func (s *Service) ApproveRevision(
 	expectedEnv := append([]taskmodels.ProfileEnvVar{}, profile.EnvVars...)
 	approver, _ := callerIdentity(ctx)
 	if _, err := s.store.SetEnvironmentSetupRevisionChecking(ctx, revision.ID, digest, approver, normalizedBindings); err != nil {
+		if errors.Is(err, taskmodels.ErrEnvironmentSetupPrepareScriptChanged) {
+			s.notifyPrepareScriptChanged(ctx, profileID, revision)
+		}
 		return nil, err
 	}
 	check := &taskmodels.EnvironmentSetupCheck{
@@ -335,6 +453,15 @@ func (s *Service) ApproveRevision(
 		return nil, err
 	}
 	return s.startCandidateCheck(ctx, profileID, revision, executor, check, expectedEnv)
+}
+
+func (s *Service) notifyPrepareScriptChanged(ctx context.Context, profileID string, revision *taskmodels.EnvironmentSetupRevision) {
+	message := "The profile prepare script changed. Read the current prepare script and propose again."
+	if err := s.deliverRevisionMessage(context.WithoutCancel(ctx), profileID, revision, message); err != nil {
+		s.logger.Warn("failed to notify source session that the prepare script changed",
+			zap.String("profile_id", profileID), zap.String("revision_id", revision.ID), zap.Error(err))
+	}
+	s.publishUpdated(context.WithoutCancel(ctx), profileID)
 }
 
 func (s *Service) startCandidateCheck(
@@ -444,7 +571,7 @@ func (s *Service) RequestChanges(ctx context.Context, profileID, revisionID, mes
 	if utf8.RuneCountInString(message) > 8000 {
 		return fmt.Errorf("%w: message is too long", ErrInvalidInput)
 	}
-	if err := s.deliverSetupMessage(ctx, profileID, revision.RunID, buildRequestChangesMessage(message)); err != nil {
+	if err := s.deliverRevisionMessage(ctx, profileID, revision, buildRequestChangesMessage(message)); err != nil {
 		return err
 	}
 	return nil
@@ -486,9 +613,52 @@ func (s *Service) deliverSetupMessage(ctx context.Context, profileID, runID, mes
 	return nil
 }
 
+func (s *Service) deliverRevisionMessage(
+	ctx context.Context,
+	profileID string,
+	revision *taskmodels.EnvironmentSetupRevision,
+	message string,
+) error {
+	if revision == nil {
+		return ErrRunInactive
+	}
+	if revision.RunID != "" {
+		return s.deliverSetupMessage(ctx, profileID, revision.RunID, message)
+	}
+	if revision.SourceTaskID == "" || revision.SourceSessionID == "" || s.promptSender == nil {
+		return ErrRunInactive
+	}
+	task, err := s.tasks.GetTask(ctx, revision.SourceTaskID)
+	if err != nil || task == nil {
+		return ErrRunInactive
+	}
+	session, err := s.tasks.GetTaskSession(ctx, revision.SourceSessionID)
+	if err != nil || session == nil || session.TaskID != task.ID {
+		return ErrRunInactive
+	}
+	if err := s.promptSender.QueueUserPrompt(ctx, task.ID, session.ID, message, "", false, nil, map[string]interface{}{
+		"source": "environment_setup",
+	}, false); err != nil {
+		s.logger.Warn("failed to queue environment setup message",
+			zap.String("profile_id", profileID), zap.String("task_id", task.ID), zap.Error(err))
+		return fmt.Errorf("%w: %v", ErrRunInactive, err)
+	}
+	return nil
+}
+
 func (s *Service) agentProfileIDsForRevision(ctx context.Context, revision *taskmodels.EnvironmentSetupRevision) []string {
-	if revision == nil || strings.TrimSpace(revision.RunID) == "" {
+	if revision == nil {
 		return []string{}
+	}
+	if strings.TrimSpace(revision.RunID) == "" {
+		if revision.SourceSessionID == "" {
+			return []string{}
+		}
+		session, err := s.tasks.GetTaskSession(ctx, revision.SourceSessionID)
+		if err != nil || session == nil || session.TaskID != revision.SourceTaskID || session.AgentProfileID == "" {
+			return []string{}
+		}
+		return []string{session.AgentProfileID}
 	}
 	run, err := s.store.GetEnvironmentSetupRun(ctx, revision.RunID)
 	if err != nil || run == nil {

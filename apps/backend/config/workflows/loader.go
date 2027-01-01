@@ -42,6 +42,7 @@ type stepDefYAML struct {
 	CancelTriggersTurnComplete bool                                         `yaml:"cancel_triggers_turn_complete,omitempty"`
 	CompleteTaskOnEnter        bool                                         `yaml:"complete_task_on_enter,omitempty"`
 	CompletionConditions       *models.CompletionConditions                 `yaml:"completion_conditions,omitempty"`
+	EarlyStop                  *models.EarlyStopPolicy                      `yaml:"early_stop,omitempty"`
 	Events                     stepEventsYAML                               `yaml:"events,omitempty"`
 }
 
@@ -204,6 +205,7 @@ func convertStep(s stepDefYAML) (models.StepDefinition, error) {
 		CancelTriggersTurnComplete: s.CancelTriggersTurnComplete,
 		CompleteTaskOnEnter:        s.CompleteTaskOnEnter,
 		CompletionConditions:       models.CloneCompletionConditions(s.CompletionConditions),
+		EarlyStop:                  models.CloneEarlyStopPolicy(s.EarlyStop),
 		StageType:                  stage,
 	}, nil
 }

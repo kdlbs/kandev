@@ -52,7 +52,11 @@ func dirtyMonitorFixture(t *testing.T, path, quoteMode string) (*WorkspaceTracke
 		runGit(t, dir, "config", "core.quotePath", quoteMode)
 	}
 	// A developer's global ignore rules must not decide what the fixture tracks.
-	runGit(t, dir, "config", "core.excludesFile", os.DevNull)
+	globalIgnore := filepath.Join(t.TempDir(), "empty-global-ignore")
+	if err := os.WriteFile(globalIgnore, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "config", "core.excludesFile", globalIgnore)
 	writeMonitorVersion(t, dir, path, "baseline", 0)
 	runGit(t, dir, "add", "--", path)
 	runGit(t, dir, "commit", "-m", "tracked monitor fixture")

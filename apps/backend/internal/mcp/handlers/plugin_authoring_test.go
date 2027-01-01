@@ -20,6 +20,21 @@ type fakePluginAuthorizer struct {
 	sess   []string
 }
 
+func TestParsePluginCardDataUndoAllowsMissingScope(t *testing.T) {
+	request, err := parsePluginCardDataChange(map[string]json.RawMessage{
+		"id": json.RawMessage(`"chat-card"`), "undo": json.RawMessage(`true`),
+	})
+	require.NoError(t, err)
+	require.True(t, request.Undo)
+	require.False(t, request.ScopeProvided)
+
+	_, err = parsePluginCardDataChange(map[string]json.RawMessage{
+		"id": json.RawMessage(`"chat-card"`), "undo": json.RawMessage(`true`),
+		"selection": json.RawMessage(`3`),
+	})
+	require.Error(t, err, "scope arguments must be passed together when supplied")
+}
+
 func (f *fakePluginAuthorizer) Authorize(_ context.Context, taskID, sessionID string) (plugins.Author, error) {
 	f.tasks = append(f.tasks, taskID)
 	f.sess = append(f.sess, sessionID)
@@ -84,12 +99,14 @@ type fakePluginCards struct {
 	rollbackReqs  []plugins.CardRollbackRequest
 	removeReqs    []plugins.CardRemoveRequest
 	pageReqs      []plugins.CardPageRequest
+	refreshReqs   []plugins.CardRefreshRequest
 	authors       []plugins.Author
 	state         plugins.CardState
 	applyValue    plugins.CardState
 	rollbackValue plugins.CardState
 	removeValue   plugins.CardState
 	pageValue     plugins.CardState
+	refreshValue  plugins.CardState
 	applyErr      error
 	rollbackErr   error
 	removeErr     error
@@ -123,6 +140,12 @@ func (f *fakePluginCards) Page(author plugins.Author, req plugins.CardPageReques
 	f.authors = append(f.authors, author)
 	f.pageReqs = append(f.pageReqs, req)
 	return f.pageValue, f.pageErr
+}
+
+func (f *fakePluginCards) SetRefresh(author plugins.Author, req plugins.CardRefreshRequest) (plugins.CardState, error) {
+	f.authors = append(f.authors, author)
+	f.refreshReqs = append(f.refreshReqs, req)
+	return f.refreshValue, nil
 }
 
 func (f *fakePluginCards) State(viewer plugins.Author) (plugins.CardState, error) {
@@ -161,7 +184,7 @@ func TestAuthorToolsHandlersAbsentWithoutWiring(t *testing.T) {
 	for _, action := range []string{
 		ws.ActionMCPCreatePlugin, ws.ActionMCPCheckPlugin, ws.ActionMCPListPlugins,
 		ws.ActionMCPApplyPlugin, ws.ActionMCPRollbackPlugin, ws.ActionMCPRemovePlugin, ws.ActionMCPSetPluginPage,
-		ws.ActionMCPReadPluginCardData, ws.ActionMCPChangePluginCardData,
+		ws.ActionMCPReadPluginCardData, ws.ActionMCPChangePluginCardData, ws.ActionMCPSetPluginRefresh,
 	} {
 		require.False(t, dispatcher.HasHandler(action))
 	}
@@ -179,6 +202,7 @@ func TestAuthorToolsHandlersAbsentWithoutWiring(t *testing.T) {
 	require.False(t, withoutCards.HasHandler(ws.ActionMCPSetPluginPage))
 	require.False(t, withoutCards.HasHandler(ws.ActionMCPReadPluginCardData))
 	require.False(t, withoutCards.HasHandler(ws.ActionMCPChangePluginCardData))
+	require.False(t, withoutCards.HasHandler(ws.ActionMCPSetPluginRefresh))
 	_, withCards := newPluginAuthoringHandlersWithCardsForTest(
 		t, authorHandlerAuthorizer(), &fakeDraftService{}, &fakePluginCards{},
 	)
@@ -188,6 +212,7 @@ func TestAuthorToolsHandlersAbsentWithoutWiring(t *testing.T) {
 	require.True(t, withCards.HasHandler(ws.ActionMCPSetPluginPage))
 	require.True(t, withCards.HasHandler(ws.ActionMCPReadPluginCardData))
 	require.True(t, withCards.HasHandler(ws.ActionMCPChangePluginCardData))
+	require.True(t, withCards.HasHandler(ws.ActionMCPSetPluginRefresh))
 }
 
 func TestAuthorToolsHandlersNeverApproveOrAllow(t *testing.T) {
@@ -348,6 +373,7 @@ func TestAuthorToolsHandlersApplyRollbackParseStrictly(t *testing.T) {
 	require.Empty(t, cards.rollbackReqs)
 	require.Empty(t, cards.removeReqs)
 	require.Empty(t, cards.pageReqs)
+	require.Empty(t, cards.refreshReqs)
 }
 
 func TestAuthorToolsHandlersApplyConflictReportsCardRevision(t *testing.T) {

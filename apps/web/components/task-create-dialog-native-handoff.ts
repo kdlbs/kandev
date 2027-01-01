@@ -11,6 +11,7 @@ import {
 import type { CreateTaskResponse, Task } from "@/lib/types/http";
 import type { TaskCreationReceipt } from "@/lib/task-creation-receipt";
 import type { TaskCreateRecovery } from "@/components/task-create-dialog-recovery";
+import type { TaskCreateSuccessMeta } from "@/components/task-create-dialog-success-meta";
 
 type CreateTaskParams = Parameters<typeof createTask>[0];
 
@@ -218,11 +219,7 @@ export function useAcceptCreatedTask(args: {
   matchesLiveDraft: (candidate: TaskCreationReceipt) => boolean;
   autoFocusNewTasks: boolean;
   isPassthroughProfile: boolean;
-  onSuccess?: (
-    task: Task,
-    mode: "create" | "edit",
-    meta?: { taskSessionId?: string | null; willNavigate?: boolean; autoFocus?: boolean },
-  ) => void;
+  onSuccess?: (task: Task, mode: "create" | "edit", meta?: TaskCreateSuccessMeta) => void;
   onOpenChange: (open: boolean) => void;
   clearDraft: () => void;
   queueLastUsed: (payload: CreateTaskParams) => void;
@@ -275,6 +272,7 @@ export function useAcceptCreatedTask(args: {
               session.sessionId,
             ),
           autoFocus: autoFocusNewTasks,
+          startedAgent: session.withAgent,
         });
       } catch {
         return;

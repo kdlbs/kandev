@@ -220,21 +220,21 @@ func TestSSHExecutorRunPrepareScript(t *testing.T) {
 		}
 
 		calls := server.execCalls()
-		if len(calls) != 1 {
-			t.Fatalf("prepare runs = %d, want 1", len(calls))
+		if len(calls) != 3 {
+			t.Fatalf("remote commands = %d, want reservation, prepare and release", len(calls))
 		}
-		script := unwrapLoginShell(t, "zsh", calls[0].Command)
+		script := unwrapLoginShell(t, "zsh", calls[1].Command)
 		if !strings.HasPrefix(script, "set -ae\neval \"$(cat)\"\nset +a\nset -e\n") {
 			t.Fatalf("prepare script preamble missing:\n%s", script)
 		}
 		if !strings.Contains(script, "echo prepared") {
 			t.Fatalf("prepare script body missing:\n%s", script)
 		}
-		if !strings.Contains(calls[0].Stdin, "ghp-s3cr3t") {
-			t.Fatalf("prepare stdin = %q, want the resolved env", calls[0].Stdin)
+		if !strings.Contains(calls[1].Stdin, "ghp-s3cr3t") {
+			t.Fatalf("prepare stdin = %q, want the resolved env", calls[1].Stdin)
 		}
-		if strings.Contains(calls[0].Command, "ghp-s3cr3t") {
-			t.Fatalf("prepare argv leaked a secret:\n%s", calls[0].Command)
+		if strings.Contains(calls[1].Command, "ghp-s3cr3t") {
+			t.Fatalf("prepare argv leaked a secret:\n%s", calls[1].Command)
 		}
 		if len(steps) != 2 || steps[0].Status != PrepareStepRunning || steps[1].Status != PrepareStepCompleted {
 			t.Fatalf("progress steps = %+v, want running then completed", steps)
@@ -266,8 +266,46 @@ func TestSSHExecutorRunPrepareScript(t *testing.T) {
 		if strings.Contains(completed, generatedSSHBranchCreatedMarker) {
 			t.Fatalf("internal branch marker leaked into progress output: %q", completed)
 		}
-		if !strings.Contains(server.commands()[0], generatedSSHBranchCreatedMarker) {
+		if !strings.Contains(server.commands()[1], generatedSSHBranchCreatedMarker) {
 			t.Fatal("generated branch marker command missing from resolved prepare script")
+		}
+	})
+
+	t.Run("a failed script runs required steps after confirmation", func(t *testing.T) {
+		runnerCount := 0
+		server := newFakeSSHServer(t, func(command, _ string) sshExecResult {
+			if strings.Contains(command, "set -C") ||
+				(strings.Contains(command, sshUnconfirmedTaskMarkerSuffix) && strings.Contains(command, "rm -f")) {
+				return sshOK
+			}
+			if strings.Contains(command, "confirm_status=") {
+				return sshOK
+			}
+			runnerCount++
+			if runnerCount == 1 {
+				return sshExecResult{Stdout: "script failed", ExitCode: 1}
+			}
+			return sshOut("required steps passed\n")
+		})
+		exec := &SSHExecutor{logger: newTestLogger()}
+		var completed PrepareStep
+		req := &ExecutorCreateRequest{
+			TaskID: "task-1", Metadata: baseMetadata(),
+			OnProgress: func(step PrepareStep, _, _ int) {
+				if step.Status == PrepareStepCompleted && step.Warning != "" {
+					completed = step
+				}
+			},
+		}
+		if err := exec.runPrepareScript(context.Background(), server.dial(t), "/remote/task", req,
+			SSHRemotePlatform{GOOS: "linux", GOARCH: "amd64"}, ""); err != nil {
+			t.Fatalf("runPrepareScript: %v", err)
+		}
+		if completed.Warning == "" || !strings.Contains(completed.WarningDetail, "script failed") {
+			t.Fatalf("recovered step = %+v, want the prepare failure warning", completed)
+		}
+		if runnerCount != 2 || len(server.commands()) != 5 {
+			t.Fatalf("runner count=%d commands=%d, want reservation, prepare, confirm, required steps and release", runnerCount, len(server.commands()))
 		}
 	})
 
@@ -286,8 +324,11 @@ func TestSSHExecutorRunPrepareScript(t *testing.T) {
 		}
 	})
 
-	t.Run("a failing script reports redacted output and a generic error", func(t *testing.T) {
-		server := newFakeSSHServer(t, func(string, string) sshExecResult {
+	t.Run("an unconfirmed script stop reports redacted output and skips recovery", func(t *testing.T) {
+		server := newFakeSSHServer(t, func(command, _ string) sshExecResult {
+			if strings.Contains(command, "set -C") {
+				return sshOK
+			}
 			return sshExecResult{Stdout: "cloning with ghp-s3cr3t", Stderr: "fatal: auth failed", ExitCode: 1}
 		})
 		exec := &SSHExecutor{logger: newTestLogger()}
@@ -304,8 +345,8 @@ func TestSSHExecutorRunPrepareScript(t *testing.T) {
 		}
 		err := exec.runPrepareScript(context.Background(), server.dial(t), "/remote/task", req,
 			SSHRemotePlatform{}, "")
-		if err == nil || err.Error() != "ssh: prepare script failed" {
-			t.Fatalf("error = %v, want the generic prepare failure", err)
+		if err == nil || !strings.Contains(err.Error(), "environment_script_not_stopped") {
+			t.Fatalf("error = %v, want the unconfirmed-stop error", err)
 		}
 		if len(failed) != 1 {
 			t.Fatalf("failed steps = %+v", failed)
@@ -316,6 +357,9 @@ func TestSSHExecutorRunPrepareScript(t *testing.T) {
 		if !strings.Contains(failed[0].Output, "<redacted>") ||
 			!strings.Contains(failed[0].Output, "fatal: auth failed") {
 			t.Fatalf("failure output = %q, want redacted stdout plus stderr", failed[0].Output)
+		}
+		if len(server.commands()) != 3 || !strings.Contains(server.commands()[2], "confirm.sh") {
+			t.Fatalf("commands = %v, want reservation, runner and confirm", server.commands())
 		}
 	})
 
@@ -338,8 +382,8 @@ func TestSSHExecutorRunPrepareScript(t *testing.T) {
 			}
 			return
 		}
-		if len(server.commands()) != 1 {
-			t.Fatalf("commands = %v, want the prepare script to have run once", server.commands())
+		if len(server.commands()) != 3 || strings.Contains(server.commands()[1], "BAD KEY") {
+			t.Fatalf("commands = %v, want a safe prepare run between reservation and release", server.commands())
 		}
 	})
 }

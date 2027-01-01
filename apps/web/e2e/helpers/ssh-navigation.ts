@@ -13,10 +13,21 @@ export async function exerciseSSHNavigation(page: Page, touch: boolean) {
   const titleBox = await requireBox(title, "Executors title");
   const entryBox = await requireBox(entry, "SSH navigation card");
   expect(entryBox.height).toBeGreaterThanOrEqual(44);
-  expect(entryBox.y).toBeGreaterThan(titleBox.y + titleBox.height);
-  expect(Math.abs(entryBox.x - titleBox.x)).toBeLessThanOrEqual(1);
-  const contentBox = await requireBox(title.locator("../.."), "Executors header");
-  expect(Math.abs(entryBox.width - contentBox.width)).toBeLessThanOrEqual(1);
+  const sharedSettings = page
+    .locator('[data-settings-group="true"]')
+    .filter({ has: page.getByRole("heading", { name: "Shared settings", exact: true }) });
+  await expect(sharedSettings.getByRole("link", { name: "SSH connections" })).toHaveCount(1);
+  const sharedSettingsBox = await requireBox(sharedSettings, "Shared settings group");
+  const sharedHeading = await requireBox(
+    sharedSettings.getByRole("heading", { name: "Shared settings", exact: true }),
+    "Shared settings heading",
+  );
+  expect(entryBox.x).toBeGreaterThanOrEqual(sharedSettingsBox.x);
+  expect(entryBox.x + entryBox.width).toBeLessThanOrEqual(
+    sharedSettingsBox.x + sharedSettingsBox.width,
+  );
+  expect(entryBox.y).toBeGreaterThan(sharedHeading.y + sharedHeading.height);
+  expect(entryBox.x).toBeGreaterThanOrEqual(titleBox.x);
   const profiles = await requireBox(
     page
       .locator("section")
@@ -25,7 +36,7 @@ export async function exerciseSSHNavigation(page: Page, touch: boolean) {
       .getByRole("heading", { name: "Profiles", exact: true }),
     "Profiles heading",
   );
-  expect(entryBox.y + entryBox.height).toBeLessThan(profiles.y);
+  expect(entryBox.y).toBeGreaterThan(profiles.y + profiles.height);
   await page.screenshot({
     path: test.info().outputPath("ssh-executors-entry.png"),
     fullPage: true,

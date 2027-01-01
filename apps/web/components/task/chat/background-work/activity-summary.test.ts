@@ -4,7 +4,7 @@ import messages from "@/src/locales/en/task.json";
 import type { RunState, WorkloadRunObservation } from "@/lib/types/background-work";
 import type { CommandWait, Message } from "@/lib/types/http";
 import type { AgentState, AgentView } from "@/lib/subagents/subagent-views";
-import { countRecentFailures, latestUserMessageTime, summarizeActivity } from "./activity-summary";
+import { latestUserMessageTime, summarizeActivity } from "./activity-summary";
 
 const BASE_TIME = "2026-12-30T10:00:00Z";
 const LATER = "2026-12-30T10:01:00Z";
@@ -105,6 +105,41 @@ function commandWait(overrides: Partial<CommandWait> = {}): CommandWait {
   };
 }
 
+type WaitLabelCase = {
+  name: string;
+  wait: CommandWait;
+  jobs: WorkloadRunObservation[];
+  agents: AgentView[];
+  expected: string;
+  messages?: Message[];
+  kinds?: ("agents" | "background")[];
+};
+
+async function expectWaitLabelCase({
+  name,
+  wait,
+  jobs,
+  agents,
+  expected,
+  messages,
+  kinds,
+}: WaitLabelCase) {
+  const result = await runSummary({
+    agents,
+    runningWorkloads: jobs.filter((job) => job.state === "running"),
+    workloads: jobs,
+    commandWait: wait,
+    prompts: messages,
+  });
+  expect(result.label, name).toBe(expected);
+  if (kinds) {
+    expect(
+      result.segments.map((segment) => segment.kind),
+      name,
+    ).toEqual(kinds);
+  }
+}
+
 describe("combined activity labels", () => {
   it.each([
     {
@@ -128,35 +163,27 @@ describe("combined activity labels", () => {
       kinds: ["background"],
     },
     {
-      name: "one running agent and one recent failed agent",
+      name: "one running agent and one failed agent",
       agents: [agent("a", "running"), agent("b", "failed", { finishedAt: LATER })],
       prompts: [userMessage(BASE_TIME)],
-      expected: "1 agent · 1 failed",
-      kinds: ["agents", "failed"],
+      expected: "1 agent",
+      kinds: ["agents"],
     },
     {
-      name: "one recent failed background job",
+      name: "failed jobs do not add a segment",
       workloads: [workload("w1", "failed", { finished_at: LATER })],
       prompts: [userMessage(BASE_TIME)],
-      expected: "1 failed",
-      kinds: ["failed"],
+      expected: "",
+      kinds: [],
     },
     {
-      name: "two recent failures",
-      agents: [agent("a", "failed", { finishedAt: LATER })],
-      workloads: [workload("w1", "failed", { finished_at: LATER })],
-      prompts: [userMessage(BASE_TIME)],
-      expected: "2 failed",
-      kinds: ["failed"],
-    },
-    {
-      name: "agents, background jobs, and failures",
+      name: "running counts ignore failed agents and jobs",
       agents: [agent("a", "running"), agent("b", "failed", { finishedAt: LATER })],
       running: [workload("w1", "running")],
-      workloads: [workload("w1", "running")],
+      workloads: [workload("w1", "running"), workload("w2", "failed", { finished_at: LATER })],
       prompts: [userMessage(BASE_TIME)],
-      expected: "1 agent · 1 background · 1 failed",
-      kinds: ["agents", "background", "failed"],
+      expected: "1 agent · 1 background",
+      kinds: ["agents", "background"],
     },
   ])("renders $name", async ({ agents, running, workloads, prompts, expected, kinds }) => {
     const result = await runSummary({
@@ -169,10 +196,10 @@ describe("combined activity labels", () => {
     expect(result.segments.map((segment) => segment.kind)).toEqual(kinds);
   });
 
-  it("is hidden when nothing runs and nothing failed recently", async () => {
+  it("is hidden when only failed work remains", async () => {
     const result = await runSummary({
-      agents: [agent("done", "completed"), agent("stopped", "stopped")],
-      workloads: [workload("done", "completed")],
+      agents: [agent("failed", "failed", { finishedAt: LATER })],
+      workloads: [workload("failed-job", "failed", { finished_at: LATER })],
       prompts: [userMessage(BASE_TIME)],
     });
     expect(result.visible).toBe(false);
@@ -216,58 +243,7 @@ describe("combined activity label counts", () => {
   });
 });
 
-describe("recent failures", () => {
-  it("uses agent and job finish times, falling back to start times", async () => {
-    const result = await runSummary({
-      agents: [
-        agent("finished-after", "failed", { finishedAt: LATER, startedAt: BASE_TIME }),
-        agent("started-after", "failed", { startedAt: LATER }),
-        agent("finished-before", "failed", { finishedAt: BASE_TIME, startedAt: BASE_TIME }),
-      ],
-      workloads: [
-        workload("job-finished", "failed", { finished_at: LATER, started_at: BASE_TIME }),
-        workload("job-started", "failed", { started_at: LATER }),
-      ],
-      prompts: [userMessage(BASE_TIME)],
-    });
-    expect(result.failed).toBe(4);
-    expect(result.label).toBe("4 failed");
-  });
-
-  it("does not count a finish equal to the newest user message", async () => {
-    const result = await runSummary({
-      agents: [agent("equal", "failed", { finishedAt: LATER })],
-      workloads: [workload("equal-job", "failed", { finished_at: LATER })],
-      prompts: [userMessage(LATER)],
-    });
-    expect(result.failed).toBe(0);
-    expect(result.visible).toBe(false);
-  });
-
-  it("counts nothing without a loaded user message", async () => {
-    const result = await runSummary({
-      agents: [agent("failed", "failed", { finishedAt: LATER })],
-      workloads: [workload("failed-job", "failed", { finished_at: LATER })],
-    });
-    expect(result.failed).toBe(0);
-    expect(result.visible).toBe(false);
-  });
-
-  it("clears after a new user message", async () => {
-    const agents = [agent("failed", "failed", { finishedAt: LATER })];
-    const oldTurn = await runSummary({
-      agents,
-      prompts: [userMessage(BASE_TIME)],
-    });
-    expect(oldTurn.failed).toBe(1);
-    const newTurn = await runSummary({
-      agents,
-      prompts: [userMessage(BASE_TIME), userMessage(LATEST)],
-    });
-    expect(newTurn.failed).toBe(0);
-    expect(newTurn.visible).toBe(false);
-  });
-
+describe("user prompt time", () => {
   it("uses only user messages and ignores malformed timestamps", async () => {
     const msgs = [
       agentMessage("agent", LATEST),
@@ -275,17 +251,11 @@ describe("recent failures", () => {
       userMessage(BASE_TIME, "good"),
     ];
     expect(latestUserMessageTime(msgs)).toBe(BigInt(Date.parse(BASE_TIME)) * BigInt(1_000_000));
-    const failed = countRecentFailures({
-      agents: [agent("failed", "failed", { finishedAt: LATER })],
-      workloads: [],
-      newestUserMessageAt: latestUserMessageTime(msgs),
-    });
-    expect(failed).toBe(1);
   });
 });
 
 describe("combined command wait labels", () => {
-  it.each([
+  it.each<WaitLabelCase>([
     {
       name: "finished command wait without agents",
       wait: commandWait({ phase: "awaiting", completed: 1, finished_work_ids: ["job"] }),
@@ -300,7 +270,7 @@ describe("combined command wait labels", () => {
       agents: [],
       messages: [userMessage(BASE_TIME)],
       expected: "1 failed",
-      kinds: ["failed"],
+      kinds: ["background"],
     },
     {
       name: "active command wait without agents",
@@ -330,7 +300,7 @@ describe("combined command wait labels", () => {
       agents: [agent("a", "running")],
       messages: [userMessage(BASE_TIME)],
       expected: "1 agent · 1 failed",
-      kinds: ["agents", "failed"],
+      kinds: ["agents", "background"],
     },
     {
       name: "subagent-only command wait is not counted as background",
@@ -344,21 +314,28 @@ describe("combined command wait labels", () => {
       expected: "1 agent",
       kinds: ["agents"],
     },
-  ])("$name", async ({ name, wait, jobs, agents, expected, messages, kinds }) => {
-    const result = await runSummary({
-      agents,
-      runningWorkloads: jobs.filter((job) => job.state === "running"),
-      workloads: jobs,
-      commandWait: wait,
-      prompts: messages,
-    });
-    expect(result.label, name).toBe(expected);
-    if (kinds)
-      expect(
-        result.segments.map((segment) => segment.kind),
-        name,
-      ).toEqual(kinds);
-  });
+    {
+      name: "finished subagent-only command wait keeps its result",
+      wait: commandWait({ phase: "inspect", failed: 1, finished_work_ids: ["sub-1"] }),
+      jobs: [childWorkload("sub-1", "failed")],
+      agents: [agent("sub-1", "failed", { workload: childWorkload("sub-1", "failed") })],
+      expected: "1 failed",
+      kinds: ["background"],
+    },
+    {
+      name: "live subagent-only command wait does not report an early result",
+      wait: commandWait({
+        phase: "live",
+        active: 1,
+        failed: 1,
+        live_work_ids: ["sub-1"],
+        finished_work_ids: ["sub-2"],
+      }),
+      jobs: [childWorkload("sub-1", "running"), childWorkload("sub-2", "failed")],
+      agents: [],
+      expected: "1 background",
+    },
+  ])("$name", async (input) => expectWaitLabelCase(input));
 
   it("keeps a command-wait subagent row in the Agents section", async () => {
     const subagentJob = childWorkload("sub-old", "failed");

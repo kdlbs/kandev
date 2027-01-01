@@ -21,6 +21,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/common/constants"
 	"github.com/kandev/kandev/internal/common/gitfetchdiag"
+	"github.com/kandev/kandev/internal/common/securityutil"
 	"github.com/kandev/kandev/internal/githubauth"
 	"github.com/kandev/kandev/internal/scriptengine"
 	"github.com/kandev/kandev/internal/task/models"
@@ -54,9 +55,17 @@ func (r *KubernetesExecutor) bootstrapPod(
 	if err != nil {
 		return fmt.Errorf("kubernetes lifecycle: resolve prepare script: %w", err)
 	}
+	requiredScript, err := r.resolveRequiredPrepareScript(req)
+	if err != nil {
+		return fmt.Errorf("kubernetes lifecycle: resolve required steps: %w", err)
+	}
 	if err := kubernetesWriteBootstrapFiles(ctx, runtime.streams, pod, profile.MainContainer,
 		runtimeEnv, []byte(prepareScript)); err != nil {
 		return fmt.Errorf("kubernetes lifecycle: upload runtime config: %w", err)
+	}
+	if err := kubernetesWriteFile(ctx, runtime.streams, pod, profile.MainContainer,
+		kubernetesRequiredPreparePath, []byte(requiredScript), 0o700); err != nil {
+		return err
 	}
 
 	authEnv := kubernetesAuthEnvironment(req.Env, nonce, executorOwnsAgentAuth(req))
@@ -78,8 +87,35 @@ func (r *KubernetesExecutor) bootstrapPod(
 	if err := r.materializeKubernetesRemoteFiles(ctx, runtime, req, pod, profile.MainContainer); err != nil {
 		return err
 	}
-	if err := runKubernetesPrepareScript(ctx, runtime.streams, pod, profile.MainContainer, req); err != nil {
+	prepareStep := beginStep("Running prepare script")
+	prepareStep.Kind = PrepareStepKindPrepareScript
+	if req.OnProgress != nil {
+		req.OnProgress(prepareStep, 0, 1)
+	}
+	prepareResult, err := runKubernetesPrepareScript(ctx, runtime.streams, pod, profile.MainContainer, req,
+		"sh "+kubernetesPreparePath, "sh "+kubernetesRequiredPreparePath)
+	if err != nil {
+		prepareStep.Output = boundedAgentctlOutput(securityutil.SanitizeCredentialsUnbounded(prepareResult.output))
+		completeStepError(&prepareStep, err.Error())
+		if req.OnProgress != nil {
+			req.OnProgress(prepareStep, 0, 1)
+		}
 		return err
+	}
+	prepareStep.Output = boundedAgentctlOutput(securityutil.SanitizeCredentialsUnbounded(prepareResult.output))
+	prepareStep.ExitCode = prepareResult.exitCode
+	if prepareResult.failed {
+		completeStepSuccess(&prepareStep)
+		prepareStep.Warning = prepareFailureWarning(prepareResult)
+		prepareStep.WarningDetail = prepareStep.Output
+		if prepareResult.timedOut && prepareStep.WarningDetail == "" {
+			prepareStep.WarningDetail = prepareScriptTimedOutWarning
+		}
+	} else {
+		completeStepSuccess(&prepareStep)
+	}
+	if req.OnProgress != nil {
+		req.OnProgress(prepareStep, 0, 1)
 	}
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
 		controlValues := kubernetesPodAuthEnvironment(req, nonce)
@@ -203,42 +239,60 @@ func runKubernetesPrepareScript(
 	pod *corev1.Pod,
 	container string,
 	req *ExecutorCreateRequest,
-) error {
-	prepareCtx, cancel := context.WithTimeout(preparationContext(ctx), constants.SetupScriptTimeout)
-	defer cancel()
-	output := &kubernetesPrepareOutput{}
-	stderr := &kubernetesPrepareStderr{}
-	command := `set -eu
+	prepareScript string,
+	requiredScript string,
+) (scriptRunResult, error) {
+	var fetchReason gitfetchdiag.Reason
+	historyWarning := false
+	run := func(runCtx context.Context, command string) (string, error) {
+		output := &kubernetesPrepareOutput{}
+		stderr := &kubernetesPrepareStderr{}
+		wrapped := `set -eu
 set -a
 . /opt/kandev/runtime.env
 . /run/kandev/auth.env
 set +a
-sh /opt/kandev/prepare.sh
-: > /opt/kandev/prepared`
-	err := streams.Exec(prepareCtx, kubeexecutor.ExecRequest{
-		Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
-		Command: []string{"sh", "-c", command}, Stdout: output, Stderr: io.MultiWriter(output, stderr),
-	})
-	fetchReason, historyWarning := stderr.result()
-	if err == nil {
-		if historyWarning {
-			step := beginStep("Expand Git history")
-			step.Warning = incompleteHistoryWarning
-			completeStepSuccess(&step)
-			reportProgress(req.OnProgress, step, 0, 1)
+` + command
+		err := streams.Exec(runCtx, kubeexecutor.ExecRequest{
+			Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
+			Command: []string{"sh", "-c", wrapped}, Stdout: output, Stderr: io.MultiWriter(output, stderr),
+		})
+		reason, warned := stderr.result()
+		if reason != "" {
+			fetchReason = reason
 		}
-		return nil
+		historyWarning = historyWarning || warned
+		return output.diagnostic(), err
 	}
-	var exit interface{ ExitStatus() int }
+	result, err := runScriptWithRequiredSteps(
+		preparationContext(ctx), prepareScript, requiredScript, "sh", constants.SetupScriptTimeout, run,
+	)
+	if err != nil {
+		return result, kubernetesPrepareFailure(req, fetchReason, err)
+	}
+	if err := streams.Exec(preparationContext(ctx), kubeexecutor.ExecRequest{
+		Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
+		Command: []string{"sh", "-c", ": > /opt/kandev/prepared"}, Stdout: io.Discard, Stderr: io.Discard,
+	}); err != nil {
+		return result, err
+	}
+	if historyWarning {
+		step := beginStep("Expand Git history")
+		step.Warning = incompleteHistoryWarning
+		completeStepSuccess(&step)
+		reportProgress(req.OnProgress, step, 0, 1)
+	}
+	return result, nil
+}
+
+// kubernetesPrepareFailure names the contribution fetch failure when the
+// required steps could not materialize the contribution.
+func kubernetesPrepareFailure(req *ExecutorCreateRequest, fetchReason gitfetchdiag.Reason, err error) error {
 	_, contribution := req.RemoteContributions[""]
-	if contribution && fetchReason != "" && errors.As(err, &exit) && exit.ExitStatus() != 0 {
+	if contribution && fetchReason != "" && !errors.Is(err, errEnvironmentScriptNotStopped) {
 		return &BootstrapFailure{Detail: fetchReason.Message()}
 	}
-	diagnostic := output.diagnostic()
-	if diagnostic == "" {
-		return fmt.Errorf("kubernetes lifecycle: prepare script failed: %w", err)
-	}
-	return fmt.Errorf("kubernetes lifecycle: prepare script failed: %s: %w", diagnostic, err)
+	return fmt.Errorf("kubernetes lifecycle: prepare script recovery failed: %w", err)
 }
 
 func kubernetesRuntimeEnvironment(req *ExecutorCreateRequest) map[string]string {

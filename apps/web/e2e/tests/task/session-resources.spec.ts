@@ -153,6 +153,143 @@ test.describe("Session resources and Task Manager", () => {
     expect(response.ok).toBe(true);
   });
 
+  // @covers AC-PLATFORM-RESOURCES-002.3
+  test("draws a trend for each of twelve running sessions", async ({ testPage, prCapture }) => {
+    test.setTimeout(120_000);
+    const sessions = Array.from({ length: 12 }, (_, index) => {
+      const suffix = String(index + 1).padStart(2, "0");
+      return {
+        session_id: `watched-session-${suffix}`,
+        task_id: `watched-task-${suffix}`,
+        task_title: `Watched task ${suffix}`,
+        session_name: `Session ${suffix}`,
+        executor_label: "Local",
+        executor_type: "local",
+        execution_id: `watched-execution-${suffix}`,
+      };
+    });
+    const sessionsById = new Map(sessions.map((session) => [session.session_id, session]));
+
+    await testPage.routeWebSocket(/\/ws(?:\?.*)?$/, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => socket.send(message));
+      socket.onMessage((message) => {
+        if (typeof message !== "string") {
+          server.send(message);
+          return;
+        }
+        for (const part of message.split("\n")) {
+          if (!part.trim()) continue;
+          let request: {
+            id?: string;
+            action?: string;
+            payload?: { generation?: number; session_ids?: string[] };
+          };
+          try {
+            request = JSON.parse(part) as typeof request;
+          } catch {
+            server.send(part);
+            continue;
+          }
+          if (request.action === "system.resources.list") {
+            socket.send(
+              JSON.stringify({
+                id: request.id,
+                type: "response",
+                action: request.action,
+                payload: { sessions },
+              }),
+            );
+            continue;
+          }
+          if (request.action !== "system.resources.replace") {
+            server.send(part);
+            continue;
+          }
+
+          const generation = request.payload?.generation ?? 1;
+          const demanded = (request.payload?.session_ids ?? [])
+            .map((sessionId) => sessionsById.get(sessionId))
+            .filter((session): session is (typeof sessions)[number] => session !== undefined);
+          const time = Date.now();
+          socket.send(
+            JSON.stringify({
+              id: request.id,
+              type: "response",
+              action: request.action,
+              payload: {
+                success: true,
+                histories: demanded.map((session) => ({
+                  session_id: session.session_id,
+                  execution_id: session.execution_id,
+                  interval_seconds: 5,
+                  samples: Array.from({ length: 60 }, (_, index) => ({
+                    time: time - 295_000 + index * 5_000,
+                    cpu: 0.1 + (index % 10) * 0.07,
+                    memory: 120_000_000 + index * 100_000,
+                  })),
+                })),
+              },
+            }),
+          );
+          setTimeout(() => {
+            for (const session of demanded) {
+              const observedAt = new Date(Date.now()).toISOString();
+              socket.send(
+                JSON.stringify({
+                  type: "notification",
+                  action: "system.resources.updated",
+                  payload: {
+                    generation,
+                    session_id: session.session_id,
+                    task_id: session.task_id,
+                    execution_id: session.execution_id,
+                    observed_at: observedAt,
+                    interval_seconds: 5,
+                    available: true,
+                    cpu_capacity_cores: 1,
+                    memory_limit_bytes: 8 * 1024 ** 3,
+                    totals: {
+                      cpu_cores: 0.4,
+                      memory_bytes: 140_000_000,
+                      read_bytes_per_second: 512_000,
+                      write_bytes_per_second: 256_000,
+                    },
+                    workload: {
+                      cpu_cores: 0.3,
+                      memory_bytes: 100_000_000,
+                      read_bytes_per_second: 400_000,
+                      write_bytes_per_second: 200_000,
+                    },
+                  },
+                }),
+              );
+            }
+          }, 20);
+        }
+      });
+    });
+
+    await testPage.setViewportSize({ width: 1440, height: 1200 });
+    await testPage.goto("/");
+    await testPage.keyboard.press("Control+Shift+Escape");
+    const dialog = testPage.getByTestId("task-manager-dialog");
+    await expect(dialog).toBeVisible();
+    await showIdleTasks(dialog);
+
+    for (const session of sessions) {
+      await expect(dialog.getByTestId(`task-manager-row-${session.session_id}`)).toBeVisible();
+      const line = dialog
+        .getByTestId(`task-manager-sparkline-${session.session_id}`)
+        .locator('svg path[stroke="currentColor"]');
+      await expect(line).toHaveCount(1);
+    }
+    await prCapture.screenshot("twelve-running-session-trends", {
+      caption: "The Task Manager fills its Last 5 min charts with recent CPU history.",
+      locator: dialog,
+    });
+  });
+
   // @covers AC-PLATFORM-RESOURCES-003.6, AC-PLATFORM-RESOURCES-004.1
   test("opens Task Manager from machine readings in hover mode and restores focus without reopening details", async ({
     testPage,

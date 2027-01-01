@@ -649,20 +649,31 @@ func SSHCompatibleShell(shell string, platform SSHRemotePlatform) string {
 	return trimmed
 }
 
-// WrapLoginShell wraps cmd in `${shell} -lc '<cmd>'` so commands run under
+// WrapLoginShell wraps cmd in a login shell so commands run under
 // a login shell that has sourced the user's profile (~/.profile,
 // ~/.bash_profile, etc.). This is the canonical fix for "I have nvm
 // installed but kandev can't find npx" — sshd's default exec channel
 // runs a non-interactive non-login shell which doesn't pick up shell-init
 // PATH additions.
 //
-// Empty shell falls back to defaultLoginShell. The inner cmd is
-// single-quote-escaped so embedded quotes don't break the wrapper.
+// Empty shell falls back to defaultLoginShell. The inner command is quoted for
+// the configured shell grammar.
 func WrapLoginShell(shell, cmd string) string {
 	if shell == "" {
 		shell = defaultLoginShell
 	}
-	return shell + " -lc " + shellQuote(cmd)
+	quote := shellQuote(cmd)
+	if !isPowerShellShell(shell) {
+		quote = crossShellQuote(cmd)
+	}
+	return shell + " -lc " + quote
+}
+
+// crossShellQuote quotes value for POSIX shells, fish and one-line csh commands. Backslashes stay
+// outside the single quotes because fish treats them as escapes inside.
+func crossShellQuote(value string) string {
+	escaped := strings.NewReplacer("'", `'\''`, `\`, `'\\'`).Replace(value)
+	return "'" + escaped + "'"
 }
 
 // ProbeRemoteBinary runs `command -v <binary>` (or Get-Command under
@@ -707,6 +718,9 @@ func ensureRemoteTaskDir(ctx context.Context, client *ssh.Client, workdirRoot, t
 		return "", err
 	}
 	taskDir := root + "/tasks/" + taskDirName
+	if err := checkSSHTaskDirStopMarker(ctx, client, taskDir); err != nil {
+		return "", err
+	}
 	if _, _, err := runSSHCommand(ctx, client, "mkdir -p "+shellQuote(taskDir)); err != nil {
 		return "", fmt.Errorf("ssh: mkdir task dir %s: %w", taskDir, err)
 	}
@@ -720,6 +734,9 @@ func ensureRemoteTaskDir(ctx context.Context, client *ssh.Client, workdirRoot, t
 func ensureReuseRequiredRemoteTaskDirExists(ctx context.Context, client *ssh.Client, taskDir string) error {
 	if strings.TrimSpace(taskDir) == "" {
 		return fmt.Errorf("%w: missing remote task directory", models.ErrWorkspaceReuseUnsafe)
+	}
+	if err := checkSSHTaskDirStopMarker(ctx, client, taskDir); err != nil {
+		return err
 	}
 	if isWindowsRemotePath(taskDir) {
 		return ensureReuseRequiredWindowsRemoteTaskDirExists(ctx, client, taskDir)

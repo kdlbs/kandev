@@ -1,6 +1,7 @@
 import { test } from "../../fixtures/test-base";
 import {
   expectExecutorProfileCardsSeparated,
+  expectExecutorProfileGroupsSeparated,
   expectNoHorizontalOverflow,
 } from "./executor-profile-spacing-helpers";
 
@@ -10,7 +11,10 @@ test.describe("executor profile card spacing on mobile", () => {
     testPage,
   }) => {
     await testPage.goto(`/settings/executors/${seedData.worktreeExecutorProfileId}`);
-    await expectExecutorProfileCardsSeparated(testPage);
+    await expectExecutorProfileGroupsSeparated(testPage);
+    await expectNoHorizontalOverflow(testPage);
+    await testPage.getByRole("tab", { name: "Environment" }).tap();
+    await expectExecutorProfileGroupsSeparated(testPage);
     await expectNoHorizontalOverflow(testPage);
 
     await testPage.goto("/settings/executors/new/worktree");

@@ -434,11 +434,11 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
 @media (max-width: 639px) {
   [data-radix-popper-content-wrapper]:has(
     > :is(
-      [data-slot="context-menu-content"],
-      [data-slot="context-menu-sub-content"],
-      [data-slot="dropdown-menu-content"],
-      [data-slot="dropdown-menu-sub-content"]
-    )
+        [data-slot="context-menu-content"],
+        [data-slot="context-menu-sub-content"],
+        [data-slot="dropdown-menu-content"],
+        [data-slot="dropdown-menu-sub-content"]
+      ):not(:where([data-anchored-menu]))
   ) {
     position: fixed !important;
     inset: auto 8px max(8px, env(safe-area-inset-bottom, 0px)) 8px !important;
@@ -461,7 +461,9 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
 
   /* The root positioner owns one backdrop outside the scrolling menu.
      Submenus keep that layer, and Radix retains outside-interaction handling. */
-  [data-radix-popper-content-wrapper]:has(> .mobile-menu-root)::before {
+  [data-radix-popper-content-wrapper]:has(
+      > .mobile-menu-root:not(:where([data-anchored-menu]))
+    )::before {
     @apply bg-black/80 supports-backdrop-filter:backdrop-blur-xs;
     content: "";
     position: fixed;
@@ -481,7 +483,7 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
     [data-slot="context-menu-sub-content"],
     [data-slot="dropdown-menu-content"],
     [data-slot="dropdown-menu-sub-content"]
-  ) {
+  ):not(:where([data-anchored-menu])) {
     width: 100% !important;
     min-width: 0 !important;
     max-width: none !important;

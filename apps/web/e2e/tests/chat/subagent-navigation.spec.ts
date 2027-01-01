@@ -35,6 +35,7 @@ test.describe("Subagent navigation journey", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }, testInfo) => {
     test.setTimeout(240_000);
     const signalFile = path.join(
@@ -75,7 +76,7 @@ test.describe("Subagent navigation journey", () => {
         await expect(permission.getByTestId("permission-approve")).toBeVisible();
         const chip = testPage.getByTestId("background-work-chip");
         await expect(chip).toBeVisible({ timeout: 30_000 });
-        await expect(chip).toHaveAccessibleName("2 agents · 1 background · 1 failed");
+        await expect(chip).toHaveAccessibleName("2 agents · 1 background");
       });
 
       await test.step("open an agent from the chat row", async () => {
@@ -201,7 +202,7 @@ test.describe("Subagent navigation journey", () => {
         await expect(row).toHaveAttribute("data-state", "running", { timeout: 30_000 });
         await expect(row.getByTestId("subagent-row-step")).not.toHaveText("Waiting for you");
         await expect(testPage.getByTestId("background-work-chip")).toHaveAccessibleName(
-          "2 agents · 1 background · 1 failed",
+          "2 agents · 1 background",
         );
       });
 
@@ -232,7 +233,7 @@ test.describe("Subagent navigation journey", () => {
           timeout: 30_000,
         });
         await expect(testPage.getByTestId("background-work-chip")).toHaveAccessibleName(
-          "2 agents · 1 background · 1 failed",
+          "2 agents · 1 background",
         );
         await dwell(
           testPage,
@@ -254,8 +255,8 @@ test.describe("Subagent navigation journey", () => {
             return workloads.find((workload) => workload.kind === "shell")?.state;
           })
           .toMatch(/^(completed|ended)$/);
-        const chip = testPage.getByTestId("background-work-chip");
-        await expect(chip).toHaveAccessibleName("1 failed");
+        // A failed agent alone does not keep the chip.
+        await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
 
         await testPage.reload();
         await session.waitForLoad();
@@ -280,11 +281,10 @@ test.describe("Subagent navigation journey", () => {
         await expect(reloadedRunning.getByTestId("subagent-row-step")).toHaveText(
           "The documentation now covers session refresh.",
         );
-        const reloadedChip = testPage.getByTestId("background-work-chip");
-        await expect(reloadedChip).toHaveAccessibleName("1 failed");
-        await reloadedChip.click();
-        const summary = testPage.getByTestId("background-work-summary-list");
-        const list = summary.getByTestId("background-work-agents-list");
+        await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+        await session.addPanelButton().click();
+        await testPage.getByTestId("add-panel-agents").click();
+        const list = testPage.getByTestId("agents-panel").getByTestId("agents-panel-list");
         await expect(list.locator('[data-testid^="agent-list-item-"]')).toHaveCount(4);
         for (const title of [
           AGENT_TEAM_TITLES.completed,
@@ -301,7 +301,9 @@ test.describe("Subagent navigation journey", () => {
           "padding-left",
           "16px",
         );
-        await testPage.keyboard.press("Escape");
+        await prCapture.screenshot("failed-agent-desktop", {
+          caption: "Desktop: a failed agent stays in the chat and Agents list without a chip",
+        });
 
         const response = await apiClient.rawRequest(
           "GET",

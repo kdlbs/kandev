@@ -149,6 +149,54 @@ it("replays every queued functional add in order after a chat add", async () => 
   );
 });
 
+it("replays a failed add with a fresh id after another tab used and removed its id", async () => {
+  const initial = {
+    items: [{ id: "1", text: "bread", done: false }],
+    nextId: 2,
+  };
+  const afterOtherTabAddAndRemove = {
+    items: [{ id: "1", text: "bread", done: false }],
+    nextId: 3,
+  };
+  const write = vi
+    .fn()
+    .mockRejectedValueOnce(new CardDataWriteConflict(afterOtherTabAddAndRemove, 3))
+    .mockImplementationOnce(
+      async (_key: string, value: unknown, options: { baseRevision: number }) =>
+        saved(value, options.baseRevision + 1),
+    );
+  const save = createSavedWriteQueue(write, 60_000);
+  const addMilk = (previous: unknown) => {
+    const todo = previous as typeof initial;
+    return {
+      items: [...todo.items, { id: String(todo.nextId), text: MILK, done: false }],
+      nextId: todo.nextId + 1,
+    };
+  };
+
+  const added = save(
+    TODO_KEY,
+    { items: [...initial.items, { id: "2", text: MILK, done: false }], nextId: 3 },
+    { revision: 1, update: addMilk },
+  );
+  await save.flush(TODO_KEY);
+  const result = await added;
+
+  expect(result.value).toEqual({
+    items: [
+      { id: "1", text: "bread", done: false },
+      { id: "3", text: MILK, done: false },
+    ],
+    nextId: 4,
+  });
+  expect(write).toHaveBeenNthCalledWith(
+    2,
+    TODO_KEY,
+    result.value,
+    expect.objectContaining({ baseRevision: 3 }),
+  );
+});
+
 it("keeps the newest notes text when a stale write conflicts", async () => {
   const write = vi
     .fn()

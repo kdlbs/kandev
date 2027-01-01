@@ -30,11 +30,15 @@ is true:
    current work order. The user now explicitly asks to implement them.
 2. The request references existing reviewed specifications, a plan, and the
    current work order.
-3. The user explicitly says to skip specification, plan, and work-order
+3. The assigned workflow step prompt explicitly states that the user approved
+   this task's existing design package, and the package and current work order
+   exist.
+4. The user explicitly says to skip specification, plan, and work-order
    creation.
 
-Workflow envelopes, phase labels, TDD lists, and generic implementation prompts
-do not satisfy this gate.
+Workflow envelopes, phase labels, model names, plan status, TDD lists,
+verification commands, and generic implementation prompts do not satisfy this
+gate on their own.
 
 If no condition is true, create or update the design package. Record any partial
 implementation as continuation context. Stop at the design-package handoff.
@@ -178,7 +182,7 @@ If independent review is configured, wait for the reviewer's verdict
 before delivery. A completed plan alone cannot pass Review.
 
 When a required check is blocked, keep its order in progress, record observed
-proof and a Resume checkpoint, recompute `plan.py next <package> --json` for
+proof and a Resume checkpoint, recompute `plan.py next docs/plans/<initiative> --json` for
 the whole authorized scope, and continue every safe independent ready order
 without prompting. Do not select blocked work again. If diagnostics identify
 an unnecessary start dependency, ask the original planner through an

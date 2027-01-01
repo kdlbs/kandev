@@ -194,6 +194,12 @@ func TestPluginsWorkspaceAdminUsesValidatedVersionedDomainOperations(t *testing.
 	require.NoError(t, err)
 	secondStep, err := services.Workflow.GetStep(ctx, second.TargetID)
 	require.NoError(t, err)
+	firstStep.AutoAdvanceRequiresSignal = true
+	firstStep.Events.OnTurnComplete = []workflowmodels.OnTurnCompleteAction{{Type: workflowmodels.OnTurnCompleteMoveToNext}}
+	firstStep.EarlyStop = &workflowmodels.EarlyStopPolicy{MaxContinues: 3, Then: workflowmodels.EarlyStopThenInitialAgent}
+	require.NoError(t, services.Workflow.UpdateStep(ctx, firstStep))
+	firstStep, err = services.Workflow.GetStep(ctx, first.TargetID)
+	require.NoError(t, err)
 	stepName := "Implementation"
 	stepConfig := adminStepConfig(firstStep)
 	stepConfig.Name = stepName
@@ -205,6 +211,7 @@ func TestPluginsWorkspaceAdminUsesValidatedVersionedDomainOperations(t *testing.
 	require.NoError(t, err)
 	currentFirstStep, err := services.Workflow.GetStep(ctx, firstStep.ID)
 	require.NoError(t, err)
+	require.Equal(t, firstStep.EarlyStop, currentFirstStep.EarlyStop, "plugin step updates must preserve settings outside the plugin configuration")
 	staleStepUpdate := workflowStepFromAdminConfig(adminStepConfig(currentFirstStep), currentFirstStep)
 	_, err = services.Workflow.UpdateStepWithStartStepUpdatesIfUnchanged(ctx, staleStepUpdate,
 		workflowAModel.UpdatedAt, firstStep.UpdatedAt)

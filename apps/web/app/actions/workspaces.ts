@@ -488,6 +488,7 @@ type BackendTemplateStep = {
   profile_session_end_policy?: WorkflowStep["profile_session_end_policy"];
   disable_unclassified_fallback?: boolean;
   completion_conditions?: StepDefinition["completion_conditions"];
+  early_stop?: StepDefinition["early_stop"];
   complete_task_on_enter?: boolean;
   auto_advance_requires_signal?: boolean;
   cancel_triggers_turn_complete?: boolean;
@@ -550,6 +551,7 @@ type BackendWorkflowStep = {
   profile_session_end_policy?: WorkflowStep["profile_session_end_policy"];
   disable_unclassified_fallback?: boolean;
   completion_conditions?: WorkflowStep["completion_conditions"];
+  early_stop?: WorkflowStep["early_stop"];
   complete_task_on_enter?: boolean;
   auto_advance_requires_signal?: boolean;
   cancel_triggers_turn_complete?: boolean;
@@ -582,6 +584,7 @@ const transformWorkflowStep = (step: BackendWorkflowStep): WorkflowStep => ({
   ),
   disable_unclassified_fallback: step.disable_unclassified_fallback ?? false,
   completion_conditions: step.completion_conditions ?? null,
+  early_stop: step.early_stop ?? null,
   complete_task_on_enter: step.complete_task_on_enter,
   auto_advance_requires_signal: step.auto_advance_requires_signal,
   cancel_triggers_turn_complete: step.cancel_triggers_turn_complete,
@@ -640,6 +643,7 @@ export async function createWorkflowStepAction(payload: {
   profile_session_end_policy?: WorkflowStep["profile_session_end_policy"];
   disable_unclassified_fallback?: boolean;
   completion_conditions?: WorkflowStep["completion_conditions"];
+  early_stop?: WorkflowStep["early_stop"];
 }): Promise<WorkflowStep> {
   const body = {
     workflow_id: payload.workflow_id,
@@ -662,6 +666,7 @@ export async function createWorkflowStepAction(payload: {
     profile_session_end_policy: payload.profile_session_end_policy,
     disable_unclassified_fallback: payload.disable_unclassified_fallback ?? false,
     completion_conditions: payload.completion_conditions,
+    early_stop: payload.early_stop ?? null,
     auto_advance_requires_signal: payload.auto_advance_requires_signal ?? false,
   };
   const response = await fetchJson<BackendWorkflowStep>(`${apiBaseUrl}/api/v1/workflow/steps`, {
@@ -697,6 +702,7 @@ export async function updateWorkflowStepAction(
       | "disable_unclassified_fallback"
       | "complete_task_on_enter"
       | "completion_conditions"
+      | "early_stop"
     >
   >,
 ): Promise<WorkflowStep> {

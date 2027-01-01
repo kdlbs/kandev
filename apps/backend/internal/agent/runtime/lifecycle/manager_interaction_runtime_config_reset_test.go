@@ -680,7 +680,7 @@ func TestManager_CaptureSessionRuntimeConfigOverlaysPersistedStateAfterLiveState
 		},
 	})
 
-	config := mgr.captureSessionRuntimeConfigForReset(context.Background(), exec)
+	config := mgr.captureSessionRuntimeConfigForReset(context.Background(), exec, nil)
 
 	require.Equal(t, map[string]string{"effort": "low"}, config.ConfigOptions)
 }
@@ -699,7 +699,7 @@ func TestManager_CaptureSessionRuntimeConfigLayersLiveStateOverProfileDefaults(t
 	})
 	exec.SetModeState(&CachedModeState{CurrentModeID: "acceptEdits"})
 
-	config := mgr.captureSessionRuntimeConfigForReset(context.Background(), exec)
+	config := mgr.captureSessionRuntimeConfigForReset(context.Background(), exec, nil)
 
 	require.Equal(t, "mock-smart", config.Model)
 	require.Equal(t, "acceptEdits", config.Mode)
@@ -776,7 +776,7 @@ func TestManager_CaptureSessionRuntimeConfigFiltersPersistedCategorizedOptions(t
 		},
 	})
 
-	config := mgr.captureSessionRuntimeConfigForReset(context.Background(), exec)
+	config := mgr.captureSessionRuntimeConfigForReset(context.Background(), exec, nil)
 
 	require.Equal(t, map[string]string{"effort": "max"}, config.ConfigOptions)
 }

@@ -13,6 +13,7 @@ import {
   CONFIGURABLE_SHORTCUTS,
   UNBOUND_SHORTCUT,
   validActionShortcut,
+  validSendNowShortcut,
   isUnboundShortcut,
   resolveAllShortcuts,
   type ConfigurableShortcutId,
@@ -86,7 +87,7 @@ function useShortcutRecorder(shortcutId: string, onChange: ShortcutRecorderProps
         delete newShortcut.modifiers;
       }
 
-      if (requiresModifiedActionShortcut(shortcutId) && !validActionShortcut(newShortcut)) {
+      if (!isValidRecordedShortcut(shortcutId, newShortcut)) {
         setInvalid(true);
         setRecording(false);
         return;
@@ -115,6 +116,12 @@ function useShortcutRecorder(shortcutId: string, onChange: ShortcutRecorderProps
 
 function requiresModifiedActionShortcut(shortcutId: string): boolean {
   return shortcutId === "PALETTE_TASK_ACTIONS" || shortcutId === "QUICK_TERMINAL";
+}
+
+function isValidRecordedShortcut(shortcutId: string, shortcut: KeyboardShortcut): boolean {
+  if (shortcutId === "SEND_NOW") return validSendNowShortcut(shortcut);
+  if (!requiresModifiedActionShortcut(shortcutId)) return true;
+  return validActionShortcut(shortcut);
 }
 
 export function ShortcutRecorder({

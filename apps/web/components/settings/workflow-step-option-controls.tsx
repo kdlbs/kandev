@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Checkbox } from "@kandev/ui/checkbox";
 import { Input } from "@kandev/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
-import type { WorkflowStep } from "@/lib/types/http";
+import type { WorkflowEarlyStopPolicy, WorkflowStep } from "@/lib/types/http";
 import { HelpTip, hasOnExitAction } from "./workflow-pipeline-editor-helpers";
 import { settingsControlClassName } from "./settings-control";
 import { withPlanModeExit, type StepOption } from "./workflow-step-options";
@@ -24,12 +24,14 @@ function CountInput({
   value,
   label,
   disabled,
+  max,
   onChange,
 }: {
   id: string;
   value: number;
   label: string;
   disabled: boolean;
+  max?: number;
   onChange: (value: number) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -38,6 +40,7 @@ function CountInput({
       id={id}
       type="number"
       min={1}
+      max={max}
       inputMode="numeric"
       aria-label={label}
       className={settingsControlClassName("w-20 text-sm")}
@@ -46,11 +49,53 @@ function CountInput({
       onChange={(event) => {
         setDraft(event.target.value);
         const next = Number.parseInt(event.target.value, 10);
-        if (next >= 1) onChange(next);
+        if (next >= 1 && (max === undefined || next <= max)) onChange(next);
       }}
       onBlur={() => setDraft(null)}
       data-testid={`${id}-input`}
     />
+  );
+}
+
+function EarlyStopControl({ step, onUpdate, readOnly }: StepOptionControlProps) {
+  const { t } = useTranslation();
+  const policy = step.early_stop ?? { max_continues: 5, then: "user" as const };
+  const updatePolicy = (updates: Partial<WorkflowEarlyStopPolicy>) =>
+    onUpdate({ early_stop: { ...policy, ...updates } });
+  return (
+    <div className={`${CONTROL_ROW_CLASS} w-full flex-wrap md:w-auto`}>
+      <span>{t("workflows:stepOptionEarlyStopUpTo")}</span>
+      <CountInput
+        id={`${step.id}-early-stop-max-continues`}
+        value={policy.max_continues}
+        label={t("workflows:stepOptionEarlyStopMaxContinues")}
+        disabled={readOnly}
+        max={20}
+        onChange={(max_continues) => updatePolicy({ max_continues })}
+      />
+      <span>{t("workflows:stepOptionEarlyStopThenAsk")}</span>
+      <Select
+        value={policy.then}
+        onValueChange={(then: WorkflowEarlyStopPolicy["then"]) => updatePolicy({ then })}
+        disabled={readOnly}
+      >
+        <SelectTrigger
+          aria-label={t("workflows:stepOptionEarlyStopThen")}
+          className={settingsControlClassName("w-auto max-w-full")}
+          data-testid={`${step.id}-early-stop-recipient-select`}
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="user" className="cursor-pointer">
+            {t("workflows:stepOptionEarlyStopUser")}
+          </SelectItem>
+          <SelectItem value="initial_agent" className="cursor-pointer">
+            {t("workflows:stepOptionEarlyStopInitialAgent")}
+          </SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 
@@ -132,6 +177,8 @@ export function StepOptionControl(props: StepOptionControlProps) {
           onChange={(wip_limit) => onUpdate({ wip_limit })}
         />
       );
+    case "continue-after-early-stop":
+      return <EarlyStopControl {...props} />;
     case "pull-from":
       return (
         <div className={CONTROL_ROW_CLASS}>

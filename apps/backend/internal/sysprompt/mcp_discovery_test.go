@@ -64,18 +64,20 @@ func TestFormatKandevContext_HomeCardGuidanceFollowsCapability(t *testing.T) {
 		"Never build it as local HTML or an app, or point to an existing Kandev page",
 		"list_home_cards_kandev", "create_home_card_kandev", "check_home_card_kandev",
 		"apply_home_card_kandev", "undo_home_card_kandev", "remove_home_card_kandev", "set_home_card_page_kandev",
+		"set_home_card_refresh_kandev",
 		"If a tool is missing, search your tools by its name",
 		"draftOnly keeps a draft private",
 		"apply_home_card_kandev only if the user later asks",
 		"say \"done\" only when state is live",
 		"ask the user to press Allow",
-		"Say clearly if the request cannot be made as a card",
 		"read_home_card_data_kandev then change_home_card_data_kandev", "change_home_card_data_kandev undo:true",
 		"List cards use setSaved(prev => ...)",
+		"set_home_card_refresh_kandev",
+		"For 'every morning' or 'every N minutes', call set_home_card_refresh_kandev. Cards can't send email; say so.",
 	} {
 		assert.Contains(t, withHomeCard, want)
 	}
-	require.LessOrEqual(t, utf8.RuneCountInString(homeCardGuidanceSection), 1300)
+	require.LessOrEqual(t, utf8.RuneCountInString(homeCardGuidanceSection), 1400)
 	assert.NotContains(t, withHomeCard, "create_canvas_kandev")
 
 	both := FormatKandevContextWithOptions("task", "session", KandevContextOptions{

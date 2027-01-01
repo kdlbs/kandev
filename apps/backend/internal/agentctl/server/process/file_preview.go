@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,7 @@ import (
 var (
 	errFilePreviewLimit       = types.ErrFilePreviewLimit
 	errFilePreviewChanged     = errors.New("file preview changed")
+	errFilePreviewMissing     = errors.New("file preview missing")
 	errFilePreviewUnavailable = errors.New("file preview unavailable")
 )
 
@@ -43,7 +45,10 @@ func preparePreviewMode(root, path, mode string) (*filePreview, error) {
 		return nil, err
 	}
 	info, err := os.Stat(canonical)
-	if err != nil || !info.Mode().IsRegular() {
+	if err != nil {
+		return nil, errFilePreviewChanged
+	}
+	if !info.Mode().IsRegular() {
 		return nil, errFilePreviewUnavailable
 	}
 	if info.Size() > types.PreviewLimit(mode) {
@@ -93,11 +98,33 @@ func resolveFilePreviewPath(root, path string) (selected, canonical string, exte
 	}
 	canonical, err = filepath.EvalSymlinks(selected)
 	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) && missingFilePreviewPath(selected) {
+			return "", "", false, errFilePreviewMissing
+		}
 		return "", "", false, errFilePreviewUnavailable
 	}
 	rel, relErr := filepath.Rel(base, canonical)
 	external = relErr != nil || pathEscapesRoot(rel)
 	return selected, canonical, external, nil
+}
+
+func missingFilePreviewPath(path string) bool {
+	ancestorDepth := 0
+	for {
+		info, err := os.Lstat(path)
+		if err == nil {
+			return ancestorDepth > 0 && info.IsDir()
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+		ancestorDepth++
+		parent := filepath.Dir(path)
+		if parent == path {
+			return false
+		}
+		path = parent
+	}
 }
 
 func samePreviewRevision(a, b os.FileInfo) bool {

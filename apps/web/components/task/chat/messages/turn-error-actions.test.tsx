@@ -91,6 +91,20 @@ describe("TurnErrorActions", () => {
     expect(buttons[1]?.textContent).toBe("Dismiss");
   });
 
+  it("can omit Dismiss for an already retired failure", () => {
+    const props = {
+      taskId: TASK_ID,
+      sessionId: SESSION_ID,
+      stamp: STAMP,
+      showDismiss: false,
+    } as unknown as Parameters<typeof TurnErrorActions>[0];
+
+    render(<TurnErrorActions {...props} />, { wrapper: wrapper() });
+
+    expect(screen.getByTestId(CONTINUE_TEST_ID)).toBeTruthy();
+    expect(screen.queryByTestId(DISMISS_TEST_ID)).toBeNull();
+  });
+
   it("disables both competing controls and announces one Continuing status", async () => {
     let resolveSend: (value: unknown) => void = () => {};
     sendMessageRequestMock.mockImplementation(

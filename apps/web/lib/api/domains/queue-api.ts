@@ -417,6 +417,7 @@ export async function drainQueuedMessage(
 export type SendQueuedNowParams = QueueSessionIdentity & {
   scope: "entry" | "all";
   entry_id?: string;
+  expected_turn_id?: string;
 };
 
 /** Interrupt the active turn and replace it with an exact queue selection. */

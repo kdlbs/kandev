@@ -146,6 +146,7 @@ type CreateStepRequest struct {
 	CancelTriggersTurnComplete  *bool                        `json:"cancel_triggers_turn_complete,omitempty"`
 	CompleteTaskOnEnter         *bool                        `json:"complete_task_on_enter,omitempty"`
 	CompletionConditions        *models.CompletionConditions `json:"completion_conditions,omitempty"`
+	EarlyStop                   *models.EarlyStopPolicy      `json:"early_stop,omitempty"`
 	ProfileSessionStartPolicy   *string                      `json:"profile_session_start_policy,omitempty"`
 	ProfileSessionEndPolicy     *string                      `json:"profile_session_end_policy,omitempty"`
 	DisableUnclassifiedFallback *bool                        `json:"disable_unclassified_fallback,omitempty"`
@@ -236,6 +237,7 @@ func (c *Controller) CreateStep(ctx context.Context, req CreateStepRequest) (*Ge
 		step.CompleteTaskOnEnter = *req.CompleteTaskOnEnter
 	}
 	step.CompletionConditions = req.CompletionConditions
+	step.EarlyStop = models.CloneEarlyStopPolicy(req.EarlyStop)
 	if req.DisableUnclassifiedFallback != nil {
 		step.DisableUnclassifiedFallback = *req.DisableUnclassifiedFallback
 	}
@@ -299,6 +301,8 @@ type UpdateStepRequest struct {
 	CompleteTaskOnEnter         *bool                        `json:"complete_task_on_enter,omitempty"`
 	CompletionConditions        *models.CompletionConditions `json:"completion_conditions"`
 	CompletionConditionsSet     bool                         `json:"-"`
+	EarlyStop                   *models.EarlyStopPolicy      `json:"early_stop"`
+	EarlyStopSet                bool                         `json:"-"`
 	ProfileSessionStartPolicy   *string                      `json:"profile_session_start_policy,omitempty"`
 	ProfileSessionEndPolicy     *string                      `json:"profile_session_end_policy,omitempty"`
 	DisableUnclassifiedFallback *bool                        `json:"disable_unclassified_fallback,omitempty"`
@@ -325,7 +329,9 @@ func (r *UpdateStepRequest) UnmarshalJSON(data []byte) error {
 	for field := range fields {
 		if strings.EqualFold(field, "completion_conditions") {
 			r.CompletionConditionsSet = true
-			break
+		}
+		if strings.EqualFold(field, "early_stop") {
+			r.EarlyStopSet = true
 		}
 	}
 	return nil
@@ -462,6 +468,10 @@ func applyStepExecutionUpdate(step *models.WorkflowStep, req UpdateStepRequest) 
 			step.CompletionConditions = nil
 		}
 		step.CompletionConditionsSet = true
+	}
+	if req.EarlyStopSet {
+		step.EarlyStop = models.CloneEarlyStopPolicy(req.EarlyStop)
+		step.EarlyStopSet = true
 	}
 	if req.DisableUnclassifiedFallback != nil {
 		step.DisableUnclassifiedFallback = *req.DisableUnclassifiedFallback

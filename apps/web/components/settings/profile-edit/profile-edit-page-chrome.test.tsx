@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DeleteProfileDialog, ProfileFormActions } from "./profile-edit-page-chrome";
+import { DeleteProfileDialog, DeleteProfileGroup } from "./profile-edit-page-chrome";
 import { ProfileConnectionSettingsAction } from "./profile-connection-settings-action";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
@@ -48,9 +48,9 @@ describe("DeleteProfileDialog related-container notice", () => {
   });
 });
 
-describe("ProfileFormActions permissions", () => {
+describe("DeleteProfileGroup permissions", () => {
   it("keeps the Kubernetes delete control visible but disabled for members", () => {
-    render(<ProfileFormActions onDelete={vi.fn()} disabled />);
+    render(<DeleteProfileGroup onDelete={vi.fn()} disabled />);
 
     expect(screen.getByRole("button", { name: "Delete Profile" }).hasAttribute("disabled")).toBe(
       true,

@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 )
@@ -20,6 +21,7 @@ type cardRequest struct {
 	WorkspaceID string `json:"workspaceId"`
 	ID          string `json:"id"`
 	Operation   string `json:"operation"`
+	Action      string `json:"action"`
 	Handle      string `json:"handle"`
 	Reason      string `json:"reason"`
 	RequestID   string `json:"requestId"`
@@ -62,6 +64,7 @@ func registerChatCardRoutes(api *gin.RouterGroup, ctrl *Controller) {
 	group.POST("/remove", ctrl.cardRemove)
 	group.POST("/page", ctrl.cardPage)
 	group.POST("/data", ctrl.cardData)
+	group.POST("/refresh", ctrl.cardRefresh)
 }
 
 // cardViewer writes the refusal itself and returns false.
@@ -130,6 +133,10 @@ func cardFail(ctx *gin.Context, err error) {
 		})
 	case errors.As(err, &conflict):
 		dataFail(ctx, http.StatusConflict, "conflict")
+	case errors.Is(err, ErrCardRefreshChatGone):
+		ctx.AbortWithStatusJSON(http.StatusBadRequest, gin.H{
+			"code": "invalidRequest", "message": "The chat is no longer available. Set this schedule again from the chat.",
+		})
 	case errors.Is(err, ErrDraftNotFound):
 		dataFail(ctx, http.StatusNotFound, "notFound")
 	case errors.Is(err, ErrDraftValidation):
@@ -161,6 +168,11 @@ func (c *Controller) cardState(ctx *gin.Context) {
 	viewer, _, ok := c.cardViewer(ctx, ctx.Query("workspace_id"))
 	if !ok {
 		return
+	}
+	if timezone := ctx.Query("timezone"); timezone != "" {
+		if err := c.svc.cards.SetDefaultTimezone(viewer, timezone); err != nil {
+			c.log.Warn("save chat card viewer timezone failed", zap.Error(err))
+		}
 	}
 	state, err := c.svc.cards.State(viewer)
 	cardReply(ctx, state, err)
@@ -314,6 +326,15 @@ func (c *Controller) cardData(ctx *gin.Context) {
 		"value": value, "revision": view.SavedRevisions[request.Key],
 		"selection": view.Revision, "changed": view.Changed, "digest": cardVersionDigest(view.Card),
 	})
+}
+
+func (c *Controller) cardRefresh(ctx *gin.Context) {
+	request, viewer, _, ok := c.cardMutation(ctx)
+	if !ok {
+		return
+	}
+	state, err := c.svc.cards.ControlRefresh(viewer, request.ID, request.Action)
+	cardReply(ctx, state, err)
 }
 
 func cardVersionDigest(version *CardVersion) string {

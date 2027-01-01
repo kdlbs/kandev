@@ -607,11 +607,14 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 
 	// Step 3: Run prepare script (with output streaming)
 	step = beginStep("Running prepare script")
+	step.Kind = PrepareStepKindPrepareScript
 	report(spriteStepRunPrepareScript, step)
-	err := r.runPrepareScript(ctx, sprite, req, backend, token, func(output string) {
+	result, err := r.runPrepareScriptWithResult(ctx, sprite, req, backend, token, func(output string) {
 		step.Output = output
 		report(spriteStepRunPrepareScript, step)
 	})
+	step.Output = spritePrepareProgress(result.output, req)
+	step.ExitCode = result.exitCode
 	if projectSkillDir := spriteProjectSkillDir(req.Metadata); projectSkillDir != "" {
 		r.ensureSpriteGitExclude(ctx, token, sprite, backend, projectSkillDir)
 	}
@@ -619,6 +622,13 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 		completeStepError(&step, err.Error())
 		report(spriteStepRunPrepareScript, step)
 		return err
+	}
+	if result.failed {
+		step.Warning = prepareFailureWarning(result)
+		step.WarningDetail = step.Output
+		if result.timedOut && step.WarningDetail == "" {
+			step.WarningDetail = prepareScriptTimedOutWarning
+		}
 	}
 	completeStepSuccess(&step)
 	report(spriteStepRunPrepareScript, step)

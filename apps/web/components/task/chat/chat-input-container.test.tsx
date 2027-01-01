@@ -168,6 +168,44 @@ describe("ChatInputContainer launch-error ownership", () => {
     expect(screen.queryByTestId(testIds.stoppedBanner)).toBeNull();
   });
 
+  it("keeps the composer available and suppresses duplicate recovery for stopped setup failures", () => {
+    const sessionId = SESSION_ID;
+    renderBase(
+      <StateProvider
+        initialState={
+          {
+            prepareProgress: {
+              bySessionId: {
+                [sessionId]: {
+                  sessionId,
+                  status: "failed",
+                  steps: [
+                    {
+                      name: "Run setup script",
+                      kind: "prepare_script",
+                      status: "failed",
+                      output: "install failed",
+                    },
+                  ],
+                },
+              },
+            },
+          } as never
+        }
+      >
+        <ChatInputContainer
+          {...baseProps}
+          isFailed
+          sessionErrorMessage="required environment steps failed: exit status 1"
+        />
+      </StateProvider>,
+    );
+
+    expect(screen.getByTestId(testIds.chatInputBody)).toBeTruthy();
+    expect(screen.queryByTestId(testIds.recoveryCard)).toBeNull();
+    expect(screen.queryByTestId(testIds.stoppedBanner)).toBeNull();
+  });
+
   it("keeps recovery controls visible beside an editable failed-session draft", () => {
     const onComposerMounted = vi.fn();
     render(

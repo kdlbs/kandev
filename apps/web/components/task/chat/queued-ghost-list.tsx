@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- queue panel keeps its responsive controls and row composition together. */
 "use client";
 
-import { queueMutationErrorKey } from "@/lib/queue-mutation-error";
+import { queueMutationErrorKey, sendNowErrorKey } from "@/lib/queue-mutation-error";
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -32,10 +32,8 @@ import { cn } from "@/lib/utils";
 import { stripSystemTags, stripVoiceRequest } from "@/lib/utils/system-tags";
 import {
   MergeReferenceOverflowError,
-  QueueEditConflictError,
   QueueEntryNotFoundError,
   QueueReorderError,
-  QueueSendNowError,
 } from "@/lib/api/domains/queue-api";
 import { useQueue, type MessageAttachment } from "@/hooks/domains/session/use-queue";
 import { useQueueEditProtection } from "@/hooks/use-queue-edit-protection";
@@ -145,34 +143,14 @@ type QueuePanelHandlerArgs = {
 
 function useSendNowPanelHandlers(sendEntryNow: (entryId: string) => Promise<void>) {
   const { t } = useTranslation();
-  const sendNowErrorMessage = useCallback(
-    (err: unknown) => {
-      if (err instanceof QueueEntryNotFoundError) return t("chat:sendNowEntryAlreadySent");
-      if (err instanceof QueueEditConflictError) return t("chat:queueEditSaveFailed");
-      if (err instanceof QueueSendNowError) {
-        const messages: Record<string, string> = {
-          queue_empty: "chat:sendNowQueueEmpty",
-          queue_changed: "chat:sendNowQueueChanged",
-          send_now_conflict: "chat:sendNowConflict",
-          turn_changed: "chat:sendNowTurnChanged",
-          send_now_attachment_overflow: "chat:sendNowAttachmentOverflow",
-          send_now_reference_overflow: "chat:sendNowReferenceOverflow",
-        };
-        const key = messages[err.code];
-        if (key) return t(key);
-      }
-      return t(queueMutationErrorKey(err, "chat:failedToSendQueuedMessageNow"));
-    },
-    [t],
-  );
   const handleSendEntryNow = useCallback(
     (entryId: string) => {
       sendEntryNow(entryId).catch((err) => {
         console.error("Failed to send queued message now:", err);
-        toast.error(sendNowErrorMessage(err));
+        toast.error(t(sendNowErrorKey(err)));
       });
     },
-    [sendEntryNow, sendNowErrorMessage],
+    [sendEntryNow, t],
   );
   return { handleSendEntryNow };
 }

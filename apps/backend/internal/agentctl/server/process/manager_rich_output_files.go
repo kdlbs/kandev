@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
 )
 
 // RichOutputFileStatus reports whether a rich-output file exists without
@@ -51,4 +53,14 @@ func statRichOutputFile(path string) error {
 		return errors.New("path is not a regular file")
 	}
 	return nil
+}
+
+// TaskArtifactsAvailable reports whether a marked task has an artifacts folder.
+func (m *Manager) TaskArtifactsAvailable() bool {
+	if m == nil || m.cfg == nil {
+		return false
+	}
+	root := storageworkspaces.TaskArtifactsDir(m.cfg.WorkDir)
+	info, err := os.Lstat(root)
+	return err == nil && info.Mode()&os.ModeSymlink == 0 && info.IsDir()
 }

@@ -39,6 +39,7 @@ Workspace policy saves, automation templates, and retained-process adoption reta
 - **AC-AGENTS-MCP-APPLY-001.6:** Applying task MCP settings shall preserve open terminals, their running commands and output, preview URLs, workspace servers, editor connections, and workspace files. Their existence or activity shall not by itself defer application. These resources shall remain usable during application and after a provider restart failure. Work still owned by the provider shall defer application until it settles.
 - **AC-AGENTS-MCP-APPLY-001.7:** Each provider that supports task MCP packages shall apply changes automatically when it can safely resume the exact conversation and acknowledge the complete settings. This includes providers that load conversation history or read project settings. A generic option to continue the last chat cannot establish identity.
 - **AC-AGENTS-MCP-APPLY-001.8:** In a task with different providers, each eligible idle session shall update without another message. A busy or incompatible session shall retain its own pending reason without blocking other sessions.
+- **AC-AGENTS-MCP-APPLY-001.9:** Helper processes that a provider keeps alive between turns shall not by themselves defer application when they run no work for the session. Commands and services started through such a helper shall still defer it until they end. Application can discard state that exists only in a helper, such as variables of an interpreter session.
 
 ### REQ-AGENTS-MCP-APPLY-002: Selection and delivery integrity
 

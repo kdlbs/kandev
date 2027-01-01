@@ -62,6 +62,7 @@ type pluginCards interface {
 	State(viewer plugins.Author) (plugins.CardState, error)
 	ReadData(viewer plugins.Author, id string) (plugins.CardDataResult, error)
 	ChangeData(author plugins.Author, req plugins.CardDataChangeRequest) (plugins.CardDataResult, error)
+	SetRefresh(author plugins.Author, req plugins.CardRefreshRequest) (plugins.CardState, error)
 }
 
 // SetPluginAuthoring wires the private draft handlers. Both values are
@@ -93,6 +94,7 @@ func (h *Handlers) registerPluginAuthoringHandlers(d mcpActionRegistrar) {
 	d.RegisterFunc(ws.ActionMCPSetPluginPage, h.handleSetPagePlugin)
 	d.RegisterFunc(ws.ActionMCPReadPluginCardData, h.handleReadPluginCardData)
 	d.RegisterFunc(ws.ActionMCPChangePluginCardData, h.handleChangePluginCardData)
+	d.RegisterFunc(ws.ActionMCPSetPluginRefresh, h.handleSetPluginRefresh)
 }
 
 func (h *Handlers) handleReadPluginCardData(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -141,19 +143,29 @@ func parsePluginCardDataChange(fields map[string]json.RawMessage) (plugins.CardD
 	if hasChanges && hasUndo || !hasChanges && !undo {
 		return plugins.CardDataChangeRequest{}, errors.New("provide either changes or undo:true")
 	}
-	selection, err := pluginRevisionField(fields, "selection")
-	if err != nil {
-		return plugins.CardDataChangeRequest{}, err
+	_, hasSelection := fields["selection"]
+	_, hasChanged := fields["changed"]
+	_, hasDigest := fields["digest"]
+	scopeProvided := hasSelection || hasChanged || hasDigest
+	var selection, changed uint64
+	var digest string
+	if hasChanges || scopeProvided {
+		selection, err = pluginRevisionField(fields, "selection")
+		if err != nil {
+			return plugins.CardDataChangeRequest{}, err
+		}
+		changed, err = pluginRevisionField(fields, "changed")
+		if err != nil {
+			return plugins.CardDataChangeRequest{}, err
+		}
+		digest, err = pluginStringField(fields, "digest", true)
+		if err != nil {
+			return plugins.CardDataChangeRequest{}, err
+		}
 	}
-	changed, err := pluginRevisionField(fields, "changed")
-	if err != nil {
-		return plugins.CardDataChangeRequest{}, err
+	request := plugins.CardDataChangeRequest{
+		ID: id, Undo: undo, ScopeProvided: scopeProvided, Selection: selection, Changed: changed, Digest: digest,
 	}
-	digest, err := pluginStringField(fields, "digest", true)
-	if err != nil {
-		return plugins.CardDataChangeRequest{}, err
-	}
-	request := plugins.CardDataChangeRequest{ID: id, Undo: undo, Selection: selection, Changed: changed, Digest: digest}
 	if hasChanges {
 		changes, err := parsePluginCardDataChanges(fields["changes"])
 		if err != nil {

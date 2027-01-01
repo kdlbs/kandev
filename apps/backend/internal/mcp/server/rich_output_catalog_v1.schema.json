@@ -748,7 +748,8 @@
                       "path": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 1024
+                        "maxLength": 1024,
+                        "description": "Path from the session working directory. Use .kandev-artifacts/<name> for files in KANDEV_TASK_ARTIFACTS_DIR."
                       },
                       "repo": {
                         "type": "string",

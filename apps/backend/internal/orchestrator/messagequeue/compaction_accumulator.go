@@ -43,6 +43,7 @@ type autoMergeAccumulator struct {
 	contextSeen     map[string]struct{}
 	admissionIDs    []string
 	admissionSeen   map[string]struct{}
+	directUserInput bool
 	admissionReason string
 	queuedAt        time.Time
 }
@@ -110,6 +111,7 @@ func (a *autoMergeAccumulator) absorb(message *QueuedMessage) bool {
 	if reason := knownAdmissionReason(message.Metadata); reason != "" {
 		a.admissionReason = reason
 	}
+	a.directUserInput = a.directUserInput || directUserInput(message.Metadata)
 	if message.Content != "" {
 		a.bodies = append(a.bodies, message.Content)
 	}
@@ -140,6 +142,7 @@ func (a *autoMergeAccumulator) values() *autoMergedValues {
 	metadata = setAutoMetadataList(metadata, MetadataContextFiles, a.contexts)
 	metadata = setAutoMetadataList(metadata, MetadataQueueAdmissionIDs, a.admissionIDs)
 	metadata = retainAdmissionReason(metadata, a.admissionReason)
+	metadata = retainDirectUserInput(metadata, a.directUserInput)
 	return &autoMergedValues{
 		content:     strings.Join(a.bodies, "\n\n"),
 		attachments: append([]MessageAttachment(nil), a.attachments...),

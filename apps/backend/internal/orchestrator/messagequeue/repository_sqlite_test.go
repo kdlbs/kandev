@@ -446,7 +446,8 @@ func TestSQLiteRepository_AppendOrInsertTail(t *testing.T) {
 		t.Errorf("first content: got %q", out.Content)
 	}
 
-	out, appended, err = repo.AppendOrInsertTail(ctx, "s1", "t1", "extra", "", "user", false, nil, nil, 10)
+	out, appended, err = repo.AppendOrInsertTail(ctx, "s1", "t1", "extra", "", "user", false, nil,
+		map[string]interface{}{MetadataDirectUserInput: true}, 10)
 	if err != nil {
 		t.Fatalf("append (same sender): %v", err)
 	}
@@ -474,6 +475,9 @@ func TestSQLiteRepository_AppendOrInsertTail(t *testing.T) {
 	}
 	if len(entries) != 2 {
 		t.Fatalf("expected 2 entries (user-coalesced + agent), got %d", len(entries))
+	}
+	if !directUserInput(entries[0].Metadata) {
+		t.Fatalf("SQLite append lost direct user input marker: %v", entries[0].Metadata)
 	}
 }
 

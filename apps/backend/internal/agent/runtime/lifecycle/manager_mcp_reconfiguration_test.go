@@ -283,7 +283,7 @@ func TestApplyPendingSessionMCPRestoresRuntimeConfigAfterLoad(t *testing.T) {
 	if err := mgr.executionStore.Add(execution); err != nil {
 		t.Fatalf("add execution: %v", err)
 	}
-	runtimeConfig := mgr.captureSessionRuntimeConfigForReset(context.Background(), execution)
+	runtimeConfig := mgr.captureSessionRuntimeConfigForReset(context.Background(), execution, nil)
 	if got := runtimeConfig.ConfigOptions["effort"]; got != "max" {
 		t.Fatalf("captured runtime config options = %#v, want effort=max", runtimeConfig.ConfigOptions)
 	}
@@ -312,6 +312,39 @@ func TestApplyPendingSessionMCPRestoresRuntimeConfigAfterLoad(t *testing.T) {
 			return
 		}
 	}
+}
+
+// @covers AC-TASKS-WORKFLOW-SESSION-SETTINGS-001.4
+func TestApplyPendingSessionMCPUsesReattachedModelCatalog(t *testing.T) {
+	mock := newRestartMockAgentctlServer(t, false, false)
+	mock.supportsSessionResume = true
+	mock.resumeModelState = workflowModelState("acp-session-1", "default", 3)
+	client := createTestClient(t, mock.server.URL)
+	t.Cleanup(client.Close)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	t.Cleanup(cancel)
+	require.NoError(t, client.StreamUpdates(ctx, func(agentctl.AgentEvent) {}, nil, nil))
+	_, err := client.Initialize(ctx, "kandev", "1")
+	require.NoError(t, err)
+
+	mgr := newTestManager(t)
+	mgr.profileResolver = &restartProfileResolver{profile: &AgentProfileInfo{
+		ProfileID: "profile-1", AgentName: "auggie", Model: "opus",
+	}}
+	mgr.mcpResolver = &sessionMCPResolverFake{}
+	stateRepo := newSessionMCPStateFake()
+	stateRepo.state["session-1"] = mcpconfig.SessionMCPSelectionState{
+		DesiredRevision: 1, ApplyState: mcpconfig.SessionMCPApplyStatePendingIdle,
+	}
+	mgr.SetMCPSelectionStateRepository(stateRepo)
+	execution := newSessionMCPExecution(client)
+	execution.setSessionInitialized(true)
+	require.NoError(t, mgr.executionStore.Add(execution))
+
+	eventBus := trackSessionWarnings(mgr)
+	require.NoError(t, mgr.applyPendingSessionMCP(ctx, execution.SessionID))
+	require.Equal(t, []string{"opus"}, mock.getSetModelIDs())
+	requireNoModelSelectionWarning(t, eventBus)
 }
 
 func TestApplyPendingSessionMCPFailurePreservesAppliedRevision(t *testing.T) {

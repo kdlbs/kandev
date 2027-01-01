@@ -23,6 +23,10 @@ function capacityDetails(step: WorkflowStep, steps: WorkflowStep[], t: TFunction
 function movingDetails(step: WorkflowStep, steps: WorkflowStep[], t: TFunction): Detail[] {
   return [
     isFinalStep(step, steps) && step.complete_task_on_enter && t("workflows:stepCardCompletesTask"),
+    step.auto_advance_requires_signal &&
+      hasCompletionMove(step) &&
+      step.early_stop != null &&
+      t("workflows:stepCardContinuesAfterEarlyStop"),
     hasCompletionMove(step) &&
       step.cancel_triggers_turn_complete &&
       t("workflows:stepCardContinuesAfterCancel"),

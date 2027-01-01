@@ -265,6 +265,7 @@ type wsSendNowRequest struct {
 	SessionIncarnationID string `json:"session_incarnation_id"`
 	Scope                string `json:"scope"`
 	EntryID              string `json:"entry_id,omitempty"`
+	ExpectedTurnID       string `json:"expected_turn_id,omitempty"`
 }
 
 // wsSendNow handles ActionMessageQueueSendNow, interrupting the active turn with an exact queue selection.
@@ -294,9 +295,18 @@ func (h *QueueHandlers) wsSendNow(ctx context.Context, msg *ws.Message) (*ws.Mes
 	}
 	var sentCount int
 	var err error
-	if h.requiresQueueIdentity() {
+	switch {
+	case req.ExpectedTurnID != "":
+		dispatcher, ok := h.queueDispatcher.(QueueIdentitySendNowAtTurnDispatcher)
+		if !h.requiresQueueIdentity() || !ok {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Turn-fenced queue send-now is unavailable", nil)
+		}
+		sentCount, err = dispatcher.SendQueuedNowForSessionAtTurn(
+			ctx, identity, req.Scope, req.EntryID, req.ExpectedTurnID,
+		)
+	case h.requiresQueueIdentity():
 		sentCount, err = h.queueDispatcher.(QueueIdentitySendNowDispatcher).SendQueuedNowForSession(ctx, identity, req.Scope, req.EntryID)
-	} else {
+	default:
 		sentCount, err = h.queueDispatcher.SendQueuedNow(ctx, req.SessionID, req.Scope, req.EntryID)
 	}
 	if err != nil {
@@ -320,6 +330,8 @@ func validateSendNowRequest(req wsSendNowRequest) string {
 		return "entry_id is required for entry scope"
 	case req.Scope == orchestrator.QueueSendNowScopeAll && req.EntryID != "":
 		return "entry_id is not allowed for all scope"
+	case req.ExpectedTurnID != "" && req.Scope != orchestrator.QueueSendNowScopeEntry:
+		return "expected_turn_id is only allowed for entry scope"
 	default:
 		return ""
 	}

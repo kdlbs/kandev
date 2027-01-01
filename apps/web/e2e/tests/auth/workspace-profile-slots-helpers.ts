@@ -6,7 +6,12 @@ import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-asserti
 import { runAxeScan, summarizeAxeViolations } from "../../helpers/axe";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { waitForHttp, watchWs } from "../../helpers/causal-waits";
-import { clickOrTap, setupSharedSecretUsers, type SharedSetup } from "./shared-secrets-helpers";
+import {
+  clickOrTap,
+  openExecutorEnvironmentTab,
+  setupSharedSecretUsers,
+  type SharedSetup,
+} from "./shared-secrets-helpers";
 import type { WorkspaceProfileSlot } from "../../../lib/api/domains/workspace-profile-bindings-api";
 
 const KEY = "TEAM_SLOT_TOKEN";
@@ -205,6 +210,7 @@ export function registerWorkspaceProfileSlotTests(mobile: boolean) {
       watchWs(page);
       if (mobile) await page.setViewportSize({ width: 320, height: 740 });
       await page.goto(`/settings/executors/${profile.id}`);
+      await openExecutorEnvironmentTab(page, mobile);
       const row = page.getByTestId("env-var-row-0");
       await expect(row.getByRole("textbox", { name: "Key", exact: true })).toHaveValue(KEY);
       await clickOrTap(row.getByRole("combobox", { name: "Mode", exact: true }), mobile);
@@ -228,6 +234,7 @@ export function registerWorkspaceProfileSlotTests(mobile: boolean) {
         (item) => item.profile_id === profile.id && item.key === KEY,
       );
       expect(slot.state).toBe("unbound");
+      await clickOrTap(page.getByRole("tab", { name: "General", exact: true }), mobile);
       await page.locator("#profile-name").fill("Workspace slot executor updated");
       const secondSave = waitForHttp(
         page,

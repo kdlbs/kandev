@@ -6,7 +6,7 @@ requirements:
   - REQ-AGENTS-DYNAMIC-PROFILE-RECOVERY-002
   - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
 created: 2026-12-02
-updated: 2026-12-30
+updated: 2026-12-31
 owners:
   - kandev
 ---
@@ -101,6 +101,32 @@ replays a prompt or a tool call.
   Before rolling back to a backend without this continuation-prompt selection,
   drain or cancel deferred `auto_provider_failover` ceiling launches so an older
   replay worker does not send the captured user prompt as the instruction.
+- Completing a task does not end the conversation of an agent at work. The
+  automatic `auto_provider_failover` successor therefore starts its created
+  session with an internal continuation permission that task scheduling accepts
+  on a `COMPLETED` task without writing its state. An explicit manual Retry or
+  Try next route action also gets this permission from its manual origin. It
+  carries through prompt dispatch and the missing-execution fresh-start
+  fallback; ordinary prompts and automatic route actions do not receive it. Do
+  not derive manual permission from session route reason, which a failed replay
+  can rewrite. No automatic route reason, including `auto_failed_route_retry`
+  and `retry_due`, sets the permission. A due policy wait/retry returns a
+  completed task to manual recovery instead of resuming it. A ceiling-deferred
+  dynamic relaunch stores its route reason in the payload and uses that captured
+  reason when it replays, even if a failed sweep later changes the session
+  projection. Its persisted launch origin independently preserves explicit
+  manual permission on a replay, including older payloads without a route
+  reason.
+  A non-provider automatic relaunch on a completed task is refused and its
+  deferred record is terminally dropped, so a later sweep cannot launch it.
+  Automatic failed-route retry and due policy retry leave the session in
+  `WAITING_FOR_INPUT` with manual recovery.
+  Every other start on a completed task is still refused, as is any start on a
+  `CANCELLED` task.
+  The existing runtime-state guards keep the task completed while the successor
+  runs and when its turn ends. The successor's session ownership and workflow
+  evaluation match those of the agent it replaces. See
+  [task completion](../../tasks/system-design/task-completion.md#follow-up-ownership).
 - The failed turn settles before the handoff, so its `last_agent_error` is
   already stored. The successor starts without a resume-attempt error stamp, so
   its boot does not retire that error. The shared dynamic relaunch therefore

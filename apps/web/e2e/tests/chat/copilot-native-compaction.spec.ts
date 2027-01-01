@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { SessionPage } from "../../pages/session-page";
 import {
   ensureContextTooltipOpen,
   expectNativeCompactionCount,
@@ -55,6 +56,7 @@ test.describe("Copilot native compaction", () => {
 
       await backend.restart();
       await testPage.reload();
+      await new SessionPage(testPage).waitForLoad();
       const afterRestart = await openContextTooltip(testPage);
       await expectNativeCompactionCount(afterRestart.tooltip, 2);
       await expect(testPage.getByRole("button", { name: "Context window: 3% used" })).toBeVisible();

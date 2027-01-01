@@ -28,12 +28,16 @@ One commit each, with its test written first and seen failing.
 
 1. Type `CardRefresh` from the design in `lib/plugins/chat-card-types.ts`, on both the entry and the
    snapshot. Copy `entry.refresh` wherever `lib/plugins/chat-card-view.ts` builds a live snapshot.
+   Include `timezone=<IANA name>` from the browser on the existing card state read; the server
+   stores the latest valid value as its daily schedule default.
 2. `postCardRefresh` in `lib/plugins/chat-card-api.ts`, and `refreshChatCard(id, action)` in
    `lib/plugins/chat-card-refresh.ts` (new), applying the returned state the way Undo does
    (`chat-card-undo.ts`). Export it through `chat-card.ts`.
 3. `components/plugins/chat-card-refresh-footer.tsx` (new, +`.test.tsx`): the layout and text in the
-   design. Add `"refresh"` and `"id"` to `ChatCardPanelBodyProps`' `Pick` and render the footer under
-   the component in the `live` case of `PanelBody` (`chat-card-panel.tsx`). No other edit there.
+   design. Format both daily and next times from the same `nextAt` in the browser's timezone. There
+   is no daily-limit state or text. Add `"refresh"` and `"id"` to `ChatCardPanelBodyProps`' `Pick` and
+   render the footer under the component in the `live` case of `PanelBody` (`chat-card-panel.tsx`).
+   No other edit there.
 4. Strings in `src/locales/*/plugins.json` for every locale; regenerate pseudo.
 5. After merging task 01: `e2e/tests/plugins/card-refresh.spec.ts` (new; reuse the setup of
    `card-kit.spec.ts`) and screenshots at 1440 and 390, light and dark: scheduled, paused, failed.
@@ -44,8 +48,8 @@ Go files. `chat-card-page.tsx`, `chat-card-expand.tsx`, Home layout, sidebar.
 
 ## Acceptance
 
-- Footer states: never updated, updated, updating, paused, failed, paused by failures, chat gone,
-  daily limit. A card without `refresh` renders exactly as before.
+- Footer states: never updated, updated, updating, paused, failed, paused by failures and chat gone.
+  A card without `refresh` renders exactly as before.
 - Buttons are 44px on phone and disabled while the request runs or the card is offline.
 
 ## Scenarios

@@ -1199,6 +1199,28 @@ func sessionModelStateFromClient(client *agentctlclient.Client) (*CachedModelSta
 	return cached, true
 }
 
+// newestSessionModelState prefers the client's state over the event-driven cache
+// only when it is a later generation of the same native conversation. The caller
+// must already hold the client lease.
+func newestSessionModelState(execution *AgentExecution, client *agentctlclient.Client) *CachedModelState {
+	if execution == nil {
+		return nil
+	}
+	cached := execution.GetModelState()
+	if client == nil {
+		return cached
+	}
+	clientState := client.GetLastSessionModelState()
+	if clientState == nil || clientState.SessionID != execution.ACPSessionID() ||
+		clientState.SessionSettingsGeneration == 0 {
+		return cached
+	}
+	if cached != nil && clientState.SessionSettingsGeneration <= cached.SessionSettingsGeneration {
+		return cached
+	}
+	return cachedModelStateFromStream(clientState)
+}
+
 func waitForFreshSessionModelStateFromClient(
 	ctx context.Context,
 	log *logger.Logger,
@@ -1278,9 +1300,10 @@ func freshSessionModelCatalogReady(state *CachedModelState) bool {
 func (m *Manager) captureSessionRuntimeConfigForReset(
 	ctx context.Context,
 	execution *AgentExecution,
+	client *agentctlclient.Client,
 ) models.SessionRuntimeConfig {
 	profileModel, profileMode, profileOptions := m.resolveProfileSessionConfig(ctx, execution.AgentProfileID)
-	modelState := execution.GetModelState()
+	modelState := newestSessionModelState(execution, client)
 	liveModel := profileModel
 	if modelState != nil && strings.TrimSpace(modelState.CurrentModelID) != "" {
 		liveModel = modelState.CurrentModelID
@@ -1520,7 +1543,7 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 	// Capture the complete effective session configuration before the reset. The
 	// fresh ACP session starts at provider defaults, so asynchronous events from
 	// it must not replace the task's pre-reset restoration intent.
-	runtimeConfig := m.captureSessionRuntimeConfigForReset(ctx, execution)
+	runtimeConfig := m.captureSessionRuntimeConfigForReset(ctx, execution, client)
 
 	// Resolve agent config and MCP servers for session reset
 	agentConfig, err := m.getAgentConfigForExecution(execution)
@@ -2411,7 +2434,9 @@ func (m *Manager) prepareAgentRestart(
 	}
 	var runtimeConfig models.SessionRuntimeConfig
 	if runtimeConfigOverride == nil {
-		runtimeConfig = m.captureSessionRuntimeConfigForReset(ctx, execution)
+		client, releaseClient := execution.AcquireAgentCtlClient()
+		runtimeConfig = m.captureSessionRuntimeConfigForReset(ctx, execution, client)
+		releaseClient()
 	} else {
 		runtimeConfig = cloneSessionRuntimeConfig(*runtimeConfigOverride)
 	}

@@ -541,6 +541,7 @@ const (
 	ActionMCPDeleteWalkthrough                     = "mcp.delete_walkthrough"
 	ActionMCPPublishReviewFindings                 = "mcp.publish_review_findings"
 	ActionMCPProposeEnvironmentSetup               = "mcp.propose_environment_setup"
+	ActionMCPGetEnvironmentSetup                   = "mcp.get_environment_setup"
 	ActionMCPClarificationTimeout                  = "mcp.clarification_timeout"
 	ActionMCPCancelNativeClarification             = "mcp.cancel_native_clarification"
 	ActionMCPSetTaskTitle                          = "mcp.set_task_title"
@@ -583,6 +584,7 @@ const (
 	ActionMCPSetPluginPage            = "mcp.set_home_card_page"
 	ActionMCPReadPluginCardData       = "mcp.read_home_card_data"
 	ActionMCPChangePluginCardData     = "mcp.change_home_card_data"
+	ActionMCPSetPluginRefresh         = "mcp.set_home_card_refresh"
 
 	// Config-mode MCP actions (agent-native configuration)
 	ActionMCPCreateAutomation = "mcp.create_automation"

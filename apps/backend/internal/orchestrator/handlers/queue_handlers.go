@@ -163,6 +163,14 @@ type QueueIdentityMutationService interface {
 	CancelAllForSession(context.Context, messagequeue.QueueSessionIdentity) (*messagequeue.QueueRemovalResult, error)
 }
 
+type QueueAppendMetadataService interface {
+	AppendContentWithMetadata(context.Context, string, string, string, string, string, bool, []messagequeue.MessageAttachment, map[string]interface{}) (*messagequeue.QueuedMessage, bool, error)
+}
+
+type QueueIdentityAppendMetadataService interface {
+	AppendContentWithMetadataForSession(context.Context, messagequeue.QueueSessionIdentity, string, string, string, bool, []messagequeue.MessageAttachment, map[string]interface{}) (*messagequeue.QueuedMessage, bool, error)
+}
+
 type QueueIdentityEntryService interface {
 	GetEntryForSession(context.Context, messagequeue.QueueSessionIdentity, string) (*messagequeue.QueuedMessage, error)
 }
@@ -273,6 +281,9 @@ type QueueSendNowDispatcher interface {
 }
 type QueueIdentitySendNowDispatcher interface {
 	SendQueuedNowForSession(context.Context, messagequeue.QueueSessionIdentity, string, string) (int, error)
+}
+type QueueIdentitySendNowAtTurnDispatcher interface {
+	SendQueuedNowForSessionAtTurn(context.Context, messagequeue.QueueSessionIdentity, string, string, string) (int, error)
 }
 
 // QueueAccessAuthorizer scopes queue reads and mutations to visible sessions.
@@ -671,6 +682,7 @@ func (h *QueueHandlers) wsQueueMessage(ctx context.Context, msg *ws.Message) (*w
 		queuedBy = messagequeue.QueuedByUser
 	}
 	metadata := orchestrator.NewUserMessageMeta().
+		WithDirectUserInput(true).
 		WithBuiltinIntent(req.BuiltinIntent).
 		WithContextFiles(req.ContextFiles).
 		WithEntityReferences(req.EntityReferences).
@@ -804,6 +816,7 @@ func (h *QueueHandlers) admitIdentifiedOrdinaryQueuedMessage(
 	}
 	req.EntityReferences = references
 	metadata = orchestrator.NewUserMessageMeta().
+		WithDirectUserInput(true).
 		WithContextFiles(req.ContextFiles).
 		WithEntityReferences(req.EntityReferences).
 		ToMap()
@@ -1518,13 +1531,13 @@ func (h *QueueHandlers) wsUpdateMessage(ctx context.Context, msg *ws.Message) (*
 	if queuedBy == "" {
 		queuedBy = messagequeue.QueuedByUser
 	}
-	var metadataUpdates map[string]interface{}
+	metadataUpdates := map[string]interface{}{messagequeue.MetadataDirectUserInput: true}
 	if referencesProvided {
 		var referenceMetadata interface{}
 		if len(req.EntityReferences) > 0 {
 			referenceMetadata = req.EntityReferences
 		}
-		metadataUpdates = map[string]interface{}{messagequeue.MetadataEntityReferences: referenceMetadata}
+		metadataUpdates[messagequeue.MetadataEntityReferences] = referenceMetadata
 	}
 	identity := messagequeue.QueueSessionIdentity{
 		TaskID: req.TaskID, SessionID: req.SessionID, SessionIncarnationID: req.SessionIncarnationID,
@@ -2614,12 +2627,25 @@ func (h *QueueHandlers) wsAppendToQueue(ctx context.Context, msg *ws.Message) (*
 	var appended bool
 	var err error
 	appendCtx := messagequeue.WithResumeStopID(ctx, h.readAutoRunStopID(ctx, req.SessionID))
+	metadata := orchestrator.NewUserMessageMeta().WithDirectUserInput(true).WithPlanMode(req.PlanMode).ToMap()
 	err = h.admitUserQueueEntry(ctx, req.SessionID, func() (bool, error) {
 		var appendErr error
 		if h.requiresQueueIdentity() {
-			queued, appended, appendErr = h.queueService.(QueueIdentityMutationService).AppendContentForSession(appendCtx, identity, req.Content, req.Model, queuedBy, req.PlanMode, nil)
+			appendService, ok := h.queueService.(QueueIdentityAppendMetadataService)
+			if !ok {
+				return false, errors.New("identity-bound queue append is unavailable")
+			}
+			queued, appended, appendErr = appendService.AppendContentWithMetadataForSession(
+				appendCtx, identity, req.Content, req.Model, queuedBy, req.PlanMode, nil, metadata,
+			)
 		} else {
-			queued, appended, appendErr = h.queueService.AppendContent(appendCtx, req.SessionID, req.TaskID, req.Content, req.Model, queuedBy, req.PlanMode, nil)
+			appendService, ok := h.queueService.(QueueAppendMetadataService)
+			if !ok {
+				return false, errors.New("queue append metadata is unavailable")
+			}
+			queued, appended, appendErr = appendService.AppendContentWithMetadata(
+				appendCtx, req.SessionID, req.TaskID, req.Content, req.Model, queuedBy, req.PlanMode, nil, metadata,
+			)
 		}
 		return queued != nil, appendErr
 	})

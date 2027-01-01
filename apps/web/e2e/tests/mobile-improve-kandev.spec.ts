@@ -209,11 +209,10 @@ test.describe("Improve Kandev on mobile", () => {
     });
     await retry.tap();
     await Promise.all([retryAdmission, readyStatusRead]);
-    await expect(
-      createDialog.getByText(
-        "Managed GitHub access could not prepare a verified fork for this task. Check the workspace GitHub connection or open an issue instead.",
-      ),
-    ).toBeVisible({ timeout: 10_000 });
+    await expect(createDialog.getByTestId("task-create-disabled-reason")).toContainText(
+      "Managed GitHub access could not prepare a verified fork for this task. Check the workspace GitHub connection or open an issue instead.",
+      { timeout: 10_000 },
+    );
     await expect(createDialog.getByTestId("task-title-input")).toHaveValue(title);
     await expect(createDialog.getByTestId("task-description-input")).toContainText(description);
     await expect(createDialog.getByTestId("submit-start-agent")).toBeDisabled();

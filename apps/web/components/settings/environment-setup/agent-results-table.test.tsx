@@ -78,7 +78,7 @@ describe("AgentResultsTable", () => {
 
     fireEvent.click(screen.getAllByTestId("environment-setup-test-agent-agent-bad")[0]);
     expect(onTestAgain).toHaveBeenCalledWith("agent-bad");
-    expect(screen.getByText(/small amount of the agent/)).toBeTruthy();
+    expect(screen.getByText(/uses a little quota/)).toBeTruthy();
   });
 
   it("offers Test agents for the selected list", () => {

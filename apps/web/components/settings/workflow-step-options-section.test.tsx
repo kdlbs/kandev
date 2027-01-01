@@ -58,6 +58,7 @@ function step(overrides: Partial<WorkflowStep> = {}): WorkflowStep {
 }
 
 const DONE = step({ id: "done", name: "Done", position: 9 });
+const EARLY_STOP_OPTION = "continue-after-early-stop";
 
 /** Renders the panel with live state and returns the latest step. */
 function renderPanel(initial: Partial<WorkflowStep> = {}, others = [DONE], readOnly = false) {
@@ -114,6 +115,8 @@ describe("step settings", () => {
       show_in_command_panel: false,
       auto_archive_after_hours: 24,
       stage_type: "hold",
+      auto_advance_requires_signal: true,
+      early_stop: { max_continues: 3, then: "initial_agent" },
       cancel_triggers_turn_complete: true,
       events: {
         on_enter: [{ type: "enable_plan_mode" }, { type: "reset_agent_context" }],
@@ -124,6 +127,7 @@ describe("step settings", () => {
     expect(optionTitles()).toEqual([
       "Plan mode",
       "Start with a clean context",
+      "Continue after an early stop",
       "Move on after I cancel a turn",
       "Block manual moves",
       "Task limit",
@@ -153,12 +157,14 @@ describe("step settings", () => {
       {
         agent_profile_id: "a",
         wip_limit: 1,
+        auto_advance_requires_signal: true,
         events: { on_turn_complete: [{ type: "move_to_next" }] },
       },
       [],
     );
     expect(offeredOptions()).toEqual([
       "plan-mode",
+      EARLY_STOP_OPTION,
       "continue-after-cancel",
       "block-manual-moves",
       "complete-task",
@@ -166,12 +172,42 @@ describe("step settings", () => {
       "auto-archive",
       "hold",
     ]);
+    cleanup();
+
+    renderPanel({
+      auto_advance_requires_signal: false,
+      events: { on_turn_complete: [{ type: "move_to_next" }] },
+    });
+    expect(offeredOptions()).not.toContain(EARLY_STOP_OPTION);
+    cleanup();
+
+    renderPanel({
+      auto_advance_requires_signal: true,
+      complete_task_on_enter: true,
+      events: { on_turn_complete: [{ type: "move_to_next" }] },
+    });
+    expect(offeredOptions()).not.toContain(EARLY_STOP_OPTION);
+    cleanup();
+
+    renderPanel({
+      auto_advance_requires_signal: true,
+      events: {
+        on_turn_complete: [{ type: "move_to_next", config: { requires_approval: true } }],
+      },
+    });
+    expect(offeredOptions()).not.toContain(EARLY_STOP_OPTION);
   });
 });
 
 describe("changing step settings", () => {
   it("adds an option with a usable value and restores the default when removed", () => {
-    const latest = renderPanel({ stage_type: "review" });
+    const latest = renderPanel({
+      stage_type: "review",
+      auto_advance_requires_signal: true,
+      events: { on_turn_complete: [{ type: "move_to_next" }] },
+    });
+    addOption(EARLY_STOP_OPTION);
+    expect(latest.step.early_stop).toEqual({ max_continues: 5, then: "user" });
     addOption("task-limit");
     expect(latest.step.wip_limit).toBe(1);
     addOption("pull-from");
@@ -181,9 +217,40 @@ describe("changing step settings", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Remove Task limit" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove Pull tasks from" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove Continue after an early stop" }));
     expect(latest.step.wip_limit).toBe(0);
     expect(latest.step.pull_from_step_id).toBe("");
+    expect(latest.step.early_stop).toBeNull();
     expect(optionTitles()).toEqual(["Hold step"]);
+  });
+
+  it("edits the early stop limit and recipient", () => {
+    const latest = renderPanel({
+      auto_advance_requires_signal: true,
+      events: { on_turn_complete: [{ type: "move_to_next" }] },
+      early_stop: { max_continues: 5, then: "user" },
+    });
+    const input = screen.getByTestId("review-early-stop-max-continues-input") as HTMLInputElement;
+    expect(input.value).toBe("5");
+    fireEvent.change(input, { target: { value: "12" } });
+    expect(latest.step.early_stop).toEqual({ max_continues: 12, then: "user" });
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Ask after the limit" }));
+    fireEvent.click(screen.getByRole("option", { name: "Task's initial agent" }));
+    expect(latest.step.early_stop).toEqual({ max_continues: 12, then: "initial_agent" });
+  });
+
+  it("keeps early stop continuations within the supported range", () => {
+    const latest = renderPanel({
+      auto_advance_requires_signal: true,
+      events: { on_turn_complete: [{ type: "move_to_next" }] },
+      early_stop: { max_continues: 5, then: "user" },
+    });
+    const input = screen.getByTestId("review-early-stop-max-continues-input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "21" } });
+    expect(latest.step.early_stop).toEqual({ max_continues: 5, then: "user" });
+    fireEvent.blur(input);
+    expect(input.value).toBe("5");
   });
 
   it("keeps the limit while its field is being retyped", () => {
@@ -208,11 +275,22 @@ describe("changing step settings", () => {
   });
 
   it("does not change a read-only step", () => {
-    renderPanel({ wip_limit: 2 }, [DONE], true);
+    renderPanel(
+      {
+        wip_limit: 2,
+        auto_advance_requires_signal: true,
+        events: { on_turn_complete: [{ type: "move_to_next" }] },
+        early_stop: { max_continues: 2, then: "user" },
+      },
+      [DONE],
+      true,
+    );
     const disabled = (testId: string) => screen.getByTestId(testId).hasAttribute("disabled");
     expect(disabled("workflow-step-add-option")).toBe(true);
     expect(disabled("review-option-task-limit-remove")).toBe(true);
     expect(disabled("review-wip-limit-input")).toBe(true);
+    expect(disabled("review-early-stop-max-continues-input")).toBe(true);
+    expect(disabled("review-early-stop-recipient-select")).toBe(true);
   });
 });
 

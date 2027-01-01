@@ -12,6 +12,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/executor"
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/securityutil"
 	"github.com/kandev/kandev/internal/scriptengine"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -77,6 +78,7 @@ func launchDockerContainer(
 		}
 		return nil, fmt.Errorf("failed to launch container: %w", err)
 	}
+	reportDockerPrepareWarning(req.OnProgress, result.PrepareScriptExitCode, result.PrepareScriptOutput, result.PrepareScriptTimedOut)
 	recordDockerJournalMetadata(req, containerCfg)
 
 	containerIP, _ := target.dockerClient.GetContainerIPOn(baseCtx, result.ContainerID, containerCfg.Network.Name)
@@ -117,6 +119,39 @@ func launchDockerContainer(
 	}, nil
 }
 
+func reportDockerPrepareWarning(callback PrepareProgressCallback, exitCode *int, output string, timedOut bool) {
+	if callback == nil || exitCode == nil || *exitCode == 0 {
+		return
+	}
+	step := beginStep("Running prepare script")
+	step.Kind = PrepareStepKindPrepareScript
+	step.ExitCode = exitCode
+	completeStepSuccess(&step)
+	step.Output = boundedAgentctlOutput(securityutil.SanitizeCredentialsUnbounded(output))
+	step.Warning = prepareFailureWarning(scriptRunResult{timedOut: timedOut})
+	step.WarningDetail = step.Output
+	if step.WarningDetail == "" {
+		if timedOut {
+			step.WarningDetail = prepareScriptTimedOutWarning
+		} else {
+			step.WarningDetail = fmt.Sprintf("Prepare script exited with status %d", *exitCode)
+		}
+	}
+	callback(step, 0, 0)
+}
+
+func reportDockerPrepareResultUnavailable(callback PrepareProgressCallback) {
+	if callback == nil {
+		return
+	}
+	step := beginStep("Running prepare script")
+	step.Kind = PrepareStepKindPrepareScript
+	completeStepSuccess(&step)
+	step.Warning = "Prepare script result is unavailable"
+	step.WarningDetail = step.Warning
+	callback(step, 0, 0)
+}
+
 // buildDockerContainerConfig composes the container configuration for either
 // Docker runtime. The executor type selects the default prepare script, which
 // both Docker types share.
@@ -126,6 +161,10 @@ func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string)
 		return ContainerConfig{}, err
 	}
 	prepareScript, err := resolveDockerPrepareScript(req, executorType)
+	if err != nil {
+		return ContainerConfig{}, err
+	}
+	requiredScript, err := resolveDockerRequiredPrepareScript(req, executorType)
 	if err != nil {
 		return ContainerConfig{}, err
 	}
@@ -210,6 +249,8 @@ func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string)
 		CopilotNativeSessionEvents:     req.CopilotNativeSessionEvents,
 		SessionNotices:                 req.SessionNotices,
 		PrepareScript:                  prepareScript,
+		RequiredStepsScript:            requiredScript,
+		PrepareResultPath:              containerPrepareResultPath,
 		StatePrepareScript:             statePrepareScript,
 		StateRequireExisting:           req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) && dockerHasPreviousLaunch(req),
 		ImageTagOverride:               getMetadataString(req.Metadata, MetadataKeyImageTagOverride),
@@ -297,6 +338,14 @@ func localCloneMountPathFor(metadata map[string]interface{}, executorType string
 // resolveDockerPrepareScript builds the in-container prepare script, falling
 // back to the default for the executor type when the profile has none.
 func resolveDockerPrepareScript(req *ExecutorCreateRequest, executorType string) (string, error) {
+	return resolveDockerPrepareScriptWithCheckoutReuse(req, executorType, false)
+}
+
+func resolveDockerPrepareScriptWithCheckoutReuse(
+	req *ExecutorCreateRequest,
+	executorType string,
+	reuseCheckout bool,
+) (string, error) {
 	script := getMetadataString(req.Metadata, MetadataKeySetupScript)
 	if script == "" {
 		script = DefaultPrepareScript(executorType)
@@ -308,7 +357,7 @@ func resolveDockerPrepareScript(req *ExecutorCreateRequest, executorType string)
 	if err != nil {
 		return "", err
 	}
-	script, err = checkoutOptionsPrepareScript(script, options)
+	script, err = checkoutOptionsPrepareScriptWithReuse(script, options, reuseCheckout)
 	if err != nil {
 		return "", err
 	}

@@ -2,8 +2,6 @@ package mcp
 
 import (
 	"context"
-	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -18,11 +16,12 @@ type richOutputFileCheck struct {
 }
 
 type fakeRichOutputFilePublisher struct {
-	enabled bool
-	repos   []string
-	files   map[string]richOutputFileCheck
-	checks  []string
-	cards   []*streams.RichOutput
+	enabled   bool
+	repos     []string
+	files     map[string]richOutputFileCheck
+	artifacts bool
+	checks    []string
+	cards     []*streams.RichOutput
 }
 
 func (*fakeRichOutputFilePublisher) PublishPostedMessage(context.Context, string) (string, error) {
@@ -48,6 +47,7 @@ func (p *fakeRichOutputFilePublisher) RichOutputFileStatus(repo, filePath string
 func (p *fakeRichOutputFilePublisher) RepoSubpaths() []string {
 	return p.repos
 }
+func (p *fakeRichOutputFilePublisher) TaskArtifactsAvailable() bool { return p.artifacts }
 
 func richOutputFileTestArgs(files ...map[string]string) map[string]interface{} {
 	children := make([]interface{}, 0, len(files))
@@ -100,205 +100,112 @@ func storedRichOutputResult(t *testing.T, card *streams.RichOutput) *mcp.CallToo
 	return result
 }
 
-func TestRichOutputFilesWarnSeveralRepositoriesAndKeepStoredCardClean(t *testing.T) {
+func TestRichOutputFilesRejectsKnownMissingFilesBeforePublication(t *testing.T) {
 	publisher := &fakeRichOutputFilePublisher{
 		enabled: true,
 		repos:   []string{"other-repo", "kdlbs-kandev"},
 		files: map[string]richOutputFileCheck{
-			"\x00reports/build.json": {exists: false, known: true},
+			"kandev\x00reports/build.json": {exists: false, known: true},
 		},
 	}
-	backend := &richOutputTestBackend{testBackend: &testBackend{
-		response: map[string]interface{}{"published": true},
-	}}
+	backend := &richOutputTestBackend{testBackend: &testBackend{response: map[string]interface{}{"published": true}}}
 	s := newRichOutputFileServer(t, publisher, backend)
 	args := validRichOutputArgs()
-	delete(richOutputTestProps(args, "file"), "repo")
 
 	result := callTool(t, s, richOutputToolName, args)
 
-	require.False(t, result.IsError)
-	require.Len(t, result.Content, 2)
-	texts := resultTexts(result)
-	assert.Equal(t, "Rich output accepted.", texts[0])
-	warning := `Warning: file not found for element file. This workspace has several repositories: kdlbs-kandev, other-repo. Set "repo" and send the preview again.`
-	assert.Equal(t, warning, texts[1])
-	assert.NotContains(t, warning, "/")
-	require.Len(t, publisher.cards, 1)
-	stored := storedRichOutputResult(t, publisher.cards[0])
-	storedTexts := resultTexts(stored)
-	require.Equal(t, []string{"Rich output accepted."}, storedTexts)
+	require.True(t, result.IsError)
+	assert.Equal(t, []string{`File not found for element file. Nothing was published. Paths start in the session working directory. This workspace has several repositories: kdlbs-kandev, other-repo. Set "repo" and send the preview again.`}, resultTexts(result))
+	assert.Empty(t, publisher.cards)
+	assert.Empty(t, backend.lastAction, "missing file rejection must precede CSV reads and publication checks")
 }
 
-func TestRichOutputFilesWarnSingleRepositoryWithoutNames(t *testing.T) {
-	publisher := &fakeRichOutputFilePublisher{
-		enabled: false,
-		files: map[string]richOutputFileCheck{
-			"\x00reports/missing.json": {exists: false, known: true},
-		},
-	}
-	s := newRichOutputFileServer(t, publisher, &testBackend{})
-
-	result := callTool(t, s, richOutputToolName, richOutputFileTestArgs(
-		map[string]string{"id": "reportFile", "path": "reports/missing.json"},
-	))
-
-	require.False(t, result.IsError)
-	require.Equal(t, []string{
-		"Rich output accepted.",
-		"Warning: file not found for element reportFile. Check the path and send the preview again.",
-	}, resultTexts(result))
-}
-
-func TestRichOutputFilesAskToOmitRepoWithoutNamedRepositories(t *testing.T) {
+func TestRichOutputFilesRejectsKnownMissingFileBeforeCSVRead(t *testing.T) {
 	publisher := &fakeRichOutputFilePublisher{
 		files: map[string]richOutputFileCheck{
 			"kandev\x00reports/build.json": {exists: false, known: true},
 		},
 	}
-	s := newRichOutputFileServer(t, publisher, &testBackend{})
+	backend := &richOutputTestBackend{testBackend: &testBackend{}}
+	s := newRichOutputFileServer(t, publisher, backend)
 
-	result := callTool(t, s, richOutputToolName, richOutputFileTestArgs(
-		map[string]string{"id": "report1", "path": "reports/build.json", "repo": "kandev"},
-	))
+	result := callTool(t, s, richOutputToolName, csvRichOutputArgs())
 
-	require.False(t, result.IsError)
-	require.Equal(t, []string{
-		"Rich output accepted.",
-		`Warning: file not found for element report1. This workspace has no named repositories. Omit "repo", check the path, and send the preview again.`,
-	}, resultTexts(result))
+	require.True(t, result.IsError)
+	assert.Empty(t, backend.lastAction, "missing file rejection must precede CSV resolution")
+	assert.Empty(t, publisher.cards)
 }
 
-func TestRichOutputFilesWarnNamesTheOnlyRepository(t *testing.T) {
-	publisher := &fakeRichOutputFilePublisher{
-		repos: []string{"kandev"},
-		files: map[string]richOutputFileCheck{
-			"\x00reports/build.json": {exists: false, known: true},
-		},
-	}
-	s := newRichOutputFileServer(t, publisher, &testBackend{})
-
-	result := callTool(t, s, richOutputToolName, richOutputFileTestArgs(
-		map[string]string{"id": "report1", "path": "reports/build.json"},
-	))
-
-	require.False(t, result.IsError)
-	require.Equal(t, []string{
-		"Rich output accepted.",
-		`Warning: file not found for element report1. This workspace has one repository: kandev. Set "repo" and send the preview again.`,
-	}, resultTexts(result))
-}
-
-func TestRichOutputFilesWarnOnlyForMissingFilesInTreeOrder(t *testing.T) {
-	files := map[string]richOutputFileCheck{
+func TestRichOutputFilesRejectsAllKnownMissingFilesInTreeOrder(t *testing.T) {
+	publisher := &fakeRichOutputFilePublisher{files: map[string]richOutputFileCheck{
 		"alpha\x00missing-a.json": {exists: false, known: true},
 		"alpha\x00present.json":   {exists: true, known: true},
 		"alpha\x00unknown.json":   {exists: false, known: false},
 		"beta\x00missing-b.json":  {exists: false, known: true},
-	}
-	publisher := &fakeRichOutputFilePublisher{
-		enabled: false,
-		repos:   []string{"alpha", "beta"},
-		files:   files,
-	}
+	}}
 	s := newRichOutputFileServer(t, publisher, &testBackend{})
-
-	result := callTool(t, s, richOutputToolName, richOutputFileTestArgs(
+	args := richOutputFileTestArgs(
 		map[string]string{"id": "first", "path": "missing-a.json", "repo": "alpha"},
 		map[string]string{"id": "valid", "path": "present.json", "repo": "alpha"},
 		map[string]string{"id": "unknown", "path": "unknown.json", "repo": "alpha"},
 		map[string]string{"id": "second", "path": "missing-b.json", "repo": "beta"},
-	))
-
-	require.False(t, result.IsError)
-	require.Equal(t, []string{
-		"Rich output accepted.",
-		`Warning: file not found for elements first, second. This workspace has several repositories: alpha, beta. Set "repo" and send the preview again.`,
-	}, resultTexts(result))
-	assert.Equal(t, []string{
-		"alpha\x00missing-a.json",
-		"alpha\x00present.json",
-		"alpha\x00unknown.json",
-		"beta\x00missing-b.json",
-	}, publisher.checks)
-}
-
-func TestRichOutputFilesOmitWarningWhenBackendCannotCheck(t *testing.T) {
-	publisher := &testRichPublisher{}
-	backend := &richOutputTestBackend{testBackend: &testBackend{
-		response: map[string]interface{}{"published": true},
-	}}
-	s := newRichOutputFileServer(t, &fakeRichOutputFilePublisher{}, backend)
-	s.postedMessagePublisher = publisher
-
-	result := callTool(t, s, richOutputToolName, validRichOutputArgs())
-
-	require.False(t, result.IsError)
-	assert.Equal(t, []string{"Rich output accepted."}, resultTexts(result))
-	require.NotNil(t, publisher.card)
-}
-
-func TestRichOutputFilesPublicationKeepsCSVSnapshotAndAddsWarning(t *testing.T) {
-	csv := "recorded_at,p50_ms,p95_ms\n2026-08-13T10:00:00Z,18.2,29.4\n2026-08-14T10:00:00Z,16.4,\n"
-	publisher := &fakeRichOutputFilePublisher{
-		enabled: true,
-		repos:   []string{"api", "kandev"},
-		files: map[string]richOutputFileCheck{
-			"\x00reports/missing.json": {exists: false, known: true},
-		},
-	}
-	backend := &richOutputTestBackend{testBackend: &testBackend{
-		response: map[string]interface{}{
-			"path": "reports/latency.csv", "content": csv, "size": len(csv),
-			"is_binary": false, "published": true,
-		},
-	}}
-	s := newRichOutputFileServer(t, publisher, backend)
-	args := csvRichOutputArgs()
-	fileProps := richOutputTestProps(args, "file")
-	delete(fileProps, "repo")
-	fileProps["path"] = "reports/missing.json"
+	)
 
 	result := callTool(t, s, richOutputToolName, args)
 
-	require.False(t, result.IsError, "%v", resultTexts(result))
-	require.Len(t, result.Content, 2)
-	texts := resultTexts(result)
-	var snapshot map[string]interface{}
-	require.NoError(t, json.Unmarshal([]byte(texts[0]), &snapshot))
-	assert.Contains(t, snapshot, "resolved_charts")
-	assert.True(t, strings.HasPrefix(texts[1], "Warning: file not found for element file."))
-	require.NotNil(t, result.StructuredContent)
-	require.Len(t, publisher.cards, 1)
-	stored := storedRichOutputResult(t, publisher.cards[0])
-	require.Len(t, stored.Content, 1)
-	assert.NotContains(t, resultTexts(stored)[0], "Warning:")
-	assert.NotNil(t, stored.StructuredContent)
+	require.True(t, result.IsError)
+	assert.Contains(t, resultTexts(result)[0], "elements first, second")
+	assert.Empty(t, publisher.cards)
+	assert.Equal(t, []string{"alpha\x00missing-a.json", "alpha\x00present.json", "alpha\x00unknown.json", "beta\x00missing-b.json"}, publisher.checks)
 }
 
-func TestRichOutputFilesLegacyOmitsWarningWithCSVSnapshot(t *testing.T) {
-	csv := "recorded_at,p50_ms,p95_ms\n2026-08-13T10:00:00Z,18.2,29.4\n2026-08-14T10:00:00Z,16.4,\n"
-	publisher := &fakeRichOutputFilePublisher{
-		enabled: false,
-		files: map[string]richOutputFileCheck{
-			"\x00reports/missing.json": {exists: false, known: true},
-		},
-	}
-	backend := &testBackend{response: map[string]interface{}{
-		"path": "reports/latency.csv", "content": csv, "size": len(csv), "is_binary": false,
+func TestRichOutputFilesDoesNotRejectUndeterminedOrExistingFiles(t *testing.T) {
+	publisher := &fakeRichOutputFilePublisher{files: map[string]richOutputFileCheck{
+		"\x00reports/present.json": {exists: true, known: true},
+		"\x00reports/unknown.json": {exists: false, known: false},
 	}}
-	s := newRichOutputFileServer(t, publisher, backend)
-	args := csvRichOutputArgs()
-	fileProps := richOutputTestProps(args, "file")
-	delete(fileProps, "repo")
-	fileProps["path"] = "reports/missing.json"
+	s := newRichOutputFileServer(t, publisher, &testBackend{})
+	for _, path := range []string{"reports/present.json", "reports/unknown.json"} {
+		result := callTool(t, s, richOutputToolName, richOutputFileTestArgs(map[string]string{"id": "file", "path": path}))
+		require.False(t, result.IsError)
+	}
+	require.Len(t, publisher.checks, 2)
+}
 
-	result := callTool(t, s, richOutputToolName, args)
+func TestRichOutputMissingFileErrorNamesAvailableTaskArtifacts(t *testing.T) {
+	publisher := &fakeRichOutputFilePublisher{
+		artifacts: true,
+		files:     map[string]richOutputFileCheck{"\x00missing.png": {exists: false, known: true}},
+	}
+	s := newRichOutputFileServer(t, publisher, &testBackend{})
+	result := callTool(t, s, richOutputToolName, richOutputFileTestArgs(map[string]string{"id": "image", "path": "missing.png"}))
+	require.True(t, result.IsError)
+	assert.Contains(t, resultTexts(result)[0], "Nothing was published. Paths start in the session working directory. Use .kandev-artifacts/ for task artifacts.")
+}
 
-	require.False(t, result.IsError, "%v", resultTexts(result))
-	require.Len(t, result.Content, 1)
-	var snapshot map[string]interface{}
-	require.NoError(t, json.Unmarshal([]byte(resultTexts(result)[0]), &snapshot))
-	assert.Contains(t, snapshot, "resolved_charts")
-	assert.NotContains(t, resultTexts(result)[0], "Warning:")
+func TestRichOutputMissingFileErrorExplainsRepo(t *testing.T) {
+	for _, tc := range []struct {
+		name, repo, want string
+		repos            []string
+	}{
+		{name: "no named repositories", want: "Check the path and send the preview again."},
+		{name: "repo set without named repositories", repo: "kandev", want: `This workspace has no named repositories. Omit "repo", check the path, and send the preview again.`},
+		{name: "one repository", repos: []string{"kandev"}, want: `This workspace has one repository: kandev. Set "repo" and send the preview again.`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			publisher := &fakeRichOutputFilePublisher{
+				enabled: true,
+				repos:   tc.repos,
+				files:   map[string]richOutputFileCheck{tc.repo + "\x00missing.png": {known: true}},
+			}
+			file := map[string]string{"id": "image", "path": "missing.png"}
+			if tc.repo != "" {
+				file["repo"] = tc.repo
+			}
+			result := callTool(t, newRichOutputFileServer(t, publisher, &testBackend{}), richOutputToolName, richOutputFileTestArgs(file))
+			require.True(t, result.IsError)
+			assert.Equal(t, []string{"File not found for element image. Nothing was published. Paths start in the session working directory. " + tc.want}, resultTexts(result))
+			assert.Empty(t, publisher.cards)
+		})
+	}
 }

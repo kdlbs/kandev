@@ -243,6 +243,8 @@ func newSSHLaunchHarness(t *testing.T, pid string) *sshLaunchHarness {
 			return sshOut("{\"msg\":\"HTTP server bound successfully\",\"address\":\"127.0.0.1:41235\"}\n")
 		case strings.Contains(command, "kill -0"):
 			return sshOK
+		case strings.Contains(command, sshUnconfirmedTaskMarkerSuffix):
+			return sshOut("kandev-marker-absent\n")
 		default:
 			// mkdir -p, prepare script, stop script, …
 			return sshOK

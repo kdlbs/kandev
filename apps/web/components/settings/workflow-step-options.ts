@@ -7,11 +7,12 @@ import {
 } from "./workflow-pipeline-editor-helpers";
 import { agentRules } from "./workflow-step-agent-rules-shared";
 import { configureSessionAction } from "./workflow-session-config-shared";
-import { hasCompletionMove } from "./workflow-step-rules";
+import { canEnableEarlyStop, hasCompletionMove } from "./workflow-step-rules";
 
 export type StepOptionId =
   | "plan-mode"
   | "clean-context"
+  | "continue-after-early-stop"
   | "continue-after-cancel"
   | "block-manual-moves"
   | "complete-task"
@@ -111,6 +112,17 @@ const AGENT_OPTIONS: StepOption[] = [
     isAvailable: ({ step }) => !step.agent_profile_id,
     add: ({ step }) => withEnterAction(step, "reset_agent_context", true),
     remove: ({ step }) => withEnterAction(step, "reset_agent_context", false),
+  },
+  {
+    id: "continue-after-early-stop",
+    group: "agent",
+    titleKey: "workflows:stepOptionContinueAfterEarlyStop",
+    descriptionKey: "workflows:stepOptionContinueAfterEarlyStopDescription",
+    value: (step) => step.early_stop ?? null,
+    isSet: ({ step }) => step.early_stop != null,
+    isAvailable: ({ step }) => canEnableEarlyStop(step),
+    add: () => ({ early_stop: { max_continues: 5, then: "user" } }),
+    remove: () => ({ early_stop: null }),
   },
 ];
 

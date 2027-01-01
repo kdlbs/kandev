@@ -208,6 +208,20 @@ func TestAuthorToolsAccessLocalMode(t *testing.T) {
 	}
 }
 
+func TestAuthorAccessKeepsTransientReadErrorsDistinctFromRefusal(t *testing.T) {
+	transient := errors.New("database timed out")
+	access := newLocalAuthorAccess(authorTestTask("ws-1", "local-admin"), authorTestSession("task-1"), true)
+	access.Tasks = &fakeAuthorTasks{sessionErr: transient}
+	_, err := access.Authorize(context.Background(), "task-1", "session-1")
+	require.ErrorIs(t, err, ErrAuthoringDenied)
+	require.ErrorIs(t, err, ErrAuthoringCheckUnavailable)
+
+	access.Tasks = &fakeAuthorTasks{}
+	_, err = access.Authorize(context.Background(), "task-1", "missing-session")
+	require.ErrorIs(t, err, ErrAuthoringDenied)
+	require.NotErrorIs(t, err, ErrAuthoringCheckUnavailable)
+}
+
 func signedInAuthorAccess(task *models.Task, session *models.TaskSession) (*AuthorAccess, *fakeAuthorAccounts, *fakeAuthorTasks) {
 	accounts := &fakeAuthorAccounts{
 		signIn: true,

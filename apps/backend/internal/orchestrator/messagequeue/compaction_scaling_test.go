@@ -194,6 +194,7 @@ func TestCompactionFoldMatchesSingleAutoMerge(t *testing.T) {
 	cases := map[string][2]*QueuedMessage{
 		"text":            {{Content: "one"}, {Content: "two"}},
 		"capacity reason": {{Content: "one"}, {Content: "two", Metadata: map[string]interface{}{"admission_reason": "session_capacity"}}},
+		"direct input":    {{Content: "one"}, {Content: "two", Metadata: map[string]interface{}{MetadataDirectUserInput: true}}},
 		"empty target":    {{Content: ""}, {Content: "two"}},
 		"empty source":    {{Content: "one"}, {Content: ""}},
 		"attachments":     {{Content: "one", Attachments: []MessageAttachment{inline}}, {Content: "two", Attachments: []MessageAttachment{inline}}},
@@ -227,6 +228,9 @@ func TestCompactionFoldMatchesSingleAutoMerge(t *testing.T) {
 			require.Equal(t, values.metadata, survivor.Metadata)
 			if name == "capacity reason" {
 				require.Equal(t, "session_capacity", survivor.Metadata["admission_reason"])
+			}
+			if name == "direct input" {
+				require.Equal(t, true, survivor.Metadata[MetadataDirectUserInput])
 			}
 			if name == "send operation" {
 				require.Equal(t, "op-1", survivor.Metadata[models.MetaKeySendOperationID], "a fold keeps the target's send identity")

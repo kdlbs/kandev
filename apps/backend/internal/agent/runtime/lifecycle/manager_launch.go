@@ -1385,6 +1385,7 @@ func (m *Manager) newProgressCallbackForPreparation(taskID, sessionID, preparati
 			StepIndex:                    stepIndex,
 			TotalSteps:                   totalSteps,
 			Status:                       string(step.Status),
+			ExitCode:                     step.ExitCode,
 			Output:                       step.Output,
 			Error:                        step.Error,
 			Warning:                      step.Warning,
@@ -1469,6 +1470,7 @@ type prepareProgressRecorder struct {
 	mu                   sync.Mutex
 	steps                []PrepareStep
 	seededSteps          int
+	secretValues         map[string]string
 	callback             PrepareProgressCallback
 	preparationID        string
 	preparationStartedAt time.Time
@@ -1480,6 +1482,7 @@ func newPrepareProgressRecorder(callback PrepareProgressCallback) *prepareProgre
 
 func (r *prepareProgressRecorder) Callback(offset int) PrepareProgressCallback {
 	return func(step PrepareStep, stepIndex int, totalSteps int) {
+		step = r.sanitizeStep(step)
 		absoluteIndex := stepIndex + offset
 		r.recordStep(step, absoluteIndex)
 		if r.callback != nil {
@@ -1504,6 +1507,7 @@ func (r *prepareProgressRecorder) NamedCallback() PrepareProgressCallback {
 }
 
 func (r *prepareProgressRecorder) AppendStep(step PrepareStep) int {
+	step = r.sanitizeStep(step)
 	r.mu.Lock()
 	index := len(r.steps)
 	r.steps = append(r.steps, step)
@@ -1520,9 +1524,13 @@ func (r *prepareProgressRecorder) SeedSteps(steps []PrepareStep) {
 	if len(steps) == 0 {
 		return
 	}
+	safeSteps := make([]PrepareStep, len(steps))
+	for index, step := range steps {
+		safeSteps[index] = r.sanitizeStep(step)
+	}
 	r.mu.Lock()
 	if len(r.steps) == 0 {
-		r.steps = append(r.steps, steps...)
+		r.steps = append(r.steps, safeSteps...)
 		r.seededSteps = len(r.steps)
 	}
 	r.mu.Unlock()
@@ -1533,7 +1541,10 @@ func (r *prepareProgressRecorder) RestoreSteps(steps []PrepareStep) {
 	if len(steps) == 0 {
 		return
 	}
-	restored := append([]PrepareStep(nil), steps...)
+	restored := make([]PrepareStep, len(steps))
+	for index, step := range steps {
+		restored[index] = r.sanitizeStep(step)
+	}
 	r.mu.Lock()
 	r.steps = restored
 	r.seededSteps = 0
@@ -1547,6 +1558,7 @@ func (r *prepareProgressRecorder) RestoreSteps(steps []PrepareStep) {
 }
 
 func (r *prepareProgressRecorder) UpdateStep(index int, step PrepareStep) {
+	step = r.sanitizeStep(step)
 	r.mu.Lock()
 	if index < 0 || index >= len(r.steps) {
 		r.mu.Unlock()
@@ -1569,6 +1581,7 @@ func (r *prepareProgressRecorder) mergeAt(offset int, steps []PrepareStep) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for index, step := range steps {
+		step = sanitizePrepareStep(step, r.secretValues)
 		i := offset + index
 		if i >= len(r.steps) {
 			r.steps = append(r.steps, step)
@@ -1578,6 +1591,22 @@ func (r *prepareProgressRecorder) mergeAt(offset int, steps []PrepareStep) {
 			r.steps[i] = step
 		}
 	}
+}
+
+func (r *prepareProgressRecorder) SetSecretEnvironment(env map[string]string, approvedKeys []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.secretValues = prepareSecretEnvironmentValues(env, approvedKeys)
+	for index, step := range r.steps {
+		r.steps[index] = sanitizePrepareStep(step, r.secretValues)
+	}
+}
+
+func (r *prepareProgressRecorder) sanitizeStep(step PrepareStep) PrepareStep {
+	r.mu.Lock()
+	secrets := maps.Clone(r.secretValues)
+	r.mu.Unlock()
+	return sanitizePrepareStep(step, secrets)
 }
 
 func (r *prepareProgressRecorder) Len() int {
@@ -1996,19 +2025,35 @@ func (m *Manager) runEnvironmentPreparerWithProgress(
 
 	prepReq := buildEnvPrepareRequest(req, workspacePath, execName)
 
-	result, err := preparer.Prepare(ctx, prepReq, onProgress)
+	secretValues := prepareSecretEnvironmentValues(req.Env, req.ApprovedSecretEnvKeys)
+	safeProgress := func(step PrepareStep, stepIndex, totalSteps int) {
+		step = sanitizePrepareStep(step, secretValues)
+		if onProgress != nil {
+			onProgress(step, stepIndex, totalSteps)
+		}
+	}
+	result, err := preparer.Prepare(ctx, prepReq, safeProgress)
 	if err != nil {
+		safeErr := &prepareResultError{message: sanitizePrepareText(err.Error(), secretValues), cause: err}
 		m.logger.Warn("environment preparation failed",
 			zap.String("task_id", req.TaskID),
 			zap.String("preparer", preparer.Name()),
-			zap.Error(err))
+			zap.Error(safeErr))
 		return &EnvPrepareResult{
 			Success:      false,
-			ErrorMessage: err.Error(),
-			Error:        err,
+			ErrorMessage: safeErr.Error(),
+			Error:        safeErr,
 		}
 	}
-
+	if result != nil {
+		for index := range result.Steps {
+			result.Steps[index] = sanitizePrepareStep(result.Steps[index], secretValues)
+		}
+		result.ErrorMessage = sanitizePrepareText(result.ErrorMessage, secretValues)
+		if result.Error != nil {
+			result.Error = &prepareResultError{message: sanitizePrepareText(result.Error.Error(), secretValues), cause: result.Error}
+		}
+	}
 	return result
 }
 
@@ -2136,6 +2181,16 @@ func (m *Manager) launchApplyPrepareResult(
 	result *EnvPrepareResult,
 	workspacePath, mainRepoGitDir, worktreeID, worktreeBranch *string,
 ) error {
+	if result != nil && req != nil {
+		secrets := prepareSecretEnvironmentValues(req.Env, req.ApprovedSecretEnvKeys)
+		for index := range result.Steps {
+			result.Steps[index] = sanitizePrepareStep(result.Steps[index], secrets)
+		}
+		result.ErrorMessage = sanitizePrepareText(result.ErrorMessage, secrets)
+		if result.Error != nil {
+			result.Error = &prepareResultError{message: sanitizePrepareText(result.Error.Error(), secrets), cause: result.Error}
+		}
+	}
 	if !result.Success {
 		m.eventPublisher.PublishPrepareCompleted(req.SessionID, &PrepareCompletedEventPayload{
 			TaskID:               req.TaskID,
@@ -2890,6 +2945,7 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		publishPrepareCompletion(false, err)
 		return nil, err
 	}
+	applyEnvironmentSetupPrepareScript(&reqWithWorktree)
 	if err := m.resolveLLMProxyIntent(&reqWithWorktree, executionID); err != nil {
 		publishPrepareCompletion(false, err)
 		return nil, err
@@ -2908,6 +2964,7 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		return nil, err
 	}
 	reqWithWorktree.Env = finalEnv
+	progressRecorder.SetSecretEnvironment(finalEnv, reqWithWorktree.ApprovedSecretEnvKeys)
 	reqWithWorktree.EnvironmentDefinitions = nil
 	reqWithWorktree.EnvironmentResolutionRequired = false
 	reqWithWorktree.EnvironmentFinalized = true
@@ -3001,6 +3058,15 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	reqWithWorktree.generatedSSHBranchCandidate = generatedSSHBranch
 	execReq, execInstance, rt, err := m.launchBuildExecutorRequest(ctx, executionID, &reqWithWorktree, agentConfig, profileInfo, mainRepoGitDir, worktreeID, worktreeBranch, runtimeProgress)
 	if err != nil {
+		publishPrepareCompletion(false, err)
+		return nil, err
+	}
+	if strictErr := strictEnvironmentSetupPrepareFailure(&reqWithWorktree, progressRecorder.Steps()); strictErr != nil {
+		rollbackErr := m.stopLaunchRuntimeOnRollback(context.WithoutCancel(ctx), rt, execInstance, nil)
+		if execInstance != nil && execInstance.Client != nil {
+			execInstance.Client.Close()
+		}
+		err = errors.Join(strictErr, rollbackErr)
 		publishPrepareCompletion(false, err)
 		return nil, err
 	}

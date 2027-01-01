@@ -36,6 +36,7 @@ func changeCardDataForTest(t *testing.T, store *CardStore, author Author, reques
 	}
 	if current, err := readCardDataForTest(store, author, request.ID); err == nil {
 		request.Selection, request.Changed, request.Digest = current.Selection, current.Changed, current.Digest
+		request.ScopeProvided = true
 	}
 	return store.ChangeData(author, request)
 }

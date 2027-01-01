@@ -42,6 +42,17 @@ func TestBuiltinCoreDoesNotExposeOptionalTools(t *testing.T) {
 	require.NotContains(t, names, "show_walkthrough_kandev")
 }
 
+func TestEnvironmentSetupToolsRemainInCoreWithSelectedManifest(t *testing.T) {
+	log := newTestLogger(t)
+	backend := NewChannelBackendClient(log)
+	t.Cleanup(backend.Close)
+	profile := packageTestProfile(mcpprofile.PackageCore).WithCapability(mcpprofile.CapabilityEnvironmentSetup)
+	s := NewWithProfile(backend, "session", "task", 10005, log, "", false, profile)
+	t.Cleanup(func() { require.NoError(t, s.Close(context.Background())) })
+	require.Contains(t, s.BuiltinCatalog()[mcpprofile.PackageCore], "get_environment_setup_kandev")
+	require.Contains(t, s.BuiltinCatalog()[mcpprofile.PackageCore], "propose_environment_setup_kandev")
+}
+
 func TestSubscriptionsPackageRegistersOnlyWhenSelected(t *testing.T) {
 	const subscriptions mcpprofile.PackageID = "subscriptions"
 	log := newTestLogger(t)

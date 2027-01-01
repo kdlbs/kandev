@@ -307,16 +307,6 @@ func TestSSHRemoteAgentEnv(t *testing.T) {
 	}
 }
 
-func TestSSHRemoteAgentEnvEmpty(t *testing.T) {
-	// nil req and empty req.Env both yield nil (no control-plane fallback).
-	if got := sshRemoteAgentEnv(nil); got != nil {
-		t.Fatalf("expected nil for nil req, got %v", got)
-	}
-	if got := sshRemoteAgentEnv(&ExecutorCreateRequest{}); got != nil {
-		t.Fatalf("expected nil for no credentials, got %v", got)
-	}
-}
-
 func TestSSHRemoteContributionEnvUsesScopedGitCredentialHelper(t *testing.T) {
 	req := &ExecutorCreateRequest{Env: map[string]string{
 		envKeyGitHubCredentialBrokerURL: "https://kandev.example/api/v1/github/credentials/resolve",

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	builtinintent "github.com/kandev/kandev/internal/mcp/intent"
+	"github.com/kandev/kandev/internal/task/models"
 
 	"github.com/kandev/kandev/internal/sysprompt"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -27,6 +28,7 @@ type UserMessageMeta struct {
 	WorkflowStepID    string
 	WorkflowStepName  string
 	WorkflowStepColor string
+	DirectUserInput   bool
 }
 
 // NewUserMessageMeta creates a UserMessageMeta builder.
@@ -57,6 +59,13 @@ func (m *UserMessageMeta) WithReviewComments(has bool) *UserMessageMeta {
 // distinguish "the agent ran on its own" from "the user actually engaged".
 func (m *UserMessageMeta) WithAutoStart(enabled bool) *UserMessageMeta {
 	m.AutoStart = enabled
+	return m
+}
+
+// WithDirectUserInput marks a message accepted from the user's composer.
+// Internal lifecycle prompts leave this unset even when they use user authoring.
+func (m *UserMessageMeta) WithDirectUserInput(enabled bool) *UserMessageMeta {
+	m.DirectUserInput = enabled
 	return m
 }
 
@@ -109,7 +118,7 @@ func (m *UserMessageMeta) WithWorkflowStep(stepID, stepName, stepColor string) *
 // ToMap returns the metadata as a map suitable for message creation.
 // Returns nil if no metadata fields are set.
 func (m *UserMessageMeta) ToMap() map[string]interface{} {
-	if !m.PlanMode && !m.HasReviewComments && !m.AutoStart && len(m.Attachments) == 0 &&
+	if !m.PlanMode && !m.HasReviewComments && !m.AutoStart && !m.DirectUserInput && len(m.Attachments) == 0 &&
 		len(m.ContextFiles) == 0 && len(m.EntityReferences) == 0 && m.SenderTaskID == "" && !m.WorkflowMessage && m.BuiltinIntent == "" {
 		return nil
 	}
@@ -125,6 +134,9 @@ func (m *UserMessageMeta) ToMap() map[string]interface{} {
 	}
 	if m.AutoStart {
 		meta["auto_start"] = true
+	}
+	if m.DirectUserInput {
+		meta[models.MessageMetaKeyDirectUserInput] = true
 	}
 	if len(m.Attachments) > 0 {
 		meta["attachments"] = m.Attachments

@@ -31,7 +31,8 @@ describe("CONFIGURABLE_SHORTCUTS", () => {
     expect(ids).toContain("PALETTE_TASK_ACTIONS");
     expect(ids).toContain("QUICK_TERMINAL");
     expect(ids).toContain("TASK_MANAGER");
-    expect(ids).toHaveLength(19);
+    expect(ids).toContain("SEND_NOW");
+    expect(ids).toHaveLength(20);
   });
 
   it("each entry has a catalog key and default matching SHORTCUTS", () => {
@@ -56,6 +57,7 @@ describe("CONFIGURABLE_SHORTCUTS", () => {
     expect(CONFIGURABLE_SHORTCUTS.OPEN_TASK_PR.default).toBe(SHORTCUTS.OPEN_TASK_PR);
     expect(CONFIGURABLE_SHORTCUTS.WORKSPACE_PICKER.default).toBe(SHORTCUTS.WORKSPACE_PICKER);
     expect(CONFIGURABLE_SHORTCUTS.TASK_MANAGER.default).toBe(SHORTCUTS.TASK_MANAGER);
+    expect(CONFIGURABLE_SHORTCUTS.SEND_NOW.default).toBe(SHORTCUTS.SEND_NOW);
     expect(SHORTCUTS.TASK_MANAGER).toEqual({
       key: "Escape",
       modifiers: { ctrlOrCmd: true, shift: true },
@@ -154,4 +156,24 @@ it("keeps Quick Terminal unbound for unsafe restored shortcuts", () => {
   expect(isUnboundShortcut(resolve("t"))).toBe(true);
   expect(isUnboundShortcut(resolve("Tab"))).toBe(true);
   expect(isUnboundShortcut(resolve("Tab", { ctrlOrCmd: true }))).toBe(true);
+});
+
+it("keeps Send now unbound when a restored shortcut could fire while typing", () => {
+  expect(isUnboundShortcut(getShortcut("SEND_NOW", { SEND_NOW: { key: "s" } }))).toBe(true);
+  expect(
+    isUnboundShortcut(
+      getShortcut("SEND_NOW", { SEND_NOW: { key: "s", modifiers: { shift: true } } }),
+    ),
+  ).toBe(true);
+  expect(
+    isUnboundShortcut(
+      getShortcut("SEND_NOW", { SEND_NOW: { key: "s", modifiers: { alt: true } } }),
+    ),
+  ).toBe(true);
+  expect(getShortcut("SEND_NOW", { SEND_NOW: { key: "Enter", modifiers: { alt: true } } })).toEqual(
+    { key: "Enter", modifiers: { alt: true } },
+  );
+  expect(
+    getShortcut("SEND_NOW", { SEND_NOW: { key: "s", modifiers: { ctrlOrCmd: true } } }),
+  ).toEqual({ key: "s", modifiers: { ctrlOrCmd: true } });
 });

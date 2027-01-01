@@ -1,0 +1,5 @@
+The settings-control and workflow-duplication test group passed on current base `dfd513564072af83630cb2f52ac0b41eb83f7faf`.
+
+- Command: `pnpm --dir apps/web exec vitest run components/settings app/settings/workspace`.
+- Result: 412 test files and 3,165 tests passed.
+- Coverage includes adding, changing, clearing and removing the early-stop option, plus preserving it through workflow duplication.

@@ -15,6 +15,36 @@ export type SampleValues = { cpu?: number; memory?: number; read?: number; write
 export type MetricsSample = SampleValues & { time: number; interval: number };
 type StoredPoint = MetricsSample & { existing: boolean; gap: boolean };
 
+function readHistory(history: ResourceHistory) {
+  if (!history || !Array.isArray(history.samples)) return null;
+  const points = history.samples
+    .filter(
+      (sample) =>
+        sample &&
+        typeof sample.time === "number" &&
+        Number.isFinite(sample.time) &&
+        sample.time > 0,
+    )
+    .map((sample) => ({
+      time: sample.time,
+      cpu: sample.cpu,
+      memory: sample.memory,
+      read: sample.read,
+      write: sample.write,
+    }));
+  if (points.length === 0) return null;
+  return {
+    points,
+    interval: Math.max(1, Number(history.interval_seconds) || 5) * 1000,
+  };
+}
+
+/** Neighbors that were already stored keep the gap decided when they arrived. */
+function isGap(previous: StoredPoint, point: StoredPoint) {
+  if (previous.existing && point.existing) return point.gap;
+  return point.time - previous.time > Math.max(previous.interval, point.interval) * 2;
+}
+
 class Samples {
   readonly times: Float64Array;
   readonly values: Float32Array;
@@ -51,9 +81,12 @@ class Samples {
     this.reset();
     let previous: StoredPoint | undefined;
     for (const point of kept) {
-      const far = previous !== undefined && point.time - previous.time > previous.interval * 2;
-      const keepsGap = point.existing && previous?.existing === true && point.gap;
-      this.write(point.time, point.interval, point, previous !== undefined && (far || keepsGap));
+      this.write(
+        point.time,
+        point.interval,
+        point,
+        previous !== undefined && isGap(previous, point),
+      );
       previous = point;
     }
   }
@@ -103,12 +136,15 @@ class Samples {
 export class MetricsHistory {
   private host?: Samples;
   private readonly sources = new Map<string, Samples>();
+  private readonly sessionSources = new Map<string, Samples>();
+  private readonly sessionExecutions = new Map<string, Set<string>>();
 
   private readonly details = new Map<string, Samples>();
 
   get allocatedBytes() {
     return (
-      ((this.sources.size + Number(this.host !== undefined)) * CAPACITY + this.details.size * 60) *
+      ((this.sources.size + this.sessionSources.size + Number(this.host !== undefined)) * CAPACITY +
+        this.details.size * 60) *
       24
     );
   }
@@ -128,47 +164,48 @@ export class MetricsHistory {
 
   /** Seeds retained host readings before live samples; duplicates drop by time. */
   seedHost(history: ResourceHistory) {
-    this.seedSamples(null, history);
+    const parsed = readHistory(history);
+    if (!parsed) return;
+    this.host ??= new Samples();
+    this.host.mergeHistory(parsed.points, parsed.interval);
   }
 
   /** Seeds retained session readings under their execution identity. */
   seedSession(sessionId: string, executionId: string, history: ResourceHistory) {
-    this.seedSamples(sessionHistoryKey(sessionId, executionId), history);
+    const parsed = readHistory(history);
+    if (!parsed) return;
+    const key = sessionHistoryKey(sessionId, executionId);
+    const samples = this.sessionSources.get(key) ?? new Samples();
+    samples.mergeHistory(parsed.points, parsed.interval);
+    this.sessionSources.set(key, samples);
+    this.trackSessionExecution(sessionId, executionId);
   }
 
-  private seedSamples(source: string | null, history: ResourceHistory) {
-    if (!history || !Array.isArray(history.samples)) return;
-    const interval = Math.max(1, Number(history.interval_seconds) || 5) * 1000;
-    const points = history.samples
-      .filter(
-        (sample) =>
-          sample &&
-          typeof sample.time === "number" &&
-          Number.isFinite(sample.time) &&
-          sample.time > 0,
-      )
-      .map((sample) => ({
-        time: sample.time,
-        cpu: sample.cpu,
-        memory: sample.memory,
-        read: sample.read,
-        write: sample.write,
-      }));
-    if (points.length === 0) return;
-    if (source === null) {
-      this.host ??= new Samples();
-      this.host.mergeHistory(points, interval);
-      return;
+  /** Appends live readings and drops prior executions for that session. */
+  appendSession(sessionId: string, executionId: string, sample: MetricsSample) {
+    const key = sessionHistoryKey(sessionId, executionId);
+    const samples = this.sessionSources.get(key) ?? new Samples();
+    if (!samples.append(sample)) return;
+    this.forgetOtherSessionExecutions(sessionId, executionId);
+    this.sessionSources.set(key, samples);
+    this.trackSessionExecution(sessionId, executionId);
+  }
+
+  private trackSessionExecution(sessionId: string, executionId: string) {
+    const executions = this.sessionExecutions.get(sessionId) ?? new Set<string>();
+    executions.add(executionId);
+    this.sessionExecutions.set(sessionId, executions);
+  }
+
+  private forgetOtherSessionExecutions(sessionId: string, keepExecutionId: string) {
+    const executions = this.sessionExecutions.get(sessionId);
+    if (!executions) return;
+    for (const executionId of executions) {
+      if (executionId === keepExecutionId) continue;
+      this.sessionSources.delete(sessionHistoryKey(sessionId, executionId));
+      executions.delete(executionId);
     }
-    const target = this.sources;
-    const samples = target.get(source) ?? new Samples(CAPACITY);
-    samples.mergeHistory(points, interval);
-    target.delete(source);
-    target.set(source, samples);
-    if (target.size > SOURCE_LIMIT) {
-      const oldest = target.keys().next();
-      if (!oldest.done) target.delete(oldest.value);
-    }
+    if (executions.size === 0) this.sessionExecutions.delete(sessionId);
   }
 
   clearDetails() {
@@ -217,17 +254,24 @@ export class MetricsHistory {
   disconnect() {
     if (this.host) this.host.interrupted = true;
     for (const samples of this.sources.values()) samples.interrupted = true;
+    for (const samples of this.sessionSources.values()) samples.interrupted = true;
     for (const samples of this.details.values()) samples.interrupted = true;
   }
 
-  forget(source: string) {
-    this.sources.delete(source);
-    this.details.delete(source);
+  forgetSession(sessionId: string) {
+    const executions = this.sessionExecutions.get(sessionId);
+    if (!executions) return;
+    for (const executionId of executions) {
+      this.sessionSources.delete(sessionHistoryKey(sessionId, executionId));
+    }
+    this.sessionExecutions.delete(sessionId);
   }
 
   clear() {
     this.host = undefined;
     this.sources.clear();
+    this.sessionSources.clear();
+    this.sessionExecutions.clear();
     this.clearDetails();
   }
 
@@ -238,7 +282,8 @@ export class MetricsHistory {
     window: number,
     pixels: number,
   ): Point[] {
-    const samples = source === null ? this.host : this.sources.get(source);
+    const samples =
+      source === null ? this.host : (this.sources.get(source) ?? this.sessionSources.get(source));
     return readSeries(samples, channel, now, window, pixels);
   }
 
