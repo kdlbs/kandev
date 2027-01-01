@@ -442,6 +442,7 @@ function useModelConfigSelectorController({
   const [open, setOpen] = useState(false);
   const [activeConfigId, setActiveConfigId] = useState<string | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
   const selectConfigOptions = usableConfigOptions(configOptions);
   const modelConfig = selectConfigOptions.find(isModelConfigOption);
   const extraConfigOptions = selectConfigOptions.filter((option) => !isModelConfigOption(option));
@@ -486,6 +487,12 @@ function useModelConfigSelectorController({
   };
 
   const onOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) {
+      // Keep the picker inside its dialog's permitted scroll and focus region.
+      setPortalContainer(
+        triggerRef.current?.closest<HTMLElement>('[data-slot="dialog-content"]') ?? null,
+      );
+    }
     setOpen(nextOpen);
     if (!nextOpen) {
       setActiveConfigId(null);
@@ -498,6 +505,7 @@ function useModelConfigSelectorController({
     open,
     setOpen,
     onOpenChange,
+    portalContainer,
     activeConfig,
     setActiveConfigId,
     modelConfig,
@@ -536,6 +544,7 @@ export const ModelConfigSelector = memo(function ModelConfigSelector(
     open,
     setOpen,
     onOpenChange,
+    portalContainer,
     activeConfig,
     setActiveConfigId,
     extraConfigOptions,
@@ -595,6 +604,7 @@ export const ModelConfigSelector = memo(function ModelConfigSelector(
       isMobile={isMobile}
       open={open}
       onOpenChange={onOpenChange}
+      portalContainer={portalContainer}
       trigger={trigger}
       content={
         isMobile && props.renderPhoneOptions ? (
