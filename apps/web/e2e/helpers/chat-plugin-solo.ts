@@ -477,6 +477,7 @@ export async function selectSoloWorkspace(
   backend: BackendContext,
   workspaceId: string,
   phone = false,
+  expectedStartPageId?: string,
 ): Promise<void> {
   if (phone) {
     await page.getByTestId("app-nav-trigger").click();
@@ -484,10 +485,19 @@ export async function selectSoloWorkspace(
     await menu.getByTestId("mobile-workspace-trigger").click();
     await page.getByTestId(`mobile-workspace-item-${workspaceId}`).click();
   } else {
-    await page.getByTestId("sidebar-workspace-trigger").click();
+    const trigger = page.getByTestId("sidebar-workspace-trigger");
+    if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
+    await expect(page.getByRole("menu")).toBeVisible();
     await page.getByTestId(`sidebar-workspace-item-${workspaceId}`).click();
   }
-  await expect(page.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
+  if (expectedStartPageId) {
+    await expect(page).toHaveURL(
+      new RegExp(`/pages/${encodeURIComponent(expectedStartPageId)}\\?workspaceStart=1$`),
+      { timeout: 30_000 },
+    );
+  } else {
+    await expect(page.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
+  }
   await expect
     .poll(() => readActiveWorkspaceCookie(page, backend), { timeout: 15_000 })
     .toBe(workspaceId);

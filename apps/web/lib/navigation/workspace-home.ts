@@ -18,6 +18,7 @@ type HomeHrefInput = {
   startupPage?: StartupPage;
   intent?: "home" | "overview" | "palette" | "entry" | "workspace-picker";
   returnHref?: string | null;
+  skipWorkspaceStart?: boolean;
 };
 
 function fixedThreadsHref(startupPage: StartupPage, workspaceId?: string): string | null {
@@ -27,7 +28,9 @@ function fixedThreadsHref(startupPage: StartupPage, workspaceId?: string): strin
 export function resolveHomeHref(input: HomeHrefInput = {}): string {
   if (input.returnHref != null) return input.returnHref;
   if (input.kanbanOff && input.workspaceId) {
-    return `/?${new URLSearchParams({ workspaceId: input.workspaceId }).toString()}`;
+    const search = new URLSearchParams({ workspaceId: input.workspaceId });
+    if (input.skipWorkspaceStart) search.set("workspaceStart", "home");
+    return `/?${search.toString()}`;
   }
   return resolveLegacyHomeHref(input);
 }
@@ -70,7 +73,10 @@ export function workspaceHomeHref(
   startupPage?: StartupPage,
   returnHref?: string | null,
   officeEnabled = true,
+  startPageId?: string,
 ): string {
+  if (returnHref != null) return returnHref;
+  if (workspace?.id && startPageId) return chatCardPageStartHref(startPageId);
   return resolveHomeHref({
     workspaceId: workspace?.id,
     kanbanOff: isKanbanOff(workspace, officeEnabled),
@@ -80,32 +86,71 @@ export function workspaceHomeHref(
   });
 }
 
+export function chatCardPageStartHref(id: string): string {
+  return `/pages/${encodeURIComponent(id)}?workspaceStart=1`;
+}
+
+export function workspaceStartPageHref(
+  startPageId: string | undefined,
+  pathname: string,
+  query: URLSearchParams,
+): string | null {
+  const hasRouteHint =
+    query.has("taskId") ||
+    query.has("sessionId") ||
+    query.has("workflowId") ||
+    query.get("home") === "overview";
+  if (!startPageId || pathname !== "/" || query.get("workspaceStart") === "home" || hasRouteHint) {
+    return null;
+  }
+  return chatCardPageStartHref(startPageId);
+}
+
+export function workspaceHomeFallbackHref(
+  workspace: ModeWorkspace | undefined,
+  startupPage?: StartupPage,
+  officeEnabled = true,
+): string {
+  return resolveHomeHref({
+    workspaceId: workspace?.id,
+    kanbanOff: isKanbanOff(workspace, officeEnabled),
+    inOffice: isOfficeWorkspace(workspace),
+    startupPage,
+    skipWorkspaceStart: true,
+  });
+}
+
 export function resolveWorkspacePickerHome({
   workspace,
   alreadySelected,
   officeEnabled,
   startupPage,
+  startPageId,
 }: {
   workspace: ModeWorkspace;
   alreadySelected: boolean;
   officeEnabled: boolean;
   startupPage?: StartupPage;
+  startPageId?: string;
 }): { select: boolean; href: string | null } {
   const inOffice = isOfficeWorkspace(workspace);
   const kanbanOff = isKanbanOff(workspace, officeEnabled);
   if (alreadySelected && (!officeEnabled || inOffice)) return { select: false, href: null };
+  let href: string | null;
+  if (inOffice && !officeEnabled && !kanbanOff) href = null;
+  else if (startPageId) href = chatCardPageStartHref(startPageId);
+  else {
+    href = resolveHomeHref({
+      workspaceId: workspace.id,
+      kanbanOff,
+      inOffice,
+      startupPage,
+      intent: "workspace-picker",
+    });
+  }
   return {
     select: true,
-    href:
-      inOffice && !officeEnabled && !kanbanOff
-        ? null
-        : resolveHomeHref({
-            workspaceId: workspace.id,
-            kanbanOff,
-            inOffice,
-            startupPage,
-            intent: "workspace-picker",
-          }),
+    href,
   };
 }
 

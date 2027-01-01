@@ -453,6 +453,8 @@
   "chatCardPageTitle": "페이지",
   "chatCardPageUnavailable": "이 페이지를 사용할 수 없습니다.",
   "chatCardRemovePage": "페이지 삭제",
+  "chatCardUseAsStartPage": "시작 페이지로 사용",
+  "chatCardStopUsingAsStartPage": "시작 페이지 사용 중지",
   "chatCardBackHome": "홈으로 돌아가기",
   "chatCardCanDoTitle": "이 카드가 할 수 있는 작업:",
   "chatCardPermissionTasks": "이 워크스페이스에서 볼 수 있는 작업과 워크플로를 읽습니다.",

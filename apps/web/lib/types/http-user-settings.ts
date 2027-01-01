@@ -256,6 +256,7 @@ export type SidebarLayoutNodeApi = {
 export type SidebarLayoutApi = {
   navigation_height?: number;
   navigation_expanded?: boolean;
+  start_page_id?: string;
   version: number;
   revision: number;
   nodes: SidebarLayoutNodeApi[];

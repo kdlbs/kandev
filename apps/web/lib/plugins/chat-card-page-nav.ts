@@ -1,5 +1,5 @@
 import { pluginRegistry } from "./registry";
-import type { ChatCardSnapshot } from "./chat-card-types";
+import { normalizeCardEntries, type ChatCardSnapshot } from "./chat-card-types";
 
 export const CHAT_CARD_PAGE_OWNER = "kandev-card-page";
 export type ChatCardPageContext = { account: string; workspaceId: string | null };
@@ -27,12 +27,50 @@ export function isChatCardPageNavLoading(
 function pagesFromSnapshot(snapshot: ChatCardSnapshot): RegisteredPage[] {
   const cards = snapshot.cards ?? (snapshot.id ? [snapshot] : []);
   return cards
-    .filter((card) => card.page && card.card && card.id)
+    .filter(
+      (card) =>
+        card.page &&
+        !card.pageRemoved &&
+        !card.removed &&
+        card.phase !== "removed" &&
+        card.card &&
+        card.id,
+    )
     .map((card) => ({
       id: card.id!,
       title: card.title ?? card.card!.title,
       ...(card.card?.data === "tasks" ? { icon: "checklist" as const } : {}),
     }));
+}
+
+export type ChatCardPageStartState = "loading" | "available" | "unavailable";
+
+function hasAvailablePage(snapshot: ChatCardSnapshot, id: string): boolean {
+  const entry =
+    snapshot.cards?.find((card) => card.id === id) ?? (snapshot.id === id ? snapshot : null);
+  if (
+    !entry ||
+    entry.page !== true ||
+    entry.pageRemoved ||
+    entry.removed ||
+    entry.phase === "removed"
+  ) {
+    return false;
+  }
+  const saved = normalizeCardEntries(snapshot.state).find((card) => card.id === id);
+  return Boolean(entry.card || saved?.card || saved?.pending);
+}
+
+export function resolveChatCardPageStart(
+  snapshot: ChatCardSnapshot,
+  id: string,
+  context: ChatCardPageContext,
+): ChatCardPageStartState {
+  if (!context.workspaceId || snapshot.accessRefused) return "unavailable";
+  if (isChatCardPageNavLoading(snapshot, context)) return "loading";
+  if (snapshot.workspaceId !== context.workspaceId) return "unavailable";
+  if (snapshot.accountId != null && snapshot.accountId !== context.account) return "unavailable";
+  return hasAvailablePage(snapshot, id) ? "available" : "unavailable";
 }
 
 function samePages(left: RegisteredPage[], right: RegisteredPage[]): boolean {

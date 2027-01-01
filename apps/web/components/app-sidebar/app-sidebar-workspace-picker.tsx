@@ -137,6 +137,7 @@ export function AppSidebarWorkspacePicker({
     isWorkspaceOverviewPath(pathname) || (coordinatorEnabled && isIntegratedControlPath(pathname));
   const workspaces = useAppStore((s) => s.workspaces);
   const startupPage = useAppStore((s) => s.userSettings.startupPage);
+  const sidebarLayouts = useAppStore((s) => s.userSettings.sidebarLayoutsByWorkspace);
   const selectWorkspace = useSelectWorkspace();
   const { open, setOpen } = useMenuOpenState(controlledOpen, onOpenChange);
 
@@ -155,16 +156,18 @@ export function AppSidebarWorkspacePicker({
           alreadySelected: workspace.id === activeId && !inControl,
           officeEnabled,
           startupPage,
+          startPageId: sidebarLayouts?.[workspace.id]?.start_page_id,
         });
+        setOpen(false);
         if (select) selectWorkspace(workspace);
         if (href) router.push(href);
-        setOpen(false);
         onActionComplete?.();
       });
     },
     [
       activeId,
       startupPage,
+      sidebarLayouts,
       router,
       selectWorkspace,
       officeEnabled,

@@ -13,7 +13,7 @@ import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { BOARD_GRAPH_FOCUS_PARAM } from "@/lib/links";
 import { getRecentTasks } from "@/lib/recent-tasks";
 import { readStartupHomeIntent } from "@/lib/startup-page";
-import { resolveHomeStartup } from "@/lib/navigation/workspace-home";
+import { chatCardPageStartHref, resolveHomeStartup } from "@/lib/navigation/workspace-home";
 import { useTranslation } from "react-i18next";
 
 type PageClientProps = {
@@ -30,14 +30,28 @@ export function PageClient({ workspaceId, initialTaskId, initialSessionId }: Pag
   const { isMobile } = useResponsiveBreakpoint();
   const { preferredView } = useTaskListingView();
   const startupPage = useAppStore((state) => state.userSettings.startupPage);
+  const startPageId = useAppStore((state) => {
+    const activeWorkspaceId = workspaceId ?? state.workspaces.activeId;
+    return activeWorkspaceId
+      ? state.userSettings.sidebarLayoutsByWorkspace?.[activeWorkspaceId]?.start_page_id
+      : undefined;
+  });
+  const startupIntent = readStartupHomeIntent(searchParams, initialTaskId, initialSessionId);
+  const skipWorkspaceStart = searchParams.get("workspaceStart") === "home";
+  const resolvedIntent = skipWorkspaceStart ? "overview" : startupIntent;
   const [recentTasks, setRecentTasks] = useState<ReturnType<typeof getRecentTasks> | null>(null);
-  const { href: redirectHref, openingLastTask } = resolveHomeStartup({
+  const { href: redirectHref, openingLastTask: startupOpeningLastTask } = resolveHomeStartup({
     startupPage,
     preferredView,
     workspaceId,
     recentTasks,
-    intent: readStartupHomeIntent(searchParams, initialTaskId, initialSessionId),
+    intent: resolvedIntent,
   });
+  let resolvedRedirectHref = redirectHref;
+  if (skipWorkspaceStart) resolvedRedirectHref = null;
+  else if (resolvedIntent === "startup" && startPageId)
+    resolvedRedirectHref = chatCardPageStartHref(startPageId);
+  const openingLastTask = !skipWorkspaceStart && startupOpeningLastTask;
   const [showOnboarding, setShowOnboarding] = useState(() => {
     if (typeof window === "undefined") return false;
     const completed = getLocalStorage(STORAGE_KEYS.ONBOARDING_COMPLETED, false);
@@ -56,8 +70,8 @@ export function PageClient({ workspaceId, initialTaskId, initialSessionId }: Pag
   }, []);
 
   useEffect(() => {
-    if (redirectHref) router.replace(redirectHref);
-  }, [redirectHref, router]);
+    if (resolvedRedirectHref) router.replace(resolvedRedirectHref);
+  }, [resolvedRedirectHref, router]);
 
   if (openingLastTask) {
     return (

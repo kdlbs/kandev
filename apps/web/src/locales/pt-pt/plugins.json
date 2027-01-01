@@ -453,6 +453,8 @@
   "chatCardPageTitle": "Página",
   "chatCardPageUnavailable": "Esta página não está disponível.",
   "chatCardRemovePage": "Remover página",
+  "chatCardUseAsStartPage": "Usar como página inicial",
+  "chatCardStopUsingAsStartPage": "Deixar de usar como página inicial",
   "chatCardBackHome": "Voltar à página inicial",
   "chatCardCanDoTitle": "Este cartão pode:",
   "chatCardPermissionTasks": "Ler as suas tarefas e workflows neste espaço de trabalho.",

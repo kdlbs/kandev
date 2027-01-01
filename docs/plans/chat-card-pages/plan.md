@@ -1,9 +1,10 @@
 ---
 created: 2026-12-31
-status: implemented
+status: in_progress
 requirements:
   - REQ-PLUGINS-CARDPAGE-001
   - REQ-PLUGINS-CARDPAGE-002
+  - REQ-PLUGINS-CARDPAGE-003
 system_design:
   - ../../specs/plugins/system-design/chat-home-card-pages.md
 legacy_specs: []
@@ -32,6 +33,7 @@ A second place to show an existing card. No new recipe, data access, approval, p
 
 - [x] [Task 01 · Page state and agent tool](task-01-journal-and-tool.md)
 - [x] [Task 02 · Page, sidebar entry and menus](task-02-page-and-entry.md)
+- [ ] [Task 03 · Workspace start page](task-03-start-page.md)
 
 ## Verification results
 

@@ -21,8 +21,13 @@ export function useNavContext(): NavContext {
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
   const inOffice = useInOffice();
   const startupPage = useAppStore((s) => s.userSettings.startupPage);
+  const startPageId = useAppStore((s) =>
+    workspaceId
+      ? s.userSettings.sidebarLayoutsByWorkspace?.[workspaceId]?.start_page_id
+      : undefined,
+  );
   const kanbanOff = useKanbanOff();
-  return { workspaceId, inOffice, startupPage, kanbanOff };
+  return { workspaceId, inOffice, startupPage, kanbanOff, startPageId };
 }
 
 /**

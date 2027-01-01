@@ -2,17 +2,21 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StateProvider } from "@/components/state-provider";
 import { EMPTY_CHAT_CARD_SNAPSHOT, type ChatCardSnapshot } from "@/lib/plugins/chat-card-types";
+import { defaultSidebarLayout } from "@/lib/sidebar/layout-types";
+import { createDefaultUserSettings } from "@/lib/ssr/user-settings";
 import { ChatCardPage } from "./chat-card-page";
 
 const state = vi.hoisted(() => ({ snapshot: null as ChatCardSnapshot | null }));
 const CARD_ID = "chat-a";
 const TITLE = "Task board";
+const CARD_ACTIONS = "Card actions";
 const actions = vi.hoisted(() => ({
   allow: vi.fn(),
   decline: vi.fn(),
   retry: vi.fn(),
   setPage: vi.fn(),
   undo: vi.fn(),
+  mutateSidebar: vi.fn(),
 }));
 
 vi.mock("@/lib/plugins/chat-card", () => ({
@@ -24,11 +28,30 @@ vi.mock("@/lib/plugins/chat-card", () => ({
   undoChatCard: actions.undo,
 }));
 
-function renderPageInWorkspace(workspaceId: string, accountId?: string) {
+vi.mock("@/hooks/domains/sidebar/use-sidebar-customization", () => ({
+  useSidebarCustomization: () => ({ mutate: actions.mutateSidebar, status: null, enabled: true }),
+}));
+
+function renderPageInWorkspace(workspaceId: string, accountId?: string, startPageId?: string) {
   return render(
     <StateProvider
       initialState={{
         workspaces: { activeId: workspaceId, items: [] },
+        ...(startPageId
+          ? {
+              userSettings: {
+                ...createDefaultUserSettings(),
+                sidebarLayoutsByWorkspace: {
+                  [workspaceId]: {
+                    version: 1,
+                    revision: 1,
+                    nodes: [],
+                    start_page_id: startPageId,
+                  },
+                },
+              },
+            }
+          : {}),
         ...(accountId
           ? {
               auth: {
@@ -107,7 +130,7 @@ describe("ChatCardPage", () => {
     expect(screen.getByTestId("page-card-body").parentElement?.className).toContain(
       "[&_[data-slot='surface-action']]:px-0",
     );
-    fireEvent.keyDown(screen.getByRole("button", { name: "Card actions" }), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Remove page" }));
     expect(actions.setPage).toHaveBeenCalledWith(CARD_ID, false);
   });
@@ -119,9 +142,34 @@ describe("ChatCardPage", () => {
       cards: snapshot.cards?.map((entry) => ({ ...entry, answering: true })),
     };
     renderPageInWorkspace("ws-1");
-    fireEvent.keyDown(screen.getByRole("button", { name: "Card actions" }), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
     const removePage = await screen.findByRole("menuitem", { name: "Remove page" });
     expect(removePage.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("sets and clears the workspace start page from the page menu", async () => {
+    state.snapshot = pageSnapshot();
+    renderPageInWorkspace("ws-1");
+    fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Use as start page" }));
+    expect(actions.mutateSidebar).toHaveBeenCalledTimes(1);
+    const setStartPage = actions.mutateSidebar.mock.calls[0]?.[0] as (
+      layout: ReturnType<typeof defaultSidebarLayout>,
+    ) => ReturnType<typeof defaultSidebarLayout>;
+    expect(setStartPage(defaultSidebarLayout()).startPageId).toBe(CARD_ID);
+
+    actions.mutateSidebar.mockClear();
+    cleanup();
+    renderPageInWorkspace("ws-1", undefined, CARD_ID);
+    fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Stop using as start page" }));
+    expect(actions.mutateSidebar).toHaveBeenCalledTimes(1);
+    const clearStartPage = actions.mutateSidebar.mock.calls[0]?.[0] as (
+      layout: ReturnType<typeof defaultSidebarLayout>,
+    ) => ReturnType<typeof defaultSidebarLayout>;
+    expect(clearStartPage({ ...defaultSidebarLayout(), startPageId: CARD_ID }).startPageId).toBe(
+      undefined,
+    );
   });
 });
 
@@ -242,7 +290,7 @@ describe("ChatCardPage unavailable states", () => {
     renderPageInWorkspace("ws-1");
     expect(screen.getByText("Page removed. The card is still on Home.")).not.toBeNull();
     const undo = screen.getByRole("button", { name: "Undo" });
-    const backHome = screen.getByRole("link", { name: "Back to Home" });
+    const backHome = screen.getAllByRole("link", { name: "Back to Home" }).at(-1)!;
     expect(undo.getAttribute("data-variant")).toBe("outline");
     expect(backHome.getAttribute("data-variant")).toBe("outline");
     expect(undo.getAttribute("data-size")).toBe("default");
@@ -331,7 +379,7 @@ describe("ChatCardPage unavailable states", () => {
     state.snapshot = pageSnapshot({ cards: [] });
     const view = renderPageInWorkspace("ws-1");
     expect(screen.getByText("This page is not available.")).not.toBeNull();
-    const backHome = screen.getByRole("link", { name: "Back to Home" });
+    const backHome = screen.getAllByRole("link", { name: "Back to Home" }).at(-1)!;
     expect(backHome.getAttribute("aria-current")).toBe(null);
     expect(backHome.getAttribute("data-variant")).toBe("outline");
     expect(backHome.getAttribute("data-size")).toBe("default");

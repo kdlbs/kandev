@@ -4,6 +4,7 @@ import {
   CHAT_CARD_PAGE_OWNER,
   clearChatCardPageNav,
   isChatCardPageNavLoading,
+  resolveChatCardPageStart,
   updateChatCardPageNav,
   type ChatCardPageNavState,
 } from "./chat-card-page-nav";
@@ -102,6 +103,44 @@ describe("chat card page navigation context", () => {
     expect(isChatCardPageNavLoading(snapshot({ workspaceId: "ws-old" }), context)).toBe(true);
   });
 
+  it("resolves an automatic start page only after the current workspace snapshot settles", () => {
+    const context = { account: "user-a", workspaceId: "ws-1" };
+    const page = {
+      ...EMPTY_CHAT_CARD_SNAPSHOT,
+      id: "chat-a",
+      phase: "live" as const,
+      page: true,
+      card: { id: "chat-a", draft: 1, title: "A", digest: "d" },
+    };
+
+    expect(resolveChatCardPageStart(snapshot({ state: null }), "chat-a", context)).toBe("loading");
+    expect(resolveChatCardPageStart(snapshot({ cards: [page] }), "chat-a", context)).toBe(
+      "available",
+    );
+    expect(resolveChatCardPageStart(snapshot(), "chat-a", context)).toBe("unavailable");
+    expect(
+      resolveChatCardPageStart(snapshot({ cards: [{ ...page, page: false }] }), "chat-a", context),
+    ).toBe("unavailable");
+    expect(
+      resolveChatCardPageStart(
+        snapshot({ cards: [{ ...page, phase: "removed", removed: true }] }),
+        "chat-a",
+        context,
+      ),
+    ).toBe("unavailable");
+    expect(resolveChatCardPageStart(snapshot({ accessRefused: true }), "chat-a", context)).toBe(
+      "unavailable",
+    );
+    expect(resolveChatCardPageStart(snapshot({ workspaceId: "ws-old" }), "chat-a", context)).toBe(
+      "loading",
+    );
+    expect(resolveChatCardPageStart(snapshot({ accountId: "user-old" }), "chat-a", context)).toBe(
+      "loading",
+    );
+  });
+});
+
+describe("chat card page navigation cleanup", () => {
   it("clears entries on account or workspace changes and refused access", () => {
     const navState: ChatCardPageNavState = { context: null, pages: [] };
     const context = { account: "user-a", workspaceId: "ws-1" };

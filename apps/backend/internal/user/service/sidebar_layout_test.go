@@ -41,6 +41,7 @@ func TestSidebarLayoutPatchIsScopedAndRevisionChecked(t *testing.T) {
 			"expected_revision": 0,
 			"layout": {
 				"version": 1,
+				"start_page_id": "card/a",
 				"nodes": [{"id":"home","kind":"builtin","visible":false,"destination_id":"home"}]
 			}
 		}
@@ -50,6 +51,9 @@ func TestSidebarLayoutPatchIsScopedAndRevisionChecked(t *testing.T) {
 	}
 	if got.SidebarLayoutsByWorkspace["a"].Revision != 1 || got.SidebarLayoutsByWorkspace["a"].Nodes[0].Visible {
 		t.Fatalf("workspace a layout = %+v, want hidden home at revision 1", got.SidebarLayoutsByWorkspace["a"])
+	}
+	if got.SidebarLayoutsByWorkspace["a"].StartPageID != "card/a" {
+		t.Fatalf("workspace a start page = %q, want card/a", got.SidebarLayoutsByWorkspace["a"].StartPageID)
 	}
 	if got.SidebarLayoutsByWorkspace["b"].Revision != 0 {
 		t.Fatalf("workspace b layout changed: %+v", got.SidebarLayoutsByWorkspace["b"])

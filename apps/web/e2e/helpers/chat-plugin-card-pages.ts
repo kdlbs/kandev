@@ -128,7 +128,7 @@ async function waitForCenteredPageMessage(page: Page): Promise<void> {
 
 type ScreenshotTheme = "light" | "dark";
 
-async function setTheme(page: Page, theme: ScreenshotTheme): Promise<void> {
+export async function setCardPageTheme(page: Page, theme: ScreenshotTheme): Promise<void> {
   const wantsDark = theme === "dark";
   const isPhone = (page.viewportSize()?.width ?? 1024) <= 600;
   const isDark = await page.evaluate(() => document.documentElement.classList.contains("dark"));
@@ -163,6 +163,21 @@ async function setTheme(page: Page, theme: ScreenshotTheme): Promise<void> {
       document.documentElement.classList.contains("dark") === (requestedTheme === "dark"),
     theme,
   );
+}
+
+export async function saveStartPageScreenshot(
+  page: Page,
+  testInfo: TestInfo,
+  filename: string,
+): Promise<void> {
+  const directory = screenshotDirectory(testInfo);
+  fs.mkdirSync(directory, { recursive: true });
+  await page.screenshot({
+    path: path.join(directory, filename),
+    fullPage: true,
+    animations: "disabled",
+    scale: "css",
+  });
 }
 
 async function activate(page: Page, locator: Locator, phone: boolean) {
@@ -238,7 +253,10 @@ async function removePageAndCapture(
   const removeAgain = page.getByRole("menuitem", { name: "Remove page" });
   if (phone) await removeAgain.tap();
   else await removeAgain.click();
-  await page.getByRole("link", { name: "Back to Home" }).click();
+  await page
+    .getByTestId("chat-card-page-message-actions")
+    .getByRole("link", { name: "Back to Home" })
+    .click();
   await expect(page.getByTestId("workspace-home")).toBeVisible();
 }
 
@@ -254,7 +272,7 @@ async function captureUnknownPage(
   for (const viewport of viewports) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     for (const theme of ["light", "dark"] as const) {
-      await setTheme(page, theme);
+      await setCardPageTheme(page, theme);
       await waitForCenteredPageMessage(page);
       await save(
         page,
@@ -287,7 +305,7 @@ export async function captureLoadingSidebarEntryScreenshot({
 }): Promise<void> {
   const directory = screenshotDirectory(testInfo);
   fs.mkdirSync(directory, { recursive: true });
-  await setTheme(page, "light");
+  await setCardPageTheme(page, "light");
   await page.setViewportSize({ width: viewport.width, height: viewport.height });
 
   const settingsResponse = await page.request.get(`${backend.baseUrl}/api/v1/user/settings`);
@@ -395,7 +413,7 @@ async function captureHomeTheme({
 }): Promise<void> {
   const prefix = `${phone ? "phone" : "desktop"}-${viewport.label}-${theme}`;
   await expect(page.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
-  await setTheme(page, theme);
+  await setCardPageTheme(page, theme);
   await openHomeMenu(page, title, phone);
   await save(page, directory, `${prefix}-card-menu.png`);
   await openPageFromHome(page, chat.draftId, phone);

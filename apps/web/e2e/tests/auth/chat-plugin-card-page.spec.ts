@@ -22,6 +22,8 @@ import {
   captureCardPageScreenshots,
   expectPageSidebarEntry,
   homeCard,
+  saveStartPageScreenshot,
+  setCardPageTheme,
   setPageFromChat,
 } from "../../helpers/chat-plugin-card-pages";
 
@@ -36,9 +38,18 @@ const NOTE_TITLE = "Retained note card";
 async function openCardPageFromHome(page: import("@playwright/test").Page, cardId: string) {
   const panel = homeCard(page, "Task board");
   await panel.getByRole("button", { name: "Card actions" }).click();
-  await page.getByRole("menuitem", { name: "Open as page" }).click();
+  await page.getByRole("menuitem", { name: /^Open( as)? page$/ }).click();
   await expect(page).toHaveURL(new RegExp(`/pages/${cardId}$`));
   await expect(page.getByText(TASK_TITLES[0]!, { exact: true })).toBeVisible({ timeout: 30_000 });
+}
+
+async function openRealHome(page: import("@playwright/test").Page): Promise<void> {
+  await page.getByTestId("app-sidebar").getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page.getByTestId("workspace-home")).toBeVisible();
+}
+
+async function openWorkspaceLogo(page: import("@playwright/test").Page): Promise<void> {
+  await page.getByRole("link", { name: "Kandev home", exact: true }).click();
 }
 
 async function assertPageEntryRestored(
@@ -252,6 +263,119 @@ test.describe.serial("chat card page desktop", () => {
       await expect(page.getByTestId("workspace-home")).toBeVisible();
       await selectSoloWorkspace(page, backend, workspace.workspaceId);
       await expectPageSidebarEntry(page, boardChat.draftId, false, true);
+
+      await openCardPageFromHome(page, boardChat.draftId);
+      await page.getByRole("button", { name: "Card actions" }).click();
+      await page.getByRole("menuitem", { name: "Use as start page" }).click();
+      await expect
+        .poll(async () => {
+          const response = await page.request.get(`${backend.baseUrl}/api/v1/user/settings`);
+          const result = (await response.json()) as {
+            settings: {
+              sidebar_layouts_by_workspace?: Record<string, { start_page_id?: string }>;
+            };
+          };
+          return result.settings.sidebar_layouts_by_workspace?.[workspace.workspaceId]
+            ?.start_page_id;
+        })
+        .toBe(boardChat.draftId);
+      for (const theme of ["light", "dark"] as const) {
+        await setCardPageTheme(page, theme);
+        await page.getByRole("button", { name: "Card actions" }).click();
+        await expect(
+          page.getByRole("menuitem", { name: "Stop using as start page" }),
+        ).toBeVisible();
+        await saveStartPageScreenshot(
+          page,
+          test.info(),
+          `start-page-desktop-1440x900-${theme}-menu.png`,
+        );
+        await page.keyboard.press("Escape");
+      }
+
+      await page.getByRole("button", { name: "Card actions" }).click();
+      await page.getByRole("menuitem", { name: "Stop using as start page" }).click();
+      await expect
+        .poll(async () => {
+          const response = await page.request.get(`${backend.baseUrl}/api/v1/user/settings`);
+          const result = (await response.json()) as {
+            settings: {
+              sidebar_layouts_by_workspace?: Record<string, { start_page_id?: string }>;
+            };
+          };
+          return result.settings.sidebar_layouts_by_workspace?.[workspace.workspaceId]
+            ?.start_page_id;
+        })
+        .toBeUndefined();
+      await page.getByRole("button", { name: "Card actions" }).click();
+      await page.getByRole("menuitem", { name: "Use as start page" }).click();
+      await expect
+        .poll(async () => {
+          const response = await page.request.get(`${backend.baseUrl}/api/v1/user/settings`);
+          const result = (await response.json()) as {
+            settings: {
+              sidebar_layouts_by_workspace?: Record<string, { start_page_id?: string }>;
+            };
+          };
+          return result.settings.sidebar_layouts_by_workspace?.[workspace.workspaceId]
+            ?.start_page_id;
+        })
+        .toBe(boardChat.draftId);
+
+      await page.goto(`/?workspaceId=${encodeURIComponent(workspace.workspaceId)}`);
+      await expect(page).toHaveURL(
+        new RegExp(`/pages/${encodeURIComponent(boardChat.draftId)}\\?workspaceStart=1$`),
+      );
+      await openRealHome(page);
+      await expect(page.getByTestId("workspace-home")).toBeVisible();
+      await openWorkspaceLogo(page);
+      await expect(page).toHaveURL(
+        new RegExp(`/pages/${encodeURIComponent(boardChat.draftId)}\\?workspaceStart=1$`),
+      );
+      for (const theme of ["light", "dark"] as const) {
+        await setCardPageTheme(page, theme);
+        await page.reload();
+        await expect(page.getByText(TASK_TITLES[0]!, { exact: true })).toBeVisible({
+          timeout: 30_000,
+        });
+        await saveStartPageScreenshot(
+          page,
+          test.info(),
+          `start-page-desktop-1440x900-${theme}-after-reload.png`,
+        );
+      }
+      await selectSoloWorkspace(page, backend, otherWorkspace.workspaceId);
+      await selectSoloWorkspace(page, backend, workspace.workspaceId, false, boardChat.draftId);
+      await expect(page.getByText(TASK_TITLES[0]!, { exact: true })).toBeVisible();
+
+      await page.getByRole("button", { name: "Card actions" }).click();
+      await page.getByRole("menuitem", { name: "Remove page" }).click();
+      await expect(page.getByTestId("workspace-home")).toBeVisible();
+      await expect(page.getByText("Page removed. The card is still on Home.")).toHaveCount(0);
+      await homeCard(page, "Task board").getByRole("button", { name: "Card actions" }).click();
+      await page.getByRole("menuitem", { name: "Undo" }).click();
+      await assertPageEntryRestored(page, backend, workspace.workspaceId, boardChat.draftId);
+      await openWorkspaceLogo(page);
+      await expect(page).toHaveURL(
+        new RegExp(`/pages/${encodeURIComponent(boardChat.draftId)}\\?workspaceStart=1$`),
+      );
+
+      await openRealHome(page);
+      await homeCard(page, "Task board").getByRole("button", { name: "Card actions" }).click();
+      await page.getByRole("menuitem", { name: "Remove", exact: true }).click();
+      const startRemovedPanel = page
+        .getByTestId("chat-card-panel")
+        .filter({ hasText: "Card removed" });
+      await expect(startRemovedPanel.getByText("Card removed")).toBeVisible({ timeout: 30_000 });
+      await openWorkspaceLogo(page);
+      await expect(page.getByTestId("workspace-home")).toBeVisible();
+      await expect(page.getByText("This page is not available.")).toHaveCount(0);
+      await startRemovedPanel.getByRole("button", { name: "Undo" }).click();
+      await assertPageEntryRestored(page, backend, workspace.workspaceId, boardChat.draftId);
+      await openWorkspaceLogo(page);
+      await expect(page).toHaveURL(
+        new RegExp(`/pages/${encodeURIComponent(boardChat.draftId)}\\?workspaceStart=1$`),
+      );
       expect(seeded.tasks).toHaveLength(3);
     } finally {
       await test.info().attach("chat-card-state-reads.json", {

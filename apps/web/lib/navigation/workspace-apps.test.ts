@@ -44,6 +44,28 @@ it("keeps every Home intent scoped when a workspace turns Kanban off", () => {
   );
 });
 
+it("selects a saved start page when switching into its workspace", () => {
+  const workspace = { id: "ws/1&x" };
+  expect(
+    resolveWorkspacePickerHome({
+      workspace,
+      alreadySelected: false,
+      officeEnabled: true,
+      startupPage: "threads",
+      startPageId: "card/a",
+    }),
+  ).toEqual({ select: true, href: "/pages/card%2Fa?workspaceStart=1" });
+  expect(
+    resolveWorkspacePickerHome({
+      workspace,
+      alreadySelected: true,
+      officeEnabled: true,
+      startupPage: "threads",
+      startPageId: "card/a",
+    }),
+  ).toEqual({ select: true, href: "/pages/card%2Fa?workspaceStart=1" });
+});
+
 it("selects an enabled preferred Home, then its default, then registry order", () => {
   const alpha = { id: "alpha", enabled: true };
   const beta = { id: "beta", enabled: true };

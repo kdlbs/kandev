@@ -33,6 +33,12 @@ The user decided these on 31 December 2026.
 - **AC-PLUGINS-CARDPAGE-002.1:** The page shall show the same checked module as the card, at full width. It shall read no data that the card may not read and shall never widen approval. A rename or edit shall update the card, the page and the entry together.
 - **AC-PLUGINS-CARDPAGE-002.2:** An address whose page cannot be shown shall say so and offer a way back Home. It shall not show another screen, and shall not say this before the cards have loaded.
 
+### REQ-PLUGINS-CARDPAGE-003: Return to a chosen page
+
+- **AC-PLUGINS-CARDPAGE-003.1:** The person shall be able to choose or clear one card page as the start page from that page's existing menu. The choice shall be private to the person and workspace.
+- **AC-PLUGINS-CARDPAGE-003.2:** Opening `/`, choosing the workspace logo, or switching to a workspace shall open its chosen page. The Home navigation entry shall still open real Home, and explicit addresses shall keep their target.
+- **AC-PLUGINS-CARDPAGE-003.3:** If the chosen page is removed, disabled, or cannot be accessed, automatic navigation shall quietly fall back to the workspace's normal Home. Restoring the page with Undo shall make it the start page again. Without a chosen page, startup behavior shall not change.
+
 ## Out of scope
 
 Choosing an address or icon, sharing a page, arranging several cards on one page, and a page that has no card.
