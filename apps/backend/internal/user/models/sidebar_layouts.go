@@ -19,6 +19,7 @@ const (
 type SidebarLayout struct {
 	NavigationHeight   *int                `json:"navigation_height,omitempty"`
 	NavigationExpanded bool                `json:"navigation_expanded,omitempty"`
+	StartPageID        string              `json:"start_page_id,omitempty"`
 	Version            int                 `json:"version"`
 	Revision           int64               `json:"revision"`
 	Nodes              []SidebarLayoutNode `json:"nodes"`

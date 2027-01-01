@@ -30,6 +30,11 @@ export function AppSidebarHomeItem({ collapsed }: { collapsed: boolean }) {
   const { t } = useTranslation();
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
   const startupPage = useAppStore((s) => s.userSettings.startupPage);
+  const startPageId = useAppStore((s) =>
+    workspaceId
+      ? s.userSettings.sidebarLayoutsByWorkspace?.[workspaceId]?.start_page_id
+      : undefined,
+  );
   const mode = useOfficeModeState();
   const pathname = usePathname();
   const inOffice = mode === "office";
@@ -37,7 +42,7 @@ export function AppSidebarHomeItem({ collapsed }: { collapsed: boolean }) {
   const homeHref =
     mode === "unknown"
       ? undefined
-      : homeDestinationHref({ workspaceId, inOffice, startupPage, kanbanOff });
+      : homeDestinationHref({ workspaceId, inOffice, startupPage, kanbanOff, startPageId });
 
   return (
     <AppSidebarNavItem

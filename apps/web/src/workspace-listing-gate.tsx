@@ -7,7 +7,7 @@ import { mapWorkspaceItem, readActiveWorkspaceCookie } from "@/lib/routing/route
 import { readJourneyUserSettings, readJourneyWorkspaces } from "@/hooks/journey-metadata-resources";
 import { fetchTaskSession } from "@/lib/api/domains/session-api";
 import { isKanbanOff } from "@/lib/navigation/workspace-apps";
-import { resolveHomeHref } from "@/lib/navigation/workspace-home";
+import { resolveHomeHref, workspaceStartPageHref } from "@/lib/navigation/workspace-home";
 import { linkToTask } from "@/lib/links";
 import type { WorkspaceItem } from "@/lib/state/slices/workspace/selectors";
 import { RouteLoading } from "./spa-route-chrome";
@@ -87,9 +87,20 @@ function DisabledListing({
   const taskId = query.get("taskId");
   const sessionId = query.get("sessionId");
   const retryVersion = useAppStore((state) => state.workspaceContextRead.retryVersion);
+  const startPageId = useAppStore(
+    (state) => state.userSettings.sidebarLayoutsByWorkspace?.[workspace.id]?.start_page_id,
+  );
   const current = pathname + (query.size > 0 ? `?${query.toString()}` : "");
   const home = resolveHomeHref({ workspaceId: workspace.id, kanbanOff: true });
-  const keepHome = !taskId && !sessionId && (preservePath || current === home);
+  const startPageHref = workspaceStartPageHref(startPageId, pathname, query);
+  const explicitHomeRoute = query.get("home") === "overview" || query.has("workflowId");
+  const keepHome =
+    !taskId &&
+    !sessionId &&
+    (query.get("workspaceStart") === "home" ||
+      explicitHomeRoute ||
+      preservePath ||
+      current === home);
   const [unavailable, setUnavailable] = useState<{ href: string; retryVersion: number }>();
 
   useEffect(() => {
@@ -106,9 +117,21 @@ function DisabledListing({
         .catch(() => {
           if (!controller.signal.aborted) setUnavailable({ href: current, retryVersion });
         });
-    } else if (!keepHome) router.replace(home);
+    } else if (startPageHref) router.replace(startPageHref);
+    else if (!keepHome) router.replace(home);
     return () => controller.abort();
-  }, [current, home, keepHome, retryVersion, router, sessionId, store, taskId, workspace.id]);
+  }, [
+    current,
+    home,
+    keepHome,
+    retryVersion,
+    router,
+    sessionId,
+    startPageHref,
+    store,
+    taskId,
+    workspace.id,
+  ]);
 
   if (unavailable?.href === current && unavailable.retryVersion === retryVersion) {
     return <TasksWorkspaceError missing={false} />;

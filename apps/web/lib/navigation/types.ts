@@ -58,6 +58,7 @@ export type NavContext = {
   workspaceId: string | null;
   inOffice: boolean;
   startupPage?: StartupPage;
+  startPageId?: string;
 };
 
 export type DestinationHref = string | ((ctx: NavContext) => string);

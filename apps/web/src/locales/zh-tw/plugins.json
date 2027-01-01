@@ -453,6 +453,8 @@
   "chatCardPageTitle": "頁面",
   "chatCardPageUnavailable": "此頁面無法使用。",
   "chatCardRemovePage": "移除頁面",
+  "chatCardUseAsStartPage": "設為起始頁",
+  "chatCardStopUsingAsStartPage": "停止作為起始頁",
   "chatCardBackHome": "返回首頁",
   "chatCardCanDoTitle": "此卡片可以：",
   "chatCardPermissionTasks": "讀取您在此工作區中可見的任務和工作流程。",

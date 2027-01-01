@@ -61,6 +61,12 @@ The entries are per workspace and per person, like the cards. Switching workspac
 
 The card menu reads Undo, Open as page, Remove. Choosing Open as page also opens the page once the server has accepted it, if the person is still on Home in the same workspace; a page made from chat does not navigate. With a page it reads Undo, Open page, Remove page, Remove. Phone full view uses the same menu with 44px targets. "Open larger" on a task card is unchanged.
 
+## Start page
+
+The existing per-user, per-workspace sidebar layout stores the optional `start_page_id`. The page menu toggles that field, so no second preference store or workspace-wide setting is needed. Opening `/`, the workspace logo, and workspace selection use the saved id with an automatic-start marker. The page route waits for the active workspace's card snapshot and accepts only a live page with access. If that automatic target is no longer available, the route returns to the workspace's normal Home. A direct `/pages/<id>` address has no marker and keeps the existing unavailable-page behavior. The sidebar Home destination remains unchanged. With no saved id, existing Kanban and Office startup routing remains unchanged.
+
+On phones, the existing page action menu is the entry point; its menu items retain the current 44px touch targets. The feature adds no second screen or extra navigation control. Page content, scroll ownership, and responsive card composition remain unchanged.
+
 ## Risks
 
 - A card that changes id (only an upgraded single card whose Undo restores another draft) changes its address. The old address shows the unavailable state.

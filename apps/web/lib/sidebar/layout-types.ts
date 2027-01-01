@@ -34,6 +34,7 @@ export type SidebarLayoutNode = {
 export type SidebarLayout = {
   navigationHeight?: number;
   navigationExpanded?: boolean;
+  startPageId?: string;
   version: number;
   revision: number;
   nodes: SidebarLayoutNode[];
@@ -90,6 +91,7 @@ export function fromApiSidebarLayout(value: SidebarLayoutApi | null | undefined)
     ...(value.navigation_expanded !== undefined
       ? { navigationExpanded: value.navigation_expanded }
       : {}),
+    ...(value.start_page_id !== undefined ? { startPageId: value.start_page_id } : {}),
     ...(value.unsupported_version ? { unsupportedVersion: true } : {}),
     nodes: materializeSidebarBuiltinNodes(
       value.nodes.map((node) => ({
@@ -155,6 +157,7 @@ export function toApiSidebarLayout(value: SidebarLayout): SidebarLayoutApi {
     ...(value.navigationExpanded !== undefined
       ? { navigation_expanded: value.navigationExpanded }
       : {}),
+    ...(value.startPageId !== undefined ? { start_page_id: value.startPageId } : {}),
     nodes: value.nodes.map((node) => ({
       id: node.id,
       kind: node.kind,

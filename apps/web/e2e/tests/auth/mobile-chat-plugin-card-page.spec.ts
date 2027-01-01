@@ -18,6 +18,8 @@ import {
   captureLoadingSidebarEntryScreenshot,
   captureCardPageScreenshots,
   expectPageSidebarEntry,
+  saveStartPageScreenshot,
+  setCardPageTheme,
   setPageFromChat,
 } from "../../helpers/chat-plugin-card-pages";
 
@@ -74,6 +76,15 @@ async function expectActivePhonePluginTint(row: Locator) {
       `${theme} active row should retain the neutral outline`,
     ).toBe(backgrounds[theme].inactiveBorder);
   }
+}
+
+async function openRealHome(page: import("@playwright/test").Page): Promise<void> {
+  await page.getByTestId("app-nav-trigger").tap();
+  await page
+    .getByRole("dialog", { name: "Menu" })
+    .getByRole("link", { name: "Home", exact: true })
+    .tap();
+  await expect(page.getByTestId("workspace-home")).toBeVisible();
 }
 
 test.describe.serial("chat card page phone", () => {
@@ -134,7 +145,7 @@ test.describe.serial("chat card page phone", () => {
       const panel = home.getByTestId("chat-card-full-view").getByTestId("chat-card-panel");
       await expect(panel).toBeVisible();
       await panel.getByRole("button", { name: "Card actions" }).tap();
-      await home.getByRole("menuitem", { name: "Open as page" }).tap();
+      await home.getByRole("menuitem", { name: /^Open( as)? page$/ }).tap();
       await expect(home).toHaveURL(new RegExp(`/pages/${boardChat.draftId}$`));
       await expect(home.getByText(TASK_TITLES[0]!, { exact: true })).toBeVisible({
         timeout: 30_000,
@@ -186,6 +197,114 @@ test.describe.serial("chat card page phone", () => {
       await expect(home.getByTestId("workspace-home")).toBeVisible();
       await selectSoloWorkspace(home, backend, workspace.workspaceId, true);
       await expectPageSidebarEntry(home, boardChat.draftId, true, true);
+
+      await row.tap();
+      const startPanel = home.getByTestId("chat-card-full-view").getByTestId("chat-card-panel");
+      await startPanel.getByRole("button", { name: "Card actions" }).tap();
+      await home.getByRole("menuitem", { name: /^Open( as)? page$/ }).tap();
+      await expect(home).toHaveURL(new RegExp(`/pages/${boardChat.draftId}$`));
+      await home.getByRole("button", { name: "Card actions" }).tap();
+      await home.getByRole("menuitem", { name: "Use as start page" }).tap();
+      await expect
+        .poll(async () => {
+          const response = await home.request.get(`${backend.baseUrl}/api/v1/user/settings`);
+          const result = (await response.json()) as {
+            settings: {
+              sidebar_layouts_by_workspace?: Record<string, { start_page_id?: string }>;
+            };
+          };
+          return result.settings.sidebar_layouts_by_workspace?.[workspace.workspaceId]
+            ?.start_page_id;
+        })
+        .toBe(boardChat.draftId);
+      for (const theme of ["light", "dark"] as const) {
+        await setCardPageTheme(home, theme);
+        await home.getByRole("button", { name: "Card actions" }).tap();
+        await expect(
+          home.getByRole("menuitem", { name: "Stop using as start page" }),
+        ).toBeVisible();
+        await saveStartPageScreenshot(
+          home,
+          test.info(),
+          `start-page-phone-390x844-${theme}-menu.png`,
+        );
+        await home.keyboard.press("Escape");
+      }
+
+      await home.getByRole("button", { name: "Card actions" }).tap();
+      await home.getByRole("menuitem", { name: "Stop using as start page" }).tap();
+      await expect
+        .poll(async () => {
+          const response = await home.request.get(`${backend.baseUrl}/api/v1/user/settings`);
+          const result = (await response.json()) as {
+            settings: {
+              sidebar_layouts_by_workspace?: Record<string, { start_page_id?: string }>;
+            };
+          };
+          return result.settings.sidebar_layouts_by_workspace?.[workspace.workspaceId]
+            ?.start_page_id;
+        })
+        .toBeUndefined();
+      await home.getByRole("button", { name: "Card actions" }).tap();
+      await home.getByRole("menuitem", { name: "Use as start page" }).tap();
+      await expect
+        .poll(async () => {
+          const response = await home.request.get(`${backend.baseUrl}/api/v1/user/settings`);
+          const result = (await response.json()) as {
+            settings: {
+              sidebar_layouts_by_workspace?: Record<string, { start_page_id?: string }>;
+            };
+          };
+          return result.settings.sidebar_layouts_by_workspace?.[workspace.workspaceId]
+            ?.start_page_id;
+        })
+        .toBe(boardChat.draftId);
+
+      await home.goto(`/?workspaceId=${encodeURIComponent(workspace.workspaceId)}`);
+      await expect(home).toHaveURL(
+        new RegExp(`/pages/${encodeURIComponent(boardChat.draftId)}\\?workspaceStart=1$`),
+      );
+      await openRealHome(home);
+      await expect(home.getByTestId("workspace-home")).toBeVisible();
+      await home.goto(`/?workspaceId=${encodeURIComponent(workspace.workspaceId)}`);
+      await expect(home).toHaveURL(
+        new RegExp(`/pages/${encodeURIComponent(boardChat.draftId)}\\?workspaceStart=1$`),
+      );
+      for (const theme of ["light", "dark"] as const) {
+        await setCardPageTheme(home, theme);
+        await home.reload();
+        await expect(home.getByText(TASK_TITLES[0]!, { exact: true })).toBeVisible({
+          timeout: 30_000,
+        });
+        await saveStartPageScreenshot(
+          home,
+          test.info(),
+          `start-page-phone-390x844-${theme}-after-reload.png`,
+        );
+      }
+      await selectSoloWorkspace(home, backend, otherWorkspace.workspaceId, true);
+      await selectSoloWorkspace(home, backend, workspace.workspaceId, true, boardChat.draftId);
+      await expect(home.getByText(TASK_TITLES[0]!, { exact: true })).toBeVisible();
+
+      await home.getByRole("button", { name: "Card actions" }).tap();
+      await home.getByRole("menuitem", { name: "Remove page" }).tap();
+      await expect(home.getByTestId("workspace-home")).toBeVisible();
+      await expect(home.getByText("Page removed. The card is still on Home.")).toHaveCount(0);
+      await row.tap();
+      const restorePanel = home.getByTestId("chat-card-full-view").getByTestId("chat-card-panel");
+      await restorePanel.getByRole("button", { name: "Card actions" }).tap();
+      await home.getByRole("menuitem", { name: "Undo" }).tap();
+      await waitForCard(
+        context,
+        backend,
+        workspace.workspaceId,
+        (state) => Boolean(state.cards?.find((entry) => entry.id === boardChat.draftId)?.page),
+        "Undo should restore the phone start page",
+      );
+      await home.goto(`/?workspaceId=${encodeURIComponent(workspace.workspaceId)}`);
+      await expect(home).toHaveURL(
+        new RegExp(`/pages/${encodeURIComponent(boardChat.draftId)}\\?workspaceStart=1$`),
+      );
     } finally {
       await context.close();
     }

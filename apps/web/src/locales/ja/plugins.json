@@ -453,6 +453,8 @@
   "chatCardPageTitle": "ページ",
   "chatCardPageUnavailable": "このページは利用できません。",
   "chatCardRemovePage": "ページを削除",
+  "chatCardUseAsStartPage": "開始ページとして使用",
+  "chatCardStopUsingAsStartPage": "開始ページとして使用しない",
   "chatCardBackHome": "ホームに戻る",
   "chatCardCanDoTitle": "このカードでできること:",
   "chatCardPermissionTasks": "このワークスペースで表示できるタスクとワークフローを読み取ります。",

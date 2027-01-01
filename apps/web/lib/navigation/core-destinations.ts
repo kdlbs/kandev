@@ -45,7 +45,7 @@ import type { Destination, NavContext } from "./types";
  * resolve one rule and cannot disagree.
  */
 export function homeDestinationHref(ctx: NavContext): string {
-  return resolveHomeHref(ctx);
+  return resolveHomeHref({ ...ctx, skipWorkspaceStart: Boolean(ctx.startPageId) });
 }
 
 /**
@@ -72,7 +72,12 @@ export const APP_DESTINATIONS: Destination[] = [
       id: "nav-home",
       labelKey: "common:commandGoToHome",
       keywordsKey: "common:commandGoToHomeKeywords",
-      href: (ctx) => resolveHomeHref({ ...ctx, intent: "palette" }),
+      href: (ctx) =>
+        resolveHomeHref({
+          ...ctx,
+          intent: "palette",
+          skipWorkspaceStart: Boolean(ctx.startPageId),
+        }),
     },
   },
   {

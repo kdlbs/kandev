@@ -461,6 +461,8 @@
   "chatCardPageTitle": "Page",
   "chatCardPageUnavailable": "Cette page n’est pas disponible.",
   "chatCardRemovePage": "Supprimer la page",
+  "chatCardUseAsStartPage": "Utiliser comme page de démarrage",
+  "chatCardStopUsingAsStartPage": "Ne plus utiliser comme page de démarrage",
   "chatCardBackHome": "Retour à l’accueil",
   "chatCardCanDoTitle": "Cette carte peut :",
   "chatCardPermissionTasks": "Lire vos tâches et workflows dans cet espace de travail.",

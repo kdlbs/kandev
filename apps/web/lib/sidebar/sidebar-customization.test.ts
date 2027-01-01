@@ -67,6 +67,15 @@ describe("saved sidebar customization", () => {
         ?.visible,
     ).toBe(false);
   });
+
+  it("keeps the chosen start page in the per-workspace saved layout", () => {
+    const saved = fromApiSidebarLayout({
+      ...toApiSidebarLayout(defaultSidebarLayout()),
+      start_page_id: "card/a",
+    });
+    expect(saved.startPageId).toBe("card/a");
+    expect(toApiSidebarLayout(saved).start_page_id).toBe("card/a");
+  });
 });
 
 describe("legacy Coordinator node ID collisions", () => {

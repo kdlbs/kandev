@@ -29,6 +29,37 @@ function sidebarHeaderAttributes(collapsed: boolean) {
   };
 }
 
+function SidebarBrandLink({
+  href,
+  disabled,
+  label,
+  collapsed,
+}: {
+  href: string;
+  disabled: boolean;
+  label: string;
+  collapsed: boolean;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-disabled={disabled || undefined}
+      onClick={disabled ? (event) => event.preventDefault() : undefined}
+      aria-label={label}
+      className={
+        collapsed
+          ? "flex h-7 w-7 items-center justify-center rounded-md text-foreground/80 hover:bg-muted/60 cursor-pointer"
+          : cn(
+              "shrink-0 cursor-pointer text-lg font-bold tracking-tight",
+              "text-foreground hover:text-foreground/80 transition-colors",
+            )
+      }
+    >
+      {collapsed ? <span className="text-base font-bold tracking-tight">K</span> : "Kandev"}
+    </Link>
+  );
+}
+
 export function AppSidebarHeader({
   collapsed,
   hoverRevealed = false,
@@ -40,6 +71,11 @@ export function AppSidebarHeader({
   const workspaces = useAppStore((s) => s.workspaces);
   const officeEnabled = useAppStore((s) => s.features?.office ?? false);
   const startupPage = useAppStore((s) => s.userSettings.startupPage);
+  const startPageId = useAppStore((s) =>
+    s.workspaces.activeId
+      ? s.userSettings.sidebarLayoutsByWorkspace?.[s.workspaces.activeId]?.start_page_id
+      : undefined,
+  );
   // The global WORKSPACE_PICKER shortcut opens this instance (and only this
   // one) through the store; the mobile sheet keeps its own local open state.
   const pickerOpen = useAppStore((s) => s.appSidebar.workspacePickerOpen);
@@ -52,7 +88,7 @@ export function AppSidebarHeader({
   const homeDisabled = mode === "unknown";
   const homeHref = homeDisabled
     ? "#"
-    : workspaceHomeHref(activeWorkspace, startupPage, undefined, officeEnabled);
+    : workspaceHomeHref(activeWorkspace, startupPage, undefined, officeEnabled, startPageId);
 
   if (collapsed) {
     // Minimal rail: brand home + expand. The workspace switcher lives only in
@@ -64,15 +100,12 @@ export function AppSidebarHeader({
       >
         <Tooltip>
           <TooltipTrigger asChild>
-            <Link
+            <SidebarBrandLink
               href={homeHref}
-              aria-disabled={homeDisabled || undefined}
-              onClick={homeDisabled ? (event) => event.preventDefault() : undefined}
-              aria-label={t("sidebar:kandevHome")}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-foreground/80 hover:bg-muted/60 cursor-pointer"
-            >
-              <span className="text-base font-bold tracking-tight">K</span>
-            </Link>
+              disabled={homeDisabled}
+              label={t("sidebar:kandevHome")}
+              collapsed
+            />
           </TooltipTrigger>
           <TooltipContent side="right">Kandev</TooltipContent>
         </Tooltip>
@@ -102,18 +135,12 @@ export function AppSidebarHeader({
       {...sidebarHeaderAttributes(false)}
       className="flex items-center gap-1.5 h-10 px-3 shrink-0 border-b border-border"
     >
-      <Link
+      <SidebarBrandLink
         href={homeHref}
-        aria-disabled={homeDisabled || undefined}
-        onClick={homeDisabled ? (event) => event.preventDefault() : undefined}
-        aria-label={t("sidebar:kandevHome")}
-        className={cn(
-          "shrink-0 cursor-pointer text-lg font-bold tracking-tight",
-          "text-foreground hover:text-foreground/80 transition-colors",
-        )}
-      >
-        Kandev
-      </Link>
+        disabled={homeDisabled}
+        label={t("sidebar:kandevHome")}
+        collapsed={false}
+      />
       <span aria-hidden className="shrink-0 select-none text-muted-foreground/30">
         /
       </span>
