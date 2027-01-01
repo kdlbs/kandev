@@ -38,6 +38,14 @@ says so and links to the setting.
   opens the resource metrics setting.
 - Host tasks show no section and start no subscription from it.
 
+## Scenarios
+
+Each scenario names its acceptance criterion, setup, action, observable effect and check.
+
+```json
+{"version":1,"inputs":["apps/web/components/task/remote-resource-metrics.tsx","apps/web/components/task/remote-resource-metrics.test.tsx","apps/web/components/settings/system-metrics-settings-rows.tsx","apps/web/components/settings/system-metrics-settings-card.test.tsx","apps/web/e2e/tests/task/remote-metrics-collection-off-flow.ts","apps/web/e2e/tests/task/remote-metrics-collection-off.spec.ts","apps/web/e2e/tests/task/mobile-remote-metrics-collection-off.spec.ts","apps/web/src/locales/en/system.json"],"scenarios":[{"id":"desktop-readings-status-off","ac":["AC-PLATFORM-REMOTE-METRICS-001.1"],"owner":"01-show-resources","setup":"remote task with status bar metrics off and collection on","action":"open the task cloud on desktop","expected":"Resource use shows the remote CPU, memory and disk readings","check":"vitest components/task/remote-resource-metrics.test.tsx and chromium tests/task/remote-metrics-collection-off.spec.ts","surfaces":["desktop"]},{"id":"phone-readings-status-off","ac":["AC-PLATFORM-REMOTE-METRICS-001.1"],"owner":"01-show-resources","setup":"remote task with status bar metrics off and collection on","action":"open the task cloud on a phone","expected":"Resource use shows the remote readings in the phone sheet","check":"mobile-chrome tests/task/mobile-remote-metrics-collection-off.spec.ts","surfaces":["phone"]},{"id":"desktop-collection-off-notice","ac":["AC-PLATFORM-REMOTE-METRICS-001.4"],"owner":"01-show-resources","setup":"remote task with remote collection off","action":"open the task cloud on desktop","expected":"the section says collection is off and links to the setting instead of placeholder readings","check":"vitest components/task/remote-resource-metrics.test.tsx and chromium tests/task/remote-metrics-collection-off.spec.ts","surfaces":["desktop"]},{"id":"phone-collection-off-notice","ac":["AC-PLATFORM-REMOTE-METRICS-001.4"],"owner":"01-show-resources","setup":"remote task with remote collection off","action":"open the task cloud on a phone","expected":"the phone sheet shows the notice and a Turn on link of at least 44px","check":"mobile-chrome tests/task/mobile-remote-metrics-collection-off.spec.ts","surfaces":["phone"]},{"id":"turn-on-focuses-collection-switch","ac":["AC-PLATFORM-REMOTE-METRICS-001.4"],"owner":"01-show-resources","setup":"settings card with collection off","action":"reveal the resource metrics setting target","expected":"keyboard focus lands on the collection switch, not the status bar switch","check":"vitest components/settings/system-metrics-settings-card.test.tsx -t focuses the collection switch","surfaces":[]}]}
+```
+
 ## Verification
 
 Run from `apps/web`:
@@ -55,3 +63,5 @@ pnpm run lint && pnpm run typecheck && pnpm run i18n:check
 - 2 desktop and 2 phone browser tests passed.
 - Lint, typecheck and translation checks passed.
 - The browser tests use controlled samples. No live remote executor was used.
+- Review fix: the Turn on link now focuses the collection switch. A unit test
+  in `system-metrics-settings-card.test.tsx` covers it and fails without the fix.
