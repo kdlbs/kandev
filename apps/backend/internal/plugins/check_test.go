@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -71,6 +73,45 @@ func firstDiagnostic(diags []CheckDiagnostic) CheckDiagnostic {
 		return CheckDiagnostic{}
 	}
 	return diags[0]
+}
+
+func TestCardModuleTemplateIsValidJS(t *testing.T) {
+	for _, marker := range []string{"<<<<<<<", "=======", ">>>>>>>"} {
+		if strings.Contains(cardModuleTemplate, marker) {
+			t.Fatalf("cardModuleTemplate contains merge conflict marker %q", marker)
+		}
+	}
+	views := []struct {
+		name string
+		js   string
+	}{
+		{"minimal", validEmittedView},
+		{"with task hooks", `export default function FullCard({ openChat }) {
+    const create = useCreateTask();
+    const move = useMoveTask();
+    return React.createElement(TasksFrame, null, ({ tasks }) => React.createElement(Card, null, tasks.length, create.done, move.done));
+}`},
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not available for JS syntax check")
+	}
+	for _, tc := range views {
+		t.Run(tc.name, func(t *testing.T) {
+			module, diags := buildRecipeModule("kandev-plugin-demo", []byte(tc.js))
+			if len(diags) != 0 {
+				t.Fatalf("buildRecipeModule diagnostics = %+v", diags)
+			}
+			tmp := filepath.Join(t.TempDir(), "plugin.mjs")
+			if err := os.WriteFile(tmp, module, 0o600); err != nil {
+				t.Fatalf("write temp module: %v", err)
+			}
+			out, err := exec.Command(node, "--check", tmp).CombinedOutput()
+			if err != nil {
+				t.Fatalf("node --check failed: %v\n%s\n%s", err, out, module)
+			}
+		})
+	}
 }
 
 func TestRecipeCheckBuildsModuleAndVersions(t *testing.T) {
