@@ -107,14 +107,17 @@ they share the Inbox service and row components. Order 08 closes after order 01.
 
 ## Verification results
 
-Implementation handoff passed with `action=complete` for base
-`50830fa64264e64b31428ba7b63132d6c9665a63` and identity
-`0a1e93f39e5fcbc643b5b1ca0c5bdcca46921abd260e08c8ec50630f9cb7d0f8`.
-The handoff ran on this candidate without `.changelog/pr-6579.json`, which is
-release metadata outside the plan inputs and is validated separately.
+Implementation handoff passed with `action=complete` for merge base
+`29c5a4233e15ef4024900e69f524e51ceefc7c7c` and identity
+`4a9109548cb5e7580b122a26c47e7bea50acf7d9795c772899334a6c92e42327` on PR
+head `83325aff922137d5d0f4f8290cfd57f15cf6e886`. The check ran on an isolated
+candidate without `.changelog/pr-6579.json`, release metadata outside the plan
+inputs that passed separate validation.
 All eight work orders and 26 scenarios have current passing receipts. Focused
 backend and frontend tests, localization checks, desktop and phone E2E, and
-the PostgreSQL 17 permission-query case passed.
+the PostgreSQL 17 permission-query case passed. A known limitation remains:
+when one task's pull requests span pages, the merged revision can be partial;
+Snooze may then be rejected without the incomplete-source disclosure.
 
 ## Risks
 
