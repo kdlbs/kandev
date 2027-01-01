@@ -71,14 +71,6 @@ function PageActions({
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem
-          variant="destructive"
-          className="min-h-11 md:min-h-8"
-          disabled={disabled}
-          onSelect={() => void setChatCardPage(id, false)}
-        >
-          {t("chatCardRemovePage")}
-        </DropdownMenuItem>
-        <DropdownMenuItem
           className="min-h-11 md:min-h-8"
           disabled={startPageDisabled}
           onSelect={() =>
@@ -90,6 +82,14 @@ function PageActions({
           }
         >
           {t(isStartPage ? "chatCardStopUsingAsStartPage" : "chatCardUseAsStartPage")}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          variant="destructive"
+          className="min-h-11 md:min-h-8"
+          disabled={disabled}
+          onSelect={() => void setChatCardPage(id, false)}
+        >
+          {t("chatCardRemovePage")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

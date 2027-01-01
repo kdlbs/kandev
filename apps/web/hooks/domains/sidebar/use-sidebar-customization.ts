@@ -4,7 +4,11 @@ import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { fetchUserSettings, updateUserSettings } from "@/lib/api/domains/settings-api";
 import { ApiError } from "@/lib/api/client";
 import { mapLatestUserSettingsResponse } from "@/lib/ssr/user-settings";
-import { fromApiSidebarLayout, toApiSidebarLayout } from "@/lib/sidebar/layout-types";
+import {
+  fromApiSidebarLayout,
+  toApiSidebarLayout,
+  usesDefaultSidebarNodes,
+} from "@/lib/sidebar/layout-types";
 import { materializeSidebarPluginNodes } from "@/lib/sidebar/layout-projection";
 import type { ShortcutCatalogEntry } from "@/lib/sidebar/shortcut-catalog";
 import { createSidebarWriter, type SidebarMutation } from "@/lib/sidebar/immediate-writer";
@@ -91,9 +95,11 @@ export function useSidebarCustomization(catalog: ShortcutCatalogEntry[] = []) {
       if (!workspaceId || unsupported) return Promise.resolve();
       return run(() =>
         writerFor(store)(workspaceId, (current) => {
+          const keepsDefaultNodes = usesDefaultSidebarNodes(current);
           const editable = materializeSidebarPluginNodes(current, catalog);
           const next = operation(editable);
-          return next === editable ? current : next;
+          if (next === editable) return current;
+          return keepsDefaultNodes && next.nodes === editable.nodes ? { ...next, nodes: [] } : next;
         }),
       );
     },

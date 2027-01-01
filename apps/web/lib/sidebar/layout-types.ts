@@ -84,6 +84,24 @@ export function fromApiSidebarLayout(value: SidebarLayoutApi | null | undefined)
       unsupportedVersion: true,
     };
   }
+  const nodes =
+    value.nodes.length === 0
+      ? defaultSidebarLayout().nodes
+      : value.nodes.map((node) => ({
+          id: node.id,
+          kind: node.kind,
+          visible: node.visible,
+          ...(node.destination_id !== undefined ? { destinationId: node.destination_id } : {}),
+          ...(node.name !== undefined ? { name: node.name } : {}),
+          ...(node.shortcuts
+            ? {
+                shortcuts: node.shortcuts.map((shortcut) => ({
+                  id: shortcut.id,
+                  target: { ...shortcut.target },
+                })),
+              }
+            : {}),
+        }));
   return {
     version: value.version,
     revision: Math.max(0, value.revision),
@@ -93,23 +111,7 @@ export function fromApiSidebarLayout(value: SidebarLayoutApi | null | undefined)
       : {}),
     ...(value.start_page_id !== undefined ? { startPageId: value.start_page_id } : {}),
     ...(value.unsupported_version ? { unsupportedVersion: true } : {}),
-    nodes: materializeSidebarBuiltinNodes(
-      value.nodes.map((node) => ({
-        id: node.id,
-        kind: node.kind,
-        visible: node.visible,
-        ...(node.destination_id !== undefined ? { destinationId: node.destination_id } : {}),
-        ...(node.name !== undefined ? { name: node.name } : {}),
-        ...(node.shortcuts
-          ? {
-              shortcuts: node.shortcuts.map((shortcut) => ({
-                id: shortcut.id,
-                target: { ...shortcut.target },
-              })),
-            }
-          : {}),
-      })),
-    ),
+    nodes: materializeSidebarBuiltinNodes(nodes),
   };
 }
 

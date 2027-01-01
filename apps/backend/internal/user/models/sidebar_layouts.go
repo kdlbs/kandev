@@ -17,11 +17,12 @@ const (
 // Resource names, icons, and actions are resolved from the live catalog; only
 // stable identities and the user's ordering choices are persisted.
 type SidebarLayout struct {
-	NavigationHeight   *int                `json:"navigation_height,omitempty"`
-	NavigationExpanded bool                `json:"navigation_expanded,omitempty"`
-	StartPageID        string              `json:"start_page_id,omitempty"`
-	Version            int                 `json:"version"`
-	Revision           int64               `json:"revision"`
+	NavigationHeight   *int   `json:"navigation_height,omitempty"`
+	NavigationExpanded bool   `json:"navigation_expanded,omitempty"`
+	StartPageID        string `json:"start_page_id,omitempty"`
+	Version            int    `json:"version"`
+	Revision           int64  `json:"revision"`
+	// An empty node list follows current defaults and allows new defaults to appear.
 	Nodes              []SidebarLayoutNode `json:"nodes"`
 	UnsupportedVersion bool                `json:"unsupported_version,omitempty"`
 }

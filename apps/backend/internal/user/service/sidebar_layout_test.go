@@ -29,6 +29,36 @@ func TestSidebarLayoutDefaultsAreProjectedPerWorkspace(t *testing.T) {
 	}
 }
 
+func TestSidebarStartPageOnlyKeepsDefaultNodesProjected(t *testing.T) {
+	svc, repo, _ := sidebarService(t)
+
+	got, err := svc.UpdateUserSettings(context.Background(), sidebarPatch(t, `{
+		"SidebarLayoutState": {
+			"workspace_id": "a",
+			"expected_revision": 0,
+			"layout": {
+				"version": 1,
+				"start_page_id": "card/a",
+				"nodes": []
+			}
+		}
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	saved := repo.snapshot().SidebarLayoutsByWorkspace["a"]
+	if saved.StartPageID != "card/a" || len(saved.Nodes) != 0 {
+		t.Fatalf("stored layout = %+v, want only start page without frozen default nodes", saved)
+	}
+
+	projected := got.SidebarLayoutsByWorkspace["a"]
+	want := models.DefaultSidebarLayout()
+	if projected.StartPageID != "card/a" || !reflect.DeepEqual(projected.Nodes, want.Nodes) {
+		t.Fatalf("projected layout = %+v, want default nodes with start page preserved", projected)
+	}
+}
+
 func TestSidebarLayoutPatchIsScopedAndRevisionChecked(t *testing.T) {
 	svc, repo, _ := sidebarService(t)
 	if _, err := svc.GetUserSettings(context.Background()); err != nil {

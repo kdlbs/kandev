@@ -23,20 +23,33 @@ export function QuickChatHomeExamples({
 }) {
   const { t } = useTranslation();
   const snapshot = useChatCard();
-  const sessions = useAppStore((state) => state.quickChat?.sessions ?? []);
+  const sessions = useAppStore((state) => state.quickChat?.sessions);
+  const chatListLoaded = useAppStore(
+    (state) => state.quickChat?.selectionReadyByWorkspace[workspaceId] === true,
+  );
   const cards = (snapshot.cards ?? (snapshot.phase === "empty" ? [] : [snapshot])).filter(
     (card) => card.phase !== "empty",
   );
-  const ownsCards = snapshot.workspaceId === null || snapshot.workspaceId === workspaceId;
-  const hasRecentChat = sessions.some(
-    (session) =>
-      session.workspaceId === workspaceId &&
-      (session.kind ?? "chat") === "chat" &&
-      Boolean(session.taskId) &&
-      !isQuickChatSetupSessionId(session.sessionId),
-  );
+  const cardStateLoaded = snapshot.workspaceId === workspaceId && snapshot.state !== null;
+  const hasRecentChat =
+    sessions?.some(
+      (session) =>
+        session.workspaceId === workspaceId &&
+        (session.kind ?? "chat") === "chat" &&
+        Boolean(session.taskId) &&
+        !isQuickChatSetupSessionId(session.sessionId),
+    ) ?? false;
 
-  if (!hasAvailableAgent || message.trim() || hasRecentChat || (ownsCards && cards.length > 0)) {
+  if (
+    !hasAvailableAgent ||
+    message.trim() ||
+    !chatListLoaded ||
+    !cardStateLoaded ||
+    snapshot.loadFailed ||
+    snapshot.accessRefused ||
+    hasRecentChat ||
+    cards.length > 0
+  ) {
     return null;
   }
 
@@ -45,7 +58,7 @@ export function QuickChatHomeExamples({
       role="group"
       aria-label={t("settings:workspaceHomeExamples")}
       data-testid="workspace-home-examples"
-      className="mt-1 flex flex-wrap items-center justify-center gap-x-1 md:flex-nowrap"
+      className="mt-3 flex flex-wrap items-center justify-center gap-2 md:flex-nowrap"
     >
       {EXAMPLES.map((key) => {
         const prompt = t(key);
@@ -55,7 +68,7 @@ export function QuickChatHomeExamples({
             type="button"
             variant="outline"
             size="sm"
-            className="rounded-full px-3 text-muted-foreground hover:text-foreground [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-h-11"
+            className="control-face max-md:-my-1.5 rounded-full px-3 text-muted-foreground hover:text-foreground [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-h-11"
             onClick={() => onSelect(prompt)}
           >
             {prompt}
