@@ -47,6 +47,11 @@ type cardRefreshCandidate struct {
 	schedule cardRefreshSchedule
 }
 
+type cardRefreshChat struct {
+	taskID    string
+	sessionID string
+}
+
 // CardRefreshRunner sends due prompts and owns any sends it starts.
 type CardRefreshRunner struct {
 	store *CardStore
@@ -65,9 +70,25 @@ func (r *CardRefreshRunner) RunDue(ctx context.Context, now time.Time) {
 	if r == nil || r.store == nil || r.deps == nil || ctx.Err() != nil {
 		return
 	}
-	for _, candidate := range r.dueCandidates(now) {
+	candidates := r.dueCandidates(now)
+	active := make(map[cardRefreshChat]cardRefreshCandidate)
+	for _, candidate := range candidates {
+		if candidate.schedule.SentAt == nil {
+			continue
+		}
+		chat := cardRefreshChat{taskID: candidate.schedule.TaskID, sessionID: candidate.schedule.SessionID}
+		current, exists := active[chat]
+		if !exists || candidate.schedule.SentAt.Before(*current.schedule.SentAt) {
+			active[chat] = candidate
+		}
+	}
+	for _, candidate := range candidates {
 		if ctx.Err() != nil {
 			return
+		}
+		chat := cardRefreshChat{taskID: candidate.schedule.TaskID, sessionID: candidate.schedule.SessionID}
+		if current, exists := active[chat]; exists && current.id != candidate.id {
+			continue
 		}
 		author, busy, err := r.deps.Check(ctx, candidate.schedule.TaskID, candidate.schedule.SessionID)
 		if err != nil {
@@ -85,7 +106,9 @@ func (r *CardRefreshRunner) RunDue(ctx context.Context, now time.Time) {
 			r.pauseChatGone(candidate)
 			continue
 		}
-		r.handleCheckedCandidate(ctx, candidate, busy, now)
+		if r.handleCheckedCandidate(ctx, candidate, busy, now) {
+			active[chat] = candidate
+		}
 	}
 }
 
@@ -214,19 +237,19 @@ func refreshFileForRecord(record *cardRecord) cardRefreshFile {
 
 func (r *CardRefreshRunner) handleCheckedCandidate(
 	ctx context.Context, candidate cardRefreshCandidate, busy bool, now time.Time,
-) {
+) bool {
 	store := r.store
 	store.mu.Lock()
 	record, err := store.load(refreshOwnerAuthor(candidate.owner, candidate.schedule))
 	if err != nil {
 		store.mu.Unlock()
 		slog.Error("card refresh journal cannot be read", "owner", filepath.Base(store.cardDir(candidate.owner)), "error", err)
-		return
+		return false
 	}
 	current, exists := record.refreshes[candidate.id]
 	if !exists || !reflect.DeepEqual(current, candidate.schedule) {
 		store.mu.Unlock()
-		return
+		return false
 	}
 	schedule, send := r.processCheckedCandidateLocked(record, candidate.id, current, busy, now)
 	title := ""
@@ -240,6 +263,7 @@ func (r *CardRefreshRunner) handleCheckedCandidate(
 	if send {
 		r.startSend(ctx, candidate, schedule, title, now)
 	}
+	return send
 }
 
 func (r *CardRefreshRunner) processCheckedCandidateLocked(

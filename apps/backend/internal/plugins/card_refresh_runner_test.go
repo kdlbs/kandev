@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -136,6 +137,61 @@ func TestCardRefreshRunDuePersistsBeforeSendAndRestartDoesNotResend(t *testing.T
 	_, sends := deps.counts()
 	require.Equal(t, 1, sends, "a persisted marker is never sent again after restart")
 	require.NotNil(t, readCardRefreshFile(t, restarted, author).Cards[id].SentAt)
+}
+
+func TestCardRefreshRunDueSerializesDailySchedulesPerChat(t *testing.T) {
+	for _, cardCount := range []int{2, 3} {
+		t.Run(fmt.Sprintf("%d cards at 08:00", cardCount), func(t *testing.T) {
+			store, drafts, author, firstID, fixed := cardRefreshFixture(t, []byte(`const note = useSaved("summary");`))
+			*fixed = time.Date(2027, time.January, 1, 7, 0, 0, 0, time.UTC)
+			ids := []string{firstID}
+			for index := 1; index < cardCount; index++ {
+				id := fmt.Sprintf("daily-card-%d", index+1)
+				_, _, _ = publishCard(t, store, drafts, author, id, fmt.Sprintf("Daily card %d", index+1), []byte(`const note = useSaved("summary");`), 0)
+				ids = append(ids, id)
+			}
+			for _, id := range ids {
+				_, err := store.SetRefresh(author, CardRefreshRequest{
+					ID: id, DailyAt: "08:00", Timezone: "UTC", Instruction: "Update the summary",
+				})
+				require.NoError(t, err)
+			}
+
+			deps := newCardRefreshRunnerTestDeps(author)
+			runner := NewCardRefreshRunner(store, deps)
+			runAt := fixed.Add(time.Hour)
+			for sentCount := 0; sentCount < cardCount; sentCount++ {
+				runner.RunDue(context.Background(), runAt.Add(time.Duration(sentCount)*time.Minute))
+				runner.waitSends()
+				file := readCardRefreshFile(t, store, author)
+				marked := make([]string, 0, 1)
+				for _, id := range ids {
+					if file.Cards[id].SentAt != nil {
+						marked = append(marked, id)
+					}
+				}
+				require.Len(t, marked, 1, "only one card from a chat can have an outstanding send")
+				_, sends := deps.counts()
+				require.Equal(t, sentCount+1, sends)
+				acknowledgeCardRefreshForTest(t, store, author, marked[0], runAt.Add(time.Duration(sentCount)*time.Minute))
+			}
+
+			file := readCardRefreshFile(t, store, author)
+			for _, id := range ids {
+				require.NotNil(t, file.Cards[id].UpdatedAt, "every scheduled card must complete its update")
+				require.Nil(t, file.Cards[id].SentAt)
+			}
+		})
+	}
+}
+
+func acknowledgeCardRefreshForTest(t *testing.T, store *CardStore, author Author, id string, updatedAt time.Time) {
+	t.Helper()
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	record, err := store.load(author)
+	require.NoError(t, err)
+	require.NoError(t, store.markRefreshUpdated(record, id, updatedAt))
 }
 
 func TestCardRefreshRunDueWaitsForIdleGraceAndTimesOutAtSixtyMinutes(t *testing.T) {
