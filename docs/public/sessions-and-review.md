@@ -515,6 +515,17 @@ the session state unchanged until that work settles.
 These controls do not clean up storage automatically. Cleanup policy remains in
 **Settings > System > Storage**.
 
+### Add a message to the queue or send it now
+
+While the agent works, the send button and the submit key put your message in the queue. To stop the agent and start again with your message instead, use **Send now**:
+
+- With a mouse, move the pointer to the send button and choose **Send now** in the menu. On a phone or tablet, hold the send button. A normal click or tap still queues.
+- With the keyboard, press **Ctrl+Shift+Enter** (**Cmd+Shift+Enter** on macOS) in the composer. This works with both **Message Submit Key** settings. To change the shortcut, open **Settings > Preferences > Keyboard Shortcuts** and record a new one for **Send Message Now**. You can also move the focus to the send button and press the up or down arrow key to open the menu.
+
+Kandev saves the message in the queue before it stops the running turn. If the turn cannot be stopped, the message stays in the queue and a notice tells you why. Messages that were already waiting run afterwards. With **Auto-merge** on, a compatible message that waits directly before yours is combined with it, so both are sent.
+
+There is no menu while the agent is idle, starting, or waiting for your answer to a question. The shortcut then sends your message like the submit key. A normal send always queues the message while the agent works. **Send now** replaces the turn that was active when you submitted; if a different turn becomes active first, the message stays queued and a notice explains why.
+
 ### Send while a session resumes
 
 You can write and send the next prompt while an existing session is starting or resuming when its queue identity is ready. Kandev stores the prompt in the session queue, clears the composer after admission, and shows the normal queued-message indicator. The prompt runs when the session becomes ready and Auto-run is ON.
