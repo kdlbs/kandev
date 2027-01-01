@@ -405,6 +405,87 @@ None.
     },
     "verdict": "pass",
     "resolution": "Repeated after merging origin/main at f957a859 and applying the approved test-only mobile fallback correction."
+  },
+  {
+    "id": "queued-model-event",
+    "attempt": 4,
+    "revision": "af490027d108a93a66ac59be4caee9f2f6bd4e98",
+    "digest": "78d842817aeb86a80a5385bd6621c42d8053a9e310b2c11fbf946bc6eb7d76fe",
+    "observed": "The agentctl package and selected lifecycle race tests passed on the final local head.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/agentctl-final-head.log",
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/lifecycle-race-final-head.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/agentctl-final-head.log": "b7065bd8c1784cdb11a21fefdd4007d679751e57750b8ade792d7dc6a8ebab1e",
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/lifecycle-race-final-head.log": "123fd8b3fc94069f82f60a3b6179cac4e4c999b75424d0bf4063dd66f199273b"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after merging origin/main at dd4d6cef and verified on the final local head."
+  },
+  {
+    "id": "readopted-catalog",
+    "attempt": 4,
+    "revision": "af490027d108a93a66ac59be4caee9f2f6bd4e98",
+    "digest": "78d842817aeb86a80a5385bd6621c42d8053a9e310b2c11fbf946bc6eb7d76fe",
+    "observed": "The selected lifecycle race tests and Chromium restart/readoption E2E passed on the final local head.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/lifecycle-race-final-head.log",
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/restart-readoption-e2e-final-head.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/lifecycle-race-final-head.log": "123fd8b3fc94069f82f60a3b6179cac4e4c999b75424d0bf4063dd66f199273b",
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/restart-readoption-e2e-final-head.log": "75fc47684c517217ed9e8eed22e429e2d49c404fa36d5a0c357f81d866ae243f"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after merging origin/main at dd4d6cef and verified on the final local head."
+  },
+  {
+    "id": "state-selection",
+    "attempt": 4,
+    "revision": "af490027d108a93a66ac59be4caee9f2f6bd4e98",
+    "digest": "78d842817aeb86a80a5385bd6621c42d8053a9e310b2c11fbf946bc6eb7d76fe",
+    "observed": "The selected lifecycle race tests passed; the higher-generation same-conversation selection matrix remains green.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/lifecycle-race-final-head.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/lifecycle-race-final-head.log": "123fd8b3fc94069f82f60a3b6179cac4e4c999b75424d0bf4063dd66f199273b"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after merging origin/main at dd4d6cef and verified on the final local head."
+  },
+  {
+    "id": "waiting-replacement",
+    "attempt": 4,
+    "revision": "af490027d108a93a66ac59be4caee9f2f6bd4e98",
+    "digest": "78d842817aeb86a80a5385bd6621c42d8053a9e310b2c11fbf946bc6eb7d76fe",
+    "observed": "The selected lifecycle race tests passed, including the waiting client-replacement case.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/lifecycle-race-final-head.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/lifecycle-race-final-head.log": "123fd8b3fc94069f82f60a3b6179cac4e4c999b75424d0bf4063dd66f199273b"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after merging origin/main at dd4d6cef and verified on the final local head."
+  },
+  {
+    "id": "restart-journey",
+    "attempt": 4,
+    "revision": "af490027d108a93a66ac59be4caee9f2f6bd4e98",
+    "digest": "78d842817aeb86a80a5385bd6621c42d8053a9e310b2c11fbf946bc6eb7d76fe",
+    "observed": "The Chromium restart/readoption E2E and approved mobile latest-activity fallback E2E each passed (one test, retries disabled). Remote Docker and SSH ACP v2 remain pending hosted CI.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/restart-readoption-e2e-final-head.log",
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/mobile-session-e2e-final-head.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/restart-readoption-e2e-final-head.log": "75fc47684c517217ed9e8eed22e429e2d49c404fa36d5a0c357f81d866ae243f",
+      "/home/worker/.cache/kdev-control/runs/pr-6553-scope-revert/mobile-session-e2e-final-head.log": "9b80e4b722ed73df35c8155944175383c991e72dcaf7b88fa3f3ba0f7bcf1018"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after merging origin/main at dd4d6cef and verified on the final local head."
   }
 ]
 ```
