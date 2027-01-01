@@ -77,7 +77,7 @@ export function Form({ onSubmit, children }: FormProps) {
       data-layout={stacked ? "stacked" : "inline"}
       className={
         stacked
-          ? "flex min-w-0 flex-col items-start gap-3"
+          ? "flex min-w-0 flex-col gap-3 [&>button]:self-start"
           : "flex min-w-0 flex-row items-end gap-2"
       }
     >
@@ -173,7 +173,7 @@ export function Checkbox({ label, checked, onCheckedChange, disabled }: Checkbox
     <div
       className={cn(
         "flex min-w-0 items-center gap-2",
-        stacked && "w-full",
+        stacked ? "w-full" : "flex-1 self-center",
         touchTargets && "min-h-11",
       )}
     >
@@ -210,7 +210,7 @@ export function Select({ label, value, onValueChange, options }: SelectProps) {
   const touchTargets = useTouchTargets();
   const stacked = useContext(RecipeFormStackedContext);
   return (
-    <div className={cn("flex min-w-0 flex-col gap-1.5", stacked && "w-full")}>
+    <div className={cn("flex min-w-0 flex-col gap-1.5", stacked ? "w-full" : "flex-1")}>
       <Label id={`${id}-label`} htmlFor={id} className="text-xs font-medium">
         {label}
       </Label>
