@@ -192,7 +192,7 @@ describe("ComposerStatusNotices prepare script failure", () => {
     );
     fireEvent.click(screen.getByTestId("prepare-failure-ask-agent"));
     expect(onSubmit).toHaveBeenCalledWith({
-      message: expect.stringContaining("prepare script failed"),
+      message: expect.stringContaining("A setup step failed"),
     });
   });
 
