@@ -163,6 +163,36 @@ None.
       "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/task01-e2e-chromium.log": "2ea42be0ba7869b9cf7cbd46892c720b68320704f383a0ad92d44f685cbe9abc",
       "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/pnpm-install.log": "9319a9c0ffed8a0b8450719934229764c4cff4c3358e2d41c69cf1adb07548cd"
     }
+  },
+  {
+    "id": "restart-connects",
+    "attempt": 2,
+    "revision": "920d669ef79df3afafaaeae41189ac2faa337b6b+dirty",
+    "digest": "7918eccfe22726c1f6a94898fc903bc40a9a72c43e7beab1615d24930e71a668",
+    "resolution": "QA changed the worker so that a session capacity refusal adds no warning, and updated the system design. The affected checks ran again on the changed code.",
+    "observed": "The lifecycle tests matching CopilotAsync|Startup|Reattach|Bootstrap passed.",
+    "verdict": "pass",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/lifecycle.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/lifecycle.log": "941bd19aadc01accb86f56c89623fe03e83d681de6a525c21d1a6ff823a4a371"
+    }
+  },
+  {
+    "id": "send-now-journey",
+    "attempt": 2,
+    "revision": "920d669ef79df3afafaaeae41189ac2faa337b6b+dirty",
+    "digest": "7918eccfe22726c1f6a94898fc903bc40a9a72c43e7beab1615d24930e71a668",
+    "resolution": "QA changed the worker so that a session capacity refusal adds no warning, and updated the system design. The affected checks ran again on the changed code.",
+    "observed": "Both queue-after-background-followup tests passed on chromium.",
+    "verdict": "pass",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/e2e-followup.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/e2e-followup.log": "b8b1d5108935192eda6425d85ea3160f2e8877cf15bb531d9dfefffa1cc6195b"
+    }
   }
 ]
 ```

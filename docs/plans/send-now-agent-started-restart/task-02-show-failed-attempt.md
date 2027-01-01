@@ -37,7 +37,8 @@ one persisted warning. Successful and FIFO-delivered messages add no warning.
 
 - A restored message that stays queued adds one warning per attempt, without an
   active turn and without the raw error.
-- Delivery, FIFO takeover, user Stop, a replaced session, and shutdown add none.
+- Delivery, FIFO takeover, user Stop, a replaced session, a session capacity wait,
+  and shutdown add none.
 - Desktop and phone show the localized warning, and it remains after reload.
 
 ## UI mocks
@@ -85,7 +86,7 @@ English copy:
       "ac": ["AC-UI-MESSAGE-QUEUE-SEND-NOW-001.12", "AC-UI-MESSAGE-QUEUE-SEND-NOW-001.15"],
       "owner": "02-show-failed-attempt",
       "setup": "Send Now claims whose prompts fail before transport, with FIFO available or held.",
-      "action": "Run the worker for a held queue, FIFO takeover, user Stop, a replaced session, and shutdown.",
+      "action": "Run the worker for a held queue, FIFO takeover, user Stop, a replaced session, a capacity wait, and shutdown.",
       "expected": "Only the held queue records one warning. It has no raw error and starts no turn.",
       "check": "Orchestrator Go tests",
       "surfaces": []
@@ -219,6 +220,76 @@ None. Run it after Task 01, which restores delivery.
       "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/pnpm-install.log": "9319a9c0ffed8a0b8450719934229764c4cff4c3358e2d41c69cf1adb07548cd",
       "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/desktop-send-now-failed-warning.png": "894780b34ce3e0d403bcdda31819e0a665637bc4f94f57b0b8e78e8c2c53aa43",
       "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/phone-send-now-failed-warning.png": "45b7e21fb49ada36d00e40c91c768e52683778170d0d7663e7357a381d37347e"
+    }
+  },
+  {
+    "id": "notice-conditions",
+    "attempt": 2,
+    "revision": "920d669ef79df3afafaaeae41189ac2faa337b6b+dirty",
+    "digest": "45597c64d9d9fa4d2a3afe4b1a7e6c016875630a8ccbbc901bfc71ac0b1b6945",
+    "resolution": "QA changed the worker so that a session capacity refusal adds no warning, and updated the system design. The affected checks ran again on the changed code.",
+    "observed": "A full session ceiling with a paused queue first added a false warning. After the fix it adds none and the message stays queued. All tests matching SendNow|ExternalUser|MessageTurnCapacity passed, and changed-file Go lint reported 0 issues.",
+    "verdict": "pass",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/orchestrator.log",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/lint-go.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/orchestrator.log": "78885c5c3e3b6ed1e7fc73eba30477e5ee9bdb59548feb4c57604249618dcbc5",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/lint-go.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
+  },
+  {
+    "id": "notice-visible",
+    "attempt": 2,
+    "revision": "920d669ef79df3afafaaeae41189ac2faa337b6b+dirty",
+    "digest": "45597c64d9d9fa4d2a3afe4b1a7e6c016875630a8ccbbc901bfc71ac0b1b6945",
+    "resolution": "QA changed the worker so that a session capacity refusal adds no warning, and updated the system design. The affected checks ran again on the changed code.",
+    "observed": "Both notice specs passed. A temporary journey also made a real Send Now fail on desktop and phone: one warning appeared, it remained after a reload, there was no horizontal overflow, and a second Send Now delivered the message and emptied the queue.",
+    "review": {
+      "desktop/warning": {
+        "capture": "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/d-real-fail.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One warning row explains the failed attempt and adds no extra control.",
+        "visual_verdict": "pass",
+        "visual": "Matches UI-01: icon, title, explanation, border and wrapping. The live row sits above the collapsed queue chip, which the mock shows open.",
+        "proof_environment": "managed Playwright host run, local E2E backend with the agent binary temporarily unavailable",
+        "simulated_provider": "mock-agent"
+      },
+      "phone/warning": {
+        "capture": "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/m-real-fail.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One warning row explains the failed attempt and adds no extra control.",
+        "visual_verdict": "pass",
+        "visual": "Matches UI-02: icon, title, explanation, border and wrapping. The live row sits above the collapsed queue chip, which the mock shows open.",
+        "proof_environment": "managed Playwright host run, local E2E backend with the agent binary temporarily unavailable",
+        "simulated_provider": "mock-agent"
+      }
+    },
+    "verdict": "pass",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/e2e-desktop.log",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/e2e-mobile.log",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/d-real-failure.log",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/m-real-failure.log",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/d-real-fail.png",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/d-real-reload-dark.png",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/d-real-retry.png",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/m-real-fail.png",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/m-real-reload-dark.png",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/m-real-retry.png"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/e2e-desktop.log": "610ab395b42b513123a3aa7d12e04c5bf25b5125ba1c464ea79736d2fb47858a",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/e2e-mobile.log": "d85e0cdccd76363e1f80da18c70506eae4dbc69b4d9c3b2d103abbe73e24d39a",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/d-real-failure.log": "1ef31a468714f3b3d20d95ee4c25be19bff4623fb0ea96add6768d1f9a7bd05b",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/m-real-failure.log": "8983befc1d22a9e783deba6fab58c1dd8e172d4f79fe29b124f74b006e1ecc67",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/d-real-fail.png": "42665fb3d0bd5811f8baec29776f62230a6d18f01a1f13a8ad7dc6b461435958",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/d-real-reload-dark.png": "d833f002101418332b868e5e39f42712b64b2cb886548bfc4ec0045ae9df7b1a",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/d-real-retry.png": "346bd7df362acab965892f6491f4db07f943ce4658218a56f997d857549aa0c3",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/m-real-fail.png": "c5f0e64f600417b9dd78b0c192b98952d90d786d6d650ac1c1f0ea7a565da4f7",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/m-real-reload-dark.png": "7e95b540fbd41208af5d5b5d37c3a9c8f934b4eecff6f2d2d9bce39e255374fc",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/m-real-retry.png": "ebf8a5ea3ab62c80d3be3a4262ed1115d58275d47c4ce994b97cffd50ef33da3"
     }
   }
 ]

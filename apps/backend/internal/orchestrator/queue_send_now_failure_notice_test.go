@@ -240,3 +240,39 @@ func TestSendNowFailureNoticeSkipsIdentityChangedDuringPrompt(t *testing.T) {
 	require.Empty(t, messages.sessionMessages,
 		"a session replaced while the prompt failed must not add the failure warning")
 }
+
+func TestSendNowFailureNoticeSkipsCapacityWait(t *testing.T) {
+	ctx := context.Background()
+	svc, manager, repo := capacityTestService(t, 1)
+	messages := &mockMessageCreator{}
+	svc.messageCreator = messages
+	seedTaskAndSession(t, repo, "filler-task", "filler-session", models.TaskSessionStateRunning)
+	seedTaskAndSession(t, repo, "task-1", "session-1", models.TaskSessionStateWaitingForInput)
+	seedExecutorRunning(t, repo, "session-1", "task-1", "exec-1")
+	markTargetPromptReady(t, svc, "task-1", "session-1", "exec-1")
+	filler, refusal := svc.sessionCeiling.admitTurn(ctx, turnAdmissionRequest{
+		taskID: "filler-task", sessionID: "filler-session",
+		intent: turnCapacityBounded, seam: "filler",
+	})
+	require.Nil(t, refusal)
+	defer filler.release()
+	source, err := svc.messageQueue.QueueMessage(
+		ctx, "session-1", "task-1", "external follow-up", "", messagequeue.QueuedByUser, false, nil,
+	)
+	require.NoError(t, err)
+	require.NoError(t, svc.messageQueue.SetAutoRun(ctx, "session-1", false))
+	identity, err := svc.messageQueue.ResolveSessionIdentity(ctx, "task-1", "session-1")
+	require.NoError(t, err)
+	claim, err := svc.messageQueue.ClaimSendNowForSessionPreservingAutoRun(
+		ctx, identity, []messagequeue.QueuedMessage{*source},
+	)
+	require.NoError(t, err)
+	claim.CapacityBounded = true
+	svc.markQueuedDispatchInFlight("session-1", claim.Dispatch.ID)
+
+	svc.executeSendNowClaimWithContext(ctx, claim, nil)
+
+	require.Empty(t, manager.capturedPrompts)
+	require.Equal(t, 1, svc.messageQueue.GetStatus(ctx, "session-1").Count)
+	require.Empty(t, messages.sessionMessages, "waiting for session capacity is not a failed start")
+}

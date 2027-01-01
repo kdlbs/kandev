@@ -149,6 +149,8 @@ persisted chat row, not only a toast.
 deferred FIFO drain. It does so only when all of these are true:
 
 - The prompt failed before transport and the restore succeeded.
+- The failure is not a session capacity refusal. Only external follow-ups can get
+  one from this worker, and their message waits for capacity as usual.
 - The worker context is still active, and the session identity is unchanged.
 - No queued dispatch is in flight for the session, and the queue still contains
   at least one of the claim's sources.

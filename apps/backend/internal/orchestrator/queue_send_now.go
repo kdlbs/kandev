@@ -704,7 +704,8 @@ func (s *Service) executeSendNowClaimWithContext(
 		}
 		s.logger.Warn("send-now replacement prompt failed; restoring queue claim",
 			zap.String("session_id", sessionID), zap.Error(err))
-		restoredAfterPromptFailure = restore()
+		// A capacity refusal is an expected wait, not a failed attempt.
+		restoredAfterPromptFailure = restore() && !IsMessageTurnCapacityRefusal(err)
 		return
 	}
 	if err := s.acknowledgeSendNowClaimWithRetry(ctx, claim); err != nil {
