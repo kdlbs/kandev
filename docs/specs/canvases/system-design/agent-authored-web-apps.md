@@ -552,9 +552,8 @@ uses `WorkspaceSettingsShell`, shows active and archived workspace canvases,
 and supports open, create through a task, edit, permissions, releases, archive,
 restore, and remove. It does not import packages or create a blank canvas.
 
-Wide workspace cards add an active-canvas count tile and include that count in
-the resource total. Narrow cards retain the current readable tile widths and
-omit the canvas tile. The settings tab remains available at every supported
+Workspace rows include a non-zero active-canvas count in their one-line summary
+at every width. The settings tab remains available at every supported
 width. Canvas count requests do not run while the feature is disabled.
 
 The task workbench uses one generic canvas panel. The panel receives

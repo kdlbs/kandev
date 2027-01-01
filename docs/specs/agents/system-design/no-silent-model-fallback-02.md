@@ -53,7 +53,8 @@ Also update the shared controls used by `components/agent/cli-profile-editor.tsx
 The setting applies to that profile on any executor. There is no global,
 workspace, or executor override and no added item under System Feature Toggles.
 
-Extend `ModelFallbackSection` and `ModelFallbackSettingsShell`:
+The settings profile page presents these values as one choice. See [Profile page](profile-settings-page.md#unavailable-model-choice).
+The rules below for `ModelFallbackSection` and `ModelFallbackSettingsShell` apply to the Office CLI profile editor:
 
 - Place Require exact model first, as a full-width row in the expanded section.
 - Show a visible helper: "Stop before starting if the selected model cannot be

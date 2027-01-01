@@ -94,11 +94,13 @@ role.
 | --- | --- | --- |
 | Page title | 24px, bold, `h2` | One per settings route |
 | Page description | 14px, muted, relaxed line height | Readable explanatory copy |
-| Section heading | 18px, semibold, `h3` | Section actions stack on narrow widths |
-| Card title | 16px, semibold, semantic heading | Heading level follows containment |
-| Field label | 12px, medium, foreground | Compact variant must be explicit |
+| Section heading | 14px, semibold, `h3` | Section actions stack on narrow widths |
+| Card title | 14px, semibold, semantic heading | Resource identity rows, such as an agent, may use 16px |
+| Row label | 14px, medium, foreground | Label of a setting in a divided row |
+| Field label | 12px, medium, foreground | Labels above fields in forms and dialogs |
 | Field helper | 12px, muted, relaxed line height | Not smaller than ordinary help |
-| Primary error | 14px, destructive, readable line height | Inline technical diagnostics may be compact |
+| Field error | 12px, destructive, readable line height | Placement follows [settings forms](settings-forms.md) |
+| Operation error | 12px in a bordered notice | Title in medium weight, then the cause |
 | Control value | One settings control variant | Editable phone controls retain anti-zoom sizing |
 | Mobile action/navigation | Minimum 44px active hitbox | Font size does not replace touch geometry |
 | Metadata/badge | Named 10–12px roles | No arbitrary 9/10/11px repeats |

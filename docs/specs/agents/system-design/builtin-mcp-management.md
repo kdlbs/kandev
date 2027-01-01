@@ -472,12 +472,11 @@ writes `inherit`. Equal effective values do not erase explicit overrides.
 Rows place switches beside a separate detail button, with source/reset below.
 Never nest controls inside navigation buttons. Keep discard and reset-all separate.
 
-Workspace lists and details share permission and On by default switches.
-Map blocked to false/false, available to true/false, and default to true/true.
-Disallow writes blocked. Allow writes available, without restoring an earlier
-hidden default. Default changes map to default/available only while allowed.
-Derive workspace state from the draft, not the saved policy, so unblocking works
-before Save. Configuration has only the permission switch and explicit-opt-in help.
+Workspace lists and details share one selector that maps directly to the policy.
+Off writes `blocked`, When a task selects it writes `available`, and On by default
+writes `default`. Derive the value from the draft, not the saved policy.
+Configuration omits On by default and keeps its explicit-opt-in help.
+The selector changes presentation only; stored policy values stay the same.
 Core shows Required. Workspace has no inheritance source.
 
 Task eligibility and blocks still constrain effective state. A blocked saved On
