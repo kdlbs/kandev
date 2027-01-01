@@ -58,6 +58,7 @@ The mock is retained outside the repository; the required structure is in the pl
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6599.json",
     "apps/web/components/confirmation/mobile-confirmation-content.tsx",
     "apps/web/components/confirmation/mobile-confirmation-content.test.tsx",
     "apps/web/components/settings/sprites-settings.tsx",
@@ -461,6 +462,62 @@ Task 06, which provides the list fields, the destroy request and the test steps.
     },
     "verdict": "pass",
     "resolution": "Re-ran both managed viewport journeys after adding optional PR capture support. Captures are fresh for the current inputs and were compared with the approved UI structure.",
+    "proof_environment": "managed Playwright runner",
+    "simulated_provider": "mocked Sprites API",
+    "review": {
+      "desktop": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task07-pr-refresh-assets/desktop-sandbox-list.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Sandbox rows keep running state, in-use state, age, and their destroy action together.",
+        "visual_verdict": "pass",
+        "visual": "The list, use markers, and destructive actions are readable at 1440 by 900 pixels."
+      },
+      "phone": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task07-pr-refresh-assets/phone-in-use-confirmation.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The drawer names the selected sandbox and its in-use consequence, with Cancel before Destroy.",
+        "visual_verdict": "pass",
+        "visual": "The drawer text and actions remain readable within the safe-area-padded phone viewport."
+      }
+    }
+  },
+  {
+    "id": "confirm-names-and-failures",
+    "attempt": 6,
+    "revision": "dd4d6cef5894d677882e9264774ccd905536e843+dirty-worktree",
+    "digest": "61e5424a9503b99159f25172cb7b68720d24ba7eeb750be44cb6c588d3810f74",
+    "verdict": "pass",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task07-pr-refresh-20270101.md"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task07-pr-refresh-20270101.md": "529c20b6450dae0cd33220e96fcc41c5ce96be82718500a5c3663b91e4407298"
+    },
+    "resolution": "Refreshed the receipt after adding the PR release highlight to the scenario inputs. UI, test, and locale inputs are unchanged, so reused the immediately prior passing checks and captures without rerunning them.",
+    "command": "pnpm --filter @kandev/web exec vitest run components/confirmation/mobile-confirmation-content.test.tsx components/settings/sprites-settings.test.tsx components/settings/profile-edit/sprites-cards-pseudo.test.tsx",
+    "observed": "Passed 3 test files and 16 tests; cancel sent no request, confirmed names stayed fixed, failed rows stayed retryable, and phone cancellation appeared before the destructive action."
+  },
+  {
+    "id": "sandbox-journey",
+    "attempt": 6,
+    "revision": "dd4d6cef5894d677882e9264774ccd905536e843+dirty-worktree",
+    "digest": "61e5424a9503b99159f25172cb7b68720d24ba7eeb750be44cb6c588d3810f74",
+    "command": "CAPTURE_PR_ASSETS=1 pnpm e2e:run tests/settings/sprites-sandboxes.spec.ts; CAPTURE_PR_ASSETS=1 pnpm e2e:run --project mobile-chrome tests/settings/mobile-sprites-sandboxes.spec.ts",
+    "observed": "Managed Playwright passed one desktop test (11.4s) and one mobile test (13.2s). Both captures were checked against the exact two-entry manifest; the desktop list and phone in-use confirmation drawer render with synthetic fixture data.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task07-pr-refresh-20270101.md",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task07-pr-refresh-assets/desktop-sandbox-list.png",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task07-pr-refresh-assets/phone-in-use-confirmation.png",
+      "/Users/cfl12/.kandev/tasks/http-localhost-38429_aiy6ubu1/kdlbs-kandev/apps/web/.pr-assets/manifest.json"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task07-pr-refresh-20270101.md": "529c20b6450dae0cd33220e96fcc41c5ce96be82718500a5c3663b91e4407298",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task07-pr-refresh-assets/desktop-sandbox-list.png": "93fb1bdb34454eb40ccac00f3e1cfe604f28549841cb213b04cbd5700b1a2dfe",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task07-pr-refresh-assets/phone-in-use-confirmation.png": "59882e08262ad36b28627e46aa0bacf6287ba248b4e3bcdc2cf598013feb8728",
+      "/Users/cfl12/.kandev/tasks/http-localhost-38429_aiy6ubu1/kdlbs-kandev/apps/web/.pr-assets/manifest.json": "4f3cb04a7337df4e2aa20a4a5a2dd832c9ffe7caac7287f1a66000ca82c35f65"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the receipt after adding the PR release highlight to the scenario inputs. UI, test, and locale inputs are unchanged, so reused the immediately prior passing checks and captures without rerunning them.",
     "proof_environment": "managed Playwright runner",
     "simulated_provider": "mocked Sprites API",
     "review": {
