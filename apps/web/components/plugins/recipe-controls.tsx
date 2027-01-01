@@ -2,7 +2,6 @@
 
 import {
   Children,
-  Fragment,
   createContext,
   isValidElement,
   useContext,
@@ -32,29 +31,34 @@ import { useTouchTargets } from "./use-touch-targets";
 
 const RecipeFormStackedContext = createContext(false);
 
-function flattenFormChildren(children: ReactNode): ReactNode[] {
-  const result: ReactNode[] = [];
-  for (const child of Children.toArray(children)) {
-    if (isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment) {
-      result.push(...flattenFormChildren(child.props.children));
-    } else {
-      result.push(child);
-    }
-  }
-  return result;
-}
-
 function shouldStackForm(children: ReactNode): boolean {
   let fields = 0;
-  for (const child of flattenFormChildren(children)) {
-    if (!isValidElement(child)) continue;
-    if (child.type === Textarea) return true;
-    if (child.type === Input || child.type === Select || child.type === Checkbox) {
-      fields += 1;
-      if (fields >= 2) return true;
+  let stacked = false;
+
+  function visit(node: ReactNode): void {
+    if (stacked) return;
+    for (const child of Children.toArray(node)) {
+      if (stacked || !isValidElement<{ children?: ReactNode }>(child)) continue;
+      if (child.type === Textarea) {
+        stacked = true;
+        return;
+      }
+      if (child.type === Input || child.type === Select || child.type === Checkbox) {
+        fields += 1;
+        if (fields >= 2) {
+          stacked = true;
+          return;
+        }
+        continue;
+      }
+      if (child.props.children !== undefined) {
+        visit(child.props.children);
+      }
     }
   }
-  return false;
+
+  visit(children);
+  return stacked;
 }
 
 export type FormProps = { onSubmit: () => void; children?: ReactNode };
