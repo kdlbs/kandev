@@ -34,9 +34,9 @@ export function CardUserGestureBoundary({ children }: { children: ReactNode }) {
     }
     const armed = tokenRef.current + 1;
     tokenRef.current = armed;
-    // A microtask would run between React's capture and bubble listeners on a
-    // real click. A timer task cannot run until the whole dispatch is done.
-    setTimeout(() => {
+    // Defer fallback clear past Chromium's microtask checkpoint between React's
+    // root capture and bubble listeners; the bubble handler clears synchronously.
+    window.setTimeout(() => {
       if (tokenRef.current === armed) {
         tokenRef.current = 0;
       }
