@@ -86,7 +86,7 @@ func TestAuthorToolsHandlersListNoLatestFromUnrelatedChat(t *testing.T) {
 	require.False(t, payload.Cards[0].LatestFromThisChat)
 }
 
-func TestAuthorToolsHandlersEmptyListNamesCreateToolAsNextStep(t *testing.T) {
+func TestAuthorToolsHandlersEmptyListUsesNeutralNext(t *testing.T) {
 	cards := &fakePluginCards{state: plugins.CardState{Cards: []plugins.CardView{}}}
 	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(
 		t, authorHandlerAuthorizer(), &fakeDraftService{listValue: plugins.DraftListResult{}}, cards,
@@ -96,30 +96,23 @@ func TestAuthorToolsHandlersEmptyListNamesCreateToolAsNextStep(t *testing.T) {
 	require.Equal(t, ws.MessageTypeResponse, response.Type)
 	var payload struct {
 		Cards []json.RawMessage `json:"cards"`
-		State string            `json:"state"`
 		Next  string            `json:"next"`
 	}
+	var fields map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(response.Payload, &fields))
 	require.NoError(t, json.Unmarshal(response.Payload, &payload))
 	require.Empty(t, payload.Cards)
-	require.Equal(t, "not_on_home", payload.State)
-	require.Equal(t, "Create a Home card with create_home_card_kandev.", payload.Next)
+	require.NotContains(t, fields, "state")
+	require.Equal(t, "To add a card call create_home_card_kandev. To change one call check_home_card_kandev with its id and complete source.", payload.Next)
 }
 
-func TestAuthorToolsHandlersListPointsToSavedDraft(t *testing.T) {
+func TestAuthorToolsHandlersListNextRemainsNeutralWithSavedDraft(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		source string
-		want   string
 	}{
-		{
-			name: "summary",
-			want: "Read a draft by id for its complete source, then call check_home_card_kandev.",
-		},
-		{
-			name:   "detail",
-			source: "export default function MyView() { return <div/>; }",
-			want:   "Call check_home_card_kandev with the complete source to put this draft on Home.",
-		},
+		{name: "summary"},
+		{name: "detail", source: "export default function MyView() { return <div/>; }"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			id := "chat-0123456789abcdef"
@@ -135,12 +128,10 @@ func TestAuthorToolsHandlersListPointsToSavedDraft(t *testing.T) {
 			response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPListPlugins, payload))
 			require.NoError(t, err)
 			var result struct {
-				State string `json:"state"`
-				Next  string `json:"next"`
+				Next string `json:"next"`
 			}
 			require.NoError(t, json.Unmarshal(response.Payload, &result))
-			require.Equal(t, "not_on_home", result.State)
-			require.Equal(t, tc.want, result.Next)
+			require.Equal(t, "To add a card call create_home_card_kandev. To change one call check_home_card_kandev with its id and complete source.", result.Next)
 		})
 	}
 }

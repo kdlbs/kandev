@@ -18,9 +18,12 @@ const (
 	pluginHomeCardNotOnHome        = "not_on_home"
 	pluginHomeCardFixAndCheck      = "Not on Home yet. Fix this and call check again."
 	pluginHomeCardNeedsAllowNext   = "Press Allow on Home to make the card live."
-	pluginHomeCardWaitingNext      = "The card is saved and will appear on Home when Kandev is open."
+	pluginHomeCardWaitingNext      = "Tell the user the card is saved and will appear on Home when Kandev is open."
 	pluginHomeCardLiveNext         = "The card is live on Home and ready to use."
-	pluginHomeCardCreateNext       = "Create a Home card with create_home_card_kandev."
+	pluginHomeCardListNext         = "To add a card call create_home_card_kandev. To change one call check_home_card_kandev with its id and complete source."
+	pluginHomeCardDeclinedNext     = "The user chose Not now. Tell them; do not try again unless they ask."
+	pluginHomeCardExpiredNext      = "The card was not confirmed in time. It may be sent again with the same call."
+	pluginHomeCardPreviousVersion  = "The change is not on Home. The previous version is still on Home. Fix the issues and call check again."
 	pluginHomeCardWait             = 5 * time.Second
 	pluginHomeCardPoll             = 100 * time.Millisecond
 )
@@ -86,19 +89,19 @@ func (h *Handlers) homeCardError(msg *ws.Message, result any, operationErr error
 }
 
 func (h *Handlers) finishHomeCardCheck(
-	ctx context.Context, msg *ws.Message, author plugins.Author, requestID string,
+	ctx context.Context, msg *ws.Message, author plugins.Author, requestID, cardID string,
 	created, result any, checkErr error, draftOnly bool, baseSelection uint64, hasBase bool,
 ) (*ws.Message, error) {
 	combined := pluginHomeCardResultMap(created, result)
 	if checkErr != nil {
-		return h.homeCardError(msg, combined, checkErr, pluginHomeCardFixAndCheck)
+		return h.homeCardError(msg, combined, checkErr, h.homeCardCheckFailureNext(author, cardID))
 	}
 	checked, ok := pluginDraftCheckValue(result)
 	if !ok {
 		return h.homeCardError(msg, combined, errors.New("draft check returned an invalid result"), pluginHomeCardFixAndCheck)
 	}
 	if !checked.OK {
-		return h.homeCardResult(msg, combined, pluginHomeCardNotOnHome, pluginHomeCardFixAndCheck)
+		return h.homeCardResult(msg, combined, pluginHomeCardNotOnHome, h.homeCardCheckFailureNext(author, cardID))
 	}
 	if draftOnly {
 		return h.homeCardResult(msg, combined, pluginHomeCardNotOnHome,
@@ -124,6 +127,31 @@ func (h *Handlers) finishHomeCardCheck(
 	}
 	status, next := h.waitForHomeCard(ctx, author, checked, state)
 	return h.homeCardResult(msg, combined, status, next)
+}
+
+func (h *Handlers) homeCardCheckFailureNext(author plugins.Author, id string) string {
+	if h.pluginCards == nil || id == "" {
+		return pluginHomeCardFixAndCheck
+	}
+	state, err := h.pluginCards.State(author)
+	if err != nil {
+		return pluginHomeCardFixAndCheck
+	}
+	if pluginCardHasLiveVersion(state, id) {
+		return pluginHomeCardPreviousVersion
+	}
+	return pluginHomeCardFixAndCheck
+}
+
+func pluginCardHasLiveVersion(state plugins.CardState, id string) bool {
+	for _, cards := range [][]plugins.CardView{state.Cards, state.Leftovers} {
+		for _, card := range cards {
+			if card.ID == id && card.Card != nil {
+				return true
+			}
+		}
+	}
+	return state.Card != nil && state.Card.DraftID == id
 }
 
 func pluginHomeCardFailureNext(err error) string {
@@ -215,8 +243,8 @@ func pluginHomeCardPublicationState(
 		if view.Card != nil && pluginCardVersionMatches(*view.Card, id, draft, digest) {
 			return pluginHomeCardLive, pluginHomeCardLiveNext, true
 		}
-		if view.Last != nil && (view.Last.Status == plugins.CardStatusFailed || view.Last.Status == "declined" || view.Last.Status == "expired") {
-			return pluginHomeCardNotOnHome, pluginHomeCardFixAndCheck, true
+		if state, next, handled := pluginHomeCardOutcomeState(view); handled {
+			return state, next, true
 		}
 	}
 	return pluginHomeCardNotOnHome, pluginHomeCardFixAndCheck, true
@@ -226,32 +254,49 @@ func pluginCardVersionMatches(card plugins.CardVersion, id string, draft int64, 
 	return card.DraftID == id && card.DraftRevision == draft && card.Digest == digest
 }
 
-func pluginHomeCardListState(state plugins.CardState) (string, string) {
-	if state.Pending != nil {
-		if state.Pending.NeedsApproval {
+func pluginHomeCardListCardState(card plugins.CardView) (string, string) {
+	if card.Pending != nil {
+		if card.Pending.NeedsApproval {
 			return pluginHomeCardNeedsAllow, pluginHomeCardNeedsAllowNext
 		}
 		return pluginHomeCardWaitingForWindow, pluginHomeCardWaitingNext
 	}
-	if state.Card != nil {
-		return pluginHomeCardLive, pluginHomeCardLiveNext
+	if state, next, handled := pluginHomeCardOutcomeState(card); handled {
+		return state, next
 	}
-	for _, card := range append(append([]plugins.CardView{}, state.Cards...), state.Leftovers...) {
-		if card.Pending != nil {
-			if card.Pending.NeedsApproval {
-				return pluginHomeCardNeedsAllow, pluginHomeCardNeedsAllowNext
-			}
-			return pluginHomeCardWaitingForWindow, pluginHomeCardWaitingNext
-		}
-		if card.Card != nil {
-			return pluginHomeCardLive, "The card is live on Home and ready to use."
-		}
-		if card.Removed && card.CanUndo {
-			return pluginHomeCardNotOnHome, "Use undo_home_card_kandev to restore the removed card."
-		}
-		if card.Last != nil && (card.Last.Status == plugins.CardStatusFailed || card.Last.Status == "declined" || card.Last.Status == "expired") {
-			return pluginHomeCardNotOnHome, pluginHomeCardFixAndCheck
-		}
+	if card.Removed && card.CanUndo {
+		return pluginHomeCardNotOnHome, "Use undo_home_card_kandev to restore the removed card."
 	}
-	return pluginHomeCardNotOnHome, pluginHomeCardCreateNext
+	if card.Card != nil {
+		return pluginHomeCardLive, ""
+	}
+	return pluginHomeCardNotOnHome, ""
+}
+
+func pluginHomeCardOutcomeState(card plugins.CardView) (string, string, bool) {
+	if card.Last == nil {
+		return "", "", false
+	}
+	switch card.Last.Status {
+	case plugins.CardStatusDeclined:
+		return pluginHomeCardNotOnHome, pluginHomeCardDeclinedNext, true
+	case plugins.CardStatusFailed:
+		return pluginHomeCardNotOnHome, pluginHomeCardFailedNext(card.Last.Reason, card.Card != nil), true
+	case plugins.CardStatusExpired:
+		return pluginHomeCardNotOnHome, pluginHomeCardExpiredNext, true
+	default:
+		return "", "", false
+	}
+}
+
+func pluginHomeCardFailedNext(reason string, previousLive bool) string {
+	reason = strings.TrimSpace(reason)
+	next := "The card failed."
+	if reason != "" {
+		next = "The card failed: " + reason + "."
+	}
+	if previousLive {
+		next += " The previous version is still on Home."
+	}
+	return next + " Fix it and call check again."
 }

@@ -101,7 +101,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	for name, want := range map[string][]string{
 		"create_home_card_kandev":   {"one call", "types", "complete view source"},
 		"check_home_card_kandev":    {"complete source", "located diagnostics", "state and next"},
-		"list_home_cards_kandev":    {"card on Home", "Undo", "rename", "undo", "latestFromThisChat", "titleShared", "Ask which one"},
+		"list_home_cards_kandev":    {"List Home cards", "state and optional next", "top-level next only explains", "Undo", "rename", "undo", "latestFromThisChat", "titleShared", "Ask which one"},
 		"apply_home_card_kandev":    {"Home card", "baseSelection", "draftOnly true"},
 		"undo_home_card_kandev":     {"undo", "revert", "remove", "Home card"},
 		"remove_home_card_kandev":   {"remove", "remove", "Home card", "Undo"},
@@ -116,7 +116,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	assert.Contains(t, create.Tool.Description, "state and next")
 	assert.Contains(t, list.Tool.Description, "whether Undo can restore the previous card")
 	assert.Contains(t, list.Tool.Description, "source, types and diagnostics")
-	assert.Contains(t, list.Tool.Description, "Returns state and next")
+	assert.Contains(t, list.Tool.Description, "Each card includes")
 	tasks := with.mcpServer.ListTools()["list_tasks_kandev"]
 	assert.Contains(t, tasks.Tool.Description, "workflow_step_name")
 	assert.Contains(t, tasks.Tool.Description, "the task's separate state")

@@ -191,6 +191,11 @@ func TestAuthorToolsHandlersListIncludesCardState(t *testing.T) {
 		Card:     &plugins.CardVersion{DraftID: "chat-0123456789abcdef", DraftRevision: 2, Title: "My agent", Digest: "digest"},
 		CanUndo:  true,
 		Last:     &plugins.CardOutcome{Operation: "op-1", Kind: plugins.CardKindApply, Status: plugins.CardStatusApplied},
+		Cards: []plugins.CardView{{
+			ID: "chat-0123456789abcdef", Title: "My agent", Revision: 4, CanUndo: true,
+			Card: &plugins.CardVersion{DraftID: "chat-0123456789abcdef", DraftRevision: 2, Title: "My agent", Digest: "digest"},
+			Last: &plugins.CardOutcome{Operation: "op-1", Kind: plugins.CardKindApply, Status: plugins.CardStatusApplied},
+		}},
 	}}
 	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(t, authorHandlerAuthorizer(), drafts, cards)
 
@@ -200,9 +205,11 @@ func TestAuthorToolsHandlersListIncludesCardState(t *testing.T) {
 	var payload struct {
 		Drafts []plugins.DraftSummary `json:"drafts"`
 		Card   plugins.CardState      `json:"card"`
-		State  string                 `json:"state"`
+		Cards  []pluginCardSummary    `json:"cards"`
 		Next   string                 `json:"next"`
 	}
+	var fields map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(response.Payload, &fields))
 	require.NoError(t, json.Unmarshal(response.Payload, &payload))
 	require.Len(t, payload.Drafts, 1)
 	require.Equal(t, "chat-0123456789abcdef", payload.Drafts[0].ID)
@@ -211,8 +218,11 @@ func TestAuthorToolsHandlersListIncludesCardState(t *testing.T) {
 	require.NotNil(t, payload.Card.Card)
 	require.Equal(t, "My agent", payload.Card.Card.Title)
 	require.Equal(t, plugins.CardStatusApplied, payload.Card.Last.Status)
-	require.Equal(t, "live", payload.State)
-	require.Equal(t, "The card is live on Home and ready to use.", payload.Next)
+	require.NotContains(t, fields, "state")
+	require.Len(t, payload.Cards, 1)
+	require.Equal(t, "live", payload.Cards[0].State)
+	require.Empty(t, payload.Cards[0].Next)
+	require.Equal(t, "To add a card call create_home_card_kandev. To change one call check_home_card_kandev with its id and complete source.", payload.Next)
 }
 
 func TestAuthorToolsHandlersApplyAndRollback(t *testing.T) {
@@ -490,12 +500,8 @@ func TestAuthorToolsHandlersListIncludesLeftoverLast(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, ws.MessageTypeResponse, response.Type)
 	var payload struct {
-		Cards []struct {
-			ID    string               `json:"id"`
-			Title string               `json:"title"`
-			Last  *plugins.CardOutcome `json:"last"`
-		} `json:"cards"`
-		Card plugins.CardState `json:"card"`
+		Cards []pluginCardSummary `json:"cards"`
+		Card  plugins.CardState   `json:"card"`
 	}
 	require.NoError(t, json.Unmarshal(response.Payload, &payload))
 	require.Len(t, payload.Cards, 1)
@@ -503,6 +509,8 @@ func TestAuthorToolsHandlersListIncludesLeftoverLast(t *testing.T) {
 	require.Equal(t, "Declined card", payload.Cards[0].Title)
 	require.NotNil(t, payload.Cards[0].Last)
 	require.Equal(t, plugins.CardStatusDeclined, payload.Cards[0].Last.Status)
+	require.Equal(t, "not_on_home", payload.Cards[0].State)
+	require.Equal(t, "The user chose Not now. Tell them; do not try again unless they ask.", payload.Cards[0].Next)
 	require.Empty(t, payload.Card.Cards)
 }
 

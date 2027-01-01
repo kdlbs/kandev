@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -231,6 +232,45 @@ func TestCheckHomeCardRefusesAChangedLiveBase(t *testing.T) {
 	require.Equal(t, "the card has changed; list and retry", result.Message)
 }
 
+func TestCheckHomeCardFailureOnLiveCardExplainsPreviousVersion(t *testing.T) {
+	const id = "chat-0123456789abcdef"
+	oldVersion := &plugins.CardVersion{DraftID: id, DraftRevision: 1, Digest: "old-digest"}
+	for _, tc := range []struct {
+		name     string
+		check    plugins.DraftCheckResult
+		checkErr error
+	}{
+		{
+			name: "diagnostics",
+			check: plugins.DraftCheckResult{ID: id, Revision: 2, OK: false, Diagnostics: []plugins.CheckDiagnostic{{
+				Code: "bad-jsx", Message: "unknown element", Line: 4, Column: 3,
+			}}},
+		},
+		{name: "checker error", checkErr: errors.New("compiler unavailable")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			drafts := &singleCallDrafts{check: tc.check, checkErr: tc.checkErr}
+			cards := &singleCallCards{states: []plugins.CardState{
+				{Cards: []plugins.CardView{{ID: id, Revision: 8}}},
+				{Cards: []plugins.CardView{{ID: id, Revision: 8, Card: oldVersion}}},
+			}}
+			_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(t, authorHandlerAuthorizer(), drafts, cards)
+			response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPCheckPlugin, map[string]any{
+				"requestId": "check-live-failure", "id": id, "baseDraft": 1, "title": "My view", "source": "broken source",
+			}))
+			require.NoError(t, err)
+			var result struct {
+				State string `json:"state"`
+				Next  string `json:"next"`
+			}
+			require.NoError(t, json.Unmarshal(response.Payload, &result))
+			require.Equal(t, "not_on_home", result.State)
+			require.Equal(t, "The change is not on Home. The previous version is still on Home. Fix the issues and call check again.", result.Next)
+			require.Empty(t, cards.applyReq.ID)
+		})
+	}
+}
+
 func TestCreateHomeCardEmptySourceHasOwnError(t *testing.T) {
 	drafts := &singleCallDrafts{}
 	_, dispatcher := newPluginAuthoringHandlersForTest(t, authorHandlerAuthorizer(), drafts)
@@ -254,36 +294,55 @@ func TestHomeCardPublicationStates(t *testing.T) {
 	const id = "chat-0123456789abcdef"
 	target := plugins.CardVersion{DraftID: id, DraftRevision: 3, Digest: "checked-digest"}
 	cases := []struct {
-		name  string
-		state plugins.CardState
-		want  string
-		done  bool
+		name     string
+		state    plugins.CardState
+		want     string
+		wantNext string
+		done     bool
 	}{
 		{
 			name: "needs allow",
 			state: plugins.CardState{Cards: []plugins.CardView{{ID: id, Pending: &plugins.CardPendingState{
 				Target: target, NeedsApproval: true,
 			}}}},
-			want: "needs_allow", done: true,
+			want: "needs_allow", wantNext: "Press Allow on Home to make the card live.", done: true,
 		},
 		{
 			name: "waiting",
 			state: plugins.CardState{Cards: []plugins.CardView{{ID: id, Pending: &plugins.CardPendingState{
 				Target: target,
 			}}}},
-			want: "waiting_for_window", done: false,
+			want: "waiting_for_window", wantNext: "Tell the user the card is saved and will appear on Home when Kandev is open.", done: false,
 		},
 		{
 			name:  "live",
 			state: plugins.CardState{Cards: []plugins.CardView{{ID: id, Card: &target}}},
-			want:  "live", done: true,
+			want:  "live", wantNext: "The card is live on Home and ready to use.", done: true,
 		},
-		{name: "not on home", state: plugins.CardState{}, want: "not_on_home", done: true},
+		{
+			name: "failed with previous version",
+			state: plugins.CardState{Cards: []plugins.CardView{{ID: id, Card: &plugins.CardVersion{DraftID: id, DraftRevision: 2}, Last: &plugins.CardOutcome{
+				Status: plugins.CardStatusFailed, Reason: "compiler rejected TaskRow",
+			}}}},
+			want: "not_on_home", wantNext: "The card failed: compiler rejected TaskRow. The previous version is still on Home. Fix it and call check again.", done: true,
+		},
+		{
+			name:  "declined",
+			state: plugins.CardState{Cards: []plugins.CardView{{ID: id, Last: &plugins.CardOutcome{Status: plugins.CardStatusDeclined}}}},
+			want:  "not_on_home", wantNext: "The user chose Not now. Tell them; do not try again unless they ask.", done: true,
+		},
+		{
+			name:  "expired",
+			state: plugins.CardState{Cards: []plugins.CardView{{ID: id, Last: &plugins.CardOutcome{Status: plugins.CardStatusExpired}}}},
+			want:  "not_on_home", wantNext: "The card was not confirmed in time. It may be sent again with the same call.", done: true,
+		},
+		{name: "not on home", state: plugins.CardState{}, want: "not_on_home", wantNext: "Not on Home yet. Fix this and call check again.", done: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, _, done := pluginHomeCardPublicationState(tc.state, id, target.DraftRevision, target.Digest)
+			got, next, done := pluginHomeCardPublicationState(tc.state, id, target.DraftRevision, target.Digest)
 			require.Equal(t, tc.want, got)
+			require.Equal(t, tc.wantNext, next)
 			require.Equal(t, tc.done, done)
 		})
 	}

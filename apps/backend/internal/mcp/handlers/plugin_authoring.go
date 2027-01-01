@@ -145,7 +145,7 @@ func (h *Handlers) handleCreatePlugin(ctx context.Context, msg *ws.Message) (*ws
 	checked, checkErr := h.pluginDrafts.CheckDraft(ctx, author, plugins.DraftCheckRequest{
 		RequestID: requestID + ":check", ID: draft.ID, BaseDraft: draft.Revision, Title: draft.Title, Source: draft.Source,
 	})
-	return h.finishHomeCardCheck(ctx, msg, author, requestID, created, checked, checkErr, false, baseSelection, hasBase)
+	return h.finishHomeCardCheck(ctx, msg, author, requestID, draft.ID, created, checked, checkErr, false, baseSelection, hasBase)
 }
 
 func (h *Handlers) handleCheckPlugin(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -194,7 +194,7 @@ func (h *Handlers) handleCheckPlugin(ctx context.Context, msg *ws.Message) (*ws.
 	result, callErr := h.pluginDrafts.CheckDraft(ctx, author, plugins.DraftCheckRequest{
 		RequestID: requestID, ID: id, BaseDraft: baseDraft, Title: title, Source: source, DraftOnly: draftOnly,
 	})
-	return h.finishHomeCardCheck(ctx, msg, author, requestID, nil, result, callErr, draftOnly, baseSelection, hasBase)
+	return h.finishHomeCardCheck(ctx, msg, author, requestID, id, nil, result, callErr, draftOnly, baseSelection, hasBase)
 }
 
 func (h *Handlers) handleListPlugin(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -213,11 +213,9 @@ func (h *Handlers) handleListPlugin(ctx context.Context, msg *ws.Message) (*ws.M
 	if callErr != nil {
 		return h.pluginDraftResponse(msg, result, callErr)
 	}
-	drafts := pluginDraftSummaries(result)
 	if h.pluginCards == nil {
 		return ws.NewResponse(msg.ID, msg.Action, pluginListResult{
-			Drafts: pluginDraftsValue(result), Cards: []pluginCardSummary{}, State: "not_on_home",
-			Next: pluginHomeCardDraftNext(drafts),
+			Drafts: pluginDraftsValue(result), Cards: []pluginCardSummary{}, Next: pluginHomeCardListNext,
 		})
 	}
 	card, cardErr := h.pluginCards.State(author)
@@ -226,12 +224,8 @@ func (h *Handlers) handleListPlugin(ctx context.Context, msg *ws.Message) (*ws.M
 	}
 	card = pluginCardStateForMCP(card)
 	listed := append(append([]plugins.CardView{}, card.Cards...), card.Leftovers...)
-	state, next := pluginHomeCardListState(card)
-	if state == pluginHomeCardNotOnHome && next == pluginHomeCardCreateNext {
-		next = pluginHomeCardDraftNext(drafts)
-	}
 	return ws.NewResponse(msg.ID, msg.Action, pluginListResult{
-		Drafts: pluginDraftsValue(result), Card: card, Cards: pluginCardSummaries(listed, author.SessionID), State: state, Next: next,
+		Drafts: pluginDraftsValue(result), Card: card, Cards: pluginCardSummaries(listed, author.SessionID), Next: pluginHomeCardListNext,
 	})
 }
 
@@ -247,13 +241,14 @@ type pluginCardSummary struct {
 	TitleShared        bool                      `json:"titleShared,omitempty"`
 	LatestFromThisChat bool                      `json:"latestFromThisChat,omitempty"`
 	Last               *plugins.CardOutcome      `json:"last,omitempty"`
+	State              string                    `json:"state"`
+	Next               string                    `json:"next,omitempty"`
 }
 
 type pluginListResult struct {
 	Drafts any                 `json:"drafts"`
 	Card   plugins.CardState   `json:"card"`
 	Cards  []pluginCardSummary `json:"cards"`
-	State  string              `json:"state"`
 	Next   string              `json:"next"`
 }
 
@@ -293,12 +288,13 @@ func pluginCardSummaries(cards []plugins.CardView, chat string) []pluginCardSumm
 		if card.Page {
 			address = "/pages/" + card.ID
 		}
+		state, next := pluginHomeCardListCardState(card)
 		summaries = append(summaries, pluginCardSummary{
 			ID: card.ID, Title: card.Title, Revision: card.Revision, CanUndo: card.CanUndo,
 			Pending: card.Pending, Removed: card.Removed, Page: card.Page, Address: address,
 			TitleShared:        card.Title != "" && counts[card.Title] > 1,
 			LatestFromThisChat: i == latest,
-			Last:               card.Last,
+			Last:               card.Last, State: state, Next: next,
 		})
 	}
 	return summaries
@@ -312,30 +308,6 @@ func pluginDraftsValue(result any) any {
 		return list.Drafts
 	}
 	return result
-}
-
-func pluginDraftSummaries(result any) []plugins.DraftSummary {
-	switch list := result.(type) {
-	case plugins.DraftListResult:
-		return list.Drafts
-	case *plugins.DraftListResult:
-		if list != nil {
-			return list.Drafts
-		}
-	}
-	return nil
-}
-
-func pluginHomeCardDraftNext(drafts []plugins.DraftSummary) string {
-	for _, draft := range drafts {
-		if strings.TrimSpace(draft.Source) != "" {
-			return "Call check_home_card_kandev with the complete source to put this draft on Home."
-		}
-	}
-	if len(drafts) > 0 {
-		return "Read a draft by id for its complete source, then call check_home_card_kandev."
-	}
-	return "Create a Home card with create_home_card_kandev."
 }
 
 func (h *Handlers) handleApplyPlugin(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
