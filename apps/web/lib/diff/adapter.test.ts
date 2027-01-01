@@ -11,6 +11,7 @@ import {
   computeLineDiffStats,
   type FileMutation,
 } from "./adapter";
+import { patchSides } from "./patch-lines";
 import type { DiffComment } from "./types";
 
 const FILE = "src/foo.ts";
@@ -328,6 +329,38 @@ describe("extractCodeFromDiff", () => {
     expect(extractCodeFromDiff(sql, 3, 3, "deletions")).toBe("select 2;");
     expect(extractCodeFromDiff(sql, 1, 1, "additions")).toBe("++ marker");
     expect(extractCodeFromDiff(sql, 3, 3, "additions")).toBe("select 3;");
+  });
+
+  it("keeps line numbers and reconstructs both sides across separate hunks", () => {
+    const multiHunk = `diff --git a/seed.sql b/seed.sql
+index 1111111..2222222 100644
+--- a/seed.sql
++++ b/seed.sql
+@@ -1,2 +1,2 @@
+ first
+-old first
++new first
+@@ -10,2 +10,2 @@
+ second
+-old second
++new second`;
+
+    expect(patchSides(multiHunk)).toEqual({
+      original: "first\nold first\nsecond\nold second",
+      modified: "first\nnew first\nsecond\nnew second",
+    });
+    expect(extractCodeFromDiff(multiHunk, 11, 11, "deletions")).toBe("old second");
+    expect(extractCodeFromDiff(multiHunk, 11, 11, "additions")).toBe("new second");
+  });
+
+  it("filters headers from snippets without hunk headers", () => {
+    const snippet = `--- a/seed.sql
++++ b/seed.sql
+-old
++new
+\\ No newline at end of file`;
+
+    expect(patchSides(snippet)).toEqual({ original: "old", modified: "new" });
   });
 
   it("does not count the marker for a missing final newline as a line", () => {
