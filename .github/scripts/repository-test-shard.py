@@ -59,6 +59,16 @@ def partition(names, index):
     return sorted(names)[index - 1::3]
 
 
+def postgres_subset(names, selection):
+    """Keep the tests that pgtestselect reported for this package."""
+    wanted = {name for package, name in (line.split() for line in selection.splitlines() if line)
+              if package == PACKAGE}
+    missing = sorted(wanted - set(names))
+    if not wanted or missing:
+        raise ValueError("PostgreSQL selection does not match the inventory: " + ", ".join(missing[:10]))
+    return sorted(wanted)
+
+
 def validate_result(events, selected):
     expected, completed = set(selected), set()
     for event in checked_events(events):
@@ -121,13 +131,19 @@ def main():
     parser.add_argument("--mode", choices=("normal", "postgres"), required=True)
     parser.add_argument("--shard", type=int, choices=(1, 2, 3), required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--selection", type=Path, help="pgtestselect output, required for postgres mode")
     args = parser.parse_args()
+    if (args.mode == "postgres") != (args.selection is not None):
+        parser.error("--selection is required for postgres mode and rejected otherwise")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     if args.mode == "postgres" and not os.environ.get("KANDEV_TEST_POSTGRES_DSN"):
         raise ValueError("PostgreSQL cohort requires the service DSN")
     names = inventory(read_events(execute(command(args.mode, output), output, "inventory")))
-    selected = partition(names, args.shard)
+    candidates = names
+    if args.selection is not None:
+        candidates = postgres_subset(names, args.selection.read_text(encoding="utf-8"))
+    selected = partition(candidates, args.shard)
     selector = "^(" + "|".join(re.escape(name) for name in selected) + ")$"
     report = {"package": PACKAGE, "mode": args.mode, "shard": args.shard, "total": 3,
               "source": os.environ.get("GITHUB_SHA"), "inventory": names, "selected": selected,
