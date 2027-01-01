@@ -73,7 +73,7 @@ result for each, and tests a token with a real command.
       "setup": "a provider fixture with 101 Kandev sandboxes on two pages, and two task environments that record a name, one of them retired",
       "action": "list the sandboxes, then list with none",
       "expected": "101 are returned and only the environment that is not retired gives in_use; an account with none returns an empty array",
-      "check": "TestListInstancesPagesAndMarksUse, and a repository test for the lookup",
+      "check": "TestListInstancesPagesAndMarksUse and TestSpriteNamesInUseIgnoresRetiredTaskEnvironments",
       "surfaces": []
     },
     {
@@ -85,7 +85,7 @@ result for each, and tests a token with a real command.
       "setup": "a provider fixture that holds the launch after it created the sandbox, with no environment record",
       "action": "list during the launch, after the launch fails, and after a normal stop of another instance",
       "expected": "in_use is true during the launch and false after the failure; after the stop, only the environment record decides",
-      "check": "TestSpritesExecutorTracksLaunchingNames in the lifecycle package, and TestListInstancesPagesAndMarksUse with both sources",
+      "check": "TestSpritesExecutorTracksLaunchingNames and TestListInstancesPagesAndMarksUse",
       "surfaces": []
     },
     {
@@ -98,7 +98,7 @@ result for each, and tests a token with a real command.
       "setup": "three sandboxes, of which one delete answers 500 and one 404, and a fourth that is not in the request",
       "action": "destroy the three names; then repeat with one name that is not a Kandev name",
       "expected": "two are destroyed and one failed with a safe reason; the fourth is untouched; the second request is refused before any deletion, also on the single route and the WebSocket action",
-      "check": "TestDestroyInstancesReportsEachName",
+      "check": "TestDestroyInstancesReportsEachExactNameAndLimitsConcurrency",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -420,6 +420,70 @@ None.
     },
     "verdict": "pass",
     "resolution": "Reused the prior passing evidence after confirming only plan/work-order documentation changed; no checked code or executed test input changed, so this digest refresh did not rerun the command."
+  },
+  {
+    "id": "list-all-with-use",
+    "attempt": 5,
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "digest": "f6c45d34025b0d97831c34bb128c887df45c5e1973ea0521bf6b92e0530b48d1",
+    "command": "(cd apps/backend && TMPDIR=/private/tmp bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -count=1 -p=1 -timeout=4m ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/skill ./internal/office/service ./internal/agentctl/server/process ./internal/sprites ./internal/task/repository/sqlite -run '^(TestSpritesPrepareScriptStaysWithinCommandLimit|TestSpritesPrepareScriptExit137RunsRequiredSteps|TestSpritesCommandsKeepValuesOutOfRequests|TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps|TestSpritesAccountTokenStaysInBackend|TestMergeEnvWithStrip_RemovesDeclaredParentAndCustomVars|TestPrepareScriptFailureKeepsFirstCause|TestScriptRunnerUnconfirmedStopsBlockRecovery|TestSpritesCredentialSetupFailureShowsWarning|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpritesAmbiguousCreateDeletesSandbox|TestSpritesExecutorCleanupOnFailure|TestSpritesSlowProxyCloseDoesNotHoldLock|TestSpritesLargeUploadUsesSupportedTransport|TestSpritesTransferScriptVerifiesAndPublishesAtomically|TestSpritesCompressedTransferVerifiesDecompressedBytesBeforePublish|TestDeploy_Sprites_SetsManifestJSONMetadata|TestInstructionsDirForSpritesUsesSharedRuntimePath|TestSpritesInstructionUploadUsesLibexecRoot|TestSpritesExecutorTracksLaunchingNames|TestListInstancesPagesAndMarksUse|TestDestroyInstancesReportsEachExactNameAndLimitsConcurrency|TestSpriteNamesInUseIgnoresRetiredTaskEnvironments|TestSpritesProbeRunsCommandAndDeletes)$' -v)",
+    "observed": "TestListInstancesPagesAndMarksUse and TestSpriteNamesInUseIgnoresRetiredTaskEnvironments printed PASS; every page was listed and only active names were marked in use.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log": "eb8b5ea2f2271d1708eaf37e11d36df9231cf27e91e6b76fb9df3fc16f96c9e1"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the exact handler and repository tests on current inputs."
+  },
+  {
+    "id": "launch-in-progress-is-used",
+    "attempt": 5,
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "digest": "f6c45d34025b0d97831c34bb128c887df45c5e1973ea0521bf6b92e0530b48d1",
+    "command": "(cd apps/backend && TMPDIR=/private/tmp bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -count=1 -p=1 -timeout=4m ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/skill ./internal/office/service ./internal/agentctl/server/process ./internal/sprites ./internal/task/repository/sqlite -run '^(TestSpritesPrepareScriptStaysWithinCommandLimit|TestSpritesPrepareScriptExit137RunsRequiredSteps|TestSpritesCommandsKeepValuesOutOfRequests|TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps|TestSpritesAccountTokenStaysInBackend|TestMergeEnvWithStrip_RemovesDeclaredParentAndCustomVars|TestPrepareScriptFailureKeepsFirstCause|TestScriptRunnerUnconfirmedStopsBlockRecovery|TestSpritesCredentialSetupFailureShowsWarning|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpritesAmbiguousCreateDeletesSandbox|TestSpritesExecutorCleanupOnFailure|TestSpritesSlowProxyCloseDoesNotHoldLock|TestSpritesLargeUploadUsesSupportedTransport|TestSpritesTransferScriptVerifiesAndPublishesAtomically|TestSpritesCompressedTransferVerifiesDecompressedBytesBeforePublish|TestDeploy_Sprites_SetsManifestJSONMetadata|TestInstructionsDirForSpritesUsesSharedRuntimePath|TestSpritesInstructionUploadUsesLibexecRoot|TestSpritesExecutorTracksLaunchingNames|TestListInstancesPagesAndMarksUse|TestDestroyInstancesReportsEachExactNameAndLimitsConcurrency|TestSpriteNamesInUseIgnoresRetiredTaskEnvironments|TestSpritesProbeRunsCommandAndDeletes)$' -v)",
+    "observed": "TestSpritesExecutorTracksLaunchingNames and TestListInstancesPagesAndMarksUse printed PASS; a name was used during launch and cleared after failure.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log": "eb8b5ea2f2271d1708eaf37e11d36df9231cf27e91e6b76fb9df3fc16f96c9e1"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the exact launch-tracking and list tests."
+  },
+  {
+    "id": "destroy-exact-names",
+    "attempt": 5,
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "digest": "f6c45d34025b0d97831c34bb128c887df45c5e1973ea0521bf6b92e0530b48d1",
+    "command": "(cd apps/backend && TMPDIR=/private/tmp bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -count=1 -p=1 -timeout=4m ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/skill ./internal/office/service ./internal/agentctl/server/process ./internal/sprites ./internal/task/repository/sqlite -run '^(TestSpritesPrepareScriptStaysWithinCommandLimit|TestSpritesPrepareScriptExit137RunsRequiredSteps|TestSpritesCommandsKeepValuesOutOfRequests|TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps|TestSpritesAccountTokenStaysInBackend|TestMergeEnvWithStrip_RemovesDeclaredParentAndCustomVars|TestPrepareScriptFailureKeepsFirstCause|TestScriptRunnerUnconfirmedStopsBlockRecovery|TestSpritesCredentialSetupFailureShowsWarning|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpritesAmbiguousCreateDeletesSandbox|TestSpritesExecutorCleanupOnFailure|TestSpritesSlowProxyCloseDoesNotHoldLock|TestSpritesLargeUploadUsesSupportedTransport|TestSpritesTransferScriptVerifiesAndPublishesAtomically|TestSpritesCompressedTransferVerifiesDecompressedBytesBeforePublish|TestDeploy_Sprites_SetsManifestJSONMetadata|TestInstructionsDirForSpritesUsesSharedRuntimePath|TestSpritesInstructionUploadUsesLibexecRoot|TestSpritesExecutorTracksLaunchingNames|TestListInstancesPagesAndMarksUse|TestDestroyInstancesReportsEachExactNameAndLimitsConcurrency|TestSpriteNamesInUseIgnoresRetiredTaskEnvironments|TestSpritesProbeRunsCommandAndDeletes)$' -v)",
+    "observed": "TestDestroyInstancesReportsEachExactNameAndLimitsConcurrency printed PASS; only requested names were acted on and per-name failure was reported.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log": "eb8b5ea2f2271d1708eaf37e11d36df9231cf27e91e6b76fb9df3fc16f96c9e1"
+    },
+    "verdict": "pass",
+    "resolution": "The refreshed receipt names and ran the exact destroy test; the former pattern matched no test in this package."
+  },
+  {
+    "id": "token-test-probe",
+    "attempt": 5,
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "digest": "f6c45d34025b0d97831c34bb128c887df45c5e1973ea0521bf6b92e0530b48d1",
+    "command": "(cd apps/backend && TMPDIR=/private/tmp bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -count=1 -p=1 -timeout=4m ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/skill ./internal/office/service ./internal/agentctl/server/process ./internal/sprites ./internal/task/repository/sqlite -run '^(TestSpritesPrepareScriptStaysWithinCommandLimit|TestSpritesPrepareScriptExit137RunsRequiredSteps|TestSpritesCommandsKeepValuesOutOfRequests|TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps|TestSpritesAccountTokenStaysInBackend|TestMergeEnvWithStrip_RemovesDeclaredParentAndCustomVars|TestPrepareScriptFailureKeepsFirstCause|TestScriptRunnerUnconfirmedStopsBlockRecovery|TestSpritesCredentialSetupFailureShowsWarning|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpritesAmbiguousCreateDeletesSandbox|TestSpritesExecutorCleanupOnFailure|TestSpritesSlowProxyCloseDoesNotHoldLock|TestSpritesLargeUploadUsesSupportedTransport|TestSpritesTransferScriptVerifiesAndPublishesAtomically|TestSpritesCompressedTransferVerifiesDecompressedBytesBeforePublish|TestDeploy_Sprites_SetsManifestJSONMetadata|TestInstructionsDirForSpritesUsesSharedRuntimePath|TestSpritesInstructionUploadUsesLibexecRoot|TestSpritesExecutorTracksLaunchingNames|TestListInstancesPagesAndMarksUse|TestDestroyInstancesReportsEachExactNameAndLimitsConcurrency|TestSpriteNamesInUseIgnoresRetiredTaskEnvironments|TestSpritesProbeRunsCommandAndDeletes)$' -v)",
+    "observed": "TestSpritesProbeRunsCommandAndDeletes printed PASS; probe steps were reported and its temporary sandbox was deleted.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log": "eb8b5ea2f2271d1708eaf37e11d36df9231cf27e91e6b76fb9df3fc16f96c9e1"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the exact named probe test."
   }
 ]
 ```

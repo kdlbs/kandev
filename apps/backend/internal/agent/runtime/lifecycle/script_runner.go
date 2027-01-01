@@ -52,6 +52,21 @@ type scriptRunResult struct {
 	timedOut bool
 }
 
+type requiredEnvironmentStepsError struct {
+	timedOut bool
+	exitCode *int
+}
+
+func (e *requiredEnvironmentStepsError) Error() string {
+	if e.timedOut {
+		return "required environment steps failed: timed out"
+	}
+	if e.exitCode != nil {
+		return fmt.Sprintf("required environment steps failed: exit status %d", *e.exitCode)
+	}
+	return "required environment steps failed"
+}
+
 func newScriptRunnerInvocation(command []string, limit time.Duration) (scriptRunnerInvocation, error) {
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err != nil {
@@ -217,12 +232,13 @@ func runScriptWithRequiredInvocations(
 	}
 	if required.failed {
 		if required.timedOut {
-			return prepare, errors.New("required environment steps failed: timed out")
+			return prepare, &requiredEnvironmentStepsError{timedOut: true}
 		}
 		if required.exitCode != nil {
-			return prepare, fmt.Errorf("required environment steps failed: exit status %d", *required.exitCode)
+			code := *required.exitCode
+			return prepare, &requiredEnvironmentStepsError{exitCode: &code}
 		}
-		return prepare, errors.New("required environment steps failed")
+		return prepare, &requiredEnvironmentStepsError{}
 	}
 	return prepare, nil
 }

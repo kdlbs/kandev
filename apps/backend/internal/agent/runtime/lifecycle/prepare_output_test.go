@@ -141,6 +141,33 @@ func TestPrepareScriptFailureKeepsFirstCause(t *testing.T) {
 	require.NotContains(t, got.Error(), privateDetail)
 	require.NotContains(t, got.Error(), "secret-value")
 	require.NotContains(t, got.Error(), "provider-request-123")
+
+	t.Run("required environment step failure", func(t *testing.T) {
+		prepare := scriptRunnerInvocation{runCommand: "prepare", confirmCommand: "confirm-prepare", runTimeout: time.Second}
+		required := scriptRunnerInvocation{runCommand: "required", confirmCommand: "confirm-required", runTimeout: time.Second}
+		_, runErr := runScriptWithRequiredInvocations(context.Background(), prepare, required,
+			func(_ context.Context, command string) (string, error) {
+				switch command {
+				case "prepare":
+					return "prepare output", &spriteCommandExitError{status: 7}
+				case "confirm-prepare", "confirm-required":
+					return "", nil
+				case "required":
+					return "mkdir: Permission denied", &spriteCommandExitError{status: 1}
+				default:
+					t.Fatalf("unexpected command %q", command)
+					return "", nil
+				}
+			})
+		require.Error(t, runErr)
+		got := prepareScriptFailureError(runErr)
+		require.EqualError(t, got, "prepare script failed: required environment steps failed: exit status 1")
+		require.NotContains(t, got.Error(), "Permission denied")
+		var requiredFailure *requiredEnvironmentStepsError
+		require.ErrorAs(t, got, &requiredFailure)
+		require.NotNil(t, requiredFailure.exitCode)
+		require.Equal(t, 1, *requiredFailure.exitCode)
+	})
 }
 
 func TestStripPrepareANSI(t *testing.T) {

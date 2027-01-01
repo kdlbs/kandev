@@ -46,6 +46,8 @@ less time.
   "version": 1,
   "inputs": [
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_remote_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_lifecycle_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_transfer.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_transport_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_prepare_test.go",
@@ -68,7 +70,7 @@ less time.
       "setup": "upload fixtures for both generations",
       "action": "upload a controller; repeat with truncated data, a wrong digest and an interrupted transfer",
       "expected": "fewer bytes are sent; the installed file matches size, digest, mode and root owner; each failure keeps the previous controller and leaves no temporary file",
-      "check": "TestSpritesLargeUploadUsesSupportedTransport and TestSpritesTransferScriptVerifiesAndPublishesAtomically, extended",
+      "check": "TestSpritesLargeUploadUsesSupportedTransport, TestSpritesTransferScriptVerifiesAndPublishesAtomically, and TestSpritesCompressedTransferVerifiesDecompressedBytesBeforePublish",
       "surfaces": []
     },
     {
@@ -80,7 +82,7 @@ less time.
       "setup": "an Office manifest for a Sprites agent",
       "action": "deploy it and build the prompt",
       "expected": "the upload target and the path in the prompt are equal and are not under /root; the transfer uses /usr/local/libexec as its allowed root and keeps the full runtime path as the destination",
-      "check": "TestDeploy_Sprites_SetsManifestJSONMetadata and TestSpritesInstructionUploadUsesLibexecRoot",
+      "check": "TestDeploy_Sprites_SetsManifestJSONMetadata, TestInstructionsDirForSpritesUsesSharedRuntimePath, and TestSpritesInstructionUploadUsesLibexecRoot",
       "surfaces": []
     },
     {
@@ -131,8 +133,10 @@ exposes it, because the fixture runs as one user.
 
 - `apps/backend/internal/common/instructionrefs/refs.go`
 - `apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations.go`
+- `apps/backend/internal/agent/runtime/lifecycle/executor_sprites_remote_test.go`
 - `apps/backend/internal/agent/runtime/lifecycle/executor_sprites_transfer.go`
 - `apps/backend/internal/agent/runtime/lifecycle/executor_sprites_transport_test.go`
+- `apps/backend/internal/agent/runtime/lifecycle/executor_sprites_prepare_test.go`
 - `apps/backend/internal/agent/runtime/lifecycle/executor_sprites_prepare_e2e_test.go`
 - `apps/backend/internal/agent/runtime/lifecycle/skill/paths.go`
 - `apps/backend/internal/agent/runtime/lifecycle/skill/deployer_test.go`
@@ -157,14 +161,17 @@ None.
 
 - [Managed file uploads](../../specs/executors/system-design/sprite-runtime.md#managed-file-uploads)
 - `executor_sprites_operations.go:88` controller upload, and `:210` instruction upload with allowed root `/usr/local/libexec`.
+- `executor_sprites_remote_test.go` and `executor_sprites_lifecycle_test.go`: Sprite API and executor fixtures used by the local checks.
 - `internal/common/instructionrefs/refs.go` `SpritesRuntimeBase`, shared by the deployer, prompt builder and Office service.
 
 ## Deferred live check
 
-`live-readable-instructions` has **not run**. 5 earlier entries recorded it as blocked because the
-token and the disposable-organization variable were missing. No provider request was
-made. They were removed from Results because they are not test attempts. The user
-approved moving the check from Implement to Review on 2027-01-01. It must pass there.
+`live-readable-instructions` has **not passed on this code**. Earlier blocked entries were
+removed from Results because no provider request was made. A peer ran the live test on
+an earlier PR head; its instruction assertions passed, but the process exited nonzero
+because goleak found idle HTTP connections. This code closes those connections, and the
+live check must pass again in Review. The user approved moving the check from Implement
+to Review on 2027-01-01.
 
 ## Results
 
@@ -439,6 +446,80 @@ approved moving the check from Implement to Review on 2027-01-01. It must pass t
     "command": "TMPDIR=/private/tmp go test -trimpath ./internal/agent/runtime/lifecycle -run '^(TestSpritesLargeUpload|TestSpritesTransfer|TestSpritesCompressedTransfer|TestSpritesUploadAgentctl|TestSpritesPromote|TestValidateSpriteTransfer|TestSpritesInstructionUploadUsesLibexecRoot)' -count=1 -timeout=180s; TMPDIR=/private/tmp go test -trimpath ./internal/agent/runtime/lifecycle/skill -run '^TestDeploy_Sprites' -count=1 -timeout=180s; TMPDIR=/private/tmp go test -trimpath ./internal/office/service -run 'Sprites|Instructions' -count=1 -timeout=180s",
     "observed": "Passed: lifecycle instruction-root assertion, Sprite deployer checks, and Office prompt lookup checks. Upload uses /usr/local/libexec as allowed root and preserves the full runtime destination.",
     "resolution": "The default macOS TMPDIR run and its isolated rerun failed because /var/folders traversed the /var symlink, which the existing transfer script intentionally rejects. Reran with TMPDIR=/private/tmp; lifecycle, deployer, and Office path checks passed. No symlink checks or fixtures were changed. The allowed root remains /usr/local/libexec while the full runtime path remains the destination."
+  },
+  {
+    "id": "controller-compressed",
+    "attempt": 10,
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "digest": "c7829b09fe81741a08049b7aa7e36014f3539372414d85b0773df58c530b9853",
+    "command": "(cd apps/backend && TMPDIR=/private/tmp bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -count=1 -p=1 -timeout=4m ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/skill ./internal/office/service ./internal/agentctl/server/process ./internal/sprites ./internal/task/repository/sqlite -run '^(TestSpritesPrepareScriptStaysWithinCommandLimit|TestSpritesPrepareScriptExit137RunsRequiredSteps|TestSpritesCommandsKeepValuesOutOfRequests|TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps|TestSpritesAccountTokenStaysInBackend|TestMergeEnvWithStrip_RemovesDeclaredParentAndCustomVars|TestPrepareScriptFailureKeepsFirstCause|TestScriptRunnerUnconfirmedStopsBlockRecovery|TestSpritesCredentialSetupFailureShowsWarning|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpritesAmbiguousCreateDeletesSandbox|TestSpritesExecutorCleanupOnFailure|TestSpritesSlowProxyCloseDoesNotHoldLock|TestSpritesLargeUploadUsesSupportedTransport|TestSpritesTransferScriptVerifiesAndPublishesAtomically|TestSpritesCompressedTransferVerifiesDecompressedBytesBeforePublish|TestDeploy_Sprites_SetsManifestJSONMetadata|TestInstructionsDirForSpritesUsesSharedRuntimePath|TestSpritesInstructionUploadUsesLibexecRoot|TestSpritesExecutorTracksLaunchingNames|TestListInstancesPagesAndMarksUse|TestDestroyInstancesReportsEachExactNameAndLimitsConcurrency|TestSpriteNamesInUseIgnoresRetiredTaskEnvironments|TestSpritesProbeRunsCommandAndDeletes)$' -v); make -C apps/backend build-agentctl-linux; (cd apps/backend && TMPDIR=/private/tmp KANDEV_AGENTCTL_LINUX_BINARY=\"$PWD/bin/agentctl-linux-amd64\" bash ../../scripts/test-go-darwin.sh go test -trimpath -tags sprites_e2e,fts5 -count=1 -p=1 -timeout=3m ./internal/agent/runtime/lifecycle -run '^$' -v)",
+    "observed": "The exact compressed-transfer and atomic publication tests printed PASS. The current Linux agentctl built and the tagged live test package compiled with no tests selected; no live Sprite test was run.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/agentctl-linux-build.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/sprites-e2e-compile.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log": "eb8b5ea2f2271d1708eaf37e11d36df9231cf27e91e6b76fb9df3fc16f96c9e1",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/agentctl-linux-build.log": "673329d7dd7ca381184acbf0c30d369713d1bfe6b65fb45e4f60eda21bcc6aaa",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/sprites-e2e-compile.log": "46c618566473debbbfd62ba2d195172c082b1ca11c09f6596396d3b0d8fb1e80"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed local integrity proof and confirmed the live test compiles on current sources. The separate live-readable-instructions scenario remains open for Review."
+  },
+  {
+    "id": "one-instructions-path",
+    "attempt": 9,
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "digest": "c7829b09fe81741a08049b7aa7e36014f3539372414d85b0773df58c530b9853",
+    "command": "(cd apps/backend && TMPDIR=/private/tmp bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -count=1 -p=1 -timeout=4m ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/skill ./internal/office/service ./internal/agentctl/server/process ./internal/sprites ./internal/task/repository/sqlite -run '^(TestSpritesPrepareScriptStaysWithinCommandLimit|TestSpritesPrepareScriptExit137RunsRequiredSteps|TestSpritesCommandsKeepValuesOutOfRequests|TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps|TestSpritesAccountTokenStaysInBackend|TestMergeEnvWithStrip_RemovesDeclaredParentAndCustomVars|TestPrepareScriptFailureKeepsFirstCause|TestScriptRunnerUnconfirmedStopsBlockRecovery|TestSpritesCredentialSetupFailureShowsWarning|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpritesAmbiguousCreateDeletesSandbox|TestSpritesExecutorCleanupOnFailure|TestSpritesSlowProxyCloseDoesNotHoldLock|TestSpritesLargeUploadUsesSupportedTransport|TestSpritesTransferScriptVerifiesAndPublishesAtomically|TestSpritesCompressedTransferVerifiesDecompressedBytesBeforePublish|TestDeploy_Sprites_SetsManifestJSONMetadata|TestInstructionsDirForSpritesUsesSharedRuntimePath|TestSpritesInstructionUploadUsesLibexecRoot|TestSpritesExecutorTracksLaunchingNames|TestListInstancesPagesAndMarksUse|TestDestroyInstancesReportsEachExactNameAndLimitsConcurrency|TestSpriteNamesInUseIgnoresRetiredTaskEnvironments|TestSpritesProbeRunsCommandAndDeletes)$' -v)",
+    "observed": "The exact deployer, Office shared-path, and instruction upload-root tests printed PASS; the upload uses /usr/local/libexec as root and the full runtime path as destination.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log": "eb8b5ea2f2271d1708eaf37e11d36df9231cf27e91e6b76fb9df3fc16f96c9e1"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after adding the Office prompt-path test to the exact named checks."
+  },
+  {
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "command": "(cd apps/backend && TMPDIR=/private/tmp bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -count=1 -p=1 -timeout=4m ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/skill ./internal/office/service ./internal/agentctl/server/process ./internal/sprites ./internal/task/repository/sqlite -run '^(TestSpritesPrepareScriptStaysWithinCommandLimit|TestSpritesPrepareScriptExit137RunsRequiredSteps|TestSpritesCommandsKeepValuesOutOfRequests|TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps|TestSpritesAccountTokenStaysInBackend|TestMergeEnvWithStrip_RemovesDeclaredParentAndCustomVars|TestPrepareScriptFailureKeepsFirstCause|TestScriptRunnerUnconfirmedStopsBlockRecovery|TestSpritesCredentialSetupFailureShowsWarning|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpritesAmbiguousCreateDeletesSandbox|TestSpritesExecutorCleanupOnFailure|TestSpritesSlowProxyCloseDoesNotHoldLock|TestSpritesLargeUploadUsesSupportedTransport|TestSpritesTransferScriptVerifiesAndPublishesAtomically|TestSpritesCompressedTransferVerifiesDecompressedBytesBeforePublish|TestDeploy_Sprites_SetsManifestJSONMetadata|TestInstructionsDirForSpritesUsesSharedRuntimePath|TestSpritesInstructionUploadUsesLibexecRoot|TestSpritesExecutorTracksLaunchingNames|TestListInstancesPagesAndMarksUse|TestDestroyInstancesReportsEachExactNameAndLimitsConcurrency|TestSpriteNamesInUseIgnoresRetiredTaskEnvironments|TestSpritesProbeRunsCommandAndDeletes)$' -v)",
+    "proof_kind": "local",
+    "id": "controller-compressed",
+    "digest": "49adb6ccc0f90acf586aec6f9a69d0e396df41823ac8b4498b2ae7a28eeaf893",
+    "observed": "The exact local transfer tests passed, including compressed-byte integrity and atomic publish behavior. The agentctl Linux build and tagged live-test compilation also passed; no live Sprite 2 run is claimed.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task01-05-local-refresh.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/agentctl-linux-build.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/sprites-e2e-compile-final.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task01-05-local-refresh.log": "27eeb06f1cad6a47ec7a729d91baac6d1e5e790de895f57689f1c8ce061683c2",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/agentctl-linux-build.log": "673329d7dd7ca381184acbf0c30d369713d1bfe6b65fb45e4f60eda21bcc6aaa",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/sprites-e2e-compile-final.log": "2c18f6714bd2452aaa1e8993f5d53eccabe87ba7efd067f409aa89df051e749f"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the exact local upload checks and refreshed the tagged test compile after idle-connection cleanup. Earlier macOS runs using the default /var/folders TMPDIR failed because /var is a symlink and the transfer script intentionally rejects symlinked paths; this run used TMPDIR=/private/tmp. No symlink checks or fixtures were changed. The live readable-instructions check remains a Review obligation and was not run on this code.",
+    "attempt": 11
+  },
+  {
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "command": "(cd apps/backend && TMPDIR=/private/tmp bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -count=1 -p=1 -timeout=4m ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/skill ./internal/office/service ./internal/agentctl/server/process ./internal/sprites ./internal/task/repository/sqlite -run '^(TestSpritesPrepareScriptStaysWithinCommandLimit|TestSpritesPrepareScriptExit137RunsRequiredSteps|TestSpritesCommandsKeepValuesOutOfRequests|TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps|TestSpritesAccountTokenStaysInBackend|TestMergeEnvWithStrip_RemovesDeclaredParentAndCustomVars|TestPrepareScriptFailureKeepsFirstCause|TestScriptRunnerUnconfirmedStopsBlockRecovery|TestSpritesCredentialSetupFailureShowsWarning|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpritesAmbiguousCreateDeletesSandbox|TestSpritesExecutorCleanupOnFailure|TestSpritesSlowProxyCloseDoesNotHoldLock|TestSpritesLargeUploadUsesSupportedTransport|TestSpritesTransferScriptVerifiesAndPublishesAtomically|TestSpritesCompressedTransferVerifiesDecompressedBytesBeforePublish|TestDeploy_Sprites_SetsManifestJSONMetadata|TestInstructionsDirForSpritesUsesSharedRuntimePath|TestSpritesInstructionUploadUsesLibexecRoot|TestSpritesExecutorTracksLaunchingNames|TestListInstancesPagesAndMarksUse|TestDestroyInstancesReportsEachExactNameAndLimitsConcurrency|TestSpriteNamesInUseIgnoresRetiredTaskEnvironments|TestSpritesProbeRunsCommandAndDeletes)$' -v)",
+    "proof_kind": "local",
+    "id": "one-instructions-path",
+    "digest": "49adb6ccc0f90acf586aec6f9a69d0e396df41823ac8b4498b2ae7a28eeaf893",
+    "observed": "The shared prompt/upload path and allowed-root assertion passed in the exact local lifecycle, deployer and Office tests.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task01-05-local-refresh.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task01-05-local-refresh.log": "27eeb06f1cad6a47ec7a729d91baac6d1e5e790de895f57689f1c8ce061683c2"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the local exact-path test including TestSpritesInstructionUploadUsesLibexecRoot. The live readable-instructions check remains a Review obligation.",
+    "attempt": 10
   }
 ]
 ```
@@ -447,10 +528,10 @@ approved moving the check from Implement to Review on 2027-01-01. It must pass t
 
 ```json
 {
-  "progress": "The local transfer integrity, readable-path fixtures, Office/deployer tests, Linux controller build, tagged compilation, architecture lint, and hooks passed. The live Sprites 2 check has not run and is a Review gate under the user-approved 2027-01-01 deferral.",
-  "files": "apps/backend/internal/common/instructionrefs/refs.go; apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations.go; executor_sprites_transfer.go; executor_sprites_transport_test.go; executor_sprites_prepare_test.go; executor_sprites_prepare_e2e_test.go; skill/paths.go; skill/deployer_test.go; office/service/skill_lookup.go; office/service/kubernetes_parity_test.go",
-  "evidence": "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task05-managed-uploads-current.md; /Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/implementation-quick-checks-current.md",
-  "remaining": "Run the live Sprites 2 check with an fm2_ token from a disposable Sprites 2 test organization; the test shell must set SPRITES_API_TOKEN and KANDEV_REMOTE_CONTINUITY_SPRITES_DISPOSABLE_ORG=1.",
-  "next": "(cd apps/backend && SPRITES_API_TOKEN=\"${SPRITES_API_TOKEN:?set an fm2_ token from a disposable Sprites 2 organization}\" KANDEV_REMOTE_CONTINUITY_SPRITES_DISPOSABLE_ORG=1 go test -trimpath -tags sprites_e2e,fts5 ./internal/agent/runtime/lifecycle -run '^TestSpritesE2EManagedUploads$' -count=1 -timeout=10m -v)"
+  "progress": "The local transfer integrity, readable-path fixtures, Office/deployer tests, Linux controller build, tagged compilation, architecture lint, and hooks passed. A peer's live run on an earlier PR head reached the assertions but exited nonzero because goleak found idle HTTP connections; this code closes them. The live Sprites 2 check remains a Review gate.",
+  "files": "apps/backend/internal/common/instructionrefs/refs.go; apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations.go; executor_sprites_remote_test.go; executor_sprites_transfer.go; executor_sprites_transport_test.go; executor_sprites_prepare_test.go; executor_sprites_prepare_e2e_test.go; skill/paths.go; skill/deployer_test.go; office/service/skill_lookup.go; office/service/kubernetes_parity_test.go",
+  "evidence": "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log; /Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/agentctl-linux-build.log; /Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/sprites-e2e-compile.log",
+  "remaining": "Pass the live Sprites 2 check on the current PR head with an fm2_ token from a disposable Sprites 2 test organization. The test shell must set SPRITES_API_TOKEN and KANDEV_REMOTE_CONTINUITY_SPRITES_DISPOSABLE_ORG=1.",
+  "next": "(cd apps/backend && make build-agentctl-linux && TMPDIR=/private/tmp SPRITES_API_TOKEN=\"${SPRITES_API_TOKEN:?set an fm2_ token from a disposable Sprites 2 organization}\" KANDEV_REMOTE_CONTINUITY_SPRITES_DISPOSABLE_ORG=1 KANDEV_AGENTCTL_LINUX_BINARY=\"$PWD/bin/agentctl-linux-amd64\" go test -trimpath -tags sprites_e2e,fts5 ./internal/agent/runtime/lifecycle -run '^TestSpritesE2EManagedUploads$' -count=1 -timeout=10m -v)"
 }
 ```

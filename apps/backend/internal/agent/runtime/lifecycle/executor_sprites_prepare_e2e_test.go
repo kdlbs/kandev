@@ -5,6 +5,7 @@ package lifecycle
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -23,6 +24,8 @@ func TestSpritesE2ELongPrepareScript(t *testing.T) {
 	require.NoError(t, validateRemoteContinuitySpritesCredential(token, os.Getenv(remoteContinuitySpritesDisposableOrgEnv)))
 
 	executor := newTestSpritesExecutor(nil)
+	executor.agentctlPort = 8765
+	executor.agentctlResolver = NewAgentctlResolver(newTestLogger())
 	name := spritesNamePrefix + "prepare-" + randomSuffix()
 	client := executor.newSpritesClient(token)
 	cleanup := func() {
@@ -32,6 +35,7 @@ func TestSpritesE2ELongPrepareScript(t *testing.T) {
 			t.Errorf("delete temporary Sprite %s: %v", name, safeSpriteProviderError(err))
 		}
 		_ = client.Close()
+		http.DefaultClient.CloseIdleConnections()
 	}
 	t.Cleanup(cleanup)
 
@@ -42,6 +46,10 @@ func TestSpritesE2ELongPrepareScript(t *testing.T) {
 	backend, err := executor.readSpriteBackend(ctx, token, name)
 	require.NoError(t, err)
 	require.Equal(t, spriteBackendV2, backend, "the disposable org token must create a Sprite 2")
+	launchReq := &ExecutorCreateRequest{Metadata: map[string]interface{}{}, Env: map[string]string{spriteAccountTokenEnv: token}}
+	_, err = executor.preflightSpritesNewLaunch(ctx, token, sprite, backend, launchReq)
+	require.NoError(t, err)
+	require.NoError(t, executor.uploadAgentctl(ctx, ctx, sprite, backend, token, nil))
 
 	marker := "quoted 'value'\nsecond line"
 	for _, test := range []struct {
@@ -55,7 +63,7 @@ func TestSpritesE2ELongPrepareScript(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			req := &ExecutorCreateRequest{
 				Metadata: map[string]interface{}{MetadataKeySetupScript: longSpritesE2EScript(test.fail)},
-				Env:      map[string]string{"SPRITE_MARKER": marker},
+				Env:      map[string]string{"SPRITE_MARKER": marker, spriteAccountTokenEnv: token},
 			}
 			result, err := executor.runPrepareScriptWithResult(ctx, sprite, req, backend, token, nil)
 			require.NoError(t, err)
@@ -83,6 +91,7 @@ func TestSpritesE2EManagedUploads(t *testing.T) {
 
 	executor := newTestSpritesExecutor(nil)
 	executor.agentctlResolver = NewAgentctlResolver(newTestLogger())
+	executor.agentctlPort = 8765
 	name := spritesNamePrefix + "managed-uploads-" + randomSuffix()
 	client := executor.newSpritesClient(token)
 	t.Cleanup(func() {
@@ -92,6 +101,7 @@ func TestSpritesE2EManagedUploads(t *testing.T) {
 			t.Errorf("delete temporary Sprite %s: %v", name, safeSpriteProviderError(err))
 		}
 		_ = client.Close()
+		http.DefaultClient.CloseIdleConnections()
 	})
 
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
@@ -102,11 +112,18 @@ func TestSpritesE2EManagedUploads(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, spriteBackendV2, backend, "the disposable org token must create a Sprite 2")
 
+	req := &ExecutorCreateRequest{
+		Metadata: map[string]interface{}{
+			MetadataKeySkillManifestJSON: `{"WorkspaceSlug":"e2e","AgentID":"managed-uploads","Instructions":[{"Filename":"AGENTS.md","Content":"Sprite managed upload instruction fixture"}]}`,
+			MetadataKeySetupScript:       DefaultPrepareScript("sprites"),
+			MetadataKeySpriteName:        name,
+		},
+		Env: map[string]string{spriteAccountTokenEnv: token},
+	}
+	_, err = executor.preflightSpritesNewLaunch(ctx, token, sprite, backend, req)
+	require.NoError(t, err)
 	require.NoError(t, executor.uploadAgentctl(ctx, ctx, sprite, backend, token, nil))
 	const instructionContents = "Sprite managed upload instruction fixture"
-	req := &ExecutorCreateRequest{Metadata: map[string]interface{}{
-		MetadataKeySkillManifestJSON: `{"WorkspaceSlug":"e2e","AgentID":"managed-uploads","Instructions":[{"Filename":"AGENTS.md","Content":"Sprite managed upload instruction fixture"}]}`,
-	}}
 	require.NoError(t, executor.uploadSkillFiles(ctx, sprite, req, backend, token))
 
 	instructionPath := instructionrefs.SpritesRuntimeBase + "/e2e/instructions/managed-uploads/AGENTS.md"
@@ -117,6 +134,28 @@ func TestSpritesE2EManagedUploads(t *testing.T) {
 	controllerHelp, err := executor.runSpriteCommandCombined(ctx, token, sprite, backend, "/usr/local/bin/agentctl", "--help")
 	require.NoError(t, err)
 	require.Contains(t, string(controllerHelp), "-port")
+
+	require.NoError(t, executor.recoverSpriteController(ctx, token, sprite, backend, req))
+	processEnvScan := `import glob, sys
+for path in glob.glob("/proc/[0-9]*/environ"):
+    try:
+        with open(path, "rb") as process_file:
+            environment = process_file.read()
+    except FileNotFoundError:
+        continue
+    except PermissionError:
+        print("Sprite process environment scan was incomplete")
+        sys.exit(2)
+    if b"SPRITES_API_TOKEN=" in environment:
+        print("Sprite process environment contains the provider token name")
+        sys.exit(1)
+print("no Sprite process has SPRITES_API_TOKEN")
+`
+	processOutput, err := executor.runSpriteCommandOutput(ctx, token, sprite, backend, "sh", "-c",
+		`if [ "$(id -u)" -eq 0 ]; then exec python3 -c "$1"; else exec sudo -n python3 -c "$1"; fi`,
+		"sh", processEnvScan)
+	require.NoError(t, err)
+	require.Contains(t, string(processOutput), "no Sprite process has SPRITES_API_TOKEN")
 }
 
 func longSpritesE2EScript(fail bool) string {

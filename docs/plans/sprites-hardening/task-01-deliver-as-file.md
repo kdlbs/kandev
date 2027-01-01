@@ -63,6 +63,8 @@ appears in a request URL.
     "apps/backend/internal/agent/runtime/lifecycle/prepare_output_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_transport_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_prepare_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_remote_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_lifecycle_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_prepare_e2e_test.go"
   ],
   "scenarios": [
@@ -87,7 +89,7 @@ appears in a request URL.
       "setup": "a fixture that records every request URL and argument, and marker values in the environment, the cleanup script and the agent configuration, on both generations",
       "action": "run each of the six call sites and the state configuration write",
       "expected": "no marker is in a URL or an argument; the commands receive the exact values, including quotes, newlines and an empty value; a name that a shell cannot export is reported as a warning",
-      "check": "TestSpritesCommandsKeepValuesOutOfRequests",
+      "check": "TestSpritesCommandsKeepValuesOutOfRequests and TestSpritesPrepareScriptStaysWithinCommandLimit",
       "surfaces": []
     },
     {
@@ -99,7 +101,7 @@ appears in a request URL.
       "setup": "a run function that reports that the script never started",
       "action": "run the script with confirmation",
       "expected": "the cause is returned, and no confirm command or required step runs",
-      "check": "TestScriptRunnerSkipsConfirmWhenScriptNeverStarted",
+      "check": "TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps",
       "surfaces": []
     },
     {
@@ -157,6 +159,8 @@ confirm that they fail on current code.
 - `apps/backend/internal/agent/runtime/lifecycle/script_runner_test.go`
 - `apps/backend/internal/agent/runtime/lifecycle/prepare_output_test.go`
 - `apps/backend/internal/agent/runtime/lifecycle/executor_sprites_transport_test.go`
+- `apps/backend/internal/agent/runtime/lifecycle/executor_sprites_prepare_test.go`
+- `apps/backend/internal/agent/runtime/lifecycle/executor_sprites_remote_test.go`
 - `apps/backend/internal/agent/runtime/lifecycle/executor_sprites_prepare_e2e_test.go`
 
 ## Dependencies
@@ -178,16 +182,19 @@ None.
 
 - [Private launcher files](../../specs/executors/system-design/sprite-runtime.md#private-launcher-files)
 - `executor_sprites_operations.go`: `runPrepareScriptWithResult` and its `run` closure.
+- `executor_sprites_remote_test.go` and `executor_sprites_lifecycle_test.go`: Sprite API and executor fixtures used by the prepare and all-caller request tests.
 - `executor_sprites_transfer.go`: `writeFileWithRetry`, to reuse with allowed root `/tmp`; the `env` query use in the four command branches.
 - Call sites: `runAuthSetupScripts` in `executor_sprites_credentials.go`, `executor_sprites_controller.go:317`, `executor_sprites.go` `preflightGitHubCredentialBroker`, `executor_sprites_lifecycle.go:145`.
 - `script_runner.go`: `buildScriptRunnerInvocation` and `runScriptWithConfirmation`.
 
 ## Deferred live check
 
-`live-sprite-2` has **not run**. 3 earlier entries recorded it as blocked because the
-token and the disposable-organization variable were missing. No provider request was
-made. They were removed from Results because they are not test attempts. The user
-approved moving the check from Implement to Review on 2027-01-01. It must pass there.
+`live-sprite-2` has **not passed on this code**. Earlier blocked entries were removed
+from Results because no provider request was made. A peer's earlier live run reached
+the failing-script case, but that test did not perform launch preflight, so required
+steps could not create `/workspace` and the test failed. The test now runs preflight
+and uploads the controller before exercising both scripts. The user approved moving
+the check from Implement to Review on 2027-01-01; it must pass there.
 
 ## Results
 
@@ -480,6 +487,109 @@ approved moving the check from Implement to Review on 2027-01-01. It must pass t
     "command": "TMPDIR=/private/tmp go test -trimpath ./internal/agent/runtime/lifecycle -run '^(TestSpritesPrepareScript|TestSpritePrepare|TestSpritesCommands|TestScriptRunner|TestSpritesLargeUpload|TestSpritesPreflight|TestRemoteContinuitySprites)' -count=1 -timeout=300s",
     "observed": "Passed in 135.127s. A failed launcher upload returned the never-started cause and did not run confirmation or required steps.",
     "resolution": "The shared transfer file changed only in its privileged-root classification. Reran the full Task 01 local filter with TMPDIR=/private/tmp on the current digest; the prepare, redaction, and fail-closed scenarios passed."
+  },
+  {
+    "id": "long-script-within-limit",
+    "attempt": 7,
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "digest": "9ef4ac7e8f78741f268347db272f5411e7bd04b7b8534a3c6ca38ec64c8a02be",
+    "command": "(cd apps/backend && TMPDIR=/private/tmp bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -count=1 -p=1 -timeout=4m ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/skill ./internal/office/service ./internal/agentctl/server/process ./internal/sprites ./internal/task/repository/sqlite -run '^(TestSpritesPrepareScriptStaysWithinCommandLimit|TestSpritesPrepareScriptExit137RunsRequiredSteps|TestSpritesCommandsKeepValuesOutOfRequests|TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps|TestSpritesAccountTokenStaysInBackend|TestMergeEnvWithStrip_RemovesDeclaredParentAndCustomVars|TestPrepareScriptFailureKeepsFirstCause|TestScriptRunnerUnconfirmedStopsBlockRecovery|TestSpritesCredentialSetupFailureShowsWarning|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpritesAmbiguousCreateDeletesSandbox|TestSpritesExecutorCleanupOnFailure|TestSpritesSlowProxyCloseDoesNotHoldLock|TestSpritesLargeUploadUsesSupportedTransport|TestSpritesTransferScriptVerifiesAndPublishesAtomically|TestSpritesCompressedTransferVerifiesDecompressedBytesBeforePublish|TestDeploy_Sprites_SetsManifestJSONMetadata|TestInstructionsDirForSpritesUsesSharedRuntimePath|TestSpritesInstructionUploadUsesLibexecRoot|TestSpritesExecutorTracksLaunchingNames|TestListInstancesPagesAndMarksUse|TestDestroyInstancesReportsEachExactNameAndLimitsConcurrency|TestSpriteNamesInUseIgnoresRetiredTaskEnvironments|TestSpritesProbeRunsCommandAndDeletes)$' -v)",
+    "observed": "The verbose run printed PASS for both named checks on both generations: 20 KB prepare scripts stayed within the provider argument ceiling; the failing script was confirmed and required steps ran.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log": "eb8b5ea2f2271d1708eaf37e11d36df9231cf27e91e6b76fb9df3fc16f96c9e1"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed both exact local checks. The live Sprites 2 check remains a Review obligation."
+  },
+  {
+    "id": "no-values-in-requests",
+    "attempt": 7,
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "digest": "9ef4ac7e8f78741f268347db272f5411e7bd04b7b8534a3c6ca38ec64c8a02be",
+    "command": "(cd apps/backend && TMPDIR=/private/tmp bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -count=1 -p=1 -timeout=4m ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/skill ./internal/office/service ./internal/agentctl/server/process ./internal/sprites ./internal/task/repository/sqlite -run '^(TestSpritesPrepareScriptStaysWithinCommandLimit|TestSpritesPrepareScriptExit137RunsRequiredSteps|TestSpritesCommandsKeepValuesOutOfRequests|TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps|TestSpritesAccountTokenStaysInBackend|TestMergeEnvWithStrip_RemovesDeclaredParentAndCustomVars|TestPrepareScriptFailureKeepsFirstCause|TestScriptRunnerUnconfirmedStopsBlockRecovery|TestSpritesCredentialSetupFailureShowsWarning|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpritesAmbiguousCreateDeletesSandbox|TestSpritesExecutorCleanupOnFailure|TestSpritesSlowProxyCloseDoesNotHoldLock|TestSpritesLargeUploadUsesSupportedTransport|TestSpritesTransferScriptVerifiesAndPublishesAtomically|TestSpritesCompressedTransferVerifiesDecompressedBytesBeforePublish|TestDeploy_Sprites_SetsManifestJSONMetadata|TestInstructionsDirForSpritesUsesSharedRuntimePath|TestSpritesInstructionUploadUsesLibexecRoot|TestSpritesExecutorTracksLaunchingNames|TestListInstancesPagesAndMarksUse|TestDestroyInstancesReportsEachExactNameAndLimitsConcurrency|TestSpriteNamesInUseIgnoresRetiredTaskEnvironments|TestSpritesProbeRunsCommandAndDeletes)$' -v)",
+    "observed": "The named all-caller test printed PASS for five command/config paths on both generations, with marker values absent from request URLs and args and present in expected uploaded content.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task01-no-values-mutation-red.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log": "eb8b5ea2f2271d1708eaf37e11d36df9231cf27e91e6b76fb9df3fc16f96c9e1",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task01-no-values-mutation-red.log": "673afcf0f9209e2597bfced82573b2ad0c1e6a0695d7a47c70aa608399bd316e"
+    },
+    "verdict": "pass",
+    "resolution": "Earlier pass receipts did not prove this scenario because the named test was missing. This run contains its PASS line and the expected-failing auth-setup mutation demonstrates sensitivity."
+  },
+  {
+    "id": "failed-upload-never-started",
+    "attempt": 7,
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "digest": "9ef4ac7e8f78741f268347db272f5411e7bd04b7b8534a3c6ca38ec64c8a02be",
+    "command": "(cd apps/backend && TMPDIR=/private/tmp bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -count=1 -p=1 -timeout=4m ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/skill ./internal/office/service ./internal/agentctl/server/process ./internal/sprites ./internal/task/repository/sqlite -run '^(TestSpritesPrepareScriptStaysWithinCommandLimit|TestSpritesPrepareScriptExit137RunsRequiredSteps|TestSpritesCommandsKeepValuesOutOfRequests|TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps|TestSpritesAccountTokenStaysInBackend|TestMergeEnvWithStrip_RemovesDeclaredParentAndCustomVars|TestPrepareScriptFailureKeepsFirstCause|TestScriptRunnerUnconfirmedStopsBlockRecovery|TestSpritesCredentialSetupFailureShowsWarning|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpritesAmbiguousCreateDeletesSandbox|TestSpritesExecutorCleanupOnFailure|TestSpritesSlowProxyCloseDoesNotHoldLock|TestSpritesLargeUploadUsesSupportedTransport|TestSpritesTransferScriptVerifiesAndPublishesAtomically|TestSpritesCompressedTransferVerifiesDecompressedBytesBeforePublish|TestDeploy_Sprites_SetsManifestJSONMetadata|TestInstructionsDirForSpritesUsesSharedRuntimePath|TestSpritesInstructionUploadUsesLibexecRoot|TestSpritesExecutorTracksLaunchingNames|TestListInstancesPagesAndMarksUse|TestDestroyInstancesReportsEachExactNameAndLimitsConcurrency|TestSpriteNamesInUseIgnoresRetiredTaskEnvironments|TestSpritesProbeRunsCommandAndDeletes)$' -v)",
+    "observed": "TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps printed PASS for both Sprite generations; the upload failure prevented script start, confirmation, and required steps.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log": "eb8b5ea2f2271d1708eaf37e11d36df9231cf27e91e6b76fb9df3fc16f96c9e1"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the exact named upload-failure test."
+  },
+  {
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "command": "(cd apps/backend && TMPDIR=/private/tmp bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -count=1 -p=1 -timeout=4m ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/skill ./internal/office/service ./internal/agentctl/server/process ./internal/sprites ./internal/task/repository/sqlite -run '^(TestSpritesPrepareScriptStaysWithinCommandLimit|TestSpritesPrepareScriptExit137RunsRequiredSteps|TestSpritesCommandsKeepValuesOutOfRequests|TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps|TestSpritesAccountTokenStaysInBackend|TestMergeEnvWithStrip_RemovesDeclaredParentAndCustomVars|TestPrepareScriptFailureKeepsFirstCause|TestScriptRunnerUnconfirmedStopsBlockRecovery|TestSpritesCredentialSetupFailureShowsWarning|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpritesAmbiguousCreateDeletesSandbox|TestSpritesExecutorCleanupOnFailure|TestSpritesSlowProxyCloseDoesNotHoldLock|TestSpritesLargeUploadUsesSupportedTransport|TestSpritesTransferScriptVerifiesAndPublishesAtomically|TestSpritesCompressedTransferVerifiesDecompressedBytesBeforePublish|TestDeploy_Sprites_SetsManifestJSONMetadata|TestInstructionsDirForSpritesUsesSharedRuntimePath|TestSpritesInstructionUploadUsesLibexecRoot|TestSpritesExecutorTracksLaunchingNames|TestListInstancesPagesAndMarksUse|TestDestroyInstancesReportsEachExactNameAndLimitsConcurrency|TestSpriteNamesInUseIgnoresRetiredTaskEnvironments|TestSpritesProbeRunsCommandAndDeletes)$' -v)",
+    "proof_kind": "local",
+    "id": "long-script-within-limit",
+    "digest": "729616ac7935cc9c825438ff6a8578f575ed86c8e2eed4ef073ef78e182ec3eb",
+    "observed": "The exact local 20 KB prepare-script fixture tests passed for both Sprite generations, including failure confirmation and required-step recovery. The live Sprite 2 scenario was not run.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task01-05-local-refresh.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/sprites-e2e-compile-final.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task01-05-local-refresh.log": "27eeb06f1cad6a47ec7a729d91baac6d1e5e790de895f57689f1c8ce061683c2",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/sprites-e2e-compile-final.log": "2c18f6714bd2452aaa1e8993f5d53eccabe87ba7efd067f409aa89df051e749f"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the exact named local scenarios after adding idle-connection cleanup to the tagged live test. The live Sprite 2 check remains a Review obligation and was not run on this code.",
+    "attempt": 8
+  },
+  {
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "command": "(cd apps/backend && TMPDIR=/private/tmp bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -count=1 -p=1 -timeout=4m ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/skill ./internal/office/service ./internal/agentctl/server/process ./internal/sprites ./internal/task/repository/sqlite -run '^(TestSpritesPrepareScriptStaysWithinCommandLimit|TestSpritesPrepareScriptExit137RunsRequiredSteps|TestSpritesCommandsKeepValuesOutOfRequests|TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps|TestSpritesAccountTokenStaysInBackend|TestMergeEnvWithStrip_RemovesDeclaredParentAndCustomVars|TestPrepareScriptFailureKeepsFirstCause|TestScriptRunnerUnconfirmedStopsBlockRecovery|TestSpritesCredentialSetupFailureShowsWarning|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpritesAmbiguousCreateDeletesSandbox|TestSpritesExecutorCleanupOnFailure|TestSpritesSlowProxyCloseDoesNotHoldLock|TestSpritesLargeUploadUsesSupportedTransport|TestSpritesTransferScriptVerifiesAndPublishesAtomically|TestSpritesCompressedTransferVerifiesDecompressedBytesBeforePublish|TestDeploy_Sprites_SetsManifestJSONMetadata|TestInstructionsDirForSpritesUsesSharedRuntimePath|TestSpritesInstructionUploadUsesLibexecRoot|TestSpritesExecutorTracksLaunchingNames|TestListInstancesPagesAndMarksUse|TestDestroyInstancesReportsEachExactNameAndLimitsConcurrency|TestSpriteNamesInUseIgnoresRetiredTaskEnvironments|TestSpritesProbeRunsCommandAndDeletes)$' -v)",
+    "proof_kind": "local",
+    "id": "no-values-in-requests",
+    "digest": "729616ac7935cc9c825438ff6a8578f575ed86c8e2eed4ef073ef78e182ec3eb",
+    "observed": "TestSpritesCommandsKeepValuesOutOfRequests passed across the fixture call sites for both Sprite generations; marker values were absent from provider URLs and arguments.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task01-05-local-refresh.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task01-05-local-refresh.log": "27eeb06f1cad6a47ec7a729d91baac6d1e5e790de895f57689f1c8ce061683c2"
+    },
+    "verdict": "pass",
+    "resolution": "The exact named local request-containment test passed against the current code. The live Sprite 2 check remains a Review obligation.",
+    "attempt": 8
+  },
+  {
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "command": "(cd apps/backend && TMPDIR=/private/tmp bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -count=1 -p=1 -timeout=4m ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/skill ./internal/office/service ./internal/agentctl/server/process ./internal/sprites ./internal/task/repository/sqlite -run '^(TestSpritesPrepareScriptStaysWithinCommandLimit|TestSpritesPrepareScriptExit137RunsRequiredSteps|TestSpritesCommandsKeepValuesOutOfRequests|TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps|TestSpritesAccountTokenStaysInBackend|TestMergeEnvWithStrip_RemovesDeclaredParentAndCustomVars|TestPrepareScriptFailureKeepsFirstCause|TestScriptRunnerUnconfirmedStopsBlockRecovery|TestSpritesCredentialSetupFailureShowsWarning|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpritesAmbiguousCreateDeletesSandbox|TestSpritesExecutorCleanupOnFailure|TestSpritesSlowProxyCloseDoesNotHoldLock|TestSpritesLargeUploadUsesSupportedTransport|TestSpritesTransferScriptVerifiesAndPublishesAtomically|TestSpritesCompressedTransferVerifiesDecompressedBytesBeforePublish|TestDeploy_Sprites_SetsManifestJSONMetadata|TestInstructionsDirForSpritesUsesSharedRuntimePath|TestSpritesInstructionUploadUsesLibexecRoot|TestSpritesExecutorTracksLaunchingNames|TestListInstancesPagesAndMarksUse|TestDestroyInstancesReportsEachExactNameAndLimitsConcurrency|TestSpriteNamesInUseIgnoresRetiredTaskEnvironments|TestSpritesProbeRunsCommandAndDeletes)$' -v)",
+    "proof_kind": "local",
+    "id": "failed-upload-never-started",
+    "digest": "729616ac7935cc9c825438ff6a8578f575ed86c8e2eed4ef073ef78e182ec3eb",
+    "observed": "TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps passed for both Sprite generations.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task01-05-local-refresh.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task01-05-local-refresh.log": "27eeb06f1cad6a47ec7a729d91baac6d1e5e790de895f57689f1c8ce061683c2"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the exact named upload-failure test with the current local suite.",
+    "attempt": 8
   }
 ]
 ```
@@ -489,10 +599,10 @@ approved moving the check from Implement to Review on 2027-01-01. It must pass t
 
 ```json
 {
-  "progress": "The local fixture scenarios passed, including the production 20 KB prepare path. The live Sprites 2 check has not run and is a Review gate under the user-approved 2027-01-01 deferral.",
-  "files": "apps/backend/internal/agent/runtime/lifecycle/executor_sprites.go; executor_sprites_operations.go; executor_sprites_transfer.go; executor_sprites_prepare_test.go; executor_sprites_prepare_e2e_test.go",
-  "evidence": "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task01-delivery-current.md",
-  "remaining": "Run the live Sprites 2 check with an fm2_ token from a disposable Sprites 2 test organization; the test shell must set SPRITES_API_TOKEN and KANDEV_REMOTE_CONTINUITY_SPRITES_DISPOSABLE_ORG=1.",
-  "next": "(cd apps/backend && SPRITES_API_TOKEN=\"${SPRITES_API_TOKEN:?set an fm2_ token from a disposable Sprites 2 organization}\" KANDEV_REMOTE_CONTINUITY_SPRITES_DISPOSABLE_ORG=1 go test -trimpath -tags sprites_e2e,fts5 ./internal/agent/runtime/lifecycle -run '^TestSpritesE2ELongPrepareScript$' -count=1 -timeout=10m -v)"
+  "progress": "The local fixture scenarios passed, including the production 20 KB prepare path. A peer's earlier live run failed in the failing-script case because the test omitted launch preflight; the test now performs preflight and uploads the controller before both scripts. The live Sprites 2 check remains a Review gate.",
+  "files": "apps/backend/internal/agent/runtime/lifecycle/executor_sprites.go; executor_sprites_operations.go; executor_sprites_transfer.go; executor_sprites_prepare_test.go; executor_sprites_remote_test.go; executor_sprites_prepare_e2e_test.go",
+  "evidence": "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log; /Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/sprites-e2e-compile.log",
+  "remaining": "Pass the live Sprites 2 check on the current PR head with an fm2_ token from a disposable Sprites 2 test organization. The test shell must set SPRITES_API_TOKEN and KANDEV_REMOTE_CONTINUITY_SPRITES_DISPOSABLE_ORG=1.",
+  "next": "(cd apps/backend && make build-agentctl-linux && TMPDIR=/private/tmp SPRITES_API_TOKEN=\"${SPRITES_API_TOKEN:?set an fm2_ token from a disposable Sprites 2 organization}\" KANDEV_REMOTE_CONTINUITY_SPRITES_DISPOSABLE_ORG=1 KANDEV_AGENTCTL_LINUX_BINARY=\"$PWD/bin/agentctl-linux-amd64\" go test -trimpath -tags sprites_e2e,fts5 ./internal/agent/runtime/lifecycle -run '^TestSpritesE2ELongPrepareScript$' -count=1 -timeout=10m -v)"
 }
 ```

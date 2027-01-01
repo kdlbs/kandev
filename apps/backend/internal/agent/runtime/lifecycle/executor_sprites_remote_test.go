@@ -36,6 +36,7 @@ type spritesAPIServer struct {
 	fileStatuses           []int
 	fileDisconnects        int
 	execCommands           [][]string
+	requestURLs            []string
 	operations             []string
 	fileStatus             int
 	fileError              string
@@ -66,6 +67,9 @@ func newSpritesAPIServer(t *testing.T) *spritesAPIServer {
 		deleted:      make(map[string]bool),
 	}
 	s.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		s.requestURLs = append(s.requestURLs, r.URL.String())
+		s.mu.Unlock()
 		s.mu.Lock()
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/sprites":
@@ -705,7 +709,7 @@ func TestSpriteCreateInstanceRequestMapsEveryField(t *testing.T) {
 	if got.AgentType != "codex" || !got.RequiresProcessKill {
 		t.Fatalf("agent fields = %+v", got)
 	}
-	if !equalStrings(got.StripEnv, []string{"NODE_OPTIONS"}) {
+	if !equalStrings(got.StripEnv, []string{"NODE_OPTIONS", "SPRITES_API_TOKEN"}) {
 		t.Fatalf("StripEnv = %v", got.StripEnv)
 	}
 	if got.AutoApprovePermissions == nil || *got.AutoApprovePermissions {

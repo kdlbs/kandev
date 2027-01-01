@@ -119,7 +119,7 @@ The mock is retained outside the repository; the required structure is in the pl
       "setup": "three listed sandboxes, one in use, and a fourth that appears after the dialog opens",
       "action": "cancel; then confirm destroy all, with one failed result",
       "expected": "cancel sends nothing; the request has the three displayed names; two rows leave, one stays with its reason",
-      "check": "sprites-settings.test.tsx",
+      "check": "confirms a fixed name snapshot and keeps individual destroy failures retryable in components/settings/sprites-settings.test.tsx",
       "surfaces": []
     },
     {
@@ -136,7 +136,7 @@ The mock is retained outside the repository; the required structure is in the pl
       "setup": "mocked Sprites routes with sandboxes in use and not in use, and a token test with a failed command step",
       "action": "open the profile, destroy one, destroy all with one failure, try again, and test the token",
       "expected": "the use markers, the number in the confirmation, the corrected text, the failed row and the test steps are visible; the list is empty after the retry; the phone has a confirmation drawer, 44 px targets and no horizontal overflow",
-      "check": "sprites-sandboxes.spec.ts and mobile-sprites-sandboxes.spec.ts, and a comparison with the required UI structure in plan.md",
+      "check": "confirms, destroys and retries Sprites sandboxes in e2e/tests/settings/sprites-sandboxes.spec.ts; phone confirms, destroys and retries Sprites sandboxes in e2e/tests/settings/mobile-sprites-sandboxes.spec.ts",
       "surfaces": [
         "desktop",
         "phone"
@@ -518,6 +518,86 @@ Task 06, which provides the list fields, the destroy request and the test steps.
     },
     "verdict": "pass",
     "resolution": "Refreshed the receipt after adding the PR release highlight to the scenario inputs. UI, test, and locale inputs are unchanged, so reused the immediately prior passing checks and captures without rerunning them.",
+    "proof_environment": "managed Playwright runner",
+    "simulated_provider": "mocked Sprites API",
+    "review": {
+      "desktop": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task07-pr-refresh-assets/desktop-sandbox-list.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Sandbox rows keep running state, in-use state, age, and their destroy action together.",
+        "visual_verdict": "pass",
+        "visual": "The list, use markers, and destructive actions are readable at 1440 by 900 pixels."
+      },
+      "phone": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task07-pr-refresh-assets/phone-in-use-confirmation.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The drawer names the selected sandbox and its in-use consequence, with Cancel before Destroy.",
+        "visual_verdict": "pass",
+        "visual": "The drawer text and actions remain readable within the safe-area-padded phone viewport."
+      }
+    }
+  },
+  {
+    "id": "confirm-names-and-failures",
+    "attempt": 7,
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "digest": "dd6c4c316f71bb90c5d361a15fe0f6cedf5b36f67fd389482ecccd905a91227e",
+    "command": "pnpm --filter @kandev/web exec vitest run components/settings/sprites-settings.test.tsx --testNamePattern '^confirms a fixed name snapshot and keeps individual destroy failures retryable$'",
+    "observed": "Vitest exited 0 but reported the file and all 10 tests skipped; the requested named test did not run.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task07-vitest.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task07-vitest.log": "a7c3dd37268aed1c2ffa6f6d7b06f1fae528ebfacd5e315a0607a22e358a5fc0"
+    },
+    "verdict": "fail",
+    "resolution": "The anchored pattern did not match Vitest's full suite-qualified test name. This failed attempt is superseded by the exact-title run."
+  },
+  {
+    "id": "confirm-names-and-failures",
+    "attempt": 8,
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "digest": "dd6c4c316f71bb90c5d361a15fe0f6cedf5b36f67fd389482ecccd905a91227e",
+    "command": "pnpm --filter @kandev/web exec vitest run components/settings/sprites-settings.test.tsx --testNamePattern 'confirms a fixed name snapshot and keeps individual destroy failures retryable'",
+    "observed": "Vitest reported 1 test passed and 9 skipped; the exact fixed-name-snapshot test printed PASS.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task07-vitest-final.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task07-vitest-final.log": "55e82214c1943ba52f9218e2891d3845af0ec0bded718b18ce5086cc5d65854f"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the no-match attempt with the exact title as an unanchored substring and confirmed the named test executed."
+  },
+  {
+    "id": "sandbox-journey",
+    "attempt": 7,
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "digest": "dd6c4c316f71bb90c5d361a15fe0f6cedf5b36f67fd389482ecccd905a91227e",
+    "command": "pnpm --filter @kandev/web typecheck; pnpm --filter @kandev/web i18n:check && pnpm --filter @kandev/web i18n:parity; scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --project chromium e2e/tests/settings/sprites-sandboxes.spec.ts; scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome e2e/tests/settings/mobile-sprites-sandboxes.spec.ts",
+    "observed": "Typecheck, i18n check, and locale parity passed. Managed Playwright passed the desktop journey (1 test, 11.4s) and phone journey (1 test, 12.5s). No UI sources changed after the previously reviewed captures.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task07-typecheck.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task07-locales.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task07-desktop-e2e.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task07-mobile-e2e.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task07-pr-refresh-20270101.md",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task07-pr-refresh-assets/desktop-sandbox-list.png",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task07-pr-refresh-assets/phone-in-use-confirmation.png",
+      "/Users/cfl12/.kandev/tasks/http-localhost-38429_aiy6ubu1/kdlbs-kandev/apps/web/.pr-assets/manifest.json"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task07-typecheck.log": "3056541b988481c62008e69dbcfc22dc49adadc2151d694a051f06f29a4207be",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task07-locales.log": "d235bfebe402e15562e5ede84a57bf4ce4d3b8666f46fdf85b656cf1b87d5b4e",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task07-desktop-e2e.log": "029f2ad41ec1a47b150fa12e85cc87939c231417142ee55c0c5d83de0038b48c",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task07-mobile-e2e.log": "d7ae721379e631deb0c71bdee06dc1821270d128d934ccc263c67cf293ae63ed",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task07-pr-refresh-20270101.md": "529c20b6450dae0cd33220e96fcc41c5ce96be82718500a5c3663b91e4407298",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task07-pr-refresh-assets/desktop-sandbox-list.png": "93fb1bdb34454eb40ccac00f3e1cfe604f28549841cb213b04cbd5700b1a2dfe",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/task07-pr-refresh-assets/phone-in-use-confirmation.png": "59882e08262ad36b28627e46aa0bacf6287ba248b4e3bcdc2cf598013feb8728",
+      "/Users/cfl12/.kandev/tasks/http-localhost-38429_aiy6ubu1/kdlbs-kandev/apps/web/.pr-assets/manifest.json": "4f3cb04a7337df4e2aa20a4a5a2dd832c9ffe7caac7287f1a66000ca82c35f65"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed both viewport journeys on current sources. Reused the prior reviewed screenshots because the UI inputs are unchanged; capture hashes and manifest still match.",
     "proof_environment": "managed Playwright runner",
     "simulated_provider": "mocked Sprites API",
     "review": {

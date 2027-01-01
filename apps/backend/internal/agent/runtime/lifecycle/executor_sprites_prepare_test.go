@@ -2,7 +2,9 @@ package lifecycle
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +12,9 @@ import (
 	"testing"
 
 	"github.com/gorilla/websocket"
+	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
+	"github.com/kandev/kandev/internal/githubauth"
 	"github.com/stretchr/testify/require"
 	sprites "github.com/superfly/sprites-go"
 )
@@ -141,6 +146,141 @@ func TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps(t *testing.
 	}
 }
 
+// @covers AC-EXECUTORS-SPRITE-RUNTIME-001.9
+func TestSpritesCommandsKeepValuesOutOfRequests(t *testing.T) {
+	const marker = "quoted 'sprite marker'\nsecond line"
+	quotedMarker := shellQuote(marker)
+	for _, backend := range []spriteBackend{spriteBackendV1, spriteBackendV2} {
+		for _, test := range spriteCommandValueCases(quotedMarker) {
+			t.Run(string(backend)+"/"+test.name, func(t *testing.T) {
+				api := newSpritesAPIServer(t)
+				api.fileStatus = http.StatusCreated
+				var uploads [][]byte
+				api.execHandler = spriteLauncherExecHandler(t, &uploads, false, false,
+					spriteLauncherExecFailure{commandContains: "python3 -c", output: "absent\n"},
+					spriteLauncherExecFailure{commandContains: "/health", output: "ok\n"})
+				executor := newTestSpritesExecutor(nil)
+				executor.spriteAPIBaseURL = api.server.URL
+				client := sprites.New("fixture-token", sprites.WithBaseURL(api.server.URL), sprites.WithDisableControl())
+				req := &ExecutorCreateRequest{Env: map[string]string{}, Metadata: map[string]interface{}{}}
+				sprite := client.Sprite("kandev-abc")
+				require.NoError(t, runSpriteCommandValueCase(t, backend, executor, sprite, req, test.name, marker, quotedMarker))
+				assertSpriteCommandValuePrivate(t, api, uploads, marker, quotedMarker, test.expectedUpload)
+			})
+		}
+	}
+}
+
+type spriteCommandValueCase struct {
+	name           string
+	expectedUpload string
+}
+
+func spriteCommandValueCases(quotedMarker string) []spriteCommandValueCase {
+	return []spriteCommandValueCase{
+		{name: "credential setup", expectedUpload: quotedMarker},
+		{name: "controller restart", expectedUpload: quotedMarker},
+		{name: "credential broker preflight", expectedUpload: quotedMarker},
+		{name: "terminal cleanup", expectedUpload: quoteShellArgs([]string{"sh", "-c", "printf '%s' " + quotedMarker})},
+		{name: "durable state config", expectedUpload: "state = " + quotedMarker},
+	}
+}
+
+func runSpriteCommandValueCase(
+	t *testing.T,
+	backend spriteBackend,
+	executor *SpritesExecutor,
+	sprite *sprites.Sprite,
+	req *ExecutorCreateRequest,
+	name, marker, quotedMarker string,
+) error {
+	switch name {
+	case "credential setup":
+		req.Env["SPRITE_MARKER"] = marker
+		executor.runAuthSetupScripts(t.Context(), sprite, backend, "fixture-token", req,
+			remoteauth.Catalog{Specs: []remoteauth.Spec{{
+				DisplayName: "fixture agent",
+				Methods: []remoteauth.Method{{
+					MethodID: "fixture-env", Type: "env", EnvVar: "SPRITE_MARKER",
+					SetupScript: `printf '%s' "$SPRITE_MARKER" # ` + marker,
+				}},
+			}}}, nil)
+	case "controller restart":
+		executor.agentctlPort = 8765
+		req.Env["SPRITE_MARKER"] = marker
+		req.Metadata[MetadataKeySpriteName] = sprite.Name()
+		req.Metadata[MetadataKeySetupScript] = DefaultPrepareScript("sprites")
+		return executor.recoverSpriteController(t.Context(), "fixture-token", sprite, backend, req)
+	case "credential broker preflight":
+		req.Env[githubauth.CredentialBrokerURLEnv] = marker
+		req.Env[githubauth.CredentialLeaseEnv] = "fixture-lease"
+		return executor.preflightGitHubCredentialBroker(t.Context(), sprite, backend, "fixture-token", req)
+	case "terminal cleanup":
+		executor.runTerminalCleanupScript(t.Context(), "fixture-token", backend, sprite, &ExecutorInstance{
+			InstanceID: "fixture-instance",
+			StopReason: StopReasonTaskArchived,
+			Metadata:   map[string]interface{}{MetadataKeyCleanupScript: "printf '%s' " + quotedMarker},
+		})
+	case "durable state config":
+		spec := &agents.AgentStateSpec{
+			StateConfigRelPath: "config.toml",
+			EphemeralStoreConfig: func([]byte) ([]byte, error) {
+				return []byte("state = " + quotedMarker), nil
+			},
+		}
+		return materializeSpriteStateConfig(t.Context(), executor, "fixture-token", sprite,
+			backend, spec, "/home/sprite/.codex")
+	default:
+		t.Fatalf("unknown Sprite command value case %q", name)
+	}
+	return nil
+}
+
+func assertSpriteCommandValuePrivate(
+	t *testing.T,
+	api *spritesAPIServer,
+	uploads [][]byte,
+	marker, quotedMarker, expectedUpload string,
+) {
+	t.Helper()
+	api.mu.Lock()
+	requestURLs := append([]string(nil), api.requestURLs...)
+	commands := append([][]string(nil), api.execCommands...)
+	writes := append([]spritesFileWrite(nil), api.fileWrites...)
+	api.mu.Unlock()
+	for _, requestURL := range requestURLs {
+		require.NotContains(t, requestURL, marker)
+		require.NotContains(t, requestURL, quotedMarker)
+		parsed, err := url.Parse(requestURL)
+		require.NoError(t, err)
+		require.NotContains(t, parsed.Path, marker)
+		require.NotContains(t, parsed.Path, quotedMarker)
+		for _, values := range parsed.Query() {
+			for _, value := range values {
+				require.NotContains(t, value, marker)
+				require.NotContains(t, value, quotedMarker)
+			}
+		}
+	}
+	for _, args := range commands {
+		for _, arg := range args {
+			require.NotContains(t, arg, marker)
+			require.NotContains(t, arg, quotedMarker)
+		}
+	}
+	for _, write := range writes {
+		if bytes.Contains(write.content, []byte(expectedUpload)) {
+			return
+		}
+	}
+	for _, upload := range uploads {
+		if bytes.Contains(upload, []byte(expectedUpload)) {
+			return
+		}
+	}
+	require.Fail(t, "the caller did not deliver the expected marker representation in uploaded content")
+}
+
 // @covers AC-EXECUTORS-SPRITE-RUNTIME-001.12
 func TestSpritesInstructionUploadUsesLibexecRoot(t *testing.T) {
 	for _, reconnect := range []bool{false, true} {
@@ -201,8 +341,9 @@ func TestSpritesInstructionUploadUsesLibexecRoot(t *testing.T) {
 }
 
 type spriteLauncherExecFailure struct {
-	status byte
-	output string
+	status          byte
+	output          string
+	commandContains string
 }
 
 func spriteLauncherExecHandler(
@@ -220,6 +361,24 @@ func spriteLauncherExecHandler(
 				http.Error(w, "invalid_argv", http.StatusBadRequest)
 				return
 			}
+		}
+		if !strings.EqualFold(req.Header.Get("Upgrade"), "websocket") {
+			output := "absent\n"
+			joined := strings.Join(args, " ")
+			if strings.Contains(joined, "/health") {
+				output = "ok\n"
+			}
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			if output != "" {
+				stdout, err := json.Marshal(map[string]string{"type": "stdout", "data": output})
+				if err != nil {
+					t.Errorf("marshal Sprite command output: %v", err)
+					return
+				}
+				_, _ = w.Write(append(stdout, '\n'))
+			}
+			_, _ = w.Write([]byte(`{"type":"exec","exit_status":0}` + "\n"))
+			return
 		}
 		conn, err := (&websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}).Upgrade(w, req, nil)
 		if err != nil {
@@ -257,6 +416,12 @@ func spriteLauncherExecHandler(
 			launcherRuns++
 			if failPrepare && launcherRuns == 1 {
 				status = spriteLauncherTestFailure(conn, failure)
+			}
+		}
+		for _, response := range failure {
+			if response.commandContains != "" && strings.Contains(joined, response.commandContains) {
+				status = spriteLauncherTestFailure(conn, []spriteLauncherExecFailure{response})
+				break
 			}
 		}
 		_ = conn.WriteMessage(websocket.BinaryMessage, []byte{3, status})

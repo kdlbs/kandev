@@ -670,6 +670,8 @@ func (r *SpritesExecutor) createAgentInstance(
 }
 
 func agentctlInstanceRequest(req *ExecutorCreateRequest, workspacePath string) agentctl.CreateInstanceRequest {
+	agentEnv := selectedCheckoutAgentEnv(req.Env, req.Metadata)
+	delete(agentEnv, spriteAccountTokenEnv)
 	request := agentctl.CreateInstanceRequest{
 		ID:                    req.InstanceID,
 		ScopedMCPRoutes:       true,
@@ -694,7 +696,7 @@ func agentctlInstanceRequest(req *ExecutorCreateRequest, workspacePath string) a
 		NamespacesMCPToolsByServer: namespacesMCPToolsByServerFromReq(req),
 		RequiresProcessKill:        requiresProcessKillFromReq(req),
 		OfflineBudgetMinutes:       offlineBudgetFromMetadata(req.Metadata),
-		StripEnv:                   stripEnvFromReq(req),
+		StripEnv:                   spriteStripEnvFromReq(req),
 		ProviderGatewayAuth:        req.ProviderGatewayAuth,
 		BaseBranches:               getMetadataStringMap(req.Metadata, MetadataKeyBaseBranches),
 		RemoteContributions:        req.RemoteContributions,
@@ -704,11 +706,21 @@ func agentctlInstanceRequest(req *ExecutorCreateRequest, workspacePath string) a
 		DeliveryJournalSetAsideID:  req.DeliveryJournalSetAsideID,
 		DeliveryIncarnationID:      req.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:  req.DeliveryHarnessGeneration,
-		Env:                        selectedCheckoutAgentEnv(req.Env, req.Metadata),
+		Env:                        agentEnv,
 		OpenCodePluginRuntime:      req.OpenCodePluginRuntime,
 	}
 	applyAgentAuthPolicyToCreateRequest(&request, req)
 	return request
+}
+
+func spriteStripEnvFromReq(req *ExecutorCreateRequest) []string {
+	stripEnv := append([]string(nil), stripEnvFromReq(req)...)
+	for _, key := range stripEnv {
+		if key == spriteAccountTokenEnv {
+			return stripEnv
+		}
+	}
+	return append(stripEnv, spriteAccountTokenEnv)
 }
 
 type spriteReconnectInstanceControl interface {

@@ -49,6 +49,9 @@ that Kandev starts in a sandbox receives it.
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_launch.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_remote_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_lifecycle_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_token_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/ssh_test_agents_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_transport_test.go"
   ],
   "scenarios": [
@@ -73,7 +76,7 @@ that Kandev starts in a sandbox receives it.
       "setup": "an instance request with SPRITES_API_TOKEN in strip_env and a controller process that has it in its environment",
       "action": "start an agent process",
       "expected": "the child environment does not contain the name",
-      "check": "the existing mergeEnvWithStrip tests in internal/agentctl/server/process, extended only if they miss an inherited value",
+      "check": "TestMergeEnvWithStrip_RemovesDeclaredParentAndCustomVars in internal/agentctl/server/process",
       "surfaces": []
     }
   ]
@@ -96,6 +99,7 @@ The fixture checks all bytes that reach it, so an unknown route fails the test t
 - `apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations.go`
 - `apps/backend/internal/agent/runtime/lifecycle/manager_launch.go`
 - `apps/backend/internal/agent/runtime/lifecycle/executor_sprites_remote_test.go`
+- `apps/backend/internal/agent/runtime/lifecycle/executor_sprites_token_test.go`
 - `apps/backend/internal/agent/runtime/lifecycle/executor_sprites_transport_test.go`
 
 ## Dependencies
@@ -315,6 +319,40 @@ Task 01, which changes how the script environment is delivered.
     },
     "verdict": "pass",
     "resolution": "Reused the prior passing evidence after confirming only plan/work-order documentation changed; no checked code or executed test input changed, so this digest refresh did not rerun the command."
+  },
+  {
+    "id": "token-stays-in-backend",
+    "attempt": 7,
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "digest": "f571b5691b75a88e605271f9076c82d112749e6319cff036c2bd0799278935e1",
+    "command": "(cd apps/backend && TMPDIR=/private/tmp bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -count=1 -p=1 -timeout=90s ./internal/agent/runtime/lifecycle -run '^TestSpritesAccountTokenStaysInBackend$' -v)",
+    "observed": "The exact test printed PASS: buildSpriteEnv omits SPRITES_API_TOKEN, the instance request carries only agent credentials and includes the name in StripEnv, and provider access remains Bearer-authenticated. Removing the environment filter made the test fail as expected.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task02-token-final.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task02-token-mutation-red.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task02-token-final.log": "d75ba52eb0e594eceeb9d240b85203f610d88e0bf38255c48a181565c6c818f6",
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/task02-token-mutation-red.log": "11cd14ccc1a57549244719a39d9695f1f199e5845aa571acaeaecb2035ceba7b"
+    },
+    "verdict": "pass",
+    "resolution": "Replaces the earlier result whose requested test did not exist and whose pattern matched unrelated tests. The named regression now passes and fails under the targeted filter mutation."
+  },
+  {
+    "id": "old-controller-does-not-leak",
+    "attempt": 7,
+    "revision": "e1c6ae499c1a43074ab62cc2de651584c8f93544+dirty-worktree",
+    "digest": "f571b5691b75a88e605271f9076c82d112749e6319cff036c2bd0799278935e1",
+    "command": "(cd apps/backend && TMPDIR=/private/tmp bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -count=1 -p=1 -timeout=4m ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/skill ./internal/office/service ./internal/agentctl/server/process ./internal/sprites ./internal/task/repository/sqlite -run '^(TestSpritesPrepareScriptStaysWithinCommandLimit|TestSpritesPrepareScriptExit137RunsRequiredSteps|TestSpritesCommandsKeepValuesOutOfRequests|TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps|TestSpritesAccountTokenStaysInBackend|TestMergeEnvWithStrip_RemovesDeclaredParentAndCustomVars|TestPrepareScriptFailureKeepsFirstCause|TestScriptRunnerUnconfirmedStopsBlockRecovery|TestSpritesCredentialSetupFailureShowsWarning|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpritesAmbiguousCreateDeletesSandbox|TestSpritesExecutorCleanupOnFailure|TestSpritesSlowProxyCloseDoesNotHoldLock|TestSpritesLargeUploadUsesSupportedTransport|TestSpritesTransferScriptVerifiesAndPublishesAtomically|TestSpritesCompressedTransferVerifiesDecompressedBytesBeforePublish|TestDeploy_Sprites_SetsManifestJSONMetadata|TestInstructionsDirForSpritesUsesSharedRuntimePath|TestSpritesInstructionUploadUsesLibexecRoot|TestSpritesExecutorTracksLaunchingNames|TestListInstancesPagesAndMarksUse|TestDestroyInstancesReportsEachExactNameAndLimitsConcurrency|TestSpriteNamesInUseIgnoresRetiredTaskEnvironments|TestSpritesProbeRunsCommandAndDeletes)$' -v)",
+    "observed": "TestMergeEnvWithStrip_RemovesDeclaredParentAndCustomVars printed PASS in internal/agentctl/server/process; the inherited SPRITES_API_TOKEN name is removed from the child environment.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-fixup-20270101/local-go-scenarios.log": "eb8b5ea2f2271d1708eaf37e11d36df9231cf27e91e6b76fb9df3fc16f96c9e1"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the exact named process test."
   }
 ]
 ```
