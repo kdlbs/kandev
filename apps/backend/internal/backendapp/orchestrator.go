@@ -206,6 +206,7 @@ func provideOrchestrator(
 	// them the one task kind nothing else ever cleans up; the orchestrator needs
 	// the manager to enforce the per-automation retention window.
 	orchestratorSvc.SetWorktreeManager(lifecycleMgr.WorktreeManager())
+	orchestratorSvc.SetMovedWorktreeReconciler(taskSvc.ReconcileMovedWorktrees)
 	orchestratorSvc.SetTaskLaunchRecoveryService(taskSvc)
 	orchestratorSvc.SetWorkspaceRecoveryErrorReporter(taskSvc)
 	orchestratorSvc.SetWorkspaceRecoveryStatusReader(taskSvc)

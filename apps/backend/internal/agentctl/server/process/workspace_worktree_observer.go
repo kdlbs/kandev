@@ -66,11 +66,13 @@ func (wt *WorkspaceTracker) observeWorktreeInventory(ctx context.Context) {
 	if !full && stamp == wt.worktreeObserver.worktreesStamp {
 		return
 	}
-	entries, err := wt.listWorkspaceWorktrees(ctx)
+	entries, omittedMissingIndex, err := wt.listWorkspaceWorktrees(ctx)
 	if err != nil {
 		return
 	}
-	wt.worktreeObserver.worktreesStamp = stamp
+	if !omittedMissingIndex {
+		wt.worktreeObserver.worktreesStamp = stamp
+	}
 	if sameWorktreeInventory(entries, wt.worktreeObserver.lastEntries) &&
 		wt.worktreeObserver.publishedOnce {
 		return
@@ -150,16 +152,17 @@ func worktreesDirectoryStamp(commonDir string) string {
 	return info.ModTime().UTC().Format(time.RFC3339Nano) + "|" + strings.Join(names, ",")
 }
 
-func (wt *WorkspaceTracker) listWorkspaceWorktrees(ctx context.Context) ([]types.WorktreeInventoryEntry, error) {
+func (wt *WorkspaceTracker) listWorkspaceWorktrees(ctx context.Context) ([]types.WorktreeInventoryEntry, bool, error) {
 	execCtx, cancel := context.WithTimeout(ctx, worktreeListTimeout)
 	defer cancel()
 	cmd := subproc.NewGitCommand(execCtx, "-C", wt.workDir, "worktree", "list", "--porcelain", "-z")
 	out, err := subproc.RunGitOutputClass(execCtx, subproc.GitBackground, cmd)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	records := parseWorktreePorcelain(out)
 	entries := make([]types.WorktreeInventoryEntry, 0, len(records))
+	omittedMissingIndex := false
 	self, _ := filepath.EvalSymlinks(filepath.Clean(wt.workDir))
 	for _, record := range records {
 		if record.bare || record.prunable || record.detached || record.branch == "" || record.path == "" {
@@ -172,6 +175,13 @@ func (wt *WorkspaceTracker) listWorkspaceWorktrees(ctx context.Context) ([]types
 		if resolved == self || !pathWithinWorkspaceRoot(resolved, wt.workspaceRoot) {
 			continue
 		}
+		if resolveGitIndexPath(resolved) == "" {
+			// git worktree add registers the branch before it writes the
+			// index at the end of checkout. Leave the gate stamp unchanged so
+			// the next tick lists again and waits for checkout to finish.
+			omittedMissingIndex = true
+			continue
+		}
 		entries = append(entries, types.WorktreeInventoryEntry{
 			Path:    resolved,
 			Branch:  strings.TrimPrefix(record.branch, "refs/heads/"),
@@ -179,7 +189,7 @@ func (wt *WorkspaceTracker) listWorkspaceWorktrees(ctx context.Context) ([]types
 		})
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Path < entries[j].Path })
-	return entries, nil
+	return entries, omittedMissingIndex, nil
 }
 
 type worktreePorcelainRecord struct {

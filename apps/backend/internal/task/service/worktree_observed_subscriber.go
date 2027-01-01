@@ -32,9 +32,9 @@ func (s *Service) HandleWorkspaceWorktreesObserved(ctx context.Context, payload 
 	worker.enqueue(payload)
 }
 
-// processWorkspaceWorktreesObserved adopts new linked worktrees reported by
-// agentctl and retires adopted roots whose directory is gone. It never starts,
-// resumes, or prompts an agent.
+// processWorkspaceWorktreesObserved relocates moved adopted roots, retires
+// adopted roots whose directory is gone, and adopts new linked worktrees
+// reported by agentctl. It never starts, resumes, or prompts an agent.
 func (s *Service) processWorkspaceWorktreesObserved(ctx context.Context, payload *events.WorktreeInventoryData) {
 	if payload == nil || payload.TaskID == "" || payload.SessionID == "" {
 		return
@@ -56,8 +56,25 @@ func (s *Service) processWorkspaceWorktreesObserved(ctx context.Context, payload
 		return
 	}
 	entries := observedEntrySet(payload)
-	s.adoptObservedEntries(ctx, payload, environment, rows, entries)
+	if _, err := s.relocateObservedAdoptedRoots(ctx, payload, environment); err != nil {
+		s.logger.Warn("worktree observer: relocate moved roots",
+			zap.String("task_id", payload.TaskID), zap.Error(err))
+		return
+	}
+	rows, err = s.taskEnvironments.ListTaskEnvironmentRepos(ctx, environment.ID)
+	if err != nil {
+		s.logger.Warn("worktree observer: reload environment repositories after relocation",
+			zap.String("task_id", payload.TaskID), zap.Error(err))
+		return
+	}
 	s.retireMissingAdoptedRoots(ctx, payload, environment, rows, entries)
+	rows, err = s.taskEnvironments.ListTaskEnvironmentRepos(ctx, environment.ID)
+	if err != nil {
+		s.logger.Warn("worktree observer: reload environment repositories after retirement",
+			zap.String("task_id", payload.TaskID), zap.Error(err))
+		return
+	}
+	s.adoptObservedEntries(ctx, payload, environment, rows, entries)
 }
 
 func (s *Service) observedAdoptionEnvironment(ctx context.Context, payload *events.WorktreeInventoryData) (*models.TaskEnvironment, error) {

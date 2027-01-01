@@ -37,6 +37,15 @@ The existing [Git status contract](workspace-git-status.md) governs snapshot val
 - **AC-PLATFORM-GIT-CAPTURE-RECOVERY-001.7:** Each capture attempt shall resolve its comparison references through one Git process when every reference resolves.
   A missing, unsafe, or unmappable reference shall produce the same per-reference values as resolving each reference separately, so a batch can never change the published comparison evidence.
 
+### REQ-PLATFORM-GIT-CAPTURE-RECOVERY-002: Polling without an upstream ref
+
+**Intent:** Keep observing a repository after its remote branch is deleted.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-GIT-CAPTURE-RECOVERY-002.1:** When the current branch names an upstream whose tracking ref no longer exists, workspace polling shall keep detecting commits, branch switches, index changes, and linked-worktree changes.
+- **AC-PLATFORM-GIT-CAPTURE-RECOVERY-002.2:** The loss of the upstream ref shall be observed as one upstream change. Other upstream lookup failures shall remain polling failures and be retried.
+
 ## Out of scope
 
 - Changing Git refs, index content, working files, credentials, or transport.
@@ -48,4 +57,5 @@ The existing [Git status contract](workspace-git-status.md) governs snapshot val
 
 - [System design](../system-design/workspace-git-capture-recovery.md)
 - [Implementation plan](../../../plans/runtime-log-reliability/plan.md)
+- [Deleted upstream plan](../../../plans/moved-adopted-worktrees/plan.md)
 - [Comparison reference plan](../../../plans/git-polling-overhead/plan.md)

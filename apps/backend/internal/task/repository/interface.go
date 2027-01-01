@@ -1200,6 +1200,10 @@ type TaskDetachedWorktreeRepository interface {
 	IsTaskWorktreeDetached(ctx context.Context, taskID, worktreePath string) (bool, error)
 	DeleteTaskDetachedWorktreesByTask(ctx context.Context, taskID string) error
 	DetachTaskRepositoryAttachment(ctx context.Context, taskID, taskRepositoryID, environmentRepoID, worktreePath string, markDetached bool) error
+	// RelocateTaskRepositoryAttachment moves an adopted root to the path Git
+	// reports after `git worktree move`, updating both the environment
+	// inventory row and the task attachment in one transaction.
+	RelocateTaskRepositoryAttachment(ctx context.Context, taskID, taskRepositoryID, environmentRepoID, worktreePath, workspaceRelativePath string) error
 }
 
 // TaskEnvironmentRecoveryRepository is the optional durable authority

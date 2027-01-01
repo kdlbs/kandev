@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
@@ -35,6 +38,9 @@ func (e *Executor) admitSelectedWorktreeRecovery(
 	}
 	if env.TaskID == "" || env.OwnershipGeneration <= 0 {
 		return nil, fmt.Errorf("worktree recovery admission: selected environment identity is incomplete")
+	}
+	if err := e.reconcileMovedWorktreesForAdmission(ctx, env); err != nil {
+		return nil, err
 	}
 	var inspectionDeadline time.Time
 	if inspectionWait > 0 {
@@ -123,6 +129,41 @@ func (e *Executor) admitSelectedWorktreeRecovery(
 		}
 	}
 	return admission, nil
+}
+
+func (e *Executor) reconcileMovedWorktreesForAdmission(ctx context.Context, env *models.TaskEnvironment) error {
+	if e.movedWorktreeReconciler == nil || !environmentHasMissingAdoptedRoot(env) {
+		return nil
+	}
+	// A relocation failure keeps admission fail-closed: the existing
+	// missing-checkout inspection still decides from the unchanged rows.
+	if err := e.movedWorktreeReconciler(ctx, env.TaskID); err != nil {
+		e.logger.Warn("worktree recovery admission: reconcile moved worktrees failed",
+			zap.String("task_id", env.TaskID),
+			zap.String("task_environment_id", env.ID),
+			zap.Error(err))
+	}
+	refreshed, err := e.repo.GetTaskEnvironment(ctx, env.ID)
+	if err != nil {
+		return fmt.Errorf("reload selected task environment %q after worktree reconciliation: %w", env.ID, err)
+	}
+	if refreshed == nil {
+		return fmt.Errorf("selected task environment %q is unavailable after worktree reconciliation", env.ID)
+	}
+	*env = *refreshed
+	return nil
+}
+
+func environmentHasMissingAdoptedRoot(env *models.TaskEnvironment) bool {
+	for _, row := range models.SelectedWorkspaceRecoveryRows(env) {
+		if row.WorktreeOrigin != models.WorktreeOriginAdopted || row.WorktreePath == "" {
+			continue
+		}
+		if _, err := os.Stat(row.WorktreePath); errors.Is(err, os.ErrNotExist) {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *Executor) captureSelectedWorkspaceRecoverySnapshot(

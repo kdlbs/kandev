@@ -3,6 +3,7 @@ status: draft
 system: platform
 requirements:
   - REQ-PLATFORM-GIT-CAPTURE-RECOVERY-001
+  - REQ-PLATFORM-GIT-CAPTURE-RECOVERY-002
 created: 2026-10-05
 owners:
   - kandev
@@ -21,6 +22,7 @@ It does not change the existing requirement that launch baseline capture waits f
 | Requirement | Design sections |
 | --- | --- |
 | REQ-PLATFORM-GIT-CAPTURE-RECOVERY-001 | Corrective capture; Comparison reference resolution; Consumers and errors; Validation |
+| REQ-PLATFORM-GIT-CAPTURE-RECOVERY-002 | Polling without an upstream ref |
 
 ## Corrective capture
 
@@ -58,6 +60,15 @@ Otherwise resolve each reference with the existing `rev-parse --verify` path.
 That fallback also covers a missing reference, a truncated result, and an echoed argument that only looks like an object ID.
 A cancelled context skips the fallback and yields the same empty values the separate path yields.
 The evidence comparison and its errors are unchanged.
+
+## Polling without an upstream ref
+
+Git status reports the configured upstream name even when its tracking ref was pruned.
+The poll resolves that upstream with `git rev-parse --verify --quiet @{upstream}`.
+Exit status 1 means that the ref does not exist.
+The poll then records an empty upstream SHA and completes the tick, including linked-worktree observation.
+The cached comparison reports the loss once.
+Any other failure fails the snapshot and is retried on the next tick.
 
 ## Consumers and errors
 
