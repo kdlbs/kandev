@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -138,6 +139,61 @@ func TestCardRefreshRunDuePersistsBeforeSendAndRestartDoesNotResend(t *testing.T
 	require.NotNil(t, readCardRefreshFile(t, restarted, author).Cards[id].SentAt)
 }
 
+func TestCardRefreshRunDueSerializesDailySchedulesPerChat(t *testing.T) {
+	for _, cardCount := range []int{2, 3} {
+		t.Run(fmt.Sprintf("%d cards at 08:00", cardCount), func(t *testing.T) {
+			store, drafts, author, firstID, fixed := cardRefreshFixture(t, []byte(`const note = useSaved("summary");`))
+			*fixed = time.Date(2027, time.January, 1, 7, 0, 0, 0, time.UTC)
+			ids := []string{firstID}
+			for index := 1; index < cardCount; index++ {
+				id := fmt.Sprintf("daily-card-%d", index+1)
+				_, _, _ = publishCard(t, store, drafts, author, id, fmt.Sprintf("Daily card %d", index+1), []byte(`const note = useSaved("summary");`), 0)
+				ids = append(ids, id)
+			}
+			for _, id := range ids {
+				_, err := store.SetRefresh(author, CardRefreshRequest{
+					ID: id, DailyAt: "08:00", Timezone: "UTC", Instruction: "Update the summary",
+				})
+				require.NoError(t, err)
+			}
+
+			deps := newCardRefreshRunnerTestDeps(author)
+			runner := NewCardRefreshRunner(store, deps)
+			runAt := fixed.Add(time.Hour)
+			for sentCount := 0; sentCount < cardCount; sentCount++ {
+				runner.RunDue(context.Background(), runAt.Add(time.Duration(sentCount)*time.Minute))
+				runner.waitSends()
+				file := readCardRefreshFile(t, store, author)
+				marked := make([]string, 0, 1)
+				for _, id := range ids {
+					if file.Cards[id].SentAt != nil {
+						marked = append(marked, id)
+					}
+				}
+				require.Len(t, marked, 1, "only one card from a chat can have an outstanding send")
+				_, sends := deps.counts()
+				require.Equal(t, sentCount+1, sends)
+				acknowledgeCardRefreshForTest(t, store, author, marked[0], runAt.Add(time.Duration(sentCount)*time.Minute))
+			}
+
+			file := readCardRefreshFile(t, store, author)
+			for _, id := range ids {
+				require.NotNil(t, file.Cards[id].UpdatedAt, "every scheduled card must complete its update")
+				require.Nil(t, file.Cards[id].SentAt)
+			}
+		})
+	}
+}
+
+func acknowledgeCardRefreshForTest(t *testing.T, store *CardStore, author Author, id string, updatedAt time.Time) {
+	t.Helper()
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	record, err := store.load(author)
+	require.NoError(t, err)
+	require.NoError(t, store.markRefreshUpdated(record, id, updatedAt))
+}
+
 func TestCardRefreshRunDueWaitsForIdleGraceAndTimesOutAtSixtyMinutes(t *testing.T) {
 	store, author, id, start := setupDueCardRefresh(t)
 	sentAt := start.Add(31 * time.Minute)
@@ -180,6 +236,23 @@ func TestCardRefreshRunDueWaitsForIdleGraceAndTimesOutAtSixtyMinutes(t *testing.
 	require.Equal(t, sentAt.Add(90*time.Minute), schedule.NextAt)
 }
 
+func TestCardRefreshRunDueExpiresSentMarkerAfterClockRollback(t *testing.T) {
+	store, author, id, start := setupDueCardRefresh(t)
+	sentAt := start.Add(31*time.Minute + time.Hour)
+	updateCardRefreshForTest(t, store, author, id, func(schedule *cardRefreshSchedule) {
+		schedule.SentAt = &sentAt
+	})
+	runner := NewCardRefreshRunner(store, newCardRefreshRunnerTestDeps(author))
+
+	runner.RunDue(context.Background(), start.Add(31*time.Minute))
+	schedule := readCardRefreshFile(t, store, author).Cards[id]
+	require.Nil(t, schedule.SentAt, "a marker from a future wall clock time must be expired")
+	require.Equal(t, 1, schedule.Failures)
+	require.Equal(t, cardRefreshErrorNoUpdate, schedule.Error)
+	require.Equal(t, sentAt.Add(30*time.Minute), schedule.NextAt,
+		"clock rollback must not schedule another attempt before the marker's time")
+}
+
 func TestCardRefreshRunDueDistinguishesTransientAndGoneChecks(t *testing.T) {
 	store, author, id, start := setupDueCardRefresh(t)
 	deps := newCardRefreshRunnerTestDeps(author)
@@ -207,6 +280,21 @@ func TestCardRefreshRunDueDistinguishesTransientAndGoneChecks(t *testing.T) {
 	schedule = readCardRefreshFile(t, store, author).Cards[id]
 	require.True(t, schedule.Paused)
 	require.Equal(t, cardRefreshPauseChatGone, schedule.PauseReason)
+}
+
+func TestCardRefreshRunDueSkipsWhenInstallIsNoLongerSolo(t *testing.T) {
+	store, author, id, start := setupDueCardRefresh(t)
+	before := readCardRefreshFile(t, store, author).Cards[id]
+	store.solo = soloResult(false, true)
+	deps := newCardRefreshRunnerTestDeps(author)
+	runner := NewCardRefreshRunner(store, deps)
+
+	runner.RunDue(context.Background(), start.Add(31*time.Minute))
+	runner.waitSends()
+	_, sends := deps.counts()
+	require.Zero(t, sends, "shared installs must not deliver private card updates")
+	require.Equal(t, before, readCardRefreshFile(t, store, author).Cards[id],
+		"skipping after a second person joins must leave the schedule unchanged")
 }
 
 func TestCardRefreshRunDueKeepsScheduleAcrossRemoveAndUndo(t *testing.T) {
@@ -334,5 +422,54 @@ func TestCardRefreshSendDoesNotHoldStoreLockAndStopJoins(t *testing.T) {
 		require.NoError(t, err)
 	case <-time.After(time.Second):
 		t.Fatal("stop did not join the tick and send work")
+	}
+}
+
+func TestCardRefreshStopWaitsAtMostFiveSecondsForDetachedSend(t *testing.T) {
+	store, author, id, _ := setupDueCardRefresh(t)
+	entered, release, sendExited := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	closeRelease := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(closeRelease)
+	deps := newCardRefreshRunnerTestDeps(author)
+	deps.sendFn = func(context.Context, string, string, string) error {
+		close(entered)
+		<-release // simulates a messenger call that detached its context
+		close(sendExited)
+		return nil
+	}
+	updateCardRefreshForTest(t, store, author, id, func(schedule *cardRefreshSchedule) {
+		schedule.NextAt = time.Now().Add(-time.Minute)
+	})
+	svc := &Service{cards: store}
+	stop := svc.startCardRefresh(context.Background(), deps, time.Millisecond)
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("scheduled send did not start")
+	}
+
+	stopDone := make(chan error, 1)
+	started := time.Now()
+	go func() { stopDone <- stop() }()
+	select {
+	case err := <-stopDone:
+		require.NoError(t, err)
+		require.LessOrEqual(t, time.Since(started), 5*time.Second+250*time.Millisecond)
+	case <-time.After(5*time.Second + 250*time.Millisecond):
+		t.Fatal("shutdown waited too long for a detached send")
+	}
+
+	schedule := readCardRefreshFile(t, store, author).Cards[id]
+	require.NotNil(t, schedule.SentAt, "the durable marker remains while the detached send is unresolved")
+	NewCardRefreshRunner(store, deps).RunDue(context.Background(), schedule.SentAt.Add(time.Minute))
+	_, sends := deps.counts()
+	require.Equal(t, 1, sends, "the durable marker prevents a restart from sending the same update again")
+
+	closeRelease()
+	select {
+	case <-sendExited:
+	case <-time.After(time.Second):
+		t.Fatal("detached test send did not exit after release")
 	}
 }

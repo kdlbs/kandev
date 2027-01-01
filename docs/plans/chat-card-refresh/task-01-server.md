@@ -28,9 +28,10 @@ system_design:
 The server stores schedules, sends due prompts and offers the tool and route in the design. Go only.
 Follow the amended design's contract exactly. `everyMinutes` is 30 to 1440; there is no daily run
 cap. Daily timezone precedence is explicit tool argument, latest valid timezone from the card state
-read, then server zone. Only definite chat-gone/access-refused checks pause with `chat_gone`; other
-check errors leave the schedule untouched for the next tick. A sent message has a 2-minute grace
-period and a 60-minute maximum before `no_update`. Paths below are under `apps/backend/`.
+read, then server zone (reported by name or UTC offset, with zero offset reported as `UTC`). Only
+definite chat-gone/access-refused checks pause with `chat_gone`; other check errors leave the
+schedule untouched for the next tick. A sent message has a 2-minute grace period and a 60-minute
+maximum before `no_update`. Paths below are under `apps/backend/`.
 
 ## Steps
 

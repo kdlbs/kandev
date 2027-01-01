@@ -31,8 +31,9 @@ produce, such as a summary, which the card keeps as saved data.
   one update, not many. The update shall run in that same chat.
 - **AC-PLUGINS-CARDREFRESH-001.3:** A daily schedule shall use the explicit timezone argument when
   supplied, otherwise the latest valid user timezone received with the card state read, otherwise
-  the server timezone. The tool result shall name the timezone used. Daily times shall follow the
-  user's wall clock across daylight saving changes.
+  the server timezone. The tool result shall name the timezone used; when the server zone has no
+  resolvable name, it shall report a UTC offset, using `UTC` for zero offset. Daily times shall
+  follow the user's wall clock across daylight saving changes.
 
 ### REQ-PLUGINS-CARDREFRESH-002: See and control it
 

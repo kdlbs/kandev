@@ -1,4 +1,5 @@
 import { WORKBENCH_ENV } from "../../helpers/workbench-mode";
+import fs from "node:fs";
 import path from "node:path";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { backendFixture as test } from "../../fixtures/backend";
@@ -53,6 +54,24 @@ function refreshForCard(state: Awaited<ReturnType<typeof getCardState>>, id: str
   return state.cards?.find((card) => card.id === id)?.refresh;
 }
 
+function setPersistedRefreshNextAt(backend: BackendContext, id: string, nextAt: string): void {
+  const cardsRoot = path.join(backend.tmpDir, ".kandev", "plugins", ".cards");
+  for (const owner of fs.readdirSync(cardsRoot, { withFileTypes: true })) {
+    if (!owner.isDirectory()) continue;
+    const refreshPath = path.join(cardsRoot, owner.name, "refresh.json");
+    if (!fs.existsSync(refreshPath)) continue;
+    const file = JSON.parse(fs.readFileSync(refreshPath, "utf8")) as {
+      cards?: Record<string, { nextAt: string }>;
+    };
+    const schedule = file.cards?.[id];
+    if (!schedule) continue;
+    schedule.nextAt = nextAt;
+    fs.writeFileSync(refreshPath, `${JSON.stringify(file)}\n`);
+    return;
+  }
+  throw new Error(`Could not find persisted refresh schedule for card ${id}`);
+}
+
 test.describe("scheduled card live API journey", () => {
   test("schedules from chat and controls the live server state across card surfaces", async ({
     browser,
@@ -60,11 +79,12 @@ test.describe("scheduled card live API journey", () => {
   }) => {
     test.setTimeout(180_000);
 
-    await backend.restart({
+    const backendEnv = {
       KANDEV_FEATURES_AUTH: "true",
       ...WORKBENCH_ENV,
       KANDEV_DATABASE_PATH: path.join(backend.tmpDir, "card-refresh-live-browser.db"),
-    });
+    };
+    await backend.restart(backendEnv);
 
     let desktopContext: BrowserContext | undefined;
     let phoneContext: BrowserContext | undefined;
@@ -140,6 +160,8 @@ test.describe("scheduled card live API journey", () => {
       await cardPanel(home).getByRole("button", { name: "Card actions" }).click();
       await home.getByRole("menuitem", { name: "Pause updates" }).click();
       await expect(cardPanel(home).getByRole("status")).toContainText("Updates paused");
+      const inlineResume = cardPanel(home).getByRole("button", { name: "Resume" });
+      await expect(inlineResume).toBeVisible();
       await waitForRefresh(
         desktopContext,
         backend,
@@ -147,6 +169,26 @@ test.describe("scheduled card live API journey", () => {
         (refresh) => refresh.paused && refresh.pauseReason === "user",
         "the live schedule should persist its paused state",
       );
+
+      setPersistedRefreshNextAt(backend, chat.draftId, new Date(Date.now() - 60_000).toISOString());
+      await backend.restart(backendEnv);
+      await home.reload();
+      await expect(home.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
+      await expect(cardPanel(home).getByRole("status")).toContainText("Updates paused");
+      await cardPanel(home).getByRole("button", { name: "Resume" }).click();
+      await expect(cardPanel(home).getByRole("status")).toContainText("Updates every 30 min");
+      await waitForRefresh(
+        desktopContext,
+        backend,
+        chat,
+        (refresh) => !refresh.paused && Date.parse(refresh.nextAt) > Date.now(),
+        "resuming a past-due schedule should move its next update into the future",
+      );
+      const resumedState = await getCardState(desktopContext, backend, workspace.workspaceId);
+      expect(refreshForCard(resumedState, chat.draftId)?.updatedAt).toBeUndefined();
+      expect(
+        resumedState.cards?.find((card) => card.id === chat.draftId)?.saved?.["notes.text"],
+      ).toBe(SUMMARY);
 
       phoneContext = await browser.newContext({
         viewport: { width: 390, height: 844 },
@@ -168,7 +210,11 @@ test.describe("scheduled card live API journey", () => {
       const fullView = phone.getByTestId("chat-card-full-view");
       await expect(fullView).toBeVisible();
       const phoneCard = fullView.getByTestId("chat-card-panel").filter({ hasText: TITLE }).first();
+      await expect(phoneCard.getByRole("status")).toContainText("Updates every 30 min");
+      await phoneCard.getByRole("button", { name: "Card actions" }).tap();
+      await phone.getByRole("menuitem", { name: "Pause updates" }).tap();
       await expect(phoneCard.getByRole("status")).toContainText("Updates paused");
+      await expect(phoneCard.getByRole("button", { name: "Resume" })).toBeVisible();
       await phoneCard.getByRole("button", { name: "Card actions" }).tap();
       await phone.getByRole("menuitem", { name: "Resume updates" }).tap();
       await expect(phoneCard.getByRole("status")).toContainText("Updates every 30 min");

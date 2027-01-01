@@ -107,3 +107,24 @@ func TestBackgroundPermissionDoesNotHoldPrompts(t *testing.T) {
 	background = false
 	require.True(t, svc.sessionHasLivePendingPermission(ctx, "session"))
 }
+
+func TestSessionHasPendingUserInputIncludesOnlyForegroundPermissions(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task-refresh-input", "session-refresh-input", models.TaskSessionStateWaitingForInput)
+	background := false
+	agentManager := &mockAgentManager{
+		repoForExecutionLookup: repo,
+		listPermissionsFunc: func(context.Context, string) ([]streams.PendingAgentPermission, error) {
+			return []streams.PendingAgentPermission{{PendingID: "pending-permission", Background: background}}, nil
+		},
+	}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentManager)
+	svc.executor = executor.NewExecutor(agentManager, repo, testLogger(), executor.ExecutorConfig{})
+
+	require.True(t, svc.SessionHasPendingUserInput(ctx, "session-refresh-input"),
+		"a foreground permission keeps scheduled prompts behind the permission")
+	background = true
+	require.False(t, svc.SessionHasPendingUserInput(ctx, "session-refresh-input"),
+		"a background permission does not hold foreground input")
+}

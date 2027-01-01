@@ -1614,7 +1614,7 @@ func startGatewayAndServe(
 	if services.Plugins != nil {
 		messenger := pluginsTaskMessengerAdapter{tasks: services.Task, orch: orchestratorSvc, log: log}
 		services.Plugins.SetWriteDeps(messenger, pluginsTaskStarterAdapter{orch: orchestratorSvc, log: log})
-		startPluginCardRefresh(ctx, cfg, services.Auth, services.Task, messenger, services.Plugins,
+		startPluginCardRefresh(ctx, cfg, services.Auth, services.Task, orchestratorSvc, messenger, services.Plugins,
 			restoreWorkerCleanupRegistrar(addCleanup, &restoreCleanups))
 		if queue := orchestratorSvc.GetMessageQueue(); queue != nil {
 			services.Plugins.SetPendingTaskTransitionSource(pluginsPendingTaskTransitionAdapter{queue: queue})

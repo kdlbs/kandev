@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -634,12 +635,60 @@ func refreshLocation(timezone string) (*time.Location, error) {
 	if timezone == cardRefreshLocalTimezone {
 		return time.Local, nil
 	}
+	if timezone == cardRefreshFallbackUTC {
+		return time.UTC, nil
+	}
+	if offset, ok := parseRefreshTimezoneOffset(timezone); ok {
+		return time.FixedZone(timezone, offset), nil
+	}
 	return time.LoadLocation(timezone)
 }
 
 func serverTimezoneName() string {
-	if name := time.Local.String(); name != "" {
-		return name
+	return serverTimezoneNameFor(time.Local, time.Now())
+}
+
+func serverTimezoneNameFor(location *time.Location, at time.Time) string {
+	if location == nil {
+		location = time.UTC
 	}
-	return cardRefreshFallbackUTC
+	if name := location.String(); name != "" && name != cardRefreshLocalTimezone {
+		if name == cardRefreshFallbackUTC {
+			return cardRefreshFallbackUTC
+		}
+		if _, err := time.LoadLocation(name); err == nil {
+			return name
+		}
+	}
+	_, offset := at.In(location).Zone()
+	if offset == 0 {
+		return cardRefreshFallbackUTC
+	}
+	return formatRefreshTimezoneOffset(offset)
+}
+
+func formatRefreshTimezoneOffset(offset int) string {
+	sign := byte('+')
+	if offset < 0 {
+		sign = '-'
+		offset = -offset
+	}
+	return fmt.Sprintf("UTC%c%02d:%02d", sign, offset/3600, (offset%3600)/60)
+}
+
+func parseRefreshTimezoneOffset(timezone string) (int, bool) {
+	if len(timezone) != 9 || !strings.HasPrefix(timezone, "UTC") ||
+		(timezone[3] != '+' && timezone[3] != '-') || timezone[6] != ':' {
+		return 0, false
+	}
+	hours, hourErr := strconv.Atoi(timezone[4:6])
+	minutes, minuteErr := strconv.Atoi(timezone[7:9])
+	if hourErr != nil || minuteErr != nil || hours > 23 || minutes > 59 {
+		return 0, false
+	}
+	offset := hours*60*60 + minutes*60
+	if timezone[3] == '-' {
+		offset = -offset
+	}
+	return offset, true
 }

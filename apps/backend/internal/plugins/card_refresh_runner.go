@@ -17,6 +17,7 @@ const (
 	cardRefreshTickInterval  = time.Minute
 	cardRefreshNoUpdateGrace = 2 * time.Minute
 	cardRefreshNoUpdateLimit = 60 * time.Minute
+	cardRefreshSendStopWait  = 5 * time.Second
 )
 
 var (
@@ -47,6 +48,11 @@ type cardRefreshCandidate struct {
 	schedule cardRefreshSchedule
 }
 
+type cardRefreshChat struct {
+	taskID    string
+	sessionID string
+}
+
 // CardRefreshRunner sends due prompts and owns any sends it starts.
 type CardRefreshRunner struct {
 	store *CardStore
@@ -65,9 +71,28 @@ func (r *CardRefreshRunner) RunDue(ctx context.Context, now time.Time) {
 	if r == nil || r.store == nil || r.deps == nil || ctx.Err() != nil {
 		return
 	}
-	for _, candidate := range r.dueCandidates(now) {
+	candidates := r.dueCandidates(now)
+	active := make(map[cardRefreshChat]cardRefreshCandidate)
+	for _, candidate := range candidates {
+		if candidate.schedule.SentAt == nil {
+			continue
+		}
+		chat := cardRefreshChat{taskID: candidate.schedule.TaskID, sessionID: candidate.schedule.SessionID}
+		current, exists := active[chat]
+		if !exists || candidate.schedule.SentAt.Before(*current.schedule.SentAt) {
+			active[chat] = candidate
+		}
+	}
+	for _, candidate := range candidates {
 		if ctx.Err() != nil {
 			return
+		}
+		chat := cardRefreshChat{taskID: candidate.schedule.TaskID, sessionID: candidate.schedule.SessionID}
+		if current, exists := active[chat]; exists && current.id != candidate.id {
+			continue
+		}
+		if err := r.store.requireSolo(ctx); err != nil {
+			continue
 		}
 		author, busy, err := r.deps.Check(ctx, candidate.schedule.TaskID, candidate.schedule.SessionID)
 		if err != nil {
@@ -85,7 +110,9 @@ func (r *CardRefreshRunner) RunDue(ctx context.Context, now time.Time) {
 			r.pauseChatGone(candidate)
 			continue
 		}
-		r.handleCheckedCandidate(ctx, candidate, busy, now)
+		if r.handleCheckedCandidate(ctx, candidate, busy, now) {
+			active[chat] = candidate
+		}
 	}
 }
 
@@ -214,19 +241,19 @@ func refreshFileForRecord(record *cardRecord) cardRefreshFile {
 
 func (r *CardRefreshRunner) handleCheckedCandidate(
 	ctx context.Context, candidate cardRefreshCandidate, busy bool, now time.Time,
-) {
+) bool {
 	store := r.store
 	store.mu.Lock()
 	record, err := store.load(refreshOwnerAuthor(candidate.owner, candidate.schedule))
 	if err != nil {
 		store.mu.Unlock()
 		slog.Error("card refresh journal cannot be read", "owner", filepath.Base(store.cardDir(candidate.owner)), "error", err)
-		return
+		return false
 	}
 	current, exists := record.refreshes[candidate.id]
 	if !exists || !reflect.DeepEqual(current, candidate.schedule) {
 		store.mu.Unlock()
-		return
+		return false
 	}
 	schedule, send := r.processCheckedCandidateLocked(record, candidate.id, current, busy, now)
 	title := ""
@@ -240,6 +267,7 @@ func (r *CardRefreshRunner) handleCheckedCandidate(
 	if send {
 		r.startSend(ctx, candidate, schedule, title, now)
 	}
+	return send
 }
 
 func (r *CardRefreshRunner) processCheckedCandidateLocked(
@@ -263,10 +291,14 @@ func (r *CardRefreshRunner) handleSentMarkerLocked(
 	record *cardRecord, id string, current cardRefreshSchedule, busy bool, now time.Time,
 ) {
 	age := now.Sub(*current.SentAt)
-	if age < 0 || (age < cardRefreshNoUpdateLimit && (busy || age < cardRefreshNoUpdateGrace)) {
+	if age >= 0 && age < cardRefreshNoUpdateLimit && (busy || age < cardRefreshNoUpdateGrace) {
 		return
 	}
-	r.failRefreshLocked(record, id, current, cardRefreshErrorNoUpdate, now)
+	failureAt := now
+	if age < 0 {
+		failureAt = *current.SentAt
+	}
+	r.failRefreshLocked(record, id, current, cardRefreshErrorNoUpdate, failureAt)
 }
 
 func (r *CardRefreshRunner) markRefreshDueLocked(
@@ -400,6 +432,22 @@ func (r *CardRefreshRunner) waitSends() {
 	r.sends.Wait()
 }
 
+func (r *CardRefreshRunner) waitSendsFor(timeout time.Duration) bool {
+	done := make(chan struct{})
+	go func() {
+		r.sends.Wait()
+		close(done)
+	}()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-done:
+		return true
+	case <-timer.C:
+		return false
+	}
+}
+
 // StartCardRefresh starts the production 60-second ticker. Calling the
 // returned function cancels the ticker and joins it and every send it started.
 func (s *Service) StartCardRefresh(ctx context.Context, deps CardRefreshDeps) (stop func() error) {
@@ -433,7 +481,9 @@ func (s *Service) startCardRefresh(ctx context.Context, deps CardRefreshDeps, in
 	return func() error {
 		once.Do(cancel)
 		<-done
-		runner.waitSends()
+		if !runner.waitSendsFor(cardRefreshSendStopWait) {
+			slog.Warn("card refresh sends did not stop before shutdown timeout")
+		}
 		return nil
 	}
 }

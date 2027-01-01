@@ -89,6 +89,12 @@ type cardRefreshCandidateStub struct {
 	candidate plugins.DraftCandidate
 }
 
+type cardRefreshPendingInputStub bool
+
+func (s cardRefreshPendingInputStub) SessionHasPendingUserInput(context.Context, string) bool {
+	return bool(s)
+}
+
 func (s cardRefreshCandidateStub) Candidate(
 	plugins.Author, string, int64, string,
 ) (plugins.DraftCandidate, error) {
@@ -125,6 +131,16 @@ func TestPluginCardRefreshCheckVerifiesOwnerAndBusyStateAsSyntheticAdmin(t *test
 	_, busy, err = deps.Check(context.Background(), "task-refresh", "session-refresh")
 	require.NoError(t, err)
 	require.False(t, busy)
+}
+
+func TestPluginCardRefreshCheckTreatsPendingPermissionAsBusy(t *testing.T) {
+	deps, tasks := newCardRefreshBackendDeps()
+	tasks.session.State = taskmodels.TaskSessionStateWaitingForInput
+	deps.pendingInput = cardRefreshPendingInputStub(true)
+
+	_, busy, err := deps.Check(context.Background(), "task-refresh", "session-refresh")
+	require.NoError(t, err)
+	require.True(t, busy, "a pending foreground permission must hold scheduled prompts")
 }
 
 func TestPluginCardRefreshCheckSeparatesTransientGoneAndRefused(t *testing.T) {
@@ -286,13 +302,13 @@ func TestPluginCardRefreshStartupIsWorkbenchGatedAndRegistersCleanup(t *testing.
 	starter := &cardRefreshStarterStub{}
 	registered := 0
 	addCleanup := func(func() error) { registered++ }
-	startPluginCardRefresh(context.Background(), cfg, &auth.Service{}, &taskservice.Service{},
+	startPluginCardRefresh(context.Background(), cfg, &auth.Service{}, &taskservice.Service{}, nil,
 		&cardRefreshMessengerStub{}, starter, addCleanup)
 	require.Zero(t, starter.calls)
 	require.Zero(t, registered)
 
 	cfg.Features.Workbench = true
-	startPluginCardRefresh(context.Background(), cfg, &auth.Service{}, &taskservice.Service{},
+	startPluginCardRefresh(context.Background(), cfg, &auth.Service{}, &taskservice.Service{}, nil,
 		&cardRefreshMessengerStub{}, starter, addCleanup)
 	require.Equal(t, 1, starter.calls)
 	require.Equal(t, 1, registered)
