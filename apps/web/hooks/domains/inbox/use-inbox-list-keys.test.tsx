@@ -69,7 +69,7 @@ function KeyList({
   );
 }
 
-describe("useInboxListKeys", () => {
+describe("useInboxListKeys row actions", () => {
   it("moves between rows, activates main and open actions, and opens the snooze menu", async () => {
     const main = vi.fn();
     const opened = vi.fn();
@@ -97,6 +97,30 @@ describe("useInboxListKeys", () => {
     fireEvent.keyDown(second, { key: "s" });
     expect(opened).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole("menu")).not.toBeNull();
+  });
+
+  it("ignores repeated row action keydowns", () => {
+    const main = vi.fn();
+    const opened = vi.fn();
+    render(<KeyList rows={["one"]} />);
+    const row = screen.getByLabelText("Row one");
+    screen.getByRole("button", { name: "Main one" }).onclick = main;
+    screen.getByRole("button", { name: "Open one" }).onclick = opened;
+
+    fireEvent.keyDown(row, { key: "Enter", repeat: true });
+    fireEvent.keyDown(row, { key: "o", repeat: true });
+
+    expect(main).not.toHaveBeenCalled();
+    expect(opened).not.toHaveBeenCalled();
+  });
+});
+
+describe("useInboxListKeys focus recovery", () => {
+  it("keeps one row tabbable after an inactive list refresh removes the focused row", () => {
+    const view = render(<KeyList rows={["one", "two"]} />);
+    view.rerender(<KeyList rows={["two"]} />);
+
+    expect(screen.getByLabelText("Row two").getAttribute("tabindex")).toBe("0");
   });
 
   // @covers AC-UI-INBOX-TRIAGE-004.5
@@ -134,6 +158,18 @@ describe("useInboxListKeys", () => {
     expect(document.activeElement).toBe(screen.getByLabelText("Row one"));
   });
 
+  it("moves focus to the next surviving row, or the previous row at the end", () => {
+    const view = render(<KeyList rows={["one", "two", "three"]} />);
+    screen.getByLabelText("Row two").focus();
+    view.rerender(<KeyList rows={["one", "three"]} />);
+    expect(document.activeElement).toBe(screen.getByLabelText("Row three"));
+    screen.getByLabelText("Row three").focus();
+    view.rerender(<KeyList rows={["one"]} />);
+    expect(document.activeElement).toBe(screen.getByLabelText("Row one"));
+  });
+});
+
+describe("useInboxListKeys typing", () => {
   it("leaves typing and open overlays alone", async () => {
     const main = vi.fn();
     render(
@@ -158,15 +194,5 @@ describe("useInboxListKeys", () => {
     expect(overlayKey.defaultPrevented).toBe(false);
     expect(document.activeElement).toBe(input);
     menu.remove();
-  });
-
-  it("moves focus to the next surviving row, or the previous row at the end", () => {
-    const view = render(<KeyList rows={["one", "two", "three"]} />);
-    screen.getByLabelText("Row two").focus();
-    view.rerender(<KeyList rows={["one", "three"]} />);
-    expect(document.activeElement).toBe(screen.getByLabelText("Row three"));
-    screen.getByLabelText("Row three").focus();
-    view.rerender(<KeyList rows={["one"]} />);
-    expect(document.activeElement).toBe(screen.getByLabelText("Row one"));
   });
 });

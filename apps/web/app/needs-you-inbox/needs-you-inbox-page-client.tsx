@@ -280,6 +280,16 @@ function SnoozedTabContent({
     (state) =>
       state.prAttention.byWorkspaceId[state.workspaces.activeId ?? ""]?.hiddenHasMore ?? false,
   );
+  const prLoadingMore = useAppStore(
+    (state) =>
+      state.prAttention.byWorkspaceId[state.workspaces.activeId ?? ""]?.hiddenLoadingMore ?? false,
+  );
+  const prLoadMoreError = useAppStore(
+    (state) =>
+      state.prAttention.byWorkspaceId[state.workspaces.activeId ?? ""]?.hiddenLoadMoreError ??
+      false,
+  );
+  const requestMore = useAppStore((state) => state.requestPRAttentionHiddenLoadMore);
   const count = items.length + prTasks.length;
   if (status === "error" || prStatus === "error") {
     return (
@@ -301,6 +311,23 @@ function SnoozedTabContent({
         <InboxMessage testId="inbox-snoozed-empty">{t("needsYouInbox:snoozedEmpty")}</InboxMessage>
       ) : (
         <InboxItemRows items={items} prTasks={prTasks} hidden onChanged={onChanged} />
+      )}
+      {prLoadMoreError && (
+        <p role="alert" className="px-2.5 text-xs text-destructive">
+          {t("needsYouInbox:pr.loadMoreError")}
+        </p>
+      )}
+      {prHasMore && (
+        <Button
+          type="button"
+          variant="outline"
+          className={controlSizingClassName("standard", "cursor-pointer")}
+          disabled={prLoadingMore}
+          onClick={requestMore}
+          data-testid="pr-attention-hidden-load-more"
+        >
+          {t("needsYouInbox:pr.loadMore")}
+        </Button>
       )}
     </div>
   );

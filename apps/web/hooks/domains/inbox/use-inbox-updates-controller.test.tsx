@@ -4,6 +4,7 @@ import type { InboxUpdatesPage } from "@/lib/types/inbox";
 
 const mocks = vi.hoisted(() => ({
   state: {
+    auth: { mode: "none", authenticated: false, user: null },
     workspaces: { activeId: "workspace" },
     connection: { status: "connected" },
     features: { needsYouInbox: true },
@@ -87,7 +88,11 @@ describe("useInboxUpdatesController", () => {
       await result.current.markRead([item]);
     });
 
-    expect(mocks.mark).toHaveBeenCalledWith("workspace", [item]);
+    expect(mocks.mark).toHaveBeenCalledWith(
+      "workspace",
+      [item],
+      expect.objectContaining({ init: expect.any(Object) }),
+    );
     expect(mocks.list).toHaveBeenCalledTimes(2);
   });
 

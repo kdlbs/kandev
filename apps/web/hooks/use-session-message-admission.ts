@@ -30,6 +30,8 @@ type SessionMessageAdmissionRecord = {
   inFlight: Promise<SessionMessageAdmissionResult> | null;
   targetSessionId: string | null;
   accepted: SessionMessageAdmissionResult | null;
+  acceptedActionId: string | null;
+  acceptedAction: ((result: SessionMessageAdmissionResult) => Promise<void> | void) | null;
   acceptedActionCompleted: boolean;
 };
 
@@ -38,6 +40,7 @@ type SendSessionMessageOptions<TContext> = {
   attachments?: SessionMessagePayload["attachments"];
   context?: TContext | null;
   restartAfterAccepted?: boolean;
+  afterAcceptedId?: string;
   afterAccepted?: (result: SessionMessageAdmissionResult) => Promise<void> | void;
 };
 
@@ -72,6 +75,8 @@ function recordForKey(key: string, prefix: string): SessionMessageAdmissionRecor
     inFlight: null,
     targetSessionId: null,
     accepted: null,
+    acceptedActionId: null,
+    acceptedAction: null,
     acceptedActionCompleted: false,
   };
   admissionRecords.set(key, record);
@@ -119,12 +124,13 @@ async function retryAcceptedAction(
   record: SessionMessageAdmissionRecord,
   key: string,
   context: unknown,
-  afterAccepted?: (result: SessionMessageAdmissionResult) => Promise<void> | void,
 ): Promise<SessionMessageAdmissionResult> {
   const accepted = record.accepted!;
   try {
-    await afterAccepted?.(accepted);
-    record.acceptedActionCompleted = true;
+    if (record.acceptedAction) {
+      await record.acceptedAction(accepted);
+      record.acceptedActionCompleted = true;
+    }
     updateState(key, { status: accepted.outcome, context });
     return accepted;
   } catch (error) {
@@ -141,6 +147,8 @@ function resetRecord(key: string | null, prefix: string) {
   record.state = IDLE_SESSION_MESSAGE_STATE;
   record.targetSessionId = null;
   record.accepted = null;
+  record.acceptedActionId = null;
+  record.acceptedAction = null;
   record.acceptedActionCompleted = false;
   for (const listener of admissionListeners.get(key) ?? []) listener();
 }
@@ -163,9 +171,7 @@ async function hydrateSourceSession({
   if (cachedSession && cachedSession.task_id !== taskId) {
     throw new MessageSendError("session-unavailable", unavailableMessage);
   }
-  const needsMessages =
-    !state.messages.timelineBySession?.[sessionId] &&
-    !Object.prototype.hasOwnProperty.call(state.messages.bySession, sessionId);
+  const needsMessages = state.messages.metaBySession?.[sessionId]?.historyInitialized !== true;
   const hydrationEpochAtRequestStart = captureTaskSessionHydrationEpoch(state, sessionId);
   const [sessionResponse, messagesResponse] = await Promise.all([
     fetchTaskSession(sessionId, { cache: "no-store" }),
@@ -192,6 +198,135 @@ async function hydrateSourceSession({
   }
 }
 
+type SessionMessageAdmissionDeps = {
+  key: string | null;
+  taskId: string | null;
+  sessionId: string | null;
+  handler: SessionMessageHandler;
+  storeApi: StoreApi;
+  unavailableMessage: string;
+  failureMessage: string;
+  failureCode: MessageSendErrorCode;
+  messageIdPrefix: string;
+};
+
+function registerAcceptedAction<TContext>(
+  record: SessionMessageAdmissionRecord,
+  options: SendSessionMessageOptions<TContext>,
+) {
+  if (!options.afterAccepted) return;
+  const actionId = options.afterAcceptedId ?? "default";
+  if (record.acceptedActionId !== actionId) {
+    record.acceptedActionId = actionId;
+    record.acceptedAction = options.afterAccepted;
+    record.acceptedActionCompleted = false;
+    return;
+  }
+  record.acceptedAction = options.afterAccepted;
+}
+
+function restartCompletedAdmission<TContext>(
+  record: SessionMessageAdmissionRecord,
+  options: SendSessionMessageOptions<TContext>,
+  prefix: string,
+) {
+  if (!record.accepted || !options.restartAfterAccepted || !record.acceptedActionCompleted) return;
+  record.clientMessageId = clientMessageId(prefix);
+  record.accepted = null;
+  record.acceptedActionId = null;
+  record.acceptedAction = null;
+  record.acceptedActionCompleted = false;
+}
+
+function joinAdmissionDelivery<TContext>(
+  record: SessionMessageAdmissionRecord,
+  key: string,
+  options: SendSessionMessageOptions<TContext>,
+  context: TContext | null,
+): Promise<SessionMessageAdmissionResult> {
+  if (!options.afterAccepted) return record.inFlight!;
+  registerAcceptedAction(record, options);
+  const delivery = record.inFlight!.then((accepted) =>
+    record.acceptedActionCompleted ? accepted : retryAcceptedAction(record, key, context),
+  );
+  return trackDelivery(record, delivery);
+}
+
+async function deliverSessionMessage<TContext>({
+  record,
+  key,
+  taskId,
+  sessionId,
+  options,
+  context,
+  deps,
+}: {
+  record: SessionMessageAdmissionRecord;
+  key: string;
+  taskId: string;
+  sessionId: string;
+  options: SendSessionMessageOptions<TContext>;
+  context: TContext | null;
+  deps: SessionMessageAdmissionDeps;
+}): Promise<SessionMessageAdmissionResult> {
+  try {
+    await hydrateSourceSession({
+      storeApi: deps.storeApi,
+      taskId,
+      sessionId,
+      unavailableMessage: deps.unavailableMessage,
+    });
+    const outcome = await deps.handler({
+      message: options.message,
+      clientMessageId: record.clientMessageId,
+      attachments: options.attachments,
+    });
+    if (outcome === false || outcome === undefined) {
+      throw new MessageSendError(deps.failureCode, deps.failureMessage);
+    }
+    const accepted = { outcome, clientMessageId: record.clientMessageId };
+    record.accepted = accepted;
+    if (record.acceptedAction) await record.acceptedAction(accepted);
+    record.acceptedActionCompleted = true;
+    updateState(key, { status: outcome, context });
+    return accepted;
+  } catch (error) {
+    updateState(key, { status: "error", error, context });
+    throw error;
+  }
+}
+
+async function sendSessionMessage<TContext>(
+  options: SendSessionMessageOptions<TContext>,
+  deps: SessionMessageAdmissionDeps,
+): Promise<SessionMessageAdmissionResult> {
+  const { key, taskId, sessionId, messageIdPrefix } = deps;
+  if (!key || !taskId || !sessionId) {
+    throw new MessageSendError("session-unavailable", deps.unavailableMessage);
+  }
+  const record = recordForKey(key, messageIdPrefix);
+  if (record.targetSessionId && record.targetSessionId !== sessionId) {
+    throw new MessageSendError("primary-session-changed", deps.unavailableMessage);
+  }
+  const context = options.context ?? null;
+  if (record.inFlight) return joinAdmissionDelivery(record, key, options, context);
+
+  restartCompletedAdmission(record, options, messageIdPrefix);
+  registerAcceptedAction(record, options);
+  record.targetSessionId = sessionId;
+  if (record.accepted) {
+    if (record.acceptedActionCompleted) return record.accepted;
+    updateState(key, { status: "sending", context });
+    return trackDelivery(record, retryAcceptedAction(record, key, context));
+  }
+
+  updateState(key, { status: "sending", context });
+  return trackDelivery(
+    record,
+    deliverSessionMessage({ record, key, taskId, sessionId, options, context, deps }),
+  );
+}
+
 export function useSessionMessageAdmission<TContext = unknown>({
   key,
   taskId,
@@ -212,60 +347,18 @@ export function useSessionMessageAdmission<TContext = unknown>({
   ) as SessionMessageAdmissionState<TContext>;
 
   const send = useCallback(
-    async (
-      options: SendSessionMessageOptions<TContext>,
-    ): Promise<SessionMessageAdmissionResult> => {
-      if (!key || !taskId || !sessionId) {
-        throw new MessageSendError("session-unavailable", unavailableMessage);
-      }
-      const record = recordForKey(key, messageIdPrefix);
-      if (record.inFlight) return record.inFlight;
-      if (record.targetSessionId && record.targetSessionId !== sessionId) {
-        throw new MessageSendError("primary-session-changed", unavailableMessage);
-      }
-      const context = options.context ?? null;
-      if (record.accepted && options.restartAfterAccepted) {
-        record.clientMessageId = clientMessageId(messageIdPrefix);
-        record.accepted = null;
-        record.acceptedActionCompleted = false;
-      }
-      record.targetSessionId = sessionId;
-      if (record.accepted) {
-        if (record.acceptedActionCompleted) return record.accepted;
-        updateState(key, { status: "sending", context });
-        return trackDelivery(
-          record,
-          retryAcceptedAction(record, key, context, options.afterAccepted),
-        );
-      }
-
-      updateState(key, { status: "sending", context });
-      const delivery = (async () => {
-        try {
-          await hydrateSourceSession({ storeApi, taskId, sessionId, unavailableMessage });
-          const outcome = await handler({
-            message: options.message,
-            clientMessageId: record.clientMessageId,
-            attachments: options.attachments,
-          });
-          if (outcome === false || outcome === undefined) {
-            throw new MessageSendError(failureCode, failureMessage);
-          }
-          const accepted = { outcome, clientMessageId: record.clientMessageId };
-          record.accepted = accepted;
-          if (options.afterAccepted) {
-            await options.afterAccepted(accepted);
-          }
-          record.acceptedActionCompleted = true;
-          updateState(key, { status: outcome, context });
-          return accepted;
-        } catch (error) {
-          updateState(key, { status: "error", error, context });
-          throw error;
-        }
-      })();
-      return trackDelivery(record, delivery);
-    },
+    (options: SendSessionMessageOptions<TContext>) =>
+      sendSessionMessage(options, {
+        key,
+        taskId,
+        sessionId,
+        handler,
+        storeApi,
+        unavailableMessage,
+        failureMessage,
+        failureCode,
+        messageIdPrefix,
+      }),
     [
       failureCode,
       failureMessage,

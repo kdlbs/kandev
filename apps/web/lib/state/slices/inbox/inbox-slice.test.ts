@@ -94,7 +94,9 @@ describe("Inbox slice", () => {
       "current",
     ]);
   });
+});
 
+describe("Inbox slice hidden view", () => {
   it("updates the hidden view without replacing the visible rows", () => {
     const store = newStore();
     store.getState().setActiveWorkspace("w1");
@@ -119,5 +121,38 @@ describe("Inbox slice", () => {
     expect(store.getState().inbox.byWorkspaceId.w1.hiddenItems.map(({ key }) => key)).toEqual([
       "hidden",
     ]);
+  });
+
+  it("preserves independently loaded Snoozed rows when the visible read fails", () => {
+    const store = newStore();
+    store.getState().setActiveWorkspace("w1");
+    const visibleGeneration = store.getState().beginInboxRead("w1");
+    store.getState().setInboxPage("w1", visibleGeneration, {
+      items: [item("visible")],
+      sources: {},
+      hiddenTotal: 1,
+      nextWakeAt: "2027-01-01T01:00:00Z",
+    });
+    const hiddenItem = {
+      ...item("hidden"),
+      hidden: { state: "dismissed" as const, snooze_until: null },
+    };
+    const hiddenGeneration = store.getState().beginHiddenInboxRead("w1");
+    store.getState().setHiddenInboxPage("w1", hiddenGeneration, {
+      items: [hiddenItem],
+      sources: { failed: { status: "ok", has_more: false } },
+      hiddenTotal: 1,
+      nextWakeAt: null,
+    });
+
+    const failedGeneration = store.getState().beginInboxRead("w1");
+    store.getState().setInboxError("w1", failedGeneration);
+
+    const entry = store.getState().inbox.byWorkspaceId.w1;
+    expect(entry.status).toBe("error");
+    expect(entry.hiddenItems).toEqual([hiddenItem]);
+    expect(entry.hiddenSources).toEqual({ failed: { status: "ok", has_more: false } });
+    expect(entry.hiddenTotal).toBe(1);
+    expect(entry.hiddenStatus).toBe("ready");
   });
 });

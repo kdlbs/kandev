@@ -173,6 +173,53 @@ func TestHideItemSnoozesAndRestoresRecovery(t *testing.T) {
 	}
 }
 
+func TestRestoreGenericHiddenItemDeletesStaleSidecar(t *testing.T) {
+	store := &sidecarStub{entries: []models.InboxItemSidecar{{
+		UserID: "user", WorkspaceID: "workspace", Kind: models.InboxItemKindRecovery,
+		Key: "removed-block", State: models.InboxItemSidecarDismissed,
+	}}}
+	service := NewService(&readerStub{}, store)
+	if err := service.RestoreItem(context.Background(), "user", "workspace", recoveryItemKind, "removed-block"); err != nil {
+		t.Fatalf("restore stale recovery sidecar: %v", err)
+	}
+	if len(store.entries) != 0 {
+		t.Fatalf("sidecars after stale restore = %+v, want none", store.entries)
+	}
+}
+
+func TestCurrentQuestionAndUnansweredItemsUseTargetedQueries(t *testing.T) {
+	reader := &readerStub{
+		questions: &models.ClarificationBundlePage{Bundles: []models.ClarificationBundleSummary{{
+			PendingID: "question-target", SessionID: "session-question", TaskID: "task-question",
+		}}},
+		unanswered: &models.ClarificationBundlePage{Bundles: []models.ClarificationBundleSummary{{
+			PendingID: "unanswered-target", SessionID: "session-unanswered", TaskID: "task-unanswered",
+		}}},
+		messages: map[string][]*models.Message{
+			"question-target":   {{ID: "question-message"}},
+			"unanswered-target": {{ID: "unanswered-message"}},
+		},
+	}
+	service := NewService(reader)
+	question, err := service.currentItem(context.Background(), "workspace", questionItemKind, "question-target")
+	if err != nil || question.Key != "question-target" || reader.questionOptions.PendingID != "question-target" {
+		t.Fatalf("targeted question = %+v, options=%+v, err=%v", question, reader.questionOptions, err)
+	}
+	unanswered, err := service.currentItem(context.Background(), "workspace", unansweredItemKind, "unanswered-target")
+	if err != nil || unanswered.Key != "unanswered-target" || reader.unansweredOptions.PendingID != "unanswered-target" {
+		t.Fatalf("targeted unanswered item = %+v, options=%+v, err=%v", unanswered, reader.unansweredOptions, err)
+	}
+}
+
+func TestCurrentQuestionPropagatesSourceReadFailure(t *testing.T) {
+	readErr := errors.New("question query failed")
+	service := NewService(&readerStub{unresolvedErr: readErr})
+	_, err := service.currentItem(context.Background(), "workspace", questionItemKind, "question")
+	if !errors.Is(err, readErr) {
+		t.Fatalf("currentItem error = %v, want source error", err)
+	}
+}
+
 func TestListHiddenIncludesExistingQuestionSidecar(t *testing.T) {
 	now := time.Now().UTC()
 	wake := now.Add(time.Hour)

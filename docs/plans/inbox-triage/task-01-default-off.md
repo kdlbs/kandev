@@ -106,8 +106,8 @@ The most likely failure is an upgrade that loses a saved `true`. Prove it with `
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
-env -u KANDEV_FEATURES_NEEDS_YOU_INBOX sh -c 'cd apps/backend && go test ./internal/runtimeflags ./internal/common/config ./internal/profiles'
-(cd apps/backend && go test ./internal/backendapp ./internal/mcp/handlers -run 'Inbox|HandleListPendingQuestions')
+env -u KANDEV_FEATURES_NEEDS_YOU_INBOX sh -c 'cd apps/backend && go test -trimpath -tags fts5 ./internal/runtimeflags ./internal/common/config ./internal/profiles'
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/backendapp ./internal/mcp/handlers -run 'Inbox|HandleListPendingQuestions')
 (cd apps && pnpm --filter @kandev/web test -- lib/state/slices/features/features-contract.test.ts)
 bash scripts/lint-go-changed apps/backend/internal/runtimeflags/registry.go
 ```

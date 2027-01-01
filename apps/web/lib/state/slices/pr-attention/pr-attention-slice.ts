@@ -8,6 +8,7 @@ export const defaultPRAttentionState: PRAttentionSliceState = {
     retryTick: 0,
     loadMoreTick: 0,
     hiddenRefreshTick: 0,
+    hiddenLoadMoreTick: 0,
   },
 };
 export const emptyPRAttentionWorkspace = (): PRAttentionWorkspaceState => ({
@@ -24,6 +25,8 @@ export const emptyPRAttentionWorkspace = (): PRAttentionWorkspaceState => ({
   hiddenTasks: [],
   hiddenTotal: 0,
   hiddenHasMore: false,
+  hiddenLoadingMore: false,
+  hiddenLoadMoreError: false,
   nextWakeAt: null,
   hiddenStatus: "idle",
 });
@@ -78,6 +81,94 @@ function createPRAttentionReadActions(
   | "beginPRAttentionHiddenRead"
   | "setPRAttentionHiddenPage"
   | "setPRAttentionHiddenError"
+  | "appendPRAttentionHiddenPage"
+  | "setPRAttentionHiddenLoadMoreError"
+  | "setPRAttentionPage"
+  | "appendPRAttentionPage"
+  | "setPRAttentionLoadMoreError"
+  | "setPRAttentionError"
+> {
+  return { ...createHiddenReadActions(set), ...createVisibleReadActions(set) };
+}
+
+function createHiddenReadActions(
+  set: PRAttentionSet,
+): Pick<
+  PRAttentionSlice,
+  | "beginPRAttentionHiddenRead"
+  | "setPRAttentionHiddenPage"
+  | "setPRAttentionHiddenError"
+  | "appendPRAttentionHiddenPage"
+  | "setPRAttentionHiddenLoadMoreError"
+> {
+  return {
+    beginPRAttentionHiddenRead: (workspaceId) => {
+      let generation = 0;
+      set((state) => {
+        const entry = state.prAttention.byWorkspaceId[workspaceId] ?? emptyPRAttentionWorkspace();
+        entry.hiddenGeneration += 1;
+        generation = entry.hiddenGeneration;
+        entry.hiddenStatus = "loading";
+        entry.hiddenNextCursor = undefined;
+        entry.hiddenLoadingMore = false;
+        entry.hiddenLoadMoreError = false;
+        state.prAttention.byWorkspaceId[workspaceId] = entry;
+      });
+      return generation;
+    },
+    setPRAttentionHiddenPage: (workspaceId, generation, page) =>
+      set((state) => {
+        const entry = state.prAttention.byWorkspaceId[workspaceId];
+        if (!entry || entry.hiddenGeneration !== generation) return;
+        entry.hiddenTasks = page.tasks;
+        entry.hiddenTotal = page.hidden_total ?? page.tasks.length;
+        entry.hiddenHasMore = page.has_more;
+        entry.hiddenNextCursor = page.next_cursor;
+        entry.hiddenLoadingMore = false;
+        entry.hiddenLoadMoreError = false;
+        entry.nextWakeAt = page.next_wake_at ?? null;
+        entry.hiddenStatus = "ready";
+      }),
+    setPRAttentionHiddenError: (workspaceId, generation) =>
+      set((state) => {
+        const entry = state.prAttention.byWorkspaceId[workspaceId];
+        if (!entry || entry.hiddenGeneration !== generation) return;
+        entry.hiddenTasks = [];
+        entry.hiddenTotal = 0;
+        entry.hiddenHasMore = false;
+        entry.hiddenNextCursor = undefined;
+        entry.hiddenLoadingMore = false;
+        entry.hiddenLoadMoreError = false;
+        entry.hiddenStatus = "error";
+      }),
+    appendPRAttentionHiddenPage: (workspaceId, generation, page) =>
+      set((state) => {
+        const entry = state.prAttention.byWorkspaceId[workspaceId];
+        if (!entry || entry.hiddenGeneration !== generation) return;
+        entry.hiddenTasks = mergeTasks(entry.hiddenTasks, page.tasks, page.has_more);
+        entry.hiddenTotal = page.hidden_total ?? entry.hiddenTotal;
+        entry.hiddenHasMore = page.has_more;
+        entry.hiddenNextCursor = page.next_cursor;
+        entry.nextWakeAt = page.next_wake_at ?? entry.nextWakeAt;
+        entry.hiddenLoadingMore = false;
+        entry.hiddenLoadMoreError = false;
+        entry.hiddenStatus = "ready";
+      }),
+    setPRAttentionHiddenLoadMoreError: (workspaceId, generation) =>
+      set((state) => {
+        const entry = state.prAttention.byWorkspaceId[workspaceId];
+        if (!entry || entry.hiddenGeneration !== generation) return;
+        entry.hiddenLoadingMore = false;
+        entry.hiddenLoadMoreError = true;
+      }),
+  };
+}
+
+function createVisibleReadActions(
+  set: PRAttentionSet,
+): Pick<
+  PRAttentionSlice,
+  | "beginPRAttentionRead"
   | "setPRAttentionPage"
   | "appendPRAttentionPage"
   | "setPRAttentionLoadMoreError"
@@ -97,34 +188,6 @@ function createPRAttentionReadActions(
       });
       return generation;
     },
-    beginPRAttentionHiddenRead: (workspaceId) => {
-      let generation = 0;
-      set((state) => {
-        const entry = state.prAttention.byWorkspaceId[workspaceId] ?? emptyPRAttentionWorkspace();
-        entry.hiddenGeneration += 1;
-        generation = entry.hiddenGeneration;
-        entry.hiddenStatus = "loading";
-        state.prAttention.byWorkspaceId[workspaceId] = entry;
-      });
-      return generation;
-    },
-    setPRAttentionHiddenPage: (workspaceId, generation, page) =>
-      set((state) => {
-        const entry = state.prAttention.byWorkspaceId[workspaceId];
-        if (!entry || entry.hiddenGeneration !== generation) return;
-        entry.hiddenTasks = page.tasks;
-        entry.hiddenTotal = page.hidden_total ?? page.tasks.length;
-        entry.hiddenHasMore = page.has_more;
-        entry.nextWakeAt = page.next_wake_at ?? null;
-        entry.hiddenStatus = "ready";
-      }),
-    setPRAttentionHiddenError: (workspaceId, generation) =>
-      set((state) => {
-        const entry = state.prAttention.byWorkspaceId[workspaceId];
-        if (!entry || entry.hiddenGeneration !== generation) return;
-        entry.hiddenTasks = [];
-        entry.hiddenStatus = "error";
-      }),
     setPRAttentionPage: (workspaceId, generation, page) =>
       set((state) => {
         const entry = state.prAttention.byWorkspaceId[workspaceId];
@@ -207,7 +270,9 @@ function createPRAttentionRequestActions(
   | "requestPRAttentionRetry"
   | "requestPRAttentionLoadMore"
   | "requestPRAttentionHiddenRefresh"
+  | "requestPRAttentionHiddenLoadMore"
   | "beginPRAttentionLoadMore"
+  | "beginPRAttentionHiddenLoadMore"
 > {
   return {
     bumpPRAttentionRefreshTick: () =>
@@ -226,6 +291,10 @@ function createPRAttentionRequestActions(
       set((state) => {
         state.prAttention.hiddenRefreshTick += 1;
       }),
+    requestPRAttentionHiddenLoadMore: () =>
+      set((state) => {
+        state.prAttention.hiddenLoadMoreTick += 1;
+      }),
     beginPRAttentionLoadMore: (workspaceId) => {
       let accepted = false;
       set((state) => {
@@ -233,6 +302,23 @@ function createPRAttentionRequestActions(
         if (!entry || entry.status !== "ready" || !entry.nextCursor || entry.loadingMore) return;
         entry.loadingMore = true;
         entry.loadMoreError = false;
+        accepted = true;
+      });
+      return accepted;
+    },
+    beginPRAttentionHiddenLoadMore: (workspaceId) => {
+      let accepted = false;
+      set((state) => {
+        const entry = state.prAttention.byWorkspaceId[workspaceId];
+        if (
+          !entry ||
+          entry.hiddenStatus !== "ready" ||
+          !entry.hiddenNextCursor ||
+          entry.hiddenLoadingMore
+        )
+          return;
+        entry.hiddenLoadingMore = true;
+        entry.hiddenLoadMoreError = false;
         accepted = true;
       });
       return accepted;

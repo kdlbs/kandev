@@ -15,6 +15,7 @@ export type InboxWorkspaceState = {
   hiddenStatus: InboxReadStatus;
   appliedGeneration: number;
   readAtWorkspaceRevision: number;
+  readAtIdentity: string;
   lastAppliedOk: boolean;
 };
 
@@ -30,6 +31,7 @@ export type InboxSliceState = {
 };
 
 export type InboxSliceActions = {
+  clearInbox: () => void;
   beginInboxRead: (workspaceId: string) => number;
   setInboxPage: (
     workspaceId: string,

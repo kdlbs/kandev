@@ -274,7 +274,7 @@ The most likely failure is a sidebar count that differs from the list because an
 (cd apps/web && pnpm exec vitest run components/needs-you-inbox hooks/domains/inbox hooks/domains/needs-you-inbox lib/state/slices/inbox lib/needs-you-inbox lib/failed-inbox)
 (cd apps/web && pnpm run typecheck)
 (cd apps/web && pnpm run i18n:check && pnpm run i18n:parity && pnpm run i18n:ratchet)
-(cd apps/backend && go test ./internal/backendapp -run 'Inbox')
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/backendapp -run 'Inbox')
 (cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --project chromium tests/chat/inbox-triage.spec.ts tests/chat/needs-you-inbox-answer.spec.ts tests/chat/inbox-pr-attention.spec.ts tests/chat/inbox-failed-tab.spec.ts)
 (cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --project mobile-chrome tests/chat/mobile-inbox-triage.spec.ts tests/chat/mobile-needs-you-inbox-answer.spec.ts tests/chat/mobile-inbox-pr-attention.spec.ts tests/chat/mobile-inbox-failed-tab.spec.ts)
 (cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --project chromium tests/chat/needs-you-inbox-background-refresh.spec.ts)

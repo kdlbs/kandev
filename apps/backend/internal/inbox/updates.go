@@ -155,8 +155,11 @@ func collectUpdateReadSessions(
 		}
 		seenSessions[update.SessionID] = struct{}{}
 		session, err := marker.GetTaskSession(ctx, update.SessionID)
-		if err != nil || session == nil {
-			return nil, nil, fmt.Errorf("validate inbox update session: %w", ErrInvalidUpdatesRead)
+		if errors.Is(err, models.ErrTaskSessionNotFound) || (err == nil && session == nil) {
+			return nil, nil, ErrInvalidUpdatesRead
+		}
+		if err != nil {
+			return nil, nil, fmt.Errorf("validate inbox update session: %w", err)
 		}
 		sessions = append(sessions, session)
 		taskIDs = append(taskIDs, session.TaskID)

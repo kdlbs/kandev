@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/kandev/kandev/internal/db/dialect"
@@ -19,6 +20,30 @@ import (
 // same session AC .30/.30a pick per task, and every ordering key is explicit
 // rather than left to either engine's default (AC .10, .10a).
 func (r *Repository) ListFailedInboxTasks(ctx context.Context, opts models.ListFailedInboxOptions) (*models.FailedInboxPage, error) {
+	if len(opts.TaskIDs) <= inboxFilterChunkSize {
+		return r.listFailedInboxTasksPage(ctx, opts)
+	}
+	var rows []models.FailedInboxTaskRow
+	hasMore := false
+	for _, ids := range chunkIDs(uniqueIDs(opts.TaskIDs), inboxFilterChunkSize) {
+		chunkOptions := opts
+		chunkOptions.TaskIDs = ids
+		page, err := r.listFailedInboxTasksPage(ctx, chunkOptions)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, page.Rows...)
+		hasMore = hasMore || page.HasMore
+	}
+	sort.Slice(rows, func(i, j int) bool { return failedInboxRowLess(rows[i], rows[j]) })
+	if len(rows) > opts.Limit {
+		rows = rows[:opts.Limit]
+		hasMore = true
+	}
+	return &models.FailedInboxPage{Rows: rows, HasMore: hasMore}, nil
+}
+
+func (r *Repository) listFailedInboxTasksPage(ctx context.Context, opts models.ListFailedInboxOptions) (*models.FailedInboxPage, error) {
 	if opts.Limit < 1 {
 		return nil, fmt.Errorf("ListFailedInboxTasks: limit must be >= 1, got %d", opts.Limit)
 	}
@@ -49,6 +74,17 @@ func (r *Repository) ListFailedInboxTasks(ctx context.Context, opts models.ListF
 		page.HasMore = true
 	}
 	return page, nil
+}
+
+func failedInboxRowLess(left, right models.FailedInboxTaskRow) bool {
+	if (left.FailureInstant == nil) != (right.FailureInstant == nil) {
+		return left.FailureInstant == nil
+	}
+	if left.FailureInstant != nil && right.FailureInstant != nil &&
+		!left.FailureInstant.Equal(*right.FailureInstant) {
+		return left.FailureInstant.After(*right.FailureInstant)
+	}
+	return left.TaskID < right.TaskID
 }
 
 // failedInboxSessionOrder is the session-selection order AC .30/.30a specify:

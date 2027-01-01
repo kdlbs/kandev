@@ -78,6 +78,7 @@ UI-01 (pull request rows) and UI-03 (Ask agent to fix, row menu) as described in
     "apps/web/hooks/domains/inbox/use-inbox-list-keys.test.tsx",
     "apps/web/hooks/domains/inbox/use-inbox-list-keys.ts",
     "apps/web/hooks/use-late-clarification-message.ts",
+    "apps/web/hooks/use-late-clarification-message.test.tsx",
     "apps/web/hooks/use-session-message-admission.test.tsx",
     "apps/web/hooks/use-session-message-admission.ts",
     "apps/web/lib/chat/message-send-error.ts",

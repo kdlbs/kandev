@@ -6,6 +6,7 @@ import {
   codexDecisionLabel,
   denyDecision,
   isStalePermissionResponse,
+  permissionOptionDecision,
   offeredChoiceDecision,
   offeredChoices,
   type PermissionOption,
@@ -119,6 +120,16 @@ describe("codex offered choices", () => {
 
   it("ignores options without the codex flag", () => {
     expect(offeredChoiceDecision(options, "allow")).toBeNull();
+  });
+});
+
+describe("permission option decisions", () => {
+  it("preserves a Codex cancel as cancellation when the Inbox lists every option", () => {
+    expect(permissionOptionDecision([codex("cancel", "cancel", "reject_once")], "cancel")).toEqual({
+      optionId: "",
+      cancelled: true,
+      rejected: false,
+    });
   });
 });
 

@@ -148,6 +148,7 @@ export function useLateClarificationMessage(
         restartAfterAccepted: admission.state.status !== "error",
         ...(closePendingId
           ? {
+              afterAcceptedId: closePendingId,
               afterAccepted: async (accepted: { clientMessageId: string }) => {
                 await closeAnsweredUnansweredClarification(
                   closePendingId,

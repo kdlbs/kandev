@@ -13,7 +13,10 @@ export const defaultInboxState: InboxSliceState = {
   },
 };
 
-export function emptyInboxWorkspace(readAtWorkspaceRevision = 0): InboxWorkspaceState {
+export function emptyInboxWorkspace(
+  readAtWorkspaceRevision = 0,
+  readAtIdentity = "",
+): InboxWorkspaceState {
   return {
     items: [],
     sources: {},
@@ -27,6 +30,7 @@ export function emptyInboxWorkspace(readAtWorkspaceRevision = 0): InboxWorkspace
     hiddenStatus: "idle",
     appliedGeneration: 0,
     readAtWorkspaceRevision,
+    readAtIdentity,
     lastAppliedOk: false,
   };
 }
@@ -38,11 +42,22 @@ function currentReadRevision(get: ImmerGet): number {
   return get().workspaces.activeIdRevision ?? 0;
 }
 
-function ownsWorkspaceRead(get: ImmerGet, workspaceId: string, revision: number): boolean {
+function currentReadIdentity(get: ImmerGet): string {
+  const auth = get().auth;
+  return `${auth?.mode ?? ""}|${auth?.authenticated ?? false}|${auth?.user?.id ?? ""}`;
+}
+
+function ownsWorkspaceRead(
+  get: ImmerGet,
+  workspaceId: string,
+  revision: number,
+  identity: string,
+): boolean {
   const state = get();
   return (
     (state.workspaces.activeId === null || state.workspaces.activeId === workspaceId) &&
-    currentReadRevision(get) === revision
+    currentReadRevision(get) === revision &&
+    currentReadIdentity(get) === identity
   );
 }
 
@@ -67,6 +82,24 @@ function applyPage(
   entry.lastAppliedOk = true;
 }
 
+function erroredWorkspace(
+  previous: InboxWorkspaceState | undefined,
+  readRevision: number,
+  readIdentity: string,
+  generation: number,
+): InboxWorkspaceState {
+  return {
+    ...emptyInboxWorkspace(readRevision, readIdentity),
+    hiddenItems: previous?.hiddenItems ?? [],
+    hiddenSources: previous?.hiddenSources ?? {},
+    hiddenTotal: previous?.hiddenTotal ?? 0,
+    nextWakeAt: previous?.nextWakeAt ?? null,
+    hiddenStatus: previous?.hiddenStatus ?? "idle",
+    status: "error",
+    appliedGeneration: generation,
+  };
+}
+
 export function createInboxSlice(set: ImmerSet, get: ImmerGet): InboxSlice {
   return {
     ...defaultInboxState,
@@ -79,23 +112,27 @@ export function createInboxSlice(set: ImmerSet, get: ImmerGet): InboxSlice {
 function createInboxReadActions(
   set: ImmerSet,
   get: ImmerGet,
-): Pick<InboxSlice, "beginInboxRead" | "setInboxPage" | "setInboxError"> {
+): Pick<InboxSlice, "clearInbox" | "beginInboxRead" | "setInboxPage" | "setInboxError"> {
   return {
+    clearInbox: () =>
+      set((draft) => {
+        draft.inbox.byWorkspaceId = {};
+      }),
     beginInboxRead: (workspaceId) => {
       const readRevision = currentReadRevision(get);
+      const readIdentity = currentReadIdentity(get);
       let generation = 0;
       set((draft) => {
         generation = (draft.inbox.generationByWorkspaceId[workspaceId] ?? 0) + 1;
         draft.inbox.generationByWorkspaceId[workspaceId] = generation;
         const existing = draft.inbox.byWorkspaceId[workspaceId] ?? emptyInboxWorkspace();
-        if (existing.readAtWorkspaceRevision !== readRevision) {
+        if (
+          existing.readAtWorkspaceRevision !== readRevision ||
+          existing.readAtIdentity !== readIdentity
+        ) {
           draft.inbox.byWorkspaceId[workspaceId] = {
-            ...emptyInboxWorkspace(readRevision),
+            ...emptyInboxWorkspace(readRevision, readIdentity),
             status: "loading",
-            hiddenItems: existing.hiddenItems,
-            hiddenSources: existing.hiddenSources,
-            hiddenTotal: existing.hiddenTotal,
-            hiddenStatus: existing.hiddenStatus,
           };
         } else {
           existing.status = "loading";
@@ -107,22 +144,27 @@ function createInboxReadActions(
     setInboxPage: (workspaceId, generation, page) =>
       set((draft) => {
         if (draft.inbox.generationByWorkspaceId[workspaceId] !== generation) return;
-        const readRevision = draft.inbox.byWorkspaceId[workspaceId]?.readAtWorkspaceRevision ?? 0;
-        if (!ownsWorkspaceRead(get, workspaceId, readRevision)) return;
-        const entry = draft.inbox.byWorkspaceId[workspaceId] ?? emptyInboxWorkspace(readRevision);
-        applyPage(entry, page, generation);
-        draft.inbox.byWorkspaceId[workspaceId] = entry;
+        const entry = draft.inbox.byWorkspaceId[workspaceId];
+        const readRevision = entry?.readAtWorkspaceRevision ?? 0;
+        const readIdentity = entry?.readAtIdentity ?? "";
+        if (!ownsWorkspaceRead(get, workspaceId, readRevision, readIdentity)) return;
+        const currentEntry = entry ?? emptyInboxWorkspace(readRevision, readIdentity);
+        applyPage(currentEntry, page, generation);
+        draft.inbox.byWorkspaceId[workspaceId] = currentEntry;
       }),
     setInboxError: (workspaceId, generation) =>
       set((draft) => {
         if (draft.inbox.generationByWorkspaceId[workspaceId] !== generation) return;
-        const readRevision = draft.inbox.byWorkspaceId[workspaceId]?.readAtWorkspaceRevision ?? 0;
-        if (!ownsWorkspaceRead(get, workspaceId, readRevision)) return;
-        draft.inbox.byWorkspaceId[workspaceId] = {
-          ...emptyInboxWorkspace(readRevision),
-          status: "error",
-          appliedGeneration: generation,
-        };
+        const previous = draft.inbox.byWorkspaceId[workspaceId];
+        const readRevision = previous?.readAtWorkspaceRevision ?? 0;
+        const readIdentity = previous?.readAtIdentity ?? "";
+        if (!ownsWorkspaceRead(get, workspaceId, readRevision, readIdentity)) return;
+        draft.inbox.byWorkspaceId[workspaceId] = erroredWorkspace(
+          previous,
+          readRevision,
+          readIdentity,
+          generation,
+        );
       }),
   };
 }
@@ -134,24 +176,20 @@ function createHiddenInboxActions(
   return {
     beginHiddenInboxRead: (workspaceId) => {
       const readRevision = currentReadRevision(get);
+      const readIdentity = currentReadIdentity(get);
       let generation = 0;
       set((draft) => {
         generation = (draft.inbox.hiddenGenerationByWorkspaceId[workspaceId] ?? 0) + 1;
         draft.inbox.hiddenGenerationByWorkspaceId[workspaceId] = generation;
-        const entry = draft.inbox.byWorkspaceId[workspaceId] ?? emptyInboxWorkspace(readRevision);
+        const entry =
+          draft.inbox.byWorkspaceId[workspaceId] ?? emptyInboxWorkspace(readRevision, readIdentity);
         entry.hiddenStatus = "loading";
-        if (entry.readAtWorkspaceRevision !== readRevision) {
-          entry.hiddenItems = [];
-          entry.hiddenSources = {};
-          entry.hiddenTotal = 0;
-          entry.nextWakeAt = null;
-          entry.readAtWorkspaceRevision = readRevision;
-          entry.status = "idle";
-          entry.items = [];
-          entry.sources = {};
-          entry.count = 0;
-          entry.hasMore = false;
-          entry.lastAppliedOk = false;
+        if (
+          entry.readAtWorkspaceRevision !== readRevision ||
+          entry.readAtIdentity !== readIdentity
+        ) {
+          Object.assign(entry, emptyInboxWorkspace(readRevision, readIdentity));
+          entry.hiddenStatus = "loading";
         }
         draft.inbox.byWorkspaceId[workspaceId] = entry;
       });
@@ -162,7 +200,8 @@ function createHiddenInboxActions(
         if (draft.inbox.hiddenGenerationByWorkspaceId[workspaceId] !== generation) return;
         const entry = draft.inbox.byWorkspaceId[workspaceId];
         const readRevision = entry?.readAtWorkspaceRevision ?? 0;
-        if (!entry || !ownsWorkspaceRead(get, workspaceId, readRevision)) return;
+        const readIdentity = entry?.readAtIdentity ?? "";
+        if (!entry || !ownsWorkspaceRead(get, workspaceId, readRevision, readIdentity)) return;
         entry.hiddenItems = page.items;
         entry.hiddenSources = page.sources;
         entry.hiddenTotal = page.hiddenTotal;
@@ -173,7 +212,11 @@ function createHiddenInboxActions(
       set((draft) => {
         if (draft.inbox.hiddenGenerationByWorkspaceId[workspaceId] !== generation) return;
         const entry = draft.inbox.byWorkspaceId[workspaceId];
-        if (!entry || !ownsWorkspaceRead(get, workspaceId, entry.readAtWorkspaceRevision)) return;
+        if (
+          !entry ||
+          !ownsWorkspaceRead(get, workspaceId, entry.readAtWorkspaceRevision, entry.readAtIdentity)
+        )
+          return;
         entry.hiddenStatus = "error";
         entry.hiddenItems = [];
       }),
@@ -194,7 +237,7 @@ function createInboxBootAndRefreshActions(
         if (draft.inbox.byWorkspaceId[workspaceId]) return;
         const readRevision = currentReadRevision(get);
         draft.inbox.byWorkspaceId[workspaceId] = {
-          ...emptyInboxWorkspace(readRevision),
+          ...emptyInboxWorkspace(readRevision, currentReadIdentity(get)),
           count: seed.count,
           hasMore: seed.hasMore,
         };

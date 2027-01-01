@@ -6,7 +6,11 @@ import { listHiddenPRAttention, listPRAttention } from "@/lib/api/domains/pr-att
 import type { BackendMessageType } from "@/lib/types/backend";
 import { readBootPayload } from "@/src/boot-payload";
 import { NeedsYouInboxRefreshCoordinator } from "./needs-you-inbox-refresh-coordinator";
-import { loadMorePRAttention, requestPRAttentionRefresh } from "./pr-attention-requests";
+import {
+  loadMorePRAttention,
+  loadMorePRAttentionHidden,
+  requestPRAttentionRefresh,
+} from "./pr-attention-requests";
 import { INBOX_PERIODIC_REFRESH_MS, useInboxWsRefresh } from "./use-inbox-ws-refresh";
 
 const PR_ATTENTION_WS_EVENTS: readonly BackendMessageType[] = [
@@ -56,7 +60,7 @@ function usePRAttentionHiddenRefresh(
     controller.current = request;
     const generation = store.getState().beginPRAttentionHiddenRead(workspaceId);
     try {
-      const page = await listHiddenPRAttention(workspaceId, {
+      const page = await listHiddenPRAttention(workspaceId, undefined, {
         init: { signal: request.signal },
       });
       if (request.signal.aborted || controller.current !== request) return;
@@ -82,6 +86,15 @@ function usePRAttentionHiddenRefresh(
     },
     [scope],
   );
+
+  const previousScope = useRef(scope);
+  useEffect(() => {
+    if (previousScope.current === scope) return;
+    previousScope.current = scope;
+    void refreshHidden();
+  }, [refreshHidden, scope]);
+
+  return refreshHidden;
 }
 
 function usePRAttentionPeriodicRefresh(
@@ -98,6 +111,98 @@ function usePRAttentionPeriodicRefresh(
   }, [enabled, workspaceId, refresh]);
 }
 
+function usePRAttentionControllerTriggers({
+  enabled,
+  workspaceId,
+  connectionStatus,
+  scope,
+  refreshTick,
+  retryTick,
+  loadMoreTick,
+  hiddenLoadMoreTick,
+  nextHiddenWakeAt,
+  store,
+  coordinator,
+  manualRequested,
+  refreshFromTrigger,
+  refreshHidden,
+}: {
+  enabled: boolean;
+  workspaceId: string | null;
+  connectionStatus: string;
+  scope: string;
+  refreshTick: number;
+  retryTick: number;
+  loadMoreTick: number;
+  hiddenLoadMoreTick: number;
+  nextHiddenWakeAt: string | null;
+  store: ReturnType<typeof useAppStoreApi>;
+  coordinator: { current: NeedsYouInboxRefreshCoordinator | null };
+  manualRequested: { current: boolean };
+  refreshFromTrigger: () => Promise<void>;
+  refreshHidden: () => Promise<void>;
+}) {
+  useEffect(() => {
+    if (!enabled || !workspaceId || !nextHiddenWakeAt) return;
+    const remaining = Date.parse(nextHiddenWakeAt) - Date.now() + 1_000;
+    const delay = Math.max(Number.isFinite(remaining) ? remaining : 5_000, 5_000);
+    const timeout = window.setTimeout(() => {
+      void refreshFromTrigger();
+      void refreshHidden();
+    }, delay);
+    return () => window.clearTimeout(timeout);
+  }, [enabled, nextHiddenWakeAt, refreshFromTrigger, refreshHidden, scope, workspaceId]);
+
+  const onWsEvent = useCallback(() => {
+    store.getState().bumpPRAttentionRefreshTick();
+  }, [store]);
+  useInboxWsRefresh({
+    enabled,
+    workspaceId,
+    connectionStatus,
+    scopeKey: scope,
+    events: PR_ATTENTION_WS_EVENTS,
+    onEvent: onWsEvent,
+    onReconnect: () => void refreshFromTrigger(),
+  });
+  useForegroundRefresh(refreshFromTrigger, enabled && !!workspaceId, scope);
+  usePRAttentionPeriodicRefresh(enabled, workspaceId, refreshFromTrigger);
+
+  const lastTicks = useRef({ refreshTick, retryTick });
+  useEffect(() => {
+    const manual = lastTicks.current.retryTick !== retryTick;
+    const changed = manual || lastTicks.current.refreshTick !== refreshTick;
+    lastTicks.current = { refreshTick, retryTick };
+    if (!changed || coordinator.current?.scopeKey !== scope) return;
+    if (
+      manual &&
+      workspaceId &&
+      store.getState().prAttention.byWorkspaceId[workspaceId]?.status === "loading"
+    )
+      return;
+    if (manual) manualRequested.current = true;
+    void coordinator.current.refresh(manual);
+  }, [refreshTick, retryTick, scope, workspaceId, store, coordinator, manualRequested]);
+
+  const lastMore = useRef(loadMoreTick);
+  useEffect(() => {
+    if (lastMore.current === loadMoreTick || !enabled || !workspaceId) return;
+    lastMore.current = loadMoreTick;
+    const abort = new AbortController();
+    void loadMorePRAttention(store, workspaceId, abort.signal);
+    return () => abort.abort();
+  }, [loadMoreTick, enabled, workspaceId, scope, store]);
+
+  const lastHiddenMore = useRef(hiddenLoadMoreTick);
+  useEffect(() => {
+    if (lastHiddenMore.current === hiddenLoadMoreTick || !enabled || !workspaceId) return;
+    lastHiddenMore.current = hiddenLoadMoreTick;
+    const abort = new AbortController();
+    void loadMorePRAttentionHidden(store, workspaceId, abort.signal);
+    return () => abort.abort();
+  }, [hiddenLoadMoreTick, enabled, workspaceId, scope, store]);
+}
+
 /** Independent request owner with its own WS, foreground, and periodic triggers. */
 export function usePRAttentionController() {
   const enabled = useFeature("needsYouInbox");
@@ -110,13 +215,24 @@ export function usePRAttentionController() {
   const retryTick = useAppStore((s) => s.prAttention.retryTick);
   const loadMoreTick = useAppStore((s) => s.prAttention.loadMoreTick);
   const hiddenRefreshTick = useAppStore((s) => s.prAttention.hiddenRefreshTick);
+  const hiddenLoadMoreTick = useAppStore((s) => s.prAttention.hiddenLoadMoreTick);
+  const nextHiddenWakeAt = useAppStore((s) => {
+    const activeId = s.workspaces.activeId;
+    return activeId ? (s.prAttention.byWorkspaceId[activeId]?.nextWakeAt ?? null) : null;
+  });
   const store = useAppStoreApi();
   const coordinator = useRef<NeedsYouInboxRefreshCoordinator | null>(null);
   const manualRequested = useRef(false);
   const scope = `${enabled}|${workspaceId}|${identity}`;
 
   usePRAttentionBootSeed(identity, enabled, workspaceId, store);
-  usePRAttentionHiddenRefresh(enabled, workspaceId, hiddenRefreshTick, scope, store);
+  const refreshHidden = usePRAttentionHiddenRefresh(
+    enabled,
+    workspaceId,
+    hiddenRefreshTick,
+    scope,
+    store,
+  );
 
   useEffect(() => {
     if (!enabled || !workspaceId) return;
@@ -155,50 +271,20 @@ export function usePRAttentionController() {
     return owner.refresh();
   }, [enabled, workspaceId, scope]);
 
-  const onWsEvent = useCallback(() => {
-    store.getState().bumpPRAttentionRefreshTick();
-  }, [store]);
-
-  const onWsReconnect = useCallback(() => {
-    void refreshFromTrigger();
-  }, [refreshFromTrigger]);
-
-  useInboxWsRefresh({
+  usePRAttentionControllerTriggers({
     enabled,
     workspaceId,
     connectionStatus,
-    scopeKey: scope,
-    events: PR_ATTENTION_WS_EVENTS,
-    onEvent: onWsEvent,
-    onReconnect: onWsReconnect,
+    scope,
+    refreshTick,
+    retryTick,
+    loadMoreTick,
+    hiddenLoadMoreTick,
+    nextHiddenWakeAt,
+    store,
+    coordinator,
+    manualRequested,
+    refreshFromTrigger,
+    refreshHidden,
   });
-
-  useForegroundRefresh(refreshFromTrigger, enabled && !!workspaceId, scope);
-
-  usePRAttentionPeriodicRefresh(enabled, workspaceId, refreshFromTrigger);
-
-  const lastTicks = useRef({ refreshTick, retryTick });
-  useEffect(() => {
-    const manual = lastTicks.current.retryTick !== retryTick;
-    const changed = manual || lastTicks.current.refreshTick !== refreshTick;
-    lastTicks.current = { refreshTick, retryTick };
-    if (!changed || coordinator.current?.scopeKey !== scope) return;
-    if (
-      manual &&
-      workspaceId &&
-      store.getState().prAttention.byWorkspaceId[workspaceId]?.status === "loading"
-    )
-      return;
-    if (manual) manualRequested.current = true;
-    void coordinator.current.refresh(manual);
-  }, [refreshTick, retryTick, scope, workspaceId, store]);
-
-  const lastMore = useRef(loadMoreTick);
-  useEffect(() => {
-    if (lastMore.current === loadMoreTick || !enabled || !workspaceId) return;
-    lastMore.current = loadMoreTick;
-    const abort = new AbortController();
-    void loadMorePRAttention(store, workspaceId, abort.signal);
-    return () => abort.abort();
-  }, [loadMoreTick, enabled, workspaceId, scope, store]);
 }

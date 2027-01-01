@@ -28,21 +28,45 @@ func (r *updateReaderStub) ListInboxUpdateCandidates(_ context.Context, options 
 
 func (r *updateReaderStub) ListSessionUnreadState(_ context.Context, ids []string) (map[string]statussummary.SessionUnreadState, error) {
 	r.unreadSessionIDs = append([]string(nil), ids...)
-	return r.unread, r.unreadErr
+	filtered := make(map[string]statussummary.SessionUnreadState, len(ids))
+	for _, id := range ids {
+		if state, ok := r.unread[id]; ok {
+			filtered[id] = state
+		}
+	}
+	return filtered, r.unreadErr
 }
 
 type sessionReadMarkerStub struct {
 	sessions map[string]*models.TaskSession
 	marked   []UpdateRead
+	getErr   error
 	err      error
 }
 
 func (m *sessionReadMarkerStub) GetTaskSession(_ context.Context, id string) (*models.TaskSession, error) {
+	if m.getErr != nil {
+		return nil, m.getErr
+	}
 	session := m.sessions[id]
 	if session == nil {
-		return nil, errors.New("missing session")
+		return nil, models.ErrTaskSessionNotFound
 	}
 	return session, nil
+}
+
+func TestMarkUpdatesReadPropagatesSessionReadErrors(t *testing.T) {
+	reader := &updateReaderStub{readerStub: &readerStub{}}
+	marker := &sessionReadMarkerStub{getErr: errors.New("database unavailable")}
+	service := NewService(reader)
+	service.SetSessionReadMarker(marker)
+
+	err := service.MarkUpdatesRead(context.Background(), "workspace", []UpdateRead{{
+		SessionID: "session", MessageID: "message",
+	}})
+	if err == nil || errors.Is(err, ErrInvalidUpdatesRead) {
+		t.Fatalf("MarkUpdatesRead error = %v, want the database error preserved", err)
+	}
 }
 
 func (m *sessionReadMarkerStub) MarkSessionRead(_ context.Context, sessionID, messageID string) (*models.TaskSession, error) {
@@ -112,6 +136,23 @@ func TestListUpdatesFailsClosedWhenNeedsYouSourceIsIncomplete(t *testing.T) {
 	got, err := NewService(reader).ListUpdates(context.Background(), "workspace", "user")
 	if err == nil || got.Count != 0 || len(got.Items) != 0 {
 		t.Fatalf("result=%+v err=%v, want an empty error result", got, err)
+	}
+}
+
+func TestListUpdatesFailsClosedWhenNeedsYouSourceIsTruncated(t *testing.T) {
+	reader := &updateReaderStub{
+		readerStub: &readerStub{failed: &models.FailedInboxPage{
+			Rows:    []models.FailedInboxTaskRow{{TaskID: "failed-task", SessionID: "failed-session"}},
+			HasMore: true,
+		}},
+		candidates: []models.InboxUpdateCandidate{{TaskID: "update-task", SessionID: "update-session"}},
+	}
+	got, err := NewService(reader).ListUpdates(context.Background(), "workspace", "user")
+	if err == nil || got.Count != 0 || len(got.Items) != 0 {
+		t.Fatalf("result=%+v err=%v, want an empty error result", got, err)
+	}
+	if reader.candidateOptions.Limit != 0 {
+		t.Fatalf("update candidates were queried despite an incomplete Needs you source: %+v", reader.candidateOptions)
 	}
 }
 

@@ -17,6 +17,8 @@ import (
 
 var errInboxTaskReaderUnavailable = errors.New("PR inbox task reader unavailable")
 
+const inboxAttentionTaskIDChunkSize = 400
+
 func InboxAttentionUserID(ctx context.Context) string {
 	identity, ok := authn.IdentityFromContext(ctx)
 	if !ok || identity.Synthetic || identity.UserID == "" {
@@ -86,19 +88,11 @@ func (s *Service) currentHiddenInboxTasks(
 	if err != nil {
 		return nil, nil, err
 	}
-	byTask := make(map[string]taskmodels.InboxItemSidecar)
-	ids := make([]string, 0)
-	for _, sidecar := range sidecars {
-		if sidecar.Kind != taskmodels.InboxItemKindPullRequest {
-			continue
-		}
-		byTask[sidecar.Key] = sidecar
-		ids = append(ids, sidecar.Key)
-	}
+	byTask, ids := hiddenInboxPRSidecars(sidecars)
 	if len(ids) == 0 {
 		return hidden, nil, nil
 	}
-	rows, err := s.store.listInboxCandidatesFiltered(ctx, workspace, inboxAttentionCursor{}, 0, ids, nil)
+	rows, err := s.listInboxCandidatesForTaskIDs(ctx, workspace, inboxAttentionCursor{}, 0, ids)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -108,11 +102,7 @@ func (s *Service) currentHiddenInboxTasks(
 	if s.inboxTaskReader == nil {
 		return nil, nil, errInboxTaskReaderUnavailable
 	}
-	tasks, err := s.inboxTaskReader.LoadPRInboxTaskState(ctx, inboxTaskIDs(rows))
-	if err != nil {
-		return nil, nil, err
-	}
-	options, err := s.store.ListTaskPRAutomationOptionsByTaskIDs(ctx, inboxTaskIDs(rows))
+	tasks, options, err := s.loadHiddenInboxPRState(ctx, rows)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -125,6 +115,154 @@ func (s *Service) currentHiddenInboxTasks(
 		hidden[taskID] = InboxAttentionHidden{State: sidecar.State, SnoozeUntil: sidecar.SnoozeUntil}
 	}
 	return hidden, sortedInboxHiddenTaskIDs(hidden), nil
+}
+
+func hiddenInboxPRSidecars(sidecars []taskmodels.InboxItemSidecar) (map[string]taskmodels.InboxItemSidecar, []string) {
+	byTask := make(map[string]taskmodels.InboxItemSidecar)
+	ids := make([]string, 0)
+	for _, sidecar := range sidecars {
+		if sidecar.Kind != taskmodels.InboxItemKindPullRequest {
+			continue
+		}
+		byTask[sidecar.Key] = sidecar
+		ids = append(ids, sidecar.Key)
+	}
+	return byTask, ids
+}
+
+func (s *Service) loadHiddenInboxPRState(
+	ctx context.Context,
+	rows []*TaskPR,
+) (map[string]taskmodels.PRInboxTaskState, map[string][]*TaskPRAutomationOptions, error) {
+	tasks := make(map[string]taskmodels.PRInboxTaskState)
+	options := make(map[string][]*TaskPRAutomationOptions)
+	for _, taskIDs := range chunkGitHubIDs(inboxTaskIDs(rows), inboxAttentionTaskIDChunkSize) {
+		chunkTasks, err := s.inboxTaskReader.LoadPRInboxTaskState(ctx, taskIDs)
+		if err != nil {
+			return nil, nil, err
+		}
+		for taskID, task := range chunkTasks {
+			tasks[taskID] = task
+		}
+		chunkOptions, err := s.store.ListTaskPRAutomationOptionsByTaskIDs(ctx, taskIDs)
+		if err != nil {
+			return nil, nil, err
+		}
+		for taskID, taskOptions := range chunkOptions {
+			options[taskID] = taskOptions
+		}
+	}
+	return tasks, options, nil
+}
+
+func (s *Service) listInboxCandidatesForTaskIDs(
+	ctx context.Context,
+	workspace string,
+	cursor inboxAttentionCursor,
+	limit int,
+	taskIDs []string,
+) ([]*TaskPR, error) {
+	if len(taskIDs) == 0 {
+		return []*TaskPR{}, nil
+	}
+	taskIDs = uniqueGitHubStrings(taskIDs)
+	rows := make([]*TaskPR, 0)
+	for _, chunk := range chunkGitHubIDs(taskIDs, inboxAttentionTaskIDChunkSize) {
+		chunkRows, err := s.store.listInboxCandidatesFiltered(ctx, workspace, cursor, limit, chunk, nil)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, chunkRows...)
+	}
+	sort.Slice(rows, func(i, j int) bool { return inboxCandidateLess(rows[i], rows[j]) })
+	if limit > 0 && len(rows) > limit {
+		rows = rows[:limit]
+	}
+	return rows, nil
+}
+
+func (s *Service) listInboxCandidatesExcludingTaskIDs(
+	ctx context.Context,
+	workspace string,
+	cursor inboxAttentionCursor,
+	limit int,
+	taskIDs []string,
+) ([]*TaskPR, error) {
+	if len(taskIDs) <= inboxAttentionTaskIDChunkSize {
+		return s.store.listInboxCandidatesFiltered(ctx, workspace, cursor, limit, nil, taskIDs)
+	}
+	excluded := make(map[string]struct{}, len(taskIDs))
+	for _, taskID := range taskIDs {
+		excluded[taskID] = struct{}{}
+	}
+	rows := make([]*TaskPR, 0, limit)
+	const scanPageSize = inboxAttentionTaskIDChunkSize
+	for {
+		page, err := s.store.listInboxCandidates(ctx, workspace, cursor, scanPageSize)
+		if err != nil {
+			return nil, err
+		}
+		if len(page) == 0 {
+			break
+		}
+		for _, row := range page {
+			if _, skip := excluded[row.TaskID]; skip {
+				continue
+			}
+			rows = append(rows, row)
+			if limit > 0 && len(rows) == limit {
+				return rows, nil
+			}
+		}
+		last := page[len(page)-1]
+		cursor = inboxAttentionCursor{TaskID: last.TaskID, Host: last.GitHubHost, Owner: last.Owner,
+			Repo: last.Repo, Number: last.PRNumber, ID: last.ID}
+		if len(page) < scanPageSize {
+			break
+		}
+	}
+	return rows, nil
+}
+
+func inboxCandidateLess(left, right *TaskPR) bool {
+	if left.TaskID != right.TaskID {
+		return left.TaskID < right.TaskID
+	}
+	if left.GitHubHost != right.GitHubHost {
+		return left.GitHubHost < right.GitHubHost
+	}
+	if left.Owner != right.Owner {
+		return left.Owner < right.Owner
+	}
+	if left.Repo != right.Repo {
+		return left.Repo < right.Repo
+	}
+	if left.PRNumber != right.PRNumber {
+		return left.PRNumber < right.PRNumber
+	}
+	return left.ID < right.ID
+}
+
+func chunkGitHubIDs(ids []string, size int) [][]string {
+	chunks := make([][]string, 0, (len(ids)+size-1)/size)
+	for start := 0; start < len(ids); start += size {
+		end := min(start+size, len(ids))
+		chunks = append(chunks, ids[start:end])
+	}
+	return chunks
+}
+
+func uniqueGitHubStrings(values []string) []string {
+	seen := make(map[string]struct{}, len(values))
+	unique := make([]string, 0, len(values))
+	for _, value := range values {
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		unique = append(unique, value)
+	}
+	return unique
 }
 
 func makeInboxTaskRevisions(

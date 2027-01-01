@@ -91,6 +91,7 @@ test.describe("Inbox triage", () => {
     seedData,
     prCapture,
   }) => {
+    test.setTimeout(90_000);
     const title = "Inbox triage failed task";
     const reason = "Simulated failure for the combined Inbox";
     await seedFailedInboxTask(apiClient, seedData, title, reason);

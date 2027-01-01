@@ -16,10 +16,12 @@ type readerStub struct {
 	interactionErr        error
 	questions             *models.ClarificationBundlePage
 	questionOptions       models.ListClarificationBundlesOptions
+	questionListLimit     int
 	messages              map[string][]*models.Message
 	blocks                []models.WorkspaceRecoveryBlockSummary
 	blockErr              error
 	recoveryOptions       models.ListWorkspaceRecoveryBlocksOptions
+	recoveryBatchSizes    []int
 	unresolvedErr         error
 	failed                *models.FailedInboxPage
 	failedErr             error
@@ -29,6 +31,7 @@ type readerStub struct {
 	hiddenQuestionCount   int
 	hiddenUnansweredCount int
 	clarificationStates   map[string]models.ClarificationInboxHiddenBundle
+	clarificationStateErr error
 	clarificationWrites   []clarificationSidecarWrite
 	clarificationDeletes  []string
 }
@@ -64,6 +67,7 @@ func (r readerStub) ListPendingInteractions(_ context.Context, filter models.Pen
 }
 func (r *readerStub) ListOpenWorkspaceRecoveryBlocks(_ context.Context, options models.ListWorkspaceRecoveryBlocksOptions) ([]models.WorkspaceRecoveryBlockSummary, bool, error) {
 	r.recoveryOptions = options
+	r.recoveryBatchSizes = append(r.recoveryBatchSizes, len(options.BlockIDs))
 	blocks := r.blocks
 	if len(options.BlockIDs) > 0 {
 		filtered := make([]models.WorkspaceRecoveryBlockSummary, 0)
@@ -103,17 +107,39 @@ func (r readerStub) ListFailedInboxTasks(_ context.Context, options models.ListF
 }
 func (r *readerStub) ListUnresolvedClarificationBundles(_ context.Context, options models.ListClarificationBundlesOptions) (*models.ClarificationBundlePage, error) {
 	r.questionOptions = options
+	r.questionListLimit = options.Limit
 	if r.unresolvedErr != nil {
 		return nil, r.unresolvedErr
 	}
 	if r.questions == nil {
 		return &models.ClarificationBundlePage{}, nil
 	}
+	if options.PendingID != "" {
+		page := &models.ClarificationBundlePage{}
+		for _, bundle := range r.questions.Bundles {
+			if bundle.PendingID == options.PendingID {
+				page.Bundles = append(page.Bundles, bundle)
+			}
+		}
+		return page, nil
+	}
 	return r.questions, nil
 }
 func (r *readerStub) ListUnansweredClarificationBundles(_ context.Context, options models.ListUnansweredClarificationsOptions) (*models.ClarificationBundlePage, error) {
 	r.unansweredOptions = options
-	return r.unanswered, r.unansweredErr
+	if r.unansweredErr != nil {
+		return nil, r.unansweredErr
+	}
+	if r.unanswered == nil || options.PendingID == "" {
+		return r.unanswered, nil
+	}
+	page := &models.ClarificationBundlePage{}
+	for _, bundle := range r.unanswered.Bundles {
+		if bundle.PendingID == options.PendingID {
+			page.Bundles = append(page.Bundles, bundle)
+		}
+	}
+	return page, nil
 }
 func (r readerStub) CountHiddenClarificationBundles(context.Context, models.ListClarificationBundlesOptions) (models.ClarificationInboxHiddenSummary, error) {
 	return models.ClarificationInboxHiddenSummary{HiddenCount: r.hiddenQuestionCount}, nil
@@ -126,12 +152,39 @@ func (r readerStub) FindMessagesByPendingIDs(context.Context, []string) (map[str
 }
 func (r readerStub) GetClarificationInboxSidecarStates(_ context.Context, _ string, ids []string) (map[string]models.ClarificationInboxHiddenBundle, error) {
 	states := make(map[string]models.ClarificationInboxHiddenBundle)
+	if r.clarificationStateErr != nil {
+		return states, r.clarificationStateErr
+	}
 	for _, id := range ids {
 		if state, ok := r.clarificationStates[id]; ok {
 			states[id] = state
 		}
 	}
 	return states, nil
+}
+
+func TestListHiddenKeepsGenericItemsWhenClarificationSidecarReadFails(t *testing.T) {
+	reader := &readerStub{
+		questions:             &models.ClarificationBundlePage{Bundles: []models.ClarificationBundleSummary{{PendingID: "question", TaskID: "task-question"}}},
+		messages:              map[string][]*models.Message{"question": {{ID: "question-message"}}},
+		clarificationStateErr: errors.New("question sidecar read failed"),
+		failed: &models.FailedInboxPage{Rows: []models.FailedInboxTaskRow{{
+			TaskID: "failed", SessionID: "failed-session", FailureInstant: timePtr(time.Now().UTC()),
+		}}},
+	}
+	sidecars := &sidecarStub{entries: []models.InboxItemSidecar{{
+		UserID: "user", WorkspaceID: "workspace", Kind: models.InboxItemKindFailed, Key: "failed",
+		Revision: failedRevision("failed-session", reader.failed.Rows[0].FailureInstant),
+		State:    models.InboxItemSidecarDismissed,
+	}}}
+
+	got := NewService(reader, sidecars).ListView(context.Background(), "workspace", "user", hiddenView)
+	if len(got.Items) != 1 || got.Items[0].Kind != failedItemKind {
+		t.Fatalf("hidden items = %+v, want the loaded failed item retained", got.Items)
+	}
+	if got.Sources["questions"].Status != sourceUnavailable || got.Sources["unanswered"].Status != sourceUnavailable {
+		t.Fatalf("question source statuses = %+v, want both unavailable", got.Sources)
+	}
 }
 func (r *readerStub) UpsertClarificationInboxSidecar(_ context.Context, userID, pendingID string, state models.ClarificationSidecarState, snoozeUntil *time.Time, _ time.Time) error {
 	r.clarificationWrites = append(r.clarificationWrites, clarificationSidecarWrite{
@@ -240,6 +293,9 @@ func TestListBoundsQuestionSourceAndSetsHasMore(t *testing.T) {
 	}
 	if !got.Sources["questions"].HasMore {
 		t.Fatal("questions has_more = false, want true")
+	}
+	if reader.questionListLimit != defaultLimit {
+		t.Fatalf("question source limit = %d, want %d", reader.questionListLimit, defaultLimit)
 	}
 }
 

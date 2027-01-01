@@ -42,6 +42,7 @@ Store per-user hidden state for permission, recovery, failed, and pull request i
 ## Acceptance
 
 - Every item type can be snoozed and restored for one user.
+- A pull request without a stable revision remains unsnoozable and discloses its incomplete source.
 - A changed revision brings an item back early; a poll without a change does not.
 - Existing snoozed questions keep their state.
 

@@ -20,6 +20,9 @@ export type PRAttentionWorkspaceState = {
   hiddenTasks: PRAttentionTask[];
   hiddenTotal: number;
   hiddenHasMore: boolean;
+  hiddenNextCursor?: string;
+  hiddenLoadingMore: boolean;
+  hiddenLoadMoreError: boolean;
   nextWakeAt: string | null;
   hiddenStatus: "idle" | "loading" | "ready" | "error";
 };
@@ -30,6 +33,7 @@ export type PRAttentionSliceState = {
     retryTick: number;
     loadMoreTick: number;
     hiddenRefreshTick: number;
+    hiddenLoadMoreTick: number;
   };
 };
 export type PRAttentionSliceActions = {
@@ -41,6 +45,12 @@ export type PRAttentionSliceActions = {
     page: PRAttentionPage,
   ) => void;
   setPRAttentionHiddenError: (workspaceId: string, generation: number) => void;
+  appendPRAttentionHiddenPage: (
+    workspaceId: string,
+    generation: number,
+    page: PRAttentionPage,
+  ) => void;
+  setPRAttentionHiddenLoadMoreError: (workspaceId: string, generation: number) => void;
   setPRAttentionPage: (workspaceId: string, generation: number, page: PRAttentionPage) => void;
   appendPRAttentionPage: (workspaceId: string, generation: number, page: PRAttentionPage) => void;
   setPRAttentionError: (workspaceId: string, generation: number) => void;
@@ -53,6 +63,8 @@ export type PRAttentionSliceActions = {
   requestPRAttentionRetry: () => void;
   requestPRAttentionLoadMore: () => void;
   requestPRAttentionHiddenRefresh: () => void;
+  requestPRAttentionHiddenLoadMore: () => void;
   beginPRAttentionLoadMore: (workspaceId: string) => boolean;
+  beginPRAttentionHiddenLoadMore: (workspaceId: string) => boolean;
 };
 export type PRAttentionSlice = PRAttentionSliceState & PRAttentionSliceActions;

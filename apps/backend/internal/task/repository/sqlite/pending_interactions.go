@@ -2,12 +2,15 @@ package sqlite
 
 import (
 	"context"
+	"sort"
 	"strings"
 
 	"github.com/kandev/kandev/internal/agentctl/tracing"
 	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
 )
+
+const inboxFilterChunkSize = 400
 
 // pendingInteractionColumns is the message projection both pending-interaction
 // CTEs select. Kept identical to scanMessageRows' expected column order so the
@@ -36,6 +39,19 @@ func (r *Repository) ListPendingInteractions(
 	ctx context.Context,
 	filter models.PendingInteractionFilter,
 ) ([]*models.Message, error) {
+	if !pendingInteractionHasPermissionKind(filter.Kinds) {
+		filter.ItemKeys = nil
+	}
+	if len(filter.ItemKeys) > inboxFilterChunkSize && pendingInteractionHasPermissionKind(filter.Kinds) {
+		return r.listPendingInteractionsByItemKeyChunks(ctx, filter)
+	}
+	return r.listPendingInteractionsQuery(ctx, filter)
+}
+
+func (r *Repository) listPendingInteractionsQuery(
+	ctx context.Context,
+	filter models.PendingInteractionFilter,
+) ([]*models.Message, error) {
 	ctx, span := tracing.Tracer("kandev-db").Start(ctx, "db.ListPendingInteractions")
 	defer span.End()
 
@@ -47,6 +63,78 @@ func (r *Repository) ListPendingInteractions(
 	defer func() { _ = rows.Close() }()
 	messages, _, err := scanMessageRows(rows, 0)
 	return messages, err
+}
+
+func (r *Repository) listPendingInteractionsByItemKeyChunks(
+	ctx context.Context,
+	filter models.PendingInteractionFilter,
+) ([]*models.Message, error) {
+	keys := uniqueIDs(filter.ItemKeys)
+	var messages []*models.Message
+	otherKinds := make([]string, 0, len(filter.Kinds))
+	if len(filter.Kinds) == 0 {
+		otherKinds = append(otherKinds, string(models.InteractionKindClarification))
+	} else {
+		for _, kind := range filter.Kinds {
+			if kind != string(models.InteractionKindPermission) {
+				otherKinds = append(otherKinds, kind)
+			}
+		}
+	}
+	if len(otherKinds) > 0 {
+		otherFilter := filter
+		otherFilter.Kinds = otherKinds
+		otherFilter.ItemKeys = nil
+		otherMessages, err := r.listPendingInteractionsQuery(ctx, otherFilter)
+		if err != nil {
+			return nil, err
+		}
+		messages = append(messages, otherMessages...)
+	}
+	for _, keysChunk := range chunkIDs(keys, inboxFilterChunkSize) {
+		permissionFilter := filter
+		permissionFilter.Kinds = []string{string(models.InteractionKindPermission)}
+		permissionFilter.ItemKeys = keysChunk
+		permissionMessages, err := r.listPendingInteractionsQuery(ctx, permissionFilter)
+		if err != nil {
+			return nil, err
+		}
+		messages = append(messages, permissionMessages...)
+	}
+	seen := make(map[string]struct{}, len(messages))
+	unique := messages[:0]
+	for _, message := range messages {
+		if message == nil {
+			continue
+		}
+		if _, ok := seen[message.ID]; ok {
+			continue
+		}
+		seen[message.ID] = struct{}{}
+		unique = append(unique, message)
+	}
+	sort.SliceStable(unique, func(i, j int) bool {
+		if !unique[i].CreatedAt.Equal(unique[j].CreatedAt) {
+			return unique[i].CreatedAt.Before(unique[j].CreatedAt)
+		}
+		return unique[i].ID < unique[j].ID
+	})
+	if filter.Limit > 0 && len(unique) > filter.Limit {
+		unique = unique[:filter.Limit]
+	}
+	return unique, nil
+}
+
+func pendingInteractionHasPermissionKind(kinds []string) bool {
+	if len(kinds) == 0 {
+		return true
+	}
+	for _, kind := range kinds {
+		if kind == string(models.InteractionKindPermission) {
+			return true
+		}
+	}
+	return false
 }
 
 // buildPendingInteractionQuery assembles the pending-interaction query. The
@@ -85,7 +173,7 @@ func buildPendingInteractionQuery(
 	if len(filter.ItemKeys) > 0 {
 		placeholders, keyArgs := buildInPlaceholders(filter.ItemKeys)
 		requestID := dialect.JSONExtract(driverName, "inbox_rows.metadata", "request_id")
-		query = "SELECT * FROM (" + query + ") inbox_rows WHERE (inbox_rows.task_session_id || ':' || COALESCE(" + requestID + ", '')) IN (" + placeholders + ")"
+		query = "SELECT * FROM (" + query + ") inbox_rows WHERE (inbox_rows.type <> '" + string(models.MessageTypePermissionRequest) + "' OR (inbox_rows.task_session_id || ':' || COALESCE(" + requestID + ", '')) IN (" + placeholders + "))"
 		args = append(args, keyArgs...)
 	}
 	query += " ORDER BY created_at ASC, id ASC"

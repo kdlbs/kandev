@@ -153,6 +153,9 @@ describe("UnansweredRow", () => {
     expect(screen.getByTestId("clarification-panel").getAttribute("data-mode")).toBe("late");
     expect(screen.getByRole("combobox").textContent).toContain("targetSessionPlaceholder");
 
+    fireEvent.click(screen.getByRole("button", { name: "Submit late answer" }));
+    expect(mocks.lateAnswer).not.toHaveBeenCalled();
+
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "session-current" } });
     fireEvent.click(screen.getByRole("button", { name: "Submit late answer" }));
 

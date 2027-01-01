@@ -107,9 +107,11 @@ belongs to [platform](../../platform/requirements/runtime-control-rollout.md).
 
 #### Acceptance criteria
 
-- **AC-UI-INBOX-TRIAGE-003.1:** Every item type shall offer snooze for 1 hour,
-  4 hours, or 24 hours. Snoozing shall remove the item from the operator's list
-  and count, and shall not change the item for anyone else.
+- **AC-UI-INBOX-TRIAGE-003.1:** Every Needs you item with a stable revision
+  shall offer snooze for 1 hour, 4 hours, or 24 hours. Snoozing shall remove the
+  item from the operator's list and count, and shall not change the item for
+  anyone else. A pull request item without a stable revision shall not offer
+  snooze and shall disclose that its source result is incomplete.
 - **AC-UI-INBOX-TRIAGE-003.2:** A snoozed item shall return when the time ends, or
   earlier when its revision changes, if it is still open. It shall return without
   a reload, also when the Inbox was never opened.

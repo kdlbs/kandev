@@ -227,8 +227,8 @@ func TestBootNeedsYouInbox_FlagOnWithBundles_SeedsRealCounts(t *testing.T) {
 	if !boot.HasMore {
 		t.Error("hasMore = false, want true: more answerable bundles exist beyond the bounded page")
 	}
-	if decoded.InboxBoot == nil || decoded.InboxBoot.Count != boot.Count || decoded.InboxBoot.HasMore != boot.HasMore {
-		t.Errorf("unified boot summary = %+v, want same count and hasMore as needsYouInboxBoot %+v", decoded.InboxBoot, boot)
+	if decoded.InboxBoot == nil || decoded.InboxBoot.WorkspaceID != boot.WorkspaceID || decoded.InboxBoot.Count != boot.Count || decoded.InboxBoot.HasMore != boot.HasMore {
+		t.Errorf("unified boot summary = %+v, want same workspace, count and hasMore as needsYouInboxBoot %+v", decoded.InboxBoot, boot)
 	}
 	if boot.NextSnoozeExpiry == nil {
 		t.Fatal("nextSnoozeExpiry = nil, want the snoozed bundle's expiry")

@@ -16,6 +16,7 @@ import {
   buildPermissionRespondRequest,
   denyDecision,
   isStalePermissionResponse,
+  permissionOptionDecision,
   offeredChoiceDecision,
   offeredChoices,
   type PermissionDecision,
@@ -42,13 +43,7 @@ function offeredPermissionDecision(
   showAllOptions: boolean,
 ): PermissionDecision | null {
   if (!showAllOptions) return offeredChoiceDecision(options, optionId);
-  const option = options.find((candidate) => candidate.option_id === optionId);
-  if (!option) return null;
-  return {
-    optionId: option.option_id,
-    cancelled: false,
-    rejected: option.kind === "reject_once" || option.kind === "reject_always",
-  };
+  return permissionOptionDecision(options, optionId);
 }
 
 /** Sends one decision; a failure keeps the item expanded and remembers the decision for Try again. */

@@ -389,6 +389,16 @@ describe("InboxRow main action", () => {
     expect(open.className).toContain("max-md:hidden");
   });
 
+  it("does not offer snooze for a pull request item without a stable revision", () => {
+    const item = pullRequestItem();
+    item.revision = "";
+    render(<InboxRow item={item} onChanged={vi.fn()} />);
+
+    fireEvent.click(screen.getByTestId("inbox-row-actions"));
+
+    expect(screen.queryByRole("menuitem", { name: /Snooze/ })).toBeNull();
+  });
+
   it("offers only Restore and Open task for a snoozed row", () => {
     const item = pullRequestItem();
     item.hidden = { state: "snoozed", snooze_until: "2099-01-01T00:00:00Z" };

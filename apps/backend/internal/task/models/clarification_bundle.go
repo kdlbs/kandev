@@ -32,6 +32,8 @@ type ListClarificationBundlesOptions struct {
 	// SessionID optionally narrows to bundles of exactly this task session.
 	// Empty means unfiltered; the query is unchanged when it is empty.
 	SessionID string
+	// PendingID optionally narrows to one clarification bundle.
+	PendingID string
 	// CreatedSince optionally excludes bundles created before this instant
 	// (spec L8). Nil means unfiltered.
 	CreatedSince *time.Time

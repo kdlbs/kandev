@@ -122,6 +122,9 @@ function permissionOptions(raw: unknown): PermissionOption[] {
         option_id: option.option_id,
         name: option.label,
         kind: option.kind as PermissionOption["kind"],
+        ...(Object.keys(detailRecord(option.metadata)).length > 0
+          ? { metadata: detailRecord(option.metadata) }
+          : {}),
       },
     ];
   });
@@ -136,6 +139,16 @@ export function permissionMessage(item: InboxItem): Message | null {
   }
   const options = permissionOptions(detail.options);
   if (options.length === 0) return null;
+  const actionDetails = detailRecord(detail.action_details);
+  const context = detailText(item.detail, "context", "Context");
+  const projectedActionDetails = { ...actionDetails };
+  if (
+    (typeof projectedActionDetails.description !== "string" ||
+      !projectedActionDetails.description) &&
+    context
+  ) {
+    projectedActionDetails.description = context;
+  }
   return {
     id: pendingId,
     task_id: item.task_id as Message["task_id"],
@@ -149,7 +162,7 @@ export function permissionMessage(item: InboxItem): Message | null {
       request_id: requestId,
       tool_call_id: detailText(item.detail, "tool_call_id", "ToolCallID"),
       action_type: detailText(item.detail, "action_type", "ActionType") as PermissionActionType,
-      action_details: { description: detailText(item.detail, "context", "Context") },
+      action_details: projectedActionDetails,
       options,
     },
   };

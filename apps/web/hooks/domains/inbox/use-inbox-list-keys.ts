@@ -76,6 +76,7 @@ function openSnoozeDurations(trigger: HTMLButtonElement) {
 }
 
 function activateRowAction(event: KeyboardEvent<HTMLDivElement>, row: HTMLElement) {
+  if (event.repeat) return;
   const action = rowActionForKey(row, event.key);
   if (!action) return;
   if (event.key.toLowerCase() === "s") {
@@ -148,13 +149,6 @@ export function useInboxListKeys(rowKeys: readonly string[]) {
   }, []);
 
   useLayoutEffect(() => {
-    if (!focusedKeyRef.current && rowKeys.length > 0) {
-      focusedKeyRef.current = rowKeys[0];
-      focusedIndexRef.current = 0;
-      setFocusedKey(rowKeys[0]);
-      return;
-    }
-    if (!listHasFocusRef.current) return;
     const currentIndex = focusedKeyRef.current ? rowKeys.indexOf(focusedKeyRef.current) : -1;
     if (currentIndex >= 0) {
       focusedIndexRef.current = currentIndex;
@@ -164,6 +158,10 @@ export function useInboxListKeys(rowKeys: readonly string[]) {
     const fallbackKey = fallbackIndex >= 0 ? rowKeys[fallbackIndex] : null;
     focusedKeyRef.current = fallbackKey;
     setFocusedKey(fallbackKey);
+    if (!listHasFocusRef.current) {
+      focusedIndexRef.current = Math.max(0, fallbackIndex);
+      return;
+    }
     const fallback = fallbackKey
       ? Array.from(listRef.current?.querySelectorAll<HTMLElement>(INBOX_ROW_SELECTOR) ?? []).find(
           (candidate) => candidate.dataset.inboxRowKey === fallbackKey,

@@ -195,13 +195,23 @@ func (s *Service) loadSources(
 	}
 	if view == hiddenView {
 		rows = filterGenericHidden(rows, sidecars, now, true)
-		var err error
-		rows, err = s.enrichLegacyHiddenState(ctx, rows, userID)
+		genericRows := make([]Item, 0, len(rows))
+		legacyRows := make([]Item, 0, len(rows))
+		for _, row := range rows {
+			if row.Kind == questionItemKind || row.Kind == unansweredItemKind {
+				legacyRows = append(legacyRows, row)
+			} else {
+				genericRows = append(genericRows, row)
+			}
+		}
+		enrichedRows, err := s.enrichLegacyHiddenState(ctx, legacyRows, userID)
 		if err != nil {
 			statuses["questions"] = SourceStatus{Status: sourceUnavailable}
-			statuses[unansweredItemKind] = SourceStatus{Status: sourceUnavailable}
-			return nil, statuses, errorsBySource
+			statuses["unanswered"] = SourceStatus{Status: sourceUnavailable}
+			return genericRows, statuses, errorsBySource
 		}
+		rows = genericRows
+		rows = append(rows, enrichedRows...)
 	}
 	return rows, statuses, errorsBySource
 }
@@ -271,7 +281,7 @@ func (s *Service) loadRecoverySource(ctx context.Context, workspaceID, view stri
 	} else if len(keys) == 0 {
 		return sourceRead{}
 	}
-	blocks, more, err := s.reader.ListOpenWorkspaceRecoveryBlocks(ctx, models.ListWorkspaceRecoveryBlocksOptions{
+	blocks, more, err := s.listRecoveryBlocks(ctx, models.ListWorkspaceRecoveryBlocksOptions{
 		WorkspaceID: workspaceID, Limit: limit, ExcludeArchivedTasks: true, BlockIDs: keys,
 	})
 	items := make([]Item, 0, len(blocks))
@@ -280,6 +290,64 @@ func (s *Service) loadRecoverySource(ctx context.Context, workspaceID, view stri
 			TaskTitle: block.TaskTitle, SessionID: block.SessionID, Since: block.CreatedAt, Detail: block})
 	}
 	return sourceRead{items: items, more: more, err: err}
+}
+
+func (s *Service) listRecoveryBlocks(
+	ctx context.Context,
+	options models.ListWorkspaceRecoveryBlocksOptions,
+) ([]models.WorkspaceRecoveryBlockSummary, bool, error) {
+	keys := uniqueInboxStrings(options.BlockIDs)
+	if len(keys) <= inboxIDChunkSize {
+		options.BlockIDs = keys
+		return s.reader.ListOpenWorkspaceRecoveryBlocks(ctx, options)
+	}
+	var blocks []models.WorkspaceRecoveryBlockSummary
+	hasMore := false
+	for _, chunk := range chunkInboxStrings(keys, inboxIDChunkSize) {
+		chunkOptions := options
+		chunkOptions.BlockIDs = chunk
+		page, more, err := s.reader.ListOpenWorkspaceRecoveryBlocks(ctx, chunkOptions)
+		if err != nil {
+			return nil, false, err
+		}
+		blocks = append(blocks, page...)
+		hasMore = hasMore || more
+	}
+	sort.Slice(blocks, func(i, j int) bool {
+		if !blocks[i].CreatedAt.Equal(blocks[j].CreatedAt) {
+			return blocks[i].CreatedAt.Before(blocks[j].CreatedAt)
+		}
+		return blocks[i].BlockID < blocks[j].BlockID
+	})
+	if len(blocks) > options.Limit {
+		blocks = blocks[:options.Limit]
+		hasMore = true
+	}
+	return blocks, hasMore, nil
+}
+
+const inboxIDChunkSize = 400
+
+func chunkInboxStrings(values []string, size int) [][]string {
+	chunks := make([][]string, 0, (len(values)+size-1)/size)
+	for start := 0; start < len(values); start += size {
+		end := min(start+size, len(values))
+		chunks = append(chunks, values[start:end])
+	}
+	return chunks
+}
+
+func uniqueInboxStrings(values []string) []string {
+	seen := make(map[string]struct{}, len(values))
+	unique := make([]string, 0, len(values))
+	for _, value := range values {
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		unique = append(unique, value)
+	}
+	return unique
 }
 
 func (s *Service) loadUnansweredSource(ctx context.Context, workspaceID, userID string, now time.Time, view string, limit int) sourceRead {

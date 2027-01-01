@@ -67,6 +67,21 @@ vi.mock("@/components/inbox-history/inbox-history-error-state", () => ({
 
 import { NeedsYouInboxPageClient } from "./needs-you-inbox-page-client";
 
+const INBOX_EMPTY = "inbox-empty";
+const DEFAULT_SOURCES = { questions: { status: "ok" as const, has_more: false } };
+
+type StateOverrides = {
+  items?: InboxItem[];
+  hiddenItems?: InboxItem[];
+  sources?: Record<string, { status: "ok" | "unavailable"; has_more: boolean }>;
+  inboxStatus?: string;
+  lastAppliedOk?: boolean;
+  hiddenStatus?: string;
+  hiddenTotal?: number;
+  history?: Record<string, unknown>;
+  activeWorkspaceId?: string | null;
+};
+
 function item(kind: InboxItem["kind"], key = `${kind}-1`): InboxItem {
   return {
     kind,
@@ -86,35 +101,34 @@ function setLocation(path: string) {
   window.history.replaceState({}, "", path);
 }
 
-function setState(
-  overrides: {
-    items?: InboxItem[];
-    hiddenItems?: InboxItem[];
-    sources?: Record<string, { status: "ok" | "unavailable"; has_more: boolean }>;
-    inboxStatus?: string;
-    lastAppliedOk?: boolean;
-    hiddenStatus?: string;
-    hiddenTotal?: number;
-    history?: Record<string, unknown>;
-  } = {},
-) {
+function makeInboxState(overrides: StateOverrides) {
+  const items = overrides.items ?? [];
+  const sources = overrides.sources ?? DEFAULT_SOURCES;
+  const hiddenItems = overrides.hiddenItems ?? [];
   const inbox = {
-    items: overrides.items ?? [],
-    sources: overrides.sources ?? { questions: { status: "ok", has_more: false } },
-    count: overrides.items?.length ?? 0,
-    hasMore: Object.values(overrides.sources ?? {}).some((source) => source.has_more),
-    hiddenItems: overrides.hiddenItems ?? [],
+    items,
+    sources,
+    count: items.length,
+    hasMore: Object.values(sources).some((source) => source.has_more),
+    hiddenItems,
     hiddenSources: { questions: { status: "ok", has_more: false } },
-    hiddenTotal: overrides.hiddenTotal ?? overrides.hiddenItems?.length ?? 0,
+    hiddenTotal: overrides.hiddenTotal ?? hiddenItems.length,
     nextWakeAt: null,
     status: overrides.inboxStatus ?? "ready",
     hiddenStatus: overrides.hiddenStatus ?? "ready",
     lastAppliedOk: overrides.lastAppliedOk ?? true,
   };
-  mocks.state = {
+  return inbox;
+}
+
+function makePageState(overrides: StateOverrides) {
+  return {
     auth: { mode: "none", user: null },
-    workspaces: { activeId: "w1", items: [{ id: "w1", name: "Workspace" }] },
-    inbox: { byWorkspaceId: { w1: inbox } },
+    workspaces: {
+      activeId: overrides.activeWorkspaceId === undefined ? "w1" : overrides.activeWorkspaceId,
+      items: [{ id: "w1", name: "Workspace" }],
+    },
+    inbox: { byWorkspaceId: { w1: makeInboxState(overrides) } },
     prAttention: {
       byWorkspaceId: {
         w1: {
@@ -147,6 +161,10 @@ function setState(
   };
 }
 
+function setState(overrides: StateOverrides = {}) {
+  mocks.state = makePageState(overrides);
+}
+
 beforeEach(() => {
   mocks.historyRefresh.mockReset();
   mocks.historyLoadMore.mockReset();
@@ -159,7 +177,39 @@ afterEach(() => {
   setLocation("/needs-you-inbox");
 });
 
-describe("NeedsYouInboxPageClient", () => {
+describe("NeedsYouInboxPageClient loading and source states", () => {
+  it("shows loading before the first Inbox read succeeds", () => {
+    setState({ inboxStatus: "loading", lastAppliedOk: false });
+    render(<NeedsYouInboxPageClient />);
+
+    expect(screen.getByRole("status").textContent).toBe("Loading…");
+    expect(screen.queryByTestId(INBOX_EMPTY)).toBeNull();
+  });
+
+  it("shows a page error after a failed Inbox read", () => {
+    setState({ inboxStatus: "error" });
+    render(<NeedsYouInboxPageClient />);
+
+    expect(screen.getByTestId("needs-you-inbox-error")).not.toBeNull();
+    expect(screen.queryByTestId(INBOX_EMPTY)).toBeNull();
+  });
+
+  it("does not present a truncated empty page as caught up", () => {
+    setState({ sources: { questions: { status: "ok", has_more: true } } });
+    render(<NeedsYouInboxPageClient />);
+
+    expect(screen.getByTestId("needs-you-inbox-error")).not.toBeNull();
+    expect(screen.queryByTestId(INBOX_EMPTY)).toBeNull();
+  });
+
+  it("shows the empty state when no workspace is active", () => {
+    setState({ activeWorkspaceId: null });
+    render(<NeedsYouInboxPageClient />);
+
+    expect(screen.getByTestId(INBOX_EMPTY)).not.toBeNull();
+    expect(screen.queryByTestId("inbox-item-list")).toBeNull();
+  });
+
   it("renders the combined failed row in Needs you and includes it in the tab count", () => {
     setState({ items: [item("failed")] });
     render(<NeedsYouInboxPageClient />);
@@ -190,17 +240,19 @@ describe("NeedsYouInboxPageClient", () => {
     expect(screen.getByTestId("inbox-source-status").textContent).toContain(
       "Questions could not be loaded",
     );
-    expect(screen.queryByTestId("inbox-empty")).toBeNull();
+    expect(screen.queryByTestId(INBOX_EMPTY)).toBeNull();
     expect(screen.getByTestId("inbox-tab-needs-you-badge").textContent).toBe("!");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(mocks.state.requestInboxRetry).toHaveBeenCalledOnce();
   });
+});
 
+describe("NeedsYouInboxPageClient visible and hidden lists", () => {
   it("names snoozed items in the empty Needs you state", () => {
     setState({ hiddenTotal: 1 });
     render(<NeedsYouInboxPageClient />);
 
-    expect(screen.getByTestId("inbox-empty").textContent).toContain("1 item is snoozed");
+    expect(screen.getByTestId(INBOX_EMPTY).textContent).toContain("1 item is snoozed");
     expect(screen.queryByTestId("inbox-item-list")).toBeNull();
   });
 
@@ -234,7 +286,9 @@ describe("NeedsYouInboxPageClient", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(refresh).toHaveBeenCalledOnce();
   });
+});
 
+describe("NeedsYouInboxPageClient History", () => {
   it("keeps History as the fourth tab and loads another page from its panel", () => {
     setState({
       history: { bundles: [{ pending_id: "history-1" }], total: 1, hasMore: true, status: "ready" },
@@ -244,5 +298,24 @@ describe("NeedsYouInboxPageClient", () => {
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
 
     expect(mocks.historyLoadMore).toHaveBeenCalledWith("w1");
+  });
+
+  it("shows the History error state and retries its read", () => {
+    setState({ history: { bundles: [], total: 0, hasMore: false, status: "error" } });
+    render(<NeedsYouInboxPageClient />);
+    fireEvent.mouseDown(screen.getByTestId("inbox-tab-history"));
+
+    fireEvent.click(screen.getByTestId("inbox-history-error"));
+    expect(mocks.historyRefresh).toHaveBeenCalledWith("w1");
+    expect(screen.queryByTestId("inbox-history-empty")).toBeNull();
+  });
+
+  it("shows the History empty state after a successful empty read", () => {
+    setState({ history: { bundles: [], total: 0, hasMore: false, status: "ready" } });
+    render(<NeedsYouInboxPageClient />);
+    fireEvent.mouseDown(screen.getByTestId("inbox-tab-history"));
+
+    expect(screen.getByTestId("inbox-history-empty")).not.toBeNull();
+    expect(screen.queryByTestId("inbox-history-error")).toBeNull();
   });
 });

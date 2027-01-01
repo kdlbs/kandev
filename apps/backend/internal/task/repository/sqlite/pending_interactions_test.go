@@ -116,6 +116,55 @@ func TestListPendingInteractionsReturnsBothKinds(t *testing.T) {
 	}
 }
 
+func TestListPendingInteractionsItemKeysOnlyNarrowPermissionRequests(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	ctx := context.Background()
+	base := time.Date(2026, time.August, 20, 9, 0, 0, 0, time.UTC)
+
+	seedPendingActionSession(t, repo, "task-perm-a", "session-perm-a")
+	createPendingActionTurn(t, repo, "task-perm-a", "session-perm-a", "turn-perm-a", base, base)
+	createInteractionMessage(t, repo, "perm-a", "task-perm-a", "session-perm-a", "turn-perm-a",
+		models.MessageTypePermissionRequest, map[string]interface{}{"request_id": "request-a"}, base)
+	seedPendingActionSession(t, repo, "task-perm-b", "session-perm-b")
+	createPendingActionTurn(t, repo, "task-perm-b", "session-perm-b", "turn-perm-b", base, base)
+	createInteractionMessage(t, repo, "perm-b", "task-perm-b", "session-perm-b", "turn-perm-b",
+		models.MessageTypePermissionRequest, map[string]interface{}{"request_id": "request-b"}, base.Add(time.Second))
+	seedPendingActionSession(t, repo, "task-clar", "session-clar")
+	createPendingActionTurn(t, repo, "task-clar", "session-clar", "turn-clar", base, base)
+	createClarificationBundleMessage(t, repo, "clar-a", "task-clar", "session-clar", "turn-clar", "pending-clar", "q1", base.Add(2*time.Second))
+
+	got, err := repo.ListPendingInteractions(ctx, models.PendingInteractionFilter{
+		ItemKeys: []string{"session-perm-a:request-a"},
+	})
+	if err != nil {
+		t.Fatalf("ListPendingInteractions: %v", err)
+	}
+	if ids := interactionMessageIDs(got); len(ids) != 2 || ids[0] != "perm-a" || ids[1] != "clar-a" {
+		t.Fatalf("interactions with a permission item key = %v, want permission-a and clarification", ids)
+	}
+	mixedKinds, err := repo.ListPendingInteractions(ctx, models.PendingInteractionFilter{
+		Kinds:    []string{string(models.InteractionKindPermission), string(models.InteractionKindClarification)},
+		ItemKeys: []string{"session-perm-a:request-a"},
+	})
+	if err != nil {
+		t.Fatalf("ListPendingInteractions with mixed kinds and permission item key: %v", err)
+	}
+	if ids := interactionMessageIDs(mixedKinds); len(ids) != 2 || ids[0] != "perm-a" || ids[1] != "clar-a" {
+		t.Fatalf("mixed-kind interaction filter = %v, want permission-a and clarification", ids)
+	}
+	largeKeys := []string{"session-perm-a:request-a"}
+	for i := 0; i < inboxFilterChunkSize+1; i++ {
+		largeKeys = append(largeKeys, fmt.Sprintf("missing-session-%03d:request", i))
+	}
+	got, err = repo.ListPendingInteractions(ctx, models.PendingInteractionFilter{ItemKeys: largeKeys})
+	if err != nil {
+		t.Fatalf("ListPendingInteractions with a large ItemKeys filter: %v", err)
+	}
+	if ids := interactionMessageIDs(got); len(ids) != 2 || ids[0] != "perm-a" || ids[1] != "clar-a" {
+		t.Fatalf("large ItemKeys interaction filter = %v, want permission-a and clarification", ids)
+	}
+}
+
 func TestListPendingInteractionsFiltersWorkspaceBeforeCurrentTurnResolution(t *testing.T) {
 	repo := newRepoForSessionTests(t)
 	ctx := context.Background()
@@ -215,8 +264,13 @@ func TestListPendingInteractionsWorkspaceScopeWithTenThousandSessions(t *testing
 		details = append(details, detail)
 	}
 	plan := strings.Join(details, "\n")
-	if !strings.Contains(plan, "workspace_id") {
-		t.Fatalf("query plan does not show workspace filtering: %s", plan)
+	if !strings.Contains(plan, "idx_tasks_workspace_archived") {
+		t.Fatalf("query plan does not show the indexed workspace scope: %s", plan)
+	}
+	workspaceScope := strings.Index(query, "t.workspace_id = ?")
+	currentTurn := strings.Index(query, "current_turn AS")
+	if workspaceScope < 0 || currentTurn < 0 || workspaceScope > currentTurn {
+		t.Fatalf("workspace filter is not inside the scope before current-turn resolution: %s", query)
 	}
 }
 

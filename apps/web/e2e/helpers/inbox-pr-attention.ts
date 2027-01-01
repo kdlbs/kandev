@@ -72,12 +72,157 @@ export async function seedInboxPRAttention(
   return { ...task, prFixtures };
 }
 export async function readInboxPRAttention(api: ApiClient, workspaceId: string) {
-  const response = await api.rawRequest(
-    "GET",
-    `/api/v1/github/inbox-attention?workspace_id=${workspaceId}`,
-  );
+  return readInboxPRAttentionPage(api, workspaceId);
+}
+
+export async function readInboxPRAttentionPage(
+  api: ApiClient,
+  workspaceId: string,
+  options: { limit?: number; view?: "needs-you" | "hidden"; cursor?: string } = {},
+) {
+  const query = new URLSearchParams({ workspace_id: workspaceId });
+  if (options.limit) query.set("limit", String(options.limit));
+  if (options.view) query.set("view", options.view);
+  if (options.cursor) query.set("cursor", options.cursor);
+  const response = await api.rawRequest("GET", `/api/v1/github/inbox-attention?${query}`);
   if (!response.ok) throw new Error(`PR attention read failed: ${response.status}`);
   return (await response.json()) as PRAttentionPage;
+}
+
+export async function seedManySnoozedPRAttention(
+  api: ApiClient,
+  seed: SeedData,
+  extraTaskCount = 50,
+) {
+  const firstTask = await seedInboxPRAttention(api, seed);
+  const owner = firstTask.prFixtures[0].repo_owner;
+  const repo = firstTask.prFixtures[0].repo_name;
+  const extraTasks = [];
+  for (let index = 0; index < extraTaskCount; index += 1) {
+    extraTasks.push(
+      await api.createTaskWithAgent(
+        seed.workspaceId,
+        `Inbox hidden PR pagination ${index + 1}`,
+        seed.agentProfileId,
+        {
+          start_agent: false,
+          prepare_session: true,
+          workflow_id: seed.workflowId,
+          workflow_step_id: seed.startStepId,
+          repository_ids: [seed.repositoryId],
+        },
+      ),
+    );
+  }
+  const extraPRs: MockPR[] = extraTasks.map((task, index) => {
+    const number = 100 + index;
+    return {
+      number,
+      title: `Review pagination PR ${number}`,
+      state: "open",
+      draft: false,
+      head_branch: `feat/inbox-pagination-${number}`,
+      head_sha: `head-pagination-${number}`,
+      base_branch: "main",
+      author_login: "author",
+      repo_owner: owner,
+      repo_name: repo,
+      requested_reviewers: [{ login: "reviewer", type: "User" }],
+      html_url: `https://github.com/${owner}/${repo}/pull/${number}`,
+    };
+  });
+  await api.mockGitHubAddPRs(extraPRs);
+  for (const [index, task] of extraTasks.entries()) {
+    const pr = extraPRs[index];
+    await api.mockGitHubAssociateTaskPR({
+      workspace_id: seed.workspaceId,
+      task_id: task.id,
+      repository_id: seed.repositoryId,
+      owner,
+      repo,
+      pr_number: pr.number,
+      pr_url: pr.html_url ?? `https://github.com/${owner}/${repo}/pull/${pr.number}`,
+      pr_title: pr.title,
+      head_branch: pr.head_branch,
+      base_branch: pr.base_branch,
+      author_login: pr.author_login,
+      head_sha: pr.head_sha,
+    });
+  }
+
+  const refresh = await api.rawRequest(
+    "POST",
+    `/api/v1/github/inbox-attention/refresh?workspace_id=${encodeURIComponent(seed.workspaceId)}`,
+  );
+  if (!refresh.ok) throw new Error(`PR attention refresh failed: ${refresh.status}`);
+  const expectedCount = extraTaskCount + 1;
+  const expectedTaskIDs = new Set([firstTask.id, ...extraTasks.map((task) => task.id)]);
+  const deadline = Date.now() + 30_000;
+  const readVisibleTasks = async () => {
+    const tasks: PRAttentionPage["tasks"] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await readInboxPRAttentionPage(api, seed.workspaceId, { limit: 50, cursor });
+      tasks.push(...page.tasks);
+      cursor = page.next_cursor;
+    } while (cursor);
+    return [
+      ...new Map(
+        tasks
+          .filter((task) => expectedTaskIDs.has(task.task_id))
+          .map((task) => [task.task_id, task]),
+      ).values(),
+    ];
+  };
+  let visible = await readVisibleTasks();
+  while (visible.length < expectedCount) {
+    const previousCount = visible.length;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      throw new Error(`expected ${expectedCount} PR tasks before snoozing, got ${visible.length}`);
+    }
+    visible = await pollUntil(
+      async () => {
+        const refresh = await api.rawRequest(
+          "POST",
+          `/api/v1/github/inbox-attention/refresh?workspace_id=${encodeURIComponent(seed.workspaceId)}`,
+        );
+        if (!refresh.ok) throw new Error(`PR attention refresh failed: ${refresh.status}`);
+        return readVisibleTasks();
+      },
+      (tasks) => tasks.length > previousCount,
+      remaining,
+      `expected another PR attention batch after ${previousCount} tasks`,
+    );
+  }
+  for (const task of visible) {
+    const hidden = await api.rawRequest("PUT", "/api/v1/inbox/hidden", {
+      workspace_id: seed.workspaceId,
+      kind: "pull_request",
+      key: task.task_id,
+      revision: task.revision,
+      state: "snoozed",
+      duration: "1h",
+    });
+    if (!hidden.ok) throw new Error(`PR task ${task.task_id} snooze failed: ${hidden.status}`);
+  }
+  const hiddenFirstPage = await readInboxPRAttentionPage(api, seed.workspaceId, {
+    limit: 50,
+    view: "hidden",
+  });
+  if (!hiddenFirstPage.has_more || !hiddenFirstPage.next_cursor) {
+    throw new Error(`expected a second hidden PR page: ${JSON.stringify(hiddenFirstPage)}`);
+  }
+  const hiddenSecondPage = await readInboxPRAttentionPage(api, seed.workspaceId, {
+    limit: 50,
+    view: "hidden",
+    cursor: hiddenFirstPage.next_cursor,
+  });
+  const target = hiddenSecondPage.tasks[0];
+  if (!target) throw new Error("expected a hidden PR task on the second page");
+  const targetTitle = [firstTask, ...extraTasks].find((task) => task.id === target.task_id)?.title;
+  if (!targetTitle) throw new Error(`no title for second-page PR task ${target.task_id}`);
+  return { count: expectedCount, targetTitle };
 }
 export async function refreshAndWaitForInboxPRAttention(
   api: ApiClient,

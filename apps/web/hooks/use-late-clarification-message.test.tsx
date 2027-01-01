@@ -49,7 +49,10 @@ vi.mock("@/lib/api/domains/inbox-api", () => ({
 
 type TestStore = {
   taskSessions: { items: Record<string, TaskSession> };
-  messages: { bySession: Record<string, Message[]> };
+  messages: {
+    bySession: Record<string, Message[]>;
+    metaBySession: Record<string, { historyInitialized?: boolean }>;
+  };
   setTaskSession: (session: TaskSession) => void;
   mergeMessages: (sessionId: string, messages: Message[]) => void;
 };
@@ -101,7 +104,7 @@ function sourceSession(): TaskSession {
 function resetStore() {
   const next: TestStore = {
     taskSessions: { items: {} },
-    messages: { bySession: {} },
+    messages: { bySession: {}, metaBySession: {} },
     setTaskSession: (session) => {
       next.taskSessions.items[session.id] = session;
     },
@@ -201,6 +204,7 @@ describe("useLateClarificationMessage source session refresh", () => {
     const state = storeRef.current!;
     state.taskSessions.items[source.session_id] = sourceSession();
     state.messages.bySession[source.session_id] = [source];
+    state.messages.metaBySession[source.session_id] = { historyInitialized: true };
     fetchTaskSessionMock.mockResolvedValue({
       session: { ...sourceSession(), state: "RUNNING" },
     });

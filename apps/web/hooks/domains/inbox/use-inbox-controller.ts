@@ -29,12 +29,20 @@ function shouldRefreshInboxEvent(
 }
 
 function useInboxBootSeed(
+  identity: string,
   enabled: boolean,
   workspaceId: string | null,
   store: ReturnType<typeof useAppStoreApi>,
 ) {
+  const initialIdentity = useRef(identity);
   const seeded = useRef(false);
   useLayoutEffect(() => {
+    if (initialIdentity.current !== identity) {
+      initialIdentity.current = identity;
+      seeded.current = true;
+      store.getState().clearInbox();
+      return;
+    }
     if (!enabled || !workspaceId || seeded.current) return;
     seeded.current = true;
     const seed = readBootPayload().initialState?.inboxBoot;
@@ -44,13 +52,14 @@ function useInboxBootSeed(
         hasMore: seed.hasMore,
       });
     }
-  }, [enabled, workspaceId, store]);
+  }, [enabled, identity, workspaceId, store]);
 }
 
 function useHiddenInboxRefresh(
   enabled: boolean,
   workspaceId: string | null,
   hiddenRefreshTick: number,
+  scopeKey: string,
   store: ReturnType<typeof useAppStoreApi>,
 ) {
   const controllerRef = useRef<AbortController | null>(null);
@@ -88,12 +97,19 @@ function useHiddenInboxRefresh(
     if (workspaceId) void refreshHidden(workspaceId);
   }, [hiddenRefreshTick, refreshHidden, workspaceId]);
 
+  const lastRefreshScope = useRef(scopeKey);
+  useEffect(() => {
+    if (lastRefreshScope.current === scopeKey) return;
+    lastRefreshScope.current = scopeKey;
+    if (enabled && workspaceId) void refreshHidden(workspaceId);
+  }, [enabled, refreshHidden, scopeKey, workspaceId]);
+
   useEffect(
     () => () => {
       controllerRef.current?.abort();
       controllerRef.current = null;
     },
-    [enabled, workspaceId],
+    [scopeKey],
   );
   return refreshHidden;
 }
@@ -110,6 +126,73 @@ function usePeriodicInboxRefresh(
     }, INBOX_PERIODIC_REFRESH_MS);
     return () => window.clearInterval(interval);
   }, [enabled, workspaceId, refresh]);
+}
+
+function useInboxControllerTriggers({
+  enabled,
+  workspaceId,
+  connectionStatus,
+  scopeKey,
+  refreshTick,
+  retryTick,
+  nextWakeAt,
+  refresh,
+  refreshHidden,
+  store,
+}: {
+  enabled: boolean;
+  workspaceId: string | null;
+  connectionStatus: string;
+  scopeKey: string;
+  refreshTick: number;
+  retryTick: number;
+  nextWakeAt: string | null;
+  refresh: (targetWorkspaceId: string, manual?: boolean) => Promise<void>;
+  refreshHidden: (targetWorkspaceId: string) => Promise<void>;
+  store: ReturnType<typeof useAppStoreApi>;
+}) {
+  const onInboxEvent = useCallback(() => store.getState().bumpInboxRefreshTick(), [store]);
+
+  useInboxWsRefresh({
+    enabled,
+    workspaceId,
+    connectionStatus,
+    scopeKey,
+    events: INBOX_WS_EVENTS,
+    onEvent: onInboxEvent,
+    onReconnect: (targetWorkspaceId) => void refresh(targetWorkspaceId),
+    triggerOnInitialConnect: true,
+    shouldRefresh: shouldRefreshInboxEvent,
+  });
+
+  const lastRefreshTicks = useRef({ refreshTick, retryTick });
+  useEffect(() => {
+    const manual = lastRefreshTicks.current.retryTick !== retryTick;
+    const changed = manual || lastRefreshTicks.current.refreshTick !== refreshTick;
+    lastRefreshTicks.current = { refreshTick, retryTick };
+    if (!changed || !workspaceId) return;
+    void refresh(workspaceId, manual);
+  }, [refreshTick, retryTick, refresh, workspaceId]);
+
+  useForegroundRefresh(
+    () => {
+      if (workspaceId) void refresh(workspaceId);
+    },
+    enabled && Boolean(workspaceId),
+    scopeKey,
+  );
+
+  usePeriodicInboxRefresh(enabled, workspaceId, refresh);
+
+  useEffect(() => {
+    if (!enabled || !workspaceId || !nextWakeAt) return;
+    const delay = Math.max(Date.parse(nextWakeAt) - Date.now() + 1_000, 5_000);
+    const timeout = window.setTimeout(() => {
+      void refresh(workspaceId);
+      void refreshHidden(workspaceId);
+    }, delay);
+    return () => window.clearTimeout(timeout);
+  }, [enabled, workspaceId, nextWakeAt, refresh, refreshHidden, scopeKey]);
 }
 
 export function useInboxController() {
@@ -130,8 +213,14 @@ export function useInboxController() {
   const scopeKey = `${enabled}|${workspaceId ?? ""}|${identity}`;
   const coordinatorRef = useRef<NeedsYouInboxRefreshCoordinator | null>(null);
 
-  useInboxBootSeed(enabled, workspaceId, store);
-  const refreshHidden = useHiddenInboxRefresh(enabled, workspaceId, hiddenRefreshTick, store);
+  useInboxBootSeed(identity, enabled, workspaceId, store);
+  const refreshHidden = useHiddenInboxRefresh(
+    enabled,
+    workspaceId,
+    hiddenRefreshTick,
+    scopeKey,
+    store,
+  );
 
   useEffect(() => {
     if (!enabled || !workspaceId) {
@@ -177,48 +266,16 @@ export function useInboxController() {
     [enabled, workspaceId, scopeKey],
   );
 
-  const onInboxEvent = useCallback(() => store.getState().bumpInboxRefreshTick(), [store]);
-
-  useInboxWsRefresh({
+  useInboxControllerTriggers({
     enabled,
     workspaceId,
     connectionStatus,
     scopeKey,
-    events: INBOX_WS_EVENTS,
-    onEvent: onInboxEvent,
-    onReconnect: (targetWorkspaceId) => {
-      void refresh(targetWorkspaceId);
-    },
-    triggerOnInitialConnect: true,
-    shouldRefresh: shouldRefreshInboxEvent,
+    refreshTick,
+    retryTick,
+    nextWakeAt,
+    refresh,
+    refreshHidden,
+    store,
   });
-
-  const lastRefreshTicks = useRef({ refreshTick, retryTick });
-  useEffect(() => {
-    const manual = lastRefreshTicks.current.retryTick !== retryTick;
-    const changed = manual || lastRefreshTicks.current.refreshTick !== refreshTick;
-    lastRefreshTicks.current = { refreshTick, retryTick };
-    if (!changed || !workspaceId) return;
-    void refresh(workspaceId, manual);
-  }, [refreshTick, retryTick, refresh, workspaceId]);
-
-  useForegroundRefresh(
-    () => {
-      if (workspaceId) void refresh(workspaceId);
-    },
-    enabled && Boolean(workspaceId),
-    scopeKey,
-  );
-
-  usePeriodicInboxRefresh(enabled, workspaceId, refresh);
-
-  useEffect(() => {
-    if (!enabled || !workspaceId || !nextWakeAt) return;
-    const delay = Math.max(Date.parse(nextWakeAt) - Date.now() + 1_000, 5_000);
-    const timeout = window.setTimeout(() => {
-      void refresh(workspaceId);
-      void refreshHidden(workspaceId);
-    }, delay);
-    return () => window.clearTimeout(timeout);
-  }, [enabled, workspaceId, nextWakeAt, refresh, refreshHidden, scopeKey]);
 }

@@ -134,6 +134,15 @@ func TestCountUnansweredClarificationBundlesMatchesSidecarFilteredList(t *testin
 	}
 }
 
+func TestCountUnansweredClarificationBundlesEmptyWorkspaceScope(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+
+	count, err := repo.CountUnansweredClarificationBundles(context.Background(), models.ListUnansweredClarificationsOptions{})
+	if err != nil || count != 0 {
+		t.Fatalf("CountUnansweredClarificationBundles(empty scope) = (%d, %v), want (0, nil)", count, err)
+	}
+}
+
 func TestUnansweredClarificationsExcludeActiveAndOperationalUnchanged(t *testing.T) {
 	repo := newRepoForSessionTests(t)
 	ctx := context.Background()

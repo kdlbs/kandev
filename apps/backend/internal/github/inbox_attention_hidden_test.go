@@ -22,7 +22,7 @@ func (rows inboxAttentionSidecarRows) ListInboxItemSidecars(
 		if row.UserID != userID || row.WorkspaceID != workspaceID {
 			continue
 		}
-		if row.State == taskmodels.InboxItemSidecarSnoozed && row.SnoozeUntil != nil && !row.SnoozeUntil.After(now) {
+		if row.State == taskmodels.InboxItemSidecarSnoozed && (row.SnoozeUntil == nil || !row.SnoozeUntil.After(now)) {
 			continue
 		}
 		result = append(result, row)
@@ -173,7 +173,7 @@ func TestResolveInboxAttentionItemReturnsCurrentRevision(t *testing.T) {
 	revision, available, err := s.ResolveInboxAttentionItem(t.Context(), "workspace", "task")
 	require.NoError(t, err)
 	require.Truef(t, available, "page revision=%q resolved revision=%q", page.Tasks[0].Revision, revision)
-	require.NotEmpty(t, revision)
+	require.Equal(t, page.Tasks[0].Revision, revision)
 
 	updateInboxAttentionPRHead(t, s, pr.ID, "new-head")
 	updatedPage, err := s.ListInboxAttention(t.Context(), "workspace", 10, "")
@@ -182,5 +182,6 @@ func TestResolveInboxAttentionItemReturnsCurrentRevision(t *testing.T) {
 	updated, available, err := s.ResolveInboxAttentionItem(t.Context(), "workspace", "task")
 	require.NoError(t, err)
 	require.Truef(t, available, "updated page revision=%q resolved revision=%q", updatedPage.Tasks[0].Revision, updated)
+	require.Equal(t, updatedPage.Tasks[0].Revision, updated)
 	require.NotEqual(t, revision, updated)
 }

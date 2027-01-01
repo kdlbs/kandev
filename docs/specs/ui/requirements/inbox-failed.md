@@ -33,19 +33,20 @@ Out of scope entries that turn on a judgement rather than a scope boundary.
 
 ### REQ-UI-INBOX-FAILED-001: Inbox failed bucket
 
-**Intent:** Make every failed task in the active workspace reachable from the
-Inbox in one place, ordered newest first.
+**Intent:** Make eligible failed tasks in the active workspace reachable in
+Needs you, ordered newest first within the failed-task source.
 
 **User story:** As an operator, I want the Inbox to show me what failed, so that
-a dead agent run is discoverable without opening the board, and so that the
-number on the sidebar still only ever means someone is waiting on my answer.
+a dead agent run is discoverable without opening the board and included in the
+shared Needs you count.
 
 #### Acceptance criteria
 
 **Tab strip and destination**
 
-- **AC-UI-INBOX-FAILED-001.1:** Failed tasks shall appear in Needs you, as
-  AC-UI-INBOX-TRIAGE-001.2 orders them. There shall be no Failed tab.
+- **AC-UI-INBOX-FAILED-001.1:** Failed tasks that qualify under
+  AC-UI-INBOX-FAILED-001.5 shall appear in Needs you as waiting items, in the
+  order AC-UI-INBOX-TRIAGE-001.2 defines. There shall be no Failed tab.
 - **AC-UI-INBOX-FAILED-001.2:** Opening `?tab=failed` shall render Needs you.
 - **AC-UI-INBOX-FAILED-001.3:** Where the Inbox feature flag is disabled, no tab
   strip and no failed bucket shall render, by the same gating that already governs
@@ -55,13 +56,16 @@ number on the sidebar still only ever means someone is waiting on my answer.
 
 **Row set**
 
-- **AC-UI-INBOX-FAILED-001.5:** The failed rows shall be exactly those tasks
-  that are failed tasks and whose workspace is the active workspace, and no
-  others, subject to the bound in AC-UI-INBOX-FAILED-001.12. Switching the
-  active workspace shall replace the list with that workspace's failed tasks.
+- **AC-UI-INBOX-FAILED-001.5:** Failed rows in Needs you shall be exactly the
+  active workspace's failed tasks that are not hidden by the operator's current
+  sidecar state and have no blocking item visible in the same Inbox read, subject
+  to the bound in AC-UI-INBOX-FAILED-001.12. An unavailable blocking source shall
+  not suppress a failed row; the shared Inbox count shall be marked incomplete.
+  Switching the active workspace shall replace the failed rows with those for
+  that workspace.
 - **AC-UI-INBOX-FAILED-001.6:** A row shall be derived from the task's own terminal
   failed state, never from a session state alone. Given a fixture of tasks whose
-  primary session is failed but whose task state is not terminal failed, the Failed
+  primary session is failed but whose task state is not terminal failed, Needs you
   tab shall list zero rows for them.
 - **AC-UI-INBOX-FAILED-001.7:** An archived task shall never be listed, whatever
   its state.
@@ -123,13 +127,15 @@ number on the sidebar still only ever means someone is waiting on my answer.
 
 **Count**
 
-- **AC-UI-INBOX-FAILED-001.14:** The sidebar count shall include visible failed
-  tasks as AC-UI-INBOX-TRIAGE-002.3 defines, also before the Inbox is opened.
+- **AC-UI-INBOX-FAILED-001.14:** The shared Inbox count shall include visible
+  failed tasks as AC-UI-INBOX-TRIAGE-002.3 defines, also before the Inbox is opened.
 - **AC-UI-INBOX-FAILED-001.15:** A workspace whose only items are failed tasks shall
   show their number as the sidebar count.
-- **AC-UI-INBOX-FAILED-001.16:** Failed tasks shall have no separate count.
-- **AC-UI-INBOX-FAILED-001.17:** When more failed tasks exist than are listed, the
-  Inbox count shall be marked as capped.
+- **AC-UI-INBOX-FAILED-001.16:** Failed tasks shall have no separate count; the
+  shared Inbox count shall count each visible failed row once.
+- **AC-UI-INBOX-FAILED-001.17:** When more failed tasks exist than the failed
+  source returns, the shared Inbox count shall be marked incomplete as
+  AC-UI-INBOX-TRIAGE-002.3 defines.
 
 **Row content**
 

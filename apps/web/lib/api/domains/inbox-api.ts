@@ -13,15 +13,17 @@ const UNANSWERED_BASE = "/api/v1/clarification-inbox/unanswered";
 export function listUnansweredClarifications(
   workspaceId: string,
   options?: ApiRequestOptions,
+  cursor?: string,
 ): Promise<UnansweredClarificationPage> {
   const query = new URLSearchParams({ workspace_id: workspaceId });
+  if (cursor) query.set("cursor", cursor);
   return fetchJson<UnansweredClarificationPage>(`${UNANSWERED_BASE}?${query}`, options);
 }
 
 export function closeUnansweredClarification(pendingId: string, options?: ApiRequestOptions) {
   return fetchJson<void>(`${UNANSWERED_BASE}/${encodeURIComponent(pendingId)}/close`, {
     ...options,
-    init: { method: "POST", ...options?.init },
+    init: { ...options?.init, method: "POST" },
   });
 }
 
@@ -34,10 +36,10 @@ export function closeAnsweredUnansweredClarification(
   return fetchJson<void>(`${UNANSWERED_BASE}/${encodeURIComponent(pendingId)}/late-answer`, {
     ...options,
     init: {
+      ...options?.init,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message_id: messageId, session_id: sessionId }),
-      ...options?.init,
     },
   });
 }
@@ -67,10 +69,10 @@ export function markInboxUpdatesRead(
   return fetchJson<void>(`${BASE}/updates/read`, {
     ...options,
     init: {
+      ...options?.init,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ workspace_id: workspaceId, updates }),
-      ...options?.init,
     },
   });
 }
@@ -79,10 +81,10 @@ export function hideInboxItem(request: InboxHiddenRequest, options?: ApiRequestO
   return fetchJson<void>(`${BASE}/hidden`, {
     ...options,
     init: {
+      ...options?.init,
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(request),
-      ...options?.init,
     },
   });
 }
@@ -96,6 +98,6 @@ export function restoreInboxItem(
   const query = new URLSearchParams({ workspace_id: workspaceId, kind, key });
   return fetchJson<void>(`${BASE}/hidden?${query}`, {
     ...options,
-    init: { method: "DELETE", ...options?.init },
+    init: { ...options?.init, method: "DELETE" },
   });
 }

@@ -123,6 +123,10 @@ func unansweredBundleWhereClause(opts models.ListUnansweredClarificationsOptions
 		conditions = append(conditions, "b.task_id = ?")
 		args = append(args, opts.TaskID)
 	}
+	if opts.PendingID != "" {
+		conditions = append(conditions, "b.pending_id = ?")
+		args = append(args, opts.PendingID)
+	}
 	if opts.CreatedSince != nil {
 		conditions = append(conditions, "b.created_at >= ?")
 		args = append(args, *opts.CreatedSince)
@@ -142,6 +146,9 @@ func (r *Repository) CountUnansweredClarificationBundles(
 	ctx context.Context,
 	opts models.ListUnansweredClarificationsOptions,
 ) (int, error) {
+	if !opts.AnyWorkspace && len(opts.WorkspaceIDs) == 0 {
+		return 0, nil
+	}
 	now := opts.Now
 	if now.IsZero() {
 		now = r.nowUTC()
@@ -152,7 +159,7 @@ func (r *Repository) CountUnansweredClarificationBundles(
 	whereExtra, whereArgs := unansweredBundleWhereClause(opts)
 	query := "SELECT COUNT(*) FROM " + unansweredBundlesExpr(r.ro.DriverName()) + " b\n" + joinExtra
 	if whereExtra != "" {
-		query += "WHERE " + whereExtra
+		query += "\nWHERE " + whereExtra
 	}
 	args := append([]any{unansweredCutoff(now)}, joinArgs...)
 	args = append(args, whereArgs...)

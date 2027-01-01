@@ -24,6 +24,7 @@ func (s *Service) ListInboxAttentionForBootUser(ctx context.Context, workspace, 
 
 func (s *Service) SetInboxTaskReader(reader InboxTaskReader) {
 	s.inboxTaskReader = reader
+	s.inboxItemSidecarReader = nil
 	if hiddenReader, ok := reader.(InboxItemSidecarReader); ok {
 		s.inboxItemSidecarReader = hiddenReader
 	}
@@ -136,7 +137,7 @@ func (s *Service) listConnectedInboxAttention(
 		page.NextWakeAt = inboxAttentionNextWakeAt(hiddenStates)
 		if len(includeTaskIDs) == 0 {
 			page.HiddenTotal = 0
-			page.Health = s.inboxHealthSnapshotContext(withInboxHealthCandidates(ctx, nil, cursor.ID == ""), workspace, fingerprint)
+			page.Health = s.inboxHealthSnapshotContext(ctx, workspace, fingerprint)
 			page.Complete = page.Health.State == inboxHealthReady
 			return page, nil
 		}
@@ -145,13 +146,22 @@ func (s *Service) listConnectedInboxAttention(
 		page.HiddenTotal = len(hiddenStates)
 		page.NextWakeAt = inboxAttentionNextWakeAt(hiddenStates)
 	}
-	rows, err := s.store.listInboxCandidatesFiltered(ctx, workspace, cursor, scanLimit+1, includeTaskIDs, excludeTaskIDs)
+	var rows []*TaskPR
+	if hiddenOnly {
+		rows, err = s.listInboxCandidatesForTaskIDs(ctx, workspace, cursor, scanLimit+1, includeTaskIDs)
+	} else {
+		rows, err = s.listInboxCandidatesExcludingTaskIDs(ctx, workspace, cursor, scanLimit+1, excludeTaskIDs)
+	}
 	if err != nil {
 		return nil, err
 	}
 	if len(rows) == 0 {
-		healthCtx := withInboxHealthCandidates(ctx, rows, cursor.ID == "")
-		page.Health = s.inboxHealthSnapshotContext(healthCtx, workspace, fingerprint)
+		if hiddenOnly {
+			page.Health = s.inboxHealthSnapshotContext(ctx, workspace, fingerprint)
+		} else {
+			healthCtx := withInboxHealthCandidates(ctx, rows, cursor.ID == "")
+			page.Health = s.inboxHealthSnapshotContext(healthCtx, workspace, fingerprint)
+		}
 		page.Complete = page.Health.State == inboxHealthReady
 		return page, nil
 	}
@@ -169,8 +179,12 @@ func (s *Service) listConnectedInboxAttention(
 	if err != nil {
 		return nil, err
 	}
-	healthCtx := withInboxHealthPreloaded(ctx, scanRows, cursor.ID == "" && !page.HasMore, tasks, &settingsCopy)
-	page.Health = s.inboxHealthSnapshotContext(healthCtx, workspace, fingerprint)
+	if hiddenOnly {
+		page.Health = s.inboxHealthSnapshotContext(ctx, workspace, fingerprint)
+	} else {
+		healthCtx := withInboxHealthPreloaded(ctx, scanRows, cursor.ID == "" && !page.HasMore, tasks, &settingsCopy)
+		page.Health = s.inboxHealthSnapshotContext(healthCtx, workspace, fingerprint)
+	}
 	page.Complete = page.Health.State == inboxHealthReady
 	return s.projectInboxAttention(ctx, page, scanRows, boundary, workspace, fingerprint, &settingsCopy, tasks, hiddenStates, hiddenOnly, limit)
 }

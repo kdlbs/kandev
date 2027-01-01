@@ -140,46 +140,27 @@ so that a blocked agent is never invisible and I can unblock it in place.
 
 **Count**
 
-- **AC-UI-NEEDS-YOU-INBOX-001.12:** The questions in the sidebar count and in the list shall be
-  derived from the same response of the same read path. For any fixture, the
-  count shall equal the number of question rows the Inbox lists, including a fixture
-  whose newest turns are lifecycle-only. Any change the Inbox applies to the
-  listed rows before the next response confirms it shall apply to the count in
-  the same update, so no rendered state exists in which the count disagrees
-  with the number of listed rows.
-- **AC-UI-NEEDS-YOU-INBOX-001.13:** When the actionable count is zero, no count
-  shall be rendered on the sidebar entry. Removing every listed row shall behave
-  identically whether those rows were answered or hidden. Where the list is not
-  truncated, removing every listed row shall drive the rendered count to absent. Where the list is truncated,
-  removing every listed row shall replace the page with the next one and the
-  count shall continue to reflect that page, so the count reaches absent only
-  when no listable bundle remains in the workspace. Given a fixture of 60
-  listable bundles with a limit of 50, dismissing all 50 listed rows shall leave
-  the Inbox listing the remaining 10 and shall not render the empty state, so a
-  truncated page emptied by hiding can never be reported as caught up.
-- **AC-UI-NEEDS-YOU-INBOX-001.14:** When the page is truncated, the rendered
-  count shall present the bounded value as a capped indicator rather than as an
-  exact total.
-- **AC-UI-NEEDS-YOU-INBOX-001.34:** The sidebar count shall be present and
+- **AC-UI-NEEDS-YOU-INBOX-001.12:** The question rows shall be derived from the
+  answerable-bundle response, including lifecycle-only newest turns. The shared
+  Inbox count is defined by AC-UI-INBOX-TRIAGE-002.3 and counts every visible
+  Needs you row, not only questions.
+- **AC-UI-NEEDS-YOU-INBOX-001.13:** Answering or hiding a question shall remove
+  that question row and update the shared Inbox count in the same state update.
+  The count shall be absent only when no visible Needs you rows of any type
+  remain, as AC-UI-INBOX-TRIAGE-002.3 defines.
+- **AC-UI-NEEDS-YOU-INBOX-001.14:** When the question source is bounded or
+  unavailable, the shared Inbox count shall be marked incomplete as
+  AC-UI-INBOX-TRIAGE-002.3 and AC-UI-INBOX-TRIAGE-002.4 define.
+- **AC-UI-NEEDS-YOU-INBOX-001.34:** The shared Inbox count shall be present and
   correct before the operator has opened the Inbox in the current browser
-  session. Given a fixture with answerable bundles in the active workspace, a
-  fresh load of any workspace route other than the Inbox shall render the count
-  on the sidebar entry, and resolving a bundle elsewhere shall reduce that count
-  without the Inbox route ever being mounted. A count that becomes correct only
-  after the destination is visited does not satisfy this criterion, because the
-  operator would have to open the Inbox to learn that they need to.
-- **AC-UI-NEEDS-YOU-INBOX-001.40:** Every produced value of the actionable count
-  shall carry the bound it was computed under, and every producer shall apply
-  the same bound, the same workspace scope, and the same per-operator hiding
-  rule as the list read. A produced count shall be accompanied by whether
-  further listable bundles exist beyond that bound, so the capped presentation
-  of AC-UI-NEEDS-YOU-INBOX-001.14 is representable by every producer. Given a
-  fixture of 60 listable bundles and the default limit of 50, the count before the
-  Inbox is opened and the count rendered after it is opened shall be the same
-  value and shall both present as capped. A produced count shall never be
-  applied to the badge while the list it labels is stale: where one response
-  cannot supply both the count and the rows it counts, the Inbox shall re-read
-  rather than apply the count alone.
+  session, as AC-UI-INBOX-TRIAGE-002.3 defines. A fresh load of another
+  workspace route shall show the all-kinds count, and resolving a question
+  elsewhere shall update its contribution without mounting the Inbox route.
+- **AC-UI-NEEDS-YOU-INBOX-001.40:** The question source shall return its bound,
+  workspace-scoped, operator-filtered rows and whether more question rows exist.
+  The shared count and its incomplete marker shall be produced and applied with
+  the full Needs you response as AC-UI-INBOX-TRIAGE-002.3 defines; no
+  question-only count shall be applied to the sidebar.
 
 **Answering in place**
 

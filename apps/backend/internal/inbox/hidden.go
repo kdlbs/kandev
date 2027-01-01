@@ -29,7 +29,7 @@ func (s *Service) HideItem(
 	if !legacyQuestion && s.sidecar == nil {
 		return ErrInvalidHiddenState
 	}
-	item, err := s.currentItem(ctx, userID, workspaceID, kind, key)
+	item, err := s.currentItem(ctx, workspaceID, kind, key)
 	if err != nil {
 		return err
 	}
@@ -95,19 +95,22 @@ func isLegacyQuestionKind(kind string) bool {
 }
 
 func (s *Service) RestoreItem(ctx context.Context, userID, workspaceID, kind, key string) error {
-	if _, err := s.currentItem(ctx, userID, workspaceID, kind, key); err != nil {
-		return err
-	}
 	if isLegacyQuestionKind(kind) {
+		if _, err := s.currentItem(ctx, workspaceID, kind, key); err != nil {
+			return err
+		}
 		return s.reader.DeleteClarificationInboxSidecar(ctx, userID, key)
 	}
 	if s.sidecar == nil {
 		return ErrInvalidHiddenState
 	}
+	if kind != permissionItemKind && kind != recoveryItemKind && kind != failedItemKind && kind != string(models.InboxItemKindPullRequest) {
+		return ErrInvalidHiddenState
+	}
 	return s.sidecar.DeleteInboxItemSidecar(ctx, userID, workspaceID, models.InboxItemKind(kind), key)
 }
 
-func (s *Service) currentItem(ctx context.Context, userID, workspaceID, kind, key string) (Item, error) {
+func (s *Service) currentItem(ctx context.Context, workspaceID, kind, key string) (Item, error) {
 	if kind == string(models.InboxItemKindPullRequest) {
 		if s.prResolver == nil {
 			return Item{}, ErrHiddenItemNotFound
@@ -121,18 +124,100 @@ func (s *Service) currentItem(ctx context.Context, userID, workspaceID, kind, ke
 		}
 		return Item{Kind: kind, Key: key, Revision: revision}, nil
 	}
-	for _, view := range []string{needsYouView, hiddenView} {
-		result := s.ListView(ctx, workspaceID, userID, view)
-		if result.Sources["hidden_state"].Status == sourceUnavailable {
-			return Item{}, ErrInvalidHiddenState
-		}
-		for _, item := range result.Items {
-			if item.Kind == kind && item.Key == key {
-				return item, nil
-			}
-		}
+	switch kind {
+	case permissionItemKind:
+		return s.currentPermissionItem(ctx, workspaceID, key)
+	case recoveryItemKind:
+		return s.currentRecoveryItem(ctx, workspaceID, key)
+	case failedItemKind:
+		return s.currentFailedItem(ctx, workspaceID, key)
+	case questionItemKind:
+		return s.currentQuestionItem(ctx, workspaceID, key)
+	case unansweredItemKind:
+		return s.currentUnansweredItem(ctx, workspaceID, key)
+	default:
+		return Item{}, ErrHiddenItemNotFound
+	}
+}
+
+func (s *Service) currentPermissionItem(ctx context.Context, workspaceID, key string) (Item, error) {
+	items, _, err := s.interactionItems(
+		ctx, workspaceID, models.InteractionKindPermission, permissionItemKind, 1, []string{key},
+	)
+	if err != nil {
+		return Item{}, err
+	}
+	if len(items) == 1 {
+		return items[0], nil
 	}
 	return Item{}, ErrHiddenItemNotFound
+}
+
+func (s *Service) currentRecoveryItem(ctx context.Context, workspaceID, key string) (Item, error) {
+	blocks, _, err := s.reader.ListOpenWorkspaceRecoveryBlocks(ctx, models.ListWorkspaceRecoveryBlocksOptions{
+		WorkspaceID: workspaceID, ExcludeArchivedTasks: true, BlockIDs: []string{key}, Limit: 1,
+	})
+	if err != nil {
+		return Item{}, err
+	}
+	if len(blocks) == 1 {
+		block := blocks[0]
+		return Item{Kind: recoveryItemKind, Key: block.BlockID, Group: "blocking", TaskID: block.TaskID,
+			TaskTitle: block.TaskTitle, SessionID: block.SessionID, Since: block.CreatedAt, Detail: block}, nil
+	}
+	return Item{}, ErrHiddenItemNotFound
+}
+
+func (s *Service) currentFailedItem(ctx context.Context, workspaceID, key string) (Item, error) {
+	items, _, err := s.failedItems(ctx, workspaceID, 1, []string{key})
+	if err != nil {
+		return Item{}, err
+	}
+	if len(items) == 1 {
+		return items[0], nil
+	}
+	return Item{}, ErrHiddenItemNotFound
+}
+
+func (s *Service) currentQuestionItem(ctx context.Context, workspaceID, key string) (Item, error) {
+	page, err := s.reader.ListUnresolvedClarificationBundles(ctx, models.ListClarificationBundlesOptions{
+		Unscoped: true, WorkspaceID: workspaceID, ExcludeArchivedTasks: true, PendingID: key, Limit: 1,
+	})
+	if err != nil {
+		return Item{}, err
+	}
+	if page == nil || len(page.Bundles) != 1 {
+		return Item{}, ErrHiddenItemNotFound
+	}
+	bundle := page.Bundles[0]
+	messages, err := s.reader.FindMessagesByPendingIDs(ctx, []string{key})
+	if err != nil {
+		return Item{}, err
+	}
+	if len(messages[key]) == 0 {
+		return Item{}, ErrHiddenItemNotFound
+	}
+	return Item{Kind: questionItemKind, Key: key, Group: "blocking", TaskID: bundle.TaskID,
+		SessionID: bundle.SessionID, Since: bundle.CreatedAt, Detail: messages[key]}, nil
+}
+
+func (s *Service) currentUnansweredItem(ctx context.Context, workspaceID, key string) (Item, error) {
+	page, err := s.reader.ListUnansweredClarificationBundles(ctx, models.ListUnansweredClarificationsOptions{
+		WorkspaceIDs: []string{workspaceID}, PendingID: key, Limit: 1, Now: time.Now().UTC(),
+	})
+	if err != nil {
+		return Item{}, err
+	}
+	if page == nil || len(page.Bundles) != 1 {
+		return Item{}, ErrHiddenItemNotFound
+	}
+	bundle := page.Bundles[0]
+	messages, err := s.reader.FindMessagesByPendingIDs(ctx, []string{key})
+	if err != nil {
+		return Item{}, err
+	}
+	return Item{Kind: unansweredItemKind, Key: key, Group: "waiting", TaskID: bundle.TaskID,
+		SessionID: bundle.SessionID, Since: bundle.CreatedAt, Detail: messages[key]}, nil
 }
 
 func snoozeEnd(duration string, now time.Time) (time.Time, bool) {

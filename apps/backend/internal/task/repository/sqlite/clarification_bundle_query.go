@@ -84,6 +84,10 @@ func clarificationBundleWhereClause(opts models.ListClarificationBundlesOptions)
 		conditions = append(conditions, "b.session_id = ?")
 		args = append(args, opts.SessionID)
 	}
+	if opts.PendingID != "" {
+		conditions = append(conditions, "b.pending_id = ?")
+		args = append(args, opts.PendingID)
+	}
 	if opts.CreatedSince != nil {
 		conditions = append(conditions, "b.created_at >= ?")
 		args = append(args, *opts.CreatedSince)
