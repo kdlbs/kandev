@@ -16,6 +16,7 @@ func TestHomeCardGuidanceUsesOneStepAndAnswersQuestionsInChat(t *testing.T) {
 		"Questions like \"show me\", \"which\", and \"how many\" get an answer in chat",
 		"means a Home card, also in an empty workspace",
 		"say \"done\" only when state is live",
+		"For 'every morning' or 'every N minutes', call set_home_card_refresh_kandev; task lists are already live.",
 		"Use workspace_id workspace-1 for task, workflow and repository tools",
 		"\"undo that\" means your latest change in this chat, also after a question",
 	} {
