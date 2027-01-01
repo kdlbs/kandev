@@ -137,7 +137,6 @@ Task 03 completes first because both orders edit the shared locale files.
 - `persistence_middleware.go` in `apps/backend/internal/backendapp` rejects before the handler runs.
 
 ## Results
-
 ```json
 [
   {
@@ -333,6 +332,38 @@ Task 03 completes first because both orders edit the shared locale files.
     },
     "verdict": "pass",
     "resolution": "Review & QA rerun after merging main, which changed the shared save provider. Earlier attempts remain as history."
+  },
+  {
+    "id": "retry-rejected-save",
+    "attempt": 7,
+    "revision": "9785e063d21bf56383a2cb425080f2908f6d6aad",
+    "digest": "dadf1bd32bc5f8df8112674fab74c568bec34b25c6695467fb3d103d1955d075",
+    "observed": "The focused web storage suite passes the persistence retry cases, including delayed structured rejection, exhausted attempts, draft retention and one final save.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/web-storage-focused.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/web-storage-focused.txt": "dcd9eddf72fed3dc717890dc5ac4970a3a23e9d57974802e0255f3d75fae15e4"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh focused storage test attempt after review changed the shared save provider and E2E assertions; earlier attempts remain as history.",
+    "proof_environment": "Local Vitest storage hook, API and settings component tests."
+  },
+  {
+    "id": "stored-but-not-refreshed",
+    "attempt": 7,
+    "revision": "9785e063d21bf56383a2cb425080f2908f6d6aad",
+    "digest": "dadf1bd32bc5f8df8112674fab74c568bec34b25c6695467fb3d103d1955d075",
+    "observed": "The focused web storage suite passes the case where a successful save remains saved after the follow-up policy refresh fails.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/web-storage-focused.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/web-storage-focused.txt": "dcd9eddf72fed3dc717890dc5ac4970a3a23e9d57974802e0255f3d75fae15e4"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh focused storage test attempt after review changed the shared save provider and E2E assertions; earlier attempts remain as history.",
+    "proof_environment": "Local Vitest storage hook, API and settings component tests."
   }
 ]
 ```

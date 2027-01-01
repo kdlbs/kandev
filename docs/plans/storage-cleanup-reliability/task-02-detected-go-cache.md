@@ -474,6 +474,58 @@ Task 01 shares `gocache/provider.go` and must first handle a large cache. Task 0
     },
     "verdict": "pass",
     "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."
+  },
+  {
+    "id": "detect-go-cache",
+    "attempt": 7,
+    "revision": "9785e063d21bf56383a2cb425080f2908f6d6aad",
+    "digest": "eb96889083807eea21b5991b967fe866342ad7ca0c67bd47b1472cf6f29fb7ab",
+    "observed": "Go cache detection and backendapp storage tests pass under the race detector, including empty-GOCACHE fallback and path detection.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/backend-storage-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/backend-storage-race.txt": "1fa751aa6c675acc8ba8f0053b3f96e42bef62d119fbc47a730752ada112621b"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh focused test attempt against the amended inputs; earlier attempts remain as history.",
+    "proof_environment": "Local Go race tests and web Vitest/i18n checks."
+  },
+  {
+    "id": "confirm-detected-path",
+    "attempt": 7,
+    "revision": "9785e063d21bf56383a2cb425080f2908f6d6aad",
+    "digest": "eb96889083807eea21b5991b967fe866342ad7ca0c67bd47b1472cf6f29fb7ab",
+    "observed": "Handler, settings and operations tests pass under the race detector for saving and confirming the detected path.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/backend-storage-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/backend-storage-race.txt": "1fa751aa6c675acc8ba8f0053b3f96e42bef62d119fbc47a730752ada112621b"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh focused test attempt against the amended inputs; earlier attempts remain as history.",
+    "proof_environment": "Local Go race tests and web Vitest/i18n checks."
+  },
+  {
+    "id": "detected-draft",
+    "attempt": 7,
+    "revision": "9785e063d21bf56383a2cb425080f2908f6d6aad",
+    "digest": "eb96889083807eea21b5991b967fe866342ad7ca0c67bd47b1472cf6f29fb7ab",
+    "observed": "The focused web storage suite passes 266 tests, including the detected-path rule draft, warning and saved selection behavior.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/web-storage-focused.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/i18n-check.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/i18n-parity.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/i18n-check.txt": "76b1da4803b607ea8301f8b365b27fe60c92eb535c1cfdc0000e5755ca80ddac",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/i18n-parity.txt": "f2522c77db21da3516d4d2ca9050fb733b05440d5709d33ff4c199fbd1f06b90",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/web-storage-focused.txt": "dcd9eddf72fed3dc717890dc5ac4970a3a23e9d57974802e0255f3d75fae15e4"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh focused test attempt against the amended inputs; earlier attempts remain as history.",
+    "proof_environment": "Local Go race tests and web Vitest/i18n checks."
   }
 ]
 ```

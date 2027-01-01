@@ -407,6 +407,56 @@ None.
     },
     "verdict": "pass",
     "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."
+  },
+  {
+    "id": "vanished-and-excluded",
+    "attempt": 6,
+    "revision": "9785e063d21bf56383a2cb425080f2908f6d6aad",
+    "digest": "a17f613c15d2b45dbabe2ae767c060b85729bdc8f5727bd76fcc840f705fe786",
+    "observed": "Filescan and temporary-store tests pass under the race detector for vanished entries, incomplete measurements and exclusion from totals.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/backend-storage-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/backend-storage-race.txt": "1fa751aa6c675acc8ba8f0053b3f96e42bef62d119fbc47a730752ada112621b"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh focused test attempt against the amended inputs; earlier attempts remain as history.",
+    "proof_environment": "Local Go race tests and web Vitest."
+  },
+  {
+    "id": "grouped-problems",
+    "attempt": 6,
+    "revision": "9785e063d21bf56383a2cb425080f2908f6d6aad",
+    "digest": "a17f613c15d2b45dbabe2ae767c060b85729bdc8f5727bd76fcc840f705fe786",
+    "observed": "Temporary-store and overview tests pass; grouped reasons and partial results stay available when individual entries cannot be measured.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/backend-storage-race.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/web-storage-focused.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/backend-storage-race.txt": "1fa751aa6c675acc8ba8f0053b3f96e42bef62d119fbc47a730752ada112621b",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/web-storage-focused.txt": "dcd9eddf72fed3dc717890dc5ac4970a3a23e9d57974802e0255f3d75fae15e4"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh focused test attempt against the amended inputs; earlier attempts remain as history.",
+    "proof_environment": "Local Go race tests and web Vitest."
+  },
+  {
+    "id": "readable-entry-sizes",
+    "attempt": 6,
+    "revision": "9785e063d21bf56383a2cb425080f2908f6d6aad",
+    "digest": "a17f613c15d2b45dbabe2ae767c060b85729bdc8f5727bd76fcc840f705fe786",
+    "observed": "The web storage suite passes component tests for formatted sizes, grouped warnings and responsive overview rows.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/web-storage-focused.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/web-storage-focused.txt": "dcd9eddf72fed3dc717890dc5ac4970a3a23e9d57974802e0255f3d75fae15e4"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh focused test attempt against the amended inputs; earlier attempts remain as history.",
+    "proof_environment": "Local Go race tests and web Vitest."
   }
 ]
 ```

@@ -429,6 +429,54 @@ None.
     },
     "verdict": "pass",
     "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."
+  },
+  {
+    "id": "changed-file-survives",
+    "attempt": 7,
+    "revision": "9785e063d21bf56383a2cb425080f2908f6d6aad",
+    "digest": "8b3ac8084b274d74a1e3f5ee9b65a912faacd15b148fa181336853d2907b5733",
+    "observed": "The Go cache race suite passes. TestCleanupSkipsChangedCandidate confirms replacement content survives and the cleanup reports a skip.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/backend-storage-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/backend-storage-race.txt": "1fa751aa6c675acc8ba8f0053b3f96e42bef62d119fbc47a730752ada112621b"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh race-detector attempt against the amended inputs; earlier attempts remain as history.",
+    "proof_environment": "Local Go storage packages and backendapp tests with the race detector."
+  },
+  {
+    "id": "manual-passes",
+    "attempt": 8,
+    "revision": "9785e063d21bf56383a2cb425080f2908f6d6aad",
+    "digest": "8b3ac8084b274d74a1e3f5ee9b65a912faacd15b148fa181336853d2907b5733",
+    "observed": "Storage, Go cache and backendapp storage tests pass under the race detector, including bounded manual cleanup passes.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/backend-storage-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/backend-storage-race.txt": "1fa751aa6c675acc8ba8f0053b3f96e42bef62d119fbc47a730752ada112621b"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh race-detector attempt against the amended inputs; earlier attempts remain as history.",
+    "proof_environment": "Local Go storage packages and backendapp tests with the race detector."
+  },
+  {
+    "id": "unsafe-change-stops",
+    "attempt": 7,
+    "revision": "9785e063d21bf56383a2cb425080f2908f6d6aad",
+    "digest": "8b3ac8084b274d74a1e3f5ee9b65a912faacd15b148fa181336853d2907b5733",
+    "observed": "Safety, invalidation, mount mismatch, scan failure and restart-limit cases pass under the race detector.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/backend-storage-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/backend-storage-race.txt": "1fa751aa6c675acc8ba8f0053b3f96e42bef62d119fbc47a730752ada112621b"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh race-detector attempt against the amended inputs; earlier attempts remain as history.",
+    "proof_environment": "Local Go storage packages and backendapp tests with the race detector."
   }
 ]
 ```

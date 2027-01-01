@@ -164,7 +164,6 @@ Task 02, which follows task 01. Task 01 defines the result fields. Task 02 share
 - `settleFailedReview` in `use-storage-review.ts` and `ISSUE_CATEGORY_BY_CODE` in `storage-run-summary.ts`.
 
 ## Results
-
 ```json
 [
   {
@@ -414,6 +413,54 @@ Task 02, which follows task 01. Task 01 defines the result fields. Task 02 share
     },
     "verdict": "pass",
     "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."
+  },
+  {
+    "id": "outcome-evidence",
+    "attempt": 6,
+    "revision": "9785e063d21bf56383a2cb425080f2908f6d6aad",
+    "digest": "4b2bda60ec6e047e5fa9c08bd2fa79fa7356ca9752bc15c088a99ee4fa4ffbcb",
+    "observed": "Storage component tests pass result summaries for finished, failed and incomplete runs, including can_continue false and the stop reasons.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/web-storage-focused.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/web-storage-focused.txt": "dcd9eddf72fed3dc717890dc5ac4970a3a23e9d57974802e0255f3d75fae15e4"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh focused storage test attempt after review updated outcome and journey evidence; earlier attempts remain as history.",
+    "proof_environment": "Local Vitest storage result, history and formatting component tests."
+  },
+  {
+    "id": "review-transition",
+    "attempt": 6,
+    "revision": "9785e063d21bf56383a2cb425080f2908f6d6aad",
+    "digest": "4b2bda60ec6e047e5fa9c08bd2fa79fa7356ca9752bc15c088a99ee4fa4ffbcb",
+    "observed": "Storage component tests pass result heading, focus, action order, invalidation and transitions from review to the result surface.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/web-storage-focused.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/web-storage-focused.txt": "dcd9eddf72fed3dc717890dc5ac4970a3a23e9d57974802e0255f3d75fae15e4"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh focused storage test attempt after review updated outcome and journey evidence; earlier attempts remain as history.",
+    "proof_environment": "Local Vitest storage component and hook tests."
+  },
+  {
+    "id": "typed-estimates",
+    "attempt": 6,
+    "revision": "9785e063d21bf56383a2cb425080f2908f6d6aad",
+    "digest": "4b2bda60ec6e047e5fa9c08bd2fa79fa7356ca9752bc15c088a99ee4fa4ffbcb",
+    "observed": "Storage component tests pass measured, not measured and unavailable estimate labels and formatted sizes.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/web-storage-focused.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-20270101/web-storage-focused.txt": "dcd9eddf72fed3dc717890dc5ac4970a3a23e9d57974802e0255f3d75fae15e4"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh focused storage test attempt after review updated outcome and journey evidence; earlier attempts remain as history.",
+    "proof_environment": "Local Vitest storage component and byte-formatting tests."
   }
 ]
 ```
