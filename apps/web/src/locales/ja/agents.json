@@ -803,5 +803,19 @@
   "capabilityUnsupported": "この環境ではこのエージェントはサポートされていません。",
   "runtimeMcpLabel": "MCP サポート",
   "runtimeMcpSupported": "対応",
-  "runtimeMcpUnsupported": "非対応"
+  "runtimeMcpUnsupported": "非対応",
+  "permissionsGroup": "権限",
+  "launchOptionsGroup": "起動オプション",
+  "ifModelUnavailable": "モデルが利用できない場合",
+  "unavailableDefault": "エグゼキューターの既定値を使用",
+  "unavailableAnother": "別のモデルを使用",
+  "unavailableAuto": "自動的に選択",
+  "unavailableStop": "エラーで停止",
+  "unavailableModelRequired": "代わりに使用するモデルを選択してください。",
+  "launchNone": "なし",
+  "launchSetCount_one": "{{count}}件設定",
+  "launchSetCount_other": "{{count}}件設定",
+  "profileActions": "プロフィールの操作",
+  "mcpServers": "MCPサーバー",
+  "copilotPlugins": "Copilot プラグイン"
 }

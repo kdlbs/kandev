@@ -27,9 +27,10 @@ Login and alias-conflict notices stay above the group that they affect.
 
 Add `SettingsDisclosureRow` beside `SettingsRow`. It renders a button with `aria-expanded`, a summary, and its content below.
 Use the same component for other settings pages that need a rare option in place.
-Content mounts on first opening and then stays mounted, so drafts and save contributors survive closing.
+Content is always mounted and hidden while closed, so summaries, drafts and save contributors exist before and after opening.
+A closed row shows Unsaved when its contributor or the page draft it edits differs from the saved profile.
 
-Summaries come from the page draft and not from the unopened editor. MCP state loads with the page today, and its summary shows loading and failure.
+Editors publish their summary to the owning row. MCP state loads with the page, and its summary shows loading and failure.
 `onInvalid` and the settings target disclosure event open the row before focus moves.
 
 ## Unavailable model choice

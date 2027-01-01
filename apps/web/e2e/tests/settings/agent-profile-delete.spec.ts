@@ -1,9 +1,10 @@
 import { test, expect } from "../../fixtures/test-base";
 import type { Page } from "@playwright/test";
 import { dwell } from "../../helpers/causal-waits";
+import { chooseProfileDelete } from "../../helpers/agent-profile-page";
 
 async function openInitialDeleteConfirmation(page: Page) {
-  await page.getByTestId("profile-delete-trigger").click();
+  await chooseProfileDelete(page);
   const confirmation = page.getByTestId("agent-profile-delete-confirm-popover");
   await expect(confirmation).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
@@ -49,12 +50,12 @@ test.describe("Agent profile deletion", () => {
     // Navigate to profile settings page
     await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
 
-    // Wait for the delete card to load (the card title is "Delete profile")
-    await expect(testPage.getByText("Delete profile", { exact: true })).toBeVisible({
+    // Wait for the profile heading
+    await expect(testPage.getByTestId("profile-actions-menu")).toBeVisible({
       timeout: 15_000,
     });
 
-    // Click the delete button inside the delete card
+    // Choose Delete in the heading menu
     const confirmation = await openInitialDeleteConfirmation(testPage);
     await expect(
       confirmation.getByText("This will permanently delete this profile."),
@@ -100,8 +101,8 @@ test.describe("Agent profile deletion", () => {
     // Navigate to profile settings page
     await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
 
-    // Wait for the delete card to load (the card title is "Delete profile")
-    await expect(testPage.getByText("Delete profile", { exact: true })).toBeVisible({
+    // Wait for the profile heading
+    await expect(testPage.getByTestId("profile-actions-menu")).toBeVisible({
       timeout: 15_000,
     });
 
@@ -181,7 +182,7 @@ test.describe("Agent profile deletion", () => {
     });
 
     await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
-    await expect(testPage.getByText("Delete profile", { exact: true })).toBeVisible({
+    await expect(testPage.getByTestId("profile-actions-menu")).toBeVisible({
       timeout: 15_000,
     });
 
@@ -227,7 +228,7 @@ test.describe("Agent profile deletion", () => {
     expect(watch.enabled).toBe(true);
 
     await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
-    await expect(testPage.getByText("Delete profile", { exact: true })).toBeVisible({
+    await expect(testPage.getByTestId("profile-actions-menu")).toBeVisible({
       timeout: 15_000,
     });
 
@@ -277,8 +278,8 @@ test.describe("Agent profile deletion", () => {
     // Navigate to profile settings page
     await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
 
-    // Wait for the delete card to load (the card title is "Delete profile")
-    await expect(testPage.getByText("Delete profile", { exact: true })).toBeVisible({
+    // Wait for the profile heading
+    await expect(testPage.getByTestId("profile-actions-menu")).toBeVisible({
       timeout: 15_000,
     });
 
@@ -321,7 +322,7 @@ test.describe("Agent profile deletion", () => {
     });
 
     await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
-    await expect(testPage.getByText("Delete profile", { exact: true })).toBeVisible({
+    await expect(testPage.getByTestId("profile-actions-menu")).toBeVisible({
       timeout: 15_000,
     });
 

@@ -16,6 +16,7 @@ import { CopilotPluginProfileSelection } from "@/components/settings/copilot-plu
 import { DevinSandboxPreferenceField } from "@/components/settings/devin-sandbox-preference";
 import { useProfileFormCapabilities } from "@/components/settings/profile-capability-helpers";
 import { useCandidateModelOptions } from "@/hooks/domains/settings/use-candidate-model-options";
+import { ProfileSettingsGroups } from "@/components/settings/profile-settings-groups";
 import { ProfileCapabilitiesSection } from "@/components/settings/profile-capabilities-row";
 import { ModelFallbackSection } from "@/components/settings/profile-model-fields";
 import { SettingsFieldLabel } from "@/components/settings/settings-typography";
@@ -130,6 +131,16 @@ export type ProfileFormFieldsProps = {
    * onboarding flow to keep the first-run UI narrow.
    */
   hideCustomCLIFlags?: boolean;
+  /** A row shown below the name, such as Enabled on phones. */
+  nameExtra?: React.ReactNode;
+  /** Page-owned launch rows: CLI flags, provider, variables and MCP servers. */
+  launchRows?: React.ReactNode;
+  /** The command preview row, which closes the Launch options group. */
+  previewRow?: React.ReactNode;
+  /** Reports "Use another model" with no model picked. */
+  onFallbackMissingChange?: (missing: boolean) => void;
+  /** Shows that error after a save attempt. */
+  showFallbackError?: boolean;
 };
 
 function NameField({
@@ -247,7 +258,7 @@ export function ProfileNameField({
   );
 }
 
-function useProfileFormModel({
+export function useProfileFormModel({
   agentName,
   profile,
   baselineProfile,
@@ -295,12 +306,13 @@ export function ProfileFormFields(props: ProfileFormFieldsProps) {
     requireModelChoice,
     capabilityProfileId,
   } = props;
-  const isCompact = variant === "compact";
-  const { capabilityResult, resolveConfigurationOptions, applyConfiguration } =
-    useProfileFormModel(props);
+  const model = useProfileFormModel(props);
+  // Everything below is the compact editor used outside the settings pages.
+  if (variant !== "compact") return <ProfileSettingsGroups {...props} model={model} />;
+  const { capabilityResult, resolveConfigurationOptions, applyConfiguration } = model;
 
   return (
-    <div className={isCompact ? "space-y-3" : "space-y-4"}>
+    <div className="space-y-3">
       <NameField
         profile={profile}
         onChange={onChange}
@@ -316,7 +328,7 @@ export function ProfileFormFields(props: ProfileFormFieldsProps) {
         onChange={onChange}
         modelConfig={modelConfig}
         agentName={agentName}
-        isCompact={isCompact}
+        isCompact
         requireModelChoice={requireModelChoice}
         result={capabilityResult}
         resolveConfigurationOptions={resolveConfigurationOptions}
@@ -336,7 +348,7 @@ export function ProfileFormFields(props: ProfileFormFieldsProps) {
         onChange={onChange}
         permissionSettings={permissionSettings}
         passthroughConfig={passthroughConfig}
-        variant={variant}
+        variant="compact"
         lockPassthrough={lockPassthrough}
         baselineProfile={baselineProfile}
       />
@@ -363,11 +375,9 @@ export function ProfileFormFields(props: ProfileFormFieldsProps) {
         baselineProfile={baselineProfile}
         onChange={onChange}
         permissionSettings={permissionSettings}
-        variant={variant}
         hideCustomCLIFlags={hideCustomCLIFlags}
         models={capabilityResult.capabilities.models}
         configOptions={capabilityResult.configOptions}
-        isCompact={isCompact}
         disableUnverifiedModels={capabilityResult.discoveryState !== "ready"}
       />
     </div>
@@ -413,22 +423,18 @@ function ProfileFormFooter({
   baselineProfile,
   onChange,
   permissionSettings,
-  variant,
   hideCustomCLIFlags,
   models,
   configOptions,
-  isCompact,
   disableUnverifiedModels,
 }: {
   profile: ProfileFormData;
   baselineProfile?: ProfileFormData;
   onChange: (patch: Partial<ProfileFormData>) => void;
   permissionSettings: Record<string, PermissionSetting>;
-  variant: "default" | "compact";
   hideCustomCLIFlags: boolean;
   models: ModelEntry[];
   configOptions: SelectConfigOption[];
-  isCompact: boolean;
   disableUnverifiedModels: boolean;
 }) {
   return (
@@ -444,7 +450,7 @@ function ProfileFormFooter({
           flags={profile.cli_flags}
           onChange={(next) => onChange({ cli_flags: next })}
           permissionSettings={permissionSettings}
-          variant={variant}
+          variant="compact"
           hideCustomFlags={hideCustomCLIFlags}
         />
       </div>
@@ -456,8 +462,8 @@ function ProfileFormFooter({
           configOptions={configOptions}
           baselineProfile={baselineProfile}
           disabled={disableUnverifiedModels}
-          labelCls={isCompact ? "text-xs" : undefined}
-          gapCls={isCompact ? "space-y-1.5" : "space-y-2"}
+          labelCls="text-xs"
+          gapCls="space-y-1.5"
           onChange={onChange}
         />
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useDisclosureSummary } from "@/components/settings/settings-disclosure-row";
 import { useTranslation } from "react-i18next";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { Alert, AlertDescription, AlertTitle } from "@kandev/ui/alert";
@@ -445,6 +446,11 @@ function LegacyProfileMcpConfigCard({
     mcpError,
   });
   const canManage = useIsAdmin();
+  let summary: string | undefined;
+  if (state.isDraft) {
+    summary = state.currentEnabled ? t("system:retentionEnabledValue") : t("agents:launchNone");
+  }
+  useDisclosureSummary(summary);
   useSettingsSaveContributor({
     id: `agent-profile-mcp:${profileId}`,
     revision: JSON.stringify({

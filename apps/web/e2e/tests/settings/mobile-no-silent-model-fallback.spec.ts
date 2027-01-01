@@ -8,6 +8,7 @@ import {
   UNIQUE_MODEL_VARIATION,
   UNADVERTISED_MODEL,
 } from "../session/model-mismatch-warning-helpers";
+import { chooseUnavailableModel } from "../../helpers/agent-profile-page";
 
 test.describe("executor-authoritative model selection on mobile", () => {
   test("saves exact mode and restores dormant fallback settings by touch", async ({
@@ -26,26 +27,15 @@ test.describe("executor-authoritative model selection on mobile", () => {
 
     try {
       await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
-      const trigger = testPage.getByTestId("profile-fallback-settings-trigger");
-      await expect(trigger).toBeVisible({ timeout: 15_000 });
-      await trigger.tap();
-      const exactSwitch = testPage.getByRole("switch", { name: "Require exact model" });
-      await expect(exactSwitch).toHaveAttribute("data-state", "unchecked");
-      await exactSwitch.tap();
-      await expect(exactSwitch).toHaveAttribute("data-state", "checked");
-      await expect(testPage.getByRole("switch", { name: "Agent fallback" })).toBeDisabled();
-      await expect(testPage.getByTestId("profile-fallback-settings-summary")).toContainText(
-        "Exact model required",
-      );
-      await expect(
-        testPage.evaluate(
-          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-        ),
-      ).resolves.toBe(true);
+      const choice = testPage.getByTestId("profile-unavailable-choice");
+      await expect(choice).toContainText("Use another model", { timeout: 15_000 });
+      await chooseUnavailableModel(testPage, "Stop with an error", { touch: true });
+      await expect(testPage.getByTestId("profile-fallback-model-field")).toHaveCount(0);
+      await assertNoDocumentHorizontalOverflow(testPage, "unavailable model choice");
 
       const saveButton = testPage.getByRole("button", { name: /^Save( changes)?$/i }).first();
       await saveButton.tap();
-      await expect(testPage.getByText(/unsaved changes/i)).toBeHidden({ timeout: 15_000 });
+      await expect(testPage.getByText(/unsaved changes/i)).toHaveCount(0, { timeout: 15_000 });
       await expect
         .poll(() => apiClient.getAgentProfile(profile.id))
         .toMatchObject({
@@ -54,14 +44,16 @@ test.describe("executor-authoritative model selection on mobile", () => {
         });
 
       await testPage.reload();
-      await expect(trigger).toBeVisible({ timeout: 15_000 });
-      await trigger.tap();
-      await testPage.getByRole("switch", { name: "Require exact model" }).tap();
+      await expect(choice).toContainText("Stop with an error", { timeout: 15_000 });
+      await chooseUnavailableModel(testPage, "Use another model", { touch: true });
+      await expect(testPage.getByTestId("profile-fallback-model-field")).toContainText(
+        "Mock Smart",
+      );
       await testPage
         .getByRole("button", { name: /^Save( changes)?$/i })
         .first()
         .tap();
-      await expect(testPage.getByText(/unsaved changes/i)).toBeHidden({ timeout: 15_000 });
+      await expect(testPage.getByText(/unsaved changes/i)).toHaveCount(0, { timeout: 15_000 });
       await expect
         .poll(() => apiClient.getAgentProfile(profile.id))
         .toMatchObject({

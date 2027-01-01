@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
+import { openProfileRow } from "../../helpers/agent-profile-page";
 
 /**
  * Mobile layout of the OpenAI-compatible provider section: the fields stack in
@@ -22,6 +23,7 @@ test.describe("Agent profile provider section on mobile", () => {
     try {
       await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
 
+      await openProfileRow(testPage, "profile-provider-row", { touch: true });
       const kindSelect = testPage.getByTestId("provider-kind-select");
       await expect(kindSelect).toBeVisible({ timeout: 15_000 });
       await kindSelect.click();

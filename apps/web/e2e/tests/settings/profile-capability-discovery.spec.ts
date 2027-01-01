@@ -8,6 +8,7 @@ import {
   observeProfileDiscoveryRequests,
   readProfileProbeEvidence,
 } from "../../helpers/profile-capability-discovery";
+import { openProfileRow } from "../../helpers/agent-profile-page";
 
 test.describe("Profile capability discovery", () => {
   test("checks saved fields inline and recovers on retry", async ({
@@ -52,6 +53,7 @@ test.describe("Profile capability discovery", () => {
 
       await expect(selector).toHaveText("Mock Fast");
       const selectedBefore = await selector.textContent();
+      await openProfileRow(testPage, "profile-env-vars-row");
       await testPage.getByTestId("env-var-row-0").locator("input").nth(1).fill("runtime-draft");
       await expect(testPage.getByTestId("profile-capability-status")).toHaveAttribute(
         "data-status",
@@ -216,14 +218,11 @@ test.describe("Profile capability discovery", () => {
       expect(modeBounds).not.toBeNull();
       expect(refreshBounds!.width).toBeCloseTo(28, 0);
       expect(refreshBounds!.height).toBeCloseTo(28, 0);
-      expect(refreshBounds!.y + refreshBounds!.height).toBeCloseTo(
-        modelBounds!.y + modelBounds!.height,
+      expect(refreshBounds!.y + refreshBounds!.height / 2).toBeCloseTo(
+        modelBounds!.y + modelBounds!.height / 2,
         0,
       );
-      expect(refreshBounds!.y + refreshBounds!.height).toBeCloseTo(
-        modeBounds!.y + modeBounds!.height,
-        0,
-      );
+      expect(modeBounds!.y).toBeGreaterThanOrEqual(modelBounds!.y + modelBounds!.height);
       await selector.click();
       await expect(testPage.getByRole("option", { name: "Profile env alpha" })).toBeVisible();
       await expect(testPage.getByRole("option", { name: "Profile CLI alpha" })).toBeVisible();
@@ -249,6 +248,7 @@ test.describe("Profile capability discovery", () => {
         { timeout: 20_000 },
       );
 
+      await openProfileRow(testPage, "profile-env-vars-row");
       const catalogValue = testPage.getByTestId("env-var-row-0").locator("input").nth(1);
       await catalogValue.fill("draft-env");
       await expect(testPage.getByTestId("profile-capability-status")).toHaveAttribute(
@@ -258,8 +258,9 @@ test.describe("Profile capability discovery", () => {
       const saveButton = testPage.getByRole("button", { name: /^Save( changes)?$/i }).first();
       await expect(saveButton).toBeEnabled();
 
+      await openProfileRow(testPage, "profile-cli-flags-row");
       await testPage.getByTestId("cli-flag-flag-0").fill("--profile-catalog=draft-cli");
-      await testPage.getByTestId("profile-advanced-options-trigger").click();
+      await openProfileRow(testPage, "profile-command-prefix-row");
       await testPage.getByTestId("command-prefix-input").fill(alpha.commandPrefix);
       await testPage.getByTestId("profile-refresh-capabilities").click();
       await expect(testPage.getByTestId("profile-capability-status")).toHaveAttribute(
@@ -308,7 +309,7 @@ test.describe("Profile capability discovery", () => {
       ).toHaveLength(1);
       await expect(saveButton).toBeEnabled({ timeout: 10_000 });
       await saveButton.click();
-      await expect(testPage.getByText(/unsaved changes/i)).toBeHidden({ timeout: 15_000 });
+      await expect(testPage.getByText(/unsaved changes/i)).toHaveCount(0, { timeout: 15_000 });
 
       const draftProbe = requests.find(
         (request) => request.url.endsWith("/probe") && request.body.refresh === true,

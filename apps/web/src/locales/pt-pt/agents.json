@@ -803,5 +803,19 @@
   "capabilityUnsupported": "Este agente não é suportado neste ambiente.",
   "runtimeMcpLabel": "Suporte MCP",
   "runtimeMcpSupported": "Suportado",
-  "runtimeMcpUnsupported": "Não suportado"
+  "runtimeMcpUnsupported": "Não suportado",
+  "permissionsGroup": "Permissões",
+  "launchOptionsGroup": "Opções de arranque",
+  "ifModelUnavailable": "Se o modelo não estiver disponível",
+  "unavailableDefault": "Usar a predefinição do executor",
+  "unavailableAnother": "Usar outro modelo",
+  "unavailableAuto": "Escolher automaticamente",
+  "unavailableStop": "Parar com um erro",
+  "unavailableModelRequired": "Escolha o modelo a usar em alternativa.",
+  "launchNone": "Nenhum",
+  "launchSetCount_one": "{{count}} definida",
+  "launchSetCount_other": "{{count}} definidas",
+  "profileActions": "Ações do perfil",
+  "mcpServers": "Servidores MCP",
+  "copilotPlugins": "Plugins do Copilot"
 }

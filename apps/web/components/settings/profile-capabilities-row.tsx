@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { settingsControlClassName } from "./settings-control";
+import { SettingsRow } from "./settings-group";
 import { thinkingProfileValue } from "./profile-thinking";
 import { useCopilotFusionPicker } from "./copilot-fusion-field";
 import type { SelectConfigOption } from "@/components/model-config-selector";
@@ -328,6 +329,88 @@ function ModelAndModePickers(props: FieldProps) {
   );
 }
 
+function ModelAndModeRows(props: FieldProps) {
+  const { t } = useTranslation();
+  const {
+    agentName,
+    profile,
+    baselineProfile,
+    modes,
+    currentModeId,
+    disableUnverifiedModels,
+    configOptions,
+    isLoading,
+    onRefresh,
+    discovery,
+    status,
+    error,
+  } = props;
+  const isPi = agentName === "pi-acp";
+  const activeMode = findActiveMode(modes, profile.mode, currentModeId);
+  const fusion = useCopilotFusionPicker(profile, props.fusionTiers, props.onChange, onRefresh);
+  const canRefresh = status !== "auth_required" && status !== "not_installed";
+  return (
+    <div className="divide-y divide-border/70" data-testid="profile-capabilities-model-row">
+      <SettingsRow
+        label={t("agents:startModel")}
+        description={
+          discovery ? <ModelDiscoveryNote discovery={discovery} className="break-words" /> : null
+        }
+        isDirty={profileModelIsDirty(profile, baselineProfile)}
+        control={
+          <div className="flex w-full min-w-0 items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <ModelPicker
+                fieldState={props.fieldState}
+                fusion={fusion}
+                requireModelChoice={props.requireModelChoice}
+                discovery={discovery}
+                profile={profile}
+                models={props.models}
+                currentModelId={props.currentModelId}
+                configOptions={
+                  isPi
+                    ? configOptions.filter((option) => option.category !== "thought_level")
+                    : configOptions
+                }
+                onChange={props.onChange}
+                ariaLabel={t("settings:startModelAria")}
+                goneModelLabel={t("settings:startModelUnavailable")}
+                disabled={disableUnverifiedModels}
+                configOptionsLoading={props.configIsLoading}
+                keepOpenOnModelChange={props.modelConfig.supports_dynamic_models}
+                resolveConfigurationOptions={props.resolveConfigurationOptions}
+                onConfigurationApply={props.onConfigurationApply}
+              />
+            </div>
+            {canRefresh && (
+              <RefreshCapabilitiesButton
+                onRefresh={onRefresh}
+                isLoading={isLoading}
+                error={props.fieldState === "failed" ? null : error}
+              />
+            )}
+          </div>
+        }
+      />
+      {showModeField(props) && (
+        <SettingsRow
+          data-testid="profile-mode-field"
+          label={t(isPi ? "agents:thinkingLevel" : "agents:startMode")}
+          description={isPi ? undefined : activeMode?.description}
+          isDirty={profileModeIsDirty(profile, baselineProfile)}
+          control={
+            <div className="w-full min-w-0">
+              <ProfileModeControl {...props} />
+            </div>
+          }
+        />
+      )}
+      {!isLoading && fusion.recovery}
+    </div>
+  );
+}
+
 function fieldState({
   isCompact,
   discoveryState,
@@ -338,7 +421,6 @@ function fieldState({
 }
 
 function CapabilitiesRowContent(props: CapabilitiesRowProps) {
-  const { t } = useTranslation();
   const {
     commands,
     status,
@@ -361,13 +443,11 @@ function CapabilitiesRowContent(props: CapabilitiesRowProps) {
   return (
     <div className={gapCls}>
       {agentName === "antigravity-acp" && <AntigravityRuntimeLabel variant={runtimeVariant} />}
-      {!isCompact && (
-        <div className="flex min-h-7 flex-wrap items-center justify-between gap-2 max-md:min-h-11">
-          <h3 className="text-sm font-medium">{t("agents:modelSettings")}</h3>
-          <CommandsButton commands={commands} />
-        </div>
+      {isCompact ? (
+        <ModelAndModePickers {...props} fieldState={fieldState(props)} />
+      ) : (
+        <ModelAndModeRows {...props} fieldState={fieldState(props)} />
       )}
-      <ModelAndModePickers {...props} fieldState={fieldState(props)} />
       <ModelConfigResolutionStatus
         status={configStatus}
         reasonCode={configReasonCode}

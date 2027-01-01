@@ -1849,8 +1849,8 @@
   "resourceShowSessionMeters": "Śĥōŵ śēśśĩōń ḿēţēŕś",
   "resourceAdvanced": "Àďvàńćēď",
   "resourceSeconds": "śēćōńďś",
-  "invalidFieldsNeedAttention_one": "[!! {{count}} fïëld nëëds ättëntïön !!]",
-  "invalidFieldsNeedAttention_other": "[!! {{count}} fïëlds nëëd ättëntïön !!]",
-  "utilityAgentNameConflict": "[!! Ä üţïĺïţÿ ägëñţ wïţh ţhïś ñämë äĺrëädÿ ëxïśţś. !!]",
-  "utilityAgentNameRequired": "[!! Ëñţër ä üţïĺïţÿ ägëñţ ñämë. !!]"
+  "invalidFieldsNeedAttention_one": "{{count}} ƒĩēĺď ńēēďś àţţēńţĩōń",
+  "invalidFieldsNeedAttention_other": "{{count}} ƒĩēĺďś ńēēď àţţēńţĩōń",
+  "utilityAgentNameConflict": "À ũţĩĺĩţŷ àĝēńţ ŵĩţĥ ţĥĩś ńàḿē àĺŕēàďŷ ēxĩśţś.",
+  "utilityAgentNameRequired": "Ēńţēŕ à ũţĩĺĩţŷ àĝēńţ ńàḿē."
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useDisclosureSummary } from "@/components/settings/settings-disclosure-row";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
@@ -189,6 +190,11 @@ export function ProfileMCPSelectionCard({
   const definitions = useMCPWorkspaceDefinitions(selectedWorkspaceId);
   const draft = useProfileMCPDraft(profileId, selectedWorkspaceId, definitions);
   const { editor, selectedIds, dirty, setSelectedIds } = draft;
+  useDisclosureSummary(
+    selectedIds.length > 0
+      ? t("settings:mcpSelectedCount", { count: selectedIds.length })
+      : t("agents:launchNone"),
+  );
   const [legacyOpen, setLegacyOpen] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const revealed = useRef<string | null>(null);

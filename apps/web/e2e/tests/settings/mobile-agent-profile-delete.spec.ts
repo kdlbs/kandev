@@ -1,6 +1,7 @@
 import { test, expect } from "../../fixtures/test-base";
 import { seededAgentProfile } from "../../helpers/seeded-agent-profile";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import { chooseProfileDelete } from "../../helpers/agent-profile-page";
 
 function longProfileDeleteConflict() {
   const workspaces = [
@@ -85,12 +86,12 @@ test.describe("Agent profile deletion on mobile", () => {
     });
 
     await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
-    await expect(testPage.getByText("Delete profile", { exact: true })).toBeVisible({
+    await expect(testPage.getByTestId("profile-actions-menu")).toBeVisible({
       timeout: 15_000,
     });
 
-    const trigger = testPage.getByTestId("profile-delete-trigger");
-    await trigger.tap();
+    const trigger = testPage.getByTestId("profile-actions-menu");
+    await chooseProfileDelete(testPage, { touch: true });
 
     const confirmation = testPage.getByRole("dialog", { name: "Delete agent profile?" });
     await expect(confirmation).toBeVisible();
@@ -121,7 +122,7 @@ test.describe("Agent profile deletion on mobile", () => {
     await expect(trigger).toBeVisible();
     await expect(trigger).toBeFocused();
 
-    await trigger.tap();
+    await chooseProfileDelete(testPage, { touch: true });
     await testPage
       .getByRole("dialog", { name: "Delete agent profile?" })
       .getByTestId("agent-profile-delete-confirm")
@@ -157,11 +158,11 @@ test.describe("Agent profile deletion on mobile", () => {
     });
 
     await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
-    await expect(testPage.getByText("Delete profile", { exact: true })).toBeVisible({
+    await expect(testPage.getByTestId("profile-actions-menu")).toBeVisible({
       timeout: 15_000,
     });
 
-    await testPage.getByTestId("profile-delete-trigger").tap();
+    await chooseProfileDelete(testPage, { touch: true });
     const confirmation = testPage.getByRole("dialog", { name: "Delete agent profile?" });
     await expect(confirmation).toBeVisible();
     await confirmation.getByTestId("agent-profile-delete-confirm").tap();

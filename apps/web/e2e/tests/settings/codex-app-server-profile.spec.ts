@@ -26,7 +26,7 @@ test.describe("Codex app-server profile on desktop", () => {
     const { agent, profile } = await openNativeCodexProfile(testPage, apiClient);
     await modelsResponse;
 
-    await expect(testPage.getByRole("heading", { name: /Codex app server/i })).toBeVisible({
+    await expect(testPage.getByRole("heading", { name: profile.name })).toBeVisible({
       timeout: 15_000,
     });
     await expect(testPage.getByTestId("profile-name-input")).toHaveValue(profile.name);

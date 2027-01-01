@@ -803,5 +803,19 @@
   "capabilityUnsupported": "此环境不支持该代理。",
   "runtimeMcpLabel": "MCP 支持",
   "runtimeMcpSupported": "支持",
-  "runtimeMcpUnsupported": "不支持"
+  "runtimeMcpUnsupported": "不支持",
+  "permissionsGroup": "权限",
+  "launchOptionsGroup": "启动选项",
+  "ifModelUnavailable": "模型不可用时",
+  "unavailableDefault": "使用执行器默认值",
+  "unavailableAnother": "使用其他模型",
+  "unavailableAuto": "自动选择",
+  "unavailableStop": "报错并停止",
+  "unavailableModelRequired": "请选择替代模型。",
+  "launchNone": "无",
+  "launchSetCount_one": "已设置 {{count}} 项",
+  "launchSetCount_other": "已设置 {{count}} 项",
+  "profileActions": "配置操作",
+  "mcpServers": "MCP 服务器",
+  "copilotPlugins": "Copilot 插件"
 }

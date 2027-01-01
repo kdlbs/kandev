@@ -803,5 +803,19 @@
   "capabilityUnsupported": "이 환경에서는 이 에이전트를 지원하지 않습니다.",
   "runtimeMcpLabel": "MCP 지원",
   "runtimeMcpSupported": "지원됨",
-  "runtimeMcpUnsupported": "지원 안 됨"
+  "runtimeMcpUnsupported": "지원 안 됨",
+  "permissionsGroup": "권한",
+  "launchOptionsGroup": "실행 옵션",
+  "ifModelUnavailable": "모델을 사용할 수 없는 경우",
+  "unavailableDefault": "실행기 기본값 사용",
+  "unavailableAnother": "다른 모델 사용",
+  "unavailableAuto": "자동 선택",
+  "unavailableStop": "오류로 중지",
+  "unavailableModelRequired": "대신 사용할 모델을 선택하세요.",
+  "launchNone": "없음",
+  "launchSetCount_one": "{{count}}개 설정",
+  "launchSetCount_other": "{{count}}개 설정",
+  "profileActions": "프로필 작업",
+  "mcpServers": "MCP 서버",
+  "copilotPlugins": "Copilot 플러그인"
 }

@@ -1,3 +1,4 @@
+import { chooseProfileDelete } from "../../helpers/agent-profile-page";
 import { test, expect } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import type { Page } from "@playwright/test";
@@ -59,8 +60,7 @@ function profileDeletePath(profileId: string) {
 
 async function confirmProfileDelete(page: Page, agentName: string, profileId: string) {
   await page.goto(`/settings/agents/${agentName}/profiles/${profileId}`);
-  await expect(page.getByText("Delete profile", { exact: true })).toBeVisible();
-  await page.getByTestId("profile-delete-trigger").click();
+  await chooseProfileDelete(page);
   const confirmation = page.getByTestId("agent-profile-delete-confirm-popover");
   await expect(confirmation).toBeVisible();
   const deletion = waitForHttp(page, "DELETE", profileDeletePath(profileId));

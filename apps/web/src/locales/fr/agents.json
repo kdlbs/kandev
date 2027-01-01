@@ -822,5 +822,19 @@
   "capabilityUnsupported": "Cet agent n'est pas pris en charge dans cet environnement.",
   "runtimeMcpLabel": "Prise en charge de MCP",
   "runtimeMcpSupported": "Prise en charge",
-  "runtimeMcpUnsupported": "Non prise en charge"
+  "runtimeMcpUnsupported": "Non prise en charge",
+  "permissionsGroup": "Autorisations",
+  "launchOptionsGroup": "Options de lancement",
+  "ifModelUnavailable": "Si le modèle est indisponible",
+  "unavailableDefault": "Utiliser la valeur par défaut de l’exécuteur",
+  "unavailableAnother": "Utiliser un autre modèle",
+  "unavailableAuto": "Choisir automatiquement",
+  "unavailableStop": "Arrêter avec une erreur",
+  "unavailableModelRequired": "Choisissez le modèle de remplacement.",
+  "launchNone": "Aucun",
+  "launchSetCount_one": "{{count}} définie",
+  "launchSetCount_other": "{{count}} définies",
+  "profileActions": "Actions du profil",
+  "mcpServers": "Serveurs MCP",
+  "copilotPlugins": "Plugins Copilot"
 }

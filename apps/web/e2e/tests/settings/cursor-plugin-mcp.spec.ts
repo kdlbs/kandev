@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures/test-base";
 import { createCursorMcpAuthFixture } from "../../helpers/cursor-mcp-auth";
+import { openProfileRow } from "../../helpers/agent-profile-page";
 
 test.describe("Cursor plugin MCP import preference", () => {
   test("discovers grouped MCP servers and saves selected-only IDs even after refresh fails", async ({
@@ -44,6 +45,7 @@ test.describe("Cursor plugin MCP import preference", () => {
 
     try {
       await testPage.goto(`/settings/agents/${fixture.agentName}/profiles/${fixture.profileId}`);
+      await openProfileRow(testPage, "profile-mcp-row");
       const selector = testPage.getByTestId("cursor-mcp-selection");
       await expect(selector).toBeVisible({ timeout: 15_000 });
       await expect.poll(() => discoveryCalls).toBeGreaterThan(0);

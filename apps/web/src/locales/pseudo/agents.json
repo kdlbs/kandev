@@ -803,5 +803,19 @@
   "capabilityUnsupported": "Ţĥĩś àĝēńţ ĩś ńōţ śũƥƥōŕţēď ĩń ţĥĩś ēńvĩŕōńḿēńţ.",
   "runtimeMcpLabel": "ḾĆƤ śũƥƥōŕţ",
   "runtimeMcpSupported": "Śũƥƥōŕţēď",
-  "runtimeMcpUnsupported": "Ńōţ śũƥƥōŕţēď"
+  "runtimeMcpUnsupported": "Ńōţ śũƥƥōŕţēď",
+  "permissionsGroup": "Ƥēŕḿĩśśĩōńś",
+  "launchOptionsGroup": "Ĺàũńćĥ ōƥţĩōńś",
+  "ifModelUnavailable": "Ĩƒ ţĥē ḿōďēĺ ĩś ũńàvàĩĺàƀĺē",
+  "unavailableDefault": "Ũśē ţĥē ēxēćũţōŕ ďēƒàũĺţ",
+  "unavailableAnother": "Ũśē àńōţĥēŕ ḿōďēĺ",
+  "unavailableAuto": "Ćĥōōśē àũţōḿàţĩćàĺĺŷ",
+  "unavailableStop": "Śţōƥ ŵĩţĥ àń ēŕŕōŕ",
+  "unavailableModelRequired": "Ćĥōōśē ţĥē ḿōďēĺ ţō ũśē ĩńśţēàď.",
+  "launchNone": "Ńōńē",
+  "launchSetCount_one": "{{count}} śēţ",
+  "launchSetCount_other": "{{count}} śēţ",
+  "profileActions": "Ƥŕōƒĩĺē àćţĩōńś",
+  "mcpServers": "ḾĆƤ śēŕvēŕś",
+  "copilotPlugins": "Ćōƥĩĺōţ ƥĺũĝĩńś"
 }

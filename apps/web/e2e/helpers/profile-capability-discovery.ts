@@ -130,9 +130,14 @@ export async function checkInlineProfileDiscovery(
     const modelBox = await model.boundingBox();
     const modeBox = await mode.boundingBox();
     expect((await commands.boundingBox())!.y).toBeLessThan(modelBox!.y);
-    expect((await note.boundingBox())!.x).toBeCloseTo(modelBox!.x, 0);
-    expect((await modeHint.boundingBox())!.x).toBeCloseTo(modeBox!.x, 0);
-    if (phone) expect((await note.boundingBox())!.y).toBeLessThan(modeBox!.y);
+    const noteBox = await note.boundingBox();
+    expect(noteBox!.y).toBeLessThan(modeBox!.y);
+    expect((await modeHint.boundingBox())!.y).toBeGreaterThan(modelBox!.y);
+    // Rows put their help beside the control on desktop and above it on phones.
+    if (!phone) {
+      expect(noteBox!.x).toBeLessThan(modelBox!.x);
+      expect((await modeHint.boundingBox())!.x).toBeLessThan(modeBox!.x);
+    }
     await expect(page.getByText("Models match the current launch settings.")).toHaveCount(0);
     await expect(risk.getByText("High risk")).toHaveCount(0);
     await activate(risk.getByRole("switch"));
