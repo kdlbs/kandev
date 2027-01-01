@@ -12,6 +12,25 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestAgentSubscriptionOwnTaskAdmissionStateExcludesWatcher(t *testing.T) {
+	fixture := newLifecycleDeliveryFixture(t, false)
+	ctx := context.Background()
+	require.NoError(t, fixture.repo.UpdateTaskSessionState(
+		ctx, "s1", models.TaskSessionStateRunning, "",
+	))
+
+	_, _, state, detail, err := fixture.service.AdmitAgentSubscriptionWithState(ctx, &models.AgentSubscription{
+		WorkspaceID: "ws1", SubscriberTaskID: "t1", SubscriberSessionID: "s1",
+		TargetKind: models.AgentSubscriptionTargetTask,
+		TargetKey:  "task:t1", TargetTaskID: "t1", Mode: models.AgentSubscriptionModeObserve,
+		Events: []string{agentSubscriptionEventSettled},
+	})
+	require.NoError(t, err)
+	require.Equal(t, agentSubscriptionStateWaiting, state,
+		"a running watcher must not make its own task target appear running")
+	require.Equal(t, "No sessions.", detail)
+}
+
 // @covers AC-TASKS-AGENT-SUBSCRIPTION-OWN-TASK-001.1, AC-TASKS-AGENT-SUBSCRIPTION-OWN-TASK-001.2
 func TestAgentSubscriptionOwnTaskExcludesWatcherFromSettledCycle(t *testing.T) {
 	fixture := newLifecycleDeliveryFixture(t, false)

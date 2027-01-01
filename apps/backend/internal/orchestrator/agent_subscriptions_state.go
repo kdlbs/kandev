@@ -324,11 +324,20 @@ func (s *Service) agentSubscriptionTaskCurrentState(
 	ctx context.Context,
 	taskID string,
 ) (string, string, error) {
+	return s.agentSubscriptionTaskCurrentStateExcludingSession(ctx, taskID, "")
+}
+
+func (s *Service) agentSubscriptionTaskCurrentStateExcludingSession(
+	ctx context.Context,
+	taskID, excludedSessionID string,
+) (string, string, error) {
 	sessions, err := s.repo.ListTaskSessions(ctx, taskID)
 	if err != nil {
 		return "", "", err
 	}
-	if len(sessions) == 0 {
+	sessions = agentSubscriptionSessionsExcluding(sessions, excludedSessionID)
+	activeSessions := len(sessions)
+	if activeSessions == 0 {
 		return agentSubscriptionStateWaiting, "No sessions.", nil
 	}
 	counts := make(map[string]int, 5)
@@ -360,12 +369,25 @@ func (s *Service) agentSubscriptionTaskCurrentState(
 		settled, ended := counts[agentSubscriptionEventSettled], counts[agentSubscriptionEventEnded]
 		if ended > 0 {
 			return agentSubscriptionEventSettled,
-				fmt.Sprintf("%d of %d sessions settled", settled, len(sessions)), nil
+				fmt.Sprintf("%d of %d sessions settled", settled, activeSessions), nil
 		}
 		return agentSubscriptionEventSettled,
 			fmt.Sprintf("All %d sessions settled.", settled), nil
 	}
 	return agentSubscriptionStateWaiting, "No sessions are active.", nil
+}
+
+func agentSubscriptionSessionsExcluding(sessions []*models.TaskSession, excludedSessionID string) []*models.TaskSession {
+	if excludedSessionID == "" {
+		return sessions
+	}
+	filtered := make([]*models.TaskSession, 0, len(sessions))
+	for _, session := range sessions {
+		if session.ID != excludedSessionID {
+			filtered = append(filtered, session)
+		}
+	}
+	return filtered
 }
 
 func (s *Service) agentSubscriptionSessionCurrentState(
