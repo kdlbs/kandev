@@ -416,6 +416,21 @@ func TestScriptRunnerInvocationUsesExitStatusOnly(t *testing.T) {
 	}
 }
 
+func TestScriptRunnerSkipsConfirmationWhenUploadNeverStarted(t *testing.T) {
+	invocation := scriptRunnerInvocation{runCommand: "run", confirmCommand: "confirm", runTimeout: time.Second}
+	var calls []string
+	_, err := runScriptWithConfirmation(context.Background(), invocation, func(_ context.Context, command string) (string, error) {
+		calls = append(calls, command)
+		return "", &scriptNeverStartedError{cause: errors.New("upload failed")}
+	})
+	if err == nil || !strings.Contains(err.Error(), "upload failed") {
+		t.Fatalf("run error = %v, want the upload failure", err)
+	}
+	if len(calls) != 1 || calls[0] != "run" {
+		t.Fatalf("commands after failed upload = %v, want only the initial run", calls)
+	}
+}
+
 func TestScriptRunnerOuterDeadlineIsAConfirmedScriptFailure(t *testing.T) {
 	invocation := scriptRunnerInvocation{runCommand: "run", confirmCommand: "confirm", runTimeout: 10 * time.Millisecond}
 	confirmCalls := 0
@@ -547,7 +562,9 @@ func TestScriptRunnerUnconfirmedStopsBlockRecovery(t *testing.T) {
 		}
 		return "", errors.New("confirm transport failed with secret-token")
 	})
-	if !errors.Is(err, errEnvironmentScriptNotStopped) || strings.Contains(err.Error(), "secret-token") || result.failed || calls != 2 {
+	var commandErr *spriteCommandExitError
+	if !errors.Is(err, errEnvironmentScriptNotStopped) || !errors.As(err, &commandErr) || commandErr.status != 7 ||
+		!strings.Contains(err.Error(), "status 7") || strings.Contains(err.Error(), "secret-token") || result.failed || calls != 2 {
 		t.Fatalf("unconfirmed result = %+v, err=%v, calls=%d", result, err, calls)
 	}
 }

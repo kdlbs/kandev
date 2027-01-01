@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 2,
+  "category": "breaking",
+  "summary": "Settings now lists active Sprites sandboxes and lets you test a token or selectively destroy sandboxes. Prepare scripts no longer receive SPRITES_API_TOKEN; update scripts that call the Sprites API and rotate tokens older sandboxes may hold."
+}

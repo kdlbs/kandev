@@ -988,5 +988,11 @@
   "prepareScriptRowCustom": "Script personalizado. É executado antes de o agente iniciar.",
   "cleanupScriptRowCustom": "Script personalizado. É executado após o fim da sessão.",
   "prepareScriptRowUnset": "Não definido. É executado antes de o agente iniciar.",
-  "cleanupScriptRowUnset": "Não definido. É executado após o fim da sessão."
+  "cleanupScriptRowUnset": "Não definido. É executado após o fim da sessão.",
+  "spritesTestStepToken": "Obter token da API",
+  "spritesTestStepList": "Listar sandboxes",
+  "spritesTestStepCreate": "Criar sandbox temporário",
+  "spritesTestStepCommand": "Executar um comando",
+  "spritesTestStepDelete": "Eliminar o sandbox temporário",
+  "spritesTestStepUnknown": "Passo de teste desconhecido"
 }

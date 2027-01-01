@@ -2324,7 +2324,7 @@ func registerSecondaryRoutes(
 	}
 
 	if p.secretStore != nil {
-		spriteshandlers.RegisterRoutes(p.router, p.gateway.Dispatcher, p.secretStore, p.log)
+		spriteshandlers.RegisterRoutes(p.router, p.gateway.Dispatcher, p.secretStore, p.taskRepo, p.lifecycleMgr, p.lifecycleMgr, p.log)
 		p.log.Debug("Registered Sprites handlers (HTTP + WebSocket)")
 	}
 

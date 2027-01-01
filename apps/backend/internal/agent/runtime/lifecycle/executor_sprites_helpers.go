@@ -99,6 +99,8 @@ func extractUploadHTTPStatus(msg string) int {
 	return code
 }
 
+const spriteAccountTokenEnv = "SPRITES_API_TOKEN"
+
 func (r *SpritesExecutor) buildSpriteEnv(env map[string]string, startup ...commonconfig.AgentctlStartupConfig) []string {
 	merged := env
 	if len(startup) > 0 {
@@ -106,7 +108,7 @@ func (r *SpritesExecutor) buildSpriteEnv(env map[string]string, startup ...commo
 	}
 	result := make([]string, 0, len(merged))
 	for k, v := range merged {
-		if k == githubauth.CredentialHelperPathEnv {
+		if k == spriteAccountTokenEnv || k == githubauth.CredentialHelperPathEnv {
 			continue
 		}
 		result = append(result, k+"="+v)

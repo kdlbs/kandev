@@ -192,6 +192,29 @@ func (r *Repository) GetTaskEnvironmentExistenceByTaskIDs(ctx context.Context, t
 	return r.batchedTaskIDExistence(ctx, "task_environments", taskIDs)
 }
 
+// SpriteNamesInUse reports the non-retired task environments that record each requested sandbox name.
+func (r *Repository) SpriteNamesInUse(ctx context.Context, names []string) (map[string]bool, error) {
+	result := make(map[string]bool, len(names))
+	if len(names) == 0 {
+		return result, nil
+	}
+	query, args, err := sqlx.In(`
+		SELECT DISTINCT sandbox_id
+		FROM task_environments
+		WHERE retired_at IS NULL AND sandbox_id != '' AND sandbox_id IN (?)`, names)
+	if err != nil {
+		return nil, err
+	}
+	var inUse []string
+	if err := r.ro.SelectContext(ctx, &inUse, r.ro.Rebind(query), args...); err != nil {
+		return nil, err
+	}
+	for _, name := range inUse {
+		result[name] = true
+	}
+	return result, nil
+}
+
 // UpdateTaskEnvironment updates an existing task environment.
 // Per-repo rows are not touched; use the TaskEnvironmentRepo CRUD methods.
 func (r *Repository) UpdateTaskEnvironment(ctx context.Context, env *models.TaskEnvironment) error {

@@ -1,7 +1,10 @@
 package lifecycle
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -56,7 +59,7 @@ func TestSpritesUploadAgentctlFilesystemPutAndExecutableCheck(t *testing.T) {
 		require.Len(t, api.fileWrites, 1)
 		require.Contains(t, api.fileWrites[0].path, "/usr/local/bin/.kandev-upload-")
 		require.Equal(t, "0600", api.fileWrites[0].mode)
-		require.Equal(t, []byte("agentctl fixture binary"), api.fileWrites[0].content)
+		require.Equal(t, []byte("agentctl fixture binary"), decompressSpriteTestPayload(t, api.fileWrites[0].content))
 		require.Equal(t, []string{"write", "exec"}, api.operations)
 		require.Len(t, api.execCommands, 1, "failed temporary upload must only run cleanup")
 		require.NotContains(t, api.execCommands[0], "test")
@@ -82,9 +85,19 @@ func TestSpritesUploadAgentctlFilesystemPutAndExecutableCheck(t *testing.T) {
 		require.Len(t, api.fileWrites, 1)
 		require.Contains(t, api.fileWrites[0].path, "/usr/local/bin/.kandev-upload-")
 		require.Equal(t, "0600", api.fileWrites[0].mode)
-		require.Equal(t, []byte("agentctl fixture binary"), api.fileWrites[0].content)
+		require.Equal(t, []byte("agentctl fixture binary"), decompressSpriteTestPayload(t, api.fileWrites[0].content))
 		require.Equal(t, []string{"write", "exec", "exec"}, api.operations)
 		require.Len(t, api.execCommands, 2)
 		require.Equal(t, []string{"test", "-x", "/usr/local/bin/agentctl"}, api.execCommands[1])
 	})
+}
+
+func decompressSpriteTestPayload(t *testing.T, payload []byte) []byte {
+	t.Helper()
+	reader, err := gzip.NewReader(bytes.NewReader(payload))
+	require.NoError(t, err)
+	data, err := io.ReadAll(reader)
+	require.NoError(t, err)
+	require.NoError(t, reader.Close())
+	return data
 }

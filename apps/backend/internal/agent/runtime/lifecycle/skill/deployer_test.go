@@ -10,6 +10,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle/skill"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kandev/kandev/internal/common/instructionrefs"
 	"github.com/kandev/kandev/internal/common/logger"
 )
 
@@ -294,7 +295,7 @@ func TestDeploy_Sprites_SetsManifestJSONMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Deploy: %v", err)
 	}
-	if !strings.HasPrefix(res.InstructionsDir, "/root/.kandev/runtime/") {
+	if res.InstructionsDir != instructionrefs.SpritesRuntimeBase+"/default/instructions/p1" {
 		t.Errorf("instructions dir = %q, want sprite-side", res.InstructionsDir)
 	}
 	raw, ok := res.Metadata[skill.MetadataKeySkillManifestJSON].(string)

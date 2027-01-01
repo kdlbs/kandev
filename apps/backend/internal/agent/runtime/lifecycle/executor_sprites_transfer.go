@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	cryptorand "crypto/rand"
 	"crypto/sha256"
@@ -48,9 +49,14 @@ func (e *spriteTransferCleanupError) Error() string {
 
 type spriteCommandHTTPStatusError struct {
 	statusCode int
+	errorCode  string
+	requestID  string
 }
 
 func (e *spriteCommandHTTPStatusError) Error() string {
+	if e.errorCode != "" {
+		return fmt.Sprintf("sprite command transport failed with HTTP %d (%s)", e.statusCode, e.errorCode)
+	}
 	return fmt.Sprintf("sprite command transport failed with HTTP %d", e.statusCode)
 }
 
@@ -170,6 +176,10 @@ func safeSpriteCommandError(err error) error {
 	if err == nil {
 		return nil
 	}
+	var scriptNotStarted *scriptNeverStartedError
+	if errors.As(err, &scriptNotStarted) && scriptNotStarted != nil {
+		return scriptNotStarted
+	}
 	if errors.Is(err, context.Canceled) {
 		return context.Canceled
 	}
@@ -203,7 +213,7 @@ func safeSpriteCommandError(err error) error {
 	}
 	var apiErr *sprites.APIError
 	if errors.As(err, &apiErr) && apiErr.StatusCode > 0 {
-		return &spriteCommandHTTPStatusError{statusCode: apiErr.StatusCode}
+		return newSpriteCommandHTTPStatusError(apiErr.StatusCode, apiErr.ErrorCode, apiErr.RequestID)
 	}
 	var exitErr *sprites.ExitError
 	if errors.As(err, &exitErr) {
@@ -211,13 +221,48 @@ func safeSpriteCommandError(err error) error {
 	}
 	var apiV2Err *spritesv2.Error
 	if errors.As(err, &apiV2Err) && apiV2Err.StatusCode > 0 {
-		return &spriteCommandHTTPStatusError{statusCode: apiV2Err.StatusCode}
+		return newSpriteCommandHTTPStatusError(apiV2Err.StatusCode, apiV2Err.Code, apiV2Err.RequestID)
 	}
 	var exitV2Err *spritesv2.ExitError
 	if errors.As(err, &exitV2Err) {
 		return &spriteCommandExitError{status: exitV2Err.Code}
 	}
 	return fmt.Errorf("sprite command failed")
+}
+
+func newSpriteCommandHTTPStatusError(statusCode int, errorCode, requestID string) *spriteCommandHTTPStatusError {
+	return &spriteCommandHTTPStatusError{
+		statusCode: statusCode,
+		errorCode:  safeSpriteProviderErrorCode(errorCode),
+		requestID:  safeSpriteProviderRequestID(requestID),
+	}
+}
+
+func safeSpriteProviderErrorCode(value string) string {
+	if len(value) == 0 || len(value) > 64 || value[0] < 'a' || value[0] > 'z' {
+		return ""
+	}
+	for i := 1; i < len(value); i++ {
+		char := value[i]
+		if (char < 'a' || char > 'z') && (char < '0' || char > '9') && char != '_' {
+			return ""
+		}
+	}
+	return value
+}
+
+func safeSpriteProviderRequestID(value string) string {
+	if len(value) == 0 || len(value) > 128 {
+		return ""
+	}
+	for i := range value {
+		char := value[i]
+		if (char < 'a' || char > 'z') && (char < 'A' || char > 'Z') &&
+			(char < '0' || char > '9') && char != '-' && char != '_' && char != '.' && char != ':' {
+			return ""
+		}
+	}
+	return value
 }
 
 func (r *SpritesExecutor) runSpriteCommandOutput(
@@ -269,18 +314,16 @@ func (r *SpritesExecutor) runSpriteCommandInput(
 	return out, safeSpriteCommandError(err)
 }
 
-func (r *SpritesExecutor) runSpriteCommandCombinedEnv(
+func (r *SpritesExecutor) runSpriteCommandCombined(
 	ctx context.Context,
 	token string,
 	sprite *sprites.Sprite,
 	backend spriteBackend,
 	name string,
-	env []string,
 	args ...string,
 ) ([]byte, error) {
 	if backend == spriteBackendV2 {
 		cmd := r.newSpritesV2Client(token).Sprites.Exec.Command(sprite.Name(), name, args...)
-		cmd.Env = env
 		out, err := cmd.CombinedOutput(ctx, 10*time.Minute)
 		return out, safeSpriteCommandError(err)
 	}
@@ -288,12 +331,11 @@ func (r *SpritesExecutor) runSpriteCommandCombinedEnv(
 		return nil, fmt.Errorf("sprite backend identity is required for command transport")
 	}
 	cmd := sprite.CommandContext(ctx, name, args...)
-	cmd.Env = env
 	out, err := cmd.CombinedOutput()
 	return out, safeSpriteCommandError(err)
 }
 
-func (r *SpritesExecutor) runSpriteCommandCombinedEnvStreaming(
+func (r *SpritesExecutor) runSpriteCommandCombinedStreaming(
 	ctx context.Context,
 	token string,
 	sprite *sprites.Sprite,
@@ -301,24 +343,42 @@ func (r *SpritesExecutor) runSpriteCommandCombinedEnvStreaming(
 	req *ExecutorCreateRequest,
 	onOutput func(string),
 	name string,
-	env []string,
 	args ...string,
 ) ([]byte, error) {
 	output := &spritePrepareOutputStream{req: req, onOutput: onOutput}
+	var runErr error
 	switch backend {
 	case spriteBackendV2:
 		cmd := r.newSpritesV2Client(token).Sprites.Exec.Command(sprite.Name(), name, args...)
-		cmd.Env = env
 		cmd.Stdout, cmd.Stderr = output, output
-		return outputAfterRun(output, cmd.RunStreaming(ctx))
+		runErr = cmd.RunStreaming(ctx)
 	case spriteBackendV1:
 		cmd := sprite.CommandContext(ctx, name, args...)
-		cmd.Env = env
 		cmd.Stdout, cmd.Stderr = output, output
-		return outputAfterRun(output, cmd.Run())
+		runErr = cmd.Run()
 	default:
 		return nil, fmt.Errorf("sprite backend identity is required for command transport")
 	}
+	if runErr == nil {
+		return output.Bytes(), nil
+	}
+	safeErr := safeSpriteCommandError(runErr)
+	r.logSpriteCommandHTTPError(safeErr)
+	return output.Bytes(), safeErr
+}
+
+func (r *SpritesExecutor) logSpriteCommandHTTPError(err error) {
+	if r == nil || r.logger == nil {
+		return
+	}
+	var statusErr *spriteCommandHTTPStatusError
+	if !errors.As(err, &statusErr) || statusErr == nil {
+		return
+	}
+	r.logger.Warn("Sprite command was rejected by the API",
+		zap.Int("status_code", statusErr.statusCode),
+		zap.String("error_code", statusErr.errorCode),
+		zap.String("request_id", statusErr.requestID))
 }
 
 func outputAfterRun(output *spritePrepareOutputStream, err error) ([]byte, error) {
@@ -326,6 +386,95 @@ func outputAfterRun(output *spritePrepareOutputStream, err error) ([]byte, error
 		return output.Bytes(), safeSpriteCommandError(err)
 	}
 	return output.Bytes(), nil
+}
+
+func (r *SpritesExecutor) runSpriteLauncher(
+	ctx context.Context,
+	token string,
+	sprite *sprites.Sprite,
+	backend spriteBackend,
+	req *ExecutorCreateRequest,
+	env []string,
+	command []string,
+	onOutput func(string),
+) ([]byte, error) {
+	launcherPath, err := spriteLauncherPath()
+	if err != nil {
+		return nil, &scriptNeverStartedError{cause: err}
+	}
+	contents, invalidNames := spriteLauncherContents(env, command)
+	for _, name := range invalidNames {
+		warning := fmt.Sprintf("Warning: environment variable %q was skipped because its name cannot be exported", name)
+		if onOutput != nil {
+			onOutput(warning)
+		} else if r.logger != nil {
+			r.logger.Warn("invalid Sprite launcher environment variable", zap.String("name", name))
+		}
+	}
+	if err := r.writeFileWithRetry(ctx, token, sprite, backend, "/tmp", launcherPath, contents, 0o600); err != nil {
+		return nil, &scriptNeverStartedError{cause: err}
+	}
+
+	output, runErr := r.runSpriteCommandCombinedStreaming(ctx, token, sprite, backend, req, onOutput, "sh", launcherPath)
+	if runErr != nil {
+		if _, started := scriptCommandExitStatus(runErr); !started {
+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), spriteTransferCleanup)
+			_, cleanupErr := r.runSpriteCommandOutput(cleanupCtx, token, sprite, backend, "rm", "-f", launcherPath)
+			cancel()
+			if cleanupErr != nil && r.logger != nil {
+				r.logger.Debug("remove unstarted Sprite launcher", zap.Error(safeSpriteCommandError(cleanupErr)))
+			}
+		}
+	}
+	return output, runErr
+}
+
+func spriteLauncherPath() (string, error) {
+	var nonce [16]byte
+	if _, err := cryptorand.Read(nonce[:]); err != nil {
+		return "", fmt.Errorf("create Sprite launcher identity: %w", err)
+	}
+	return "/tmp/kandev-launcher-" + hex.EncodeToString(nonce[:]) + ".sh", nil
+}
+
+func spriteLauncherContents(env, command []string) ([]byte, []string) {
+	var contents strings.Builder
+	contents.WriteString("#!/bin/sh\nrm -f -- \"$0\" || exit 125\n")
+	var invalidNames []string
+	for _, entry := range env {
+		name, value, ok := strings.Cut(entry, "=")
+		if !ok {
+			invalidNames = append(invalidNames, "")
+			continue
+		}
+		if !validSpriteLauncherEnvName(name) {
+			invalidNames = append(invalidNames, name)
+			continue
+		}
+		contents.WriteString("export ")
+		contents.WriteString(name)
+		contents.WriteByte('=')
+		contents.WriteString(shellQuote(value))
+		contents.WriteByte('\n')
+	}
+	contents.WriteString("exec ")
+	contents.WriteString(quoteShellArgs(command))
+	contents.WriteByte('\n')
+	return []byte(contents.String()), invalidNames
+}
+
+func validSpriteLauncherEnvName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for index, char := range []byte(name) {
+		if (char >= 'A' && char <= 'Z') || (char >= 'a' && char <= 'z') || char == '_' ||
+			(index > 0 && char >= '0' && char <= '9') {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func (r *SpritesExecutor) writeFileWithRetry(
@@ -338,6 +487,45 @@ func (r *SpritesExecutor) writeFileWithRetry(
 	data []byte,
 	mode os.FileMode,
 ) error {
+	return r.writeFilePayloadWithRetry(ctx, token, sprite, backend, allowedRoot, destination, data, data, mode, false)
+}
+
+func (r *SpritesExecutor) writeGzipFileWithRetry(
+	ctx context.Context,
+	token string,
+	sprite *sprites.Sprite,
+	backend spriteBackend,
+	allowedRoot string,
+	destination string,
+	data []byte,
+	mode os.FileMode,
+) error {
+	var compressed bytes.Buffer
+	writer, err := gzip.NewWriterLevel(&compressed, gzip.BestSpeed)
+	if err != nil {
+		return fmt.Errorf("create gzip writer for Sprite file: %w", err)
+	}
+	if _, err := writer.Write(data); err != nil {
+		return fmt.Errorf("compress Sprite file: %w", err)
+	}
+	if err := writer.Close(); err != nil {
+		return fmt.Errorf("finish compressed Sprite file: %w", err)
+	}
+	return r.writeFilePayloadWithRetry(ctx, token, sprite, backend, allowedRoot, destination, compressed.Bytes(), data, mode, true)
+}
+
+func (r *SpritesExecutor) writeFilePayloadWithRetry(
+	ctx context.Context,
+	token string,
+	sprite *sprites.Sprite,
+	backend spriteBackend,
+	allowedRoot string,
+	destination string,
+	payload []byte,
+	verifiedData []byte,
+	mode os.FileMode,
+	gzipEncoded bool,
+) error {
 	if backend != spriteBackendV1 && backend != spriteBackendV2 {
 		return fmt.Errorf("sprite backend identity is required for file transfer")
 	}
@@ -347,7 +535,7 @@ func (r *SpritesExecutor) writeFileWithRetry(
 	backoff := 700 * time.Millisecond
 	for attempt := 1; attempt <= spriteUploadMaxRetries+1; attempt++ {
 		attemptCtx, cancel := context.WithTimeout(ctx, spriteUploadAttemptTimeout)
-		err := r.writeSpriteFileOnce(attemptCtx, token, sprite, backend, allowedRoot, destination, data, mode)
+		err := r.writeSpriteFileOnce(attemptCtx, token, sprite, backend, allowedRoot, destination, payload, verifiedData, mode, gzipEncoded)
 		cancel()
 		if err == nil {
 			return nil
@@ -383,8 +571,10 @@ func (r *SpritesExecutor) writeSpriteFileOnce(
 	backend spriteBackend,
 	allowedRoot string,
 	destination string,
-	data []byte,
+	payload []byte,
+	verifiedData []byte,
 	mode os.FileMode,
+	gzipEncoded bool,
 ) error {
 	tempPath, err := spriteUploadTempPath(destination)
 	if err != nil {
@@ -393,12 +583,12 @@ func (r *SpritesExecutor) writeSpriteFileOnce(
 	if err := validateSpriteTransferPath(allowedRoot, tempPath); err != nil {
 		return err
 	}
-	digest := sha256.Sum256(data)
+	digest := sha256.Sum256(verifiedData)
 	args := []string{
 		allowedRoot,
 		destination,
 		tempPath,
-		strconv.Itoa(len(data)),
+		strconv.Itoa(len(verifiedData)),
 		hex.EncodeToString(digest[:]),
 		strconv.FormatUint(uint64(mode.Perm()), 8),
 		"current",
@@ -408,15 +598,18 @@ func (r *SpritesExecutor) writeSpriteFileOnce(
 		args = append(args, "controller")
 		cleanupArgs = append(cleanupArgs, "controller")
 	}
+	if gzipEncoded {
+		args = append(args, "gzip")
+	}
 	var transferErr error
 	if backend == spriteBackendV1 {
 		uploadSprite := r.newSpritesUploadClient(token).Sprite(sprite.Name())
-		transferErr = uploadSprite.Filesystem().WriteFileContext(ctx, tempPath, data, 0o600)
+		transferErr = uploadSprite.Filesystem().WriteFileContext(ctx, tempPath, payload, 0o600)
 		if transferErr == nil {
 			_, transferErr = r.runSpriteCommand(ctx, token, sprite, backend, spritePromoteScript(), args, nil)
 		}
 	} else {
-		_, transferErr = r.runSpriteCommand(ctx, token, sprite, backend, spriteUploadScript(), args, bytes.NewReader(data))
+		_, transferErr = r.runSpriteCommand(ctx, token, sprite, backend, spriteUploadScript(), args, bytes.NewReader(payload))
 	}
 	if transferErr == nil {
 		return nil
@@ -437,7 +630,14 @@ func spriteUploadScript() string {
 umask 077
 if [ -e "$temp" ] || [ -L "$temp" ]; then exit 31; fi
 ( set -C; : > "$temp" )
-trap 'rm -f -- "$temp"' EXIT HUP INT TERM
+raw=$temp
+decoded=$temp.decoded
+decoded_created=0
+cleanup_transfer() {
+  rm -f -- "$raw"
+  if [ "$decoded_created" = 1 ]; then rm -f -- "$decoded"; fi
+}
+trap cleanup_transfer EXIT HUP INT TERM
 cat > "$temp"
 ` + spriteTransferPublishScript()
 }
@@ -453,7 +653,14 @@ if [ "${8:-}" = controller ]; then
   source=$temp
   stage=$source.stage
   mkdir -- "$stage"
-  trap 'rm -f -- "$source" "$stage/agentctl"; rmdir -- "$stage"' EXIT HUP INT TERM
+  decoded=$stage/agentctl.decoded
+  decoded_created=0
+  cleanup_transfer() {
+    rm -f -- "$source" "$stage/agentctl"
+    if [ "$decoded_created" = 1 ]; then rm -f -- "$decoded"; fi
+    rmdir -- "$stage"
+  }
+  trap cleanup_transfer EXIT HUP INT TERM
   temp=$stage/agentctl
   cat -- "$source" > "$temp"
 fi
@@ -500,7 +707,15 @@ case "$dest" in "$root"/*) ;; *) exit 30 ;; esac
 }
 
 func spriteTransferPublishScript() string {
-	return `[ -f "$temp" ] && [ ! -L "$temp" ] || exit 35
+	return `if [ "${8:-}" = gzip ] || [ "${9:-}" = gzip ]; then
+  decoded=$temp.decoded
+  [ ! -e "$decoded" ] && [ ! -L "$decoded" ] || exit 32
+  ( set -C; : > "$decoded" ) || exit 31
+  decoded_created=1
+  if ! gzip -dc -- "$temp" > "$decoded"; then exit 35; fi
+  temp=$decoded
+fi
+[ -f "$temp" ] && [ ! -L "$temp" ] || exit 35
 actual_size=$(wc -c < "$temp" | tr -d '[:space:]')
 [ "$actual_size" = "$size" ] || exit 36
 actual_hash=$(sha256sum -- "$temp")
@@ -540,13 +755,16 @@ if [ "${3:-}" = controller ]; then
   [ ! -L "$stage" ] || exit 32
   if [ -e "$stage" ]; then
     [ -d "$stage" ] || exit 32
-    rm -f -- "$stage/agentctl"
+    [ ! -L "$stage/agentctl" ] && [ ! -L "$stage/agentctl.decoded" ] || exit 32
+    rm -f -- "$stage/agentctl" "$stage/agentctl.decoded"
     rmdir -- "$stage"
   fi
 fi
-if [ -L "$temp" ]; then exit 32; fi
-if [ -e "$temp" ]; then rm -f -- "$temp"; fi
-[ ! -e "$temp" ] && [ ! -L "$temp" ]`
+for path in "$temp" "$temp.decoded"; do
+  [ ! -L "$path" ] || exit 32
+  if [ -e "$path" ]; then rm -f -- "$path"; fi
+  [ ! -e "$path" ] && [ ! -L "$path" ] || exit 32
+done`
 }
 
 func spriteReadScript() string {
@@ -647,6 +865,6 @@ if [ ! -e /workspace ]; then
   fi
 fi
 test -d /workspace && test -w /workspace || exit 1
-for utility in cat chmod mv rm sha256sum stat tr wc; do command -v "$utility" >/dev/null 2>&1; done
+for utility in cat chmod gzip mv rm sha256sum stat tr wc; do command -v "$utility" >/dev/null 2>&1; done
 printf '%s\n' "$home"`
 }

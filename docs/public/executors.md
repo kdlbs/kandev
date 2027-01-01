@@ -1017,6 +1017,8 @@ Kandev supports Sprites 1 and Sprites 2. It reads the version from each sandbox 
 
 > **Protect your credentials.** Use a trusted sandbox. Setup scripts and agents can use all of a selected host GitHub account’s token permissions, including access to other repositories. Kandev applies configured network rules before uploading credentials on a fresh launch. If the rules are invalid or the provider rejects them, fix the rules or token permissions before retrying.
 
+Sandboxes created by older Kandev releases may still contain the Sprites account token. Rotate that token in Sprites.dev and update the secret selected by this profile before reusing those sandboxes.
+
 <details>
 <summary>Sprites.dev details</summary>
 
@@ -1024,7 +1026,7 @@ Kandev supports Sprites 1 and Sprites 2. It reads the version from each sandbox 
 
 1. Open **Settings > Executors** and choose **Sprites.dev** under **Create New Profile**. You can also choose **Add** on the Sprites.dev executor page.
 2. Name the profile. Under **API Key > Secret**, select a personal global secret or choose **Create new secret** to save your Sprites token. Kandev uses that secret for `SPRITES_API_TOKEN`.
-3. Choose **Test Connection** to check that Kandev can list Sprites with the token.
+3. Choose **Test Connection** to check the token, list sandboxes, create a temporary sandbox, run a command, and delete the temporary sandbox. The check creates a real sandbox. After the sandbox is created, Kandev attempts cleanup even if a later step fails.
 4. Under **Sprites version**, choose the version your Fly.io organization uses for new sprites. With **Sprites 2**, you can also choose the size and idle behavior.
 5. Review remote credentials, Git identity, scripts, and network policy, then choose **Save changes**.
 
