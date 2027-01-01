@@ -234,6 +234,7 @@ export function registerWorkspaceProfileSlotTests(mobile: boolean) {
         (item) => item.profile_id === profile.id && item.key === KEY,
       );
       expect(slot.state).toBe("unbound");
+      await clickOrTap(page.getByRole("tab", { name: "General", exact: true }), mobile);
       await page.locator("#profile-name").fill("Workspace slot executor updated");
       const secondSave = waitForHttp(
         page,

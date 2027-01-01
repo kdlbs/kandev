@@ -43,9 +43,7 @@ test("recovery estimates follow the selected profile without moving task control
     const workflowRows = await dialog.getByTestId("workflow-selector-row").count();
 
     const selector = testPage.getByTestId("executor-profile-selector");
-    await expect(
-      selector.getByTestId("executor-profile-option-provider").locator("span"),
-    ).toHaveText("Worktree");
+    await expect(selector).toContainText(profiles.worktree.name);
     await selector.click();
     const search = testPage.getByPlaceholder("Search profiles...");
     const spritesOption = testPage.getByRole("option").filter({ hasText: profiles.sprites.name });

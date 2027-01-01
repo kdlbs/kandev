@@ -79,7 +79,7 @@ export async function createMockRemoteProfile(
 const PREPARE_FAILURE_SCRIPT = "printf 'visible prepare failure\\n'; exit 1";
 const PREPARE_REPAIR_SCRIPT = "printf 'repaired prepare script\\n'";
 const PREPARE_REPAIR_PROMPT =
-  "The prepare script failed. Please diagnose the output, fix the setup, and propose the prepare script change for my review.";
+  "A setup step failed. Please diagnose its output, fix the script for that exact step, and propose only that script change for my review.";
 
 export async function runEnvironmentRepairJourney(
   page: Page,

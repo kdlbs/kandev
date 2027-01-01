@@ -25,9 +25,11 @@ func TestSSHWindowsScriptRunnerUsesLoaderSemanticsAndUTF8BOM(t *testing.T) {
 		"$__kLastOk = $?",
 		"if (-not $__kLastOk)",
 		"if ($LASTEXITCODE -is [int] -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
+		"WriteState(statePath, runnerPid, runnerTicks, name, \"timeout_pending\")",
 	} {
 		require.Contains(t, invocation.runCommand, want)
 	}
+	require.Contains(t, invocation.confirmCommand, "$state.EndsWith('|timeout_pending')")
 	require.Contains(t, invocation.confirmCommand, "kandev-script-timeout")
 	encoded := base64.StdEncoding.EncodeToString([]byte("Write-Output 'café'"))
 	require.Contains(t, invocation.runCommand, encoded)
@@ -97,6 +99,11 @@ func TestSSHWindowsScriptRunnerJobObject(t *testing.T) {
 					"-ExecutionPolicy", "Bypass", "-File", scriptPath)
 				output, err := cmd.CombinedOutput()
 				commandResults = append(commandResults, fmt.Sprintf("call %d: error=%v output=%s", len(commandResults)+1, err, strings.TrimSpace(string(output))))
+				if len(commandResults) == 1 {
+					statePath := filepath.Join(os.TempDir(), invocation.windowsRootName, "state.txt")
+					state, stateErr := os.ReadFile(statePath)
+					commandResults[0] += fmt.Sprintf(" state=%q stateErr=%v", strings.TrimSpace(string(state)), stateErr)
+				}
 				return string(output), err
 			}
 			result, err := runScriptWithConfirmation(context.Background(), invocation, run)
