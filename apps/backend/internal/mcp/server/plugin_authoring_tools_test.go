@@ -62,7 +62,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 		"types", "one call", "complete view source", "draftOnly true",
 		"private draft", "don't publish unless asked",
 		"todo/notes for private card data", "board/tasks for Kandev tasks",
-		"Cards cannot send email or schedule emails, reminders or automations",
+		pluginCardCapabilityLimitDescription,
 		"For lists, use functional setSaved(prev => ...) updates so concurrent chat edits replay",
 	} {
 		assert.Contains(t, create.Tool.Description, want)
@@ -124,7 +124,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	for name, want := range map[string][]string{
 		"create_home_card_kandev":   {"one call", "types", "complete view source"},
 		"check_home_card_kandev":    {"complete source", "located diagnostics", "state and next"},
-		"list_home_cards_kandev":    {"List Home cards", "state and optional next", "top-level next only explains", "when Home is empty, the next step is create_home_card_kandev", "Undo", "rename", "undo", "latestFromThisChat", "titleShared", "Ask which one", "Cards cannot send email or schedule emails, reminders or automations"},
+		"list_home_cards_kandev":    {"List Home cards", "state and optional next", "top-level next only explains", "when Home is empty, the next step is create_home_card_kandev", "Undo", "rename", "undo", "latestFromThisChat", "titleShared", "Ask which one", pluginCardCapabilityLimitDescription},
 		"apply_home_card_kandev":    {"Home card", "baseSelection", "draftOnly true"},
 		"undo_home_card_kandev":     {"undo", "revert", "remove", "Home card"},
 		"remove_home_card_kandev":   {"remove", "remove", "Home card", "Undo"},
@@ -148,6 +148,16 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 		for _, identity := range []string{"task_id", "session_id", "workspace_id", "user_id", "owner_id", "execution_id"} {
 			assert.NotContains(t, properties, identity, tool)
 		}
+	}
+}
+
+func TestHomeCardToolDescriptionsShareOneCapabilityLimit(t *testing.T) {
+	server := newPluginAuthoringTestServer(t, &testBackend{})
+	assert.Equal(t, "Cards cannot send email or run on a schedule yet; say so instead of promising.", pluginCardCapabilityLimitDescription)
+	for _, name := range []string{"create_home_card_kandev", "list_home_cards_kandev"} {
+		description := server.mcpServer.ListTools()[name].Tool.Description
+		assert.Contains(t, description, pluginCardCapabilityLimitDescription)
+		assert.Equal(t, 1, strings.Count(description, pluginCardCapabilityLimitDescription), name)
 	}
 }
 
