@@ -106,6 +106,7 @@ The approved mocks are kept locally in the task workspace and are not part of th
     "apps/web/components/settings/settings-save-provider.tsx",
     "apps/web/components/settings/system/storage/storage-actions.tsx",
     "apps/web/components/settings/system/storage/storage-adoption-field.tsx",
+    "apps/web/components/settings/system/storage/storage-cleanup-review-result.test.tsx",
     "apps/web/components/settings/system/storage/storage-cleanup-review-result.tsx",
     "apps/web/components/settings/system/storage/storage-cleanup-review-surface.tsx",
     "apps/web/components/settings/system/storage/storage-cleanup-review.tsx",

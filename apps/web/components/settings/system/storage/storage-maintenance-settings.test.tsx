@@ -473,7 +473,10 @@ describe("StorageMaintenanceSettings rules and review", () => {
 
     expect(
       (await screen.findByTestId("storage-review-provider-result-workspaces")).textContent,
-    ).toContain("Orphan task workspaces: freed 3 GB.");
+    ).toContain("Orphan task workspaces: 3 GB moved to quarantine.");
+    expect(screen.getByTestId("storage-review-provider-result-workspaces").textContent).toContain(
+      "Space is freed after permanent deletion.",
+    );
     expect(
       screen.getByTestId("storage-review-provider-result-docker_build_cache").textContent,
     ).toContain("Docker build cache: freed 5 GB.");

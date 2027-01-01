@@ -1137,6 +1137,7 @@
   "storageReviewResultTitle": "정리 결과",
   "storageReviewFreedBytes": "{{size}} 확보됨",
   "storageReviewProviderFreedBytes": "{{provider}}: {{size}} 확보됨.",
+  "storageReviewProviderQuarantinedBytes": "{{provider}}: {{size}} 격리됨.",
   "storageReviewProviderCounts": "{{provider}} 처리 결과: {{facts}}.",
   "storageReviewCountRemoved": "{{value}}개 제거",
   "storageReviewCountDeleted": "{{value}}개 삭제",

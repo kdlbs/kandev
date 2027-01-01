@@ -53,6 +53,7 @@ The approved mocks are kept locally in the task workspace and are not part of th
 {
   "version": 1,
   "inputs": [
+    "apps/web/components/settings/system/storage/storage-cleanup-review-result.test.tsx",
     "apps/web/components/settings/system/storage/storage-cleanup-review-result.tsx",
     "apps/web/components/settings/system/storage/storage-cleanup-review-surface.tsx",
     "apps/web/components/settings/system/storage/storage-cleanup-review.tsx",

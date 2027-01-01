@@ -159,6 +159,8 @@ test.describe("System temporary folders", () => {
     await expect(temporaryTrigger).toBeVisible();
     await temporaryTrigger.click();
     const entries = testPage.getByTestId("storage-temporary-entries");
+    const resource = testPage.getByTestId("storage-resource-system-temporary");
+    await expect(resource).toContainText("2 folders need permission. Their size is not included.");
     await expect(entries).toContainText("build-output");
     await expect(entries).toContainText("858.3 MB");
     await expect(entries).toContainText("Not tracked by Kandev");

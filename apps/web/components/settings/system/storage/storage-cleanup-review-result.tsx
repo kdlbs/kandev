@@ -8,8 +8,9 @@ import { StorageGoCacheReviewFacts } from "./storage-go-cache-result";
 import {
   StorageRunTechnicalDetails,
   TemporaryArtifactRunResult,
+  hasTemporaryArtifactResult,
 } from "./storage-run-result-details";
-import { storageGoCacheResultSummary } from "./storage-run-summary";
+import { storageFreedBytes, storageGoCacheResultSummary } from "./storage-run-summary";
 import type { StorageReviewOutcome } from "./storage-review-options";
 
 const ACTION_BUTTON_CLASS =
@@ -37,6 +38,7 @@ const COUNT_LABEL_KEYS: Readonly<Record<string, string>> = {
 type ProviderResultFact = {
   name: string;
   bytes: number | null;
+  quarantined: boolean;
   counts: Array<{ label: string; value: number }>;
 };
 
@@ -64,7 +66,11 @@ function otherProviderResultFacts(result: Record<string, unknown>): ProviderResu
       const provider = recordValue(value);
       const cleanup = recordValue(provider?.result) ?? provider;
       if (!cleanup) return [];
-      const bytes = ["reclaimed_bytes", "quarantined_bytes", "deleted_bytes", "bytes_reclaimed"]
+      const byteFields =
+        name === "workspaces"
+          ? ["quarantined_bytes", "reclaimed_bytes"]
+          : ["reclaimed_bytes", "quarantined_bytes", "deleted_bytes", "bytes_reclaimed"];
+      const bytes = byteFields
         .map((field) => cleanup[field])
         .find(
           (candidate) =>
@@ -77,7 +83,14 @@ function otherProviderResultFacts(result: Record<string, unknown>): ProviderResu
           : [];
       });
       if (bytes === undefined && counts.length === 0) return [];
-      return [{ name, bytes: typeof bytes === "number" ? bytes : null, counts }];
+      return [
+        {
+          name,
+          bytes: typeof bytes === "number" ? bytes : null,
+          quarantined: name === "workspaces",
+          counts,
+        },
+      ];
     });
 }
 
@@ -93,13 +106,26 @@ function OtherProviderReviewResults({ result }: { result: Record<string, unknown
         });
         return (
           <div key={fact.name} data-testid={`storage-review-provider-result-${fact.name}`}>
-            {fact.bytes !== null && (
+            {fact.bytes !== null && !fact.quarantined && (
               <p>
                 {t("system:storageReviewProviderFreedBytes", {
                   provider,
                   size: formatGigabytes(fact.bytes),
                 })}
               </p>
+            )}
+            {fact.bytes !== null && fact.quarantined && (
+              <>
+                <p>
+                  {t("system:storageReviewProviderQuarantinedBytes", {
+                    provider,
+                    size: formatGigabytes(fact.bytes),
+                  })}
+                </p>
+                <p className="text-muted-foreground">
+                  {t("system:storageTemporaryArtifactsFreedAfterDelete")}
+                </p>
+              </>
             )}
             {fact.counts.length > 0 && (
               <p>
@@ -167,8 +193,14 @@ export function ReviewOutcomeResult({
   canContinue: boolean;
 }) {
   const cleanup = result ? storageGoCacheResultSummary(result, message) : null;
+  const freedBytes = result ? storageFreedBytes(result) : 0;
+  const hasOtherProviderResults =
+    result !== null &&
+    (otherProviderResultFacts(result).length > 0 || hasTemporaryArtifactResult(result));
   const showZeroFreed =
     cleanup?.reclaimedBytes === 0 &&
+    freedBytes === 0 &&
+    !hasOtherProviderResults &&
     !cleanup.skipped &&
     (outcome === "succeeded" || outcome === "incomplete");
   return (
@@ -186,6 +218,7 @@ export function ReviewOutcomeResult({
         busyPolicyEnabled={busyPolicyEnabled}
         canContinue={canContinue}
         cleanup={cleanup}
+        freedBytes={freedBytes}
         showZeroFreed={showZeroFreed}
       />
     </div>
@@ -200,6 +233,7 @@ function ReviewOutcomeDetails({
   busyPolicyEnabled,
   canContinue,
   cleanup,
+  freedBytes,
   showZeroFreed,
 }: {
   outcome: Exclude<StorageReviewOutcome, null>;
@@ -209,14 +243,15 @@ function ReviewOutcomeDetails({
   busyPolicyEnabled: boolean;
   canContinue: boolean;
   cleanup: ReturnType<typeof storageGoCacheResultSummary> | null;
+  freedBytes: number;
   showZeroFreed: boolean;
 }) {
   const { t } = useTranslation();
   return (
     <>
-      {cleanup && (cleanup.reclaimedBytes > 0 || showZeroFreed) && (
+      {(freedBytes > 0 || showZeroFreed) && (
         <p className="text-lg font-semibold" data-testid="storage-review-freed">
-          {t("system:storageReviewFreedBytes", { size: formatGigabytes(cleanup.reclaimedBytes) })}
+          {t("system:storageReviewFreedBytes", { size: formatGigabytes(freedBytes) })}
         </p>
       )}
       <div className="space-y-1">

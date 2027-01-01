@@ -1137,6 +1137,7 @@
   "storageReviewResultTitle": "Resultado da limpeza",
   "storageReviewFreedBytes": "{{size}} libertados",
   "storageReviewProviderFreedBytes": "Espaço libertado em {{provider}}: {{size}}.",
+  "storageReviewProviderQuarantinedBytes": "{{provider}}: {{size}} foram movidos para quarentena.",
   "storageReviewProviderCounts": "Resultado de {{provider}}: {{facts}}.",
   "storageReviewCountRemoved": "removidos {{value}}",
   "storageReviewCountDeleted": "eliminados {{value}}",

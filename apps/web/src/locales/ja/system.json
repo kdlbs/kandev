@@ -1137,6 +1137,7 @@
   "storageReviewResultTitle": "クリーンアップ結果",
   "storageReviewFreedBytes": "{{size}} を解放しました",
   "storageReviewProviderFreedBytes": "{{provider}}: {{size}} を解放しました。",
+  "storageReviewProviderQuarantinedBytes": "{{provider}}: {{size}} を隔離しました。",
   "storageReviewProviderCounts": "{{provider}}: {{facts}}。",
   "storageReviewCountRemoved": "{{value}} 件を除去",
   "storageReviewCountDeleted": "{{value}} 件を削除",

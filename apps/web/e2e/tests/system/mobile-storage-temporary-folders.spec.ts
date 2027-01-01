@@ -90,10 +90,12 @@ test.describe("Mobile system temporary folders", () => {
     await openAllDiskUsage(testPage);
     const temporaryTrigger = testPage.getByTestId("storage-resource-system-temporary-trigger");
     await temporaryTrigger.tap();
+    const resource = testPage.getByTestId("storage-resource-system-temporary");
     const entries = testPage.getByTestId("storage-temporary-entries");
+    await expect(resource).toContainText("2 folders need permission. Their size is not included.");
     await expect(entries).toContainText("build-output");
+    await expect(entries).toContainText("858.3 MB");
     await expect(entries).toContainText("Not tracked by Kandev");
-    await expect(entries).toContainText("Unscanned usage is unknown");
     const review = testPage.getByTestId("storage-temporary-review-cleanup");
     const box = await review.boundingBox();
     expect(box).not.toBeNull();

@@ -696,12 +696,26 @@ export async function mockTemporaryEntryBreakdown(page: Page): Promise<void> {
       status: "partial",
       size_bytes: 1_200_000_000,
       included_in_total: false,
+      issues: [
+        {
+          code: "permission_denied",
+          count: 2,
+          sample_paths: ["/tmp/systemd-private-3f1c", "/tmp/systemd-private-77ab"],
+        },
+      ],
       roots: [
         {
           requested_path: "/isolated/tmp",
           path: "/isolated/tmp",
           status: "partial",
           size_bytes: 1_200_000_000,
+          issues: [
+            {
+              code: "permission_denied",
+              count: 2,
+              sample_paths: ["/tmp/systemd-private-3f1c", "/tmp/systemd-private-77ab"],
+            },
+          ],
           breakdown: {
             status: "partial",
             entries: [

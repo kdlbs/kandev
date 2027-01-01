@@ -64,6 +64,13 @@ const USEFUL_BYTE_FIELDS = [
   "deleted_bytes",
   "bytes_reclaimed",
 ] as const;
+const FREED_BYTE_FIELDS_BY_PROVIDER: Readonly<Record<string, readonly string[]>> = {
+  go_cache: ["reclaimed_bytes"],
+  workspace_dependencies: ["reclaimed_bytes"],
+  docker_build_cache: ["bytes_reclaimed"],
+  docker_unused_images: ["bytes_reclaimed"],
+  quarantine: ["deleted_bytes"],
+};
 const PRESERVED_STATES: readonly StorageRunState[] = [
   "queued",
   "running",
@@ -132,6 +139,18 @@ function runResultRecord(result: Record<string, unknown>): Record<string, unknow
 
 function finiteNonNegative(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+export function storageFreedBytes(result: Record<string, unknown>): number {
+  const outer = recordValue(result.result) ?? result;
+  return Object.entries(FREED_BYTE_FIELDS_BY_PROVIDER).reduce((total, [name, fields]) => {
+    const provider = recordValue(outer[name]);
+    const cleanup = recordValue(provider?.result) ?? provider;
+    const bytes = fields
+      .map((field) => finiteNonNegative(cleanup?.[field]))
+      .find((value) => value !== null);
+    return bytes === undefined || bytes === null ? total : total + bytes;
+  }, 0);
 }
 
 function providerEntries(result: Record<string, unknown>): Array<[string, unknown]> {

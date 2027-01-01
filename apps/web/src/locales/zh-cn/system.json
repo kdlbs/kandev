@@ -1137,6 +1137,7 @@
   "storageReviewResultTitle": "清理结果",
   "storageReviewFreedBytes": "已释放 {{size}}",
   "storageReviewProviderFreedBytes": "{{provider}}：释放 {{size}}。",
+  "storageReviewProviderQuarantinedBytes": "{{provider}}：{{size}} 已移至隔离区。",
   "storageReviewProviderCounts": "{{provider}}：{{facts}}。",
   "storageReviewCountRemoved": "已移除 {{value}} 个",
   "storageReviewCountDeleted": "已删除 {{value}} 个",

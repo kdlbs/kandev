@@ -1137,6 +1137,7 @@
   "storageReviewResultTitle": "Cleanup result",
   "storageReviewFreedBytes": "Freed {{size}}",
   "storageReviewProviderFreedBytes": "{{provider}}: freed {{size}}.",
+  "storageReviewProviderQuarantinedBytes": "{{provider}}: {{size}} moved to quarantine.",
   "storageReviewProviderCounts": "{{provider}}: {{facts}}.",
   "storageReviewCountRemoved": "removed {{value}}",
   "storageReviewCountDeleted": "deleted {{value}}",

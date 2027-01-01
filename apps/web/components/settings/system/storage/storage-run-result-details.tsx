@@ -25,6 +25,10 @@ function temporaryArtifactResult(result: Record<string, unknown>): {
   };
 }
 
+export function hasTemporaryArtifactResult(result: Record<string, unknown>): boolean {
+  return temporaryArtifactResult(result) !== null;
+}
+
 export function TemporaryArtifactRunResult({ result }: { result: Record<string, unknown> }) {
   const { t } = useTranslation();
   const cleanup = temporaryArtifactResult(result);

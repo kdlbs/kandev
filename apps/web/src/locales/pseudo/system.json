@@ -1137,6 +1137,7 @@
   "storageReviewResultTitle": "Ćĺēàńũƥ ŕēśũĺţ",
   "storageReviewFreedBytes": "Ƒŕēēď {{size}}",
   "storageReviewProviderFreedBytes": "{{provider}}: ƒŕēēď {{size}}.",
+  "storageReviewProviderQuarantinedBytes": "{{provider}}: {{size}} ḿōvēď ţō qũàŕàńţĩńē.",
   "storageReviewProviderCounts": "{{provider}}: {{facts}}.",
   "storageReviewCountRemoved": "ŕēḿōvēď {{value}}",
   "storageReviewCountDeleted": "ďēĺēţēď {{value}}",
