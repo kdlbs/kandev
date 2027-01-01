@@ -264,7 +264,7 @@ only resolved context during task changes. Never infer step from agent state.
 
 ### Phone row running state (.6)
 
-`TaskItemMobileContext` renders nothing for a status with the `running` tone, including its separator. The status still resolves, so a running task never falls through to an idle or terminal label. `TaskItemStatusIcon` with `greenRunning` is the only running indicator. Request, background, wait and terminal labels are unchanged.
+`TaskItemMobileContext` omits the running label and its separator. The status still resolves, so a running task never falls through to an idle or terminal label. The shared yellow `TaskItemStatusIcon` is the only running indicator.
 
 ### Session identity (.3)
 
@@ -319,7 +319,7 @@ padding and audit TaskSwitcher row wrappers. Scope edge-to-edge paint to
 List, preserving one internal gutter, safe areas, accessible nesting,
 pagination and the desktop sidebar. Show the task step and existing task
 activity beneath each title. Omit unresolved metadata and separators.
-Give wrapping titles equal vertical padding. Use green for running and neutral, distinct question and approval symbols. Show Done once for terminal tasks
+Give wrapping titles equal vertical padding. Use yellow for running and neutral, distinct question and approval symbols. Show Done once for terminal tasks
 and reserve Ready for review for reviewable results in nonterminal steps.
 Do not infer task activity from a single session. Keep the existing floating
 plus above the lower right safe area. Reserve trailing scroll space for

@@ -32,9 +32,10 @@ action before entering a message.
 - **AC-UI-PHONE-COMPOSER-001.2:** A single tap on the model opens its
   settings with the full current selection, available alternatives and
   supported configuration. Keep the active provider and a recognizable
-  model label visible on the trigger. Show the effective mode in the
-  sheet and preserve requested versus running mode feedback. Expose a
-  direct mode entry when mode exists alone.
+  model label visible on the trigger. Keep the composer row free of mode
+  controls. Show the effective mode and requested versus running feedback
+  in the model sheet when available, or in More when only mode is available.
+  Hide the mode selector while the session is starting or preparing its workspace.
 - **AC-UI-PHONE-COMPOSER-001.3:** A visible, accessible More button shall
   reveal all eligible secondary actions by name. Preserve active plan,
   context and warning cues when closed. Actions requiring confirmation

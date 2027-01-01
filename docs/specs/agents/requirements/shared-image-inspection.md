@@ -29,10 +29,12 @@ independent [task contract](../../tasks/requirements/question-image-previews.md)
 - **AC-AGENTS-SHARED-IMAGE-INSPECTION-001.4:** The modal shall contain scrolling and keep its controls reachable, lock background interaction, and dismiss through Escape, close, and outside activation. Dismissal shall restore focus to the opener when it remains available. On phones, controls shall have at least 44px touch targets, remain within safe areas, and introduce no document horizontal overflow.
 - **AC-AGENTS-SHARED-IMAGE-INSPECTION-001.5:** The existing noninteractive image branch, native file-card target replacement and disclosure behavior, and clarification image inspection and answer lifecycle shall retain their existing contracts. Image loading or decoding failure shall not prevent dismissal.
 - **AC-AGENTS-SHARED-IMAGE-INSPECTION-001.6:** Opening a shared image preview on a phone shall show a single control bar with Fit, Actual size and Close. No second toolbar or empty strip shall take space from the image. Controls shall remain reachable during inspection, rotation and image failure. Desktop layout shall remain unchanged.
+- **AC-AGENTS-SHARED-IMAGE-INSPECTION-001.7:** When a rich output shows more than one image preview, opening one shall offer Previous and Next across the previews open in that output, in card order, with the same keyboard and swipe behavior as other image galleries. Collapsed or unavailable previews are not included, and no extra file read occurs. Images in other outputs are not included.
+- **AC-AGENTS-SHARED-IMAGE-INSPECTION-001.8:** Image file card actions shall never cover the card's icon, title, path or caption. The actions shall share one row. When the card is too narrow for their labels, they shall show as icons that keep their accessible names, including for side-by-side cards on a wide screen.
 
 ## Exclusions
 
-Pinch or drag zoom, arbitrary scaling, downloads, galleries, editor redesign,
+Pinch or drag zoom, arbitrary scaling, downloads, galleries outside AC .7, editor redesign,
 new image formats or preferences, and changes to network, authorization, or
 attachment lifecycles are outside this capability.
 

@@ -2,7 +2,15 @@
 
 import { createPortal } from "react-dom";
 import { TokenUsageDisplay } from "./token-usage-display";
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   IconAlertTriangle,
@@ -80,7 +88,10 @@ function PhonePluginActions({ toolbar }: { toolbar: MobileToolbarProps }) {
   );
 }
 
-type PhoneToolsProps = MobileToolbarProps & { compactUsage: boolean };
+type PhoneToolsProps = MobileToolbarProps & {
+  compactUsage: boolean;
+  renderMode?: (close: () => void) => ReactNode;
+};
 
 function PlanTools({ toolbar, close }: { toolbar: MobileToolbarProps; close: () => void }) {
   const { t } = useTranslation();
@@ -178,6 +189,7 @@ function ToolRows({
   return (
     <>
       <PlanTools toolbar={toolbar} close={close} />
+      {toolbar.renderMode?.(close)}
       <div ref={mountPlugins} />
       {toolbar.compactUsage && (
         <TokenUsageDisplay

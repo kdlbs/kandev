@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useMemo } from "react";
+import { memo, useCallback, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
 import { ModeSelector } from "./mode-selector";
@@ -34,6 +34,10 @@ type ModelSelectorProps = {
   triggerClassName?: string;
   showAgentIcon?: boolean;
   includePhoneMode?: boolean;
+  renderPhoneControls?: (
+    model: ReactNode,
+    renderMode?: (close: () => void) => ReactNode,
+  ) => ReactNode;
 };
 
 function shouldHideModelSelector(input: {
@@ -561,6 +565,7 @@ export const ModelSelector = memo(function ModelSelector({
   triggerClassName,
   showAgentIcon = false,
   includePhoneMode = false,
+  renderPhoneControls,
 }: ModelSelectorProps) {
   const { t } = useTranslation();
   const feedback = usePickerConfigurationFeedback(sessionId, "model");
@@ -613,28 +618,16 @@ export const ModelSelector = memo(function ModelSelector({
     requiredKeys,
     willHide: hideSelector,
   });
-  if (hideSelector)
-    return includePhoneMode ? (
-      <ModeSelector
-        modeFeedback={modeFeedback}
-        sessionId={sessionId}
-        triggerClassName={triggerClassName}
-      />
-    ) : null;
+  const renderMode = includePhoneMode
+    ? (close: () => void) => (
+        <ModeSelector modeFeedback={modeFeedback} sessionId={sessionId} onEmbeddedSelect={close} />
+      )
+    : undefined;
+  if (hideSelector) return renderPhoneControls?.(null, renderMode) ?? null;
 
-  return (
+  const selector = (
     <ModelConfigSelector
-      renderPhoneOptions={
-        includePhoneMode
-          ? (close) => (
-              <ModeSelector
-                modeFeedback={modeFeedback}
-                sessionId={sessionId}
-                onEmbeddedSelect={close}
-              />
-            )
-          : undefined
-      }
+      renderPhoneOptions={renderMode}
       providerIcon={providerIcon}
       modelOptions={modelOptions}
       currentModel={currentModel}
@@ -653,4 +646,5 @@ export const ModelSelector = memo(function ModelSelector({
       currentModelSuffix={currentModelSuffix}
     />
   );
+  return renderPhoneControls ? renderPhoneControls(selector) : selector;
 });

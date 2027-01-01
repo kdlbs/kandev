@@ -317,7 +317,6 @@ function TaskItemMobileContext({
         <span
           className={cn(
             "flex min-w-0 shrink-0 items-center gap-1",
-            visibleStatus.tone === "running" && "text-green-600 dark:text-green-500",
             visibleStatus.tone === "request" && "text-foreground",
           )}
           data-testid="mobile-task-activity"

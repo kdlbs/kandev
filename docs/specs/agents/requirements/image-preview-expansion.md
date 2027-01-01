@@ -35,7 +35,8 @@ disclosure, loading, retries, and retained choices.
 ## Out of scope
 
 - File-tree/editor image viewers, attachment redesign, and images inside Markdown.
-- New image formats, SVG rendering changes, pinch zoom, pan, downloads, or galleries.
+- New image formats, SVG rendering changes, pinch zoom, pan, downloads. Gallery navigation belongs to
+  [shared image inspection](shared-image-inspection.md).
 - Changes to file authorization, retention or rich-output schemas.
 - New expansion actions for loading, unavailable, text, or non-image binary previews.
 
