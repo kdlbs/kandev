@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Session Cost now keeps saved usage totals updating when a session's actor attribution, observed coverage, or transcript changes."
+}

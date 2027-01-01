@@ -68,6 +68,7 @@ Run the PostgreSQL variants with the package's PostgreSQL test settings.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6600.json",
     "apps/backend/internal/analytics/repository/sqlite/usage_history_targets.go",
     "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_namespace.go",
     "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_stage.go",
@@ -152,6 +153,48 @@ Run the PostgreSQL variants with the package's PostgreSQL test settings.
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/focused-final.txt": "a974078fd66ec58db993ad3423cd5553264d920f1dd02f4acd26165286cb84ee",
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/package-suite.txt": "cb62700d56bd8f65a2f59beda76f4bb6945fd86bca681cffa2c3c7b4e9ff2100"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "transcript-change-preserves-and-deduplicates-sources",
+    "attempt": 2,
+    "resolution": "Refreshed the scenario receipt after adding the PR 6600 release highlight to the declared package inputs; implementation and focused test results remain current.",
+    "revision": "2538678552833c51d4c4053441a2b5437109472a-dirty",
+    "digest": "6995ed8522d84f3d151b834f8928883f4b3e778970869849adc201564ccf3c36",
+    "observed": "The focused SQLite run again confirms rank 0 wins the duplicate and repeated preservation keeps the 90-token and 90-subcent totals stable. The package suite passed. PostgreSQL variants skipped because KANDEV_TEST_POSTGRES_DSN is unset.",
+    "commands": [
+      "go test -v -trimpath -tags fts5 ./internal/analytics/repository/sqlite/ -run '^(TestUsageOwnershipLineage(Postgres)?AcrossAttributionAndCoverageChanges|TestUsageOwnershipLineage(Postgres)?RejectsOtherSubjectsTranscriptsAndIneligibleSources|TestUsageOwnership(Postgres)?RetainsPriorTranscriptSourceAfterTranscriptChange|TestUsageOwnership(Postgres)?TranscriptTargetsHonorErasureAndSourceScope)$' -count=1",
+      "go test -trimpath -tags fts5 ./internal/analytics/repository/sqlite/ -count=1"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/focused-release-note.txt",
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/package-suite.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/focused-release-note.txt": "f8210c32704b4fffa92e9d04078ac5c97a4f5a22fe6af8cc19cf8f1ce44d0733",
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/package-suite.txt": "cb62700d56bd8f65a2f59beda76f4bb6945fd86bca681cffa2c3c7b4e9ff2100"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "transcript-targets-respect-erasure-and-scope-fences",
+    "attempt": 2,
+    "resolution": "Refreshed the scenario receipt after adding the PR 6600 release highlight to the declared package inputs; implementation and focused test results remain current.",
+    "revision": "2538678552833c51d4c4053441a2b5437109472a-dirty",
+    "digest": "6995ed8522d84f3d151b834f8928883f4b3e778970869849adc201564ccf3c36",
+    "observed": "The focused SQLite run confirms erasure still rejects publication without advancing the generation or changing outputs, and a transferred workspace receives no prior transcript target or grant. The package suite passed. PostgreSQL variants skipped because KANDEV_TEST_POSTGRES_DSN is unset.",
+    "commands": [
+      "go test -v -trimpath -tags fts5 ./internal/analytics/repository/sqlite/ -run '^(TestUsageOwnershipLineage(Postgres)?AcrossAttributionAndCoverageChanges|TestUsageOwnershipLineage(Postgres)?RejectsOtherSubjectsTranscriptsAndIneligibleSources|TestUsageOwnership(Postgres)?RetainsPriorTranscriptSourceAfterTranscriptChange|TestUsageOwnership(Postgres)?TranscriptTargetsHonorErasureAndSourceScope)$' -count=1",
+      "go test -trimpath -tags fts5 ./internal/analytics/repository/sqlite/ -count=1"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/focused-release-note.txt",
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/package-suite.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/focused-release-note.txt": "f8210c32704b4fffa92e9d04078ac5c97a4f5a22fe6af8cc19cf8f1ce44d0733",
       "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/package-suite.txt": "cb62700d56bd8f65a2f59beda76f4bb6945fd86bca681cffa2c3c7b4e9ff2100"
     },
     "verdict": "pass"
