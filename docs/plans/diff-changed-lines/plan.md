@@ -1,6 +1,6 @@
 ---
 created: 2027-01-01
-status: complete
+status: implemented
 requirements:
   - REQ-UI-DIFF-CHANGED-LINES-001
 system_design:

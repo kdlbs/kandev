@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { watchWs } from "../../helpers/causal-waits";
 import { GitHelper, makeGitEnv } from "../../helpers/git-helper";
 import { waitForWorkspacePath } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
@@ -27,6 +28,7 @@ test.describe("Diff comment on a line that starts with dashes", () => {
       },
     );
     if (!task.session_id) throw new Error("SQL diff task has no session");
+    const ws = watchWs(testPage);
     await testPage.goto(`/t/${task.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
@@ -39,7 +41,7 @@ test.describe("Diff comment on a line that starts with dashes", () => {
     git.commit("add seed.sql");
     git.modifyFile("seed.sql", "SELECT 1;\nSELECT 2;\n");
 
-    await testPage.locator(".dv-default-tab", { hasText: "Changes" }).click();
+    await session.clickTab("Changes");
     await testPage.getByTestId("file-row-seed.sql").click();
 
     const removedLine = testPage
@@ -53,8 +55,12 @@ test.describe("Diff comment on a line that starts with dashes", () => {
     await expect(commentBox).toBeHidden();
 
     await session.sessionTabBySessionId(task.session_id).click();
+    const turnCompleted = ws.waitForEvent("session.turn.completed", {
+      timeout: 30_000,
+      where: (payload) => payload.session_id === task.session_id,
+    });
     await session.sendMessage("Please look at my comment.");
-    await session.waitForChatIdle({ timeout: 30_000 });
+    await turnCompleted;
     // Once in the sent message and once in the reply, where the mock agent
     // repeats the prompt that it received.
     await expect(session.chat.getByText("-- seed data", { exact: true })).toHaveCount(2);

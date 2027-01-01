@@ -116,6 +116,49 @@ pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/git/diff-
       "~/.cache/kdev-control/runs/diff-changed-lines/checks.log": "32dc016ee34a3ca0be88c294237a1ebb9f268772b21539ccd226399ed09417fb"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "comment-quote",
+    "attempt": 2,
+    "revision": "d4b86bb6c + working tree",
+    "digest": "8a6e043e0771409c77bfda02ed3f62376c8affc8168a33552977532b717b5279",
+    "proof_kind": "simulated",
+    "observed": "The browser test opens the Changes tab with clickTab and waits for the completed turn. It passes, and so do the 191 unit tests. The specification and diff gates pass.",
+    "resolution": "Refreshed after review changes to the browser test.",
+    "commands": [
+      "pnpm --dir apps/web exec vitest run lib/diff components/editors/monaco components/diff",
+      "pnpm --dir apps/web e2e:run --host --shards 1 tests/git/diff-comment-dash-line.spec.ts -- --retries=0 --workers=1",
+      "python3 scripts/lint-spec-files.py --all",
+      "git diff --check"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/diff-changed-lines/checks-2.log",
+      "~/.cache/kdev-control/runs/diff-changed-lines/e2e-2.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/diff-changed-lines/checks-2.log": "0d8d10dd2f9ca3c342803f1cdebec1a113cdda4b24a647162dfcb431201971ba",
+      "~/.cache/kdev-control/runs/diff-changed-lines/e2e-2.log": "d8411e2de43a5f52a85a48ed216e3b587af27f635f7d8a56b2df73a787f7b264"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "editor-sides",
+    "attempt": 2,
+    "revision": "d4b86bb6c + working tree",
+    "digest": "8a6e043e0771409c77bfda02ed3f62376c8affc8168a33552977532b717b5279",
+    "proof_kind": "simulated",
+    "observed": "Unchanged code. The 191 unit tests pass again.",
+    "resolution": "Refreshed after review changes to the browser test.",
+    "commands": [
+      "pnpm --dir apps/web exec vitest run lib/diff components/editors/monaco components/diff"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/diff-changed-lines/checks-2.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/diff-changed-lines/checks-2.log": "0d8d10dd2f9ca3c342803f1cdebec1a113cdda4b24a647162dfcb431201971ba"
+    },
+    "verdict": "pass"
   }
 ]
 ```
