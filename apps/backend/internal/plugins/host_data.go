@@ -30,8 +30,9 @@ import (
 
 	githubsvc "github.com/kandev/kandev/internal/github"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	"github.com/kandev/kandev/pkg/pluginsdk"
+	"github.com/kdlbs/kandev/pluginsdk"
 )
 
 // Resource names gating the Host data API's read RPCs, per ADR 0043: each
@@ -45,6 +46,7 @@ const (
 	resourceExecutorProfiles = "executor_profiles"
 	resourceRepositories     = "repositories"
 	resourceMessages         = "messages"
+	resourceSessionUsage     = "session_usage"
 	resourceInteractions     = "interactions"
 )
 
@@ -142,6 +144,15 @@ type taskDataSource interface {
 	GetExecutorRunningBySessionID(ctx context.Context, sessionID string) (*taskmodels.ExecutorRunning, error)
 	ListAllExecutorProfiles(ctx context.Context) ([]*taskmodels.ExecutorProfile, error)
 	GetExecutor(ctx context.Context, id string) (*taskmodels.Executor, error)
+	BuildDependencyViews(ctx context.Context, tasks []*taskmodels.Task) map[string]taskservice.DependencyView
+	BuildDependencyViewsBounded(ctx context.Context, tasks []*taskmodels.Task) (map[string]taskservice.DependencyView, error)
+}
+
+// pluginSessionDataSource is the optional SQL-backed cross-task session
+// query. It stays separate from taskDataSource so existing focused test
+// sources remain valid while production task service wiring can opt in.
+type pluginSessionDataSource interface {
+	ListSessionsForPlugin(ctx context.Context, filter taskmodels.PluginSessionFilter) ([]*taskmodels.TaskSession, error)
 }
 
 // workflowLister is the narrow slice of internal/task/service.Service the
@@ -184,6 +195,13 @@ type sessionCodeStatsSource interface {
 	ListSessionCodeStats(ctx context.Context, filter analyticsmodels.SessionCodeStatsFilter) ([]*analyticsmodels.SessionCodeStats, error)
 }
 
+// sessionUsageSource is the narrow analytics service seam for the source-aware
+// usage Host API. The plugin id is supplied separately so the service can
+// derive the source namespace at the host boundary.
+type sessionUsageSource interface {
+	ListCanonicalSessionUsageMeasurements(ctx context.Context, filter analyticsmodels.SessionUsageFilter) ([]analyticsmodels.SessionUsageMeasurement, error)
+}
+
 // messageDataSource is the narrow slice of internal/task/service.Service the
 // Messages().List RPC needs. ListMessagesForPlugin filters by session/task
 // ids and a created_at time range, returning oldest-first with SQL-level
@@ -191,6 +209,17 @@ type sessionCodeStatsSource interface {
 // HasMore without a second count query).
 type messageDataSource interface {
 	ListMessagesForPlugin(ctx context.Context, filter taskmodels.PluginMessageFilter) ([]*taskmodels.Message, error)
+}
+
+// PendingTaskTransitionRecord is a bounded adapter projection of a pending
+// workflow move. It carries no agent prompt or executor data.
+type PendingTaskTransitionRecord struct {
+	ID, TaskID, SessionID, WorkflowID, WorkflowStepID string
+	QueuedAt                                          time.Time
+}
+
+type pendingTaskTransitionSource interface {
+	ListPendingTaskTransitions(context.Context) ([]PendingTaskTransitionRecord, error)
 }
 
 // ── pluginHost accessors ────────────────────────────────────────────────
@@ -221,6 +250,19 @@ func (h *pluginHost) Sessions() pluginsdk.SessionReader {
 		return h.UnimplementedHostData.Sessions()
 	}
 	return sessionReader{host: h}
+}
+
+func (h *pluginHost) Usage() pluginsdk.UsageReader {
+	if !h.capabilities.CanRead(resourceSessionUsage) && !h.capabilities.CanWrite(resourceSessionUsage) {
+		return deniedUsageReader{}
+	}
+	if h.usageDep == nil {
+		return h.UnimplementedHostData.Usage()
+	}
+	if h.usageDep() == nil {
+		return h.UnimplementedHostData.Usage()
+	}
+	return usageReader{host: h}
 }
 
 func (h *pluginHost) Workspaces() pluginsdk.WorkspaceReader {
@@ -289,6 +331,12 @@ func (deniedSessionReader) List(context.Context, pluginsdk.SessionFilter, plugin
 	return nil, nil, permissionDenied(apiReadCapability(resourceSessions))
 }
 
+type deniedUsageReader struct{}
+
+func (deniedUsageReader) ListCanonical(context.Context, pluginsdk.SessionUsageFilter, pluginsdk.Page) ([]pluginsdk.SessionUsageMeasurement, *pluginsdk.PageInfo, error) {
+	return nil, nil, permissionDenied(apiReadCapability(resourceSessionUsage))
+}
+
 func (deniedSessionReader) CodeStats(context.Context, pluginsdk.SessionFilter, pluginsdk.Page) ([]pluginsdk.SessionCodeStats, *pluginsdk.PageInfo, error) {
 	return nil, nil, permissionDenied(apiReadCapability(resourceSessions))
 }
@@ -342,6 +390,28 @@ const taskFetchPageSize = 1000
 
 type taskReader struct{ host *pluginHost }
 
+// fetchTaskPage resolves, filters, sorts, and paginates matching tasks,
+// returning the raw models backing exactly the returned page (not the whole
+// matching set). Both taskReader.List (gRPC ListTasks, which has no further
+// narrowing) and the canvas task-list route (which narrows further by
+// binding scope, and so must derive dependencies AFTER that narrowing
+// rather than trust this method's caller to have already bounded the set)
+// call this to fetch.
+func (h *pluginHost) fetchTaskPage(ctx context.Context, filter pluginsdk.TaskFilter, page pluginsdk.Page) ([]*taskmodels.Task, *pluginsdk.PageInfo, error) {
+	workspaceIDs, err := h.resolveWorkspaceIDs(ctx, filter.WorkspaceIDs)
+	if err != nil {
+		return nil, nil, err
+	}
+	tasks, err := h.fetchTasksForWorkspaces(ctx, workspaceIDs, filter.IncludeEphemeral, filter.IncludeArchived)
+	if err != nil {
+		return nil, nil, err
+	}
+	tasks = filterTasks(tasks, filter)
+	sortTasksNewestFirst(tasks)
+	models, info := paginate(tasks, page)
+	return models, info, nil
+}
+
 func (r taskReader) List(ctx context.Context, filter pluginsdk.TaskFilter, page pluginsdk.Page) ([]pluginsdk.Task, *pluginsdk.PageInfo, error) {
 	if !r.host.capabilities.CanRead(resourceTasks) {
 		return nil, nil, permissionDenied(apiReadCapability(resourceTasks))
@@ -349,21 +419,19 @@ func (r taskReader) List(ctx context.Context, filter pluginsdk.TaskFilter, page 
 	if r.host.taskData == nil {
 		return r.host.UnimplementedHostData.Tasks().List(ctx, filter, page)
 	}
-	workspaceIDs, err := r.host.resolveWorkspaceIDs(ctx, filter.WorkspaceIDs)
+	models, info, err := r.host.fetchTaskPage(ctx, filter, page)
 	if err != nil {
 		return nil, nil, err
 	}
-	tasks, err := r.host.fetchTasksForWorkspaces(ctx, workspaceIDs, filter.IncludeEphemeral, filter.IncludeArchived)
-	if err != nil {
-		return nil, nil, err
-	}
-	tasks = filterTasks(tasks, filter)
-	sortTasksNewestFirst(tasks)
-	items, info := paginate(tasksToDTOs(tasks), page)
-	// Attached AFTER pagination so the PR lookup covers one page, not the whole
-	// workspace: a campaign-sized read would otherwise fan out over every task
-	// kandev holds to fill a list the caller already bounded.
+	items := tasksToDTOs(models)
+	// Attached AFTER pagination so the PR lookup and dependency derivation
+	// cover one page, not the whole workspace: a campaign-sized read would
+	// otherwise fan out over every task kandev holds to fill a list the
+	// caller already bounded.
 	r.host.attachPullRequests(ctx, items)
+	if err := r.host.attachDependencies(ctx, items, models, true, "ListTasks"); err != nil {
+		return nil, nil, err
+	}
 	return items, info, nil
 }
 
@@ -396,29 +464,192 @@ func (h *pluginHost) attachPullRequests(ctx context.Context, tasks []pluginsdk.T
 	}
 }
 
+// fetchTask resolves id to both wire and raw model forms without attaching
+// pull requests or the dependency projection. model is nil whenever h has no
+// task data source (dto then comes straight from UnimplementedHostData).
+// Callers that only need the task for a scope-match preflight — and discard
+// it immediately after — must use this (or fetchTaskForScopeCheck) rather
+// than taskReader.Get, so a caller that never serializes the task never pays
+// for its dependency derivation either.
+func (h *pluginHost) fetchTask(ctx context.Context, id string) (dto *pluginsdk.Task, model *taskmodels.Task, err error) {
+	if !h.capabilities.CanRead(resourceTasks) {
+		return nil, nil, permissionDenied(apiReadCapability(resourceTasks))
+	}
+	if h.taskData == nil {
+		dto, err = h.UnimplementedHostData.Tasks().Get(ctx, id)
+		return dto, nil, err
+	}
+	task, err := h.taskData.GetTask(ctx, id)
+	if err != nil {
+		if errors.Is(err, repoerrors.ErrTaskNotFound) {
+			return nil, nil, taskNotFound(id)
+		}
+		return nil, nil, err
+	}
+	converted := taskModelToDTO(task)
+	return &converted, task, nil
+}
+
+// fetchTaskForScopeCheck resolves id for a scope-match preflight only: the
+// caller discards the task immediately after deciding whether it may act on
+// it, so this must not pay for pull-request or dependency-projection
+// attachment the response will never serialize.
+func (h *pluginHost) fetchTaskForScopeCheck(ctx context.Context, id string) (*pluginsdk.Task, error) {
+	dto, _, err := h.fetchTask(ctx, id)
+	return dto, err
+}
+
 // Get returns a gRPC NotFound error (not a (nil, nil) success) when id
 // doesn't resolve to a task, so the in-process contract matches exactly what
 // a real plugin observes over the wire via grpcHostServer.GetTask.
 func (r taskReader) Get(ctx context.Context, id string) (*pluginsdk.Task, error) {
-	if !r.host.capabilities.CanRead(resourceTasks) {
-		return nil, permissionDenied(apiReadCapability(resourceTasks))
-	}
-	if r.host.taskData == nil {
-		return r.host.UnimplementedHostData.Tasks().Get(ctx, id)
-	}
-	task, err := r.host.taskData.GetTask(ctx, id)
+	dto, model, err := r.host.fetchTask(ctx, id)
 	if err != nil {
-		if errors.Is(err, repoerrors.ErrTaskNotFound) {
-			return nil, taskNotFound(id)
-		}
 		return nil, err
 	}
-	items := []pluginsdk.Task{taskModelToDTO(task)}
+	if model == nil {
+		return dto, nil
+	}
+	items := []pluginsdk.Task{*dto}
 	r.host.attachPullRequests(ctx, items)
+	if err := r.host.attachDependencies(ctx, items, []*taskmodels.Task{model}, false, "GetTask"); err != nil {
+		return nil, err
+	}
 	return &items[0], nil
 }
 
 type sessionReader struct{ host *pluginHost }
+
+type usageReader struct{ host *pluginHost }
+
+func (r usageReader) source() sessionUsageSource {
+	if r.host.usageDep == nil {
+		return nil
+	}
+	return r.host.usageDep()
+}
+
+func (r usageReader) ListCanonical(ctx context.Context, filter pluginsdk.SessionUsageFilter, page pluginsdk.Page) ([]pluginsdk.SessionUsageMeasurement, *pluginsdk.PageInfo, error) {
+	return r.list(ctx, filter, page)
+}
+
+func (r usageReader) list(ctx context.Context, filter pluginsdk.SessionUsageFilter, page pluginsdk.Page) ([]pluginsdk.SessionUsageMeasurement, *pluginsdk.PageInfo, error) {
+	if !r.host.capabilities.CanRead(resourceSessionUsage) {
+		return nil, nil, permissionDenied(apiReadCapability(resourceSessionUsage))
+	}
+	ctx, accessErr := r.host.usageAccessContext(ctx, filter.WorkspaceID)
+	if accessErr != nil {
+		return nil, nil, accessErr
+	}
+	filter.Canonical = true
+	source := r.source()
+	if source == nil {
+		return r.host.UnimplementedHostData.Usage().ListCanonical(ctx, filter, page)
+	}
+	internalFilter, err := usageFilterFromDTO(filter)
+	if err != nil {
+		return nil, nil, err
+	}
+	limit := normalizePageLimit(page.Limit)
+	queryKey, err := usageCanonicalQueryKey(filter)
+	if err != nil {
+		return nil, nil, err
+	}
+	offset, publication, err := decodeUsagePageCursor(page.Cursor, queryKey)
+	if err != nil {
+		return nil, nil, err
+	}
+	internalFilter.Limit = limit + 1
+	internalFilter.Offset = offset
+	internalFilter.ProjectionGeneration = publication
+	items, projection, listErr := r.listUsageMeasurements(ctx, source, internalFilter)
+	if listErr != nil {
+		return nil, nil, usagePublicError(listErr)
+	}
+	hasMore := len(items) > limit
+	if hasMore {
+		items = items[:limit]
+	}
+	out := make([]pluginsdk.SessionUsageMeasurement, len(items))
+	for i, item := range items {
+		out[i] = usageMeasurementToDTO(item)
+	}
+	info := &pluginsdk.PageInfo{HasMore: hasMore, ProjectionStatus: projection.Status, ProjectionGeneration: projection.Generation, ProjectionPending: projection.Pending}
+	if hasMore {
+		info.NextCursor, err = encodeUsagePageCursor(offset+limit, projection.Generation, queryKey)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	return out, info, nil
+}
+
+func (r usageReader) listUsageMeasurements(ctx context.Context, source sessionUsageSource, filter analyticsmodels.SessionUsageFilter) ([]analyticsmodels.SessionUsageMeasurement, analyticsmodels.UsageProjectionState, error) {
+	if pageSource, ok := source.(canonicalUsagePageSource); ok {
+		return pageSource.ListCanonicalSessionUsagePage(ctx, filter)
+	}
+	items, err := source.ListCanonicalSessionUsageMeasurements(ctx, filter)
+	return items, analyticsmodels.UsageProjectionState{}, err
+}
+
+func usageMeasurementToDTO(item analyticsmodels.SessionUsageMeasurement) pluginsdk.SessionUsageMeasurement {
+	return pluginsdk.SessionUsageMeasurement{
+		ID: item.ID, WorkspaceID: item.WorkspaceID, TaskID: item.TaskID, SessionID: item.SessionID,
+		TranscriptID: item.TranscriptID, SourceRecordID: item.SourceRecordID, UsageIdentity: item.UsageIdentity,
+		Model: item.Model, Provider: item.Provider, SourceVersion: item.SourceVersion, Revision: item.Revision,
+		PayloadDigest: item.PayloadDigest, ObservedAt: formatPluginTime(item.ObservedAt), CollectedAt: formatPluginTime(item.CollectedAt),
+		InputTokens: item.InputTokens, OutputTokens: item.OutputTokens, CacheReadTokens: item.CacheReadTokens,
+		CacheWriteTokens: item.CacheWriteTokens, ReasoningTokens: item.ReasoningTokens, TotalTokens: item.TotalTokens, Turns: item.Turns,
+		CostSubcents: item.CostSubcents, Currency: item.Currency, CostBasis: item.CostBasis, CostCoverage: item.CostCoverage, Coverage: item.Coverage,
+		SourceTimezone: item.SourceTimezone, AttributionStatus: item.AttributionStatus,
+		CoverageStart: formatPluginTimePtr(item.CoverageStart), CoverageEnd: formatPluginTimePtr(item.CoverageEnd),
+		SourceDate: item.SourceDate, CoverageKey: item.CoverageKey, Estimated: item.Estimated, Stale: item.Stale,
+		TokenMetricAbsent: item.TokenMetricAbsent, CostMetricAbsent: item.CostMetricAbsent,
+	}
+}
+
+func usageFilterFromDTO(filter pluginsdk.SessionUsageFilter) (analyticsmodels.SessionUsageFilter, error) {
+	start, err := parseOptionalPluginTime(filter.Start)
+	if err != nil {
+		return analyticsmodels.SessionUsageFilter{}, err
+	}
+	end, err := parseOptionalPluginTime(filter.End)
+	if err != nil {
+		return analyticsmodels.SessionUsageFilter{}, err
+	}
+	return analyticsmodels.SessionUsageFilter{
+		WorkspaceID: filter.WorkspaceID, SessionIDs: filter.SessionIDs, TaskIDs: filter.TaskIDs,
+		Model: filter.Model, Provider: filter.Provider, Start: start, End: end, Timezone: filter.Timezone,
+		GroupBy: filter.GroupBy, SortBy: filter.SortBy, SortDirection: filter.SortDirection,
+		IncludeUndated: filter.IncludeUndated, Canonical: filter.Canonical,
+	}, nil
+}
+
+func parseOptionalPluginTime(value *string) (*time.Time, error) {
+	if value == nil || *value == "" {
+		return nil, nil
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, *value)
+	if err != nil {
+		return nil, invalidArgument("time values must use RFC3339")
+	}
+	return &parsed, nil
+}
+
+func formatPluginTime(value time.Time) string {
+	if value.IsZero() {
+		return ""
+	}
+	return value.UTC().Format(time.RFC3339Nano)
+}
+
+func formatPluginTimePtr(value *time.Time) *string {
+	if value == nil {
+		return nil
+	}
+	formatted := formatPluginTime(*value)
+	return &formatted
+}
 
 // List paginates the raw, already-sorted sessions BEFORE converting to DTOs:
 // sessionToDTO resolves ACPSessionID via resolveACPSessionID, which issues a
@@ -427,7 +658,38 @@ type sessionReader struct{ host *pluginHost }
 // returned page) would turn that into an O(N) fan-out of DB queries per read
 // instead of O(limit).
 func (r sessionReader) List(ctx context.Context, filter pluginsdk.SessionFilter, page pluginsdk.Page) ([]pluginsdk.Session, *pluginsdk.PageInfo, error) {
+	if optimized, ok := r.host.taskData.(pluginSessionDataSource); ok {
+		internalFilter, err := pluginSessionFilterFromDTO(filter)
+		if err != nil {
+			return nil, nil, err
+		}
+		limit := normalizePageLimit(page.Limit)
+		offset := pageOffset(page.Cursor)
+		internalFilter.Limit = limit + 1
+		internalFilter.Offset = offset
+		sessions, err := optimized.ListSessionsForPlugin(ctx, internalFilter)
+		if err != nil {
+			return nil, nil, err
+		}
+		hasMore := len(sessions) > limit
+		if hasMore {
+			sessions = sessions[:limit]
+		}
+		dtos := make([]pluginsdk.Session, len(sessions))
+		for i, session := range sessions {
+			dtos[i] = r.host.sessionToDTO(ctx, session)
+		}
+		info := &pluginsdk.PageInfo{HasMore: hasMore}
+		if hasMore {
+			info.NextCursor = strconv.Itoa(offset + limit)
+		}
+		return dtos, info, nil
+	}
 	sessions, err := r.host.fetchSessionsForFilter(ctx, filter)
+	if err != nil {
+		return nil, nil, err
+	}
+	sessions, err = filterSessionsByIdentity(sessions, filter)
 	if err != nil {
 		return nil, nil, err
 	}

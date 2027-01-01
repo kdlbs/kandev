@@ -1,23 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, memo } from "react";
+import { useCallback, useEffect, useRef, useState, memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { IconCheck, IconNetwork, IconPlus } from "@tabler/icons-react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@kandev/ui/sheet";
+import { SheetHeader, SheetTitle } from "@kandev/ui/sheet";
 import { DrawerHeader, DrawerTitle } from "@kandev/ui/drawer";
-import { TaskSwitcherDrawer } from "./task-switcher-drawer";
+import { useTaskSheetSelectionController } from "./task-sheet-selection-context";
+export { useTaskSheetSelectionController } from "./task-sheet-selection-context";
+import type { TaskSheetSelectionController } from "./session-task-switcher-sheet-selection";
+import { useTaskReadStatus } from "./session-task-switcher-sheet-read-status";
+import { TaskPickerSurface, InlineTaskHeader, useTaskSheetOpener } from "./task-picker-surface";
 import { Button } from "@kandev/ui/button";
 import { QuickChatSheetButton } from "./quick-chat-sheet-button";
-import { TaskSwitcher } from "../task-switcher";
-import type { TaskSwitcherItem } from "../task-switcher";
-import type { TaskMoveWorkflow } from "../task-move-context-menu";
 import { MobileTaskMoveOptionsSurface, useMobileTaskMoveOptions } from "./mobile-task-move-options";
 import { SidebarFilterBar } from "../sidebar-filter/sidebar-filter-bar";
-import type { StepDef } from "../task-switcher-context-menu";
-import { applyView } from "@/lib/sidebar/apply-view";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
-import { useEffectiveSidebarView } from "@/hooks/domains/sidebar/use-effective-sidebar-view";
-import { useSidebarTaskPrefs } from "@/hooks/domains/sidebar/use-sidebar-task-prefs";
 import { useRepositories } from "@/hooks/domains/workspace/use-repositories";
 import { WorkspaceSwitcher } from "../workspace-switcher";
 import {
@@ -26,52 +23,40 @@ import {
 } from "../task-session-sidebar-link-actions";
 import { useSidebarTaskLinking } from "../task-session-sidebar-task-linking";
 import { useSheetData, useSheetActions } from "./session-task-switcher-sheet-hooks";
-import {
-  createTaskSheetSelectionController,
-  handleTaskSheetOpenChange,
-} from "./session-task-switcher-sheet-selection";
+import { handleTaskSheetOpenChange } from "./session-task-switcher-sheet-selection";
 import { useQuickChatLauncher } from "@/hooks/use-quick-chat-launcher";
 import { useMobileTaskRename } from "./use-mobile-task-rename";
 import { useSidebarTaskEdit } from "../task-session-sidebar-edit";
 import { useOptionalPortForwardingVisibility } from "../port-forwarding-visibility-provider";
-import { buildMobileTaskSwitcherProps } from "./session-task-switcher-sheet-props";
-import { TaskSwitcherDialogs } from "./session-task-switcher-sheet-dialogs";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import type { MobileSubtaskTarget } from "./session-task-switcher-sheet-dialogs";
+import { SessionTaskSwitcherDialogHost } from "./session-task-switcher-sheet-dialog-host";
+import { flagFallbackSelector, useFlagDrawerHandoff } from "./use-flag-drawer-handoff";
+import { TaskFlagEditorProvider } from "../task-flag-editor-provider";
+import { MobileTaskList, type MobileTaskListProps } from "./mobile-task-list";
+import { MobileTaskActionError } from "./mobile-task-action-error";
+export { MobileTaskList, type MobileTaskListProps } from "./mobile-task-list";
 type SessionTaskSwitcherSheetProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   workspaceId: string | null;
   workflowId: string | null;
   presentation?: "sheet" | "drawer";
-  navigate?: (taskId: string) => void;
+  navigate?: (taskId: string, sessionId?: string) => void;
   onCloseAutoFocus?: (event: Event) => void;
+  renderInline?: (body: ReactNode) => ReactNode;
+  showInlineNewTask?: boolean;
+  showViewManagementActions?: boolean;
+  initiallyExpanded?: boolean;
+  selection?: TaskSheetSelectionController;
 };
-function useTaskSheetOpener(open: boolean) {
-  const [opener, setOpener] = useState({ open: false, current: null as HTMLElement | null });
-  if (opener.open !== open) {
-    setOpener({
-      open,
-      current:
-        open && document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : opener.current,
-    });
-  }
-  return opener;
-}
 
-export function useTaskSheetSelectionController() {
-  const [selectionController] = useState(createTaskSheetSelectionController);
-  useEffect(
-    () => () => {
-      selectionController.invalidate();
-    },
-    [selectionController],
-  );
-  return selectionController;
-}
-export function useMobileTaskLinking(workspaceId: string | null) {
+export function useMobileTaskLinking(
+  workspaceId: string | null,
+  pageTasks: Parameters<typeof useSidebarLinkActions>[1] = [],
+) {
   const store = useAppStoreApi();
-  const actions = useSidebarLinkActions(store);
+  const actions = useSidebarLinkActions(store, pageTasks);
   const taskListHandlers = useSidebarTaskLinking(workspaceId, actions);
   const { repositories } = useRepositories(workspaceId);
 
@@ -82,88 +67,7 @@ export function useMobileTaskLinking(workspaceId: string | null) {
   };
 }
 
-function useSidebarGroupToggle(viewId: string) {
-  const toggleSidebarGroupCollapsed = useAppStore((s) => s.toggleSidebarGroupCollapsed);
-  return useCallback(
-    (groupKey: string) => toggleSidebarGroupCollapsed(viewId, groupKey),
-    [toggleSidebarGroupCollapsed, viewId],
-  );
-}
-
-export type MobileTaskListProps = {
-  tasks: TaskSwitcherItem[];
-  workflows: TaskMoveWorkflow[];
-  stepsByWorkflowId: Record<string, StepDef[]>;
-  activeTaskId: string | null;
-  selectedTaskId: string | null;
-  onSelectTask: (taskId: string) => void;
-  onRequestMoveOptions?: (taskId: string, workflowId: string, targetStepId: string) => void;
-  onBeforeMoveOptionsOpen?: () => void;
-  onEditTask?: (task: TaskSwitcherItem) => void;
-  onRenameTask?: (taskId: string, currentTitle: string) => void;
-  onCreateSubtask?: (taskId: string, taskTitle: string) => void;
-  onArchiveTask: (taskId: string, opts?: { cascade?: boolean }) => void;
-  onDeleteTask: (taskId: string) => Promise<void> | void;
-  onDetachTask: (taskId: string) => Promise<void> | void;
-  archivingTaskId?: string | null;
-  isArchiving?: boolean;
-  onNestTask?: (taskId: string, parentTaskId: string) => void;
-  onLinkPullRequest?: (taskId: string, taskTitle?: string) => void;
-  onLinkIssue?: (taskId: string, taskTitle?: string) => void;
-  onLinkMergeRequest?: (taskId: string, taskTitle?: string) => void;
-  onLinkJiraTicket?: (taskId: string, taskTitle?: string) => void;
-  onLinkLinearIssue?: (taskId: string, taskTitle?: string) => void;
-  onLinkSentryIssue?: (taskId: string, taskTitle?: string) => void;
-  deletingTaskId: string | null;
-  isLoading?: boolean;
-  loadError?: string | null;
-  onRetryLoad?: () => void;
-  retryLabel?: string;
-};
-
-/**
- * The mobile task tree surface: renders the shared TaskSwitcher with the
- * mobile drawer's view state (grouping, ordering, collapse, reorder, nest).
- */
-export function MobileTaskList(props: MobileTaskListProps) {
-  const view = useEffectiveSidebarView();
-  const {
-    pinnedTaskIds,
-    orderedTaskIds,
-    subtaskOrderByParentId,
-    togglePinnedTask,
-    handleReorderGroup,
-    handleReorderSubtasks,
-  } = useSidebarTaskPrefs();
-  const collapsedSubtaskParents = useAppStore((s) => s.collapsedSubtaskParents);
-  const toggleSubtaskCollapsed = useAppStore((s) => s.toggleSubtaskCollapsed);
-  const handleToggleGroup = useSidebarGroupToggle(view.id);
-  // See useGroupedSidebarView: the executorType group label is catalog-backed.
-  const { i18n } = useTranslation();
-  const grouped = useMemo(
-    () =>
-      applyView(props.tasks, view, {
-        pinnedTaskIds,
-        orderedTaskIds,
-        subtaskOrderByParentId,
-      }),
-    [props.tasks, view, pinnedTaskIds, orderedTaskIds, subtaskOrderByParentId, i18n.language],
-  );
-  const switcherProps = buildMobileTaskSwitcherProps(props, {
-    grouped,
-    collapsedGroupKeys: view.collapsedGroups,
-    onToggleGroup: handleToggleGroup,
-    collapsedSubtaskParentIds: collapsedSubtaskParents,
-    onToggleSubtasks: toggleSubtaskCollapsed,
-    onTogglePin: togglePinnedTask,
-    onReorderGroup: handleReorderGroup,
-    onReorderSubtasks: handleReorderSubtasks,
-    pinnedTaskIds,
-    showActivityTime: view.sort.key === "lastActivityAt",
-    taskRowPresentation: view.taskRow,
-  });
-  return <TaskSwitcher {...switcherProps} />;
-}
+export type MobileTaskLinking = ReturnType<typeof useMobileTaskLinking>;
 
 function TaskSwitcherSurfaceHeader({
   workspaceId,
@@ -191,7 +95,11 @@ function TaskSwitcherSurfaceHeader({
         )}
         <div className="flex items-center gap-2">
           {workspaceId && <QuickChatSheetButton workspaceId={workspaceId} onClick={onQuickChat} />}
-          <Button variant="outline" className="gap-1 cursor-pointer" onClick={onNewTask}>
+          <Button
+            variant="outline"
+            className="phone-action gap-1 cursor-pointer"
+            onClick={onNewTask}
+          >
             <IconPlus className="h-4 w-4" />
             {t("task:new")}
           </Button>
@@ -304,6 +212,11 @@ type TaskSwitcherSurfaceContentProps = {
   onOpenChange: (open: boolean) => void;
   onQuickChat: () => void;
   onNewTask: () => void;
+  inline?: boolean;
+  showInlineNewTask?: boolean;
+  showViewManagementActions?: boolean;
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
   onCreateSubtask: (taskId: string, taskTitle: string) => void;
   data: ReturnType<typeof useSheetData>;
   actions: ReturnType<typeof useSheetActions>;
@@ -311,6 +224,19 @@ type TaskSwitcherSurfaceContentProps = {
   edit: ReturnType<typeof useSidebarTaskEdit>;
   linking: ReturnType<typeof useMobileTaskLinking>;
 };
+
+function mobileMoveActions(
+  presentation: "sheet" | "drawer",
+  moveOptions: ReturnType<typeof useMobileTaskMoveOptions>,
+  onOpenChange: (open: boolean) => void,
+) {
+  if (presentation !== "drawer") return {};
+  return {
+    onMoveToStep: moveOptions.handleMove,
+    onRequestMoveOptions: moveOptions.handleRequest,
+    onBeforeMoveOptionsOpen: () => onOpenChange(false),
+  };
+}
 
 // eslint-disable-next-line max-lines-per-function -- this surface keeps the existing mobile scroll owner intact
 function TaskSwitcherSurfaceContent({
@@ -326,21 +252,18 @@ function TaskSwitcherSurfaceContent({
   rename,
   edit,
   linking,
+  inline = false,
+  showInlineNewTask = true,
+  showViewManagementActions,
+  expanded,
+  onExpandedChange,
 }: TaskSwitcherSurfaceContentProps) {
   const { t } = useTranslation();
-  let taskLoadError: string | null = null;
-  if (data.workspaceContextError) {
-    taskLoadError = data.workspaceContextAccessDenied
-      ? t("sidebar:workspaceContextAccessDenied")
-      : t("sidebar:workspaceContextRefreshFailed");
-  } else if (data.archivedError) {
-    taskLoadError = t("sidebar:archivedLoadFailed");
-  }
-  const retryTaskLoad = data.workspaceContextError
-    ? data.retryWorkspaceContext
-    : data.retryArchivedTasks;
+  const listScrollRef = useRef<HTMLDivElement | null>(null);
+  const { taskLoadError, retryTaskLoad } = useTaskReadStatus(data);
   const moveOptions = useMobileTaskMoveOptions({
     open,
+    activeTaskId: data.activeTaskId,
     stepsByWorkflowId: data.stepsByWorkflowId,
   });
   if (moveOptions.moveOptionsStep && moveOptions.request) {
@@ -364,53 +287,90 @@ function TaskSwitcherSurfaceContent({
   });
   return (
     <>
-      <TaskSwitcherSurfaceHeader
-        presentation={presentation}
-        workspaceId={workspaceId}
-        workspaces={data.workspaces.map((w) => ({ id: w.id, name: w.name }))}
-        onWorkspaceChange={actions.handleWorkspaceChange}
-        onQuickChat={onQuickChat}
-        onNewTask={onNewTask}
-      />
-      {data.activeTaskId && (
-        <PortForwardingTaskAction
-          onClose={() => onOpenChange(false)}
-          activeTaskId={data.activeTaskId}
+      {inline ? (
+        <InlineTaskHeader
+          showNewTask={showInlineNewTask}
+          expanded={expanded}
+          onExpandedChange={onExpandedChange}
+          onNewTask={onNewTask}
+          onEscape={() => onOpenChange(false)}
+        />
+      ) : (
+        <TaskSwitcherSurfaceHeader
+          presentation={presentation}
+          workspaceId={workspaceId}
+          workspaces={data.workspaces.map((w) => ({ id: w.id, name: w.name }))}
+          onWorkspaceChange={actions.handleWorkspaceChange}
+          onQuickChat={onQuickChat}
+          onNewTask={onNewTask}
         />
       )}
-      <div className="shrink-0">
-        <SidebarFilterBar />
-      </div>
-      <div className="flex-1 min-h-0 overflow-y-auto p-2" data-testid="mobile-task-switcher-list">
-        <PluginTaskLinkActionSurfaceProvider
-          beforePluginRun={presentation === "drawer" ? () => onOpenChange(false) : undefined}
-        >
-          <MobileTaskList
-            tasks={data.tasksWithRepositories}
-            workflows={data.workflows}
-            stepsByWorkflowId={data.stepsByWorkflowId}
+      <MobileTaskActionError
+        show={inline}
+        message={actions.actionError}
+        onDismiss={actions.clearActionError}
+      />
+      <div
+        id={inline ? "mobile-navigation-task-body" : undefined}
+        hidden={inline && !expanded}
+        className={inline ? undefined : "flex min-h-0 flex-1 flex-col"}
+      >
+        {data.activeTaskId && (
+          <PortForwardingTaskAction
+            onClose={() => onOpenChange(false)}
             activeTaskId={data.activeTaskId}
-            selectedTaskId={data.selectedTaskId}
-            onSelectTask={actions.handleSelectTask}
-            onRequestMoveOptions={presentation === "drawer" ? moveOptions.handleRequest : undefined}
-            onBeforeMoveOptionsOpen={
-              presentation === "drawer" ? () => onOpenChange(false) : undefined
-            }
-            {...taskListActions}
-            onCreateSubtask={onCreateSubtask}
-            onNestTask={actions.handleNestTask}
-            deletingTaskId={actions.deletingTaskId}
-            archivingTaskId={actions.archivingTaskId}
-            isArchiving={actions.isArchiving}
-            isLoading={
-              data.tasksLoading ||
-              (data.workspaceContextPending && data.tasksWithRepositories.length === 0)
-            }
-            loadError={taskLoadError}
-            onRetryLoad={retryTaskLoad}
-            retryLabel={t("sidebar:retry")}
           />
-        </PluginTaskLinkActionSurfaceProvider>
+        )}
+        <div className="shrink-0">
+          <SidebarFilterBar
+            groupingSurface={inline ? "inline" : presentation}
+            showViewManagementActions={showViewManagementActions}
+          />
+        </div>
+        <MobileTaskActionError
+          show={!inline}
+          message={actions.actionError}
+          onDismiss={actions.clearActionError}
+        />
+        <div
+          className={inline ? "p-2" : "flex-1 min-h-0 overflow-y-auto p-2"}
+          data-testid="mobile-task-switcher-list"
+          ref={listScrollRef}
+        >
+          <PluginTaskLinkActionSurfaceProvider
+            beforePluginRun={presentation === "drawer" ? () => onOpenChange(false) : undefined}
+          >
+            <MobileTaskList
+              tasks={data.tasksWithRepositories}
+              workflows={data.workflows}
+              stepsByWorkflowId={data.stepsByWorkflowId}
+              activeTaskId={data.activeTaskId}
+              selectedTaskId={data.selectedTaskId}
+              onSelectTask={actions.handleSelectTask}
+              {...mobileMoveActions(presentation, moveOptions, onOpenChange)}
+              {...taskListActions}
+              onCreateSubtask={onCreateSubtask}
+              onNestTask={actions.handleNestTask}
+              deletingTaskId={actions.deletingTaskId}
+              isLoading={
+                data.tasksLoading ||
+                (data.workspaceContextPending && data.tasksWithRepositories.length === 0)
+              }
+              loadError={taskLoadError}
+              onRetryLoad={retryTaskLoad}
+              retryLabel={t("sidebar:retry")}
+              pageEntries={data.pageEntries}
+              page={data.page.response}
+              pagePending={data.page.requestedPage !== null}
+              pageTransitioning={data.page.isDisclosureTransition}
+              pageError={data.page.error}
+              pageCanRetry={data.page.canRetry}
+              onPageChange={data.page.goToPage}
+              onPageRetry={data.page.retry}
+              scrollContainerRef={listScrollRef}
+            />
+          </PluginTaskLinkActionSurfaceProvider>
+        </div>
       </div>
     </>
   );
@@ -425,7 +385,8 @@ function PortForwardingTaskAction({
 }) {
   const { t } = useTranslation();
   const visibility = useOptionalPortForwardingVisibility();
-  if (!visibility) return null;
+  const { isMobile } = useResponsiveBreakpoint();
+  if (!visibility || isMobile) return null;
   const { enabled, canToggle, isUpdating, togglePortForwarding } = visibility;
 
   return (
@@ -449,6 +410,36 @@ function PortForwardingTaskAction({
   );
 }
 
+function useMobileTaskQuickChat(
+  workspaceId: string | null | undefined,
+  onOpenChange: (open: boolean) => void,
+) {
+  const openQuickChat = useQuickChatLauncher(workspaceId);
+  return useCallback(() => {
+    onOpenChange(false);
+    openQuickChat();
+  }, [onOpenChange, openQuickChat]);
+}
+
+function useMobileSubtaskTarget(
+  tasks: ReturnType<typeof useSheetData>["allTasks"],
+  onOpenChange: (open: boolean) => void,
+) {
+  const [subtaskTarget, setSubtaskTarget] = useState<MobileSubtaskTarget | null>(null);
+  const handleCreateSubtask = useCallback(
+    (taskId: string, taskTitle: string) => {
+      onOpenChange(false);
+      setSubtaskTarget({
+        id: taskId,
+        title: taskTitle,
+        task: tasks.find((task) => task.id === taskId),
+      });
+    },
+    [tasks, onOpenChange],
+  );
+  return { subtaskTarget, setSubtaskTarget, handleCreateSubtask };
+}
+
 export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
   open,
   onOpenChange,
@@ -457,81 +448,75 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
   presentation = "sheet",
   navigate,
   onCloseAutoFocus,
+  renderInline,
+  showInlineNewTask,
+  showViewManagementActions = true,
+  initiallyExpanded = true,
+  selection,
 }: SessionTaskSwitcherSheetProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [expanded, setExpanded] = useState(initiallyExpanded);
+  useEffect(() => {
+    if (presentation === "drawer") setExpanded(initiallyExpanded);
+  }, [initiallyExpanded, presentation]);
   const opener = useTaskSheetOpener(open);
   const autoFocusNewTasks = useAppStore((state) => state.userSettings.autoFocusNewTasks) !== false;
-  const [subtaskTarget, setSubtaskTarget] = useState<{ id: string; title: string } | null>(null);
   const data = useSheetData(workspaceId);
-  const selectionController = useTaskSheetSelectionController();
+  const localSelection = useTaskSheetSelectionController();
+  const selectionController = selection ?? localSelection;
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => handleTaskSheetOpenChange(selectionController, nextOpen, onOpenChange),
     [onOpenChange, selectionController],
   );
-  const actions = useSheetActions(workspaceId, handleOpenChange, selectionController, navigate);
+  const flagDrawer = useFlagDrawerHandoff(handleOpenChange, onCloseAutoFocus);
+  const actions = useSheetActions(workspaceId, handleOpenChange, selectionController, {
+    navigate,
+    pageTasks: data.tasksWithRepositories,
+    surfaceOpen: open,
+  });
   const rename = useMobileTaskRename();
-  const edit = useSidebarTaskEdit();
-  const linking = useMobileTaskLinking(workspaceId);
-  const openQuickChat = useQuickChatLauncher(workspaceId);
-  const handleQuickChat = useCallback(() => {
-    handleOpenChange(false);
-    openQuickChat();
-  }, [handleOpenChange, openQuickChat]);
-  const handleCreateSubtask = useCallback(
-    (taskId: string, taskTitle: string) => {
-      handleOpenChange(false);
-      setSubtaskTarget({ id: taskId, title: taskTitle });
-    },
-    [handleOpenChange],
+  const edit = useSidebarTaskEdit(data.allTasks);
+  const linking = useMobileTaskLinking(workspaceId, data.allTasks);
+  const handleQuickChat = useMobileTaskQuickChat(workspaceId, handleOpenChange);
+  const { subtaskTarget, setSubtaskTarget, handleCreateSubtask } = useMobileSubtaskTarget(
+    data.allTasks,
+    handleOpenChange,
   );
-
-  const surfaceContent = (
-    <TaskSwitcherSurfaceContent
-      open={open}
-      presentation={presentation}
-      workspaceId={workspaceId}
-      onOpenChange={handleOpenChange}
-      onQuickChat={handleQuickChat}
-      onCreateSubtask={handleCreateSubtask}
-      onNewTask={() => {
-        if (presentation === "drawer") handleOpenChange(false);
-        setDialogOpen(true);
-      }}
-      data={data}
-      actions={actions}
-      rename={rename}
-      edit={edit}
-      linking={linking}
-    />
-  );
-
-  const surface =
-    presentation === "drawer" ? (
-      <TaskSwitcherDrawer
-        key={workspaceId}
-        open={open}
-        onOpenChange={handleOpenChange}
-        onCloseAutoFocus={onCloseAutoFocus}
-      >
-        {surfaceContent}
-      </TaskSwitcherDrawer>
-    ) : (
-      <Sheet open={open} onOpenChange={handleOpenChange}>
-        <SheetContent
-          showCloseButton={false}
-          side="left"
-          className="w-[85vw] max-w-sm p-0 flex flex-col"
-        >
-          {surfaceContent}
-        </SheetContent>
-      </Sheet>
-    );
 
   return (
-    <>
-      {surface}
-      <TaskSwitcherDialogs
-        focusReturnRef={presentation === "drawer" && !autoFocusNewTasks ? opener : undefined}
+    <TaskFlagEditorProvider
+      onHandoff={flagDrawer.onHandoff}
+      focusFallback={opener}
+      fallbackSelector={flagFallbackSelector(Boolean(renderInline))}
+    >
+      <SessionTaskSwitcherSurface
+        open={open}
+        onOpenChange={handleOpenChange}
+        workspaceId={workspaceId}
+        presentation={presentation}
+        renderInline={renderInline}
+        onCloseAutoFocus={flagDrawer.onPickerCloseAutoFocus}
+        showInlineNewTask={showInlineNewTask}
+        showViewManagementActions={showViewManagementActions}
+        expanded={expanded}
+        onExpandedChange={setExpanded}
+        onQuickChat={handleQuickChat}
+        onCreateSubtask={handleCreateSubtask}
+        onNewTask={() => {
+          if (presentation === "drawer") handleOpenChange(false);
+          setDialogOpen(true);
+        }}
+        dialogOpen={dialogOpen}
+        data={data}
+        actions={actions}
+        rename={rename}
+        edit={edit}
+        linking={linking}
+      />
+      <SessionTaskSwitcherDialogHost
+        presentation={presentation}
+        autoFocusNewTasks={autoFocusNewTasks}
+        opener={opener}
         dialogOpen={dialogOpen}
         onDialogOpenChange={setDialogOpen}
         workspaceId={workspaceId}
@@ -544,6 +529,87 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
         subtaskTarget={subtaskTarget}
         onSubtaskTargetChange={setSubtaskTarget}
       />
-    </>
+    </TaskFlagEditorProvider>
   );
 });
+
+function SessionTaskSwitcherSurface({
+  open,
+  onOpenChange,
+  workspaceId,
+  presentation,
+  renderInline,
+  onCloseAutoFocus,
+  showInlineNewTask,
+  showViewManagementActions,
+  expanded,
+  onExpandedChange,
+  onQuickChat,
+  onCreateSubtask,
+  onNewTask,
+  dialogOpen,
+  data,
+  actions,
+  rename,
+  edit,
+  linking,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  workspaceId: string | null;
+  presentation: "sheet" | "drawer";
+  renderInline?: SessionTaskSwitcherSheetProps["renderInline"];
+  onCloseAutoFocus?: (event: Event) => void;
+  showInlineNewTask?: boolean;
+  showViewManagementActions: boolean;
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
+  onQuickChat: () => void;
+  onCreateSubtask: (taskId: string, taskTitle: string) => void;
+  onNewTask: () => void;
+  dialogOpen: boolean;
+  data: ReturnType<typeof useSheetData>;
+  actions: ReturnType<typeof useSheetActions>;
+  rename: ReturnType<typeof useMobileTaskRename>;
+  edit: ReturnType<typeof useSidebarTaskEdit>;
+  linking: ReturnType<typeof useMobileTaskLinking>;
+}) {
+  const surfaceContent = (
+    <TaskSwitcherSurfaceContent
+      open={open}
+      inline={!!renderInline}
+      showInlineNewTask={showInlineNewTask}
+      showViewManagementActions={showViewManagementActions}
+      expanded={expanded}
+      onExpandedChange={onExpandedChange}
+      presentation={presentation}
+      workspaceId={workspaceId}
+      onOpenChange={onOpenChange}
+      onQuickChat={onQuickChat}
+      onCreateSubtask={onCreateSubtask}
+      onNewTask={onNewTask}
+      data={data}
+      actions={actions}
+      rename={rename}
+      edit={edit}
+      linking={linking}
+    />
+  );
+
+  const surface = renderInline ? (
+    renderInline(surfaceContent)
+  ) : (
+    <TaskPickerSurface
+      presentation={presentation}
+      workspaceId={workspaceId}
+      open={open}
+      onOpenChange={onOpenChange}
+      onCloseAutoFocus={onCloseAutoFocus}
+      restoreFocusOnClose={!dialogOpen}
+    >
+      {surfaceContent}
+    </TaskPickerSurface>
+  );
+
+  return surface;
+}

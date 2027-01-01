@@ -1,10 +1,10 @@
 ---
-status: draft
+status: current
 system: platform
 requirements:
   - REQ-PLATFORM-BOUNDED-TASK-STATUS-DELIVERY-001
 created: 2026-08-01
-updated: 2026-08-29
+updated: 2026-10-13
 owners:
   - kandev
 ---
@@ -87,6 +87,14 @@ remain during migration, but switchers use the summary when present.
 
 ## Derivation rules
 
+For a late `message.queue.status_changed` event, `Projector.handleEvent` treats
+an authoritative task-not-found result from either workspace resolution or
+`LoadLaunchQueue` as deletion. It drops cached projection state under the
+task lock and publishes nothing. A different lookup error remains an error;
+the read model cannot infer deletion from a transient database failure. This
+extends AC-PLATFORM-BOUNDED-TASK-STATUS-DELIVERY-001.11 to projectors that
+already cached the task's workspace before deletion.
+
 - Pending permission outranks pending clarification for the row's primary
   state icon. Both outrank generating/background activity, which outranks
   coarse lifecycle state. This is the existing task-row precedence.
@@ -114,6 +122,10 @@ remain during migration, but switchers use the summary when present.
 - When no persisted summary row exists, the first source event rehydrates configured authoritative
   session, Git, and pull-request observations before deriving the new row. The event therefore updates
   one keyed observation without discarding unchanged siblings from other keys.
+- Optional `turn_error` carries nonblocking task attention for retained failed turns.
+  Its bounded shape, stamped acknowledgement, and projection rules belong to the
+  [prompt-error continuity design](acp-prompt-error-continuity.md#durable-task-attention).
+  It stays separate from `active_error`, pending input, and foreground activity.
 - `active_error` is independent of the primary state icon. It represents the
   newest relevant session error or task-owned pre-session launch error.
 - `active_error.session_id` is optional for a task-owned error.
@@ -141,7 +153,36 @@ remain during migration, but switchers use the summary when present.
   auto-merge enabled, but it never carries the per-pull-request option list.
   Integration option updates refresh the authoritative keyed pull-request
   observations through the existing task-summary projector.
+- `launch_queue` is refreshed only from task-row sources (`task.created`,
+  `task.updated`, `task.state_changed`), `task_session.state_changed`, and
+  `message.queue.status_changed`, plus any event that reaches a task whose queue
+  has not been observed yet. A ceiling deferral is written on the task row and
+  every such write attempts to publish `task.updated`. Before replay, each
+  existing 20-second ceiling sweep publishes `task.updated` for the ordered,
+  deduplicated union of actual deferred tasks and persisted positive queue
+  summaries. The latter retain cleared tasks after a lost mutation publication;
+  actual records retain enqueues even when a claimed or failed replay emits
+  nothing. Reload, transport, and projection failures leave durable eligibility
+  for another pass. Once a cleared summary commits, it leaves the recovery set.
+  This refresh changes no deferral ownership, task state, completion gate,
+  summary schema, timer owner, or sweep cadence. Each publication reloads the
+  current task and the projector reads the authoritative queue, including nil;
+  deleted tasks are excluded by the summary query and existing publication
+  and missing-task guards. Capacity samples also stay current through these
+  task events. Any other source keeps the last observation instead of
+  re-reading the task row and the install-wide admitted-session population, so
+  per-message and per-turn traffic does not scale the summary's read volume.
+  The refresh set is closed: a newly subscribed source must be classified.
+  Change detection compares the next queue with both the in-memory observation
+  and the last persisted summary. A failed write may advance the observation
+  without committing it; the next source refresh retries that transition.
 - A semantic no-op does not increment `revision` or emit an update.
+- For valid summaries, `TaskStatusSummary.SemanticEqual` uses the same
+  canonical semantic payload as `SemanticJSON` and the repository's no-op
+  comparison. Nil and empty omitted error collections are equivalent;
+  Go-only timestamp metadata does not create a change when serialized values
+  are identical. Revision and projection time remain excluded. Invalid values
+  must not short-circuit validation as successful no-ops.
 - Clients ignore a summary delta whose revision is not newer than the stored
   revision.
 - `last_activity_at` is separate from projection freshness. Task creation,
@@ -189,6 +230,12 @@ remain during migration, but switchers use the summary when present.
 - Summary persistence and revision changes are serialized per task. A
   compare-and-update or equivalent transaction prevents concurrent source
   events from publishing duplicate revisions or losing a newer value.
+- `CompareAndUpdateTaskStatusSummary` can return false for a stale revision
+  or an unchanged semantic payload. After reloading a rejected write, the
+  projector rebases authoritative observations and compares again using the
+  same payload semantics. An already-current value succeeds without another
+  write or publication; genuine contention retains the bounded retry and
+  error path. Test stores must preserve both repository rejection conditions.
 - Missing rows are rebuilt from authoritative records. List and boot loaders
   batch summary reads and may batch repairs; they do not perform an N+1 query.
 - Existing rows are repaired after startup recovery changes authoritative session state. Missing-row
@@ -277,6 +324,14 @@ intermediate replacement.
   reconciliation cannot determine acceptance.
 - Notification overload may coalesce or drop replaceable notifications, but
   it cannot silently discard a correlated response/error.
+- If the semantic lane cannot queue a notification, whether because the send
+  channel is full or because the per-session barrier count reached its
+  capacity, the gateway closes that client through `closeSendLocked`, as on
+  control-lane overflow. The browser cannot detect a lost semantic frame on an
+  open socket, so a disconnect makes reconnect recovery run
+  ([ADR-2026-12-10](../../../decisions/2026-12-10-close-websocket-on-semantic-notification-loss.md),
+  `AC-PLATFORM-BOUNDED-TASK-STATUS-DELIVERY-001.17`). The warning log carries
+  action, session, and drop count, but no payload.
 - If one session exceeds its replaceable stream allowance, other sessions and
   semantic notifications continue to make progress. The noisy session retains
   exact persisted content and converges through its newest replacement or
@@ -405,3 +460,11 @@ intermediate replacement.
   [`../../plans/backend-runtime-state-ownership/plan.md`](../../../plans/backend-runtime-state-ownership/plan.md)
 - Deleted-session error repair:
   [`../../plans/deleted-session-error-summary/plan.md`](../../../plans/deleted-session-error-summary/plan.md)
+- Semantic no-op equality repair:
+  [Task-summary semantic equality](../../../plans/task-summary-semantic-equality/plan.md)
+- Late deleted-task queue event repair:
+  [Recent runtime log remediation](../../../plans/recent-runtime-log-remediation/plan.md)
+
+## Journey loading extension
+
+[Journey data loading](journey-data-loading.md) owns the new reader-isolation, visible-detail, boot, and shared-loading work. The [delivery package](../../../plans/journey-data-efficiency/plan.md) preserves the existing completed plans and their verification history.

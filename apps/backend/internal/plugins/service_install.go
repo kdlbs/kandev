@@ -11,6 +11,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/google/uuid"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/plugins/manifest"
@@ -45,6 +46,10 @@ const downloadTimeout = 60 * time.Second
 // survive) and restarts the previous version's process, so a failed upgrade
 // attempt never destroys a previously working install.
 func (s *Service) Install(ctx context.Context, r io.Reader) (*store.Record, error) {
+	return s.install(ctx, r, nil)
+}
+
+func (s *Service) install(ctx context.Context, r io.Reader, review *preparedTheme) (*store.Record, error) {
 	result, err := s.extractPackage(r)
 	if err != nil {
 		return nil, err
@@ -77,36 +82,40 @@ func (s *Service) Install(ctx context.Context, r io.Reader) (*store.Record, erro
 	lock := s.lifecycleLocks.lockFor(result.Manifest.ID)
 	lock.Lock()
 	defer lock.Unlock()
+	captureLock := s.formatterLifecycleLock(result.Manifest.ID)
+	captureLock.Lock()
+	defer captureLock.Unlock()
+	oldRec, hadOldRec := s.registry.Get(result.Manifest.ID)
+	if rec, err, handled := s.installThemeProfile(result, oldRec, review); handled {
+		return rec, err
+	}
+
+	return s.installRuntimePackage(ctx, result, oldRec, hadOldRec, func() { s.agentToolInstallMu.Unlock(); catalogLocked = false })
+}
+
+func (s *Service) installRuntimePackage(ctx context.Context, result *pkgtar.InstallResult, oldRec *store.Record, hadOldRec bool, unlockCatalog func()) (*store.Record, error) {
+	if (hadOldRec && len(oldRec.ExecutorProviders) > 0) || len(result.Manifest.ExecutorProviders) > 0 {
+		s.closeExecutorProviderAdmission(result.Manifest.ID)
+		defer s.reopenExecutorProviderAdmissionIfActive(result.Manifest.ID)
+	}
 	dispatchLock := s.dispatchLocks.lockFor(result.Manifest.ID)
 	dispatchLock.Lock()
 	defer dispatchLock.Unlock()
 
-	oldRec, hadOldRec := s.registry.Get(result.Manifest.ID)
-	if err := s.ensureOwnershipAvailable(result.Manifest); err != nil {
-		// pkgtar.Install has already atomically extracted exactly this new
-		// version before manifest-wide active-owner checks can run. Remove
-		// only that fresh version on rejection; otherwise a failed ownership
-		// check strands it and turns a later valid install into ErrVersionExists.
+	fences, _, err := s.suspendSSOBindingWrite(ctx, result.Manifest.ID)
+	if err != nil {
 		_ = os.RemoveAll(result.InstallPath)
 		return nil, err
 	}
-	wasRunning := s.runtime != nil && s.runtime.Running(result.Manifest.ID)
-	// Replacing an active plugin is an unload/reload boundary. Its old
-	// credential binding may no longer describe the successor, even when both
-	// package versions declare the same provider, so revoke before stopping the
-	// old runtime and exposing the new record.
-	if hadOldRec && oldRec.Status == StatusActive {
-		s.revokeGitCredentialProviderLeases(oldRec.RepositoryProviders)
-	}
-	if wasRunning {
-		s.runtime.Stop(result.Manifest.ID)
+	wasRunning, err := s.preparePluginReplacement(ctx, result, oldRec, hadOldRec)
+	if err != nil {
+		return nil, err
 	}
 
 	rec := &store.Record{
 		Manifest:    *result.Manifest,
 		Status:      StatusRegistered,
 		InstallPath: result.InstallPath,
-		Signed:      result.Signed,
 		InstalledAt: time.Now().UTC(),
 	}
 	// An in-place upgrade rebuilds the record from the new package's manifest,
@@ -114,18 +123,29 @@ func (s *Service) Install(ctx context.Context, r io.Reader) (*store.Record, erro
 	// not a manifest fact) must be carried forward or an auto-update would
 	// silently reset the very toggle that triggered it.
 	if hadOldRec {
+		rec.InstallationID = oldRec.InstallationID
 		rec.AutoUpdate = oldRec.AutoUpdate
+		// Transport policy is a host-managed operator choice, carried forward
+		// only while the upgraded manifest still declares repository providers.
+		// Dropping the capability resets the opt-in so it cannot silently
+		// reappear if a later version re-adds repository providers.
+		if len(rec.RepositoryProviders) > 0 {
+			rec.AllowInsecureHTTP = oldRec.AllowInsecureHTTP
+		}
 	}
-	if err := s.store.Save(rec); err != nil {
-		s.rollbackFailedInstall(result.InstallPath, oldRec, hadOldRec && wasRunning)
-		return nil, fmt.Errorf("plugins: persist installed record: %w", err)
+	if rec.InstallationID == "" {
+		rec.InstallationID = uuid.NewString()
 	}
-	s.registry.Add(rec)
-	s.agentToolInstallMu.Unlock()
-	catalogLocked = false
+	if err := s.persistInstalledRecord(rec, oldRec, hadOldRec, wasRunning, result.InstallPath); err != nil {
+		return nil, err
+	}
+	unlockCatalog()
 
 	activateErr := s.activate(rec)
 	if activateErr == nil {
+		if err := s.completeSSOBindingWrite(ctx, fences); err != nil {
+			return rec, err
+		}
 		// Only now can the new version be confirmed running, which is the
 		// point at which the versions it superseded stop being rollback
 		// targets. Pruning any earlier would delete what a failed upgrade
@@ -141,6 +161,97 @@ func (s *Service) Install(ctx context.Context, r io.Reader) (*store.Record, erro
 		return rec, activateErr
 	}
 	return installed, activateErr
+}
+
+func (s *Service) preparePluginReplacement(ctx context.Context, result *pkgtar.InstallResult, oldRec *store.Record, hadOldRec bool) (bool, error) {
+	if hadOldRec {
+		if err := s.guardExecutorProviderUpgrade(ctx, oldRec, result.Manifest); err != nil {
+			_ = os.RemoveAll(result.InstallPath)
+			return false, err
+		}
+	}
+	if err := s.ensureOwnershipAvailable(result.Manifest); err != nil {
+		// pkgtar.Install has already atomically extracted exactly this new
+		// version before manifest-wide active-owner checks can run. Remove
+		// only that fresh version on rejection; otherwise a failed ownership
+		// check strands it and turns a later valid install into ErrVersionExists.
+		_ = os.RemoveAll(result.InstallPath)
+		return false, err
+	}
+	wasRunning := s.runtime != nil && s.runtime.Running(result.Manifest.ID)
+	// Replacing an active plugin is an unload/reload boundary. Its old
+	// credential binding may no longer describe the successor, even when both
+	// package versions declare the same provider, so revoke before stopping the
+	// old runtime and exposing the new record.
+	if hadOldRec && oldRec.Status == StatusActive {
+		if err := s.cancelAutomationDeliveries(oldRec.ID); err != nil {
+			return false, err
+		}
+		s.revokeGitCredentialProviderLeases(oldRec.RepositoryProviders)
+	}
+	if wasRunning {
+		s.runtime.Stop(result.Manifest.ID)
+	}
+
+	return wasRunning, nil
+}
+
+func (s *Service) persistInstalledRecord(rec, oldRec *store.Record, hadOldRec, wasRunning bool, installPath string) error {
+	// Hold the policy lease until the new installation version is visible in the registry.
+	s.agentToolPolicyMu.Lock()
+	rec.AgentToolPolicyVersion = uuid.NewString()
+	if err := s.store.Save(rec); err != nil {
+		s.agentToolPolicyMu.Unlock()
+		s.rollbackFailedInstall(installPath, oldRec, hadOldRec && wasRunning)
+		return fmt.Errorf("plugins: persist installed record: %w", err)
+	}
+	if err := s.reviewInstalledApprovals(rec); err != nil {
+		s.agentToolPolicyMu.Unlock()
+		if hadOldRec {
+			if restoreErr := s.store.Save(oldRec); restoreErr != nil {
+				s.log.Warn("plugins: failed to restore old plugin record after approval review error",
+					zap.String("plugin_id", rec.ID), zap.Error(restoreErr))
+				s.registry.Add(rec)
+				return errors.Join(err, fmt.Errorf("plugins: restore previous plugin record: %w", restoreErr))
+			}
+		} else if deleteErr := s.store.Delete(rec.ID); deleteErr != nil {
+			s.log.Warn("plugins: failed to delete plugin record after approval review error",
+				zap.String("plugin_id", rec.ID), zap.Error(deleteErr))
+			s.registry.Add(rec)
+			return errors.Join(err, fmt.Errorf("plugins: remove failed plugin record: %w", deleteErr))
+		}
+		s.rollbackFailedInstall(installPath, oldRec, hadOldRec && wasRunning)
+		return err
+	}
+	s.registry.Add(rec)
+	s.agentToolPolicyMu.Unlock()
+	return nil
+}
+
+func (s *Service) reviewInstalledApprovals(rec *store.Record) error {
+	ledger := s.approvalLedger()
+	if ledger == nil {
+		return nil
+	}
+	caps, err := ManifestCapabilityIDs(rec.Manifest)
+	if err != nil {
+		return err
+	}
+	s.approvalEffectMu.Lock()
+	rows, err := ledger.listByInstallation(rec.InstallationID)
+	if err == nil {
+		err = ledger.reviewManifestChange(rec.InstallationID, ManifestCapabilityDigest(rec.Manifest), caps, time.Now().UTC(), true)
+	}
+	s.approvalEffectMu.Unlock()
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if err := s.invalidateManagedConversationPolicy(rec.InstallationID, row.WorkspaceID); err != nil {
+			return fmt.Errorf("plugins: manifest review could not cancel managed conversations in workspace %s: %w", row.WorkspaceID, err)
+		}
+	}
+	return nil
 }
 
 // extractPackage runs pkgtar.Install and registers the extracted version
@@ -206,7 +317,10 @@ func previousVersion(oldRec *store.Record, hadOldRec bool) string {
 // (cmd/kandev's `Version` default, mirrored by internal/system/updates'
 // devVersion). It sorts meaninglessly against real semver, and a developer
 // running from source must still be able to install a package that declares
-// a min_kandev_version, so it disables the check entirely.
+// a min_kandev_version, so it disables the release-boundary comparison only.
+// Manifest-level capability floors (e.g. api_read:messages >= 0.91.1) are
+// validated independently of the running version and remain enforced on dev
+// and unwired builds.
 const DevKandevVersion = "dev"
 
 // checkMinKandevVersion rejects a package whose manifest declares a
@@ -214,6 +328,8 @@ const DevKandevVersion = "dev"
 // tags may carry a leading `v`; development and git-describe build strings do
 // not provide a trustworthy release boundary, so they deliberately skip this
 // release-only compatibility gate. An invalid manifest minimum is rejected.
+// The capability floor above is enforced earlier, in Manifest validation,
+// regardless of what running version (if any) is wired here.
 func (s *Service) checkMinKandevVersion(minVersion string) error {
 	return manifest.CheckMinimumKandevVersion(minVersion, s.kandevVersion)
 }
@@ -238,7 +354,7 @@ func (s *Service) rollbackFailedInstall(freshInstallPath string, oldRec *store.R
 	}
 	startCtx, cancel := context.WithTimeout(context.Background(), activateStartTimeout)
 	defer cancel()
-	if err := s.runtime.Start(startCtx, oldRec, s.hostForPlugin); err != nil {
+	if err := s.runtime.Start(startCtx, oldRec, s.hostForPluginForProcess); err != nil {
 		s.log.Warn("plugins: failed to restart previous version after a failed upgrade",
 			zap.String("plugin_id", oldRec.ID), zap.Error(err))
 	}
@@ -330,11 +446,39 @@ func (s *Service) Uninstall(ctx context.Context, id string) error {
 	lock := s.lifecycleLocks.lockFor(id)
 	lock.Lock()
 	defer lock.Unlock()
+	captureLock := s.formatterLifecycleLock(id)
+	captureLock.Lock()
+	defer captureLock.Unlock()
+	rec, err := s.Get(id)
+	if err != nil {
+		return err
+	}
+	if rec.IsThemeDistribution() {
+		return s.uninstallTheme(rec)
+	}
+	s.filePreviewGrantStore().revokeInstallation(rec.InstallationID)
+	if len(rec.ExecutorProviders) > 0 {
+		s.closeExecutorProviderAdmission(id)
+		defer s.reopenExecutorProviderAdmissionIfActive(id)
+	}
 	dispatchLock := s.dispatchLocks.lockFor(id)
 	dispatchLock.Lock()
 	defer dispatchLock.Unlock()
 
-	rec, err := s.Get(id)
+	rec, err = s.Get(id)
+	if err != nil {
+		return err
+	}
+	// The dispatch write lease above drains allocation and cleanup RPCs before
+	// this authoritative inventory check. Keep it before runtime stop and secret
+	// deletion so a rejected uninstall leaves the provider usable for cleanup.
+	if err := s.guardExecutorProviderUninstall(ctx, rec); err != nil {
+		return err
+	}
+	if err := s.cancelAutomationDeliveries(id); err != nil {
+		return err
+	}
+	fences, _, err := s.suspendSSOBindingWrite(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -343,6 +487,12 @@ func (s *Service) Uninstall(ctx context.Context, id string) error {
 		s.runtime.Stop(id)
 	}
 	s.revokeGitCredentialProviderLeases(rec.RepositoryProviders)
+	if rec.InstallationID != "" {
+		if err := s.approvalTombstoneInstallation(rec.InstallationID); err != nil {
+			s.reconcileAbortedUninstall(id, wasRunning)
+			return fmt.Errorf("plugins: tombstone approval history: %w", err)
+		}
+	}
 	if err := s.deletePluginSecrets(ctx, id); err != nil {
 		s.reconcileAbortedUninstall(id, wasRunning)
 		return fmt.Errorf("plugins: uninstall aborted, could not purge plugin secrets: %w", err)
@@ -351,13 +501,34 @@ func (s *Service) Uninstall(ctx context.Context, id string) error {
 		s.reconcileAbortedUninstall(id, wasRunning)
 		return fmt.Errorf("plugins: uninstall aborted, could not purge plugin user state: %w", err)
 	}
+	if err := s.deleteInstallationIdentityLinks(ctx, rec.InstallationID); err != nil {
+		s.reconcileAbortedUninstall(id, wasRunning)
+		return fmt.Errorf("plugins: uninstall aborted, could not remove linked accounts: %w", err)
+	}
+	if err := s.deletePluginAgentConversations(ctx, id); err != nil {
+		s.reconcileAbortedUninstall(id, wasRunning)
+		return fmt.Errorf("plugins: uninstall aborted, could not purge plugin agent conversations: %w", err)
+	}
+	if rec.InstallationID != "" {
+		if managed := s.managedAgentConversationDeps(); managed != nil {
+			if err := managed.DetachManagedForInstallation(ctx, rec.InstallationID); err != nil {
+				s.reconcileAbortedUninstall(id, wasRunning)
+				return fmt.Errorf("plugins: uninstall aborted, could not detach managed conversation transcripts: %w", err)
+			}
+		}
+	}
 	if err := pkgtar.Remove(s.pluginsDir, id); err != nil {
 		return fmt.Errorf("plugins: remove installed package: %w", err)
 	}
 	if err := s.store.Delete(id); err != nil {
 		return err
 	}
+	if err := s.completeSSOBindingWrite(ctx, fences); err != nil {
+		return err
+	}
 	s.registry.Remove(id)
+	s.clearProcessToken(id)
+	s.notifySidebarGroupingCatalog(id)
 	s.deletePluginState(id)
 	s.notifyDeliverer()
 	s.notifyAgentToolCatalogChanged()
@@ -424,4 +595,25 @@ func (s *Service) deletePluginUserState(ctx context.Context, id string) error {
 		return nil
 	}
 	return s.userStateCleanup.DeleteAllForPlugin(ctx, id)
+}
+
+// deletePluginAgentConversations removes every managed agent conversation
+// (hidden ephemeral task + session) id owns, across every workspace and
+// conversation key. Provenance-safe: the underlying DeleteAllForPlugin only
+// matches ephemeral tasks stamped with id's own plugin_id metadata, so
+// ordinary user tasks and other plugins' managed conversations are never
+// reachable from here. A nil agentConvs (agent_conversation was never wired,
+// or a narrowly constructed test host) is a no-op — a plugin that never used
+// the capability has nothing to clean up. Unlike deletePluginState
+// (plugin_state, best-effort), this is fail-visible: an error aborts the
+// uninstall rather than silently orphaning hidden conversations, matching
+// deletePluginSecrets/deletePluginUserState's ordering (nothing destructive
+// to the package/record has happened yet, so a retry is safe).
+func (s *Service) deletePluginAgentConversations(ctx context.Context, id string) error {
+	svc := s.agentConversationDeps()
+	if svc == nil {
+		return nil
+	}
+	_, err := svc.DeleteAllForPlugin(ctx, id)
+	return err
 }

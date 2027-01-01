@@ -34,7 +34,7 @@ test.describe("Mobile sidebar — external link menu", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
 
-    await testPage.getByTestId("mobile-session-menu").click();
+    await testPage.getByTestId("mobile-task-picker-trigger").click();
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     const taskRow = sheet.getByTestId("sidebar-task-item").filter({
       hasText: "Mobile external link task",
@@ -44,16 +44,28 @@ test.describe("Mobile sidebar — external link menu", () => {
     await expect(actions).toBeVisible();
     await actions.click();
 
-    const linkTrigger = testPage.getByRole("menuitem", { name: /^Link$/ });
+    const linkTrigger = testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: /^Link$/ });
     await expect(linkTrigger).toBeVisible();
     await linkTrigger.click();
 
-    const jiraItem = testPage.getByRole("menuitem", { name: "Jira Ticket" });
+    const jiraItem = testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Jira Ticket" });
     await expect(jiraItem).toBeVisible();
-    await expect(testPage.getByRole("menuitem", { name: "Linear Issue" })).toBeVisible();
-    await expect(testPage.getByRole("menuitem", { name: "Sentry Issue" })).toBeVisible();
+    await expect(
+      testPage
+        .getByTestId("sidebar-task-action-sheet")
+        .getByRole("button", { name: "Linear Issue" }),
+    ).toBeVisible();
+    await expect(
+      testPage
+        .getByTestId("sidebar-task-action-sheet")
+        .getByRole("button", { name: "Sentry Issue" }),
+    ).toBeVisible();
 
-    const nestedMenu = jiraItem.locator("xpath=ancestor::*[@role='menu'][1]");
+    const nestedMenu = testPage.getByTestId("sidebar-task-action-panel");
     await nestedMenu.evaluate((element) =>
       Promise.all(
         element

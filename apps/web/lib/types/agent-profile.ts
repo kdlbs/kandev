@@ -29,6 +29,7 @@ export type CLIFlag = {
 export type BillingType = "api_key" | "subscription";
 
 export type AgentProfileKind = "concrete" | "dynamic";
+export type MCPSelectionMode = "inherit" | "selected";
 
 export type DynamicErrorClass = "transient" | "hard";
 export type DynamicPolicyOutcome = "skip" | "stop";
@@ -50,10 +51,26 @@ export type DynamicErrorPolicy = {
   onExhausted: DynamicPolicyOutcome;
 };
 
+export type DynamicUnclassifiedPolicy = {
+  enabled: boolean;
+  consecutiveFailureThreshold: number;
+};
+
 export type DynamicAgentPolicy = {
+  selection?: DynamicAgentSelection;
   version: number;
   transient: DynamicErrorPolicy;
   hard: DynamicErrorPolicy;
+  unclassified: DynamicUnclassifiedPolicy;
+};
+
+// The tier editor changes adjacency only. Other selection fields remain opaque
+// so a partial editor cannot erase model/usage or future policy metadata.
+export type DynamicAgentSelection = {
+  [key: string]: unknown;
+  join_previous?: boolean;
+  tier?: { [key: string]: unknown; mode?: string; on_failure?: string };
+  model?: unknown;
 };
 
 export type DynamicAgentCandidate = {
@@ -65,9 +82,19 @@ export type DynamicAgentCandidate = {
   rules?: Record<string, string>;
 };
 
+export type DynamicTiersActivation = "active" | "dormant" | "unknown" | "legacy";
+
 export type DynamicAgentProfile = {
   version: number;
   candidates: DynamicAgentCandidate[];
+  /** Opt-in automatic Try next after a mid-turn provider-capacity failure. */
+  midTurnFailoverEnabled?: boolean;
+  /** Opt-in automatic Retry of a route a provider-capacity failure left in recovery. */
+  failedRouteAutoRetryEnabled?: boolean;
+  /** Automatic retries between successful turns (1-3). */
+  failedRouteAutoRetryMax?: number;
+  /** Persisted activation decision for saved tier selection rules. */
+  tiersActivation?: DynamicTiersActivation;
 };
 
 export type UtilizationWindow = {
@@ -120,6 +147,8 @@ export type AgentProfile = {
    * on, the fallbackModel field is hidden/ignored.
    */
   autoFallback?: boolean;
+  /** Require the configured model to be advertised and applied before prompting. */
+  requireExactModel?: boolean;
   /** Optional ACP session mode applied via `session/set_mode`. */
   mode?: string;
   /** Dynamic ACP session config options applied via `session/set_config_option`. */
@@ -136,9 +165,37 @@ export type AgentProfile = {
    * Shell-tokenised; empty means the agent runs directly.
    */
   commandPrefix?: string;
+  /**
+   * Provider routing. "" / "native" keeps the agent CLI's own provider
+   * configuration; "openai_compatible" makes Kandev inject providerBaseUrl and
+   * the key behind providerApiKeySecretId into the agent (9router, LiteLLM,
+   * vLLM, self-hosted OpenRouter, ...).
+   */
+  providerKind?: string;
+  /** Absolute http(s) endpoint root of the OpenAI-compatible provider. */
+  providerBaseUrl?: string;
+  /** Kandev global secret ID holding the provider bearer key. Never returned. */
+  providerApiKeySecretId?: string;
+  providerApiKeyWorkspaceSlotId?: string;
+  providerApiKeyWorkspaceProvided?: boolean;
+  /**
+   * Computed at read time: true when this profile's agent advertises
+   * OpenAI-compatible provider support. Not persisted; never sent back.
+   */
+  providerSupported?: boolean;
   /** Environment variables injected when this profile starts an agent session. */
   envVars?: ProfileEnvVar[];
   cliPassthrough: boolean;
+  /** Reuse locally stored Cursor MCP OAuth credentials when this profile launches. */
+  cursorMcpAuthEnabled?: boolean;
+  /** Import local Cursor plugin MCP servers when this profile launches. */
+  cursorPluginsMcpEnabled?: boolean;
+  /** Use all imported MCP servers or only the profile's selected native IDs. */
+  mcpSelectionMode?: MCPSelectionMode;
+  /** Exact native MCP server IDs selected when mcpSelectionMode is selected. */
+  mcpSelectedServers?: string[];
+  /** Stable Copilot plugin identities loaded by new local/worktree processes. */
+  copilotSelectedPlugins?: string[];
   /**
    * False hides the profile from task/session creation pickers. Existing
    * sessions keep running and the profile stays editable in settings.
@@ -192,7 +249,10 @@ export type OfficeAgentProfile = AgentProfile &
       AgentProfile,
       "workspaceId" | "role" | "status" | "budgetMonthlyCents" | "maxConcurrentSessions"
     >
-  >;
+  > & {
+    /** Dynamic profile selected as this Office agent's authoritative execution route. */
+    executionAgentProfileId?: string;
+  };
 
 /**
  * Snake_case wire shape for HTTP request bodies sent to `POST/PATCH
@@ -211,25 +271,42 @@ export type AgentProfilePayload = {
   model: string;
   fallback_model?: string;
   auto_fallback?: boolean;
+  require_exact_model?: boolean;
   mode?: string;
   config_options?: Record<string, string>;
   allow_indexing: boolean;
   auto_approve: boolean;
   cli_flags: CLIFlag[];
   command_prefix?: string;
+  provider_kind?: string;
+  provider_base_url?: string;
+  provider_api_key_secret_id?: string;
+  provider_api_key_workspace_slot_id?: string;
+  provider_api_key_workspace_provided?: boolean;
+  provider_supported?: boolean;
   env_vars?: ProfileEnvVar[];
+  removed_workspace_secret_slot_ids?: string[];
   cli_passthrough: boolean;
+  cursor_mcp_auth_enabled?: boolean;
+  cursor_plugins_mcp_enabled?: boolean;
+  mcp_selection_mode?: MCPSelectionMode;
+  mcp_selected_servers?: string[];
+  copilot_selected_plugins?: string[];
   enabled?: boolean;
   user_modified?: boolean;
   created_at: string;
   updated_at: string;
   dynamic?: {
     version: number;
+    midturn_failover_enabled?: boolean;
+    failed_route_auto_retry_enabled?: boolean;
+    failed_route_auto_retry_max?: number;
     candidates: Array<{
       position: number;
       execution_profile_id: string;
       enabled: boolean;
       policies?: {
+        selection?: DynamicAgentSelection;
         version: number;
         transient: {
           retry: {
@@ -254,6 +331,10 @@ export type AgentProfilePayload = {
             max_wait_seconds: number;
           };
           on_exhausted: DynamicPolicyOutcome;
+        };
+        unclassified: {
+          enabled: boolean;
+          consecutive_failure_threshold: number;
         };
       };
       rules?: Record<string, string>;

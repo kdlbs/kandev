@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,12 +23,55 @@ func TestBuildHTTPServerAbortsWhenInterlockTokenGenerationFails(t *testing.T) {
 	newInterimSettingsInterlockToken = func() (string, error) { return "", wantErr }
 	t.Cleanup(func() { newInterimSettingsInterlockToken = original })
 
-	server, err := buildHTTPServer(&config.Config{}, testLogger(t), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	server, err := buildHTTPServer(
+		context.Background(), &config.Config{}, testLogger(t),
+		nil, // gateway
+		nil, // repositories
+		nil, // services
+		nil, // agent settings controller
+		nil, // lifecycle manager
+		nil, // event bus
+		nil, // orchestrator
+		nil, // notification controller
+		nil, // runtime update notifier
+		nil, // message creator
+		nil, // agent registry
+		nil, // host utility manager
+		nil, // add cleanup
+		nil, // add restore cleanup
+		nil, // repository cloner
+		nil, // system service
+		nil, // workspace restorer
+		nil, // temporary artifacts
+		nil, // database pool
+		nil, // runtime availability
+		nil, // runtime update hooks
+		nil, // SSH reachability poller
+		nil, // startup reporter
+	)
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("buildHTTPServer error = %v, want %v", err, wantErr)
 	}
 	if server != nil {
 		t.Fatal("buildHTTPServer returned a server after token generation failed")
+	}
+}
+
+func TestBuildHTTPServerRejectsMalformedPreviewOrigin(t *testing.T) {
+	t.Setenv(previewPublicOriginEnv, "http://preview.example")
+
+	server, err := buildHTTPServer(
+		context.Background(), &config.Config{}, testLogger(t),
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+	)
+	if err == nil {
+		t.Fatal("buildHTTPServer() error = nil, want invalid preview origin")
+	}
+	if !strings.Contains(err.Error(), previewPublicOriginEnv) {
+		t.Fatalf("buildHTTPServer() error = %v, want %s context", err, previewPublicOriginEnv)
+	}
+	if server != nil {
+		t.Fatal("buildHTTPServer() returned a server for a malformed preview origin")
 	}
 }
 

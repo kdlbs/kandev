@@ -4,10 +4,10 @@ import { useState, useMemo } from "react";
 import { IconChevronDown, IconLoader2 } from "@tabler/icons-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { cn } from "@/lib/utils";
-import { useAppStore } from "@/components/state-provider";
+import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useBranches } from "@/hooks/domains/workspace/use-repository-branches";
 import { useEnvironmentSessionId } from "@/hooks/use-environment-session-id";
-import { invalidateCumulativeDiffCache } from "@/hooks/domains/session/use-cumulative-diff";
+import { getSessionReadScope } from "@/lib/state/session-read-coordinator";
 import { updateTaskRepositoryBaseBranch } from "@/lib/api/domains/kanban-api";
 import { useToast } from "@/components/toast-provider";
 import { repositoryId, type Repository } from "@/lib/types/http";
@@ -73,7 +73,7 @@ function usePickerLogic(taskId: string | null, repositoryName: string, fallbackB
   const envKey = useAppStore((s) =>
     sessionId ? (s.environmentIdBySessionId[sessionId] ?? sessionId) : null,
   );
-  const bumpSessionCommitsRefetch = useAppStore((s) => s.bumpSessionCommitsRefetch);
+  const store = useAppStoreApi();
 
   const { branches, isLoading: isLoadingBranches } = useBranches(
     resolved
@@ -100,8 +100,7 @@ function usePickerLogic(taskId: string | null, repositoryName: string, fallbackB
       // session.base_branch; nudge the client-side caches so the commits
       // panel + cumulative diff refetch against the new base instead of
       // serving the stale snapshot until next page load.
-      if (sessionId) bumpSessionCommitsRefetch(sessionId);
-      if (envKey) invalidateCumulativeDiffCache(envKey);
+      if (envKey) getSessionReadScope(store).refreshComparison(envKey);
     } catch (err) {
       toast({
         title: t("task:failedToChangeCompareBranch"),

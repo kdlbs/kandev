@@ -13,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/service"
+	"github.com/kandev/kandev/internal/worktree"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
@@ -41,8 +42,30 @@ type authzDeleteRepo struct {
 	archived  []string
 }
 
+type authzDeleteCleanup struct{}
+
+func (authzDeleteCleanup) OnTaskDeleted(context.Context, string) error { return nil }
+func (authzDeleteCleanup) GetAllByTaskID(context.Context, string) ([]*worktree.Worktree, error) {
+	return nil, nil
+}
+func (authzDeleteCleanup) InspectDirtyWorktrees(context.Context, []*worktree.Worktree) ([]worktree.DirtyWorktree, error) {
+	return nil, nil
+}
+
 func (r *authzDeleteRepo) GetTask(_ context.Context, id string) (*models.Task, error) {
 	return &models.Task{ID: id, WorkspaceID: "ws-b", Title: "Victim"}, nil
+}
+
+func (r *authzDeleteRepo) GetTasksByIDs(ctx context.Context, ids []string) ([]*models.Task, error) {
+	tasks := make([]*models.Task, 0, len(ids))
+	for _, id := range ids {
+		task, err := r.GetTask(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, task)
+	}
+	return tasks, nil
 }
 
 func (r *authzDeleteRepo) GetWorkspace(_ context.Context, id string) (*models.Workspace, error) {
@@ -120,11 +143,13 @@ func newAuthzTaskHandlers(t *testing.T, repo *authzDeleteRepo) *TaskHandlers {
 	log := newTestLogger(t)
 	svc := service.NewService(service.Repos{
 		Workspaces: repo, Tasks: repo, TaskRepos: repo,
-		Workflows: repo, Messages: repo, Turns: repo,
+		WorkspaceFolders: repo,
+		Workflows:        repo, Messages: repo, Turns: repo,
 		Sessions: repo, GitSnapshots: repo, RepoEntities: repo,
 		Executors: repo, Environments: repo, TaskEnvironments: repo,
 		Reviews: repo,
 	}, nil, log, service.RepositoryDiscoveryConfig{})
+	svc.SetWorktreeCleanup(authzDeleteCleanup{})
 	return &TaskHandlers{service: svc, repo: repo, logger: log}
 }
 
@@ -140,6 +165,15 @@ func authzDeleteRequest(t *testing.T, userID, taskID string) (*gin.Context, *htt
 	c.Request = req
 	c.Params = gin.Params{{Key: "id", Value: taskID}}
 	return c, rec
+}
+
+func authorizeTaskDeletePreview(t *testing.T, h *TaskHandlers, c *gin.Context, taskID string) {
+	t.Helper()
+	preview, err := h.service.TaskDeletePreflight(c.Request.Context(), []string{taskID}, false, false)
+	if err != nil {
+		t.Fatalf("TaskDeletePreflight: %v", err)
+	}
+	c.Request.Header.Set(taskDeleteConfirmationHeader, preview.ConfirmationID)
 }
 
 func TestHTTPDeleteTaskDeniesForeignTask(t *testing.T) {
@@ -159,6 +193,7 @@ func TestHTTPDeleteTaskDeniesForeignTask(t *testing.T) {
 	// The owner must still be able to delete, otherwise a 404 for everyone
 	// would pass this test just as well.
 	ownerCtx, ownerRec := authzDeleteRequest(t, "user-b", "task-b")
+	authorizeTaskDeletePreview(t, h, ownerCtx, "task-b")
 	h.httpDeleteTask(ownerCtx)
 
 	if ownerRec.Code != http.StatusOK {
@@ -191,6 +226,7 @@ func TestHTTPDeleteTaskDeniesForeignTaskThroughCascade(t *testing.T) {
 	}
 
 	ownerCtx, ownerRec := authzDeleteRequest(t, "user-b", "task-b")
+	authorizeTaskDeletePreview(t, h, ownerCtx, "task-b")
 	h.httpDeleteTask(ownerCtx)
 
 	if ownerRec.Code != http.StatusOK {
@@ -247,6 +283,7 @@ func TestHTTPDeleteTaskSurvivesClientDisconnect(t *testing.T) {
 	h := newAuthzTaskHandlers(t, repo)
 
 	c, rec := authzDeleteRequest(t, "user-b", "task-b")
+	authorizeTaskDeletePreview(t, h, c, "task-b")
 	gone, disconnect := context.WithCancel(c.Request.Context())
 	c.Request = c.Request.WithContext(gone)
 	disconnect()
@@ -265,5 +302,20 @@ func TestHTTPDeleteTaskSurvivesClientDisconnect(t *testing.T) {
 	// worktree teardown or container removal depends on.
 	if !repo.deliveredLive() {
 		t.Fatal("the delete was handed a cancelled context; a client disconnect can abort it half-done")
+	}
+}
+
+func TestHTTPDeleteTaskRejectsConfirmationForDifferentCleanupMode(t *testing.T) {
+	repo := &authzDeleteRepo{}
+	h := newAuthzTaskHandlers(t, repo)
+	c, rec := authzDeleteRequest(t, "user-b", "task-b")
+	authorizeTaskDeletePreview(t, h, c, "task-b")
+	c.Request.URL.RawQuery = "workspace_cleanup=retain"
+	h.httpDeleteTask(c)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("mode mismatch status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if len(repo.deletes()) != 0 {
+		t.Fatal("mode mismatch deleted the task")
 	}
 }

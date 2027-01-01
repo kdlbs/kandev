@@ -21,6 +21,13 @@ A requirement document contains:
 Add permissions, failure behavior, persistence, compatibility, or performance
 criteria when they affect observable behavior.
 
+State what happens when a required resource or environment is unavailable,
+including the visible failure or recovery outcome. Identify external
+prerequisites early. Keep verification phase, proof kind, approval and runner
+details in the implementation plan, not in product requirements. Do not solve
+an unavailable prerequisite by requesting credentials or treating the check as
+passed.
+
 ## Requirement IDs
 
 Use this form:

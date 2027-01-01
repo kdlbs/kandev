@@ -17,7 +17,11 @@ export type OnEnterActionType =
   | "reset_agent_context"
   | "configure_session";
 
-export type ConfigureSessionOperation = "set" | "keep" | "restore_original";
+export type ConfigureSessionOperation =
+  | "set"
+  | "keep"
+  | "restore_original"
+  | "restore_user_settings";
 
 export type ConfigureSessionSetRule = {
   agent_name: string;
@@ -28,7 +32,7 @@ export type ConfigureSessionSetRule = {
 
 export type ConfigureSessionCarryRule = {
   agent_name: string;
-  operation: "keep" | "restore_original";
+  operation: "keep" | "restore_original" | "restore_user_settings";
 };
 
 export type ConfigureSessionRule = ConfigureSessionSetRule | ConfigureSessionCarryRule;
@@ -159,4 +163,6 @@ export type StepEvents = {
   on_heartbeat?: GenericAction[];
   on_budget_alert?: GenericAction[];
   on_agent_error?: GenericAction[];
+  on_pr_merged?: GenericAction[];
+  on_pr_closed?: GenericAction[];
 };

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 )
 
 // WorktreeRecoveryError reports an existing checkout that must be preserved
@@ -17,6 +19,45 @@ type WorktreeRecoveryError struct {
 	ActualBacklink   string
 	State            string
 	Reason           string
+}
+
+// ManagedCloneRelocationRequiredError identifies a verified dirty worktree
+// that can move only after the user confirms the staged-content limitation.
+type ManagedCloneRelocationRequiredError struct {
+	TaskID string
+}
+
+// RecoveryInspectionContentionError reports that a selected worktree is
+// already being inspected and the caller's bounded wait has expired.
+type RecoveryInspectionContentionError struct{}
+
+func (*RecoveryInspectionContentionError) Error() string {
+	return "workspace recovery inspection is busy"
+}
+
+// IsRecoveryInspectionContentionOnly reports contention that is not joined
+// with another failure. Callers may offer a retry only when contention is the
+// complete error outcome.
+func IsRecoveryInspectionContentionOnly(err error) bool {
+	for err != nil {
+		if _, ok := err.(*RecoveryInspectionContentionError); ok {
+			return true
+		}
+		unwrapped := errors.Unwrap(err)
+		if unwrapped == nil {
+			return false
+		}
+		err = unwrapped
+	}
+	return false
+}
+
+func (e *ManagedCloneRelocationRequiredError) Error() string {
+	return "managed repository worktree needs an explicit file-preserving recovery"
+}
+
+func managedCloneRelocationRequiredError(taskID string) error {
+	return &ManagedCloneRelocationRequiredError{TaskID: taskID}
 }
 
 func (e *WorktreeRecoveryError) Error() string {
@@ -95,9 +136,13 @@ var (
 	// used as a directory segment.
 	ErrInvalidRepoName = errors.New("repo name has no usable characters after sanitization")
 
+	// ErrWorkspacePathOccupied is returned when an explicit workspace placement
+	// would reuse an existing directory owned outside the requested worktree.
+	ErrWorkspacePathOccupied = errors.New("workspace path is already occupied")
+
 	// ErrBranchUnrecoverable is returned by recreate when the worktree's
-	// branch no longer exists locally (archive deletes it via `git branch
-	// -D`) and could not be fetched from origin either. Callers can treat
+	// branch no longer exists locally, has no exact managed recovery head,
+	// and could not be fetched from origin either. Callers can treat
 	// this as "prior work is gone" and fall back to a fresh worktree.
 	ErrBranchUnrecoverable = errors.New("worktree branch no longer exists locally or on origin")
 
@@ -112,11 +157,18 @@ var (
 	// failure — the launch's environment persistence records the worktree.
 	ErrEnvironmentNotResolved = errors.New("session has no task environment")
 
+	errWorktreePreparationRetained = errors.New("worktree preparation no longer owns its environment")
+
 	// ErrTaskCleanupInProgress is returned by the store when the owning
 	// task has an active lifecycle cleanup barrier. The caller compensates
 	// the just-created physical worktree instead of admitting it after
 	// cleanup inventory was captured.
 	ErrTaskCleanupInProgress = errors.New("task cleanup in progress")
+
+	// ErrManagedCloneRelocationAuthorizationStale means the error stamp that
+	// authorized a dirty clone relocation no longer identifies the current
+	// session failure.
+	ErrManagedCloneRelocationAuthorizationStale = errors.New("managed-clone relocation authorization is stale")
 
 	// ErrReuseWorktreeUnavailable is returned when an attach-only launch cannot
 	// find a valid canonical worktree. Callers must surface this as a workspace
@@ -129,6 +181,14 @@ var (
 	// delete the other task's live checkout.
 	ErrWorktreePathOwnedByAnotherTask = errors.New("worktree path is owned by another task")
 )
+
+func permanentReuseRefusal(reason string, cause error) error {
+	marked := taskmodels.PermanentWorkspaceReuseError(reason)
+	if cause == nil {
+		return fmt.Errorf("%w: %w", ErrReuseWorktreeUnavailable, marked)
+	}
+	return fmt.Errorf("%w: %w: %w", ErrReuseWorktreeUnavailable, marked, cause)
+}
 
 // BranchUnrecoverableError identifies the branch that could not be restored.
 // It wraps ErrBranchUnrecoverable so callers can preserve the existing

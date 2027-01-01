@@ -64,5 +64,21 @@ test.describe("Office workspace picker", () => {
     await testPage.getByTestId("sidebar-workspace-trigger").click();
     await testPage.getByRole("menuitem", { name: "New kanban workspace" }).click();
     await expect(testPage).toHaveURL(/\/settings\/workspaces$/, { timeout: 10_000 });
+    const nameField = testPage.getByLabel("Workspace Name", { exact: true });
+    await expect(nameField).toBeVisible({ timeout: 10_000 });
+
+    await testPage.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(nameField).toHaveCount(0);
+
+    await testPage.goBack();
+    await expect(testPage).toHaveURL(/\/office$/, { timeout: 10_000 });
+    await testPage.goForward();
+    await expect(testPage).toHaveURL(/\/settings\/workspaces$/, { timeout: 10_000 });
+    await expect(nameField).toHaveCount(0);
+
+    await testPage.goto("/settings/workspaces");
+    await expect(nameField).toHaveCount(0);
+    await testPage.getByRole("button", { name: "Add Workspace" }).click();
+    await expect(nameField).toBeVisible();
   });
 });

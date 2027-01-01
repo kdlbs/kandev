@@ -52,15 +52,15 @@ func HandleDownload(svc *Service) gin.HandlerFunc {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid name"})
 			return
 		}
-		f, size, err := svc.OpenForDownload(name)
+		reader, size, filename, contentType, err := svc.OpenForDownloadBundle(name)
 		if err != nil {
 			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 			return
 		}
-		defer func() { _ = f.Close() }()
-		c.Header("Content-Disposition", `attachment; filename="`+strings.ReplaceAll(name, `"`, `\"`)+`"`)
-		c.Header("Content-Type", "application/octet-stream")
-		c.DataFromReader(http.StatusOK, size, "application/octet-stream", f, nil)
+		defer func() { _ = reader.Close() }()
+		c.Header("Content-Disposition", `attachment; filename="`+strings.ReplaceAll(filename, `"`, `\"`)+`"`)
+		c.Header("Content-Type", contentType)
+		c.DataFromReader(http.StatusOK, size, contentType, reader, nil)
 	}
 }
 
@@ -77,16 +77,20 @@ func HandleRestore(svc *Service) gin.HandlerFunc {
 			Confirm string `json:"confirm"`
 		}
 		_ = c.ShouldBindJSON(&body)
-		id, err := svc.Restore(c.Request.Context(), name, body.Confirm)
-		if err != nil {
-			if errors.Is(err, errRestoreConfirm) || errors.Is(err, errRestoreUnsupported) {
-				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-				return
-			}
+		id, proof, err := svc.restoreWithRecovery(c.Request.Context(), name, body.Confirm)
+		switch {
+		case errors.Is(err, errRestoreConfirm), errors.Is(err, errRestoreUnsupported):
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		case errors.Is(err, errRecoveryCapacity):
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
+			return
+		case err != nil:
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
-		c.JSON(http.StatusAccepted, gin.H{"job_id": id})
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusAccepted, gin.H{"job_id": id, "recovery_proof": proof})
 	}
 }
 

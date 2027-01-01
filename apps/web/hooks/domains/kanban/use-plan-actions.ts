@@ -3,13 +3,14 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { useToast } from "@/components/toast-provider";
 import { getWebSocketClient } from "@/lib/ws/connection";
-import { setChatDraftContent } from "@/lib/local-storage";
 import { moveTask } from "@/lib/api/domains/kanban-api";
 import { getTaskMoveErrorDetail } from "@/components/task/task-move-error-message";
+import { resolveLatestTaskProjection } from "@/components/task/task-page-content-helpers";
 import { useContextFilesStore } from "@/lib/state/context-files-store";
 import { useLayoutStore } from "@/lib/state/layout-store";
 import { useDockviewStore } from "@/lib/state/dockview-store";
 import { generateUUID } from "@/lib/utils";
+import { useOrderedWorkflowSteps } from "./use-workflow-steps-by-id";
 import { useImplementFresh } from "./use-implement-fresh";
 import { markPlanImplementationStarted } from "@/lib/api/domains/plan-api";
 import type {
@@ -22,24 +23,39 @@ const PLAN_CONTEXT_PATH = "plan:context";
 
 const AUTO_TRANSITION_ACTIONS = ["move_to_next", "move_to_previous", "move_to_step"];
 
+type Step = ReturnType<typeof useOrderedWorkflowSteps>[number];
+
+function hasEntryAction(step: Step | null, type: string) {
+  return step?.events?.on_enter?.some((action) => action.type === type) ?? false;
+}
+
+function autoTransitions(step: Step | null) {
+  return (
+    step?.events?.on_turn_complete?.some(
+      (action) =>
+        AUTO_TRANSITION_ACTIONS.includes(action.type) &&
+        (step.auto_advance_requires_signal !== true || action.type !== "move_to_next"),
+    ) ?? false
+  );
+}
+
 export function useNextWorkflowStep(taskId: string | null) {
   const { toast } = useToast();
   const { t } = useTranslation("task");
-  const workflowId = useAppStore((s) => s.kanban.workflowId);
-  const steps = useAppStore((s) => s.kanban.steps);
-  const taskStepId = useAppStore((s) => {
-    if (!taskId) return null;
-    const task = s.kanban.tasks.find((t) => t.id === taskId);
-    return task?.workflowStepId ?? null;
-  });
+  const taskProjection = useAppStore(
+    (s) =>
+      (taskId ? s.taskOverview.byId[taskId] : null) ??
+      resolveLatestTaskProjection(taskId, s.kanban.tasks, s.kanbanMulti.snapshots),
+  );
+  const workflowId = taskProjection?.workflowId ?? null;
+  const taskStepId = taskProjection?.workflowStepId ?? null;
+  const sortedSteps = useOrderedWorkflowSteps(workflowId);
 
   // Track agent switching: isMoving stays true from "proceed" click until the
   // new session is adopted (activeSessionId changes from the original).
   const [moveFromSessionId, setMoveFromSessionId] = useState<string | null>(null);
   const activeSessionId = useAppStore((s) => s.tasks.activeSessionId);
   const isMoving = moveFromSessionId != null && activeSessionId === moveFromSessionId;
-
-  const sortedSteps = useMemo(() => [...steps].sort((a, b) => a.position - b.position), [steps]);
 
   const { currentStep, nextStep } = useMemo(() => {
     const currentIndex = sortedSteps.findIndex((s) => s.id === taskStepId);
@@ -51,25 +67,9 @@ export function useNextWorkflowStep(taskId: string | null) {
     return { currentStep: current, nextStep: next };
   }, [sortedSteps, taskStepId]);
 
-  const currentStepAutoTransitions = useMemo(() => {
-    if (!currentStep) return false;
-    return (
-      currentStep.events?.on_turn_complete?.some(
-        (a) =>
-          AUTO_TRANSITION_ACTIONS.includes(a.type) &&
-          (currentStep.auto_advance_requires_signal !== true || a.type !== "move_to_next"),
-      ) ?? false
-    );
-  }, [currentStep]);
-
-  const nextStepIsWorkStep = useMemo(() => {
-    if (!nextStep) return false;
-    const hasAutoStart =
-      nextStep.events?.on_enter?.some((a) => a.type === "auto_start_agent") ?? false;
-    const hasPlanMode =
-      nextStep.events?.on_enter?.some((a) => a.type === "enable_plan_mode") ?? false;
-    return hasAutoStart && !hasPlanMode;
-  }, [nextStep]);
+  const currentStepAutoTransitions = autoTransitions(currentStep);
+  const nextStepIsWorkStep =
+    hasEntryAction(nextStep, "auto_start_agent") && !hasEntryAction(nextStep, "enable_plan_mode");
 
   const proceed = useCallback(
     async (entryOptions?: WorkflowMoveEntryOptions) => {
@@ -111,7 +111,25 @@ export function useNextWorkflowStep(taskId: string | null) {
 
   const proceedStepName = nextStep && !currentStepAutoTransitions ? nextStep.title : null;
 
-  return { proceedStepName, nextStepIsWorkStep, proceed, isMoving };
+  const proceedPreviewTarget =
+    taskId && workflowId && nextStep
+      ? { taskId, workflowId, workflowStepId: nextStep.id }
+      : undefined;
+  const placementResolved = Boolean(
+    taskProjection && (currentStep || (!workflowId && !taskStepId)),
+  );
+  const planningStep = hasEntryAction(currentStep, "enable_plan_mode");
+  return {
+    proceedStepName,
+    proceedPreviewTarget,
+    nextStepIsWorkStep,
+    proceed,
+    isMoving,
+    placementResolved,
+    planningStep,
+    workflowId,
+    taskStepId,
+  };
 }
 
 // i18n-exempt: system block sent verbatim to the agent.
@@ -155,6 +173,10 @@ export function collectImplementPlanInput(
   };
 }
 
+export function planAttachmentsAreReady(attachments: MessageAttachment[]): boolean {
+  return attachments.every((attachment) => Boolean(attachment.attachment_id));
+}
+
 export async function markPlanImplementationStartedBestEffort(
   taskId: string,
   sessionId: string,
@@ -187,10 +209,13 @@ function useImplementPlan(
     const client = getWebSocketClient();
     if (!client) return false;
 
+    const chatInput = chatInputRef?.current;
+    const clearAcceptedPayload = chatInput?.clearAcceptedPayload;
     const { userText, attachments, contextFilesMeta } = collectImplementPlanInput(
-      chatInputRef?.current,
+      chatInput,
       resolvedSessionId,
     );
+    if (!planAttachmentsAreReady(attachments)) return false;
 
     const content = buildImplementPlanContent(userText);
 
@@ -214,10 +239,7 @@ function useImplementPlan(
       if (clearPlanModeAfterSend) {
         handlePlanModeChange?.(false);
       }
-      if (chatInputRef) {
-        chatInputRef.current?.clear();
-        setChatDraftContent(resolvedSessionId, null);
-      }
+      clearAcceptedPayload?.({ message: userText, attachments });
       // Authoritatively clear plan_mode in session metadata so a refresh
       // mid-implementation cannot re-hydrate plan mode from the server.
       // Run as a separate request with its own catch so a set_plan_mode
@@ -272,28 +294,33 @@ function useDirectDisablePlanMode(resolvedSessionId: string | null) {
   ]);
 }
 
-export function usePlanActions(opts: {
+type PlanActionOptions = {
   resolvedSessionId: string | null;
   taskId: string | null;
   planModeEnabled: boolean;
-  handlePlanModeChange: (enabled: boolean) => void;
-  chatInputRef: React.RefObject<ChatInputContainerHandle | null>;
-}) {
-  const implementPlan = useImplementPlanRunner({
-    resolvedSessionId: opts.resolvedSessionId,
-    taskId: opts.taskId,
-    handlePlanModeChange: opts.handlePlanModeChange,
-    chatInputRef: opts.chatInputRef,
-  });
+  handlePlanModeChange?: (enabled: boolean) => void;
+  chatInputRef?: React.RefObject<ChatInputContainerHandle | null>;
+  fromPanel?: boolean;
+};
+
+export function usePlanActions(opts: PlanActionOptions) {
+  const { taskId, resolvedSessionId, planModeEnabled, fromPanel } = opts;
+  const { toast } = useToast();
+  const { t } = useTranslation("task");
+  const setTaskPlan = useAppStore((s) => s.setTaskPlan);
+  const implementPlan = useImplementPlanRunner({ ...opts, clearPlanModeAfterSend: !fromPanel });
   const {
     proceedStepName,
+    proceedPreviewTarget,
     nextStepIsWorkStep,
     proceed: rawProceed,
     isMoving,
-  } = useNextWorkflowStep(opts.taskId);
-
-  const disablePlanMode = useDirectDisablePlanMode(opts.resolvedSessionId);
-  const { planModeEnabled } = opts;
+    placementResolved,
+    planningStep,
+    workflowId,
+    taskStepId,
+  } = useNextWorkflowStep(taskId);
+  const disablePlanMode = useDirectDisablePlanMode(resolvedSessionId);
   // Disable plan mode only after a successful move. A failed workflow move
   // should leave the plan layout and context intact for retry.
   const proceed = useCallback(
@@ -307,14 +334,37 @@ export function usePlanActions(opts: {
     [planModeEnabled, disablePlanMode, rawProceed],
   );
 
-  const showImplement = opts.planModeEnabled;
-  const implementPlanHandler = showImplement
-    ? (fresh: boolean) => {
-        if (nextStepIsWorkStep) return proceed();
-        return implementPlan(fresh);
-      }
-    : undefined;
-  return { implementPlanHandler, proceedStepName, proceed, isMoving };
+  const shouldMove = (planModeEnabled || planningStep) && nextStepIsWorkStep;
+  const implementationTarget = shouldMove ? proceedPreviewTarget?.workflowStepId : null;
+
+  async function implement(fresh: boolean) {
+    if (!taskId || !resolvedSessionId) return false;
+    const attachments = opts.chatInputRef?.current?.getAttachments() ?? [];
+    if (!planAttachmentsAreReady(attachments)) return false;
+    if (fresh) return !fromPanel && shouldMove ? proceed() : implementPlan(true);
+    if (!placementResolved) {
+      toast({ description: t("task:workflowAgentsLoadError"), variant: "error" });
+      return false;
+    }
+    if (!shouldMove) return implementPlan(false);
+    const moved = await proceed();
+    if (moved) {
+      await markPlanImplementationStartedBestEffort(taskId, resolvedSessionId, setTaskPlan);
+    }
+    return moved;
+  }
+
+  return {
+    implementPlanHandler: fromPanel || planModeEnabled ? implement : undefined,
+    proceedStepName,
+    proceedPreviewTarget,
+    proceed,
+    isMoving,
+    workflowId,
+    taskStepId,
+    implementationTarget,
+    placementResolved,
+  };
 }
 
 export function useImplementPlanRunner(opts: {

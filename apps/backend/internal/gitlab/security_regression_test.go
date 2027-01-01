@@ -11,7 +11,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -27,11 +26,10 @@ import (
 )
 
 func TestGitLabRequestSurfaceCannotImportWebSocketTransport(t *testing.T) {
-	_, sourceFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate GitLab package")
+	packageDir, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("locate test package: %v", err)
 	}
-	packageDir := filepath.Dir(sourceFile)
 	entries, err := os.ReadDir(packageDir)
 	if err != nil {
 		t.Fatalf("read GitLab package: %v", err)
@@ -65,11 +63,11 @@ func TestWebSocketCatalogContainsOnlyAuthorizedGitLabActions(t *testing.T) {
 		"ActionGitLabTaskMRDeleted":           true,
 		"ActionGitLabTaskMRAutomationUpdated": true,
 	}
-	_, sourceFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate GitLab package")
+	packageDir, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("locate test package: %v", err)
 	}
-	actionsPath := filepath.Join(filepath.Dir(sourceFile), "..", "..", "pkg", "websocket", "actions.go")
+	actionsPath := filepath.Join(packageDir, "..", "..", "pkg", "websocket", "actions.go")
 	file, err := parser.ParseFile(token.NewFileSet(), actionsPath, nil, 0)
 	if err != nil {
 		t.Fatalf("parse WebSocket action catalog: %v", err)
@@ -130,11 +128,11 @@ func TestEnvironmentTokenRejectsUntrustedWorkspaceHostBeforeClientConstruction(t
 		return NewMockClient(cfg.Host), nil
 	}
 
-	result := service.TestConfigForWorkspace(t.Context(), "workspace-a", &SetConfigRequest{
+	result, err := service.TestConfigForWorkspace(t.Context(), "workspace-a", &SetConfigRequest{
 		Host: "https://attacker.invalid", AuthMethod: AuthMethodEnvironment,
 	})
-	if result.OK || !strings.Contains(result.Error, "environment credential host") {
-		t.Fatalf("test result = %#v, want trusted-origin rejection", result)
+	if err != nil || result.OK || !strings.Contains(result.Error, "environment credential host") {
+		t.Fatalf("probe = %#v, %v, want trusted-origin rejection", result, err)
 	}
 	if got := constructions.Load(); got != 0 {
 		t.Fatalf("client constructions = %d, want zero", got)
@@ -157,11 +155,11 @@ func TestEnvironmentTokenAllowsImmutableStartupHost(t *testing.T) {
 		return NewMockClient(cfg.Host), nil
 	}
 
-	result := service.TestConfigForWorkspace(t.Context(), "workspace-a", &SetConfigRequest{
+	result, err := service.TestConfigForWorkspace(t.Context(), "workspace-a", &SetConfigRequest{
 		Host: "https://gitlab.internal/", AuthMethod: AuthMethodEnvironment,
 	})
-	if !result.OK || result.Error != "" {
-		t.Fatalf("test result = %#v, want success", result)
+	if err != nil || !result.OK || result.Error != "" {
+		t.Fatalf("probe = %#v, %v, want success", result, err)
 	}
 	if got := constructions.Load(); got != 1 {
 		t.Fatalf("client constructions = %d, want one", got)

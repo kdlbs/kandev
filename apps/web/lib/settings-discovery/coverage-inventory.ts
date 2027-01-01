@@ -53,9 +53,6 @@ export const SETTINGS_COVERAGE_RESOURCE_TYPES: Readonly<Record<string, readonly 
     "gitlab_settings",
     "gitlab_review_watch",
     "gitlab_issue_watch",
-    "azure_devops_settings",
-    "azure_devops_work_item_watch",
-    "azure_devops_pull_request_watch",
   ],
   automation: ["automation", "automation_trigger"],
   runtime: ["runtime_flag"],
@@ -67,6 +64,14 @@ const source = (...paths: string[]) => paths;
 const PROFILE_TASK = "task-01-profile-contract";
 const PROFILE_CRUD_SOURCE = "apps/backend/internal/agent/settings/controller/profile_crud.go";
 const PROFILE_DTO_SOURCE = "apps/backend/internal/agent/settings/dto/dto.go";
+const PROFILE_MODEL_FIELDS_SOURCE = source(
+  "apps/web/components/settings/profile-model-fields.tsx",
+  PROFILE_CRUD_SOURCE,
+);
+const PROFILE_MODEL_CONFIG_SOURCE = source(
+  "apps/web/components/settings/profile-model-config.ts",
+  PROFILE_CRUD_SOURCE,
+);
 const USER_TASK = "task-05-user-preferences";
 const USER_DTO_SOURCE = "apps/backend/internal/user/dto/dto.go";
 const WORKFLOW_TASK = "task-06-workflow-settings";
@@ -89,6 +94,18 @@ const supported = (
   status: "supported",
   owner,
 });
+
+const profileField = (id: string, fieldPath: string, sourcePaths: string[]) =>
+  supported(id, "agent_profile", fieldPath, sourcePaths, PROFILE_TASK);
+
+const userSettingField = (id: string, fieldPath: string, component: string, owner = USER_TASK) =>
+  supported(
+    `user-settings-${id}`,
+    "user_settings",
+    fieldPath,
+    source(`apps/web/components/settings/${component}`, USER_DTO_SOURCE),
+    owner,
+  );
 
 type SettingsExceptionInput = {
   id: string;
@@ -144,26 +161,13 @@ const UI_SETTINGS_COVERAGE_INVENTORY: SettingsCoverageEvidence[] = [
     ),
     PROFILE_TASK,
   ),
-  supported(
-    "agent-profile-model",
-    "agent_profile",
-    "model",
-    source("apps/web/components/settings/profile-model-fields.tsx", PROFILE_CRUD_SOURCE),
-    PROFILE_TASK,
-  ),
-  supported(
-    "agent-profile-fallback-model",
-    "agent_profile",
-    "fallback_model",
-    source("apps/web/components/settings/profile-model-config.ts", PROFILE_CRUD_SOURCE),
-    PROFILE_TASK,
-  ),
-  supported(
-    "agent-profile-auto-fallback",
-    "agent_profile",
-    "auto_fallback",
-    source("apps/web/components/settings/profile-model-config.ts", PROFILE_CRUD_SOURCE),
-    PROFILE_TASK,
+  profileField("agent-profile-model", "model", PROFILE_MODEL_FIELDS_SOURCE),
+  profileField("agent-profile-fallback-model", "fallback_model", PROFILE_MODEL_CONFIG_SOURCE),
+  profileField("agent-profile-auto-fallback", "auto_fallback", PROFILE_MODEL_CONFIG_SOURCE),
+  profileField(
+    "agent-profile-require-exact-model",
+    "require_exact_model",
+    PROFILE_MODEL_FIELDS_SOURCE,
   ),
   supported(
     "agent-profile-mode",
@@ -213,41 +217,18 @@ const UI_SETTINGS_COVERAGE_INVENTORY: SettingsCoverageEvidence[] = [
     ),
     "task-02-profile-mutations",
   ),
-  supported(
-    "user-settings-task-behavior",
-    "user_settings",
-    "confirm_task_archive",
-    source("apps/web/components/settings/task-behavior-settings.tsx", USER_DTO_SOURCE),
-    USER_TASK,
+  userSettingField("task-behavior", "confirm_task_archive", "task-behavior-settings.tsx"),
+  userSettingField(
+    "turn-changed-files",
+    "show_turn_changed_files",
+    "turn-changed-files-settings.tsx",
+    "turn-changed-files-01",
   ),
-  supported(
-    "user-settings-keyboard-shortcuts",
-    "user_settings",
-    "keyboard_shortcuts",
-    source("apps/web/components/settings/keyboard-shortcuts-card.tsx", USER_DTO_SOURCE),
-    USER_TASK,
-  ),
-  supported(
-    "user-settings-terminal",
-    "user_settings",
-    "terminal_font_size",
-    source("apps/web/components/settings/terminal-editors-settings.tsx", USER_DTO_SOURCE),
-    USER_TASK,
-  ),
-  supported(
-    "user-settings-saved-layouts",
-    "user_settings",
-    "saved_layouts",
-    source("apps/web/components/settings/layouts/layout-settings.tsx", USER_DTO_SOURCE),
-    USER_TASK,
-  ),
-  supported(
-    "user-settings-utility-defaults",
-    "user_settings",
-    "default_utility_model",
-    source("apps/web/components/settings/utility-agents-settings.tsx", USER_DTO_SOURCE),
-    USER_TASK,
-  ),
+  userSettingField("keyboard-shortcuts", "keyboard_shortcuts", "keyboard-shortcuts-card.tsx"),
+  userSettingField("escape-cancels-agent", "escape_cancels_agent", "general-settings.tsx"),
+  userSettingField("terminal", "terminal_font_size", "terminal-editors-settings.tsx"),
+  userSettingField("saved-layouts", "saved_layouts", "layouts/layout-settings.tsx"),
+  userSettingField("utility-defaults", "default_utility_model", "utility-agents-settings.tsx"),
   supported(
     "workflow-name",
     "workflow",
@@ -426,7 +407,6 @@ const UI_SETTINGS_COVERAGE_INVENTORY: SettingsCoverageEvidence[] = [
       "apps/web/components/settings/integrations",
       "apps/backend/internal/github",
       "apps/backend/internal/gitlab",
-      "apps/backend/internal/azuredevops",
     ),
     "task-15-codehost-settings",
   ),

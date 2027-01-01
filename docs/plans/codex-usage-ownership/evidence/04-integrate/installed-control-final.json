@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "scenario": "integrate",
+  "package_sha256": "975cc269221f9a1ac31450d02be82766087b507edab6a77c0dada9fd0f2e8088",
+  "plugin_sha256": "d6821b09e817ad69245c24d26bd9770e1e912374d9677e4a4002740326e05547",
+  "reader_sha256": "3e78ef416fa83ec74127d586a69d096c7b8cae59cdd57920f18933baf80c620c",
+  "host_sha256": "6b33811d4a6913b6bf1025c5da0446205bf12b253fcb4c393e4b60ef2d0d1eb9",
+  "import": {
+    "status": "completed",
+    "http_status": 200,
+    "sources_found": 8,
+    "sources_imported": 8,
+    "manifest_sources": 8,
+    "claims": 1725,
+    "receipt_committed": true,
+    "scope_generation_published": true
+  },
+  "token_parity": {
+    "matches_oracle": true,
+    "input": 4794045,
+    "output": 390053,
+    "cache_read": 247356032,
+    "cache_write": 0,
+    "reasoning": 661798,
+    "total": 253201928
+  },
+  "cost": {
+    "amount_subcents": null,
+    "basis": "unknown",
+    "coverage": "missing",
+    "pricing_state": "unavailable; no cached pricing inputs",
+    "oracle_unpriced_fallback_subcents": 0
+  },
+  "ui": {
+    "api_http_status": 200,
+    "usage_summary_visible": true,
+    "unavailable_value_visible": true,
+    "unavailable_cost_basis_visible": true
+  },
+  "private_sanitized_evidence": {
+    "control_result": "/tmp/session-cost-qa.iD5UGr/evidence/final-installed-attempt-13/control-ui-run3/control-diagnostic-result.json",
+    "control_result_sha256": "93c701aa24d9eae9de6cd3ee497e36bbfd27481a679dd7e12f796154953af6e7",
+    "ui_state_sha256": "2611bc0a302c32a777a1f57cc0587c54cd2e8d39d7556bfa547b51933ab2f8d5"
+  }
+}

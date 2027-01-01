@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { Message } from "@/lib/types/http";
 
 const useOpenFileAtLine = vi.hoisted(() =>
@@ -154,5 +155,93 @@ describe("ToolReadMessage", () => {
     expect(openFile).not.toHaveBeenCalledWith(
       "deployments/tailscale-ingress-extras/values.staging.yaml:1-180",
     );
+  });
+});
+
+describe("ToolReadMessage structured range summary", () => {
+  afterEach(cleanup);
+  it("shows a supplied inclusive line range and failure state", () => {
+    const complete = {
+      id: "m2",
+      metadata: {
+        status: "complete",
+        normalized: {
+          read_file: {
+            file_path: "/workspace/src/utils.ts",
+            offset: 2,
+            limit: 2,
+            output: { content: "line 2\nline 3", line_count: 2 },
+          },
+        },
+      },
+    } as unknown as Message;
+    render(<ToolReadMessage comment={complete} worktreePath="/workspace" onOpenFile={vi.fn()} />);
+    expect(screen.getByText("Read 2 lines")).toBeTruthy();
+    expect(screen.getByText("src/utils.ts")).toBeTruthy();
+    expect(screen.getByText(":2-3")).toBeTruthy();
+
+    const failed = {
+      id: "m3",
+      metadata: {
+        status: "error",
+        normalized: { read_file: { file_path: "/workspace/src/missing.ts" } },
+      },
+    } as unknown as Message;
+    render(<ToolReadMessage comment={failed} worktreePath="/workspace" />);
+    expect(screen.getByText("src/missing.ts")).toBeTruthy();
+    expect(screen.getByText(/failed/i)).toBeTruthy();
+  });
+});
+
+describe("ToolReadMessage structured summary", () => {
+  afterEach(cleanup);
+  it("shows the localized action, relative target and valid range once", () => {
+    const openFile = vi.fn();
+    render(
+      <ToolReadMessage
+        comment={
+          {
+            id: "read-range",
+            metadata: {
+              status: "complete",
+              normalized: {
+                read_file: {
+                  file_path: "/workspace/src/utils.ts",
+                  offset: 2,
+                  limit: 2,
+                  output: { content: "a\\nb", line_count: 2 },
+                },
+              },
+            },
+          } as unknown as Message
+        }
+        worktreePath="/workspace"
+        onOpenFile={openFile}
+      />,
+    );
+    expect(screen.getByText("Read 2 lines")).toBeTruthy();
+    expect(screen.getByText("src/utils.ts")).toBeTruthy();
+    expect(screen.getByText(":2-3")).toBeTruthy();
+    fireEvent.click(screen.getByText("src/utils.ts"));
+    expect(openFile).toHaveBeenCalledWith("/workspace/src/utils.ts");
+  });
+
+  it("keeps failure visible", () => {
+    const html = renderToStaticMarkup(
+      <ToolReadMessage
+        comment={
+          {
+            id: "read-failed",
+            metadata: {
+              status: "error",
+              normalized: { read_file: { file_path: "/workspace/src/failed.ts" } },
+            },
+          } as unknown as Message
+        }
+        worktreePath="/workspace"
+      />,
+    );
+    expect(html).toContain("failed");
+    expect(html).toContain("src/failed.ts");
   });
 });

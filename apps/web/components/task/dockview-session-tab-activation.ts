@@ -7,6 +7,7 @@ export type SessionPanelActivationArgs = {
   currentTaskId: string | null;
   currentSessionId: string;
   currentActivePanelId: string | null;
+  focusRequested?: boolean;
 };
 
 export function shouldPreserveActivePanel(
@@ -47,8 +48,10 @@ export function shouldActivateSessionPanel(args: SessionPanelActivationArgs): bo
     currentTaskId,
     currentSessionId,
     currentActivePanelId,
+    focusRequested = false,
   } = args;
   const sessionPanelId = `session:${currentSessionId}`;
+  if (focusRequested) return true;
   if (!sessionPanelExistedBefore) {
     return (
       !currentActivePanelId ||

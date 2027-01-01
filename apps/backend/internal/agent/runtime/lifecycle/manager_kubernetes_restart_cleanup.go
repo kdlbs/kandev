@@ -31,7 +31,13 @@ func (m *Manager) stopPersistedKubernetesExecution(
 	executionID string,
 	reason string,
 	force bool,
+	stopWatch *stopWaitWatch,
 ) (bool, error) {
+	// Recoverable teardown only releases a tracked execution. Its retained
+	// inventory must not turn a duplicate stop into destructive remote cleanup.
+	if reason == StopReasonRecoverableAgentFailure {
+		return false, nil
+	}
 	if !force && !shouldRunExecutorCleanup(reason) {
 		return false, nil
 	}
@@ -46,7 +52,21 @@ func (m *Manager) stopPersistedKubernetesExecution(
 	if row == nil || row.Runtime != agentruntime.RuntimeKubernetes {
 		return false, nil
 	}
+	return m.stopPersistedKubernetesRecord(ctx, row, reason, force, stopWatch)
+}
 
+func (m *Manager) stopPersistedKubernetesRecord(
+	ctx context.Context,
+	row *models.ExecutorRunning,
+	reason string,
+	force bool,
+	stopWatch *stopWaitWatch,
+) (bool, error) {
+	store, ok := m.runningWriter.(persistedKubernetesCleanupStore)
+	if !ok {
+		return true, errors.New("persisted Kubernetes executor inventory is unavailable")
+	}
+	stopWatch.advance(stopWaitActivity)
 	activityLease, err := m.acquireActivity(ctx, activity.KindExecutionStopping)
 	if err != nil {
 		return true, err
@@ -64,10 +84,12 @@ func (m *Manager) stopPersistedKubernetesExecution(
 		Metadata:    metadata,
 		StopReason:  reason,
 	}
+	stopWatch.advance(stopWaitRuntime)
 	if err := m.stopPersistedKubernetesBackend(ctx, instance, force); err != nil {
 		return true, fmt.Errorf("stop persisted Kubernetes runtime: %w", err)
 	}
-	if err := m.deleteKubernetesRuntimeSecrets(ctx, metadata); err != nil {
+	stopWatch.advance(stopWaitRuntimeCleanup)
+	if err := m.deleteKubernetesRuntimeSecrets(ctx, row); err != nil {
 		return true, fmt.Errorf("delete persisted Kubernetes runtime secrets: %w", err)
 	}
 	return true, nil
@@ -110,7 +132,7 @@ func resolvePersistedKubernetesCleanupMetadata(
 	if err != nil {
 		return nil, err
 	}
-	req := &ExecutorCreateRequest{TaskID: row.TaskID, SessionID: row.SessionID, Metadata: metadata}
+	req := &ExecutorCreateRequest{TaskID: row.TaskID, SessionID: row.SessionID, TaskEnvironmentID: getMetadataString(metadata, MetadataKeyKubernetesResourceEnvironmentID), Metadata: metadata}
 	if _, _, err := kubernetesRecordedCleanupInventory(req, currentConfig, true); err != nil {
 		return nil, fmt.Errorf("validate persisted Kubernetes runtime inventory: %w", err)
 	}
@@ -129,7 +151,7 @@ func (m *Manager) stopPersistedKubernetesBackend(
 	if err != nil {
 		return fmt.Errorf("get Kubernetes runtime: %w", err)
 	}
-	return backend.StopInstance(ctx, instance, force)
+	return m.stopWorkspaceRuntime(ctx, backend, instance, force)
 }
 
 func uniquePersistedKubernetesExecution(

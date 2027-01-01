@@ -10,8 +10,11 @@ import {
 } from "@tabler/icons-react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
+import { spriteState, spriteLabels } from "@/hooks/domains/session/sprite-status";
 import type { RemoteExecutorStatusData } from "@/hooks/domains/session/remote-executor-status-resource";
 import { getExecutorLabel, getExecutorStatusIcon } from "@/lib/executor-icons";
+import { sandboxStateLabel } from "@/lib/settings/kubernetes-sandbox-state";
+import { sessionStateLabel } from "@/components/settings/kubernetes-session-utils";
 import { cn, formatRelativeTime } from "@/lib/utils";
 
 type StatusRow = {
@@ -30,16 +33,11 @@ function statusPresentation(status: RemoteExecutorStatusData | null, loading: bo
   if (status?.remote_status_error) {
     return { Icon: IconAlertTriangle, tone: "text-red-600 dark:text-red-400" };
   }
-  const state = status?.remote_state?.toLowerCase();
-  if (state === "running" || state === "ready" || state === "connected") {
+  const state = (status?.sandbox_state ?? status?.remote_state ?? "").toLowerCase();
+  if (["running", "ready", "connected"].includes(state)) {
     return { Icon: IconCheck, tone: "text-emerald-600 dark:text-emerald-400" };
   }
-  if (
-    state === "pending" ||
-    state === "starting" ||
-    state === "provisioning" ||
-    state === "waiting"
-  ) {
+  if (["pending", "starting", "terminating", "provisioning", "waiting"].includes(state)) {
     return { Icon: IconClockHour4, tone: "text-amber-600 dark:text-amber-400" };
   }
   if (loading) return { Icon: IconLoader2, tone: "text-muted-foreground" };
@@ -73,7 +71,7 @@ function SummaryRow({ row }: { row: StatusRow }) {
   );
 }
 
-function statusRows(
+function stateRows(
   status: RemoteExecutorStatusData | null,
   loading: boolean,
   t: TFunction,
@@ -82,13 +80,32 @@ function statusRows(
   const rows: StatusRow[] = [
     {
       testId: "remote-executor-status-state",
-      label: t("task:status"),
-      value:
-        status?.remote_state ??
-        (loading ? t("task:loadingStatus") : t("task:executorEnvironmentIsUnavailable")),
+      label: status?.sandbox_state ? t("executors:kubernetesSandbox") : t("task:status"),
+      value: status?.sandbox_state
+        ? sandboxStateLabel(status.sandbox_state, t)
+        : (status?.remote_state ??
+          (loading ? t("task:loadingStatus") : t("task:executorEnvironmentIsUnavailable"))),
       ...presentation,
     },
   ];
+  if (status?.sandbox_state) {
+    rows.unshift({
+      testId: "remote-executor-session-state",
+      label: t("executors:session"),
+      value: sessionStateLabel(status.session_state, t),
+      Icon: IconCircleDashed,
+      tone: DEFAULT_TONE,
+    });
+  }
+  return rows;
+}
+
+function statusRows(
+  status: RemoteExecutorStatusData | null,
+  loading: boolean,
+  t: TFunction,
+): StatusRow[] {
+  const rows = stateRows(status, loading, t);
   if (status?.remote_restarts !== undefined) {
     rows.push({
       testId: "remote-executor-status-restarts",
@@ -151,9 +168,21 @@ export function RemoteExecutorTaskStatusSummary({
   loading: boolean;
 }) {
   const { t } = useTranslation();
-  const icon = getExecutorStatusIcon(executorType, Boolean(status?.remote_status_error));
+  const sprite = executorType === "sprites" ? spriteState(status) : null;
+  const icon = getExecutorStatusIcon(executorType, !sprite && Boolean(status?.remote_status_error));
   const Icon = icon.Icon;
   const rows = statusRows(status, loading, t);
+  if (sprite && (!loading || status)) {
+    const state = rows.find((row) => row.testId === "remote-executor-status-state");
+    if (state) {
+      state.value = t(spriteLabels[sprite]);
+      if (sprite !== "running") {
+        const sleeping = sprite === "standby" || sprite === "sleeping";
+        state.Icon = sleeping ? IconClockHour4 : IconCircleDashed;
+        state.tone = sleeping ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground";
+      }
+    }
+  }
   return (
     <section data-testid="remote-executor-status-summary" className="w-full">
       <div className="flex items-start gap-2">

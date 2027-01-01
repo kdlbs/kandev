@@ -37,6 +37,8 @@ import (
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 // newTestTaskService creates a real task service with a temporary file-backed SQLite DB for integration tests.
@@ -105,6 +107,7 @@ func newTestTaskServiceWithEventBus(t *testing.T) (*service.Service, *sqliterepo
 		RepoEntities:     repo,
 		Executors:        repo,
 		Environments:     repo,
+		TaskEnvironments: repo,
 		Reviews:          repo,
 	}, eventBus, log, service.RepositoryDiscoveryConfig{})
 	svc.SetWorkspacePolicyAttacher(testWorkspacePolicyAttacher{})
@@ -112,6 +115,30 @@ func newTestTaskServiceWithEventBus(t *testing.T) (*service.Service, *sqliterepo
 }
 
 func newTestTaskServiceWithWorkflow(t *testing.T) (*service.Service, *sqliterepo.Repository, *workflowcontroller.Controller, *workflowrepo.Repository) {
+	t.Helper()
+	svc, repo, workflowCtrl, workflowRepo, _ := newTestTaskServiceWithWorkflowDB(t)
+	return svc, repo, workflowCtrl, workflowRepo
+}
+
+// newTestTaskServiceWithWorkflowDB is newTestTaskServiceWithWorkflow plus the
+// underlying shared *sqlx.DB, for tests that need to break one table
+// (workflow_steps, say) directly to force a genuine repository-layer error
+// without disturbing the rest of the fixture's tables.
+func newTestTaskServiceWithWorkflowDB(t *testing.T) (
+	*service.Service, *sqliterepo.Repository, *workflowcontroller.Controller, *workflowrepo.Repository, *sqlx.DB,
+) {
+	svc, repo, workflowCtrl, workflowRepo, sqlxDB, _ := newTestTaskServiceWithWorkflowDBAndEventBus(t)
+	return svc, repo, workflowCtrl, workflowRepo, sqlxDB
+}
+
+func newTestTaskServiceWithWorkflowDBAndEventBus(t *testing.T) (
+	*service.Service,
+	*sqliterepo.Repository,
+	*workflowcontroller.Controller,
+	*workflowrepo.Repository,
+	*sqlx.DB,
+	*bus.MemoryEventBus,
+) {
 	t.Helper()
 	dbConn, err := db.OpenSQLite(filepath.Join(t.TempDir(), "test.db"))
 	require.NoError(t, err)
@@ -150,7 +177,7 @@ func newTestTaskServiceWithWorkflow(t *testing.T) (*service.Service, *sqliterepo
 	svc.SetWorkspacePolicyAttacher(testWorkspacePolicyAttacher{})
 	workflowSvc := workflowservice.NewService(workflowRepo, log)
 	t.Cleanup(func() { _ = workflowSvc.Close() })
-	return svc, repo, workflowcontroller.NewController(workflowSvc), workflowRepo
+	return svc, repo, workflowcontroller.NewController(workflowSvc), workflowRepo, sqlxDB, eventBus
 }
 
 func TestHandleListWorkspacesAutomationIsScopedToPrincipalWorkspace(t *testing.T) {
@@ -491,7 +518,12 @@ func TestHandleAddBranchToTask_RejectsMultipleLocators(t *testing.T) {
 
 type pathBranchMaterializer struct{}
 
-func (pathBranchMaterializer) MaterializeBranch(context.Context, string, string) (*service.BranchMaterializationResult, error) {
+func (pathBranchMaterializer) MaterializeBranch(
+	context.Context,
+	string,
+	string,
+	service.BranchMaterializationTarget,
+) (*service.BranchMaterializationResult, error) {
 	return &service.BranchMaterializationResult{WorktreePath: "/task/kandev-feature-source", TaskWorkspacePath: "/task"}, nil
 }
 
@@ -2145,10 +2177,14 @@ func seedWorkflowStep(t *testing.T, ctx context.Context, repo *workflowrepo.Repo
 
 // mockSessionLauncher captures LaunchSession calls for testing autoStartTask.
 type mockSessionLauncher struct {
-	mu      sync.Mutex
-	req     *orchestrator.LaunchSessionRequest
-	called  chan struct{}
-	inspect func(context.Context)
+	mu         sync.Mutex
+	req        *orchestrator.LaunchSessionRequest
+	requests   []*orchestrator.LaunchSessionRequest
+	launchErr  error
+	called     chan struct{}
+	calls      chan struct{}
+	calledOnce sync.Once
+	inspect    func(context.Context)
 }
 
 func newMockSessionLauncher() *mockSessionLauncher {
@@ -2158,16 +2194,20 @@ func newMockSessionLauncher() *mockSessionLauncher {
 func (m *mockSessionLauncher) LaunchSession(ctx context.Context, req *orchestrator.LaunchSessionRequest) (*orchestrator.LaunchSessionResponse, error) {
 	m.mu.Lock()
 	m.req = req
+	m.requests = append(m.requests, req)
 	m.mu.Unlock()
 	if m.inspect != nil {
 		m.inspect(ctx)
 	}
-	close(m.called)
+	m.calledOnce.Do(func() { close(m.called) })
+	if m.calls != nil {
+		m.calls <- struct{}{}
+	}
 	return &orchestrator.LaunchSessionResponse{
 		Success:   true,
 		TaskID:    req.TaskID,
 		SessionID: "session-1",
-	}, nil
+	}, m.launchErr
 }
 
 func (m *mockSessionLauncher) getRequest() *orchestrator.LaunchSessionRequest {
@@ -2185,6 +2225,9 @@ func (m *mockSessionLauncher) PromptTask(context.Context, string, string, string
 func (m *mockSessionLauncher) StartCreatedSession(context.Context, string, string, string, string, bool, bool, bool, []v1.MessageAttachment, []v1.EntityReference) (*executor.TaskExecution, error) {
 	return nil, nil
 }
+func (m *mockSessionLauncher) StartCreatedSessionForPeerMessage(context.Context, messagequeue.QueueSessionIdentity, string, string, bool, bool, bool, []v1.MessageAttachment, []v1.EntityReference) (*executor.TaskExecution, error) {
+	return nil, nil
+}
 func (m *mockSessionLauncher) ResumeTaskSession(context.Context, string, string) (*executor.TaskExecution, error) {
 	return nil, nil
 }
@@ -2194,7 +2237,13 @@ func (m *mockSessionLauncher) ProcessOnTurnStart(context.Context, string, string
 func (m *mockSessionLauncher) QueueUserPrompt(context.Context, string, string, string, string, bool, []v1.MessageAttachment, map[string]interface{}, bool) error {
 	return nil
 }
+func (m *mockSessionLauncher) QueueUserPromptWithReceipt(context.Context, string, string, string, string, bool, []v1.MessageAttachment, map[string]interface{}, bool) (string, error) {
+	return "", nil
+}
 func (m *mockSessionLauncher) GetMessageQueue() *messagequeue.Service { return nil }
+
+func (m *mockSessionLauncher) CheckQueueAdmissionReadiness(context.Context, messagequeue.QueueSessionIdentity) {
+}
 
 // QueueAndInterruptForPeerMessage always reports a successful immediate
 // dispatch with a fake queued entry; tests exercising other outcomes
@@ -2263,6 +2312,41 @@ func TestAutoStartTask_ExplicitExecutorProfilePreserved(t *testing.T) {
 	assert.Equal(t, "", req.ExecutorID, "executorID should be empty when profile is set")
 }
 
+func TestLaunchAutoStartTask_ExplicitCreatePromptUsesPreparedStart(t *testing.T) {
+	launcher := newMockSessionLauncher()
+	launcher.calls = make(chan struct{}, 2)
+	h := &Handlers{
+		sessionLauncher: launcher,
+		logger:          testLogger(t),
+	}
+
+	h.launchAutoStartTask(context.Background(), &models.Task{
+		ID: "task-1", WorkflowStepID: "step-explicit", Description: "initial request",
+	}, mcpAutoStartConfig{
+		AgentProfileID:      "agent-profile-1",
+		ExecutorID:          models.ExecutorIDWorktree,
+		InitialCreatePrompt: true,
+	})
+
+	for i := 0; i < 2; i++ {
+		select {
+		case <-launcher.calls:
+		case <-time.After(2 * time.Second):
+			t.Fatalf("LaunchSession call %d did not complete", i+1)
+		}
+	}
+
+	launcher.mu.Lock()
+	requests := append([]*orchestrator.LaunchSessionRequest(nil), launcher.requests...)
+	launcher.mu.Unlock()
+	require.Len(t, requests, 2)
+	assert.Equal(t, orchestrator.IntentPrepare, requests[0].Intent)
+	assert.True(t, requests[0].DeferredStart)
+	assert.Equal(t, orchestrator.IntentStartCreated, requests[1].Intent)
+	assert.Equal(t, "session-1", requests[1].SessionID)
+	assert.True(t, requests[1].InitialCreatePrompt)
+}
+
 func TestLaunchAutoStartTask_PreservesContextValuesWithoutCallerCancellation(t *testing.T) {
 	type contextKey string
 
@@ -2300,6 +2384,45 @@ func TestLaunchAutoStartTask_PreservesContextValuesWithoutCallerCancellation(t *
 
 	assert.Equal(t, "request-1", capturedValue)
 	assert.NoError(t, capturedErr)
+}
+
+func TestLaunchAutoStartTask_SupersededWorkflowSwitchDoesNotRecordFailure(t *testing.T) {
+	ctx := context.Background()
+	taskSvc, repo := newTestTaskService(t)
+	now := time.Now().UTC()
+	require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{
+		ID: "workspace-auto-start-switch", Name: "Auto start switch", CreatedAt: now, UpdatedAt: now,
+	}))
+	require.NoError(t, repo.CreateTask(ctx, &models.Task{
+		ID: "task-auto-start-switch", WorkspaceID: "workspace-auto-start-switch",
+		Title: "Switch during launch", Description: "test", State: v1.TaskStateInProgress,
+		CreatedAt: now, UpdatedAt: now,
+	}))
+
+	launcher := newMockSessionLauncher()
+	launcher.launchErr = &executor.SessionStateSwitchedError{
+		SessionID: "source-session", State: models.TaskSessionStateWaitingForInput,
+	}
+	core, observed := observer.New(zap.InfoLevel)
+	log, err := logger.NewFromZap(zap.New(core))
+	require.NoError(t, err)
+	h := &Handlers{taskSvc: taskSvc, sessionLauncher: launcher, logger: log.WithFields()}
+	h.launchAutoStartTask(ctx, &models.Task{
+		ID: "task-auto-start-switch", WorkspaceID: "workspace-auto-start-switch",
+	}, mcpAutoStartConfig{AgentProfileID: "profile-1", ExecutorID: models.ExecutorIDWorktree})
+
+	select {
+	case <-launcher.called:
+	case <-time.After(2 * time.Second):
+		t.Fatal("LaunchSession was not called within timeout")
+	}
+	require.Eventually(t, func() bool {
+		return observed.FilterMessage("MCP task auto-start yielded to a workflow session switch").Len() == 1
+	}, 2*time.Second, 5*time.Millisecond)
+	task, err := taskSvc.GetTask(ctx, "task-auto-start-switch")
+	require.NoError(t, err)
+	assert.NotContains(t, task.Metadata, models.MetaKeyAutoStartError)
+	assert.NotContains(t, task.Metadata, models.MetaKeyAutoStartFailed)
 }
 
 func TestResolveTaskRepositories_ExplicitRepos(t *testing.T) {
@@ -2553,6 +2676,91 @@ func TestHandleCreateTask_SubtaskBaseBranchOverride_ExplicitReposWin(t *testing.
 		"explicit per-repo base_branch must win over the top-level override")
 }
 
+// @covers AC-TASKS-MCP-WORKSPACE-MODE-004.5
+func TestHandleCreateTask_InheritParentRejectsUnmatchedMaterializedRepository(t *testing.T) {
+	svc, repo := newTestTaskService(t)
+	ctx := context.Background()
+	parentID := seedParentWithRepo(t, svc, repo)
+	parentEnv := &models.TaskEnvironment{
+		ID:            "env-parent-admission",
+		TaskID:        parentID,
+		ExecutorType:  string(models.ExecutorTypeWorktree),
+		Status:        models.TaskEnvironmentStatusCreating,
+		WorkspacePath: "/tmp/parent-admission",
+	}
+	require.NoError(t, repo.CreateTaskEnvironment(ctx, parentEnv))
+	require.NoError(t, repo.CreateTaskEnvironmentRepo(ctx, &models.TaskEnvironmentRepo{
+		TaskEnvironmentID: parentEnv.ID,
+		RepositoryID:      "repo-parent",
+		BranchSlug:        "feature-parent",
+		Status:            "active",
+	}))
+	parentEnv.Status = models.TaskEnvironmentStatusReady
+	require.NoError(t, repo.UpdateTaskEnvironment(ctx, parentEnv))
+
+	h := &Handlers{taskSvc: svc, logger: testLogger(t).WithFields()}
+	msg := makeWSMessage(t, ws.ActionMCPCreateTask, map[string]interface{}{
+		"title":            "Child",
+		"description":      "do the thing",
+		"parent_id":        parentID,
+		"workspace_mode":   "inherit_parent",
+		"repositories":     []map[string]interface{}{{"repository_id": "repo-parent", "base_branch": "main"}},
+		"agent_profile_id": "profile-1",
+		"start_agent":      false,
+	})
+
+	resp, err := h.handleCreateTask(mcpTestExternalContext(ctx), msg)
+	require.NoError(t, err)
+	assertWSError(t, resp, ws.ErrorCodeValidation)
+	require.Contains(t, string(resp.Payload), "workspace_mode=new_workspace")
+
+	children, err := repo.ListChildren(ctx, parentID)
+	require.NoError(t, err)
+	assert.Empty(t, children, "rejected admission must not create a child task")
+}
+
+func TestHandleCreateTask_InheritParentRejectsUnmatchedBaseBranchOverride(t *testing.T) {
+	svc, repo := newTestTaskService(t)
+	ctx := context.Background()
+	parentID := seedParentWithRepo(t, svc, repo)
+	parentEnv := &models.TaskEnvironment{
+		ID:            "env-parent-base-override",
+		TaskID:        parentID,
+		ExecutorType:  string(models.ExecutorTypeWorktree),
+		Status:        models.TaskEnvironmentStatusCreating,
+		WorkspacePath: "/tmp/parent-base-override",
+	}
+	require.NoError(t, repo.CreateTaskEnvironment(ctx, parentEnv))
+	require.NoError(t, repo.CreateTaskEnvironmentRepo(ctx, &models.TaskEnvironmentRepo{
+		TaskEnvironmentID: parentEnv.ID,
+		RepositoryID:      "repo-parent",
+		BranchSlug:        "feature-parent",
+		Status:            "active",
+	}))
+	parentEnv.Status = models.TaskEnvironmentStatusReady
+	require.NoError(t, repo.UpdateTaskEnvironment(ctx, parentEnv))
+
+	h := &Handlers{taskSvc: svc, logger: testLogger(t).WithFields()}
+	msg := makeWSMessage(t, ws.ActionMCPCreateTask, map[string]interface{}{
+		"title":            "Child",
+		"description":      "do the thing",
+		"parent_id":        parentID,
+		"workspace_mode":   "inherit_parent",
+		"base_branch":      "main",
+		"agent_profile_id": "profile-1",
+		"start_agent":      false,
+	})
+
+	resp, err := h.handleCreateTask(mcpTestExternalContext(ctx), msg)
+	require.NoError(t, err)
+	assertWSError(t, resp, ws.ErrorCodeValidation)
+	require.Contains(t, string(resp.Payload), "workspace_mode=new_workspace")
+
+	children, err := repo.ListChildren(ctx, parentID)
+	require.NoError(t, err)
+	assert.Empty(t, children, "rejected branch override must not create a child task")
+}
+
 func TestHandleCreateTask_SubtaskDefaultsToParentWorkspaceAndWorkflow(t *testing.T) {
 	svc, repo := newTestTaskService(t)
 	ctx := context.Background()
@@ -2589,7 +2797,7 @@ func TestHandleCreateTask_SubtaskDefaultsToParentWorkspaceAndWorkflow(t *testing
 
 	workspaceMeta, ok := subtask.Metadata["workspace"].(map[string]interface{})
 	require.True(t, ok, "MCP subtasks should persist a workspace policy by default")
-	assert.Equal(t, "inherit_parent", workspaceMeta["mode"], "MCP subtasks should reuse the parent's materialized workspace by default")
+	assert.Equal(t, "new_workspace", workspaceMeta["mode"], "MCP subtasks should use a separate workspace by default")
 }
 
 func TestHandleCreateTask_SubtaskCanRequestNewWorkspaceMode(t *testing.T) {
@@ -2809,17 +3017,19 @@ func TestResolveTaskRepositories_OfficeSubtaskParent_Allowed(t *testing.T) {
 	require.NoError(t, err)
 
 	rootResult, err := svc.CreateTask(ctx, &service.CreateTaskRequest{
-		WorkspaceID: "ws-office",
-		Title:       "Root office task",
-		ProjectID:   "proj-1",
+		WorkspaceID:  "ws-office",
+		Title:        "Root office task",
+		ProjectID:    "proj-1",
+		Repositories: []service.TaskRepositoryInput{},
 	})
 	root := rootResult.Task
 	require.NoError(t, err)
 	childResult, err := svc.CreateTask(ctx, &service.CreateTaskRequest{
-		WorkspaceID: "ws-office",
-		ParentID:    root.ID,
-		Title:       "Office subtask",
-		ProjectID:   "proj-1",
+		WorkspaceID:  "ws-office",
+		ParentID:     root.ID,
+		Title:        "Office subtask",
+		ProjectID:    "proj-1",
+		Repositories: []service.TaskRepositoryInput{},
 	})
 	child := childResult.Task
 	require.NoError(t, err)
@@ -3144,6 +3354,7 @@ func TestHandleAskUserQuestion_Dedup_CreatesOnePendingBundle(t *testing.T) {
 	payload := map[string]interface{}{
 		"session_id": sess.ID,
 		"task_id":    task.ID,
+		"retry_key":  "conn-dedup/int64:1",
 		"questions": []map[string]interface{}{
 			{"prompt": "What colour?", "options": []map[string]interface{}{
 				{"label": "Red", "description": "R"},
@@ -3172,6 +3383,15 @@ func TestHandleAskUserQuestion_Dedup_CreatesOnePendingBundle(t *testing.T) {
 	require.Eventually(t, func() bool {
 		return len(store.ListPending()) == 1
 	}, time.Second, 5*time.Millisecond)
+	questions := []clarification.Question{{
+		ID: "q1", Prompt: "What colour?", Options: []clarification.Option{
+			{ID: "q1_opt1", Label: "Red", Description: "R"},
+			{ID: "q1_opt2", Label: "Blue", Description: "B"},
+		},
+	}}
+	if got, want := store.ListPending()[0].PendingID, clarification.PendingIDForRequest(sess.ID, "conn-dedup/int64:1", questions, ""); got != want {
+		t.Fatalf("pending ID = %q, want transport retry identity %q", got, want)
+	}
 	store.CancelSession(sess.ID)
 	wg.Wait()
 

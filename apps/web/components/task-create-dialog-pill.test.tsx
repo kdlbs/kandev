@@ -1,9 +1,40 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactElement, ReactNode } from "react";
 import type { Branch } from "@/lib/types/http";
 
 const TOOLTIP_ROOT_TEST_ID = "tooltip-root";
+const touchDrawer = vi.hoisted(() => ({ enabled: false }));
+
+vi.mock("@/hooks/use-compact-task-chrome", () => ({
+  useTouchDrawer: () => touchDrawer.enabled,
+}));
+
+vi.mock("@/components/task/mobile/mobile-picker-sheet", () => ({
+  MobilePickerSheet: ({
+    open,
+    title,
+    contentTestId,
+    trigger,
+    children,
+  }: {
+    open: boolean;
+    title: string;
+    contentTestId?: string;
+    trigger?: ReactElement;
+    children: ReactNode;
+  }) => (
+    <>
+      {trigger}
+      {open ? (
+        <div data-testid="mobile-picker-sheet">
+          <h2>{title}</h2>
+          <div data-testid={contentTestId}>{children}</div>
+        </div>
+      ) : null}
+    </>
+  ),
+}));
 
 vi.mock("@kandev/ui/tooltip", async () => {
   const React = await import("react");
@@ -92,6 +123,7 @@ const CREATE_REPOSITORY = "Create new repository";
 
 afterEach(() => {
   cleanup();
+  touchDrawer.enabled = false;
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -284,34 +316,33 @@ describe("Pill tooltip", () => {
     expect(tooltipTrigger.querySelector("[aria-hidden='true'] button")).not.toBeNull();
   });
 
-  it("allows the first later mouse hover when the pointer left for the picker", async () => {
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-      callback(0);
-      return 1;
-    });
-    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  it("suppresses restored focus and allows the first later mouse hover after selection", async () => {
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
 
     renderTooltipPill({ options: [{ value: "repo-1", label: "repo-one" }] });
+    act(() => vi.advanceTimersToNextFrame());
 
     const trigger = screen.getByRole("button", { name: new RegExp(TOOLTIP_PILL_VALUE, "i") });
+    fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
     fireEvent.click(trigger);
     fireEvent.pointerLeave(trigger);
     fireEvent.click(await screen.findByRole("option", { name: "repo-one" }));
-    fireEvent.pointerEnter(trigger);
+    act(() => vi.advanceTimersToNextFrame());
+    act(() => vi.advanceTimersToNextFrame());
+    fireEvent.focus(trigger);
+
+    expect(screen.getByTestId(TOOLTIP_ROOT_TEST_ID).getAttribute("data-open")).toBe("false");
+
+    fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
 
     expect(screen.getByTestId(TOOLTIP_ROOT_TEST_ID).getAttribute("data-open")).toBe("true");
   });
 
   it("keeps touch selection tooltip suppression through focus restoration", async () => {
-    const frameCallbacks: FrameRequestCallback[] = [];
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-      frameCallbacks.push(callback);
-      return frameCallbacks.length;
-    });
-    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
 
     renderTooltipPill({ options: [{ value: "repo-1", label: "repo-one" }] });
-    frameCallbacks.shift()?.(0);
+    act(() => vi.advanceTimersToNextFrame());
 
     const trigger = screen.getByRole("button", { name: new RegExp(TOOLTIP_PILL_VALUE, "i") });
     fireEvent.pointerEnter(trigger, { pointerType: "touch" });
@@ -320,8 +351,8 @@ describe("Pill tooltip", () => {
     fireEvent.pointerDown(option, { pointerType: "touch" });
     fireEvent.click(option);
     fireEvent.pointerLeave(trigger, { pointerType: "touch" });
-    frameCallbacks.shift()?.(0);
-    frameCallbacks.shift()?.(0);
+    act(() => vi.advanceTimersToNextFrame());
+    act(() => vi.advanceTimersToNextFrame());
     fireEvent.blur(trigger);
     fireEvent.focus(trigger);
 
@@ -415,7 +446,9 @@ describe("Pill popover", () => {
     expect(content).not.toBeNull();
     expect(screen.getByTestId("clipping-host").contains(content)).toBe(false);
   });
+});
 
+describe("Pill toolbar actions", () => {
   it("activates an optional toolbar action with a pointer", () => {
     const onAction = vi.fn();
     render(
@@ -457,4 +490,95 @@ describe("Pill popover", () => {
     expect(screen.queryByRole("option", { name: CREATE_REPOSITORY })).toBeNull();
     expect(onAction).not.toHaveBeenCalled();
   });
+
+  it("renders multiple toolbar actions in order", () => {
+    const onAction1 = vi.fn();
+    const onAction2 = vi.fn();
+    render(
+      <Pill
+        icon={<span aria-hidden="true" />}
+        value=""
+        placeholder="repository"
+        options={[]}
+        onSelect={vi.fn()}
+        searchPlaceholder="Search repositories..."
+        emptyMessage="No repositories"
+        actions={[
+          { label: "Action One", testId: "action-1", onSelect: onAction1 },
+          { label: "Action Two", testId: "action-2", onSelect: onAction2 },
+        ]}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("repository"));
+    expect(screen.getByTestId("action-1")).toBeTruthy();
+    expect(screen.getByTestId("action-2")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("action-2"));
+    expect(onAction2).toHaveBeenCalledOnce();
+    expect(onAction1).not.toHaveBeenCalled();
+  });
+});
+
+describe("Pill mobile picker", () => {
+  it("uses a touch-sized trigger and opens the picker in a mobile sheet", () => {
+    touchDrawer.enabled = true;
+    const onSelect = vi.fn();
+    render(
+      <Pill
+        icon={<span aria-hidden="true" />}
+        value="Current label"
+        placeholder="branch"
+        options={[{ value: "develop", label: "develop" }]}
+        onSelect={onSelect}
+        searchPlaceholder="Search branches..."
+        emptyMessage="No branches"
+        mobileTitle="Branch"
+        dropdownTestId="mobile-pill-content"
+      />,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Current label" });
+    expect(trigger.className).toContain("min-h-11");
+    fireEvent.click(trigger);
+
+    expect(screen.getByTestId("mobile-picker-sheet")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Branch" })).toBeTruthy();
+    expect(screen.getByTestId("mobile-pill-content")).toBeTruthy();
+    fireEvent.click(screen.getByRole("option", { name: "develop" }));
+    expect(onSelect).toHaveBeenCalledWith("develop");
+  });
+});
+
+// @covers AC-TASKS-REPO-ORDER-002.4
+it("keeps repository rank while searching and restores the current option on clear", async () => {
+  touchDrawer.enabled = true;
+  const picker = (names: string[]) => (
+    <Pill
+      icon={<span />}
+      value="api"
+      placeholder="Repository"
+      options={names.map((value) => ({ value, label: value, keywords: ["/src/api/" + value] }))}
+      filter="preserve-order"
+      onSelect={vi.fn()}
+      searchPlaceholder="Search repositories"
+      emptyMessage="No repositories"
+    />
+  );
+  const { rerender } = render(picker(["aaa", "team-api", "api", "api-tools", "api-docs"]));
+  fireEvent.click(screen.getByText("api"));
+  const input = await screen.findByPlaceholderText("Search repositories");
+  const labels = () => screen.getAllByRole("option").map((item) => item.textContent);
+  expect(labels()).toEqual(["api", "aaa", "team-api", "api-tools", "api-docs"]);
+  fireEvent.change(input, { target: { value: "api" } });
+  await waitFor(() =>
+    expect(labels()).toEqual(["api", "api-tools", "api-docs", "team-api", "aaa"]),
+  );
+  rerender(picker(["api", "aaa", "team-api", "api-docs", "api-tools"]));
+  await waitFor(() =>
+    expect(labels()).toEqual(["api", "api-docs", "api-tools", "team-api", "aaa"]),
+  );
+  fireEvent.change(input, { target: { value: "" } });
+  await waitFor(() =>
+    expect(labels()).toEqual(["api", "aaa", "team-api", "api-docs", "api-tools"]),
+  );
 });

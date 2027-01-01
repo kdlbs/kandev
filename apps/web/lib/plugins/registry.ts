@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- The registry intentionally centralizes one atomic contribution state. */
 /**
  * Reactive singleton `PluginRegistry` (docs/plans/plugins/PLUGIN-API.md).
  *
@@ -11,8 +12,11 @@
  * methods) — this is what `host.ts` passes into a plugin's `initialize()`.
  */
 import { useSyncExternalStore } from "react";
+import type { SidebarGroupingProvider } from "@kdlbs/plugin-sdk";
 import { i18n } from "@/lib/i18n";
+import { invalidateIntegrationAvailability } from "@/lib/integrations/integration-availability-events";
 import type {
+  FileViewerRegistration,
   NavItem,
   IntegrationSettingsRegistration,
   PluginRegistry,
@@ -31,12 +35,21 @@ import type {
 import type { ComponentType } from "react";
 import { pluginSlotOrderingId, taskActionKey } from "./registry-normalization";
 import {
-  wrapRepositoryProviderLifecycle,
   wrapReviewProviderLifecycle,
+  wrapRepositoryProviderLifecycle,
 } from "./registry-provider-lifecycle";
+import {
+  PluginProviderOwnership,
+  type PluginProviderOwnershipSnapshot,
+} from "./registry-provider-ownership";
 import { PluginWorkLifecycle } from "./registry-work-lifecycle";
-import { PluginProviderOwnership } from "./registry-provider-ownership";
-import { registerPluginTranslations, unregisterPluginTranslations } from "./plugin-translations";
+import {
+  registerPluginTranslations,
+  restorePluginTranslations,
+  snapshotPluginTranslations,
+  unregisterPluginTranslations,
+  type PluginTranslationsSnapshot,
+} from "./plugin-translations";
 import type {
   PluginIntegrationSettingsRegistration,
   PluginKeybindingHandler,
@@ -56,6 +69,10 @@ import type {
 } from "./registry-registration-types";
 export * from "./registry-registration-types";
 
+import type { PluginFileViewerDeclaration } from "@/lib/types/plugins";
+export type RegisteredFileViewer = FileViewerRegistration &
+  PluginFileViewerDeclaration & { pluginId: string; generation: number };
+
 interface Owned<T> {
   pluginId: string;
   value: T;
@@ -73,8 +90,33 @@ interface WsHandlerRegistration {
   handler: WsHandler;
 }
 
+type PluginRegistryStateSnapshot = {
+  routes: Owned<RouteRegistration>[];
+  settingsRoutes: Owned<RouteRegistration>[];
+  integrationSettings: Map<string, Owned<IntegrationSettingsRegistration>>;
+  integrationEnabled: Map<string, Map<string, boolean>>;
+  navItems: Owned<NavItem>[];
+  slotComponents: Owned<SlotRegistration>[];
+  wsHandlers: Owned<WsHandlerRegistration>[];
+  keybindingHandlers: Owned<PluginKeybindingHandler>[];
+  repositoryProviders: Map<string, Owned<RepositoryProviderRegistration>>;
+  taskActions: Map<string, Owned<TaskActionRegistration>>;
+  reviewProviders: Map<string, Owned<ReviewProviderRegistration>>;
+  taskPanels: Owned<TaskPanelRegistration>[];
+  fileViewers: Owned<FileViewerRegistration>[];
+  declaredFileViewers: Map<string, PluginFileViewerDeclaration[]>;
+  taskMenuActions: Owned<TaskMenuActionRegistration>[];
+  taskFilters: Owned<TaskFilterRegistration>[];
+  taskListFacets: Owned<TaskListFacetRegistration>[];
+  nextSlotRegistrationId: number;
+  pluginNames: Map<string, string>;
+  pluginLifecycles: Map<string, PluginLifecycleSnapshot>;
+  declaredKeybindingIds: Map<string, Set<string>>;
+  providerOwnership: PluginProviderOwnershipSnapshot;
+  translations: PluginTranslationsSnapshot;
+};
+
 const CORE_INTEGRATION_SETTINGS_IDS = new Set([
-  "azure-devops",
   "github",
   "gitlab",
   "jira",
@@ -88,6 +130,42 @@ function removeByPlugin<T>(list: Owned<T>[], pluginId: string): Owned<T>[] {
 }
 
 class PluginRegistryStore {
+  private sidebarGroupings: readonly SidebarGroupingProvider[] = [];
+  private sidebarGroupingEpoch = 0;
+  private sidebarGroupingRevisions = new Map<string, number>();
+
+  getSidebarGroupings(): readonly SidebarGroupingProvider[] {
+    return this.sidebarGroupings;
+  }
+
+  setSidebarGroupings(providers: readonly SidebarGroupingProvider[]): void {
+    if (JSON.stringify(providers) === JSON.stringify(this.sidebarGroupings)) return;
+    this.sidebarGroupings = providers.map((provider) => ({ ...provider }));
+    this.notify();
+  }
+
+  invalidateSidebarGroupings(pluginId?: string, workspaceId?: string): void {
+    if (!pluginId) {
+      this.sidebarGroupingEpoch++;
+      this.sidebarGroupingRevisions.clear();
+    } else {
+      const key = JSON.stringify([pluginId, workspaceId ?? null]);
+      this.sidebarGroupingRevisions.set(key, (this.sidebarGroupingRevisions.get(key) ?? 0) + 1);
+    }
+    this.notify();
+  }
+
+  sidebarGroupingIdentity(reference: string, workspaceId: string | null): string {
+    if (!reference.startsWith("plugin:")) return "";
+    const pluginId = reference.split(":")[1];
+    const provider = this.sidebarGroupings.find((provider) => provider.reference === reference);
+    return JSON.stringify([
+      provider?.generation ?? null,
+      this.sidebarGroupingEpoch,
+      this.sidebarGroupingRevisions.get(JSON.stringify([pluginId, null])) ?? 0,
+      this.sidebarGroupingRevisions.get(JSON.stringify([pluginId, workspaceId])) ?? 0,
+    ]);
+  }
   private routes: Owned<RouteRegistration>[] = [];
   private settingsRoutes: Owned<RouteRegistration>[] = [];
   private integrationSettings = new Map<string, Owned<IntegrationSettingsRegistration>>();
@@ -110,8 +188,11 @@ class PluginRegistryStore {
   private reviewProviders = new Map<string, Owned<ReviewProviderRegistration>>();
   private providerOwnership = new PluginProviderOwnership();
   private workLifecycle = new PluginWorkLifecycle();
+  private fileViewers: Owned<FileViewerRegistration>[] = [];
+  private declaredFileViewers = new Map<string, PluginFileViewerDeclaration[]>();
   private taskPanels: Owned<TaskPanelRegistration>[] = [];
   private taskMenuActions: Owned<TaskMenuActionRegistration>[] = [];
+  private reportedUnreadableTaskMenuActions = new WeakSet<Owned<TaskMenuActionRegistration>>();
   private taskFilters: Owned<TaskFilterRegistration>[] = [];
   private taskListFacets: Owned<TaskListFacetRegistration>[] = [];
   private nextSlotRegistrationId = 0;
@@ -129,6 +210,9 @@ class PluginRegistryStore {
   private declaredKeybindingIds = new Map<string, Set<string>>();
   private listeners = new Set<() => void>();
   private version = 0;
+  private mutationDepth = 0;
+  private mutationDirty = false;
+  private deferredWorkAborts = new Set<string>();
 
   constructor() {
     i18n.on("languageChanged", () => this.notify());
@@ -140,6 +224,93 @@ class PluginRegistryStore {
       this.listeners.delete(listener);
     };
   };
+  runAtomicMutation<T>(operation: () => T): T {
+    const snapshot = this.captureState();
+    const deferredWorkAborts = new Set(this.deferredWorkAborts);
+    const mutationDirty = this.mutationDirty;
+    this.mutationDepth += 1;
+    try {
+      return operation();
+    } catch (error) {
+      this.restoreState(snapshot);
+      this.deferredWorkAborts = deferredWorkAborts;
+      this.mutationDirty = mutationDirty;
+      throw error;
+    } finally {
+      this.mutationDepth -= 1;
+      if (this.mutationDepth === 0) {
+        if (this.mutationDirty) {
+          this.mutationDirty = false;
+          this.version += 1;
+          this.listeners.forEach((listener) => listener());
+        }
+        const deferred = [...this.deferredWorkAborts];
+        this.deferredWorkAborts.clear();
+        // The mutation committed; the registrations the work lifecycle backed
+        // are gone, so their in-flight operations may now be canceled. A
+        // rolled-back mutation clears the queue above so nothing is aborted.
+        deferred.forEach((pluginId) => this.workLifecycle.abort(pluginId));
+      }
+    }
+  }
+
+  private captureState(): PluginRegistryStateSnapshot {
+    return {
+      routes: [...this.routes],
+      settingsRoutes: [...this.settingsRoutes],
+      integrationSettings: new Map(this.integrationSettings),
+      integrationEnabled: new Map(
+        [...this.integrationEnabled].map(([id, values]) => [id, new Map(values)]),
+      ),
+      navItems: [...this.navItems],
+      slotComponents: [...this.slotComponents],
+      wsHandlers: [...this.wsHandlers],
+      keybindingHandlers: [...this.keybindingHandlers],
+      repositoryProviders: new Map(this.repositoryProviders),
+      taskActions: new Map(this.taskActions),
+      reviewProviders: new Map(this.reviewProviders),
+      taskPanels: [...this.taskPanels],
+      fileViewers: [...this.fileViewers],
+      declaredFileViewers: new Map(this.declaredFileViewers),
+      taskMenuActions: [...this.taskMenuActions],
+      taskFilters: [...this.taskFilters],
+      taskListFacets: [...this.taskListFacets],
+      nextSlotRegistrationId: this.nextSlotRegistrationId,
+      pluginNames: new Map(this.pluginNames),
+      pluginLifecycles: new Map(this.pluginLifecycles),
+      declaredKeybindingIds: new Map(
+        [...this.declaredKeybindingIds].map(([id, values]) => [id, new Set(values)]),
+      ),
+      providerOwnership: this.providerOwnership.snapshot(),
+      translations: snapshotPluginTranslations(),
+    };
+  }
+
+  private restoreState(snapshot: PluginRegistryStateSnapshot): void {
+    this.routes = snapshot.routes;
+    this.settingsRoutes = snapshot.settingsRoutes;
+    this.integrationSettings = snapshot.integrationSettings;
+    this.integrationEnabled = snapshot.integrationEnabled;
+    this.navItems = snapshot.navItems;
+    this.slotComponents = snapshot.slotComponents;
+    this.wsHandlers = snapshot.wsHandlers;
+    this.keybindingHandlers = snapshot.keybindingHandlers;
+    this.repositoryProviders = snapshot.repositoryProviders;
+    this.taskActions = snapshot.taskActions;
+    this.reviewProviders = snapshot.reviewProviders;
+    this.taskPanels = snapshot.taskPanels;
+    this.fileViewers = snapshot.fileViewers;
+    this.declaredFileViewers = snapshot.declaredFileViewers;
+    this.taskMenuActions = snapshot.taskMenuActions;
+    this.taskFilters = snapshot.taskFilters;
+    this.taskListFacets = snapshot.taskListFacets;
+    this.nextSlotRegistrationId = snapshot.nextSlotRegistrationId;
+    this.pluginNames = snapshot.pluginNames;
+    this.pluginLifecycles = snapshot.pluginLifecycles;
+    this.declaredKeybindingIds = snapshot.declaredKeybindingIds;
+    this.providerOwnership.restore(snapshot.providerOwnership);
+    restorePluginTranslations(snapshot.translations);
+  }
 
   getVersion = (): number => this.version;
 
@@ -170,6 +341,7 @@ class PluginRegistryStore {
     if (byWorkspace.get(workspaceId) === enabled) return;
     byWorkspace.set(workspaceId, enabled);
     this.notify();
+    invalidateIntegrationAvailability();
   }
 
   getIntegrationEnabled(integrationId: string, workspaceId: string): boolean | undefined {
@@ -293,6 +465,58 @@ class PluginRegistryStore {
     this.notify();
   }
 
+  setDeclaredFileViewers(pluginId: string, viewers: PluginFileViewerDeclaration[]): void {
+    this.declaredFileViewers.set(
+      pluginId,
+      viewers.map((v) => ({ ...v, extensions: [...v.extensions] })),
+    );
+  }
+  getDeclaredFileViewers(pluginId: string): PluginFileViewerDeclaration[] {
+    return (this.declaredFileViewers.get(pluginId) ?? []).map((v) => ({
+      ...v,
+      extensions: [...v.extensions],
+    }));
+  }
+  registerFileViewer(pluginId: string, registration: FileViewerRegistration): void {
+    const declared = this.declaredFileViewers
+      .get(pluginId)
+      ?.some((v) => v.id === registration.id && v.read_mode === registration.readMode);
+    if (
+      !declared ||
+      this.fileViewers.some((v) => v.pluginId === pluginId && v.value.id === registration.id)
+    ) {
+      // i18n-exempt: developer contract error, not rendered UI
+      throw new Error("Invalid or duplicate file viewer registration");
+    }
+    this.fileViewers.push({ pluginId, value: { ...registration } });
+    this.notify();
+  }
+  getFileViewers(): RegisteredFileViewer[] {
+    return this.fileViewers
+      .flatMap(({ pluginId, value }) => {
+        const lifecycle = this.pluginLifecycles.get(pluginId);
+        const declared = this.declaredFileViewers
+          .get(pluginId)
+          ?.find((v) => v.id === value.id && v.read_mode === value.readMode);
+        if (lifecycle?.status !== "ready" || !declared) return [];
+        return [
+          {
+            ...value,
+            ...declared,
+            extensions: [...declared.extensions],
+            pluginId,
+            generation: lifecycle.generation,
+          },
+        ];
+      })
+      .sort(
+        (a, b) =>
+          a.title.localeCompare(b.title) ||
+          a.pluginId.localeCompare(b.pluginId) ||
+          a.id.localeCompare(b.id),
+      );
+  }
+
   registerTaskPanel(pluginId: string, registration: TaskPanelRegistration): void {
     this.taskPanels.push({ pluginId, value: registration });
     this.notify();
@@ -342,6 +566,19 @@ class PluginRegistryStore {
    */
   setDeclaredRepositoryProviderIds(pluginId: string, ids: string[]): void {
     this.providerOwnership.setDeclarations(pluginId, ids);
+  }
+
+  clearDeclaredRepositoryProviderIds(pluginId: string): void {
+    this.providerOwnership.clearDeclarations(pluginId);
+  }
+
+  restorePluginName(pluginId: string, name: string | undefined): void {
+    if (name) this.pluginNames.set(pluginId, name);
+    else this.pluginNames.delete(pluginId);
+  }
+
+  getDeclaredRepositoryProviderIds(pluginId: string): string[] | undefined {
+    return this.providerOwnership.getDeclarations(pluginId);
   }
 
   registerRepositoryProvider(pluginId: string, provider: RepositoryProviderRegistration): void {
@@ -413,6 +650,8 @@ class PluginRegistryStore {
     this.abortPluginWork(pluginId);
     this.providerOwnership.releasePlugin(pluginId);
     this.taskPanels = removeByPlugin(this.taskPanels, pluginId);
+    this.fileViewers = removeByPlugin(this.fileViewers, pluginId);
+    this.declaredFileViewers.delete(pluginId);
     this.taskMenuActions = removeByPlugin(this.taskMenuActions, pluginId);
     this.taskFilters = removeByPlugin(this.taskFilters, pluginId);
     this.taskListFacets = removeByPlugin(this.taskListFacets, pluginId);
@@ -566,9 +805,23 @@ class PluginRegistryStore {
   getTaskMenuActions(
     group?: TaskMenuActionRegistration["group"],
   ): PluginTaskMenuActionRegistration[] {
-    return this.taskMenuActions
-      .filter((entry) => !group || entry.value.group === group)
-      .map((entry) => ({ ...entry.value, pluginId: entry.pluginId }));
+    const actions: PluginTaskMenuActionRegistration[] = [];
+    for (const entry of this.taskMenuActions) {
+      try {
+        if (!group || entry.value.group === group) {
+          actions.push({ ...entry.value, pluginId: entry.pluginId });
+        }
+      } catch (error) {
+        if (!this.reportedUnreadableTaskMenuActions.has(entry)) {
+          this.reportedUnreadableTaskMenuActions.add(entry);
+          console.error(
+            `[plugins] task menu action from "${entry.pluginId}" could not be read`,
+            error,
+          );
+        }
+      }
+    }
+    return actions;
   }
 
   /** Every registered task filter, in registration order. */
@@ -592,12 +845,14 @@ class PluginRegistryStore {
         this.registerSettingsRoute(pluginId, path, Component),
       registerIntegrationSettings: (integration) =>
         this.registerIntegrationSettings(pluginId, integration),
-      registerComponent: (slot, Component) => this.registerComponent(pluginId, slot, Component),
+      registerComponent: (slot, Component) =>
+        this.registerComponent(pluginId, slot, Component as unknown as SlotComponent),
       registerWsHandler: (action, handler) => this.registerWsHandler(pluginId, action, handler),
       registerKeybinding: (id, handler) => this.registerKeybinding(pluginId, id, handler),
       registerRepositoryProvider: (provider) => this.registerRepositoryProvider(pluginId, provider),
       registerTaskAction: (action) => this.registerTaskAction(pluginId, action),
       registerReviewProvider: (provider) => this.registerReviewProvider(pluginId, provider),
+      registerFileViewer: (registration) => this.registerFileViewer(pluginId, registration),
       registerTaskPanel: (registration) => this.registerTaskPanel(pluginId, registration),
       registerTaskMenuAction: (registration) => this.registerTaskMenuAction(pluginId, registration),
       registerTaskFilter: (registration) => this.registerTaskFilter(pluginId, registration),
@@ -626,6 +881,13 @@ class PluginRegistryStore {
   }
 
   private abortPluginWork(pluginId: string): void {
+    if (this.mutationDepth > 0) {
+      // Deferred: an enclosing runAtomicMutation may still throw and roll
+      // registrations back. Aborting now would cancel work the rollback
+      // expects to stay alive. The abort runs only once the mutation commits.
+      this.deferredWorkAborts.add(pluginId);
+      return;
+    }
     this.workLifecycle.abort(pluginId);
   }
 
@@ -642,6 +904,7 @@ class PluginRegistryStore {
       this.taskActions.size +
       this.reviewProviders.size +
       this.taskPanels.length +
+      this.fileViewers.length +
       this.taskMenuActions.length +
       this.taskFilters.length +
       this.taskListFacets.length
@@ -649,6 +912,10 @@ class PluginRegistryStore {
   }
 
   private notify(): void {
+    if (this.mutationDepth > 0) {
+      this.mutationDirty = true;
+      return;
+    }
     this.version += 1;
     this.listeners.forEach((listener) => listener());
   }

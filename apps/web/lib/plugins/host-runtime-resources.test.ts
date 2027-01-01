@@ -4,11 +4,14 @@ import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { generationFencedHost, PluginLoadResources } from "./host-runtime-resources";
 import type { PluginHostApi } from "./types";
 
+const WORKSPACE_ID = "workspace-1";
+
 function makeHost(setIntegrationEnabled: PluginHostApi["setIntegrationEnabled"]): PluginHostApi {
   return {
     pluginId: "plugin-a",
     React: {} as PluginHostApi["React"],
     jsx: {} as PluginHostApi["jsx"],
+    conversation: {} as PluginHostApi["conversation"],
     store: {
       getState: () => ({}) as never,
       setState: () => {},
@@ -78,14 +81,100 @@ describe("generationFencedHost integration state", () => {
       workspaceId: string,
       enabled: boolean,
     ) => void;
-    publish("source-control", "workspace-1", true);
+    publish("source-control", WORKSPACE_ID, true);
     current = false;
-    publish("source-control", "workspace-1", false);
+    publish("source-control", WORKSPACE_ID, false);
 
     expect(setIntegrationEnabled).toHaveBeenCalledExactlyOnceWith(
       "source-control",
-      "workspace-1",
+      WORKSPACE_ID,
       true,
     );
+  });
+
+  it("revokes workspace-label subscriptions with their plugin generation", () => {
+    let current = true;
+    let publishLabels: ((labels: readonly { id: string; label: string }[]) => void) | undefined;
+    const unsubscribe = vi.fn();
+    const host = makeHost(vi.fn() as PluginHostApi["setIntegrationEnabled"]);
+    const hostContext = host.context as PluginHostApi["context"] & {
+      subscribeWorkspaceLabels?: (
+        listener: (labels: readonly { id: string; label: string }[]) => void,
+      ) => () => void;
+      getWorkspaceLabels?: () => readonly { id: string; label: string }[];
+    };
+    hostContext.subscribeWorkspaceLabels = (listener) => {
+      publishLabels = listener;
+      return unsubscribe;
+    };
+    const resources = new PluginLoadResources(host.pluginId);
+    const fenced = generationFencedHost(host, () => current, resources);
+    const listener = vi.fn();
+    const fencedContext = fenced.context as PluginHostApi["context"] & {
+      subscribeWorkspaceLabels?: (
+        listener: (labels: readonly { id: string; label: string }[]) => void,
+      ) => () => void;
+      getWorkspaceLabels?: () => readonly { id: string; label: string }[];
+    };
+
+    fencedContext.subscribeWorkspaceLabels?.(listener);
+    publishLabels?.([{ id: WORKSPACE_ID, label: "Research" }]);
+    current = false;
+    resources.revoke();
+    publishLabels?.([{ id: WORKSPACE_ID, label: "Renamed" }]);
+
+    expect(listener).toHaveBeenCalledExactlyOnceWith([{ id: WORKSPACE_ID, label: "Research" }]);
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(fencedContext.getWorkspaceLabels?.()).toEqual([]);
+  });
+});
+
+describe("generationFencedHost conversation state", () => {
+  it("returns inert conversation capabilities after generation revocation", async () => {
+    let current = true;
+    const host = makeHost(vi.fn() as PluginHostApi["setIntegrationEnabled"]);
+    const loadMore = vi.fn(async () => 1);
+    const retry = vi.fn();
+    host.conversation = {
+      useSessionMessages: () => ({
+        messages: [{ id: "message-1" }] as never,
+        loading: false,
+        hydrated: true,
+        loadingMore: false,
+        error: null,
+        hasMore: true,
+        removed: false,
+        loadMore,
+        retry,
+      }),
+      useSessionTurns: () => ({
+        turns: [{ id: "turn-1" }] as never,
+        loading: false,
+        hydrated: true,
+        error: null,
+        removed: false,
+        retry,
+      }),
+      useMessageFavorite: () => true,
+    };
+    const fenced = generationFencedHost(
+      host,
+      () => current,
+      new PluginLoadResources(host.pluginId),
+    );
+
+    expect(
+      fenced.conversation.useSessionMessages({ sessionId: "session-1" }).messages,
+    ).toHaveLength(1);
+    current = false;
+    const staleMessages = fenced.conversation.useSessionMessages({ sessionId: "session-1" });
+    const staleTurns = fenced.conversation.useSessionTurns("session-1");
+
+    expect(staleMessages.messages).toEqual([]);
+    expect(await staleMessages.loadMore()).toBe(0);
+    staleMessages.retry();
+    staleTurns.retry();
+    expect(retry).not.toHaveBeenCalled();
+    expect(fenced.conversation.useMessageFavorite("session-1", "message-1")).toBe(false);
   });
 });

@@ -10,7 +10,7 @@ import type { FileInfo } from "@/lib/state/store";
 import type { PRDiffFile } from "@/lib/types/github";
 import { normalizeFileChangeStatus, type FileChangeStatus } from "@/lib/utils/file-change-status";
 import type { PRChangedFile } from "./changes-panel-timeline";
-import type { ChangeLayer, CommitDetailTarget } from "./changes-diff-target";
+import type { ChangeLayer, CommitDetailTarget } from "@/lib/state/diff-target-types";
 import type { CommitPresentation } from "./commit-row";
 
 export type ChangedFile = {
@@ -24,6 +24,8 @@ export type ChangedFile = {
   /** Repository this file belongs to in multi-repo workspaces; empty for single-repo. */
   repositoryName?: string;
   changeLayer?: ChangeLayer;
+  diffState?: FileInfo["diff_state"];
+  displayStale?: boolean;
 };
 
 /**
@@ -65,6 +67,8 @@ export function mapToChangedFiles(files: FileInfo[]): ChangedFile[] {
     oldPath: file.old_path,
     repositoryName: file.repository_name,
     changeLayer: file.change_layer,
+    diffState: file.diff_state,
+    displayStale: file.display_stale,
     isSymlink: file.is_symlink,
   }));
 }
@@ -75,6 +79,7 @@ type CumulativeDiffFiles = Record<
     path?: string;
     repository_name?: string;
     diff?: string;
+    diff_state?: FileInfo["diff_state"];
     status?: string;
     additions?: number;
     deletions?: number;
@@ -117,21 +122,29 @@ export function selectPRFilesForReviewProgress(
 }
 
 function addReviewSource(
-  winningDiffs: Map<string, string | undefined>,
+  winningDiffs: Map<string, { diff: string | undefined; reviewable: boolean }>,
   paths: Set<string>,
   source: {
     key: string;
     path: string;
     repositoryName?: string;
     diff?: string;
+    diff_state?: FileInfo["diff_state"];
+    display_stale?: boolean;
   },
 ): void {
+  const currentDetailUnavailable =
+    source.diff_state === "pending" || source.diff_state === "unavailable";
+  if (currentDetailUnavailable && !source.display_stale) return;
   const isScoped = source.repositoryName !== undefined;
   const collidesWithHigherPriority = isScoped
     ? source.repositoryName !== "" && winningDiffs.has(source.path)
     : paths.has(source.path);
   if (winningDiffs.has(source.key) || collidesWithHigherPriority) return;
-  winningDiffs.set(source.key, source.diff);
+  winningDiffs.set(source.key, {
+    diff: source.diff,
+    reviewable: !currentDetailUnavailable && !source.display_stale,
+  });
   if (!isScoped) paths.add(source.path);
 }
 
@@ -140,8 +153,8 @@ function buildReviewProgressIndex(
   cumulativeDiffFiles: CumulativeDiffFiles | undefined,
   prFiles?: ReviewProgressPRFile[],
   useRepositoryKeys = true,
-): Map<string, string | undefined> {
-  const winningDiffs = new Map<string, string | undefined>();
+): Map<string, { diff: string | undefined; reviewable: boolean }> {
+  const winningDiffs = new Map<string, { diff: string | undefined; reviewable: boolean }>();
   const paths = new Set<string>();
   for (const file of uncommittedFiles) {
     const repositoryName = useRepositoryKeys ? file.repository_name : undefined;
@@ -151,6 +164,8 @@ function buildReviewProgressIndex(
       path: file.path,
       repositoryName,
       diff: file.diff,
+      diff_state: file.diff_state,
+      display_stale: file.display_stale,
     });
   }
   if (cumulativeDiffFiles) {
@@ -159,6 +174,7 @@ function buildReviewProgressIndex(
       addReviewSource(winningDiffs, paths, {
         ...identity,
         diff: file.diff,
+        diff_state: file.diff_state,
       });
     }
   }
@@ -195,10 +211,11 @@ export function computeReviewProgress(
     useRepositoryKeys,
   );
   let reviewed = 0;
-  for (const [key, diff] of winningDiffs) {
+  for (const [key, source] of winningDiffs) {
+    if (!source.reviewable) continue;
     const state = reviews.get(key);
     if (!state?.reviewed) continue;
-    const diffContent = normalizeDiffContent(diff ?? "");
+    const diffContent = normalizeDiffContent(source.diff ?? "");
     if (diffContent && state.diffHash && state.diffHash !== hashDiff(diffContent)) continue;
     reviewed++;
   }
@@ -267,14 +284,15 @@ export function firstVisibleSection(flags: {
     if (showCommitsList) return "commits";
     return null;
   }
-  if (hasUnstaged) return "unstaged";
   if (hasStaged) return "staged";
+  if (hasUnstaged) return "unstaged";
   if (showCommitsList) return "commits";
   return null;
 }
 
 export type MergedCommit = {
   commit_sha: string;
+  parent_sha?: string;
   commit_message: string;
   insertions: number;
   deletions: number;
@@ -345,6 +363,7 @@ function appendPROnlyCommits(
 
 type LocalCommitForMerge = {
   commit_sha: string;
+  parent_sha?: string;
   commit_message: string;
   insertions: number;
   deletions: number;
@@ -514,6 +533,7 @@ export function mergeCommits(
 
 function mapLocalCheckoutCommit(commit: {
   commit_sha: string;
+  parent_sha?: string;
   commit_message: string;
   insertions: number;
   deletions: number;
@@ -569,6 +589,7 @@ function reverseCommitsByRepository(commits: PRCommitForMerge[]): PRCommitForMer
 export function separateCommitHistories(
   localCommits: {
     commit_sha: string;
+    parent_sha?: string;
     commit_message: string;
     insertions: number;
     deletions: number;
@@ -594,11 +615,6 @@ export function isMultiRepoCommits(commits: { repository_name?: string }[]): boo
   return commits.some((c) => !!c.repository_name);
 }
 
-type TaskPRUrlInput = {
-  pr_url?: string;
-  repository_id?: string;
-};
-
 /** Workspace repository id → display name for multi-repo PR/commit grouping. */
 export function buildRepoNameById(
   reposByWorkspace: Record<string, Array<{ id: string; name: string }>>,
@@ -610,30 +626,4 @@ export function buildRepoNameById(
     }
   }
   return out;
-}
-
-/** Merge synced TaskPR URLs and client-only pending PR URLs by repo display name. */
-export function buildPrByRepoMap(
-  taskPRs: TaskPRUrlInput[] | undefined,
-  repoNameById: Record<string, string>,
-  pendingByRepo: Record<string, string> | undefined,
-): Record<string, string | undefined> {
-  const map: Record<string, string | undefined> = {};
-  if (taskPRs) {
-    for (const pr of taskPRs) {
-      if (!pr.pr_url) continue;
-      const repoKey = pr.repository_id ? (repoNameById[pr.repository_id] ?? "") : "";
-      map[repoKey] = map[repoKey] ?? pr.pr_url;
-    }
-  }
-  if (pendingByRepo) {
-    for (const [repoKey, url] of Object.entries(pendingByRepo)) {
-      if (url) map[repoKey] = map[repoKey] ?? url;
-    }
-  }
-  const legacySingleRepo = taskPRs?.find((p) => p.pr_url && !p.repository_id);
-  if (!map[""] && legacySingleRepo?.pr_url) {
-    map[""] = legacySingleRepo.pr_url;
-  }
-  return map;
 }

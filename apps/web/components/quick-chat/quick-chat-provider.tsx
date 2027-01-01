@@ -4,6 +4,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { useSettingsData } from "@/hooks/domains/settings/use-settings-data";
 import { useQuickChatResync } from "@/hooks/use-quick-chat-resync";
+import { getWebSocketClient } from "@/lib/ws/connection";
 import { restoreQuickChatLauncherFocus } from "./quick-chat-focus";
 import { QuickChatModal } from "./quick-chat-modal";
 
@@ -35,11 +36,11 @@ export function getWorkspaceId({
   activeTerminalTabId,
   activeWorkspace,
 }: WorkspaceSelection): string | null {
-  if (!isOpen) return null;
   if (activeKind === "terminal") {
     const activeTerminal = terminalTabs.find((tab) => tab.tabId === activeTerminalTabId);
     if (activeTerminal) return activeTerminal.workspaceId;
   }
+  if (!isOpen) return null;
   return (
     sessions.find((session) => session.sessionId === activeSessionId)?.workspaceId ??
     terminalTabs.find((tab) => tab.tabId === activeTerminalTabId)?.workspaceId ??
@@ -62,14 +63,31 @@ export function QuickChatProvider({ children }: { children: React.ReactNode }) {
   const activeWorkspace = useAppStore((s) => s.workspaces.activeId);
   const mounted = useIsMounted();
   const wasOpen = useRef(false);
+  const lastWorkspaceId = useRef<string | null>(null);
 
   // Preload agent profiles so they're available when quick chat is opened
   useSettingsData(true);
   // Quick chats are shared across devices: re-read the server's list whenever
   // the socket connects so tabs opened or closed elsewhere show up here too.
   useQuickChatResync(activeWorkspace);
+  const connectionStatus = useAppStore((s) => s.connection.status);
 
-  const workspaceId = getWorkspaceId({
+  // Keep persisted Quick Chat sessions subscribed while their modal is closed.
+  // The sidebar activity indicator must receive the completion event that arms
+  // the unseen marker after the conversation view unmounts.
+  useEffect(() => {
+    if (connectionStatus !== "connected") return;
+    const client = getWebSocketClient();
+    if (!client) return;
+    const unsubscribes = quickChatSessions.map((session) =>
+      client.subscribeSession(session.sessionId),
+    );
+    return () => {
+      unsubscribes.forEach((unsubscribe) => unsubscribe());
+    };
+  }, [connectionStatus, quickChatSessions]);
+
+  const selectedWorkspaceId = getWorkspaceId({
     sessions: quickChatSessions,
     terminalTabs: quickTerminalTabs,
     isOpen,
@@ -78,6 +96,17 @@ export function QuickChatProvider({ children }: { children: React.ReactNode }) {
     activeTerminalTabId,
     activeWorkspace,
   });
+  if (selectedWorkspaceId) lastWorkspaceId.current = selectedWorkspaceId;
+  // Keep the lifecycle owner mounted while any terminal can still be recovered.
+  const lastWorkspaceHasTerminal = quickTerminalTabs.some(
+    (tab) => tab.workspaceId === lastWorkspaceId.current,
+  );
+  const retainedTerminalWorkspaceId =
+    (lastWorkspaceHasTerminal ? lastWorkspaceId.current : null) ??
+    quickTerminalTabs.find((tab) => tab.workspaceId === activeWorkspace)?.workspaceId ??
+    quickTerminalTabs[0]?.workspaceId ??
+    null;
+  const workspaceId = selectedWorkspaceId ?? retainedTerminalWorkspaceId;
 
   useEffect(() => {
     if (wasOpen.current && !isOpen) restoreQuickChatLauncherFocus();

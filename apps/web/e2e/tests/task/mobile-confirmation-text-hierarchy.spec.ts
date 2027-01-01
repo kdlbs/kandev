@@ -33,19 +33,24 @@ async function openDeleteDialog(page: Page, title: string) {
     .getByTestId("mobile-task-switcher-list")
     .locator("xpath=ancestor::*[@data-slot='drawer-content'][1]");
   await expect(drawer).toBeVisible();
+  const drawerTitle = drawer.locator('[data-slot="drawer-title"]');
+  await expect(drawerTitle).toBeVisible();
+  await expect(drawerTitle).toHaveCSS("text-wrap", "balance");
 
   const taskRow = drawer.getByTestId("sidebar-task-item").filter({ hasText: title });
   await expect(taskRow).toBeVisible();
   await taskRow.locator("button.mobile-task-actions-button").tap();
 
-  const menu = page.locator('[data-slot="context-menu-content"]:visible').last();
+  const menu = page.getByTestId("sidebar-task-action-sheet");
+  await expect(menu).toHaveCount(1);
   await expect(menu).toBeVisible();
-  const deleteItem = menu.locator('[role="menuitem"]:has(svg.tabler-icon-trash)');
+  const deleteItem = menu.locator("button:has(svg.tabler-icon-trash)");
   await expect(deleteItem).toHaveCount(1);
   await deleteItem.tap();
 
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toBeVisible();
+  await expect(drawer).not.toBeAttached();
   return { dialog, drawer, taskRow };
 }
 
@@ -191,10 +196,7 @@ test.describe("Mobile confirmation text hierarchy", () => {
 
     for (const width of [320, 393]) {
       await testPage.setViewportSize({ width, height: 400 });
-      const { dialog, drawer } = await openDeleteDialog(testPage, LONG_TASK_TITLE);
-      const drawerTitle = drawer.locator('[data-slot="drawer-title"]');
-      await expect(drawerTitle).toBeVisible();
-      await expect(drawerTitle).toHaveCSS("text-wrap", "balance");
+      const { dialog } = await openDeleteDialog(testPage, LONG_TASK_TITLE);
       await assertPhoneDeleteDialog(dialog, width);
 
       const discard = dialog.getByTestId("delete-discard-worktree-checkbox");
@@ -255,8 +257,9 @@ test.describe("Mobile confirmation text hierarchy", () => {
     const taskRow = drawer.getByTestId("sidebar-task-item").filter({ hasText: title });
     await expect(taskRow).toBeVisible();
     await taskRow.locator("button.mobile-task-actions-button").tap();
-    const menu = testPage.locator('[data-slot="context-menu-content"]:visible').last();
-    await menu.getByRole("menuitem", { name: "Archive", exact: true }).tap();
+    const menu = testPage.getByTestId("sidebar-task-action-sheet");
+    await expect(menu).toHaveCount(1);
+    await menu.getByRole("button", { name: "Archive", exact: true }).tap();
 
     const confirmation = drawer.getByTestId("mobile-action-confirmation");
     await expect(confirmation).toBeVisible();

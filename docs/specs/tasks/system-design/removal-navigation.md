@@ -1,10 +1,14 @@
 ---
-status: draft
+status: current
 system: tasks
 created: 2026-09-10
+updated: 2026-12-15
 requirements:
   - REQ-TASKS-REMOVAL-NAVIGATION-001
   - REQ-TASKS-REMOVAL-NAVIGATION-002
+  - REQ-TASKS-REMOVAL-NAVIGATION-003
+  - REQ-TASKS-REMOVAL-NAVIGATION-004
+  - REQ-TASKS-REMOVAL-NAVIGATION-005
 owners:
   - kandev
 ---
@@ -17,7 +21,7 @@ The task system coordinates local removal intent, task presentation, and
 fallback selection. HTTP and WebSocket task state remain authoritative.
 No backend, persistence, permission, or cleanup protocol changes are required.
 
-Source inspection found these gaps:
+The original investigation, before coordinator implementation, found these gaps:
 
 - Desktop and phone delete handlers await `deleteTaskById` before
   `removeTaskFromBoard`; `useTaskCRUD` also waits before removing board rows.
@@ -34,10 +38,134 @@ controlled delayed-response regressions before production changes.
 
 ## Requirement mapping
 
-| Requirement | Design sections |
-| --- | --- |
-| REQ-TASKS-REMOVAL-NAVIGATION-001 | Presentation boundary, navigation, entry points, mobile |
+| Requirement                      | Design sections                                          |
+| -------------------------------- | -------------------------------------------------------- |
+| REQ-TASKS-REMOVAL-NAVIGATION-001 | Presentation boundary, navigation, entry points, mobile  |
 | REQ-TASKS-REMOVAL-NAVIGATION-002 | Operation state, reconciliation, failure recovery, tests |
+| REQ-TASKS-REMOVAL-NAVIGATION-003 | Pending archive presentation in shared task navigation   |
+| REQ-TASKS-REMOVAL-NAVIGATION-004 | Archive progress feedback and notification lifecycle     |
+| REQ-TASKS-REMOVAL-NAVIGATION-005 | Pending delete projection |
+
+## Pending delete projection
+
+REQ-TASKS-REMOVAL-NAVIGATION-005 extends the shipped archive projection below.
+Tasks owns this extension because membership and recovery follow task-removal
+operations. `useWorkspaceSidebarTasks` projects `taskRemoval` membership into
+`pendingRemovalTaskIds`; `buildSidebarItem` and `toSheetItem` carry it as
+`isPendingRemoval` through `TaskSwitcherItem`, `TaskSwitcherRow`, `TaskItem`, and
+`TaskStateIcon`. Membership comes from `pendingTokenByTaskId` and its matching
+`operationsByToken` record in the current workspace. An archive operation marks
+only active rows; a delete marks any visible target, including an archived row.
+Do not add hook-local delete tracking or another store. Use membership rather
+than departure ownership so unselected and bulk targets remain represented.
+
+Preserve the existing dimming, busy/disabled attributes, spinner, row geometry,
+and block row selection while pending so disabled semantics match behavior.
+Rename internal archive-specific helpers to removal
+names. If changing the spinner test ID, retain the old archive ID using
+`data-legacy-testid` and migrate every affected test selector together. No new
+user-facing strings or delete progress toast are required.
+
+The coordinator remains the sole authority for operation release, cache pruning,
+bulk outcomes, navigation, and recovery. Do not delay authoritative removal
+until an HTTP response or synthesize cache rows to retain a spinner. Refreshes
+must reapply pending membership to surviving rows; failures reveal current data.
+Keep archive-only filtering in the data projection rather than dropping pending
+flags on archived rows downstream.
+
+Successful delete reconciliation and authoritative `task.deleted` events notify
+`SidebarTaskPageCache` before local pending membership is released. It clears
+cached pages while retaining in-flight read journals. Each subscribed page removes
+only confirmed IDs and marks its response provisional. Mutation-confirmed
+deletions enter the canonical task-overview journal before notification, just
+like websocket deletions. Late reads reconcile those changes, and the existing
+refresh scheduler coalesces one trailing membership query. This avoids an idle-row
+flash while a delayed refresh catches up, preserves failed/non-target rows, and
+lets newly mounted pickers fetch fresh data without retaining deletion tombstones.
+
+Mobile reuses `session-task-switcher-sheet.tsx`: its existing header trigger,
+inset drawer, visible overflow menu, fixed header, single scrolling list, safe
+areas, and touch targets remain unchanged. A reopened picker reads the same
+pending state as desktop. No composition or breakpoint changes are needed.
+
+Deferred hook/component tests cover AC-005.1 through AC-005.3, including wrong
+workspace, missing/stale tokens, archived delete, mixed bulk outcomes, and archive
+regressions. Desktop and phone browser tests hold DELETE before server processing,
+then prove pending, refusal recovery, and success; retain existing archive tests.
+See the [work package](../../../plans/sidebar-delete-loading/plan.md).
+
+## Immediate sidebar archive projection
+
+`REQ-TASKS-REMOVAL-NAVIGATION-003` extends the existing operation state to the
+sidebar's visible projection. `coordinateTaskRemovalBatch` already publishes
+`beginTaskRemoval` before destination lookup and mutation. Its optimistic
+`switchOnly` path deliberately retains task caches; successful reconciliation
+prunes them later. `useWorkspaceSidebarTasks` currently aggregates those caches
+without subscribing to removal intent. This accounts for the retained row under
+latency; it is source-trace evidence, not a measured browser reproduction.
+
+Subscribe the shared desktop/phone `useWorkspaceSidebarTasks` projection to
+`taskRemoval`. Derive archive-pending task IDs from `taskIds`,
+`pendingTokenByTaskId`, and `operationsByToken`, scoped by task identity and
+operation workspace. Return the rows with their existing order and references,
+plus a pending marker for active rows. Do not reuse a navigation-ownership
+predicate: unselected tasks and operations whose user has navigated still need
+the pending presentation. Delete behavior is outside this extension.
+
+Pass the marker through the sidebar and phone item projections to the shared
+task row. A pending row keeps its normal geometry, becomes visually dimmed,
+sets busy/disabled accessibility state, and replaces its task-state icon with a
+muted spinner. Keep the row in the list so neighboring rows do not jump while
+the request is in flight; prevent stale actions from presenting it as settled.
+
+Retain this pending presentation through operation reconciliation and release it
+through the existing coordinator. Cache refreshes cannot bypass the marker.
+Success must prune active caches before release, as the coordinator currently
+does; the row then disappears and its gap collapses. On failure, releasing the
+marker reveals the latest eligible cache row; do not restore an old snapshot or
+write synthetic archive metadata. Continue applying archive events and
+archived-cache updates so archived-inclusive saved views preserve their existing
+semantics. A confirmed archived row can remain in such a view; it is no longer
+marked pending.
+
+The presentation marker does not alter selection, recent-task preferences,
+persistence, or server cleanup. Existing navigation recovery remains
+authoritative. Unknown outcomes use existing authoritative refresh/recovery;
+never reconstruct a row removed by a server event. Cascade membership uses the
+operation's captured known descendants; later authoritative cascade events
+handle uncached children.
+
+Desktop uses the existing sidebar; phone uses the existing task-switcher sheet
+and visible overflow actions. Their shared data hook owns the pending marker.
+Keep the existing sheet dismissal, scroll owner, safe areas, touch targets, and
+task navigation. Reopening the phone picker while a request is pending must
+still show the dimmed spinner row. No new copy, geometry, or navigation
+composition is required.
+
+## Archive progress feedback
+
+For REQ-TASKS-REMOVAL-NAVIGATION-004, keep the pending projection above
+as the progress signal on desktop and phone. Remove the toast counter and
+loading calls from `useTaskActions.archiveTaskById`. Forward options and
+propagate rejection to the caller. Concurrent requests retain individual
+pending state in the removal coordinator.
+
+Remove `useTaskRemovalSuccessNotifier` and its success-only wiring for both
+archive and delete (AC-TASKS-REMOVAL-NAVIGATION-002.4). Preserve separate
+retained-file, pending cleanup and error messages. Keep
+reconciliation independent of notification delivery. Remove the separate
+archive success call from `tasks-page-desktop-client.tsx` while retaining
+its refetch and error path. This avoids both visual toasts and their live
+region messages without changing the provider, unrelated messages or row
+accessibility. Remove unused archive-only translation keys across locales
+after checking references.
+
+On phone task picker surfaces, a rejected archive or delete shows one
+localized visible `role=alert` message inside the open picker and clears it
+when another retry starts or the user dismisses it. When the picker is closed,
+use the page error toast instead. Keep dirty-worktree delete on its existing
+specific notice without a second generic error. Pending and successful picker
+actions remain quiet.
 
 ## Operation state
 
@@ -97,6 +225,9 @@ been acknowledged. Request settlement alone must not reopen stale content.
 2. For a detail view, reuse candidate ordering and HTTP liveness checks from
    `use-task-removal.ts`. Restrict candidates to the captured workspace and
    exclude all batch targets and descendants before mutation can prune caches.
+   When cached candidates are exhausted, request bounded active-task pages in
+   ascending creation order, matching the canonical board list. Recent-use
+   priority and authoritative liveness checks still apply.
    Revalidate current eligibility at commit. Missing or ambiguous candidates
    lead to the overview; never synthesize a candidate from an ID alone.
 3. For cascades, a candidate with unknown ancestry cannot be proven outside the
@@ -113,13 +244,81 @@ been acknowledged. Request settlement alone must not reopen stale content.
    Use SPA replacement for fallback, including the last-task overview. Preserve
    `performLayoutSwitch` and validate destination session ownership. Show neutral
    loading while destination sessions/details hydrate; no outgoing content.
-6. Reconcile success and issue one localized success notification. Release the
+6. Reconcile success without a generic toast. Release the
    operation only after both request settlement and departure reconciliation.
    Later user navigation relinquishes automatic destination/rollback ownership
    immediately, while request bookkeeping continues until settlement.
 
 Unselected targets get request bookkeeping and duplicate suppression without a
 departure record. Their completion never changes selection or focus.
+
+## Rapid independent sidebar archives
+
+This section implements AC-001.6 and AC-002.6. All short acceptance IDs use the
+`AC-TASKS-REMOVAL-NAVIGATION` prefix. The existing pending-row contract remains
+in force. Stable row positions let users act on several tasks without moving
+neighboring targets under the pointer.
+
+Keep the current ownership boundaries:
+
+- `taskRemoval` owns accepted operation membership and lifetime.
+- `coordinateTaskRemovalBatch` owns admission, mutation outcomes, departure,
+  and release. Single-task actions continue to pass one request.
+- Canonical task records describe accepted server data. Pending intent does
+  not change archive metadata or create a second task cache.
+- Desktop and phone adapters own confirmation targets, menu state, and focus.
+  Their per-task busy controls read the existing operation membership.
+- The backend retains all snapshot, cancellation, persistence, and cleanup work.
+
+Add small pure selectors beside the transitions in `lib/state/task-removal.ts`.
+Resolve membership through `pendingTokenByTaskId` and its matching operation.
+Require the captured workspace and task membership to match. Selectors can
+filter by action for archive controls. A stale token without a matching
+operation is not pending membership.
+
+`switchAfterRemoval` in `hooks/use-task-removal.ts` combines the operation's
+captured exclusions with current pending removals before candidate lookup.
+Recheck candidate eligibility after HTTP validation and after session loading,
+immediately before selection, layout, or URL writes. A cached successful
+liveness read cannot override a newer local removal intent. A selection attempt
+also keeps every removal it observes for its own lifetime, so a candidate
+removed while a reply was outstanding does not become eligible again when its
+operation releases. The attempt rechecks a candidate's ancestry against every
+cascade removal it observes, including immediately before the switch, so a
+descendant that appears only in the server-page fallback cannot become the
+destination.
+
+If a candidate becomes pending, exclude it for this selection attempt and
+continue through the existing candidate order and bounded server-page fallback.
+If navigation ownership expires, stop without another automatic selection.
+Do not wait for an event-free interval or retry the same rejected candidate.
+Preserve authoritative liveness and cascade-ancestry checks.
+
+The sidebar and `useSheetArchiveActions` must derive busy state for each
+captured target from these selectors. Remove their competing archive booleans
+where the store supplies the same fact. Row menus use per-row membership;
+finishing A must not enable B while B remains pending. Keep existing compatibility
+props only where another caller needs them. An existing invocation guard can
+retain promise bookkeeping, but it must not define shared pending state.
+
+No new timer, request queue, event bus, middleware, setting,
+offline storage, or transport contract is part of this correction.
+The existing sidebar refresh scheduler already coalesces membership reads.
+Do not add a second scheduler or redesign task-overview normalization here.
+
+Desktop retains the sidebar. Phone retains the existing Tasks drawer, visible
+overflow actions, dismissal, safe areas, and single list scroller. Both read the
+same pending membership. No copy, layout, touch-target, or animation changes
+are required.
+
+An isolated frontend trace covers repeated individual sidebar actions before
+and after the correction. Record synchronous handlers, React commits, layout
+switches, requests, and long tasks. The concurrency regression does not establish
+the dominant CPU consumer. Additional scheduling or backend work requires a
+separate measured cause before scope expands.
+
+The [rapid sidebar archive package](../../../plans/rapid-sidebar-archive/plan.md)
+records reproduction, exact checks, and the implementation work order.
 
 ## WebSocket reconciliation
 
@@ -151,8 +350,8 @@ unarchive, recreate, or launch as rollback. A newer explicit user choice always
 wins, including selecting another session or leaving and returning.
 
 Bulk results retain failed IDs for retry, reconcile successful IDs, and report
-one batch result. Conflicts reuse the existing discard guidance. Avoid duplicate
-toasts between the coordinator, `useTaskActions`, and bulk callers.
+one error for a failed or partially failed batch. Conflicts reuse existing
+discard guidance. Cancellation issues no request or feedback.
 
 ## Entry points and mobile composition
 
@@ -191,6 +390,10 @@ Keep controls for cold archived views, unselected removal, and remote removal.
 Use real isolated backend fixtures, desktop and mobile projects, and managed
 production builds. Exact scenario mapping and commands belong to the plan.
 
+Observe the toast stack and announcer from before archive acceptance through
+settlement, including rapid requests, modal transitions and partial failure.
+Assert pending row state, final membership and error recovery independently.
+
 ## Related records
 
 - [Archive confirmation](archive-confirmation.md)
@@ -200,3 +403,7 @@ production builds. Exact scenario mapping and commands belong to the plan.
 
 This local orchestration change needs no new ADR: its constraints and rationale
 are fully captured by this design and its requirements.
+
+- [Immediate sidebar archive plan](../../../plans/immediate-sidebar-archive/plan.md)
+- [Archive progress feedback plan](../../../plans/archive-progress-feedback/plan.md)
+- [Quiet task archive plan](../../../plans/quiet-task-archive/plan.md)

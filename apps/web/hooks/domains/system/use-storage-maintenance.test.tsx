@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StateProvider, useAppStoreApi } from "@/components/state-provider";
 import { ApiError } from "@/lib/api/client";
 import type {
@@ -36,6 +36,8 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn(),
   toast: vi.fn(),
 }));
+
+afterEach(cleanup);
 
 vi.mock("@/components/toast-provider", () => ({
   useToast: () => ({ toast: mocks.toast }),
@@ -292,17 +294,28 @@ describe("useStorageMaintenance actions", () => {
     expect(mocks.run).toHaveBeenCalledWith(["go_cache"]);
   });
 
+  it("blocks empty selections and deduplicates the scoped allowlist", async () => {
+    const { result } = renderHook(() => useStorageMaintenance(), { wrapper });
+    await waitFor(() => expect(result.current.overview).toEqual(overview));
+    await act(async () => {
+      await result.current.runNow([]);
+      await result.current.runNow(["  ", "go_cache", "go_cache", " workspaces "]);
+    });
+    expect(mocks.run).toHaveBeenCalledTimes(1);
+    expect(mocks.run).toHaveBeenCalledWith(["go_cache", "workspaces"]);
+  });
+
   it("does not retain the prior cleanup job when a second run is rejected", async () => {
     const { result } = renderHook(() => useStorageMaintenance(), { wrapper });
     await waitFor(() => expect(result.current.overview).toEqual(overview));
     await act(async () => {
-      await result.current.runNow();
+      await result.current.runNow(["go_cache"]);
     });
     await waitFor(() => expect(result.current.cleanupJob?.id).toBe(cleanupJobId));
 
     mocks.run.mockRejectedValueOnce(new Error("storage maintenance is busy"));
     await act(async () => {
-      await result.current.runNow();
+      await result.current.runNow(["go_cache"]);
     });
 
     expect(result.current.cleanupJob).toBeUndefined();
@@ -391,7 +404,7 @@ describe("useStorageMaintenance busy feedback", () => {
     await waitFor(() => expect(result.current.overview).toEqual(overview));
 
     await act(async () => {
-      await result.current.runNow();
+      await result.current.runNow(["go_cache"]);
     });
     expect(result.current.busy).not.toBeNull();
 
@@ -414,7 +427,7 @@ describe("useStorageMaintenance pending action tracking", () => {
     let runPromise!: Promise<void>;
     let savePromise!: Promise<void>;
     await act(async () => {
-      runPromise = result.current.runNow();
+      runPromise = result.current.runNow(["go_cache"]);
       savePromise = result.current.save(settings);
     });
     await waitFor(() => expect(result.current.pendingAction).toBe("save"));
@@ -443,7 +456,7 @@ describe("useStorageMaintenance pending action tracking", () => {
     let runPromise!: Promise<void>;
     let savePromise!: Promise<void>;
     await act(async () => {
-      runPromise = result.current.runNow();
+      runPromise = result.current.runNow(["go_cache"]);
       savePromise = result.current.save(settings);
     });
     await waitFor(() => expect(result.current.pendingAction).toBe("save"));

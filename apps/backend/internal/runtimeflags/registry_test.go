@@ -1,6 +1,7 @@
 package runtimeflags
 
 import (
+	"encoding/json"
 	"reflect"
 	"runtime"
 	"strings"
@@ -16,6 +17,41 @@ type featureFieldBinding struct {
 	key        string
 	profileKey string
 	envVar     string
+}
+
+func TestIntegratedControlIsOptInAndRestartRequired(t *testing.T) {
+	const key = "features.integratedControl"
+	def, ok := DefinitionByKey(key)
+	if !ok || def.EnvVar != "KANDEV_FEATURES_INTEGRATED_CONTROL" {
+		t.Fatalf("Integrated control identity missing or changed: %+v", def)
+	}
+	if !def.RestartRequired || !def.Mutable || def.Stability != StabilityExperimental {
+		t.Fatalf("Integrated control must remain a restart-required experimental override: %+v", def)
+	}
+	for _, profile := range []struct{ name, dev, e2e string }{
+		{name: "prod", dev: "false", e2e: "false"},
+		{name: "dev", dev: "true", e2e: "false"},
+		{name: "e2e", dev: "false", e2e: "true"},
+	} {
+		t.Run(profile.name, func(t *testing.T) {
+			t.Setenv("KANDEV_DEBUG_DEV_MODE", profile.dev)
+			t.Setenv("KANDEV_E2E_MOCK", profile.e2e)
+			defaults, err := profiles.FeatureFlagDefaults()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if defaults["integrated_control"] != "false" {
+				t.Fatalf("Integrated control defaults to %q in %s", defaults["integrated_control"], profile.name)
+			}
+		})
+	}
+	cfg := &config.Config{}
+	for _, enabled := range []bool{true, false} {
+		ApplyStatesToConfig(cfg, []RuntimeFlagState{{Key: key, EffectiveValue: enabled}})
+		if cfg.Features.IntegratedControl != enabled || ValuesFromConfig(cfg)[key] != enabled {
+			t.Fatalf("Integrated control typed override did not round trip %v", enabled)
+		}
+	}
 }
 
 func TestDefinitionsIncludeOfficeExperimentalMetadata(t *testing.T) {
@@ -35,6 +71,32 @@ func TestDefinitionsIncludeOfficeExperimentalMetadata(t *testing.T) {
 	if !def.RestartRequired {
 		t.Fatal("RestartRequired = false, want true")
 	}
+}
+
+func TestRemoteExecutorPluginsFlagIsRetired(t *testing.T) {
+	const key = "features.remoteExecutorPlugins"
+	const envVar = "KANDEV_FEATURES_REMOTE_EXECUTOR_PLUGINS"
+	if _, ok := DefinitionByKey(key); ok {
+		t.Fatalf("%s remains active after remote executor plugins graduated", key)
+	}
+	for _, def := range Definitions() {
+		if def.EnvVar == envVar {
+			t.Fatalf("definition %q still binds %s", def.Key, envVar)
+		}
+	}
+	defaults, err := profiles.FeatureFlagDefaults()
+	if err != nil {
+		t.Fatalf("profiles.FeatureFlagDefaults: %v", err)
+	}
+	if _, ok := defaults["remote_executor_plugins"]; ok {
+		t.Fatal("remote_executor_plugins remains in shipped profile defaults")
+	}
+	for _, identity := range retiredRuntimeFlagIdentities {
+		if identity.key == key && identity.envVar == envVar {
+			return
+		}
+	}
+	t.Fatalf("retired runtime flag identity (%s, %s) is missing", key, envVar)
 }
 
 func TestDefinitionsIncludeDynamicAgentRoutingMetadata(t *testing.T) {
@@ -118,6 +180,51 @@ func TestDefinitionsIncludeCanvasMetadata(t *testing.T) {
 // TestDefinitionsExcludePlugins pins the graduation of the plugin system out
 // of the feature-flag tier: plugins ship in the base product, so no toggle may
 // reappear in Settings > System > Feature Toggles.
+func TestGraduatedAgentDefaults(t *testing.T) {
+	defaults, err := profiles.FeatureFlagDefaults()
+	if err != nil {
+		t.Fatalf("profiles.FeatureFlagDefaults: %v", err)
+	}
+	retiredKeys, retiredEnvVars := retiredIdentitySets(t)
+	fields := featureFieldBindings(t)
+	for _, testCase := range []struct {
+		key        string
+		envVar     string
+		profileKey string
+		jsonName   string
+	}{
+		{key: "features.acpV2", envVar: "KANDEV_FEATURES_ACP_V2", profileKey: "acp_v2", jsonName: "acpV2"},
+		{key: "features.opencodePlugin", envVar: "KANDEV_FEATURES_OPENCODE_PLUGIN", profileKey: "opencode_plugin", jsonName: "opencodePlugin"},
+	} {
+		if _, ok := DefinitionByKey(testCase.key); ok {
+			t.Fatalf("%s remains active after graduating automatic agent defaults", testCase.key)
+		}
+		if _, ok := retiredKeys[testCase.key]; !ok {
+			t.Fatalf("%s is missing from retired runtime flag identities", testCase.key)
+		}
+		if _, ok := retiredEnvVars[testCase.envVar]; !ok {
+			t.Fatalf("%s is missing from retired runtime flag environment identities", testCase.envVar)
+		}
+		if _, ok := defaults[testCase.profileKey]; ok {
+			t.Fatalf("%s remains in shipped profile defaults", testCase.profileKey)
+		}
+		if _, ok := fields[testCase.key]; ok {
+			t.Fatalf("FeaturesConfig still binds %s", testCase.key)
+		}
+		raw, err := json.Marshal(config.FeaturesConfig{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var response map[string]bool
+		if err := json.Unmarshal(raw, &response); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := response[testCase.jsonName]; ok {
+			t.Fatalf("FeaturesConfig JSON still exposes %s", testCase.jsonName)
+		}
+	}
+}
+
 func TestDefinitionsExcludePlugins(t *testing.T) {
 	if _, ok := DefinitionByKey("features.plugins"); ok {
 		t.Fatal("features.plugins definition present; plugins are a base feature and must not be toggleable")
@@ -564,5 +671,20 @@ func TestAgentSurvivalAvailabilityMatchesPlatformScope(t *testing.T) {
 	}
 	if reasonCode != "" {
 		t.Fatalf("reasonCode = %q, want empty when available", reasonCode)
+	}
+}
+
+func TestCutoverSSHDefaults(t *testing.T) {
+	for _, profile := range []struct{ name, dev, e2e string }{
+		{"prod", "false", "false"}, {"dev", "true", "false"}, {"e2e", "false", "true"},
+	} {
+		t.Run(profile.name, func(t *testing.T) {
+			t.Setenv("KANDEV_DEBUG_DEV_MODE", profile.dev)
+			t.Setenv("KANDEV_E2E_MOCK", profile.e2e)
+			defaults, err := profiles.FeatureFlagDefaults()
+			if err != nil || defaults["ssh_connection_manager"] != "true" {
+				t.Fatalf("SSH default = %q, err = %v", defaults["ssh_connection_manager"], err)
+			}
+		})
 	}
 }

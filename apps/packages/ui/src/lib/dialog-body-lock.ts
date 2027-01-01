@@ -1,3 +1,5 @@
+import * as React from "react";
+
 /**
  * Recovery for a stuck modal body lock.
  *
@@ -24,6 +26,21 @@ export const DIALOG_CLOSE_RECOVERY_MS = 400;
 const CLOSING_DIALOG_PARTS = [
   '[data-state="closed"][data-slot="dialog-content"]',
   '[data-state="closed"][data-slot="dialog-overlay"]',
+  '[data-state="closed"][data-slot="alert-dialog-content"]',
+  '[data-state="closed"][data-slot="alert-dialog-overlay"]',
+].join(",");
+
+/** Open layers that own a Radix modal body lock. */
+const OPEN_LAYER_PARTS = [
+  '[data-state="open"][data-slot="dialog-content"]',
+  '[data-state="open"][data-slot="alert-dialog-content"]',
+  '[data-state="open"][data-slot="sheet-content"]',
+  '[data-state="open"][data-slot="drawer-content"]',
+  '[data-state="open"][data-slot="dropdown-menu-content"]',
+  '[data-state="open"][data-slot="context-menu-content"]',
+  '[data-state="open"][data-slot="menubar-content"]',
+  '[data-state="open"][data-slot="popover-content"]',
+  '[data-state="open"][data-slot="select-content"]',
 ].join(",");
 
 type VisibilitySubscription = {
@@ -48,12 +65,27 @@ export function finishClosingDialogAnimations(doc: Document): boolean {
   return finished;
 }
 
+/**
+ * Release a pointer lock whose modal owner unmounted before Radix's
+ * DismissableLayer cleanup ran. A closing or open layer still owns the lock, so
+ * their presence suppresses the fallback.
+ */
+export function releaseOrphanedDialogBodyLock(doc: Document): boolean {
+  if (doc.body.style.pointerEvents !== "none") return false;
+  if (doc.querySelector(CLOSING_DIALOG_PARTS)) return false;
+  if (doc.querySelector(OPEN_LAYER_PARTS)) return false;
+  doc.body.style.removeProperty("pointer-events");
+  return true;
+}
+
 /** Share one document-level foreground recovery listener across dialog roots. */
 export function subscribeDialogCloseRecovery(doc: Document): () => void {
   let subscription = visibilitySubscriptions.get(doc);
   if (!subscription) {
     const onVisibilityChange = () => {
-      if (doc.visibilityState === "visible") finishClosingDialogAnimations(doc);
+      if (doc.visibilityState !== "visible") return;
+      finishClosingDialogAnimations(doc);
+      releaseOrphanedDialogBodyLock(doc);
     };
     subscription = { subscribers: 0, onVisibilityChange };
     visibilitySubscriptions.set(doc, subscription);
@@ -70,4 +102,42 @@ export function subscribeDialogCloseRecovery(doc: Document): () => void {
     doc.removeEventListener("visibilitychange", subscription.onVisibilityChange);
     visibilitySubscriptions.delete(doc);
   };
+}
+
+/** Recover shared Radix body locks after Dialog and AlertDialog roots close. */
+export function useDialogBodyLockRecovery(
+  open: boolean | undefined,
+  onOpenChange?: (open: boolean) => void,
+) {
+  const finishClosingAnimations = React.useCallback(() => {
+    finishClosingDialogAnimations(document);
+    releaseOrphanedDialogBodyLock(document);
+  }, []);
+  const scheduleCloseRecovery = React.useCallback(
+    () => window.setTimeout(finishClosingAnimations, DIALOG_CLOSE_RECOVERY_MS),
+    [finishClosingAnimations],
+  );
+
+  React.useEffect(
+    () => () => {
+      finishClosingAnimations();
+    },
+    [finishClosingAnimations],
+  );
+  React.useEffect(() => subscribeDialogCloseRecovery(document), []);
+
+  const previousOpen = React.useRef(open);
+  React.useEffect(() => {
+    const closedByOwner = previousOpen.current === true && open === false;
+    previousOpen.current = open;
+    if (closedByOwner) scheduleCloseRecovery();
+  }, [open, scheduleCloseRecovery]);
+
+  return React.useCallback(
+    (nextOpen: boolean) => {
+      onOpenChange?.(nextOpen);
+      if (!nextOpen && open === undefined) scheduleCloseRecovery();
+    },
+    [onOpenChange, open, scheduleCloseRecovery],
+  );
 }

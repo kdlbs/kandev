@@ -1,9 +1,10 @@
 ---
-status: draft
+status: current
 system: tasks
 requirements:
   - REQ-TASKS-WORKFLOW-PROFILE-SESSIONS-001
   - REQ-TASKS-WORKFLOW-PROFILE-SESSIONS-002
+  - REQ-TASKS-WORKFLOW-PROFILE-SESSIONS-003
 ---
 
 # Workflow Step Profile Session Lifecycle System Design
@@ -12,18 +13,15 @@ requirements:
 
 The task and workflow system owns session recipients and task-session lifecycle.
 Each step owns its recipient and two lifecycle settings. The explicit-target
-extension below is a design for implementation, dated 2026-09-09. Existing
-profile-only behavior remains the compatibility path.
+extension below is dated 2026-09-09; profile-only behavior remains compatible.
 
-The destination step owns session selection. The source step owns session
-retirement. The agent runtime still owns process launch, resume, and stop. The
-task environment remains shared across sessions.
+The destination owns selection; the source owns retirement. Runtime owns
+process launch, resume, and stop. Task environments remain shared.
 
-The workflow engine continues to select transitions and steps. This change does
-not add an action, event, or workflow state. The orchestrator integration must
-carry both source and destination step settings into the session handoff.
+The workflow engine selects transitions and steps; this adds no action, event,
+or workflow state. The orchestrator handoff carries both step settings.
 
-Conditional original-session settings remain separate. They change one
+Conditional settings remain separate; they change one
 session's model settings without switching profiles.
 
 ## Requirement mapping
@@ -32,6 +30,7 @@ session's model settings without switching profiles.
 | --- | --- |
 | `REQ-TASKS-WORKFLOW-PROFILE-SESSIONS-001` | [Data and contracts](#data-and-contracts), [Control flow](#control-flow), [Failure and recovery](#failure-and-recovery), [Combined step agent selector](#combined-step-agent-selector) |
 | `REQ-TASKS-WORKFLOW-PROFILE-SESSIONS-002` | [Explicit recipient contract](#explicit-recipient-contract), [Recipient bindings](#recipient-bindings), [Explicit routing flow](#explicit-routing-flow), [Combined step agent selector](#combined-step-agent-selector) |
+| `REQ-TASKS-WORKFLOW-PROFILE-SESSIONS-003` | [Manual move recipient focus](#manual-move-recipient-focus) |
 
 ## Components and responsibilities
 
@@ -41,16 +40,16 @@ session's model settings without switching profiles.
 - The workflow repository persists both settings on each `workflow_steps` row.
 - `workflow/models.StepPortable` carries both settings through export, import,
   templates, and workflow sync.
-- Workflow step request and response DTOs carry both settings through create,
-  update, duplication, boot data, and WebSocket updates.
-- The transition integration supplies the source and destination steps to the
-  orchestrator session handoff.
+- Step request and response DTOs carry both settings through create, update,
+  duplication, boot data, and WebSocket updates.
+- The transition integration passes the source and destination steps to the
+  orchestrator handoff.
 - The destination start setting controls reusable-session lookup.
 - The source end setting controls completion or parking.
-- Completion and stopped handlers consume execution-stamped stop intents. They
-  skip ordinary workflow advancement for the retired execution.
-- The workflow step draft and coordinated save path own the profile and both
-  lifecycle settings.
+- Terminal callbacks consume matching stop intents, retire that execution, and
+  skip failure or workflow handling.
+- The step draft and coordinated save path own the profile and both lifecycle
+  settings.
 - `WorkflowStepAgentProfileSelector` shows the profile and lifecycle settings
   in one surface.
 
@@ -96,42 +95,47 @@ consumed tombstone remains durable.
 ## Control flow
 
 1. Obtain the source step and destination step for the transition.
-2. Resolve the destination step's effective profile.
-3. For a profile-only step, if the normalized start policy is `reuse` and the
-   profile is empty or matches the active session, preserve the current
-   session. If the policy is `new`, create a fresh conversation even when the
-   profile matches the active session. For an explicit target, use the explicit
-   routing flow below, including same-profile fresh sessions.
+2. Resolve the destination step's effective profile. A completing step with
+   no target, own or replacement profile, or on-enter action resolves none,
+   shared by entry, preflight, and primary.
+3. For a profile-only step, an empty effective profile keeps the current
+   session. Otherwise preserve it when start policy is `reuse` and the profile
+   matches the active session; with `new`, create a fresh conversation even
+   when it matches. For an explicit target, use the routing flow below,
+   including same-profile fresh sessions.
 4. Normalize the destination start setting and the source end setting.
 5. If the start setting is `reuse`, select the newest eligible nonterminal
    matching session. Exclude the source session.
 6. If the start setting is `new`, do not perform a reusable-session lookup.
-7. Preflight managed Git credentials for the selected or new destination.
-8. Prepare and promote the destination session before source mutation.
-9. If the end setting is `complete`, mark the source `COMPLETED`. Then stop
+7. Preflight executor admission, then managed Git credentials, for the
+   selected or new destination (a new one inherits the source's bindings).
+8. Prepare and promote the destination session before source mutation. Write
+   `SCHEDULING` only when nonterminal.
+9. If the end setting is `complete`, mark the source `COMPLETED`, then stop
    its runtime.
 10. If the end setting is `park`, persist the execution-stamped stop intent.
     Set the source to `WAITING_FOR_INPUT` and clear `CompletedAt`.
 11. Release the source lifecycle guard before runtime stop. If the caller owns
-    the guard, schedule the stop after the lifecycle operation returns.
-12. When the old execution emits a callback, consume only its matching stamp.
-    Skip turn completion, transition evaluation, and task-state reconciliation.
-
-The existing handoff accepts separate policies. Reusable-session lookup accepts
-the destination start setting. Source cleanup accepts the source end setting.
+    it during queued `on_turn_start`, stop after the operation. Requeue with
+    `turn_start_already_processed` so the new primary prompts once. On switch
+    failure, the prompt stays queued on the source.
+12. Consume only the old execution's stamped intent; treat its stream close as
+    teardown acknowledgement and skip normal terminal processing.
 
 Legacy transitions and manual moves resolve both steps and pass them to session
 preparation. Every entry path, including direct engine entry, must retain the
 source step ID or normalized end setting for explicit recipient changes too.
 
-The workflow engine core remains unchanged. The engine integration and
-orchestrator handoff contract change because session routing now needs both sides
-of the transition.
+The workflow engine core is unchanged; its orchestrator handoff carries both
+sides of the transition.
 
 ## Failure and recovery
 
+[Profile readiness](workflow-profile-readiness.md) defines Dynamic-profile validation and completed-turn recovery after preflight rejection.
+
 Destination preparation and credential validation fail before source mutation.
-The current session remains primary and recoverable.
+The current session remains primary and recoverable; see
+[destination admission](workflow-profile-readiness.md#destination-executor-admission).
 
 If a park intent cannot be persisted, Kandev stops the switch before source
 retirement. It does not change the end setting to `complete`.
@@ -140,11 +144,14 @@ If runtime stop fails after parking is committed, Kandev reports the error and
 retains the stamped intent. A retry can stop the same execution. A delayed
 callback cannot advance the destination step.
 
-A reuse candidate that becomes terminal before promotion is not revived. The
-orchestrator creates a new destination when the start setting is `reuse`.
-Completed sessions remain excluded from automatic workflow reuse. Explicit
-conversation follow-ups use [task completion](task-completion.md) and do not
-promote the historical session or advance the current workflow.
+A reuse candidate that becomes terminal before promotion is not revived. If a
+prepared route has recorded that candidate for the accepted profile entry, the
+orchestrator does not create a replacement for the same entry, even when the
+start setting is `reuse`. A distinct accepted entry may allocate a fresh
+destination under its start setting. Completed sessions remain excluded from
+automatic workflow reuse. Explicit conversation follow-ups use
+[task completion](task-completion.md). They do not promote the historical
+session or advance the current workflow.
 
 Changing a step setting affects later transitions only.
 
@@ -209,7 +216,7 @@ hierarchical picker primitives without using model-specific data types.
 A synchronized workflow permits opening and navigating the selector but disables
 mutations. When a step has a conditional `configure_session` action, recipient
 changes remain disabled with visible guidance to remove the rules first.
-Initial targeting does not mean restoring original ACP model settings.
+Initial targeting does not mean restoring user settings.
 
 The closed trigger shows the explicit target's label, including source step
 name, rather than displaying an empty profile as **No profile override**.
@@ -324,58 +331,50 @@ version 2 never bypasses closed-kind or source-reference validation.
 
 ### Initial provenance and entry routing
 
-Deliver initial targeting end to end before source-step targeting. Both remain
-in scope; the plan owns the implementation milestones. The first slice adds
-no per-step binding table. It accepts only `kind: initial`; unknown kinds are
-rejected. The second slice extends the closed union with `kind: step` and
-validates it. Both use portable version 2: an initial-only reader must reject
-the unknown step kind even though it recognizes the envelope version.
+`originalTaskSession` resolves original identity. First-session creation
+atomically saves write-once `workflow_initial_session` metadata with `session_id`
+and logical `agent_profile_id`. The snapshot survives session deletion and
+workflow changes. A replacement cannot acquire the original marker or change
+the snapshot. Task duplication strips it. Historical IDs cannot resolve across tasks.
 
-The original-session marker consumed by `originalTaskSession` remains the
-authority for discovering initial identity. Persist a write-once
-`workflow_initial_session` object in task metadata with `session_id` and logical
-`agent_profile_id`, atomically with first-session creation. This snapshot
-survives deletion of the original session and a task changing workflows.
-The ID remains historical when its session row is absent; never resolve it
-to another task's session. A fresh replacement does not change the snapshot
-or acquire the original marker. Do not copy this metadata into duplicated tasks.
+Older tasks use conservative marker and timestamp resolution. Backfill only
+unambiguous identity. Missing or ambiguous provenance produces a visible error.
+Neither the current primary nor mutable assignment defines the original.
+Before deletion, snapshot the original identity. Without that identity, fresh
+fallback cannot claim to recover the missing profile.
 
-For older tasks without a snapshot, use the existing conservative marker and
-timestamp resolver and persist a snapshot only for an unambiguous result.
-An absent or ambiguous original is a visible resolution error, not permission
-to select the current primary or infer an agent from mutable task assignment.
-Snapshot existing original identity before session deletion; if it cannot be
-resolved, do not claim that later fresh fallback can recover the missing profile.
+Task metadata keeps one bounded `workflow_session_route` for the latest entry:
+operation identity, destination step, target/profile snapshot, source and
+destination session IDs, and phase (`prepared` or `committed`). This retry record
+does not define recipient provenance. Conditional repository operations use
+existing transition and lifecycle serialization. Session insertion and the
+prepared route commit together. Promotion and the committed phase advance
+together. Preflight credentials before these transactions. Runtime calls stay
+outside them. Runtime continuation and source cleanup require separate ownership
+checks.
 
-The first slice also adds a bounded `workflow_session_route` metadata object
-for the current/latest entry: operation identity, destination step, resolved
-target/profile snapshot, source session ID, destination session ID, and phase
-(`prepared` or `committed`). It is a retry record, not recipient provenance.
-Use conditional task-repository operations within the existing transition and
-lifecycle serialization. Fresh session insertion and prepared destination
-recording commit together; promotion and committed phase advance together.
-Preflight external credentials before that transaction; do not hold a database
-transaction while stopping or launching a runtime. Retry continues the recorded
-destination and stamped source cleanup rather than allocating another session.
+Profile destinations reject obsolete entries before replacing the route. A newer
+accepted profile entry may replace an unfinished or committed route; this gate
+does not reconcile the prior runtime. Task deletion removes the route and
+duplication strips it. A deleted or terminal profile destination cannot be
+reused. The same accepted profile entry cannot allocate again when its recorded
+destination is missing, failed, terminal, or has uncertain ownership;
+re-admission is refused. Only a distinct accepted profile entry may allocate a
+fresh destination under its start setting. The fence does not restart a runtime
+or replay a prompt. Explicit initial/step targets keep their separate
+replacement rules.
 
-Reject an obsolete entry against the current transition/entry identity before
-replacing this record. A newer entry cannot overtake an unfinished route without
-reconciliation. Keep the committed record until a newer valid entry replaces it;
-task deletion removes it and task duplication strips it. A deleted recorded
-destination fails that entry visibly instead of creating a second destination
-under the same operation. Test prepared/committed restart and rollback on both
+Test prepared/committed restart and rollback on both
 databases. Extend existing task metadata transaction helpers; do not assume
 unconditional `SetTaskMetadataKey` provides compare-and-set or write-once safety.
 
 ### Source-step bindings
 
-Profile identity alone cannot identify the session selected by a prior step.
-The second slice adds task-owned `task_workflow_session_bindings`, keyed by
-`(task_id, target_key)`, with `workflow_id`, logical `agent_profile_id`, nullable
-`session_id`, and the step-entry operation identity. Target keys are
-`step:<workflow-step-id>`; they are internal and never portable. Initial
-provenance stays in its existing task snapshot, with no table migration or
-duplicate initial row in this slice.
+Task-owned `task_workflow_session_bindings` identifies each source step's
+selected session. Its key is `(task_id, target_key)`. Fields retain `workflow_id`,
+logical `agent_profile_id`, nullable `session_id`, and step-entry identity.
+The internal target key is `step:<workflow-step-id>`. Initial provenance remains
+in the task snapshot.
 
 Each successful entry to a direct-profile step records its selected session
 against that step. This includes keeping the current session and reusing a
@@ -384,6 +383,16 @@ A Review entry targeting Implement reads Implement's binding; Review does not
 rewrite it. If reuse falls back to a new conversation, later Review entries
 still resolve against the source step's binding. This makes the source reference
 literal, not a moving alias for every conversation using its profile.
+
+`handleSpawnSession` sets server-only
+`LaunchSessionRequest.PreserveWorkflowSourceBinding` for every spawn, including
+calls without verified `SpawnOrigin`. `launchStart` carries this value into
+`startTaskOptions`. When true, `startTask` skips its source-binding write.
+The current-step fallback still supplies launch configuration.
+`seam1StartPayload` and `replayCeilingLaunchStart` retain the value as
+`preserve_workflow_source_binding`. An absent value defaults to false.
+Ordinary starts, implicit initial starts, and workflow re-entry retain their
+existing binding behavior. `SpawnOrigin` remains attribution data.
 
 Persist bindings with the routing commit before any entry prompt or source
 retirement. Reuse the existing task transition and step-entry serialization and
@@ -437,8 +446,7 @@ Transport checks apply after recipient resolution for ACP and passthrough.
 Initial task start binds the first session once; a start step targeting initial
 must not create a throwaway session and immediately replace it. Subsequent
 entries honor `new`. The source step is required whenever an existing session
-is retired. Initial targeting with conditional `configure_session` remains
-invalid; that feature still acts only on the immutable original session.
+is retired. Each step selects one recipient. Conditional rules use the active session, excluding explicit targets (AC-TASKS-WORKFLOW-PROFILE-SESSIONS-002.12).
 
 Explicit resolution failures use existing workflow/session error surfaces and
 leave prompts undelivered. Log target kind, source step, destination session,
@@ -457,12 +465,11 @@ Backend tests prove these four combinations:
 | `reuse` | `park` | Reuse an eligible destination and park the source |
 | `new` | `park` | Create a destination and park the source |
 
-Focused persistence tests prove separate defaults and round-trip behavior.
-Portable, template, duplication, and sync tests prove that each field remains on
-its step.
+Persistence tests prove separate defaults and round trips. Portable, template,
+duplication, and sync tests prove each field stays on its step.
 
-Transition tests prove that the source end setting and destination start setting
-come from different steps. They cover legacy, manual, queued, and direct engine
+Transition tests prove the source end setting and destination start setting come
+from different steps. They cover legacy, manual, queued, and direct engine
 entry paths. Existing tests retain delayed callback, durable intent, stop error,
 promotion race, and queue rollback coverage.
 
@@ -481,14 +488,87 @@ contains internal identifiers but no credentials or prompt content.
 
 ## Observability
 
-Profile-switch logs include source step ID, destination step ID, start setting,
-end setting, source outcome, and destination outcome. Stop-event suppression
+Profile-switch logs include source and destination step IDs, start and end
+settings, and source and destination outcomes. Stop-event suppression
 logs include session ID, execution ID, and intent stamp.
 
 ## Implementation plans
 
+- [Spawned-session binding isolation](../../../plans/spawn-session-workflow-binding/plan.md)
+- [Queued session ownership](../../../plans/queued-session-ownership/plan.md)
+  records the original parking and admission implementation through the paired
+  [inspection and queue design](queued-session-ownership.md). Stop-intent
+  tombstones remain callback evidence, not current activation policy.
+  The [session-open decision](../../../decisions/2026-09-18-session-open-resumes-conversation.md)
+  supersedes parking-based recovery suppression. Opening an earlier conversation
+  follows normal recovery without changing its workflow recipient role.
 - [Explicit session targeting](../../../plans/workflow-session-targeting/plan.md)
 - [Same-profile fresh-session repair](../../../plans/workflow-same-profile-new-session/plan.md)
+- [Completing-step session continuity](../../../plans/completing-step-session-continuity/plan.md)
+
+## Manual move recipient focus
+
+Requirement `REQ-TASKS-WORKFLOW-PROFILE-SESSIONS-003` maps to this section.
+This extension was implemented on 2026-09-19. Tasks owns it because workflow
+entry routing determines the recipient. UI owns its existing panel primitives.
+
+### Entry correlation
+
+`useWorkflowStepMove` currently discards the move response. Background handlers
+preserve nonterminal pins, and Dockview can preserve another panel on insertion.
+Neither mechanism expresses the user's manual move intent.
+
+Add optional `workflow_entry_identity` to the HTTP move response and its web
+types. Capture the committed transition identifier in `MoveTaskWithOptions`
+before its task refresh. Format it with the existing workflow entry identity
+convention. Do not derive it from the refreshed task or treat `move_id` as the
+route operation ID. A no-op move omits the identity.
+
+Use `workflow_session_route.entry_identity`, `destination_step_id`,
+`destination_session_id`, and `phase` from the accepted task projection.
+Require the response identity, requested step, committed phase, and task-owned
+session to match. Carry committed route metadata through the existing
+`task.updated` publication after promotion if that publication omits it.
+Preserve existing stale-projection guards. Do not predict the recipient from
+preview data, session creation order, primary promotion alone, or profile name.
+
+### Local intent and presentation
+
+Add one ephemeral focus intent per active task presentation, owned by shared
+store actions. Record request sequence, presentation token, task, workflow,
+destination step, and manual navigation revision when the move starts.
+Bind its entry identity only after the matching response succeeds. Reconcile
+against already-received state and subsequent updates, in either order.
+
+Cancel on error, unmount, presentation change, task departure, later explicit
+session selection, or replacement by a newer request. Selection away and back
+still cancels. Reuse the manual navigation revision that `setActiveSession`
+already advances; do not infer user action from automatic Dockview callbacks.
+
+After the destination row is available, clear the earlier pin and update active
+session plus remembered selection atomically. Retain a one-shot presentation
+request until the target panel exists. Dockview consumes it after session-panel
+creation and bypasses preserved-panel restoration for this request only.
+Phone consumes the same request to select chat and close the step picker.
+Acknowledgement clears it. Never reuse the short tab-pointer intent TTL for an
+asynchronous workflow entry. Session selection cannot call launch or send APIs.
+
+### Mobile, recovery, and compatibility
+
+Reuse `session-mobile-layout.tsx` and `MobileSessionsPicker`: direct chat is the
+primary content, and the inset picker remains a temporary session choice.
+Keep the existing transcript scroll owner, dynamic viewport, safe-area spacing,
+and touch geometry. Do not autofocus the composer or open the phone keyboard.
+
+No database migration, routing change, or new runtime flag is required. Intent
+is browser-local and disappears on reload. Old servers without entry identity
+retain existing selection behavior. Reconnect reconciliation uses accepted task
+and session projections and cannot revive cancelled intent. Missing, malformed,
+foreign, or ambiguous targets preserve selection. Existing errors remain visible.
+
+See the [implementation plan](../../../plans/workflow-session-focus/plan.md)
+for the desktop/phone preview and race coverage. Existing routing diagnostics
+remain sufficient; no new metric or prompt logging is required.
 
 ## Related decisions
 

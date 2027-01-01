@@ -1,0 +1,21 @@
+Red Codex adapter and Stats selector probes
+The prior head attributed 10 tokens to the completed predecessor and 40 to its successor. A run with two ordering variants confirmed the defect.
+A late usage notification replaced the active prompt, and decoding through floating point reduced 9007199254740993 to 9007199254740992.
+The installed preview Stats probe changed from 150 to 300 after import. A repository-level reproduction also got 300 where 150 was expected.
+The exact preview workflow and scoped Go suites passed with the correction. The backend retests are in the continuation Go evidence.
+
+codex-review-red.log
+late_completed_snapshot_review_test.go:22: A = 10
+late_completed_snapshot_review_test.go:22: B = 40
+late_completed_snapshot_review_test.go:24: successor attributed 40 tokens, want 10 or unresolved
+
+codex-precision-red.log
+usage_test.go:583: wire input tokens = 9007199254740992, want 9007199254740993
+
+preview-selection-red.log
+expected: 150
+actual  : 300
+
+unbound-response-red.log
+usage_test.go:608: unbound response identity = turn "earlier", generation 7, model "current-model"
+manager_events_test.go:384: unbound usage resolved to "turn-b" while another prompt was active

@@ -1,11 +1,14 @@
 ---
 name: harness-improvement
-description: Improve Kandev's AI harness from session learnings or explicit requests. Use when the user asks to record learnings, update or create skills, agents, subagents, commands, AGENTS.md/CLAUDE.md guidance, or adapt harness files across Claude, Codex, Cursor, or OpenCode.
+description: Create or revise skills, agents, commands, AGENTS.md or CLAUDE.md from requests or session lessons.
 ---
 
 # Harness Improvement
 
 Use this skill to turn lessons from real agent sessions into durable harness changes: skills, agents, subagents, commands, scripts, and always-on instruction files.
+
+For an explicitly requested session retrospective, use
+[`/retro`](../retro/SKILL.md) to filter lessons and propose shared-file edits.
 
 ## Planner Entry
 

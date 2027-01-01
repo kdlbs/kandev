@@ -6,7 +6,7 @@
 // Wired via thin wrappers around the server actions / WS payloads in
 // `app/actions/agents.ts` and `lib/ws/handlers/agents.ts`.
 
-import type { ProfileEnvVar } from "@/lib/types/http";
+import type { Agent, ProfileEnvVar } from "@/lib/types/http";
 import type {
   AgentProfile,
   DynamicAgentPolicy,
@@ -16,10 +16,25 @@ import type {
   DynamicErrorPolicy,
   DynamicPolicyOutcome,
   DynamicAgentProfile,
+  DynamicUnclassifiedPolicy,
+  MCPSelectionMode,
+  DynamicTiersActivation,
 } from "@/lib/types/agent-profile";
 import { agentProfileId, workspaceId as toWorkspaceId } from "@/lib/types/ids";
 
 type RawProfile = Partial<AgentProfilePayload> & Partial<AgentProfile> & Record<string, unknown>;
+
+type RawMcpSelection = {
+  mcpSelectionMode?: unknown;
+  mcp_selection_mode?: unknown;
+  mcpSelectedServers?: unknown;
+  mcp_selected_servers?: unknown;
+};
+
+type NormalizedMcpSelection = {
+  mcpSelectionMode: MCPSelectionMode;
+  mcpSelectedServers: string[];
+};
 
 function pickString(raw: RawProfile, camel: string, snake: string, fallback = ""): string {
   const value = raw[camel] ?? raw[snake];
@@ -41,9 +56,37 @@ function pickFlags(raw: RawProfile): CLIFlag[] {
   return Array.isArray(value) ? (value as CLIFlag[]) : [];
 }
 
+function pickStringList(raw: RawProfile, camel: string, snake: string): string[] {
+  const value = raw[camel] ?? raw[snake];
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "string" || entry.trim() === "" || seen.has(entry)) continue;
+    seen.add(entry);
+    result.push(entry);
+  }
+  return result;
+}
+
 function pickEnvVars(raw: RawProfile): ProfileEnvVar[] {
   const value = raw.envVars ?? raw.env_vars;
   return Array.isArray(value) ? (value as ProfileEnvVar[]) : [];
+}
+
+function normalizeMcpSelection(raw: RawProfile): NormalizedMcpSelection {
+  const selection = raw as RawProfile & RawMcpSelection;
+  const mode = selection.mcpSelectionMode ?? selection.mcp_selection_mode;
+  const rawServers = selection.mcpSelectedServers ?? selection.mcp_selected_servers;
+  const servers = Array.isArray(rawServers)
+    ? rawServers.filter(
+        (server): server is string => typeof server === "string" && server.trim() !== "",
+      )
+    : [];
+  return {
+    mcpSelectionMode: mode === "selected" ? "selected" : "inherit",
+    mcpSelectedServers: [...new Set(servers)],
+  };
 }
 
 function pickConfigOptions(raw: RawProfile): Record<string, string> | undefined {
@@ -99,6 +142,7 @@ function legacyRulesToPolicy(rules: Record<string, string>): DynamicAgentPolicy 
     version: 1,
     transient: policyForLegacyAction(generic ?? "try_next"),
     hard: policyForLegacyAction(generic ?? "try_next"),
+    unclassified: { enabled: false, consecutiveFailureThreshold: 0 },
   };
   for (const [code, action] of Object.entries(rules)) {
     if (code === "on_provider_error") continue;
@@ -157,6 +201,17 @@ function normalizeDynamicErrorPolicy(raw: unknown): DynamicErrorPolicy {
   };
 }
 
+function normalizeDynamicUnclassifiedPolicy(raw: unknown): DynamicUnclassifiedPolicy {
+  const source = objectValue(raw) ?? {};
+  return {
+    enabled: source.enabled === true,
+    consecutiveFailureThreshold: numberValue(
+      source.consecutiveFailureThreshold ?? source.consecutive_failure_threshold,
+      0,
+    ),
+  };
+}
+
 function normalizeDynamicPolicy(
   raw: unknown,
   legacyRules: Record<string, string>,
@@ -164,10 +219,19 @@ function normalizeDynamicPolicy(
   const source = objectValue(raw);
   if (!source) return legacyRulesToPolicy(legacyRules);
   return {
+    ...(objectValue(source.selection) ? { selection: objectValue(source.selection)! } : {}),
     version: numberValue(source.version, 1),
     transient: normalizeDynamicErrorPolicy(source.transient),
     hard: normalizeDynamicErrorPolicy(source.hard),
+    unclassified: normalizeDynamicUnclassifiedPolicy(source.unclassified),
   };
+}
+
+function normalizeTiersActivation(value: unknown): DynamicTiersActivation | undefined {
+  if (value === "active" || value === "dormant" || value === "unknown" || value === "legacy") {
+    return value;
+  }
+  return undefined;
 }
 
 function pickDynamic(raw: RawProfile): DynamicAgentProfile | undefined {
@@ -176,8 +240,19 @@ function pickDynamic(raw: RawProfile): DynamicAgentProfile | undefined {
   const document = value as Record<string, unknown>;
   const version = typeof document.version === "number" ? document.version : 0;
   const candidates = Array.isArray(document.candidates) ? document.candidates : [];
+  const midTurnFailover = document.midTurnFailoverEnabled ?? document.midturn_failover_enabled;
+  const tiersActivation = normalizeTiersActivation(
+    document.tiersActivation ?? document.tiers_activation,
+  );
+  const autoRetry =
+    document.failedRouteAutoRetryEnabled ?? document.failed_route_auto_retry_enabled;
+  const autoRetryMax = document.failedRouteAutoRetryMax ?? document.failed_route_auto_retry_max;
   return {
     version,
+    midTurnFailoverEnabled: midTurnFailover === true,
+    failedRouteAutoRetryEnabled: autoRetry === true,
+    failedRouteAutoRetryMax: typeof autoRetryMax === "number" ? autoRetryMax : 1,
+    ...(tiersActivation ? { tiersActivation } : {}),
     candidates: candidates.flatMap((candidate) => {
       if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return [];
       const item = candidate as Record<string, unknown>;
@@ -215,6 +290,7 @@ export function normalizeAgentProfile(raw: unknown): AgentProfile {
   const profile = (raw ?? {}) as RawProfile;
   const kind = pickString(profile, "kind", "kind");
   const dynamic = pickDynamic(profile);
+  const mcpSelection = normalizeMcpSelection(profile);
   return {
     id: agentProfileId(pickString(profile, "id", "id")),
     ...(kind === "dynamic" || kind === "concrete" ? { kind: kind as AgentProfileKind } : {}),
@@ -224,14 +300,49 @@ export function normalizeAgentProfile(raw: unknown): AgentProfile {
     model: pickString(profile, "model", "model"),
     fallbackModel: pickString(profile, "fallbackModel", "fallback_model"),
     autoFallback: pickBool(profile, "autoFallback", "auto_fallback"),
+    requireExactModel: pickBool(profile, "requireExactModel", "require_exact_model"),
     mode: (profile.mode as string | undefined) ?? undefined,
     configOptions: pickConfigOptions(profile),
     allowIndexing: pickBool(profile, "allowIndexing", "allow_indexing"),
     autoApprove: pickBool(profile, "autoApprove", "auto_approve"),
     cliFlags: pickFlags(profile),
     commandPrefix: pickOptionalString(profile, "commandPrefix", "command_prefix"),
+    providerKind: pickOptionalString(profile, "providerKind", "provider_kind"),
+    providerBaseUrl: pickOptionalString(profile, "providerBaseUrl", "provider_base_url"),
+    providerApiKeySecretId: pickOptionalString(
+      profile,
+      "providerApiKeySecretId",
+      "provider_api_key_secret_id",
+    ),
+    providerApiKeyWorkspaceSlotId: pickOptionalString(
+      profile,
+      "providerApiKeyWorkspaceSlotId",
+      "provider_api_key_workspace_slot_id",
+    ),
+    providerApiKeyWorkspaceProvided: (profile.providerApiKeyWorkspaceProvided ??
+      profile.provider_api_key_workspace_provided) as boolean | undefined,
+    providerSupported: pickBool(profile, "providerSupported", "provider_supported"),
     envVars: pickEnvVars(profile),
     cliPassthrough: pickBool(profile, "cliPassthrough", "cli_passthrough"),
+    // Absent on legacy payloads → enabled by default.
+    cursorMcpAuthEnabled: pickBool(
+      profile,
+      "cursorMcpAuthEnabled",
+      "cursor_mcp_auth_enabled",
+      true,
+    ),
+    cursorPluginsMcpEnabled: pickBool(
+      profile,
+      "cursorPluginsMcpEnabled",
+      "cursor_plugins_mcp_enabled",
+      true,
+    ),
+    ...mcpSelection,
+    copilotSelectedPlugins: pickStringList(
+      profile,
+      "copilotSelectedPlugins",
+      "copilot_selected_plugins",
+    ).sort(),
     // Absent on legacy payloads → enabled by default.
     enabled: pickBool(profile, "enabled", "enabled", true),
     workspaceId: (() => {
@@ -245,6 +356,16 @@ export function normalizeAgentProfile(raw: unknown): AgentProfile {
   };
 }
 
+/** Normalize all profiles on an agent returned by a boot, HTTP, or WS boundary. */
+export function normalizeAgentProfiles(agent: Agent): Agent {
+  return {
+    ...agent,
+    profiles: Array.isArray(agent.profiles)
+      ? agent.profiles.map((profile) => normalizeAgentProfile(profile))
+      : [],
+  };
+}
+
 function setPayloadField<K extends keyof AgentProfilePayload>(
   payload: Partial<AgentProfilePayload>,
   key: K,
@@ -253,6 +374,42 @@ function setPayloadField<K extends keyof AgentProfilePayload>(
   if (value !== undefined) {
     payload[key] = value;
   }
+}
+
+function setProviderPayloadFields(
+  payload: Partial<AgentProfilePayload>,
+  profile: Partial<AgentProfile>,
+) {
+  setPayloadField(payload, "provider_kind", profile.providerKind);
+  setPayloadField(payload, "provider_base_url", profile.providerBaseUrl);
+  setPayloadField(payload, "provider_api_key_secret_id", profile.providerApiKeySecretId);
+  setPayloadField(
+    payload,
+    "provider_api_key_workspace_slot_id",
+    profile.providerApiKeyWorkspaceSlotId,
+  );
+  setPayloadField(
+    payload,
+    "provider_api_key_workspace_provided",
+    profile.providerApiKeyWorkspaceProvided ??
+      (profile.providerApiKeyWorkspaceSlotId ? true : undefined),
+  );
+}
+
+function dynamicRecoveryWireFields(dynamic: NonNullable<AgentProfile["dynamic"]>) {
+  return {
+    ...(dynamic.midTurnFailoverEnabled === undefined
+      ? {}
+      : { midturn_failover_enabled: dynamic.midTurnFailoverEnabled }),
+    ...(dynamic.failedRouteAutoRetryEnabled === undefined
+      ? {}
+      : { failed_route_auto_retry_enabled: dynamic.failedRouteAutoRetryEnabled }),
+    ...(dynamic.failedRouteAutoRetryMax === undefined
+      ? {}
+      : { failed_route_auto_retry_max: dynamic.failedRouteAutoRetryMax }),
+    ...(dynamic.tiersActivation === undefined ? {} : { tiers_activation: dynamic.tiersActivation }),
+    ...(dynamic.tiersActivation === "active" ? { activate_tiers: true } : {}),
+  };
 }
 
 /**
@@ -271,14 +428,33 @@ export function toAgentProfilePayload(
   setPayloadField(payload, "model", profile.model);
   setPayloadField(payload, "fallback_model", profile.fallbackModel);
   setPayloadField(payload, "auto_fallback", profile.autoFallback);
+  setPayloadField(payload, "require_exact_model", profile.requireExactModel);
   setPayloadField(payload, "mode", profile.mode);
   setPayloadField(payload, "config_options", profile.configOptions);
   setPayloadField(payload, "allow_indexing", profile.allowIndexing);
   setPayloadField(payload, "auto_approve", profile.autoApprove);
   setPayloadField(payload, "cli_flags", profile.cliFlags);
   setPayloadField(payload, "command_prefix", profile.commandPrefix);
-  setPayloadField(payload, "env_vars", profile.envVars);
+  setProviderPayloadFields(payload, profile);
+  setPayloadField(
+    payload,
+    "env_vars",
+    profile.envVars?.map((value) =>
+      value.workspace_secret_slot_id ? { ...value, workspace_provided: true } : value,
+    ),
+  );
   setPayloadField(payload, "cli_passthrough", profile.cliPassthrough);
+  setPayloadField(payload, "cursor_mcp_auth_enabled", profile.cursorMcpAuthEnabled);
+  setPayloadField(payload, "cursor_plugins_mcp_enabled", profile.cursorPluginsMcpEnabled);
+  setPayloadField(payload, "mcp_selection_mode", profile.mcpSelectionMode);
+  setPayloadField(payload, "mcp_selected_servers", profile.mcpSelectedServers);
+  setPayloadField(
+    payload,
+    "copilot_selected_plugins",
+    profile.copilotSelectedPlugins === undefined
+      ? undefined
+      : [...profile.copilotSelectedPlugins].sort(),
+  );
   setPayloadField(payload, "enabled", profile.enabled);
   setPayloadField(payload, "user_modified", profile.userModified);
   setPayloadField(payload, "created_at", profile.createdAt);
@@ -286,6 +462,7 @@ export function toAgentProfilePayload(
   if (profile.dynamic) {
     payload.dynamic = {
       version: profile.dynamic.version,
+      ...dynamicRecoveryWireFields(profile.dynamic),
       candidates: profile.dynamic.candidates.map((candidate) => {
         const policy = candidate.policies ?? legacyRulesToPolicy(candidate.rules ?? {});
         return {
@@ -293,6 +470,7 @@ export function toAgentProfilePayload(
           execution_profile_id: candidate.executionProfileId,
           enabled: candidate.enabled,
           policies: {
+            ...(policy.selection ? { selection: policy.selection } : {}),
             version: policy.version,
             transient: {
               retry: {
@@ -317,6 +495,10 @@ export function toAgentProfilePayload(
                 max_wait_seconds: policy.hard.waitForReset.maxWaitSeconds,
               },
               on_exhausted: policy.hard.onExhausted as DynamicPolicyOutcome,
+            },
+            unclassified: {
+              enabled: policy.unclassified.enabled,
+              consecutive_failure_threshold: policy.unclassified.consecutiveFailureThreshold,
             },
           },
         };

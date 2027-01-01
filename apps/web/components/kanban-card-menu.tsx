@@ -1,12 +1,19 @@
 "use client";
 
+import { useOpenTaskGraph } from "@/hooks/domains/task/use-open-task-graph";
 import { useRef } from "react";
+import { useTranslation } from "react-i18next";
 import {
-  buildKanbanCardMenuEntries,
+  buildCardPluginEntries,
   useKanbanCardMoveTargets,
+  type KanbanCardMenuEntry,
+  type PluginEntryInputs,
 } from "@/components/kanban-card-menu-items";
+import { buildKanbanCardMenuEntries } from "@/components/kanban-card-menu-builder";
 import { useTaskPluginLinkActions } from "@/components/task/task-session-sidebar-link-actions";
+import { cleanupSharesParentWorkspace } from "@/components/task/task-cleanup-summary";
 import { TaskDeleteConfirmDialog } from "@/components/task/task-delete-confirm-dialog";
+import { ChangeWorkflowDialog } from "@/components/task/change-workflow-dialog";
 import {
   TaskExternalLinkDialog,
   type ExternalLinkProvider,
@@ -19,9 +26,12 @@ import { useTaskMultiSelectStore } from "@/hooks/use-task-multi-select";
 import { useDetachTask } from "@/hooks/use-detach-task";
 import { useUpdateTaskPriority } from "@/hooks/use-update-task-priority";
 import { useTaskMenuDialogState } from "@/hooks/use-task-menu-dialog-state";
+import { useAppStoreApi } from "@/components/state-provider";
+import { requestTaskWorkspaceMove } from "@/lib/kanban/task-workspace-move-request";
 import type { Repository, TaskPriority } from "@/lib/types/http";
 import type { PluginTaskMenuContext } from "@/lib/plugins/types";
 import { usePluginRegistry } from "@/lib/plugins/registry";
+import { useTaskPRUnlinkMenu } from "@/hooks/domains/github/use-task-pr-unlink-menu";
 import type { KanbanExternalLinkAvailability } from "./kanban-external-link-availability";
 import type { KanbanPresentation, Task, WorkflowStep } from "@/components/kanban-card";
 
@@ -34,12 +44,21 @@ export interface TaskCardMenuParams {
   steps?: WorkflowStep[];
   isDeleting?: boolean;
   isArchiving?: boolean;
-  /** Row-local in-flight move guard: disables move/send-to-workflow entries. */
+  /** Row-local in-flight move guard: disables move/change-workflow entries. */
   isMoving?: boolean;
   isSelected?: boolean;
   selectedIds?: Set<string>;
   onEdit?: (task: Task) => void;
-  onDelete?: (task: Task, opts?: { cascade?: boolean; discardWorktreeChanges?: boolean }) => void;
+  onDelete?: (
+    task: Task,
+    opts?: {
+      cascade?: boolean;
+      discardWorktreeChanges?: boolean;
+      workspaceCleanup?: "delete" | "retain";
+      allowUnverifiedWorkspaceChanges?: boolean;
+      confirmationId?: string;
+    },
+  ) => void;
   onArchive?: (task: Task, opts?: { cascade?: boolean }) => void;
   onMove?: (task: Task, targetStepId: string) => void;
 }
@@ -143,6 +162,98 @@ export function buildPluginMenuContext(
   };
 }
 
+function useCardPRUnlinkEntries(task: Task) {
+  const { t } = useTranslation();
+  const unlinkMenu = useTaskPRUnlinkMenu(task.id, task.statusSummary?.pull_request?.number);
+  const entries: KanbanCardMenuEntry[] = unlinkMenu.choices.map((choice) => ({
+    kind: "item",
+    key: `unlink-task-pr-${choice.associationId}`,
+    testId: `kanban-unlink-task-pr-${choice.associationId}`,
+    label: t("github:removeFromTask", {
+      repo: choice.owner ? `${choice.owner}/${choice.repo}` : choice.repo,
+      prnumber: choice.number,
+    }),
+    disabled: !unlinkMenu.canUnlink || choice.pending,
+    onSelect: () => void unlinkMenu.unlink(choice.associationId),
+  }));
+  return {
+    entries,
+    loadingLabel: unlinkMenu.isLoading ? t("github:loadingPullRequests") : undefined,
+    onOpenChange: unlinkMenu.onOpenChange,
+  };
+}
+
+function useTaskMenuConfirmations(
+  taskId: string,
+  detachTask: (taskId: string) => Promise<unknown>,
+  dialogs: ReturnType<typeof useTaskMenuDialogState>,
+) {
+  const handleDetachConfirm = async () => {
+    try {
+      await detachTask(taskId);
+      dialogs.setShowDetachConfirm(false);
+    } catch (error) {
+      console.error("Failed to detach task:", error);
+    }
+  };
+  const requestDetachConfirmation = () => {
+    // Radix must finish the menu pointer sequence before the confirmation opens.
+    window.setTimeout(() => dialogs.setShowDetachConfirm(true), 300);
+  };
+  const requestArchiveConfirmation = () => {
+    // Radix must finish the menu pointer sequence before the confirmation opens.
+    window.setTimeout(() => dialogs.setShowArchiveConfirm(true), 300);
+  };
+  return { handleDetachConfirm, requestDetachConfirmation, requestArchiveConfirmation };
+}
+
+/** Show in graph applies to one card, not a multi-selection. */
+function useShowGraphHandler(
+  taskId: string,
+  moveMenu: { moveTargets: { currentWorkflowId?: string | null } },
+  multiSelection: boolean,
+): (() => void) | undefined {
+  const { showInGraph } = useOpenTaskGraph();
+  const workflowId = moveMenu.moveTargets.currentWorkflowId ?? undefined;
+  return multiSelection ? undefined : () => showInGraph(taskId, workflowId);
+}
+
+/**
+ * Builds the plugin entries once for both menu variants. They share every input
+ * the entries depend on (the processing flags, the edit handler and the context),
+ * so each plugin action's items() is evaluated once per card per render (see
+ * buildCardPluginEntries).
+ */
+function buildSharedPluginMenu(
+  flags: Pick<
+    PluginEntryInputs,
+    "disabled" | "isDeleting" | "isArchiving" | "isDetaching" | "onEdit"
+  >,
+  unlinkMenu: { entries: KanbanCardMenuEntry[]; loadingLabel?: string },
+  pluginMenuContext: PluginTaskMenuContext,
+) {
+  const nativeUnlinkEntries = unlinkMenu.entries;
+  const loadingUnlinkLabel = unlinkMenu.loadingLabel;
+  const pluginEntries = buildCardPluginEntries({
+    disabled: flags.disabled,
+    isDeleting: flags.isDeleting,
+    isArchiving: flags.isArchiving,
+    isDetaching: flags.isDetaching,
+    onEdit: flags.onEdit,
+    nativeUnlinkEntries,
+    loadingUnlinkLabel,
+    pluginMenuContext,
+  });
+  return { pluginMenuContext, pluginEntries, nativeUnlinkEntries, loadingUnlinkLabel };
+}
+
+/** Opens the app-level workspace move form for one captured task. */
+function useWorkspaceMoveRequest(taskId: string, workspaceId: string | null) {
+  const store = useAppStoreApi();
+  if (!workspaceId) return undefined;
+  return () => requestTaskWorkspaceMove(store, taskId, workspaceId);
+}
+
 export function useKanbanCardMenus({
   task,
   workspaceId,
@@ -167,35 +278,19 @@ export function useKanbanCardMenus({
   usePluginRegistry();
   const moveMenu = useKanbanCardMoveMenuActions({ task, steps, isSelected, selectedIds, onMove });
   const dialogs = useTaskMenuDialogState();
+  const onChangeWorkspace = useWorkspaceMoveRequest(task.id, workspaceId);
   const { detachTask, detachingTaskId } = useDetachTask();
   const updateTaskPriority = useUpdateTaskPriority();
+  const prUnlinkMenu = useCardPRUnlinkEntries(task);
+  const { handleDetachConfirm, requestDetachConfirmation, requestArchiveConfirmation } =
+    useTaskMenuConfirmations(task.id, detachTask, dialogs);
   const detachAnchorRef = useRef<HTMLDivElement>(null);
   const detachFocusReturnRef = useRef<HTMLButtonElement>(null);
   const isDetaching = detachingTaskId === task.id;
   const disabled = Boolean(isDeleting || isArchiving || isDetaching);
   const moveDisabled = Boolean(disabled || isMoving);
   const actingOnMultiSelection = Boolean(isSelected && selectedIds && selectedIds.size > 1);
-
-  const handleDetachConfirm = async () => {
-    try {
-      await detachTask(task.id);
-      dialogs.setShowDetachConfirm(false);
-    } catch (error) {
-      console.error("Failed to detach task:", error);
-    }
-  };
-
-  const requestDetachConfirmation = () => {
-    // Let Radix finish the menu's pointer sequence before the non-modal
-    // popover opens; otherwise the initiating menu event is an outside click.
-    window.setTimeout(() => dialogs.setShowDetachConfirm(true), 300);
-  };
-
-  const requestArchiveConfirmation = () => {
-    // Let Radix finish the menu's pointer sequence before the local surface
-    // opens; otherwise the initiating menu event is treated as outside input.
-    window.setTimeout(() => dialogs.setShowArchiveConfirm(true), 300);
-  };
+  const onShowGraph = useShowGraphHandler(task.id, moveMenu, actingOnMultiSelection);
 
   const menuBase = {
     currentWorkflowId: moveMenu.moveTargets.currentWorkflowId,
@@ -214,26 +309,44 @@ export function useKanbanCardMenus({
     onArchive: onArchive ? requestArchiveConfirmation : undefined,
     onDelete: onDelete ? () => dialogs.setShowDeleteConfirm(true) : undefined,
     onDetach: task.parentTaskId && !actingOnMultiSelection ? requestDetachConfirmation : undefined,
+    onShowGraph,
     ...buildLinkDialogHandlers(externalLinkAvailability, dialogs),
+    onChangeWorkflow: () => {
+      window.setTimeout(() => dialogs.setShowChangeWorkflow(true), 300);
+    },
+    onChangeWorkspace,
     pluginLinkActions,
   };
 
-  const pluginMenuContext = buildPluginMenuContext(task, workspaceId, presentation);
+  const { pluginMenuContext, pluginEntries, nativeUnlinkEntries, loadingUnlinkLabel } =
+    buildSharedPluginMenu(
+      menuBase,
+      prUnlinkMenu,
+      buildPluginMenuContext(task, workspaceId, presentation),
+    );
 
   return {
     ...dialogs,
     dropdownMenuEntries: buildKanbanCardMenuEntries({
       ...menuBase,
       onMoveToStep: moveMenu.moveToStepFromDropdown,
-      onSendToWorkflow: moveMenu.sendTaskToWorkflow,
       pluginMenuContext,
+      pluginEntries,
+      nativeUnlinkEntries,
+      loadingUnlinkLabel,
     }),
     contextMenuEntries: buildKanbanCardMenuEntries({
       ...menuBase,
       onMoveToStep: moveMenu.moveSelectedToStep,
-      onSendToWorkflow: moveMenu.sendSelectionToWorkflow,
+      onChangeWorkflow: actingOnMultiSelection ? undefined : menuBase.onChangeWorkflow,
+      onSendToWorkflow: actingOnMultiSelection ? moveMenu.sendSelectionToWorkflow : undefined,
+      isBulkSelection: actingOnMultiSelection,
       pluginMenuContext,
+      pluginEntries,
+      nativeUnlinkEntries,
+      loadingUnlinkLabel,
     }),
+    onPRMenuOpenChange: prUnlinkMenu.onOpenChange,
     isDetaching,
     detachAnchorRef,
     detachFocusReturnRef,
@@ -263,12 +376,20 @@ export function KanbanCardDialogs({
 }) {
   return (
     <>
+      <ChangeWorkflowDialog
+        open={menu.showChangeWorkflow}
+        onOpenChange={menu.setShowChangeWorkflow}
+        taskId={task.id}
+        workspaceId={workspaceId}
+        focusReturnRef={menu.detachFocusReturnRef}
+      />
       <TaskDeleteConfirmDialog
         open={menu.showDeleteConfirm}
         onOpenChange={menu.setShowDeleteConfirm}
         taskTitle={task.title}
         taskId={task.id}
         executorType={task.primaryExecutorType}
+        sharesParentWorkspace={cleanupSharesParentWorkspace(task.workspaceMode)}
         isDeleting={isDeleting}
         onConfirm={(opts) => onDelete?.(task, opts)}
       />

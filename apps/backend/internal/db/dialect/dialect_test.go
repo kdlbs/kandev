@@ -27,6 +27,15 @@ func TestTimestampType(t *testing.T) {
 	}
 }
 
+func TestByteOrderedText(t *testing.T) {
+	if got := ByteOrderedText(SQLite3, "t.id"); got != "t.id" {
+		t.Errorf("sqlite: expected bare expression, got %q", got)
+	}
+	if got := ByteOrderedText(PGX, "t.id"); got != `t.id COLLATE "C"` {
+		t.Errorf("pgx: expected explicit C collation, got %q", got)
+	}
+}
+
 func TestBoolToInt(t *testing.T) {
 	if BoolToInt(true) != 1 {
 		t.Error("expected 1 for true")
@@ -82,6 +91,15 @@ func TestJSONExtractPath(t *testing.T) {
 	got = JSONExtractPath(PGX, "m.metadata", "question", "id")
 	if got != "m.metadata::jsonb->'question'->>'id'" {
 		t.Errorf("pgx nested: got %q", got)
+	}
+}
+
+func TestJSONTypeIsBoolean(t *testing.T) {
+	if got := JSONTypeIsBoolean(SQLite3, "summary", "has_running_session"); got != "json_type(summary, '$.has_running_session') IN ('true', 'false')" {
+		t.Errorf("sqlite: got %q", got)
+	}
+	if got := JSONTypeIsBoolean(PGX, "summary", "has_running_session"); got != "jsonb_typeof(summary::jsonb->'has_running_session') = 'boolean'" {
+		t.Errorf("pgx: got %q", got)
 	}
 }
 

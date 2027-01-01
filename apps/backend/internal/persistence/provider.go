@@ -64,7 +64,7 @@ func provideSQLite(ctx context.Context, cfg *config.Config, log *logger.Logger, 
 	writer := sqlx.NewDb(writerConn, "sqlite3")
 
 	// Reader: multiple read-only connections for concurrent SELECTs.
-	readerConn, err := db.OpenSQLiteReader(dbPath)
+	readerConn, err := db.OpenSQLiteReaderWithConns(dbPath, cfg.Database.SQLiteReaderConns)
 	if err != nil {
 		_ = writer.Close()
 		return nil, nil, fmt.Errorf("failed to open sqlite reader: %w", err)
@@ -97,15 +97,21 @@ func provideSQLite(ctx context.Context, cfg *config.Config, log *logger.Logger, 
 		return nil, nil, fmt.Errorf("inspect user tables: %w", err)
 	}
 
+	// Reclaim staging debris on every boot: a crash during a backup leaves the
+	// stored version unchanged, and later boots need not be upgrade boots.
+	backupDir := filepath.Join(filepath.Dir(dbPath), "backups")
+	SweepStaleBootStaging(backupDir, log)
+
 	if shouldBackup(storedVersion, version, userTables) {
 		startup.SetPhase(ctx, startup.BackingUpDatabase)
 		started := time.Now()
-		backupDir := filepath.Join(filepath.Dir(dbPath), "backups")
 		if err := os.MkdirAll(backupDir, 0o755); err != nil {
 			_ = pool.Close()
 			return nil, nil, fmt.Errorf("create backup dir: %w", err)
 		}
+		startup.BeginStep(ctx, startup.StepDatabaseBackup)
 		path, size, err := createPreMigrationBackup(ctx, writer, backupDir, storedVersion)
+		startup.EndStep(ctx, startup.StepDatabaseBackup)
 		if err != nil {
 			_ = pool.Close()
 			return nil, nil, err
@@ -143,14 +149,16 @@ func provideSQLite(ctx context.Context, cfg *config.Config, log *logger.Logger, 
 
 func createPreMigrationBackup(ctx context.Context, writer *sqlx.DB, backupDir, storedVersion string) (string, int64, error) {
 	path := snapshotPath(backupDir, storedVersion)
-	stagingDir, err := os.MkdirTemp(backupDir, ".kandev-backup-*")
+	stagingDir, err := os.MkdirTemp(backupDir, bootStagingDirPrefix+"*")
 	if err != nil {
 		return "", 0, fmt.Errorf("create private backup staging directory: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(stagingDir) }()
 
 	stagedPath := filepath.Join(stagingDir, filepath.Base(path))
-	size, err := snapshotSQLiteContext(ctx, writer, stagedPath)
+	stopTracking := trackBackupProgress(ctx, stagedPath)
+	size, err := CopySQLiteSnapshotContext(ctx, writer, stagedPath)
+	stopTracking()
 	if err != nil {
 		return "", 0, fmt.Errorf("pre-migration backup failed: %w", err)
 	}
@@ -170,6 +178,59 @@ func createPreMigrationBackup(ctx context.Context, writer *sqlx.DB, backupDir, s
 		return "", 0, fmt.Errorf("install pre-migration backup: %w", err)
 	}
 	return path, size, nil
+}
+
+// backupProgressTickInterval is how often trackBackupProgress stats the
+// staging file to report bytes written by the snapshot copy.
+const backupProgressTickInterval = 250 * time.Millisecond
+
+// trackBackupProgress polls stagedPath's size while the snapshot copy writes it
+// and reports the increase to the database.backup step. The copy creates
+// the file when admitted, so ENOENT before that point is
+// expected and not a measurement failure; any other stat error degrades the
+// step once, not on every tick. The returned stop function cancels the
+// goroutine and waits for it to exit before returning.
+func trackBackupProgress(ctx context.Context, stagedPath string) func() {
+	tickerCtx, cancel := context.WithCancel(ctx)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		ticker := time.NewTicker(backupProgressTickInterval)
+		defer ticker.Stop()
+		var lastSize int64
+		var degraded bool
+		for {
+			select {
+			case <-tickerCtx.Done():
+				return
+			case <-ticker.C:
+				lastSize, degraded = reportBackupProgress(ctx, stagedPath, lastSize, degraded)
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		<-stopped
+	}
+}
+
+// reportBackupProgress stats stagedPath once and advances the step by the
+// size increase since lastSize, returning the updated size and degraded
+// state for the next tick.
+func reportBackupProgress(ctx context.Context, stagedPath string, lastSize int64, degraded bool) (int64, bool) {
+	info, err := os.Stat(stagedPath)
+	if err != nil {
+		if !os.IsNotExist(err) && !degraded {
+			startup.Degrade(ctx, startup.StepDatabaseBackup)
+			degraded = true
+		}
+		return lastSize, degraded
+	}
+	if delta := info.Size() - lastSize; delta > 0 {
+		startup.Advance(ctx, startup.StepDatabaseBackup, delta)
+		lastSize = info.Size()
+	}
+	return lastSize, degraded
 }
 
 func providePostgres(cfg *config.Config, log *logger.Logger) (*db.Pool, func() error, error) {

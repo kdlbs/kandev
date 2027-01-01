@@ -1,0 +1,8 @@
+$ base 35e7a8b40b4f red: go test -trimpath -tags fts5 -count=1 -v ./internal/task/usage -run TestRedDurableWriterStaging
+=== RUN   TestRedDurableWriterStaging
+    red_staging_test.go:18: durable staging table missing: no such table: task_usage_pending_writes
+--- FAIL: TestRedDurableWriterStaging (0.26s)
+FAIL
+FAIL    github.com/kandev/kandev/internal/task/usage    0.368s
+FAIL
+EXIT:1

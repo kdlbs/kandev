@@ -1,4 +1,6 @@
 "use client";
+import { ThemeSettingsCard } from "./theme-settings-card";
+import { ImagePreviewDefaultsSettings } from "./image-preview-defaults-settings";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "@/components/theme/app-theme";
@@ -12,14 +14,11 @@ import {
   IconListCheck,
   IconHome,
 } from "@tabler/icons-react";
-import { CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
-import { Label } from "@kandev/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { Separator } from "@kandev/ui/separator";
+import { Switch } from "@kandev/ui/switch";
 import { SettingsSection } from "@/components/settings/settings-section";
-import { SettingsCard } from "@/components/settings/settings-card";
-import { SettingsCardHeader } from "@/components/settings/settings-card-header";
-import { settingsControlClassName } from "@/components/settings/settings-control";
+import { SettingsRow } from "@/components/settings/settings-group";
 import { SettingsPageHeader } from "@/components/settings/settings-typography";
 import { KeyboardShortcutsCard } from "@/components/settings/keyboard-shortcuts-card";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
@@ -36,18 +35,20 @@ import { AgentGeneratedTaskTitleSettings } from "@/components/settings/agent-gen
 import { AnchoredPromptBarSettings } from "@/components/settings/anchored-prompt-bar-settings";
 import { TodoListPanelSettings } from "@/components/settings/todo-list-panel-settings";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
-import type { StoredShortcutOverrides } from "@/lib/keyboard/shortcut-overrides";
 import { buildPluginShortcutEntries } from "@/lib/keyboard/plugin-shortcuts";
 import { usePlugins } from "@/hooks/domains/plugins/use-plugins";
 import { StartupPageSettingsCard } from "@/components/settings/startup-page-settings-card";
 import { GENERAL_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/preferences";
 import { SleepInhibitionSettings } from "@/components/settings/sleep-inhibition-settings";
 import { SettingsMenuModeCard } from "@/components/settings/settings-menu-mode-card";
+import { ChatMotionSettingsCard } from "./chat-motion-settings-card";
 import { RichOutputMotionSettingsCard } from "@/components/settings/rich-output-motion-settings-card";
 import { AppearanceAccountSections } from "@/components/settings/appearance-account-sections";
 import type { SettingsMenuMode } from "@/lib/settings/settings-menu-mode";
 import { mapUserSettingsResponse } from "@/lib/ssr/user-settings";
 import { compareUserSettingsRevisions } from "@/lib/settings/user-settings-revision";
+import { useShortcutDraft } from "./use-shortcut-draft";
+import { useIntegrationShortcutEntries } from "@/hooks/use-integration-shortcut-entries";
 import {
   appearanceRevision,
   parseSidebarHoverDelay,
@@ -56,45 +57,7 @@ import {
   rebaseAppearanceDraft,
   type AppearanceState,
 } from "@/components/settings/appearance-settings-state";
-
-function ThemeSettingsCard({
-  theme,
-  isDirty,
-  onChange,
-}: {
-  theme: Theme;
-  isDirty: boolean;
-  onChange: (theme: Theme) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <SettingsCard
-      isDirty={isDirty}
-      discoveryTargetId={GENERAL_SETTINGS_TARGETS.colorTheme}
-      data-testid="theme-settings-card"
-    >
-      <SettingsCardHeader title={t("settings:colorTheme")} />
-      <CardContent>
-        <div className="space-y-2">
-          <Select value={theme} onValueChange={(value) => onChange(value as Theme)}>
-            <SelectTrigger
-              id="theme"
-              className={settingsControlClassName()}
-              data-settings-dirty={isDirty}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="system">{t("common:system")}</SelectItem>
-              <SelectItem value="light">{t("settings:light")}</SelectItem>
-              <SelectItem value="dark">{t("settings:dark")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </CardContent>
-    </SettingsCard>
-  );
-}
+import { useChatInputSettingsDraft } from "./use-chat-input-settings-draft";
 
 function ChatSubmitKeyCard({
   value,
@@ -107,34 +70,34 @@ function ChatSubmitKeyCard({
 }) {
   const { t } = useTranslation();
   return (
-    <SettingsCard
+    <SettingsRow
       isDirty={isDirty}
       discoveryTargetId={GENERAL_SETTINGS_TARGETS.submitShortcut}
       data-testid="chat-submit-key-card"
-    >
-      <CardHeader>
-        <CardTitle className="text-base">{t("settings:submitShortcut")}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-2">
-          <Label htmlFor="chat-submit-key">{t("settings:messageSubmitKey")}</Label>
-          <Select value={value} onValueChange={(next) => onChange(next as "enter" | "cmd_enter")}>
-            <SelectTrigger id="chat-submit-key" data-settings-dirty={isDirty}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="cmd_enter">{t("settings:cmdCtrlEnterToSend")}</SelectItem>
-              <SelectItem value="enter">{t("settings:enterToSend")}</SelectItem>
-            </SelectContent>
-          </Select>
-          <p className="text-xs text-muted-foreground">
-            {value === "cmd_enter"
-              ? t("settings:pressCmdCtrlEnterToSend")
-              : t("settings:pressEnterToSendMessagesPress")}
-          </p>
-        </div>
-      </CardContent>
-    </SettingsCard>
+      label={t("settings:messageSubmitKey")}
+      description={
+        value === "cmd_enter"
+          ? t("settings:pressCmdCtrlEnterToSend")
+          : t("settings:pressEnterToSendMessagesPress")
+      }
+      controlId="chat-submit-key"
+      descriptionId="chat-submit-key-description"
+      control={
+        <Select value={value} onValueChange={(next) => onChange(next as "enter" | "cmd_enter")}>
+          <SelectTrigger
+            id="chat-submit-key"
+            aria-describedby="chat-submit-key-description"
+            data-settings-dirty={isDirty}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="cmd_enter">{t("settings:cmdCtrlEnterToSend")}</SelectItem>
+            <SelectItem value="enter">{t("settings:enterToSend")}</SelectItem>
+          </SelectContent>
+        </Select>
+      }
+    />
   );
 }
 
@@ -197,6 +160,9 @@ function AppearanceThemeSection({
   richOutputAnimationsEnabled,
   isRichOutputMotionDirty,
   onRichOutputMotionChange,
+  chatAnimationsEnabled,
+  isChatMotionDirty,
+  onChatMotionChange,
 }: {
   theme: Theme;
   isThemeDirty: boolean;
@@ -204,6 +170,9 @@ function AppearanceThemeSection({
   richOutputAnimationsEnabled: boolean;
   isRichOutputMotionDirty: boolean;
   onRichOutputMotionChange: (enabled: boolean) => void;
+  chatAnimationsEnabled: boolean;
+  isChatMotionDirty: boolean;
+  onChatMotionChange: (enabled: boolean) => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -211,15 +180,20 @@ function AppearanceThemeSection({
       icon={<IconPalette className="h-5 w-5" />}
       title={t("settings:appearance")}
       description={t("settings:customizeHowTheApplicationLooks")}
+      showHeader={false}
     >
-      <div className="space-y-4">
-        <ThemeSettingsCard theme={theme} isDirty={isThemeDirty} onChange={onThemeChange} />
-        <RichOutputMotionSettingsCard
-          enabled={richOutputAnimationsEnabled}
-          isDirty={isRichOutputMotionDirty}
-          onChange={onRichOutputMotionChange}
-        />
-      </div>
+      <ThemeSettingsCard theme={theme} isDirty={isThemeDirty} onChange={onThemeChange} />
+      <RichOutputMotionSettingsCard
+        enabled={richOutputAnimationsEnabled}
+        isDirty={isRichOutputMotionDirty}
+        onChange={onRichOutputMotionChange}
+      />
+      <ChatMotionSettingsCard
+        enabled={chatAnimationsEnabled}
+        isDirty={isChatMotionDirty}
+        onChange={onChatMotionChange}
+      />
+      <ImagePreviewDefaultsSettings />
     </SettingsSection>
   );
 }
@@ -267,39 +241,37 @@ export function TaskActionsSettings() {
   );
 }
 
-/**
- * Register the Appearance page with the shared save coordinator.
- *
- * Split out of `AppearanceSettings` for length. It is also where the page's two
- * kinds of setting meet: the account-level ones go out in one
- * `updateUserSettings` call, while the theme and the settings menu shape are
- * per-device and commit through their own preview/commit/restore pairs — one
- * Save changes control over both.
- */
+type AppearanceSaveProps = {
+  draft: AppearanceState;
+  draftRef: { current: AppearanceState };
+  editedDuringSaveRef: { current: Set<keyof AppearanceState> | null };
+  saved: AppearanceState;
+  savedRef: { current: AppearanceState };
+  setSaved: (next: AppearanceState) => void;
+  setDraft: (next: AppearanceState) => void;
+};
+
 function useAppearanceSaveContributor({
   draft,
   draftRef,
   editedDuringSaveRef,
   saved,
+  savedRef,
   setSaved,
   setDraft,
-}: {
-  draft: AppearanceState;
-  draftRef: { current: AppearanceState };
-  editedDuringSaveRef: { current: Set<keyof AppearanceState> | null };
-  saved: AppearanceState;
-  setSaved: (next: AppearanceState) => void;
-  setDraft: (next: AppearanceState) => void;
-}) {
+}: AppearanceSaveProps) {
   const setUserSettings = useAppStore((state) => state.setUserSettings);
   const storeApi = useAppStoreApi();
-  const { previewTheme, commitTheme, restoreTheme } = useTheme();
+  const { previewTheme, commitTheme, restoreTheme, captureThemeSaveGuard } = useTheme();
   const previewMenuMode = useAppStore((state) => state.previewSettingsMenuMode);
   const commitMenuMode = useAppStore((state) => state.commitSettingsMenuMode);
   const restoreMenuMode = useAppStore((state) => state.restoreSettingsMenuMode);
   const previewRichOutputAnimations = useAppStore((state) => state.previewRichOutputAnimations);
+  const previewChatAnimations = useAppStore((state) => state.previewChatAnimations);
   const commitRichOutputAnimations = useAppStore((state) => state.commitRichOutputAnimations);
   const restoreRichOutputAnimations = useAppStore((state) => state.restoreRichOutputAnimations);
+  const commitChatAnimations = useAppStore((state) => state.commitChatAnimations);
+  const restoreChatAnimations = useAppStore((state) => state.restoreChatAnimations);
   const { t } = useTranslation();
   const delayValid = parseSidebarHoverDelay(draft.sidebarHoverDelayMs) !== null;
   const revision = appearanceRevision(draft);
@@ -313,21 +285,23 @@ function useAppearanceSaveContributor({
     isDirty: revision !== appearanceRevision(saved),
     save: async () => {
       const submitted = draft;
+      const canCommitTheme = submitted.theme !== saved.theme ? captureThemeSaveGuard() : null;
       const patch = buildAppearanceUserSettingsPatch(submitted, saved);
       const settingsAtSubmit = storeApi.getState().userSettings;
       const editedDuringSave = new Set<keyof AppearanceState>();
       editedDuringSaveRef.current = editedDuringSave;
       try {
         const response = Object.keys(patch).length > 0 ? await updateUserSettings(patch) : null;
-        commitTheme(submitted.theme);
+        let confirmedTheme = savedRef.current.theme;
+        if (canCommitTheme?.()) {
+          commitTheme(submitted.theme);
+          confirmedTheme = submitted.theme;
+          if (draftRef.current.theme !== submitted.theme) previewTheme(draftRef.current.theme);
+        }
         commitMenuMode(submitted.settingsMenuMode);
         commitRichOutputAnimations(submitted.richOutputAnimationsEnabled);
-        // A draft edited while the save was in flight keeps its preview: what was
-        // submitted is now persisted, but the screen should still show what the
-        // user is currently looking at.
-        if (draftRef.current.theme !== submitted.theme) {
-          previewTheme(draftRef.current.theme);
-        }
+        commitChatAnimations(submitted.chatAnimationsEnabled);
+        // Keep edits made during the save visible over the submitted baseline.
         if (draftRef.current.settingsMenuMode !== submitted.settingsMenuMode) {
           previewMenuMode(draftRef.current.settingsMenuMode);
         }
@@ -336,25 +310,25 @@ function useAppearanceSaveContributor({
         ) {
           previewRichOutputAnimations(draftRef.current.richOutputAnimationsEnabled);
         }
-        const latestUserSettings = storeApi.getState().userSettings;
-        let responseIsCurrent = false;
-        if (response) {
-          const responseOrder = compareUserSettingsRevisions(
-            response.settings.revision,
-            latestUserSettings.revision,
-          );
-          responseIsCurrent =
-            responseOrder === null ? latestUserSettings === settingsAtSubmit : responseOrder >= 0;
+        if (draftRef.current.chatAnimationsEnabled !== submitted.chatAnimationsEnabled) {
+          previewChatAnimations(draftRef.current.chatAnimationsEnabled);
         }
+        const latestUserSettings = storeApi.getState().userSettings;
+        const responseOrder = response
+          ? compareUserSettingsRevisions(response.settings.revision, latestUserSettings.revision)
+          : null;
+        const responseIsCurrent =
+          responseOrder === null ? latestUserSettings === settingsAtSubmit : responseOrder >= 0;
         const nextUserSettings =
           response && responseIsCurrent
             ? mapUserSettingsResponse(response, latestUserSettings)
             : latestUserSettings;
         const confirmed = createAppearanceSavedState(
-          submitted.theme,
+          confirmedTheme,
           submitted.settingsMenuMode,
           submitted.richOutputAnimationsEnabled,
           nextUserSettings,
+          submitted.chatAnimationsEnabled,
         );
         setSaved(confirmed);
         setDraft(rebaseAppearanceDraft(draftRef.current, submitted, confirmed, editedDuringSave));
@@ -370,6 +344,7 @@ function useAppearanceSaveContributor({
       restoreTheme();
       restoreMenuMode();
       restoreRichOutputAnimations();
+      restoreChatAnimations();
     },
   });
 }
@@ -400,6 +375,7 @@ function AppearanceSettingsSections({
   previewTheme,
   previewMenuMode,
   previewRichOutputAnimations,
+  previewChatAnimations,
 }: {
   draft: AppearanceState;
   saved: AppearanceState;
@@ -407,6 +383,7 @@ function AppearanceSettingsSections({
   previewTheme: (theme: Theme) => void;
   previewMenuMode: (mode: SettingsMenuMode) => void;
   previewRichOutputAnimations: (enabled: boolean) => void;
+  previewChatAnimations: (enabled: boolean) => void;
 }) {
   return (
     <>
@@ -416,6 +393,12 @@ function AppearanceSettingsSections({
         onThemeChange={(theme) => {
           updateDraft({ theme });
           previewTheme(theme);
+        }}
+        chatAnimationsEnabled={draft.chatAnimationsEnabled}
+        isChatMotionDirty={draft.chatAnimationsEnabled !== saved.chatAnimationsEnabled}
+        onChatMotionChange={(chatAnimationsEnabled) => {
+          updateDraft({ chatAnimationsEnabled });
+          previewChatAnimations(chatAnimationsEnabled);
         }}
         richOutputAnimationsEnabled={draft.richOutputAnimationsEnabled}
         isRichOutputMotionDirty={
@@ -456,10 +439,18 @@ export function AppearanceSettings() {
   const { savedTheme, previewTheme } = useTheme();
   const savedMenuMode = useAppStore((state) => state.settingsMenu.savedMode);
   const savedRichOutputAnimations = useAppStore((state) => state.richOutputMotion.savedEnabled);
+  const savedChatAnimations = useAppStore((state) => state.chatMotion.savedEnabled);
   const previewMenuMode = useAppStore((state) => state.previewSettingsMenuMode);
   const previewRichOutputAnimations = useAppStore((state) => state.previewRichOutputAnimations);
+  const previewChatAnimations = useAppStore((state) => state.previewChatAnimations);
   const [saved, setSaved] = useState(() =>
-    createAppearanceSavedState(savedTheme, savedMenuMode, savedRichOutputAnimations, userSettings),
+    createAppearanceSavedState(
+      savedTheme,
+      savedMenuMode,
+      savedRichOutputAnimations,
+      userSettings,
+      savedChatAnimations,
+    ),
   );
   const [draft, setDraft] = useState(saved);
   const draftRef = useRef(draft);
@@ -470,11 +461,15 @@ export function AppearanceSettings() {
 
   useEffect(() => {
     const previousSaved = savedRef.current;
+    if (previousSaved.theme !== savedTheme && draftRef.current.theme === previousSaved.theme) {
+      editedDuringSaveRef.current?.delete("theme");
+    }
     const nextSaved = createAppearanceSavedState(
-      previousSaved.theme,
+      savedTheme,
       previousSaved.settingsMenuMode,
       previousSaved.richOutputAnimationsEnabled,
       userSettings,
+      previousSaved.chatAnimationsEnabled,
     );
     setDraft(
       rebaseAppearanceDraft(
@@ -485,13 +480,14 @@ export function AppearanceSettings() {
       ),
     );
     setSaved(nextSaved);
-  }, [userSettings]);
+  }, [userSettings, savedTheme]);
 
   useAppearanceSaveContributor({
     draft,
     draftRef,
     editedDuringSaveRef,
     saved,
+    savedRef,
     setSaved,
     setDraft,
   });
@@ -512,6 +508,7 @@ export function AppearanceSettings() {
         previewTheme={previewTheme}
         previewMenuMode={previewMenuMode}
         previewRichOutputAnimations={previewRichOutputAnimations}
+        previewChatAnimations={previewChatAnimations}
       />
     </div>
   );
@@ -519,36 +516,11 @@ export function AppearanceSettings() {
 
 export function KeyboardShortcutsSettings() {
   const { t } = useTranslation();
-  const userSettings = useAppStore((state) => state.userSettings);
-  const setUserSettings = useAppStore((state) => state.setUserSettings);
-  const storeApi = useAppStoreApi();
   const { items: pluginItems } = usePlugins();
   const pluginShortcutEntries = buildPluginShortcutEntries(pluginItems);
-  const [saved, setSaved] = useState(() => ({
-    chatSubmitKey: userSettings.chatSubmitKey,
-    keyboardShortcuts: userSettings.keyboardShortcuts as StoredShortcutOverrides,
-  }));
-  const [draft, setDraft] = useState(saved);
-  const revision = JSON.stringify(draft);
-
-  useSettingsSaveContributor({
-    id: "general-keyboard-shortcuts",
-    revision,
-    isDirty: revision !== JSON.stringify(saved),
-    save: async () => {
-      const submitted = draft;
-      const current = storeApi.getState().userSettings;
-      await updateUserSettings({
-        workspace_id: current.workspaceId || "",
-        repository_ids: current.repositoryIds || [],
-        chat_submit_key: submitted.chatSubmitKey,
-        keyboard_shortcuts: submitted.keyboardShortcuts,
-      });
-      setSaved(submitted);
-      setUserSettings({ ...storeApi.getState().userSettings, ...submitted });
-    },
-    discard: () => setDraft(saved),
-  });
+  const integrationEntries = useIntegrationShortcutEntries(pluginItems);
+  const shortcuts = useShortcutDraft("general-keyboard-shortcuts");
+  const { saved, draft, updateDraft } = useChatInputSettingsDraft();
 
   return (
     <div className="space-y-8">
@@ -557,10 +529,25 @@ export function KeyboardShortcutsSettings() {
         title={t("settings:chatInput")}
         description={t("settings:configureChatInputBehavior")}
       >
+        <SettingsRow
+          label={t("settings:escapeCancelsAgent")}
+          discoveryTargetId={GENERAL_SETTINGS_TARGETS.escapeCancelsAgent}
+          description={t("settings:escapeCancelsAgentDescription")}
+          controlId="escape-cancels-agent"
+          touchTarget="switch"
+          isDirty={draft.escapeCancelsAgent !== saved.escapeCancelsAgent}
+          control={
+            <Switch
+              id="escape-cancels-agent"
+              checked={draft.escapeCancelsAgent}
+              onCheckedChange={(escapeCancelsAgent) => updateDraft({ escapeCancelsAgent })}
+            />
+          }
+        />
         <ChatSubmitKeyCard
           value={draft.chatSubmitKey}
           isDirty={draft.chatSubmitKey !== saved.chatSubmitKey}
-          onChange={(chatSubmitKey) => setDraft((current) => ({ ...current, chatSubmitKey }))}
+          onChange={(chatSubmitKey) => updateDraft({ chatSubmitKey })}
         />
       </SettingsSection>
 
@@ -572,12 +559,11 @@ export function KeyboardShortcutsSettings() {
         description={t("settings:customizeKeyboardShortcutsForTheCommand")}
       >
         <KeyboardShortcutsCard
-          overrides={draft.keyboardShortcuts}
-          baselineOverrides={saved.keyboardShortcuts}
-          onChange={(keyboardShortcuts) =>
-            setDraft((current) => ({ ...current, keyboardShortcuts }))
-          }
+          overrides={shortcuts.draft}
+          baselineOverrides={shortcuts.saved}
+          onChange={(keyboardShortcuts) => shortcuts.setDraft(keyboardShortcuts)}
           pluginEntries={pluginShortcutEntries}
+          integrationEntries={integrationEntries}
         />
       </SettingsSection>
     </div>

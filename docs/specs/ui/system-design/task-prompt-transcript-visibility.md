@@ -17,12 +17,21 @@ window from the visible conversation start. It keeps task opening bounded,
 loads older history only after upward navigation, and preserves prompt `#1` as
 the visible start even when older internal rows remain on the backend.
 
-The design changes no backend query, persistence rule, message order, or API
-field. It keeps transcript pagination separate from Prompt History pagination:
-Prompt History can request user messages with the `author_type=user` filter,
-while transcript navigation can request an around window for a message that is
-not loaded. Both projections use the existing cursor metadata, message API,
-and `prompt_index` field.
+Session creation records a display hint in existing metadata, and compact
+session-list summaries retain that single hint so list and reconnect paths
+cannot treat a marked replacement as unmarked. Persistence rules, message
+ordering, pagination fields and other queries stay unchanged. It keeps
+transcript pagination separate from plugin prompt-review pagination: the
+plugin conversation facade can request user messages with the
+`author_type=user` filter, while transcript navigation can request an around
+window for a message that is not loaded. The plugin and transcript projections
+use the existing message API and `prompt_index` field, but own separate caches
+and pagination state.
+
+The pinned last-prompt affordances use a separate bounded latest-prompt read
+with the same `author_type=user` filter; they do not load prompt-review pages.
+Their availability is owned by
+[pinned prompt availability](pinned-prompt-availability.md).
 
 ## Requirement mapping
 
@@ -42,8 +51,10 @@ and `prompt_index` field.
 - `useLazyLoadMessages` owns the prompt-`#1` visible boundary and older-page
   requests. It also owns opt-in per-consumer accumulation targets and keeps raw
   pagination available to explicit recovery consumers.
-- The native transcript consumes `useLazyLoadMessages`. Prompt History consumes
-  its own user-message request and pagination state.
+- The native transcript consumes `useLazyLoadMessages`. The plugin conversation
+  facade (`lib/plugins/conversation-source-scope.ts`) owns the separate
+  user-message projection and pagination state that a prompt-review plugin
+  consumes.
 - `TaskChatPanel` supplies the native transcript with the host's real visibility
   state. Dockview hosts use panel activation; mobile and other direct hosts use
   their existing mounted visibility.
@@ -57,8 +68,8 @@ and `prompt_index` field.
 - Transcript navigation first uses loaded messages. When a selected prompt is
   absent, it requests an around window and merges the result before scrolling.
 - `requestOlderMessages` keeps transcript request coordination and raw cursor
-  metadata unchanged. Prompt History has a separate request coordinator and
-  cursor metadata.
+  metadata unchanged. The plugin conversation facade has a separate request
+  coordinator and cursor metadata.
 
 ## History state
 
@@ -81,6 +92,41 @@ are true:
 2. Raw history is exhausted.
 3. No visible stored user message exists.
 4. The task description is non-empty.
+5. The selected session has resolved, has no valid initial preview and was
+   not created as a workflow replacement.
+
+### Workflow session startup
+
+For AC-UI-TASK-PROMPT-TRANSCRIPT-VISIBILITY-001.4, .16 and .17, both
+`PrepareSessionForExistingEnvironment` variants set a session-only
+`workflow_replacement: true` through `PreparedSessionSeed` before insertion
+and publication. Apply it alongside the existing preview metadata, clearing
+any inherited task value before applying the seed in every session
+constructor, including Office session creation. Keep the existing `origin`
+key reserved for initial-session detection. Session reuse performs no seed
+write. The task route can change and also targets existing sessions.
+
+Carry the hint through the existing session metadata projection on creation,
+compact list responses, reload and reconnect. Preserve it across partial
+updates to that same session. Shutdown membership reconciliation forwards
+only fetched response IDs as authority, excluding appended live rows.
+In `useSessionData`, withhold the task description from `useProcessedMessages`
+while the matching session snapshot is pending or the hint is true. Track
+authoritative resolution per session from full task-session snapshots and
+fetched-row provenance. Hydration establishes authority only from accepted
+full rows, preserving newer live rows and excluding rejected or removed rows;
+live partial rows appended to an older list response or reconciled after a
+failed read stay unresolved until a full read succeeds. A partial event alone
+cannot establish legacy eligibility. Use the existing full session read to
+resolve an unmarked legacy record. Scope this decision to the transcript,
+leaving composer context unchanged.
+
+Under the first three history guards a validated session preview takes
+precedence over the description. Keep the existing [attachment preview
+contract](../../tasks/system-design/prompt-attachments.md). Stored messages
+always take precedence. Startup status and failure rows remain independent
+of synthetic content, including when a step never submits a prompt.
+Desktop and phone share this path without timers or extra requests.
 
 A tool-only newest window with `has_more: true` does not satisfy this contract.
 It renders only the stored rows in that window until the user navigates upward.
@@ -139,9 +185,10 @@ batch before 20 text parts arrive. The returned progress count remains the
 total number of raw rows prepended so the sentinel's no-progress recovery
 contract is unchanged.
 
-Prompt History continues to use its separate user-prompt target. Raw search,
-drain, and backfill consumers retain their existing page semantics; text-aware
-batching is opt-in only for the native transcript.
+The plugin owns its own user-prompt page accumulation over the facade's
+`loadMore()`, which applies the call's `author_type` filter and returns a raw
+message count. Raw search, drain, and backfill consumers retain their existing
+page semantics; text-aware batching is opt-in only for the native transcript.
 
 ## Upward pagination
 
@@ -210,10 +257,10 @@ failure is distinguishable from leaving the preload region.
 ## Responsive behavior
 
 Desktop and mobile continue to use the existing full-height task Chat surface,
-shared store, shared hooks, and one vertical transcript scroll owner. Prompt
-History uses the same row selection callback on both surfaces. A selected
-prompt returns the phone to Chat and uses the around-window path when the row is
-not loaded. The recovery button uses the same placement on both surfaces with a
+shared store, shared hooks, and one vertical transcript scroll owner. A
+prompt-review plugin's prompt rows use the same row selection callback on both
+surfaces, through the task-panel navigation capability. A selected prompt returns
+the phone to Chat and uses the around-window path when the row is not loaded. The recovery button uses the same placement on both surfaces with a
 coarse-pointer touch target.
 
 Dockview activation recovery is desktop-specific because inactive desktop tabs

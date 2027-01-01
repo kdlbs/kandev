@@ -5,15 +5,17 @@ const BASE = "/api/plugins/marketplace";
 
 // CatalogQuery is the filter/sort applied server-side to the merged catalog.
 export type CatalogQuery = {
+  extension?: string;
   q?: string;
   category?: string;
   sort?: "stars" | "name" | "recent";
-  kind?: "plugin" | "canvas";
+  kind?: "plugin" | "canvas" | "theme";
 };
 
 function toQueryString(query?: CatalogQuery): string {
   if (!query) return "";
   const params = new URLSearchParams();
+  if (query.extension) params.set("extension", query.extension);
   if (query.q) params.set("q", query.q);
   if (query.category) params.set("category", query.category);
   if (query.sort) params.set("sort", query.sort);
@@ -37,6 +39,7 @@ export async function getMarketplaceCatalog(
   return {
     plugins: res.plugins ?? [],
     ...(res.canvases ? { canvases: res.canvases } : {}),
+    ...(res.themes ? { themes: res.themes } : {}),
     sources: res.sources ?? [],
   };
 }

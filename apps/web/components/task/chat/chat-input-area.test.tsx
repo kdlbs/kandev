@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- shared submit-handler mocks plus recovery admission cases. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -6,19 +7,29 @@ import { QueueAdmissionError, QueueFullError } from "@/lib/api/domains/queue-api
 
 const toastMock = vi.fn();
 const handleSendMessageMock = vi.fn();
+const fetchTaskMock = vi.hoisted(() => vi.fn());
 const useKeyboardShortcutMock = vi.hoisted(() => vi.fn());
 const MESSAGE_NOT_SENT_TITLE = "Message not sent";
 let mockProceedStepName: string | null = null;
 let mockQueuePopulated = false;
 
 const mockState = {
+  system: { metrics: null },
+  connection: { status: "connected" },
+  environmentFreshnessBySession: {},
+  environmentApplyPending: {},
+  taskSessions: { items: {} as Record<string, unknown> },
   userSettings: { keyboardShortcuts: {}, chatSubmitKey: "enter" },
   quickChat: { sessions: [] },
   kanban: { workflowId: null, tasks: [], steps: [] },
   kanbanMulti: { snapshots: {} },
   workflows: { items: [] },
+  office: { tasks: { items: [] } },
 };
 
+vi.mock("@/components/task/chat/use-composer-prompt-suggestion", () => ({
+  useComposerPromptSuggestion: () => ({ promptSuggestion: null }),
+}));
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: typeof mockState) => unknown) => selector(mockState),
   useAppStoreApi: () => ({ getState: () => mockState }),
@@ -36,10 +47,6 @@ vi.mock("@/components/gitlab/mr-status-chip", () => ({
   MRStatusChip: () => null,
 }));
 
-vi.mock("@/components/azure-devops/azure-devops-task-pull-request-chip", () => ({
-  AzureDevOpsTaskPullRequestChip: () => null,
-}));
-
 vi.mock("@/components/integrations/registered-change-request-status", () => ({
   RegisteredChangeRequestStatus: () => null,
 }));
@@ -53,6 +60,11 @@ vi.mock("@/components/task/chat/chat-input-container", () => ({
   ChatInputContainer: () => <textarea aria-label="Draft" />,
 }));
 
+vi.mock("@/lib/api/domains/kanban-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/domains/kanban-api")>()),
+  fetchTask: fetchTaskMock,
+}));
+
 vi.mock("@/components/task/chat/queued-ghost-list", () => ({
   QueueAffordance: ({
     children,
@@ -60,20 +72,13 @@ vi.mock("@/components/task/chat/queued-ghost-list", () => ({
   }: {
     children: ReactNode;
     renderStatusBar?: (queueChip: ReactNode) => ReactNode;
-  }) =>
-    mockQueuePopulated ? (
-      <>
-        {renderStatusBar?.(null)}
-        <aside>Queued messages</aside>
-        {null}
-        {children}
-      </>
-    ) : (
-      <>
-        {renderStatusBar?.(null)}
-        {children}
-      </>
-    ),
+  }) => (
+    <>
+      {renderStatusBar?.(null)}
+      {mockQueuePopulated && <aside>Queued messages</aside>}
+      {children}
+    </>
+  ),
 }));
 
 vi.mock("./composer-agent-start-hint", () => ({
@@ -134,6 +139,7 @@ vi.mock("@/hooks/domains/session/use-executor-environment-availability", () => (
 
 vi.mock("@/lib/ws/connection", () => ({
   getWebSocketClient: () => ({ send: vi.fn() }),
+  useWebSocketClient: () => ({ subscribeSystemMetrics: () => () => {} }),
 }));
 
 import {
@@ -147,6 +153,7 @@ beforeEach(() => {
   handleSendMessageMock.mockReset();
   handleSendMessageMock.mockResolvedValue(undefined);
   useKeyboardShortcutMock.mockReset();
+  fetchTaskMock.mockReset().mockResolvedValue({ workspace_id: "task-workspace" });
 });
 
 afterEach(() => {
@@ -166,6 +173,7 @@ function panelState(overrides = {}) {
     isAgentBusy: false,
     activeDocument: null,
     planComments: [],
+    previewFeedback: [],
     pendingPRFeedback: [],
     walkthroughComments: [],
     messageComments: [],
@@ -176,6 +184,7 @@ function panelState(overrides = {}) {
     handleClearPRFeedback: vi.fn(),
     handleClearWalkthroughComments: vi.fn(),
     clearEphemeral: vi.fn(),
+    consumeSubmittedEphemeral: vi.fn(),
     addContextFile: vi.fn(),
     planModeEnabled: false,
     planCommentMigration: {
@@ -194,6 +203,7 @@ function panelState(overrides = {}) {
 function composerPanelState(overrides = {}) {
   return {
     ...panelState(),
+    hasPendingClarification: true,
     session: { state: "WAITING_FOR_INPUT", pending_action: "clarification" },
     task: { id: "task-1", title: "Task" },
     taskDescription: "Task description",
@@ -255,6 +265,15 @@ it("keeps the composer mounted and focused as the queue fills and drains", () =>
   }
 });
 
+it.each(["direct", "queue"] as const)(
+  "projects the derived %s input mode on the composer surface",
+  (inputMode) => {
+    renderComposer({ inputMode });
+
+    expect(screen.getByTestId("chat-input-area").getAttribute("data-input-mode")).toBe(inputMode);
+  },
+);
+
 describe("resolveInputPlaceholder", () => {
   it("invites queueing while a clarification remains pending", () => {
     expect(resolveInputPlaceholder(false, undefined, false, true, false)).toBe(
@@ -278,6 +297,7 @@ describe("ChatInputArea proceed visibility", () => {
         handleCancelTurn={vi.fn().mockResolvedValue(undefined)}
         showRequestChangesTooltip={false}
         panelState={composerPanelState({
+          hasPendingClarification: false,
           session: { state: "WAITING_FOR_INPUT", pending_action: null },
         })}
         isSending={false}
@@ -355,13 +375,13 @@ describe("useSubmitHandler routing", () => {
   });
 
   it("does not clear composer side effects when admission reports unsuccessful", async () => {
-    const clearEphemeral = vi.fn();
+    const consumeSubmittedEphemeral = vi.fn();
     handleSendMessageMock.mockResolvedValueOnce(false);
     const { result } = renderHook(() =>
       useSubmitHandler(
         panelState({
           contextFiles: [{ path: "src", name: "src", isDirectory: true }],
-          clearEphemeral,
+          consumeSubmittedEphemeral,
         }),
       ),
     );
@@ -370,7 +390,7 @@ describe("useSubmitHandler routing", () => {
       await result.current.handleSubmit({ message: "keep this draft" });
     });
 
-    expect(clearEphemeral).not.toHaveBeenCalled();
+    expect(consumeSubmittedEphemeral).not.toHaveBeenCalled();
   });
 });
 
@@ -447,7 +467,9 @@ describe("useSubmitHandler task plan comments", () => {
       });
     },
   );
+});
 
+describe("useSubmitHandler task feedback references", () => {
   it("submits displayed IDs and versions without clearing the shared snapshot locally", async () => {
     const clearSessionPlanComments = vi.fn();
     const comment = {
@@ -480,6 +502,71 @@ describe("useSubmitHandler task plan comments", () => {
       planCommentRefs: [{ id: "plan-comment-1", version: 3 }],
     });
     expect(clearSessionPlanComments).not.toHaveBeenCalled();
+  });
+
+  it("freezes the displayed preview feedback versions for the shared send", async () => {
+    const { result } = renderHook(() =>
+      useSubmitHandler(
+        panelState({
+          previewFeedback: [
+            {
+              id: "preview-1",
+              version: 6,
+              kind: "text",
+              comment: "Keep this runtime text",
+            },
+          ],
+        }),
+      ),
+    );
+
+    await act(async () => {
+      await result.current.handleSubmit({ message: "" });
+    });
+
+    expect(handleSendMessageMock).toHaveBeenCalledWith({
+      message: "",
+      previewFeedbackRefs: [{ id: "preview-1", version: 6 }],
+    });
+  });
+});
+
+describe("useSubmitHandler recovery admission", () => {
+  it("blocks dispatch without clearing the draft while recovery is checking", async () => {
+    mockState.taskSessions.items = {
+      "session-1": {
+        id: "session-1",
+        task_id: "task-1",
+        state: "WAITING_FOR_INPUT",
+        started_at: "2026-12-23T10:00:00Z",
+        updated_at: "2026-12-23T10:00:00Z",
+        recovery_summary: {
+          task_id: "task-1",
+          session_id: "session-1",
+          generation: 1,
+          revision: 1,
+          workspace_lifetime: "resource",
+          output_recovery: "journaled",
+          offline_cancellation: "supported",
+          connection: "reconnecting",
+          history_integrity: "unverified",
+          turn_disposition: "unknown",
+          safe_action: "none",
+          stage: "checking",
+          recheck_allowed: true,
+        },
+      },
+    };
+    try {
+      const { result } = renderHook(() => useSubmitHandler(panelState()));
+      await act(async () => {
+        await expect(result.current.handleSubmit({ message: "keep draft" })).resolves.toBe(false);
+      });
+      expect(handleSendMessageMock).not.toHaveBeenCalled();
+      expect(toastMock).not.toHaveBeenCalled();
+    } finally {
+      mockState.taskSessions.items = {};
+    }
   });
 });
 
@@ -594,13 +681,13 @@ describe("useSubmitHandler message comments", () => {
 describe("context file send retention", () => {
   it("keeps ephemeral context files when sending fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const clearEphemeral = vi.fn();
+    const consumeSubmittedEphemeral = vi.fn();
     handleSendMessageMock.mockRejectedValueOnce(new Error("send failed"));
     const { result } = renderHook(() =>
       useSubmitHandler(
         panelState({
           contextFiles: [{ path: "src", name: "src", isDirectory: true }],
-          clearEphemeral,
+          consumeSubmittedEphemeral,
         }),
       ),
     );
@@ -609,17 +696,17 @@ describe("context file send retention", () => {
       await result.current.handleSubmit({ message: "hello" });
     });
 
-    expect(clearEphemeral).not.toHaveBeenCalled();
+    expect(consumeSubmittedEphemeral).not.toHaveBeenCalled();
   });
 
   it("clears ephemeral context files after a successful send", async () => {
-    const clearEphemeral = vi.fn();
+    const consumeSubmittedEphemeral = vi.fn();
     handleSendMessageMock.mockResolvedValueOnce(undefined);
     const { result } = renderHook(() =>
       useSubmitHandler(
         panelState({
           contextFiles: [{ path: "src", name: "src", isDirectory: true }],
-          clearEphemeral,
+          consumeSubmittedEphemeral,
         }),
       ),
     );
@@ -628,6 +715,8 @@ describe("context file send retention", () => {
       await result.current.handleSubmit({ message: "hello" });
     });
 
-    expect(clearEphemeral).toHaveBeenCalledWith("session-1");
+    expect(consumeSubmittedEphemeral).toHaveBeenCalledWith("session-1", [
+      { path: "src", name: "src", isDirectory: true },
+    ]);
   });
 });

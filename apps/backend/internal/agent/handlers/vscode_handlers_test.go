@@ -12,6 +12,7 @@ import (
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kandev/kandev/internal/agentruntime"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
@@ -120,6 +121,61 @@ func TestVscodeHandlersMapDependencyFailures(t *testing.T) {
 	status, err := h.wsVscodeStatus(context.Background(), vscodeMessage(t, ws.ActionVscodeStatus, VscodeStatusRequest{SessionID: "s"}))
 	if err != nil || !strings.Contains(string(status.Payload), `"status":"stopped"`) {
 		t.Fatalf("status = (%s, %v)", status.Payload, err)
+	}
+}
+
+func TestVscodeHandlersRequireEffectivePluginEditorCapability(t *testing.T) {
+	var vscodeRequests int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		vscodeRequests++
+		switch r.URL.Path {
+		case "/api/v1/vscode/start":
+			_, _ = w.Write([]byte(`{"success":true,"status":"starting","port":43123}`))
+		case "/api/v1/vscode/open-file":
+			_, _ = w.Write([]byte(`{"success":true}`))
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+	h, _ := vscodeHandlerServer(t, server)
+	execution := h.lifecycleMgr.(*mockExecutionLookup).executions["s"]
+	execution.RuntimeName = agentruntime.RuntimePluginRemote
+	setInventory := func(phase string, embeddedEditor bool) {
+		execution.SetMetadataForTesting(map[string]any{"plugin_executor": map[string]any{
+			"phase":        phase,
+			"capabilities": map[string]any{"embedded_editor": embeddedEditor},
+		}})
+	}
+	for _, tc := range []struct {
+		name   string
+		action string
+		body   any
+		invoke func(context.Context, *ws.Message) (*ws.Message, error)
+	}{
+		{name: "start", action: ws.ActionVscodeStart, body: VscodeStartRequest{SessionID: "s"}, invoke: h.wsVscodeStart},
+		{name: "open file", action: ws.ActionVscodeOpenFile, body: VscodeOpenFileRequest{SessionID: "s", Path: "main.go"}, invoke: h.wsVscodeOpenFile},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := vscodeRequests
+			setInventory("allocating", true)
+			response, err := tc.invoke(context.Background(), vscodeMessage(t, tc.action, tc.body))
+			if err != nil {
+				t.Fatalf("handler error: %v", err)
+			}
+			assertWSErrorCode(t, response, ws.ErrorCodeUnavailable)
+			if vscodeRequests != before {
+				t.Fatalf("code-server requests = %d, want unchanged before capability negotiation", vscodeRequests)
+			}
+			setInventory("provisioned", true)
+			response, err = tc.invoke(context.Background(), vscodeMessage(t, tc.action, tc.body))
+			if err != nil || response.Type != ws.MessageTypeResponse {
+				t.Fatalf("supported action = (%+v, %v)", response, err)
+			}
+			if vscodeRequests != before+1 {
+				t.Fatalf("code-server requests = %d, want one request for negotiated capability", vscodeRequests)
+			}
+		})
 	}
 }
 

@@ -41,3 +41,13 @@ func instanceIDGuard(expectedID string) gin.HandlerFunc {
 		c.Next()
 	}
 }
+
+// exactInstanceRequest requires a positive X-Instance-ID match. Token-bearing
+// start requests use this stronger check so a recycled port cannot receive a
+// one-shot credential without proving the exact intended instance.
+func exactInstanceRequest(c *gin.Context, expectedID string) bool {
+	if c == nil || expectedID == "" {
+		return false
+	}
+	return strings.TrimSpace(c.Request.Header.Get(InstanceIDHeader)) == expectedID
+}

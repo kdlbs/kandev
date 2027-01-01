@@ -3,7 +3,9 @@ package repository
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 
@@ -66,14 +68,19 @@ func TestTaskEnvironmentRepo_CRUD(t *testing.T) {
 
 	newTaskWithRepo(t, repo, "task-env-2")
 	env := newEnv(t, repo, "task-env-2", "env-2")
+	compactedAt := time.Now().UTC().Truncate(time.Second)
 
 	er := &models.TaskEnvironmentRepo{
-		TaskEnvironmentID: env.ID,
-		RepositoryID:      "repo-frontend",
-		WorktreeID:        "wt-1",
-		WorktreePath:      "/tmp/tasks/x/frontend",
-		WorktreeBranch:    "feature/x",
-		Position:          0,
+		TaskEnvironmentID:         env.ID,
+		RepositoryID:              "repo-frontend",
+		WorktreeID:                "wt-1",
+		WorktreePath:              "/tmp/tasks/x/frontend",
+		WorktreeBranch:            "feature/x",
+		WorktreeBranchOwner:       "kandev",
+		WorktreeIntegrationRef:    "main",
+		WorktreeRecoveryHeadSHA:   strings.Repeat("a", 40),
+		WorktreeBranchCompactedAt: &compactedAt,
+		Position:                  0,
 	}
 	if err := repo.CreateTaskEnvironmentRepo(ctx, er); err != nil {
 		t.Fatalf("create env repo: %v", err)
@@ -86,17 +93,22 @@ func TestTaskEnvironmentRepo_CRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
-	if len(list) != 1 || list[0].RepositoryID != "repo-frontend" {
+	if len(list) != 1 || list[0].RepositoryID != "repo-frontend" ||
+		list[0].WorktreeBranchOwner != "kandev" || list[0].WorktreeIntegrationRef != "main" ||
+		list[0].WorktreeRecoveryHeadSHA != strings.Repeat("a", 40) ||
+		list[0].WorktreeBranchCompactedAt == nil ||
+		!list[0].WorktreeBranchCompactedAt.Equal(compactedAt) {
 		t.Fatalf("unexpected list: %+v", list)
 	}
 
 	er.WorktreeBranch = "feature/x-renamed"
+	er.WorktreeIntegrationRef = "develop"
 	er.ErrorMessage = "fetch failed"
 	if err := repo.UpdateTaskEnvironmentRepo(ctx, er); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	list, _ = repo.ListTaskEnvironmentRepos(ctx, env.ID)
-	if list[0].WorktreeBranch != "feature/x-renamed" || list[0].ErrorMessage != "fetch failed" {
+	if list[0].WorktreeBranch != "feature/x-renamed" || list[0].WorktreeIntegrationRef != "develop" || list[0].ErrorMessage != "fetch failed" {
 		t.Errorf("update did not persist: %+v", list[0])
 	}
 
@@ -214,21 +226,20 @@ func TestTaskEnvironmentRepo_LegacyFlatColumnsAreGone(t *testing.T) {
 		t.Fatalf("open db: %v", err)
 	}
 	sqlxDB := sqlx.NewDb(dbConn, "sqlite3")
+	t.Cleanup(func() { _ = sqlxDB.Close() })
 	if _, err := sqlite.NewWithDB(sqlxDB, sqlxDB, nil); err != nil {
 		t.Fatalf("new repo: %v", err)
 	}
-	t.Cleanup(func() { _ = sqlxDB.Close() })
 
-	_, err = sqlxDB.Exec(`
-		INSERT INTO task_environments (
-			id, task_id, repository_id, executor_type, worktree_id,
-			worktree_path, worktree_branch, workspace_path,
-			created_at, updated_at
-		) VALUES ('legacy-env', 'task-env-6', 'repo-legacy', 'local_pc',
-			'wt-legacy', '/wt/legacy', 'main', '',
-			datetime('now'), datetime('now'))
-	`)
-	if err == nil {
-		t.Fatal("expected legacy flat columns to be absent from the final schema")
+	var legacyColumns []string
+	if err := sqlxDB.Select(&legacyColumns, `
+		SELECT name FROM pragma_table_info('task_environments')
+		WHERE name IN ('repository_id', 'worktree_id', 'worktree_path', 'worktree_branch')
+		ORDER BY name
+	`); err != nil {
+		t.Fatalf("inspect task environment schema: %v", err)
+	}
+	if len(legacyColumns) != 0 {
+		t.Fatalf("retired task environment columns still present: %v", legacyColumns)
 	}
 }

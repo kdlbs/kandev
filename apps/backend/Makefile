@@ -4,7 +4,9 @@
 BINARY_NAME := kandev
 BUILD_DIR := bin
 GO := go
-GOFLAGS := -v
+# Default verbosity only; caller command-line or environment GOFLAGS wins so
+# Go environment configuration is not replaced by the Makefile value.
+GOFLAGS ?= -v
 LDFLAGS := -s -w
 
 # Debug launches get a distinct browser identity by default. An explicit
@@ -61,6 +63,7 @@ ifeq ($(OS)$(MSYSTEM),Windows_NT)
   GO_LINUX_ARM64 = set CGO_ENABLED=0& set GOOS=linux& set GOARCH=arm64&
   GO_DARWIN_ARM64 = set CGO_ENABLED=0& set GOOS=darwin& set GOARCH=arm64&
   GO_DARWIN_AMD64 = set CGO_ENABLED=0& set GOOS=darwin& set GOARCH=amd64&
+  GO_WINDOWS_AMD64 = set CGO_ENABLED=0& set GOOS=windows& set GOARCH=amd64&
   # Run-target env prefixes and binary invocation. cmd.exe has no `NAME=VAL cmd`
   # syntax (use `set NAME=VAL&`) and no `exec`; the binary path needs backslashes.
   DEV_ENV = set KANDEV_DEBUG_DEV_MODE=true&
@@ -90,6 +93,7 @@ else
   GO_LINUX_ARM64 = CGO_ENABLED=0 GOOS=linux GOARCH=arm64
   GO_DARWIN_ARM64 = CGO_ENABLED=0 GOOS=darwin GOARCH=arm64
   GO_DARWIN_AMD64 = CGO_ENABLED=0 GOOS=darwin GOARCH=amd64
+  GO_WINDOWS_AMD64 = CGO_ENABLED=0 GOOS=windows GOARCH=amd64
   DEV_ENV = KANDEV_DEBUG_DEV_MODE=true
   DEBUG_ENV = KANDEV_DEBUG_PPROF_ENABLED=true KANDEV_LOG_LEVEL=debug KANDEV_WEB_TITLE_PREFIX=$(call shell_quote,$(KANDEV_WEB_TITLE_PREFIX))
   EXEC = exec
@@ -161,8 +165,8 @@ else
   BUILD_TIME := $(shell date -u '+%Y-%m-%dT%H:%M:%SZ' $(NULL_REDIR) || echo unknown)
 endif
 
-VERSION ?= $(shell git describe --tags --always --dirty $(NULL_REDIR) || echo dev)
-COMMIT := $(shell git rev-parse --short HEAD $(NULL_REDIR) || echo unknown)
+VERSION ?= $(shell git describe --tags --match "v[0-9]*" --exclude "*/*" --always --dirty $(NULL_REDIR) || echo dev)
+COMMIT := $(shell git rev-parse HEAD $(NULL_REDIR) || echo unknown)
 
 LDFLAGS += -X main.Version=$(VERSION) -X main.Commit=$(COMMIT) -X main.BuildTime=$(BUILD_TIME)
 
@@ -186,7 +190,7 @@ endif
 DEADCODE_VERSION ?= v0.48.0
 DEADCODE_GO_TOOLCHAIN ?= go1.26.0
 
-.PHONY: all build build-dev build-runtime build-kandev build-all build-agentctl build-agentctl-dev build-agentctl-remote build-agentctl-linux build-agentctl-linux-arm64 build-agentctl-darwin-arm64 build-agentctl-darwin-amd64 build-acpdbg acpdbg build-mock-agent build-mock-agent-linux build-preview build-winjob e2e-plugin-package clean run dev start-debug test test-e2e test-sprites-e2e test-lifecycle-goleak lint deadcode fmt vet sqlguard check-make-shells help
+.PHONY: all build build-dev build-runtime build-kandev build-kandev-linux build-all build-agentctl build-agentctl-dev build-agentctl-remote build-agentctl-linux build-agentctl-linux-arm64 build-agentctl-darwin-arm64 build-agentctl-darwin-amd64 build-agentctl-windows-amd64 build-acpdbg acpdbg build-codexdbg codexdbg build-mock-agent build-mock-agent-linux build-preview build-winjob e2e-plugin-ui e2e-plugin-package clean run dev start-debug test test-e2e test-sprites-e2e test-lifecycle-goleak lint deadcode fmt vet sqlguard check-make-shells check-external-openapi help
 
 ## Default target
 all: build
@@ -199,13 +203,13 @@ sqlguard:
 build-preview:
 	@echo "Building preview..."
 	@$(call MKDIR,$(BUILD_DIR))
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/preview$(EXE) ./cmd/preview
+	$(GO) build -trimpath $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/preview$(EXE) ./cmd/preview
 
 ## Build the mock-agent binary for testing
 build-mock-agent:
 	@echo "Building mock-agent..."
 	@$(call MKDIR,$(BUILD_DIR))
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/mock-agent$(EXE) ./cmd/mock-agent
+	$(GO) build -trimpath $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/mock-agent$(EXE) ./cmd/mock-agent
 
 ## Build the winjob helper — wraps a subprocess in a Windows Job Object so
 ## Ctrl-C at the top of the chain reliably terminates the entire subtree
@@ -216,7 +220,7 @@ build-mock-agent:
 build-winjob:
 	@echo "Building winjob..."
 	@$(call MKDIR,$(BUILD_DIR))
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/winjob$(EXE) ./cmd/winjob
+	$(GO) build -trimpath $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/winjob$(EXE) ./cmd/winjob
 
 ## Build and run acpdbg — usage: make acpdbg ARGS="probe auggie"
 acpdbg: build-acpdbg
@@ -226,15 +230,44 @@ acpdbg: build-acpdbg
 build-acpdbg:
 	@echo "Building acpdbg..."
 	@$(call MKDIR,$(BUILD_DIR))
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/acpdbg$(EXE) ./cmd/acpdbg
+	$(GO) build -trimpath $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/acpdbg$(EXE) ./cmd/acpdbg
+
+## Build and run codexdbg — usage: make codexdbg ARGS="probe"
+codexdbg: build-codexdbg
+	@$(BUILD_DIR)/codexdbg$(EXE) $(ARGS)
+
+## Build the codexdbg binary — native Codex app-server diagnostics.
+build-codexdbg:
+	@echo "Building codexdbg..."
+	@$(call MKDIR,$(BUILD_DIR))
+	$(GO) build -trimpath $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/codexdbg$(EXE) ./cmd/codexdbg
 
 ## Build the complete development binary set.
-build: build-runtime build-mock-agent build-acpdbg build-winjob
+build: build-runtime build-mock-agent build-acpdbg build-codexdbg build-winjob
+
+.PHONY: build-e2e-delivery-fixture
+build-e2e-delivery-fixture:
+	@$(call MKDIR,$(BUILD_DIR))
+	$(CGO_LOCALE) $(GO) test -c -trimpath -tags fts5 -o $(BUILD_DIR)/e2e-delivery-fixture$(EXE) ./internal/agent/runtime/lifecycle
+
+.PHONY: build-e2e-send-now-fixture
+build-e2e-send-now-fixture:
+	@$(call MKDIR,$(BUILD_DIR))
+ifeq ($(OS),Windows_NT)
+	# Native Windows command lines cannot reliably hold the expanded file list.
+	$(CGO_LOCALE) $(GO) test -c -trimpath -tags fts5 -o $(BUILD_DIR)/e2e-send-now-fixture$(EXE) ./internal/orchestrator
+else
+	# Compile the production package and the fixture with its leak guard.
+	# The ordinary backend suite still builds and runs every orchestrator test.
+	files=$$($(GO) list -tags fts5 -f '{{range .GoFiles}}./internal/orchestrator/{{.}} {{end}}{{range .CgoFiles}}./internal/orchestrator/{{.}} {{end}}' ./internal/orchestrator) && \
+	$(CGO_LOCALE) $(GO) test -c -trimpath -tags fts5 -o $(BUILD_DIR)/e2e-send-now-fixture$(EXE) $$files \
+		./internal/orchestrator/goleak_test.go ./internal/orchestrator/e2e_send_now_not_delivered_fixture_test.go
+endif
 
 ## Build the lean development binary set. Unlike `build`, this does not build
 ## every cross-platform remote helper; dev needs the host helper and, for a
 ## host other than Linux/amd64, one linux/amd64 helper.
-build-dev: build-kandev build-agentctl-dev build-mock-agent build-acpdbg build-winjob
+build-dev: build-kandev build-agentctl-dev build-mock-agent build-acpdbg build-codexdbg build-winjob
 
 ## Build only the binaries shipped in a runtime bundle. Always includes remote
 ## agentctl helpers because SSH/Docker/Sprites executors upload or bind-mount
@@ -247,12 +280,12 @@ build-runtime: build-agentctl build-agentctl-remote build-kandev
 build-kandev:
 	@echo "Building $(BINARY_NAME)..."
 	@$(call MKDIR,$(BUILD_DIR))
-	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) build $(GOFLAGS) -tags fts5 -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME)$(EXE) ./cmd/kandev
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) build -trimpath $(GOFLAGS) -tags fts5 -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME)$(EXE) ./cmd/kandev
 
 ## Build all binaries (unified + individual services + agentctl)
 build-all: build build-agentctl
 	@echo "Building individual services..."
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/agent-manager$(EXE) ./cmd/agent-manager
+	$(GO) build -trimpath $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/agent-manager$(EXE) ./cmd/agent-manager
 
 ## Build the agentctl sidecar binary (includes embedded MCP server). Carries
 ## $(CGO_LOCALE) because agentctl imports cgo (unlike mock-agent/acpdbg/winjob),
@@ -260,45 +293,59 @@ build-all: build build-agentctl
 build-agentctl:
 	@echo "Building agentctl..."
 	@$(call MKDIR,$(BUILD_DIR))
-	$(CGO_LOCALE) $(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/agentctl$(EXE) ./cmd/agentctl
+	$(CGO_LOCALE) $(GO) build -trimpath $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/agentctl$(EXE) ./cmd/agentctl
 
 ## Build only the agentctl helpers needed by the development profile.
 build-agentctl-dev: $(DEV_AGENTCTL_TARGETS)
 
 ## Build all remote agentctl helpers used by SSH/Docker/Sprites executors.
-build-agentctl-remote: build-agentctl-linux build-agentctl-linux-arm64 build-agentctl-darwin-arm64 build-agentctl-darwin-amd64
+build-agentctl-remote: build-agentctl-linux build-agentctl-linux-arm64 build-agentctl-darwin-arm64 build-agentctl-darwin-amd64 build-agentctl-windows-amd64
 
 ## Build agentctl for linux/amd64 (used by Docker/Sprites and Linux SSH hosts)
 build-agentctl-linux:
 	@echo "Building agentctl for linux/amd64..."
 	@$(call MKDIR,$(BUILD_DIR))
-	$(GO_LINUX_AMD64) $(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/agentctl-linux-amd64 ./cmd/agentctl
+	$(GO_LINUX_AMD64) $(GO) build -trimpath $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/agentctl-linux-amd64 ./cmd/agentctl
 
 ## Build agentctl for linux/arm64 (used by ARM Linux SSH hosts, e.g. Graviton)
 build-agentctl-linux-arm64:
 	@echo "Building agentctl for linux/arm64..."
 	@$(call MKDIR,$(BUILD_DIR))
-	$(GO_LINUX_ARM64) $(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/agentctl-linux-arm64 ./cmd/agentctl
+	$(GO_LINUX_ARM64) $(GO) build -trimpath $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/agentctl-linux-arm64 ./cmd/agentctl
 
 ## Build agentctl for darwin/arm64 (used by Apple Silicon SSH hosts)
 build-agentctl-darwin-arm64:
 	@echo "Building agentctl for darwin/arm64..."
 	@$(call MKDIR,$(BUILD_DIR))
-	$(GO_DARWIN_ARM64) $(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/agentctl-darwin-arm64 ./cmd/agentctl
+	$(GO_DARWIN_ARM64) $(GO) build -trimpath $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/agentctl-darwin-arm64 ./cmd/agentctl
 	$(call adhoc_sign_darwin,$(BUILD_DIR)/agentctl-darwin-arm64)
 
 ## Build agentctl for darwin/amd64 (used by Intel Mac SSH hosts)
 build-agentctl-darwin-amd64:
 	@echo "Building agentctl for darwin/amd64..."
 	@$(call MKDIR,$(BUILD_DIR))
-	$(GO_DARWIN_AMD64) $(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/agentctl-darwin-amd64 ./cmd/agentctl
+	$(GO_DARWIN_AMD64) $(GO) build -trimpath $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/agentctl-darwin-amd64 ./cmd/agentctl
 	$(call adhoc_sign_darwin,$(BUILD_DIR)/agentctl-darwin-amd64)
+
+## Build agentctl for windows/amd64 (used by x64 Windows SSH hosts)
+build-agentctl-windows-amd64:
+	@echo "Building agentctl for windows/amd64..."
+	@$(call MKDIR,$(BUILD_DIR))
+	$(GO_WINDOWS_AMD64) $(GO) build -trimpath $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/agentctl-windows-amd64.exe ./cmd/agentctl
 
 ## Build mock-agent for linux/amd64 (used by Docker E2E tests)
 build-mock-agent-linux:
 	@echo "Building mock-agent for linux/amd64..."
 	@$(call MKDIR,$(BUILD_DIR))
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/mock-agent-linux-amd64 ./cmd/mock-agent
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/mock-agent-linux-amd64 ./cmd/mock-agent
+
+## Build the backend for linux/amd64 when the host binary cannot run in the
+## disposable containerized E2E backend. The backend imports the cgo SQLite
+## driver, so this target requires a Linux host with a working C compiler.
+build-kandev-linux:
+	@echo "Building kandev for linux/amd64..."
+	@$(call MKDIR,$(BUILD_DIR))
+	CGO_ENABLED=1 GOOS=linux GOARCH=amd64 $(GO) build -trimpath $(GOFLAGS) -tags fts5 -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/kandev-linux-amd64 ./cmd/kandev
 
 
 ## Package the plugin-fixture SDK plugin (cmd/plugin-fixture) as a kandev
@@ -311,18 +358,30 @@ build-mock-agent-linux:
 FIXTURE_PACKAGE_DIR := cmd/plugin-fixture/fixture-package
 FIXTURE_STAGE_DIR := .build/fixture-stage
 FIXTURE_PACKAGE_OUT := .build/kandev-plugin-e2e-1.0.0.tar.gz
+FIXTURE_IDENTITY_OUT := .build/e2e-plugin-identity.json
 HOST_GOOS := $(shell $(GO) env GOOS)
 HOST_GOARCH := $(shell $(GO) env GOARCH)
 
+.PHONY: e2e-plugin-ui
+e2e-plugin-ui:
+	cd ../web && pnpm run build:e2e-plugin -- --outDir ../../apps/backend/$(FIXTURE_PACKAGE_DIR)/ui
+
 .PHONY: e2e-plugin-package
-e2e-plugin-package:
+e2e-plugin-package: e2e-plugin-ui
 	@echo "Packaging plugin-fixture for e2e ($(HOST_GOOS)-$(HOST_GOARCH))..."
 	@$(RMDIR) $(FIXTURE_STAGE_DIR)
 	@$(call MKDIR,$(FIXTURE_STAGE_DIR)/server)
 	cp $(FIXTURE_PACKAGE_DIR)/manifest.yaml $(FIXTURE_STAGE_DIR)/manifest.yaml
 	cp -r $(FIXTURE_PACKAGE_DIR)/ui $(FIXTURE_STAGE_DIR)/ui
-	$(GO) build $(GOFLAGS) -o $(FIXTURE_STAGE_DIR)/server/plugin-$(HOST_GOOS)-$(HOST_GOARCH)$(EXE) ./cmd/plugin-fixture
+	$(GO) build -trimpath $(GOFLAGS) -o $(FIXTURE_STAGE_DIR)/server/plugin-$(HOST_GOOS)-$(HOST_GOARCH)$(EXE) ./cmd/plugin-fixture
 	$(GO) run ./cmd/plugin-pack -dir $(FIXTURE_STAGE_DIR) -out $(FIXTURE_PACKAGE_OUT) -platform-only
+	$(GO) build -trimpath $(GOFLAGS) -o .build/plugin-package-verify$(EXE) ./cmd/plugin-package-verify
+	cd ../web && node scripts/write-e2e-plugin-identity.mjs \
+		e2e/fixtures/plugins/prompt-history-plugin/bundle.js \
+		../backend/cmd/plugin-fixture/fixture-package/ui/bundle.js \
+		../backend/cmd/plugin-fixture/fixture-package/manifest.yaml \
+		../backend/$(FIXTURE_PACKAGE_OUT) \
+		../backend/$(FIXTURE_IDENTITY_OUT)
 	@$(RMDIR) $(FIXTURE_STAGE_DIR)
 	@echo "Wrote $(FIXTURE_PACKAGE_OUT)"
 
@@ -348,9 +407,23 @@ start-debug: build
 	@$(DEBUG_ENV) $(EXEC) $(RUN_BIN) __backend
 
 ## Run tests
+EXTERNAL_OPENAPI_DIR := internal/externalagent/apiv1
+EXTERNAL_OPENAPI_GENERATOR := github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
+
+.PHONY: check-external-openapi
+check-external-openapi:
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	cp $(EXTERNAL_OPENAPI_DIR)/openapi.yaml $(EXTERNAL_OPENAPI_DIR)/oapi-codegen.yaml "$$tmp"; \
+	(cd "$$tmp" && $(GO) run $(EXTERNAL_OPENAPI_GENERATOR) -config oapi-codegen.yaml openapi.yaml); \
+	if ! cmp -s "$$tmp/contract.gen.go" $(EXTERNAL_OPENAPI_DIR)/contract.gen.go; then \
+		diff -u $(EXTERNAL_OPENAPI_DIR)/contract.gen.go "$$tmp/contract.gen.go" | head -120; \
+		echo "external OpenAPI binding is stale: regenerate $(EXTERNAL_OPENAPI_DIR)/contract.gen.go" >&2; \
+		exit 1; \
+	fi
+
 test:
 	@echo "Running tests..."
-	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -tags fts5 ./...
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 ./...
 
 ## Run only the Windows-sensitive packages — mirrors the test-windows job in
 ## .github/workflows/backend-tests.yml. The broader suite uses Unix-only
@@ -360,15 +433,36 @@ test:
 ## guards in source.
 test-windows:
 	@echo "Running Windows-sensitive packages..."
-	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -tags fts5 -v ./internal/agentctl/server/process/... ./internal/agent/runtime/agentctl/launcher/... ./internal/backendapp/ownershiplock/... ./internal/system/storage/workspaces/...
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -v ./internal/agentctl/server/process/... ./internal/agent/runtime/agentctl/launcher/... ./internal/backendapp/ownershiplock/... ./internal/system/storage/workspaces/...
+	@echo "Running Windows Git executable memo tests..."
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -race -v -timeout 10m ./internal/common/subproc -run "^TestNewGitCommand"
+	@echo "Running Windows Hermes ACP detection tests..."
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -race -p=1 -count=1 -v -timeout 5m ./internal/agent/agents -run "^Test(HermesACP|RunCommandCheck|NativeUpdateCheckResolverPlatformCase)"
+	@echo "Running Windows native update check containment tests..."
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -race -p=1 -count=1 -v -timeout 10m ./internal/agent/proctree/...
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -race -p=1 -count=1 -v -timeout 10m ./internal/agent/settings/controller -run "^TestNativeCheckRunner"
+	@echo "Running Windows helper console-behavior tests..."
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -v ./internal/common/winproc ./internal/common/subproc ./internal/agent/mcpconfig ./internal/agentctl/server/utility ./internal/agent/acpdbg ./internal/agent/codexdbg -run "^(TestNoConsoleWindowFlagLeavesFlagsWithConsoleWindow|TestNoConsoleWindowFlagSuppressesWindowWithoutConsole|TestWindowsPrepareGitLifecycleCommandHidesConsoleWindow|TestWindowsDetachedParentKeepsConsoleHiddenForDescendants|TestPrepareNativeMCPProcessHidesConsoleWindow|TestWindowsACPCommandProcAttrHidesConsoleWindow|TestConfigureProcessTreeHidesConsoleWindow)$$"
+	@echo "Running Windows runtime observation command-shim tests..."
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -v ./internal/agentctl/server/utility -run "^TestRuntimeObservationRunsWindowsCommandShimWithSpaces$$"
 	@echo "Running Windows managed runtime cache tests..."
 	# Scoped to the Windows-tagged test only: untagged tests in this package use os.Symlink
 	# which requires Developer Mode on Windows. Add new //go:build windows tests here.
-	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -tags fts5 -v ./internal/agent/managedruntime -run TestRemoveNpxExecutionTreeTreatsMissingWindowsChildAsAbsent
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -v ./internal/agent/managedruntime -run TestRemoveNpxExecutionTreeTreatsMissingWindowsChildAsAbsent
 	@echo "Running Windows port-collision tests..."
-	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -tags fts5 -v ./internal/common/netutil -run TestIsAddrInUse
-	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -tags fts5 -v ./internal/agentctl/server/instance -run TestAllocatePortAndListenerRetriesAddressInUse
-	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -tags fts5 -v ./internal/gateway/websocket -run TestResolveAndBindReportsOccupiedPort
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -v ./internal/common/netutil -run TestIsAddrInUse
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -v ./internal/agentctl/server/instance -run TestAllocatePortAndListenerRetriesAddressInUse
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -v ./internal/gateway/websocket -run TestResolveAndBindReportsOccupiedPort
+	@echo "Running Windows loopback listener tests..."
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -v -timeout 10m ./internal/common/portutil ./internal/common/netprobe ./internal/agentctl/server/config ./cmd/plugin-fixture
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -v -timeout 10m ./internal/gateway/websocket -run "Tunnel|ResolveAndBind|ConcurrentFailingStarts"
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -v -timeout 10m ./internal/launcher -run "TestPickPorts|TestPickDevPorts|TestCanBind|TestWaitForHealthBypassesHTTPProxyForSpecificBind"
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -v -timeout 10m ./internal/agentctl/server/api -run "^(TestHandleVscodeStart_Success|TestHandleVscodeStatus_AfterStart|TestVscodeOpenFile_WaitsForRunning_E2E)$$"
+	@echo "Running Windows SQLite database path tests..."
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -v ./internal/system/backups -run TestVerifySnapshotOpensNativeAbsolutePath
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -v ./internal/task/inventoryrepair -run "^TestOpenDatabase(Reads|Writes)NativeAbsolutePath$$"
+	@echo "Running Windows SSH remote executor tests..."
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -v ./internal/agent/runtime/lifecycle ./internal/ssh ./internal/agentctl/server/shell ./internal/common/winproc ./cmd/agentctl -run "^TestSSHWindows|^TestResumeSuspendedProcess"
 
 ## Verify run/dev/start-debug expand to the right per-shell command line across
 ## native Windows (cmd), Git Bash/MSYS, and Unix — the Make-target dispatch the
@@ -381,14 +475,14 @@ check-make-shells:
 ## Enable debug: KANDEV_DEBUG_AGENT_MESSAGES=true KANDEV_DEBUG_LOG_DIR=/tmp/e2e-debug
 test-e2e:
 	@echo "Running E2E adapter tests..."
-	$(GO) test -tags e2e -v -timeout 10m ./internal/agentctl/server/adapter/e2e/
+	$(GO) test -trimpath -tags e2e -v -timeout 10m ./internal/agentctl/server/adapter/e2e/
 
 ## Run sprites e2e test (requires SPRITES_API_TOKEN env var)
 ## Sprites VMs are always x86_64/amd64 regardless of host architecture.
 test-sprites-e2e: build-agentctl-linux
 	@echo "Running sprites e2e test..."
 	KANDEV_AGENTCTL_LINUX_BINARY=$(CURDIR)/$(BUILD_DIR)/agentctl-linux-amd64 \
-		$(GO) test -v -count=1 -tags sprites_e2e -run TestSpritesE2E -timeout 10m ./internal/agent/runtime/lifecycle/
+		$(GO) test -trimpath -v -count=1 -tags sprites_e2e,fts5 -run TestSpritesE2E -timeout 30m ./internal/agent/runtime/lifecycle/
 
 ## Stress-run the lifecycle goleak suite — repro target for the CI-only flake
 ## where StreamManager/WorkspaceStream goroutines linger past TestMain on
@@ -400,32 +494,17 @@ test-sprites-e2e: build-agentctl-linux
 LIFECYCLE_GOLEAK_COUNT ?= 20
 test-lifecycle-goleak:
 	@echo "Stress-running lifecycle goleak suite ($(LIFECYCLE_GOLEAK_COUNT)x)..."
-	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -tags fts5 -race -count=$(LIFECYCLE_GOLEAK_COUNT) -timeout 600s ./internal/agent/runtime/lifecycle/ ./internal/agent/runtime/agentctl/
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -race -count=$(LIFECYCLE_GOLEAK_COUNT) -timeout 600s ./internal/agent/runtime/lifecycle/ ./internal/agent/runtime/agentctl/
 
 ## Run tests with coverage
 test-coverage:
 	@echo "Running tests with coverage..."
-	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -tags fts5 -v -coverprofile=coverage.out ./...
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) test -trimpath -tags fts5 -v -coverprofile=coverage.out ./...
 	$(GO) tool cover -html=coverage.out -o coverage.html
-
-## Regenerate Go stubs from proto/kandev/plugin/v1/plugin.proto (§3 of
-## docs/plans/plugins/GRPC-CONTRACT.md). Installs protoc-gen-go and
-## protoc-gen-go-grpc into a local .tools/bin (not committed) and drives them
-## via `go run` buf — no system protoc required. Requires network access for
-## the first run (tool + buf module downloads); output is committed so
-## `go build` never needs this target.
-PROTO_TOOLS_BIN := $(CURDIR)/.tools/bin
-BUF_VERSION := v1.47.2
-PROTOC_GEN_GO_VERSION := v1.36.11
-PROTOC_GEN_GO_GRPC_VERSION := v1.5.1
 
 .PHONY: proto
 proto:
-	@echo "Generating proto stubs..."
-	@$(call MKDIR,$(PROTO_TOOLS_BIN))
-	GOBIN=$(PROTO_TOOLS_BIN) $(GO) install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION)
-	GOBIN=$(PROTO_TOOLS_BIN) $(GO) install google.golang.org/grpc/cmd/protoc-gen-go-grpc@$(PROTOC_GEN_GO_GRPC_VERSION)
-	cd proto && PATH="$(PROTO_TOOLS_BIN):$$PATH" $(GO) run github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION) generate
+	$(MAKE) -C ../../pluginsdk proto
 
 ## Run linter (requires golangci-lint)
 lint:
@@ -464,10 +543,10 @@ deps:
 build-cross:
 	@echo "Building for multiple platforms..."
 	@$(call MKDIR,$(BUILD_DIR))
-	CGO_ENABLED=1 GOOS=linux GOARCH=amd64 $(GO) build -tags fts5 -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME)-linux-amd64 ./cmd/kandev
-	CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 $(GO) build -tags fts5 -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME)-darwin-amd64 ./cmd/kandev
-	CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 $(GO) build -tags fts5 -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME)-darwin-arm64 ./cmd/kandev
-	CGO_ENABLED=1 GOOS=windows GOARCH=amd64 $(GO) build -tags fts5 -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME)-windows-amd64.exe ./cmd/kandev
+	CGO_ENABLED=1 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -tags fts5 -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME)-linux-amd64 ./cmd/kandev
+	CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 $(GO) build -trimpath -tags fts5 -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME)-darwin-amd64 ./cmd/kandev
+	CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 $(GO) build -trimpath -tags fts5 -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME)-darwin-arm64 ./cmd/kandev
+	CGO_ENABLED=1 GOOS=windows GOARCH=amd64 $(GO) build -trimpath -tags fts5 -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME)-windows-amd64.exe ./cmd/kandev
 
 ## Show help
 help:

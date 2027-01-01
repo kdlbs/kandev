@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 )
 
 // @covers AC-EXECUTORS-SSH-EXECUTOR-001.10
@@ -13,7 +14,7 @@ func TestProbeRemoteAgentctlLiveness(t *testing.T) {
 			sshScriptRule{match: "kill -0 4242", result: sshOK},
 		).handle)
 
-		alive, err := probeRemoteAgentctlLiveness(context.Background(), server.dial(t), 4242)
+		alive, err := probeRemoteAgentctlLiveness(context.Background(), server.dial(t), 4242, SSHRemotePlatform{})
 		if err != nil || !alive {
 			t.Fatalf("probe = (%v, %v), want (true, nil)", alive, err)
 		}
@@ -24,7 +25,7 @@ func TestProbeRemoteAgentctlLiveness(t *testing.T) {
 			return sshFail("no such process")
 		})
 
-		alive, err := probeRemoteAgentctlLiveness(context.Background(), server.dial(t), 4242)
+		alive, err := probeRemoteAgentctlLiveness(context.Background(), server.dial(t), 4242, SSHRemotePlatform{})
 		if err != nil || alive {
 			t.Fatalf("probe = (%v, %v), want (false, nil)", alive, err)
 		}
@@ -35,7 +36,7 @@ func TestProbeRemoteAgentctlLiveness(t *testing.T) {
 			return sshFail("kill: 4242: Operation not permitted")
 		})
 
-		alive, err := probeRemoteAgentctlLiveness(context.Background(), server.dial(t), 4242)
+		alive, err := probeRemoteAgentctlLiveness(context.Background(), server.dial(t), 4242, SSHRemotePlatform{})
 		if err == nil || alive {
 			t.Fatalf("probe = (%v, %v), want (false, error)", alive, err)
 		}
@@ -51,7 +52,7 @@ func TestProbeRemoteAgentctlLiveness(t *testing.T) {
 			t.Fatalf("close client: %v", err)
 		}
 
-		alive, err := probeRemoteAgentctlLiveness(context.Background(), client, 4242)
+		alive, err := probeRemoteAgentctlLiveness(context.Background(), client, 4242, SSHRemotePlatform{})
 		if err == nil || alive {
 			t.Fatalf("probe = (%v, %v), want (false, error)", alive, err)
 		}
@@ -194,8 +195,15 @@ func TestVerifyRemoteAgentctlIdentity(t *testing.T) {
 		if err := client.Close(); err != nil {
 			t.Fatalf("close client: %v", err)
 		}
+		// Close returns before the SSH mux finishes shutting down.
+		// Probe only after the connection is fully closed.
+		if err := client.Wait(); err == nil {
+			t.Fatal("closed SSH connection completed without an error")
+		}
 
-		ours, err := verifyRemoteAgentctlIdentity(context.Background(), client, 4242, "/remote/session", "/remote/task")
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		ours, err := verifyRemoteAgentctlIdentity(ctx, client, 4242, "/remote/session", "/remote/task")
 		if err == nil || ours {
 			t.Fatalf("verify = (%v, %v), want (false, error)", ours, err)
 		}

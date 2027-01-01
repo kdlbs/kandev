@@ -19,11 +19,14 @@ import type { TaskPriority } from "@/lib/types/http";
 import { TaskManagementMenu, type TaskManagementMenuProps } from "./task-management-menu";
 import { TaskManagementDrawer, TaskManagementSheet } from "./task-management-drawer";
 import { TaskArchiveConfirmation } from "./task-archive-confirmation";
+import { cleanupSharesParentWorkspace } from "./task-cleanup-summary";
 import { TaskDeleteConfirmDialog } from "./task-delete-confirm-dialog";
 import { useSidebarLinkActions } from "./task-session-sidebar-link-actions";
 import { useSidebarTaskLinking } from "./task-session-sidebar-task-linking";
 import { SidebarLinkDialogs } from "./task-session-sidebar-dialogs";
 import { selectTaskLinkActions, type TaskLinkHandlers } from "./task-switcher-link-menu";
+import { ChangeWorkflowDialog } from "./change-workflow-dialog";
+import { requestTaskWorkspaceMove } from "@/lib/kanban/task-workspace-move-request";
 
 type Flow = ReturnType<typeof useTaskManagementFlow>;
 export type TaskMenuPoint = { x: number; y: number };
@@ -215,6 +218,7 @@ function ManagementConfirmations({
         taskId={task.id}
         taskTitle={task.title}
         executorType={task.remoteExecutorType}
+        sharesParentWorkspace={cleanupSharesParentWorkspace(task.workspaceMode)}
         isDeleting={mutations.disabled}
         onCloseAutoFocus={onCloseAutoFocus}
         confirmTestId="thread-delete-confirm"
@@ -267,6 +271,20 @@ export function TaskManagementSurface({
   ) : null;
 }
 
+/** Closes the management menu, then opens the app-level workspace move form. */
+function workspaceMoveHandler(
+  store: object,
+  task: { id: string; workspaceId?: string } | null | undefined,
+  closeMenu: () => void,
+) {
+  const workspaceId = task?.workspaceId;
+  if (!task || !workspaceId) return undefined;
+  return () => {
+    closeMenu();
+    requestTaskWorkspaceMove(store, task.id, workspaceId);
+  };
+}
+
 function TaskManagementChoices({
   flow,
   point,
@@ -281,12 +299,14 @@ function TaskManagementChoices({
   onCloseAutoFocus: (event: Event) => void;
 }) {
   const links = useManagementLinks(flow);
+  const store = useAppStoreApi();
   const repositoriesByWorkspace = useAppStore((state) => state.repositories.itemsByWorkspaceId);
   const closeMenu = useCallback(
     () => flow.setStage((stage) => (stage === "menu" ? "closed" : stage)),
     [flow.setStage],
   );
   const task = flow.task;
+  const onChangeWorkspace = workspaceMoveHandler(store, task, closeMenu);
   const props = task
     ? {
         task,
@@ -295,6 +315,8 @@ function TaskManagementChoices({
         disabled: mutations.disabled,
         onPriority: mutations.onPriority,
         onMove: mutations.onMove,
+        onChangeWorkflow: () => flow.setStage("change-workflow"),
+        onChangeWorkspace,
         onArchive: () => flow.setStage("archive"),
         onDelete: () => flow.setStage("delete"),
         closeMenu,
@@ -323,6 +345,18 @@ function TaskManagementChoices({
         onCloseAutoFocus={onCloseAutoFocus}
         touch={touch}
       />
+      {flow.stage === "change-workflow" && flow.identity && (
+        <ChangeWorkflowDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) flow.close();
+          }}
+          taskId={flow.identity.taskId}
+          workspaceId={flow.identity.workspaceId}
+          focusReturnRef={focusReturnRef}
+          onSuccess={flow.close}
+        />
+      )}
       {flow.stage === "link" && (
         <SidebarLinkDialogs
           actions={links.actions}

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
@@ -15,11 +16,12 @@ import (
 type archiveRestoreProbe struct {
 	*mockAgentManager
 	restoreCalls atomic.Int32
+	restoreErr   error
 }
 
 func (p *archiveRestoreProbe) EnsureWorkspaceExecutionForSession(context.Context, string, string) error {
 	p.restoreCalls.Add(1)
-	return nil
+	return p.restoreErr
 }
 
 func TestGetTaskSessionStatus_ArchivedTaskDisablesRecovery(t *testing.T) {
@@ -72,7 +74,7 @@ func TestGetTaskSessionStatus_ArchivedTaskDisablesRecovery(t *testing.T) {
 
 			manager := &archiveRestoreProbe{mockAgentManager: &mockAgentManager{repoForExecutionLookup: repo}}
 			svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
-			svc.executor = executor.NewExecutor(manager, repo, testLogger(), executor.ExecutorConfig{})
+			svc.executor = withTestCapabilities(executor.NewExecutor(manager, repo, testLogger(), executor.ExecutorConfig{}))
 
 			resp, err := svc.GetTaskSessionStatus(ctx, "task-archive", "session-archive")
 			require.NoError(t, err)
@@ -101,7 +103,7 @@ func TestRecoverSession_ArchivedTaskDoesNotClearResumeToken(t *testing.T) {
 
 	manager := &mockAgentManager{repoForExecutionLookup: repo}
 	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
-	svc.executor = executor.NewExecutor(manager, repo, testLogger(), executor.ExecutorConfig{})
+	svc.executor = withTestCapabilities(executor.NewExecutor(manager, repo, testLogger(), executor.ExecutorConfig{}))
 
 	_, err := svc.RecoverSession(ctx, "task-archive", "session-archive", "fresh_start")
 	require.Error(t, err)
@@ -128,4 +130,46 @@ func TestLaunchRestoreWorkspace_ArchivedTask(t *testing.T) {
 	require.Error(t, err)
 	require.True(t, errors.Is(err, executor.ErrTaskArchived), "expected archived sentinel, got %v", err)
 	require.Equal(t, int32(0), manager.restoreCalls.Load())
+}
+
+func TestLaunchRestoreWorkspace_CleanupAdmissionReturnsArchivedConflict(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task-cleanup-conflict", "session-cleanup-conflict", models.TaskSessionStateCompleted)
+	manager := &archiveRestoreProbe{
+		mockAgentManager: &mockAgentManager{},
+		restoreErr:       executor.ErrTaskCleanupActive,
+	}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
+
+	_, err := svc.launchRestoreWorkspace(ctx, &LaunchSessionRequest{
+		TaskID: "task-cleanup-conflict", SessionID: "session-cleanup-conflict", Intent: IntentRestoreWorkspace,
+	})
+	if !errors.Is(err, executor.ErrTaskArchived) {
+		t.Fatalf("cleanup admission error = %v, want the archived task conflict", err)
+	}
+	if manager.restoreCalls.Load() != 1 {
+		t.Fatalf("workspace restore calls = %d, want 1", manager.restoreCalls.Load())
+	}
+}
+
+func TestEnsureWorkspaceExecutionForRestore_PreservesProjectionErrorAfterArchive(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task-projection-conflict", "session-projection-conflict", models.TaskSessionStateCompleted)
+	require.NoError(t, repo.ArchiveTask(ctx, "task-projection-conflict"))
+
+	projectionErr := &agentruntime.WorkspaceRecoveryProjectionError{Stamp: "recovery-stamp", Stale: true}
+	manager := &archiveRestoreProbe{
+		mockAgentManager: &mockAgentManager{},
+		restoreErr:       projectionErr,
+	}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
+
+	err := svc.ensureWorkspaceExecutionForRestore(ctx, "task-projection-conflict", "session-projection-conflict")
+	var recoveryErr *ManagedCloneRelocationRecoveryError
+	require.ErrorAs(t, err, &recoveryErr)
+	require.Equal(t, projectionErr.Stamp, recoveryErr.Stamp)
+	require.Equal(t, projectionErr.Stale, recoveryErr.Stale)
+	require.False(t, errors.Is(err, executor.ErrTaskArchived), "projection failure must not be hidden as an archived conflict")
 }

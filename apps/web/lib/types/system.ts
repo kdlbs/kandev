@@ -2,6 +2,32 @@
 // `apps/backend/internal/system/` HTTP surface (see
 // docs/specs/system-page/requirements/system-page.md "Backend surface").
 
+import type { StorageSystemTemporarySummary } from "./system-storage";
+import type { StorageRunState } from "./system-maintenance";
+export type {
+  StorageAdoptionResponse,
+  StorageBusyResource,
+  StorageBusyResponse,
+  StorageOverviewResponse,
+  StoragePolicyResponse,
+  StorageQuarantineEntry,
+  StorageQuarantinePurgeFailure,
+  StorageQuarantinePurgeResult,
+  StorageQuarantinePurgeScope,
+  StorageRunState,
+  StorageSettingsResponse,
+} from "./system-maintenance";
+export type {
+  StorageDiskCapacityResponse,
+  StorageSystemTemporarySummary,
+  StorageTemporaryDiskCapacity,
+  StorageTemporaryEntry,
+  StorageTemporaryEntryBreakdown,
+  StorageTemporaryEntryOwnership,
+  StorageTemporaryRootMeasurement,
+  StorageTemporaryRootStatus,
+} from "./system-storage";
+
 export interface SystemInfo {
   version: string;
   commit: string;
@@ -39,9 +65,47 @@ export interface DatabaseStats {
   backup_directory: string;
   size_bytes: number;
   wal_size_bytes: number;
+  /** Logical database-byte snapshot is null until its first complete scan. */
+  message_content_bytes: number | null;
+  message_metadata_bytes: number | null;
+  message_payload_bytes: number | null;
+  git_snapshot_bytes: number | null;
+  logical_stats_state: "pending" | "ready" | "refreshing" | "stale" | "unavailable";
+  /** ISO timestamp for the last complete logical scan. */
+  logical_stats_measured_at: string | null;
+  logical_stats_error?: string;
+  metadata_stale: boolean;
+  /** ISO timestamp for the current or last-known metadata read. */
+  metadata_measured_at: string | null;
   schema_version: string;
   /** ISO timestamp; null when no backup has been taken yet. */
   last_backup_at: string | null;
+  page_size?: number;
+  freelist_count?: number;
+  reusable_bytes?: number | null;
+  sampled_at?: string | null;
+  generation?: number;
+  sources?: Record<
+    string,
+    {
+      status: string;
+      size_bytes?: number;
+      measured_at?: string;
+      reason?: string;
+    }
+  >;
+  size_samples?: Array<{
+    day: string;
+    size_bytes: number;
+    wal_size_bytes: number;
+    sampled_at: string;
+  }>;
+  growth?: {
+    from_day: string;
+    to_day: string;
+    delta_bytes: number;
+    days: number;
+  } | null;
 }
 
 export type SnapshotKind = "auto" | "manual";
@@ -154,7 +218,7 @@ export type SystemJobKind =
   | "storage-cleanup"
   | "storage-quarantine-delete";
 
-export type SystemJobState = "queued" | "running" | "succeeded" | "failed";
+export type SystemJobState = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 
 export interface SystemJob {
   id: string;
@@ -207,6 +271,33 @@ export interface MessageQueueSettingsResponse {
   effective: MessageQueueEffectiveSettings;
 }
 
+export type SessionCapacityPolicy = "automatic" | "all";
+export interface SessionCapacitySettingsValue {
+  enabled: boolean;
+  max_sessions: number;
+  policy?: SessionCapacityPolicy;
+  grade_limits?: Record<string, number>;
+}
+
+/** Partial PATCH payload: omitted fields are left unchanged server-side. */
+export type SessionCapacitySettingsPatch = Partial<SessionCapacitySettingsValue>;
+
+export type SessionCapacitySettingsSource = "default" | "setting" | "environment";
+
+export interface SessionCapacityEffectiveSettings {
+  policy?: SessionCapacityPolicy;
+  grade_limits?: Record<string, number>;
+  enabled: boolean;
+  max_sessions: number;
+  source: SessionCapacitySettingsSource;
+  locked: boolean;
+}
+
+export interface SessionCapacitySettingsResponse {
+  settings: SessionCapacitySettingsValue;
+  effective: SessionCapacityEffectiveSettings;
+}
+
 export type SleepInhibitionPlatform = "darwin" | "windows" | "linux" | "other";
 export type SleepInhibitionIssue =
   | "unsupported_platform"
@@ -234,6 +325,8 @@ export interface SystemMetricSample {
   label: string;
   unit?: string;
   value?: number;
+  total_bytes?: number;
+  used_bytes?: number;
   available: boolean;
   error?: string;
 }
@@ -245,13 +338,38 @@ export interface SystemMetricsSource {
   executor_type?: string;
   session_id?: string;
   task_id?: string;
+  observed_at?: string;
   metrics: SystemMetricSample[];
+  machine?: RemoteMachineFacts;
+  memory_pressure?: MemoryPressureEvidence;
+}
+
+export interface MemoryPressureEvidence {
+  observed_at: string;
+  assessment_available: boolean;
+  sustained: boolean;
+  memory_current_bytes?: number;
+  memory_limit_bytes?: number;
+  memory_high_bytes?: number;
+  psi_some_avg10_percent?: number;
+  reclaim_events_delta?: number;
+  oom_kill_delta?: number;
 }
 
 export interface SystemMetricsSnapshot {
   timestamp: string;
   interval_seconds: number;
+  collect_execution?: boolean;
   sources: SystemMetricsSource[];
+}
+
+export interface RemoteMachineFacts {
+  processor_model?: string;
+  cpu_family?: string;
+  architecture?: string;
+  operating_system?: string;
+  logical_cpu_count?: number;
+  cpu_quota_equivalents?: number;
 }
 
 export interface JobAcceptResponse {
@@ -270,6 +388,7 @@ export interface StorageGoCacheSettings {
   enabled: boolean;
   max_bytes: number;
   adopted_path: string;
+  allow_cleanup_while_busy: boolean;
 }
 
 export interface StorageDockerSettings {
@@ -315,6 +434,7 @@ export interface StorageWorkspaceSummary {
 export interface StorageGoCacheSummary {
   path?: string;
   size_bytes?: number;
+  cleanup_eligible_size_bytes?: number;
   owned?: boolean;
   enabled?: boolean;
   unmanaged_path?: string;
@@ -360,28 +480,6 @@ export interface StorageTemporaryArtifactsSummary {
   skipped_count?: number;
   warnings?: string[];
   warning?: string;
-}
-
-export type StorageTemporaryRootStatus = "measured" | "partial" | "unavailable" | "not_applicable";
-
-export interface StorageTemporaryRootMeasurement {
-  requested_path: string;
-  path: string;
-  aliases?: string[];
-  status: StorageTemporaryRootStatus;
-  size_bytes?: number;
-  skipped_count?: number;
-  reason?: string;
-  warnings?: string[];
-}
-
-export interface StorageSystemTemporarySummary {
-  status: StorageTemporaryRootStatus;
-  roots: StorageTemporaryRootMeasurement[];
-  size_bytes?: number;
-  included_in_total: false;
-  reason?: string;
-  warnings?: string[];
 }
 
 export type StorageFootprintMeasurementStatus = "measured" | "unavailable" | "not_applicable";
@@ -462,25 +560,6 @@ export interface StorageAnalysisUpdatedPayload {
   state: StorageAnalysisStateName;
 }
 
-export type StorageRunState =
-  | "queued"
-  | "running"
-  | "succeeded"
-  | "failed"
-  | "cancelled"
-  | "skipped_busy";
-
-export interface StorageBusyResource {
-  kind: string;
-  label: string;
-}
-
-export interface StorageBusyResponse {
-  error: string;
-  busy_resources: StorageBusyResource[];
-  force_available: boolean;
-}
-
 export interface StorageMaintenanceRun {
   id: string;
   trigger: "scheduled" | "manual" | "analysis";
@@ -490,74 +569,6 @@ export interface StorageMaintenanceRun {
   message: string;
   started_at: string;
   completed_at?: string;
-}
-
-export interface StorageQuarantineEntry {
-  id: string;
-  resource_type: "task_workspace" | "go_cache" | "temporary_artifact";
-  task_id?: string;
-  workspace_id?: string;
-  original_path: string;
-  quarantine_path: string;
-  size_bytes: number;
-  state: "quarantined" | "restored" | "deleted" | "failed";
-  quarantined_at: string;
-  delete_after: string;
-  restored_at?: string;
-  deleted_at?: string;
-  last_error: string;
-  metadata: Record<string, unknown>;
-}
-
-export type StorageQuarantinePurgeScope = "eligible" | "all";
-
-export interface StorageQuarantinePurgeFailure {
-  id: string;
-  error: string;
-}
-
-export interface StorageQuarantinePurgeResult {
-  scope: StorageQuarantinePurgeScope;
-  considered: number;
-  deleted: number;
-  deleted_bytes: number;
-  protected: number;
-  protected_bytes: number;
-  failed: number;
-  failed_bytes: number;
-  failures?: StorageQuarantinePurgeFailure[];
-}
-
-export interface StorageOverviewResponse {
-  settings: StorageMaintenanceSettings;
-  capabilities: StorageCapabilities;
-  summary: StorageSummary | null;
-  analyzed_at: string | null;
-  analysis: StorageAnalysisState;
-  last_run: StorageMaintenanceRun | null;
-}
-
-export interface StorageDiskCapacityResponse {
-  path: string;
-  total_bytes: number;
-  used_bytes: number;
-  available_bytes: number;
-  used_percent: number;
-  available: boolean;
-  warning?: string;
-}
-
-export interface StoragePolicyResponse {
-  settings: StorageMaintenanceSettings;
-  capabilities: StorageCapabilities;
-}
-
-export interface StorageSettingsResponse {
-  settings: StorageMaintenanceSettings;
-}
-
-export interface StorageAdoptionResponse extends StorageSettingsResponse {
-  capabilities: StorageCapabilities;
 }
 
 // --- Office run history retention ---------------------------------------

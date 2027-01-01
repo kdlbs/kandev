@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useDockviewStore } from "@/lib/state/dockview-store";
 import { getTaskPlan } from "@/lib/api/domains/plan-api";
+import { gridOwnsTaskEnvironment } from "@/components/task/dockview-session-ownership";
 
 /**
  * Watches the active task's plan and opens the Plan panel quietly (without
@@ -31,8 +32,15 @@ export function usePlanPanelAutoOpen() {
   const connectionStatus = useAppStore((s) => s.connection.status);
   const storeApi = useAppStoreApi();
   const api = useDockviewStore((s) => s.api);
+  const gridEnvId = useDockviewStore((s) => s.currentLayoutEnvId);
   const isRestoringLayout = useDockviewStore((s) => s.isRestoringLayout);
   const addPlanPanel = useDockviewStore((s) => s.addPlanPanel);
+  const taskEnvironmentKey = useAppStore((state) => {
+    if (!activeTaskId) return "";
+    return (state.taskSessionsByTask.itemsByTaskId[activeTaskId] ?? [])
+      .map((session) => `${session.id}:${state.environmentIdBySessionId[session.id] ?? ""}`)
+      .join(",");
+  });
 
   // Track tasks we've already attempted to fetch so a transient failure
   // doesn't put us in an infinite retry loop. Cleared on WS disconnect so a
@@ -88,6 +96,7 @@ export function usePlanPanelAutoOpen() {
 
   useEffect(() => {
     if (!api || isRestoringLayout) return;
+    if (!gridOwnsTaskEnvironment(api, storeApi, activeTaskId)) return;
     if (!plan || plan.created_by !== "agent") return;
     if (lastSeen === plan.updated_at) return;
     const planPanel = api.getPanel("plan");
@@ -116,5 +125,16 @@ export function usePlanPanelAutoOpen() {
 
     addedPlanPanelRef.current = true;
     addPlanPanel({ quiet: true, inCenter: true });
-  }, [api, isRestoringLayout, plan, lastSeen, addPlanPanel, markTaskPlanSeen]);
+  }, [
+    api,
+    gridEnvId,
+    isRestoringLayout,
+    plan,
+    lastSeen,
+    addPlanPanel,
+    markTaskPlanSeen,
+    activeTaskId,
+    taskEnvironmentKey,
+    storeApi,
+  ]);
 }

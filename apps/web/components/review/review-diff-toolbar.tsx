@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useRef, useState } from "react";
 import {
   IconArrowBackUp,
   IconCopy,
@@ -11,6 +11,7 @@ import {
   IconLayoutColumns,
   IconLayoutRows,
   IconPencil,
+  IconMessagePlus,
   IconTextWrap,
 } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -33,20 +34,21 @@ import {
   ExternalVcsFileMenuItem,
 } from "@/components/editors/external-vcs-file-link";
 import { useGlobalViewMode } from "@/hooks/use-global-view-mode";
-import { copyToClipboard } from "@/lib/utils/copy-to-clipboard";
+import { useCopyRepositoryPath } from "@/hooks/use-copy-repository-path";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
-import { isMarkdownFile } from "@/lib/utils/file-types";
+import { getFilePreviewKind, isMarkdownFile } from "@/lib/utils/file-types";
 import { useTranslation } from "react-i18next";
+import { HtmlPreviewToolbarButton, useHtmlPreviewLabel } from "./review-html-preview-actions";
 
 const iconBtn = "h-6 w-6 p-0 cursor-pointer opacity-60 hover:opacity-100";
 const iconBtnActive = "h-6 w-6 p-0 cursor-pointer bg-muted opacity-100";
 const iconBtnDestructive =
   "h-6 w-6 p-0 cursor-pointer opacity-60 hover:text-destructive hover:opacity-100";
 const mobileMenuItem = "cursor-pointer gap-3 text-sm";
+const mobileMenuItemTouch = `${mobileMenuItem} min-h-11`;
 const mobileMenuIcon = "size-4 text-muted-foreground";
 
 export type FileDiffToolbarProps = {
-  diff: string;
   filePath: string;
   previousPath?: string | null;
   status?: string | null;
@@ -59,9 +61,13 @@ export type FileDiffToolbarProps = {
   wordWrap: boolean;
   expandUnchanged: boolean;
   onDiscard: () => void;
+  onCommentFile?: () => void;
   onOpenFile?: (filePath: string, repo?: string) => void;
   onToggleMarkdownPreview?: () => void;
   markdownPreview?: boolean;
+  /** Set only for eligible `.html`/`.htm` rows; the row owner excludes deleted and binary files. */
+  onToggleHtmlPreview?: () => void;
+  htmlPreview?: boolean;
   onToggleExpandUnchanged: () => void;
   onToggleWordWrap: () => void;
   /** Multi-repo subpath (repository_name) so the Edit action opens the file
@@ -99,6 +105,36 @@ function ToolbarIconBtn({
       </TooltipTrigger>
       <TooltipContent>{tooltip}</TooltipContent>
     </Tooltip>
+  );
+}
+
+function HtmlPreviewMenuItem({
+  previewing,
+  onToggle,
+}: {
+  previewing?: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useTranslation();
+  const label = useHtmlPreviewLabel(previewing);
+  return (
+    <>
+      <DropdownMenuItem
+        className={mobileMenuItemTouch}
+        data-testid="review-html-preview-menu-item"
+        onSelect={onToggle}
+      >
+        <IconEye className={mobileMenuIcon} />
+        {label}
+      </DropdownMenuItem>
+      <div
+        data-testid="review-html-preview-help"
+        className="px-2 pb-2 text-xs leading-snug text-muted-foreground"
+      >
+        <p>{t("review:htmlPreviewWorkspaceSource")}</p>
+        <p className="mt-1">{t("task:htmlPreviewTrustedCode")}</p>
+      </div>
+    </>
   );
 }
 
@@ -192,10 +228,10 @@ function MobileDiffViewMenuItems({
   );
 }
 
-function MobileFileActionsMenu(props: FileDiffToolbarProps) {
+function MobileFileMenuItems(props: FileDiffToolbarProps) {
   const { t } = useTranslation();
+  const copyRepositoryPath = useCopyRepositoryPath();
   const {
-    diff,
     filePath,
     previousPath,
     status,
@@ -211,14 +247,79 @@ function MobileFileActionsMenu(props: FileDiffToolbarProps) {
     onOpenFile,
     onToggleMarkdownPreview,
     markdownPreview,
+    onToggleHtmlPreview,
+    htmlPreview,
     onToggleExpandUnchanged,
     onToggleWordWrap,
     repo,
   } = props;
-  const handleCopyDiff = useCallback(() => {
-    void copyToClipboard(diff || "");
-  }, [diff]);
+  const showHtmlPreview = Boolean(onToggleHtmlPreview) && getFilePreviewKind(filePath) === "html";
+  return (
+    <>
+      <DropdownMenuItem
+        className={mobileMenuItemTouch}
+        onSelect={() => void copyRepositoryPath(filePath)}
+      >
+        <IconCopy className={mobileMenuIcon} />
+        {t("task:copyPath")}
+      </DropdownMenuItem>
+      {onOpenFile && (
+        <DropdownMenuItem className={mobileMenuItem} onSelect={() => onOpenFile(filePath, repo)}>
+          <IconPencil className={mobileMenuIcon} />
+          {t("review:editFile")}
+        </DropdownMenuItem>
+      )}
+      {onToggleMarkdownPreview && isMarkdownFile(filePath) && (
+        <DropdownMenuItem className={mobileMenuItem} onSelect={onToggleMarkdownPreview}>
+          <IconEye className={mobileMenuIcon} />
+          {markdownPreview ? t("review:showDiff") : t("review:previewMarkdown")}
+        </DropdownMenuItem>
+      )}
+      {showHtmlPreview && onToggleHtmlPreview && (
+        <HtmlPreviewMenuItem previewing={htmlPreview} onToggle={onToggleHtmlPreview} />
+      )}
+      <ExternalVcsFileMenuItem
+        filePath={filePath}
+        previousPath={previousPath}
+        status={status}
+        taskId={taskId}
+        sessionId={sessionId}
+        repositoryId={repositoryId}
+        repositoryName={repo}
+        publishedBranch={publishedBranch}
+        baseBranch={baseBranch}
+      />
+      <FileActionsMenuItems
+        filePath={filePath}
+        sessionId={sessionId}
+        repositoryId={repositoryId}
+        repositoryName={repo}
+        includeCopyPath={false}
+      />
+      <MobileDiffViewMenuItems
+        expandUnchanged={expandUnchanged}
+        wordWrap={wordWrap}
+        onToggleExpandUnchanged={onToggleExpandUnchanged}
+        onToggleWordWrap={onToggleWordWrap}
+      />
+      {source === "uncommitted" && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" className={mobileMenuItem} onSelect={onDiscard}>
+            <IconArrowBackUp className="size-4" />
+            {t("review:revertChanges")}
+          </DropdownMenuItem>
+        </>
+      )}
+    </>
+  );
+}
+
+function MobileFileActionsMenu(props: FileDiffToolbarProps) {
+  const { t } = useTranslation();
+  const { filePath, onCommentFile } = props;
   const [open, setOpen] = useState(false);
+  const commentSelectedRef = useRef(false);
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -227,6 +328,7 @@ function MobileFileActionsMenu(props: FileDiffToolbarProps) {
           type="button"
           variant="ghost"
           size="icon"
+          data-review-comment-opener
           aria-label={t("review:moreActionsFor", { filePath })}
           title={t("review:moreActionsFor", { filePath })}
           className="size-11 shrink-0 cursor-pointer text-muted-foreground transition-[scale,color,background-color] duration-150 ease-out active:scale-[0.96]"
@@ -237,97 +339,149 @@ function MobileFileActionsMenu(props: FileDiffToolbarProps) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        onCloseAutoFocus={(event) => {
+          if (!commentSelectedRef.current) return;
+          event.preventDefault();
+          commentSelectedRef.current = false;
+          requestAnimationFrame(() => onCommentFile?.());
+        }}
         data-testid="review-file-actions-menu"
         aria-label={t("review:actionsFor", { filePath })}
         align="end"
-        className="w-64"
+        className="w-64 mobile-review-file-actions-menu"
       >
         <DropdownMenuLabel className="truncate font-medium text-foreground" title={filePath}>
           {filePath.split("/").pop() || filePath}
         </DropdownMenuLabel>
-        <DropdownMenuItem className={mobileMenuItem} onSelect={handleCopyDiff}>
-          <IconCopy className={mobileMenuIcon} />
-          {t("review:copyDiff")}
-        </DropdownMenuItem>
-        {onOpenFile && (
-          <DropdownMenuItem className={mobileMenuItem} onSelect={() => onOpenFile(filePath, repo)}>
-            <IconPencil className={mobileMenuIcon} />
-            {t("review:editFile")}
+        {onCommentFile && (
+          <DropdownMenuItem
+            className={mobileMenuItemTouch}
+            onSelect={() => {
+              commentSelectedRef.current = true;
+            }}
+          >
+            <IconMessagePlus className={mobileMenuIcon} />
+            {t("review:commentOnFile")}
           </DropdownMenuItem>
         )}
-        {onToggleMarkdownPreview && isMarkdownFile(filePath) && (
-          <DropdownMenuItem className={mobileMenuItem} onSelect={onToggleMarkdownPreview}>
-            <IconEye className={mobileMenuIcon} />
-            {markdownPreview ? t("review:showDiff") : t("review:previewMarkdown")}
-          </DropdownMenuItem>
-        )}
-        <ExternalVcsFileMenuItem
-          filePath={filePath}
-          previousPath={previousPath}
-          status={status}
-          taskId={taskId}
-          sessionId={sessionId}
-          repositoryId={repositoryId}
-          repositoryName={repo}
-          publishedBranch={publishedBranch}
-          baseBranch={baseBranch}
-        />
-        <FileActionsMenuItems filePath={filePath} sessionId={sessionId} />
-        <MobileDiffViewMenuItems
-          expandUnchanged={expandUnchanged}
-          wordWrap={wordWrap}
-          onToggleExpandUnchanged={onToggleExpandUnchanged}
-          onToggleWordWrap={onToggleWordWrap}
-        />
-        {source === "uncommitted" && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" className={mobileMenuItem} onSelect={onDiscard}>
-              <IconArrowBackUp className="size-4" />
-              {t("review:revertChanges")}
-            </DropdownMenuItem>
-          </>
-        )}
+        <MobileFileMenuItems {...props} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-function DesktopFileDiffToolbar(props: FileDiffToolbarProps) {
+type DesktopFileActionsProps = Pick<
+  FileDiffToolbarProps,
+  | "filePath"
+  | "sessionId"
+  | "repositoryId"
+  | "source"
+  | "repo"
+  | "onDiscard"
+  | "onOpenFile"
+  | "onToggleMarkdownPreview"
+  | "markdownPreview"
+  | "onToggleHtmlPreview"
+  | "htmlPreview"
+> & { showHtmlPreview: boolean };
+
+function DesktopFileActions(props: DesktopFileActionsProps) {
   const { t } = useTranslation();
   const {
-    diff,
+    filePath,
+    sessionId,
+    repositoryId,
+    source,
+    repo,
+    onDiscard,
+    onOpenFile,
+    onToggleMarkdownPreview,
+    markdownPreview,
+    onToggleHtmlPreview,
+    htmlPreview,
+    showHtmlPreview,
+  } = props;
+  return (
+    <>
+      {onToggleMarkdownPreview && isMarkdownFile(filePath) && (
+        <ToolbarIconBtn
+          onClick={onToggleMarkdownPreview}
+          tooltip={markdownPreview ? t("review:showDiff") : t("review:previewMarkdown")}
+        >
+          <IconEye className="h-3.5 w-3.5" />
+        </ToolbarIconBtn>
+      )}
+      {showHtmlPreview && onToggleHtmlPreview && (
+        <HtmlPreviewToolbarButton active={htmlPreview} onToggle={onToggleHtmlPreview} />
+      )}
+      {onOpenFile && (
+        <ToolbarIconBtn onClick={() => onOpenFile(filePath, repo)} tooltip={t("common:edit")}>
+          <IconPencil className="h-3.5 w-3.5" />
+        </ToolbarIconBtn>
+      )}
+      <FileActionsDropdown
+        filePath={filePath}
+        sessionId={sessionId}
+        repositoryId={repositoryId}
+        repositoryName={repo}
+        size="xs"
+        includeCopyPath={false}
+      />
+      {source === "uncommitted" && (
+        <ToolbarIconBtn
+          onClick={onDiscard}
+          tooltip={t("review:revertChanges")}
+          className={iconBtnDestructive}
+        >
+          <IconArrowBackUp className="h-3.5 w-3.5" />
+        </ToolbarIconBtn>
+      )}
+    </>
+  );
+}
+
+function DesktopFileDiffToolbar(props: FileDiffToolbarProps) {
+  const { t } = useTranslation();
+  const copyRepositoryPath = useCopyRepositoryPath();
+  const {
     filePath,
     previousPath,
     status,
     taskId,
     sessionId,
     repositoryId,
-    source,
     publishedBranch,
     baseBranch,
     wordWrap,
     expandUnchanged,
-    onDiscard,
-    onOpenFile,
-    onToggleMarkdownPreview,
-    markdownPreview,
+    onCommentFile,
+    onToggleHtmlPreview,
     onToggleExpandUnchanged,
     onToggleWordWrap,
     repo,
   } = props;
   const [globalViewMode, setGlobalViewMode] = useGlobalViewMode();
-  const handleCopyDiff = useCallback(() => {
-    void copyToClipboard(diff || "");
-  }, [diff]);
-  const handleToggleViewMode = useCallback(
-    () => setGlobalViewMode(globalViewMode === "split" ? "unified" : "split"),
-    [globalViewMode, setGlobalViewMode],
-  );
+  const showHtmlPreview = Boolean(onToggleHtmlPreview) && getFilePreviewKind(filePath) === "html";
 
   return (
     <div className="flex items-center gap-0.5">
-      <ToolbarIconBtn onClick={handleCopyDiff} tooltip={t("review:copyDiff")}>
+      {onCommentFile && (
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={onCommentFile}
+          data-review-comment-opener
+          aria-label={t("review:commentOnFile")}
+          title={t("review:commentOnFile")}
+          className="size-7 p-0 cursor-pointer [@media(pointer:coarse)]:size-11"
+        >
+          <IconMessagePlus className="size-4" />
+        </Button>
+      )}
+      <ToolbarIconBtn
+        onClick={() => void copyRepositoryPath(filePath)}
+        tooltip={t("task:copyPath")}
+      >
         <IconCopy className="h-3.5 w-3.5" />
       </ToolbarIconBtn>
       <ExternalVcsFileLink
@@ -347,32 +501,10 @@ function DesktopFileDiffToolbar(props: FileDiffToolbarProps) {
         globalViewMode={globalViewMode}
         wordWrap={wordWrap}
         onToggleExpandUnchanged={onToggleExpandUnchanged}
-        onToggleViewMode={handleToggleViewMode}
+        onToggleViewMode={() => setGlobalViewMode(globalViewMode === "split" ? "unified" : "split")}
         onToggleWordWrap={onToggleWordWrap}
       />
-      {onToggleMarkdownPreview && isMarkdownFile(filePath) && (
-        <ToolbarIconBtn
-          onClick={onToggleMarkdownPreview}
-          tooltip={markdownPreview ? t("review:showDiff") : t("review:previewMarkdown")}
-        >
-          <IconEye className="h-3.5 w-3.5" />
-        </ToolbarIconBtn>
-      )}
-      {onOpenFile && (
-        <ToolbarIconBtn onClick={() => onOpenFile(filePath, repo)} tooltip={t("common:edit")}>
-          <IconPencil className="h-3.5 w-3.5" />
-        </ToolbarIconBtn>
-      )}
-      <FileActionsDropdown filePath={filePath} sessionId={sessionId} size="xs" />
-      {source === "uncommitted" && (
-        <ToolbarIconBtn
-          onClick={onDiscard}
-          tooltip={t("review:revertChanges")}
-          className={iconBtnDestructive}
-        >
-          <IconArrowBackUp className="h-3.5 w-3.5" />
-        </ToolbarIconBtn>
-      )}
+      <DesktopFileActions {...props} showHtmlPreview={showHtmlPreview} />
     </div>
   );
 }

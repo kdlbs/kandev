@@ -4,7 +4,7 @@ import type { DeleteTaskParams, WorkflowMoveEntryOptions } from "@/lib/api/domai
 import { isTaskDeleteDirtyWorktreeError } from "@/lib/api/task-delete-errors";
 import { useAppStoreApi } from "@/components/state-provider";
 import { useToast } from "@/components/toast-provider";
-import { useTaskRemoval, useTaskRemovalSuccessNotifier } from "@/hooks/use-task-removal";
+import { useTaskRemoval } from "@/hooks/use-task-removal";
 import { useTranslation } from "react-i18next";
 
 type MovePayload = {
@@ -15,8 +15,11 @@ type MovePayload = {
 };
 
 export type TaskActionOptions = {
+  workspaceCleanup?: "delete" | "retain";
+  allowUnverifiedWorkspaceChanges?: boolean;
   cascade?: boolean;
   discardWorktreeChanges?: boolean;
+  confirmationId?: string;
 };
 
 export function useTaskActions() {
@@ -30,7 +33,23 @@ export function useTaskActions() {
   const deleteTaskById = useCallback(
     async (taskId: string, opts?: DeleteTaskParams) => {
       try {
-        return await deleteTask(taskId, opts);
+        const result = await deleteTask(taskId, opts);
+        if (result?.workspace_cleanup === "retain") {
+          toast({
+            title: t("task:deleteKeptFilesTitle"),
+            description: t(
+              result.runtime_stop_pending
+                ? "task:deleteKeptFilesPending"
+                : "task:deleteKeptFilesComplete",
+            ),
+          });
+        } else if (result?.workspace_cleanup_pending) {
+          toast({
+            title: t("task:deleteCleanupPendingTitle"),
+            description: t("task:deleteCleanupPendingDescription"),
+          });
+        }
+        return;
       } catch (error) {
         if (isTaskDeleteDirtyWorktreeError(error)) {
           toast({
@@ -68,12 +87,10 @@ function useSwitchAfterTaskAction(
   opts?: { useLayoutSwitch?: boolean; stayOnListing?: boolean },
 ) {
   const store = useAppStoreApi();
-  const notifySuccess = useTaskRemovalSuccessNotifier();
   const { runTaskRemoval } = useTaskRemoval({
     store,
     useLayoutSwitch: opts?.useLayoutSwitch,
     stayOnListing: opts?.stayOnListing,
-    notifySuccess,
   });
 
   return useCallback(

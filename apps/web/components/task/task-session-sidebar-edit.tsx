@@ -14,9 +14,12 @@ export type SidebarTaskEditTarget = {
   id: string;
   title: string;
   description?: string;
+  projection?: "full" | "summary" | "partial";
+  descriptionTruncated?: boolean;
   workflowId: string;
   workflowStepId: string;
   state?: Task["state"];
+  manualStartRequired?: boolean;
   repositoryId?: string;
   repositories?: TaskRepositorySnapshot[];
   primaryExecutorProfileId?: string;
@@ -36,9 +39,14 @@ export function buildSidebarTaskEditTarget(
     id: sourceTask.id,
     title: sourceTask.title,
     description: sourceTask.description,
+    projection: sourceTask.projection,
+    descriptionTruncated: sourceTask.descriptionTruncated,
     workflowId: item.workflowId,
     workflowStepId,
     state: sourceTask.state,
+    ...(sourceTask.metadata?.fork_pr_requires_manual_start === true &&
+      !sourceTask.primarySessionId &&
+      !sourceTask.sessionCount && { manualStartRequired: true }),
     repositoryId: sourceTask.repositoryId ?? undefined,
     repositories: sourceTask.repositories,
     primaryExecutorProfileId: sourceTask.primaryExecutorProfileId ?? undefined,
@@ -47,22 +55,20 @@ export function buildSidebarTaskEditTarget(
   };
 }
 
-export function useSidebarTaskEdit() {
+export function useSidebarTaskEdit(pageTasks: KanbanState["tasks"] = []) {
   const store = useAppStoreApi();
   const [editingTask, setEditingTask] = useState<SidebarTaskEditTarget | null>(null);
 
   const handleEditTask = useCallback(
     (item: TaskSwitcherItem) => {
       const state = store.getState();
-      const sourceTask = findTaskInSnapshots(
-        item.id,
-        state.kanbanMulti.snapshots,
-        state.kanban.tasks,
-      );
+      const sourceTask =
+        pageTasks.find((task) => task.id === item.id) ??
+        findTaskInSnapshots(item.id, state.kanbanMulti.snapshots, state.kanban.tasks);
       const target = buildSidebarTaskEditTarget(item, sourceTask);
       if (target) setEditingTask(target);
     },
-    [store],
+    [pageTasks, store],
   );
 
   return { editingTask, setEditingTask, handleEditTask };
@@ -98,8 +104,11 @@ export function SidebarTaskEditDialog({
               id: target.id,
               title: target.title,
               description: target.description,
+              projection: target.projection,
+              descriptionTruncated: target.descriptionTruncated,
               workflowStepId: target.workflowStepId,
               state: target.state,
+              manualStartRequired: target.manualStartRequired,
               repositoryId: target.repositoryId,
               repositories: target.repositories,
               primaryExecutorProfileId: target.primaryExecutorProfileId,

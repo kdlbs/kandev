@@ -26,6 +26,21 @@ describe("resolveInitialLocale", () => {
     expect(resolveInitialLocale(payloadWithLocale())).toBe("zh-cn");
   });
 
+  it("restores ja from the locale cookie", () => {
+    document.cookie = `${LOCALE_COOKIE}=ja; path=/`;
+    expect(resolveInitialLocale(payloadWithLocale())).toBe("ja");
+  });
+
+  it("restores ko from the locale cookie", () => {
+    document.cookie = `${LOCALE_COOKIE}=ko; path=/`;
+    expect(resolveInitialLocale(payloadWithLocale())).toBe("ko");
+  });
+
+  it("restores fr from the locale cookie", () => {
+    document.cookie = `${LOCALE_COOKIE}=fr; path=/`;
+    expect(resolveInitialLocale(payloadWithLocale())).toBe("fr");
+  });
+
   it("defaults to en when neither payload nor cookie is present", () => {
     expect(resolveInitialLocale(undefined)).toBe("en");
   });

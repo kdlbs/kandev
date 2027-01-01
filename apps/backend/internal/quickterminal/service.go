@@ -10,6 +10,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/loginpty"
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/internal/quickterminal/models"
 	"github.com/kandev/kandev/internal/quickterminal/repository"
 	"github.com/kandev/kandev/internal/user/store"
@@ -67,6 +68,11 @@ func (s *Service) List(ctx context.Context, workspaceID string) ([]*models.Tab, 
 }
 
 func (s *Service) Create(ctx context.Context, workspaceID, tabID string) (*models.Tab, error) {
+	if s.manager != nil {
+		if err := s.manager.CheckHostExecution(); err != nil {
+			return nil, err
+		}
+	}
 	if err := validateTabID(tabID); err != nil {
 		return nil, err
 	}
@@ -176,13 +182,7 @@ func (s *Service) BindHostShellSession(ctx context.Context, tabID, sessionID str
 
 func (s *Service) reconcileTab(ctx context.Context, tab *models.Tab) error {
 	if tab == nil || tab.SessionID == nil {
-		if tab != nil && tab.Status == models.StatusConnecting {
-			tab.Status = models.StatusExited
-			tab.Error = "terminal session unavailable"
-			if err := s.repo.UpdateLifecycle(ctx, tab.UserID, tab.TabID, "", tab.Status, nil, tab.Error); err != nil {
-				return err
-			}
-		}
+		// A connecting descriptor without a session can still be started by its client.
 		return nil
 	}
 	if !s.ownsSession(tab.TabID, *tab.SessionID) {
@@ -288,6 +288,10 @@ func (s *Service) httpDelete(c *gin.Context) {
 }
 
 func (s *Service) writeError(c *gin.Context, err error) {
+	if code := policy.ErrorCode(err); code != "" {
+		c.JSON(403, gin.H{"error": err.Error(), "error_code": code})
+		return
+	}
 	status := 500
 	switch {
 	case errors.Is(err, repository.ErrNotFound):

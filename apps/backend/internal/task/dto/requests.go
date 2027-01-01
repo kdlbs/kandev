@@ -25,12 +25,14 @@ type CreateWorkspaceRequest struct {
 }
 
 type UpdateWorkspaceRequest struct {
-	ID                    string
-	Name                  *string
-	Description           *string
-	DefaultExecutorID     *string
-	DefaultEnvironmentID  *string
-	DefaultAgentProfileID *string
+	ID                       string
+	Name                     *string
+	Description              *string
+	DefaultExecutorID        *string
+	DefaultEnvironmentID     *string
+	DefaultAgentProfileID    *string
+	ACPIdleSuspensionEnabled *bool
+	ACPIdleTimeoutMinutes    *int
 }
 
 type DeleteWorkspaceRequest struct {
@@ -255,22 +257,25 @@ type GetTaskRequest struct {
 }
 
 type TaskRepositoryInput struct {
-	RepositoryID   string
-	BaseBranch     string
-	CheckoutBranch string
-	BranchPolicyID string
-	PRNumber       int // GitHub PR number when CheckoutBranch is a PR head; persisted into task_repositories.metadata["pr_number"].
-	LocalPath      string
-	Name           string
-	DefaultBranch  string
-	GitHubURL      string
-	RemoteURL      string
-	Provider       string
-	ProviderHost   string
-	ProviderScope  string
-	ProviderRepoID string
-	ProviderOwner  string
-	ProviderName   string
+	CheckoutOptions *models.RepositoryCheckoutOptions
+	RepositoryID    string
+	BaseBranch      string
+	CheckoutBranch  string
+	BranchPolicyID  string
+	PRNumber        int // GitHub PR number when CheckoutBranch is a PR head; persisted into task_repositories.metadata["pr_number"].
+	LocalPath       string
+	Name            string
+	DefaultBranch   string
+	GitHubURL       string
+	RemoteURL       string
+	Provider        string
+	ProviderHost    string
+	ProviderScope   string
+	ProviderRepoID  string
+	ProviderOwner   string
+	ProviderName    string
+	CheckoutSource  string
+	ExpectedOrigin  string
 	// PreserveBaseBranch is set only by the internal fresh-branch rewrite. It
 	// keeps the generated branch as the effective base when the association is
 	// recreated after policy resolution.
@@ -278,6 +283,7 @@ type TaskRepositoryInput struct {
 }
 
 type CreateTaskRequest struct {
+	ExecutionGrade string `json:"execution_grade,omitempty"`
 	WorkspaceID    string
 	WorkflowID     string
 	WorkflowStepID string
@@ -288,6 +294,7 @@ type CreateTaskRequest struct {
 	Repositories   []TaskRepositoryInput
 	Position       int
 	Metadata       map[string]interface{}
+	MCPServerIDs   []string
 
 	// Office extensions
 	AssigneeAgentProfileID string
@@ -300,14 +307,15 @@ type CreateTaskRequest struct {
 }
 
 type UpdateTaskRequest struct {
-	ID           string
-	Title        *string
-	Description  *string
-	Priority     *string
-	State        *v1.TaskState
-	Repositories []TaskRepositoryInput
-	Position     *int
-	Metadata     map[string]interface{}
+	ExecutionGrade *string `json:"execution_grade,omitempty"`
+	ID             string
+	Title          *string
+	Description    *string
+	Priority       *string
+	State          *v1.TaskState
+	Repositories   []TaskRepositoryInput
+	Position       *int
+	Metadata       map[string]interface{}
 }
 
 type DeleteTaskRequest struct {
@@ -353,7 +361,8 @@ type BulkMoveTasksRequest struct {
 }
 
 type BulkMoveTasksResponse struct {
-	MovedCount int `json:"moved_count"`
+	MovedCount   int      `json:"moved_count"`
+	MovedTaskIDs []string `json:"moved_task_ids"`
 }
 
 type TaskCountResponse struct {

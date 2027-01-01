@@ -1,6 +1,7 @@
 package launcher
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/kandev/kandev/internal/common/winproc"
 )
 
 const capturedOutputLimit = 64 * 1024
@@ -25,6 +28,7 @@ const managedProcessForceKillWait = 2 * time.Second
 var launcherShutdownDebug atomic.Bool
 var launcherStatusOutput io.Writer = os.Stderr
 var launcherExit = os.Exit
+var errSupervisorShuttingDown = errors.New("process supervisor is shutting down")
 
 type gracefulSignalScope string
 
@@ -37,12 +41,15 @@ const (
 type processSupervisor struct {
 	mu           sync.Mutex
 	children     []*managedProcess
+	stopping     bool
 	shutdownOnce sync.Once
+	shutdownCode int
 }
 
 type managedProcess struct {
 	label           string
 	cmd             *exec.Cmd
+	processTree     managedProcessTree
 	gracefulPIDFile string
 	exitCode        int
 	exited          bool
@@ -50,13 +57,19 @@ type managedProcess struct {
 	done            chan struct{}
 }
 
+type managedProcessTree interface {
+	terminateAndWait(context.Context) (bool, error)
+}
+
 type managedProcessShutdownResult struct {
-	label       string
-	pid         int
-	duration    time.Duration
-	graceful    bool
-	forceKilled bool
-	err         error
+	label           string
+	pid             int
+	duration        time.Duration
+	graceful        bool
+	forceKilled     bool
+	exitStatusKnown bool
+	exitCode        int
+	err             error
 }
 
 type shutdownSummary struct {
@@ -91,16 +104,15 @@ func (s *processSupervisor) add(proc *managedProcess) {
 	shutdownDebugf("supervisor add child pid=%d total_children=%d", proc.cmd.Process.Pid, len(s.children))
 }
 
-func (s *processSupervisor) shutdown(reason string) {
+func (s *processSupervisor) shutdown(reason string) int {
 	s.shutdownOnce.Do(func() {
-		s.runShutdown(reason)
+		s.shutdownCode = s.runShutdown(reason)
 	})
+	return s.shutdownCode
 }
 
-func (s *processSupervisor) runShutdown(reason string) {
-	s.mu.Lock()
-	children := append([]*managedProcess(nil), s.children...)
-	s.mu.Unlock()
+func (s *processSupervisor) runShutdown(reason string) int {
+	children := s.beginShutdown()
 	start := time.Now()
 	launcherInfof("graceful shutdown started (reason=%s, timeout=%s, processes=%d)",
 		reason, managedProcessShutdownGrace, len(children))
@@ -117,12 +129,11 @@ func (s *processSupervisor) runShutdown(reason string) {
 	wg.Wait()
 	logShutdownComplete(time.Since(start), results)
 	shutdownDebugf("launcher shutdown complete reason=%q", reason)
+	return shutdownExitCode(results)
 }
 
 func (s *processSupervisor) forceKillAll(reason string) []managedProcessShutdownResult {
-	s.mu.Lock()
-	children := append([]*managedProcess(nil), s.children...)
-	s.mu.Unlock()
+	children := s.beginShutdown()
 	shutdownDebugf("launcher force kill begin reason=%q launcher_pid=%d children=%d", reason, os.Getpid(), len(children))
 	results := make([]managedProcessShutdownResult, len(children))
 	var wg sync.WaitGroup
@@ -138,30 +149,59 @@ func (s *processSupervisor) forceKillAll(reason string) []managedProcessShutdown
 	return results
 }
 
+func (s *processSupervisor) beginShutdown() []*managedProcess {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stopping = true
+	return append([]*managedProcess(nil), s.children...)
+}
+
 func (s *processSupervisor) attachSignals() {
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, os.Interrupt, syscall.SIGTERM)
+	// The parent's Windows stop request has its own channel so it can start
+	// shutdown but never counts as the second signal that forces a kill.
+	cooperative := make(chan os.Signal, 1)
+	stopLocal, err := winproc.ListenForShutdown(cooperative)
+	if err != nil {
+		launcherInfof("cooperative shutdown listener unavailable: %v", err)
+		stopLocal = func() {}
+	}
 	shutdownDebugf("launcher signal handler armed launcher_pid=%d", os.Getpid())
 	go func() {
-		sig := <-ch
-		shutdownDebugf("launcher received signal=%s launcher_pid=%d", sig.String(), os.Getpid())
-		shutdownDone := make(chan struct{})
-		go func() {
-			s.shutdown("signal " + sig.String())
-			close(shutdownDone)
-		}()
+		defer stopLocal()
+		var pairing winproc.ShutdownPairing
+		var sig os.Signal
 		select {
-		case nextSig := <-ch:
-			shutdownDebugf("launcher received signal during shutdown=%s launcher_pid=%d", nextSig.String(), os.Getpid())
-			forceStart := time.Now()
-			launcherInfof("forced shutdown after second signal (signal=%s)", nextSig.String())
-			results := s.forceKillAll("second signal " + nextSig.String())
-			logForcedShutdownComplete(time.Since(forceStart), results)
-			signal.Stop(ch)
-			launcherExit(1)
-		case <-shutdownDone:
-			signal.Stop(ch)
-			launcherExit(0)
+		case sig = <-ch:
+		case sig = <-cooperative:
+			sig = pairing.CooperativeFirst(sig, ch)
+		}
+		shutdownDebugf("launcher received signal=%s launcher_pid=%d", sig.String(), os.Getpid())
+		shutdownDone := make(chan int, 1)
+		go func() {
+			shutdownDone <- s.shutdown("signal " + sig.String())
+		}()
+		for {
+			select {
+			case nextSig := <-ch:
+				shutdownDebugf("launcher received signal during shutdown=%s launcher_pid=%d", nextSig.String(), os.Getpid())
+				if !pairing.Forces(nextSig) {
+					// Same Ctrl+C as the cooperative request that started shutdown.
+					continue
+				}
+				forceStart := time.Now()
+				launcherInfof("forced shutdown after second signal (signal=%s)", nextSig.String())
+				results := s.forceKillAll("second signal " + nextSig.String())
+				logForcedShutdownComplete(time.Since(forceStart), results)
+				signal.Stop(ch)
+				launcherExit(1)
+				return
+			case exitCode := <-shutdownDone:
+				signal.Stop(ch)
+				launcherExit(exitCode)
+				return
+			}
 		}
 	}()
 }
@@ -172,11 +212,6 @@ func startProcess(command string, args []string, cwd string, env []string, quiet
 	cmd.Env = env
 	cmd.Stdin = nil
 	gracefulPIDFile := processEnvValue(env, backendPIDFileEnv)
-	if gracefulPIDFile != "" {
-		if err := os.Remove(gracefulPIDFile); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return nil, nil, fmt.Errorf("remove backend pid file: %w", err)
-		}
-	}
 	configureManagedProcess(cmd)
 	stdout := newLimitedBuffer(capturedOutputLimit)
 	var stdoutSink io.Writer
@@ -186,13 +221,25 @@ func startProcess(command string, args []string, cwd string, env []string, quiet
 	cmd.Stdout = newProcessOutput(stdout, stdoutSink, os.Stderr, label+".stdout")
 	cmd.Stderr = newProcessOutput(nil, os.Stderr, nil, label+".stderr")
 	supervisor.mu.Lock()
-	if err := cmd.Start(); err != nil {
+	if supervisor.stopping {
+		supervisor.mu.Unlock()
+		return nil, nil, errSupervisorShuttingDown
+	}
+	if gracefulPIDFile != "" {
+		if err := os.Remove(gracefulPIDFile); err != nil && !errors.Is(err, os.ErrNotExist) {
+			supervisor.mu.Unlock()
+			return nil, nil, fmt.Errorf("remove backend pid file: %w", err)
+		}
+	}
+	wait, processTree, err := startManagedCommand(cmd, label)
+	if err != nil {
 		supervisor.mu.Unlock()
 		return nil, nil, err
 	}
 	proc := &managedProcess{
 		label:           label,
 		cmd:             cmd,
+		processTree:     processTree,
 		gracefulPIDFile: gracefulPIDFile,
 		done:            make(chan struct{}),
 	}
@@ -202,7 +249,7 @@ func startProcess(command string, args []string, cwd string, env []string, quiet
 	shutdownDebugf("managed process started label=%q pid=%d command=%q args=%q cwd=%q", label, cmd.Process.Pid, command, args, cwd)
 	shutdownDebugf("supervisor add child pid=%d total_children=%d", proc.cmd.Process.Pid, childCount)
 	go func() {
-		err := cmd.Wait()
+		err := wait()
 		code := 0
 		if err != nil {
 			code = 1
@@ -340,9 +387,10 @@ func (p *managedProcess) kill() managedProcessShutdownResult {
 		return p.finishGracefulShutdown(start, pid, result)
 	case <-time.After(managedProcessShutdownGrace):
 	}
-	shutdownDebugf("managed process grace expired; sending SIGKILL pgid=%d", pid)
-	result.forceKilled = true
-	if err := killManagedProcessGroup(pid); err != nil {
+	shutdownDebugf("managed process grace expired; sending SIGKILL pid=%d", pid)
+	forced, err := p.terminateProcessTree(pid)
+	result.forceKilled = forced
+	if err != nil {
 		if errors.Is(err, syscall.ESRCH) {
 			result.forceKilled = false
 			result.graceful = true
@@ -350,7 +398,7 @@ func (p *managedProcess) kill() managedProcessShutdownResult {
 			shutdownDebugf("managed process group already gone before SIGKILL label=%q pid=%d", p.label, pid)
 			return result
 		}
-		shutdownDebugf("managed process group SIGKILL failed pid=%d err=%v; killing process", pid, err)
+		shutdownDebugf("managed process tree SIGKILL failed pid=%d err=%v; killing process", pid, err)
 		shutdownDebugf("managed process SIGKILL requested label=%q pid=%d reason=%q", p.label, pid, "process_group_kill_failed")
 		_ = p.cmd.Process.Kill()
 		result.err = err
@@ -374,11 +422,11 @@ func (p *managedProcess) handleGracefulTerminationError(start time.Time, result 
 	shutdownDebugf("managed process graceful termination failed label=%q scope=%s root_pid=%d target_pid=%d err=%v; killing process",
 		p.label, scope, pid, targetPID, err)
 	shutdownDebugf("managed process SIGKILL requested label=%q pid=%d reason=%q", p.label, pid, "sigterm_failed")
-	result.forceKilled = true
 	result.err = err
-	if killErr := killManagedProcessGroup(pid); killErr != nil {
+	result.forceKilled, err = p.terminateProcessTree(pid)
+	if err != nil {
 		_ = p.cmd.Process.Kill()
-		result.err = errors.Join(result.err, killErr)
+		result.err = errors.Join(result.err, err)
 	}
 	if waitForManagedProcessKillDone(p.done, managedProcessForceKillWait) {
 		shutdownDebugf("managed process killed after SIGTERM failure pid=%d", pid)
@@ -411,23 +459,43 @@ func (p *managedProcess) gracefulTargetPID(rootPID int) (int, bool) {
 
 func (p *managedProcess) finishGracefulShutdown(start time.Time, pid int, result managedProcessShutdownResult) managedProcessShutdownResult {
 	result.duration = time.Since(start)
+	result = p.recordExitStatus(result)
 	result.graceful = true
 	if !managedProcessGroupCleanupSupported() {
 		return result
 	}
-	if err := killManagedProcessGroup(pid); err != nil {
+	forced, err := p.terminateProcessTree(pid)
+	result.forceKilled = forced
+	if err != nil {
 		if errors.Is(err, syscall.ESRCH) {
 			shutdownDebugf("managed process descendant group already gone label=%q pid=%d", p.label, pid)
 			return result
 		}
-		result.forceKilled = true
 		result.err = err
 		shutdownDebugf("managed process descendant force cleanup failed label=%q pid=%d err=%v", p.label, pid, err)
 		return result
 	}
-	result.forceKilled = true
-	shutdownDebugf("managed process root exited; descendant process group force cleanup sent label=%q pgid=%d",
-		p.label, pid)
+	if forced {
+		shutdownDebugf("managed process root exited; descendant process tree force cleanup completed label=%q pid=%d",
+			p.label, pid)
+	}
+	return result
+}
+
+func (p *managedProcess) terminateProcessTree(pid int) (bool, error) {
+	if p.processTree != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), managedProcessForceKillWait)
+		defer cancel()
+		return p.processTree.terminateAndWait(ctx)
+	}
+	if err := killManagedProcessGroup(pid); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (p *managedProcess) recordExitStatus(result managedProcessShutdownResult) managedProcessShutdownResult {
+	result.exitStatusKnown, result.exitCode = p.Exited()
 	return result
 }
 
@@ -447,9 +515,10 @@ func (p *managedProcess) forceKill(reason string) managedProcessShutdownResult {
 		return p.finishGracefulShutdown(start, pid, result)
 	default:
 	}
-	shutdownDebugf("managed process group SIGKILL requested label=%q pgid=%d reason=%q", p.label, pid, reason)
-	result.forceKilled = true
-	if err := killManagedProcessGroup(pid); err != nil {
+	shutdownDebugf("managed process tree SIGKILL requested label=%q pid=%d reason=%q", p.label, pid, reason)
+	forced, err := p.terminateProcessTree(pid)
+	result.forceKilled = forced
+	if err != nil {
 		if errors.Is(err, syscall.ESRCH) {
 			result.forceKilled = false
 			result.graceful = true
@@ -457,7 +526,7 @@ func (p *managedProcess) forceKill(reason string) managedProcessShutdownResult {
 			shutdownDebugf("managed process group already gone before force kill label=%q pid=%d", p.label, pid)
 			return result
 		}
-		shutdownDebugf("managed process group SIGKILL failed pid=%d err=%v; killing process", pid, err)
+		shutdownDebugf("managed process tree SIGKILL failed pid=%d err=%v; killing process", pid, err)
 		shutdownDebugf("managed process SIGKILL requested label=%q pid=%d reason=%q", p.label, pid, "force_kill_group_failed")
 		_ = p.cmd.Process.Kill()
 		result.err = err
@@ -483,24 +552,30 @@ func waitForManagedProcessKillDone(done <-chan struct{}, timeout time.Duration) 
 }
 
 // waitForAppExit blocks until the backend (or, in dev, any extra supervised
-// child such as the Vite dev server) exits, then shuts the whole tree down
-// and returns that child's exit code — a dead frontend must take the launcher
-// down with it, matching the spec's "if either child exits" contract. Codes
-// below zero mean the child was killed by a signal; treat those as 0 like the
-// TypeScript launcher's `signal ? 0 : code`.
+// child such as the Vite dev server) exits, then shuts the whole tree down.
+// A failed tree shutdown overrides a successful app exit so callers cannot
+// mistake forced or uncertain cleanup for a clean stop. Codes below zero mean
+// the child was killed by a signal; for the extra-child path, treat those as 0
+// like the TypeScript launcher's `signal ? 0 : code`.
 func waitForAppExit(supervisor *processSupervisor, backend *restartableBackend, extra ...*managedProcess) int {
 	if len(extra) == 0 {
 		code := <-backend.exitCh
-		supervisor.shutdown("backend exit")
+		if shutdownCode := supervisor.shutdown("backend exit"); shutdownCode != 0 {
+			return shutdownCode
+		}
 		return code
 	}
 	select {
 	case code := <-backend.exitCh:
-		supervisor.shutdown("backend exit")
+		if shutdownCode := supervisor.shutdown("backend exit"); shutdownCode != 0 {
+			return shutdownCode
+		}
 		return code
 	case <-extra[0].done:
 		_, code := extra[0].Exited()
-		supervisor.shutdown(extra[0].label + " exit")
+		if shutdownCode := supervisor.shutdown(extra[0].label + " exit"); shutdownCode != 0 {
+			return shutdownCode
+		}
 		if code < 0 {
 			return 0
 		}
@@ -519,18 +594,25 @@ func logShutdownComplete(duration time.Duration, results []managedProcessShutdow
 	launcherInfof("graceful shutdown complete (duration=%s, graceful=%d, force_killed=%d, failed=%d)",
 		duration.Round(time.Millisecond), summary.graceful, summary.forceKilled, summary.failed)
 	for _, result := range results {
-		if result.forceKilled || result.err != nil {
-			label := result.label
-			if label == "" {
-				label = "process"
-			}
-			if result.err != nil {
-				launcherInfof("shutdown detail: %s pid=%d required force cleanup after %s: %v",
-					label, result.pid, result.duration.Round(time.Millisecond), result.err)
-				continue
-			}
+		if !result.forceKilled && result.err == nil && result.exitStatusKnown && result.exitCode == 0 {
+			continue
+		}
+		label := result.label
+		if label == "" {
+			label = "process"
+		}
+		if result.err != nil {
+			launcherInfof("shutdown detail: %s pid=%d stop failed after %s: %v",
+				label, result.pid, result.duration.Round(time.Millisecond), result.err)
+		}
+		if result.forceKilled {
 			launcherInfof("shutdown detail: %s pid=%d required SIGKILL after %s",
 				label, result.pid, result.duration.Round(time.Millisecond))
+		}
+		if result.exitStatusKnown && result.exitCode != 0 {
+			launcherInfof("shutdown detail: %s pid=%d exited with code %d", label, result.pid, result.exitCode)
+		} else if !result.exitStatusKnown {
+			launcherInfof("shutdown detail: %s pid=%d exit status was not confirmed", label, result.pid)
 		}
 	}
 }
@@ -541,7 +623,7 @@ func summarizeShutdown(results []managedProcessShutdownResult) shutdownSummary {
 		if result.forceKilled {
 			summary.forceKilled++
 		}
-		if result.err != nil {
+		if result.err != nil || result.exitStatusKnown && result.exitCode != 0 || result.graceful && !result.exitStatusKnown {
 			summary.failed++
 		}
 		if result.graceful {
@@ -549,4 +631,13 @@ func summarizeShutdown(results []managedProcessShutdownResult) shutdownSummary {
 		}
 	}
 	return summary
+}
+
+func shutdownExitCode(results []managedProcessShutdownResult) int {
+	for _, result := range results {
+		if !result.graceful || result.forceKilled || !result.exitStatusKnown || result.exitCode != 0 || result.err != nil {
+			return 1
+		}
+	}
+	return 0
 }

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import globalSetup, { assertBackendArtifactsFresh, isContainerRun } from "./global-setup";
+import { assertBackendArtifactsFresh, isContainerRun, runGlobalSetup } from "./global-setup";
 
 let backendDir: string;
 let binPath: string;
@@ -66,6 +66,28 @@ function writeBuildIdentity(sourceRevision: string, artifacts: string[]): string
 }
 
 describe("assertBackendBinaryFresh", () => {
+  it("checks test-only sources compiled into a fixture artifact", () => {
+    const fixtureSource = path.join(backendDir, "internal", "task", "capacity_test.go");
+    fs.writeFileSync(fixtureSource, "package task\n");
+    touch(path.join(backendDir, "internal", "task", "service.go"), new Date("2025-01-01"));
+    touch(binPath, new Date("2026-01-01"));
+    touch(fixtureSource, new Date("2026-01-02"));
+
+    expect(() =>
+      assertBackendArtifactsFresh(
+        backendDir,
+        [
+          {
+            path: binPath,
+            rebuildTarget: "build-e2e-delivery-fixture",
+            sourceFiles: [fixtureSource],
+          },
+        ],
+        {},
+      ),
+    ).toThrow(/capacity_test\.go.*build-e2e-delivery-fixture/s);
+  });
+
   it("passes when the binary is newer than every backend source file", () => {
     touch(
       path.join(backendDir, "internal", "task", "service.go"),
@@ -178,6 +200,20 @@ describe("assertBackendBinaryFresh", () => {
     fs.mkdirSync(generated, { recursive: true });
     fs.writeFileSync(path.join(generated, "index.html"), "<html></html>");
     touch(path.join(generated, "index.html"), new Date("2026-06-01T00:00:00Z"));
+
+    expect(() => assertBackendBinaryFresh(backendDir, [binPath], {})).not.toThrow();
+  });
+
+  it("ignores generated plugin fixture UI rebuilt after the backend binary", () => {
+    touch(
+      path.join(backendDir, "internal", "task", "service.go"),
+      new Date("2025-01-01T00:00:00Z"),
+    );
+    touch(binPath, new Date("2026-01-01T00:00:00Z"));
+    const generated = path.join(backendDir, "cmd", "plugin-fixture", "fixture-package", "ui");
+    fs.mkdirSync(generated, { recursive: true });
+    fs.writeFileSync(path.join(generated, "bundle.js"), "generated");
+    touch(path.join(generated, "bundle.js"), new Date("2026-06-01T00:00:00Z"));
 
     expect(() => assertBackendBinaryFresh(backendDir, [binPath], {})).not.toThrow();
   });
@@ -345,10 +381,23 @@ describe("globalSetup", () => {
     vi.stubEnv("KANDEV_E2E_SKIP_FRESHNESS", "1");
     const existsSync = vi.spyOn(fs, "existsSync").mockReturnValue(true);
 
-    (globalSetup as () => void)();
+    runGlobalSetup({ verifyPluginFixtureIdentity: false });
 
     expect(existsSync).toHaveBeenCalledWith(customBackend);
     expect(existsSync).not.toHaveBeenCalledWith(path.join(backendDirForTest(), "bin", "kandev"));
+  });
+
+  it.each([
+    ["", "build-dev"],
+    ["1", "build"],
+  ])("recommends the correct rebuild for KANDEV_E2E_CONTAINERS=%s (%s)", (containers, target) => {
+    vi.stubEnv("KANDEV_E2E_BIN", undefined);
+    vi.stubEnv("KANDEV_E2E_CONTAINERS", containers);
+    vi.stubEnv("KANDEV_E2E_DOCKER", "");
+    vi.spyOn(fs, "existsSync").mockReturnValue(false);
+    expect(() => runGlobalSetup({ verifyPluginFixtureIdentity: false })).toThrow(
+      `make -C ${JSON.stringify(backendDirForTest())} ${target}"`,
+    );
   });
 
   it("reports a missing custom backend path", () => {
@@ -358,7 +407,9 @@ describe("globalSetup", () => {
       .spyOn(fs, "existsSync")
       .mockImplementation((artifactPath) => artifactPath !== customBackend);
 
-    expect(() => (globalSetup as () => void)()).toThrow(/KANDEV_E2E_BIN file does not exist/);
+    expect(() => runGlobalSetup({ verifyPluginFixtureIdentity: false })).toThrow(
+      /KANDEV_E2E_BIN file does not exist/,
+    );
     expect(existsSync).toHaveBeenCalledWith(customBackend);
   });
 
@@ -376,7 +427,7 @@ describe("globalSetup", () => {
     vi.stubEnv(marker, value);
     const existsSync = vi.spyOn(fs, "existsSync").mockReturnValue(true);
 
-    (globalSetup as () => void)();
+    runGlobalSetup({ verifyPluginFixtureIdentity: false });
 
     expect(existsSync).toHaveBeenCalledWith(
       path.join(backendDirForTest(), "bin", "mock-agent-linux-amd64"),
@@ -393,7 +444,7 @@ describe("globalSetup", () => {
     process.argv = [...originalArgv, "--project=containers"];
     const existsSync = vi.spyOn(fs, "existsSync").mockReturnValue(true);
 
-    (globalSetup as () => void)();
+    runGlobalSetup({ verifyPluginFixtureIdentity: false });
 
     expect(existsSync).toHaveBeenCalledWith(
       path.join(backendDirForTest(), "bin", "mock-agent-linux-amd64"),
@@ -410,7 +461,7 @@ describe("globalSetup", () => {
     process.argv = [...originalArgv, "--project=kubernetes-compat"];
     const existsSync = vi.spyOn(fs, "existsSync").mockReturnValue(true);
 
-    (globalSetup as () => void)();
+    runGlobalSetup({ verifyPluginFixtureIdentity: false });
 
     expect(existsSync).toHaveBeenCalledWith(
       path.join(backendDirForTest(), "bin", "mock-agent-linux-amd64"),
@@ -426,13 +477,112 @@ describe("globalSetup", () => {
     vi.stubEnv("KANDEV_E2E_DOCKER", "");
     const existsSync = vi.spyOn(fs, "existsSync").mockReturnValue(true);
 
-    (globalSetup as () => void)();
+    runGlobalSetup({ verifyPluginFixtureIdentity: false });
 
     expect(existsSync).not.toHaveBeenCalledWith(
       path.join(backendDirForTest(), "bin", "mock-agent-linux-amd64"),
     );
     expect(existsSync).not.toHaveBeenCalledWith(
       path.join(backendDirForTest(), "bin", "agentctl-linux-amd64"),
+    );
+  });
+
+  it("does not require specialized fixtures for an audited independent spec", () => {
+    vi.stubEnv("KANDEV_E2E_SKIP_FRESHNESS", "1");
+    process.argv = [
+      "node",
+      "playwright",
+      "test",
+      "--config=e2e/playwright.config.ts",
+      "--project=chromium",
+      "tests/task/task-create-composition.spec.ts",
+    ];
+    const existsSync = vi.spyOn(fs, "existsSync").mockReturnValue(true);
+
+    runGlobalSetup({ verifyPluginFixtureIdentity: false });
+
+    expect(existsSync).not.toHaveBeenCalledWith(
+      path.join(backendDirForTest(), "bin", "e2e-delivery-fixture"),
+    );
+    expect(existsSync).not.toHaveBeenCalledWith(
+      path.join(backendDirForTest(), "bin", "e2e-send-now-fixture"),
+    );
+  });
+
+  it.each([
+    [
+      "tests/chat/send-now-not-delivered.spec.ts",
+      "e2e-send-now-fixture",
+      "build-e2e-send-now-fixture",
+    ],
+    [
+      "tests/session/durable-record-recovery.spec.ts",
+      "e2e-delivery-fixture",
+      "build-e2e-delivery-fixture",
+    ],
+  ])("requires %s fixture for its audited dependent spec", (specPath, artifactName, target) => {
+    vi.stubEnv("KANDEV_E2E_SKIP_FRESHNESS", "1");
+    process.argv = [
+      "node",
+      "playwright",
+      "test",
+      "--config=e2e/playwright.config.ts",
+      "--project=chromium",
+      specPath,
+    ];
+    const requiredFixture = path.join(backendDirForTest(), "bin", artifactName);
+    const existsSync = vi
+      .spyOn(fs, "existsSync")
+      .mockImplementation((artifactPath) => artifactPath !== requiredFixture);
+
+    expect(() => runGlobalSetup({ verifyPluginFixtureIdentity: false })).toThrow(
+      new RegExp(`Required E2E artifact not found:.*${artifactName}.*${target}`, "s"),
+    );
+    expect(existsSync).toHaveBeenCalledWith(requiredFixture);
+  });
+
+  it("keeps fixture selection aligned with the runner when an option value is test", () => {
+    vi.stubEnv("KANDEV_E2E_SKIP_FRESHNESS", "1");
+    process.argv = [
+      "node",
+      "playwright",
+      "test",
+      "--output",
+      "test",
+      "tests/chat/send-now-not-delivered.spec.ts",
+      "tests/task/task-create-composition.spec.ts",
+    ];
+    const sendNowFixture = path.join(backendDirForTest(), "bin", "e2e-send-now-fixture");
+    const existsSync = vi
+      .spyOn(fs, "existsSync")
+      .mockImplementation((artifactPath) => artifactPath !== sendNowFixture);
+
+    expect(() => runGlobalSetup({ verifyPluginFixtureIdentity: false })).toThrow(
+      /Required E2E artifact not found:.*e2e-send-now-fixture/s,
+    );
+    expect(existsSync).toHaveBeenCalledWith(sendNowFixture);
+  });
+
+  it("defaults unknown selections to every fixture and ignores fixture override env vars", () => {
+    vi.stubEnv("KANDEV_E2E_SKIP_FRESHNESS", "1");
+    vi.stubEnv("KANDEV_E2E_FIXTURES", "none");
+    process.argv = [
+      "node",
+      "playwright",
+      "test",
+      "--config=e2e/playwright.config.ts",
+      "--project=chromium",
+      "tests/chat/*.spec.ts",
+    ];
+    const existsSync = vi.spyOn(fs, "existsSync").mockReturnValue(true);
+
+    runGlobalSetup({ verifyPluginFixtureIdentity: false });
+
+    expect(existsSync).toHaveBeenCalledWith(
+      path.join(backendDirForTest(), "bin", "e2e-delivery-fixture"),
+    );
+    expect(existsSync).toHaveBeenCalledWith(
+      path.join(backendDirForTest(), "bin", "e2e-send-now-fixture"),
     );
   });
 });

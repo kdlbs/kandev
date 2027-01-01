@@ -54,6 +54,61 @@ func TestRegisterExecutionStopOwner_SuppressesOrphanCleanupAndRecordsForceEscala
 	require.Equal(t, executionTeardownIntentForce, claim.intent)
 }
 
+func TestRegisterExecutionReplacementStopOwner_AcceptsHeldSessionGuard(t *testing.T) {
+	svc := newCoordinatorStopTestService(
+		setupTestRepo(t),
+		newMockTaskRepo(),
+		&mockAgentManager{},
+	)
+	const (
+		sessionID   = "session-replacement-owner"
+		executionID = "execution-replacement-owner"
+	)
+	guard, release := svc.acquireCancelInFlightGuard(sessionID)
+	guard.Lock()
+	ctx := withCancelInFlightGuardHeldForSession(context.Background(), sessionID)
+	registered := svc.RegisterExecutionReplacementStopOwner(ctx, sessionID, executionID)
+	preservesTurn := svc.executionTeardownPreservesActiveTurn(sessionID, executionID)
+	guard.Unlock()
+	release()
+
+	require.True(t, registered, "a launch holding the session guard must still claim stop ownership")
+	require.True(t, preservesTurn, "replacement teardown must preserve the active turn")
+}
+
+func TestRegisterExecutionReplacementStopOwner_AcceptsReplacementGuardMarker(t *testing.T) {
+	const (
+		taskID      = "task-replacement-owner-resume"
+		sessionID   = "session-replacement-owner-resume"
+		executionID = "execution-replacement-owner-resume"
+	)
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateCreated)
+	svc := newCoordinatorStopTestService(
+		repo,
+		newMockTaskRepo(),
+		&mockAgentManager{},
+	)
+	guard, release := svc.acquireCancelInFlightGuard(sessionID)
+	guard.Lock()
+	ctx := withCancelInFlightGuardHeldForSession(context.Background(), sessionID)
+	ctx = withExecutionReplacementStopOwnerGuardHeldForSession(ctx, sessionID)
+	attempt, owner, err := svc.beginResumeAttempt(ctx, taskID, sessionID)
+	require.NoError(t, err)
+	require.True(t, owner)
+	defer attempt.finish(svc.resumeAttemptStore())
+	launchCtx := cancellableResumeContext(attempt)
+	require.False(t, cancelInFlightGuardHeldForSession(launchCtx, sessionID),
+		"resume attempts must not carry general session-guard ownership into lifecycle work")
+	registered := svc.RegisterExecutionReplacementStopOwner(launchCtx, sessionID, executionID)
+	preservesTurn := svc.executionTeardownPreservesActiveTurn(sessionID, executionID)
+	guard.Unlock()
+	release()
+
+	require.True(t, registered, "resume launch must claim stop ownership while its caller holds the session guard")
+	require.True(t, preservesTurn, "replacement teardown must preserve the active turn")
+}
+
 // @covers AC-TASKS-RUNTIME-CLEANUP-001.1
 func TestRegisterExecutionStopOwner_ContendedGuardDoesNotBlock(t *testing.T) {
 	svc := newCoordinatorStopTestService(
@@ -295,4 +350,77 @@ func TestStopSession_GracefulTeardownClaimSuppressesLateForceCleanup(t *testing.
 		t.Fatalf("late terminal cleanup duplicated legacy teardown: %#v", duplicate)
 	case <-time.After(100 * time.Millisecond):
 	}
+}
+
+func TestSessionShutdownStopOwnerRollbackRemovesOnlyOwnClaim(t *testing.T) {
+	const (
+		sessionID   = "session-rollback-owner"
+		executionID = "execution-rollback-owner"
+	)
+	key := terminalExecutionKey(sessionID, executionID)
+	newService := func() *Service {
+		return newCoordinatorStopTestService(
+			setupTestRepo(t),
+			newMockTaskRepo(),
+			&mockAgentManager{},
+		)
+	}
+
+	t.Run("removes the exact claim installed by this registration", func(t *testing.T) {
+		svc := newService()
+		rollback := svc.registerExecutionStopOwnerWithRollback(sessionID, executionID, false)
+		require.NotNil(t, rollback)
+		value, ok := svc.executionTeardownClaims.Load(key)
+		require.True(t, ok)
+		installed, ok := value.(executionTeardownClaim)
+		require.True(t, ok)
+		require.Equal(t, executionTeardownIntentGraceful, installed.intent)
+
+		rollback()
+		_, exists := svc.executionTeardownClaims.Load(key)
+		require.False(t, exists)
+	})
+
+	t.Run("does not remove a newer claim after installing its own", func(t *testing.T) {
+		svc := newService()
+		rollback := svc.registerExecutionStopOwnerWithRollback(sessionID, executionID, false)
+		require.NotNil(t, rollback)
+
+		newer := executionTeardownClaim{
+			intent:    executionTeardownIntentForce,
+			expiresAt: time.Now().Add(time.Minute),
+		}
+		svc.executionTeardownClaims.Store(key, newer)
+		rollback()
+
+		value, ok := svc.executionTeardownClaims.Load(key)
+		require.True(t, ok)
+		current, ok := value.(executionTeardownClaim)
+		require.True(t, ok)
+		require.Equal(t, newer, current)
+	})
+
+	t.Run("restores the previous graceful claim after a failed force upgrade", func(t *testing.T) {
+		svc := newService()
+		existing := executionTeardownClaim{
+			intent:    executionTeardownIntentGraceful,
+			expiresAt: time.Now().Add(time.Minute),
+		}
+		svc.executionTeardownClaims.Store(key, existing)
+
+		rollback := svc.registerExecutionStopOwnerWithRollback(sessionID, executionID, true)
+		require.NotNil(t, rollback)
+		value, ok := svc.executionTeardownClaims.Load(key)
+		require.True(t, ok)
+		upgraded, ok := value.(executionTeardownClaim)
+		require.True(t, ok)
+		require.Equal(t, executionTeardownIntentForce, upgraded.intent)
+
+		rollback()
+		value, ok = svc.executionTeardownClaims.Load(key)
+		require.True(t, ok)
+		restored, ok := value.(executionTeardownClaim)
+		require.True(t, ok)
+		require.Equal(t, existing, restored)
+	})
 }

@@ -1,0 +1,29 @@
+ACP v2 replay/child attribution regression verification
+Command: go test -tags fts5 ./internal/agentctl/server/adapter/transport/acpv2 -count=1
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acpv2	2.770s
+Command: go test -overlay=/root/.cache/kdev-control/runs/review6036-fe42fd91/verified.json -tags fts5 -count=1 -v -run ^TestRenewalReplay$ ./internal/agentctl/server/adapter/transport/acpv2
+=== RUN   TestRenewalReplay
+=== RUN   TestRenewalReplay/notice
+=== RUN   TestRenewalReplay/notice/replay
+=== RUN   TestRenewalReplay/notice/child
+    renew_test.go:23: type="session_notice" parent="parent"
+=== RUN   TestRenewalReplay/compaction_update
+=== RUN   TestRenewalReplay/compaction_update/replay
+=== RUN   TestRenewalReplay/compaction_update/child
+    renew_test.go:23: type="tool_call" parent="parent"
+=== RUN   TestRenewalReplay/compaction_summary_chunk
+=== RUN   TestRenewalReplay/compaction_summary_chunk/replay
+=== RUN   TestRenewalReplay/compaction_summary_chunk/child
+    renew_test.go:23: type="tool_update" parent="parent"
+--- PASS: TestRenewalReplay (0.00s)
+    --- PASS: TestRenewalReplay/notice (0.00s)
+        --- PASS: TestRenewalReplay/notice/replay (0.00s)
+        --- PASS: TestRenewalReplay/notice/child (0.00s)
+    --- PASS: TestRenewalReplay/compaction_update (0.00s)
+        --- PASS: TestRenewalReplay/compaction_update/replay (0.00s)
+        --- PASS: TestRenewalReplay/compaction_update/child (0.00s)
+    --- PASS: TestRenewalReplay/compaction_summary_chunk (0.00s)
+        --- PASS: TestRenewalReplay/compaction_summary_chunk/replay (0.00s)
+        --- PASS: TestRenewalReplay/compaction_summary_chunk/child (0.00s)
+PASS
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acpv2	0.014s

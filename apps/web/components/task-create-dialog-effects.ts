@@ -3,14 +3,15 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { Repository, Executor, ExecutorProfile } from "@/lib/types/http";
 import { DEFAULT_LOCAL_EXECUTOR_TYPE } from "@/lib/utils";
+import { useOptionalAppStore } from "@/components/state-provider";
 import { useToast } from "@/components/toast-provider";
 import { getLocalRepositoryStatusAction } from "@/app/actions/workspaces";
-import { listWorkflowSteps } from "@/lib/api/domains/workflow-api";
 import { parseGitHubAnyUrl } from "@/hooks/domains/github/use-pr-info-by-url";
 import type {
   DialogFormState,
   StoreSelections,
   TaskCreateEffectsArgs,
+  TaskCreateWorkflowStepsResult,
 } from "@/components/task-create-dialog-types";
 import {
   useAgentProfileAutopickEffect,
@@ -20,6 +21,8 @@ import { useRepositoryAutoSelectEffect } from "@/components/task-create-dialog-r
 import { createDebugLogger, isDebug } from "@/lib/debug/log";
 import { t } from "@/lib/i18n";
 import { useRepositoryDiscovery } from "@/hooks/domains/workspace/use-repository-discovery";
+import { resolveRepositorySelections } from "@/components/task-create-dialog-repositories-state";
+import { useLastUsedWorkspaceSourcesEffect } from "@/components/task-create-dialog-workspace-defaults-effect";
 
 // Re-export autopick hooks for callers that imported them from this module.
 export { useWorkflowAgentProfileEffect };
@@ -29,42 +32,20 @@ export { decideAgentProfileAutopick } from "@/components/task-create-dialog-auto
 
 const selectionDebug = createDebugLogger("task-create:selection");
 
-export function useWorkflowStepsEffect(
+/**
+ * Publishes selected-workflow steps through the legacy `fetchedSteps` form
+ * field only for default-step resolution. Launch preview and replacement rows
+ * consume the observer result directly, so this is not a second metadata owner.
+ */
+export function useFetchedStepsBridgeEffect(
   fs: DialogFormState,
-  open: boolean,
-  workflowId: string | null,
-  effectiveWorkflowId: string | null,
+  selectedWorkflowSteps: TaskCreateWorkflowStepsResult,
 ) {
   const { setFetchedSteps } = fs;
+  const steps = selectedWorkflowSteps.status === "success" ? selectedWorkflowSteps.steps : null;
   useEffect(() => {
-    void Promise.resolve().then(() => setFetchedSteps(null));
-    if (!open || !effectiveWorkflowId || effectiveWorkflowId === workflowId) {
-      return;
-    }
-    let cancelled = false;
-    listWorkflowSteps(effectiveWorkflowId)
-      .then((response) => {
-        if (cancelled) return;
-        const sorted = [...response.steps].sort((a, b) => a.position - b.position);
-        setFetchedSteps(
-          sorted.map((s) => ({
-            id: s.id,
-            title: s.name,
-            workflowId: effectiveWorkflowId,
-            position: s.position,
-            is_start_step: s.is_start_step,
-            prompt: s.prompt,
-            events: s.events,
-          })),
-        );
-      })
-      .catch(() => {
-        if (!cancelled) setFetchedSteps(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [effectiveWorkflowId, open, workflowId, setFetchedSteps]);
+    setFetchedSteps(steps);
+  }, [setFetchedSteps, steps]);
 }
 
 export function useDiscoverReposEffect(
@@ -120,14 +101,18 @@ export function useCurrentLocalBranchEffect(
   workspaceId: string | null,
   repositories: Repository[],
 ) {
-  const { repositories: rows, useRemote, setCurrentLocalBranch, setCurrentLocalBranchLoading } = fs;
+  const { setCurrentLocalBranch, setCurrentLocalBranchLoading } = fs;
+  const selections = useMemo(
+    () => resolveRepositorySelections(fs),
+    [fs.repositorySelections, fs.repositories, fs.remoteRepos, fs.useRemote],
+  );
   useEffect(() => {
-    if (!open || !workspaceId || useRemote || rows.length !== 1) {
+    if (!open || !workspaceId || selections.length !== 1 || selections[0]?.kind !== "local") {
       setCurrentLocalBranch("");
       setCurrentLocalBranchLoading(false);
       return;
     }
-    const row = rows[0];
+    const row = selections[0];
     let path = row.localPath ?? "";
     if (!path && row.repositoryId) {
       const repo = repositories.find((r: Repository) => r.id === row.repositoryId);
@@ -157,8 +142,7 @@ export function useCurrentLocalBranchEffect(
   }, [
     open,
     workspaceId,
-    useRemote,
-    rows,
+    selections,
     repositories,
     setCurrentLocalBranch,
     setCurrentLocalBranchLoading,
@@ -466,13 +450,12 @@ export function useDefaultSelectionsEffect(
     setExecutorProfileIdFromSeed,
     noRepository,
     preferLocalExecutor: presetPrefersLocalExecutor,
-    useRemote,
-    repositories,
   } = fs;
+  const selections = resolveRepositorySelections(fs);
   const preferLocalExecutor =
-    !useRemote &&
-    (presetPrefersLocalExecutor ||
-      (!noRepository && repositories.some((row) => Boolean(row.localPath))));
+    presetPrefersLocalExecutor ||
+    (!noRepository &&
+      selections.some((selection) => selection.kind === "local" && selection.localPath));
   const executorAutopickContext = useMemo(
     () => ({
       executors,
@@ -544,18 +527,38 @@ export function useDefaultSelectionsEffect(
  * `useRowBranchAutoSelect`; this effect just keeps the surfaced error banner
  * in sync with the first row's URL.
  */
-export function useGitHubUrlErrorEffect(fs: DialogFormState, open: boolean) {
+export function useGitHubUrlErrorEffect(
+  fs: DialogFormState,
+  open: boolean,
+  workspaceId: string | null = null,
+) {
+  const configuredHost = useOptionalAppStore(
+    (state) =>
+      workspaceId
+        ? state.githubStatus.byWorkspaceId[workspaceId]?.status?.automation?.github_host
+        : undefined,
+    undefined,
+  );
   const { useRemote, setGitHubUrlError } = fs;
-  const firstUrl = fs.remoteRepos[0]?.url ?? "";
+  const githubHost = configuredHost ?? fs.remoteRepos[0]?.providerHost;
+  const hasCanonicalSelections = Boolean(fs.repositorySelections);
+  const firstUrl =
+    (hasCanonicalSelections
+      ? fs.repositorySelections?.find((selection) => selection.kind === "remote")?.url
+      : fs.remoteRepos[0]?.url) ?? "";
   useEffect(() => {
     if (!open) return;
+    if (hasCanonicalSelections) {
+      setGitHubUrlError(null);
+      return;
+    }
     // When the user leaves Remote mode (toggle off / switch to workspace
     // mode / dialog reopens in non-Remote mode) we must clear any stale
     // error left over from a previous Remote-mode pass. The early return
     // used to skip this — the banner stuck around after the field that
     // produced it had been hidden, which surfaced confusing "Invalid
     // GitHub URL" text alongside a repo picker.
-    if (!useRemote) {
+    if (!hasCanonicalSelections && !useRemote) {
       setGitHubUrlError(null);
       return;
     }
@@ -564,24 +567,25 @@ export function useGitHubUrlErrorEffect(fs: DialogFormState, open: boolean) {
       setGitHubUrlError(null);
       return;
     }
-    const parsed = parseGitHubAnyUrl(trimmed);
+    const parsed = parseGitHubAnyUrl(trimmed, githubHost);
     if (!parsed) {
       setGitHubUrlError(t("task:invalidGitHubUrl"));
       return;
     }
     setGitHubUrlError(null);
-  }, [open, useRemote, firstUrl, setGitHubUrlError]);
+  }, [githubHost, open, useRemote, firstUrl, hasCanonicalSelections, setGitHubUrlError]);
 }
 
 export function useTaskCreateDialogEffects(fs: DialogFormState, args: TaskCreateEffectsArgs) {
   const {
     open,
     workspaceId,
-    workflowId,
     effectiveWorkflowId,
     repositories,
     repositoriesLoading,
+    repositoriesLoaded,
     editingTaskExecutorProfileId,
+    selectedWorkflowSteps,
   } = args;
   const {
     agentProfiles,
@@ -593,7 +597,8 @@ export function useTaskCreateDialogEffects(fs: DialogFormState, args: TaskCreate
     workflows,
     isLocalExecutor,
   } = args;
-  useWorkflowStepsEffect(fs, open, workflowId, effectiveWorkflowId);
+  useFetchedStepsBridgeEffect(fs, selectedWorkflowSteps);
+  useLastUsedWorkspaceSourcesEffect(fs, args);
   useWorkflowAgentProfileEffect(fs, workflows, agentProfiles, compatibleAgentProfiles, {
     lastUsedAgentProfileId: args.lastUsedAgentProfileId,
     authLoaded,
@@ -603,6 +608,8 @@ export function useTaskCreateDialogEffects(fs: DialogFormState, args: TaskCreate
   useRepositoryAutoSelectEffect(fs, open, workspaceId, repositories, {
     lastUsedRepositoryId: args.lastUsedRepositoryId,
     userSettingsLoaded: args.userSettingsLoaded,
+    repositoriesLoaded,
+    hasWorkspaceSourcesSnapshot: args.hasWorkspaceSourcesSnapshot,
   });
   useDiscoverReposEffect(fs, open, workspaceId, repositoriesLoading, toast);
   useCurrentLocalBranchEffect(fs, open, workspaceId, repositories);
@@ -624,7 +631,7 @@ export function useTaskCreateDialogEffects(fs: DialogFormState, args: TaskCreate
     workflows,
     editingTaskExecutorProfileId,
   );
-  useGitHubUrlErrorEffect(fs, open);
+  useGitHubUrlErrorEffect(fs, open, workspaceId);
 }
 
 // Reset row.branch on every "switch to local executor" transition so the

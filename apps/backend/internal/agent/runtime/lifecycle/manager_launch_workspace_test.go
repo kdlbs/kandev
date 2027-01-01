@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -165,6 +166,33 @@ func TestValidateLaunchWorkspaceAdmissionUsesSanitizedRepositoryDirectory(t *tes
 	}
 }
 
+func TestValidateLaunchWorkspaceAdmissionUsesNestedRepositoryRelativePaths(t *testing.T) {
+	root := t.TempDir()
+	first := initGitRepo(t)
+	second := initGitRepo(t)
+	firstPath := filepath.Join(root, "first")
+	secondPath := filepath.Join(firstPath, "kandev", "second")
+	addLinkedWorktree(t, first, firstPath)
+	if err := os.MkdirAll(filepath.Dir(secondPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	addLinkedWorktree(t, second, secondPath)
+
+	req := &LaunchRequest{
+		ExecutorType:    string(models.ExecutorTypeWorktree),
+		ACPSessionID:    "acp-session-1",
+		WorkspaceLayout: "task_root",
+		Repositories: []RepoLaunchSpec{
+			{RepositoryID: "repository-1", RepositoryPath: first, RepoName: "first", WorkspaceRelativePath: "first"},
+			{RepositoryID: "repository-2", RepositoryPath: second, RepoName: "second", WorkspaceRelativePath: "first/kandev/second"},
+		},
+	}
+
+	if err := validateLaunchWorkspaceAdmission(context.Background(), req, root); err != nil {
+		t.Fatalf("validateLaunchWorkspaceAdmission() rejected nested repository paths: %v", err)
+	}
+}
+
 // TestValidateLaunchWorkspaceAdmissionRejectsUnrelatedSanitizedWorktreeOnResume
 // keeps the resume path fail-closed once the sanitized directory is the one
 // inspected: a checkout of a different repository must not be admitted just
@@ -231,4 +259,23 @@ func TestIsTerminalExecutorRunningStatus(t *testing.T) {
 	require.False(t, isTerminalExecutorRunningStatus(models.ExecutorRunningStatusRunning),
 		"a live row must keep its local liveness handle")
 	require.False(t, isTerminalExecutorRunningStatus(models.ExecutorRunningStatusStarting))
+}
+
+// A first Local launch with several repositories is rooted at the primary
+// checkout; secondary repositories are linked after admission, so admission
+// must validate each one at its own checkout.
+func TestValidateLaunchWorkspaceAdmissionAcceptsFreshLocalMultiRepository(t *testing.T) {
+	first := initGitRepo(t)
+	second := initGitRepo(t)
+	req := &LaunchRequest{
+		ExecutorType: string(models.ExecutorTypeLocal),
+		Repositories: []RepoLaunchSpec{
+			{RepositoryID: "repository-1", RepositoryPath: first, RepoName: "first"},
+			{RepositoryID: "repository-2", RepositoryPath: second, RepoName: "second"},
+		},
+	}
+
+	if err := validateLaunchWorkspaceAdmission(context.Background(), req, first); err != nil {
+		t.Fatalf("validateLaunchWorkspaceAdmission() rejected a fresh local multi-repository launch: %v", err)
+	}
 }

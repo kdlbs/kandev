@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures/test-base";
 import {
+  expectReviewPRFiles,
   REVIEW_OWNER,
   REVIEW_PRS,
   REVIEW_SHARED_FILE,
@@ -18,15 +19,7 @@ async function openDesktopReview(
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       await session.clickTab("Changes");
-      const prFiles = session.prFilesSection();
-      await expect(prFiles).toBeVisible({ timeout: 20_000 });
-      for (const pr of REVIEW_PRS) {
-        await expect(
-          prFiles.locator(
-            `[data-changes-file=${JSON.stringify(REVIEW_SHARED_FILE)}][data-pr-key="${REVIEW_OWNER}/${repositoryName}/${pr.number}"]`,
-          ),
-        ).toBeVisible({ timeout: 30_000 });
-      }
+      await expectReviewPRFiles(session.changes, repositoryName);
       await session.changes.getByRole("button", { name: "Review", exact: true }).click();
       await expect(session.reviewDialog()).toBeVisible({ timeout: 15_000 });
       return;

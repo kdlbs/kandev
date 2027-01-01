@@ -3,16 +3,19 @@ package backendapp
 import (
 	"context"
 	"fmt"
+	"github.com/kandev/kandev/internal/sshconnections"
 
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
 	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
 	analyticsrepository "github.com/kandev/kandev/internal/analytics/repository"
+	analyticsservice "github.com/kandev/kandev/internal/analytics/service"
 	"github.com/kandev/kandev/internal/auth/hostnames"
 	authstore "github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/usagehistory"
 	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/persistence"
 	"github.com/kandev/kandev/internal/persistence/requiredstores"
@@ -32,6 +35,14 @@ import (
 	promptstore "github.com/kandev/kandev/internal/prompts/store"
 	"github.com/kandev/kandev/internal/runtimeflags"
 	userstore "github.com/kandev/kandev/internal/user/store"
+)
+
+var (
+	provideAnalyticsRepository            = analyticsrepository.Provide
+	applyStartupRuntimeFlagsForStorage    = applyStartupRuntimeFlags
+	validateResolvedFeaturePairForStorage = validateResolvedFeaturePair
+	reconcileUsageHistoryToggleForStorage = reconcileUsageHistoryToggle
+	newUsageHistoryProjectionForStorage   = newUsageHistoryProjection
 )
 
 func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Logger, version string) (*db.Pool, *Repositories, []func() error, error) {
@@ -61,43 +72,61 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 	cleanups = append(cleanups, cleanup)
 	startup.SetPhase(ctx, startup.ApplyingMigrations)
 	writer, reader := pool.Writer(), pool.Reader()
-	if err := checkStartupContext(ctx, "schema metadata"); err != nil {
-		return nil, nil, nil, err
-	}
-	if err := recordRequiredStore(tracker, "schema-meta", nil); err != nil {
-		return nil, nil, nil, err
-	}
-
 	if err := checkStartupContext(ctx, "task repository"); err != nil {
 		return nil, nil, nil, err
 	}
-	taskRepoImpl, cleanup, err := repository.ProvideContext(ctx, writer, reader, log)
-	if err := recordRequiredStore(tracker, "task", err); err != nil {
+	// repository.ProvideContext's own migrations and backfills open and
+	// close several of their own steps under this same ApplyingMigrations
+	// phase (journal turns/messages, prompt_seq, message_timestamps,
+	// subagent_context). It must finish before the sweep step below opens:
+	// steps must never overlap, so any of those steps beginning while
+	// stores.repositories was already active would silently end the sweep
+	// and turn every later recordRequiredStore call in this function into a
+	// no-op against a step that is no longer current.
+	taskRepoImpl, cleanup, taskRepoErr := repository.ProvideContext(ctx, writer, reader, log)
+	cleanups = append(cleanups, cleanup)
+
+	startup.BeginStep(ctx, startup.StepStoresRepositories)
+	startup.SetTotal(ctx, startup.StepStoresRepositories, int64(tracker.SweepTotal(startup.StepStoresRepositories)))
+	if err := checkStartupContext(ctx, "schema metadata"); err != nil {
+		return nil, nil, nil, err
+	}
+	if err := recordRequiredStore(ctx, tracker, "schema-meta", nil); err != nil {
+		return nil, nil, nil, err
+	}
+	if taskRepoErr == nil {
+		taskRepoErr = taskRepoImpl.RecoverInterruptedKubernetesOperations(ctx)
+	}
+	if err := recordRequiredStore(ctx, tracker, "task", taskRepoErr); err != nil {
 		return nil, nil, nil, fmt.Errorf("task store: %w", err)
 	}
-	cleanups = append(cleanups, cleanup)
 	// Workflow repo must be initialized before analytics repo because
 	// analytics creates indexes on the workflow_steps table.
 	if err := checkStartupContext(ctx, "workflow repository"); err != nil {
 		return nil, nil, nil, err
 	}
 	workflowRepo, err := workflowrepository.NewWithDB(writer, reader, log)
-	if err := recordRequiredStore(tracker, "workflow", err); err != nil {
+	if err := recordRequiredStore(ctx, tracker, "workflow", err); err != nil {
 		return nil, nil, nil, fmt.Errorf("workflow store: %w", err)
 	}
 	if err := checkStartupContext(ctx, "analytics repository"); err != nil {
 		return nil, nil, nil, err
 	}
-	analyticsRepo, cleanup, err := analyticsrepository.Provide(writer, reader)
-	if err := recordRequiredStore(tracker, "analytics", err); err != nil {
+	analyticsRepo, cleanup, err := provideAnalyticsRepository(writer, reader)
+	cleanups = append(cleanups, cleanup)
+	if err := recordRequiredStore(ctx, tracker, "analytics", err); err != nil {
 		return nil, nil, nil, fmt.Errorf("analytics store: %w", err)
 	}
-	cleanups = append(cleanups, cleanup)
+	retainer, ok := analyticsRepo.(usagehistory.Retainer)
+	if !ok {
+		return nil, nil, nil, fmt.Errorf("analytics store does not provide transactional usage retention")
+	}
+	taskRepoImpl.SetUsageHistoryRetainer(retainer)
 	if err := checkStartupContext(ctx, "agent settings repository"); err != nil {
 		return nil, nil, nil, err
 	}
 	agentSettingsRepo, cleanup, err := settingsstore.Provide(writer, reader, log)
-	if err := recordRequiredStore(tracker, "agent-settings", err); err != nil {
+	if err := recordRequiredStore(ctx, tracker, "agent-settings", err); err != nil {
 		return nil, nil, nil, fmt.Errorf("agent settings store: %w", err)
 	}
 	cleanups = append(cleanups, cleanup)
@@ -114,7 +143,7 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 		return nil, nil, nil, err
 	}
 	officeRepo, officeCleanup, err := office.Provide(writer, reader, log)
-	if err := recordRequiredStore(tracker, "office", err); err != nil {
+	if err := recordRequiredStore(ctx, tracker, "office", err); err != nil {
 		return nil, nil, nil, fmt.Errorf("office repo: %w", err)
 	}
 	cleanups = append(cleanups, officeCleanup)
@@ -122,21 +151,21 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 		return nil, nil, nil, err
 	}
 	terminalRepoImpl, err := terminalrepo.NewWithDB(writer, reader, log)
-	if err := recordRequiredStore(tracker, "terminal", err); err != nil {
+	if err := recordRequiredStore(ctx, tracker, "terminal", err); err != nil {
 		return nil, nil, nil, fmt.Errorf("terminal repo: %w", err)
 	}
 	if err := checkStartupContext(ctx, "quick terminal repository"); err != nil {
 		return nil, nil, nil, err
 	}
 	quickTerminalRepoImpl, err := quickterminalrepository.NewWithDB(writer, reader)
-	if err := recordRequiredStore(tracker, "quick-terminal", err); err != nil {
+	if err := recordRequiredStore(ctx, tracker, "quick-terminal", err); err != nil {
 		return nil, nil, nil, fmt.Errorf("quick terminal repo: %w", err)
 	}
 	if err := checkStartupContext(ctx, "runtime flags repository"); err != nil {
 		return nil, nil, nil, err
 	}
 	runtimeFlagsStore, err := runtimeflags.NewSQLiteStore(writer, reader)
-	if err := recordRequiredStore(tracker, "runtime-flags", err); err != nil {
+	if err := recordRequiredStore(ctx, tracker, "runtime-flags", err); err != nil {
 		return nil, nil, nil, fmt.Errorf("runtime flags store: %w", err)
 	}
 
@@ -144,7 +173,7 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 		return nil, nil, nil, err
 	}
 	authRepo, err := authstore.New(writer, reader)
-	if err := recordRequiredStore(tracker, "auth", err); err != nil {
+	if err := recordRequiredStore(ctx, tracker, "auth", err); err != nil {
 		return nil, nil, nil, fmt.Errorf("auth store: %w", err)
 	}
 	if err := checkStartupContext(ctx, "secret repository"); err != nil {
@@ -154,27 +183,44 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("master key: %w", err)
 	}
+	reissueSigner, reissueSignerSource, err := selectGitCredentialReissueSigner(
+		cfg.GitHubCredentialBroker, masterKeyProvider.Key(),
+	)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	if err := checkStartupContext(ctx, "secret store"); err != nil {
 		return nil, nil, nil, err
 	}
 	secretStore, cleanup, err := secrets.Provide(writer, reader, masterKeyProvider)
-	if err := recordRequiredStore(tracker, "secrets", err); err != nil {
+	if err := recordRequiredStore(ctx, tracker, "secrets", err); err != nil {
 		return nil, nil, nil, fmt.Errorf("secret store: %w", err)
 	}
 	cleanups = append(cleanups, cleanup)
 
+	sshConnectionStore, err := sshconnections.NewStore(writer)
+	if err == nil {
+		err = sshConnectionStore.MigrateLegacyExecutors(ctx)
+	}
+	if err == nil {
+		err = sshConnectionStore.RecoverAbandonedRuntimeLaunches(ctx)
+	}
+	if err := recordRequiredStore(ctx, tracker, "ssh-connections", err); err != nil {
+		return nil, nil, nil, fmt.Errorf("SSH connection store: %w", err)
+	}
+	sshConnectionStore.ActivateMigrationMetrics()
 	if err := checkStartupContext(ctx, "system settings and hostname repositories"); err != nil {
 		return nil, nil, nil, err
 	}
 	systemSettings, err := systemsettings.NewStore(pool)
-	if err := recordRequiredStore(tracker, "system-settings", err); err != nil {
+	if err := recordRequiredStore(ctx, tracker, "system-settings", err); err != nil {
 		return nil, nil, nil, fmt.Errorf("system settings store: %w", err)
 	}
 	if err := checkStartupContext(ctx, "hostname repository"); err != nil {
 		return nil, nil, nil, err
 	}
 	hostnameCache, err := hostnames.NewStore(writer, reader)
-	if err := recordRequiredStore(tracker, "auth-hostnames", err); err != nil {
+	if err := recordRequiredStore(ctx, tracker, "auth-hostnames", err); err != nil {
 		return nil, nil, nil, fmt.Errorf("hostname cache store: %w", err)
 	}
 
@@ -182,38 +228,104 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 		return nil, nil, nil, err
 	}
 	telemetryStore, err := telemetrycontract.NewWithDB(writer, reader)
-	if err := recordRequiredStore(tracker, "telemetry-contract", err); err != nil {
+	if err := recordRequiredStore(ctx, tracker, "telemetry-contract", err); err != nil {
 		return nil, nil, nil, fmt.Errorf("telemetry contract store: %w", err)
 	}
 	activateTelemetryContracts(ctx, telemetryStore, log)
 
 	repos := &Repositories{
-		RequiredStores: tracker,
-		Task:           taskRepoImpl,
-		Analytics:      analyticsRepo,
-		AgentSettings:  agentSettingsRepo,
-		User:           supportRepos.user,
-		UserAccounts:   supportRepos.userAccounts,
-		Notification:   supportRepos.notification,
-		Editor:         supportRepos.editor,
-		Prompts:        supportRepos.prompts,
-		Utility:        supportRepos.utility,
-		Workflow:       workflowRepo,
-		Secrets:        secretStore,
-		Office:         officeRepo,
-		Terminal:       terminalRepoImpl,
-		QuickTerminal:  quickTerminalRepoImpl,
-		RuntimeFlags:   runtimeFlagsStore,
-		Auth:           authRepo,
-		HostnameCache:  hostnameCache,
-		SystemSettings: systemSettings,
+		RequiredStores:                   tracker,
+		gitCredentialReissueSigner:       reissueSigner,
+		gitCredentialReissueSignerSource: reissueSignerSource,
+		Task:                             taskRepoImpl,
+		Analytics:                        analyticsRepo,
+		AgentSettings:                    agentSettingsRepo,
+		User:                             supportRepos.user,
+		UserAccounts:                     supportRepos.userAccounts,
+		Notification:                     supportRepos.notification,
+		Editor:                           supportRepos.editor,
+		Prompts:                          supportRepos.prompts,
+		Utility:                          supportRepos.utility,
+		Workflow:                         workflowRepo,
+		Secrets:                          secretStore,
+		Office:                           officeRepo,
+		Terminal:                         terminalRepoImpl,
+		QuickTerminal:                    quickTerminalRepoImpl,
+		RuntimeFlags:                     runtimeFlagsStore,
+		Auth:                             authRepo,
+		HostnameCache:                    hostnameCache,
+		SystemSettings:                   systemSettings,
+		SSHConnections:                   sshConnectionStore,
+		SSHIdentityVault:                 secrets.NewSSHIdentityVault(masterKeyProvider),
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, nil, nil, err
 	}
+	if !applyStartupRuntimeFlagsForStorage(ctx, cfg, repos, log) {
+		return nil, nil, nil, fmt.Errorf("resolve startup runtime flags")
+	}
+	if !validateResolvedFeaturePairForStorage(cfg, log) {
+		return nil, nil, nil, fmt.Errorf("validate resolved feature configuration")
+	}
+	enabled := cfg.Features.UsageHistory
+	toggler, ok := analyticsRepo.(interface{ SetUsageHistoryEnabled(bool) })
+	if !ok {
+		return nil, nil, nil, fmt.Errorf("analytics store does not support usage history toggle")
+	}
+	toggler.SetUsageHistoryEnabled(enabled)
+	taskRepoImpl.SetUsageHistoryEnabled(enabled)
+	if err := checkStartupContext(ctx, "usage history reconciliation"); err != nil {
+		return nil, nil, nil, err
+	}
+	if err := reconcileUsageHistoryToggleForStorage(ctx, enabled, analyticsRepo); err != nil {
+		return nil, nil, nil, err
+	}
+	logGitCredentialReissueSignerSelected(log, reissueSignerSource)
+	if enabled {
+		projector, ok := analyticsRepo.(analyticsservice.UsageProjectionBatchStore)
+		if !ok {
+			return nil, nil, nil, fmt.Errorf("analytics store does not support usage history projection")
+		}
+		if err := checkStartupContext(ctx, "usage history projection"); err != nil {
+			return nil, nil, nil, err
+		}
+		control := newUsageHistoryProjectionForStorage(ctx, projector, log)
+		repos.UsageHistoryStop = control.stop
+		repos.usageHistoryControl = control
+		cleanups = append(cleanups, control.stop)
+	}
 	initialized = true
+	startup.EndStep(ctx, startup.StepStoresRepositories)
 	startup.SetPhase(ctx, startup.InitializingServices)
+	startup.BeginStep(ctx, startup.StepStoresServices)
+	startup.SetTotal(ctx, startup.StepStoresServices, int64(tracker.SweepTotal(startup.StepStoresServices)))
 	return pool, repos, cleanups, nil
+}
+
+func reconcileUsageHistoryToggle(ctx context.Context, enabled bool, analyticsRepo analyticsrepository.Repository) error {
+	if enabled {
+		resumer, ok := analyticsRepo.(interface {
+			ResumeUsageHistoryAfterDisabledPeriod(context.Context) error
+		})
+		if !ok {
+			return fmt.Errorf("analytics store does not support usage history resume")
+		}
+		return wrapUsageHistoryToggleError("resume", resumer.ResumeUsageHistoryAfterDisabledPeriod(ctx))
+	}
+	reopener, ok := analyticsRepo.(interface {
+		ReopenUsageHistoryAfterDisabledPeriod(context.Context) error
+	})
+	if !ok {
+		return fmt.Errorf("analytics store does not support usage history reopen")
+	}
+	return wrapUsageHistoryToggleError("reopen", reopener.ReopenUsageHistoryAfterDisabledPeriod(ctx))
+}
+
+func wrapUsageHistoryToggleError(action string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%s usage history after disabled period: %w", action, err)
 }
 
 func checkStartupContext(ctx context.Context, stage string) error {
@@ -246,7 +358,7 @@ func provideSupportRepos(ctx context.Context, writer, reader *sqlx.DB, tracker *
 	}
 	userRepo, cleanup, err := userstore.Provide(writer, reader)
 	cleanups = append(cleanups, cleanup)
-	if err := recordRequiredStore(tracker, "user", err); err != nil {
+	if err := recordRequiredStore(ctx, tracker, "user", err); err != nil {
 		return repos, cleanups, err
 	}
 	repos.user = userRepo
@@ -258,7 +370,7 @@ func provideSupportRepos(ctx context.Context, writer, reader *sqlx.DB, tracker *
 	}
 	notificationRepo, cleanup, err := notificationstore.Provide(ctx, writer, reader)
 	cleanups = append(cleanups, cleanup)
-	if err := recordRequiredStore(tracker, "notification", err); err != nil {
+	if err := recordRequiredStore(ctx, tracker, "notification", err); err != nil {
 		return repos, cleanups, err
 	}
 	repos.notification = notificationRepo
@@ -268,7 +380,7 @@ func provideSupportRepos(ctx context.Context, writer, reader *sqlx.DB, tracker *
 	}
 	editorRepo, cleanup, err := editorstore.Provide(writer, reader)
 	cleanups = append(cleanups, cleanup)
-	if err := recordRequiredStore(tracker, "editor", err); err != nil {
+	if err := recordRequiredStore(ctx, tracker, "editor", err); err != nil {
 		return repos, cleanups, err
 	}
 	repos.editor = editorRepo
@@ -278,7 +390,7 @@ func provideSupportRepos(ctx context.Context, writer, reader *sqlx.DB, tracker *
 	}
 	promptRepo, cleanup, err := promptstore.Provide(writer, reader)
 	cleanups = append(cleanups, cleanup)
-	if err := recordRequiredStore(tracker, "prompts", err); err != nil {
+	if err := recordRequiredStore(ctx, tracker, "prompts", err); err != nil {
 		return repos, cleanups, err
 	}
 	repos.prompts = promptRepo
@@ -288,7 +400,7 @@ func provideSupportRepos(ctx context.Context, writer, reader *sqlx.DB, tracker *
 	}
 	utilityRepo, cleanup, err := utilitystore.Provide(writer, reader)
 	cleanups = append(cleanups, cleanup)
-	if err := recordRequiredStore(tracker, "utility", err); err != nil {
+	if err := recordRequiredStore(ctx, tracker, "utility", err); err != nil {
 		return repos, cleanups, err
 	}
 	repos.utility = utilityRepo
@@ -297,13 +409,18 @@ func provideSupportRepos(ctx context.Context, writer, reader *sqlx.DB, tracker *
 }
 
 // recordRequiredStore records a constructor result before the process can
-// expose readiness. Initialization failures remain fatal to the caller.
-func recordRequiredStore(tracker *requiredstores.Tracker, id string, initErr error) error {
+// expose readiness. Initialization failures remain fatal to the caller. A
+// successful admission advances the store-admission sweep step its catalog
+// descriptor names, by one.
+func recordRequiredStore(ctx context.Context, tracker *requiredstores.Tracker, id string, initErr error) error {
 	if trackerErr := tracker.Record(id, initErr); trackerErr != nil {
 		return trackerErr
 	}
 	if initErr != nil {
 		return fmt.Errorf("required store %q: %w", id, initErr)
+	}
+	if sweep, ok := tracker.DescriptorSweep(id); ok {
+		startup.Advance(ctx, sweep, 1)
 	}
 	return nil
 }

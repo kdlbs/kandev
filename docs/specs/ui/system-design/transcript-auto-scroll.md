@@ -4,7 +4,7 @@ system: ui
 requirements:
   - REQ-UI-TRANSCRIPT-AUTO-SCROLL-001
 created: 2026-08-27
-updated: 2026-09-07
+updated: 2026-12-18
 owners:
   - kandev
 ---
@@ -30,7 +30,8 @@ restoration, and catch-up after the user enables auto-scroll again.
 
 `message-list-native-scroll.ts` owns one helper that places the native scroll
 container at its maximum vertical offset with a write-only scroll command. The
-common message-update and work-start paths call this helper. They do not read
+common message-update and work-start paths call this helper when chat motion
+is disabled. They do not read
 `scrollHeight`, `clientHeight`, a bounding rectangle, or computed style before
 the write.
 
@@ -42,7 +43,12 @@ to the top of the scroll container.
 The existing near-bottom reference remains the decision input. The helper does
 not add a second animation frame, smooth scrolling, or a resize observer.
 
-Tests instrument the common append path. A `scrollHeight` getter fails the test
+When chat motion is enabled, the same policy requests the cancelable frame
+controller in [Chat Motion](chat-motion.md). That controller reads geometry only
+in scheduled frames. Initial placement, restoration, and prepend compensation
+remain immediate and cancel any active motion before placing the viewport.
+
+Tests instrument the immediate append path. A `scrollHeight` getter fails the test
 if that path reads it. The scroll setter records the WebKit-safe offset.
 
 ## Persistent-panel visibility lifecycle
@@ -99,6 +105,26 @@ place.
 The visibility lifecycle uses component refs only. It does not add persisted
 scroll state or change the existing per-session disabled-position storage.
 
+## Scroll-position persistence
+
+Each native transcript producer defers its scroll-position capture by one
+animation frame. The capture uses the current visible position or its existing
+frozen or remembered position, then calls the synchronous
+`setTranscriptScrollTop` action with the existing per-session storage key.
+Producers keep independent frame queues.
+
+Cancelling or flushing a queue invalidates its scheduled callback. A late
+callback cannot capture a detached position, consume a replacement frame or
+repeat a synchronous flush. Cancellation drops the pending capture without
+publishing. A later schedule can create a new frame normally.
+
+Detaching a confirmed placement synchronously flushes its current position,
+including an unscheduled final capture. Detaching an unfinished initial
+placement for the same session cancels its pending capture. Session replacement
+retains the outgoing session's existing final-capture rule. Message delivery,
+permissions, turn completion, reader intent, native following and the generic
+panel offset restore retain their current owners and timing.
+
 ## Environment-change rebuild lifecycle
 
 `buildEnvSwitchAction` distinguishes an environment-changing task switch from
@@ -146,11 +172,121 @@ replaying an intersection observed while blocked, `useLazyLoadSentinel` invokes
 the consumer's current-geometry predicate. The transcript starts pagination
 only if the current sentinel and scroll root remain inside the preload region.
 The same current-geometry rule applies when a stale request hands an observed
-intersection to a replacement view.
+intersection to a replacement view or a scroll gesture retries a disarmed
+sentinel. Prepend anchoring can emit an upward scroll before the observer
+reports its exit, so a cached intersection alone cannot authorize a retry.
 
 Same-environment session switches return before arming this lifecycle.
 Maximize, un-maximize, preset, and custom-layout rebuilds retain the existing
 `pendingChatScrollTop` path and do not request session initialization.
+
+## Initial placement completion and explicit latest navigation
+
+The native coordinator owns initial placement for every session visit, including
+visits without a Dockview environment-switch token. History refresh readiness
+selects provisional versus final placement in both cases. A provisional write
+cannot consume final placement. A visit identity guards callbacks across session
+changes, hidden panels, and unmounts.
+
+Placement distinguishes a temporary blocker from a successful transfer of
+ownership. Explicit navigation, an unread target, and a valid same-transcript
+layout restore retain priority. A matching restore can complete initialization
+only through its actual application. An unrelated or stale restore cannot
+consume the incoming session's placement. The existing layout restore producer
+must identify its session and generation if those cannot otherwise be proven.
+A transient programmatic lock defers placement until release. User navigation
+cancels pending automatic placement instead of triggering a later bottom write.
+
+The coordinator observes blocker release explicitly. It does not depend on an
+unrelated message update. Provisional placement records success only after an
+actual write. Initial geometry must be visible and measurable. Older-history
+pagination remains blocked until placement completes or transfers to a valid
+owner, including ordinary visits without an environment-switch token.
+
+The existing bottom-follow lifecycle also handles content-size changes. A
+content ResizeObserver can wake the guarded controller when asynchronous rows
+change size. The follow-intent observer also records geometry on content resize,
+including changes that emit no scroll event. Content growth preserves follow for
+native restoration in either direction within the size change. Content shrinkage
+preserves follow only for matching upward anchoring within the size change.
+Automatic writes stop on reader interaction, disabled auto-scroll, explicit
+navigation, hidden panels, or session replacement. It disconnects on cleanup. Initial placement stays
+immediate. Normal append commits retain the write-only path and chat-motion
+contract. No unbounded frame retry loop is introduced.
+
+`MessageListHandle` exposes an explicit latest-position action. The native list
+implements it with the shared WebKit-safe bottom helper, cancels older motion
+and initial callbacks, and refreshes near-bottom state. It does not mutate the
+auto-scroll preference. Existing last-prompt and start navigation keep their
+meaning. The action targets the transcript end, including grouped assistant
+output, rather than looking up the last user-message identifier.
+
+The native transcript reports whether content remains below the viewport through
+`hasTranscriptProgressedPastView`. A shared localized Button appears above the
+composer, outside the scrolling content, only while that condition is true.
+It remains available when optional navigation controls are hidden. Desktop uses
+a compact 28px control. Phone and coarse-pointer layouts use at least 44px.
+The phone retains the full-height Chat surface, safe-area clearance, and one
+vertical scroll owner. Keyboard activation keeps focus on a stable transcript
+or composer target when the button disappears.
+
+## Live-turn follow intent
+
+The follow controller separates reader intent from current distance to the
+bottom. Sending from a bottom-following position preserves that intent across
+the optimistic prompt, composer resize, working-state changes, and content growth.
+A scroll event caused by application placement or browser layout does not by
+itself establish reader intent.
+
+Upward wheel, touch, keyboard, and scrollbar movement cancels follow intent.
+This input handling exists independently of the animation driver and OS motion
+preference. Small upward movements do not inherit the ordinary 100px proximity
+heuristic. A working-state transition cannot clear the reader's pause. Returning
+to the bottom or explicit latest navigation can clear it when auto-scroll is
+enabled. The saved preference and temporary reader pause remain separate state.
+
+Content-size and viewport-size correction use this same intent. The complete
+footer, including `AgentStatus`, belongs to the content boundary. A delayed
+running-status render must not remain clipped merely because message identity
+and `isWorking` did not change. Scheduled correction rechecks user intent and
+session identity before writing. Motion settings choose the movement style,
+not whether reader gestures are respected.
+
+## Quick Chat history and resize settlement
+
+Quick Chat uses the same initial-placement lifecycle as task Chat.
+`QuickChatMessageSurface` forwards `panelState.historyRefreshPending` to
+`MessageList`, separately from `messagesLoading`. Cached rows can remain visible
+while a latest-window refresh is pending. Their placement is provisional until
+that refresh settles. Automatic agent recovery does not own transcript placement.
+The Tasks [resumption design](../../tasks/system-design/quick-chat-session-resumption.md)
+continues to own recovery policy and session identity.
+
+Content resize and native scroll notifications can arrive in either order.
+`useFollowIntent` retains the immediately preceding measurement, the
+pre-reflow baseline, and the interval's peak geometry needed to attribute
+native movement to content reflow until that movement is reconciled, including
+growth followed by shrinkage across multiple resizes. A content measurement
+alone must not erase that evidence while automatic placement is blocked.
+Blocker release retains the existing guarded correction for pending content
+growth. Explicit reader input still cancels following immediately. Disabled
+auto-scroll, unread targets, navigation, and session replacement retain their
+existing guards. The correction adds no timer loop or synchronous measurement
+to message commits.
+
+A connection change invalidates an in-flight cached refresh. Its provisional
+placement settles immediately instead of waiting for a request whose
+generation can no longer commit; the reconnect recovery path owns subsequent
+history updates.
+
+Desktop Quick Chat retains its floating dialog and expanded view. Phone Quick
+Chat retains the full-height dialog, safe-area clearance, and fixed composer.
+The native transcript remains the single vertical scroll owner in each view.
+History settlement and delayed footer layout keep the latest row and active
+`AgentStatus` within that viewport while bottom-follow intent remains active.
+Required tests cover a disposable backend restart, cached refresh, both notification
+orders, and reader cancellation on desktop and phone. These cases map to
+`AC-UI-TRANSCRIPT-AUTO-SCROLL-001.16`, `.17`, `.19`, and `.20`.
 
 ## Interaction boundaries
 
@@ -179,8 +315,7 @@ overflow anchoring.
 ## Responsive behavior
 
 Desktop and mobile use the same native transcript, store state, and bottom
-placement helper. The transcript remains the only vertical scroll owner. No
-control, copy, layout, or touch target changes.
+placement helper. The transcript remains the only vertical scroll owner. The explicit latest-message action uses the same scroll owner on both surfaces.
 
 The inactive persistent-portal state exists only in the desktop Dockview
 workbench. Mobile renders one selected `TaskChatPanel` and replaces its session
@@ -231,3 +366,104 @@ intersection. Message content and saved offsets are not logged.
 ## Related decisions
 
 - [Isolate Replaceable Session Stream Traffic](../../../decisions/2026-08-02-isolate-replaceable-session-stream-traffic.md)
+
+## Implementation plans
+
+- [Quick Chat restart scroll](../../../plans/quick-chat-restart-scroll/plan.md)
+- [Initial history placement and latest navigation](../../../plans/transcript-initial-history-placement/plan.md)
+- [Earlier task-switch continuity](../../../plans/transcript-task-switch-continuity/plan.md)
+
+The new package extends ordinary entry and completion handling. Earlier completed
+packages remain historical delivery records, not evidence for the new criteria.
+
+## Native input settlement
+
+Pending upward intent belongs to its session and observed scroll origin.
+An old-edge scroll event cannot consume that intent while the reader remains
+at the old bottom. An away-from-bottom observation clears the pending origin
+but preserves reading mode. A later return to the measured bottom resumes
+following. Fresh downward keys (End, PageDown, ArrowDown, and unshifted Space),
+downward touch movement, and explicit latest navigation supersede pending
+upward intent. Keys handled by nested editable controls or prevented events
+do not.
+
+A recent positive pixel wheel may record the bottom that its delta can reach.
+When its native scroll reaches that observed edge within the existing input
+window, the follow owner can catch up to content that grew after the wheel.
+Partial wheels, zoom gestures, competing input, inactive owners, and disabled
+following do not authorize that catch-up. Current content-reflow safeguards
+continue to preserve following independently of reader input.
+
+## Nested scrolling and multiline sends
+
+For AC-UI-TRANSCRIPT-AUTO-SCROLL-001.19 through .22, classify the gesture
+before cancelling follow. In `chat-scroll-motion.ts`, inspect only ancestors
+between the event target and transcript. If a scrollable descendant can
+consume vertical input in that direction, leave its native behavior intact.
+Respect contained overscroll at boundaries. Passive wheel and touch listeners
+may observe the nested surface after the browser applied its final scroll step.
+At a chaining edge keep follow pending until the transcript itself moves
+upward; a child that only reaches its own edge must not pause follow, while a
+subsequent genuine upward gesture that scrolls the transcript pauses it.
+Re-evaluate each touch move as the inner surface reaches its limit. Share
+this decision with wheel bookkeeping in `message-list-native-scroll.ts` so
+inner movement cannot resume a paused reader either. Preserve zoom, editable
+keys and scrollbar handling. Keep the desktop anchored prompt and phone tool
+surfaces native.
+
+Follow the existing enabled bottom state through composer shrink, prompt
+commit, indicator layout and reply growth. Reuse the viewport and content
+resize paths and bounded motion. Never assume that sending grants permission
+to override a reader, saved preference, unread target or navigation lock.
+Verify prompt bounds separately from the remaining scroll distance.
+
+## Holding a visible row across preparation changes
+
+For AC-UI-TRANSCRIPT-AUTO-SCROLL-001.20 and .23, the native list must preserve
+the screen coordinate of a surviving message when the preparation row enters
+or leaves above it. Keep the eligibility rules in `use-processed-messages.ts`.
+At the list boundary compare preparation presence across updates. Only on a
+structural transition during paused reading, capture a visible stable message
+key and its offset from the scroll root before DOM mutation. A small React
+snapshot boundary can read the previous DOM in `getSnapshotBeforeUpdate`
+and apply the correction in `componentDidUpdate` before paint. Reuse the
+native row lookup and prepend offset calculation. Add the measured offset
+difference to the current scroll position, clamped to the available range.
+This handles expanded status heights and upstream anchoring without a fixed
+pixel constant. Avoid layout reads on ordinary streaming commits.
+
+Restrict correction to the same visible session and root. Skip missing
+anchors, hidden panels, initial placement, explicit navigation and an active
+prepend restore. Preserve disabled offset freezing and enabled bottom follow.
+Do not start a motion or classify the correction as reader input. A subsequent
+deliberate return to latest must still resume follow. Measure a visible row
+through completion in desktop and phone browsers, including the frame when
+the preparation row vanishes. A constant scroll offset alone cannot establish
+that the reader's text stayed still.
+
+## Reading expanded thinking
+
+For AC-UI-TRANSCRIPT-AUTO-SCROLL-001.24, treat an explicit Thinking toggle
+as a reading action before the row mutates. Expose a transcript-local callback
+to ThinkingMessage through React context with a safe fallback outside a list.
+Keep ExpandableRow and unrelated clicks unchanged. The native coordinator
+cancels pending motion and resize follow, clears stale wheel catch-up and
+uses its existing reader pause. Leave the saved preference untouched.
+
+Suppress native overflow anchoring on this scroll root before the toggle
+commits. A visible TranscriptAutoScrollAnchor can otherwise move the reader
+even with application follow paused. Keep suppression during inspection,
+respecting the existing disabled and motion policies on release. Reconcile
+against the resulting bottom gap after layout, including collapse without
+a scroll event. At the bottom clear the inspection pause and allow normal
+enabled following. Use existing bottom return and Jump to latest handling
+for later returns. Clear local state on root or session replacement and
+cleanup. Preserve navigation and restore priority. Avoid repeated offset
+writes or timers. Desktop and phone keep one native scroll owner.
+
+Use identical padding, wrapping and type metrics for plain code and the
+highlighted Shiki result so that loading syntax colors preserves line layout.
+
+Test the header's screen coordinate frame by frame through multiline expansion,
+delayed rendering and collapse. Verify reduced motion with browser anchoring
+available and verify fresh output after returning to latest.

@@ -1,0 +1,17 @@
+Go focused verification (working tree on 425a4ac8d3 + fixup changes)
+Command: go test -tags fts5 ./cmd/mock-agent ./internal/agentctl/server/opencodeplugin ./internal/agentctl/server/process ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/adapter/transport/shared ./internal/agent/runtime/lifecycle ./internal/agentctl/server/config -count=1
+ok  	github.com/kandev/kandev/cmd/mock-agent	6.425s
+ok  	github.com/kandev/kandev/internal/agentctl/server/opencodeplugin	0.519s
+ok  	github.com/kandev/kandev/internal/agentctl/server/process	254.116s
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp	27.418s
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acpv2	2.833s
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared	0.199s
+ok  	github.com/kandev/kandev/internal/agent/runtime/lifecycle	331.399s
+ok  	github.com/kandev/kandev/internal/agentctl/server/config	0.118s
+
+Post-refactor focused recheck after behavior-preserving lint refactor (parent full run above covers unchanged packages).
+Command: go test -tags fts5 ./cmd/mock-agent ./internal/agentctl/server/adapter/transport/acpv2 -count=1
+ok  	github.com/kandev/kandev/cmd/mock-agent	10.262s
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acpv2	2.777s
+Command: go test -tags fts5 ./internal/agentctl/server/process -run '^TestOpenCodeContextBindingWaitsForPluginConfigApplication$' -count=1
+ok  	github.com/kandev/kandev/internal/agentctl/server/process	0.400s

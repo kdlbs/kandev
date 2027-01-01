@@ -28,7 +28,7 @@ this additive distribution profile fits this design; a separate ADR is not
 needed. The [existing lifecycle](agent-authored-web-apps.md) still owns authoring,
 promotion, editing, rollback, and deletion. The
 [plugin web-app contract](../../plugins/system-design/isolated-web-app-contributions.md)
-owns runtime isolation. This document adds portable distribution to both.
+owns the runtime trust boundary. This document adds portable distribution to both.
 
 ## Requirement mapping
 
@@ -43,7 +43,7 @@ owns runtime isolation. This document adds portable distribution to both.
 
 ## Existing implementation and additive changes
 
-- `internal/plugins/manifest.Manifest` already supports isolated `ui.web_apps`.
+- `internal/plugins/manifest.Manifest` already supports packaged `ui.web_apps`.
   `IsStaticWebAppOnly` identifies the static runtime form, but the distribution
   validator must also reject every non-canvas contribution and managed field.
 - `internal/plugins/pkgtar.validateInstallManifest` requires a managed binary.
@@ -436,6 +436,13 @@ known, with visible placeholders otherwise. Never put credentials in commands.
 GitLab/Bitbucket instructions describe manual hosting for direct links; their
 repositories are not accepted by the GitHub-only official registry in v1.
 
+`CanvasShareHelp` copies the displayed registry example through the shared
+`copyToClipboard` utility. Its modern clipboard rejection falls back to a DOM
+copy within the active dialog; the boolean result controls copied feedback. A
+failed attempt clears copied feedback, including after a previous success. The
+example, review-derived package ID, translations, and sharing layout remain
+unchanged. This host action does not publish or modify registry data.
+
 ## Mobile contract
 
 - Entry points are the Plugins settings page and existing workspace/canvas
@@ -477,7 +484,7 @@ and URL queries. Use content-free diagnostics; add no usage telemetry service.
 The [implementation plan](../../../plans/canvas-marketplace/plan.md) maps each
 criterion to proposed unit, integration, registry, and desktop/mobile tests.
 Tests must prove export-to-import round trips, project-source recovery after
-executor cleanup, digest-bound review, concurrent retry receipts, isolation,
+executor cleanup, digest-bound review, concurrent retry receipts, runtime policies,
 registry URL validation, screenshot-free export/import, plugin galleries,
 gate-off behavior, and native installer compatibility.
 

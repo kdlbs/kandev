@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -13,19 +14,27 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/managedruntime"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
 	"github.com/kandev/kandev/internal/agent/runtime/activity"
 	"github.com/kandev/kandev/internal/agentctl/tracing"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/appctx"
+	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/worktree"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
 // ErrSessionWorkspaceNotReady indicates the task session exists but does not yet
 // have a resolved workspace path (typically while worktree preparation is in progress).
 var ErrSessionWorkspaceNotReady = errors.New("session workspace not ready")
+
+var errWorkspaceEnvironmentCreating = errors.New("task environment is not attachable")
 
 // ErrSessionTerminal indicates that an agent-start operation reached a terminal
 // session state. Workspace-only admission deliberately does not return this
@@ -101,19 +110,17 @@ func (m *Manager) GetOrEnsureExecution(ctx context.Context, sessionID string) (*
 		}
 	}
 
-	// Fast path: execution already in memory
-	if execution, exists := m.executionStore.GetBySessionID(sessionID); exists {
-		if err := m.ensureCachedWorkspaceExecutionAdmitted(ctx, execution); err != nil {
-			return nil, err
-		}
-		return execution, nil
-	}
-
-	// Slow path: create on-demand, deduplicated by sessionID-keyed singleflight.
+	// Join the session operation before reading cached state so cleanup can retire it.
 	// Use ensureWorkspaceExecutionLocked (not EnsureWorkspaceExecutionForSession)
 	// to avoid recursing into the same singleflight slot we already hold.
+	// Generic workspace access can recover running compute. Activation has its own entry points.
+	ctx = agentruntime.WithPassiveSandboxAccess(ctx)
 	value, err := m.doCoalescedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
-		return m.ensureWorkspaceExecutionLocked(sharedCtx, "", sessionID)
+		// Workspace access can reuse retained terminal infrastructure after admission.
+		if execution, err := m.cachedWorkspaceExecution(sharedCtx, sessionID, ""); execution != nil || err != nil {
+			return execution, err
+		}
+		return m.ensureWorkspaceExecutionLocked(sharedCtx, "", sessionID, "")
 	})
 	if err != nil {
 		return nil, err
@@ -149,11 +156,8 @@ func (m *Manager) GetOrEnsureExecutionForEnvironment(ctx context.Context, taskEn
 		}
 	}
 
-	if execution, exists := m.executionStore.GetByTaskEnvironmentID(taskEnvironmentID); exists {
-		if err := m.ensureCachedWorkspaceExecutionAdmitted(ctx, execution); err != nil {
-			return nil, err
-		}
-		return execution, nil
+	if execution, err := m.cachedWorkspaceExecutionForEnvironment(ctx, taskEnvironmentID); execution != nil || err != nil {
+		return execution, err
 	}
 
 	if m.workspaceInfoProvider == nil {
@@ -172,11 +176,15 @@ func (m *Manager) GetOrEnsureExecutionForEnvironment(ctx context.Context, taskEn
 	if info.TaskEnvironmentID != taskEnvironmentID {
 		return nil, fmt.Errorf("workspace info resolved environment %s, want %s", info.TaskEnvironmentID, taskEnvironmentID)
 	}
+	if err := validateWorkspaceFolderExecutor(info.ExecutorType, info.WorkspaceFolders); err != nil {
+		return nil, err
+	}
+	m.resolveWorkspaceInfoPath(ctx, info)
 	if info.WorkspacePath == "" {
 		return nil, fmt.Errorf("%w: task environment %s has no workspace path yet", ErrSessionWorkspaceNotReady, taskEnvironmentID)
 	}
-	if err := validateWorkspaceInfoForExecution(ctx, info); err != nil {
-		return nil, fmt.Errorf("%w: repository workspace failed validation", ErrSessionWorkspaceNotReady)
+	if err := m.validateWorkspacePreflight(ctx, info); err != nil {
+		return nil, err
 	}
 	if info.SessionID == "" {
 		return nil, fmt.Errorf("task environment %s has no task session", taskEnvironmentID)
@@ -185,35 +193,52 @@ func (m *Manager) GetOrEnsureExecutionForEnvironment(ctx context.Context, taskEn
 		return nil, err
 	}
 
+	if info.ExecutorType == string(agentruntime.RuntimeSprites) {
+		ctx = agentruntime.WithPassiveSandboxAccess(ctx)
+	}
+
 	// Share the sessionID-keyed bucket so we deduplicate against any concurrent
 	// GetOrEnsureExecution(sessionID) / EnsureWorkspaceExecutionForSession for
 	// the same session.
 	value, err := m.doCoalescedExecution(ctx, info.SessionID, func(sharedCtx context.Context) (interface{}, error) {
-		if execution, exists := m.executionStore.GetBySessionID(info.SessionID); exists {
+		if execution, err := m.cachedWorkspaceExecution(sharedCtx, info.SessionID, taskEnvironmentID); execution != nil || err != nil {
+			if err != nil {
+				return nil, err
+			}
 			if err := m.ensureWorkspaceSessionAdmitted(sharedCtx, info.TaskID, info); err != nil {
+				return nil, err
+			}
+			if err := m.ensureRetainedExecutionSelection(sharedCtx, execution, info); err != nil {
 				return nil, err
 			}
 			return execution, nil
 		}
-		if execution, exists := m.executionStore.GetByTaskEnvironmentID(taskEnvironmentID); exists {
-			if err := m.ensureWorkspaceSessionAdmitted(sharedCtx, info.TaskID, info); err != nil {
-				return nil, err
-			}
-			return execution, nil
-		}
+		// This slot is keyed by info.SessionID, so session-keyed peers receive
+		// its result. A sibling's execution that appeared after the fast path
+		// must not be shared under this session's key.
 		// createExecution publishes AgentctlStarting before spawning the
 		// waitForAgentctlReady goroutine, so frontend gates flip out of
 		// `undefined` even on this lazy-create path.
-		execution, err := m.createExecution(sharedCtx, info.TaskID, info)
+		if _, err := m.createExecution(sharedCtx, info.TaskID, info); err != nil {
+			return nil, err
+		}
+		execution, err := m.cachedWorkspaceExecution(sharedCtx, info.SessionID, taskEnvironmentID)
 		if err != nil {
 			return nil, err
+		}
+		if execution == nil {
+			return nil, fmt.Errorf("%w: workspace execution retired during creation", ErrSessionWorkspaceNotReady)
 		}
 		return execution, nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return value.(*AgentExecution), nil
+	execution := value.(*AgentExecution)
+	if err := m.validateWorkspaceExecutionEnvironment(execution, taskEnvironmentID); err != nil {
+		return nil, err
+	}
+	return execution, nil
 }
 
 // EnsureWorkspaceExecutionForSession ensures an agentctl execution exists for a specific task session.
@@ -221,11 +246,17 @@ func (m *Manager) GetOrEnsureExecutionForEnvironment(ctx context.Context, taskEn
 // If an execution already exists for the session, it returns it. Otherwise, it creates a new execution
 // using the session's workspace configuration from the database.
 //
-// Concurrent calls (including from GetOrEnsureExecution and
-// GetOrEnsureExecutionForEnvironment) are deduplicated via the same
-// sessionID-keyed singleflight bucket so they cannot race past their
-// individual check-then-act guards and create duplicate executions.
+// Concurrent calls share the sessionID-keyed singleflight bucket with workspace
+// access. Restoration runs its own admission and replacement checks so it cannot
+// inherit a terminal execution from a concurrent cache read.
 func (m *Manager) EnsureWorkspaceExecutionForSession(ctx context.Context, taskID, sessionID string) (*AgentExecution, error) {
+	return m.ensureWorkspaceExecutionForTaskEnvironmentSession(ctx, taskID, sessionID, "")
+}
+
+func (m *Manager) ensureWorkspaceExecutionForTaskEnvironmentSession(
+	ctx context.Context,
+	taskID, sessionID, expectedTaskEnvironmentID string,
+) (*AgentExecution, error) {
 	if sessionID == "" {
 		return nil, fmt.Errorf("session_id is required")
 	}
@@ -235,16 +266,8 @@ func (m *Manager) EnsureWorkspaceExecutionForSession(ctx context.Context, taskID
 		}
 	}
 
-	// Fast path: execution already in memory
-	if execution, exists := m.executionStore.GetBySessionID(sessionID); exists {
-		if err := m.ensureCachedWorkspaceExecutionAdmitted(ctx, execution); err != nil {
-			return nil, err
-		}
-		return execution, nil
-	}
-
-	value, err := m.doCoalescedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
-		return m.ensureWorkspaceExecutionLocked(sharedCtx, taskID, sessionID)
+	value, err := m.doSerializedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
+		return m.ensureWorkspaceExecutionLocked(sharedCtx, taskID, sessionID, expectedTaskEnvironmentID)
 	})
 	if err != nil {
 		return nil, err
@@ -257,12 +280,47 @@ func (m *Manager) doCoalescedExecution(
 	key string,
 	operation func(context.Context) (interface{}, error),
 ) (interface{}, error) {
-	result := m.ensureExecutionGroup.DoChan(key, func() (interface{}, error) {
+	for {
+		value, err := m.submitExecutionOperation(ctx, key, operation)
+		// An explicit activation may have joined a passive workspace lookup.
+		if errors.Is(err, ErrSandboxPaused) && !agentruntime.IsPassiveSandboxAccess(ctx) && ctx.Err() == nil {
+			continue
+		}
+		if _, serialized := value.(*serializedExecutionResult); !serialized || err != nil {
+			return value, err
+		}
+	}
+}
+
+func (m *Manager) submitExecutionOperation(
+	ctx context.Context,
+	key string,
+	operation func(context.Context) (interface{}, error),
+) (interface{}, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	result := m.ensureExecutionGroup.DoChan(coalescedExecutionKey(ctx, key), func() (interface{}, error) {
 		sharedCtx, cancel := m.coalescedExecutionContext(ctx)
 		defer cancel()
 		return operation(sharedCtx)
 	})
 	return awaitCoalescedResult(ctx, result)
+}
+
+// coalescedExecutionKey scopes the session-keyed singleflight bucket by the
+// held recovery claim's operation identity. A launch carrying a held recovery
+// admission must not join a workspace-only ensure peer's slot: the peer owns
+// no recovery authority and its inspection-busy failure would be inherited by
+// the authorized launch through the shared result. Callers without a claim
+// keep the plain session key, preserving the duplicate-execution protection
+// that motivated the shared bucket.
+func coalescedExecutionKey(ctx context.Context, key string) string {
+	claim := worktree.RecoveryClaimFromContext(ctx)
+	if claim == nil || claim.OperationID == "" {
+		return key
+	}
+	return key + "\x00recovery-claim:" + claim.OperationID
 }
 
 func (m *Manager) coalescedExecutionContext(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -304,65 +362,182 @@ func awaitCoalescedResult(
 	}
 }
 
-// ensureWorkspaceExecutionLocked is the body of EnsureWorkspaceExecutionForSession
-// run inside the sessionID-keyed singleflight bucket. Callers other than
-// EnsureWorkspaceExecutionForSession must already hold the singleflight slot.
-func (m *Manager) ensureWorkspaceExecutionLocked(ctx context.Context, taskID, sessionID string) (*AgentExecution, error) {
-	// Double-check after acquiring the slot — a peer in the same group may have
-	// finished while we were waiting.
-	if execution, exists := m.executionStore.GetBySessionID(sessionID); exists {
-		if err := m.ensureCachedWorkspaceExecutionAdmitted(ctx, execution); err != nil {
+// cachedWorkspaceExecutionForEnvironment serializes cache access with session cleanup.
+func (m *Manager) cachedWorkspaceExecutionForEnvironment(ctx context.Context, taskEnvironmentID string) (*AgentExecution, error) {
+	candidate, exists := m.executionStore.GetByTaskEnvironmentID(taskEnvironmentID)
+	if !exists {
+		return nil, nil
+	}
+	var sessionID string
+	if err := m.executionStore.WithRLock(candidate.ID, func(current *AgentExecution) {
+		if current == candidate {
+			sessionID = current.SessionID
+		}
+	}); err != nil || sessionID == "" {
+		return nil, nil
+	}
+	if candidate.RuntimeName == agentruntime.RuntimeSprites {
+		ctx = agentruntime.WithPassiveSandboxAccess(ctx)
+	}
+	value, err := m.doSerializedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
+		return m.cachedWorkspaceExecution(sharedCtx, sessionID, taskEnvironmentID)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return value.(*AgentExecution), nil
+}
+
+// cachedWorkspaceExecution waits for retirement and validates the cached owner.
+// An empty environment ID checks only the session registration and admission.
+func (m *Manager) cachedWorkspaceExecution(ctx context.Context, sessionID, taskEnvironmentID string) (*AgentExecution, error) {
+	execution, exists := m.executionStore.GetBySessionID(sessionID)
+	if !exists {
+		return nil, nil
+	}
+	if err := execution.remoteInstanceLifecycleMu.LockContext(ctx); err != nil {
+		return nil, err
+	}
+	defer execution.remoteInstanceLifecycleMu.Unlock()
+	if current, present := m.executionStore.GetBySessionID(sessionID); !present || current != execution {
+		return nil, nil
+	}
+	if taskEnvironmentID != "" {
+		if err := m.validateWorkspaceExecutionEnvironment(execution, taskEnvironmentID); err != nil {
 			return nil, err
 		}
-		return execution, nil
 	}
-
-	if m.workspaceInfoProvider == nil {
-		return nil, fmt.Errorf("workspace info provider not configured")
+	if err := m.CheckExecutionPolicy(executionPolicyType(execution)); err != nil {
+		return nil, err
 	}
+	if err := m.ensureCachedWorkspaceExecutionAdmitted(ctx, execution); err != nil {
+		return nil, err
+	}
+	if err := m.checkPassiveSpriteExecution(ctx, execution); err != nil {
+		return nil, err
+	}
+	return execution, nil
+}
 
-	info, err := m.workspaceInfoProvider.GetWorkspaceInfoForSession(ctx, taskID, sessionID)
+func (m *Manager) checkPassiveSpriteExecution(ctx context.Context, execution *AgentExecution) error {
+	if execution.RuntimeName != agentruntime.RuntimeSprites || !agentruntime.IsPassiveSandboxAccess(ctx) {
+		return nil
+	}
+	status, ok := m.readCurrentSpriteStatus(ctx, m.remoteStatusInstance(ctx, execution))
+	if !ok || status.State != spriteStateRunning || status.ErrorMessage != "" {
+		return ErrSandboxPaused
+	}
+	return nil
+}
+
+// validateWorkspaceExecutionEnvironment rejects missing or mismatched registered runtimes.
+func (m *Manager) validateWorkspaceExecutionEnvironment(execution *AgentExecution, taskEnvironmentID string) error {
+	if execution == nil {
+		return fmt.Errorf("%w: workspace execution is unavailable", ErrSessionWorkspaceNotReady)
+	}
+	matches := false
+	if err := m.executionStore.WithRLock(execution.ID, func(current *AgentExecution) {
+		matches = current == execution && current.TaskEnvironmentID == taskEnvironmentID
+	}); err != nil || !matches {
+		return fmt.Errorf("%w: execution does not match the requested task environment", ErrSessionWorkspaceNotReady)
+	}
+	return nil
+}
+
+// workspaceExecutionStatusReusable reports whether a cached execution can host
+// workspace-only work. Terminal executions must be replaced, not reused: their
+// agentctl may already be stopped even though the execution remains in memory.
+func (m *Manager) workspaceExecutionStatusReusable(execution *AgentExecution) bool {
+	if execution == nil {
+		return false
+	}
+	reusable := false
+	if err := m.executionStore.WithRLock(execution.ID, func(current *AgentExecution) {
+		switch current.Status {
+		case v1.AgentStatusPending, v1.AgentStatusStarting, v1.AgentStatusRunning, v1.AgentStatusReady:
+			reusable = true
+		}
+	}); err != nil {
+		return false
+	}
+	return reusable
+}
+
+// ensureWorkspaceExecutionLocked runs inside the sessionID-keyed singleflight
+// bucket. Callers other than EnsureWorkspaceExecutionForSession must already
+// hold the singleflight slot.
+func (m *Manager) ensureWorkspaceExecutionLocked(
+	ctx context.Context,
+	taskID, sessionID, expectedTaskEnvironmentID string,
+) (*AgentExecution, error) {
+	info, err := m.expectedWorkspaceInfoForSession(ctx, taskID, sessionID, expectedTaskEnvironmentID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get workspace info for session %s: %w", sessionID, err)
+		return nil, err
 	}
+	if execution, handled, err := m.reuseWorkspaceExecution(ctx, sessionID, expectedTaskEnvironmentID); err != nil || handled {
+		return execution, err
+	}
+	resolvedTaskID, info, err := m.workspaceInfoForExecution(ctx, taskID, sessionID, info)
+	if err != nil {
+		return nil, err
+	}
+	return m.startWorkspaceExecution(ctx, resolvedTaskID, info)
+}
+
+func (m *Manager) workspaceInfoForExecution(
+	ctx context.Context,
+	taskID, sessionID string,
+	info *WorkspaceInfo,
+) (string, *WorkspaceInfo, error) {
+	if m.workspaceInfoProvider == nil {
+		return "", nil, fmt.Errorf("workspace info provider not configured")
+	}
+
 	if info == nil {
-		return nil, fmt.Errorf("session %s not found", sessionID)
+		var err error
+		info, err = m.workspaceInfoProvider.GetWorkspaceInfoForSession(ctx, taskID, sessionID)
+		if err != nil {
+			return "", nil, fmt.Errorf("failed to get workspace info for session %s: %w", sessionID, err)
+		}
+		if info == nil {
+			return "", nil, fmt.Errorf("session %s not found", sessionID)
+		}
+	}
+	if info.SessionID != sessionID {
+		return "", nil, fmt.Errorf("workspace info does not match the requested session")
 	}
 
 	// Resolve taskID from provider when caller doesn't have it (e.g., GetOrEnsureExecution)
 	if taskID == "" {
 		taskID = info.TaskID
 	} else if info.TaskID == "" || info.TaskID != taskID {
-		return nil, fmt.Errorf("session %s is not owned by task %s", sessionID, taskID)
+		return "", nil, fmt.Errorf("session %s is not owned by task %s", sessionID, taskID)
 	}
+	if err := validateWorkspaceFolderExecutor(info.ExecutorType, info.WorkspaceFolders); err != nil {
+		return "", nil, err
+	}
+	m.resolveWorkspaceInfoPath(ctx, info)
 	if err := m.ensureWorkspaceSessionAdmitted(ctx, taskID, info); err != nil {
-		return nil, err
+		return "", nil, err
 	}
+	return taskID, info, nil
+}
 
-	if info.TaskEnvironmentID != "" {
-		if execution, exists := m.executionStore.GetByTaskEnvironmentID(info.TaskEnvironmentID); exists {
-			if err := m.ensureWorkspaceSessionAdmitted(ctx, taskID, info); err != nil {
-				return nil, err
-			}
-			m.logger.Info("reusing existing execution for task environment",
-				zap.String("task_id", taskID),
-				zap.String("session_id", sessionID),
-				zap.String("task_environment_id", info.TaskEnvironmentID),
-				zap.String("execution_id", execution.ID))
-			return execution, nil
-		}
-	}
+func (m *Manager) startWorkspaceExecution(ctx context.Context, taskID string, info *WorkspaceInfo) (*AgentExecution, error) {
+	// Session-scoped access needs a controller owned by this exact session.
+	// Another session may share the environment, but its conversation and
+	// teardown ownership must not be borrowed through the workspace route.
 
 	if info.WorkspacePath == "" {
-		return nil, fmt.Errorf("%w: session %s has no workspace path yet", ErrSessionWorkspaceNotReady, sessionID)
+		return nil, fmt.Errorf("%w: session %s has no workspace path yet", ErrSessionWorkspaceNotReady, info.SessionID)
 	}
-	if err := validateWorkspaceInfoForExecution(ctx, info); err != nil {
-		return nil, fmt.Errorf("%w: repository workspace failed validation", ErrSessionWorkspaceNotReady)
+	if err := m.validateWorkspacePreflight(ctx, info); err != nil {
+		return nil, err
 	}
 
 	m.logger.Info("creating execution for task session",
 		zap.String("task_id", taskID),
-		zap.String("session_id", sessionID),
+		zap.String("session_id", info.SessionID),
 		zap.String("workspace_path", info.WorkspacePath),
 		zap.String("acp_session_id", info.ACPSessionID))
 
@@ -383,12 +558,10 @@ func (m *Manager) ensureWorkspaceExecutionLocked(ctx context.Context, taskID, se
 		waitCtx, cancel := appctx.Detached(ctx, m.stopCh, 60*time.Second)
 		defer cancel()
 
-		client, releaseClient := execution.AcquireAgentCtlClient()
-		if client == nil {
+		err := execution.waitForAgentctlReady(waitCtx)
+		if errors.Is(err, errReadinessClientDetached) {
 			return
 		}
-		err := client.WaitForReady(waitCtx, 60*time.Second)
-		releaseClient()
 		if err != nil {
 			m.logger.Error("agentctl not ready for workspace stream connection",
 				zap.String("execution_id", execution.ID),
@@ -407,48 +580,237 @@ func (m *Manager) ensureWorkspaceExecutionLocked(ctx context.Context, taskID, se
 	return execution, nil
 }
 
+func (m *Manager) expectedWorkspaceInfoForSession(
+	ctx context.Context,
+	taskID, sessionID, expectedTaskEnvironmentID string,
+) (*WorkspaceInfo, error) {
+	if expectedTaskEnvironmentID == "" {
+		return nil, nil
+	}
+	if m.workspaceInfoProvider == nil {
+		return nil, fmt.Errorf("workspace info provider not configured")
+	}
+	info, err := m.workspaceInfoProvider.GetWorkspaceInfoForSession(ctx, taskID, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get workspace info for session %s: %w", sessionID, err)
+	}
+	if info == nil || info.TaskID != taskID || info.SessionID != sessionID || info.TaskEnvironmentID != expectedTaskEnvironmentID {
+		return nil, fmt.Errorf("%w: terminal task environment binding changed", ErrSessionWorkspaceNotReady)
+	}
+	if err := m.ensureWorkspaceSessionAdmitted(ctx, taskID, info); err != nil {
+		return nil, err
+	}
+	return info, nil
+}
+
+func (m *Manager) reuseWorkspaceExecution(
+	ctx context.Context,
+	sessionID, expectedTaskEnvironmentID string,
+) (*AgentExecution, bool, error) {
+	execution, err := m.cachedWorkspaceExecution(ctx, sessionID, "")
+	if err != nil || execution == nil {
+		return nil, false, err
+	}
+	if expectedTaskEnvironmentID != "" && execution.TaskEnvironmentID != expectedTaskEnvironmentID {
+		return nil, false, fmt.Errorf("%w: terminal task environment binding changed", ErrSessionWorkspaceNotReady)
+	}
+	if m.workspaceExecutionStatusReusable(execution) {
+		return execution, true, nil
+	}
+	if err := m.cleanupStaleExecution(ctx, execution); err != nil {
+		return nil, false, fmt.Errorf("replace stale workspace execution: %w", err)
+	}
+	return nil, false, nil
+}
+
 // validateWorkspaceInfoForExecution is the cold-start defense behind the
 // orchestrator's launch admission. A persisted non-empty path is not enough to
 // create agentctl for a repo-backed host execution: it must still resolve to
 // the selected Git checkout. Remote executors validate inside their backend
 // and are intentionally excluded from host filesystem inspection.
 func validateWorkspaceInfoForExecution(ctx context.Context, info *WorkspaceInfo) error {
-	if info == nil || len(info.WorkspaceRepositories) == 0 || models.IsRemoteExecutorType(models.ExecutorType(info.ExecutorType)) {
+	return (&Manager{}).validateWorkspaceInfo(ctx, info, false)
+}
+
+// validateWorkspaceInfoForRecoveryPreflight defers only a possible managed
+// clone mismatch until the selected worktree recovery admission runs. The
+// execution boundary always calls validateWorkspaceInfoForExecution after
+// admission and remains fail-closed when recovery is unavailable or skipped.
+func validateWorkspaceInfoForRecoveryPreflight(ctx context.Context, info *WorkspaceInfo) error {
+	return (&Manager{}).validateWorkspaceInfo(ctx, info, true)
+}
+
+func (m *Manager) validateWorkspacePreflight(ctx context.Context, info *WorkspaceInfo) error {
+	err := m.validateWorkspaceInfo(ctx, info, true)
+	if err == nil {
 		return nil
 	}
+	if missing, ok := err.(*prepareResultError); ok && errors.Is(missing, os.ErrNotExist) && workspaceRepositoryLinksSupported(info.ExecutorType) {
+		return fmt.Errorf("%w: %w", ErrSessionWorkspaceNotReady, missing)
+	}
+	return fmt.Errorf("%w: repository workspace failed validation", ErrSessionWorkspaceNotReady)
+}
+
+func (m *Manager) validateWorkspaceInfo(ctx context.Context, info *WorkspaceInfo, deferManagedCloneMismatch bool) error {
+	if info == nil {
+		return nil
+	}
+	if err := validateWorkspaceFolderExecutor(info.ExecutorType, info.WorkspaceFolders); err != nil {
+		return err
+	}
+	if models.IsRemoteExecutorType(models.ExecutorType(info.ExecutorType)) {
+		return nil
+	}
+	if err := validateWorkspaceFolderTargets(info.WorkspacePath, info.WorkspaceFolders); err != nil {
+		return err
+	}
+	if len(info.WorkspaceRepositories) == 0 {
+		return nil
+	}
+	// The default local executor is persisted with an empty type, so ownership
+	// requires an exact type match while allowing that legacy default value.
 	if info.TaskEnvironmentID != "" &&
 		(info.ValidatedTaskEnvironmentID == "" || info.ValidatedTaskEnvironmentID != info.TaskEnvironmentID ||
-			info.ValidatedExecutorType == "" || info.ValidatedExecutorType != info.ExecutorType) {
+			info.ValidatedExecutorType != info.ExecutorType) {
 		return fmt.Errorf("%w: workspace environment ownership was not validated for this launch", models.ErrWorkspaceReuseUnsafe)
 	}
 	if info.WorkspacePath == "" {
 		return ErrSessionWorkspaceNotReady
 	}
 	for index, repository := range info.WorkspaceRepositories {
-		candidate := info.WorkspacePath
-		if index > 0 {
-			candidate = filepath.Join(info.WorkspacePath, repository.RepoName)
-		} else if len(info.WorkspaceRepositories) > 1 {
-			// Multi-repository worktree layouts use a task root. Local layouts
-			// may use the primary repository itself as the root, so prefer the
-			// root when it validates and otherwise try its named child.
-			expected := localWorkspaceExpectedRepository(info, repository)
-			if validateLocalRepositoryWorkspace(ctx, candidate, expected) != nil {
-				candidate = filepath.Join(info.WorkspacePath, repository.RepoName)
-			}
-		}
-		if err := validateLocalRepositoryWorkspace(ctx, candidate, localWorkspaceExpectedRepository(info, repository)); err != nil {
+		if err := m.validateWorkspaceRepositoryInfo(ctx, info, index, repository, deferManagedCloneMismatch); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func localWorkspaceExpectedRepository(info *WorkspaceInfo, repository WorkspaceRepositorySpec) string {
-	if info != nil && (info.ExecutorType == string(models.ExecutorTypeLocal) || info.ExecutorType == legacyExecutorTypeLocalPC || info.ExecutorType == string(models.ExecutorTypeWorktree)) {
-		return repository.RepositoryPath
+func (m *Manager) validateWorkspaceRepositoryInfo(
+	ctx context.Context,
+	info *WorkspaceInfo,
+	index int,
+	repository WorkspaceRepositorySpec,
+	deferManagedCloneMismatch bool,
+) error {
+	candidate := executionWorkspaceRepositoryCandidate(ctx, info, index, repository)
+	if m.worktreeMgr != nil && info.ExecutorType == string(models.ExecutorTypeWorktree) {
+		adopted, err := m.worktreeMgr.ValidateWorkspaceAdoptionForReuse(ctx, worktree.CreateRequest{
+			TaskEnvironmentID: info.TaskEnvironmentID, RepositoryID: repository.RepositoryID,
+			WorktreeID: repository.WorktreeID, BranchSlug: repository.BranchSlug,
+			BranchIdentitySlug: repository.BranchIdentitySlug,
+		}, candidate)
+		if err != nil || adopted {
+			return err
+		}
 	}
-	return ""
+	expected := localWorkspaceExpectedRepository(info, repository)
+	validateSource, err := m.shouldValidateRegisteredSource(info, repository)
+	if err != nil {
+		return err
+	}
+	if validateSource {
+		// Reconciliation verifies or recreates owned entries before agentctl starts.
+		candidate = expected
+	}
+	if info.AgentProjectID == "" && localSecondaryRepository(info.ExecutorType, info.WorkspacePath, info.WorkspaceRepositories, index) {
+		err := validateLocalSecondaryCheckout(ctx, candidate, repository)
+		return describeMissingRepositoryPath(repository, err)
+	}
+	err = validateLocalRepositoryWorkspace(ctx, candidate, expected)
+	if err == nil || managedCloneMismatchCanDefer(ctx, info, repository, candidate, deferManagedCloneMismatch) {
+		return nil
+	}
+	return describeMissingRepositoryPath(repository, err)
+}
+
+func (m *Manager) shouldValidateRegisteredSource(info *WorkspaceInfo, repository WorkspaceRepositorySpec) (bool, error) {
+	if !workspaceRepositoryLinksSupported(info.ExecutorType) || len(info.WorkspaceFolders) == 0 || repository.WorkspaceRelativePath != "" {
+		return false, nil
+	}
+	if info.AgentProjectID != "" {
+		return false, nil
+	}
+	layout := workspaceSourceLinkLayout(info.WorkspaceLayout, len(info.WorkspaceRepositories), info.WorkspaceFolders)
+	if layout == workspaceLayoutTaskRoot {
+		return true, nil
+	}
+	owner := workspaceLinkOwner(info.TaskID, info.TaskDirName)
+	scratchID := m.scratchRepositoryWorkspaceID(
+		info.WorkspacePath, layout, info.WorkspaceID, info.WorkspaceFolders, info.WorkspaceRepositories, owner,
+	)
+	return managedRepositoryLinkRoot(info.WorkspacePath, layout, scratchID, owner)
+}
+
+func executionWorkspaceRepositoryCandidate(
+	ctx context.Context,
+	info *WorkspaceInfo,
+	index int,
+	repository WorkspaceRepositorySpec,
+) string {
+	switch {
+	case info.AgentProjectID != "":
+		if repository.WorktreePath != "" {
+			return repository.WorktreePath
+		}
+		if index == 0 {
+			return info.WorkspacePath
+		}
+		return filepath.Join(filepath.Dir(info.WorkspacePath), repository.RepoName)
+	case info.ExecutorType == string(models.ExecutorTypeWorktree) && repository.WorktreePath != "":
+		return repository.WorktreePath
+	case repository.WorkspaceRelativePath != "" || info.WorkspaceLayout == workspaceLayoutTaskRoot || info.WorkspaceLayout == workspaceLayoutKandevDirectory:
+		return workspaceRepositoryCandidate(info.WorkspacePath, info.WorkspaceLayout, repository.RepoName, repository.WorkspaceRelativePath)
+	case index > 0:
+		if workspaceRepositoryLinksSupported(info.ExecutorType) {
+			return filepath.Join(info.WorkspacePath, workspaceRepositoryEntryName(repository.RepoName))
+		}
+		if info.ExecutorType != string(models.ExecutorTypeWorktree) {
+			if _, err := localGitTopLevel(ctx, info.WorkspacePath); err == nil {
+				// Local multi-repository sessions keep the primary checkout as
+				// WorkspacePath and attach secondary repositories independently.
+				return repository.RepositoryPath
+			}
+		}
+		return filepath.Join(info.WorkspacePath, repository.RepoName)
+	case len(info.WorkspaceRepositories) > 1 || info.WorkspaceLayout == workspaceLayoutCurrentRoot:
+		// Multi-repository worktree layouts use a task root. Local layouts
+		// may use the primary repository as the root, so try its child only
+		// when the root does not validate.
+		if validateLocalRepositoryWorkspace(ctx, info.WorkspacePath, localWorkspaceExpectedRepository(info, repository)) == nil {
+			return info.WorkspacePath
+		}
+		return filepath.Join(info.WorkspacePath, repository.RepoName)
+	default:
+		return info.WorkspacePath
+	}
+}
+
+func managedCloneMismatchCanDefer(
+	ctx context.Context,
+	info *WorkspaceInfo,
+	repository WorkspaceRepositorySpec,
+	candidate string,
+	deferManagedCloneMismatch bool,
+) bool {
+	if !deferManagedCloneMismatch || info.ExecutorType != string(models.ExecutorTypeWorktree) ||
+		repository.WorktreeID == "" || repository.CloneRelocation == nil {
+		return false
+	}
+	_, err := localGitTopLevel(ctx, candidate)
+	return err == nil
+}
+
+func localWorkspaceExpectedRepository(info *WorkspaceInfo, repository WorkspaceRepositorySpec) string {
+	if info == nil {
+		return ""
+	}
+	switch info.ExecutorType {
+	// An empty type is the persisted default-local executor for pre-profile tasks.
+	case "", string(models.ExecutorTypeLocal), legacyExecutorTypeLocalPC, string(models.ExecutorTypeWorktree):
+		return repository.RepositoryPath
+	default:
+		return ""
+	}
 }
 
 // GetExecutionIDForSession returns the execution ID for a session from the in-memory
@@ -479,7 +841,7 @@ func (m *Manager) GetACPSessionIDForSession(sessionID string) (string, bool) {
 	}
 	var acpSessionID string
 	if err := m.executionStore.WithRLock(execution.ID, func(exec *AgentExecution) {
-		acpSessionID = exec.ACPSessionID
+		acpSessionID = exec.ACPSessionID()
 	}); err != nil || acpSessionID == "" {
 		return "", false
 	}
@@ -494,6 +856,45 @@ func (m *Manager) IsAgentCommandConfigured(executionID string) bool {
 		configured = execution.AgentCommand != ""
 	})
 	return configured
+}
+
+// HasLiveAgentExecution reports whether a session owns an agent execution that
+// can still protect its durable lifecycle row from orphan reconciliation.
+// Workspace-only executions have no agent command and do not count. Terminal
+// executions do not count even when they remain in the store briefly. A live
+// passthrough process protects its session through the interactive runner.
+func (m *Manager) HasLiveAgentExecution(sessionID string) bool {
+	execution, exists := m.executionStore.GetBySessionID(sessionID)
+	if !exists || execution == nil {
+		return false
+	}
+
+	var agentCommand, passthroughProcessID string
+	var status v1.AgentStatus
+	if err := m.executionStore.WithRLock(execution.ID, func(current *AgentExecution) {
+		agentCommand = current.AgentCommand
+		passthroughProcessID = current.PassthroughProcessID
+		status = current.Status
+	}); err != nil {
+		return false
+	}
+	if isTerminalStatus(status) {
+		return false
+	}
+	if agentCommand != "" {
+		return true
+	}
+	if passthroughProcessID == "" {
+		return false
+	}
+	runner := m.passthroughRunnerForExecution(execution)
+	if runner == nil {
+		// The process handle is evidence of agent ownership, but an unavailable
+		// runner cannot prove that the process is gone. Keep the session safe
+		// from destructive orphan cleanup until the runtime can answer.
+		return true
+	}
+	return runner.IsProcessReadyOrPending(passthroughProcessID)
 }
 
 // EnsurePassthroughExecution ensures an execution exists for a passthrough session
@@ -526,8 +927,11 @@ func (m *Manager) EnsurePassthroughExecution(ctx context.Context, sessionID stri
 	// otherwise a fast-failed resume launch would keep returning the dead ID
 	// and the WS handler's IsProcessReadyOrPending check would 503 forever.
 	if execution, exists := m.executionStore.GetBySessionID(sessionID); exists {
+		if err := m.requireExecutionSelectionCompatibility(ctx, execution); err != nil {
+			return nil, err
+		}
 		if execution.PassthroughProcessID != "" {
-			if runner := m.GetInteractiveRunner(); runner != nil && runner.IsProcessReadyOrPending(execution.PassthroughProcessID) {
+			if runner := m.passthroughRunnerForExecution(execution); runner != nil && runner.IsProcessReadyOrPending(execution.PassthroughProcessID) {
 				return execution, nil
 			}
 			m.logger.Info("execution has stale passthrough process ID, relaunching",
@@ -549,7 +953,14 @@ func (m *Manager) resumeExistingExecution(ctx context.Context, sessionID string,
 		zap.String("session_id", sessionID),
 		zap.String("execution_id", execution.ID))
 
-	if err := m.ResumePassthroughSession(ctx, sessionID); err != nil {
+	var err error
+	if isSSHPassthrough(execution) && execution.PassthroughProcessID == "" {
+		// Terminal attachment shares the first launch's admission and prompt.
+		err = m.StartAgentProcess(ctx, execution.ID)
+	} else {
+		err = m.ResumePassthroughSession(ctx, sessionID)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("resume passthrough session %s: %w", sessionID, err)
 	}
 
@@ -581,12 +992,19 @@ func (m *Manager) createExecutionFromSessionInfo(ctx context.Context, sessionID 
 		return nil, fmt.Errorf("get workspace info for session %s: %w", sessionID, err)
 	}
 
+	if err := validateWorkspaceFolderExecutor(info.ExecutorType, info.WorkspaceFolders); err != nil {
+		return nil, err
+	}
+	m.resolveWorkspaceInfoPath(ctx, info)
 	if info.WorkspacePath == "" {
 		return nil, fmt.Errorf("%w: session %s has no workspace path configured", ErrSessionWorkspaceNotReady, sessionID)
 	}
 
 	if info.TaskID == "" {
 		return nil, fmt.Errorf("session %s has no associated task ID", sessionID)
+	}
+	if info.ExecutorType == executorTypeSSH || info.RuntimeName == agentruntime.RuntimeSSH {
+		return nil, fmt.Errorf("%w: SSH passthrough awaits lifecycle launch", ErrSessionWorkspaceNotReady)
 	}
 	if err := m.ensureLaunchSessionStillActive(ctx, sessionID, executionAdmissionAgent); err != nil {
 		return nil, err
@@ -711,18 +1129,28 @@ func (m *Manager) prepareExecutionCreation(
 	if info == nil {
 		return nil, fmt.Errorf("workspace info is required")
 	}
-	if err := m.ensureExecutionAdmission(ctx, taskID, info, agentLaunch); err != nil {
+	if err := m.ensureExecutionAdmission(ctx, taskID, info, agentLaunch, ""); err != nil {
 		return nil, err
 	}
-	if err := m.reconcileExecutionWorkspace(ctx, taskID, info); err != nil {
+	// A cold ensure (no in-memory execution) still has to satisfy any durable
+	// retained record before workspace reconciliation, preparation secrets, or
+	// backend allocation. A genuinely fresh session has no row and passes.
+	effectiveExecutorType := firstNonEmpty(info.ExecutorType, info.ValidatedExecutorType)
+	retainedEvidence := info.AgentExecutionID != "" || info.RuntimeName != ""
+	if err := m.ensureDurableExecutionSelectionCompatible(
+		ctx, info.SessionID, info.TaskEnvironmentID, effectiveExecutorType, retainedEvidence,
+	); err != nil {
 		return nil, err
 	}
 	rt, err := m.getExecutorBackend(info.ExecutorType)
 	if err != nil {
 		return nil, fmt.Errorf("no runtime configured: %w", err)
 	}
+	if err := m.reconcileExecutionWorkspace(ctx, taskID, info); err != nil {
+		return nil, err
+	}
 	executionID := uuid.New().String()
-	preparation, err := m.prepareExecutionCreateRequest(ctx, taskID, info, executionID)
+	preparation, err := m.prepareExecutionCreateRequestForPurpose(ctx, taskID, info, executionID, agentLaunch)
 	if err != nil {
 		return nil, err
 	}
@@ -742,6 +1170,11 @@ func (m *Manager) createExecutionWithMode(
 	if info == nil {
 		return nil, fmt.Errorf("workspace info is required")
 	}
+	release, err := m.admitExecutorCreation(ctx, firstNonEmpty(info.ExecutorType, info.ValidatedExecutorType), firstNonEmpty(info.ExecutorProfileID, getMetadataString(info.Metadata, MetadataKeyExecutorProfileID)))
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if agentLaunch {
 		if err := m.ensureLaunchSessionStillActive(ctx, info.SessionID, executionAdmissionAgent); err != nil {
 			return nil, err
@@ -763,10 +1196,22 @@ func (m *Manager) createExecutionWithMode(
 			}
 		}()
 	}
+	operationCtx = m.launchSecretContext(operationCtx, &LaunchRequest{WorkspaceID: info.WorkspaceID, TaskID: taskID, SessionID: info.SessionID, Metadata: info.Metadata})
+	if err := m.validateWorkspaceInfo(ctx, info, false); err != nil {
+		return nil, fmt.Errorf("%w: repository workspace failed post-recovery validation", models.ErrWorkspaceReuseUnsafe)
+	}
 	inputs, err := m.prepareExecutionCreation(operationCtx, taskID, info, agentLaunch)
 	if err != nil {
 		return nil, err
 	}
+	copilotAgentType := ""
+	if inputs.preparation.request.AgentConfig != nil {
+		copilotAgentType = inputs.preparation.request.AgentConfig.ID()
+	}
+	inputs.preparation.request.CopilotNativeSessionEvents = m.copilotNativeLaunchAllowed(
+		inputs.runtime, copilotAgentType, inputs.preparation.request.DeliveryStreamID,
+	)
+	inputs.preparation.request.SessionNotices = m.sessionNoticeLaunchAllowed(inputs.preparation.request.DeliveryStreamID)
 	activityLease, err := m.acquireActivity(operationCtx, activity.KindExecutionStarting)
 	if err != nil {
 		return nil, err
@@ -776,6 +1221,13 @@ func (m *Manager) createExecutionWithMode(
 
 	launchCtx, launchCancel := withLaunchPhaseTimeout(operationCtx)
 	defer launchCancel()
+	// The orphan sweep holds this task's exclusive fence from its final state
+	// read through the remote stop. Keep resume, controller creation, and row
+	// persistence inside the matching shared fence so an inventoried PID
+	// cannot be reused between that read and its stop signal.
+	releaseRuntimeFence := m.taskRuntimeFences.acquireCreation(taskID)
+	defer releaseRuntimeFence()
+
 	if err := resumeRemoteInstancePreflight(launchCtx, inputs.runtime, inputs.preparation.request); err != nil {
 		return nil, err
 	}
@@ -784,18 +1236,24 @@ func (m *Manager) createExecutionWithMode(
 	if err != nil {
 		return nil, fmt.Errorf("failed to create execution: %w", err)
 	}
+	if err := validateCreatedExecutionIdentity(
+		inputs.preparation.request.ExecutorType, inputs.runtime, runtimeInstance,
+	); err != nil {
+		// This attempt created the instance, so an exact rollback is owned.
+		rollbackErr := m.stopLaunchRuntimeOnRollback(operationCtx, inputs.runtime, runtimeInstance, nil)
+		return nil, errors.Join(err, rollbackErr)
+	}
 
 	execution := m.initializeCreatedExecution(
 		operationCtx,
 		taskID,
 		info,
-		inputs.executionID,
 		inputs.runtime,
 		runtimeInstance,
 		inputs.preparation,
 	)
 
-	if err := m.ensureExecutionAdmission(operationCtx, taskID, info, agentLaunch); err != nil {
+	if err := m.ensureExecutionAdmission(operationCtx, taskID, info, agentLaunch, execution.ID); err != nil {
 		m.rollbackLaunchExecution(operationCtx, inputs.runtime, runtimeInstance, execution, "session ended during runtime creation")
 		return nil, err
 	}
@@ -820,6 +1278,8 @@ func (m *Manager) registerAndPublishCreatedExecution(
 	runtimeInstance *ExecutorInstance,
 	execution *AgentExecution,
 ) (*AgentExecution, error) {
+	defer execution.settleRegistration()
+
 	// Cleanup can stop and remove an execution as soon as it is registered.
 	// Keep the final admission, registration, persistence, and publication as
 	// one lifecycle transition so cleanup cannot observe a half-created
@@ -839,16 +1299,11 @@ func (m *Manager) registerAndPublishCreatedExecution(
 		}
 		return nil, fmt.Errorf("failed to register execution: %w", err)
 	}
-	isKubernetes := execution.RuntimeName == agentruntime.RuntimeKubernetes
-	var createdRuntimeSecrets map[string]bool
-	var err error
-	if isKubernetes {
-		createdRuntimeSecrets, err = m.persistRequiredKubernetesRuntimeSecrets(ctx, runtimeInstance, execution)
-		if err != nil {
-			execution.remoteInstanceLifecycleMu.Unlock()
-			m.rollbackRegisteredLaunch(inputs.runtime, runtimeInstance, execution, "Kubernetes runtime secret persistence failed")
-			return nil, err
-		}
+	createdRuntimeSecrets, err := m.persistLaunchedRuntimeSecrets(ctx, runtimeInstance, execution)
+	if err != nil {
+		execution.remoteInstanceLifecycleMu.Unlock()
+		m.rollbackRegisteredLaunch(inputs.runtime, runtimeInstance, execution, "runtime secret persistence failed")
+		return nil, err
 	}
 	// Persist before the final session read so concurrent deletion cleanup can
 	// inventory this execution even if it started between Add and validation.
@@ -858,7 +1313,7 @@ func (m *Manager) registerAndPublishCreatedExecution(
 		m.rollbackRegisteredLaunchAfterPersistFailure(inputs.runtime, runtimeInstance, execution)
 		return nil, errors.Join(fmt.Errorf("persist execution registration: %w", err), secretCleanupErr)
 	}
-	if err := m.ensureExecutionAdmission(ctx, taskID, info, agentLaunch); err != nil {
+	if err := m.ensureExecutionAdmission(ctx, taskID, info, agentLaunch, execution.ID); err != nil {
 		execution.remoteInstanceLifecycleMu.Unlock()
 		if errors.Is(err, errTaskCleanupActive) {
 			m.rollbackRegisteredLaunchForTaskCleanup(inputs.runtime, runtimeInstance, execution)
@@ -867,11 +1322,7 @@ func (m *Manager) registerAndPublishCreatedExecution(
 		}
 		return nil, err
 	}
-	if err := m.publishCreatedExecution(ctx, runtimeInstance, execution, inputs.executionID, taskID); err != nil {
-		execution.remoteInstanceLifecycleMu.Unlock()
-		m.rollbackRegisteredLaunch(inputs.runtime, runtimeInstance, execution, "runtime secret persistence failed")
-		return nil, err
-	}
+	m.publishCreatedExecution(ctx, execution, taskID)
 	execution.remoteInstanceLifecycleMu.Unlock()
 
 	return execution, nil
@@ -882,11 +1333,15 @@ func (m *Manager) ensureExecutionAdmission(
 	taskID string,
 	info *WorkspaceInfo,
 	agentLaunch bool,
+	expectedExecutionID string,
 ) error {
 	if agentLaunch {
 		return m.ensureLaunchSessionStillActive(ctx, info.SessionID, executionAdmissionAgent)
 	}
-	return m.ensureWorkspaceSessionAdmitted(ctx, taskID, info)
+	if err := m.ensureWorkspaceSessionAdmitted(ctx, taskID, info); err != nil {
+		return err
+	}
+	return m.ensureWorkspaceRecoveryResolved(ctx, info.SessionID, expectedExecutionID)
 }
 
 type executionCreatePreparation struct {
@@ -895,23 +1350,64 @@ type executionCreatePreparation struct {
 }
 
 type executionEnvironmentPreparation struct {
-	env                   map[string]string
-	approvedSecretEnvKeys []string
-	managedGoCachePath    string
+	hasWorkspaceSlots                bool
+	workspaceSlotKeys                string
+	env                              map[string]string
+	approvedSecretEnvKeys            []string
+	managedGoCachePath               string
+	managedRuntimeInstallerEnvDigest string
+	managedRuntimeOwnerUserID        string
+	agentAuthMode                    authmode.Mode
+	agentAuthModeExplicit            bool
+	executorProfileConfig            map[string]string
+	executorProfileResolved          bool
+	llmProxy                         *llmproxy.Intent
 }
 
 func (m *Manager) reconcileExecutionWorkspace(ctx context.Context, taskID string, info *WorkspaceInfo) error {
-	owner := ownedDirectoryLinkOwner(taskID, info.TaskDirName)
-	if err := reconcileWorkspaceSources(ctx, info.WorkspacePath, info.WorkspaceFolders, owner); err != nil {
+	if err := validateWorkspaceFolderExecutor(info.ExecutorType, info.WorkspaceFolders); err != nil {
 		return err
 	}
-	if info.ExecutorType == string(models.ExecutorTypeLocal) || info.ExecutorType == "local_pc" {
-		if err := reconcileWorkspaceRepositories(info.WorkspacePath, info.WorkspaceRepositories, m.logger, owner); err != nil {
+	m.resolveWorkspaceInfoPath(ctx, info)
+	if info.AgentProjectID != "" {
+		if info.ProjectWorkspace == nil || info.ProjectWorkspace.ContextPath == "" {
+			return fmt.Errorf("agent project context access is unavailable")
+		}
+	}
+	owner := workspaceLinkOwner(taskID, info.TaskDirName)
+	if workspaceRepositoryLinksSupported(info.ExecutorType) && info.AgentProjectID == "" {
+		layout := workspaceSourceLinkLayout(info.WorkspaceLayout, len(info.WorkspaceRepositories), info.WorkspaceFolders)
+		if err := validateWorkspaceSourceLinkAliases(
+			info.WorkspacePath, layout, info.WorkspaceFolders, info.WorkspaceRepositories,
+		); err != nil {
 			return err
 		}
 	}
-	if info.ExecutorType == string(models.ExecutorTypeWorktree) {
+	if err := reconcileWorkspaceSourcesAtLayout(ctx, info.WorkspacePath, info.WorkspaceLayout, info.WorkspaceFolders, owner); err != nil {
+		return err
+	}
+	if workspaceRepositoryLinksSupported(info.ExecutorType) && info.AgentProjectID == "" {
+		layout := workspaceSourceLinkLayout(info.WorkspaceLayout, len(info.WorkspaceRepositories), info.WorkspaceFolders)
+		if err := validateWorkspaceSourceLinkAliases(
+			info.WorkspacePath, layout, info.WorkspaceFolders, info.WorkspaceRepositories,
+		); err != nil {
+			return err
+		}
+		if err := m.reconcileLocalWorkspaceRepositories(
+			info.WorkspacePath, info.WorkspaceLayout, info.WorkspaceID, info.WorkspaceFolders, info.WorkspaceRepositories, owner,
+		); err != nil {
+			return err
+		}
+	}
+	if info.ExecutorType == string(models.ExecutorTypeWorktree) || info.AgentProjectID != "" {
 		if err := m.reconcileWorkspaceWorktrees(ctx, taskID, info); err != nil {
+			return err
+		}
+	}
+	if info.AgentProjectID != "" {
+		if _, err := reconcileProjectWorkspace(
+			info.WorkspacePath, info.ProjectWorkspace.ContextPath, taskID, info.WorkspaceID, info.TaskDirName,
+		); err != nil {
 			return err
 		}
 	}
@@ -924,24 +1420,27 @@ func (m *Manager) prepareExecutionCreateRequest(
 	info *WorkspaceInfo,
 	executionID string,
 ) (*executionCreatePreparation, error) {
-	if info.AgentID == "" {
-		return nil, fmt.Errorf("agent ID is required in WorkspaceInfo")
+	return m.prepareExecutionCreateRequestForPurpose(ctx, taskID, info, executionID, true)
+}
+
+func (m *Manager) prepareExecutionCreateRequestForPurpose(
+	ctx context.Context,
+	taskID string,
+	info *WorkspaceInfo,
+	executionID string,
+	agentLaunch bool,
+) (*executionCreatePreparation, error) {
+	projectRoots, err := projectWritableRoots(info.ProjectWorkspace)
+	if err != nil {
+		return nil, fmt.Errorf("resolve agent project write roots: %w", err)
 	}
-	agentConfig, ok := m.registry.Get(info.AgentID)
-	if !ok {
-		return nil, fmt.Errorf("agent type %q not found in registry", info.AgentID)
-	}
-	managedRuntimeVersion, err := m.resolveManagedRuntimeVersion(
-		ctx,
-		models.ExecutorType(info.ExecutorType).Runtime(),
-		agentConfig,
-	)
+	provider, err := m.prepareExecutionProvider(ctx, info, agentLaunch)
 	if err != nil {
 		return nil, err
 	}
-
+	agentConfig, profileInfo := provider.agentConfig, provider.profileInfo
+	managedRuntimeOptions := provider.commandOptions
 	executionProfileID := workspaceExecutionProfileID(info)
-	profileInfo := m.resolveWorkspaceExecutionProfile(ctx, executionProfileID)
 	envPreparation, err := m.prepareExecutionEnvironment(
 		ctx, taskID, info, executionID, executionProfileID, agentConfig, profileInfo,
 	)
@@ -949,80 +1448,134 @@ func (m *Manager) prepareExecutionCreateRequest(
 		return nil, err
 	}
 
-	metadata := make(map[string]interface{}, len(info.Metadata)+1)
-	for key, value := range info.Metadata {
-		metadata[key] = value
-	}
-	if envPreparation.managedGoCachePath != "" {
-		metadata[managedGoCacheMetadataKey] = envPreparation.managedGoCachePath
-	}
-	remoteContributions, err := remoteContributionsFromMetadata(metadata)
+	workspace, err := m.prepareExecutionWorkspace(ctx, info, executionCreateWorkspaceInputs{
+		taskID: taskID, executionID: executionID, profileInfo: profileInfo,
+		managedGoCachePath: envPreparation.managedGoCachePath,
+	})
 	if err != nil {
 		return nil, err
 	}
-	contributionDestinations, err := contributionDestinationsFromMetadata(metadata)
-	if err != nil {
-		return nil, err
+	openCodePluginRuntime, pluginSkipReason := openCodePluginRuntimeFor(
+		agentConfig, managedRuntimeOptions,
+	)
+	logOpenCodePluginEligibility(m.logger, pluginSkipReason, managedRuntimeOptions)
+	launchWrapper := launchwrapper.Spec{}
+	if agentConfig != nil {
+		launchWrapper = m.profileLaunchWrapper(profileInfo, agentConfig.ID())
 	}
-	comparisonTargets, err := comparisonTargetsFromMetadata(metadata)
-	if err != nil {
-		return nil, err
+	if workspace.Metadata == nil {
+		workspace.Metadata = make(map[string]interface{})
 	}
-	if len(comparisonTargets) == 0 {
-		comparisonTargets, err = comparisonTargetsFromWorkspaceRepositories(info.WorkspaceRepositories)
-		if err != nil {
-			return nil, err
-		}
+	if envPreparation.workspaceSlotKeys != "" {
+		workspace.Metadata[metadataWorkspaceSlotKeys] = envPreparation.workspaceSlotKeys
 	}
-	autoApprove := false
-	var autoApproveOverride *bool
-	if profileInfo != nil {
-		autoApprove = profileInfo.AutoApprove
-		autoApproveOverride = boolPtr(profileInfo.AutoApprove)
+	delete(workspace.Metadata, metadataPreparedWorkspaceHasSlots)
+	if envPreparation.hasWorkspaceSlots {
+		workspace.Metadata[metadataPreparedWorkspaceHasSlots] = true
 	}
-	authToken := m.revealRuntimeSecret(ctx, info.Metadata, MetadataKeyAuthTokenSecret)
-	if isDockerExecutorType(info.ExecutorType) {
-		controlToken, err := m.revealContainerControlAuthToken(ctx, info.Metadata, getMetadataString(info.Metadata, MetadataKeyContainerID) != "")
-		if err != nil {
-			return nil, fmt.Errorf("resolve container control token: %w", err)
-		}
-		if controlToken != "" {
-			authToken = controlToken
+	delete(workspace.Metadata, MetadataKeyAgentAuthMode)
+	delete(workspace.Metadata, MetadataKeyAgentAuthModeExplicit)
+	if envPreparation.agentAuthMode != "" {
+		workspace.Metadata[MetadataKeyAgentAuthMode] = string(envPreparation.agentAuthMode)
+		if envPreparation.agentAuthModeExplicit {
+			workspace.Metadata[MetadataKeyAgentAuthModeExplicit] = true
 		}
 	}
 
-	officeAgentProfileID := workspaceOfficeAgentProfileID(info)
+	taskWorkspaceRoot := taskWorkspaceRootFor(
+		info.ExecutorType, info.WorkspacePath, info.WorkspaceLayout, info.TaskDirName,
+		len(info.WorkspaceRepositories),
+	)
 	preparation := &executionCreatePreparation{
 		request: &ExecutorCreateRequest{
-			InstanceID:                     executionID,
-			TaskID:                         taskID,
-			SessionID:                      info.SessionID,
-			TaskEnvironmentID:              info.TaskEnvironmentID,
-			WorkspaceReuseRequired:         info.TaskEnvironmentID != "",
-			AgentProfileID:                 executionProfileID,
-			OfficeAgentProfileID:           officeAgentProfileID,
-			WorkspacePath:                  info.WorkspacePath,
-			WorkspaceSourceRoots:           workspaceSourceRoots(info.WorkspaceFolders, info.WorkspaceRepositories),
-			Protocol:                       string(agentConfig.Runtime().Protocol),
-			Env:                            envPreparation.env,
-			AutoApprovePermissions:         autoApprove,
-			AutoApprovePermissionsOverride: autoApproveOverride,
-			AgentConfig:                    agentConfig,
-			Metadata:                       metadata,
-			ApprovedSecretEnvKeys:          append([]string(nil), envPreparation.approvedSecretEnvKeys...),
-			PreviousExecutionID:            info.AgentExecutionID,
-			AuthToken:                      authToken,
-			BootstrapNonce:                 m.revealRuntimeSecret(ctx, info.Metadata, MetadataKeyBootstrapNonceSecret),
-			AgentctlStartupConfig:          agentctlStartupConfigForExecutor(m.agentctlStartupConfig, info.ExecutorType),
-			RemoteContributions:            remoteContributions,
-			ContributionDestinations:       contributionDestinations,
-			ManagedRuntimeVersion:          managedRuntimeVersion,
-			ComparisonTargets:              comparisonTargets,
+			InstanceID:                       executionID,
+			ExecutorType:                     info.ExecutorType,
+			AgentAuthMode:                    envPreparation.agentAuthMode,
+			AgentAuthModeExplicit:            envPreparation.agentAuthModeExplicit,
+			ExecutorProfileConfig:            envPreparation.executorProfileConfig,
+			ExecutorProfileResolved:          envPreparation.executorProfileResolved,
+			AgentProviderEnvKeys:             agentProviderEnvKeysForPolicy(agentConfig, envPreparation.agentAuthMode, envPreparation.llmProxy, remoteauth.ProviderEnvKeys(agentConfig)),
+			AgentProviderEnvKeyPrefixes:      providerEnvKeyPrefixesForMode(agentConfig, envPreparation.agentAuthMode, envPreparation.llmProxy),
+			LLMProxy:                         envPreparation.llmProxy,
+			TaskID:                           taskID,
+			SessionID:                        info.SessionID,
+			TaskEnvironmentID:                info.TaskEnvironmentID,
+			WorkspaceID:                      info.WorkspaceID,
+			RepositoryIDs:                    repositoryIDsFromWorkspace(info.WorkspaceRepositories),
+			DurableJournalHostRoot:           m.dataDir,
+			DurableJournalOwnerID:            workspaceJournalOwnerID(info),
+			DeliveryIncarnationID:            info.DeliveryIncarnationID,
+			DeliveryHarnessGeneration:        info.DeliveryHarnessGeneration,
+			DeliveryStreamID:                 info.DeliveryStreamID,
+			WorkspaceReuseRequired:           info.TaskEnvironmentID != "",
+			AgentProfileID:                   executionProfileID,
+			OfficeAgentProfileID:             workspaceOfficeAgentProfileID(info),
+			WorkspacePath:                    info.WorkspacePath,
+			WorkspaceSourceRoots:             workspaceSourceRoots(info.WorkspaceFolders, info.WorkspaceRepositories, info.ProjectWorkspace),
+			ProjectWritableRoots:             projectRoots,
+			WorkspaceExcludedRoots:           append([]string(nil), info.DetachedWorkspaceRoots...),
+			TaskWorkspaceRoot:                taskWorkspaceRoot,
+			Protocol:                         protocolForAgent(agentConfig),
+			CodexAppServerEnabled:            codexAppServerEnabledForAgent(agentConfig),
+			Env:                              envPreparation.env,
+			ManagedRuntimeInstallerEnvDigest: envPreparation.managedRuntimeInstallerEnvDigest,
+			ManagedRuntimeOwnerUserID:        envPreparation.managedRuntimeOwnerUserID,
+			AutoApprovePermissions:           workspace.AutoApprovePermissions,
+			AutoApprovePermissionsOverride:   workspace.AutoApprovePermissionsOverride,
+			McpMode:                          info.McpMode,
+			PromptSuggestions:                m.promptSuggestionsForLaunch(ctx, info.McpMode),
+			AgentConfig:                      agentConfig,
+			LaunchWrapper:                    launchWrapper,
+			Metadata:                         workspace.Metadata,
+			ApprovedSecretEnvKeys:            append([]string(nil), envPreparation.approvedSecretEnvKeys...),
+			PreviousExecutionID:              info.AgentExecutionID,
+			AuthToken:                        workspace.AuthToken,
+			BootstrapNonce:                   workspace.BootstrapNonce,
+			AgentctlStartupConfig:            agentctlStartupConfigForExecutor(m.agentctlStartupConfig, info.ExecutorType),
+			RemoteContributions:              workspace.RemoteContributions,
+			ContributionDestinations:         workspace.ContributionDestinations,
+			ManagedRuntimeVersion:            managedRuntimeOptions.ManagedRuntimeVersion,
+			ManagedRuntimeFamily:             managedRuntimeOptions.ManagedRuntimeFamily,
+			ManagedRuntimeSource:             managedRuntimeOptions.ManagedRuntimeSource,
+			NativeRuntimeVersion:             managedRuntimeOptions.NativeRuntimeVersion,
+			NativeRuntimeVersionEvidence:     managedRuntimeOptions.NativeRuntimeVersionEvidence,
+			OpenCodePluginRuntime:            openCodePluginRuntime,
+			ComparisonTargets:                workspace.ComparisonTargets,
+			RetainedBuiltinBinding:           workspace.RetainedBuiltinBinding,
+			RetainedResourceCircuitIdentity:  workspace.RetainedResourceCircuitIdentity,
 		},
 		profileInfo: profileInfo,
 	}
+	if err := resolveLLMProxyExecutionIntent(preparation.request, executionID); err != nil {
+		return nil, err
+	}
+	if agentLaunch {
+		if err := validateLLMProxyAdapterRuntime(
+			preparation.request.LLMProxy,
+			agentConfig,
+			proxyRuntimeEvidence(agentConfig, managedRuntimeOptions, models.ExecutorType(info.ExecutorType).Runtime()),
+		); err != nil {
+			return nil, err
+		}
+	}
 	m.wireKubernetesInventoryPersistence(preparation.request, info.ExecutorType)
+	m.wirePluginExecutorInventoryPersistence(preparation.request, info.ExecutorType)
 	return preparation, nil
+}
+
+func (m *Manager) managedRuntimeWorkspaceOwnerUserID(ctx context.Context, info *WorkspaceInfo) string {
+	input := managedruntime.RepairOwnerInput{}
+	if identity, ok := authn.IdentityFromContext(ctx); ok {
+		input.ActorUserID = identity.UserID
+		input.ActorSynthetic = identity.Synthetic
+	}
+	if info != nil {
+		input.WorkspaceOwnerUserID = info.OwnerUserID
+	}
+	if m.managedRuntimeSingleUserOwner != nil {
+		input.SingleUserFallbackUserID, input.SingleUserFallbackAllowed = m.managedRuntimeSingleUserOwner()
+	}
+	return managedruntime.ResolveRepairOwner(input)
 }
 
 func (m *Manager) resolveWorkspaceExecutionProfile(ctx context.Context, profileID string) *AgentProfileInfo {
@@ -1049,14 +1602,42 @@ func (m *Manager) prepareExecutionEnvironment(
 	profileInfo *AgentProfileInfo,
 ) (*executionEnvironmentPreparation, error) {
 	officeAgentProfileID := workspaceOfficeAgentProfileID(info)
+	launchActor, launchSynthetic := launchActorIdentity(ctx)
 	managedReq := &LaunchRequest{
-		TaskID:             taskID,
-		WorkspaceID:        info.WorkspaceID,
-		SessionID:          info.SessionID,
-		AgentProfileID:     officeAgentProfileID,
-		ExecutionProfileID: executionProfileID,
-		ExecutorType:       info.ExecutorType,
-		Env:                make(map[string]string),
+		TaskID:                    taskID,
+		LaunchActorUserID:         launchActor,
+		LaunchActorSynthetic:      launchSynthetic,
+		WorkspaceID:               info.WorkspaceID,
+		ManagedRuntimeOwnerUserID: m.managedRuntimeWorkspaceOwnerUserID(ctx, info),
+		SessionID:                 info.SessionID,
+		AgentProfileID:            officeAgentProfileID,
+		ExecutionProfileID:        executionProfileID,
+		ExecutorType:              info.ExecutorType,
+		DeliveryHarnessGeneration: info.DeliveryHarnessGeneration,
+		Metadata:                  cloneLaunchMetadata(info.Metadata),
+		Env:                       make(map[string]string),
+	}
+	var executorProfile *models.ExecutorProfile
+	if executorProfileID := workspaceExecutorProfileID(info); executorProfileID != "" && m.executorProfileReader != nil {
+		profile, err := m.executorProfileReader.GetExecutorProfile(ctx, executorProfileID)
+		if err != nil {
+			return nil, fmt.Errorf("load prepared workspace executor profile: %w", err)
+		}
+		executorProfile = profile
+		if profile != nil {
+			managedReq.ExecutorProfileConfig = cloneStringMap(profile.Config)
+			managedReq.ExecutorProfileResolved = true
+			managedReq.ExecutorProfileEnvVars = append([]models.ProfileEnvVar(nil), profile.EnvVars...)
+		}
+	}
+	if err := m.resolveAgentAuthMode(managedReq, agentConfig, profileInfo); err != nil {
+		return nil, err
+	}
+	if err := m.resolveConfiguredLLMProxyIntent(managedReq, agentConfig); err != nil {
+		return nil, err
+	}
+	if err := m.restoreAcceptedLLMProxyForSession(ctx, managedReq, executionID); err != nil {
+		return nil, err
 	}
 	if err := m.prepareManagedGoCacheEnvironment(ctx, managedReq); err != nil {
 		return nil, err
@@ -1066,11 +1647,8 @@ func (m *Manager) prepareExecutionEnvironment(
 		return nil, err
 	}
 	managedReq.EnvironmentDefinitions = append(managedReq.EnvironmentDefinitions, definitions...)
-	executorDefinitions, err := m.executorProfileEnvironmentDefinitions(ctx, workspaceExecutorProfileID(info))
-	if err != nil {
-		return nil, err
-	}
-	managedReq.EnvironmentDefinitions = append(managedReq.EnvironmentDefinitions, executorDefinitions...)
+	managedReq.EnvironmentDefinitions = append(managedReq.EnvironmentDefinitions,
+		executorProfileEnvironmentDefinitionsFromProfile(executorProfile)...)
 	managedReq.ApprovedSecretEnvKeys = approvedSecretEnvironmentKeys(managedReq.EnvironmentDefinitions)
 	managedReq.EnvironmentResolutionRequired = true
 	env, err := m.buildEnvForExecution(ctx, executionID, managedReq, agentConfig, profileInfo)
@@ -1081,9 +1659,18 @@ func (m *Manager) prepareExecutionEnvironment(
 		env = nil
 	}
 	return &executionEnvironmentPreparation{
-		env:                   env,
-		approvedSecretEnvKeys: managedReq.ApprovedSecretEnvKeys,
-		managedGoCachePath:    managedReq.managedGoCachePath,
+		hasWorkspaceSlots:                managedReq.resolvedWorkspaceSlots,
+		workspaceSlotKeys:                getMetadataString(managedReq.Metadata, metadataWorkspaceSlotKeys),
+		env:                              env,
+		approvedSecretEnvKeys:            managedReq.ApprovedSecretEnvKeys,
+		managedGoCachePath:               managedReq.managedGoCachePath,
+		managedRuntimeInstallerEnvDigest: managedReq.ManagedRuntimeInstallerEnvDigest,
+		managedRuntimeOwnerUserID:        m.managedRuntimeWorkspaceOwnerUserID(ctx, info),
+		agentAuthMode:                    managedReq.AgentAuthMode,
+		agentAuthModeExplicit:            managedReq.AgentAuthModeExplicit,
+		executorProfileConfig:            managedReq.ExecutorProfileConfig,
+		executorProfileResolved:          managedReq.ExecutorProfileResolved,
+		llmProxy:                         managedReq.LLMProxy,
 	}, nil
 }
 
@@ -1091,22 +1678,28 @@ func (m *Manager) initializeCreatedExecution(
 	ctx context.Context,
 	taskID string,
 	info *WorkspaceInfo,
-	executionID string,
 	rt ExecutorBackend,
 	runtimeInstance *ExecutorInstance,
 	preparation *executionCreatePreparation,
 ) *AgentExecution {
 	execution := runtimeInstance.ToAgentExecution(preparation.request)
+	execution.registrationSettled = make(chan struct{})
 	execution.RuntimeName = rt.Name()
+	m.applyCopilotNativeLaunchCapability(execution, rt, preparation.request.DeliveryStreamID)
 	// Set before executionStore.Add: once the execution is registered, a
 	// concurrent EnsurePassthroughExecution can reach it, and it must never
 	// observe a half-initialised resume intent.
 	applyResumeIntent(execution, preparation.request)
 
 	if info.ACPSessionID != "" {
-		execution.ACPSessionID = info.ACPSessionID
+		execution.setACPSessionID(info.ACPSessionID)
 	}
-	_, sessionSpan := tracing.TraceSessionStart(context.Background(), taskID, info.SessionID, executionID)
+	executorType := info.ExecutorType
+	if executorType == "" {
+		executorType = execution.ExecutorType
+	}
+	execution.TurnChangeCheckouts = turnChangeCheckoutsFromWorkspaceRepositories(info.WorkspaceRepositories, executorType)
+	_, sessionSpan := tracing.TraceSessionStart(context.Background(), taskID, info.SessionID, execution.ID)
 	execution.SetSessionSpan(sessionSpan)
 	if client, releaseClient := execution.AcquireAgentCtlClient(); client != nil {
 		client.SetTraceContext(execution.SessionTraceContext())
@@ -1117,20 +1710,11 @@ func (m *Manager) initializeCreatedExecution(
 
 func (m *Manager) publishCreatedExecution(
 	ctx context.Context,
-	runtimeInstance *ExecutorInstance,
 	execution *AgentExecution,
-	executionID string,
 	taskID string,
-) error {
+) {
 	m.setRuntimeInterest(execution.SessionID, true)
 
-	// Persist agentctl auth token only after the execution is tracked, so a
-	// race-lost rollback never leaves an orphaned secret in the store.
-	if execution.RuntimeName != agentruntime.RuntimeKubernetes {
-		if err := m.persistRuntimeSecrets(ctx, runtimeInstance, execution); err != nil {
-			return err
-		}
-	}
 	go m.pollOneRemoteStatus(context.Background(), execution)
 
 	// Publish Starting BEFORE spawning waitForAgentctlReady so subscribers
@@ -1141,39 +1725,72 @@ func (m *Manager) publishCreatedExecution(
 	go m.waitForAgentctlReady(execution)
 
 	m.logger.Info("execution created",
-		zap.String("execution_id", executionID),
+		zap.String("execution_id", execution.ID),
 		zap.String("task_id", taskID),
 		zap.String("workspace_path", execution.WorkspacePath),
 		zap.Stringer("runtime", execution.RuntimeName))
-	return nil
 }
 
 func (m *Manager) reconcileWorkspaceWorktrees(ctx context.Context, taskID string, info *WorkspaceInfo) error {
-	if len(info.WorkspaceRepositories) == 0 || m.worktreeMgr == nil {
+	if len(info.WorkspaceRepositories) == 0 {
+		return nil
+	}
+	if m.worktreeMgr == nil {
+		if info.AgentProjectID != "" {
+			return fmt.Errorf("project worktree manager is unavailable")
+		}
 		return nil
 	}
 	if info.SessionID == "" || info.TaskDirName == "" {
 		return fmt.Errorf("worktree workspace is missing durable session or task directory")
 	}
-	for _, repository := range info.WorkspaceRepositories {
+	if info.ProjectWorkspace != nil {
+		info.ProjectWorkspace.RepositoryWorktreePaths = nil
+		info.WorkspacePath = ""
+	}
+	for index := range info.WorkspaceRepositories {
+		repository := &info.WorkspaceRepositories[index]
 		if repository.RepositoryPath == "" {
 			return fmt.Errorf("workspace repository %q source path is missing", repository.RepoName)
 		}
-		if _, err := m.worktreeMgr.Create(ctx, worktree.CreateRequest{
+		created, err := m.worktreeMgr.Create(ctx, worktree.CreateRequest{
 			TaskID: taskID, SessionID: info.SessionID, RepositoryID: repository.RepositoryID,
 			TaskEnvironmentID: info.TaskEnvironmentID, ReuseRequired: info.TaskEnvironmentID != "",
 			RepositoryPath: repository.RepositoryPath, BaseBranch: repository.BaseBranch,
-			FallbackBaseBranch: repository.DefaultBranch, CheckoutBranch: repository.CheckoutBranch,
+			BaseBranchFallbackPolicy: repository.BaseBranchFallbackPolicy,
+			IntegrationRef:           repository.IntegrationRef,
+			FallbackBaseBranch:       repository.DefaultBranch, CheckoutBranch: repository.CheckoutBranch,
+			PRNumber: repository.PRNumber, QualifiedPRBase: repository.QualifiedPRBase,
 			WorktreeID: repository.WorktreeID, TaskDirName: info.TaskDirName, WorkspaceID: info.WorkspaceID,
 			RepoName: repository.RepoName, WorktreeBranchPrefix: repository.WorktreeBranchPrefix,
 			WorktreeBranchTemplate: repository.WorktreeBranchTemplate, PullBeforeWorktree: repository.PullBeforeWorktree,
 			RemoteSyncHandled: repository.RemoteSyncHandled,
 			BranchSlug:        repository.BranchSlug, BranchIdentitySlug: repository.BranchIdentitySlug,
-		}); err != nil {
+			WorkspaceRelativePath: repository.WorkspaceRelativePath,
+		})
+		if err != nil {
 			return fmt.Errorf("recreate workspace worktree %q: %w", repository.RepoName, err)
 		}
+		repository.WorktreePath = created.Path
+		if info.ProjectWorkspace != nil {
+			recordRecoveredProjectWorkspaceRepository(info, repository.RepositoryID, created.Path, index)
+		}
+	}
+	if info.ProjectWorkspace != nil && info.ProjectWorkspace.PrimaryRepositoryID != "" && info.WorkspacePath == "" {
+		return fmt.Errorf("primary project repository %q has no recovered worktree", info.ProjectWorkspace.PrimaryRepositoryID)
 	}
 	return nil
+}
+
+func recordRecoveredProjectWorkspaceRepository(info *WorkspaceInfo, repositoryID, path string, index int) {
+	if info == nil || info.ProjectWorkspace == nil || path == "" {
+		return
+	}
+	info.ProjectWorkspace.RepositoryWorktreePaths = append(info.ProjectWorkspace.RepositoryWorktreePaths, path)
+	if info.ProjectWorkspace.PrimaryRepositoryID == repositoryID ||
+		info.ProjectWorkspace.PrimaryRepositoryID == "" && index == 0 {
+		info.WorkspacePath = path
+	}
 }
 
 // admitWorkspaceRecovery gates lifecycle workspace reconciliation with the
@@ -1184,7 +1801,8 @@ func (m *Manager) reconcileWorkspaceWorktrees(ctx context.Context, taskID string
 func (m *Manager) admitWorkspaceRecovery(ctx context.Context, info *WorkspaceInfo) (*worktree.RecoveryAdmission, error) {
 	if m == nil || m.worktreeMgr == nil || info == nil ||
 		info.ExecutorType != string(models.ExecutorTypeWorktree) ||
-		info.TaskEnvironmentID == "" || len(info.WorkspaceRepositories) == 0 {
+		info.TaskEnvironmentID == "" || (len(info.WorkspaceRepositories) == 0 &&
+		(info.RecoveryErrorObservation == nil || len(info.RecoveryErrorObservation.SelectionSnapshot.Slots) == 0)) {
 		return nil, nil
 	}
 	ownerTaskID := info.EnvironmentOwnerTaskID
@@ -1194,16 +1812,29 @@ func (m *Manager) admitWorkspaceRecovery(ctx context.Context, info *WorkspaceInf
 	if ownerTaskID == "" || info.SessionID == "" || info.OwnershipGeneration <= 0 {
 		return nil, fmt.Errorf("worktree recovery admission: workspace environment identity is incomplete")
 	}
-	slots := make([]worktree.RecoverySlot, 0, len(info.WorkspaceRepositories))
+	cloneRelocationByRepository := make(map[string]*worktree.ManagedCloneRelocationProof, len(info.WorkspaceRepositories))
 	for _, repository := range info.WorkspaceRepositories {
-		if repository.WorktreeID == "" {
+		cloneRelocationByRepository[repository.RepositoryID] = repository.CloneRelocation
+	}
+	var selectionSnapshot models.WorkspaceRecoverySelectionSnapshot
+	if info.RecoveryErrorObservation != nil {
+		selectionSnapshot = info.RecoveryErrorObservation.SelectionSnapshot
+	}
+	if !selectionSnapshot.Complete() {
+		return nil, fmt.Errorf("worktree recovery admission: selected repository inventory is unavailable")
+	}
+	slots := make([]worktree.RecoverySlot, 0, len(info.WorkspaceRepositories))
+	for _, selected := range selectionSnapshot.Canonical().Slots {
+		if selected.WorktreeID == "" {
 			continue
 		}
+		if !selected.RepositoryPresent || selected.RepositoryID == "" || selected.RepositoryLocalPath == "" {
+			return nil, fmt.Errorf("selected worktree recovery inventory is incomplete")
+		}
 		slots = append(slots, worktree.RecoverySlot{
-			WorktreeID:     repository.WorktreeID,
-			RepositoryID:   repository.RepositoryID,
-			BranchSlug:     repository.BranchSlug,
-			RepositoryPath: repository.RepositoryPath,
+			WorktreeID: selected.WorktreeID, RepositoryID: selected.RepositoryID,
+			BranchSlug: selected.BranchSlug, RepositoryPath: selected.RepositoryLocalPath,
+			CloneRelocation: cloneRelocationByRepository[selected.RepositoryID],
 		})
 	}
 	if len(slots) == 0 {
@@ -1216,12 +1847,32 @@ func (m *Manager) admitWorkspaceRecovery(ctx context.Context, info *WorkspaceInf
 		OwnerTaskID:         ownerTaskID,
 		OwnershipGeneration: info.OwnershipGeneration,
 		ExecutorType:        info.ExecutorType,
+		SelectionSnapshot:   selectionSnapshot,
 		Slots:               slots,
 	}
 	admission, err := m.worktreeMgr.AdmitRecovery(ctx, request)
 	if err != nil {
+		var relocationRequired *worktree.ManagedCloneRelocationRequiredError
+		if errors.As(err, &relocationRequired) && m.workspaceRecoveryErrorReporter != nil {
+			if info.RecoveryErrorObservation == nil {
+				return nil, &WorkspaceRecoveryProjectionError{PersistFailed: true}
+			}
+			stamp, reportErr := m.workspaceRecoveryErrorReporter.ReportManagedCloneRelocationRequired(ctx, *info.RecoveryErrorObservation)
+			if reportErr != nil {
+				m.logger.Warn("failed to project workspace recovery refusal",
+					zap.String("task_id", info.TaskID),
+					zap.String("session_id", info.SessionID),
+					zap.Error(reportErr))
+				return nil, &WorkspaceRecoveryProjectionError{PersistFailed: true}
+			}
+			if stamp == "" {
+				return nil, &WorkspaceRecoveryProjectionError{Stale: true}
+			}
+			return nil, &WorkspaceRecoveryProjectionError{Stamp: stamp}
+		}
 		return nil, err
 	}
+	info.WorktreeRecoveryAdmitted = true
 	for _, slot := range request.Slots {
 		if slot.Worktree == nil {
 			continue
@@ -1230,6 +1881,10 @@ func (m *Manager) admitWorkspaceRecovery(ctx context.Context, info *WorkspaceInf
 			repository := &info.WorkspaceRepositories[index]
 			if repository.RepositoryID == slot.Worktree.RepositoryID && repository.BranchSlug == slot.Worktree.BranchSlug {
 				repository.WorktreeID = slot.Worktree.ID
+				repository.WorktreePath = slot.Worktree.Path
+				repository.WorktreeBranch = slot.Worktree.Branch
+				repository.WorktreeSourceClonePath = slot.Worktree.SourceClonePath
+				repository.WorktreeSourceCommonDir = slot.Worktree.SourceCommonDir
 				if repository.RepositoryPath == "" {
 					repository.RepositoryPath = slot.Worktree.RepositoryPath
 				}
@@ -1280,8 +1935,16 @@ func (m *Manager) rollbackRacedExecution(ctx context.Context, rt ExecutorBackend
 	m.logger.Warn("rolling back duplicate execution after session-conflict race",
 		zap.String("execution_id", execution.ID),
 		zap.String("session_id", execution.SessionID))
+	client, releaseClient := execution.AcquireAgentCtlClient()
+	if !adoptionPreservesPeer(runtimeInstance, execution) {
+		if err := m.cleanupProjectMCPFiles(ctx, execution, client); err != nil {
+			m.logger.Warn("failed to release project MCP files during raced launch rollback",
+				zap.String("execution_id", execution.ID), zap.Error(err))
+		}
+	}
+	releaseClient()
 	if rt != nil && runtimeInstance != nil {
-		if stopErr := stopRuntimeInstanceAndRelease(ctx, rt, runtimeInstance, true); stopErr != nil {
+		if stopErr := m.stopLaunchRuntimeOnRollback(ctx, rt, runtimeInstance, execution); stopErr != nil {
 			m.logger.Warn("failed to stop raced runtime instance during rollback",
 				zap.String("execution_id", execution.ID),
 				zap.Error(stopErr))
@@ -1293,6 +1956,7 @@ func (m *Manager) rollbackRacedExecution(ctx context.Context, rt ExecutorBackend
 		client.Close()
 	}
 	execution.EndSessionSpan()
+	m.cleanupPassthroughMCPConfig(execution)
 }
 
 const (
@@ -1307,234 +1971,153 @@ const (
 	MetadataKeyContainerControlAuthSecret = "env_secret_id_CONTAINER_AGENTCTL_CONTROL_TOKEN"
 )
 
+func (m *Manager) persistLaunchedRuntimeSecrets(
+	ctx context.Context,
+	instance *ExecutorInstance,
+	execution *AgentExecution,
+) (map[string]runtimeSecretRef, error) {
+	if execution.RuntimeName == agentruntime.RuntimeKubernetes {
+		return m.persistRequiredKubernetesRuntimeSecrets(ctx, instance, execution)
+	}
+	return m.persistRuntimeSecrets(ctx, instance, execution)
+}
+
 func (m *Manager) persistRuntimeSecrets(
 	ctx context.Context,
 	instance *ExecutorInstance,
 	execution *AgentExecution,
-) error {
+) (map[string]runtimeSecretRef, error) {
 	if instance == nil || execution == nil {
-		return errors.New("persist runtime secrets: runtime identity is unavailable")
+		return nil, errors.New("persist runtime secrets: runtime identity is unavailable")
 	}
-	secretValues := []struct {
-		metadataKey string
-		namePrefix  string
-		value       string
-	}{
-		{MetadataKeyAuthTokenSecret, "agentctl-auth", instance.AuthToken},
-		{MetadataKeyBootstrapNonceSecret, "agentctl-bootstrap", instance.BootstrapNonce},
+	values := []struct{ key, value string }{
+		{MetadataKeyAuthTokenSecret, instance.AuthToken},
+		{MetadataKeyBootstrapNonceSecret, instance.BootstrapNonce},
 	}
-	if instance.ContainerID != "" {
-		secretValues = append(secretValues, struct {
-			metadataKey string
-			namePrefix  string
-			value       string
-		}{MetadataKeyContainerControlAuthSecret, "agentctl-container-control", instance.AuthToken})
+	docker := instance.ContainerID != "" && isDockerRuntime(execution.RuntimeName)
+	if docker {
+		values = append(values, struct{ key, value string }{MetadataKeyContainerControlAuthSecret, instance.AuthToken})
 	}
-	created := make(map[string]bool, len(secretValues))
-	for _, secretValue := range secretValues {
-		if secretValue.value == "" {
+	created := make(map[string]runtimeSecretRef, len(values))
+	for _, entry := range values {
+		if entry.value == "" {
 			continue
 		}
-		wasCreated, err := m.persistRuntimeSecretResult(
-			ctx, instance, execution, secretValue.metadataKey, secretValue.namePrefix, secretValue.value,
-		)
-		created[secretValue.metadataKey] = wasCreated
+		ref, err := m.persistRuntimeSecretResult(ctx, instance, execution, entry.key, entry.value)
+		if !instance.ReusedWorkspace || !docker || entry.key == MetadataKeyAuthTokenSecret {
+			created[entry.key] = ref
+		}
 		if err != nil {
-			cleanupErr := m.deleteCreatedRuntimeSecrets(ctx, execution, created)
-			return errors.Join(
-				fmt.Errorf("persist runtime secret %s: %w", secretValue.metadataKey, err),
-				cleanupErr,
-			)
+			return nil, errors.Join(fmt.Errorf("persist runtime secret %s: %w", entry.key, err), m.deleteCreatedRuntimeSecrets(ctx, execution, created))
 		}
 	}
-	return nil
+	return created, nil
 }
 
 func (m *Manager) persistRequiredKubernetesRuntimeSecrets(
 	ctx context.Context,
 	instance *ExecutorInstance,
 	execution *AgentExecution,
-) (map[string]bool, error) {
+) (map[string]runtimeSecretRef, error) {
 	if m.secretStore == nil {
 		return nil, errors.New("persist Kubernetes runtime secrets: secret store is unavailable")
 	}
 	if instance == nil || strings.TrimSpace(instance.AuthToken) == "" || strings.TrimSpace(instance.BootstrapNonce) == "" {
 		return nil, errors.New("persist Kubernetes runtime secrets: auth token and bootstrap nonce are required")
 	}
-	authCreated, err := m.persistRuntimeSecretResult(
-		ctx, instance, execution, MetadataKeyAuthTokenSecret, "agentctl-auth", instance.AuthToken,
-	)
+	if getMetadataBool(instance.Metadata, metadataKubernetesTaskOwned) {
+		return nil, m.copyKubernetesEnvironmentSecrets(ctx, instance, execution)
+	}
+	auth, err := m.persistRuntimeSecretResult(ctx, instance, execution, MetadataKeyAuthTokenSecret, instance.AuthToken)
 	if err != nil {
 		return nil, fmt.Errorf("persist Kubernetes agentctl auth token: %w", err)
 	}
-	nonceCreated, err := m.persistRuntimeSecretResult(
-		ctx, instance, execution, MetadataKeyBootstrapNonceSecret, "agentctl-bootstrap", instance.BootstrapNonce,
-	)
+	nonce, err := m.persistRuntimeSecretResult(ctx, instance, execution, MetadataKeyBootstrapNonceSecret, instance.BootstrapNonce)
+	created := map[string]runtimeSecretRef{MetadataKeyAuthTokenSecret: auth, MetadataKeyBootstrapNonceSecret: nonce}
 	if err != nil {
-		cleanupErr := m.deleteCreatedRuntimeSecrets(ctx, execution, map[string]bool{
-			MetadataKeyAuthTokenSecret:      authCreated,
-			MetadataKeyBootstrapNonceSecret: nonceCreated,
-		})
-		return nil, errors.Join(fmt.Errorf("persist Kubernetes bootstrap nonce: %w", err), cleanupErr)
+		return nil, errors.Join(fmt.Errorf("persist Kubernetes bootstrap nonce: %w", err), m.deleteCreatedRuntimeSecrets(ctx, execution, created))
 	}
-	return map[string]bool{
-		MetadataKeyAuthTokenSecret:      authCreated,
-		MetadataKeyBootstrapNonceSecret: nonceCreated,
-	}, nil
+	return created, nil
 }
 
-// persistAuthToken stores the agentctl handshake auth token in SecretStore
-// and saves the secret ID in the execution's metadata for recovery after restart.
-func (m *Manager) persistAuthToken(ctx context.Context, instance *ExecutorInstance, execution *AgentExecution) {
-	m.persistRuntimeSecret(ctx, instance, execution, MetadataKeyAuthTokenSecret, "agentctl-auth", instance.AuthToken)
-}
-
-func (m *Manager) persistBootstrapNonce(ctx context.Context, instance *ExecutorInstance, execution *AgentExecution) {
-	m.persistRuntimeSecret(ctx, instance, execution, MetadataKeyBootstrapNonceSecret, "agentctl-bootstrap", instance.BootstrapNonce)
-}
-
-func (m *Manager) persistContainerControlAuthToken(ctx context.Context, instance *ExecutorInstance, execution *AgentExecution) {
-	if instance == nil || instance.ContainerID == "" {
-		return
+func (m *Manager) copyKubernetesEnvironmentSecrets(ctx context.Context, instance *ExecutorInstance, execution *AgentExecution) error {
+	record := &models.ExecutorRunning{TaskID: instance.TaskID, Runtime: agentruntime.RuntimeKubernetes, Metadata: instance.Metadata}
+	environment, err := m.kubernetesRuntimeEnvironment(ctx, record)
+	if err != nil {
+		return err
 	}
-	m.persistRuntimeSecret(ctx, instance, execution, MetadataKeyContainerControlAuthSecret, "agentctl-container-control", instance.AuthToken)
-}
-
-func (m *Manager) persistRuntimeSecret(
-	ctx context.Context,
-	instance *ExecutorInstance,
-	execution *AgentExecution,
-	metadataKey string,
-	secretNamePrefix string,
-	value string,
-) {
-	if value == "" || m.secretStore == nil {
-		return
+	if environment == nil {
+		return errRuntimeSecretOwner
 	}
-	if _, err := m.persistRuntimeSecretResult(
-		ctx, instance, execution, metadataKey, secretNamePrefix, value,
-	); err != nil {
-		m.logger.Error("failed to persist runtime secret",
-			zap.String("instance_id", instance.InstanceID),
-			zap.String("metadata_key", metadataKey),
-			zap.Error(err))
+	for _, key := range []string{MetadataKeyAuthTokenSecret, MetadataKeyBootstrapNonceSecret} {
+		ref, err := kubernetesEnvironmentSecret(environment, key)
+		if err != nil {
+			return err
+		}
+		if ref.id == "" || ref.id != getMetadataString(instance.Metadata, key) {
+			return errRuntimeSecretOwner
+		}
+		if _, err := ref.reveal(ctx, m.secretStore); err != nil {
+			return err
+		}
+		execution.setMetadataValue(key, ref.id)
 	}
+	return nil
 }
 
 func (m *Manager) persistRuntimeSecretResult(
 	ctx context.Context,
 	instance *ExecutorInstance,
 	execution *AgentExecution,
-	metadataKey string,
-	secretNamePrefix string,
-	value string,
-) (bool, error) {
+	key, value string,
+) (runtimeSecretRef, error) {
 	if instance == nil || execution == nil || m.secretStore == nil {
-		return false, errors.New("runtime secret persistence is unavailable")
+		return runtimeSecretRef{}, errors.New("runtime secret persistence is unavailable")
 	}
-	secretID := execution.metadataString(metadataKey)
-	if secretID == "" {
-		resourceInstanceID := execution.metadataString(MetadataKeyKubernetesResourceInstanceID)
-		if resourceInstanceID == "" {
-			resourceInstanceID = instance.InstanceID
-		}
-		secretID = kubernetesRuntimeSecretID(resourceInstanceID, secretNamePrefix)
+	kind := runtimeSecretKind(key)
+	owner := sessionRuntimeSecretOwner(execution.RuntimeName, instance.InstanceID, instance.Metadata)
+	if isDockerRuntime(execution.RuntimeName) && instance.ContainerID != "" && (key == MetadataKeyContainerControlAuthSecret || key == MetadataKeyBootstrapNonceSecret) {
+		owner = instance.ContainerID
 	}
-	name := fmt.Sprintf("%s-%s", secretNamePrefix, truncateID(instance.InstanceID, 12))
-	if _, err := m.secretStore.Get(ctx, secretID); err == nil {
-		if err := m.secretStore.Update(ctx, secretID, &secrets.UpdateSecretRequest{Name: &name, Value: &value}); err != nil {
-			return false, err
-		}
-		execution.setMetadataValue(metadataKey, secretID)
-		return false, nil
-	} else if !errors.Is(err, secrets.ErrNotFound) {
-		return false, err
+	ref, err := ownedRuntimeSecret(kubernetesRuntimeSecretID(owner, kind), owner, kind)
+	if err != nil {
+		return runtimeSecretRef{}, err
 	}
-
-	secret := &secrets.SecretWithValue{
-		Secret: secrets.Secret{
-			ID:   secretID,
-			Name: name,
-		},
-		Value: value,
+	name := fmt.Sprintf("%s-%s", kind, truncateID(owner, 12))
+	created, err := storeRuntimeSecret(ctx, m.secretStore, ref, name, value, true)
+	if err != nil {
+		return runtimeSecretRef{}, err
 	}
-	if err := m.secretStore.Create(ctx, secret); err != nil {
-		return false, err
+	execution.setMetadataValue(key, ref.id)
+	if created {
+		return ref, nil
 	}
-
-	execution.setMetadataValue(metadataKey, secret.ID)
-
-	m.logger.Debug("persisted runtime secret in secret store",
-		zap.String("instance_id", instance.InstanceID),
-		zap.String("metadata_key", metadataKey))
-	return true, nil
+	return runtimeSecretRef{}, nil
 }
 
 func (m *Manager) deleteCreatedRuntimeSecrets(
 	ctx context.Context,
 	execution *AgentExecution,
-	createdByMetadataKey map[string]bool,
+	created map[string]runtimeSecretRef,
 ) error {
-	var cleanupErrs []error
-	for metadataKey, created := range createdByMetadataKey {
-		if !created {
-			continue
-		}
-		secretID := execution.metadataString(metadataKey)
-		if secretID != "" {
-			if err := m.secretStore.Delete(ctx, secretID); err != nil && !errors.Is(err, secrets.ErrNotFound) {
-				cleanupErrs = append(cleanupErrs, fmt.Errorf("delete %s: %w", metadataKey, err))
-				continue
-			}
-		}
-		execution.deleteMetadataValues(metadataKey)
-	}
-	return errors.Join(cleanupErrs...)
-}
-
-func (m *Manager) deleteKubernetesRuntimeSecrets(ctx context.Context, metadata map[string]interface{}) error {
-	secretIDs := kubernetesRuntimeSecretIDs(metadata)
-	if secretIDs[0] == "" && secretIDs[1] == "" {
-		return nil
-	}
-	if m.secretStore == nil {
-		return errors.New("delete Kubernetes runtime secrets: secret store is unavailable")
-	}
 	var deleteErrs []error
-	for _, secretID := range secretIDs {
-		if secretID == "" {
+	for key, ref := range created {
+		if ref.id == "" {
 			continue
 		}
-		if err := m.secretStore.Delete(ctx, secretID); err != nil && !errors.Is(err, secrets.ErrNotFound) {
-			deleteErrs = append(deleteErrs, fmt.Errorf("delete runtime secret %q: %w", secretID, err))
+		if err := ref.erase(ctx, m.secretStore); err != nil {
+			deleteErrs = append(deleteErrs, fmt.Errorf("delete %s: %w", key, err))
+			continue
+		}
+		if execution.metadataString(key) == ref.id {
+			execution.deleteMetadataValues(key)
 		}
 	}
 	return errors.Join(deleteErrs...)
 }
 
-func kubernetesRuntimeSecretIDs(metadata map[string]interface{}) []string {
-	secretIDs := []string{
-		getMetadataString(metadata, MetadataKeyAuthTokenSecret),
-		getMetadataString(metadata, MetadataKeyBootstrapNonceSecret),
-	}
-	if !isProvisionalKubernetesInventory(metadata) {
-		return secretIDs
-	}
-	resourceInstanceID := getMetadataString(metadata, MetadataKeyKubernetesResourceInstanceID)
-	if resourceInstanceID == "" {
-		return secretIDs
-	}
-	if secretIDs[0] == "" {
-		secretIDs[0] = kubernetesRuntimeSecretID(resourceInstanceID, "agentctl-auth")
-	}
-	if secretIDs[1] == "" {
-		secretIDs[1] = kubernetesRuntimeSecretID(resourceInstanceID, "agentctl-bootstrap")
-	}
-	return secretIDs
-}
-
 func kubernetesRuntimeSecretID(resourceInstanceID, kind string) string {
-	return fmt.Sprintf("kandev-runtime:%s:%s", strings.TrimSpace(resourceInstanceID), kind)
+	return runtimeSecretIDPrefix + strings.TrimSpace(resourceInstanceID) + ":" + kind
 }
 
 func isProvisionalKubernetesInventory(metadata map[string]interface{}) bool {
@@ -1547,54 +2130,6 @@ func isProvisionalKubernetesInventory(metadata map[string]interface{}) bool {
 	default:
 		return false
 	}
-}
-
-// revealRuntimeSecretValue reveals a configured runtime secret and preserves
-// storage errors for callers that need to report a failed launch.
-func (m *Manager) revealRuntimeSecretValue(ctx context.Context, metadata map[string]interface{}, metadataKey string) (string, error) {
-	secretID := getMetadataString(metadata, metadataKey)
-	if secretID == "" {
-		return "", nil
-	}
-	if m.secretStore == nil {
-		return "", errors.New("runtime secret store is unavailable")
-	}
-	value, err := revealGlobalSecret(ctx, m.secretStore, secretID)
-	if err != nil {
-		return "", fmt.Errorf("reveal runtime secret %q: %w", metadataKey, err)
-	}
-	return value, nil
-}
-
-func (m *Manager) revealRuntimeSecret(ctx context.Context, metadata map[string]interface{}, metadataKey string) string {
-	value, err := m.revealRuntimeSecretValue(ctx, metadata, metadataKey)
-	if err != nil {
-		m.logger.Warn("failed to reveal runtime secret",
-			zap.String("metadata_key", metadataKey),
-			zap.Error(err))
-	}
-	return value
-}
-
-func (m *Manager) revealContainerControlAuthToken(ctx context.Context, metadata map[string]interface{}, allowLegacyFallback bool) (string, error) {
-	secretID := getMetadataString(metadata, MetadataKeyContainerControlAuthSecret)
-	if secretID == "" {
-		if !allowLegacyFallback {
-			return "", nil
-		}
-		return m.revealRuntimeSecret(ctx, metadata, MetadataKeyAuthTokenSecret), nil
-	}
-	if m.secretStore == nil {
-		return "", errors.New("container control-token secret store is unavailable")
-	}
-	token, err := revealGlobalSecret(ctx, m.secretStore, secretID)
-	if err != nil {
-		return "", fmt.Errorf("reveal container control token: %w", err)
-	}
-	if token == "" {
-		return "", errors.New("container control token is empty")
-	}
-	return token, nil
 }
 
 // truncateID safely truncates an ID string to maxLen characters.

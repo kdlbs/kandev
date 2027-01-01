@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkflowStepMetadata } from "./use-workflow-step-metadata";
+import { isBootHydratedSnapshot } from "./workflow-snapshot-readiness";
 import { useMemo } from "react";
 import { useAppStore } from "@/components/state-provider";
 import type { KanbanState } from "@/lib/state/slices";
@@ -19,28 +21,28 @@ function mapStep(step: StoreStep): WorkflowStepperStep {
     prompt: step.prompt,
     is_start_step: step.is_start_step,
     agent_profile_id: step.agent_profile_id,
+    complete_task_on_enter: step.complete_task_on_enter,
   };
 }
 
-/**
- * Resolves the ordered step list for a workflow that is not necessarily the
- * board's active workflow: the previewed task's own workflow, per
- * `plugin-context-api.ts`'s rule. `kanban.steps` covers the active workflow;
- * `kanbanMulti.snapshots` (populated by `useAllWorkflowSnapshots` for every
- * workflow in the workspace) covers every other one, including a task on a
- * workflow the board is not currently filtered to.
- */
-export function useWorkflowStepsById(workflowId: string | null | undefined): WorkflowStepperStep[] {
-  const activeWorkflowId = useAppStore((state) => state.kanban.workflowId);
-  const activeSteps = useAppStore((state) => state.kanban.steps);
-  const snapshotSteps = useAppStore((state) =>
-    workflowId ? state.kanbanMulti.snapshots[workflowId]?.steps : undefined,
-  );
+/** Resolves loaded board steps or narrow metadata for a task's own workflow. */
+export function useOrderedWorkflowSteps(workflowId: string | null | undefined) {
+  const cachedSteps = useAppStore((state) => {
+    if (!workflowId) return undefined;
+    if (workflowId === state.kanban.workflowId && state.kanban.steps.length) {
+      return state.kanban.steps;
+    }
+    const snapshot = state.kanbanMulti.snapshots[workflowId];
+    // Individual step events can populate a placeholder with an incomplete list.
+    if (snapshot?.workflowId !== workflowId || !isBootHydratedSnapshot(snapshot)) return undefined;
+    return snapshot.steps;
+  });
+  const metadata = useWorkflowStepMetadata(cachedSteps?.length ? null : (workflowId ?? null));
+  const steps = cachedSteps?.length ? cachedSteps : metadata;
+  return useMemo(() => sortWorkflowStepsByPosition(steps), [steps]);
+}
 
-  return useMemo(() => {
-    if (!workflowId) return [];
-    const rawSteps = workflowId === activeWorkflowId ? activeSteps : snapshotSteps;
-    if (!rawSteps || rawSteps.length === 0) return [];
-    return sortWorkflowStepsByPosition(rawSteps.map(mapStep));
-  }, [workflowId, activeWorkflowId, activeSteps, snapshotSteps]);
+export function useWorkflowStepsById(workflowId: string | null | undefined): WorkflowStepperStep[] {
+  const steps = useOrderedWorkflowSteps(workflowId);
+  return useMemo(() => steps.map(mapStep), [steps]);
 }

@@ -11,7 +11,6 @@ vi.mock("./use-task-actions", () => ({
 }));
 
 vi.mock("./use-task-removal", () => ({
-  useTaskRemovalSuccessNotifier: () => vi.fn(),
   useTaskRemoval: () => ({ runTaskRemoval }),
 }));
 

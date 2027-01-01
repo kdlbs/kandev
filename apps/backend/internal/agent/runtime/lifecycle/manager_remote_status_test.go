@@ -13,7 +13,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agent/executor"
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/agentruntime"
+	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -159,8 +162,15 @@ func TestPollOneRemoteStatusProjectsExecutionIntoInstance(t *testing.T) {
 		WorkspacePath: "/workspace",
 	}
 	execution.setMetadataValue(MetadataKeySpriteName, "kandev-abc")
+	require.NoError(t, mgr.executionStore.Add(execution))
 
-	mgr.pollOneRemoteStatus(context.Background(), execution)
+	pollDone := make(chan struct{})
+	go func() {
+		defer close(pollDone)
+		mgr.pollOneRemoteStatus(context.Background(), execution)
+	}()
+	mgr.executionStore.UpdateStatus(execution.ID, v1.AgentStatusStopped)
+	<-pollDone
 
 	require.Len(t, provider.observed, 1)
 	instance := provider.observed[0]
@@ -351,6 +361,115 @@ func TestPollOneRemoteStatusAtomicallyRefreshesRestartedKubernetesAgentctl(t *te
 	require.Equal(t, "41002", getMetadataString(writer.running.Metadata, MetadataKeyKubernetesAgentctlRemotePort))
 }
 
+func TestPrepareRestartedKubernetesAgentctl_RejectsUnadvertisedExactModel(t *testing.T) {
+	mock := newRestartMockAgentctlServer(t, false, false)
+	mock.newModelState = &streams.SessionModelState{
+		CurrentModelID: "provider-default",
+		Models:         []streams.SessionModelInfo{{ModelID: "provider-default"}},
+	}
+	client := createTestClient(t, mock.server.URL)
+	t.Cleanup(client.Close)
+	mgr := newRemoteStatusManager(t, &MockExecutor{name: executor.NameKubernetes})
+	mgr.profileResolver = &restartProfileResolver{profile: &AgentProfileInfo{Model: "gpt-5.4", RequireExactModel: true}}
+	mgr.sessionManager = NewSessionManager(newTestLogger(), newTestStopCh(t))
+	agentConfig, ok := newTestRegistry().Get("claude-acp")
+	require.True(t, ok)
+	execution := &AgentExecution{
+		ID: "exec-1", TaskID: "task-1", SessionID: "session-1", AgentProfileID: "profile-1",
+		WorkspacePath: "/workspace", AgentCommand: "agent", agentctl: client,
+	}
+	refresh := &RemoteInstanceRefresh{
+		Instance: &ExecutorInstance{Client: client}, ProcessRestarted: true, AgentConfig: agentConfig,
+	}
+
+	_, err := mgr.prepareRestartedKubernetesAgentctl(context.Background(), execution, refresh)
+
+	require.ErrorContains(t, err, `requested model "gpt-5.4" is unavailable (reason: requested_not_advertised`)
+	require.Empty(t, mock.getSetModelIDs(), "an unadvertised exact model must never be sent to ACP")
+}
+
+func TestPrepareRestartedKubernetesAgentctl_RestoresPersistedRuntimeModel(t *testing.T) {
+	oldMock := newRestartMockAgentctlServer(t, false, false)
+	refreshedMock := newRestartMockAgentctlServer(t, false, false)
+	refreshedMock.newModelState = &streams.SessionModelState{
+		CurrentModelID: "gpt-5.6-luna",
+		Models:         []streams.SessionModelInfo{{ModelID: "gpt-5.6-luna"}},
+	}
+	oldClient := createTestClient(t, oldMock.server.URL)
+	t.Cleanup(oldClient.Close)
+	refreshedClient := createTestClient(t, refreshedMock.server.URL)
+	t.Cleanup(refreshedClient.Close)
+	mgr := newRemoteStatusManager(t, &MockExecutor{name: executor.NameKubernetes})
+	mgr.profileResolver = &restartProfileResolver{profile: &AgentProfileInfo{Model: "gpt-5.6-terra"}}
+	mgr.workspaceInfoProvider = &mockWorkspaceInfoProvider{infos: map[string]*WorkspaceInfo{
+		"session-1": {RuntimeModel: "gpt-5.6-luna"},
+	}}
+	mgr.sessionManager = NewSessionManager(newTestLogger(), newTestStopCh(t))
+	agentConfig, ok := newTestRegistry().Get("claude-acp")
+	require.True(t, ok)
+	execution := &AgentExecution{
+		ID: "exec-1", TaskID: "task-1", SessionID: "session-1", AgentProfileID: "profile-1",
+		WorkspacePath: "/workspace", AgentCommand: "agent", agentctl: oldClient,
+	}
+	execution.SetModelState(&CachedModelState{
+		CurrentModelID: "gpt-5.6-luna",
+		Models:         []streams.SessionModelInfo{{ModelID: "gpt-5.6-luna"}},
+	})
+	refresh := &RemoteInstanceRefresh{
+		Instance: &ExecutorInstance{Client: refreshedClient}, ProcessRestarted: true, AgentConfig: agentConfig,
+	}
+
+	_, err := mgr.prepareRestartedKubernetesAgentctl(context.Background(), execution, refresh)
+
+	require.NoError(t, err)
+	require.Empty(t, oldMock.getSetModelIDs(), "the stale agentctl must not receive a model restore")
+	require.Equal(t, []string{"gpt-5.6-luna"}, refreshedMock.getSetModelIDs())
+}
+
+func TestPrepareRestartedKubernetesAgentctl_WaitsForDelayedReplacementCatalog(t *testing.T) {
+	mock := newRestartMockAgentctlServer(t, false, false)
+	mock.newModelState = &streams.SessionModelState{}
+	mock.newLateEventDelay = 20 * time.Millisecond
+	mock.newLateEventSent = make(chan struct{})
+	mock.newLateEvent = &agentctl.AgentEvent{
+		Type:           streams.EventTypeSessionModels,
+		CurrentModelID: "gpt-5.6-luna",
+		SessionModels:  []streams.SessionModelInfo{{ModelID: "gpt-5.6-luna"}},
+	}
+	client := createTestClient(t, mock.server.URL)
+	t.Cleanup(client.Close)
+	mgr := newRemoteStatusManager(t, &MockExecutor{name: executor.NameKubernetes})
+	mgr.profileResolver = &restartProfileResolver{profile: &AgentProfileInfo{Model: "gpt-5.6-luna"}}
+	mgr.sessionManager = NewSessionManager(newTestLogger(), newTestStopCh(t))
+	agentConfig, ok := newTestRegistry().Get("claude-acp")
+	require.True(t, ok)
+	execution := &AgentExecution{
+		ID: "exec-1", TaskID: "task-1", SessionID: "session-1", AgentProfileID: "profile-1",
+		WorkspacePath: "/workspace", AgentCommand: "agent", agentctl: newReadyAgentctlClient(t, newTestLogger()),
+	}
+	execution.SetModelState(&CachedModelState{
+		CurrentModelID: "old-model",
+		Models:         []streams.SessionModelInfo{{ModelID: "old-model"}},
+	})
+	refresh := &RemoteInstanceRefresh{
+		Instance: &ExecutorInstance{Client: client}, ProcessRestarted: true, AgentConfig: agentConfig,
+	}
+
+	_, err := mgr.prepareRestartedKubernetesAgentctl(context.Background(), execution, refresh)
+
+	require.NoError(t, err)
+	require.Equal(t, []string{"gpt-5.6-luna"}, mock.getSetModelIDs())
+	require.Eventually(t, func() bool {
+		state := execution.GetModelState()
+		return state != nil && state.CurrentModelID == "gpt-5.6-luna"
+	}, time.Second, time.Millisecond)
+	select {
+	case <-mock.newLateEventSent:
+	default:
+		t.Fatal("replacement session_models event was not sent through the staged stream")
+	}
+}
+
 func TestPollOneRemoteStatusReattachesKubernetesClientWithoutRestartingAgent(t *testing.T) {
 	var configureCalls atomic.Int32
 	var startCalls atomic.Int32
@@ -379,6 +498,9 @@ func TestPollOneRemoteStatusReattachesKubernetesClientWithoutRestartingAgent(t *
 		AuthToken: "old-token", BootstrapNonce: "durable-nonce",
 		Metadata: map[string]interface{}{
 			MetadataKeyKubernetesAgentctlRemotePort: "41001",
+			MetadataKeyKubernetesConfigNamespace:    "stale-refresh-namespace",
+			mcpprofile.BuiltinBindingMetadataKey:    "stale-refresh-binding",
+			"session_setting":                       "stale-refresh-setting",
 		},
 	}}
 	provider := &refreshingStatusExecutor{
@@ -418,6 +540,9 @@ func TestPollOneRemoteStatusReattachesKubernetesClientWithoutRestartingAgent(t *
 			MetadataKeyAuthTokenSecret:              "kandev-runtime:exec-1:agentctl-auth",
 			MetadataKeyBootstrapNonceSecret:         "kandev-runtime:exec-1:agentctl-bootstrap",
 			MetadataKeyKubernetesAgentctlRemotePort: "41001",
+			MetadataKeyKubernetesConfigNamespace:    "current-namespace",
+			mcpprofile.BuiltinBindingMetadataKey:    "current-binding",
+			"session_setting":                       "current-setting",
 		},
 	}
 	require.NoError(t, mgr.executionStore.Add(execution))
@@ -427,6 +552,9 @@ func TestPollOneRemoteStatusReattachesKubernetesClientWithoutRestartingAgent(t *
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	require.Same(t, newClient, client)
 	releaseClient()
+	require.Equal(t, "current-binding", getMetadataString(execution.MetadataSnapshot(), mcpprofile.BuiltinBindingMetadataKey))
+	require.Equal(t, "current-setting", getMetadataString(execution.MetadataSnapshot(), "session_setting"))
+	require.Equal(t, "stale-refresh-namespace", getMetadataString(execution.MetadataSnapshot(), MetadataKeyKubernetesConfigNamespace))
 	require.Zero(t, configureCalls.Load(), "local transport reattachment must not restart the remote agent")
 	require.Zero(t, startCalls.Load(), "local transport reattachment must not restart the remote agent")
 }

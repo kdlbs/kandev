@@ -18,7 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/mcpmode"
-	"github.com/kandev/kandev/internal/integrations/cloneauth"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/repoclone"
 	"github.com/kandev/kandev/internal/secrets"
@@ -80,6 +80,7 @@ type executorStore interface {
 	GetExecutor(ctx context.Context, id string) (*models.Executor, error)
 	GetExecutorProfile(ctx context.Context, id string) (*models.ExecutorProfile, error)
 	GetExecutorRunningBySessionID(ctx context.Context, sessionID string) (*models.ExecutorRunning, error)
+	ListExecutorsRunningByTaskID(ctx context.Context, taskID string) ([]*models.ExecutorRunning, error)
 	UpsertExecutorRunning(ctx context.Context, running *models.ExecutorRunning) error
 	HasExecutorRunningRow(ctx context.Context, sessionID string) (bool, error)
 	DeleteExecutorRunningBySessionID(ctx context.Context, sessionID string) error
@@ -98,6 +99,14 @@ type executorStore interface {
 	ListTaskSessions(ctx context.Context, taskID string) ([]*models.TaskSession, error)
 	GetTaskPlan(ctx context.Context, taskID string) (*models.TaskPlan, error)
 }
+
+type AgentProjectContextPathResolver func(context.Context, string) (string, error)
+
+// AgentProjectDelegationPolicyResolver returns the backend-owned enforced
+// delegation policy for a project coordinator launch.
+type AgentProjectDelegationPolicyResolver func(
+	context.Context, string, string, string,
+) (*mcpprofile.ProjectDelegationPolicy, error)
 
 // sessionMetadataKeyStateSetter is an optional repository capability. Legacy
 // test stores can keep their existing metadata API, while the SQL repository
@@ -122,6 +131,17 @@ type bootstrapFailureCommitter interface {
 		taskID, sessionID, agentExecutionID string,
 		expectedState models.TaskSessionState,
 		expectedStamp string,
+		errorValue models.LastAgentError,
+	) (changed bool, updatedAt time.Time, err error)
+}
+
+type bootstrapFailureAttemptCommitter interface {
+	CommitBootstrapFailureIfCurrentAttempt(
+		ctx context.Context,
+		taskID, sessionID, agentExecutionID string,
+		expectedState models.TaskSessionState,
+		expectedStamp string,
+		expectedStartAttemptID string,
 		errorValue models.LastAgentError,
 	) (changed bool, updatedAt time.Time, err error)
 }
@@ -167,6 +187,20 @@ type taskEnvironmentMaterializationFinalizer interface {
 	FinalizeTaskEnvironmentMaterialization(context.Context, *models.TaskEnvironment, []*models.TaskEnvironmentRepo, string) error
 }
 
+// taskEnvironmentMaterializationReleaser stores failed for the creating
+// environment that a session still owns. A claim that another session took
+// over is left alone. Legacy test stores without it keep the full-row update.
+type taskEnvironmentMaterializationReleaser interface {
+	FailTaskEnvironmentMaterialization(context.Context, string) (bool, error)
+}
+
+// failedTaskEnvironmentReelector makes a session the owner of a failed task
+// environment that never created anything physical. Legacy test stores without
+// it keep refusing failed environments.
+type failedTaskEnvironmentReelector interface {
+	ReelectFailedTaskEnvironmentMaterialization(context.Context, string, string) (bool, error)
+}
+
 // taskEnvironmentTransitionPersister commits an existing environment rebind
 // and its repository inventory as one durable operation. Legacy adapters may
 // omit it and use the compatibility persistence path in executor_execute.go.
@@ -199,6 +233,18 @@ type sharedGroupWorkspaceBindingTaskSessionCreator interface {
 	CreateTaskSessionWithSharedGroupWorkspaceBinding(context.Context, *models.TaskSession, *models.TaskEnvironment, string) error
 }
 
+type inheritedTaskEnvironmentTransitionClaimer interface {
+	ClaimInheritedTaskEnvironmentTransition(
+		context.Context,
+		string,
+		string,
+		string,
+		string,
+		string,
+		string,
+	) (*models.TaskEnvironment, bool, bool, error)
+}
+
 type primarySessionTaskStateStore interface {
 	UpdateTaskStateIfPrimarySessionState(
 		context.Context,
@@ -213,18 +259,34 @@ type primarySessionTaskStateStore interface {
 const defaultBaseBranch = "main"
 
 var (
-	ErrNoAgentProfileID        = errors.New("task has no agent_profile_id configured")
-	ErrExecutionNotFound       = errors.New("execution not found")
-	ErrExecutionAlreadyRunning = errors.New("execution already running")
-	ErrNoCloneURL              = errors.New("repository has no clone URL: provider owner and name are required")
-	ErrTaskArchived            = errors.New("task is archived")
-	ErrStaleExecution          = errors.New("stale execution: no live execution in memory")
-	ErrAgentCommandMissing     = errors.New("existing execution has no agent command configured")
+	ErrNoAgentProfileID          = errors.New("task has no agent_profile_id configured")
+	ErrExecutionNotFound         = errors.New("execution not found")
+	ErrSessionDeletionInProgress = errors.New("session deletion in progress")
+	ErrExecutionAlreadyRunning   = errors.New("execution already running")
+	ErrNoCloneURL                = errors.New("repository has no clone URL: provider owner and name are required")
+	ErrTaskArchived              = errors.New("task is archived")
+	// ErrTaskCleanupActive is the lifecycle admission sentinel for a durable cleanup conflict.
+	ErrTaskCleanupActive   = lifecycle.ErrTaskCleanupActive
+	ErrStaleExecution      = errors.New("stale execution: no live execution in memory")
+	ErrAgentCommandMissing = errors.New("existing execution has no agent command configured")
+	// ErrExecutorActorUnavailable means executor admission could not establish
+	// the user a resume must launch as, so the resume fails closed instead of
+	// launching without an identity.
+	ErrExecutorActorUnavailable = errors.New("resume requires an executor actor, but none is available")
+	// ErrSessionAdvancedToRunning reports that another launch advanced the
+	// session before this launch could persist its prepared runtime data.
+	ErrSessionAdvancedToRunning = errors.New("session state advanced to RUNNING before runtime persistence")
 	// ErrSessionStateSuperseded means a runtime registered successfully, but a
 	// concurrent terminal session transition won the persistence race. Callers
 	// must not start the process and must arbitrate exact-execution teardown
 	// ownership before deciding whether to force-stop the registered runtime.
-	ErrSessionStateSuperseded = errors.New("session state superseded by terminal transition")
+	ErrSessionStateSuperseded   = errors.New("session state superseded by terminal transition")
+	errSessionAdvancedToRunning = ErrSessionAdvancedToRunning
+	// ErrSessionStateChangedBeforeStart means another path moved the session
+	// to a different non-terminal state that owns no agent (CREATED or
+	// WAITING_FOR_INPUT) before this start persisted STARTING. The start did
+	// not run an agent and is not a launch failure.
+	ErrSessionStateChangedBeforeStart = errors.New("session state changed by another path before start persistence")
 	// ErrOrphanRecoveryIncomplete means StopByTaskID stopped every session it
 	// found but could not load at least one registry-only orphan's row, so the
 	// task-scoped stop is not fully confirmed. Callers that already observed a
@@ -247,6 +309,31 @@ func (e *SessionStateSupersededError) Error() string {
 
 func (e *SessionStateSupersededError) Unwrap() error { return ErrSessionStateSuperseded }
 
+// ErrSessionStateSwitched means a concurrent workflow session switch took
+// ownership of the session before this launch could persist its runtime data.
+// The session is still live under the new owner, so the losing launch exits
+// without failing the task.
+var ErrSessionStateSwitched = errors.New("session taken over by a concurrent workflow session switch")
+
+// SessionStateSwitchedError records the state a workflow session switch left
+// behind when it superseded a stale launch.
+type SessionStateSwitchedError struct {
+	SessionID string
+	State     models.TaskSessionState
+}
+
+func (e *SessionStateSwitchedError) Error() string {
+	return fmt.Sprintf("%s: session %s is %s", ErrSessionStateSwitched, e.SessionID, e.State)
+}
+
+func (e *SessionStateSwitchedError) Unwrap() error { return ErrSessionStateSwitched }
+
+// IsSessionStateSwitched reports whether err is a launch that lost its session
+// to a concurrent workflow session switch.
+func IsSessionStateSwitched(err error) bool {
+	return errors.Is(err, ErrSessionStateSwitched)
+}
+
 // PromptResult contains the result of a prompt operation
 type PromptResult struct {
 	StopReason   string // The reason the agent stopped (e.g., "end_turn")
@@ -264,6 +351,10 @@ const (
 	ProbeResultSettled = client.ProbeResultSettled
 	ProbeResultUnknown = client.ProbeResultUnknown
 )
+
+// ErrAgentctlClientUnavailable indicates that a session's execution is being
+// replaced and its agentctl client is not currently available.
+var ErrAgentctlClientUnavailable = errors.New("agentctl client not available")
 
 // AgentManagerClient is an interface for the Agent Manager service
 // This will be implemented via gRPC or HTTP client
@@ -424,11 +515,33 @@ type AgentManagerClient interface {
 	WaitForAgentctlReady(ctx context.Context, sessionID string) error
 }
 
+type gitStatusDetailsReader interface {
+	GetGitStatusWithDetails(context.Context, string) (*client.GitStatusResult, error)
+}
+
+func getGitStatusWithDetails(ctx context.Context, manager AgentManagerClient, sessionID string) (*client.GitStatusResult, error) {
+	if reader, ok := manager.(gitStatusDetailsReader); ok {
+		return reader.GetGitStatusWithDetails(ctx, sessionID)
+	}
+	return manager.GetGitStatusFresh(ctx, sessionID)
+}
+
 // PromptTurnIDSetter is an optional lifecycle capability. Keeping it out of
 // AgentManagerClient lets test and legacy adapters continue to work while the
 // production lifecycle carries durable turn identity with completion events.
 type PromptTurnIDSetter interface {
 	SetPromptTurnID(ctx context.Context, agentExecutionID, turnID string) error
+}
+
+// OfficeWakeBinder transfers the winning scheduler launch to a retained workspace.
+type OfficeWakeBinder interface {
+	BindOfficeWake(ctx context.Context, executionID, runID, turnID, prompt string) error
+}
+
+// InitialDeliverySubmissionIDSetter binds a persisted first message to a
+// prepared execution before the harness process can receive its initial prompt.
+type InitialDeliverySubmissionIDSetter interface {
+	SetInitialDeliverySubmissionID(ctx context.Context, agentExecutionID, submissionID string) error
 }
 
 // RemoteRuntimeStatus mirrors runtime status details needed by orchestrator/UI.
@@ -453,12 +566,16 @@ type RemoteStatusPollRequest struct {
 
 // AgentProfileInfo contains resolved profile information
 type AgentProfileInfo struct {
+	ExecutionGrade             string
 	ProfileID                  string
 	ProfileName                string
 	AgentID                    string
 	AgentName                  string
 	Model                      string
 	Mode                       string
+	FallbackModel              string
+	AutoFallback               bool
+	RequireExactModel          bool
 	ConfigOptions              map[string]string
 	AutoApprove                bool
 	DangerouslySkipPermissions bool
@@ -473,19 +590,52 @@ type AgentProfileInfo struct {
 
 // LaunchAgentRequest contains parameters for launching an agent
 type LaunchAgentRequest struct {
-	TaskID            string
-	WorkspaceID       string // Kandev workspace ID — used to build scratch dir for repo-less tasks
-	SessionID         string
-	TaskEnvironmentID string // Env owning this session (shared across sessions in the same task)
+	// ResumePassthrough selects conversation resume independently of runtime ownership.
+	ResumePassthrough            bool
+	RequiredNativeConversationID string
+	RuntimeAdapterVersion        string
+	InterruptedSubmissionID      string
+	InterruptedStreamID          string
+	InterruptedHarnessGeneration uint64
+	CandidateExecutionID         string
+	OnExecutionAllocated         func(context.Context, string) error
+
+	TaskID string
+	// OwnerUserID is the authenticated application owner used for reusable
+	// repair identity. It is resolved from the actor or workspace owner and is
+	// never derived from child environment values.
+	OwnerUserID           string
+	TaskScope             lifecycle.TaskLaunchScope
+	SessionSettingsPolicy ResumeSettingsPolicy
+	WorkspaceID           string // Kandev workspace ID — used to build scratch dir for repo-less tasks
+	SessionID             string
+	TaskEnvironmentID     string // Env owning this session (shared across sessions in the same task)
+	// CausingRunID is the trusted Office run that initiated this task-owned
+	// launch. It is lifecycle metadata, not runtime ownership identity.
+	CausingRunID string
 	// WorkspaceReuseRequired selects attach-only preparation of an already-ready
 	// task environment. It must never be inferred from a sibling execution ID.
 	WorkspaceReuseRequired bool
 	// AllowBranchReplacement is granted only by the explicit new-branch recovery
 	// action. It permits lifecycle to replace a confirmed missing worktree branch.
 	AllowBranchReplacement bool
-	TaskTitle              string // Human-readable task title for semantic worktree naming
-	AgentProfileID         string
-	TurnID                 string // Durable Kandev turn for the initial prompt, when present
+	// WorkspaceInventoryRecoveryReceipt is an output populated only after the
+	// guarded, server-authorized preservation repair succeeds.
+	WorkspaceInventoryRecoveryReceipt *models.WorkspaceInventoryRecoveryReceipt
+	TaskTitle                         string // Human-readable task title for semantic worktree naming
+	AgentProfileID                    string
+	TurnID                            string // Durable Kandev turn for the initial prompt, when present
+	// ForceContextContinuation bypasses native resume and starts a new native
+	// conversation with the bounded prompt in TaskDescription. It is set only
+	// by the explicit continue_from_history recovery action.
+	ForceContextContinuation bool
+	// ReplaceNativeConversation marks an explicit fresh start that replaces a
+	// committed native conversation. The launch uses the next harness
+	// generation and its own delivery stream.
+	ReplaceNativeConversation bool
+	// RecoveryAction carries a server-side explicit recovery settlement through
+	// the launch boundary. It is never accepted from the client wire request.
+	RecoveryAction string
 	// OfficeAgentProfileID is the stable Office identity. AgentProfileID stays
 	// the concrete execution profile inside the executor for compatibility.
 	OfficeAgentProfileID string
@@ -507,16 +657,55 @@ type LaunchAgentRequest struct {
 	// every managed runtime value and can perform the final strict resolution.
 	EnvironmentDefinitions        []runtimeenv.Definition
 	EnvironmentResolutionRequired bool
-	ACPSessionID                  string              // ACP session ID to resume, if available
-	ModelOverride                 string              // If set, use this model instead of the profile's model
-	ExecutorType                  string              // Executor type (e.g., "local", "worktree", "local_docker") - determines runtime
-	ExecutorConfig                map[string]string   // Executor config (docker_host, git_token, etc.)
-	PreviousExecutionID           string              // Previous execution ID for runtime reconnect
-	McpMode                       string              // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
-	McpProviders                  []string            // Normalized provider capabilities attached to the task
-	McpProfile                    *mcpprofile.Context // Backend-owned base surface and additive MCP capabilities
-	IsEphemeral                   bool                // Ephemeral task (quick chat) — enables fallback workspace creation
-	WorkspacePath                 string              // Optional host folder for repo-less tasks (overrides scratch fallback)
+	// StateLayout is the session's pinned native state location. Persist is
+	// invoked before any lifecycle path may create native state.
+	StateLayout        string
+	StateLayoutKnown   bool
+	PersistStateLayout func(context.Context, string) error
+	// DurableStateKeepHashes is the complete authoritative session set for
+	// the physical state root this launch may reconcile. An incomplete read
+	// leaves it nil and skips the sweep.
+	DurableStateKeepHashes   []string
+	DurableStateKeepHashesFn func(context.Context) ([]string, error)
+	ACPSessionID             string // ACP session ID to resume, if available
+	// Durable delivery identity is persisted with the session continuity
+	// record and propagated to agentctl for generation fencing.
+	DeliveryStreamID            string
+	DeliveryIncarnationID       string
+	DeliveryHarnessGeneration   uint64
+	InitialDeliverySubmissionID string
+	// SuppressBootStatusMessage is set only for silent restart restore so
+	// startup does not create a lifecycle-only transcript turn.
+	SuppressBootStatusMessage bool
+	// BeforeAgentStart runs inside the executor before it starts the harness.
+	// It receives the final prompt after handover context is composed.
+	// The callback is never forwarded into the runtime request.
+	BeforeAgentStart func(context.Context, string, string) error
+	ModelOverride    string            // If set, use this model instead of the profile's model
+	ExecutorType     string            // Executor type (e.g., "local", "worktree", "local_docker") - determines runtime
+	ExecutorConfig   map[string]string // Executor config (docker_host, git_token, etc.)
+	// ExecutorProfileConfig is the authorized executor profile config.
+	ExecutorProfileConfig map[string]string
+	// ExecutorProfileResolved reports that the config came from an authorized
+	// profile. An empty config is then authoritative.
+	ExecutorProfileResolved bool
+	// ExecutorProfileEnvVars are the authorized executor profile environment
+	// declarations used for managed-intent detection.
+	ExecutorProfileEnvVars []models.ProfileEnvVar
+	// AgentAuthMode is the provisional authentication mode resolved from the
+	// executor type and stored profile config.
+	AgentAuthMode authmode.Mode
+	// AgentAuthModeExplicit distinguishes an explicit managed selection from
+	// the legacy implicit default.
+	AgentAuthModeExplicit bool
+	PreviousExecutionID   string              // Previous execution ID for runtime reconnect
+	McpMode               string              // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
+	McpProviders          []string            // Normalized provider capabilities attached to the task
+	McpProfile            *mcpprofile.Context // Backend-owned base surface and additive MCP capabilities
+	IsEphemeral           bool                // Ephemeral task (quick chat) — enables fallback workspace creation
+	WorkspacePath         string              // Optional host folder for repo-less tasks (overrides scratch fallback)
+	OriginalWorkspacePath string              // First agent-visible path used for native restore policy
+	WorkspaceLayout       string              // Persisted Worktree agent-root layout
 
 	// IsPassthrough is the session's mode snapshot (TaskSession.IsPassthrough)
 	// at session-creation time. Forwarded to the lifecycle manager so
@@ -536,23 +725,27 @@ type LaunchAgentRequest struct {
 	CopyFiles string
 
 	// Worktree configuration for concurrent agent execution
-	UseWorktree             bool   // Whether to use a Git worktree for isolation
-	WorktreeID              string // Existing worktree ID to reuse (skip creation if set)
-	RepositoryID            string // Repository ID for worktree tracking
-	TaskRepositoryID        string // Exact task_repositories row for worktree recovery
-	RepositoryPath          string // Path to the main repository (for worktree creation)
-	BaseBranch              string // Base branch for the worktree (e.g., "main")
-	DefaultBranch           string // Repository's default_branch, used as a fallback when BaseBranch is missing
-	CheckoutBranch          string // Branch to fetch and checkout after worktree creation (e.g., PR head branch)
-	PRNumber                int    // GitHub PR number when CheckoutBranch is a PR head; enables refs/pull/<N>/head fetch for fork PRs.
-	RemoteContribution      *models.RemoteContribution
-	ContributionDestination *models.ContributionDestination
-	ComparisonTarget        *models.ComparisonTarget
-	WorktreeBranchPrefix    string // Branch prefix for worktree branches
-	WorktreeBranchTemplate  string // Branch name template for worktree branches
-	WorktreeBranchTicket    string // External ticket value for branch templates
-	PullBeforeWorktree      bool   // Whether to pull from remote before creating the worktree
-	RemoteSyncHandled       bool   // Provider-authenticated origin refresh already completed
+	UseWorktree              bool   // Whether to use a Git worktree for isolation
+	WorktreeID               string // Existing worktree ID to reuse (skip creation if set)
+	RepositoryID             string // Repository ID for worktree tracking
+	TaskRepositoryID         string // Exact task_repositories row for worktree recovery
+	RepositoryPath           string // Path to the main repository (for worktree creation)
+	BaseBranch               string // Base branch for the worktree (e.g., "main")
+	BaseBranchFallbackPolicy models.BaseBranchFallbackPolicy
+	IntegrationRef           string // Verified terminal integration target for managed branch compaction
+	DefaultBranch            string // Repository's default_branch, used as a fallback when BaseBranch is missing
+	CheckoutBranch           string // Branch to fetch and checkout after worktree creation (e.g., PR head branch)
+	PRNumber                 int    // GitHub PR number when CheckoutBranch is a PR head; enables refs/pull/<N>/head fetch for fork PRs.
+	RemoteContribution       *models.RemoteContribution
+	CheckoutOptions          *models.RepositoryCheckoutOptions
+	ContributionDestination  *models.ContributionDestination
+	ComparisonTarget         *models.ComparisonTarget
+	QualifiedPRBase          *models.PRBase
+	WorktreeBranchPrefix     string // Branch prefix for worktree branches
+	WorktreeBranchTemplate   string // Branch name template for worktree branches
+	WorktreeBranchTicket     string // External ticket value for branch templates
+	PullBeforeWorktree       bool   // Whether to pull from remote before creating the worktree
+	RemoteSyncHandled        bool   // Provider-authenticated origin refresh already completed
 	// RefreshRepository is an optional provider-authenticated refresh deferred
 	// until worktree materialization. A valid reusable worktree bypasses it.
 	RefreshRepository func(context.Context) error
@@ -568,7 +761,8 @@ type LaunchAgentRequest struct {
 	BranchSlug string
 	// BranchIdentitySlug is the stable branch key for top-level single-repo
 	// reuse. It may be non-empty when BranchSlug is empty to preserve a flat path.
-	BranchIdentitySlug string
+	BranchIdentitySlug    string
+	WorkspaceRelativePath string
 
 	// Repositories carries one entry per repository when the launch is multi-repo.
 	// When non-empty it is the source of truth and the legacy single-repo
@@ -576,6 +770,7 @@ type LaunchAgentRequest struct {
 	// compatibility with code paths that have not yet been updated.
 	Repositories     []RepoSpec
 	WorkspaceFolders []WorkspaceFolderSpec
+	ProjectWorkspace *ProjectWorkspaceAccess
 
 	// RouteOverride carries a provider-routing override resolved by the
 	// office scheduler. nil when routing is disabled or this is a kanban
@@ -583,26 +778,42 @@ type LaunchAgentRequest struct {
 	RouteOverride *RouteOverride
 }
 
-type WorkspaceFolderSpec struct{ Name, LocalPath string }
+type WorkspaceFolderSpec struct {
+	Name                  string
+	LocalPath             string
+	WorkspaceRelativePath string
+}
+
+// ProjectWorkspaceAccess grants the project context and isolated task
+// repository worktrees to the managed agent runtime.
+type ProjectWorkspaceAccess struct {
+	ContextPath             string
+	Tier                    string
+	RepositoryWorktreePaths []string
+}
 
 // RepoSpec describes one repository for a multi-repo task launch from the
 // orchestrator. Mirrors lifecycle.RepoLaunchSpec; kept as a separate type so
 // the orchestrator package does not need to import lifecycle types into its
 // public API.
 type RepoSpec struct {
-	TaskRepositoryID        string
-	RepositoryID            string
-	RepositoryPath          string
-	RepositoryURL           string
-	RepoName                string
-	BaseBranch              string
-	DefaultBranch           string // Repository's default_branch, used as fallback when BaseBranch is missing
-	CheckoutBranch          string
-	PRNumber                int // GitHub PR number when CheckoutBranch is a PR head; enables refs/pull/<N>/head fetch for fork PRs.
-	RemoteContribution      *models.RemoteContribution
-	ContributionDestination *models.ContributionDestination
-	ComparisonTarget        *models.ComparisonTarget
-	WorktreeID              string
+	TaskRepositoryID         string
+	RepositoryID             string
+	RepositoryPath           string
+	RepositoryURL            string
+	RepoName                 string
+	BaseBranch               string
+	BaseBranchFallbackPolicy models.BaseBranchFallbackPolicy
+	IntegrationRef           string
+	DefaultBranch            string // Repository's default_branch, used as fallback when BaseBranch is missing
+	CheckoutBranch           string
+	PRNumber                 int // GitHub PR number when CheckoutBranch is a PR head; enables refs/pull/<N>/head fetch for fork PRs.
+	RemoteContribution       *models.RemoteContribution
+	CheckoutOptions          *models.RepositoryCheckoutOptions
+	ContributionDestination  *models.ContributionDestination
+	ComparisonTarget         *models.ComparisonTarget
+	QualifiedPRBase          *models.PRBase
+	WorktreeID               string
 	// AllowBranchReplacement permits explicit branch replacement for this repo.
 	AllowBranchReplacement bool
 	WorktreeBranchPrefix   string
@@ -628,6 +839,9 @@ type RepoSpec struct {
 	// persisted environment metadata. It may be non-empty even when BranchSlug
 	// is empty so the primary branch can keep the legacy flat path.
 	BranchIdentitySlug string
+	// WorkspaceRelativePath is a server-owned destination relative to the task
+	// root. It is empty for the legacy repository layout.
+	WorkspaceRelativePath string
 }
 
 // McpModeConfig activates config-mode MCP tools (workflow steps, agents, MCP
@@ -648,17 +862,55 @@ const McpModeOffice = mcpmode.Office
 // created by a user-configured automation.
 const McpModeAutomation = mcpmode.Automation
 
+const McpModeProjectCoordinator = mcpmode.ProjectCoordinator
+
+const McpModeProjectWorker = mcpmode.ProjectWorker
+
+// McpModeCoordinator selects the fixed six-tool MCP surface for a workspace
+// coordinator's conversation session
+// (docs/specs/coordinator/system-design/copilot.md#principal-and-mode).
+const McpModeCoordinator = mcpmode.Coordinator
+
+// McpModeManagedConversation selects the isolated managed-conversation MCP surface.
+const McpModeManagedConversation = "managed-conversation"
+
 // LaunchOptions contains optional parameters for LaunchPreparedSession.
 type LaunchOptions struct {
 	AgentProfileID       string
 	OfficeAgentProfileID string
+	CausingRunID         string
 	ExecutorID           string
+	// RequiredSessionState fences a first agent start to the state observed by
+	// its workflow dispatcher. Nil keeps the caller's existing start policy.
+	RequiredSessionState *models.TaskSessionState
 	TurnID               string
-	Prompt               string
-	PriorACPSession      string // ACP session ID to resume for the same concrete profile
-	WorkflowStepID       string
-	StartAgent           bool
-	McpMode              string // MCP tool mode: empty task default, McpModeTaskTitlePending, McpModeConfig, McpModeOffice, or McpModeAutomation
+	// DeliverySubmissionID binds a persisted direct first message to the
+	// initial agentctl prompt.
+	DeliverySubmissionID string
+	// BeforeAgentStart binds the first-prompt identity after the execution
+	// exists. Final payload admission runs after runtime preparation.
+	BeforeAgentStart func(context.Context, string, string) error
+	// OnExecutionAdmitted runs after the launch path has identified and
+	// persisted the execution that will receive this turn, but before its
+	// process is started. Callers use this boundary to bind turn-scoped
+	// evidence to the execution that actually won admission.
+	OnExecutionAdmitted   func(executionID string)
+	OnStartAttemptClaimed func(attemptID string)
+	// OnInitialPromptAccepted transfers startup ownership after lifecycle reports
+	// that the initial prompt was accepted by the provider. OnInitialPromptFailed
+	// closes that ownership when delivery fails before acceptance.
+	OnInitialPromptAccepted     func(executionID string)
+	OnInitialPromptFailed       func()
+	BeforeInitialPromptDispatch func(context.Context, string, string, []v1.MessageAttachment) error
+	Prompt                      string
+	PriorACPSession             string // ACP session ID to resume for the same concrete profile
+	WorkflowStepID              string
+	StartAgent                  bool
+	// RefuseIfAgentRunning makes peer-message admission fail closed when the
+	// selected session already has an active agent. Other internal launch paths
+	// retain their existing workspace reuse behavior.
+	RefuseIfAgentRunning bool
+	McpMode              string // MCP tool mode: empty task default, McpModeTaskTitlePending, McpModeConfig, McpModeOffice, McpModeAutomation, McpModeCoordinator, or McpModeManagedConversation
 	McpProfile           *mcpprofile.Context
 	Attachments          []v1.MessageAttachment
 	Env                  map[string]string
@@ -688,15 +940,21 @@ type RouteOverride struct {
 // preserve the Office-built prompt and configuration that the legacy
 // path receives via StartTaskWithEnv.
 type LaunchContext struct {
-	ExecutorID           string
-	ExecutorProfileID    string
-	Priority             string
+	ExecutorID        string
+	ExecutorProfileID string
+	Priority          string
+	CausingRunID      string
+	// SessionPrepared binds the Office run to the prepared task session before
+	// the first prompt can be dispatched.
+	SessionPrepared      func(context.Context, string) error
 	Prompt               string
 	WorkflowStepID       string
 	PlanMode             bool
 	Attachments          []v1.MessageAttachment
 	Env                  map[string]string
 	AdditionalSkillSlugs []string
+	// TargetSessionID pins an Office wake to the exact admitted session.
+	TargetSessionID string
 }
 
 // LaunchAgentResponse contains the result of launching an agent
@@ -707,6 +965,8 @@ type LaunchAgentResponse struct {
 	WorktreeID                string
 	WorktreePath              string
 	WorktreeBranch            string
+	WorktreeBranchOwner       string
+	WorktreeIntegrationRef    string
 	RequestedBaseBranch       string
 	BaseBranch                string
 	BaseBranchFallbackWarning string
@@ -725,9 +985,12 @@ type LaunchAgentResponse struct {
 type RepoWorktreeResult struct {
 	TaskRepositoryID          string
 	RepositoryID              string
+	WorkspaceRelativePath     string
 	BranchSlug                string
 	WorktreeID                string
 	WorktreeBranch            string
+	WorktreeBranchOwner       string
+	WorktreeIntegrationRef    string
 	WorktreePath              string
 	MainRepoGitDir            string
 	RequestedBaseBranch       string
@@ -751,7 +1014,8 @@ type TaskExecution struct {
 	WorktreePath   string
 	WorktreeBranch string
 	// PrepareResult carries the env preparation result for deferred persistence
-	PrepareResult *lifecycle.EnvPrepareResult
+	PrepareResult                     *lifecycle.EnvPrepareResult
+	WorkspaceInventoryRecoveryReceipt *models.WorkspaceInventoryRecoveryReceipt
 }
 
 // FromTaskSession converts a models.TaskSession to TaskExecution
@@ -797,20 +1061,45 @@ type SessionStateChangeFunc func(ctx context.Context, taskID, sessionID string, 
 type SessionStateTransitionFunc func(
 	ctx context.Context,
 	taskID, sessionID string,
+	expectedState *models.TaskSessionState,
 	state models.TaskSessionState,
 	errorMessage string,
 	onChanged func(),
 ) (changed bool, finalState models.TaskSessionState, err error)
 
+// ResumeCredentialSnapshotRestore describes the prior non-secret Git
+// credential-routing value. Present=false removes the key during rollback.
+type ResumeCredentialSnapshotRestore struct {
+	Value   interface{}
+	Present bool
+}
+
+// ResumeFailureRollbackRequest contains the immutable attempt identity and
+// state projection needed to roll back a failed resume atomically.
+type ResumeFailureRollbackRequest struct {
+	TaskID             string
+	SessionID          string
+	AttemptID          string
+	ExpectedState      models.TaskSessionState
+	NextState          models.TaskSessionState
+	ErrorMessage       string
+	CredentialSnapshot *ResumeCredentialSnapshotRestore
+}
+
+// ResumeFailureRollbackFunc commits an attempt-fenced resume rollback and
+// publishes its accepted session transition.
+type ResumeFailureRollbackFunc func(context.Context, ResumeFailureRollbackRequest) (bool, error)
+
 // BootstrapFailureTransitionFunc atomically commits a bootstrap error and
 // its FAILED session transition, then publishes the accepted transition.
-// expectedState and expectedStamp come from the executor's final ownership
-// read and are checked again by the repository commit.
+// expectedState, expectedStamp, and expectedStartAttemptID come from the
+// executor's final ownership read and are checked again by the repository commit.
 type BootstrapFailureTransitionFunc func(
 	ctx context.Context,
 	taskID, sessionID, agentExecutionID string,
 	expectedState models.TaskSessionState,
 	expectedStamp string,
+	expectedStartAttemptID string,
 	errorValue models.LastAgentError,
 ) (changed bool, finalState models.TaskSessionState, err error)
 
@@ -856,10 +1145,24 @@ type SessionStartingWithOptionsFunc func(
 // when another teardown path already owns that execution.
 type ExecutionCleanupClaimFunc func(sessionID, agentExecutionID string) bool
 
+// CancelledResumeExecutionCleanupFunc delegates exact startup teardown to the
+// orchestrator so service cancellation and late process startup share ownership.
+type CancelledResumeExecutionCleanupFunc func(
+	ctx context.Context,
+	taskID, sessionID, agentExecutionID, resumeAttemptID string,
+)
+
 // ExecutionStopOwnerRegistrationFunc records that an explicit teardown path
 // owns one exact session execution. Registration is advisory: the explicit
 // stop still runs, while orphan cleanup uses the record to avoid duplicating it.
-type ExecutionStopOwnerRegistrationFunc func(sessionID, agentExecutionID string, force bool)
+type ExecutionStopOwnerRegistrationFunc func(sessionID, agentExecutionID string, force bool) func()
+
+// ExecutionReplacementStopOwnerRegistrationFunc requires an exact-execution
+// teardown claim before a profile replacement stops the old execution.
+type ExecutionReplacementStopOwnerRegistrationFunc func(
+	ctx context.Context,
+	sessionID, agentExecutionID string,
+) bool
 
 // TaskReviewStateReconcileFunc is called when runtime work stopped and the
 // parent task should move to REVIEW only if no session is still STARTING/RUNNING.
@@ -888,6 +1191,18 @@ type AgentProcessStartFailedFunc func(ctx context.Context, taskID, sessionID, ag
 // creating repository-scoped user-facing status messages tied to launch errors.
 type LaunchFailedFunc func(ctx context.Context, taskID, sessionID, repositoryID string, err error)
 
+// LaunchFailureRecordedFunc runs after a pre-agent launch failure and its task
+// state have been persisted. The stamp identifies the exact session failure.
+type LaunchFailureRecordedFunc func(ctx context.Context, taskID, sessionID string, err error, stamp string)
+
+// CeilingReservationReleaseFunc releases the orchestrator's session-ceiling
+// reservation for a session this package just moved out of the counted
+// population through a write that bypasses onSessionStateChange /
+// onSessionStateTransition (MarkCompletedBySession, the resume-failure
+// rollback). Releasing a session that held no reservation is a defined
+// no-op, so this can be called unconditionally on a successful write.
+type CeilingReservationReleaseFunc func(sessionID string)
+
 // LaunchFailureReviewEligibilityFunc reports whether a failed launch can offer
 // the mark-review-done recovery action. The resolver owns workflow and PR
 // lookups; an error omits the action without blocking failure persistence.
@@ -912,13 +1227,6 @@ type PrimarySessionSetFunc func(ctx context.Context, taskID, sessionID string)
 // and invalidates updates captured before the reset.
 type ContextWindowResetFunc func(ctx context.Context, sessionID string) error
 
-// ExecutorTypeCapabilities provides behavioral queries about executor types.
-// Implemented by the lifecycle manager using its backend registry.
-type ExecutorTypeCapabilities interface {
-	RequiresCloneURL(executorType string) bool
-	ShouldApplyPreferredShell(executorType string) bool
-}
-
 // AttachmentReader is the narrow attachment-store seam used to stream a
 // claimed descriptor into a passthrough workspace.
 type AttachmentReader interface {
@@ -931,21 +1239,48 @@ type GitLabCredentialResolver interface {
 	ResolveGitLabExecutionCredentials(ctx context.Context, workspaceID string) (host, token string, err error)
 }
 
+// CoordinatorLookup resolves a coordinator conversation task to its
+// coordinator and reports whether that coordinator's agent and executor
+// profiles are both usable, for the fail-closed coordinator-session-start
+// check (docs/specs/coordinator/system-design/copilot.md#fail-closed).
+// Implemented by *coordinator.Service.
+type CoordinatorLookup interface {
+	CoordinatorForConversationTask(ctx context.Context, taskID string) (coordinatorID string, ok bool, err error)
+	CoordinatorProfilesReady(ctx context.Context, coordinatorID string) (bool, error)
+	Phase2Enabled() bool
+}
+
 // Executor manages agent execution for tasks
 type Executor struct {
-	agentManager      AgentManagerClient
-	attachmentReader  AttachmentReader
-	repo              executorStore
-	secretStore       secrets.SecretStore
-	shellPrefs        ShellPreferenceProvider
-	capabilities      ExecutorTypeCapabilities
-	gitlabCredentials GitLabCredentialResolver
-	logger            *logger.Logger
-	canvasesEnabled   bool
+	builtinPolicyReader                  BuiltinPolicyReader
+	autonomousExecutorContext            func(context.Context, string, string) (context.Context, error)
+	executorAdmission                    func(context.Context, string, string, string) (context.Context, error)
+	agentManager                         AgentManagerClient
+	attachmentReader                     AttachmentReader
+	repo                                 executorStore
+	secretStore                          secrets.SecretStore
+	shellPrefs                           ShellPreferenceProvider
+	managedRuntimeSingleUserOwner        func() (string, bool)
+	capabilities                         ExecutorTypeCapabilities
+	gitlabCredentials                    GitLabCredentialResolver
+	logger                               *logger.Logger
+	canvasesEnabled                      bool
+	workspaceCollaborationEnabled        bool
+	agentProjectContextPathResolver      AgentProjectContextPathResolver
+	agentProjectDelegationPolicyResolver AgentProjectDelegationPolicyResolver
+
+	// coordinators resolves a coordinator conversation task to its
+	// coordinator and reports profile readiness, for the fail-closed
+	// coordinator-session-start check in resolveTaskSessionMCPMode/Profile
+	// (docs/specs/coordinator/system-design/copilot.md#fail-closed). nil
+	// (unset) means the coordinator feature is off or this executor was
+	// never wired with it — a coordinator-origin task then fails to start.
+	coordinators CoordinatorLookup
 
 	gitCredentialIssuer            GitCredentialLeaseIssuer
 	gitCredentialBrokerURL         string
 	githubCredentialPolicyResolver TaskGitCredentialPolicyResolver
+	pluginInsecureHTTPPolicy       func(string) bool
 	agentctlBinaryPath             string
 	hostGitHubCredentialProbe      hostGitHubCredentialProbe
 
@@ -972,6 +1307,9 @@ type Executor struct {
 	// accepted writes from terminal/no-op races.
 	onSessionStateTransition SessionStateTransitionFunc
 
+	// Attempt-fenced resume rollback callback that publishes accepted transitions.
+	onResumeFailureRollback ResumeFailureRollbackFunc
+
 	// Atomic bootstrap-failure callback used by the orchestrator to commit the
 	// typed error, FAILED state, and corresponding publication as one ownership
 	// decision.
@@ -992,10 +1330,16 @@ type Executor struct {
 	// orchestrator so coordinator graceful stop and launch cleanup cannot both
 	// tear down the same execution.
 	onExecutionCleanupClaim ExecutionCleanupClaimFunc
+	onStaleExecutionCleanup func(context.Context, string)
+	// Callback for cancelled resume startup cleanup, which must share the
+	// orchestrator's retryable exact-execution teardown claim.
+	onCancelledResumeExecutionCleanup CancelledResumeExecutionCleanupFunc
 
 	// Callback for registering explicit exact-execution teardown ownership before
 	// a legacy stop persists CANCELLED. The requested stop always runs.
 	onExecutionStopOwnerRegistration ExecutionStopOwnerRegistrationFunc
+	// Profile replacements abort when the exact stop cannot be coordinated with cancellation.
+	onExecutionReplacementStopOwnerRegistration ExecutionReplacementStopOwnerRegistrationFunc
 
 	// Callback for REVIEW reconciliation after runtime start failures. Set by the
 	// orchestrator so failed-start writes share the same serialized guard as
@@ -1013,7 +1357,16 @@ type Executor struct {
 
 	// Callback for session launch failures (pre-start). Allows orchestrator
 	// to emit user-friendly guidance for known failure patterns.
-	onLaunchFailed LaunchFailedFunc
+	onLaunchFailed          LaunchFailedFunc
+	onLaunchFailureRecorded LaunchFailureRecordedFunc
+
+	// Callback releasing the session-ceiling reservation for writes this
+	// package makes directly against the repository, bypassing
+	// onSessionStateChange / onSessionStateTransition (AC-51a).
+	onCeilingReservationRelease CeilingReservationReleaseFunc
+	// Optional observation-only bypass detector for the three entry points
+	// that start an agent process (AC-41/AC-41a).
+	ceilingBackingChecker CeilingBackingChecker
 	// Optional resolver for the mark-review-done recovery action.
 	launchFailureReviewEligibility LaunchFailureReviewEligibilityFunc
 	// Optional compatibility gate for legacy adapters.
@@ -1031,7 +1384,7 @@ type Executor struct {
 	// Per-session locks to prevent concurrent resume/launch operations on the same session.
 	// This prevents race conditions when the backend restarts and multiple resume requests
 	// arrive simultaneously (e.g., from frontend auto-resume).
-	sessionLocks sync.Map // map[string]*sync.Mutex
+	sessionLocks sync.Map // map[string]*sessionMutex
 
 	// Per-task locks for env persistence — concurrent launches for the same
 	// task race in persistTaskEnvironment (each sees existingEnv == nil and
@@ -1081,20 +1434,6 @@ type RepoCloner interface {
 	BuildCloneURLWithHost(ctx context.Context, provider, host, owner, name string) (string, error)
 }
 
-type authenticatedRepoCloner interface {
-	EnsureWorkspaceClonedWithBasicAuth(
-		ctx context.Context, workspaceID, provider, providerHost,
-		cloneURL, owner, name, username, password string,
-	) (string, error)
-}
-
-type strictAuthenticatedRepoCloner interface {
-	RefreshWorkspaceRepositoryWithBasicAuth(
-		ctx context.Context, workspaceID, provider, providerHost,
-		cloneURL, owner, name, repositoryPath, username, password string,
-	) error
-}
-
 type remoteStateRepoCloner interface {
 	EnsureWorkspaceClonedWithCredentialRequestAndState(
 		ctx context.Context, request repoclone.GitCredentialRequest,
@@ -1106,24 +1445,11 @@ type remoteStateRepoCloner interface {
 	) (repoclone.RemoteRefState, error)
 }
 
-type remoteStateAuthenticatedRepoCloner interface {
-	EnsureWorkspaceClonedWithBasicAuthAndState(
-		ctx context.Context, workspaceID, provider, providerHost,
-		cloneURL, owner, name, username, password string,
-	) (string, repoclone.RemoteRefState, error)
-	RefreshWorkspaceRepositoryWithBasicAuthAndState(
-		ctx context.Context, workspaceID, provider, providerHost,
-		cloneURL, owner, name, repositoryPath, username, password string,
-	) (repoclone.RemoteRefState, error)
-}
-
 type localRemoteStateRepoCloner interface {
 	InspectLocalRepositoryRemoteRefState(
 		ctx context.Context, repositoryPath string,
 	) (repoclone.RemoteRefState, error)
 }
-
-const providerAzureDevOps = "azure_devops"
 
 func (e *Executor) ensureClonedWithWorkspaceAuth(
 	ctx context.Context, repo *models.Repository, cloneURL string,
@@ -1146,36 +1472,14 @@ func (e *Executor) ensureClonedWithWorkspaceAuthForSessionAndState(
 	if strings.EqualFold(repo.Provider, "gitlab") && e.gitlabCredentials != nil {
 		credentialHost, token, _ = e.gitlabCredentials.ResolveGitLabExecutionCredentials(ctx, repo.WorkspaceID)
 	}
-	if repo.Provider != providerAzureDevOps || !strings.HasPrefix(cloneURL, "https://") {
-		request := repositoryGitCredentialRequest(taskID, sessionID, repo, cloneURL)
-		if stateCloner, ok := e.repoCloner.(remoteStateRepoCloner); ok {
-			return stateCloner.EnsureWorkspaceClonedWithCredentialRequestAndState(
-				ctx, request, credentialHost, token,
-			)
-		}
-		path, err := e.repoCloner.EnsureWorkspaceClonedWithCredentialRequest(
+	request := repositoryGitCredentialRequest(taskID, sessionID, repo, cloneURL)
+	if stateCloner, ok := e.repoCloner.(remoteStateRepoCloner); ok {
+		return stateCloner.EnsureWorkspaceClonedWithCredentialRequestAndState(
 			ctx, request, credentialHost, token,
 		)
-		return path, repoclone.RemoteRefStateHasRefs, err
 	}
-	authCloner, ok := e.repoCloner.(authenticatedRepoCloner)
-	if !ok || e.secretStore == nil {
-		return "", repoclone.RemoteRefStateUnknown, fmt.Errorf("azure DevOps repository clone authentication is unavailable")
-	}
-	pat, err := e.secretStore.Reveal(ctx, cloneauth.AzureDevOpsPATKey(repo.WorkspaceID))
-	if err != nil {
-		return "", repoclone.RemoteRefStateUnknown, fmt.Errorf("read Azure DevOps clone credential: %w", err)
-	}
-	// Azure DevOps PAT authentication ignores the username; any non-empty value works.
-	if stateCloner, ok := e.repoCloner.(remoteStateAuthenticatedRepoCloner); ok {
-		return stateCloner.EnsureWorkspaceClonedWithBasicAuthAndState(
-			ctx, repo.WorkspaceID, repo.Provider, repo.ProviderHost,
-			cloneURL, repo.ProviderOwner, repo.ProviderName, "kandev", pat,
-		)
-	}
-	path, err := authCloner.EnsureWorkspaceClonedWithBasicAuth(
-		ctx, repo.WorkspaceID, repo.Provider, repo.ProviderHost,
-		cloneURL, repo.ProviderOwner, repo.ProviderName, "kandev", pat,
+	path, err := e.repoCloner.EnsureWorkspaceClonedWithCredentialRequest(
+		ctx, request, credentialHost, token,
 	)
 	return path, repoclone.RemoteRefStateHasRefs, err
 }
@@ -1208,9 +1512,64 @@ type TaskRepositoryBaseBranchUpdater interface {
 	UpdateTaskRepositoryBaseBranch(ctx context.Context, taskID, taskRepositoryID, baseBranch string) error
 }
 
-// PRBaseResolver returns the current base branch for one provider pull request.
+// PRBaseResolver returns the current repository-qualified base for one PR.
 type PRBaseResolver interface {
-	ResolvePRBaseBranch(ctx context.Context, workspaceID, owner, repo string, number int) (string, error)
+	ResolvePRBase(ctx context.Context, workspaceID string, lookup PRBaseLookup) (models.PRBase, error)
+}
+
+// PRBaseResolutionError marks provider failures that make a legacy PR
+// association unsafe to resolve by branch alone.
+type PRBaseResolutionError struct {
+	cause                error
+	knownCrossRepository bool
+	invalidAssociation   bool
+}
+
+func (e *PRBaseResolutionError) Error() string {
+	if e == nil || e.cause == nil {
+		return "pull request base resolution failed"
+	}
+	return e.cause.Error()
+}
+
+func (e *PRBaseResolutionError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.cause
+}
+
+// KnownCrossRepository reports whether the resolver has identified a target
+// repository that differs from the checked out repository.
+func (e *PRBaseResolutionError) KnownCrossRepository() bool {
+	return e != nil && e.knownCrossRepository
+}
+
+// InvalidAssociation reports that provider data did not match the exact task
+// repository and checkout binding.
+func (e *PRBaseResolutionError) InvalidAssociation() bool {
+	return e != nil && e.invalidAssociation
+}
+
+// NewPRBaseResolutionError classifies a provider-side resolution failure for
+// the launch boundary. Invalid or known cross-repository associations cannot
+// continue with a bare task-repository branch.
+func NewPRBaseResolutionError(cause error, knownCrossRepository, invalidAssociation bool) *PRBaseResolutionError {
+	return &PRBaseResolutionError{
+		cause: cause, knownCrossRepository: knownCrossRepository, invalidAssociation: invalidAssociation,
+	}
+}
+
+// PRBaseLookup ties a provider lookup to one task-repository attachment.
+type PRBaseLookup struct {
+	TaskID             string
+	TaskRepositoryID   string
+	RepositoryID       string
+	Number             int
+	CheckoutBranch     string
+	AttachedOwner      string
+	AttachedRepository string
+	Target             *models.ComparisonTarget
 }
 
 // ExecutorConfig holds configuration for the Executor
@@ -1248,6 +1607,34 @@ func (e *Executor) SetAttachmentReader(reader AttachmentReader) {
 // before any new agent session is launched.
 func (e *Executor) SetCanvasesEnabled(enabled bool) {
 	e.canvasesEnabled = enabled
+}
+
+// SetWorkspaceCollaborationEnabled controls whether task MCP profiles expose
+// the report-only delivery mode. Applied before any new session launch.
+func (e *Executor) SetWorkspaceCollaborationEnabled(enabled bool) {
+	e.workspaceCollaborationEnabled = enabled
+}
+
+func (e *Executor) SetAgentProjectContextPathResolver(resolver AgentProjectContextPathResolver) {
+	e.agentProjectContextPathResolver = resolver
+}
+
+func (e *Executor) SetAgentProjectDelegationPolicyResolver(resolver AgentProjectDelegationPolicyResolver) {
+	e.agentProjectDelegationPolicyResolver = resolver
+}
+
+func (e *Executor) resolveAgentProjectContextPath(ctx context.Context, projectID string) (string, error) {
+	if projectID == "" || e.agentProjectContextPathResolver == nil {
+		return "", fmt.Errorf("agent project context path resolver is unavailable")
+	}
+	path, err := e.agentProjectContextPathResolver(ctx, projectID)
+	if err != nil {
+		return "", fmt.Errorf("resolve agent project context: %w", err)
+	}
+	if path == "" {
+		return "", fmt.Errorf("agent project context path is unavailable")
+	}
+	return path, nil
 }
 
 // SetOnTaskStateChange sets a callback for task state changes.
@@ -1294,6 +1681,12 @@ func (e *Executor) SetOnSessionStateTransition(fn SessionStateTransitionFunc) {
 	e.onSessionStateTransition = fn
 }
 
+// SetOnResumeFailureRollback wires the attempt-fenced state transition and
+// event publication used when an agent resume fails after entering STARTING.
+func (e *Executor) SetOnResumeFailureRollback(fn ResumeFailureRollbackFunc) {
+	e.onResumeFailureRollback = fn
+}
+
 // SetOnBootstrapFailureTransition wires the atomic bootstrap-failure commit
 // used by asynchronous agent-process start failures.
 func (e *Executor) SetOnBootstrapFailureTransition(fn BootstrapFailureTransitionFunc) {
@@ -1322,9 +1715,22 @@ func (e *Executor) SetOnExecutionCleanupClaim(fn ExecutionCleanupClaimFunc) {
 	e.onExecutionCleanupClaim = fn
 }
 
+// SetOnCancelledResumeExecutionCleanup delegates cancelled startup teardown to
+// the orchestrator's shared exact-execution cleanup owner.
+func (e *Executor) SetOnCancelledResumeExecutionCleanup(fn CancelledResumeExecutionCleanupFunc) {
+	e.onCancelledResumeExecutionCleanup = fn
+}
+
 // SetOnExecutionStopOwnerRegistration sets the explicit-stop ownership registrar.
 func (e *Executor) SetOnExecutionStopOwnerRegistration(fn ExecutionStopOwnerRegistrationFunc) {
 	e.onExecutionStopOwnerRegistration = fn
+}
+
+// SetOnExecutionReplacementStopOwnerRegistration sets the required replacement-stop claim.
+func (e *Executor) SetOnExecutionReplacementStopOwnerRegistration(
+	fn ExecutionReplacementStopOwnerRegistrationFunc,
+) {
+	e.onExecutionReplacementStopOwnerRegistration = fn
 }
 
 // SetOnTaskReviewStateReconcile sets the guarded task REVIEW reconciliation
@@ -1369,6 +1775,23 @@ func (e *Executor) SetOnAgentProcessStartFailed(fn AgentProcessStartFailedFunc) 
 	e.onAgentProcessStartFailed = fn
 }
 
+// SetOnCeilingReservationRelease sets the callback used by writes this
+// package makes directly against the repository, bypassing
+// onSessionStateChange / onSessionStateTransition, to release the
+// session-ceiling reservation for a session that just left the counted
+// population (AC-51a).
+func (e *Executor) SetOnCeilingReservationRelease(fn CeilingReservationReleaseFunc) {
+	e.onCeilingReservationRelease = fn
+}
+
+// SetCeilingBackingChecker wires the AC-41 dependency-inverted bypass
+// detector. Leaving it unset (every existing construction site) is AC-41a's
+// contract: the three instrumented entry points behave exactly as they do
+// without this card at all.
+func (e *Executor) SetCeilingBackingChecker(checker CeilingBackingChecker) {
+	e.ceilingBackingChecker = checker
+}
+
 // SetOnPrimarySessionSet sets a callback for when the first session for a task
 // is marked primary. This publishes a task.updated event so the frontend
 // receives primary_session_id.
@@ -1387,6 +1810,12 @@ func (e *Executor) SetOnLaunchFailed(fn LaunchFailedFunc) {
 	e.onLaunchFailed = fn
 }
 
+// SetOnLaunchFailureRecorded sets a callback for a launch failure after both
+// session and task failure bookkeeping has completed.
+func (e *Executor) SetOnLaunchFailureRecorded(fn LaunchFailureRecordedFunc) {
+	e.onLaunchFailureRecorded = fn
+}
+
 // SetLaunchFailureReviewEligibility wires the narrow review-completion
 // eligibility check used when a launch fails before an agent starts.
 func (e *Executor) SetLaunchFailureReviewEligibility(
@@ -1403,6 +1832,14 @@ func (e *Executor) SetCapabilities(c ExecutorTypeCapabilities) {
 // SetGitLabCredentialResolver wires workspace-scoped GitLab execution auth.
 func (e *Executor) SetGitLabCredentialResolver(resolver GitLabCredentialResolver) {
 	e.gitlabCredentials = resolver
+}
+
+// SetCoordinatorLookup wires the coordinator lookup used by the fail-closed
+// coordinator-session-start check. Guarded by the caller on the coordinator
+// feature flag; an Executor with no lookup set refuses every
+// coordinator-origin task (docs/specs/coordinator/system-design/copilot.md#fail-closed).
+func (e *Executor) SetCoordinatorLookup(lookup CoordinatorLookup) {
+	e.coordinators = lookup
 }
 
 // ProbeBackgroundWorkloads samples a session's agent process for

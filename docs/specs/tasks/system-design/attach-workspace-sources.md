@@ -4,6 +4,7 @@ system: tasks
 requirements:
   - REQ-TASKS-ATTACH-WORKSPACE-SOURCES-001
 created: 2026-07-22
+updated: 2026-11-07
 owners:
   - kandev
 ---
@@ -17,7 +18,17 @@ This design record preserves the technical source for the capability mapped to R
 
 | Requirement | Design source |
 | --- | --- |
-| REQ-TASKS-ATTACH-WORKSPACE-SOURCES-001 | Migrated legacy design detail below |
+| REQ-TASKS-ATTACH-WORKSPACE-SOURCES-001 | Migrated legacy design detail below; [Legacy add-branch effective environment](#legacy-add-branch-effective-environment) |
+
+[Workspace source script turns](workspace-source-script-turns.md) defines script-message binding without acquiring the workspace mutation gate again.
+
+## Placement extension
+
+The [repository placement design](workspace-repository-placement.md) owns the new creation-time layout and explicit repository-placement controls.
+It supersedes the blanket nesting exclusion only for the user-selected Worktree repository batch flow.
+Legacy add-branch retains sibling placement and never restarts its caller.
+The extension also requires explicit recorded-history continuation after an incompatible native resume.
+Initial layout, nested materialization, preview, and available placement UI are implemented in the linked work orders. Explicit root expansion remains blocked by PR #3598 and must retain its explicit continuation boundary.
 
 ## Migrated design source
 
@@ -29,7 +40,7 @@ manually moving files into the task workspace.
 
 ## What
 
-- A repository-backed task exposes one **Workspace actions** menu in the Files panel on desktop and
+- The original delivery exposes one **Workspace actions** menu in the Files panel on desktop and
   mobile. The menu contains **Add Repositories to workspace** and **Open workspace folder** rather
   than separate toolbar controls.
 - **Add sources** uses the same repository-selection language as task creation without adding a
@@ -45,8 +56,8 @@ manually moving files into the task workspace.
   so one submission can mix workspace, local, remote, and folder sources.
 - Repository rows choose a base branch with the shared task-creation controls. The add-sources UI
   does not expose a second checkout-branch field.
-- A successful submission makes every added source visible as a named top-level entry in the Files
-  panel. Repository sources also appear in repository-aware Changes, branch, editor, and pull
+- A successful submission makes every added source visible in the Files panel at its recorded placement.
+  Default sibling sources remain named top-level entries. Repository sources also appear in repository-aware Changes, branch, editor, and pull
   request surfaces; folder sources remain file-only.
 - Contradictory repository/branch pairs, contradictory canonical folder paths, cross-workspace repository
   IDs, invalid remote URLs, and inaccessible local paths are rejected before the task changes.
@@ -67,8 +78,8 @@ manually moving files into the task workspace.
   the agent working directory, provider session context, terminal and workspace processes, existing
   files and Git changes, and atomic rollback. They state that **Cancel** leaves the task unchanged.
 - Providers that honor a changed `session/load` working directory keep their native ACP session
-  after the re-root. Providers that do not are started in a fresh ACP session at the promoted task
-  root, and Kandev rehydrates the recorded conversation context with the next prompt.
+  after the re-root. Incompatible providers require explicit context continuation at the promoted task
+  root. Kandev must not create a replacement native session without that action.
 - Worktree and Local/Local PC rebinds stop terminal shells, the task editor server, dev servers, and
   other agentctl-managed workspace processes; users must reopen or restart them. Docker, SSH, and
   Sprites attach repository siblings through the live workspace and rescan without restarting the
@@ -112,6 +123,36 @@ Arbitrary folder attachments use `task_workspace_folders`:
 combines ordered `task_repositories` and `task_workspace_folders`; it does not replace repository
 identity or make folders participate in Git operations.
 
+## Legacy add-branch effective environment
+
+The legacy add-branch path resolves the environment that the selected task session actually uses.
+It selects the most-recent eligible session used for live materialization and follows that
+session's `task_environment_id`. A task-owned `task_environments` row is the fallback only when no
+eligible session has an environment binding. Session-first resolution is required when a handoff
+or shared-group transition leaves an older task-owned row while the live session uses a different
+canonical environment.
+
+An inherited environment is usable only when the referenced row exists, its owner can be loaded,
+the owner is not archived, and its executor is `worktree`. The selected session must still be bound
+to that exact environment when materialization begins. The environment's `task_dir_name` and
+workspace data determine the Kandev-owned sibling root; a source checkout or manually discovered
+Git worktree is not a substitute for this canonical binding.
+
+Only a task with no task-owned environment and no eligible session bound to an environment is
+pre-launch. That state may persist the attachment and defer materialization. An eligible session
+with a missing, unresolved, unverifiable, archived-owner, unprovisioned, or non-worktree
+environment is an error, not a pre-launch signal.
+
+For a live call, the service and materializer must use one effective environment identity. The
+worktree store persists the new physical row in `task_environment_repos` under that identity, even
+when the environment belongs to a parent or workspace-group owner. The preflight identity is
+retained across attachment persistence and compared with a fresh resolution; disappearance or any
+session/environment change fails closed. Inventory persistence locks and revalidates the session
+binding in the same transaction as the physical row write. Success requires the exact new worktree
+path and promoted task-root path. Any environment-resolution, ownership, executor, materialization,
+or canonical-inventory persistence failure compensates the new `task_repositories` attachment and
+any repository entity created by the call before an update is published.
+
 ## API surface
 
 `POST /api/v1/tasks/:id/workspace-sources`
@@ -144,6 +185,14 @@ The response returns the persisted source projection, the effective task workspa
 affected session IDs. Validation errors return `400`, ownership/not-found errors return `404`,
 contradictory duplicates or an active turn return `409`, and materialization failures return `422` after rollback. Exact normalized retries succeed as no-ops.
 
+A batch workspace-source request may commit while no eligible session exists. In that case the
+durable source remains attached, no live repository worktree is reported, and the next launch
+materializes the attachment. A task environment that is still creating also returns an explicit
+deferred result. A host-workspace environment additionally defers while its `task_dir_name` is
+empty; remote executors do not require that host task-root identity. These batch deferrals do not
+relax the legacy add-branch rule below: a target observed as live at preflight must remain live and
+materialize successfully or the new branch attachment is rolled back.
+
 The backend publishes `task.updated` with both `repositories` and `workspace_folders`, then emits a
 session-scoped workspace-sources update after agentctl has adopted the new workspace root. Clients
 refresh the Files tree and repository trackers from those events rather than assuming the POST
@@ -155,11 +204,10 @@ root. In a multi-source task this is the parent that contains every repository a
 workspace-source and sibling-materialization events update `workspace_path` without replacing the
 primary `worktree_path`, and a later session refresh returns the same effective root.
 
-Chat file links resolve against `workspace_path`, so an absolute path under any attached source is
-converted to its task-root-relative Files path before it is opened. Clients may fall back to
-`worktree_path` for legacy session payloads that do not yet include `workspace_path`. Absolute paths
-outside the effective workspace remain non-actionable and are never rewritten into a workspace
-file request.
+Chat file links use `workspace_path` as the Files containment boundary.
+The [chat file-link context design](chat-file-link-context.md) extends relative-base selection and absolute aliases.
+Legacy payloads retain `worktree_path` as the existing Files-root fallback.
+Unrelated host paths remain non-actionable.
 
 `add_workspace_sources_kandev` accepts the same source union and defaults `task_id` to the current
 task. The caller may target only itself or a same-workspace direct child. The task MCP server injects
@@ -184,10 +232,11 @@ while contradictory source identities remain conflicts. See ADR
 }
 ```
 
-`worktree_path` and `task_workspace_path` are omitted when a pre-launch attachment succeeds but
-materialization is intentionally deferred until the task launches. `agent_cwd_changed` is always
-false. A live call returns the materialized sibling path so the invoking agent can address it
-without inferring a directory name.
+`worktree_path` and `task_workspace_path` are omitted only when the task has no effective
+environment and pre-launch materialization is intentionally deferred until launch.
+`agent_cwd_changed` is always false. A live call, including one bound to an inherited environment,
+returns the materialized sibling path so the invoking agent can address it without inferring a
+directory name.
 
 ## Permissions
 
@@ -203,6 +252,8 @@ persisted in source URLs or copied into agent-visible metadata.
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A turn or tool call is active for batch attachment             | The UI disables the action when known; a racing batch request returns `409` without mutation.                                                       |
 | The invoking agent calls legacy add-branch during its turn     | The worktree is created and trackers refresh without stopping the active agent, terminals, or workspace processes.                                  |
+| A live child session is bound to a parent-owned or group-owned worktree environment | The branch is materialized into that exact environment and its canonical inventory; the call returns the sibling and task-root paths. |
+| A selected live session's inherited environment is missing, unverifiable, archived, unprovisioned, or not a worktree environment | The call fails and rolls back its new attachment; it is never reported as a deferred pre-launch success. |
 | Any source is invalid or contradicts an existing source identity | The full batch is rejected before persistence or materialization. Exact normalized retries are no-ops.                                             |
 | A host materializer fails                                      | New filesystem entries and source records are rolled back; existing task contents remain.                                                           |
 | A container/remote repository clone fails                      | Newly created remote entries are removed best-effort, durable attachments are rolled back, and the response identifies the failed source.           |
@@ -249,7 +300,7 @@ persisted; every relaunch and resume of that task reuses the persisted name.
 - **GIVEN** an idle single-repository task whose agent started in the repository directory, **WHEN**
   another source promotes the workspace to the task root, **THEN** the next agent prompt runs from
   the task root without a previous-agent-error banner; compatible providers retain their native
-  session and incompatible providers receive a fresh session with recorded conversation context.
+  session and incompatible providers receive an explicit context-continuation choice.
 - **GIVEN** an idle Worktree or Local task, **WHEN** the user opens **Add sources**, **THEN** a
   visible consequence summary explains that the CWD moves to the task root, the agent and
   agentctl-managed workspace processes restart or stop, recorded task context remains, and
@@ -284,6 +335,13 @@ persisted; every relaunch and resume of that task reuses the persisted name.
 - **GIVEN** a live legacy add-branch materialization, **WHEN** the MCP result returns, **THEN** it
   includes the absolute new `worktree_path`, the promoted `task_workspace_path`, and
   `agent_cwd_changed: false`.
+- **GIVEN** an `inherit_parent` or `shared_group` child whose active session is bound to a ready
+  parent-owned or group-owned worktree environment, **WHEN** it calls `add_branch_to_task_kandev`,
+  **THEN** the sibling worktree and matching `task_environment_repos` row are created under that
+  inherited environment and the exact paths are returned.
+- **GIVEN** that inherited environment cannot be resolved or validated, **WHEN** the child calls
+  `add_branch_to_task_kandev`, **THEN** the call fails without retaining the new
+  `task_repositories` row or publishing a successful task update.
 - **GIVEN** the original repository has no pending changes, **WHEN** a legacy add-branch call creates
   a sibling worktree, **THEN** Git status in the original repository does not report the sibling as
   an untracked or changed path.
@@ -340,12 +398,12 @@ persisted; every relaunch and resume of that task reuses the persisted name.
 ## Out of scope
 
 - Removing or detaching sources after they have been attached.
-- Promoting a repository-less task into a repository-backed task.
+- Repositoryless attachment was excluded from the original delivery. The [current-workspace extension](current-workspace-sources.md) now owns this behavior.
 - Copying, mounting, or synchronizing arbitrary host folders into container or remote executors.
 - Running batch workspace-source attachment while an agent turn or tool call is active; the legacy
   worktree-only `add_branch_to_task_kandev` compatibility path is the explicit exception.
 - Changing the running agent or terminal CWD during a legacy add-branch call.
-- Nesting a new Git repository or worktree inside the current repository.
+- Implicit nesting through legacy add-branch. Explicit Worktree batch placement follows the linked placement design.
 - Expanding or bypassing a provider-owned filesystem sandbox when it excludes the returned sibling
   path.
 - Reordering sources after attachment.
@@ -358,5 +416,14 @@ persisted; every relaunch and resume of that task reuses the persisted name.
 
 See [Attach Workspace Sources plan](../../../plans/attach-workspace-sources/plan.md) and the
 [live add-branch compatibility repair plan](../../../plans/restore-live-add-branch/plan.md), plus the
+[inherited live add-branch repair plan](../../../plans/inherited-live-add-branch/plan.md), the
 [multi-repository chat file-link repair plan](../../../plans/multi-repo-chat-file-links/plan.md) and the
 [owned link target mismatch repair plan](../../../plans/owned-link-target-mismatch-repair/plan.md).
+
+See also the [repository placement implementation package](../../../plans/workspace-repository-placement/plan.md).
+
+## Current-workspace extension
+
+The [current-workspace design](current-workspace-sources.md) supersedes the original toolbar location and repositoryless exclusion. It adds root-preserving Local/scratch attachment while retaining remote host-folder restrictions. [New plan](../../../plans/current-workspace-sources/plan.md).
+
+The [current managed source recovery design](current-managed-attachment-recovery.md) extends host attachment for absent current clone destinations. It preserves this design's session/environment admission and compensation. Missing legacy recreation is excluded.

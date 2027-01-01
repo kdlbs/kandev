@@ -1,12 +1,14 @@
 "use client";
 
-import { use, type ReactNode } from "react";
+import { use, useEffect, useRef, type ReactNode } from "react";
 import Link from "@/components/routing/app-link";
 import { usePathname } from "@/lib/routing/client-router";
-import { IconInfoCircle } from "@tabler/icons-react";
+import { IconInfoCircle, IconMessageCircle } from "@tabler/icons-react";
+import { Button } from "@kandev/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useAppStore } from "@/components/state-provider";
 import { selectOfficeAgentProfile } from "@/lib/state/slices/office/selectors";
+import { hasScope, SCOPE } from "@/lib/types/team-access";
 import { cn } from "@/lib/utils";
 import { useOfficeTopbar } from "../../components/office-topbar-context";
 import { AgentAvatar } from "../../components/agent-avatar";
@@ -15,6 +17,7 @@ import { AgentRoleBadge } from "../components/agent-role-badge";
 import { BudgetGauge } from "../components/budget-gauge";
 import { AgentRouteStrip } from "./components/agent-route-strip";
 import { AgentRecoveryControl } from "./components/agent-recovery-control";
+import { isRoutineFiring } from "../../lib/routine-status";
 import { Trans, useTranslation } from "react-i18next";
 
 type AgentDetailLayoutProps = {
@@ -48,7 +51,24 @@ export default function AgentDetailLayout({ children, params }: AgentDetailLayou
   const pathname = usePathname();
   const agent = useAppStore((s) => selectOfficeAgentProfile(s, id));
 
+  const canChat = useAppStore((s) =>
+    hasScope(
+      s.workspaces.items.find((w) => w.id === agent?.workspaceId)?.scopes,
+      SCOPE.workspaceManage,
+    ),
+  );
   const activeSlug = activeSlugFromPath(pathname, id);
+  const navRef = useRef<HTMLElement | null>(null);
+
+  // Direct links and back navigation can land on a tab that sits outside the
+  // phone viewport. Keep the current section visible without moving the page.
+  useEffect(() => {
+    const nav = navRef.current;
+    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !active) return;
+    const left = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+    nav.scrollLeft = Math.max(0, left);
+  }, [activeSlug]);
 
   useOfficeTopbar(
     agent
@@ -89,18 +109,38 @@ export default function AgentDetailLayout({ children, params }: AgentDetailLayou
         <div className="ml-auto">
           <BudgetGauge budgetCents={agent.budgetMonthlyCents} />
         </div>
+        {canChat && activeSlug !== "chat" && (
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+          >
+            <Link
+              href={`/office/agents/${id}/chat?workspaceId=${encodeURIComponent(agent.workspaceId)}`}
+            >
+              <IconMessageCircle aria-hidden="true" />
+              {t("task:chat")}
+            </Link>
+          </Button>
+        )}
       </div>
 
       <AgentRouteStrip agentId={id} />
 
-      <nav className="flex border-b border-border gap-1" aria-label={t("office:agentSections")}>
+      <nav
+        ref={navRef}
+        className="flex overflow-x-auto border-b border-border gap-1"
+        aria-label={t("office:agentSections")}
+      >
         {TABS.map((tab) => (
           <Link
             key={tab.slug}
             href={`/office/agents/${id}/${tab.slug}`}
             data-testid={`agent-tab-${tab.slug}`}
+            aria-current={activeSlug === tab.slug ? "page" : undefined}
             className={cn(
-              "px-3 py-2 text-sm cursor-pointer border-b-2 -mb-px transition-colors",
+              "shrink-0 whitespace-nowrap px-3 py-2 text-sm cursor-pointer border-b-2 -mb-px transition-colors max-md:min-h-11",
               activeSlug === tab.slug
                 ? "border-foreground text-foreground"
                 : "border-transparent text-muted-foreground hover:text-foreground",
@@ -137,12 +177,18 @@ function activeSlugFromPath(pathname: string | null, agentId: string): string {
  * navigates to /office/routines to install one. Workers / specialists
  * don't get this hint since they only run on assignment, not schedule.
  */
-function CoordinatorRoutineHint({ agentId, agentRole }: { agentId: string; agentRole: string }) {
+export function CoordinatorRoutineHint({
+  agentId,
+  agentRole,
+}: {
+  agentId: string;
+  agentRole: string;
+}) {
   const { t } = useTranslation();
   const routines = useAppStore((s) => s.office.routines);
   if (agentRole !== "ceo") return null;
   const hasActive = routines.some(
-    (r) => r.assigneeAgentProfileId === agentId && r.status === "active",
+    (r) => r.assigneeAgentProfileId === agentId && isRoutineFiring(r.status),
   );
   if (hasActive) return null;
   return (

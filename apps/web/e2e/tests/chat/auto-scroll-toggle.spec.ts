@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
 import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
@@ -5,14 +8,74 @@ import type { ApiClient } from "../../helpers/api-client";
 import { waitForSessionDone } from "../../helpers/session";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
-import { dwell } from "../../helpers/causal-waits";
+import { dwell, watchWs } from "../../helpers/causal-waits";
 import { waitForStableActiveSession } from "../../helpers/session-store";
 import { routeMainWebSocketWithMessageListResponseHold } from "../../helpers/ws-response-hold";
+import {
+  HOLD_ROW_STEP_MARKER,
+  checkThinkingPosition,
+  buildHeldTurnScript,
+  expandPreparationStatus,
+  multilineHeldPrompt,
+  promptRowGeometry,
+  seedNestedToolOutputTask,
+  seedPreparedHistoryTask,
+  stabilizeTranscriptLayout,
+  startRowFrameProbe,
+  stopRowFrameProbe,
+  waitForAgentReply,
+  waitForChatMessageAdded,
+  waitForTranscriptEnd,
+} from "./reading-stability-helpers";
+
+async function holdTranscriptAfterMarker(page: Page, marker: string) {
+  let tailHeld = false;
+  const releases = new Set<() => void>();
+  let released = false;
+  await page.routeWebSocket(/\/ws$/, (client) => {
+    const server = client.connectToServer();
+    let holding = false;
+    const frames: Array<string | Buffer> = [];
+    releases.add(() => {
+      holding = false;
+      for (const frame of frames.splice(0)) client.send(frame);
+    });
+    server.onMessage((message) => {
+      for (const part of message.toString().split("\n")) {
+        if (!part.trim()) continue;
+        const frame = JSON.parse(part) as { type?: string };
+        const response = frame.type === "response";
+        if (holding && !response) {
+          if (part.includes("LIVE-FOLLOW-TAIL")) tailHeld = true;
+          frames.push(part);
+          continue;
+        }
+        client.send(part);
+        if (
+          !released &&
+          !response &&
+          part.includes(marker) &&
+          /"author_type"\s*:\s*"agent"/.test(part)
+        ) {
+          holding = true;
+        }
+      }
+    });
+  });
+  return {
+    tailIsHeld: () => tailHeld,
+    release: () => {
+      released = true;
+      for (const release of releases) release();
+    },
+  };
+}
 
 type E2EMessageStoreWindow = Window & {
   __KANDEV_E2E_STORE__?: {
     getState: () => {
       messages: { bySession: Record<string, Array<{ content: string }>> };
+      transcriptAutoScroll?: { scrollTopBySessionId: Record<string, number> };
     };
   };
 };
@@ -129,6 +192,26 @@ async function seedTwoSessionOverflowingTask(
     firstSessionId: task.session_id,
     secondSessionId,
   };
+}
+
+async function moveReaderIntoHistory(page: Page): Promise<number> {
+  const list = chatList(page);
+  await list.hover();
+  const initial = await list.evaluate((el) => el.scrollTop);
+  await page.mouse.wheel(0, -Math.floor(initial / 2));
+  let previous = initial;
+  await expect
+    .poll(
+      async () => {
+        const current = await list.evaluate((el) => el.scrollTop);
+        const settled = current < initial - 100 && current === previous;
+        previous = current;
+        return settled;
+      },
+      { message: "reader wheel should interrupt catch-up and settle in history" },
+    )
+    .toBe(true);
+  return previous;
 }
 
 function chatList(testPage: Page) {
@@ -358,8 +441,8 @@ test.describe("Transcript auto-scroll toggle", () => {
       .toBeLessThan(10);
 
     // Deliver new content while that bottom-following transcript is hidden.
-    // Wait for the store event before switching back so the assertion proves
-    // activation reconciliation, not a delayed initial fetch.
+    // Hidden transcripts release rich demand. Activation must hydrate the
+    // persisted message and reconcile auto-follow without a hidden stream.
     await refreshedSession.sessionTabBySessionId(secondSessionId).click();
     await waitForStableActiveSession(testPage, secondSessionId);
     await apiClient.seedSessionMessage(firstSessionId, {
@@ -367,24 +450,22 @@ test.describe("Transcript auto-scroll toggle", () => {
       content: INACTIVE_SESSION_MARKER,
       authorType: "agent",
     });
-    await expect
-      .poll(
-        async () =>
-          testPage.evaluate(
-            ({ sid, marker }) => {
-              const store = (window as E2EMessageStoreWindow).__KANDEV_E2E_STORE__;
-              return store
-                ?.getState()
-                .messages.bySession[sid]?.some((message) => message.content === marker);
-            },
-            { sid: firstSessionId, marker: INACTIVE_SESSION_MARKER },
-          ),
-        {
-          timeout: 15_000,
-          message: "hidden message should arrive in the inactive transcript cache",
+    expect(
+      (await apiClient.listSessionMessages(firstSessionId)).messages.some(
+        (message) => message.content === INACTIVE_SESSION_MARKER,
+      ),
+    ).toBe(true);
+    expect(
+      await testPage.evaluate(
+        ({ sid, marker }) => {
+          const store = (window as E2EMessageStoreWindow).__KANDEV_E2E_STORE__;
+          return store
+            ?.getState()
+            .messages.bySession[sid]?.some((message) => message.content === marker);
         },
-      )
-      .toBe(true);
+        { sid: firstSessionId, marker: INACTIVE_SESSION_MARKER },
+      ),
+    ).toBe(false);
 
     await refreshedSession.sessionTabBySessionId(firstSessionId).click();
     await waitForStableActiveSession(testPage, firstSessionId);
@@ -401,24 +482,56 @@ test.describe("Transcript auto-scroll toggle", () => {
       )
       .toBeLessThan(10);
 
-    // A reader-owned position must survive the same tab round trip. Dispatch
-    // a native scroll event so both the transcript coordinator and the
-    // generic panel restorer capture the exact reader position.
-    const targetScrollTop = await firstList.evaluate((el) => {
-      const target = Math.floor((el.scrollHeight - el.clientHeight) / 2);
-      el.scrollTop = target;
-      el.dispatchEvent(new Event("scroll"));
-      return el.scrollTop;
-    });
+    // A reader-owned position must survive the same tab round trip. Use a real
+    // wheel event so the active auto-follow motion yields to reader intent.
+    const initialScrollTop = await firstList.evaluate((el) => el.scrollTop);
+    await firstList.hover();
+    await testPage.mouse.wheel(0, -1000);
+    await expect
+      .poll(() => firstList.evaluate((el) => el.scrollTop))
+      .toBeLessThan(initialScrollTop - 100);
+    const targetScrollTop = await firstList.evaluate((el) => el.scrollTop);
     expect(targetScrollTop).toBeGreaterThan(100);
+    await expect
+      .poll(
+        () =>
+          testPage.evaluate(
+            (sessionId) =>
+              (window as E2EMessageStoreWindow).__KANDEV_E2E_STORE__?.getState()
+                .transcriptAutoScroll?.scrollTopBySessionId[sessionId],
+            firstSessionId,
+          ),
+        { message: "reader-owned scroll position should persist before disabling follow mode" },
+      )
+      .toBe(targetScrollTop);
     const toggle = firstChat.getByTestId("auto-scroll-toggle-button");
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect
+      .poll(
+        async () =>
+          testPage.evaluate(
+            ({ sessionId, expectedScrollTop }) => {
+              const saved = (window as E2EMessageStoreWindow).__KANDEV_E2E_STORE__?.getState()
+                .transcriptAutoScroll.scrollTopBySessionId[sessionId];
+              return saved !== undefined && Math.abs(saved - expectedScrollTop) <= 20;
+            },
+            { sessionId: firstSessionId, expectedScrollTop: targetScrollTop },
+          ),
+        {
+          timeout: 15_000,
+          message: "disabled transcript position should be persisted before switching sessions",
+        },
+      )
+      .toBe(true);
 
     await refreshedSession.sessionTabBySessionId(secondSessionId).click();
     await waitForStableActiveSession(testPage, secondSessionId);
     await refreshedSession.sessionTabBySessionId(firstSessionId).click();
     await waitForStableActiveSession(testPage, firstSessionId);
+    await expect(firstChat).toBeVisible({ timeout: 15_000 });
+    await expect(firstList).toBeVisible({ timeout: 15_000 });
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await expect
       .poll(
         async () =>
@@ -497,196 +610,6 @@ test.describe("Transcript auto-scroll toggle", () => {
     await expect(icon).toHaveClass(/text-green-600/);
   });
 
-  test("disabling freezes the position and suppresses auto-scroll for new messages", async ({
-    testPage,
-    apiClient,
-    seedData,
-  }) => {
-    const session = await seedOverflowingTask(
-      testPage,
-      apiClient,
-      seedData,
-      "Auto-scroll Toggle Freeze",
-    );
-    await waitForOverflow(testPage);
-
-    const list = chatList(testPage);
-    const targetScrollTop = await list.evaluate((el) => {
-      el.scrollTop = Math.floor((el.scrollHeight - el.clientHeight) / 2);
-      return el.scrollTop;
-    });
-    expect(targetScrollTop).toBeGreaterThan(100);
-
-    const toggle = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
-
-    // A brand-new message arrives (a real follow-up turn over the live WS
-    // pipeline) while scrolled away from the bottom and disabled.
-    await session.sendMessage('e2e:message("New content while disabled")');
-    await expect(session.chat.getByText("New content while disabled").last()).toBeVisible({
-      timeout: 15_000,
-    });
-
-    // The view must not have jumped — scrollTop stays put even though the
-    // transcript grew taller.
-    await expect
-      .poll(async () => list.evaluate((el) => el.scrollTop), { timeout: 2_000 })
-      .toBeLessThan(targetScrollTop + 10);
-    expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(targetScrollTop - 10);
-  });
-
-  test("enabled auto-scroll stays at the bottom for live messages", async ({
-    testPage,
-    apiClient,
-    seedData,
-  }) => {
-    const session = await seedOverflowingTask(
-      testPage,
-      apiClient,
-      seedData,
-      "Auto-scroll Toggle Enabled Live Message",
-    );
-    await waitForOverflow(testPage);
-
-    const list = chatList(testPage);
-    const toggle = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
-
-    await session.sendMessage('e2e:message("New content while enabled")');
-    await expect(session.chat.getByText("New content while enabled").last()).toBeVisible({
-      timeout: 15_000,
-    });
-    await expect
-      .poll(async () => list.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight), {
-        timeout: 5_000,
-        message: "enabled auto-scroll should stay at the bottom after live content",
-      })
-      .toBeLessThan(10);
-  });
-
-  test("disabling while genuinely at the bottom still freezes the view when new content arrives", async ({
-    testPage,
-    apiClient,
-    seedData,
-  }) => {
-    const session = await seedOverflowingTask(
-      testPage,
-      apiClient,
-      seedData,
-      "Auto-scroll Toggle Bottom Anchor",
-    );
-    await waitForOverflow(testPage);
-
-    const list = chatList(testPage);
-    // Establish the scenario's true-bottom precondition explicitly. The
-    // sticky prompt bar can settle after the renderer's initial auto-scroll,
-    // which is unrelated to the disabled-state behavior under test.
-    await expect
-      .poll(
-        async () =>
-          list.evaluate((el) => {
-            el.scrollTop = el.scrollHeight;
-            return el.scrollHeight - el.scrollTop - el.clientHeight;
-          }),
-        {
-          timeout: 5_000,
-          message: "expected to be at the bottom before disabling",
-        },
-      )
-      .toBeLessThan(5);
-    const bottomScrollTop = await list.evaluate((el) => el.scrollTop);
-
-    const toggle = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
-    await expect(list).toHaveCSS("overflow-anchor", "none");
-
-    // A new message arrives while disabled from the true bottom. The
-    // browser's native bottom overflow-anchor must not override the
-    // toggle: without disabling it too, the anchor keeps itself pinned to
-    // the viewport, dragging scrollTop down to chase the new content.
-    await session.sendMessage('e2e:message("New content while disabled at bottom")');
-    await expect(session.chat.getByText("New content while disabled at bottom").last()).toBeVisible(
-      { timeout: 15_000 },
-    );
-
-    await expect
-      .poll(
-        async () =>
-          list.evaluate(
-            (el, expectedScrollTop) => Math.abs(el.scrollTop - expectedScrollTop),
-            bottomScrollTop,
-          ),
-        { timeout: 2_000 },
-      )
-      .toBeLessThanOrEqual(2);
-  });
-
-  test("preserves the frozen scroll position across navigating away and back", async ({
-    testPage,
-    apiClient,
-    seedData,
-  }) => {
-    const session = await seedOverflowingTask(
-      testPage,
-      apiClient,
-      seedData,
-      "Auto-scroll Toggle Nav",
-    );
-    await waitForOverflow(testPage);
-
-    const list = chatList(testPage);
-    const targetScrollTop = await list.evaluate((el) => {
-      el.scrollTop = Math.floor((el.scrollHeight - el.clientHeight) / 2);
-      return el.scrollTop;
-    });
-    expect(targetScrollTop).toBeGreaterThan(100);
-
-    const toggle = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
-
-    // Navigate away to the kanban board, then back into the same task —
-    // this remounts the chat panel via dockview's layout rebuild.
-    const kanban = new KanbanPage(testPage);
-    await kanban.goto();
-    const card = kanban.taskCardByTitle("Auto-scroll Toggle Nav");
-    await expect(card).toBeVisible({ timeout: 15_000 });
-    await card.click();
-    await expect(testPage).toHaveURL(/\/t\//, { timeout: 15_000 });
-
-    const sessionAfter = new SessionPage(testPage);
-    await sessionAfter.waitForLoad();
-
-    const listAfter = chatList(testPage);
-    await listAfter.waitFor({ state: "visible", timeout: 10_000 });
-
-    // Position is restored, not reset to the bottom — and the toggle itself
-    // still reflects the disabled preference.
-    await expect
-      .poll(async () => listAfter.evaluate((el) => el.scrollTop), {
-        timeout: 5_000,
-        message: "scroll position should be restored after navigating back",
-      })
-      .toBeGreaterThan(targetScrollTop - 20);
-    const toggleAfter = sessionAfter.chatStatusBar().getByTestId("auto-scroll-toggle-button");
-    await expect(toggleAfter).toHaveAttribute("aria-pressed", "false");
-
-    // Re-enabling must NOT jump to the bottom: nothing new arrived while
-    // disabled — the unseen content below is pre-existing history the user
-    // was already scrolled away from before disabling, not progression.
-    await toggleAfter.click();
-    await expect(toggleAfter).toHaveAttribute("aria-pressed", "true");
-    await dwell(
-      testPage,
-      300,
-      "negative-assertion",
-      'asserts a negative (no jump to bottom); there is no event for "the scroll that must not happen", so a regression needs the smooth-scroll window to elapse before the position is sampled',
-    );
-    expect(await listAfter.evaluate((el) => el.scrollTop)).toBeGreaterThan(targetScrollTop - 20);
-  });
-
   test("re-enabling does not jump to the bottom when nothing progressed while disabled", async ({
     testPage,
     apiClient,
@@ -723,9 +646,36 @@ test.describe("Transcript auto-scroll toggle", () => {
     );
     expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(targetScrollTop - 20);
     expect(await list.evaluate((el) => el.scrollTop)).toBeLessThan(targetScrollTop + 20);
+    await test.step("re-enabling does not jump when the user scrolls further away themselves while disabled", async () => {
+      const list = chatList(testPage);
+      await list.evaluate((el) => {
+        el.scrollTop = Math.floor((el.scrollHeight - el.clientHeight) / 2);
+      });
+
+      const toggle = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+      // The user scrolls further up on their own — no new content arrives.
+      const scrolledUpTarget = await list.evaluate((el) => {
+        el.scrollTop = 0;
+        return el.scrollTop;
+      });
+      expect(scrolledUpTarget).toBe(0);
+
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-pressed", "true");
+      await dwell(
+        testPage,
+        300,
+        "negative-assertion",
+        'asserts a negative (no jump to bottom); there is no event for "the scroll that must not happen", so a regression needs the smooth-scroll window to elapse before the position is sampled',
+      );
+      expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
+    });
   });
 
-  test("re-enabling does not jump when the user scrolls further away themselves while disabled", async ({
+  test("auto-scroll state transitions preserve reader position and live catch-up", async ({
     testPage,
     apiClient,
     seedData,
@@ -734,99 +684,533 @@ test.describe("Transcript auto-scroll toggle", () => {
       testPage,
       apiClient,
       seedData,
-      "Auto-scroll Toggle Manual Scroll",
+      "Auto-scroll Toggle State Transitions",
     );
     await waitForOverflow(testPage);
+    await test.step("enabled auto-scroll stays at the bottom for live messages", async () => {
+      const list = chatList(testPage);
+      const toggle = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
+      await expect(toggle).toHaveAttribute("aria-pressed", "true");
 
-    const list = chatList(testPage);
-    await list.evaluate((el) => {
-      el.scrollTop = Math.floor((el.scrollHeight - el.clientHeight) / 2);
+      await session.sendMessage('e2e:message("New content while enabled")');
+      await expect(
+        session.chat.getByText("New content while enabled", { exact: true }),
+      ).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect
+        .poll(async () => list.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight), {
+          timeout: 5_000,
+          message: "enabled auto-scroll should stay at the bottom after live content",
+        })
+        .toBeLessThan(10);
+      await session.waitForChatIdle({ timeout: 30_000 });
     });
+    await test.step("disabling while genuinely at the bottom still freezes the view when new content arrives", async () => {
+      const list = chatList(testPage);
+      // Establish the scenario's true-bottom precondition explicitly. The
+      // sticky prompt bar can settle after the renderer's initial auto-scroll,
+      // which is unrelated to the disabled-state behavior under test.
+      await expect
+        .poll(
+          async () =>
+            list.evaluate((el) => {
+              el.scrollTop = el.scrollHeight;
+              return el.scrollHeight - el.scrollTop - el.clientHeight;
+            }),
+          {
+            timeout: 5_000,
+            message: "expected to be at the bottom before disabling",
+          },
+        )
+        .toBeLessThan(5);
+      const bottomScrollTop = await list.evaluate((el) => el.scrollTop);
 
-    const toggle = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+      const toggle = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-pressed", "false");
+      await expect(list).toHaveCSS("overflow-anchor", "none");
 
-    // The user scrolls further up on their own — no new content arrives.
-    const scrolledUpTarget = await list.evaluate((el) => {
-      el.scrollTop = 0;
-      return el.scrollTop;
+      // A new message arrives while disabled from the true bottom. The
+      // browser's native bottom overflow-anchor must not override the
+      // toggle: without disabling it too, the anchor keeps itself pinned to
+      // the viewport, dragging scrollTop down to chase the new content.
+      await session.sendMessage('e2e:message("New content while disabled at bottom")');
+      await expect(
+        session.chat.getByText("New content while disabled at bottom", { exact: true }),
+      ).toBeVisible({ timeout: 15_000 });
+
+      await expect
+        .poll(
+          async () =>
+            list.evaluate(
+              (el, expectedScrollTop) => Math.abs(el.scrollTop - expectedScrollTop),
+              bottomScrollTop,
+            ),
+          { timeout: 2_000 },
+        )
+        .toBeLessThanOrEqual(2);
+      await session.waitForChatIdle({ timeout: 30_000 });
     });
-    expect(scrolledUpTarget).toBe(0);
-
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
-    await dwell(
-      testPage,
-      300,
-      "negative-assertion",
-      'asserts a negative (no jump to bottom); there is no event for "the scroll that must not happen", so a regression needs the smooth-scroll window to elapse before the position is sampled',
+    await session.waitForChatIdle({ timeout: 30_000 });
+    await session.chatStatusBar().getByTestId("auto-scroll-toggle-button").click();
+    await expect(session.chatStatusBar().getByTestId("auto-scroll-toggle-button")).toHaveAttribute(
+      "aria-pressed",
+      "true",
     );
-    expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
-  });
-
-  test("catches up on re-enable when content arrives after remounting while already disabled", async ({
-    testPage,
-    apiClient,
-    seedData,
-  }) => {
-    const session = await seedOverflowingTask(
-      testPage,
-      apiClient,
-      seedData,
-      "Auto-scroll Toggle Remount Progress",
-    );
-    await waitForOverflow(testPage);
-
-    const list = chatList(testPage);
-    const targetScrollTop = await list.evaluate((el) => {
-      el.scrollTop = Math.floor((el.scrollHeight - el.clientHeight) / 2);
-      return el.scrollTop;
-    });
-    expect(targetScrollTop).toBeGreaterThan(100);
-
-    const toggle = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
-
-    // Navigate away and back — the panel remounts while the persisted
-    // preference is still disabled, exercising the mount-time baseline
-    // initialization (not a live enabled->disabled transition).
-    const kanban = new KanbanPage(testPage);
-    await kanban.goto();
-    const card = kanban.taskCardByTitle("Auto-scroll Toggle Remount Progress");
-    await expect(card).toBeVisible({ timeout: 15_000 });
-    await card.click();
-    await expect(testPage).toHaveURL(/\/t\//, { timeout: 15_000 });
-
-    const sessionAfter = new SessionPage(testPage);
-    await sessionAfter.waitForLoad();
-    const toggleAfter = sessionAfter.chatStatusBar().getByTestId("auto-scroll-toggle-button");
-    await expect(toggleAfter).toHaveAttribute("aria-pressed", "false");
-
-    const listAfterRemount = chatList(testPage);
-    await listAfterRemount.waitFor({ state: "visible", timeout: 10_000 });
     await expect
-      .poll(async () => listAfterRemount.evaluate((el) => el.scrollTop), {
-        timeout: 5_000,
-        message: "scroll position should be restored after remounting while disabled",
-      })
-      .toBeGreaterThan(targetScrollTop - 20);
-
-    // Genuinely new content arrives now, after the remount, while still disabled.
-    await sessionAfter.sendMessage('e2e:message("New content after remount while disabled")');
-    await expect(
-      sessionAfter.chat.getByText("New content after remount while disabled").last(),
-    ).toBeVisible({ timeout: 15_000 });
-
-    const listAfter = chatList(testPage);
-    await toggleAfter.click();
-    await expect(toggleAfter).toHaveAttribute("aria-pressed", "true");
-    await expect
-      .poll(
-        async () => listAfter.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight),
-        { timeout: 5_000, message: "re-enabling should catch up to the genuinely new content" },
+      .poll(async () =>
+        chatList(testPage).evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight),
       )
       .toBeLessThan(10);
+    await test.step("disabling freezes the position and suppresses auto-scroll for new messages", async () => {
+      const list = chatList(testPage);
+      const targetScrollTop = await moveReaderIntoHistory(testPage);
+      expect(targetScrollTop).toBeGreaterThan(100);
+
+      const toggle = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+      // A brand-new message arrives (a real follow-up turn over the live WS
+      // pipeline) while scrolled away from the bottom and disabled.
+      await session.sendMessage('e2e:message("New content while disabled")');
+      await expect(
+        session.chat.getByText("New content while disabled", { exact: true }),
+      ).toBeVisible({
+        timeout: 15_000,
+      });
+
+      // The view must not have jumped — scrollTop stays put even though the
+      // transcript grew taller.
+      await expect
+        .poll(async () => list.evaluate((el) => el.scrollTop), { timeout: 2_000 })
+        .toBeLessThan(targetScrollTop + 10);
+      expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(targetScrollTop - 10);
+      await session.waitForChatIdle({ timeout: 30_000 });
+    });
+    await session.waitForChatIdle({ timeout: 30_000 });
+    await session.chatStatusBar().getByTestId("auto-scroll-toggle-button").click();
+    await expect(session.chatStatusBar().getByTestId("auto-scroll-toggle-button")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect
+      .poll(async () =>
+        chatList(testPage).evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight),
+      )
+      .toBeLessThan(10);
+    await test.step("preserves the frozen scroll position across navigating away and back", async () => {
+      const targetScrollTop = await moveReaderIntoHistory(testPage);
+      expect(targetScrollTop).toBeGreaterThan(100);
+
+      const toggle = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+      // Navigate away to the kanban board, then back into the same task —
+      // this remounts the chat panel via dockview's layout rebuild.
+      const kanban = new KanbanPage(testPage);
+      await kanban.goto();
+      const card = kanban.taskCardByTitle("Auto-scroll Toggle State Transitions");
+      await expect(card).toBeVisible({ timeout: 15_000 });
+      await card.click();
+      await expect(testPage).toHaveURL(/\/t\//, { timeout: 15_000 });
+
+      const sessionAfter = new SessionPage(testPage);
+      await sessionAfter.waitForLoad();
+
+      const listAfter = chatList(testPage);
+      await listAfter.waitFor({ state: "visible", timeout: 10_000 });
+
+      // Position is restored, not reset to the bottom — and the toggle itself
+      // still reflects the disabled preference.
+      await expect
+        .poll(async () => listAfter.evaluate((el) => el.scrollTop), {
+          timeout: 5_000,
+          message: "scroll position should be restored after navigating back",
+        })
+        .toBeGreaterThan(targetScrollTop - 20);
+      const toggleAfter = sessionAfter.chatStatusBar().getByTestId("auto-scroll-toggle-button");
+      await expect(toggleAfter).toHaveAttribute("aria-pressed", "false");
+
+      // Re-enabling must NOT jump to the bottom: nothing new arrived while
+      // disabled — the unseen content below is pre-existing history the user
+      // was already scrolled away from before disabling, not progression.
+      await toggleAfter.click();
+      await expect(toggleAfter).toHaveAttribute("aria-pressed", "true");
+      await dwell(
+        testPage,
+        300,
+        "negative-assertion",
+        'asserts a negative (no jump to bottom); there is no event for "the scroll that must not happen", so a regression needs the smooth-scroll window to elapse before the position is sampled',
+      );
+      expect(await listAfter.evaluate((el) => el.scrollTop)).toBeGreaterThan(targetScrollTop - 20);
+    });
+    await test.step("catches up on re-enable when content arrives after remounting while already disabled", async () => {
+      const targetScrollTop = await moveReaderIntoHistory(testPage);
+      expect(targetScrollTop).toBeGreaterThan(100);
+
+      const toggle = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+      // Navigate away and back — the panel remounts while the persisted
+      // preference is still disabled, exercising the mount-time baseline
+      // initialization (not a live enabled->disabled transition).
+      const kanban = new KanbanPage(testPage);
+      await kanban.goto();
+      const card = kanban.taskCardByTitle("Auto-scroll Toggle State Transitions");
+      await expect(card).toBeVisible({ timeout: 15_000 });
+      await card.click();
+      await expect(testPage).toHaveURL(/\/t\//, { timeout: 15_000 });
+
+      const sessionAfter = new SessionPage(testPage);
+      await sessionAfter.waitForLoad();
+      const toggleAfter = sessionAfter.chatStatusBar().getByTestId("auto-scroll-toggle-button");
+      await expect(toggleAfter).toHaveAttribute("aria-pressed", "false");
+
+      const listAfterRemount = chatList(testPage);
+      await listAfterRemount.waitFor({ state: "visible", timeout: 10_000 });
+      await expect
+        .poll(async () => listAfterRemount.evaluate((el) => el.scrollTop), {
+          timeout: 5_000,
+          message: "scroll position should be restored after remounting while disabled",
+        })
+        .toBeGreaterThan(targetScrollTop - 20);
+
+      // Genuinely new content arrives now, after the remount, while still disabled.
+      await sessionAfter.sendMessage('e2e:message("New content after remount while disabled")');
+      await expect(
+        sessionAfter.chat.getByText("New content after remount while disabled", { exact: true }),
+      ).toBeVisible({ timeout: 15_000 });
+
+      await sessionAfter.waitForChatIdle({ timeout: 30_000 });
+      const listAfter = chatList(testPage);
+      await toggleAfter.click();
+      await expect(toggleAfter).toHaveAttribute("aria-pressed", "true");
+      await expect
+        .poll(
+          async () => listAfter.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight),
+          { timeout: 5_000, message: "re-enabling should catch up to the genuinely new content" },
+        )
+        .toBeLessThan(10);
+    });
+  });
+
+  // @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.21
+  test("inner-input: nested tool output consumes wheel without pausing follow until its chaining edge", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(120_000);
+    const { chat, list, sessionId } = await seedNestedToolOutputTask(
+      testPage,
+      apiClient,
+      seedData,
+      "Nested tool output follow",
+    );
+    await chat.getByTestId("activity-toggle").click();
+    await chat.getByRole("button", { name: "Show command output" }).click();
+    const output = chat.getByTestId("tool-execute-output").locator("pre");
+    await expect(output).toHaveCount(1);
+    await expect(output).toBeVisible();
+    await chat.getByTestId("jump-to-latest-button").click();
+    await expect
+      .poll(() => output.evaluate((element) => element.scrollHeight - element.clientHeight))
+      .toBeGreaterThan(40);
+    await output.hover();
+    await waitForTranscriptEnd(list);
+    await stabilizeTranscriptLayout(testPage, list);
+    const baselineTop = await list.evaluate((element) => element.scrollTop);
+    await testPage.mouse.wheel(0, 140);
+    await expect.poll(() => output.evaluate((element) => element.scrollTop)).toBeGreaterThan(10);
+    await testPage.mouse.wheel(0, -60);
+    expect(await list.evaluate((element) => element.scrollTop)).toBe(baselineTop);
+
+    await apiClient.seedSessionMessage(sessionId, {
+      type: "message",
+      content: "NESTED-TOOL-TAIL",
+    });
+    await expect(chat.getByText("NESTED-TOOL-TAIL", { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
+    await waitForTranscriptEnd(list);
+
+    await output.evaluate((element) => {
+      element.scrollTop = 60;
+    });
+    await output.hover();
+    await stabilizeTranscriptLayout(testPage, list);
+    const beforeFinalStep = await list.evaluate((element) => element.scrollTop);
+    await testPage.mouse.wheel(0, -60);
+    await expect.poll(() => output.evaluate((element) => element.scrollTop)).toBe(0);
+    await stabilizeTranscriptLayout(testPage, list);
+    expect(await list.evaluate((element) => element.scrollTop)).toBe(beforeFinalStep);
+    await apiClient.seedSessionMessage(sessionId, {
+      type: "message",
+      content: "NESTED-TOOL-FINAL-STEP-TAIL",
+    });
+    await expect(chat.getByText("NESTED-TOOL-FINAL-STEP-TAIL", { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
+    await waitForTranscriptEnd(list);
+    await stabilizeTranscriptLayout(testPage, list);
+    const settledGap = await list.evaluate(
+      (element) => element.scrollHeight - element.scrollTop - element.clientHeight,
+    );
+    expect(settledGap).toBeLessThan(3);
+
+    await output.evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    await output.hover();
+    const beforeEdge = await list.evaluate((element) => element.scrollTop);
+    await testPage.mouse.wheel(0, -120);
+    await expect
+      .poll(() => list.evaluate((element) => element.scrollTop))
+      .toBeLessThan(beforeEdge - 5);
+    await expect(chat.getByTestId("jump-to-latest-button")).toBeVisible();
+  });
+
+  // @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.19, AC-UI-TRANSCRIPT-AUTO-SCROLL-001.22
+  test("send-lines: multiline prompts stay visible and followed until a delayed reply; disabled retains position", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }) => {
+    test.setTimeout(180_000);
+    const ws = watchWs(testPage);
+    const session = await seedOverflowingTask(
+      testPage,
+      apiClient,
+      seedData,
+      "Send lines multiline prompt",
+    );
+    const chat = session.activeChat();
+    const list = chat.locator(".chat-message-list");
+    const sessionId = await chat.getAttribute("data-session-id");
+    if (!sessionId) throw new Error("active chat is missing data-session-id");
+    await waitForTranscriptEnd(list);
+    for (const lineCount of [4, 9, 16]) {
+      const marker = `SEND-LINES-REPLY-${lineCount}`;
+      const releaseFile = path.join(
+        backend.tmpDir,
+        `send-lines-${lineCount}-${randomUUID()}.release`,
+      );
+      const promptAdded = waitForChatMessageAdded(ws, sessionId, "user", marker);
+      await session.sendMessage(multilineHeldPrompt(releaseFile, lineCount, marker));
+      await promptAdded;
+      const lastLine = `${marker.toLowerCase()}-last-line`;
+      await expect(chat.locator("[id^='msg-']").filter({ hasText: lastLine })).toBeVisible({
+        timeout: 15_000,
+      });
+      await stabilizeTranscriptLayout(testPage, list);
+      const geometry = await promptRowGeometry(list, marker, lastLine);
+      expect(geometry.lastLineTop).not.toBeNull();
+      expect(geometry.lastLineBottom).not.toBeNull();
+      expect(geometry.lastLineTop!).toBeGreaterThanOrEqual(geometry.listTop - 1);
+      expect(geometry.lastLineBottom!).toBeLessThanOrEqual(geometry.listBottom + 1);
+      if (geometry.rowHeight <= geometry.listHeight - 2) {
+        expect(geometry.rowTop).toBeGreaterThanOrEqual(geometry.listTop - 1);
+        expect(geometry.rowBottom).toBeLessThanOrEqual(geometry.listBottom + 1);
+      } else {
+        expect(geometry.rowTop).toBeLessThan(geometry.listTop);
+      }
+      const replyAdded = waitForChatMessageAdded(ws, sessionId, "agent", marker, true);
+      await writeFile(releaseFile, "release");
+      await replyAdded;
+      await waitForAgentReply(chat, marker, 15_000);
+      await session.waitForChatIdle({ timeout: 30_000 });
+      await waitForTranscriptEnd(list);
+    }
+
+    const toggle = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    const frozenTop = await list.evaluate((element) => element.scrollTop);
+    const marker = "SEND-LINES-DISABLED";
+    const releaseFile = path.join(backend.tmpDir, `send-lines-disabled-${randomUUID()}.release`);
+    const disabledPromptAdded = waitForChatMessageAdded(ws, sessionId, "user", marker);
+    await session.sendMessage(multilineHeldPrompt(releaseFile, 9, marker));
+    await disabledPromptAdded;
+    const lastLine = `${marker.toLowerCase()}-last-line`;
+    await expect(chat.locator("[id^='msg-']").filter({ hasText: lastLine })).toBeVisible({
+      timeout: 15_000,
+    });
+    await stabilizeTranscriptLayout(testPage, list);
+    expect(
+      Math.abs((await list.evaluate((element) => element.scrollTop)) - frozenTop),
+    ).toBeLessThanOrEqual(2);
+    const disabledReplyAdded = waitForChatMessageAdded(ws, sessionId, "agent", marker, true);
+    await writeFile(releaseFile, "release");
+    await disabledReplyAdded;
+    await waitForAgentReply(chat, marker, 15_000);
+    await session.waitForChatIdle({ timeout: 30_000 });
+    expect(
+      Math.abs((await list.evaluate((element) => element.scrollTop)) - frozenTop),
+    ).toBeLessThanOrEqual(2);
+  });
+
+  // @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.23
+  test("hold-row: keeps a visible history row stable when the preparation row disappears at turn completion", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }) => {
+    test.setTimeout(180_000);
+    const ws = watchWs(testPage);
+    const { session, chat, list } = await seedPreparedHistoryTask(
+      testPage,
+      apiClient,
+      seedData,
+      "Hold reading row through completion",
+    );
+    const sessionId = await chat.getAttribute("data-session-id");
+    if (!sessionId) throw new Error("active chat is missing data-session-id");
+    await expandPreparationStatus(chat, list);
+    const releaseFile = path.join(backend.tmpDir, `hold-row-${randomUUID()}.release`);
+    const promptAdded = waitForChatMessageAdded(ws, sessionId, "user", "HOLD-ROW-START");
+    const startAdded = waitForChatMessageAdded(ws, sessionId, "agent", "HOLD-ROW-START", true);
+    await session.sendMessage(buildHeldTurnScript(releaseFile));
+    await promptAdded;
+    await startAdded;
+    await waitForAgentReply(chat, "HOLD-ROW-START", 15_000);
+    const targetRow = chat.locator("[id^='msg-']").filter({ hasText: HOLD_ROW_STEP_MARKER });
+    await expect(targetRow).toHaveCount(1);
+    await expect(targetRow).toBeVisible({ timeout: 15_000 });
+    const rowId = await targetRow.getAttribute("id");
+    if (!rowId) throw new Error("history row is missing its id");
+    await list.evaluate((element, targetId) => {
+      const row = element.querySelector<HTMLElement>(`[id="${CSS.escape(targetId)}"]`);
+      if (!row) throw new Error("history row is not rendered");
+      element.scrollTop +=
+        row.getBoundingClientRect().top - element.getBoundingClientRect().top - 120;
+    }, rowId);
+    await list.hover();
+    await testPage.mouse.wheel(0, -40);
+    await expect(chat.getByTestId("jump-to-latest-button")).toBeVisible({ timeout: 10_000 });
+    await stabilizeTranscriptLayout(testPage, list);
+    const beforeHeight = await list.evaluate((element) => element.scrollHeight);
+    await startRowFrameProbe(list, rowId);
+    const replyAdded = waitForChatMessageAdded(ws, sessionId, "agent", "HOLD-ROW-REPLY", true);
+    await writeFile(releaseFile, "release");
+    await replyAdded;
+    await waitForAgentReply(chat, "HOLD-ROW-REPLY", 30_000);
+    await expect(chat.locator("[id^='msg-prepare-progress-']")).toHaveCount(0, {
+      timeout: 20_000,
+    });
+    await expect
+      .poll(() => list.evaluate((element) => element.scrollHeight))
+      .toBeGreaterThan(beforeHeight);
+    const probe = await stopRowFrameProbe(testPage);
+    expect(probe.sampleCount).toBeGreaterThan(5);
+    expect(probe.maxDisplacement).toBeLessThanOrEqual(1);
+    const [rowBox, listBox] = await Promise.all([targetRow.boundingBox(), list.boundingBox()]);
+    expect(rowBox).not.toBeNull();
+    expect(listBox).not.toBeNull();
+    expect(rowBox!.y).toBeGreaterThanOrEqual(listBox!.y - 1);
+    expect(rowBox!.y + rowBox!.height).toBeLessThanOrEqual(listBox!.y + listBox!.height + 1);
+  });
+
+  // @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.20
+  test("follows a live turn from the bottom, then pauses after a small upward wheel", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const output = await holdTranscriptAfterMarker(testPage, "LIVE-FOLLOW-START");
+    const releaseOutput = output.release;
+    try {
+      await testPage.emulateMedia({ reducedMotion: "reduce" });
+      const session = await seedOverflowingTask(
+        testPage,
+        apiClient,
+        seedData,
+        "Transcript live follow intent",
+      );
+      const list = chatList(testPage);
+      await expect
+        .poll(async () =>
+          list.evaluate(
+            (element) => element.scrollHeight - element.scrollTop - element.clientHeight,
+          ),
+        )
+        .toBeLessThan(5);
+
+      await session.sendMessageViaButton(
+        'e2e:message("LIVE-FOLLOW-START")\ne2e:delay(2500)\ne2e:message("LIVE-FOLLOW-TAIL")',
+      );
+      await expect(
+        session.activeChat().locator("[data-agent-message-body]").getByText("LIVE-FOLLOW-START"),
+      ).toBeVisible();
+      const runningStatus = list.getByRole("status", { name: /Working|Agent is running/ });
+      await expect(runningStatus).toBeVisible({ timeout: 10_000 });
+      await expect
+        .poll(async () =>
+          list.evaluate(
+            (element) => element.scrollHeight - element.scrollTop - element.clientHeight,
+          ),
+        )
+        .toBeLessThan(5);
+      const listBox = await list.boundingBox();
+      const statusBox = await runningStatus.boundingBox();
+      expect(listBox).not.toBeNull();
+      expect(statusBox).not.toBeNull();
+      expect(statusBox!.y).toBeGreaterThanOrEqual(listBox!.y - 1);
+      expect(statusBox!.y + statusBox!.height).toBeLessThanOrEqual(
+        listBox!.y + listBox!.height + 1,
+      );
+
+      await list.hover();
+      // Hover can scroll an actionable locator into view. Measure the wheel's
+      // starting position after that action and the resulting browser layout.
+      await list.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+      await expect.poll(output.tailIsHeld).toBe(true);
+      const startTop = await list.evaluate((element) => element.scrollTop);
+      // Move past the temporary footer so its removal cannot clamp the reader to the bottom.
+      await testPage.mouse.wheel(0, -(Math.ceil(statusBox!.height) + 30));
+      await expect
+        .poll(async () => startTop - (await list.evaluate((element) => element.scrollTop)))
+        .toBeGreaterThan(5);
+      const readerTop = await list.evaluate((element) => element.scrollTop);
+      releaseOutput();
+
+      await expect(
+        session.activeChat().locator("[data-agent-message-body]").getByText("LIVE-FOLLOW-TAIL"),
+      ).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect
+        .poll(
+          async () => Math.abs((await list.evaluate((element) => element.scrollTop)) - readerTop),
+          {
+            timeout: 2_000,
+            message: "new live output must not pull a reader back to the latest message",
+          },
+        )
+        .toBeLessThanOrEqual(3);
+    } finally {
+      releaseOutput();
+    }
   });
 });
+
+// @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.24
+for (const mode of ["animated", "instant", "reduced"] as const) {
+  test(`Thinking stays still through expansion and recovery (${mode})`, async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    await checkThinkingPosition(testPage, apiClient, seedData, false, mode);
+  });
+}

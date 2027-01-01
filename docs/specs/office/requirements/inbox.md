@@ -28,6 +28,11 @@ When agents work autonomously, they will encounter situations that require human
 - **AC-OFFICE-INBOX-001.7:** Tasks SHALL support an `execution_policy` defining ordered review and approval stages.
 - **AC-OFFICE-INBOX-001.8:** An activity log SHALL record every significant action with actor, target, and details for audit.
 
+- **AC-OFFICE-INBOX-001.9:** With skill approval required, an agent proposal stays pending and unusable until approved. Rejection preserves any approved version. A retry or restart must not duplicate or silently approve it.
+- **AC-OFFICE-INBOX-001.10:** With task approval required, a new task without an explicit override must have a human approver. Pending review blocks completion and dependent work until the human approves. Changing the default leaves existing decisions intact.
+
+[Approval design](../system-design/inbox-approval-defaults.md)
+
 ## Migrated source detail
 
 ## Why

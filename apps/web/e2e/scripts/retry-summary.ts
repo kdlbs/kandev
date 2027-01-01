@@ -13,6 +13,9 @@ import {
   type TimingStatus,
 } from "./e2e-timings";
 
+import { executionCatalog } from "./plan-shards";
+import { assertCatalogCoverage, readCatalogSnapshot } from "./native-catalog";
+
 export type RetryAttachment = TimingAttachment & {
   artifactName?: string;
   artifactUrl?: string;
@@ -31,6 +34,7 @@ export type RetryTestSummary = {
   attempts: number;
   statuses: TimingStatus[];
   finalStatus: TimingStatus;
+  expectedStatus?: TimingStatus;
   outcome: TestOutcome;
   finalDurationSeconds: number;
   errorCategory: "none" | "failure" | "timeout" | "interrupted";
@@ -215,6 +219,7 @@ export function summarizeObservations(
         attempts: ordered.length,
         statuses,
         finalStatus: finalAttempt.status,
+        expectedStatus: finalAttempt.expectedStatus,
         outcome: computeOutcome(statuses, finalAttempt.expectedStatus ?? "passed"),
         finalDurationSeconds: finalAttempt.durationSeconds,
         errorCategory: errorCategory(finalAttempt.status, errors),
@@ -394,6 +399,15 @@ function runCli(): void {
   });
   fs.mkdirSync(path.dirname(path.resolve(args.output)), { recursive: true });
   fs.writeFileSync(args.output, `${JSON.stringify(summary, null, 2)}\n`);
+  if (process.env.GITHUB_ACTIONS === "true" && !args.catalog) {
+    throw new Error("Required CI native catalog argument is missing");
+  }
+  if (args.catalog) {
+    assertCatalogCoverage(
+      executionCatalog(readCatalogSnapshot(path.resolve(args.catalog), process.cwd())),
+      observations,
+    );
+  }
   console.log(
     `retry summary: ${summary.flake.flaky} flaky of ${summary.flake.executed} executed ` +
       `(${summary.flake.ratePerThousand} per 1000), ${summary.flake.unexpected} unexpected`,

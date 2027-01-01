@@ -55,6 +55,7 @@ type MockQueueState = {
 let mockState: MockQueueState;
 
 vi.mock("@/components/state-provider", () => ({
+  useAppStoreApi: () => ({ getState: () => mockState }),
   useAppStore: (selector: (state: MockQueueState) => unknown) => selector(mockState),
 }));
 
@@ -140,6 +141,27 @@ afterEach(() => {
 
 // eslint-disable-next-line max-lines-per-function -- queue admission and lifecycle cases share one hook contract.
 describe("useQueue", () => {
+  it("keeps cached queue rows without reading while detail demand is inactive", async () => {
+    const cached = entry({ id: "cached-detail-queue" });
+    mockState.queue.bySessionId[SESSION_ID] = [cached];
+    mockState.queue.metaBySessionId[SESSION_ID] = {
+      count: 1,
+      max: 10,
+      mergeEnabled: true,
+      autoRun: true,
+    };
+    const { result, rerender } = renderHook(
+      ({ detailActive }: { detailActive: boolean }) => useQueue(SESSION_ID, { detailActive }),
+      { initialProps: { detailActive: false } },
+    );
+
+    expect(result.current.entries).toEqual([cached]);
+    expect(queueApiMock.getQueueStatus).not.toHaveBeenCalled();
+
+    rerender({ detailActive: true });
+    await waitFor(() => expect(queueApiMock.getQueueStatus).toHaveBeenCalledTimes(1));
+  });
+
   it("reports queue readiness only when the session has a complete identity", async () => {
     const { result, rerender } = renderHook(() => useQueue(SESSION_ID));
 
@@ -721,6 +743,43 @@ describe("useQueue clearAll", () => {
       [entry({ id: "pre-clear" })],
       { count: 1, max: 10, mergeEnabled: true, autoRun: true },
     );
+  });
+});
+
+describe("useQueue clearAll optimistic state", () => {
+  beforeEach(() => {
+    queueApiMock.clearQueue.mockReset();
+    queueApiMock.clearQueue.mockResolvedValue(undefined);
+  });
+
+  it("clears the visible queue before a slow clear request resolves", async () => {
+    const pendingClear = Promise.withResolvers<void>();
+    queueApiMock.clearQueue.mockReturnValueOnce(pendingClear.promise);
+    const { result } = renderHook(() => useQueue(SESSION_ID));
+    await waitFor(() => expect(queueApiMock.getQueueStatus).toHaveBeenCalled());
+    mockState.setQueueEntries.mockClear();
+
+    let clearPromise!: Promise<void>;
+    act(() => {
+      clearPromise = result.current.clearAll();
+    });
+
+    await waitFor(() =>
+      expect(mockState.setQueueEntries).toHaveBeenCalledWith(SESSION_ID, [], {
+        count: 0,
+        max: 0,
+        mergeEnabled: true,
+        autoRun: true,
+        taskId: TASK_ID,
+        sessionIncarnationId: IDENTITY.session_incarnation_id,
+      }),
+    );
+    expect(queueApiMock.clearQueue).toHaveBeenCalledWith(IDENTITY);
+
+    await act(async () => {
+      pendingClear.resolve();
+      await clearPromise;
+    });
   });
 });
 

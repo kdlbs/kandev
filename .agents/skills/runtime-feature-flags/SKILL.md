@@ -1,6 +1,6 @@
 ---
 name: runtime-feature-flags
-description: Add, roll out, promote, graduate, or remove Kandev runtime feature flags and release toggles across the backend and frontend. Use whenever a task mentions a feature flag, release toggle, staged rollout, kill switch, or graduating a flag.
+description: Add, roll out, promote or remove runtime feature flags, release toggles and kill switches.
 ---
 
 # Runtime Feature Flags
@@ -101,7 +101,8 @@ Run the focused checks appropriate to the change:
 - In a fresh worktree, run `pnpm install --frozen-lockfile` from `apps/` before
   any pnpm-based checks, tests, lint, or commits.
 - from `apps/backend`: `go test ./internal/runtimeflags ./internal/common/config ./internal/profiles`;
-- from the repository root: `make -C apps/backend lint`;
+- from the repository root: `bash scripts/lint-go-changed <changed-go-files>`,
+  following `apps/backend/AGENTS.md` for comparison-base and resource defaults;
 - from `apps`: `pnpm --filter @kandev/web test -- lib/state/slices/features/features-contract.test.ts`;
 - from `apps/web`: `pnpm run typecheck` and `pnpm run lint`;
 - run affected E2E coverage when the gated surface is user-visible;

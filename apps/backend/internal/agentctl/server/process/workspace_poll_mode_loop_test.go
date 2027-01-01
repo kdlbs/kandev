@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/common/subproc"
 )
 
 // waitForMonitorIdle waits for the current monitorTick to complete by reading
@@ -65,6 +66,29 @@ func waitForFileChangeNotification(sub types.WorkspaceStreamSubscriber, timeout 
 	}
 }
 
+// drainMonitorTicks clears a previously completed scan before a test writes its change.
+func drainMonitorTicks(wt *WorkspaceTracker) {
+	select {
+	case <-wt.tickDone:
+	default:
+	}
+}
+
+func waitForTwoMonitorTicks(t *testing.T, wt *WorkspaceTracker) {
+	t.Helper()
+	// Wait for two consecutive tick completions. The first might be a tick
+	// that started before WriteFile returned; the second is guaranteed to
+	// have run getWorkspaceState after the file landed. 10s per tick is
+	// generous — actual tick work is bounded by one `git diff-files` call.
+	for i := 0; i < 2; i++ {
+		select {
+		case <-wt.tickDone:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("tick %d did not complete within 10s", i+1)
+		}
+	}
+}
+
 // TestMonitorLoop_PausedSuppressesNotifications verifies that no file-change
 // notifications are emitted when the tracker is in PollModePaused, even when
 // real changes happen in the workspace.
@@ -109,6 +133,9 @@ func TestMonitorLoop_TransitionToFastTriggersImmediateScan(t *testing.T) {
 	repoDir, cleanup := setupTestRepo(t)
 	defer cleanup()
 
+	restoreCap := subproc.Git().SetCapForTest(1)
+	t.Cleanup(restoreCap)
+
 	wt := NewWorkspaceTracker(repoDir, newTestLogger(t))
 	// Make the timer interval irrelevant by using a long fast interval — we're
 	// proving the immediate-scan-on-mode-change path, not the timer.
@@ -129,15 +156,60 @@ func TestMonitorLoop_TransitionToFastTriggersImmediateScan(t *testing.T) {
 	// captured, and the immediate-scan tick would not see any state change.
 	<-wt.initialScanDone
 	drainStream(sub)
+	baseline, _ := wt.MonitorTickStats()
+	drainMonitorTicks(wt)
+
+	acquireCtx, cancelAcquire := context.WithTimeout(context.Background(), 5*time.Second)
+	hold, err := subproc.AcquireGit(acquireCtx, subproc.GitInteractive)
+	cancelAcquire()
+	if err != nil {
+		t.Fatalf("hold Git admission for mode-change scan: %v", err)
+	}
+	defer hold()
 
 	// Create a change so the immediate scan finds something to notify about.
 	if err := os.WriteFile(filepath.Join(repoDir, "trigger.txt"), []byte("x"), 0o644); err != nil {
 		t.Fatalf("failed to write file: %v", err)
 	}
 
-	// Switch to fast — the loop should wake on pollModeChanged and run a tick
-	// without waiting 30s for the timer.
+	// Admission must precede the 30s timer, even when Git work takes longer.
+	admissionDeadline := time.Now().Add(2 * time.Second)
+	admissionTimer := time.NewTimer(time.Until(admissionDeadline))
+	defer admissionTimer.Stop()
+	admissionPoll := time.NewTicker(time.Millisecond)
+	defer admissionPoll.Stop()
 	wt.SetPollMode(PollModeFast)
+	for {
+		if !time.Now().Before(admissionDeadline) {
+			t.Fatal("expected immediate monitor scan admission after transitioning to fast mode")
+		}
+		completed, _ := wt.MonitorTickStats()
+		if atomic.LoadInt32(&wt.monitorRunning) != 0 || completed > baseline {
+			break
+		}
+		select {
+		case <-admissionPoll.C:
+		case <-admissionTimer.C:
+			t.Fatal("expected immediate monitor scan admission after transitioning to fast mode")
+		}
+	}
+
+	// A scan can start immediately yet spend longer than two seconds queued
+	// for Git. Keep this controlled delay below the 30-second polling interval.
+	releaseTimer := time.AfterFunc(2500*time.Millisecond, hold)
+	defer releaseTimer.Stop()
+
+	// Join that scan before asserting delivery. Its work includes two quick
+	// Git commands, a bounded status observation and one file-list command.
+	scanTimer := time.NewTimer(workspaceGitStatusObserveTimeout + 3*gitCommandTimeout)
+	defer scanTimer.Stop()
+	select {
+	case <-wt.tickDone:
+	case <-wt.cancelCtxOrBackground().Done():
+		t.Fatal("tracker cancelled before the admitted monitor scan completed")
+	case <-scanTimer.C:
+		t.Fatal("admitted monitor scan did not complete within the fixture work guard")
+	}
 
 	if got := waitForFileChangeNotification(sub, 2*time.Second); !got {
 		t.Error("expected immediate file-change notification after transitioning to fast mode")
@@ -173,28 +245,13 @@ func TestMonitorLoop_FastPolls(t *testing.T) {
 	// Wait for monitorLoop's initial state capture before writing.
 	<-wt.initialScanDone
 	drainStream(sub)
-	// Clear any tick signal that was buffered between initialScanDone and now
-	// so the next tickDone read corresponds to a tick after our drain.
-	select {
-	case <-wt.tickDone:
-	default:
-	}
+	drainMonitorTicks(wt)
 
 	if err := os.WriteFile(filepath.Join(repoDir, "tick.txt"), []byte("x"), 0o644); err != nil {
 		t.Fatalf("failed to write file: %v", err)
 	}
 
-	// Wait for two consecutive tick completions. The first might be a tick
-	// that started before WriteFile returned; the second is guaranteed to
-	// have run getWorkspaceState after the file landed. 10s per tick is
-	// generous — actual tick work is bounded by one `git diff-files` call.
-	for i := 0; i < 2; i++ {
-		select {
-		case <-wt.tickDone:
-		case <-time.After(10 * time.Second):
-			t.Fatalf("tick %d did not complete within 10s", i+1)
-		}
-	}
+	waitForTwoMonitorTicks(t, wt)
 
 	if got := waitForFileChangeNotification(sub, 2*time.Second); !got {
 		t.Error("expected file-change notification after two complete poll cycles in fast mode")
@@ -222,15 +279,14 @@ func TestMonitorLoop_FastToPausedStopsPolling(t *testing.T) {
 	// Wait for monitorLoop's initial state capture.
 	<-wt.initialScanDone
 	drainStream(sub)
+	drainMonitorTicks(wt)
 
 	// Confirm fast mode works first.
 	if err := os.WriteFile(filepath.Join(repoDir, "before_pause.txt"), []byte("x"), 0o644); err != nil {
 		t.Fatalf("failed to write: %v", err)
 	}
-	// 3s rather than 1s to absorb GitHub Actions windows-latest slowness
-	// under `-race`. The neighbouring test at line ~142 uses 2s for the same
-	// kind of check; this one needs a touch more because it runs after a
-	// PollMode change that has its own settle time.
+	// Observe completed scans before checking their notification, as in FastPolls.
+	waitForTwoMonitorTicks(t, wt)
 	if !waitForFileChangeNotification(sub, 3*time.Second) {
 		t.Fatal("setup: expected fast mode to emit notification before pausing")
 	}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/task/models"
 	taskrepo "github.com/kandev/kandev/internal/task/repository"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
@@ -32,8 +34,8 @@ const (
 	// DependencyFailed means the predecessor reached a terminal state that is
 	// not success. It never resolves the edge.
 	DependencyFailed = "failed"
-	// DependencyPending means the predecessor has not finished. Archived
-	// predecessors are pending: archival is neither success nor failure.
+	// DependencyPending means the predecessor has not finished. Archival
+	// alone does not change whether the predecessor finished successfully.
 	DependencyPending = "pending"
 	// dependencyMissing marks an edge whose predecessor row is gone. Internal
 	// only: such edges are dropped from the projection rather than reported.
@@ -64,18 +66,22 @@ const (
 // DependencyRef is one end of a dependency edge, carrying enough detail for the
 // dependency chip to render without fetching each related task.
 type DependencyRef struct {
-	ID     string       `json:"id"`
-	Title  string       `json:"title"`
-	State  v1.TaskState `json:"state"`
-	Status string       `json:"status,omitempty"`
+	ID          string       `json:"id"`
+	Title       string       `json:"title"`
+	State       v1.TaskState `json:"state"`
+	Status      string       `json:"status,omitempty"`
+	WorkspaceID string       `json:"-"`
 }
 
 // DependencyView is the derived dependency state for one task.
 type DependencyView struct {
-	Blocked       bool
-	BlockedReason string
-	DependsOn     []DependencyRef
-	Blocks        []DependencyRef
+	Blocked            bool
+	BlockedReason      string
+	DependsOn          []DependencyRef
+	Blocks             []DependencyRef
+	Related            []DependencyRef
+	DependsOnTruncated bool
+	BlocksTruncated    bool
 }
 
 // CycleError is returned when a proposed edge would close a cycle. Path lists
@@ -198,6 +204,76 @@ func (s *Service) AddDependency(ctx context.Context, taskID, dependsOnTaskID str
 	// non-reentrant mutex.
 	s.publishDependencyChange(ctx, taskID, dependsOnTaskID)
 	return nil
+}
+
+// AddTaskRelationExact adds one dependency relation while preserving the
+// shared workspace and cycle checks. Existing edges are a successful replay.
+//
+//nolint:cyclop // The relation command binds both task versions and cycle checks before insertion.
+func (s *Service) AddTaskRelationExact(ctx context.Context, request ExactTaskRelationRequest) (bool, error) {
+	if s.blockers == nil {
+		return false, ErrDependencyRepositoryUnavailable
+	}
+	if request.WorkspaceID == "" || request.TaskID == "" || request.RelatedTaskID == "" {
+		return false, ErrInvalidDependencySet
+	}
+	unlock := taskdependencies.AcquireMutationLock()
+	if err := s.validateDependencyPair(ctx, request.TaskID, request.RelatedTaskID); err != nil {
+		unlock()
+		return false, err
+	}
+	task, err := s.tasks.GetTask(ctx, request.TaskID)
+	if err != nil {
+		unlock()
+		return false, err
+	}
+	related, err := s.tasks.GetTask(ctx, request.RelatedTaskID)
+	if err != nil {
+		unlock()
+		return false, err
+	}
+	if task.WorkspaceID != request.WorkspaceID || related.WorkspaceID != request.WorkspaceID {
+		unlock()
+		return false, errDependencyCrossWorkspace
+	}
+	if err := validateExactTaskRelationVersions(request, task, related); err != nil {
+		unlock()
+		return false, err
+	}
+	existing, err := s.blockers.ListTaskBlockers(ctx, request.TaskID)
+	if err != nil {
+		unlock()
+		return false, err
+	}
+	for _, edge := range existing {
+		if edge != nil && edge.BlockerTaskID == request.RelatedTaskID {
+			unlock()
+			return true, nil
+		}
+	}
+	cycle, err := s.checkDependencyCycle(ctx, request.TaskID, request.RelatedTaskID)
+	if err != nil {
+		unlock()
+		return false, err
+	}
+	if cycle != nil {
+		unlock()
+		return false, cycle
+	}
+	if exactRepository, ok := s.blockers.(exactTaskBlockerRepository); ok {
+		_, err = exactRepository.AddTaskBlockerExact(
+			ctx, request.TaskID, request.RelatedTaskID, request.WorkspaceID,
+			request.ExpectedTaskResourceVersion, request.ExpectedRelatedResourceVersion, request.ClaimFence,
+		)
+	} else {
+		err = s.createBlockerEdge(ctx, request.TaskID, request.RelatedTaskID)
+	}
+	unlock()
+	if err != nil {
+		return false, err
+	}
+	s.publishDependencyChange(ctx, request.TaskID, request.RelatedTaskID)
+	return false, nil
 }
 
 // ReplaceDependencies replaces every direct predecessor of taskID in one
@@ -343,6 +419,81 @@ func (s *Service) RemoveDependency(ctx context.Context, taskID, dependsOnTaskID 
 	return nil
 }
 
+// RemoveTaskRelationExact removes one dependency relation. An absent edge is
+// a successful replay and does not publish a duplicate change event.
+//
+//nolint:cyclop // The relation command binds both task versions before deleting the edge.
+func (s *Service) RemoveTaskRelationExact(ctx context.Context, request ExactTaskRelationRequest) (bool, error) {
+	if s.blockers == nil {
+		return false, ErrDependencyRepositoryUnavailable
+	}
+	if request.WorkspaceID == "" || request.TaskID == "" || request.RelatedTaskID == "" {
+		return false, ErrInvalidDependencySet
+	}
+	unlock := taskdependencies.AcquireMutationLock()
+	if err := s.validateDependencyPair(ctx, request.TaskID, request.RelatedTaskID); err != nil {
+		unlock()
+		return false, err
+	}
+	task, err := s.tasks.GetTask(ctx, request.TaskID)
+	if err != nil {
+		unlock()
+		return false, err
+	}
+	related, err := s.tasks.GetTask(ctx, request.RelatedTaskID)
+	if err != nil {
+		unlock()
+		return false, err
+	}
+	if task.WorkspaceID != request.WorkspaceID || related.WorkspaceID != request.WorkspaceID {
+		unlock()
+		return false, errDependencyCrossWorkspace
+	}
+	if err := validateExactTaskRelationVersions(request, task, related); err != nil {
+		unlock()
+		return false, err
+	}
+	existing, err := s.blockers.ListTaskBlockers(ctx, request.TaskID)
+	if err != nil {
+		unlock()
+		return false, err
+	}
+	found := false
+	for _, edge := range existing {
+		if edge != nil && edge.BlockerTaskID == request.RelatedTaskID {
+			found = true
+			break
+		}
+	}
+	if !found {
+		unlock()
+		return true, nil
+	}
+	if exactRepository, ok := s.blockers.(exactTaskBlockerRepository); ok {
+		_, err = exactRepository.RemoveTaskBlockerExact(
+			ctx, request.TaskID, request.RelatedTaskID, request.WorkspaceID,
+			request.ExpectedTaskResourceVersion, request.ExpectedRelatedResourceVersion, request.ClaimFence,
+		)
+	} else {
+		err = s.blockers.DeleteTaskBlocker(ctx, request.TaskID, request.RelatedTaskID)
+	}
+	unlock()
+	if err != nil {
+		return false, err
+	}
+	s.publishDependencyChange(ctx, request.TaskID, request.RelatedTaskID)
+	return false, nil
+}
+
+func validateExactTaskRelationVersions(request ExactTaskRelationRequest, task, related *models.Task) error {
+	expectedTask, taskErr := time.Parse(time.RFC3339Nano, request.ExpectedTaskResourceVersion)
+	expectedRelated, relatedErr := time.Parse(time.RFC3339Nano, request.ExpectedRelatedResourceVersion)
+	if taskErr != nil || relatedErr != nil || !task.UpdatedAt.Equal(expectedTask) || !related.UpdatedAt.Equal(expectedRelated) {
+		return repoerrors.ErrTaskVersionConflict
+	}
+	return nil
+}
+
 // deleteDependencyEdge holds the shared mutation lock across the delete only.
 func (s *Service) deleteDependencyEdge(ctx context.Context, taskID, dependsOnTaskID string) error {
 	unlock := taskdependencies.AcquireMutationLock()
@@ -387,6 +538,7 @@ func (s *Service) dependencyEventFields(ctx context.Context, task *models.Task) 
 		"blocked_reason": view.BlockedReason,
 		"depends_on":     view.DependsOn,
 		"blocks":         view.Blocks,
+		"related":        view.Related,
 	}
 }
 
@@ -448,14 +600,48 @@ func buildCyclePath(parent map[string]string, taskID, dependsOnTaskID string) []
 	return path
 }
 
+// maxDependencyFanOut is the maximum number of distinct edge ends one
+// derivation batch may resolve. It bounds a paginated or preview flow's query
+// cost independently of the per-task display limit: many small predecessor or
+// dependent lists across a page can still name thousands of distinct tasks.
+const maxDependencyFanOut = 4096
+
+// ErrDependencyFanOutExceeded is returned by BuildDependencyViewsBounded when
+// a batch's distinct edge-end count exceeds maxDependencyFanOut. This is a
+// refusal, not a derivation failure: it must never produce the withheld
+// verdict, and callers report it as an oversized response
+// (response_too_large / ResourceExhausted) before serializing any task, not
+// as "blocked: true, blocked_reason: unknown".
+var ErrDependencyFanOutExceeded = errors.New("dependency fan-out exceeds maximum")
+
 // BuildDependencyViews returns derived dependency state for a batch of tasks.
 //
 // Batched deliberately: the Kanban board reads a whole workflow at once, so a
 // per-task query would add one round trip per card to every board load.
 func (s *Service) BuildDependencyViews(ctx context.Context, tasks []*models.Task) map[string]DependencyView {
+	// The fan-out maximum is never enforced here: this entry point backs flows
+	// that return exactly one task and the Kanban board, which paginates tasks
+	// rather than distinct edge ends. BuildDependencyViewsBounded is for
+	// callers that must enforce it.
+	views, _ := s.buildDependencyViews(ctx, tasks, false)
+	return views
+}
+
+// BuildDependencyViewsBounded is BuildDependencyViews for a paginated or
+// preview flow that can return more than one task: it refuses with
+// ErrDependencyFanOutExceeded when the batch's distinct edge-end count would
+// exceed maxDependencyFanOut, checked before the expensive edge-end
+// resolution read and before any task is serialized.
+func (s *Service) BuildDependencyViewsBounded(ctx context.Context, tasks []*models.Task) (map[string]DependencyView, error) {
+	return s.buildDependencyViews(ctx, tasks, true)
+}
+
+func (s *Service) buildDependencyViews(
+	ctx context.Context, tasks []*models.Task, enforceFanOut bool,
+) (map[string]DependencyView, error) {
 	out := make(map[string]DependencyView, len(tasks))
-	if s.blockers == nil || len(tasks) == 0 {
-		return out
+	if len(tasks) == 0 {
+		return out, nil
 	}
 	ids := make([]string, 0, len(tasks))
 	for _, t := range tasks {
@@ -463,35 +649,141 @@ func (s *Service) BuildDependencyViews(ctx context.Context, tasks []*models.Task
 			ids = append(ids, t.ID)
 		}
 	}
+	if s.blockers == nil {
+		// No dependency store wired: unlike DependencyGate (where this means no
+		// edges can exist), the projection reports the withheld verdict here,
+		// because an omitted map entry reads as the zero-value DependencyView
+		// (Blocked: false) — an indistinguishable, silent "not blocked".
+		views := withheldDependencyViews(ids)
+		if s.relations != nil {
+			related, relationErr := s.relations.ListRelationsForTasks(ctx, ids)
+			if relationErr != nil {
+				s.logger.Warn("failed to load task relations", zap.Error(relationErr))
+			} else if enforceFanOut && distinctEdgeEndCount(nil, nil, related) > maxDependencyFanOut {
+				return nil, ErrDependencyFanOutExceeded
+			} else if refs, refErr := s.resolveDependencyRefs(ctx, nil, nil, related); refErr != nil {
+				s.logger.Warn("failed to resolve related task refs", zap.Error(refErr))
+			} else {
+				for _, id := range ids {
+					view := views[id]
+					view.Related = relatedRefs(related[id], refs)
+					views[id] = view
+				}
+			}
+		}
+		return views, nil
+	}
+	if ctx.Err() != nil {
+		return withheldDependencyViews(ids), nil
+	}
 	predecessors, err := s.blockers.ListBlockersForTasks(ctx, ids)
 	if err != nil {
-		s.logger.Warn("failed to load task dependencies", zap.Error(err))
-		// Fail closed: a task whose edges cannot be read reports blocked with
-		// an unknown reason rather than silently reporting "not blocked".
-		for _, id := range ids {
-			out[id] = DependencyView{Blocked: true, BlockedReason: BlockedReasonUnknown}
+		if !isRequestCancellationError(ctx, err) {
+			s.logger.Warn("failed to load task dependencies", zap.Error(err))
 		}
-		return out
+		return withheldDependencyViews(ids), nil
+	}
+	if ctx.Err() != nil {
+		return withheldDependencyViews(ids), nil
 	}
 	dependents, err := s.blockers.ListDependentsForTasks(ctx, ids)
 	if err != nil {
-		s.logger.Warn("failed to load task dependents", zap.Error(err))
-		dependents = map[string][]string{}
+		if !isRequestCancellationError(ctx, err) {
+			s.logger.Warn("failed to load task dependents", zap.Error(err))
+		}
+		return withheldDependencyViews(ids), nil
 	}
-	refs := s.resolveDependencyRefs(ctx, predecessors, dependents)
+	if ctx.Err() != nil {
+		return withheldDependencyViews(ids), nil
+	}
+	// Cut the dependent direction to the display limit BEFORE resolution: no
+	// verdict reads a dependent's far row (dependent entries carry no
+	// resolution status), and the edge order is already decidable from the
+	// edge rows alone, so there is no reason to resolve title/state for an
+	// end that would only be truncated away afterward.
+	dependents, blocksTruncated := cutDependentsForResolution(dependents)
+	var related map[string][]string
+	if s.relations != nil {
+		var relationErr error
+		related, relationErr = s.relations.ListRelationsForTasks(ctx, ids)
+		if relationErr != nil {
+			s.logger.Warn("failed to load task relations", zap.Error(relationErr))
+			related = nil
+		}
+	}
+	if enforceFanOut && distinctEdgeEndCount(predecessors, dependents, related) > maxDependencyFanOut {
+		return nil, ErrDependencyFanOutExceeded
+	}
+	refs, err := s.resolveDependencyRefs(ctx, predecessors, dependents, related)
+	if err != nil {
+		if !isRequestCancellationError(ctx, err) {
+			s.logger.Warn("failed to resolve dependency edge ends", zap.Error(err))
+		}
+		return withheldDependencyViews(ids), nil
+	}
+	if ctx.Err() != nil {
+		return withheldDependencyViews(ids), nil
+	}
 	for _, id := range ids {
-		out[id] = buildDependencyView(refs, predecessors[id], dependents[id])
+		view := buildDependencyView(refs, predecessors[id], dependents[id], blocksTruncated[id])
+		view.Related = relatedRefs(related[id], refs)
+		out[id] = view
+	}
+	return out, nil
+}
+
+// distinctEdgeEndCount returns the number of distinct task ids named on either
+// side of any displayed edge, mirroring the union resolveDependencyRefs reads.
+func distinctEdgeEndCount(predecessors, dependents, related map[string][]string) int {
+	seen := map[string]struct{}{}
+	for _, group := range []map[string][]string{predecessors, dependents, related} {
+		for _, ids := range group {
+			for _, id := range ids {
+				seen[id] = struct{}{}
+			}
+		}
+	}
+	return len(seen)
+}
+
+// cutDependentsForResolution caps each task's dependent id list to
+// maxTaskDependencyCount, preserving edge order, and reports which tasks were
+// cut so the truncation flag survives to the derived view.
+func cutDependentsForResolution(dependents map[string][]string) (map[string][]string, map[string]bool) {
+	truncated := make(map[string]bool, len(dependents))
+	cut := make(map[string][]string, len(dependents))
+	for id, depIDs := range dependents {
+		if len(depIDs) > maxTaskDependencyCount {
+			cut[id] = depIDs[:maxTaskDependencyCount]
+			truncated[id] = true
+		} else {
+			cut[id] = depIDs
+		}
+	}
+	return cut, truncated
+}
+
+// withheldDependencyViews reports the fail-closed verdict for every id: a
+// derivation step could not be completed, so every task in the batch is
+// blocked with an unknown reason rather than silently reporting "not
+// blocked" for the ones an empty map would otherwise omit.
+func withheldDependencyViews(ids []string) map[string]DependencyView {
+	out := make(map[string]DependencyView, len(ids))
+	for _, id := range ids {
+		out[id] = DependencyView{Blocked: true, BlockedReason: BlockedReasonUnknown}
 	}
 	return out
 }
 
 // resolveDependencyRefs loads title/state for every task named on either side
-// of any edge in the batch, in one query.
+// of any edge in the batch, in one query. A read failure here fails the whole
+// batch closed: a derivation step that cannot complete blocks every task in
+// the batch, not just the tasks whose edges could not resolve.
 func (s *Service) resolveDependencyRefs(
-	ctx context.Context, predecessors, dependents map[string][]string,
-) map[string]DependencyRef {
+	ctx context.Context, predecessors, dependents, related map[string][]string,
+) (map[string]DependencyRef, error) {
 	seen := map[string]struct{}{}
-	for _, group := range []map[string][]string{predecessors, dependents} {
+	for _, group := range []map[string][]string{predecessors, dependents, related} {
 		for _, ids := range group {
 			for _, id := range ids {
 				seen[id] = struct{}{}
@@ -505,7 +797,10 @@ func (s *Service) resolveDependencyRefs(
 	}
 	// One batched read: a board payload references every edge on every card, so
 	// a per-edge query turned one board load into N round trips.
-	found, batchErr := s.tasks.GetTasksByIDs(ctx, ids)
+	found, err := s.tasks.GetTasksByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	byID := make(map[string]*models.Task, len(found))
 	for _, task := range found {
 		if task != nil {
@@ -515,33 +810,54 @@ func (s *Service) resolveDependencyRefs(
 	for _, id := range ids {
 		task := byID[id]
 		if task == nil {
-			// Absent row (deleted predecessor, dangling edge) versus a failed
-			// read: the former must not block forever, the latter must not open
-			// the gate. Mark them differently so buildDependencyView can tell.
-			status := dependencyMissing
-			if batchErr != nil {
-				status = DependencyPending
-			}
-			refs[id] = DependencyRef{ID: id, Status: status}
+			// Absent row: a deleted predecessor/dependent, i.e. a dangling edge
+			// left behind by a failed cleanup. It must not block forever.
+			refs[id] = DependencyRef{ID: id, Status: dependencyMissing}
 			continue
 		}
 		refs[id] = DependencyRef{
-			ID:     id,
-			Title:  task.Title,
-			State:  task.State,
-			Status: DependencyStatusForTask(task),
+			ID:          id,
+			Title:       task.Title,
+			State:       task.State,
+			Status:      DependencyStatusForTask(task),
+			WorkspaceID: task.WorkspaceID,
 		}
 	}
-	return refs
+	return refs, nil
 }
 
-// buildDependencyView derives blocked/reason plus both edge lists for one task.
+// relatedRefs resolves non-blocking "related" edge ends to the same
+// id/title/state shape the depends-on and blocks lists use, so the frontend
+// has one consumer contract for every edge kind. A related edge carries no
+// resolution verdict, so Status is always cleared; a dangling edge to a
+// deleted task is dropped rather than rendered as a blank link.
+func relatedRefs(ids []string, refs map[string]DependencyRef) []DependencyRef {
+	if len(ids) == 0 {
+		return nil
+	}
+	out := make([]DependencyRef, 0, len(ids))
+	for _, id := range ids {
+		ref := refs[id]
+		if ref.Status == dependencyMissing {
+			continue
+		}
+		ref.Status = ""
+		out = append(out, ref)
+	}
+	return out
+}
+
+// buildDependencyView derives blocked/reason plus both edge lists for one
+// task. dependentsTruncated carries forward the pre-resolution cut already
+// applied to dependentIDs, so the flag survives even when the dangling-edge
+// drop below leaves the displayed list shorter than the limit.
 func buildDependencyView(
-	refs map[string]DependencyRef, predecessorIDs, dependentIDs []string,
+	refs map[string]DependencyRef, predecessorIDs, dependentIDs []string, dependentsTruncated bool,
 ) DependencyView {
 	view := DependencyView{
-		DependsOn: make([]DependencyRef, 0, len(predecessorIDs)),
-		Blocks:    make([]DependencyRef, 0, len(dependentIDs)),
+		DependsOn:       make([]DependencyRef, 0, len(predecessorIDs)),
+		Blocks:          make([]DependencyRef, 0, len(dependentIDs)),
+		BlocksTruncated: dependentsTruncated,
 	}
 	tally := dependencyTally{}
 	for _, id := range predecessorIDs {
@@ -554,13 +870,27 @@ func buildDependencyView(
 			// failed cleanup cannot block a dependent forever.
 			continue
 		}
-		view.DependsOn = append(view.DependsOn, ref)
+		// The predecessor direction is resolved in full so the verdict can
+		// account for every predecessor, but the displayed list is cut to the
+		// same limit as the dependent direction, keeping the first entries in
+		// edge order.
+		if len(view.DependsOn) < maxTaskDependencyCount {
+			view.DependsOn = append(view.DependsOn, ref)
+		} else {
+			view.DependsOnTruncated = true
+		}
 		tally.add(ref.Status)
 	}
 	for _, id := range dependentIDs {
 		ref := refs[id]
 		if ref.ID == "" {
 			ref = DependencyRef{ID: id, Status: DependencyPending}
+		}
+		if ref.Status == dependencyMissing {
+			// Dangling edge to a deleted task: dropped from both directions, not
+			// just the predecessor side, so a removed dependent cannot leave a
+			// stale entry in the board's blocks list.
+			continue
 		}
 		view.Blocks = append(view.Blocks, ref)
 	}
@@ -572,17 +902,14 @@ func buildDependencyView(
 //
 // Resolution requires SUCCESS. This is deliberately stricter than the
 // on_children_completed trigger, which counts FAILED as terminal: a chain must
-// never proceed on a failed step. Archived tasks are pending, because archival
-// is neither success nor failure.
+// never proceed on a failed step. Archival does not change the persisted
+// outcome: an archived completed predecessor remains resolved.
 func DependencyStatusForTask(task *models.Task) string {
 	if task == nil {
 		return DependencyPending
 	}
 	switch task.State {
 	case v1.TaskStateCompleted:
-		if task.ArchivedAt != nil {
-			return DependencyPending
-		}
 		return DependencyResolved
 	case v1.TaskStateFailed, v1.TaskStateCancelled:
 		return DependencyFailed
@@ -748,11 +1075,27 @@ func (s *Service) ListDependentTaskIDs(ctx context.Context, taskID string) ([]st
 // deleteDependencyEdgesForTask removes both directions of every edge touching
 // taskID. task_blockers predates the tasks foreign key, so nothing cascades.
 func (s *Service) deleteDependencyEdgesForTask(ctx context.Context, taskID string) {
+	var related []string
+	if s.relations != nil {
+		var err error
+		related, err = s.relations.ListRelationsForTask(ctx, taskID)
+		if err != nil {
+			s.logger.Warn("failed to list related tasks before edge cleanup",
+				zap.String("task_id", taskID), zap.Error(err))
+		}
+		if err := s.relations.RemoveRelationsForTask(ctx, taskID); err != nil {
+			s.logger.Warn("failed to clean up task relations",
+				zap.String("task_id", taskID), zap.Error(err))
+		}
+	}
+	refreshIDs := append([]string(nil), related...)
 	if s.blockers == nil {
+		s.publishDependencyChange(ctx, refreshIDs...)
 		return
 	}
 	cleaner, ok := s.blockers.(taskDependencyCleaner)
 	if !ok {
+		s.publishDependencyChange(ctx, refreshIDs...)
 		return
 	}
 	var dependents, blockers []string
@@ -778,9 +1121,10 @@ func (s *Service) deleteDependencyEdgesForTask(ctx context.Context, taskID strin
 	if cleanupErr != nil {
 		s.logger.Warn("failed to clean up dependency edges for deleted task",
 			zap.String("task_id", taskID), zap.Error(cleanupErr))
-		return
 	}
 	// Dependents may now be unblocked, and blockers may have lost a
 	// dependent. Refresh both surviving sides without auto-starting anything.
-	s.publishDependencyChange(ctx, append(dependents, blockers...)...)
+	refreshIDs = append(refreshIDs, dependents...)
+	refreshIDs = append(refreshIDs, blockers...)
+	s.publishDependencyChange(ctx, refreshIDs...)
 }

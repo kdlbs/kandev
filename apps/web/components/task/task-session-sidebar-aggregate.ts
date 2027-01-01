@@ -114,13 +114,17 @@ function reconcileTaskProjection(
     // a partial WS event, so do not let it erase the value from the full
     // workflow projection.
     autopilot: active.autopilot ?? projected.autopilot,
+    isFromOffice: active.isFromOffice ?? projected.isFromOffice,
     _workflowId: activeWorkflowId,
   };
   const task = activeTaskIsNewer(active, projected) ? activeTask : projected;
   const interrupted = task.interrupted ?? projected.interrupted;
+  const interruptionStamp =
+    task.interrupted === undefined ? projected.interruptionStamp : task.interruptionStamp;
   return {
     ...task,
     ...(interrupted === undefined ? {} : { interrupted }),
+    ...(interruptionStamp === undefined ? {} : { interruptionStamp }),
     // Workflow snapshots can re-stamp queued_prompt_count at an equal
     // revision, so treat the snapshot as the incoming reading and the live
     // projection as the cached fallback.

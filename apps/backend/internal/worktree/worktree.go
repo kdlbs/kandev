@@ -56,6 +56,11 @@ type Worktree struct {
 	// RepositoryID is the ID of the repository this worktree belongs to.
 	RepositoryID string `json:"repository_id"`
 
+	// WorkspaceRelativePath and Position are internal canonical inventory placement.
+	// Creation supplies them only for a new slot; existing slots retain their placement.
+	WorkspaceRelativePath string `json:"-"`
+	Position              int    `json:"-"`
+
 	// BranchSlug, when set, disambiguates two worktrees that share a
 	// (SessionID, RepositoryID) pair on different branches. Stored on
 	// task_environment_repos so reuse lookups can scope by branch and not
@@ -65,6 +70,11 @@ type Worktree struct {
 	// RepositoryPath is the local filesystem path to the main repository.
 	// Stored for recreation if the worktree directory is lost.
 	RepositoryPath string `json:"repository_path"`
+
+	// SourceClonePath and SourceCommonDir identify the managed clone that owns
+	// this linked worktree. They are internal recovery metadata.
+	SourceClonePath string `json:"-"`
+	SourceCommonDir string `json:"-"`
 
 	// Path is the absolute filesystem path to the worktree directory.
 	Path string `json:"path"`
@@ -83,8 +93,23 @@ type Worktree struct {
 	// internal provenance, so it is rebuilt when a snapshot is loaded.
 	CleanupHeadOIDUnavailable bool `json:"-"`
 
+	// BranchCompactedAt records that exact-SHA local-ref deletion completed.
+	// A nil value keeps an interrupted archived candidate eligible for retry.
+	BranchCompactedAt *time.Time `json:"-"`
 	// BaseBranch is the branch this worktree was created from.
 	BaseBranch string `json:"base_branch"`
+
+	// BranchOwner identifies whether Kandev created the local branch ref. Only
+	// refs with BranchOwnerManaged are candidates for terminal compaction.
+	BranchOwner string `json:"-"`
+
+	// IntegrationRef is the exact intended base/integration branch captured at
+	// materialization time. Cleanup never guesses this value from branch names.
+	IntegrationRef string `json:"-"`
+
+	// RecoveryHeadSHA is the exact commit used to recreate a safely compacted
+	// managed branch after archive/unarchive.
+	RecoveryHeadSHA string `json:"-"`
 
 	// Status indicates the current state of the worktree.
 	// Valid values: active, merged, deleted
@@ -146,6 +171,7 @@ type Worktree struct {
 
 // CreateRequest contains the parameters for creating a new worktree.
 type CreateRequest struct {
+	CheckoutOptions *models.RepositoryCheckoutOptions `json:"checkout_options,omitempty"`
 	// TaskID is the unique task identifier (required).
 	TaskID string
 
@@ -195,11 +221,23 @@ type CreateRequest struct {
 	// same restart-safe recovery record identity.
 	RecoveryOperationID string
 
+	// IntegrationRef is the verified branch against which terminal cleanup may
+	// prove a managed branch fully integrated. Empty fails closed.
+	IntegrationRef string
+
 	// FallbackBaseBranch is an optional branch to retry with when BaseBranch
 	// does not exist in the repository. Typically populated with the
-	// repository's default_branch by the caller. When empty, a missing
-	// BaseBranch returns ErrInvalidBaseBranch as before.
+	// repository's default_branch by the caller. It is only a candidate:
+	// BaseBranchFallbackPolicy decides whether it may be used. When empty, a
+	// missing BaseBranch returns ErrInvalidBaseBranch as before.
 	FallbackBaseBranch string
+
+	// BaseBranchFallbackPolicy controls whether an unresolved BaseBranch may
+	// be replaced with FallbackBaseBranch or a discovered repository default.
+	// Its zero value is strict: the selected base resolves exactly or
+	// preparation fails. Only server-authored inherited or automatic-default
+	// selections may opt into repository-default recovery.
+	BaseBranchFallbackPolicy models.BaseBranchFallbackPolicy
 
 	// CheckoutBranch is a branch to fetch from origin and check out directly in the
 	// worktree. If the branch is already checked out in another worktree, a unique
@@ -214,6 +252,11 @@ type CreateRequest struct {
 	// on the base repo, so the refspec form works for same-repo and fork PRs
 	// uniformly without needing to add the fork as a remote.
 	PRNumber int
+
+	// QualifiedPRBase is the validated provider target for a PR-linked
+	// checkout. Its exact repository and branch take precedence over all
+	// branch-only fallback behavior.
+	QualifiedPRBase *models.PRBase
 
 	// RemoteContribution identifies an existing provider contribution whose
 	// source branch must be fetched from its own remote and verified by SHA.
@@ -292,6 +335,14 @@ type CreateRequest struct {
 	// may differ from BranchSlug when the primary branch keeps the flat path.
 	BranchIdentitySlug string
 
+	// WorkspaceRelativePath is an internal, server-validated path relative to
+	// the owned task root. It is used for explicit nested attachments and must
+	// never be populated from an arbitrary client path.
+	WorkspaceRelativePath string
+
+	// Position is the recorded ordering of a newly attached repository slot.
+	Position int
+
 	// ScriptEnv carries resolved executor-profile environment variables
 	// (secrets already revealed) that must be exported into the repository
 	// setup script's process environment — e.g. an npm auth token needed by
@@ -300,6 +351,9 @@ type CreateRequest struct {
 	// Transient per Create; never persisted on the Worktree record, so
 	// secrets stay out of the DB.
 	ScriptEnv map[string]string
+
+	// CheckoutEnv contains only managed Git credentials and their scoped configuration.
+	CheckoutEnv map[string]string
 
 	// OnSyncProgress receives progress updates for pre-worktree branch sync.
 	OnSyncProgress SyncProgressCallback
@@ -325,20 +379,55 @@ func (r *CreateRequest) Validate() error {
 	if err := r.validateRemoteContribution(); err != nil {
 		return err
 	}
+	if err := r.normalizeQualifiedPRBase(); err != nil {
+		return err
+	}
+	if err := models.ValidatePRBaseContributionIdentity(r.QualifiedPRBase, r.RemoteContribution); err != nil {
+		return fmt.Errorf("qualified PR base and contribution identity mismatch: %w", err)
+	}
 	if r.ContributionDestination != nil {
 		if err := r.ContributionDestination.Validate(); err != nil {
 			return fmt.Errorf("invalid contribution destination: %w", err)
 		}
 	}
 	if r.BaseBranch == "" {
-		// Defence-in-depth: prefer the explicit FallbackBaseBranch (typically
-		// the repository's default_branch carried by the caller) over an
-		// outright rejection. The manager's branchExists check still verifies
-		// the resulting ref before any git work runs.
-		if r.FallbackBaseBranch == "" {
+		// Default filling is only authorized for an inherited or automatic
+		// selection. A strict request must name its base; adopting the
+		// configured fallback would satisfy the unresolved selection with
+		// another branch.
+		if !r.BaseBranchFallbackPolicy.PermitsRepositoryDefaultSubstitution() || r.FallbackBaseBranch == "" {
 			return ErrInvalidBaseBranch
 		}
 		r.BaseBranch = r.FallbackBaseBranch
+	}
+	return nil
+}
+
+func (r *CreateRequest) normalizeQualifiedPRBase() error {
+	if r.QualifiedPRBase == nil {
+		return nil
+	}
+	if err := r.QualifiedPRBase.Validate(); err != nil {
+		return fmt.Errorf("invalid qualified PR base: %w", err)
+	}
+	target := r.QualifiedPRBase.Target
+	if r.BaseBranch == "" {
+		r.BaseBranch = target.TargetBranch
+	}
+	if r.BaseBranch != target.TargetBranch {
+		return ErrInvalidBaseBranch
+	}
+	if r.PRNumber == 0 {
+		r.PRNumber = target.Number
+	}
+	if r.PRNumber != target.Number {
+		return fmt.Errorf("PR number does not match qualified base")
+	}
+	if r.CheckoutBranch == "" {
+		r.CheckoutBranch = target.HeadBranch
+	}
+	if r.CheckoutBranch != target.HeadBranch {
+		return fmt.Errorf("checkout branch does not match qualified PR head")
 	}
 	return nil
 }

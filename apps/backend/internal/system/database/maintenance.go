@@ -31,16 +31,52 @@ func (s *Service) runVacuum(ctx context.Context) (map[string]interface{}, error)
 	if _, err := s.pool.Writer().ExecContext(ctx, "VACUUM"); err != nil {
 		return nil, fmt.Errorf("vacuum: %w", err)
 	}
+	s.logicalStats.Invalidate(false)
 	after, _ := readDatabaseSize(s.pool.Reader())
 	reclaimed := before - after
 	if reclaimed < 0 {
 		reclaimed = 0
+	}
+	if s.OnStandaloneVacuum != nil {
+		if err := s.OnStandaloneVacuum(); err != nil {
+			return nil, fmt.Errorf("invalidate cleanup generation: %w", err)
+		}
 	}
 	return map[string]interface{}{
 		"size_before":     before,
 		"size_after":      after,
 		"reclaimed_bytes": reclaimed,
 	}, nil
+}
+
+// VacuumNow runs VACUUM synchronously under the shared maintenance guard and
+// returns measured database sizes before and after. The cleanup coordinator
+// uses it for its independently authorized shrink stage.
+func (s *Service) VacuumNow(ctx context.Context, precheck func(context.Context) error) (int64, int64, int64, error) {
+	release, err := maintenance.ForPool(s.pool).Acquire(ctx)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	defer release()
+	if err := s.requireSQLiteMaintenance("vacuum"); err != nil {
+		return 0, 0, 0, err
+	}
+	if precheck != nil {
+		if err := precheck(ctx); err != nil {
+			return 0, 0, 0, err
+		}
+	}
+	before, _ := readDatabaseSize(s.pool.Reader())
+	if _, err := s.pool.Writer().ExecContext(ctx, "VACUUM"); err != nil {
+		return 0, 0, 0, fmt.Errorf("vacuum: %w", err)
+	}
+	s.logicalStats.Invalidate(false)
+	after, _ := readDatabaseSize(s.pool.Reader())
+	reclaimed := before - after
+	if reclaimed < 0 {
+		reclaimed = 0
+	}
+	return before, after, reclaimed, nil
 }
 
 // Optimize runs PRAGMA optimize via a tracked job. PRAGMA optimize is
@@ -64,6 +100,7 @@ func (s *Service) runOptimize(ctx context.Context) (map[string]interface{}, erro
 	if _, err := s.pool.Writer().ExecContext(ctx, "PRAGMA optimize"); err != nil {
 		return nil, fmt.Errorf("pragma optimize: %w", err)
 	}
+	s.logicalStats.Invalidate(false)
 	return map[string]interface{}{"status": "ok"}, nil
 }
 

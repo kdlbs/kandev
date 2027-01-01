@@ -3,22 +3,26 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/task/service"
+	taskcontract "github.com/kandev/kandev/internal/task/contract"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 	"go.uber.org/zap"
 )
 
-// askQuestionKeepAliveInterval controls progress notifications during the
-// blocking ask_user_question call. Managed defaults keep it below client idle
-// deadlines. Tests can shorten it for fast transport tests.
-var askQuestionKeepAliveInterval = 20 * time.Second
+// toolKeepAliveInterval controls progress notifications during every Kandev
+// tool call. Managed defaults keep it below client idle deadlines. Tests can
+// shorten it for fast transport tests.
+var toolKeepAliveInterval = 15 * time.Second
+
+// toolKeepAliveSendTimeout bounds one progress notification send.
+const toolKeepAliveSendTimeout = 5 * time.Second
 
 // Argument-name constants used across the ask_user_question_kandev handler.
 // Pulled out so goconst stays happy and renames stay safe.
@@ -26,6 +30,7 @@ const (
 	promptArg            = "prompt"
 	questionsArg         = "questions"
 	optionsArg           = "options"
+	allowCustomTextArg   = "allow_custom_text"
 	instructionsArg      = "instructions"
 	idArg                = "id"
 	titleArg             = "title"
@@ -44,24 +49,64 @@ const (
 	reqKey               = "required"
 	typeKey              = "type"
 	stringType           = "string"
+	retryKeyArg          = "retry_key"
 	agentProfileIDArg    = "agent_profile_id"
 )
 
+// transportRequestIDMetaKey is the Kandev-private `_meta` key under which the
+// BeforeCallTool hook records the agent's JSON-RPC request id. mcp-go hands the
+// id to hooks but not to tool handlers, so the hook stamps it onto the request
+// the handler receives.
+const transportRequestIDMetaKey = "kandev.transport_request_id"
+
+// stampTransportRequestID records the JSON-RPC request id on the call request
+// so handlers can build a retry-stable identity. RequestId.String() renders
+// numeric and string ids deterministically regardless of JSON decoding.
+func stampTransportRequestID(request *mcp.CallToolRequest, id any) {
+	if request == nil || id == nil {
+		return
+	}
+	if request.Params.Meta == nil {
+		request.Params.Meta = &mcp.Meta{}
+	}
+	if request.Params.Meta.AdditionalFields == nil {
+		request.Params.Meta.AdditionalFields = map[string]any{}
+	}
+	request.Params.Meta.AdditionalFields[transportRequestIDMetaKey] = mcp.NewRequestId(id).String()
+}
+
+// clarificationRetryKey identifies one agent tool call across exact transport
+// retries: the MCP connection (client session) plus the JSON-RPC request id the
+// agent chose. JSON-RPC ids restart on every new connection, so the connection
+// scope keeps two different calls from aliasing each other. Empty when either
+// component is unavailable, which leaves the backend on its random identity.
+func clarificationRetryKey(ctx context.Context, req mcp.CallToolRequest) string {
+	connectionID := mcpConnectionID(ctx)
+	if connectionID == "" || req.Params.Meta == nil {
+		return ""
+	}
+	requestID, _ := req.Params.Meta.AdditionalFields[transportRequestIDMetaKey].(string)
+	if requestID == "" {
+		return ""
+	}
+	return connectionID + "/" + requestID
+}
+
 func moveTaskEntryOptionsToolOption() mcp.ToolOption {
 	return mcp.WithObject("entry_options",
-		mcp.Description("One-shot overrides applied only when the task enters the target step; they never change durable step configuration and require an actual workflow step change."),
+		mcp.Description("Overrides for one step change. Omit if the target does not start an agent on entry."),
 		mcp.Properties(map[string]any{
 			"reset_context": map[string]any{
 				typeKey:        "boolean",
-				descriptionArg: "Reset the target session's agent context before the step's on_enter actions run.",
+				descriptionArg: "Reset the target session context before on_enter actions.",
 			},
 			instructionsArg: map[string]any{
 				typeKey:        stringType,
-				descriptionArg: "One-time instructions appended to the target step's prompt (never replacing it) for this entry only.",
+				descriptionArg: "Append instructions to the target step prompt for this entry.",
 			},
 			"skip_step_prompt": map[string]any{
 				typeKey:        "boolean",
-				descriptionArg: "Suppress the destination step's configured prompt (and its task-description fallback) for this one entry. With instructions the agent auto-starts a turn carrying only those instructions; without instructions no turn starts and the task lands idle.",
+				descriptionArg: "Skip the step prompt and task-description fallback. Start with instructions alone, or land idle if they are absent.",
 			},
 		}),
 	)
@@ -175,11 +220,13 @@ func (s *Server) createTaskHandler() server.ToolHandlerFunc {
 		}
 
 		parentID := req.GetString("parent_id", "")
+		parentIsSelf := false
 		if parentID == "self" {
 			if s.taskID == "" {
 				return mcp.NewToolResultError("cannot use 'self' as parent_id: no current task context"), nil
 			}
 			parentID = s.taskID
+			parentIsSelf = true
 		}
 		workspaceID := req.GetString("workspace_id", "")
 		workflowID := req.GetString("workflow_id", "")
@@ -207,8 +254,17 @@ func (s *Server) createTaskHandler() server.ToolHandlerFunc {
 			"source_task_id":      s.taskID,
 			"start_agent":         startAgent,
 		}
+		if priority := req.GetString("priority", ""); priority != "" {
+			payload["priority"] = priority
+		}
 		if s.sessionID != "" && s.taskID != "" {
 			payload["source_session_id"] = s.sessionID
+		}
+		if parentIsSelf {
+			// This is an internal server-owned intent marker. The backend still
+			// authenticates the current session and verifies that parent_id is
+			// the authenticated caller task before applying self placement.
+			payload["parent_is_self"] = true
 		}
 		if externalID := req.GetString("external_id", ""); externalID != "" {
 			payload["external_id"] = externalID
@@ -219,6 +275,9 @@ func (s *Server) createTaskHandler() server.ToolHandlerFunc {
 		// never declared the parameter, so no agent could reach it.
 		if blockedBy := stringArrayArg(req, "blocked_by"); len(blockedBy) > 0 {
 			payload["blocked_by"] = blockedBy
+		}
+		if relatedTaskIDs := stringArrayArg(req, "related_task_ids"); len(relatedTaskIDs) > 0 {
+			payload["related_task_ids"] = relatedTaskIDs
 		}
 		// Omitted means "derive": with blocked_by set, a start request becomes a
 		// start-when-unblocked intent. start_agent defaults to true and agents
@@ -286,6 +345,9 @@ func (s *Server) updateTaskHandler() server.ToolHandlerFunc {
 		if desc := req.GetString("description", ""); desc != "" {
 			payload["description"] = desc
 		}
+		if priority := req.GetString("priority", ""); priority != "" {
+			payload["priority"] = priority
+		}
 		if state := req.GetString("state", ""); state != "" {
 			payload["state"] = state
 		}
@@ -306,86 +368,253 @@ func (s *Server) updateTaskHandler() server.ToolHandlerFunc {
 	}
 }
 
-func (s *Server) getTaskPRAutomationHandler() server.ToolHandlerFunc {
+func (s *Server) manageTaskChangeRequestHandler() server.ToolHandlerFunc {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		operation, err := req.RequireString("operation")
+		if err != nil || (operation != "link" && operation != "unlink" && operation != "replace") {
+			return mcp.NewToolResultError("operation must be link, unlink, or replace"), nil
+		}
+		arguments := req.GetArguments()
+		observation, errMsg := validateManageTaskChangeRequestArguments(operation, arguments, s.taskID)
+		if errMsg != "" {
+			return mcp.NewToolResultError(errMsg), nil
+		}
+		payload := map[string]interface{}{
+			"operation":      operation,
+			"caller_task_id": s.taskID,
+		}
+		if rawTaskID, ok := arguments[mcpKeyTaskID]; ok {
+			taskID, valid := rawTaskID.(string)
+			if !valid || strings.TrimSpace(taskID) == "" {
+				return mcp.NewToolResultError("task_id must be a non-empty string"), nil
+			}
+			payload[mcpKeyTaskID] = taskID
+		} else if !observation {
+			return mcp.NewToolResultError("task_id is required"), nil
+		}
+		keys := []string{"provider", "repository_id", "number", "old_provider", "old_repository_id", "old_number"}
+		if observation {
+			keys = []string{"url", "association_mode"}
+		} else if errMsg := validateChangeRequestOldIdentity(operation, arguments); errMsg != "" {
+			return mcp.NewToolResultError(errMsg), nil
+		}
+		for _, key := range keys {
+			if value, ok := arguments[key]; ok {
+				payload[key] = value
+			}
+		}
+		var result map[string]interface{}
+		if err := s.backend.RequestPayload(ctx, ws.ActionMCPManageTaskChangeRequest, payload, &result); err != nil {
+			return backendToolError(err), nil
+		}
+		data, _ := json.MarshalIndent(result, "", "  ")
+		return mcp.NewToolResultText(string(data)), nil
+	}
+}
+
+// validateManageTaskChangeRequestArguments enforces the explicit identity
+// contract and the distinct observation URL link-only input before backend
+// dispatch. It reports whether the request is an observation link.
+func validateManageTaskChangeRequestArguments(
+	operation string, arguments map[string]interface{}, callerTaskID string,
+) (bool, string) {
+	_, hasMode := arguments["association_mode"]
+	_, hasURL := arguments["url"]
+	if !hasMode && !hasURL {
+		return false, validateExplicitChangeRequestIdentity(arguments)
+	}
+	if operation != "link" {
+		return false, "association_mode observation and url are only valid for link"
+	}
+	if errMsg := validateObservationAssociationMode(arguments); errMsg != "" {
+		return false, errMsg
+	}
+	if errMsg := validateObservationURL(arguments); errMsg != "" {
+		return false, errMsg
+	}
+	if errMsg := validateObservationExcludedFields(arguments); errMsg != "" {
+		return false, errMsg
+	}
+	if errMsg := validateObservationTaskID(arguments, callerTaskID); errMsg != "" {
+		return false, errMsg
+	}
+	return true, ""
+}
+
+func validateObservationAssociationMode(arguments map[string]interface{}) string {
+	mode, ok := arguments["association_mode"].(string)
+	if !ok || mode != "observation" {
+		return "association_mode must be observation"
+	}
+	return ""
+}
+
+func validateObservationURL(arguments map[string]interface{}) string {
+	urlText, ok := arguments["url"].(string)
+	if !ok || strings.TrimSpace(urlText) == "" {
+		return "url must be a non-empty string"
+	}
+	return ""
+}
+
+func validateObservationExcludedFields(arguments map[string]interface{}) string {
+	for _, key := range []string{
+		"provider", "repository_id", "number", "old_provider", "old_repository_id", "old_number",
+	} {
+		if _, present := arguments[key]; present {
+			return "observation links must not include provider, repository_id, number, or old identity fields"
+		}
+	}
+	return ""
+}
+
+func validateObservationTaskID(arguments map[string]interface{}, callerTaskID string) string {
+	rawTaskID, present := arguments[mcpKeyTaskID]
+	if !present {
+		return ""
+	}
+	taskID, ok := rawTaskID.(string)
+	if !ok || strings.TrimSpace(taskID) == "" {
+		return "task_id must be a non-empty string"
+	}
+	if callerTaskID != "" && taskID != callerTaskID {
+		return "observation links must target the calling task"
+	}
+	return ""
+}
+
+func validateExplicitChangeRequestIdentity(arguments map[string]interface{}) string {
+	for _, key := range []string{mcpKeyTaskID, "provider", "repository_id"} {
+		value, ok := arguments[key]
+		text, valid := value.(string)
+		if !ok || !valid || strings.TrimSpace(text) == "" {
+			return key + " is required"
+		}
+	}
+	if _, ok := arguments["number"]; !ok {
+		return "number is required"
+	}
+	return ""
+}
+
+func (s *Server) getTaskChangeRequestsHandler() server.ToolHandlerFunc {
 	return func(ctx context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var result map[string]interface{}
 		if err := s.backend.RequestPayload(
-			ctx, ws.ActionMCPGetTaskPRAutomation, map[string]interface{}{"task_id": s.taskID}, &result,
+			ctx, ws.ActionMCPGetTaskChangeRequests, map[string]interface{}{"task_id": s.taskID}, &result,
 		); err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
 		}
-		removeLifecyclePromptFields(result)
 		data, _ := json.MarshalIndent(result, "", "  ")
 		return mcp.NewToolResultText(string(data)), nil
 	}
 }
 
-func (s *Server) taskPRLinkHandler(name string) server.ToolHandlerFunc {
+func (s *Server) updateTaskChangeRequestAutomationHandler() server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		actions := map[string]string{
-			"link_task_pr_kandev":    ws.ActionMCPLinkTaskPR,
-			"unlink_task_pr_kandev":  ws.ActionMCPUnlinkTaskPR,
-			"replace_task_pr_kandev": ws.ActionMCPReplaceTaskPR,
-		}
-		action, ok := actions[name]
-		if !ok {
-			return mcp.NewToolResultError("unsupported task PR link operation"), nil
-		}
-		taskID, err := req.RequireString(mcpKeyTaskID)
-		if err != nil {
-			return mcp.NewToolResultError("task_id is required"), nil
-		}
-		payload := map[string]interface{}{
-			mcpKeyTaskID:     taskID,
-			"caller_task_id": s.taskID,
-		}
-		for _, key := range []string{"provider", "repository_id", "number", "old_provider", "old_repository_id", "old_number"} {
-			if value, ok := req.GetArguments()[key]; ok {
-				payload[key] = value
-			}
-		}
-		var result map[string]interface{}
-		if err := s.backend.RequestPayload(ctx, action, payload, &result); err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		data, _ := json.MarshalIndent(result, "", "  ")
-		return mcp.NewToolResultText(string(data)), nil
-	}
-}
-
-func (s *Server) updateTaskPRAutomationHandler() server.ToolHandlerFunc {
-	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		payload := map[string]interface{}{"task_id": s.taskID}
 		args := req.GetArguments()
-		if hasLifecyclePromptOverrideArgument(args) {
-			return mcp.NewToolResultError("lifecycle prompt overrides are not supported"), nil
+		if errMsg := validateChangeRequestAutomationTarget(args); errMsg != "" {
+			return mcp.NewToolResultError(errMsg), nil
 		}
-		for _, key := range []string{
-			"auto_fix_enabled", "auto_merge_enabled",
-			"prompt_on_review_requested", "prompt_on_merged", "prompt_on_closed",
-		} {
-			if value, ok := args[key].(bool); ok {
+		payload := make(map[string]interface{}, 2)
+		for _, key := range []string{"target", "patch"} {
+			if value, ok := args[key]; ok {
 				payload[key] = value
 			}
-		}
-		for _, key := range []string{"auto_fix_prompt_override"} {
-			if value, ok := args[key].(string); ok {
-				payload[key] = value
-			}
-		}
-		if len(payload) == 1 {
-			return mcp.NewToolResultError("at least one PR automation option is required"), nil
 		}
 		var result map[string]interface{}
-		if err := s.backend.RequestPayload(ctx, ws.ActionMCPUpdateTaskPRAutomation, payload, &result); err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
+		if err := s.backend.RequestPayload(ctx, ws.ActionMCPUpdateTaskChangeRequestAutomation, payload, &result); err != nil {
+			return taskChangeRequestAutomationToolError(err), nil
 		}
 		data, _ := json.MarshalIndent(result, "", "  ")
 		return mcp.NewToolResultText(string(data)), nil
 	}
 }
 
-func (s *Server) reportTaskPRAutoFixOutcomeHandler() server.ToolHandlerFunc {
+func backendToolError(err error) *mcp.CallToolResult {
+	var backendErr *BackendError
+	if !errors.As(err, &backendErr) || backendErr.Details == nil {
+		return mcp.NewToolResultError(err.Error())
+	}
+	data, marshalErr := json.MarshalIndent(backendErr.Details, "", "  ")
+	if marshalErr != nil {
+		return mcp.NewToolResultError(err.Error())
+	}
+	result := mcp.NewToolResultStructured(backendErr.Details, string(data))
+	result.IsError = true
+	return result
+}
+
+func taskChangeRequestAutomationToolError(err error) *mcp.CallToolResult {
+	return backendToolError(err)
+}
+
+// validateChangeRequestOldIdentity enforces the operation/old-identity
+// exclusivity the portable schema can no longer express: link and unlink reject
+// any old identity field, replace requires all three. It names the violated
+// constraint without echoing argument values.
+func validateChangeRequestOldIdentity(operation string, args map[string]interface{}) string {
+	oldFields := []string{"old_provider", "old_repository_id", "old_number"}
+	if operation == "replace" {
+		for _, key := range oldFields {
+			if _, ok := args[key]; !ok {
+				return "replace requires old_provider, old_repository_id, and old_number"
+			}
+		}
+		return ""
+	}
+	for _, key := range oldFields {
+		if _, ok := args[key]; ok {
+			return "old_provider, old_repository_id, and old_number are only valid for replace"
+		}
+	}
+	return ""
+}
+
+// validateChangeRequestAutomationTarget enforces the target scope exclusivity
+// and the association prompt exclusion the portable schema can no longer
+// express. An association target requires the change-request identity and
+// rejects providers; a task target requires providers and rejects that
+// identity; an association target cannot carry auto_fix_prompt_override.
+func validateChangeRequestAutomationTarget(args map[string]interface{}) string {
+	target, ok := args["target"].(map[string]interface{})
+	if !ok {
+		return ""
+	}
+	identityFields := []string{"provider", "repository_id", "number"}
+	switch target["scope"] {
+	case "association":
+		for _, key := range identityFields {
+			if _, present := target[key]; !present {
+				return "an association target requires provider, repository_id, and number"
+			}
+		}
+		if _, present := target["providers"]; present {
+			return "providers is only valid for a task target"
+		}
+		if patch, ok := args["patch"].(map[string]interface{}); ok {
+			if _, present := patch["auto_fix_prompt_override"]; present {
+				return "auto_fix_prompt_override is only valid for a task target"
+			}
+		}
+	case "task":
+		if _, present := target["providers"]; !present {
+			return "a task target requires a providers array"
+		}
+		for _, key := range identityFields {
+			if _, present := target[key]; present {
+				return "provider, repository_id, and number are only valid for an association target"
+			}
+		}
+	}
+	return ""
+}
+
+func (s *Server) reportTaskChangeRequestAutoFixOutcomeHandler() server.ToolHandlerFunc {
+	return s.reportTaskAutoFixOutcomeHandler(ws.ActionMCPReportTaskChangeRequestAutoFixOutcome)
+}
+
+func (s *Server) reportTaskAutoFixOutcomeHandler(action string) server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		outcome := strings.TrimSpace(req.GetString("outcome", ""))
 		summary := strings.TrimSpace(req.GetString("summary", ""))
@@ -402,7 +631,7 @@ func (s *Server) reportTaskPRAutoFixOutcomeHandler() server.ToolHandlerFunc {
 			"summary":    summary,
 		}
 		var result map[string]interface{}
-		if err := s.backend.RequestPayload(ctx, ws.ActionMCPReportPRAutoFixOutcome, payload, &result); err != nil {
+		if err := s.backend.RequestPayload(ctx, action, payload, &result); err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
 		}
 		data, _ := json.MarshalIndent(result, "", "  ")
@@ -436,19 +665,6 @@ func (s *Server) mrAutomationToolError(logMsg string, err error) (*mcp.CallToolR
 	return mcp.NewToolResultError("failed to process MR automation request"), nil
 }
 
-func (s *Server) getTaskMRAutomationHandler() server.ToolHandlerFunc {
-	return func(ctx context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		var result map[string]interface{}
-		if err := s.backend.RequestPayload(
-			ctx, ws.ActionMCPGetTaskMRAutomation, map[string]interface{}{"task_id": s.taskID}, &result,
-		); err != nil {
-			return s.mrAutomationToolError("get task MR automation failed", err)
-		}
-		data, _ := json.MarshalIndent(result, "", "  ")
-		return mcp.NewToolResultText(string(data)), nil
-	}
-}
-
 // copyMRIdentityArgs copies the optional repository_id/project_path/mr_iid
 // triple that scopes a patch to one linked MR. repository_id is frequently
 // an empty string on self-managed hosts without a numeric project ID (R6),
@@ -476,42 +692,6 @@ func isValidMRIID(value float64) bool {
 	return !math.IsNaN(value) && !math.IsInf(value, 0) && value > 0 && math.Trunc(value) == value
 }
 
-func (s *Server) updateTaskMRAutomationHandler() server.ToolHandlerFunc {
-	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		payload := map[string]interface{}{"task_id": s.taskID}
-		args := req.GetArguments()
-		if hasLifecyclePromptOverrideArgument(args) {
-			return mcp.NewToolResultError("lifecycle prompt overrides are not supported"), nil
-		}
-		if err := copyMRIdentityArgs(payload, args); err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		fieldCount := 0
-		for _, key := range []string{
-			"auto_fix_enabled", "auto_merge_enabled",
-			"prompt_on_review_requested", "prompt_on_merged", "prompt_on_closed",
-		} {
-			if value, ok := args[key].(bool); ok {
-				payload[key] = value
-				fieldCount++
-			}
-		}
-		if value, ok := args["auto_fix_prompt_override"].(string); ok {
-			payload["auto_fix_prompt_override"] = value
-			fieldCount++
-		}
-		if fieldCount == 0 {
-			return mcp.NewToolResultError("at least one MR automation option is required"), nil
-		}
-		var result map[string]interface{}
-		if err := s.backend.RequestPayload(ctx, ws.ActionMCPUpdateTaskMRAutomation, payload, &result); err != nil {
-			return s.mrAutomationToolError("update task MR automation failed", err)
-		}
-		data, _ := json.MarshalIndent(result, "", "  ")
-		return mcp.NewToolResultText(string(data)), nil
-	}
-}
-
 func (s *Server) messageTaskHandler() server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		taskID, err := req.RequireString("task_id")
@@ -534,6 +714,7 @@ func (s *Server) messageTaskHandler() server.ToolHandlerFunc {
 		copyOptionalStringArg(payload, req, "delivery_mode")
 		copyOptionalStringArg(payload, req, "session_id")
 		copyOptionalStringArg(payload, req, "reply_to_question_id")
+		copyOptionalStringArg(payload, req, "operation_id")
 		var result map[string]interface{}
 		if err := s.backend.RequestPayload(ctx, ws.ActionMCPMessageTask, payload, &result); err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
@@ -620,8 +801,9 @@ func (s *Server) listTaskSessionsHandler() server.ToolHandlerFunc {
 		// current_session_id comes from the session this MCP server is bound
 		// to, never from the caller, so "is_current" cannot be spoofed.
 		payload := map[string]interface{}{
-			mcpKeyTaskID:         taskID,
-			"current_session_id": s.sessionID,
+			mcpKeyTaskID:                  taskID,
+			"current_session_id":          s.sessionID,
+			"include_session_incarnation": s.mode == ModeExternal,
 		}
 
 		var result map[string]interface{}
@@ -677,6 +859,9 @@ func buildTaskConversationPayload(req mcp.CallToolRequest, taskID string) map[st
 	copyOptionalStringArg(payload, req, "sort")
 	copyOptionalLimitArg(payload, req)
 	copyOptionalMessageTypesArg(payload, req)
+	if req.GetBool("include_active_turn", false) {
+		payload["include_active_turn"] = true
+	}
 	return payload
 }
 
@@ -731,15 +916,13 @@ func (s *Server) askUserQuestionHandler() server.ToolHandlerFunc {
 			questionsArg: questions,
 			"context":    questionCtx,
 		}
+		// Carry the connection-scoped transport identity so an exact retry of
+		// an interrupted call reconciles to the bundle it already created.
+		if retryKey := clarificationRetryKey(ctx, req); retryKey != "" {
+			payload[retryKeyArg] = retryKey
+		}
 
-		// Waiting on a human answer routinely outlasts the agent MCP client's
-		// idle timeout on the in-flight tool call. Stream periodic progress
-		// notifications until the backend responds; mcp-go flushes them onto the
-		// POST/SSE response, resetting the client's idle timer so the call is not
-		// aborted mid-question.
-		stop := make(chan struct{})
-		defer close(stop)
-		go emitKeepAlivePings(ctx, stop, askQuestionKeepAliveInterval, s.clarificationKeepAlive(ctx, req))
+		s.settlePostedMessages(ctx)
 
 		// Use the MCP request context from the agent. This ensures that if the agent's
 		// MCP client times out, we'll detect it and not update the session state.
@@ -760,6 +943,13 @@ func (s *Server) askUserQuestionHandler() server.ToolHandlerFunc {
 
 func (s *Server) askParentQuestionHandler() server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		raw, errResult := decodeQuestionsArg(req)
+		if errResult != nil {
+			return errResult, nil
+		}
+		if parentQuestionsCarryImages(raw) {
+			return mcp.NewToolResultError("parent questions do not support images"), nil
+		}
 		questions, errResult := parseQuestions(req)
 		if errResult != nil {
 			return errResult, nil
@@ -788,8 +978,7 @@ func readQuestionContext(req mcp.CallToolRequest) string {
 }
 
 // emitKeepAlivePings invokes send on every interval tick until stop is closed or
-// ctx is cancelled. It is the transport-agnostic core of the ask_user_question
-// keepalive, split out so the timing loop is unit-testable without a live MCP
+// ctx is cancelled. It is the transport-agnostic core of the tool keepalive, split out so the timing loop is unit-testable without a live MCP
 // session.
 func emitKeepAlivePings(ctx context.Context, stop <-chan struct{}, interval time.Duration, send func()) {
 	if interval <= 0 || send == nil {
@@ -804,35 +993,36 @@ func emitKeepAlivePings(ctx context.Context, stop <-chan struct{}, interval time
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			select {
+			case <-stop:
+				return
+			default:
+			}
 			send()
 		}
 	}
 }
 
-// clarificationKeepAlive builds the keepalive callback that streams a
-// notifications/progress message to the agent. The progress token mirrors the one
-// the client attached to the tool call when present, so spec-compliant clients
-// associate the updates with the in-flight request; clients that omitted a token
-// ignore the unknown one. Returns a no-op when no MCP server is bound to the
-// context (e.g. direct unit-test invocation of the handler).
-func (s *Server) clarificationKeepAlive(ctx context.Context, req mcp.CallToolRequest) func() {
-	srv := server.ServerFromContext(ctx)
-	if srv == nil {
-		return func() {}
+// parentQuestionsCarryImages reports image fields on raw parent questions,
+// before validation, so parents get one clear rejection for any image field.
+func parentQuestionsCarryImages(questions []map[string]interface{}) bool {
+	for _, q := range questions {
+		if _, ok := q["images"]; ok {
+			return true
+		}
+		if _, ok := q["image_groups"]; ok {
+			return true
+		}
+		options, _ := q[optionsArg].([]interface{})
+		for _, option := range options {
+			if fields, ok := option.(map[string]interface{}); ok {
+				if _, has := fields["images"]; has {
+					return true
+				}
+			}
+		}
 	}
-	var token mcp.ProgressToken = fmt.Sprintf("ask_user_question:%s", s.sessionID)
-	if req.Params.Meta != nil && req.Params.Meta.ProgressToken != nil {
-		token = req.Params.Meta.ProgressToken
-	}
-	var progress float64
-	return func() {
-		progress++
-		_ = srv.SendNotificationToClient(ctx, "notifications/progress", map[string]any{
-			"progressToken": token,
-			"progress":      progress,
-			messageArg:      "Waiting for your response in Kandev",
-		})
-	}
+	return false
 }
 
 // parseQuestions extracts and validates the "questions" array from the request.
@@ -850,6 +1040,9 @@ func parseQuestions(req mcp.CallToolRequest) ([]map[string]interface{}, *mcp.Cal
 			return nil, errResult
 		}
 		questions[i] = q
+	}
+	if err := validateQuestionImagePayloads(questions); err != nil {
+		return nil, mcp.NewToolResultError(err.Error())
 	}
 	return questions, nil
 }
@@ -895,6 +1088,11 @@ func normalizeAndValidateQuestion(q map[string]interface{}, index int, seenIDs m
 		return mcp.NewToolResultError(fmt.Sprintf("question %d has duplicate id %q", index+1, id))
 	}
 	seenIDs[id] = true
+	if value, exists := q[allowCustomTextArg]; exists {
+		if _, ok := value.(bool); !ok {
+			return mcp.NewToolResultError(fmt.Sprintf("question %d field %q must be a boolean", index+1, allowCustomTextArg))
+		}
+	}
 
 	options, errResult := decodeOptionsForQuestion(q, index)
 	if errResult != nil {
@@ -985,6 +1183,9 @@ func extractQuestionAnswers(result map[string]interface{}, questions []map[strin
 			continue
 		}
 		if entry, ok := answersByID[qid]; ok {
+			if label := selectedAnswerLabel(q, entry); label != "" {
+				entry["selected_label"] = label
+			}
 			out[qid] = entry
 			continue
 		}
@@ -1003,6 +1204,28 @@ func extractQuestionAnswers(result map[string]interface{}, questions []map[strin
 
 	data, _ := json.MarshalIndent(out, "", "  ")
 	return mcp.NewToolResultStructured(out, string(data))
+}
+
+// selectedAnswerLabel returns the offered label only when the selected ID
+// identifies exactly one option. Missing or ambiguous selections return no label.
+func selectedAnswerLabel(question, answer map[string]interface{}) string {
+	selected, _ := answer["selected_option"].(string)
+	if selected == "" {
+		return ""
+	}
+	options, _ := question[optionsArg].([]map[string]interface{})
+	var label string
+	matches := 0
+	for _, option := range options {
+		if option[optionIDFieldName] == selected {
+			matches++
+			label, _ = option[labelArg].(string)
+		}
+	}
+	if matches != 1 {
+		return ""
+	}
+	return label
 }
 
 // simplifyAnswer normalizes the answer map. Single-choice per question, but
@@ -1026,6 +1249,12 @@ func simplifyAnswer(ans map[string]interface{}, rejected bool) map[string]interf
 	if customText, ok := ans["custom_text"].(string); ok && customText != "" {
 		out["custom_text"] = customText
 	}
+	if attachments, ok := ans["attachments"].([]interface{}); ok && len(attachments) > 0 {
+		out["attachments"] = attachments
+	}
+	if annotations, ok := ans["annotations"].([]interface{}); ok && len(annotations) > 0 {
+		out["annotations"] = annotations
+	}
 	if rejected && len(out) == 0 {
 		return map[string]interface{}{answeredFieldKey: false, rejectedFieldKey: true}
 	}
@@ -1041,7 +1270,7 @@ func simplifyAnswer(ans map[string]interface{}, rejected bool) map[string]interf
 // the event fallback path (new turn) instead of the primary path (same turn).
 func (s *Server) notifyClarificationTimeout() {
 	payload := map[string]string{"session_id": s.sessionID}
-	if err := s.backend.RequestPayload(context.Background(), ws.ActionMCPClarificationTimeout, payload, nil); err != nil {
+	if err := s.backend.RequestPayload(WithNoWait(context.Background()), ws.ActionMCPClarificationTimeout, payload, nil); err != nil {
 		s.logger.Warn("failed to notify backend of clarification timeout",
 			zap.String("session_id", s.sessionID),
 			zap.Error(err))
@@ -1105,11 +1334,33 @@ func planWriteAck(action string, result map[string]interface{}, sentContent stri
 	if updatedAt := stringField(result, "updated_at"); updatedAt != "" {
 		ack += ", updated_at=" + updatedAt
 	}
+	if version := stringField(result, "version"); version != "" {
+		ack += ", version=" + version
+	}
 	ack += ". Plan content is omitted from this response; read it back with get_task_plan_kandev if needed."
 	if warning := stringField(result, "plan_write_warning"); warning != "" {
 		ack += "\n\n" + warning
 	}
 	return mcp.NewToolResultText(ack)
+}
+
+// planToolError preserves the structured correction data attached to a safe
+// plan-write rejection when the MCP bridge turns a backend error into text.
+func planToolError(err error) string {
+	var backendErr *BackendError
+	if !errors.As(err, &backendErr) || len(backendErr.Details) == 0 {
+		return err.Error()
+	}
+	parts := make([]string, 0, 5)
+	for _, key := range []string{"reason", "next_action", "current_version", "current_revision_version", "write_applied"} {
+		if value, ok := backendErr.Details[key]; ok {
+			parts = append(parts, fmt.Sprintf("%s=%v", key, value))
+		}
+	}
+	if len(parts) == 0 {
+		return err.Error()
+	}
+	return err.Error() + " " + strings.Join(parts, "; ")
 }
 
 func (s *Server) createTaskPlanHandler() server.ToolHandlerFunc {
@@ -1135,7 +1386,7 @@ func (s *Server) createTaskPlanHandler() server.ToolHandlerFunc {
 		if mode, present, wrongType := planModeArg(req); present && (wrongType || mode != "") {
 			return mcp.NewToolResultError(fmt.Sprintf(
 				"mode is not supported by create_task_plan_kandev; use update_task_plan_kandev with mode=%q to add a section to an existing plan without resending it",
-				service.PlanWriteModeAppend,
+				taskcontract.PlanWriteModeAppend,
 			)), nil
 		}
 		content, err := req.RequireString("content")
@@ -1150,9 +1401,15 @@ func (s *Server) createTaskPlanHandler() server.ToolHandlerFunc {
 			"title":      title,
 			"created_by": "agent",
 		}
+		if expectedVersion := req.GetString("expected_version", ""); expectedVersion != "" {
+			payload["expected_version"] = expectedVersion
+		}
+		if req.GetBool("allow_truncation", false) {
+			payload["allow_truncation"] = true
+		}
 		var result map[string]interface{}
 		if err := s.backend.RequestPayload(ctx, ws.ActionMCPCreateTaskPlan, payload, &result); err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
+			return mcp.NewToolResultError(planToolError(err)), nil
 		}
 		return planWriteAck("created", result, content), nil
 	}
@@ -1165,10 +1422,18 @@ func (s *Server) getTaskPlanHandler() server.ToolHandlerFunc {
 			return mcp.NewToolResultError("task_id is required"), nil
 		}
 
-		payload := map[string]string{"task_id": taskID}
+		arguments, marshalErr := json.Marshal(req.GetArguments())
+		if marshalErr != nil {
+			return mcp.NewToolResultError("invalid plan read arguments"), nil
+		}
+		options, parseErr := taskcontract.ParsePlanReadOptions(arguments)
+		if parseErr != nil {
+			return mcp.NewToolResultError(parseErr.Error()), nil
+		}
+		payload := planReadRequestPayload(taskID, options)
 		var result map[string]interface{}
 		if err := s.backend.RequestPayload(ctx, ws.ActionMCPGetTaskPlan, payload, &result); err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
+			return mcp.NewToolResultError(planToolError(err)), nil
 		}
 
 		// Check if plan exists
@@ -1176,14 +1441,44 @@ func (s *Server) getTaskPlanHandler() server.ToolHandlerFunc {
 			return mcp.NewToolResultText("No plan exists for this task yet."), nil
 		}
 
-		// Return the plan content for easy reading
+		// Keep metadata separate from the content block. This lets an agent read
+		// the exact stored document while still receiving the version needed for
+		// its next conditional write.
 		if content, ok := result["content"].(string); ok {
-			return mcp.NewToolResultText(content), nil
+			metadata := make(map[string]interface{}, len(result))
+			for key, value := range result {
+				if key != "content" {
+					metadata[key] = value
+				}
+			}
+			metadata["content_bytes"] = len(content)
+			data, marshalErr := json.MarshalIndent(metadata, "", "  ")
+			if marshalErr != nil {
+				return mcp.NewToolResultError("failed to format plan metadata"), nil
+			}
+			return &mcp.CallToolResult{Content: []mcp.Content{
+				mcp.NewTextContent("Plan metadata:\n" + string(data)),
+				mcp.NewTextContent(content),
+			}}, nil
 		}
 
 		data, _ := json.MarshalIndent(result, "", "  ")
 		return mcp.NewToolResultText(string(data)), nil
 	}
+}
+
+func planReadRequestPayload(taskID string, options taskcontract.PlanReadOptions) map[string]interface{} {
+	payload := map[string]interface{}{"task_id": taskID}
+	if options.Offset != nil {
+		payload["offset"] = *options.Offset
+	}
+	if options.Limit != nil {
+		payload["limit"] = *options.Limit
+	}
+	if options.ExpectedVersion != nil {
+		payload["expected_version"] = *options.ExpectedVersion
+	}
+	return payload
 }
 
 func (s *Server) updateTaskPlanHandler() server.ToolHandlerFunc {
@@ -1210,10 +1505,10 @@ func (s *Server) updateTaskPlanHandler() server.ToolHandlerFunc {
 		// cannot reach.
 		mode, _, wrongType := planModeArg(req)
 		if wrongType {
-			return mcp.NewToolResultError(fmt.Sprintf("mode must be a string; accepted values are %q and %q", service.PlanWriteModeReplace, service.PlanWriteModeAppend)), nil
+			return mcp.NewToolResultError(fmt.Sprintf("mode must be a string; accepted values are %q and %q", taskcontract.PlanWriteModeReplace, taskcontract.PlanWriteModeAppend)), nil
 		}
 		if mode != "" {
-			if _, err := service.ParsePlanWriteMode(mode); err != nil {
+			if _, err := taskcontract.ParsePlanWriteMode(mode); err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
 		}
@@ -1232,12 +1527,55 @@ func (s *Server) updateTaskPlanHandler() server.ToolHandlerFunc {
 		if mode != "" {
 			payload["mode"] = mode
 		}
+		if expectedVersion := req.GetString("expected_version", ""); expectedVersion != "" {
+			payload["expected_version"] = expectedVersion
+		}
+		if req.GetBool("allow_truncation", false) {
+			payload["allow_truncation"] = true
+		}
 
 		var result map[string]interface{}
 		if err := s.backend.RequestPayload(ctx, ws.ActionMCPUpdateTaskPlan, payload, &result); err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
+			return mcp.NewToolResultError(planToolError(err)), nil
 		}
 		return planWriteAck("updated", result, content), nil
+	}
+}
+
+func (s *Server) editTaskPlanHandler() server.ToolHandlerFunc {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		taskID, err := s.resolveTaskID(req)
+		if err != nil {
+			return mcp.NewToolResultError("task_id is required"), nil
+		}
+		oldText, err := req.RequireString("old_text")
+		if err != nil {
+			return mcp.NewToolResultError("old_text is required"), nil
+		}
+		newText, err := req.RequireString("new_text")
+		if err != nil {
+			return mcp.NewToolResultError("new_text is required; use an empty string to delete the match"), nil
+		}
+		expectedVersion, err := req.RequireString("expected_version")
+		if err != nil {
+			return mcp.NewToolResultError("expected_version is required"), nil
+		}
+
+		payload := map[string]interface{}{
+			"task_id":          taskID,
+			"old_text":         oldText,
+			"new_text":         newText,
+			"expected_version": expectedVersion,
+			"created_by":       "agent",
+		}
+		if req.GetBool("allow_truncation", false) {
+			payload["allow_truncation"] = true
+		}
+		var result map[string]interface{}
+		if err := s.backend.RequestPayload(ctx, ws.ActionMCPEditTaskPlan, payload, &result); err != nil {
+			return mcp.NewToolResultError(planToolError(err)), nil
+		}
+		return planWriteAck("edited", result, newText), nil
 	}
 }
 

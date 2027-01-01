@@ -17,13 +17,29 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import type { ForegroundActivity, TaskSessionState, TaskState } from "@/lib/types/http";
+import type {
+  TaskStatusSummaryLaunchQueue,
+  TaskStatusSummaryQuotaWait,
+} from "@/lib/types/task-status-summary";
 import { CompositorSpin } from "@kandev/ui/compositor-spin";
 import { cn } from "@/lib/utils";
+import {
+  WaitingReasonTaskIcon,
+  waitReasonClass,
+  waitReasonGlyph,
+  type TaskWaitReason,
+} from "@/lib/ui/waiting-reason";
 
 type IconConfig = {
   Icon: ComponentType<{ className?: string }>;
   className: string;
   animated?: boolean;
+  /**
+   * Set when the config stands for a wait reason (lib/ui/waiting-reason)
+   * rather than a state. The renderer routes it through the shared
+   * tooltip-carrying component instead of drawing a bare glyph.
+   */
+  waitReason?: TaskWaitReason | null;
 };
 
 const STYLE_MUTED = "text-muted-foreground";
@@ -117,12 +133,11 @@ const PENDING_PERMISSION_ICON: IconConfig = {
 };
 
 // The task-level interrupted affordance: the session was mid-turn when the
-// backend died and the task has not been resumed. A red alert circle — red is
-// otherwise the error/cancelled hue, but the alert shape plus the REVIEW/idle
-// coarse state it replaces keeps it distinct from the terminal X affordances.
+// backend died and the task has not been resumed. Use the shared warning
+// triangle styling so this durable marker reads as attention-needed state.
 const TASK_INTERRUPTED_ICON: IconConfig = {
-  Icon: IconAlertCircle,
-  className: STYLE_ERROR,
+  Icon: IconAlertTriangle,
+  className: STYLE_WARNING,
 };
 
 // The task-level auto-start-failed affordance: a workflow step's
@@ -172,9 +187,9 @@ export function isWaitingForInputState(state?: TaskState): boolean {
 
 export function shouldUseQuestionTaskIcon(
   state?: TaskState,
-  hasPendingClarification = false,
+  hasPendingClarification: boolean | undefined = false,
 ): boolean {
-  return isWaitingForInputState(state) || hasPendingClarification;
+  return isWaitingForInputState(state) || (hasPendingClarification ?? false);
 }
 
 // Session states where the agent is actively running work. Anything outside
@@ -214,7 +229,7 @@ export function isTerminalInterruptedState(
 }
 
 /**
- * Shared red alert affordance for a task whose session was mid-turn when the
+ * Shared warning affordance for a task whose session was mid-turn when the
  * backend died. Carries the accessible "Interrupted by restart" label and
  * tooltip, so every surface that renders the interrupted state (sidebar rows,
  * board cards, graph nodes, open-task header) presents it consistently.
@@ -227,12 +242,12 @@ export function InterruptedTaskIcon({ className }: { className?: string }) {
         <span
           aria-label={t("common:interruptedByRestart")}
           tabIndex={0}
-          className="flex shrink-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-1"
+          className="flex shrink-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-500 focus-visible:ring-offset-1"
         >
-          <IconAlertCircle
+          <IconAlertTriangle
             aria-hidden="true"
             data-testid="task-state-interrupted"
-            className={cn("text-red-500", className)}
+            className={cn(STYLE_WARNING, className)}
           />
         </span>
       </TooltipTrigger>
@@ -360,10 +375,6 @@ export function shouldShowTaskRunningSpinner(
   return taskState === "IN_PROGRESS" || taskState === "SCHEDULING";
 }
 
-export function shouldUsePermissionTaskIcon(hasPendingPermission = false): boolean {
-  return hasPendingPermission;
-}
-
 export function isTaskInFlight(foregroundActivity?: ForegroundActivity | null): boolean {
   return foregroundActivity === "generating" || foregroundActivity === "background";
 }
@@ -387,6 +398,18 @@ type TaskStateIconOptions = {
   /** True when this task inherits an archived parent's workspace and can no
    *  longer materialize or start. */
   workspaceOrphaned?: boolean;
+  /**
+   * Why the task is waiting rather than working, resolved by
+   * `resolveWaitReason`. Outranked by pending-input and live activity (an
+   * active task is working, not waiting) and by the restart/auto-start/orphan
+   * markers (an anomaly outranks a wait), and outranks the coarse task state,
+   * which is exactly the ambiguity it exists to remove.
+   */
+  waitReason?: TaskWaitReason | null;
+  /** The launch-queue projection behind a `session_ceiling` wait, used for the tooltip's occupancy line. */
+  launchQueue?: TaskStatusSummaryLaunchQueue | null;
+  /** The limit-wait projection behind a `quota` wait, used for the tooltip's lift time. */
+  quotaWait?: TaskStatusSummaryQuotaWait | null;
 };
 
 // Interrupted (startup reconciliation marker), auto-start-failed (on_enter
@@ -421,6 +444,7 @@ function getPendingOrActiveTaskIcon(
     | "foregroundActivity"
     | "hasPendingPermission"
     | "parkedOnBackgroundWork"
+    | "waitReason"
   >,
 ): IconConfig | undefined {
   const {
@@ -428,8 +452,9 @@ function getPendingOrActiveTaskIcon(
     foregroundActivity,
     hasPendingPermission,
     parkedOnBackgroundWork,
+    waitReason,
   } = options;
-  if (shouldUsePermissionTaskIcon(hasPendingPermission)) {
+  if (hasPendingPermission ?? false) {
     return PENDING_PERMISSION_ICON;
   }
   if (hasPendingClarification) {
@@ -441,7 +466,9 @@ function getPendingOrActiveTaskIcon(
   // remaining life is a positively-sampled background process. Pending-input
   // and any live foregroundActivity (above) still outrank it (AC-34).
   if (parkedOnBackgroundWork) return TASK_PARKED_ICON;
-  if (isWaitingForInputState(state)) return TASK_STATE_ICONS.WAITING_FOR_INPUT;
+  // A recorded wait outranks the coarse WAITING_FOR_INPUT state, which alone
+  // does not establish that a question needs an answer.
+  if (isWaitingForInputState(state) && !waitReason) return TASK_STATE_ICONS.WAITING_FOR_INPUT;
   return undefined;
 }
 
@@ -454,12 +481,14 @@ function getTaskStateIconConfig(state?: TaskState, options: TaskStateIconOptions
     autoStartFailed = false,
     parkedOnBackgroundWork = false,
     workspaceOrphaned = false,
+    waitReason,
   } = options;
   const pendingOrActive = getPendingOrActiveTaskIcon(state, {
     hasPendingClarification,
     foregroundActivity,
     hasPendingPermission,
     parkedOnBackgroundWork,
+    waitReason,
   });
   if (pendingOrActive) return pendingOrActive;
   const markerOverride = getMarkerIconOverride(
@@ -469,6 +498,16 @@ function getTaskStateIconConfig(state?: TaskState, options: TaskStateIconOptions
     workspaceOrphaned,
   );
   if (markerOverride) return markerOverride;
+  // A wait reason outranks the coarse state: REVIEW plus a queued admission is
+  // not a finished turn, and IN_PROGRESS plus a WIP overflow is not progress.
+  // A terminal task keeps its terminal icon.
+  if (waitReason && !TERMINAL_TASK_STATES.has(state)) {
+    return {
+      Icon: waitReasonGlyph(waitReason),
+      className: waitReasonClass(waitReason),
+      waitReason,
+    };
+  }
   if (!state) return DEFAULT_TASK_ICON;
   return TASK_STATE_ICONS[state] ?? DEFAULT_TASK_ICON;
 }
@@ -491,6 +530,18 @@ export function getTaskStateIcon(
   options: TaskStateIconOptions = {},
 ) {
   const config = getTaskStateIconConfig(state, options);
+  // A wait reason carries its own glyph, tone, accessible label and one-line
+  // reason, so it renders through the shared component rather than a bare icon.
+  if (config.waitReason) {
+    return (
+      <WaitingReasonTaskIcon
+        reason={config.waitReason}
+        launchQueue={options.launchQueue}
+        quotaWait={options.quotaWait}
+        className={cn("h-4 w-4 w-auto", className)}
+      />
+    );
+  }
   // The interrupted, auto-start-failed, parked, and workspace-orphaned
   // affordances all carry their own tooltip and accessible label, so they
   // must render through their shared component rather than a bare icon.

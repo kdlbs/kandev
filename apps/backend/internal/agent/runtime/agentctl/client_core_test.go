@@ -3,14 +3,17 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/mcp/plugintools"
 )
@@ -41,9 +44,10 @@ func TestNewClient_BuildsBaseURLAndTimeouts(t *testing.T) {
 }
 
 func TestNewClient_OptionsInstallAuthAndInstanceHeaders(t *testing.T) {
-	var gotAuth, gotInstance string
+	var gotAuth, gotInstance, gotProviderProtocol string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotAuth = r.Header.Get("Authorization")
+		gotProviderProtocol = r.Header.Get(types.ProviderMCPReplacementHeader)
 		gotInstance = r.Header.Get("X-Instance-ID")
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -65,6 +69,9 @@ func TestNewClient_OptionsInstallAuthAndInstanceHeaders(t *testing.T) {
 
 	if err := c.Health(context.Background()); err != nil {
 		t.Fatalf("Health: %v", err)
+	}
+	if gotProviderProtocol != "1" {
+		t.Errorf("provider replacement protocol = %q, want 1", gotProviderProtocol)
 	}
 	if gotAuth != "Bearer secret-token" {
 		t.Errorf("Authorization = %q, want Bearer secret-token", gotAuth)
@@ -108,11 +115,10 @@ func TestWsAuthHeaders(t *testing.T) {
 		name        string
 		token       string
 		executionID string
-		wantNil     bool
 		wantAuth    string
 		wantID      string
 	}{
-		{name: "neither set", wantNil: true},
+		{name: "neither set"},
 		{name: "token only", token: "t", wantAuth: "Bearer t"},
 		{name: "execution only", executionID: "e", wantID: "e"},
 		{name: "both", token: "t", executionID: "e", wantAuth: "Bearer t", wantID: "e"},
@@ -121,14 +127,14 @@ func TestWsAuthHeaders(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := &Client{authToken: tc.token, executionID: tc.executionID}
 			headers := c.wsAuthHeaders()
-			if tc.wantNil {
-				if headers != nil {
-					t.Fatalf("headers = %v, want nil when unauthenticated", headers)
-				}
-				return
+			if got := headers.Get(types.ProviderMCPReplacementHeader); got != "1" {
+				t.Errorf("provider replacement protocol = %q, want 1", got)
 			}
 			if headers == nil {
 				t.Fatal("headers = nil, want a populated header set")
+			}
+			if got := headers.Get(journal.DeliveryProtocolHeader); got != strconv.FormatUint(uint64(journal.CurrentProtocolVersion), 10) {
+				t.Errorf("delivery version = %q, want the supported reader version", got)
 			}
 			if got := headers.Get("Authorization"); got != tc.wantAuth {
 				t.Errorf("Authorization = %q, want %q", got, tc.wantAuth)
@@ -253,12 +259,16 @@ func TestGetStatus_FailureModes(t *testing.T) {
 	}
 }
 
-func TestConfigureAgent_SendsCommandEnvAndApprovalPolicy(t *testing.T) {
+// The configure request carries no permission field. approval_policy was sent
+// for years and read by nothing; auto-approval travels on
+// CreateInstanceRequest.AutoApprovePermissions.
+// AC-AGENTS-PERMISSION-CONTROL-INTEGRITY-004.1, .3
+func TestConfigureAgent_SendsCommandAndEnvWithoutPermissionFields(t *testing.T) {
 	srv, got := captureServer(t, jsonResponder(http.StatusOK, `{"success":true}`))
 
 	err := newHTTPOnlyClient(srv.URL).ConfigureAgent(
 		context.Background(), "claude-code acp", nil,
-		map[string]string{"ANTHROPIC_API_KEY": "k"}, "never", "", nil)
+		map[string]string{"ANTHROPIC_API_KEY": "k"}, "", nil)
 	if err != nil {
 		t.Fatalf("ConfigureAgent: %v", err)
 	}
@@ -284,8 +294,8 @@ func TestConfigureAgent_SendsCommandEnvAndApprovalPolicy(t *testing.T) {
 	if sent.Env["ANTHROPIC_API_KEY"] != "k" {
 		t.Errorf("sent env = %v", sent.Env)
 	}
-	if sent.ApprovalPolicy != "never" {
-		t.Errorf("sent approval_policy = %q, want never", sent.ApprovalPolicy)
+	if sent.ApprovalPolicy != "" {
+		t.Errorf("sent approval_policy = %q, want the field absent from the request", sent.ApprovalPolicy)
 	}
 }
 
@@ -294,7 +304,7 @@ func TestConfigureAgentWithEnvironmentRequestsIndexedReplacement(t *testing.T) {
 
 	err := newHTTPOnlyClient(srv.URL).ConfigureAgentWithEnvironment(
 		context.Background(), "claude-code acp", nil,
-		map[string]string{"GIT_CONFIG_COUNT": "1"}, "never", "", nil)
+		map[string]string{"GIT_CONFIG_COUNT": "1"}, "", nil)
 	if err != nil {
 		t.Fatalf("ConfigureAgentWithEnvironment: %v", err)
 	}
@@ -326,11 +336,19 @@ func TestConfigureAgent_FailureModes(t *testing.T) {
 			srv, _ := captureServer(t, jsonResponder(tc.status, tc.body))
 
 			err := newHTTPOnlyClient(srv.URL).ConfigureAgent(
-				context.Background(), "cmd", nil, nil, "", "", nil)
+				context.Background(), "cmd", nil, nil, "", nil)
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("error = %v, want %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestConfigureAgentRunningResponseReturnsTypedError(t *testing.T) {
+	err := validateConfigureResponse(http.StatusConflict,
+		[]byte(`{"success":false,"error":"cannot configure while agent is running","error_code":"agent_running"}`))
+	if !errors.Is(err, ErrConfigureWhileRunning) {
+		t.Fatalf("configure response error = %v, want ErrConfigureWhileRunning", err)
 	}
 }
 
@@ -444,14 +462,16 @@ func TestStart_ReturnsTheExecutedCommand(t *testing.T) {
 
 func TestStart_FailureModes(t *testing.T) {
 	tests := []struct {
-		name    string
-		status  int
-		body    string
-		wantErr string
+		name              string
+		status            int
+		body              string
+		wantErr           string
+		wantRejected      bool
+		wantAgentctlError string
 	}{
-		{"non-2xx status", http.StatusConflict, `already running`, "start request failed with status 409"},
-		{"malformed body", http.StatusOK, `{"success":`, "failed to parse start response"},
-		{"unsuccessful", http.StatusOK, `{"success":false,"error":"binary not found"}`, "start failed: binary not found"},
+		{"non-2xx status", http.StatusConflict, `already running`, "start request failed with status 409", true, ""},
+		{"malformed body", http.StatusOK, `{"success":`, "failed to parse start response", false, ""},
+		{"unsuccessful", http.StatusOK, `{"success":false,"error":"binary not found"}`, "start failed: binary not found", true, "binary not found"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -460,6 +480,13 @@ func TestStart_FailureModes(t *testing.T) {
 			command, err := newHTTPOnlyClient(srv.URL).Start(context.Background())
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("error = %v, want %q", err, tc.wantErr)
+			}
+			var rejection *StartRejectedError
+			if errors.As(err, &rejection) != tc.wantRejected {
+				t.Fatalf("typed rejection = %v, want %v", rejection != nil, tc.wantRejected)
+			}
+			if rejection != nil && (rejection.StatusCode != tc.status || rejection.AgentctlError != tc.wantAgentctlError) {
+				t.Fatal("typed rejection did not retain the response status and structured reason")
 			}
 			if command != "" {
 				t.Errorf("command = %q, want empty on failure", command)
@@ -476,6 +503,17 @@ func TestStop_PostsToStopEndpoint(t *testing.T) {
 	}
 	if got.Method != http.MethodPost || got.Path != "/api/v1/stop" {
 		t.Errorf("request = %s %s, want POST /api/v1/stop", got.Method, got.Path)
+	}
+}
+
+func TestStopAgentProcess_PostsToAgentScopedEndpoint(t *testing.T) {
+	srv, got := captureServer(t, jsonResponder(http.StatusOK, `{"success":true}`))
+
+	if err := newHTTPOnlyClient(srv.URL).StopAgentProcess(context.Background()); err != nil {
+		t.Fatalf("StopAgentProcess: %v", err)
+	}
+	if got.Method != http.MethodPost || got.Path != "/api/v1/agent/stop" {
+		t.Errorf("request = %s %s, want POST /api/v1/agent/stop", got.Method, got.Path)
 	}
 }
 
@@ -553,6 +591,73 @@ func TestWaitForReady_TimesOutWhenNeverHealthy(t *testing.T) {
 		err := client.WaitForReady(context.Background(), 0)
 		if err == nil || !strings.Contains(err.Error(), "timeout waiting for agentctl to be ready") {
 			t.Fatalf("error = %v, want the ready timeout", err)
+		}
+	})
+}
+
+type readyRoundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f readyRoundTripperFunc) RoundTrip(request *http.Request) (*http.Response, error) {
+	return f(request)
+}
+
+// @covers AC-AGENTS-UNKNOWN-BOOTSTRAP-CLASS-001.4
+func TestWaitForReadyRetainsLatestTransportFailure(t *testing.T) {
+	client := newHTTPOnlyClient("http://agentctl.test")
+	client.httpClient.Transport = readyRoundTripperFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("connection refused")
+	})
+
+	synctest.Test(t, func(t *testing.T) {
+		err := client.WaitForReady(context.Background(), time.Second)
+		if err == nil || !strings.Contains(err.Error(), "connection refused") {
+			t.Fatalf("WaitForReady error = %v, want the latest transport failure", err)
+		}
+		var transportErr *AgentctlTransportError
+		if !errors.As(err, &transportErr) {
+			t.Fatalf("WaitForReady error = %T, want typed agentctl transport evidence", err)
+		}
+	})
+}
+
+func TestWaitForReadyKeepsHTTPFailureAsReadinessTimeout(t *testing.T) {
+	client := newHTTPOnlyClient("http://agentctl.test")
+	client.httpClient.Transport = readyRoundTripperFunc(func(request *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusServiceUnavailable,
+			Body:       http.NoBody,
+			Header:     make(http.Header),
+			Request:    request,
+		}, nil
+	})
+
+	synctest.Test(t, func(t *testing.T) {
+		err := client.WaitForReady(context.Background(), time.Second)
+		if err == nil || !strings.Contains(err.Error(), "timeout waiting for agentctl to be ready") {
+			t.Fatalf("WaitForReady error = %v, want readiness timeout", err)
+		}
+		if strings.Contains(err.Error(), "503") {
+			t.Fatalf("HTTP health failure leaked as transport evidence: %v", err)
+		}
+	})
+}
+
+func TestWaitForReadyReturnsCallerDeadlineInsteadOfTransportClass(t *testing.T) {
+	client := newHTTPOnlyClient("http://agentctl.test")
+	client.httpClient.Transport = readyRoundTripperFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("connection refused")
+	})
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+		defer cancel()
+		err := client.WaitForReady(ctx, 5*time.Second)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("WaitForReady error = %v, want caller deadline", err)
+		}
+		var transportErr *AgentctlTransportError
+		if errors.As(err, &transportErr) {
+			t.Fatalf("caller deadline acquired transport evidence: %v", err)
 		}
 	})
 }
@@ -754,7 +859,7 @@ func TestClientHTTPMethods_HonourContextCancellation(t *testing.T) {
 			_, err := c.GetStatus(ctx)
 			return err
 		},
-		"ConfigureAgent":  func() error { return c.ConfigureAgent(ctx, "cmd", nil, nil, "", "", nil) },
+		"ConfigureAgent":  func() error { return c.ConfigureAgent(ctx, "cmd", nil, nil, "", nil) },
 		"SetMcpMode":      func() error { return c.SetMcpMode(ctx, "task") },
 		"SetMcpProviders": func() error { return c.SetMcpProviders(ctx, nil) },
 		"Start": func() error {

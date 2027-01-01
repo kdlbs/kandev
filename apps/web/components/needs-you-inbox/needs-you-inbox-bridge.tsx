@@ -1,5 +1,7 @@
 "use client";
 
+import { usePRAttentionController } from "@/hooks/domains/needs-you-inbox/use-pr-attention-controller";
+
 import { useNeedsYouInboxController } from "@/hooks/domains/needs-you-inbox/use-needs-you-inbox-controller";
 
 /**
@@ -9,5 +11,6 @@ import { useNeedsYouInboxController } from "@/hooks/domains/needs-you-inbox/use-
  */
 export function NeedsYouInboxBridge() {
   useNeedsYouInboxController();
+  usePRAttentionController();
   return null;
 }

@@ -1,3 +1,4 @@
+import { mapSidebarWorkspaces } from "@/lib/state/slices/ui/sidebar-workspace-state";
 import type { StoreApi } from "zustand";
 import type { AppState } from "@/lib/state/store";
 import type { UserSettingsUpdatedPayload } from "@/lib/types/backend";
@@ -13,6 +14,10 @@ import {
   mapAgentProfileRecentUseApiRecords,
   mergeAgentProfileRecentUseState,
 } from "@/lib/agent-profile-recent-use";
+import {
+  mapRepositoryRecentUseApiRecord,
+  mergeRepositoryRecentUseState,
+} from "@/lib/repository-recent-use";
 
 export function registerUsersHandlers(store: StoreApi<AppState>): WsHandlers {
   return {
@@ -25,6 +30,16 @@ export function registerUsersHandlers(store: StoreApi<AppState>): WsHandlers {
         ),
       }));
     },
+    "user.repository_recent_use.updated": (message) => {
+      const { workspace_id: workspaceId } = message.payload;
+      const record = mapRepositoryRecentUseApiRecord(message.payload);
+      store.setState((state) => ({
+        ...state,
+        repositoryRecentUse: mergeRepositoryRecentUseState(state.repositoryRecentUse, {
+          records: { [workspaceId]: record },
+        }),
+      }));
+    },
     "user.settings.updated": (message) => {
       store.setState((state) => {
         const order = compareUserSettingsRevisions(
@@ -35,6 +50,11 @@ export function registerUsersHandlers(store: StoreApi<AppState>): WsHandlers {
         return {
           ...state,
           sidebarViews: buildSidebarViewsState(state, message.payload),
+          sidebarViewsByWorkspace: mapSidebarWorkspaces(
+            message.payload.sidebar_views_by_workspace,
+            state.sidebarViewsByWorkspace,
+            message.payload.revision,
+          ),
           threadViews: buildThreadViewsState(state, message.payload),
           sidebarTaskPrefs: buildSidebarTaskPrefsState(state, message.payload),
           userSettings: buildUserSettingsState(state, message.payload),

@@ -97,6 +97,19 @@ func scopeDockerUsage(usage agentdocker.DiskUsage) agentdocker.DiskUsage {
 		}
 	}
 	usage.Containers = containers
+	volumes := make([]agentdocker.VolumeUsage, 0, len(usage.Volumes))
+	var volumeBytes int64
+	for _, volume := range usage.Volumes {
+		if volume.Labels[e2eDockerScopeLabel] != scope {
+			continue
+		}
+		volumes = append(volumes, volume)
+		if volume.UsageBytes > 0 {
+			volumeBytes += volume.UsageBytes
+		}
+	}
+	usage.Volumes = volumes
+	usage.VolumeBytes = volumeBytes
 	return usage
 }
 

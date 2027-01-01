@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
@@ -41,6 +42,70 @@ func (r *statusSummaryRebuildPRReader) ListTaskStatusSummaryPullRequests(
 	}, nil
 }
 
+func TestReconcileLegacyPRProjectionRebuildsFromStoredPRsOnce(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	createTaskWithoutRepositories(t, ctx, repo)
+	svc.statusSummaries = repo
+	reader := &statusSummaryRebuildPRReader{}
+	svc.SetTaskStatusSummaryPRReader(reader)
+	task := &models.Task{ID: "task-1", WorkspaceID: "ws-1"}
+	current := statussummary.TaskStatusSummary{
+		Revision: 5, QueuedPromptCount: 3,
+		PullRequest: &statussummary.PullRequestSummary{Count: 2, Number: 1, State: "open", AggregateState: "pending"},
+	}
+	if _, err := repo.CompareAndUpdateTaskStatusSummary(ctx, &statussummary.StoredTaskStatusSummary{
+		TaskID: task.ID, WorkspaceID: task.WorkspaceID, Summary: current,
+	}); err != nil {
+		t.Fatalf("seed summary: %v", err)
+	}
+	summaries := map[string]*statussummary.TaskStatusSummary{task.ID: &current}
+
+	svc.reconcileLegacyPRProjections(ctx, []*models.Task{task}, summaries)
+	got := summaries[task.ID]
+	if got == nil || got.PRProjectionVersion != statussummary.CurrentPRProjectionVersion || got.PullRequest == nil || got.PullRequest.Number != 42 {
+		t.Fatalf("reconciled summary = %+v, want current projection for stored PR #42", got)
+	}
+	if got.QueuedPromptCount != 3 || got.Revision != 6 || reader.calls != 1 {
+		t.Fatalf("reconciled summary metadata/calls = (%d, %d, %d), want (3, 6, 1)", got.QueuedPromptCount, got.Revision, reader.calls)
+	}
+	persisted, err := repo.LoadTaskStatusSummaries(ctx, []string{task.ID})
+	if err != nil {
+		t.Fatalf("reload reconciled summary: %v", err)
+	}
+	summaries = persisted
+	if got := summaries[task.ID]; got == nil || got.PRProjectionVersion != statussummary.CurrentPRProjectionVersion {
+		t.Fatalf("persisted PR projection version = %+v, want current", got)
+	}
+	svc.reconcileLegacyPRProjections(ctx, []*models.Task{task}, summaries)
+	if reader.calls != 1 || summaries[task.ID].Revision != 6 {
+		t.Fatalf("persisted PR projection repeated: reader calls=%d revision=%d", reader.calls, summaries[task.ID].Revision)
+	}
+}
+
+func TestReconcileLegacyPRProjectionKeepsStoredValueWhenReaderUnavailable(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	createTaskWithoutRepositories(t, ctx, repo)
+	svc.statusSummaries = repo
+	task := &models.Task{ID: "task-1", WorkspaceID: "ws-1"}
+	current := statussummary.TaskStatusSummary{
+		Revision:    5,
+		PullRequest: &statussummary.PullRequestSummary{Count: 1, Number: 42, State: "open", AggregateState: "ready"},
+	}
+	if _, err := repo.CompareAndUpdateTaskStatusSummary(ctx, &statussummary.StoredTaskStatusSummary{
+		TaskID: task.ID, WorkspaceID: task.WorkspaceID, Summary: current,
+	}); err != nil {
+		t.Fatalf("seed summary: %v", err)
+	}
+	summaries := map[string]*statussummary.TaskStatusSummary{task.ID: &current}
+
+	svc.reconcileLegacyPRProjections(ctx, []*models.Task{task}, summaries)
+	if got := summaries[task.ID]; got == nil || got.Revision != 5 || got.PullRequest == nil || got.PullRequest.Number != 42 {
+		t.Fatalf("summary after unavailable PR reader = %+v, want the stored PR summary preserved", got)
+	}
+}
+
 type statusSummaryRebuildActivityProvider struct{}
 
 func (statusSummaryRebuildActivityProvider) ForegroundActivity(string) v1.ForegroundActivity {
@@ -64,6 +129,22 @@ type cancelingRejectStatusSummaryRepository struct {
 	summary      *statussummary.TaskStatusSummary
 	cancel       context.CancelFunc
 	compareCalls int
+}
+
+type cancelAfterSummaryWriteRepository struct {
+	repository.TaskStatusSummaryRepository
+	cancel context.CancelFunc
+}
+
+func (r cancelAfterSummaryWriteRepository) CompareAndUpdateTaskStatusSummary(
+	ctx context.Context,
+	stored *statussummary.StoredTaskStatusSummary,
+) (bool, error) {
+	accepted, err := r.TaskStatusSummaryRepository.CompareAndUpdateTaskStatusSummary(ctx, stored)
+	if accepted && err == nil {
+		r.cancel()
+	}
+	return accepted, err
 }
 
 type exhaustingStatusSummaryRepository struct {
@@ -323,6 +404,70 @@ func TestReconcileTaskStatusSummariesRepairsMissingTaskOnce(t *testing.T) {
 	}
 	if published = eventBus.GetPublishedEvents(); len(published) != 1 {
 		t.Fatalf("events after no-op reconcile = %+v, want no duplicate", published)
+	}
+}
+
+func TestReconcileTaskStatusSummaryPublishesCommittedWriteAfterCancellation(t *testing.T) {
+	svc, eventBus, repo := createTestService(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	createTaskWithoutRepositories(t, context.Background(), repo)
+	svc.statusSummaries = cancelAfterSummaryWriteRepository{TaskStatusSummaryRepository: repo, cancel: cancel}
+	task := &models.Task{ID: "task-1", WorkspaceID: "ws-1"}
+
+	summaries, err := svc.ReconcileTaskStatusSummaries(
+		ctx,
+		[]*models.Task{task},
+		map[string][]*models.TaskSession{},
+		map[string]models.TaskPendingAction{},
+		map[string]*statussummary.TaskStatusSummary{},
+	)
+
+	require.ErrorIs(t, err, context.Canceled)
+	require.NotNil(t, summaries[task.ID], "the committed summary remains reflected in the result map")
+	persisted, loadErr := repo.LoadTaskStatusSummaries(context.Background(), []string{task.ID})
+	require.NoError(t, loadErr)
+	require.NotNil(t, persisted[task.ID], "the summary write completed before the request was canceled")
+	published := eventBus.GetPublishedEvents()
+	require.Len(t, published, 1)
+	require.Equal(t, events.TaskStatusSummaryUpdated, published[0].Type)
+}
+
+func TestReconcileTaskStatusSummariesRebuildsCompletionGate(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	createTaskWithoutRepositories(t, ctx, repo)
+	task, err := repo.GetTask(ctx, "task-1")
+	if err != nil {
+		t.Fatalf("load task: %v", err)
+	}
+	if _, err := repo.SetTaskCompletionCriteria(ctx, models.TaskCompletionCriteriaChange{
+		TaskID: task.ID, WorkspaceID: task.WorkspaceID, ActorKind: "human", ActorID: "user-1",
+		Criteria: []models.TaskCompletionCriterion{{
+			ID: "tests", Description: "Required tests pass",
+			EvidenceSubject: models.TaskCompletionEvidenceSubject{Kind: models.TaskCompletionEvidenceArtifact, ID: "run-1"},
+		}},
+	}); err != nil {
+		t.Fatalf("set completion criteria: %v", err)
+	}
+	svc.statusSummaries = repo
+
+	summaries, err := svc.ReconcileTaskStatusSummaries(ctx, []*models.Task{task}, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("ReconcileTaskStatusSummaries: %v", err)
+	}
+	got := summaries[task.ID]
+	if got == nil || got.CompletionGate == nil {
+		t.Fatalf("repaired completion gate summary is missing: %+v", got)
+	}
+	if *got.CompletionGate != (statussummary.CompletionGateSummary{
+		Revision: 1, CriteriaCount: 1, VerifiedCount: 0, BlockerCount: 1, Blocked: true,
+	}) {
+		t.Fatalf("completion gate summary = %+v", got.CompletionGate)
+	}
+	persisted, err := repo.LoadTaskStatusSummaries(ctx, []string{task.ID})
+	if err != nil || persisted[task.ID] == nil || persisted[task.ID].CompletionGate == nil || *persisted[task.ID].CompletionGate != *got.CompletionGate {
+		t.Fatalf("persisted completion gate = %+v err=%v", persisted[task.ID], err)
 	}
 }
 
@@ -586,8 +731,11 @@ func TestStatusSummaryActivityRebuildBackfillsAndPreservesNewerStoredValue(t *te
 		t.Fatalf("reconcile newer status summary: %v", err)
 	}
 	preserved := got["task-1"]
-	if preserved == nil || preserved.Revision != stored.Revision || preserved.LastActivityAt == nil || !preserved.LastActivityAt.Equal(newer) {
-		t.Fatalf("newer stored activity = %+v, want revision %d at %v", preserved, stored.Revision, newer)
+	if preserved == nil || preserved.Revision != stored.Revision+1 || preserved.LastActivityAt == nil || !preserved.LastActivityAt.Equal(newer) {
+		t.Fatalf("repaired newer summary = %+v, want revision %d preserving activity at %v", preserved, stored.Revision+1, newer)
+	}
+	if preserved.HasRunningSession == nil || *preserved.HasRunningSession {
+		t.Fatalf("repaired running flag = %v, want explicit false", preserved.HasRunningSession)
 	}
 }
 
@@ -684,6 +832,7 @@ func TestReconcileTaskStatusSummariesReReadsPendingAfterCASRejection(t *testing.
 			WorkspaceID: "ws-1",
 			Summary: statussummary.TaskStatusSummary{
 				Revision:          5,
+				HasRunningSession: summaryBoolPtr(false),
 				PendingAction:     string(models.TaskPendingActionClarification),
 				QueuedPromptCount: 9,
 			},
@@ -731,6 +880,8 @@ func TestReconcileTaskStatusSummariesReReadsPendingAfterCASRejection(t *testing.
 	}
 }
 
+func summaryBoolPtr(value bool) *bool { return &value }
+
 func TestReconcileExistingSummaryStopsBeforeRetryWhenContextIsCanceled(t *testing.T) {
 	svc, _, repo := createTestService(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -762,6 +913,8 @@ func TestReconcileExistingSummaryStopsBeforeRetryWhenContextIsCanceled(t *testin
 		"",
 		time.Time{},
 		false,
+		runningSessionObservation{},
+		summaryUnreadValue{},
 	)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("reconcileExistingSummary error = %v, want context canceled", err)

@@ -2,20 +2,32 @@ import { renderHook, act, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ReactNode } from "react";
 import { StateProvider, useAppStore } from "@/components/state-provider";
-import type { PluginRecord } from "@/lib/types/plugins";
+import type { PluginRecord, MarketplaceEntry } from "@/lib/types/plugins";
+import { ApiError } from "@/lib/api/client";
 import type { InstallResult } from "@/lib/api/domains/plugins-api";
+
+const removeTheme = vi.fn();
+const prepareThemeURL = vi.fn();
+const commitThemeReview = vi.fn();
+vi.mock("@/lib/api/domains/themes-api", () => ({
+  removeTheme: (...args: unknown[]) => removeTheme(...args),
+  prepareThemeURL: (...args: unknown[]) => prepareThemeURL(...args),
+  commitThemeReview: (...args: unknown[]) => commitThemeReview(...args),
+}));
 
 const loadPlugins = vi.fn(async () => {});
 const unloadPlugin = vi.fn();
 const installPluginFromUrl = vi.fn<() => Promise<InstallResult>>();
 const installPluginUpload = vi.fn<() => Promise<InstallResult>>();
 const enablePlugin = vi.fn(async () => ({ enabled: true }));
+const disablePlugin = vi.fn(async () => ({ disabled: true, remote_resources_may_remain: false }));
 const getPlugin = vi.fn<() => Promise<PluginRecord>>();
 const syncPlugins = vi.fn();
 const listPlugins = vi.fn(async () => []);
 const uninstallPlugin = vi.fn<() => Promise<{ deleted: boolean }>>();
-const { toastError, toastSuccess, toastWarning } = vi.hoisted(() => ({
+const { toastError, toastInfo, toastSuccess, toastWarning } = vi.hoisted(() => ({
   toastError: vi.fn(),
+  toastInfo: vi.fn(),
   toastSuccess: vi.fn(),
   toastWarning: vi.fn(),
 }));
@@ -23,6 +35,7 @@ const { toastError, toastSuccess, toastWarning } = vi.hoisted(() => ({
 vi.mock("@/lib/toast/sonner", () => ({
   toast: {
     error: (...args: unknown[]) => toastError(...args),
+    info: (...args: unknown[]) => toastInfo(...args),
     success: (...args: unknown[]) => toastSuccess(...args),
     warning: (...args: unknown[]) => toastWarning(...args),
   },
@@ -42,6 +55,7 @@ vi.mock("@/lib/api/domains/plugins-api", async () => {
     installPluginFromUrl: (...args: unknown[]) => installPluginFromUrl(...(args as [])),
     installPluginUpload: (...args: unknown[]) => installPluginUpload(...(args as [])),
     enablePlugin: (...args: unknown[]) => enablePlugin(...(args as [])),
+    disablePlugin: (...args: unknown[]) => disablePlugin(...(args as [])),
     getPlugin: (...args: unknown[]) => getPlugin(...(args as [])),
     syncPlugins: (...args: unknown[]) => syncPlugins(...(args as [])),
     listPlugins: (...args: unknown[]) => listPlugins(...(args as [])),
@@ -67,7 +81,6 @@ function activeRecord(overrides: Partial<PluginRecord> = {}): PluginRecord {
     capabilities: {},
     status: "active",
     install_path: "/home/user/.kandev/plugins/acme-tools/2.0.0",
-    signed: true,
     installed_at: "2026-01-01T00:00:00Z",
     restart_count: 0,
     ui: { bundle: "/ui/bundle.js" },
@@ -76,17 +89,23 @@ function activeRecord(overrides: Partial<PluginRecord> = {}): PluginRecord {
 }
 
 beforeEach(() => {
+  prepareThemeURL.mockReset();
+  commitThemeReview.mockReset();
+  removeTheme.mockReset();
   loadPlugins.mockClear();
   unloadPlugin.mockClear();
   installPluginFromUrl.mockReset();
   installPluginUpload.mockReset();
   enablePlugin.mockClear();
+  disablePlugin.mockReset();
+  disablePlugin.mockResolvedValue({ disabled: true, remote_resources_may_remain: false });
   getPlugin.mockReset();
   syncPlugins.mockReset();
   listPlugins.mockClear();
   listPlugins.mockResolvedValue([]);
   uninstallPlugin.mockReset();
   toastError.mockReset();
+  toastInfo.mockReset();
   toastSuccess.mockReset();
   toastWarning.mockReset();
 });
@@ -185,6 +204,23 @@ describe("usePluginActions — enable", () => {
     await waitFor(() => expect(result.current.stored?.last_error).toBe("new executable failure"));
     expect(result.current.stored?.last_error).not.toBe(plugin.last_error);
     expect(getPlugin).toHaveBeenCalledWith(plugin.id, { cache: "no-store" });
+  });
+});
+
+describe("usePluginActions — disable", () => {
+  it("warns when remote environments can remain after the provider is disabled", async () => {
+    const plugin = activeRecord();
+    disablePlugin.mockResolvedValueOnce({ disabled: true, remote_resources_may_remain: true });
+
+    const { result } = renderHook(() => usePluginActions(), { wrapper });
+
+    await act(async () => {
+      await result.current.handleDisable(plugin);
+    });
+
+    expect(disablePlugin).toHaveBeenCalledWith(plugin.id);
+    expect(toastInfo).toHaveBeenCalledWith(expect.any(String));
+    expect(unloadPlugin).toHaveBeenCalledWith(plugin.id);
   });
 });
 
@@ -292,4 +328,165 @@ describe("usePluginActions — uninstall", () => {
     expect(unloadPlugin).not.toHaveBeenCalled();
     expect(result.current.uninstallBusy).toBe(false);
   });
+});
+
+const themeRelease = {
+  id: "acme-tools",
+  kind: "theme",
+  version: "3.0.0",
+  package_url: "https://example.com/theme.tar.gz",
+  package_sha256: "a".repeat(64),
+} as MarketplaceEntry;
+
+describe("marketplace theme updates", () => {
+  it("prepares the exact release and commits it without loading executable UI", async () => {
+    const plugin = activeRecord({
+      ui: undefined,
+      distribution: { schema_version: 1, kind: "theme" },
+    });
+    getPlugin.mockResolvedValue(plugin);
+    prepareThemeURL.mockResolvedValue({ id: "review-1" });
+    commitThemeReview.mockResolvedValue({ plugin: { ...plugin, version: "3.0.0" } });
+    const { result } = renderHook(
+      () => ({ actions: usePluginActions(), stored: useAppStore((s) => s.plugins.items[0]) }),
+      { wrapper },
+    );
+    await act(async () => {
+      expect(await result.current.actions.marketplaceUpdate(themeRelease)).toEqual({
+        ok: true,
+        pluginId: plugin.id,
+      });
+    });
+    expect(prepareThemeURL).toHaveBeenCalledWith(
+      themeRelease.package_url,
+      themeRelease.id,
+      themeRelease.version,
+      themeRelease.package_sha256,
+    );
+    expect(commitThemeReview).toHaveBeenCalledWith("review-1");
+    expect(result.current.stored?.version).toBe("3.0.0");
+    expect(installPluginFromUrl).not.toHaveBeenCalled();
+    expect(loadPlugins).not.toHaveBeenCalled();
+  });
+  it.each(["prepare", "commit", "listing-kind", "installed-kind"])(
+    "preserves the installed copy on %s failure",
+    async (failure) => {
+      const plugin = activeRecord({
+        ui: undefined,
+        distribution:
+          failure === "installed-kind" ? undefined : { schema_version: 1, kind: "theme" },
+      });
+      getPlugin.mockResolvedValue(plugin);
+      prepareThemeURL.mockResolvedValue({ id: "review-1" });
+      commitThemeReview.mockResolvedValue({ plugin });
+      if (failure === "prepare") prepareThemeURL.mockRejectedValue(new Error("digest mismatch"));
+      if (failure === "commit") commitThemeReview.mockRejectedValue(new Error("review conflict"));
+      const { result } = renderHook(() => usePluginActions(), { wrapper });
+      let outcome: { ok: boolean } | undefined;
+      await act(async () => {
+        outcome = await result.current.marketplaceUpdate({
+          ...themeRelease,
+          kind: failure === "listing-kind" ? "plugin" : "theme",
+        });
+      });
+      expect(outcome?.ok).toBe(false);
+      expect(installPluginFromUrl).not.toHaveBeenCalled();
+      expect(loadPlugins).not.toHaveBeenCalled();
+      expect(toastError).toHaveBeenCalledOnce();
+      if (failure !== "commit") expect(commitThemeReview).not.toHaveBeenCalled();
+    },
+  );
+  it("retains ordinary executable plugin updates", async () => {
+    const plugin = activeRecord();
+    getPlugin.mockResolvedValue(plugin);
+    installPluginFromUrl.mockResolvedValue({ plugin });
+    const { result } = renderHook(() => usePluginActions(), { wrapper });
+    await act(async () => {
+      expect((await result.current.marketplaceUpdate({ ...themeRelease, kind: "plugin" })).ok).toBe(
+        true,
+      );
+    });
+    expect(installPluginFromUrl).toHaveBeenCalledWith(themeRelease.package_url);
+    expect(loadPlugins).toHaveBeenCalledOnce();
+    expect(prepareThemeURL).not.toHaveBeenCalled();
+  });
+});
+
+describe("direct theme actions", () => {
+  it("installs the chosen release once and removes the installed version even with an update", async () => {
+    const plugin = activeRecord({
+      ui: undefined,
+      distribution: { schema_version: 1, kind: "theme" },
+    });
+    prepareThemeURL.mockResolvedValue({ id: "selected" });
+    commitThemeReview.mockResolvedValue({ plugin });
+    const { result } = renderHook(
+      () => ({ actions: usePluginActions(), stored: useAppStore((s) => s.plugins.items[0]) }),
+      { wrapper },
+    );
+    const entry = { ...themeRelease, install_state: "available" as const };
+    await act(async () => {
+      await Promise.all([
+        result.current.actions.changeTheme(entry),
+        result.current.actions.changeTheme(entry),
+      ]);
+    });
+    expect(prepareThemeURL).toHaveBeenCalledTimes(1);
+    expect(prepareThemeURL).toHaveBeenCalledWith(
+      entry.package_url,
+      entry.id,
+      entry.version,
+      entry.package_sha256,
+    );
+    expect(commitThemeReview).toHaveBeenCalledWith("selected", { createOnly: true });
+    expect(result.current.stored?.id).toBe(plugin.id);
+    expect(installPluginFromUrl).not.toHaveBeenCalled();
+    await act(async () => {
+      await result.current.actions.changeTheme(
+        {
+          ...entry,
+          install_state: "update_available",
+          installed_version: plugin.version,
+        },
+        "first-instance",
+      );
+    });
+    expect(removeTheme).toHaveBeenCalledWith(entry.id, plugin.version, "first-instance");
+    expect(result.current.stored).toBeUndefined();
+    expect(uninstallPlugin).not.toHaveBeenCalled();
+  });
+  it("never commits or falls back to executable installation after a rejected digest", async () => {
+    prepareThemeURL.mockRejectedValueOnce(new Error("digest"));
+    const { result } = renderHook(() => usePluginActions(), { wrapper });
+    await act(async () => {
+      await result.current.changeTheme({ ...themeRelease, install_state: "available" });
+    });
+    expect(commitThemeReview).not.toHaveBeenCalled();
+    expect(installPluginFromUrl).not.toHaveBeenCalled();
+    expect(result.current.themeErrors[themeRelease.id]).toBeTruthy();
+    expect(result.current.themeBusy.has(themeRelease.id)).toBe(false);
+  });
+});
+
+it("reports incomplete removal targets without sending a delete", async () => {
+  const { result } = renderHook(() => usePluginActions(), { wrapper });
+  await act(async () => {
+    await result.current.changeTheme({ ...themeRelease, install_state: "installed" });
+  });
+  expect(removeTheme).not.toHaveBeenCalled();
+  expect(result.current.themeErrors[themeRelease.id]?.message).toBeTruthy();
+});
+
+it("explains a changed removal target and requests reconciliation", async () => {
+  removeTheme.mockRejectedValueOnce(new ApiError("theme_target_changed", 409, {}));
+  const { result } = renderHook(() => usePluginActions(), { wrapper });
+  await act(async () => {
+    await result.current.changeTheme(
+      { ...themeRelease, name: "Night", install_state: "installed", installed_version: "1.0.0" },
+      "old",
+    );
+  });
+  expect(result.current.themeErrors[themeRelease.id]?.message).toContain("Night changed");
+  expect(result.current.themeRevision).toBe(1);
+  expect(result.current.themeBusy.size).toBe(0);
 });

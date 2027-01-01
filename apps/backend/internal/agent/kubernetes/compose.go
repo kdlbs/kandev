@@ -12,6 +12,9 @@ import (
 // Runtime inventory metadata keys are shared by lifecycle persistence and
 // higher-level fail-closed inventory checks.
 const (
+	MetadataKeyTaskOwned             = "kubernetes_task_owned"
+	MetadataKeyOwnershipVersion      = "kubernetes_resource_ownership_version"
+	TaskOwnershipVersion             = "task-v1"
 	MetadataKeyResourceExecutorID    = "kubernetes_resource_executor_id"
 	MetadataKeyResourceProfileID     = "kubernetes_resource_profile_id"
 	MetadataKeyResourceInstanceID    = "kubernetes_resource_instance_id"
@@ -21,6 +24,7 @@ const (
 )
 
 type ResourceIdentity struct {
+	TaskOwned     bool
 	ExecutorID    string
 	ProfileID     string
 	InstanceID    string
@@ -38,6 +42,7 @@ type PodOptions struct {
 	WorkingDir     string
 	AgentctlPort   int32
 	ManagedPVCName string
+	StorageLayout  StorageLayout
 }
 
 type Warning struct {
@@ -76,6 +81,7 @@ func ComposePod(template *corev1.PodTemplate, profile ProfileConfig, options Pod
 	if err := validateWorkspaceClaimAliases(pod.Spec.Volumes, pod.Spec.Volumes); err != nil {
 		return nil, nil, err
 	}
+	applyStorageLayout(pod, profile.MainContainer, options.StorageLayout)
 	return pod, collectWarnings(pod), nil
 }
 
@@ -97,6 +103,10 @@ func OwnershipLabels(identity ResourceIdentity) (map[string]string, error) {
 		"app.kubernetes.io/component":  "agent-session",
 		"app.kubernetes.io/managed-by": "kandev",
 		"app.kubernetes.io/instance":   identity.InstanceID,
+	}
+	if identity.TaskOwned {
+		labels["kandev.ai/ownership-version"] = TaskOwnershipVersion
+		labels["app.kubernetes.io/component"] = "task-environment"
 	}
 	for _, item := range values {
 		if item.value == "" || len(validation.IsValidLabelValue(item.value)) > 0 {
@@ -134,6 +144,13 @@ func validateComposition(template *corev1.PodTemplate, profile ProfileConfig, op
 	}
 	if err := profile.Workspace.validate(); err != nil {
 		return err
+	}
+	layout, err := ParseStorageLayout(string(options.StorageLayout))
+	if err != nil {
+		return err
+	}
+	if layout == StorageLayoutSplitV1 && profile.Workspace.Mode != WorkspaceModeManagedPVC {
+		return fieldError("kubernetes_storage_layout", "requires a managed_pvc workspace")
 	}
 	return ValidatePodTemplate(template, profile.MainContainer)
 }
@@ -179,6 +196,31 @@ func managedVolumeMounts() []corev1.VolumeMount {
 		{Name: RuntimeVolumeName, MountPath: RuntimeMountPath},
 		{Name: AuthVolumeName, MountPath: AuthMountPath},
 		{Name: WorkspaceVolumeName, MountPath: WorkspaceMountPath},
+	}
+}
+
+// applyStorageLayout refines the managed workspace mount for newly provisioned
+// task environments. The legacy layout mounts the claim root directly; split-v1
+// isolates user files under "workspace" and keeps Kandev state under "state" on
+// the same claim.
+func applyStorageLayout(pod *corev1.Pod, mainContainer string, layout StorageLayout) {
+	if layout != StorageLayoutSplitV1 {
+		return
+	}
+	for i := range pod.Spec.Containers {
+		container := &pod.Spec.Containers[i]
+		for j := range container.VolumeMounts {
+			mount := &container.VolumeMounts[j]
+			if mount.Name == WorkspaceVolumeName && mount.MountPath == WorkspaceMountPath {
+				mount.SubPath = WorkspaceContentSubPath
+			}
+		}
+		if container.Name != mainContainer {
+			continue
+		}
+		container.VolumeMounts = append(container.VolumeMounts, corev1.VolumeMount{
+			Name: WorkspaceVolumeName, MountPath: StateMountPath, SubPath: StateContentSubPath,
+		})
 	}
 }
 

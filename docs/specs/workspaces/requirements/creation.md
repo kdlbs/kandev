@@ -28,6 +28,24 @@ A newly created Kanban workspace can currently contain no workflows, which leave
 - **AC-WORKSPACES-CREATION-001.7:** **GIVEN** Office onboarding creates an Office workspace, **WHEN** onboarding materializes its workflows, **THEN** no extra implicit Kanban workflow is added by Kanban workspace creation.
 - **AC-WORKSPACES-CREATION-001.8:** **GIVEN** Kanban bootstrap fails or the request is canceled before commit, **WHEN** persistence rolls back, **THEN** no workspace, workflow, or partial step from that attempt is visible.
 
+### REQ-WORKSPACES-CREATION-002: Workspace picker entry
+
+**Intent:** Users can start creating a Kanban workspace directly from the
+workspace picker.
+
+#### Acceptance criteria
+
+- **AC-WORKSPACES-CREATION-002.1:** When a user selects **New kanban workspace**
+  on desktop or phone, Workspaces settings shall show its **Add Workspace**
+  form. The action shall also work when the Workspaces page is already open.
+- **AC-WORKSPACES-CREATION-002.2:** On a regular visit to Workspaces settings,
+  the form shall start closed. The page's **Add Workspace** button shall open it.
+- **AC-WORKSPACES-CREATION-002.3:** When the user cancels or successfully submits
+  the form, the workspace list shall show with the form closed. Reloading or
+  returning to that list through browser history shall show the form closed.
+
+[Workspace picker entry design](../system-design/creation-entry.md)
+
 ## Migrated source detail
 
 ## Why

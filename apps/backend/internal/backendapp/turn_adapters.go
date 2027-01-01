@@ -9,8 +9,8 @@ import (
 	"go.uber.org/zap"
 
 	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/automation"
-	"github.com/kandev/kandev/internal/azuredevops"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/task/models"
@@ -59,6 +59,23 @@ func (a *turnServiceAdapter) CompleteTurn(ctx context.Context, turnID string) er
 	return a.svc.CompleteTurn(ctx, turnID)
 }
 
+func (a *turnServiceAdapter) CompleteTurnWithConfigurationResult(
+	ctx context.Context,
+	turnID string,
+	result *streams.ConfigurationCommandResult,
+) error {
+	return a.svc.CompleteTurnWithConfigurationResult(ctx, turnID, result)
+}
+
+func (a *turnServiceAdapter) CompleteTurnWithOutcome(
+	ctx context.Context,
+	turnID string,
+	result *streams.ConfigurationCommandResult,
+	disposition streams.ReplyDisposition,
+) error {
+	return a.svc.CompleteTurnWithOutcome(ctx, turnID, result, disposition)
+}
+
 func (a *turnServiceAdapter) GetTurn(ctx context.Context, turnID string) (*models.Turn, error) {
 	return a.svc.GetTurn(ctx, turnID)
 }
@@ -104,12 +121,12 @@ type taskSessionCheckerAdapter struct {
 func (a *taskSessionCheckerAdapter) HasUserAuthoredMessage(ctx context.Context, taskID string) (bool, error) {
 	sessions, err := a.repo.ListTaskSessions(ctx, taskID)
 	if err != nil {
-		return false, err
+		return false, wrapGitHubTaskSessionCheckerError(err)
 	}
 	for _, sess := range sessions {
 		messages, err := a.repo.ListMessages(ctx, sess.ID)
 		if err != nil {
-			return false, err
+			return false, wrapGitHubTaskSessionCheckerError(err)
 		}
 		for _, m := range messages {
 			if m.AuthorType != models.MessageAuthorUser {
@@ -127,6 +144,13 @@ func (a *taskSessionCheckerAdapter) HasUserAuthoredMessage(ctx context.Context, 
 		}
 	}
 	return false, nil
+}
+
+func wrapGitHubTaskSessionCheckerError(err error) error {
+	if errors.Is(err, taskrepo.ErrTaskNotFound) {
+		return fmt.Errorf("%w: %w", github.ErrTaskNotFound, err)
+	}
+	return err
 }
 
 // metaFlag returns true when meta[key] is a bool with value true. Returns
@@ -338,36 +362,6 @@ func (a *repositoryLookupAdapter) GetRepository(ctx context.Context, id string) 
 		return "", "", false
 	}
 	return repo.WorkspaceID, repo.DefaultBranch, true
-}
-
-// LookupTaskRepository resolves provider metadata only when repositoryID is
-// linked to taskID. Azure association validation fails closed on a nil result.
-func (a *repositoryLookupAdapter) LookupTaskRepository(
-	ctx context.Context,
-	taskID, repositoryID string,
-) (*azuredevops.RepositoryBinding, error) {
-	task, err := a.svc.GetTask(ctx, taskID)
-	if err != nil {
-		return nil, err
-	}
-	linked := false
-	for _, taskRepository := range task.Repositories {
-		if taskRepository != nil && taskRepository.RepositoryID == repositoryID {
-			linked = true
-			break
-		}
-	}
-	if !linked {
-		return nil, nil
-	}
-	repository, err := a.svc.GetRepository(ctx, repositoryID)
-	if err != nil {
-		return nil, err
-	}
-	return &azuredevops.RepositoryBinding{
-		WorkspaceID: repository.WorkspaceID, Provider: repository.Provider,
-		ProviderOwner: repository.ProviderOwner, ProviderRepoID: repository.ProviderRepoID,
-	}, nil
 }
 
 // RepositoryExists satisfies orchestrator.RepositoryChecker. It uses the

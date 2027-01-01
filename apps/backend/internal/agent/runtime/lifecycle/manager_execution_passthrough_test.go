@@ -7,9 +7,20 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
 )
+
+func TestSSHPassthroughAttachWaitsForLifecycleLaunch(t *testing.T) {
+	mgr := newTestManager(t)
+	mgr.workspaceInfoProvider = &mockWorkspaceInfoProvider{infos: map[string]*WorkspaceInfo{
+		"session": {SessionID: "session", TaskID: "task", WorkspacePath: "/remote/task", ExecutorType: "ssh"},
+	}}
+	_, err := mgr.EnsurePassthroughExecution(context.Background(), "session")
+	require.ErrorIs(t, err, ErrSessionWorkspaceNotReady)
+	require.Empty(t, mgr.executionStore.List())
+}
 
 func TestResolveSessionRuntimeFallbackOrder(t *testing.T) {
 	ctx := context.Background()
@@ -103,6 +114,19 @@ func TestVerifyPassthroughEnabledWithoutResolver(t *testing.T) {
 	_, err := mgr.verifyPassthroughEnabled(context.Background(), "session-1", "profile-1")
 
 	require.ErrorContains(t, err, "has no profile configured for passthrough mode")
+}
+
+func TestPassthroughProviderGuardRejectsGatewayProfiles(t *testing.T) {
+	err := validatePassthroughProvider(&AgentProfileInfo{
+		CLIPassthrough: true,
+		ProviderKind:   settingsmodels.ProviderKindOpenAICompatible,
+	})
+
+	require.ErrorContains(t, err, "CLI passthrough cannot use an OpenAI-compatible provider")
+}
+
+func TestPassthroughProviderGuardAllowsNativeProfiles(t *testing.T) {
+	require.NoError(t, validatePassthroughProvider(&AgentProfileInfo{CLIPassthrough: true}))
 }
 
 // TestEnsurePassthroughExecutionChecksAccessBeforeCacheLookup pins that a
@@ -289,7 +313,7 @@ func TestEnsureWorkspaceExecutionForSessionRequiresSessionID(t *testing.T) {
 	require.ErrorContains(t, err, "session_id is required")
 }
 
-func TestEnsureWorkspaceExecutionLockedReusesEnvironmentExecution(t *testing.T) {
+func TestEnsureWorkspaceExecutionLockedDoesNotBorrowSiblingExecution(t *testing.T) {
 	mgr := newTestManager(t)
 	mgr.workspaceInfoProvider = &mockWorkspaceInfoProvider{infos: map[string]*WorkspaceInfo{
 		"session-new": {
@@ -303,9 +327,13 @@ func TestEnsureWorkspaceExecutionLockedReusesEnvironmentExecution(t *testing.T) 
 
 	got, err := mgr.EnsureWorkspaceExecutionForSession(context.Background(), "task-1", "session-new")
 
-	require.NoError(t, err)
-	require.Same(t, existing, got,
-		"sibling sessions in one task environment must share the existing execution, not create a second one")
+	// The sibling's conversation and teardown ownership stay with session-old;
+	// session-new must be admitted through its own execution.
+	require.Error(t, err)
+	require.Nil(t, got)
+	stored, exists := mgr.executionStore.Get("exec-existing")
+	require.True(t, exists)
+	require.Equal(t, "session-old", stored.SessionID)
 }
 
 func TestEnsureWorkspaceExecutionLockedRequiresProviderAndInfo(t *testing.T) {

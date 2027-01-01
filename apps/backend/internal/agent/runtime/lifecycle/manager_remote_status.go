@@ -5,8 +5,11 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
 )
+
+const remoteStatusAttemptTimeout = 5 * time.Second
 
 func (m *Manager) remoteStatusLoop(ctx context.Context) {
 	defer m.wg.Done()
@@ -26,7 +29,14 @@ func (m *Manager) remoteStatusLoop(ctx context.Context) {
 }
 
 func (m *Manager) pollRemoteStatuses(ctx context.Context) {
+	if ctx.Err() != nil {
+		return
+	}
+	m.retryPendingRemoteRecoveries(ctx)
 	for _, execution := range m.executionStore.List() {
+		if ctx.Err() != nil {
+			return
+		}
 		m.pollOneRemoteStatus(ctx, execution)
 	}
 }
@@ -46,12 +56,15 @@ func (m *Manager) pollOneRemoteStatus(ctx context.Context, execution *AgentExecu
 
 	instance := m.remoteStatusInstance(ctx, execution)
 	if refresher, refreshable := rt.(RemoteInstanceRefresher); refreshable {
-		if refreshErr := m.refreshTrackedRemoteInstance(ctx, execution, refresher); refreshErr != nil {
+		refreshCtx, cancel := context.WithTimeout(ctx, remoteStatusAttemptTimeout)
+		refreshErr := m.refreshTrackedRemoteInstance(refreshCtx, execution, refresher)
+		cancel()
+		if refreshErr != nil {
 			m.storeRemoteStatus(execution.SessionID, &RemoteStatus{
 				RuntimeName: execution.RuntimeName, LastCheckedAt: time.Now().UTC(),
 				ErrorMessage: refreshErr.Error(),
 			})
-			m.logger.Debug("remote control refresh failed",
+			m.logger.Warn("remote control refresh failed",
 				zap.String("session_id", execution.SessionID),
 				zap.String("execution_id", execution.ID),
 				zap.Error(refreshErr))
@@ -59,7 +72,9 @@ func (m *Manager) pollOneRemoteStatus(ctx context.Context, execution *AgentExecu
 		}
 		instance = m.remoteStatusInstance(ctx, execution)
 	}
-	status, statusErr := provider.GetRemoteStatus(ctx, instance)
+	statusCtx, cancel := context.WithTimeout(ctx, remoteStatusAttemptTimeout)
+	status, statusErr := provider.GetRemoteStatus(statusCtx, instance)
+	cancel()
 	if statusErr != nil {
 		m.storeRemoteStatus(execution.SessionID, &RemoteStatus{
 			RuntimeName:   execution.RuntimeName,
@@ -93,6 +108,20 @@ func (m *Manager) pollOneRemoteStatus(ctx context.Context, execution *AgentExecu
 
 func (m *Manager) remoteStatusInstance(ctx context.Context, execution *AgentExecution) *ExecutorInstance {
 	metadata := execution.MetadataSnapshot()
+	// Credential lookup uses the runtime identity and the captured metadata.
+	record := &models.ExecutorRunning{
+		AgentExecutionID: execution.ID,
+		TaskID:           execution.TaskID,
+		Runtime:          execution.RuntimeName,
+		ContainerID:      execution.ContainerID,
+		Metadata:         FilterPersistentMetadata(metadata),
+	}
+	if execution.TaskEnvironmentID != "" {
+		if record.Metadata == nil {
+			record.Metadata = make(map[string]interface{})
+		}
+		record.Metadata[MetadataKeyTaskEnvironmentID] = execution.TaskEnvironmentID
+	}
 	return &ExecutorInstance{
 		InstanceID:           execution.ID,
 		TaskID:               execution.TaskID,
@@ -104,8 +133,8 @@ func (m *Manager) remoteStatusInstance(ctx context.Context, execution *AgentExec
 		StandaloneInstanceID: execution.standaloneInstanceID,
 		StandalonePort:       execution.standalonePort,
 		Metadata:             metadata,
-		AuthToken:            m.revealRuntimeSecret(ctx, metadata, MetadataKeyAuthTokenSecret),
-		BootstrapNonce:       m.revealRuntimeSecret(ctx, metadata, MetadataKeyBootstrapNonceSecret),
+		AuthToken:            m.revealRuntimeSecret(ctx, record, MetadataKeyAuthTokenSecret),
+		BootstrapNonce:       m.revealRuntimeSecret(ctx, record, MetadataKeyBootstrapNonceSecret),
 	}
 }
 
@@ -144,9 +173,51 @@ func (m *Manager) GetRemoteStatusBySession(sessionID string) (*RemoteStatus, boo
 // when a currently tracked execution exists for the session.
 func (m *Manager) GetRemoteStatusBySessionID(ctx context.Context, sessionID string) (*RemoteStatus, bool) {
 	if execution, ok := m.executionStore.GetBySessionID(sessionID); ok && execution != nil {
+		if execution.RuntimeName == agentruntime.RuntimeSprites {
+			return m.readCurrentSpriteStatus(ctx, m.remoteStatusInstance(ctx, execution))
+		}
 		m.pollOneRemoteStatus(ctx, execution)
+	} else if row, _, err := m.readRetainedInventory(ctx, sessionID); err == nil && row != nil && row.Runtime == agentruntime.RuntimeSprites && row.SessionID == sessionID {
+		// A retained Sprite can change state while no local execution is attached.
+		return m.readCurrentSpriteStatus(ctx, &ExecutorInstance{
+			TaskID: row.TaskID, SessionID: sessionID, RuntimeName: row.Runtime,
+			InstanceID: row.AgentExecutionID, ContainerID: row.ContainerID, Metadata: row.Metadata,
+		})
 	}
 	return m.GetRemoteStatusBySession(sessionID)
+}
+
+// readCurrentSpriteStatus returns this request's observation even when another caller polls concurrently.
+func (m *Manager) readCurrentSpriteStatus(ctx context.Context, instance *ExecutorInstance) (*RemoteStatus, bool) {
+	if m.executorRegistry == nil {
+		return nil, false
+	}
+	rt, err := m.executorRegistry.GetBackend(agentruntime.RuntimeSprites)
+	if err != nil {
+		return nil, false
+	}
+	provider, ok := rt.(RemoteStatusProvider)
+	if !ok {
+		return nil, false
+	}
+	pollCtx, cancel := context.WithTimeout(ctx, remoteStatusAttemptTimeout)
+	defer cancel()
+	status, err := provider.GetRemoteStatus(pollCtx, instance)
+	if err != nil {
+		status = &RemoteStatus{RuntimeName: agentruntime.RuntimeSprites, LastCheckedAt: time.Now().UTC(), ErrorMessage: err.Error()}
+	}
+	if status == nil {
+		return nil, false
+	}
+	copyStatus := *status
+	if copyStatus.RuntimeName == "" {
+		copyStatus.RuntimeName = instance.RuntimeName
+	}
+	if copyStatus.LastCheckedAt.IsZero() {
+		copyStatus.LastCheckedAt = time.Now().UTC()
+	}
+	m.storeRemoteStatus(instance.SessionID, &copyStatus)
+	return &copyStatus, true
 }
 
 // RemoteStatusPollRecord contains the minimal information needed to poll remote status
@@ -188,7 +259,9 @@ func (m *Manager) PollRemoteStatusForRecords(ctx context.Context, records []Remo
 			ContainerID: rec.ContainerID,
 			Metadata:    rec.Metadata,
 		}
-		status, statusErr := provider.GetRemoteStatus(ctx, instance)
+		statusCtx, cancel := context.WithTimeout(ctx, remoteStatusAttemptTimeout)
+		status, statusErr := provider.GetRemoteStatus(statusCtx, instance)
+		cancel()
 		if statusErr != nil {
 			m.storeRemoteStatus(rec.SessionID, &RemoteStatus{
 				RuntimeName:   rec.Runtime,

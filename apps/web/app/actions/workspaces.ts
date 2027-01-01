@@ -30,6 +30,8 @@ import type {
   ListWorkflowTemplatesResponse,
   WorkflowTemplate,
   StepDefinition,
+  WorkflowImportPreview,
+  WorkflowImportProfileBinding,
 } from "@/lib/types/http";
 
 const { apiBaseUrl } = getBackendConfig();
@@ -46,9 +48,11 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
   const text = response.status === 204 ? "" : await response.text();
   if (!response.ok) {
     let message = `Request failed: ${response.status} ${response.statusText}`;
+    let errorBody: unknown = null;
     if (text) {
       try {
         const body = JSON.parse(text) as { error?: string; message?: string };
+        errorBody = body;
         const detail = body.error ?? body.message;
         if (detail) {
           message = detail;
@@ -57,7 +61,10 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
         // body was not JSON, fall back to status text
       }
     }
-    throw new Error(message);
+    const error = new Error(message) as Error & { status: number; body: unknown };
+    error.status = response.status;
+    error.body = errorBody;
+    throw error;
   }
   if (!text) {
     return undefined as T;
@@ -71,6 +78,16 @@ export async function listWorkspacesAction(): Promise<ListWorkspacesResponse> {
 
 export async function getWorkspaceAction(id: string): Promise<Workspace> {
   return fetchJson<Workspace>(`${apiBaseUrl}/api/v1/workspaces/${id}`);
+}
+
+export async function cloneWorkspaceAction(
+  id: string,
+  payload: { name: string },
+): Promise<Workspace> {
+  return fetchJson<Workspace>(`${apiBaseUrl}/api/v1/workspaces/${encodeURIComponent(id)}/clone`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function createWorkspaceAction(payload: {
@@ -95,6 +112,8 @@ export async function updateWorkspaceAction(
     default_environment_id?: string;
     default_agent_profile_id?: string;
     default_config_agent_profile_id?: string;
+    acp_idle_suspension_enabled?: boolean;
+    acp_idle_timeout_minutes?: number;
   },
 ) {
   return fetchJson<Workspace>(`${apiBaseUrl}/api/v1/workspaces/${id}`, {
@@ -180,6 +199,7 @@ export async function updateWorkflowAction(
     description?: string;
     prompt?: string;
     agent_profile_id?: string;
+    auto_approve_fork_ci?: boolean;
   },
 ) {
   return fetchJson<Workflow>(`${apiBaseUrl}/api/v1/workflows/${id}`, {
@@ -212,6 +232,51 @@ export async function listRepositoriesAction(
   return fetchJson<ListRepositoriesResponse>(url);
 }
 
+export type RemoteRepositorySelectionInput = {
+  remote_url: string;
+  provider: string;
+  provider_host?: string;
+  provider_scope?: string;
+  provider_repo_id?: string;
+  provider_owner?: string;
+  provider_name?: string;
+  default_branch?: string;
+};
+
+export type VerifiedRemoteRepositorySelection = Required<
+  Pick<
+    RemoteRepositorySelectionInput,
+    | "remote_url"
+    | "provider"
+    | "provider_repo_id"
+    | "provider_owner"
+    | "provider_name"
+    | "default_branch"
+  >
+> &
+  Pick<RemoteRepositorySelectionInput, "provider_host" | "provider_scope">;
+
+export async function inspectRemoteRepositorySelectionAction(
+  workspaceId: string,
+  selection: RemoteRepositorySelectionInput,
+  signal?: AbortSignal,
+): Promise<VerifiedRemoteRepositorySelection> {
+  return fetchJson<VerifiedRemoteRepositorySelection>(
+    `${apiBaseUrl}/api/v1/workspaces/${workspaceId}/repositories/remote-selection/inspect`,
+    { method: "POST", body: JSON.stringify(selection), signal },
+  );
+}
+
+export async function registerRemoteRepositorySelectionAction(
+  workspaceId: string,
+  selection: RemoteRepositorySelectionInput,
+): Promise<Repository> {
+  return fetchJson<Repository>(
+    `${apiBaseUrl}/api/v1/workspaces/${workspaceId}/repositories/remote-selection`,
+    { method: "POST", body: JSON.stringify(selection) },
+  );
+}
+
 // Path-based branch listing moved to lib/api/domains/workspace-api.ts as a
 // unified `listBranches({ repositoryId | path })` after the endpoint unification.
 // Local repo status (branch + dirty files) backs the fresh-branch consent flow.
@@ -240,6 +305,7 @@ export {
   refreshRepositoryDiscoveryAction,
   listDesktopDiscoveryRootsAction,
   addDesktopDiscoveryRootAction,
+  confirmHomeDesktopDiscoveryAction,
   reconnectDesktopDiscoveryRootAction,
   removeDesktopDiscoveryRootAction,
 } from "./repository-discovery";
@@ -262,6 +328,7 @@ export async function createRepositoryAction(payload: {
   provider: string;
   provider_repo_id: string;
   provider_host?: string;
+  provider_scope?: string;
   provider_owner: string;
   provider_name: string;
   default_branch: string;
@@ -285,6 +352,7 @@ export async function createRepositoryAction(payload: {
         provider: payload.provider,
         provider_repo_id: payload.provider_repo_id,
         provider_host: payload.provider_host,
+        provider_scope: payload.provider_scope,
         provider_owner: payload.provider_owner,
         provider_name: payload.provider_name,
         default_branch: payload.default_branch,
@@ -301,7 +369,61 @@ export async function createRepositoryAction(payload: {
   );
 }
 
-export async function updateRepositoryAction(id: string, payload: Partial<Repository>) {
+/**
+ * Registers a provider-hosted repository in the workspace without a task. The
+ * backend verifies the locator (URL parser for built-in hosts, plugin
+ * inspection for plugin providers) and answers with the existing repository
+ * when the workspace already has one with that provider identity.
+ */
+export type RegisterRemoteRepositoryActionResult =
+  | { ok: true; repository: Repository }
+  | { ok: false; errorCode?: string; message: string };
+
+export async function registerRemoteRepositoryAction(
+  workspaceId: string,
+  payload: {
+    remote_url: string;
+    default_branch?: string;
+    provider?: string;
+    provider_host?: string;
+    provider_scope?: string;
+    provider_repo_id?: string;
+    provider_owner?: string;
+    provider_name?: string;
+  },
+): Promise<RegisterRemoteRepositoryActionResult> {
+  try {
+    const repository = await fetchJson<Repository>(
+      `${apiBaseUrl}/api/v1/workspaces/${encodeURIComponent(workspaceId)}/repositories/remote`,
+      { method: "POST", body: JSON.stringify(payload) },
+    );
+    return { ok: true, repository };
+  } catch (error) {
+    const body = (error as { body?: unknown } | undefined)?.body;
+    const errorCode =
+      body &&
+      typeof body === "object" &&
+      "error_code" in body &&
+      typeof (body as { error_code?: unknown }).error_code === "string"
+        ? (body as { error_code: string }).error_code
+        : undefined;
+    return {
+      ok: false,
+      errorCode,
+      message: error instanceof Error ? error.message : "",
+    };
+  }
+}
+
+export async function getRepositoryAction(id: string) {
+  return fetchJson<Repository>(`${apiBaseUrl}/api/v1/repositories/${id}`);
+}
+
+/** `expected_updated_at` rejects the update with a repository version conflict if the repository changed since that read. */
+export async function updateRepositoryAction(
+  id: string,
+  payload: Partial<Repository> & { expected_updated_at?: string },
+) {
   return fetchJson<Repository>(`${apiBaseUrl}/api/v1/repositories/${id}`, {
     method: "PATCH",
     body: JSON.stringify(payload),
@@ -362,6 +484,7 @@ type BackendTemplateStep = {
   session_target?: StepDefinition["session_target"];
   profile_session_start_policy?: WorkflowStep["profile_session_start_policy"];
   profile_session_end_policy?: WorkflowStep["profile_session_end_policy"];
+  disable_unclassified_fallback?: boolean;
   complete_task_on_enter?: boolean;
   auto_advance_requires_signal?: boolean;
   cancel_triggers_turn_complete?: boolean;
@@ -384,6 +507,7 @@ const normalizeWorkflowTemplate = (template: BackendWorkflowTemplate): WorkflowT
     profile_session_end_policy: normalizeWorkflowProfileSessionEndPolicy(
       step.profile_session_end_policy,
     ),
+    disable_unclassified_fallback: step.disable_unclassified_fallback ?? false,
     pull_from_step_id: step.pull_from_step_id ?? null,
   }));
   return {
@@ -421,6 +545,7 @@ type BackendWorkflowStep = {
   session_target?: WorkflowStep["session_target"];
   profile_session_start_policy?: WorkflowStep["profile_session_start_policy"];
   profile_session_end_policy?: WorkflowStep["profile_session_end_policy"];
+  disable_unclassified_fallback?: boolean;
   complete_task_on_enter?: boolean;
   auto_advance_requires_signal?: boolean;
   cancel_triggers_turn_complete?: boolean;
@@ -451,6 +576,7 @@ const transformWorkflowStep = (step: BackendWorkflowStep): WorkflowStep => ({
   profile_session_end_policy: normalizeWorkflowProfileSessionEndPolicy(
     step.profile_session_end_policy,
   ),
+  disable_unclassified_fallback: step.disable_unclassified_fallback ?? false,
   complete_task_on_enter: step.complete_task_on_enter,
   auto_advance_requires_signal: step.auto_advance_requires_signal,
   cancel_triggers_turn_complete: step.cancel_triggers_turn_complete,
@@ -507,6 +633,7 @@ export async function createWorkflowStepAction(payload: {
   cancel_triggers_turn_complete?: boolean;
   profile_session_start_policy?: WorkflowStep["profile_session_start_policy"];
   profile_session_end_policy?: WorkflowStep["profile_session_end_policy"];
+  disable_unclassified_fallback?: boolean;
 }): Promise<WorkflowStep> {
   const body = {
     workflow_id: payload.workflow_id,
@@ -527,6 +654,7 @@ export async function createWorkflowStepAction(payload: {
     cancel_triggers_turn_complete: payload.cancel_triggers_turn_complete ?? false,
     profile_session_start_policy: payload.profile_session_start_policy,
     profile_session_end_policy: payload.profile_session_end_policy,
+    disable_unclassified_fallback: payload.disable_unclassified_fallback ?? false,
     auto_advance_requires_signal: payload.auto_advance_requires_signal ?? false,
   };
   const response = await fetchJson<BackendWorkflowStep>(`${apiBaseUrl}/api/v1/workflow/steps`, {
@@ -559,6 +687,7 @@ export async function updateWorkflowStepAction(
       | "stage_type"
       | "profile_session_start_policy"
       | "profile_session_end_policy"
+      | "disable_unclassified_fallback"
       | "complete_task_on_enter"
     >
   >,
@@ -688,9 +817,23 @@ export async function exportAllWorkflowsAction(
 export async function importWorkflowsAction(
   workspaceId: string,
   yamlContent: string,
+  stepProfileBindings: WorkflowImportProfileBinding[] = [],
 ): Promise<ImportWorkflowsResult> {
   return fetchJson<ImportWorkflowsResult>(
-    `${apiBaseUrl}/api/v1/workspaces/${workspaceId}/workflows/import`,
+    `${apiBaseUrl}/api/v1/workspaces/${encodeURIComponent(workspaceId)}/workflows/import`,
+    {
+      method: "POST",
+      body: JSON.stringify({ yaml: yamlContent, step_profile_bindings: stepProfileBindings }),
+    },
+  );
+}
+
+export async function previewWorkflowImportAction(
+  workspaceId: string,
+  yamlContent: string,
+): Promise<WorkflowImportPreview> {
+  return fetchJson<WorkflowImportPreview>(
+    `${apiBaseUrl}/api/v1/workspaces/${encodeURIComponent(workspaceId)}/workflows/import/preview`,
     {
       method: "POST",
       headers: { "Content-Type": "application/x-yaml" },

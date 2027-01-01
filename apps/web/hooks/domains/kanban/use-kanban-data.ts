@@ -2,9 +2,9 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import { useAppStore } from "@/components/state-provider";
-import { useWorkflowSnapshot } from "@/hooks/use-workflow-snapshot";
 import { useUserDisplaySettings } from "@/hooks/use-user-display-settings";
-import { filterTasksByRepositories } from "@/lib/kanban/filters";
+import { filterTasksByRepositories, taskMatchesRepositorySearch } from "@/lib/kanban/filters";
+import { descriptionSearchPreview } from "@/lib/kanban/task-projections";
 import type { WorkflowStep } from "@/components/kanban-column";
 
 type KanbanDataOptions = {
@@ -24,11 +24,6 @@ export function useKanbanData({
   const workflowsState = useAppStore((state) => state.workflows);
   const enablePreviewOnClick = useAppStore((state) => state.userSettings.enablePreviewOnClick);
   const repositoriesByWorkspace = useAppStore((state) => state.repositories.itemsByWorkspaceId);
-
-  // Data fetching hooks. `state.workflows.items` is loaded by `AppSidebar` via
-  // `useEnsureWorkspaceWorkflows` (unconditional, above any collapsible), so
-  // the kanban page only needs the workflow snapshot here.
-  useWorkflowSnapshot(workflowsState.activeId);
 
   // User settings hook
   const {
@@ -75,6 +70,8 @@ export function useKanbanData({
         workflowStepId: task.workflowStepId,
         state: task.state,
         description: task.description,
+        projection: task.projection,
+        descriptionTruncated: task.descriptionTruncated,
         position: task.position,
         repositoryId: task.repositoryId,
         repositories: task.repositories,
@@ -99,20 +96,15 @@ export function useKanbanData({
       ? (repositoriesByWorkspace[workspaceState.activeId] ?? [])
       : [];
 
+    const repositoriesById = new Map(repositories.map((repository) => [repository.id, repository]));
     const query = searchQuery.toLowerCase();
     return visibleTasks.filter((task) => {
-      // Match task title or description
+      // Match task title or the deterministic 512-rune description prefix.
       if (task.title.toLowerCase().includes(query)) return true;
-      if (task.description?.toLowerCase().includes(query)) return true;
+      if (descriptionSearchPreview(task.description).toLowerCase().includes(query)) return true;
 
       // Match repository name/path
-      if (task.repositoryId) {
-        const repo = repositories.find((r) => r.id === task.repositoryId);
-        if (repo?.name?.toLowerCase().includes(query)) return true;
-        if (repo?.local_path?.toLowerCase().includes(query)) return true;
-      }
-
-      return false;
+      return taskMatchesRepositorySearch(task, query, repositoriesById);
     });
   }, [visibleTasks, searchQuery, workspaceState.activeId, repositoriesByWorkspace]);
 

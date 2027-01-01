@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 export type GatewayRequest = {
   action?: string;
@@ -61,6 +61,17 @@ type RecoveryRouteState = {
   resumeFailurePending: boolean;
   restoreFailurePending: boolean;
   statusRequestIds: Set<string>;
+};
+
+type HeldArchiveResumeOptions = {
+  taskId: string;
+  sessionId: string;
+};
+
+export type HeldArchiveResumeRoute = {
+  waitForHeldRequest: () => Promise<GatewayFrame & { id: string }>;
+  releaseHeldRequest: () => void;
+  waitForResponse: () => Promise<GatewayFrame & { id: string }>;
 };
 
 type SocketMessage = string | Buffer;
@@ -216,6 +227,85 @@ export async function routeRecoveryFailureAndRetry(
   });
 }
 
+/** Hold the next resume request for one session until the test releases it. */
+export async function routeHeldArchiveResume(
+  page: Page,
+  options: HeldArchiveResumeOptions,
+): Promise<HeldArchiveResumeRoute> {
+  let heldFrame: (GatewayFrame & { id: string }) | null = null;
+  let server: ServerBridge | null = null;
+  let response: (GatewayFrame & { id: string }) | null = null;
+  let resolveHeld!: (frame: GatewayFrame & { id: string }) => void;
+  let resolveResponse!: (frame: GatewayFrame & { id: string }) => void;
+  const heldRequest = new Promise<GatewayFrame & { id: string }>((resolve) => {
+    resolveHeld = resolve;
+  });
+  const responseReceived = new Promise<GatewayFrame & { id: string }>((resolve) => {
+    resolveResponse = resolve;
+  });
+  let released = false;
+
+  await page.routeWebSocket(/\/ws$/, (socket) => {
+    const connectedServer = socket.connectToServer();
+    server = connectedServer;
+    socket.onMessage((message) => {
+      if (typeof message !== "string") {
+        connectedServer.send(message);
+        return;
+      }
+      const forwarded: string[] = [];
+      for (const part of message.split("\n")) {
+        const frame = parseGatewayFrame(part.trim());
+        const payload = framePayload(frame);
+        if (
+          !released &&
+          frame?.type === "request" &&
+          typeof frame.id === "string" &&
+          frame.action === "session.launch" &&
+          payload?.task_id === options.taskId &&
+          payload.session_id === options.sessionId &&
+          payload.intent === "resume"
+        ) {
+          if (!heldFrame) {
+            heldFrame = frame as GatewayFrame & { id: string };
+            resolveHeld(heldFrame);
+          }
+          continue;
+        }
+        if (part.trim()) forwarded.push(part);
+      }
+      if (forwarded.length > 0) connectedServer.send(forwarded.join("\n"));
+    });
+    connectedServer.onMessage((message) => {
+      if (typeof message === "string" && heldFrame && !response) {
+        for (const part of message.split("\n")) {
+          const frame = parseGatewayFrame(part.trim());
+          if (
+            frame?.id === heldFrame.id &&
+            frame.action === "session.launch" &&
+            (frame.type === "response" || frame.type === "error")
+          ) {
+            response = frame as GatewayFrame & { id: string };
+            resolveResponse(response);
+            break;
+          }
+        }
+      }
+      socket.send(message);
+    });
+  });
+
+  return {
+    waitForHeldRequest: () => heldRequest,
+    releaseHeldRequest: () => {
+      if (!heldFrame || !server) throw new Error("No archived resume request is held");
+      released = true;
+      server.send(JSON.stringify(heldFrame));
+    },
+    waitForResponse: () => responseReceived,
+  };
+}
+
 /** Capture gateway requests emitted after the listener is attached. */
 export function captureGatewayRequests(page: Page): GatewayRequest[] {
   const requests: GatewayRequest[] = [];
@@ -247,4 +337,29 @@ export function sessionLaunchRequests(
   return requests.filter(
     (request) => request.action === "session.launch" && request.payload.session_id === sessionId,
   );
+}
+
+/** Wait for both the unarchive mutation and the task-details refresh it triggers. */
+export async function waitForTaskUnarchive(page: Page, taskId: string): Promise<void> {
+  const unarchiveResponse = page.waitForResponse((response) =>
+    response.url().endsWith(`/api/v1/tasks/${taskId}/unarchive`),
+  );
+  const refreshedTaskResponse = page.waitForResponse(async (response) => {
+    if (
+      response.request().method() !== "GET" ||
+      !response.url().endsWith(`/api/v1/tasks/${taskId}`) ||
+      !response.ok()
+    ) {
+      return false;
+    }
+
+    const task = (await response.json()) as { archived_at?: string | null };
+    return task.archived_at == null;
+  });
+
+  const [response] = await Promise.all([unarchiveResponse, refreshedTaskResponse]);
+  expect(response.ok()).toBe(true);
+  const result = (await response.json()) as { success: boolean; unarchived_ids: string[] };
+  expect(result.success).toBe(true);
+  expect(result.unarchived_ids).toContain(taskId);
 }

@@ -1,0 +1,162 @@
+{
+  "fixture": "controlled remote task; fixture-task / fixture-session / phone-metrics-execution",
+  "events": [
+    {
+      "at": "2026-12-18T16:59:16.802Z",
+      "type": "dom-state",
+      "execution": "phone-metrics-execution",
+      "labels": [
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "Resource use This sample expired. Waiting for a fresh reading. CPU - Memory - Disk -"
+    },
+    {
+      "at": "2026-12-18T16:59:16.808Z",
+      "type": "dom-state",
+      "execution": "phone-metrics-execution",
+      "labels": [
+        "CPU 31%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": true,
+      "text": "Resource use CPU 31% Memory 9.1 GiB / 15.6 GiB \u00b7 58% Disk 4.7 GiB / 98 GiB \u00b7 5% Machine specifications Processor Controlled ARM controller Architecture aarch64 Operating system Controlled Linux ARM 1.0 Visible logical CPUs 4 logical CPUs CPU quota 2.5 CPU equivalents"
+    },
+    {
+      "at": "2026-12-18T16:59:16.988Z",
+      "type": "ui-transition",
+      "event": "phone same execution fresh CPU 31% remains visible in the open sheet"
+    },
+    {
+      "at": "2026-12-18T16:59:18.700Z",
+      "type": "dom-state",
+      "execution": "phone-metrics-execution",
+      "labels": [
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "Resource use This sample expired. Waiting for a fresh reading. CPU - Memory - Disk -"
+    },
+    {
+      "at": "2026-12-18T16:59:18.706Z",
+      "type": "dom-state",
+      "execution": "phone-metrics-execution",
+      "labels": [
+        "CPU 32%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": true,
+      "text": "Resource use CPU 32% Memory 9.1 GiB / 15.6 GiB \u00b7 58% Disk 4.7 GiB / 98 GiB \u00b7 5% Machine specifications Processor Controlled ARM controller Architecture aarch64 Operating system Controlled Linux ARM 1.0 Visible logical CPUs 4 logical CPUs CPU quota 2.5 CPU equivalents"
+    },
+    {
+      "at": "2026-12-18T16:59:18.728Z",
+      "type": "ui-transition",
+      "event": "phone same execution fresh CPU 32% remains visible in the open sheet"
+    },
+    {
+      "at": "2026-12-18T16:59:20.440Z",
+      "type": "dom-state",
+      "execution": "phone-metrics-execution",
+      "labels": [
+        "CPU 33%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": true,
+      "text": "Resource use CPU 33% Memory 9 PiB / 16 PiB \u00b7 58% Disk 4.7 GiB / 98 GiB \u00b7 5% Machine specifications Processor Controlled ARM controller Architecture aarch64 Operating system Controlled Linux ARM 1.0 Visible logical CPUs 4 logical CPUs CPU quota 2.5 CPU equivalents"
+    },
+    {
+      "at": "2026-12-18T16:59:20.461Z",
+      "type": "ui-transition",
+      "event": "phone same execution fresh CPU 33% remains visible in the open sheet"
+    },
+    {
+      "at": "2026-12-18T16:59:20.600Z",
+      "type": "ui-transition",
+      "event": "320px phone sheet wraps large localized capacities without horizontal overflow"
+    },
+    {
+      "at": "2026-12-18T16:59:30.437Z",
+      "type": "dom-state",
+      "execution": "phone-metrics-execution",
+      "labels": [
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "Resource use This sample expired. Waiting for a fresh reading. CPU - Memory - Disk -"
+    },
+    {
+      "at": "2026-12-18T16:59:30.892Z",
+      "type": "ui-transition",
+      "event": "expired phone reading clears machine facts while the task sheet stays open"
+    },
+    {
+      "at": "2026-12-18T16:59:31.199Z",
+      "type": "dom-state",
+      "execution": "phone-metrics-execution",
+      "labels": [
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "Resource use CPU 0% Memory 9.1 GiB / 15.6 GiB \u00b7 58% Disk 4.7 GiB / 98 GiB \u00b7 5%"
+    },
+    {
+      "at": "2026-12-18T16:59:32.333Z",
+      "type": "dom-state",
+      "execution": "phone-metrics-execution",
+      "labels": [
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": true,
+      "text": "Resource use CPU 0% Memory 9.1 GiB / 15.6 GiB \u00b7 58% Disk 4.7 GiB / 98 GiB \u00b7 5% Machine specifications Processor Controlled ARM controller Architecture aarch64 Operating system Controlled Linux ARM 1.0 Visible logical CPUs 4 logical CPUs CPU quota 2.5 CPU equivalents"
+    },
+    {
+      "at": "2026-12-18T16:59:32.528Z",
+      "type": "ui-transition",
+      "event": "fresh phone task sample restores readings and machine facts"
+    },
+    {
+      "at": "2026-12-18T16:59:32.691Z",
+      "type": "ui-transition",
+      "event": "phone disconnect clears scoped machine facts from the still-fresh HTTP response"
+    },
+    {
+      "at": "2026-12-18T16:59:33.794Z",
+      "type": "dom-state",
+      "execution": "phone-metrics-execution",
+      "labels": [
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "Resource use This sample expired. Waiting for a fresh reading. CPU - Memory - Disk -"
+    },
+    {
+      "at": "2026-12-18T16:59:34.092Z",
+      "type": "ui-transition",
+      "event": "phone disabled and failed metric states hide still-fresh scoped machine facts"
+    }
+  ]
+}

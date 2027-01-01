@@ -41,7 +41,7 @@ func (s *Service) DetachTaskPR(ctx context.Context, workspaceID, associationID s
 	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
 		return nil, err
 	}
-	if s.comparisonTargetObserver != nil && tp.RepositoryID != "" {
+	if s.comparisonTargetObserver != nil && tp.RepositoryID != "" && !IsObservationTaskPR(tp) {
 		if err := s.comparisonTargetObserver.RemoveComparisonTargetForChange(
 			ctx,
 			tp.TaskID,

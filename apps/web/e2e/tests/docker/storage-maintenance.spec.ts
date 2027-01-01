@@ -11,6 +11,11 @@ import {
   dockerRemove,
   waitForDockerContainerRemoved,
 } from "../../helpers/docker";
+import {
+  openAllDiskUsage,
+  openStorageRule,
+  submitStorageReviewFor,
+} from "../../helpers/storage-maintenance";
 
 function createStoppedContainer(labels: string[]): string {
   const args = ["create"];
@@ -46,6 +51,7 @@ async function openStorageSettings(page: Page): Promise<void> {
 }
 
 async function refreshStorageOverview(page: Page): Promise<void> {
+  await openAllDiskUsage(page);
   const analyze = page.getByTestId("storage-analyze");
   const managedContainers = page.getByTestId("storage-resource-managed-containers-trigger");
   await analyze.click();
@@ -127,20 +133,18 @@ test("removes only stopped Kandev-labeled containers and gates daemon-wide clean
     // unavailable result. Analyze after creating the fixtures so this test
     // observes the current daemon state instead of that transient snapshot.
     await refreshStorageOverview(testPage);
-    await expect(testPage.getByTestId("storage-docker-build-cache")).toBeDisabled();
     await testPage.getByTestId("storage-resource-managed-containers-trigger").click();
     await expect(testPage.getByTestId("storage-resource-managed-containers")).toContainText(
       "2 managed containers",
     );
-    await testPage.getByTestId("storage-run-now").click();
-    await expect(testPage.getByTestId("storage-run-now")).toHaveAttribute(
-      "data-job-state",
-      "succeeded",
-    );
+    await openStorageRule(testPage, "docker");
+    await expect(testPage.getByTestId("storage-docker-build-cache")).toBeDisabled();
+    await submitStorageReviewFor(testPage, ["kandev_containers"]);
     await expect.poll(() => dockerInspectExists(managed)).toBe(false);
     expect(dockerInspectExists(active)).toBe(true);
     expect(dockerInspectExists(unrelated)).toBe(true);
 
+    await openStorageRule(testPage, "docker");
     await testPage.getByTestId("storage-docker-dedicated").click();
     await testPage.getByTestId("storage-docker-confirm-confirmation").fill("DEDICATED");
     await testPage.getByTestId("storage-docker-confirm").click();

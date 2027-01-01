@@ -11,6 +11,7 @@ import {
   createWebAppStartupProbe,
   parseWebAppStartupResult,
   WEB_APP_STARTUP_TIMEOUT_MS,
+  type WebAppStartupFailureReason,
 } from "./web-app-startup";
 
 type WebAppFrameProps = {
@@ -19,8 +20,9 @@ type WebAppFrameProps = {
   /** The host-owned accessible name. Runtime content is untrusted. */
   title: string;
   className?: string;
+  onDocumentChange?: (document: Document | null) => void;
   onLoad?: () => void;
-  onError?: () => void;
+  onError?: (reason: WebAppStartupFailureReason) => void;
 };
 
 type FrameState = "loading" | "ready" | "unavailable";
@@ -32,8 +34,70 @@ type WebAppFrameLifecycleProps = {
   iframeRef: IframeReference;
   sendAppearance: () => void;
   onLoad?: () => void;
-  onError?: () => void;
+  onError?: (reason: WebAppStartupFailureReason) => void;
 };
+
+type WebAppStartupOutcome =
+  | { result: "ready" }
+  | { result: "failed"; reason: WebAppStartupFailureReason };
+
+type StartupAttempt = {
+  nonce: string;
+  frameWindow: Window | null;
+  settled: boolean;
+  timer: ReturnType<typeof setTimeout> | null;
+};
+
+function useWebAppStartupMessageListener({
+  runtimeUrl,
+  iframeRef,
+  attemptRef,
+  finishAttempt,
+}: {
+  runtimeUrl?: string | null;
+  iframeRef: IframeReference;
+  attemptRef: { current: StartupAttempt | null };
+  finishAttempt: (outcome: WebAppStartupOutcome) => void;
+}) {
+  useLayoutEffect(() => {
+    if (!runtimeUrl) return;
+    const attempt: StartupAttempt = {
+      nonce: createWebAppStartupNonce(),
+      frameWindow: null,
+      settled: false,
+      timer: null,
+    };
+    attemptRef.current = attempt;
+    attempt.timer = setTimeout(
+      () => finishAttempt({ result: "failed", reason: "timeout" }),
+      WEB_APP_STARTUP_TIMEOUT_MS,
+    );
+
+    const handleStartupMessage = (event: MessageEvent<unknown>) => {
+      if (attemptRef.current !== attempt || attempt.settled) return;
+      const currentFrameWindow = iframeRef.current?.contentWindow;
+      if (
+        !currentFrameWindow ||
+        attempt.frameWindow !== currentFrameWindow ||
+        event.source !== currentFrameWindow
+      ) {
+        return;
+      }
+      const result = parseWebAppStartupResult(event.data, attempt.nonce);
+      if (!result) return;
+      finishAttempt(
+        result.result === "ready" ? { result: "ready" } : { result: "failed", reason: result.code },
+      );
+    };
+    window.addEventListener("message", handleStartupMessage);
+    return () => {
+      window.removeEventListener("message", handleStartupMessage);
+      if (attempt.timer !== null) clearTimeout(attempt.timer);
+      attempt.timer = null;
+      if (attemptRef.current === attempt) attemptRef.current = null;
+    };
+  }, [finishAttempt, iframeRef, runtimeUrl]);
+}
 
 function useWebAppFrameLifecycle({
   runtimeUrl,
@@ -47,12 +111,7 @@ function useWebAppFrameLifecycle({
   const onLoadRef = useRef(onLoad);
   const onErrorRef = useRef(onError);
   const sendAppearanceRef = useRef(sendAppearance);
-  const attemptRef = useRef<{
-    nonce: string;
-    frameWindow: Window | null;
-    settled: boolean;
-    timer: ReturnType<typeof setTimeout> | null;
-  } | null>(null);
+  const attemptRef = useRef<StartupAttempt | null>(null);
 
   useEffect(() => {
     onLoadRef.current = onLoad;
@@ -70,7 +129,7 @@ function useWebAppFrameLifecycle({
     if (frameReadyRef.current) sendAppearance();
   }, [sendAppearance]);
 
-  const finishAttempt = useCallback((result: "ready" | "failed") => {
+  const finishAttempt = useCallback((outcome: WebAppStartupOutcome) => {
     const attempt = attemptRef.current;
     if (!attempt || attempt.settled) return;
     attempt.settled = true;
@@ -78,10 +137,10 @@ function useWebAppFrameLifecycle({
       clearTimeout(attempt.timer);
       attempt.timer = null;
     }
-    if (result === "failed") {
+    if (outcome.result === "failed") {
       frameReadyRef.current = false;
       setFrameState("unavailable");
-      onErrorRef.current?.();
+      onErrorRef.current?.(outcome.reason);
       return;
     }
     frameReadyRef.current = true;
@@ -93,39 +152,7 @@ function useWebAppFrameLifecycle({
     });
   }, []);
 
-  useLayoutEffect(() => {
-    if (!runtimeUrl) return;
-    const attempt = {
-      nonce: createWebAppStartupNonce(),
-      frameWindow: null as Window | null,
-      settled: false,
-      timer: null as ReturnType<typeof setTimeout> | null,
-    };
-    attemptRef.current = attempt;
-    attempt.timer = setTimeout(() => finishAttempt("failed"), WEB_APP_STARTUP_TIMEOUT_MS);
-
-    const handleStartupMessage = (event: MessageEvent<unknown>) => {
-      if (attemptRef.current !== attempt || attempt.settled) return;
-      const currentFrameWindow = iframeRef.current?.contentWindow;
-      if (
-        !currentFrameWindow ||
-        attempt.frameWindow !== currentFrameWindow ||
-        event.source !== currentFrameWindow
-      ) {
-        return;
-      }
-      const result = parseWebAppStartupResult(event.data, attempt.nonce);
-      if (!result) return;
-      finishAttempt(result.result);
-    };
-    window.addEventListener("message", handleStartupMessage);
-    return () => {
-      window.removeEventListener("message", handleStartupMessage);
-      if (attempt.timer !== null) clearTimeout(attempt.timer);
-      attempt.timer = null;
-      if (attemptRef.current === attempt) attemptRef.current = null;
-    };
-  }, [finishAttempt, iframeRef, runtimeUrl]);
+  useWebAppStartupMessageListener({ runtimeUrl, iframeRef, attemptRef, finishAttempt });
 
   const handleLoad = useCallback(() => {
     const attempt = attemptRef.current;
@@ -136,21 +163,34 @@ function useWebAppFrameLifecycle({
     frameWindow.postMessage(createWebAppStartupProbe(attempt.nonce), "*");
   }, [iframeRef]);
 
-  const handleError = useCallback(() => finishAttempt("failed"), [finishAttempt]);
-
-  return { frameState, handleLoad, handleError };
+  return { frameState, handleLoad };
 }
 
 /**
  * Hosts a static plugin web application without bringing it into the SPA
- * process. The sandbox deliberately omits allow-same-origin, top navigation,
- * popups, downloads, and a privileged host bridge.
+ * process. The sandbox preserves same-origin requests while omitting top
+ * navigation, popups, downloads, and a privileged host bridge.
  */
-export function WebAppFrame({ runtimeUrl, title, className, onLoad, onError }: WebAppFrameProps) {
+export function WebAppFrame({
+  runtimeUrl,
+  title,
+  className,
+  onDocumentChange,
+  onLoad,
+  onError,
+}: WebAppFrameProps) {
   const { isMobile } = useResponsiveBreakpoint();
   const { t } = useTranslation();
   const { resolvedTheme } = useTheme();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+
+  const documentChangeRef = useRef(onDocumentChange);
+  documentChangeRef.current = onDocumentChange;
+
+  const setFrameRef = useCallback((frame: HTMLIFrameElement | null) => {
+    iframeRef.current = frame;
+    if (!frame) documentChangeRef.current?.(null);
+  }, []);
 
   const sendAppearance = useCallback(() => {
     const target = iframeRef.current?.contentWindow;
@@ -158,7 +198,7 @@ export function WebAppFrame({ runtimeUrl, title, className, onLoad, onError }: W
     target.postMessage(resolveWebAppAppearance(document, resolvedTheme), "*");
   }, [resolvedTheme]);
 
-  const { frameState, handleLoad, handleError } = useWebAppFrameLifecycle({
+  const { frameState, handleLoad } = useWebAppFrameLifecycle({
     runtimeUrl,
     iframeRef,
     sendAppearance,
@@ -179,17 +219,23 @@ export function WebAppFrame({ runtimeUrl, title, className, onLoad, onError }: W
       aria-busy={frameState === "loading"}
     >
       {runtimeUrl && frameState !== "unavailable" ? (
+        // No onError here: React never attaches a DOM "error" listener for iframe/object/embed
+        // (it only listens for "load"), so a document-load failure is unobservable from the
+        // frame element itself. It surfaces only through the guest's own postMessage handshake
+        // (the "document_error" reason) or the startup timeout.
         <iframe
           key={runtimeUrl}
           title={title}
           src={runtimeUrl}
-          ref={iframeRef}
-          sandbox="allow-scripts allow-forms"
+          ref={setFrameRef}
+          sandbox="allow-scripts allow-forms allow-same-origin"
           referrerPolicy="no-referrer"
           loading="eager"
           className="block h-full min-h-0 w-full min-w-0 flex-1 border-0"
-          onLoad={handleLoad}
-          onError={handleError}
+          onLoad={(event) => {
+            onDocumentChange?.(event.currentTarget.contentDocument);
+            handleLoad();
+          }}
         />
       ) : null}
       {frameState !== "ready" && (

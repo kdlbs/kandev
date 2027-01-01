@@ -1,9 +1,15 @@
-import type { StateCreator } from "zustand";
+import type { SliceCreator } from "@/lib/state/slice-creator";
+
 import type { WorkspaceSlice, WorkspaceSliceState } from "./types";
 import type { RepositoryBranchPolicy, RepositorySet } from "@/lib/types/http";
+import {
+  createWorkspaceRunningTaskCountActions,
+  defaultWorkspaceRunningTaskCountsState,
+} from "./workspace-running-counts";
 
 export const defaultWorkspaceState: WorkspaceSliceState = {
-  workspaces: { items: [], activeId: null },
+  workspaces: { items: [], activeId: null, activeIdRevision: 0 },
+  workspaceRunningTaskCounts: defaultWorkspaceRunningTaskCountsState,
   repositories: { itemsByWorkspaceId: {}, loadingByWorkspaceId: {}, loadedByWorkspaceId: {} },
   repositorySets: {
     itemsByWorkspaceId: {},
@@ -31,12 +37,7 @@ export const defaultWorkspaceState: WorkspaceSliceState = {
   },
 };
 
-export const createWorkspaceSlice: StateCreator<
-  WorkspaceSlice,
-  [["zustand/immer", never]],
-  [],
-  WorkspaceSlice
-> = (set, get) => ({
+export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => ({
   ...defaultWorkspaceState,
   setActiveWorkspace: (workspaceId) => {
     if (get().workspaces.activeId === workspaceId) {
@@ -48,6 +49,7 @@ export const createWorkspaceSlice: StateCreator<
     (get() as WorkspaceSliceWithKanbanReset).resetKanbanWorkspaceContext?.();
     set((draft) => {
       draft.workspaces.activeId = workspaceId;
+      draft.workspaces.activeIdRevision = (draft.workspaces.activeIdRevision ?? 0) + 1;
     });
   },
   setWorkspaces: (workspaces) =>
@@ -74,6 +76,8 @@ export const createWorkspaceSlice: StateCreator<
         repositories[existingIndex] = repository;
       }
       draft.repositories.itemsByWorkspaceId[workspaceId] = repositories;
+      const revisions = (draft.repositories.revisionByWorkspaceId ??= {});
+      revisions[workspaceId] = (revisions[workspaceId] ?? 0) + 1;
       if (loaded !== undefined) {
         draft.repositories.loadedByWorkspaceId[workspaceId] = loaded;
       }
@@ -122,6 +126,7 @@ export const createWorkspaceSlice: StateCreator<
     set((draft) => {
       draft.repositories.loadedByWorkspaceId[workspaceId] = false;
     }),
+  ...createWorkspaceRunningTaskCountActions(set, get),
   ...createRepositorySetActions(set),
   ...createRepositoryBranchPolicyActions(set),
 });
@@ -179,12 +184,12 @@ function createRepositorySetActions(
       }),
     removeRepositorySet: (workspaceId, setId) =>
       set((draft) => {
+        bumpRepositorySetRevision(draft, workspaceId);
         const sets = draft.repositorySets.itemsByWorkspaceId[workspaceId];
         if (!sets) return;
         draft.repositorySets.itemsByWorkspaceId[workspaceId] = sets.filter(
           (candidate) => candidate.id !== setId,
         );
-        bumpRepositorySetRevision(draft, workspaceId);
       }),
     invalidateRepositorySets: (workspaceId) =>
       set((draft) => {

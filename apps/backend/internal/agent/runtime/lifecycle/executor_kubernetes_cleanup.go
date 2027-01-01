@@ -22,6 +22,12 @@ func (r *KubernetesExecutor) StopInstance(ctx context.Context, instance *Executo
 	if instance == nil {
 		return nil
 	}
+	if err := r.resolveTaskKubernetesStopOwnership(ctx, instance); err != nil {
+		return err
+	}
+	if getMetadataBool(instance.Metadata, metadataKubernetesTaskOwned) {
+		return r.stopSharedKubernetesInstance(ctx, instance)
+	}
 	unlock := r.lockInstance(instance.InstanceID)
 	defer unlock()
 
@@ -175,6 +181,7 @@ func (r *KubernetesExecutor) runKubernetesTerminalCleanupScript(
 	err := streams.Exec(cleanupCtx, kubeexecutor.ExecRequest{
 		Namespace: recorded.namespace,
 		Pod:       recorded.podName,
+		PodUID:    recorded.podUID,
 		Container: recorded.mainContainer,
 		Command:   []string{"sh", "-c", resolved},
 		Stdout:    io.Discard,
@@ -283,6 +290,7 @@ func kubernetesCleanupInventory(
 	req := &ExecutorCreateRequest{
 		TaskID:              instance.TaskID,
 		SessionID:           instance.SessionID,
+		TaskEnvironmentID:   getMetadataString(instance.Metadata, MetadataKeyKubernetesResourceEnvironmentID),
 		PreviousExecutionID: getMetadataString(metadata, MetadataKeyKubernetesResourceInstanceID),
 		Metadata:            metadata,
 	}

@@ -2,13 +2,18 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand"
 	"time"
 
+	runsmodels "github.com/kandev/kandev/internal/runs/models"
+
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/office/models"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 )
 
 // MaxRetryCount is the maximum number of retry attempts before marking failed.
@@ -24,9 +29,27 @@ var retryDelays = []time.Duration{
 
 // HandleRunFailure handles a failed run by scheduling a retry or
 // marking it as permanently failed and escalating to the CEO agent.
+// A launch-validation failure and an explicitly permanent workspace refusal
+// (including a required worktree proven unavailable for reuse) are never
+// retried. Other workspace errors may be inconclusive repository
+// reads or ownership races, so they keep the bounded retry path. Inheritance
+// that is still pending on a live parent is recorded once before retry.
 func (s *Service) HandleRunFailure(
-	ctx context.Context, run *models.Run, runErr error,
+	ctx context.Context, run *runsmodels.Run, runErr error,
 ) error {
+	if errors.Is(runErr, ErrRunSessionSettlementUnconfirmed) {
+		s.logger.Warn("holding taskless run until run-session settlement is confirmed",
+			zap.String("run_id", run.ID), zap.Error(runErr))
+		return nil
+	}
+	pendingInheritance := errors.Is(runErr, taskmodels.ErrInheritedWorkspacePending)
+	if routingerr.IsBuiltCommandValidationError(runErr) ||
+		errors.Is(runErr, taskmodels.ErrWorkspaceReusePermanent) {
+		return s.escalateFailure(ctx, run, runErr)
+	}
+	if pendingInheritance && run.RetryCount == 0 {
+		s.recordInheritancePending(ctx, run, runErr)
+	}
 	if run.RetryCount < MaxRetryCount {
 		errMsg := ""
 		if runErr != nil {
@@ -42,8 +65,25 @@ func (s *Service) HandleRunFailure(
 	return s.escalateFailure(ctx, run, runErr)
 }
 
+// recordInheritancePending makes a launch that waits for its parent's
+// workspace visible on its first deferral without escalating it: a warn run
+// event and a run-scoped activity entry both carry the refusal reason.
+func (s *Service) recordInheritancePending(ctx context.Context, run *runsmodels.Run, runErr error) {
+	reason := runErr.Error()
+	s.AppendRunEvent(ctx, run.ID, "workspace.inheritance_pending", "warn", map[string]interface{}{
+		runEventFieldErrorMessage: reason,
+	})
+	agent, err := s.GetAgentFromConfig(ctx, run.AgentProfileID)
+	if err != nil {
+		return
+	}
+	s.LogActivityWithRun(ctx, agent.WorkspaceID, "system", "scheduler",
+		"run.workspace_pending", "agent", run.AgentProfileID,
+		mustJSON(map[string]string{"run_id": run.ID, "reason": run.Reason, "error": reason}), run.ID, "")
+}
+
 // scheduleRetry re-queues the run with exponential backoff + jitter.
-func (s *Service) scheduleRetry(ctx context.Context, run *models.Run) error {
+func (s *Service) scheduleRetry(ctx context.Context, run *runsmodels.Run) error {
 	if stale, reason := isRetryStale(run); stale {
 		return s.cancelRetry(ctx, run, reason)
 	}
@@ -65,7 +105,7 @@ func (s *Service) scheduleRetry(ctx context.Context, run *models.Run) error {
 // logging the source and the parsed reset time for observability.
 func (s *Service) scheduleRetryAt(
 	ctx context.Context,
-	run *models.Run,
+	run *runsmodels.Run,
 	retryAt time.Time,
 	source string,
 ) error {
@@ -88,7 +128,7 @@ func (s *Service) scheduleRetryAt(
 const retryMaxAge = 24 * time.Hour
 
 // isRetryStale returns (true, reason) when retrying the run would be pointless.
-func isRetryStale(run *models.Run) (bool, string) {
+func isRetryStale(run *runsmodels.Run) (bool, string) {
 	if time.Since(run.RequestedAt) > retryMaxAge {
 		return true, "run_too_old"
 	}
@@ -99,7 +139,7 @@ func isRetryStale(run *models.Run) (bool, string) {
 // recording and the OfficeRunProcessed broadcast only happen when the
 // cancel actually applied: a run another writer already finished or
 // failed must not be reported to subscribers as cancelled.
-func (s *Service) cancelRetry(ctx context.Context, run *models.Run, reason string) error {
+func (s *Service) cancelRetry(ctx context.Context, run *runsmodels.Run, reason string) error {
 	s.logger.Info("cancelling stale run retry",
 		zap.String("run_id", run.ID),
 		zap.String("reason", reason))
@@ -119,7 +159,7 @@ func (s *Service) cancelRetry(ctx context.Context, run *models.Run, reason strin
 // escalateFailure marks the run as permanently failed, logs an inbox
 // item, and queues an agent_error run for the CEO agent.
 func (s *Service) escalateFailure(
-	ctx context.Context, run *models.Run, runErr error,
+	ctx context.Context, run *runsmodels.Run, runErr error,
 ) error {
 	wrote, err := s.FailRun(ctx, run.ID)
 	if err != nil {
@@ -170,7 +210,7 @@ func (s *Service) escalateFailure(
 // queueCEOAgentError. A run failed by a budget-admission fault must not
 // queue any new run, by any path.
 func (s *Service) failRunNoEscalation(
-	ctx context.Context, run *models.Run, agent *models.AgentInstance,
+	ctx context.Context, run *runsmodels.Run, agent *models.AgentInstance,
 	cause budgetDeferralCause, policyID string,
 ) error {
 	wrote, err := s.FailRun(ctx, run.ID)
@@ -208,7 +248,7 @@ func (s *Service) failRunNoEscalation(
 // loop.
 func (s *Service) queueCEOAgentError(
 	ctx context.Context, agent *models.AgentInstance,
-	run *models.Run, errMsg string,
+	run *runsmodels.Run, errMsg string,
 ) {
 	ceos, err := s.ListAgentInstancesFiltered(ctx, agent.WorkspaceID,
 		AgentListFilter{Role: string(models.AgentRoleCEO)})

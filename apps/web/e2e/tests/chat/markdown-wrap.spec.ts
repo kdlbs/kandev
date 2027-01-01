@@ -144,6 +144,8 @@ test.describe("Markdown text wrapping", () => {
     const firstColumnCode = table.locator("tbody tr").nth(1).locator("td").first().locator("code");
 
     await expect(table).toBeVisible({ timeout: 30_000 });
+    await session.waitForChatIdle();
+    await expect(firstColumnCode).toHaveText("strictDepBuilds: true");
     expect(await tableWrapper.evaluate((element) => element.clientWidth)).toBe(255);
     expect(
       await firstColumnCode.evaluate((code) => {
@@ -368,9 +370,11 @@ test.describe("Markdown text wrapping", () => {
 
     await expect(table).toBeVisible({ timeout: 30_000 });
     await expect(firstCell).toContainText(marker);
-    expect(
-      await firstCell.evaluate((cell) => cell.getBoundingClientRect().width),
-    ).toBeGreaterThanOrEqual(96);
+    await expect
+      .poll(() => firstCell.evaluate((cell) => cell.getBoundingClientRect().width), {
+        timeout: 10_000,
+      })
+      .toBeGreaterThanOrEqual(96);
     expect(
       await firstCell.evaluate((cell) => {
         const range = document.createRange();
@@ -414,9 +418,9 @@ test.describe("Markdown text wrapping", () => {
     const tableWrapper = table.locator("xpath=..");
 
     await expect(table).toBeVisible();
-    expect(
-      await tableWrapper.evaluate((element) => element.scrollWidth > element.clientWidth + 1),
-    ).toBe(true);
+    await expect
+      .poll(() => tableWrapper.evaluate((element) => element.scrollWidth > element.clientWidth + 1))
+      .toBe(true);
     await expectNoMarkdownOverflow(testPage);
     await expectNoDocumentOverflow(testPage);
   });

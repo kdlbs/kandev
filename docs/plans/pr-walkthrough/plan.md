@@ -61,9 +61,15 @@ decoupled from the code-review App token. The job runs for `opened`,
 runs when the label is `generate-pr-walkthrough`.
 
 Use the shared base-controlled setup action for OpenCode. Select
-`opencode-go/muse-spark-1.2-contributor` with `--model`. Select its built-in
-`high` reasoning variant with `--variant`. The pinned OpenCode 1.17.7 model
-catalog declares this variant, so no custom provider override is necessary.
+`opencode/deepseek-v4.1-flash-free` with `--model` and its built-in `high`
+reasoning variant with `--variant`. The pinned OpenCode 1.19.3 catalog declares
+this variant, so no custom provider override is necessary.
+
+OpenCode lists this model as free for a limited time. Its provider has zero
+retention and does not use inputs for training. The PR patch and prepared
+PR-head context are sent to it. Check the current
+[OpenCode model policy](https://dev.opencode.ai/v2/docs/console/models) before
+replacing it.
 
 The job will:
 

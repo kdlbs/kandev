@@ -5,15 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/kandev/kandev/internal/auth"
+	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/plugins/manifest"
 	"github.com/kandev/kandev/internal/plugins/state"
-	"github.com/kandev/kandev/pkg/pluginsdk"
+	"github.com/kdlbs/kandev/pluginsdk"
 )
 
 // pluginHost implements pluginsdk.Host (the kandev.plugin.v1 Host RPCs, §3
@@ -37,8 +40,14 @@ type pluginHost struct {
 	// host_data.go; this embed only remains as defense-in-depth.
 	pluginsdk.UnimplementedHostData
 
-	pluginID     string
-	capabilities manifest.Capabilities
+	service             *Service
+	pluginID            string
+	installationID      string
+	commandStore        *state.CommandStore
+	capabilities        manifest.Capabilities
+	hasSidebarGroupings bool
+	exactSnapshotMu     sync.Mutex
+	exactSnapshots      *exactReadSnapshotStore
 	// repositoryProviders is the manifest-declared set of provider IDs this
 	// plugin owns. Only these IDs may use the trusted remote-descriptor path
 	// when creating a task; a plugin cannot claim another provider merely by
@@ -65,18 +74,24 @@ type pluginHost struct {
 	workflowSteps    workflowStepLister
 	agentProfiles    agentProfileDataSource
 	sessionCodeStats sessionCodeStatsSource
+	usageDep         func() sessionUsageSource
 	messageData      messageDataSource
 	interactionData  interactionDataSource
 	taskPRs          taskPRSource
 	// taskPRsDep resolves the source at read time so a host created before
 	// SetTaskPRSource still observes the late wiring.
 	taskPRsDep func() taskPRSource
+	// pendingTaskTransitions resolves the orchestrator queue at read time for
+	// hosts created before its late backend wiring.
+	pendingTaskTransitions func() pendingTaskTransitionSource
 
 	// taskWriter backs the CreateTask/UpdateTask write RPCs (ADR 0043
 	// phase 2, capability api_write:tasks). Wired via SetDataSources like the
 	// readers — the task service is available at data-source wiring time. See
 	// host_write.go.
-	taskWriter taskWriter
+	taskWriter            taskWriter
+	workspaceAdminWriter  WorkspaceAdminWriter
+	sourceIssueController SourceIssueController
 
 	// writeDeps returns the live task messenger and task starter behind the
 	// SendMessage RPC (api_write:messages) and CreateTask's start_agent. Read
@@ -92,7 +107,8 @@ type pluginHost struct {
 	// plugins spawn, so a snapshot would strand those hosts with a nil
 	// responder for their whole lifetime. nil on a bare test host.
 	// See host_interactions.go.
-	interactionDeps func() interactionResponder
+	interactionDeps        func() interactionResponder
+	executionControllerDep func() exactExecutionController
 
 	// utilityDeps returns the live utility invocation dependencies at call time
 	// rather than a spawn-time snapshot. The runner is constructed late in boot,
@@ -100,6 +116,28 @@ type pluginHost struct {
 	// effect without a plugin restart. nil on a bare test host.
 	// See host_utility.go.
 	utilityDeps func() (utilityDefaultProfileSource, agentProfileSource, utilityRunner)
+
+	// agentConversations provides the managed workspace agent conversation
+	// operations — EnsureAgentConversation / DispatchAgentConversation /
+	// DeleteAgentConversation. Wired by backendapp via SetAgentConversations
+	// and read through agentConversationsDeps (live, not snapshotted at
+	// hostForPlugin time, for the same late-wiring reason as writeDeps).
+	agentConversations         func() AgentConversationService
+	managedConversations       func() ManagedAgentConversationService
+	managedAutomationSchedules func() ManagedConversationScheduleService
+	automationHistoryDataDep   func() AutomationHistoryDataSource
+
+	// log receives the dependency-derivation-failure diagnostic emitted by
+	// attachDependencies (see host_data_dependencies.go). nil on a bare test
+	// host; attachDependencies skips logging rather than panicking.
+	log *logger.Logger
+
+	// instanceID identifies the canvas plugin instance a request is scoped
+	// to, set by Service.webAppHost. Empty on a gRPC plugin's host, which has
+	// no instance identity distinct from pluginID: every managed plugin uses
+	// one implicit global instance, so attachDependencies logs pluginID as
+	// the instance in that case.
+	instanceID string
 }
 
 var _ pluginsdk.Host = (*pluginHost)(nil)
@@ -126,6 +164,13 @@ func invalidArgument(msg string) error {
 	return status.Error(codes.InvalidArgument, msg)
 }
 
+// resourceExhausted builds the gRPC error a Host data reader returns when a
+// batch read would exceed a hard response-size bound (e.g. the dependency
+// projection's fan-out cap) rather than silently truncate it.
+func resourceExhausted(msg string) error {
+	return status.Error(codes.ResourceExhausted, msg)
+}
+
 func (h *pluginHost) GetState(ctx context.Context, scope, scopeID, key string) (map[string]any, bool, error) {
 	if !h.capabilities.State {
 		return nil, false, permissionDenied("state")
@@ -149,14 +194,22 @@ func (h *pluginHost) SetState(ctx context.Context, scope, scopeID, key string, v
 	if err != nil {
 		return fmt.Errorf("plugins: marshal state value: %w", err)
 	}
-	return h.state.Set(ctx, h.pluginID, scope, scopeID, key, raw)
+	if err := h.state.Set(ctx, h.pluginID, scope, scopeID, key, raw); err != nil {
+		return err
+	}
+	h.notifySidebarGroupingState(ctx, scope, scopeID)
+	return nil
 }
 
 func (h *pluginHost) DeleteState(ctx context.Context, scope, scopeID, key string) error {
 	if !h.capabilities.State {
 		return permissionDenied("state")
 	}
-	return h.state.Delete(ctx, h.pluginID, scope, scopeID, key)
+	if err := h.state.Delete(ctx, h.pluginID, scope, scopeID, key); err != nil {
+		return err
+	}
+	h.notifySidebarGroupingState(ctx, scope, scopeID)
+	return nil
 }
 
 func (h *pluginHost) ListState(ctx context.Context, scope, scopeID string) ([]pluginsdk.StateEntry, error) {
@@ -260,7 +313,17 @@ func (h *pluginHost) SetSecret(ctx context.Context, key, value string) error {
 		return err
 	}
 	vaultID := pluginSecretID(h.pluginID, key)
-	return h.secrets.Set(ctx, vaultID, vaultID, value)
+	fences, _, err := h.suspendSSOSecretWrite(ctx, vaultID)
+	if err != nil {
+		return err
+	}
+	if err := h.secrets.Set(ctx, vaultID, vaultID, value); err != nil {
+		return err
+	}
+	if h.service != nil {
+		return h.service.completeSSOBindingWrite(ctx, fences)
+	}
+	return nil
 }
 
 // DeleteSecret removes a plugin-owned secret. Deleting a missing key is not
@@ -269,11 +332,28 @@ func (h *pluginHost) DeleteSecret(ctx context.Context, key string) error {
 	if err := h.checkSecretAccess(key); err != nil {
 		return err
 	}
-	err := h.secrets.Delete(ctx, pluginSecretID(h.pluginID, key))
-	if isSecretNotFound(err) {
-		return nil
+	vaultID := pluginSecretID(h.pluginID, key)
+	fences, _, err := h.suspendSSOSecretWrite(ctx, vaultID)
+	if err != nil {
+		return err
 	}
-	return err
+	err = h.secrets.Delete(ctx, vaultID)
+	if err != nil && !isSecretNotFound(err) {
+		return err
+	}
+	if h.service != nil {
+		if completeErr := h.service.completeSSOBindingWrite(ctx, fences); completeErr != nil {
+			return completeErr
+		}
+	}
+	return nil
+}
+
+func (h *pluginHost) suspendSSOSecretWrite(ctx context.Context, vaultID string) ([]auth.SSOBindingWriteFence, string, error) {
+	if h.service == nil {
+		return nil, "", nil
+	}
+	return h.service.suspendSSOSecretWrite(ctx, h.pluginID, vaultID)
 }
 
 // checkSecretAccess is the shared gate for the plugin-scoped secret RPCs:
@@ -312,7 +392,19 @@ func (h *pluginHost) EmitEvent(ctx context.Context, name string, payload map[str
 	}
 	subject := "plugin." + h.pluginID + "." + name
 	event := bus.NewEvent(subject, "plugin:"+h.pluginID, payload)
+	if h.HostCallContextEnabled() {
+		event.PluginOrigin = &bus.PluginEventOrigin{PluginID: h.pluginID, Reference: pluginsdk.HostCallReference(ctx)}
+	}
 	return h.bus.Publish(ctx, subject, event)
+}
+
+// AgentConversations returns the agent conversation manager. It always
+// returns a usable manager — an undeclared capability or missing wiring is
+// denied per call with a typed error (see pluginHostAgentConversationManager.
+// resolve), because the gRPC server adapter calls methods on it directly and
+// a nil interface would panic the host server.
+func (h *pluginHost) AgentConversations() pluginsdk.AgentConversationManager {
+	return &pluginHostAgentConversationManager{host: h}
 }
 
 // unmarshalStateValue decodes a plugin_state row's JSON value into a

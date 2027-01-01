@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  SETTINGS_TARGET_DISCLOSURE_OPEN_EVENT,
   SETTINGS_TARGET_ATTRIBUTE,
   SETTINGS_TARGET_HIGHLIGHT_ATTRIBUTE,
   createSettingsTargetRegistry,
@@ -67,6 +68,60 @@ describe("settings target registry", () => {
 
     expect(reveal).toHaveBeenCalledTimes(2);
   });
+
+  it("waits for a hidden target until its owning tab is visible", () => {
+    const reveal = vi.fn();
+    const registry = createSettingsTargetRegistry(reveal);
+    const panel = document.createElement("div");
+    panel.hidden = true;
+    const target = document.createElement("div");
+    panel.appendChild(target);
+    document.body.appendChild(panel);
+
+    registry.register("backups", target);
+    expect(registry.request("backups")).toBe(false);
+    expect(reveal).not.toHaveBeenCalled();
+
+    panel.hidden = false;
+    registry.register("backups", target);
+    expect(reveal).toHaveBeenCalledWith(target);
+  });
+
+  it("activates a registered action without scrolling an element", () => {
+    const reveal = vi.fn();
+    const activate = vi.fn();
+    const registry = createSettingsTargetRegistry(reveal);
+    registry.registerAction("runtime-updates", activate);
+
+    expect(registry.request("runtime-updates")).toBe(true);
+    expect(activate).toHaveBeenCalledOnce();
+    expect(reveal).not.toHaveBeenCalled();
+  });
+
+  it("resolves a pending action request when delayed metadata registers it", () => {
+    const activate = vi.fn();
+    const registry = createSettingsTargetRegistry(vi.fn());
+
+    expect(registry.request("runtime-update-claude-acp")).toBe(false);
+    expect(activate).not.toHaveBeenCalled();
+    registry.registerAction("runtime-update-claude-acp", activate);
+
+    expect(activate).toHaveBeenCalledOnce();
+  });
+
+  it("keeps element targets unchanged when actions share the registry", () => {
+    vi.useFakeTimers();
+    const reveal = vi.fn();
+    const registry = createSettingsTargetRegistry(reveal);
+    const target = document.createElement("div");
+    document.body.appendChild(target);
+    registry.registerAction("runtime-updates", vi.fn());
+    registry.register("backups", target);
+
+    expect(registry.request("backups")).toBe(true);
+    expect(reveal).toHaveBeenCalledWith(target);
+    vi.useRealTimers();
+  });
 });
 
 describe("revealSettingsTarget", () => {
@@ -102,7 +157,30 @@ describe("revealSettingsTarget", () => {
     expect(target.scrollIntoView).toHaveBeenCalledWith({ behavior: "auto", block: "center" });
     expect(document.activeElement).toBe(marked);
   });
+});
 
+describe("revealSettingsTarget disclosures", () => {
+  it("opens enclosing native details before focusing a discovered control", () => {
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    const target = document.createElement("div");
+    const input = document.createElement("input");
+    target.appendChild(input);
+    details.append(summary, target);
+    document.body.appendChild(details);
+    target.scrollIntoView = vi.fn();
+    const opened = vi.fn();
+    details.addEventListener(SETTINGS_TARGET_DISCLOSURE_OPEN_EVENT, opened);
+
+    revealSettingsTarget(target, { reducedMotion: true });
+
+    expect(details.open).toBe(true);
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(input);
+  });
+});
+
+describe("revealSettingsTarget settling", () => {
   it("re-centers the target when surrounding content grows while settling", () => {
     vi.useFakeTimers();
     let callback: ResizeObserverCallback | undefined;
@@ -180,4 +258,13 @@ describe("revealSettingsTarget", () => {
     resize(400);
     expect(target.scrollIntoView).toHaveBeenCalledTimes(1);
   });
+});
+
+it("focuses the setting control rather than its optional info button", () => {
+  const row = document.createElement("div");
+  row.innerHTML = '<button data-settings-info="true">Info</button><input type="number" />';
+  document.body.append(row);
+  revealSettingsTarget(row, { settleDurationMs: 0 });
+  expect(document.activeElement).toBe(row.querySelector("input"));
+  row.remove();
 });

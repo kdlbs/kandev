@@ -10,6 +10,8 @@ import type { AvailableCommand } from "@/lib/state/slices/session-runtime/types"
 import type { Message } from "@/lib/types/http";
 import { sessionId, taskId } from "@/lib/types/http";
 
+const MOCK_SMART = "Mock Smart";
+
 function userMessage(turnId: string, content: string): Message {
   return {
     id: `user-${turnId}`,
@@ -73,9 +75,7 @@ describe("isKnownCommand", () => {
 
 describe("emptyTurnNoticeText", () => {
   it("generic notice for a non-slash prompt", () => {
-    expect(emptyTurnNoticeText(null, false)).toBe(
-      "The agent finished without producing any output.",
-    );
+    expect(emptyTurnNoticeText(null, false)).toBe("The agent finished without a reply.");
   });
   it("unknown-command notice mentions resending without the slash", () => {
     const text = emptyTurnNoticeText("pr-fixup", false);
@@ -98,8 +98,63 @@ describe("computeEmptyTurnNotice", () => {
     expect(computeEmptyTurnNotice(baseInput({ hadOutput: undefined }))).toBeNull();
   });
 
+  it("shows an owned backend receipt before the initiating message finishes loading", () => {
+    const notice = computeEmptyTurnNotice(
+      baseInput({
+        messages: [],
+        configuration_result: {
+          status: "applied",
+          config_id: "primary_model",
+          requested: MOCK_SMART,
+          effective: MOCK_SMART,
+          confirmed: true,
+        },
+      }),
+    );
+    expect(notice?.metadata?.variant).toBe("configuration_command_feedback");
+  });
+
+  it("does not show an incomplete command receipt", () => {
+    expect(
+      computeEmptyTurnNotice(
+        baseInput({
+          messages: [],
+          configuration_result: {
+            status: "applied",
+            requested: MOCK_SMART,
+            effective: MOCK_SMART,
+            confirmed: true,
+          },
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("accepts a provider-specific model option ID for /model receipts", () => {
+    const notice = computeEmptyTurnNotice(
+      baseInput({
+        messages: [userMessage("turn-1", "/model model-b")],
+        configuration_result: {
+          status: "applied",
+          config_id: "primary_model",
+          requested: "Model B",
+          effective: "Model B",
+          confirmed: true,
+        },
+      }),
+    );
+    expect(notice?.metadata?.variant).toBe("configuration_command_feedback");
+  });
+});
+
+describe("computeEmptyTurnNotice presentation", () => {
   it("returns null on quick-chat / config-chat surfaces", () => {
     expect(computeEmptyTurnNotice(baseInput({ isEphemeralSurface: true }))).toBeNull();
+  });
+
+  it("returns null for a session known to use CLI passthrough", () => {
+    const input = Object.assign(baseInput(), { isPassthrough: true });
+    expect(computeEmptyTurnNotice(input)).toBeNull();
   });
 
   it("returns null when a notice already exists for this turn (once per turn)", () => {
@@ -127,7 +182,7 @@ describe("computeEmptyTurnNotice", () => {
     expect(notice?.author_type).toBe("agent");
     expect(notice?.turn_id).toBe("turn-1");
     expect(notice?.metadata?.empty_turn).toBe(true);
-    expect(notice?.content).toBe("The agent finished without producing any output.");
+    expect(notice?.content).toBe("The agent finished without a reply.");
   });
 
   it("builds an unknown-command notice", () => {

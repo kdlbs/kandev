@@ -23,6 +23,13 @@ export type NeedsYouInboxWorkspaceState = {
   // The generation of the last response actually applied to this workspace's
   // rows, for the stale-response guard.
   appliedGeneration: number;
+  // Whether the last applied response was a successful page, as opposed to an
+  // error or no response ever having applied. `status` alone cannot answer
+  // this during a refresh: `beginNeedsYouInboxRead` overwrites `status` to
+  // "loading" without touching what preceded it, so a refresh that follows a
+  // failed read and a refresh that follows a successful one are otherwise the
+  // same tuple.
+  lastAppliedOk: boolean;
 };
 
 export type NeedsYouInboxSliceState = {
@@ -37,6 +44,7 @@ export type NeedsYouInboxSliceState = {
     // per-workspace -- every trigger re-reads whichever workspace is active
     // when it fires, never the one the event happened to name.
     refreshTick: number;
+    manualRetryTick: number;
   };
 };
 
@@ -66,6 +74,8 @@ export type NeedsYouInboxSliceActions = {
   ) => void;
   /** Bumps the WS-action refresh trigger tick (design-02#Control-flow). */
   bumpNeedsYouInboxRefreshTick: () => void;
+  /** Requests an explicit retry even after automatic refreshes are suspended. */
+  requestNeedsYouInboxRetry: () => void;
 };
 
 export type NeedsYouInboxSlice = NeedsYouInboxSliceState & NeedsYouInboxSliceActions;

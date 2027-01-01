@@ -481,12 +481,12 @@ func TestComputeOverallCheckStatus(t *testing.T) {
 			"success",
 		},
 		{
-			"cancelled conclusion counts as failure",
+			"cancelled conclusion is ignored",
 			[]CheckRun{
 				{Status: "completed", Conclusion: "success"},
 				{Status: "completed", Conclusion: "cancelled"},
 			},
-			"failure",
+			"success",
 		},
 		{
 			"timed_out conclusion counts as failure",
@@ -557,12 +557,12 @@ func TestComputeOverallReviewState(t *testing.T) {
 			"approved",
 		},
 		{
-			"pending when not all approved",
+			"comments alone are not a pending request",
 			[]PRReview{
 				{Author: "alice", State: "APPROVED", CreatedAt: t1},
 				{Author: "bob", State: "COMMENTED", CreatedAt: t1},
 			},
-			"pending",
+			"approved",
 		},
 		{
 			"changes requested takes priority over pending",
@@ -584,57 +584,6 @@ func TestComputeOverallReviewState(t *testing.T) {
 	}
 }
 
-func TestCountPendingReviews(t *testing.T) {
-	t1 := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
-	t2 := time.Date(2025, 1, 2, 0, 0, 0, 0, time.UTC)
-
-	tests := []struct {
-		name    string
-		reviews []PRReview
-		want    int
-	}{
-		{"empty", nil, 0},
-		{
-			"no pending",
-			[]PRReview{
-				{Author: "alice", State: "APPROVED", CreatedAt: t1},
-			},
-			0,
-		},
-		{
-			"one pending",
-			[]PRReview{
-				{Author: "alice", State: "PENDING", CreatedAt: t1},
-			},
-			1,
-		},
-		{
-			"commented counts as pending",
-			[]PRReview{
-				{Author: "alice", State: "COMMENTED", CreatedAt: t1},
-			},
-			1,
-		},
-		{
-			"latest per author wins",
-			[]PRReview{
-				{Author: "alice", State: "COMMENTED", CreatedAt: t1},
-				{Author: "alice", State: "APPROVED", CreatedAt: t2},
-			},
-			0,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := countPendingReviews(tt.reviews)
-			if got != tt.want {
-				t.Errorf("countPendingReviews() = %d, want %d", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestCountPendingRequestedReviewers(t *testing.T) {
 	tests := []struct {
 		name string
@@ -646,6 +595,7 @@ func TestCountPendingRequestedReviewers(t *testing.T) {
 		{
 			"with requested reviewers",
 			&PR{
+				RequestedReviewCount: intPtr(2),
 				RequestedReviewers: []RequestedReviewer{
 					{Login: "alice", Type: reviewerTypeUser},
 					{Login: "core-team", Type: reviewerTypeTeam},
@@ -675,22 +625,22 @@ func TestDeriveReviewSyncState(t *testing.T) {
 		wantCount int
 	}{
 		{
-			name:      "uses requested reviewers before review-derived pending",
-			pr:        &PR{RequestedReviewers: []RequestedReviewer{{Login: "alice", Type: reviewerTypeUser}}},
+			name:      "uses observed requested reviewers",
+			pr:        &PR{RequestedReviewCount: intPtr(1)},
 			reviews:   []PRReview{{Author: "alice", State: reviewStateCommented, CreatedAt: t1}},
 			wantState: computedReviewStatePending,
 			wantCount: 1,
 		},
 		{
-			name:      "fallback to review-derived pending when no requests",
+			name:      "comments do not imply a request",
 			pr:        &PR{},
 			reviews:   []PRReview{{Author: "alice", State: reviewStateCommented, CreatedAt: t1}},
-			wantState: computedReviewStatePending,
-			wantCount: 1,
+			wantState: "",
+			wantCount: 0,
 		},
 		{
 			name:      "no submitted reviews but pending requests yields pending state",
-			pr:        &PR{RequestedReviewers: []RequestedReviewer{{Login: "core", Type: reviewerTypeTeam}}},
+			pr:        &PR{RequestedReviewCount: intPtr(1)},
 			reviews:   nil,
 			wantState: computedReviewStatePending,
 			wantCount: 1,
@@ -815,6 +765,14 @@ func setupSyncTest(t *testing.T) (*Service, *Store, *mockEventBus) {
 	rawDB.SetMaxIdleConns(1)
 	sqlxDB := sqlx.NewDb(rawDB, "sqlite3")
 	t.Cleanup(func() { _ = sqlxDB.Close() })
+	if _, err := sqlxDB.Exec(`
+		CREATE TABLE tasks (
+			id TEXT PRIMARY KEY,
+			workspace_id TEXT,
+			archived_at DATETIME
+		)`); err != nil {
+		t.Fatalf("create tasks table: %v", err)
+	}
 
 	store, err := NewStore(sqlxDB, sqlxDB)
 	if err != nil {
@@ -957,7 +915,7 @@ func TestSyncTaskPR_SecondIdenticalSyncNoEvent(t *testing.T) {
 	}
 }
 
-func TestSyncTaskPR_EquivalentRESTAndGraphQLStatusNoSecondEvent(t *testing.T) {
+func TestSyncTaskPR_GraphQLCoveragePublishesOnceAfterRESTSnapshot(t *testing.T) {
 	svc, store, eb := setupSyncTest(t)
 	ctx := context.Background()
 	createdAt := time.Date(2026, 8, 17, 10, 0, 0, 0, time.UTC)
@@ -1001,20 +959,35 @@ func TestSyncTaskPR_EquivalentRESTAndGraphQLStatusNoSecondEvent(t *testing.T) {
 	raw.Author.Login = pr.AuthorLogin
 	raw.Mergeable = "MERGEABLE"
 	raw.MergeStatus = "CLEAN"
-	raw.Reviews.Nodes = []reviewNode{{State: "APPROVED"}}
-	raw.Reviews.Nodes[0].Author.Login = "alice"
-	raw.Reviews.Nodes[0].SubmittedAt = updatedAt
-	raw.Commits.Nodes = []struct {
-		Commit struct {
-			StatusCheckRollup *struct {
-				State string `json:"state"`
-			} `json:"statusCheckRollup"`
-		} `json:"commit"`
-	}{{}}
-	raw.Commits.Nodes[0].Commit.StatusCheckRollup = &struct {
-		State string `json:"state"`
-	}{State: "SUCCESS"}
-	graphqlStatus := convertBatchedPRResult(raw, "owner", "repo", 1)
+	review := reviewNode{State: "APPROVED", SubmittedAt: updatedAt}
+	review.Author.Login = "alice"
+	raw.Reviews = reviewHistoryConnection{
+		TotalCount: intPtr(1),
+		Nodes:      []reviewNode{review},
+		PageInfo:   reviewHistoryPageInfo{HasPreviousPage: boolPtr(false)},
+	}
+	raw.ReviewThreads = reviewThreadConnection{
+		Nodes:    []reviewThreadNode{},
+		PageInfo: graphQLPageInfo{HasNextPage: false},
+	}
+	raw.Commits.Nodes = []batchedPRCommitNode{{
+		Commit: batchedPRCommit{
+			OID:               pr.HeadSHA,
+			StatusCheckRollup: &batchedStatusCheckRollup{State: "SUCCESS"},
+		},
+	}}
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		t.Fatalf("encode complete GraphQL PR: %v", err)
+	}
+	var decoded batchedPRResult
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatalf("decode complete GraphQL PR: %v", err)
+	}
+	if !decoded.reviewHistoryPopulated || !decoded.reviewThreadsPopulated {
+		t.Fatal("complete GraphQL fixture did not populate review history and threads")
+	}
+	graphqlStatus := convertBatchedPRResult(&decoded, "owner", "repo", 1)
 	if graphqlStatus.ChecksState != restStatus.ChecksState {
 		t.Fatalf("GraphQL checks state = %q, REST = %q", graphqlStatus.ChecksState, restStatus.ChecksState)
 	}
@@ -1037,11 +1010,32 @@ func TestSyncTaskPR_EquivalentRESTAndGraphQLStatusNoSecondEvent(t *testing.T) {
 	if err := svc.SyncTaskPR(ctx, "t1", restStatus); err != nil {
 		t.Fatalf("REST sync: %v", err)
 	}
+	restRow, err := store.GetTaskPRByRepoAndNumber(ctx, "t1", "", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restRow.InboxEvidence.Threads != nil || restRow.InboxEvidence.Queue != nil {
+		t.Fatal("REST must not attest missing thread/queue observations")
+	}
 	if err := svc.SyncTaskPR(ctx, "t1", graphqlStatus); err != nil {
 		t.Fatalf("GraphQL sync: %v", err)
 	}
-	if got := eb.publishedCount(); got != 1 {
-		t.Fatalf("equivalent REST and GraphQL snapshots published %d events, want 1", got)
+	observed, err := store.GetTaskPRByRepoAndNumber(ctx, "t1", "", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if observed.InboxEvidence.Threads == nil || observed.InboxEvidence.Queue == nil {
+		t.Fatal("GraphQL must publish newly observed thread/queue coverage")
+	}
+	// GraphQL adds observed queue/thread coverage beyond the REST summary.
+	if got := eb.publishedCount(); got != 2 {
+		t.Fatalf("new GraphQL coverage published %d events, want 2", got)
+	}
+	if err := svc.SyncTaskPR(ctx, "t1", restStatus); err != nil {
+		t.Fatalf("repeated REST sync: %v", err)
+	}
+	if got := eb.publishedCount(); got != 2 {
+		t.Fatalf("retained equivalent coverage published %d events, want 2", got)
 	}
 }
 
@@ -1179,6 +1173,81 @@ func TestSyncTaskPR_DraftOverridesCleanMergeableState(t *testing.T) {
 	}
 }
 
+// @covers AC-INTEGRATIONS-GITHUB-PR-CONFLICT-INDICATOR-001.2
+func TestSyncTaskPR_DraftKeepsRawConflictObservation(t *testing.T) {
+	svc, store, _ := setupSyncTest(t)
+	ctx := context.Background()
+	if err := store.CreateTaskPR(ctx, &TaskPR{
+		TaskID: "t1", Owner: "owner", Repo: "repo", PRNumber: 1,
+		PRURL: "https://github.com/owner/repo/pull/1", PRTitle: "Draft conflict",
+		HeadBranch: "feat", BaseBranch: "main", State: "open",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	status := &PRStatus{
+		PR: &PR{Number: 1, Title: "Draft conflict", State: "open", Draft: true,
+			RepoOwner: "owner", RepoName: "repo"},
+		ChecksState: "failure", MergeableState: "dirty",
+	}
+	if err := svc.SyncTaskPR(ctx, "t1", status); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := store.GetTaskPR(ctx, "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.MergeableState != "draft" {
+		t.Fatalf("effective mergeable state = %q, want draft", stored.MergeableState)
+	}
+	encoded, err := json.Marshal(stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(encoded, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload["has_merge_conflicts"] != true {
+		t.Fatalf("has_merge_conflicts = %v, want true", payload["has_merge_conflicts"])
+	}
+}
+
+func TestObservedPRMergeConflictPreservesUnknownAndClearsOnAuthoritativeResult(t *testing.T) {
+	previous := true
+	if got := observedPRMergeConflict(nil, "unknown"); got != nil {
+		t.Fatalf("unknown initial observation = %v, want nil", *got)
+	}
+	if got := observedPRMergeConflict(&previous, ""); got == nil || !*got {
+		t.Fatalf("empty observation lost existing conflict: %v", got)
+	}
+	if got := observedPRMergeConflict(&previous, "clean"); got == nil || *got {
+		t.Fatalf("clean observation did not clear conflict: %v", got)
+	}
+}
+
+func TestReplaceTaskPR_DraftAndConflictOnInitialAssociation(t *testing.T) {
+	_, store, _ := setupSyncTest(t)
+	ctx := context.Background()
+	tp := &TaskPR{
+		TaskID: "t1", Owner: "owner", Repo: "repo", PRNumber: 1,
+		PRURL: "https://github.com/owner/repo/pull/1", PRTitle: "Draft conflict",
+		HeadBranch: "feat", BaseBranch: "main", State: "open",
+	}
+	_, err := store.ReplaceTaskPR(ctx, tp, &PRStatus{PR: &PR{
+		Number: 1, State: "open", Draft: true, MergeableState: "dirty",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := store.GetTaskPR(ctx, "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.MergeableState != "draft" || stored.HasMergeConflicts == nil || !*stored.HasMergeConflicts {
+		t.Fatalf("draft conflict association = (%q, %v)", stored.MergeableState, stored.HasMergeConflicts)
+	}
+}
+
 // TestSyncTaskPR_ChecksPopulated_PreservesOnLightweightSync verifies the
 // "preserve when batch sync didn't populate" path: a PRStatus with
 // ChecksPopulated=false must NOT clobber the persisted ChecksTotal /
@@ -1293,7 +1362,7 @@ func TestSyncTaskPR_ReviewCounts_AcceptsRealZero(t *testing.T) {
 		t.Fatalf("create: %v", err)
 	}
 	status := &PRStatus{
-		PR:                    &PR{Number: 1, State: "open", RepoOwner: "o", RepoName: "r"},
+		PR:                    &PR{Number: 1, State: "open", RepoOwner: "o", RepoName: "r", RequestedReviewCount: intPtr(0)},
 		ReviewCount:           0,
 		PendingReviewCount:    0,
 		ReviewCountsPopulated: true,

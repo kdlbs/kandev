@@ -17,6 +17,7 @@ import (
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/task/service"
 	userstore "github.com/kandev/kandev/internal/user/store"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"go.uber.org/zap"
 )
@@ -38,16 +39,25 @@ type inboxTaskLookup interface {
 	BatchGetSessionsForTasks(ctx context.Context, taskIDs []string) (map[string][]*taskmodels.TaskSession, error)
 }
 
-// inboxTaskService is the combined dependency the Needs-you Inbox handlers
-// need from the task service.
+// inboxWorkflowStepReader resolves a task's current workflow step for the
+// History tab's step-starts-no-agent label. The clarification package has no
+// other workflow dependency; this is that one, narrow read.
+type inboxWorkflowStepReader interface {
+	GetWorkflowStep(ctx context.Context, stepID string) (*wfmodels.WorkflowStep, error)
+}
+
+// inboxTaskService is the combined dependency the Needs-you Inbox and
+// Inbox History handlers need from the task service.
 type inboxTaskService interface {
 	inboxWorkspaceAuthorizer
 	inboxTaskLookup
+	inboxWorkflowStepReader
 }
 
-// inboxBundleStore is the bounded read/write surface the Needs-you Inbox
-// endpoints need: the existing bundle-query machinery plus the new per-user
-// dismiss/snooze sidecar (needs-you-inbox design, "Persistence").
+// inboxBundleStore is the bounded read/write surface the Needs-you Inbox and
+// Inbox History endpoints need: the existing bundle-query machinery, the
+// per-user dismiss/snooze sidecar (needs-you-inbox design, "Persistence"),
+// and the additive, isolated history read.
 type inboxBundleStore interface {
 	ListUnresolvedClarificationBundles(ctx context.Context, opts taskmodels.ListClarificationBundlesOptions) (*taskmodels.ClarificationBundlePage, error)
 	FindMessagesByPendingIDs(ctx context.Context, pendingIDs []string) (map[string][]*taskmodels.Message, error)
@@ -55,11 +65,14 @@ type inboxBundleStore interface {
 	DeleteClarificationInboxSidecar(ctx context.Context, userID, pendingID string) error
 	CountHiddenClarificationBundles(ctx context.Context, opts taskmodels.ListClarificationBundlesOptions) (taskmodels.ClarificationInboxHiddenSummary, error)
 	GetClarificationInboxSidecarStates(ctx context.Context, userID string, pendingIDs []string) (map[string]taskmodels.ClarificationInboxHiddenBundle, error)
+	ListInboxHistoryBundles(ctx context.Context, opts taskmodels.ListClarificationHistoryOptions) (*taskmodels.ClarificationHistoryPage, error)
+	CountInboxHistoryBundles(ctx context.Context, opts taskmodels.ListClarificationHistoryOptions) (int, error)
 }
 
 const (
 	defaultInboxLimit = 50
 	maxInboxLimit     = 200
+	inboxReadTimeout  = 10 * time.Second
 
 	inboxStateDismissed = string(taskmodels.ClarificationSidecarDismissed)
 	inboxStateSnoozed   = string(taskmodels.ClarificationSidecarSnoozed)
@@ -134,14 +147,28 @@ func respondInboxError(c *gin.Context, status int, message string) {
 	c.JSON(status, gin.H{"error": message})
 }
 
+func (h *Handlers) respondInboxReadError(c *gin.Context, requestCtx context.Context, err error) bool {
+	if requestCtx.Err() != nil || !errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	c.Header("Retry-After", "2")
+	respondInboxError(c, http.StatusServiceUnavailable, errInboxInternal)
+	return true
+}
+
 // httpListInbox backs GET /api/v1/clarification-inbox.
 func (h *Handlers) httpListInbox(c *gin.Context) {
-	ctx := c.Request.Context()
+	requestCtx := c.Request.Context()
 	workspaceID, limit, cursorCreatedAt, cursorPendingID, ok := h.parseInboxListQuery(c)
 	if !ok {
 		return
 	}
+	ctx, cancel := context.WithTimeout(requestCtx, inboxReadTimeout)
+	defer cancel()
 	if err := h.inboxTasks.AuthorizeWorkspaceScope(ctx, workspaceID, authz.ScopeWorkspaceRead); err != nil {
+		if h.respondInboxReadError(c, requestCtx, err) {
+			return
+		}
 		h.respondInboxWorkspaceAuthzError(c, err)
 		return
 	}
@@ -157,12 +184,18 @@ func (h *Handlers) httpListInbox(c *gin.Context) {
 		Sidecar:         &taskmodels.ClarificationSidecarFilter{UserID: userID, Now: now},
 	})
 	if err != nil {
+		if h.respondInboxReadError(c, requestCtx, err) {
+			return
+		}
 		h.logger.Error("failed to list needs-you inbox bundles", zap.Error(err))
 		respondInboxError(c, http.StatusInternalServerError, errInboxInternal)
 		return
 	}
 	views, err := h.buildInboxBundleViews(ctx, page.Bundles)
 	if err != nil {
+		if h.respondInboxReadError(c, requestCtx, err) {
+			return
+		}
 		h.logger.Error("failed to hydrate needs-you inbox bundle messages", zap.Error(err))
 		respondInboxError(c, http.StatusInternalServerError, errInboxInternal)
 		return
@@ -176,6 +209,9 @@ func (h *Handlers) httpListInbox(c *gin.Context) {
 		Sidecar: &taskmodels.ClarificationSidecarFilter{UserID: userID, Only: true, Now: now},
 	})
 	if err != nil {
+		if h.respondInboxReadError(c, requestCtx, err) {
+			return
+		}
 		h.logger.Error("failed to count hidden needs-you inbox bundles", zap.Error(err))
 		respondInboxError(c, http.StatusInternalServerError, errInboxInternal)
 		return
@@ -196,12 +232,17 @@ func (h *Handlers) httpListInbox(c *gin.Context) {
 
 // httpListInboxHidden backs GET /api/v1/clarification-inbox/hidden.
 func (h *Handlers) httpListInboxHidden(c *gin.Context) {
-	ctx := c.Request.Context()
+	requestCtx := c.Request.Context()
 	workspaceID, limit, cursorCreatedAt, cursorPendingID, ok := h.parseInboxListQuery(c)
 	if !ok {
 		return
 	}
+	ctx, cancel := context.WithTimeout(requestCtx, inboxReadTimeout)
+	defer cancel()
 	if err := h.inboxTasks.AuthorizeWorkspaceScope(ctx, workspaceID, authz.ScopeWorkspaceRead); err != nil {
+		if h.respondInboxReadError(c, requestCtx, err) {
+			return
+		}
 		h.respondInboxWorkspaceAuthzError(c, err)
 		return
 	}
@@ -215,12 +256,18 @@ func (h *Handlers) httpListInboxHidden(c *gin.Context) {
 		Sidecar: sidecar,
 	})
 	if err != nil {
+		if h.respondInboxReadError(c, requestCtx, err) {
+			return
+		}
 		h.logger.Error("failed to list hidden needs-you inbox bundles", zap.Error(err))
 		respondInboxError(c, http.StatusInternalServerError, errInboxInternal)
 		return
 	}
 	resp, err := h.buildInboxHiddenResponse(ctx, userID, page)
 	if err != nil {
+		if h.respondInboxReadError(c, requestCtx, err) {
+			return
+		}
 		h.logger.Error("failed to hydrate hidden needs-you inbox bundles", zap.Error(err))
 		respondInboxError(c, http.StatusInternalServerError, errInboxInternal)
 		return
@@ -230,6 +277,9 @@ func (h *Handlers) httpListInboxHidden(c *gin.Context) {
 		Unscoped: true, WorkspaceID: workspaceID, Limit: 1, Sidecar: sidecar,
 	})
 	if err != nil {
+		if h.respondInboxReadError(c, requestCtx, err) {
+			return
+		}
 		h.logger.Error("failed to count hidden needs-you inbox bundles", zap.Error(err))
 		respondInboxError(c, http.StatusInternalServerError, errInboxInternal)
 		return
@@ -311,14 +361,14 @@ func (h *Handlers) buildInboxBundleViews(
 				zap.String("pending_id", b.PendingID))
 			continue
 		}
-		ordered := orderInboxMessages(msgs)
+		content := bundleContentFromMessages(msgs)
 		views = append(views, inboxBundleView{
 			PendingID:    b.PendingID,
 			TaskID:       b.TaskID,
 			SessionID:    b.SessionID,
 			CreatedAt:    b.CreatedAt.UTC().Format(time.RFC3339),
-			Context:      inboxBundleContext(ordered),
-			Messages:     renderInboxMessages(ordered),
+			Context:      content.Context,
+			Messages:     content.Messages,
 			TaskTitle:    taskTitles[b.TaskID],
 			SessionState: sessionStates[b.SessionID],
 		})
@@ -554,11 +604,10 @@ func (h *Handlers) httpDeleteInboxSidecar(c *gin.Context) {
 }
 
 // encodeInboxCursor/decodeInboxCursor implement the opaque (created_at,
-// pending_id) cursor, mirroring the MCP list_pending_questions_kandev cursor
-// codec (internal/mcp/handlers/question_handlers.go) so the two independent
-// callers of the same bundle query encode pages identically.
-func encodeInboxCursor(createdAt time.Time, pendingID string) string {
-	raw := createdAt.UTC().Format(time.RFC3339Nano) + "|" + pendingID
+// row_id) cursor shared by Inbox list endpoints and the MCP pending-question
+// list, so each caller can use the same stable keyset format.
+func encodeInboxCursor(createdAt time.Time, rowID string) string {
+	raw := createdAt.UTC().Format(time.RFC3339Nano) + "|" + rowID
 	return base64.RawURLEncoding.EncodeToString([]byte(raw))
 }
 

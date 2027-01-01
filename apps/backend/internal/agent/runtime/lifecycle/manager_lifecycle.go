@@ -9,12 +9,21 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/containerd/errdefs"
+
 	"github.com/kandev/kandev/internal/agent/executor"
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/tracing"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	agentruntime "github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/startup"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
+
+var errRecoveredTaskEnvironmentAbsent = errors.New("task environment identity: durable store answered with no value")
+var errRecoveredAgentIdentityAbsent = errors.New("recovered agent identity is authoritatively absent")
+var errSharedLocalDockerContainer = errors.New("local Docker container is shared by another tracked execution")
 
 const (
 	containerStateCreated = "created"
@@ -22,8 +31,80 @@ const (
 	containerStateRunning = "running"
 )
 
-// Start starts the lifecycle manager background tasks
+type recoveryOutcomeSummary struct {
+	candidateCount                 int
+	candidateCountKnown            bool
+	retrackedCount                 int
+	notRetrackedNoMatchingInstance int
+	notRetrackedEnumerationFailed  int
+	notRetrackedDeadline           int
+	notRetrackedCanceled           int
+	notRetrackedTaskID             int
+	notRetrackedEnvironment        int
+	notRetrackedAgent              int
+	notRetrackedTurnStatus         int
+	notRetrackedDuplicate          int
+	notRetrackedAgentStopped       int
+}
+
+func (s recoveryOutcomeSummary) notRetrackedCount() int {
+	// retrackedCount should never exceed candidateCount; clamp to 0 defensively.
+	if !s.candidateCountKnown || s.candidateCount <= s.retrackedCount {
+		return 0
+	}
+	return s.candidateCount - s.retrackedCount
+}
+
+func (s recoveryOutcomeSummary) knownNotRetrackedCount() int {
+	return s.notRetrackedNoMatchingInstance + s.notRetrackedEnumerationFailed +
+		s.notRetrackedDeadline + s.notRetrackedCanceled + s.notRetrackedTaskID +
+		s.notRetrackedEnvironment + s.notRetrackedAgent + s.notRetrackedTurnStatus +
+		s.notRetrackedDuplicate + s.notRetrackedAgentStopped
+}
+
+func (s recoveryOutcomeSummary) unknownNotRetrackedCount() int {
+	unknown := s.notRetrackedCount() - s.knownNotRetrackedCount()
+	if unknown < 0 {
+		return 0
+	}
+	return unknown
+}
+
+func (s recoveryOutcomeSummary) logFields() []zap.Field {
+	return []zap.Field{
+		zap.Int("candidate_count", s.candidateCount),
+		zap.Bool("candidate_count_known", s.candidateCountKnown),
+		zap.Int("retracked_count", s.retrackedCount),
+		zap.Int("not_retracked_count", s.notRetrackedCount()),
+		zap.Int("not_retracked_no_matching_instance", s.notRetrackedNoMatchingInstance),
+		zap.Int("not_retracked_enumeration_failed", s.notRetrackedEnumerationFailed),
+		zap.Int("not_retracked_deadline", s.notRetrackedDeadline),
+		zap.Int("not_retracked_canceled", s.notRetrackedCanceled),
+		zap.Int("not_retracked_task_identity", s.notRetrackedTaskID),
+		zap.Int("not_retracked_task_environment", s.notRetrackedEnvironment),
+		zap.Int("not_retracked_agent_identity", s.notRetrackedAgent),
+		zap.Int("not_retracked_turn_status", s.notRetrackedTurnStatus),
+		zap.Int("not_retracked_duplicate_execution", s.notRetrackedDuplicate),
+		zap.Int("not_retracked_agent_stopped", s.notRetrackedAgentStopped),
+		zap.Int("not_retracked_unknown", s.unknownNotRetrackedCount()),
+	}
+}
+
+// The startup policy belongs to one call, without mutating manager-wide configuration.
+type deferredStartupRecoveryKey struct{}
+
+// StartDeferredRemoteRecovery adopts local survivors before admitting new local
+// instances. Remote attachment stays behind readiness and its exact owner guard.
+func (m *Manager) StartDeferredRemoteRecovery(ctx context.Context) error {
+	if err := m.PrepareStartupRecovery(ctx); err != nil {
+		return err
+	}
+	return m.Start(context.WithValue(ctx, deferredStartupRecoveryKey{}, true))
+}
+
+// Start starts the lifecycle manager with its call-scoped startup policy.
 func (m *Manager) Start(ctx context.Context) error {
+	deferRemote, _ := ctx.Value(deferredStartupRecoveryKey{}).(bool)
 	if m.executorRegistry == nil {
 		m.logger.Warn("no runtime registry configured")
 		return nil
@@ -32,27 +113,37 @@ func (m *Manager) Start(ctx context.Context) error {
 	runtimeNames := m.executorRegistry.List()
 	m.logger.Info("starting lifecycle manager", zap.Int("runtimes", len(runtimeNames)))
 
-	// Check health of all registered runtimes
-	healthResults := m.executorRegistry.HealthCheckAll(ctx)
-	for name, err := range healthResults {
-		if err != nil {
-			m.logger.Warn("runtime health check failed",
-				zap.String("runtime", string(name)),
-				zap.Error(err))
-		} else {
-			m.logger.Info("runtime is healthy", zap.String("runtime", string(name)))
-		}
-	}
+	m.checkStartupRuntimeHealth(ctx, deferRemote)
 
 	// AC-EXECUTORS-SURVIVAL-003.1: start this pass's re-tracked-session set
 	// empty so a stale entry from an earlier Start() call (tests, or a
 	// hypothetical re-Start) never leaks into this pass's outcome.
 	m.resetRetrackedSessions()
 
-	// Read the live standalone recovery-inventory records (startup step 3,
-	// AC-EXECUTORS-SURVIVAL-002.8) before recovery contacts any control
-	// server, and hand them to every runtime's RecoverInstances unchanged.
-	records, listErr := m.ListLiveStandaloneExecutorsRunning(ctx)
+	// Read every runtime-owned startup recovery record before contacting any
+	// endpoint. Remote credentials are hydrated only on clones used for one
+	// recovery attempt.
+	startup.BeginStep(ctx, startup.StepSessionsRecovery)
+	standaloneRecords, listErr := m.ListLiveStandaloneExecutorsRunning(ctx)
+	pluginRecords, pluginListErr := m.ListLivePluginExecutorsRunning(ctx)
+	remoteRecords, remoteListErr := m.ListLiveRemoteExecutorsRunning(ctx)
+	if listErr == nil && pluginListErr != nil {
+		listErr = pluginListErr
+	}
+	if remoteListErr != nil {
+		m.logger.Warn("remote execution recovery inventory could not be read; remote owners remain untouched",
+			zap.Error(remoteListErr))
+	}
+	records := append([]*models.ExecutorRunning(nil), standaloneRecords...)
+	remoteRecordsForRecovery := make([]*models.ExecutorRunning, 0, len(remoteRecords)+len(pluginRecords))
+	if listErr == nil && !deferRemote {
+		remoteRecordsForRecovery = m.initialRemoteRecoveryRecords(ctx, pluginRecords, remoteRecords)
+		records = append(records, remoteRecordsForRecovery...)
+	}
+
+	inventoryKnown := listErr == nil && remoteListErr == nil
+	recoveryOutcome := recoveryOutcomeSummary{candidateCountKnown: inventoryKnown}
+	m.runRecoveryErr = errors.Join(listErr, remoteListErr)
 	if listErr != nil {
 		// A failed read leaves the record set unknown, which is not the same
 		// thing as empty. AC-EXECUTORS-SURVIVAL-002.6 stops a live instance
@@ -65,9 +156,14 @@ func (m *Manager) Start(ctx context.Context) error {
 		// adopted server that cannot be enumerated: report no recovered
 		// instances, stop no instance, and leave every record to the existing
 		// stale-execution repair path.
-		m.logger.Error("skipping recovery: live standalone recovery-inventory records could not be read, so no live instance can be correlated to a session",
+		m.logger.Error("skipping recovery: live executor recovery inventory could not be read, so no runtime can be correlated to a session",
 			zap.Error(listErr))
 		records = nil
+		// The corpus is unknown, not zero: a failed read is not the same as
+		// an empty inventory, so this activation is locked opaque (never
+		// promoted to counted) rather than reporting SetTotal(0), which
+		// would claim a known-empty corpus.
+		startup.Degrade(ctx, startup.StepSessionsRecovery)
 	}
 
 	// Take a recovery guard for every named session except a confirmed
@@ -80,7 +176,21 @@ func (m *Manager) Start(ctx context.Context) error {
 	if passthroughLookup == nil {
 		passthroughLookup = func(context.Context, string) (bool, bool) { return false, false }
 	}
-	guardedSessions := SessionsToGuard(ctx, sessionIDsFromExecutorRunning(records), passthroughLookup)
+	guardInventory := append([]*models.ExecutorRunning(nil), records...)
+	guardInventory = append(guardInventory, remoteRecords...)
+	guardedSessions := SessionsToGuard(ctx, sessionIDsFromExecutorRunning(guardInventory), passthroughLookup)
+	guardedSet := make(map[string]struct{}, len(guardedSessions))
+	for _, sessionID := range guardedSessions {
+		guardedSet[sessionID] = struct{}{}
+	}
+	for _, remoteRecord := range remoteRecords {
+		if remoteRecord != nil && remoteRecord.SessionID != "" {
+			if _, exists := guardedSet[remoteRecord.SessionID]; !exists {
+				guardedSessions = append(guardedSessions, remoteRecord.SessionID)
+				guardedSet[remoteRecord.SessionID] = struct{}{}
+			}
+		}
+	}
 	for _, sessionID := range guardedSessions {
 		m.recoveryGuard.AcquireOrObserve(sessionID)
 	}
@@ -93,7 +203,15 @@ func (m *Manager) Start(ctx context.Context) error {
 	// survived, which the AC forbids. Only standalone records reach here
 	// (ListLiveStandaloneExecutorsRunning), and StandaloneExecutor is the
 	// only backend that reads them, so this narrows nothing else.
-	records = recoverableRecords(records, guardedSessions)
+	standaloneRecords = recoverableRecords(standaloneRecords, guardedSessions)
+	records = append(append([]*models.ExecutorRunning(nil), standaloneRecords...), remoteRecordsForRecovery...)
+	progress := newRecoveryProgressLedger(records)
+	if inventoryKnown {
+		recoveryOutcome.candidateCount = len(records)
+		startup.SetTotal(ctx, startup.StepSessionsRecovery, int64(len(records)))
+	} else {
+		startup.Degrade(ctx, startup.StepSessionsRecovery)
+	}
 
 	// AC-EXECUTORS-SURVIVAL-003.7: bound this pass's
 	// adoption+enumeration+reconstruction work with a single deadline, clocked
@@ -109,17 +227,71 @@ func (m *Manager) Start(ctx context.Context) error {
 	// work, which deliberately runs against context.Background() instead.
 	recoveryCtx, cancelRecovery := context.WithDeadline(ctx, m.recoveryDeadlineDeadline())
 	var recovered []*ExecutorInstance
+	var detailedOutcomes map[string]RecoveryCandidateOutcome
+	var recoveryErr error
 	if listErr == nil {
-		var err error
-		recovered, err = m.executorRegistry.RecoverAll(recoveryCtx, records)
-		if err != nil {
-			m.logger.Warn("failed to recover executions from some runtimes", zap.Error(err))
+		recovered, detailedOutcomes, recoveryErr = m.executorRegistry.recoverDetailed(recoveryCtx, records, deferRemote)
+		if recoveryErr != nil {
+			m.runRecoveryErr = recoveryErr
+			m.logger.Warn("failed to recover executions from some runtimes", zap.Error(recoveryErr))
 		}
 	}
 
+	const recoveryOutcomeRetracked = "retracked"
+
+	recordOutcomes := make(map[string]string)
+	for _, rec := range records {
+		if rec == nil || rec.SessionID == "" {
+			continue
+		}
+		if outcome, ok := detailedOutcomes[rec.SessionID]; ok {
+			recordOutcomes[rec.SessionID] = string(outcome)
+		} else {
+			recordOutcomes[rec.SessionID] = string(RecoveryOutcomeUnknown)
+		}
+	}
+
+	setCandidateOutcome := func(sessionID, outcome string) {
+		if recordOutcomes[sessionID] != recoveryOutcomeRetracked {
+			recordOutcomes[sessionID] = outcome
+		}
+	}
+
+	recoveredSessions := make(map[string]struct{}, len(recovered))
+	for _, instance := range recovered {
+		if instance != nil && instance.SessionID != "" {
+			recoveredSessions[instance.SessionID] = struct{}{}
+		}
+	}
 	var stopWG sync.WaitGroup
 	if len(recovered) > 0 {
 		for _, ri := range recovered {
+			if ri != nil {
+				if pending := m.pendingRemoteRecoveryForSession(ri.SessionID); pending != nil {
+					if !m.beginRemoteRecovery(pending) {
+						m.discardRemoteRecoveryInstance(ri)
+						continue
+					}
+					err := m.processRecoveredRemoteInstance(recoveryCtx, pending, ri)
+					m.finishRemoteRecoveryAttempt(pending)
+					if err != nil {
+						m.logger.Debug("remote recovery candidate remains guarded after startup attach",
+							zap.String("session_id", ri.SessionID), zap.Error(err))
+						if _, tracked := m.executionStore.Get(ri.InstanceID); !tracked {
+							m.discardRemoteRecoveryInstance(ri)
+						}
+					} else {
+						recordOutcomes[ri.SessionID] = recoveryOutcomeRetracked
+						progress.advance(ctx, ri.SessionID)
+					}
+					continue
+				}
+				if isRemoteRecoveryRuntime(ri.RuntimeName) {
+					m.discardRemoteRecoveryInstance(ri)
+					progress.advance(ctx, ri.SessionID)
+					continue
+				}
+			}
 			if recoveryCtx.Err() != nil {
 				// AC-EXECUTORS-SURVIVAL-003.7: the deadline elapsed before this
 				// record could be reconstructed -- treat it as not re-tracked
@@ -129,8 +301,19 @@ func (m *Manager) Start(ctx context.Context) error {
 				m.logger.Warn("recovery deadline elapsed before this record could be reconstructed; treating as not re-tracked",
 					zap.String("instance_id", ri.InstanceID),
 					zap.String("session_id", ri.SessionID))
+				if errors.Is(recoveryCtx.Err(), context.DeadlineExceeded) {
+					setCandidateOutcome(ri.SessionID, "deadline")
+				} else if errors.Is(recoveryCtx.Err(), context.Canceled) {
+					setCandidateOutcome(ri.SessionID, "canceled")
+				}
 				m.dispatchUnreconstructableStop(&stopWG, ri)
+				// The deadline cut reconstruction short: the candidate has no
+				// conclusive outcome yet, so it must remain incomplete.
 				continue
+			}
+			originalWorkspacePath := getMetadataString(ri.Metadata, MetadataKeyOriginalWorkspacePath)
+			if originalWorkspacePath == "" {
+				originalWorkspacePath = ri.WorkspacePath
 			}
 			execution := &AgentExecution{
 				ID:        ri.InstanceID,
@@ -140,18 +323,21 @@ func (m *Manager) Start(ctx context.Context) error {
 				// declared source is the recovery-inventory record's
 				// execution-profile column, carried onto ri by
 				// buildRecoveredInstances -- never the adopted instance.
-				AgentProfileID:       ri.AgentProfileID,
-				ContainerID:          ri.ContainerID,
-				ContainerIP:          ri.ContainerIP,
-				WorkspacePath:        ri.WorkspacePath,
-				RuntimeName:          ri.RuntimeName,
-				Status:               v1.AgentStatusRunning,
-				StartedAt:            time.Now(),
-				metadata:             ri.Metadata,
-				agentctl:             ri.Client,
-				standaloneInstanceID: ri.StandaloneInstanceID,
-				standalonePort:       ri.StandalonePort,
-				promptDoneCh:         make(chan PromptCompletionSignal, 1),
+				AgentProfileID:        ri.AgentProfileID,
+				ExecutorType:          getMetadataString(ri.Metadata, MetadataKeyExecutorType),
+				ContainerID:           ri.ContainerID,
+				ContainerIP:           ri.ContainerIP,
+				WorkspacePath:         ri.WorkspacePath,
+				OriginalWorkspacePath: originalWorkspacePath,
+				RuntimeName:           ri.RuntimeName,
+				McpProfile:            restoreMcpProfileContext(ri.Metadata),
+				Status:                v1.AgentStatusRunning,
+				StartedAt:             time.Now(),
+				metadata:              ri.Metadata,
+				agentctl:              ri.Client,
+				standaloneInstanceID:  ri.StandaloneInstanceID,
+				standalonePort:        ri.StandalonePort,
+				promptDoneCh:          make(chan PromptCompletionSignal, 1),
 				// AC-EXECUTORS-SURVIVAL-002.14: run identity is re-derived from
 				// the runtime environment, which is itself read back from the
 				// adopted instance rather than the database (both deliberately
@@ -162,12 +348,17 @@ func (m *Manager) Start(ctx context.Context) error {
 				// back from the adopted instance, never pushed -- agentctl owns
 				// this allowlist and a rebind may have changed it since launch.
 				WorkspaceSourceRoots: ri.WorkspaceSourceRoots,
-				// AC-EXECUTORS-SURVIVAL-002.14: provider session identity comes
-				// from the adopted instance, which holds the live provider
-				// session -- never from a durable/database value, which could be
-				// stale relative to what the instance actually resumed.
-				ACPSessionID: ri.ProviderSessionID,
+				// Native collection state comes from the subscribed instance,
+				// not the current launch request. Peer support alone does not
+				// prove an older retained peer subscribed.
+				CopilotNativeSessionEvents: ri.CopilotNativeSessionEvents,
 			}
+			// AC-EXECUTORS-SURVIVAL-002.14: provider session identity comes
+			// from the adopted instance, which holds the live provider session
+			// -- never from a durable/database value, which could be stale
+			// relative to what the instance actually resumed.
+			execution.setACPSessionID(ri.ProviderSessionID)
+			execution.restoreIdleActivity(ri.Metadata)
 			// AC-EXECUTORS-SURVIVAL-002.14's declared source for task
 			// identity is the recovery-inventory record alone, never the
 			// adopted instance (buildRecoveredInstances no longer falls
@@ -180,11 +371,13 @@ func (m *Manager) Start(ctx context.Context) error {
 				m.logger.Error("refusing to re-track recovered execution: task identity was not present in the recovery-inventory record",
 					zap.String("instance_id", execution.ID),
 					zap.String("session_id", execution.SessionID))
+				setCandidateOutcome(ri.SessionID, "task_identity")
 				m.dispatchUnreconstructableStop(&stopWG, ri)
+				progress.resolveAfterStop(ri.SessionID)
 				continue
 			}
 			// A recovered instance is resuming a live provider session (its
-			// ACPSessionID above comes straight from the adopted instance), so
+			// native conversation ID comes straight from the adopted instance), so
 			// ACP session setup is already complete -- unlike a fresh launch,
 			// there is no InitializeAndPrompt call on this path to mark it.
 			// Leaving this false blocks SetSessionMode/SetSessionModel/
@@ -197,7 +390,11 @@ func (m *Manager) Start(ctx context.Context) error {
 					zap.String("instance_id", execution.ID),
 					zap.String("session_id", execution.SessionID),
 					zap.Error(err))
+				setCandidateOutcome(ri.SessionID, "environment")
 				m.dispatchUnreconstructableStop(&stopWG, ri)
+				if errors.Is(err, errRecoveredTaskEnvironmentAbsent) {
+					progress.resolveAfterStop(ri.SessionID)
+				}
 				continue
 			}
 			// AC-EXECUTORS-SURVIVAL-002.14: Office profile identity is a new key
@@ -222,22 +419,100 @@ func (m *Manager) Start(ctx context.Context) error {
 					zap.String("session_id", execution.SessionID),
 					zap.String("agent_profile_id", execution.AgentProfileID),
 					zap.Error(err))
+				setCandidateOutcome(ri.SessionID, "agent_identity")
+				m.dispatchUnreconstructableStop(&stopWG, ri)
+				if errors.Is(err, errRecoveredAgentIdentityAbsent) {
+					progress.resolveAfterStop(ri.SessionID)
+				}
+				continue
+			}
+			// Durable adoption must establish the authenticated owner, SQL
+			// generation, exact projected cursor, and quiet prompt submission
+			// before any stream or prompt admission can observe this execution.
+			// A failed evidence read uses the same guarded stop path as every
+			// other unreconstructable recovery outcome.
+			if err := m.restoreBuiltinExecution(recoveryCtx, execution); err != nil {
+				m.logger.Error("refusing to re-track recovered execution: built-in MCP binding could not be verified",
+					zap.String("instance_id", execution.ID), zap.String("session_id", execution.SessionID), zap.Error(err))
+				setCandidateOutcome(ri.SessionID, "builtin_mcp")
+				m.dispatchUnreconstructableStop(&stopWG, ri)
+				// Only the outer recovery error confirms a persisted refusal.
+				if _, blocked := err.(*BuiltinMCPRecoveryError); blocked {
+					progress.resolveAfterStop(ri.SessionID)
+				}
+				continue
+			}
+			if err := m.restoreRecoveredDelivery(recoveryCtx, execution, ri); err != nil {
+				m.logger.Error("refusing to re-track recovered execution: durable delivery identity could not be reconstructed",
+					zap.String("instance_id", execution.ID),
+					zap.String("session_id", execution.SessionID),
+					zap.Error(err))
+				setCandidateOutcome(ri.SessionID, "turn_status")
+				m.dispatchUnreconstructableStop(&stopWG, ri)
+				if recoveredDeliveryFailureIsConclusive(err) {
+					progress.resolveAfterStop(ri.SessionID)
+				}
+				continue
+			}
+			if err := m.restoreRecoveredSessionSettingsSource(recoveryCtx, execution); err != nil {
+				m.logger.Error("refusing to re-track recovered execution: settings source could not be reserved",
+					zap.String("instance_id", execution.ID),
+					zap.String("session_id", execution.SessionID),
+					zap.Error(err))
+				setCandidateOutcome(ri.SessionID, "settings_source")
 				m.dispatchUnreconstructableStop(&stopWG, ri)
 				continue
 			}
-			// AC-EXECUTORS-SURVIVAL-004.2/004.5: retrieve this instance's
-			// retained turn status before this session's state is published.
-			// A read failure (retries exhausted) must not publish the session
-			// as running -- it is authoritatively unknown, not running -- so
-			// it takes the same not-re-tracked stop path as an
-			// unreconstructable agent identity above.
-			turnOutcome, turnOutcomeResult := m.retrieveRecoveredTurnOutcome(recoveryCtx, ri)
-			if turnOutcomeResult == recoveredTurnOutcomeReadFailed {
-				m.logger.Error("refusing to re-track recovered execution: turn status could not be retrieved",
-					zap.String("instance_id", execution.ID),
-					zap.String("session_id", execution.SessionID))
-				m.dispatchUnreconstructableStop(&stopWG, ri)
-				continue
+			var turnOutcome *agentctl.TurnOutcome
+			turnOutcomeResult := recoveredTurnOutcomeNone
+			durableExecutionAdded := false
+			if execution.DeliveryMode == DurableDeliveryV1 {
+				// Add the recovered execution before replay so terminal events can
+				// claim the reconstructed prompt generation through the normal
+				// lifecycle store. The durable branch publishes a running state
+				// before replay so a replayed terminal can safely publish Ready.
+				if err := m.executionStore.Add(execution); err != nil {
+					m.logger.Error("skipping durable recovered execution before replay",
+						zap.String("execution_id", execution.ID),
+						zap.String("session_id", execution.SessionID),
+						zap.Error(err))
+					setCandidateOutcome(ri.SessionID, "duplicate")
+					m.dispatchUnreconstructableStop(&stopWG, ri)
+					progress.resolveAfterStop(ri.SessionID)
+					continue
+				}
+				durableExecutionAdded = true
+				m.setRuntimeInterest(execution.SessionID, true)
+				if durableRecoveryHasPendingWork(execution) {
+					m.publishRecoveredExecutionRunning(recoveryCtx, execution)
+				}
+				if err := m.streamManager.ReplayRecoveredDelivery(recoveryCtx, execution); err != nil {
+					m.logger.Error("refusing to re-track recovered execution: durable delivery replay could not be reconciled",
+						zap.String("instance_id", execution.ID),
+						zap.String("session_id", execution.SessionID),
+						zap.Error(err))
+					m.releaseStartupModelNotices(execution)
+					m.executionStore.Remove(execution.ID)
+					m.setRuntimeInterest(execution.SessionID, false)
+					m.dispatchUnreconstructableStop(&stopWG, ri)
+					continue
+				}
+			} else {
+				// AC-EXECUTORS-SURVIVAL-004.2/004.5: retrieve this instance's
+				// retained turn status before this session's state is published.
+				// A read failure (retries exhausted) must not publish the session
+				// as running -- it is authoritatively unknown, not running -- so
+				// it takes the same not-re-tracked stop path as an
+				// unreconstructable agent identity above.
+				turnOutcome, turnOutcomeResult = m.retrieveRecoveredTurnOutcome(recoveryCtx, ri)
+				if turnOutcomeResult == recoveredTurnOutcomeReadFailed {
+					m.logger.Error("refusing to re-track recovered execution: turn status could not be retrieved",
+						zap.String("instance_id", execution.ID),
+						zap.String("session_id", execution.SessionID))
+					setCandidateOutcome(ri.SessionID, "turn_status")
+					m.dispatchUnreconstructableStop(&stopWG, ri)
+					continue
+				}
 			}
 			// Create trace span for the recovered session
 			_, recoverySpan := tracing.TraceSessionRecovered(
@@ -253,21 +528,26 @@ func (m *Manager) Start(ctx context.Context) error {
 				execution.SessionTraceContext(), execution.TaskID, execution.SessionID, execution.ID,
 			)
 
-			if err := m.executionStore.Add(execution); err != nil {
-				// Should not happen at startup — duplicate sessions in the recovery
-				// list signal a DB consistency issue, not a normal race. Log loudly
-				// and skip; the first one to land wins.
-				m.logger.Error("skipping duplicate execution during recovery",
-					zap.String("execution_id", execution.ID),
-					zap.String("session_id", execution.SessionID),
-					zap.Error(err))
-				if ri.Client != nil {
-					ri.Client.Close()
+			if !durableExecutionAdded {
+				if err := m.executionStore.Add(execution); err != nil {
+					// Should not happen at startup — duplicate sessions in the recovery
+					// list signal a DB consistency issue, not a normal race. Log loudly
+					// and skip; the first one to land wins.
+					m.logger.Error("skipping duplicate execution during recovery",
+						zap.String("execution_id", execution.ID),
+						zap.String("session_id", execution.SessionID),
+						zap.Error(err))
+					setCandidateOutcome(ri.SessionID, "duplicate")
+					if ri.Client != nil {
+						ri.Client.Close()
+					}
+					execution.EndSessionSpan()
+					initSpan.End()
+					progress.advance(ctx, execution.SessionID)
+					continue
 				}
-				execution.EndSessionSpan()
-				initSpan.End()
-				continue
 			}
+			recordOutcomes[ri.SessionID] = recoveryOutcomeRetracked
 			m.setRuntimeInterest(execution.SessionID, true)
 			// AC-EXECUTORS-SURVIVAL-003.1: this execution is durably in the
 			// store as of the Add above, so its session is re-tracked from
@@ -298,9 +578,16 @@ func (m *Manager) Start(ctx context.Context) error {
 			// deliver the same terminal event live (AC-EXECUTORS-SURVIVAL-
 			// 004.3/004.4), so this ordering makes the recovery-time
 			// application the one that wins in the common case.
-			if turnOutcomeResult == recoveredTurnOutcomeApplied {
+			switch {
+			case execution.DeliveryMode == DurableDeliveryV1:
+				// The durable branch published running before its bounded replay.
+				// Replay callbacks have already applied any terminal outcome.
+				if !durableRecoveryHasPendingWork(execution) && execution.Status != v1.AgentStatusReady {
+					m.publishRecoveredExecutionReady(recoveryCtx, execution)
+				}
+			case turnOutcomeResult == recoveredTurnOutcomeApplied:
 				m.applyRecoveredTurnOutcome(recoveryCtx, execution, ri, turnOutcome)
-			} else {
+			default:
 				m.publishRecoveredExecutionRunning(recoveryCtx, execution)
 			}
 
@@ -318,8 +605,50 @@ func (m *Manager) Start(ctx context.Context) error {
 			go m.streamManager.ReconnectAll(execution)
 
 			initSpan.End()
+			progress.advance(ctx, execution.SessionID)
 		}
 		m.logger.Info("recovered executions", zap.Int("count", len(recovered)))
+	}
+	for _, record := range records {
+		if record == nil {
+			continue
+		}
+		outcome := detailedOutcomes[record.SessionID]
+		if !remoteRecoveryOutcomeProvesAbsence(record.Runtime, outcome) ||
+			!remoteRecoveryOutcomeProvesStopped(record.Runtime, outcome) {
+			continue
+		}
+		if _, returned := recoveredSessions[record.SessionID]; returned || ctx.Err() != nil {
+			continue
+		}
+		pending := m.pendingRemoteRecoveryForSession(record.SessionID)
+		if !m.beginRemoteRecovery(pending) {
+			continue
+		}
+		absenceCtx, cancelAbsence := m.remoteAttemptContext(ctx)
+		settled, err := m.settleRemoteRecoveryAbsence(absenceCtx, pending, record, true, outcome)
+		if err != nil {
+			m.logger.Debug("confirmed remote absence remains guarded until its runtime row is repaired",
+				zap.String("session_id", record.SessionID), zap.Error(err))
+		} else if settled {
+			progress.advance(ctx, record.SessionID)
+		}
+		cancelAbsence()
+		m.finishRemoteRecoveryAttempt(pending)
+	}
+	// A standalone backend's own successful enumeration proves no matching
+	// instance for its omitted candidates. Remote backends settle that proof
+	// through the guarded disposition above; without a detailed backend the
+	// omission stays unknown and the candidate remains incomplete.
+	for _, record := range records {
+		if record == nil || detailedOutcomes[record.SessionID] != RecoveryOutcomeNoMatchingInstance ||
+			remoteRecoveryNoMatchProvesStopped(record.Runtime) || ctx.Err() != nil {
+			continue
+		}
+		if _, returned := recoveredSessions[record.SessionID]; returned {
+			continue
+		}
+		progress.advance(ctx, record.SessionID)
 	}
 	cancelRecovery()
 
@@ -331,6 +660,40 @@ func (m *Manager) Start(ctx context.Context) error {
 	// before returning) so Start remains synchronous overall and
 	// ReleaseAllExceptRetained below never races a still-resolving stop.
 	stopWG.Wait()
+	if resolved := progress.settleStops(); resolved > 0 {
+		startup.Advance(ctx, startup.StepSessionsRecovery, int64(resolved))
+	}
+	startup.EndStep(ctx, startup.StepSessionsRecovery)
+
+	for _, rec := range records {
+		if rec == nil {
+			continue
+		}
+		switch recordOutcomes[rec.SessionID] {
+		case recoveryOutcomeRetracked:
+			recoveryOutcome.retrackedCount++
+		case string(RecoveryOutcomeNoMatchingInstance):
+			recoveryOutcome.notRetrackedNoMatchingInstance++
+		case string(RecoveryOutcomeEnumerationFailed):
+			recoveryOutcome.notRetrackedEnumerationFailed++
+		case "deadline":
+			recoveryOutcome.notRetrackedDeadline++
+		case "canceled":
+			recoveryOutcome.notRetrackedCanceled++
+		case "task_identity":
+			recoveryOutcome.notRetrackedTaskID++
+		case "environment":
+			recoveryOutcome.notRetrackedEnvironment++
+		case "agent_identity":
+			recoveryOutcome.notRetrackedAgent++
+		case "turn_status":
+			recoveryOutcome.notRetrackedTurnStatus++
+		case "duplicate":
+			recoveryOutcome.notRetrackedDuplicate++
+		case string(RecoveryOutcomeAgentStopped):
+			recoveryOutcome.notRetrackedAgentStopped++
+		}
+	}
 
 	// Recovery is synchronous above: by this point every guarded session's
 	// outcome (re-tracked or not) is already decided, so every guard still
@@ -341,6 +704,7 @@ func (m *Manager) Start(ctx context.Context) error {
 	// retained-unstoppable or stop-in-flight (AC-EXECUTORS-SURVIVAL-002.16,
 	// AC-EXECUTORS-SURVIVAL-003.7), which ReleaseAllExceptRetained leaves held.
 	m.recoveryGuard.ReleaseAllExceptRetained()
+	m.logger.Info("startup session recovery summary", recoveryOutcome.logFields()...)
 
 	// AC-EXECUTORS-SURVIVAL-003.6: this pass's recovery work (adoption,
 	// enumeration, and every recovered instance's reconstruction above) is
@@ -349,9 +713,25 @@ func (m *Manager) Start(ctx context.Context) error {
 	m.recoveryComplete.Store(true)
 
 	// Start remote status polling loop for runtimes exposing remote status.
-	m.wg.Add(1)
-	go m.remoteStatusLoop(ctx)
-	m.logger.Info("remote status loop started")
+	remoteStatusCtx, cancelRemoteStatus := context.WithCancel(ctx)
+	stopRemoteStatus := func() bool { return false }
+	if m.stopContext != nil {
+		stopRemoteStatus = context.AfterFunc(m.stopContext, cancelRemoteStatus)
+	}
+	startup.AfterReady(ctx, func() {
+		m.wg.Add(1)
+		go func() {
+			defer cancelRemoteStatus()
+			defer stopRemoteStatus()
+			if deferRemote {
+				m.pollRemoteStatuses(remoteStatusCtx)
+			}
+			m.remoteStatusLoop(remoteStatusCtx)
+		}()
+		m.logger.Info("remote status loop started")
+		m.wg.Add(1)
+		go m.dispatchedPromptStallLoop(m.stopContext)
+	})
 	// Set up callbacks for passthrough mode (using standalone runtime)
 	if standaloneRT, err := m.executorRegistry.GetBackend(executor.NameStandalone); err == nil {
 		if interactiveRunner := standaloneRT.GetInteractiveRunner(); interactiveRunner != nil {
@@ -401,30 +781,14 @@ func (m *Manager) hydrateRecoveredTaskEnvironmentID(ctx context.Context, executi
 		return fmt.Errorf("task environment identity read failed: %w", err)
 	}
 	if info == nil || info.TaskEnvironmentID == "" {
-		return errors.New("task environment identity: durable store answered with no value")
+		return errRecoveredTaskEnvironmentAbsent
 	}
 	execution.TaskEnvironmentID = info.TaskEnvironmentID
 	return nil
 }
 
-// reDeriveRecoveredAgentIdentity implements AC-EXECUTORS-SURVIVAL-002.14's
-// last reconstruction-table row: agent identity, agent and continuation
-// commands and their arguments, and the history setting are re-derived from
-// the restored agent profile and the agent-type registry -- the same
-// computation an ordinary launch performs, never read from the adopted
-// instance, so a compromised or stale instance cannot tell the backend which
-// command to run for the session's next turn.
-//
-// Re-derivation reflects the profile and registry as they stand at recovery,
-// not as they stood before the restart (AC-EXECUTORS-SURVIVAL-002.3): a
-// profile edited or an agent type removed during the outage takes effect
-// exactly as it would on the session's next ordinary turn.
-//
-// getAgentConfigForExecution and buildFreshAgentCommand are the same
-// primitives an in-session context reset uses (manager_interaction.go's
-// prepareAgentRestart), reused as-is: both already consume nothing but
-// execution fields already restored by this point (AgentProfileID,
-// RuntimeName, metadata), with no launch-request-only dependency.
+// reDeriveRecoveredAgentIdentity derives child commands from the authorized
+// profile and registry. A retained wrapper comes from protected process state.
 func (m *Manager) reDeriveRecoveredAgentIdentity(ctx context.Context, execution *AgentExecution) error {
 	agentConfig, err := m.getAgentConfigForExecution(execution)
 	if err != nil {
@@ -443,6 +807,11 @@ func (m *Manager) reDeriveRecoveredAgentIdentity(ctx context.Context, execution 
 	execution.ContinueCommand = commands.continue_
 	execution.AgentArgs = commands.args
 	execution.ContinueArgs = commands.continueArgs
+	execution.OpenCodeRuntime = commands.openCodeRuntime
+	execution.LaunchWrapper, err = recoveredLaunchWrapper(ctx, execution, commands.wrapper)
+	if err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -517,7 +886,7 @@ func (m *Manager) stopUnreconstructableRecoveredInstance(ctx context.Context, ri
 		m.recoveryGuard.Release(ri.SessionID)
 		return
 	}
-	if err := backend.StopInstance(ctx, ri, true); err != nil {
+	if err := m.stopWorkspaceRuntime(ctx, backend, ri, true); err != nil {
 		m.logger.Warn("failed to stop unreconstructable recovered instance",
 			zap.String("instance_id", ri.InstanceID),
 			zap.String("session_id", ri.SessionID),
@@ -585,9 +954,27 @@ func (m *Manager) IsShuttingDown() bool {
 	return m.shuttingDown.Load()
 }
 
+// managerStopped reports whether this manager's stop channel is closed. A
+// direct Stop closes it without setting the graceful-shutdown flag.
+func (m *Manager) managerStopped() bool {
+	select {
+	case <-m.stopCh:
+		return true
+	default:
+		return false
+	}
+}
+
 // closeStopCh closes the manager shutdown channel at most once.
 func (m *Manager) closeStopCh() {
-	m.stopOnce.Do(func() { close(m.stopCh) })
+	m.turnChangeRetryMu.Lock()
+	defer m.turnChangeRetryMu.Unlock()
+	m.stopOnce.Do(func() {
+		close(m.stopCh)
+		if m.cancelStop != nil {
+			m.cancelStop()
+		}
+	})
 }
 
 // Stop stops the lifecycle manager and releases resources held by executors.
@@ -595,6 +982,15 @@ func (m *Manager) Stop() error {
 	m.logger.Info("stopping lifecycle manager")
 
 	m.closeStopCh()
+	m.runtimeAvailabilityMu.Lock()
+	runtimeAvailabilitySubscription := m.runtimeAvailabilitySubscription
+	m.runtimeAvailabilitySubscription = nil
+	m.runtimeAvailabilityMu.Unlock()
+	if runtimeAvailabilitySubscription != nil {
+		if err := runtimeAvailabilitySubscription.Unsubscribe(); err != nil {
+			m.logger.Warn("failed to unsubscribe from local runtime availability", zap.Error(err))
+		}
+	}
 	if m.streamManager != nil {
 		m.streamManager.Wait()
 	}
@@ -649,6 +1045,8 @@ func (m *Manager) StopAllAgents(ctx context.Context) error {
 }
 
 const stopReasonStaleExecutionCleanup = "stale execution cleanup"
+const stopReasonTerminalRuntimeReclaim = "terminal runtime reclaim"
+const dockerContainerAbsenceProbeTimeout = 5 * time.Second
 
 // CleanupStaleExecutionBySessionID cleans up a stale execution: stops the runtime
 // instance, closes the client connection, and removes it from tracking.
@@ -692,58 +1090,312 @@ func (m *Manager) CleanupStaleExecutionBySessionIDIfCurrent(
 	sessionID, expectedExecutionID string,
 	expectedUpdatedAt time.Time,
 ) error {
+	_, err := m.CleanupStaleExecutionBySessionIDIfCurrentResult(
+		ctx, sessionID, expectedExecutionID, expectedUpdatedAt,
+	)
+	return err
+}
+
+// CleanupStaleExecutionBySessionIDIfCurrentResult reports whether this exact
+// stale execution was actually cleaned up. An untracked or rotated execution,
+// a changed persisted row, or an active remote-recovery owner returns false
+// without releasing anything.
+func (m *Manager) CleanupStaleExecutionBySessionIDIfCurrentResult(
+	ctx context.Context,
+	sessionID, expectedExecutionID string,
+	expectedUpdatedAt time.Time,
+) (bool, error) {
 	if sessionID == "" || expectedExecutionID == "" {
-		return nil
+		return false, nil
 	}
-	_, err := m.doCoalescedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
+	value, err := m.doSerializedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
+		if m.HasPendingRemoteRecovery(sessionID, expectedExecutionID) {
+			return false, nil
+		}
 		execution, exists := m.executionStore.GetBySessionID(sessionID)
 		if !exists || execution == nil || execution.ID != expectedExecutionID {
-			return nil, nil
+			return false, nil
 		}
 		if reader, ok := m.runningWriter.(executorRunningReader); ok && !expectedUpdatedAt.IsZero() {
 			current, readErr := reader.GetExecutorRunningBySessionID(sharedCtx, sessionID)
 			if readErr != nil || current == nil || current.AgentExecutionID != expectedExecutionID ||
 				!current.UpdatedAt.Equal(expectedUpdatedAt) {
-				return nil, nil
+				return false, nil
 			}
 		}
-		return nil, m.cleanupStaleExecution(sharedCtx, execution)
+		if err := m.cleanupStaleExecution(sharedCtx, execution); err != nil {
+			return false, err
+		}
+		return true, nil
 	})
-	return err
+	if err != nil {
+		return false, err
+	}
+	cleaned, _ := value.(bool)
+	return cleaned, nil
+}
+
+// CleanupLiveExecutionIfCurrent reports whether the exact tracked standalone
+// instance was actually passed through successful lifecycle cleanup.
+func (m *Manager) CleanupLiveExecutionIfCurrent(ctx context.Context, sessionID, executionID string, updatedAt time.Time) (bool, error) {
+	if sessionID == "" || executionID == "" || updatedAt.IsZero() {
+		return false, nil
+	}
+	reader, canRead := m.runningWriter.(executorRunningReader)
+	writer, canRepair := m.runningWriter.(executorRunningCASWriter)
+	if !canRead || !canRepair || m.executorRegistry == nil {
+		return false, nil
+	}
+	// Keep the caller's admission fence until any admitted stop finishes.
+	value, err := m.doSerializedExecution(context.WithoutCancel(ctx), sessionID, func(sharedCtx context.Context) (interface{}, error) {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		sharedCtx, cancel := context.WithTimeout(sharedCtx, 30*time.Second)
+		defer cancel()
+		confirmed, cleanupErr := m.cleanupLiveExecutionLocked(sharedCtx, reader, writer, sessionID, executionID, updatedAt)
+		return confirmed, cleanupErr
+	})
+	if err != nil {
+		return false, err
+	}
+	confirmed, ok := value.(bool)
+	return ok && confirmed, nil
+}
+
+// ConfirmTerminalRuntimeUnavailable uses the authenticated control plane to
+// confirm that this exact standalone owner is stopping, stopped, or absent.
+// Callers use it only for terminal sessions when the per-instance data plane
+// is no longer available.
+func (m *Manager) ConfirmTerminalRuntimeUnavailable(ctx context.Context, expected *models.ExecutorRunning) bool {
+	execution, ok := m.terminalExecutionForUnavailableConfirmation(ctx, expected)
+	if !ok {
+		return false
+	}
+	unavailable, err := m.confirmStandaloneInstanceUnavailable(ctx, execution)
+	return err == nil && unavailable && ctx.Err() == nil
+}
+
+func (m *Manager) terminalExecutionForUnavailableConfirmation(ctx context.Context, expected *models.ExecutorRunning) (*AgentExecution, bool) {
+	if !terminalRuntimeRowCanBeConfirmed(ctx, expected) {
+		return nil, false
+	}
+	reader, ok := m.runningWriter.(executorRunningReader)
+	if !ok {
+		return nil, false
+	}
+	current, err := reader.GetExecutorRunningBySessionID(ctx, expected.SessionID)
+	if err != nil || !sameTerminalRuntimeRow(current, expected) {
+		return nil, false
+	}
+	execution, exists := m.executionStore.GetBySessionID(expected.SessionID)
+	if !exists || !m.canReclaimLiveExecution(execution, expected.AgentExecutionID) || !sameTerminalRuntimeOwner(execution, expected) {
+		return nil, false
+	}
+	if m.recoveryGuard != nil && m.recoveryGuard.CheckLaunchAllowed(expected.SessionID) != nil {
+		return nil, false
+	}
+	return execution, true
+}
+
+func (m *Manager) confirmStandaloneInstanceUnavailable(ctx context.Context, execution *AgentExecution) (bool, error) {
+	lease, control, err := m.acquireStandaloneControlForExecution(ctx, execution)
+	if err != nil || lease == nil || control == nil {
+		return false, err
+	}
+	defer lease.Close()
+	info, err := control.GetInstanceExact(lease.Context(), execution.standaloneInstanceID)
+	if errors.Is(err, agentctl.ErrInstanceNotFound) {
+		return lease.CheckCurrent() == nil, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !terminalControlInstanceMatchesExecution(info, execution) {
+		return false, nil
+	}
+	if info.Status != standaloneOwnerStatusStopping && info.Status != standaloneOwnerStatusStopped {
+		return false, nil
+	}
+	return lease.CheckCurrent() == nil, nil
+}
+
+func (m *Manager) acquireStandaloneControlForExecution(ctx context.Context, execution *AgentExecution) (*agentctl.RuntimeLease, *agentctl.ControlClient, error) {
+	if ctx.Err() != nil || execution == nil || execution.SessionID == "" || execution.TaskID == "" || execution.runtimeEpoch == 0 || execution.standaloneInstanceID == "" {
+		return nil, nil, nil
+	}
+	m.runtimeAvailabilityMu.Lock()
+	owner := m.runtimeOwner
+	m.runtimeAvailabilityMu.Unlock()
+	if owner == nil {
+		return nil, nil, nil
+	}
+	lease, err := owner.Acquire(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	if lease.Epoch() != execution.runtimeEpoch {
+		lease.Close()
+		return nil, nil, nil
+	}
+	control := lease.NewControlClient(m.logger)
+	if control == nil {
+		lease.Close()
+		return nil, nil, nil
+	}
+	return lease, control, nil
+}
+
+func terminalRuntimeRowCanBeConfirmed(ctx context.Context, expected *models.ExecutorRunning) bool {
+	return ctx.Err() == nil && expected != nil && expected.SessionID != "" && expected.TaskID != "" &&
+		expected.AgentExecutionID != "" && !expected.UpdatedAt.IsZero() && expected.Runtime == agentruntime.RuntimeStandalone
+}
+
+func sameTerminalRuntimeRow(current, expected *models.ExecutorRunning) bool {
+	return current != nil && current.AgentExecutionID == expected.AgentExecutionID &&
+		current.UpdatedAt.Equal(expected.UpdatedAt) && current.Runtime == agentruntime.RuntimeStandalone
+}
+
+func sameTerminalRuntimeOwner(execution *AgentExecution, expected *models.ExecutorRunning) bool {
+	return execution != nil && execution.TaskID == expected.TaskID && execution.SessionID == expected.SessionID
+}
+
+func terminalControlInstanceMatchesExecution(info *agentctl.InstanceInfo, execution *AgentExecution) bool {
+	return info != nil && info.ID == execution.standaloneInstanceID &&
+		info.SessionID == execution.SessionID && info.TaskID == execution.TaskID
+}
+
+func (m *Manager) cleanupLiveExecutionLocked(ctx context.Context, reader executorRunningReader, writer executorRunningCASWriter, sessionID, executionID string, updatedAt time.Time) (bool, error) {
+	execution, exists := m.executionStore.GetBySessionID(sessionID)
+	if !exists || !m.canReclaimLiveExecution(execution, executionID) {
+		return false, nil
+	}
+	if m.recoveryGuard != nil && m.recoveryGuard.CheckLaunchAllowed(sessionID) != nil {
+		return false, nil
+	}
+	current, err := reader.GetExecutorRunningBySessionID(ctx, sessionID)
+	if err != nil || current == nil || current.AgentExecutionID != executionID || !current.UpdatedAt.Equal(updatedAt) {
+		return false, err
+	}
+	// Deleting the standalone instance also stops the workspace processes it
+	// hosts (dev servers, scripts and shell commands). Leave the owner live
+	// while any of them may still be running; a later reconcile retries.
+	if m.liveExecutionHasWorkspaceProcesses(ctx, execution) {
+		return false, nil
+	}
+	repair := func(ctx context.Context) error {
+		return writer.RepairExecutorRunningDeadIfCurrent(ctx, sessionID, executionID, updatedAt)
+	}
+	if err := m.cleanupTrackedExecution(ctx, execution, repair, stopReasonTerminalRuntimeReclaim); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (m *Manager) canReclaimLiveExecution(execution *AgentExecution, executionID string) bool {
+	// Passthrough stop is best effort. Keep the owner while a separate
+	// interactive process may still be running.
+	return execution != nil && execution.ID == executionID && execution.RuntimeName == executor.NameStandalone &&
+		execution.standaloneInstanceID != "" && execution.PassthroughProcessID == "" && !m.isRetiredLocalExecution(execution)
+}
+
+// liveExecutionHasWorkspaceProcesses reports whether the execution's agentctl
+// instance hosts a process that has not reached a terminal status. An
+// unavailable client or an unreadable process list counts as active work.
+func (m *Manager) liveExecutionHasWorkspaceProcesses(ctx context.Context, execution *AgentExecution) bool {
+	client, releaseClient := execution.AcquireAgentCtlClient()
+	defer releaseClient()
+	if client == nil {
+		unavailable, err := m.confirmStandaloneInstanceUnavailable(ctx, execution)
+		return err != nil || !unavailable
+	}
+	processes, err := client.ListProcesses(ctx, "")
+	if err != nil {
+		unavailable, controlErr := m.confirmStandaloneInstanceUnavailable(ctx, execution)
+		if controlErr == nil && unavailable {
+			return false
+		}
+		m.logger.Debug("cannot read workspace processes; keeping live terminal runtime",
+			zap.String("session_id", execution.SessionID),
+			zap.String("execution_id", execution.ID),
+			zap.Error(errors.Join(err, controlErr)))
+		return true
+	}
+	for i := range processes {
+		if !isTerminalProcessStatus(processes[i].Status) {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Manager) cleanupStaleExecution(ctx context.Context, execution *AgentExecution) error {
+	return m.cleanupStaleExecutionWithCheckpoint(ctx, execution, nil)
+}
+
+func (m *Manager) cleanupStaleExecutionWithCheckpoint(
+	ctx context.Context, execution *AgentExecution, checkpoint func(context.Context) error,
+) error {
+	return m.cleanupTrackedExecution(ctx, execution, checkpoint, stopReasonStaleExecutionCleanup)
+}
+
+func (m *Manager) cleanupTrackedExecution(
+	ctx context.Context, execution *AgentExecution, checkpoint func(context.Context) error, reason string,
+) error {
 	if execution == nil {
 		return nil
 	}
 	execution.remoteInstanceLifecycleMu.Lock()
 	defer execution.remoteInstanceLifecycleMu.Unlock()
-	execution.agentctlLifecycleMu.Lock()
 	sessionID := execution.SessionID
+	retired := m.isRetiredLocalExecution(execution)
+	if retired && !retiredExecutionProcessTerminated(execution) {
+		return fmt.Errorf("stale runtime owner termination is unproven: %w", agentctl.ErrRuntimeStopUnconfirmed)
+	}
 
 	m.logger.Info("cleaning up stale agent execution",
 		zap.String("session_id", sessionID),
 		zap.String("execution_id", execution.ID))
 
+	// Release remote project-file claims before stopping the helper, which may
+	// make its endpoint unavailable.
+	client, releaseClient := execution.AcquireAgentCtlClient()
+	cleanupErr := m.cleanupProjectMCPFiles(ctx, execution, client)
+	releaseClient()
+	containerAbsent := false
+	if cleanupErr != nil {
+		// A disconnected helper alone does not establish container loss. Only a
+		// stale Local Docker execution whose exact container the configured
+		// daemon reports absent may continue without the provider stop.
+		if reason != stopReasonStaleExecutionCleanup || !m.dockerContainerConfirmedAbsent(ctx, execution) {
+			return fmt.Errorf("release stale project MCP files %s: %w", execution.ID, cleanupErr)
+		}
+		containerAbsent = true
+	}
+
 	// Stop the runtime instance (workspace tracker, shell, etc.) to prevent leaked
 	// goroutines. Without this, the old agentctl instance keeps running when a new
 	// execution is created for the same session, causing git polling on deleted worktrees.
 	// This is idempotent — returns success if the instance is already gone.
-	if err := m.stopAgentViaBackend(ctx, execution.ID, execution, stopReasonStaleExecutionCleanup, false, false); err != nil {
-		execution.agentctlLifecycleMu.Unlock()
-		return fmt.Errorf("stop stale runtime %s: %w", execution.ID, err)
+	if !retired && !containerAbsent {
+		if reason == stopReasonStaleExecutionCleanup && m.dockerContainerSharedByOtherExecution(execution) {
+			return fmt.Errorf("stop stale runtime %s: %w", execution.ID, errSharedLocalDockerContainer)
+		}
+		if err := m.stopAgentViaBackend(ctx, execution.ID, execution, reason, false, false); err != nil {
+			return fmt.Errorf("stop stale runtime %s: %w", execution.ID, err)
+		}
+	}
+	if checkpoint != nil {
+		if err := checkpoint(ctx); err != nil {
+			return fmt.Errorf("checkpoint stopped runtime %s: %w", execution.ID, err)
+		}
 	}
 
 	// End session trace span only after the runtime has stopped. A failed stop
 	// remains retryable and should keep the execution's lifecycle intact.
 	execution.EndSessionSpan()
 
-	// Close agentctl connection if it exists
-	if client := execution.currentAgentCtlClient(); client != nil { // protected by agentctlLifecycleMu
-		client.Close()
-	}
-	execution.detachAgentctlClient()
-	execution.agentctlLifecycleMu.Unlock()
+	m.closeStaleAgentctlClient(execution)
 
 	// Remove from execution store
 	m.RemoveExecution(execution.ID)
@@ -751,9 +1403,80 @@ func (m *Manager) cleanupStaleExecution(ctx context.Context, execution *AgentExe
 	// Delete the persistence row in lockstep with store removal so we never
 	// leave a phantom executors_running row pointing at a non-existent
 	// execution. Best-effort; "not found" is expected and silently swallowed.
-	m.deleteExecutorRunning(ctx, sessionID, execution.ID)
+	if !retired && reason != stopReasonTerminalRuntimeReclaim {
+		m.deleteExecutorRunning(ctx, sessionID, execution.ID)
+	}
 
 	return nil
+}
+
+// dockerContainerConfirmedAbsent reports whether the configured Local Docker
+// daemon confirms that this exact execution's container no longer exists. A
+// client, transport, or daemon failure is uncertainty, never absence.
+func (m *Manager) dockerContainerConfirmedAbsent(ctx context.Context, execution *AgentExecution) bool {
+	if execution == nil || execution.RuntimeName != executor.NameDocker ||
+		!isCanonicalDockerContainerID(execution.ContainerID) || m.executorRegistry == nil {
+		return false
+	}
+	backend, err := m.executorRegistry.GetBackend(executor.NameDocker)
+	if err != nil {
+		return false
+	}
+	docker, ok := backend.(*DockerExecutor)
+	if !ok {
+		return false
+	}
+	client, _, err := docker.ensureClient()
+	if err != nil {
+		return false
+	}
+	inspectCtx, cancel := context.WithTimeout(ctx, dockerContainerAbsenceProbeTimeout)
+	defer cancel()
+	_, err = client.GetContainerInfo(inspectCtx, execution.ContainerID)
+	return err != nil && errdefs.IsNotFound(err)
+}
+
+// dockerContainerSharedByOtherExecution reports whether another tracked Local
+// Docker execution still owns the same container. Stopping it would terminate
+// that execution's agentctl process and any active turn.
+func (m *Manager) dockerContainerSharedByOtherExecution(execution *AgentExecution) bool {
+	if execution == nil || execution.RuntimeName != executor.NameDocker || execution.ContainerID == "" {
+		return false
+	}
+	for _, other := range m.executionStore.List() {
+		if other == nil || other.ID == execution.ID {
+			continue
+		}
+		if other.RuntimeName == executor.NameDocker && other.ContainerID == execution.ContainerID {
+			return true
+		}
+	}
+	return false
+}
+
+// isCanonicalDockerContainerID accepts only a full 64-character lowercase hex
+// Docker ID. Names and abbreviated IDs can resolve ambiguously and cannot prove
+// that the exact tracked container is absent.
+func isCanonicalDockerContainerID(id string) bool {
+	if len(id) != 64 {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		character := id[i]
+		if (character < '0' || character > '9') && (character < 'a' || character > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func (m *Manager) closeStaleAgentctlClient(execution *AgentExecution) {
+	execution.agentctlLifecycleMu.Lock()
+	defer execution.agentctlLifecycleMu.Unlock()
+	if client := execution.currentAgentCtlClient(); client != nil {
+		client.Close()
+	}
+	execution.detachAgentctlClient()
 }
 
 // RemoveExecution removes an execution from tracking.
@@ -776,11 +1499,17 @@ func (m *Manager) cleanupStaleExecution(ctx context.Context, execution *AgentExe
 // Typical usage: Called by cleanup loops or after successful StopAgent completion.
 // For stale/dead executions, use CleanupStaleExecutionBySessionID instead.
 func (m *Manager) RemoveExecution(executionID string) {
+	if m.streamManager != nil {
+		m.streamManager.cancelDeliveryReconciliation(executionID)
+	}
 	m.releaseActivity(executionActivityKey(executionID))
 	if execution, ok := m.executionStore.Get(executionID); ok {
+		m.releaseExecutionScheduledTurn(execution, fmt.Errorf("execution %q stopped: %w", executionID, ErrExecutionNotFound))
+		m.retireRuntimeStorageObservation(execution, nil)
 		m.closeStreamCoalescer(execution)
 		m.cleanupPassthroughMCPConfig(execution)
 		m.setRuntimeInterest(execution.SessionID, false)
+		m.releaseStartupModelNotices(execution)
 	}
 	m.executionStore.Remove(executionID)
 	m.logger.Debug("removed execution from tracking",

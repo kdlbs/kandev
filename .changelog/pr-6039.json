@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "You can expand a single activity row in Task Chat and Quick Chat to inspect tool calls while the agent works, with separate rows for background commands and subagents."
+}

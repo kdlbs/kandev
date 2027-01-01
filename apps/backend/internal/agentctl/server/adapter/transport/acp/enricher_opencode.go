@@ -1,41 +1,44 @@
 package acp
 
-import (
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-)
+import "github.com/kandev/kandev/internal/agentctl/types/streams"
 
 func enrichOpenCodePayload(payload *streams.NormalizedPayload, frame EnrichFrame) {
 	switch payload.Kind() {
 	case streams.ToolKindReadFile:
 		if rf := payload.ReadFile(); rf != nil {
 			fillIfEmpty(&rf.FilePath, firstStructuredPath(frame.RawInput, frame.Supplemental))
+			applyReadBoundsWithSupplemental(rf, frame.RawInput, frame.Supplemental)
 		}
 	case streams.ToolKindModifyFile:
 		enrichOpenCodeModify(payload.ModifyFile(), frame)
 	case streams.ToolKindCodeSearch:
 		if cs := payload.CodeSearch(); cs != nil {
-			fillIfEmpty(&cs.Query, stringFromMap(frame.RawInput, "pattern", "query"))
-			fillIfEmpty(&cs.Path, pathFromStructuredInput(frame.RawInput))
+			applyCodeSearchRawInput(cs, frame.RawInput, pathFromLocations(frame.Supplemental))
 		}
 	}
 }
 
 func enrichOpenCodeModify(mf *streams.ModifyFilePayload, frame EnrichFrame) {
-	if mf == nil || frame.RawInput == nil {
+	if mf == nil {
 		return
 	}
 	fillIfEmpty(&mf.FilePath, firstStructuredPath(frame.RawInput, frame.Supplemental))
-	oldStr, _ := frame.RawInput["oldString"].(string)
-	newStr, _ := frame.RawInput["newString"].(string)
-	if oldStr == "" && newStr == "" {
+	if frame.RawInput == nil {
 		return
 	}
-	if len(mf.Mutations) == 0 {
-		mf.Mutations = []streams.FileMutation{{Type: streams.MutationPatch}}
+	path := firstStructuredPath(frame.RawInput, frame.Supplemental)
+	if path == "" {
+		path = mf.FilePath
 	}
-	mut := &mf.Mutations[0]
-	if mut.Diff == "" {
-		mut.Diff = shared.GenerateUnifiedDiff(oldStr, newStr, mf.FilePath, mut.StartLine)
+	if content, ok := stringField(frame.RawInput, "content"); ok && recognizedWriteTool(frame.ToolName) {
+		mf.ClearReplacementInput(path)
+		upsertFullWrite(mf, path, content, false)
+		return
 	}
+	oldStr, hasOld := stringField(frame.RawInput, "oldString")
+	newStr, hasNew := stringField(frame.RawInput, "newString")
+	if !hasOld && !hasNew {
+		return
+	}
+	upsertMergedReplacementDiff(mf, path, oldStr, hasOld, newStr, hasNew)
 }

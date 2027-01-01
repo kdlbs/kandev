@@ -7,10 +7,11 @@ import {
   IconFolder,
   IconGitBranch,
   IconGitPullRequest,
-  IconHistory,
+  IconKey,
   IconLayoutGrid,
   IconListCheck,
   IconNetwork,
+  IconTerminal2,
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -26,13 +27,17 @@ import { useDockviewStore } from "@/lib/state/dockview-store";
 import { reviewPanelId } from "@/lib/state/dockview-review-panel-id";
 import { pluginRegistry, usePluginRegistry } from "@/lib/plugins/registry";
 import { resolvePluginIcon } from "@/lib/plugins/icons";
-import type { ReviewItemSummary } from "@/lib/plugins/types";
+import { registrationIsVisible } from "./plugin-task-panel";
+import { useTaskPanelContext } from "./task-panel-context";
+import { resolveTaskPanelTitle } from "@/lib/state/layout-manager/plugin-panels";
+import type { PluginSessionKind, ReviewItemSummary } from "@/lib/plugins/types";
 import type { TaskPR } from "@/lib/types/github";
 import type { TaskMR } from "@/lib/types/gitlab";
 import { useAppStore } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useTaskCanvases } from "@/hooks/domains/task/use-task-canvases";
-import type { Canvas } from "@/lib/api/domains/canvas-api";
+import { activateCanvasPanel, isDiscoverableTaskCanvas } from "./dockview-canvas-activation";
+import { canvasPresentationUserId } from "@/lib/canvas-presentation-storage";
 import { mrTaskKey } from "@/components/gitlab/mr-detail-panel";
 import { RepositoryScriptsMenuItems } from "./repository-scripts-menu";
 import { SessionReopenMenuItems } from "./session-reopen-menu";
@@ -65,14 +70,6 @@ export const MENU_ICON_CLASS = "h-3.5 w-3.5 mr-1.5 shrink-0";
 export const MENU_ITEM_CLASS = "cursor-pointer text-xs";
 
 const PR_SUBMENU_TEST_ID = "add-panel-pr-submenu";
-// i18n-exempt: Dockview panel identity prefix, not user-facing copy.
-const CANVAS_PANEL_ID_PREFIX = "canvas:";
-const DISCOVERABLE_TASK_CANVAS_STATUSES = new Set(["active", "pending", "error"]);
-
-export function isDiscoverableTaskCanvas(canvas: Pick<Canvas, "status">): boolean {
-  return DISCOVERABLE_TASK_CANVAS_STATUSES.has(canvas.status);
-}
-
 type ReviewMenuIdentity = Pick<ReviewItemSummary, "providerId" | "reviewKey"> &
   Partial<Pick<ReviewItemSummary, "connectionScope" | "repositoryId" | "changeRequestNumber">>;
 
@@ -200,20 +197,37 @@ function PRPanelMenuItems({ prs, onOpenPR }: { prs: TaskPR[]; onOpenPR: (pr: Tas
 }
 
 /** One "+" menu row per plugin-registered task panel (AC1), rendered after Plan. */
-function PluginTaskPanelMenuItems({ groupId }: { groupId: string }) {
+function PluginTaskPanelMenuItems({
+  groupId,
+  state,
+}: {
+  groupId: string;
+  state: AddPanelMenuState;
+}) {
   usePluginRegistry();
   const addPluginPanel = useDockviewStore((s) => s.addPluginPanel);
-  const panels = pluginRegistry.getTaskPanels();
+  const sessionId = useAppStore((store) => store.tasks.activeSessionId);
+  let sessionKind: PluginSessionKind = null;
+  if (sessionId) {
+    sessionKind = state.isPassthrough ? "passthrough" : "managed";
+  }
+  const context = useTaskPanelContext(state.taskId, sessionId, sessionKind, "desktop");
+  const panels = context
+    ? pluginRegistry
+        .getTaskPanels()
+        .filter((registration) => registrationIsVisible(registration, context))
+    : [];
 
   return (
     <>
       {panels.map((registration) => {
         const Icon = resolvePluginIcon(registration.icon);
+        const title = resolveTaskPanelTitle(registration);
         return (
           <DropdownMenuItem
             key={`${registration.pluginId}:${registration.id}`}
             onClick={() =>
-              addPluginPanel(registration.pluginId, registration.id, registration.title, {
+              addPluginPanel(registration.pluginId, registration.id, title, {
                 groupId,
               })
             }
@@ -221,7 +235,7 @@ function PluginTaskPanelMenuItems({ groupId }: { groupId: string }) {
             data-testid={`add-panel-plugin-item-${registration.pluginId}-${registration.id}`}
           >
             <Icon className={MENU_ICON_CLASS} />
-            {registration.title}
+            {title}
           </DropdownMenuItem>
         );
       })}
@@ -232,6 +246,7 @@ function PluginTaskPanelMenuItems({ groupId }: { groupId: string }) {
 function TaskCanvasMenuItems({ groupId, taskId }: { groupId: string; taskId: string | null }) {
   const enabled = useFeature("canvases");
   const workspaceId = useAppStore((state) => state.workspaces.activeId);
+  const userId = useAppStore((state) => canvasPresentationUserId(state.auth));
   const canvases = useTaskCanvases(taskId, workspaceId, enabled).filter(isDiscoverableTaskCanvas);
   const api = useDockviewStore((s) => s.api);
 
@@ -243,12 +258,21 @@ function TaskCanvasMenuItems({ groupId, taskId }: { groupId: string; taskId: str
         <DropdownMenuItem
           key={canvas.id}
           onClick={() =>
-            api?.addPanel({
-              id: `${CANVAS_PANEL_ID_PREFIX}${canvas.id}`,
-              component: "canvas",
-              title: canvas.title,
-              params: { canvasId: canvas.id },
-              position: { referenceGroup: groupId },
+            api &&
+            activateCanvasPanel(api, canvas, groupId, {
+              focusExisting: true,
+              presentation:
+                userId && taskId
+                  ? {
+                      identity: {
+                        userId,
+                        workspaceId: canvas.workspace_id,
+                        taskId,
+                        canvasId: canvas.id,
+                      },
+                      reason: "manual",
+                    }
+                  : undefined,
             })
           }
           className={MENU_ITEM_CLASS}
@@ -259,22 +283,6 @@ function TaskCanvasMenuItems({ groupId, taskId }: { groupId: string; taskId: str
         </DropdownMenuItem>
       ))}
     </>
-  );
-}
-
-/** "+" menu row that opens a prompt-history panel in the given group. */
-function PromptHistoryPanelMenuItem({ groupId }: { groupId: string }) {
-  const { t } = useTranslation();
-  const addPromptHistoryPanel = useDockviewStore((s) => s.addPromptHistoryPanel);
-  return (
-    <DropdownMenuItem
-      data-testid="add-panel-prompt-history-item"
-      onClick={() => addPromptHistoryPanel({ groupId })}
-      className={MENU_ITEM_CLASS}
-    >
-      <IconHistory className={MENU_ICON_CLASS} />
-      {t("task:promptHistory")}
-    </DropdownMenuItem>
   );
 }
 
@@ -294,9 +302,33 @@ function missingBuiltInReviews(
   };
 }
 
+/** History and empty states stay reachable without a composer chip. */
+function BackgroundWorkMenuItems({
+  groupId,
+  state,
+}: {
+  groupId: string;
+  state: AddPanelMenuState;
+}) {
+  const { t } = useTranslation();
+  const sessionId = useAppStore((store) => store.tasks.activeSessionId);
+  const addBackgroundWorkPanel = useDockviewStore((s) => s.addBackgroundWorkPanel);
+  if (state.isPassthrough || !sessionId) return null;
+  return (
+    <DropdownMenuItem
+      onClick={() => addBackgroundWorkPanel({ sessionId, groupId, inCenter: true })}
+      className={MENU_ITEM_CLASS}
+      data-testid="add-panel-background-work"
+    >
+      <IconTerminal2 className={MENU_ICON_CLASS} />
+      {t("task:panelBackgroundWork")}
+    </DropdownMenuItem>
+  );
+}
+
 /** Renders the dockview "+" menu: session/terminal reopen entries, browser,
  * VS Code, plan, port-forwarding toggle, plugin task panels, task canvases,
- * todos, prompt history, changes/files, review panels, and repository scripts. */
+ * todos, changes/files, review panels, and repository scripts. */
 export function AddPanelMenuItems({
   groupId,
   state,
@@ -310,6 +342,7 @@ export function AddPanelMenuItems({
   const addVscodePanel = useDockviewStore((s) => s.addVscodePanel);
   const addPlanPanel = useDockviewStore((s) => s.addPlanPanel);
   const addTodosPanel = useDockviewStore((s) => s.addTodosPanel);
+  const addEnvironmentPanel = useDockviewStore((s) => s.addEnvironmentPanel);
   const addFilesPanel = useDockviewStore((s) => s.addFilesPanel);
   const addChangesPanel = useDockviewStore((s) => s.addChangesPanel);
   const api = useDockviewStore((s) => s.api);
@@ -354,15 +387,25 @@ export function AddPanelMenuItems({
           {t("task:portForwarding")}
         </DropdownMenuCheckboxItem>
       )}
-      <PluginTaskPanelMenuItems groupId={groupId} />
+      <PluginTaskPanelMenuItems groupId={groupId} state={state} />
       <TaskCanvasMenuItems groupId={groupId} taskId={state.taskId} />
+      <BackgroundWorkMenuItems groupId={groupId} state={state} />
       {!state.isPassthrough && (
         <DropdownMenuItem onClick={() => addTodosPanel({ groupId })} className={MENU_ITEM_CLASS}>
           <IconListCheck className={MENU_ICON_CLASS} />
           {t("common:todos")}
         </DropdownMenuItem>
       )}
-      {!state.isPassthrough && <PromptHistoryPanelMenuItem groupId={groupId} />}
+      {state.taskId && (
+        <DropdownMenuItem
+          onClick={() => addEnvironmentPanel({ groupId })}
+          className={MENU_ITEM_CLASS}
+          data-testid="add-environment-panel"
+        >
+          <IconKey className={MENU_ICON_CLASS} />
+          {t("task:environmentPanel")}
+        </DropdownMenuItem>
+      )}
       {!state.hasChanges && (
         <DropdownMenuItem onClick={() => addChangesPanel(groupId)} className={MENU_ITEM_CLASS}>
           <IconGitBranch className={MENU_ICON_CLASS} />

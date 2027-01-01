@@ -5,12 +5,14 @@ import {
   formatPRFeedbackAsMarkdown,
   formatWalkthroughCommentsAsMarkdown,
   formatAgentMessageCommentsAsMarkdown,
+  composeAgentMessageCommentBody,
   formatCommentsForMessage,
 } from "./format";
 import type {
   AgentMessageComment,
   PlanComment,
   DiffComment,
+  ReviewFileComment,
   PRFeedbackComment,
   WalkthroughComment,
 } from "./types";
@@ -100,6 +102,13 @@ describe("formatReviewCommentsAsMarkdown", () => {
       ...overrides,
     };
   }
+
+  it("includes repository context when sending scoped line feedback", () => {
+    const result = formatReviewCommentsAsMarkdown([
+      makeDiffComment({ filePath: "README.md", repositoryName: "api", startLine: 1, endLine: 1 }),
+    ]);
+    expect(result).toContain("**api/README.md:1**");
+  });
 
   it("returns empty string for empty input", () => {
     expect(formatReviewCommentsAsMarkdown([])).toBe("");
@@ -285,4 +294,110 @@ describe("formatAgentMessageCommentsAsMarkdown", () => {
     expect(result).toContain("> Please expand this.\n> Include one example.");
     expect(result).toContain("---");
   });
+});
+
+describe("formatAgentMessageCommentsAsMarkdown for Office thread comments", () => {
+  const officeComment = (id: string, authorName: string, quote: string, text: string) =>
+    ({
+      id,
+      sessionId: "office-task:t1",
+      source: "agent-message",
+      messageId: `office-comment-${id}`,
+      authorName,
+      selectedText: quote,
+      anchor: {
+        messageId: `office-comment-${id}`,
+        start: 0,
+        end: quote.length,
+        selectedText: quote,
+        prefix: "",
+        suffix: "",
+      },
+      text,
+      createdAt: "",
+      status: "pending",
+    }) as AgentMessageComment;
+
+  it("names the comment author for each extract and mixes several agents", () => {
+    const result = formatAgentMessageCommentsAsMarkdown([
+      officeComment("a", "CEO", "ship the brief", "Cut this down."),
+      officeComment("b", "Worker", "ten days", "Why ten?"),
+    ]);
+
+    expect(result).toContain("Selected comment from CEO:\n> ship the brief");
+    expect(result).toContain("Selected comment from Worker:\n> ten days");
+    expect(result).toContain("User feedback:\n> Cut this down.");
+    expect(result).not.toContain("Selected agent response:");
+  });
+
+  it("composes extracts before trimmed user text", () => {
+    const body = composeAgentMessageCommentBody(
+      [officeComment("a", "CEO", "the plan", "Too vague.")],
+      "Please revise.",
+    );
+    expect(body.startsWith("### Agent Message Comments")).toBe(true);
+    expect(body).toContain("Selected comment from CEO:\n> the plan");
+    expect(body.endsWith("---\n\nPlease revise.")).toBe(true);
+  });
+
+  it("uses trimmed user text when no extracts exist", () => {
+    expect(composeAgentMessageCommentBody([], "  hello ")).toBe("hello");
+  });
+
+  it("posts the extract block alone when user text is empty", () => {
+    expect(composeAgentMessageCommentBody([officeComment("a", "CEO", "x", "y")], "  ")).toContain(
+      "---",
+    );
+  });
+
+  it("keeps source mentions literal while leaving new feedback mentions active", () => {
+    const result = formatAgentMessageCommentsAsMarkdown([
+      officeComment(
+        "mention",
+        "Worker",
+        "Ask @QA, read &commat;QA, and open [the profile](agent://550e8400-e29b-41d4-a716-446655440000).",
+        "Please ask @QA to check this again.",
+      ),
+    ]);
+
+    expect(result).toContain("Ask \\@QA, read \\&commat;QA");
+    expect(result).toContain("agent:\\/\\/550e8400");
+    expect(result).toContain("User feedback:\n> Please ask @QA");
+  });
+
+  it("preserves selected source text for chat extracts without an author", () => {
+    const chat = officeComment(
+      "c",
+      "x",
+      "Ask @QA, read &commat;QA, and open agent://550e8400-e29b-41d4-a716-446655440000.",
+      "ok",
+    );
+    delete (chat as { authorName?: string }).authorName;
+    const result = formatAgentMessageCommentsAsMarkdown([chat]);
+    expect(result).toContain("Selected agent response:");
+    expect(result).toContain(
+      "> Ask @QA, read &commat;QA, and open agent://550e8400-e29b-41d4-a716-446655440000.",
+    );
+  });
+});
+
+// @covers AC-UI-REVIEW-FILE-COMMENTS-001.5
+it("formats whole-file feedback without inventing a line anchor", () => {
+  const comment = {
+    id: "file-1",
+    source: "review-file",
+    sessionId: "sess-1",
+    repositoryName: "packages/api",
+    repositoryId: "repo-1",
+    filePath: "README.md",
+    text: "Split this file.\nKeep the examples.",
+    status: "pending",
+    createdAt: "2026-09-17T00:00:00Z",
+  } satisfies ReviewFileComment;
+  const output = formatReviewCommentsAsMarkdown([comment]);
+  expect(output).toContain("**packages/api/README.md**");
+  expect(output).not.toContain("undefined");
+  expect(output).not.toContain("```");
+  expect(output).toContain("> Split this file.\n> Keep the examples.");
+  expect(formatCommentsForMessage([comment]).diffComments).toEqual([comment]);
 });

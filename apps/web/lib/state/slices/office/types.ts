@@ -45,6 +45,9 @@ export type Skill = {
   content?: string;
   fileInventory?: string[];
   createdByAgentProfileId?: string;
+  // Gate for agent-authored changes: pending proposals are not injected into
+  // agent sessions until a human approves them.
+  approvalState?: "pending" | "approved" | "rejected";
   // True iff this row was upserted by the kandev startup system-skill
   // sync. UI hides edit/delete affordances and surfaces a `System`
   // badge.
@@ -112,9 +115,12 @@ export type ActivityEntry = {
   workspaceId: string;
   actorType: "user" | "agent" | "system";
   actorId: string;
+  actorName?: string;
   action: string;
   targetType?: string;
   targetId?: string;
+  targetName?: string;
+  targetIdentifier?: string;
   details?: Record<string, unknown>;
   runId?: string;
   sessionId?: string;
@@ -150,6 +156,25 @@ export type BudgetPolicy = {
 
 export type RoutineStatus = "active" | "paused" | "archived";
 
+// ScheduleState is REQ-OFFICE-ROUTINE-ARMING-001's classification of whether a
+// routine's triggers can currently fire it, independent of `status` (intent).
+export type ScheduleState =
+  | "armed"
+  | "trigger_invalid"
+  | "trigger_unscheduled"
+  | "trigger_disabled"
+  | "event_only"
+  | "unscheduled_manual_only"
+  | "unscheduled_no_trigger"
+  | "unknown";
+
+export type UnarmedReason = "disabled" | "not_schedulable" | "stalled";
+
+export type UnarmedCronTrigger = {
+  triggerId: string;
+  reasons: UnarmedReason[];
+};
+
 export type Routine = {
   id: string;
   workspaceId: string;
@@ -157,7 +182,9 @@ export type Routine = {
   description?: string;
   taskTemplate: Record<string, unknown>;
   assigneeAgentProfileId?: string;
-  status: RoutineStatus;
+  // The server can store any status string; only the three named
+  // RoutineStatus values are selectable from the detail form.
+  status: string;
   concurrencyPolicy: string;
   catchUpPolicy?: string;
   catchUpMax?: number;
@@ -165,6 +192,8 @@ export type Routine = {
   lastRunAt?: string;
   createdAt: string;
   updatedAt: string;
+  scheduleState?: ScheduleState;
+  unarmedCronTriggers?: UnarmedCronTrigger[];
 };
 
 export type RoutineTriggerKind = "cron" | "webhook";
@@ -180,7 +209,8 @@ export type RoutineRunStatus =
 export type RoutineTrigger = {
   id: string;
   routineId: string;
-  kind: RoutineTriggerKind;
+  // The server can store any trigger kind; only "cron" is creatable from the UI today.
+  kind: string;
   cronExpression?: string;
   timezone?: string;
   publicId?: string;
@@ -197,7 +227,8 @@ export type RoutineRun = {
   routineId: string;
   triggerId?: string;
   source: string;
-  status: RoutineRunStatus;
+  // The server can store any run status string.
+  status: string;
   triggerPayload?: string;
   linkedTaskId?: string;
   coalescedIntoRunId?: string;
@@ -211,6 +242,51 @@ export type RoutineRun = {
   startedAt?: string;
   completedAt?: string;
   createdAt: string;
+};
+
+/** Fields the client can supply when creating a routine (POST body, camelCase). */
+export type CreateRoutineInput = {
+  name: string;
+  description?: string;
+  taskTemplate?: Record<string, unknown> | string;
+  assigneeAgentProfileId?: string;
+  concurrencyPolicy?: string;
+  catchUpPolicy?: string;
+  catchUpMax?: number;
+  variables?: Record<string, unknown> | string;
+  /**
+   * Optional trigger created in the same request as the routine, so a
+   * rejected trigger creates no routine at all.
+   */
+  trigger?: CreateTriggerInput;
+};
+
+/**
+ * Fields the client can patch on a routine (PATCH body, camelCase). Absent
+ * keys are omitted from the request and preserve the stored value; empty
+ * strings clear the field, except concurrencyPolicy/catchUpPolicy (omitted
+ * rather than cleared) and status (never sent empty).
+ */
+export type UpdateRoutinePatch = {
+  name?: string;
+  description?: string;
+  taskTemplate?: Record<string, unknown> | string;
+  assigneeAgentProfileId?: string;
+  status?: RoutineStatus | string;
+  concurrencyPolicy?: string;
+  catchUpPolicy?: string;
+  catchUpMax?: number;
+  variables?: Record<string, unknown> | string;
+};
+
+/** Fields the client can supply when creating a trigger (POST body, camelCase). */
+export type CreateTriggerInput = {
+  kind: RoutineTriggerKind;
+  cronExpression?: string;
+  timezone?: string;
+  publicId?: string;
+  signingMode?: string;
+  secret?: string;
 };
 
 export type InboxItemType =
@@ -280,7 +356,6 @@ export type TaskViewMode = "list" | "board";
 
 export type TasksState = {
   items: OfficeTask[];
-  filters: TaskFilterState;
   viewMode: TaskViewMode;
   sortField: TaskSortField;
   sortDir: TaskSortDir;
@@ -447,7 +522,7 @@ export type PermissionMeta = {
   key: string;
   label: string;
   description: string;
-  type: "bool" | "int";
+  type: "bool" | "int" | "task_update";
 };
 
 export type OfficeMeta = {
@@ -557,6 +632,7 @@ export type OfficeSliceState = {
     agentProfilesByWorkspaceId: Record<string, AgentProfile[]>;
     skills: Skill[];
     projectsByWorkspaceId: Record<string, Project[]>;
+    projectSavesInProgressByWorkspaceId: Record<string, Record<string, true>>;
     approvals: Approval[];
     activity: ActivityEntry[];
     costSummary: CostSummary | null;
@@ -596,6 +672,8 @@ export type OfficeSliceActions = {
   setProjects: (workspaceId: string, projects: Project[]) => void;
   addProject: (workspaceId: string, project: Project) => void;
   updateProject: (workspaceId: string, id: string, patch: Partial<Project>) => void;
+  beginProjectSave: (workspaceId: string, id: string) => boolean;
+  finishProjectSave: (workspaceId: string, id: string) => void;
   removeProject: (workspaceId: string, id: string) => void;
   setApprovals: (approvals: Approval[]) => void;
   setActivity: (entries: ActivityEntry[]) => void;
@@ -609,7 +687,6 @@ export type OfficeSliceActions = {
   setTasks: (tasks: OfficeTask[]) => void;
   appendTasks: (tasks: OfficeTask[]) => void;
   patchTaskInStore: (taskId: string, patch: Partial<OfficeTask>) => void;
-  setTaskFilters: (filters: Partial<TaskFilterState>) => void;
   setTaskViewMode: (mode: TaskViewMode) => void;
   setTaskSortField: (field: TaskSortField) => void;
   setTaskSortDir: (dir: TaskSortDir) => void;
@@ -628,8 +705,9 @@ export type OfficeSliceActions = {
   appendRunAttempt: (runId: string, attempt: RouteAttempt) => void;
   setAgentRouting: (agentId: string, data: AgentRouteData | undefined) => void;
   setTaskQuorum: (taskId: string, quorum: QuorumResponseDTO) => void;
-  beginPauseRequest: () => number;
-  resetPauseState: () => void;
+  beginPauseRequest: (kind?: "read" | "mutate") => number;
+  beginPauseRead: (workspaceId: string) => void;
+
   applyPauseResponse: (
     tag: number,
     responseWorkspaceId: string,

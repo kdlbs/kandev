@@ -1,5 +1,9 @@
 "use client";
+import { createContext, useContext } from "react";
+import { workflowMoveShortcutLabel } from "./task/use-workflow-move-submit";
 
+import { ConversationExcerpt } from "./command-panel-conversation";
+import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { formatTimeDistance, useDateLocale } from "@/lib/i18n/date-locale";
 import { IconArchive, IconArrowRight, IconLoader2 } from "@tabler/icons-react";
@@ -12,7 +16,7 @@ import {
   sortCommandsForSearch,
 } from "@/lib/commands/search";
 import { formatShortcut } from "@/lib/keyboard/utils";
-import type { Task } from "@/lib/types/http";
+import type { ConversationTask as Task } from "@/lib/types/conversation-search";
 import type { FileSearchResult } from "@/lib/types/backend";
 import { FileIcon } from "@/components/ui/file-icon";
 import { useRepoDisplayName } from "@/hooks/domains/session/use-repo-display-name";
@@ -23,6 +27,7 @@ import {
   type CommandPanelLiveTask,
 } from "@/lib/commands/task-result-activity";
 
+export const MODE_COMMAND_CHILDREN: CommandPanelMode = "command-children";
 export const MODE_COMMANDS: CommandPanelMode = "commands";
 export const MODE_SEARCH_TASKS: CommandPanelMode = "search-tasks";
 export const MODE_SEARCH_FILES: CommandPanelMode = "search-files";
@@ -61,12 +66,21 @@ function CommandItemRow({
   cmd: CommandItemType;
   onSelect: (cmd: CommandItemType) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <CommandItem
+      data-checked={cmd.checked}
       key={cmd.id}
       value={cmd.id}
       keywords={getCommandSearchTerms(cmd)}
-      onSelect={() => onSelect(cmd)}
+      disabled={cmd.disabled}
+      className={cn(
+        "cursor-pointer max-md:min-h-11 [@media(pointer:coarse)]:min-h-12",
+        cmd.destructive && "text-destructive",
+      )}
+      onSelect={() => {
+        if (!cmd.disabled) onSelect(cmd);
+      }}
     >
       {cmd.icon && (
         <span
@@ -79,6 +93,7 @@ function CommandItemRow({
       )}
       <span className="min-w-0 flex-1">
         <span className="block truncate">{cmd.label}</span>
+        {cmd.checked && <span className="sr-only">{t("common:commandSelected")}</span>}
         {cmd.context && (
           <span className="block truncate text-[0.625rem] leading-4 text-muted-foreground">
             {cmd.context}
@@ -86,7 +101,8 @@ function CommandItemRow({
         )}
       </span>
       {cmd.shortcut && <CommandShortcut>{formatShortcut(cmd.shortcut)}</CommandShortcut>}
-      {cmd.enterMode && (
+      {cmd.immediateAction && <CommandShortcut>{workflowMoveShortcutLabel()}</CommandShortcut>}
+      {(cmd.enterMode || cmd.children || cmd.immediateAction) && (
         <span className="ml-auto text-muted-foreground">
           <IconArrowRight className="size-3" />
         </span>
@@ -104,6 +120,8 @@ type TaskResultItemProps = {
   onSelect: (task: Task) => void;
 };
 
+export const PaletteTaskContext = createContext<((task: Task) => void) | undefined>(undefined);
+
 function TaskResultItem({
   task,
   stepMap,
@@ -112,6 +130,7 @@ function TaskResultItem({
   lastStepIdByWorkflowId,
   onSelect,
 }: TaskResultItemProps) {
+  const showActions = useContext(PaletteTaskContext);
   const { t } = useTranslation();
   const locale = useDateLocale();
   const isArchived = task.archived_at != null;
@@ -136,7 +155,15 @@ function TaskResultItem({
   return (
     <CommandItem
       key={task.id}
+      className="max-sm:min-h-11 data-[conversation=true]:flex-col data-[conversation=true]:items-start data-[conversation=true]:gap-1 data-[conversation=true]:[&>svg:last-child]:hidden"
+      data-conversation={Boolean(task.conversation_match)}
       value={getTaskResultValue(task)}
+      onContextMenu={(event) => {
+        if (!showActions) return;
+        event.preventDefault();
+        event.stopPropagation();
+        showActions(task);
+      }}
       onSelect={() => onSelect(task)}
       forceMount
     >
@@ -185,6 +212,7 @@ function TaskResultItem({
           </span>
         )}
       </div>
+      <ConversationExcerpt match={task.conversation_match} />
     </CommandItem>
   );
 }

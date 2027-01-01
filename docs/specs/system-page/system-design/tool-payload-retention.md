@@ -9,16 +9,41 @@ requirements:
 
 # Tool Payload Retention System Design
 
+> **Superseded presentation, controls, and mutation API:** The History
+> compaction card, separate save contributor, shared scheduler surface, and
+> legacy mutation API below are superseded after policy adoption by
+> [Database cleanup](../requirements/database-cleanup.md) and its
+> [design](database-cleanup.md). Before adoption the routes below remain
+> authoritative; after adoption both legacy GETs remain sanitized compatibility
+> reads and every legacy mutation route returns HTTP 409 with code
+> `cleanup_policy_adopted` without dispatch. Use `/api/v1/system/database/cleanup`
+> for post-adoption contracts. The reducer, ownership, eligibility, preparation,
+> replay safety, and backup rules in this design remain owner behavior.
+
+## Unified scope amendment
+
+The [unified history-compaction design](history-compaction.md) expands this service to old tool details and historical diff content.
+It owns the combined policy scope, backup coverage, and cross-store cleanup sequencing.
+The tool-specific reducer, activity checks, preparation machinery, and replay guards below remain dependencies.
+There is one policy and operation, not a separate historical-diff control.
+
+## Presentation allocation
+
+The [settings storage tabs design](../../system-page/system-design/system-data-storage-pages.md)
+defines the shipped page allocation. Office retention lives at Storage > Office retention.
+History compaction remains in Data & Logs > Database.
+The unified-scope amendment updates policy coverage. The old page allocation and controls were later replaced by Database cleanup.
+
 ## Purpose and boundaries
 
 This capability belongs to system-page. It uses task persistence to
 remove selected payload fields and retains the original conversation structure.
 The [requirements](../requirements/tool-payload-retention.md) define the outcomes.
 
-The existing `DataLogsSettings` mounts `DatabaseStatsCard`,
-`RetentionSettingsCard`, `BackupsTable`, and `LogViewer`. Its existing retention
-card controls Office run history through contributor `system:retention`.
-The tool payload card uses a separate policy and save contributor.
+The Database tab of `DataLogsSettings` mounts `DatabaseStatsCard`,
+`ToolPayloadRetentionCard`, `BackupsTable`, and `LogViewer`. Office run history
+is owned by the separate Storage > Office retention tab through contributor
+`system:retention`. The tool payload card uses a separate policy and save contributor.
 
 The [Data & Logs route design](system-data-storage-pages.md) describes the route
 split and the separate save contributors for database retention settings.
@@ -30,7 +55,7 @@ scan. Opening either settings route must not scan message bodies.
 | Requirement | Design sections |
 | --- | --- |
 | REQ-SYSTEM-PAGE-TOOL-PAYLOAD-RETENTION-001 | Policy, Eligibility, Analysis, Settings surface |
-| REQ-SYSTEM-PAGE-TOOL-PAYLOAD-RETENTION-002 | Removal rules, Preparation, Transaction and replay safety |
+| REQ-SYSTEM-PAGE-TOOL-PAYLOAD-RETENTION-002 | Removal rules, Preparation, Transaction and replay safety, Failure and observability (preparation failure cause) |
 | REQ-SYSTEM-PAGE-TOOL-PAYLOAD-RETENTION-003 | Scheduling, Failure and observability, Security |
 
 ## Components and responsibilities
@@ -51,9 +76,17 @@ Existing `internal/system/backups` owns snapshot files through
 not run an integrity check. Preparation adds verification of the new snapshot
 through a separate read-only connection. Database maintenance owns explicit `VACUUM`.
 
+The verification connection opens the snapshot as a SQLite `file:` URI with
+`mode=ro`, so it never creates a file. The native path follows `file:` with only
+`%`, `?`, and `#` percent-escaped, because SQLite decodes `%XX`, starts the
+query at `?`, and ignores the rest after `#`. SQLite reads all remaining characters
+literally, including a Windows drive letter and backslashes. The shared path
+escape helper lives in `internal/db`; each caller keeps its own connection mode
+and options.
+
 ## Policy and persistence
 
-Use a dedicated settings key `tool_payload_retention`, version 1:
+Use the existing settings key `tool_payload_retention`; the unified-scope amendment versions the original record:
 `enabled=false`, `age={value:3,unit:"months"}`, and a monotonic `revision`.
 The units are `weeks` and `months`. Reject invalid ranges and unknown fields.
 Never derive enablement from Office or filesystem maintenance settings.
@@ -127,6 +160,12 @@ Skip no-op transformations and rows whose marker makes the result larger.
 Analysis and cleanup use this exact reducer and serialization behavior.
 
 ## Analysis and API contracts
+
+These legacy routes apply only before cleanup policy adoption. After adoption,
+the GET route remains a sanitized compatibility projection, while PUT and POST
+mutation routes return HTTP 409 with code `cleanup_policy_adopted` before
+parsing or dispatch. Direct readers and new clients use the
+[Database cleanup API](database-cleanup.md#storage-and-cleanup-estimates).
 
 Admin routes below `/api/v1/system/database/tool-payload-retention`:
 
@@ -214,6 +253,28 @@ read can race cleanup. Inspect all metadata replacement and fallback-create
 paths, including turn recovery. Keep tool-call identity to preserve deduplication.
 New tool calls after resumption remain normal messages.
 
+### Guarded message replacement
+
+Ordinary message updates, conversation-receipt updates, and changed agent-plan
+upserts share `updateMessageWithPayloadGuardTx`. Its retained-metadata read,
+field merge, and message replacement remain in the caller's genuine transaction.
+The [Platform writer factory](../../platform/system-design/postgres-domain-store-parity.md#sqlite-writer-transaction-admission)
+acquires SQLite's writer at BEGIN. A message-row no-op UPDATE is therefore not
+needed to reserve that writer. Guarded replacement performs the actual message
+UPDATE once, after reading current metadata. PostgreSQL retains its message-row
+`FOR UPDATE` and existing caller lock order.
+
+Map a missing row from the metadata SELECT to the existing message-not-found
+error on both engines. Preserve removal markers, payload identity, retained
+fields, timestamps, and conversation revision/receipt behavior. Failed writes
+roll back through the existing transaction owner. This does not change insert
+replay guards or session identity locks.
+
+The [message update optimization package](../../../plans/message-update-writer-occupancy/plan.md)
+tracks implementation and verification. Its deterministic row-write count tests
+supplement existing stale-read and transaction-admission coverage. Performance
+comparisons are evidence, not machine-dependent test thresholds.
+
 The shell output endpoint checks the marker before returning output. Return
 410 with code `tool_payload_removed`, removal time, and retained summary.
 Client reducers and lazy-output caches must discard removed details when the
@@ -246,11 +307,56 @@ last error code, and last/next times. Interrupted work remains distinguishable
 from success. Logs contain operation IDs and counts, never payload bodies.
 No new unbounded telemetry table is needed.
 
+A failed backup preparation stores only the `backup_failed` code in
+`Status.Preparation.Error`. The scheduler counts the returned error without
+logging it, so the code alone loses the cause. `finishPreparation` therefore
+reports the backup error once after committing `backup_failed` for the matching
+policy revision and operation, through the `Options.Log` callback, which
+`system.provideToolRetention` wires to the backend logger at error level. It
+also keeps the message in the runtime record's `preparation_detail` field. The
+field is part of the persisted record, not of `Status`, so the authorized read
+endpoint never returns raw error text. Invalid UTF-8 byte sequences are replaced
+before the message is cut to 1,024 bytes at a UTF-8 boundary, keeping the decoded
+stored value within the limit after JSON serialization. The logger receives
+the original error. A cancelled preparation, an obsolete completion, or a
+failed state transaction does not emit a current-preparation failure log.
+A successful preparation, a disable, a new pending
+preparation, and `failPreparation` (interrupted preparation) clear it, so a
+stored message always belongs to the current failure.
+
 Cleanup frees database pages for reuse but does not run `VACUUM`. The existing
 database card supplies an explicit compaction action and its before/after result.
 Payload bytes are not a prediction of compacted file bytes or backup duration.
 
 ## Settings surface and security
+
+### Status error recovery
+
+`useToolPayloadRetention` keeps status-read errors separate from action errors.
+A current successful GET clears only the status-read error. An action error
+takes display precedence and survives successful background reads. Explicit
+Refresh status clears only the status-read error and preserves `actionError`.
+Starting a new user action clears both error channels; a failed action sets
+`actionError` to its new failure. Persisted operation failures remain part of
+the returned status.
+
+The existing lifetime epoch and mutation generation checks apply to both error
+channels. A stale GET cannot clear a newer error or overwrite a mutation result.
+Polling continues at the existing cadence without automatic mutation retries.
+Expose the error source to `RetentionError`: a failed status GET says that
+current status is unavailable and labels retained analysis as last known;
+an action error retains the operation-failure copy. The hook still keeps the
+last accepted status and its timestamps while polling recovers.
+Draft ownership stays in `useToolPayloadRetentionDraft`.
+
+The [platform health design](../../platform/system-design/postgres-domain-store-parity.md#sqlite-maintenance-coordination)
+owns maintenance admission and readiness. The card does not infer database
+health from a local vacuum button state or suppress all HTTP 503 errors.
+Existing desktop and phone composition, focus behavior, and translated copy
+remain unchanged. The [fix package](../../../plans/vacuum-compaction-status/plan.md)
+defines regression coverage and the recovered-state preview.
+
+### Controls and permissions
 
 Add `ToolPayloadRetentionCard` beside existing retention settings, with its own
 `system:tool-payload-retention` save contributor. Reuse draft/save conflict
@@ -258,9 +364,9 @@ handling, job status, backup list, and `useIsAdmin` conventions.
 Saving an enablement draft requires an explicit inline backup choice. A save
 with pending backup means 'Preparing', not 'Enabled'. Disable is always available.
 
-The card is titled Messages compaction. Control order: description, compact age
+The card is titled History compaction. Control order: description, compact age
 controls and Analyze savings, estimate, Automatic compaction switch, backup
-review, then last/next run and Compact messages now. Place the switch beside its
+review, then last/next run and Compact history now. Place the switch beside its
 label. Show the 24-hour check frequency and that Kandev must be running. Keep
 scan counts, skipped reasons, and scan windows in expandable analysis/run
 details; show outcomes, timestamps, partial results, and errors outside them.

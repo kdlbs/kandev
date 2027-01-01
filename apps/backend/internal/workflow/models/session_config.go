@@ -14,9 +14,10 @@ const OnEnterConfigureSession OnEnterActionType = "configure_session"
 type ConfigureSessionOperation string
 
 const (
-	ConfigureSessionSet             ConfigureSessionOperation = "set"
-	ConfigureSessionKeep            ConfigureSessionOperation = "keep"
-	ConfigureSessionRestoreOriginal ConfigureSessionOperation = "restore_original"
+	ConfigureSessionSet                 ConfigureSessionOperation = "set"
+	ConfigureSessionKeep                ConfigureSessionOperation = "keep"
+	ConfigureSessionRestoreOriginal     ConfigureSessionOperation = "restore_original"
+	ConfigureSessionRestoreUserSettings ConfigureSessionOperation = "restore_user_settings"
 )
 
 // ConfigureSessionRule is the typed form of a configure_session action rule.
@@ -208,12 +209,12 @@ func validateConfigureSessionRule(rule ConfigureSessionRule, hasModel, hasOption
 		if strings.TrimSpace(rule.Model) == "" && len(rule.ConfigOptions) == 0 {
 			return ConfigureSessionRule{}, fmt.Errorf("set requires a non-empty model or config_options")
 		}
-	case ConfigureSessionKeep, ConfigureSessionRestoreOriginal:
+	case ConfigureSessionKeep, ConfigureSessionRestoreOriginal, ConfigureSessionRestoreUserSettings:
 		if hasModel || hasOptions || strings.TrimSpace(rule.Model) != "" || len(rule.ConfigOptions) > 0 {
 			return ConfigureSessionRule{}, fmt.Errorf("%s does not accept model or config_options", rule.Operation)
 		}
 	default:
-		return ConfigureSessionRule{}, fmt.Errorf("operation %q must be set, keep, or restore_original", rule.Operation)
+		return ConfigureSessionRule{}, fmt.Errorf("operation %q must be set, keep, restore_original, or restore_user_settings", rule.Operation)
 	}
 	return rule, nil
 }

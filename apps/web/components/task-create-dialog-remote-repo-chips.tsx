@@ -11,7 +11,10 @@ import {
   type RemoteRepoChipProps,
 } from "@/components/task-create-dialog-remote-repo-chip";
 import { useRemoteRepositories } from "@/hooks/domains/integrations/use-remote-repositories";
-import type { RepositoryInspection } from "@/lib/plugins/types";
+import {
+  inspectedRemoteRepositoryUpdate,
+  remoteRepositoryUpdateNeeded,
+} from "@/components/task-create-dialog-remote-repo-identity";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -87,6 +90,9 @@ export function RemoteRepoChipsRow({
         return (
           <RemoteRepoChip
             key={row.key}
+            workspaceId={workspaceId}
+            executorProfileId={fs.executorProfileId}
+            onOptionsChange={(checkoutOptions) => onUpdateRow(row.key, { checkoutOptions })}
             row={row}
             branches={fs.branchesByUrl.branches(row.url)}
             branchesLoading={fs.branchesByUrl.loading(row.url)}
@@ -106,38 +112,10 @@ export function RemoteRepoChipsRow({
   );
 }
 
-function inspectedRemoteRepositoryUpdate(
-  inspection: RepositoryInspection,
-  row: TaskRemoteRepoRow,
-): Partial<TaskRemoteRepoRow> {
-  return {
-    remoteUrl: inspection.cloneUrl,
-    provider: inspection.providerId,
-    providerHost: inspection.providerHost,
-    providerScope: inspection.providerScope,
-    providerRepoId: inspection.repositoryId,
-    providerOwner: inspection.ownerOrProject,
-    providerName: inspection.repositoryName,
-    fullName: `${inspection.ownerOrProject}/${inspection.repositoryName}`,
-    prNumber: inspection.pullRequest?.number,
-    prBaseBranch: inspection.baseBranch,
-    prHeadBranch: inspection.headBranch,
-    ...(!row.branch && (inspection.headBranch || inspection.defaultBranch)
-      ? { branch: inspection.headBranch || inspection.defaultBranch }
-      : {}),
-  };
-}
-
-function remoteRepositoryUpdateNeeded(
-  row: TaskRemoteRepoRow,
-  update: Partial<TaskRemoteRepoRow>,
-): boolean {
-  return Object.entries(update).some(
-    ([key, value]) => row[key as keyof TaskRemoteRepoRow] !== value,
-  );
-}
-
-function retryRemoteResolution(fs: DialogFormState, url: string): void {
+export function retryRemoteResolution(
+  fs: Pick<DialogFormState, "branchesByUrl" | "prInfoByUrl">,
+  url: string,
+): void {
   fs.branchesByUrl.clear(url);
   fs.prInfoByUrl.clear(url);
   fs.branchesByUrl.ensure(url);
@@ -145,19 +123,20 @@ function retryRemoteResolution(fs: DialogFormState, url: string): void {
 }
 
 /**
- * Wires a per-row `onURLChange` so paste-mode strips picker metadata while
- * picker-mode propagates it. Picker-mode also pre-fills `branch` with the
- * repo's `default_branch` so the user can launch without waiting for the
- * branch list to load (they can still pick another branch from the pill
- * dropdown once it populates). Extracted so the JSX above stays compact and
- * the metadata-clearing rule lives in one obvious spot.
+ * Wires a per-row `onURLChange` so metadata from a picker selection or a
+ * configured GitLab paste is propagated, while a plain paste clears the old
+ * row's metadata. Picker-mode also pre-fills `branch` with the repo's
+ * `default_branch` so the user can launch without waiting for the branch list
+ * to load (they can still pick another branch from the pill dropdown once it
+ * populates). Extracted so the JSX above stays compact and the
+ * metadata-clearing rule lives in one obvious spot.
  */
-function makeURLChange(
+export function makeURLChange(
   onUpdateRow: (key: string, update: Partial<TaskRemoteRepoRow>) => void,
   key: string,
 ): RemoteRepoChipProps["onURLChange"] {
   return (url, source, metadata) => {
-    if (source === "picker" && metadata) {
+    if (metadata) {
       onUpdateRow(key, {
         url,
         source,

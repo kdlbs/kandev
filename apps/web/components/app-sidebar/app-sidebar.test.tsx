@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
-import { APP_SIDEBAR_EXPANDED_WIDTH } from "./app-sidebar-constants";
+import { APP_SIDEBAR_EXPANDED_WIDTH } from "@/lib/layout/app-sidebar-geometry";
 
 const navigationMock = vi.hoisted(() => ({
   pathname: "/",
@@ -13,6 +13,7 @@ const officeRouteMock = vi.hoisted(() => ({
 const footerMock = vi.hoisted(() => ({
   onLayout: null as (() => void) | null,
 }));
+const savedSidebarLayout = vi.hoisted(() => ({ enabled: false }));
 
 // The AppSidebar pulls in a lot of children that touch the dockview / kanban
 // data layer. For unit testing the collapse + section toggle behaviour we stub
@@ -36,8 +37,23 @@ vi.mock("./app-sidebar-header", () => ({
   ),
 }));
 
+vi.mock("./sidebar-navigation-split", () => ({
+  SidebarNavigationSplit: ({
+    navigation,
+    tasks,
+  }: {
+    navigation: React.ReactNode;
+    tasks: React.ReactNode;
+  }) => (
+    <>
+      {navigation}
+      {tasks}
+    </>
+  ),
+}));
+
 vi.mock("./app-sidebar-primary-nav", () => ({
-  AppSidebarPrimaryNav: () => <div data-testid="primary-nav" />,
+  AppSidebarPrimaryNav: () => <div data-testid={PRIMARY_NAV} />,
 }));
 
 vi.mock("./sections/tasks-section", () => ({
@@ -65,6 +81,12 @@ vi.mock("./sections/office-navigation-section", () => ({
   OfficeNavigationSection: ({ section }: { section?: "all" | "work" | "office" }) => (
     <div data-testid={`office-navigation-section-${section ?? "all"}`} />
   ),
+}));
+vi.mock("./sidebar-layout-navigation", () => ({
+  SidebarLayoutNavigation: () => <div data-testid="saved-sidebar-layout" />,
+}));
+vi.mock("@/hooks/domains/sidebar/use-sidebar-layout-navigation", () => ({
+  useHasSavedSidebarLayout: () => savedSidebarLayout.enabled,
 }));
 vi.mock("./app-sidebar-footer", async () => {
   const { useLayoutEffect } = await vi.importActual<typeof import("react")>("react");
@@ -166,9 +188,13 @@ function renderSidebar() {
 }
 
 const SIDEBAR = "app-sidebar";
+const PRIMARY_NAV = "primary-nav";
 const COLLAPSED_ATTRIBUTE = "data-collapsed";
 const TASKS_SECTION = "tasks-section";
 const INTEGRATIONS_SECTION = "integrations-section";
+const PROJECTS_SECTION = "projects-section";
+const AGENTS_SECTION = "agents-section";
+const SAVED_LAYOUT = "saved-sidebar-layout";
 const OFFICE_WORK_SECTION = "office-navigation-section-work";
 const OFFICE_OFFICE_SECTION = "office-navigation-section-office";
 
@@ -185,6 +211,7 @@ function resetSidebarState() {
   storeState.toggleAppSidebarSettingsMode = vi.fn();
   storeState.setAppSidebarSettingsMode = vi.fn((_settingsMode: boolean) => {});
   footerMock.onLayout = null;
+  savedSidebarLayout.enabled = false;
 }
 
 describe("AppSidebar", () => {
@@ -198,8 +225,8 @@ describe("AppSidebar", () => {
     renderSidebar();
     expect(screen.getByTestId(SIDEBAR).getAttribute(COLLAPSED_ATTRIBUTE)).toBe("false");
     expect(screen.getByTestId(TASKS_SECTION)).toBeTruthy();
-    expect(screen.getByTestId("projects-section")).toBeTruthy();
-    expect(screen.getByTestId("agents-section")).toBeTruthy();
+    expect(screen.getByTestId(PROJECTS_SECTION)).toBeTruthy();
+    expect(screen.getByTestId(AGENTS_SECTION)).toBeTruthy();
     expect(screen.queryByTestId("settings-section")).toBeNull();
     expect(screen.getByTestId("app-sidebar-content").classList).toContain("overflow-hidden");
     expect(screen.getByTestId(SIDEBAR).classList).not.toContain("overflow-hidden");
@@ -237,7 +264,7 @@ describe("AppSidebar", () => {
 
     const nav = screen.getByRole("navigation");
     const expectedSections = [
-      "primary-nav",
+      PRIMARY_NAV,
       OFFICE_WORK_SECTION,
       "projects-section",
       "agents-section",
@@ -349,10 +376,50 @@ describe("AppSidebar before the workspace resolves", () => {
     // sections there means visibly swapping them for Office ones a tick later.
     renderSidebar();
 
-    expect(screen.getByTestId("primary-nav")).toBeTruthy();
+    expect(screen.getByTestId(PRIMARY_NAV)).toBeTruthy();
     expect(screen.queryByTestId(TASKS_SECTION)).toBeNull();
     expect(screen.queryByTestId(INTEGRATIONS_SECTION)).toBeNull();
     expect(screen.queryByTestId(OFFICE_WORK_SECTION)).toBeNull();
+  });
+});
+
+describe("AppSidebar project navigation order", () => {
+  beforeEach(resetSidebarState);
+
+  afterEach(cleanup);
+
+  it("orders default ordinary navigation as Integrations, Projects, then Tasks", () => {
+    renderSidebar();
+
+    const sidebar = screen.getByTestId(SIDEBAR);
+    const orderedSections = Array.from(sidebar.querySelectorAll("[data-testid]"))
+      .map((node) => node.getAttribute("data-testid"))
+      .filter((id): id is string =>
+        [INTEGRATIONS_SECTION, PROJECTS_SECTION, TASKS_SECTION].includes(id ?? ""),
+      );
+
+    expect(orderedSections).toEqual([INTEGRATIONS_SECTION, PROJECTS_SECTION, TASKS_SECTION]);
+  });
+
+  it("keeps the saved custom layout branch ahead of Projects and Tasks", () => {
+    savedSidebarLayout.enabled = true;
+
+    renderSidebar();
+
+    const sidebar = screen.getByTestId(SIDEBAR);
+    const orderedSections = Array.from(sidebar.querySelectorAll("[data-testid]"))
+      .map((node) => node.getAttribute("data-testid"))
+      .filter((id): id is string =>
+        [SAVED_LAYOUT, PROJECTS_SECTION, AGENTS_SECTION, TASKS_SECTION].includes(id ?? ""),
+      );
+
+    expect(orderedSections).toEqual([
+      SAVED_LAYOUT,
+      PROJECTS_SECTION,
+      AGENTS_SECTION,
+      TASKS_SECTION,
+    ]);
+    expect(screen.queryByTestId(INTEGRATIONS_SECTION)).toBeNull();
   });
 });
 
@@ -388,6 +455,21 @@ describe("sidebar hover reveal", () => {
     expect(panel.style.width).toBe(`${APP_SIDEBAR_EXPANDED_WIDTH}px`);
     expect(screen.getByTestId("app-sidebar-layout").style.width).toBe("56px");
     expect(panel.getAttribute(COLLAPSED_ATTRIBUTE)).toBe("true");
+    expect(storeState.toggleAppSidebar).not.toHaveBeenCalled();
+  });
+
+  it("preserves navigation and task owners across temporary reveals", () => {
+    renderSidebar();
+    const panel = screen.getByTestId(SIDEBAR);
+    const navigation = screen.getByTestId(PRIMARY_NAV);
+    const tasks = screen.getByTestId(TASKS_SECTION);
+    fireEvent.pointerOver(panel, { pointerType: "mouse" });
+    act(() => vi.advanceTimersByTime(500));
+    expect(screen.getByTestId(PRIMARY_NAV)).toBe(navigation);
+    expect(screen.getByTestId(TASKS_SECTION)).toBe(tasks);
+    fireEvent.pointerOut(panel, { pointerType: "mouse" });
+    expect(screen.getByTestId(PRIMARY_NAV)).toBe(navigation);
+    expect(screen.getByTestId(TASKS_SECTION)).toBe(tasks);
     expect(storeState.toggleAppSidebar).not.toHaveBeenCalled();
   });
 });

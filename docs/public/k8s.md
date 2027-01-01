@@ -17,13 +17,13 @@ Kandev ships example Kubernetes YAML in `k8s/`. The control-plane files are a si
 
 To run task sessions as Pods, follow [Configure the Kubernetes executor](#configure-the-kubernetes-executor) after the control plane is reachable. That is a separate cluster-authority decision.
 
-![Kubernetes placement showing one persistent Kandev control-plane Pod, its PVC and Service, optional task-session Pods, and external repositories and providers.](../screenshots/k8s.svg)
+![Kubernetes placement showing one persistent Kandev control-plane Pod, its PVC and Service, optional task Pods, and external repositories and providers.](../screenshots/k8s.svg)
 
 [Open full-size SVG diagram][k8s-diagram]
 
 [k8s-diagram]: ../../docs/screenshots/k8s.svg
 
-The control-plane Pod owns the persistent home and API identity. Task-session Pods are a separate, opt-in workload path with their own service-account permissions.
+The control-plane Pod owns the persistent home and API identity. Task Pods are a separate, opt-in workload path with their own service-account permissions.
 
 ## Architecture and limitations
 
@@ -36,7 +36,7 @@ The example creates:
 | `k8s/deployment.yaml` | `Deployment/kandev` | one replica, `Recreate`, example resources and probes |
 | `k8s/service.yaml` | `Service/kandev` | `ClusterIP`, TCP 38429 |
 | `k8s/ingress.yaml` | `Ingress/kandev` | ingress-nginx-oriented example for `kandev.example.com` |
-| `k8s/executor-rbac.yaml` | `ServiceAccount`, `Role`, and `RoleBinding` | Opt-in access for task-session Pods in `kandev-agents`; not part of the deployment quick path |
+| `k8s/executor-rbac.yaml` | `ServiceAccount`, `Role`, and `RoleBinding` | Opt-in access for task Pods in `kandev-agents`; not part of the deployment quick path |
 
 One pod serves the SPA, API, WebSocket, external MCP endpoint, and `/health` on port 38429. With SQLite, the same PVC holds the database, workspaces, CLI installs, and authentication files.
 
@@ -92,7 +92,9 @@ Open `http://localhost:38429`.
 
 ## Configure the Kubernetes executor
 
-The Kubernetes executor is independent of where the Kandev control plane runs. A host process can use a kubeconfig, while a Kandev Pod can use either a mounted kubeconfig or its in-cluster service account. One executor connects to one API server context and one namespace; every selected task session gets one Pod in that namespace.
+The Kubernetes executor is independent of where the Kandev control plane runs. A host process can use a kubeconfig, while a Kandev Pod can use either a mounted kubeconfig or its in-cluster service account. One executor connects to one API server context and one namespace; each task gets one Pod in that namespace. Additional sessions on the same task share that Pod and workspace, with independent agentctl instances and session configuration.
+
+**A task is one credential trust boundary.** All agents in its Pod run as the same OS user and can read sibling credentials, including credentials from different agent profiles. Separate session HOME directories and configuration prevent accidental mixing; they do not isolate secrets. Attach only mutually trusted agents and credentials. If any sibling is compromised, stop the task's agents and revoke or rotate exposed credentials with their providers. Stopping a session alone does not revoke credentials or undo exposure. Use separate tasks with appropriately isolated executor policies for agents that must not share trust.
 
 Only administrators can create, edit, delete, or test Kubernetes executors and profiles. Members can list and use administrator-configured profiles, resume their authorized sessions, and view the sanitized status rows available to them. When Kandev authentication is disabled, requests use the synthetic single-user administrator identity.
 
@@ -123,7 +125,7 @@ kubectl apply -f k8s/executor-rbac.yaml
 The Role grants exactly:
 
 - `get`, `create`, `delete`, and `watch` on Pods;
-- `get` and `create` on `pods/exec` and `pods/portforward`; and
+- `get` and `create` on `pods/exec` and `pods/portforward` (an executor with `transport: exec` never uses `pods/portforward`); and
 - `get`, `create`, and `delete` on PVCs for the starter `managed_pvc` mode.
 
 Tailor the PVC rule to the profiles that use this identity:
@@ -172,7 +174,18 @@ Open **Settings > Executors > Kubernetes** and set one connection mode:
 
 > **Trust kubeconfig content like executable code.** `client-go` can run credential helpers declared in `users[].user.exec` and initialize configured auth-provider plugins inside the Kandev backend, with the backend's OS privileges. Use a root-owned, read-only kubeconfig, or one owned by a dedicated Kandev service account and not writable by agents. Accept kubeconfigs only from trusted administrators, and review every exec plugin command and referenced binary.
 
-Set the exact executor namespace and a request timeout from 1 to 300 seconds; the UI defaults to `default` and 30 seconds. Kubeconfig bytes and resolved credentials are never copied into executor JSON or a session Pod. The saved path, context, namespace, auth mode, and timeout are connection configuration, so anyone who can mutate them can redirect the backend's cluster access.
+Set the exact executor namespace and a request timeout from 1 to 300 seconds; the UI defaults to `default` and 30 seconds. Kubeconfig bytes and resolved credentials are never copied into executor JSON or a session Pod. The saved path, context, namespace, auth mode, and timeout are connection configuration, so anyone who can mutate them can redirect the backend's cluster access. This cluster authentication is separate from the agent authentication mode under **Remote Credentials**. See [Remote Credentials](executors.md#remote-credentials) for the `managed` and `executor` agent modes.
+
+### Choose the stream transport
+
+The backend reaches agentctl through a process-local `127.0.0.1` listener in every mode; agentctl stays bound to Pod loopback and no Service is created. The API-only executor field `transport` selects how bytes reach the Pod:
+
+- `port_forward` (default, also used when the field is absent) opens `pods/portforward`.
+- `exec` carries each connection over its own `pods/exec` stream into `/opt/kandev/agentctl tcp-stdio --port <port>`, which dials only `127.0.0.1` inside the Pod. Use it on runtimes whose `pods/portforward` cannot reach Pod loopback ports, such as some Kata Containers and gVisor configurations. It needs only the `pods/exec` permissions, and each new connection costs one exec round trip.
+
+With `exec`, each stream opens in the profile's main container, the one that runs the Kandev bootstrap, even when sidecars such as a service-mesh proxy or a Docker engine come first in the Pod. The two directions of a connection end independently: when the backend finishes sending, the bridge half-closes its TCP write side and keeps relaying agentctl's response until agentctl closes the connection, with no drain deadline. Each connection runs one short-lived `agentctl tcp-stdio` process in the main container, about 14 MB of memory counted against that container's limit, and appears as one `pods/exec` event in the API server audit log, so exec-alerting rules see one event per connection.
+
+Set it with the executor API, for example `"transport": "exec"` in the executor `config`. The settings form has no control for the field, but it keeps the saved value when you edit and save the connection. **Test Kubernetes** in the settings form sends the saved value. With `exec`, it checks exec permissions and, when a profile is supplied, proves the data path by sending random bytes through an exec stream and comparing the echo. Without a profile, the streaming step reports that the live probe was not run.
 
 ### Create and test a profile
 
@@ -189,11 +202,13 @@ Run **Test Kubernetes** before Save and after changing cluster, namespace, templ
 2. It discovers the API server version. The namespace step reports the configured namespace; it does not list or get a Namespace object.
 3. It submits self-access reviews for the exact Pod, streaming, and conditional PVC permissions.
 4. With a profile, it dry-runs the composed Pod and, for `managed_pvc`, the PVC. For `existing_claim`, it reads the exact named claim.
-5. It creates one disposable `emptyDir` probe Pod from the profile, waits for the main container, verifies exec and port-forward transport, and deletes that exact Pod with a UID precondition.
+5. It creates one disposable `emptyDir` probe Pod from the profile, waits for the main container, verifies the selected stream transport, and deletes that exact Pod with a UID precondition.
+
+Slow connection tests can return their structured result after the backend's ordinary HTTP write timeout. HTTP clients and reverse proxies still need budgets that cover diagnostic work and probe cleanup.
 
 No diagnostic PVC is retained. The streaming probe is a real temporary Pod, so quota, scheduling, image pulls, admission, and Pod billing can apply. A cleanup failure makes the test fail; inspect `kandev-stream-probe-*` in the configured namespace before retrying. Kandev returns sanitized errors and template-policy warnings, but do not place secrets in a template or error-producing field.
 
-After saving, each Kubernetes profile opens with the shared **Cluster connection** editor, **Test Kubernetes**, and executor-wide **Active sessions** before workload, workspace, credential, and script settings. The test combines the current unsaved connection and profile values. Administrators edit both resources through the page's one Save/Reset flow; members see the same hierarchy read-only. A connection edit is shared by every profile on that executor and can change how active sessions reconnect, while a profile edit affects only new workload snapshots. If both are dirty, Kandev confirms active-session impact once and saves the connection before the profile. The raw PodTemplate field grows and shrinks with its YAML; long unwrapped lines scroll inside the field without widening the settings page.
+After saving, each Kubernetes profile opens with the shared **Cluster connection** editor, **Test Kubernetes**, and executor-wide **Active sessions** before workload, workspace, credential, and script settings. The test combines the current unsaved connection and profile values. Administrators edit both resources through the page's one Save/Reset flow; members see the same hierarchy read-only. A connection edit is shared by every profile on that executor and can change how active sessions reconnect, while edits to profile workload settings affect only new workload snapshots. If both are dirty, Kandev confirms active-session impact once and saves the connection before the profile. The raw PodTemplate field grows and shrinks with its YAML; long unwrapped lines scroll inside the field without widening the settings page.
 
 Configured executor rows expand to their profile pages, and task settings links open the exact selected profile. The standalone `/settings/executors/k8s/<executor-id>` connection editor is only a recovery surface for an executor that has no profiles; a bookmarked URL for a configured executor redirects to its first profile.
 
@@ -201,29 +216,45 @@ The **Active sessions** card refreshes every 90 seconds and reads only Kandev's 
 
 On a Kubernetes task, use the Pod control in the task header to inspect the exact authorized Pod's live phase, container state, restart count, workspace mode, creation time, and sanitized failure reason. Desktop opens this disclosure on hover; touch and coarse-pointer layouts provide a named 44 px button that opens a Drawer with the same structured Pod summary. Quiet Refresh and Settings icons sit in the summary header. Refresh visibly stays busy until the immediate status read settles, and Settings opens the exact selected profile. Kubernetes does not show the generic **Reset environment** action because Pod and PVC lifecycle remains owned by Stop, Resume, Archive, and Delete.
 
-The smaller Pod glyphs on Kanban cards and in task lists request their exact session status as soon as they appear, so their healthy or failed color does not depend on a first hover. On a fine pointer, hover or keyboard focus opens a compact summary with the Pod identity and aligned rows for state, restarts, workspace mode, creation time, last check, and any sanitized failure. On touch layouts, the same glyph has an expanded 44 px hit target and opens that summary in a bottom Drawer without selecting the task row.
+The smaller Pod glyphs on Kanban cards and in task lists request their exact session status as soon as they appear, so their healthy or failed color does not depend on a first hover. While the page is visible, mounted indicators refresh automatically every 90 seconds and retry failed reads. On a fine pointer, hover or keyboard focus opens a compact summary with the Pod identity and aligned rows for state, restarts, workspace mode, creation time, last check, and any sanitized failure. On touch layouts, the same glyph has an expanded 44 px hit target and opens that summary in a bottom Drawer without selecting the task row.
 
 ### Understand template ownership
 
 Kandev preserves compatible administrator fields such as images, resources, security contexts, tolerations, affinity, sidecars, init containers, image-pull secrets, and workload service accounts. It rejects a profile before an API write when it conflicts with runtime invariants, uses unknown strict-YAML fields, contains multiple documents, omits the named main container or its image, or exceeds the size limit.
 
-Kandev owns generated resource names, namespace, `restartPolicy: Always`, Linux OS/architecture scheduling, the main-container command/arguments/working directory, port 8765, reserved environment, and three volumes/mounts:
+Kandev owns generated resource names, namespace, `restartPolicy: Always`, Linux OS/architecture scheduling, the main-container command/arguments/working directory, port 8765, reserved environment, and the managed volumes/mounts:
 
 | Volume | Main-container path | Purpose |
 |---|---|---|
 | `kandev-runtime` | `/opt/kandev` | Injected helper, runtime environment, prepare script, and restart marker |
 | `kandev-auth` | `/run/kandev` | Memory-backed auth environment and runtime home |
 | `kandev-workspace` | `/workspace` | Selected `emptyDir`, managed PVC, or existing claim |
+| `kandev-workspace` | `/var/lib/kandev` | Private durable state on new `managed_pvc` tasks (`subPath: state`); not mounted in legacy, `existing_claim`, or `empty_dir` tasks |
+
+New `managed_pvc` task environments use the `split-v1` layout on their single
+managed claim. `/workspace` mounts `subPath: workspace` (also for an authorized
+companion grant), and `/var/lib/kandev` mounts `subPath: state` in the main
+container only. Kubernetes creates the two subdirectories on a fresh claim; a
+verified AKS Kata run with `fsGroup: 1000` and UID/GID 1000 produced
+`uid=0 gid=1000 mode=2775` directories, allowed worker writes to both, preserved
+companion isolation, and retained both markers across Pod replacement. Pre-existing
+claims without `split-v1`, administrator-owned `existing_claim` environments, and
+`empty_dir` environments keep the legacy claim-root mount at `/workspace` without
+`/var/lib/kandev`.
+
+Task-owned sessions default npm and XDG caches to `/opt/kandev/cache/npm` and
+`/opt/kandev/cache/xdg`; set `NPM_CONFIG_CACHE` (or `npm_config_cache`) or
+`XDG_CACHE_HOME` in the profile environment to override them.
 
 The template cannot set the main container's command, args, or working directory; use reserved volume names or mount paths except the explicit companion workspace grant below; use container port 8765 or the `kandev-agentctl` port name; or define `HOME`, `AGENTCTL_*`, or `KANDEV_*` environment keys. It also cannot set Pod name/namespace/UID, owner references, finalizers, restart policy, node name, OS, or Linux OS/architecture selectors. Kandev defaults `automountServiceAccountToken: false` only when the template leaves it unset.
 
 An ordinary non-main container may explicitly mount `kandev-workspace` once at
 exactly `/workspace`, with `readOnly: true` or `false`. Kandev still defines the
 volume from the profile's storage policy. Do not define that volume in the
-template. Subpaths, subpath expressions, propagation, recursive mount options,
-redirected paths, devices and overlapping mounts are rejected. Init and ephemeral
-containers cannot receive this grant. Runtime and auth mounts remain private to
-the main container.
+template. Operator-authored subpaths, subpath expressions, propagation,
+recursive mount options, redirected paths, devices and overlapping mounts are
+rejected. Init and ephemeral containers cannot receive this grant. Runtime and
+auth mounts remain private to the main container.
 
 In PVC modes, a second volume cannot reference the workspace claim under another
 name. This is checked during composition and admission, including aliases mounted
@@ -241,12 +272,13 @@ Every Kandev-created Pod and managed PVC has this complete custom identity:
 |---|---|
 | `kandev.ai/executor-id` | Executor record ID |
 | `kandev.ai/profile-id` | Executor-profile record ID |
-| `kandev.ai/instance-id` | Runtime instance ID |
+| `kandev.ai/instance-id` | Stable task-environment resource instance ID |
 | `kandev.ai/task-id` | Task ID |
-| `kandev.ai/session-id` | Task-session ID |
+| `kandev.ai/session-id` | Original creating session ID, retained as an immutable provenance label |
 | `kandev.ai/environment-id` | Task-environment ID |
+| `kandev.ai/ownership-version` | `task-v1` for new task-owned resources |
 
-It also owns `app.kubernetes.io/name=kandev-agent`, `app.kubernetes.io/component=agent-session`, `app.kubernetes.io/managed-by=kandev`, and `app.kubernetes.io/instance=<runtime-instance-id>`. All `kandev.ai/*` label and annotation keys are reserved, including keys not listed above. Kandev rejects an admission response that changes or adds one of those reserved identities.
+It also owns `app.kubernetes.io/name=kandev-agent`, `app.kubernetes.io/component=task-environment`, `app.kubernetes.io/managed-by=kandev`, and `app.kubernetes.io/instance=<task-environment-resource-instance-id>`. All `kandev.ai/*` label and annotation keys are reserved, including keys not listed above. Kandev rejects an admission response that changes or adds one of those reserved identities.
 
 Every Kandev-created Pod and managed PVC also receives a fresh 256-bit `kandev.ai/create-nonce` annotation for that individual create request. If a create response is lost or ambiguous, Kandev adopts, checkpoints, bootstraps, or deletes the resulting object only when the API object preserves that exact nonce and the complete recorded identity.
 
@@ -275,7 +307,7 @@ A custom image does not need `agentctl`; Kandev injects the platform-matched hel
 - Node.js and npm for the supported agent-install flow, plus the selected agent CLI or everything its install script needs; and
 - compilers, package managers, shells, certificates, and repository-specific tools needed by the task.
 
-The effective runtime user must be able to write `/opt/kandev`, `/run/kandev/home`, and `/workspace`. Configure a compatible image user and volume ownership, or set an appropriate Pod `fsGroup` and verify the CSI driver's behavior. If an agent install uses npm globals, point its prefix and `PATH` at a writable location rather than assuming `/usr/local` or an image-specific home is writable. A read-only root filesystem can work only if the template and image leave every non-volume path used by installed tooling writable elsewhere. Test agent installation, Git clone, npm global installation, a terminal, and the repository's real build before promoting the image.
+The effective runtime user must be able to write `/opt/kandev`, `/run/kandev/home`, `/workspace`, and, on `split-v1` tasks, `/var/lib/kandev`. Configure a compatible image user and volume ownership, or set an appropriate Pod `fsGroup` and verify the CSI driver's behavior, including creation of the `workspace` and `state` subdirectories on a fresh claim. If an agent install uses npm globals, point its prefix and `PATH` at a writable location rather than assuming `/usr/local` or an image-specific home is writable. A read-only root filesystem can work only if the template and image leave every non-volume path used by installed tooling writable elsewhere. Test agent installation, Git clone, npm global installation, a terminal, and the repository's real build before promoting the image.
 
 ### Use prepared worker image recipes
 
@@ -337,34 +369,90 @@ before use. No production deployment or universal cgroup compatibility is implie
 
 | Mode | Profile fields | Lifecycle |
 |---|---|---|
-| `managed_pvc` | Positive Kubernetes quantity, optional StorageClass, and one or more access modes. Defaults are `10Gi` and `ReadWriteOnce`. | One filesystem PVC per session, without a Pod owner reference. It survives ordinary stop, backend restart, main-container restart, and Pod replacement. Terminal/forced cleanup deletes it only after exact identity verification. |
+| `managed_pvc` | Positive Kubernetes quantity, optional StorageClass, and one or more access modes. Defaults are `10Gi` and `ReadWriteOnce`. | One filesystem PVC per task, without a Pod owner reference. New tasks use `split-v1` and survive ordinary stop, backend restart, main-container restart, and Pod replacement with `/workspace` and durable state isolated on the same claim. Task archive/delete cleanup deletes it only after exact identity verification. |
 | `empty_dir` | No PVC fields. | Pod-scoped storage. It survives a container restart but disappears with the Pod. A missing Pod makes the workspace unrecoverable. |
-| `existing_claim` | Exact claim name in the executor namespace. | Kandev gets and mounts the claim but never creates, relabels, or deletes it. Data retention, access modes, concurrent mounts, and backup remain the operator's responsibility. |
+| `existing_claim` | Exact claim name in the executor namespace. | Kandev gets and mounts the claim at `/workspace` but never creates, relabels, or deletes it. It keeps the legacy layout without `/var/lib/kandev`. Data retention, access modes, concurrent mounts, and backup remain the operator's responsibility. |
 
 A managed claim may remain Pending because of StorageClass, topology, quota, access-mode, or binding policy even after dry-run admission succeeds. An existing claim can expose data from other applications or sessions to the agent. Use a dedicated claim unless deliberate sharing and its concurrency model have been reviewed.
 
+Durable state on `split-v1` is private to the task and never part of
+`/workspace`, Git working trees, Docker build contexts, or companion mounts.
+`agentctl` delivery journals use
+`/var/lib/kandev/agentctl-journals/<ownerID>/delivery.bbolt` instead of
+`/workspace/.kandev`. Qualified agents may place native conversation state
+under `/var/lib/kandev/sessions/<hash>/<agent>`. `codex-acp` is qualified for
+API-key and ACP gateway authentication: Kandev sets `CODEX_HOME` there and merges
+`cli_auth_credentials_store = "ephemeral"` into `config.toml`, so the qualified
+CLI writes no `auth.json` or gateway key to the claim. Durable state requires a
+managed bridge version at or above the verified floor
+`@agentclientprotocol/codex-acp@2.12.1` (bundled Codex CLI 0.172.0). Versions
+below that floor, a `CODEX_PATH` external-binary override, passthrough or
+non-ACP launches, and operator template `CODEX_HOME` values keep the existing
+ephemeral behavior. Kandev installs the portable configuration and
+ephemeral-store overlay before every new Codex process, including a second
+session attached to an existing task Pod, but does not overwrite a running
+instance's remote edits. Codex sessions that copy `~/.codex/auth.json` keep that
+credential file in memory-backed `/run/kandev` and remain ephemeral. Codex
+subscription authentication is not covered by the durable-state qualification:
+it stays in ephemeral storage and, after a Pod replacement, recovers through
+conversation history rather than native transcript state. The qualification
+covers API-key and ACP gateway delivery for the managed bridge version above; an
+external `CODEX_PATH`, passthrough launch, or operator `CODEX_HOME` preserves
+the ephemeral behavior. All other agents remain ephemeral until a minimum CLI
+version is qualified for them.
+
 ### Recovery, snapshots, and cleanup
 
-Kandev's `executors_running` inventory is authoritative. It records exact Pod and PVC namespace/name/UID, full resource identity, workspace ownership, platform, main container, remote port, hashes, and the validated workload launch snapshot. The snapshot contains Pod template, platform, main container, and storage configuration only. It excludes Kandev-resolved credentials, resolved profile environment values, injected files, and scripts; literal values written by an administrator into the Pod template remain in the snapshot.
+Kandev's `task_environment_kubernetes` inventory is authoritative for task-owned physical resources; `executors_running` records per-session executions and legacy resources. The physical inventory records exact Pod and PVC namespace/name/UID, full resource identity, workspace ownership, storage layout, platform, main container, remote port, hashes, and the validated workload launch snapshot. The snapshot contains Pod template, platform, main container, and storage configuration only. It excludes Kandev-resolved credentials, resolved profile environment values, injected files, and scripts; literal values written by an administrator into the Pod template remain in the snapshot.
 
 Current connection configuration and recorded workload configuration serve different purposes:
 
-- Saved kubeconfig/in-cluster mode, kubeconfig path/context, and timeout are used for later status, reconnect, replacement, and cleanup. Changing credentials or context can restore or break access to an existing session. Retained sessions continue to target their recorded namespace; changing the saved namespace affects new sessions only.
-- Saved profile edits affect new sessions. An existing Pod is never live-mutated, and a missing-Pod replacement uses the recorded workload snapshot rather than the profile's current image, template, platform, main container, or storage fields.
+- Saved kubeconfig/in-cluster mode, kubeconfig path/context, and timeout are used for later status, reconnect, replacement, and cleanup. Changing credentials or context can restore or break access to an existing session. Retained sessions continue to target their recorded namespace; changing the saved namespace affects new task Pods only.
+- Saved workload profile edits affect newly provisioned task Pods. Additional sessions reuse the existing task workload snapshot. An existing Pod is never live-mutated, and a missing-Pod replacement uses the recorded workload snapshot rather than the profile's current image, template, platform, main container, or storage fields.
 
-Ordinary Stop and backend shutdown close local clients and forwards but preserve the Pod and workspace. Agent or main-container restart keeps the Pod volumes; Kandev performs a new nonce handshake and local port-forward. If a Pod disappears, managed or existing PVC storage can support a replacement Pod after identity checks; `emptyDir` cannot.
+On resume, Kandev reloads environment definitions from the recorded executor profile and resolves secret references at the launch checkpoint. Changes to that profile's environment can therefore affect a resumed process; they do not rewrite the Pod or storage snapshot. If the profile has been deleted, its environment definitions are unavailable. Profile lookup failures and executor ownership mismatches block resume.
 
-Archive/delete terminal cleanup and explicit force cleanup are destructive. Before deletion, Kandev verifies the recorded namespace, name, UID, and complete standard plus `kandev.ai/*` ownership-label set. It then deletes the exact Pod with UID/resource-version preconditions and deletes a PVC only when inventory proves Kandev created that managed claim. Existing claims are never deleted. A missing object is idempotent; an inventory read error, same-name replacement, UID mismatch, missing label, changed label, extra `kandev.ai/*` label, or mismatched create nonce fails closed without deleting the ambiguous object.
+Resume also resolves selected remote authentication methods, including the GitHub CLI token, with the same rules as a fresh launch. These selections are separate from profile and repository environment secret references.
 
-Kandev blocks deleting an executor, or changing an executor into or out of Kubernetes, while runtime inventory still refers to it. Finish normal session cleanup first. Profile deletion does not rewrite or destroy a retained workload because recovery owns the recorded profile ID and snapshot.
+On Kubernetes resume, Kandev reads these selections from the current configuration of the recorded profile. Replacing or clearing a selection affects the next resumed process; a deleted profile supplies no previous selection. An old runtime binding is not reused after it is cleared.
+
+If a selected remote authentication secret is unavailable, that method's value is omitted. Profile and repository environment secret references still block launch when unavailable. If authentication fails after resume, check that the selected secret still exists and is accessible to the user resuming the session.
+
+Stop, including force-stop, terminates only the selected session’s agentctl instance and closes its local clients and forwards. Sibling sessions, the Pod, and the workspace remain available. Backend shutdown closes local connections and preserves the remote resources. After a main-container restart, Kandev restores a missing auth file when the restart count changes or the current worker reports that it is waiting for the auth volume. It creates a Kandev-managed session home before it publishes that file; `auth_mode=executor` keeps the workload's own home. A helper-only recreation does not rewrite the auth file. If a Pod disappears, managed or existing PVC storage can support a replacement Pod after identity checks; `emptyDir` cannot. A `split-v1` replacement mounts the same `workspace` and `state` subpaths, so qualified native agent state and delivery journals resume without copying from `/workspace`.
+
+Workers that use the previous bootstrap command cannot report that they are waiting for auth. If Kubernetes reports the same restart count before and after a node reboot, Kandev cannot detect this restart on those workers. To support this case, update each warm-pool template to the current Kandev bootstrap command, then replace its existing workers. Kandev still accepts the previous command for compatibility, but new Pods from a template that keeps it do not support this recovery case.
+
+Reconnecting to the same helper keeps that session's bound built-in MCP tool
+selection, even if the desired selection has changed. Active recovery preserves
+that binding when it recreates the helper. A normal new process start uses its
+prepared selection; sharing the task's Pod or PVC does not copy another session's
+binding. Invalid or mismatched bindings block recovery instead of granting new tools.
+
+A recoverable agent error also preserves the established Pod, workspace, and
+recovery credentials. Use **Resume** to continue that session. If its retained
+credentials or storage are missing, recovery fails rather than silently creating
+an empty replacement workspace. A software update cannot restore resources that
+were already deleted.
+
+If Resume cannot stop the previous runtime, verify that the Kubernetes API and the Pod's node/kubelet are reachable, including the API server's connection to the kubelet used for port forwarding. Restore executor connectivity and retry **Resume** in the existing session. Kandev preserves the registration when cleanup is unconfirmed; a retained registration is not evidence of a second live agent.
+
+Task archive/delete cleanup is destructive after all attached sessions are settled. Deleting or stopping an individual session does not delete the task Pod or its managed claim. Before deletion, Kandev verifies the recorded namespace, name, UID, and complete standard plus `kandev.ai/*` ownership-label set. It then deletes the exact Pod with UID/resource-version preconditions and deletes a PVC only when inventory proves Kandev created that managed claim. Existing claims are never deleted. A missing object is idempotent; an inventory read error, same-name replacement, UID mismatch, missing label, changed label, extra `kandev.ai/*` label, or mismatched create nonce fails closed without deleting the ambiguous object.
+
+Kandev blocks deleting an executor, or changing an executor into or out of Kubernetes, while runtime inventory still refers to it. Archive or delete the owning tasks to finish resource cleanup first. Removing the last session alone retains the task Pod. Profile deletion does not rewrite or destroy a retained workload because recovery owns the recorded profile ID and snapshot.
 
 Do not manually delete by name or label alone. If manual incident cleanup is unavoidable, compare the Kandev runtime inventory with namespace, name, UID, and all ownership labels first, preserve required workspace data, and record the out-of-band action.
+
+Subtasks cannot attach to a different task's Kubernetes environment. When creating a runnable child with `create_task_kandev`, explicitly select `workspace_mode: "new_workspace"` and keep the desired Kubernetes executor profile.
+
+Queued creation with `start_agent: false` can explicitly select `inherit_parent`; later workspace or agent admission returns `workspace_reuse_unsupported` before creating a session. Omission selects `new_workspace`. Restoring or retrying the parent does not change this ownership restriction. See [MCP workspace modes](automation-and-mcp.md#task-creation-boundaries).
+
+Older installations may have several session Pods for one task. Kandev does not merge or delete those Pods automatically. Additional attachment requires an unambiguous recorded Pod and claim with matching task ownership and recoverable credentials; conflicting inventory blocks attachment. Adopted legacy resources keep their original labels.
 
 ### Read retained resource status
 
 The **Active sessions** card shows the sanitized session inventory for the
 selected executor. It includes sessions that Kandev can resume after ordinary
-Stop, not only sessions whose agent process is currently running. The card
+Stop, not only sessions whose agent process is currently running. A task whose last session has been removed remains listed with its retained Pod and no session ID. Multiple sessions on a task show the same current Pod identity. The card
 shows separate session state, Pod state, retention state, workspace mode, and
 main-container CPU and memory requests.
 
@@ -503,7 +591,7 @@ Use the SSL mode and trust material required by your database. PostgreSQL moves 
 
 > **Docker boundary:** Do not add only a Docker socket mount. The runtime also needs helper, credential-session, and local-clone bind sources at matching daemon-host paths. Privileged Docker-in-Docker has a separate security and persistence model and no supplied manifest.
 
-The [Kubernetes executor](#configure-the-kubernetes-executor) creates separate task-session Pods through the Kubernetes API and does not require a Docker socket. The Local and Worktree behavior below instead runs agent processes inside the control-plane Pod itself.
+The [Kubernetes executor](#configure-the-kubernetes-executor) creates separate task Pods through the Kubernetes API and does not require a Docker socket. The Local and Worktree behavior below instead runs agent processes inside the control-plane Pod itself.
 
 <details>
 <summary>Agent execution, resources, and probes</summary>

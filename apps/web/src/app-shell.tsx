@@ -1,7 +1,9 @@
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 
+import { MobileTaskNavigationProvider } from "@/components/navigation/mobile-task-navigation-provider";
 import { AppSidebar } from "@/components/app-sidebar/app-sidebar";
+import { AgentProjectDialogProvider } from "@/components/agent-projects/agent-project-dialog-provider";
 import { AppStatusSurfaceProvider } from "@/components/app-status-bar/app-status-surface-provider";
 import { CommandPanel } from "@/components/command-panel";
 import { ConfigChatProvider } from "@/components/config-chat/config-chat-provider";
@@ -12,15 +14,21 @@ import { LogBufferBridge } from "@/components/log-buffer-bridge";
 import { PluginModalHost } from "@/components/plugins/plugin-modal-host";
 import { QuickChatProvider } from "@/components/quick-chat/quick-chat-provider";
 import { RecentTaskSwitcher } from "@/components/task/recent-task-switcher";
+import { TaskWorkspaceMoveHost } from "@/components/task/task-workspace-move-host";
 import { SessionFailureToastBridge } from "@/components/session-failure-toast-bridge";
 import { TaskDeletedToastBridge } from "@/components/task-deleted-toast-bridge";
 import { UpdateAvailableToastBridge } from "@/components/update-available-toast-bridge";
 import { SidebarViewsSyncBridge } from "@/components/sidebar-views-sync-bridge";
+import { SettingsNavigationProvider } from "@/components/settings/settings-navigation-provider";
+import { WorkspaceCopilotHost } from "@/app/coordinator/copilot/workspace-copilot-host";
+import { CoordinatorCopilotResetBridge } from "@/components/coordinator-copilot-reset-bridge";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ToastProvider } from "@/components/toast-provider";
 import { WorkspaceScopeProvider } from "@/components/workspace-scope-provider";
+import { IntegratedControlProvider } from "@/components/integrated-control/integrated-control-provider";
 import { WebSocketConnector } from "@/components/ws-connector";
 import { NeedsYouInboxBridge } from "@/components/needs-you-inbox/needs-you-inbox-bridge";
+import { WorkspaceRunningCountsBridge } from "@/components/workspace-running-counts-bridge";
 import { useWindowControlsOverlay } from "@/hooks/use-window-controls-overlay";
 import { useTaskColorMigration } from "@/hooks/use-task-color-migration";
 import { CommandRegistryProvider } from "@/lib/commands/command-registry";
@@ -75,31 +83,49 @@ export function AppShell({ children }: AppShellProps) {
               <TaskDeletedToastBridge />
               <UpdateAvailableToastBridge />
               <SidebarViewsSyncBridge />
+              <CoordinatorCopilotResetBridge />
               <LogBufferBridge />
               <CommandRegistryProvider>
                 <DesktopCommandHost />
                 <WebSocketConnector />
                 <NeedsYouInboxBridge />
+                <WorkspaceRunningCountsBridge />
                 <GlobalCommands />
                 <CommandPanel />
                 <RecentTaskSwitcher />
+                <TaskWorkspaceMoveHost />
                 <ConfigChatProvider>
                   <QuickChatProvider>
                     {/* The one scope for the whole app: everything below follows
                         the active workspace, and Office-vs-kanban chrome comes
                         from it rather than from the URL. */}
                     <WorkspaceScopeProvider>
-                      <div
-                        className="flex h-dvh min-h-0 w-full overflow-hidden"
-                        data-testid="app-shell"
-                        data-window-controls-overlay={titlebar.visible ? "visible" : "hidden"}
-                        style={shellStyle}
-                      >
-                        <AppSidebar />
-                        <AppStatusSurfaceProvider>
-                          <main className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</main>
-                        </AppStatusSurfaceProvider>
-                      </div>
+                      <IntegratedControlProvider>
+                        <SettingsNavigationProvider>
+                          <AgentProjectDialogProvider>
+                            <div
+                              className="flex h-dvh min-h-0 w-full overflow-hidden"
+                              data-testid="app-shell"
+                              data-window-controls-overlay={titlebar.visible ? "visible" : "hidden"}
+                              data-macos-tauri-overlay={
+                                titlebar.macTauriOverlay ? "true" : undefined
+                              }
+                              style={shellStyle}
+                            >
+                              <AppSidebar />
+                              <AppStatusSurfaceProvider>
+                                <MobileTaskNavigationProvider>
+                                  <WorkspaceCopilotHost>
+                                    <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+                                      {children}
+                                    </main>
+                                  </WorkspaceCopilotHost>
+                                </MobileTaskNavigationProvider>
+                              </AppStatusSurfaceProvider>
+                            </div>
+                          </AgentProjectDialogProvider>
+                        </SettingsNavigationProvider>
+                      </IntegratedControlProvider>
                     </WorkspaceScopeProvider>
                   </QuickChatProvider>
                 </ConfigChatProvider>

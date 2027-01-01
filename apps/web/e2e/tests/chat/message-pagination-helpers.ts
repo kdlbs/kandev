@@ -352,6 +352,8 @@ export async function scrollToOldestLoadedEdge(
   return list.evaluate((element, messageMarker) => {
     element.scrollTop = 0;
     element.dispatchEvent(new Event("scroll", { bubbles: true }));
+    if (element.scrollHeight <= element.clientHeight)
+      element.dispatchEvent(new WheelEvent("wheel", { deltaY: -1, bubbles: true }));
     const row = Array.from(element.querySelectorAll<HTMLElement>("[id^='msg-']")).find(
       (candidate) => candidate.textContent?.includes(messageMarker),
     );

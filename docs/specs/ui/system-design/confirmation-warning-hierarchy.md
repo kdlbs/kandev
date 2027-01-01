@@ -68,6 +68,16 @@ archive popover and inline confirmation use the same ordered model with their
 established compact spacing. This removes copy drift without moving cleanup
 policy into a visual component.
 
+Single-task delete also accepts an inherited-parent workspace context. When
+that context is true, `getCleanupSummary` returns only the generic agent-session
+effect and the localized note that the parent task's worktree, branch, and files
+remain untouched. It does not return the worktree deletion effect or its
+single-worktree reassurance. `TaskDeleteConfirmDialog` receives this context
+from task-aware callers and, when a caller provides only `taskId`, resolves
+`workspaceMode` from `kanbanMulti.snapshots` with `kanban.tasks` as the fallback.
+If the task cannot be resolved, the existing executor-based summary remains the
+safe fallback.
+
 ### Full-dialog composition
 
 `TaskDeleteConfirmDialog` keeps Radix `AlertDialog` and the existing centered
@@ -83,6 +93,16 @@ removed. Dirty results require explicit selection before Delete is enabled.
 The [task cleanup design](../../tasks/system-design/dirty-worktree-deletion.md#read-only-confirmation-inspection)
 owns inspection, cascade scope, retry, and stale-response handling, including
 retained worktrees whose task has no executor projection.
+
+Quick Chat's conversation-close and retained-creation deletion entry points
+must use the same inspection and explicit consent contract for their backing
+task. Their confirmation must carry the selected options and matching
+confirmation ID to the task deletion request. The chat must remain visible on
+failed admission; consent resets when the target or dialog changes. A local
+setup tab without a backing task closes without a task deletion request. The
+existing task recovery choices and unknown-inspection safeguards apply to
+backed chats. The Quick Chat adaptation is recorded in the
+[implementation plan](../../../plans/quick-chat-dirty-deletion/plan.md).
 
 Each full surface uses an auto/minmax/auto layout: title in the first row, one
 `minmax(0, 1fr)` body containing description, cleanup consequences, warning,
@@ -253,6 +273,8 @@ disabled actions, single and bulk callback values, cascade behavior, and typed
 conflict feedback. Dialog and compact-surface tests assert equivalent structured
 content, semantic action variants, unchanged callbacks, and that a deferred
 positive descendant result does not expose a provisional fine-pointer popover.
+The inherited-parent cleanup path is covered at both the summary and rendered
+dialog boundaries, including the task-id resolution fallback.
 Pending-dismissal component cases cover Escape, trigger focus restoration, and
 outside pointer intent.
 Rendered desktop and phone checks cover viewport bounds, scroll ownership,

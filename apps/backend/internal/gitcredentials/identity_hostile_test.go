@@ -45,7 +45,7 @@ func TestParseRemoteRejectsUnsafeHTTPSAuthorities(t *testing.T) {
 	} {
 		t.Run(remoteURL, func(t *testing.T) {
 			t.Parallel()
-			if _, err := parseRemote(remoteURL); err == nil {
+			if _, err := parseRemote(remoteURL, false, "acme"); err == nil {
 				t.Fatalf("parseRemote(%q) error = nil, want rejection", remoteURL)
 			}
 		})

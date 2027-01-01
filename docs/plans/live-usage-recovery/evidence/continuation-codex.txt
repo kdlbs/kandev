@@ -1,0 +1,171 @@
+Before incorporating main, adapter and binding race checks
+Disposable PostgreSQL 16 plus SQLite
+go test -trimpath -tags fts5 -p 2 -race -count=1 -v -run TestNativeUsage\|TestHostConfiguredRawResponseUsage\|TestUsageObservationUsesItsPromptGenerationTurnID\|TestDelayedUsageRetains\|TestDelayedChildUsageRetains\|TestFallbackUsage\|TestCodexDialect_\(MarksTypedUsageEstimated\|LeavesNilUsageAlone\)\|TestNormalizeRawResponseUsage\|TestRawResponsesRemainDistinct\|TestTokenUsageReplayBaseline\|TestCounterResetDoesNotCreateSpend ./internal/agentctl/server/adapter/transport/codexappserver ./internal/agent/runtime/lifecycle ./internal/agentctl/server/adapter/transport/acp ./internal/orchestrator
+=== RUN   TestHostConfiguredRawResponseUsageReachesWriterAndOffice
+--- PASS: TestHostConfiguredRawResponseUsageReachesWriterAndOffice (0.29s)
+=== RUN   TestNormalizeRawResponseUsagePreservesDisjointLedgerComponents
+--- PASS: TestNormalizeRawResponseUsagePreservesDisjointLedgerComponents (0.00s)
+=== RUN   TestNormalizeRawResponseUsageSuppressesUnknownCacheWritePricing
+--- PASS: TestNormalizeRawResponseUsageSuppressesUnknownCacheWritePricing (0.00s)
+=== RUN   TestNormalizeRawResponseUsageRejectsImpossibleSubsetAndNegativeCounts
+--- PASS: TestNormalizeRawResponseUsageRejectsImpossibleSubsetAndNegativeCounts (0.00s)
+=== RUN   TestRawResponsesRemainDistinctAndFallbackDoesNotDoubleCount
+--- PASS: TestRawResponsesRemainDistinctAndFallbackDoesNotDoubleCount (0.00s)
+=== RUN   TestTokenUsageReplayBaselineDoesNotEmitHistoricalDelta
+--- PASS: TestTokenUsageReplayBaselineDoesNotEmitHistoricalDelta (0.00s)
+=== RUN   TestDelayedUsageRetainsTurnModelAndGeneration
+--- PASS: TestDelayedUsageRetainsTurnModelAndGeneration (0.00s)
+=== RUN   TestFallbackUsageRetainsTurnModelAfterSwitch
+--- PASS: TestFallbackUsageRetainsTurnModelAfterSwitch (0.00s)
+=== RUN   TestDelayedChildUsageRetainsItsParentTurnDuringUnrelatedTurn
+--- PASS: TestDelayedChildUsageRetainsItsParentTurnDuringUnrelatedTurn (0.00s)
+=== RUN   TestCounterResetDoesNotCreateSpend
+--- PASS: TestCounterResetDoesNotCreateSpend (0.00s)
+=== RUN   TestNativeUsageRecovery
+=== RUN   TestNativeUsageRecovery/control_verified_final_yields_estimated_forty_once
+=== RUN   TestNativeUsageRecovery/omitting_prior_snapshot_leaves_gap_not_fabricated_delta
+=== RUN   TestNativeUsageRecovery/finalize_before_new_snapshot_waits_for_late_final
+=== RUN   TestNativeUsageRecovery/stale_old_turn_notification_cannot_replace_new_high_water
+=== RUN   TestNativeUsageRecovery/negative_raw_input_before_new_turn_does_not_suppress_fallback
+=== RUN   TestNativeUsageRecovery/invalid_raw_response_never_latches_fallback_mode
+=== RUN   TestNativeUsageRecovery/valid_response_is_exclusive_and_suppresses_fallback
+=== RUN   TestNativeUsageRecovery/genuinely_measured_zero_emits_one_estimated_fallback
+=== RUN   TestNativeUsageRecovery/late_response_after_selected_fallback_is_ignored
+=== RUN   TestNativeUsageRecovery/large_native_counts_normalize_disjoint_components
+--- PASS: TestNativeUsageRecovery (0.61s)
+=== RUN   TestNativeUsageLatePredecessorSeedsSuccessorBoundary
+--- PASS: TestNativeUsageLatePredecessorSeedsSuccessorBoundary (0.00s)
+=== RUN   TestNativeUsageLatePredecessorThreeTurnsUsesImmediateBoundary
+--- PASS: TestNativeUsageLatePredecessorThreeTurnsUsesImmediateBoundary (0.00s)
+=== RUN   TestNativeUsageRecoveryWithholdsUnverifiedSuccessor
+=== RUN   TestNativeUsageRecoveryWithholdsUnverifiedSuccessor/predecessor_update_before_successor_completion=true
+=== RUN   TestNativeUsageRecoveryWithholdsUnverifiedSuccessor/predecessor_update_before_successor_completion=false
+--- PASS: TestNativeUsageRecoveryWithholdsUnverifiedSuccessor (0.20s)
+=== RUN   TestNativeUsageRecoveryDoesNotAdvancePromptState
+--- PASS: TestNativeUsageRecoveryDoesNotAdvancePromptState (0.00s)
+=== RUN   TestNativeUsageRecoveryWireKeepsIntegerPrecision
+--- PASS: TestNativeUsageRecoveryWireKeepsIntegerPrecision (0.00s)
+=== RUN   TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles
+=== RUN   TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles/reversed_update_keeps_monotonic_snapshot
+=== RUN   TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles/partial_raw_responses_never_select_fallback
+=== RUN   TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles/delayed_final_after_completion
+--- PASS: TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles (0.10s)
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/codexappserver	2.312s
+=== RUN   TestUsageObservationUsesItsPromptGenerationTurnID
+--- PASS: TestUsageObservationUsesItsPromptGenerationTurnID (0.00s)
+ok  	github.com/kandev/kandev/internal/agent/runtime/lifecycle	2.281s
+=== RUN   TestCodexDialect_MarksTypedUsageEstimated
+--- PASS: TestCodexDialect_MarksTypedUsageEstimated (0.00s)
+=== RUN   TestCodexDialect_LeavesNilUsageAlone
+--- PASS: TestCodexDialect_LeavesNilUsageAlone (0.00s)
+=== RUN   TestFallbackUsageForNilTypedUsage
+=== RUN   TestFallbackUsageForNilTypedUsage/no_growth_and_no_cost_sample_yields_nil
+=== RUN   TestFallbackUsageForNilTypedUsage/context_growth_alone_attaches_an_estimated_input-only_frame
+=== RUN   TestFallbackUsageForNilTypedUsage/cost_sample_present_attaches_the_delta_as_an_estimated_frame
+=== RUN   TestFallbackUsageForNilTypedUsage/cost_sample_present_with_zero_growth_still_attaches
+--- PASS: TestFallbackUsageForNilTypedUsage (0.00s)
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp	1.390s
+=== RUN   TestNativeUsageRecoveryOwnership
+--- PASS: TestNativeUsageRecoveryOwnership (0.29s)
+=== RUN   TestNativeUsagePendingRestartAndExpiry
+--- PASS: TestNativeUsagePendingRestartAndExpiry (0.03s)
+ok  	github.com/kandev/kandev/internal/orchestrator	2.680s
+
+After incorporating main, adapter and lifecycle run before Go lint simplification
+=== RUN   TestHostConfiguredRawResponseUsageReachesWriterAndOffice
+--- PASS: TestHostConfiguredRawResponseUsageReachesWriterAndOffice (0.24s)
+=== RUN   TestNormalizeRawResponseUsagePreservesDisjointLedgerComponents
+--- PASS: TestNormalizeRawResponseUsagePreservesDisjointLedgerComponents (0.00s)
+=== RUN   TestNormalizeRawResponseUsageSuppressesUnknownCacheWritePricing
+--- PASS: TestNormalizeRawResponseUsageSuppressesUnknownCacheWritePricing (0.00s)
+=== RUN   TestNormalizeRawResponseUsageRejectsImpossibleSubsetAndNegativeCounts
+--- PASS: TestNormalizeRawResponseUsageRejectsImpossibleSubsetAndNegativeCounts (0.00s)
+=== RUN   TestRawResponsesRemainDistinctAndFallbackDoesNotDoubleCount
+--- PASS: TestRawResponsesRemainDistinctAndFallbackDoesNotDoubleCount (0.00s)
+=== RUN   TestTokenUsageReplayBaselineDoesNotEmitHistoricalDelta
+--- PASS: TestTokenUsageReplayBaselineDoesNotEmitHistoricalDelta (0.00s)
+=== RUN   TestFallbackUsageRetainsTurnModelAfterSwitch
+--- PASS: TestFallbackUsageRetainsTurnModelAfterSwitch (0.00s)
+=== RUN   TestNativeUsageRecovery
+=== RUN   TestNativeUsageRecovery/control_verified_final_yields_estimated_forty_once
+=== RUN   TestNativeUsageRecovery/omitting_prior_snapshot_leaves_gap_not_fabricated_delta
+=== RUN   TestNativeUsageRecovery/finalize_before_new_snapshot_waits_for_late_final
+=== RUN   TestNativeUsageRecovery/stale_old_turn_notification_cannot_replace_new_high_water
+=== RUN   TestNativeUsageRecovery/negative_raw_input_before_new_turn_does_not_suppress_fallback
+=== RUN   TestNativeUsageRecovery/invalid_raw_response_never_latches_fallback_mode
+=== RUN   TestNativeUsageRecovery/valid_response_is_exclusive_and_suppresses_fallback
+=== RUN   TestNativeUsageRecovery/genuinely_measured_zero_emits_one_estimated_fallback
+=== RUN   TestNativeUsageRecovery/late_response_after_selected_fallback_is_ignored
+=== RUN   TestNativeUsageRecovery/large_native_counts_normalize_disjoint_components
+--- PASS: TestNativeUsageRecovery (0.60s)
+=== RUN   TestNativeUsageLatePredecessorSeedsSuccessorBoundary
+--- PASS: TestNativeUsageLatePredecessorSeedsSuccessorBoundary (0.00s)
+=== RUN   TestNativeUsageLatePredecessorThreeTurnsUsesImmediateBoundary
+--- PASS: TestNativeUsageLatePredecessorThreeTurnsUsesImmediateBoundary (0.00s)
+=== RUN   TestNativeUsageRecoveryWithholdsUnverifiedSuccessor
+=== RUN   TestNativeUsageRecoveryWithholdsUnverifiedSuccessor/predecessor_update_before_successor_completion=true
+=== RUN   TestNativeUsageRecoveryWithholdsUnverifiedSuccessor/predecessor_update_before_successor_completion=false
+--- PASS: TestNativeUsageRecoveryWithholdsUnverifiedSuccessor (0.21s)
+=== RUN   TestNativeUsageRecoveryDoesNotAdvancePromptState
+--- PASS: TestNativeUsageRecoveryDoesNotAdvancePromptState (0.00s)
+=== RUN   TestNativeUsageRecoveryWireKeepsIntegerPrecision
+--- PASS: TestNativeUsageRecoveryWireKeepsIntegerPrecision (0.00s)
+=== RUN   TestNativeUsageRecoveryUnboundResponseKeepsOnlyNativeIdentity
+--- PASS: TestNativeUsageRecoveryUnboundResponseKeepsOnlyNativeIdentity (0.00s)
+=== RUN   TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles
+=== RUN   TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles/reversed_update_keeps_monotonic_snapshot
+=== RUN   TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles/partial_raw_responses_never_select_fallback
+=== RUN   TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles/delayed_final_after_completion
+--- PASS: TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles (0.10s)
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/codexappserver	1.216s
+=== RUN   TestUsageObservationUsesItsPromptGenerationTurnID
+--- PASS: TestUsageObservationUsesItsPromptGenerationTurnID (0.00s)
+ok  	github.com/kandev/kandev/internal/agent/runtime/lifecycle	0.130s
+
+After Go lint simplification, same adapter regressions
+=== RUN   TestHostConfiguredRawResponseUsageReachesWriterAndOffice
+--- PASS: TestHostConfiguredRawResponseUsageReachesWriterAndOffice (0.27s)
+=== RUN   TestNormalizeRawResponseUsagePreservesDisjointLedgerComponents
+--- PASS: TestNormalizeRawResponseUsagePreservesDisjointLedgerComponents (0.00s)
+=== RUN   TestNormalizeRawResponseUsageSuppressesUnknownCacheWritePricing
+--- PASS: TestNormalizeRawResponseUsageSuppressesUnknownCacheWritePricing (0.00s)
+=== RUN   TestNormalizeRawResponseUsageRejectsImpossibleSubsetAndNegativeCounts
+--- PASS: TestNormalizeRawResponseUsageRejectsImpossibleSubsetAndNegativeCounts (0.00s)
+=== RUN   TestRawResponsesRemainDistinctAndFallbackDoesNotDoubleCount
+--- PASS: TestRawResponsesRemainDistinctAndFallbackDoesNotDoubleCount (0.00s)
+=== RUN   TestTokenUsageReplayBaselineDoesNotEmitHistoricalDelta
+--- PASS: TestTokenUsageReplayBaselineDoesNotEmitHistoricalDelta (0.00s)
+=== RUN   TestFallbackUsageRetainsTurnModelAfterSwitch
+--- PASS: TestFallbackUsageRetainsTurnModelAfterSwitch (0.00s)
+=== RUN   TestNativeUsageRecovery
+=== RUN   TestNativeUsageRecovery/control_verified_final_yields_estimated_forty_once
+=== RUN   TestNativeUsageRecovery/omitting_prior_snapshot_leaves_gap_not_fabricated_delta
+=== RUN   TestNativeUsageRecovery/finalize_before_new_snapshot_waits_for_late_final
+=== RUN   TestNativeUsageRecovery/stale_old_turn_notification_cannot_replace_new_high_water
+=== RUN   TestNativeUsageRecovery/negative_raw_input_before_new_turn_does_not_suppress_fallback
+=== RUN   TestNativeUsageRecovery/invalid_raw_response_never_latches_fallback_mode
+=== RUN   TestNativeUsageRecovery/valid_response_is_exclusive_and_suppresses_fallback
+=== RUN   TestNativeUsageRecovery/genuinely_measured_zero_emits_one_estimated_fallback
+=== RUN   TestNativeUsageRecovery/late_response_after_selected_fallback_is_ignored
+=== RUN   TestNativeUsageRecovery/large_native_counts_normalize_disjoint_components
+--- PASS: TestNativeUsageRecovery (0.62s)
+=== RUN   TestNativeUsageLatePredecessorSeedsSuccessorBoundary
+--- PASS: TestNativeUsageLatePredecessorSeedsSuccessorBoundary (0.00s)
+=== RUN   TestNativeUsageLatePredecessorThreeTurnsUsesImmediateBoundary
+--- PASS: TestNativeUsageLatePredecessorThreeTurnsUsesImmediateBoundary (0.00s)
+=== RUN   TestNativeUsageRecoveryWithholdsUnverifiedSuccessor
+=== RUN   TestNativeUsageRecoveryWithholdsUnverifiedSuccessor/predecessor_update_before_successor_completion=true
+=== RUN   TestNativeUsageRecoveryWithholdsUnverifiedSuccessor/predecessor_update_before_successor_completion=false
+--- PASS: TestNativeUsageRecoveryWithholdsUnverifiedSuccessor (0.21s)
+=== RUN   TestNativeUsageRecoveryDoesNotAdvancePromptState
+--- PASS: TestNativeUsageRecoveryDoesNotAdvancePromptState (0.00s)
+=== RUN   TestNativeUsageRecoveryWireKeepsIntegerPrecision
+--- PASS: TestNativeUsageRecoveryWireKeepsIntegerPrecision (0.00s)
+=== RUN   TestNativeUsageRecoveryUnboundResponseKeepsOnlyNativeIdentity
+--- PASS: TestNativeUsageRecoveryUnboundResponseKeepsOnlyNativeIdentity (0.00s)
+=== RUN   TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles
+=== RUN   TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles/reversed_update_keeps_monotonic_snapshot
+=== RUN   TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles/partial_raw_responses_never_select_fallback
+=== RUN   TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles/delayed_final_after_completion
+--- PASS: TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles (0.10s)
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/codexappserver	1.243s

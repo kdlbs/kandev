@@ -51,26 +51,60 @@ func (r *githubTaskStatusSummaryPRReader) ListTaskStatusSummaryPullRequests(
 				requiredReviews = *pr.RequiredReviews
 			}
 			options := optionsByKey[key]
+			workflowAttentionState := ""
+			workflowAttentionHeadSHA := ""
+			if pr.WorkflowAttention != nil {
+				workflowAttentionState = string(pr.WorkflowAttention.State)
+				workflowAttentionHeadSHA = pr.WorkflowAttention.HeadSHA
+			}
+			checkDisplayState, checkDisplayObserved, checkDisplayActive := taskPRCheckDisplay(pr)
 			result[taskID] = append(result[taskID], statussummary.PullRequestInput{
-				Key:                   key,
-				State:                 pr.State,
-				Number:                pr.PRNumber,
-				URL:                   pr.PRURL,
-				ReviewState:           pr.ReviewState,
-				ChecksState:           pr.ChecksState,
-				MergeableState:        pr.MergeableState,
-				MergeQueueState:       pr.MergeQueueState,
-				UnresolvedReviewCount: pr.UnresolvedReviewThreads,
-				PendingReviewCount:    pr.PendingReviewCount,
-				RequiredReviews:       requiredReviews,
-				ChecksTotal:           pr.ChecksTotal,
-				ChecksPassing:         pr.ChecksPassing,
-				AutoFixEnabled:        options != nil && options.AutoFixEnabled,
-				AutoMergeEnabled:      options != nil && options.AutoMergeEnabled,
+				Key:                      key,
+				Owner:                    pr.Owner,
+				Repo:                     pr.Repo,
+				State:                    pr.State,
+				IsDraft:                  pr.IsDraft,
+				Number:                   pr.PRNumber,
+				URL:                      pr.PRURL,
+				ReviewState:              pr.ReviewState,
+				ChecksState:              pr.ChecksState,
+				CheckDisplayState:        checkDisplayState,
+				CheckDisplayHeadSHA:      pr.HeadSHA,
+				CheckDisplayObserved:     checkDisplayObserved,
+				CheckDisplayActive:       checkDisplayActive,
+				MergeableState:           pr.MergeableState,
+				HasMergeConflicts:        pr.HasMergeConflicts,
+				MergeQueueState:          pr.MergeQueueState,
+				UnresolvedReviewCount:    pr.UnresolvedReviewThreads,
+				ReviewCount:              pr.ReviewCount,
+				PendingReviewCount:       pr.PendingReviewCount,
+				RequiredReviews:          requiredReviews,
+				RequiredReviewsUnmet:     pr.ReviewDecisionRequired,
+				ChecksTotal:              pr.ChecksTotal,
+				ChecksPassing:            pr.ChecksPassing,
+				AutoFixEnabled:           options != nil && options.AutoFixEnabled,
+				AutoMergeEnabled:         options != nil && options.AutoMergeEnabled,
+				HeadSHA:                  pr.HeadSHA,
+				WorkflowAttentionState:   workflowAttentionState,
+				WorkflowAttentionHeadSHA: workflowAttentionHeadSHA,
+				WorkflowAttentionStale:   pr.WorkflowAttention != nil && pr.WorkflowAttention.Stale,
 			})
 		}
 	}
 	return result, nil
+}
+
+// taskPRCheckDisplay returns the head-scoped display observation used by the
+// compact projection. A wrong-head or absent summary falls back to the stored
+// provider aggregate.
+func taskPRCheckDisplay(pr *github.TaskPR) (string, bool, bool) {
+	if pr == nil || pr.CheckSummary == nil || pr.CheckSummary.Display == nil {
+		return "", false, false
+	}
+	if pr.HeadSHA == "" || pr.CheckSummary.HeadSHA != pr.HeadSHA {
+		return "", false, false
+	}
+	return pr.CheckSummary.Display.State, true, pr.CheckSummary.Display.IsFailureWithActiveChecks()
 }
 
 // taskStatusSummaryPRKey mirrors the live projector's event identity so an

@@ -3,6 +3,7 @@ package storeconformance
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -11,7 +12,9 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
+	authstore "github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/persistence/requiredstores"
 	testconformance "github.com/kandev/kandev/internal/testutil/storeconformance"
 )
@@ -19,18 +22,21 @@ import (
 const previousStableTag = "v0.93.0"
 
 type upgradeManifest struct {
-	Tag                       string           `json:"tag"`
-	SourceCommit              string           `json:"source_commit"`
-	Fixtures                  []upgradeFixture `json:"fixtures"`
-	KnownMissingRequiredStore []string         `json:"known_missing_required_stores"`
+	PostUpgradeRequiredColumns map[string][]string `json:"post_upgrade_required_columns"`
+	Tag                        string              `json:"tag"`
+	SourceCommit               string              `json:"source_commit"`
+	Fixtures                   []upgradeFixture    `json:"fixtures"`
+	KnownMissingRequiredStore  []string            `json:"known_missing_required_stores"`
+	KnownMissingRequiredTables map[string][]string `json:"known_missing_required_tables"`
 }
 
 type upgradeFixture struct {
-	Engine    testconformance.EngineName `json:"engine"`
-	File      string                     `json:"file"`
-	SHA256    string                     `json:"sha256"`
-	Sentinels map[string]string          `json:"sentinels"`
-	OwnerRows []ownerRowSentinel         `json:"owner_rows"`
+	Engine               testconformance.EngineName `json:"engine"`
+	File                 string                     `json:"file"`
+	SHA256               string                     `json:"sha256"`
+	Sentinels            map[string]string          `json:"sentinels"`
+	OwnerRows            []ownerRowSentinel         `json:"owner_rows"`
+	PostUpgradeOwnerRows []ownerRowSentinel         `json:"post_upgrade_owner_rows"`
 }
 
 type ownerRowSentinel struct {
@@ -48,6 +54,9 @@ func TestUpgradeFixtureManifest(t *testing.T) {
 	}
 	if len(manifest.Fixtures) != 2 {
 		t.Fatalf("manifest fixtures = %d, want SQLite and PostgreSQL", len(manifest.Fixtures))
+	}
+	if err := validateKnownMissingRequiredTableMetadata(manifest.KnownMissingRequiredStore, manifest.KnownMissingRequiredTables); err != nil {
+		t.Fatalf("manifest partial-store metadata: %v", err)
 	}
 	seenEngines := make(map[testconformance.EngineName]bool)
 	for _, fixture := range manifest.Fixtures {
@@ -161,8 +170,11 @@ func TestPreviousStableUpgrade(t *testing.T) {
 			if err := applyFixture(t, database, fixture); err != nil {
 				t.Fatalf("apply %s fixture: %v", engine, err)
 			}
-			if err := validateKnownMissingRequiredStores(database, manifest.KnownMissingRequiredStore); err != nil {
+			if err := validateKnownMissingRequiredStores(database, manifest.KnownMissingRequiredStore, manifest.KnownMissingRequiredTables); err != nil {
 				t.Fatalf("fixture store inventory: %v", err)
+			}
+			if err := validateKnownMissingRequiredTables(database, manifest.KnownMissingRequiredStore, manifest.KnownMissingRequiredTables); err != nil {
+				t.Fatalf("fixture table inventory: %v", err)
 			}
 			if err := checkSentinels(database, fixture); err != nil {
 				t.Fatalf("fixture sentinels before initialization: %v", err)
@@ -170,14 +182,41 @@ func TestPreviousStableUpgrade(t *testing.T) {
 			if err := runCurrentInitialization(database); err != nil {
 				t.Fatalf("current initialization: %v", err)
 			}
+			for table, columns := range manifest.PostUpgradeRequiredColumns {
+				if !validUpgradeIdentifier(table) {
+					t.Fatalf("invalid required table %q", table)
+				}
+				for _, column := range columns {
+					if !validUpgradeIdentifier(column) {
+						t.Fatalf("invalid required column %q", column)
+					}
+					rows, err := database.DB.Query(`SELECT ` + column + ` FROM ` + table + ` LIMIT 0`)
+					if err != nil {
+						t.Fatalf("post-upgrade column %s.%s: %v", table, column, err)
+					}
+					if err = rows.Close(); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			fixture.OwnerRows = append(fixture.OwnerRows, fixture.PostUpgradeOwnerRows...)
 			if err := checkSentinels(database, fixture); err != nil {
 				t.Fatalf("sentinels after initialization: %v", err)
+			}
+			if err := assertLegacyPATProjection(database); err != nil {
+				t.Fatalf("previous stable token read after upgrade: %v", err)
+			}
+			if err := seedExternalTokenUpgrade(database); err != nil {
+				t.Fatalf("seed external token upgrade: %v", err)
 			}
 			if err := runCurrentInitialization(database); err != nil {
 				t.Fatalf("schema replay: %v", err)
 			}
 			if err := checkSentinels(database, fixture); err != nil {
 				t.Fatalf("sentinels after schema replay: %v", err)
+			}
+			if err := assertExternalTokenUpgrade(database); err != nil {
+				t.Fatalf("external token after schema replay: %v", err)
 			}
 			if err := runCurrentScenarios(database); err != nil {
 				t.Fatalf("conformance scenarios: %v", err)
@@ -389,9 +428,12 @@ func checkSentinels(engine testconformance.Engine, fixture upgradeFixture) error
 	return nil
 }
 
-func validateKnownMissingRequiredStores(engine testconformance.Engine, expected []string) error {
+func validateKnownMissingRequiredStores(engine testconformance.Engine, expected []string, partial map[string][]string) error {
 	actual := make([]string, 0)
 	for _, descriptor := range requiredstores.Catalog() {
+		if _, hasPartialExpectation := partial[descriptor.ID]; hasPartialExpectation {
+			continue
+		}
 		present := true
 		for _, table := range descriptor.RequiredTables {
 			if exists, err := requiredTableExists(engine, table); err != nil {
@@ -411,6 +453,85 @@ func validateKnownMissingRequiredStores(engine testconformance.Engine, expected 
 	sort.Strings(want)
 	if strings.Join(got, "\x00") != strings.Join(want, "\x00") {
 		return fmt.Errorf("known missing required stores = %v, want %v", got, want)
+	}
+	return nil
+}
+
+func validateKnownMissingRequiredTableMetadata(complete []string, partial map[string][]string) error {
+	completeSet := make(map[string]struct{}, len(complete))
+	for _, id := range complete {
+		if _, duplicate := completeSet[id]; duplicate {
+			return fmt.Errorf("manifest lists duplicate missing required store %q", id)
+		}
+		completeSet[id] = struct{}{}
+	}
+	descriptors := make(map[string]requiredstores.Descriptor, len(requiredstores.Catalog()))
+	for _, descriptor := range requiredstores.Catalog() {
+		descriptors[descriptor.ID] = descriptor
+	}
+	for id, tables := range partial {
+		descriptor, ok := descriptors[id]
+		if !ok {
+			return fmt.Errorf("manifest lists partial tables for unknown store %q", id)
+		}
+		if _, complete := completeSet[id]; complete {
+			return fmt.Errorf("manifest lists partial tables for complete-missing store %q", id)
+		}
+		if len(tables) == 0 {
+			return fmt.Errorf("manifest lists no partial tables for store %q", id)
+		}
+		allowed := make(map[string]struct{}, len(descriptor.RequiredTables))
+		for _, table := range descriptor.RequiredTables {
+			allowed[table] = struct{}{}
+		}
+		seen := make(map[string]struct{}, len(tables))
+		for _, table := range tables {
+			if _, ok := allowed[table]; !ok {
+				return fmt.Errorf("manifest lists unknown required table %s.%s", id, table)
+			}
+			if _, duplicate := seen[table]; duplicate {
+				return fmt.Errorf("manifest lists duplicate required table %s.%s", id, table)
+			}
+			seen[table] = struct{}{}
+		}
+	}
+	return nil
+}
+
+func validateKnownMissingRequiredTables(engine testconformance.Engine, complete []string, expected map[string][]string) error {
+	completeSet := make(map[string]struct{}, len(complete))
+	for _, id := range complete {
+		completeSet[id] = struct{}{}
+	}
+	actual := make(map[string][]string)
+	for _, descriptor := range requiredstores.Catalog() {
+		if _, complete := completeSet[descriptor.ID]; complete {
+			continue
+		}
+		for _, table := range descriptor.RequiredTables {
+			exists, err := requiredTableExists(engine, table)
+			if err != nil {
+				return fmt.Errorf("check %s.%s: %w", descriptor.ID, table, err)
+			}
+			if !exists {
+				actual[descriptor.ID] = append(actual[descriptor.ID], table)
+			}
+		}
+	}
+	for id := range actual {
+		sort.Strings(actual[id])
+	}
+	for id := range expected {
+		sort.Strings(expected[id])
+	}
+	if len(actual) != len(expected) {
+		return fmt.Errorf("partial missing required tables = %v, want %v", actual, expected)
+	}
+	for id, tables := range actual {
+		want, ok := expected[id]
+		if !ok || strings.Join(tables, "\x00") != strings.Join(want, "\x00") {
+			return fmt.Errorf("partial missing required tables = %v, want %v", actual, expected)
+		}
 	}
 	return nil
 }
@@ -448,4 +569,98 @@ func validUpgradeIdentifier(value string) bool {
 
 func validUpgradeIdentifierCharacter(character rune) bool {
 	return character == '_' || character == '-' || character >= 'a' && character <= 'z' || character >= '0' && character <= '9'
+}
+
+// seedExternalTokenUpgrade restores the preview schema with both token formats.
+func seedExternalTokenUpgrade(engine testconformance.Engine) error {
+	ctx := context.Background()
+	for _, statement := range []string{
+		`ALTER TABLE auth_api_tokens ADD COLUMN workspace_id TEXT`,
+		`ALTER TABLE auth_api_tokens ADD COLUMN access TEXT`,
+	} {
+		if _, err := engine.DB.ExecContext(ctx, statement); err != nil {
+			return err
+		}
+	}
+	now := time.Now().UTC()
+	if _, err := engine.DB.ExecContext(ctx, engine.DB.Rebind(`
+		INSERT INTO auth_api_tokens
+			(id, user_id, name, prefix, token_sha256, created_at, expires_at, workspace_id, access)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`), "fixture-v0930-scoped-token", "fixture-v0930-user", "Fixture scoped token",
+		"fixture1", "fixture-v0930-scoped-hash", now, now.Add(24*time.Hour),
+		"fixture-v0930-task-workspace", "create"); err != nil {
+		return fmt.Errorf("insert scoped token: %w", err)
+	}
+	if _, err := engine.DB.ExecContext(ctx, engine.DB.Rebind(`
+		INSERT INTO auth_api_tokens
+			(id, user_id, name, prefix, token_sha256, created_at, expires_at, workspace_id, access)
+		VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL)
+	`), "fixture-v0930-extended-token", "fixture-v0930-user", "Fixture extended token",
+		"fixture2", "fixture-v0930-extended-hash", now, now.Add(24*time.Hour)); err != nil {
+		return fmt.Errorf("insert extended token: %w", err)
+	}
+	if _, err := engine.DB.ExecContext(ctx, engine.DB.Rebind(`
+		INSERT INTO auth_external_agent_grants
+			(token_id, workspace_mode, access, workspace_ids_json, management_grants_json)
+		VALUES (?, ?, ?, ?, ?)
+	`), "fixture-v0930-extended-token", "selected", "manage", `["ws-a","ws-b"]`, `["tasks"]`); err != nil {
+		return fmt.Errorf("insert extended token grant: %w", err)
+	}
+	return nil
+}
+
+// assertLegacyPATProjection uses the strict mapping in releases that predate
+// external tokens.
+func assertLegacyPATProjection(engine testconformance.Engine) error {
+	var legacyProjection struct {
+		ID         string       `db:"id"`
+		UserID     string       `db:"user_id"`
+		Name       string       `db:"name"`
+		Prefix     string       `db:"prefix"`
+		TokenHash  string       `db:"token_sha256"`
+		CreatedAt  time.Time    `db:"created_at"`
+		LastUsedAt sql.NullTime `db:"last_used_at"`
+		ExpiresAt  sql.NullTime `db:"expires_at"`
+	}
+	if err := engine.DB.GetContext(context.Background(), &legacyProjection, engine.DB.Rebind(`
+		SELECT * FROM auth_api_tokens WHERE id = ?
+	`), "fixture-v0930-pat"); err != nil {
+		return fmt.Errorf("legacy SELECT * projection: %w", err)
+	}
+	return nil
+}
+
+func assertExternalTokenUpgrade(engine testconformance.Engine) error {
+	if err := assertLegacyPATProjection(engine); err != nil {
+		return err
+	}
+	ctx := context.Background()
+	newStore, err := authstore.New(engine.DB, engine.DB)
+	if err != nil {
+		return fmt.Errorf("open new auth store: %w", err)
+	}
+	legacy, err := newStore.GetExternalAgentGrant(ctx, "fixture-v0930-scoped-token")
+	if err != nil {
+		return fmt.Errorf("read migrated single-workspace grant: %w", err)
+	}
+	if !legacy.LegacyBinding || legacy.WorkspaceScope.Mode != "selected" || legacy.Access != "create" ||
+		len(legacy.WorkspaceScope.WorkspaceIDs) != 1 || legacy.WorkspaceScope.WorkspaceIDs[0] != "fixture-v0930-task-workspace" ||
+		len(legacy.ManagementGrants) != 0 {
+		return fmt.Errorf("migrated single-workspace grant = %+v", legacy)
+	}
+	grant, err := newStore.GetExternalAgentGrant(ctx, "fixture-v0930-extended-token")
+	if err != nil {
+		return fmt.Errorf("read extended grant in new store: %w", err)
+	}
+	if grant.LegacyBinding || grant.WorkspaceScope.Mode != "selected" || grant.Access != "manage" ||
+		len(grant.WorkspaceScope.WorkspaceIDs) != 2 || grant.WorkspaceScope.WorkspaceIDs[0] != "ws-a" ||
+		len(grant.ManagementGrants) != 1 || grant.ManagementGrants[0] != "tasks" {
+		return fmt.Errorf("extended grant after schema replay = %+v", grant)
+	}
+	return nil
+}
+
+func TestPreviousStableUpgrade_LiveAcceptance(t *testing.T) {
+	runPreviousStableUpgradeLiveAcceptance(t)
 }

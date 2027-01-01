@@ -1,5 +1,8 @@
+import { decideResumeAction } from "./session-resumption-status";
 /* eslint-disable max-lines -- session resumption coordinates one guarded lifecycle. */
 
+import { remoteExecutorStatusResource } from "./remote-executor-status-resource";
+import { spriteState } from "./sprite-status";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   isWebSocketRequestTimeoutError,
@@ -8,14 +11,11 @@ import {
 } from "@/lib/ws/client";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { launchSession } from "@/lib/services/session-launch-service";
-import {
-  buildResumeRequest,
-  buildRestoreWorkspaceRequest,
-} from "@/lib/services/session-launch-helpers";
+import { buildRestoreWorkspaceRequest } from "@/lib/services/session-launch-helpers";
+import { readLastAgentErrorIncludingDismissed } from "@/lib/session-last-agent-error";
 import { useSessionRecoveryFeedback } from "./use-session-recovery-feedback";
 import {
   clearArchiveRecovery,
-  decideResumeAction,
   isTaskArchivedConflict,
   markSessionStarting,
   resumeViaLaunch,
@@ -27,6 +27,7 @@ import type {
   ResumeStateSetter,
   SessionLike,
   SessionRecoveryFailure,
+  SessionRecoveryNoticeKind,
   SessionStatus,
   TaskArchiveState,
 } from "./use-session-resumption-operations";
@@ -35,7 +36,14 @@ import {
   isCurrentRequest,
   type SessionRequestIdentity,
 } from "./use-session-resumption-request-guard";
-import { resolveRequestErrorMessage } from "@/lib/services/session-recovery-service";
+import { refreshStatusAfterGuardRefusal } from "./session-guard-refusal-status";
+import {
+  recoveryInspectionBusyDetails,
+  recoveryInspectionBusyMessage,
+  resolveRequestErrorMessage,
+  resumeSession as requestSessionResume,
+  sessionRecoveryGuardDetails,
+} from "@/lib/services/session-recovery-service";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import {
   sessionId as toSessionId,
@@ -54,14 +62,13 @@ export type {
   ResumeStartingProjection,
   SessionLike,
   SessionRecoveryFailure,
+  SessionRecoveryNoticeKind,
   SessionStatus,
   TaskArchiveState,
 } from "./use-session-resumption-operations";
-export {
-  decideResumeAction,
-  markSessionStarting,
-  resumeWithSilentFallback,
-} from "./use-session-resumption-operations";
+export { markSessionStarting, resumeWithSilentFallback } from "./use-session-resumption-operations";
+export { decideResumeAction } from "./session-resumption-status";
+
 type CheckAndResumeParams = {
   taskId: string;
   sessionId: string;
@@ -87,13 +94,45 @@ function sessionStatusFailure(
   };
 }
 
+function clearResumptionNotice(setters: ResumeStateSetter): void {
+  setters.setNotice?.(null);
+  setters.setNoticeKind?.(null);
+}
+
+function clearResumptionNoticeUnlessInspectionBusy(
+  setters: ResumeStateSetter,
+  noticeKind: SessionRecoveryNoticeKind | null,
+): void {
+  if (noticeKind === "inspection_busy") return;
+  clearResumptionNotice(setters);
+}
+
+function useResumptionAttemptState() {
+  const [resumptionState, setResumptionStateRaw] = useState<ResumptionState>("idle");
+  const recoveryAttemptIdRef = useRef(0);
+  const recoveryAttemptActiveRef = useRef(false);
+  const setResumptionState = useCallback((nextState: ResumptionState) => {
+    const startsRecoveryAttempt = nextState === "checking" || nextState === "resuming";
+    if (startsRecoveryAttempt) {
+      if (!recoveryAttemptActiveRef.current) {
+        recoveryAttemptIdRef.current += 1;
+        recoveryAttemptActiveRef.current = true;
+      }
+    } else {
+      recoveryAttemptActiveRef.current = false;
+    }
+    setResumptionStateRaw(nextState);
+  }, []);
+  return { resumptionState, recoveryAttemptIdRef, setResumptionState };
+}
+
 /** Apply permanent outcomes returned inside an otherwise successful status response. */
 function applyStatusResponseOutcome(status: SessionStatus, setters: ResumeStateSetter): boolean {
   if (status.error) {
     setters.setRecoveryFailure?.(null);
     setters.setResumptionState("error");
     setters.setError(status.error);
-    setters.setNotice?.(null);
+    clearResumptionNotice(setters);
     return true;
   }
   if (status.resume_reason === TASK_ARCHIVED_KIND) {
@@ -101,6 +140,17 @@ function applyStatusResponseOutcome(status: SessionStatus, setters: ResumeStateS
     return true;
   }
   return false;
+}
+
+function hasActiveAgentStartAttempt(session: SessionLike): boolean {
+  if (session?.state !== "STARTING" || session.error_message?.trim()) return false;
+  const attemptID = session.metadata?.agent_start_attempt_id;
+  if (typeof attemptID !== "string" || !attemptID.trim()) return false;
+  if (session.session_recovery_blocks?.length) return false;
+  const recovery = session.metadata?.agent_delivery_recovery;
+  if (!recovery || typeof recovery !== "object" || Array.isArray(recovery)) return true;
+  const phase = (recovery as Record<string, unknown>).phase;
+  return phase !== "reconnecting" && phase !== "uncertain";
 }
 
 type LiveSessionLike = (SessionLike & { state?: string }) | null;
@@ -246,7 +296,7 @@ async function refreshSessionStatus({
     }
     setters.setResumptionState("error");
     setters.setError(null);
-    setters.setNotice?.(null);
+    clearResumptionNotice(setters);
     setters.setRecoveryFailure?.(sessionStatusFailure(err));
     return null;
   }
@@ -264,6 +314,95 @@ function recordResumeSkipIfStopped(setters: ResumeStateSetter, sessionId: string
   }
 }
 
+function isSettledLiveSession(status: SessionStatus): boolean {
+  return (
+    status.is_agent_running &&
+    (status.state === "WAITING_FOR_INPUT" ||
+      status.state === "IDLE" ||
+      status.state === "COMPLETED")
+  );
+}
+
+function sendSessionFocus(
+  client: ReturnType<typeof getWebSocketClient>,
+  taskId: string,
+  sessionId: string,
+): void {
+  if (!client) return;
+  try {
+    void Promise.resolve(
+      client.request(
+        "session.launch",
+        {
+          task_id: taskId,
+          session_id: sessionId,
+          intent: "resume",
+          activation_source: "session_focus",
+        },
+        SESSION_ENTRY_REQUEST_TIMEOUT_MS,
+      ),
+    ).catch(() => undefined);
+  } catch {
+    // Focus is a best-effort signal. It must not replace session recovery UI.
+  }
+}
+
+function refreshSettledFocus(
+  status: SessionStatus,
+  setters: ResumeStateSetter,
+  client: ReturnType<typeof getWebSocketClient>,
+  taskId: string,
+  sessionId: string,
+) {
+  if (!isSettledLiveSession(status)) return;
+  if (isSpriteSession(status)) setters.setError(null);
+  sendSessionFocus(client, taskId, sessionId);
+}
+
+type VisibleRestartParams = {
+  requested: { current: string | null };
+  key: string;
+  session: SessionLike;
+  taskId: string;
+  sessionId: string;
+  preventAutoStart: boolean;
+};
+
+function prioritizeVisibleRestart({
+  requested,
+  key,
+  session,
+  taskId,
+  sessionId,
+  preventAutoStart,
+}: VisibleRestartParams): void {
+  if (
+    requested.current === key ||
+    document.visibilityState !== "visible" ||
+    !session?.session_recovery_blocks?.some(
+      (block) => block.consumer_reference === "agent_delivery",
+    )
+  )
+    return;
+  // The workspace idle policy suspends only settled states. A restart-priority
+  // focus on one of them can resume the parked agent, so the preference must
+  // gate it. Other states cannot be idle-suspended and keep their recovery.
+  if (preventAutoStart && canBeIdleSuspended(session?.state)) return;
+  requested.current = key;
+  sendSessionFocus(getWebSocketClient(), taskId, sessionId);
+}
+
+const IDLE_SUSPENDABLE_SESSION_STATES = new Set<TaskSessionState>([
+  "WAITING_FOR_INPUT",
+  "IDLE",
+  "COMPLETED",
+]);
+
+function canBeIdleSuspended(state: string | undefined): boolean {
+  if (state === undefined) return true;
+  return IDLE_SUSPENDABLE_SESSION_STATES.has(state as TaskSessionState);
+}
+
 type ResumeActionParams = {
   status: SessionStatus;
   taskId: string;
@@ -274,6 +413,51 @@ type ResumeActionParams = {
   canContinue: () => boolean;
 };
 
+function isSpriteSession(status: SessionStatus) {
+  return status.executor_type === "sprites" || status.runtime === "sprites";
+}
+
+function spriteFocusAllowed(status: SessionStatus, preventAutoStart: boolean) {
+  return (
+    !preventAutoStart &&
+    status.auto_resume_allowed !== false &&
+    document.visibilityState === "visible" &&
+    document.hasFocus() &&
+    (status.state === "WAITING_FOR_INPUT" || status.state === "IDLE") &&
+    status.is_resumable &&
+    status.needs_resume &&
+    ["standby", "sleeping", "running", "disconnected"].includes(spriteState(status))
+  );
+}
+
+function needsSpriteFocus(status: SessionStatus) {
+  return (
+    isSpriteSession(status) &&
+    !status.is_agent_running &&
+    !status.is_idle_suspended &&
+    !status.needs_workspace_restore &&
+    (status.state === "WAITING_FOR_INPUT" ||
+      status.state === "IDLE" ||
+      status.remote_state !== "running" ||
+      !!status.remote_status_error)
+  );
+}
+
+function spriteRecoveryBlocked(status: SessionStatus) {
+  return (
+    isSpriteSession(status) &&
+    !status.is_agent_running &&
+    ["stopped", "unknown"].includes(spriteState(status))
+  );
+}
+
+function shouldDeferSpriteRecovery(status: SessionStatus, preventAutoStart: boolean) {
+  return (
+    spriteRecoveryBlocked(status) ||
+    (needsSpriteFocus(status) && !spriteFocusAllowed(status, preventAutoStart))
+  );
+}
+
 async function performResumeAction({
   status,
   taskId,
@@ -283,6 +467,33 @@ async function performResumeAction({
   preventAutoStart,
   canContinue,
 }: ResumeActionParams): Promise<boolean> {
+  if (shouldDeferSpriteRecovery(status, preventAutoStart)) {
+    if (preventAutoStart) recordResumeSkipIfStopped(setters, sessionId);
+    setters.setResumptionState("idle");
+    return false;
+  }
+  if (needsSpriteFocus(status)) {
+    return resumeWithSilentFallback(taskId, sessionId, session, setters, {
+      canContinue,
+      activationSource: "session_focus",
+      allowWorkspaceFallback: false,
+    });
+  }
+  if (status.is_idle_suspended && !status.is_agent_running) {
+    if (preventAutoStart) {
+      recordResumeSkipIfStopped(setters, sessionId);
+      setters.setResumptionState("idle");
+      return false;
+    }
+    if (status.auto_resume_allowed === false || document.visibilityState !== "visible") {
+      setters.setResumptionState("idle");
+      return false;
+    }
+    return resumeWithSilentFallback(taskId, sessionId, session, setters, {
+      canContinue,
+      activationSource: "session_focus",
+    });
+  }
   switch (decideResumeAction(status, preventAutoStart)) {
     case "running":
       setters.setResumptionState("running");
@@ -293,15 +504,18 @@ async function performResumeAction({
       setters.setResumptionState("idle");
       return false;
     case "resume":
-      return resumeWithSilentFallback(taskId, sessionId, session, setters, canContinue);
+      return resumeWithSilentFallback(taskId, sessionId, session, setters, { canContinue });
     case "restore":
-      return resumeViaLaunch(buildRestoreWorkspaceRequest, {
-        taskId,
-        sessionId,
-        session,
-        setters,
-        canContinue,
-      });
+      return resumeViaLaunch(
+        (taskId, sessionId) => buildRestoreWorkspaceRequest(taskId, sessionId, "session_open"),
+        {
+          taskId,
+          sessionId,
+          session,
+          setters,
+          canContinue,
+        },
+      );
     default:
       setters.setResumptionState("idle");
       return false;
@@ -328,6 +542,11 @@ async function processResumeStatus({
   canContinue,
 }: ProcessResumeStatusParams): Promise<boolean> {
   if (applyStatusResponseOutcome(status, setters)) return false;
+  const currentSession = setters.getLiveSession?.(sessionId) ?? session;
+  if (hasPersistedBootstrapFailure(currentSession) || hasActiveAgentStartAttempt(currentSession)) {
+    setters.setResumptionState("idle");
+    return false;
+  }
   applyStatusToState(status, taskId, sessionId, session, setters);
   if (status.is_agent_running && setters.setAgentctlReady) {
     setters.setAgentctlReady(sessionId);
@@ -341,6 +560,18 @@ async function processResumeStatus({
     preventAutoStart,
     canContinue,
   });
+}
+
+function hasPersistedBootstrapFailure(session: SessionLike): boolean {
+  if (session?.state !== "FAILED") return false;
+  const lastError = readLastAgentErrorIncludingDismissed(session.metadata);
+  return lastError?.scope === "session" && lastError.phase === "bootstrap";
+}
+
+async function resumeAndRefresh(params: RefreshSessionStatusParams & ResumeActionParams) {
+  if ((await processResumeStatus(params)) && params.canContinue()) {
+    await refreshSessionStatus(params);
+  }
 }
 
 // eslint-disable-next-line complexity -- status, restore, archive, and stale-request outcomes share one guarded transition.
@@ -360,6 +591,7 @@ async function checkAndResume({
   setters.setResumptionState("checking");
   setters.setError(null);
   setters.setNotice?.(null);
+  setters.setNoticeKind?.(null);
   setters.setRecoveryFailure?.(null);
   let status: SessionStatus | null;
   try {
@@ -377,6 +609,7 @@ async function checkAndResume({
     setters.setResumptionState("error");
     setters.setError(null);
     setters.setNotice?.(null);
+    setters.setNoticeKind?.(null);
     setters.setRecoveryFailure?.(sessionStatusFailure(err));
     return;
   }
@@ -384,7 +617,8 @@ async function checkAndResume({
   if (applyStatusResponseOutcome(status, setters)) return;
   try {
     setSessionStatus(status);
-    const resumed = await processResumeStatus({
+    await resumeAndRefresh({
+      client,
       status,
       taskId,
       sessionId,
@@ -392,17 +626,15 @@ async function checkAndResume({
       setters,
       preventAutoStart,
       canContinue,
+      setSessionStatus,
     });
-    if (resumed && canContinue()) {
-      await refreshSessionStatus({
-        client,
-        taskId,
-        sessionId,
-        session,
-        setSessionStatus,
-        setters,
-        canContinue,
-      });
+    if (
+      !status.is_idle_suspended &&
+      isSettledLiveSession(status) &&
+      document.visibilityState === "visible" &&
+      canContinue()
+    ) {
+      sendSessionFocus(client, taskId, sessionId);
     }
   } catch (err) {
     if (isTaskArchivedConflict(err) || !canContinue()) {
@@ -413,14 +645,17 @@ async function checkAndResume({
     setters.setRecoveryFailure?.(null);
     setters.setError(err instanceof Error ? err.message : t("common:unknownError"));
     setters.setNotice?.(null);
+    setters.setNoticeKind?.(null);
   }
 }
 
 interface UseSessionResumptionReturn {
+  requestIdentity: import("@/lib/session-recovery-presentation").SessionRecoveryOwner["requestIdentity"];
   resumptionState: ResumptionState;
   sessionStatus: SessionStatus | null;
   error: string | null;
   notice: string | null;
+  noticeKind: SessionRecoveryNoticeKind | null;
   recoveryFailure: SessionRecoveryFailure | null;
   recoveryAttemptId: number;
   taskSessionState: TaskSessionState | null;
@@ -437,6 +672,7 @@ interface UseSessionResumptionReturn {
  * and automatically resumes if needed.
  */
 type SessionResetAndCheckResult = {
+  committedRequest: SessionRequestIdentity;
   sessionStatus: SessionStatus | null;
   captureRequest: () => SessionRequestIdentity;
   buildGuardedSettersFor: (capturedRequest: SessionRequestIdentity) => ResumeStateSetter;
@@ -450,7 +686,9 @@ type ResetAndCheckParams = {
   session: SessionLike;
   setters: ResumeStateSetter;
   preventAutoStart: boolean;
+  preventAutoResume?: boolean;
   taskArchiveState: TaskArchiveState;
+  skipAutomaticRecovery: boolean;
 };
 
 const getSessionRequestKey = (
@@ -468,8 +706,13 @@ function useSessionResetAndCheck({
   session,
   setters,
   preventAutoStart,
+  preventAutoResume,
   taskArchiveState,
+  skipAutomaticRecovery: skipByPolicy,
 }: ResetAndCheckParams): SessionResetAndCheckResult {
+  // An in-flight resume can itself enter STARTING. Suppress duplicate launches
+  // without invalidating that request or its workspace fallback.
+  const skipAutomaticRecovery = skipByPolicy || hasActiveAgentStartAttempt(session);
   const requestKey = getSessionRequestKey(taskId, sessionId, taskArchiveState);
   const [sessionStatusState, setSessionStatus] = useState<{
     requestKey: string;
@@ -477,10 +720,28 @@ function useSessionResetAndCheck({
   }>({ requestKey, status: null });
   const sessionStatus =
     sessionStatusState.requestKey === requestKey ? sessionStatusState.status : null;
+  useEffect(() => {
+    if (
+      taskId &&
+      sessionId &&
+      sessionStatus?.session_id === sessionId &&
+      isSpriteSession(sessionStatus)
+    ) {
+      remoteExecutorStatusResource.publishSpriteStatus(taskId, sessionId, sessionStatus);
+    }
+  }, [sessionStatus, sessionId, taskId]);
   const hasAttemptedResume = useRef(false);
   const remoteStatusRetryCount = useRef(0);
   const requestGenerationRef = useRef(0);
-  const activeRequestRef = useRef<SessionRequestIdentity>({ key: requestKey, generation: 0 });
+  const startupRecoveryInFlightRef = useRef(new Map<string, Promise<void>>());
+  const focusRequestInFlightRef = useRef<SessionRequestIdentity | null>(null);
+  const restartPriorityRequestRef = useRef<string | null>(null);
+  const lastFocusRequestAtRef = useRef(0);
+  const [committedRequest, setCommittedRequest] = useState<SessionRequestIdentity>({
+    key: requestKey,
+    generation: 0,
+  });
+  const activeRequestRef = useRef<SessionRequestIdentity>(committedRequest);
 
   // Publish the new identity during commit so callbacks from the previous
   // request are rejected before passive effects or queued promise handlers run.
@@ -490,7 +751,8 @@ function useSessionResetAndCheck({
       key: requestKey,
       generation: requestGenerationRef.current,
     };
-  }, [requestKey]);
+    setCommittedRequest(activeRequestRef.current);
+  }, [requestKey, preventAutoResume, skipByPolicy]);
 
   // Reset all local state when session or task changes to prevent stale data
   // from a previous session leaking into the new one (e.g. topbar branch).
@@ -500,26 +762,38 @@ function useSessionResetAndCheck({
     setters.setResumptionState("idle");
     setters.setError(null);
     setters.setNotice?.(null);
+    setters.setNoticeKind?.(null);
     setters.setRecoveryFailure?.(null);
     setters.setWorktreePath(null);
     setters.setWorktreeBranch(null);
-  }, [sessionId, taskId, taskArchiveState]); // eslint-disable-line react-hooks/exhaustive-deps -- intentional reset on dep change
+  }, [sessionId, taskId, taskArchiveState, preventAutoResume]); // eslint-disable-line react-hooks/exhaustive-deps -- intentional reset on dep change
 
   // Check session status and auto-resume if needed
   useEffect(() => {
     if (
+      skipAutomaticRecovery ||
       !taskId ||
       !sessionId ||
       connectionStatus !== "connected" ||
       taskArchiveState !== false ||
-      hasAttemptedResume.current
+      preventAutoResume
     )
       return;
-    hasAttemptedResume.current = true;
     const capturedRequest = activeRequestRef.current;
+    prioritizeVisibleRestart({
+      requested: restartPriorityRequestRef,
+      key: JSON.stringify([capturedRequest.key, capturedRequest.generation]),
+      session,
+      taskId,
+      sessionId,
+      preventAutoStart,
+    });
+    if (hasAttemptedResume.current) return;
+    hasAttemptedResume.current = true;
     const guardedSetters = buildGuardedSetters(activeRequestRef, capturedRequest, setters);
     const canContinue = () => isCurrentRequest(activeRequestRef.current, capturedRequest);
-    checkAndResume({
+    const recoveryKey = JSON.stringify([capturedRequest.key, capturedRequest.generation]);
+    const promise = checkAndResume({
       taskId,
       sessionId,
       session,
@@ -533,12 +807,134 @@ function useSessionResetAndCheck({
       },
       setters: guardedSetters,
     });
-  }, [taskId, sessionId, connectionStatus, session, preventAutoStart, taskArchiveState]); // eslint-disable-line react-hooks/exhaustive-deps
+    startupRecoveryInFlightRef.current.set(recoveryKey, promise);
+    const clearIfCurrent = () => {
+      if (startupRecoveryInFlightRef.current.get(recoveryKey) === promise) {
+        startupRecoveryInFlightRef.current.delete(recoveryKey);
+      }
+    };
+    void promise.then(clearIfCurrent, clearIfCurrent);
+  }, [
+    taskId,
+    sessionId,
+    connectionStatus,
+    session,
+    preventAutoStart,
+    preventAutoResume,
+    taskArchiveState,
+    skipAutomaticRecovery,
+  ]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (
+      skipAutomaticRecovery ||
+      !taskId ||
+      !sessionId ||
+      connectionStatus !== "connected" ||
+      taskArchiveState !== false ||
+      preventAutoResume
+    ) {
+      return;
+    }
+    const capturedRequest = activeRequestRef.current;
+    const guardedSetters = buildGuardedSetters(activeRequestRef, capturedRequest, setters);
+    const canContinue = () => isCurrentRequest(activeRequestRef.current, capturedRequest);
+    const handleVisibleFocus = async () => {
+      if (
+        document.visibilityState !== "visible" ||
+        focusRequestInFlightRef.current === capturedRequest ||
+        !canContinue()
+      ) {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastFocusRequestAtRef.current < 500) return;
+      lastFocusRequestAtRef.current = now;
+      focusRequestInFlightRef.current = capturedRequest;
+      try {
+        const recoveryKey = JSON.stringify([capturedRequest.key, capturedRequest.generation]);
+        prioritizeVisibleRestart({
+          requested: restartPriorityRequestRef,
+          key: recoveryKey,
+          session,
+          taskId,
+          sessionId,
+          preventAutoStart,
+        });
+        const startupRecovery = startupRecoveryInFlightRef.current.get(recoveryKey);
+        if (startupRecovery) {
+          await startupRecovery;
+          return;
+        }
+        const client = getWebSocketClient();
+        if (!client) return;
+        const status = await requestSessionStatusWithRetry({
+          client,
+          taskId,
+          sessionId,
+          canContinue,
+        });
+        if (!status || !canContinue() || applyStatusResponseOutcome(status, guardedSetters)) return;
+        setSessionStatus({ requestKey: capturedRequest.key, status });
+        if (status.is_idle_suspended || needsSpriteFocus(status)) {
+          await resumeAndRefresh({
+            client,
+            status,
+            taskId,
+            sessionId,
+            session,
+            setters: guardedSetters,
+            preventAutoStart,
+            canContinue,
+            setSessionStatus: (next) => {
+              if (canContinue())
+                setSessionStatus({ requestKey: capturedRequest.key, status: next });
+            },
+          });
+          return;
+        }
+        applyStatusToState(status, taskId, sessionId, session, guardedSetters);
+        refreshSettledFocus(status, guardedSetters, client, taskId, sessionId);
+      } catch {
+        // Browser focus is a best-effort recovery signal; explicit retry keeps
+        // using the existing session recovery UI.
+      } finally {
+        if (focusRequestInFlightRef.current === capturedRequest)
+          focusRequestInFlightRef.current = null;
+      }
+    };
+    const onWindowFocus = () => void handleVisibleFocus();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void handleVisibleFocus();
+    };
+    window.addEventListener("focus", onWindowFocus);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", onWindowFocus);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [
+    connectionStatus,
+    preventAutoStart,
+    preventAutoResume,
+    skipAutomaticRecovery,
+    session,
+    sessionId,
+    setters,
+    taskArchiveState,
+    taskId,
+  ]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Freshly created remote sessions may return status before runtime metadata is available.
   // Retry a few times so topbar/tooltips can show remote details without manual refresh.
   useEffect(() => {
-    if (!taskId || !sessionId || connectionStatus !== "connected" || taskArchiveState !== false)
+    if (
+      skipAutomaticRecovery ||
+      !taskId ||
+      !sessionId ||
+      connectionStatus !== "connected" ||
+      taskArchiveState !== false
+    )
       return;
     if (!sessionStatus?.is_remote_executor) return;
     if (sessionStatus.remote_checked_at || sessionStatus.remote_status_error) return;
@@ -568,9 +964,10 @@ function useSessionResetAndCheck({
     }, 1500);
 
     return () => window.clearTimeout(timer);
-  }, [taskId, sessionId, connectionStatus, sessionStatus, taskArchiveState]);
+  }, [taskId, sessionId, connectionStatus, sessionStatus, taskArchiveState, skipAutomaticRecovery]);
 
-  const retryStatus = useCallback(async () => {
+  const allowFocusRetry = !skipAutomaticRecovery && !preventAutoResume;
+  const refreshForRetry = useCallback(async () => {
     if (!taskId || !sessionId || connectionStatus !== "connected" || taskArchiveState !== false) {
       return;
     }
@@ -579,11 +976,11 @@ function useSessionResetAndCheck({
     const canContinue = () => isCurrentRequest(activeRequestRef.current, capturedRequest);
     guardedSetters.setResumptionState("checking");
     guardedSetters.setError(null);
-    guardedSetters.setNotice?.(null);
+    clearResumptionNotice(guardedSetters);
     guardedSetters.setRecoveryFailure?.(null);
     const client = getWebSocketClient();
     if (!client) return;
-    const status = await refreshSessionStatus({
+    const request: RefreshSessionStatusParams = {
       client,
       taskId,
       sessionId,
@@ -595,18 +992,47 @@ function useSessionResetAndCheck({
       },
       setters: guardedSetters,
       canContinue,
-    });
+    };
+    const status = await refreshSessionStatus(request);
     if (!status || !canContinue()) return;
+    if (
+      allowFocusRetry &&
+      needsSpriteFocus(status) &&
+      spriteFocusAllowed(status, preventAutoStart)
+    ) {
+      return resumeAndRefresh({ ...request, status, preventAutoStart });
+    }
     guardedSetters.setError(null);
-    guardedSetters.setNotice?.(null);
+    clearResumptionNotice(guardedSetters);
     guardedSetters.setRecoveryFailure?.(null);
     guardedSetters.setResumptionState(
       status.is_agent_running || status.state === "RUNNING" ? "running" : "idle",
     );
-  }, [connectionStatus, session, sessionId, setters, taskArchiveState, taskId]);
+  }, [
+    connectionStatus,
+    session,
+    sessionId,
+    setters,
+    taskArchiveState,
+    taskId,
+    preventAutoStart,
+    allowFocusRetry,
+  ]);
+
+  const retryStatus = useCallback(async () => {
+    const current = activeRequestRef.current;
+    if (focusRequestInFlightRef.current === current) return;
+    focusRequestInFlightRef.current = current;
+    try {
+      await refreshForRetry();
+    } finally {
+      if (focusRequestInFlightRef.current === current) focusRequestInFlightRef.current = null;
+    }
+  }, [refreshForRetry]);
 
   return {
     sessionStatus,
+    committedRequest,
     captureRequest: () => activeRequestRef.current,
     buildGuardedSettersFor: (capturedRequest) =>
       buildGuardedSetters(activeRequestRef, capturedRequest, setters),
@@ -616,21 +1042,43 @@ function useSessionResetAndCheck({
 
 type ManualResumeResponse = Awaited<ReturnType<typeof launchSession>>;
 
-function applyManualResumeResponse(
+function isManualResumeWaitingResponse(response: ManualResumeResponse): boolean {
+  return (
+    response.activation_disposition === "queued" || response.activation_disposition === "suppressed"
+  );
+}
+
+function applyManualResumeFailure(
+  response: ManualResumeResponse,
+  setters: ResumeStateSetter,
+): false {
+  setters.setResumptionState("error");
+  setters.setRecoveryFailure?.(null);
+  setters.setNotice?.(null);
+  setters.setNoticeKind?.(null);
+  setters.setError(response.error ?? t("task:failedToResumeSession"));
+  return false;
+}
+
+function applyManualResumeWaiting(setters: ResumeStateSetter): false {
+  setters.setResumptionState("idle");
+  setters.setRecoveryFailure?.(null);
+  setters.setError(null);
+  setters.setNotice?.(null);
+  setters.setNoticeKind?.(null);
+  return false;
+}
+
+function applyManualResumeSuccess(
   response: ManualResumeResponse,
   taskId: string,
   sessionId: string,
   session: SessionLike,
   setters: ResumeStateSetter,
-): boolean {
-  if (!response.success) {
-    setters.setResumptionState("error");
-    setters.setRecoveryFailure?.(null);
-    setters.setError(response.error ?? t("task:failedToResumeSession"));
-    return false;
-  }
+): true {
   setters.setResumptionState("resumed");
   setters.setNotice?.(null);
+  setters.setNoticeKind?.(null);
   if (response.state) {
     setters.setTaskSession({
       id: toSessionId(sessionId),
@@ -648,6 +1096,18 @@ function applyManualResumeResponse(
   return true;
 }
 
+function applyManualResumeResponse(
+  response: ManualResumeResponse,
+  taskId: string,
+  sessionId: string,
+  session: SessionLike,
+  setters: ResumeStateSetter,
+): boolean {
+  if (!response.success) return applyManualResumeFailure(response, setters);
+  if (isManualResumeWaitingResponse(response)) return applyManualResumeWaiting(setters);
+  return applyManualResumeSuccess(response, taskId, sessionId, session, setters);
+}
+
 function handleManualResumeError(
   error: unknown,
   setters: ResumeStateSetter,
@@ -660,6 +1120,14 @@ function handleManualResumeError(
   if (!canContinue()) return false;
   setters.setResumptionState("error");
   setters.setRecoveryFailure?.(null);
+  if (recoveryInspectionBusyDetails(error)) {
+    setters.setError(null);
+    setters.setNotice?.(recoveryInspectionBusyMessage((key) => t(key)));
+    setters.setNoticeKind?.("inspection_busy");
+    return false;
+  }
+  setters.setNotice?.(null);
+  setters.setNoticeKind?.(null);
   setters.setError(resolveRequestErrorMessage(error, t));
   return false;
 }
@@ -671,7 +1139,36 @@ type ManualResumeParams = {
   session: SessionLike;
   captureRequest: () => SessionRequestIdentity;
   buildGuardedSettersFor: (capturedRequest: SessionRequestIdentity) => ResumeStateSetter;
+  noticeKind: SessionRecoveryNoticeKind | null;
 };
+
+async function handleRetryableManualGuardRefusal(input: {
+  error: unknown;
+  taskId: string;
+  sessionId: string;
+  session: SessionLike;
+  setters: ResumeStateSetter;
+  startingProjection: ReturnType<typeof markSessionStarting>;
+  canContinue: () => boolean;
+}): Promise<boolean> {
+  const guard = sessionRecoveryGuardDetails(input.error);
+  if (guard?.kind !== "session_recovery_in_progress" || !guard.retryable) return false;
+  if (!input.canContinue()) return false;
+  input.setters.setResumptionState("idle");
+  input.setters.setError(null);
+  input.setters.setNotice?.(null);
+  input.setters.setNoticeKind?.(null);
+  input.setters.setRecoveryFailure?.(null);
+  input.startingProjection?.rollback();
+  await refreshStatusAfterGuardRefusal(
+    input.taskId,
+    input.sessionId,
+    input.session,
+    input.setters,
+    input.canContinue,
+  );
+  return true;
+}
 
 function useManualResumeSession({
   taskId,
@@ -680,6 +1177,7 @@ function useManualResumeSession({
   session,
   captureRequest,
   buildGuardedSettersFor,
+  noticeKind,
 }: ManualResumeParams): () => Promise<boolean> {
   return useCallback(async (): Promise<boolean> => {
     if (!taskId || !sessionId || taskArchiveState !== false) return false;
@@ -690,10 +1188,14 @@ function useManualResumeSession({
     const startingProjection = markSessionStarting(taskId, sessionId, session, guardedSetters);
     guardedSetters.setResumptionState("resuming");
     guardedSetters.setError(null);
-    guardedSetters.setNotice?.(null);
+    clearResumptionNoticeUnlessInspectionBusy(guardedSetters, noticeKind);
     guardedSetters.setRecoveryFailure?.(null);
     try {
-      const response = await launchSession(buildResumeRequest(taskId, sessionId).request);
+      const response = await requestSessionResume(
+        taskId,
+        sessionId,
+        t("task:failedToResumeSession"),
+      );
       if (!canContinue()) {
         startingProjection?.rollback();
         return false;
@@ -708,15 +1210,35 @@ function useManualResumeSession({
       if (!resumed) startingProjection?.rollback();
       return resumed;
     } catch (error) {
+      const guardHandled = await handleRetryableManualGuardRefusal({
+        error,
+        taskId,
+        sessionId,
+        session,
+        setters: guardedSetters,
+        startingProjection,
+        canContinue,
+      });
+      if (guardHandled) return false;
       const handled = handleManualResumeError(error, guardedSetters, canContinue);
       if (!handled) startingProjection?.rollback();
       return handled;
     }
-  }, [taskId, sessionId, taskArchiveState, session, captureRequest, buildGuardedSettersFor]);
+  }, [
+    taskId,
+    sessionId,
+    taskArchiveState,
+    session,
+    captureRequest,
+    buildGuardedSettersFor,
+    noticeKind,
+  ]);
 }
 
 export type SessionResumptionOptions = {
   onTaskArchiveConflict?: () => void;
+  skipAutomaticRecovery?: boolean;
+  preventAutoResume?: boolean;
 };
 
 export function useSessionResumption(
@@ -725,23 +1247,10 @@ export function useSessionResumption(
   taskArchiveState: TaskArchiveState = false,
   options: SessionResumptionOptions = {},
 ): UseSessionResumptionReturn {
-  const [resumptionState, setResumptionStateRaw] = useState<ResumptionState>("idle");
-  const recoveryAttemptIdRef = useRef(0);
-  const recoveryAttemptActiveRef = useRef(false);
-  const setResumptionState = useCallback((nextState: ResumptionState) => {
-    const startsRecoveryAttempt = nextState === "checking" || nextState === "resuming";
-    if (startsRecoveryAttempt) {
-      if (!recoveryAttemptActiveRef.current) {
-        recoveryAttemptIdRef.current += 1;
-        recoveryAttemptActiveRef.current = true;
-      }
-    } else {
-      recoveryAttemptActiveRef.current = false;
-    }
-    setResumptionStateRaw(nextState);
-  }, []);
+  const { resumptionState, recoveryAttemptIdRef, setResumptionState } = useResumptionAttemptState();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [noticeKind, setNoticeKind] = useState<SessionRecoveryNoticeKind | null>(null);
   const [recoveryFailure, setRecoveryFailure] = useState<SessionRecoveryFailure | null>(null);
   const [worktreePath, setWorktreePath] = useState<string | null>(null);
   const [worktreeBranch, setWorktreeBranch] = useState<string | null>(null);
@@ -762,6 +1271,7 @@ export function useSessionResumption(
     setResumptionState,
     setError,
     setNotice,
+    setNoticeKind,
     setWorktreePath,
     setWorktreeBranch,
     setTaskSession,
@@ -774,9 +1284,7 @@ export function useSessionResumption(
     onTaskArchiveConflict: options.onTaskArchiveConflict,
   };
 
-  useSessionRecoveryFeedback(sessionId, session?.state, error, notice, setters);
-
-  const { sessionStatus, captureRequest, buildGuardedSettersFor, retryStatus } =
+  const { sessionStatus, committedRequest, captureRequest, buildGuardedSettersFor, retryStatus } =
     useSessionResetAndCheck({
       taskId,
       sessionId,
@@ -784,8 +1292,21 @@ export function useSessionResumption(
       session,
       setters,
       preventAutoStart: preventAutoStartAgentOnOpen,
+      preventAutoResume: options.preventAutoResume,
       taskArchiveState,
+      skipAutomaticRecovery: options.skipAutomaticRecovery ?? false,
     });
+
+  useSessionRecoveryFeedback({
+    sessionId,
+    sessionState: session?.state,
+    keepProgress:
+      resumptionState === "resuming" && !!sessionStatus && needsSpriteFocus(sessionStatus),
+    error,
+    notice,
+    noticeKind,
+    setters,
+  });
 
   const resumeSession = useManualResumeSession({
     taskId,
@@ -794,13 +1315,26 @@ export function useSessionResumption(
     session,
     captureRequest,
     buildGuardedSettersFor,
+    noticeKind,
   });
 
+  const request = committedRequest;
+  const ownsFeedback = request.key === getSessionRequestKey(taskId, sessionId, taskArchiveState);
   return {
+    requestIdentity:
+      ownsFeedback && taskId && sessionId
+        ? {
+            taskId,
+            sessionId,
+            generation: request.generation,
+            attemptId: recoveryAttemptIdRef.current,
+          }
+        : null,
     resumptionState,
     sessionStatus,
     error,
     notice,
+    noticeKind,
     recoveryFailure,
     recoveryAttemptId: recoveryAttemptIdRef.current,
     taskSessionState: session?.state ?? null,

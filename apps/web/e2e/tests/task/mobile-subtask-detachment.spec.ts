@@ -26,7 +26,7 @@ test.describe("Mobile subtask detachment", () => {
     await testPage.goto(`/t/${parent.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-session-menu").click();
+    await testPage.getByTestId("mobile-task-picker-trigger").click();
 
     const taskSheet = testPage.getByRole("dialog", { name: "Tasks" });
     const childRow = taskSheet
@@ -36,7 +36,9 @@ test.describe("Mobile subtask detachment", () => {
     await expect(actions).toBeVisible({ timeout: 10_000 });
     await actions.click();
 
-    const detachAction = testPage.getByRole("menuitem", { name: "Detach from parent" });
+    const detachAction = testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Detach from parent" });
     await detachAction.scrollIntoViewIfNeeded();
     await detachAction.click();
 
@@ -55,7 +57,7 @@ test.describe("Mobile subtask detachment", () => {
         workspaceMode: "shared_group",
       });
 
-    await testPage.getByTestId("mobile-session-menu").click();
+    await testPage.getByTestId("mobile-task-picker-trigger").click();
     const promotedBlock = taskSheet.locator(
       `[data-testid="sortable-task-block"][data-task-id="${child.id}"]`,
     );
@@ -64,7 +66,11 @@ test.describe("Mobile subtask detachment", () => {
       .getByTestId("sidebar-task-item")
       .getByRole("button", { name: "Task actions" })
       .click();
-    await expect(testPage.getByRole("menuitem", { name: "Detach from parent" })).toHaveCount(0);
+    await expect(
+      testPage
+        .getByTestId("sidebar-task-action-sheet")
+        .getByRole("button", { name: "Detach from parent" }),
+    ).toHaveCount(0);
   });
 
   test("confirms kanban detachment in a phone sheet", async ({ testPage, apiClient, seedData }) => {

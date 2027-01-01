@@ -13,9 +13,11 @@ import {
   IconPlus,
   IconUnlink,
 } from "@tabler/icons-react";
-import { Button } from "@kandev/ui/button";
+import { Button, buttonVariants } from "@kandev/ui/button";
+import { cn } from "@/lib/utils";
 import { openExternalLink } from "@/lib/desktop/external-links";
 import { t } from "@/lib/i18n";
+import { formatCompactDuration } from "@/lib/i18n/formats";
 import type { IntegrationChangeRequestPipelineState } from "./integration-change-request-status-types";
 
 export type ChangeRequestCheckCounts = {
@@ -36,21 +38,35 @@ export type ChangeRequestCheckRow = {
   onAddAsContext?: () => void;
 };
 
+function unlinkActionSizeClassName(mobile: boolean, compact: boolean): string {
+  if (compact) {
+    return "h-7 w-7 [@media(pointer:coarse)]:min-h-12 [@media(pointer:coarse)]:min-w-12 [@media(max-width:767px)]:min-h-12 [@media(max-width:767px)]:min-w-12";
+  }
+  if (mobile) return "h-11 w-11";
+  return "h-6 w-6";
+}
+
 function ChangeRequestPopoverHeaderActions({
   number,
   url,
   externalLabel,
+  externalActionLabel,
   mobile,
   onUnlink,
   unlinking,
+  unlinkTestId,
+  unlinkLabel,
   unlink,
 }: {
   number: number | string;
   url?: string;
   externalLabel?: string;
+  externalActionLabel?: string;
   mobile: boolean;
   onUnlink?: (signal: AbortSignal) => void | Promise<void>;
   unlinking: boolean;
+  unlinkTestId?: string;
+  unlinkLabel?: string;
   unlink: () => Promise<void>;
 }) {
   return (
@@ -61,11 +77,21 @@ function ChangeRequestPopoverHeaderActions({
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          className="cursor-pointer text-muted-foreground hover:text-foreground"
+          className={
+            externalActionLabel
+              ? cn(
+                  buttonVariants({ variant: "outline" }),
+                  "h-7 gap-1 px-2 [@media(pointer:coarse)]:min-h-12 [@media(pointer:coarse)]:min-w-12 [@media(max-width:767px)]:min-h-12 [@media(max-width:767px)]:min-w-12",
+                )
+              : "cursor-pointer text-muted-foreground hover:text-foreground"
+          }
           aria-label={externalLabel ?? t("integrations:viewPullRequestExternally", { number })}
           onClick={(event) => event.stopPropagation()}
         >
-          <IconGitPullRequest className="h-3.5 w-3.5" />
+          {externalActionLabel ?? <IconGitPullRequest className="h-3.5 w-3.5" />}
+          {externalActionLabel ? (
+            <IconExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : null}
         </a>
       ) : null}
       {onUnlink ? (
@@ -73,8 +99,12 @@ function ChangeRequestPopoverHeaderActions({
           type="button"
           variant="ghost"
           size="icon"
-          className={`${mobile ? "h-11 w-11" : "h-6 w-6"} cursor-pointer text-muted-foreground hover:text-destructive`}
-          aria-label={t("integrations:unlinkPullRequestNumber", { number })}
+          className={cn(
+            unlinkActionSizeClassName(mobile, Boolean(unlinkTestId)),
+            "cursor-pointer text-muted-foreground hover:text-destructive",
+          )}
+          data-testid={unlinkTestId}
+          aria-label={unlinkLabel ?? t("integrations:unlinkPullRequestNumber", { number })}
           disabled={unlinking}
           onClick={(event) => {
             event.stopPropagation();
@@ -92,6 +122,23 @@ function ChangeRequestPopoverHeaderActions({
   );
 }
 
+type ChangeRequestPopoverHeaderProps = {
+  number: number | string;
+  title: string;
+  author?: string;
+  url?: string;
+  onOpenReview?: () => void;
+  onUnlink?: (signal: AbortSignal) => void | Promise<void>;
+  unlinking?: boolean;
+  unlinkTestId?: string;
+  unlinkLabel?: string;
+  mobile?: boolean;
+  externalLabel?: string;
+  openDetailsLabel?: string;
+  externalActionLabel?: string;
+  className?: string;
+};
+
 export function ChangeRequestPopoverHeader({
   number,
   title,
@@ -99,21 +146,17 @@ export function ChangeRequestPopoverHeader({
   url,
   onOpenReview,
   onUnlink,
+  unlinking: controlledUnlinking,
+  unlinkTestId,
+  unlinkLabel,
   mobile = false,
   externalLabel,
   openDetailsLabel,
-}: {
-  number: number | string;
-  title: string;
-  author?: string;
-  url?: string;
-  onOpenReview?: () => void;
-  onUnlink?: (signal: AbortSignal) => void | Promise<void>;
-  mobile?: boolean;
-  externalLabel?: string;
-  openDetailsLabel?: string;
-}) {
-  const [unlinking, setUnlinking] = useState(false);
+  externalActionLabel,
+  className,
+}: ChangeRequestPopoverHeaderProps) {
+  const [localUnlinking, setLocalUnlinking] = useState(false);
+  const unlinking = controlledUnlinking ?? localUnlinking;
   const unlinkController = useRef<AbortController | null>(null);
   useEffect(
     () => () => {
@@ -125,24 +168,29 @@ export function ChangeRequestPopoverHeader({
   const displayTitle = `#${number} ${title || t("integrations:untitledPullRequest")}`;
   const displayAuthor = author?.trim();
   const unlink = async () => {
-    if (!onUnlink || unlinking) return;
-    unlinkController.current?.abort();
+    if (!onUnlink || unlinking || unlinkController.current) return;
     const controller = new AbortController();
     unlinkController.current = controller;
-    setUnlinking(true);
+    if (controlledUnlinking === undefined) setLocalUnlinking(true);
     try {
       await onUnlink(controller.signal);
     } finally {
       if (unlinkController.current === controller) {
         unlinkController.current = null;
-        if (!controller.signal.aborted) setUnlinking(false);
+        if (controlledUnlinking === undefined && !controller.signal.aborted) {
+          setLocalUnlinking(false);
+        }
       }
     }
   };
   return (
     <div
       data-testid="pr-popover-header"
-      className="flex items-center justify-between gap-2 border-b border-border/50 pb-2"
+      data-slot="change-request-popover-header"
+      className={cn(
+        "flex items-center justify-between gap-2 border-b border-border/50 pb-2",
+        className,
+      )}
     >
       <div className="min-w-0 flex-1">
         {onOpenReview ? (
@@ -178,9 +226,12 @@ export function ChangeRequestPopoverHeader({
         number={number}
         url={url}
         externalLabel={externalLabel}
+        externalActionLabel={externalActionLabel}
         mobile={mobile}
         onUnlink={onUnlink}
         unlinking={unlinking}
+        unlinkTestId={unlinkTestId}
+        unlinkLabel={unlinkLabel}
         unlink={unlink}
       />
     </div>
@@ -331,6 +382,8 @@ export function ChangeRequestChecksSection({
   rows,
   loading,
   emptyLabel,
+  skippedCount = 0,
+  skippedLabel,
   passRateLabel,
   groupLabels,
 }: {
@@ -338,6 +391,8 @@ export function ChangeRequestChecksSection({
   rows: readonly ChangeRequestCheckRow[];
   loading?: boolean;
   emptyLabel?: string;
+  skippedCount?: number;
+  skippedLabel?: string;
   passRateLabel?: string;
   groupLabels?: Partial<Record<IntegrationChangeRequestPipelineState, string>>;
 }) {
@@ -354,6 +409,14 @@ export function ChangeRequestChecksSection({
   return (
     <div data-testid="pr-checks-section" className="flex flex-col gap-1">
       <ChecksProgress counts={counts} passRateLabel={passRateLabel} />
+      {skippedCount > 0 && skippedLabel ? (
+        <div
+          data-testid="pr-checks-skipped-count"
+          className="px-1 text-[11px] leading-snug text-muted-foreground"
+        >
+          {skippedLabel}
+        </div>
+      ) : null}
       {CHECK_STATES.map((state) => {
         const stateRows = rows.filter((row) => row.state === state);
         const count = countForState(counts, state);
@@ -496,15 +559,24 @@ export function ChangeRequestPopoverFooter({
 
 function defaultElapsed(seconds: number): string {
   if (seconds === 0) return t("integrations:updatedJustNow");
-  const elapsed = seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m`;
+  const elapsed =
+    seconds < 60
+      ? formatCompactDuration(seconds, "second")
+      : formatCompactDuration(Math.floor(seconds / 60), "minute");
   return t("integrations:updatedAgo", { elapsed });
 }
 
-export function ChangeRequestCIPopoverFrame({ children }: { children: ReactNode }) {
+export function ChangeRequestCIPopoverFrame({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <div
       data-testid="pr-topbar-popover-inner"
-      className="flex flex-col gap-2"
+      className={cn("flex flex-col gap-2", className)}
       onClick={(event) => event.stopPropagation()}
     >
       {children}

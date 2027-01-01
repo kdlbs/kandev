@@ -14,6 +14,7 @@ import (
 	analyticsservice "github.com/kandev/kandev/internal/analytics/service"
 	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/persistence/requiredstores"
+	"github.com/kandev/kandev/internal/startup"
 )
 
 const availabilityWorkspaceID = statsReferenceWorkspaceID
@@ -28,7 +29,7 @@ func TestAnalyticsReadAvailability(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	log := authzTestLogger(t)
-	RegisterStatsRoutes(router, fixture.repo, statsReferenceAuthorizer{}, log)
+	RegisterStatsRoutes(router, fixture.repo, statsReferenceAuthorizer{}, log, true)
 
 	operationCtx, cancelOperations := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancelOperations()
@@ -125,6 +126,7 @@ func newAnalyticsAvailabilityHealth(t *testing.T, fixture statsReferenceFixture)
 		ID:             "analytics",
 		OwnerPackage:   "internal/analytics/repository",
 		RequiredTables: []string{"tasks"},
+		Sweep:          startup.StepStoresRepositories,
 	}})
 	if err != nil {
 		t.Fatalf("NewTracker failed: %v", err)

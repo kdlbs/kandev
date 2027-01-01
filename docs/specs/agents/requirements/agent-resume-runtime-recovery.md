@@ -2,7 +2,7 @@
 status: active
 system: agents
 created: 2026-07-27
-updated: 2026-09-11
+updated: 2026-12-23
 owners:
   - Kandev
 ---
@@ -11,6 +11,8 @@ owners:
 ## Overview
 
 Preserve the observable behavior documented for Agent Resume and Runtime Recovery.
+
+[MCP profile continuity](mcp-profile-continuity.md) defines tool delivery when recovery starts a replacement process.
 
 ## Requirements
 
@@ -24,11 +26,16 @@ Preserve the observable behavior documented for Agent Resume and Runtime Recover
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.2:** The stored token is cleared only when the user explicitly chooses **Start fresh**, or is replaced after the agent successfully creates a new provider-native session.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.3:** An authorized resume moves the task session to `STARTING` under the existing per-session resume lock before request assembly reaches scoped GitHub credential issuance. This makes the session eligible for a lease without weakening the credential broker's terminal-session rejection.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.4:** A successful resume persists the non-secret Git credential routing snapshot while the session is still guarded `STARTING`, so the task detail view does not retain an earlier workspace/executor credential policy.
-- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.5:** If request assembly, credential issuance, or launch fails after that early transition, Kandev restores the prior recoverable session state unless another terminal transition won the race.
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.5:** If request assembly, credential issuance, or launch fails after that early transition, Kandev restores a prior non-active recoverable state only when it still owns the `STARTING` state. A prior `RUNNING` or `STARTING` state becomes `FAILED` because the relaunch did not recover a live agent, but any concurrent state transition wins and is never overwritten by rollback.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.6:** A completed turn remains represented by the task's review state while its persisted response and session lifecycle state settle. After a backend restart and automatic resume, the prior transcript remains visible and the task returns to the Turn Finished review bucket once the session is again `WAITING_FOR_INPUT`; it does not settle in Backlog or Running.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.7:** The explicit managed-runtime update path may invalidate only the deterministic `_npx` execution directory for the selected built-in package after an initial update failure, then retry once and run the normal ACP capability probe.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.8:** **GIVEN** a valid OpenCode resume token, **WHEN** the OpenCode child exits before answering ACP `initialize`, **THEN** Kandev shows the normal recovery action and retains the same token for the next Resume attempt.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.9:** When a resumed session re-enters workspace preparation, Kandev shall publish a terminal preparation result after preparation finishes. A session that has returned to `WAITING_FOR_INPUT` without detached activity shall not remain visibly preparing or appear to have background work.
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.10:** Automatic resume on task open shall not fail because workspace views register an execution concurrently; identity is judged once it settles.
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.11** When a lookup overlaps a change to a live execution's native conversation, it shall return one complete identifier held by that execution during the lookup, or report no identifier if it was unbound. Once the replacement is published, subsequent lookups shall return it until the next change. A temporary gap during restart shall not clear the stored resume token.
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.12:** While an authorized resume attempt owns startup for a session, `task.session.status` shall retain resumability metadata, report `needs_resume=false`, `is_idle_suspended=false`, and `is_agent_running=false`, and set `resume_reason=launch_in_progress`. After the attempt settles, status shall reflect the live execution or return to normal resume eligibility.
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.13:** When an authorized Resume has no further prompt to send and the current agent is already working, it shall return the running session without waiting for the turn to finish. This includes repeated Resume and queued work that starts during recovery. Neither shall interrupt or duplicate the turn, fail the task or session, or emit a launch failure.
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.14:** A stored running state alone shall not establish successful recovery. A resume that still needs to submit a prompt shall wait for the agent to be idle and able to accept it.
 
 ### REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002: Visible resume failure feedback
 
@@ -49,21 +56,21 @@ Preserve the observable behavior documented for Agent Resume and Runtime Recover
 Additional workspace admission and single-card behavior are defined in
 [Session recovery failures](session-recovery-failures.md).
 
-### REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-004: Recovery across task archive transitions
+#### Runtime cleanup failure amendment (October 10)
 
-**Intent:** Keep archived history readable and resume eligible work after the user unarchives its task.
+Correction of the real-cause contract in .1 and .8. Delivery is tracked
+in [Resume cleanup failure feedback](../../../plans/resume-cleanup-failure-feedback/plan.md).
 
-#### Acceptance criteria
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.10:** When Resume cannot confirm cleanup of a previous runtime, it shall report that cleanup failure instead of claiming another agent is running. It shall not attempt a replacement launch after the failed cleanup. A genuinely live concurrent execution shall retain its existing admission behavior.
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.11:** A failed cleanup shall retain runtime ownership records, workspace resources, credentials, and the saved conversation identity needed for a later retry. Unreachable transport alone shall not authorize deletion or establish that the runtime is dead.
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.12:** Manual and automatic Resume shall show a short localized cleanup-failure explanation near the existing recovery controls, with guidance to check executor connectivity before retrying. They shall not claim successful recovery or prove a node is dead. The explanation and safe cause shall survive reload; independent workspace-restoration failures shall remain separately identifiable.
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.13:** Desktop and phone shall expose the same explanation, eligible retry, pending feedback, and initially collapsed safe details. Visible and copied details shall exclude raw Kubernetes responses, connection addresses, credentials, paths, and private identifiers. A later owned successful retry shall retire only its matching active failure and retain history.
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.14:** If a session newly reaches `RUNNING` from a non-running state under another owner before an automatic resume attempt settles, the late attempt failure shall not start read-only workspace restoration, show the read-only notice, or leave workspace restoration pending. A persisted `RUNNING` session whose runtime is gone, or any genuinely failed automatic resume without a newly running owner, retains the existing read-only fallback and its notice.
 
-- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-004.1:** Opening or reconnecting to an archived task shall not start an agent or restore a live workspace. History and the existing Unarchive action shall remain available without a recovery failure banner.
-- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-004.2:** Session status for an archived task shall report that automatic resume and workspace restoration are not needed. Direct resume or restore requests shall reject the archived state without creating a runtime or changing the stored conversation identity.
-- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-004.3:** When a task becomes archived during a recovery attempt, the task view shall discard obsolete recovery feedback and shall not begin a fallback restore. A later unarchive shall not make an earlier attempt current again.
-- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-004.4:** After successful unarchive in an open task view, recovery eligibility shall be checked again without a page reload. An archive-cancelled session shall follow normal resume policy, including the preference that prevents automatic agent starts on open. Failed unarchive shall leave recovery disabled.
-- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-004.5:** When the task retains recoverable workspace ownership and branch data, recovery after unarchive shall use the existing task session and workspace recovery path. It shall preserve any valid provider conversation identity. Explicitly stopped and completed sessions shall retain their existing automatic-start policy.
-- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-004.6:** If recovery after unarchive cannot resolve the workspace, the view shall preserve history and show the failure with applicable actions. It shall not claim that missing files were restored or silently replace a lost branch or provider conversation.
+### Recovery across task archive transitions
 
-Archive resource ownership remains defined by the task runtime cleanup contract.
-These criteria define session recovery eligibility and its visible outcomes.
+[Archive recovery requirements](agent-resume-archive-recovery.md) define
+`REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-004`.
 
 ### REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-003: Explicit continuation after branch loss
 
@@ -82,28 +89,6 @@ These criteria define session recovery eligibility and its visible outcomes.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-003.9:** Attach-only worktree preflight treats a branch as unrecoverable only after a bounded noninteractive probe confirms that the configured remote does not contain it. Authentication, network, timeout, and other probe failures remain ordinary recovery failures.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-003.10:** If replacement checkout creation succeeds but persistence of the existing task-environment repository record fails, Kandev removes the replacement checkout and its newly created branch. The prior record remains authoritative for retry.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-003.11:** Once explicit replacement has materialized, Kandev attempts warning persistence on every terminal resume path, including provider startup and readiness failures. A later retry can recover a warning after a failed message write.
-
-## Migrated source detail
-
-## Broken behavior
-
-An agent process or ACP handshake can fail before Kandev has attempted to load
-the stored provider-native session. Kandev currently treats every such failure
-as proof that the saved session is unusable and clears the operational resume
-token. A later retry therefore starts a new provider-native conversation even
-though the original session remains valid.
-
-A failed or cancelled GitHub-backed session also requests a new scoped
-credential lease while its persisted state is still terminal. Resume assembles
-the request before persisting `STARTING`, and request assembly itself issues
-the lease; moving the transition only ahead of `LaunchAgent` therefore leaves
-the broker boundary too early. The credential broker correctly rejects the
-terminal session, so the user-visible Resume action cannot reach agent launch.
-
-Managed npm runtimes can retain a truncated or otherwise corrupt extracted
-`_npx` execution tree even when npm's content-addressable package cache is
-healthy. Re-running the current update command can reuse that tree and fail
-without repairing it.
 
 ## Persistence and security constraints
 
@@ -138,9 +123,6 @@ without repairing it.
 
 ## Regression scenarios
 
-- **GIVEN** a valid OpenCode resume token, **WHEN** the OpenCode child exits
-  before answering ACP `initialize`, **THEN** Kandev shows the normal recovery
-  action and retains the same token for the next Resume attempt.
 - **GIVEN** a resume attempt whose ACP transport disconnects before
   `session/load` completes, **WHEN** the attempt fails, **THEN** Kandev retains
   the token so a later healthy process can retry it.
@@ -167,9 +149,6 @@ without repairing it.
 - **GIVEN** the targeted cache repair or retry also fails, **WHEN** the update
   job becomes terminal, **THEN** it reports the bounded failure and performs no
   additional retry or broad cache deletion.
-- **GIVEN** a manual Resume request fails, **WHEN** the backend returns a
-  descriptive error, **THEN** the recovery surface keeps that message visible
-  and offers the applicable next actions.
 - **GIVEN** automatic resume fails and read-only restore succeeds, **WHEN** the
   task view loads, **THEN** it shows the resume cause and states that the
   workspace is read-only.

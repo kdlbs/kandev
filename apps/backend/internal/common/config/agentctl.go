@@ -3,8 +3,11 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"time"
+
+	"github.com/kandev/kandev/internal/common/sshlaunch"
 )
 
 // InternalAgentctlStartupConfigEnv carries the resolved agentctl-owned startup
@@ -35,6 +38,17 @@ type AgentctlStartupConfig struct {
 	// "disabled for this launch" answer agentctl must not second-guess with
 	// its own default.
 	AgentSurvivalEnabled bool `json:"agentSurvivalEnabled"`
+	// Managed launches enable inspection. Older peers may omit this field or send false.
+	AgentBackgroundWorkEnabled bool `json:"agentBackgroundWorkEnabled"`
+	// PromptCancelJoinTimeout is the managed ACP cancellation acknowledgement bound.
+	// Zero preserves agentctl's built-in default for non-E2E launches.
+	PromptCancelJoinTimeout time.Duration `json:"promptCancelJoinTimeout"`
+	// SSHLaunch binds a managed SSH launch attempt to an owner and a fresh
+	// launch generation. The controller echoes it back with its own captured
+	// process identity during the handshake. Nil for every non-SSH launch and
+	// for a backend that predates the field, which keeps legacy launches
+	// working without proof.
+	SSHLaunch *sshlaunch.Binding `json:"sshLaunch,omitempty"`
 }
 
 // ManagedAgentctlStartupConfig returns the agentctl settings resolved by the
@@ -44,14 +58,38 @@ func (c *Config) ManagedAgentctlStartupConfig() AgentctlStartupConfig {
 		return AgentctlStartupConfig{}
 	}
 	return AgentctlStartupConfig{
-		Configured:                true,
-		IdleTimeout:               c.Agentctl.IdleTimeout,
-		IdleReaperInterval:        c.Agentctl.IdleReaperInterval,
-		NotificationQueueCapacity: c.Agentctl.NotificationQueueCapacity,
-		OTLPEndpoint:              c.Observability.OTLPEndpoint,
-		UnownedPeriod:             c.Agentctl.UnownedPeriod,
-		DetachedEventLimit:        c.Agentctl.DetachedEventLimit,
-		AgentSurvivalEnabled:      c.Features.AgentSurvival,
+		Configured:                 true,
+		IdleTimeout:                c.Agentctl.IdleTimeout,
+		IdleReaperInterval:         c.Agentctl.IdleReaperInterval,
+		NotificationQueueCapacity:  c.Agentctl.NotificationQueueCapacity,
+		OTLPEndpoint:               c.Observability.OTLPEndpoint,
+		UnownedPeriod:              c.Agentctl.UnownedPeriod,
+		DetachedEventLimit:         c.Agentctl.DetachedEventLimit,
+		AgentSurvivalEnabled:       c.Features.AgentSurvival,
+		AgentBackgroundWorkEnabled: true,
+		PromptCancelJoinTimeout:    e2ePromptCancelJoinTimeout(),
+	}
+}
+
+// e2ePromptCancelJoinTimeout resolves the profile-owned cancellation bound for
+// managed agentctl processes. Keep selector truthiness aligned with profiles.
+func e2ePromptCancelJoinTimeout() time.Duration {
+	if !isProfileTruthy(os.Getenv("KANDEV_E2E_MOCK")) {
+		return 0
+	}
+	value, err := time.ParseDuration(strings.TrimSpace(os.Getenv("KANDEV_E2E_PROMPT_CANCEL_JOIN_TIMEOUT")))
+	if err != nil || value <= 0 {
+		return 0
+	}
+	return value
+}
+
+func isProfileTruthy(value string) bool {
+	switch strings.TrimSpace(value) {
+	case "true", "1", "yes", "on":
+		return true
+	default:
+		return false
 	}
 }
 
@@ -75,8 +113,16 @@ func (c AgentctlStartupConfig) Validate() error {
 	if c.UnownedPeriod < 0 {
 		return fmt.Errorf("agentctl unowned period must be zero (unset) or positive")
 	}
+	if c.PromptCancelJoinTimeout < 0 {
+		return fmt.Errorf("agentctl prompt cancel join timeout must be zero or greater")
+	}
 	if c.DetachedEventLimit != 0 && (c.DetachedEventLimit < 1 || c.DetachedEventLimit > 10000) {
 		return fmt.Errorf("agentctl detached event limit must be zero (unset) or between 1 and 10000")
+	}
+	if c.SSHLaunch != nil {
+		if err := c.SSHLaunch.Validate(); err != nil {
+			return fmt.Errorf("agentctl SSH launch binding: %w", err)
+		}
 	}
 	return nil
 }

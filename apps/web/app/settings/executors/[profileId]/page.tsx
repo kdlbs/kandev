@@ -1,21 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { removedWorkspaceSlotIDs } from "@/lib/profile-env-slots";
+
+import { SecretOptionsStatus } from "@/components/settings/secret-options-status";
+
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@/lib/routing/client-router";
 import { runWithNavigationBlockerBypassed } from "@/lib/routing/navigation-guard";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent } from "@kandev/ui/card";
-import { useAppStore } from "@/components/state-provider";
+import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useSecrets } from "@/hooks/domains/settings/use-secrets";
+import { useExecutorProfileAccess } from "@/hooks/domains/settings/use-executor-profile-access";
 import {
   updateExecutorProfile,
   deleteExecutorProfile,
   removeDockerContainer,
-  fetchLocalGitIdentity,
-  listScriptPlaceholders,
 } from "@/lib/api/domains/settings-api";
-import type { ScriptPlaceholder } from "@/lib/api/domains/settings-api";
+import { useScriptPlaceholders } from "@/hooks/domains/settings/use-script-placeholders";
+import { ExecutorOwnershipCard } from "@/components/settings/executor-ownership";
 import { ProfileDetailsCard } from "@/components/settings/profile-edit/profile-details-card";
 import { getExecutorDescription } from "@/components/settings/executor-description";
 import {
@@ -28,12 +32,9 @@ import {
   envVarsToRows,
 } from "@/components/settings/profile-edit/env-vars-card";
 import { ProfileScriptCards } from "@/components/settings/profile-edit/profile-script-cards";
+import { RemoteDockerConnectionSection } from "@/components/settings/remote-docker-connection-section";
 import { SSHAgentReadinessCard } from "@/components/settings/ssh-agent-readiness-card";
 import { SSHTaskDirReclamationCard } from "@/components/settings/ssh-task-dir-reclamation-card";
-import {
-  type GitIdentityMode,
-  type GitIdentityState,
-} from "@/components/settings/profile-edit/remote-credentials-card";
 import { SpritesApiKeyCard } from "@/components/settings/profile-edit/sprites-api-key-card";
 import {
   DockerSections,
@@ -67,11 +68,16 @@ import {
   parseRemoteCredentials,
 } from "@/components/settings/profile-edit/executor-profile-baselines";
 import type { Executor, ExecutorProfile } from "@/lib/types/http";
-import type { NetworkPolicyRule } from "@/lib/api/domains/settings-api";
 import { executorProfileDiscoveryTarget } from "@/lib/settings-discovery/dynamic-targets";
 import { buildSaveConfig } from "@/components/settings/profile-edit/serialize-executor-config";
 import { useUserNamespacesFormState } from "@/components/settings/profile-edit/use-user-namespaces-form-state";
+import { useDockerNetworksFormState } from "@/components/settings/profile-edit/use-docker-networks-form-state";
+import { useDockerStorageFormState } from "@/components/settings/profile-edit/use-docker-storage-form-state";
 import { useProfileRuntimeFormState } from "@/components/settings/profile-edit/use-profile-runtime-form-state";
+import { useGitIdentityState } from "@/components/settings/profile-edit/use-git-identity-state";
+import { useProfileRemoteAuthState } from "@/components/settings/profile-edit/use-profile-remote-auth-state";
+import { validateLLMProxyProfileBindings } from "@/components/settings/profile-edit/llm-proxy-binding-draft";
+import { useProfileSaveWithProxyAck } from "@/components/settings/profile-edit/use-profile-save-with-proxy-ack";
 import { KubernetesProfileSections } from "@/components/settings/kubernetes-profile-sections";
 import { KubernetesReadOnlyNotice } from "@/components/settings/kubernetes-read-only-notice";
 import { KubernetesProfileClusterSection } from "@/components/settings/kubernetes-profile-cluster-section";
@@ -80,6 +86,7 @@ import {
   replaceKubernetesProfileConfig,
 } from "@/components/settings/kubernetes-config";
 import { kubernetesExecutorInvalidReason } from "@/components/settings/kubernetes-validation";
+import { PluginExecutorProfilePage } from "@/components/settings/plugin-executor-profile-page";
 import {
   useKubernetesAdminAccess,
   useKubernetesDiagnostics,
@@ -88,123 +95,10 @@ import {
 
 const EXECUTORS_ROUTE = "/settings/executors";
 
-function useProfileFromStore(profileId: string) {
-  const executor = useAppStore(
-    (state) =>
-      state.executors.items.find((e: Executor) => e.profiles?.some((p) => p.id === profileId)) ??
-      null,
-  );
-  const profile = executor?.profiles?.find((p: ExecutorProfile) => p.id === profileId) ?? null;
-  return executor && profile ? { executor, profile } : null;
-}
-
-function useRemoteAuthState(profile: ExecutorProfile) {
-  const [networkPolicyRules, setNetworkPolicyRules] = useState<NetworkPolicyRule[]>(() =>
-    parseNetworkPolicyRules(profile.config),
-  );
-  const [remoteCredentials, setRemoteCredentials] = useState<string[]>(() =>
-    parseRemoteCredentials(profile.config),
-  );
-  const [configBundleIds, setConfigBundleIds] = useState<string[]>(() =>
-    parseAgentConfigBundles(profile.config),
-  );
-  const [agentEnvVars, setAgentEnvVars] = useState<Record<string, string | null>>(() =>
-    parseRemoteAuthSecrets(profile.config),
-  );
-
-  const handleAgentEnvVarChange = useCallback((agentId: string, secretId: string | null) => {
-    setAgentEnvVars((prev) => ({ ...prev, [agentId]: secretId }));
-  }, []);
-
-  const reset = useCallback(() => {
-    setNetworkPolicyRules(parseNetworkPolicyRules(profile.config));
-    setRemoteCredentials(parseRemoteCredentials(profile.config));
-    setConfigBundleIds(parseAgentConfigBundles(profile.config));
-    setAgentEnvVars(parseRemoteAuthSecrets(profile.config));
-  }, [profile.config]);
-
-  return {
-    networkPolicyRules,
-    setNetworkPolicyRules,
-    remoteCredentials,
-    setRemoteCredentials,
-    configBundleIds,
-    setConfigBundleIds,
-    agentEnvVars,
-    handleAgentEnvVarChange,
-    reset,
-  };
-}
-
-function useGitIdentityState(isRemote: boolean, profile: ExecutorProfile) {
-  const [localGitIdentity, setLocalGitIdentity] = useState<GitIdentityState>({
-    userName: "",
-    userEmail: "",
-    detected: false,
-  });
-  const [gitIdentityMode, setGitIdentityMode] = useState<GitIdentityMode>("override");
-  const [gitUserName, setGitUserName] = useState(profile.config?.git_user_name ?? "");
-  const [gitUserEmail, setGitUserEmail] = useState(profile.config?.git_user_email ?? "");
-  const [loaded, setLoaded] = useState(!isRemote);
-
-  useEffect(() => {
-    if (!isRemote) {
-      setLoaded(true);
-      return;
-    }
-    setLoaded(false);
-    fetchLocalGitIdentity()
-      .then((identity) => {
-        const local: GitIdentityState = {
-          userName: identity.user_name ?? "",
-          userEmail: identity.user_email ?? "",
-          detected: Boolean(identity.detected),
-        };
-        setLocalGitIdentity(local);
-
-        const hasStoredOverride = Boolean(
-          profile.config?.git_user_name?.trim() || profile.config?.git_user_email?.trim(),
-        );
-        if (hasStoredOverride) {
-          setGitIdentityMode("override");
-          return;
-        }
-        if (local.detected) {
-          setGitIdentityMode("local");
-          setGitUserName(local.userName);
-          setGitUserEmail(local.userEmail);
-          return;
-        }
-        setGitIdentityMode("override");
-      })
-      .catch(() => {})
-      .finally(() => setLoaded(true));
-  }, [isRemote, profile.config?.git_user_email, profile.config?.git_user_name]);
-
-  const reset = useCallback(() => {
-    const baseline = getGitIdentityBaseline(profile, localGitIdentity);
-    setGitIdentityMode(baseline.mode);
-    setGitUserName(baseline.userName);
-    setGitUserEmail(baseline.userEmail);
-  }, [localGitIdentity, profile]);
-
-  return {
-    localGitIdentity,
-    gitIdentityMode,
-    setGitIdentityMode,
-    gitUserName,
-    setGitUserName,
-    gitUserEmail,
-    setGitUserEmail,
-    loaded,
-    reset,
-  };
-}
-
 export default function ProfileEditPage({ profileId }: { profileId: string }) {
   const { t } = useTranslation();
   const router = useRouter();
-  const result = useProfileFromStore(profileId);
+  const { result, checking } = useExecutorProfileAccess(profileId);
 
   if (!result) {
     return (
@@ -220,7 +114,26 @@ export default function ProfileEditPage({ profileId }: { profileId: string }) {
   }
 
   return (
-    <ProfileEditForm key={result.profile.id} executor={result.executor} profile={result.profile} />
+    <div
+      className={checking ? "hidden" : "contents"}
+      hidden={checking}
+      inert={checking}
+      aria-busy={checking}
+    >
+      {result.executor.type === "plugin_remote" ? (
+        <PluginExecutorProfilePage
+          key={result.profile.id}
+          executor={result.executor}
+          profile={result.profile}
+        />
+      ) : (
+        <ProfileEditForm
+          key={result.profile.id}
+          executor={result.executor}
+          profile={result.profile}
+        />
+      )}
+    </div>
   );
 }
 
@@ -228,7 +141,7 @@ function useProfilePersistence(executor: Executor, profile: ExecutorProfile) {
   const { t } = useTranslation();
   const router = useRouter();
   const { toast } = useToast();
-  const executors = useAppStore((state) => state.executors.items);
+  const appStore = useAppStoreApi();
   const setExecutors = useAppStore((state) => state.setExecutors);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -240,10 +153,16 @@ function useProfilePersistence(executor: Executor, profile: ExecutorProfile) {
       setSaveStatus("loading");
       setError(null);
       try {
-        const updated = await updateExecutorProfile(executor.id, profile.id, data);
+        const updated = await updateExecutorProfile(executor.id, profile.id, {
+          ...data,
+          removed_workspace_secret_slot_ids: removedWorkspaceSlotIDs(
+            profile.env_vars,
+            data.env_vars,
+          ),
+        });
         setSaveStatus("success");
         toast({ title: t("executors:profileSaved"), variant: "success" });
-        setExecutors(upsertExecutorProfile(executors, executor, updated));
+        setExecutors(upsertExecutorProfile(appStore.getState().executors.items, executor, updated));
         window.setTimeout(() => setSaveStatus("idle"), 1500);
       } catch (err) {
         const message = err instanceof Error ? err.message : t("executors:failedToSaveProfile");
@@ -257,7 +176,7 @@ function useProfilePersistence(executor: Executor, profile: ExecutorProfile) {
         throw err;
       }
     },
-    [executor, profile.id, executors, setExecutors, toast, t],
+    [executor, profile, appStore, setExecutors, toast, t],
   );
 
   const remove = useCallback(
@@ -267,11 +186,13 @@ function useProfilePersistence(executor: Executor, profile: ExecutorProfile) {
         await beforeDelete?.();
         await deleteExecutorProfile(executor.id, profile.id);
         setExecutors(
-          executors.map((e: Executor) =>
-            e.id === executor.id
-              ? { ...e, profiles: e.profiles?.filter((p) => p.id !== profile.id) }
-              : e,
-          ),
+          appStore
+            .getState()
+            .executors.items.map((e: Executor) =>
+              e.id === executor.id
+                ? { ...e, profiles: e.profiles?.filter((p) => p.id !== profile.id) }
+                : e,
+            ),
         );
         runWithNavigationBlockerBypassed(() => router.push(EXECUTORS_ROUTE));
       } catch {
@@ -279,7 +200,7 @@ function useProfilePersistence(executor: Executor, profile: ExecutorProfile) {
         setDeleteDialogOpen(false);
       }
     },
-    [executor.id, profile.id, executors, setExecutors, router],
+    [executor.id, profile.id, appStore, setExecutors, router],
   );
 
   return { saveStatus, error, deleting, deleteDialogOpen, setDeleteDialogOpen, save, remove };
@@ -293,22 +214,18 @@ export function useProfileFormState(executor: Executor, profile: ExecutorProfile
   const [cleanupScript, setCleanupScript] = useState(profile.cleanup_script ?? "");
   const runtime = useProfileRuntimeFormState(executor, profile);
   const userNamespaces = useUserNamespacesFormState(profile.config);
+  const dockerNetworks = useDockerNetworksFormState(profile.config);
+  const dockerStorage = useDockerStorageFormState(profile.config);
   const { envVarRows, addEnvVar, removeEnvVar, updateEnvVar, resetEnvVars } = useEnvVarRows(
     profile.env_vars,
   );
-  const [placeholders, setPlaceholders] = useState<ScriptPlaceholder[]>([]);
+  const placeholders = useScriptPlaceholders();
   const [spritesSecretId, setSpritesSecretId] = useState<string | null>(() =>
     deriveSpritesSecretId(profile.env_vars),
   );
-  const remoteAuth = useRemoteAuthState(profile);
+  const remoteAuth = useProfileRemoteAuthState(profile);
   const gitIdentity = useGitIdentityState(runtime.isRemote, profile);
   const mcpPolicyErrorKey = useMemo(() => validateMcpPolicy(mcpPolicy), [mcpPolicy]);
-
-  useEffect(() => {
-    listScriptPlaceholders()
-      .then((res) => setPlaceholders(res.placeholders ?? []))
-      .catch(() => {});
-  }, []);
 
   const buildEnvVars = useCallback(
     () => buildProfileEnvVars(envVarRows, runtime.isSprites, spritesSecretId),
@@ -330,7 +247,18 @@ export function useProfileFormState(executor: Executor, profile: ExecutorProfile
     setSpritesSecretId(deriveSpritesSecretId(profile.env_vars));
     remoteAuth.reset();
     gitIdentity.reset();
-  }, [gitIdentity, profile, remoteAuth, resetEnvVars, runtime, userNamespaces]);
+    dockerNetworks.resetDockerNetworks();
+    dockerStorage.resetDockerStorage();
+  }, [
+    dockerNetworks,
+    dockerStorage,
+    gitIdentity,
+    profile,
+    remoteAuth,
+    resetEnvVars,
+    runtime,
+    userNamespaces,
+  ]);
 
   return {
     ...runtime,
@@ -345,6 +273,8 @@ export function useProfileFormState(executor: Executor, profile: ExecutorProfile
     allowUserNamespaces: userNamespaces.allowUserNamespaces,
     setAllowUserNamespaces: userNamespaces.setAllowUserNamespaces,
     resetUserNamespaces: userNamespaces.resetUserNamespaces,
+    ...dockerNetworks,
+    ...dockerStorage,
     isLocalDocker: executor.type === "local_docker",
     envVarRows,
     addEnvVar,
@@ -353,14 +283,7 @@ export function useProfileFormState(executor: Executor, profile: ExecutorProfile
     placeholders,
     spritesSecretId,
     setSpritesSecretId,
-    networkPolicyRules: remoteAuth.networkPolicyRules,
-    setNetworkPolicyRules: remoteAuth.setNetworkPolicyRules,
-    remoteCredentials: remoteAuth.remoteCredentials,
-    setRemoteCredentials: remoteAuth.setRemoteCredentials,
-    configBundleIds: remoteAuth.configBundleIds,
-    setConfigBundleIds: remoteAuth.setConfigBundleIds,
-    agentEnvVars: remoteAuth.agentEnvVars,
-    handleAgentEnvVarChange: remoteAuth.handleAgentEnvVarChange,
+    ...remoteAuth,
     localGitIdentity: gitIdentity.localGitIdentity,
     gitIdentityLoaded: gitIdentity.loaded,
     gitIdentityMode: gitIdentity.gitIdentityMode,
@@ -388,6 +311,7 @@ function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileE
   const canManageKubernetes = useKubernetesAdminAccess();
   return (
     <>
+      {executor.type === "remote_docker" && <RemoteDockerConnectionSection executor={executor} />}
       {executor.type === "ssh" && (
         <SSHAgentReadinessCard
           executorId={executor.id}
@@ -409,7 +333,7 @@ function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileE
           secretId={form.spritesSecretId}
           baselineSecretId={deriveSpritesSecretId(profile.env_vars)}
           onSecretIdChange={form.setSpritesSecretId}
-          secrets={secrets}
+          secrets={secrets.filter((secret) => secret.owner_kind !== "org")}
         />
       )}
       {form.isDocker && (
@@ -419,9 +343,12 @@ function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileE
           onDockerfileChange={form.setDockerfile}
           imageTag={form.imageTag}
           onImageTagChange={form.setImageTag}
+          remoteExecutorId={executor.type === "remote_docker" ? executor.id : undefined}
           allowsUserNamespaces={form.isLocalDocker}
           allowUserNamespaces={form.allowUserNamespaces}
           onAllowUserNamespacesChange={form.setAllowUserNamespaces}
+          networks={form}
+          storage={form}
         />
       )}
       {form.isKubernetes && (
@@ -436,6 +363,11 @@ function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileE
         <SpritesSections
           isRemote={form.isRemote}
           isSprites={form.isSprites}
+          executorType={executor.type}
+          authMode={form.authMode}
+          authModeInvalid={form.authModeInvalid}
+          baselineAuthMode={form.baselineAuthMode}
+          onAuthModeChange={form.setAuthMode}
           secretId={form.spritesSecretId}
           networkRules={form.networkPolicyRules}
           baselineNetworkRules={parseNetworkPolicyRules(profile.config)}
@@ -461,10 +393,33 @@ function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileE
           onGitUserEmailChange={form.setGitUserEmail}
           localGitIdentity={form.localGitIdentity}
           secrets={secrets}
+          llmProxy={llmProxyConfig(form)}
         />
       )}
     </>
   );
+}
+
+function llmProxyConfig(form: ReturnType<typeof useProfileFormState>) {
+  return {
+    bindings: form.llmProxyBindings,
+    baselineBindings: form.baselineLLMProxyBindings,
+    invalid: form.llmProxyInvalid,
+    conflict: form.llmProxyConflict,
+    onUseObservedConflict: form.useObservedLLMProxyConflict,
+    onKeepLocalConflict: form.keepLocalLLMProxyConflict,
+    catalog: form.llmProxyCatalog,
+    catalogState: form.llmProxyCatalogState,
+    retryCatalog: form.retryLLMProxyCatalog,
+    referenceStatus: form.llmProxyReferenceStatus,
+    disabled: false,
+    selectedIds: form.remoteCredentials,
+    agentEnvVars: form.agentEnvVars,
+    onChange: form.setLLMProxyBinding,
+    onRemove: form.removeLLMProxyBinding,
+    onClearAll: form.clearLLMProxyBindings,
+    onReplaceLegacySelections: form.replaceLegacySelections,
+  };
 }
 
 function ProfileEditSections({ executor, profile, form, secrets }: ProfileEditSectionsProps) {
@@ -517,20 +472,25 @@ function ProfileEditSections({ executor, profile, form, secrets }: ProfileEditSe
   );
 }
 
-function ProfileEditForm({ executor, profile }: { executor: Executor; profile: ExecutorProfile }) {
-  const { t } = useTranslation();
-  const { items: secrets } = useSecrets();
-  const persistence = useProfilePersistence(executor, profile);
-  const form = useProfileFormState(executor, profile);
-  const canManageKubernetes = useKubernetesAdminAccess();
-  const connection = useKubernetesProfileConnection(executor, form.isKubernetes);
-  const diagnostics = useKubernetesDiagnostics();
-  const sessions = useKubernetesSessions(executor.id, form.isKubernetes);
-  const relatedContainers = useDockerProfileContainers(profile.id, form.isDocker);
-  const spritesTokenMissing = form.isSprites && !form.spritesSecretId;
-  const memberReadOnly = form.isKubernetes && !canManageKubernetes;
-  const sharedConfig = buildSaveConfig(form, profile.config);
-  const savePayload = {
+function buildProfileSavePayload(
+  form: ReturnType<typeof useProfileFormState>,
+  profile: ExecutorProfile,
+): ExecutorProfileSavePayload {
+  const sharedConfig = buildSaveConfig(
+    form,
+    profile.config,
+    {
+      baseline: form.baselineAuthMode,
+      draft: form.authMode,
+    },
+    {
+      storedRaw: form.llmProxyStoredRaw,
+      storedPresent: form.llmProxyStoredPresent,
+      baseline: form.baselineLLMProxyBindings,
+      draft: form.llmProxyBindings,
+    },
+  );
+  return {
     name: form.name.trim(),
     mcp_policy: form.mcpPolicy || undefined,
     config: form.isKubernetes
@@ -540,21 +500,60 @@ function ProfileEditForm({ executor, profile }: { executor: Executor; profile: E
     cleanup_script: form.cleanupScript,
     env_vars: form.buildEnvVars(),
   };
-  const profileInvalidReason = profileSaveInvalidReason(form, canManageKubernetes, t);
+}
+
+function profileEditInvalidReason(
+  form: ReturnType<typeof useProfileFormState>,
+  canManageKubernetes: boolean,
+  t: (key: string) => string,
+) {
+  if (form.llmProxyInvalid) return t("executors:llmProxySavedInvalid");
+  const validation = validateLLMProxyProfileBindings({
+    bindings: form.llmProxyBindings,
+    authMode: form.authMode,
+    selectedIds: form.remoteCredentials,
+    agentEnvVars: form.agentEnvVars,
+    catalog: form.llmProxyCatalog,
+    isRemote: form.isRemote,
+    referenceStatus: form.llmProxyReferenceStatus,
+    conflict: form.llmProxyConflict,
+    baseline: form.baselineLLMProxyBindings,
+  });
+  if (validation) return t(`executors:llmProxyError_${validation}`);
+  return profileSaveInvalidReason(form, canManageKubernetes, t);
+}
+
+function ProfileEditForm({ executor, profile }: { executor: Executor; profile: ExecutorProfile }) {
+  const { t } = useTranslation();
+  const secretOptions = useSecrets("global", undefined, undefined, true);
+  const secrets = secretOptions.items;
+  const persistence = useProfilePersistence(executor, profile);
+  const form = useProfileFormState(executor, profile);
+  const canManageKubernetes = useKubernetesAdminAccess();
+  const connection = useKubernetesProfileConnection(executor, form.isKubernetes);
+  const diagnostics = useKubernetesDiagnostics();
+  const sessions = useKubernetesSessions(executor.id, form.isKubernetes);
+  const relatedContainers = useDockerProfileContainers(profile.id, form.isDocker);
+  const spritesTokenMissing = form.isSprites && !form.spritesSecretId;
+  const memberReadOnly = form.isKubernetes && !canManageKubernetes;
+  const savePayload = buildProfileSavePayload(form, profile);
+  const profileInvalidReason = profileEditInvalidReason(form, canManageKubernetes, t);
   const connectionInvalidReason = form.isKubernetes
     ? kubernetesExecutorInvalidReason(connection.form, canManageKubernetes, t)
     : undefined;
   const invalidReason = connectionInvalidReason ?? profileInvalidReason;
+  const saveProfileWithProxyAck = useProfileSaveWithProxyAck(form, persistence.save);
   const baselineReady = useProfileSettingsSave({
     executorId: executor.id,
     profileId: profile.id,
     payload: savePayload,
+    authMode: { draft: form.authMode, baseline: form.baselineAuthMode },
     isKubernetes: form.isKubernetes,
     isRemote: form.isRemote,
     gitIdentityLoaded: form.gitIdentityLoaded,
     canManageKubernetes,
     invalidReason,
-    saveProfile: persistence.save,
+    saveProfile: saveProfileWithProxyAck,
     discardProfile: form.reset,
     clearDiagnostics: diagnostics.clear,
     connection,
@@ -581,6 +580,8 @@ function ProfileEditForm({ executor, profile }: { executor: Executor; profile: E
         actions={<ProfileConnectionSettingsAction executor={executor} />}
       />
       {memberReadOnly && <KubernetesReadOnlyNotice />}
+      {!executor.is_system && <ExecutorOwnershipCard executor={executor} />}
+      <ExecutorOwnershipCard executor={executor} profile={profile} />
       {form.isKubernetes && (
         <KubernetesProfileClusterSection
           executor={executor}
@@ -593,6 +594,7 @@ function ProfileEditForm({ executor, profile }: { executor: Executor; profile: E
           sessionsState={sessions}
         />
       )}
+      <SecretOptionsStatus loading={secretOptions.loading} failed={secretOptions.failed} />
       <fieldset
         disabled={!baselineReady || persistence.saveStatus === "loading" || memberReadOnly}
         className="min-w-0 space-y-8"

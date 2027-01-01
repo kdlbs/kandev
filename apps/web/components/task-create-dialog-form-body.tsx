@@ -18,7 +18,10 @@ import type { JiraTicket } from "@/lib/types/jira";
 import type { LinearIssue } from "@/lib/types/linear";
 import type { TaskCreateLaunchPreview } from "@/components/task-create-dialog-launch-preview";
 import { RUNNER_INELIGIBLE_REASON_KEYS } from "@/components/task-create-dialog-helpers";
+import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-routes";
 import { useTranslation } from "react-i18next";
+import type { ComboboxOption } from "@/components/combobox";
+import { ExecutorRecoveryEstimateInfo } from "@/components/executor-recovery-estimate";
 
 type SelectorOption = {
   value: string;
@@ -34,11 +37,7 @@ type CreateEditSelectorsProps = {
   agentProfileId: string;
   onAgentProfileChange: (value: string) => void;
   isCreatingSession: boolean;
-  executorProfileOptions: Array<{
-    value: string;
-    label: string;
-    renderLabel?: () => React.ReactNode;
-  }>;
+  executorProfileOptions: ComboboxOption[];
   executorProfileId: string;
   onExecutorProfileChange: (value: string) => void;
   executorsLoading: boolean;
@@ -52,7 +51,7 @@ type CreateEditSelectorsProps = {
     popoverPortal?: boolean;
   }>;
   ExecutorProfileSelectorComponent: React.ComponentType<{
-    options: Array<{ value: string; label: string; renderLabel?: () => React.ReactNode }>;
+    options: ComboboxOption[];
     value: string;
     onValueChange: (value: string) => void;
     disabled: boolean;
@@ -89,7 +88,7 @@ type AgentColumnProps = Pick<
 >;
 
 function credentialsHref(executorProfileId: string): string {
-  return executorProfileId ? `/settings/executors/${executorProfileId}` : "/settings/executors";
+  return executorProfileId ? executorProfileSettingsPath(executorProfileId) : "/settings/executors";
 }
 
 function useExecutorTarget(executorProfileName: string | null): string {
@@ -290,6 +289,9 @@ export const CreateEditSelectors = memo(function CreateEditSelectors(
   const { executorProfileOptions, executorProfileId, onExecutorProfileChange, executorsLoading } =
     props;
   const { ExecutorProfileSelectorComponent, runnerEditable, runnerIneligibleReason } = props;
+  const selectedOption = executorProfileOptions.find(
+    (option) => option.value === executorProfileId,
+  );
 
   // Branch + repo selection (and the FreshBranchToggle, which is per-task
   // branch strategy) live in the chip row above the description; this row
@@ -299,14 +301,21 @@ export const CreateEditSelectors = memo(function CreateEditSelectors(
       <div className="min-w-0">{showAgentColumn && <AgentColumn {...props} />}</div>
       <div className="min-w-0">
         {runnerEditable ? (
-          <ExecutorProfileSelectorComponent
-            options={executorProfileOptions}
-            value={executorProfileId}
-            onValueChange={onExecutorProfileChange}
-            placeholder={executorsLoading ? t("task:loadingProfiles") : t("task:selectProfile")}
-            disabled={executorsLoading}
-            popoverPortal
-          />
+          <div className="flex min-w-0 items-center gap-1">
+            <div className="min-w-0 flex-1">
+              <ExecutorProfileSelectorComponent
+                options={executorProfileOptions}
+                value={executorProfileId}
+                onValueChange={onExecutorProfileChange}
+                placeholder={executorsLoading ? t("task:loadingProfiles") : t("task:selectProfile")}
+                disabled={executorsLoading}
+                popoverPortal
+              />
+            </div>
+            {selectedOption?.recoveryEstimate && (
+              <ExecutorRecoveryEstimateInfo estimate={selectedOption.recoveryEstimate} />
+            )}
+          </div>
         ) : (
           <RunnerIneligibleNote reason={runnerIneligibleReason} />
         )}
@@ -321,11 +330,7 @@ type SessionSelectorsProps = {
   onAgentProfileChange: (value: string) => void;
   agentProfilesLoading: boolean;
   isCreatingSession: boolean;
-  executorProfileOptions: Array<{
-    value: string;
-    label: string;
-    renderLabel?: () => React.ReactNode;
-  }>;
+  executorProfileOptions: ComboboxOption[];
   executorProfileId: string;
   onExecutorProfileChange: (value: string) => void;
   executorsLoading: boolean;
@@ -339,7 +344,7 @@ type SessionSelectorsProps = {
     popoverPortal?: boolean;
   }>;
   ExecutorProfileSelectorComponent: React.ComponentType<{
-    options: Array<{ value: string; label: string; renderLabel?: () => React.ReactNode }>;
+    options: ComboboxOption[];
     value: string;
     onValueChange: (value: string) => void;
     disabled: boolean;
@@ -363,6 +368,9 @@ export const SessionSelectors = memo(function SessionSelectors({
   ExecutorProfileSelectorComponent,
 }: SessionSelectorsProps) {
   const { t } = useTranslation();
+  const selectedOption = executorProfileOptions.find(
+    (option) => option.value === executorProfileId,
+  );
   return (
     <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
       <AgentSelectorComponent
@@ -375,14 +383,23 @@ export const SessionSelectors = memo(function SessionSelectors({
         disabled={agentProfilesLoading || isCreatingSession}
         popoverPortal
       />
-      <ExecutorProfileSelectorComponent
-        options={executorProfileOptions}
-        value={executorProfileId}
-        onValueChange={onExecutorProfileChange}
-        placeholder={executorsLoading ? t("task:loadingProfiles") : t("task:selectProfile")}
-        disabled={executorsLoading || isCreatingSession}
-        popoverPortal
-      />
+      <div className="min-w-0">
+        <div className="flex min-w-0 items-center gap-1">
+          <div className="min-w-0 flex-1">
+            <ExecutorProfileSelectorComponent
+              options={executorProfileOptions}
+              value={executorProfileId}
+              onValueChange={onExecutorProfileChange}
+              placeholder={executorsLoading ? t("task:loadingProfiles") : t("task:selectProfile")}
+              disabled={executorsLoading || isCreatingSession}
+              popoverPortal
+            />
+          </div>
+          {selectedOption?.recoveryEstimate && (
+            <ExecutorRecoveryEstimateInfo estimate={selectedOption.recoveryEstimate} />
+          )}
+        </div>
+      </div>
     </div>
   );
 });
@@ -398,6 +415,7 @@ type WorkflowSectionProps = {
     [key: string]: unknown;
   }>;
   snapshots: Record<string, WorkflowSnapshotData>;
+  previewWorkspaceId?: string | null;
   effectiveWorkflowId: string | null;
   onWorkflowChange: (value: string) => void;
   agentProfiles: AgentProfileOption[];
@@ -416,6 +434,7 @@ function renderWorkflowSection({
   isTaskStarted,
   workflows: allWorkflows,
   snapshots,
+  previewWorkspaceId,
   effectiveWorkflowId,
   onWorkflowChange,
   agentProfiles,
@@ -434,6 +453,7 @@ function renderWorkflowSection({
       <WorkflowSelectorRow
         workflows={workflows}
         snapshots={snapshots}
+        previewWorkspaceId={previewWorkspaceId}
         selectedWorkflowId={effectiveWorkflowId ?? null}
         onWorkflowChange={onWorkflowChange}
         agentProfiles={agentProfiles}
@@ -492,6 +512,8 @@ export type DialogPromptSectionProps = {
   isSessionMode: boolean;
   promptReferencesEnabled?: boolean;
   isTaskStarted: boolean;
+  /** Keep the description read-only until canonical edit hydration resolves. */
+  descriptionDisabled?: boolean;
   initialDescription: string;
   fs: DialogFormState;
   onPendingAttachmentUploadsChange?: (pending: boolean) => void;
@@ -530,10 +552,12 @@ function importBindings<T>(
   return { workspaceId, disabled: false, onImport };
 }
 
+// eslint-disable-next-line complexity -- hydration lock and import bindings share one prompt section.
 export function DialogPromptSection({
   isSessionMode,
   promptReferencesEnabled = false,
   isTaskStarted,
+  descriptionDisabled = false,
   initialDescription,
   fs,
   onPendingAttachmentUploadsChange,
@@ -566,7 +590,7 @@ export function DialogPromptSection({
         onPendingAttachmentUploadsChange={onPendingAttachmentUploadsChange}
         onKeyDown={handleKeyDown}
         descriptionValueRef={fs.descriptionInputRef}
-        disabled={isTaskStarted}
+        disabled={isTaskStarted || descriptionDisabled}
         placeholder={descriptionPlaceholder}
         onEnhancePrompt={enhance?.onEnhance}
         isEnhancingPrompt={enhance?.isLoading}

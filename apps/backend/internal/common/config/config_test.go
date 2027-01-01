@@ -227,6 +227,9 @@ func TestFeatures_ProductionDefaults(t *testing.T) {
 	if cfg.Features.Auth {
 		t.Error("Features.Auth = true, want false (authentication must remain opt-in by default)")
 	}
+	if !cfg.Features.Canvases {
+		t.Error("Features.Canvases = false, want true in the production profile")
+	}
 	if cfg.Features.ClaudeBackgroundPromptHandoff {
 		t.Error("Features.ClaudeBackgroundPromptHandoff = true, want false (experiment must remain opt-in by default)")
 	}
@@ -315,7 +318,8 @@ func TestResolvedBinds(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "single host", host: "127.0.0.1", want: []string{"127.0.0.1"}},
-		{name: "empty falls back to wildcard default", host: "", want: []string{"0.0.0.0"}},
+		{name: "empty falls back to loopback", want: []string{"127.0.0.1"}},
+		{name: "empty entries fall back to loopback", host: " , ", hosts: []string{" "}, want: []string{"127.0.0.1"}},
 		{name: "comma separated list", host: "127.0.0.1,100.64.0.1", want: []string{"127.0.0.1", "100.64.0.1"}},
 		{name: "whitespace trimmed", host: " 127.0.0.1 , 100.64.0.1 ", want: []string{"127.0.0.1", "100.64.0.1"}},
 		{name: "duplicates dropped", host: "127.0.0.1,127.0.0.1,::1", want: []string{"127.0.0.1", "::1"}},
@@ -577,5 +581,34 @@ func TestAuthCookieNameEnvOverridesFile(t *testing.T) {
 	}
 	if got := cfg.Auth.CookieName; got != "env_session" {
 		t.Fatalf("auth.cookieName = %q, want env override %q", got, "env_session")
+	}
+}
+
+func TestLoadWithPathCapturesLegacyDynamicProfileTiers(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(
+		"features:\n  dynamic_profile_tiers: true\n",
+	), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	cfg, err := LoadWithPath(dir)
+	if err != nil {
+		t.Fatalf("LoadWithPath: %v", err)
+	}
+	value, ok := cfg.LegacyDynamicProfileTiers()
+	if !ok || !value {
+		t.Fatalf("LegacyDynamicProfileTiers = (%v, %v), want (true, true)", value, ok)
+	}
+
+	emptyDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(emptyDir, "config.yaml"), []byte("server:\n  port: 38429\n"), 0o600); err != nil {
+		t.Fatalf("write empty config: %v", err)
+	}
+	empty, err := LoadWithPath(emptyDir)
+	if err != nil {
+		t.Fatalf("LoadWithPath empty: %v", err)
+	}
+	if value, ok := empty.LegacyDynamicProfileTiers(); ok || value {
+		t.Fatalf("LegacyDynamicProfileTiers without YAML key = (%v, %v), want (false, false)", value, ok)
 	}
 }

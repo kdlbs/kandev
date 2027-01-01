@@ -41,6 +41,7 @@ shared authorization gate changes.
 | `.github/workflows/opencode-code-review.yml` | Runs the existing OpenCode fork review path with durable `safe-to-review` authorization. |
 | `.github/workflows/preview-env.yml` | Builds fork input without deployment credentials, packages it with trusted code, and deploys the validated archive. |
 | `.github/workflows/pr-walkthrough.yml` | Generates, publishes, and links walkthroughs for authorized fork and same-repository pull requests. |
+| `.github/workflows/pr-walkthrough-recovery.yml` | Recovers one interrupted generation attempt through a guarded job rerun after live authorization and attempt checks. |
 | `.github/workflows/pr-walkthrough-reconcile.yml` | Repairs an existing stale walkthrough callout after an authorized pull request description edit. |
 | `.github/scripts/*workflow_contract_test.py` | Protects job gates, labels, event filters, permissions, and trusted input provenance. |
 | `scripts/opencode-code-review.test.sh` | Keeps the standalone OpenCode workflow test aligned with the persistent-label contract. |
@@ -79,6 +80,37 @@ workflow run.
 - The existing OpenCode and preview event sets remain unchanged except for the
   approval label expression.
 
+### PR workflow event admission
+
+GitHub checks the Actions event policy before it evaluates job eligibility.
+The repository policy includes the existing `pull_request_target` workflows by
+exact path. It allows each event those files declare, including `pull_request`,
+`merge_group`, and `workflow_dispatch`. Job-level gates still authorize each
+event. See the [administrator setting](../../../../GITHUB-OPERATIONS.md#pr-workflow-event-policy).
+
+### Eligibility-aware concurrency
+
+GitHub applies workflow-level concurrency before it evaluates a job-level
+`if`. The walkthrough workflow therefore mirrors the full generation gate when
+it selects the per-pull-request concurrency group. The shared
+`pr-walkthrough-<number>` group is used only when walkthrough generation is
+enabled, the event is non-draft and `pull_request_target`, and the source,
+action, label, and contributor allowlist conditions authorize generation.
+Events that fail any of those conditions use an `-ineligible` suffix.
+
+This includes unauthorized fork opened, ready-for-review, reopened, and
+synchronize events, as well as ineligible label events, draft events, and
+events received while generation is disabled. Same-repository
+`generate-pr-walkthrough` events and contributor `safe-to-review` events remain
+in the shared group. The existing job-level authorization gate remains the
+source of permission; group selection does not authorize a job.
+
+The eligible group keeps `cancel-in-progress: true`, so a newer eligible
+walkthrough trigger still replaces an older run for the same pull request.
+An ineligible event can be skipped independently and cannot cancel an eligible
+generation, publication, or linking pipeline. This preserves the
+`safe-to-review` authorization boundary.
+
 ### Walkthrough artifact contract
 
 The walkthrough keeps the existing provider-neutral contract:
@@ -89,6 +121,11 @@ The walkthrough keeps the existing provider-neutral contract:
 3. Upload only HTML to the R2 bucket in the publication job.
 4. Validate the public response and exact HTML bytes.
 5. Add or replace the owned callout in the pull request body in the link job.
+
+Generation is advisory. When it produces no verified output pair, the
+generation job emits a warning and steps 2 to 5 do not run; the pull request
+check stays successful. [The walkthrough design](../../ui/system-design/pr-walkthrough.md#generation-diagnostics)
+owns the policy and diagnostics.
 
 The walkthrough link, reconciliation, and short preview-description jobs use
 one per-pull-request description-write concurrency group. Long-running preview
@@ -133,7 +170,9 @@ The public object key remains
    verifies that `FETCH_HEAD` resolves to the event `HEAD_SHA`. It does not
    check out that ref.
 3. The trusted context helper computes the merge base, patch, manifest, and
-   bounded regular UTF-8 files from the immutable head object.
+   bounded regular UTF-8 files from the immutable head object. The manifest maps
+   original paths to neutral blob filenames, so PR instruction files cannot
+   become automatically discovered agent policy.
 4. The agent reads trusted instructions plus that bounded context, edits only
    `.pr-walkthrough/draft.json`, and invokes the fixed trusted renderer.
 5. Publication and linking run in separate jobs with their existing minimal
@@ -159,6 +198,9 @@ The public object key remains
 - Missing, malformed, or non-matching allowlists fail closed.
 - A missing `safe-to-review` label skips contributor jobs. A stale
   `safe-to-test` label has no authorization effect after migration.
+- An event that fails the walkthrough generation gate cannot cancel an eligible
+  walkthrough pipeline; it is skipped independently after its separate
+  concurrency group is selected.
 - A failed label write does not grant access and does not block direct
   allowlist paths.
 - A missing or mismatched pull request ref fails walkthrough context
@@ -199,8 +241,9 @@ trigger.
   use contributor-controlled workflow, skill, setup, or link helpers.
 - Walkthrough generation receives the existing model credential but no R2
   credentials or pull request write permission.
-- The review workflows retain their existing read-only agent policies and
-  advisory posting boundaries.
+- The review workflows use the [privileged input design](privileged-workflow-inputs.md)
+  for trusted execution checkouts and immutable PR data. They retain read-only
+  agent policies and advisory posting boundaries.
 - The preview workflow builds contributor input in a tokenless job. A separate
   tokenless package job runs only the trusted preview command from
   `github.workflow_sha` with a restricted environment.
@@ -235,3 +278,5 @@ trigger.
 - [Use a Filesystem Contract for PR Walkthrough Runners](../../../decisions/2026-08-22-pr-walkthrough-filesystem-runner.md)
 - [Use the workflow SHA for trusted PR walkthrough inputs](../../../decisions/2026-08-23-pr-walkthrough-workflow-provenance.md)
 - [Host PR walkthrough HTML in Cloudflare R2](../../../decisions/2026-08-22-pr-walkthrough-r2-hosting.md)
+- [Isolate ineligible PR walkthrough triggers](../../../decisions/2026-09-22-pr-walkthrough-eligibility-concurrency.md)
+- [Treat PR walkthrough generation as best effort](../../../decisions/2026-10-27-advisory-pr-walkthrough-generation.md)

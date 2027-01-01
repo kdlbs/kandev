@@ -13,8 +13,8 @@ import { cn } from "@/lib/utils";
 import {
   APP_SIDEBAR_COLLAPSED_WIDTH,
   APP_SIDEBAR_EXPANDED_WIDTH,
-  APP_SIDEBAR_SECTION_IDS,
-} from "./app-sidebar-constants";
+} from "@/lib/layout/app-sidebar-geometry";
+import { APP_SIDEBAR_SECTION_IDS } from "./app-sidebar-constants";
 import { PluginNavItems } from "@/components/plugins/plugin-nav-items";
 import { AppSidebarFooter } from "./app-sidebar-footer";
 import { AppSidebarHeader } from "./app-sidebar-header";
@@ -23,11 +23,17 @@ import { AppSidebarResizeHandle } from "./app-sidebar-resize-handle";
 import { AppSidebarSettingsMode } from "./app-sidebar-settings-mode";
 import { AgentsSection } from "./sections/agents-section";
 import { AutomationsSection } from "./sections/automations-section";
+import { CoordinatorsSection } from "./sections/coordinators-section";
 import { CanvasesSection } from "./sections/canvases-section";
 import { IntegrationsSection } from "./sections/integrations-section";
 import { OfficeNavigationSection } from "./sections/office-navigation-section";
 import { ProjectsSection } from "./sections/projects-section";
 import { TasksSection } from "./sections/tasks-section";
+import { SidebarNavigationSplit } from "./sidebar-navigation-split";
+import { SidebarLayoutNavigation } from "./sidebar-layout-navigation";
+import { useHasSavedSidebarLayout } from "@/hooks/domains/sidebar/use-sidebar-layout-navigation";
+import { useIntegratedControl } from "@/components/integrated-control/integrated-control-provider";
+import { IntegratedControlNavigation } from "@/components/integrated-control/integrated-control-navigation";
 
 const SECTION_ROUTE_MAP: Array<{ id: string; matches: (path: string) => boolean }> = [
   {
@@ -63,34 +69,80 @@ function AppSidebarUnresolvedNav({ collapsed }: { collapsed: boolean }) {
   return (
     <div className="flex flex-col gap-1" data-testid="app-sidebar-scroll">
       <AppSidebarPrimaryNav collapsed={collapsed} />
+      <CoordinatorsSection collapsed={collapsed} />
       <PluginNavItems collapsed={collapsed} />
     </div>
   );
 }
 
-function AppSidebarModeNav({ collapsed, inOffice }: { collapsed: boolean; inOffice: boolean }) {
+function AppSidebarModeSections({
+  collapsed,
+  inOffice,
+  hasSavedSidebarLayout,
+}: {
+  collapsed: boolean;
+  inOffice: boolean;
+  hasSavedSidebarLayout: boolean;
+}) {
+  const showDefaultKanbanSections = !inOffice && !hasSavedSidebarLayout;
+  const showPostProjectAgents = inOffice || hasSavedSidebarLayout;
+
   return (
     <>
-      <div
-        className={cn(
-          "flex flex-col gap-1 overflow-y-auto",
-          inOffice ? "flex-1 min-h-0 pb-8 scroll-pb-8" : "shrink-0",
-        )}
-        data-testid="app-sidebar-scroll"
-      >
-        <AppSidebarPrimaryNav collapsed={collapsed} />
-        {/* Directly under New Task: an automation is a thing you keep, the
-            same weight as a project, and the list IS the nav — picking one
-            opens its history rather than a settings form. */}
-        {!inOffice && <AutomationsSection collapsed={collapsed} />}
-        {!inOffice && <CanvasesSection collapsed={collapsed} />}
-        <PluginNavItems collapsed={collapsed} />
-        {inOffice && <OfficeNavigationSection collapsed={collapsed} section="work" />}
-        <ProjectsSection collapsed={collapsed} />
-        <AgentsSection collapsed={collapsed} />
-        {inOffice && <OfficeNavigationSection collapsed={collapsed} section="office" />}
-        {!inOffice && <IntegrationsSection collapsed={collapsed} />}
-      </div>
+      {inOffice && <OfficeNavigationSection collapsed={collapsed} section="work" />}
+      {showDefaultKanbanSections && <AgentsSection collapsed={collapsed} />}
+      {showDefaultKanbanSections && <IntegrationsSection collapsed={collapsed} />}
+      <ProjectsSection collapsed={collapsed} />
+      {showPostProjectAgents && <AgentsSection collapsed={collapsed} />}
+      {inOffice && <OfficeNavigationSection collapsed={collapsed} section="office" />}
+    </>
+  );
+}
+
+function AppSidebarModeNav({ collapsed, inOffice }: { collapsed: boolean; inOffice: boolean }) {
+  const hasSavedSidebarLayout = useHasSavedSidebarLayout();
+  const workspaceId = useAppStore((s) => s.workspaces.activeId);
+  const navigation = (
+    <div
+      className={cn(
+        "flex flex-col gap-1 overflow-y-auto",
+        inOffice ? "flex-1 min-h-0 pb-8 scroll-pb-8" : "min-h-0 shrink",
+      )}
+      data-testid="app-sidebar-scroll"
+    >
+      {hasSavedSidebarLayout ? (
+        <SidebarLayoutNavigation key={workspaceId} collapsed={collapsed} inOffice={inOffice} />
+      ) : (
+        <>
+          <AppSidebarPrimaryNav collapsed={collapsed} />
+          {/* Directly under New Task: an automation is a thing you keep, the
+                same weight as a project, and the list IS the nav — picking one
+                opens its history rather than a settings form. */}
+          <CoordinatorsSection collapsed={collapsed} />
+          {!inOffice && <AutomationsSection collapsed={collapsed} />}
+          {!inOffice && <CanvasesSection collapsed={collapsed} />}
+          <PluginNavItems collapsed={collapsed} />
+        </>
+      )}
+      <AppSidebarModeSections
+        collapsed={collapsed}
+        inOffice={inOffice}
+        hasSavedSidebarLayout={hasSavedSidebarLayout}
+      />
+    </div>
+  );
+  if (!inOffice)
+    return (
+      <SidebarNavigationSplit
+        key={workspaceId}
+        collapsed={collapsed}
+        navigation={navigation}
+        tasks={<TasksSection collapsed={collapsed} />}
+      />
+    );
+  return (
+    <>
+      {navigation}
       {/* In regular kanban mode, Tasks is the flex-grow middle section so
           it absorbs remaining vertical space and scrolls internally.
           Office has a dedicated /office/tasks page, so the sidebar only
@@ -108,8 +160,10 @@ function AppSidebarModeNav({ collapsed, inOffice }: { collapsed: boolean; inOffi
 }
 
 function AppSidebarNavigation({ collapsed, mode, settingsMode }: AppSidebarNavigationProps) {
+  const control = useIntegratedControl();
   function content() {
     if (settingsMode && !collapsed) return <AppSidebarSettingsMode />;
+    if (control?.active) return <IntegratedControlNavigation collapsed={collapsed} />;
     if (mode === "unknown") return <AppSidebarUnresolvedNav collapsed={collapsed} />;
     return <AppSidebarModeNav collapsed={collapsed} inOffice={mode === "office"} />;
   }
@@ -118,6 +172,23 @@ function AppSidebarNavigation({ collapsed, mode, settingsMode }: AppSidebarNavig
     <nav className="relative flex-1 min-h-0 flex flex-col gap-2 px-2 py-2 overflow-hidden">
       {content()}
     </nav>
+  );
+}
+
+function AppSidebarFooterSlot({
+  collapsed,
+  onToggleSettingsMode,
+}: {
+  collapsed: boolean;
+  onToggleSettingsMode: () => void;
+}) {
+  const layoutManaged = useHasSavedSidebarLayout();
+  return (
+    <AppSidebarFooter
+      collapsed={collapsed}
+      onToggleSettingsMode={onToggleSettingsMode}
+      layoutManaged={layoutManaged}
+    />
   );
 }
 
@@ -233,7 +304,6 @@ export function AppSidebar() {
   const targetWidth = collapsed ? APP_SIDEBAR_COLLAPSED_WIDTH : expandedWidth;
   const { settingsMode, toggleSettingsMode: handleToggleSettingsMode } =
     useSettingsTakeover(pathname);
-
   useEffect(() => {
     if (!pathname) return;
     for (const entry of SECTION_ROUTE_MAP) {
@@ -284,7 +354,7 @@ export function AppSidebar() {
             mode={mode}
             settingsMode={settingsMode}
           />
-          <AppSidebarFooter
+          <AppSidebarFooterSlot
             collapsed={visuallyCollapsed}
             onToggleSettingsMode={handleToggleSettingsMode}
           />

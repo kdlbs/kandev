@@ -34,7 +34,7 @@ An action constant alone is not evidence that an action is registered or emitted
 
 ## Security and network boundary
 
-The experimental [Authentication & Users](authentication.md) feature is disabled by default. In that mode, `/ws` gives every client the synthetic single-user administrator identity. When authentication is enabled, the upgrade requires a valid browser session, bearer token, or `?token=<PAT>` fallback for clients that cannot send headers. The default backend host is `0.0.0.0`, so a default process can listen on every interface even though examples use `localhost`.
+The experimental [Authentication & Users](authentication.md) feature is disabled by default. In that mode, `/ws` gives every client the synthetic single-user administrator identity. When authentication is enabled, the upgrade requires a valid browser session, bearer token, or `?token=<PAT>` fallback for clients that cannot send headers. Standalone launches listen on `127.0.0.1` by default. The official container and Kandev-managed services listen on every interface unless you configure a bind address.
 
 The raw gateway rejects every action whose name starts with `mcp.` using a `FORBIDDEN` error before the shared dispatcher runs. This prevents raw clients from forging task or session identity that trusted MCP adapters inject; it is not user authentication. Internal MCP actions remain available through their mode-scoped MCP adapters and trusted in-process dispatch paths.
 
@@ -133,7 +133,12 @@ Malformed JSON produces a `BAD_REQUEST` error with empty `id` and `action`, beca
 | Hub-wide broadcast queue  | 256 messages                      | Global publishers block when this internal queue is saturated; delivery to each client can still drop at that client's queue.                                                                  |
 | Request dispatch          | One goroutine per inbound message | Handlers execute concurrently and responses can arrive out of request order. Correlate only by `id`.                                                                                           |
 
-There is no sequence number, durable replay, acknowledgement, or exactly-once guarantee. Notifications are invalidation hints: after a reconnect, gap, or dropped frame, refetch authoritative state through the appropriate list/get request or HTTP route.
+Ordinary notifications have no sequence number, durable replay,
+acknowledgement, or exactly-once guarantee. They are invalidation hints: after
+a reconnect, gap, or dropped frame, refetch authoritative state through the
+appropriate list/get request or HTTP route. The Host-owned prompt-history
+conversation stream is a separate ordered internal exception documented in
+the plugin contract below.
 
 ### Prompt attachments
 
@@ -164,9 +169,26 @@ Subscription actions are handled by the gateway before the normal dispatcher:
 | `run.subscribe` / `run.unsubscribe`                       | `{"run_id":"..."}`                   | Routes future `run.event.appended` messages for one Office run. No snapshot is replayed.                                                                                                              |
 | `system.metrics.subscribe` / `system.metrics.unsubscribe` | `{}`                                 | Starts/stops delivery of live `system.metrics.updated` snapshots and contributes to metrics collection interest.                                                                                      |
 
-All subscriptions are connection-local and are removed on disconnect. `session.subscribe` and `session.focus` can send an initial live snapshot, but other subscriptions do not replay missed notifications. For an Office run, fetch the REST snapshot before subscribing and reconcile again after a gap.
+All ordinary subscriptions are connection-local and are removed on
+disconnect. Ordinary `session.subscribe` and `session.focus` can send an
+initial live snapshot, but other ordinary subscriptions do not replay missed
+notifications. For an Office run, fetch the REST snapshot before subscribing
+and reconcile again after a gap.
 
 The first-party web client reconnects by default: at most 10 attempts, starting at 1 second, multiplying delay by 1.5, capped at 30 seconds. On open it flushes frames queued while disconnected, then resubscribes to tasks, sessions, focus state, runs, the default user, and metrics. Its ordinary request timeout defaults to 5 seconds; selected Git and PR requests use longer timeouts. A custom client must implement its own backoff, resubscription, refetch, and timeout policy.
+
+### Host-only prompt-history conversation stream
+
+The browser `host.conversation` facade uses an internal ordered session stream
+that is not a caller-visible WebSocket API. It has Host-minted per-consumer
+identities, monotonic sequence numbers, durable cursors, subscribe readiness,
+ACKs, reconnect replay, and terminal session-removal barriers. Its migrated
+event names are `message.added`, `message.updated`, `message.deleted`,
+`session.turn.started`, `session.turn.completed`, and `session.removed`.
+The authoritative request, ACK, result, event, and compatibility rules are in
+the Host-only conversation wire contract in
+`docs/plans/plugins/PLUGIN-API.md`; ordinary subscription behavior above does
+not override that internal contract.
 
 ## Core task and session requests
 
@@ -204,7 +226,20 @@ Creation and immediate launch are not one rollback boundary. If the task is crea
 
 Task states on the wire are `TODO`, `CREATED`, `SCHEDULING`, `IN_PROGRESS`, `REVIEW`, `BLOCKED`, `WAITING_FOR_INPUT`, `COMPLETED`, `FAILED`, and `CANCELLED`. Use `task.move` to change the workflow step and `task.state` to change runtime state; these are separate operations.
 
-`task.move` accepts an optional one-shot `entry_options` object. Its normalized fields are `reset_context`, `instructions`, and `skip_step_prompt`; empty optional strings are omitted. Reset is additive, and instructions are appended after the destination step's normal prompt. When `skip_step_prompt` is set, the destination step's prompt and its task-description fallback are suppressed for this entry: with instructions the agent starts a turn carrying only those instructions, and without instructions no turn starts and the task lands idle. The values do not mutate workflow defaults. A successful response includes, when supplied, the normalized `entry_options`, plus a `move_id` correlating options retained for a deferred move. The same options are accepted by `move_task_kandev`; its legacy top-level `prompt` is an alias for `entry_options.instructions`, and conflicting non-empty values are rejected. Moves requested by an active agent use the deferred MCP path and persist the complete options through turn completion, WIP promotion, and backend restart before the retained move is applied.
+`task.move` accepts an optional one-shot `entry_options` object:
+
+- Normalized fields are `reset_context`, `instructions`, and `skip_step_prompt`. Empty optional strings are omitted, and the values never mutate workflow defaults.
+- Reset is additive. Instructions are appended after the destination step's normal prompt.
+- `skip_step_prompt` suppresses the destination prompt and task-description fallback for this entry. With instructions, the agent starts a turn carrying only those instructions. Without instructions, no turn starts and the task lands idle.
+- A successful response includes the normalized options when supplied, plus a `move_id` correlating options retained for a deferred move.
+- HTTP and WebSocket moves keep the session-or-auto-start acceptance rule.
+
+The agent tool has additional rules:
+
+- `move_task_kandev` accepts the same options. Its legacy `prompt` aliases `entry_options.instructions`; conflicting non-empty values are rejected.
+- Manual targets reject agent prompts and options, even when the task has a session. See [agent move guidance](agent-communication.md#move-a-task-with-entry-options) for recipient semantics and the workaround.
+- A step change requested by a `RUNNING` or `STARTING` session uses the deferred MCP path. Complete options persist through turn completion, WIP promotion, and restart.
+- A same-step request without options returns `disposition: "applied"` with the stored task; no retry is needed.
 
 ```json
 {
@@ -231,6 +266,10 @@ Task states on the wire are `TODO`, `CREATED`, `SCHEDULING`, `IN_PROGRESS`, `REV
 
 If `intent` is omitted, the backend infers it from those fields. That inference exists for first-party compatibility; an external client should send an explicit intent so a later field change does not select a different path.
 
+For an ordinary `start` on an existing task, `workflow_step_id` is optional. If it is omitted, Kandev uses the task's current workflow step to build the first prompt. A supplied ID selects the step for that start. This fallback does not move the task or run the step's entry actions again.
+
+For `intent: "start_created"`, Kandev trims leading and trailing whitespace from `prompt`. A prompt that is empty after trimming uses the normal empty-prompt fallback. A non-empty trimmed prompt is an explicit launch instruction. Kandev preserves it in the first stored and agent-bound message even when the destination step prompt has no `{{task_prompt}}` placeholder. A step prompt with the placeholder inserts the instruction there; a replacing step prompt runs before the retained instruction. When `skip_message_record` is true, no history message is created, so the caller must store the prompt itself if needed. Task creation and other internal callers can transport the task description in the same field. That input keeps the step template's normal replacement behavior, and the backend never infers its origin from text equality. Legacy queued `start_created` payloads created before this behavior was introduced may still replace an explicit brief with a destination step template; review pending launches before relying on the guarantee. Sending an instruction does not grant read-only or other provider permissions.
+
 ```json
 {
   "id": "launch-session-1",
@@ -247,13 +286,184 @@ If `intent` is omitted, the backend infers it from those fields. That inference 
 
 A successful response contains `success`, `task_id`, `state`, and usually `session_id`; it can also contain `agent_execution_id`, `worktree_path`, and `worktree_branch`. Session states use uppercase values such as `CREATED`, `STARTING`, `RUNNING`, `WAITING_FOR_INPUT`, `COMPLETED`, `FAILED`, and `CANCELLED`.
 
+### Repair preserved workspace inventory
+
+`session.recover` accepts the task-scoped `repair_workspace_inventory` action when a Worktree resume fails because the canonical environment inventory is missing or has a stale branch-slot identity. This is a preservation-only recovery action, not a general database editor. The server derives the workspace, repository, environment, row, path, and branch from the authorized task and session; clients provide only `task_id`, `session_id`, `action`, and a non-empty retry-stable `idempotency_key`. The key remains bound to the original session and derived checkout identity after repair; reusing it for another session conflicts. Active borrowers of the same environment block repair, and inherited resumes must pass the environment owner’s preservation attestation. Repositories with external Git clean/process filters require manual recovery.
+
+```json
+{
+  "id": "repair-inventory-1",
+  "type": "request",
+  "action": "session.recover",
+  "payload": {
+    "task_id": "task-uuid",
+    "session_id": "session-uuid",
+    "action": "repair_workspace_inventory",
+    "idempotency_key": "incident-2026-09-01-attempt-1"
+  }
+}
+```
+
+The action succeeds only when Kandev proves one unmatched canonical slot, one server-owned managed checkout, the exact registered Git worktree and branch, an unchanged HEAD plus dirty/untracked content, current database revisions, and no competing task session. It then inserts or corrects only that environment-repository row and appends an audit receipt in one transaction. The unchanged checkout is inspected again, and matching post-repair evidence must be durably recorded, before the resume proceeds through the normal fail-closed inventory validator.
+
+The response can include `workspace_inventory_recovery_receipt`. Its `result_code` is `repaired` for the first successful write or `deduplicated` when the same task, idempotency key, and request identity were already recorded. The receipt contains hashes and server identifiers but no host checkout path. Reusing a key for a different derived request returns a conflict.
+
+After a completed positive repair, ordinary Resume and additional-session launch allow a later branch switch or rename when the recorded current branch matches the same registered Git worktree. Later commits and file edits remain intact, and the original repair receipt remains unchanged. Existing receipts support this check without a migration.
+
+Use ordinary Resume after a branch change. An explicit repair retry with the original key still requires the original request identity. Incomplete or failed repair evidence still blocks admission, and workspace recovery does not clear an independent `unknown_prompt_outcome` block or replay its prompt.
+
+Invalid input returns a validation error. Ambiguous inventory, a path or branch mismatch, a symlinked checkout, a deleted or failed row, a user-owned local repository, a remote-only executor, revision drift, or a concurrent writer returns a conflict without rematerializing, resetting, cleaning, or deleting the workspace. Resolve those cases manually after preserving the checkout.
+
 Every task-session response includes immutable `queue_incarnation_id`. Kandev generates a new value when a session is created, including when a deleted textual session ID is reused. Queue clients must retain this value with the task and session IDs rather than looking up a replacement after starting an operation.
 
-### Search work-item references over HTTP
+### Reconnect delivery and foreground recovery
+
+`session.recover` accepts `retry_connection` as an explicit inspect-only check for a retained remote session. The request still requires the authorized `task_id` and `session_id`. For a pending remote owner, an eligible foreground request may initiate one shared wake or attachment check before it returns a delivery recovery response with `task_id`, `session_id`, `outcome`, optional sanitized `reason`, and `recovery_revision`. It does not launch, resume, replace, or dispatch a prompt. Access, auto-start, queue destination, and workspace authorization rules still apply. Repeated requests coalesce with an in-flight check, and Stop continues to win over late results.
+
+The recovery summary notification is `task_session.recovery_summary_changed`. Its payload uses the same revisioned session recovery summary returned in task-session snapshots. Connection state, history integrity, turn outcome, `send_blocked`, and `safe_action` remain independent. Optional foreground progress fields are:
+
+| Field | Contract |
+| --- | --- |
+| `stage` | One of `checking`, `waking`, `attaching`, `verifying`, or `replaying`. |
+| `reason` | One sanitized blocker value: `provider_asleep`, `provider_missing`, `controller_unavailable`, `provider_timeout`, `provider_auth`, `owner_mismatch`, `missing_submission`, `replay_gap`, `provider_unavailable`, or `recovery_blocked`. |
+| `last_progress_at` | Strict RFC3339 timestamp for the last genuine stage or blocker change. Identical repeated snapshots keep the same time. |
+| `recheck_allowed` | True only when a repeatable inspect-only check is safe. |
+
+Older servers omit the optional progress fields, and those missing fields never authorize a new action. Apply existing generation and revision ordering, refresh the authorized session snapshot after a socket reconnect, and keep `send_blocked` and `safe_action` conservative when progress is absent. The server publishes meaningful transitions rather than repeated polling updates.
+
+### Search work-item references over HTTP### Search work-item references over HTTP
 
 The structured chat composer's `#` search calls `GET /api/v1/workspaces/:workspaceId/mentions/search?q=<plain-text>&limit=<per-source-limit>&exclude_task_id=<optional-task-id>`. `q` is required after trimming and accepts 1–200 Unicode characters. `limit` defaults to 5 and is clamped to 1–10. When supplied, `exclude_task_id` must belong to the requested workspace.
 
 A successful response returns the normalized query and an ordered `groups` array. Each group includes `source`, `provider`, `kind`, `display_name`, `kind_label`, `status`, and `results`. One source can report `not_configured`, `unauthorized`, `rate_limited`, `timeout`, `upstream_error`, or `unsupported_scope` while the request remains HTTP 200 and other groups remain usable. Each result is a versioned `EntityReference` with the fields described below; raw provider errors and credentials are not returned.
+
+### Workflow snapshot coverage
+
+Workflow and workspace snapshot responses can include `task_coverage` alongside
+`tasks`: `workspace_id`, `workflow_id`, `membership: "active"`, `total`, `complete`,
+and `ordering_profile`. The total describes the collection before `task_limit`
+truncation. Boot snapshots use `taskCoverage` for the same metadata and mark
+omitted rows incomplete. Missing metadata never establishes completeness.
+
+The workflow list with `include_hidden=true` can also include
+`task_workflow_coverage`, containing `workspace_id`, `workflow_ids`, and `complete`.
+It identifies every scope containing eligible active tasks, including hidden
+workflows and the empty identifier for unassigned tasks. Empty scopes need no task
+fetch. The boot workflow state carries this as `taskWorkflowCoverage`.
+
+The web client evaluates complete resident views with the verified
+`sqlite_nocase_v1` ordering profile. `server_only` and unknown profiles retain
+server evaluation. Complete active coverage cannot satisfy archived views.
+WebSocket updates maintain shared task records; a reconnect gap invalidates
+coverage until an authoritative snapshot recovers it.
+
+### Query sidebar tasks over HTTP
+
+When a view is not covered by current workspace data, the web sidebar reads one bounded page through `POST /api/v1/workspaces/:workspaceId/sidebar/query`. The route uses the normal workspace authorization boundary and the authenticated user's saved pin and ordering preferences.
+
+```json
+{
+  "filters": [{ "dimension": "archived", "op": "is", "value": false }],
+  "sort": { "key": "lastActivityAt", "direction": "desc" },
+  "group": "none",
+  "collapsed_group_keys": [],
+  "collapsed_task_ids": [],
+  "page": 1,
+  "page_size": 100,
+  "locale": "en"
+}
+```
+
+`page` is one-based. `page_size` defaults to 100 and cannot exceed 100. The server filters and orders the complete view before selecting the page. It clamps a page that is beyond the current result and returns `query_key`, `page`, `page_size`, `total_tasks`, `total_visible_tasks`, `has_previous`, `has_next`, and ordered `entries`. Entries can be group headings, task rows, or continuation context for a task whose parent is on another page. Group headings and continuation entries are not included in `total_visible_tasks`.
+
+The route is read-only. It rejects unknown request fields and limits the request body to 256 KiB. Clients must not send pin, manual ordering, or subtask-order preferences in the query; the server reads those from the authenticated user's settings. The existing workspace task-list route remains available for its other callers.
+
+Complete plugin groupings also return their `grouping_revision`,
+`grouping_generation` and complete `grouping_keys`. With empty inline collapse
+keys, `disclosure_view_id` resolves disclosure from that authenticated user's
+saved view in the requested workspace. The server intersects it with the full
+provider snapshot, not the current page. This supports recovery of retired
+disclosure without increasing the request cap. The web client reconciles those
+keys through its saved-view journal before admitting a bounded successor page.
+
+Saved-view edits use scoped `sidebar_view_state` on
+`PATCH /api/v1/user/settings`. `views_create` inserts absent IDs only.
+`views_update` carries sparse changed fields for existing IDs and never
+recreates a deleted view. Its optional `disclosure` has a `group` owner and
+`add`/`remove` key arrays; `replace` is reserved for an explicit grouping change.
+An insert-only creation and a later sparse update may share an ID in one request.
+`views_upsert` intentionally creates/replaces whole views for explicit imports.
+`view_ids_delete` removes IDs. Survivors retain order and new IDs append; send
+complete `view_order` only for explicit reorder. These mutate one `workspace_id`
+under the normal settings CAS. Do not mix view deltas with `views` replacement.
+The 50-view and 2 MiB request limits remain.
+
+`draft_update` carries sparse presentation fields under `base_view_id` and
+`expected_group`; `clear: true` discards only that matching draft.
+Do not mix it with full `draft` replacement. `select_plugin_grouping` supplies a
+generated-default view candidate: the CAS reuses a latest unchanged matching
+view or creates it with a unique name, protecting custom views, drafts and the
+view limit. Use the returned active ID, not the candidate ID, as authoritative.
+
+For a draft whose grouping differs from its base view, optional draft
+`collapsed_groups` stores that preview's disclosure independently. Omitting it
+starts the different grouping expanded; a same-group draft uses its base view.
+Saved-disclosure recovery also resolves the matching draft. The client checks
+the captured workspace, provider identity, owner and expected disclosure again
+when queued compaction is admitted. Draft edits merge only changed fields and
+disclosure intent onto the latest acknowledged state. A failed cleanup write
+retains saved preferences and offers manual Retry; the metadata-read deadline
+does not retry an admitted settings write. The probe page is never task data.
+Compaction also disables automatic network retries. Skipped compaction does not
+acknowledge failed predecessor edits that still have an ordinary successor.
+
+
+Complete plugin groupings use `group: "plugin:<plugin-id>:<grouping-id>"`.
+These always use the server query, even when the browser has complete resident
+task coverage. The server authorizes before saved-preference lookup and provider
+execution, then renews workspace authorization after the RPC before reading
+tasks. Missing personal preferences cannot mask a workspace-access denial.
+Classification is joined to filtered roots before pagination and never grants
+access to another workspace's tasks.
+
+Successful plugin pages add `grouping_revision` and `grouping_generation`;
+clients can send their previous values on a later-page request. A changed source
+resets that request to page one. `query_key` includes both source identities.
+Entries can add `group_color`. `total_tasks` counts unique matching tasks;
+`total_visible_tasks` and page bounds count visible occurrences, including roots
+and descendants repeated across groups.
+
+A missing, disabled, failed, timed-out, malformed, oversized, or incomplete
+provider returns HTTP 503 with `error_code: "sidebar_grouping_unavailable"`.
+This is not a successful empty snapshot. Workspace authorization failures remain
+separate and clear previously retained results.
+The complete-snapshot wire format rejects duplicate recognized fields and
+case-folded aliases before interpreting classification or raw array limits.
+Such ambiguous replies cannot become successful **Untagged** pages.
+
+`GET /api/plugins/sidebar-groupings` returns active compatible provider metadata,
+also supplied as boot `sidebarGroupings`. The
+`plugin.sidebar-grouping.updated` WebSocket notification carries either
+`{plugin_id, workspace_id}`, install-wide `{plugin_id}`, or
+`{catalog: true, plugin_id?}`. Workspace notifications use workspace authorization;
+global notifications contain identity only, never classification/state values.
+Catalog events with a plugin identity fence only that provider before metadata
+refresh. A catalog refresh preserves unchanged provider generations and pages;
+store/account/workspace changes and reconnect retain their broader fences.
+
+A query accepts up to 20 filter clauses. Each `in` or `not_in` membership filter
+accepts up to 1,000 values, including an empty list. Each decoded string is
+limited to 256 UTF-8 bytes; JSON escaping does not consume that decoded limit.
+Repository values are repository names, while workflow values are workflow IDs.
+
+Invalid queries return HTTP 400 with the existing `error` string and an additive
+`error_code: "sidebar_query_invalid"`. The `details` object includes a stable
+`reason` and, where relevant, a zero-based `filter_index` and numeric `limit`.
+Reasons include `list_count`, `scalar_length`, `clause_count`, `invalid_clause`,
+`malformed_query`, `page_bounds`, `sorting`, `grouping`, `collapsed_count`, and
+`locale`. Clients should render their own localized recovery message and treat
+unknown reasons as invalid input. Authorization failures remain separate from
+query validation.
 
 ### Send a user turn
 
@@ -272,15 +482,35 @@ A successful response returns the normalized query and an ordered `groups` array
 }
 ```
 
+When **Limit automatic sessions** is enabled and the instance has no turn
+capacity, Kandev still accepts an ordinary message. It persists the visible
+message and a durable queue receipt in one transaction before responding, then
+dispatches one new turn after capacity is released. The success response keeps
+the existing message shape; clients observe the pending input through
+`message.queue.get` and `message.queue.status_changed`. On each visible entry,
+the optional `admission_reason` value `session_capacity` indicates that the
+session limit delayed admission to a turn. Auto-run OFF leaves the
+entry pending. Explicit `message.queue.send_now` keeps its override. A failed
+queue or transcript write returns the existing error instead of a false
+success.
+
 `entity_references` is the structured companion to work-item Markdown links inserted by the `#` composer. Each version-1 entry carries `ref`, `provider`, `kind`, immutable `id`, optional display `key`, title snapshot, canonical `url`, and provider-connection `scope`. The backend derives the workspace from the persisted session, validates canonical identity and destination through the registered provider, deduplicates by `ref`, and rejects the request when a supplied reference is invalid or unauthorized. CLI-passthrough sessions do not accept structured references.
 
 `message.queue.add` accepts the same optional array. `message.queue.update` also accepts it and treats the array as a replacement: send `[]` after removing every generated reference link so stale metadata is cleared. Queue status and message responses return validated entries under `metadata.entity_references`.
 
 Every browser queue read or mutation requires the exact `task_id`, `session_id`, and `session_incarnation_id` triplet. This applies to `message.queue.get`, `message.queue.add`, `message.queue.append`, `message.queue.cancel`, `message.queue.drain`, `message.queue.update`, `message.queue.remove`, `message.queue.merge`, `message.queue.reorder`, `message.queue.send_now`, `message.queue.auto_run.set`, and `message.queue.auto_merge.set`. The gateway authorizes the task/session pair and the queue layer compares the supplied incarnation before acting. A deleted or replaced session returns the same non-enumerating not-found response as an inaccessible session; the request is not redirected to a new session with the same textual ID and clients must not retry it against a freshly looked-up identity.
 
-Ordinary `message.queue.add` admissions use one effective automatic-merge policy snapshot. An untouched session inherits the current install-wide value and its global revision. `message.queue.auto_merge.set` accepts required `enabled` and creates a persistent explicit session override; later global changes no longer affect that session. The newly admitted row folds only into its immediate pending predecessor when both rows have the same strict source and compatible task, model, plan mode, metadata, attachments, context files, and entity references; the merged context-file union is capped at 200 descriptors. An eligible direct fold can succeed at or above capacity because it adds no row. A staged-attachment admission at or above capacity is rejected before a fold or attachment claim. Otherwise, capacity or incompatibility leaves the admission rejected or separate as applicable. A successful fold returns the surviving earlier row's `entry_id`, while a separate admission returns the new row's ID. Automatic merging applies only to later ordinary admissions, not existing rows, explicit append/coalesce/restore/retry/send-now operations, or the independent manual merge action.
+Ordinary `message.queue.add` admissions capture Auto-merge from one global value/revision snapshot and resolve its session override. An untouched session inherits the current install-wide value, ON by default. `message.queue.auto_merge.set` accepts required `enabled` and creates a persistent explicit override; later global changes no longer affect that session. Auto-merge includes both adjacent folding and sorted same-sender agent folding. There is no separate sorting action or policy tuple.
 
-`message.queue.get`, the Auto-merge mutation response, and `message.queue.status_changed` expose `task_id`, `session_id`, `session_incarnation_id`, `status_epoch`, `status_generation`, `auto_merge_available`, `auto_merge_enabled`, `auto_merge_source`, and `auto_merge_revision` with the queue entries and existing Auto-run/manual-merge fields. `status_epoch` is the session incarnation. Within an epoch, clients apply only increasing status generations. `auto_merge_available:false` means the backend could not establish authoritative policy and the control must remain disabled; it is not an OFF value. A `session` source is an explicit override; a `global` source remains inherited. Session and global revisions are monotonic within their own source. Internal task-only recount events have explicit task scope and are not session status.
+With effective Auto-merge ON, an agent row with a non-empty sender task first tries the latest pending row from that sender across ordinary intervening rows. An incompatible or leased latest target does not permit searching older targets; protected lifecycle, workflow, server, and move-task rows bound the search. Every eligible source retains immediate-predecessor folding as the fallback, and user messages never move. Both paths use unchanged strict-source compatibility checks for task, model, plan mode, metadata, attachments, context files, and entity references; the context-file union is capped at 200 descriptors. A direct fold can succeed at or above capacity because it adds no row. Staged attachments at capacity are rejected before folding or claiming. A fold returns the surviving target's `entry_id`; a separate admission returns the new row's ID. OFF disables both paths.
+
+The Auto-merge mutation returns its policy tuple plus `compacted_count` (source rows removed) and publishes authoritative queue status. A session write changing effective Auto-merge from OFF to ON atomically compacts pending rows with the policy write, using sorted agent folds and compatible adjacent folds. Global changes, ON-to-ON writes, and OFF writes never compact; OFF never splits content. Compaction preserves Auto-run and does not dispatch. Explicit append/coalesce/restore/retry/send-now operations and manual merging retain their contracts.
+
+`message.queue.get` and `message.queue.status_changed` expose `task_id`, `session_id`, `session_incarnation_id`, `status_epoch`, `status_generation`, and the Auto-merge policy tuple with queue entries and the existing Auto-run/manual-merge fields:
+
+- `auto_merge_available`, `auto_merge_enabled`, `auto_merge_source`, `auto_merge_revision`
+
+`status_epoch` identifies the backend process lifetime, while `session_incarnation_id` identifies the immutable session row. Within an epoch and incarnation, clients apply only increasing status generations. Unavailable Auto-merge reports `auto_merge_available: false` and omits its enabled/source/revision tuple; preserve the last authoritative tuple and disable the control rather than treating this as OFF. A `session` source is an explicit override; a `global` source remains inherited. Revisions are monotonic within their source, and a session tuple cannot regress to global. Mutation responses are not ordered status: refetch authoritative status rather than applying their tuples directly. Internal task-only recount events have explicit task scope and are not session status.
 
 `message.queue.merge` folds a queued entry into the entry directly above it. In addition to the required identity triplet, its payload requires `entry_id` (the source entry being merged away); `user_id` is optional and defaults to `user`. On success the response carries the surviving merged entry's `entry_id` (the target's ID) and the server broadcasts an updated `message.queue.status_changed`. The request is rejected with `entry_not_found` when the entry was already drained or is not owned by the caller, with a validation error when no mergeable entry exists above it, and with `merge_reference_overflow` when the combined entity-reference lists would exceed the per-message cap. The overflow rejection is atomic; neither row changes.
 
@@ -303,7 +533,7 @@ websocat ws://127.0.0.1:38429/ws
 
 ## Registered request action catalog
 
-The following 279 unique action names have concrete dispatcher registrations in the current backend. The 12 subscription/focus actions in the previous table are additional gateway-handled requests. Availability can still depend on a configured integration, handler mode, or service; registration does not supply credentials, provider installation, a running executor, or permission to external systems.
+The following 281 unique action names have concrete dispatcher registrations in the current backend. The 12 subscription/focus actions in the previous table are additional gateway-handled requests. Availability can still depend on a configured integration, handler mode, or service; registration does not supply credentials, provider installation, a running executor, or permission to external systems.
 
 Payloads are not uniform. Read the corresponding handler request struct before building a non-first-party client. Names below are exact, including `vscode.openFile` and underscore-separated `user_shell.*` actions.
 
@@ -356,6 +586,56 @@ task.walkthrough.get
 
 There are no ordinary dispatcher registrations for direct workflow-step update, delete, or reorder requests. Those operations are available through the workflow HTTP/configuration surfaces and relevant MCP tools.
 
+### Session list projection
+
+`task.session.list` and `GET /api/v1/tasks/{id}/sessions` return compact membership and status rows. The caller must have access to the task. Rows retain session and repository identity, pending actions, runtime activity, cancellation revisions, and parked-work revisions.
+
+Metadata includes the latest agent error and, when available, the current model ID and display name. It excludes other model choices, configuration options, preparation records, and delivery-recovery state. Use `GET /api/v1/task-sessions/{id}` when full session details are needed. An explicit `last_agent_error: null` clears a retained error.
+
+### Partial workflow updates
+
+`workflow.update` and REST `PATCH /api/v1/workflows/:id` change only supplied
+`name`, `description`, `prompt`, and `agent_profile_id` fields. Omitted fields
+and JSON `null` retain stored values; explicit empty strings clear them. Concurrent
+updates to different fields retain both edits across backend services. Supplying
+all four fields, as the workflow editor does, replaces all four values.
+
+Responses and `workflow.updated` events describe the row observed by each write.
+Concurrent events may arrive in a different order from writes. Reconcile with
+`workflow.get` after a gap or an uncertain request outcome.
+
+### Partial task updates
+
+`task.update` and REST `PATCH /api/v1/tasks/:id` change only supplied fields. Concurrent
+ordinary updates to different fields retain both edits, including requests handled by
+separate backend services. Omitted fields and JSON `null` retain current values; explicit
+empty strings keep the field's existing clear behavior, and `repositories: []` clears
+repository associations.
+
+Supply `flag_note` to set the plain-text note on the sidebar flag. The server trims outer whitespace. An empty string removes the flag.
+
+A supplied `metadata` object retains the existing replacement or pending-title merge
+behavior. It does not merge arbitrary keys from competing requests. Server-owned
+lifecycle and handoff records remain protected, and an explicit title resolves pending
+agent naming.
+
+The REST `PATCH /api/v1/tasks/:id/port-forwarding` preference uses the explicit
+metadata merge path. Concurrent admitted merges preserve different ordinary top-level
+keys and omitted task fields across backend services. Supplying the same key uses the
+last committed value. This does not extend ordinary metadata replacement or later
+full-snapshot writes into per-key merges, and nested/null behavior keeps the current
+pending-title database semantics.
+
+GitHub issue linking and unlinking preserve unrelated metadata and omitted task fields,
+including concurrent port-forwarding preference changes. A link replaces the complete
+issue identity together; unlink removes its five issue keys. Legacy issue-watch metadata
+remains separate. These operations retain the ordinary task update notification path.
+
+This guarantee covers ordinary partial updates and participating field-scoped writes.
+Internal full-snapshot and exact/versioned commands retain their own contracts. Responses
+and notifications may observe a later commit; they do not establish a total event order
+or an exact mutation receipt.
+
 ### Sessions, messages, agents, and orchestration
 
 ```text
@@ -394,6 +674,7 @@ message.queue.update
 message.search
 
 agent.cancel
+agent.cancel_turn
 agent.launch
 agent.list
 agent.logs
@@ -412,6 +693,13 @@ permission.respond
 
 `agent.launch`, `agent.stdin`, and related calls are lower-level agent controls. Task clients should normally use `session.launch`, `message.add`, and `session.stop`. Constants such as `agent.prompt`, `message.get`, and `session.set_mode` currently have no dispatcher registration and are deliberately absent.
 
+`agent.cancel_turn` takes `session_id` and `expected_turn_id` and requires
+session-control permission. It stops the specified active turn without posting a
+message or completing the workflow. A stale turn or another cancellation in
+progress returns `CONFLICT`.
+
+`message.list` accepts `session_id`, `limit`, `before`, `after`, and `sort`. Set `include_turns: true` to receive `turns` and `turn_coverage` with the message page. The equivalent HTTP option is `GET /api/v1/task-sessions/{id}/messages?include_turns=true`. Turn context comes from the same reader snapshot as the messages and contains only turns referenced by those messages plus the current active turn. The response has at most one turn per distinct message turn ID and one additional active turn. `turn_coverage.message_ids` lists the returned messages covered by the read; `turn_coverage.active_turn_id` is the active turn observed by that snapshot, or `null` when none was active. Without `include_turns`, the response keeps its message-only shape.
+
 ### Repositories, executors, files, Git, and terminals
 
 ```text
@@ -424,6 +712,7 @@ repository.script.delete
 repository.script.get
 repository.script.list
 repository.script.update
+repository.remote_url.validate
 repository.update
 repository_set.create
 repository_set.delete
@@ -501,6 +790,26 @@ vscode.stop
 
 `ssh.test` checks an SSH profile and `ssh.sessions.list` reads the backend's active SSH-session view; both are registered with literal action names rather than `actions.go` constants. `user_shell.stop` is a compatibility alias for destroy. Port-tunnel handlers require the tunnel service to be wired. Git semantics and destructive behavior are documented in [Git Operations](git-operations.md); executor-specific filesystem and credential boundaries are documented in [Executors](executors.md).
 
+#### Repository clone URL validation
+
+`repository.remote_url.validate` accepts `id` and `remote_url`. It performs the
+same authorization, read-only, and provider identity checks as
+`repository.update`, but writes nothing and publishes no event. The response is
+the bounded preview described in
+[Repair a registered clone URL](git-operations.md#repair-a-registered-clone-url):
+saved and effective URLs, provider identity, `validation_scope`, and `changed`.
+`repository.update` accepts an optional `remote_url` with the same validation.
+`repository.get` returns the committed value.
+
+HTTP equivalents are `POST /api/v1/repositories/{id}/remote-url/validate` and
+`PATCH /api/v1/repositories/{id}`. An omitted or JSON `null` `remote_url` keeps
+the stored value. Invalid or mismatched locators return a validation error,
+a changed saved identity returns a conflict, and the read-only Improve Kandev
+workspace returns a conflict. `repository.updated` includes the committed
+`remote_url` when the stored value is safe to publish.
+
+When a new `message.add` request is rejected by prompt authorization before acceptance, its `FORBIDDEN` response includes `details.code: "message_not_accepted"`. The client can then keep the draft as unsent. An unmarked `FORBIDDEN` does not establish non-acceptance: a retry for an already-persisted message can be denied after access changes. Transport timeouts and ambiguous retries retain their uncertain-delivery handling.
+
 ### Settings, secrets, and automations
 
 ```text
@@ -514,6 +823,8 @@ secrets.reveal
 secrets.update
 
 automation.create
+automation.credential.grant_workspace
+automation.credential.revoke_workspace
 automation.delete
 automation.disable
 automation.enable
@@ -537,6 +848,10 @@ automation.webhook.reveal_secret
 
 These are trusted local-administration operations. In particular, `secrets.reveal` and `automation.webhook.reveal_secret` make the lack of WebSocket authentication security-critical.
 
+Org-secret metadata extends the existing actions: create with `owner_kind: "org"` and `access_policy` (`admins_only` by default, `org`, or `selected_workspaces`). Supply `allowed_workspace_ids` only for `selected_workspaces`. Update uses the same policy fields; visible replacement selections preserve inaccessible saved selections. Org value and policy management requires `org.config.manage`.
+
+`secrets.list` and `GET /api/v1/secrets` accept `owner_kind=org` for org metadata, or `include_org=true` to append eligible org choices to the existing list. Supply `workspace_id` for a workspace picker. Personal-only lists keep their existing defaults. `GET /api/v1/secrets/:id/uses` supports Org usage without an owning workspace, with private details redacted. Org CRUD, reveal, references, and deletion use the existing ID routes without `workspace_id`; eligibility does not grant management authority. See [Org secrets](team-access.md#org-secrets) for the policy and retained-task restrictions.
+
 `secrets.delete` accepts `{ "id": "<secret-id>", "workspace_id": "<optional-workspace-id>", "force": false }`.
 A Workspace secret requires its `workspace_id`. A referenced secret returns `CONFLICT` with `details.code: "secret_in_use"` and `details.references`.
 References contain `kind` (`agent_profile`, `executor_profile`, or `repository`), `id`, `name`, and `key`.
@@ -544,7 +859,7 @@ An inaccessible workspace-scoped profile or repository exposes only its `kind`. 
 The HTTP equivalent, `DELETE /api/v1/secrets/:id`, returns `409` with `code` and `references` at the top level.
 `GET /api/v1/secrets/:id/references` performs the same authorized reference lookup without changing the secret and returns `{ "references": [...] }`. Add `?workspace_id=<workspace-id>` for a Workspace secret. Settings uses this endpoint before it enables deletion; the later `DELETE` still repeats the check.
 
-With `force: true`, deletion preserves the broken bindings. Future launches fail until users repair those bindings.
+With `force: true`, deletion preserves the broken bindings. Org references fail future launches until users repair them. A missing personal Global secret in an agent-profile environment field can instead be logged and omitted during ordinary session startup. Org exposure history remains restrictive for later prompts and shell commands, including after a binding is repaired; existing read/stop permissions stay independent.
 The HTTP override is `?force=true`, combined with `workspace_id` for Workspace secrets.
 Force does not bypass authorization. Reference lookup failures return `INTERNAL_ERROR` (HTTP `500`) and leave the secret intact.
 
@@ -559,6 +874,46 @@ omit workflow and repository data and use a Local scratch workspace. Normal
 tasks require a workflow and remain visible in Kanban and the sidebar. A
 repository-required provider trigger rejects `repository_mode=none` before it
 creates an `AutomationRun`.
+
+`automation.credential.grant_workspace` and
+`automation.credential.revoke_workspace` manage an existing Workspace secret
+binding for one saved automation. Both payloads include `id`, `repository_id`,
+`key`, `expected_automation_revision`, and `expected_credential_revision` from
+the current automation projection. Granting also includes
+`expected_binding_updated_at` and `expected_workspace_owner_updated_at` so the
+approval applies to the binding and ownership revision shown to the owner.
+Granting requires the current workspace owner to own the bound Workspace
+secret; revoking requires the current workspace owner. The response is the updated automation with its safe
+`credential_choices` projection. Secret values and private grant identities are
+not returned. These actions are unavailable to automation configuration MCP.
+
+#### Workspace profile credential bindings over HTTP
+
+The native Settings API uses `GET` and `PATCH /api/v1/workspaces/:id/profile-secret-bindings`. These routes add no WebSocket action or external-agent management capability. Native external profile management still excludes `env_vars` and the new top-level workspace-slot fields.
+
+`GET` returns `{ "slots": [...] }`. Each row contains `slot_id`, `profile_kind` (`agent` or `executor`), `profile_id`, `profile_name`, `key`, `revision`, `state` (`bound`, `unbound`, or `unavailable`), and `can_manage`. An authorized manager can receive the eligible bound `secret_id`; ordinary callers receive safe availability information. Values are never returned. Reads require workspace access, and writes require workspace `secret.manage`.
+
+Send only changed bindings, using the server-issued slot and profile identities and the last observed revision:
+
+```json
+{
+  "bindings": [
+    {
+      "slot_id": "<server-slot-id>",
+      "profile_kind": "executor",
+      "profile_id": "<executor-profile-id>",
+      "secret_id": "<eligible-shared-or-org-secret-id>",
+      "expected_revision": 0
+    }
+  ]
+}
+```
+
+The batch accepts at most 200 changes and commits atomically. A stale revision or changed declaration returns HTTP `409`; reload before retrying. Omitted entries remain unchanged. An empty `secret_id` unbinds an input. A never-bound input has revision `0`; unbinding a bound input retains its revision-bearing record and increments the revision, so an old first-bind request cannot restore it. A successful PATCH acknowledges only the changed inputs in `slots`, using each committed revision and binding state. Merge those rows into the current view, then refresh the list and secret catalog separately. A later refresh failure does not reject the committed save. Validation returns `400`, scope denial `403`, an unreadable workspace `404`, a stale binding `409`, and an unexpected storage failure `5xx`. A rejected authorized input can include its safe `slot_id`; the error never includes its secret ID, name, value, or policy details.
+
+Native profile environment writes request a new input with `workspace_provided: true` and omit `workspace_secret_slot_id`. The response supplies the server-owned ID. To retain an existing input in a replacement environment list, send both that ID and explicit `workspace_provided: true`. To convert its source, remove the slot ID and send `workspace_provided: false` with the replacement literal or direct secret. To remove a saved slot row from a replacement environment list, include its prior opaque ID in the update request’s `removed_workspace_secret_slot_ids` array. Ordinary literal-row removal still uses omission. Omitting the entire environment field preserves it; an older marker-free replacement cannot silently clear a saved workspace source. Concurrent changes to workspace credential sources can reject a stale profile save with `409`; reload before reapplying the edit.
+
+For a supported OpenAI-compatible Agent provider key, the corresponding fields are `provider_api_key_workspace_provided` and `provider_api_key_workspace_slot_id`. A slot and direct `provider_api_key_secret_id` are mutually exclusive. Intent fields are request-only; persisted identities are server-owned. Profile copies receive fresh IDs. Eligibility, runtime failures, and downgrade limits are described in [workspace-provided profile credentials](team-access.md#workspace-provided-profile-credentials).
 
 ### GitHub and GitLab
 
@@ -687,7 +1042,28 @@ mcp.write_task_document
 
 These registrations back Kandev's agent/MCP bridge. The subset registered in a process depends on its MCP handler mode and enabled capabilities. They are internal transport shims: raw `/ws` rejects every one of them before handler dispatch. Use the MCP tools exposed to the agent so tool schemas, task/session scoping, and compatibility handling remain intact. In particular, `mcp.stop_task` is the internal action behind task-mode `stop_task_kandev`; External MCP does not register that tool.
 
+The `mcp.get_task_plan` shim accepts optional `offset`, `limit`, and
+`expected_version` from the agent tool. Offset and limit count Unicode code
+points. Supplying either selects an exact bounded fragment; omitting both
+preserves the full read. Partial results include the snapshot version, whole
+plan lengths, returned lengths, `has_more`, and `next_offset`; a stale expected
+version returns a conflict without content. These fields do not change the
+browser's `task.plan.get` contract. Use
+[the MCP plan-read guide](automation-and-mcp.md#read-only-the-relevant-part-of-a-plan)
+for defaults, bounds, and examples.
+
 ## Emitted notifications and recipients
+
+Executor and executor-profile configuration notifications are sent only to
+eligible recipients. Ownership changes also emit the payload-free
+`executor.catalogue.invalidated` notification so clients discard cached
+configuration and refetch their permitted catalogue, including when access was
+revoked. Failed eligibility resolution does not broadcast private executor
+configuration.
+
+Office task status updates and tree cancellation or restoration publish
+`task.state_changed` after the state commit. Unchanged states and rejected
+writes do not publish a transition.
 
 The following catalog lists actions with current non-test emission paths. It intentionally excludes constants for which no active emitter was found, including the old `acp.*` compatibility constants, `permission.requested`, `input.requested`, `agent.updated`, and `office.activity.created`. Permission and clarification state currently arrives through session message records instead.
 
@@ -775,6 +1151,11 @@ notifications expose the same count aggregated across the task's sessions as
 `session.activity_changed` and `task.updated` even when the coarse lifecycle
 state does not change.
 
+For a credential-protected automation run, the workspace-level
+`session.state_changed` notification contains only `task_id`, `workspace_id`,
+`old_state`, `new_state`, and `updated_at`. It omits session IDs, agent
+summaries, metadata, and error details.
+
 Office workspace notifications are also global; clients filter on `workspace_id`:
 
 ```text
@@ -838,6 +1219,8 @@ overlap, even after client state is rebuilt.
 When both fields are absent, clients preserve their current projection and
 reconcile through normal session refetch after a gap.
 
+Session detail and compact session payloads carry `agent_workspace_path`, the confirmed native working directory of the current session incarnation. It is `null` when Kandev has no committed generation evidence. `workspace_path` remains the effective Files root, and `worktree_path` remains the primary checkout, so the three values can differ after a live repository attachment promotes the task root without restarting the agent. Ready and materialization events also publish `agent_workspace_path`; a client that receives a partial event without the field must preserve its current value, while an explicit `null` clears it.
+
 File changes are batched for up to 100 ms and flushed immediately at 50 entries. `session.shell.output` also represents shell exit events through its payload. Treat all stream messages as lossy and refresh session/Git status after a gap.
 
 ### User-, run-, and metrics-scoped broadcasts
@@ -859,7 +1242,7 @@ Routing is an efficiency mechanism, not the access-control boundary. With authen
 ## Reconnect and troubleshooting
 
 - **Upgrade returns 403:** inspect the browser `Origin` and proxy `Host`. The hostnames must match exactly or both be loopback; ports may differ. A scheme other than `http`/`https` or an origin containing a path is rejected.
-- **Connection works locally but is unsafe remotely:** this is expected with authentication disabled and the `0.0.0.0` default. Enable authentication deliberately and add TLS, or bind/firewall the backend behind a protected proxy before allowing network access.
+- **Connection is reachable over the network with authentication disabled:** restrict the listener or network first. Use an authenticated TLS proxy or a private tunnel for remote access.
 - **Request times out but the mutation happened:** the response may have been dropped or the socket may have closed while the server-side handler continued. Query current state before deciding whether to retry.
 - **Notifications stop or state looks stale:** reconnect, resubscribe, and refetch. Check whether the client is consuming frames quickly enough to avoid the 256-frame drop-new queue.
 - **Session stream is missing:** send `session.subscribe`; for an actively displayed session also send `session.focus`. Verify the payload's `session_id` matches exactly.
@@ -868,5 +1251,24 @@ Routing is an efficiency mechanism, not the access-control boundary. With authen
 - **Responses arrive in the wrong order:** this is normal concurrent dispatch. Match by unique `id`, never arrival order.
 
 Dedicated `/terminal/*target` and `/lsp/:sessionId` WebSockets, plus `/vscode/:sessionId/*path` and `/port-proxy/:sessionId/:port/*path` proxies, are separate protocols. They do not use this JSON envelope and should not be sent `/ws` actions.
+
+Browser terminal streams at `/terminal/*target` and `/api/v1/agent-login/sessions/:sessionId/stream` use WebSocket control pings to stay active through idle proxies. Kandev sends a ping every 54 seconds and closes a connection if it receives no pong for 60 seconds. Configure proxy idle timeouts to at least 60 seconds. The socket continues reading pongs while it forwards terminal input and buffers up to 256 pending messages with a combined payload of 1 MiB. A single larger message can use an otherwise empty buffer. If the pending queue fills, Kandev closes the stream and the existing reconnect behavior applies. These control frames do not contain terminal data and do not change the `/ws` JSON envelope or its 32 MiB message limit.
+
+The browser language-server socket at `/lsp/:sessionId?language=...` carries raw
+LSP JSON-RPC and Kandev control frames. Closing the browser or losing its network
+connection detaches the window from its task-host lease. The lease stays active
+for up to one hour. Reopening the task within that hour can reattach to the lease
+without a second `initialize`. Each window or duplicate tab has its own lease.
+
+**Stop** releases the lease. Two minutes without an open editor, detached
+expiry, capacity eviction, task-runtime shutdown, or backend shutdown also
+releases it. Reattachment cancels the detached deadline. An attached lease has
+no expiry deadline.
+
+`KANDEV_LSP_MAX_CONNECTIONS` counts attached and detached leases. If the limit
+is reached, Kandev evicts the lease that has been detached longest. If all
+leases are attached, Kandev rejects the new request.
+
+The browser shows **Reconnecting** for an uncertain transport loss and retries attachment. A browser-reported `1005` or `1006`, graceful backend restart close `1001`, or backend transport close `4009` does not confirm that the language-server process exited. Close `4006` means the task-host process exited; the editor clears that generation's providers and diagnostics and offers **Retry**. Close `4010` means the task runtime stopped, so the editor ends the lease without reconnecting it. A backend restart releases leases, so the next connection starts a fresh process and repeats project analysis.
 
 Related guides: [Configuration](configuration.md), [Executors](executors.md), [Git Operations](git-operations.md), [Operations](operations.md), [Workflow Import / Export](workflow-import-export.md), and [Workflow Sync](workflow-sync.md).

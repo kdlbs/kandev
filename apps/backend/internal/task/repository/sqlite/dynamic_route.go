@@ -6,33 +6,49 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/jmoiron/sqlx"
 
 	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kandev/kandev/internal/db/dialect"
 )
+
+const unclassifiedRouteStateStarting = "starting"
 
 var _ dynamicruntime.Persistence = (*Repository)(nil)
 var _ dynamicruntime.ContinuationPersistence = (*Repository)(nil)
 var _ dynamicruntime.GenerationStatusClaimer = (*Repository)(nil)
+var _ dynamicruntime.RouteStateSnapshotClaimer = (*Repository)(nil)
+var _ dynamicruntime.UnclassifiedRouteDecisionRecorder = (*Repository)(nil)
+var _ dynamicruntime.UnclassifiedFallbackLaunchClaimer = (*Repository)(nil)
 
 func (r *Repository) SaveRouteState(ctx context.Context, state dynamicruntime.RouteState) error {
 	if isTransientRouteSession(state.SessionID) {
 		return nil
 	}
+	tx, ownerErr := r.db.BeginTxx(ctx, nil)
+	if ownerErr != nil {
+		return ownerErr
+	}
+	defer func() { _ = tx.Rollback() }()
+	sessionID, routeID, ownerErr := r.routeOwnerColumns(ctx, tx, state.SessionID)
+	if ownerErr != nil {
+		return ownerErr
+	}
 	updatedAt := state.UpdatedAt
 	if updatedAt.IsZero() {
 		updatedAt = time.Now().UTC()
 	}
-	_, err := r.db.ExecContext(ctx, r.db.Rebind(`
+	_, err := tx.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO dynamic_route_states (
-			session_id, logical_profile_id, execution_profile_id,
+			session_id, route_id, logical_profile_id, execution_profile_id,
 			route_generation, profile_version, state, continuation_json, policy_state_json, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(session_id) DO UPDATE SET
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT((COALESCE(route_id, session_id))) DO UPDATE SET
 			logical_profile_id = excluded.logical_profile_id,
 			execution_profile_id = excluded.execution_profile_id,
 			route_generation = excluded.route_generation,
@@ -41,9 +57,12 @@ func (r *Repository) SaveRouteState(ctx context.Context, state dynamicruntime.Ro
 			continuation_json = excluded.continuation_json,
 			policy_state_json = excluded.policy_state_json,
 			updated_at = excluded.updated_at
-	`), state.SessionID, state.LogicalProfileID, state.ExecutionProfileID,
+	`), sessionID, routeID, state.LogicalProfileID, state.ExecutionProfileID,
 		state.Generation, state.ProfileVersion, state.Status, state.ContinuationJSON, state.PolicyStateJSON, updatedAt)
-	return err
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ClaimRouteState advances a route generation only when the durable row still
@@ -54,25 +73,34 @@ func (r *Repository) ClaimRouteState(ctx context.Context, expectedGeneration int
 	if isTransientRouteSession(state.SessionID) {
 		return true, nil
 	}
+	tx, ownerErr := r.db.BeginTxx(ctx, nil)
+	if ownerErr != nil {
+		return false, ownerErr
+	}
+	defer func() { _ = tx.Rollback() }()
+	sessionID, routeID, ownerErr := r.routeOwnerColumns(ctx, tx, state.SessionID)
+	if ownerErr != nil {
+		return false, ownerErr
+	}
 	var (
 		result sql.Result
 		err    error
 	)
 	if expectedGeneration == 0 {
-		result, err = r.db.ExecContext(ctx, r.db.Rebind(`
+		result, err = tx.ExecContext(ctx, r.db.Rebind(`
 			INSERT INTO dynamic_route_states (
-				session_id, logical_profile_id, execution_profile_id,
+				session_id, route_id, logical_profile_id, execution_profile_id,
 				route_generation, profile_version, state, continuation_json, policy_state_json, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT(session_id) DO NOTHING
-		`), state.SessionID, state.LogicalProfileID, state.ExecutionProfileID,
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT((COALESCE(route_id, session_id))) DO NOTHING
+		`), sessionID, routeID, state.LogicalProfileID, state.ExecutionProfileID,
 			state.Generation, state.ProfileVersion, state.Status, state.ContinuationJSON, state.PolicyStateJSON, state.UpdatedAt)
 	} else {
-		result, err = r.db.ExecContext(ctx, r.db.Rebind(`
+		result, err = tx.ExecContext(ctx, r.db.Rebind(`
 			UPDATE dynamic_route_states
 			SET logical_profile_id = ?, execution_profile_id = ?,
 				route_generation = ?, profile_version = ?, state = ?, continuation_json = ?, policy_state_json = ?, updated_at = ?
-			WHERE session_id = ? AND route_generation = ?
+			WHERE COALESCE(route_id, session_id) = ? AND route_generation = ?
 		`), state.LogicalProfileID, state.ExecutionProfileID, state.Generation,
 			state.ProfileVersion, state.Status, state.ContinuationJSON, state.PolicyStateJSON, state.UpdatedAt, state.SessionID,
 			expectedGeneration)
@@ -81,7 +109,13 @@ func (r *Repository) ClaimRouteState(ctx context.Context, expectedGeneration int
 		return false, err
 	}
 	rows, err := result.RowsAffected()
-	return rows == 1, err
+	if err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return rows == 1, nil
 }
 
 // ClaimRouteStateFrom updates a route generation only while both its
@@ -100,11 +134,40 @@ func (r *Repository) ClaimRouteStateFrom(
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
 		UPDATE dynamic_route_states
 		SET logical_profile_id = ?, execution_profile_id = ?,
-			route_generation = ?, profile_version = ?, state = ?, continuation_json = ?, policy_state_json = ?, updated_at = ?
-		WHERE session_id = ? AND route_generation = ? AND state = ?
+			route_generation = ?, profile_version = ?, state = ?, policy_state_json = ?, updated_at = ?
+		WHERE COALESCE(route_id, session_id) = ? AND route_generation = ? AND state = ?
 	`), state.LogicalProfileID, state.ExecutionProfileID,
-		state.Generation, state.ProfileVersion, state.Status, state.ContinuationJSON, state.PolicyStateJSON, state.UpdatedAt,
+		state.Generation, state.ProfileVersion, state.Status, state.PolicyStateJSON, state.UpdatedAt,
 		state.SessionID, expectedGeneration, expectedStatus)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	return rows == 1, err
+}
+
+// ClaimRouteStateFromSnapshot atomically updates a same-generation route only
+// while both status and the observed policy JSON still match. Streak updates
+// can remain action_required on both sides, so status alone is not an
+// idempotency fence.
+func (r *Repository) ClaimRouteStateFromSnapshot(
+	ctx context.Context,
+	expectedGeneration int64,
+	expectedStatus string,
+	expectedPolicyState string,
+	state dynamicruntime.RouteState,
+) (bool, error) {
+	if isTransientRouteSession(state.SessionID) {
+		return true, nil
+	}
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
+		UPDATE dynamic_route_states
+		SET logical_profile_id = ?, execution_profile_id = ?,
+			route_generation = ?, profile_version = ?, state = ?, policy_state_json = ?, updated_at = ?
+		WHERE COALESCE(route_id, session_id) = ? AND route_generation = ? AND state = ? AND policy_state_json = ?
+	`), state.LogicalProfileID, state.ExecutionProfileID,
+		state.Generation, state.ProfileVersion, state.Status, state.PolicyStateJSON, state.UpdatedAt,
+		state.SessionID, expectedGeneration, expectedStatus, expectedPolicyState)
 	if err != nil {
 		return false, err
 	}
@@ -123,23 +186,207 @@ func (r *Repository) RecordRouteDecision(ctx context.Context, decision dynamicru
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := recordRouteDecisionTx(ctx, r, tx, decision, state); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// RecordUnclassifiedRouteDecision checks the exact workflow context used to
+// admit the failure while holding the same step-then-task locks as workflow
+// mutations. The route generation and its immutable attempt are committed in
+// that transaction, so a moved or newly vetoed task cannot claim a successor.
+func (r *Repository) RecordUnclassifiedRouteDecision(
+	ctx context.Context,
+	decision dynamicruntime.RouteDecision,
+	state dynamicruntime.RouteState,
+	evidence dynamicruntime.UnclassifiedFailureEvidence,
+) error {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := r.validateUnclassifiedWorkflowContextTx(ctx, tx, evidence); err != nil {
+		return err
+	}
+	if !isTransientRouteSession(state.SessionID) {
+		if err := recordRouteDecisionTx(ctx, r, tx, decision, state); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// ClaimUnclassifiedFallbackLaunch is the final automatic-launch fence. It
+// serializes with step edits and task moves, then confirms that this route
+// generation still owns the starting claim before the detached worker starts
+// the successor.
+func (r *Repository) ClaimUnclassifiedFallbackLaunch(
+	ctx context.Context,
+	decision dynamicruntime.RouteDecision,
+	evidence dynamicruntime.UnclassifiedFailureEvidence,
+) error {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := r.validateUnclassifiedWorkflowContextTx(ctx, tx, evidence); err != nil {
+		return err
+	}
+	query := `SELECT logical_profile_id, execution_profile_id, route_generation, profile_version, state
+		FROM dynamic_route_states WHERE COALESCE(route_id, session_id) = ?`
+	if dialect.IsPostgres(r.db.DriverName()) {
+		query += forUpdateClause
+	}
+	var logicalProfileID, executionProfileID, status string
+	var generation, profileVersion int64
+	if err := tx.QueryRowContext(ctx, r.db.Rebind(query), decision.SessionID).Scan(
+		&logicalProfileID, &executionProfileID, &generation, &profileVersion, &status,
+	); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return dynamicruntime.ErrStaleGeneration
+		}
+		return err
+	}
+	if logicalProfileID != decision.LogicalProfileID || executionProfileID != decision.ExecutionProfileID ||
+		generation != decision.Generation || profileVersion != decision.ProfileVersion || status != unclassifiedRouteStateStarting {
+		return dynamicruntime.ErrStaleGeneration
+	}
+	return tx.Commit()
+}
+
+func (r *Repository) validateUnclassifiedWorkflowContextTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	evidence dynamicruntime.UnclassifiedFailureEvidence,
+) error {
+	if !evidence.TaskScope || evidence.TaskID == "" || !evidence.StepKnown {
+		return dynamicruntime.ErrUnclassifiedWorkflowContextUnavailable
+	}
+	if err := r.lockUnclassifiedWorkflowStep(ctx, tx, evidence.StepID); err != nil {
+		return err
+	}
+	if err := r.validateUnclassifiedTaskStepTx(ctx, tx, evidence); err != nil {
+		return err
+	}
+	if err := r.validateUnclassifiedSessionTaskTx(ctx, tx, evidence); err != nil {
+		return err
+	}
+	return r.validateUnclassifiedStepRevisionTx(ctx, tx, evidence)
+}
+
+func (r *Repository) lockUnclassifiedWorkflowStep(ctx context.Context, tx *sqlx.Tx, stepID string) error {
+	if stepID == "" {
+		return nil
+	}
+	if err := lockWorkflowStepForWrite(ctx, tx, r.db.DriverName(), r.db.Rebind, stepID); err != nil {
+		return fmt.Errorf("%w: lock workflow step: %v", dynamicruntime.ErrUnclassifiedWorkflowContextUnavailable, err)
+	}
+	return nil
+}
+
+func (r *Repository) validateUnclassifiedTaskStepTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	evidence dynamicruntime.UnclassifiedFailureEvidence,
+) error {
+	workflowID, stepID, found, err := r.readTaskStepInTx(ctx, tx, evidence.TaskID)
+	if err != nil {
+		return fmt.Errorf("%w: read task step: %v", dynamicruntime.ErrUnclassifiedWorkflowContextUnavailable, err)
+	}
+	if !found {
+		return dynamicruntime.ErrUnclassifiedWorkflowContextUnavailable
+	}
+	if workflowID != evidence.WorkflowID || stepID != evidence.StepID {
+		return dynamicruntime.ErrUnclassifiedWorkflowContextChanged
+	}
+	return nil
+}
+
+func (r *Repository) validateUnclassifiedSessionTaskTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	evidence dynamicruntime.UnclassifiedFailureEvidence,
+) error {
+	var sessionTaskID string
+	if err := tx.QueryRowContext(ctx, r.db.Rebind(`SELECT task_id FROM task_sessions WHERE id = ?`), evidence.SessionID).Scan(&sessionTaskID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return dynamicruntime.ErrUnclassifiedWorkflowContextUnavailable
+		}
+		return fmt.Errorf("%w: read task session: %v", dynamicruntime.ErrUnclassifiedWorkflowContextUnavailable, err)
+	}
+	if sessionTaskID != evidence.TaskID {
+		return dynamicruntime.ErrUnclassifiedWorkflowContextChanged
+	}
+	return nil
+}
+
+func (r *Repository) validateUnclassifiedStepRevisionTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	evidence dynamicruntime.UnclassifiedFailureEvidence,
+) error {
+	if evidence.StepID == "" {
+		if evidence.StepVeto || !evidence.StepUpdatedAt.IsZero() {
+			return dynamicruntime.ErrUnclassifiedWorkflowContextChanged
+		}
+		return nil
+	}
+
+	stepQuery := `SELECT workflow_id, disable_unclassified_fallback, updated_at FROM workflow_steps WHERE id = ?`
+	if dialect.IsPostgres(r.db.DriverName()) {
+		stepQuery += forUpdateClause
+	}
+	var currentWorkflowID string
+	var veto int
+	var updatedAt time.Time
+	if err := tx.QueryRowContext(ctx, r.db.Rebind(stepQuery), evidence.StepID).Scan(&currentWorkflowID, &veto, &updatedAt); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return dynamicruntime.ErrUnclassifiedWorkflowContextChanged
+		}
+		return fmt.Errorf("%w: read workflow step: %v", dynamicruntime.ErrUnclassifiedWorkflowContextUnavailable, err)
+	}
+	if currentWorkflowID != evidence.WorkflowID || veto != 0 || evidence.StepVeto ||
+		evidence.StepUpdatedAt.IsZero() || !updatedAt.Equal(evidence.StepUpdatedAt) {
+		return dynamicruntime.ErrUnclassifiedWorkflowContextChanged
+	}
+	return nil
+}
+
+func recordRouteDecisionTx(
+	ctx context.Context,
+	r *Repository,
+	tx *sqlx.Tx,
+	decision dynamicruntime.RouteDecision,
+	state dynamicruntime.RouteState,
+) error {
+	sessionID, routeID, ownerErr := r.routeOwnerColumns(ctx, tx, state.SessionID)
+	if ownerErr != nil {
+		return ownerErr
+	}
+	if decision.SessionID != state.SessionID {
+		return fmt.Errorf("route decision owner mismatch")
+	}
 	expectedGeneration := state.Generation - 1
 	var result sql.Result
+	var err error
 	if expectedGeneration == 0 {
 		result, err = tx.ExecContext(ctx, r.db.Rebind(`
 			INSERT INTO dynamic_route_states (
-				session_id, logical_profile_id, execution_profile_id,
+				session_id, route_id, logical_profile_id, execution_profile_id,
 				route_generation, profile_version, state, continuation_json, policy_state_json, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT(session_id) DO NOTHING
-		`), state.SessionID, state.LogicalProfileID, state.ExecutionProfileID,
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT((COALESCE(route_id, session_id))) DO NOTHING
+		`), sessionID, routeID, state.LogicalProfileID, state.ExecutionProfileID,
 			state.Generation, state.ProfileVersion, state.Status, state.ContinuationJSON, state.PolicyStateJSON, state.UpdatedAt)
 	} else {
 		result, err = tx.ExecContext(ctx, r.db.Rebind(`
 			UPDATE dynamic_route_states
 			SET logical_profile_id = ?, execution_profile_id = ?,
 				route_generation = ?, profile_version = ?, state = ?, continuation_json = ?, policy_state_json = ?, updated_at = ?
-			WHERE session_id = ? AND route_generation = ?
+			WHERE COALESCE(route_id, session_id) = ? AND route_generation = ?
 		`), state.LogicalProfileID, state.ExecutionProfileID, state.Generation,
 			state.ProfileVersion, state.Status, state.ContinuationJSON, state.PolicyStateJSON, state.UpdatedAt, state.SessionID,
 			expectedGeneration)
@@ -154,18 +401,13 @@ func (r *Repository) RecordRouteDecision(ctx context.Context, decision dynamicru
 	if rows != 1 {
 		return dynamicruntime.ErrStaleGeneration
 	}
-	createdAt := decisionReasonTime(decision, state)
-	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
-		INSERT INTO dynamic_route_attempts (
-			id, session_id, logical_profile_id, execution_profile_id,
-			route_generation, profile_version, reason, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`), uuid.New().String(), decision.SessionID, decision.LogicalProfileID,
-		decision.ExecutionProfileID, decision.Generation, decision.ProfileVersion,
-		decision.Reason, createdAt); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return r.appendRouteAttemptTx(ctx, tx, dynamicruntime.RouteAttempt{
+		SessionID: decision.SessionID, LogicalProfileID: decision.LogicalProfileID,
+		HistoryProfileID:   decision.HistoryProfileID,
+		ExecutionProfileID: decision.ExecutionProfileID, Generation: decision.Generation,
+		ProfileVersion: decision.ProfileVersion, Reason: decision.Reason,
+		CreatedAt: decisionReasonTime(decision, state),
+	})
 }
 
 func decisionReasonTime(_ dynamicruntime.RouteDecision, state dynamicruntime.RouteState) time.Time {
@@ -179,19 +421,18 @@ func (r *Repository) AppendRouteAttempt(ctx context.Context, attempt dynamicrunt
 	if isTransientRouteSession(attempt.SessionID) {
 		return nil
 	}
-	createdAt := attempt.CreatedAt
-	if createdAt.IsZero() {
-		createdAt = time.Now().UTC()
+	if attempt.CreatedAt.IsZero() {
+		attempt.CreatedAt = time.Now().UTC()
 	}
-	_, err := r.db.ExecContext(ctx, r.db.Rebind(`
-		INSERT INTO dynamic_route_attempts (
-			id, session_id, logical_profile_id, execution_profile_id,
-			route_generation, profile_version, reason, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`), uuid.New().String(), attempt.SessionID, attempt.LogicalProfileID,
-		attempt.ExecutionProfileID, attempt.Generation, attempt.ProfileVersion,
-		attempt.Reason, createdAt)
-	return err
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := r.appendRouteAttemptTx(ctx, tx, attempt); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (r *Repository) LoadRouteState(ctx context.Context, sessionID string) (*dynamicruntime.RouteState, error) {
@@ -200,9 +441,9 @@ func (r *Repository) LoadRouteState(ctx context.Context, sessionID string) (*dyn
 	}
 	state := &dynamicruntime.RouteState{}
 	err := r.ro.QueryRowContext(ctx, r.ro.Rebind(`
-		SELECT session_id, logical_profile_id, execution_profile_id,
+		SELECT COALESCE(route_id, session_id), logical_profile_id, execution_profile_id,
 		route_generation, profile_version, state, continuation_json, policy_state_json, updated_at
-		FROM dynamic_route_states WHERE session_id = ?
+		FROM dynamic_route_states WHERE COALESCE(route_id, session_id) = ?
 	`), sessionID).Scan(
 		&state.SessionID, &state.LogicalProfileID, &state.ExecutionProfileID,
 		&state.Generation, &state.ProfileVersion, &state.Status, &state.ContinuationJSON, &state.PolicyStateJSON, &state.UpdatedAt,
@@ -222,11 +463,52 @@ func (r *Repository) LoadRouteState(ctx context.Context, sessionID string) (*dyn
 // process boundary and must remain a manual recovery decision.
 func (r *Repository) ListPendingRouteStates(ctx context.Context) ([]dynamicruntime.RouteState, error) {
 	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
-		SELECT session_id, logical_profile_id, execution_profile_id,
+		SELECT COALESCE(route_id, session_id), logical_profile_id, execution_profile_id,
 			route_generation, profile_version, state, continuation_json, policy_state_json, updated_at
 		FROM dynamic_route_states
-		WHERE state IN (?, ?) ORDER BY updated_at ASC
+		WHERE session_id IS NOT NULL AND state IN (?, ?) ORDER BY updated_at ASC
 	`), string("retry_wait"), string("waiting_for_reset"))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	states := make([]dynamicruntime.RouteState, 0)
+	for rows.Next() {
+		var state dynamicruntime.RouteState
+		if err := rows.Scan(
+			&state.SessionID, &state.LogicalProfileID, &state.ExecutionProfileID,
+			&state.Generation, &state.ProfileVersion, &state.Status,
+			&state.ContinuationJSON, &state.PolicyStateJSON, &state.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		states = append(states, state)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return states, nil
+}
+
+// ListRecoveryRouteStates returns the routes a person resolves with Retry
+// (action_required) or that wait with no eligible candidate (waiting): the
+// states an opted-in automatic failed-route retry applies to after restart.
+func (r *Repository) ListRecoveryRouteStates(ctx context.Context) ([]dynamicruntime.RouteState, error) {
+	return r.listRouteStatesInStatus(ctx, "action_required", "waiting")
+}
+
+func (r *Repository) listRouteStatesInStatus(ctx context.Context, statuses ...string) ([]dynamicruntime.RouteState, error) {
+	placeholders := strings.TrimSuffix(strings.Repeat("?, ", len(statuses)), ", ")
+	args := make([]any, 0, len(statuses))
+	for _, status := range statuses {
+		args = append(args, status)
+	}
+	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
+		SELECT COALESCE(route_id, session_id), logical_profile_id, execution_profile_id,
+			route_generation, profile_version, state, continuation_json, policy_state_json, updated_at
+		FROM dynamic_route_states
+		WHERE session_id IS NOT NULL AND state IN (`+placeholders+`) ORDER BY updated_at ASC
+	`), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -256,11 +538,11 @@ func (r *Repository) ListPendingRouteStates(ctx context.Context) ([]dynamicrunti
 // session backing the row (see Service.reconcileOrphanedDynamicStartingRoutes).
 func (r *Repository) ListStartingRouteStates(ctx context.Context) ([]dynamicruntime.RouteState, error) {
 	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
-		SELECT session_id, logical_profile_id, execution_profile_id,
+		SELECT COALESCE(route_id, session_id), logical_profile_id, execution_profile_id,
 			route_generation, profile_version, state, continuation_json, policy_state_json, updated_at
 		FROM dynamic_route_states
-		WHERE state = ? ORDER BY updated_at ASC
-	`), "starting")
+		WHERE session_id IS NOT NULL AND state = ? ORDER BY updated_at ASC
+	`), unclassifiedRouteStateStarting)
 	if err != nil {
 		return nil, err
 	}
@@ -298,7 +580,7 @@ func (r *Repository) SaveRouteContinuation(ctx context.Context, record dynamicru
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
 		UPDATE dynamic_route_states
 		SET continuation_json = ?, updated_at = ?
-		WHERE session_id = ? AND route_generation = ?
+		WHERE COALESCE(route_id, session_id) = ? AND route_generation = ?
 	`), string(payload), updatedAt, record.SessionID, record.Generation)
 	if err != nil {
 		return err
@@ -314,26 +596,31 @@ func (r *Repository) SaveRouteContinuation(ctx context.Context, record dynamicru
 }
 
 func (r *Repository) SaveCircuit(ctx context.Context, snapshot dynamicruntime.CircuitSnapshot) error {
+	updatedAt := snapshot.UpdatedAt
+	if updatedAt.IsZero() {
+		updatedAt = time.Now()
+	}
 	_, err := r.db.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO dynamic_resource_circuits
-			(resource_key, state, until_at, code, probe_until, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?)
+			(resource_key, state, until_at, code, probe_until, failure_count, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(resource_key) DO UPDATE SET
 			state = excluded.state,
 			until_at = excluded.until_at,
 			code = excluded.code,
 			probe_until = excluded.probe_until,
+			failure_count = excluded.failure_count,
 			updated_at = excluded.updated_at
-	`), snapshot.Key, snapshot.State, nullableTime(snapshot.Until), snapshot.Code,
-		nullableTime(snapshot.ProbeUntil), time.Now().UTC())
+	`), snapshot.Key, snapshot.State, nullableTime(snapshot.Until.UTC()), snapshot.Code,
+		nullableTime(snapshot.ProbeUntil.UTC()), snapshot.Failures, updatedAt.UTC())
 	return err
 }
 
 func (r *Repository) LoadCircuits(ctx context.Context) ([]dynamicruntime.CircuitSnapshot, error) {
 	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
-		SELECT resource_key, state, until_at, code, probe_until
+		SELECT resource_key, state, until_at, code, probe_until, failure_count, updated_at
 		FROM dynamic_resource_circuits
-		WHERE state <> ? ORDER BY resource_key
+		WHERE state <> ? OR failure_count > 0 ORDER BY resource_key
 	`), dynamicruntime.CircuitClosed)
 	if err != nil {
 		return nil, err
@@ -345,16 +632,19 @@ func (r *Repository) LoadCircuits(ctx context.Context) ([]dynamicruntime.Circuit
 		var until, probeUntil sql.NullTime
 		var state string
 		var code string
-		if err := rows.Scan(&snapshot.Key, &state, &until, &code, &probeUntil); err != nil {
+		if err := rows.Scan(
+			&snapshot.Key, &state, &until, &code, &probeUntil, &snapshot.Failures,
+			&snapshot.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		snapshot.State = dynamicruntime.CircuitState(state)
 		snapshot.Code = routingerr.Code(code)
 		if until.Valid {
-			snapshot.Until = until.Time
+			snapshot.Until = until.Time.UTC()
 		}
 		if probeUntil.Valid {
-			snapshot.ProbeUntil = probeUntil.Time
+			snapshot.ProbeUntil = probeUntil.Time.UTC()
 		}
 		snapshots = append(snapshots, snapshot)
 	}
@@ -399,10 +689,11 @@ func (r *Repository) ListRouteAttempts(ctx context.Context, sessionID string) ([
 		return []dynamicruntime.RouteAttempt{}, nil
 	}
 	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
-		SELECT session_id, logical_profile_id, execution_profile_id,
-			route_generation, profile_version, reason, created_at
+		SELECT COALESCE(route_id, session_id), logical_profile_id,
+			COALESCE(history_profile_id, logical_profile_id), execution_profile_id,
+			route_generation, profile_version, reason, created_at, selection_ordinal
 		FROM dynamic_route_attempts
-		WHERE session_id = ? ORDER BY route_generation ASC
+		WHERE COALESCE(route_id, session_id) = ? ORDER BY route_generation ASC
 	`), sessionID)
 	if err != nil {
 		return nil, err
@@ -411,9 +702,9 @@ func (r *Repository) ListRouteAttempts(ctx context.Context, sessionID string) ([
 	attempts := make([]dynamicruntime.RouteAttempt, 0)
 	for rows.Next() {
 		var attempt dynamicruntime.RouteAttempt
-		if err := rows.Scan(&attempt.SessionID, &attempt.LogicalProfileID,
+		if err := rows.Scan(&attempt.SessionID, &attempt.LogicalProfileID, &attempt.HistoryProfileID,
 			&attempt.ExecutionProfileID, &attempt.Generation, &attempt.ProfileVersion,
-			&attempt.Reason, &attempt.CreatedAt); err != nil {
+			&attempt.Reason, &attempt.CreatedAt, &attempt.SelectionOrdinal); err != nil {
 			return nil, err
 		}
 		attempts = append(attempts, attempt)

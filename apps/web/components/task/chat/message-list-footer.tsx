@@ -1,11 +1,13 @@
 "use client";
 
 import type { Message, TaskSessionState } from "@/lib/types/http";
+import { useSessionComposerRecovery } from "./session-recovery-context";
 import { AgentStatus } from "@/components/task/chat/messages/agent-status";
 import { MessageRenderer } from "@/components/task/chat/message-renderer";
 import { filterLaunchErrorMessages } from "./message-list-shared";
 
 type MessageListFooterProps = {
+  hideDuration?: boolean;
   sessionState?: TaskSessionState;
   sessionId: string | null;
   messages: Message[];
@@ -47,6 +49,7 @@ function findCurrentActionableFailure(
  * missing-branch recovery owning the failure presentation when present.
  */
 export function MessageListFooter({
+  hideDuration,
   sessionState,
   sessionId,
   messages,
@@ -56,6 +59,7 @@ export function MessageListFooter({
   launchErrorStamp,
   launchErrorOccurredAt,
 }: MessageListFooterProps) {
+  const composerOwner = useSessionComposerRecovery(sessionId);
   const currentActionableFailure = findCurrentActionableFailure(messages, footerActionMessages);
   const recoveryOwnsFailure =
     !launchErrorOwned &&
@@ -70,14 +74,18 @@ export function MessageListFooter({
       );
   return (
     <>
-      {!recoveryOwnsFailure && !(launchErrorOwned && sessionState === "FAILED") && (
-        <AgentStatus
-          sessionState={sessionState}
-          sessionId={sessionId}
-          messages={messages}
-          isWorking={isWorking}
-        />
-      )}
+      {!composerOwner?.model &&
+        !composerOwner?.bootstrapSetupError &&
+        !recoveryOwnsFailure &&
+        !(launchErrorOwned && sessionState === "FAILED") && (
+          <AgentStatus
+            hideDuration={hideDuration}
+            sessionState={sessionState}
+            sessionId={sessionId}
+            messages={messages}
+            isWorking={isWorking}
+          />
+        )}
       {visibleFooterActionMessages.map((message) => (
         <MessageRenderer key={message.id} comment={message} isTaskDescription={false} />
       ))}

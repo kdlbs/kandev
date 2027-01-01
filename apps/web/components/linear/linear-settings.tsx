@@ -1,15 +1,17 @@
 "use client";
+import { canManageOrCreateResource } from "@/lib/auth/workspace-resource-management";
+import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-workspace-resource-management";
+import { ConfigurationManagementNotice } from "@/components/settings/configuration-management-notice";
 
 import {
   useCallback,
   useEffect,
-  useRef,
+  useEffectEvent,
   useState,
   type Dispatch,
   type SetStateAction,
 } from "react";
 import { IconHexagon } from "@tabler/icons-react";
-import { Button } from "@kandev/ui/button";
 import { CardContent } from "@kandev/ui/card";
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
@@ -17,11 +19,11 @@ import { Separator } from "@kandev/ui/separator";
 import { Alert, AlertDescription } from "@kandev/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { useToast } from "@/components/toast-provider";
-import { ActionConfirmPopover } from "@/components/confirmation/action-confirm-popover";
-import { InlineConfirmActions } from "@/components/confirmation/inline-confirm-actions";
-import { MobileActionConfirmation } from "@/components/confirmation/mobile-action-confirmation";
 import { SettingsSection } from "@/components/settings/settings-section";
-import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
+import {
+  useSettingsSaveContributor,
+  useSettingsSaveCoordinator,
+} from "@/components/settings/settings-save-provider";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { LinearEnabledControl } from "@/components/linear/linear-enabled-control";
 import {
@@ -29,8 +31,6 @@ import {
   type IntegrationAuthHealth,
 } from "@/components/integrations/auth-status-banner";
 import { WorkspaceScopedSection } from "@/components/integrations/workspace-scoped-section";
-import { INTEGRATION_STATUS_REFRESH_MS } from "@/hooks/domains/integrations/use-integration-availability";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import {
   getLinearConfig,
   setLinearConfig,
@@ -42,6 +42,11 @@ import type { LinearConfig, LinearTeam, TestLinearConnectionResult } from "@/lib
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { settingsCredentialClassName } from "@/components/settings/settings-control";
+import {
+  useLinearConfigPublication,
+  useLinearConfigRefresh,
+} from "@/hooks/domains/linear/use-linear-config-publication";
+import { LinearActionBar } from "./linear-action-bar";
 import { LinearIssueWatchersSection } from "./linear-issue-watchers-section";
 import { INTEGRATION_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/integrations";
 
@@ -191,111 +196,15 @@ function configToHealth(config: LinearConfig | null): IntegrationAuthHealth | nu
   };
 }
 
-type ActionBarProps = {
-  workspaceId: string;
-  testing: boolean;
-  loading: boolean;
-  hasConfig: boolean;
-  disableTest: boolean;
-  onTest: () => void;
-  onDelete: () => void;
-};
-
-function ActionBar({
-  workspaceId,
-  testing,
-  loading,
-  hasConfig,
-  disableTest,
-  onTest,
-  onDelete,
-}: ActionBarProps) {
-  const { t } = useTranslation();
-  const { isFinePointer, isMobile } = useResponsiveBreakpoint();
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const deleteAnchorRef = useRef<HTMLButtonElement>(null);
-  const removeConfirmation = t("linear:removeLinearConfigurationConfirm");
-  const removeLabel = t("linear:removeConfiguration");
-
-  useEffect(() => {
-    if (!hasConfig && confirmingDelete) setConfirmingDelete(false);
-  }, [confirmingDelete, hasConfig]);
-
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        onClick={onTest}
-        disabled={testing || loading || disableTest}
-        className="cursor-pointer"
-        title={disableTest ? t("linear:pasteAnApiKeyToTest") : undefined}
-        data-testid="linear-test-button"
-      >
-        {testing ? t("linear:testing") : t("linear:testConnection")}
-      </Button>
-      {hasConfig && (isMobile || isFinePointer || !confirmingDelete) && (
-        <Button
-          ref={deleteAnchorRef}
-          type="button"
-          variant="destructive"
-          onClick={() => setConfirmingDelete(true)}
-          className="ml-auto cursor-pointer"
-          data-testid="linear-delete-button"
-        >
-          {removeLabel}
-        </Button>
-      )}
-      <MobileActionConfirmation
-        open={hasConfig && confirmingDelete}
-        targetKey={workspaceId}
-        title={removeConfirmation}
-        cancelLabel={t("common:cancel")}
-        confirmLabel={removeLabel}
-        confirmAriaLabel={removeConfirmation}
-        confirmTestId="linear-remove-confirm"
-        onOpenChange={setConfirmingDelete}
-        focusReturnRef={deleteAnchorRef}
-        onConfirm={onDelete}
-        fallback={
-          !isFinePointer ? (
-            <InlineConfirmActions
-              density="touch"
-              testId="linear-remove-inline-confirmation"
-              ariaLabel={removeConfirmation}
-              description={removeConfirmation}
-              cancelLabel={t("common:cancel")}
-              confirmLabel={removeLabel}
-              confirmAriaLabel={removeConfirmation}
-              confirmTestId="linear-remove-confirm"
-              onCancel={() => setConfirmingDelete(false)}
-              onClose={() => setConfirmingDelete(false)}
-              onConfirm={onDelete}
-            />
-          ) : (
-            <ActionConfirmPopover
-              open={confirmingDelete}
-              anchorRef={deleteAnchorRef}
-              title={removeConfirmation}
-              cancelLabel={t("common:cancel")}
-              confirmLabel={removeLabel}
-              confirmAriaLabel={removeConfirmation}
-              confirmTestId="linear-remove-confirm"
-              testId="linear-remove-confirm-popover"
-              onOpenChange={setConfirmingDelete}
-              onCancel={() => setConfirmingDelete(false)}
-              onConfirm={onDelete}
-            />
-          )
-        }
-      />
-    </div>
-  );
+function acceptedFormUpdate(submitted: FormState, accepted: FormState) {
+  return (current: FormState) =>
+    JSON.stringify(current) === JSON.stringify(submitted) ? accepted : current;
 }
 
 type SettingsActionsArgs = {
   workspaceId: string;
   form: FormState;
+  beginWrite: ReturnType<typeof useLinearConfigPublication>["beginWrite"];
   setConfig: (cfg: LinearConfig | null) => void;
   setBaselineConfig: (cfg: LinearConfig | null) => void;
   setForm: Dispatch<SetStateAction<FormState>>;
@@ -305,6 +214,7 @@ type SettingsActionsArgs = {
 function useSettingsActions({
   workspaceId,
   form,
+  beginWrite,
   setConfig,
   setBaselineConfig,
   setForm,
@@ -312,6 +222,7 @@ function useSettingsActions({
 }: SettingsActionsArgs) {
   const { t } = useTranslation();
   const { toast } = useToast();
+  const { runExclusive } = useSettingsSaveCoordinator();
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
 
@@ -336,6 +247,7 @@ function useSettingsActions({
 
   const handleSave = useCallback(async () => {
     const submitted = form;
+    const accept = beginWrite();
     setSaving(true);
     try {
       const saved = await setLinearConfig(
@@ -346,12 +258,12 @@ function useSettingsActions({
         },
         { workspaceId },
       );
-      setConfig(saved);
-      setBaselineConfig(saved);
-      setForm((current) =>
-        JSON.stringify(current) === JSON.stringify(submitted) ? configToForm(saved) : current,
-      );
-      setTestResult(null);
+      if (accept()) {
+        setConfig(saved);
+        setBaselineConfig(saved);
+        setForm(acceptedFormUpdate(submitted, configToForm(saved)));
+        setTestResult(null);
+      }
       toast({ description: t("linear:configurationSaved"), variant: "success" });
     } catch (err) {
       toast({ description: t("linear:saveFailed", { error: String(err) }), variant: "error" });
@@ -359,20 +271,47 @@ function useSettingsActions({
     } finally {
       setSaving(false);
     }
-  }, [workspaceId, form, t, toast, setConfig, setBaselineConfig, setForm, setTestResult]);
+  }, [
+    workspaceId,
+    beginWrite,
+    form,
+    t,
+    toast,
+    setConfig,
+    setBaselineConfig,
+    setForm,
+    setTestResult,
+  ]);
 
   const handleDelete = useCallback(async () => {
-    try {
-      await deleteLinearConfig({ workspaceId });
-      setConfig(null);
-      setBaselineConfig(null);
-      setForm(emptyForm);
-      setTestResult(null);
-      toast({ description: t("linear:configurationRemoved"), variant: "success" });
-    } catch (err) {
-      toast({ description: t("linear:deleteFailed", { error: String(err) }), variant: "error" });
-    }
-  }, [workspaceId, t, toast, setConfig, setBaselineConfig, setForm, setTestResult]);
+    await runExclusive(async () => {
+      const submitted = form;
+      const accept = beginWrite();
+      try {
+        await deleteLinearConfig({ workspaceId });
+        if (accept()) {
+          setConfig(null);
+          setBaselineConfig(null);
+          setForm(acceptedFormUpdate(submitted, emptyForm));
+          setTestResult(null);
+        }
+        toast({ description: t("linear:configurationRemoved"), variant: "success" });
+      } catch (err) {
+        toast({ description: t("linear:deleteFailed", { error: String(err) }), variant: "error" });
+      }
+    });
+  }, [
+    workspaceId,
+    beginWrite,
+    runExclusive,
+    form,
+    t,
+    toast,
+    setConfig,
+    setBaselineConfig,
+    setForm,
+    setTestResult,
+  ]);
 
   return { saving, testing, handleTest, handleSave, handleDelete };
 }
@@ -417,40 +356,40 @@ function useLinearSettings(workspaceId: string) {
   const [loading, setLoading] = useState(true);
   const [testResult, setTestResult] = useState<TestLinearConnectionResult | null>(null);
   const health = configToHealth(config);
+  const { beginRead, beginWrite } = useLinearConfigPublication(workspaceId);
   const { teams, loadingTeams } = useTeamsLoader(workspaceId, config?.hasSecret, config?.lastOk);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const cfg = await getLinearConfig({ workspaceId });
-      setConfig(cfg);
-      setBaselineConfig(cfg);
-      setForm(configToForm(cfg));
-    } catch (err) {
-      toast({
-        description: t("linear:failedToLoadConfig", { error: String(err) }),
-        variant: "error",
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [workspaceId, t, toast]);
+  const reportLoadError = useEffectEvent((error: unknown) => {
+    toast({
+      description: t("linear:failedToLoadConfig", { error: String(error) }),
+      variant: "error",
+    });
+  });
 
   useEffect(() => {
+    let active = true;
+    const load = async () => {
+      const request = beginRead();
+      setLoading(true);
+      try {
+        const cfg = await getLinearConfig({ workspaceId });
+        if (!request.isCurrent()) return;
+        setConfig(cfg);
+        setBaselineConfig(cfg);
+        setForm(configToForm(cfg));
+      } catch (err) {
+        if (!request.isCurrent()) return;
+        reportLoadError(err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
     void load();
-  }, [load]);
+    return () => {
+      active = false;
+    };
+  }, [workspaceId, beginRead]);
 
-  // Background refresh so the auth-health banner picks up new probe results.
-  useEffect(() => {
-    const id = setInterval(() => {
-      getLinearConfig({ workspaceId })
-        .then((cfg) => setConfig(cfg))
-        .catch(() => {
-          /* transient failures are fine — next tick retries */
-        });
-    }, INTEGRATION_STATUS_REFRESH_MS);
-    return () => clearInterval(id);
-  }, [workspaceId]);
+  useLinearConfigRefresh(workspaceId, setConfig, beginRead, loading);
 
   const update = useCallback(
     <K extends keyof FormState>(key: K, value: FormState[K]) =>
@@ -462,6 +401,7 @@ function useLinearSettings(workspaceId: string) {
   const { saving, testing, handleTest, handleSave, handleDelete } = useSettingsActions({
     workspaceId,
     form,
+    beginWrite,
     setConfig,
     setBaselineConfig,
     setForm,
@@ -491,9 +431,13 @@ function useLinearSettings(workspaceId: string) {
 export function LinearConnectionSection({ workspaceId }: { workspaceId: string }) {
   const { t } = useTranslation();
   const s = useLinearSettings(workspaceId);
+  const access = useWorkspaceResourceManagement(workspaceId);
+  const canManage = !s.loading && canManageOrCreateResource(access, s.config);
+  const coordinator = useSettingsSaveCoordinator();
+  const mutationPending = coordinator.exclusiveBusy || coordinator.status === "saving";
   const baseline = configToForm(s.baselineConfig);
   const missingSecret = !s.config?.hasSecret && !s.form.secret;
-  const disableSave = s.saving || missingSecret;
+  const disableSave = s.saving || coordinator.exclusiveBusy || missingSecret;
   const disableTest = missingSecret;
   const revision = JSON.stringify(s.form);
   const dirty = !s.loading && revision !== JSON.stringify(configToForm(s.baselineConfig));
@@ -502,7 +446,7 @@ export function LinearConnectionSection({ workspaceId }: { workspaceId: string }
     id: `linear-config:${workspaceId}`,
     revision,
     isDirty: dirty,
-    canSave: !disableSave,
+    canSave: canManage && !disableSave,
     invalidReason: missingSecret ? t("linear:anApiKeyIsRequired") : undefined,
     save: s.handleSave,
     discard: s.discard,
@@ -516,38 +460,43 @@ export function LinearConnectionSection({ workspaceId }: { workspaceId: string }
       description={t("linear:linearIntegrationDescription")}
       action={<LinearEnabledControl workspaceId={workspaceId} />}
     >
-      <SettingsCard isDirty={dirty}>
-        <CardContent className="space-y-4 pt-6">
-          <IntegrationAuthStatusBanner health={s.health} />
-          <SecretField
-            form={s.form}
-            baseline={baseline}
-            loading={s.loading}
-            update={s.update}
-            hasSavedSecret={!!s.config?.hasSecret}
-          />
-          <TeamSelector
-            form={s.form}
-            baseline={baseline}
-            loading={s.loading}
-            update={s.update}
-            hasSavedSecret={!!s.config?.hasSecret}
-            teams={s.teams}
-            loadingTeams={s.loadingTeams}
-          />
-          <TestResultAlert result={s.testResult} />
-          <Separator />
-          <ActionBar
-            workspaceId={workspaceId}
-            testing={s.testing}
-            loading={s.loading}
-            hasConfig={!!s.config}
-            disableTest={disableTest}
-            onTest={s.handleTest}
-            onDelete={s.handleDelete}
-          />
-        </CardContent>
-      </SettingsCard>
+      {s.config && <ConfigurationManagementNotice teamManaged={s.config.team_managed} />}
+      <fieldset disabled={!canManage} className="min-w-0">
+        <SettingsCard isDirty={dirty}>
+          <CardContent className="space-y-4 pt-6">
+            <IntegrationAuthStatusBanner health={s.health} />
+            <SecretField
+              form={s.form}
+              baseline={baseline}
+              loading={s.loading}
+              update={s.update}
+              hasSavedSecret={!!s.config?.hasSecret}
+            />
+            <TeamSelector
+              form={s.form}
+              baseline={baseline}
+              loading={s.loading}
+              update={s.update}
+              hasSavedSecret={!!s.config?.hasSecret}
+              teams={s.teams}
+              loadingTeams={s.loadingTeams}
+            />
+            <TestResultAlert result={s.testResult} />
+            <Separator />
+            <LinearActionBar
+              canManage={canManage}
+              workspaceId={workspaceId}
+              testing={s.testing}
+              loading={s.loading}
+              mutationPending={mutationPending}
+              hasConfig={!!s.config}
+              disableTest={disableTest}
+              onTest={s.handleTest}
+              onDelete={s.handleDelete}
+            />
+          </CardContent>
+        </SettingsCard>
+      </fieldset>
     </SettingsSection>
   );
 }

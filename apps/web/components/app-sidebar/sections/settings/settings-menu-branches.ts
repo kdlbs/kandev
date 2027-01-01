@@ -1,7 +1,12 @@
 import type { ComponentType } from "react";
+import { IconKey, IconShieldLock } from "@tabler/icons-react";
+import { SSH_CONNECTIONS_SETTINGS_HREF } from "@/lib/settings/ssh-connection-settings-routes";
 import { getExecutorIcon } from "@/lib/executor-icons";
 import { AGENTS_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/agents";
-import { EXECUTORS_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/executors";
+import {
+  EXECUTORS_SETTINGS_HREF,
+  EXECUTOR_POLICY_SETTINGS_HREF,
+} from "@/lib/settings-discovery/catalog/executors";
 import { WORKSPACE_INTEGRATIONS } from "@/lib/settings-discovery/catalog/integrations";
 import { WORKSPACES_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/workspaces";
 import { INTEGRATION_ICONS } from "@/lib/settings/integration-icons";
@@ -128,6 +133,7 @@ export type BranchExecutor = {
 export type WorkspaceBranchOptions = {
   pluginIntegrationEnabled?: (integrationId: string, workspaceId: string) => boolean | undefined;
   canvasesEnabled?: boolean;
+  coordinatorEnabled?: boolean;
 };
 
 /** The menu rows that grow a branch. */
@@ -218,11 +224,15 @@ export function buildWorkspacesBranch(
    */
   visibleIntegrationSlugsFor?: (workspaceId: string) => ReadonlySet<IntegrationSlug> | undefined,
   integrationContributions: ReadonlyArray<BranchIntegrationContribution> = [],
-  { pluginIntegrationEnabled, canvasesEnabled = false }: WorkspaceBranchOptions = {},
+  {
+    pluginIntegrationEnabled,
+    canvasesEnabled = false,
+    coordinatorEnabled = false,
+  }: WorkspaceBranchOptions = {},
 ): SettingsMenuNode[] {
   return orderWorkspacesForDisplay(workspaces, activeWorkspaceId).map((workspace) => {
     const integrationsHref = workspaceSettingsHref(workspace.id, "integrations");
-    const workspaceTabs = getWorkspaceSettingsTabs(canvasesEnabled)
+    const workspaceTabs = getWorkspaceSettingsTabs(canvasesEnabled, coordinatorEnabled)
       .filter(({ tab }) => tab !== "overview")
       .map(({ tab, labelKey, icon }) => ({
         key: `workspace:${workspace.id}:${tab}`,
@@ -316,14 +326,23 @@ export function buildAgentsBranch(
 /**
  * One node per executor, holding its profiles.
  *
- * Most executors use the scoped legacy spellings so their executor breadcrumb
- * matches the branch. A configured Kubernetes executor only discloses its
- * profile children: connection, diagnostics, sessions and workload settings
- * all live on that profile page. Its standalone connection route remains
- * reachable only when there is no profile to recover through.
+ * Profile children always open the canonical profile editor. A configured
+ * Kubernetes executor only discloses its profile children: connection,
+ * diagnostics, sessions and workload settings all live on that profile page.
+ * Its standalone connection route remains reachable only when there is no
+ * profile to recover through.
  */
-export function buildExecutorsBranch(executors: ReadonlyArray<BranchExecutor>): SettingsMenuNode[] {
-  return executors.map((executor) => {
+export function buildExecutorsBranch(
+  executors: ReadonlyArray<BranchExecutor>,
+  {
+    sshEligible = false,
+    canManagePolicy = false,
+  }: {
+    sshEligible?: boolean;
+    canManagePolicy?: boolean;
+  } = {},
+): SettingsMenuNode[] {
+  const nodes: SettingsMenuNode[] = executors.map((executor) => {
     const profiles = executor.profiles ?? [];
     const executorHref =
       executor.type === "k8s" && profiles.length > 0
@@ -337,12 +356,29 @@ export function buildExecutorsBranch(executors: ReadonlyArray<BranchExecutor>): 
       // Same split as agents: the executor ships with kandev, the profiles do not.
       children: profiles.map((profile) => ({
         key: `executor:${executor.id}:profile:${profile.id}`,
-        href: executorProfileSettingsPath(executor, profile.id),
+        href: executorProfileSettingsPath(profile.id),
         label: { text: profile.name },
         isUserRecord: true,
       })),
     };
   });
+  if (canManagePolicy) {
+    nodes.unshift({
+      key: "executor-policy",
+      href: EXECUTOR_POLICY_SETTINGS_HREF,
+      label: { key: "system:executorPolicyTitle" },
+      icon: IconShieldLock,
+    });
+  }
+  if (sshEligible) {
+    nodes.unshift({
+      key: "executors:ssh-connections",
+      href: SSH_CONNECTIONS_SETTINGS_HREF,
+      label: { key: "settings:sshManager.title" },
+      icon: IconKey,
+    });
+  }
+  return nodes;
 }
 
 /** True when `pathname` is this node's page or lives underneath it. */

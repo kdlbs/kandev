@@ -22,6 +22,7 @@ import (
 	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kandev/kandev/internal/office/shared"
 )
 
 // ErrAgentNotFound is wrapped (%w) into GetAgentInstance's not-found error
@@ -46,6 +47,7 @@ const agentInstanceColumns = `
 	COALESCE(agent_id, '')                  AS agent_id,
 	COALESCE(workspace_id, '')              AS workspace_id,
 	name,
+	COALESCE(enabled, 0)                    AS enabled,
 	COALESCE(agent_display_name, '')        AS agent_display_name,
 	COALESCE(model, '')                     AS model,
 	COALESCE(auto_approve, 0)               AS auto_approve,
@@ -64,6 +66,7 @@ const agentInstanceColumns = `
 	COALESCE(skill_ids, '[]')               AS skill_ids,
 	COALESCE(desired_skills, '[]')          AS desired_skills,
 	COALESCE(executor_preference, '')       AS executor_preference,
+	COALESCE(execution_agent_profile_id, '') AS execution_agent_profile_id,
 	COALESCE(pause_reason, '')              AS pause_reason,
 	COALESCE(consecutive_failures, 0)       AS consecutive_failures,
 	NULLIF(failure_threshold, 0)            AS failure_threshold,
@@ -160,7 +163,7 @@ func (r *Repository) insertAgentInstance(
 			max_concurrent_sessions, cooldown_sec, skip_idle_runs,
 			consecutive_failures, failure_threshold,
 			executor_preference, budget_monthly_cents,
-			settings, permissions
+			settings, permissions, execution_agent_profile_id
 		) VALUES (
 			?, ?, ?, ?, ?, ?,
 			?, ?, ?,
@@ -172,7 +175,7 @@ func (r *Repository) insertAgentInstance(
 			?, ?, ?,
 			?, ?,
 			?, ?,
-			'{}', ?
+			'{}', ?, ?
 		)
 	`),
 		agent.ID, agent.AgentID, agent.Name, displayName, agent.Model, agent.Mode,
@@ -185,7 +188,7 @@ func (r *Repository) insertAgentInstance(
 		agent.MaxConcurrentSessions, agent.CooldownSec, boolToInt(agent.SkipIdleRuns),
 		agent.ConsecutiveFailures, threshold,
 		agent.ExecutorPreference, agent.BudgetMonthlyCents,
-		permissions,
+		permissions, agent.ExecutionAgentProfileID,
 	)
 	return err
 }
@@ -271,8 +274,41 @@ func (r *Repository) ListAgentInstancesByIDs(ctx context.Context, ids []string) 
 	return agents, nil
 }
 
-// UpdateAgentInstance updates an existing agent instance.
+// UpdateAgentInstance updates an existing agent instance and preserves its permissions.
 func (r *Repository) UpdateAgentInstance(ctx context.Context, agent *models.AgentInstance) error {
+	query, args := buildAgentInstanceUpdateQuery(agent, nil)
+	_, err := r.db.ExecContext(ctx, r.db.Rebind(query), args...)
+	return err
+}
+
+// UpdateAgentInstancePatch persists an agent profile patch without writing a
+// stale permission map. When expectedPermissions is non-nil, the replacement
+// applies only if the stored map still matches the value read by the caller.
+func (r *Repository) UpdateAgentInstancePatch(
+	ctx context.Context, agent *models.AgentInstance, expectedPermissions *string,
+) error {
+	query, args := buildAgentInstanceUpdateQuery(agent, expectedPermissions)
+	if expectedPermissions == nil {
+		return r.db.QueryRowxContext(ctx, r.db.Rebind(query+` RETURNING permissions`), args...).Scan(&agent.Permissions)
+	}
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(query), args...)
+	if err != nil {
+		return err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return shared.ErrAgentPermissionsChanged
+	}
+	return nil
+}
+
+func buildAgentInstanceUpdateQuery(
+	agent *models.AgentInstance,
+	expectedPermissions *string,
+) (string, []interface{}) {
 	agent.UpdatedAt = time.Now().UTC()
 	desiredSkills := normalizeAgentJSONArray(agent.DesiredSkills)
 	skillIDs := normalizeAgentJSONArray(agent.SkillIDs)
@@ -289,14 +325,39 @@ func (r *Repository) UpdateAgentInstance(ctx context.Context, agent *models.Agen
 	if settings == "" {
 		settings = "{}"
 	}
-	_, err := r.db.ExecContext(ctx, r.db.Rebind(`
+	permissionAssignment := ""
+	permissionArgs := []interface{}{}
+	if expectedPermissions != nil {
+		permissionAssignment = "permissions = ?,"
+		permissionArgs = append(permissionArgs, permissions)
+	}
+	permissionPrecondition := ""
+	if expectedPermissions != nil {
+		permissionPrecondition = " AND permissions = ?"
+	}
+	args := []interface{}{agent.Name, string(agent.Role), agent.Icon, status, status, agent.ReportsTo}
+	args = append(args, permissionArgs...)
+	args = append(args,
+		agent.BudgetMonthlyCents,
+		agent.MaxConcurrentSessions, agent.CooldownSec, boolToInt(agent.SkipIdleRuns),
+		agent.LastRunFinishedAt,
+		skillIDs, desiredSkills, agent.ExecutorPreference,
+		status, agent.PauseReason, threshold, settings,
+		boolToInt(agent.AutoApprove), boolToInt(agent.AllowIndexing), boolToInt(agent.CLIPassthrough),
+		agent.ExecutionAgentProfileID,
+		agent.UpdatedAt, agent.ID,
+	)
+	if expectedPermissions != nil {
+		args = append(args, *expectedPermissions)
+	}
+	query := `
 		UPDATE agent_profiles SET
 			name = ?, role = ?, icon = ?,
 			status = CASE
 				WHEN (status = 'working' AND working_run_id <> '') OR ? = 'working' THEN status
 				ELSE ?
 			END,
-			reports_to = ?, permissions = ?, budget_monthly_cents = ?,
+			reports_to = ?, ` + permissionAssignment + ` budget_monthly_cents = ?,
 			max_concurrent_sessions = ?, cooldown_sec = ?, skip_idle_runs = ?,
 			last_run_finished_at = ?,
 			skill_ids = ?, desired_skills = ?, executor_preference = ?,
@@ -310,17 +371,10 @@ func (r *Repository) UpdateAgentInstance(ctx context.Context, agent *models.Agen
 			END,
 			failure_threshold = ?, settings = ?,
 			auto_approve = ?, allow_indexing = ?, cli_passthrough = ?,
+			execution_agent_profile_id = ?,
 			updated_at = ?
-		WHERE id = ? AND `+agentInstanceFilter+`
-	`), agent.Name, string(agent.Role), agent.Icon, status, status,
-		agent.ReportsTo, permissions, agent.BudgetMonthlyCents,
-		agent.MaxConcurrentSessions, agent.CooldownSec, boolToInt(agent.SkipIdleRuns),
-		agent.LastRunFinishedAt,
-		skillIDs, desiredSkills, agent.ExecutorPreference,
-		status, agent.PauseReason, threshold, settings,
-		boolToInt(agent.AutoApprove), boolToInt(agent.AllowIndexing), boolToInt(agent.CLIPassthrough),
-		agent.UpdatedAt, agent.ID)
-	return err
+		WHERE id = ? AND ` + agentInstanceFilter + permissionPrecondition
+	return query, args
 }
 
 // AgentInstanceConfigFields is the subset of agent_profiles columns a
@@ -454,6 +508,32 @@ func (r *Repository) UpdateAgentStatusFieldsIfCurrent(
 			updated_at = ?
 		WHERE id = ? AND status = ? AND `+agentInstanceFilter+`
 	`), status, status, status, pauseReason, status, now, id, expectedStatus)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return rows > 0, nil
+}
+
+// UnpauseAgentIfCurrent moves a paused agent to newStatus and clears
+// pause_reason, but only while the row still has status='paused' AND
+// pause_reason=expectedReason. Gating on the pause reason as well as the
+// status closes the window where a concurrent writer changes the reason
+// (a second auto-pause landing on an already-paused agent) while status
+// stays 'paused': a status-only guard would accept that write and
+// silently clobber the newer reason instead of refusing it.
+func (r *Repository) UnpauseAgentIfCurrent(
+	ctx context.Context, id, expectedReason, newStatus string,
+) (bool, error) {
+	now := time.Now().UTC()
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
+		UPDATE agent_profiles
+		SET status = ?, pause_reason = '', working_run_id = '', updated_at = ?
+		WHERE id = ? AND status = ? AND pause_reason = ? AND `+agentInstanceFilter+`
+	`), newStatus, now, id, string(models.AgentStatusPaused), expectedReason)
 	if err != nil {
 		return false, err
 	}

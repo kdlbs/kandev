@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures/test-base";
 import { useRegularMode } from "../../helpers/regular-mode";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
 
 useRegularMode();
@@ -24,6 +25,7 @@ test("mobile creates in the selected workspace after leaving an open task", asyn
   const mobile = new MobileKanbanPage(testPage);
   await mobile.goto();
   await mobile.mobileMenuButton.tap();
+  await waitForFiniteAnimations(mobile.menuCard);
   await testPage.getByTestId("mobile-workspace-trigger").tap();
   await testPage.getByTestId(`mobile-workspace-item-${workspaceA.id}`).tap();
   await expect(mobile.taskCard(taskA.id)).toBeVisible({ timeout: 10_000 });
@@ -33,11 +35,11 @@ test("mobile creates in the selected workspace after leaving an open task", asyn
     testPage.locator("header").getByText("Mobile Workspace A Task", { exact: true }),
   ).toBeVisible();
 
-  // The phone task workbench has no workspace picker. Its existing back action
-  // returns to the board, whose responsive Menu drawer owns workspace switching.
+  // Return to the board before checking its workspace-specific creation context.
   await testPage.getByRole("link", { name: "Task overview" }).tap();
   await expect(mobile.mobileKanbanLayout()).toBeVisible();
   await mobile.mobileMenuButton.tap();
+  await waitForFiniteAnimations(mobile.menuCard);
   await testPage.getByTestId("mobile-workspace-trigger").tap();
   await testPage.getByTestId(`mobile-workspace-item-${seedData.workspaceId}`).tap();
 
@@ -50,7 +52,12 @@ test("mobile creates in the selected workspace after leaving an open task", asyn
   await mobile.mobileFab.tap();
   const dialog = testPage.getByTestId("create-task-dialog");
   await expect(dialog).toBeVisible();
-  await dialog.getByTestId("source-mode-scratch").tap();
+  await dialog.getByTestId("mobile-repository-manager").tap();
+  const management = testPage.getByTestId("mobile-repository-management");
+  const removeRepository = management.getByTestId("remove-repo-chip");
+  await expect(removeRepository).toHaveCount(1);
+  await removeRepository.tap();
+  await testPage.getByTestId("mobile-repository-done").tap();
   await dialog.getByTestId("task-title-input").fill(createdTitle);
   await dialog.getByTestId("task-description-input").fill("Created after changing workspace");
   const createOnly = dialog.getByRole("button", { name: "Create only" });
@@ -69,6 +76,7 @@ test("mobile creates in the selected workspace after leaving an open task", asyn
   await expect(mobile.taskCard(taskA.id)).not.toBeVisible();
 
   await mobile.mobileMenuButton.tap();
+  await waitForFiniteAnimations(mobile.menuCard);
   await testPage.getByTestId("mobile-workspace-trigger").tap();
   await testPage.getByTestId(`mobile-workspace-item-${workspaceA.id}`).tap();
   await expect(mobile.taskCard(taskA.id)).toBeVisible({ timeout: 10_000 });

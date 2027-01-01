@@ -15,7 +15,9 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/types"
+	commonwinproc "github.com/kandev/kandev/internal/common/winproc"
 	"github.com/stretchr/testify/require"
+
 	"golang.org/x/sys/windows"
 )
 
@@ -44,6 +46,24 @@ func TestWindowsSetManagedProcGroupStartsSuspended(t *testing.T) {
 	require.NotNil(t, cmd.SysProcAttr)
 	require.NotZero(t, cmd.SysProcAttr.CreationFlags&syscall.CREATE_NEW_PROCESS_GROUP)
 	require.NotZero(t, cmd.SysProcAttr.CreationFlags&windows.CREATE_SUSPENDED)
+}
+
+func TestWindowsProcGroupsHideConsoleWindow(t *testing.T) {
+	for name, configure := range map[string]func(*exec.Cmd){
+		"setProcGroup":        setProcGroup,
+		"setManagedProcGroup": setManagedProcGroup,
+		"setAgentProcGroup":   setAgentProcGroup,
+	} {
+		t.Run(name, func(t *testing.T) {
+			cmd := exec.Command(os.Args[0])
+			configure(cmd)
+
+			require.NotNil(t, cmd.SysProcAttr)
+			flags := cmd.SysProcAttr.CreationFlags
+			require.True(t, cmd.SysProcAttr.HideWindow, "HideWindow = false, want true")
+			require.Equal(t, commonwinproc.NoConsoleWindowFlag(), flags&windows.CREATE_NO_WINDOW, "CreationFlags = %#x, conditional CREATE_NO_WINDOW", flags)
+		})
+	}
 }
 
 func TestWindowsProcessLifecycleJobKillsDescendants(t *testing.T) {

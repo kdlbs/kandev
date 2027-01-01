@@ -1,10 +1,14 @@
 import { getWebSocketClient } from "@/lib/ws/connection";
 import type {
   Automation,
+  AutomationMCPOptions,
   AutomationRun,
+  AutomationRunsPage,
   AutomationSummary,
   CreateAutomationRequest,
   CreateAutomationResponse,
+  AutomationPluginToolGroup,
+  AutomationPluginToolOptionsResponse,
   RevealWebhookSecretResponse,
   UpdateAutomationRequest,
   AddTriggerRequest,
@@ -12,6 +16,7 @@ import type {
   AutomationTrigger,
   TriggerTypeInfo,
   WorkspaceAutomationRun,
+  RetryHistoryPage,
 } from "@/lib/types/automation";
 
 // i18n-exempt: precondition diagnostic for a programmer error; callers branch
@@ -59,12 +64,51 @@ export async function deleteAutomation(id: string): Promise<void> {
   await requireClient().request("automation.delete", { id });
 }
 
+export async function getAutomationPluginToolOptions(
+  workspaceId: string,
+): Promise<AutomationPluginToolGroup[]> {
+  const response = await requireClient().request<AutomationPluginToolOptionsResponse>(
+    "automation.plugin_tool_options",
+    { workspace_id: workspaceId },
+  );
+  return response?.groups ?? [];
+}
+
 export async function enableAutomation(id: string): Promise<Automation> {
   return requireClient().request<Automation>("automation.enable", { id });
 }
 
 export async function disableAutomation(id: string): Promise<Automation> {
   return requireClient().request<Automation>("automation.disable", { id });
+}
+
+export type WorkspaceCredentialGrantRequest = {
+  repository_id: string;
+  key: string;
+  expected_automation_revision: number;
+  expected_credential_revision: number;
+  expected_binding_updated_at?: string;
+  expected_workspace_owner_revision?: number;
+};
+
+export async function grantWorkspaceCredential(
+  id: string,
+  request: WorkspaceCredentialGrantRequest,
+): Promise<Automation> {
+  return requireClient().request<Automation>("automation.credential.grant_workspace", {
+    id,
+    ...request,
+  });
+}
+
+export async function revokeWorkspaceCredential(
+  id: string,
+  request: WorkspaceCredentialGrantRequest,
+): Promise<Automation> {
+  return requireClient().request<Automation>("automation.credential.revoke_workspace", {
+    id,
+    ...request,
+  });
 }
 
 /**
@@ -88,6 +132,32 @@ export async function listAutomationRuns(
 ): Promise<AutomationRun[]> {
   return requireClient().request<AutomationRun[]>("automation.runs.list", {
     automation_id: automationId,
+    ...(limit ? { limit } : {}),
+  });
+}
+
+export async function listAutomationRunPage(
+  automationId: string,
+  cursor?: string,
+  limit = 200,
+): Promise<AutomationRunsPage> {
+  return requireClient().request<AutomationRunsPage>("automation.runs.list", {
+    automation_id: automationId,
+    page: true,
+    ...(cursor ? { cursor } : {}),
+    limit,
+  });
+}
+
+export async function listAutomationRetryHistory(
+  automationId: string,
+  cursor?: string,
+  limit?: number,
+): Promise<RetryHistoryPage> {
+  return requireClient().request<RetryHistoryPage>("automation.runs.list", {
+    automation_id: automationId,
+    history: true,
+    ...(cursor ? { cursor } : {}),
     ...(limit ? { limit } : {}),
   });
 }
@@ -153,8 +223,10 @@ export async function deleteTrigger(id: string): Promise<{ deleted: boolean }> {
   return requireClient().request<{ deleted: boolean }>("automation.trigger.delete", { id });
 }
 
-export async function listTriggerTypes(): Promise<TriggerTypeInfo[]> {
-  return requireClient().request<TriggerTypeInfo[]>("automation.trigger_types", {});
+export async function listTriggerTypes(workspaceId?: string): Promise<TriggerTypeInfo[]> {
+  return requireClient().request<TriggerTypeInfo[]>("automation.trigger_types", {
+    workspace_id: workspaceId,
+  });
 }
 
 export async function deleteAutomationRun(
@@ -184,5 +256,48 @@ export async function stopAutomationRun(
   return requireClient().request<{ run_id: string; status: string }>("automation.run.stop", {
     automation_id: automationId,
     run_id: runId,
+  });
+}
+
+export type PluginWebhookBinding = {
+  binding: { id: string; trigger_id: string };
+  path: string;
+  secret?: string;
+};
+export type PluginWebhookReceipt = {
+  task_id?: string;
+  id: string;
+  state: string;
+  reason: string;
+  run_id?: string;
+  created_at: number;
+};
+export function managePluginWebhook(
+  automationId: string,
+  triggerId: string,
+  operation: "get" | "configure" | "reveal" | "rotate" | "delete",
+) {
+  return requireClient().request<PluginWebhookBinding | null>("automation.webhook_binding", {
+    automation_id: automationId,
+    trigger_id: triggerId,
+    operation,
+  });
+}
+export function listPluginWebhookReceipts(automationId: string) {
+  return requireClient().request<PluginWebhookReceipt[]>("automation.webhook_binding", {
+    automation_id: automationId,
+    operation: "receipts",
+  });
+}
+
+export async function getAutomationMCPOptions(
+  workspaceId: string,
+  profileId: string,
+  repositoryIds: string[],
+): Promise<AutomationMCPOptions> {
+  return requireClient().request<AutomationMCPOptions>("automation.mcp_options", {
+    workspace_id: workspaceId,
+    agent_profile_id: profileId,
+    repository_ids: repositoryIds,
   });
 }

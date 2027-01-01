@@ -1,13 +1,24 @@
 "use client";
 
-import { useId, useState, type KeyboardEvent } from "react";
-import { IconGitPullRequest, IconLoader2, IconX } from "@tabler/icons-react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
 import { PRCIPopover } from "@/components/github/pr-ci-popover";
-import { getPRStatusColor, pickDefaultPR } from "@/components/github/pr-task-icon";
+import {
+  getPRStatusAccessibleLabels,
+  getPRMultiStatusColor,
+  hasPRMergeConflict,
+  pickDefaultPR,
+} from "@/components/github/pr-task-icon";
+import {
+  conflictHasFailure,
+  getPRCIState,
+  getTaskPRCornerProgress,
+} from "@/components/github/pr-ci-state";
+import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
 import { prIdentitySlug } from "@/components/github/pr-utils";
 import { usePRFeedbackBackgroundSync } from "@/hooks/domains/github/use-pr-ci-popover";
-import { useAppStore } from "@/components/state-provider";
+import { taskPRUnlinkErrorDescription } from "@/hooks/domains/github/task-pr-mutations";
+import { useTaskWorkspaceId } from "@/components/task/task-workspace-context";
 import { useToast } from "@/components/toast-provider";
 import type { TaskPR } from "@/lib/types/github";
 import { useTranslation } from "react-i18next";
@@ -18,7 +29,7 @@ import { useTranslation } from "react-i18next";
  * PR (keyed by id) so the hook count stays stable as the list changes.
  */
 function PRFeedbackWarmer({ pr }: { pr: TaskPR }) {
-  const workspaceId = useAppStore((state) => state.workspaces.activeId);
+  const workspaceId = useTaskWorkspaceId(pr.task_id);
   usePRFeedbackBackgroundSync(workspaceId, pr);
   return null;
 }
@@ -41,68 +52,128 @@ function PRTab({
   panelId,
   active,
   onSelect,
-  canRemove,
-  removing,
-  onRemove,
 }: {
   pr: TaskPR;
   uid: string;
   panelId: string;
   active: boolean;
   onSelect: (pr: TaskPR) => void;
-  canRemove: boolean;
-  removing: boolean;
-  onRemove?: (pr: TaskPR) => void;
 }) {
   const { t } = useTranslation();
+  const identity = `${pr.owner ? `${pr.owner}/` : ""}${pr.repo} #${pr.pr_number}`;
+  const accessibleName = [
+    identity,
+    ...getPRStatusAccessibleLabels(pr, t),
+    ...(hasPRMergeConflict(pr) ? [t("github:conflicts")] : []),
+  ].join(", ");
+  const singlePR = [pr];
   return (
-    <div className="flex shrink-0 items-center rounded-md border border-transparent">
-      <button
-        type="button"
-        role="tab"
-        id={prTabDomId(uid, pr)}
-        // Roving tabindex (WAI-ARIA tabs pattern): only the active tab is in the
-        // page tab order; ArrowLeft/ArrowRight move between tabs.
-        tabIndex={active ? 0 : -1}
-        aria-selected={active}
-        aria-controls={panelId}
-        data-testid={`pr-popover-tab-${prIdentitySlug(pr)}`}
-        data-active={active ? "true" : "false"}
-        onClick={() => onSelect(pr)}
-        className={cn(
-          "flex min-h-6 cursor-pointer items-center gap-1 rounded-md border border-transparent px-2 py-1 text-xs whitespace-nowrap transition-colors [@media(pointer:coarse)]:min-h-11",
-          active
-            ? "border-primary/50 bg-card text-foreground"
-            : "text-muted-foreground hover:bg-muted",
-        )}
-      >
-        <IconGitPullRequest className={cn("h-3.5 w-3.5", getPRStatusColor(pr))} />
-        <span className="font-medium">
-          {pr.repo} #{pr.pr_number}
-        </span>
-      </button>
-      {canRemove && (
-        <button
-          type="button"
-          data-testid={`pr-popover-remove-${prIdentitySlug(pr)}`}
-          aria-label={t("github:removeFromTask", { repo: pr.repo, prnumber: pr.pr_number })}
-          disabled={removing}
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            onRemove?.(pr);
-          }}
-          className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-wait disabled:opacity-60 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-        >
-          {removing ? (
-            <IconLoader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-          ) : (
-            <IconX className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
-        </button>
+    <button
+      type="button"
+      role="tab"
+      id={prTabDomId(uid, pr)}
+      // Roving tabindex (WAI-ARIA tabs pattern): only the active tab is in the
+      // page tab order; ArrowLeft/ArrowRight move between tabs.
+      tabIndex={active ? 0 : -1}
+      aria-label={accessibleName}
+      aria-selected={active}
+      aria-controls={panelId}
+      title={identity}
+      data-testid={`pr-popover-tab-${prIdentitySlug(pr)}`}
+      data-active={active ? "true" : "false"}
+      onClick={() => onSelect(pr)}
+      className={cn(
+        "flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-md border border-transparent px-2 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [@media(pointer:coarse)]:min-h-12 [@media(max-width:767px)]:min-h-12 max-md:flex-1 max-md:basis-32",
+        active
+          ? "border-primary/50 bg-card text-foreground"
+          : "text-muted-foreground hover:border-border/70 hover:bg-muted",
       )}
-    </div>
+    >
+      <PRStatusGlyph
+        size="task"
+        colorClassName={getPRMultiStatusColor(pr)}
+        hasMergeConflicts={hasPRMergeConflict(pr)}
+        ciState={getPRCIState(pr)}
+        cornerHasProgress={getTaskPRCornerProgress(singlePR)}
+        cornerHasFailure={conflictHasFailure(singlePR)}
+      />
+      <span className="flex min-w-0 gap-1 font-medium">
+        <span className="min-w-0 max-w-[11rem] truncate max-md:max-w-full">{pr.repo}</span>
+        <span className="shrink-0">#{pr.pr_number}</span>
+      </span>
+    </button>
   );
+}
+
+type MultiPRCIPopoverProps = {
+  prs: TaskPR[];
+  enabled: boolean;
+  onOpenDetailPanel?: (pr: TaskPR) => void;
+  refreshTaskPR?: () => void | Promise<void>;
+  onRemovePR?: (pr: TaskPR) => Promise<void>;
+  onCollapseFocus?: (remainingPR: TaskPR) => void;
+};
+
+type MultiPRUnlinkOptions = {
+  prs: TaskPR[];
+  selected: TaskPR | null;
+  uid: string;
+  setSelectedPR: (id: string) => void;
+  onRemovePR?: (pr: TaskPR) => Promise<void>;
+  onCollapseFocus?: (remainingPR: TaskPR) => void;
+};
+
+function useMultiPRUnlink({
+  prs,
+  selected,
+  uid,
+  setSelectedPR,
+  onRemovePR,
+  onCollapseFocus,
+}: MultiPRUnlinkOptions) {
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const selectedIdRef = useRef(selected?.id ?? null);
+  const { toast } = useToast();
+  const { t } = useTranslation();
+
+  useEffect(() => {
+    if (!removingId) selectedIdRef.current = selected?.id ?? null;
+  }, [removingId, selected?.id]);
+
+  const selectPR = (id: string) => {
+    selectedIdRef.current = id;
+    setSelectedPR(id);
+  };
+
+  const removePR = async (pr: TaskPR) => {
+    if (!onRemovePR || removingId) return;
+    setRemovingId(pr.id);
+    try {
+      await onRemovePR(pr);
+      const removedIndex = prs.findIndex((candidate) => candidate.id === pr.id);
+      const next = prs[removedIndex + 1] ?? prs[removedIndex - 1];
+      if (next && prs.length > 2 && selectedIdRef.current === pr.id) {
+        selectPR(next.id);
+        document.getElementById(prTabDomId(uid, next))?.focus();
+      } else if (next && prs.length === 2) {
+        onCollapseFocus?.(next);
+      }
+    } catch (error) {
+      toast({
+        title: t("github:failedToUnlinkPullRequest"),
+        description: taskPRUnlinkErrorDescription(
+          error,
+          t("github:selectWorkspace"),
+          t("github:thePullRequestIsStillLinked"),
+        ),
+        variant: "error",
+      });
+    } finally {
+      setRemovingId(null);
+    }
+  };
+
+  return { removingId, removePR, selectPR };
 }
 
 /**
@@ -118,14 +189,7 @@ export function MultiPRCIPopover({
   refreshTaskPR,
   onRemovePR,
   onCollapseFocus,
-}: {
-  prs: TaskPR[];
-  enabled: boolean;
-  onOpenDetailPanel?: (pr: TaskPR) => void;
-  refreshTaskPR?: () => void | Promise<void>;
-  onRemovePR?: (pr: TaskPR) => Promise<void>;
-  onCollapseFocus?: (remainingPR: TaskPR) => void;
-}) {
+}: MultiPRCIPopoverProps) {
   const { t } = useTranslation();
   // `overrideId` is only set when the user activates a tab. The displayed PR is
   // derived: honour the override while it still exists, otherwise fall back to
@@ -137,41 +201,17 @@ export function MultiPRCIPopover({
   // always references an element that exists in the DOM.
   const uid = useId();
   const panelId = `${uid}-pr-ci-tabpanel`;
-  const [removingId, setRemovingId] = useState<string | null>(null);
-  const { toast } = useToast();
   const selected = prs.find((p) => p.id === overrideId) ?? pickDefaultPR(prs);
+  const { removingId, removePR, selectPR } = useMultiPRUnlink({
+    prs,
+    selected,
+    uid,
+    setSelectedPR: setOverrideId,
+    onRemovePR,
+    onCollapseFocus,
+  });
   if (!selected) return null;
-
-  const removePR = async (pr: TaskPR) => {
-    if (!onRemovePR || removingId) return;
-    setRemovingId(pr.id);
-    try {
-      await onRemovePR(pr);
-      if (selected.id === pr.id) {
-        const removedIndex = prs.findIndex((candidate) => candidate.id === pr.id);
-        const next = prs[removedIndex + 1] ?? prs[removedIndex - 1];
-        if (next && prs.length > 2) {
-          setOverrideId(next.id);
-          // Keep keyboard focus on the deterministic adjacent tab while the
-          // multi-PR surface remains mounted.
-          document.getElementById(prTabDomId(uid, next))?.focus();
-        } else if (next) {
-          // The parent collapses to its single-PR surface after a two-to-one
-          // removal, so let it restore focus to the surviving trigger.
-          onCollapseFocus?.(next);
-        }
-      }
-    } catch (error) {
-      toast({
-        title: t("github:failedToUnlinkPullRequest"),
-        description:
-          error instanceof Error ? error.message : t("github:thePullRequestIsStillLinked"),
-        variant: "error",
-      });
-    } finally {
-      setRemovingId(null);
-    }
-  };
+  const canRemovePR = prs.length > 1 && Boolean(onRemovePR);
 
   // ArrowLeft/ArrowRight move selection (and focus) within the tablist,
   // wrapping at the ends — selection follows focus, per the ARIA tabs pattern.
@@ -181,12 +221,12 @@ export function MultiPRCIPopover({
     const idx = prs.findIndex((p) => p.id === selected.id);
     const delta = e.key === "ArrowRight" ? 1 : -1;
     const next = prs[(idx + delta + prs.length) % prs.length];
-    setOverrideId(next.id);
+    selectPR(next.id);
     document.getElementById(prTabDomId(uid, next))?.focus();
   };
 
   return (
-    <div data-testid="pr-multi-popover" className="flex flex-col gap-2">
+    <div data-testid="pr-multi-popover" className="flex min-h-0 flex-1 flex-col gap-2">
       {prs
         .filter((p) => p.state === "open")
         .map((pr) => (
@@ -196,7 +236,7 @@ export function MultiPRCIPopover({
         role="tablist"
         aria-label={t("github:pullRequests")}
         data-testid="pr-multi-popover-tabs"
-        className="flex gap-1 overflow-x-auto border-b border-border/50 pb-2"
+        className="flex shrink-0 flex-wrap content-start gap-1 overflow-x-hidden overflow-y-auto overscroll-contain border-b border-border/50 pb-2 max-h-24 max-md:h-[min(8rem,20dvh)] max-md:max-h-none"
         onKeyDown={onTablistKeyDown}
       >
         {prs.map((pr) => (
@@ -206,19 +246,32 @@ export function MultiPRCIPopover({
             uid={uid}
             panelId={panelId}
             active={pr.id === selected.id}
-            onSelect={(p) => setOverrideId(p.id)}
-            canRemove={prs.length > 1 && Boolean(onRemovePR)}
-            removing={removingId === pr.id}
-            onRemove={(p) => void removePR(p)}
+            onSelect={(p) => selectPR(p.id)}
           />
         ))}
       </div>
-      <div role="tabpanel" id={panelId} aria-labelledby={prTabDomId(uid, selected)}>
+      <div
+        role="tabpanel"
+        id={panelId}
+        aria-labelledby={prTabDomId(uid, selected)}
+        className="flex min-h-0 flex-1 flex-col"
+      >
         <PRCIPopover
           pr={selected}
           enabled={enabled}
           onOpenDetailPanel={onOpenDetailPanel ? () => onOpenDetailPanel(selected) : undefined}
           refreshTaskPR={refreshTaskPR}
+          onRemovePR={canRemovePR ? () => removePR(selected) : undefined}
+          removing={canRemovePR ? removingId !== null : undefined}
+          removeTestId={canRemovePR ? `pr-popover-remove-${prIdentitySlug(selected)}` : undefined}
+          removeLabel={
+            canRemovePR
+              ? t("github:removeFromTask", {
+                  repo: selected.owner ? `${selected.owner}/${selected.repo}` : selected.repo,
+                  prnumber: selected.pr_number,
+                })
+              : undefined
+          }
         />
       </div>
     </div>

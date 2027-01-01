@@ -1,3 +1,4 @@
+import { StateProvider } from "@/components/state-provider";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LinearConfig } from "@/lib/types/linear";
@@ -14,6 +15,13 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
 }));
 
+let authority = true;
+vi.mock("@/hooks/domains/workspace/use-workspace-resource-management", () => ({
+  useWorkspaceResourceManagement: () => ({
+    canCreate: authority,
+    canManage: (resource?: { can_manage?: boolean }) => authority && resource?.can_manage !== false,
+  }),
+}));
 let finePointer = true;
 let isMobile = false;
 const DELETE_BUTTON_TEST_ID = "linear-delete-button";
@@ -53,15 +61,18 @@ const config: LinearConfig = {
 
 function renderSection() {
   return render(
-    <SettingsSaveProvider>
-      <LinearConnectionSection workspaceId="workspace-a" />
-    </SettingsSaveProvider>,
+    <StateProvider>
+      <SettingsSaveProvider>
+        <LinearConnectionSection workspaceId="workspace-a" />
+      </SettingsSaveProvider>
+    </StateProvider>,
   );
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
+  authority = true;
   finePointer = true;
   isMobile = false;
   mocks.getConfig.mockResolvedValue(config);
@@ -163,4 +174,23 @@ describe("LinearConnectionSection removal", () => {
     expect(screen.queryByTestId(CONFIRM_POPOVER_TEST_ID)).toBeNull();
     expect(mocks.deleteConfig).not.toHaveBeenCalled();
   });
+});
+
+it("retains Linear Reset after draft authority is revoked", async () => {
+  const view = renderSection();
+  const token = await screen.findByTestId("linear-secret-input");
+  fireEvent.change(token, { target: { value: "retained-draft" } });
+  await screen.findByRole("button", { name: "Save changes" });
+  authority = false;
+  view.rerender(
+    <StateProvider>
+      <SettingsSaveProvider>
+        <LinearConnectionSection workspaceId="workspace-a" />
+      </SettingsSaveProvider>
+    </StateProvider>,
+  );
+  expect(screen.getByRole("button", { name: "Save changes" })).toHaveProperty("disabled", true);
+  fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+  await waitFor(() => expect(token).toHaveProperty("value", ""));
+  expect(mocks.setConfig).not.toHaveBeenCalled();
 });

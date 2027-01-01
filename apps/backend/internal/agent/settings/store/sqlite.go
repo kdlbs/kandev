@@ -21,11 +21,13 @@ import (
 )
 
 type sqliteRepository struct {
-	db      *sqlx.DB // writer
-	ro      *sqlx.DB // reader
-	ownsDB  bool
-	log     *logger.Logger
-	migrate *db.MigrateLogger
+	db                             *sqlx.DB // writer
+	ro                             *sqlx.DB // reader
+	ownsDB                         bool
+	log                            *logger.Logger
+	migrate                        *db.MigrateLogger
+	profileOrderAfterLock          func(operation, agentID string) error
+	profileOrderAfterOwnershipRead func(profileID, agentID, workspaceID string) error
 }
 
 var _ Repository = (*sqliteRepository)(nil)
@@ -103,10 +105,28 @@ func (r *sqliteRepository) initSchema() error {
 		consecutive_failures INTEGER NOT NULL DEFAULT 0,
 		failure_threshold INTEGER NOT NULL DEFAULT 3,
 		executor_preference TEXT NOT NULL DEFAULT '',
+		execution_agent_profile_id TEXT NOT NULL DEFAULT '',
+		execution_grade TEXT NOT NULL DEFAULT '',
 		budget_monthly_cents INTEGER NOT NULL DEFAULT 0,
 		settings TEXT NOT NULL DEFAULT '{}',
 		permissions TEXT NOT NULL DEFAULT '{}',
 		command_prefix TEXT NOT NULL DEFAULT '',
+		provider_kind TEXT NOT NULL DEFAULT '',
+		provider_base_url TEXT NOT NULL DEFAULT '',
+		provider_api_key_secret_id TEXT NOT NULL DEFAULT '',
+		provider_api_key_workspace_slot_id TEXT NOT NULL DEFAULT '',
+		cursor_mcp_auth_enabled INTEGER NOT NULL DEFAULT 1,
+		cursor_plugins_mcp_enabled INTEGER NOT NULL DEFAULT 1,
+		mcp_selection_mode TEXT NOT NULL DEFAULT 'inherit',
+		mcp_selected_servers TEXT NOT NULL DEFAULT '[]',
+		copilot_selected_plugins TEXT NOT NULL DEFAULT '[]',
+		sort_order INTEGER NOT NULL DEFAULT 0,
+		FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE
+	);
+
+	CREATE TABLE IF NOT EXISTS agent_profile_orders (
+		agent_id TEXT PRIMARY KEY,
+		revision INTEGER NOT NULL DEFAULT 0,
 		FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE
 	);
 
@@ -120,9 +140,123 @@ func (r *sqliteRepository) initSchema() error {
 		FOREIGN KEY (profile_id) REFERENCES agent_profiles(id) ON DELETE CASCADE
 	);
 
+	CREATE TABLE IF NOT EXISTS workspace_builtin_mcp_policies (
+		workspace_id TEXT PRIMARY KEY,
+		schema_version INTEGER NOT NULL,
+		revision BIGINT NOT NULL CHECK (revision > 0),
+		packages_json TEXT NOT NULL,
+		updated_by TEXT NOT NULL,
+		updated_at TIMESTAMP NOT NULL
+	);
+
+	CREATE TABLE IF NOT EXISTS mcp_server_definitions (
+		id TEXT PRIMARY KEY,
+		workspace_id TEXT NOT NULL,
+		runtime_name TEXT NOT NULL,
+		normalized_runtime_name TEXT NOT NULL,
+		display_name TEXT NOT NULL,
+		description TEXT NOT NULL DEFAULT '',
+		enabled INTEGER NOT NULL DEFAULT 1,
+		execution_mode TEXT NOT NULL,
+		transport TEXT NOT NULL,
+		configuration_json TEXT NOT NULL DEFAULT '{}',
+		secret_bindings_json TEXT NOT NULL DEFAULT '[]',
+		source TEXT NOT NULL,
+		source_identity TEXT NOT NULL DEFAULT '',
+		revision INTEGER NOT NULL DEFAULT 1,
+		created_at TIMESTAMP NOT NULL,
+		updated_at TIMESTAMP NOT NULL,
+		UNIQUE (workspace_id, normalized_runtime_name)
+	);
+
+	CREATE TABLE IF NOT EXISTS mcp_registry_entries (
+		identity TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		version TEXT NOT NULL,
+		status TEXT NOT NULL DEFAULT 'active',
+		status_message TEXT NOT NULL DEFAULT '',
+		payload_json TEXT NOT NULL,
+		revision INTEGER NOT NULL DEFAULT 1,
+		updated_at TIMESTAMP NOT NULL,
+		synced_at TIMESTAMP NOT NULL
+	);
+
+	CREATE TABLE IF NOT EXISTS mcp_registry_sync_state (
+		id INTEGER PRIMARY KEY,
+		last_successful_at TIMESTAMP,
+		last_attempt_at TIMESTAMP,
+		updated_since TIMESTAMP,
+		degraded INTEGER NOT NULL DEFAULT 0,
+		last_error TEXT NOT NULL DEFAULT ''
+	);
+
+	CREATE TABLE IF NOT EXISTS workspace_agent_profile_mcp_selections (
+		workspace_id TEXT NOT NULL,
+		profile_id TEXT NOT NULL,
+		mcp_server_id TEXT NOT NULL,
+		PRIMARY KEY (workspace_id, profile_id, mcp_server_id),
+		FOREIGN KEY (profile_id) REFERENCES agent_profiles(id) ON DELETE CASCADE,
+		FOREIGN KEY (mcp_server_id) REFERENCES mcp_server_definitions(id) ON DELETE CASCADE
+	);
+
+	CREATE TABLE IF NOT EXISTS repository_mcp_selections (
+		repository_id TEXT NOT NULL,
+		mcp_server_id TEXT NOT NULL,
+		PRIMARY KEY (repository_id, mcp_server_id),
+		FOREIGN KEY (mcp_server_id) REFERENCES mcp_server_definitions(id) ON DELETE CASCADE
+	);
+
+	CREATE TABLE IF NOT EXISTS task_mcp_selections (
+		task_id TEXT NOT NULL,
+		mcp_server_id TEXT NOT NULL,
+		PRIMARY KEY (task_id, mcp_server_id),
+		FOREIGN KEY (mcp_server_id) REFERENCES mcp_server_definitions(id) ON DELETE CASCADE
+	);
+
+	CREATE TABLE IF NOT EXISTS task_session_mcp_selections (
+		task_session_id TEXT NOT NULL,
+		mcp_server_id TEXT NOT NULL,
+		PRIMARY KEY (task_session_id, mcp_server_id),
+		FOREIGN KEY (mcp_server_id) REFERENCES mcp_server_definitions(id) ON DELETE CASCADE
+	);
+
+	CREATE TABLE IF NOT EXISTS task_session_mcp_exclusions (
+		workspace_id TEXT NOT NULL,
+		task_session_id TEXT NOT NULL,
+		mcp_server_id TEXT NOT NULL REFERENCES mcp_server_definitions(id) ON DELETE CASCADE,
+		PRIMARY KEY (workspace_id, task_session_id, mcp_server_id)
+	);
+	CREATE INDEX IF NOT EXISTS idx_task_session_mcp_exclusions_definition
+		ON task_session_mcp_exclusions(mcp_server_id);
+	CREATE TABLE IF NOT EXISTS mcp_task_session_apply_state (
+		task_session_id TEXT PRIMARY KEY,
+		desired_revision INTEGER NOT NULL DEFAULT 0,
+		applied_revision INTEGER NOT NULL DEFAULT 0,
+		apply_state TEXT NOT NULL DEFAULT '',
+		failure_code TEXT NOT NULL DEFAULT '',
+		failure_summary TEXT NOT NULL DEFAULT '',
+		attachment_attempt_id TEXT NOT NULL DEFAULT '',
+		accepted_setup_json TEXT DEFAULT NULL,
+		updated_at TIMESTAMP NOT NULL
+	);
+
+	CREATE TABLE IF NOT EXISTS mcp_legacy_import_state (
+		workspace_id TEXT NOT NULL,
+		profile_id TEXT NOT NULL,
+		status TEXT NOT NULL,
+		failure_code TEXT NOT NULL DEFAULT '',
+		failure_reason TEXT NOT NULL DEFAULT '',
+		updated_at TIMESTAMP NOT NULL,
+		PRIMARY KEY (workspace_id, profile_id)
+	);
+
 	CREATE TABLE IF NOT EXISTS dynamic_agent_profiles (
 		profile_id TEXT PRIMARY KEY,
 		version INTEGER NOT NULL DEFAULT 1,
+		midturn_failover_enabled INTEGER NOT NULL DEFAULT 0,
+		failed_route_auto_retry_enabled INTEGER NOT NULL DEFAULT 0,
+		failed_route_auto_retry_max INTEGER NOT NULL DEFAULT 1,
+		tiers_activation TEXT DEFAULT NULL,
 		created_at TIMESTAMP NOT NULL,
 		updated_at TIMESTAMP NOT NULL,
 		FOREIGN KEY (profile_id) REFERENCES agent_profiles(id) ON DELETE CASCADE
@@ -144,6 +278,18 @@ func (r *sqliteRepository) initSchema() error {
 	CREATE INDEX IF NOT EXISTS idx_agent_profiles_agent_id ON agent_profiles(agent_id);
 	CREATE INDEX IF NOT EXISTS idx_dynamic_agent_routes_execution_profile
 		ON dynamic_agent_routes(execution_profile_id);
+	CREATE INDEX IF NOT EXISTS idx_mcp_server_definitions_workspace
+		ON mcp_server_definitions(workspace_id);
+	CREATE INDEX IF NOT EXISTS idx_mcp_registry_entries_name
+		ON mcp_registry_entries(name);
+	CREATE INDEX IF NOT EXISTS idx_workspace_agent_profile_mcp_selections_definition
+		ON workspace_agent_profile_mcp_selections(mcp_server_id);
+	CREATE INDEX IF NOT EXISTS idx_repository_mcp_selections_definition
+		ON repository_mcp_selections(mcp_server_id);
+	CREATE INDEX IF NOT EXISTS idx_task_mcp_selections_definition
+		ON task_mcp_selections(mcp_server_id);
+	CREATE INDEX IF NOT EXISTS idx_task_session_mcp_selections_definition
+		ON task_session_mcp_selections(mcp_server_id);
 	`
 	// Note: indexes on new office-enrichment columns (workspace_id, role,
 	// reports_to) are created later in migrateOfficeEnrichmentColumns —
@@ -154,7 +300,23 @@ func (r *sqliteRepository) initSchema() error {
 		return err
 	}
 
+	_ = r.migrate.Apply("mcp_server_definitions.team_managed", `ALTER TABLE mcp_server_definitions ADD COLUMN team_managed INTEGER NOT NULL DEFAULT 0`)
 	r.migrate.Apply("agents.tui_config", `ALTER TABLE agents ADD COLUMN tui_config TEXT DEFAULT NULL`)
+	if err := r.migrate.Apply("mcp_task_session_apply_state.accepted_setup_json", `ALTER TABLE mcp_task_session_apply_state ADD COLUMN accepted_setup_json TEXT DEFAULT NULL`); err != nil {
+		return err
+	}
+	if err := r.migrate.Apply("dynamic_agent_profiles.midturn_failover_enabled", `ALTER TABLE dynamic_agent_profiles ADD COLUMN midturn_failover_enabled INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+	if err := r.migrate.Apply("dynamic_agent_profiles.tiers_activation", `ALTER TABLE dynamic_agent_profiles ADD COLUMN tiers_activation TEXT DEFAULT NULL`); err != nil {
+		return err
+	}
+	if err := r.migrate.Apply("dynamic_agent_profiles.failed_route_auto_retry_enabled", `ALTER TABLE dynamic_agent_profiles ADD COLUMN failed_route_auto_retry_enabled INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+	if err := r.migrate.Apply("dynamic_agent_profiles.failed_route_auto_retry_max", `ALTER TABLE dynamic_agent_profiles ADD COLUMN failed_route_auto_retry_max INTEGER NOT NULL DEFAULT 1`); err != nil {
+		return err
+	}
 	r.migrate.Apply("agent_profiles.mode", `ALTER TABLE agent_profiles ADD COLUMN mode TEXT DEFAULT NULL`)
 	r.migrate.Apply("agent_profiles.migrated_from", `ALTER TABLE agent_profiles ADD COLUMN migrated_from TEXT DEFAULT NULL`)
 	// Rows where cli_flags IS NULL are backfilled on first read - see scanAgentProfile.
@@ -173,6 +335,9 @@ func (r *sqliteRepository) initSchema() error {
 	// old CHECK constraint still exists before doing anything.
 	if err := r.migrateDropModelCheckConstraint(); err != nil {
 		return fmt.Errorf("failed to migrate agent_profiles model constraint: %w", err)
+	}
+	if err := r.migrate.Apply("agent_profiles.sort_order", `ALTER TABLE agent_profiles ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return fmt.Errorf("failed to migrate agent profile order: %w", err)
 	}
 
 	// Migration: ADR 0005 Wave A — enrich agent_profiles with office columns.
@@ -193,6 +358,29 @@ func (r *sqliteRepository) initSchema() error {
 	// recreates agent_profiles would otherwise lose columns added before it.
 	r.migrate.Apply("agent_profiles.fallback_model", `ALTER TABLE agent_profiles ADD COLUMN fallback_model TEXT NOT NULL DEFAULT ''`)
 	r.migrate.Apply("agent_profiles.auto_fallback", `ALTER TABLE agent_profiles ADD COLUMN auto_fallback INTEGER NOT NULL DEFAULT 0`)
+
+	// OpenAI-compatible providers: added after the table-recreation block for
+	// the same reason as command_prefix / fallback_model — a legacy DB that
+	// recreates agent_profiles copies only pre-existing columns.
+	_ = r.migrate.Apply("agent_profiles.provider_kind", `ALTER TABLE agent_profiles ADD COLUMN provider_kind TEXT NOT NULL DEFAULT ''`)
+	_ = r.migrate.Apply("agent_profiles.provider_base_url", `ALTER TABLE agent_profiles ADD COLUMN provider_base_url TEXT NOT NULL DEFAULT ''`)
+	_ = r.migrate.Apply("agent_profiles.provider_api_key_secret_id", `ALTER TABLE agent_profiles ADD COLUMN provider_api_key_secret_id TEXT NOT NULL DEFAULT ''`)
+	if err := r.migrate.Apply("agent_profiles.provider_api_key_workspace_slot_id", `ALTER TABLE agent_profiles ADD COLUMN provider_api_key_workspace_slot_id TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
+	_ = r.migrate.Apply("agent_profiles.require_exact_model", `ALTER TABLE agent_profiles ADD COLUMN require_exact_model INTEGER NOT NULL DEFAULT 0`)
+	_ = r.migrate.Apply("agent_profiles.cursor_mcp_auth_enabled", `ALTER TABLE agent_profiles ADD COLUMN cursor_mcp_auth_enabled INTEGER NOT NULL DEFAULT 1`)
+	_ = r.migrate.Apply("agent_profiles.cursor_plugins_mcp_enabled", `ALTER TABLE agent_profiles ADD COLUMN cursor_plugins_mcp_enabled INTEGER NOT NULL DEFAULT 1`)
+	_ = r.migrate.Apply("agent_profiles.mcp_selection_mode", `ALTER TABLE agent_profiles ADD COLUMN mcp_selection_mode TEXT NOT NULL DEFAULT 'inherit'`)
+	_ = r.migrate.Apply("agent_profiles.mcp_selected_servers", `ALTER TABLE agent_profiles ADD COLUMN mcp_selected_servers TEXT NOT NULL DEFAULT '[]'`)
+	_ = r.migrate.Apply("agent_profiles.copilot_selected_plugins", `ALTER TABLE agent_profiles ADD COLUMN copilot_selected_plugins TEXT NOT NULL DEFAULT '[]'`)
+	// Office identifiers bind the execution profile that owns their launches.
+	// Added after the table-recreation block for the same reason as
+	// command_prefix / provider_kind.
+	if err := r.migrate.Apply("agent_profiles.execution_grade", `ALTER TABLE agent_profiles ADD COLUMN execution_grade TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
+	_ = r.migrate.Apply("agent_profiles.execution_agent_profile_id", `ALTER TABLE agent_profiles ADD COLUMN execution_agent_profile_id TEXT NOT NULL DEFAULT ''`)
 	if err := r.migrate.Err(); err != nil {
 		return fmt.Errorf("required agent settings migration: %w", err)
 	}
@@ -320,6 +508,18 @@ func (r *sqliteRepository) recreateAgentProfilesWithoutModelCheck() error {
 	srcHasCLIFlags := columnExists(tx, "agent_profiles", "cli_flags")
 	srcHasEnvVars := columnExists(tx, "agent_profiles", "env_vars")
 	srcHasEnabled := columnExists(tx, "agent_profiles", "enabled")
+	srcHasSortOrder := columnExists(tx, "agent_profiles", "sort_order")
+	srcHasExecutionGrade := columnExists(tx, "agent_profiles", "execution_grade")
+
+	srcHasCommandPrefix := columnExists(tx, "agent_profiles", "command_prefix")
+	srcHasFallbackModel := columnExists(tx, "agent_profiles", "fallback_model")
+	srcHasAutoFallback := columnExists(tx, "agent_profiles", "auto_fallback")
+	srcHasRequireExactModel := columnExists(tx, "agent_profiles", "require_exact_model")
+	srcHasCursorMCPAuthEnabled := columnExists(tx, "agent_profiles", "cursor_mcp_auth_enabled")
+	srcHasCursorPluginsMCPEnabled := columnExists(tx, "agent_profiles", "cursor_plugins_mcp_enabled")
+	srcHasMCPSelectionMode := columnExists(tx, "agent_profiles", "mcp_selection_mode")
+	srcHasMCPSelectedServers := columnExists(tx, "agent_profiles", "mcp_selected_servers")
+	srcHasCopilotSelectedPlugins := columnExists(tx, "agent_profiles", "copilot_selected_plugins")
 	srcCols := `id, agent_id, name, agent_display_name, model, mode, migrated_from,
 		auto_approve, dangerously_skip_permissions, allow_indexing,
 		cli_passthrough, user_modified, plan, created_at, updated_at, deleted_at`
@@ -336,7 +536,57 @@ func (r *sqliteRepository) recreateAgentProfilesWithoutModelCheck() error {
 		srcCols += ", enabled"
 		dstCols += ", enabled"
 	}
+	if srcHasCommandPrefix {
+		srcCols += ", command_prefix"
+		dstCols += ", command_prefix"
+	}
+	if srcHasFallbackModel {
+		srcCols += ", fallback_model"
+		dstCols += ", fallback_model"
+	}
+	if srcHasAutoFallback {
+		srcCols += ", auto_fallback"
+		dstCols += ", auto_fallback"
+	}
+	if srcHasRequireExactModel {
+		srcCols += ", require_exact_model"
+		dstCols += ", require_exact_model"
+	}
+	if srcHasCursorMCPAuthEnabled {
+		srcCols += ", cursor_mcp_auth_enabled"
+		dstCols += ", cursor_mcp_auth_enabled"
+	}
+	if srcHasCursorPluginsMCPEnabled {
+		srcCols += ", cursor_plugins_mcp_enabled"
+		dstCols += ", cursor_plugins_mcp_enabled"
+	}
+	if srcHasMCPSelectionMode {
+		srcCols += ", mcp_selection_mode"
+		dstCols += ", mcp_selection_mode"
+	}
+	if srcHasMCPSelectedServers {
+		srcCols += ", mcp_selected_servers"
+		dstCols += ", mcp_selected_servers"
+	}
+	if srcHasCopilotSelectedPlugins {
+		srcCols += ", copilot_selected_plugins"
+		dstCols += ", copilot_selected_plugins"
+	}
+	if srcHasExecutionGrade {
+		srcCols += ", execution_grade"
+		dstCols += ", execution_grade"
+	}
+	if srcHasSortOrder {
+		srcCols += ", sort_order"
+		dstCols += ", sort_order"
+	}
 
+	for _, column := range []string{"provider_kind", "provider_base_url", "provider_api_key_secret_id", "provider_api_key_workspace_slot_id"} {
+		if columnExists(tx, "agent_profiles", column) {
+			srcCols += ", " + column
+			dstCols += ", " + column
+		}
+	}
 	if _, err := tx.Exec(`CREATE TABLE agent_profiles_new (
 		id TEXT PRIMARY KEY,
 		agent_id TEXT NOT NULL,
@@ -357,6 +607,22 @@ func (r *sqliteRepository) recreateAgentProfilesWithoutModelCheck() error {
 		created_at TIMESTAMP NOT NULL,
 		updated_at TIMESTAMP NOT NULL,
 		deleted_at TIMESTAMP,
+		command_prefix TEXT NOT NULL DEFAULT '',
+		fallback_model TEXT NOT NULL DEFAULT '',
+		auto_fallback INTEGER NOT NULL DEFAULT 0,
+		require_exact_model INTEGER NOT NULL DEFAULT 0,
+		cursor_mcp_auth_enabled INTEGER NOT NULL DEFAULT 1,
+		cursor_plugins_mcp_enabled INTEGER NOT NULL DEFAULT 1,
+		mcp_selection_mode TEXT NOT NULL DEFAULT 'inherit',
+		mcp_selected_servers TEXT NOT NULL DEFAULT '[]',
+		copilot_selected_plugins TEXT NOT NULL DEFAULT '[]',
+		sort_order INTEGER NOT NULL DEFAULT 0,
+		execution_grade TEXT NOT NULL DEFAULT '',
+		provider_kind TEXT NOT NULL DEFAULT '',
+		provider_base_url TEXT NOT NULL DEFAULT '',
+		provider_api_key_secret_id TEXT NOT NULL DEFAULT '',
+		provider_api_key_workspace_slot_id TEXT NOT NULL DEFAULT '',
+
 		FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE
 	)`); err != nil {
 		return fmt.Errorf("create new table: %w", err)
@@ -467,7 +733,15 @@ func (r *sqliteRepository) UpdateAgent(ctx context.Context, agent *models.Agent)
 }
 
 func (r *sqliteRepository) DeleteAgent(ctx context.Context, id string) error {
-	result, err := r.db.ExecContext(ctx, r.db.Rebind(`DELETE FROM agents WHERE id = ?`), id)
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := r.lockMembership(ctx, tx, "delete-agent", id); err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM agents WHERE id = ?`), id)
 	if err != nil {
 		return err
 	}
@@ -475,7 +749,7 @@ func (r *sqliteRepository) DeleteAgent(ctx context.Context, id string) error {
 	if rows == 0 {
 		return fmt.Errorf("agent not found: %s", id)
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (r *sqliteRepository) ListAgents(ctx context.Context) ([]*models.Agent, error) {
@@ -644,14 +918,29 @@ func (r *sqliteRepository) CreateAgentProfile(ctx context.Context, profile *mode
 	if profile.ID == "" {
 		profile.ID = uuid.New().String()
 	}
+	profile.Enabled = true
 	now := time.Now().UTC()
 	profile.CreatedAt = now
 	profile.UpdatedAt = now
 	// New profiles are created enabled — the DB column default is 1 and
 	// nothing creates a profile pre-disabled. Setting the field here keeps
 	// callers' in-memory copy consistent with the row.
-	profile.Enabled = true
-	return r.insertAgentProfile(ctx, r.db, profile)
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := r.lockMembership(ctx, tx, "create-profile", profile.AgentID); err != nil {
+		return err
+	}
+	if err := r.insertAgentProfile(ctx, tx, profile); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	profile.CaptureCredentialSources()
+	return nil
 }
 
 var _ DynamicProfileRepository = (*sqliteRepository)(nil)
@@ -681,16 +970,34 @@ func (r *sqliteRepository) CreateDynamicAgentProfile(
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if profile.TiersActivation == "" {
+		profile.TiersActivation = models.TiersActivationActive
+	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
-		INSERT INTO dynamic_agent_profiles (profile_id, version, created_at, updated_at)
-		VALUES (?, ?, ?, ?)
-	`), profile.ProfileID, profile.Version, profile.CreatedAt, profile.UpdatedAt); err != nil {
+		INSERT INTO dynamic_agent_profiles (
+			profile_id, version, midturn_failover_enabled,
+			failed_route_auto_retry_enabled, failed_route_auto_retry_max,
+			tiers_activation, created_at, updated_at
+		)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+	`), profile.ProfileID, profile.Version, dialect.BoolToInt(profile.MidTurnFailoverEnabled),
+		dialect.BoolToInt(profile.FailedRouteAutoRetryEnabled), failedRouteAutoRetryMaxOrDefault(profile.FailedRouteAutoRetryMax),
+		profile.TiersActivation, profile.CreatedAt, profile.UpdatedAt); err != nil {
 		return err
 	}
 	if err := insertDynamicRoutes(ctx, tx, profile.ProfileID, routes); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// failedRouteAutoRetryMaxOrDefault keeps an unset limit at the column
+// default, so a caller that never set it stores the documented default.
+func failedRouteAutoRetryMaxOrDefault(limit int) int {
+	if limit <= 0 {
+		return models.DefaultFailedRouteAutoRetryMax
+	}
+	return limit
 }
 
 func insertDynamicRoutes(ctx context.Context, execer profileExecer, profileID string, routes []models.DynamicAgentRoute) error {
@@ -712,12 +1019,23 @@ func (r *sqliteRepository) GetDynamicAgentProfile(
 	profileID string,
 ) (*models.DynamicAgentProfile, []models.DynamicAgentRoute, error) {
 	profile := &models.DynamicAgentProfile{}
+	var midTurnFailover, failedRouteAutoRetry int
+	var tiersActivation sql.NullString
 	if err := r.ro.QueryRowContext(ctx, r.ro.Rebind(`
-		SELECT profile_id, version, created_at, updated_at
+		SELECT profile_id, version, midturn_failover_enabled,
+			failed_route_auto_retry_enabled, failed_route_auto_retry_max,
+			tiers_activation, created_at, updated_at
 		FROM dynamic_agent_profiles WHERE profile_id = ?
-	`), profileID).Scan(&profile.ProfileID, &profile.Version, &profile.CreatedAt, &profile.UpdatedAt); err != nil {
+	`), profileID).Scan(
+		&profile.ProfileID, &profile.Version, &midTurnFailover,
+		&failedRouteAutoRetry, &profile.FailedRouteAutoRetryMax,
+		&tiersActivation, &profile.CreatedAt, &profile.UpdatedAt,
+	); err != nil {
 		return nil, nil, err
 	}
+	profile.MidTurnFailoverEnabled = midTurnFailover != 0
+	profile.FailedRouteAutoRetryEnabled = failedRouteAutoRetry != 0
+	profile.TiersActivation = tiersActivation.String
 	rows, err := r.ro.QueryxContext(ctx, r.ro.Rebind(`
 		SELECT dynamic_profile_id, position, execution_profile_id, enabled, rules_json
 		FROM dynamic_agent_routes WHERE dynamic_profile_id = ? ORDER BY position ASC
@@ -775,9 +1093,13 @@ func (r *sqliteRepository) updateDynamicAgentProfileTx(
 	now := time.Now().UTC()
 	result, err := execer.ExecContext(ctx, execer.Rebind(`
 		UPDATE dynamic_agent_profiles
-		SET version = version + 1, updated_at = ?
+		SET version = version + 1, midturn_failover_enabled = ?,
+			failed_route_auto_retry_enabled = ?, failed_route_auto_retry_max = ?,
+			tiers_activation = COALESCE(NULLIF(?, ''), tiers_activation), updated_at = ?
 		WHERE profile_id = ? AND version = ?
-	`), now, profile.ProfileID, expectedVersion)
+	`), dialect.BoolToInt(profile.MidTurnFailoverEnabled),
+		dialect.BoolToInt(profile.FailedRouteAutoRetryEnabled), failedRouteAutoRetryMaxOrDefault(profile.FailedRouteAutoRetryMax),
+		profile.TiersActivation, now, profile.ProfileID, expectedVersion)
 	if err != nil {
 		return err
 	}
@@ -810,24 +1132,28 @@ func (r *sqliteRepository) UpdateAgentProfileWithDynamic(
 	expectedVersion int64,
 	routes []models.DynamicAgentRoute,
 ) error {
+	if profile == nil {
+		return fmt.Errorf("profile and dynamic profile IDs are required")
+	}
+	return r.UpdateAgentProfileWithDynamicEnabledIntent(ctx, profile, dynamic, expectedVersion, routes, &profile.Enabled)
+}
+
+// UpdateAgentProfileWithDynamicEnabledIntent commits the base profile and
+// versioned routes together, exposing the written enabled value after commit.
+func (r *sqliteRepository) UpdateAgentProfileWithDynamicEnabledIntent(
+	ctx context.Context,
+	profile *models.AgentProfile,
+	dynamic *models.DynamicAgentProfile,
+	expectedVersion int64,
+	routes []models.DynamicAgentRoute,
+	enabled *bool,
+) error {
 	if profile == nil || dynamic == nil || profile.ID == "" || dynamic.ProfileID != profile.ID {
 		return fmt.Errorf("profile and dynamic profile IDs are required")
 	}
-	tx, err := r.db.BeginTxx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := r.updateAgentProfile(ctx, tx, profile); err != nil {
-		return err
-	}
-	if err := r.updateDynamicAgentProfileTx(ctx, tx, dynamic, expectedVersion, routes); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	return nil
+	return r.updateAgentProfileWithMembershipLocks(ctx, profile, enabled, &profile.CopilotSelectedPlugins, func(tx *sqlx.Tx) error {
+		return r.updateDynamicAgentProfileTx(ctx, tx, dynamic, expectedVersion, routes)
+	})
 }
 
 func (r *sqliteRepository) ListDynamicProfileReferencesByExecutionProfile(
@@ -835,10 +1161,10 @@ func (r *sqliteRepository) ListDynamicProfileReferencesByExecutionProfile(
 	profileID string,
 ) ([]models.DynamicProfileReference, error) {
 	rows, err := r.ro.QueryxContext(ctx, r.ro.Rebind(`
-		SELECT p.id, p.name, p.deleted_at
+		SELECT p.id, p.name
 		FROM dynamic_agent_routes r
 		JOIN agent_profiles p ON p.id = r.dynamic_profile_id
-		WHERE r.execution_profile_id = ?
+		WHERE r.execution_profile_id = ? AND p.deleted_at IS NULL
 		ORDER BY p.name, p.id
 	`), profileID)
 	if err != nil {
@@ -849,7 +1175,7 @@ func (r *sqliteRepository) ListDynamicProfileReferencesByExecutionProfile(
 	seen := make(map[string]struct{})
 	for rows.Next() {
 		var ref models.DynamicProfileReference
-		if err := rows.Scan(&ref.ProfileID, &ref.Name, &ref.DeletedAt); err != nil {
+		if err := rows.Scan(&ref.ProfileID, &ref.Name); err != nil {
 			return nil, err
 		}
 		if _, ok := seen[ref.ProfileID]; ok {
@@ -859,6 +1185,26 @@ func (r *sqliteRepository) ListDynamicProfileReferencesByExecutionProfile(
 		refs = append(refs, ref)
 	}
 	return refs, rows.Err()
+}
+
+// DeleteDynamicAgentRoutesForDeletedProfiles removes candidate rows that point
+// at executionProfileID from dynamic parents that are already soft-deleted.
+// Such routes can never execute and must not outlive the candidate profile.
+func (r *sqliteRepository) DeleteDynamicAgentRoutesForDeletedProfiles(
+	ctx context.Context,
+	executionProfileID string,
+) (int64, error) {
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
+		DELETE FROM dynamic_agent_routes
+		WHERE execution_profile_id = ?
+			AND dynamic_profile_id IN (
+				SELECT id FROM agent_profiles WHERE deleted_at IS NOT NULL
+			)
+	`), executionProfileID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 // DuplicateAgentProfile creates an independent copy of a profile in a single
@@ -881,6 +1227,9 @@ func (r *sqliteRepository) DuplicateAgentProfile(ctx context.Context, input Dupl
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := r.lockMembership(ctx, tx, "duplicate-profile", input.Profile.AgentID); err != nil {
+		return err
+	}
 
 	if err := r.verifySourceSnapshot(ctx, tx, input); err != nil {
 		return err
@@ -898,7 +1247,11 @@ func (r *sqliteRepository) DuplicateAgentProfile(ctx context.Context, input Dupl
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	input.Profile.CaptureCredentialSources()
+	return nil
 }
 
 // verifySourceSnapshot checks, inside the duplicate transaction, that the
@@ -972,6 +1325,14 @@ func (r *sqliteRepository) insertAgentProfile(ctx context.Context, execer profil
 	if err != nil {
 		return err
 	}
+	mcpSelectedServersJSON, err := mcpSelectedServersToJSON(profile.MCPSelectedServers)
+	if err != nil {
+		return err
+	}
+	copilotSelectedPluginsJSON, err := copilotSelectedPluginsToJSON(profile.CopilotSelectedPlugins)
+	if err != nil {
+		return err
+	}
 	enrich, err := enrichmentValues(profile)
 	if err != nil {
 		return err
@@ -987,7 +1348,12 @@ func (r *sqliteRepository) insertAgentProfile(ctx context.Context, execer profil
 			max_concurrent_sessions, cooldown_sec, skip_idle_runs,
 			consecutive_failures, failure_threshold,
 			executor_preference, budget_monthly_cents, settings, permissions,
-			command_prefix, fallback_model, auto_fallback
+			command_prefix, fallback_model, auto_fallback,
+			provider_kind, provider_base_url, provider_api_key_secret_id, provider_api_key_workspace_slot_id, require_exact_model,
+			cursor_mcp_auth_enabled, cursor_plugins_mcp_enabled,
+			mcp_selection_mode, mcp_selected_servers,
+			copilot_selected_plugins,
+			execution_agent_profile_id, execution_grade
 		) VALUES (
 			?, ?, ?, ?, ?, ?, ?,
 			?, ?, ?, ?,
@@ -998,6 +1364,10 @@ func (r *sqliteRepository) insertAgentProfile(ctx context.Context, execer profil
 			?, ?, ?,
 			?, ?,
 			?, ?, ?, ?,
+			?, ?, ?,
+			?, ?, ?, ?, ?,
+			?, ?,
+			?, ?,
 			?, ?, ?
 		)
 	`),
@@ -1015,6 +1385,14 @@ func (r *sqliteRepository) insertAgentProfile(ctx context.Context, execer profil
 		profile.CommandPrefix,
 		profile.FallbackModel,
 		dialect.BoolToInt(profile.AutoFallback),
+		profile.ProviderKind, profile.ProviderBaseURL, profile.ProviderAPIKeySecretID, profile.ProviderAPIKeyWorkspaceSlotID,
+		dialect.BoolToInt(profile.RequireExactModel),
+		dialect.BoolToInt(profile.CursorMCPAuthEnabled),
+		dialect.BoolToInt(profile.CursorPluginsMCPEnabled),
+		normalizeMCPSelectionMode(profile.MCPSelectionMode),
+		mcpSelectedServersJSON,
+		copilotSelectedPluginsJSON,
+		profile.ExecutionAgentProfileID, profile.ExecutionGrade,
 	)
 	return err
 }
@@ -1220,29 +1598,168 @@ func envVarsToJSON(envVars []models.ProfileEnvVar) (string, error) {
 	return string(data), nil
 }
 
-func (r *sqliteRepository) UpdateAgentProfile(ctx context.Context, profile *models.AgentProfile) error {
-	return r.updateAgentProfile(ctx, r.db, profile)
+func mcpSelectedServersToJSON(servers []string) (string, error) {
+	if servers == nil {
+		servers = []string{}
+	}
+	data, err := json.Marshal(servers)
+	if err != nil {
+		return "", fmt.Errorf("marshal mcp_selected_servers: %w", err)
+	}
+	return string(data), nil
 }
 
-func (r *sqliteRepository) updateAgentProfile(ctx context.Context, execer profileExecer, profile *models.AgentProfile) error {
+func copilotSelectedPluginsToJSON(plugins []string) (string, error) {
+	if plugins == nil {
+		plugins = []string{}
+	}
+	data, err := json.Marshal(plugins)
+	if err != nil {
+		return "", fmt.Errorf("marshal copilot_selected_plugins: %w", err)
+	}
+	return string(data), nil
+}
+
+func normalizeMCPSelectionMode(mode string) string {
+	if mode == "" {
+		return "inherit"
+	}
+	return mode
+}
+
+func (r *sqliteRepository) UpdateAgentProfile(ctx context.Context, profile *models.AgentProfile) error {
+	return r.UpdateAgentProfileWithEnabledIntent(ctx, profile, &profile.Enabled)
+}
+
+// UpdateAgentProfileWithEnabledIntent returns the enabled value from this
+// update's statement, so a later toggle cannot alter its response snapshot.
+func (r *sqliteRepository) UpdateAgentProfileWithEnabledIntent(ctx context.Context, profile *models.AgentProfile, enabled *bool) error {
+	return r.updateAgentProfileWithMembershipLocks(ctx, profile, enabled, &profile.CopilotSelectedPlugins, nil)
+}
+
+// UpdateAgentProfileWithSelectionIntent preserves the committed Copilot plugin
+// selection when selection is nil and returns the written value in
+// profile.CopilotSelectedPlugins.
+func (r *sqliteRepository) UpdateAgentProfileWithSelectionIntent(
+	ctx context.Context,
+	profile *models.AgentProfile,
+	enabled *bool,
+	selection *[]string,
+) error {
+	return r.updateAgentProfileWithMembershipLocks(ctx, profile, enabled, selection, nil)
+}
+
+// UpdateAgentProfileModelIfEmpty adopts a probed model without replacing any
+// other profile fields. The model predicate makes the read/check/write one
+// atomic operation, so a concurrent profile edit wins over the background
+// probe instead of being overwritten by a full-row update.
+func (r *sqliteRepository) UpdateAgentProfileModelIfEmpty(
+	ctx context.Context,
+	profileID, model string,
+) (bool, error) {
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
+		UPDATE agent_profiles
+		SET model = ?, updated_at = ?
+		WHERE id = ? AND deleted_at IS NULL AND model = ''
+	`), model, time.Now().UTC(), profileID)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return rows == 1, nil
+}
+
+type profileUpdater interface {
+	QueryRowxContext(ctx context.Context, query string, args ...any) *sqlx.Row
+	Rebind(query string) string
+}
+
+func (r *sqliteRepository) updateAgentProfile(
+	ctx context.Context,
+	updater profileUpdater,
+	profile *models.AgentProfile,
+	enabled *bool,
+	selection *[]string,
+) (bool, error) {
 	profile.UpdatedAt = time.Now().UTC()
 	cliFlagsJSON, err := cliFlagsToJSON(profile.CLIFlags)
 	if err != nil {
-		return err
+		return false, err
 	}
 	envVarsJSON, err := envVarsToJSON(profile.EnvVars)
 	if err != nil {
-		return err
+		return false, err
+	}
+	mcpSelectedServersJSON, err := mcpSelectedServersToJSON(profile.MCPSelectedServers)
+	if err != nil {
+		return false, err
+	}
+	selectionJSON, selectionProvided, err := selectionIntentJSON(selection)
+	if err != nil {
+		return false, err
 	}
 	enrich, err := enrichmentValues(profile)
 	if err != nil {
-		return err
+		return false, err
 	}
-	result, err := execer.ExecContext(ctx, execer.Rebind(`
+	enabledValue := dialect.BoolToInt(enabled != nil && *enabled)
+	row := updater.QueryRowxContext(ctx, updater.Rebind(updateAgentProfileQuery),
+		profile.AgentID, profile.Name, profile.AgentDisplayName, profile.Model,
+		nullableString(profile.Mode), nullableString(profile.MigratedFrom),
+		dialect.BoolToInt(profile.AutoApprove),
+		dialect.BoolToInt(profile.DangerouslySkipPermissions), dialect.BoolToInt(profile.AllowIndexing),
+		dialect.BoolToInt(profile.CLIPassthrough), dialect.BoolToInt(enabled != nil), enabledValue, dialect.BoolToInt(profile.UserModified), cliFlagsJSON, envVarsJSON, profile.UpdatedAt,
+		enrich.workspaceID, enrich.role, enrich.icon, enrich.reportsTo,
+		enrich.skillIDs, enrich.desiredSkills, enrich.customPrompt,
+		enrich.status, enrich.status, enrich.status, enrich.pauseReason, profile.LastRunFinishedAt,
+		enrich.maxConcurrentSessions, profile.CooldownSec, dialect.BoolToInt(profile.SkipIdleRuns),
+		profile.ConsecutiveFailures, enrich.failureThreshold,
+		enrich.executorPreference,
+		profile.BudgetMonthlyCents, enrich.settings, enrich.permissions,
+		profile.CommandPrefix,
+		profile.FallbackModel,
+		dialect.BoolToInt(profile.AutoFallback),
+		profile.ProviderKind, profile.ProviderBaseURL, profile.ProviderAPIKeySecretID, profile.ProviderAPIKeyWorkspaceSlotID,
+		dialect.BoolToInt(profile.RequireExactModel),
+		dialect.BoolToInt(profile.CursorMCPAuthEnabled),
+		dialect.BoolToInt(profile.CursorPluginsMCPEnabled),
+		normalizeMCPSelectionMode(profile.MCPSelectionMode),
+		mcpSelectedServersJSON,
+		dialect.BoolToInt(selectionProvided), selectionJSON,
+		profile.ExecutionAgentProfileID, executionGradeUpdate(ctx),
+		profile.ID)
+	var committedEnabled bool
+	var committedSelectionJSON string
+	if err := row.Scan(&committedEnabled, &committedSelectionJSON, &profile.ExecutionGrade); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, fmt.Errorf("agent profile not found: %s", profile.ID)
+		}
+		return false, err
+	}
+	if err := applyCommittedPluginSelection(profile, committedSelectionJSON); err != nil {
+		return false, err
+	}
+	return committedEnabled, nil
+}
+
+func applyCommittedPluginSelection(profile *models.AgentProfile, encoded string) error {
+	if err := json.Unmarshal([]byte(encoded), &profile.CopilotSelectedPlugins); err != nil {
+		return fmt.Errorf("failed to parse committed copilot_selected_plugins for profile %s: %w", profile.ID, err)
+	}
+	if profile.CopilotSelectedPlugins == nil {
+		profile.CopilotSelectedPlugins = []string{}
+	}
+	return nil
+}
+
+const updateAgentProfileQuery = `
 		UPDATE agent_profiles
 		SET agent_id = ?, name = ?, agent_display_name = ?, model = ?, mode = ?, migrated_from = ?,
 			auto_approve = ?, dangerously_skip_permissions = ?, allow_indexing = ?,
-			cli_passthrough = ?, enabled = ?, user_modified = ?, cli_flags = ?, env_vars = ?, updated_at = ?,
+			cli_passthrough = ?, enabled = CASE WHEN ? = 1 THEN ? ELSE enabled END, user_modified = ?, cli_flags = ?, env_vars = ?, updated_at = ?,
 			workspace_id = ?, role = ?, icon = ?, reports_to = ?,
 			skill_ids = ?, desired_skills = ?, custom_prompt = ?,
 			status = CASE
@@ -1262,32 +1779,27 @@ func (r *sqliteRepository) updateAgentProfile(ctx context.Context, execer profil
 			consecutive_failures = ?, failure_threshold = ?,
 			executor_preference = ?,
 			budget_monthly_cents = ?, settings = ?, permissions = ?,
-			command_prefix = ?, fallback_model = ?, auto_fallback = ?
+			command_prefix = ?, fallback_model = ?, auto_fallback = ?,
+			provider_kind = ?, provider_base_url = ?, provider_api_key_secret_id = ?, provider_api_key_workspace_slot_id = ?, require_exact_model = ?,
+			cursor_mcp_auth_enabled = ?, cursor_plugins_mcp_enabled = ?,
+			mcp_selection_mode = ?, mcp_selected_servers = ?,
+			copilot_selected_plugins = CASE WHEN ? = 1 THEN ? ELSE copilot_selected_plugins END,
+			execution_agent_profile_id = ?, execution_grade = COALESCE(?, execution_grade)
 		WHERE id = ? AND deleted_at IS NULL
-	`), profile.AgentID, profile.Name, profile.AgentDisplayName, profile.Model,
-		nullableString(profile.Mode), nullableString(profile.MigratedFrom),
-		dialect.BoolToInt(profile.AutoApprove),
-		dialect.BoolToInt(profile.DangerouslySkipPermissions), dialect.BoolToInt(profile.AllowIndexing),
-		dialect.BoolToInt(profile.CLIPassthrough), dialect.BoolToInt(profile.Enabled), dialect.BoolToInt(profile.UserModified), cliFlagsJSON, envVarsJSON, profile.UpdatedAt,
-		enrich.workspaceID, enrich.role, enrich.icon, enrich.reportsTo,
-		enrich.skillIDs, enrich.desiredSkills, enrich.customPrompt,
-		enrich.status, enrich.status, enrich.status, enrich.pauseReason, profile.LastRunFinishedAt,
-		enrich.maxConcurrentSessions, profile.CooldownSec, dialect.BoolToInt(profile.SkipIdleRuns),
-		profile.ConsecutiveFailures, enrich.failureThreshold,
-		enrich.executorPreference,
-		profile.BudgetMonthlyCents, enrich.settings, enrich.permissions,
-		profile.CommandPrefix,
-		profile.FallbackModel,
-		dialect.BoolToInt(profile.AutoFallback),
-		profile.ID)
+		RETURNING enabled, copilot_selected_plugins, execution_grade
+	`
+
+// selectionIntentJSON distinguishes an omitted selection from an explicit
+// empty list. The SQL uses the boolean to preserve the committed column.
+func selectionIntentJSON(selection *[]string) (string, bool, error) {
+	if selection == nil {
+		return "[]", false, nil
+	}
+	encoded, err := copilotSelectedPluginsToJSON(*selection)
 	if err != nil {
-		return err
+		return "", false, err
 	}
-	rows, _ := result.RowsAffected()
-	if rows == 0 {
-		return fmt.Errorf("agent profile not found: %s", profile.ID)
-	}
-	return nil
+	return encoded, true, nil
 }
 
 // UpdateAgentProfileEnabled changes only the selection flag. Keeping this
@@ -1311,18 +1823,61 @@ func (r *sqliteRepository) UpdateAgentProfileEnabled(ctx context.Context, id str
 }
 
 func (r *sqliteRepository) DeleteAgentProfile(ctx context.Context, id string) error {
-	now := time.Now().UTC()
-	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
-		UPDATE agent_profiles SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL
-	`), now, now, id)
-	if err != nil {
-		return err
+	for range 3 {
+		profile, err := r.GetAgentProfile(ctx, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("agent profile not found: %s", id)
+		}
+		if err != nil {
+			return err
+		}
+		if r.profileOrderAfterOwnershipRead != nil {
+			if err := r.profileOrderAfterOwnershipRead(profile.ID, profile.AgentID, profile.WorkspaceID); err != nil {
+				return err
+			}
+		}
+		tx, err := r.db.BeginTxx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		// Lock the candidate owner even for workspace-scoped rows; an owner move
+		// between reads must not bypass membership serialization.
+		if err := r.lockMembership(ctx, tx, "delete-profile", profile.AgentID); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		if err := lockAgentProfileIdentity(ctx, tx, r.db.DriverName(), profile.ID); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		var agentID, workspaceID string
+		err = tx.QueryRowxContext(ctx, tx.Rebind(`SELECT agent_id, workspace_id FROM agent_profiles WHERE id = ? AND deleted_at IS NULL`), id).Scan(&agentID, &workspaceID)
+		if errors.Is(err, sql.ErrNoRows) {
+			_ = tx.Rollback()
+			return fmt.Errorf("agent profile not found: %s", id)
+		}
+		if err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		if agentID != profile.AgentID || workspaceID != profile.WorkspaceID {
+			_ = tx.Rollback()
+			continue
+		}
+		now := time.Now().UTC()
+		result, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE agent_profiles SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`), now, now, id)
+		if err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		rows, _ := result.RowsAffected()
+		if rows == 0 {
+			_ = tx.Rollback()
+			return fmt.Errorf("agent profile not found: %s", id)
+		}
+		return tx.Commit()
 	}
-	rows, _ := result.RowsAffected()
-	if rows == 0 {
-		return fmt.Errorf("agent profile not found: %s", id)
-	}
-	return nil
+	return ErrProfileChanged
 }
 
 // agentProfileSelectColumns is the SELECT projection used by every
@@ -1349,7 +1904,15 @@ const agentProfileSelectColumns = `
 		COALESCE(budget_monthly_cents, 0),
 		COALESCE(settings, '{}'), COALESCE(permissions, '{}'),
 		COALESCE(command_prefix, ''),
-		COALESCE(fallback_model, ''), COALESCE(auto_fallback, 0)
+		COALESCE(fallback_model, ''), COALESCE(auto_fallback, 0),
+		COALESCE(provider_kind, ''), COALESCE(provider_base_url, ''),
+		COALESCE(provider_api_key_secret_id, ''), COALESCE(provider_api_key_workspace_slot_id, ''), COALESCE(require_exact_model, 0),
+		COALESCE(cursor_mcp_auth_enabled, 1),
+		COALESCE(cursor_plugins_mcp_enabled, 1),
+		COALESCE(mcp_selection_mode, 'inherit'),
+		COALESCE(mcp_selected_servers, '[]'),
+		COALESCE(copilot_selected_plugins, '[]'),
+		COALESCE(execution_agent_profile_id, ''), COALESCE(execution_grade, '')
 	FROM agent_profiles`
 
 func (r *sqliteRepository) GetAgentProfile(ctx context.Context, id string) (*models.AgentProfile, error) {
@@ -1377,7 +1940,7 @@ func (r *sqliteRepository) GetAgentProfileIncludingDeleted(ctx context.Context, 
 
 func (r *sqliteRepository) ListAgentProfiles(ctx context.Context, agentID string) ([]*models.AgentProfile, error) {
 	rows, err := r.ro.QueryContext(ctx,
-		r.ro.Rebind(agentProfileSelectColumns+` WHERE agent_id = ? AND deleted_at IS NULL ORDER BY created_at DESC`),
+		r.ro.Rebind(agentProfileSelectColumns+` WHERE agent_id = ? AND deleted_at IS NULL ORDER BY sort_order ASC, created_at DESC, id ASC`),
 		agentID)
 	if err != nil {
 		return nil, err
@@ -1530,6 +2093,11 @@ func scanAgentProfile(scanner interface {
 	var skipIdleRuns int
 	var failureThreshold int
 	var autoFallback int
+	var requireExactModel int
+	var cursorMCPAuthEnabled int
+	var cursorPluginsMCPEnabled int
+	var mcpSelectedServersJSON string
+	var copilotSelectedPluginsJSON string
 	if err := scanner.Scan(
 		&profile.ID,
 		&profile.AgentID,
@@ -1572,6 +2140,17 @@ func scanAgentProfile(scanner interface {
 		&profile.CommandPrefix,
 		&profile.FallbackModel,
 		&autoFallback,
+		&profile.ProviderKind,
+		&profile.ProviderBaseURL,
+		&profile.ProviderAPIKeySecretID,
+		&profile.ProviderAPIKeyWorkspaceSlotID,
+		&requireExactModel,
+		&cursorMCPAuthEnabled,
+		&cursorPluginsMCPEnabled,
+		&profile.MCPSelectionMode,
+		&mcpSelectedServersJSON,
+		&copilotSelectedPluginsJSON,
+		&profile.ExecutionAgentProfileID, &profile.ExecutionGrade,
 	); err != nil {
 		return nil, err
 	}
@@ -1589,6 +2168,22 @@ func scanAgentProfile(scanner interface {
 	profile.UserModified = userModified == 1
 	profile.SkipIdleRuns = skipIdleRuns == 1
 	profile.AutoFallback = autoFallback == 1
+	profile.RequireExactModel = requireExactModel == 1
+	profile.CursorMCPAuthEnabled = cursorMCPAuthEnabled == 1
+	profile.CursorPluginsMCPEnabled = cursorPluginsMCPEnabled == 1
+	profile.MCPSelectionMode = normalizeMCPSelectionMode(profile.MCPSelectionMode)
+	if err := json.Unmarshal([]byte(mcpSelectedServersJSON), &profile.MCPSelectedServers); err != nil {
+		return nil, fmt.Errorf("failed to parse mcp_selected_servers for profile %s: %w", profile.ID, err)
+	}
+	if profile.MCPSelectedServers == nil {
+		profile.MCPSelectedServers = []string{}
+	}
+	if err := json.Unmarshal([]byte(copilotSelectedPluginsJSON), &profile.CopilotSelectedPlugins); err != nil {
+		return nil, fmt.Errorf("failed to parse copilot_selected_plugins for profile %s: %w", profile.ID, err)
+	}
+	if profile.CopilotSelectedPlugins == nil {
+		profile.CopilotSelectedPlugins = []string{}
+	}
 	profile.Role = models.AgentRole(role)
 	profile.Status = models.AgentStatus(status)
 	profile.ConfigOptions = configOptionsFromSettings(profile.Settings)
@@ -1611,5 +2206,6 @@ func scanAgentProfile(scanner interface {
 	// Leaving CLIFlags as nil here is deliberate: non-nil vs nil discriminates
 	// "stored empty list" from "never written". applyLegacyBackfill rewrites
 	// nil → []CLIFlag{} so downstream code never sees a nil slice.
+	profile.CaptureCredentialSources()
 	return profile, nil
 }

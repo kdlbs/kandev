@@ -1,16 +1,25 @@
 "use client";
 
-import { memo, useCallback } from "react";
+import { TaskGraphPanelRequest } from "@/components/task-graph/task-graph-panel-request";
+import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
+import { ClarificationDraftProvider } from "./chat/clarification-draft-context";
 import dynamic from "@/lib/routing/client-dynamic";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
-import { useRouter } from "@/lib/routing/client-router";
+import { useRouter, useTaskViewActivation } from "@/lib/routing/client-router";
 import { canvasHref, type Canvas } from "@/lib/api/domains/canvas-api";
+import { TaskSheetSelectionProvider } from "./mobile/task-sheet-selection-context";
+import { ResponsiveTaskPicker } from "./mobile/responsive-task-picker";
+import { TaskPanelLayoutProvider } from "./task-panel-context";
+import { hasTaskCloudDisclosure, TaskCloudAvailabilityProvider } from "./task-cloud-availability";
 import { SessionMobileLayout, SessionTabletLayout } from "./mobile";
 import type { Repository, RepositoryScript } from "@/lib/types/http";
 import type { Terminal } from "@/hooks/domains/session/use-terminals";
 import type { Layout } from "react-resizable-panels";
 import { useTaskCanvasLifecycleActivation } from "./dockview-canvas-activation";
+import type { TaskCanvasesLoadStatus } from "@/hooks/domains/task/use-task-canvases";
+import type { TaskTopbarRepository } from "./task-page-content-helpers";
 import { statusSummaryTaskError } from "@/lib/task-status-summary";
+import { SessionlessChatContentContext } from "./sessionless-chat-content";
 import { useTaskLaunchErrorContext } from "./task-launch-error-context";
 
 // Re-export for backwards compatibility
@@ -34,6 +43,7 @@ type TaskLayoutProps = {
   taskTitle?: string;
   /** `owner/repo` (or the repository name) of the task's primary repository. */
   repositoryLabel?: string | null;
+  topbarRepository?: TaskTopbarRepository | null;
   baseBranch?: string;
   worktreeBranch?: string | null;
   isRemoteExecutor?: boolean;
@@ -47,9 +57,50 @@ type TaskLayoutProps = {
   isArchived?: boolean;
   onTaskUnarchived?: (taskId: string) => void;
   taskCanvases?: Canvas[];
+  taskCanvasesStatus?: TaskCanvasesLoadStatus;
+  hasPageLevelFeedback?: boolean;
+  sessionlessChatContent?: ReactNode;
 };
 
-export const TaskLayout = memo(function TaskLayout({
+export const TaskLayout = memo(function TaskLayout(props: TaskLayoutProps) {
+  const { usesDesktopWorkbench } = useResponsiveBreakpoint();
+  const [pickerWorkspaceId, setPickerWorkspaceId] = useState(props.workspaceId);
+  if (props.workspaceId && props.workspaceId !== pickerWorkspaceId) {
+    setPickerWorkspaceId(props.workspaceId);
+  }
+  const chatContent = useMemo(
+    () =>
+      props.taskId && props.sessionlessChatContent
+        ? { taskId: props.taskId, content: props.sessionlessChatContent }
+        : null,
+    [props.taskId, props.sessionlessChatContent],
+  );
+  return (
+    <TaskCloudAvailabilityProvider
+      available={!props.isArchived && hasTaskCloudDisclosure(props.remoteExecutorType)}
+    >
+      <TaskPanelLayoutProvider taskId={props.taskId ?? null} workspaceId={props.workspaceId}>
+        <TaskSheetSelectionProvider workspaceId={props.workspaceId}>
+          <ClarificationDraftProvider taskId={props.taskId ?? null}>
+            <SessionlessChatContentContext.Provider value={chatContent}>
+              <ResponsiveTaskLayout {...props} />
+            </SessionlessChatContentContext.Provider>
+          </ClarificationDraftProvider>
+          {props.taskId && (
+            <TaskGraphPanelRequest taskId={props.taskId} usesDockview={usesDesktopWorkbench} />
+          )}
+          <ResponsiveTaskPicker
+            key={pickerWorkspaceId}
+            workspaceId={props.workspaceId}
+            workflowId={props.workflowId}
+          />
+        </TaskSheetSelectionProvider>
+      </TaskPanelLayoutProvider>
+    </TaskCloudAvailabilityProvider>
+  );
+});
+
+const ResponsiveTaskLayout = memo(function ResponsiveTaskLayout({
   taskId = null,
   workspaceId,
   workflowId,
@@ -60,6 +111,7 @@ export const TaskLayout = memo(function TaskLayout({
   defaultLayouts = {},
   taskTitle,
   repositoryLabel,
+  topbarRepository,
   baseBranch,
   worktreeBranch,
   isRemoteExecutor,
@@ -72,12 +124,23 @@ export const TaskLayout = memo(function TaskLayout({
   initialLayout,
   isArchived,
   onTaskUnarchived,
-  taskCanvases = [],
+  taskCanvases,
+  taskCanvasesStatus,
+  hasPageLevelFeedback,
 }: TaskLayoutProps) {
   const { isMobile, usesDesktopWorkbench, isFullDesktop } = useResponsiveBreakpoint();
   const launchErrorContext = useTaskLaunchErrorContext();
   const hasSharedTaskError = Boolean(statusSummaryTaskError(launchErrorContext?.statusSummary));
-  useTaskCanvasLifecycleActivation({ taskId, workspaceId, isMobile });
+  const viewActivation = useTaskViewActivation(taskId, workspaceId);
+  useTaskCanvasLifecycleActivation({
+    taskId,
+    workspaceId,
+    sessionId,
+    isMobile,
+    skipAutomaticPresentation: isMobile && viewActivation !== null,
+    taskCanvases,
+    taskCanvasesStatus,
+  });
   const router = useRouter();
   const onOpenCanvas = useCallback(
     (canvasId: string) => router.push(canvasHref(canvasId)),
@@ -87,6 +150,7 @@ export const TaskLayout = memo(function TaskLayout({
   if (isMobile) {
     return (
       <SessionMobileLayout
+        viewActivation={viewActivation}
         workspaceId={workspaceId}
         workflowId={workflowId}
         sessionId={sessionId}
@@ -94,6 +158,7 @@ export const TaskLayout = memo(function TaskLayout({
         worktreeBranch={worktreeBranch}
         taskTitle={taskTitle}
         repositoryLabel={repositoryLabel}
+        topbarRepository={topbarRepository}
         isRemoteExecutor={isRemoteExecutor}
         remoteExecutorType={remoteExecutorType}
         remoteExecutorName={remoteExecutorName}
@@ -103,9 +168,10 @@ export const TaskLayout = memo(function TaskLayout({
         remoteStatusError={remoteStatusError}
         isArchived={isArchived}
         onTaskUnarchived={onTaskUnarchived}
-        taskCanvases={taskCanvases}
+        taskCanvases={taskCanvases ?? []}
         onOpenCanvas={onOpenCanvas}
         hasSharedTaskError={hasSharedTaskError}
+        hasPageLevelFeedback={hasPageLevelFeedback}
       />
     );
   }
@@ -126,6 +192,7 @@ export const TaskLayout = memo(function TaskLayout({
   // Desktop layout - dockview
   return (
     <DockviewDesktopLayout
+      taskId={taskId}
       workspaceId={workspaceId}
       workflowId={workflowId}
       sessionId={sessionId}

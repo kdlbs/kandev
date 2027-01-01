@@ -10,7 +10,7 @@ import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
 const PRIORITY_TOKENS = ["critical", "high", "medium", "low"] as const;
 
 async function openMobileMenu(page: import("@playwright/test").Page) {
-  await page.getByRole("button", { name: "Open menu" }).tap();
+  await page.getByTestId("mobile-topbar-page-context").tap();
   const card = page.getByTestId("mobile-home-menu-card");
   await card.waitFor({ state: "visible" });
   return card;
@@ -82,17 +82,29 @@ test.describe("Mobile display settings groups", () => {
     await expect(reopened.getByTestId("mobile-board-sort")).toHaveCount(0);
   });
 
-  test("names the mobile workflow and repository filter controls", async ({ testPage }) => {
+  // @covers AC-TASKS-LIST-ARCHIVE-FILTERS-003.2 AC-TASKS-LIST-ARCHIVE-FILTERS-003.5
+  test("names the phone List result-filter controls", async ({ testPage }) => {
     await testPage.goto("/tasks");
-    const card = await openMobileMenu(testPage);
-    await expandDisplaySettingsGroup(testPage, "filters", "mobile");
+    await expect(testPage.getByTestId("mobile-list-search-row")).toHaveCount(0);
+    await testPage.getByTestId("mobile-list-search-toggle").tap();
+    const opener = testPage.getByTestId("mobile-list-result-filters");
+    await expectTouchControl(opener);
+    await opener.tap();
+    const drawer = testPage.getByTestId("mobile-list-result-filters-drawer");
+    await expect(drawer).toBeVisible();
 
-    await expect(card.getByTestId("mobile-display-workflow-filter")).toHaveAccessibleName(
-      "Workflow",
-    );
-    await expect(card.getByTestId("mobile-display-repository-filter")).toHaveAccessibleName(
-      "Repository",
-    );
+    for (const [testId, label] of [
+      ["mobile-list-filter-state", "State"],
+      ["mobile-list-filter-workflow", "Workflow"],
+      ["mobile-list-filter-repository", "Repository"],
+    ]) {
+      const control = drawer.getByTestId(testId);
+      await expect(control).toHaveAccessibleName(label);
+      await expectTouchControl(control);
+    }
+    await drawer.getByTestId("mobile-list-filters-apply").tap();
+    await expect(drawer).toBeHidden();
+    await expect(opener).toBeFocused();
   });
 
   test("keeps persisted board values visible after closing and reopening the drawer", async ({

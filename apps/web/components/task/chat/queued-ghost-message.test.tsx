@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- queue ghost behavior is covered in one focused suite. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render as renderBase, screen, waitFor } from "@testing-library/react";
 import { QueuedGhostMessage, canMergeEntry, canMergeWithAbove } from "./queued-ghost-message";
 import { StateProvider } from "@/components/state-provider";
 import { ToastProvider } from "@/components/toast-provider";
@@ -16,6 +16,7 @@ import type { QueuedMessage } from "@/lib/state/slices/session/types";
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  triggerFileDownload.mockReset();
 });
 
 vi.mock("@kandev/ui/tooltip", () => ({
@@ -24,6 +25,10 @@ vi.mock("@kandev/ui/tooltip", () => ({
   TooltipContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   TooltipProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
+
+function render(ui: React.ReactNode) {
+  return renderBase(ui, { wrapper: StateProvider });
+}
 
 const PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
@@ -38,6 +43,10 @@ const EDIT_TITLE = "Edit queued message";
 const MERGE_TITLE = "Merge with above";
 
 const QUEUE_EDIT_TEXTAREA_TESTID = "queue-edit-textarea";
+const { triggerFileDownload } = vi.hoisted(() => ({ triggerFileDownload: vi.fn() }));
+
+vi.mock("@/lib/utils/file-download", () => ({ triggerFileDownload }));
+
 function entry(overrides: Partial<QueuedMessage> = {}): QueuedMessage {
   return {
     id: "q-1",
@@ -197,6 +206,49 @@ describe("QueuedGhostMessage reorder handle", () => {
     renderRow({ queued_by: "user-1" }, { canEdit: true });
     fireEvent.click(screen.getByTestId(EDIT_TESTID));
     expect(screen.queryByTestId(HANDLE_TESTID)).toBeNull();
+  });
+});
+
+describe("QueuedGhostMessage sender badge", () => {
+  it("uses the same-task sender tab label shown in the transcript", () => {
+    const sessionId = "sender-session-1";
+    const senderSession = {
+      id: sessionId,
+      task_id: "task-1",
+      name: "Luna",
+      state: "WAITING_FOR_INPUT",
+      started_at: "2026-09-28T00:00:00Z",
+      updated_at: "2026-09-28T00:00:00Z",
+    };
+
+    render(
+      <StateProvider
+        initialState={
+          {
+            kanban: { tasks: [{ id: "task-1", title: "Review Contributor PR 3143" }] },
+            taskSessions: { items: { [sessionId]: senderSession } },
+          } as never
+        }
+      >
+        <ToastProvider>
+          <QueuedGhostMessage
+            entry={entry({
+              queued_by: "agent",
+              metadata: {
+                sender_task_id: "task-1",
+                sender_task_title: "Review Contributor PR 3143",
+                sender_session_id: sessionId,
+              },
+            })}
+            canEdit={false}
+            onSave={vi.fn()}
+            onRemove={vi.fn()}
+          />
+        </ToastProvider>
+      </StateProvider>,
+    );
+
+    expect(screen.getByTestId("sender-task-badge").textContent?.trim()).toBe("Luna");
   });
 });
 describe("QueuedGhostMessage lease lifecycle", () => {
@@ -765,5 +817,36 @@ describe("canMergeEntry / canMergeWithAbove gating", () => {
     const above = entry({ id: "q-a", queued_by: "user-1" });
     const below = entry({ id: "q-b", queued_by: "server" });
     expect(canMergeWithAbove(below, above)).toBe(false);
+  });
+});
+
+describe("QueuedGhostMessage bounded previews", () => {
+  it("bounds the display while keeping complete download and edit values", async () => {
+    const content = Array.from({ length: 240 }, (_, index) => `queued-${index}`).join("\n");
+    const onSave = vi.fn(async (_content: string) => undefined);
+
+    renderWithProviders(
+      <QueuedGhostMessage entry={entry({ content })} canEdit onSave={onSave} onRemove={vi.fn()} />,
+    );
+
+    const preview = screen.getByTestId("queue-entry-text");
+    expect(preview.textContent).not.toContain("queued-239");
+    fireEvent.click(screen.getByTestId("bounded-message-preview-download"));
+    expect(triggerFileDownload).toHaveBeenCalledWith({
+      fileName: "kandev-queued-message.txt",
+      content,
+      isBinary: false,
+    });
+
+    fireEvent.click(screen.getByTestId(EDIT_TESTID));
+    const textarea = screen.getByTestId(QUEUE_EDIT_TEXTAREA_TESTID) as HTMLTextAreaElement;
+    expect(textarea.value).toBe(content);
+
+    const editedContent = `${content}\nedited`;
+    fireEvent.change(textarea, { target: { value: editedContent } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0]?.[0]).toBe(editedContent);
   });
 });

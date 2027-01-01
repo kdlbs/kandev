@@ -30,7 +30,13 @@ func newTestSQLiteStore(t *testing.T) *sqliteStore {
 		t.Fatalf("master key: %v", err)
 	}
 
-	store, cleanup, err := Provide(sqlxDB, sqlxDB, crypto)
+	reader, err := db.OpenSQLiteReader(filepath.Join(dir, "secrets.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	readDB := sqlx.NewDb(reader, "sqlite3")
+	t.Cleanup(func() { _ = readDB.Close() })
+	store, cleanup, err := Provide(sqlxDB, readDB, crypto)
 	if err != nil {
 		t.Fatalf("provide store: %v", err)
 	}

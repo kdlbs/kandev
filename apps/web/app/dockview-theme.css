@@ -114,6 +114,12 @@
   cursor: pointer;
 }
 
+/* A job tab starts from the saved raw command title, so cap the whole tab
+ * wrapper before the workload snapshot can replace it with a short label. */
+.dockview-theme-kandev .dv-tab:has([data-tab-kind="background-work-detail"]) {
+  max-width: 180px;
+}
+
 .dockview-theme-kandev .dv-tab:hover {
   background: color-mix(in srgb, var(--muted) 50%, transparent);
   color: var(--foreground);

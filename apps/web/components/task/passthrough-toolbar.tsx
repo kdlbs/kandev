@@ -1,14 +1,7 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type Dispatch,
-  type SetStateAction,
-} from "react";
+import type { WorkflowMovePreviewTarget } from "./workflow-move-preview-footer";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   IconMessageCircle,
   IconMessageDots,
@@ -22,7 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { PRStatusChip } from "@/components/github/pr-status-chip";
 import { MRStatusChip } from "@/components/gitlab/mr-status-chip";
 import { TaskDependencyChip } from "@/components/task/task-dependency-chip";
-import { AzureDevOpsTaskPullRequestChip } from "@/components/azure-devops/azure-devops-task-pull-request-chip";
+import { TaskGraphButton } from "@/components/task-graph/task-graph-button";
 import { RegisteredChangeRequestStatus } from "@/components/integrations/registered-change-request-status";
 import { PRMergedBanner } from "./chat/pr-archive-banners";
 import { type ChatInputContainerHandle } from "./chat/chat-input-container";
@@ -30,50 +23,42 @@ import { useChatPanelState } from "./chat/use-chat-panel-state";
 import { useAppStore } from "@/components/state-provider";
 import { usePlanActions } from "@/hooks/domains/kanban/use-plan-actions";
 import { useKeyboardShortcut } from "@/hooks/use-keyboard-shortcut";
-import { usePendingDiffCommentsByFile } from "@/hooks/domains/comments/use-diff-comments";
+import { usePendingReviewCommentsByFile } from "@/hooks/domains/comments/use-review-comments";
 import { useCommentsStore } from "@/lib/state/slices/comments/comments-store";
 import { useFileEditors } from "@/hooks/use-file-editors";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { getShortcut, isUnboundShortcut } from "@/lib/keyboard/shortcut-overrides";
-import { formatShortcut } from "@/lib/keyboard/utils";
+import { formatShortcut, getKeydownElement, isEditableElement } from "@/lib/keyboard/utils";
 import type { KeyboardShortcut } from "@/lib/keyboard/constants";
-import type { DiffComment } from "@/lib/diff/types";
-import { PassthroughTerminal } from "./passthrough-terminal";
+import type { ReviewComment } from "@/lib/state/slices/comments";
+import { AgentTerminalInput } from "./mobile/mobile-agent-terminal";
+import { TaskChatPanel } from "./task-chat-panel";
+import { isTerminalSessionState } from "@/lib/ws/handlers/session-selection";
 import { PassthroughComposerPanel, useSendPassthroughMessage } from "./passthrough-chat-composer";
 import { hasPendingClarification, shouldShowProceed } from "./chat/types";
 import { Trans, useTranslation } from "react-i18next";
 import { WorkflowMoveProceedButton } from "@/components/task/workflow-move-proceed-button";
 import type { WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
 
-function isEditableElement(element: Element | null) {
-  if (element instanceof HTMLElement && element.closest(".xterm")) return false;
-  return (
-    element instanceof HTMLInputElement ||
-    element instanceof HTMLTextAreaElement ||
-    element instanceof HTMLSelectElement ||
-    (element instanceof HTMLElement && element.isContentEditable)
-  );
-}
-
-function usePassthroughComposerShortcut({
-  focusShortcut,
-  setComposerOpen,
-}: {
-  focusShortcut: KeyboardShortcut;
-  setComposerOpen: Dispatch<SetStateAction<boolean>>;
-}) {
+function usePassthroughComposer(focusShortcut: KeyboardShortcut) {
+  const [composerOpen, setComposerOpen] = useState(false);
+  const chatInputRef = useRef<ChatInputContainerHandle | null>(null);
+  useEffect(() => {
+    if (!composerOpen) return;
+    requestAnimationFrame(() => chatInputRef.current?.focusInput());
+  }, [composerOpen]);
   useKeyboardShortcut(
     focusShortcut,
-    useCallback(() => {
-      const activeElement = document.activeElement;
-      setComposerOpen((open) => {
-        if (open) return false;
-        if (isEditableElement(activeElement)) return open;
-        return true;
-      });
-    }, [setComposerOpen]),
-    { capture: true, enabled: !isUnboundShortcut(focusShortcut) },
+    (event) => {
+      const element = getKeydownElement(event);
+      const editing = isEditableElement(element) || element?.tagName === "SELECT";
+      if (!composerOpen && editing && !element?.closest(".xterm")) return;
+      event.preventDefault();
+      setComposerOpen(!composerOpen);
+    },
+    { capture: true, enabled: !isUnboundShortcut(focusShortcut), preventDefault: false },
   );
+  return { composerOpen, setComposerOpen, chatInputRef };
 }
 
 function usePassthroughSendHandler(
@@ -111,19 +96,53 @@ function usePassthroughSendHandler(
 export function PassthroughToolbar({
   sessionId,
   taskId,
+  isVisible = true,
+  detailActive = true,
+  panelId,
+}: {
+  sessionId: string | null | undefined;
+  taskId: string | null;
+  isVisible?: boolean;
+  detailActive?: boolean;
+  panelId?: string;
+}) {
+  const ended = useAppStore((state) =>
+    isTerminalSessionState(sessionId ? state.taskSessions.items[sessionId]?.state : undefined),
+  );
+  const { openFile } = useFileEditors(isVisible && detailActive);
+  if (ended) {
+    return (
+      <TaskChatPanel
+        sessionId={sessionId ?? null}
+        taskId={taskId}
+        statusTaskId={taskId}
+        onOpenFile={openFile}
+        onOpenFileAtLine={openFile}
+        hideSessionsDropdown
+        isVisible={isVisible}
+        detailActive={detailActive}
+        panelId={panelId}
+      />
+    );
+  }
+  return <ActivePassthroughToolbar sessionId={sessionId} taskId={taskId} />;
+}
+
+function ActivePassthroughToolbar({
+  sessionId,
+  taskId,
 }: {
   sessionId: string | null | undefined;
   taskId: string | null;
 }) {
-  const [composerOpen, setComposerOpen] = useState(false);
   const [commentsOpenState, setCommentsOpen] = useState(false);
-  const chatInputRef = useRef<ChatInputContainerHandle | null>(null);
 
   const sessionState = useAppStore((state) =>
     sessionId ? (state.taskSessions.items[sessionId]?.state ?? null) : null,
   );
   const keyboardShortcuts = useAppStore((state) => state.userSettings?.keyboardShortcuts);
   const focusShortcut = getShortcut("FOCUS_PASSTHROUGH_INPUT", keyboardShortcuts);
+  const { composerOpen, setComposerOpen, chatInputRef } = usePassthroughComposer(focusShortcut);
   const isAgentBusy = sessionState === "RUNNING" || sessionState === "STARTING";
 
   const { pendingComments, pendingCount } = usePendingPassthroughComments(sessionId);
@@ -165,17 +184,15 @@ export function PassthroughToolbar({
   });
   const { isSending, handleSendMessage } = usePassthroughSendHandler(sendPassthroughMessage);
 
-  useEffect(() => {
-    if (!composerOpen) return;
-    requestAnimationFrame(() => chatInputRef.current?.focusInput());
-  }, [composerOpen]);
-
-  usePassthroughComposerShortcut({ focusShortcut, setComposerOpen });
-
   return (
     <div className="flex h-full flex-col bg-card" data-testid="passthrough-toolbar">
       <div className="flex-1 min-h-0">
-        <PassthroughTerminal sessionId={sessionId} mode="agent" enableTouchScroll={!finePointer} />
+        <AgentTerminalInput
+          sessionId={sessionId}
+          mobile={isMobile}
+          touch={!finePointer}
+          showControls={!composerOpen && !commentsOpen}
+        />
       </div>
 
       {commentsOpen && pendingCount > 0 && (
@@ -203,6 +220,7 @@ export function PassthroughToolbar({
       <PassthroughStatusRow
         taskId={taskId}
         sessionId={sessionId}
+        previewTarget={planActions.proceedPreviewTarget}
         nextStepName={planActions.proceedStepName}
         onProceed={planActions.proceed}
         isMoving={planActions.isMoving}
@@ -219,14 +237,14 @@ export function PassthroughToolbar({
   );
 }
 
-function flattenComments(byFile: Record<string, DiffComment[]>): DiffComment[] {
-  const all: DiffComment[] = [];
+function flattenComments(byFile: Record<string, ReviewComment[]>): ReviewComment[] {
+  const all: ReviewComment[] = [];
   for (const list of Object.values(byFile)) all.push(...list);
   return all;
 }
 
 function usePendingPassthroughComments(sessionId: string | null | undefined) {
-  const pendingCommentsByFile = usePendingDiffCommentsByFile(sessionId ?? null);
+  const pendingCommentsByFile = usePendingReviewCommentsByFile(sessionId ?? null);
   const pendingComments = useMemo(
     () => flattenComments(pendingCommentsByFile),
     [pendingCommentsByFile],
@@ -403,8 +421,8 @@ function CommentsPanel({
   onSend,
   isTouch,
 }: {
-  comments: DiffComment[];
-  openFile: (path: string) => void;
+  comments: ReviewComment[];
+  openFile: (path: string, repositoryName?: string) => void;
   onSend: () => Promise<void> | void;
   isTouch: boolean;
 }) {
@@ -461,7 +479,8 @@ function CommentsPanel({
   );
 }
 
-function formatLineRange(comment: DiffComment): string {
+function formatLineRange(comment: ReviewComment): string {
+  if (comment.source === "review-file") return "";
   return comment.startLine === comment.endLine
     ? `${comment.startLine}`
     : `${comment.startLine}-${comment.endLine}`;
@@ -471,17 +490,22 @@ function CommentCard({
   comment,
   openFile,
 }: {
-  comment: DiffComment;
-  openFile: (path: string) => void;
+  comment: ReviewComment;
+  openFile: (path: string, repositoryName?: string) => void;
 }) {
   const { t } = useTranslation();
   const updateComment = useCommentsStore((s) => s.updateComment);
   const removeComment = useCommentsStore((s) => s.removeComment);
   const lineRange = formatLineRange(comment);
+  const location =
+    comment.source === "review-file"
+      ? [comment.repositoryName, comment.filePath].filter(Boolean).join("/")
+      : `${[comment.repositoryName, comment.filePath].filter(Boolean).join("/")}:${lineRange}`;
 
   const handleOpenFile = useCallback(() => {
-    openFile(comment.filePath);
-  }, [openFile, comment.filePath]);
+    if (comment.repositoryName !== undefined) openFile(comment.filePath, comment.repositoryName);
+    else openFile(comment.filePath);
+  }, [openFile, comment]);
 
   return (
     <div
@@ -494,9 +518,9 @@ function CommentCard({
           onClick={handleOpenFile}
           className="truncate text-left font-mono text-[11px] text-primary hover:underline cursor-pointer"
           data-testid="passthrough-comment-file-ref"
-          title={`${comment.filePath}:${lineRange}`}
+          title={location}
         >
-          {comment.filePath}:{lineRange}
+          {location}
         </button>
         <button
           type="button"
@@ -508,7 +532,7 @@ function CommentCard({
           <IconTrash className="h-3.5 w-3.5" />
         </button>
       </div>
-      {comment.codeContent && (
+      {comment.source === "diff" && comment.codeContent && (
         <pre className="mb-1 max-h-16 overflow-y-auto rounded bg-muted/50 px-1.5 py-1 text-[10px] font-mono leading-tight">
           {comment.codeContent}
         </pre>
@@ -528,6 +552,7 @@ function CommentCard({
 type StatusRowProps = {
   taskId: string | null;
   sessionId?: string | null;
+  previewTarget?: WorkflowMovePreviewTarget;
   nextStepName: string | null;
   onProceed: (options?: WorkflowMoveEntryOptions) => boolean | void | Promise<boolean | void>;
   isMoving: boolean;
@@ -544,6 +569,7 @@ type StatusRowProps = {
 function PassthroughStatusRow({
   taskId,
   sessionId,
+  previewTarget,
   nextStepName,
   onProceed,
   isMoving,
@@ -574,19 +600,20 @@ function PassthroughStatusRow({
         isTouch={isTouch}
       />
 
-      <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
+      <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 max-md:contents">
         <TaskDependencyChip taskId={taskId} />
+        <TaskGraphButton taskId={taskId} />
         <PRStatusChip taskId={taskId} />
         <MRStatusChip taskId={taskId} />
-        <AzureDevOpsTaskPullRequestChip taskId={taskId} />
         <RegisteredChangeRequestStatus taskId={taskId} sessionId={sessionId} surface="composer" />
         {taskId && <PRMergedBanner key={taskId} taskId={taskId} />}
         {showProceed && nextStepName && (
           <WorkflowMoveProceedButton
+            previewTarget={previewTarget}
             nextStepName={nextStepName}
             onProceed={onProceed}
             isMoving={isMoving}
-            className={`${isTouch ? "min-h-11 min-w-11" : "h-6"} shrink-0`}
+            className={`${isTouch ? "h-auto min-h-11 min-w-11 whitespace-normal break-words" : "h-6"} ml-auto max-w-full shrink-0`}
             testId="passthrough-proceed-next-step"
           />
         )}

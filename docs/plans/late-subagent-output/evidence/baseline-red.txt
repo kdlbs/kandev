@@ -1,0 +1,26 @@
+Baseline: isolated git worktree at HEAD c3e459f59b6616bded7665788c5b1c403387eddd with only agent_delivery_subagent_test.go copied in
+Command: cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/task/repository/sqlite -run '^TestLateSubagentProjection/sqlite/proven_origin_persists_once_without_a_new_turn$' -v
+Result: FAIL (expected) — baseline attributed the child reasoning row to successor turn-b instead of its origin turn-a
+
+=== RUN   TestLateSubagentProjection
+=== RUN   TestLateSubagentProjection/sqlite
+=== RUN   TestLateSubagentProjection/sqlite/proven_origin_persists_once_without_a_new_turn
+    agent_delivery_subagent_test.go:209: 
+        	Error Trace:	github.com/kandev/kandev/internal/task/repository/sqlite/agent_delivery_subagent_test.go:209
+        	Error:      	Not equal: 
+        	            	expected: "turn-a"
+        	            	actual  : "turn-b"
+        	            	
+        	            	Diff:
+        	            	--- Expected
+        	            	+++ Actual
+        	            	@@ -1 +1 @@
+        	            	-turn-a
+        	            	+turn-b
+        	Test:       	TestLateSubagentProjection/sqlite/proven_origin_persists_once_without_a_new_turn
+--- FAIL: TestLateSubagentProjection (0.19s)
+    --- FAIL: TestLateSubagentProjection/sqlite (0.19s)
+        --- FAIL: TestLateSubagentProjection/sqlite/proven_origin_persists_once_without_a_new_turn (0.19s)
+FAIL
+FAIL	github.com/kandev/kandev/internal/task/repository/sqlite	0.213s
+FAIL

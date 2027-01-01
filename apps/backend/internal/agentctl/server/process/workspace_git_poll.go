@@ -26,7 +26,7 @@ func (wt *WorkspaceTracker) pollGitChanges(ctx context.Context) {
 	// If no valid git index was found at startup, git commands will fail.
 	// Exit immediately to avoid repeated rev-parse probes on a non-repo directory.
 	if wt.gitIndexPath == "" {
-		wt.logger.Warn("no valid git repository found, git polling not started",
+		wt.logger.Debug("no valid git repository found, git polling not started",
 			zap.String("workDir", wt.workDir))
 		return
 	}
@@ -60,6 +60,9 @@ func (wt *WorkspaceTracker) pollGitChanges(ctx context.Context) {
 	for {
 		_, gitPoll, _ := wt.pollIntervals(wt.GetPollMode())
 		timer.Reset(gitPoll)
+		if wt.pollTimerArmed != nil {
+			wt.pollTimerArmed("gitPoll", gitPoll)
+		}
 
 		select {
 		case <-ctx.Done():
@@ -130,7 +133,8 @@ func (wt *WorkspaceTracker) gitPollTick(ctx context.Context, consecutiveFailures
 	}
 	*consecutiveFailures = 0
 
-	wt.checkGitChanges(ctx, snap)
+	noteSlowPollIdle(&wt.slowIdleGitPollTicks, wt.checkGitChanges(ctx, snap))
+	wt.observeWorktreeInventory(ctx)
 	return false
 }
 
@@ -142,6 +146,13 @@ func (wt *WorkspaceTracker) gitPollTick(ctx context.Context, consecutiveFailures
 //
 // Returns true if pollGitChanges should exit.
 func (wt *WorkspaceTracker) handleGitPollFailure(ctx context.Context, consecutiveFailures *int, cause error) bool {
+	if errors.Is(cause, context.Canceled) || errors.Is(ctx.Err(), context.Canceled) {
+		wt.logger.Debug("git poll canceled; preserving tracker liveness",
+			zap.String("workDir", wt.workDir),
+			zap.Error(cause))
+		*consecutiveFailures = 0
+		return false
+	}
 	if fsdiagnostics.IsAccessDenied(cause) {
 		wt.recordFilesystemFailure("workspace.git_poll", workspaceTrigger(ctx, "poll"), cause)
 		*consecutiveFailures = 0
@@ -356,12 +367,13 @@ func (wt *WorkspaceTracker) compareToCachedState(snap gitPollSnapshot) gitPollDe
 
 // checkGitChanges checks if HEAD, git index, or the upstream ref has changed
 // and processes changes. It only routes: each case below owns its own cache
-// update and notifications.
-func (wt *WorkspaceTracker) checkGitChanges(ctx context.Context, snap gitPollSnapshot) {
+// update and notifications. It reports whether any tracked value moved.
+func (wt *WorkspaceTracker) checkGitChanges(ctx context.Context, snap gitPollSnapshot) bool {
 	delta := wt.compareToCachedState(snap)
+	changed := delta.headChanged || delta.branchChanged || delta.indexChanged || delta.upstreamChanged
 
 	switch {
-	case !delta.headChanged && !delta.branchChanged && !delta.indexChanged && !delta.upstreamChanged:
+	case !changed:
 		// Nothing moved.
 	case delta.upstreamChanged && !delta.headChanged && !delta.branchChanged && !delta.indexChanged:
 		wt.handleUpstreamOnlyChange(ctx, delta)
@@ -372,6 +384,7 @@ func (wt *WorkspaceTracker) checkGitChanges(ctx context.Context, snap gitPollSna
 	case delta.headChanged:
 		wt.handleHeadChange(ctx, delta)
 	}
+	return changed
 }
 
 // handleUpstreamOnlyChange records a push or fetch that moved the upstream

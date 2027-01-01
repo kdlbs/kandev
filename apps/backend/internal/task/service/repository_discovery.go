@@ -763,22 +763,74 @@ func normalizeRoots(roots []string) []string {
 	return normalized
 }
 
-func scanRootForRepos(ctx context.Context, root string, maxDepth int) ([]LocalRepository, error) {
+type repositoryDiscoveryScanWarning struct {
+	path string
+	err  error
+}
+
+type repositoryDiscoveryScanResult struct {
+	repositories []LocalRepository
+	warnings     []repositoryDiscoveryScanWarning
+}
+
+type repositoryDiscoveryWalkDir func(string, fs.WalkDirFunc) error
+
+func scanRootForRepos(
+	ctx context.Context,
+	root string,
+	maxDepth int,
+) (repositoryDiscoveryScanResult, error) {
+	return scanRootForReposWithExcludedRoots(ctx, root, maxDepth, nil)
+}
+
+func scanRootForReposWithExcludedRoots(
+	ctx context.Context,
+	root string,
+	maxDepth int,
+	excludedRoots []string,
+) (repositoryDiscoveryScanResult, error) {
+	return scanRootForReposWithWalk(ctx, root, maxDepth, filepath.WalkDir, excludedRoots)
+}
+
+func scanRootForReposWithWalk(
+	ctx context.Context,
+	root string,
+	maxDepth int,
+	walkDir repositoryDiscoveryWalkDir,
+	excludedRoots ...[]string,
+) (repositoryDiscoveryScanResult, error) {
 	if _, err := os.Stat(root); err != nil {
-		return nil, err
+		return repositoryDiscoveryScanResult{}, err
+	}
+	var excluded []string
+	if len(excludedRoots) > 0 {
+		excluded = normalizeRoots(excludedRoots[0])
+	}
+	if pathAtOrInsideAnyRoot(root, excluded) {
+		return repositoryDiscoveryScanResult{repositories: []LocalRepository{}}, nil
 	}
 	repos := make([]LocalRepository, 0)
+	warnings := make([]repositoryDiscoveryScanWarning, 0)
+	warnedPaths := make(map[string]struct{})
 	home, _ := os.UserHomeDir()
 	walker := &repoWalker{
-		root:        root,
-		maxDepth:    maxDepth,
-		libraryRoot: filepath.Join(root, "Library"),
-		cacheRoot:   filepath.Join(root, ".cache"),
-		homeRoot:    home,
-		goos:        runtime.GOOS,
-		ctx:         ctx,
+		root:          root,
+		maxDepth:      maxDepth,
+		libraryRoot:   filepath.Join(root, "Library"),
+		cacheRoot:     filepath.Join(root, ".cache"),
+		homeRoot:      home,
+		goos:          runtime.GOOS,
+		ctx:           ctx,
+		excludedRoots: excluded,
+		onAccessDenied: func(path string, err error) {
+			if _, ok := warnedPaths[path]; ok {
+				return
+			}
+			warnedPaths[path] = struct{}{}
+			warnings = append(warnings, repositoryDiscoveryScanWarning{path: path, err: err})
+		},
 	}
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := walkDir(root, func(path string, d fs.DirEntry, err error) error {
 		repo, walkErr := walker.visit(path, d, err)
 		if walkErr != nil {
 			return walkErr
@@ -789,35 +841,43 @@ func scanRootForRepos(ctx context.Context, root string, maxDepth int) ([]LocalRe
 		return nil
 	})
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return nil, err
+		return repositoryDiscoveryScanResult{}, err
 	}
 	if err != nil {
-		return nil, err
+		return repositoryDiscoveryScanResult{}, err
 	}
-	return repos, nil
+	return repositoryDiscoveryScanResult{repositories: repos, warnings: warnings}, nil
 }
 
 // repoWalker holds state for the WalkDir callback used in scanRootForRepos.
 type repoWalker struct {
-	root        string
-	maxDepth    int
-	libraryRoot string
-	cacheRoot   string
-	homeRoot    string
-	goos        string
-	ctx         context.Context
+	root           string
+	maxDepth       int
+	libraryRoot    string
+	cacheRoot      string
+	homeRoot       string
+	goos           string
+	ctx            context.Context
+	excludedRoots  []string
+	onAccessDenied func(path string, err error)
 }
 
 // visit is the WalkDir callback. Returns a non-nil *LocalRepository when a git repo is found.
 func (w *repoWalker) visit(path string, d fs.DirEntry, err error) (*LocalRepository, error) {
+	if contextErr := w.ctx.Err(); contextErr != nil {
+		return nil, contextErr
+	}
 	if err != nil {
-		if path == w.root || fsdiagnostics.IsAccessDenied(err) {
+		if path == w.root {
 			return nil, err
 		}
+		if fsdiagnostics.IsAccessDenied(err) {
+			if w.onAccessDenied != nil {
+				w.onAccessDenied(path, err)
+			}
+			return nil, nil
+		}
 		return nil, nil //nolint:nilerr // skip non-permission entries that cannot be accessed
-	}
-	if w.ctx.Err() != nil {
-		return nil, w.ctx.Err()
 	}
 	if path == w.root {
 		return nil, nil
@@ -835,6 +895,9 @@ func (w *repoWalker) visit(path string, d fs.DirEntry, err error) (*LocalReposit
 
 // skipDir returns fs.SkipDir when a directory should not be traversed, or nil to continue.
 func (w *repoWalker) skipDir(path string, d fs.DirEntry) error {
+	if d.IsDir() && pathAtOrInsideAnyRoot(path, w.excludedRoots) {
+		return fs.SkipDir
+	}
 	rel, err := filepath.Rel(w.root, path)
 	if err != nil {
 		return nil
@@ -889,6 +952,9 @@ func shouldSkipMacOSHomeChild(root, path, home, goos string) bool {
 // makeRepo builds a LocalRepository from a .git entry path.
 func (w *repoWalker) makeRepo(path string, d fs.DirEntry) *LocalRepository {
 	repoPath := filepath.Dir(path)
+	if w.isExcludedLinkedWorktree(repoPath, d) {
+		return nil
+	}
 	repo := &LocalRepository{
 		Path: repoPath,
 		Name: filepath.Base(repoPath),
@@ -897,6 +963,44 @@ func (w *repoWalker) makeRepo(path string, d fs.DirEntry) *LocalRepository {
 		repo.DefaultBranch = branch
 	}
 	return repo
+}
+
+func (w *repoWalker) isExcludedLinkedWorktree(repoPath string, gitEntry fs.DirEntry) bool {
+	if gitEntry.IsDir() {
+		return false
+	}
+	return linkedWorktreeGitDirWithinRoots(repoPath, w.excludedRoots)
+}
+
+func linkedWorktreeGitDirWithinRoots(repoPath string, roots []string) bool {
+	gitDir, err := resolveGitDir(repoPath)
+	if err != nil {
+		return false
+	}
+	if resolvedGitDir, err := filepath.EvalSymlinks(gitDir); err == nil {
+		gitDir = resolvedGitDir
+	}
+	return pathAtOrInsideAnyRoot(gitDir, roots)
+}
+
+func isLinkedWorktreeWithinRoots(repoPath string, roots []string) bool {
+	if repoPath == "" || len(roots) == 0 {
+		return false
+	}
+	gitEntry, err := os.Lstat(filepath.Join(repoPath, ".git"))
+	if err != nil || gitEntry.IsDir() {
+		return false
+	}
+	return linkedWorktreeGitDirWithinRoots(repoPath, roots)
+}
+
+func pathAtOrInsideAnyRoot(path string, roots []string) bool {
+	for _, root := range roots {
+		if isWithinRoot(path, root) {
+			return true
+		}
+	}
+	return false
 }
 
 func isPathAllowed(path string, roots []string) bool {
@@ -912,17 +1016,34 @@ func isPathAllowed(path string, roots []string) bool {
 }
 
 func isWithinRoot(path string, root string) bool {
+	for _, candidate := range comparablePathForms(path) {
+		for _, base := range comparablePathForms(root) {
+			if isWithinCleanRoot(candidate, base) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func comparablePathForms(path string) []string {
 	absPath, err := filepath.Abs(path)
 	if err != nil {
-		return false
+		return nil
 	}
-	absRoot, err := filepath.Abs(root)
-	if err != nil {
-		return false
+	cleanPath := filepath.Clean(absPath)
+	forms := []string{cleanPath}
+	if resolvedPath, err := filepath.EvalSymlinks(cleanPath); err == nil {
+		resolvedPath = filepath.Clean(resolvedPath)
+		if resolvedPath != cleanPath {
+			forms = append(forms, resolvedPath)
+		}
 	}
-	absPath = filepath.Clean(absPath)
-	absRoot = filepath.Clean(absRoot)
-	rel, err := filepath.Rel(absRoot, absPath)
+	return forms
+}
+
+func isWithinCleanRoot(path string, root string) bool {
+	rel, err := filepath.Rel(root, path)
 	if err != nil {
 		return false
 	}
@@ -1140,7 +1261,7 @@ func collectLocalBranches(localRefsRoot string, branchMap map[string]Branch) {
 			return nil
 		}
 		name := filepath.ToSlash(rel)
-		branchMap[name] = Branch{Name: name, Type: "local"}
+		branchMap["refs/heads/"+name] = Branch{Name: name, Type: "local"}
 		return nil
 	})
 }
@@ -1159,7 +1280,7 @@ func collectRemoteBranches(remoteRefsRoot string, branchMap map[string]Branch) {
 		if len(parts) < 2 || parts[1] == gitHEAD {
 			return nil
 		}
-		branchMap["remotes/"+fullPath] = Branch{Name: parts[1], Type: "remote", Remote: parts[0]}
+		branchMap["refs/remotes/"+fullPath] = Branch{Name: parts[1], Type: "remote", Remote: parts[0]}
 		return nil
 	})
 }
@@ -1330,8 +1451,8 @@ func parsePackedRefs(refsRoot string, branchMap map[string]Branch) {
 		ref := parts[1]
 		if strings.HasPrefix(ref, "refs/heads/") {
 			name := strings.TrimPrefix(ref, "refs/heads/")
-			if _, exists := branchMap[name]; !exists {
-				branchMap[name] = Branch{Name: name, Type: "local"}
+			if _, exists := branchMap[ref]; !exists {
+				branchMap[ref] = Branch{Name: name, Type: "local"}
 			}
 		} else if strings.HasPrefix(ref, "refs/remotes/") {
 			fullPath := strings.TrimPrefix(ref, "refs/remotes/")
@@ -1339,9 +1460,8 @@ func parsePackedRefs(refsRoot string, branchMap map[string]Branch) {
 			if len(rp) < 2 || rp[1] == gitHEAD {
 				continue
 			}
-			key := "remotes/" + fullPath
-			if _, exists := branchMap[key]; !exists {
-				branchMap[key] = Branch{Name: rp[1], Type: "remote", Remote: rp[0]}
+			if _, exists := branchMap[ref]; !exists {
+				branchMap[ref] = Branch{Name: rp[1], Type: "remote", Remote: rp[0]}
 			}
 		}
 	}

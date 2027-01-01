@@ -1,6 +1,6 @@
 "use client";
 
-import { TaskMoveContextMenuItems } from "@/components/task/task-move-context-menu";
+import { TaskMoveContextMenuItems } from "@/components/task/task-move-context-menu-items";
 import type { TaskContextMenuItemsProps } from "./task-switcher-context-menu";
 import { useWorkflowStepProgress } from "@/hooks/domains/kanban/use-workflow-step-progress";
 
@@ -20,7 +20,12 @@ export function TaskMoveItems({
   isMixedWorkflowSelection,
   closeMenu,
   moveTasks,
-}: Omit<TaskContextMenuItemsProps, "onRenameTask" | "onArchiveTask" | "onDeleteTask"> & {
+  onChangeWorkflow,
+  onChangeWorkspace,
+}: Omit<
+  TaskContextMenuItemsProps,
+  "onRenameTask" | "onArchiveTask" | "onDeleteTask" | "isArchiving"
+> & {
   actingIds: string[];
   actingOnSelection: boolean;
 }) {
@@ -78,18 +83,33 @@ export function TaskMoveItems({
       isMoving={moveOptionsBusy}
       progressByStepId={progressByStepId}
       agentLabelsByProfileId={agentLabelsByProfileId}
-      onSendToWorkflow={(targetWorkflowId, stepId) => {
-        if (actingOnSelection) {
-          runSelectionMove(targetWorkflowId, stepId, "workflow");
-          return;
-        }
-        closeMenu();
-        void moveTasks([task.id], targetWorkflowId, stepId, "workflow").catch(() => {
-          // useTaskWorkflowMove already shows the failure toast.
-        });
-      }}
+      isBulkSelection={actingIds.length > 1}
+      {...singleTaskChanges(actingIds, onChangeWorkflow, onChangeWorkspace)}
+      onSendToWorkflow={
+        actingIds.length > 1
+          ? (targetWorkflowId, stepId) => {
+              if (actingOnSelection) {
+                runSelectionMove(targetWorkflowId, stepId, "workflow");
+                return;
+              }
+              closeMenu();
+              void moveTasks([task.id], targetWorkflowId, stepId, "workflow").catch(() => {
+                // useTaskWorkflowMove already shows the failure toast.
+              });
+            }
+          : undefined
+      }
     />
   );
+}
+
+/** Workflow and workspace changes apply to one task, never to a selection. */
+function singleTaskChanges(
+  actingIds: string[],
+  onChangeWorkflow: (() => void) | undefined,
+  onChangeWorkspace: (() => void) | undefined,
+) {
+  return actingIds.length === 1 ? { onChangeWorkflow, onChangeWorkspace } : {};
 }
 
 function useTaskMoveProgress(task: TaskContextMenuItemsProps["task"], actingOnSelection: boolean) {

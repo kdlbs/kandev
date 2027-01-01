@@ -1,9 +1,20 @@
 "use client";
+import { MobileListingOptionsContext } from "./mobile-listing-options-context";
+import {
+  MobileConfirmationHost,
+  MobileConfirmationHostBody,
+} from "@/components/confirmation/mobile-confirmation-host";
 import { type ReactNode, type RefObject } from "react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@kandev/ui/sheet";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@kandev/ui/drawer";
 import { ToggleGroup, ToggleGroupItem } from "@kandev/ui/toggle-group";
-import { IconColumns, IconLayoutKanban, IconList, IconTimeline } from "@tabler/icons-react";
+import {
+  IconColumns,
+  IconLayoutKanban,
+  IconList,
+  IconHierarchy3,
+  IconTimeline,
+} from "@tabler/icons-react";
 import { MobileWorkspaceActionsSection } from "@/components/app-sidebar/app-sidebar-workspace-actions";
 import { AppSidebarWorkspacePicker } from "@/components/app-sidebar/app-sidebar-workspace-picker";
 import {
@@ -18,6 +29,7 @@ import { useTranslation } from "react-i18next";
 import { useMobileMenuSheetState } from "@/hooks/use-mobile-menu-sheet-state";
 import { MobileDisplayOptions } from "./mobile-display-options";
 import type { MobileDisplayOptionsProps } from "./mobile-display-options";
+import { MobileSidebarViewEditor } from "@/components/task/sidebar-filter/mobile-sidebar-view-editor";
 export type { MobileDisplayOptionsProps, MobileColumnsSection } from "./mobile-display-options";
 import {
   mobileControlClass,
@@ -26,6 +38,7 @@ import {
   mobileSectionTitleClass,
 } from "./mobile-menu-styles";
 import type { TaskListingPage } from "@/lib/task-listing/view-navigation";
+import type { MobileListFacetSettings } from "@/lib/tasks/mobile-list-query";
 export type MobileMenuSheetProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -37,6 +50,9 @@ export type MobileMenuSheetProps = {
   isSearchLoading?: boolean;
   tasksListOptions?: TasksListDisplayOptions;
   pageActions?: ReactNode;
+  listingOnly?: boolean;
+  listingControls?: ReactNode;
+  mobileListFacets?: MobileListFacetSettings;
 };
 
 function MobileSearchSection({
@@ -119,6 +135,15 @@ function MobileViewSection({
             {t("kanban:pipeline")}
           </ToggleGroupItem>
         )}
+        {showPipeline && (
+          <ToggleGroupItem
+            value="graph"
+            className="h-10 min-w-0 flex-1 cursor-pointer gap-2 text-sm data-[state=on]:bg-muted data-[state=on]:text-foreground"
+          >
+            <IconHierarchy3 className={mobileControlIconClass} />
+            {t("kanban:graph")}
+          </ToggleGroupItem>
+        )}
         <ToggleGroupItem
           value="threads"
           className="h-10 min-w-0 flex-1 cursor-pointer gap-2 text-sm data-[state=on]:bg-muted data-[state=on]:text-foreground"
@@ -140,6 +165,8 @@ function MobileViewSection({
 
 function ResponsiveMenuSurface({
   isMobile,
+  listingOnly,
+  isPhoneListViewOptions,
   open,
   onOpenChange,
   contentRef,
@@ -148,6 +175,8 @@ function ResponsiveMenuSurface({
   children,
 }: {
   isMobile: boolean;
+  listingOnly?: boolean;
+  isPhoneListViewOptions: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   contentRef: RefObject<HTMLDivElement | null>;
@@ -158,30 +187,52 @@ function ResponsiveMenuSurface({
   const { t } = useTranslation();
   if (isMobile) {
     return (
-      <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent
-          ref={contentRef}
-          tabIndex={-1}
-          onOpenAutoFocus={onOpenAutoFocus}
-          onCloseAutoFocus={onCloseAutoFocus}
-          className="h-[calc(100dvh-16px-env(safe-area-inset-bottom,0px))] !max-h-[calc(100dvh-16px-env(safe-area-inset-bottom,0px))] outline-none"
-        >
-          <div
-            data-testid="mobile-home-menu-card"
-            className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-background shadow-2xl shadow-black/20"
-          >
-            <DrawerHeader className="shrink-0 border-b border-border/70 pb-3 text-left">
-              <DrawerTitle>{t("kanban:menu")}</DrawerTitle>
-            </DrawerHeader>
-            <div
-              data-testid="mobile-home-menu-scroll"
-              className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom,0px)]"
+      <MobileConfirmationHost open={open} surface="drawer">
+        {({ contentProps }) => (
+          <Drawer open={open} onOpenChange={onOpenChange}>
+            <DrawerContent
+              {...contentProps}
+              ref={contentRef}
+              tabIndex={-1}
+              onOpenAutoFocus={onOpenAutoFocus}
+              onCloseAutoFocus={onCloseAutoFocus}
+              data-testid="mobile-menu-drawer-content"
+              className={cn(
+                "outline-none",
+                isPhoneListViewOptions
+                  ? "h-auto max-h-[calc(100dvh-2rem-env(safe-area-inset-bottom,0px))] data-[vaul-drawer-direction=bottom]:inset-x-2 data-[vaul-drawer-direction=bottom]:bottom-2"
+                  : "h-[calc(100dvh-16px-env(safe-area-inset-bottom,0px))] !max-h-[calc(100dvh-16px-env(safe-area-inset-bottom,0px))]",
+              )}
             >
-              {children}
-            </div>
-          </div>
-        </DrawerContent>
-      </Drawer>
+              <MobileConfirmationHostBody>
+                <div
+                  data-testid="mobile-home-menu-card"
+                  className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-background shadow-2xl shadow-black/20"
+                >
+                  <DrawerHeader className="shrink-0 border-b border-border/70 pb-3 text-left">
+                    <DrawerTitle>
+                      {t(listingOnly ? "common:viewOptions" : "kanban:menu")}
+                    </DrawerTitle>
+                  </DrawerHeader>
+                  <div
+                    data-testid={
+                      isPhoneListViewOptions ? "mobile-home-menu-layout" : "mobile-home-menu-scroll"
+                    }
+                    className={cn(
+                      "min-h-0 flex-1 pb-[env(safe-area-inset-bottom,0px)]",
+                      isPhoneListViewOptions
+                        ? "flex flex-col overflow-hidden"
+                        : "overflow-y-auto overscroll-contain",
+                    )}
+                  >
+                    {children}
+                  </div>
+                </div>
+              </MobileConfirmationHostBody>
+            </DrawerContent>
+          </Drawer>
+        )}
+      </MobileConfirmationHost>
     );
   }
 
@@ -218,6 +269,10 @@ function MobileMenuContent({
   displayOptions,
   navControls,
   pageActions,
+  listingOnly,
+  mobileListFacets,
+  currentPage,
+  listingControls,
 }: Pick<
   MobileMenuSheetProps,
   | "workspaceId"
@@ -226,6 +281,10 @@ function MobileMenuContent({
   | "isSearchLoading"
   | "onOpenChange"
   | "pageActions"
+  | "listingOnly"
+  | "mobileListFacets"
+  | "currentPage"
+  | "listingControls"
 > & {
   isMobile: boolean;
   open: boolean;
@@ -235,30 +294,57 @@ function MobileMenuContent({
   displayOptions: MobileDisplayOptionsProps;
   navControls: AppNavDialogControls;
 }) {
+  if (isMobile && listingOnly && currentPage === "tasks") {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col" data-testid="mobile-list-view-options-content">
+        <div className="shrink-0 px-4 pb-2 pt-3">
+          <MobileViewSection
+            viewValue={viewValue}
+            onViewChange={onViewChange}
+            showPipeline={false}
+          />
+        </div>
+        <MobileSidebarViewEditor
+          key={workspaceId ?? "no-workspace"}
+          workspaceId={workspaceId ?? null}
+          facets={mobileListFacets}
+        />
+      </div>
+    );
+  }
   return (
     <div className="flex min-h-full flex-col gap-6 p-4">
-      {pageActions ?? (
+      {pageActions === undefined ? (
         <MobileSearchSection
           searchQuery={searchQuery ?? ""}
           onSearchChange={onSearchChange}
           isSearchLoading={isSearchLoading ?? false}
         />
+      ) : (
+        pageActions
       )}
-      <MobileWorkspaceSection onOpenChange={onOpenChange} />
+      {!listingOnly && <MobileWorkspaceSection onOpenChange={onOpenChange} />}
       <MobileViewSection
         viewValue={viewValue}
         onViewChange={onViewChange}
         showPipeline={showPipeline}
       />
       <MobileDisplayOptions open={open} {...displayOptions} />
+      {listingControls && (
+        <MobileListingOptionsContext.Provider value={{ close: () => onOpenChange(false) }}>
+          {listingControls}
+        </MobileListingOptionsContext.Provider>
+      )}
       {/* Phone Home lives in this menu; the View toggle owns listing modes. */}
-      <AppNavSections
-        onNavigate={() => onOpenChange(false)}
-        omitSections={isMobile || viewValue === "threads" ? [] : ["primary"]}
-        omitDestinations={["tasks", "threads"]}
-        workspaceActions={<MobileWorkspaceActionsSection workspaceId={workspaceId} />}
-        controls={navControls}
-      />
+      {!listingOnly && (
+        <AppNavSections
+          onNavigate={() => onOpenChange(false)}
+          omitSections={isMobile || viewValue === "threads" ? [] : ["primary"]}
+          omitDestinations={["tasks", "threads"]}
+          workspaceActions={<MobileWorkspaceActionsSection workspaceId={workspaceId} />}
+          controls={navControls}
+        />
+      )}
     </div>
   );
 }
@@ -274,6 +360,9 @@ export function MobileMenuSheet({
   isSearchLoading = false,
   tasksListOptions,
   pageActions,
+  listingOnly = false,
+  mobileListFacets,
+  listingControls,
 }: MobileMenuSheetProps) {
   const navControls = useAppNavDialogs(() => onOpenChange(false));
   const { contentRef, isMobile, viewValue, handleViewChange, displayOptions, focusMenu } =
@@ -291,6 +380,7 @@ export function MobileMenuSheet({
         navControls.onMenuCloseAutoFocus?.(event);
       }}
       workspaceId={workspaceId}
+      currentPage={currentPage}
       searchQuery={searchQuery}
       onSearchChange={onSearchChange}
       isSearchLoading={isSearchLoading}
@@ -299,6 +389,9 @@ export function MobileMenuSheet({
       displayOptions={displayOptions}
       navControls={navControls}
       pageActions={pageActions}
+      listingOnly={listingOnly}
+      mobileListFacets={mobileListFacets}
+      listingControls={listingControls}
     />
   );
 }
@@ -310,10 +403,14 @@ function MobileMenuRender(
     | "onOpenChange"
     | "onCloseAutoFocus"
     | "workspaceId"
+    | "currentPage"
     | "searchQuery"
     | "onSearchChange"
     | "isSearchLoading"
     | "pageActions"
+    | "listingOnly"
+    | "mobileListFacets"
+    | "listingControls"
   > & {
     isMobile: boolean;
     contentRef: RefObject<HTMLDivElement | null>;
@@ -327,7 +424,13 @@ function MobileMenuRender(
   const { isMobile, navControls } = props;
   return (
     <>
-      <ResponsiveMenuSurface {...props} isMobile={isMobile}>
+      <ResponsiveMenuSurface
+        {...props}
+        isMobile={isMobile}
+        isPhoneListViewOptions={
+          isMobile && props.listingOnly === true && props.currentPage === "tasks"
+        }
+      >
         <MobileMenuContent {...props} showPipeline={!isMobile} />
       </ResponsiveMenuSurface>
       {navControls.dialogs}

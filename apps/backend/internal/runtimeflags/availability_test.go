@@ -97,16 +97,16 @@ func TestSetOverrideRefusesEnablingAnUnavailableFlag(t *testing.T) {
 	})
 
 	enable := true
-	if _, err := svc.SetOverride(context.Background(), key, &enable); !errors.Is(err, ErrFlagUnavailable) {
+	if _, _, err := svc.SetOverride(context.Background(), key, &enable); !errors.Is(err, ErrFlagUnavailable) {
 		t.Fatalf("SetOverride(true) error = %v, want %v", err, ErrFlagUnavailable)
 	}
 
 	disable := false
-	if _, err := svc.SetOverride(context.Background(), key, &disable); err != nil {
+	if _, _, err := svc.SetOverride(context.Background(), key, &disable); err != nil {
 		t.Fatalf("SetOverride(false) on an unavailable flag: %v", err)
 	}
 
-	if _, err := svc.SetOverride(context.Background(), key, nil); err != nil {
+	if _, _, err := svc.SetOverride(context.Background(), key, nil); err != nil {
 		t.Fatalf("SetOverride(nil) on an unavailable flag: %v", err)
 	}
 }

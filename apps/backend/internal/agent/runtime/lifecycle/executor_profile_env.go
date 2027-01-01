@@ -2,9 +2,14 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -27,6 +32,18 @@ func (m *Manager) SetExecutorProfileReader(reader ExecutorProfileReader) {
 	m.executorProfileReader = reader
 }
 
+// SetPluginExecutorProfileLoader wires the host-owned profile and transient
+// secret reader used by the plugin remote runtime.
+func (m *Manager) SetPluginExecutorProfileLoader(loader PluginExecutorProfileLoader) {
+	m.pluginExecutorProfileLoader = loader
+}
+
+// SetPluginRuntimeAPIURL sets the externally reachable Kandev API URL that plugin
+// executor environments call back to. Empty leaves plugin launches without one.
+func (m *Manager) SetPluginRuntimeAPIURL(url string) {
+	m.pluginRuntimeAPIURL = url
+}
+
 // ExecutorProfileEnvForSession resolves the executor profile's env vars for a
 // terminal, revealing secret-backed entries. It mirrors what the agent
 // subprocess receives (the orchestrator merges the same profile env into the
@@ -44,6 +61,13 @@ func (m *Manager) ExecutorProfileEnvForSession(ctx context.Context, sessionID, t
 	if profileID == "" {
 		return nil, nil
 	}
+	if m.executorAdmission != nil {
+		var err error
+		ctx, err = m.executorAdmission(ctx, sessionID, "", profileID)
+		if err != nil {
+			return nil, err
+		}
+	}
 	profile, err := m.executorProfileReader.GetExecutorProfile(ctx, profileID)
 	if err != nil {
 		m.logger.Warn("failed to load executor profile for terminal env",
@@ -56,9 +80,23 @@ func (m *Manager) ExecutorProfileEnvForSession(ctx context.Context, sessionID, t
 	if profile == nil || len(profile.EnvVars) == 0 {
 		return nil, nil
 	}
+	if profileHasOrgSecret(profile.EnvVars) {
+		ctx, err = m.terminalSecretContext(ctx, sessionID, taskEnvironmentID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	profile, err = m.filterSessionWorkspaceProfileInputs(ctx, sessionID, profile)
+	if err != nil {
+		return nil, err
+	}
 	// ExecutorProfile.EnvVars and agent-profile env vars are the same type, so
 	// the secret-revealing resolver is shared.
-	resolved, err := m.resolveAgentProfileEnvVars(ctx, profile.EnvVars)
+	values, err := m.terminalEffectiveProfileEnv(ctx, profile)
+	if err != nil {
+		return nil, err
+	}
+	resolved, err := m.resolveAgentProfileEnvVars(ctx, values)
 	if err != nil {
 		m.logger.Warn("failed to resolve executor profile environment for terminal",
 			zap.String("session_id", sessionID),
@@ -102,4 +140,98 @@ func (m *Manager) terminalExecutorProfileID(ctx context.Context, sessionID, task
 		return ""
 	}
 	return env.ExecutorProfileID
+}
+
+// preparePluginExecutorLaunch attaches the provider profile and points the remote
+// environment at the externally reachable Kandev API.
+func (m *Manager) preparePluginExecutorLaunch(ctx context.Context, execReq *ExecutorCreateRequest, metadata map[string]interface{}, taskEnvironmentID string) error {
+	if m.pluginExecutorProfileLoader == nil {
+		return errors.New("plugin executor profile loader is unavailable")
+	}
+	profileID := strings.TrimSpace(getMetadataString(metadata, MetadataKeyExecutorProfileID))
+	profile, err := m.pluginExecutorProfileLoader.ExecutorProviderProfileForLaunch(ctx, profileID, taskEnvironmentID)
+	if err != nil {
+		return fmt.Errorf("resolve plugin executor profile: %w", err)
+	}
+	if profile == nil {
+		return errors.New("plugin executor profile is unavailable")
+	}
+	if err := m.CheckExecutionPolicy(models.ExecutorProviderExecutorID(profile.Provider.Identity)); err != nil {
+		return err
+	}
+	execReq.PluginExecutor = &PluginExecutorLaunch{Profile: *profile}
+	if m.pluginRuntimeAPIURL != "" {
+		execReq.Env = cloneStringMap(execReq.Env)
+		execReq.Env[envKeyKandevAPIURL] = m.pluginRuntimeAPIURL
+	}
+	return nil
+}
+
+func (m *Manager) terminalSecretContext(ctx context.Context, sessionID, environmentID string) (context.Context, error) {
+	taskID := ""
+	if sessionID != "" {
+		session, err := m.executorProfileReader.GetTaskSession(ctx, sessionID)
+		if err != nil {
+			return ctx, err
+		}
+		if session != nil {
+			taskID = session.TaskID
+		}
+	}
+	if taskID == "" && environmentID != "" {
+		environment, err := m.executorProfileReader.GetTaskEnvironment(ctx, environmentID)
+		if err != nil {
+			return ctx, err
+		}
+		if environment != nil {
+			taskID = environment.TaskID
+		}
+	}
+	if taskID == "" {
+		return ctx, secrets.ErrOrgSecretNotPermitted
+	}
+	task, err := m.executorProfileReader.GetTask(ctx, taskID)
+	if err != nil {
+		return ctx, err
+	}
+	if task == nil {
+		return ctx, secrets.ErrOrgSecretNotPermitted
+	}
+	runID, _ := task.Metadata[models.MetaKeyAutomationRunID].(string)
+	return m.secretContext(ctx, task.WorkspaceID, secrets.WorkspaceSecretUse{TaskID: taskID, SessionID: sessionID, AutomationRunID: runID, ActorUserID: launchActorUserID(ctx)}), nil
+}
+
+func profileHasOrgSecret(values []models.ProfileEnvVar) bool {
+	for _, value := range values {
+		if secrets.IsOrgSecretID(value.SecretID) || value.WorkspaceSecretSlotID != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Manager) terminalEffectiveProfileEnv(ctx context.Context, profile *models.ExecutorProfile) ([]models.ProfileEnvVar, error) {
+	operation, _ := ctx.Value(secretRuntimeContextKey{}).(secretRuntimeOperation)
+	if operation.use.TaskID == "" {
+		return profile.EnvVars, nil
+	}
+	task, err := m.executorProfileReader.GetTask(ctx, operation.use.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	if task == nil {
+		return nil, secrets.ErrOrgSecretNotPermitted
+	}
+	req := &ExecutorCreateRequest{TaskID: task.ID, SessionID: operation.use.SessionID, Metadata: task.Metadata}
+	values := slices.Clone(profile.EnvVars)
+	for i := range values {
+		if values[i].SecretID == "" && values[i].WorkspaceSecretSlotID == "" {
+			continue
+		}
+		values[i].SecretID, err = m.effectiveExecutorProfileSecretID(ctx, req, profile.ID, values[i].Key, values[i].SecretID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return values, nil
 }

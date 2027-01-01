@@ -77,14 +77,14 @@ test.describe("Permission approval persistence", () => {
     // After the agent finishes its turn, no permission action row should be
     // visible — the previous bug had them re-appear at turn-complete because a
     // safety-net loop overwrote the approved status with "complete".
-    await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
+    await session.waitForChatIdle({ timeout: 60_000 });
     await expect(session.permissionActionRows()).toHaveCount(0);
 
     // And the resolved state must survive a page reload — i.e. backend must
     // have persisted the approve decisions, not "complete".
     await testPage.reload();
     await session.waitForLoad();
-    await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
+    await session.waitForChatIdle({ timeout: 60_000 });
     await expect(session.permissionActionRows()).toHaveCount(0);
   });
 
@@ -118,7 +118,7 @@ test.describe("Permission approval persistence", () => {
       await expect(session.permissionApproveButtons()).toHaveCount(1, { timeout: 30_000 });
       await session.permissionApproveButtons().first().click();
     }
-    await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
+    await session.waitForChatIdle({ timeout: 60_000 });
     await expect(sidebarItem.getByTestId("task-state-pending-permission")).toHaveCount(0);
   });
 
@@ -146,13 +146,15 @@ test.describe("Permission approval persistence", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
 
-    // Scope strictly to the Kandev-MCP approval row. A backend race may also
-    // render a duplicate generic ToolCallMessage approve button for the same
-    // pending_id; clicking that would prove nothing about the Kandev custom UI.
-    const approveButton = session.kandevPermissionApproveButtons();
-    await expect(approveButton).toHaveCount(1, { timeout: 30_000 });
+    const chat = session.activeChat();
+    const approveButton = chat
+      .getByTestId("permission-request-message")
+      .getByTestId("permission-approve");
+    await expect(approveButton).toBeVisible({ timeout: 30_000 });
+    await expect(chat.getByTestId("activity-toggle")).toHaveAttribute("aria-expanded", "false");
+    await expect(session.permissionApproveButtons()).toHaveCount(1);
     await approveButton.click();
 
-    await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
+    await session.waitForChatIdle({ timeout: 60_000 });
   });
 });

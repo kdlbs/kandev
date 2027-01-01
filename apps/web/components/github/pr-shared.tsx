@@ -5,7 +5,12 @@ import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import { IconMessagePlus, IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
-import { markdownComponents, remarkPlugins } from "@/components/shared/markdown-components";
+import {
+  markdownComponents,
+  rehypePlugins,
+  remarkPlugins,
+} from "@/components/shared/markdown-components";
+import { withMarkdownMathSanitizeSchema } from "@/lib/markdown/math-sanitize-schema";
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
 
@@ -139,9 +144,13 @@ export function CollapsibleSection({
 export function AddToContextButton({
   onClick,
   tooltip,
+  ariaLabel,
+  className,
 }: {
   onClick: () => void;
   tooltip?: string;
+  ariaLabel?: string;
+  className?: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -150,7 +159,8 @@ export function AddToContextButton({
         <Button
           size="sm"
           variant="ghost"
-          className="h-6 w-6 p-0 cursor-pointer shrink-0 text-muted-foreground hover:text-foreground"
+          className={`h-6 w-6 p-0 cursor-pointer shrink-0 text-muted-foreground hover:text-foreground ${className ?? ""}`}
+          aria-label={ariaLabel}
           onClick={(e) => {
             e.stopPropagation();
             onClick();
@@ -165,17 +175,17 @@ export function AddToContextButton({
 }
 
 /** Sanitization schema: default safe tags + details/summary for collapsible sections. */
-const sanitizeSchema = {
+const sanitizeSchema = withMarkdownMathSanitizeSchema({
   ...defaultSchema,
   tagNames: [...(defaultSchema.tagNames ?? []), "details", "summary"],
-};
+});
 
 export function PRMarkdownBody({ body }: { body: string }) {
   return (
     <div className="markdown-body max-w-none text-sm">
       <ReactMarkdown
         remarkPlugins={remarkPlugins}
-        rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema]]}
+        rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema], ...rehypePlugins]}
         components={markdownComponents}
       >
         {body}

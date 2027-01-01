@@ -19,9 +19,116 @@ import (
 	"errors"
 	"time"
 
+	client "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
+)
+
+// These aliases keep higher-level callers on the runtime seam while the
+// lifecycle package remains the implementation owner of the wire contracts.
+type ExecutionOwnerKind = lifecycle.ExecutionOwnerKind
+type ExecutionOwner = lifecycle.ExecutionOwner
+type OwnerAdmission = lifecycle.OwnerAdmission
+type LaunchRequest = lifecycle.LaunchRequest
+type RouteOverride = lifecycle.RouteOverride
+type AgentStreamEventPayload = lifecycle.AgentStreamEventPayload
+type AgentStreamEventData = lifecycle.AgentStreamEventData
+
+// CapturedResourceCircuitKey reads the immutable resource of an execution;
+// it never reconstructs identity from current profile settings.
+func CapturedResourceCircuitKey(metadata map[string]interface{}, executionID, profileID string) string {
+	return lifecycle.CapturedResourceCircuitKey(metadata, executionID, profileID)
+}
+
+type AgentExecution = lifecycle.AgentExecution
+type CachedModeState = lifecycle.CachedModeState
+type CachedModelState = lifecycle.CachedModelState
+type SessionConfigurationResult = lifecycle.SessionConfigurationResult
+type IdleSuspensionIdentity = lifecycle.IdleSuspensionIdentity
+type DeliveryRecordEvidenceRequest = lifecycle.DeliveryRecordEvidenceRequest
+type DeliveryRecordEvidence = lifecycle.DeliveryRecordEvidence
+type DeliveryRecordSubmissionRequest = lifecycle.DeliveryRecordSubmissionRequest
+type DeliveryRecordSubmission = lifecycle.DeliveryRecordSubmission
+type RetainedPromptFailureError = lifecycle.RetainedPromptFailureError
+type RequestNotSentError = client.RequestNotSentError
+type RemoteRecoverySnapshot = lifecycle.RemoteRecoverySnapshot
+type RemoteRecoveryProgress = lifecycle.RemoteRecoveryProgress
+type RemoteRecoveryForegroundResult = lifecycle.RemoteRecoveryForegroundResult
+type WorkspaceRecoveryProjectionError = lifecycle.WorkspaceRecoveryProjectionError
+type WorkspaceInfo = lifecycle.WorkspaceInfo
+type BackgroundWorkloadProbeResult = client.ProbeResult
+type TurnChangeCheckout = lifecycle.TurnChangeCheckout
+type TurnChangeAdmission = lifecycle.TurnChangeAdmission
+type TurnChangeTerminal = lifecycle.TurnChangeTerminal
+type TurnChangeCheckpointClient = lifecycle.TurnChangeCheckpointClient
+type TurnChangeCaptureHandler = lifecycle.TurnChangeCaptureHandler
+type TurnChangeSummaryProcessor = lifecycle.TurnChangeSummaryProcessor
+type TurnChangeSummaryPublisher = lifecycle.TurnChangeSummaryPublisher
+type RuntimeStorageObservation = lifecycle.RuntimeStorageObservation
+
+const (
+	BackgroundWorkloadProbeResultLive    = client.ProbeResultLive
+	BackgroundWorkloadProbeResultSettled = client.ProbeResultSettled
+	BackgroundWorkloadProbeResultUnknown = client.ProbeResultUnknown
+)
+
+// MetadataKeyTaskEnvironmentID identifies the environment bound to an executor runtime.
+const MetadataKeyTaskEnvironmentID = lifecycle.MetadataKeyTaskEnvironmentID
+
+// Durable retention metadata keys are exposed through this seam so higher
+// layers can project the saved owner without importing the lifecycle package.
+const (
+	MetadataKeyDurableJournalPath             = lifecycle.MetadataKeyDurableJournalPath
+	MetadataKeyDurableJournalOwnerID          = lifecycle.MetadataKeyDurableJournalOwnerID
+	MetadataKeyDeliveryStreamID               = lifecycle.MetadataKeyDeliveryStreamID
+	MetadataKeyDeliveryIncarnationID          = lifecycle.MetadataKeyDeliveryIncarnationID
+	MetadataKeyDeliveryHarnessGeneration      = lifecycle.MetadataKeyDeliveryHarnessGeneration
+	MetadataKeyDeliveryRetention              = lifecycle.MetadataKeyDeliveryRetention
+	MetadataKeyOfflineBudgetMinutes           = lifecycle.MetadataKeyOfflineBudgetMinutes
+	MetadataKeyKubernetesWorkspaceMode        = lifecycle.MetadataKeyKubernetesWorkspaceMode
+	MetadataKeyKubernetesRuntimeWorkspaceMode = lifecycle.MetadataKeyKubernetesRuntimeWorkspaceMode
+	MetadataKeyPluginExecutor                 = lifecycle.MetadataKeyPluginExecutor
+
+	DeliveryRetentionJournaled = lifecycle.DeliveryRetentionJournaled
+	DeliveryRetentionLimited   = lifecycle.DeliveryRetentionLimited
+	DeliveryRetentionUnknown   = lifecycle.DeliveryRetentionUnknown
+)
+
+// OfflineCancellationSupported reports whether the recorded owner has durable
+// dispatch tracking that permits automatic turn cancellation.
+func OfflineCancellationSupported(metadata map[string]interface{}) bool {
+	return lifecycle.OfflineCancellationSupported(metadata)
+}
+
+type CursorMCPAuthenticationSpec = lifecycle.CursorMCPAuthenticationSpec
+type CursorMCPRetryResult = lifecycle.CursorMCPRetryResult
+
+// ErrNoExecutionForSession reports that a session has no live execution.
+var (
+	ErrNoExecutionForSession              = lifecycle.ErrNoExecutionForSession
+	ErrCursorMCPAuthenticationUnsupported = lifecycle.ErrCursorMCPAuthenticationUnsupported
+	ErrCursorMCPRecoverySessionBusy       = lifecycle.ErrCursorMCPRecoverySessionBusy
+	ErrCursorMCPRecoveryUnavailable       = lifecycle.ErrCursorMCPRecoveryUnavailable
+	ErrDeliveryRecordEvidenceTruncated    = lifecycle.ErrDeliveryRecordEvidenceTruncated
+	ErrDeliveryRecordEvidenceAmbiguous    = lifecycle.ErrDeliveryRecordEvidenceAmbiguous
+	ErrDeliveryRecordEvidenceStale        = lifecycle.ErrDeliveryRecordEvidenceStale
+	ErrDeliveryRecordEvidenceConflict     = lifecycle.ErrDeliveryRecordEvidenceConflict
+	ErrDeliveryRecordEvidenceUnsupported  = lifecycle.ErrDeliveryRecordEvidenceUnsupported
+)
+
+// SessionExecutionControl is the runtime seam for looking up an execution by
+// session and applying a provider-supported session mode.
+type SessionExecutionControl interface {
+	GetExecutionBySessionID(sessionID string) (*AgentExecution, bool)
+	GetModeStateForSession(sessionID string) *CachedModeState
+	SetSessionMode(ctx context.Context, executionID, acpSessionID, modeID string) error
+}
+
+const (
+	ExecutionOwnerTask = lifecycle.ExecutionOwnerTask
+	ExecutionOwnerRun  = lifecycle.ExecutionOwnerRun
 )
 
 // Runtime is the public surface for launching, resuming, stopping, and
@@ -33,11 +140,32 @@ type Runtime interface {
 	// returns a reference to the execution.
 	Launch(ctx context.Context, spec LaunchSpec) (ExecutionRef, error)
 
+	// Start prepares the process for a newly launched execution and delivers
+	// the initial prompt exactly once through the lifecycle startup seam.
+	Start(ctx context.Context, spec LaunchSpec) (ExecutionRef, error)
+
+	// StartExecution starts a previously registered execution. Callers that
+	// need to persist the execution identity before process startup use this
+	// split launch/start boundary.
+	StartExecution(ctx context.Context, executionID string) error
+
 	// Resume sends a follow-up prompt to an existing execution.
 	Resume(ctx context.Context, executionID string, prompt string) error
 
+	// InspectDeliveryRecordEvidence returns bounded retained delivery metadata
+	// for one SQL-owned session generation without prompting or mutating it.
+	InspectDeliveryRecordEvidence(ctx context.Context, request DeliveryRecordEvidenceRequest) (*DeliveryRecordEvidence, error)
+
+	// ReadDeliveryRecordSubmission fetches one uniquely selected immutable
+	// payload through the backend-only runtime boundary.
+	ReadDeliveryRecordSubmission(ctx context.Context, request DeliveryRecordSubmissionRequest) (*DeliveryRecordSubmission, error)
+
 	// Stop terminates an execution and records the supplied reason.
 	Stop(ctx context.Context, executionID string, reason string) error
+
+	// SuspendIdle stops one settled task execution while preserving its
+	// durable conversation identity for the policy-driven resume path.
+	SuspendIdle(ctx context.Context, identity IdleSuspensionIdentity) error
 
 	// GetExecution returns a snapshot view of an execution by ID.
 	GetExecution(ctx context.Context, executionID string) (*Execution, error)
@@ -49,6 +177,17 @@ type Runtime interface {
 
 	// SetMcpMode swaps the MCP tool mode for a running execution.
 	SetMcpMode(ctx context.Context, executionID string, mode string) error
+
+	// ExecuteBackgroundWorkAction executes an action on a background workload in the running execution.
+	ExecuteBackgroundWorkAction(ctx context.Context, executionID string, req streams.BackgroundWorkActionRequest) (streams.BackgroundWorkActionResponse, error)
+
+	// ResolveRunPermission selects one offered option on a pending permission
+	// request of a run-owned execution.
+	ResolveRunPermission(ctx context.Context, executionID, requestID, pendingID, optionID string) error
+
+	// CancelRunPermission cancels a pending permission request of a run-owned
+	// execution.
+	CancelRunPermission(ctx context.Context, executionID, requestID, pendingID string) error
 }
 
 // LaunchSpec carries everything the runtime needs to start an agent.
@@ -60,6 +199,11 @@ type Runtime interface {
 // as a `*lifecycle.LaunchRequest` until later phases canonicalise them
 // onto LaunchSpec directly.
 type LaunchSpec struct {
+	// Owner and OwnerAdmission are optional for legacy task launches. Run-owned
+	// Office launches must provide both so admission remains strict.
+	Owner          lifecycle.ExecutionOwner
+	OwnerAdmission OwnerAdmission
+
 	// AgentProfileID identifies the agent profile to run (e.g. "claude-acp-default").
 	AgentProfileID string
 
@@ -78,6 +222,10 @@ type LaunchSpec struct {
 
 	// McpMode selects the MCP tool surface ("task", "config", or "office").
 	McpMode string
+
+	// LLMProxy is a trusted, opt-in Mechanism A intent. Nil keeps the
+	// existing credential delivery policy.
+	LLMProxy *llmproxy.Intent
 
 	// Metadata carries integration-specific fields. Phase 1 supports
 	// the key "launch_request" with value `*lifecycle.LaunchRequest` to
@@ -123,6 +271,7 @@ type Execution struct {
 	ExitCode       *int
 	ErrorMessage   string
 	ACPSessionID   string
+	Owner          lifecycle.ExecutionOwner
 	Metadata       map[string]interface{}
 }
 
@@ -146,11 +295,31 @@ var ErrUnsupported = errors.New("runtime: operation not supported")
 // constructing a full lifecycle Manager.
 type Backend interface {
 	Launch(ctx context.Context, req *lifecycle.LaunchRequest) (*lifecycle.AgentExecution, error)
+	StartAgentProcess(ctx context.Context, executionID string) error
 	PromptAgent(ctx context.Context, executionID string, prompt string, attachments []v1.MessageAttachment, dispatchOnly bool) (*lifecycle.PromptResult, error)
 	StopAgentWithReason(ctx context.Context, executionID string, reason string, force bool) error
 	GetExecution(executionID string) (*lifecycle.AgentExecution, bool)
 	SetMcpMode(ctx context.Context, executionID string, mode string) error
+	ExecuteBackgroundWorkAction(ctx context.Context, executionID string, req streams.BackgroundWorkActionRequest) (streams.BackgroundWorkActionResponse, error)
 }
 
 // Compile-time check: the lifecycle Manager satisfies Backend.
 var _ Backend = (*lifecycle.Manager)(nil)
+
+// RunOwnerRecovery reconciles durable run inventory before Office retries work.
+// Implemented by the shared lifecycle backend; uncertain liveness is an error.
+type RunOwnerRecovery interface {
+	StopRunOwnerForRecovery(context.Context, ExecutionOwner) error
+}
+
+// TurnChangeCaptureHandlerBinder installs the task-owned turn-change adapter
+// without exposing lifecycle implementation types to higher-level packages.
+type TurnChangeCaptureHandlerBinder interface {
+	SetTurnChangeCaptureHandler(TurnChangeCaptureHandler)
+}
+
+// InstallTurnChangeCaptureHandler binds turn-change capture through the public
+// runtime seam.
+func InstallTurnChangeCaptureHandler(binder TurnChangeCaptureHandlerBinder, handler TurnChangeCaptureHandler) {
+	binder.SetTurnChangeCaptureHandler(handler)
+}

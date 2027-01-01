@@ -58,8 +58,26 @@ task.
   mutations.
 - **AC-WORKSPACES-REPOSITORY-SETS-001.7:** A mutation shall update other open
   clients through the repository-set event stream.
+  A deletion received before the initial list completes shall remain effective
+  after that response arrives. New Task, New Subtask, and repository settings
+  shall recover the complete current list, including every surviving set,
+  without requiring the user to reopen the surface. A failed recovery shall
+  leave the list eligible for a later retry without restoring deleted sets.
 - **AC-WORKSPACES-REPOSITORY-SETS-001.8:** Set writes shall be atomic. A
   rejected name, member, order, or saved base shall not cause a partial write.
+- **AC-WORKSPACES-REPOSITORY-SETS-001.9:** HTTP PATCH and WebSocket update
+  requests shall change only supplied name, description, and membership fields.
+  Omitted fields shall retain their persisted values, including member order
+  and saved bases. A supplied empty description shall clear it; a supplied
+  empty name or membership list shall remain invalid.
+- **AC-WORKSPACES-REPOSITORY-SETS-001.10:** When concurrent successful updates
+  supply disjoint fields of the same set, the final persisted set shall retain
+  every supplied change, regardless of which request read the set first or
+  committed last. This shall hold across independent service instances.
+- **AC-WORKSPACES-REPOSITORY-SETS-001.11:** When concurrent successful updates
+  supply the same field, the last committed write to that field shall prevail.
+  A supplied membership list shall replace the complete ordered membership
+  and saved bases together.
 
 ### REQ-WORKSPACES-REPOSITORY-SETS-002: Saved base branches
 
@@ -134,8 +152,10 @@ do not select every branch for each task.
   its effective base. The dialog shall explain this rule and report additional
   rows separately from rows that are not workspace repositories.
 - **AC-WORKSPACES-REPOSITORY-SETS-003.10:** The control shall remain absent from
-  Quick Chat, Remote URL, and No repository modes. Executor capability shall not
-  hide or disable the control.
+  Quick Chat. It shall be available in an editable task repository draft,
+  including a draft that also contains remote rows or no repository rows.
+  Applying a set shall append registered workspace members and preserve every
+  existing row. Executor capability shall not hide or disable the control.
 
 ## Compatibility
 
@@ -144,16 +164,23 @@ do not select every branch for each task.
 - Existing create and update clients that send ordered `repository_ids` shall
   remain valid. Those members shall have no saved bases.
 - Deleting a set shall not change its repositories or tasks that used it.
+- Fully specified updates shall remain fully specified writes. The omission
+  contract shall not detect conflicts in stale drafts that supply all fields.
 
 ## Out of scope
 
 - A shared branch value that is applied to every repository.
 - Branch policies, branch templates, pull-request targets, agent profiles,
   executor profiles, or workflows in a set.
-- Remote-URL sources, folder sources, cross-workspace sets, and per-user sets.
+- Folder sources, cross-workspace sets, and per-user sets. Remote URL rows stay
+  excluded from saved set membership.
 - Automatic repair of unavailable saved bases.
+- Conditional updates, optimistic conflict detection, and globally ordered
+  repository-set response or event revisions.
 
 ## Traceability
 
 - System design: [Repository sets](../system-design/repository-sets.md)
 - Implementation plan: [Repository set base branches](../../../plans/repository-set-base-branches/plan.md)
+- Repair plan: [Preserve concurrent repository-set patches](../../../plans/repository-set-concurrent-patches/plan.md)
+- Repair plan: [Preserve applied set state](../../../plans/repository-set-apply-preservation/plan.md)

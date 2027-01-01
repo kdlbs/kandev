@@ -7,6 +7,8 @@ import (
 
 	"go.uber.org/zap"
 
+	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
+	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/service"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
@@ -30,6 +32,25 @@ func (h *Handlers) SetHandoffService(svc *service.HandoffService) {
 		svc.SetTaskAccessChecker(nil)
 	}
 
+}
+
+// ChatProjectReadAuthorizer resolves evidence access from the trusted execution,
+// never the caller task or project supplied as a tool argument.
+type ChatProjectReadAuthorizer interface {
+	AgentChatReadProjectForSession(ctx context.Context, workspaceID, chatID, sessionID, targetID string) (string, error)
+}
+
+func (h *Handlers) SetChatProjectReadAuthorizer(authorizer ChatProjectReadAuthorizer) {
+	h.chatProjectReads = authorizer
+}
+
+func (h *Handlers) chatReadProject(ctx context.Context, taskID string) (string, string, error) {
+	p, ok := mcpscope.PrincipalFromContext(ctx)
+	if !ok || h.chatProjectReads == nil {
+		return "", "", nil
+	}
+	project, err := h.chatProjectReads.AgentChatReadProjectForSession(ctx, p.WorkspaceID, p.CallerTaskID, p.CallerSessionID, taskID)
+	return p.WorkspaceID, project, err
 }
 
 // handleListRelatedTasks dispatches mcp.list_related_tasks.
@@ -86,7 +107,19 @@ func (h *Handlers) handleListTaskDocuments(ctx context.Context, msg *ws.Message)
 	if caller == "" {
 		caller = req.TaskID
 	}
-	docs, err := svc.ListDocumentsForCaller(ctx, caller, req.TaskID)
+	if principal, ok := mcpscope.PrincipalFromContext(ctx); ok {
+		caller = principal.CallerTaskID
+	}
+	workspace, project, err := h.chatReadProject(ctx, req.TaskID)
+	if err != nil {
+		return mapHandoffError(msg, err)
+	}
+	var docs []*models.TaskDocument
+	if project != "" {
+		docs, err = svc.ListDocumentsForProject(ctx, workspace, project, req.TaskID)
+	} else {
+		docs, err = svc.ListDocumentsForCaller(ctx, caller, req.TaskID)
+	}
 	if err != nil {
 		return mapHandoffError(msg, err)
 	}
@@ -117,7 +150,19 @@ func (h *Handlers) handleGetTaskDocument(ctx context.Context, msg *ws.Message) (
 	if caller == "" {
 		caller = req.TaskID
 	}
-	doc, err := svc.GetDocumentForCaller(ctx, caller, req.TaskID, req.DocumentKey)
+	if principal, ok := mcpscope.PrincipalFromContext(ctx); ok {
+		caller = principal.CallerTaskID
+	}
+	workspace, project, err := h.chatReadProject(ctx, req.TaskID)
+	if err != nil {
+		return mapHandoffError(msg, err)
+	}
+	var doc *models.TaskDocument
+	if project != "" {
+		doc, err = svc.GetDocumentForProject(ctx, workspace, project, req.TaskID, req.DocumentKey)
+	} else {
+		doc, err = svc.GetDocumentForCaller(ctx, caller, req.TaskID, req.DocumentKey)
+	}
 	if err != nil {
 		return mapHandoffError(msg, err)
 	}

@@ -4,10 +4,35 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { StateProvider, useAppStoreApi } from "@/components/state-provider";
 import { ToastProvider } from "@/components/toast-provider";
 import { defaultState } from "@/lib/state/default-state";
+import { pluginRegistry } from "@/lib/plugins/registry";
 import { TaskTopBar } from "./task-top-bar";
 import type { TaskActionsMenuBoardRow } from "@/hooks/use-task-actions-menu";
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  pluginRegistry.unregisterPlugin(TEST_PROVIDER_PLUGIN_ID);
+});
+
+const TEST_PROVIDER_PLUGIN_ID = "task-topbar-repository-provider-test";
+const TEST_PROVIDER_ID = "test_source_control";
+const REMOTE_REPOSITORY_NAME = "agent-orchestrator";
+const REMOTE_REPOSITORY_FULL_NAME = `owner/${REMOTE_REPOSITORY_NAME}`;
+const REMOTE_REPOSITORY_URL = `https://github.com/${REMOTE_REPOSITORY_FULL_NAME}`;
+
+function TestProviderIcon({ className }: { className?: string }) {
+  return <svg className={className} data-testid="registered-provider-icon" />;
+}
+
+function registerTestRepositoryProvider() {
+  pluginRegistry.forPlugin(TEST_PROVIDER_PLUGIN_ID).registerRepositoryProvider({
+    id: TEST_PROVIDER_ID,
+    label: "Test Forge",
+    icon: TestProviderIcon,
+    listRepositories: async () => [],
+    listBranches: async () => [],
+    inspectURL: async () => null,
+  });
+}
 
 vi.mock("@kandev/ui/tooltip", () => ({
   Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -84,7 +109,7 @@ vi.mock("@/hooks/domains/linear/use-linear-availability", () => ({
 }));
 
 vi.mock("@/components/task/workflow-stepper", () => ({
-  WorkflowStepper: () => null,
+  WorkflowStepper: () => <span data-testid="workflow-stepper" />,
 }));
 
 vi.mock("@/components/task/layout-preset-selector", () => ({
@@ -108,22 +133,30 @@ vi.mock("@/components/task/branch-path-popover", () => ({
 }));
 
 describe("TaskTopBar executor environment controls", () => {
+  const executorSettingsButtonTestId = "executor-settings-button";
+
   it("hides the executor environment button for filesystem executors", () => {
     renderTopBar(<TaskTopBar taskId="task-1" remoteExecutorType="worktree" />);
 
-    expect(screen.queryByTestId("executor-settings-button")).toBeNull();
+    expect(screen.queryByTestId(executorSettingsButtonTestId)).toBeNull();
   });
 
   it("shows the executor environment button for Docker executors", () => {
     renderTopBar(<TaskTopBar taskId="task-1" remoteExecutorType="local_docker" />);
 
-    expect(screen.getByTestId("executor-settings-button")).toBeTruthy();
+    expect(screen.getByTestId(executorSettingsButtonTestId)).toBeTruthy();
   });
 
   it("shows the executor environment button for Kubernetes executors", () => {
     renderTopBar(<TaskTopBar taskId="task-1" remoteExecutorType="k8s" />);
 
-    expect(screen.getByTestId("executor-settings-button")).toBeTruthy();
+    expect(screen.getByTestId(executorSettingsButtonTestId)).toBeTruthy();
+  });
+
+  it("shows the executor environment button for plugin remote executors", () => {
+    renderTopBar(<TaskTopBar taskId="task-1" remoteExecutorType="plugin_remote" />);
+
+    expect(screen.getByTestId(executorSettingsButtonTestId)).toBeTruthy();
   });
 });
 
@@ -188,6 +221,95 @@ describe("TaskTopBar repository crumb", () => {
     const breadcrumb = screen.getByRole("navigation", { name: "breadcrumb" });
     expect(breadcrumb.querySelector("[title]")).toBeNull();
   });
+
+  // @covers AC-UI-REMOTE-REPO-TOPBAR-001.1, AC-UI-REMOTE-REPO-TOPBAR-001.2
+  it("links the short remote repository crumb while keeping the task title separate", () => {
+    renderTopBar(
+      <TaskTopBar
+        taskId="task-1"
+        taskTitle={TASK_TITLE}
+        topbarRepository={{
+          displayName: REMOTE_REPOSITORY_NAME,
+          fullName: REMOTE_REPOSITORY_FULL_NAME,
+          provider: "github",
+          browserUrl: REMOTE_REPOSITORY_URL,
+        }}
+      />,
+    );
+
+    const breadcrumb = screen.getByRole("navigation", { name: "breadcrumb" });
+    const repository = within(breadcrumb).getByRole("link", {
+      name: `GitHub repository ${REMOTE_REPOSITORY_FULL_NAME}`,
+    });
+    expect(repository.getAttribute("href")).toBe(REMOTE_REPOSITORY_URL);
+    expect(repository.getAttribute("target")).toBe("_blank");
+    expect(repository.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(
+      repository.querySelector('[data-testid="task-topbar-repository-provider-icon"]'),
+    ).not.toBeNull();
+    expect(screen.getByTestId("task-topbar-title").textContent).toBe(TASK_TITLE);
+  });
+
+  // @covers AC-UI-REMOTE-REPO-TOPBAR-001.4
+  it("shows a static remote repository crumb when its browser URL is unavailable", () => {
+    renderTopBar(
+      <TaskTopBar
+        taskId="task-1"
+        taskTitle={TASK_TITLE}
+        topbarRepository={{
+          displayName: REMOTE_REPOSITORY_NAME,
+          fullName: REMOTE_REPOSITORY_FULL_NAME,
+          provider: "github",
+          browserUrl: null,
+        }}
+      />,
+    );
+
+    const breadcrumb = screen.getByRole("navigation", { name: "breadcrumb" });
+    const repositoryLabel = within(breadcrumb).getByText(REMOTE_REPOSITORY_NAME);
+    expect(repositoryLabel.closest("a")).toBeNull();
+    expect(
+      within(breadcrumb).getByText(`GitHub repository ${REMOTE_REPOSITORY_FULL_NAME}`),
+    ).not.toBeNull();
+    expect(
+      repositoryLabel
+        .closest("li")
+        ?.querySelector('[data-testid="task-topbar-repository-provider-icon"]'),
+    ).not.toBeNull();
+  });
+
+  it("refreshes the provider label and icon after plugin registration changes", () => {
+    renderTopBar(
+      <TaskTopBar
+        taskId="task-1"
+        taskTitle={TASK_TITLE}
+        topbarRepository={{
+          displayName: REMOTE_REPOSITORY_NAME,
+          fullName: REMOTE_REPOSITORY_FULL_NAME,
+          provider: TEST_PROVIDER_ID,
+          browserUrl: `https://code.example.test/${REMOTE_REPOSITORY_FULL_NAME}`,
+        }}
+      />,
+    );
+
+    const findRepositoryLink = (providerLabel: string) =>
+      screen.getByRole("link", {
+        name: `${providerLabel} repository ${REMOTE_REPOSITORY_FULL_NAME}`,
+      });
+
+    expect(findRepositoryLink("Test Source Control")).toBeTruthy();
+    expect(screen.queryByTestId("registered-provider-icon")).toBeNull();
+
+    act(() => registerTestRepositoryProvider());
+
+    expect(findRepositoryLink("Test Forge")).toBeTruthy();
+    expect(screen.getByTestId("registered-provider-icon")).toBeTruthy();
+
+    act(() => pluginRegistry.unregisterPlugin(TEST_PROVIDER_PLUGIN_ID));
+
+    expect(findRepositoryLink("Test Source Control")).toBeTruthy();
+    expect(screen.queryByTestId("registered-provider-icon")).toBeNull();
+  });
 });
 
 describe("TaskTopBar archived task controls", () => {
@@ -231,6 +353,43 @@ function expectMenuOpen(open: boolean) {
 }
 
 describe("TaskTopBar actions menu trigger", () => {
+  it("hides workflow movement and generic task actions for Agent Project tasks", () => {
+    renderTopBar(
+      <TaskTopBar
+        taskId="project-task"
+        taskTitle={TASK_TITLE}
+        isAgentProjectTask
+        workflowId="workflow-1"
+        workflowSteps={[{ id: "step-1", label: "In progress" } as never]}
+        actionsMenuBoardRow={NORMAL_BOARD_ROW}
+      />,
+    );
+
+    expect(screen.queryByTestId("workflow-stepper")).toBeNull();
+    expect(screen.queryByTestId(TRIGGER_TEST_ID)).toBeNull();
+  });
+
+  it("keeps archive and delete actions for project workers without workflow actions", () => {
+    renderTopBar(
+      <TaskTopBar
+        taskId="project-worker"
+        taskTitle={TASK_TITLE}
+        isAgentProjectTask
+        isAgentProjectWorker
+        workflowId="workflow-1"
+        workflowSteps={[{ id: "step-1", label: "In progress" } as never]}
+        actionsMenuBoardRow={NORMAL_BOARD_ROW}
+      />,
+    );
+
+    expect(screen.queryByTestId("workflow-stepper")).toBeNull();
+    openMenu();
+    expect(screen.getByRole("menuitem", { name: "Archive" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Delete" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Move to" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Edit" })).toBeNull();
+  });
+
   it("renders no trigger when the top bar has no subject task", () => {
     renderTopBar(<TaskTopBar taskId={null} actionsMenuBoardRow={null} />);
 

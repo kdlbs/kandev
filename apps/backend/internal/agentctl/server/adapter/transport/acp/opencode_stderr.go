@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/coder/acp-go-sdk"
+	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"go.uber.org/zap"
 )
@@ -17,7 +18,14 @@ const (
 	genericProviderErrorMessage = "provider prompt error"
 )
 
-var openCodeResetPattern = regexp.MustCompile(`(?i)\bresets?\s+in\s+(?:(\d+)\s*(?:days?|d)\b)?\s*(?:(\d+)\s*(?:hours?|hrs?|h)\b)?\s*(?:(\d+)\s*(?:minutes?|mins?|m|min)\b)?`)
+// openCodeResetUnitSeparator joins duration units: spaces, an optional comma
+// and an optional "and", as in "3 days, 4 hours and 19 minutes".
+const openCodeResetUnitSeparator = `\s*,?\s*(?:and\s+)?`
+
+var openCodeResetPattern = regexp.MustCompile(`(?i)\bresets?\s+in\s+(?:(\d+)\s*(?:days?|d)\b)?` +
+	openCodeResetUnitSeparator + `(?:(\d+)\s*(?:hours?|hrs?|h)\b)?` +
+	openCodeResetUnitSeparator + `(?:(\d+)\s*(?:minutes?|mins?|m|min)\b)?` +
+	openCodeResetUnitSeparator + `(?:(\d+)\s*(?:seconds?|secs?|s)\b)?`)
 
 type openCodeStderrDiagnostic struct {
 	SessionID     string
@@ -26,6 +34,7 @@ type openCodeStderrDiagnostic struct {
 
 type providerPromptError struct {
 	ProviderError streams.ProviderError
+	cause         error
 }
 
 func (e *providerPromptError) Error() string {
@@ -34,6 +43,15 @@ func (e *providerPromptError) Error() string {
 	}
 	return e.ProviderError.Message
 }
+
+func (e *providerPromptError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.cause
+}
+
+func (*providerPromptError) DeterministicPromptFailure() bool { return true }
 
 // ProviderErrorFromError extracts the safe provider diagnostic from a prompt
 // error without exposing the provider-specific wrapper to lifecycle callers.
@@ -96,9 +114,9 @@ func acpErrorKindFromData(data any) string {
 
 // mergeAllowlistedProviderErrorMetadata fills provider_id and model_id
 // verbatim from the adapter's own state, and rpc_code/error_kind from the
-// underlying *acp.RequestError when err is (or wraps) one. Raw
-// RequestError.Data never crosses this call other than through the
-// validated error_kind extraction.
+// underlying *acp.RequestError when err is (or wraps) one. Explicit optional
+// HTTP status and provider code are merged by the bounded scalar extractor.
+// Raw RequestError.Data never crosses this call.
 func mergeAllowlistedProviderErrorMetadata(projection *streams.ProviderError, err error, providerID, modelID string) {
 	if projection.ProviderID == "" {
 		projection.ProviderID = providerID
@@ -115,6 +133,10 @@ func mergeAllowlistedProviderErrorMetadata(projection *streams.ProviderError, er
 	}
 	if projection.ErrorKind == "" {
 		projection.ErrorKind = acpErrorKindFromData(reqErr.Data)
+	}
+	mergeProviderFailureFields(projection, reqErr.Data)
+	if projection.HTTPStatus == 0 {
+		projection.HTTPStatus = providerHTTPStatusFromData(reqErr.Data)
 	}
 }
 
@@ -135,9 +157,10 @@ func providerErrorFromACPPrompt(err error) *streams.ProviderError {
 		message = genericProviderErrorMessage
 	}
 	return &streams.ProviderError{
-		Source:     streams.ProviderErrorSourceACPPrompt,
-		Message:    message,
-		OccurredAt: time.Now(),
+		Source:                     streams.ProviderErrorSourceACPPrompt,
+		Message:                    message,
+		DiagnosticIdentityComplete: streams.IsCompleteProviderDiagnostic(reqErr.Message),
+		OccurredAt:                 time.Now(),
 	}
 }
 
@@ -170,10 +193,11 @@ func providerErrorFromACPActionURL(err error) *streams.ProviderError {
 		return nil
 	}
 	return &streams.ProviderError{
-		Source:         streams.ProviderErrorSourceOpenCodeACP,
-		Message:        message,
-		RemediationURL: remediationURL,
-		OccurredAt:     time.Now(),
+		Source:                     streams.ProviderErrorSourceOpenCodeACP,
+		Message:                    message,
+		DiagnosticIdentityComplete: streams.IsCompleteProviderDiagnostic(reqErr.Message),
+		RemediationURL:             remediationURL,
+		OccurredAt:                 time.Now(),
 	}
 }
 
@@ -181,6 +205,10 @@ func providerErrorFromACPActionURL(err error) *streams.ProviderError {
 // error-only stderr is an optional signal; malformed or late diagnostics are
 // dropped and a full prompt channel never applies backpressure to stderr.
 func (a *Adapter) ConsumeStderrLine(line string) {
+	if acpcompat.IsAntigravity(a.agentID) {
+		a.consumeAntigravityStderr(line)
+		return
+	}
 	if a.agentID != opencodeAgentID {
 		return
 	}
@@ -204,6 +232,9 @@ func (a *Adapter) ConsumeStderrLine(line string) {
 // generic process diagnostics. Unrecognized records are excluded because they
 // may contain private URLs, identifiers, paths, or credentials.
 func (a *Adapter) SanitizeStderrLine(line string) (string, bool) {
+	if acpcompat.IsAntigravity(a.agentID) {
+		return a.sanitizeAntigravityStderr(line)
+	}
 	if a.agentID != opencodeAgentID {
 		return line, true
 	}
@@ -234,7 +265,8 @@ func parseOpenCodeStderrLine(line string) (openCodeStderrDiagnostic, bool) {
 	if remediationURL == "" {
 		remediationURL = extractOpenCodeActionURL(fields["error.error"])
 	}
-	message := streams.SanitizeProviderMessage(fields["error.error"])
+	rawMessage := fields["error.error"]
+	message := streams.SanitizeProviderMessage(rawMessage)
 	if message == "" {
 		return openCodeStderrDiagnostic{}, false
 	}
@@ -244,12 +276,13 @@ func parseOpenCodeStderrLine(line string) (openCodeStderrDiagnostic, bool) {
 	}
 
 	providerError := streams.ProviderError{
-		Source:         streams.ProviderErrorSourceOpenCodeStderr,
-		ProviderID:     safeOpenCodeField(fields["providerID"]),
-		ModelID:        safeOpenCodeField(fields["modelID"]),
-		Message:        message,
-		RemediationURL: remediationURL,
-		OccurredAt:     occurredAt,
+		Source:                     streams.ProviderErrorSourceOpenCodeStderr,
+		ProviderID:                 safeOpenCodeField(fields["providerID"]),
+		ModelID:                    safeOpenCodeField(fields["modelID"]),
+		Message:                    message,
+		DiagnosticIdentityComplete: streams.IsCompleteProviderDiagnostic(rawMessage),
+		RemediationURL:             remediationURL,
+		OccurredAt:                 occurredAt,
 	}
 	if resetAt := openCodeResetAt(message, occurredAt); resetAt != nil {
 		providerError.ResetAt = resetAt
@@ -344,15 +377,17 @@ func safeOpenCodeField(value string) string {
 
 func openCodeResetAt(message string, occurredAt time.Time) *time.Time {
 	matches := openCodeResetPattern.FindStringSubmatch(message)
-	if len(matches) != 4 || (matches[1] == "" && matches[2] == "" && matches[3] == "") {
+	if len(matches) != 5 || (matches[1] == "" && matches[2] == "" && matches[3] == "" && matches[4] == "") {
 		return nil
 	}
 	days, _ := strconv.Atoi(matches[1])
 	hours, _ := strconv.Atoi(matches[2])
 	minutes, _ := strconv.Atoi(matches[3])
-	if days == 0 && hours == 0 && minutes == 0 {
+	seconds, _ := strconv.Atoi(matches[4])
+	if days == 0 && hours == 0 && minutes == 0 && seconds == 0 {
 		return nil
 	}
-	resetAt := occurredAt.Add(time.Duration(days)*24*time.Hour + time.Duration(hours)*time.Hour + time.Duration(minutes)*time.Minute)
+	resetAt := occurredAt.Add(time.Duration(days)*24*time.Hour + time.Duration(hours)*time.Hour +
+		time.Duration(minutes)*time.Minute + time.Duration(seconds)*time.Second)
 	return &resetAt
 }

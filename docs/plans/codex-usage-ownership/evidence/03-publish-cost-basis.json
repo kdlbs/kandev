@@ -1,0 +1,33 @@
+{
+  "scenario": "publish",
+  "attempt": 3,
+  "first_failure": {
+    "check": "TestUsageOwnershipAggregateMissingCostKeepsUnknownBasis",
+    "observed": "The first regression run expected unknown cost basis for an unpriced estimated claim but observed estimated basis."
+  },
+  "resolution": "Ownership aggregation now maps a missing exact amount to unknown basis with no pricing provenance. It restores source basis and pricing provenance from the original claim only when an exact amount is present, preserving numeric zero as a priced amount.",
+  "rechecks": [
+    {
+      "command": "GOCACHE=<private /tmp cache> TMPDIR=/tmp GOMAXPROCS=2 go test -trimpath ./internal/analytics/repository/sqlite -run '^TestUsageOwnershipAggregate' -count=1",
+      "result": "pass; persisted missing-cost output reports unknown basis, while numeric zero remains present and estimated"
+    },
+    {
+      "command": "GOCACHE=<private /tmp cache> TMPDIR=/tmp GOMAXPROCS=2 go test -trimpath -run '^TestUsageOwnership' ./internal/analytics/repository/sqlite -count=1",
+      "result": "pass on SQLite"
+    },
+    {
+      "command": "KANDEV_TEST_POSTGRES_DSN loaded from the restricted disposable PostgreSQL 18.6 DSN file; GOCACHE=<private /tmp cache> TMPDIR=/tmp GOMAXPROCS=2 go test -trimpath -run '^TestUsageOwnershipPostgres' ./internal/analytics/repository/sqlite -count=1",
+      "result": "pass"
+    },
+    {
+      "command": "GOCACHE=<private /tmp cache> TMPDIR=/tmp GOMAXPROCS=2 bash scripts/lint-go-changed <three changed ownership publisher Go files>",
+      "result": "pass; zero issues"
+    }
+  ],
+  "installed_control": {
+    "attempt": 13,
+    "result": "pass",
+    "outcome": "Import completed for all 8 sources. Status returned completed over HTTP 200. There were 1,725 claims. The unpriced output had no amount, missing cost coverage, and unknown cost basis. Source access before import was zero."
+  },
+  "full_scale_run": "Pending the separate visible unavailable-cost UI assertion in the scale helper."
+}

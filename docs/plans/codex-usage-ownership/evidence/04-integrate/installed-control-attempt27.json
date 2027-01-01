@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "attempt": 27,
+  "result": "passed",
+  "status_http_code": 200,
+  "import_status": "completed",
+  "sources_found": 8,
+  "sources_imported": 8,
+  "sources_missing": 0,
+  "sources_skipped": 0,
+  "sources_unverified": 0,
+  "manifest_sources": 8,
+  "manifest_pages": 1,
+  "claims": 1725,
+  "claim_chunks": 14,
+  "receipt_present": true,
+  "published_scope_generation": 1,
+  "import_duration_ms": 4476,
+  "pre_import_source_access_events": 0,
+  "reader_processes_after_completion": 0,
+  "token_parity": {
+    "input_tokens": 4794045,
+    "output_tokens": 390053,
+    "cache_read_tokens": 247356032,
+    "cache_write_tokens": 0,
+    "reasoning_tokens": 661798,
+    "total_tokens": 253201928,
+    "matches_pinned_tokscale_cli": true
+  },
+  "cost": {
+    "amount_present": false,
+    "basis": "unknown",
+    "coverage": "missing",
+    "oracle_usd": 0
+  },
+  "ui": {
+    "usage_api_status": 200,
+    "summary_visible": true,
+    "value_state": "unavailable",
+    "unknown_basis_visible": true
+  },
+  "daily_reconciliation": {
+    "status": "completed",
+    "http_status": 200,
+    "next_due_state": "future"
+  },
+  "matched_inputs": {
+    "package_sha256": "c3dc682cbbc54f12247990c24ad563b5f8ff6ba3da5507e1d14b090a67bdb8af",
+    "plugin_binary_sha256": "8ac28e5b547a94b3d183692ddc6ad1c375cfbff542208fe115ab00dccd3e42b7",
+    "reader_binary_sha256": "0d3dbf5910ab1f6752de79b7dd7bd2b9662f952e84033b1d20bcbc2b71ebed21",
+    "host_binary_sha256": "af797e5994e942373c0c573f592cc12361806c3ea91f423bfefb80efdffcc6c0",
+    "scale_helper_sha256": "3e64493801b2f677e8b331b8c72f00332ef7c9bd5adfdf84c66c653eab03c149"
+  },
+  "evidence": {
+    "source": "sanitized installed attempt27 aggregate",
+    "private_source_sha256": "b61c9bb205860379332ddc50994d59a162c142be47f1ace57f032ae13fd189c7"
+  }
+}

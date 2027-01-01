@@ -13,7 +13,7 @@ owners:
 Users distribute a reusable canvas, discover it in Settings > Plugins, and
 install a private instance in their workspace. Canvases owns this vertical
 contract because it owns canvas identity, source lineage, scope, and discovery.
-Plugins supplies the existing catalog, manifest, validation, and isolated runtime.
+Plugins supplies the existing catalog, manifest, validation, and web-application runtime.
 
 This is the first distribution version. Sharing uses downloads and instructions;
 Kandev does not create repositories or publish external releases for the user.
@@ -100,6 +100,10 @@ task, executor, or workspace.
   create a repository, push code, publish a release, submit a pull request, or
   share the author's live canvas instance. Closing or retrying shall preserve
   the canvas and its active release.
+- **AC-CANVASES-MARKETPLACE-003.5:** On desktop and phone, the registry example
+  shall be copyable with its displayed content. If the modern clipboard write
+  fails and a legacy copy succeeds, the action shall report success. If copying
+  fails, it shall not report success or leave an unhandled rejection.
 
 ### REQ-CANVASES-MARKETPLACE-004: Reviewed workspace installation
 
@@ -159,7 +163,7 @@ task, executor, or workspace.
 ### REQ-CANVASES-MARKETPLACE-006: Accessible delivery and compatibility
 
 **Intent:** Desktop and phone users can complete the same sharing and discovery
-flows without weakening existing canvas isolation or feature controls.
+flows under the current plugin runtime trust contract and feature controls.
 
 #### Acceptance criteria
 

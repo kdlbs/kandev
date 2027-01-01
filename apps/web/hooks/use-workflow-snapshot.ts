@@ -4,6 +4,11 @@ import { snapshotToState } from "@/lib/ssr/mapper";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { isCurrentWorkspaceContext } from "@/lib/state/workspace-context";
 import type { KanbanState } from "@/lib/state/slices/kanban/types";
+import { reconcileTaskOverviewRead } from "@/lib/state/slices/task-overview-merge";
+import { getWorkflowSnapshotReads } from "@/lib/state/workflow-snapshot-reads";
+import { raceSharedRead } from "@/lib/state/shared-resource-reads";
+import type { AppState } from "@/lib/state/store";
+import { reconcileTaskMembership } from "@/lib/ws/handlers/tasks";
 
 type KanbanTask = KanbanState["tasks"][number];
 
@@ -85,12 +90,88 @@ function preserveLiveParkedFields(snapshotTasks: KanbanTask[], currentTasks: Kan
   });
 }
 
-export function useWorkflowSnapshot(workflowId: string | null) {
+/**
+ * A complete workflow listing proves only that a row left this workflow, not
+ * the workspace, so each omitted resident is confirmed by a canonical read.
+ */
+function omittedBoardResidents(
+  state: AppState,
+  workflowId: string,
+  listed: KanbanTask[],
+): string[] {
+  const listedIds = new Set(listed.map((task) => task.id));
+  const before = [
+    ...(state.kanbanMulti?.snapshots[workflowId]?.tasks ?? []),
+    ...(state.kanban.workflowId === workflowId ? state.kanban.tasks : []),
+  ];
+  return [...new Set(before.map((task) => task.id))].filter((id) => !listedIds.has(id));
+}
+
+function reconcileFetchedOverview(
+  store: ReturnType<typeof useAppStoreApi>,
+  nextState: ReturnType<typeof snapshotToState>,
+  readId: string | undefined,
+  snapshot: Awaited<ReturnType<typeof fetchWorkflowSnapshot>>,
+): boolean {
+  if (!readId || !nextState.kanban) return true;
+  const state = store.getState();
+  const incoming = nextState.kanban.tasks;
+  const tasks = reconcileTaskOverviewRead(state.taskOverview, incoming, readId, true);
+  if (!tasks) return false;
+  const workflowId = snapshot.workflow.id;
+  nextState.kanban.tasks = tasks.filter(
+    (task) => task.workflowId === workflowId && !task.isArchived,
+  );
+  const coverage = nextState.kanban.taskCoverage;
+  if (coverage)
+    nextState.kanban.taskCoverage = { ...coverage, total: nextState.kanban.tasks.length };
+  nextState.kanbanMulti = {
+    ...state.kanbanMulti,
+    snapshots: {
+      ...state.kanbanMulti.snapshots,
+      [workflowId]: {
+        workflowId,
+        workflowName: snapshot.workflow.name,
+        steps: nextState.kanban.steps,
+        tasks: nextState.kanban.tasks,
+        taskCoverage: nextState.kanban.taskCoverage,
+      },
+    },
+  };
+  state.finishTaskOverviewRead(readId, incoming);
+  return true;
+}
+
+/** Keeps live-only task fields that changed while the snapshot read was in flight. */
+function preserveLiveTaskFields(
+  snapshotTasks: KanbanTask[],
+  fetchedAtStartTasks: KanbanTask[],
+  currentTasks: KanbanTask[],
+) {
+  return preserveLiveParkedFields(
+    preserveLiveWorkspaceOrphaned(
+      preserveLiveAutoStartFailed(snapshotTasks, fetchedAtStartTasks, currentTasks),
+      fetchedAtStartTasks,
+      currentTasks,
+    ),
+    currentTasks,
+  );
+}
+
+export function useWorkflowSnapshot(
+  workflowId: string | null,
+  options: { skipIfHydrated?: boolean } = {},
+) {
+  const { skipIfHydrated = true } = options;
   const store = useAppStoreApi();
+  const sharedReads = getWorkflowSnapshotReads(store);
   const connectionStatus = useAppStore((state) => state.connection.status);
   const skippedInitialHydratedRef = useRef(false);
+  const previousConnectionStatusRef = useRef(connectionStatus);
 
   useEffect(() => {
+    const forceRefresh = previousConnectionStatusRef.current !== connectionStatus;
+    previousConnectionStatusRef.current = connectionStatus;
     if (!workflowId) return;
     let cancelled = false;
     const requestState = store.getState();
@@ -98,6 +179,7 @@ export function useWorkflowSnapshot(workflowId: string | null) {
     const requestedGeneration = requestState.workspaceContextGeneration;
     const existing = requestState.kanban;
     if (
+      skipIfHydrated &&
       !skippedInitialHydratedRef.current &&
       existing.workflowId === workflowId &&
       (existing.steps.length > 0 || existing.tasks.length > 0)
@@ -105,11 +187,21 @@ export function useWorkflowSnapshot(workflowId: string | null) {
       skippedInitialHydratedRef.current = true;
       return;
     }
+    const controller = new AbortController();
+    const release = sharedReads.retain(workflowId);
     const setLoading = store.getState().kanban.workflowId !== workflowId;
     if (setLoading) {
       store.setState((state) => ({ ...state, kanban: { ...state.kanban, isLoading: true } }));
     }
-    fetchWorkflowSnapshot(workflowId, { cache: "no-store" })
+    const overviewRead = store.getState().beginTaskOverviewRead?.();
+    raceSharedRead(
+      sharedReads.read(
+        workflowId,
+        (signal) => fetchWorkflowSnapshot(workflowId, { cache: "no-store", init: { signal } }),
+        { refresh: forceRefresh },
+      ),
+      controller.signal,
+    )
       .then((snapshot) => {
         if (
           cancelled ||
@@ -119,22 +211,18 @@ export function useWorkflowSnapshot(workflowId: string | null) {
         }
         const nextState = snapshotToState(snapshot);
         if (nextState.kanban) {
-          const currentTasks = store.getState().kanban.tasks;
-          const fetchedAtStartTasks = existing.tasks;
-          nextState.kanban.tasks = preserveLiveParkedFields(
-            preserveLiveWorkspaceOrphaned(
-              preserveLiveAutoStartFailed(
-                nextState.kanban.tasks,
-                fetchedAtStartTasks,
-                currentTasks,
-              ),
-              fetchedAtStartTasks,
-              currentTasks,
-            ),
-            currentTasks,
+          nextState.kanban.tasks = preserveLiveTaskFields(
+            nextState.kanban.tasks,
+            existing.tasks,
+            store.getState().kanban.tasks,
           );
+          if (!reconcileFetchedOverview(store, nextState, overviewRead, snapshot)) return;
         }
+        const omitted = nextState.kanban
+          ? omittedBoardResidents(store.getState(), workflowId, nextState.kanban.tasks)
+          : [];
         store.getState().hydrate(nextState);
+        for (const taskId of omitted) void reconcileTaskMembership(store, taskId);
       })
       .catch((error) => {
         // Suppress superseded-fetch noise; retry happens on WS reconnect.
@@ -147,6 +235,8 @@ export function useWorkflowSnapshot(workflowId: string | null) {
         console.warn("[useWorkflowSnapshot] failed to load snapshot:", error);
       })
       .finally(() => {
+        release();
+        if (overviewRead) store.getState().finishTaskOverviewRead(overviewRead);
         // Only clear the flag this effect raised; skip when cancelled or when a concurrent caller owns it.
         if (
           cancelled ||
@@ -159,6 +249,8 @@ export function useWorkflowSnapshot(workflowId: string | null) {
       });
     return () => {
       cancelled = true;
+      controller.abort();
+      if (overviewRead) store.getState().finishTaskOverviewRead(overviewRead);
     };
-  }, [workflowId, store, connectionStatus]);
+  }, [workflowId, store, sharedReads, connectionStatus, skipIfHydrated]);
 }

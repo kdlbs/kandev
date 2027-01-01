@@ -1,0 +1,38 @@
+Command: cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle -run 'TestIncrementalShellToolStartDoesNotDependOnSubscriber|TestIncrementalShellCommittedProjectionCallback|TestLateSubagentFallbackOwnership|TestStreamCoalescer|TestHandleAgentEvent_DelayedCompletedPromptChunkDoesNotRearmExecution|TestStreamingResponseAttemptReset' -v
+=== RUN   TestIncrementalShellCommittedProjectionCallback
+--- PASS: TestIncrementalShellCommittedProjectionCallback (0.20s)
+=== RUN   TestIncrementalShellToolStartDoesNotDependOnSubscriber
+--- PASS: TestIncrementalShellToolStartDoesNotDependOnSubscriber (0.21s)
+=== RUN   TestLateSubagentFallbackOwnership
+=== RUN   TestLateSubagentFallbackOwnership/message_buffers_coalescing_and_protocol_appends_preserve_child_owner
+=== RUN   TestLateSubagentFallbackOwnership/reasoning_buffers_coalescing_and_protocol_appends_preserve_child_owner
+=== RUN   TestLateSubagentFallbackOwnership/buffer_flush_preserves_message_and_reasoning_owners
+=== RUN   TestLateSubagentFallbackOwnership/child_durable_event_does_not_inherit_pending_successor_turn
+=== RUN   TestLateSubagentFallbackOwnership/child_fallback_does_not_replace_root_assistant_anchor
+--- PASS: TestLateSubagentFallbackOwnership (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/message_buffers_coalescing_and_protocol_appends_preserve_child_owner (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/reasoning_buffers_coalescing_and_protocol_appends_preserve_child_owner (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/buffer_flush_preserves_message_and_reasoning_owners (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/child_durable_event_does_not_inherit_pending_successor_turn (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/child_fallback_does_not_replace_root_assistant_anchor (0.00s)
+=== RUN   TestHandleAgentEvent_DelayedCompletedPromptChunkDoesNotRearmExecution
+--- PASS: TestHandleAgentEvent_DelayedCompletedPromptChunkDoesNotRearmExecution (0.00s)
+=== RUN   TestStreamCoalescerFirstChunkIsImmediateAndAppendsAreWindowed
+--- PASS: TestStreamCoalescerFirstChunkIsImmediateAndAppendsAreWindowed (0.00s)
+=== RUN   TestStreamCoalescerPreservesLargeBurstExactly
+--- PASS: TestStreamCoalescerPreservesLargeBurstExactly (0.14s)
+=== RUN   TestStreamCoalescerFlushesBeforeInterleavedRecord
+--- PASS: TestStreamCoalescerFlushesBeforeInterleavedRecord (0.00s)
+=== RUN   TestStreamCoalescerBoundaryMakesNextAppendImmediate
+--- PASS: TestStreamCoalescerBoundaryMakesNextAppendImmediate (0.00s)
+=== RUN   TestStreamCoalescerCloseFlushesAndRejectsFutureChunks
+--- PASS: TestStreamCoalescerCloseFlushesAndRejectsFutureChunks (0.00s)
+=== RUN   TestStreamCoalescerDoesNotMergeChunksFromDifferentPromptGenerations
+--- PASS: TestStreamCoalescerDoesNotMergeChunksFromDifferentPromptGenerations (0.00s)
+=== RUN   TestStreamCoalescerPreservesCanonicalProjectionAcrossMergedChunks
+--- PASS: TestStreamCoalescerPreservesCanonicalProjectionAcrossMergedChunks (0.00s)
+=== RUN   TestStreamCoalescerStatsCountReceivedMergedAndFlushedSegments
+--- PASS: TestStreamCoalescerStatsCountReceivedMergedAndFlushedSegments (0.00s)
+PASS
+ok  	github.com/kandev/kandev/internal/agent/runtime/lifecycle	0.751s
+Result: exit=0

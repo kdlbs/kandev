@@ -1,7 +1,13 @@
+import { mapSidebarWorkspaces } from "../slices/ui/sidebar-workspace-state";
 /* eslint-disable max-lines -- Hydration owns the cross-slice merge boundary. */
 import type { Draft } from "immer";
 import type { AppState, HydrationState } from "../store";
 import type { KanbanState } from "../slices/kanban/types";
+import type { TaskNavigationSelectionOwner } from "../task-navigation-selection";
+import type {
+  ActiveTurnWindowObservation,
+  TaskSessionHydrationEpoch,
+} from "../slices/session/types";
 import { migrateSidebarViewDraft, migrateView } from "../slices/ui/ui-slice";
 import { normalizeThreadViews } from "../slices/ui/thread-view-builtins";
 import {
@@ -15,10 +21,17 @@ import {
 import { getQuickChatSetupSessionId } from "@/lib/state/slices/ui/quick-chat-session";
 import { compareUserSettingsRevisions } from "@/lib/settings/user-settings-revision";
 import { mergeAgentProfileRecentUseState } from "@/lib/agent-profile-recent-use";
+import { mergeRepositoryRecentUseState } from "@/lib/repository-recent-use";
+import { mergeRuntimeStorageHealth } from "@/lib/session-delivery-storage";
+import { mergeRecoverySummary } from "@/lib/session-recovery-summary";
+import type { RuntimeStorageHealth, TaskSession } from "@/lib/types/http";
+import { admitTaskSessionRows, isConfirmedSessionRemoved } from "@/lib/state/session-removal";
 import {
+  captureActiveTurnWindowObservation,
   mergeTurnRows,
   parseTurnTimestamp,
   reconcileActiveTurnAfterHydrationDraft,
+  reconcileActiveTurnWindowDraft,
   seedSettledSessionBoundaries,
 } from "@/lib/state/slices/session/turn-actions";
 import type { MCPAttachmentHistory } from "@/lib/state/slices/session-runtime/types";
@@ -26,9 +39,24 @@ import {
   readMcpAttachmentHistory,
   shouldReplaceMcpAttachmentHistory,
 } from "@/lib/state/slices/session-runtime/mcp-attachment-reconciliation";
+import { normalizeAgentProfiles } from "@/lib/api/domains/agent-profile-normalize";
 import { preserveOmittedExecutorFields } from "@/lib/kanban/map-task";
+import { mergeTaskOverview } from "@/lib/state/slices/task-overview-merge";
+import { newerAgentRuntimeSnapshot } from "@/lib/types/agent-runtime";
+import {
+  isStaleSessionStateEvent,
+  sessionStateConfirmsAgentctlExecutionReady,
+} from "@/lib/session-state";
 import { mergeStepOrderRevisions } from "@/lib/kanban/workflow-step-order";
+import { mergeTaskSession } from "@/lib/state/slices/session/session-merge";
+import { syncPrepareProgress } from "@/lib/state/slices/session/session-environment-sync";
 import { deepMerge, mergeSessionMap, mergeLoadingState } from "./merge-strategies";
+import {
+  acceptAgentOrdersFromSnapshot,
+  acceptServerOrder,
+  reconcileAgentOrders,
+} from "@/lib/settings/agent-profile-order";
+import { hydrateSelectorProfileOptions } from "@/lib/settings/agent-profile-selector-order";
 
 /**
  * Hydration options for controlling merge behavior
@@ -40,6 +68,12 @@ export type HydrationOptions = {
   skipSessionRuntime?: boolean;
   /** Force merge this session even if it's active (for navigation refresh) */
   forceMergeSessionId?: string | null;
+  turnWindowObservationsAtRequestStart?: Readonly<Record<string, ActiveTurnWindowObservation>>;
+  /** Session generations captured when the hydration request started. */
+  taskSessionHydrationEpochsAtRequestStart?: Readonly<Record<string, TaskSessionHydrationEpoch>>;
+  /** Route identity may hydrate data, but not replace a newer selection owner. */
+  taskSelectionAtRequestStart?: TaskNavigationSelectionOwner;
+  preserveTaskSelection?: boolean;
 };
 
 /** Deep-merge a field with optional loading state preservation. */
@@ -66,16 +100,20 @@ function mergeKanbanTasks(
   );
 
   for (const incoming of source) {
+    const normalized = {
+      ...incoming,
+      projection: incoming.projection ?? "full",
+    } as KanbanTask;
     const existing = existingById.get(incoming.id);
     if (!existing) {
-      draftTasks.push({ ...incoming });
+      draftTasks.push(normalized);
     } else {
       const existingTime = existing.updatedAt ? new Date(existing.updatedAt).getTime() : 0;
       const incomingTime = incoming.updatedAt ? new Date(incoming.updatedAt).getTime() : 0;
       const idx = draftTasks.findIndex((t) => t.id === incoming.id);
       if (incomingTime >= existingTime) {
         if (idx >= 0) {
-          const mergedIncoming = { ...incoming } as KanbanTask;
+          const mergedIncoming = mergeTaskOverview(existing, normalized) as KanbanTask;
           preserveOmittedExecutorFields(mergedIncoming, existing);
           draftTasks[idx] = mergedIncoming;
         }
@@ -136,8 +174,53 @@ function seedOrderRevisionsFromSteps(
   );
 }
 
+function hydrateTaskSelection(
+  draft: Draft<AppState>,
+  incoming: HydrationState["tasks"],
+  options: HydrationOptions,
+): void {
+  if (!incoming || isConfirmedSessionRemoved(draft.taskSessions, incoming.activeSessionId ?? ""))
+    return;
+  if (options.preserveTaskSelection) return;
+  const owner = options.taskSelectionAtRequestStart;
+  if (
+    owner &&
+    (draft.taskRemoval.navigationRevision !== owner.navigationRevision ||
+      draft.workflowSessionFocus.intent?.taskId === incoming.activeTaskId ||
+      draft.workflowSessionFocus.request?.taskId === incoming.activeTaskId)
+  )
+    return;
+  deepMerge(draft.tasks, incoming);
+}
+
+function hydrateRepositoryInventory(
+  draft: Draft<AppState>,
+  repositories: HydrationState["repositories"],
+): void {
+  if (!repositories) return;
+  const { revisionByWorkspaceId, ...snapshot } = repositories;
+  function currentEntries<T>(entries: Record<string, T> | undefined): Record<string, T> {
+    return Object.fromEntries(
+      Object.entries(entries ?? {}).filter(
+        ([workspaceId]) =>
+          (draft.repositories.revisionByWorkspaceId?.[workspaceId] ?? 0) ===
+          (revisionByWorkspaceId?.[workspaceId] ?? 0),
+      ),
+    );
+  }
+  deepMerge(draft.repositories, {
+    itemsByWorkspaceId: currentEntries(snapshot.itemsByWorkspaceId),
+    loadingByWorkspaceId: currentEntries(snapshot.loadingByWorkspaceId),
+    loadedByWorkspaceId: currentEntries(snapshot.loadedByWorkspaceId),
+  });
+}
+
 /** Hydrate kanban and workspace slices. */
-function hydrateKanbanAndWorkspace(draft: Draft<AppState>, state: HydrationState): void {
+function hydrateKanbanAndWorkspace(
+  draft: Draft<AppState>,
+  state: HydrationState,
+  options: HydrationOptions,
+): void {
   if (state.kanban) {
     // Merge tasks by ID with timestamp comparison to avoid overwriting fresher WS data
     const { tasks, ...kanbanRest } = state.kanban;
@@ -150,15 +233,72 @@ function hydrateKanbanAndWorkspace(draft: Draft<AppState>, state: HydrationState
     for (const snapshot of Object.values(state.kanbanMulti.snapshots ?? {})) {
       seedOrderRevisionsFromSteps(draft, snapshot?.steps);
     }
+    for (const snapshot of Object.values(draft.kanbanMulti.snapshots)) {
+      for (const task of snapshot.tasks) {
+        if (!task.projection) task.projection = "full";
+      }
+    }
   }
   if (state.workflows) deepMerge(draft.workflows, state.workflows);
   if (state.workspaceContextRead) deepMerge(draft.workspaceContextRead, state.workspaceContextRead);
-  if (state.tasks) deepMerge(draft.tasks, state.tasks);
+  hydrateTaskSelection(draft, state.tasks, options);
   if (state.workspaces) deepMerge(draft.workspaces, state.workspaces);
-  if (state.repositories) deepMerge(draft.repositories, state.repositories);
+  hydrateRepositoryInventory(draft, state.repositories);
   if (state.repositoryBranchPolicies)
     deepMerge(draft.repositoryBranchPolicies, state.repositoryBranchPolicies);
   if (state.repositoryBranches) deepMerge(draft.repositoryBranches, state.repositoryBranches);
+}
+
+function hydrateAgentProfileOrderState(
+  draft: Draft<AppState>,
+  state: HydrationState,
+  preserveLiveAgentProfiles: boolean,
+): void {
+  if (!state.agentProfiles || preserveLiveAgentProfiles) return;
+  for (const [agentId, incoming] of Object.entries(state.agentProfiles.orderByAgent ?? {})) {
+    if (!incoming.order) continue;
+    draft.agentProfiles.orderByAgent = acceptServerOrder(
+      draft.agentProfiles.orderByAgent,
+      agentId,
+      incoming.order,
+      incoming.revision,
+    );
+  }
+  draft.agentProfiles.orderByAgent = acceptAgentOrdersFromSnapshot(
+    draft.agentProfiles.orderByAgent,
+    state.settingsAgents?.items ?? [],
+  );
+  const orderByAgent = { ...draft.agentProfiles.orderByAgent };
+  deepMerge(draft.agentProfiles, state.agentProfiles);
+  draft.agentProfiles.orderByAgent = orderByAgent;
+}
+
+function hydrateAgentProfileOrder(
+  draft: Draft<AppState>,
+  state: HydrationState,
+  preserveLiveAgentProfiles: boolean,
+): void {
+  hydrateAgentProfileOrderState(draft, state, preserveLiveAgentProfiles);
+  if (state.settingsAgents && !preserveLiveAgentProfiles) {
+    deepMerge(draft.settingsAgents, {
+      ...state.settingsAgents,
+      items: reconcileAgentOrders(
+        state.settingsAgents.items.map(normalizeAgentProfiles),
+        draft.agentProfiles.orderByAgent,
+      ),
+    });
+  } else if (state.settingsAgents && preserveLiveAgentProfiles) {
+    draft.settingsAgents.items = reconcileAgentOrders(
+      draft.settingsAgents.items,
+      draft.agentProfiles.orderByAgent,
+    );
+  }
+  if (state.agentProfiles && !preserveLiveAgentProfiles) {
+    draft.agentProfiles.items = hydrateSelectorProfileOptions(
+      draft.agentProfiles.items,
+      draft.settingsAgents.items,
+    );
+  }
 }
 
 /** Hydrate settings slices, preserving loading states. */
@@ -168,16 +308,7 @@ function hydrateSettings(draft: Draft<AppState>, state: HydrationState): void {
   mergeWithLoading(draft.availableAgents, state.availableAgents);
   const preserveLiveAgentProfiles =
     (state.agentProfiles?.version ?? 0) < draft.agentProfiles.version;
-  if (state.settingsAgents && !preserveLiveAgentProfiles) {
-    deepMerge(draft.settingsAgents, state.settingsAgents);
-  }
-  if (state.agentProfiles) {
-    // Preserve a newer profile mutation delivered over WebSocket while this
-    // snapshot was in flight; otherwise the stale response can erase it.
-    if (!preserveLiveAgentProfiles) {
-      deepMerge(draft.agentProfiles, state.agentProfiles);
-    }
-  }
+  hydrateAgentProfileOrder(draft, state, preserveLiveAgentProfiles);
   mergeWithLoading(draft.editors, state.editors);
   mergeWithLoading(draft.prompts, state.prompts);
   mergeWithLoading(draft.notificationProviders, state.notificationProviders);
@@ -195,6 +326,12 @@ function hydrateSettings(draft: Draft<AppState>, state: HydrationState): void {
       draft.agentProfileRecentUse as unknown as AppState["agentProfileRecentUse"],
       state.agentProfileRecentUse,
     ) as unknown as Draft<AppState["agentProfileRecentUse"]>;
+  }
+  if (state.repositoryRecentUse) {
+    draft.repositoryRecentUse = mergeRepositoryRecentUseState(
+      draft.repositoryRecentUse as unknown as AppState["repositoryRecentUse"],
+      state.repositoryRecentUse,
+    ) as unknown as Draft<AppState["repositoryRecentUse"]>;
   }
   if (state.userSettings && shouldHydrateUserSettings(draft.userSettings, state.userSettings)) {
     deepMerge(draft.userSettings, state.userSettings);
@@ -217,6 +354,11 @@ function bridgeSidebarViewsFromUserSettings(
   draft: Draft<AppState>,
   userSettings: Partial<AppState["userSettings"]>,
 ): void {
+  draft.sidebarViewsByWorkspace = mapSidebarWorkspaces(
+    userSettings.sidebarViewsByWorkspace,
+    draft.sidebarViewsByWorkspace,
+    userSettings.revision,
+  );
   const serverViews = userSettings.sidebarViews;
   const normalized = serverViews?.map(migrateView) ?? [];
   if (normalized.length > 0) {
@@ -300,7 +442,7 @@ function clearHydratedRetiredActiveMarkers({
   reconciledTurnSessions,
 }: HydratedTurnMarkerContext): void {
   for (const sessionId in turns.activeBySession) {
-    const shouldForceMerge = forceMergeSessionId && sessionId === forceMergeSessionId;
+    const shouldForceMerge = sessionId === forceMergeSessionId;
     const skippedAsActive = !shouldForceMerge && sessionId === activeSessionId;
     if (skippedAsActive) continue;
     if (reconciledTurnSessions.has(sessionId)) continue;
@@ -326,19 +468,70 @@ function clearHydratedRetiredActiveMarkers({
  * pre-existing), and the merge's skip-as-active predicate must be mirrored
  * (active sessions keep their live state and marker).
  */
+function mergeHydratedTurnCoverage(
+  draft: Draft<AppState>,
+  sessionId: string,
+  windowCoverage: NonNullable<AppState["turns"]["windowCoverageBySession"]>[string] | undefined,
+) {
+  if (windowCoverage) {
+    const retainedIds = new Set(
+      (draft.messages.bySession[sessionId] ?? []).map((message) => message.id),
+    );
+    const existingCoverage = draft.turns.windowCoverageBySession?.[sessionId];
+    const messageIds = new Set(
+      (existingCoverage?.messageIds ?? []).filter((id) => retainedIds.has(id)),
+    );
+    for (const id of windowCoverage.messageIds) {
+      if (retainedIds.has(id)) messageIds.add(id);
+    }
+    (draft.turns.windowCoverageBySession ??= {})[sessionId] = {
+      messageIds: [...messageIds],
+      activeTurnObserved: true,
+    };
+  } else {
+    draft.turns.loadedBySession[sessionId] = true;
+  }
+}
+
+function reconcileHydratedTurnMarker(
+  draft: Draft<AppState>,
+  turns: NonNullable<HydrationState["turns"]>,
+  sessionId: string,
+  hasWindow: boolean,
+  observations?: {
+    atRequestStart?: ActiveTurnWindowObservation;
+    beforeMerge: ActiveTurnWindowObservation;
+  },
+) {
+  const hydrationEpoch = draft.turns.reconcileEpochBySession[sessionId] ?? 0;
+  if (hasWindow) {
+    reconcileActiveTurnWindowDraft(
+      draft,
+      sessionId,
+      turns.activeBySession?.[sessionId] ?? null,
+      observations?.atRequestStart?.reconcileEpoch ?? hydrationEpoch,
+      observations,
+    );
+  } else {
+    reconcileActiveTurnAfterHydrationDraft(draft, sessionId, hydrationEpoch);
+  }
+}
+
 function mergeHydratedTurns(
   draft: Draft<AppState>,
   turns: NonNullable<HydrationState["turns"]>,
   activeSessionId: string | null,
   forceMergeSessionId: string | null,
+  observations?: Readonly<Record<string, ActiveTurnWindowObservation>>,
 ): Set<string> {
   const reconciledTurnSessions = new Set<string>();
   const preMergeActiveSessions = new Set(Object.keys(draft.turns.activeBySession));
   for (const [sessionId, incoming] of Object.entries(turns.bySession ?? {})) {
-    const shouldForceMerge = forceMergeSessionId && sessionId === forceMergeSessionId;
+    const shouldForceMerge = sessionId === forceMergeSessionId;
     const skippedAsActive = !shouldForceMerge && sessionId === activeSessionId;
     if (skippedAsActive) continue;
 
+    const beforeMerge = captureActiveTurnWindowObservation(draft, sessionId);
     const target = draft.turns.bySession[sessionId];
     // Preserve an existing non-active session's live list. Navigation uses the
     // force flag when it owns the refresh; background hydration must not
@@ -350,14 +543,17 @@ function mergeHydratedTurns(
       draft.turns.bySession[sessionId] = [...incoming];
     }
     reconciledTurnSessions.add(sessionId);
-    draft.turns.loadedBySession[sessionId] = true;
+    const windowCoverage = turns.windowCoverageBySession?.[sessionId];
+    mergeHydratedTurnCoverage(draft, sessionId, windowCoverage);
 
     // A pre-existing marker is live client state unless this is an explicit
     // route refresh. New installs and forced refreshes derive the marker from
     // the merged rows instead of trusting the snapshot's stale marker field.
     if (shouldForceMerge || !preMergeActiveSessions.has(sessionId)) {
-      const hydrationEpoch = draft.turns.reconcileEpochBySession[sessionId] ?? 0;
-      reconcileActiveTurnAfterHydrationDraft(draft, sessionId, hydrationEpoch);
+      reconcileHydratedTurnMarker(draft, turns, sessionId, Boolean(windowCoverage), {
+        atRequestStart: observations?.[sessionId],
+        beforeMerge,
+      });
     }
   }
   return reconciledTurnSessions;
@@ -380,7 +576,7 @@ function mergeHydratedActiveTurnMarkers(
   if (!turns.activeBySession) return;
   const preMergeActiveSessions = new Set(Object.keys(draft.turns.activeBySession));
   for (const [sessionId, activeTurnId] of Object.entries(turns.activeBySession)) {
-    const shouldForceMerge = forceMergeSessionId && sessionId === forceMergeSessionId;
+    const shouldForceMerge = sessionId === forceMergeSessionId;
     const skippedAsActive = !shouldForceMerge && sessionId === activeSessionId;
     if (skippedAsActive || reconciledTurnSessions.has(sessionId)) continue;
     if (shouldForceMerge || !(sessionId in draft.turns.activeBySession)) {
@@ -408,9 +604,10 @@ function hydrateTurnState(
   turns: NonNullable<HydrationState["turns"]>,
   activeSessionId: string | null,
   forceMergeSessionId: string | null,
+  observations?: Readonly<Record<string, ActiveTurnWindowObservation>>,
 ): void {
   const reconciledTurnSessions = turns.bySession
-    ? mergeHydratedTurns(draft, turns, activeSessionId, forceMergeSessionId)
+    ? mergeHydratedTurns(draft, turns, activeSessionId, forceMergeSessionId, observations)
     : new Set<string>();
   mergeHydratedActiveTurnMarkers(
     draft,
@@ -437,8 +634,211 @@ function seedHydrationSettledBoundaries(
 ): void {
   seedSettledSessionBoundaries(
     draft.turns.settledBoundaryBySession,
-    Object.values(taskSessions?.items ?? {}),
+    Object.keys(taskSessions?.items ?? {}).map((id) => draft.taskSessions.items[id]),
   );
+}
+
+/** Merge route session rows without replacing a read cursor changed after fetch began. */
+function hasNewerReadCursor(
+  currentEpoch: number,
+  requestEpoch: TaskSessionHydrationEpoch | undefined,
+): boolean {
+  return requestEpoch ? currentEpoch > requestEpoch.readCursor : currentEpoch > 0;
+}
+
+type HydrationSessionAcceptance = {
+  accepted: Set<string>;
+  removed: Set<string>;
+};
+
+type HydratedSessionItemState = {
+  previousCursors: Map<string, string | undefined>;
+  previousStorage: Map<string, RuntimeStorageHealth | null | undefined>;
+  incomingStorage: Map<string, RuntimeStorageHealth | null | undefined>;
+  previousSummary: Map<string, TaskSession["recovery_summary"]>;
+  incomingSummary: Map<string, TaskSession["recovery_summary"]>;
+  acceptance: HydrationSessionAcceptance;
+};
+
+function hydrateTaskSessions(
+  draft: Draft<AppState>,
+  incoming: NonNullable<HydrationState["taskSessions"]>,
+  requestEpochs: Readonly<Record<string, TaskSessionHydrationEpoch>> | undefined,
+  acceptance: HydrationSessionAcceptance,
+): void {
+  const previousCursors = new Map<string, string | undefined>();
+  const previousStorage = new Map<string, RuntimeStorageHealth | null | undefined>();
+  const incomingStorage = new Map<string, RuntimeStorageHealth | null | undefined>();
+  const previousSummary = new Map<string, TaskSession["recovery_summary"]>();
+  const incomingSummary = new Map<string, TaskSession["recovery_summary"]>();
+  const items = prepareHydratedSessionItems(draft, incoming.items ?? {}, requestEpochs, {
+    previousCursors,
+    previousStorage,
+    incomingStorage,
+    previousSummary,
+    incomingSummary,
+    acceptance,
+  });
+
+  const {
+    confirmedRemovals: _ignoredRemovals,
+    authoritativeBySessionId: _ignoredAuthority,
+    ...snapshot
+  } = incoming;
+  deepMerge(draft.taskSessions, { ...snapshot, items });
+  applyHydratedRuntimeStorage(draft, previousStorage, incomingStorage);
+  applyHydratedRecoverySummary(draft, previousSummary, incomingSummary);
+  for (const sessionId of acceptance.accepted) {
+    const session = draft.taskSessions.items[sessionId];
+    if (session) syncPrepareProgress(draft, session);
+  }
+
+  for (const [sessionId, previousCursor] of previousCursors) {
+    if (draft.taskSessions.items[sessionId]?.last_read_message_id !== previousCursor) {
+      const epochs = (draft.taskSessions.readCursorEpochBySession ??= {});
+      epochs[sessionId] = (epochs[sessionId] ?? 0) + 1;
+    }
+  }
+}
+
+function prepareHydratedSessionItems(
+  draft: Draft<AppState>,
+  incomingItems: NonNullable<HydrationState["taskSessions"]>["items"],
+  requestEpochs: Readonly<Record<string, TaskSessionHydrationEpoch>> | undefined,
+  state: HydratedSessionItemState,
+): NonNullable<HydrationState["taskSessions"]>["items"] {
+  const items = { ...incomingItems };
+  for (const [sessionId, session] of Object.entries(incomingItems)) {
+    const existing = draft.taskSessions.items[sessionId];
+    if (isConfirmedSessionRemoved(draft.taskSessions, sessionId)) {
+      delete items[sessionId];
+      state.acceptance.removed.add(sessionId);
+      continue;
+    }
+    if (isStaleSessionStateEvent(existing, session.updated_at)) {
+      delete items[sessionId];
+      continue;
+    }
+    state.acceptance.accepted.add(sessionId);
+    const requestEpoch = requestEpochs?.[sessionId];
+    const currentEpoch = draft.taskSessions.readCursorEpochBySession?.[sessionId] ?? 0;
+    state.previousCursors.set(sessionId, existing?.last_read_message_id);
+    state.previousStorage.set(sessionId, existing?.runtime_storage_health);
+    state.incomingStorage.set(sessionId, session.runtime_storage_health);
+    const summary = existing?.recovery_summary;
+    state.previousSummary.set(sessionId, summary ? { ...summary } : summary);
+    state.incomingSummary.set(sessionId, session.recovery_summary);
+    if (existing && hasNewerReadCursor(currentEpoch, requestEpoch)) {
+      items[sessionId] = {
+        ...session,
+        last_read_message_id: existing.last_read_message_id,
+      };
+    }
+  }
+  return items;
+}
+
+function applyHydratedRuntimeStorage(
+  draft: Draft<AppState>,
+  previousStorage: ReadonlyMap<string, RuntimeStorageHealth | null | undefined>,
+  incomingStorage: ReadonlyMap<string, RuntimeStorageHealth | null | undefined>,
+): void {
+  for (const [sessionId, storage] of previousStorage) {
+    const merged = draft.taskSessions.items[sessionId];
+    if (!merged) continue;
+    const chosen = mergeRuntimeStorageHealth(storage, incomingStorage.get(sessionId));
+    if (chosen) merged.runtime_storage_health = chosen;
+    else delete merged.runtime_storage_health;
+  }
+}
+
+function applyHydratedRecoverySummary(
+  draft: Draft<AppState>,
+  previousSummary: ReadonlyMap<string, TaskSession["recovery_summary"]>,
+  incomingSummary: ReadonlyMap<string, TaskSession["recovery_summary"]>,
+): void {
+  for (const [sessionId, summary] of previousSummary) {
+    const merged = draft.taskSessions.items[sessionId];
+    if (!merged) continue;
+    const chosen = mergeRecoverySummary(summary, incomingSummary.get(sessionId));
+    if (chosen !== undefined) merged.recovery_summary = chosen;
+    else delete merged.recovery_summary;
+  }
+}
+
+/** Keep task-list session copies aligned with the canonical hydrated session rows. */
+function hydrateTaskSessionsByTask(
+  draft: Draft<AppState>,
+  incoming: NonNullable<HydrationState["taskSessionsByTask"]>,
+  hydratedSessionIds: ReadonlySet<string>,
+  acceptance: HydrationSessionAcceptance,
+): void {
+  const itemsByTaskId: NonNullable<HydrationState["taskSessionsByTask"]>["itemsByTaskId"] = {};
+  for (const [taskId, sessions] of Object.entries(incoming.itemsByTaskId ?? {})) {
+    const incomingIds = new Set(sessions.map((session) => session.id));
+    for (const session of sessions) {
+      if (isConfirmedSessionRemoved(draft.taskSessions, session.id)) {
+        acceptance.removed.add(session.id);
+      }
+    }
+    const admitted = admitTaskSessionRows(
+      draft.taskSessions,
+      draft.taskSessionsByTask.itemsByTaskId[taskId] ?? [],
+      sessions,
+    );
+    itemsByTaskId[taskId] = admitted.map((session) => {
+      if (!incomingIds.has(session.id)) return session;
+      if (isConfirmedSessionRemoved(draft.taskSessions, session.id)) return session;
+      const canonical = draft.taskSessions.items[session.id];
+      if (hydratedSessionIds.has(session.id)) return canonical ?? session;
+      if (canonical && isStaleSessionStateEvent(canonical, session.updated_at)) return canonical;
+      acceptance.accepted.add(session.id);
+      const accepted = canonical ? mergeTaskSession(canonical, session) : session;
+      draft.taskSessions.items[session.id] = accepted;
+      return accepted;
+    });
+  }
+  deepMerge(draft.taskSessionsByTask, { ...incoming, itemsByTaskId });
+}
+
+function hydrateSessionAgentctlStatuses(
+  draft: Draft<AppState>,
+  incoming: NonNullable<HydrationState["sessionAgentctl"]>,
+  activeSessionId: string | null,
+  forceMergeSessionId: string | null,
+): void {
+  mergeSessionMap(
+    draft.sessionAgentctl.itemsBySessionId,
+    incoming.itemsBySessionId,
+    activeSessionId,
+    forceMergeSessionId,
+  );
+}
+
+function reconcileSessionAgentctlStatusesWithLiveSessions(draft: Draft<AppState>): void {
+  for (const [sessionId, status] of Object.entries(draft.sessionAgentctl.itemsBySessionId)) {
+    if (status.status !== "starting") continue;
+    const session = draft.taskSessions.items[sessionId];
+    if (
+      sessionStateConfirmsAgentctlExecutionReady(
+        session?.state,
+        session?.agent_execution_id,
+        status.agentExecutionId,
+      )
+    ) {
+      status.status = "ready";
+    }
+  }
+}
+
+function applyHydratedSessionAcceptance(
+  draft: Draft<AppState>,
+  acceptance: HydrationSessionAcceptance,
+): void {
+  const authoritative = { ...(draft.taskSessions.authoritativeBySessionId ?? {}) };
+  for (const sessionId of acceptance.removed) delete authoritative[sessionId];
+  for (const sessionId of acceptance.accepted) authoritative[sessionId] = true;
+  draft.taskSessions.authoritativeBySessionId = authoritative;
 }
 
 /** Hydrate session slices, protecting active sessions. */
@@ -447,7 +847,13 @@ function hydrateSession(
   state: HydrationState,
   activeSessionId: string | null,
   forceMergeSessionId: string | null,
+  options: Pick<
+    HydrationOptions,
+    "taskSessionHydrationEpochsAtRequestStart" | "turnWindowObservationsAtRequestStart"
+  >,
 ): void {
+  const { taskSessionHydrationEpochsAtRequestStart, turnWindowObservationsAtRequestStart } =
+    options;
   if (state.messages) {
     if (state.messages.bySession)
       mergeSessionMap(
@@ -468,22 +874,47 @@ function hydrateSession(
   // sweep reads the boundary, so a settled SSR session must have it installed
   // first or a pre-boundary active marker survives (see
   // clearHydratedRetiredActiveMarkers).
+  const sessionAcceptance: HydrationSessionAcceptance = {
+    accepted: new Set(),
+    removed: new Set(),
+  };
   if (state.taskSessions) {
-    deepMerge(draft.taskSessions, state.taskSessions);
+    hydrateTaskSessions(
+      draft,
+      state.taskSessions,
+      taskSessionHydrationEpochsAtRequestStart,
+      sessionAcceptance,
+    );
     seedHydrationSettledBoundaries(draft, state.taskSessions);
   }
   if (state.turns) {
-    hydrateTurnState(draft, state.turns, activeSessionId, forceMergeSessionId);
+    hydrateTurnState(
+      draft,
+      state.turns,
+      activeSessionId,
+      forceMergeSessionId,
+      turnWindowObservationsAtRequestStart,
+    );
   }
-  if (state.taskSessionsByTask) deepMerge(draft.taskSessionsByTask, state.taskSessionsByTask);
-  if (state.sessionAgentctl) {
-    mergeSessionMap(
-      draft.sessionAgentctl.itemsBySessionId,
-      state.sessionAgentctl?.itemsBySessionId,
+  if (state.taskSessionsByTask) {
+    hydrateTaskSessionsByTask(
+      draft,
+      state.taskSessionsByTask,
+      sessionAcceptance.accepted,
+      sessionAcceptance,
+    );
+  }
+  if (state.taskSessions || state.taskSessionsByTask) {
+    applyHydratedSessionAcceptance(draft, sessionAcceptance);
+  }
+  if (state.sessionAgentctl)
+    hydrateSessionAgentctlStatuses(
+      draft,
+      state.sessionAgentctl,
       activeSessionId,
       forceMergeSessionId,
     );
-  }
+  reconcileSessionAgentctlStatusesWithLiveSessions(draft);
   if (state.worktrees) deepMerge(draft.worktrees, state.worktrees);
   if (state.sessionWorktreesBySessionId)
     deepMerge(draft.sessionWorktreesBySessionId, state.sessionWorktreesBySessionId);
@@ -554,6 +985,7 @@ function hydrateSessionRuntime(
     );
   }
   mergeBySession("contextWindow");
+  mergeBySession("sessionMode");
   if (state.environmentIdBySessionId) {
     Object.assign(draft.environmentIdBySessionId, state.environmentIdBySessionId);
   }
@@ -810,11 +1242,23 @@ export function hydrateState(
     activeSessionId = null,
     skipSessionRuntime = false,
     forceMergeSessionId = null,
+    taskSessionHydrationEpochsAtRequestStart,
+    turnWindowObservationsAtRequestStart,
   } = options;
 
-  hydrateKanbanAndWorkspace(draft, state);
+  if (
+    state.themeInventory &&
+    (!draft.themeInventory ||
+      (draft.themeInventory.boot_id === state.themeInventory.boot_id &&
+        state.themeInventory.revision >= draft.themeInventory.revision))
+  )
+    draft.themeInventory = state.themeInventory;
+  hydrateKanbanAndWorkspace(draft, state, options);
   hydrateSettings(draft, state);
-  hydrateSession(draft, state, activeSessionId, forceMergeSessionId);
+  hydrateSession(draft, state, activeSessionId, forceMergeSessionId, {
+    taskSessionHydrationEpochsAtRequestStart,
+    turnWindowObservationsAtRequestStart,
+  });
 
   if (!skipSessionRuntime) {
     hydrateSessionRuntime(draft, state, activeSessionId, forceMergeSessionId);
@@ -835,12 +1279,14 @@ export function hydrateState(
   }
 
   // System slice - shallow-merge whichever fields the caller supplied.
-  // `system` aggregates many independently-fetched fields (info, diskUsage,
-  // updates, jobs, metrics, ...); callers only ever provide the
+  // `system` aggregates many independently-fetched fields (info, updates,
+  // jobs, metrics, ...); callers only ever provide the
   // subset they fetched, so use the same leaf-level deepMerge as the other
   // multi-field slices above rather than overwriting the whole object.
   if (state.system) deepMerge(draft.system, state.system);
-  if (state.agentRuntime !== undefined) draft.agentRuntime = state.agentRuntime;
+  if (state.agentRuntime !== undefined) {
+    draft.agentRuntime = newerAgentRuntimeSnapshot(draft.agentRuntime, state.agentRuntime);
+  }
 }
 
 /** Hydrate GitHub slices, preserving loading states. */
@@ -857,12 +1303,6 @@ function hydrateGitHub(draft: Draft<AppState>, state: HydrationState): void {
     draft.taskPRs.workspaceId = state.taskPRs.workspaceId ?? draft.workspaces.activeId;
     draft.taskPRs.workspaceContextGeneration =
       state.taskPRs.workspaceContextGeneration ?? draft.workspaceContextGeneration;
-  }
-  if (state.azureDevOpsTaskPullRequests) {
-    deepMerge(draft.azureDevOpsTaskPullRequests, state.azureDevOpsTaskPullRequests);
-  }
-  if (state.azureDevOpsTaskWorkItems) {
-    deepMerge(draft.azureDevOpsTaskWorkItems, state.azureDevOpsTaskWorkItems);
   }
   if (state.prWatches) mergeWithLoading(draft.prWatches, state.prWatches);
   if (state.reviewWatches) mergeWithLoading(draft.reviewWatches, state.reviewWatches);

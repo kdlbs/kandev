@@ -1,6 +1,8 @@
 import type { ReactElement, ReactNode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StateProvider } from "@/components/state-provider";
+import { ToastProvider } from "@/components/toast-provider";
 import type { GroupedSidebarList } from "@/lib/sidebar/apply-view";
 import type { TaskSwitcherItem } from "./task-switcher-types";
 
@@ -8,6 +10,7 @@ const renderCounts = vi.hoisted(() => ({
   groups: new Map<string, number>(),
   nodes: new Map<string, number>(),
   rows: new Map<string, number>(),
+  nestCandidateGetters: new Map<string, (() => TaskSwitcherItem[]) | undefined>(),
 }));
 
 function increment(counts: Map<string, number>, key: string) {
@@ -15,14 +18,37 @@ function increment(counts: Map<string, number>, key: string) {
 }
 
 vi.mock("./task-item", () => ({
-  TaskItem: ({ title, onClick }: { title: string; onClick?: () => void }) => {
+  TaskItem: ({
+    title,
+    onClick,
+    isSelected,
+  }: {
+    title: string;
+    onClick?: () => void;
+    isSelected?: boolean;
+  }) => {
     increment(renderCounts.rows, title);
-    return <button onClick={onClick}>{title}</button>;
+    return (
+      <button onClick={onClick} aria-pressed={isSelected}>
+        {title}
+      </button>
+    );
   },
 }));
 
 vi.mock("./task-switcher-context-menu", () => ({
-  TaskItemWithContextMenu: ({ children }: { children: ReactElement }) => children,
+  TaskItemWithContextMenu: ({
+    task,
+    children,
+    getNestCandidateTasks,
+  }: {
+    task: TaskSwitcherItem;
+    children: ReactElement;
+    getNestCandidateTasks?: () => TaskSwitcherItem[];
+  }) => {
+    renderCounts.nestCandidateGetters.set(task.id, getNestCandidateTasks);
+    return children;
+  },
 }));
 
 vi.mock("./task-switcher-subtask-dnd", () => ({
@@ -64,6 +90,16 @@ vi.mock("./task-switcher-subtask-dnd", () => ({
 }));
 
 import { TaskSwitcher } from "./task-switcher";
+
+function renderWithProviders(element: ReactElement) {
+  return render(element, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <StateProvider>
+        <ToastProvider>{children}</ToastProvider>
+      </StateProvider>
+    ),
+  });
+}
 
 const onSelectTask = vi.fn();
 const onToggleSubtasks = vi.fn();
@@ -121,6 +157,9 @@ function switcher(grouped: GroupedSidebarList, selectTask = onSelectTask) {
       grouped={grouped}
       activeTaskId={null}
       selectedTaskId={null}
+      unreadMessagesEnabled={false}
+      unreadDotHideDelayMs={0}
+      displayedSessionId={null}
       onSelectTask={selectTask}
       onToggleSubtasks={onToggleSubtasks}
     />
@@ -131,16 +170,57 @@ beforeEach(() => {
   renderCounts.groups.clear();
   renderCounts.nodes.clear();
   renderCounts.rows.clear();
+  renderCounts.nestCandidateGetters.clear();
 });
 
 afterEach(() => cleanup());
 
 describe("TaskSwitcher render stability", () => {
+  it("updates the selected rows without rerendering unrelated task controls", () => {
+    const grouped = groupedTogether([
+      task(TASK_A, WORKFLOW_A),
+      task(TASK_B, WORKFLOW_A),
+      task("Task C", WORKFLOW_A),
+    ]);
+    const props = {
+      grouped,
+      onSelectTask,
+      onToggleSubtasks,
+      selectedTaskId: null,
+      unreadMessagesEnabled: true,
+      unreadDotHideDelayMs: 0,
+      displayedSessionId: null,
+    };
+    const view = renderWithProviders(<TaskSwitcher {...props} activeTaskId={TASK_A} />);
+    view.rerender(<TaskSwitcher {...props} activeTaskId={TASK_B} />);
+
+    expect(screen.getByRole("button", { name: TASK_A }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: TASK_B }).getAttribute("aria-pressed")).toBe("true");
+    expect(renderCounts.rows.get("Task C")).toBe(1);
+  });
+
+  it("does not rerender unrelated rows when the displayed session changes", () => {
+    const grouped = groupedTogether([task(TASK_A, WORKFLOW_A), task("Task C", WORKFLOW_A)]);
+    const props = {
+      grouped,
+      onSelectTask,
+      onToggleSubtasks,
+      activeTaskId: TASK_A,
+      selectedTaskId: null,
+      unreadMessagesEnabled: true,
+      unreadDotHideDelayMs: 0,
+    };
+    const view = renderWithProviders(<TaskSwitcher {...props} displayedSessionId="session-1" />);
+    view.rerender(<TaskSwitcher {...props} displayedSessionId="session-2" />);
+
+    expect(renderCounts.rows.get("Task C")).toBe(1);
+  });
+
   it("does not rerender an unaffected expanded group when another group task updates", () => {
     const taskA = task(TASK_A, WORKFLOW_A);
     const taskB = task(TASK_B, WORKFLOW_B);
     const initial = groupedByWorkflow([taskA, taskB]);
-    const view = render(switcher(initial));
+    const view = renderWithProviders(switcher(initial));
     const updated = groupedByWorkflow([{ ...taskA, title: TASK_A_UPDATED }, { ...taskB }]);
 
     view.rerender(switcher(updated));
@@ -152,7 +232,7 @@ describe("TaskSwitcher render stability", () => {
     const taskA = task(TASK_A, WORKFLOW_A);
     const taskB = task(TASK_B, WORKFLOW_A);
     const initial = groupedTogether([taskA, taskB]);
-    const view = render(switcher(initial));
+    const view = renderWithProviders(switcher(initial));
     const updated = groupedTogether([{ ...taskA, title: TASK_A_UPDATED }, { ...taskB }]);
 
     view.rerender(switcher(updated));
@@ -167,7 +247,7 @@ describe("TaskSwitcher render stability", () => {
     const taskA = task(TASK_A, WORKFLOW_A);
     const taskB = task(TASK_B, WORKFLOW_A);
     const initial = groupedTogether([taskA, taskB]);
-    const view = render(switcher(initial, vi.fn()));
+    const view = renderWithProviders(switcher(initial, vi.fn()));
     const updated = groupedTogether([{ ...taskA, title: TASK_A_UPDATED }, { ...taskB }]);
 
     view.rerender(switcher(updated, vi.fn()));
@@ -179,7 +259,7 @@ describe("TaskSwitcher render stability", () => {
     const taskA = task(TASK_A, WORKFLOW_A);
     const taskB = task(TASK_B, WORKFLOW_A);
     const initial = groupedTogether([taskA, taskB]);
-    const view = render(switcher(initial, vi.fn()));
+    const view = renderWithProviders(switcher(initial, vi.fn()));
     const latestHandler = vi.fn();
 
     view.rerender(
@@ -188,6 +268,20 @@ describe("TaskSwitcher render stability", () => {
     fireEvent.click(screen.getByRole("button", { name: TASK_B }));
 
     expect(latestHandler).toHaveBeenCalledWith(TASK_B);
+  });
+
+  it("gives a skipped row the latest nest candidates", () => {
+    const taskA = task(TASK_A, WORKFLOW_A);
+    const taskB = task(TASK_B, WORKFLOW_A);
+    const view = renderWithProviders(switcher(groupedTogether([taskA, taskB])));
+
+    view.rerender(switcher(groupedTogether([{ ...taskA, title: TASK_A_UPDATED }, { ...taskB }])));
+
+    expect(
+      renderCounts.nestCandidateGetters
+        .get(TASK_B)?.()
+        .map((item) => item.title),
+    ).toEqual([TASK_A_UPDATED, TASK_B]);
   });
 });
 
@@ -204,7 +298,7 @@ describe("TaskSwitcher nested render stability", () => {
       ],
       "workflow",
     );
-    const view = render(switcher(initial));
+    const view = renderWithProviders(switcher(initial));
     const updated = groupedTrees(
       [
         { root: { ...parentA }, child: { ...childA, title: "Child A updated" } },
@@ -230,7 +324,7 @@ describe("TaskSwitcher nested render stability", () => {
       ],
       "none",
     );
-    const view = render(switcher(initial));
+    const view = renderWithProviders(switcher(initial));
     const updated = groupedTrees(
       [
         { root: { ...parentA }, child: { ...childA, title: "Child A updated" } },
@@ -248,7 +342,7 @@ describe("TaskSwitcher nested render stability", () => {
     const taskA = task(TASK_A, WORKFLOW_A);
     const taskB = task(TASK_B, WORKFLOW_A);
     const initial = groupedTogether([taskA, taskB]);
-    const view = render(switcher(initial));
+    const view = renderWithProviders(switcher(initial));
 
     view.rerender(switcher(groupedTogether([{ ...taskA, title: TASK_A_UPDATED }, { ...taskB }])));
 

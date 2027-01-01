@@ -23,6 +23,7 @@ import (
 	"github.com/kandev/kandev/internal/office/onboarding"
 	"github.com/kandev/kandev/internal/office/projects"
 	"github.com/kandev/kandev/internal/office/routines"
+	officeruntime "github.com/kandev/kandev/internal/office/runtime"
 	officeservice "github.com/kandev/kandev/internal/office/service"
 	"github.com/kandev/kandev/internal/office/skills"
 	taskservice "github.com/kandev/kandev/internal/task/service"
@@ -37,7 +38,7 @@ func registeredOfficeRoutes(t *testing.T) gin.RoutesInfo {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
-	office.RegisterAllRoutes(engine.Group(officeRoutePrefix), officeTestServices(), nil, testLogger(t))
+	office.RegisterAllRoutes(engine.Group(officeRoutePrefix), officeTestServices(), nil, officeruntime.HandoffDependencies{}, testLogger(t))
 
 	routes := engine.Routes()
 	if len(routes) < 100 {
@@ -62,6 +63,9 @@ type officeRouteCoverage struct {
 func classifyOfficeRoute(route string, resolvers map[string]officeWorkspaceResolver) officeRouteCoverage {
 	if _, ok := officeWorkspacelessRoute(route); ok {
 		return officeRouteCoverage{how: "workspace-less allowlist"}
+	}
+	if _, ok := officeOwnerAggregateRoutes[route]; ok {
+		return officeRouteCoverage{how: "owner aggregate"}
 	}
 	var (
 		hasWorkspaceParam bool
@@ -163,6 +167,11 @@ func TestOfficeScopeTablesHaveNoDeadEntries(t *testing.T) {
 			t.Errorf("officeWorkspacelessRoutes has %q, which is not a registered Office route", route)
 		}
 	}
+	for route := range officeOwnerAggregateRoutes {
+		if !matches(func(r string) bool { return r == route }) {
+			t.Errorf("officeOwnerAggregateRoutes has %q, which is not a registered Office route", route)
+		}
+	}
 	for prefix := range officeWorkspacelessPrefixes {
 		if !matches(func(r string) bool { return strings.HasPrefix(r, prefix) }) {
 			t.Errorf("officeWorkspacelessPrefixes has %q, which no registered Office route starts with", prefix)
@@ -191,6 +200,11 @@ func TestOfficeWorkspacelessEntriesCarryAReason(t *testing.T) {
 	for route, reason := range officeWorkspacelessRoutes {
 		if len(strings.TrimSpace(reason)) < 20 {
 			t.Errorf("officeWorkspacelessRoutes[%q] reason %q is too thin to review", route, reason)
+		}
+	}
+	for route, reason := range officeOwnerAggregateRoutes {
+		if len(strings.TrimSpace(reason)) < 20 {
+			t.Errorf("officeOwnerAggregateRoutes[%q] reason %q is too thin to review", route, reason)
 		}
 	}
 	for prefix, reason := range officeWorkspacelessPrefixes {
@@ -261,6 +275,7 @@ var officeScopeFixtureIDs = map[string]string{
 	"routine-triggers/:triggerId": "trigger",
 	"routine-triggers/:publicId":  "public",
 	"projects/:id":                "project",
+	"project-access/:projectId":   "project",
 	"skills/:id":                  "skill",
 	"budgets/:id":                 "budget",
 	"approvals/:id":               "approval",

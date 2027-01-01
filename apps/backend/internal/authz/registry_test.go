@@ -11,19 +11,21 @@ import (
 // it, so the enforcement sweep can look for real call sites rather than string
 // literals.
 var scopeConstNames = map[Scope]string{
-	ScopeOrgMembersManage:  "ScopeOrgMembersManage",
-	ScopeOrgSettingsManage: "ScopeOrgSettingsManage",
-	ScopeOrgConfigManage:   "ScopeOrgConfigManage",
-	ScopeUnitManage:        "ScopeUnitManage",
-	ScopeWorkspaceRead:     "ScopeWorkspaceRead",
-	ScopeWorkspaceManage:   "ScopeWorkspaceManage",
-	ScopeTaskWrite:         "ScopeTaskWrite",
-	ScopeSessionPrompt:     "ScopeSessionPrompt",
-	ScopeSessionControl:    "ScopeSessionControl",
-	ScopeSessionExec:       "ScopeSessionExec",
-	ScopeRepositoryManage:  "ScopeRepositoryManage",
-	ScopeSecretManage:      "ScopeSecretManage",
-	ScopeMemberManage:      "ScopeMemberManage",
+	ScopeOrgMembersManage:   "ScopeOrgMembersManage",
+	ScopeOrgSettingsManage:  "ScopeOrgSettingsManage",
+	ScopeOrgConfigManage:    "ScopeOrgConfigManage",
+	ScopeUnitManage:         "ScopeUnitManage",
+	ScopeWorkspaceRead:      "ScopeWorkspaceRead",
+	ScopeWorkspaceManage:    "ScopeWorkspaceManage",
+	ScopeWorkspaceConfigure: "ScopeWorkspaceConfigure",
+	ScopeTeamConfigManage:   "ScopeTeamConfigManage",
+	ScopeTaskWrite:          "ScopeTaskWrite",
+	ScopeSessionPrompt:      "ScopeSessionPrompt",
+	ScopeSessionControl:     "ScopeSessionControl",
+	ScopeSessionExec:        "ScopeSessionExec",
+	ScopeRepositoryManage:   "ScopeRepositoryManage",
+	ScopeSecretManage:       "ScopeSecretManage",
+	ScopeMemberManage:       "ScopeMemberManage",
 }
 
 // TestEveryRegisteredScopeIsNamed fails when a scope is added to the registry
@@ -53,6 +55,10 @@ func TestEveryRegisteredScopeIsEnforced(t *testing.T) {
 
 	for scope, constName := range scopeConstNames {
 		needle := "authz." + constName
+		if scope == ScopeTeamConfigManage {
+			// Team authority is enforced by the shared resource predicate.
+			needle = "authz.CanManageTeamResource("
+		}
 		if !anyFileContains(t, sources, needle) {
 			t.Errorf("scope %q (authz.%s) has no enforcement call site outside internal/authz", scope, constName)
 		}
@@ -68,7 +74,7 @@ func TestScopeIdentifiersAreStable(t *testing.T) {
 		"unit.manage",
 		"member.manage", "repository.manage", "secret.manage",
 		"session.control", "session.exec", "session.prompt",
-		"task.write", "workspace.manage", "workspace.read",
+		"task.write", "team.config.manage", "workspace.configure", "workspace.manage", "workspace.read",
 	}
 	got := make([]string, 0, len(registry))
 	for _, def := range Registry() {

@@ -1,23 +1,42 @@
+import type { SliceCreator } from "@/lib/state/slice-creator";
 import { payloadRetentionMarker } from "@/lib/utils/tool-payload-retention";
 /* eslint-disable max-lines -- session state intentionally keeps its coordinated actions together. */
-import type { StateCreator } from "zustand";
+
+import type { Draft } from "immer";
 import { original } from "immer";
-import type { Message, TaskSession } from "@/lib/types/http";
-import type { QueueMeta, QueueOperationToken, SessionSlice, SessionSliceState } from "./types";
+import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
+import type { Message, TaskSession, WorkspaceRecoveryProjection } from "@/lib/types/http";
+import {
+  admitTaskSessionRows,
+  isConfirmedSessionRemoved,
+  recordConfirmedSessionRemoval,
+} from "@/lib/state/session-removal";
+import type {
+  QueueMeta,
+  QueueOperationToken,
+  SessionAgentctlStatus,
+  SessionSlice,
+  SessionSliceState,
+  TaskSessionHydrationEpoch,
+} from "./types";
 import { buildTurnActions, isSettledSessionState, parseTurnTimestamp } from "./turn-actions";
+import { buildTurnChangeActions } from "./turn-changes-actions";
 import {
   buildTaskSessionProjectionActions,
   mergeOrphanPendingActionProjection,
 } from "./task-session-projection-actions";
 import { reconcileMessages } from "./message-signature";
+import { compareMessageTimestamps } from "./message-timestamp";
+import { resolveRunningNotices } from "./running-notice-activity";
 import {
   buildPromptMessageActions,
   fanOutTranscriptPrompts,
   removePromptMessage,
+  observeLivePrompt,
   updatePromptMessage,
 } from "./prompt-message-actions";
 import { purgeSessionRuntimeState } from "@/lib/state/slices/session-runtime/session-runtime-slice";
-import { mergeTaskSession } from "./session-merge";
+import { mergeTaskSession, mergeWorkspaceRecoveryProjection } from "./session-merge";
 import { syncEnvironmentMapping, syncPrepareProgress } from "./session-environment-sync";
 import type { SessionRuntimeSliceState } from "@/lib/state/slices/session-runtime/types";
 import {
@@ -25,10 +44,12 @@ import {
   shouldReplaceMcpAttachmentHistory,
 } from "@/lib/state/slices/session-runtime/mcp-attachment-reconciliation";
 import { getPlanLastSeen, setPlanLastSeen } from "@/lib/local-storage";
+import { sessionStateConfirmsAgentctlExecutionReady } from "@/lib/session-state";
 import {
   getWalkthroughLastSeen,
   setWalkthroughLastSeen,
 } from "@/lib/walkthrough-notification-storage";
+import { mergeQueuePolicyMeta } from "./queue-policy-meta";
 
 /** Ensure message metadata exists for a session, initializing with defaults if needed. */
 function ensureMessageMeta(
@@ -44,6 +65,39 @@ function ensureMessageMeta(
       oldestCursor: null,
     };
   }
+}
+
+// A deleted message stays absent when older transcript data arrives later.
+function isDeletedMessage(
+  state: Draft<SessionSlice>,
+  sessionId: string,
+  messageId: string,
+): boolean {
+  return state.messagePrompts.deletedIdsBySession[sessionId]?.[messageId] === true;
+}
+
+function filterDeletedMessages(
+  state: Draft<SessionSlice>,
+  sessionId: string,
+  messages: Message[],
+): Message[] {
+  const deleted = state.messagePrompts.deletedIdsBySession[sessionId];
+  return deleted ? messages.filter((message) => !deleted[message.id]) : messages;
+}
+
+function applyTranscriptMeta(
+  state: Draft<SessionSlice>,
+  metaBySession: SessionSliceState["messages"]["metaBySession"],
+  sessionId: string,
+  meta: Parameters<SessionSlice["setMessages"]>[2],
+  messages: readonly Pick<Message, "id">[],
+): void {
+  if (!meta) return;
+  const acceptedMeta =
+    meta.oldestCursor && isDeletedMessage(state, sessionId, meta.oldestCursor)
+      ? { ...meta, oldestCursor: messages[0]?.id ?? null }
+      : meta;
+  applyMessageMeta(metaBySession, sessionId, acceptedMeta);
 }
 
 /** Apply partial metadata updates to the session's message metadata. */
@@ -72,8 +126,42 @@ function applyMessageMeta(
  * Merge message fields: only overwrite existing fields with non-undefined incoming values.
  * This handles duplicate events from multiple sources.
  */
+/** Keep an already acknowledged Git push dismissal across a delayed update without the marker. */
+function retainDismissedMetadata(
+  target: Record<string, unknown>,
+  source: Record<string, unknown>,
+): boolean {
+  if (source.metadata === undefined) return false;
+  const targetMetadata = target.metadata as Record<string, unknown> | undefined;
+  const dismissedAt = targetMetadata?.git_operation_error_dismissed_at;
+  if (typeof dismissedAt !== "string" || dismissedAt === "") return false;
+  const sourceMetadata =
+    source.metadata !== null && typeof source.metadata === "object"
+      ? (source.metadata as Record<string, unknown>)
+      : {};
+  target.metadata = {
+    ...sourceMetadata,
+    git_operation_error_dismissed_at: dismissedAt,
+  };
+  return true;
+}
+
+/** Keep a newer local row when a delayed/duplicate payload carries an older
+ *  server timestamp. The backend always bumps updated_at on a mutation, so an
+ *  older payload must not reverse a newer outcome such as a promoted
+ *  permission prompt or an approved decision. */
+function isOlderMessagePayload(
+  target: Record<string, unknown>,
+  source: Record<string, unknown>,
+): boolean {
+  if (typeof target.updated_at !== "string" || typeof source.updated_at !== "string") return false;
+  return compareMessageTimestamps(target.updated_at, source.updated_at) === 1;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mergeMessageFields(target: Record<string, unknown>, source: Record<string, any>) {
+  if (isOlderMessagePayload(target, source)) return;
+  const noticeResolved = (target.metadata as Message["metadata"])?.running_notice_resolved === true;
   for (const key of Object.keys(source)) {
     if (
       key === "metadata" &&
@@ -81,9 +169,16 @@ function mergeMessageFields(target: Record<string, unknown>, source: Record<stri
       !payloadRetentionMarker(source.metadata)
     )
       continue;
+    if (key === "metadata" && retainDismissedMetadata(target, source)) continue;
     if (source[key] !== undefined) {
       target[key] = source[key];
     }
+  }
+  if (noticeResolved && target.metadata) {
+    target.metadata = {
+      ...(target.metadata as Message["metadata"]),
+      running_notice_resolved: true,
+    };
   }
 }
 
@@ -98,39 +193,100 @@ function mergeMessageAtIndex(messages: Message[], message: Message): void {
   messages[index] = merged;
 }
 
+function isTransientRetryNotice(message: Message): boolean {
+  return message.type === "status" && message.metadata?.retrying === true;
+}
+
 /** Return a new messages array with the message matching `messageId` removed. */
 function removeMessageByID(messages: Message[], messageId: string) {
   return messages.filter((message) => message.id !== messageId);
 }
 
+function hydrationEpochChanged(current: number, request: number | undefined): boolean {
+  if (request === undefined) return current > 0;
+  return current > request;
+}
+
+type SessionSnapshotEpochs = {
+  current: { activity: number; readCursor: number; workspaceRecovery?: number };
+  request?: { activity: number; readCursor: number; workspaceRecovery?: number };
+};
+
 /** Normalize and merge a complete session record without erasing a newer live activity event. */
 function mergeTaskSessionSnapshot(
   existing: TaskSession | undefined,
   incoming: TaskSession,
-  currentActivityEpoch: number,
-  requestActivityEpoch: number | undefined,
+  epochs: SessionSnapshotEpochs,
 ): TaskSession {
-  const snapshot = {
+  const snapshot = normalizeTaskSessionSnapshot(incoming);
+  if (!existing) return snapshot;
+  return mergeSessionSnapshotWithLiveEpochs(existing, snapshot, epochs);
+}
+
+function normalizeTaskSessionSnapshot(incoming: TaskSession): TaskSession {
+  return {
     ...incoming,
     foreground_activity: incoming.foreground_activity ?? null,
     active_subagent_count: incoming.active_subagent_count ?? 0,
     supports_steering: incoming.supports_steering ?? false,
   };
-  if (!existing) return snapshot;
+}
 
+function mergeSessionSnapshotWithLiveEpochs(
+  existing: TaskSession,
+  snapshot: TaskSession,
+  epochs: SessionSnapshotEpochs,
+): TaskSession {
   const merged = mergeTaskSession(existing, snapshot);
-  const activityChangedDuringRequest =
-    requestActivityEpoch === undefined
-      ? currentActivityEpoch > 0
-      : currentActivityEpoch > requestActivityEpoch;
-  if (!activityChangedDuringRequest) return merged;
+  const activityChangedDuringRequest = hydrationEpochChanged(
+    epochs.current.activity,
+    epochs.request?.activity,
+  );
+  const readCursorChangedDuringRequest = hydrationEpochChanged(
+    epochs.current.readCursor,
+    epochs.request?.readCursor,
+  );
+  const workspaceRecoveryChangedDuringRequest = hydrationEpochChanged(
+    epochs.current.workspaceRecovery ?? 0,
+    epochs.request?.workspaceRecovery ?? (epochs.request ? 0 : undefined),
+  );
+  if (
+    !activityChangedDuringRequest &&
+    !readCursorChangedDuringRequest &&
+    !workspaceRecoveryChangedDuringRequest
+  )
+    return merged;
 
   return {
     ...merged,
-    foreground_activity: existing.foreground_activity,
-    active_subagent_count: existing.active_subagent_count,
-    supports_steering: existing.supports_steering,
+    ...(activityChangedDuringRequest
+      ? {
+          foreground_activity: existing.foreground_activity,
+          active_subagent_count: existing.active_subagent_count,
+          supports_steering: existing.supports_steering,
+        }
+      : {}),
+    ...(readCursorChangedDuringRequest
+      ? { last_read_message_id: existing.last_read_message_id }
+      : {}),
+    ...(workspaceRecoveryChangedDuringRequest
+      ? { workspace_recovery: existing.workspace_recovery }
+      : {}),
   };
+}
+
+function mergeTaskSessionActionSnapshot(
+  existing: TaskSession | undefined,
+  incoming: TaskSession,
+  currentEpoch: TaskSessionHydrationEpoch,
+  requestEpoch?: TaskSessionHydrationEpoch,
+): TaskSession {
+  if (!existing) return incoming;
+  if (!requestEpoch) return mergeTaskSession(existing, incoming);
+  return mergeTaskSessionSnapshot(existing, incoming, {
+    current: currentEpoch,
+    request: requestEpoch,
+  });
 }
 
 function reconcileMcpAttachmentHistory(
@@ -142,6 +298,24 @@ function reconcileMcpAttachmentHistory(
   const existing = draft.sessionMcpStatus.bySessionId[session.id];
   if (!shouldReplaceMcpAttachmentHistory(existing, incoming)) return;
   draft.sessionMcpStatus.bySessionId[session.id] = incoming;
+}
+
+function applyCachedWorkspaceRecoveryProjection(
+  draft: Pick<SessionSliceState, "taskSessions">,
+  session: TaskSession,
+): TaskSession {
+  const environmentID = session.task_environment_id;
+  if (!environmentID) return session;
+  const cached = draft.taskSessions.workspaceRecoveryByEnvironment?.[environmentID];
+  if (!cached) return session;
+  const projection = mergeWorkspaceRecoveryProjection(
+    session.workspace_recovery,
+    cached,
+    environmentID,
+  );
+  return projection === session.workspace_recovery
+    ? session
+    : { ...session, workspace_recovery: projection };
 }
 
 // Settled states are defined once in turn-actions (SETTLED_SESSION_STATES /
@@ -197,15 +371,28 @@ export const defaultSessionState: SessionSliceState = {
     metaBySession: {},
     generationBySession: {},
     refreshGenerationBySession: {},
+    authoritativeBySession: {},
+    observedBySession: {},
+    deletedIdsBySession: {},
   },
   turns: {
     bySession: {},
     activeBySession: {},
+    emptyTurnNoticeTurnIdsBySession: {},
+    windowCoverageBySession: {},
     loadedBySession: {},
     reconcileEpochBySession: {},
     settledBoundaryBySession: {},
   },
-  taskSessions: { items: {}, activityEpochBySession: {} },
+  turnChanges: { bySession: {}, nextOffsetBySession: {}, loadedBySession: {} },
+  taskSessions: {
+    items: {},
+    authoritativeBySessionId: {},
+    activityEpochBySession: {},
+    readCursorEpochBySession: {},
+    workspaceRecoveryEpochBySession: {},
+    workspaceRecoveryByEnvironment: {},
+  },
   taskSessionsByTask: {
     itemsByTaskId: {},
     loadingByTaskId: {},
@@ -252,6 +439,70 @@ export const defaultSessionState: SessionSliceState = {
 type ImmerSet = Parameters<typeof createSessionSlice>[0];
 type ImmerGet = () => SessionSlice;
 
+function applyWorkspaceRecoveryProjection(
+  draft: Draft<SessionSlice>,
+  sessionIds: string[],
+  projection: WorkspaceRecoveryProjection,
+) {
+  const environmentID = projection.environment_id;
+  if (!environmentID) return;
+  const cache = (draft.taskSessions.workspaceRecoveryByEnvironment ??= {});
+  const nextProjection = mergeWorkspaceRecoveryProjection(
+    cache[environmentID],
+    projection,
+    environmentID,
+  );
+  if (!nextProjection) return;
+  cache[environmentID] = nextProjection;
+
+  const targetIDs = new Set(sessionIds);
+  for (const [sessionID, existing] of Object.entries(draft.taskSessions.items)) {
+    if (existing.task_environment_id && existing.task_environment_id !== environmentID) continue;
+    if (!targetIDs.has(sessionID) && existing.task_environment_id !== environmentID) continue;
+    applyRecoveryProjectionToSession(draft, sessionID, existing, nextProjection, environmentID);
+  }
+}
+
+function applyRecoveryProjectionToSession(
+  draft: Draft<SessionSlice>,
+  sessionID: string,
+  existing: TaskSession,
+  projection: WorkspaceRecoveryProjection,
+  environmentID: string,
+) {
+  const recovery = mergeWorkspaceRecoveryProjection(
+    existing.workspace_recovery,
+    projection,
+    environmentID,
+  );
+  const nextSession = {
+    ...existing,
+    task_environment_id: existing.task_environment_id ?? environmentID,
+    workspace_recovery: recovery,
+  };
+  if (
+    recovery !== existing.workspace_recovery ||
+    nextSession.task_environment_id !== existing.task_environment_id
+  ) {
+    const epochs = (draft.taskSessions.workspaceRecoveryEpochBySession ??= {});
+    epochs[sessionID] = (epochs[sessionID] ?? 0) + 1;
+  }
+  draft.taskSessions.items[sessionID] = nextSession;
+  const sessionsForTask = draft.taskSessionsByTask.itemsByTaskId[existing.task_id];
+  if (sessionsForTask) {
+    const index = sessionsForTask.findIndex((session) => session.id === sessionID);
+    if (index >= 0) sessionsForTask[index] = nextSession;
+  }
+  syncEnvironmentMapping(draft, sessionID, nextSession.task_environment_id);
+}
+
+function buildSetWorkspaceRecoveryProjection(set: ImmerSet) {
+  return (sessionIds: string[], projection: WorkspaceRecoveryProjection) =>
+    set((draft) => {
+      applyWorkspaceRecoveryProjection(draft, sessionIds, projection);
+    });
+}
+
 function buildSetMessagesLoading(set: ImmerSet) {
   return (sessionId: string, loading: boolean) =>
     set((draft) => {
@@ -265,12 +516,25 @@ function buildSetMessagesMetadata(set: ImmerSet) {
     });
 }
 
-/** Builds the transcript update action and keeps the prompt cache in sync. */
+function pruneTurnWindowCoverage(
+  draft: Draft<SessionSlice>,
+  sessionId: string,
+  messages: Message[],
+): void {
+  const coverage = draft.turns.windowCoverageBySession?.[sessionId];
+  if (!coverage) return;
+  const retainedIds = new Set(messages.map((message) => message.id));
+  coverage.messageIds = coverage.messageIds.filter((id) => retainedIds.has(id));
+}
+
+/** Builds the transcript update action. */
 function buildUpdateMessage(set: ImmerSet) {
   return (message: Parameters<SessionSlice["updateMessage"]>[0]) =>
     set((draft) => {
+      if (isDeletedMessage(draft, message.session_id, message.id)) return;
       const messages = draft.messages.bySession[message.session_id];
       if (messages) {
+        resolveRunningNotices(messages, message);
         const index = messages.findIndex((entry) => entry.id === message.id);
         if (index !== -1) {
           const merged = { ...messages[index] };
@@ -285,6 +549,50 @@ function buildUpdateMessage(set: ImmerSet) {
     });
 }
 
+/** Builds bulk transcript updates and keeps the prompt cache in sync. */
+function buildUpdateMessages(set: ImmerSet) {
+  return (messages: Parameters<SessionSlice["updateMessages"]>[0]) =>
+    set((draft) => {
+      for (const message of messages) {
+        if (isDeletedMessage(draft, message.session_id, message.id)) continue;
+        let sessionMessages = draft.messages.bySession[message.session_id];
+        if (!sessionMessages && isTransientRetryNotice(message)) {
+          sessionMessages = draft.messages.bySession[message.session_id] = [];
+        }
+        if (sessionMessages) {
+          resolveRunningNotices(sessionMessages, message);
+          const hasMessage = sessionMessages.some((entry) => entry.id === message.id);
+          if (hasMessage) mergeMessageAtIndex(sessionMessages, message);
+          else if (isTransientRetryNotice(message)) sessionMessages.push(message);
+        }
+        updatePromptMessage(draft, message);
+      }
+    });
+}
+
+function buildAddMessageAction(set: ImmerSet) {
+  return (message: Parameters<SessionSlice["addMessage"]>[0]) =>
+    set((draft) => {
+      const sessionId = message.session_id;
+      if (isDeletedMessage(draft, sessionId, message.id)) return;
+      if (!draft.messages.bySession[sessionId]) draft.messages.bySession[sessionId] = [];
+      resolveRunningNotices(draft.messages.bySession[sessionId], message);
+      const existingIndex = draft.messages.bySession[sessionId].findIndex(
+        (entry) => entry.id === message.id,
+      );
+      if (existingIndex === -1) {
+        draft.messages.bySession[sessionId].push(message);
+      } else {
+        mergeMessageFields(
+          draft.messages.bySession[sessionId][existingIndex] as unknown as Record<string, unknown>,
+          message as unknown as Record<string, unknown>,
+        );
+      }
+      observeLivePrompt(draft, message);
+      fanOutTranscriptPrompts(draft, [message]);
+    });
+}
+
 function buildMessageActions(set: ImmerSet) {
   return {
     setMessages: (
@@ -293,42 +601,25 @@ function buildMessageActions(set: ImmerSet) {
       meta?: Parameters<SessionSlice["setMessages"]>[2],
     ) =>
       set((draft) => {
+        const acceptedMessages = filterDeletedMessages(draft, sessionId, messages);
         draft.messages.bySession[sessionId] = reconcileMessages(
           draft.messages.bySession[sessionId],
-          messages,
+          acceptedMessages,
         );
+        pruneTurnWindowCoverage(draft, sessionId, draft.messages.bySession[sessionId]);
         ensureMessageMeta(draft.messages.metaBySession, sessionId);
-        if (meta) applyMessageMeta(draft.messages.metaBySession, sessionId, meta);
-      }),
-    addMessage: (message: Parameters<SessionSlice["addMessage"]>[0]) =>
-      set((draft) => {
-        const sessionId = message.session_id;
-        if (!draft.messages.bySession[sessionId]) draft.messages.bySession[sessionId] = [];
-        const existingIndex = draft.messages.bySession[sessionId].findIndex(
-          (entry) => entry.id === message.id,
+        applyTranscriptMeta(
+          draft,
+          draft.messages.metaBySession,
+          sessionId,
+          meta,
+          draft.messages.bySession[sessionId],
         );
-        if (existingIndex === -1) {
-          draft.messages.bySession[sessionId].push(message);
-        } else {
-          mergeMessageFields(
-            draft.messages.bySession[sessionId][existingIndex] as unknown as Record<
-              string,
-              unknown
-            >,
-            message as unknown as Record<string, unknown>,
-          );
-        }
-        fanOutTranscriptPrompts(draft, [message]);
+        fanOutTranscriptPrompts(draft, acceptedMessages);
       }),
+    addMessage: buildAddMessageAction(set),
     updateMessage: buildUpdateMessage(set),
-    updateMessages: (messages: Parameters<SessionSlice["updateMessages"]>[0]) =>
-      set((draft) => {
-        for (const message of messages) {
-          const sessionMessages = draft.messages.bySession[message.session_id];
-          if (sessionMessages) mergeMessageAtIndex(sessionMessages, message);
-          updatePromptMessage(draft, message);
-        }
-      }),
+    updateMessages: buildUpdateMessages(set),
     removeMessage: (
       sessionId: Parameters<SessionSlice["removeMessage"]>[0],
       messageId: Parameters<SessionSlice["removeMessage"]>[1],
@@ -336,6 +627,8 @@ function buildMessageActions(set: ImmerSet) {
       set((draft) => {
         const messages = draft.messages.bySession[sessionId];
         if (messages) draft.messages.bySession[sessionId] = removeMessageByID(messages, messageId);
+        const coverage = draft.turns.windowCoverageBySession?.[sessionId];
+        if (coverage) coverage.messageIds = coverage.messageIds.filter((id) => id !== messageId);
         removePromptMessage(draft, sessionId, messageId);
       }),
     mergeMessages: (
@@ -344,19 +637,27 @@ function buildMessageActions(set: ImmerSet) {
       meta?: Parameters<SessionSlice["mergeMessages"]>[2],
     ) =>
       set((draft) => {
+        const acceptedMessages = filterDeletedMessages(draft, sessionId, messages);
         const prevDraft = draft.messages.bySession[sessionId];
         const prev = (prevDraft ? (original(prevDraft) ?? prevDraft) : undefined) as
           | Message[]
           | undefined;
-        const reconciled = reconcileMessages(prev, messages);
+        const reconciled = reconcileMessages(prev, acceptedMessages);
         // Only replace the array when identity actually changed, so a no-op
         // refetch preserves the array reference and triggers no re-render.
         if (reconciled !== prev) {
           draft.messages.bySession[sessionId] = reconciled;
         }
+        pruneTurnWindowCoverage(draft, sessionId, draft.messages.bySession[sessionId] ?? []);
         ensureMessageMeta(draft.messages.metaBySession, sessionId);
-        if (meta) applyMessageMeta(draft.messages.metaBySession, sessionId, meta);
-        fanOutTranscriptPrompts(draft, messages);
+        applyTranscriptMeta(
+          draft,
+          draft.messages.metaBySession,
+          sessionId,
+          meta,
+          draft.messages.bySession[sessionId] ?? [],
+        );
+        fanOutTranscriptPrompts(draft, acceptedMessages);
       }),
     prependMessages: (
       sessionId: string,
@@ -364,18 +665,27 @@ function buildMessageActions(set: ImmerSet) {
       meta?: Parameters<SessionSlice["prependMessages"]>[2],
     ) =>
       set((draft) => {
+        const acceptedMessages = filterDeletedMessages(draft, sessionId, messages);
         const existing = draft.messages.bySession[sessionId] || [];
         const existingIds = new Set(existing.map((m) => m.id));
         draft.messages.bySession[sessionId] = [
-          ...messages.filter((m) => !existingIds.has(m.id)),
+          ...acceptedMessages.filter((m) => !existingIds.has(m.id)),
           ...existing,
         ];
+        pruneTurnWindowCoverage(draft, sessionId, draft.messages.bySession[sessionId]);
         ensureMessageMeta(draft.messages.metaBySession, sessionId);
-        if (meta) applyMessageMeta(draft.messages.metaBySession, sessionId, meta);
-        fanOutTranscriptPrompts(draft, messages);
+        applyTranscriptMeta(
+          draft,
+          draft.messages.metaBySession,
+          sessionId,
+          meta,
+          draft.messages.bySession[sessionId],
+        );
+        fanOutTranscriptPrompts(draft, acceptedMessages);
       }),
     setMessagesMetadata: buildSetMessagesMetadata(set),
     setMessagesLoading: buildSetMessagesLoading(set),
+    ...buildPromptMessageActions(set),
   };
 }
 
@@ -435,10 +745,47 @@ function buildTaskPlanCommentActions(set: ImmerSet) {
   };
 }
 
+/** Runtime read ownership is local to one session slice, with no retained history. */
+function buildTaskPlanReadActions(get: ImmerGet) {
+  const pendingReads = new Map<string, symbol>();
+  return {
+    retire: (taskId: string) => {
+      pendingReads.delete(taskId);
+    },
+    actions: {
+      beginTaskPlanRead: (taskId: string) => {
+        const token = Symbol();
+        pendingReads.set(taskId, token);
+        get().setTaskPlanLoading(taskId, true);
+        return token;
+      },
+      finishTaskPlanRead: (
+        taskId: string,
+        token: symbol,
+        plan?: Parameters<SessionSlice["setTaskPlan"]>[1],
+        markSeen = true,
+      ) => {
+        if (pendingReads.get(taskId) !== token) return false;
+        pendingReads.delete(taskId);
+        if (plan !== undefined) {
+          get().setTaskPlan(taskId, plan);
+          if (markSeen) get().markTaskPlanSeen(taskId);
+        } else {
+          get().setTaskPlanLoading(taskId, false);
+        }
+        return true;
+      },
+    },
+  };
+}
+
 /** Create the task-plan store actions (set, loading, saving, clear, seen, revisions, preview, compare) backed by the given Immer setter and getter. */
 function buildTaskPlanActions(set: ImmerSet, get: ImmerGet) {
+  const reads = buildTaskPlanReadActions(get);
   return {
+    ...reads.actions,
     setTaskPlan: (taskId: string, plan: Parameters<SessionSlice["setTaskPlan"]>[1]) => {
+      reads.retire(taskId);
       const shouldHydrateLastSeen = get().taskPlans.lastSeenUpdatedAtByTaskId[taskId] === undefined;
       const storedLastSeen = shouldHydrateLastSeen ? getPlanLastSeen(taskId) : null;
       set((draft) => {
@@ -461,6 +808,7 @@ function buildTaskPlanActions(set: ImmerSet, get: ImmerGet) {
       }),
     ...buildTaskPlanCommentActions(set),
     clearTaskPlan: (taskId: string) => {
+      reads.retire(taskId);
       setPlanLastSeen(taskId, null);
       set((draft) => {
         // revisionContentCache is keyed by revisionId, so pick the IDs for this
@@ -620,11 +968,21 @@ function nextPair(
 }
 
 function buildRemoveTaskSessionAction(set: ImmerSet) {
-  return (taskId: string, sessionId: string) =>
+  return (taskId: string, sessionId: string, options?: { confirmed?: boolean }) =>
     set((draft) => {
+      if (options?.confirmed) recordConfirmedSessionRemoval(draft.taskSessions, sessionId);
       delete draft.taskSessions.items[sessionId];
+      if (draft.taskSessions.authoritativeBySessionId) {
+        delete draft.taskSessions.authoritativeBySessionId[sessionId];
+      }
       if (draft.taskSessions.activityEpochBySession) {
         delete draft.taskSessions.activityEpochBySession[sessionId];
+      }
+      if (draft.taskSessions.readCursorEpochBySession) {
+        delete draft.taskSessions.readCursorEpochBySession[sessionId];
+      }
+      if (draft.taskSessions.workspaceRecoveryEpochBySession) {
+        delete draft.taskSessions.workspaceRecoveryEpochBySession[sessionId];
       }
       const sessionsByTask = draft.taskSessionsByTask.itemsByTaskId[taskId];
       if (sessionsByTask) {
@@ -641,13 +999,25 @@ function buildRemoveTaskSessionAction(set: ImmerSet) {
       delete draft.messages.metaBySession[sessionId];
       delete draft.messagePrompts.bySession[sessionId];
       delete draft.messagePrompts.metaBySession[sessionId];
+      delete draft.messagePrompts.authoritativeBySession[sessionId];
+      delete draft.messagePrompts.observedBySession[sessionId];
+      delete draft.messagePrompts.deletedIdsBySession[sessionId];
       const generations = (draft.messagePrompts.generationBySession ??= {});
       generations[sessionId] = (generations[sessionId] ?? 0) + 1;
       delete draft.turns.bySession[sessionId];
       delete draft.turns.activeBySession[sessionId];
+      if (draft.turns.emptyTurnNoticeTurnIdsBySession) {
+        delete draft.turns.emptyTurnNoticeTurnIdsBySession[sessionId];
+      }
+      if (draft.turns.windowCoverageBySession) {
+        delete draft.turns.windowCoverageBySession[sessionId];
+      }
       delete draft.turns.loadedBySession[sessionId];
       delete draft.turns.reconcileEpochBySession[sessionId];
       delete draft.turns.settledBoundaryBySession[sessionId];
+      delete draft.turnChanges.bySession[sessionId];
+      delete draft.turnChanges.nextOffsetBySession[sessionId];
+      delete draft.turnChanges.loadedBySession[sessionId];
       // Cascade into the runtime slice (shell/process/git buffers + per-session
       // maps); this also removes the environmentIdBySessionId mapping.
       purgeSessionRuntimeState(draft as unknown as SessionRuntimeSliceState, sessionId);
@@ -671,27 +1041,83 @@ function resetQueueStateForReincarnation(
   delete draft.queue.activeOperationBySessionId[incoming.id];
 }
 
+function promoteAgentctlReadyFromSessionSnapshot(
+  draft: Pick<SessionSliceState, "sessionAgentctl">,
+  session: Pick<TaskSession, "id" | "state" | "updated_at" | "agent_execution_id">,
+): void {
+  const current = draft.sessionAgentctl.itemsBySessionId[session.id];
+  const previousObservedAt = parseStrictRfc3339Timestamp(current?.updatedAt);
+  const snapshotObservedAt = parseStrictRfc3339Timestamp(session.updated_at);
+  if (
+    previousObservedAt !== null &&
+    snapshotObservedAt !== null &&
+    snapshotObservedAt < previousObservedAt
+  ) {
+    return;
+  }
+  if (
+    !sessionStateConfirmsAgentctlExecutionReady(
+      session.state,
+      session.agent_execution_id,
+      current?.agentExecutionId,
+    )
+  ) {
+    return;
+  }
+  if (
+    current?.status === "ready" &&
+    (!session.agent_execution_id || current.agentExecutionId === session.agent_execution_id)
+  ) {
+    return;
+  }
+  draft.sessionAgentctl.itemsBySessionId[session.id] = {
+    status: "ready",
+    agentExecutionId: session.agent_execution_id ?? current?.agentExecutionId,
+    updatedAt: session.updated_at,
+  };
+}
+
 /** Build actions that reconcile complete session snapshots with partial live events. */
 function buildTaskSessionReconciliationActions(set: ImmerSet) {
   return {
     setTaskSessionsForTask: (
       taskId: string,
       sessions: Parameters<SessionSlice["setTaskSessionsForTask"]>[1],
-      activityEpochsAtRequestStart: Parameters<SessionSlice["setTaskSessionsForTask"]>[2],
+      hydrationEpochsAtRequestStart: Parameters<SessionSlice["setTaskSessionsForTask"]>[2],
+      fetchedSessionIds: Parameters<SessionSlice["setTaskSessionsForTask"]>[3],
     ) =>
       set((draft) => {
-        const merged = sessions.map((session) => {
+        const authoritative = (draft.taskSessions.authoritativeBySessionId ??= {});
+        const admitted = admitTaskSessionRows(
+          draft.taskSessions,
+          draft.taskSessionsByTask.itemsByTaskId[taskId] ?? [],
+          sessions,
+        );
+        const merged = admitted.map((session) => {
           const existing = draft.taskSessions.items[session.id];
+          // Only rows from the fetched snapshot are authoritative; appended or reconciled live rows stay unresolved.
+          if (fetchedSessionIds?.has(session.id)) {
+            authoritative[session.id] = true;
+          }
+          const requestEpoch = hydrationEpochsAtRequestStart[session.id];
           resetQueueStateForReincarnation(draft, existing, session);
-          const snapshot = mergeTaskSessionSnapshot(
-            existing,
-            session,
-            draft.taskSessions.activityEpochBySession?.[session.id] ?? 0,
-            activityEpochsAtRequestStart[session.id],
-          );
+          const snapshot = mergeTaskSessionSnapshot(existing, session, {
+            current: {
+              activity: draft.taskSessions.activityEpochBySession?.[session.id] ?? 0,
+              readCursor: draft.taskSessions.readCursorEpochBySession?.[session.id] ?? 0,
+              workspaceRecovery:
+                draft.taskSessions.workspaceRecoveryEpochBySession?.[session.id] ?? 0,
+            },
+            request: requestEpoch,
+          });
+          if (snapshot.last_read_message_id !== existing?.last_read_message_id) {
+            const epochs = (draft.taskSessions.readCursorEpochBySession ??= {});
+            epochs[session.id] = (epochs[session.id] ?? 0) + 1;
+          }
+          const withRecovery = applyCachedWorkspaceRecoveryProjection(draft, snapshot);
           return mergeOrphanPendingActionProjection(
             draft.pendingActionProjectionsBySessionId,
-            snapshot,
+            withRecovery,
           );
         });
         draft.taskSessionsByTask.itemsByTaskId[taskId] = merged;
@@ -700,6 +1126,7 @@ function buildTaskSessionReconciliationActions(set: ImmerSet) {
         (draft.taskSessionsByTask.errorByTaskId ??= {})[taskId] = null;
         for (const session of merged) {
           draft.taskSessions.items[session.id] = session;
+          promoteAgentctlReadyFromSessionSnapshot(draft, session);
           syncEnvironmentMapping(draft, session.id, session.task_environment_id);
           syncPrepareProgress(draft, session);
           reconcileMcpAttachmentHistory(
@@ -714,6 +1141,7 @@ function buildTaskSessionReconciliationActions(set: ImmerSet) {
       session: Parameters<SessionSlice["upsertTaskSessionFromEvent"]>[1],
     ) =>
       set((draft) => {
+        if (isConfirmedSessionRemoved(draft.taskSessions, session.id)) return;
         if (Object.prototype.hasOwnProperty.call(session, "foreground_activity")) {
           const epochs = (draft.taskSessions.activityEpochBySession ??= {});
           epochs[session.id] = (epochs[session.id] ?? 0) + 1;
@@ -726,11 +1154,20 @@ function buildTaskSessionReconciliationActions(set: ImmerSet) {
           // as repository_id instead of treating the old list as authoritative.
           draft.taskSessionsByTask.loadedByTaskId[taskId] = false;
         }
-        const merged = mergeOrphanPendingActionProjection(
-          draft.pendingActionProjectionsBySessionId,
+        const mergedWithCache = applyCachedWorkspaceRecoveryProjection(
+          draft,
           existing ? mergeTaskSession(existing, session) : session,
         );
+        const merged = mergeOrphanPendingActionProjection(
+          draft.pendingActionProjectionsBySessionId,
+          mergedWithCache,
+        );
+        if (merged.last_read_message_id !== existing?.last_read_message_id) {
+          const epochs = (draft.taskSessions.readCursorEpochBySession ??= {});
+          epochs[session.id] = (epochs[session.id] ?? 0) + 1;
+        }
         draft.taskSessions.items[session.id] = merged;
+        promoteAgentctlReadyFromSessionSnapshot(draft, merged);
         const list = draft.taskSessionsByTask.itemsByTaskId[taskId];
         if (list) {
           const idx = list.findIndex((s) => s.id === session.id);
@@ -742,21 +1179,42 @@ function buildTaskSessionReconciliationActions(set: ImmerSet) {
         syncEnvironmentMapping(draft, session.id, merged.task_environment_id);
         reconcileActiveTurnForIdleSession(draft, merged);
       }),
+    setWorkspaceRecoveryProjection: buildSetWorkspaceRecoveryProjection(set),
   };
 }
 
 /** Create the basic task-session set, read-cursor, removal, and loading actions. */
 function buildTaskSessionActions(set: ImmerSet) {
   return {
-    setTaskSession: (session: Parameters<SessionSlice["setTaskSession"]>[0]) =>
+    setTaskSession: (
+      session: Parameters<SessionSlice["setTaskSession"]>[0],
+      hydrationEpochAtRequestStart?: TaskSessionHydrationEpoch,
+    ) =>
       set((draft) => {
+        if (isConfirmedSessionRemoved(draft.taskSessions, session.id)) return;
         const existingSession = draft.taskSessions.items[session.id];
         resetQueueStateForReincarnation(draft, existingSession, session);
+        const mergedSnapshot = mergeTaskSessionActionSnapshot(
+          existingSession,
+          session,
+          {
+            activity: draft.taskSessions.activityEpochBySession?.[session.id] ?? 0,
+            readCursor: draft.taskSessions.readCursorEpochBySession?.[session.id] ?? 0,
+            workspaceRecovery:
+              draft.taskSessions.workspaceRecoveryEpochBySession?.[session.id] ?? 0,
+          },
+          hydrationEpochAtRequestStart,
+        );
         const mergedSession = mergeOrphanPendingActionProjection(
           draft.pendingActionProjectionsBySessionId,
-          existingSession ? mergeTaskSession(existingSession, session) : session,
+          applyCachedWorkspaceRecoveryProjection(draft, mergedSnapshot),
         );
+        if (mergedSession.last_read_message_id !== existingSession?.last_read_message_id) {
+          const epochs = (draft.taskSessions.readCursorEpochBySession ??= {});
+          epochs[session.id] = (epochs[session.id] ?? 0) + 1;
+        }
         draft.taskSessions.items[session.id] = mergedSession;
+        promoteAgentctlReadyFromSessionSnapshot(draft, mergedSession);
         const sessionsByTask = draft.taskSessionsByTask.itemsByTaskId[session.task_id];
         if (sessionsByTask) {
           const sessionIndex = sessionsByTask.findIndex((s) => s.id === session.id);
@@ -770,6 +1228,10 @@ function buildTaskSessionActions(set: ImmerSet) {
       set((draft) => {
         const session = draft.taskSessions.items[sessionId];
         if (!session) return;
+        if (session.last_read_message_id !== lastReadMessageId) {
+          const epochs = (draft.taskSessions.readCursorEpochBySession ??= {});
+          epochs[sessionId] = (epochs[sessionId] ?? 0) + 1;
+        }
         session.last_read_message_id = lastReadMessageId;
         const sessionsByTask = draft.taskSessionsByTask.itemsByTaskId[session.task_id];
         if (sessionsByTask) {
@@ -829,31 +1291,6 @@ function isStaleQueueSnapshot(
   );
 }
 
-function shouldPreserveSessionPolicy(previous: QueueMeta | undefined, meta: QueueMetaInput) {
-  return (
-    previous?.sessionIncarnationId === meta.sessionIncarnationId &&
-    previous?.autoMergeSource === "session" &&
-    meta.autoMergeSource === "global"
-  );
-}
-
-function shouldPreservePolicyRevision(previous: QueueMeta | undefined, meta: QueueMetaInput) {
-  return (
-    previous?.sessionIncarnationId === meta.sessionIncarnationId &&
-    previous?.autoMergeSource === meta.autoMergeSource &&
-    previous?.autoMergeRevision !== undefined &&
-    meta.autoMergeRevision !== undefined &&
-    meta.autoMergeRevision < previous.autoMergeRevision
-  );
-}
-
-function copyAutoMergePolicy(target: QueueMetaInput, source: QueueMeta) {
-  target.autoMergeAvailable = source.autoMergeAvailable;
-  target.autoMergeEnabled = source.autoMergeEnabled;
-  target.autoMergeSource = source.autoMergeSource;
-  target.autoMergeRevision = source.autoMergeRevision;
-}
-
 function resolveQueueMeta(
   currentIncarnationId: string | undefined,
   previous: QueueMeta | undefined,
@@ -866,12 +1303,13 @@ function resolveQueueMeta(
     Object.assign(nextMeta, previous, meta);
   }
   if (isStaleQueueSnapshot(previous, meta, establishStatusEpoch)) return null;
-  if (
-    previous &&
-    (shouldPreserveSessionPolicy(previous, meta) || shouldPreservePolicyRevision(previous, meta))
-  ) {
-    copyAutoMergePolicy(nextMeta, previous);
-  }
+  Object.assign(
+    nextMeta,
+    mergeQueuePolicyMeta(previous, {
+      ...meta,
+      sessionIncarnationId: nextMeta.sessionIncarnationId,
+    }),
+  );
   return nextMeta;
 }
 
@@ -942,22 +1380,32 @@ function buildQueueActions(set: ImmerSet) {
 }
 
 /** Create the session slice, combining the default state with all session action builders wired to the store's Immer set/get. */
-export const createSessionSlice: StateCreator<
-  SessionSlice,
-  [["zustand/immer", never]],
-  [],
-  SessionSlice
-> = (set, get) => ({
+export const createSessionSlice: SliceCreator<SessionSlice> = (set, get) => ({
   ...defaultSessionState,
   ...buildMessageActions(set),
-  ...buildPromptMessageActions(set),
   ...buildTurnActions(set),
+  ...buildTurnChangeActions(set),
   ...buildTaskSessionActions(set),
   ...buildTaskSessionReconciliationActions(set),
   ...buildTaskSessionProjectionActions(set),
   setSessionAgentctlStatus: (sessionId, status) =>
     set((draft) => {
-      draft.sessionAgentctl.itemsBySessionId[sessionId] = status;
+      const session = draft.taskSessions.items[sessionId];
+      const sameLiveExecution =
+        status.status === "starting" &&
+        sessionStateConfirmsAgentctlExecutionReady(
+          session?.state,
+          session?.agent_execution_id,
+          status.agentExecutionId,
+        );
+      const nextStatus: SessionAgentctlStatus = sameLiveExecution
+        ? { ...status, status: "ready", startingExecutionId: status.agentExecutionId }
+        : status;
+      const previous = draft.sessionAgentctl.itemsBySessionId[sessionId];
+      // Recovery may confirm the same status without execution or timestamp
+      // metadata. Keep the observation used to reject delayed snapshots.
+      draft.sessionAgentctl.itemsBySessionId[sessionId] =
+        previous?.status === nextStatus.status ? { ...previous, ...nextStatus } : nextStatus;
     }),
   setWorktree: (worktree) =>
     set((draft) => {
@@ -978,6 +1426,10 @@ export const createSessionSlice: StateCreator<
   setActiveModel: (sessionId, modelId) =>
     set((draft) => {
       draft.activeModel.bySessionId[sessionId] = modelId;
+    }),
+  clearActiveModel: (sessionId) =>
+    set((draft) => {
+      delete draft.activeModel.bySessionId[sessionId];
     }),
   ...buildTaskPlanActions(set, get),
   ...buildWalkthroughActions(set, get),

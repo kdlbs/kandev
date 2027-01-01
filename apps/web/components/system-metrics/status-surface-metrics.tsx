@@ -2,6 +2,7 @@
 
 import {
   IconActivity,
+  IconCloud,
   IconCpu,
   IconDatabase,
   IconDisc,
@@ -17,7 +18,19 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useSystemMetricsSubscription } from "@/hooks/use-system-metrics-subscription";
-import type { SystemMetricSample, SystemMetricsSource } from "@/lib/types/system";
+import { useMetricsFreshnessClock } from "@/hooks/use-metrics-freshness-clock";
+import type {
+  SystemMetricSample,
+  SystemMetricsSnapshot,
+  SystemMetricsSource,
+} from "@/lib/types/system";
+import { findTaskInSnapshots } from "@/lib/kanban/find-task";
+import {
+  selectStatusMetrics,
+  type RemoteMetricsUnavailableReason,
+} from "@/lib/remote-session-metrics";
+import { formatMetric, metricLabel, unavailableReasonText } from "@/lib/system-metric-display";
+import { cn } from "@/lib/utils";
 
 type StatusSurfaceMetricsProps = {
   presentation: "bar" | "mobile-drawer";
@@ -26,65 +39,212 @@ type StatusSurfaceMetricsProps = {
   iconSize?: "size-3.5" | "size-4";
 };
 
+type MetricsSelection = ReturnType<typeof selectStatusMetrics>;
+
 export function StatusSurfaceMetrics({
   presentation,
   density,
   drawerOpen,
   iconSize = "size-3.5",
 }: StatusSurfaceMetricsProps) {
-  const { t } = useTranslation();
   // Wire/storage name stays stable for existing user settings and API payloads.
   const enabled = useAppStore((state) => state.userSettings.systemMetricsDisplay.showInTopbar);
   const simplified = useAppStore((state) => state.userSettings.systemMetricsDisplay.simplified);
   const snapshot = useAppStore((state) => state.system.metrics);
+  const activeTaskId = useAppStore((state) => state.tasks.activeTaskId);
+  const activeSessionId = useAppStore((state) => state.tasks.activeSessionId);
+  const task = useAppStore((state) =>
+    activeTaskId
+      ? findTaskInSnapshots(activeTaskId, state.kanbanMulti.snapshots, state.kanban.tasks)
+      : null,
+  );
+  const session = useAppStore((state) =>
+    activeSessionId ? (state.taskSessions.items[activeSessionId] ?? null) : null,
+  );
+  const connectionStatus = useAppStore((state) => state.connection.status);
+  const now = useMetricsFreshnessClock([
+    { timestamp: snapshot?.timestamp, intervalSeconds: snapshot?.interval_seconds },
+    ...(snapshot?.sources.map((source) => ({
+      timestamp: source.observed_at,
+      intervalSeconds: snapshot.interval_seconds,
+    })) ?? []),
+  ]);
   const { isMobile } = useResponsiveBreakpoint();
-  const shouldSubscribe = enabled && (!isMobile || drawerOpen);
-  useSystemMetricsSubscription(shouldSubscribe);
-
-  if (!enabled || (isMobile && !drawerOpen)) return null;
-  if (!snapshot) return null;
-
-  const host = snapshot.sources.find((source) => source.kind === "backend");
+  useSystemMetricsSubscription(shouldSubscribeToMetrics(enabled, isMobile, drawerOpen));
+  const selection = selectStatusMetrics({
+    taskId: activeTaskId,
+    sessionId: activeSessionId,
+    task,
+    session,
+    connectionStatus,
+    snapshot,
+    now,
+  });
+  if (!shouldRenderMetricsSurface(enabled, isMobile, drawerOpen, selection, snapshot)) return null;
+  const source = displaySource(selection);
   if (presentation === "mobile-drawer") {
     return (
-      <section
-        data-testid="app-status-metrics"
-        className="w-full min-w-0 space-y-2 py-0.5"
-        aria-label={t("system:systemMetrics")}
-      >
-        <h3 className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-          {t("system:systemMetrics")}
-        </h3>
-        {!host ? (
-          <EmptyMetrics drawer iconSize={iconSize} />
-        ) : (
-          <DrawerSourceMetrics
-            source={host}
-            updatedAt={snapshot?.timestamp}
-            simplified={simplified}
-            iconSize={iconSize}
-          />
-        )}
-      </section>
+      <MobileMetricsSurface
+        selection={selection}
+        source={source}
+        timestamp={snapshot?.timestamp}
+        simplified={simplified}
+        iconSize={iconSize}
+      />
     );
   }
+  return (
+    <BarMetricsSurface
+      selection={selection}
+      source={source}
+      timestamp={snapshot?.timestamp}
+      density={density}
+      simplified={simplified}
+      iconSize={iconSize}
+    />
+  );
+}
 
+function shouldSubscribeToMetrics(enabled: boolean, isMobile: boolean, drawerOpen: boolean) {
+  return enabled && (!isMobile || drawerOpen);
+}
+
+function shouldRenderMetricsSurface(
+  enabled: boolean,
+  isMobile: boolean,
+  drawerOpen: boolean,
+  selection: MetricsSelection,
+  snapshot: SystemMetricsSnapshot | null,
+) {
+  if (!enabled || (isMobile && !drawerOpen)) return false;
+  if (selection.kind === "unresolved" && !snapshot) return false;
+  if (selection.kind === "host" && !selection.source && !snapshot) return false;
+  return true;
+}
+
+function MobileMetricsSurface({
+  selection,
+  source,
+  timestamp,
+  simplified,
+  iconSize,
+}: {
+  selection: MetricsSelection;
+  source: SystemMetricsSource | null;
+  timestamp?: string;
+  simplified: boolean;
+  iconSize: string;
+}) {
+  const { t } = useTranslation();
+  const remote = selection.kind === "remote";
+  const hostSource = selection.kind === "host" ? selection.source : null;
+  return (
+    <section
+      data-testid="app-status-metrics"
+      className="w-full min-w-0 space-y-3 rounded-lg border bg-muted/20 p-3"
+      aria-label={t("system:systemMetrics")}
+    >
+      <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground">
+        <h3 className="text-[10px] font-semibold uppercase tracking-[0.12em]">
+          {t("system:systemMetrics")}
+        </h3>
+        {hostSource && !simplified ? (
+          <SourceBadge source={hostSource} updatedAt={timestamp} showLabel iconSize={iconSize} />
+        ) : null}
+        {remote ? <RemoteSourceBadge updatedAt={timestamp} iconSize={iconSize} /> : null}
+      </div>
+      {!source ? (
+        <EmptyMetrics drawer iconSize={iconSize} />
+      ) : (
+        <MobileMetricValues
+          source={source}
+          timestamp={timestamp}
+          simplified={simplified}
+          iconSize={iconSize}
+          selection={selection}
+        />
+      )}
+    </section>
+  );
+}
+
+function MobileMetricValues({
+  source,
+  timestamp,
+  simplified,
+  iconSize,
+  selection,
+}: {
+  source: SystemMetricsSource;
+  timestamp?: string;
+  simplified: boolean;
+  iconSize: string;
+  selection: MetricsSelection;
+}) {
+  const { t } = useTranslation();
+  const remote = selection.kind === "remote";
+  const unavailableReason = remote ? selection.unavailableReason : null;
+  return (
+    <>
+      <MetricValues
+        source={source}
+        updatedAt={timestamp}
+        layout="grid"
+        simplified={simplified}
+        iconSize={iconSize}
+        remote={remote}
+        unavailableReason={unavailableReason}
+      />
+      {remote && unavailableReason ? (
+        <p
+          data-testid="remote-metrics-unavailable"
+          role="status"
+          aria-live="polite"
+          className="px-1 text-xs text-muted-foreground"
+        >
+          {unavailableReasonText(t, unavailableReason)}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function BarMetricsSurface({
+  selection,
+  source,
+  timestamp,
+  density,
+  simplified,
+  iconSize,
+}: {
+  selection: MetricsSelection;
+  source: SystemMetricsSource | null;
+  timestamp?: string;
+  density: "full" | "compact";
+  simplified: boolean;
+  iconSize: string;
+}) {
+  const { t } = useTranslation();
+  const remote = selection.kind === "remote";
+  const unavailableReason = remote ? selection.unavailableReason : null;
   return (
     <div
       data-testid="app-status-metrics"
       className="flex h-full max-w-[52vw] items-center overflow-hidden leading-none text-current"
       aria-label={t("system:systemMetrics")}
     >
-      {!host ? (
+      {!source ? (
         <EmptyMetrics iconSize={iconSize} />
       ) : (
         <BarSourceMetrics
-          source={host}
-          updatedAt={snapshot?.timestamp}
+          source={source}
+          updatedAt={timestamp}
           showSourceLabel={density === "full"}
           metricLimit={density === "compact" ? 2 : 4}
           simplified={simplified}
           iconSize={iconSize}
+          remote={remote}
+          unavailableReason={unavailableReason}
         />
       )}
     </div>
@@ -114,6 +274,8 @@ function BarSourceMetrics({
   metricLimit,
   simplified,
   iconSize,
+  remote,
+  unavailableReason,
 }: {
   source: SystemMetricsSource;
   updatedAt?: string;
@@ -121,10 +283,13 @@ function BarSourceMetrics({
   metricLimit: number;
   simplified: boolean;
   iconSize: string;
+  remote: boolean;
+  unavailableReason: RemoteMetricsUnavailableReason | null;
 }) {
   return (
     <div className="flex h-full max-w-[360px] items-center gap-3 overflow-hidden text-[11px]">
-      {!simplified ? (
+      {remote ? <RemoteSourceBadge updatedAt={updatedAt} iconSize={iconSize} /> : null}
+      {!remote && !simplified ? (
         <SourceBadge
           source={source}
           updatedAt={updatedAt}
@@ -139,35 +304,8 @@ function BarSourceMetrics({
         layout="inline"
         simplified={simplified}
         iconSize={iconSize}
-      />
-    </div>
-  );
-}
-
-function DrawerSourceMetrics({
-  source,
-  updatedAt,
-  simplified,
-  iconSize,
-}: {
-  source: SystemMetricsSource;
-  updatedAt?: string;
-  simplified: boolean;
-  iconSize: string;
-}) {
-  return (
-    <div className="flex min-h-11 w-full min-w-0 flex-col items-stretch gap-1 px-0 text-sm">
-      {!simplified ? (
-        <div className="flex min-h-11 w-full min-w-0 items-center">
-          <SourceBadge source={source} updatedAt={updatedAt} showLabel iconSize={iconSize} />
-        </div>
-      ) : null}
-      <MetricValues
-        source={source}
-        updatedAt={updatedAt}
-        layout="grid"
-        simplified={simplified}
-        iconSize={iconSize}
+        remote={remote}
+        unavailableReason={unavailableReason}
       />
     </div>
   );
@@ -210,6 +348,37 @@ function SourceBadge({
   );
 }
 
+function RemoteSourceBadge({ updatedAt, iconSize }: { updatedAt?: string; iconSize: string }) {
+  const { t } = useTranslation();
+  const locale = useDateLocale();
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          className="flex shrink-0 items-center gap-1.5 text-current"
+          aria-label={t("system:remoteEnvironmentMetrics")}
+          data-testid="remote-metrics-source"
+        >
+          <IconCloud className={iconSize} stroke={1.6} />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>
+        <div className="space-y-1">
+          <div className="font-medium">{t("system:remoteEnvironmentMetrics")}</div>
+          <div className="text-xs text-muted-foreground">
+            {t("system:remoteMetricsDescription")}
+          </div>
+          {updatedAt ? (
+            <div className="text-xs text-muted-foreground">
+              {lastUpdatedText(t, locale, updatedAt)}
+            </div>
+          ) : null}
+        </div>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 function MetricValues({
   source,
   updatedAt,
@@ -217,6 +386,8 @@ function MetricValues({
   layout,
   simplified,
   iconSize,
+  remote = false,
+  unavailableReason = null,
 }: {
   source: SystemMetricsSource;
   updatedAt?: string;
@@ -224,6 +395,8 @@ function MetricValues({
   layout: "inline" | "grid";
   simplified: boolean;
   iconSize: string;
+  remote?: boolean;
+  unavailableReason?: RemoteMetricsUnavailableReason | null;
 }) {
   const metrics = limit === undefined ? source.metrics : source.metrics.slice(0, limit);
   if (metrics.length === 0) return <span className="text-muted-foreground">-</span>;
@@ -236,15 +409,12 @@ function MetricValues({
       layout={layout}
       simplified={simplified}
       iconSize={iconSize}
+      remote={remote}
+      unavailableReason={unavailableReason}
     />
   ));
   if (layout === "grid") {
-    return (
-      // Keep detailed cells compact enough for two columns in the Pixel 5 drawer.
-      <div className="grid w-full min-w-0 grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-x-3 gap-y-1">
-        {values}
-      </div>
-    );
+    return <div className="grid w-full min-w-0 grid-cols-3 gap-x-3 gap-y-4">{values}</div>;
   }
   return <span className="flex min-w-0 items-center gap-3 overflow-hidden">{values}</span>;
 }
@@ -256,6 +426,8 @@ function MetricValue({
   layout,
   simplified,
   iconSize,
+  remote,
+  unavailableReason,
 }: {
   metric: SystemMetricSample;
   source: SystemMetricsSource;
@@ -263,20 +435,40 @@ function MetricValue({
   layout: "inline" | "grid";
   simplified: boolean;
   iconSize: string;
+  remote: boolean;
+  unavailableReason: RemoteMetricsUnavailableReason | null;
 }) {
   const { t } = useTranslation();
   const locale = useDateLocale();
   const help = metric.id === "io_load" ? t("system:ioLoadHelp") : null;
+  const detailedTile = layout === "grid" && !simplified;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <span
-          className={`${layout === "grid" ? "flex min-h-11 min-w-0 w-full" : "inline-flex shrink-0"} items-center gap-1.5 tabular-nums ${metricColor(metric)}`}
+          className={cn(
+            "items-center gap-1.5 tabular-nums",
+            layout === "grid" ? "flex min-h-11 w-full min-w-0" : "inline-flex shrink-0",
+            detailedTile && "flex-col items-stretch gap-1",
+            metricColor(metric),
+          )}
           aria-label={`${metricLabel(t, metric.id)} ${formatMetric(metric)}`}
         >
-          {metricIcon(metric.id, iconSize)}
-          {!simplified ? <MetricMeter metric={metric} /> : null}
-          <span className="font-medium tracking-[-0.015em] [font-family:var(--font-geist-mono)]">
+          {detailedTile ? (
+            <span className="flex min-h-8 items-center gap-1 text-xs text-muted-foreground">
+              {metricIcon(metric.id, iconSize)}
+              <span className="min-w-0 break-words">{metricLabel(t, metric.id)}</span>
+            </span>
+          ) : (
+            metricIcon(metric.id, iconSize)
+          )}
+          {!simplified ? <MetricMeter metric={metric} wide={detailedTile} /> : null}
+          <span
+            className={cn(
+              "font-medium tracking-[-0.015em] [font-family:var(--font-geist-mono)]",
+              detailedTile && "min-w-0 break-words text-lg",
+            )}
+          >
             {formatMetric(metric)}
           </span>
         </span>
@@ -286,10 +478,17 @@ function MetricValue({
           <div className="font-medium">{metricLabel(t, metric.id)}</div>
           {help ? <div className="max-w-72 text-xs text-muted-foreground">{help}</div> : null}
           <div className="text-xs text-muted-foreground">
-            {t("system:hostWithLabel", { label: source.label })}
+            {remote
+              ? t("system:remoteEnvironmentMetrics")
+              : t("system:hostWithLabel", { label: source.label })}
           </div>
+          {remote && unavailableReason ? (
+            <div className="text-xs text-muted-foreground">
+              {unavailableReasonText(t, unavailableReason)}
+            </div>
+          ) : null}
           <div className="text-xs tabular-nums">{formatMetric(metric)}</div>
-          {metric.error ? (
+          {!remote && metric.error ? (
             <div className="text-xs text-muted-foreground">{metric.error}</div>
           ) : null}
           <div className="text-xs text-muted-foreground">
@@ -301,18 +500,20 @@ function MetricValue({
   );
 }
 
-// The map keys are wire metric ids and the `?? id` fallback returns an
-// untranslated id on purpose — both are protocol. Only the values are copy.
-function metricLabel(t: TFunction, id: string) {
-  return (
-    {
-      cpu_percent: t("system:metricCpuPercent"),
-      memory_percent: t("system:metricMemoryPercent"),
-      disk_percent: t("system:metricDiskPercent"),
-      cpu_temp: t("system:metricCpuTemp"),
-      io_load: t("system:metricIoLoad"),
-    }[id] ?? id
-  );
+function displaySource(
+  selection: ReturnType<typeof selectStatusMetrics>,
+): SystemMetricsSource | null {
+  if (selection.kind === "host") return selection.source;
+  if (selection.kind !== "remote") return null;
+  return {
+    id: selection.source?.id ?? "remote-environment",
+    label: selection.source?.label ?? "",
+    kind: "execution",
+    executor_type: selection.source?.executor_type,
+    session_id: selection.source?.session_id,
+    task_id: selection.source?.task_id,
+    metrics: selection.metrics,
+  };
 }
 
 function metricIcon(id: string, iconSize: string) {
@@ -324,27 +525,24 @@ function metricIcon(id: string, iconSize: string) {
       cpu_temp: IconFlame,
       io_load: IconGauge,
     }[id] ?? IconActivity;
-  return <Icon className={`${iconSize} opacity-80`} stroke={1.6} />;
+  return <Icon className={`${iconSize} shrink-0 opacity-80`} stroke={1.6} />;
 }
 
-function MetricMeter({ metric }: { metric: SystemMetricSample }) {
+function MetricMeter({ metric, wide = false }: { metric: SystemMetricSample; wide?: boolean }) {
   if (metric.unit !== "%" || typeof metric.value !== "number") return null;
   const width = `${Math.max(0, Math.min(100, metric.value))}%`;
   return (
     <span
       data-testid="system-metric-meter"
-      className="h-1 w-7 overflow-hidden rounded-full bg-muted-foreground/20"
+      className={cn(
+        "h-1 shrink-0 overflow-hidden rounded-full bg-muted-foreground/20",
+        wide ? "order-last mt-1 w-full" : "w-7",
+      )}
       aria-hidden="true"
     >
       <span className="block h-full rounded-full bg-current opacity-65" style={{ width }} />
     </span>
   );
-}
-
-function formatMetric(metric: SystemMetricSample) {
-  if (typeof metric.value !== "number") return "-";
-  const value = metric.unit === "%" ? Math.round(metric.value) : Math.round(metric.value * 10) / 10;
-  return `${value}${metric.unit ?? ""}`;
 }
 
 function metricColor(metric: SystemMetricSample) {

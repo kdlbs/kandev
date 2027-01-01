@@ -467,7 +467,7 @@ func TestRecentRunCostsForAgent_RespectsLimit(t *testing.T) {
 }
 
 func TestLatestRunForAgent(t *testing.T) {
-	repo := newTestRepo(t)
+	repo := newSearchTestRepo(t)
 	ctx := context.Background()
 
 	seedSummaryRun(t, repo, "lr-old", "agent-a", "finished",
@@ -538,7 +538,7 @@ func TestLatestRunForAgent(t *testing.T) {
 }
 
 func TestLatestRunForAgent_NoRunsReturnsNilNil(t *testing.T) {
-	repo := newTestRepo(t)
+	repo := newSearchTestRepo(t)
 
 	got, err := repo.LatestRunForAgent(context.Background(), "agent-without-runs")
 	if err != nil {
@@ -546,5 +546,56 @@ func TestLatestRunForAgent_NoRunsReturnsNilNil(t *testing.T) {
 	}
 	if got != nil {
 		t.Errorf("got %+v, want nil", got)
+	}
+}
+
+func TestOfficeAgentChatRunsExcludedFromSharedActivity(t *testing.T) {
+	repo := newSearchTestRepo(t)
+	ctx := t.Context()
+	if err := repo.CreateAgentInstance(ctx, fullAgentInstance("ws-agent", "ws", "Agent")); err != nil {
+		t.Fatal(err)
+	}
+	execRaw(t, repo, `INSERT INTO office_agent_chats (workspace_id, agent_profile_id, task_id) VALUES ('ws','ws-agent','chat')`)
+	seedSummaryRun(t, repo, "ws-run", "ws-agent", "finished", "2026-01-01 09:00:00", "", "", `{}`)
+	seedSummaryRun(t, repo, "private", "ws-agent", "failed", "2026-01-02 09:00:00", "", "", `{"task_id":"chat","body":"private"}`)
+	inbox, err := repo.ListFailedRunsForInbox(ctx, "ws", "reader")
+	if err != nil || len(inbox) != 0 {
+		t.Fatalf("shared inbox = %+v, error %v", inbox, err)
+	}
+	latest, err := repo.LatestRunForAgent(ctx, "ws-agent")
+	if err != nil || latest == nil || latest.ID != "ws-run" {
+		t.Fatalf("latest shared run = %+v, error %v", latest, err)
+	}
+	all, err := repo.ListSharedRuns(ctx, "ws")
+	if err != nil || len(all) != 1 || all[0].ID != "ws-run" {
+		t.Fatalf("workspace runs = %+v, error %v", all, err)
+	}
+	page, err := repo.ListSharedRunsForAgentPaged(ctx, "ws-agent", time.Time{}, "", 1)
+	if err != nil || len(page) != 1 || page[0].ID != "ws-run" {
+		t.Fatalf("first page = %+v, error %v", page, err)
+	}
+}
+
+func TestLatestRunsForAgentsReturnsNewestPerAgent(t *testing.T) {
+	repo := newSearchTestRepo(t)
+	ctx := context.Background()
+	seedSummaryRun(t, repo, "batch-a-old", "agent-a", "finished",
+		"2026-01-01 09:00:00", "2026-01-01 10:00:00", "2026-01-01 12:00:00", `{"task_id":"t-a"}`)
+	seedSummaryRun(t, repo, "batch-a-new", "agent-a", "finished",
+		"2026-01-02 09:00:00", "2026-01-02 10:00:00", "2026-01-02 12:00:00", `{"task_id":"t-a"}`)
+	seedSummaryRun(t, repo, "batch-b", "agent-b", "failed",
+		"2026-01-03 09:00:00", "", "", `{"task_id":"t-b"}`)
+	got, err := repo.LatestRunsForAgents(ctx, []string{"agent-a", "agent-b", "agent-empty"})
+	if err != nil {
+		t.Fatalf("LatestRunsForAgents: %v", err)
+	}
+	if got["agent-a"] == nil || got["agent-a"].ID != "batch-a-new" {
+		t.Fatalf("agent-a = %#v, want batch-a-new", got["agent-a"])
+	}
+	if got["agent-b"] == nil || got["agent-b"].ID != "batch-b" {
+		t.Fatalf("agent-b = %#v, want batch-b", got["agent-b"])
+	}
+	if _, ok := got["agent-empty"]; ok {
+		t.Fatal("agent-empty must not have a run")
 	}
 }

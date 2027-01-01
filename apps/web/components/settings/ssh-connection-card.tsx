@@ -17,7 +17,6 @@ import {
   IconTestPipe,
   IconX,
 } from "@tabler/icons-react";
-import { testSSHConnection } from "@/lib/api/domains/ssh-api";
 import { FingerprintTrustBlock } from "@/components/settings/ssh-fingerprint-trust-block";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { SettingsCardHeader } from "@/components/settings/settings-card-header";
@@ -29,7 +28,7 @@ import {
 } from "@/components/settings/settings-save-provider";
 import type {
   SSHIdentitySource,
-  SSHTestRequest,
+  RemoteDockerSSHTestRequest,
   SSHTestResult,
   SSHTestStep,
 } from "@/lib/types/http-ssh";
@@ -38,6 +37,8 @@ import type {
 // The host_fingerprint is set only after a successful Test Connection has
 // completed and the user has ticked "Trust this host".
 export interface SSHExecutorConfig {
+  connection_id?: string;
+  connection_stamp?: string;
   name: string;
   host_alias?: string;
   host?: string;
@@ -60,6 +61,7 @@ export interface SSHConnectionCardProps {
   // Existing running sessions for this executor. Triggers the
   // "this won't affect existing sessions" warning on save.
   runningSessionCount?: number;
+  testConnection: (request: RemoteDockerSSHTestRequest) => Promise<SSHTestResult>;
 }
 
 interface SSHConnectionState {
@@ -199,7 +201,7 @@ function useSSHConnection(props: SSHConnectionCardProps) {
       error: null,
     }));
     try {
-      const req: SSHTestRequest = {
+      const req: RemoteDockerSSHTestRequest = {
         name: form.name,
         host_alias: form.host_alias || undefined,
         host: form.host || undefined,
@@ -209,7 +211,7 @@ function useSSHConnection(props: SSHConnectionCardProps) {
         identity_file: form.identity_file || undefined,
         proxy_jump: form.proxy_jump || undefined,
       };
-      const res = await testSSHConnection(req);
+      const res = await props.testConnection(req);
       setState((prev) => ({
         ...prev,
         result: res,
@@ -223,7 +225,7 @@ function useSSHConnection(props: SSHConnectionCardProps) {
       const msg = e instanceof Error ? e.message : translate("executors:sshFailedToReachBackend");
       setState((prev) => ({ ...prev, error: msg, testing: false }));
     }
-  }, [form]);
+  }, [form, props.testConnection]);
 
   const canSave = !!result?.success && !!result.fingerprint && trust && !resultStale && !saving;
 
@@ -297,7 +299,10 @@ export function SSHConnectionCard(props: SSHConnectionCardProps) {
           canTest={c.canTest}
           canSave={c.canSave}
           onTest={c.handleTest}
-          onSave={c.handleSave}
+          // handleSave rethrows so the settings save coordinator can react.
+          // This path has no coordinator -- the failure is already in `c.error`
+          // below -- so absorb the rejection rather than leaving it unhandled.
+          onSave={() => void c.handleSave().catch(() => undefined)}
           showSave={!props.coordinatedSaveId}
         />
         {c.error && (
@@ -469,6 +474,26 @@ function TestResultHeader({ success, totalMs }: { success: boolean; totalMs: num
   );
 }
 
+// Remediation copy per backend hint identifier. A hint that is absent from
+// this map renders nothing: it belongs to a backend this build has not caught
+// up with, and the raw identifier is not copy.
+const STEP_HINT_KEYS: Record<string, string> = {
+  remote_user_needs_docker_access: "executors:sshHintRemoteUserNeedsDockerAccess",
+  remote_host_needs_docker_cli: "executors:sshHintRemoteHostNeedsDockerCli",
+  remote_daemon_not_running: "executors:sshHintRemoteDaemonNotRunning",
+};
+
+function StepHint({ hint, slug }: { hint: string; slug: string }) {
+  const { t } = useTranslation();
+  const key = STEP_HINT_KEYS[hint];
+  if (!key) return null;
+  return (
+    <p data-testid={`ssh-test-step-${slug}-hint`} className="text-xs text-muted-foreground">
+      {t(key)}
+    </p>
+  );
+}
+
 function StepRow({ step }: { step: SSHTestStep }) {
   const slug = step.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return (
@@ -491,10 +516,11 @@ function StepRow({ step }: { step: SSHTestStep }) {
           <p className="text-xs text-muted-foreground truncate font-mono">{step.output}</p>
         )}
         {step.error && (
-          <p data-testid={`ssh-test-step-${slug}-error`} className="text-xs text-red-600 truncate">
+          <p data-testid={`ssh-test-step-${slug}-error`} className="text-xs text-red-600">
             {step.error}
           </p>
         )}
+        {step.hint && <StepHint hint={step.hint} slug={slug} />}
       </div>
     </div>
   );

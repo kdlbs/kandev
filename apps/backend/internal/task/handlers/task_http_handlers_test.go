@@ -26,6 +26,9 @@ import (
 	"github.com/kandev/kandev/internal/task/dto"
 	"github.com/kandev/kandev/internal/task/models"
 	taskrepository "github.com/kandev/kandev/internal/task/repository"
+	"github.com/kandev/kandev/internal/task/repository/completion"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/kandev/kandev/internal/task/service"
 	usermodels "github.com/kandev/kandev/internal/user/models"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
@@ -109,14 +112,23 @@ func TestWorkspaceSourceHTTPStatusUsesTypedErrors(t *testing.T) {
 		want int
 	}{
 		{service.ErrInvalidWorkspaceSource, http.StatusBadRequest},
+		{service.ErrWorkspaceFolderManagedTaskRoot, http.StatusBadRequest},
 		{service.ErrWorkspaceSourceConflict, http.StatusConflict},
 		{service.ErrWorkspaceSourceActive, http.StatusConflict},
 		{service.ErrUnsupportedWorkspaceSource, http.StatusUnprocessableEntity},
 		{service.ErrWorkspaceSourceMaterialize, http.StatusUnprocessableEntity},
+		{service.ErrInvalidWorkspaceRepositoryPlacement, http.StatusBadRequest},
+		{service.ErrWorkspaceSourcePreviewStale, http.StatusConflict},
+		{service.ErrWorkspaceExpansionUnavailable, http.StatusUnprocessableEntity},
 	}
 	for _, tt := range tests {
 		assert.Equal(t, tt.want, workspaceSourceHTTPStatus(tt.err))
 	}
+}
+
+func TestWorkspaceFolderManagedTaskRootErrorUsesStableCode(t *testing.T) {
+	body := taskErrorBody(service.ErrWorkspaceFolderManagedTaskRoot)
+	assert.Equal(t, service.WorkspaceFolderManagedTaskRootErrorCode, body[errorDetailKeyErrorCode])
 }
 
 func TestWorkspaceSourceHTTPStatusMapsRepositoryNotFound(t *testing.T) {
@@ -134,7 +146,7 @@ func TestParseHTTPWorkspaceSourcesPreservesSnakeCaseFields(t *testing.T) {
 	assert.Equal(t, "account-1", sources[0].ProviderScope)
 }
 
-func TestQuickChatResolveParamsForcesWorktreeForRepositoryContext(t *testing.T) {
+func TestQuickChatResolveParamsRetainsCandidateForRepositoryContext(t *testing.T) {
 	defaultExecutor := models.ExecutorIDLocal
 	body := httpStartQuickChatRequest{
 		AgentProfileID: "profile-1",
@@ -144,32 +156,135 @@ func TestQuickChatResolveParamsForcesWorktreeForRepositoryContext(t *testing.T) 
 
 	params := body.resolveParams(&models.Workspace{DefaultExecutorID: &defaultExecutor})
 
-	assert.Equal(t, models.ExecutorIDWorktree, params.executorID)
+	assert.Equal(t, models.ExecutorIDLocal, params.executorID)
 }
 
 type quickChatHandlerRepo struct {
 	mockRepository
-	taskRepos []*models.TaskRepository
-	task      *models.Task
+	taskRepos           []*models.TaskRepository
+	task                *models.Task
+	primarySession      *models.TaskSession
+	repositoryErr       error
+	createTaskCalls     int
+	settleExternalIDErr error
+	deleteTaskOnSettle  bool
+	defaultExecutorID   string
+	noDefaultExecutor   bool
+	executorLookupErr   error
+	profilesByExecutor  map[string][]*models.ExecutorProfile
+	listProfilesErr     error
+	listProfilesCalls   []string
+	mergedMetadata      []map[string]interface{}
+	mergeMetadataErr    error
+}
+
+func (r *quickChatHandlerRepo) GetExecutor(ctx context.Context, id string) (*models.Executor, error) {
+	if r.executorLookupErr != nil {
+		return nil, r.executorLookupErr
+	}
+	return r.mockRepository.GetExecutor(ctx, id)
 }
 
 func (r *quickChatHandlerRepo) GetWorkspace(_ context.Context, id string) (*models.Workspace, error) {
 	defaultAgent := "profile-1"
-	defaultExecutor := models.ExecutorIDLocal
-	return &models.Workspace{
+	workspace := &models.Workspace{
 		ID:                    id,
 		DefaultAgentProfileID: &defaultAgent,
-		DefaultExecutorID:     &defaultExecutor,
-	}, nil
+	}
+	if r.noDefaultExecutor {
+		return workspace, nil
+	}
+	defaultExecutor := models.ExecutorIDLocal
+	if r.defaultExecutorID != "" {
+		defaultExecutor = r.defaultExecutorID
+	}
+	workspace.DefaultExecutorID = &defaultExecutor
+	return workspace, nil
+}
+
+func (r *quickChatHandlerRepo) ListExecutorProfiles(_ context.Context, executorID string) ([]*models.ExecutorProfile, error) {
+	r.listProfilesCalls = append(r.listProfilesCalls, executorID)
+	if r.listProfilesErr != nil {
+		return nil, r.listProfilesErr
+	}
+	return r.profilesByExecutor[executorID], nil
+}
+
+func (r *quickChatHandlerRepo) GetExecutorProfile(_ context.Context, id string) (*models.ExecutorProfile, error) {
+	for _, profiles := range r.profilesByExecutor {
+		for _, profile := range profiles {
+			if profile != nil && profile.ID == id {
+				return profile, nil
+			}
+		}
+	}
+	return nil, repoerrors.ErrExecutorProfileNotFound
+}
+
+func (r *quickChatHandlerRepo) MergeTaskMetadata(_ context.Context, taskID string, metadata map[string]interface{}) error {
+	if r.mergeMetadataErr != nil {
+		return r.mergeMetadataErr
+	}
+	r.mergedMetadata = append(r.mergedMetadata, metadata)
+	if r.task == nil || r.task.ID != taskID {
+		return taskrepo.ErrTaskNotFound
+	}
+	if r.task.Metadata == nil {
+		r.task.Metadata = make(map[string]interface{})
+	}
+	for key, value := range metadata {
+		r.task.Metadata[key] = value
+	}
+	return nil
 }
 
 func (r *quickChatHandlerRepo) GetRepository(_ context.Context, id string) (*models.Repository, error) {
+	if r.repositoryErr != nil {
+		return nil, r.repositoryErr
+	}
 	return &models.Repository{ID: id, WorkspaceID: "ws-1", Name: id, DefaultBranch: "main"}, nil
 }
 
 func (r *quickChatHandlerRepo) CreateTask(_ context.Context, task *models.Task) error {
+	r.createTaskCalls++
 	r.task = task
 	return nil
+}
+
+func (r *quickChatHandlerRepo) GetTask(_ context.Context, id string) (*models.Task, error) {
+	if r.task != nil && r.task.ID == id {
+		return r.task, nil
+	}
+	return nil, taskrepo.ErrTaskNotFound
+}
+
+func (r *quickChatHandlerRepo) GetTaskByExternalID(_ context.Context, workspaceID, externalID string) (*models.Task, error) {
+	if r.task != nil && r.task.WorkspaceID == workspaceID && r.task.ExternalID == externalID {
+		return r.task, nil
+	}
+	return nil, taskrepo.ErrTaskNotFound
+}
+
+func (r *quickChatHandlerRepo) SettleTaskExternalID(_ context.Context, taskID, externalID string, settledAt time.Time) (bool, error) {
+	if r.settleExternalIDErr != nil {
+		return false, r.settleExternalIDErr
+	}
+	if r.deleteTaskOnSettle {
+		r.task = nil
+		return false, nil
+	}
+	if r.task == nil || r.task.ID != taskID || r.task.ExternalID != externalID || r.task.ExternalIDSettledAt != nil {
+		return false, nil
+	}
+	r.task.ExternalIDSettledAt = &settledAt
+	return true, nil
+}
+
+func (r *quickChatHandlerRepo) GetPrimarySessionByTaskID(_ context.Context, taskID string) (*models.TaskSession, error) {
+	if r.primarySession != nil && r.primarySession.TaskID == taskID {
+		return r.primarySession, nil
+	}
+	return nil, taskrepo.ErrNoPrimarySession
 }
 
 func (r *quickChatHandlerRepo) CreateTaskRepository(_ context.Context, taskRepo *models.TaskRepository) error {
@@ -184,7 +299,24 @@ func (r *quickChatHandlerRepo) ListTaskRepositories(_ context.Context, _ string)
 func newQuickChatHandlerForTest(t *testing.T) (*TaskHandlers, *captureOrchestrator, *quickChatHandlerRepo) {
 	t.Helper()
 	log := newTestLogger(t)
-	repo := &quickChatHandlerRepo{}
+	repo := &quickChatHandlerRepo{mockRepository: mockRepository{
+		executors: map[string]*models.Executor{
+			models.ExecutorIDLocal: {
+				ID:       models.ExecutorIDLocal,
+				Name:     "Local",
+				Type:     models.ExecutorTypeLocal,
+				Status:   models.ExecutorStatusActive,
+				IsSystem: true,
+			},
+			models.ExecutorIDWorktree: {
+				ID:       models.ExecutorIDWorktree,
+				Name:     "Worktree",
+				Type:     models.ExecutorTypeWorktree,
+				Status:   models.ExecutorStatusActive,
+				IsSystem: true,
+			},
+		},
+	}}
 	svc := service.NewService(service.Repos{
 		Workspaces: repo, Tasks: repo, TaskRepos: repo,
 		Workflows: repo, Messages: repo, Turns: repo,
@@ -256,7 +388,7 @@ func TestHTTPStartQuickChatForwardsAutoTitleAndKeepsProvisionalTitle(t *testing.
 	require.NotNil(t, repo.task)
 	assert.Equal(t, "Agent A - Chat 1", repo.task.Title)
 	assert.True(t, models.IsAgentTitlePending(repo.task.Metadata))
-	assert.Len(t, orch.requests, 1)
+	assert.Equal(t, 1, quickChatIntentCount(orch, orchestrator.IntentPrepare))
 }
 
 func TestHTTPStartQuickChatWithoutAutoTitleDoesNotMarkPendingTitle(t *testing.T) {
@@ -277,7 +409,7 @@ func TestHTTPStartQuickChatWithoutAutoTitleDoesNotMarkPendingTitle(t *testing.T)
 	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 	require.NotNil(t, repo.task)
 	assert.False(t, models.IsAgentTitlePending(repo.task.Metadata))
-	assert.Len(t, orch.requests, 1)
+	assert.Equal(t, 1, quickChatIntentCount(orch, orchestrator.IntentPrepare))
 }
 
 // TestStartAgentForNewTask_SetsDeferredStart pins the call-site half of the
@@ -305,6 +437,33 @@ func TestStartAgentForNewTask_SetsDeferredStart(t *testing.T) {
 	assert.Equal(t, orchestrator.IntentPrepare, prep.Intent)
 	assert.True(t, prep.DeferredStart,
 		"sync prepare must defer the start so the passthrough PTY is launched with the prompt by the follow-up IntentStartCreated")
+}
+
+func TestDispatchTaskSessionMarksExplicitCreationPrompt(t *testing.T) {
+	called := make(chan struct{}, 1)
+	orch := &captureOrchestrator{
+		startCreatedCalled:   called,
+		startCreatedResponse: &orchestrator.LaunchSessionResponse{Success: true, SessionID: "session-1"},
+	}
+	h := &TaskHandlers{orchestrator: orch, logger: newTestLogger(t)}
+
+	h.dispatchTaskSession(
+		context.Background(),
+		"task-1",
+		"initial request",
+		httpCreateTaskRequest{WorkflowStepID: "step-explicit", AgentProfileID: "profile-1"},
+		&startAgentDispatch{sessionID: "session-1", initialCreatePrompt: true},
+	)
+	select {
+	case <-called:
+	case <-time.After(time.Second):
+		t.Fatal("async IntentStartCreated launch did not complete")
+	}
+
+	orch.mu.Lock()
+	defer orch.mu.Unlock()
+	require.Len(t, orch.requests, 1)
+	assert.True(t, orch.requests[0].InitialCreatePrompt)
 }
 
 func TestDispatchTaskSessionRecordsOnlyTheSuccessfulEffectiveProfile(t *testing.T) {
@@ -360,6 +519,24 @@ func TestDispatchTaskSessionRecordsOnlyTheSuccessfulEffectiveProfile(t *testing.
 		case <-time.After(50 * time.Millisecond):
 		}
 	})
+}
+
+func TestEligibleInitialCreatePromptRequiresOriginalExplicitStepAndText(t *testing.T) {
+	tests := []struct {
+		name string
+		body httpCreateTaskRequest
+		want bool
+	}{
+		{name: "eligible", body: httpCreateTaskRequest{StartAgent: true, WorkflowStepID: "step-1", Description: "build"}, want: true},
+		{name: "inferred step", body: httpCreateTaskRequest{StartAgent: true, Description: "build"}, want: false},
+		{name: "empty text", body: httpCreateTaskRequest{StartAgent: true, WorkflowStepID: "step-1"}, want: false},
+		{name: "prepare only", body: httpCreateTaskRequest{WorkflowStepID: "step-1", Description: "build"}, want: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, eligibleInitialCreatePrompt(tc.body))
+		})
+	}
 }
 
 // configChatRepo returns a non-nil workspace so resolveConfigChatDefaults does
@@ -428,8 +605,9 @@ func TestHttpStartConfigChat_SetsDeferredStart(t *testing.T) {
 
 type captureCreateTaskRepo struct {
 	mockRepository
-	captured       *models.Task
-	updateStateErr error
+	captured         *models.Task
+	taskRepositories []*models.TaskRepository
+	updateStateErr   error
 }
 
 type missingWorkflowCreateTaskRepo struct {
@@ -451,6 +629,55 @@ func (*missingWorkflowCreateTaskRepo) GetWorkflow(_ context.Context, id string) 
 type captureTaskCreateLastUsedRecorder struct {
 	calls int
 	got   usermodels.TaskCreateLastUsed
+}
+
+type repositoryRecentUseCall struct {
+	workspaceID   string
+	repositoryIDs []string
+}
+
+type captureRepositoryRecentUseRecorder struct {
+	calls chan repositoryRecentUseCall
+	err   error
+}
+
+type blockingRepositoryRecentUseRecorder struct {
+	started   chan struct{}
+	release   chan struct{}
+	completed chan struct{}
+	call      repositoryRecentUseCall
+}
+
+func (r *captureRepositoryRecentUseRecorder) RecordRepositoryRecentUse(
+	_ context.Context,
+	workspaceID string,
+	repositoryIDs []string,
+) (*usermodels.RepositoryRecentUse, error) {
+	r.calls <- repositoryRecentUseCall{workspaceID: workspaceID, repositoryIDs: append([]string(nil), repositoryIDs...)}
+	return nil, r.err
+}
+
+func (r *blockingRepositoryRecentUseRecorder) RecordRepositoryRecentUse(
+	_ context.Context,
+	workspaceID string,
+	repositoryIDs []string,
+) (*usermodels.RepositoryRecentUse, error) {
+	r.call = repositoryRecentUseCall{workspaceID: workspaceID, repositoryIDs: append([]string(nil), repositoryIDs...)}
+	close(r.started)
+	<-r.release
+	close(r.completed)
+	return nil, nil
+}
+
+func requireRepositoryRecentUseCall(t *testing.T, recorder *captureRepositoryRecentUseRecorder, workspaceID string, repositoryIDs []string) {
+	t.Helper()
+	select {
+	case got := <-recorder.calls:
+		assert.Equal(t, workspaceID, got.workspaceID)
+		assert.Equal(t, repositoryIDs, got.repositoryIDs)
+	case <-time.After(time.Second):
+		t.Fatal("successful task mutation did not record repository recency")
+	}
 }
 
 func (m *captureTaskCreateLastUsedRecorder) RecordTaskCreateLastUsed(_ context.Context, patch usermodels.TaskCreateLastUsed) error {
@@ -489,6 +716,10 @@ func (m *captureCreateTaskRepo) GetRepository(_ context.Context, id string) (*mo
 func (m *captureCreateTaskRepo) CreateTask(_ context.Context, task *models.Task) error {
 	m.captured = task
 	return nil
+}
+
+func (m *captureCreateTaskRepo) ListTaskRepositories(context.Context, string) ([]*models.TaskRepository, error) {
+	return m.taskRepositories, nil
 }
 
 func (m *captureCreateTaskRepo) GetTask(_ context.Context, id string) (*models.Task, error) {
@@ -535,6 +766,7 @@ func TestHTTPCreateTask_ProjectIDReachesOfficePath(t *testing.T) {
 		"workspace_id": "ws-1",
 		"title": "Analyse integrations",
 		"project_id": "proj-1",
+		"repositories": [],
 		"priority": "medium"
 	}`))
 	c.Request.Header.Set("Content-Type", "application/json")
@@ -620,14 +852,16 @@ func TestHTTPCreateTaskRejectsOverlongTitle(t *testing.T) {
 		Executors: repo, Environments: repo, TaskEnvironments: repo,
 		Reviews: repo,
 	}, nil, log, service.RepositoryDiscoveryConfig{})
-	h := &TaskHandlers{service: svc, logger: log}
+	repositoryRecorder := &captureRepositoryRecentUseRecorder{calls: make(chan repositoryRecentUseCall, 1), err: errors.New("storage unavailable")}
+	h := &TaskHandlers{service: svc, repositoryRecentUseRecorder: repositoryRecorder, logger: log}
 
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodPost, "/tasks", strings.NewReader(`{
 		"workspace_id": "ws-1",
 		"workflow_id": "wf-1",
-		"title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+		"title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+		"repositories": [{"repository_id":"repo-2"}]
 	}`))
 	c.Request.Header.Set("Content-Type", "application/json")
 
@@ -635,13 +869,18 @@ func TestHTTPCreateTaskRejectsOverlongTitle(t *testing.T) {
 
 	assert.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
 	assert.Nil(t, repo.captured, "overlong title must not reach repository persistence")
+	select {
+	case call := <-repositoryRecorder.calls:
+		t.Fatalf("rejected task creation recorded repository recency: %+v", call)
+	case <-time.After(50 * time.Millisecond):
+	}
 }
 
 func TestHTTPCreateTaskRecordsFinalLastUsedSelections(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	log := newTestLogger(t)
 
-	repo := &captureCreateTaskRepo{}
+	repo := &captureCreateTaskRepo{taskRepositories: []*models.TaskRepository{{RepositoryID: "repo-2"}}}
 	svc := service.NewService(service.Repos{
 		Workspaces: repo, Tasks: repo, TaskRepos: repo,
 		Workflows: repo, Messages: repo, Turns: repo,
@@ -651,7 +890,18 @@ func TestHTTPCreateTaskRecordsFinalLastUsedSelections(t *testing.T) {
 	}, nil, log, service.RepositoryDiscoveryConfig{})
 	svc.SetWorkflowStepGetter(repo)
 	recorder := &captureTaskCreateLastUsedRecorder{}
-	h := &TaskHandlers{service: svc, taskCreateLastUsedRecorder: recorder, logger: log}
+	repositoryRecorder := &blockingRepositoryRecentUseRecorder{
+		started: make(chan struct{}), release: make(chan struct{}), completed: make(chan struct{}),
+	}
+	releaseRecorder := func() {
+		select {
+		case <-repositoryRecorder.release:
+		default:
+			close(repositoryRecorder.release)
+		}
+	}
+	defer releaseRecorder()
+	h := &TaskHandlers{service: svc, taskCreateLastUsedRecorder: recorder, repositoryRecentUseRecorder: repositoryRecorder, logger: log}
 
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
@@ -670,10 +920,31 @@ func TestHTTPCreateTaskRecordsFinalLastUsedSelections(t *testing.T) {
 	}`))
 	c.Request.Header.Set("Content-Type", "application/json")
 
-	h.httpCreateTask(c)
+	httpDone := make(chan struct{})
+	go func() {
+		h.httpCreateTask(c)
+		close(httpDone)
+	}()
+	select {
+	case <-repositoryRecorder.started:
+	case <-time.After(time.Second):
+		t.Fatal("successful task creation did not start repository recency recording")
+	}
+	select {
+	case <-httpDone:
+	case <-time.After(time.Second):
+		t.Fatal("HTTP task creation waited for repository recency persistence")
+	}
+	releaseRecorder()
+	select {
+	case <-repositoryRecorder.completed:
+	case <-time.After(time.Second):
+		t.Fatal("repository recency recorder did not finish after release")
+	}
 
 	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 	require.Equal(t, 1, recorder.calls)
+	assert.Equal(t, repositoryRecentUseCall{workspaceID: "ws-1", repositoryIDs: []string{"repo-2"}}, repositoryRecorder.call)
 	assert.Equal(t, usermodels.TaskCreateLastUsed{
 		RepositoryID:           "repo-2",
 		Branch:                 "feature/current",
@@ -746,6 +1017,35 @@ func TestConvertCreateTaskRepositoriesForwardsPRNumber(t *testing.T) {
 	}, repos[0])
 }
 
+func TestConvertCreateTaskRepositoriesPreservesMixedOrderAndProviderIdentity(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+
+	repos, ok := convertCreateTaskRepositories(c, []httpTaskRepositoryInput{
+		{RepositoryID: "repo-local", BaseBranch: "develop", CheckoutBranch: "feature/local", CheckoutSource: "remote_origin", ExpectedOrigin: "https://github.com/acme/local.git"},
+		{
+			RemoteURL: "https://git.example.test/acme/remote.git", BaseBranch: "main",
+			CheckoutBranch: "feature/remote", Provider: "fixture-source-control",
+			ProviderHost: "https://git.example.test", ProviderScope: "workspace-a",
+			ProviderRepoID: "remote-42", ProviderOwner: "acme", ProviderName: "remote", PRNumber: 42,
+		},
+	})
+
+	require.True(t, ok)
+	require.Len(t, repos, 2)
+	assert.Equal(t, dto.TaskRepositoryInput{
+		RepositoryID: "repo-local", BaseBranch: "develop", CheckoutBranch: "feature/local",
+		CheckoutSource: "remote_origin", ExpectedOrigin: "https://github.com/acme/local.git",
+	}, repos[0])
+	assert.Equal(t, dto.TaskRepositoryInput{
+		RemoteURL: "https://git.example.test/acme/remote.git", BaseBranch: "main",
+		CheckoutBranch: "feature/remote", Provider: "fixture-source-control",
+		ProviderHost: "https://git.example.test", ProviderScope: "workspace-a",
+		ProviderRepoID: "remote-42", ProviderOwner: "acme", ProviderName: "remote", PRNumber: 42,
+	}, repos[1])
+}
+
 func TestBuildTaskCreateLastUsedPatchRecordsFirstWorkspaceRepository(t *testing.T) {
 	patch := buildTaskCreateLastUsedPatch(httpCreateTaskRequest{
 		AgentProfileID:    "agent-2",
@@ -775,6 +1075,60 @@ func TestBuildTaskCreateLastUsedPatchRecordsWorkspaceWorkflow(t *testing.T) {
 		AgentProfileID:         "agent-2",
 		ExecutorProfileID:      "exec-profile-2",
 	}, patch)
+}
+
+func TestBuildTaskCreateLastUsedPatchPreservesOrderedWorkspaceSources(t *testing.T) {
+	sources := []service.WorkspaceSourceInput{
+		{Kind: service.WorkspaceSourceFolder, LocalPath: "/work/assets", DisplayName: "assets"},
+		{
+			Kind:           service.WorkspaceSourceRepository,
+			RepositoryID:   "repo-local",
+			BaseBranch:     "main",
+			CheckoutBranch: "feature/local",
+			BranchPolicyID: "policy-1",
+		},
+		{
+			Kind:           service.WorkspaceSourceRepository,
+			RemoteURL:      "https://git.example.test/acme/api.git",
+			Provider:       "fixture",
+			ProviderRepoID: "remote-1",
+			ProviderOwner:  "acme",
+			ProviderName:   "api",
+			PRNumber:       42,
+		},
+	}
+
+	patch := buildTaskCreateLastUsedPatch(httpCreateTaskRequest{
+		WorkspaceID:       "workspace-1",
+		AgentProfileID:    "agent-1",
+		ExecutorProfileID: "executor-1",
+	}, nil, &sources)
+
+	require.Equal(t, []usermodels.TaskCreateLastUsedSource{
+		{Kind: "folder", LocalPath: "/work/assets", DisplayName: "assets"},
+		{
+			Kind: "repository", RepositoryID: "repo-local", BaseBranch: "main",
+			CheckoutBranch: "feature/local", BranchPolicyID: "policy-1",
+		},
+		{
+			Kind: "repository", RemoteURL: "https://git.example.test/acme/api.git",
+			Provider: "fixture", ProviderRepoID: "remote-1", ProviderOwner: "acme",
+			ProviderName: "api", PRNumber: 42,
+		},
+	}, patch.WorkspaceSourcesByWorkspace["workspace-1"])
+	assert.Equal(t, "agent-1", patch.AgentProfileID)
+	assert.Equal(t, "executor-1", patch.ExecutorProfileID)
+}
+
+func TestBuildTaskCreateLastUsedPatchPreservesExplicitEmptyWorkspaceSources(t *testing.T) {
+	sources := []service.WorkspaceSourceInput{}
+	patch := buildTaskCreateLastUsedPatch(httpCreateTaskRequest{
+		WorkspaceID: "workspace-empty",
+	}, nil, &sources)
+
+	require.Contains(t, patch.WorkspaceSourcesByWorkspace, "workspace-empty")
+	require.NotNil(t, patch.WorkspaceSourcesByWorkspace["workspace-empty"])
+	assert.Empty(t, patch.WorkspaceSourcesByWorkspace["workspace-empty"])
 }
 
 func TestBuildTaskCreateLastUsedPatchUsesFreshBranchRequestBase(t *testing.T) {
@@ -825,7 +1179,7 @@ func TestBuildTaskCreateLastUsedPatchSkipsBranchWithoutWorkspaceRepository(t *te
 func TestWSCreateTaskRecordsFinalLastUsedSelections(t *testing.T) {
 	log := newTestLogger(t)
 
-	repo := &captureCreateTaskRepo{}
+	repo := &captureCreateTaskRepo{taskRepositories: []*models.TaskRepository{{RepositoryID: "repo-2"}}}
 	svc := service.NewService(service.Repos{
 		Workspaces: repo, Tasks: repo, TaskRepos: repo,
 		Workflows: repo, Messages: repo, Turns: repo,
@@ -835,7 +1189,8 @@ func TestWSCreateTaskRecordsFinalLastUsedSelections(t *testing.T) {
 	}, nil, log, service.RepositoryDiscoveryConfig{})
 	svc.SetWorkflowStepGetter(repo)
 	recorder := &captureTaskCreateLastUsedRecorder{}
-	h := &TaskHandlers{service: svc, taskCreateLastUsedRecorder: recorder, logger: log}
+	repositoryRecorder := &captureRepositoryRecentUseRecorder{calls: make(chan repositoryRecentUseCall, 1), err: errors.New("storage unavailable")}
+	h := &TaskHandlers{service: svc, taskCreateLastUsedRecorder: recorder, repositoryRecentUseRecorder: repositoryRecorder, logger: log}
 
 	msg, err := ws.NewRequest("msg-1", ws.ActionTaskCreate, map[string]any{
 		"workspace_id":        "ws-1",
@@ -856,6 +1211,7 @@ func TestWSCreateTaskRecordsFinalLastUsedSelections(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, ws.MessageTypeResponse, resp.Type)
 	require.Equal(t, 1, recorder.calls)
+	requireRepositoryRecentUseCall(t, repositoryRecorder, "ws-1", []string{"repo-2"})
 	assert.Equal(t, usermodels.TaskCreateLastUsed{
 		RepositoryID:           "repo-2",
 		Branch:                 "feature/current",
@@ -1348,7 +1704,7 @@ func TestHandleSelectedMoveError(t *testing.T) {
 		},
 		{
 			name:     "move conflict",
-			err:      errors.New("task task-1 cannot be moved: task has an active session (running)"),
+			err:      fmt.Errorf("task task-1 cannot be moved: %w (running)", service.ErrTaskMoveActiveSession),
 			want:     http.StatusConflict,
 			wantCode: moveConflictCodeActiveSession,
 		},
@@ -1387,12 +1743,26 @@ func TestHandleSelectedMoveError(t *testing.T) {
 
 type moveTaskConflictRepo struct {
 	mockRepository
-	task      *models.Task
-	sessions  []*models.TaskSession
-	workflows map[string]*models.Workflow
+	task       *models.Task
+	tasks      map[string]*models.Task
+	workspaces map[string]*models.Workspace
+	sessions   []*models.TaskSession
+	workflows  map[string]*models.Workflow
+}
+
+func (m *moveTaskConflictRepo) GetWorkspace(_ context.Context, id string) (*models.Workspace, error) {
+	if m.workspaces != nil {
+		return m.workspaces[id], nil
+	}
+	return nil, nil
 }
 
 func (m *moveTaskConflictRepo) GetTask(ctx context.Context, id string) (*models.Task, error) {
+	if m.tasks != nil {
+		if task, ok := m.tasks[id]; ok {
+			return task, nil
+		}
+	}
 	return m.task, nil
 }
 
@@ -1402,6 +1772,26 @@ func (m *moveTaskConflictRepo) UpdateTask(ctx context.Context, task *models.Task
 }
 
 func (m *moveTaskConflictRepo) UpdateTaskWithExplicitPosition(ctx context.Context, task *models.Task) error {
+	return m.UpdateTask(ctx, task)
+}
+
+func (m *moveTaskConflictRepo) UpdateTaskIfWorkflowMatchesWithCompletionAdmission(
+	ctx context.Context,
+	task *models.Task,
+	expectedWorkflowID string,
+	_ *completion.Admission,
+) error {
+	if m.task.WorkflowID != expectedWorkflowID {
+		return repoerrors.ErrWorkflowResolutionConflict
+	}
+	return m.UpdateTask(ctx, task)
+}
+
+func (m *moveTaskConflictRepo) UpdateTaskPreservingDeferredLaunchWithCompletionAdmission(
+	ctx context.Context,
+	task *models.Task,
+	_ *completion.Admission,
+) error {
 	return m.UpdateTask(ctx, task)
 }
 
@@ -1820,6 +2210,15 @@ type freshBranchIdentityRepository struct {
 	repositories map[string]*models.Repository
 	listTaskErr  error
 	deletedTask  bool
+}
+
+func (r *freshBranchIdentityRepository) ReplaceTaskRepositories(_ context.Context, _ string, build func(models.TaskRepositoryReplacementSnapshot) ([]*models.TaskRepository, error)) ([]*models.TaskRepository, error) {
+	rows, err := build(models.TaskRepositoryReplacementSnapshot{Repositories: r.taskRepos})
+	if err != nil {
+		return nil, err
+	}
+	r.taskRepos = rows
+	return rows, nil
 }
 
 func (r *freshBranchIdentityRepository) GetTask(_ context.Context, _ string) (*models.Task, error) {

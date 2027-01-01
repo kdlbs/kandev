@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type RefObject } from "react";
+import type { RefObject } from "react";
 import { IconLoader } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import {
@@ -8,27 +8,23 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
 } from "@kandev/ui/alert-dialog";
 import { Checkbox } from "@kandev/ui/checkbox";
-import { useSubtaskCount } from "@/hooks/use-subtask-count";
-import {
-  useTaskDeletePreflight,
-  type TaskDeletePreflightStatus,
-} from "@/hooks/use-task-delete-preflight";
-import { useTaskInFlight } from "@/hooks/use-task-in-flight";
-import { getCleanupSummary, getBulkCleanupSummary } from "./task-cleanup-summary";
-import { TaskCleanupConsequences } from "./task-cleanup-consequences";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { type TaskDeletePreflightStatus } from "@/hooks/use-task-delete-preflight";
 import { StillWorkingWarning } from "./task-still-working-warning";
+import { useTaskDeleteDialogController } from "@/hooks/use-task-delete-dialog-controller";
+import {
+  KeepFilesOption,
+  TaskDeleteDialogBody,
+  TaskDeleteDialogTitle,
+} from "./task-delete-dialog-presentation";
 import {
   TASK_CONFIRM_ACTION_CLASS,
   TASK_CONFIRM_BODY_CLASS,
   TASK_CONFIRM_CLASS,
   TASK_CONFIRM_FOOTER_CLASS,
-  TASK_CONFIRM_HEADER_CLASS,
   stopDialogPropagation,
 } from "./task-confirm-dialog-shared";
 import { useTranslation } from "react-i18next";
@@ -48,7 +44,15 @@ type TaskDeleteConfirmDialogProps = {
   executorType?: string | null;
   /** Executor types of the tasks being deleted (bulk). */
   executorTypes?: Array<string | null | undefined>;
-  onConfirm: (opts: { cascade: boolean; discardWorktreeChanges: boolean }) => void;
+  /** Whether the single task borrows its workspace from its parent. */
+  sharesParentWorkspace?: boolean;
+  onConfirm: (opts: {
+    cascade: boolean;
+    discardWorktreeChanges: boolean;
+    confirmationId: string;
+    workspaceCleanup?: "delete" | "retain";
+    allowUnverifiedWorkspaceChanges?: boolean;
+  }) => void;
   confirmTestId?: string;
   /** Overrides default focus restoration when the original trigger may disappear. */
   onCloseAutoFocus?: (event: Event) => void;
@@ -57,32 +61,43 @@ type TaskDeleteConfirmDialogProps = {
 };
 
 type DiscardWorktreeChangesOptionProps = {
+  unknown?: boolean;
   enabled: boolean;
   checked: boolean;
   disabled?: boolean;
   onCheckedChange: (checked: boolean) => void;
 };
 
-function DiscardWorktreeChangesOption({
+export function DiscardWorktreeChangesOption({
+  unknown,
   enabled,
   checked,
   disabled,
   onCheckedChange,
 }: DiscardWorktreeChangesOptionProps) {
   const { t } = useTranslation();
+  const { isFinePointer } = useResponsiveBreakpoint();
   if (!enabled) return null;
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-2 text-sm">
+    <label
+      className={`flex ${isFinePointer ? "min-h-7" : "min-h-11"} cursor-pointer items-start gap-2 text-sm`}
+    >
       <Checkbox
         checked={checked}
         onCheckedChange={(value) => onCheckedChange(value === true)}
         disabled={disabled}
-        data-testid="delete-discard-worktree-checkbox"
+        data-testid={
+          unknown ? "delete-unverified-workspace-checkbox" : "delete-discard-worktree-checkbox"
+        }
       />
       <span>
-        {t("task:discardWorktreeChanges")}
+        {t(unknown ? "task:deleteUnverifiedWorkspaceOption" : "task:discardWorktreeChanges")}
         <span className="block text-sm text-muted-foreground">
-          {t("task:discardWorktreeChangesDescription")}
+          {t(
+            unknown
+              ? "task:deleteUnverifiedWorkspaceDescription"
+              : "task:discardWorktreeChangesDescription",
+          )}
         </span>
       </span>
     </label>
@@ -98,8 +113,11 @@ type CascadeOptionProps = {
 
 function CascadeOption({ count, checked, disabled, onCheckedChange }: CascadeOptionProps) {
   const { t } = useTranslation();
+  const { isFinePointer } = useResponsiveBreakpoint();
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-2 text-sm">
+    <label
+      className={`flex ${isFinePointer ? "min-h-7" : "min-h-11"} cursor-pointer items-start gap-2 text-sm`}
+    >
       <Checkbox
         checked={checked}
         onCheckedChange={(value) => onCheckedChange(value === true)}
@@ -122,7 +140,16 @@ type TaskDeleteActionProps = {
   confirmTestId?: string;
   cascade: boolean;
   discardWorktreeChanges: boolean;
-  onConfirm: (opts: { cascade: boolean; discardWorktreeChanges: boolean }) => void;
+  confirmationId: string;
+  workspaceCleanup?: "delete" | "retain";
+  allowUnverifiedWorkspaceChanges?: boolean;
+  onConfirm: (opts: {
+    cascade: boolean;
+    discardWorktreeChanges: boolean;
+    confirmationId: string;
+    workspaceCleanup?: "delete" | "retain";
+    allowUnverifiedWorkspaceChanges?: boolean;
+  }) => void;
   onClose: () => void;
 };
 
@@ -132,6 +159,9 @@ function TaskDeleteAction({
   confirmTestId,
   cascade,
   discardWorktreeChanges,
+  confirmationId,
+  workspaceCleanup,
+  allowUnverifiedWorkspaceChanges,
   onConfirm,
   onClose,
 }: TaskDeleteActionProps) {
@@ -144,42 +174,23 @@ function TaskDeleteAction({
       data-testid={confirmTestId}
       onClick={() => {
         if (isDeleting) return;
-        onConfirm({ cascade, discardWorktreeChanges });
+        onConfirm({
+          cascade,
+          discardWorktreeChanges,
+          confirmationId,
+          ...(workspaceCleanup === "retain" ? { workspaceCleanup } : {}),
+          ...(allowUnverifiedWorkspaceChanges ? { allowUnverifiedWorkspaceChanges: true } : {}),
+        });
         onClose();
       }}
     >
       {isDeleting ? <IconLoader className="mr-2 h-4 w-4 animate-spin" /> : null}
-      {t("task:delete")}
+      {t(workspaceCleanup === "retain" ? "task:deleteKeepFilesAction" : "task:delete")}
     </AlertDialogAction>
   );
 }
 
-function useTaskDeleteDialogState(onOpenChange: (open: boolean) => void) {
-  const [cascade, setCascade] = useState(false);
-  const [discardWorktreeChanges, setDiscardWorktreeChanges] = useState(false);
-  const handleOpenChange = (next: boolean) => {
-    if (!next) {
-      setCascade(false);
-      setDiscardWorktreeChanges(false);
-    }
-    onOpenChange(next);
-  };
-  return {
-    cascade,
-    setCascade,
-    discardWorktreeChanges,
-    setDiscardWorktreeChanges,
-    handleOpenChange,
-  };
-}
-
-function useResetDiscardWorktreeChanges(resetKey: string, reset: (checked: boolean) => void) {
-  useEffect(() => {
-    reset(false);
-  }, [resetKey, reset]);
-}
-
-function PreflightStatusBanner({
+export function PreflightStatusBanner({
   status,
   onRetry,
 }: {
@@ -220,6 +231,7 @@ function PreflightStatusBanner({
 }
 
 function TaskDeleteDialogOptions({
+  unknown,
   isInFlight,
   isBulkOperation,
   safeCount,
@@ -234,6 +246,7 @@ function TaskDeleteDialogOptions({
   cascade,
   setCascade,
 }: {
+  unknown?: boolean;
   isInFlight?: boolean;
   isBulkOperation?: boolean;
   safeCount: number;
@@ -255,6 +268,7 @@ function TaskDeleteDialogOptions({
       )}
       <PreflightStatusBanner status={preflightStatus} onRetry={onRetryPreflight} />
       <DiscardWorktreeChangesOption
+        unknown={unknown}
         enabled={requiresDiscardConsent}
         checked={discardWorktreeChanges}
         onCheckedChange={setDiscardWorktreeChanges}
@@ -284,74 +298,71 @@ export function TaskDeleteConfirmDialog({
   isInFlight,
   executorType,
   executorTypes,
+  sharesParentWorkspace,
   onConfirm,
   confirmTestId,
   onCloseAutoFocus,
   focusReturnRef,
 }: TaskDeleteConfirmDialogProps) {
   const { t } = useTranslation();
+  const dialog = useTaskDeleteDialogController({
+    open,
+    onOpenChange,
+    taskId,
+    taskIds,
+    isBulkOperation,
+    isDeleting,
+    executorType,
+    executorTypes,
+    sharesParentWorkspace,
+  });
   const safeCount = count ?? 0;
-  const title = isBulkOperation
-    ? t("task:deleteTasksTitle", { count: safeCount })
-    : t("task:deleteTaskTitle");
-  const description = isBulkOperation
-    ? t("task:deleteTasksConfirm", { count: safeCount })
-    : t("task:deleteTaskConfirm", { taskTitle });
-  const cleanup = isBulkOperation
-    ? getBulkCleanupSummary(executorTypes ?? [])
-    : getCleanupSummary(executorType);
-
-  const {
-    cascade,
-    setCascade,
-    discardWorktreeChanges,
-    setDiscardWorktreeChanges,
-    handleOpenChange,
-  } = useTaskDeleteDialogState(onOpenChange);
-  const subtaskCount = useSubtaskCount(open, taskId, taskIds);
-  const storeInFlight = useTaskInFlight(taskId, taskIds, open);
-  const preflight = useTaskDeletePreflight(open, taskId, taskIds, cascade);
-  const requiresDiscardConsent =
-    preflight.status === "resolved" && preflight.requiresDiscardConsent;
-  const preflightReady = preflight.status === "resolved";
-
-  useResetDiscardWorktreeChanges(preflight.requestKey, setDiscardWorktreeChanges);
-
-  const deleteDisabled =
-    isDeleting || !preflightReady || (requiresDiscardConsent && !discardWorktreeChanges);
 
   return (
-    <AlertDialog open={open} onOpenChange={handleOpenChange}>
+    <AlertDialog open={open} onOpenChange={dialog.handleDialogOpenChange}>
       <AlertDialogContent
         size="lg"
         className={TASK_CONFIRM_CLASS}
         onClick={stopDialogPropagation}
+        onEscapeKeyDown={dialog.handleEscapeKeyDown}
         onCloseAutoFocus={onCloseAutoFocus ?? createFocusReturnHandler(focusReturnRef)}
       >
-        <AlertDialogHeader className={TASK_CONFIRM_HEADER_CLASS}>
-          <AlertDialogTitle className="text-base font-semibold">{title}</AlertDialogTitle>
-        </AlertDialogHeader>
+        <TaskDeleteDialogTitle
+          taskTitle={taskTitle}
+          isBulkOperation={isBulkOperation}
+          count={safeCount}
+        />
         <div data-testid="task-confirmation-body" className={TASK_CONFIRM_BODY_CLASS}>
-          <AlertDialogDescription asChild className="text-left text-sm leading-6">
-            <div className="space-y-3">
-              <p data-testid="task-confirmation-outcome">{description}</p>
-              <TaskCleanupConsequences summary={cleanup} />
-            </div>
-          </AlertDialogDescription>
+          <TaskDeleteDialogBody
+            preflight={dialog.preflight}
+            cleanup={dialog.cleanup}
+            hasMultipleRoots={dialog.hasMultipleRoots}
+          />
+          {!dialog.preflight.hideKeepFiles && (
+            <KeepFilesOption
+              checked={dialog.preflight.effectiveKeepFiles}
+              disabled={isDeleting}
+              info={dialog.keepFilesInfo}
+              infoOpen={dialog.keepFilesInfoOpen}
+              onCheckedChange={dialog.handleKeepFilesChange}
+              onInfoOpenChange={dialog.setKeepFilesInfoOpen}
+            />
+          )}
           <TaskDeleteDialogOptions
+            unknown={dialog.unknown}
             isInFlight={isInFlight}
             isBulkOperation={isBulkOperation}
             safeCount={safeCount}
-            storeInFlight={storeInFlight}
-            preflightStatus={preflight.status}
-            onRetryPreflight={preflight.retry}
-            requiresDiscardConsent={requiresDiscardConsent}
-            discardWorktreeChanges={discardWorktreeChanges}
-            setDiscardWorktreeChanges={setDiscardWorktreeChanges}
+            storeInFlight={dialog.storeInFlight}
+            preflightStatus={dialog.preflight.status}
+            onRetryPreflight={dialog.preflight.retry}
+            requiresDiscardConsent={dialog.requiresDiscardConsent}
+            discardWorktreeChanges={dialog.discardAcknowledgement}
+            setDiscardWorktreeChanges={dialog.handleDiscardWorktreeChange}
             isDeleting={isDeleting}
-            subtaskCount={subtaskCount}
-            cascade={cascade}
-            setCascade={setCascade}
+            subtaskCount={dialog.subtaskCount}
+            cascade={dialog.cascade}
+            setCascade={dialog.handleCascadeChange}
           />
         </div>
         <AlertDialogFooter className={TASK_CONFIRM_FOOTER_CLASS}>
@@ -359,16 +370,21 @@ export function TaskDeleteConfirmDialog({
             {t("common:cancel")}
           </AlertDialogCancel>
           <TaskDeleteAction
-            disabled={deleteDisabled}
+            disabled={dialog.deleteDisabled}
             isDeleting={isDeleting}
             confirmTestId={confirmTestId}
-            cascade={cascade}
-            discardWorktreeChanges={discardWorktreeChanges}
+            cascade={dialog.cascade}
+            discardWorktreeChanges={dialog.discardWorktreeChanges}
+            confirmationId={dialog.preflight.confirmationId}
+            workspaceCleanup={dialog.workspaceCleanup}
+            allowUnverifiedWorkspaceChanges={dialog.allowUnverifiedWorkspaceChanges}
             onConfirm={onConfirm}
-            onClose={() => handleOpenChange(false)}
+            onClose={() => dialog.handleOpenChange(false)}
           />
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   );
 }
+
+export { canConfirmDeletion } from "./task-delete-dialog-validation";

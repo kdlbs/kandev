@@ -120,7 +120,7 @@ func TestSystemEventBroadcasterSurvivesWorkerCancellation(t *testing.T) {
 	select {
 	case frame := <-client.send:
 		var message ws.Message
-		if err := json.Unmarshal(frame, &message); err != nil {
+		if err := json.Unmarshal(frame.data, &message); err != nil {
 			t.Fatalf("decode restore notification: %v", err)
 		}
 		if message.Action != ws.ActionSystemJobUpdate {
@@ -166,7 +166,7 @@ func readNotification(t *testing.T, client *Client) ws.Message {
 	select {
 	case frame := <-client.send:
 		var message ws.Message
-		if err := json.Unmarshal(frame, &message); err != nil {
+		if err := json.Unmarshal(frame.data, &message); err != nil {
 			t.Fatalf("decode websocket frame: %v", err)
 		}
 		return message

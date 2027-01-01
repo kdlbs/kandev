@@ -12,6 +12,7 @@ const SRC_FILE = "src/foo.ts";
 
 // data-testid constants to avoid sonarjs/no-duplicate-string warnings
 const TID_TOOLBAR = "passthrough-toolbar";
+const TID_RECOVERY_CHAT = "passthrough-recovery-chat";
 const TID_COMPOSER = "passthrough-composer";
 const TID_TEXTAREA = "passthrough-composer-textarea";
 const TID_PROCEED = "passthrough-proceed-next-step";
@@ -38,7 +39,7 @@ let mockKeyboardShortcuts: Record<string, { key: string; modifiers?: Record<stri
 const responsiveMock = vi.hoisted(() => ({
   breakpoint: "desktop" as "mobile" | "tablet" | "desktop",
 }));
-let mockPendingByFile: Record<string, import("@/lib/state/slices/comments").DiffComment[]> = {};
+let mockPendingByFile: Record<string, import("@/lib/state/slices/comments").ReviewComment[]> = {};
 let mockPlanModeEnabled = false;
 let mockImplementPlanHandler: ((fresh: boolean) => void) | undefined;
 let mockIsFinePointer = true;
@@ -65,6 +66,12 @@ const passthroughTerminalMock = vi.hoisted(() => ({
 
 // --- Module mocks (hoisted by Vitest) ---
 
+vi.mock("./task-chat-panel", () => ({
+  TaskChatPanel: ({ sessionId, taskId }: { sessionId: string; taskId: string }) => (
+    <div data-testid="passthrough-recovery-chat" data-session={sessionId} data-task={taskId} />
+  ),
+}));
+
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
     selector({
@@ -83,6 +90,7 @@ vi.mock("@/components/state-provider", () => ({
       kanban: { workflowId: null, tasks: [] },
       kanbanMulti: { snapshots: {} },
       workflows: { items: [] },
+      office: { tasks: { items: [] } },
       availableAgents: { items: [], loaded: true, loading: false },
       setAvailableAgents: vi.fn(),
       setAvailableAgentsLoading: vi.fn(),
@@ -107,8 +115,8 @@ vi.mock("@/hooks/domains/kanban/use-plan-actions", () => ({
   }),
 }));
 
-vi.mock("@/hooks/domains/comments/use-diff-comments", () => ({
-  usePendingDiffCommentsByFile: () => mockPendingByFile,
+vi.mock("@/hooks/domains/comments/use-review-comments", () => ({
+  usePendingReviewCommentsByFile: () => mockPendingByFile,
 }));
 
 vi.mock("@/lib/state/slices/comments/comments-store", () => ({
@@ -156,10 +164,6 @@ vi.mock("@/components/github/pr-status-chip", () => ({
 
 vi.mock("@/components/gitlab/mr-status-chip", () => ({
   MRStatusChip: () => null,
-}));
-
-vi.mock("@/components/azure-devops/azure-devops-task-pull-request-chip", () => ({
-  AzureDevOpsTaskPullRequestChip: () => null,
 }));
 
 vi.mock("@/components/integrations/registered-change-request-status", () => ({
@@ -462,6 +466,7 @@ describe("PassthroughToolbar – touch-scroll activation", () => {
 // Composer open / close
 // ---------------------------------------------------------------------------
 
+// eslint-disable-next-line max-lines-per-function -- composer dismissal cases share one toolbar harness.
 describe("PassthroughToolbar – composer toggle", () => {
   it("clicking Chat toggle opens and closes the composer", async () => {
     renderToolbar();
@@ -502,6 +507,24 @@ describe("PassthroughToolbar – composer toggle", () => {
       expect.arrayContaining([expect.objectContaining({ kind: "file", label: "foo.ts" })]),
     );
     expect(props.contextFiles).toEqual([{ path: SRC_FILE, name: "foo.ts" }]);
+  });
+
+  it("keeps the passthrough cancel callback as composer dismissal only", async () => {
+    mockSessionState = "RUNNING";
+    renderToolbar();
+    await openComposer();
+
+    const props = latestChatInputProps();
+    expect(props.showCancelAgent).toBe(false);
+
+    (props.onCancel as () => void)();
+    await waitFor(() => expect(screen.queryByTestId(TID_COMPOSER)).toBeNull());
+    expect(mockSessionState).toBe("RUNNING");
+    expect(mockWsRequestFn).not.toHaveBeenCalledWith(
+      "agent.cancel",
+      expect.objectContaining({ session_id: SESSION_ID }),
+      expect.any(Number),
+    );
   });
 
   it("uses the passthrough-specific focus shortcut instead of the global slash shortcut", async () => {
@@ -590,12 +613,11 @@ describe("PassthroughToolbar – composer toggle", () => {
 // ---------------------------------------------------------------------------
 
 describe("PassthroughToolbar – completed session", () => {
-  it("passes completed session state to the passthrough composer", async () => {
+  it("shows the existing completed conversation actions", () => {
     mockSessionState = "COMPLETED";
     renderToolbar();
-    await openComposer();
-
-    expect(latestChatInputProps().isCompleted).toBe(true);
+    expect(screen.getByTestId(TID_RECOVERY_CHAT).getAttribute("data-session")).toBe(SESSION_ID);
+    expect(screen.queryByTestId(TID_TOGGLE)).toBeNull();
   });
 });
 
@@ -818,3 +840,25 @@ describe("PassthroughToolbar – proceed button", () => {
     await waitFor(() => expect(proceedFn).toHaveBeenCalledTimes(1));
   });
 });
+
+it("opens whole-file feedback in its named repository", () => {
+  mockPendingByFile = {
+    file: [{ ...makeDiffComment("whole"), source: "review-file", repositoryName: "api" }],
+  };
+  renderToolbar();
+  fireEvent.click(screen.getByTestId(TID_TOGGLE_COMMENTS));
+  fireEvent.click(screen.getByTestId(TID_COMMENT_FILE_REF));
+  expect(mockOpenFile).toHaveBeenCalledWith(SRC_FILE, "api");
+});
+
+it.each(["CANCELLED", "FAILED"])(
+  "shows the existing recovery surface for an ended %s session",
+  (state) => {
+    mockSessionState = state;
+    renderToolbar();
+    const recovery = screen.getByTestId(TID_RECOVERY_CHAT);
+    expect(recovery.getAttribute("data-session")).toBe(SESSION_ID);
+    expect(recovery.getAttribute("data-task")).toBe(TASK_ID);
+    expect(screen.queryByTestId(TID_TOOLBAR)).toBeNull();
+  },
+);

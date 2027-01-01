@@ -3,15 +3,12 @@
 import { memo } from "react";
 import type { Message } from "@/lib/types/http";
 import { kandevToolStemOf, type ToolCallMetadata } from "@/components/task/chat/types";
-import { extractKandevArgs, extractMcpResult } from "./kandev/parse";
+import { extractKandevArgs, extractMcpResult, hasExplicitMcpError } from "./kandev/parse";
 import { getKandevRenderer } from "./kandev/registry";
 import { PermissionActionRow } from "./permission-action-row";
+import { PermissionUnavailableFeedback } from "./permission-unavailable-feedback";
 import { normalizeToolCallStatus } from "./tool-status";
-import {
-  parsePermission,
-  resolvePermissionAvailability,
-  usePermissionResponseHandlers,
-} from "./use-permission-handlers";
+import { useResolvedPermission } from "./use-permission-handlers";
 import { KandevPermissionUIProvider, type KandevPermissionUIState } from "./kandev/shared";
 import type { PermissionRequestMetadata } from "./use-permission-handlers";
 
@@ -25,6 +22,14 @@ function derivePermissionUI(
   if (isPermissionPending) return "pending";
   if (permissionStatus === "rejected") return "rejected";
   return undefined;
+}
+
+function resolveToolStatus(
+  status: ReturnType<typeof normalizeToolCallStatus>,
+  rawResult: unknown,
+): ReturnType<typeof normalizeToolCallStatus> {
+  if (status !== "complete" || !hasExplicitMcpError(rawResult)) return status;
+  return "error";
 }
 
 type KandevToolMessageProps = {
@@ -58,19 +63,17 @@ export const KandevToolMessage = memo(function KandevToolMessage({
 }: KandevToolMessageProps) {
   const meta = comment.metadata as ToolCallMetadata | undefined;
   const renderer = getKandevRenderer(kandevToolStemOf(comment));
-  const { permissionMetadata, permissionStatus, isPermissionPending } =
-    parsePermission(permissionMessage);
   const {
+    permissionStatus: effectivePermissionStatus,
+    isPermissionPending: effectivePermissionPending,
     isResponding,
-    isUnavailable,
     handleApprove,
     handleAllowAlways,
     hasAllowAlways,
     handleReject,
-  } = usePermissionResponseHandlers({
-    permissionMetadata,
-    permissionMessage,
-  });
+    offeredChoices,
+    handleOfferedChoice,
+  } = useResolvedPermission(permissionMessage);
   if (!renderer) return null;
 
   // The ACP normalizer stores MCP tool args/result inside the Generic payload:
@@ -82,12 +85,11 @@ export const KandevToolMessage = memo(function KandevToolMessage({
   const args = extractKandevArgs(generic?.input) ?? extractKandevArgs(meta?.args);
   const rawResult = generic?.output ?? meta?.result;
   const result = extractMcpResult(rawResult);
-  const status = normalizeToolCallStatus(meta?.status);
+  // MCP failures can arrive with ACP status "completed". Keep the transport
+  // status otherwise, but use the existing error presentation for explicit
+  // failure markers.
+  const status = resolveToolStatus(normalizeToolCallStatus(meta?.status), rawResult);
 
-  const {
-    permissionStatus: effectivePermissionStatus,
-    isPermissionPending: effectivePermissionPending,
-  } = resolvePermissionAvailability(permissionStatus, isPermissionPending, isUnavailable);
   const permissionUI = derivePermissionUI(effectivePermissionStatus, effectivePermissionPending);
 
   // Each renderer is a stable function-pointer pulled from the static
@@ -95,11 +97,21 @@ export const KandevToolMessage = memo(function KandevToolMessage({
   // and avoids the lint rule against "components created during render".
   const rendered = (
     <KandevPermissionUIProvider value={permissionUI}>
-      {renderer({ args, result, status, sessionId, onOpenFile })}
+      {renderer({ args, result, status, sessionId, messageId: comment.id, onOpenFile })}
     </KandevPermissionUIProvider>
   );
 
-  if (!effectivePermissionPending) return rendered;
+  if (!effectivePermissionPending) {
+    if (effectivePermissionStatus !== "expired") return rendered;
+    return (
+      <>
+        {rendered}
+        <div className="mt-1 ml-7">
+          <PermissionUnavailableFeedback />
+        </div>
+      </>
+    );
+  }
 
   return (
     <>
@@ -109,6 +121,8 @@ export const KandevToolMessage = memo(function KandevToolMessage({
           onApprove={handleApprove}
           onReject={handleReject}
           onAllowAlways={hasAllowAlways ? handleAllowAlways : undefined}
+          offeredChoices={offeredChoices}
+          onChooseOfferedChoice={handleOfferedChoice}
           isResponding={isResponding}
         />
       </div>

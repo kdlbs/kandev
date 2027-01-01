@@ -3,13 +3,17 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	runsmodels "github.com/kandev/kandev/internal/runs/models"
+
 	"github.com/google/uuid"
 
 	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kandev/kandev/internal/office/shared"
 	runsservice "github.com/kandev/kandev/internal/runs/service"
 )
 
@@ -20,6 +24,9 @@ type CommentWriter interface {
 
 // TaskCreator is the task mutation dependency used by runtime actions.
 type TaskCreator interface {
+	// CreateOfficeTaskAsAgent's causingRunID is the run this task creation
+	// happened inside (AC-OFFICE-RUN-CAUSATION-001.5), empty when there is
+	// none.
 	CreateOfficeTaskAsAgent(
 		ctx context.Context,
 		callerAgentID string,
@@ -28,7 +35,12 @@ type TaskCreator interface {
 		assigneeAgentID string,
 		title string,
 		description string,
+		causingRunID string,
+		relations shared.AgentTaskRelations,
 	) (string, error)
+	// CreateOfficeSubtaskAsAgent's causingRunID is the run this subtask
+	// creation happened inside (AC-OFFICE-RUN-CAUSATION-001.5), empty when
+	// there is none.
 	CreateOfficeSubtaskAsAgent(
 		ctx context.Context,
 		callerAgentID string,
@@ -36,6 +48,8 @@ type TaskCreator interface {
 		assigneeAgentID string,
 		title string,
 		description string,
+		causingRunID string,
+		relations shared.AgentTaskRelations,
 	) (string, error)
 	GetTaskWorkspaceID(ctx context.Context, taskID string) (string, error)
 	GetTaskProjectID(ctx context.Context, taskID string) (string, error)
@@ -64,8 +78,6 @@ func (i CreateTaskInput) unsupportedField() string {
 		present bool
 	}{
 		{"priority", strings.TrimSpace(i.Priority) != ""},
-		{"blocked_by", len(i.BlockedBy) > 0},
-		{"workspace_mode", strings.TrimSpace(i.WorkspaceMode) != ""},
 		{"workspace_group_id", strings.TrimSpace(i.WorkspaceGroupID) != ""},
 		{"default_child_workspace", strings.TrimSpace(i.DefaultChildWorkspace) != ""},
 		{"default_child_ordering", strings.TrimSpace(i.DefaultChildOrdering) != ""},
@@ -79,7 +91,19 @@ func (i CreateTaskInput) unsupportedField() string {
 }
 
 // CreateTask creates a root Office task or a child of the requested parent.
+// Both are an Office trigger (AC-OFFICE-RUN-CAUSATION-001.5): runCtx.RunID
+// is threaded through as the causing run, so the task-boundary causation
+// carrier gets persisted on the new task either way.
 func (a *Actions) CreateTask(ctx context.Context, runCtx RunContext, input CreateTaskInput) (string, error) {
+	if runCtx.Capabilities.ChatProjectID != "" {
+		if input.ProjectID != "" && input.ProjectID != runCtx.Capabilities.ChatProjectID {
+			return "", ErrTaskOutOfScope
+		}
+		input.ProjectID = runCtx.Capabilities.ChatProjectID
+		if input.ParentTaskID == runCtx.TaskID {
+			return "", ErrTaskOutOfScope
+		}
+	}
 	if input.ParentTaskID != "" {
 		if !runCtx.Capabilities.Allows(CapabilityCreateSubtask) {
 			return "", ErrCapabilityDenied
@@ -98,6 +122,10 @@ func (a *Actions) CreateTask(ctx context.Context, runCtx RunContext, input Creat
 		return "", errTaskTitleRequired
 	}
 	input.AssigneeAgentID = strings.TrimSpace(input.AssigneeAgentID)
+	relations, err := normalizeTaskRelations(input)
+	if err != nil {
+		return "", err
+	}
 	if a.deps.Tasks == nil {
 		return "", fmt.Errorf("%w: tasks", ErrRuntimeDependencyMissing)
 	}
@@ -109,13 +137,18 @@ func (a *Actions) CreateTask(ctx context.Context, runCtx RunContext, input Creat
 	if err := a.validateTaskRelations(ctx, runCtx.WorkspaceID, input); err != nil {
 		return "", err
 	}
+	if err := a.validateBlockerScope(ctx, runCtx, relations.BlockedBy); err != nil {
+		return "", err
+	}
 	if input.ParentTaskID != "" {
 		return a.deps.Tasks.CreateOfficeSubtaskAsAgent(
 			ctx, runCtx.AgentID, input.ParentTaskID, input.AssigneeAgentID, input.Title, input.Description,
+			runCtx.RunID, relations,
 		)
 	}
 	return a.deps.Tasks.CreateOfficeTaskAsAgent(
 		ctx, runCtx.AgentID, runCtx.WorkspaceID, input.ProjectID, input.AssigneeAgentID, input.Title, input.Description,
+		runCtx.RunID, relations,
 	)
 }
 
@@ -255,13 +288,18 @@ type ApprovalRequester interface {
 
 // RunSpawner is the run queue dependency used by runtime actions.
 type RunSpawner interface {
-	QueueRun(ctx context.Context, agentInstanceID, reason, payload, idempotencyKey string) (runsservice.QueueOutcome, error)
+	QueueRunWithActor(
+		ctx context.Context,
+		agentInstanceID, reason, payload, idempotencyKey string,
+		actorKind runsmodels.ActorKind, actorID string,
+		causingRunID string,
+	) (runsservice.QueueOutcome, error)
 }
 
 // AgentModifier is the agent update dependency used by runtime actions.
 type AgentModifier interface {
 	GetAgentInstance(ctx context.Context, idOrName string) (*models.AgentInstance, error)
-	UpdateAgentInstance(ctx context.Context, agent *models.AgentInstance) error
+	UpdateAgentInstancePatch(ctx context.Context, agent *models.AgentInstance, expectedPermissions *string) error
 }
 
 // SkillManager is the skill mutation dependency used by runtime actions.
@@ -272,8 +310,10 @@ type SkillManager interface {
 
 // ActionDependencies groups service dependencies for runtime actions.
 type ActionDependencies struct {
+	ChatProjects  ChatProjectReader
 	Comments      CommentWriter
 	Tasks         TaskCreator
+	TaskEditor    TaskEditor
 	TaskStatus    TaskStatusUpdater
 	Agents        AgentCreator
 	Projects      ProjectManager
@@ -281,6 +321,8 @@ type ActionDependencies struct {
 	Runs          RunSpawner
 	AgentModifier AgentModifier
 	Skills        SkillManager
+	Handoff       HandoffDependencies
+	TaskReads     TaskReadRelation
 }
 
 // CreateProjectInput contains fields an agent may provide when creating a project.
@@ -391,28 +433,88 @@ func (a *Actions) authorizeTaskWorkspace(ctx context.Context, runCtx RunContext,
 	return nil
 }
 
+// Chat annotations require a current project assignment. Ordinary task runs
+// annotate their own task; taskless runs must resolve the target workspace.
+type chatTaskDelegation interface {
+	AgentChatCanDelegateTask(ctx context.Context, runID, agentID, workspaceID, chatID, targetID, recipientID string) (bool, error)
+}
+
+func (a *Actions) canDelegateChatTask(ctx context.Context, runCtx RunContext, taskID, recipientID string) (bool, error) {
+	if runCtx.Capabilities.ChatProjectID == "" || !runCtx.Capabilities.Allows(CapabilitySpawnAgentRun) {
+		return false, nil
+	}
+	reader, ok := a.deps.ChatProjects.(chatTaskDelegation)
+	if !ok {
+		return false, nil
+	}
+	return reader.AgentChatCanDelegateTask(ctx, runCtx.RunID, runCtx.AgentID, runCtx.WorkspaceID, runCtx.TaskID, taskID, recipientID)
+}
+
+func (a *Actions) canAnnotateTask(ctx context.Context, runCtx RunContext, taskID string) error {
+	if taskID == WildcardTaskScope {
+		return ErrTaskOutOfScope
+	}
+	if runCtx.Capabilities.ChatProjectID != "" {
+		if !runCtx.CanMutateTask(taskID) {
+			return ErrTaskOutOfScope
+		}
+	} else if strings.TrimSpace(runCtx.TaskID) != "" {
+		if taskID != runCtx.TaskID {
+			return ErrTaskOutOfScope
+		}
+		return nil
+	}
+	if strings.TrimSpace(runCtx.WorkspaceID) == "" {
+		return ErrWorkspaceOutOfScope
+	}
+	if a.deps.Tasks == nil {
+		return fmt.Errorf("%w: tasks", ErrRuntimeDependencyMissing)
+	}
+	workspaceID, err := a.deps.Tasks.GetTaskWorkspaceID(ctx, taskID)
+	if err != nil {
+		return err
+	}
+	if workspaceID == "" || workspaceID != runCtx.WorkspaceID {
+		return ErrTaskOutOfScope
+	}
+	return nil
+}
+
 // PostComment records an agent-authored task comment when the run is scoped for it.
 func (a *Actions) PostComment(ctx context.Context, runCtx RunContext, taskID, body string) error {
 	if !runCtx.Capabilities.Allows(CapabilityPostComment) {
 		return ErrCapabilityDenied
 	}
-	if !runCtx.CanMutateTask(taskID) {
-		return ErrTaskOutOfScope
+	if strings.TrimSpace(body) == "" {
+		return ErrCommentBodyRequired
 	}
-	if err := a.authorizeTaskWorkspace(ctx, runCtx, taskID); err != nil {
-		return err
+	taskID = strings.TrimSpace(taskID)
+	var chatSourceRunID string
+	if err := a.canAnnotateTask(ctx, runCtx, taskID); err != nil {
+		if !errors.Is(err, ErrTaskOutOfScope) {
+			return err
+		}
+		allowed, accessErr := a.canDelegateChatTask(ctx, runCtx, taskID, "")
+		if accessErr != nil {
+			return accessErr
+		}
+		if !allowed {
+			return err
+		}
+		chatSourceRunID = runCtx.RunID
 	}
 	if a.deps.Comments == nil {
 		return fmt.Errorf("%w: comments", ErrRuntimeDependencyMissing)
 	}
 	comment := &models.TaskComment{
-		ID:         uuid.New().String(),
-		TaskID:     taskID,
-		AuthorType: "agent",
-		AuthorID:   runCtx.AgentID,
-		Body:       body,
-		Source:     "agent",
-		CreatedAt:  time.Now().UTC(),
+		ChatSourceRunID: chatSourceRunID,
+		ID:              uuid.New().String(),
+		TaskID:          taskID,
+		AuthorType:      "agent",
+		AuthorID:        runCtx.AgentID,
+		Body:            body,
+		Source:          "agent",
+		CreatedAt:       time.Now().UTC(),
 	}
 	return a.deps.Comments.CreateComment(ctx, comment)
 }
@@ -474,15 +576,16 @@ func (a *Actions) CreateSubtask(
 	if !runCtx.Capabilities.Allows(CapabilityCreateSubtask) {
 		return "", ErrCapabilityDenied
 	}
-	parentTaskID := input.ParentTaskID
-	if parentTaskID == "" {
-		parentTaskID = runCtx.TaskID
-	}
+	parentTaskID := firstNonEmpty(input.ParentTaskID, runCtx.TaskID)
 	if !runCtx.CanMutateTask(parentTaskID) {
 		return "", ErrTaskOutOfScope
 	}
 	if err := a.authorizeTaskWorkspace(ctx, runCtx, parentTaskID); err != nil {
 		return "", err
+	}
+	input.Title = strings.TrimSpace(input.Title)
+	if input.Title == "" {
+		return "", errTaskTitleRequired
 	}
 	if a.deps.Tasks == nil {
 		return "", fmt.Errorf("%w: tasks", ErrRuntimeDependencyMissing)
@@ -494,6 +597,8 @@ func (a *Actions) CreateSubtask(
 		input.AssigneeAgentID,
 		input.Title,
 		input.Description,
+		runCtx.RunID,
+		shared.AgentTaskRelations{},
 	)
 }
 
@@ -523,6 +628,9 @@ func (a *Actions) CreateAgent(
 	if a.deps.Agents == nil {
 		return nil, fmt.Errorf("%w: agents", ErrRuntimeDependencyMissing)
 	}
+	if _, err := shared.ParsePermissionOverrides(input.Permissions); err != nil {
+		return nil, fmt.Errorf("%w: %w", shared.ErrForbidden, err)
+	}
 	reportsTo := input.ReportsTo
 	if reportsTo == "" {
 		reportsTo = runCtx.AgentID
@@ -537,6 +645,13 @@ func (a *Actions) CreateAgent(
 		ExecutorPreference:    input.ExecutorPreference,
 		BudgetMonthlyCents:    input.BudgetMonthlyCents,
 		MaxConcurrentSessions: input.MaxConcurrentSessions,
+	}
+	newCaps := FromAgent(agent)
+	if newCaps.CanUpdateTasks && !runCtx.Capabilities.CanUpdateTasks {
+		return nil, ErrCapabilityDenied
+	}
+	if !runCtx.Capabilities.CanUpdateTaskStatus && newCaps.CanUpdateTaskStatus {
+		return nil, ErrCapabilityDenied
 	}
 	if err := a.deps.Agents.CreateAgentInstanceWithCaller(ctx, agent, caller, input.Reason); err != nil {
 		return nil, err
@@ -595,7 +710,18 @@ type SpawnAgentRunInput struct {
 // evict, so an unbounded Reason would let a caller grow them without limit.
 const maxSpawnAgentRunReasonLength = 100
 
-// SpawnAgentRun queues a run for an agent in the same workspace.
+// SpawnAgentRun queues a run for an agent in the same workspace, attributed
+// to the invoking agent (runCtx.AgentID) as the actor
+// (AC-OFFICE-RUN-CAUSATION-001.15) and chained to the invoking run
+// (runCtx.RunID) as its causing run (AC-OFFICE-RUN-CAUSATION-001.3/.4): a
+// run queued by a runtime action is attributed to the run that performed
+// it, and inherits its causation depth plus one rather than rooting a new
+// chain. This is always a genuine agent actor and a genuine causing run:
+// this method only runs inside an already-executing agent's own tool-call
+// session, so runCtx.AgentID/RunID are never empty or unverified. When the
+// target agent is the invoking agent itself, this is exactly the
+// self-trigger case REQ-OFFICE-LAUNCH-SAFETY-004's refusal gate exists to
+// bound.
 //
 // A non-empty agent-supplied key is prefixed with the calling run's id
 // (agent:<callerRunID>:<key>) so a retry of the same run reuses the run id
@@ -619,6 +745,15 @@ func (a *Actions) SpawnAgentRun(
 	if len(input.Reason) > maxSpawnAgentRunReasonLength {
 		return ErrReasonTooLong
 	}
+	// AC-OFFICE-LAUNCH-SAFETY-004.3: an agent-requested enqueue must name a
+	// registry member, not free text of its own choosing (the empty string
+	// included). This runs before the authoritative enqueue and before any
+	// dependency lookup, so it is not one of the ordered refusal gates,
+	// records no idempotency key, and consumes neither self-trigger
+	// allowance.
+	if _, ok := shared.WakeReasonRegistry[input.Reason]; !ok {
+		return fmt.Errorf("%w: %q", ErrInvalidWakeReason, input.Reason)
+	}
 	target, err := a.deps.AgentModifier.GetAgentInstance(ctx, input.AgentID)
 	if err != nil {
 		return err
@@ -629,6 +764,22 @@ func (a *Actions) SpawnAgentRun(
 	payloadMap := input.Payload
 	if payloadMap == nil {
 		payloadMap = map[string]interface{}{}
+	}
+	if err := a.validateChatTaskTarget(ctx, runCtx, payloadMap); err != nil {
+		// Cross-card dispatch uses the existing task's assigned runner and the
+		// normal assignment wake, without arbitrary reason or payload fields.
+		taskID, _ := payloadMap["task_id"].(string)
+		if !errors.Is(err, ErrTaskOutOfScope) || taskID == "" ||
+			input.Reason != shared.RunReasonTaskAssigned || len(payloadMap) != 1 {
+			return err
+		}
+		allowed, accessErr := a.canDelegateChatTask(ctx, runCtx, taskID, target.ID)
+		if accessErr != nil {
+			return accessErr
+		}
+		if !allowed {
+			return err
+		}
 	}
 	payload, err := json.Marshal(payloadMap)
 	if err != nil {
@@ -643,8 +794,37 @@ func (a *Actions) SpawnAgentRun(
 	default:
 		runsservice.ReportKeylessEnqueue(input.Reason, runsservice.KeylessCauseUnresolved, "no_caller_run")
 	}
-	_, err = a.deps.Runs.QueueRun(ctx, target.ID, input.Reason, string(payload), key)
+	_, err = a.deps.Runs.QueueRunWithActor(ctx, target.ID, input.Reason, string(payload),
+		key, runsmodels.ActorKindAgent, runCtx.AgentID, runCtx.RunID)
 	return err
+}
+
+func (a *Actions) validateChatTaskTarget(ctx context.Context, runCtx RunContext, payload map[string]interface{}) error {
+	projectID := runCtx.Capabilities.ChatProjectID
+	if projectID == "" {
+		return nil
+	}
+	rawTaskID, present := payload["task_id"]
+	if !present {
+		return nil
+	}
+	taskID, ok := rawTaskID.(string)
+	if !ok || taskID == "" || !runCtx.CanMutateTask(taskID) {
+		return ErrTaskOutOfScope
+	}
+	if a.deps.ChatProjects == nil {
+		return fmt.Errorf("%w: chat projects", ErrRuntimeDependencyMissing)
+	}
+	allowed, err := a.deps.ChatProjects.AgentChatProjectCanRunTask(
+		ctx, runCtx.WorkspaceID, projectID, runCtx.AgentID, taskID,
+	)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return ErrTaskOutOfScope
+	}
+	return nil
 }
 
 // ModifyAgentInput contains agent fields an authorized runtime may update.
@@ -679,11 +859,25 @@ func (a *Actions) ModifyAgent(
 	if agent.WorkspaceID != runCtx.WorkspaceID {
 		return nil, ErrWorkspaceOutOfScope
 	}
-	applyAgentPatch(agent, input)
-	if err := a.deps.AgentModifier.UpdateAgentInstance(ctx, agent); err != nil {
+	if input.Permissions != nil {
+		if _, err := shared.ParsePermissionOverrides(*input.Permissions); err != nil {
+			return nil, fmt.Errorf("%w: %w", shared.ErrForbidden, err)
+		}
+	}
+	var expectedPermissions *string
+	if input.Permissions != nil {
+		current := agent.Permissions
+		expectedPermissions = &current
+	}
+	updated := *agent
+	applyAgentPatch(&updated, input)
+	if err := checkTaskUpdateGrant(runCtx.Capabilities, FromAgent(agent), FromAgent(&updated)); err != nil {
 		return nil, err
 	}
-	return agent, nil
+	if err := a.deps.AgentModifier.UpdateAgentInstancePatch(ctx, &updated, expectedPermissions); err != nil {
+		return nil, err
+	}
+	return &updated, nil
 }
 
 // DeleteSkill removes a skill from the current workspace.

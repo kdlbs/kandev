@@ -137,14 +137,20 @@ func TestStartupMigrationCostsPopulated(t *testing.T) {
 		t.Fatalf("reset prompt sequence counters: %v", err)
 	}
 	promptSeqStarted := time.Now()
-	if err := replayRepo.backfillPromptSeq(); err != nil {
+	if err := replayRepo.backfillPromptSeq(context.Background()); err != nil {
 		_ = replayDB.Close()
 		t.Fatalf("measure prompt sequence backfill: %v", err)
 	}
 	promptSeqDuration := time.Since(promptSeqStarted)
+	upgradedStarted := time.Now()
+	if _, err := NewWithDB(replayDB, replayDB, nil); err != nil {
+		t.Fatalf("upgraded second startup: %v", err)
+	}
+	upgradedDuration := time.Since(upgradedStarted)
 	if err := replayDB.Close(); err != nil {
 		t.Fatalf("close replay database: %v", err)
 	}
+	t.Logf("upgraded second startup: %s", upgradedDuration)
 
 	t.Logf("populated startup evidence: sessions=%d messages=%d db_bytes=%d backup_bytes=%d fresh_schema=%s backup=%s replay=%s updated_at_backfill=%s prompt_seq_backfill=%s environment=%s/%s go=%s cpus=%d",
 		sessionCount, messageCount, dbInfo.Size(), backupBytes, freshDuration, backupDuration,
@@ -333,7 +339,7 @@ func TestBackfillPromptSeqStopsOnCanceledContext(t *testing.T) {
 		migrate: dbpkg.NewRequiredMigrateLoggerContext(db, nil, ctx),
 	}
 	done := make(chan error, 1)
-	go func() { done <- repo.backfillPromptSeq() }()
+	go func() { done <- repo.backfillPromptSeq(ctx) }()
 	select {
 	case <-started:
 	case <-time.After(2 * time.Second):

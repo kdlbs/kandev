@@ -6,7 +6,9 @@ import {
   IconPencil,
   IconHistoryToggle,
   IconArrowUp,
+  IconExternalLink,
 } from "@tabler/icons-react";
+import { useState } from "react";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import {
@@ -16,7 +18,13 @@ import {
   ContextMenuTrigger,
 } from "@kandev/ui/context-menu";
 import { timeAgo } from "@/lib/utils/time";
-import type { CommitDetailTarget } from "./changes-diff-target";
+import type {
+  CommitDetailTarget,
+  CommitFileNavigationRequest,
+} from "@/lib/state/diff-target-types";
+import { CommitRowFiles } from "./commit-row-files";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 
 export type CommitPresentation = "current_pr" | "local_checkout";
@@ -30,6 +38,7 @@ const provenanceAccessibleLabelKey = {
 
 export type CommitItem = {
   commit_sha: string;
+  parent_sha?: string;
   commit_message: string;
   insertions: number;
   deletions: number;
@@ -42,6 +51,12 @@ export type CommitItem = {
   /** Explicit provenance used when provider and checkout histories diverge. */
   presentation?: CommitPresentation;
 };
+
+let nextCommitFileNavigationToken = 0;
+
+function eligibleRevertHandler(commit: CommitItem, handler?: (sha: string, repo?: string) => void) {
+  return commit.parent_sha === "" ? undefined : handler;
+}
 
 /** Context menu for commit items */
 function CommitContextMenu({
@@ -64,7 +79,8 @@ function CommitContextMenu({
 }) {
   const { t } = useTranslation();
   const hasActions =
-    commit.detailTarget.source === "local" && (onAmendCommit || onRevertCommit || onResetToCommit);
+    commit.detailTarget.source === "local" &&
+    (onResetToCommit || (isLatest && (onAmendCommit || onRevertCommit)));
 
   if (!hasActions) {
     return <>{children}</>;
@@ -110,6 +126,7 @@ function CommitRowActions({
   onAmendCommit,
   onRevertCommit,
   onResetToCommit,
+  reserveHeight,
 }: {
   commit: CommitItem;
   isLatest: boolean;
@@ -119,10 +136,17 @@ function CommitRowActions({
   onAmendCommit?: (currentMessage: string, repo?: string) => void;
   onRevertCommit?: (sha: string, repo?: string) => void;
   onResetToCommit?: (sha: string, repo?: string) => void;
+  reserveHeight: boolean;
 }) {
   const { t } = useTranslation();
   return (
-    <span className="hidden group-hover:flex items-center gap-1">
+    <span
+      className={cn(
+        "hidden group-hover:flex items-center gap-1",
+        reserveHeight &&
+          "flex min-h-[18px] shrink-0 pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100",
+      )}
+    >
       {isLatest && onAmendCommit && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -219,6 +243,170 @@ function CommitStatusMarker({ commit }: { commit: CommitItem }) {
   );
 }
 
+function CommitOpenButton({
+  commitSha,
+  onOpen,
+  touchSized,
+}: {
+  commitSha: string;
+  onOpen?: () => void;
+  touchSized: boolean;
+}) {
+  const { t } = useTranslation();
+  const label = t("task:openCommit");
+  return (
+    <button
+      type="button"
+      data-testid={`commit-open-${commitSha.slice(0, 7)}`}
+      aria-label={label}
+      title={label}
+      className={cn(
+        "inline-flex shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground",
+        touchSized ? "size-11" : "size-4",
+      )}
+      onClick={onOpen}
+    >
+      <IconExternalLink className="size-3.5" />
+    </button>
+  );
+}
+
+function CommitRowTools({
+  commit,
+  isLatest,
+  showActions,
+  touchSized,
+  onOpenCommit,
+  onAmendCommit,
+  onRevertCommit,
+  onResetToCommit,
+}: {
+  commit: CommitItem;
+  isLatest: boolean;
+  showActions: boolean;
+  touchSized: boolean;
+  onOpenCommit?: () => void;
+  onAmendCommit?: (currentMessage: string, repo?: string) => void;
+  onRevertCommit?: (sha: string, repo?: string) => void;
+  onResetToCommit?: (sha: string, repo?: string) => void;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-center gap-2",
+        "@max-[300px]/commit-row:absolute @max-[300px]/commit-row:bottom-0 @max-[300px]/commit-row:right-0 @max-[300px]/commit-row:min-h-[18px]",
+      )}
+      data-testid="commit-actions"
+    >
+      <CommitOpenButton
+        commitSha={commit.commit_sha}
+        onOpen={onOpenCommit}
+        touchSized={touchSized}
+      />
+      {showActions && (
+        <CommitRowActions
+          commit={commit}
+          isLatest={isLatest}
+          onAmendCommit={onAmendCommit}
+          onRevertCommit={onRevertCommit}
+          onResetToCommit={onResetToCommit}
+          reserveHeight={!touchSized}
+        />
+      )}
+    </div>
+  );
+}
+
+function CommitRowMetadata({ commit, touchSized }: { commit: CommitItem; touchSized: boolean }) {
+  if (!commit.statsAvailable && !commit.committed_at) return null;
+
+  return (
+    <span
+      data-testid="commit-metadata"
+      className={cn(
+        "mr-1 flex shrink-0 items-center gap-1 text-[11px] @max-[300px]/commit-row:mr-[96px]",
+        commit.committed_at && !touchSized && "min-h-[18px]",
+      )}
+    >
+      {commit.statsAvailable && (
+        <span
+          data-testid="commit-stats"
+          className={`flex shrink-0 items-center gap-1 ${commit.committed_at ? "group-hover:hidden" : ""}`}
+        >
+          <span className="text-emerald-500">+{commit.insertions}</span>{" "}
+          <span className="text-rose-500">-{commit.deletions}</span>
+        </span>
+      )}
+      {commit.committed_at && (
+        <span className="hidden shrink-0 items-center gap-1 whitespace-nowrap text-muted-foreground group-hover:flex">
+          {timeAgo(commit.committed_at)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function CommitRowToggle({
+  commit,
+  expanded,
+  touchSized,
+  inlineFilesId,
+  onToggle,
+}: {
+  commit: CommitItem;
+  expanded: boolean;
+  touchSized: boolean;
+  inlineFilesId: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid="commit-toggle"
+      data-changes-row-focus
+      aria-expanded={expanded}
+      aria-controls={inlineFilesId}
+      className={cn(
+        "flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left",
+        "max-md:flex-col max-md:items-stretch max-md:gap-0",
+        "@max-[300px]/commit-row:w-full @max-[300px]/commit-row:flex-col @max-[300px]/commit-row:items-stretch @max-[300px]/commit-row:gap-0",
+        touchSized && "min-h-11",
+      )}
+      onClick={onToggle}
+    >
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        <CommitStatusMarker commit={commit} />
+        <code className="font-mono text-muted-foreground text-[11px]">
+          {commit.commit_sha.slice(0, 7)}
+        </code>
+        <span className="min-w-0 flex-1 truncate text-foreground" title={commit.commit_message}>
+          {commit.commit_message}
+        </span>
+      </span>
+      <CommitRowMetadata commit={commit} touchSized={touchSized} />
+    </button>
+  );
+}
+
+function useCommitFileNavigationHandler(
+  commit: CommitItem,
+  onOpenCommitDetail?: (
+    target: CommitDetailTarget,
+    fileNavigation?: CommitFileNavigationRequest,
+  ) => void,
+) {
+  return (path: string) =>
+    onOpenCommitDetail?.(commit.detailTarget, createCommitFileNavigationRequest(path));
+}
+
+export function createCommitFileNavigationRequest(path: string): CommitFileNavigationRequest {
+  return { path, token: (nextCommitFileNavigationToken += 1) };
+}
+
+function commitRowVerticalPaddingClass(expanded?: boolean, separateInlineDetails?: boolean) {
+  return expanded && separateInlineDetails ? "pt-1 pb-0" : "py-1";
+}
+
 /** Individual commit row with hover actions */
 export function CommitRow({
   commit,
@@ -227,73 +415,99 @@ export function CommitRow({
   onAmendCommit,
   onRevertCommit,
   onResetToCommit,
+  controlledExpansion,
 }: {
   commit: CommitItem;
   isLatest: boolean;
   // Multi-repo: opening the diff for a non-primary repo's commit needs the
   // repo subpath, otherwise the agentctl looks up the SHA at the workspace
   // root and finds nothing (each repo has its own commit graph).
-  onOpenCommitDetail?: (target: CommitDetailTarget) => void;
+  onOpenCommitDetail?: (
+    target: CommitDetailTarget,
+    fileNavigation?: CommitFileNavigationRequest,
+  ) => void;
   // Multi-repo: handlers receive the commit's repository_name so the
   // amend/revert/reset op runs in the right git repo. Without it, ops hit
   // the workspace root which fails on multi-repo task workspaces.
   onAmendCommit?: (currentMessage: string, repo?: string) => void;
   onRevertCommit?: (sha: string, repo?: string) => void;
   onResetToCommit?: (sha: string, repo?: string) => void;
+  controlledExpansion?: {
+    expanded: boolean;
+    separateInlineDetails?: boolean;
+    onToggle: () => void;
+  };
 }) {
   const isLocalCommit = commit.detailTarget.source === "local";
+  const { isMobile, isFinePointer } = useResponsiveBreakpoint();
+  const touchSized = isMobile || isFinePointer === false;
+  const [localExpanded, setLocalExpanded] = useState(false);
+  const [hasExpanded, setHasExpanded] = useState(false);
+  const expanded = controlledExpansion?.expanded ?? localExpanded;
+  const eligibleRevert = eligibleRevertHandler(commit, onRevertCommit);
   const showActions =
-    isLocalCommit && (onResetToCommit || (isLatest && (onAmendCommit || onRevertCommit)));
-
+    isLocalCommit && (onResetToCommit || (isLatest && (onAmendCommit || eligibleRevert)));
+  const inlineFilesId = `commit-inline-files-${commit.detailTarget.source}-${commit.commit_sha}-${
+    commit.repository_name ?? "root"
+  }`.replace(/[^a-zA-Z0-9_-]/g, "-");
+  const handleToggle = () => {
+    if (controlledExpansion) {
+      controlledExpansion.onToggle();
+      return;
+    }
+    if (!expanded) setHasExpanded(true);
+    setLocalExpanded((previous) => !previous);
+  };
+  const handleOpenFile = useCommitFileNavigationHandler(commit, onOpenCommitDetail);
+  const RowElement = controlledExpansion ? "div" : "li";
   return (
     <CommitContextMenu
       commit={commit}
       isLatest={isLatest}
       onAmendCommit={onAmendCommit}
-      onRevertCommit={onRevertCommit}
+      onRevertCommit={eligibleRevert}
       onResetToCommit={onResetToCommit}
     >
-      <li
-        role="button"
-        tabIndex={0}
+      <RowElement
         data-testid={`commit-row-${commit.commit_sha.slice(0, 7)}`}
-        className="group relative flex items-center gap-2 text-xs rounded-md px-1 py-1 -mx-1 hover:bg-muted/60 cursor-pointer"
-        onClick={() => onOpenCommitDetail?.(commit.detailTarget)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onOpenCommitDetail?.(commit.detailTarget);
-          }
-        }}
+        className={cn(
+          "group relative @container/commit-row -mx-1 rounded-md px-1 text-xs hover:bg-muted/60",
+          commitRowVerticalPaddingClass(
+            controlledExpansion?.expanded,
+            controlledExpansion?.separateInlineDetails,
+          ),
+        )}
       >
-        <CommitStatusMarker commit={commit} />
-        <code className="font-mono text-muted-foreground text-[11px]">
-          {commit.commit_sha.slice(0, 7)}
-        </code>
-        <span className="flex-1 min-w-0 truncate text-foreground">{commit.commit_message}</span>
-        {commit.statsAvailable && (
-          <span
-            className={`shrink-0 text-[11px] flex items-center gap-1 mr-1 ${commit.committed_at ? "group-hover:hidden" : ""}`}
-          >
-            <span className="text-emerald-500">+{commit.insertions}</span>{" "}
-            <span className="text-rose-500">-{commit.deletions}</span>
-          </span>
-        )}
-        {commit.committed_at && (
-          <span className="hidden group-hover:flex shrink-0 text-[11px] items-center gap-1 mr-1 text-muted-foreground">
-            {timeAgo(commit.committed_at)}
-          </span>
-        )}
-        {showActions && (
-          <CommitRowActions
+        <div
+          className={cn(
+            "flex items-center gap-2",
+            "@max-[300px]/commit-row:relative @max-[300px]/commit-row:block",
+          )}
+        >
+          <CommitRowToggle
+            commit={commit}
+            expanded={expanded}
+            touchSized={touchSized}
+            inlineFilesId={inlineFilesId}
+            onToggle={handleToggle}
+          />
+          <CommitRowTools
             commit={commit}
             isLatest={isLatest}
+            showActions={Boolean(showActions)}
+            touchSized={touchSized}
+            onOpenCommit={() => onOpenCommitDetail?.(commit.detailTarget)}
             onAmendCommit={onAmendCommit}
-            onRevertCommit={onRevertCommit}
+            onRevertCommit={eligibleRevert}
             onResetToCommit={onResetToCommit}
           />
+        </div>
+        {!controlledExpansion && hasExpanded && (
+          <div id={inlineFilesId} hidden={!expanded} data-testid="commit-inline-files">
+            <CommitRowFiles target={commit.detailTarget} onOpenFile={handleOpenFile} />
+          </div>
         )}
-      </li>
+      </RowElement>
     </CommitContextMenu>
   );
 }

@@ -2,14 +2,29 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useForegroundRefresh } from "@/hooks/use-foreground-refresh";
-import { getWebSocketClient } from "@/lib/ws/connection";
+import type { BackendMessageMap, BackendMessageType } from "@/lib/types/backend";
 import { listClarificationInbox } from "@/lib/api/domains/clarification-inbox-api";
 import { selectNeedsYouInboxNextSnoozeExpiry } from "@/lib/state/slices/needs-you-inbox/selectors";
 import { readBootPayload } from "@/src/boot-payload";
+import { NeedsYouInboxRefreshCoordinator } from "./needs-you-inbox-refresh-coordinator";
+import { INBOX_PERIODIC_REFRESH_MS, useInboxWsRefresh } from "./use-inbox-ws-refresh";
 
-// "At most once every 60 seconds" (design-02#Control-flow): the residual
-// catch-all for exits none of the other four triggers observes.
-const PERIODIC_REFRESH_MS = 60_000;
+const NEEDS_YOU_WS_EVENTS: readonly BackendMessageType[] = [
+  "session.pending_action_changed",
+  "session.state_changed",
+];
+
+// `session.state_changed` also carries metadata-only updates (context window,
+// compaction counters) where `new_state` is absent. Those cannot change the
+// answerable inbox, so only a real state transition refreshes it.
+function shouldRefreshNeedsYouInboxEvent(
+  event: BackendMessageType,
+  message: BackendMessageMap[BackendMessageType],
+): boolean {
+  if (event !== "session.state_changed") return true;
+  const newState = (message?.payload as { new_state?: unknown } | undefined)?.new_state;
+  return typeof newState === "string" && newState.length > 0;
+}
 // A skewed client clock asking early must not spin; floor the reschedule.
 const MIN_SNOOZE_RESCHEDULE_MS = 5_000;
 // `next_snooze_expiry` is serialized at whole-second RFC3339 precision while
@@ -19,6 +34,8 @@ const MIN_SNOOZE_RESCHEDULE_MS = 5_000;
 // and an unchanged effect dependency never rearms the timeout. Firing a
 // second late instead guarantees the read crosses the real boundary.
 const SNOOZE_RESCHEDULE_BUFFER_MS = 1_000;
+
+type NeedsYouInboxRefresh = (targetWorkspaceId: string, manual?: boolean) => Promise<void>;
 
 // Applies the boot-hydration producer (needs-you-inbox
 // design-01#Data-and-contracts) via seedNeedsYouInboxBoot, so the badge
@@ -48,6 +65,61 @@ function useNeedsYouInboxBootSeed(
   }, [enabled, workspaceId, storeApi]);
 }
 
+// Trigger: WS action-based (session.pending_action_changed,
+// session.state_changed) and edge-detected WS (re)connect. Both live in one
+// hook keyed on connectionStatus so a client created after this hook mounts
+// is picked up the moment status first changes.
+function useNeedsYouInboxWsRefresh(
+  enabled: boolean,
+  workspaceId: string | null,
+  refresh: (targetWorkspaceId: string) => Promise<void>,
+  storeApi: ReturnType<typeof useAppStoreApi>,
+  scope: { connectionStatus: string; key: string },
+) {
+  const onEvent = useCallback(() => {
+    storeApi.getState().bumpNeedsYouInboxRefreshTick();
+  }, [storeApi]);
+  const onReconnect = useCallback(
+    (targetWorkspaceId: string) => {
+      void refresh(targetWorkspaceId);
+    },
+    [refresh],
+  );
+  useInboxWsRefresh({
+    enabled,
+    workspaceId,
+    connectionStatus: scope.connectionStatus,
+    scopeKey: scope.key,
+    events: NEEDS_YOU_WS_EVENTS,
+    onEvent,
+    onReconnect,
+    triggerOnInitialConnect: true,
+    shouldRefresh: shouldRefreshNeedsYouInboxEvent,
+  });
+}
+
+function useNeedsYouInboxTickRefresh(
+  refreshTick: number,
+  manualRetryTick: number,
+  enabled: boolean,
+  workspaceId: string | null,
+  refresh: NeedsYouInboxRefresh,
+) {
+  const lastTickRef = useRef(refreshTick);
+  useEffect(() => {
+    if (lastTickRef.current === refreshTick) return;
+    lastTickRef.current = refreshTick;
+    if (enabled && workspaceId) void refresh(workspaceId);
+  }, [refreshTick, enabled, workspaceId, refresh]);
+
+  const lastManualRetryTickRef = useRef(manualRetryTick);
+  useEffect(() => {
+    if (lastManualRetryTickRef.current === manualRetryTick) return;
+    lastManualRetryTickRef.current = manualRetryTick;
+    if (enabled && workspaceId) void refresh(workspaceId, true);
+  }, [manualRetryTick, enabled, workspaceId, refresh]);
+}
+
 /**
  * Owns every Needs-you Inbox refresh trigger (design-02#Control-flow) and the
  * snooze-expiry timer. Mounted once, unconditionally of route, so the badge
@@ -59,32 +131,63 @@ function useNeedsYouInboxBootSeed(
 export function useNeedsYouInboxController() {
   const enabled = useFeature("needsYouInbox");
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
+  const authUserId = useAppStore((s) => s.auth.user?.id ?? null);
+  const authenticated = useAppStore((s) => s.auth.authenticated);
+  const authMode = useAppStore((s) => s.auth.mode);
   const connectionStatus = useAppStore((s) => s.connection.status);
   const nextSnoozeExpiry = useAppStore(selectNeedsYouInboxNextSnoozeExpiry);
   const refreshTick = useAppStore((s) => s.needsYouInbox.refreshTick);
+  const manualRetryTick = useAppStore((s) => s.needsYouInbox.manualRetryTick);
   const storeApi = useAppStoreApi();
+  const scopeKey = `${enabled ? 1 : 0}|${workspaceId ?? ""}|${authenticated ? 1 : 0}|${authMode}|${authUserId ?? ""}`;
+  const coordinatorRef = useRef<NeedsYouInboxRefreshCoordinator | null>(null);
 
   useNeedsYouInboxBootSeed(enabled, workspaceId, storeApi);
 
-  const refresh = useCallback(
-    async (targetWorkspaceId: string) => {
-      const { beginNeedsYouInboxRead, setNeedsYouInboxPage, setNeedsYouInboxError } =
-        storeApi.getState();
-      const generation = beginNeedsYouInboxRead(targetWorkspaceId);
-      try {
-        const page = await listClarificationInbox(targetWorkspaceId);
-        setNeedsYouInboxPage(targetWorkspaceId, generation, {
+  useEffect(() => {
+    if (!enabled || !workspaceId) {
+      coordinatorRef.current?.dispose();
+      coordinatorRef.current = null;
+      return;
+    }
+
+    let readGeneration = 0;
+    const coordinator: NeedsYouInboxRefreshCoordinator = new NeedsYouInboxRefreshCoordinator(
+      scopeKey,
+      async (signal) => {
+        const { beginNeedsYouInboxRead, setNeedsYouInboxPage } = storeApi.getState();
+        const generation = beginNeedsYouInboxRead(workspaceId);
+        readGeneration = generation;
+        const page = await listClarificationInbox(workspaceId, { init: { signal } });
+        if (signal.aborted || coordinatorRef.current !== coordinator) return;
+        setNeedsYouInboxPage(workspaceId, generation, {
           bundles: page.bundles,
           count: page.count,
           hiddenCount: page.hidden_count,
           nextSnoozeExpiry: page.next_snooze_expiry,
           hasMore: page.next_cursor !== undefined,
         });
-      } catch {
-        setNeedsYouInboxError(targetWorkspaceId, generation);
-      }
+      },
+      () => {
+        if (coordinatorRef.current !== coordinator) return;
+        storeApi.getState().setNeedsYouInboxError(workspaceId, readGeneration);
+      },
+    );
+    coordinatorRef.current = coordinator;
+    return () => {
+      coordinator.dispose();
+      if (coordinatorRef.current === coordinator) coordinatorRef.current = null;
+    };
+  }, [enabled, workspaceId, scopeKey, storeApi]);
+
+  const refresh = useCallback(
+    (targetWorkspaceId: string, manual = false) => {
+      if (!enabled || !workspaceId || targetWorkspaceId !== workspaceId) return Promise.resolve();
+      const coordinator = coordinatorRef.current;
+      if (!coordinator || coordinator.scopeKey !== scopeKey) return Promise.resolve();
+      return coordinator.refresh(manual);
     },
-    [storeApi],
+    [enabled, workspaceId, scopeKey],
   );
 
   // Trigger: route mount / workspace change is handled by whichever component
@@ -95,45 +198,22 @@ export function useNeedsYouInboxController() {
     void refresh(workspaceId);
   }, [enabled, workspaceId, refresh]);
 
-  // Trigger: WS action-based (session.pending_action_changed,
-  // session.state_changed) and edge-detected WS (re)connect. Both live in one
-  // effect keyed on connectionStatus so a client created after this hook
-  // mounts is picked up the moment status first changes.
-  const wasConnectedRef = useRef(false);
-  useEffect(() => {
-    if (!enabled) return;
-    const isConnected = connectionStatus === "connected";
-    if (isConnected && !wasConnectedRef.current && workspaceId) {
-      void refresh(workspaceId);
-    }
-    wasConnectedRef.current = isConnected;
+  useNeedsYouInboxWsRefresh(enabled, workspaceId, refresh, storeApi, {
+    connectionStatus,
+    key: scopeKey,
+  });
 
-    const client = getWebSocketClient();
-    if (!client) return;
-    const bump = () => storeApi.getState().bumpNeedsYouInboxRefreshTick();
-    const offPending = client.on("session.pending_action_changed", bump);
-    const offStateChanged = client.on("session.state_changed", bump);
-    return () => {
-      offPending();
-      offStateChanged();
-    };
-  }, [enabled, connectionStatus, workspaceId, refresh, storeApi]);
-
-  // Applies the WS-triggered refresh tick bumped above.
-  const lastTickRef = useRef(refreshTick);
-  useEffect(() => {
-    if (lastTickRef.current === refreshTick) return;
-    lastTickRef.current = refreshTick;
-    if (enabled && workspaceId) void refresh(workspaceId);
-  }, [refreshTick, enabled, workspaceId, refresh]);
+  // Applies WS-triggered and explicit retry ticks bumped above.
+  useNeedsYouInboxTickRefresh(refreshTick, manualRetryTick, enabled, workspaceId, refresh);
 
   // Trigger: tab visibility regained (coalesced with focus/pageshow/online).
   useForegroundRefresh(
     () => {
-      if (workspaceId) void refresh(workspaceId);
+      if (workspaceId) return refresh(workspaceId);
+      return Promise.resolve();
     },
     enabled && !!workspaceId,
-    workspaceId,
+    scopeKey,
   );
 
   // Trigger: bounded periodic re-read, only while the tab is visible.
@@ -141,9 +221,9 @@ export function useNeedsYouInboxController() {
     if (!enabled || !workspaceId) return;
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") void refresh(workspaceId);
-    }, PERIODIC_REFRESH_MS);
+    }, INBOX_PERIODIC_REFRESH_MS);
     return () => window.clearInterval(interval);
-  }, [enabled, workspaceId, refresh]);
+  }, [enabled, workspaceId, refresh, scopeKey]);
 
   // Snooze-expiry timer: cancelled and re-armed whenever the workspace or the
   // carried expiry changes, so it never fires for a workspace the operator
@@ -156,7 +236,7 @@ export function useNeedsYouInboxController() {
     );
     const timeout = window.setTimeout(() => void refresh(workspaceId), delay);
     return () => window.clearTimeout(timeout);
-  }, [enabled, workspaceId, nextSnoozeExpiry, refresh]);
+  }, [enabled, workspaceId, nextSnoozeExpiry, refresh, scopeKey]);
 
   return refresh;
 }

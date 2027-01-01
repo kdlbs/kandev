@@ -102,6 +102,7 @@ func TestCatalogInstallStateAnnotation(t *testing.T) {
 	official := serve(t, indexJSON(
 		entryJSON("installed", "1.0.0", 1)+","+
 			entryJSON("outdated", "2.0.0", 1)+","+
+			entryJSON("prerelease", "1.0.0", 1)+","+
 			entryJSON("fresh", "1.0.0", 1)))
 	s := newTestService(t)
 	_ = s.store.EnsureBuiltin("Official", official.URL)
@@ -109,6 +110,7 @@ func TestCatalogInstallStateAnnotation(t *testing.T) {
 	installed := []InstalledPlugin{
 		{ID: "installed", Version: "1.0.0"},
 		{ID: "outdated", Version: "1.0.0"},
+		{ID: "prerelease", Version: "1.0.0-beta"},
 	}
 	result, err := s.Catalog(context.Background(), installed)
 	if err != nil {
@@ -116,6 +118,7 @@ func TestCatalogInstallStateAnnotation(t *testing.T) {
 	}
 	assertState(t, result.Plugins, "installed", StateInstalled)
 	assertState(t, result.Plugins, "outdated", StateUpdateAvailable)
+	assertState(t, result.Plugins, "prerelease", StateUpdateAvailable)
 	assertState(t, result.Plugins, "fresh", StateAvailable)
 }
 
@@ -322,5 +325,21 @@ func assertState(t *testing.T, entries []CatalogEntry, id string, want InstallSt
 	}
 	if e.InstallState != want {
 		t.Fatalf("entry %q: want state %q, got %q", id, want, e.InstallState)
+	}
+}
+
+func TestThemeCatalogRequiresLicenseAndDigest(t *testing.T) {
+	for _, license := range []string{"MIT", ""} {
+		doc := &IndexDocument{SchemaVersion: 1, Plugins: []IndexEntry{{ID: "theme", Kind: "theme", License: license, PackageSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}
+		if err := validateIndexDocument(doc); err != nil {
+			t.Fatal(err)
+		}
+		want := 0
+		if license != "" {
+			want = 1
+		}
+		if len(doc.Plugins) != want {
+			t.Fatalf("license=%q: got %d entries, want %d", license, len(doc.Plugins), want)
+		}
 	}
 }

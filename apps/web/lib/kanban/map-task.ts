@@ -6,11 +6,13 @@ import {
 import type { KanbanState, TaskDependencyRef } from "@/lib/state/slices/kanban/types";
 import type {
   ForegroundActivity,
+  InitialWorkspaceLayout,
   TaskPendingAction,
   TaskOrigin,
   TaskPriority,
   TaskState,
   TaskSessionState,
+  WorkflowAgentOverrides,
 } from "@/lib/types/http";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 
@@ -31,8 +33,13 @@ export type TaskLike = {
   workspace_id?: string;
   workflow_id?: string;
   workflow_step_id?: string;
+  workflow_agent_overrides?: WorkflowAgentOverrides;
   title?: string;
+  identifier?: string;
   description?: string | null;
+  projection?: "summary" | "full";
+  description_truncated?: boolean;
+  flag_note?: string;
   autopilot?: boolean;
   position?: number;
   state?: TaskState;
@@ -43,6 +50,7 @@ export type TaskLike = {
     repository_id: string;
     base_branch?: string;
     checkout_branch?: string;
+    workspace_relative_path?: string;
     branch_policy_id?: string;
     branch_policy_name?: string;
     branch_policy_base_branch?: string;
@@ -57,12 +65,15 @@ export type TaskLike = {
     position: number;
   }>;
   repository_id?: string;
+  initial_workspace_layout?: InitialWorkspaceLayout;
   primary_session_id?: string | null;
   primary_session_state?: TaskSessionState | string | null;
   primary_session_pending_action?: TaskPendingAction | null;
   task_pending_action?: TaskPendingAction | null;
   /** True when the task's session was mid-turn when the backend died. */
   interrupted?: boolean;
+  /** Opaque identity for the currently visible restart warning. */
+  interruption_stamp?: string;
   /** True when a workflow step's auto_start_agent on_enter action failed to
    *  launch a run for this task. */
   auto_start_failed?: boolean;
@@ -84,6 +95,7 @@ export type TaskLike = {
   primary_agent_profile_id?: string | null;
   labels?: string | string[] | null;
   is_remote_executor?: boolean;
+  is_from_office?: boolean;
   parent_id?: string | null;
   assignee_user_id?: string;
   updated_at?: string;
@@ -95,6 +107,7 @@ export type TaskLike = {
   blocked_reason?: string | null;
   depends_on?: TaskDependencyRef[] | null;
   blocks?: TaskDependencyRef[] | null;
+  related?: TaskDependencyRef[] | null;
   start_when_unblocked?: boolean;
   metadata?: Record<string, unknown> | null;
   archived_at?: string | null;
@@ -163,6 +176,7 @@ function pickRepositories(source: TaskLike): KanbanTaskRepository[] | undefined 
     repository_id: r.repository_id,
     base_branch: r.base_branch ?? "",
     checkout_branch: r.checkout_branch,
+    workspace_relative_path: r.workspace_relative_path,
     branch_policy_id: r.branch_policy_id,
     branch_policy_name: r.branch_policy_name,
     branch_policy_base_branch: r.branch_policy_base_branch,
@@ -219,12 +233,16 @@ function runnerMutabilityProjection(source: TaskLike) {
 function dependencyProjection(
   source: TaskLike,
 ): Partial<
-  Pick<KanbanTask, "blocked" | "blockedReason" | "dependsOn" | "blocks" | "startWhenUnblocked">
+  Pick<
+    KanbanTask,
+    "blocked" | "blockedReason" | "dependsOn" | "blocks" | "related" | "startWhenUnblocked"
+  >
 > {
   const mentionsDependencies =
     source.blocked !== undefined ||
     source.depends_on !== undefined ||
     source.blocks !== undefined ||
+    source.related !== undefined ||
     source.start_when_unblocked !== undefined;
   if (!mentionsDependencies) return {};
   return {
@@ -232,6 +250,7 @@ function dependencyProjection(
     blockedReason: source.blocked_reason ?? undefined,
     dependsOn: source.depends_on ?? [],
     blocks: source.blocks ?? [],
+    related: source.related ?? [],
     startWhenUnblocked: source.start_when_unblocked ?? false,
   };
 }
@@ -268,15 +287,37 @@ export function pickAssignee(value: string | undefined): string | undefined {
   return value ? value : undefined;
 }
 
+export type KanbanTaskProjectionOptions = {
+  /** Provenance for a payload that does not carry an explicit projection. */
+  defaultProjection?: "full" | "partial";
+};
+
+function projectTaskProvenance(
+  source: TaskLike,
+  options: KanbanTaskProjectionOptions | undefined,
+): Pick<KanbanTask, "projection" | "descriptionTruncated"> {
+  let projection: "full" | "summary" | "partial" = options?.defaultProjection ?? "partial";
+  if (source.projection === "summary") projection = "summary";
+  else if (source.projection === "full") projection = "full";
+  return {
+    projection,
+    ...(source.description_truncated ? { descriptionTruncated: true } : {}),
+  };
+}
+
 // eslint-disable-next-line complexity -- Maps the complete task wire contract into the shared Kanban model.
-export function toKanbanTask(source: TaskLike): KanbanTask {
+export function toKanbanTask(source: TaskLike, options?: KanbanTaskProjectionOptions): KanbanTask {
   return {
     id: pickId(source),
     workspaceId: source.workspace_id,
     workflowId: source.workflow_id,
     workflowStepId: source.workflow_step_id ?? "",
+    workflowAgentOverrides: source.workflow_agent_overrides,
     title: source.title ?? "",
+    identifier: source.identifier ?? undefined,
     description: source.description ?? undefined,
+    ...projectTaskProvenance(source, options),
+    ...(source.flag_note === undefined ? {} : { flagNote: source.flag_note }),
     autopilot: source.autopilot,
     priority: source.priority,
     origin: source.origin,
@@ -285,11 +326,13 @@ export function toKanbanTask(source: TaskLike): KanbanTask {
     repositoryId: pickRepositoryId(source),
     repositories: pickRepositories(source),
     workspaceFolders: pickWorkspaceFolders(source),
+    initialWorkspaceLayout: source.initial_workspace_layout,
     primarySessionId: source.primary_session_id ?? undefined,
     primarySessionState: source.primary_session_state ?? undefined,
     primarySessionPendingAction: pickPendingAction(source.primary_session_pending_action),
     taskPendingAction: pickPendingAction(source.task_pending_action),
     interrupted: source.interrupted,
+    interruptionStamp: source.interruption_stamp,
     autoStartFailed: source.auto_start_failed,
     workspaceOrphaned: source.workspace_orphaned,
     foregroundActivity: pickForegroundActivity(source.foreground_activity),
@@ -305,6 +348,7 @@ export function toKanbanTask(source: TaskLike): KanbanTask {
     primaryAgentName: source.primary_agent_name ?? undefined,
     labels: pickLabels(source),
     assigneeUserId: pickAssignee(source.assignee_user_id),
+    isFromOffice: source.is_from_office,
     parentTaskId: source.parent_id ?? undefined,
     workspaceMode: workspaceModeFromMetadata(source.metadata),
     updatedAt: source.updated_at,

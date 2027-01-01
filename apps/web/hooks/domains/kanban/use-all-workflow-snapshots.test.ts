@@ -7,18 +7,30 @@ const mockSetKanbanMultiLoading = vi.fn();
 const mockSetWorkflowSnapshot = vi.fn();
 const mockSetWorkspaceSnapshotRead = vi.fn();
 const mockFetchWorkflowSnapshot = vi.fn();
+const mockHydrate = vi.fn();
 
 type Workflow = { id: string; workspaceId: string; name: string };
+const NEW_WORKFLOW_ID = "workflow-new";
+const NEW_WORKFLOW_NAME = "Created later";
 type MockState = {
   connection: { status: string };
   workspaces: { activeId: string | null };
   workspaceContextGeneration: number;
-  workflows: { items: Workflow[] };
+  workflows: {
+    items: Workflow[];
+    taskWorkflowCoverage?: {
+      workspace_id: string;
+      workflow_ids: string[];
+      complete: boolean;
+    };
+  };
+  kanban: { workflowId: string | null; steps: unknown[]; tasks: unknown[] };
   kanbanMulti: { snapshots: Record<string, unknown>; isLoading: boolean };
   clearKanbanMulti: typeof mockClearKanbanMulti;
   setKanbanMultiLoading: typeof mockSetKanbanMultiLoading;
   setWorkflowSnapshot: typeof mockSetWorkflowSnapshot;
   setWorkspaceSnapshotRead: typeof mockSetWorkspaceSnapshotRead;
+  hydrate: typeof mockHydrate;
 };
 
 let mockState: MockState = {
@@ -26,39 +38,107 @@ let mockState: MockState = {
   workspaces: { activeId: "ws-A" },
   workspaceContextGeneration: 0,
   workflows: { items: [] },
+  kanban: { workflowId: null, steps: [], tasks: [] },
   kanbanMulti: { snapshots: {}, isLoading: false },
   clearKanbanMulti: mockClearKanbanMulti,
   setKanbanMultiLoading: mockSetKanbanMultiLoading,
   setWorkflowSnapshot: mockSetWorkflowSnapshot,
   setWorkspaceSnapshotRead: mockSetWorkspaceSnapshotRead,
+  hydrate: mockHydrate,
 };
+let mockStoreApi = { getState: () => mockState };
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (s: MockState) => unknown) => selector(mockState),
-  useAppStoreApi: () => ({ getState: () => mockState }),
+  useAppStoreApi: () => mockStoreApi,
 }));
 
 vi.mock("@/lib/api", () => ({
   fetchWorkflowSnapshot: (...args: unknown[]) => mockFetchWorkflowSnapshot(...args),
 }));
 
-import { useAllWorkflowSnapshots } from "./use-all-workflow-snapshots";
+import { useAllWorkflowSnapshots, useWorkflowSnapshotById } from "./use-all-workflow-snapshots";
 
 function resetMocks(workflows: Workflow[] = []) {
   vi.clearAllMocks();
+  mockFetchWorkflowSnapshot.mockReset();
   mockFetchWorkflowSnapshot.mockResolvedValue({ steps: [], tasks: [] });
   mockState = {
     connection: { status: "connected" },
     workspaces: { activeId: workflows[0]?.workspaceId ?? null },
     workspaceContextGeneration: 0,
     workflows: { items: workflows },
+    kanban: { workflowId: null, steps: [], tasks: [] },
     kanbanMulti: { snapshots: {}, isLoading: false },
     clearKanbanMulti: mockClearKanbanMulti,
     setKanbanMultiLoading: mockSetKanbanMultiLoading,
     setWorkflowSnapshot: mockSetWorkflowSnapshot,
     setWorkspaceSnapshotRead: mockSetWorkspaceSnapshotRead,
+    hydrate: mockHydrate,
   };
+  mockStoreApi = { getState: () => mockState };
 }
+
+it("refreshes boot snapshots when mounted after the socket connects, without a rerender loop", async () => {
+  resetMocks([{ id: "wf-A", workspaceId: "ws-A", name: "A" }]);
+  const bootSnapshot = { workflowId: "wf-A", workflowName: "A", steps: [], tasks: [] };
+  mockState.kanbanMulti.snapshots = { "wf-A": bootSnapshot };
+  let resolveSnapshot!: (value: { steps: never[]; tasks: never[] }) => void;
+  mockFetchWorkflowSnapshot.mockReturnValue(
+    new Promise((resolve) => {
+      resolveSnapshot = resolve;
+    }),
+  );
+  const { rerender } = renderHook(() => useAllWorkflowSnapshots("ws-A"));
+  await waitFor(() => expect(mockFetchWorkflowSnapshot).toHaveBeenCalledTimes(1));
+  expect(mockState.kanbanMulti.snapshots["wf-A"]).toBe(bootSnapshot);
+  expect(mockClearKanbanMulti).not.toHaveBeenCalled();
+  await act(async () => {
+    resolveSnapshot({ steps: [], tasks: [] });
+  });
+  rerender();
+  expect(mockFetchWorkflowSnapshot).toHaveBeenCalledTimes(1);
+  expect(mockSetWorkflowSnapshot).toHaveBeenCalled();
+});
+
+it("reports initial snapshots ready only after every workflow read settles", async () => {
+  resetMocks([
+    { id: "wf-A", workspaceId: "ws-A", name: "A" },
+    { id: "wf-B", workspaceId: "ws-A", name: "B" },
+  ]);
+  const pending = new Map<string, (value: { steps: never[]; tasks: never[] }) => void>();
+  mockFetchWorkflowSnapshot.mockImplementation(
+    (workflowId: string) => new Promise((resolve) => pending.set(workflowId, resolve)),
+  );
+
+  const { result } = renderHook(() => useAllWorkflowSnapshots("ws-A"));
+  await waitFor(() => expect(mockFetchWorkflowSnapshot).toHaveBeenCalledTimes(2));
+
+  expect(result.current.initialSnapshotsReady).toBe(false);
+  await act(async () => {
+    pending.get("wf-B")?.({ steps: [], tasks: [] });
+  });
+  expect(result.current.initialSnapshotsReady).toBe(false);
+
+  await act(async () => {
+    pending.get("wf-A")?.({ steps: [], tasks: [] });
+  });
+  await waitFor(() => expect(result.current.initialSnapshotsReady).toBe(true));
+});
+
+it("reports an empty workspace ready after its workflow inventory loads", async () => {
+  resetMocks([]);
+  mockState.workflows.taskWorkflowCoverage = {
+    workspace_id: "ws-A",
+    workflow_ids: [],
+    complete: true,
+  };
+
+  const { result } = renderHook(() => useAllWorkflowSnapshots("ws-A"));
+
+  await waitFor(() => expect(result.current.initialSnapshotsReady).toBe(true));
+  expect(mockFetchWorkflowSnapshot).not.toHaveBeenCalled();
+});
 
 describe("useAllWorkflowSnapshots — workspace scoping", () => {
   beforeEach(() => {
@@ -66,33 +146,62 @@ describe("useAllWorkflowSnapshots — workspace scoping", () => {
   });
 
   it("does not clear snapshots on initial mount (SSR preservation)", async () => {
-    renderHook(
-      ({ workspaceId }: { workspaceId: string | null }) => useAllWorkflowSnapshots(workspaceId),
-      {
-        initialProps: { workspaceId: "ws-A" },
-      },
-    );
+    renderHook(() => useAllWorkflowSnapshots("ws-A"));
 
     // Allow the effect + Promise.all to settle.
     await waitFor(() => expect(mockSetKanbanMultiLoading).toHaveBeenCalledWith(true));
     expect(mockClearKanbanMulti).not.toHaveBeenCalled();
   });
 
-  it("does not fetch on initial mount when all workflow snapshots are boot-hydrated", () => {
+  it("preserves boot-hydrated snapshots before the live connection is ready", async () => {
+    mockState.connection.status = "connecting";
     mockState.kanbanMulti.snapshots = {
       "wf-A": { workflowId: "wf-A", workflowName: "A", steps: [], tasks: [] },
     };
 
-    renderHook(
-      ({ workspaceId }: { workspaceId: string | null }) => useAllWorkflowSnapshots(workspaceId),
-      {
-        initialProps: { workspaceId: "ws-A" },
-      },
-    );
+    const { result } = renderHook(() => useAllWorkflowSnapshots("ws-A"));
 
     expect(mockFetchWorkflowSnapshot).not.toHaveBeenCalled();
     expect(mockSetKanbanMultiLoading).not.toHaveBeenCalledWith(true);
     expect(mockClearKanbanMulti).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current.initialSnapshotsReady).toBe(true));
+  });
+
+  it("limits a selected-board read to the selected workflow", async () => {
+    resetMocks([
+      { id: "wf-A", workspaceId: "ws-A", name: "A" },
+      { id: "wf-B", workspaceId: "ws-A", name: "B" },
+    ]);
+
+    renderHook(() => useAllWorkflowSnapshots("ws-A", ["wf-B"]));
+
+    await waitFor(() => expect(mockFetchWorkflowSnapshot).toHaveBeenCalledTimes(1));
+    expect(mockFetchWorkflowSnapshot).toHaveBeenCalledWith(
+      "wf-B",
+      expect.objectContaining({ cache: "no-store" }),
+    );
+  });
+
+  it("shares an in-flight workflow read between mounted board consumers", async () => {
+    let resolveSnapshot!: (value: { steps: never[]; tasks: never[] }) => void;
+    mockFetchWorkflowSnapshot.mockReturnValue(
+      new Promise((resolve) => {
+        resolveSnapshot = resolve;
+      }),
+    );
+
+    const { unmount } = renderHook(
+      () =>
+        [
+          useAllWorkflowSnapshots("ws-A", ["wf-A"]),
+          useAllWorkflowSnapshots("ws-A", ["wf-A"]),
+        ] as const,
+    );
+
+    await waitFor(() => expect(mockFetchWorkflowSnapshot).toHaveBeenCalledTimes(1));
+    resolveSnapshot({ steps: [], tasks: [] });
+    await waitFor(() => expect(mockSetWorkflowSnapshot).toHaveBeenCalled());
+    unmount();
   });
 
   it("refetches boot-hydrated snapshots when the Kandev window regains focus", async () => {
@@ -101,14 +210,16 @@ describe("useAllWorkflowSnapshots — workspace scoping", () => {
     };
 
     renderHook(() => useAllWorkflowSnapshots("ws-A"));
-    expect(mockFetchWorkflowSnapshot).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockSetWorkflowSnapshot).toHaveBeenCalledTimes(1));
+    mockFetchWorkflowSnapshot.mockClear();
 
     act(() => window.dispatchEvent(new Event("focus")));
 
     await waitFor(() =>
-      expect(mockFetchWorkflowSnapshot).toHaveBeenCalledWith("wf-A", {
-        cache: "no-store",
-      }),
+      expect(mockFetchWorkflowSnapshot).toHaveBeenCalledWith(
+        "wf-A",
+        expect.objectContaining({ cache: "no-store" }),
+      ),
     );
   });
 
@@ -149,6 +260,96 @@ describe("useAllWorkflowSnapshots — workspace scoping", () => {
     await waitFor(() => expect(mockFetchWorkflowSnapshot).toHaveBeenCalledTimes(2));
     expect(mockFetchWorkflowSnapshot.mock.calls[1][0]).toBe("wf-A2");
     expect(mockClearKanbanMulti).not.toHaveBeenCalled();
+  });
+});
+
+describe("useWorkflowSnapshotById", () => {
+  beforeEach(() => {
+    resetMocks([{ id: "workflow-catalog", workspaceId: "ws-A", name: "Catalog workflow" }]);
+  });
+
+  it("loads steps for a workflow missing from the catalog without changing board selection", async () => {
+    mockState.kanban = { workflowId: "workflow-active", steps: [], tasks: [] };
+    mockFetchWorkflowSnapshot.mockResolvedValueOnce({
+      workflow: { id: NEW_WORKFLOW_ID, name: NEW_WORKFLOW_NAME },
+      steps: [{ id: "analysis", name: "Analysis", position: 0 }],
+      tasks: [],
+    });
+
+    renderHook(() => useWorkflowSnapshotById("ws-A", NEW_WORKFLOW_ID));
+
+    await waitFor(() =>
+      expect(mockFetchWorkflowSnapshot).toHaveBeenCalledWith(
+        NEW_WORKFLOW_ID,
+        expect.objectContaining({ cache: "no-store" }),
+      ),
+    );
+    await waitFor(() =>
+      expect(mockSetWorkflowSnapshot).toHaveBeenCalledWith(
+        NEW_WORKFLOW_ID,
+        expect.objectContaining({
+          workflowId: NEW_WORKFLOW_ID,
+          workflowName: NEW_WORKFLOW_NAME,
+          steps: [expect.objectContaining({ id: "analysis", title: "Analysis" })],
+        }),
+      ),
+    );
+
+    expect(mockState.kanban.workflowId).toBe("workflow-active");
+    expect(mockHydrate).not.toHaveBeenCalled();
+    expect(mockFetchWorkflowSnapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a failed placeholder fetch after the task page remounts", async () => {
+    mockState.kanbanMulti.snapshots[NEW_WORKFLOW_ID] = {
+      workflowId: NEW_WORKFLOW_ID,
+      workflowName: NEW_WORKFLOW_NAME,
+      steps: [],
+      tasks: [],
+      isPlaceholder: true,
+    };
+    mockSetWorkflowSnapshot.mockImplementationOnce((id: string, snapshot: unknown) => {
+      mockState.kanbanMulti.snapshots[id] = snapshot;
+    });
+    mockFetchWorkflowSnapshot
+      .mockRejectedValueOnce(new Error("temporary fetch failure"))
+      .mockResolvedValueOnce({
+        workflow: { id: NEW_WORKFLOW_ID, name: NEW_WORKFLOW_NAME },
+        steps: [{ id: "analysis", name: "Analysis", position: 0 }],
+        tasks: [],
+      });
+
+    const firstMount = renderHook(() => useWorkflowSnapshotById("ws-A", NEW_WORKFLOW_ID));
+    try {
+      await waitFor(() => expect(mockFetchWorkflowSnapshot).toHaveBeenCalledTimes(1));
+      await waitFor(() =>
+        expect(mockSetWorkflowSnapshot).toHaveBeenCalledWith(
+          NEW_WORKFLOW_ID,
+          expect.objectContaining({ isPlaceholder: false, fetchFailed: true }),
+        ),
+      );
+      firstMount.unmount();
+
+      const secondMount = renderHook(() => useWorkflowSnapshotById("ws-A", NEW_WORKFLOW_ID));
+      try {
+        await waitFor(() => expect(mockFetchWorkflowSnapshot).toHaveBeenCalledTimes(2));
+        await waitFor(() =>
+          expect(mockSetWorkflowSnapshot).toHaveBeenCalledWith(
+            NEW_WORKFLOW_ID,
+            expect.objectContaining({
+              workflowId: NEW_WORKFLOW_ID,
+              steps: [expect.objectContaining({ id: "analysis", title: "Analysis" })],
+            }),
+          ),
+        );
+      } finally {
+        secondMount.unmount();
+      }
+    } finally {
+      firstMount.unmount();
+      mockFetchWorkflowSnapshot.mockReset();
+      mockFetchWorkflowSnapshot.mockResolvedValue({ steps: [], tasks: [] });
+    }
   });
 });
 
@@ -228,26 +429,29 @@ describe("useAllWorkflowSnapshots — fetch guards", () => {
 
   it("retries a workflow whose previous snapshot request failed", async () => {
     mockFetchWorkflowSnapshot.mockRejectedValueOnce(new Error("snapshot unavailable"));
-    const { rerender } = renderHook(
-      ({ workflows }: { workflows: Workflow[] }) => {
-        mockState.workflows = { items: workflows };
-        return useAllWorkflowSnapshots("ws-A");
-      },
-      { initialProps: { workflows: [{ id: "wf-A", workspaceId: "ws-A", name: "A" }] } },
-    );
+    const firstMount = renderHook(() => useAllWorkflowSnapshots("ws-A"));
 
     await waitFor(() => expect(mockFetchWorkflowSnapshot).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(mockSetWorkspaceSnapshotRead).toHaveBeenLastCalledWith(
+        "ws-A",
+        0,
+        "transient",
+        undefined,
+        expect.any(String),
+      ),
+    );
     expect(mockSetWorkflowSnapshot).not.toHaveBeenCalled();
+    firstMount.unmount();
 
     mockFetchWorkflowSnapshot.mockResolvedValueOnce({ steps: [], tasks: [] });
-    rerender({
-      workflows: [{ id: "wf-A", workspaceId: "ws-A", name: "A" }],
-    });
+    const secondMount = renderHook(() => useAllWorkflowSnapshots("ws-A"));
 
     await waitFor(() => expect(mockFetchWorkflowSnapshot).toHaveBeenCalledTimes(2));
     await waitFor(() =>
       expect(mockSetWorkflowSnapshot).toHaveBeenCalledWith("wf-A", expect.anything()),
     );
+    secondMount.unmount();
   });
 
   it("publishes a failed snapshot as shared workspace recovery state", async () => {
@@ -300,6 +504,8 @@ const WORKTREE_EXECUTOR_FIELDS = {
   primaryExecutorName: "Worktree",
   isRemoteExecutor: false,
 };
+const INTERRUPTED_TASK_ID = "task-1";
+const INTERRUPTED_STALE_TASK_TITLE = "Interrupted stale task";
 
 function seedCachedTask(taskOverrides: Record<string, unknown>) {
   mockState.kanbanMulti.snapshots = {
@@ -312,6 +518,38 @@ function seedCachedTask(taskOverrides: Record<string, unknown>) {
     },
   };
 }
+
+describe("useAllWorkflowSnapshots — interruption snapshot recovery", () => {
+  beforeEach(() => {
+    resetMocks([{ id: "wf-A", workspaceId: "ws-A", name: "A" }]);
+  });
+
+  it("clears cached interruption state from an authoritative full snapshot", async () => {
+    seedCachedTask({
+      id: INTERRUPTED_TASK_ID,
+      interrupted: true,
+      interruptionStamp: "warning-1",
+    });
+    mockFetchWorkflowSnapshot.mockResolvedValueOnce({
+      steps: [{ id: "step-1", name: "Review", position: 1 }],
+      tasks: [
+        {
+          id: INTERRUPTED_TASK_ID,
+          workflow_step_id: "step-1",
+          title: INTERRUPTED_STALE_TASK_TITLE,
+        },
+      ],
+    });
+
+    renderHook(() => useAllWorkflowSnapshots("ws-A"));
+
+    await waitFor(() => expect(mockSetWorkflowSnapshot).toHaveBeenCalled());
+    expect(mockSetWorkflowSnapshot.mock.calls[0][1].tasks[0]).toMatchObject({
+      interrupted: false,
+      interruptionStamp: "",
+    });
+  });
+});
 
 describe("useAllWorkflowSnapshots — snapshot mapping", () => {
   beforeEach(() => {
@@ -328,6 +566,7 @@ describe("useAllWorkflowSnapshots — snapshot mapping", () => {
           color: "bg-blue-500",
           wip_limit: 2,
           pull_from_step_id: "step-0",
+          complete_task_on_enter: true,
         },
       ],
       tasks: [],
@@ -342,6 +581,7 @@ describe("useAllWorkflowSnapshots — snapshot mapping", () => {
     expect(mockSetWorkflowSnapshot.mock.calls[0][1].steps[0]).toMatchObject({
       wip_limit: 2,
       pull_from_step_id: "step-0",
+      complete_task_on_enter: true,
     });
   });
 
@@ -369,6 +609,78 @@ describe("useAllWorkflowSnapshots — snapshot mapping", () => {
 
     await waitFor(() => expect(mockSetWorkflowSnapshot).toHaveBeenCalled());
     expect(mockSetWorkflowSnapshot.mock.calls[0][1].tasks[0].autopilot).toBe(false);
+  });
+
+  it("preserves a newer live interruption marker over a stale snapshot value", async () => {
+    seedCachedTask({ id: INTERRUPTED_TASK_ID, interrupted: false });
+    let resolveSnapshot: ((value: { steps: unknown[]; tasks: unknown[] }) => void) | undefined;
+    mockFetchWorkflowSnapshot.mockImplementationOnce(
+      () =>
+        new Promise<{ steps: unknown[]; tasks: unknown[] }>((resolve) => {
+          resolveSnapshot = resolve;
+        }),
+    );
+
+    renderHook(() => useAllWorkflowSnapshots("ws-A"));
+    await waitFor(() => expect(mockFetchWorkflowSnapshot).toHaveBeenCalled());
+
+    // A live task.updated event marks the task while the older snapshot is in flight.
+    seedCachedTask({ id: INTERRUPTED_TASK_ID, interrupted: true });
+    resolveSnapshot?.({
+      steps: [{ id: "step-1", name: "Review", position: 1 }],
+      tasks: [
+        {
+          id: INTERRUPTED_TASK_ID,
+          workflow_step_id: "step-1",
+          title: INTERRUPTED_STALE_TASK_TITLE,
+          interrupted: false,
+        },
+      ],
+    });
+
+    await waitFor(() => expect(mockSetWorkflowSnapshot).toHaveBeenCalled());
+    expect(mockSetWorkflowSnapshot.mock.calls[0][1].tasks[0].interrupted).toBe(true);
+  });
+});
+
+describe("useAllWorkflowSnapshots — interruption marker generations", () => {
+  beforeEach(() => {
+    resetMocks([{ id: "wf-A", workspaceId: "ws-A", name: "A" }]);
+  });
+
+  it("preserves a newer false marker after a complete in-flight interruption episode", async () => {
+    seedCachedTask({ id: INTERRUPTED_TASK_ID, interrupted: false, interruptedGeneration: 1 });
+    let resolveSnapshot: ((value: { steps: unknown[]; tasks: unknown[] }) => void) | undefined;
+    mockFetchWorkflowSnapshot.mockImplementationOnce(
+      () =>
+        new Promise<{ steps: unknown[]; tasks: unknown[] }>((resolve) => {
+          resolveSnapshot = resolve;
+        }),
+    );
+
+    renderHook(() => useAllWorkflowSnapshots("ws-A"));
+    await waitFor(() => expect(mockFetchWorkflowSnapshot).toHaveBeenCalled());
+
+    // The marker changes twice while the snapshot is in flight. The final
+    // false value is newer even though it equals the value at fetch start.
+    seedCachedTask({ id: INTERRUPTED_TASK_ID, interrupted: false, interruptedGeneration: 3 });
+    resolveSnapshot?.({
+      steps: [{ id: "step-1", name: "Review", position: 1 }],
+      tasks: [
+        {
+          id: INTERRUPTED_TASK_ID,
+          workflow_step_id: "step-1",
+          title: INTERRUPTED_STALE_TASK_TITLE,
+          interrupted: false,
+        },
+      ],
+    });
+
+    await waitFor(() => expect(mockSetWorkflowSnapshot).toHaveBeenCalled());
+    expect(mockSetWorkflowSnapshot.mock.calls[0][1].tasks[0]).toMatchObject({
+      interrupted: false,
+      interruptedGeneration: 3,
+    });
   });
 });
 

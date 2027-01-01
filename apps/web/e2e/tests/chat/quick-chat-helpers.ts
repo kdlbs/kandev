@@ -1,7 +1,9 @@
-import { type Locator, type Page } from "@playwright/test";
+import { revealTurnRow } from "../../helpers/chat-activity";
+import { type Locator, type Page, type Response } from "@playwright/test";
 import { expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import type { WsWatcher } from "../../helpers/causal-waits";
+import type { BackendContext } from "../../fixtures/backend";
 
 /**
  * Shared Quick Chat drivers. Kept out of the spec files so several specs
@@ -29,9 +31,7 @@ export function quickChatTabReferences(dialog: Locator): Promise<string[]> {
 }
 
 /**
- * Establish a backend-confirmed settle point before arming waits for the next
- * turn. The WS watcher does not replay notifications, so the startup settle
- * must be observed through the session snapshot rather than a guessed delay.
+ * A Quick Chat baseline requires a settled session and a completed opening turn.
  */
 export async function waitForSessionSettledBaseline(
   apiClient: ApiClient,
@@ -41,9 +41,16 @@ export async function waitForSessionSettledBaseline(
   await expect
     .poll(
       async () => {
-        const { sessions } = await apiClient.listTaskSessions(taskId);
+        const [{ sessions }, { turns }] = await Promise.all([
+          apiClient.listTaskSessions(taskId),
+          apiClient.listSessionTurns(sessionId),
+        ]);
         const session = sessions.find((candidate) => candidate.id === sessionId);
-        return session ? SETTLED_SESSION_STATES.has(session.state) : false;
+        return (
+          !!session &&
+          SETTLED_SESSION_STATES.has(session.state) &&
+          turns.some((turn) => turn.metadata?.lifecycle_only !== true && !!turn.completed_at)
+        );
       },
       {
         timeout: 30_000,
@@ -60,10 +67,17 @@ export async function waitForSessionSettledBaseline(
  */
 export function waitForSessionSettled(ws: WsWatcher, sessionId: string) {
   return ws.waitForEvent("session.state_changed", {
-    where: (payload) =>
-      payload.session_id === sessionId &&
-      ACTIVE_SESSION_STATES.has(payload.old_state ?? "") &&
-      SETTLED_SESSION_STATES.has(payload.new_state ?? ""),
+    where: (payload) => {
+      const oldState = payload.old_state;
+      const newState = payload.new_state;
+      return (
+        payload.session_id === sessionId &&
+        typeof oldState === "string" &&
+        ACTIVE_SESSION_STATES.has(oldState) &&
+        typeof newState === "string" &&
+        SETTLED_SESSION_STATES.has(newState)
+      );
+    },
   });
 }
 
@@ -88,36 +102,198 @@ export async function openQuickChatSetup(page: Page, navigateHome = true): Promi
   // If a stale session tab is showing, click "+" to start a fresh setup form.
   const setup = dialog.getByTestId("quick-chat-setup");
   if (!(await setup.isVisible({ timeout: 1_000 }).catch(() => false))) {
-    await dialog.getByTestId("quick-chat-add-menu-trigger").click();
-    await page.getByTestId("quick-chat-new-agent").click();
+    await openNewQuickChatSetup(dialog, page);
   }
   await expect(setup).toBeVisible({ timeout: 5_000 });
   return dialog;
 }
 
-export async function selectAgentIfNeeded(dialog: Locator, page: Page) {
+/** Finish the owned menu's exit and focus return before opening a setup picker. */
+export async function openNewQuickChatSetup(dialog: Locator, page: Page): Promise<void> {
+  const trigger = dialog.getByTestId("quick-chat-add-menu-trigger");
+  await trigger.click();
+  const menu = page.getByTestId("quick-chat-add-menu-content");
+  await menu.getByTestId("quick-chat-new-agent").click();
+  await expect(menu).toHaveCount(0, { timeout: 5_000 });
+  await expect(trigger).toBeFocused({ timeout: 5_000 });
+  await expect(dialog.getByTestId("quick-chat-setup")).toBeVisible({ timeout: 5_000 });
+}
+
+export async function prepareMockCodexProfile(apiClient: ApiClient, backend: BackendContext) {
+  await backend.restart({ KANDEV_MOCK_PROVIDERS: "codex-acp" });
+  const { agents } = await apiClient.listAgents();
+  const codex = agents.find((agent) => agent.name === "codex-acp");
+  if (!codex) throw new Error("E2E backend did not register the mock Codex ACP agent");
+
+  const profile =
+    codex.profiles.find((candidate) => candidate.enabled && candidate.model !== "") ??
+    (await apiClient.createAgentProfile(codex.id, "Quick Chat rate-limit retry", {
+      model: "mock-fast",
+    }));
+  if (!profile.enabled) throw new Error("mock Codex retry profile is disabled");
+}
+
+export async function selectAgentIfNeeded(
+  dialog: Locator,
+  page: Page,
+  preferredAgentName?: string,
+) {
   const selector = dialog.getByTestId("agent-profile-selector");
   await expect(selector).toBeVisible({ timeout: 10_000 });
-  await expect(async () => {
-    const text = await selector.innerText();
-    if (!text.includes("Select agent")) return;
-
-    await selector.click();
-    const option = page.getByRole("option").first();
-    await expect(option).toBeVisible({ timeout: 2_000 });
+  const selectedProfile = await selector.innerText();
+  const normalizedPreferredAgentName = preferredAgentName?.toLowerCase();
+  const shouldSelect = preferredAgentName
+    ? !selectedProfile.toLowerCase().includes(normalizedPreferredAgentName ?? "")
+    : selectedProfile.includes("Select agent");
+  if (shouldSelect) {
+    // Keep the picker open while its options render. Retrying the click can
+    // toggle the popover closed before a slow profile catalog becomes usable.
+    if ((await selector.getAttribute("aria-expanded")) !== "true") {
+      await selector.click();
+    }
+    await expect(selector).toHaveAttribute("aria-expanded", "true", { timeout: 10_000 });
+    const option = preferredAgentName
+      ? page.getByRole("option").filter({ hasText: preferredAgentName }).first()
+      : page.getByRole("option").first();
+    await expect(option).toBeVisible({ timeout: 10_000 });
     await option.click();
-    await expect(selector).not.toContainText("Select agent", { timeout: 2_000 });
-  }).toPass({ timeout: 10_000, intervals: [250, 500, 1_000] });
+    if (preferredAgentName) {
+      await expect
+        .poll(async () => (await selector.innerText()).toLowerCase(), { timeout: 10_000 })
+        .toContain(preferredAgentName.toLowerCase());
+    } else {
+      await expect(selector).not.toContainText("Select agent", { timeout: 10_000 });
+    }
+    await expect(page.getByTestId("quick-chat-agent-picker-content")).toBeHidden({
+      timeout: 5_000,
+    });
+  }
+}
+
+export async function addQuickChatRepository(
+  dialog: Locator,
+  page: Page,
+  repositoryId: string,
+  mobile: boolean,
+): Promise<void> {
+  const trigger = dialog.getByTestId(mobile ? "mobile-repository-manager" : "add-repository");
+  await expect(trigger).toBeVisible();
+  if (mobile) await trigger.tap();
+  else await trigger.click();
+
+  const sourceSurface = page.getByTestId(
+    mobile ? "mobile-repository-sheet-content" : "workspace-source-menu",
+  );
+  await expect(sourceSurface).toBeVisible();
+  if (
+    mobile &&
+    (await sourceSurface
+      .getByTestId("mobile-repository-management")
+      .isVisible()
+      .catch(() => false))
+  ) {
+    await sourceSurface.getByTestId("mobile-repository-add").tap();
+  }
+  const option = sourceSurface.locator(
+    `[data-testid="task-repository-local-option"][data-repository-id="${repositoryId}"]`,
+  );
+  await expect(option).toBeVisible();
+  if (mobile) await option.tap();
+  else await option.click();
+  await expect(sourceSurface).toBeHidden();
+}
+
+export async function addQuickChatFolder(
+  dialog: Locator,
+  page: Page,
+  folderPath: string,
+  mobile: boolean,
+): Promise<void> {
+  const trigger = dialog.getByTestId(mobile ? "mobile-repository-manager" : "add-repository");
+  await expect(trigger).toBeVisible();
+  if (mobile) await trigger.tap();
+  else await trigger.click();
+
+  const sourceSurface = page.getByTestId(
+    mobile ? "mobile-repository-sheet-content" : "workspace-source-menu",
+  );
+  await expect(sourceSurface).toBeVisible();
+  if (
+    mobile &&
+    (await sourceSurface
+      .getByTestId("mobile-repository-management")
+      .isVisible()
+      .catch(() => false))
+  ) {
+    await sourceSurface.getByTestId("mobile-repository-add").tap();
+  }
+  const folderTab = sourceSurface.getByTestId("workspace-source-menu-folder");
+  if (mobile) await folderTab.tap();
+  else await folderTab.click();
+
+  const input = sourceSurface.getByTestId("folder-picker-path-input");
+  await expect(input).toBeVisible();
+  await input.fill(folderPath);
+  const go = sourceSurface.getByTestId("folder-picker-path-go");
+  if (mobile) await go.tap();
+  else await go.click();
+  const choose = sourceSurface.getByTestId("folder-picker-choose");
+  await expect(choose).toBeEnabled({ timeout: 15_000 });
+  if (mobile) await choose.tap();
+  else await choose.click();
+  await expect(sourceSurface).toBeHidden();
+}
+
+export async function addQuickChatRemoteRepository(
+  dialog: Locator,
+  page: Page,
+  remoteUrl: string,
+  mobile: boolean,
+): Promise<void> {
+  const trigger = dialog.getByTestId(mobile ? "mobile-repository-manager" : "add-repository");
+  await expect(trigger).toBeVisible();
+  if (mobile) await trigger.tap();
+  else await trigger.click();
+
+  const sourceSurface = page.getByTestId(
+    mobile ? "mobile-repository-sheet-content" : "workspace-source-menu",
+  );
+  await expect(sourceSurface).toBeVisible();
+  if (
+    mobile &&
+    (await sourceSurface
+      .getByTestId("mobile-repository-management")
+      .isVisible()
+      .catch(() => false))
+  ) {
+    await sourceSurface.getByTestId("mobile-repository-add").tap();
+  }
+  const repositoryTab = sourceSurface.getByTestId("workspace-source-menu-repository");
+  if (mobile) await repositoryTab.tap();
+  else await repositoryTab.click();
+  const input = sourceSurface
+    .getByTestId("task-repository-picker")
+    .getByTestId("task-repository-picker-input");
+  await input.fill(remoteUrl);
+  await input.press("Enter");
+  await expect(sourceSurface).toBeHidden();
 }
 
 export async function waitForQuickChatComposerReady(dialog: Locator): Promise<Locator> {
   const editor = dialog.locator(".tiptap.ProseMirror:visible").first();
   await expect(editor).toBeVisible({ timeout: 15_000 });
-  await expect(dialog.locator('[data-testid="submit-message-button"]:visible').first()).toBeEnabled(
-    {
-      timeout: 30_000,
-    },
-  );
+  const send = dialog.getByTestId("submit-message-button");
+  await expect(send).toBeVisible({ timeout: 30000 });
+  if (await dialog.getByTestId("phone-composer-more").isVisible()) {
+    // An empty phone draft disables Send even after startup finishes.
+    await expect(dialog.getByTestId("chat-input-area")).toHaveAttribute(
+      "data-input-mode",
+      "direct",
+      { timeout: 30000 },
+    );
+  } else {
+    await expect(send).toBeEnabled({ timeout: 30000 });
+  }
   await expect(editor).toHaveAttribute("contenteditable", "true", { timeout: 30_000 });
   return editor;
 }
@@ -128,6 +304,12 @@ export async function waitForQuickChatComposerReady(dialog: Locator): Promise<Lo
  * so checking editability alone can submit a message too early.
  */
 export async function waitForQuickChatDirectInput(dialog: Locator): Promise<void> {
+  await expect(dialog.getByTestId("chat-input-area")).toHaveAttribute("data-input-mode", "direct", {
+    timeout: 15_000,
+  });
+  if (!(await dialog.getByTestId("phone-composer-more").isVisible())) {
+    await expect(dialog.getByTestId("submit-message-button")).toBeEnabled({ timeout: 15_000 });
+  }
   const idlePlaceholder = dialog
     .locator(
       '[data-placeholder="Continue working on the task..."]:visible, [data-placeholder="Continue working on the plan..."]:visible, [data-placeholder="Continue working on the file..."]:visible',
@@ -138,41 +320,79 @@ export async function waitForQuickChatDirectInput(dialog: Locator): Promise<void
   await expect(editor).toBeEditable({ timeout: 15_000 });
 }
 
-export async function startQuickChatFromSetup(dialog: Locator, page: Page) {
+export async function startQuickChatFromSetup(
+  dialog: Locator,
+  page: Page,
+  openingPrompt = "Please get ready for my next question.",
+  startResponse?: Promise<Response>,
+) {
   await selectAgentIfNeeded(dialog, page);
-  await expect(dialog.getByTestId("quick-chat-start")).toBeEnabled({ timeout: 10_000 });
-  await dialog.getByTestId("quick-chat-start").click();
+  const response = page.waitForResponse(
+    (candidate) =>
+      candidate.request().method() === "POST" &&
+      new URL(candidate.url()).pathname.endsWith("/quick-chat"),
+  );
+  await dialog.getByTestId("task-description-input").fill(openingPrompt);
+  await expect(dialog.getByTestId("quick-chat-send")).toBeEnabled({ timeout: 10_000 });
+  await dialog.getByTestId("quick-chat-send").click();
+  const started = (await (await response).json()) as {
+    task_id: string;
+    session_id: string;
+  };
+
+  if (startResponse) await startResponse;
 
   // The composer is intentionally editable during STARTING, so editability
   // alone is no longer a readiness signal. Wait for the submit gate to clear
   // before callers begin a turn; this keeps tests from typing into a draft that
   // cannot yet be submitted.
   await waitForQuickChatComposerReady(dialog);
+  await waitForQuickChatDirectInput(dialog);
+  return started;
 }
 
-export async function openQuickChatWithAgent(page: Page, navigateHome = true): Promise<Locator> {
+export async function openQuickChatWithAgent(
+  page: Page,
+  navigateHome = true,
+  startResponse?: Promise<Response>,
+): Promise<Locator> {
   const dialog = await openQuickChatSetup(page, navigateHome);
-  await startQuickChatFromSetup(dialog, page);
+  await startQuickChatFromSetup(dialog, page, undefined, startResponse);
+  // The composer becomes usable before the session model catalog is hydrated.
+  // Wait for the model control as well so callers can immediately inspect or
+  // change the session configuration without racing that second readiness gate.
+  await expect(dialog.getByRole("button", { name: "Session model settings" })).toBeVisible({
+    timeout: 30_000,
+  });
   return dialog;
 }
 
 export async function sendQuickChatMessage(dialog: Locator, page: Page, text: string) {
   const editor = dialog.locator(".tiptap.ProseMirror");
-  // With eager init, the agent boots during picker -> tab transition and the
-  // input can briefly toggle disabled while the FE store catches up. The whole
-  // fill + submit must retry as one unit: after a reopen the conversation can
-  // still be loading, so a fill can land on an editor that remounts (wiping
-  // the text) before the submit click. A successful send clears the editor
-  // synchronously, so each iteration either sends once and exits or sends
-  // nothing and retries.
+  // Retry draft preparation across eager-init remounts. Submission is performed
+  // once because the draft clears asynchronously after the acknowledgement.
   await expect(async () => {
     await expect(editor).toHaveAttribute("contenteditable", "true", { timeout: 1_000 });
     await editor.click({ timeout: 1_000 });
     await editor.fill(text, { timeout: 1_000 });
-    await expect(editor).toHaveText(text, { timeout: 1_000 });
-    await dialog.getByTestId("submit-message-button").click({ timeout: 1_000 });
-    await expect(editor).toHaveText("", { timeout: 2_000 });
+    await expect
+      .poll(
+        () =>
+          editor.evaluate((element) => (element as HTMLElement).innerText.replace(/\n{2,}/g, "\n")),
+        { timeout: 1_000 },
+      )
+      .toBe(text);
   }).toPass({ timeout: 30_000, intervals: [250, 500, 1_000] });
+  await expect(dialog.getByTestId("submit-message-button")).toBeEnabled({ timeout: 15000 });
+  await dialog.getByTestId("submit-message-button").click();
+  await expect(editor).toHaveText("", { timeout: 15_000 });
+}
+
+export async function expandBulkTurn(dialog: Locator, mobile: boolean) {
+  const row = dialog
+    .locator("[data-completed-turn-row]")
+    .filter({ hasText: "Bulk message 20 of 20" });
+  await revealTurnRow(dialog, row, mobile);
 }
 
 export async function readQuickChatViewportLayout(dialog: Locator) {

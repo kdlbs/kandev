@@ -2,7 +2,7 @@
 status: active
 system: ui
 created: 2026-08-24
-updated: 2026-09-10
+updated: 2026-10-16
 owners:
   - kandev
 ---
@@ -163,10 +163,18 @@ repository resources, so that I can understand the consequence before acting.
 - **AC-UI-TASK-CLEANUP-CONFIRMATION-001.14:** At phone widths, the discard
   selection shall remain inside the existing centered dialog and its scrolling
   body. Its label shall provide a touch target of at least 44 CSS px.
+- **AC-UI-TASK-CLEANUP-CONFIRMATION-001.15:** When a task uses an inherited
+  parent workspace, its delete confirmation shall state that any running agent
+  sessions for the task will be stopped and that the parent task's worktree,
+  branch, and files remain untouched. It shall omit statements that the task's
+  worktree or branch will be deleted.
 
 Consent inspection, clean-workspace suppression, and failure recovery follow
-[task runtime cleanup](../../tasks/requirements/runtime-cleanup.md),
-`AC-TASKS-RUNTIME-CLEANUP-001.14` through `.17`.
+[normal task deletion](../../tasks/system-design/dirty-worktree-deletion.md).
+The explicit keep-files alternative follows
+[task deletion recovery](../../tasks/requirements/task-delete-recovery.md),
+`REQ-TASKS-DELETE-RECOVERY-001`. The task system owns that choice and its
+outcome. It reuses this document's presentation contract.
 
 ## Out of scope
 

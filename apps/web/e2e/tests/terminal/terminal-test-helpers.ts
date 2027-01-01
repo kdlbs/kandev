@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 
 export type TerminalThemeSnapshot = {
   background?: string;
@@ -81,6 +82,33 @@ export async function readTerminalHostBuffer(host: Locator): Promise<string> {
     type XtermHost = HTMLElement & { __xtermReadBuffer?: () => string };
     return (element as XtermHost).__xtermReadBuffer?.() ?? "";
   });
+}
+
+// @covers AC-UI-QUICK-TERMINAL-001.23
+export async function expectQuickTerminalFits(dialog: Locator, expectedLastLine?: string) {
+  const host = dialog.getByTestId("quick-terminal-terminal");
+  await waitForFiniteAnimations(dialog);
+  await host.evaluate(async () => {
+    await document.fonts.ready;
+    // Let ResizeObserver fit the grid before measuring a newly enlarged host.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  const lastRow = host.locator(".xterm-rows > div:last-child");
+  await expect(lastRow).toBeVisible();
+  if (expectedLastLine) await expect(lastRow).toContainText(expectedLastLine);
+  await expect
+    .poll(
+      () =>
+        host.evaluate((el) => {
+          const row = el.querySelector(".xterm-rows > div:last-child");
+          if (!row) return Number.POSITIVE_INFINITY;
+          const bottom =
+            el.getBoundingClientRect().bottom - parseFloat(getComputedStyle(el).paddingBottom);
+          return row.getBoundingClientRect().bottom - bottom;
+        }),
+      { message: "The last terminal row must clear the bottom padding" },
+    )
+    .toBeLessThanOrEqual(1);
 }
 
 export async function readTerminalViewportY(host: Locator): Promise<number> {

@@ -5,25 +5,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { UtilityGenerationResult } from "@/hooks/use-utility-agent-generator";
 import type { FileAttachment } from "./chat/file-attachment";
 
-const {
-  mockCreateTask,
-  mockReplaceTaskUrl,
-  mockSetActiveTask,
-  mockSetActiveSession,
-  mockHasPendingAttachmentUploads,
-} = vi.hoisted(() => ({
-  mockCreateTask: vi.fn(),
-  mockReplaceTaskUrl: vi.fn(),
-  mockSetActiveTask: vi.fn(),
-  mockSetActiveSession: vi.fn(),
-  mockHasPendingAttachmentUploads: vi.fn(),
-}));
+const { mockCreateTask, mockRouterReplace, mockSetActiveSession, mockHasPendingAttachmentUploads } =
+  vi.hoisted(() => ({
+    mockCreateTask: vi.fn(),
+    mockRouterReplace: vi.fn(),
+    mockSetActiveSession: vi.fn(),
+    mockHasPendingAttachmentUploads: vi.fn(),
+  }));
 
 const mockToast = vi.fn();
 const mockEnhancePrompt = vi.fn();
 
 vi.mock("@/components/toast-provider", () => ({
   useToast: () => ({ toast: mockToast }),
+  useOptionalToast: () => ({ toast: mockToast }),
 }));
 
 vi.mock("@/hooks/use-utility-agent-generator", () => ({
@@ -37,26 +32,30 @@ vi.mock("@/lib/api/domains/kanban-api", () => ({
   createTask: mockCreateTask,
 }));
 
-vi.mock("@/lib/links", () => ({
-  replaceTaskUrl: mockReplaceTaskUrl,
+vi.mock("@/lib/routing/client-router", () => ({
+  useRouter: () => ({ replace: mockRouterReplace }),
 }));
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
     selector({
-      setActiveTask: mockSetActiveTask,
       setActiveSession: mockSetActiveSession,
     }),
 }));
 
 vi.mock("@/components/task-create-dialog-helpers", () => ({
   buildRepositoriesPayload: vi.fn(() => []),
+  buildWorkspaceSourcesPayload: vi.fn(() => []),
   hasPendingAttachmentUploads: (...args: Parameters<typeof mockHasPendingAttachmentUploads>) =>
     mockHasPendingAttachmentUploads(...args),
   toMessageAttachments: vi.fn(() => []),
 }));
 
-import { useSubtaskPromptZone, useSubtaskSubmit } from "./use-subtask-submit";
+import {
+  shouldSubmitFreshBranch,
+  useSubtaskPromptZone,
+  useSubtaskSubmit,
+} from "./use-subtask-submit";
 
 const GENERATED_RESULT = {
   content: "improved prompt",
@@ -254,6 +253,9 @@ describe("useSubtaskSubmit", () => {
     vi.clearAllMocks();
     mockHasPendingAttachmentUploads.mockReturnValue(false);
     mockCreateTask.mockResolvedValue({ id: CREATED_TASK_ID, session_id: CREATED_SESSION_ID });
+    mockRouterReplace.mockImplementation((_href: string, options: { onNavigated: () => void }) =>
+      options.onNavigated(),
+    );
   });
 
   it("sends the auto-title contract without a title", async () => {
@@ -270,12 +272,68 @@ describe("useSubtaskSubmit", () => {
     );
     expect(mockCreateTask.mock.calls[0][0]).not.toHaveProperty("title");
     expect(opts.onClose).toHaveBeenCalledOnce();
-    expect(mockSetActiveTask).toHaveBeenCalledWith(CREATED_TASK_ID);
     expect(mockSetActiveSession).toHaveBeenCalledWith(CREATED_TASK_ID, CREATED_SESSION_ID);
-    expect(mockReplaceTaskUrl).toHaveBeenCalledWith(CREATED_TASK_ID);
-    expect(onClose.mock.invocationCallOrder[0]).toBeLessThan(
-      mockReplaceTaskUrl.mock.invocationCallOrder[0],
+    expect(mockRouterReplace).toHaveBeenCalledWith(
+      `/t/${CREATED_TASK_ID}?sessionId=${CREATED_SESSION_ID}`,
+      { scroll: false, onNavigated: expect.any(Function) },
     );
+    expect(onClose.mock.invocationCallOrder[0]).toBeLessThan(
+      mockRouterReplace.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("blocks submission when a picker repository loses provider availability", async () => {
+    const opts = makeSubmitOptions({
+      fs: {
+        useRemote: false,
+        remoteRepos: [],
+        repositories: [],
+        discoveredRepositories: [],
+        repositorySelections: [
+          {
+            kind: "remote",
+            key: "remote-1",
+            url: "https://bitbucket.example.test/acme/app",
+            branch: "main",
+            source: "picker",
+            provider: "bitbucket",
+          },
+        ],
+        remoteProviderReadiness: { bitbucket: "unavailable" },
+      } as unknown as Parameters<typeof useSubtaskSubmit>[0]["fs"],
+    });
+    const { result } = renderHook(() => useSubtaskSubmit(opts));
+
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault: vi.fn() } as never);
+    });
+
+    expect(mockCreateTask).not.toHaveBeenCalled();
+    expect(opts.setIsCreating).not.toHaveBeenCalled();
+  });
+
+  it("blocks a new workspace subtask when its selected origin is unavailable", async () => {
+    const builders = await import("@/components/task-create-dialog-helpers");
+    const opts = makeSubmitOptions({
+      sourcePolicyInvalid: true,
+      fs: {
+        useRemote: false,
+        remoteRepos: [],
+        repositories: [{ key: "row-1", repositoryId: "repo-1", branch: "main" }],
+        discoveredRepositories: [],
+        agentProfileId: "",
+        executorProfileId: "ssh-profile",
+      } as unknown as Parameters<typeof useSubtaskSubmit>[0]["fs"],
+    });
+    const { result } = renderHook(() => useSubtaskSubmit(opts));
+
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault: vi.fn() } as never);
+    });
+
+    expect(mockCreateTask).not.toHaveBeenCalled();
+    expect(opts.setIsCreating).not.toHaveBeenCalled();
+    expect(builders.buildWorkspaceSourcesPayload).not.toHaveBeenCalled();
   });
 
   it("sends the autopilot creation flag for a subtask", async () => {
@@ -290,7 +348,7 @@ describe("useSubtaskSubmit", () => {
   });
 
   it("passes fresh-branch metadata when a local executor uses a policy row", async () => {
-    const buildRepositoriesPayload = await import("@/components/task-create-dialog-helpers");
+    const builders = await import("@/components/task-create-dialog-helpers");
     const opts = makeSubmitOptions({
       isLocalExecutor: true,
       fs: {
@@ -317,11 +375,101 @@ describe("useSubtaskSubmit", () => {
       await result.current.handleSubmit({ preventDefault: vi.fn() } as never);
     });
 
-    expect(buildRepositoriesPayload.buildRepositoriesPayload).toHaveBeenCalledWith(
+    expect(builders.buildWorkspaceSourcesPayload).toHaveBeenCalledWith(
       expect.objectContaining({
         isLocalExecutor: true,
         freshBranch: { confirmDiscard: false, consentedDirtyFiles: [] },
       }),
+    );
+  });
+
+  it("drops stale fresh-branch metadata after a second local row is added", async () => {
+    const builders = await import("@/components/task-create-dialog-helpers");
+    const opts = makeSubmitOptions({
+      isLocalExecutor: true,
+      fs: {
+        useRemote: false,
+        remoteRepos: [],
+        prInfoByUrl: {},
+        repositorySelections: [
+          { kind: "local", key: "row-1", repositoryId: "repo-1", branch: "main" },
+          { kind: "local", key: "row-2", localPath: "/work/second", branch: "main" },
+        ],
+        repositories: [],
+        discoveredRepositories: [],
+        agentProfileId: "",
+        executorProfileId: "local-profile",
+        freshBranchEnabled: true,
+      } as unknown as Parameters<typeof useSubtaskSubmit>[0]["fs"],
+    });
+    const { result } = renderHook(() => useSubtaskSubmit(opts));
+
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault: vi.fn() } as never);
+    });
+
+    expect(builders.buildWorkspaceSourcesPayload).toHaveBeenCalledWith(
+      expect.not.objectContaining({ freshBranch: expect.anything() }),
+    );
+  });
+
+  it("requires one current local selection before serializing a fresh branch", () => {
+    const selection = {
+      kind: "local" as const,
+      key: "row-1",
+      repositoryId: "repo-1",
+      branch: "main",
+    };
+    expect(
+      shouldSubmitFreshBranch({
+        selections: [selection],
+        freshBranchEnabled: true,
+        workspaceMode: "new_workspace",
+        isLocalExecutor: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldSubmitFreshBranch({
+        selections: [selection, { ...selection, key: "row-2" }],
+        freshBranchEnabled: true,
+        workspaceMode: "new_workspace",
+        isLocalExecutor: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("passes the ordered mixed selection to the shared repository serializer", async () => {
+    const builders = await import("@/components/task-create-dialog-helpers");
+    const selections = [
+      { kind: "local", key: "local-1", repositoryId: "repo-local", branch: "main" },
+      {
+        kind: "remote",
+        key: "remote-1",
+        url: "https://github.com/acme/remote",
+        branch: "develop",
+        source: "paste",
+      },
+    ] as const;
+    const opts = makeSubmitOptions({
+      fs: {
+        useRemote: false,
+        remoteRepos: [],
+        repositorySelections: [...selections],
+        prInfoByUrl: {},
+        repositories: [],
+        discoveredRepositories: [],
+        agentProfileId: "",
+        executorProfileId: "local-profile",
+      } as unknown as Parameters<typeof useSubtaskSubmit>[0]["fs"],
+    });
+    const { result } = renderHook(() => useSubtaskSubmit(opts));
+
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault: vi.fn() } as never);
+    });
+
+    expect(builders.buildWorkspaceSourcesPayload).toHaveBeenCalledWith(
+      expect.objectContaining({ selections: [...selections] }),
     );
   });
 

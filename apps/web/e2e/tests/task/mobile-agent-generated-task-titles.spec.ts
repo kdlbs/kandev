@@ -32,13 +32,16 @@ test.describe("Agent-generated task titles on mobile", () => {
       expect(
         await testPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       ).toBe(true);
-      await testPage.getByTestId("mobile-session-menu").click();
+      await testPage.getByTestId("mobile-task-picker-trigger").click();
       const taskSheet = testPage.getByRole("dialog", { name: "Tasks" });
       const taskRow = taskSheet
         .getByTestId("sidebar-task-item")
         .filter({ hasText: "Mobile title parent" });
       await taskRow.getByRole("button", { name: "Task actions" }).click();
-      await testPage.getByRole("menuitem", { name: "Create Subtask", exact: true }).click();
+      await testPage
+        .getByTestId("sidebar-task-action-sheet")
+        .getByRole("button", { name: "Create Subtask", exact: true })
+        .click();
 
       const subtaskDialog = testPage.getByTestId("new-subtask-dialog");
       await expect(subtaskDialog).toBeVisible();

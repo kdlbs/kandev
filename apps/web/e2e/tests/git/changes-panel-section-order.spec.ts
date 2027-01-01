@@ -484,6 +484,7 @@ test.describe("Changes panel section ordering", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }) => {
     test.setTimeout(120_000);
 
@@ -520,12 +521,24 @@ test.describe("Changes panel section ordering", () => {
     await expect(testPage.getByTestId("unstaged-files-section")).toBeVisible({ timeout: 15_000 });
     await expect(testPage.getByTestId("staged-files-section")).not.toBeVisible();
 
+    await prCapture.screenshot("unstaged");
+    fs.mkdirSync(path.join(repoDir, "docs"), { recursive: true });
+    git.createFile("docs/usage.md", "Usage");
     // Now stage the file
     git.stageFile("staged-test.txt");
 
     // Staged section should appear
     await expect(testPage.getByTestId("staged-files-section")).toBeVisible({ timeout: 15_000 });
 
+    const staged = session.changes.getByTestId("staged-files-section");
+    const unstaged = session.changes.getByTestId("unstaged-files-section");
+    await expect(unstaged.getByText("usage.md", { exact: true })).toBeVisible();
+    await expectAbove(staged, unstaged);
+    await prCapture.screenshot("mixed");
+    await unstaged.getByTestId("repo-group-action").click();
+    await expect(unstaged).toHaveCount(0);
+    await prCapture.screenshot("staged");
+    git.exec("git rm -f docs/usage.md");
     // Clean up
     git.exec("git reset HEAD -- staged-test.txt");
     git.exec("git checkout -- .");

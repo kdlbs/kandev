@@ -2,12 +2,13 @@
 
 import { useEffect, useMemo } from "react";
 import { IconEdit, IconTrash, IconChevronDown, IconExternalLink } from "@tabler/icons-react";
+import { Switch } from "@kandev/ui/switch";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Separator } from "@kandev/ui/separator";
 import { Textarea } from "@kandev/ui/textarea";
 import { SettingsPageTemplate } from "@/components/settings/settings-page-template";
-import { SettingsTarget } from "@/components/settings/settings-target";
+import { SettingsGroup, SettingsRow } from "@/components/settings/settings-group";
 import { GENERAL_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/preferences";
 import { Combobox, type ComboboxOption } from "@/components/combobox";
 import { EditableCard } from "@/components/settings/editable-card";
@@ -41,6 +42,7 @@ import { LSP_LANGUAGE_OPTIONS } from "./lsp-language-options";
 import { Trans, useTranslation } from "react-i18next";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { SETTINGS_TYPOGRAPHY } from "@/components/settings/settings-typography";
+import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 
 /**
  * Code identifiers rendered inside `<Trans>` copy. They are passed as
@@ -49,6 +51,7 @@ import { SETTINGS_TYPOGRAPHY } from "@/components/settings/settings-typography";
  * an LSP method breaks the thing it names.
  */
 const LSP_CONFIG_METHOD = "workspace/configuration";
+const EDITORS_TITLE_KEY = "settings:editors";
 
 type LspServerConfigSectionProps = {
   lspConfigStrings: Record<string, string>;
@@ -184,12 +187,15 @@ function CustomEditorRow({
   deleteRequest,
 }: CustomEditorRowProps) {
   const { t } = useTranslation();
+  const canManage = useIsAdmin();
   return (
     <EditableCard
       key={editor.id}
-      isEditing={editingId === editor.id}
+      isEditing={canManage && editingId === editor.id}
       historyId={`editor-${editor.id}`}
-      onOpen={() => setEditingId(editor.id)}
+      onOpen={() => {
+        if (canManage) setEditingId(editor.id);
+      }}
       onClose={() => setEditingId(null)}
       renderEdit={({ close }) => (
         <EditorForm
@@ -205,8 +211,8 @@ function CustomEditorRow({
       )}
       renderPreview={({ open }) => (
         <div
-          className="rounded-lg border border-border/70 bg-background p-4 flex flex-col gap-3 cursor-pointer md:flex-row md:items-center md:justify-between"
-          onClick={open}
+          className={`rounded-lg border border-border/70 bg-background p-4 flex flex-col gap-3 ${canManage ? "cursor-pointer" : ""} md:flex-row md:items-center md:justify-between`}
+          onClick={canManage ? open : undefined}
         >
           <div className="min-w-0">
             <div className="break-words font-medium text-sm text-foreground">{editor.name}</div>
@@ -215,32 +221,36 @@ function CustomEditorRow({
             </div>
           </div>
           <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className={settingsActionClassName("cursor-pointer")}
-              onClick={(event) => {
-                event.stopPropagation();
-                open();
-              }}
-            >
-              <IconEdit className="h-4 w-4" />
-              {t("settings:edit")}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className={settingsActionClassName("cursor-pointer")}
-              onClick={(event) => {
-                event.stopPropagation();
-                void deleteRequest.run(editor.id);
-              }}
-            >
-              <IconTrash className="h-4 w-4" />
-              {t("settings:remove")}
-            </Button>
+            {canManage && (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={settingsActionClassName("cursor-pointer")}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    open();
+                  }}
+                >
+                  <IconEdit className="h-4 w-4" />
+                  {t("settings:edit")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={settingsActionClassName("cursor-pointer")}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void deleteRequest.run(editor.id);
+                  }}
+                >
+                  <IconTrash className="h-4 w-4" />
+                  {t("settings:remove")}
+                </Button>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -259,20 +269,23 @@ function CustomEditorsList({
   deleteRequest,
 }: CustomEditorsListProps) {
   const { t } = useTranslation();
+  const canManage = useIsAdmin();
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <div className="text-sm font-medium text-foreground">{t("settings:customEditors")}</div>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setIsAdding(true)}
-          className={settingsActionClassName()}
-        >
-          {t("settings:addCustomEditor")}
-        </Button>
+        {canManage && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setIsAdding(true)}
+            className={settingsActionClassName()}
+          >
+            {t("settings:addCustomEditor")}
+          </Button>
+        )}
       </div>
-      {isAdding && (
+      {canManage && isAdding && (
         <EditorForm
           title={t("settings:newCustomEditor")}
           initialState={defaultFormState()}
@@ -286,7 +299,7 @@ function CustomEditorsList({
         />
       )}
       <div className="space-y-3">
-        {customEditors.length === 0 && !isAdding && (
+        {customEditors.length === 0 && (!canManage || !isAdding) && (
           <div className="rounded-lg border border-dashed border-border/70 bg-muted/30 p-4 text-sm text-muted-foreground">
             {t("settings:noCustomEditorsYet")}
           </div>
@@ -308,6 +321,7 @@ function CustomEditorsList({
 
 type EditorsSectionProps = {
   embedded: boolean;
+  showHeading?: boolean;
   defaultOptions: ComboboxOption[];
   defaultEditorId: string;
   baselineDefaultId: string;
@@ -326,6 +340,7 @@ type EditorsSectionProps = {
 
 function EditorsSection({
   embedded,
+  showHeading = true,
   defaultOptions,
   defaultEditorId,
   baselineDefaultId,
@@ -344,13 +359,14 @@ function EditorsSection({
   const { t } = useTranslation();
   return (
     <div className="space-y-6">
-      {embedded ? (
-        <h3 className={SETTINGS_TYPOGRAPHY.sectionTitle}>{t("settings:editors")}</h3>
-      ) : (
-        <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {t("settings:editors")}
-        </div>
-      )}
+      {showHeading &&
+        (embedded ? (
+          <h3 className={SETTINGS_TYPOGRAPHY.sectionTitle}>{t(EDITORS_TITLE_KEY)}</h3>
+        ) : (
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {t(EDITORS_TITLE_KEY)}
+          </div>
+        ))}
       <div className="space-y-2">
         <div className="text-sm font-medium text-foreground">{t("settings:default")}</div>
         <div
@@ -405,8 +421,42 @@ function EditorsSection({
   );
 }
 
+function MarkdownPreviewSetting({ state }: { state: EditorsSettingsState }) {
+  const { t } = useTranslation();
+  return (
+    <SettingsRow
+      id="setting-markdown-preview"
+      label={t("settings:markdownPreviewByDefault")}
+      description={t("settings:markdownPreviewByDefaultDescription")}
+      controlId="markdown-preview-default"
+      touchTarget="switch"
+      controlWrapperTestId="markdown-preview-control"
+      discoveryTargetId="setting-markdown-preview"
+      isDirty={state.markdownPreviewByDefault !== state.baselineMarkdownPreviewByDefault}
+      control={
+        <Switch
+          id="markdown-preview-default"
+          checked={state.markdownPreviewByDefault}
+          onCheckedChange={state.setMarkdownPreviewByDefault}
+        />
+      }
+    />
+  );
+}
+
+function discardEditorsDraft(state: EditorsSettingsState) {
+  state.setMarkdownPreviewByDefault(state.baselineMarkdownPreviewByDefault);
+  state.setDefaultEditorId(state.baselineDefaultId);
+  state.setLspAutoStartLanguages([...state.baselineLspAutoStart]);
+  state.setLspAutoInstallLanguages([...state.baselineLspAutoInstall]);
+  state.setLspStatusLocation(state.baselineLspStatusLocation);
+  state.setLspConfigStrings({ ...state.baselineLspConfigStrings });
+  state.setLspConfigErrors({});
+}
+
 function getEditorsSaveRevision(state: EditorsSettingsState): string {
   return JSON.stringify({
+    markdownPreviewByDefault: state.markdownPreviewByDefault,
     defaultEditorId: state.defaultEditorId,
     lspAutoStartLanguages: state.lspAutoStartLanguages,
     lspAutoInstallLanguages: state.lspAutoInstallLanguages,
@@ -447,7 +497,7 @@ export function EditorsSettings({ embedded = false }: { embedded?: boolean }) {
 
   return (
     <SettingsPageTemplate
-      title={t("settings:editors")}
+      title={t(EDITORS_TITLE_KEY)}
       description={t("settings:configureTheIncludedCodeEditorAnd")}
       // Explicit, because the template otherwise derives the save-contributor id
       // from `title` — which is now translated, and an identity must not be.
@@ -459,14 +509,17 @@ export function EditorsSettings({ embedded = false }: { embedded?: boolean }) {
       invalidReason={
         hasInvalidConfig ? t("settings:fixInvalidLspServerConfigurationBefore") : undefined
       }
+      onDiscard={() => discardEditorsDraft(state)}
       onSave={() => saveDefaultRequest.run()}
       showPageChrome={!embedded}
+      contentFrame="none"
     >
       <div className="space-y-6">
-        <SettingsTarget targetId={GENERAL_SETTINGS_TARGETS.fileEditor} className="space-y-4">
-          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            {t("settings:fileEditor")}
-          </div>
+        <SettingsGroup
+          title={t("settings:fileEditor")}
+          discoveryTargetId={GENERAL_SETTINGS_TARGETS.fileEditor}
+          contentClassName="space-y-4 divide-y-0"
+        >
           <LspLanguageCards
             lspAutoStartLanguages={state.lspAutoStartLanguages}
             lspAutoInstallLanguages={state.lspAutoInstallLanguages}
@@ -488,25 +541,29 @@ export function EditorsSettings({ embedded = false }: { embedded?: boolean }) {
             setExpandedConfigLang={state.setExpandedConfigLang}
             updateLspConfigString={updateLspConfigString}
           />
-        </SettingsTarget>
+        </SettingsGroup>
         <Separator />
-        <EditorsSection
-          embedded={embedded}
-          defaultOptions={defaultOptions}
-          defaultEditorId={state.defaultEditorId}
-          baselineDefaultId={state.baselineDefaultId}
-          availableEditors={availableEditors}
-          builtInEditors={builtInEditors}
-          onDefaultEditorChange={state.setDefaultEditorId}
-          customEditors={customEditors}
-          editingId={state.editingId}
-          setEditingId={state.setEditingId}
-          isAdding={state.isAdding}
-          setIsAdding={state.setIsAdding}
-          createRequest={createRequest}
-          updateRequest={updateRequest}
-          deleteRequest={deleteRequest}
-        />
+        <SettingsGroup title={t(EDITORS_TITLE_KEY)} contentClassName="space-y-4 divide-y-0">
+          <MarkdownPreviewSetting state={state} />
+          <EditorsSection
+            embedded={embedded}
+            showHeading={false}
+            defaultOptions={defaultOptions}
+            defaultEditorId={state.defaultEditorId}
+            baselineDefaultId={state.baselineDefaultId}
+            availableEditors={availableEditors}
+            builtInEditors={builtInEditors}
+            onDefaultEditorChange={state.setDefaultEditorId}
+            customEditors={customEditors}
+            editingId={state.editingId}
+            setEditingId={state.setEditingId}
+            isAdding={state.isAdding}
+            setIsAdding={state.setIsAdding}
+            createRequest={createRequest}
+            updateRequest={updateRequest}
+            deleteRequest={deleteRequest}
+          />
+        </SettingsGroup>
       </div>
     </SettingsPageTemplate>
   );

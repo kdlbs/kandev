@@ -82,7 +82,7 @@ func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Reque
 	repositorySets := b.repositorySetsForState(ctx, activeWorkspaceID, state)
 	repositoryBranchPolicies := b.repositoryBranchPoliciesForState(ctx, activeWorkspaceID, state)
 	steps := b.workflowStepsForWorkspace(ctx, activeWorkspaceID)
-	tasks, total := b.tasksForWorkspace(ctx, activeWorkspaceID, activeWorkflowID, settingsRepositoryID, tasksListSort)
+	tasks, total := b.tasksForWorkspace(ctx, activeWorkspaceID, activeWorkflowID, settingsRepositoryID, usermodels.TasksListApiSort(tasksListSort))
 	routeData := map[string]any{
 		"activeWorkspaceId":        activeWorkspaceID,
 		"workflows":                workflowsToDTOs(workflows),
@@ -403,7 +403,11 @@ func (b bootStateBuilder) tasksForWorkspace(ctx context.Context, workspaceID, wo
 		b.logBootError("list tasks page tasks", err)
 		return []taskdto.TaskDTO{}, 0
 	}
-	return b.taskDTOsWithSessionInfo(ctx, tasks), total
+	dtos := b.taskDTOsWithSessionInfo(ctx, tasks)
+	if b.taskSummary {
+		dtos = taskdto.ProjectTaskListSummaries(dtos)
+	}
+	return dtos, total
 }
 
 // mergeBootState overlays src key/value pairs onto dst.
@@ -441,9 +445,10 @@ func (b bootStateBuilder) addEditorsState(ctx context.Context, state map[string]
 		return
 	}
 	state["editors"] = map[string]any{
-		"items":   response.Editors,
-		"loaded":  true,
-		"loading": false,
+		"folderOpeningAvailable": response.FolderOpeningAvailable,
+		"items":                  response.Editors,
+		"loaded":                 true,
+		"loading":                false,
 	}
 }
 
@@ -686,18 +691,23 @@ func mapUserSettingsState(response userdto.UserSettingsResponse, workspaceID str
 		"shellOptions":                    response.ShellOptions,
 		"defaultEditorId":                 nullString(settings.DefaultEditorID),
 		"enablePreviewOnClick":            settings.EnablePreviewOnClick,
+		"escapeCancelsAgent":              settings.EscapeCancelsAgent,
 		"chatSubmitKey":                   defaultString(settings.ChatSubmitKey, "cmd_enter"),
 		"reviewAutoMarkOnScroll":          settings.ReviewAutoMarkOnScroll,
 		"confirmTaskArchive":              settings.ConfirmTaskArchive,
 		"preventAutoStartAgentOnOpen":     settings.PreventAutoStartAgentOnOpen,
 		"unreadDivider":                   settings.UnreadDivider,
+		"unreadTaskDot":                   settings.UnreadTaskDot,
+		"unreadTaskDotHideDelaySeconds":   settings.UnreadTaskDotHideDelaySeconds,
 		"agentGeneratedTaskTitles":        settings.AgentGeneratedTaskTitles,
+		"promptSuggestions":               settings.PromptSuggestions,
 		"autoFocusNewTasks":               settings.AutoFocusNewTasks,
 		"mcpTaskAgentProfileDefault":      usermodels.NormalizeMCPTaskAgentProfileDefault(settings.MCPTaskAgentProfileDefault),
 		"showAnchoredPromptBar":           settings.ShowAnchoredPromptBar,
 		"showScrollToLastPrompt":          settings.ShowScrollToLastPrompt,
 		"showScrollToStart":               settings.ShowScrollToStart,
 		"showTranscriptAutoScrollControl": settings.ShowTranscriptAutoScrollControl,
+		"showTurnChangedFiles":            settings.ShowTurnChangedFiles,
 		"showTodoListPanel":               settings.ShowTodoListPanel,
 
 		// Sub-option: only auto-pin when the agent's todo list is not empty.
@@ -707,9 +717,13 @@ func mapUserSettingsState(response userdto.UserSettingsResponse, workspaceID str
 		"lspAutoStartLanguages":             stringSlice(settings.LspAutoStartLanguages),
 		"lspAutoInstallLanguages":           stringSlice(settings.LspAutoInstallLanguages),
 		"lspServerConfigs":                  mapStringMap(settings.LspServerConfigs),
+		"markdownPreviewByDefault":          settings.MarkdownPreviewByDefault,
 		"lspStatusLocation":                 usermodels.NormalizeLspStatusLocation(settings.LspStatusLocation),
 		"savedLayouts":                      settings.SavedLayouts,
 		"sidebarViews":                      mapSidebarViews(settings.SidebarViews),
+		"sidebarViewsByWorkspace":           settings.SidebarViewsByWorkspace,
+		"sidebarLayoutsByWorkspace":         settings.SidebarLayoutsByWorkspace,
+		"officeTaskFiltersByWorkspace":      settings.OfficeTaskFiltersByWorkspace,
 		"sidebarActiveViewId":               nullString(settings.SidebarActiveViewID),
 		"sidebarDraft":                      mapSidebarDraft(settings.SidebarDraft),
 		"threadViews":                       mapThreadViews(settings.ThreadViews),
@@ -719,6 +733,7 @@ func mapUserSettingsState(response userdto.UserSettingsResponse, workspaceID str
 		"sidebarTaskColorAutomation":        settings.SidebarTaskColorAutomation,
 		"sidebarTaskColors":                 settings.SidebarTaskColors,
 		"taskCreateLastUsed":                mapTaskCreateLastUsed(settings.TaskCreateLastUsed),
+		"quickChatLastUsedByWorkspace":      mapQuickChatLastUsedByWorkspace(settings.QuickChatLastUsedByWorkspace),
 		"defaultUtilityAgentId":             nullString(settings.DefaultUtilityAgentID),
 		"defaultUtilityAgentProfileId":      nullString(settings.DefaultUtilityAgentProfileID),
 		"keyboardShortcuts":                 mapStringAny(settings.KeyboardShortcuts),
@@ -727,12 +742,15 @@ func mapUserSettingsState(response userdto.UserSettingsResponse, workspaceID str
 		"terminalFontSize":                  nullInt(settings.TerminalFontSize),
 		"changesPanelLayout":                changesPanelLayout(settings.ChangesPanelLayout),
 		"lastSeenDisplay":                   lastSeenDisplay(settings.LastSeenDisplay),
-		"azureDevOpsBrowsePreferences":      settings.AzureDevOpsBrowsePreferences,
+		"messageTimeDisplay":                usermodels.NormalizeMessageTimeDisplay(settings.MessageTimeDisplay),
+		"agentTabCloseBehavior":             usermodels.NormalizeAgentTabCloseBehavior(settings.AgentTabCloseBehavior),
 		"systemMetricsDisplay": map[string]any{
 			"showInTopbar": settings.SystemMetricsDisplay.ShowInTopbar,
 			"simplified":   settings.SystemMetricsDisplay.Simplified,
 		},
 		"appStatusBarEnabled":               settings.AppStatusBarEnabled,
+		"sidebarFastActionsEnabled":         settings.SidebarFastActionsEnabled,
+		"sidebarNewTaskStyle":               settings.SidebarNewTaskStyle,
 		"sidebarHoverEnabled":               settings.SidebarHoverEnabled,
 		"sidebarHoverDelayMs":               settings.SidebarHoverDelayMs,
 		"resolveSessionHostnames":           settings.ResolveSessionHostnames,
@@ -740,6 +758,7 @@ func mapUserSettingsState(response userdto.UserSettingsResponse, workspaceID str
 		"quickChatTabOrderByWorkspace":      settings.QuickChatTabOrderByWorkspace,
 		"hiddenWorkflowStepIds":             stringSliceMap(settings.KanbanHiddenStepIDs),
 		"workflowIdsWithAutoHideEmptySteps": stringSlice(settings.WorkflowIDsWithAutoHideEmptySteps),
+		"repositoryPickerSort":              usermodels.NormalizeRepositoryPickerSort(settings.RepositoryPickerSort),
 		"kanbanSort":                        usermodels.NormalizeKanbanSort(settings.KanbanSort),
 		"kanbanPriorityFilterTokens":        stringSlice(settings.KanbanPriorityFilterTokens),
 		"loaded":                            true,
@@ -768,23 +787,30 @@ func mapWorkspaceItemState(workspace taskdto.WorkspaceDTO) map[string]any {
 		"default_environment_id":          workspace.DefaultEnvironmentID,
 		"default_agent_profile_id":        workspace.DefaultAgentProfileID,
 		"default_config_agent_profile_id": workspace.DefaultConfigAgentProfileID,
+		"acp_idle_suspension_enabled":     workspace.ACPIdleSuspensionEnabled,
+		"acp_idle_timeout_minutes":        workspace.ACPIdleTimeoutMinutes,
 		"office_workflow_id":              nullString(workspace.OfficeWorkflowID),
 		"created_at":                      workspace.CreatedAt,
 		"updated_at":                      workspace.UpdatedAt,
 	}
 }
 
-// mapWorkflowItemState maps a workflow DTO to its SPA boot shape.
+// mapWorkflowItemState maps a workflow DTO to its SPA boot shape. It must carry
+// every field the workflow settings page saves: an omitted prompt reads there as
+// a cleared value and the next step save persists it. This mirrors the web
+// mapWorkflowItem in apps/web/lib/routing/route-bootstrap.ts.
 func mapWorkflowItemState(workflow taskdto.WorkflowDTO) map[string]any {
 	return map[string]any{
-		"id":               workflow.ID,
-		"workspaceId":      workflow.WorkspaceID,
-		"name":             workflow.Name,
-		"description":      workflow.Description,
-		"sortOrder":        workflow.SortOrder,
-		"agent_profile_id": nullString(workflow.AgentProfileID),
-		"hidden":           workflow.Hidden,
-		"style":            workflow.Style,
+		"id":                   workflow.ID,
+		"workspaceId":          workflow.WorkspaceID,
+		"name":                 workflow.Name,
+		"description":          workflow.Description,
+		"prompt":               stringValue(workflow.Prompt),
+		"sortOrder":            workflow.SortOrder,
+		"agent_profile_id":     nullString(workflow.AgentProfileID),
+		"auto_approve_fork_ci": workflow.AutoApproveForkCI,
+		"hidden":               workflow.Hidden,
+		"style":                workflow.Style,
 	}
 }
 
@@ -828,11 +854,25 @@ func mapKanbanTaskState(task taskdto.TaskDTO) map[string]any {
 			"position":        repo.Position,
 		})
 	}
-	return map[string]any{
+	state := map[string]any{
 		"id":                          task.ID,
+		"workspaceId":                 task.WorkspaceID,
+		"workflowId":                  task.WorkflowID,
+		"origin":                      task.Origin,
+		"metadata":                    task.Metadata,
+		"isArchived":                  task.ArchivedAt != nil,
+		"isFromOffice":                task.IsFromOffice,
+		"primaryExecutorId":           task.PrimaryExecutorID,
+		"primaryExecutorProfileId":    task.PrimaryExecutorProfileID,
+		"primaryExecutorType":         task.PrimaryExecutorType,
+		"primaryExecutorName":         task.PrimaryExecutorName,
+		"isRemoteExecutor":            task.IsRemoteExecutor,
+		"foregroundActivity":          task.ForegroundActivity,
 		"workflowStepId":              task.WorkflowStepID,
+		"identifier":                  nullString(task.Identifier),
 		"title":                       task.Title,
 		"description":                 task.Description,
+		"flagNote":                    task.FlagNote,
 		"position":                    task.Position,
 		"state":                       task.State,
 		"repositoryId":                primaryRepositoryID,
@@ -862,6 +902,7 @@ func mapKanbanTaskState(task taskdto.TaskDTO) map[string]any {
 		"blockedReason":      nullString(task.BlockedReason),
 		"dependsOn":          dependencyRefStates(task.DependsOn),
 		"blocks":             dependencyRefStates(task.Blocks),
+		"related":            dependencyRefStates(task.Related),
 		"startWhenUnblocked": task.StartWhenUnblocked,
 		// Parked-on-background-work projection, stamped by
 		// EnrichTaskParkedProjection before this mapper runs — omitting it here
@@ -875,6 +916,13 @@ func mapKanbanTaskState(task taskdto.TaskDTO) map[string]any {
 		"runnerEditable":         task.RunnerEditable,
 		"runnerIneligibleReason": task.RunnerIneligibleReason,
 	}
+	if task.Projection != "" {
+		state["projection"] = task.Projection
+	}
+	if task.DescriptionTruncated {
+		state["descriptionTruncated"] = true
+	}
+	return state
 }
 
 // dependencyRefStates maps dependency edge entries into the store shape. Returns
@@ -962,15 +1010,37 @@ func mapTaskCreateLastUsed(value usermodels.TaskCreateLastUsed) map[string]any {
 	if workflowIDsByWorkspace == nil {
 		workflowIDsByWorkspace = map[string]string{}
 	}
-	return map[string]any{
-		"repositoryId":           nullString(value.RepositoryID),
-		branchFieldKey:           nullString(value.Branch),
-		"agentProfileId":         nullString(value.AgentProfileID),
-		"executorProfileId":      nullString(value.ExecutorProfileID),
-		"workflowIdsByWorkspace": workflowIDsByWorkspace,
-		"synced": value.RepositoryID != "" || value.Branch != "" || value.AgentProfileID != "" ||
-			value.ExecutorProfileID != "" || len(workflowIDsByWorkspace) > 0,
+	workspaceSourcesByWorkspace := value.WorkspaceSourcesByWorkspace
+	if workspaceSourcesByWorkspace == nil {
+		workspaceSourcesByWorkspace = map[string][]usermodels.TaskCreateLastUsedSource{}
 	}
+	return map[string]any{
+		"repositoryId":                nullString(value.RepositoryID),
+		branchFieldKey:                nullString(value.Branch),
+		"agentProfileId":              nullString(value.AgentProfileID),
+		"executorProfileId":           nullString(value.ExecutorProfileID),
+		"workflowIdsByWorkspace":      workflowIDsByWorkspace,
+		"workspaceSourcesByWorkspace": workspaceSourcesByWorkspace,
+		"synced": value.RepositoryID != "" || value.Branch != "" || value.AgentProfileID != "" ||
+			value.ExecutorProfileID != "" || len(workflowIDsByWorkspace) > 0 || len(workspaceSourcesByWorkspace) > 0,
+	}
+}
+
+func mapQuickChatLastUsedByWorkspace(values map[string]usermodels.QuickChatLastUsed) map[string]any {
+	mapped := make(map[string]any, len(values))
+	for workspaceID, value := range values {
+		sources := value.WorkspaceSources
+		if sources == nil {
+			sources = []usermodels.TaskCreateLastUsedSource{}
+		}
+		mapped[workspaceID] = map[string]any{
+			"agentProfileId":    nullString(value.AgentProfileID),
+			"executorId":        nullString(value.ExecutorID),
+			"executorProfileId": nullString(value.ExecutorProfileID),
+			"workspaceSources":  sources,
+		}
+	}
+	return mapped
 }
 
 // resolveActiveOfficeWorkspaceID returns the first candidate — general cookie,

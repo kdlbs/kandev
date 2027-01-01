@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
     | "none-compatible",
   shortcutHandler: null as ((event: unknown) => void) | null,
   submitDeps: {} as Record<string, unknown>,
+  workflowAgentOverridesBlockedReason: undefined as string | undefined,
 }));
 
 vi.mock("@/lib/keyboard/constants", () => ({ SHORTCUTS: { SUBMIT: "submit" } }));
@@ -38,28 +39,28 @@ vi.mock("@/hooks/use-prompt-result-delivery", () => ({
   }),
 }));
 vi.mock("@/components/toast-provider", () => ({ useToast: () => ({ toast: vi.fn() }) }));
-vi.mock("@/components/state-provider", () => ({
-  useAppStoreApi: () => ({
-    getState: () => ({
-      repositoryBranchPolicies: { revisionByRepositoryId: {} },
-    }),
-  }),
-  useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({
-      userSettings: { agentGeneratedTaskTitles: mocks.agentGeneratedTaskTitles },
-      upsertRepository: vi.fn(),
-      setRepositoryBranchPolicies: vi.fn(),
-      setRepositoryBranchPoliciesLoading: vi.fn(),
-      repositorySets: {
-        itemsByWorkspaceId: {},
-        loadingByWorkspaceId: {},
-        loadedByWorkspaceId: {},
-        revisionByWorkspaceId: {},
-      },
-      setRepositorySets: vi.fn(),
-      setRepositorySetsLoading: vi.fn(),
-    }),
-}));
+vi.mock("@/components/state-provider", () => {
+  const getState = () => ({
+    userSettings: { agentGeneratedTaskTitles: mocks.agentGeneratedTaskTitles },
+    upsertRepository: vi.fn(),
+    setRepositoryBranchPolicies: vi.fn(),
+    setRepositoryBranchPoliciesLoading: vi.fn(),
+    repositorySets: {
+      itemsByWorkspaceId: { "workspace-1": [] },
+      loadingByWorkspaceId: {},
+      loadedByWorkspaceId: { "workspace-1": true },
+      revisionByWorkspaceId: {},
+    },
+    setRepositorySets: vi.fn(),
+    setRepositorySetsLoading: vi.fn(),
+    repositoryBranchPolicies: { revisionByRepositoryId: {} },
+  });
+  const store = { getState };
+  return {
+    useAppStoreApi: () => store,
+    useAppStore: (selector: (state: unknown) => unknown) => selector(getState()),
+  };
+});
 vi.mock("@/components/task-create-dialog-submit", () => ({
   useTaskSubmitHandlers: (deps: Record<string, unknown>) => {
     mocks.submitDeps = deps;
@@ -68,6 +69,16 @@ vi.mock("@/components/task-create-dialog-submit", () => ({
 }));
 vi.mock("@/components/task-create-dialog-workflow-context", () => ({
   useResolvedTaskCreateWorkflowContext: (props: TaskCreateDialogProps) => props,
+}));
+vi.mock("@/components/task-create-dialog-workflow-agent-override-validation", () => ({
+  buildWorkflowAgentOverrideValidation: () => ({
+    rows: [],
+    options: [],
+    loading: false,
+    error: false,
+    invalid: Boolean(mocks.workflowAgentOverridesBlockedReason),
+    blockedReason: mocks.workflowAgentOverridesBlockedReason,
+  }),
 }));
 vi.mock("@/components/task-create-dialog-state", () => ({
   computeIsTaskStarted: () => false,
@@ -102,6 +113,10 @@ vi.mock("@/components/task-create-dialog-state", () => ({
     setExecutorId: vi.fn(),
     setSelectedWorkflowId: vi.fn(),
     setFetchedSteps: vi.fn(),
+    mcpServerIds: [],
+    setMcpServerIds: vi.fn(),
+    mcpServerIdsDirty: false,
+    setMcpServerIdsDirty: vi.fn(),
     clearDraft: vi.fn(),
     currentDefaults: { description: "" },
   }),
@@ -109,7 +124,9 @@ vi.mock("@/components/task-create-dialog-state", () => ({
     workflows: [],
     agentProfiles: [],
     executors: [],
-    snapshots: [],
+    snapshots: {},
+    workspaceSnapshotRead: {},
+    selectedWorkflowSteps: { status: "idle", steps: [], retry: vi.fn() },
     repositories: [],
     repositoriesLoading: false,
     refreshRepositories: vi.fn(),
@@ -139,6 +156,19 @@ vi.mock("@/components/task-create-dialog-state", () => ({
       selectedExecutorProfileName: "",
       executorHint: "",
       hasRepositorySelection: false,
+      executorSourcePolicy: {
+        capabilities: {
+          canAddFolders: true,
+          canChooseCheckoutBranch: false,
+          requiresCloneableLocalRepository: false,
+          executorCapabilitiesKnown: true,
+        },
+        mode: "scratch",
+        folderAvailable: true,
+        folderDisabledReason: undefined,
+        incompatible: false,
+        incompatibleReason: undefined,
+      },
     },
   }),
   useTaskCreateDialogEffects: vi.fn(),
@@ -165,6 +195,7 @@ describe("useTaskCreateDialogSetup auto-title mode", () => {
     mocks.agentCompatState = "compatible";
     mocks.shortcutHandler = null;
     mocks.submit.mockReset();
+    mocks.workflowAgentOverridesBlockedReason = undefined;
   });
 
   it.each([
@@ -203,6 +234,25 @@ describe("compatibility submit guard", () => {
       mocks.shortcutHandler?.(shortcutEvent);
 
       expect(event.preventDefault).toHaveBeenCalledTimes(1);
+      expect(shortcutEvent.preventDefault).toHaveBeenCalledTimes(1);
+      expect(mocks.submit).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("workflow override keyboard submit guard", () => {
+  it.each(["replacement profile is unavailable", "workflow agents could not be loaded"])(
+    "blocks create submission when validation fails: %s",
+    (blockedReason) => {
+      mocks.workflowAgentOverridesBlockedReason = blockedReason;
+      const { result } = renderHook(() => useTaskCreateDialogSetup({ ...props, mode: "create" }));
+      const formEvent = { preventDefault: vi.fn() } as unknown as FormEvent;
+      const shortcutEvent = { preventDefault: vi.fn() } as unknown as FormEvent;
+
+      result.current.guardedHandleSubmit(formEvent);
+      mocks.shortcutHandler?.(shortcutEvent);
+
+      expect(formEvent.preventDefault).toHaveBeenCalledTimes(1);
       expect(shortcutEvent.preventDefault).toHaveBeenCalledTimes(1);
       expect(mocks.submit).not.toHaveBeenCalled();
     },

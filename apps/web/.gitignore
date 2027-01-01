@@ -24,6 +24,7 @@ blob-report/
 
 # production
 /build
+/dist-browser-demo/
 
 # misc
 .DS_Store
@@ -44,3 +45,4 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+/.pr-assets-history/

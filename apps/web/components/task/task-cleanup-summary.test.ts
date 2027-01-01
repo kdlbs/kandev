@@ -1,11 +1,119 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { i18n } from "@/lib/i18n";
-import { getCleanupSummary, getBulkCleanupSummary } from "./task-cleanup-summary";
+import {
+  getArchiveCleanupSummary,
+  getBulkArchiveCleanupSummary,
+  getCleanupSummary,
+  getBulkCleanupSummary,
+} from "./task-cleanup-summary";
 
 const AGENT_STOP_EFFECT = "Any running agent sessions will be stopped.";
 
 afterEach(async () => {
   await i18n.changeLanguage("en");
+});
+
+describe("getCleanupSummary (scope-aware task)", () => {
+  it("describes cleanup of a scratch Worktree from the preflight executor count", () => {
+    const summary = getCleanupSummary("worktree", {
+      scope: {
+        folder_only_host: false,
+        folders: [],
+        folder_count: 0,
+        folder_task_count: 0,
+        locations: ["host"],
+        cleanup_executor_counts: { worktree: 1 },
+        task: null,
+      },
+    });
+
+    expect(summary.effects).toEqual([
+      "The task's git worktree and its branch will be deleted.",
+      AGENT_STOP_EFFECT,
+    ]);
+    expect(summary.notes).toEqual(["Your main repo and other branches are not affected."]);
+  });
+
+  it("uses the preflight scope for folder-only host tasks", () => {
+    const summary = getCleanupSummary("worktree", {
+      scope: {
+        folder_only_host: true,
+        folders: [{ display_name: "Downloads", local_path: "/home/me/Downloads" }],
+        folder_count: 1,
+        folder_task_count: 1,
+        locations: ["host"],
+        cleanup_executor_counts: {},
+        task: null,
+      },
+    });
+
+    expect(summary.effects).toEqual([AGENT_STOP_EFFECT]);
+    expect(summary.notes).toEqual([
+      "Folders used by this task are not deleted. Their files stay where they are.",
+    ]);
+  });
+
+  it("can omit the folder note when a folder-only notice replaces it", () => {
+    const summary = getCleanupSummary("worktree", {
+      suppressFolderNote: true,
+      scope: {
+        folder_only_host: true,
+        folders: [{ display_name: "Downloads", local_path: "/home/me/Downloads" }],
+        folder_count: 1,
+        folder_task_count: 1,
+        locations: ["host"],
+        cleanup_executor_counts: {},
+        task: null,
+      },
+    });
+
+    expect(summary.effects).toEqual([AGENT_STOP_EFFECT]);
+    expect(summary.notes).toEqual([]);
+  });
+
+  it("discloses a legacy folder that is removed with its worktree", () => {
+    const summary = getCleanupSummary("worktree", {
+      scope: {
+        folder_only_host: false,
+        folders: [],
+        folder_count: 0,
+        folder_task_count: 0,
+        worktree_removed_folders: [
+          { display_name: "legacy-assets", local_path: "/worktree/assets" },
+        ],
+        worktree_removed_folder_count: 1,
+        locations: ["host"],
+        cleanup_executor_counts: { worktree: 1 },
+        task: null,
+      },
+    });
+
+    expect(summary.notes).toEqual([
+      "Your main repo and other branches are not affected.",
+      "This folder is inside the task's worktree and will be removed with it: /worktree/assets",
+    ]);
+    expect(summary.notes.join(" ")).not.toMatch(/not deleted|stay where they are/i);
+  });
+
+  it.each(["local_pc", "unknown-executor"])(
+    "keeps repository effects and adds a folder note for %s when both sources exist",
+    (executorType) => {
+      const summary = getCleanupSummary(executorType, {
+        scope: {
+          folder_only_host: false,
+          folders: [{ display_name: "Assets", local_path: "/repo/assets" }],
+          folder_count: 1,
+          folder_task_count: 1,
+          locations: ["host"],
+          cleanup_executor_counts: { worktree: 1 },
+          task: null,
+        },
+      });
+
+      expect(summary.effects.some((line) => /worktree/i.test(line))).toBe(true);
+      expect(summary.notes.join(" ")).toMatch(/Folders used by this task are not deleted/i);
+    },
+  );
 });
 
 describe("getCleanupSummary (single task)", () => {
@@ -23,6 +131,15 @@ describe("getCleanupSummary (single task)", () => {
     expect(effects[0]).toMatch(/branch/i);
     expect(effects[0]).toMatch(/deleted/i);
     expect(notes.join(" ")).toMatch(/not affected/i);
+  });
+
+  it("preserves the parent workspace for inherited-parent tasks", () => {
+    expect(getCleanupSummary("worktree", { sharesParentWorkspace: true })).toEqual({
+      effects: [AGENT_STOP_EFFECT],
+      notes: [
+        "This task shares its parent's workspace. The parent task's worktree, branch, and files are not touched.",
+      ],
+    });
   });
 
   it("describes local_docker container removal", () => {
@@ -93,7 +210,47 @@ describe("getCleanupSummary (single task)", () => {
   });
 });
 
+describe("archive cleanup summaries", () => {
+  it("explains immediate worktree removal and branch retention", () => {
+    const { effects, notes } = getArchiveCleanupSummary("worktree");
+    expect(effects[0]).toMatch(/Git worktrees and local changes are deleted on archive/i);
+    expect(effects[0]).toMatch(/local changes are deleted on archive/i);
+    expect(notes.join(" ")).toMatch(/unpublished local branches remain available/i);
+    expect(notes.join(" ")).not.toMatch(/all branches/i);
+  });
+
+  it("keeps non-worktree archive summaries unchanged", () => {
+    expect(getArchiveCleanupSummary("local")).toEqual(getCleanupSummary("local"));
+  });
+
+  it("groups bulk archive worktrees without promising branch deletion", () => {
+    const { effects, notes } = getBulkArchiveCleanupSummary(["worktree", "worktree", "local"]);
+    expect(effects[0]).toMatch(/2 Git worktree tasks/);
+    expect(effects[0]).toMatch(/worktrees and local changes are deleted on archive/i);
+    expect(notes.join(" ")).toMatch(/unpublished local branches remain available/i);
+    expect(effects).toContain(AGENT_STOP_EFFECT);
+  });
+});
+
 describe("getBulkCleanupSummary", () => {
+  it("uses server cleanup counts and includes folder-only tasks in the folder note", () => {
+    const summary = getBulkCleanupSummary(["local", "local"], {
+      folder_only_host: false,
+      folders: [{ display_name: "Assets", local_path: "/repo/assets" }],
+      folder_count: 1,
+      folder_task_count: 2,
+      locations: ["host"],
+      cleanup_executor_counts: { worktree: 1 },
+      task: null,
+    });
+
+    expect(summary.effects.some((line) => /1 worktree\b/.test(line))).toBe(true);
+    expect(summary.effects.some((line) => /local task/i.test(line))).toBe(false);
+    expect(summary.notes).toContain(
+      "Folders used by 2 tasks are not deleted. Their files stay where they are.",
+    );
+  });
+
   it("groups by executor type and counts each group", () => {
     const { effects, notes } = getBulkCleanupSummary([
       "worktree",
@@ -177,6 +334,12 @@ describe("localization", () => {
     for (const line of [...effects, ...notes]) expect(line).toMatch(/[^\p{ASCII}]/u);
   });
 
+  it("localizes archive worktree summaries at call time", async () => {
+    await i18n.changeLanguage("pseudo");
+    const { effects, notes } = getBulkArchiveCleanupSummary(["worktree", "worktree"]);
+    for (const line of [...effects, ...notes]) expect(line).toMatch(/[^\p{ASCII}]/u);
+  });
+
   it("routes the bulk counts through catalog plurals rather than English suffixes", async () => {
     await i18n.changeLanguage("pseudo");
     const { effects } = getBulkCleanupSummary(["worktree", "worktree"]);
@@ -190,5 +353,28 @@ describe("localization", () => {
   it("picks the singular catalog form for a group of one", () => {
     const { effects } = getBulkCleanupSummary(["sprites"]);
     expect(effects[0]).toBe("1 Sprites sandbox will be destroyed (uncommitted work lost).");
+  });
+});
+
+describe("bulk cleanup summary for nested folders", () => {
+  it("uses task-neutral plural copy for folders removed with worktrees", () => {
+    const summary = getBulkCleanupSummary(["worktree", "worktree"], {
+      folder_only_host: false,
+      folders: [],
+      folder_count: 0,
+      folder_task_count: 0,
+      worktree_removed_folders: [
+        { display_name: "assets-a", local_path: "/tasks/a/worktree/assets" },
+        { display_name: "assets-b", local_path: "/tasks/b/worktree/assets" },
+      ],
+      worktree_removed_folder_count: 2,
+      locations: ["host"],
+      cleanup_executor_counts: { worktree: 2 },
+      task: null,
+    });
+
+    expect(summary.notes.at(-1)).toBe(
+      "These folders will be removed with the worktree or worktrees that contain them: /tasks/a/worktree/assets, /tasks/b/worktree/assets",
+    );
   });
 });

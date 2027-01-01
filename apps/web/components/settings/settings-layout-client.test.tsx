@@ -1,6 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defaultAuthState } from "@/lib/state/slices/auth/auth-slice";
+import { defaultFeatureFlags } from "@/lib/state/slices/features/types";
 
 let pathname = "/settings/integrations/github";
 const COPY_CONFIG_TEST_ID = "mock-copy-config";
@@ -10,8 +12,20 @@ const CURRENT_PAGE = '[aria-current="page"]';
 const WORKSPACES_HREF = "/settings/workspaces";
 const WS_HREF = `${WORKSPACES_HREF}/ws-1`;
 
+const responsive = vi.hoisted(() => ({ isMobile: false }));
+
+vi.mock("@/hooks/use-responsive-breakpoint", () => ({
+  useResponsiveBreakpoint: () => ({
+    isMobile: responsive.isMobile,
+    isFinePointer: !responsive.isMobile,
+  }),
+}));
+
 const state = {
+  auth: defaultAuthState.auth,
+  features: defaultFeatureFlags,
   configChat: { isOpen: false },
+  userSettings: { startupPage: "task_overview" },
   workspaces: {
     activeId: "ws-1",
     items: [
@@ -38,7 +52,7 @@ const state = {
 
 vi.mock("@/lib/routing/client-router", () => ({
   usePathname: () => pathname,
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -75,6 +89,7 @@ vi.mock("@/components/integrations/integration-copy-config-menu", () => ({
 
 import { SettingsLayoutClient } from "./settings-layout-client";
 import { useSettingsSaveContributor } from "./settings-save-provider";
+import { ConfigChatHeaderActionContext } from "@/components/config-chat/config-chat-header-action";
 import { i18n } from "@/lib/i18n";
 
 function DirtySettings() {
@@ -198,6 +213,49 @@ describe("SettingsLayoutClient integrations actions", () => {
   });
 });
 
+describe("SettingsLayoutClient Configuration Chat action", () => {
+  afterEach(() => {
+    cleanup();
+    responsive.isMobile = false;
+  });
+
+  it("mounts the phone action in the Settings header", () => {
+    pathname = "/settings/general/appearance";
+    responsive.isMobile = true;
+    const setHeaderActionHost = vi.fn();
+
+    render(
+      <ConfigChatHeaderActionContext.Provider
+        value={{ headerActionHost: null, setHeaderActionHost }}
+      >
+        <SettingsLayoutClient>
+          <div>Settings page</div>
+        </SettingsLayoutClient>
+      </ConfigChatHeaderActionContext.Provider>,
+    );
+
+    const slot = screen.getByTestId("config-chat-header-action");
+    expect(setHeaderActionHost).toHaveBeenCalledWith(slot);
+  });
+
+  it("does not mount the header action on desktop", () => {
+    pathname = "/settings/general/appearance";
+    responsive.isMobile = false;
+
+    render(
+      <ConfigChatHeaderActionContext.Provider
+        value={{ headerActionHost: null, setHeaderActionHost: vi.fn() }}
+      >
+        <SettingsLayoutClient>
+          <div>Settings page</div>
+        </SettingsLayoutClient>
+      </ConfigChatHeaderActionContext.Provider>,
+    );
+
+    expect(screen.queryByTestId("config-chat-header-action")).toBeNull();
+  });
+});
+
 describe("SettingsLayoutClient breadcrumbs", () => {
   afterEach(() => cleanup());
 
@@ -215,7 +273,7 @@ describe("SettingsLayoutClient breadcrumbs", () => {
     expect(link.className).toContain("md:hidden");
     const desktopText = screen
       .getAllByText("Settings")
-      .find((el) => el.tagName === "SPAN" && el.className.includes("md:inline"));
+      .find((el) => el.parentElement?.className.includes("md:inline"));
     expect(desktopText).toBeTruthy();
   });
 

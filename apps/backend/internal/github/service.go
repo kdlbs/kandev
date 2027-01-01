@@ -3,12 +3,16 @@ package github
 import (
 	"context"
 	"errors"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
+	"strings"
 	"sync"
 	"time"
 
 	"golang.org/x/sync/singleflight"
 
+	"github.com/kandev/kandev/internal/common/githubhost"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/credentialrefresh"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/watchreset"
 )
@@ -121,14 +125,28 @@ type WorkspaceGroupOwnerSessionResolver interface {
 
 // Service coordinates GitHub integration operations.
 type Service struct {
+	teamManagement              workspacescope.Management
+	installationActorContext    func(context.Context, string) (context.Context, error)
+	executorContext             func(context.Context, string, string) (context.Context, error)
 	mu                          sync.Mutex
 	connectionMutationLocks     [64]sync.Mutex
+	legacyCredentialMu          sync.Mutex
+	legacyCredentialRevision    string
+	prWatchLifecycleLocksMu     sync.Mutex
+	prWatchLifecycleLocks       map[string]*prWatchLifecycleLock
 	client                      Client
 	authMethod                  string
 	secrets                     SecretProvider
 	secretManager               SecretManager
 	connectionSecrets           ConnectionSecretStore
 	personalConnections         *StorePersonalConnectionRepository
+	personalPending             *personalPendingStore
+	credentialRefresh           *credentialrefresh.Coordinator
+	copilotGrantMu              sync.Mutex
+	copilotRetryMu              sync.Mutex
+	copilotRetry                map[string]copilotGrantBundle
+	newCopilotGrantClient       func(clientID, clientSecret string) *GitHubOAuthClient
+	newPersonalOAuth            func(host githubhost.Host, clientID, clientSecret string) personalOAuth
 	resolver                    *CredentialResolver
 	appRegistrationRuntimes     map[string]*githubAppRuntime
 	appRegistrationLifecycle    *AppRegistrationLifecycleService
@@ -140,41 +158,58 @@ type Service struct {
 	taskRepositoryUpdater       TaskRepositoryBaseBranchUpdater
 	comparisonTargetObserver    ComparisonTargetObserver
 	taskIssueStore              TaskIssueStore
+	workflowPolicyReader        WorkflowPolicyReader
 	workspaceGroupOwnerResolver WorkspaceGroupOwnerResolver
+	taskActivityProvider        TaskActivityProvider
+	inboxTaskReader             InboxTaskReader
+	inboxHealthMu               sync.Mutex
+	inboxHealth                 map[string]InboxAttentionHealth
+	inboxRefreshCursor          map[string]string
+	inboxMonitorCursor          string
+	clockMu                     sync.RWMutex
+	clock                       func() time.Time
 	// cascadeTaskDeleter is the cascade-delete entry point used by the
 	// watch reset flow. It is distinct from taskDeleter (which only deletes
 	// a single task by ID) because reset must walk the task tree and clean
 	// up subtasks, runs, and worktrees too. Wired post-construction via
 	// SetCascadeTaskDeleter to avoid an import cycle with the task service.
-	cascadeTaskDeleter    watchreset.TaskDeleter
-	taskSessionChecker    TaskSessionChecker
-	syncGroup             singleflight.Group
-	taskEventSubs         []bus.Subscription
-	searchCache           *ttlCache
-	prStatusCache         *ttlCache
-	prFeedbackCache       *ttlCache
-	mergeMethodsCache     *ttlCache
-	accessibleReposCache  *ttlCache
-	repoErrorCache        *ttlCache
-	forkParentCache       *ttlCache
-	protectionCache       *branchProtectionCache
-	rateTracker           *RateTracker
-	prDiscoveryHealth     *prDiscoveryHealthStore
-	prDiscoveryAttemptsMu sync.Mutex
-	prDiscoveryAttempts   map[string]*prDiscoveryAttemptResult
-	promptResolver        PromptResolver
-	tokenClientFactory    func(string) Client
-	ghAccountLister       func(context.Context) ([]GHAccount, error)
-	mockAuth              *MockAuthState
-	workspaceAuthorizer   func(context.Context, string) error
-	freshDefaultsMu       sync.Mutex
-	freshDefaultsDone     bool
+	cascadeTaskDeleter     watchreset.TaskDeleter
+	taskSessionChecker     TaskSessionChecker
+	syncGroup              singleflight.Group
+	taskEventSubs          []bus.Subscription
+	searchCache            *ttlCache
+	prStatusCache          *ttlCache
+	prFeedbackCache        *ttlCache
+	workflowRunsCache      *ttlCache
+	workflowJobsCache      *ttlCache
+	mergeMethodsCache      *ttlCache
+	accessibleReposCache   *ttlCache
+	repoErrorCache         *ttlCache
+	forkParentCache        *ttlCache
+	protectionCache        *branchProtectionCache
+	rateTracker            *RateTracker
+	prDiscoveryHealth      *prDiscoveryHealthStore
+	prDiscoveryAttemptsMu  sync.Mutex
+	prDiscoveryAttempts    map[string]*prDiscoveryAttemptResult
+	promptResolver         PromptResolver
+	tokenClientFactory     func(string) Client
+	hostTokenClientFactory func(string, githubhost.Host) Client
+	ghAccountLister        func(context.Context) ([]GHAccount, error)
+	mockAuth               *MockAuthState
+	workspaceAuthorizer    func(context.Context, string) error
+	freshDefaultsMu        sync.Mutex
+	freshDefaultsDone      bool
+	rateCoordinator        *RateCoordinator
 
 	// cleanupFailureMu guards cleanupFailureCounts; the cleanup loop is the
 	// only writer but the global sweep + per-watch sweep can run concurrently
 	// in different goroutines, and the map is shared between them.
 	cleanupFailureMu     sync.Mutex
 	cleanupFailureCounts map[string]int
+
+	// prFailureEscalationMu guards the latest batch validation per scoped PR target.
+	prFailureEscalationMu sync.Mutex
+	prFailureEscalations  map[string]*batchedFailureEscalation
 
 	// inflightWorkspaceRefreshes tracks workspaces whose stale-PR background
 	// refresh is currently running, so overlapping ListWorkspaceTaskPRs polls
@@ -184,6 +219,27 @@ type Service struct {
 	// here because keys are unbounded and short-lived and the hot path is a
 	// LoadOrStore guard, not iteration.
 	inflightWorkspaceRefreshes sync.Map
+
+	// passiveFallback* limits the legacy per-watch fallback used by passive
+	// workspace refreshes. The admission window is shared across workspaces so
+	// a batch outage cannot turn a single background tick into an unbounded CLI
+	// fan-out. Admissions are retained as timestamps to enforce a rolling
+	// minute instead of allowing a wall-clock boundary burst.
+	passiveFallbackMu            sync.Mutex
+	passiveFallbackAdmissions    []passiveFallbackAdmission
+	passiveFallbackTargetCursors map[string]int
+
+	// passiveWorkspaceRefreshAt suppresses repeated workspace reads that find
+	// no due watch. Stale-task refreshes bypass this admission and remain
+	// independent of the passive cooldown.
+	passiveWorkspaceRefreshMu sync.Mutex
+	passiveWorkspaceRefreshAt map[string]time.Time
+	watchProgressMu           sync.Mutex
+	watchFilterProgress       map[watchPollKey]*watchFilterCursor
+	batchedProgressMu         sync.Mutex
+	batchedPRProgress         map[string]*batchedPRProgressEntry
+	batchedBranchProgress     map[string]*batchedBranchProgressEntry
+	batchedWorkflowProgress   map[string]*workflowPhaseProgressEntry
 
 	// stopCtx / stopCancel / bgWG own the lifecycle of background goroutines
 	// the service spawns lazily (currently refreshStaleWorkspaceWatches).
@@ -196,6 +252,10 @@ type Service struct {
 	stopCancel context.CancelFunc
 	bgWG       sync.WaitGroup
 	stopOnce   sync.Once
+	// bgMu fences new background admission against Stop's drain. A callback
+	// that starts after shutdown must not add work the drain cannot see.
+	bgMu      sync.Mutex
+	bgStopped bool
 }
 
 // SetWorkspaceAuthorizer installs the workspace access boundary used before
@@ -216,34 +276,45 @@ func (s *Service) authorizeWorkspaceAccess(ctx context.Context, workspaceID stri
 // NewService creates a new GitHub service.
 func NewService(client Client, authMethod string, secrets SecretProvider, store *Store, eventBus bus.EventBus, log *logger.Logger) *Service {
 	stopCtx, stopCancel := context.WithCancel(context.Background())
+	rateTracker := NewRateTracker(eventBus, log)
+	rateCoordinator := NewRateCoordinator(eventBus, log)
 	service := &Service{
-		client:                  client,
-		authMethod:              authMethod,
-		secrets:                 secrets,
-		store:                   store,
-		eventBus:                eventBus,
-		logger:                  log,
-		searchCache:             newTTLCache(),
-		prStatusCache:           newTTLCache(),
-		prFeedbackCache:         newPRFeedbackCache(),
-		mergeMethodsCache:       newMergeMethodsCache(),
-		accessibleReposCache:    newAccessibleReposCache(),
-		repoErrorCache:          newRepoErrorCache(),
-		forkParentCache:         newForkParentCache(),
-		protectionCache:         newBranchProtectionCache(),
-		rateTracker:             NewRateTracker(eventBus, log),
-		prDiscoveryHealth:       newPRDiscoveryHealth(eventBus, log),
-		prDiscoveryAttempts:     make(map[string]*prDiscoveryAttemptResult),
-		tokenClientFactory:      func(token string) Client { return NewPATClient(token) },
-		ghAccountLister:         ListGHAccounts,
-		cleanupFailureCounts:    make(map[string]int),
-		appRegistrationRuntimes: make(map[string]*githubAppRuntime),
-		stopCtx:                 stopCtx,
-		stopCancel:              stopCancel,
+		client:                       client,
+		authMethod:                   authMethod,
+		secrets:                      secrets,
+		store:                        store,
+		eventBus:                     eventBus,
+		logger:                       log,
+		searchCache:                  newTTLCache(),
+		prStatusCache:                newTTLCache(),
+		prFeedbackCache:              newPRFeedbackCache(),
+		workflowRunsCache:            newWorkflowAttentionCache(),
+		workflowJobsCache:            newWorkflowAttentionCache(),
+		mergeMethodsCache:            newMergeMethodsCache(),
+		accessibleReposCache:         newAccessibleReposCache(),
+		repoErrorCache:               newRepoErrorCache(),
+		forkParentCache:              newForkParentCache(),
+		protectionCache:              newBranchProtectionCache(),
+		rateTracker:                  rateTracker,
+		rateCoordinator:              rateCoordinator,
+		prDiscoveryHealth:            newPRDiscoveryHealth(eventBus, log),
+		prDiscoveryAttempts:          make(map[string]*prDiscoveryAttemptResult),
+		prFailureEscalations:         make(map[string]*batchedFailureEscalation),
+		prWatchLifecycleLocks:        make(map[string]*prWatchLifecycleLock),
+		tokenClientFactory:           func(token string) Client { return NewPATClient(token) },
+		ghAccountLister:              ListGHAccounts,
+		cleanupFailureCounts:         make(map[string]int),
+		passiveFallbackTargetCursors: make(map[string]int),
+		passiveWorkspaceRefreshAt:    make(map[string]time.Time),
+		appRegistrationRuntimes:      make(map[string]*githubAppRuntime),
+		personalPending:              newPersonalPendingStore(),
+		stopCtx:                      stopCtx,
+		stopCancel:                   stopCancel,
+		clock:                        time.Now,
 	}
 	if store != nil {
 		service.resolver = NewCredentialResolver(store, secrets)
-		service.resolver.SetRateTracker(service.rateTracker)
+		service.resolver.SetRateCoordinator(service.rateCoordinator)
 		service.resolver.SetLegacyFactory(func(ctx context.Context) (Client, string, error) {
 			return NewClient(ctx, secrets, log)
 		})
@@ -251,7 +322,19 @@ func NewService(client Client, authMethod string, secrets SecretProvider, store 
 			return newLegacyGitTransportCredential(ctx, secrets, log)
 		})
 	}
+	// Construction must not perform provider I/O. Reuse an already-cached token
+	// login when available; explicit credential setup resolves unknown logins
+	// with a request context.
+	service.coordinateLegacyClientAtConstruction(client)
 	return service
+}
+
+func (s *Service) coordinateLegacyClientAtConstruction(client Client) {
+	login := ""
+	if tokenClient, ok := client.(*TokenClient); ok && tokenClient != nil {
+		login = strings.TrimSpace(tokenClient.username)
+	}
+	s.bindLegacyClient(client, login)
 }
 
 // ListGHAccounts returns the configured account source. Production uses the
@@ -272,18 +355,28 @@ func (s *Service) Stop() {
 		return
 	}
 	s.stopOnce.Do(func() {
+		s.bgMu.Lock()
+		s.bgStopped = true
+		s.bgMu.Unlock()
 		s.stopCancel()
 		s.bgWG.Wait()
 		if s.prDiscoveryHealth != nil {
 			s.prDiscoveryHealth.clearAll()
 			s.invalidateAllPRDiscoveryAttempts("")
 		}
+		s.clearBatchedPRProgress()
+		s.clearWatchFilterProgress("")
 	})
 }
 
-// RateTracker exposes the service's rate-limit tracker so factory callers
-// can wire it into individual clients.
+// RateTracker returns the active legacy client's tracker for compatibility
+// status readers. Workspace requests use their resolved principal's tracker.
 func (s *Service) RateTracker() *RateTracker {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if tracker := clientRateTracker(s.client); tracker != nil {
+		return tracker
+	}
 	return s.rateTracker
 }
 
@@ -300,14 +393,58 @@ func (s *Service) getPromptResolver() PromptResolver {
 	return s.promptResolver
 }
 
-// newPATClient builds a PATClient pre-wired with the service's shared rate
-// tracker. Centralizing this guards against forgetting the wiring on auth
-// flips (e.g. ConfigureToken), which would otherwise leave PAT calls
-// invisible to the rate-limit UI, health checks, and poller throttling.
-func (s *Service) newPATClient(token string) *PATClient {
+// newPATClient keeps unverified credential observations private until binding.
+func (s *Service) newPATClient(ctx context.Context, token string) *PATClient {
 	c := NewPATClient(token)
-	attachRateTracker(c, s.rateTracker, s.logger)
+	s.coordinateLegacyClient(ctx, c, "")
 	return c
+}
+
+func (s *Service) coordinateLegacyClient(ctx context.Context, client Client, login string) {
+	s.bindLegacyClient(client, login)
+	if client != nil && strings.TrimSpace(login) == "" {
+		if resolved := resolvedLegacyLogin(ctx, client); resolved != "" {
+			s.bindLegacyClient(client, resolved)
+		}
+	}
+}
+
+// bindLegacyClient runs before publication, with no provider I/O.
+func (s *Service) bindLegacyClient(client Client, login string) {
+	if client == nil {
+		return
+	}
+	if s.rateCoordinator == nil {
+		s.rateCoordinator = NewRateCoordinator(s.eventBus, s.logger)
+	}
+	principal := AuthPrincipal{Kind: AuthPrincipalHuman, Source: ConnectionSourceLegacyShared, Login: login}
+	tracker, admission := s.rateCoordinator.coordinate(defaultGitHubHost, principal, clientRateTracker(client))
+	wireRateTracker(client, tracker)
+	wireRateAdmission(client, admission)
+}
+
+func resolvedLegacyLogin(ctx context.Context, client Client) string {
+	// Only startup clients with a real authenticated identity should make this
+	// probe. Test/fallback clients may embed nil implementations.
+	switch typedClient := client.(type) {
+	case *GHClient:
+		if typedClient == nil {
+			return ""
+		}
+		login, err := typedClient.GetAuthenticatedUser(ctx)
+		if err == nil {
+			return strings.TrimSpace(login)
+		}
+	case *TokenClient:
+		if typedClient == nil {
+			return ""
+		}
+		login, err := typedClient.GetAuthenticatedUser(ctx)
+		if err == nil {
+			return strings.TrimSpace(login)
+		}
+	}
+	return ""
 }
 
 // SetTaskDeleter sets the task deletion dependency for cleanup operations.
@@ -340,8 +477,47 @@ func (s *Service) SetCascadeTaskDeleter(d watchreset.TaskDeleter) {
 // SetTaskSessionChecker sets the session checker for cleanup operations.
 func (s *Service) SetTaskSessionChecker(c TaskSessionChecker) { s.taskSessionChecker = c }
 
+// SetTaskActivityProvider wires the persisted task activity projection used
+// by passive adaptive searching-watch refreshes.
+func (s *Service) SetTaskActivityProvider(provider TaskActivityProvider) {
+	s.taskActivityProvider = provider
+}
+
+// SetClock installs the service clock used by passive refresh admission.
+// Production uses time.Now; tests can use a fixed clock.
+func (s *Service) SetClock(clock func() time.Time) {
+	s.clockMu.Lock()
+	defer s.clockMu.Unlock()
+	if clock == nil {
+		s.clock = time.Now
+		return
+	}
+	s.clock = clock
+}
+
 // SetSecretManager sets the secret manager for token configuration operations.
 func (s *Service) SetSecretManager(m SecretManager) { s.secretManager = m }
+
+// SetCredentialRefreshCoordinator shares one process-owned refresh coordinator
+// with every App runtime built for this service, including runtimes that were
+// already constructed at wiring time.
+func (s *Service) SetCredentialRefreshCoordinator(coordinator *credentialrefresh.Coordinator) {
+	if s == nil || coordinator == nil {
+		return
+	}
+	s.mu.Lock()
+	s.credentialRefresh = coordinator
+	runtimes := make([]*githubAppRuntime, 0, len(s.appRegistrationRuntimes))
+	for _, runtime := range s.appRegistrationRuntimes {
+		runtimes = append(runtimes, runtime)
+	}
+	s.mu.Unlock()
+	for _, runtime := range runtimes {
+		if runtime != nil && runtime.personalAuth != nil {
+			runtime.personalAuth.SetCredentialRefreshCoordinator(coordinator)
+		}
+	}
+}
 
 // SetConnectionSecretStore wires deterministic workspace/user secret storage.
 func (s *Service) SetConnectionSecretStore(store ConnectionSecretStore) {
@@ -380,7 +556,11 @@ func (s *Service) ListTaskPRsByTaskIDs(ctx context.Context, taskIDs []string) (m
 	if s.store == nil {
 		return map[string][]*TaskPR{}, nil
 	}
-	return s.store.ListTaskPRsByTaskIDs(ctx, taskIDs)
+	result, err := s.store.ListTaskPRsByTaskIDs(ctx, taskIDs)
+	if err != nil {
+		return nil, err
+	}
+	return s.filterAuthorizedTaskPRs(ctx, result), nil
 }
 
 // ListTaskPRAutomationOptionsByTaskIDs forwards bounded per-PR automation
@@ -501,4 +681,5 @@ func (s *Service) ClearPRCaches() {
 	if s.prFeedbackCache != nil {
 		s.prFeedbackCache.clear()
 	}
+	s.clearBatchedPRProgress()
 }

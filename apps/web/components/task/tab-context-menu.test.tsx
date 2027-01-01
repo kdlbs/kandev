@@ -13,7 +13,9 @@ vi.mock("./use-tab-maximize", () => ({
 // pointer choreography.
 vi.mock("@kandev/ui/context-menu", () => ({
   ContextMenu: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  ContextMenuTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  ContextMenuTrigger: ({ children, ...props }: React.ComponentProps<"div">) => (
+    <div {...props}>{children}</div>
+  ),
   ContextMenuContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   ContextMenuItem: ({
     children,
@@ -34,10 +36,15 @@ import { ContextMenuTab } from "./tab-context-menu";
 
 type Panel = { id: string };
 
-function makeProps(panelId: string, groupPanels: string[], params?: Record<string, unknown>) {
+function makeProps(
+  panelId: string,
+  groupPanels: string[],
+  params?: Record<string, unknown>,
+  component = panelId,
+) {
   const removePanel = vi.fn();
   const panels: Panel[] = groupPanels.map((id) => ({ id }));
-  const api = { id: panelId, group: { panels } };
+  const api = { id: panelId, component, group: { panels } };
   const containerApi = {
     getPanel: (id: string) => panels.find((panel) => panel.id === id),
     removePanel,
@@ -91,5 +98,19 @@ describe("ContextMenuTab", () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Close Others" })).toBeTruthy();
+  });
+
+  it("marks restored workload detail tabs for width containment", () => {
+    const { props } = makeProps(
+      "background-work:session-1:work-1",
+      ["chat", "background-work:session-1:work-1"],
+      { sessionId: "session-1", workId: "work-1" },
+      "background-work",
+    );
+    render(<ContextMenuTab {...props} />);
+
+    expect(screen.getByTestId("background-work-tab").getAttribute("data-tab-kind")).toBe(
+      "background-work-detail",
+    );
   });
 });

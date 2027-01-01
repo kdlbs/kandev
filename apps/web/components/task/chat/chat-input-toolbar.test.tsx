@@ -3,15 +3,15 @@ import { render, screen, fireEvent, act, cleanup } from "@testing-library/react"
 import { StateProvider } from "@/components/state-provider";
 import type { TaskSession } from "@/lib/types/http";
 
+const MORE_TEST_ID = "phone-composer-more";
+const RESET_TEST_ID = "reset-context-button";
 const MODEL_SELECTOR_TEST_ID = "mock-model-selector";
 
 const responsiveMock = vi.hoisted(() => ({
   breakpoint: "desktop" as "mobile" | "tablet" | "compactDesktop" | "desktop",
 }));
 
-afterEach(() => {
-  cleanup();
-});
+afterEach(cleanup);
 
 beforeEach(() => {
   responsiveMock.breakpoint = "desktop";
@@ -91,8 +91,22 @@ vi.mock("./context-popover", () => ({
 }));
 
 vi.mock("./implement-plan-button", () => ({
-  ImplementPlanButton: ({ presentation = "desktop" }: { presentation?: "desktop" | "mobile" }) => (
-    <button type="button" data-testid="mock-implement-plan-button" data-presentation={presentation}>
+  ImplementPlanButton: ({
+    presentation = "desktop",
+    disabled,
+    disabledReason,
+  }: {
+    presentation?: "desktop" | "mobile";
+    disabled?: boolean;
+    disabledReason?: string;
+  }) => (
+    <button
+      type="button"
+      data-testid="mock-implement-plan-button"
+      data-presentation={presentation}
+      disabled={disabled}
+      title={disabledReason}
+    >
       Implement plan
     </button>
   ),
@@ -151,11 +165,12 @@ function renderToolbar(onCancel: () => void | Promise<void>) {
         taskId="t1"
         taskDescription=""
         isAgentBusy
+        canCancelAgent
         isDisabled={false}
         isSending={false}
         onCancel={onCancel}
         onSubmit={() => {}}
-        minimalToolbar
+        toolbarVariant="minimal"
       />
     </StateProvider>,
   );
@@ -176,7 +191,7 @@ function renderMinimalToolbar(overrides: Partial<ChatInputToolbarProps> = {}) {
         isSending={false}
         onCancel={() => {}}
         onSubmit={() => {}}
-        minimalToolbar
+        toolbarVariant="minimal"
         {...overrides}
       />
     </StateProvider>,
@@ -221,12 +236,13 @@ function makeRunningSession(cancellationPending: boolean): TaskSession {
   } as TaskSession;
 }
 
-it("keeps phone composer controls mounted while a reset sheet is open", () => {
+it("keeps the phone model and submit controls mounted while showing secondary actions", () => {
   responsiveMock.breakpoint = "mobile";
   renderFullToolbar();
   const model = screen.getByTestId(MODEL_SELECTOR_TEST_ID);
   const submit = screen.getByTestId(SUBMIT_MESSAGE_BUTTON_TEST_ID);
-  fireEvent.click(screen.getByTestId("reset-context-button"));
+  fireEvent.click(screen.getByTestId(MORE_TEST_ID));
+  expect(screen.getByTestId(RESET_TEST_ID).getAttribute("data-reset-presentation")).toBe("mobile");
   expect(model.isConnected).toBe(true);
   expect(submit.isConnected).toBe(true);
 });
@@ -242,6 +258,7 @@ describe("ChatInputToolbar backend cancellation state", () => {
           taskId="t1"
           taskDescription=""
           isAgentBusy
+          canCancelAgent
           isDisabled={false}
           isSending={false}
           onCancel={() => {}}
@@ -268,6 +285,7 @@ describe("ChatInputToolbar backend cancellation state", () => {
           taskId="t1"
           taskDescription=""
           isAgentBusy
+          canCancelAgent
           isDisabled={false}
           isSending={false}
           onCancel={onCancel}
@@ -289,7 +307,33 @@ describe("ChatInputToolbar backend cancellation state", () => {
 // Without this guard, an impatient user clicking it repeatedly while the agent
 // tears down a long-running tool (Claude Monitor, etc.) sends N cancel requests
 // to the backend, each producing a duplicate "Turn cancelled by user" message.
+// eslint-disable-next-line max-lines-per-function -- cancellation cases share one toolbar harness.
 describe("ChatInputToolbar cancel button", () => {
+  it("gives the cancel icon its localized accessible name", () => {
+    renderToolbar(() => {});
+
+    expect(screen.getByRole("button", { name: "Cancel agent" })).toBeTruthy();
+  });
+
+  it("keeps the cancel button name stable while cancellation is pending", async () => {
+    const { promise, resolve } = deferred<void>();
+    const onCancel = vi.fn(() => promise);
+
+    renderToolbar(onCancel);
+    const button = screen.getByTestId(CANCEL_AGENT_BUTTON_TEST_ID) as HTMLButtonElement;
+
+    fireEvent.click(button);
+    await act(async () => {});
+
+    expect(button.getAttribute("aria-label")).toBe("Cancel agent");
+    expect(screen.getByRole("status", { name: "Cancelling..." })).toBeTruthy();
+
+    await act(async () => {
+      resolve();
+      await promise;
+    });
+  });
+
   it.each(["desktop", "mobile"] as const)(
     "keeps cancellation progress after a %s toolbar remount",
     async (breakpoint) => {
@@ -308,6 +352,7 @@ describe("ChatInputToolbar cancel button", () => {
               taskId="t1"
               taskDescription=""
               isAgentBusy
+              canCancelAgent
               isDisabled={false}
               isSending={false}
               onCancel={onCancel}
@@ -416,7 +461,7 @@ describe("ChatInputToolbar submit button", () => {
           isSending={false}
           onCancel={() => {}}
           onSubmit={() => {}}
-          minimalToolbar
+          toolbarVariant="minimal"
         />
       </StateProvider>,
     );
@@ -438,16 +483,21 @@ describe("ChatInputToolbar responsive wrapper", () => {
     });
 
     for (const testId of [
-      "plan-mode-toggle-button",
+      MORE_TEST_ID,
       "chat-attachments-button",
-      "chat-context-button",
       "cancel-agent-button",
       SUBMIT_MESSAGE_BUTTON_TEST_ID,
     ]) {
       const control = screen.getByTestId(testId);
-      expect(control.className).toContain("min-h-11");
-      expect(control.className).toContain("min-w-11");
+      const classes = control.className.split(/\s+/);
+      const hasSquareTarget = classes.includes("size-11");
+      const hasMinimumTarget = classes.includes("min-h-11") && classes.includes("min-w-11");
+      expect(hasSquareTarget || hasMinimumTarget).toBe(true);
     }
+    fireEvent.click(screen.getByTestId(MORE_TEST_ID));
+    expect(screen.getByTestId("plan-mode-toggle-button")).toBeTruthy();
+    expect(screen.queryByTestId(RESET_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId("enhance-prompt-button")).toBeNull();
   });
 
   it("keeps compact composer geometry on desktop", () => {
@@ -461,19 +511,11 @@ describe("ChatInputToolbar responsive wrapper", () => {
       SUBMIT_MESSAGE_BUTTON_TEST_ID,
     ]) {
       const control = screen.getByTestId(testId);
-      expect(control.className).toContain("h-7");
-      expect(control.className).not.toContain("min-h-11");
-      expect(control.className).not.toContain("min-w-11");
+      const classes = control.className.split(/\s+/);
+      expect(classes.includes("size-7") || classes.includes("h-7")).toBe(true);
+      expect(classes).not.toContain("min-h-11");
+      expect(classes).not.toContain("min-w-11");
     }
-  });
-
-  it("passes the touch presentation to plan implementation on tablets", () => {
-    responsiveMock.breakpoint = "tablet";
-    renderFullToolbar({ planModeEnabled: true, onImplementPlan: () => {} });
-
-    expect(
-      screen.getByTestId("mock-implement-plan-button").getAttribute(PRESENTATION_ATTRIBUTE),
-    ).toBe("mobile");
   });
 
   it("routes mobile breakpoints to the compact toolbar without a duplicate sessions control", () => {
@@ -484,25 +526,14 @@ describe("ChatInputToolbar responsive wrapper", () => {
     expect(mobileToolbar).toBeTruthy();
     expect(mobileToolbar.getAttribute("data-legacy-testid")).toBe("chat-input-toolbar");
     expect(screen.getByTestId("mobile-chat-toolbar-left-actions")).toBeTruthy();
-    expect(screen.getByTestId("mobile-chat-toolbar-left-actions").className).toContain("pr-8");
-    expect(screen.getByTestId("mobile-chat-toolbar-scroll-fade").className).toContain(
-      "bg-gradient-to-l",
-    );
-    expect(screen.getByTestId("toolbar-item-mcp")).toBeTruthy();
-    expect(screen.getByTestId("toolbar-item-mode")).toBeTruthy();
-    expect(screen.getByTestId("toolbar-item-model")).toBeTruthy();
+    expect(screen.queryByTestId("mobile-chat-toolbar-scroll-fade")).toBeNull();
     expect(screen.queryByTestId("toolbar-item-sessions")).toBeNull();
-    expect(screen.queryByTestId("mock-sessions-dropdown")).toBeNull();
-    expect(screen.getByTestId("toolbar-item-context")).toBeTruthy();
-    expect(screen.getByTestId("toolbar-item-reset-context")).toBeTruthy();
-    expect(screen.getByTestId("reset-context-button").getAttribute("data-reset-presentation")).toBe(
-      "mobile",
-    );
-    expect(screen.getByTestId("toolbar-item-enhance")).toBeTruthy();
-    expect(screen.getByTestId("mock-mode-selector").className).toContain("max-w-[46vw]");
-    expect(screen.getByTestId(MODEL_SELECTOR_TEST_ID).className).toContain("max-w-[56vw]");
-    expect(screen.getByTestId(MODEL_SELECTOR_TEST_ID).className).toContain("min-w-0");
-    expect(screen.getByTestId(MODEL_SELECTOR_TEST_ID).className).toContain("overflow-hidden");
+    expect(screen.getByTestId(MODEL_SELECTOR_TEST_ID)).toBeTruthy();
+    expect(screen.queryByTestId("chat-context-button")).toBeNull();
+    fireEvent.click(screen.getByTestId(MORE_TEST_ID));
+    expect(screen.getByTestId("chat-context-button")).toBeTruthy();
+    expect(screen.getByTestId("mcp-status-trigger")).toBeTruthy();
+    expect(screen.getByTestId(RESET_TEST_ID)).toBeTruthy();
   });
 
   it("keeps the compact sessions control on tablet layouts", () => {
@@ -530,10 +561,40 @@ describe("ChatInputToolbar responsive wrapper", () => {
       renderFullToolbar();
 
       expect(screen.getByTestId("chat-input-toolbar")).toBeTruthy();
-      expect(
-        screen.getByTestId("reset-context-button").getAttribute("data-reset-presentation"),
-      ).toBe("desktop");
+      expect(screen.getByTestId(RESET_TEST_ID).getAttribute("data-reset-presentation")).toBe(
+        "desktop",
+      );
       expect(screen.queryByTestId(MOBILE_TOOLBAR_TEST_ID)).toBeNull();
+    },
+  );
+});
+
+describe("ChatInputToolbar plan attachment gate", () => {
+  // @covers AC-TASKS-PROMPT-ATTACHMENTS-001.17
+  it.each(["desktop", "tablet", "mobile"] as const)(
+    "preserves %s presentation and disables plan implementation for incomplete attachments",
+    (breakpoint) => {
+      responsiveMock.breakpoint = breakpoint;
+      renderFullToolbar({
+        planModeEnabled: true,
+        onImplementPlan: () => {},
+        planActionDisabledReason: "Finish uploading attachments before sending.",
+      });
+
+      if (breakpoint === "mobile") {
+        fireEvent.click(screen.getByTestId(MORE_TEST_ID));
+        for (const name of ["Implement", "Implement in fresh agent"]) {
+          expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
+        }
+        expect(screen.getByText("Finish uploading attachments before sending.")).toBeTruthy();
+        return;
+      }
+      const implement = screen.getByTestId("mock-implement-plan-button") as HTMLButtonElement;
+      expect(implement.getAttribute(PRESENTATION_ATTRIBUTE)).toBe(
+        breakpoint === "desktop" ? "desktop" : "mobile",
+      );
+      expect(implement.disabled).toBe(true);
+      expect(implement.title).toBe("Finish uploading attachments before sending.");
     },
   );
 });

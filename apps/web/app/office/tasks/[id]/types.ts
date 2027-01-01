@@ -38,6 +38,7 @@ export type TaskComment = {
    * user comments that didn't trigger a run (assignee paused, etc.).
    */
   runId?: string;
+  runAgentId?: string;
   runStatus?: TaskRunStatus;
   runError?: string;
 };
@@ -109,6 +110,9 @@ export type RunError = {
   remediationUrl?: string;
   failureCode?: string;
   failureDetails?: string;
+  startupReason?: string;
+  startupAttempts?: number;
+  startupNpmCode?: string;
   message?: string;
   recoveryActions?: TaskLaunchRecoveryAction[];
   taskRepositoryId?: string;
@@ -144,9 +148,7 @@ export type Task = {
   title: string;
   description?: string;
   status: TaskStatus;
-  // Pre-normalization backend value (e.g. "SCHEDULING", "WAITING_FOR_INPUT"),
-  // preserved so ExecutionIndicator can distinguish sub-states that `status`
-  // collapses to the same canonical bucket. See OfficeTask.rawStatus.
+  // Backend workflow sub-state before normalization. See OfficeTask.rawStatus.
   rawStatus?: string;
   priority: TaskPriority;
   labels: TaskLabelLocal[];
@@ -172,6 +174,8 @@ export type Task = {
   }>;
   reviewers: string[];
   approvers: string[];
+  /** Create-time snapshot: completion needs the singleton human's approval. */
+  requiresHumanApproval?: boolean;
   decisions: TaskDecision[];
   createdBy: string;
   startedAt?: string;

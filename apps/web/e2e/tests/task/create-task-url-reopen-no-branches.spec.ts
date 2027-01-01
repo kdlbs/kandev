@@ -1,6 +1,7 @@
 import { test, expect } from "../../fixtures/test-base";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { KanbanPage } from "../../pages/kanban-page";
+import { openTaskRepositoryPicker } from "../../helpers/task-repository-picker";
 
 // Regression test for the user-reported bug:
 //
@@ -24,8 +25,6 @@ import { KanbanPage } from "../../pages/kanban-page";
 useRegularMode();
 
 test.describe("Create-task URL flow - branches after reopen", () => {
-  test.describe.configure({ retries: 1 });
-
   test("repo added via GitHub URL still lists branches when re-picked from the workspace dropdown", async ({
     testPage,
     apiClient,
@@ -55,11 +54,9 @@ test.describe("Create-task URL flow - branches after reopen", () => {
     const dialog = testPage.getByTestId("create-task-dialog");
     await expect(dialog).toBeVisible();
 
-    // Switch to Remote tab and paste via the chip popover (URL input moved
-    // inside the chip in Task 5/8).
-    await testPage.getByTestId("source-mode-remote").click();
-    await testPage.getByTestId("remote-repo-chip-trigger").first().click();
-    const pasteInput = testPage.getByTestId("remote-repo-input");
+    // Add the URL through the shared repository picker.
+    await openTaskRepositoryPicker(testPage);
+    const pasteInput = testPage.getByTestId("task-repository-picker-input");
     await pasteInput.fill(`https://github.com/${repoFullName}`);
     await pasteInput.press("Enter");
 
@@ -142,4 +139,5 @@ async function selectWorktreeExecutor(page: import("@playwright/test").Page): Pr
     .getByRole("option", { name: /Worktree/i })
     .first()
     .click();
+  await expect(selector).toBeFocused();
 }

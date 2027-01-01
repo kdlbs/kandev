@@ -1,6 +1,6 @@
 ---
 name: add-integration
-description: Add a new third-party integration (Jira/Linear-style) — per-workspace credentials, 90s auth-health poller, settings page, link/import buttons. Use when scaffolding a new external service integration.
+description: Add Jira or Linear-style integrations with workspace credentials and task linking.
 ---
 
 # Adding a new third-party integration

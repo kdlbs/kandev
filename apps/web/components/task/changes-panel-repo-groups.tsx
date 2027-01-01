@@ -3,14 +3,24 @@
 import { useState } from "react";
 import {
   IconChevronDown,
+  IconDots,
   IconChevronRight,
   IconCloudUpload,
   IconGitPullRequest,
 } from "@tabler/icons-react";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@kandev/ui/dropdown-menu";
 import { Button } from "@kandev/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { CommitRow, type CommitItem } from "./commit-row";
-import type { CommitDetailTarget } from "./changes-diff-target";
+import type {
+  CommitDetailTarget,
+  CommitFileNavigationRequest,
+} from "@/lib/state/diff-target-types";
 import { groupByRepositoryName } from "@/lib/group-by-repo";
 import type { ChangedFile } from "./changes-panel-helpers";
 import { useTranslation } from "react-i18next";
@@ -55,7 +65,7 @@ export function RepoGroupItem({
       <div className="flex items-center justify-between gap-2 px-1 py-0.5">
         <button
           type="button"
-          className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground/80 uppercase tracking-wide cursor-pointer hover:text-foreground/80 min-w-0"
+          className="flex min-h-6 items-center gap-1.5 text-[11px] font-medium text-muted-foreground/80 uppercase tracking-wide cursor-pointer hover:text-foreground/80 min-w-0 [@media(pointer:coarse)]:min-h-11"
           data-testid="changes-repo-header"
           aria-expanded={!collapsed}
           onClick={onToggle}
@@ -76,7 +86,7 @@ export function RepoGroupItem({
               <Button
                 size="sm"
                 variant="ghost"
-                className="h-5 text-[10px] px-1.5 cursor-pointer"
+                className="h-6 min-h-6 [@media(pointer:coarse)]:min-h-11 text-[10px] px-1.5 cursor-pointer"
                 data-testid="repo-group-action"
                 disabled={disabled}
                 onClick={() => onRepoAction(group.repositoryName)}
@@ -88,7 +98,7 @@ export function RepoGroupItem({
               <Button
                 size="sm"
                 variant="ghost"
-                className="h-5 text-[10px] px-1.5 cursor-pointer text-muted-foreground"
+                className="h-6 min-h-6 [@media(pointer:coarse)]:min-h-11 text-[10px] px-1.5 cursor-pointer text-muted-foreground"
                 data-testid="repo-group-secondary-action"
                 disabled={disabled}
                 onClick={() => onRepoSecondaryAction(group.repositoryName)}
@@ -104,23 +114,24 @@ export function RepoGroupItem({
   );
 }
 
-// Inline action buttons rendered in the file-list section header for single-repo
-// workspaces. Mirrors the per-repo buttons that RepoGroupItem renders for
-// multi-repo. Handlers receive an empty repo string which routes to the
-// workspace root in single-repo mode.
 export function FileSectionActions({
+  repositoryName = "",
+  touchMode = false,
   primaryLabel,
   secondaryLabel,
   onAction,
   onSecondaryAction,
   disabled = false,
 }: {
+  repositoryName?: string;
+  touchMode?: boolean;
   primaryLabel: string;
   secondaryLabel?: string;
   onAction?: (repo: string) => void;
   onSecondaryAction?: (repo: string) => void;
   disabled?: boolean;
 }) {
+  const { t } = useTranslation();
   if (!onAction && !onSecondaryAction) return null;
   return (
     <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
@@ -128,22 +139,42 @@ export function FileSectionActions({
         <Button
           size="sm"
           variant="ghost"
-          className="h-5 text-[10px] px-1.5 cursor-pointer"
+          className="h-6 min-h-6 [@media(pointer:coarse)]:min-h-11 text-[11px] max-md:min-h-11 px-1.5 cursor-pointer"
           data-testid="repo-group-action"
           disabled={disabled}
-          onClick={() => onAction("")}
+          onClick={() => onAction(repositoryName)}
         >
           {primaryLabel}
         </Button>
       )}
-      {onSecondaryAction && secondaryLabel && (
+      {onSecondaryAction && secondaryLabel && touchMode && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11 cursor-pointer"
+              disabled={disabled}
+              aria-label={t("common:showMoreActions")}
+            >
+              <IconDots className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem onSelect={() => onSecondaryAction(repositoryName)}>
+              {secondaryLabel}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      {onSecondaryAction && secondaryLabel && !touchMode && (
         <Button
           size="sm"
           variant="ghost"
-          className="h-5 text-[10px] px-1.5 cursor-pointer text-muted-foreground"
+          className="h-6 min-h-6 [@media(pointer:coarse)]:min-h-11 text-[11px] max-md:min-h-11 px-1.5 cursor-pointer text-muted-foreground"
           data-testid="repo-group-secondary-action"
           disabled={disabled}
-          onClick={() => onSecondaryAction("")}
+          onClick={() => onSecondaryAction(repositoryName)}
         >
           {secondaryLabel}
         </Button>
@@ -176,7 +207,7 @@ export function CommitsGroupActions({
         <Button
           size="sm"
           variant="ghost"
-          className="h-5 text-[10px] px-1.5 cursor-pointer gap-1"
+          className="h-6 min-h-6 [@media(pointer:coarse)]:min-h-11 text-[10px] px-1.5 cursor-pointer gap-1"
           data-testid="commits-repo-push"
           onClick={() => onRepoPush(repositoryName)}
         >
@@ -191,7 +222,7 @@ export function CommitsGroupActions({
             <Button
               size="sm"
               variant="ghost"
-              className="h-5 text-[10px] px-1.5 cursor-pointer gap-1"
+              className="h-6 min-h-6 [@media(pointer:coarse)]:min-h-11 text-[10px] px-1.5 cursor-pointer gap-1"
               data-testid="commits-repo-create-pr"
               onClick={() => onRepoCreatePR(repositoryName)}
               disabled={!canCreatePR}
@@ -234,7 +265,10 @@ export function CommitsRepoGroup({
    *  workspaces use this — the action buttons (Push / PR) move up to the
    *  section header so we don't render a redundant repo sub-header. */
   showHeader?: boolean;
-  onOpenCommitDetail?: (target: CommitDetailTarget) => void;
+  onOpenCommitDetail?: (
+    target: CommitDetailTarget,
+    fileNavigation?: CommitFileNavigationRequest,
+  ) => void;
   onAmendCommit?: (currentMessage: string, repo?: string) => void;
   onRevertCommit?: (sha: string, repo?: string) => void;
   onResetToCommit?: (sha: string, repo?: string) => void;
@@ -250,21 +284,11 @@ export function CommitsRepoGroup({
   const { t } = useTranslation();
   const stop = (e: React.MouseEvent) => e.stopPropagation();
   const label = displayName || repositoryName || t("common:repository");
-  // Bug 10 acknowledged trade-off: `existingPrUrl` is sourced from a
-  // workspace-scoped `prByRepo` map keyed only by "" today — the kandev task
-  // model has one PR per task, not one PR per repo. As a result every per-
-  // repo group inherits the same PR URL. When the backend grows per-repo PR
-  // tracking, callers should key `prByRepo` by `repositoryName` and the
-  // `?? prByRepo[""]` fallback in CommitsSection should be removed so each
-  // group surfaces only its own PR. Until then, the visual is "PR exists for
-  // this task" rather than "PR exists for this repo" — accept the imprecision.
   const prExists = !!existingPrUrl;
-  // The PR scope today is workspace-wide (one PR per task). Disable per-repo
-  // Create PR once a PR exists; the user can update it via push instead.
   const canCreatePR = !!onRepoCreatePR && !prExists;
   const rows = groupCommits.map((commit, index) => (
     <CommitRow
-      key={commit.commit_sha}
+      key={commitRowIdentity(commit)}
       commit={commit}
       isLatest={index === firstUnpushedInGroup}
       onOpenCommitDetail={onOpenCommitDetail}
@@ -309,4 +333,13 @@ export function CommitsRepoGroup({
       {!collapsed && <ul className="space-y-0.5">{rows}</ul>}
     </li>
   );
+}
+
+function commitRowIdentity(commit: CommitItem): string {
+  const target = commit.detailTarget;
+  const targetScope =
+    target.source === "local"
+      ? (target.repo ?? "")
+      : `${target.workspaceId}:${target.owner}/${target.repo}`;
+  return `${target.source}:${targetScope}:${target.sha}`;
 }

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- plugin workspace cases share the menu fixture's store and registry mocks. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@kandev/ui/dropdown-menu";
@@ -5,6 +6,7 @@ import { mrTaskKey } from "@/components/gitlab/mr-detail-panel";
 import type { TaskPR } from "@/lib/types/github";
 import type { TaskMR } from "@/lib/types/gitlab";
 import type { ReviewItemSummary } from "@/lib/plugins/types";
+import type { PluginTaskPanelContext } from "@/lib/plugins/types";
 import { reviewPanelId } from "@/lib/state/dockview-review-panel-id";
 import { AddPanelMenuItems, type AddPanelMenuState } from "./dockview-add-panel-items";
 import { pluginRegistry } from "@/lib/plugins/registry";
@@ -15,23 +17,24 @@ const {
   mockAddPRPanel,
   mockAddReviewPanel,
   mockAddTodosPanel,
-  mockAddPromptHistoryPanel,
   mockListTaskCanvases,
   mockAddCanvasPanel,
+  mockAddBackgroundWorkPanel,
 } = vi.hoisted(() => ({
   mockAddMRPanel: vi.fn(),
   mockAddPRPanel: vi.fn(),
   mockAddReviewPanel: vi.fn(),
   mockAddTodosPanel: vi.fn(),
-  mockAddPromptHistoryPanel: vi.fn(),
   mockListTaskCanvases: vi.fn(),
   mockAddCanvasPanel: vi.fn(),
+  mockAddBackgroundWorkPanel: vi.fn(),
 }));
 
 const mockDockviewStore = vi.hoisted(() => ({
   api: null as null | {
     getPanel: (id: string) => { params?: Record<string, unknown> } | undefined;
     addPanel: typeof mockAddCanvasPanel;
+    groups: Array<{ id: string }>;
   },
   centerGroupId: "group-center",
   addBrowserPanel: vi.fn(),
@@ -39,13 +42,13 @@ const mockDockviewStore = vi.hoisted(() => ({
   addPlanPanel: vi.fn(),
   addPluginPanel: vi.fn(),
   addTodosPanel: mockAddTodosPanel,
-  addPromptHistoryPanel: mockAddPromptHistoryPanel,
   addChangesPanel: vi.fn(),
   addFilesPanel: vi.fn(),
   addPRPanel: mockAddPRPanel,
   addMRPanel: mockAddMRPanel,
   addReviewPanel: mockAddReviewPanel,
   addTerminalPanel: vi.fn(),
+  addBackgroundWorkPanel: mockAddBackgroundWorkPanel,
 }));
 const CENTER_GROUP_ID = mockDockviewStore.centerGroupId;
 const SECONDARY_GROUP_ID = "group-secondary";
@@ -53,12 +56,16 @@ const SECONDARY_GROUP_ID = "group-secondary";
 const mockNormalizedReviews = vi.hoisted(() => ({
   reviews: [] as ReviewItemSummary[],
 }));
-const mockCanvasFeature = vi.hoisted(() => ({ enabled: true }));
+const mockFeatures = vi.hoisted(() => ({ canvases: true }));
 
 const mockAppState = vi.hoisted(() => ({
+  auth: { mode: "disabled", authenticated: false, user: null },
   workspaceId: "workspace-1",
   workspaces: { activeId: "workspace-1" },
   tasks: { activeSessionId: "session-1", activeTaskId: null },
+  taskOverview: {
+    byId: { "task-1": { workspaceId: "workspace-1" } } as Record<string, { workspaceId?: string }>,
+  },
   kanban: { tasks: [] },
   taskSessionsByTask: {
     itemsByTaskId: { "task-1": [] },
@@ -71,6 +78,7 @@ const mockAppState = vi.hoisted(() => ({
   taskSessions: { items: {} },
   repositories: { itemsByWorkspaceId: {} },
   userShells: { byEnvironmentId: {} },
+  setTaskSessionsLoading: vi.fn(),
   updateUserShell: vi.fn(),
   removeUserShell: vi.fn(),
   agentProfiles: { items: [] },
@@ -95,7 +103,7 @@ vi.mock("@/hooks/domains/workspace/use-repository-scripts", () => ({
 }));
 
 vi.mock("@/hooks/domains/features/use-feature", () => ({
-  useFeature: () => mockCanvasFeature.enabled,
+  useFeature: () => mockFeatures.canvases,
 }));
 
 vi.mock("@/lib/api/domains/canvas-api", () => ({
@@ -107,6 +115,7 @@ vi.mock("./review-panel-provider", () => ({
 }));
 
 const PR_SUBMENU_TEST_ID = "add-panel-pr-submenu";
+const BACKGROUND_WORK_MENU_ITEM = "add-panel-background-work";
 const INVOKING_GROUP = "group-center";
 const PR_ITEM_TEST_ID_PREFIX = "add-panel-pr-item-";
 const GITLAB_ORIGIN = "https://gitlab.example";
@@ -195,6 +204,7 @@ function setOpenPanels(panels: Record<string, Record<string, unknown>>) {
   mockDockviewStore.api = {
     getPanel: (id) => (Object.hasOwn(panels, id) ? { params: panels[id] } : undefined),
     addPanel: mockAddCanvasPanel,
+    groups: [{ id: CENTER_GROUP_ID }, { id: SECONDARY_GROUP_ID }],
   };
 }
 
@@ -234,10 +244,12 @@ async function openPRSubmenu() {
 }
 
 beforeEach(() => {
-  mockCanvasFeature.enabled = true;
+  mockFeatures.canvases = true;
+  mockAppState.taskOverview.byId = { "task-1": { workspaceId: TEST_WORKSPACE_ID } };
   mockDockviewStore.api = {
     getPanel: () => undefined,
     addPanel: mockAddCanvasPanel,
+    groups: [{ id: CENTER_GROUP_ID }, { id: SECONDARY_GROUP_ID }],
   };
   mockNormalizedReviews.reviews = [];
   mockListTaskCanvases.mockReset();
@@ -247,7 +259,7 @@ beforeEach(() => {
   mockAddPRPanel.mockClear();
   mockAddReviewPanel.mockClear();
   mockAddTodosPanel.mockClear();
-  mockAddPromptHistoryPanel.mockClear();
+  mockAddBackgroundWorkPanel.mockClear();
 });
 
 afterEach(() => cleanup());
@@ -441,9 +453,11 @@ describe("AddPanelMenuItems — plugin task panels (AC1)", () => {
   function Notes() {
     return null;
   }
+  const pluginId = "kandev-plugin-notes";
+  const notesItemId = `add-panel-plugin-item-${pluginId}-notes`;
 
   afterEach(() => {
-    pluginRegistry.unregisterPlugin("kandev-plugin-notes");
+    pluginRegistry.unregisterPlugin(pluginId);
   });
 
   it("renders no plugin row when no task panel is registered", () => {
@@ -453,20 +467,99 @@ describe("AddPanelMenuItems — plugin task panels (AC1)", () => {
 
   it("renders one row per registered task panel and opens it via addPluginPanel", () => {
     pluginRegistry
-      .forPlugin("kandev-plugin-notes")
+      .forPlugin(pluginId)
       .registerTaskPanel({ id: "notes", title: "Notes", Component: Notes });
 
-    renderMenu();
-    const row = screen.getByTestId("add-panel-plugin-item-kandev-plugin-notes-notes");
+    renderMenu({ taskId: "task-1" });
+    const row = screen.getByTestId(notesItemId);
     expect(row.textContent).toContain("Notes");
 
     fireEvent.click(row);
-    expect(mockDockviewStore.addPluginPanel).toHaveBeenCalledWith(
-      "kandev-plugin-notes",
-      "notes",
-      "Notes",
-      { groupId: CENTER_GROUP_ID },
+    expect(mockDockviewStore.addPluginPanel).toHaveBeenCalledWith(pluginId, "notes", "Notes", {
+      groupId: CENTER_GROUP_ID,
+    });
+  });
+
+  it("supplies the task workspace to the visibility predicate", () => {
+    const visible = vi.fn(
+      (context: PluginTaskPanelContext) => context.workspaceId === TEST_WORKSPACE_ID,
     );
+    pluginRegistry
+      .forPlugin(pluginId)
+      .registerTaskPanel({ id: "notes", title: "Notes", Component: Notes, visible });
+
+    renderMenu({ taskId: "task-1" });
+
+    expect(visible).toHaveBeenCalledWith(
+      expect.objectContaining({
+        taskId: "task-1",
+        workspaceId: TEST_WORKSPACE_ID,
+        presentation: "desktop",
+      }),
+    );
+    expect(screen.getByTestId(notesItemId)).toBeTruthy();
+  });
+
+  it.each([
+    { workspaceId: TEST_WORKSPACE_ID, visible: true },
+    { workspaceId: "workspace-2", visible: false },
+  ])("filters a panel by the task workspace ($workspaceId)", ({ workspaceId, visible }) => {
+    const predicate = vi.fn(
+      (context: PluginTaskPanelContext) => context.workspaceId === workspaceId,
+    );
+    pluginRegistry
+      .forPlugin(pluginId)
+      .registerTaskPanel({ id: "notes", title: "Notes", Component: Notes, visible: predicate });
+
+    renderMenu({ taskId: "task-1" });
+
+    const row = screen.queryByTestId(notesItemId);
+    expect(row !== null).toBe(visible);
+  });
+
+  it("isolates each visibility predicate from another's mutations", () => {
+    const secondContext = vi.fn((context: PluginTaskPanelContext) => {
+      expect(context.workspaceId).toBe(TEST_WORKSPACE_ID);
+      expect(context.taskId).toBe("task-1");
+      return true;
+    });
+    pluginRegistry.forPlugin(pluginId).registerTaskPanel({
+      id: "notes",
+      title: "Notes",
+      Component: Notes,
+      visible: (context) => {
+        context.workspaceId = "mutated-workspace";
+        context.taskId = "mutated-task";
+        return true;
+      },
+    });
+    pluginRegistry.forPlugin(pluginId).registerTaskPanel({
+      id: "audit",
+      title: "Audit",
+      Component: Notes,
+      visible: secondContext,
+    });
+
+    renderMenu({ taskId: "task-1" });
+
+    expect(secondContext).toHaveBeenCalledWith(
+      expect.objectContaining({ taskId: "task-1", workspaceId: TEST_WORKSPACE_ID }),
+    );
+    expect(screen.getByTestId(notesItemId)).toBeTruthy();
+    expect(screen.getByTestId(`add-panel-plugin-item-${pluginId}-audit`)).toBeTruthy();
+  });
+
+  it("omits plugin rows while the task workspace is unknown", () => {
+    mockAppState.taskOverview.byId = {};
+    const visible = vi.fn(() => true);
+    pluginRegistry
+      .forPlugin(pluginId)
+      .registerTaskPanel({ id: "notes", title: "Notes", Component: Notes, visible });
+
+    renderMenu({ taskId: "task-1" });
+
+    expect(visible).not.toHaveBeenCalled();
+    expect(screen.queryByTestId(notesItemId)).toBeNull();
   });
 });
 
@@ -550,7 +643,7 @@ describe("AddPanelMenuItems — task canvases", () => {
   });
 
   it("does not load or render canvases while the feature is disabled", () => {
-    mockCanvasFeature.enabled = false;
+    mockFeatures.canvases = false;
 
     renderMenu({ taskId: "task-1" });
 
@@ -604,22 +697,6 @@ describe("AddPanelMenuItems — port forwarding preference", () => {
   });
 });
 
-describe("AddPanelMenuItems — Prompt history", () => {
-  it("renders a row that opens the panel in the invoking group", () => {
-    renderMenu();
-    const item = screen.getByTestId("add-panel-prompt-history-item");
-    expect(item.textContent).toBe("Prompt history");
-
-    fireEvent.click(item);
-    expect(mockAddPromptHistoryPanel).toHaveBeenCalledWith({ groupId: INVOKING_GROUP });
-  });
-
-  it("hides the Prompt history row for a passthrough session", () => {
-    renderMenu({ isPassthrough: true });
-    expect(screen.queryByTestId("add-panel-prompt-history-item")).toBeNull();
-  });
-});
-
 describe("AddPanelMenuItems — Todos", () => {
   it("renders an always-available Todos row that opens/focuses the panel in the invoking group", () => {
     renderMenu();
@@ -634,5 +711,29 @@ describe("AddPanelMenuItems — Todos", () => {
     renderMenu({ isPassthrough: true });
     expect(screen.queryByText("Todos")).toBeNull();
     expect(screen.queryByText("Plan")).toBeNull();
+  });
+});
+
+describe("AddPanelMenuItems — Background Work", () => {
+  it("opens the active session's background work overview in the invoking group", () => {
+    renderMenu();
+    const item = screen.getByTestId(BACKGROUND_WORK_MENU_ITEM);
+    fireEvent.click(item);
+
+    expect(mockAddBackgroundWorkPanel).toHaveBeenCalledWith({
+      sessionId: "session-1",
+      groupId: INVOKING_GROUP,
+      inCenter: true,
+    });
+  });
+
+  it("stays available without any background records", () => {
+    renderMenu();
+    expect(screen.getByTestId(BACKGROUND_WORK_MENU_ITEM)).toBeTruthy();
+  });
+
+  it("hides the entry for passthrough sessions", () => {
+    renderMenu({ isPassthrough: true });
+    expect(screen.queryByTestId(BACKGROUND_WORK_MENU_ITEM)).toBeNull();
   });
 });

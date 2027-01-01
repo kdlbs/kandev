@@ -2,13 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { pluginTaskListFacetRegistrationKey, usePluginRegistry } from "@/lib/plugins/registry";
 import type { PluginTaskListFacetRegistration } from "@/lib/plugins/registry";
 import type { TaskListFacetValue } from "@/lib/plugins/types";
-import type { Task } from "@/lib/types/http";
 import { TASK_LIST_FACET_PREFIX } from "@/lib/tasks/tasks-list-options";
 
 export type ResolvedTaskListFacet = PluginTaskListFacetRegistration & { key: string };
 export type TaskFacetValues = Record<string, readonly TaskListFacetValue[]>;
 
-export function useTaskListFacets(tasks: Task[], workspaceId: string | null) {
+export function useTaskListFacets(tasks: Array<{ id: string }>, workspaceId: string | null) {
   const registry = usePluginRegistry();
   const registrations = registry.getTaskListFacets();
   const registryVersion = registry.getVersion();
@@ -54,7 +53,7 @@ export function useTaskListFacets(tasks: Task[], workspaceId: string | null) {
 
 export function resolveTaskFacetValues(
   facets: ResolvedTaskListFacet[],
-  tasks: Task[],
+  tasks: Array<{ id: string }>,
   workspaceId: string | null,
 ): TaskFacetValues {
   if (!workspaceId) return {};
@@ -66,7 +65,11 @@ export function resolveTaskFacetValues(
         resolved[`${facet.key}:${task.id}`] = Array.isArray(values)
           ? values.filter(
               (value) =>
-                value && typeof value.value === "string" && typeof value.label === "string",
+                value &&
+                typeof value.value === "string" &&
+                value.value.length > 0 &&
+                typeof value.label === "string" &&
+                value.label.length > 0,
             )
           : [];
       } catch (error) {

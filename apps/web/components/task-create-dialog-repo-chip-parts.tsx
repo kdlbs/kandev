@@ -1,8 +1,18 @@
 "use client";
 
+import { useTaskRepositoryOrder } from "./task-repository-order-context";
 import { useMemo, useState } from "react";
-import { IconCode, IconFolderPlus, IconGitBranch, IconInfoCircle } from "@tabler/icons-react";
+import {
+  IconCode,
+  IconDeviceDesktop,
+  IconFolderPlus,
+  IconGitBranch,
+  IconHome,
+  IconInfoCircle,
+  IconSettings,
+} from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
+import { Button } from "@kandev/ui/button";
 import {
   Drawer,
   DrawerContent,
@@ -203,8 +213,34 @@ function buildCreateRepositoryAction(onSelect?: () => void): PillAction | undefi
   return {
     label: t("task:createNewRepository"),
     icon: <IconFolderPlus className="h-3.5 w-3.5" />,
+    testId: "create-local-repository-button",
     onSelect,
   };
+}
+
+function buildDiscoverySettingsAction(onSelect?: () => void): PillAction | undefined {
+  if (!onSelect) return undefined;
+  return {
+    label: t("workspaces:chooseFoldersToDiscoverRepositories"),
+    icon: <IconSettings className="h-3.5 w-3.5" />,
+    testId: "repository-discovery-settings-button",
+    onSelect,
+  };
+}
+
+function useOrderedRepoOptions(options: PillOption[]) {
+  const [open, onOpenChange] = useState(false);
+  const { order, refresh, sortMenu } = useTaskRepositoryOrder(open);
+  const ranked = useMemo(() => {
+    if (!order) return { options, filter: undefined };
+    const sorted = order.sort(options, ({ label, value }) => ({
+      label,
+      repositoryId: value,
+      localPath: value,
+    }));
+    return { options: sorted, filter: "preserve-order" as const };
+  }, [options, order]);
+  return { ...ranked, onOpenChange, refresh, sortMenu };
 }
 
 export function RepoChipRepositoryPill({
@@ -214,9 +250,13 @@ export function RepoChipRepositoryPill({
   repoOptions,
   onRepositoryChange,
   onCreateRepository,
+  onOpenDiscoverySettings,
+  onAddHomeAndOpenDiscovery,
   onRefreshRepositories,
   repositoriesRefreshing,
   popoverHeader,
+  disabled,
+  ariaDescribedBy,
 }: {
   repoLabel: string;
   repoTooltip: string;
@@ -224,28 +264,75 @@ export function RepoChipRepositoryPill({
   repoOptions: PillOption[];
   onRepositoryChange: (value: string) => void;
   onCreateRepository?: () => void;
+  onOpenDiscoverySettings?: () => void;
+  onAddHomeAndOpenDiscovery?: () => void;
   onRefreshRepositories?: () => void;
   repositoriesRefreshing?: boolean;
   popoverHeader?: React.ReactNode;
+  disabled?: boolean;
+  ariaDescribedBy?: string;
 }) {
   const { t } = useTranslation();
+  const RepositoryIcon = repositoryValue ? IconDeviceDesktop : IconCode;
+  const ranked = useOrderedRepoOptions(repoOptions);
+  const createAction = buildCreateRepositoryAction(onCreateRepository);
+  const discoveryAction = buildDiscoverySettingsAction(onOpenDiscoverySettings);
+  const actions = [createAction, discoveryAction].filter(Boolean) as PillAction[];
+
+  const emptyMessage =
+    repoOptions.length === 0 && onAddHomeAndOpenDiscovery ? (
+      <div className="flex flex-col items-center justify-center gap-2 py-4 px-3 text-center">
+        <p className="text-xs text-muted-foreground">
+          {t("workspaces:noRepositoriesScanHomeHint")}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-8 max-md:min-h-11 max-md:h-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:h-11 gap-1.5 text-xs cursor-pointer"
+          data-testid="scan-home-folder-hint-button"
+          onClick={() => {
+            onAddHomeAndOpenDiscovery();
+          }}
+        >
+          <IconHome className="h-3.5 w-3.5 text-muted-foreground" />
+          <span>{t("workspaces:scanHomeFolderAction")}</span>
+        </Button>
+      </div>
+    ) : (
+      t("task:noRepositories")
+    );
+
   return (
     <Pill
-      icon={<IconCode className="h-3 w-3 shrink-0 text-muted-foreground" />}
+      icon={<RepositoryIcon className="h-3 w-3 shrink-0 text-muted-foreground" />}
       value={repoLabel}
       selectedValue={repositoryValue}
       placeholder={t("task:repository")}
-      options={repoOptions}
+      options={ranked.options}
+      onOpenChange={ranked.onOpenChange}
+      searchAction={ranked.sortMenu}
+      filter={ranked.filter}
       onSelect={onRepositoryChange}
+      disabled={disabled}
+      disabledReason={disabled ? t("task:repositoryLocked") : undefined}
       searchPlaceholder={t("task:searchRepositories")}
-      emptyMessage={t("task:noRepositories")}
+      emptyMessage={emptyMessage}
       testId="repo-chip-trigger"
       tooltip={repoTooltip}
-      action={buildCreateRepositoryAction(onCreateRepository)}
-      onRefresh={onRefreshRepositories}
+      mobileTitle={t("common:repository")}
+      actions={actions.length > 0 ? actions : undefined}
+      onRefresh={
+        onRefreshRepositories
+          ? () => {
+              ranked.refresh();
+              onRefreshRepositories();
+            }
+          : undefined
+      }
       refreshing={repositoriesRefreshing}
       refreshLabel="repositories"
       popoverHeader={popoverHeader}
+      ariaDescribedBy={ariaDescribedBy}
       flat
     />
   );
@@ -257,12 +344,14 @@ export function RepoChipBranchPill({
   branchLocked,
   branchesLoading,
   refreshBranches,
+  ariaDescribedBy,
 }: {
   branchPicker: RepoChipBranchPicker;
   branchIntent?: BranchIntent;
   branchLocked?: boolean;
   branchesLoading: boolean;
   refreshBranches?: () => void;
+  ariaDescribedBy?: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -290,9 +379,11 @@ export function RepoChipBranchPill({
       emptyMessage={t("task:noBranches")}
       testId="branch-chip-trigger"
       tooltip={computeBranchTooltip(branchIntent)}
+      mobileTitle={t("task:branch")}
       onRefresh={refreshBranches}
       refreshing={branchesLoading}
       filter={scoreBranch}
+      ariaDescribedBy={ariaDescribedBy}
       flat
     />
   );
@@ -304,16 +395,20 @@ export function RepoChipBaseBranchPill({
   defaultBranch,
   hasRepo,
   branchesLoading,
+  branchLocked,
   onSelect,
   refreshBranches,
+  ariaDescribedBy,
 }: {
   options: PillOption[];
   value: string;
   defaultBranch: string;
   hasRepo: boolean;
   branchesLoading: boolean;
+  branchLocked?: boolean;
   onSelect: (value: string) => void;
   refreshBranches?: () => void;
+  ariaDescribedBy?: string;
 }) {
   const { t } = useTranslation();
   const defaultLabel = defaultBranch || t("common:repositoryDefaultBranchOption");
@@ -327,15 +422,17 @@ export function RepoChipBaseBranchPill({
       placeholder={valueLabel}
       options={options}
       onSelect={onSelect}
-      disabled={!hasRepo || branchesLoading || options.length === 0}
-      disabledReason={disabledReason}
+      disabled={branchLocked || !hasRepo || branchesLoading || options.length === 0}
+      disabledReason={branchLocked ? t("task:branchLocked") : disabledReason}
       searchPlaceholder={t("task:searchBranches")}
       emptyMessage={t("task:noBranches")}
       testId="repo-chip-base-branch"
       tooltip={t("workspaces:repositorySetsBaseBranchLabel")}
+      mobileTitle={t("task:branch")}
       onRefresh={refreshBranches}
       refreshing={branchesLoading}
       filter={scoreBranch}
+      ariaDescribedBy={ariaDescribedBy}
       flat
     />
   );

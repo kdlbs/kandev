@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -30,53 +29,28 @@ const accessibleReposAffiliation = "owner,collaborator,organization_member"
 
 // GitHubAPIError represents an error response from the GitHub API with a status code.
 type GitHubAPIError struct {
-	StatusCode int
-	Endpoint   string
-	Body       string
-	RetryAt    *time.Time
+	StatusCode  int
+	Endpoint    string
+	Body        string
+	FailureKind FailureKind
+	Resource    Resource
+	RetryAt     time.Time
+	RetrySource RetrySource
+	Rate        *RateSnapshot
 }
 
 func (e *GitHubAPIError) Error() string {
 	return fmt.Sprintf("GitHub API %s returned %d: %s", e.Endpoint, e.StatusCode, e.Body)
 }
 
+// ProviderRetryAt exposes the classified retry boundary to PR-discovery
+// retry scheduling. It returns nil when the failure carries no retry time.
 func (e *GitHubAPIError) ProviderRetryAt() *time.Time {
-	if e == nil || e.RetryAt == nil {
+	if e == nil || e.RetryAt.IsZero() {
 		return nil
 	}
-	value := *e.RetryAt
+	value := e.RetryAt
 	return &value
-}
-
-// retryAtFromHTTPResponse preserves provider-supplied retry evidence. The
-// later of Retry-After and X-RateLimit-Reset is used so a secondary-limit hint
-// cannot cause discovery to resume before the primary reset.
-func retryAtFromHTTPResponse(resp *http.Response, defaultResource Resource, now time.Time) *time.Time {
-	if resp == nil {
-		return nil
-	}
-	var latest *time.Time
-	if value := strings.TrimSpace(resp.Header.Get("Retry-After")); value != "" {
-		var retryAt time.Time
-		if seconds, err := strconv.ParseInt(value, 10, 64); err == nil {
-			retryAt = now.Add(time.Duration(seconds) * time.Second)
-		} else if parsed, parseErr := http.ParseTime(value); parseErr == nil {
-			retryAt = parsed.UTC()
-		}
-		if retryAt.After(now) {
-			latest = &retryAt
-		}
-	}
-	if snapshot, ok := parseRateHeaders(resp, defaultResource); ok && snapshot.ResetAt.After(now) &&
-		(latest == nil || snapshot.ResetAt.After(*latest)) {
-		resetAt := snapshot.ResetAt
-		latest = &resetAt
-	}
-	if latest == nil {
-		return nil
-	}
-	copy := *latest
-	return &copy
 }
 
 // WithRateTracker attaches a rate tracker so response headers are recorded.
@@ -86,6 +60,18 @@ func (c *PATClient) WithRateTracker(t *RateTracker) *PATClient {
 	return c
 }
 
+func (c *PATClient) withRateAdmission(admission *RateAdmission) *PATClient {
+	c.rateAdmission = admission
+	return c
+}
+
+func (c *PATClient) admit(ctx context.Context, endpoint string) (func(), error) {
+	if c.rateAdmission == nil {
+		return func() {}, nil
+	}
+	return c.rateAdmission.acquire(ctx, resourceForEndpoint(endpoint))
+}
+
 // recordRateHeaders feeds rate-limit data from a response into the tracker.
 // endpoint is used to pick the default resource bucket when the response
 // omits the X-RateLimit-Resource header.
@@ -93,65 +79,41 @@ func (c *PATClient) recordRateHeaders(resp *http.Response, endpoint string) {
 	if c.rateTracker == nil || resp == nil {
 		return
 	}
-	defaultResource := ResourceCore
-	if strings.HasPrefix(endpoint, "/search/") {
-		defaultResource = ResourceSearch
-	} else if strings.HasPrefix(endpoint, "/graphql") {
-		defaultResource = ResourceGraphQL
-	}
+	defaultResource := resourceForEndpoint(endpoint)
 	snap, headersOK := parseRateHeaders(resp, defaultResource)
 	if headersOK {
 		c.rateTracker.Record(snap)
 	}
-	if !isRateLimitStatus(resp.StatusCode) {
-		return
-	}
-	// On a 429, prefer the real X-RateLimit-Reset over the synthetic 1h
-	// fallback. parseRateHeaders may return ok=true with Remaining>0 if the
-	// secondary-limit response carried stale headers — only skip the
-	// fallback when the headers themselves report exhaustion (Remaining<=0
-	// + future ResetAt). Otherwise fall through to the conservative pause.
-	if headersOK && snap.Exhausted() {
-		return
-	}
-	c.rateTracker.markRateExhausted(defaultResource, time.Time{})
 }
 
-// isRateLimitStatus returns true for status codes GitHub uses to signal
-// primary or secondary rate-limit exhaustion. 403 is documented for both
-// abuse-detection and primary limits when the body indicates so; 429 is
-// secondary limits.
-func isRateLimitStatus(status int) bool {
-	return status == http.StatusTooManyRequests
+func (c *PATClient) apiError(resp *http.Response, endpoint string, body []byte) *GitHubAPIError {
+	failure := classifyGitHubResponse(resp, endpoint, body, time.Now().UTC())
+	incGitHubResponseClassification(failure.Kind, failure.Resource, failure.RetrySource)
+	errorBody := string(body)
+	if strings.HasPrefix(endpoint, "/graphql") &&
+		(failure.Kind == FailurePrimaryRateLimit || failure.Kind == FailureSecondaryRateLimit) {
+		errorBody = rateLimitedGraphQLErrorBody
+	}
+	if c.rateTracker != nil && failure.Snapshot != nil {
+		c.rateTracker.Record(*failure.Snapshot)
+	}
+	if c.rateTracker != nil && failure.Kind == FailureSecondaryRateLimit {
+		c.rateTracker.ObserveSecondary(failure.Resource, failure.RetryAt, failure.RetrySource, string(body))
+	}
+	if c.rateTracker != nil && failure.Kind == FailurePrimaryRateLimit {
+		c.rateTracker.ObservePrimary(failure.Resource, failure.RetryAt, failure.RetrySource)
+	}
+	return &GitHubAPIError{
+		StatusCode: resp.StatusCode, Endpoint: endpoint, Body: errorBody,
+		FailureKind: failure.Kind, Resource: failure.Resource, RetryAt: failure.RetryAt,
+		RetrySource: failure.RetrySource, Rate: failure.Snapshot,
+	}
 }
 
-// maybeMarkRateExhaustedFromBody flags a rate-limit hit when GitHub returned
-// a 403/429 whose body contains the rate-limit prose. The headers may be
-// missing on these responses (esp. secondary limits), so the body is the
-// authoritative signal.
-func (c *PATClient) maybeMarkRateExhaustedFromBody(endpoint string, status int, body []byte) {
-	if c.rateTracker == nil {
-		return
+func (c *PATClient) observeSuccess(endpoint string) {
+	if c.rateTracker != nil {
+		c.rateTracker.ObserveSuccess(resourceForEndpoint(endpoint))
 	}
-	if status != http.StatusForbidden && status != http.StatusTooManyRequests {
-		return
-	}
-	lower := strings.ToLower(string(body))
-	if !strings.Contains(lower, "rate limit") && !strings.Contains(lower, "abuse detection") {
-		return
-	}
-	resource := ResourceCore
-	if strings.HasPrefix(endpoint, "/search/") {
-		resource = ResourceSearch
-	} else if strings.HasPrefix(endpoint, "/graphql") {
-		resource = ResourceGraphQL
-	}
-	// If recordRateHeaders already captured a real reset for this bucket on
-	// the same response, don't clobber it with the synthetic 1h fallback.
-	if existing, ok := c.rateTracker.Snapshot(resource); ok && existing.Exhausted() {
-		return
-	}
-	c.rateTracker.markRateExhausted(resource, time.Time{})
 }
 
 // setGitHubHeaders sets the common Authorization, Accept, and API version headers.
@@ -236,12 +198,15 @@ func (c *PATClient) CreateFork(ctx context.Context, owner, repo string) (*GitHub
 }
 
 func (c *PATClient) GetPR(ctx context.Context, owner, repo string, number int) (*PR, error) {
+	observedAt := time.Now().UTC()
 	var raw patPR
 	endpoint := fmt.Sprintf("/repos/%s/%s/pulls/%d", owner, repo, number)
 	if err := c.get(ctx, endpoint, &raw); err != nil {
 		return nil, fmt.Errorf("get PR #%d: %w", number, err)
 	}
-	return convertPatPR(&raw, owner, repo), nil
+	pr := convertPatPR(&raw, owner, repo)
+	pr.ObservedAt = observedAt
+	return pr, nil
 }
 
 func (c *PATClient) GetIssue(ctx context.Context, owner, repo string, number int) (*Issue, error) {
@@ -285,13 +250,43 @@ func (c *PATClient) FindPRByHead(ctx context.Context, owner, repo, headOwner, he
 	return nil, nil
 }
 
+// ListPRsByHeadAllStates returns every pull request in owner/repo whose head
+// is the requested fork branch, including closed and merged pull requests.
+// A partial listing returns complete=false so callers fail closed.
+func (c *PATClient) ListPRsByHeadAllStates(
+	ctx context.Context, owner, repo, headOwner, headRepo, branch string,
+) ([]*PR, bool, error) {
+	head := url.QueryEscape(headOwner + ":" + branch)
+	endpoint := fmt.Sprintf("/repos/%s/%s/pulls?state=all&head=%s&per_page=100", owner, repo, head)
+	prs := make([]*PR, 0)
+	for endpoint != "" {
+		var page []patPR
+		next, err := c.getPaginated(ctx, endpoint, &page)
+		if err != nil {
+			if len(prs) > 0 {
+				return prs, false, nil
+			}
+			return nil, false, fmt.Errorf("list pull requests by fork head: %w", err)
+		}
+		for i := range page {
+			pr := convertPatPR(&page[i], owner, repo)
+			if sameRepositoryIdentity(pr.HeadRepoOwner, pr.HeadRepoName, headOwner, headRepo) &&
+				strings.EqualFold(pr.HeadBranch, branch) {
+				prs = append(prs, pr)
+			}
+		}
+		endpoint = next
+	}
+	return prs, true, nil
+}
+
 func (c *PATClient) ListAuthoredPRs(ctx context.Context, owner, repo string) ([]*PR, error) {
 	user, err := c.GetAuthenticatedUser(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var raw []patPR
-	endpoint := fmt.Sprintf("/repos/%s/%s/pulls?state=open&per_page=100", owner, repo)
+	endpoint := fmt.Sprintf("/repos/%s/%s/pulls?state=open&per_page=100", url.PathEscape(owner), url.PathEscape(repo))
 	if err := c.get(ctx, endpoint, &raw); err != nil {
 		return nil, fmt.Errorf("list PRs: %w", err)
 	}
@@ -302,6 +297,26 @@ func (c *PATClient) ListAuthoredPRs(ctx context.Context, owner, repo string) ([]
 		}
 	}
 	return result, nil
+}
+
+func (c *PATClient) ListOpenPRs(ctx context.Context, owner, repo string) ([]*PR, bool, error) {
+	var result []*PR
+	endpoint := fmt.Sprintf("/repos/%s/%s/pulls?state=open&per_page=100", url.PathEscape(owner), url.PathEscape(repo))
+	for endpoint != "" {
+		var page []patPR
+		next, err := c.getPaginated(ctx, endpoint, &page)
+		if err != nil {
+			if result == nil {
+				return nil, false, fmt.Errorf("list open PRs: %w", err)
+			}
+			return result, false, nil
+		}
+		for i := range page {
+			result = append(result, convertPatPR(&page[i], owner, repo))
+		}
+		endpoint = next
+	}
+	return result, true, nil
 }
 
 func (c *PATClient) ListReviewRequestedPRs(ctx context.Context, scope, filter, customQuery string) ([]*PR, error) {
@@ -670,6 +685,18 @@ func (c *PATClient) ListWorkflowRuns(ctx context.Context, owner, repo, headSHA s
 	return runs, nil
 }
 
+// GetWorkflowRun reads one Actions run by ID. The head_sha listing can omit a
+// run that check-suite evidence reports, so approval verifies it separately.
+func (c *PATClient) GetWorkflowRun(ctx context.Context, owner, repo string, runID int64) (*WorkflowRun, error) {
+	endpoint := fmt.Sprintf("/repos/%s/%s/actions/runs/%d", owner, repo, runID)
+	var raw ghWorkflowRun
+	if err := c.get(ctx, endpoint, &raw); err != nil {
+		return nil, fmt.Errorf("read workflow run %d: %w", runID, err)
+	}
+	run := convertRawWorkflowRun(raw)
+	return &run, nil
+}
+
 func (c *PATClient) ListWorkflowRunJobs(ctx context.Context, owner, repo string, runID int64, attempt int) ([]WorkflowJob, error) {
 	endpoint := fmt.Sprintf("/repos/%s/%s/actions/runs/%d/jobs?per_page=100", owner, repo, runID)
 	if attempt > 0 {
@@ -690,6 +717,42 @@ func (c *PATClient) ListWorkflowRunJobs(ctx context.Context, owner, repo string,
 	return jobs, nil
 }
 
+// ApproveForkWorkflowRun allows one held Actions run for a public fork pull
+// request to start. GitHub binds the mutation to the run ID and enforces the
+// caller's write access on the base repository.
+func (c *PATClient) ApproveForkWorkflowRun(ctx context.Context, owner, repo string, runID int64) error {
+	endpoint := fmt.Sprintf("/repos/%s/%s/actions/runs/%d/approve", owner, repo, runID)
+	release, err := c.admit(ctx, endpoint)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrForkCIApprovalDeferred, err)
+	}
+	defer release()
+	u, err := c.restURL(endpoint)
+	if err != nil {
+		return fmt.Errorf("approve fork workflow run %d: %w", runID, err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, nil)
+	if err != nil {
+		return fmt.Errorf("approve fork workflow run %d: %w", runID, err)
+	}
+	c.setGitHubHeaders(req)
+	resp, err := doGitHubRequest(c.httpClient, req)
+	if err != nil {
+		if errors.Is(err, ErrGitHubOperationFence) {
+			return fmt.Errorf("%w: %v", ErrForkCIApprovalDeferred, err)
+		}
+		return fmt.Errorf("approve fork workflow run %d: %w", runID, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	c.recordRateHeaders(resp, endpoint)
+	if resp.StatusCode >= 400 {
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return c.apiError(resp, endpoint, respBody)
+	}
+	c.observeSuccess(endpoint)
+	return nil
+}
+
 func (c *PATClient) GetPRFeedback(ctx context.Context, owner, repo string, number int) (*PRFeedback, error) {
 	return getPRFeedback(ctx, c, owner, repo, number)
 }
@@ -701,8 +764,14 @@ func (c *PATClient) GetPRStatus(ctx context.Context, owner, repo string, number 
 func (c *PATClient) ListPRFiles(ctx context.Context, owner, repo string, number int) ([]PRFile, error) {
 	var raw []ghPRFile
 	endpoint := fmt.Sprintf("/repos/%s/%s/pulls/%d/files?per_page=100", owner, repo, number)
-	if err := c.get(ctx, endpoint, &raw); err != nil {
-		return nil, fmt.Errorf("list PR files: %w", err)
+	for endpoint != "" {
+		var page []ghPRFile
+		next, err := c.getPaginated(ctx, endpoint, &page)
+		if err != nil {
+			return nil, fmt.Errorf("list PR files: %w", err)
+		}
+		raw = append(raw, page...)
+		endpoint = next
 	}
 	return convertRawPRFiles(raw), nil
 }
@@ -881,6 +950,23 @@ func (c *PATClient) DeleteGist(ctx context.Context, gistID string) error {
 	return c.delete(ctx, "/gists/"+gistID)
 }
 
+// ResolveRepoRefSHA returns the latest commit SHA for a repository branch,
+// tag, or commit ref.
+func (c *PATClient) ResolveRepoRefSHA(ctx context.Context, owner, repo, ref string) (string, error) {
+	if strings.TrimSpace(ref) == "" {
+		return "", errors.New("resolve repository ref: empty ref")
+	}
+	endpoint := fmt.Sprintf("/repos/%s/%s/commits?sha=%s&per_page=1", owner, repo, url.QueryEscape(ref))
+	var commits []repoCommitSHA
+	if err := c.get(ctx, endpoint, &commits); err != nil {
+		return "", fmt.Errorf("resolve repository ref: %w", err)
+	}
+	if len(commits) == 0 || commits[0].SHA == "" {
+		return "", errors.New("resolve repository ref: no commit found")
+	}
+	return commits[0].SHA, nil
+}
+
 // ListRepoDirectory lists the entries of a directory in a repository at the
 // given ref via the REST contents API. A 404 (missing directory) surfaces as
 // a *GitHubAPIError via the shared get() helper.
@@ -911,7 +997,7 @@ func (c *PATClient) GetRepoFileContent(ctx context.Context, owner, repo, path, r
 		return nil, fmt.Errorf("get repo file content: %w", err)
 	}
 	if raw.Encoding != "base64" {
-		return nil, fmt.Errorf("get repo file content: unsupported encoding %q", raw.Encoding)
+		return nil, unsupportedRepoFileEncoding(raw.Encoding)
 	}
 	decoded, err := base64.StdEncoding.DecodeString(stripBase64Whitespace(raw.Content))
 	if err != nil {
@@ -931,7 +1017,15 @@ type gistFileDTO struct {
 // switch to wrapping in `GitHubAPIError`) if the caller needs per-status
 // mapping like the merge endpoint does.
 func (c *PATClient) post(ctx context.Context, endpoint string, body []byte) error {
-	u := githubAPIBase + endpoint
+	release, err := c.admit(ctx, endpoint)
+	if err != nil {
+		return err
+	}
+	defer release()
+	u, err := c.restURL(endpoint)
+	if err != nil {
+		return err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
 	if err != nil {
 		return err
@@ -939,7 +1033,7 @@ func (c *PATClient) post(ctx context.Context, endpoint string, body []byte) erro
 	c.setGitHubHeaders(req)
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := doGitHubRequest(c.httpClient, req)
 	if err != nil {
 		return fmt.Errorf("request POST %s: %w", endpoint, err)
 	}
@@ -948,9 +1042,9 @@ func (c *PATClient) post(ctx context.Context, endpoint string, body []byte) erro
 
 	if resp.StatusCode >= 400 {
 		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		c.maybeMarkRateExhaustedFromBody(endpoint, resp.StatusCode, respBody)
-		return fmt.Errorf("GitHub API POST %s returned %d: %s", endpoint, resp.StatusCode, string(respBody))
+		return c.apiError(resp, endpoint, respBody)
 	}
+	c.observeSuccess(endpoint)
 	return nil
 }
 
@@ -967,7 +1061,15 @@ func (c *PATClient) requestJSON(
 	body []byte,
 	result interface{},
 ) error {
-	u := githubAPIBase + endpoint
+	release, err := c.admit(ctx, endpoint)
+	if err != nil {
+		return err
+	}
+	defer release()
+	u, err := c.restURL(endpoint)
+	if err != nil {
+		return err
+	}
 	req, err := http.NewRequestWithContext(ctx, method, u, bytes.NewReader(body))
 	if err != nil {
 		return err
@@ -975,7 +1077,7 @@ func (c *PATClient) requestJSON(
 	c.setGitHubHeaders(req)
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := doGitHubRequest(c.httpClient, req)
 	if err != nil {
 		return fmt.Errorf("request %s %s: %w", method, endpoint, err)
 	}
@@ -984,9 +1086,9 @@ func (c *PATClient) requestJSON(
 
 	if resp.StatusCode >= 400 {
 		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		c.maybeMarkRateExhaustedFromBody(endpoint, resp.StatusCode, respBody)
-		return &GitHubAPIError{StatusCode: resp.StatusCode, Endpoint: endpoint, Body: string(respBody)}
+		return c.apiError(resp, endpoint, respBody)
 	}
+	c.observeSuccess(endpoint)
 	if result == nil {
 		return nil
 	}
@@ -996,14 +1098,22 @@ func (c *PATClient) requestJSON(
 // delete sends a DELETE request. 2xx and 404 both return nil-or-typed-error per caller intent.
 // Here we return a typed error on any non-2xx so callers can inspect for 404.
 func (c *PATClient) delete(ctx context.Context, endpoint string) error {
-	u := githubAPIBase + endpoint
+	release, err := c.admit(ctx, endpoint)
+	if err != nil {
+		return err
+	}
+	defer release()
+	u, err := c.restURL(endpoint)
+	if err != nil {
+		return err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, u, nil)
 	if err != nil {
 		return err
 	}
 	c.setGitHubHeaders(req)
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := doGitHubRequest(c.httpClient, req)
 	if err != nil {
 		return fmt.Errorf("request DELETE %s: %w", endpoint, err)
 	}
@@ -1012,9 +1122,9 @@ func (c *PATClient) delete(ctx context.Context, endpoint string) error {
 
 	if resp.StatusCode >= 400 {
 		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		c.maybeMarkRateExhaustedFromBody(endpoint, resp.StatusCode, respBody)
-		return &GitHubAPIError{StatusCode: resp.StatusCode, Endpoint: endpoint, Body: string(respBody)}
+		return c.apiError(resp, endpoint, respBody)
 	}
+	c.observeSuccess(endpoint)
 	return nil
 }
 
@@ -1027,14 +1137,22 @@ func (c *PATClient) putJSON(ctx context.Context, endpoint string, body []byte, r
 }
 
 func (c *PATClient) get(ctx context.Context, endpoint string, result interface{}) error {
-	url := githubAPIBase + endpoint
+	release, err := c.admit(ctx, endpoint)
+	if err != nil {
+		return err
+	}
+	defer release()
+	url, err := c.restURL(endpoint)
+	if err != nil {
+		return err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
 	}
 	c.setGitHubHeaders(req)
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := doGitHubRequest(c.httpClient, req)
 	if err != nil {
 		return fmt.Errorf("request %s: %w", endpoint, err)
 	}
@@ -1043,22 +1161,32 @@ func (c *PATClient) get(ctx context.Context, endpoint string, result interface{}
 
 	if resp.StatusCode >= 400 {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		c.maybeMarkRateExhaustedFromBody(endpoint, resp.StatusCode, body)
-		return &GitHubAPIError{StatusCode: resp.StatusCode, Endpoint: endpoint, Body: string(body)}
+		return c.apiError(resp, endpoint, body)
+	}
+	if endpoint != rateLimitEndpoint {
+		c.observeSuccess(endpoint)
 	}
 	return json.NewDecoder(resp.Body).Decode(result)
 }
 
 // getPaginated is like get but also returns the "next" link from the Link header, if any.
 func (c *PATClient) getPaginated(ctx context.Context, endpoint string, result interface{}) (string, error) {
-	u := githubAPIBase + endpoint
+	release, err := c.admit(ctx, endpoint)
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	u, err := c.restURL(endpoint)
+	if err != nil {
+		return "", err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return "", err
 	}
 	c.setGitHubHeaders(req)
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := doGitHubRequest(c.httpClient, req)
 	if err != nil {
 		return "", fmt.Errorf("request %s: %w", endpoint, err)
 	}
@@ -1067,13 +1195,19 @@ func (c *PATClient) getPaginated(ctx context.Context, endpoint string, result in
 
 	if resp.StatusCode >= 400 {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		c.maybeMarkRateExhaustedFromBody(endpoint, resp.StatusCode, body)
-		return "", &GitHubAPIError{StatusCode: resp.StatusCode, Endpoint: endpoint, Body: string(body)}
+		return "", c.apiError(resp, endpoint, body)
 	}
+	c.observeSuccess(endpoint)
 	if err := json.NewDecoder(resp.Body).Decode(result); err != nil {
 		return "", err
 	}
-	return parseNextLink(resp.Header.Get("Link")), nil
+	next := parseNextLink(resp.Header.Get("Link"))
+	if next != "" {
+		if _, err := c.restURL(next); err != nil {
+			return "", err
+		}
+	}
+	return next, nil
 }
 
 // parseNextLink extracts the "next" URL path+query from a GitHub Link header.
@@ -1134,11 +1268,13 @@ func (c *PATClient) FetchBranchProtection(ctx context.Context, owner, repo, bran
 
 // patPR is the JSON shape from the GitHub REST API for PRs.
 type patPR struct {
-	Number  int    `json:"number"`
-	Title   string `json:"title"`
-	HTMLURL string `json:"html_url"`
-	Body    string `json:"body"`
-	State   string `json:"state"`
+	autoMergeObserved        bool
+	requestedReviewsObserved bool
+	Number                   int    `json:"number"`
+	Title                    string `json:"title"`
+	HTMLURL                  string `json:"html_url"`
+	Body                     string `json:"body"`
+	State                    string `json:"state"`
 	// Draft is a pointer: AC-12a requires distinguishing an omitted or null
 	// draft from a genuine false, which a plain bool can't after decode.
 	Draft          *bool  `json:"draft"`
@@ -1169,6 +1305,9 @@ type patPR struct {
 		Slug string `json:"slug"`
 		Name string `json:"name"`
 	} `json:"requested_teams"`
+	Labels []struct {
+		Name string `json:"name"`
+	} `json:"labels"`
 	User struct {
 		Login string `json:"login"`
 	} `json:"user"`
@@ -1178,6 +1317,7 @@ type patPR struct {
 	} `json:"head"`
 	Base struct {
 		Ref string `json:"ref"`
+		SHA string `json:"sha"`
 	} `json:"base"`
 	MaintainerCanModify bool           `json:"maintainer_can_modify"`
 	HeadRepository      *patRepository `json:"-"`
@@ -1202,6 +1342,13 @@ func (p *patPR) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*p = patPR(decoded)
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	_, p.autoMergeObserved = fields["auto_merge"]
+	p.requestedReviewsObserved = observedJSONArrayField(fields, "requested_reviewers") &&
+		observedJSONArrayField(fields, "requested_teams")
 	var nested struct {
 		Head struct {
 			Repo *patRepository `json:"repo"`
@@ -1277,7 +1424,16 @@ func convertPatPR(raw *patPR, owner, repo string) *PR {
 	if raw.ChangedFiles != nil {
 		changedFiles = *raw.ChangedFiles
 	}
+	requestedCount := len(raw.RequestedReviewers) + len(raw.RequestedTeams)
+	var observedRequestedCount *int
+	if raw.requestedReviewsObserved || requestedCount > 0 {
+		observedRequestedCount = &requestedCount
+	}
 	pr := &PR{
+		ObservedAt:           time.Now().UTC(),
+		RequestedReviewCount: observedRequestedCount,
+		countComplete:        raw.requestedReviewsObserved,
+		AutoMergeObserved:    raw.autoMergeObserved,
 		Number:               raw.Number,
 		Title:                raw.Title,
 		HTMLURL:              raw.HTMLURL,
@@ -1286,6 +1442,7 @@ func convertPatPR(raw *patPR, owner, repo string) *PR {
 		HeadBranch:           raw.Head.Ref,
 		HeadSHA:              raw.Head.SHA,
 		BaseBranch:           raw.Base.Ref,
+		BaseSHA:              raw.Base.SHA,
 		AuthorLogin:          raw.User.Login,
 		RepoOwner:            owner,
 		RepoName:             repo,
@@ -1301,6 +1458,7 @@ func convertPatPR(raw *patPR, owner, repo string) *PR {
 		MergedByLogin:        mergedByLogin,
 		AutoMergeEnabled:     raw.AutoMerge != nil,
 		RequestedReviewers:   convertPatRequestedReviewers(raw),
+		Labels:               convertPatLabels(raw),
 		CreatedAt:            raw.CreatedAt,
 		UpdatedAt:            raw.UpdatedAt,
 	}
@@ -1379,6 +1537,19 @@ func convertPatIssue(raw *patIssue, owner, repo string) *Issue {
 		issue.ClosedAt = parseTimePtr(*raw.ClosedAt)
 	}
 	return issue
+}
+
+func convertPatLabels(raw *patPR) []string {
+	if len(raw.Labels) == 0 {
+		return nil
+	}
+	labels := make([]string, 0, len(raw.Labels))
+	for _, label := range raw.Labels {
+		if label.Name != "" {
+			labels = append(labels, label.Name)
+		}
+	}
+	return labels
 }
 
 func convertPatRequestedReviewers(raw *patPR) []RequestedReviewer {

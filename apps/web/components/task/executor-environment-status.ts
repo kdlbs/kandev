@@ -1,5 +1,10 @@
-import type { ContainerLiveStatus, TaskEnvironment } from "@/lib/api/domains/task-environment-api";
+import type {
+  ContainerLiveStatus,
+  PluginExecutorLiveStatus,
+  TaskEnvironment,
+} from "@/lib/api/domains/task-environment-api";
 import type { KubernetesSession } from "@/lib/types/http-kubernetes";
+import { sandboxStateLabel } from "@/lib/settings/kubernetes-sandbox-state";
 import { t } from "@/lib/i18n";
 
 export type StatusTone = "running" | "stopped" | "warn" | "error" | "neutral";
@@ -23,11 +28,12 @@ export function getEnvironmentStatusSnapshot(
   env: TaskEnvironment | null,
   container: ContainerLiveStatus | null,
   kubernetes?: KubernetesEnvironmentStatus,
+  pluginExecutor?: PluginExecutorLiveStatus | null,
 ): EnvironmentStatusSnapshot {
   if (!env) {
     return { key: "none", label: t("task:environmentNotCreated"), tone: "neutral" };
   }
-  const status = resolveExecutorEnvironmentStatus(env, container, kubernetes);
+  const status = resolveExecutorEnvironmentStatus(env, container, kubernetes, pluginExecutor);
   return { ...status, key: `${status.tone}:${status.label}` };
 }
 
@@ -35,7 +41,11 @@ export function resolveExecutorEnvironmentStatus(
   env: TaskEnvironment,
   container: ContainerLiveStatus | null,
   kubernetes?: KubernetesEnvironmentStatus,
+  pluginExecutor?: PluginExecutorLiveStatus | null,
 ): ExecutorEnvironmentStatus {
+  if (env.executor_type === "plugin_remote" && pluginExecutor) {
+    return resolvePluginExecutorEnvironmentStatus(pluginExecutor);
+  }
   if (env.executor_type === "k8s" && kubernetes) {
     return resolveKubernetesStatus(kubernetes);
   }
@@ -45,24 +55,70 @@ export function resolveExecutorEnvironmentStatus(
   return resolveEnvStatus(env.status);
 }
 
+export function resolvePluginExecutorEnvironmentStatus(
+  status: PluginExecutorLiveStatus,
+): ExecutorEnvironmentStatus {
+  switch (status.state) {
+    case "running":
+      return { label: t("executors:kubernetesStatusRunning"), tone: "running" };
+    case "starting":
+      return { label: t("task:pluginExecutorStateStarting"), tone: "warn" };
+    case "expired":
+      return { label: t("task:pluginExecutorStateExpired"), tone: "error" };
+    case "cleanup_pending":
+      return { label: t("task:pluginExecutorStateCleanupPending"), tone: "warn" };
+    case "unavailable":
+      return { label: t("task:pluginExecutorStateUnavailable"), tone: "warn" };
+    case "unknown":
+    default:
+      return { label: t("task:pluginExecutorStateUnknown"), tone: "warn" };
+  }
+}
+
+export function resolvePluginExecutorRetention(retention: string): string {
+  switch (retention) {
+    case "persistent":
+      return t("task:pluginExecutorRetentionPersistent");
+    case "bounded":
+    case "ephemeral":
+      return t("task:pluginExecutorRetentionComputeBound");
+    case "unknown":
+    default:
+      return t("task:pluginExecutorRetentionUnknown");
+  }
+}
+
 function resolveKubernetesStatus(status: KubernetesEnvironmentStatus): ExecutorEnvironmentStatus {
   if (!status.loaded) return { label: t("common:loading"), tone: "neutral" };
   if (status.error) return { label: t("common:error"), tone: "error" };
   if (!status.session) return { label: t("common:unavailable"), tone: "warn" };
-  if (status.session.failure_reason) {
-    return { label: status.session.failure_reason, tone: "error" };
+  return status.session.workload_type === "sandbox"
+    ? resolveSandboxStatus(status.session.sandbox_state)
+    : resolvePodStatus(status.session);
+}
+
+function resolveSandboxStatus(state: string | undefined): ExecutorEnvironmentStatus {
+  return {
+    label: sandboxStateLabel(state, t),
+    tone: SANDBOX_STATUS_TONES[state ?? ""] ?? "neutral",
+  };
+}
+
+function resolvePodStatus(session: KubernetesSession): ExecutorEnvironmentStatus {
+  if (session.failure_reason) {
+    return { label: session.failure_reason, tone: "error" };
   }
-  switch (status.session.container_state?.toLowerCase()) {
+  switch (session.container_state?.toLowerCase()) {
     case "running":
       return { label: t("executors:kubernetesStatusRunning"), tone: "running" };
     case "waiting":
       return { label: t("executors:kubernetesStatusWaiting"), tone: "warn" };
     case "terminated":
-      return status.session.pod_phase === "Succeeded"
+      return session.pod_phase === "Succeeded"
         ? { label: t("executors:kubernetesStatusSucceeded"), tone: "stopped" }
         : { label: t("executors:kubernetesStatusTerminated"), tone: "error" };
   }
-  switch (status.session.pod_phase) {
+  switch (session.pod_phase) {
     case "Running":
       return { label: t("executors:kubernetesStatusRunning"), tone: "running" };
     case "Pending":
@@ -75,6 +131,15 @@ function resolveKubernetesStatus(status: KubernetesEnvironmentStatus): ExecutorE
       return { label: t("executors:kubernetesStatusUnknown"), tone: "neutral" };
   }
 }
+
+const SANDBOX_STATUS_TONES: Record<string, StatusTone> = {
+  running: "running",
+  pausing: "warn",
+  paused: "stopped",
+  starting: "warn",
+  terminating: "warn",
+  missing: "error",
+};
 
 const CONTAINER_STATUS_TONES: Record<string, StatusTone> = {
   paused: "warn",

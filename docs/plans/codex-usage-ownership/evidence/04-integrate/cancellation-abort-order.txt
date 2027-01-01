@@ -1,0 +1,12 @@
+Cancellation cleanup contract test:
+
+GOFLAGS='-trimpath -modfile=/tmp/session-cost-ownership.mod' go test -count=1 ./server -run '^TestOwnershipGenerationCancellationWaitsForAbort$'
+PASS: one claim chunk was staged; cancellation reached the worker; AbortGeneration received a context with a deadline; the worker did not return until the abort completed; the worker then returned context.Canceled.
+
+GOFLAGS='-trimpath -modfile=/tmp/session-cost-ownership.mod' go test -race -count=1 ./server -run '^TestOwnershipGenerationCancellationWaitsForAbort$'
+PASS: race-enabled ordering check.
+
+GOFLAGS='-trimpath -modfile=/tmp/session-cost-ownership.mod' go test -count=1 ./server/...
+PASS: complete server package suite.
+
+Installed confirmation: Attempt29 observed cancellation teardown complete by the first bounded sample at 74 ms; staged rows, receipt, publication, visible totals, and reader processes were all zero. Evidence: cancel-teardown-attempt29.json.

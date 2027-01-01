@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
+import { joinsPrevious, tierNumbers } from "./ordered-dynamic-tiers";
 import { IconArrowDown, IconArrowUp, IconTrash } from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
@@ -15,15 +16,18 @@ import type {
   DynamicErrorPolicy,
 } from "@/lib/types/agent-profile";
 import { settingsActionClassName, settingsControlClassName } from "./settings-control";
+import { DynamicTierSelectionControls } from "./dynamic-tier-selection-controls";
 
 type DynamicAgentCandidateListProps = {
   candidates: DynamicAgentCandidate[];
   concreteProfiles: AgentProfile[];
   availableProfileOptions: AgentProfileOption[];
   enabledLabel: string;
+  tiersEditable?: boolean;
   addCandidate: (executionProfileId: string) => void;
   moveCandidate: (index: number, direction: -1 | 1) => void;
   removeCandidate: (index: number) => void;
+  toggleJoin?: (index: number) => void;
   updateCandidate: (index: number, patch: Partial<DynamicAgentCandidate>) => void;
   updateCandidatePolicy: (
     index: number,
@@ -45,13 +49,17 @@ export function DynamicAgentCandidateList({
   concreteProfiles,
   availableProfileOptions,
   enabledLabel,
+  tiersEditable = true,
   addCandidate,
   moveCandidate,
   removeCandidate,
+  toggleJoin,
   updateCandidate,
   updateCandidatePolicy,
 }: DynamicAgentCandidateListProps) {
   const { t } = useTranslation();
+  const tiersEnabled = tiersEditable;
+  const numbers = tierNumbers(candidates);
 
   return (
     <div className="space-y-3" data-testid="dynamic-profile-candidates">
@@ -59,7 +67,11 @@ export function DynamicAgentCandidateList({
         <div>
           <h3 className="text-sm font-medium">{t("agents:dynamicCandidates")}</h3>
           <p className="text-xs text-muted-foreground">
-            {t("agents:dynamicCandidatesDescription")}
+            {t(
+              tiersEnabled
+                ? "agents:dynamicTierCandidatesDescription"
+                : "agents:dynamicCandidatesDescription",
+            )}
           </p>
         </div>
         <AgentProfilePicker
@@ -85,12 +97,16 @@ export function DynamicAgentCandidateList({
         <ol className="grid gap-4">
           {candidates.map((candidate, index) => (
             <li
-              key={candidate.executionProfileId}
+              key={`${candidate.executionProfileId}:${candidate.position}`}
               className="min-w-0 space-y-4 rounded-md border p-3"
             >
               <div className="flex min-w-0 flex-wrap items-center gap-3">
                 <div className="flex min-w-0 basis-full items-center gap-3 sm:basis-auto sm:flex-1">
-                  <Badge variant="outline">{index + 1}</Badge>
+                  <Badge variant="outline">
+                    {tiersEnabled
+                      ? t("agents:orderedTierNumber", { tier: numbers[index] })
+                      : index + 1}
+                  </Badge>
                   <span className="min-w-0 truncate text-sm font-medium">
                     {candidateLabel(candidate, concreteProfiles)}
                   </span>
@@ -114,6 +130,20 @@ export function DynamicAgentCandidateList({
                   >
                     <IconArrowUp className="h-4 w-4" />
                   </Button>
+                  {tiersEnabled && (
+                    <Button
+                      type="button"
+                      variant={joinsPrevious(candidate) ? "secondary" : "ghost"}
+                      size="icon"
+                      className={settingsActionClassName("shrink-0 cursor-pointer")}
+                      disabled={index === 0}
+                      aria-label={t("agents:orderedTierJoin")}
+                      aria-pressed={index > 0 && joinsPrevious(candidate)}
+                      onClick={() => toggleJoin?.(index)}
+                    >
+                      <span aria-hidden>{"="}</span>
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="icon"
@@ -135,6 +165,13 @@ export function DynamicAgentCandidateList({
                   </Button>
                 </div>
               </div>
+              {tiersEnabled && (
+                <DynamicTierSelectionControls
+                  candidate={candidate}
+                  head={index === 0 || !joinsPrevious(candidate)}
+                  onChange={(next) => updateCandidate(index, next)}
+                />
+              )}
               <div className="grid min-w-0 gap-4 md:grid-cols-2">
                 <DynamicPolicyEditor
                   errorClass="transient"

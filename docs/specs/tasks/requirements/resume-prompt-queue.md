@@ -1,7 +1,8 @@
 ---
-status: draft
+status: active
 system: tasks
 created: 2026-09-09
+updated: 2026-10-29
 owners:
   - kandev
 ---
@@ -50,6 +51,77 @@ admission, and deferred dispatch. The shared composer exposes this behavior.
 - **AC-TASKS-RESUME-PROMPT-QUEUE-001.9:** Task chat and Quick Chat shall expose
   the same behavior on desktop and mobile. Mobile Send shall remain reachable
   by touch above the existing safe-area inset.
+- **AC-TASKS-RESUME-PROMPT-QUEUE-001.10:** When a submitted message triggers a
+  workflow transition during resume, that transition shall not end startup or
+  cause a resume failure. Accepted input shall wait for readiness and retain
+  existing queue policy. The transition and prompt delivery shall each occur once.
+- **AC-TASKS-RESUME-PROMPT-QUEUE-001.11:** Concurrent cancellation, terminal
+  settlement, or a genuine resume failure shall retain its outcome. A
+  message-triggered transition shall not revive the session, clear its error,
+  or dispatch input before the applicable recovery and admission barriers permit it.
+
+### REQ-TASKS-RESUME-PROMPT-QUEUE-002: Expired runtime waits keep queued work
+
+**Intent:** A queued prompt is not lost because a bounded wait for its session's
+runtime ran out.
+
+#### Acceptance criteria
+
+- **AC-TASKS-RESUME-PROMPT-QUEUE-002.1:** When dispatch of a reserved queued
+  entry fails because a bounded wait for its session's runtime or readiness
+  expired, Kandev shall return the entry to the head of its session queue with
+  its identity, payload, and order unchanged.
+- **AC-TASKS-RESUME-PROMPT-QUEUE-002.2:** The returned entry shall be eligible
+  on the next existing delivery trigger. Kandev shall not add a timer, retry
+  loop, or new resume attempt for it.
+- **AC-TASKS-RESUME-PROMPT-QUEUE-002.3:** A dispatch failure that is not a
+  wait expiry or another existing retryable case shall keep its current
+  disposition, so a permanent error cannot block the head of the queue.
+
+### REQ-TASKS-RESUME-PROMPT-QUEUE-003: A restart starts no agent
+
+**Intent:** Restarting Kandev never starts agent work on its own. Queued work
+stays safe until a user returns to the task.
+
+#### Acceptance criteria
+
+- **AC-TASKS-RESUME-PROMPT-QUEUE-003.1:** After a backend restart, pending queued
+  messages shall not start or resume any agent, regardless of Auto-run.
+- **AC-TASKS-RESUME-PROMPT-QUEUE-003.2:** Across the restart, those messages shall
+  stay pending with their identity, payload, order, and Auto-run setting unchanged.
+- **AC-TASKS-RESUME-PROMPT-QUEUE-003.3:** When a user opens the task and the
+  session resumes and becomes ready, Auto-run ON shall deliver eligible queued
+  work under existing queue policy, and each message shall be delivered once.
+
+### REQ-TASKS-RESUME-PROMPT-QUEUE-004: A cancelled resume keeps queued work
+
+**Intent:** Stopping or restarting Kandev while a queued prompt waits for its
+session to resume never drops the prompt. The entry returns to its session
+queue as soon as the cancelled resume is observed, or, when shutdown wins the
+race, is retained and returned to the queue when explicit session recovery
+completes.
+
+#### Acceptance criteria
+
+- **AC-TASKS-RESUME-PROMPT-QUEUE-004.1:** When dispatch of a reserved queued
+  entry fails because the resume attempt it waited on was cancelled, and no
+  part of the prompt reached the agent, Kandev shall return the entry to its
+  session queue with its identity, payload, and order unchanged and settle its
+  dispatch claim. A reservation for an exact session incarnation shall restore
+  onto that incarnation. While the backend is shutting down, if Stop reaches
+  the reserved-prompt callback teardown before the restore runs, the restore is
+  refused and the dispatch claim is retained; the existing startup
+  reconciliation then parks the session for explicit recovery and returns the
+  same entry to its queue when that recovery completes. The entry is not lost.
+- **AC-TASKS-RESUME-PROMPT-QUEUE-004.2:** The returned entry shall wait for the
+  next delivery trigger under the existing queue policy. The idle-session queue
+  drain of REQ-TASKS-IDLE-QUEUE-DRAIN-001 is one such trigger: a restored entry
+  is offered like any other queued entry when its session is promptable and
+  Auto-run is on. Kandev shall not add a timer, retry loop, or resume attempt
+  specific to a cancelled resume, and a cancelled resume after a delivery
+  attempt shall keep its current disposition.
+- **AC-TASKS-RESUME-PROMPT-QUEUE-004.3:** A dispatch failure that matches no
+  retained or retryable case shall be logged as dropped, not as lost.
 
 ## Compatibility and exclusions
 

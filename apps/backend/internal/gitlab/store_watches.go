@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	executoridentity "github.com/kandev/kandev/internal/executors/identity"
 	"strings"
 	"time"
 
@@ -37,7 +38,7 @@ func (s *Store) CreateMRWatch(ctx context.Context, w *MRWatch) error {
 	return err
 }
 
-const mrWatchSelectCols = `id, session_id, task_id, repository_id, project_path,
+const mrWatchSelectCols = ` id, session_id, task_id, repository_id, project_path,
 	mr_iid, branch, last_checked_at, last_note_at, last_pipeline_state,
 	last_approval_state, created_at, updated_at`
 
@@ -207,13 +208,14 @@ func (s *Store) DeleteMRWatchesByTaskID(ctx context.Context, taskID string) (int
 
 // --- Review Watch CRUD ---
 
-const reviewWatchSelectCols = `id, workspace_id, workflow_id, workflow_step_id,
+const reviewWatchSelectCols = `created_by_user_id, id, workspace_id, workflow_id, workflow_step_id,
 	projects, agent_profile_id, executor_profile_id, prompt, repository_id, base_branch, review_scope,
 	custom_query, enabled, poll_interval_seconds, cleanup_policy,
 	max_inflight_tasks, generation, deleting, last_error, last_error_at, last_polled_at, created_at, updated_at`
 
 // CreateReviewWatch inserts a review watch and serializes Projects to JSON.
 func (s *Store) CreateReviewWatch(ctx context.Context, rw *ReviewWatch) error {
+	rw.CreatedByUserID = executoridentity.CreatorUserID(ctx)
 	if rw.ID == "" {
 		rw.ID = uuid.New().String()
 	}
@@ -238,12 +240,12 @@ func (s *Store) CreateReviewWatch(ctx context.Context, rw *ReviewWatch) error {
 	}
 	rw.CleanupPolicy = NormalizeCleanupPolicy(rw.CleanupPolicy)
 	_, err = s.db.NamedExecContext(ctx, `
-		INSERT INTO gitlab_review_watches (
+		INSERT INTO gitlab_review_watches (created_by_user_id,
 			id, workspace_id, workflow_id, workflow_step_id, projects,
 			agent_profile_id, executor_profile_id, prompt, repository_id, base_branch, review_scope, custom_query,
 			enabled, poll_interval_seconds, cleanup_policy, max_inflight_tasks, generation, deleting, last_error, last_error_at, last_polled_at,
 			created_at, updated_at
-		) VALUES (
+		) VALUES (:created_by_user_id,
 			:id, :workspace_id, :workflow_id, :workflow_step_id, :projects,
 			:agent_profile_id, :executor_profile_id, :prompt, :repository_id, :base_branch, :review_scope, :custom_query,
 			:enabled, :poll_interval_seconds, :cleanup_policy, :max_inflight_tasks, :generation, :deleting, :last_error, :last_error_at, :last_polled_at,
@@ -518,8 +520,13 @@ func (s *Store) reviewWatchGeneration(ctx context.Context, watchID string) (int6
 func (s *Store) ListReviewMRTasksByWatch(ctx context.Context, watchID string) ([]*ReviewMRTask, error) {
 	var rows []ReviewMRTask
 	if err := s.ro.SelectContext(ctx, &rows, s.ro.Rebind(
-		`SELECT `+reviewMRTaskSelectCols+` FROM gitlab_review_mr_tasks
-		 WHERE review_watch_id = ? ORDER BY created_at ASC`), watchID); err != nil {
+		`SELECT `+reviewMRTaskSelectCols+` FROM gitlab_review_mr_tasks t
+		 WHERE t.review_watch_id = ?
+		   AND (t.task_id = '' OR EXISTS (
+			SELECT 1 FROM tasks task_row
+			 WHERE task_row.id = t.task_id AND task_row.archived_at IS NULL
+		   ))
+		 ORDER BY t.created_at ASC`), watchID); err != nil {
 		return nil, err
 	}
 	out := make([]*ReviewMRTask, 0, len(rows))
@@ -533,7 +540,12 @@ func (s *Store) ListReviewMRTasksByWatch(ctx context.Context, watchID string) ([
 func (s *Store) ListAllReviewMRTasks(ctx context.Context) ([]*ReviewMRTask, error) {
 	var rows []ReviewMRTask
 	if err := s.ro.SelectContext(ctx, &rows, s.ro.Rebind(
-		`SELECT `+reviewMRTaskSelectCols+` FROM gitlab_review_mr_tasks ORDER BY created_at ASC`)); err != nil {
+		`SELECT `+reviewMRTaskSelectCols+` FROM gitlab_review_mr_tasks t
+		 WHERE t.task_id = '' OR EXISTS (
+			SELECT 1 FROM tasks task_row
+			 WHERE task_row.id = t.task_id AND task_row.archived_at IS NULL
+		 )
+		 ORDER BY t.created_at ASC`)); err != nil {
 		return nil, err
 	}
 	out := make([]*ReviewMRTask, 0, len(rows))
@@ -550,7 +562,12 @@ func (s *Store) ListReviewMRTasksForWorkspace(ctx context.Context, workspaceID s
 			t.mr_url, t.task_id, t.generation, t.created_at
 		 FROM gitlab_review_mr_tasks t
 		 JOIN gitlab_review_watches w ON w.id = t.review_watch_id
-			 WHERE w.workspace_id = ? ORDER BY t.created_at ASC`), workspaceID); err != nil {
+			 WHERE w.workspace_id = ?
+			   AND (t.task_id = '' OR EXISTS (
+				SELECT 1 FROM tasks task_row
+				 WHERE task_row.id = t.task_id AND task_row.archived_at IS NULL
+			   ))
+			 ORDER BY t.created_at ASC`), workspaceID); err != nil {
 		return nil, err
 	}
 	out := make([]*ReviewMRTask, 0, len(rows))
@@ -568,13 +585,14 @@ func (s *Store) DeleteReviewMRTask(ctx context.Context, id string) error {
 
 // --- Issue Watch CRUD ---
 
-const issueWatchSelectCols = `id, workspace_id, workflow_id, workflow_step_id,
+const issueWatchSelectCols = `created_by_user_id, id, workspace_id, workflow_id, workflow_step_id,
 	projects, agent_profile_id, executor_profile_id, prompt, repository_id, base_branch, labels, custom_query,
 	enabled, poll_interval_seconds, cleanup_policy, max_inflight_tasks, last_error, last_error_at,
 	generation, deleting, last_polled_at, created_at, updated_at`
 
 // CreateIssueWatch inserts an issue watch and serializes Projects + Labels.
 func (s *Store) CreateIssueWatch(ctx context.Context, iw *IssueWatch) error {
+	iw.CreatedByUserID = executoridentity.CreatorUserID(ctx)
 	if iw.ID == "" {
 		iw.ID = uuid.New().String()
 	}
@@ -601,12 +619,12 @@ func (s *Store) CreateIssueWatch(ctx context.Context, iw *IssueWatch) error {
 	}
 	iw.CleanupPolicy = NormalizeCleanupPolicy(iw.CleanupPolicy)
 	_, err = s.db.NamedExecContext(ctx, `
-		INSERT INTO gitlab_issue_watches (
+		INSERT INTO gitlab_issue_watches (created_by_user_id,
 			id, workspace_id, workflow_id, workflow_step_id, projects,
 			agent_profile_id, executor_profile_id, prompt, repository_id, base_branch, labels, custom_query,
 			enabled, poll_interval_seconds, cleanup_policy, max_inflight_tasks, generation, deleting, last_error, last_error_at, last_polled_at,
 			created_at, updated_at
-		) VALUES (
+		) VALUES (:created_by_user_id,
 			:id, :workspace_id, :workflow_id, :workflow_step_id, :projects,
 			:agent_profile_id, :executor_profile_id, :prompt, :repository_id, :base_branch, :labels, :custom_query,
 			:enabled, :poll_interval_seconds, :cleanup_policy, :max_inflight_tasks, :generation, :deleting, :last_error, :last_error_at, :last_polled_at,
@@ -882,8 +900,13 @@ func (s *Store) issueWatchGeneration(ctx context.Context, watchID string) (int64
 func (s *Store) ListIssueWatchTasksByWatch(ctx context.Context, watchID string) ([]*IssueWatchTask, error) {
 	var rows []IssueWatchTask
 	if err := s.ro.SelectContext(ctx, &rows, s.ro.Rebind(
-		`SELECT `+issueWatchTaskSelectCols+` FROM gitlab_issue_watch_tasks
-		 WHERE issue_watch_id = ? ORDER BY created_at ASC`), watchID); err != nil {
+		`SELECT `+issueWatchTaskSelectCols+` FROM gitlab_issue_watch_tasks t
+		 WHERE t.issue_watch_id = ?
+		   AND (t.task_id = '' OR EXISTS (
+			SELECT 1 FROM tasks task_row
+			 WHERE task_row.id = t.task_id AND task_row.archived_at IS NULL
+		   ))
+		 ORDER BY t.created_at ASC`), watchID); err != nil {
 		return nil, err
 	}
 	out := make([]*IssueWatchTask, 0, len(rows))
@@ -897,7 +920,12 @@ func (s *Store) ListIssueWatchTasksByWatch(ctx context.Context, watchID string) 
 func (s *Store) ListAllIssueWatchTasks(ctx context.Context) ([]*IssueWatchTask, error) {
 	var rows []IssueWatchTask
 	if err := s.ro.SelectContext(ctx, &rows, s.ro.Rebind(
-		`SELECT `+issueWatchTaskSelectCols+` FROM gitlab_issue_watch_tasks ORDER BY created_at ASC`)); err != nil {
+		`SELECT `+issueWatchTaskSelectCols+` FROM gitlab_issue_watch_tasks t
+		 WHERE t.task_id = '' OR EXISTS (
+			SELECT 1 FROM tasks task_row
+			 WHERE task_row.id = t.task_id AND task_row.archived_at IS NULL
+		 )
+		 ORDER BY t.created_at ASC`)); err != nil {
 		return nil, err
 	}
 	out := make([]*IssueWatchTask, 0, len(rows))
@@ -914,7 +942,12 @@ func (s *Store) ListIssueWatchTasksForWorkspace(ctx context.Context, workspaceID
 			t.issue_url, t.task_id, t.generation, t.created_at
 		 FROM gitlab_issue_watch_tasks t
 		 JOIN gitlab_issue_watches w ON w.id = t.issue_watch_id
-			 WHERE w.workspace_id = ? ORDER BY t.created_at ASC`), workspaceID); err != nil {
+			 WHERE w.workspace_id = ?
+			   AND (t.task_id = '' OR EXISTS (
+				SELECT 1 FROM tasks task_row
+				 WHERE task_row.id = t.task_id AND task_row.archived_at IS NULL
+			   ))
+			 ORDER BY t.created_at ASC`), workspaceID); err != nil {
 		return nil, err
 	}
 	out := make([]*IssueWatchTask, 0, len(rows))

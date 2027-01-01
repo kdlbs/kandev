@@ -3,7 +3,21 @@
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@/lib/routing/client-router";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@kandev/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@kandev/ui/dropdown-menu";
+import { IconLayoutDashboard, IconLayoutList } from "@tabler/icons-react";
+import { usePathname } from "@/lib/routing/client-router";
+import {
+  INTEGRATED_CONTROL_HREF,
+  WORKSPACE_OVERVIEW_HREF,
+  isIntegratedControlPath,
+  isWorkspaceOverviewPath,
+} from "@/lib/navigation/integrated-control";
 import { useAppStore } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { cn } from "@/lib/utils";
@@ -15,6 +29,8 @@ import {
 } from "@/components/workspaces/workspace-picker-content";
 import { workspaceHomeHref } from "./app-sidebar-workspace-navigation";
 import { useSelectWorkspace } from "@/hooks/use-select-workspace";
+import { requestNavigation } from "@/lib/routing/navigation-guard";
+import { countKanbanWorkspaces } from "@/lib/workspaces/workspace-type";
 
 /**
  * Compact, secondary workspace switcher inlined after the Kandev brand in the
@@ -92,6 +108,15 @@ function useControlledMenuFocus(controlledOpen: boolean | undefined) {
   };
 }
 
+function navigateWorkspacePicker(
+  router: ReturnType<typeof useRouter>,
+  href: string,
+  onActionComplete?: () => void,
+) {
+  router.push(href);
+  onActionComplete?.();
+}
+
 export function AppSidebarWorkspacePicker({
   triggerClassName,
   contentClassName,
@@ -107,6 +132,10 @@ export function AppSidebarWorkspacePicker({
   const { t } = useTranslation();
   const router = useRouter();
   const officeEnabled = useFeature("office");
+  const integratedEnabled = useFeature("integratedControl");
+  const pathname = usePathname();
+  const inControl =
+    isWorkspaceOverviewPath(pathname) || (integratedEnabled && isIntegratedControlPath(pathname));
   const workspaces = useAppStore((s) => s.workspaces);
   const startupPage = useAppStore((s) => s.userSettings.startupPage);
   const selectWorkspace = useSelectWorkspace();
@@ -114,39 +143,46 @@ export function AppSidebarWorkspacePicker({
 
   const activeWorkspace = workspaces.items.find((w) => w.id === workspaces.activeId);
   const activeId = activeWorkspace?.id ?? null;
-  const activeName = activeWorkspace?.name ?? t("sidebar:workspaceFallback");
+  const activeName = inControl
+    ? t(controlPickerTitle(pathname))
+    : (activeWorkspace?.name ?? t("sidebar:workspaceFallback"));
   const menuFocus = useControlledMenuFocus(controlledOpen);
 
   const handleSelect = useCallback(
     (workspace: WorkspaceItem) => {
       const { id } = workspace;
-      if (id === activeId) {
-        if (officeEnabled && workspaceType(workspace) === "kanban") {
-          selectWorkspace(workspace);
+      requestNavigation(() => {
+        if (id === activeId && !inControl) {
+          if (officeEnabled && workspaceType(workspace) === "kanban") {
+            selectWorkspace(workspace);
+            router.push(workspaceHomeHref(workspace, startupPage));
+          }
+          setOpen(false);
+          onActionComplete?.();
+          return;
+        }
+        selectWorkspace(workspace);
+        if (workspaceType(workspace) === "kanban") {
           router.push(workspaceHomeHref(workspace, startupPage));
+        } else if (officeEnabled) {
+          router.push(`/office?workspaceId=${id}`);
         }
         setOpen(false);
         onActionComplete?.();
-        return;
-      }
-      selectWorkspace(workspace);
-      if (workspaceType(workspace) === "kanban") {
-        router.push(workspaceHomeHref(workspace, startupPage));
-      } else if (officeEnabled) {
-        router.push(`/office?workspaceId=${id}`);
-      }
-      setOpen(false);
-      onActionComplete?.();
+      });
     },
-    [activeId, startupPage, router, selectWorkspace, officeEnabled, onActionComplete, setOpen],
+    [
+      activeId,
+      startupPage,
+      router,
+      selectWorkspace,
+      officeEnabled,
+      inControl,
+      onActionComplete,
+      setOpen,
+    ],
   );
-  const handleNavigate = useCallback(
-    (href: string) => {
-      router.push(href);
-      onActionComplete?.();
-    },
-    [router, onActionComplete],
-  );
+  const handleNavigate = (href: string) => navigateWorkspacePicker(router, href, onActionComplete);
 
   return (
     <DropdownMenu modal={modal} open={open} onOpenChange={setOpen}>
@@ -166,15 +202,67 @@ export function AppSidebarWorkspacePicker({
         align={contentAlign}
         className={cn("w-72", contentClassName)}
       >
+        <WorkspacePickerNavigationEntries
+          onSelected={() => {
+            setOpen(false);
+            onActionComplete?.();
+          }}
+        />
         <WorkspacePickerContent
           workspaces={workspaces.items}
-          activeId={activeId}
+          activeId={inControl ? null : activeId}
           itemTestIdPrefix={itemTestIdPrefix}
           officeEnabled={officeEnabled}
           onWorkspaceSelect={handleSelect}
           onNavigate={handleNavigate}
+          onRequestClose={() => setOpen(false)}
         />
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+function controlPickerTitle(pathname: string) {
+  return isWorkspaceOverviewPath(pathname)
+    ? "sidebar:workspaceOverview.title"
+    : "sidebar:integratedControl.title";
+}
+
+function WorkspacePickerNavigationEntries({ onSelected }: { onSelected: () => void }) {
+  const { t } = useTranslation();
+  const integratedEnabled = useFeature("integratedControl");
+  // Kanban overview compares boards, so it needs at least two readable Kanban workspaces.
+  const overview = useAppStore((s) => countKanbanWorkspaces(s.workspaces.items) >= 2);
+  const router = useRouter();
+  if (!overview && !integratedEnabled) return null;
+  const open = (href: string) =>
+    requestNavigation(() => {
+      router.push(href);
+      onSelected();
+    });
+  return (
+    <>
+      {overview && (
+        <DropdownMenuItem
+          data-testid="workspace-picker-workspace-overview"
+          onSelect={() => open(WORKSPACE_OVERVIEW_HREF)}
+          className="cursor-pointer gap-2"
+        >
+          <IconLayoutList className="size-3.5" aria-hidden />
+          {t("sidebar:workspaceOverview.title")}
+        </DropdownMenuItem>
+      )}
+      {integratedEnabled && (
+        <DropdownMenuItem
+          data-testid="workspace-picker-integrated-control"
+          onSelect={() => open(INTEGRATED_CONTROL_HREF)}
+          className="cursor-pointer gap-2"
+        >
+          <IconLayoutDashboard className="size-3.5" aria-hidden />
+          {t("sidebar:integratedControl.title")}
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuSeparator />
+    </>
   );
 }

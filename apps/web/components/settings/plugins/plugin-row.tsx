@@ -120,7 +120,7 @@ export function PluginRow({
   return (
     <div
       data-testid={`plugin-row-${plugin.id}`}
-      className="group relative rounded-lg border border-border/70 bg-background p-4 transition-colors hover:border-border hover:bg-muted"
+      className="group relative min-w-0 px-3 py-4 transition-colors hover:bg-muted/40"
     >
       <PluginRowContent
         plugin={plugin}
@@ -214,7 +214,7 @@ function PluginRowContent({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <PluginRowIdentity plugin={plugin} needsSetup={needsSetup} update={update} />
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex w-full min-w-0 max-w-full items-center gap-2 sm:w-auto sm:shrink-0">
             {canManage && (
               <PluginRowActions
                 plugin={plugin}
@@ -320,7 +320,7 @@ function PluginRowIdentity({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="min-w-0 space-y-1">
+    <div className="min-w-0 max-w-full space-y-1">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium text-foreground truncate group-hover:underline">
           {plugin.display_name}
@@ -335,23 +335,12 @@ function PluginRowIdentity({
             {t("plugins:setupRequired")}
           </Badge>
         )}
-        {plugin.signed === false && (
-          <Badge
-            data-testid="plugin-unsigned-badge"
-            variant="outline"
-            className={
-              "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 " +
-              SETTINGS_TYPOGRAPHY.meta
-            }
-          >
-            {t("plugins:unsigned")}
-          </Badge>
-        )}
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <span className="font-mono truncate">
-          {plugin.id} · v{plugin.version}
+        <span className="font-mono truncate" title={plugin.id}>
+          {plugin.id}
         </span>
+        <span className="shrink-0 font-mono">v{plugin.version}</span>
         <PluginRepoLink url={plugin.repo_url} className="relative z-10" />
         <PluginUpdateInfo pluginId={plugin.id} update={update} />
       </div>
@@ -493,7 +482,7 @@ function PluginRowActions({
   const { isMobile } = useResponsiveBreakpoint();
   const updateEntry = update?.hasUpdate ? update.latest : undefined;
   return (
-    <div className="relative z-10 flex flex-wrap items-center gap-2 shrink-0">
+    <div className="relative z-10 flex min-w-0 max-w-full flex-1 flex-wrap items-center gap-2 sm:flex-none sm:shrink-0">
       {updateEntry && onUpdate && (
         <PluginUpdateButton
           pluginId={plugin.id}

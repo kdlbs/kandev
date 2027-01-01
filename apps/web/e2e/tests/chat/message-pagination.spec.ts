@@ -112,6 +112,12 @@ test.describe("@chat message pagination", () => {
     await expect(chat.getByText(TASK_DESCRIPTION_MARKER, { exact: true })).toHaveCount(0);
     await expect(chat.getByText(EAGER_HISTORY_PROMPT_MARKER, { exact: true })).toHaveCount(0);
     expect(olderRequests).toHaveLength(0);
+
+    const list = chat.locator(".chat-message-list");
+    await list.dispatchEvent("wheel", { deltaY: -120 });
+    await expect(chat.getByText(EAGER_HISTORY_PROMPT_MARKER, { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
   });
 
   test("continues through more than twenty older pages in one upward reach", async ({
@@ -178,10 +184,20 @@ test.describe("@chat message pagination", () => {
     await session.waitForLoad();
     await session.waitForChatIdle({ timeout: 30_000 });
     const list = session.activeChat().locator(".chat-message-list");
+    const olderPageResponse = testPage.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        response.request().method() === "GET" &&
+        url.pathname === `/api/v1/task-sessions/${sessionId}/messages` &&
+        url.searchParams.has("before")
+      );
+    });
     const edge = await scrollToOldestLoadedEdge(list, VISIBLE_PAGE_MARKER);
     expect(edge.rowId).not.toBeNull();
     expect(Number.isFinite(edge.rowTop)).toBe(true);
 
+    const response = await olderPageResponse;
+    await response.finished();
     await expect
       .poll(
         async () =>
@@ -190,8 +206,11 @@ test.describe("@chat message pagination", () => {
         { timeout: 15_000, intervals: [100], message: "One older visible page loaded" },
       )
       .toBe(true);
-    const afterLoadTop = await readMessageRowTopById(list, edge.rowId!);
-    expect(Math.abs(afterLoadTop - edge.rowTop)).toBeLessThanOrEqual(8);
+    await expect
+      .poll(async () => Math.abs((await readMessageRowTopById(list, edge.rowId!)) - edge.rowTop), {
+        message: "The visible message anchor is restored after the older page commits",
+      })
+      .toBeLessThanOrEqual(8);
     await dwell(testPage, 750, "negative-assertion", "observe visible-page pagination cascade");
     expect(olderRequests).toHaveLength(1);
   });

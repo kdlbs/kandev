@@ -13,12 +13,12 @@ func TestSpritesProgressPlanGrowsOnFallback(t *testing.T) {
 
 	plan.replacePlan([]spritesStepKey{
 		spriteStepCreateSprite,
+		spriteStepApplyNetworkPolicy,
 		spriteStepUploadAgentctl,
 		spriteStepUploadCredentials,
 		spriteStepRunPrepareScript,
 		spriteStepWaitHealthy,
 		spriteStepAgentInstance,
-		spriteStepApplyNetworkPolicy,
 	})
 
 	if plan.total() != 7 {
@@ -55,16 +55,16 @@ func TestSpritesStepReporterFollowsPlanReplacement(t *testing.T) {
 
 	plan.replacePlan([]spritesStepKey{
 		spriteStepCreateSprite,
+		spriteStepApplyNetworkPolicy,
 		spriteStepUploadAgentctl,
 		spriteStepUploadCredentials,
 		spriteStepRunPrepareScript,
 		spriteStepWaitHealthy,
 		spriteStepAgentInstance,
-		spriteStepApplyNetworkPolicy,
 	})
 	report(spriteStepWaitHealthy, beginStep("Waiting for agent controller"))
-	if len(events) != 2 || events[1].index != 4 || events[1].total != 7 {
-		t.Fatalf("post-replace event = %+v, want index 4 of 7", events)
+	if len(events) != 2 || events[1].index != 5 || events[1].total != 7 {
+		t.Fatalf("post-replace event = %+v, want index 5 of 7", events)
 	}
 }
 

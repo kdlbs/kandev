@@ -342,6 +342,7 @@ func TestMockClient_Reset(t *testing.T) {
 
 	m.SetUser("custom")
 	m.AddPR(&PR{Number: 1, RepoOwner: "o", RepoName: "r", HeadBranch: "b"})
+	m.SetPRDetail("o", "r", 1, &PR{Number: 1, Title: "detail override"}, nil)
 	m.AddOrgs([]GitHubOrg{{Login: "org1"}})
 
 	m.Reset()
@@ -359,5 +360,22 @@ func TestMockClient_Reset(t *testing.T) {
 	orgs, _ := m.ListUserOrgs(ctx)
 	if len(orgs) != 0 {
 		t.Fatalf("expected 0 orgs after reset, got %d", len(orgs))
+	}
+}
+
+func TestMockClientListAccessibleReposHonorsCatalogLimit(t *testing.T) {
+	mock := NewMockClient()
+	mock.AddRepos("fixture", []GitHubRepo{
+		{FullName: "fixture/first", Owner: "fixture", Name: "first"},
+		{FullName: "fixture/second", Owner: "fixture", Name: "second"},
+		{FullName: "fixture/third", Owner: "fixture", Name: "third"},
+	})
+
+	got, err := mock.ListAccessibleRepos(context.Background(), "", 2)
+	if err != nil {
+		t.Fatalf("list repos: %v", err)
+	}
+	if len(got) != 2 || got[0].Name != "first" || got[1].Name != "second" {
+		t.Fatalf("listed repositories = %+v, want the first two of the bounded catalog", got)
 	}
 }

@@ -52,6 +52,15 @@ func (s *Service) PublishTaskUpdated(ctx context.Context, task *models.Task, old
 	s.publishTaskEvent(ctx, events.TaskUpdated, task, nil, oldWorkflowIDs...)
 }
 
+// PublishTaskUpdatedWithExtra publishes task.updated with explicit lifecycle fields.
+func (s *Service) PublishTaskUpdatedWithExtra(
+	ctx context.Context,
+	task *models.Task,
+	extra map[string]interface{},
+) {
+	s.publishTaskEventWithExtra(ctx, events.TaskUpdated, task, nil, extra)
+}
+
 // PublishTaskUpdatedByID reloads and publishes the canonical task.updated
 // event inside the task's FIFO publication queue. Callers use this after a
 // direct task-row mutation when the database row is the source of truth.
@@ -103,6 +112,21 @@ func (s *Service) PublishWorkspaceSourcesAdopted(ctx context.Context, taskID, wo
 // that mutate task state outside the normal task service update path.
 func (s *Service) PublishTaskStateChanged(ctx context.Context, task *models.Task, oldState v1.TaskState) {
 	s.publishTaskEvent(ctx, events.TaskStateChanged, task, &oldState)
+}
+
+// PublishCommittedTaskStateChange publishes one receipt returned by the task
+// repository's state writer. activityHandled is true when the caller already
+// wrote the Office activity row before entering this publisher.
+func (s *Service) PublishCommittedTaskStateChange(
+	ctx context.Context, change models.TaskStateChange, activityHandled bool,
+) {
+	if !change.Matched || !change.Changed || change.Task == nil {
+		return
+	}
+	oldState := change.OldState
+	s.publishTaskEventWithExtraOptions(
+		ctx, events.TaskStateChanged, change.Task, &oldState, nil, activityHandled,
+	)
 }
 
 // PublishAfterTaskEvents appends a task-scoped publication behind any task
@@ -244,6 +268,54 @@ func (s *Service) publishSessionsCancelled(
 	}
 }
 
+// publishSessionRecovered publishes the state transition produced by
+// execution-loss recovery. It mirrors the session.state_changed payload used
+// by cancellation while carrying an empty error message and the recoverable
+// WAITING_FOR_INPUT state.
+func (s *Service) publishSessionRecovered(
+	ctx context.Context,
+	taskID string,
+	oldState models.TaskSessionState,
+	session *models.TaskSession,
+) error {
+	if s.eventBus == nil || session == nil {
+		return nil
+	}
+	sessCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	data := map[string]interface{}{
+		sessionEventFieldTaskID:    taskID,
+		sessionEventFieldSessionID: session.ID,
+		"old_state":                string(oldState),
+		"new_state":                string(session.State),
+		"error_message":            "",
+		"agent_profile_id":         session.AgentProfileID,
+		"agent_profile_snapshot":   session.AgentProfileSnapshot,
+		"is_passthrough":           session.IsPassthrough,
+		"is_primary":               session.IsPrimary,
+		sessionEventFieldUpdatedAt: session.UpdatedAt.Format(time.RFC3339Nano),
+		sessionEventFieldName:      session.Name,
+	}
+	if session.ReviewStatus != models.ReviewStatusNone {
+		data["review_status"] = string(session.ReviewStatus)
+	}
+	if len(session.Metadata) > 0 {
+		data["session_metadata"] = session.Metadata
+	}
+	if session.TaskEnvironmentID != "" {
+		data["task_environment_id"] = session.TaskEnvironmentID
+	}
+	event := bus.NewEvent(events.TaskSessionStateChanged, "task-service", data)
+	if err := s.eventBus.Publish(sessCtx, events.TaskSessionStateChanged, event); err != nil {
+		s.logger.Error("failed to publish session recovery event",
+			zap.String(sessionEventFieldTaskID, taskID),
+			zap.String(sessionEventFieldSessionID, session.ID),
+			zap.Error(err))
+		return err
+	}
+	return nil
+}
+
 // publishTaskEvent publishes task events to the event bus
 func (s *Service) publishTaskEvent(ctx context.Context, eventType string, task *models.Task, oldState *v1.TaskState, oldWorkflowIDs ...string) {
 	s.publishTaskEventWithExtra(ctx, eventType, task, oldState, nil, oldWorkflowIDs...)
@@ -254,6 +326,13 @@ func (s *Service) publishTaskEvent(ctx context.Context, eventType string, task *
 // Caller-supplied keys must not shadow the standard task fields written below
 // (task_id, title, workflow_id, etc.); colliding keys silently overwrite them.
 func (s *Service) publishTaskEventWithExtra(ctx context.Context, eventType string, task *models.Task, oldState *v1.TaskState, extra map[string]interface{}, oldWorkflowIDs ...string) {
+	s.publishTaskEventWithExtraOptions(ctx, eventType, task, oldState, extra, false, oldWorkflowIDs...)
+}
+
+func (s *Service) publishTaskEventWithExtraOptions(
+	ctx context.Context, eventType string, task *models.Task, oldState *v1.TaskState,
+	extra map[string]interface{}, activityHandled bool, oldWorkflowIDs ...string,
+) {
 	if s.eventBus == nil {
 		return
 	}
@@ -272,7 +351,10 @@ func (s *Service) publishTaskEventWithExtra(ctx context.Context, eventType strin
 		oldStateSnapshot = &value
 	}
 	s.enqueueTaskPublication(ctx, taskSnapshot.ID, eventType, func(publicationCtx context.Context) {
-		s.publishTaskEventNow(publicationCtx, eventType, taskSnapshot, oldStateSnapshot, extraSnapshot, oldWorkflowSnapshot, nil)
+		s.publishTaskEventNowWithOptions(
+			publicationCtx, eventType, taskSnapshot, oldStateSnapshot, extraSnapshot,
+			oldWorkflowSnapshot, nil, activityHandled,
+		)
 	})
 }
 
@@ -409,6 +491,14 @@ func snapshotTaskForPublication(task *models.Task) *models.Task {
 }
 
 func (s *Service) publishTaskEventNow(ctx context.Context, eventType string, task *models.Task, oldState *v1.TaskState, extra map[string]interface{}, oldWorkflowIDs []string, activity *taskActivitySnapshot) {
+	s.publishTaskEventNowWithOptions(ctx, eventType, task, oldState, extra, oldWorkflowIDs, activity, false)
+}
+
+func (s *Service) publishTaskEventNowWithOptions(
+	ctx context.Context, eventType string, task *models.Task, oldState *v1.TaskState,
+	extra map[string]interface{}, oldWorkflowIDs []string, activity *taskActivitySnapshot,
+	activityHandled bool,
+) {
 
 	data := map[string]interface{}{
 		"task_id":            task.ID,
@@ -416,16 +506,23 @@ func (s *Service) publishTaskEventNow(ctx context.Context, eventType string, tas
 		"workspace_id":       task.WorkspaceID,
 		"workflow_id":        task.WorkflowID,
 		"workflow_step_id":   task.WorkflowStepID,
+		"agent_project_id":   task.AgentProjectID,
+		"agent_project_tier": task.AgentProjectTier,
 		"title":              task.Title,
 		"description":        task.Description,
+		"flag_note":          task.FlagNote,
 		"state":              string(task.State),
 		"priority":           task.Priority,
+		"execution_grade":    task.ExecutionGrade,
 		"position":           task.Position,
 		"wip_admitted":       task.WIPAdmitted,
 		"created_at":         task.CreatedAt.Format(time.RFC3339Nano),
 		"updated_at":         task.UpdatedAt.Format(time.RFC3339Nano),
 		"is_ephemeral":       task.IsEphemeral,
 		"autopilot":          task.Autopilot,
+		// Always explicit because a project reassignment can change Office
+		// ownership in either direction while a client has the task cached.
+		"is_from_office": task.IsFromOffice,
 		// Consumers that restore quick-chat tabs filter on origin, so it has to
 		// travel with the event and not just the HTTP DTO.
 		"origin": task.Origin,
@@ -436,6 +533,14 @@ func (s *Service) publishTaskEventNow(ctx context.Context, eventType string, tas
 		// omitted key here would make clearTaskAutoStartFailedMarker's publish
 		// as invisible as the set it is meant to undo.
 		"auto_start_failed": task.Metadata[models.MetaKeyAutoStartFailed] != nil,
+		// Keep the interruption projection explicit on task.updated so a live
+		// client receives the warning immediately after reconciliation writes
+		// the marker; task-merge preserves omitted fields for partial updates.
+		"interrupted": task.Metadata[models.MetaKeyInterruptedAt] != nil,
+		// The stamp changes when the set of interruption owners changes, even
+		// when the task-level warning remains true. Always publish it alongside
+		// the boolean, including an empty value after dismissal.
+		"interruption_stamp": models.TaskInterruptionStamp(task.ID, task.Metadata),
 		// The human assignee, always sent, never omitted when empty, for the
 		// same reason as auto_start_failed above: the frontend pins the
 		// previous value when the key is absent, so omitting it would make
@@ -462,7 +567,19 @@ func (s *Service) publishTaskEventNow(ctx context.Context, eventType string, tas
 
 	activity = s.addTaskSessionEventFieldsWithActivity(ctx, task.ID, data, activity)
 	s.addTaskParkedEventField(data, task.ID)
+	s.addTaskEventOptionalFields(ctx, eventType, task, oldState, extra, oldWorkflowIDs, data)
+	s.publishTaskEventPayload(ctx, eventType, task, oldState, activity, activityHandled, data)
+}
 
+func (s *Service) addTaskEventOptionalFields(
+	ctx context.Context,
+	eventType string,
+	task *models.Task,
+	oldState *v1.TaskState,
+	extra map[string]interface{},
+	oldWorkflowIDs []string,
+	data map[string]interface{},
+) {
 	if task.ParentID != "" {
 		data["parent_id"] = task.ParentID
 	}
@@ -502,7 +619,18 @@ func (s *Service) publishTaskEventNow(ctx context.Context, eventType string, tas
 	for k, v := range extra {
 		data[k] = v
 	}
-	if eventType == events.TaskStateChanged && oldState != nil && s.taskStateActivity != nil {
+}
+
+func (s *Service) publishTaskEventPayload(
+	ctx context.Context,
+	eventType string,
+	task *models.Task,
+	oldState *v1.TaskState,
+	activity *taskActivitySnapshot,
+	activityHandled bool,
+	data map[string]interface{},
+) {
+	if !activityHandled && eventType == events.TaskStateChanged && oldState != nil && s.taskStateActivity != nil {
 		// Write the Office read-model row before publishing the event. The
 		// WebSocket broadcaster can then trigger a detail GET without racing
 		// the activity projection that supplies Started and Completed.
@@ -780,6 +908,9 @@ func serializeTaskRepositories(repos []*models.TaskRepository) []map[string]inte
 		if r.CheckoutBranch != "" {
 			serialized["checkout_branch"] = r.CheckoutBranch
 		}
+		if r.WorkspaceRelativePath != "" {
+			serialized["workspace_relative_path"] = r.WorkspaceRelativePath
+		}
 		if r.BranchPolicyID != "" {
 			serialized["branch_policy_id"] = r.BranchPolicyID
 		}
@@ -821,13 +952,14 @@ func serializeTaskWorkspaceFolders(folders []*models.TaskWorkspaceFolder) []map[
 	out := make([]map[string]interface{}, 0, len(folders))
 	for _, folder := range folders {
 		out = append(out, map[string]interface{}{
-			"id":           folder.ID,
-			"task_id":      folder.TaskID,
-			"local_path":   folder.LocalPath,
-			"display_name": folder.DisplayName,
-			"position":     folder.Position,
-			"created_at":   folder.CreatedAt.Format(time.RFC3339),
-			"updated_at":   folder.UpdatedAt.Format(time.RFC3339),
+			"id":                      folder.ID,
+			"task_id":                 folder.TaskID,
+			"local_path":              folder.LocalPath,
+			"display_name":            folder.DisplayName,
+			"workspace_relative_path": folder.WorkspaceRelativePath,
+			"position":                folder.Position,
+			"created_at":              folder.CreatedAt.Format(time.RFC3339),
+			"updated_at":              folder.UpdatedAt.Format(time.RFC3339),
 		})
 	}
 	return out
@@ -835,7 +967,7 @@ func serializeTaskWorkspaceFolders(folders []*models.TaskWorkspaceFolder) []map[
 
 // publishTaskMovedEvent publishes a task.moved event so the orchestrator can process
 // on_exit/on_enter actions for the new workflow step.
-func (s *Service) publishTaskMovedEvent(ctx context.Context, task *models.Task, fromWorkflowID, fromStepID, toStepID, sessionID, moveID string) {
+func (s *Service) publishTaskMovedEvent(ctx context.Context, task *models.Task, fromWorkflowID, fromStepID, toStepID, sessionID, moveID string, oldState v1.TaskState) {
 	if s.eventBus == nil {
 		return
 	}
@@ -845,6 +977,9 @@ func (s *Service) publishTaskMovedEvent(ctx context.Context, task *models.Task, 
 	}
 	data := map[string]interface{}{
 		"task_id":                   task.ID,
+		"workspace_id":              task.WorkspaceID,
+		"old_state":                 string(oldState),
+		"new_state":                 string(task.State),
 		"step_transition_id":        task.WorkflowStepTransitionID,
 		"move_id":                   moveID,
 		"from_workflow_id":          fromWorkflowID,
@@ -898,6 +1033,8 @@ func (s *Service) publishWorkspaceEvent(ctx context.Context, eventType string, w
 		"default_environment_id":          workspace.DefaultEnvironmentID,
 		"default_agent_profile_id":        workspace.DefaultAgentProfileID,
 		"default_config_agent_profile_id": workspace.DefaultConfigAgentProfileID,
+		"acp_idle_suspension_enabled":     workspace.ACPIdleSuspensionEnabled,
+		"acp_idle_timeout_minutes":        workspace.ACPIdleTimeoutMinutes,
 		// Placement is reach: moving a workspace between units is what grants
 		// and withdraws access now, so an access-changed event that omitted it
 		// would tell clients something changed without telling them what.
@@ -919,22 +1056,34 @@ func (s *Service) publishWorkspaceAccessChanged(ctx context.Context, workspace *
 }
 
 func (s *Service) publishWorkflowEvent(ctx context.Context, eventType string, workflow *models.Workflow) {
+	s.publishWorkflowEventWithPreviousPolicy(ctx, eventType, workflow, nil)
+}
+
+func (s *Service) publishWorkflowEventWithPreviousPolicy(
+	ctx context.Context, eventType string, workflow *models.Workflow, previousAutoApprove *bool,
+) {
 	if s.eventBus == nil || workflow == nil {
 		return
 	}
 
 	data := map[string]interface{}{
-		"id":               workflow.ID,
-		"workspace_id":     workflow.WorkspaceID,
-		"name":             workflow.Name,
-		"description":      workflow.Description,
-		"prompt":           workflow.Prompt,
-		"agent_profile_id": workflow.AgentProfileID,
-		"hidden":           workflow.Hidden,
-		"source":           workflow.Source,
-		"source_path":      workflow.SourcePath,
-		"created_at":       workflow.CreatedAt.Format(time.RFC3339),
-		"updated_at":       workflow.UpdatedAt.Format(time.RFC3339),
+		"id":                   workflow.ID,
+		"workspace_id":         workflow.WorkspaceID,
+		"name":                 workflow.Name,
+		"description":          workflow.Description,
+		"prompt":               workflow.Prompt,
+		"agent_profile_id":     workflow.AgentProfileID,
+		"hidden":               workflow.Hidden,
+		"source":               workflow.Source,
+		"source_path":          workflow.SourcePath,
+		"auto_approve_fork_ci": workflow.AutoApproveForkCI,
+		"created_at":           workflow.CreatedAt.Format(time.RFC3339),
+		"updated_at":           workflow.UpdatedAt.Format(time.RFC3339),
+	}
+	if previousAutoApprove != nil {
+		changed := *previousAutoApprove != workflow.AutoApproveForkCI
+		data["auto_approve_fork_ci_changed"] = changed
+		data["auto_approve_fork_ci_enabled"] = changed && workflow.AutoApproveForkCI
 	}
 
 	s.publishEventToBus(ctx, eventType, "workflow", workflow.ID, data)
@@ -946,15 +1095,16 @@ func (s *Service) publishExecutorEvent(ctx context.Context, eventType string, ex
 	}
 
 	data := map[string]interface{}{
-		"id":         executor.ID,
-		"name":       executor.Name,
-		"type":       executor.Type,
-		"status":     executor.Status,
-		"is_system":  executor.IsSystem,
-		"resumable":  executor.Resumable,
-		"config":     executor.Config,
-		"created_at": executor.CreatedAt.Format(time.RFC3339),
-		"updated_at": executor.UpdatedAt.Format(time.RFC3339),
+		"owner_user_id": executor.OwnerUserID,
+		"id":            executor.ID,
+		"name":          executor.Name,
+		"type":          executor.Type,
+		"status":        executor.Status,
+		"is_system":     executor.IsSystem,
+		"resumable":     executor.Resumable,
+		"config":        executor.Config,
+		"created_at":    executor.CreatedAt.Format(time.RFC3339),
+		"updated_at":    executor.UpdatedAt.Format(time.RFC3339),
 	}
 
 	s.publishEventToBus(ctx, eventType, "executor", executor.ID, data)
@@ -964,12 +1114,20 @@ func (s *Service) publishExecutorProfileEvent(ctx context.Context, eventType str
 	if s.eventBus == nil || profile == nil {
 		return
 	}
+	config, secretFields := models.RedactExecutorProfileConfig(profile.Config)
+	var provider *models.ExecutorProvider
+	if executor, err := s.GetExecutor(ctx, profile.ExecutorID); err == nil {
+		provider = executor.Provider
+	}
 	data := map[string]interface{}{
+		"owner_user_id":  profile.OwnerUserID,
 		"id":             profile.ID,
 		"executor_id":    profile.ExecutorID,
 		"name":           profile.Name,
 		"mcp_policy":     profile.McpPolicy,
-		"config":         profile.Config,
+		"config":         config,
+		"secret_fields":  secretFields,
+		"provider":       provider,
 		"prepare_script": profile.PrepareScript,
 		"cleanup_script": profile.CleanupScript,
 		"created_at":     profile.CreatedAt.Format(time.RFC3339),
@@ -1007,8 +1165,13 @@ func (s *Service) publishEnvironmentEvent(ctx context.Context, eventType string,
 // straight into the repository so specs can script clarification/permission
 // states deterministically, and without this it never triggers the
 // pending_action recompute a real agent turn would.
-func (s *Service) PublishMessageEvent(ctx context.Context, eventType string, message *models.Message) error {
-	return s.publishMessageEvent(ctx, eventType, message)
+func (s *Service) PublishMessageEvent(
+	ctx context.Context,
+	eventType string,
+	message *models.Message,
+	receipts ...*models.ConversationMutationReceipt,
+) error {
+	return s.publishMessageEvent(ctx, eventType, message, receipts...)
 }
 
 // publishMessageEvent publishes message events to the event bus.
@@ -1017,12 +1180,17 @@ func (s *Service) PublishMessageEvent(ctx context.Context, eventType string, mes
 // Ordinary persistence callers intentionally treat delivery as best effort
 // after their durable write succeeds. Synchronization-sensitive callers, such
 // as clarification bundle convergence, check and propagate the returned error.
-func (s *Service) publishMessageEvent(ctx context.Context, eventType string, message *models.Message) error {
+func (s *Service) publishMessageEvent(ctx context.Context, eventType string, message *models.Message, receipts ...*models.ConversationMutationReceipt) error {
 	if s.eventBus == nil {
 		s.logger.Warn("publishMessageEvent: eventBus is nil, skipping")
 		return errors.New("event bus is unavailable")
 	}
 	event := newMessageEvent(eventType, message)
+	if len(receipts) > 0 && receipts[0] != nil {
+		if data, ok := event.Data.(map[string]interface{}); ok {
+			data["conversation_receipt"] = projectConversationReceipt(receipts[0])
+		}
+	}
 	pendingProjection := s.addMessagePendingAction(ctx, eventType, message, event)
 	if err := s.eventBus.Publish(ctx, eventType, event); err != nil {
 		s.logger.Error("failed to publish message event",
@@ -1035,6 +1203,46 @@ func (s *Service) publishMessageEvent(ctx context.Context, eventType string, mes
 		s.publishSessionPendingActionChanged(ctx, message, *pendingProjection)
 	}
 	return nil
+}
+
+// projectConversationReceipt keeps the transient source receipt useful to the
+// live conversation transport without exposing repository-owned metadata or
+// system-injected message content through the event bus.
+func projectConversationReceipt(receipt *models.ConversationMutationReceipt) *models.ConversationMutationReceipt {
+	if receipt == nil {
+		return nil
+	}
+	projected := &models.ConversationMutationReceipt{
+		SessionID:    receipt.SessionID,
+		BaseRevision: receipt.BaseRevision,
+		Revision:     receipt.Revision,
+		Complete:     receipt.Complete,
+		Operations:   make([]models.ConversationMutationOperation, 0, len(receipt.Operations)),
+	}
+	for _, operation := range receipt.Operations {
+		copyOperation := operation
+		if operation.Message != nil {
+			message := *operation.Message
+			message.Content = sysprompt.StripSystemContent(message.Content)
+			message.Metadata = models.ProjectMessageMetadata(message.Metadata)
+			copyOperation.Message = &message
+		}
+		if operation.Turn != nil {
+			turn := *operation.Turn
+			turn.Metadata = models.ProjectTurnMetadata(turn.Metadata)
+			copyOperation.Turn = &turn
+		}
+		if operation.HadOutput != nil {
+			hadOutput := *operation.HadOutput
+			copyOperation.HadOutput = &hadOutput
+		}
+		if operation.ConfigurationCommandResult != nil {
+			result := *operation.ConfigurationCommandResult
+			copyOperation.ConfigurationCommandResult = &result
+		}
+		projected.Operations = append(projected.Operations, copyOperation)
+	}
+	return projected
 }
 
 type pendingActionProjection struct {
@@ -1101,8 +1309,22 @@ func (s *Service) pendingActionProjectionChanged(
 	if s.lastPendingActionProjections == nil {
 		s.lastPendingActionProjections = make(map[string]pendingActionProjectionState)
 	}
+	if observed, exists := s.pendingActionProjectionObserved[sessionID]; exists &&
+		!pendingActionRevisionAfter(revision, observed.revision) && revision != observed.revision {
+		return false
+	}
 	previous, exists := s.lastPendingActionProjections[sessionID]
-	if exists && !pendingActionRevisionAfter(revision, previous.revision) {
+	if exists && revision != previous.revision && !pendingActionRevisionAfter(revision, previous.revision) {
+		return false
+	}
+	if exists && previous.action == action {
+		if pendingActionRevisionAfter(revision, previous.revision) {
+			previous.revision = revision
+			s.lastPendingActionProjections[sessionID] = previous
+		}
+		return false
+	}
+	if exists && revision == previous.revision {
 		return false
 	}
 	s.lastPendingActionProjections[sessionID] = pendingActionProjectionState{
@@ -1278,6 +1500,9 @@ func (s *Service) publishRepositoryEvent(ctx context.Context, eventType string, 
 		"secret_bindings":        bindings,
 		"created_at":             repository.CreatedAt.Format(time.RFC3339),
 		"updated_at":             repository.UpdatedAt.Format(time.RFC3339),
+	}
+	if remoteURL, ok := displayableRemoteURL(repository.RemoteURL); ok {
+		data["remote_url"] = remoteURL
 	}
 	event := bus.NewEvent(eventType, "task-service", data)
 	if err := s.eventBus.Publish(ctx, eventType, event); err != nil {

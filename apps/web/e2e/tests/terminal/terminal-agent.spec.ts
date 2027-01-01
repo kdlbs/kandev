@@ -2,7 +2,10 @@ import { test, expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForSessionState } from "../../helpers/session";
-import { waitForSessionAgentctlReady } from "../../helpers/session-store";
+import {
+  waitForSessionAgentctlReady,
+  waitForWebSocketConnected,
+} from "../../helpers/session-store";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
 import { errors, type Page } from "@playwright/test";
@@ -25,16 +28,10 @@ async function createTUIProfile(apiClient: ApiClient, name: string) {
   });
 }
 
-/** Navigate to a kanban card by title and open its session page. */
-async function openTaskSession(page: Page, title: string): Promise<SessionPage> {
-  const kanban = new KanbanPage(page);
-  await kanban.goto();
-
-  const card = kanban.taskCardByTitle(title);
-  await expect(card).toBeVisible({ timeout: 15_000 });
-  await card.click();
-  await expect(page).toHaveURL(/\/t\//, { timeout: 15_000 });
-
+/** Navigate directly to an API-created task and open its session page. */
+async function openTaskSession(page: Page, taskId: string): Promise<SessionPage> {
+  await page.goto(`/t/${taskId}`);
+  await expect(page).toHaveURL(new RegExp(`/t/${taskId}`), { timeout: 15_000 });
   const session = new SessionPage(page);
   await session.waitForPassthroughLoad();
   return session;
@@ -119,14 +116,19 @@ test.describe("Terminal agent (TUI passthrough)", () => {
   }) => {
     const profile = await createTUIProfile(apiClient, "Mock TUI");
 
-    await apiClient.createTaskWithAgent(seedData.workspaceId, "TUI Test Task", profile.id, {
-      description: "hello from e2e test",
-      workflow_id: seedData.workflowId,
-      workflow_step_id: seedData.startStepId,
-      repository_ids: [seedData.repositoryId],
-    });
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "TUI Test Task",
+      profile.id,
+      {
+        description: "hello from e2e test",
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+      },
+    );
 
-    const session = await openTaskSession(testPage, "TUI Test Task");
+    const session = await openTaskSession(testPage, task.id);
 
     // The loading overlay is transient; on fast runs it may never be observable.
     try {
@@ -152,6 +154,31 @@ test.describe("Terminal agent (TUI passthrough)", () => {
 
     // Sidebar shows the task under the Turn Finished section
     await expect(session.sidebarSection("Turn Finished")).toBeVisible({ timeout: 15_000 });
+  });
+
+  test("TUI MCP context uses the active helper instance URL", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const profile = await createTUIProfile(apiClient, "TUI MCP Context");
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "TUI MCP Context Task",
+      profile.id,
+      {
+        description: "/e2e:mcp-context",
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+      },
+    );
+    if (!task.session_id) throw new Error("task creation did not return the TUI session");
+
+    const session = await openTaskSession(testPage, task.id);
+    await session.expectPassthroughHasText("Remote MCP:", 30_000);
+    await session.expectPassthroughHasText(task.session_id, 30_000);
+    await session.expectPassthroughHasText('"is_current": true', 30_000);
   });
 
   test("switches from a TUI session to the workflow step profile", async ({
@@ -203,7 +230,7 @@ test.describe("Terminal agent (TUI passthrough)", () => {
     );
     if (!task.session_id) throw new Error("task creation did not return the TUI session");
 
-    const session = await openTaskSession(testPage, "TUI Profile Routing Task");
+    const session = await openTaskSession(testPage, task.id);
     await session.expectPassthroughHasText("Mock Agent");
     await waitForSessionState(apiClient, {
       taskId: task.id,
@@ -212,8 +239,6 @@ test.describe("Terminal agent (TUI passthrough)", () => {
       message: "the TUI source session did not become ready before the profile switch",
       timeout: 60_000,
     });
-    await waitForSessionAgentctlReady(testPage, task.session_id);
-
     await apiClient.moveTask(task.id, workflow.id, targetStep.id);
 
     let destinationSessionId = "";
@@ -292,7 +317,7 @@ test.describe("Terminal agent (TUI passthrough)", () => {
       },
     );
 
-    const session = await openTaskSession(testPage, "TUI Cascade Task");
+    const session = await openTaskSession(testPage, task.id);
 
     // Confirm the mock TUI is running and processed the initial prompt
     await session.expectPassthroughHasText("Mock Agent");
@@ -359,6 +384,13 @@ test.describe("Terminal agent (TUI passthrough)", () => {
 
     const profile = await createTUIProfile(apiClient, "TUI Reset");
 
+    // Connect the app websocket before starting the PTY. Creating a TUI task
+    // after the listener is ready ensures the one-shot agentctl_ready event is
+    // observed before the workflow cascade begins.
+    const kanban = new KanbanPage(testPage);
+    await kanban.goto();
+    await waitForWebSocketConnected(testPage);
+
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
       "TUI Reset Task",
@@ -370,13 +402,6 @@ test.describe("Terminal agent (TUI passthrough)", () => {
         repository_ids: [seedData.repositoryId],
       },
     );
-
-    const session = await openTaskSession(testPage, "TUI Reset Task");
-    await session.expectPassthroughHasText("Mock Agent");
-
-    // The terminal header can render before the auto-started boot turn ends.
-    // Wait for the backend lifecycle state before moving the task. Otherwise
-    // the workflow reset can race with that first PTY turn under CI load.
     expect(task.session_id, "task must have a session to await").toBeTruthy();
     await waitForSessionState(apiClient, {
       taskId: task.id,
@@ -385,10 +410,14 @@ test.describe("Terminal agent (TUI passthrough)", () => {
       message: "the initial passthrough turn did not settle before the cascade",
       timeout: 30_000,
     });
-    // The API state can settle before the page has subscribed to the session's
-    // agentctl lifecycle. Establish that subscription before moving the task,
-    // so reset/relaunch events cannot race the terminal's initial handshake.
     await waitForSessionAgentctlReady(testPage, task.session_id as string);
+
+    await kanban.taskCardInColumn("TUI Reset Task", backlogStep.id).click();
+    await expect(testPage).toHaveURL(/\/t\//, { timeout: 15_000 });
+
+    const session = new SessionPage(testPage);
+    await session.waitForPassthroughLoad();
+    await session.expectPassthroughHasText("Mock Agent", 30_000);
 
     // Trigger cascade: Analyze → (turn complete) → Implement (reset + auto_start) → Review
     await apiClient.moveTask(task.id, workflow.id, analyzeStep.id);
@@ -438,12 +467,17 @@ test.describe("Terminal agent (TUI passthrough)", () => {
     const profile = await createTUIProfile(apiClient, "TUI Switch");
 
     // Create two tasks with distinct descriptions so their terminal output differs
-    await apiClient.createTaskWithAgent(seedData.workspaceId, "TUI Alpha Task", profile.id, {
-      description: "alpha-unique-marker",
-      workflow_id: seedData.workflowId,
-      workflow_step_id: seedData.startStepId,
-      repository_ids: [seedData.repositoryId],
-    });
+    const taskA = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "TUI Alpha Task",
+      profile.id,
+      {
+        description: "alpha-unique-marker",
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+      },
+    );
     await apiClient.createTaskWithAgent(seedData.workspaceId, "TUI Beta Task", profile.id, {
       description: "beta-unique-marker",
       workflow_id: seedData.workflowId,
@@ -451,7 +485,7 @@ test.describe("Terminal agent (TUI passthrough)", () => {
       repository_ids: [seedData.repositoryId],
     });
 
-    const session = await openTaskSession(testPage, "TUI Alpha Task");
+    const session = await openTaskSession(testPage, taskA.id);
 
     // Task A's terminal shows its prompt output
     await session.expectPassthroughHasText("alpha-unique-marker", 15_000);

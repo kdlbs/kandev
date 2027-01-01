@@ -1,0 +1,212 @@
+package store
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jmoiron/sqlx"
+	"github.com/kandev/kandev/internal/db"
+	"github.com/kandev/kandev/internal/testutil"
+)
+
+func TestSchemaInitializesSSOModeAsLegacy(t *testing.T) {
+	s := newTestStore(t)
+	mode, err := s.GetSSOMode(context.Background())
+	if err != nil {
+		t.Fatalf("read SSO mode: %v", err)
+	}
+	if mode != SSOModeLegacy {
+		t.Fatalf("SSO mode = %q, want legacy", mode)
+	}
+}
+
+func TestSSOSchemaReplayPreservesSeededMode(t *testing.T) {
+	s := newTestStore(t)
+	if _, err := s.db.Exec(`UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.initSchema(); err != nil {
+		t.Fatalf("replay schema: %v", err)
+	}
+	var mode string
+	var version int
+	if err := s.db.Get(&mode, `SELECT mode FROM auth_sso_mode WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.Get(&version, `SELECT version FROM auth_sso_schema_version WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if mode != "active" || version != currentSSOSchemaVersion {
+		t.Fatalf("schema replay changed mode/version to %q/%d", mode, version)
+	}
+}
+
+func TestSSOSchemaReplayInsideExistingTransaction(t *testing.T) {
+	for _, engine := range []string{"sqlite", "postgres"} {
+		t.Run(engine, func(t *testing.T) {
+			s := newTestStoreForEngine(t, engine)
+			s.db.SetMaxOpenConns(1)
+			if _, err := s.db.Exec(`BEGIN`); err != nil {
+				t.Fatalf("begin caller transaction: %v", err)
+			}
+			transactionOpen := true
+			t.Cleanup(func() {
+				if transactionOpen {
+					_, _ = s.db.Exec(`ROLLBACK`)
+				}
+			})
+			if err := s.initSchema(); err != nil {
+				t.Fatalf("replay initialized SSO schema in caller transaction: %v", err)
+			}
+			if _, err := s.db.Exec(`ROLLBACK`); err != nil {
+				t.Fatalf("rollback caller transaction: %v", err)
+			}
+			transactionOpen = false
+		})
+	}
+}
+
+func TestSSOSchemaPreservesLegacySessionAsGenerationZero(t *testing.T) {
+	s := newTestStore(t)
+	now := time.Now().UTC()
+	if _, err := s.db.Exec(s.db.Rebind(`INSERT INTO auth_sessions
+		(id, user_id, token_sha256, created_at, expires_at, last_seen_at, user_agent, ip)
+		VALUES ('legacy-session', 'user-1', 'legacy-hash', ?, ?, ?, '', '')`), now, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.initSchema(); err != nil {
+		t.Fatalf("replay SSO schema: %v", err)
+	}
+	var session Session
+	if err := s.db.Get(&session, `SELECT * FROM auth_sessions WHERE id = 'legacy-session'`); err != nil {
+		t.Fatal(err)
+	}
+	if session.UserID != "user-1" || session.TokenHash != "legacy-hash" || session.SSOBrowserSHA256 != "" || session.SSOGeneration != 0 {
+		t.Fatalf("legacy session changed on expansion: %+v", session)
+	}
+}
+
+func TestSSOSchemaRejectsUnknownVersion(t *testing.T) {
+	s := newTestStore(t)
+	if _, err := s.db.Exec(`UPDATE auth_sso_schema_version SET version = 99 WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.initSchema(); err == nil || !strings.Contains(err.Error(), "unsupported SSO schema version 99") {
+		t.Fatalf("schema replay error = %v, want unknown version refusal", err)
+	}
+}
+
+func TestSSOSchemaRejectsIncompleteVersionOneWithoutRepair(t *testing.T) {
+	for _, engine := range []string{"sqlite", "postgres"} {
+		for _, missingTable := range []string{"auth_sso_mode", "auth_mutation_guard"} {
+			t.Run(engine+"/"+missingTable, func(t *testing.T) {
+				s := newTestStoreForEngine(t, engine)
+				if _, err := s.db.Exec(`UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := s.db.Exec(`DROP TABLE ` + missingTable); err != nil {
+					t.Fatalf("remove required table: %v", err)
+				}
+				if err := s.initSchema(); err == nil {
+					t.Fatal("version 1 with a missing required table was accepted")
+				}
+				var version int
+				if err := s.db.Get(&version, `SELECT version FROM auth_sso_schema_version WHERE id = 1`); err != nil || version != currentSSOSchemaVersion {
+					t.Fatalf("schema version after refusal = %d err=%v, want unchanged version 1", version, err)
+				}
+				exists, err := db.TableExists(s.db, missingTable)
+				if err != nil || exists {
+					t.Fatalf("missing table after refusal exists=%v err=%v; schema was silently repaired", exists, err)
+				}
+				if missingTable == "auth_mutation_guard" {
+					var mode string
+					if err := s.db.Get(&mode, `SELECT mode FROM auth_sso_mode WHERE id = 1`); err != nil || mode != "active" {
+						t.Fatalf("mode after guard refusal = %q err=%v, want unchanged active mode", mode, err)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestSSOSchemaRejectsBrokenVersionOneIndexWithoutRepair(t *testing.T) {
+	for _, engine := range []string{"sqlite", "postgres"} {
+		t.Run(engine, func(t *testing.T) {
+			s := newTestStoreForEngine(t, engine)
+			if _, err := s.db.Exec(`UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.db.Exec(`DROP INDEX idx_auth_sso_links_user`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.db.Exec(`CREATE INDEX idx_auth_sso_links_user ON auth_sso_links(user_id)`); err != nil {
+				t.Fatal(err)
+			}
+			brokenBefore, err := db.IndexDefinitionContext(context.Background(), s.db, "idx_auth_sso_links_user")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.initSchema(); err == nil || !strings.Contains(err.Error(), "idx_auth_sso_links_user") {
+				t.Fatalf("replay error = %v, want incompatible-index refusal", err)
+			}
+			var version int
+			var mode string
+			if err := s.db.Get(&version, `SELECT version FROM auth_sso_schema_version WHERE id = 1`); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.db.Get(&mode, `SELECT mode FROM auth_sso_mode WHERE id = 1`); err != nil {
+				t.Fatal(err)
+			}
+			brokenAfter, err := db.IndexDefinitionContext(context.Background(), s.db, "idx_auth_sso_links_user")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if version != currentSSOSchemaVersion || mode != "active" || brokenAfter != brokenBefore {
+				t.Fatalf("refusal repaired or reset schema: version=%d mode=%q index-before=%q index-after=%q", version, mode, brokenBefore, brokenAfter)
+			}
+		})
+	}
+}
+
+func TestSSOSchemaCatalogReadFailureIsNotTreatedAsAbsence(t *testing.T) {
+	for _, engine := range []string{"sqlite", "postgres"} {
+		t.Run(engine, func(t *testing.T) {
+			s := newTestStoreForEngine(t, engine)
+			if err := s.db.Close(); err != nil {
+				t.Fatalf("close schema database: %v", err)
+			}
+			current, err := existingSSOSchemaIsCurrent(context.Background(), s.db)
+			if err == nil || current {
+				t.Fatalf("closed-catalog read current=%v err=%v, want an explicit catalog error", current, err)
+			}
+		})
+	}
+}
+
+func newTestStoreForEngine(t *testing.T, engine string) *Store {
+	t.Helper()
+	var conn *sqlx.DB
+	if engine == "postgres" {
+		conn = testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+	} else {
+		var err error
+		conn, err = sqlx.Open("sqlite3", ":memory:")
+		if err != nil {
+			t.Fatalf("open sqlite: %v", err)
+		}
+		conn.SetMaxOpenConns(1)
+		t.Cleanup(func() { _ = conn.Close() })
+	}
+	if _, err := conn.Exec(`CREATE TABLE users (
+		id TEXT PRIMARY KEY, email TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'admin',
+		status TEXT NOT NULL DEFAULT 'active')`); err != nil {
+		t.Fatalf("create users: %v", err)
+	}
+	s, err := New(conn, conn)
+	if err != nil {
+		t.Fatalf("new store: %v", err)
+	}
+	return s
+}

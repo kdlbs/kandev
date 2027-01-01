@@ -62,6 +62,48 @@ func TestFromTaskSerializesWorkspaceFolders(t *testing.T) {
 	}
 }
 
+func TestFromTaskSerializesAgentProjectIdentity(t *testing.T) {
+	got := FromTask(&models.Task{
+		ID:               "task-agent-project",
+		AgentProjectID:   "project-1",
+		AgentProjectTier: "coordinator",
+	})
+	if got.AgentProjectID != "project-1" || got.AgentProjectTier != "coordinator" {
+		t.Fatalf("agent project identity = (%q, %q), want (project-1, coordinator)", got.AgentProjectID, got.AgentProjectTier)
+	}
+	payload, err := json.Marshal(got)
+	if err != nil {
+		t.Fatalf("marshal task DTO: %v", err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &fields); err != nil {
+		t.Fatalf("decode task DTO: %v", err)
+	}
+	if string(fields["agent_project_id"]) != `"project-1"` || string(fields["agent_project_tier"]) != `"coordinator"` {
+		t.Fatalf("agent project fields = %s, want project-1/coordinator", payload)
+	}
+}
+
+func TestFromTaskProjectsWorkflowAgentOverridesOnlyForStoredWorkflow(t *testing.T) {
+	overrides, err := models.NewWorkflowAgentOverrides("wf-1", []models.WorkflowAgentOverrideBinding{
+		{StepID: "implement", SourceProfileID: "profile-a", ReplacementProfileID: "profile-b"},
+	})
+	if err != nil {
+		t.Fatalf("create overrides: %v", err)
+	}
+	task := &models.Task{WorkflowID: "wf-1", WorkflowAgentOverrides: overrides}
+	dto := FromTask(task)
+	if dto.WorkflowAgentOverrides == nil {
+		t.Fatal("expected workflow agent overrides in DTO")
+	}
+
+	task.WorkflowID = "wf-2"
+	dto = FromTask(task)
+	if dto.WorkflowAgentOverrides != nil {
+		t.Fatal("foreign workflow override leaked into DTO")
+	}
+}
+
 func TestFromTaskSerializesAutopilot(t *testing.T) {
 	got := FromTask(&models.Task{ID: "task-autopilot", Autopilot: true})
 	if !got.Autopilot {
@@ -206,6 +248,44 @@ func TestTaskSessionDTOsProjectQueueIncarnation(t *testing.T) {
 	}
 }
 
+func TestFromTaskSessionDTOPreservesSelectionCauseMetadata(t *testing.T) {
+	promptNotSent := true
+	session := &models.TaskSession{
+		ID:     "session-selection-cause",
+		TaskID: "task-selection-cause",
+		Metadata: map[string]interface{}{
+			models.SessionMetaKeyLastAgentError: models.LastAgentError{
+				Message: "The agent could not start.",
+				Causes: []models.AgentErrorCause{{
+					Operation:      models.AgentErrorCauseOperationStart,
+					Code:           models.AgentErrorCauseCodeModelUnavailable,
+					Reason:         models.AgentErrorCauseReasonRequestedNotAdvertised,
+					RequestedModel: "anthropic/claude-opus-4-8",
+					PromptNotSent:  &promptNotSent,
+				}},
+			},
+		},
+	}
+
+	encoded, err := json.Marshal(FromTaskSession(session))
+	if err != nil {
+		t.Fatalf("marshal full session DTO: %v", err)
+	}
+	var payload struct {
+		Metadata map[string]struct {
+			Causes []models.AgentErrorCause `json:"causes"`
+		} `json:"metadata"`
+	}
+	if err := json.Unmarshal(encoded, &payload); err != nil {
+		t.Fatalf("decode full session DTO: %v", err)
+	}
+	lastError := payload.Metadata[models.SessionMetaKeyLastAgentError]
+	if len(lastError.Causes) != 1 || lastError.Causes[0].RequestedModel != "anthropic/claude-opus-4-8" ||
+		lastError.Causes[0].PromptNotSent == nil || !*lastError.Causes[0].PromptNotSent {
+		t.Fatalf("session DTO did not preserve selection cause: %+v", lastError)
+	}
+}
+
 // TestFromTaskSession_CopiesRollupColumns pins docs/specs/task-cost-ledger/
 // spec.md AC-28/AC-29: TaskSessionDTO (the full session detail shape) must
 // surface the four usage/cost rollup columns internal/task/usage's writer
@@ -223,6 +303,21 @@ func TestFromTaskSession_CopiesRollupColumns(t *testing.T) {
 	got := FromTaskSession(session)
 	if got.CostSubcents != 79118 || got.TokensIn != 80 || got.TokensCachedIn != 8203943 || got.TokensOut != 44979 {
 		t.Fatalf("got rollup fields = %+v, want copied verbatim from session", got)
+	}
+}
+
+func TestFromTaskSession_CopiesCopilotManagedPluginsWarning(t *testing.T) {
+	firstSeen := time.Date(2026, 11, 30, 10, 0, 5, 0, time.UTC)
+	session := &models.TaskSession{
+		ID:                             "session-1",
+		TaskID:                         "task-1",
+		CopilotManagedPluginsWarningAt: &firstSeen,
+	}
+
+	got := FromTaskSession(session)
+	if got.CopilotManagedPluginsWarningAt == nil ||
+		!got.CopilotManagedPluginsWarningAt.Equal(firstSeen) {
+		t.Fatalf("warning timestamp = %v, want %v", got.CopilotManagedPluginsWarningAt, firstSeen)
 	}
 }
 
@@ -369,6 +464,27 @@ func TestFromTurnPreservesSubsecondOrderingPrecision(t *testing.T) {
 	}
 	if _, err := time.Parse(time.RFC3339, got.StartedAt); err != nil {
 		t.Fatalf("time.Parse(RFC3339, StartedAt): %v", err)
+	}
+}
+
+func TestFromTurnOmitsInternalTurnChangeActorMetadata(t *testing.T) {
+	turn := &models.Turn{
+		ID: "turn-privacy", TaskID: "task-privacy", TaskSessionID: "session-privacy",
+		Metadata: map[string]interface{}{
+			models.TurnMetaKeyTurnChangeActorUserID:    "initiating-user",
+			models.TurnMetaKeyTurnChangeSyntheticActor: true,
+			"public": "visible",
+		},
+	}
+	got := FromTurn(turn)
+	if _, ok := got.Metadata[models.TurnMetaKeyTurnChangeActorUserID]; ok {
+		t.Fatal("internal turn-change actor identity leaked through TurnDTO")
+	}
+	if _, ok := got.Metadata[models.TurnMetaKeyTurnChangeSyntheticActor]; ok {
+		t.Fatal("internal synthetic actor marker leaked through TurnDTO")
+	}
+	if got.Metadata["public"] != "visible" {
+		t.Fatalf("public metadata = %#v, want preserved public value", got.Metadata)
 	}
 }
 

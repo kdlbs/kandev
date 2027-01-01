@@ -394,7 +394,7 @@ func TestManagerStartRecoveredExecutionCarriesProviderSessionID(t *testing.T) {
 
 	execution, ok := mgr.GetExecutionBySessionID("session-1")
 	require.True(t, ok)
-	require.Equal(t, "provider-session-9", execution.ACPSessionID)
+	require.Equal(t, "provider-session-9", execution.ACPSessionID())
 }
 
 // agentIdentityHistoryTestAgent is a resolvable agent whose runtime config

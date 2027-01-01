@@ -8,6 +8,13 @@ requirements:
 
 # Office Run History Retention Operations System Design
 
+## Presentation allocation
+
+The [settings storage tabs design](../../system-page/system-design/system-data-storage-pages.md)
+allocates the shipped page composition. Office retention lives at Storage > Office retention.
+History compaction remains in Data & Logs > Database.
+Policy, API, and persistence contracts remain unchanged.
+
 ## Purpose and boundaries
 
 This design covers the operator half of run history retention: the settings
@@ -207,12 +214,10 @@ Three surfaces, in descending durability:
 2. **Health issues.** The package implements `health.Checker` with
    `Name() = "Office run retention"` and `Category() = "office"`, returning a
    `health.Issue` per active condition with
-   `FixURL = "/settings/system/data-storage"`, which is the live route
-   registered in `apps/web/src/settings-routes.tsx` — note the suffix, as
-   `/settings/system/data` is not a registered path and `/settings/system/database`
-   is only a redirect to it. `internal/health/checks_test.go` pins fix URLs to
-   live routes ("expectedGitHubFixURL is the live route in ..."), and this one
-   is pinned the same way. This is the production-visible surface
+   `FixURL = "/settings/system/storage?tab=office-retention"`, which is the
+   Office retention tab of the live route registered in
+   `apps/web/src/settings-routes.tsx`. `internal/health/checks_test.go` pins fix
+   URLs to live routes, and this one is pinned the same way. This is the production-visible surface
    required by AC-OFFICE-RUN-HISTORY-RETENTION-003.8 and is why the debug
    metrics endpoint is not it: `/debug/vars` is gated on the dev profile.
    Issue ids are stable and one per condition:
@@ -260,15 +265,44 @@ are indistinguishable. Successful writes return the normalized document.
 Both routes are admin-scoped like the other System routes and are readable while
 retention is disabled (AC-OFFICE-RUN-HISTORY-RETENTION-004.8).
 
-One card on **Settings > System > Data & Logs**, the page served at
-`/settings/system/data-storage` and rendered by
-`apps/web/components/settings/system/data-logs-settings.tsx`, beside
-`database-stats-card.tsx`: the enable toggle, the numeric fields, and the
-last-sweep readout. It follows the storage-maintenance cards' shape. All new
+One card on **Settings > System > Storage > Office retention**, the page served at
+`/settings/system/storage?tab=office-retention` and rendered by
+`apps/web/components/settings/system/retention-settings-card.tsx` with the
+status card beside it: the enable toggle, numeric fields, and last-sweep readout.
+It follows the storage-maintenance cards' shape. All new
 copy goes through `t()` and must ship in `pt-pt`, `zh-cn`, `zh-hk`, and `zh-tw`;
 `pnpm run i18n:check` and the new-code ratchet gate the build. Health issue
 titles and messages stay English, matching every other backend-produced
 `health.Issue`.
+
+
+
+### Browser read and acknowledgement ordering
+
+`useRetentionSettings` is the sole browser publisher. A store-scoped weak map
+holds only the current read token, shared across route instances and concurrent
+consumers. Read admission replaces that token; a normalized PUT acknowledgement
+invalidates it before merging settings into the cached status. The merge preserves
+last sweep, skip record, and retained counts. An accepted GET publishes the whole
+status. No timestamps, server versions, or completed-request history are needed.
+
+Each mounted hook lifetime also owns its current read token. Unmount retires
+reads and local state updates; overlapping reloads finalize loading only for their
+own latest local read. Success/error publication additionally requires shared
+read ownership. An admitted PUT still publishes its acknowledgement to its
+captured store after unmount, but starts no refresh in the retired lifetime.
+The card adopts normalized acknowledgements only when its submitted draft is
+still current; later edits remain dirty. Independent app stores have independent
+tokens. A failed PUT neither advances the
+baseline nor invalidates valid reads. A later fresh GET remains authoritative.
+
+Storage's visited tab panels force-mount: tab switches do not retire reads.
+Leaving the Storage route does. `SettingsLayoutClient` keys the save provider by
+pathname; reentry registers a new contributor against the shared cached baseline.
+The reusable submitted-revision and Reset contract remains owned by
+[settings manual save](../../ui/system-design/settings-manual-save.md).
+This implements AC-OFFICE-RUN-HISTORY-RETENTION-004.10 without changing API,
+authorization, persistence, sweep scheduling, or deletion behavior.
 
 
 ## Ordering, concurrency, and failure

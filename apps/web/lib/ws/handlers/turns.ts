@@ -7,17 +7,41 @@ import type { WsHandlers } from "@/lib/ws/handlers/types";
 import { agentProfileId, sessionId, taskId } from "@/lib/types/http";
 import { maybeEmitEmptyTurnNotice } from "@/lib/ws/handlers/empty-turn-notice";
 import type { MessageUpdateScheduler } from "@/lib/ws/handlers/messages";
+import {
+  activeDetachedBackgroundCardIds,
+  hasActiveDetachedBackgroundWork,
+} from "@/lib/ws/handlers/live-detached-work";
 
 const debug = createDebugLogger("session:turns");
 
-/** Marks in-flight tool-call messages complete/errored when a turn completes. */
+function markQuickChatTurnUnseen(
+  store: StoreApi<AppState>,
+  sessionId: string,
+  completedAt: string | undefined,
+  wasCompleted: boolean,
+) {
+  const quickChat = store.getState().quickChat;
+  const session = quickChat.sessions.find((item) => item.sessionId === sessionId);
+  if (!session || quickChat.isOpen || wasCompleted) return;
+  if (!completedAt || store.getState().recordQuickChatSettled(sessionId, completedAt)) {
+    store.getState().markQuickChatUnseenIdle(sessionId, session.workspaceId);
+  }
+}
+
+/** Marks in-flight foreground tool-call messages complete when a turn completes. */
 function completePendingToolCalls(store: StoreApi<AppState>, sessionId: string): void {
   const messages = store.getState().messages.bySession[sessionId];
   if (!messages) return;
+  const activeDetachedCardIds = activeDetachedBackgroundCardIds(messages);
 
   for (const message of messages) {
     if (message.type === "permission_request") continue;
     const metadata = message.metadata as Record<string, unknown> | undefined;
+    if (metadata?.status === "unknown") continue;
+    if (hasActiveDetachedBackgroundWork(metadata)) continue;
+    const parentToolCallId = metadata?.parent_tool_call_id;
+    if (typeof parentToolCallId === "string" && activeDetachedCardIds.has(parentToolCallId))
+      continue;
     if (metadata?.tool_call_id && !isTerminalToolCallStatus(String(metadata.status ?? ""))) {
       store.getState().updateMessage({
         ...message,
@@ -111,33 +135,13 @@ export function registerTurnsHandlers(
           payload.metadata,
           payload.updated_at,
         );
-      const quickChat = store.getState().quickChat;
-      const quickChatSession = quickChat.sessions.find(
-        (session) => session.sessionId === payload.session_id,
-      );
-      if (quickChatSession && !quickChat.isOpen && !wasCompleted) {
-        // Share the settled ledger with the state_changed path so a replay of
-        // the same completion (reconnect, delayed event) cannot re-mark after
-        // the user already saw the dot. completed_at is the stable identity of
-        // this completion; a missing value falls through to the mark.
-        if (
-          !payload.completed_at ||
-          store.getState().recordQuickChatSettled(payload.session_id, payload.completed_at)
-        ) {
-          store
-            .getState()
-            .markQuickChatUnseenIdle(payload.session_id, quickChatSession.workspaceId);
-        }
-      }
+      markQuickChatTurnUnseen(store, payload.session_id, payload.completed_at, wasCompleted);
       // Surface a notice when the turn finished with no agent output.
       maybeEmitEmptyTurnNotice(store, payload);
 
-      // Safety net: mark any tool calls still in a non-terminal state as "complete".
-      // This handles edge cases where tool_update events were dropped or not processed.
-      // Permission_request messages also carry `tool_call_id` in metadata, but their
-      // `status` represents the user's approve/reject decision — not the tool call
-      // state — so they must be excluded from the sweep. Forcing them to "complete"
-      // wipes "approved"/"rejected" and re-shows the prompt buttons in the UI.
+      // Safety net: mark in-flight foreground tool calls "complete" when their turn
+      // ends. Active detached background-work cards keep their provider-tracked
+      // status, and permission_request messages keep the user's decision status.
       completePendingToolCalls(store, payload.session_id);
     },
   };

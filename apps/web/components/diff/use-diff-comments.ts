@@ -1,5 +1,6 @@
 "use client";
 
+import type { MessageAttachment } from "@/lib/services/session-launch-service";
 import { useCallback, useMemo } from "react";
 import type { SelectedLineRange } from "@pierre/diffs";
 import { useCommentsStore } from "@/lib/state/slices/comments";
@@ -15,6 +16,7 @@ import type {
 interface UseDiffCommentsOptions {
   sessionId: string;
   filePath: string;
+  repositoryName?: string;
   /** Diff string for extracting code from line selection */
   diff?: string;
   /** New content for extracting code from line selection */
@@ -29,7 +31,11 @@ interface UseDiffCommentsReturn {
   /** Annotations formatted for @pierre/diffs */
   annotations: CommentAnnotation[];
   /** Add a new comment */
-  addComment: (range: SelectedLineRange, text: string) => DiffComment;
+  addComment: (
+    range: SelectedLineRange,
+    text: string,
+    attachments?: MessageAttachment[],
+  ) => DiffComment;
   /** Remove a comment */
   removeComment: (commentId: string) => void;
   /** Update a comment */
@@ -46,11 +52,12 @@ interface UseDiffCommentsReturn {
 export function useDiffComments({
   sessionId,
   filePath,
+  repositoryName,
   diff,
   newContent,
   oldContent,
 }: UseDiffCommentsOptions): UseDiffCommentsReturn {
-  const comments = useDiffFileComments(sessionId, filePath);
+  const comments = useDiffFileComments(sessionId, filePath, undefined, repositoryName);
   const editingCommentId = useCommentsStore((state) => state.editingCommentId);
   const storeAddComment = useCommentsStore((state) => state.addComment);
   const storeRemoveComment = useCommentsStore((state) => state.removeComment);
@@ -60,7 +67,7 @@ export function useDiffComments({
   const annotations = useMemo(() => commentsToAnnotations(comments), [comments]);
 
   const addComment = useCallback(
-    (range: SelectedLineRange, text: string) => {
+    (range: SelectedLineRange, text: string, attachments?: MessageAttachment[]) => {
       const side = (range.side || "additions") as AnnotationSide;
       const startLine = Math.min(range.start, range.end);
       const endLine = Math.max(range.start, range.end);
@@ -81,11 +88,13 @@ export function useDiffComments({
         source: "diff",
         sessionId,
         filePath,
+        repositoryName,
         startLine,
         endLine,
         side,
         codeContent,
         text,
+        ...(attachments?.length && { attachments }),
         createdAt: new Date().toISOString(),
         status: "pending",
       };
@@ -93,7 +102,7 @@ export function useDiffComments({
       storeAddComment(comment);
       return comment;
     },
-    [sessionId, filePath, diff, newContent, oldContent, storeAddComment],
+    [sessionId, filePath, repositoryName, diff, newContent, oldContent, storeAddComment],
   );
 
   const removeComment = useCallback(

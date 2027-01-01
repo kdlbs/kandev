@@ -4,6 +4,7 @@ import { backendFixture as test } from "../../fixtures/backend";
 import { login, setupAdmin } from "../../helpers/auth";
 import {
   createMember,
+  BACKUPS_ROUTE,
   createSnapshotAsAdmin,
   DATA_STORAGE_ROUTE,
   expectMemberApiGating,
@@ -62,20 +63,21 @@ test.describe.serial("Data & Logs and Storage member gating (mobile)", () => {
     expect((await page.viewportSize())?.width).toBe(393);
     await page.goto(DATA_STORAGE_ROUTE);
 
+    await expect(page.getByTestId("database-cleanup-card")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("database-cleanup-member-note")).toBeVisible();
+    for (const id of [
+      "database-cleanup-analyze",
+      "database-cleanup-review",
+      "cleanup-schedule-open",
+    ]) {
+      await expect(page.getByTestId(id)).toHaveCount(0);
+    }
+
+    await page.goto(BACKUPS_ROUTE);
     await expect(page.getByTestId("system-backups-name").first()).toHaveText(snapshotName, {
       timeout: 15_000,
     });
     await expect(page.getByTestId("system-backups-admin-only")).toBeVisible();
-    await expect(page.getByTestId("tool-payload-retention-card")).toBeVisible();
-    for (const id of [
-      "tool-payload-enabled",
-      "tool-payload-age",
-      "tool-payload-unit",
-      "tool-payload-analyze",
-      "tool-payload-run",
-    ]) {
-      await expect(page.getByTestId(id)).toBeDisabled();
-    }
     await expect(page.getByTestId("system-backups-create")).toHaveCount(0);
     await expect(page.getByTestId("system-backups-download")).toHaveCount(0);
     await expect(page.getByTestId("system-backups-restore")).toHaveCount(0);
@@ -84,7 +86,7 @@ test.describe.serial("Data & Logs and Storage member gating (mobile)", () => {
     await page.goto(STORAGE_ROUTE);
     const analyze = page.getByTestId("storage-analyze");
     await expect(analyze).toBeDisabled();
-    await expect(page.getByTestId("storage-run-now")).toBeDisabled();
+    await expect(page.getByTestId("storage-review-open")).toBeDisabled();
 
     // The reason must stay reachable by touch rather than hover-only: the
     // disabled control keeps a touch-sized target so its tooltip trigger is
@@ -118,7 +120,10 @@ test.describe.serial("Data & Logs and Storage member gating (mobile)", () => {
     const page = await ctx.newPage();
     expect((await page.viewportSize())?.width).toBe(393);
     await page.goto(DATA_STORAGE_ROUTE);
+    await expect(page.getByTestId("database-cleanup-analyze")).toBeEnabled({ timeout: 15_000 });
+    await expect(page.getByTestId("cleanup-schedule-open")).toBeEnabled();
 
+    await page.goto(BACKUPS_ROUTE);
     await expect(page.getByTestId("system-backups-create")).toBeVisible({ timeout: 15_000 });
     const row = page.getByTestId("system-backups-row").first();
     await expect(row.getByTestId("system-backups-delete")).toBeVisible();
@@ -135,8 +140,6 @@ test.describe.serial("Data & Logs and Storage member gating (mobile)", () => {
       expect(box!.height).toBeGreaterThanOrEqual(44);
     }
     await expect(page.getByTestId("system-backups-admin-only")).toHaveCount(0);
-    await expect(page.getByTestId("tool-payload-analyze")).toBeEnabled();
-    await expect(page.getByTestId("tool-payload-enabled")).toBeEnabled();
     await page.goto(STORAGE_ROUTE);
     await expect(page.getByTestId("storage-analyze")).toBeEnabled();
 

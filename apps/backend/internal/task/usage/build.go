@@ -5,6 +5,8 @@ import (
 	"math"
 	"time"
 
+	"github.com/google/uuid"
+
 	commoncosts "github.com/kandev/kandev/internal/common/costs"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -15,6 +17,9 @@ const (
 	CostSourceProviderReported = "provider_reported"
 	CostSourceModelsDevList    = "models_dev_list"
 	CostSourceUnpriced         = "unpriced"
+
+	usageCounterModeCumulative = "cumulative"
+	usageCurrencyUSD           = "USD"
 )
 
 // pricingLookupTimeout is AC-8's writer-owned deadline on a pricing call,
@@ -49,6 +54,7 @@ func (w *Writer) buildRow(ctx context.Context, p *usageEventPayload, occurredAt 
 		TaskID:          p.TaskID,
 		SessionID:       p.SessionID,
 		TurnID:          p.TurnID,
+		UsageBindingID:  p.UsageBindingID,
 		AgentProfileID:  p.AgentProfileID,
 		AgentType:       p.AgentType,
 		Model:           p.Model,
@@ -57,6 +63,31 @@ func (w *Writer) buildRow(ctx context.Context, p *usageEventPayload, occurredAt 
 		ContractVersion: ContractVersion,
 		OccurredAt:      occurredAt,
 		CreatedAt:       occurredAt,
+		CorrelationID:   firstNonEmpty(p.CorrelationID, usage.CorrelationID, p.Transport, ""),
+		Transport:       firstNonEmpty(usage.UsageTransport, p.Transport),
+		Lifecycle:       firstNonEmpty(usage.UsageLifecycle, p.Lifecycle),
+		DedupeKey:       p.UsageEventID,
+	}
+	if event.CorrelationID == "" {
+		event.CorrelationID = uuid.NewSHA1(uuid.NameSpaceOID, []byte("usage-correlation:"+event.UsageEventID)).String()
+	}
+	if observation := p.UsageObservation; observation != nil {
+		event.ProviderAccountID = observation.ProviderAccountID
+		event.ProviderEpoch = observation.ProviderEpoch
+		event.ProviderThreadID = observation.ProviderThreadID
+		event.ProviderTurnID = observation.ProviderTurnID
+		event.ProviderResponseID = observation.ProviderResponseID
+		event.NativeScope = observation.Scope
+		event.MeasurementSource = observation.Source
+		event.UsageCompleteness = observation.Completeness
+		event.UsageSchemaVersion = observation.SchemaVersion
+		event.ReasoningOutputTokens = observation.ReasoningOutputTokens
+		event.ReportedCacheWriteTokens = observation.ReportedCacheWriteTokens
+		event.ReportedTotalTokens = observation.ReportedTotalTokens
+		if observation.Model != "" {
+			event.Model = observation.Model
+			event.Provider = resolveProvider(event.AgentType, p.AgentID, event.Model)
+		}
 	}
 
 	event.TokensIn = usage.InputTokens
@@ -78,9 +109,47 @@ func (w *Writer) buildRow(ctx context.Context, p *usageEventPayload, occurredAt 
 		return nil
 	}
 
-	w.resolveCost(ctx, event, usage)
+	if usage.CounterGapReason != "" {
+		event.CounterGapReason = usage.CounterGapReason
+		event.CounterMode, event.CounterKey = usage.CounterMode, usage.CounterKey
+		event.CounterCurrency, event.CounterEpoch = usage.CostCurrency, usage.CounterEpoch
+		event.CostSource = CostSourceUnpriced
+		return event
+	}
+	if usage.ProviderReportedCostCumulativePresent {
+		amount := usage.ProviderReportedCostCumulativeSubcents
+		event.CumulativeCostCents = &amount
+		event.CounterKey = usage.CounterKey
+		event.CounterMode = usageCounterModeCumulative
+		event.CounterCurrency = usage.CostCurrency
+		if event.CounterCurrency == "" {
+			event.CounterCurrency = usageCurrencyUSD
+		}
+		event.CounterEpoch = usage.CounterEpoch
+		event.CounterStartMode = usage.CounterStartMode
+		event.CounterGapReason = usage.CounterGapReason
+		event.CounterBaselinePresent = usage.CounterBaselinePresent
+		event.CounterBaselineSubcents = usage.CounterBaselineSubcents
+		event.CostSubcents = amount
+		event.CostSource = CostSourceProviderReported
+		return event
+	}
+	if p.UsageObservation != nil && p.UsageObservation.PriceSuppressed {
+		event.CostSource = CostSourceUnpriced
+	} else {
+		w.resolveCost(ctx, event, usage)
+	}
 
 	return event
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 // resolveProvider derives event.Provider (AC-31): the first non-empty of

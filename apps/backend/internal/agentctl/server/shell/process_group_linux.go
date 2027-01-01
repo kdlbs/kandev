@@ -7,11 +7,10 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
-	"strings"
 	"syscall"
-)
 
-func configureShellProcess(_ *exec.Cmd) {}
+	"github.com/kandev/kandev/internal/common/procstat"
+)
 
 type shellProcessLifecycleHandle struct{}
 
@@ -56,24 +55,11 @@ func shellProcessGroupAlive(p *os.Process) bool {
 			continue
 		}
 		stat, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
-		if err == nil && processStatMatchesLiveGroup(string(stat), p.Pid) {
+		if err == nil && procstat.StatMatchesLiveGroup(string(stat), p.Pid) {
 			return true
 		}
 	}
 	return false
-}
-
-func processStatMatchesLiveGroup(stat string, pgid int) bool {
-	commandEnd := strings.LastIndex(stat, ") ")
-	if commandEnd < 0 {
-		return false
-	}
-	fields := strings.Fields(stat[commandEnd+2:])
-	if len(fields) < 3 || fields[0] == "Z" || fields[0] == "X" {
-		return false
-	}
-	group, err := strconv.Atoi(fields[2])
-	return err == nil && group == pgid
 }
 
 func processGroupResponds(pid int) bool {

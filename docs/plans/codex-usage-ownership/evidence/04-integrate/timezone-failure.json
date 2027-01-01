@@ -1,0 +1,14 @@
+{
+  "scenario": "integrate",
+  "attempt": 2,
+  "observed": "The first production Go-adapter probe after fixing the wire enum reached the actual reader twice (metadata and claims) and rejected the claim stream before any manifest callback.",
+  "failure": {
+    "error_class": "ownership_claim_timezone_missing",
+    "ready_sources": 0,
+    "reader_invocations": 2,
+    "manifest_callbacks": 0,
+    "claim_callbacks": 0
+  },
+  "diagnosis": "With an empty Tokscale settings file, the reader still produced Local-calendar dates but attached no IANA source timezone. The Go adapter correctly refused dated claims without that timezone.",
+  "resolution": "The reader now attaches Tokscale's pinned IANA zone or the verified local IANA zone for Local-calendar dates. Go coverage windows use the same Tokscale config and local-zone resolution. The all-eight production adapter probe passed with no timezone mismatches."
+}

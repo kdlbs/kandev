@@ -13,6 +13,8 @@ import (
 
 	"go.uber.org/zap"
 
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/github"
@@ -35,9 +37,14 @@ const (
 	ciAutomationMaxFixRounds        = github.TaskCIAutoFixMaxRounds
 	ciAutomationKindAutoFix         = "ci_auto_fix"
 	ciAutomationStateEventSource    = "ci_automation_state"
+	ciAutomationOutcomeToolMetadata = "ci_auto_fix_outcome_tool"
+	ciAutomationNeutralOutcomeTool  = "report_change_request_auto_fix_outcome_kandev"
+	ciAutomationLegacyOutcomeTool   = "report_pr_auto_fix_outcome_kandev"
 )
 
 var ciAutomationSnapshotFieldReplacer = strings.NewReplacer("\r", " ", "\n", " ", "<", "", ">", "")
+
+var errCIAutoFixMCPToolCatalogUnavailable = errors.New("kandev MCP tool catalog is unavailable for the current auto-fix execution")
 
 type ciAutomationCheckpoint struct {
 	FailedChecks  []ciAutomationCheckSnapshot            `json:"failed_checks"`
@@ -69,15 +76,6 @@ type ciAutomationConflictSnapshot struct {
 	BaseBranch     string `json:"base_branch,omitempty"`
 }
 
-const (
-	ciAutomationQueueRemovalCauseChecksFailed     = "checks_failed"
-	ciAutomationQueueRemovalCauseChecksTimedOut   = "checks_timed_out"
-	ciAutomationQueueRemovalCauseConflict         = "conflict"
-	ciAutomationQueueRemovalCauseManual           = "manual"
-	ciAutomationQueueRemovalCauseBranchProtection = "branch_protection"
-	ciAutomationQueueRemovalCauseUnknown          = "unknown"
-)
-
 type ciAutomationQueueRemovalSnapshotData struct {
 	EventID      string    `json:"event_id"`
 	Cause        string    `json:"cause"`
@@ -93,7 +91,7 @@ func (s *Service) handleTaskPRCIAutomation(ctx context.Context, pr *github.TaskP
 }
 
 func (s *Service) handleTaskPRCIAutomationWithRefresh(ctx context.Context, pr *github.TaskPR, refresh bool) error {
-	if s.githubService == nil || pr == nil {
+	if s.githubService == nil || pr == nil || github.IsObservationTaskPR(pr) {
 		return nil
 	}
 	task, err := s.repo.GetTask(ctx, pr.TaskID)
@@ -112,8 +110,9 @@ func (s *Service) handleTaskPRCIAutomationWithRefresh(ctx context.Context, pr *g
 		return nil
 	}
 	options = resolvePRScopedCIOptions(options, pr)
+	forkCIPolicy := options.ForkCIApproval != nil && options.ForkCIApproval.Enabled
 	freshlySynced := ciAutomationHasFreshPRStatus(pr)
-	if refresh && (options.AutoFixEnabled || options.AutoMergeEnabled) {
+	if refresh && !freshlySynced && (options.AutoFixEnabled || options.AutoMergeEnabled || forkCIPolicy) {
 		refreshed, synced, syncErr := s.refreshTaskPRForCIAutomation(ctx, pr)
 		if syncErr != nil {
 			s.handleTaskPRLifecycleAutomation(ctx, pr, options)
@@ -124,6 +123,7 @@ func (s *Service) handleTaskPRCIAutomationWithRefresh(ctx context.Context, pr *g
 		pr = refreshed
 		freshlySynced = synced
 	}
+	s.handleTaskPRForkCIApproval(ctx, pr, forkCIPolicy)
 	if options.AutoFixEnabled || options.AutoMergeEnabled {
 		s.recordTaskPRMergeQueueObservation(ctx, pr)
 	}
@@ -150,6 +150,52 @@ func (s *Service) handleTaskPRCIAutomationWithRefresh(ctx context.Context, pr *g
 		s.publishTaskCIOptionsState(ctx, pr.TaskID)
 	}
 	return nil
+}
+
+type forkCIApprovalService interface {
+	ApproveForkCIForTaskPR(context.Context, string, string, int) error
+	ClearTaskCIForkCIApprovalError(context.Context, string, string, int) error
+}
+
+// handleTaskPRForkCIApproval runs only when the workflow opt-in reaches this
+// PR. The GitHub service revalidates the current task, workflow, link, head,
+// run, and credential before any provider write, records localized failures,
+// and publishes the updated options state.
+func (s *Service) handleTaskPRForkCIApproval(ctx context.Context, pr *github.TaskPR, enabled bool) {
+	if !enabled || pr == nil {
+		return
+	}
+	service, ok := s.githubService.(forkCIApprovalService)
+	if !ok {
+		return
+	}
+	err := service.ApproveForkCIForTaskPR(ctx, pr.TaskID, pr.RepositoryID, pr.PRNumber)
+	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+			errors.Is(err, github.ErrForkCIApprovalDeferred) {
+			return
+		}
+		var approvalErr *github.ForkCIApprovalError
+		if errors.As(err, &approvalErr) {
+			s.logger.Warn("fork CI approval rejected",
+				zap.String("task_id", pr.TaskID),
+				zap.String("reason", approvalErr.Code),
+				zap.Int64("run_id", approvalErr.RunID),
+				zap.Int("run_attempt", approvalErr.RunAttempt))
+			return
+		}
+		s.logger.Debug("fork CI approval failed",
+			zap.String("task_id", pr.TaskID),
+			zap.String("reason", "unavailable"))
+		return
+	}
+	if !github.HasForkCIApprovalHold(pr) {
+		if clearErr := service.ClearTaskCIForkCIApprovalError(
+			context.WithoutCancel(ctx), pr.TaskID, pr.RepositoryID, pr.PRNumber,
+		); clearErr != nil {
+			s.logger.Debug("clear fork CI approval error failed", zap.String("task_id", pr.TaskID), zap.Error(clearErr))
+		}
+	}
 }
 
 // resolvePRScopedCIOptions overlays this PR's own automation switches onto a
@@ -232,6 +278,9 @@ func (s *Service) evalTaskPRLifecycle(
 	}
 	sessionID, err := s.dispatchTaskPRAgentPrompt(ctx, pr, prompt, decision.Event)
 	if errors.Is(err, errTaskPRAgentInactive) {
+		return false, nil
+	}
+	if isSessionRecoveryRequiredError(err) {
 		return false, nil
 	}
 	if err != nil {
@@ -363,7 +412,13 @@ func (s *Service) handleTaskPRCIAutoFix(ctx context.Context, pr *github.TaskPR, 
 		return s.handleCIAutoFixWithoutSession(ctx, pr, allowNewRound)
 	}
 	prompt = s.expandPromptReferences(ctx, prompt, session.IsPassthrough)
-	prompt = ciAutomationAppendOutcomeProtocol(prompt, session.IsPassthrough)
+	outcomeTool, cataloged := ciAutomationOutcomeToolForSession(session)
+	if !cataloged {
+		return true, errCIAutoFixMCPToolCatalogUnavailable.Error()
+	}
+	prompt = ciAutomationAppendOutcomeProtocolForTool(prompt, session.IsPassthrough, outcomeTool)
+	metadata := ciAutomationMessageMetadataForPR(pr, signature)
+	metadata[ciAutomationOutcomeToolMetadata] = outcomeTool
 	queueRemovalEventID, queueRemovalCause := "", ""
 	if queueRecovery {
 		queueRemovalEventID = queueRemoval.EventID
@@ -390,7 +445,7 @@ func (s *Service) handleTaskPRCIAutoFix(ctx context.Context, pr *github.TaskPR, 
 	params := ciAutomationDispatchParams{
 		ChatPrompt:    ciAutomationChatPrompt(prompt),
 		CoalesceKey:   ciAutomationCoalesceKey(pr),
-		Metadata:      ciAutomationMessageMetadataForPR(pr, signature),
+		Metadata:      metadata,
 		AllowNewRound: allowNewRound,
 		OnDirectAdmission: func(turnID string) error {
 			return recordAttempt(github.TaskCIAutoFixAttemptRunning, "", turnID, true)
@@ -424,6 +479,9 @@ func (s *Service) handleTaskPRCIAutoFix(ctx context.Context, pr *github.TaskPR, 
 	_, err = s.dispatchCIAutomationPrompt(ctx, session, params)
 	if errors.Is(err, errCIAutoFixRoundCapReached) {
 		s.markCIAutoFixExhausted(ctx, pr)
+		return true, ""
+	}
+	if isSessionRecoveryRequiredError(err) {
 		return true, ""
 	}
 	if err != nil {
@@ -489,6 +547,9 @@ func (s *Service) handleTaskPRCIAutoFixLegacyAttempt(
 	result, err := s.dispatchCIAutomationPromptForPR(ctx, session, pr, prompt, signature, allowNewRound)
 	if errors.Is(err, errCIAutoFixRoundCapReached) {
 		s.markCIAutoFixExhausted(ctx, pr)
+		return true, ""
+	}
+	if isSessionRecoveryRequiredError(err) {
 		return true, ""
 	}
 	if err != nil {
@@ -834,6 +895,9 @@ func ciAutomationReadyToMerge(pr *github.TaskPR) bool {
 	if pr == nil || pr.State != githubPRStateOpen {
 		return false
 	}
+	if !ciAutomationHasCurrentReviewRequestEvidence(pr) {
+		return false
+	}
 	if github.HasActiveWorkflowAttention(pr) {
 		return false
 	}
@@ -847,6 +911,15 @@ func ciAutomationReadyToMerge(pr *github.TaskPR) bool {
 		return false
 	}
 	return true
+}
+
+func ciAutomationHasCurrentReviewRequestEvidence(pr *github.TaskPR) bool {
+	if pr == nil || pr.InboxEvidence == nil {
+		return false
+	}
+	reviews := pr.InboxEvidence.Reviews
+	return reviews != nil && !reviews.Stale && reviews.RequestedReviewCount != nil &&
+		*reviews.RequestedReviewCount == pr.PendingReviewCount && reviews.Applicable(pr, "")
 }
 
 func ciAutomationBuildDelta(feedback *github.PRFeedback, previous ciAutomationCheckpoint) ciAutomationCheckpoint {
@@ -902,7 +975,6 @@ func ciAutomationBuildDeltaForPR(pr *github.TaskPR, feedback *github.PRFeedback,
 func ciAutomationCheckConclusionNeedsFix(conclusion string) bool {
 	return conclusion == ciAutomationCheckFailure ||
 		conclusion == "timed_out" ||
-		conclusion == "cancelled" ||
 		conclusion == "action_required"
 }
 
@@ -1058,7 +1130,7 @@ func ciAutomationCurrentConflictSnapshot(pr *github.TaskPR, previous *ciAutomati
 			HeadBranch:     strings.TrimSpace(pr.HeadBranch),
 			BaseBranch:     strings.TrimSpace(pr.BaseBranch),
 		}
-	case "", ciAutomationQueueRemovalCauseUnknown:
+	case "", github.QueueRemovalCauseUnknown:
 		return previous
 	default:
 		return nil
@@ -1107,15 +1179,15 @@ func ciAutomationQueueRemovalSnapshot(pr *github.TaskPR) (*ciAutomationQueueRemo
 	if pr == nil || strings.TrimSpace(pr.MergeQueueLastRemovalID) == "" {
 		return nil, false
 	}
-	cause := ciAutomationQueueRemovalCause(pr.MergeQueueLastRemovalReason, pr)
+	cause := github.QueueRemovalCause(pr.MergeQueueLastRemovalReason, pr)
 	return &ciAutomationQueueRemovalSnapshotData{
 		EventID:      pr.MergeQueueLastRemovalID,
 		Cause:        cause,
 		Reason:       ciAutomationSanitizeSnapshotField(pr.MergeQueueLastRemovalReason),
 		RemovedAt:    valueOrZeroTime(pr.MergeQueueLastRemovedAt),
 		BeforeCommit: ciAutomationSanitizeSnapshotField(pr.MergeQueueLastRemovalBeforeSHA),
-		Conflict:     ciAutomationQueueRemovalConflictEvidence(pr),
-	}, ciAutomationQueueRemovalCauseActionable(cause)
+		Conflict:     github.QueueRemovalConflictEvidence(pr),
+	}, github.QueueRemovalCauseActionable(cause)
 }
 
 func valueOrZeroTime(value *time.Time) time.Time {
@@ -1123,59 +1195,6 @@ func valueOrZeroTime(value *time.Time) time.Time {
 		return time.Time{}
 	}
 	return value.UTC()
-}
-
-func ciAutomationQueueRemovalCause(reason string, pr *github.TaskPR) string {
-	normalized := normalizeCIAutomationQueueRemovalReason(reason)
-	switch normalized {
-	case "checks_failed", "check_failed", "checks_failure", "ci_checks_failed", "ci_check_failed", "checks_failed_on_merge_group", "checks_failed_on_merge_queue":
-		return ciAutomationQueueRemovalCauseChecksFailed
-	case "checks_timed_out", "check_timed_out", "checks_timeout", "timeout", "timed_out", "checks_timed_out_on_merge_group":
-		return ciAutomationQueueRemovalCauseChecksTimedOut
-	case "merge_conflict", "merge_conflicts", "conflict", "unmergeable":
-		return ciAutomationQueueRemovalCauseConflict
-	case "manual", "removed_manually", "user_removed":
-		return ciAutomationQueueRemovalCauseManual
-	case "branch_protection", "branch_protection_failed", "required_branch_protection":
-		return ciAutomationQueueRemovalCauseBranchProtection
-	}
-	if ciAutomationQueueRemovalConflictEvidence(pr) {
-		return ciAutomationQueueRemovalCauseConflict
-	}
-	return ciAutomationQueueRemovalCauseUnknown
-}
-
-func normalizeCIAutomationQueueRemovalReason(reason string) string {
-	var b strings.Builder
-	lastUnderscore := false
-	for _, r := range strings.ToLower(strings.TrimSpace(reason)) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			b.WriteRune(r)
-			lastUnderscore = false
-			continue
-		}
-		if !lastUnderscore {
-			b.WriteByte('_')
-			lastUnderscore = true
-		}
-	}
-	return strings.Trim(b.String(), "_")
-}
-
-func ciAutomationQueueRemovalConflictEvidence(pr *github.TaskPR) bool {
-	if pr == nil {
-		return false
-	}
-	mergeable := strings.ToLower(strings.TrimSpace(pr.MergeableState))
-	queueState := strings.ToLower(strings.TrimSpace(pr.MergeQueueState))
-	return mergeable == ciAutomationMergeableStateDirty || strings.Contains(mergeable, "conflict") ||
-		queueState == "unmergeable" || strings.Contains(queueState, "unmergeable")
-}
-
-func ciAutomationQueueRemovalCauseActionable(cause string) bool {
-	return cause == ciAutomationQueueRemovalCauseChecksFailed ||
-		cause == ciAutomationQueueRemovalCauseChecksTimedOut ||
-		cause == ciAutomationQueueRemovalCauseConflict
 }
 
 func ciAutomationRenderPrompt(base string, pr *github.TaskPR, delta ciAutomationCheckpoint) string {
@@ -1202,7 +1221,20 @@ func ciAutomationRenderPromptTemplate(base, snapshot string) string {
 	return strings.Join(parts, "\n\n")
 }
 
-const ciAutomationOutcomeProtocol = `Kandev PR auto-fix outcome protocol:
+const ciAutomationOutcomeProtocolTemplate = `Kandev change-request auto-fix outcome protocol:
+This instruction applies only to the current Kandev-dispatched auto-fix turn that received this protocol. It expires when this turn ends.
+Before this turn ends, call %s exactly once with one of these outcomes:
+- action_taken: you made or requested a concrete provider-visible change and want Kandev to wait for provider progress.
+- non_actionable: the current feedback does not identify a change this task can make.
+- blocked: a concrete change is needed, but an external condition prevents it. Include a short reason.
+Do not report an outcome for manual change-request fixup, sibling review messages, or historical auto-fix instructions. Tool availability or enabled automation settings alone do not establish this obligation.
+Do not claim action_taken from a plan or an attempted command alone. If the tool is unavailable, continue the repair work and explain that the outcome could not be recorded.`
+
+// ciAutomationLegacyOutcomeProtocol is the exact protocol persisted by
+// runtimes before the provider-neutral outcome tool was introduced. Queued
+// prompts may still contain this block and must be migrated without changing
+// their surrounding user-authored text.
+const ciAutomationLegacyOutcomeProtocol = `Kandev PR auto-fix outcome protocol:
 This instruction applies only to the current Kandev-dispatched auto-fix turn that received this protocol. It expires when this turn ends.
 Before this turn ends, call report_pr_auto_fix_outcome_kandev exactly once with one of these outcomes:
 - action_taken: you made or requested a concrete provider-visible change and want Kandev to wait for CI or PR progress.
@@ -1212,11 +1244,41 @@ Do not report an outcome for manual PR fixup, sibling review messages, or histor
 Do not claim action_taken from a plan or an attempted command alone. If the tool is unavailable, continue the repair work and explain that the outcome could not be recorded.`
 
 func ciAutomationAppendOutcomeProtocol(prompt string, passthrough bool) string {
+	return ciAutomationAppendOutcomeProtocolForTool(prompt, passthrough, ciAutomationNeutralOutcomeTool)
+}
+
+func ciAutomationAppendOutcomeProtocolForTool(prompt string, passthrough bool, toolName string) string {
 	prompt = strings.TrimSpace(prompt)
+	protocol := fmt.Sprintf(ciAutomationOutcomeProtocolTemplate, toolName)
 	if passthrough {
-		return strings.TrimSpace(prompt + "\n\n" + ciAutomationOutcomeProtocol)
+		return strings.TrimSpace(prompt + "\n\n" + protocol)
 	}
-	return strings.TrimSpace(prompt + "\n\n" + sysprompt.Wrap(ciAutomationOutcomeProtocol))
+	return strings.TrimSpace(prompt + "\n\n" + sysprompt.Wrap(protocol))
+}
+
+func ciAutomationOutcomeToolForSession(session *models.TaskSession) (string, bool) {
+	if session == nil {
+		return "", false
+	}
+	history, ok := agentruntime.LoadMCPAttachmentHistory(session.Metadata[models.SessionMetaKeyMCPAttachmentState])
+	if !ok {
+		return "", false
+	}
+	server, ok := history.CurrentServer("kandev")
+	if !ok || server.Source != "" && server.Source != streams.MCPServerSourceKandev {
+		return "", false
+	}
+	for _, tool := range server.Tools {
+		if tool.Name == ciAutomationNeutralOutcomeTool {
+			return ciAutomationNeutralOutcomeTool, true
+		}
+	}
+	for _, tool := range server.Tools {
+		if tool.Name == ciAutomationLegacyOutcomeTool {
+			return ciAutomationLegacyOutcomeTool, true
+		}
+	}
+	return "", false
 }
 
 func ciAutomationRenderSnapshot(pr *github.TaskPR, delta ciAutomationCheckpoint) string {

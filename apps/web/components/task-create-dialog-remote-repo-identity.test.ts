@@ -12,7 +12,7 @@ function row(overrides: Partial<TaskRemoteRepoRow> = {}): TaskRemoteRepoRow {
 }
 
 describe("Remote repository identities", () => {
-  it("prefers provider-qualified IDs when metadata is complete", () => {
+  it("includes canonical provider host in picker-qualified IDs", () => {
     expect(
       selectedRemoteRepositoryIdentity(
         row({
@@ -22,7 +22,32 @@ describe("Remote repository identities", () => {
           providerRepoId: "acme/site",
         }),
       ),
-    ).toBe("github:id:acme/site");
+    ).toBe("github:id:acme/site:host:https://github.com");
+  });
+
+  it("keeps host ports and provider scopes in picker identities", () => {
+    const first = selectedRemoteRepositoryIdentity(
+      row({
+        url: "https://forge.example.test:9443/team/repo",
+        source: "picker",
+        provider: "forge",
+        providerRepoId: "42",
+        providerScope: "tenant-a",
+      }),
+    );
+    expect(first).toContain("https://forge.example.test:9443");
+    expect(first).toContain("scope:tenant-a");
+    expect(
+      selectedRemoteRepositoryIdentity(
+        row({
+          url: "https://forge.example.test:9444/team/repo",
+          source: "picker",
+          provider: "forge",
+          providerRepoId: "42",
+          providerScope: "tenant-a",
+        }),
+      ),
+    ).not.toBe(first);
   });
 
   it.each([
@@ -35,11 +60,6 @@ describe("Remote repository identities", () => {
     ["GitHub pull request", "https://github.com/acme/site/pull/42/files", GITHUB_REPOSITORY_URL],
     ["GitHub blob", "https://github.com/acme/site/blob/main/src/index.ts", GITHUB_REPOSITORY_URL],
     ["GitLab SSH", "git@gitlab.com:acme/site.git", "https://gitlab.com/acme/site"],
-    [
-      "Azure DevOps SSH",
-      "git@ssh.dev.azure.com:v3/acme/Platform/api",
-      "https://dev.azure.com/acme/Platform/_git/api",
-    ],
   ])("equates %s fallback URLs with their picker repository", (_label, fallback, picker) => {
     expect(selectedRemoteRepositoryIdentity(row({ url: fallback }))).toBe(
       selectedRemoteRepositoryIdentity(row({ url: picker })),

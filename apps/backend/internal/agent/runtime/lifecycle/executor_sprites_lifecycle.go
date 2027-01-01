@@ -18,7 +18,8 @@ func (r *SpritesExecutor) reconnectSprite(ctx context.Context, client *sprites.C
 	defer cancel()
 	sprite, err := client.GetSprite(stepCtx, name)
 	if err != nil {
-		return nil, fmt.Errorf("failed to reconnect sprite %q: %w", name, spritesutil.WrapNotFound(err))
+		wrapped := spritesutil.WrapNotFound(err)
+		return nil, fmt.Errorf("failed to reconnect sprite %q: %w", name, safeSpriteProviderError(wrapped))
 	}
 	return sprite, nil
 }
@@ -42,11 +43,25 @@ func (r *SpritesExecutor) StopInstance(ctx context.Context, instance *ExecutorIn
 	}
 	r.mu.Unlock()
 
+	// Session-only removal keeps the sandbox but still runs the configured
+	// cleanup script so legacy session-scoped artifacts do not leak.
+	if !shouldRunExecutorCleanup(instance.StopReason) && shouldRunSessionScopedCleanup(instance.StopReason) {
+		r.mu.RLock()
+		token := r.tokens[instance.InstanceID]
+		r.mu.RUnlock()
+		if token == "" {
+			token = r.resolveTokenFromMetadata(ctx, instance)
+		}
+		if token != "" {
+			r.runTerminalCleanupScript(ctx, token, spriteBackend(getMetadataString(instance.Metadata, MetadataKeySpriteBackend)), sprites.New(token).Sprite(spriteName), instance)
+		}
+	}
+
 	// Plain "stop the agent" runs (e.g. user clicks Stop, then later wants to
 	// resume) must NOT destroy the cloud sandbox: the user's working tree,
 	// installed deps, and any in-progress files live there. Only destroy the
-	// sandbox for explicit terminal lifecycle events (task/session deleted or
-	// archived). Resume then re-attaches the same sandbox in seconds.
+	// sandbox for explicit terminal lifecycle events or a failed launch. Resume
+	// then re-attaches the same sandbox in seconds.
 	if !shouldRunExecutorCleanup(instance.StopReason) {
 		r.logger.Info("preserving sprite sandbox after agent stop",
 			zap.String(MetadataKeySpriteName, spriteName),
@@ -68,12 +83,12 @@ func (r *SpritesExecutor) StopInstance(ctx context.Context, instance *ExecutorIn
 	}
 	client := sprites.New(token)
 	sprite := client.Sprite(spriteName)
-	r.runTerminalCleanupScript(ctx, sprite, instance)
+	r.runTerminalCleanupScript(ctx, token, spriteBackend(getMetadataString(instance.Metadata, MetadataKeySpriteBackend)), sprite, instance)
 	if err := sprite.Destroy(); err != nil {
 		r.logger.Warn("failed to destroy sprite",
 			zap.String(MetadataKeySpriteName, spriteName),
-			zap.Error(err))
-		return fmt.Errorf("failed to destroy sprite: %w", err)
+			zap.Error(safeSpriteProviderError(err)))
+		return fmt.Errorf("failed to destroy sprite: %w", safeSpriteProviderError(err))
 	}
 
 	r.mu.Lock()
@@ -85,11 +100,11 @@ func (r *SpritesExecutor) StopInstance(ctx context.Context, instance *ExecutorIn
 	return nil
 }
 
-func (r *SpritesExecutor) runTerminalCleanupScript(ctx context.Context, sprite *sprites.Sprite, instance *ExecutorInstance) {
+func (r *SpritesExecutor) runTerminalCleanupScript(ctx context.Context, token string, backend spriteBackend, sprite *sprites.Sprite, instance *ExecutorInstance) {
 	if sprite == nil || instance == nil {
 		return
 	}
-	if !shouldRunExecutorCleanup(instance.StopReason) {
+	if !shouldRunSessionScopedCleanup(instance.StopReason) {
 		return
 	}
 	script := strings.TrimSpace(getMetadataString(instance.Metadata, MetadataKeyCleanupScript))
@@ -115,7 +130,15 @@ func (r *SpritesExecutor) runTerminalCleanupScript(ctx context.Context, sprite *
 	stepCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
-	out, err := sprite.CommandContext(stepCtx, "sh", "-c", resolved).CombinedOutput()
+	if backend == "" {
+		var err error
+		backend, err = r.readSpriteBackend(stepCtx, token, sprite.Name())
+		if err != nil {
+			r.logger.Warn("cannot verify Sprite backend for cleanup", zap.String("instance_id", instance.InstanceID))
+			return
+		}
+	}
+	out, err := r.runSpriteCommandCombinedEnv(stepCtx, token, sprite, backend, "sh", nil, "-c", resolved)
 	if err != nil {
 		r.logger.Warn("cleanup script failed in sprite",
 			zap.String("instance_id", instance.InstanceID),
@@ -129,8 +152,8 @@ func (r *SpritesExecutor) runTerminalCleanupScript(ctx context.Context, sprite *
 		zap.String("reason", instance.StopReason))
 }
 
-// Terminal stop reasons that trigger destructive executor cleanup
-// (sandbox teardown, container removal, per-instance session-dir removal).
+// Stop reasons that trigger destructive executor cleanup (sandbox teardown,
+// container removal, per-instance session-dir removal).
 // Anything outside this set is treated as a "preserve" stop — see
 // shouldRunExecutorCleanup. Stale execution cleanup is intentionally excluded
 // from this shared set: Docker has a runtime-specific helper to remove local
@@ -138,20 +161,31 @@ func (r *SpritesExecutor) runTerminalCleanupScript(ctx context.Context, sprite *
 // destructive recovery. Task-tree reasons are emitted by the archive/delete
 // handoff path before its durable cascade cleanup job runs.
 const (
-	StopReasonTaskArchived     = "task archived"
-	StopReasonTaskDeleted      = "task deleted"
-	StopReasonSessionArchived  = "session archived"
-	StopReasonSessionDeleted   = "session deleted"
+	StopReasonTaskArchived    = "task archived"
+	StopReasonTaskDeleted     = "task deleted"
+	StopReasonSessionArchived = "session archived"
+	StopReasonSessionDeleted  = "session deleted"
+	// StopReasonSessionRemoved is used while deleting one session. It retains
+	// shared compute and native state until the database delete commits.
+	StopReasonSessionRemoved   = "session removed"
 	StopReasonCascadeArchive   = "cascade archive"
 	StopReasonCascadeDelete    = "cascade delete"
 	StopReasonTaskTreeArchived = "task tree archived"
 	StopReasonTaskTreeDeleted  = "task tree deleted"
+	// StopReasonLaunchRollback marks a fresh runtime instance whose launch failed.
+	// Executors release its inventory only after destructive cleanup succeeds.
+	StopReasonLaunchRollback = "launch rollback"
 )
+
+func shouldRunSessionScopedCleanup(reason string) bool {
+	return shouldRunExecutorCleanup(reason) || strings.EqualFold(strings.TrimSpace(reason), StopReasonSessionRemoved)
+}
 
 func shouldRunExecutorCleanup(reason string) bool {
 	switch strings.ToLower(strings.TrimSpace(reason)) {
 	case StopReasonTaskArchived, StopReasonTaskDeleted, StopReasonSessionArchived, StopReasonSessionDeleted,
-		StopReasonCascadeArchive, StopReasonCascadeDelete, StopReasonTaskTreeArchived, StopReasonTaskTreeDeleted:
+		StopReasonCascadeArchive, StopReasonCascadeDelete, StopReasonTaskTreeArchived, StopReasonTaskTreeDeleted,
+		StopReasonLaunchRollback:
 		return true
 	default:
 		return false
@@ -186,13 +220,34 @@ func (r *SpritesExecutor) GetRemoteStatus(ctx context.Context, instance *Executo
 		}, nil
 	}
 
-	stepCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	return r.spriteStatus(ctx, token, spriteName, instance.Metadata)
+}
+
+func (r *SpritesExecutor) spriteStatus(ctx context.Context, token, spriteName string, metadata map[string]interface{}) (*RemoteStatus, error) {
+	stepCtx, cancel := context.WithTimeout(ctx, remoteStatusAttemptTimeout)
 	defer cancel()
 
-	client := sprites.New(token, sprites.WithDisableControl())
-	sprite, err := client.GetSprite(stepCtx, spriteName)
+	sprite, err := readSpriteDetails(stepCtx, token, spriteName, r.spriteAPIBaseURL)
 	if err != nil {
 		return nil, err
+	}
+	backend, err := spriteBackendFromDetails(spriteName, *sprite)
+	if err != nil {
+		return nil, err
+	}
+	if err = resolveSpriteBackendBinding(backend, getMetadataString(metadata, MetadataKeySpriteBackend), true); err != nil {
+		return nil, err
+	}
+	if data := sprite.Data; data != nil {
+		if data.Status != "" && sprite.Status != "" && data.Status != sprite.Status {
+			return nil, fmt.Errorf("conflicting Sprite states")
+		}
+		if data.Status != "" {
+			sprite.Status = data.Status
+		}
+		if sprite.CreatedAt.IsZero() {
+			sprite.CreatedAt = data.CreatedAt
+		}
 	}
 
 	return &RemoteStatus{
@@ -264,7 +319,16 @@ func (r *SpritesExecutor) closeProxySession(proxy *SpritesProxySession) {
 	if proxy.cancel != nil {
 		proxy.cancel()
 	}
+	if proxy.listener != nil {
+		_ = proxy.listener.Close()
+	}
 	if proxy.proxySession != nil {
 		_ = proxy.proxySession.Close()
+	}
+	if proxy.done != nil {
+		select {
+		case <-proxy.done:
+		case <-time.After(6 * time.Second):
+		}
 	}
 }

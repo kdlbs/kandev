@@ -43,7 +43,7 @@ describe("catalog loading", () => {
     expect(i18n.hasResourceBundle("en", SETTINGS_NS)).toBe(true);
     expect(i18n.t(`${SETTINGS_NS}:${DISPLAY_LANGUAGE}`)).toBe("Display language");
 
-    for (const locale of ["pt-pt", "zh-cn", "zh-tw", "zh-hk", "pseudo"]) {
+    for (const locale of ["pt-pt", "zh-cn", "zh-tw", "zh-hk", "fr", "pseudo"]) {
       expect(
         i18n.hasResourceBundle(locale, SETTINGS_NS),
         `${locale} must not be in the initial bundle`,
@@ -71,6 +71,18 @@ describe("catalog loading", () => {
     expect(i18n.hasResourceBundle("pt-pt", SETTINGS_NS)).toBe(true);
     expect(i18n.getResource("pt-pt", SETTINGS_NS, DISPLAY_LANGUAGE)).toBe("Idioma de apresentação");
     // Loading a catalog must not switch the active language on its own.
+    expect(i18n.language).toBe("en");
+  });
+
+  it("loads the French catalog on demand, not with the initial bundle", async () => {
+    const { i18n, loadLocale } = await freshI18n();
+
+    expect(i18n.hasResourceBundle("fr", SETTINGS_NS)).toBe(false);
+
+    await loadLocale("fr");
+
+    expect(i18n.hasResourceBundle("fr", SETTINGS_NS)).toBe(true);
+    expect(i18n.getResource("fr", SETTINGS_NS, DISPLAY_LANGUAGE)).toBe("Langue d'affichage");
     expect(i18n.language).toBe("en");
   });
 

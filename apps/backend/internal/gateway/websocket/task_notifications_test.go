@@ -6,13 +6,16 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/jmoiron/sqlx"
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/automation"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	githubsvc "github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/task/models"
 	ws "github.com/kandev/kandev/pkg/websocket"
+	_ "github.com/mattn/go-sqlite3"
 	"github.com/stretchr/testify/require"
 )
 
@@ -31,12 +34,78 @@ type recordingSubscription struct{}
 func (recordingSubscription) Unsubscribe() error { return nil }
 func (recordingSubscription) IsValid() bool      { return true }
 
+type queuedTransportSubscription struct {
+	subject string
+	handler bus.EventHandler
+	events  []*bus.Event
+	valid   bool
+}
+
+func (s *queuedTransportSubscription) Unsubscribe() error {
+	s.valid = false
+	return nil
+}
+
+func (s *queuedTransportSubscription) IsValid() bool { return s.valid }
+
+// queuedTransportEventBus models NATS' independent per-subscription queues.
+// Tests can schedule one subject's subscription ahead of another while each
+// subscription still preserves FIFO delivery internally.
+type queuedTransportEventBus struct {
+	*bus.MemoryEventBus
+	subscriptions []*queuedTransportSubscription
+}
+
+func (b *queuedTransportEventBus) Subscribe(
+	subject string,
+	handler bus.EventHandler,
+) (bus.Subscription, error) {
+	subscription := &queuedTransportSubscription{subject: subject, handler: handler, valid: true}
+	b.subscriptions = append(b.subscriptions, subscription)
+	return subscription, nil
+}
+
+func (b *queuedTransportEventBus) Publish(_ context.Context, subject string, event *bus.Event) error {
+	event.Subject = subject
+	for _, subscription := range b.subscriptions {
+		if subscription.valid && (subscription.subject == subject || subscription.subject == ">") {
+			subscription.events = append(subscription.events, event)
+		}
+	}
+	return nil
+}
+
+func (b *queuedTransportEventBus) deliverSubjectFirst(ctx context.Context, subject string) error {
+	for _, subscription := range b.subscriptions {
+		if subscription.subject != subject || len(subscription.events) == 0 {
+			continue
+		}
+		event := subscription.events[0]
+		subscription.events = subscription.events[1:]
+		return subscription.handler(ctx, event)
+	}
+	return nil
+}
+
+func (b *queuedTransportEventBus) deliverAll(ctx context.Context) error {
+	for _, subscription := range b.subscriptions {
+		for len(subscription.events) > 0 {
+			event := subscription.events[0]
+			subscription.events = subscription.events[1:]
+			if err := subscription.handler(ctx, event); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (b *subscriptionRecordingEventBus) Subscribe(subject string, _ bus.EventHandler) (bus.Subscription, error) {
 	b.subjects = append(b.subjects, subject)
 	return recordingSubscription{}, nil
 }
 
-func TestTaskEventBroadcaster_UsesOrderedWildcardForLifecycleStates(t *testing.T) {
+func TestTaskEventBroadcaster_UsesOrderedWildcardsForRelatedTaskEvents(t *testing.T) {
 	log := testLogger()
 	eventBus := &subscriptionRecordingEventBus{MemoryEventBus: bus.NewMemoryEventBus(log)}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -45,18 +114,23 @@ func TestTaskEventBroadcaster_UsesOrderedWildcardForLifecycleStates(t *testing.T
 	hub := NewHub(nil, log)
 	b := RegisterTaskNotifications(ctx, eventBus, hub, log)
 
-	seenWildcard := false
+	wildcardCount := 0
+	orderedSubjects := map[string]bool{
+		events.TaskStateChanged:        true,
+		events.TaskSessionStateChanged: true,
+		events.MessageAdded:            true,
+		events.MessageUpdated:          true,
+		events.MessageDeleted:          true,
+	}
 	for _, subject := range eventBus.subjects {
 		if subject == ">" {
-			seenWildcard = true
+			wildcardCount++
 		}
-		if subject == events.TaskStateChanged || subject == events.TaskSessionStateChanged {
-			t.Fatalf("lifecycle state subject %q must use the ordered wildcard subscription", subject)
+		if orderedSubjects[subject] {
+			t.Fatalf("ordered task event subject %q must use the shared wildcard subscription", subject)
 		}
 	}
-	if !seenWildcard {
-		t.Fatal("lifecycle state notifications must share a NATS-style wildcard subscription")
-	}
+	require.Equal(t, 2, wildcardCount, "each ordered event group must use one NATS-style subscription")
 
 	_ = b
 }
@@ -88,12 +162,82 @@ func TestTaskEventBroadcaster_OrdersLifecycleStateNotifications(t *testing.T) {
 	}
 }
 
+func TestTaskEventBroadcaster_TransferReconcilesSourceAndDestination(t *testing.T) {
+	log := testLogger()
+	eventBus := bus.NewMemoryEventBus(log)
+	hub := NewHub(nil, log)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_ = RegisterTaskNotifications(ctx, eventBus, hub, log)
+
+	payload := map[string]interface{}{
+		"task_id": "task-transfer", "workspace_id": "ws-destination",
+		"workflow_id": "wf-destination", "source_workspace_id": "ws-source",
+		"source_workflow_id": "wf-source", "old_workflow_id": "wf-source",
+	}
+	_ = eventBus.Publish(ctx, events.TaskUpdated,
+		bus.NewEvent(events.TaskUpdated, "test", payload))
+
+	destination := <-hub.broadcast
+	if destination.Action != ws.ActionTaskUpdated {
+		t.Fatalf("destination transfer action = %q, want task.updated", destination.Action)
+	}
+	select {
+	case source := <-hub.broadcast:
+		t.Fatalf("global destination reader received source tombstone: %s", source.Action)
+	default:
+	}
+}
+
+func TestTaskEventBroadcaster_OrdersTranscriptMutationsAcrossTransportSubjects(t *testing.T) {
+	log := testLogger()
+	eventBus := &queuedTransportEventBus{MemoryEventBus: bus.NewMemoryEventBus(log)}
+	hub := newTestHub(t)
+	client := newTestClient("ordered-transcript")
+	registerTestClient(hub, client)
+	hub.SubscribeToSession(client, "session-1")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_ = RegisterTaskNotifications(ctx, eventBus, hub, log)
+
+	deleted := bus.NewEvent(events.MessageDeleted, "test", map[string]interface{}{
+		"session_id": "session-1", "message_id": "abandoned-message",
+	})
+	added := bus.NewEvent(events.MessageAdded, "test", map[string]interface{}{
+		"session_id": "session-1", "message_id": "replacement-message",
+	})
+	require.NoError(t, eventBus.Publish(ctx, events.MessageDeleted, deleted))
+	require.NoError(t, eventBus.Publish(ctx, events.MessageAdded, added))
+
+	// A NATS callback on an independent message.added subscription can run
+	// while message.deleted is delayed. A shared subscription must keep the
+	// replacement queued behind the deletion even under that schedule.
+	require.NoError(t, eventBus.deliverSubjectFirst(ctx, events.MessageAdded))
+	require.NoError(t, eventBus.deliverAll(ctx))
+
+	actions := make([]string, 0, 2)
+	for range 2 {
+		select {
+		case data := <-client.send:
+			var message ws.Message
+			require.NoError(t, json.Unmarshal(data.data, &message))
+			actions = append(actions, message.Action)
+		default:
+			t.Fatal("expected two transcript notifications")
+		}
+	}
+	require.Equal(t, []string{
+		ws.ActionSessionMessageDeleted,
+		ws.ActionSessionMessageAdded,
+	}, actions)
+}
+
 // TestTaskEventBroadcaster_NoDuplicateSubscriptions verifies that
 // RegisterTaskNotifications creates one subscription per routed subject (with
 // lifecycle state events intentionally sharing one ordered wildcard).
 //
 // The old code had a second subscription system (subscribeEventBusHandlers in
-// cmd/kandev/helpers.go) that subscribed to the same four events, causing
+// cmd/kandev/helpers.go) that subscribed to the same routed events, causing
 // duplicate broadcasts. This test counts the broadcaster's internal
 // subscriptions directly to guard against re-introducing duplicates.
 func TestTaskEventBroadcaster_NoDuplicateSubscriptions(t *testing.T) {
@@ -112,7 +256,7 @@ func TestTaskEventBroadcaster_NoDuplicateSubscriptions(t *testing.T) {
 	//
 	// Update this number when adding or removing event subscriptions in
 	// RegisterTaskNotifications — it is intentionally exact.
-	const wantSubscriptions = 75
+	const wantSubscriptions = 80
 	if got := len(b.subscriptions); got != wantSubscriptions {
 		t.Errorf("RegisterTaskNotifications created %d subscriptions, want %d — "+
 			"did an event get subscribed twice?", got, wantSubscriptions)
@@ -131,6 +275,7 @@ func TestTaskEventBroadcaster_NoDuplicateSubscriptions(t *testing.T) {
 		events.GitHubTaskPRDeleted,
 		events.GitLabTaskMRUpdated,
 		events.GitLabTaskMRDeleted,
+		events.TaskPreviewFeedbackChanged,
 	} {
 		subject := subject
 		t.Run(subject, func(t *testing.T) {
@@ -223,6 +368,140 @@ func TestTaskEventBroadcaster_PreservesAllFields(t *testing.T) {
 	}
 }
 
+func TestTaskEventBroadcasterRedactsProtectedSessionStateFromPersistedAuthority(t *testing.T) {
+	database, err := sqlx.Open("sqlite3", ":memory:")
+	require.NoError(t, err)
+	database.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = database.Close() })
+	store, err := automation.NewStore(database, database)
+	require.NoError(t, err)
+	creatorContext := authn.WithIdentity(context.Background(), authn.Identity{UserID: "creator-1", Role: authn.RoleMember})
+	a := &automation.Automation{WorkspaceID: "workspace-credential-event", Name: "protected event", AgentProfileID: "profile-1"}
+	require.NoError(t, store.CreateAutomationWithCredentialChoices(creatorContext, a, []automation.AutomationCredentialChoice{{
+		ProfileID: "profile-1", Key: "SERVICE_KEY", SecretID: "personal-secret", SourceSecretID: "profile-secret",
+	}}))
+	run := &automation.AutomationRun{
+		AutomationID: a.ID, TaskID: "protected-event-task", Status: automation.RunStatusTaskCreated,
+		TriggerType: automation.TriggerTypeManual,
+	}
+	require.NoError(t, store.CreateRun(creatorContext, run))
+
+	hub := NewHub(nil, testLogger())
+	broadcaster := &TaskEventBroadcaster{hub: hub, logger: testLogger()}
+	broadcaster.SetProtectedTaskLookup(func(ctx context.Context, taskID string) (bool, error) {
+		creator, lookupErr := store.ProtectedCreatorForTask(ctx, taskID)
+		return creator != "", lookupErr
+	})
+	data := map[string]interface{}{
+		"task_id": "protected-event-task", "workspace_id": a.WorkspaceID,
+		"session_id": "private-session", "old_state": "starting", "new_state": "running",
+		"updated_at": "2026-11-27T12:00:00Z", "metadata": map[string]interface{}{"agent_profile": "private-profile"},
+		"session_metadata": map[string]interface{}{"credential_error": "private failure"},
+		"error_message":    "private launch error", "agent_summary": "private agent output",
+	}
+	event := bus.NewEvent(events.TaskSessionStateChanged, "test", data)
+	require.NoError(t, broadcaster.broadcastEvent(context.Background(), event, ws.ActionSessionStateChanged))
+
+	var message *ws.Message
+	select {
+	case message = <-hub.broadcast:
+	default:
+		t.Fatal("expected a workspace session state notification")
+	}
+	var payload map[string]interface{}
+	require.NoError(t, json.Unmarshal(message.Payload, &payload))
+	require.Equal(t, ws.ActionSessionStateChanged, message.Action)
+	require.Equal(t, map[string]interface{}{
+		"task_id": "protected-event-task", "workspace_id": a.WorkspaceID,
+		"old_state": "starting", "new_state": "running", "updated_at": "2026-11-27T12:00:00Z",
+	}, payload)
+
+	ordinary := map[string]interface{}{"task_id": "ordinary-task", "workspace_id": a.WorkspaceID, "session_id": "ordinary-session", "new_state": "running", "metadata": map[string]interface{}{"visible": true}}
+	event = bus.NewEvent(events.TaskSessionStateChanged, "test", ordinary)
+	require.NoError(t, broadcaster.broadcastEvent(context.Background(), event, ws.ActionSessionStateChanged))
+	select {
+	case message = <-hub.broadcast:
+	default:
+		t.Fatal("expected an ordinary workspace session state notification")
+	}
+	var ordinaryPayload map[string]interface{}
+	require.NoError(t, json.Unmarshal(message.Payload, &ordinaryPayload))
+	require.Equal(t, ordinary, ordinaryPayload)
+}
+
+func TestTaskEventBroadcaster_ProjectsConversationReceiptFromEventData(t *testing.T) {
+	log := testLogger()
+	hub := NewHub(nil, log)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go hub.Run(ctx)
+	client := newTestClient("conversation-client")
+	client.hub = hub
+	client.conversationSubscriptions = map[string]conversationSubscription{
+		"core-scope": {
+			ScopeID: "core-scope", SessionID: "session-1", ConsumerKind: conversationConsumerCore,
+			Epoch: "epoch-1",
+		},
+	}
+	registerTestClient(hub, client)
+	broadcaster := &TaskEventBroadcaster{hub: hub, logger: log}
+
+	receipt := &models.ConversationMutationReceipt{
+		SessionID: "session-1", BaseRevision: 4, Revision: 5, Complete: true,
+		Operations: []models.ConversationMutationOperation{{
+			Kind: models.ConversationMutationUpsert, Entity: models.ConversationEntityMessage,
+			ID: "message-1", SessionID: "session-1", AuthorType: string(models.MessageAuthorUser),
+			Message: &models.Message{ID: "message-1", TaskSessionID: "session-1", AuthorType: models.MessageAuthorUser, Content: "prompt"},
+		}},
+	}
+
+	require.NoError(t, broadcaster.broadcastEvent(context.Background(), bus.NewEvent(
+		events.MessageAdded,
+		"task-service",
+		map[string]interface{}{
+			"session_id":           "session-1",
+			"conversation_receipt": receipt,
+		},
+	), ws.ActionSessionMessageAdded))
+
+	frame := <-client.send
+	var message ws.Message
+	require.NoError(t, json.Unmarshal(frame.data, &message))
+	if message.Action != ws.ActionSessionConversationChanged {
+		t.Fatalf("action = %q, want %q", message.Action, ws.ActionSessionConversationChanged)
+	}
+}
+
+func TestTaskEventBroadcasterDoesNotResetConversationOnReceiptlessSessionRemoval(t *testing.T) {
+	hub := newTestHub(t)
+	client := newTestClient("conversation-client")
+	client.hub = hub
+	registerTestClient(hub, client)
+	client.conversationSubscriptions = map[string]conversationSubscription{
+		"core-scope": {
+			ScopeID: "core-scope", SessionID: "session-1", ConsumerKind: conversationConsumerCore,
+			Epoch: "epoch-1",
+		},
+	}
+	hub.SubscribeToSession(client, "session-1")
+	broadcaster := &TaskEventBroadcaster{hub: hub, logger: testLogger()}
+	msg, err := ws.NewNotification(ws.ActionSessionRemoved, map[string]any{"session_id": "session-1"})
+	require.NoError(t, err)
+	require.NoError(t, broadcaster.routeBroadcast(ws.ActionSessionRemoved, msg.Payload, "session-1", "", msg))
+
+	frame := <-client.send
+	var received ws.Message
+	require.NoError(t, json.Unmarshal(frame.data, &received))
+	if received.Action != ws.ActionSessionRemoved {
+		t.Fatalf("first action = %q, want session removal", received.Action)
+	}
+	select {
+	case extra := <-client.send:
+		t.Fatalf("receiptless removal emitted an extra conversation frame: %s", extra.data)
+	default:
+	}
+}
+
 func TestTaskEventBroadcaster_CancellationIsSessionScoped(t *testing.T) {
 	h := newTestHub(t)
 	first := newTestClient("first")
@@ -246,6 +525,29 @@ func TestTaskEventBroadcaster_CancellationIsSessionScoped(t *testing.T) {
 	if clientReceived(second) {
 		t.Fatal("cancellation notification crossed the session boundary")
 	}
+}
+
+func TestTaskEventBroadcaster_TurnChangeSummaryIsSessionScoped(t *testing.T) {
+	hub := newTestHub(t)
+	first := newTestClient("turn-changes-first")
+	second := newTestClient("turn-changes-second")
+	registerTestClient(hub, first)
+	registerTestClient(hub, second)
+	hub.SubscribeToSession(first, "session-1")
+	hub.SubscribeToSession(second, "session-2")
+	payload := map[string]any{
+		"session_id": "session-1",
+		"change_set": map[string]any{"id": "set-1", "revision": 2, "file_count": 1},
+	}
+	message, err := ws.NewNotification(ws.ActionSessionTurnChangesUpdated, payload)
+	require.NoError(t, err)
+	broadcaster := &TaskEventBroadcaster{hub: hub, logger: testLogger()}
+	require.NoError(t, broadcaster.routeBroadcast(ws.ActionSessionTurnChangesUpdated, message.Payload, "session-1", "", message))
+	frame := <-first.send
+	var received ws.Message
+	require.NoError(t, json.Unmarshal(frame.data, &received))
+	require.Equal(t, ws.ActionSessionTurnChangesUpdated, received.Action)
+	require.False(t, clientReceived(second), "summary crossed the session boundary")
 }
 
 func TestTaskEventBroadcaster_PlanCommentsAreTaskScoped(t *testing.T) {
@@ -474,7 +776,7 @@ func TestTaskEventBroadcaster_CancellationSubscriptionIsSessionScoped(t *testing
 
 	var notification ws.Message
 	received := <-first.send
-	require.NoError(t, json.Unmarshal(received, &notification))
+	require.NoError(t, json.Unmarshal(received.data, &notification))
 	require.Equal(t, ws.ActionSessionCancellationChanged, notification.Action)
 	if clientReceived(second) {
 		t.Fatal("cancellation subscription crossed the session boundary")
@@ -551,5 +853,25 @@ func TestTaskEventBroadcaster_ScopesSessionPendingActionToOwningWorkspace(t *tes
 	}
 	if clientReceived(foreign) {
 		t.Fatal("session pending-action event crossed the workspace boundary")
+	}
+}
+
+func TestTaskEventBroadcaster_PromptChangesInvalidateWithoutContent(t *testing.T) {
+	log := testLogger()
+	eventBus := bus.NewMemoryEventBus(log)
+	t.Cleanup(eventBus.Close)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	hub := NewHub(nil, log)
+	RegisterTaskNotifications(ctx, eventBus, hub, log)
+	require.NoError(t, eventBus.Publish(ctx, events.PromptsChanged, bus.NewEvent(events.PromptsChanged, "test", map[string]any{})))
+	select {
+	case message := <-hub.broadcast:
+		require.Equal(t, ws.ActionPromptsChanged, message.Action)
+		var payload map[string]any
+		require.NoError(t, json.Unmarshal(message.Payload, &payload))
+		require.Empty(t, payload)
+	default:
+		t.Fatal("prompt change was not broadcast")
 	}
 }

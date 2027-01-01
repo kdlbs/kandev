@@ -12,20 +12,37 @@ const options: ComboboxOption[] = [
   { value: "last", label: "Last" },
 ];
 const selectedAttribute = "data-selected";
+const AGENT_COMBOBOX_LABEL = "Choose an agent";
 
 describe("Combobox", () => {
+  it("associates field help text with the trigger control", () => {
+    render(
+      <Combobox
+        options={options}
+        value="current"
+        onValueChange={vi.fn()}
+        ariaLabel={AGENT_COMBOBOX_LABEL}
+        ariaDescribedBy="agent-help"
+      />,
+    );
+
+    expect(
+      screen.getByRole("combobox", { name: AGENT_COMBOBOX_LABEL }).getAttribute("aria-describedby"),
+    ).toBe("agent-help");
+  });
+
   it("puts the current option first with a persistent selected surface", () => {
     render(
       <Combobox
         options={options}
         value="current"
         onValueChange={vi.fn()}
-        ariaLabel="Choose an agent"
+        ariaLabel={AGENT_COMBOBOX_LABEL}
         dropdownLabel="Agents"
       />,
     );
 
-    fireEvent.click(screen.getByRole("combobox", { name: "Choose an agent" }));
+    fireEvent.click(screen.getByRole("combobox", { name: AGENT_COMBOBOX_LABEL }));
 
     const renderedOptions = screen.getAllByRole("option");
     expect(renderedOptions.map((option) => option.textContent?.trim())).toEqual([
@@ -63,12 +80,12 @@ describe("Combobox", () => {
           ]}
           value="current"
           onValueChange={vi.fn()}
-          ariaLabel="Choose an agent"
+          ariaLabel={AGENT_COMBOBOX_LABEL}
         />
       </TooltipProvider>,
     );
 
-    fireEvent.click(screen.getByRole("combobox", { name: "Choose an agent" }));
+    fireEvent.click(screen.getByRole("combobox", { name: AGENT_COMBOBOX_LABEL }));
 
     const renderedOptions = screen.getAllByRole("option");
     expect(renderedOptions.map((option) => option.textContent?.trim())).toEqual([
@@ -88,15 +105,40 @@ describe("Combobox", () => {
         value=""
         onValueChange={onValueChange}
         onOpenChange={onOpenChange}
-        ariaLabel="Choose an agent"
+        ariaLabel={AGENT_COMBOBOX_LABEL}
       />,
     );
 
-    fireEvent.click(screen.getByRole("combobox", { name: "Choose an agent" }));
+    fireEvent.click(screen.getByRole("combobox", { name: AGENT_COMBOBOX_LABEL }));
     expect(onOpenChange).toHaveBeenLastCalledWith(true);
     fireEvent.click(screen.getByRole("option", { name: "First" }));
 
     expect(onValueChange).toHaveBeenCalledWith("first");
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
+  });
+});
+
+describe("Combobox trigger indicators", () => {
+  it("shows the loading spinner even when the chevron is hidden", () => {
+    const view = (loading: boolean) => (
+      <Combobox
+        options={options}
+        value="current"
+        onValueChange={vi.fn()}
+        ariaLabel={AGENT_COMBOBOX_LABEL}
+        showChevron={false}
+        loading={loading}
+      />
+    );
+    const { rerender } = render(view(true));
+    const trigger = screen.getByRole("combobox", { name: AGENT_COMBOBOX_LABEL });
+
+    expect(trigger.querySelector(".animate-spin")).not.toBeNull();
+    expect(trigger.textContent).toBe("");
+
+    rerender(view(false));
+    expect(trigger.querySelector(".animate-spin")).toBeNull();
+    expect(trigger.querySelector("svg")).toBeNull();
+    expect(trigger.textContent).toContain("Current");
   });
 });

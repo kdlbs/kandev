@@ -18,11 +18,16 @@ import { usePluginRegistry } from "@/lib/plugins/registry";
 import type { PluginTaskMenuContext } from "@/lib/plugins/types";
 import type { TaskPriority, TaskState } from "@/lib/types/http";
 import { buildTaskActionsMenuEntries } from "@/lib/kanban/task-actions-menu-entries";
+import { requestTaskWorkspaceMove } from "@/lib/kanban/task-workspace-move-request";
+import { useAppStoreApi } from "@/components/state-provider";
+import type { DeleteTaskParams } from "@/lib/api/domains/kanban-api";
 
 export type TaskActionsMenuBoardRow = {
   id: string;
   title: string;
   description?: string;
+  projection?: "full" | "summary" | "partial";
+  descriptionTruncated?: boolean;
   workflowStepId?: string | null;
   state?: TaskState;
   priority?: TaskPriority;
@@ -86,7 +91,8 @@ type ComputeEntriesArgs = {
   linkHandlers: ReturnType<typeof buildLinkHandlers>;
   pluginLinkActions: ReturnType<typeof useTaskPluginLinkActions>;
   onMoveToStep: (stepId: string) => void;
-  onSendToWorkflow: (workflowId: string, stepId: string) => void;
+  onChangeWorkflow: () => void;
+  onChangeWorkspace?: () => void;
   pluginMenuContext: PluginTaskMenuContext;
   onSelectPriority: (priority: TaskPriority) => void;
 };
@@ -124,7 +130,8 @@ function computeTaskActionsMenuEntries(args: ComputeEntriesArgs) {
     ...args.linkHandlers,
     pluginLinkActions: args.pluginLinkActions,
     onMoveToStep: args.onMoveToStep,
-    onSendToWorkflow: args.onSendToWorkflow,
+    onChangeWorkflow: args.onChangeWorkflow,
+    onChangeWorkspace: args.onChangeWorkspace,
     pluginMenuContext: args.pluginMenuContext,
   });
 }
@@ -176,7 +183,26 @@ function useSubjectScopedDialogs(
     }, 300);
   }, [dialogs, taskId]);
 
-  return { closeDialogs, requestDetachConfirmation, requestArchiveConfirmation };
+  const requestChangeWorkflow = useCallback(() => {
+    const requestedForTaskId = taskId;
+    window.setTimeout(() => {
+      if (taskIdRef.current !== requestedForTaskId) return;
+      dialogs.setShowChangeWorkflow(true);
+    }, 300);
+  }, [dialogs.setShowChangeWorkflow, taskId]);
+
+  return {
+    closeDialogs,
+    requestDetachConfirmation,
+    requestArchiveConfirmation,
+    requestChangeWorkflow,
+  };
+}
+
+/** The form captures this subject; a later subject change cannot retarget it. */
+function workspaceMoveRequest(store: object, taskId: string | null, workspaceId: string | null) {
+  if (!taskId || !workspaceId) return undefined;
+  return () => requestTaskWorkspaceMove(store, taskId, workspaceId);
 }
 
 type UseTaskActionsMenuArgs = {
@@ -192,7 +218,7 @@ type UseTaskActionsMenuArgs = {
   isArchiving?: boolean;
   isDeleting?: boolean;
   onArchive: (opts: { cascade: boolean }) => void | Promise<void>;
-  onDelete: (opts: { cascade: boolean }) => void | Promise<void>;
+  onDelete: (opts: DeleteTaskParams & { cascade: boolean }) => void | Promise<void>;
   /** The subject's own workflow step, independent of `boardRow` (AC-002.4b's
    * plugin task-menu context must not go stale just because the board
    * excludes the subject, e.g. an archived task). Falls back to
@@ -226,13 +252,18 @@ export function useTaskActionsMenu({
   usePluginRegistry();
   const moveTargets = useTaskActionsMenuMoveTargets(taskId ?? "", steps);
   const moveTasks = useTaskWorkflowMove();
+  const store = useAppStoreApi();
 
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   const disabled = Boolean(isArchiving || isDeleting || isDetaching);
 
-  const { closeDialogs, requestDetachConfirmation, requestArchiveConfirmation } =
-    useSubjectScopedDialogs(taskId, dialogs, editDialog);
+  const {
+    closeDialogs,
+    requestDetachConfirmation,
+    requestArchiveConfirmation,
+    requestChangeWorkflow,
+  } = useSubjectScopedDialogs(taskId, dialogs, editDialog);
 
   const handleDetachConfirm = useCallback(async () => {
     if (!taskId) return;
@@ -252,16 +283,6 @@ export function useTaskActionsMenu({
       });
     },
     [moveTasks, moveTargets.currentWorkflowId, taskId],
-  );
-
-  const onSendToWorkflow = useCallback(
-    (workflowId: string, stepId: string) => {
-      if (!taskId) return;
-      void moveTasks([taskId], workflowId, stepId, "workflow").catch(() => {
-        // useTaskWorkflowMove already shows the failure toast.
-      });
-    },
-    [moveTasks, taskId],
   );
 
   const pluginMenuContext: PluginTaskMenuContext = {
@@ -291,7 +312,8 @@ export function useTaskActionsMenu({
     linkHandlers,
     pluginLinkActions,
     onMoveToStep,
-    onSendToWorkflow,
+    onChangeWorkflow: requestChangeWorkflow,
+    onChangeWorkspace: workspaceMoveRequest(store, taskId, workspaceId),
     pluginMenuContext,
     onSelectPriority,
   });

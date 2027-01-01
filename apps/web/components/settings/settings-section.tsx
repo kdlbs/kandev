@@ -1,9 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Separator } from "@kandev/ui/separator";
-import { useSettingsTargetRegistration } from "./settings-target-provider";
-import { SETTINGS_TYPOGRAPHY } from "./settings-typography";
+import { SettingsGroup } from "./settings-group";
 
 type SettingsSectionProps = {
   icon?: ReactNode;
@@ -14,6 +12,9 @@ type SettingsSectionProps = {
   action?: ReactNode;
   children: ReactNode;
   discoveryTargetId?: string;
+  framed?: boolean;
+  /** Hides the heading when the page header already names this group. */
+  showHeader?: boolean;
   /**
    * Rule the heading off from the body. For a section that *is* its page — the
    * workspace Repositories and Workflows tabs, which have no page heading of
@@ -32,29 +33,28 @@ export function SettingsSection({
   action,
   children,
   discoveryTargetId,
+  framed = true,
+  showHeader = true,
   divided = false,
 }: SettingsSectionProps) {
-  const registerTarget = useSettingsTargetRegistration(discoveryTargetId);
   return (
-    <section ref={registerTarget} className="space-y-4">
-      {/* Stack the action row under the title on narrow screens instead of
-          squeezing both onto one line; shrink-0 keeps the actions from being
-          compressed by a long description when side by side. */}
-      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h3 className={SETTINGS_TYPOGRAPHY.sectionTitle} data-testid={titleTestId}>
-              {icon}
-              {title}
-            </h3>
-            {titleAccessory}
-          </div>
-          {description && <p className={SETTINGS_TYPOGRAPHY.sectionDescription}>{description}</p>}
-        </div>
-        {action && <div className="w-full shrink-0 md:w-auto">{action}</div>}
-      </div>
-      {divided && <Separator />}
+    <SettingsGroup
+      title={
+        <span className="flex items-center gap-2">
+          {icon}
+          {title}
+        </span>
+      }
+      titleTestId={titleTestId}
+      titleAccessory={titleAccessory}
+      description={description}
+      action={action}
+      discoveryTargetId={discoveryTargetId}
+      frame={framed ? "card" : "none"}
+      showHeader={showHeader}
+      contentClassName={divided ? "border-t border-border/70" : undefined}
+    >
       {children}
-    </section>
+    </SettingsGroup>
   );
 }

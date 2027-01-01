@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/githubauth"
 	"go.uber.org/goleak"
 )
 
@@ -60,6 +61,7 @@ func TestMain(m *testing.M) {
 //
 //	sleep <secs>                   — sleep for <secs> seconds
 //	echo <args...>                 — print args joined by spaces, plus newline
+//	gh-task                        — print a PR URL only when the task lease is present
 //	cat                            — copy stdin to stdout until EOF
 //	write-both <stdout> <stderr>   — write exact strings to both output streams
 //	echo-then-sleep <msg> <secs>   — print msg, then sleep <secs>
@@ -108,6 +110,12 @@ func runFixture(spec string) {
 		time.Sleep(time.Duration(secs) * time.Second)
 	case "echo":
 		fmt.Println(strings.Join(parts[1:], " "))
+	case "gh-task":
+		if os.Getenv(githubauth.CredentialLeaseEnv) != "task-lease" {
+			fmt.Fprintln(os.Stderr, "fixture: task gh did not receive the task lease")
+			os.Exit(1)
+		}
+		fmt.Println("https://github.com/kdlbs/kandev/pull/42")
 	case "cat":
 		_, _ = io.Copy(os.Stdout, os.Stdin)
 	case "write-both":

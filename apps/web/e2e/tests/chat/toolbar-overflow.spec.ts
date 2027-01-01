@@ -103,6 +103,7 @@ test.describe("Toolbar overflow menu", () => {
     // Collapsible items should disappear and expand toggle should appear
     await expect(overflowBtn).toBeVisible({ timeout: 5_000 });
     await expect(modelItem).not.toBeVisible();
+    await expect(mcpItem).toBeVisible();
 
     // Context badge should be hidden when collapsed to avoid clipping
     await expect(contextBadge).not.toBeVisible();
@@ -155,4 +156,20 @@ test.describe("Toolbar overflow menu", () => {
     const searchInput = testPage.getByPlaceholder("Search files and prompts...");
     await expect(searchInput).toBeVisible();
   });
+});
+
+test("a narrow fine pointer uses the phone composer", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
+  await testPage.setViewportSize({ width: 360, height: 780 });
+  const session = await seedAndNavigate(testPage, apiClient, seedData);
+  expect(await testPage.evaluate(() => matchMedia("(pointer:fine)").matches)).toBe(true);
+  const more = session.activeChat().getByTestId("phone-composer-more");
+  await expect(more).toBeVisible();
+  await prCapture.screenshot("fine-pointer");
+  await more.click();
+  await expect(testPage.getByRole("dialog", { name: "More actions" })).toBeVisible();
 });

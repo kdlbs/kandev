@@ -6,14 +6,34 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
 	"github.com/kandev/kandev/internal/common/mcpmode"
 	"github.com/kandev/kandev/internal/mcp/plugintools"
+	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	mcpserver "github.com/kandev/kandev/internal/mcp/server"
 )
+
+// modeSurfaces pins each wire mode to the tool surface it must resolve to.
+// handleSetMcpMode echoes the request field regardless of what SetMode
+// actually resolved (docs/specs/coordinator/system-design/copilot.md
+// #attended-only): TestHandleSetMcpMode_AcceptsSupportedModes previously only
+// checked that echo, so a coordinator instance silently kept the full
+// task-mode catalog and the test stayed green. This map lets that test also
+// assert the live server's resolved surface.
+var modeSurfaces = map[string]mcpprofile.Surface{
+	mcpmode.Task:               mcpprofile.SurfaceKanbanTask,
+	mcpmode.TaskTitlePending:   mcpprofile.SurfaceKanbanTask,
+	mcpmode.Config:             mcpprofile.SurfaceConfiguration,
+	mcpmode.Office:             mcpprofile.SurfaceOfficeTask,
+	mcpmode.Automation:         mcpprofile.SurfaceAutomation,
+	mcpmode.Coordinator:        mcpprofile.SurfaceCoordinator,
+	mcpmode.ProjectCoordinator: mcpprofile.SurfaceProjectCoordinator,
+	mcpmode.ProjectWorker:      mcpprofile.SurfaceProjectWorker,
+}
 
 func newTestServerWithMCP(t *testing.T) *Server {
 	t.Helper()
@@ -60,7 +80,12 @@ func TestHandleSetMcpMode_AcceptsSupportedModes(t *testing.T) {
 
 	for _, mode := range mcpmode.InstanceModes() {
 		t.Run(mode, func(t *testing.T) {
-			rec := setMcpMode(t, s, mode)
+			testServer := s
+			if mode == mcpmode.ProjectCoordinator || mode == mcpmode.ProjectWorker {
+				testServer = newTestServerWithMCP(t)
+			}
+
+			rec := setMcpMode(t, testServer, mode)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusOK, rec.Body.String())
 			}
@@ -73,6 +98,14 @@ func TestHandleSetMcpMode_AcceptsSupportedModes(t *testing.T) {
 			}
 			if body.Mode != mode {
 				t.Fatalf("mode = %q, want %q", body.Mode, mode)
+			}
+
+			wantSurface, ok := modeSurfaces[mode]
+			if !ok {
+				t.Fatalf("no expected surface registered for mode %q", mode)
+			}
+			if gotSurface := testServer.mcpServer.Profile().Surface; gotSurface != wantSurface {
+				t.Fatalf("resolved surface = %q, want %q", gotSurface, wantSurface)
 			}
 		})
 	}
@@ -109,6 +142,11 @@ func TestHandleSetMcpMode_RejectsUnsupportedMode(t *testing.T) {
 	rec := setMcpMode(t, s, mcpserver.ModeExternal)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusBadRequest, rec.Body.String())
+	}
+	for _, supportedMode := range []string{mcpmode.ProjectCoordinator, mcpmode.ProjectWorker} {
+		if !strings.Contains(rec.Body.String(), supportedMode) {
+			t.Fatalf("unsupported-mode error does not list supported mode %q: %s", supportedMode, rec.Body.String())
+		}
 	}
 }
 

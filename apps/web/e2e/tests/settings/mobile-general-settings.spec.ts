@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { openTaskBehaviorRuntime } from "../../helpers/settings-composition";
 
 test.describe("Mobile general settings", () => {
   test("keeps the device chart-motion setting contained and persistent", async ({ testPage }) => {
@@ -41,6 +42,11 @@ test.describe("Mobile general settings", () => {
 
     await testPage.reload();
     await expect(toggle).not.toBeChecked();
+
+    await testPage.setViewportSize({ width: 900, height: 844 });
+    const tabletToggleBox = await toggle.boundingBox();
+    expect(tabletToggleBox?.width).toBeGreaterThanOrEqual(44);
+    expect(tabletToggleBox?.height).toBeGreaterThanOrEqual(44);
   });
 
   test("keeps host sleep inhibition reachable and contained on a phone viewport", async ({
@@ -56,13 +62,14 @@ test.describe("Mobile general settings", () => {
 
     try {
       await testPage.goto("/settings/general/task-actions");
+      await openTaskBehaviorRuntime(testPage);
       const card = testPage.getByTestId("sleep-inhibition-settings");
       const toggle = card.getByRole("switch", { name: "Prevent idle system sleep" });
       await expect(card).toBeVisible();
-      const info = card.getByRole("button", { name: "How host sleep prevention works" });
+      const info = card.getByRole("button", { name: "About Prevent idle system sleep" });
       await info.click();
       const infoDrawer = testPage.getByRole("dialog", {
-        name: "How Kandev prevents host sleep",
+        name: "Prevent idle system sleep",
       });
       await expect(infoDrawer).toBeVisible();
       await expect(infoDrawer).toContainText("/usr/bin/caffeinate -i -w");
@@ -134,6 +141,7 @@ test.describe("Mobile general settings", () => {
   }) => {
     await testPage.setViewportSize({ width: 390, height: 844 });
     await testPage.goto("/settings/preferences/task-behavior");
+    await testPage.getByRole("tab", { name: "Conversation", exact: true }).click();
 
     const autoScrollControl = testPage.getByRole("switch", {
       name: "Show transcript auto-scroll control",
@@ -165,7 +173,7 @@ test.describe("Mobile general settings", () => {
     });
   });
 
-  test("keeps the floating Save reachable without covering the last control", async ({
+  test("keeps Save below the scroller and reachable without covering the last control", async ({
     testPage,
     apiClient,
   }) => {
@@ -203,15 +211,13 @@ test.describe("Mobile general settings", () => {
       expect(surfaceBox!.height).toBeLessThanOrEqual(52);
       expect(saveBox!.height).toBeGreaterThanOrEqual(44);
       expect(saveBox!.x + saveBox!.width).toBeLessThanOrEqual(390 - 16 + 1);
-      expect(saveBox!.y + saveBox!.height).toBeLessThanOrEqual(844 - 16 + 1);
+      expect(saveBox!.y + saveBox!.height).toBeLessThanOrEqual(844 - 8 + 1);
       expect(surfaceBox!.x).toBeGreaterThanOrEqual(0);
       expect(surfaceBox!.x + surfaceBox!.width).toBeLessThanOrEqual(390);
       expect(
         Math.abs(surfaceBox!.x + surfaceBox!.width / 2 - (contentBox!.x + contentBox!.width / 2)),
       ).toBeLessThanOrEqual(2);
-      expect(
-        Math.abs(surfaceBox!.y + surfaceBox!.height - (contentBox!.y + contentBox!.height - 80)),
-      ).toBeLessThanOrEqual(2);
+      expect(Math.abs(surfaceBox!.y - (contentBox!.y + contentBox!.height))).toBeLessThanOrEqual(2);
       const resetBox = await resetButton.boundingBox();
       expect(resetBox).not.toBeNull();
       expect(resetBox!.height).toBeGreaterThanOrEqual(44);

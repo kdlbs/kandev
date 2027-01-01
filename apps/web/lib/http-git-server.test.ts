@@ -15,7 +15,7 @@ test("uses a trusted GitLab URL with isolated executor and backend Git rewrites"
       expect(fixture.remoteURL).toBe("https://gitlab.com/fixture/rewrite-source.git");
       expect(fixture.checkoutPath).toBe(path.join(root, "rewrite-source-checkout"));
       expect(
-        execFileSync("git", ["remote", "get-url", "origin"], {
+        execFileSync("git", ["config", "--local", "--get", "remote.origin.url"], {
           cwd: fixture.checkoutPath,
           encoding: "utf8",
         }).trim(),

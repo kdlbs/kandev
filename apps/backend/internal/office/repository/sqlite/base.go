@@ -21,39 +21,9 @@ import (
 // initialisation when used in compound expressions.
 func newParticipantUUID() string { return uuid.New().String() }
 
-// RunnerProjection returns the correlated subquery that resolves the
-// effective per-task runner from workflow_step_participants, falling
-// back to the step's primary agent_profile_id and then the task's most
-// recently assigned runner (ADR 0005 Wave F).
-// Inlined into SELECT clauses where the legacy
-// tasks.assignee_agent_profile_id column would have been read.
-//
-// The alias is the table alias of the tasks row (e.g. "t" or "tasks");
-// the resulting SQL fragment evaluates to "" when neither a runner row
-// nor a step primary exists.
-//
-// The third fallback orders by workflow_step_participants.created_at, a
-// persisted, dialect-portable column, with id as a named tiebreak — the
-// same ordering ResolveCurrentRunner uses for its identical tier, so both
-// resolvers agree and both database engines return the same runner for the
-// same data.
+// RunnerProjection resolves the effective per-task runner.
 func RunnerProjection(alias string) string {
-	if alias == "" {
-		alias = "tasks"
-	}
-	return `COALESCE(
-		NULLIF((SELECT wsp.agent_profile_id FROM workflow_step_participants wsp
-		 WHERE wsp.step_id = ` + alias + `.workflow_step_id
-		   AND wsp.task_id = ` + alias + `.id
-		   AND wsp.role = 'runner'
-		 ORDER BY wsp.position ASC, wsp.id ASC LIMIT 1), ''),
-		NULLIF((SELECT ws.agent_profile_id FROM workflow_steps ws WHERE ws.id = ` + alias + `.workflow_step_id), ''),
-		NULLIF((SELECT wsp.agent_profile_id FROM workflow_step_participants wsp
-		 WHERE wsp.task_id = ` + alias + `.id
-		   AND wsp.role = 'runner'
-		 ORDER BY wsp.created_at DESC, wsp.id ASC LIMIT 1), ''),
-		''
-	)`
+	return db.RunnerProjection(alias)
 }
 
 // Repository provides SQLite-based office storage operations. The
@@ -105,6 +75,7 @@ func NewWithDB(writer, reader *sqlx.DB, log *logger.Logger) (*Repository, error)
 		log:        log,
 		migrate:    db.NewRequiredMigrateLogger(writer, log),
 	}
+	repo.SetLogger(log)
 	if err := repo.initSchema(); err != nil {
 		return nil, fmt.Errorf("failed to initialize office schema: %w", err)
 	}
@@ -191,6 +162,12 @@ func (r *Repository) createCoreTables() error {
 		return err
 	}
 	if err := r.createWorkspacePauseTable(); err != nil {
+		return err
+	}
+	if err := r.createDeferredAssignmentsTable(); err != nil {
+		return err
+	}
+	if err := r.createHandoffCompletionOutboxTable(); err != nil {
 		return err
 	}
 	return nil
@@ -366,6 +343,21 @@ func (r *Repository) createCostTables() error {
 		revision INTEGER NOT NULL DEFAULT 1
 	);
 
+	CREATE TABLE IF NOT EXISTS office_usage_delivery_receipts (
+		receipt_id TEXT PRIMARY KEY,
+		obligation_id TEXT NOT NULL,
+		workspace_id TEXT NOT NULL DEFAULT '',
+		task_id TEXT NOT NULL DEFAULT '',
+		cost_event_id TEXT NOT NULL DEFAULT '',
+		usage_event_id TEXT NOT NULL DEFAULT '',
+		occurred_at TIMESTAMP NOT NULL,
+		created_at TIMESTAMP NOT NULL
+	);
+	CREATE UNIQUE INDEX IF NOT EXISTS uniq_office_usage_delivery_obligation
+		ON office_usage_delivery_receipts(obligation_id);
+	CREATE INDEX IF NOT EXISTS idx_office_usage_delivery_workspace
+		ON office_usage_delivery_receipts(workspace_id, occurred_at, receipt_id);
+
 	-- Built-in default spend ceiling (REQ-OFFICE-BUDGET-003): a stable
 	-- per-workspace identifier distinct from any office_budget_policies row
 	-- (AC-OFFICE-BUDGET-003.7), never listed alongside operator policies.
@@ -436,6 +428,8 @@ func (r *Repository) createRunTables() error {
 		resolved_model TEXT,
 		current_route_attempt_seq INTEGER NOT NULL DEFAULT 0,
 		routing_blocked_status TEXT,
+		session_recovery_block_id TEXT,
+		session_recovery_reason TEXT,
 		earliest_retry_at TIMESTAMP,
 		-- route_cycle_baseline_seq marks the floor at which the current
 		-- retry cycle began. excludedFromAttempts filters prior attempt
@@ -468,19 +462,69 @@ func (r *Repository) createRunTables() error {
 		causation_id TEXT NOT NULL DEFAULT '',
 		requested_at TIMESTAMP NOT NULL,
 		claimed_at TIMESTAMP,
-		finished_at TIMESTAMP
+		finished_at TIMESTAMP,
+		-- Causation chain identity, priority class, actor and workspace
+		-- (docs/specs/office/requirements/run-causation-chain.md,
+		-- launch-backpressure.md). Kept byte-identical to
+		-- migrateLaunchSafetyColumns's ADD COLUMN set so a fresh database
+		-- and a migrated one converge on the same shape. Named
+		-- chain_causation_id, not causation_id, to stay distinct from the
+		-- office-loop-liveness causation_id column above.
+		chain_causation_id TEXT NOT NULL DEFAULT '',
+		parent_run_id TEXT NOT NULL DEFAULT '',
+		causation_depth INTEGER NOT NULL DEFAULT 0,
+		priority_class INTEGER NOT NULL DEFAULT 2,
+		human_rooted INTEGER NOT NULL DEFAULT 0,
+		routine_id TEXT NOT NULL DEFAULT '',
+		actor_kind TEXT NOT NULL DEFAULT 'system',
+		actor_id TEXT NOT NULL DEFAULT '',
+		workspace_id TEXT NOT NULL DEFAULT ''
 	);
 	CREATE INDEX IF NOT EXISTS idx_run_status_requested ON runs(status, requested_at);
+	CREATE INDEX IF NOT EXISTS idx_runs_assignment_rate_reason_requested ON runs(reason, requested_at);
 	CREATE UNIQUE INDEX IF NOT EXISTS idx_run_idempotency ON runs(idempotency_key) WHERE idempotency_key IS NOT NULL;
+	-- The causation_id/priority_class/actor_id indexes are declared in
+	-- migrateLaunchSafetyColumns, after the ADD COLUMN statements that
+	-- create those columns on an existing database, not here: this block
+	-- runs before runMigrations, so an index on a not-yet-added column
+	-- would fail the whole boot on any database that already has a runs
+	-- table.
 
 	CREATE TABLE IF NOT EXISTS office_run_skills (
 		run_id TEXT NOT NULL,
 		skill_id TEXT NOT NULL,
+		display_name TEXT NOT NULL DEFAULT '',
+		slug TEXT NOT NULL DEFAULT '',
+		label_source TEXT NOT NULL DEFAULT '',
 		version TEXT NOT NULL,
 		content_hash TEXT NOT NULL,
 		materialized_path TEXT NOT NULL,
 		PRIMARY KEY (run_id, skill_id)
 	);
+
+	CREATE TABLE IF NOT EXISTS office_run_sessions (
+		id TEXT PRIMARY KEY,
+		workspace_id TEXT NOT NULL,
+		agent_profile_id TEXT NOT NULL,
+		run_id TEXT NOT NULL,
+		attempt INTEGER NOT NULL,
+		state TEXT NOT NULL,
+		execution_id TEXT NOT NULL DEFAULT '',
+		execution_profile_id TEXT NOT NULL DEFAULT '',
+		adapter TEXT NOT NULL DEFAULT '',
+		model TEXT NOT NULL DEFAULT '',
+		acp_session_id TEXT NOT NULL DEFAULT '',
+		created_at TIMESTAMP NOT NULL,
+		started_at TIMESTAMP,
+		finished_at TIMESTAMP,
+		cancel_requested_at TIMESTAMP,
+		error_message TEXT NOT NULL DEFAULT '',
+		version INTEGER NOT NULL DEFAULT 1,
+		UNIQUE (run_id, attempt)
+	);
+	CREATE INDEX IF NOT EXISTS idx_office_run_sessions_run ON office_run_sessions(run_id, attempt);
+	CREATE INDEX IF NOT EXISTS idx_office_run_sessions_live ON office_run_sessions(workspace_id, state);
+	CREATE INDEX IF NOT EXISTS idx_office_run_sessions_capacity ON office_run_sessions(state, agent_profile_id, id);
 	`)
 	if err != nil {
 		return err
@@ -634,6 +678,19 @@ func (r *Repository) createMemoryTables() error {
 
 func (r *Repository) createChannelTables() error {
 	_, err := r.db.Exec(`
+	CREATE TABLE IF NOT EXISTS office_agent_chat_message_projects (comment_id TEXT PRIMARY KEY, project_id TEXT NOT NULL);
+	CREATE TABLE IF NOT EXISTS office_agent_chat_deliveries (comment_id TEXT PRIMARY KEY);
+	CREATE TABLE IF NOT EXISTS office_agent_chat_project_access (
+		project_id TEXT NOT NULL REFERENCES office_projects(id) ON DELETE CASCADE,
+		agent_profile_id TEXT NOT NULL,
+		PRIMARY KEY (project_id, agent_profile_id)
+	);
+	CREATE TABLE IF NOT EXISTS office_agent_chats (
+		workspace_id TEXT NOT NULL,
+		agent_profile_id TEXT NOT NULL,
+		task_id TEXT NOT NULL UNIQUE,
+		PRIMARY KEY (workspace_id, agent_profile_id)
+	);
 	CREATE TABLE IF NOT EXISTS office_channels (
 		id TEXT PRIMARY KEY,
 		workspace_id TEXT NOT NULL,
@@ -716,6 +773,14 @@ func (r *Repository) createTaskExtensionTables() error {
 		CHECK (task_id != blocker_task_id)
 	);
 
+	CREATE TABLE IF NOT EXISTS task_relations (
+		task_id_low TEXT NOT NULL,
+		task_id_high TEXT NOT NULL,
+		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		PRIMARY KEY (task_id_low, task_id_high),
+		CHECK (task_id_low < task_id_high)
+	);
+
 	CREATE TABLE IF NOT EXISTS task_comments (
 		id TEXT PRIMARY KEY,
 		task_id TEXT NOT NULL,
@@ -724,9 +789,20 @@ func (r *Repository) createTaskExtensionTables() error {
 		body TEXT NOT NULL,
 		source TEXT NOT NULL DEFAULT 'user',
 		reply_channel_id TEXT DEFAULT '',
+		target_agent_profile_id TEXT NOT NULL DEFAULT '',
+		target_session_id TEXT NOT NULL DEFAULT '',
+		dispatch_state TEXT NOT NULL DEFAULT 'dispatched',
 		created_at TIMESTAMP NOT NULL
 	);
 	CREATE INDEX IF NOT EXISTS idx_task_comments_task_created ON task_comments(task_id, created_at);
+
+	CREATE TABLE IF NOT EXISTS office_agent_chat_handoffs (
+        comment_id TEXT PRIMARY KEY REFERENCES task_comments(id) ON DELETE CASCADE,
+        source_run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+        chat_id TEXT NOT NULL, project_id TEXT NOT NULL, worker_id TEXT NOT NULL,
+        queued BOOLEAN NOT NULL DEFAULT FALSE
+    );
+    CREATE INDEX IF NOT EXISTS idx_chat_handoffs_pending ON office_agent_chat_handoffs(queued) WHERE queued=FALSE;
 
 	-- office_task_participants was removed in ADR 0005 Wave C. Reviewer
 	-- and approver rows are now stored in workflow_step_participants

@@ -8,20 +8,41 @@ const REPO = "demo";
 const PR_NUMBER = 144;
 const PR_URL = `https://github.com/${OWNER}/${REPO}/pull/${PR_NUMBER}`;
 
+async function openAutomationPanel(popover: ReturnType<SessionPage["prTopbarPopover"]>) {
+  const trigger = popover.getByTestId("pr-ci-automation-trigger");
+  if ((await trigger.getAttribute("aria-expanded")) !== "true") {
+    await trigger.click();
+  }
+}
+
 async function seedTaskWithPR(
   apiClient: ApiClient,
   seedData: SeedData,
   title: string,
   prOverrides: Partial<Parameters<ApiClient["mockGitHubAssociateTaskPR"]>[0]> = {},
+  taskDescription = "/e2e:simple-message",
 ) {
+  // The task-mode MCP catalog is derived from the providers attached to the
+  // task repository before the agent session starts. Keep this fixture's
+  // local checkout paired with the GitHub identity of its linked PR so the
+  // bound auto-fix outcome tool is discoverable during the first turn.
+  await apiClient.updateRepository(seedData.repositoryId, {
+    provider: "github",
+    provider_host: "https://github.com",
+    provider_owner: OWNER,
+    provider_name: REPO,
+  });
   await apiClient.mockGitHubReset();
   await apiClient.mockGitHubSetUser("test-user");
+  await apiClient.mockGitHubAddRepos(OWNER, [
+    { full_name: `${OWNER}/${REPO}`, owner: OWNER, name: REPO },
+  ]);
   const task = await apiClient.createTaskWithAgent(
     seedData.workspaceId,
     title,
     seedData.agentProfileId,
     {
-      description: "/e2e:simple-message",
+      description: taskDescription,
       workflow_id: seedData.workflowId,
       workflow_step_id: seedData.startStepId,
       repository_ids: [seedData.repositoryId],
@@ -65,6 +86,10 @@ async function openPromptDialog(session: SessionPage) {
   await session.hoverPRTopbar();
   const popover = session.prTopbarPopover();
   await popover.hover();
+  const automation = popover.getByTestId("pr-ci-automation-trigger");
+  if ((await automation.getAttribute("aria-expanded")) !== "true") {
+    await automation.click();
+  }
   const editButton = popover.getByLabel("Edit auto-fix prompt for this task");
   await expect(editButton).toBeVisible();
   await editButton.click({ force: true });
@@ -201,6 +226,7 @@ test.describe("PR CI automation options", () => {
     const popover = session.prTopbarPopover();
 
     await expect(popover.getByTestId("pr-ci-automation-controls")).toBeVisible();
+    await openAutomationPanel(popover);
     await expect(
       popover.getByRole("switch", { name: "Auto-fix CI and address comments" }),
     ).toBeVisible();
@@ -285,6 +311,7 @@ test.describe("PR CI automation options", () => {
       .toMatchObject({ auto_fix_prompt_override: null });
 
     const reloaded = await openTask(testPage, taskId);
+    await openAutomationPanel(reloaded.prTopbarPopover());
     await expect(
       reloaded.prTopbarPopover().getByRole("switch", {
         name: "Auto-fix CI and address comments",
@@ -318,6 +345,7 @@ test.describe("PR CI automation options", () => {
     await session.prTopbarPopover().hover();
     const popover = session.prTopbarPopover();
     await expect(popover.getByTestId("pr-ci-automation-controls")).toBeVisible();
+    await openAutomationPanel(popover);
     await popover.getByLabel("Explain CI automation options").hover();
     const help = testPage.getByRole("tooltip");
     await expect(help).toContainText(
@@ -330,7 +358,15 @@ test.describe("PR CI automation options", () => {
     await expect(promptDialog).toContainText("actionable queue-removal context");
     await testPage.getByRole("button", { name: "Cancel" }).click();
 
+    // Keep the repair active while repeated provider feedback is checked for deduplication.
+    await apiClient.updateTaskCIAutomationOptions(taskId, {
+      auto_fix_prompt_override:
+        '{{pr.feedback}}\ne2e:message("Conflict repair active")\ne2e:delay(60000)',
+    });
     await popover.getByRole("switch", { name: "Auto-fix CI and address comments" }).click();
+    await expect(
+      session.activeChat().getByText("Conflict repair active", { exact: true }),
+    ).toBeVisible();
     await apiClient.mockGitHubAssociateTaskPR({
       task_id: taskId,
       workspace_id: seedData.workspaceId,
@@ -365,12 +401,11 @@ test.describe("PR CI automation options", () => {
     );
     await session.hoverPRTopbar();
     await session.prTopbarPopover().hover();
+    await openAutomationPanel(session.prTopbarPopover());
     await session.prTopbarPopover().getByTestId("ci-auto-fix-round-help").hover();
     await expect(
       testPage.getByRole("tooltip").getByTestId("ci-auto-fix-round-explanation"),
-    ).toContainText(
-      "If a turn ends without a recorded outcome, Kandev can retry the same settled feedback",
-    );
+    ).toContainText("If the agent reports no outcome, Kandev may retry the same feedback");
     await expect.poll(() => listAutoFixMessages(apiClient, sessionId)).toHaveLength(1);
     const [firstMessage] = await listAutoFixMessages(apiClient, sessionId);
     expect(firstMessage).toBeDefined();
@@ -407,6 +442,8 @@ test.describe("PR CI automation options", () => {
       })
       .toBe(1);
     await expect.poll(() => listAutoFixMessages(apiClient, sessionId)).toHaveLength(1);
+    await apiClient.updateTaskCIAutomationOptions(taskId, { auto_fix_enabled: false });
+    await apiClient.stopSession({ session_id: sessionId, force: true });
   });
 
   test("desktop popover keeps two linked PRs' automation switches independent", async ({
@@ -440,6 +477,7 @@ test.describe("PR CI automation options", () => {
     // "worst status" data and can otherwise flip between clicks as
     // background PR sync updates check status.
     await popover.getByRole("tab", { name: `${REPO} #${PR_NUMBER}` }).click();
+    await openAutomationPanel(popover);
     await expect(
       popover.getByRole("switch", { name: "Auto-fix CI and address comments" }),
     ).toBeVisible();
@@ -465,6 +503,7 @@ test.describe("PR CI automation options", () => {
 
     // The second PR's tab must show its own, independently off, state.
     await popover.getByRole("tab", { name: `${REPO} #${secondPRNumber}` }).click();
+    await openAutomationPanel(popover);
     await expect(
       popover.getByRole("switch", { name: "Auto-fix CI and address comments" }),
     ).not.toBeChecked();
@@ -479,6 +518,7 @@ test.describe("PR CI automation options", () => {
     const reloaded = await openTask(testPage, taskId);
     const reloadedPopover = reloaded.prTopbarPopover();
     await reloadedPopover.getByRole("tab", { name: `${REPO} #${PR_NUMBER}` }).click();
+    await openAutomationPanel(reloadedPopover);
     await expect(
       reloadedPopover.getByRole("switch", { name: "Auto-fix CI and address comments" }),
     ).toBeChecked();
@@ -486,6 +526,7 @@ test.describe("PR CI automation options", () => {
       reloadedPopover.getByRole("switch", { name: "Auto-merge or requeue when ready" }),
     ).toBeChecked();
     await reloadedPopover.getByRole("tab", { name: `${REPO} #${secondPRNumber}` }).click();
+    await openAutomationPanel(reloadedPopover);
     await expect(
       reloadedPopover.getByRole("switch", { name: "Auto-fix CI and address comments" }),
     ).not.toBeChecked();
@@ -504,6 +545,7 @@ test.describe("PR CI automation options", () => {
 
     const session = await openTask(testPage, taskId);
     const popover = session.prTopbarPopover();
+    await openAutomationPanel(popover);
     await popover.getByTestId("ci-review-follow-up-trigger").click();
     await expect(popover.getByRole("switch", { name: "Your review is requested" })).toBeVisible();
     await expect(popover.getByRole("alert")).toContainText(
@@ -558,6 +600,7 @@ test.describe("PR CI automation options", () => {
 
     const session = await openTask(testPage, taskId);
     const popover = session.prTopbarPopover();
+    await openAutomationPanel(popover);
     const retry = popover.getByRole("button", { name: "Retry" });
     await expect(retry).toBeVisible();
     await apiClient.mockGitHubSetMergeOutcome(OWNER, REPO, PR_NUMBER, "queued");
@@ -596,22 +639,30 @@ test.describe("PR CI automation options", () => {
     test.setTimeout(120_000);
     const queuedHead = "head-queued-desktop";
     const replacementHead = "head-replacement-desktop";
-    const taskId = await seedTaskWithPR(apiClient, seedData, "CI merge queue recovery", {
-      head_sha: queuedHead,
-      checks_state: "success",
-      checks_total: 1,
-      checks_passing: 1,
-      unresolved_review_threads: 0,
-      mergeable_state: "clean",
-      merge_queue_state: "queued",
-      merge_queue_position: 1,
-      merge_queue_entry_id: "entry-desktop-a",
-      merge_queue_entry_head_sha: queuedHead,
-    });
+    // Keep the repair queued while this journey verifies provider transitions and requeue.
+    const taskId = await seedTaskWithPR(
+      apiClient,
+      seedData,
+      "CI merge queue recovery",
+      {
+        head_sha: queuedHead,
+        checks_state: "success",
+        checks_total: 1,
+        checks_passing: 1,
+        unresolved_review_threads: 0,
+        mergeable_state: "clean",
+        merge_queue_state: "queued",
+        merge_queue_position: 1,
+        merge_queue_entry_id: "entry-desktop-a",
+        merge_queue_entry_head_sha: queuedHead,
+      },
+      'e2e:delay(60000)\ne2e:message("queue recovery fixture still running")',
+    );
     await apiClient.mockGitHubSetMergeOutcome(OWNER, REPO, PR_NUMBER, "queued");
 
     const session = await openTask(testPage, taskId);
     const popover = session.prTopbarPopover();
+    await openAutomationPanel(popover);
     await expect(popover.getByText("Merge queue automation")).toBeVisible();
     await expect(popover.getByText("PR #144 is in the merge queue")).toBeVisible();
     await expect(popover.getByTestId("ci-merge-queue-recovery-status")).toContainText(

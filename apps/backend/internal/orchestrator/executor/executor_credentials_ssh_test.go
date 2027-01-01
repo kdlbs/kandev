@@ -45,7 +45,7 @@ func TestGitCredentialCloneIdentityAcceptsSSHRemoteURL(t *testing.T) {
 				ProviderOwner: "acme", ProviderName: "widgets", RemoteURL: testCase.remoteURL,
 			}
 
-			host, path, owner, repo, err := gitCredentialCloneIdentity(repository, "repo-1")
+			_, host, path, owner, repo, err := gitCredentialCloneIdentity(repository, "repo-1", false)
 			if err != nil {
 				t.Fatalf("gitCredentialCloneIdentity() error = %v", err)
 			}
@@ -69,7 +69,7 @@ func TestGitCredentialCloneIdentityPrefersProviderHostOverSSHRemote(t *testing.T
 		RemoteURL: "ssh://git@ghe.example:2222/acme/widgets.git",
 	}
 
-	host, path, owner, repo, err := gitCredentialCloneIdentity(repository, "repo-1")
+	_, host, path, owner, repo, err := gitCredentialCloneIdentity(repository, "repo-1", false)
 	if err != nil {
 		t.Fatalf("gitCredentialCloneIdentity() error = %v", err)
 	}
@@ -89,7 +89,7 @@ func TestGitCredentialCloneIdentityRejectsUnsupportedRemoteURL(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			repository := &models.Repository{Provider: "github", RemoteURL: remoteURL}
-			if _, _, _, _, err := gitCredentialCloneIdentity(repository, "repo-1"); err == nil {
+			if _, _, _, _, _, err := gitCredentialCloneIdentity(repository, "repo-1", false); err == nil {
 				t.Fatalf("gitCredentialCloneIdentity(%q) error = nil, want rejection", remoteURL)
 			}
 		})

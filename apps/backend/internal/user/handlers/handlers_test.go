@@ -10,7 +10,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jmoiron/sqlx"
+	"github.com/kandev/kandev/internal/auth/authn"
 	_ "github.com/mattn/go-sqlite3"
+	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/user/controller"
@@ -450,4 +452,47 @@ func TestWSUpdateUserSettingsRevisionConflict(t *testing.T) {
 	if payload.Code != ws.ErrorCodeConflict {
 		t.Fatalf("error code = %q, want %q", payload.Code, ws.ErrorCodeConflict)
 	}
+}
+
+// @covers AC-TASKS-REPO-ORDER-002.1
+func TestRepositoryPickerSortRoundTrip(t *testing.T) {
+	repo := mustProvideRepoForWS(t)
+	log := mustNopLogger(t)
+	for _, user := range []string{"a", "b"} {
+		require.NoError(t, repo.(userstore.AccountRepository).CreateUser(t.Context(), &models.User{ID: user, Email: user + "@example.org", Role: models.RoleMember, Status: models.StatusActive}))
+	}
+	router := gin.New()
+	h := NewHandlers(controller.NewController(service.NewService(repo, nil, log)), log)
+	h.registerHTTP(router)
+	request := func(user, method, body string, status int) map[string]any {
+		t.Helper()
+		req := httptest.NewRequest(method, "/api/v1/user/settings", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		req = req.WithContext(authn.WithIdentity(req.Context(), authn.Identity{UserID: user, Role: authn.RoleMember}))
+		resp := httptest.NewRecorder()
+		router.ServeHTTP(resp, req)
+		require.Equal(t, status, resp.Code, resp.Body.String())
+		var payload struct {
+			Settings map[string]any `json:"settings"`
+		}
+		require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &payload))
+		return payload.Settings
+	}
+	read := func(user string) any { return request(user, "GET", "", 200)["repository_picker_sort"] }
+	require.Equal(t, "recent", read("a"))
+	for _, value := range []string{"frequent", "alphabetical"} {
+		request("a", "PATCH", `{"repository_picker_sort":"`+value+`"}`, 200)
+		require.Equal(t, value, read("a"))
+	}
+	request("a", "PATCH", `{"kanban_sort":"priority_desc"}`, 200)
+	request("a", "PATCH", `{"repository_picker_sort":"unknown","kanban_sort":"created_desc"}`, 400)
+	require.Equal(t, "alphabetical", read("a"))
+	require.Equal(t, "priority_desc", request("a", "GET", "", 200)["kanban_sort"])
+	require.Equal(t, "recent", read("b"))
+	msg, err := ws.NewRequest("settings-1", ws.ActionUserSettingsUpdate, map[string]any{"repository_picker_sort": "recent"})
+	require.NoError(t, err)
+	resp, err := h.wsUpdateUserSettings(authn.WithIdentity(t.Context(), authn.Identity{UserID: "a", Role: authn.RoleMember}), msg)
+	require.NoError(t, err)
+	require.NotEqual(t, ws.MessageTypeError, resp.Type)
+	require.Equal(t, "recent", read("a"))
 }

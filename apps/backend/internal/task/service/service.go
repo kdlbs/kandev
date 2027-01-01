@@ -9,12 +9,18 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 
+	"github.com/kandev/kandev/internal/agent/mcpconfig"
+	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/fsdiagnostics"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/repoclone"
 	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kandev/kandev/internal/task/changes"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
@@ -42,6 +48,16 @@ type CanvasCleanup interface {
 // for isolated task-service users.
 type WorkspaceSecretDeleter interface {
 	DeleteWorkspaceSecrets(ctx context.Context, workspaceID string) error
+}
+
+type WorkspaceRepositoryRecentUseDeleter interface {
+	DeleteRepositoryRecentUseByWorkspace(ctx context.Context, workspaceID string) error
+}
+
+// MCPSelectionWriter persists task-scope MCP additions after the task row has
+// been created and validated by the task service.
+type MCPSelectionWriter interface {
+	Replace(context.Context, mcpconfig.SelectionScope, string, string, []string) error
 }
 
 type transactionalWorkspaceCascade interface {
@@ -73,8 +89,15 @@ type WorktreeCleanupIdentityProvider interface {
 	CaptureCleanupHeadOIDs(ctx context.Context, worktrees []*worktree.Worktree) (map[string]string, error)
 }
 
-// WorktreeDirtyInspector reports local changes before a task deletion mutates
-// task rows or persists a cleanup job.
+// WorktreeArchiveSourceManifestProvider captures the archive-time source
+// evidence required before an owned checkout can be removed.
+type WorktreeArchiveSourceManifestProvider interface {
+	CaptureArchiveSourceManifests(ctx context.Context, worktrees []*worktree.Worktree) (map[string]worktree.ArchiveSourceManifest, error)
+}
+
+// WorktreeDirtyInspector reports local changes before a destructive worktree
+// operation. The delete preflight uses it before task mutation, and archive
+// cleanup uses it before branch-preserving cleanup.
 type WorktreeDirtyInspector interface {
 	InspectDirtyWorktrees(ctx context.Context, worktrees []*worktree.Worktree) ([]worktree.DirtyWorktree, error)
 }
@@ -99,7 +122,9 @@ type WorktreeBatchCleanerWithOptions interface {
 
 // DeleteTaskOptions controls destructive task deletion behavior.
 type DeleteTaskOptions struct {
-	DiscardWorktreeChanges bool
+	AllowUnverifiedWorkspaceChanges bool
+	WorkspaceCleanup                models.WorkspaceCleanupMode
+	DiscardWorktreeChanges          bool
 }
 
 // WorktreeArchiveBatchCleaner removes archived task worktrees without deleting
@@ -122,6 +147,17 @@ type TaskExecutionStopper interface {
 	// RegisterExecutionStopOwner records exact teardown ownership before a
 	// terminal session mutation. It never replaces the explicit stop call.
 	RegisterExecutionStopOwner(sessionID, executionID string, force bool)
+}
+
+// SessionExecutionRegistry reports which sessions of a task currently have a
+// live in-memory execution registered by the agent runtime's execution store.
+// The session reconciliation sweep uses it to tell an active session whose
+// backing actor is alive from one whose actor is gone (e.g. after a backend
+// restart), independent of the persisted session state.
+type SessionExecutionRegistry interface {
+	// LiveSessionIDsForTask returns the session IDs under taskID that have a
+	// registered in-memory execution. The snapshot is read-only.
+	LiveSessionIDsForTask(taskID string) []string
 }
 
 // synchronousTaskExecutionStopper is an optional cleanup-only extension. The
@@ -149,6 +185,15 @@ type ParkedProjectionCanceller interface {
 	ClearParkedProjectionOnSessionTerminated(ctx context.Context, taskID, sessionID string, newState models.TaskSessionState)
 }
 
+// SessionCeilingReleaser releases the orchestrator's session-ceiling
+// reservation for a session cancelled through a task service-owned bulk path
+// (archive's batch session cancellation, delete's cascaded session removal),
+// neither of which passes through the orchestrator's own persistence
+// funnels. Releasing a session that held no reservation is a defined no-op.
+type SessionCeilingReleaser interface {
+	ReleaseCeilingReservation(sessionID string)
+}
+
 // TaskRowLivenessProber classifies an executors_running row's backing-process
 // liveness in a runtime-aware way (a local process check is never applied to a
 // remote/SSH row). It is optional and satisfied by the lifecycle adapter. When
@@ -156,6 +201,16 @@ type ParkedProjectionCanceller interface {
 // mistaken for an absent runtime.
 type TaskRowLivenessProber interface {
 	RowLiveness(row *models.ExecutorRunning) models.ProcessLiveness
+}
+
+// TaskExecutionLivenessChecker reports whether a task session still has a
+// live agent execution backing it in the agent runtime's in-memory store.
+// Implementers must distinguish agent-owned executions from workspace-only
+// infrastructure and must answer from the store only — never lazily
+// (re)create an execution the way the GetOrEnsureExecution recovery
+// chokepoint does.
+type TaskExecutionLivenessChecker interface {
+	HasLiveExecution(sessionID string) bool
 }
 
 // TaskResourceCleanupActivityGate serializes durable cleanup with install-wide maintenance.
@@ -213,7 +268,18 @@ type BranchMaterializer interface {
 	// task_repositories row. Best-effort: when no active session exists yet
 	// the implementation may choose to no-op and let the next session launch
 	// create the worktree via the standard multi-repo prepare path.
-	MaterializeBranch(ctx context.Context, taskID, taskRepositoryID string) (*BranchMaterializationResult, error)
+	MaterializeBranch(
+		ctx context.Context,
+		taskID, taskRepositoryID string,
+		target BranchMaterializationTarget,
+	) (*BranchMaterializationResult, error)
+}
+
+// BranchMaterializationTarget pins the live session/environment identity
+// selected by the task service so the materializer can reject a racing rebind.
+type BranchMaterializationTarget struct {
+	SessionID         string
+	TaskEnvironmentID string
 }
 
 // BranchMaterializationResult describes the live worktree created for a
@@ -238,6 +304,17 @@ type WorkflowStepCreator interface {
 	CreateStepsFromTemplate(ctx context.Context, workflowID, templateID string) error
 }
 
+// ExecutorSaveObserver is notified after an executor create or update
+// commits, with before the pre-update snapshot (nil on create) and after the
+// saved executor. CreateExecutor and UpdateExecutor are the only call sites
+// that can form this before/after comparison — before must be captured prior
+// to any in-place mutation of the loaded executor. Implementations decide for
+// themselves whether the save is worth acting on (e.g. only SSH executors
+// whose connection configuration changed).
+type ExecutorSaveObserver interface {
+	OnExecutorSaved(ctx context.Context, before, after *models.Executor)
+}
+
 // WorkspaceBootstrapper owns the atomic persistence of a standard Kanban
 // workspace and its initial workflow state.
 type WorkspaceBootstrapper interface {
@@ -258,11 +335,36 @@ type WorkflowStepGetter interface {
 	GetNextStepByPosition(ctx context.Context, workflowID string, currentPosition int) (*wfmodels.WorkflowStep, error)
 }
 
+// AgentProfileReader provides the create-time eligibility check for a
+// task-local replacement profile without coupling task service to the full
+// settings repository contract.
+type AgentProfileReader interface {
+	GetAgentProfile(ctx context.Context, id string) (*settingsmodels.AgentProfile, error)
+}
+
+// AgentProfileExecutorValidator checks that a replacement profile can run on
+// the task's effective executor. It is injected by backend composition so the
+// task service does not depend on agent registry or runtime packages.
+type AgentProfileExecutorValidator interface {
+	ValidateAgentProfileForExecutor(
+		ctx context.Context,
+		profile *settingsmodels.AgentProfile,
+		executor *models.Executor,
+		executorProfile *models.ExecutorProfile,
+	) error
+}
+
 // WorkflowMovePreflight validates the destination lifecycle before a task
 // move is committed. The orchestrator owns the credential and session-target
 // checks, while the task service owns the move transaction.
 type WorkflowMovePreflight interface {
 	PreflightWorkflowStepMove(ctx context.Context, taskID string, currentSession *models.TaskSession, targetStep *wfmodels.WorkflowStep) error
+}
+
+// WorkflowChangeMovePreflight accepts the candidate task projection so
+// destination routing checks see the draft override map before it is persisted.
+type WorkflowChangeMovePreflight interface {
+	PreflightWorkflowStepChange(ctx context.Context, candidate *models.Task, currentSession *models.TaskSession, targetStep *wfmodels.WorkflowStep) error
 }
 
 // workflowStepLister is an optional extension used to find WIP steps that
@@ -313,16 +415,25 @@ var (
 	ErrActiveTaskSessions        = errors.New("active agent sessions exist")
 	ErrWIPLimitExceeded          = wfmodels.ErrWIPLimitExceeded
 	ErrInvalidRepositorySettings = errors.New("invalid repository settings")
+	ErrRepositoryReadOnly        = errors.New("repository workspace is read-only")
 	ErrInvalidExecutorConfig     = errors.New("invalid executor config")
+	ErrExecutorProfileInUse      = errors.New("executor profile is referenced by a retained environment")
+	// ErrExecutorProfileProxyUpstreamForbidden gates the reserved proxy
+	// upstream key at profile save. Only server routes may select an upstream.
+	ErrExecutorProfileProxyUpstreamForbidden = errors.New("profile proxy upstream overrides are prohibited; only server routes may select an upstream")
 	// Workspace-source sentinels are the service boundary consumed by the HTTP
 	// and MCP adapters. Keep categories stable rather than making callers parse
 	// a validation or runtime error string.
-	ErrInvalidWorkspaceSource     = errors.New("invalid workspace source")
-	ErrWorkspaceSourceConflict    = errors.New("workspace source conflict")
-	ErrWorkspaceSourceActive      = errors.New("workspace source task is active")
-	ErrUnsupportedWorkspaceSource = errors.New("unsupported workspace source")
-	ErrWorkspaceSourceMaterialize = errors.New("workspace source materialization failed")
+	ErrInvalidWorkspaceSource         = errors.New("invalid workspace source")
+	ErrWorkspaceFolderManagedTaskRoot = fmt.Errorf("%w: folder is inside a Kandev-managed task workspace", ErrInvalidWorkspaceSource)
+	ErrWorkspaceSourceConflict        = errors.New("workspace source conflict")
+	ErrWorkspaceSourceActive          = errors.New("workspace source task is active")
+	ErrUnsupportedWorkspaceSource     = errors.New("unsupported workspace source")
+	ErrWorkspaceSourceMaterialize     = errors.New("workspace source materialization failed")
+	ErrWorkspaceIdleTimeoutInvalid    = errors.New("workspace ACP idle timeout must be a positive number of minutes")
 )
+
+const WorkspaceFolderManagedTaskRootErrorCode = "workspace_folder_managed_task_root"
 
 func validateExecutorConfig(config map[string]string) error {
 	if config == nil {
@@ -344,128 +455,206 @@ func validateExecutorConfig(config map[string]string) error {
 
 // Repos holds the repository sub-interfaces used by the task service.
 type Repos struct {
-	Workspaces        repository.WorkspaceRepository
-	Tasks             repository.TaskRepository
-	TaskRepos         repository.TaskRepoRepository
-	WorkspaceFolders  repository.TaskWorkspaceFolderRepository
-	Workflows         repository.WorkflowRepository
-	Messages          repository.MessageRepository
-	Attachments       repository.AttachmentRepository
-	Turns             repository.TurnRepository
-	Sessions          repository.SessionRepository
-	GitSnapshots      repository.GitSnapshotRepository
-	RepoEntities      repository.RepositoryEntityRepository
-	DiscoveryRoots    repository.DesktopDiscoveryRootRepository
-	RepositorySets    repository.RepositorySetRepository
-	BranchPolicies    repository.RepositoryBranchPolicyRepository
-	RepositoryCleanup repository.RepositoryCleanupRepository
-	Executors         repository.ExecutorRepository
-	Environments      repository.EnvironmentRepository
-	TaskEnvironments  repository.TaskEnvironmentRepository
-	Reviews           repository.ReviewRepository
-	ResourceCleanups  repository.TaskResourceCleanupRepository
-	StatusSummaries   repository.TaskStatusSummaryRepository
-	TaskActivity      repository.TaskActivityRepository
-	SubagentContexts  repository.SubagentContextRepository
-	Usage             repository.UsageRepository
+	Workspaces                    repository.WorkspaceRepository
+	Tasks                         repository.TaskRepository
+	TaskRepos                     repository.TaskRepoRepository
+	WorkspaceFolders              repository.TaskWorkspaceFolderRepository
+	Workflows                     repository.WorkflowRepository
+	Messages                      repository.MessageRepository
+	Attachments                   repository.AttachmentRepository
+	Turns                         repository.TurnRepository
+	TurnChanges                   repository.TurnChangesRepository
+	Sessions                      repository.SessionRepository
+	GitSnapshots                  repository.GitSnapshotRepository
+	RepoEntities                  repository.RepositoryEntityRepository
+	DiscoveryRoots                repository.DesktopDiscoveryRootRepository
+	RepositorySets                repository.RepositorySetRepository
+	BranchPolicies                repository.RepositoryBranchPolicyRepository
+	RepositoryCleanup             repository.RepositoryCleanupRepository
+	Executors                     repository.ExecutorRepository
+	Environments                  repository.EnvironmentRepository
+	TaskEnvironments              repository.TaskEnvironmentRepository
+	Reviews                       repository.ReviewRepository
+	ResourceCleanups              repository.TaskResourceCleanupRepository
+	StatusSummaries               repository.TaskStatusSummaryRepository
+	TaskActivity                  repository.TaskActivityRepository
+	SubagentContexts              repository.SubagentContextRepository
+	Usage                         repository.UsageRepository
+	BackgroundWork                repository.BackgroundWorkRepository
+	RecoveryOperations            repository.TaskEnvironmentRecoveryOperationRepository
+	AgentProfiles                 AgentProfileReader
+	AgentProfileExecutorValidator AgentProfileExecutorValidator
 }
 
 // Service provides task business logic
 type Service struct {
-	workspaces                      repository.WorkspaceRepository
-	userDirectory                   UserDirectory
-	unitPlacer                      UnitPlacer
-	unitReach                       UnitReachResolver
-	userOrgs                        func(ctx context.Context, userID string) (string, error)
-	tasks                           repository.TaskRepository
-	taskRepos                       repository.TaskRepoRepository
-	workspaceFolders                repository.TaskWorkspaceFolderRepository
-	workflows                       repository.WorkflowRepository
-	messages                        repository.MessageRepository
-	attachments                     repository.AttachmentRepository
-	turns                           repository.TurnRepository
-	sessions                        repository.SessionRepository
-	gitSnapshots                    repository.GitSnapshotRepository
-	repoEntities                    repository.RepositoryEntityRepository
-	desktopRootStore                repository.DesktopDiscoveryRootRepository
-	repositorySets                  repository.RepositorySetRepository
-	branchPolicies                  repository.RepositoryBranchPolicyRepository
-	repositoryCleanup               repository.RepositoryCleanupRepository
-	executors                       repository.ExecutorRepository
-	environments                    repository.EnvironmentRepository
-	taskEnvironments                repository.TaskEnvironmentRepository
-	reviews                         repository.ReviewRepository
-	resourceCleanups                repository.TaskResourceCleanupRepository
-	statusSummaries                 repository.TaskStatusSummaryRepository
-	taskActivity                    repository.TaskActivityRepository
-	subagentContexts                repository.SubagentContextRepository
-	usage                           repository.UsageRepository
-	workspacePolicyAttacher         WorkspacePolicyAttacher
-	autoArchiveCoordinator          AutoArchiveCoordinator
-	workflowTaskArchiveCoordinator  WorkflowTaskArchiveCoordinator
-	taskLifecycleCoordinator        TaskLifecycleCoordinator
-	attachmentSvc                   *AttachmentService
-	statusSummaryPRs                TaskStatusSummaryPRReader
-	statusSummaryProjector          TaskStatusSummaryEventProjector
-	queuedPromptCounter             QueuedPromptCounter
-	eventBus                        bus.EventBus
-	logger                          *logger.Logger
-	discoveryConfig                 RepositoryDiscoveryConfig
-	discoveryCacheMu                sync.Mutex
-	discoveryCache                  map[string]discoveryCacheEntry
-	discoveryFlights                map[string]*discoveryFlight
-	discoveryNow                    func() time.Time
-	discoveryScanRoot               func(context.Context, string, int) ([]LocalRepository, error)
-	filesystemWarnings              *fsdiagnostics.WarningLimiter
-	worktreeCleanup                 WorktreeCleanup
-	canvasCleanup                   CanvasCleanup
-	executionStopper                TaskExecutionStopper
-	clarificationCanceller          TerminalClarificationCanceller
-	parkedProjectionCanceller       ParkedProjectionCanceller
-	rowLivenessProber               TaskRowLivenessProber
-	contextWindowResetter           func(context.Context, string) error
-	cleanupActivity                 TaskResourceCleanupActivityGate
-	branchMaterializer              BranchMaterializer
-	workspaceSourceMaterializer     WorkspaceSourceMaterializer
-	workspaceSourceLocksMu          sync.Mutex
-	workspaceSourceLocks            map[string]*sync.Mutex
-	providerProber                  ProviderDefaultBranchProber
-	gitArchiveCapture               GitArchiveCapture
-	workflowStepCreator             WorkflowStepCreator
-	workspaceBootstrapper           WorkspaceBootstrapper
-	workflowStepGetter              WorkflowStepGetter
-	workflowMovePreflight           WorkflowMovePreflight
-	startStepResolver               StartStepResolver
-	stepHistoryRecorder             StepHistoryRecorder
-	contributionDestinationPreparer ContributionDestinationPreparer
-	prTaskResolver                  PRTaskResolver
-	quickChatDir                    string // Directory for quick-chat workspaces (e.g., ~/.kandev/quick-chat)
-	branchFetcher                   *branchFetcher
-	envDestroyer                    EnvironmentDestroyer
-	wsGroupMembership               WorkspaceGroupMembershipReader
-	executorCapabilityProber        ExecutorCapabilityProber
-	sshTaskDirReclaimer             SSHTaskDirReclaimer
+	remoteMetricsMu                         sync.RWMutex
+	remoteMetricsReader                     remoteExecutionMetricsReader
+	projectTurnCompletedObserver            func(context.Context, string, string)
+	projectWorkerChatAdmitter               func(context.Context, string, string, string) error
+	projectPendingInputChecker              func(context.Context, string) (bool, error)
+	workspaceCollaboration                  WorkspaceCollaborationBoundary
+	workspaceCollaborationStore             WorkspaceCollaborationStore
+	executorIdentityResolver                func(context.Context, string) (authn.Identity, bool)
+	workspaces                              repository.WorkspaceRepository
+	userDirectory                           UserDirectory
+	unitPlacer                              UnitPlacer
+	unitReach                               UnitReachResolver
+	userOrgs                                func(ctx context.Context, userID string) (string, error)
+	tasks                                   repository.TaskRepository
+	sidebarGroupingResolver                 sidebarGroupingResolver
+	taskRepos                               repository.TaskRepoRepository
+	workspaceFolders                        repository.TaskWorkspaceFolderRepository
+	workflows                               repository.WorkflowRepository
+	messages                                repository.MessageRepository
+	attachments                             repository.AttachmentRepository
+	turns                                   repository.TurnRepository
+	turnChanges                             repository.TurnChangesRepository
+	turnChangeContent                       *changes.ContentService
+	turnChangePreservationRetrier           TurnChangePreservationRetrier
+	turnHistoryCleanup                      TurnHistoryCleanup
+	sessions                                repository.SessionRepository
+	gitSnapshots                            repository.GitSnapshotRepository
+	repoEntities                            repository.RepositoryEntityRepository
+	desktopRootStore                        repository.DesktopDiscoveryRootRepository
+	repositorySets                          repository.RepositorySetRepository
+	branchPolicies                          repository.RepositoryBranchPolicyRepository
+	repositoryCleanup                       repository.RepositoryCleanupRepository
+	executors                               repository.ExecutorRepository
+	executorProviderCatalog                 models.ExecutorProviderCatalog
+	executorProviderCatalogMu               sync.Mutex
+	llmProxyRouteValidator                  LLMProxyRouteValidator
+	llmProxyHandleValidator                 LLMProxyHandleValidator
+	environments                            repository.EnvironmentRepository
+	taskEnvironments                        repository.TaskEnvironmentRepository
+	reviews                                 repository.ReviewRepository
+	resourceCleanups                        repository.TaskResourceCleanupRepository
+	statusSummaries                         repository.TaskStatusSummaryRepository
+	taskActivity                            repository.TaskActivityRepository
+	subagentContexts                        repository.SubagentContextRepository
+	usage                                   repository.UsageRepository
+	backgroundWork                          repository.BackgroundWorkRepository
+	recoveryOperations                      repository.TaskEnvironmentRecoveryOperationRepository
+	recoveryOperationRunnerID               string
+	recoveryOperationMu                     sync.Mutex
+	recoveryOperationRunners                map[string]*workspaceRecoveryRunner
+	agentProfiles                           AgentProfileReader
+	agentProfileExecutorValidator           AgentProfileExecutorValidator
+	workspacePolicyAttacher                 WorkspacePolicyAttacher
+	projectRepositorySourceReader           ProjectRepositorySourceReader
+	projectWorkspaceReader                  ProjectWorkspaceReader
+	autoArchiveCoordinator                  AutoArchiveCoordinator
+	workflowTaskArchiveCoordinator          WorkflowTaskArchiveCoordinator
+	taskLifecycleCoordinator                TaskLifecycleCoordinator
+	attachmentSvc                           *AttachmentService
+	statusSummaryPRs                        TaskStatusSummaryPRReader
+	statusSummaryLaunchQueue                TaskStatusSummaryLaunchQueueReader
+	statusSummaryProjector                  TaskStatusSummaryEventProjector
+	queuedPromptCounter                     QueuedPromptCounter
+	eventBus                                bus.EventBus
+	logger                                  *logger.Logger
+	discoveryConfig                         RepositoryDiscoveryConfig
+	discoveryCacheMu                        sync.Mutex
+	discoveryRootMutationMu                 sync.Mutex
+	discoveryCache                          map[string]discoveryCacheEntry
+	discoveryRootCache                      map[string]discoveryRootCacheEntry
+	discoveryFlights                        map[string]*discoveryFlight
+	discoveryNow                            func() time.Time
+	discoveryScanRoot                       func(context.Context, string, int) (repositoryDiscoveryScanResult, error)
+	filesystemWarnings                      *fsdiagnostics.WarningLimiter
+	worktreeCleanup                         WorktreeCleanup
+	canvasCleanup                           CanvasCleanup
+	executionStopper                        TaskExecutionStopper
+	clarificationCanceller                  TerminalClarificationCanceller
+	parkedProjectionCanceller               ParkedProjectionCanceller
+	sessionCeilingReleaser                  SessionCeilingReleaser
+	deferredLaunchDiscard                   DeferredLaunchDiscardSettler
+	rowLivenessProber                       TaskRowLivenessProber
+	executionLivenessChecker                TaskExecutionLivenessChecker
+	pendingRemoteRecoveryChecker            func(sessionID, executionID string) bool
+	contextWindowResetter                   func(context.Context, string) error
+	cleanupActivity                         TaskResourceCleanupActivityGate
+	branchMaterializer                      BranchMaterializer
+	workspaceSourceMaterializer             WorkspaceSourceMaterializer
+	workspaceSourceRescanner                WorkspaceSourceRescanner
+	nestedWorkspaceExclusioner              NestedWorkspaceExclusioner
+	worktreeObservationMu                   sync.Mutex
+	worktreeObservations                    *worktreeObservationWorker
+	workspaceSourceLocksMu                  sync.Mutex
+	workspaceSourceLocks                    map[string]*sync.Mutex
+	taskDeletePreviewMu                     sync.Mutex
+	taskDeletePreviews                      map[string]taskDeletePreview
+	managementClaimLocks                    parentMutex
+	agentProjectContextPathResolver         func(string) (string, error)
+	agentProjectPrimaryRepositoryIDResolver func(context.Context, string, string) (string, error)
+	providerProber                          ProviderDefaultBranchProber
+	gitArchiveCapture                       GitArchiveCapture
+	workflowStepCreator                     WorkflowStepCreator
+	executorSaveObserver                    ExecutorSaveObserver
+	workspaceBootstrapper                   WorkspaceBootstrapper
+	workspaceCloner                         WorkspaceClonePersistence
+	workflowStepGetter                      WorkflowStepGetter
+	workflowMovePreflight                   WorkflowMovePreflight
+	startStepResolver                       StartStepResolver
+	stepHistoryRecorder                     StepHistoryRecorder
+	contributionDestinationPreparer         ContributionDestinationPreparer
+	prTaskResolver                          PRTaskResolver
+	quickChatDir                            string // Directory for quick-chat workspaces (e.g., ~/.kandev/quick-chat)
+	branchFetcher                           *branchFetcher
+	envDestroyer                            EnvironmentDestroyer
+	wsGroupMembership                       WorkspaceGroupMembershipReader
+	executorCapabilityProber                ExecutorCapabilityProber
+	checkoutCredentialPolicy                func(context.Context, string) (bool, error)
+	automationCredentialRunAccess           AutomationCredentialRunAccessChecker
+	automationCredentialRunUse              AutomationCredentialRunAccessChecker
+	automationCredentialRunCreator          AutomationCredentialRunCreatorLookup
+	sharedSecretUse                         SharedSecretUseChecker
+	sshTaskDirReclaimer                     SSHTaskDirReclaimer
 	// orphanReapHostSnapshotter and orphanReapVerifier back the reap phase's
 	// host process detection. Nil selects the real platform implementation
 	// (resource_cleanup_orphan_reap_host_*.go); tests override them
 	// directly since they are unexported and this is a whitebox package.
-	orphanReapHostSnapshotter   orphanReapHostSnapshotter
-	orphanReapVerifier          orphanReapVerifier
-	orphanReapSignaler          orphanReapSignaler
-	sessionRunningChecker       SessionRunningChecker
-	remoteBranchLister          RemoteBranchLister
-	repositorySelectionResolver RepositorySelectionResolver
-	repoCloneLocation           RepoCloneLocation
-	blockers                    BlockerRepository
-	comments                    CommentRepository
-	taskStateActivity           TaskStateActivityLogger
-	secretStore                 secrets.SecretStore
-	workspaceSecretDeleter      WorkspaceSecretDeleter
-	baseBranchPusher            AgentBaseBranchPusher
-	comparisonTargetPusher      AgentComparisonTargetPusher
-	runtimeOverridesMu          sync.Mutex
+	orphanReapHostSnapshotter orphanReapHostSnapshotter
+	orphanReapVerifier        orphanReapVerifier
+	orphanReapSignaler        orphanReapSignaler
+	sessionRunningChecker     SessionRunningChecker
+	sessionExecutionRegistry  SessionExecutionRegistry
+	stallDetectionThreshold   time.Duration
+	// stallNotifiedSessions dedupes task.stalled events per stall episode:
+	// task ID -> session IDs already reported. A session is reported at most
+	// once per episode; an episode ends when the session leaves the stalled
+	// set (terminal, healed, or a live execution reappeared), which clears
+	// its entry so a later stall on the same session reports again. Accessed
+	// only from the reconciliation sweep's single goroutine.
+	stallNotifiedSessions               map[string]map[string]struct{}
+	remoteBranchLister                  RemoteBranchLister
+	remoteOriginBranchLister            RemoteOriginBranchLister
+	repositorySelectionResolver         RepositorySelectionResolver
+	pluginInsecureHTTPPolicy            func(string) bool
+	gitLabRepositoryOriginVerifier      GitLabRepositoryOriginVerifier
+	gitHubRepositoryOriginVerifier      GitHubRepositoryOriginVerifier
+	repoCloneLocation                   RepoCloneLocation
+	blockers                            BlockerRepository
+	relations                           RelationRepository
+	comments                            CommentRepository
+	taskStateActivity                   TaskStateActivityLogger
+	secretStore                         secrets.SecretStore
+	orgSecrets                          OrgSecretAuthority
+	profileSlotSecrets                  workspaceSlotSecretAuthority
+	taskSecretUse                       TaskSecretUseChecker
+	workspaceSecretDeleter              WorkspaceSecretDeleter
+	workspaceRepositoryRecentUseDeleter WorkspaceRepositoryRecentUseDeleter
+	baseBranchPusher                    AgentBaseBranchPusher
+	comparisonTargetPusher              AgentComparisonTargetPusher
+	backgroundWorkActionDispatcher      BackgroundWorkActionDispatcher
+	runtimeOverridesMu                  sync.Mutex
+	mcpSelectionWriter                  MCPSelectionWriter
+	builtinCreationWriter               BuiltinCreationWriter
 
 	workspaceSourceProviderRefresher WorkspaceSourceProviderRefresher
+	agentProjectsEnabled             bool
+	agentProjectTaskAuthorizer       func(context.Context, *CreateTaskRequest) error
+	agentProjectActionAuthorizer     func(context.Context, string, string) error
 
 	workspaceDefaultsInitializer WorkspaceDefaultsInitializer
 	// foregroundActivity resolves the live fine-grained busy substate of a RUNNING
@@ -478,6 +667,9 @@ type Service struct {
 	// task.updated events. Optional — unset omits the field's live update path
 	// and task.updated payloads read false/0/0, matching D9's defaults.
 	taskParkedProvider TaskParkedProvider
+	// approverNameResolver adds display names when a completion policy refuses
+	// a human action. Policy enforcement remains in the repository transaction.
+	approverNameResolver ApproverNameResolver
 	// taskActivityMu guards lastTaskActivity, the last task-level activity aggregate
 	// emitted per task. It bounds live-propagation task.updated emissions to an
 	// actual change of the aggregated three-state value.
@@ -509,13 +701,19 @@ type Service struct {
 	// tasks to a different source step in that window and prove the lock
 	// acquisition re-reads and corrects for it instead of locking a step the
 	// task has already left. Nil in production.
-	bulkMoveBeforeLockForTest func()
-	cleanupWorkerMu           sync.Mutex
-	cleanupWorkerCancel       context.CancelFunc
-	cleanupWorkerWG           sync.WaitGroup
-	cleanupWorkerWake         chan struct{}
-	cleanupRunsMu             sync.Mutex
-	cleanupRuns               map[*taskResourceCleanupRun]struct{}
+	bulkMoveBeforeLockForTest             func()
+	cleanupWorkerLifecycleMu              sync.Mutex
+	cleanupWorkerMu                       sync.Mutex
+	archiveReclaimBackfillMu              sync.Mutex
+	archiveReclaimBackfillAfterWorktreeID string
+	archiveReclaimWakeCutoff              time.Time
+	archiveReclaimWakeAfterID             string
+	archiveReclaimWakeDone                bool
+	cleanupWorkerCancel                   context.CancelFunc
+	cleanupWorkerWG                       sync.WaitGroup
+	cleanupWorkerWake                     chan struct{}
+	cleanupRunsMu                         sync.Mutex
+	cleanupRuns                           map[*taskResourceCleanupRun]struct{}
 	// repoResolveMu serializes the check-then-create sections of
 	// FindOrCreateRepository and FindOrCreateRepositoryByLocalPath so two
 	// resolvers racing to register the same not-yet-known repository (by
@@ -530,6 +728,8 @@ type Service struct {
 	pendingActionProjectionMu       sync.Mutex
 	pendingActionProjectionEpoch    string
 	pendingActionProjectionSequence uint64
+	pendingActionProjectionObserved map[string]pendingActionProjectionState
+	pendingActionSnapshotValues     map[string]pendingActionProjectionState
 	lastPendingActionProjections    map[string]pendingActionProjectionState
 }
 
@@ -537,6 +737,111 @@ type Service struct {
 // required before a newly created child can be returned or launched.
 type WorkspacePolicyAttacher interface {
 	AttachWorkspacePolicy(ctx context.Context, taskID, parentID string, policy WorkspacePolicy) error
+}
+
+// SetAgentProjectsEnabled gates project task creation from the typed runtime
+// flag configured during backend startup.
+func (s *Service) SetAgentProjectsEnabled(enabled bool) {
+	s.agentProjectsEnabled = enabled
+}
+
+// SetAgentProjectTaskAuthorizer installs the project-domain check used by the
+// workflow-free task creation path.
+func (s *Service) SetAgentProjectTaskAuthorizer(authorizer func(context.Context, *CreateTaskRequest) error) {
+	s.agentProjectTaskAuthorizer = authorizer
+}
+
+// SetAgentProjectActionAuthorizer installs the membership check used by
+// project-level archive and delete operations.
+func (s *Service) SetAgentProjectActionAuthorizer(authorizer func(context.Context, string, string) error) {
+	s.agentProjectActionAuthorizer = authorizer
+}
+
+// SetProjectTurnCompletedObserver installs the project worker lifecycle hook
+// invoked after a turn completion commits.
+func (s *Service) SetProjectTurnCompletedObserver(observer func(context.Context, string, string)) {
+	s.projectTurnCompletedObserver = observer
+}
+
+// ClearProjectCoordinatorNativeSession clears provider resume identities before
+// an enforced delegation mode change starts a fresh native session.
+// SetProjectWorkerChatAdmitter wires the project review guard consulted for
+// operator chat input to direct project workers.
+func (s *Service) SetProjectWorkerChatAdmitter(admitter func(context.Context, string, string, string) error) {
+	s.projectWorkerChatAdmitter = admitter
+}
+
+// SetProjectPendingInputChecker installs the queue-level pending-input probe
+// used by project worker review and coordinator mode-change guards.
+func (s *Service) SetProjectPendingInputChecker(checker func(context.Context, string) (bool, error)) {
+	s.projectPendingInputChecker = checker
+}
+
+// ProjectWorkerHasPendingInput reports durable clarification questions or
+// queued input that block acceptance and coordinator mode changes.
+func (s *Service) ProjectWorkerHasPendingInput(ctx context.Context, taskID string) (bool, error) {
+	if s == nil || taskID == "" || s.messages == nil || s.projectPendingInputChecker == nil {
+		return false, errors.New("project input inventory is unavailable")
+	}
+	sessions, err := s.ListTaskSessions(ctx, taskID)
+	if err != nil {
+		return false, err
+	}
+	ids := make([]string, 0, len(sessions))
+	for _, session := range sessions {
+		if session == nil || session.ID == "" {
+			return false, errors.New("project session identity is incomplete")
+		}
+		ids = append(ids, session.ID)
+	}
+	pending, err := s.GetPendingActionsForSessions(ctx, ids)
+	if err != nil || len(pending) > 0 {
+		return len(pending) > 0, err
+	}
+	return s.projectPendingInputChecker(ctx, taskID)
+}
+
+// AdmitProjectWorkerChat serially advances a project worker generation on chat
+// admission and rejects cleanup-blocked input before side effects.
+func (s *Service) AdmitProjectWorkerChat(ctx context.Context, taskID string) error {
+	if s.projectWorkerChatAdmitter == nil || s.tasks == nil {
+		return nil
+	}
+	task, err := s.tasks.GetTask(ctx, taskID)
+	if err != nil || task == nil || task.AgentProjectID == "" || task.ParentID == "" || task.AgentProjectTier == models.AgentProjectTierCoordinator {
+		return nil
+	}
+	return s.projectWorkerChatAdmitter(ctx, task.WorkspaceID, task.AgentProjectID, task.ID)
+}
+
+func (s *Service) ClearProjectCoordinatorNativeSession(ctx context.Context, sessionID string) error {
+	if s.sessions == nil {
+		return nil
+	}
+	for _, key := range []string{
+		"acp_session_id", "downstream_acp_session_id", "native_session_id", "provider_session_id",
+		"kandev_project_delegation_enforced", "kandev.project_delegation",
+	} {
+		if err := s.sessions.SetSessionMetadataKey(ctx, sessionID, key, nil); err != nil {
+			return err
+		}
+	}
+	session, err := s.sessions.GetTaskSession(ctx, sessionID)
+	if err != nil || session == nil || session.DownstreamACPSessionID == "" {
+		return nil
+	}
+	session.DownstreamACPSessionID = ""
+	return s.sessions.UpdateTaskSession(ctx, session)
+}
+
+func (s *Service) SetAgentProjectContextPathResolver(resolver func(string) (string, error)) {
+	s.agentProjectContextPathResolver = resolver
+}
+
+func (s *Service) SetAgentProjectPrimaryRepositoryIDResolver(
+	resolver func(context.Context, string, string) (string, error),
+) {
+	s.agentProjectPrimaryRepositoryIDResolver = resolver
 }
 
 // AutoArchiveCoordinator owns the full lifecycle transition for automatic
@@ -596,16 +901,38 @@ func (s *Service) SetSecretStore(secretStore secrets.SecretStore) {
 	s.secretStore = secretStore
 }
 
+// SetExecutorProviderCatalog wires the plugin-owned remote executor catalog.
+// The narrow model interface keeps task orchestration independent of plugins.
+func (s *Service) SetExecutorProviderCatalog(catalog models.ExecutorProviderCatalog) {
+	s.executorProviderCatalog = catalog
+}
+
 // SetWorkspaceSecretDeleter wires workspace-secret cleanup to workspace
 // deletion. The callback runs only after the repository cascade succeeds.
 func (s *Service) SetWorkspaceSecretDeleter(deleter WorkspaceSecretDeleter) {
 	s.workspaceSecretDeleter = deleter
 }
 
+func (s *Service) SetWorkspaceRepositoryRecentUseDeleter(deleter WorkspaceRepositoryRecentUseDeleter) {
+	s.workspaceRepositoryRecentUseDeleter = deleter
+}
+
 // SetWorkspacePolicyAttacher installs the canonical child-workspace
 // coordinator used by every CreateTask caller.
 func (s *Service) SetWorkspacePolicyAttacher(attacher WorkspacePolicyAttacher) {
 	s.workspacePolicyAttacher = attacher
+}
+
+// SetProjectRepositorySourceReader wires the Office-owned project source
+// lookup used when a root task omits its repository selection.
+func (s *Service) SetProjectRepositorySourceReader(reader ProjectRepositorySourceReader) {
+	s.projectRepositorySourceReader = reader
+}
+
+// SetProjectWorkspaceReader wires Office project membership validation for
+// task creation paths that explicitly select a project.
+func (s *Service) SetProjectWorkspaceReader(reader ProjectWorkspaceReader) {
+	s.projectWorkspaceReader = reader
 }
 
 // SetTaskLifecycleCoordinator installs the canonical destructive task
@@ -657,49 +984,68 @@ func (s *Service) SetWorkflowTaskArchiveCoordinator(coordinator WorkflowTaskArch
 	s.workflowTaskArchiveCoordinator = coordinator
 }
 
+// SetMCPSelectionWriter wires task-scope MCP persistence. It is optional so
+// focused task-service users can keep the existing task contract.
+func (s *Service) SetMCPSelectionWriter(writer MCPSelectionWriter) {
+	s.mcpSelectionWriter = writer
+}
+
 // NewService creates a new task service
 func NewService(repos Repos, eventBus bus.EventBus, log *logger.Logger, discoveryConfig RepositoryDiscoveryConfig) *Service {
-	return &Service{
-		workspaces:            repos.Workspaces,
-		tasks:                 repos.Tasks,
-		taskRepos:             repos.TaskRepos,
-		workspaceFolders:      repos.WorkspaceFolders,
-		workflows:             repos.Workflows,
-		messages:              repos.Messages,
-		attachments:           repos.Attachments,
-		turns:                 repos.Turns,
-		sessions:              repos.Sessions,
-		gitSnapshots:          repos.GitSnapshots,
-		repoEntities:          repos.RepoEntities,
-		desktopRootStore:      repos.DiscoveryRoots,
-		repositorySets:        repos.RepositorySets,
-		branchPolicies:        repos.BranchPolicies,
-		repositoryCleanup:     repos.RepositoryCleanup,
-		executors:             repos.Executors,
-		environments:          repos.Environments,
-		taskEnvironments:      repos.TaskEnvironments,
-		reviews:               repos.Reviews,
-		resourceCleanups:      repos.ResourceCleanups,
-		statusSummaries:       repos.StatusSummaries,
-		taskActivity:          repos.TaskActivity,
-		subagentContexts:      repos.SubagentContexts,
-		usage:                 repos.Usage,
-		eventBus:              eventBus,
-		logger:                log,
-		discoveryConfig:       discoveryConfig,
-		discoveryCache:        make(map[string]discoveryCacheEntry),
-		discoveryFlights:      make(map[string]*discoveryFlight),
-		discoveryNow:          time.Now,
-		discoveryScanRoot:     scanRootForRepos,
-		filesystemWarnings:    fsdiagnostics.NewWarningLimiter(0),
-		branchFetcher:         newBranchFetcher(log.Zap()),
-		lastTaskActivity:      make(map[string]v1.ForegroundActivity),
-		lastTaskSubagentCount: make(map[string]int),
+	svc := &Service{
+		workspaces:                    repos.Workspaces,
+		tasks:                         repos.Tasks,
+		taskRepos:                     repos.TaskRepos,
+		workspaceFolders:              repos.WorkspaceFolders,
+		workflows:                     repos.Workflows,
+		messages:                      repos.Messages,
+		attachments:                   repos.Attachments,
+		turns:                         repos.Turns,
+		turnChanges:                   repos.TurnChanges,
+		sessions:                      repos.Sessions,
+		gitSnapshots:                  repos.GitSnapshots,
+		repoEntities:                  repos.RepoEntities,
+		desktopRootStore:              repos.DiscoveryRoots,
+		repositorySets:                repos.RepositorySets,
+		branchPolicies:                repos.BranchPolicies,
+		repositoryCleanup:             repos.RepositoryCleanup,
+		executors:                     repos.Executors,
+		environments:                  repos.Environments,
+		taskEnvironments:              repos.TaskEnvironments,
+		reviews:                       repos.Reviews,
+		resourceCleanups:              repos.ResourceCleanups,
+		statusSummaries:               repos.StatusSummaries,
+		taskActivity:                  repos.TaskActivity,
+		subagentContexts:              repos.SubagentContexts,
+		usage:                         repos.Usage,
+		backgroundWork:                repos.BackgroundWork,
+		recoveryOperations:            repos.RecoveryOperations,
+		agentProfiles:                 repos.AgentProfiles,
+		agentProfileExecutorValidator: repos.AgentProfileExecutorValidator,
+		eventBus:                      eventBus,
+		logger:                        log,
+		discoveryConfig:               discoveryConfig,
+		discoveryCache:                make(map[string]discoveryCacheEntry),
+		discoveryRootCache:            make(map[string]discoveryRootCacheEntry),
+		discoveryFlights:              make(map[string]*discoveryFlight),
+		discoveryNow:                  time.Now,
+		filesystemWarnings:            fsdiagnostics.NewWarningLimiter(0),
+		branchFetcher:                 newBranchFetcher(log.Zap()),
+		lastTaskActivity:              make(map[string]v1.ForegroundActivity),
+		lastTaskSubagentCount:         make(map[string]int),
+		stallNotifiedSessions:         make(map[string]map[string]struct{}),
+		taskDeletePreviews:            make(map[string]taskDeletePreview),
+		managementClaimLocks:          parentMutex{locks: make(map[string]*sync.Mutex)},
 		// Focused service tests do not run backend composition. Production
 		// replaces this fallback with a database-allocated generation.
-		pendingActionProjectionEpoch: "1",
-		lastPendingActionProjections: make(map[string]pendingActionProjectionState),
+		pendingActionProjectionEpoch:    "1",
+		pendingActionProjectionObserved: make(map[string]pendingActionProjectionState),
+		pendingActionSnapshotValues:     make(map[string]pendingActionProjectionState),
+		lastPendingActionProjections:    make(map[string]pendingActionProjectionState),
 	}
+	svc.recoveryOperationRunnerID = uuid.NewString()
+	svc.recoveryOperationRunners = make(map[string]*workspaceRecoveryRunner)
+	return svc
 }
 
 // SetWorktreeCleanup sets the worktree cleanup handler for task deletion.
@@ -717,14 +1063,27 @@ func (s *Service) setCleanupDoneForTestHook(ch chan struct{}) {
 }
 
 // SetBranchMaterializer wires the mid-session worktree materializer for
-// AddBranchToTask. Optional — when unset, MCP add_branch only inserts the
-// task_repositories row and the worktree appears on next session launch.
+// AddBranchToTask. It may be unset for pre-launch tasks, whose worktrees are
+// created on the next session launch; live tasks require the materializer.
 func (s *Service) SetBranchMaterializer(m BranchMaterializer) {
 	s.branchMaterializer = m
 }
 
 func (s *Service) SetWorkspaceSourceMaterializer(m WorkspaceSourceMaterializer) {
 	s.workspaceSourceMaterializer = m
+}
+
+// SetWorkspaceSourceRescanner wires live tracker updates for adoption and
+// detach. Optional — without it, attachment rows persist and the next session
+// launch builds the tracker graph from the inventory.
+func (s *Service) SetWorkspaceSourceRescanner(r WorkspaceSourceRescanner) {
+	s.workspaceSourceRescanner = r
+}
+
+// SetNestedWorkspaceExclusioner wires the managed Git exclude used when a
+// task root is nested inside another attached checkout.
+func (s *Service) SetNestedWorkspaceExclusioner(e NestedWorkspaceExclusioner) {
+	s.nestedWorkspaceExclusioner = e
 }
 
 // SetWorkspaceSourceProviderRefresher wires the best-effort live MCP provider
@@ -761,6 +1120,28 @@ func (s *Service) SetExecutionStopper(stopper TaskExecutionStopper) {
 	s.executionStopper = stopper
 }
 
+// SetSessionExecutionRegistry wires the live-execution reader (agent runtime
+// lifecycle manager) used by the session reconciliation sweep to distinguish
+// an active session whose backing actor is still registered in this process
+// from one whose actor is gone. Optional: without it the sweep's active-task
+// pass (stall detection and orphaned-session healing) is skipped rather than
+// guessing, because "no live execution" cannot be verified.
+func (s *Service) SetSessionExecutionRegistry(registry SessionExecutionRegistry) {
+	s.sessionExecutionRegistry = registry
+}
+
+// SetStallDetectionThreshold configures the event-silence window after which
+// the session reconciliation sweep classifies an execution-less active
+// session as stalled (tasks.stallDetectionThreshold, default 2h). Non-positive
+// values keep the default. The orphaned-session healing grace window is
+// derived from this threshold (twice its value).
+func (s *Service) SetStallDetectionThreshold(threshold time.Duration) {
+	if threshold <= 0 {
+		return
+	}
+	s.stallDetectionThreshold = threshold
+}
+
 // SetClarificationCanceller wires terminal clarification cleanup for session
 // transitions owned by the task service.
 func (s *Service) SetClarificationCanceller(canceller TerminalClarificationCanceller) {
@@ -775,11 +1156,35 @@ func (s *Service) SetParkedProjectionCanceller(canceller ParkedProjectionCancell
 	s.parkedProjectionCanceller = canceller
 }
 
+// SetSessionCeilingReleaser wires session-ceiling release (orchestrator) for
+// the same task service-owned bulk paths SetParkedProjectionCanceller covers.
+func (s *Service) SetSessionCeilingReleaser(releaser SessionCeilingReleaser) {
+	s.sessionCeilingReleaser = releaser
+}
+
 // SetRowLivenessProber wires the runtime-aware executors_running liveness probe
 // (satisfied by the lifecycle adapter). It is optional; when unwired, cleanup
 // treats every row as Unknown.
 func (s *Service) SetRowLivenessProber(prober TaskRowLivenessProber) {
 	s.rowLivenessProber = prober
+}
+
+// SetExecutionLivenessChecker wires the in-memory execution-store lookup
+// (satisfied by the lifecycle adapter) used by the orphan-session
+// reconciliation sweep. It is optional; when unwired the sweep is inert,
+// because absent-from-store is its only local dead signal. Production also
+// wires SetPendingRemoteRecoveryChecker so a remote owner absent from this
+// process's execution store is not mistaken for a dead session.
+func (s *Service) SetExecutionLivenessChecker(checker TaskExecutionLivenessChecker) {
+	s.executionLivenessChecker = checker
+}
+
+// SetPendingRemoteRecoveryChecker wires the exact remote owner lookup used by
+// reconciliation to avoid settling a session whose remote execution is still
+// awaiting authenticated recovery. The callback receives the persisted
+// executor identity observed for the session; it must not perform recovery.
+func (s *Service) SetPendingRemoteRecoveryChecker(checker func(sessionID, executionID string) bool) {
+	s.pendingRemoteRecoveryChecker = checker
 }
 
 // SetContextWindowResetter wires the guarded context-window reset callback
@@ -808,6 +1213,13 @@ func (s *Service) SetGitArchiveCapture(capture GitArchiveCapture) {
 // SetWorkflowStepCreator wires the workflow step creator for workflow creation.
 func (s *Service) SetWorkflowStepCreator(creator WorkflowStepCreator) {
 	s.workflowStepCreator = creator
+}
+
+// SetExecutorSaveObserver wires the observer notified after every executor
+// create/update commits. Optional — a Service with no observer wired saves
+// executors exactly as before.
+func (s *Service) SetExecutorSaveObserver(observer ExecutorSaveObserver) {
+	s.executorSaveObserver = observer
 }
 
 func (s *Service) SetWorkspaceBootstrapper(bootstrapper WorkspaceBootstrapper) {
@@ -852,6 +1264,31 @@ func (s *Service) SetContributionDestinationPreparer(preparer ContributionDestin
 
 // SetPRTaskResolver wires the GitHub PR→task resolver for PR-number search.
 // Optional — when unset, search by PR number is a no-op.
+// SetTurnChangeContentService installs the source-aware historical reader so
+// Git-backed turns and legacy SQL rows share one read path.
+func (s *Service) SetTurnChangeContentService(content *changes.ContentService) {
+	s.turnChangeContent = content
+}
+
+// TurnChangePreservationRetrier owns bounded retries of pending terminal
+// preservation without extending the agent-running indicator.
+type TurnChangePreservationRetrier interface {
+	RetryPending(context.Context) (changes.PreservationRetryResult, error)
+}
+
+func (s *Service) SetTurnChangePreservationRetrier(retrier TurnChangePreservationRetrier) {
+	s.turnChangePreservationRetrier = retrier
+}
+
+// TurnHistoryCleanup drains task/session deletion ref receipts without policy.
+type TurnHistoryCleanup interface {
+	CleanupDeletionIntents(context.Context) (int64, error)
+}
+
+func (s *Service) SetTurnHistoryCleanup(cleanup TurnHistoryCleanup) {
+	s.turnHistoryCleanup = cleanup
+}
+
 func (s *Service) SetPRTaskResolver(resolver PRTaskResolver) {
 	s.prTaskResolver = resolver
 }
@@ -889,11 +1326,40 @@ func (s *Service) SetRemoteBranchLister(lister RemoteBranchLister) {
 	s.remoteBranchLister = lister
 }
 
+// RemoteOriginBranchLister lists heads from a host checkout's configured
+// origin using the workspace-scoped Git credential boundary.
+type RemoteOriginBranchLister interface {
+	ListLocalOriginBranches(
+		ctx context.Context,
+		repositoryPath string,
+		request repoclone.GitCredentialRequest,
+	) ([]string, error)
+}
+
+// SetRemoteOriginBranchLister wires authenticated origin inspection for local
+// repositories selected by clone-capable executors.
+func (s *Service) SetRemoteOriginBranchLister(lister RemoteOriginBranchLister) {
+	s.remoteOriginBranchLister = lister
+}
+
 // SetRepositorySelectionResolver wires server-side inspection for first-use
 // plugin repository selections. The resolver is optional for focused callers;
 // plugin selections fail closed when it is not wired.
 func (s *Service) SetRepositorySelectionResolver(resolver RepositorySelectionResolver) {
 	s.repositorySelectionResolver = resolver
+}
+
+// SetPluginInsecureHTTPPolicy wires the live, read-only per-provider opt-in
+// policy owned by the plugin service. A nil policy means HTTPS-only.
+func (s *Service) SetPluginInsecureHTTPPolicy(policy func(string) bool) {
+	s.pluginInsecureHTTPPolicy = policy
+}
+
+func (s *Service) allowsInsecureHTTPForProvider(providerID string) bool {
+	if s.pluginInsecureHTTPPolicy == nil {
+		return false
+	}
+	return s.pluginInsecureHTTPPolicy(providerID)
 }
 
 // RepoCloneLocation reports the base path the orchestrator clones repos into

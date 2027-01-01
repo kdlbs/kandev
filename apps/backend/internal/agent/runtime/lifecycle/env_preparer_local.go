@@ -19,6 +19,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/shellexec"
 	"github.com/kandev/kandev/internal/common/subproc"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/worktree"
 )
 
@@ -66,21 +67,34 @@ func (p *LocalPreparer) Prepare(ctx context.Context, req *EnvPrepareRequest, onP
 	if req.WorkspaceReuseRequired {
 		step := beginStep("Validate workspace")
 		reportProgress(onProgress, step, 0, 1)
-		info, statErr := os.Stat(workspacePath)
-		if workspacePath == "" || statErr != nil || !info.IsDir() {
-			completeStepError(&step, "required workspace is unavailable")
-			return &EnvPrepareResult{Success: false, Steps: []PrepareStep{step}, ErrorMessage: step.Error, Error: worktree.ErrReuseWorktreeUnavailable, Duration: time.Since(start)}, nil
+		var reuseErr error
+		switch workspacePath {
+		case "":
+			reuseErr = permanentLocalWorkspaceReuseRefusal("the required workspace path is empty")
+		default:
+			info, statErr := os.Stat(workspacePath)
+			switch {
+			case statErr != nil:
+				reuseErr = localWorkspaceInspectionFailure("inspect required workspace", statErr)
+			case !info.IsDir():
+				reuseErr = permanentLocalWorkspaceReuseRefusal("the required workspace path is not a directory")
+			}
 		}
-		if req.RepositoryID != "" || req.RepositoryPath != "" {
+		if reuseErr != nil {
+			completeStepError(&step, "required workspace is unavailable")
+			return &EnvPrepareResult{Success: false, Steps: []PrepareStep{step}, ErrorMessage: step.Error, Error: reuseErr, Duration: time.Since(start)}, nil
+		}
+		if (req.RepositoryID != "" || req.RepositoryPath != "") && !localWorkspaceUsesEstablishedRoot(req) {
 			if err := validateLocalRepositoryWorkspace(ctx, workspacePath, req.RepositoryPath); err != nil {
 				completeStepError(&step, "workspace is not the expected Git repository checkout")
+				prepErr := fmt.Errorf("validate local repository workspace: %w", err)
 				return &EnvPrepareResult{
 					Success:      false,
 					Steps:        []PrepareStep{step},
 					ErrorMessage: step.Error,
 					Duration:     time.Since(start),
-					Error:        worktree.ErrReuseWorktreeUnavailable,
-				}, fmt.Errorf("validate local repository workspace: %w", err)
+					Error:        prepErr,
+				}, prepErr
 			}
 		}
 		completeStepSuccess(&step)
@@ -123,7 +137,7 @@ func (p *LocalPreparer) Prepare(ctx context.Context, req *EnvPrepareRequest, onP
 			Error:        prepErr,
 		}, prepErr
 	}
-	if req.RepositoryID != "" || req.RepositoryPath != "" {
+	if (req.RepositoryID != "" || req.RepositoryPath != "") && !localWorkspaceUsesEstablishedRoot(req) {
 		if err := validateLocalRepositoryWorkspace(ctx, workspacePath, req.RepositoryPath); err != nil {
 			completeStepError(&step, "workspace is not the expected Git repository checkout")
 			steps = append(steps, step)
@@ -134,7 +148,7 @@ func (p *LocalPreparer) Prepare(ctx context.Context, req *EnvPrepareRequest, onP
 				Steps:        steps,
 				ErrorMessage: step.Error,
 				Duration:     time.Since(start),
-				Error:        worktree.ErrReuseWorktreeUnavailable,
+				Error:        prepErr,
 			}, prepErr
 		}
 	}
@@ -144,50 +158,20 @@ func (p *LocalPreparer) Prepare(ctx context.Context, req *EnvPrepareRequest, onP
 	stepIdx++
 
 	// Step 2: Checkout target branch (only when it differs from current).
-	if effectiveBranch != "" {
-		currentBranch := readCurrentBranchForLocal(workspacePath)
-		if currentBranch != "" && currentBranch == effectiveBranch {
-			// Workspace already on the target branch — "use current state"
-			// path, no git ops, no risk of failing on dirty/unmerged index.
-			step = beginStep("Checkout branch")
-			step.Command = fmt.Sprintf("git checkout %s", effectiveBranch)
-			step.Output = fmt.Sprintf("already on %q, skipping", effectiveBranch)
-			completeStepSuccess(&step)
-			steps = append(steps, step)
-			reportProgress(onProgress, step, stepIdx, totalSteps)
-			stepIdx++
-		} else {
-			// User picked a different branch — switch the working tree.
-			step = beginStep("Checkout branch")
-			if req.RemoteSyncHandled {
-				step.Command = fmt.Sprintf("git checkout %s", effectiveBranch)
-			} else {
-				step.Command = fmt.Sprintf("git fetch origin %s && git checkout %s", effectiveBranch, effectiveBranch)
-			}
-			reportProgress(onProgress, step, stepIdx, totalSteps)
-			output, err := checkoutBranch(
-				ctx, workspacePath, effectiveBranch, gitCredentialValues(req.Env), req.RemoteSyncHandled,
-			)
-			if err != nil {
-				errMsg := fmt.Sprintf("failed to checkout branch %q: %s", effectiveBranch, output)
-				completeStepError(&step, errMsg)
-				steps = append(steps, step)
-				reportProgress(onProgress, step, stepIdx, totalSteps)
-				prepErr := fmt.Errorf("checkout branch: %w", err)
-				return &EnvPrepareResult{
-					Success:      false,
-					Steps:        steps,
-					ErrorMessage: errMsg,
-					Duration:     time.Since(start),
-					Error:        prepErr,
-				}, prepErr
-			}
-			step.Output = output
-			completeStepSuccess(&step)
-			steps = append(steps, step)
-			reportProgress(onProgress, step, stepIdx, totalSteps)
-			stepIdx++
+	if effectiveBranch != "" && !localWorkspaceUsesEstablishedRoot(req) {
+		step, checkoutErr := prepareLocalCheckoutStep(ctx, req, workspacePath, effectiveBranch, onProgress, stepIdx, totalSteps)
+		steps = append(steps, step)
+		reportProgress(onProgress, step, stepIdx, totalSteps)
+		if checkoutErr != nil {
+			return &EnvPrepareResult{
+				Success:      false,
+				Steps:        steps,
+				ErrorMessage: step.Error,
+				Duration:     time.Since(start),
+				Error:        checkoutErr,
+			}, checkoutErr
 		}
+		stepIdx++
 	}
 
 	// Step 3: Run setup script (if provided)
@@ -201,6 +185,42 @@ func (p *LocalPreparer) Prepare(ctx context.Context, req *EnvPrepareRequest, onP
 		WorkspacePath: workspacePath,
 		Duration:      time.Since(start),
 	}, nil
+}
+
+func prepareLocalCheckoutStep(ctx context.Context, req *EnvPrepareRequest, workspacePath, effectiveBranch string, onProgress PrepareProgressCallback, stepIdx, totalSteps int) (PrepareStep, error) {
+	step := beginStep("Checkout branch")
+	currentBranch := readCurrentBranchForLocal(workspacePath)
+	if currentBranch != "" && currentBranch == effectiveBranch {
+		// Workspace already on the target branch. The use-current-state path does
+		// not run Git operations that could fail on a dirty or unmerged index.
+		step.Command = fmt.Sprintf("git checkout %s", effectiveBranch)
+		step.Output = fmt.Sprintf("already on %q, skipping", effectiveBranch)
+		completeStepSuccess(&step)
+		return step, nil
+	}
+
+	if req.RemoteSyncHandled {
+		step.Command = fmt.Sprintf("git checkout %s", effectiveBranch)
+	} else {
+		step.Command = fmt.Sprintf("git fetch origin %s && git checkout %s", effectiveBranch, effectiveBranch)
+	}
+	reportProgress(onProgress, step, stepIdx, totalSteps)
+	output, err := checkoutBranch(ctx, workspacePath, effectiveBranch, gitCredentialValues(req.Env), req.RemoteSyncHandled)
+	if err != nil {
+		errMsg := fmt.Sprintf("failed to checkout branch %q: %s", effectiveBranch, output)
+		completeStepError(&step, errMsg)
+		return step, fmt.Errorf("checkout branch: %w", err)
+	}
+	step.Output = output
+	completeStepSuccess(&step)
+	return step, nil
+}
+
+func localWorkspaceUsesEstablishedRoot(req *EnvPrepareRequest) bool {
+	if req == nil {
+		return false
+	}
+	return req.WorkspaceLayout == workspaceLayoutCurrentRoot || req.WorkspaceLayout == workspaceLayoutKandevDirectory
 }
 
 func validateLocalRepositoryWorkspace(ctx context.Context, workspacePath, repositoryPath string) error {
@@ -218,59 +238,85 @@ func validateLocalRepositoryWorkspace(ctx context.Context, workspacePath, reposi
 	if err != nil {
 		return err
 	}
-	if workspaceCommonDir != repositoryCommonDir {
-		return worktree.ErrReuseWorktreeUnavailable
+	workspaceCommonInfo, err := os.Stat(workspaceCommonDir)
+	if err != nil {
+		return localWorkspaceInspectionFailure("inspect workspace Git common directory", err)
+	}
+	repositoryCommonInfo, err := os.Stat(repositoryCommonDir)
+	if err != nil {
+		return localWorkspaceInspectionFailure("inspect repository Git common directory", err)
+	}
+	if !workspaceCommonInfo.IsDir() || !repositoryCommonInfo.IsDir() {
+		return permanentLocalWorkspaceReuseRefusal("a Git common directory is not a directory")
+	}
+	if !os.SameFile(workspaceCommonInfo, repositoryCommonInfo) {
+		return permanentLocalWorkspaceReuseRefusal("the workspace and repository belong to different Git repositories")
 	}
 	return nil
 }
 
+func permanentLocalWorkspaceReuseRefusal(reason string) error {
+	return fmt.Errorf("%w: %w", worktree.ErrReuseWorktreeUnavailable,
+		taskmodels.PermanentWorkspaceReuseError(reason))
+}
+
+func localWorkspaceInspectionFailure(operation string, cause error) error {
+	return fmt.Errorf("%w: %s: %w", worktree.ErrReuseWorktreeUnavailable, operation, cause)
+}
+
 func localGitTopLevel(ctx context.Context, path string) (string, error) {
 	info, err := os.Stat(path)
-	if err != nil || !info.IsDir() {
-		return "", worktree.ErrReuseWorktreeUnavailable
+	if err != nil {
+		return "", localWorkspaceInspectionFailure("inspect workspace path", err)
+	}
+	if !info.IsDir() {
+		return "", permanentLocalWorkspaceReuseRefusal("the required workspace path is not a directory")
 	}
 	cmd := subproc.NewGitCommand(ctx, "rev-parse", "--show-toplevel")
 	cmd.Dir = path
 	out, err := subproc.RunGitCombinedOutputClass(ctx, subproc.GitLifecycle, cmd)
 	if err != nil {
-		return "", worktree.ErrReuseWorktreeUnavailable
+		return "", localWorkspaceInspectionFailure("inspect workspace Git root", err)
 	}
 	root := strings.TrimSpace(string(out))
 	if root == "" {
-		return "", worktree.ErrReuseWorktreeUnavailable
+		return "", permanentLocalWorkspaceReuseRefusal("the workspace has no Git root")
 	}
 	return root, nil
 }
 
 // localGitCommonDir returns the canonical Git directory shared by a checkout
-// and all of its linked worktrees. Comparing this value, instead of the
-// worktree top-level paths, proves that a linked worktree belongs to the
-// selected repository while still rejecting an unrelated Git checkout.
+// and all of its linked worktrees. Its filesystem identity, rather than its
+// path spelling, proves that a linked worktree belongs to the selected
+// repository while still rejecting an unrelated Git checkout.
 func localGitCommonDir(ctx context.Context, path string) (string, error) {
 	info, err := os.Stat(path)
-	if err != nil || !info.IsDir() {
-		return "", worktree.ErrReuseWorktreeUnavailable
+	if err != nil {
+		return "", localWorkspaceInspectionFailure("inspect Git directory path", err)
+	}
+	if !info.IsDir() {
+		return "", permanentLocalWorkspaceReuseRefusal("the required Git directory path is not a directory")
 	}
 	cmd := subproc.NewGitCommand(ctx, "rev-parse", "--git-common-dir")
 	cmd.Dir = path
 	out, err := subproc.RunGitCombinedOutputClass(ctx, subproc.GitLifecycle, cmd)
 	if err != nil {
-		return "", worktree.ErrReuseWorktreeUnavailable
+		return "", localWorkspaceInspectionFailure("inspect Git common directory", err)
 	}
 	commonDir := strings.TrimSpace(string(out))
 	if commonDir == "" {
-		return "", worktree.ErrReuseWorktreeUnavailable
+		return "", permanentLocalWorkspaceReuseRefusal("the repository has no Git common directory")
 	}
 	if !filepath.IsAbs(commonDir) {
 		commonDir = filepath.Join(path, commonDir)
 	}
 	commonDir, err = filepath.Abs(commonDir)
 	if err != nil {
-		return "", worktree.ErrReuseWorktreeUnavailable
+		return "", localWorkspaceInspectionFailure("resolve Git common directory path", err)
 	}
 	commonDir, err = filepath.EvalSymlinks(commonDir)
 	if err != nil {
-		return "", worktree.ErrReuseWorktreeUnavailable
+		return "", localWorkspaceInspectionFailure("resolve Git common directory symlinks", err)
 	}
 	return filepath.Clean(commonDir), nil
 }

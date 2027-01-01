@@ -1,3 +1,4 @@
+import { expect, type Locator } from "@playwright/test";
 import type { SeedData } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
 import { pollUntil } from "./poll-until";
@@ -27,6 +28,22 @@ export const REVIEW_PRS = [
     repositoryName: "E2E-Repo-feat-second-review",
   },
 ] as const;
+
+export async function expectReviewPRFiles(changesPanel: Locator, repositoryName: string) {
+  const groups = changesPanel.getByTestId("changes-repo-group");
+  await expect(groups).toHaveCount(REVIEW_PRS.length, { timeout: 20_000 });
+  for (const pr of REVIEW_PRS) {
+    const group = groups.filter({
+      has: changesPanel.page().locator(`a[href$="/pull/${pr.number}"]`),
+    });
+    const file = group
+      .getByTestId("pr-files-section")
+      .locator(
+        `[data-changes-file=${JSON.stringify(REVIEW_SHARED_FILE)}][data-pr-key="${REVIEW_OWNER}/${repositoryName}/${pr.number}"]`,
+      );
+    await expect(file).toBeVisible({ timeout: 30_000 });
+  }
+}
 
 export async function seedMultiPRReviewTask(
   apiClient: ApiClient,

@@ -11,6 +11,7 @@ export const defaultNeedsYouInboxState: NeedsYouInboxSliceState = {
     byWorkspaceId: {},
     generationByWorkspaceId: {},
     refreshTick: 0,
+    manualRetryTick: 0,
   },
 };
 
@@ -22,6 +23,7 @@ const emptyWorkspaceState = (): NeedsYouInboxWorkspaceState => ({
   hasMore: false,
   status: "idle",
   appliedGeneration: 0,
+  lastAppliedOk: false,
 });
 
 // Typed against the full `AppState` (the zustand slices-pattern shape), not
@@ -63,6 +65,7 @@ export const createNeedsYouInboxSlice = (set: ImmerSet): NeedsYouInboxSlice => (
         hasMore: page.hasMore,
         status: "ready",
         appliedGeneration: generation,
+        lastAppliedOk: true,
       };
     }),
 
@@ -93,11 +96,17 @@ export const createNeedsYouInboxSlice = (set: ImmerSet): NeedsYouInboxSlice => (
         hasMore: seed.hasMore,
         status: "idle",
         appliedGeneration: 0,
+        lastAppliedOk: false,
       };
     }),
 
   bumpNeedsYouInboxRefreshTick: () =>
     set((draft) => {
       draft.needsYouInbox.refreshTick += 1;
+    }),
+
+  requestNeedsYouInboxRetry: () =>
+    set((draft) => {
+      draft.needsYouInbox.manualRetryTick += 1;
     }),
 });

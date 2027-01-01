@@ -1,0 +1,989 @@
+{
+  "generated_at": "2026-12-18T14:29:53.409Z",
+  "assets": [
+    {
+      "name": "compact-changes-list",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-changes-panel--compact-changes-list.png",
+      "test": "mobile-changes-panel.spec.ts",
+      "caption": "Flat phone list with full basenames, directory context, and compact actions."
+    },
+    {
+      "name": "compact-changes-list-360",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-changes-panel--compact-changes-list-360.png",
+      "test": "mobile-changes-panel.spec.ts",
+      "caption": "Flat phone Changes list at 360px keeps directory context below each name."
+    },
+    {
+      "name": "compact-changes-list-669",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-changes-panel--compact-changes-list-669.png",
+      "test": "mobile-changes-panel.spec.ts",
+      "caption": "Flat phone Changes list at 669px keeps directory context below each name."
+    },
+    {
+      "name": "compact-changes-tree",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-changes-panel--compact-changes-tree.png",
+      "test": "mobile-changes-panel.spec.ts",
+      "caption": "Phone Changes list gives filenames the primary width and groups file actions."
+    },
+    {
+      "name": "compact-changes-tree-669",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-changes-panel--compact-changes-tree-669.png",
+      "test": "mobile-changes-panel.spec.ts",
+      "caption": "Phone Changes tree at 669px keeps its 8px gutter and 44px rows."
+    },
+    {
+      "name": "compact-file-actions",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-changes-panel--compact-file-actions.png",
+      "test": "mobile-changes-panel.spec.ts",
+      "caption": "Full file path and touch actions in the phone menu."
+    },
+    {
+      "name": "file-delete-confirmation-820px",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-file-confirmations--file-delete-confirmation-820px.png",
+      "test": "mobile-file-confirmations.spec.ts",
+      "caption": "File deletion confirmation on a 820px touch viewport"
+    },
+    {
+      "name": "mobile-changes-last-row",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-large-changes-virtualization--mobile-changes-last-row.png",
+      "test": "mobile-large-changes-virtualization.spec.ts",
+      "caption": "The final changed file clears the fixed review progress bar on phone."
+    },
+    {
+      "name": "mobile-changes-last-row-diff",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-large-changes-virtualization--mobile-changes-last-row-diff.png",
+      "test": "mobile-large-changes-virtualization.spec.ts",
+      "caption": "Phone Changes opens the final file diff path correctly after menu dismissal and resize."
+    },
+    {
+      "name": "mobile-chat-context",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-file-tree-chat-context--mobile-chat-context.png",
+      "test": "mobile-file-tree-chat-context.spec.ts",
+      "caption": "Pixel 5 Chat composer with a folder context chip"
+    },
+    {
+      "name": "mobile-composer-direct-open-350-narrow-v15",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-direct-open-350-narrow-v15.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Direct keyboard opening at 360px keeps the latest response, focused draft and Send within the visible viewport."
+    },
+    {
+      "name": "mobile-composer-direct-open-350-narrow-v16",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-direct-open-350-narrow-v16.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "A focused two-line draft at 360px keeps the latest response and full Send button when the keyboard opens directly to 350px."
+    },
+    {
+      "name": "mobile-composer-dismissed-response",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-dismissed-response.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Latest chat response remains visible and reachable at 360px after dismissing the simulated phone keyboard."
+    },
+    {
+      "name": "mobile-composer-dismissed-response-v15",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-dismissed-response-v15.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response remains visible and center-hit-testable after keyboard dismissal."
+    },
+    {
+      "name": "mobile-composer-dismissed-response-v16",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-dismissed-response-v16.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response remains visible and center-hit-testable after keyboard dismissal."
+    },
+    {
+      "name": "mobile-composer-five-line-growth-v14",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--five-line-keyboard-growth-v14.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response stays visible above the composer while the focused draft grows from two to five lines."
+    },
+    {
+      "name": "mobile-composer-five-line-keyboard-growth-v15",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-five-line-keyboard-growth-v15.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Latest response remains readable while a focused phone composer grows from two to five lines."
+    },
+    {
+      "name": "mobile-composer-five-line-keyboard-growth-v16",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-five-line-keyboard-growth-v16.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response remains readable while a focused phone composer grows from two to five lines."
+    },
+    {
+      "name": "mobile-composer-five-lines-before-keyboard-v14",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--five-lines-before-keyboard-v14.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response remains readable above the composer when a five-line draft is present before the simulated keyboard opens."
+    },
+    {
+      "name": "mobile-composer-five-lines-before-keyboard-v15",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-five-lines-before-keyboard-v15.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "A pre-existing five-line draft keeps the latest response readable when the keyboard opens at 393px."
+    },
+    {
+      "name": "mobile-composer-five-lines-before-keyboard-v16",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-five-lines-before-keyboard-v16.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "A pre-existing five-line draft keeps the latest response visible when the keyboard opens at 393px."
+    },
+    {
+      "name": "mobile-composer-growth-recovered-two-lines-v14",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--growth-recovered-two-lines-v14.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response remains aligned inside the transcript after reducing a five-line draft to two lines."
+    },
+    {
+      "name": "mobile-composer-growth-recovered-two-lines-v15",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-growth-recovered-two-lines-v15.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response remains aligned inside the transcript after reducing a five-line draft to two lines."
+    },
+    {
+      "name": "mobile-composer-growth-recovered-two-lines-v16",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-growth-recovered-two-lines-v16.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response remains aligned inside the transcript after reducing a five-line draft to two lines."
+    },
+    {
+      "name": "mobile-composer-keyboard-active-ready-to-send-v16",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-active-ready-to-send-v16.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Latest response, focused draft and complete Send control remain usable with the keyboard open before sending."
+    },
+    {
+      "name": "mobile-composer-keyboard-dismissed-response-v13",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--keyboard-dismissed-response-v13.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "After keyboard dismissal, the latest reply remains above the restored composer and is checked for center hit testing."
+    },
+    {
+      "name": "mobile-composer-keyboard-dismissed-response-v14",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--keyboard-dismissed-response-v14.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "After keyboard dismissal the latest response remains above the restored composer and passes center hit testing."
+    },
+    {
+      "name": "mobile-composer-keyboard-five-line-growth-v13",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--keyboard-five-line-growth-v13.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "At 393px, the latest reply remains readable while the focused draft grows to five lines and Send stays within the simulated keyboard viewport."
+    },
+    {
+      "name": "mobile-composer-keyboard-overlay",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-overlay.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Phone task chat keeps the latest response and usage controls above a simulated keyboard while editing."
+    },
+    {
+      "name": "mobile-composer-keyboard-overlay-v12",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-overlay-v12.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Phone chat at 360px keeps the latest response visible above the focused composer with a simulated 415px keyboard viewport."
+    },
+    {
+      "name": "mobile-composer-keyboard-overlay-v13",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--keyboard-overlay-v13.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "After narrow-width reflows, the latest reply, visible usage indicator, editor and Send remain reachable during the simulated keyboard overlay."
+    },
+    {
+      "name": "mobile-composer-keyboard-overlay-v14",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--keyboard-overlay-v14.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Latest response, usage controls, editor and Send remain reachable while the simulated keyboard is open."
+    },
+    {
+      "name": "mobile-composer-keyboard-overlay-v15",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-overlay-v15.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response, usage controls, editor and Send remain reachable while the simulated keyboard is open."
+    },
+    {
+      "name": "mobile-composer-keyboard-overlay-v16",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-overlay-v16.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response, usage controls, editor and Send remain reachable while the simulated keyboard is open."
+    },
+    {
+      "name": "mobile-composer-keyboard-resized",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-resized.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Phone task chat keeps the latest response above the composer after a keyboard viewport resize."
+    },
+    {
+      "name": "mobile-composer-keyboard-resized-v12",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-resized-v12.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Phone chat at 360px keeps the latest response visible after a simulated 415px-to-500px keyboard viewport resize."
+    },
+    {
+      "name": "mobile-composer-keyboard-resized-v13",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--keyboard-resized-v13.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest reply and composer remain in view after the simulated keyboard viewport grows from 415px to 500px."
+    },
+    {
+      "name": "mobile-composer-keyboard-resized-v14",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--keyboard-resized-v14.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response remains visible above the composer after changing the simulated keyboard viewport height."
+    },
+    {
+      "name": "mobile-composer-keyboard-resized-v15",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-resized-v15.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Latest response and composer remain in view after changing the simulated keyboard viewport height."
+    },
+    {
+      "name": "mobile-composer-keyboard-resized-v16",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-resized-v16.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The response and composer remain in view after changing the simulated keyboard viewport height."
+    },
+    {
+      "name": "mobile-composer-keyboard-restored-v13",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-restored-v13.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Composer remains focused and usable after the keyboard has been dismissed and the viewport restored."
+    },
+    {
+      "name": "mobile-composer-keyboard-restored-v14",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-restored-v14.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Composer focus and the follow-up draft remain usable after keyboard dismissal and viewport recovery."
+    },
+    {
+      "name": "mobile-composer-keyboard-send-v13",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-send-v13.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Latest phone composer capture keeps usage, Send and the response flow reachable after a keyboard-active send."
+    },
+    {
+      "name": "mobile-composer-keyboard-send-v14",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-send-v14.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Phone composer keeps usage controls and Send visible for a keyboard-active multiline send."
+    },
+    {
+      "name": "mobile-composer-keyboard-sized",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-sized.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Phone task chat with usage controls and a multiline draft at a shorter viewport."
+    },
+    {
+      "name": "mobile-composer-keyboard-two-line-narrow-v13",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--keyboard-two-line-narrow-v13.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "At 360px, the latest reply and 44px Send target stay visible above the keyboard-docked composer with a two-line draft."
+    },
+    {
+      "name": "mobile-composer-prompt-menu",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-prompt-mention-composer--mobile-composer-prompt-menu.png",
+      "test": "mobile-prompt-mention-composer.spec.ts",
+      "caption": "Saved-prompt suggestions stay attached directly above the keyboard-resized composer"
+    },
+    {
+      "name": "mobile-composer-restored",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-restored.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Phone task chat after keyboard dismissal and viewport recovery with the composer focused."
+    },
+    {
+      "name": "mobile-composer-restored-v15",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-restored-v15.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Composer focus and follow-up input survive keyboard dismissal and viewport restoration."
+    },
+    {
+      "name": "mobile-composer-restored-v16",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-restored-v16.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Composer focus and follow-up input survive keyboard dismissal and viewport restoration."
+    },
+    {
+      "name": "mobile-composer-short-height-330-wide-v16",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-short-height-330-wide-v16.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The complete Send control and latest response remain reachable at a 330px keyboard viewport."
+    },
+    {
+      "name": "mobile-composer-short-height-350-wide-v16",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-short-height-350-wide-v16.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The complete Send control and latest response remain reachable at a 350px keyboard viewport."
+    },
+    {
+      "name": "mobile-composer-two-line-narrow-v14",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--two-line-narrow-v14.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response and focused two-line draft remain visible at 360px with the simulated keyboard open."
+    },
+    {
+      "name": "mobile-composer-two-line-narrow-v15",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-two-line-narrow-v15.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response and two-line draft remain visible at 360px while the keyboard is open."
+    },
+    {
+      "name": "mobile-composer-two-lines-keyboard-open-wide-v16",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-two-lines-keyboard-open-wide-v16.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "A focused two-line draft at 393px keeps the latest response visible when the keyboard opens directly to 415px."
+    },
+    {
+      "name": "mobile-create-compact-boundary-419",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-compact-boundary-419.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Focused prompt caret remains inside the scrollable body at 419px."
+    },
+    {
+      "name": "mobile-create-compact-boundary-420",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-compact-boundary-420.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Focused prompt caret remains inside the scrollable body at 420px."
+    },
+    {
+      "name": "mobile-create-disabled-reason",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-disabled-reason.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "The disabled phone action explains the missing title without a shortcut overlay."
+    },
+    {
+      "name": "mobile-create-empty",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-empty.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Phone List Create Task empty state with disabled submit and Cancel visible."
+    },
+    {
+      "name": "mobile-create-expanded",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-expanded.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Phone Create Task with Advanced settings open and the form body as its scroll area."
+    },
+    {
+      "name": "mobile-create-keyboard",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-keyboard.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Phone Create Task with a simulated reduced visual viewport and pinned footer."
+    },
+    {
+      "name": "mobile-create-keyboard-260",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-keyboard-260.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Phone Create Task remains editable with Cancel and Start task visible at 260px."
+    },
+    {
+      "name": "mobile-create-keyboard-330",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-keyboard-330.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Phone Create Task remains editable with Cancel and Start task visible at 330px."
+    },
+    {
+      "name": "mobile-create-keyboard-panned",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-keyboard-panned.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Phone Create Task remains editable with Cancel and Start task visible at 330px."
+    },
+    {
+      "name": "mobile-create-keyboard-restored",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-keyboard-restored.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Phone Create Task after keyboard viewport restoration with prompt and focus retained."
+    },
+    {
+      "name": "mobile-create-options-chosen",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-options-chosen.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "An intentional Create without starting agent choice creates exactly one task."
+    },
+    {
+      "name": "mobile-create-options-delayed",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-options-delayed.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "After the tooltip delay, the phone Plan mode choice remains readable and hit-testable."
+    },
+    {
+      "name": "mobile-create-options-open",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-options-open.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Short-screen More options opens once without creating or submitting a task."
+    },
+    {
+      "name": "mobile-create-plan-mode-chosen",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-plan-mode-chosen.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "An intentional Plan mode choice creates exactly one task."
+    },
+    {
+      "name": "mobile-create-reloaded",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-reloaded.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Phone List after reload with the created task present exactly once."
+    },
+    {
+      "name": "mobile-file-tree-copy-menu",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-file-tree-path-copy--mobile-file-tree-copy-menu.png",
+      "test": "mobile-file-tree-path-copy.spec.ts",
+      "caption": "Files row menu with Copy path"
+    },
+    {
+      "name": "mobile-file-tree-menu",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-file-tree-chat-context--mobile-file-tree-menu.png",
+      "test": "mobile-file-tree-chat-context.spec.ts",
+      "caption": "Pixel 5 Files row overflow menu with Add to chat context"
+    },
+    {
+      "name": "mobile-files-393",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-large-file-tree-virtualization--mobile-files-393.png",
+      "test": "mobile-large-file-tree-virtualization.spec.ts",
+      "caption": "Nested phone Files tree at 393px with aligned 44px rows and menu targets."
+    },
+    {
+      "name": "mobile-files-669",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-large-file-tree-virtualization--mobile-files-669.png",
+      "test": "mobile-large-file-tree-virtualization.spec.ts",
+      "caption": "Nested phone Files tree at 669px with aligned 44px rows and menu targets."
+    },
+    {
+      "name": "mobile-files-last-menu-320",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-large-file-tree-virtualization--mobile-files-last-menu-320.png",
+      "test": "mobile-large-file-tree-virtualization.spec.ts",
+      "caption": "Final file action menu remains open after a center touch at 320px."
+    },
+    {
+      "name": "mobile-files-last-menu-393",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-large-file-tree-virtualization--mobile-files-last-menu-393.png",
+      "test": "mobile-large-file-tree-virtualization.spec.ts",
+      "caption": "Final file action menu remains open after a center touch at 393px."
+    },
+    {
+      "name": "mobile-files-last-path",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-large-file-tree-virtualization--mobile-files-last-path.png",
+      "test": "mobile-large-file-tree-virtualization.spec.ts",
+      "caption": "Phone Files tree keeps the final file and its menu target after resize and scroll."
+    },
+    {
+      "name": "mobile-list-views-all-tasks",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-list-saved-views--mobile-list-views-all-tasks.png",
+      "test": "mobile-list-saved-views.spec.ts",
+      "caption": "All tasks saved view and its results in the phone List after switching tabs."
+    },
+    {
+      "name": "mobile-list-views-before",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-list-saved-views--mobile-list-views-before.png",
+      "test": "mobile-list-saved-views.spec.ts",
+      "caption": "Archived saved view and its results in the phone List before switching tabs."
+    },
+    {
+      "name": "mobile-quick-chat-keyboard",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-quick-chat-idle-dot--mobile-quick-chat-keyboard.png",
+      "test": "mobile-quick-chat-idle-dot.spec.ts",
+      "caption": "Tablet-width Quick Chat keeps its editor and Send inside the visible keyboard area."
+    },
+    {
+      "name": "mobile-send",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-send.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Phone task chat with a multiline draft and Send visible after usage appears."
+    },
+    {
+      "name": "mobile-send-v15",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-send-v15.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Phone composer keeps usage controls and Send visible for a keyboard-active multiline send."
+    },
+    {
+      "name": "mobile-send-v16",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-send-v16.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Phone composer keeps usage controls and Send visible for a keyboard-active multiline send."
+    },
+    {
+      "name": "task-create-recovery-phone",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-recovery--task-create-recovery-phone.png",
+      "test": "mobile-task-create-recovery.spec.ts",
+      "caption": "Phone recovery actions stay above the safe area with 44px targets."
+    },
+    {
+      "name": "mobile-composer-keyboard-active-ready-to-send-v17",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-active-ready-to-send-v17.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Latest response, focused draft, and complete Send control remain usable with the phone keyboard open before sending."
+    },
+    {
+      "name": "mobile-composer-keyboard-active-after-send-v17",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-active-after-send-v17.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response remains readable above the focused composer after sending with the phone keyboard open."
+    },
+    {
+      "name": "mobile-composer-keyboard-dismissed-after-send-v17",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-dismissed-after-send-v17.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response remains reachable after keyboard dismissal following a send."
+    },
+    {
+      "name": "mobile-composer-direct-open-350-narrow-v17",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-direct-open-350-narrow-v17.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "A focused two-line draft at 360px keeps the latest response and full Send button when the keyboard opens directly to 350px."
+    },
+    {
+      "name": "mobile-composer-two-lines-keyboard-open-wide-v17",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-two-lines-keyboard-open-wide-v17.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "A focused two-line draft at 393px keeps the latest response visible when the keyboard opens directly to 415px."
+    },
+    {
+      "name": "mobile-composer-short-height-330-wide-v17",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-short-height-330-wide-v17.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response and full Send button remain available at a 330px keyboard viewport."
+    },
+    {
+      "name": "mobile-composer-short-height-350-wide-v17",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-short-height-350-wide-v17.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response and full Send button remain available at a 350px keyboard viewport."
+    },
+    {
+      "name": "mobile-composer-five-lines-before-keyboard-v17",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-five-lines-before-keyboard-v17.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "A five-line draft already present before keyboard opening keeps the latest response visible."
+    },
+    {
+      "name": "mobile-composer-five-line-keyboard-growth-v17",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-five-line-keyboard-growth-v17.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response remains readable while the focused composer grows to five lines."
+    },
+    {
+      "name": "mobile-composer-growth-recovered-two-lines-v17",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-growth-recovered-two-lines-v17.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The response remains aligned after a five-line draft shrinks back to two lines."
+    },
+    {
+      "name": "mobile-composer-keyboard-resized-v17",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-resized-v17.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Response, editor, caret and Send remain within bounds while the keyboard viewport changes."
+    },
+    {
+      "name": "mobile-composer-two-line-narrow-v17",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-two-line-narrow-v17.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The response and focused two-line draft remain visible at 360px."
+    },
+    {
+      "name": "mobile-composer-restored-v17",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-restored-v17.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response and composer remain available after viewport restoration."
+    },
+    {
+      "name": "mobile-composer-keyboard-overlay-v17",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-overlay-v17.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Usage, response and focused composer remain usable with the simulated keyboard open."
+    },
+    {
+      "name": "mobile-composer-direct-open-350-narrow-v18",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-direct-open-350-narrow-v18.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "A focused two-line draft, complete Send row, and latest response remain reachable when the phone keyboard opens directly to 350px."
+    },
+    {
+      "name": "mobile-composer-short-height-350-wide-v18",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-short-height-350-wide-v18.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response and full Send button remain available at a 350px keyboard viewport."
+    },
+    {
+      "name": "mobile-composer-short-height-330-wide-v18",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-short-height-330-wide-v18.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response and full Send button remain available at a 330px keyboard viewport."
+    },
+    {
+      "name": "mobile-composer-keyboard-active-ready-to-send-v18",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-active-ready-to-send-v18.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Latest response, focused draft, and complete Send control remain usable with the phone keyboard open before sending."
+    },
+    {
+      "name": "mobile-composer-keyboard-active-after-send-v18",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-active-after-send-v18.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response remains readable above the focused composer after sending with the phone keyboard open."
+    },
+    {
+      "name": "mobile-composer-keyboard-dismissed-after-send-v18",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-dismissed-after-send-v18.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response remains reachable after the phone keyboard is dismissed following a send."
+    },
+    {
+      "name": "mobile-composer-direct-open-350-narrow-v19",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-direct-open-350-narrow-v19.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "At 360px, the oversized latest response stays top-aligned and readable while the focused two-line draft and complete Send target remain available at a 350px keyboard viewport."
+    },
+    {
+      "name": "mobile-composer-keyboard-active-after-send-v19",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-active-after-send-v19.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The oversized generated response stays pinned to a stable readable portion above the focused composer after a keyboard-active send."
+    },
+    {
+      "name": "mobile-composer-keyboard-panned-v20",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-panned-v20.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response, focused draft, and complete Send target remain inside the visible phone viewport at offsetTop 210px and height 350px."
+    },
+    {
+      "name": "mobile-composer-keyboard-pan-recovered-v20",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-pan-recovered-v20.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The focused draft and latest response return to their visible positions when the phone viewport pans back to the top."
+    },
+    {
+      "name": "mobile-composer-keyboard-active-after-send-v21",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-active-after-send-v21.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "At 393x727 after a keyboard-active send, the latest response and complete composer remain visible with simulated visualViewport offsetTop 0 and height 415px."
+    },
+    {
+      "name": "mobile-composer-keyboard-active-ready-to-send-v22",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-active-ready-to-send-v22.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "At 393x727 before sending, the latest response, focused multiline draft, usage controls and complete Send remain usable with simulated visualViewport offsetTop 0 and height 415px."
+    },
+    {
+      "name": "mobile-composer-keyboard-active-after-send-v22",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-active-after-send-v22.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "At 393x727 after keyboard-active send, the latest response remains readable above the complete composer with visualViewport offsetTop 0 and height 415px."
+    },
+    {
+      "name": "mobile-composer-keyboard-panned-v22",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-panned-v22.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "At 393x727 with visualViewport offsetTop 210px and height 350px, the latest response and complete focused composer remain visible."
+    },
+    {
+      "name": "mobile-composer-keyboard-pan-recovered-v22",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-pan-recovered-v22.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "At 393x727 after returning the visual viewport to offsetTop 0 and height 415px, the response and focused composer recover."
+    },
+    {
+      "name": "mobile-composer-keyboard-active-ready-to-send-v23",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-active-ready-to-send-v23.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "At 393x727 before sending, the latest response, focused multiline draft, usage controls and complete Send remain usable with simulated visualViewport offsetTop 0 and height 415px."
+    },
+    {
+      "name": "mobile-composer-keyboard-active-after-send-v23",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-active-after-send-v23.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "At 393x727 after keyboard-active send, the latest response remains readable above the complete composer with simulated visualViewport offsetTop 0 and height 415px."
+    },
+    {
+      "name": "mobile-composer-keyboard-panned-v23",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-panned-v23.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "At 393x727 with simulated visualViewport offsetTop 210px and height 350px, the latest response and complete focused composer remain visible."
+    },
+    {
+      "name": "mobile-composer-keyboard-pan-recovered-v23",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-pan-recovered-v23.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "At 393x727 after returning the simulated visualViewport to offsetTop 0 and height 415px, the response and focused composer recover."
+    },
+    {
+      "name": "mobile-composer-keyboard-dismissed-after-send-v23",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-dismissed-after-send-v23.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "After the 393px keyboard-active send and keyboard dismissal, the completed response remains visible and the composer is reachable."
+    },
+    {
+      "name": "mobile-composer-direct-open-350-narrow-v23",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-direct-open-350-narrow-v23.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "A focused two-line draft, complete Send row, and stable latest response remain reachable at a 360px layout width with a 350px keyboard viewport."
+    },
+    {
+      "name": "mobile-composer-five-line-keyboard-growth-v23",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-five-line-keyboard-growth-v23.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "A five-line focused draft scrolls internally while the latest response and complete Send remain visible."
+    },
+    {
+      "name": "mobile-composer-short-height-330-wide-v23",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-short-height-330-wide-v23.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The latest response and full Send button remain available at a 330px keyboard viewport."
+    },
+    {
+      "name": "mobile-composer-restored-v23",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-restored-v23.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "The focused draft and transcript return to their standard layout after keyboard dismissal."
+    },
+    {
+      "name": "mobile-composer-fast-wheel-response-tail-v28",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-fast-wheel-response-tail-v28.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Fast wheel scrolling reaches the final response paragraph without snapping it away from the visible phone transcript."
+    }
+  ]
+}

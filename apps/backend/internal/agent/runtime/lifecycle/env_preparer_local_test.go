@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/worktree"
 )
 
@@ -60,8 +61,14 @@ func TestLocalPreparer_ReuseRequiredValidatesRepositoryIdentity(t *testing.T) {
 	if err == nil {
 		t.Fatal("Prepare() error = nil, want reuse identity rejection")
 	}
+	if !errors.Is(err, worktree.ErrReuseWorktreeUnavailable) || !errors.Is(err, taskmodels.ErrWorkspaceReusePermanent) {
+		t.Fatalf("Prepare() error = %v, want permanent reuse refusal", err)
+	}
 	if result == nil || result.Success {
 		t.Fatalf("Prepare() result = %#v, want failed result", result)
+	}
+	if !errors.Is(result.Error, worktree.ErrReuseWorktreeUnavailable) || !errors.Is(result.Error, taskmodels.ErrWorkspaceReusePermanent) {
+		t.Fatalf("Prepare() result error = %v, want permanent reuse refusal", result.Error)
 	}
 
 	result, err = preparer.Prepare(context.Background(), &EnvPrepareRequest{
@@ -75,6 +82,67 @@ func TestLocalPreparer_ReuseRequiredValidatesRepositoryIdentity(t *testing.T) {
 	}
 	if result == nil || !result.Success {
 		t.Fatalf("Prepare() matching reuse result = %#v, want success", result)
+	}
+}
+
+func TestValidateLocalRepositoryWorkspaceKeepsInspectionFailuresRetryable(t *testing.T) {
+	repositoryPath := initGitRepo(t)
+	missingPath := filepath.Join(t.TempDir(), "missing-workspace")
+	err := validateLocalRepositoryWorkspace(context.Background(), missingPath, repositoryPath)
+	if !errors.Is(err, os.ErrNotExist) || !errors.Is(err, worktree.ErrReuseWorktreeUnavailable) {
+		t.Fatalf("missing workspace error = %v, want filesystem and reuse identities", err)
+	}
+	if errors.Is(err, taskmodels.ErrWorkspaceReusePermanent) {
+		t.Fatalf("missing workspace inspection error = %v, want retryable refusal", err)
+	}
+
+	nonGitWorkspace := t.TempDir()
+	err = validateLocalRepositoryWorkspace(context.Background(), nonGitWorkspace, repositoryPath)
+	if err == nil || !errors.Is(err, worktree.ErrReuseWorktreeUnavailable) {
+		t.Fatalf("Git inspection error = %v, want reuse inspection failure", err)
+	}
+	if errors.Is(err, taskmodels.ErrWorkspaceReusePermanent) {
+		t.Fatalf("Git inspection error = %v, want retryable refusal", err)
+	}
+}
+
+func TestLocalPreparer_ReuseRequiredPreservesTemporaryWorkspaceInspectionFailure(t *testing.T) {
+	preparer := NewLocalPreparer(newTestLocalLogger())
+	missingPath := filepath.Join(t.TempDir(), "missing-workspace")
+	result, err := preparer.Prepare(context.Background(), &EnvPrepareRequest{
+		WorkspacePath:          missingPath,
+		WorkspaceReuseRequired: true,
+	}, nil)
+	if err != nil {
+		t.Fatalf("Prepare() error = %v, want result-based failure", err)
+	}
+	if result == nil || result.Success || !errors.Is(result.Error, os.ErrNotExist) ||
+		!errors.Is(result.Error, worktree.ErrReuseWorktreeUnavailable) {
+		t.Fatalf("Prepare() result error = %v, want filesystem and reuse identities", result)
+	}
+	if errors.Is(result.Error, taskmodels.ErrWorkspaceReusePermanent) {
+		t.Fatalf("Prepare() result error = %v, want retryable inspection failure", result.Error)
+	}
+}
+
+// @covers AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-002.1
+func TestValidateLocalRepositoryWorkspaceAcceptsCaseAliasedCommonDirectory(t *testing.T) {
+	parent := t.TempDir()
+	repositoryPath := filepath.Join(parent, "CaseIdentity")
+	if err := os.Mkdir(repositoryPath, 0o755); err != nil {
+		t.Fatalf("create mixed-case repository directory: %v", err)
+	}
+	initGitRepoAt(t, repositoryPath)
+	caseAlias := filepath.Join(parent, "caseidentity")
+	if _, err := os.Stat(caseAlias); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			t.Skip("filesystem is case-sensitive")
+		}
+		t.Fatalf("inspect case-aliased repository path: %v", err)
+	}
+
+	if err := validateLocalRepositoryWorkspace(context.Background(), repositoryPath, caseAlias); err != nil {
+		t.Fatalf("validateLocalRepositoryWorkspace() rejected the same repository through a case alias: %v", err)
 	}
 }
 
@@ -112,10 +180,55 @@ func TestLocalPreparer_AcceptsMatchingRepoBackedGitWorkspace(t *testing.T) {
 	}
 }
 
+func TestLocalPreparer_AllowsRepositoryInEstablishedFolderRoot(t *testing.T) {
+	workspacePath := t.TempDir()
+	repositoryPath := initGitRepo(t)
+	preparer := NewLocalPreparer(newTestLocalLogger())
+
+	result, err := preparer.Prepare(context.Background(), &EnvPrepareRequest{
+		WorkspacePath:          workspacePath,
+		RepositoryPath:         repositoryPath,
+		RepositoryID:           "repository-1",
+		WorkspaceLayout:        workspaceLayoutCurrentRoot,
+		WorkspaceReuseRequired: true,
+	}, nil)
+	if err != nil {
+		t.Fatalf("Prepare() error = %v", err)
+	}
+	if result == nil || !result.Success {
+		t.Fatalf("Prepare() result = %#v, want success", result)
+	}
+}
+
+func TestLocalPreparer_SkipsOuterRootCheckoutForEstablishedFolderRoot(t *testing.T) {
+	workspacePath := t.TempDir()
+	repositoryPath := initGitRepo(t)
+	preparer := NewLocalPreparer(newTestLocalLogger())
+
+	result, err := preparer.Prepare(context.Background(), &EnvPrepareRequest{
+		WorkspacePath:   workspacePath,
+		RepositoryPath:  repositoryPath,
+		RepositoryID:    "repository-1",
+		BaseBranch:      "main",
+		WorkspaceLayout: workspaceLayoutCurrentRoot,
+	}, nil)
+	if err != nil {
+		t.Fatalf("Prepare() error = %v", err)
+	}
+	if result == nil || !result.Success {
+		t.Fatalf("Prepare() result = %#v, want success", result)
+	}
+}
+
 // initGitRepo creates a minimal git repo with an initial commit and returns the path.
 func initGitRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
+	return initGitRepoAt(t, dir)
+}
+
+func initGitRepoAt(t *testing.T, dir string) string {
+	t.Helper()
 	// Start from a clean env: filter all GIT_* vars that may leak from parent
 	// processes (e.g. pre-commit hooks set GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE).
 	gitEnv := filterLocalTestGitEnv(os.Environ())
@@ -192,7 +305,7 @@ func isolateGitEnv(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	// Unset vars set by git hooks that would redirect commands to the host repo.
 	// Cannot use t.Setenv("", "") because GIT_DIR="" makes git fail differently.
-	for _, key := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"} {
+	for _, key := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"} {
 		if val, ok := os.LookupEnv(key); ok {
 			_ = os.Unsetenv(key)
 			t.Cleanup(func() { _ = os.Setenv(key, val) })

@@ -6,12 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	executoridentity "github.com/kandev/kandev/internal/executors/identity"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"os"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jmoiron/sqlx"
 
 	dbutil "github.com/kandev/kandev/internal/db"
@@ -27,6 +30,7 @@ type Store struct {
 	deploymentAppPersistenceMu sync.Mutex
 	appLifecycleLocksMu        sync.Mutex
 	appLifecycleLocks          map[string]*appRegistrationLifecycleLock
+	prWatchMigration           *PRWatchMigrationStats
 }
 
 type appRegistrationLifecycleLock struct {
@@ -58,6 +62,9 @@ func NewStore(writer, reader *sqlx.DB) (*Store, error) {
 	legacyUpgrade := settingsExists && !connectionsExists
 	if err := s.initSchema(legacyUpgrade); err != nil {
 		return nil, fmt.Errorf("github schema init: %w", err)
+	}
+	if err := s.migrateExecutorCreators(); err != nil {
+		return nil, err
 	}
 	return s, nil
 }
@@ -93,10 +100,17 @@ func (s *Store) lockAppRegistrationLifecycle(registrationID string) func() {
 // installs migrated from the single-repo schema get the column dropped to
 // `”` (empty) and the constraints rebuilt by `migratePRTablesForMultiRepo`.
 const createTablesSQL = `
+	-- github_pr_watches is task-owned (ADR 2026-08-31-task-owned-pr-watch-identity):
+	-- a searching watch (pr_number = 0) is canonical by (task_id, repository_id,
+	-- branch) and a discovered watch (pr_number != 0) is canonical by
+	-- (task_id, repository_id, pr_number). Both are enforced by the partial
+	-- unique indexes in applyIdempotentSchemaIndexes, not an inline UNIQUE
+	-- constraint here (SQLite can't express a partial UNIQUE inline).
+	-- session_id is optional provenance only - never a uniqueness component.
 	CREATE TABLE IF NOT EXISTS github_pr_watches (
 		id TEXT PRIMARY KEY,
 		workspace_id TEXT NOT NULL DEFAULT '',
-		session_id TEXT NOT NULL,
+		session_id TEXT NOT NULL DEFAULT '',
 		task_id TEXT NOT NULL,
 		repository_id TEXT NOT NULL DEFAULT '',
 		owner TEXT NOT NULL,
@@ -107,9 +121,9 @@ const createTablesSQL = `
 		last_comment_at DATETIME,
 		last_check_status TEXT DEFAULT '',
 		last_review_state TEXT DEFAULT '',
+		retired_at DATETIME,
 		created_at DATETIME NOT NULL,
-		updated_at DATETIME NOT NULL,
-		UNIQUE(session_id, repository_id, branch)
+		updated_at DATETIME NOT NULL
 	);
 
 	CREATE TABLE IF NOT EXISTS github_task_prs (
@@ -130,6 +144,7 @@ const createTablesSQL = `
 		review_state TEXT NOT NULL DEFAULT '',
 		checks_state TEXT NOT NULL DEFAULT '',
 		mergeable_state TEXT NOT NULL DEFAULT '',
+		has_merge_conflicts BOOLEAN,
 		merge_queue_state TEXT NOT NULL DEFAULT '',
 		merge_queue_position INTEGER,
 		merge_queue_entry_id TEXT NOT NULL DEFAULT '',
@@ -161,6 +176,8 @@ const createTablesSQL = `
 		auto_merge_observed_at DATETIME,
 		source TEXT NOT NULL DEFAULT '',
 		workflow_attention TEXT NOT NULL DEFAULT '',
+		inbox_evidence TEXT NOT NULL DEFAULT '',
+		check_summary TEXT NOT NULL DEFAULT '',
 		UNIQUE(task_id, repository_id, pr_number)
 	);
 
@@ -359,6 +376,7 @@ const createTablesSQL = `
 		expected_workspace_source TEXT NOT NULL DEFAULT '',
 		expected_workspace_generation BIGINT NOT NULL DEFAULT 0,
 		expected_installation_id BIGINT,
+		target_installation_id BIGINT,
 		expected_workspace_app_registration_id TEXT,
 		expected_personal_generation BIGINT NOT NULL DEFAULT 0,
 		expires_at TIMESTAMP NOT NULL,
@@ -415,6 +433,23 @@ const createTablesSQL = `
 		PRIMARY KEY (task_id, repository_id, pr_number)
 	);
 
+	CREATE TABLE IF NOT EXISTS github_fork_ci_approval_claims (
+		workspace_id TEXT NOT NULL,
+		owner TEXT NOT NULL,
+		repo TEXT NOT NULL,
+		run_id BIGINT NOT NULL,
+		run_attempt INTEGER NOT NULL,
+		head_sha TEXT NOT NULL DEFAULT '',
+		task_id TEXT NOT NULL DEFAULT '',
+		repository_id TEXT NOT NULL DEFAULT '',
+		pr_number INTEGER NOT NULL DEFAULT 0,
+		state TEXT NOT NULL DEFAULT 'claimed',
+		error TEXT NOT NULL DEFAULT '',
+		created_at DATETIME NOT NULL,
+		updated_at DATETIME NOT NULL,
+		PRIMARY KEY (workspace_id, owner, repo, run_id, run_attempt)
+	);
+
 	CREATE TABLE IF NOT EXISTS github_task_ci_pr_state (
 		task_id TEXT NOT NULL,
 		repository_id TEXT NOT NULL DEFAULT '',
@@ -440,6 +475,10 @@ const createTablesSQL = `
 		last_lifecycle_session_id TEXT,
 		last_error TEXT,
 		last_error_kind TEXT NOT NULL DEFAULT '',
+		fork_ci_approval_run_id BIGINT NOT NULL DEFAULT 0,
+		fork_ci_approval_run_attempt INTEGER NOT NULL DEFAULT 0,
+		fork_ci_approval_head_sha TEXT NOT NULL DEFAULT '',
+		fork_ci_approval_error_code TEXT NOT NULL DEFAULT '',
 		auto_fix_attempt_state TEXT NOT NULL DEFAULT 'acknowledged',
 		auto_fix_attempt_queue_entry_id TEXT NOT NULL DEFAULT '',
 		auto_fix_attempt_session_id TEXT NOT NULL DEFAULT '',
@@ -527,6 +566,9 @@ func (s *Store) initSchema(legacyUpgrade bool) error {
 	if err := s.initSchemaData(legacyUpgrade); err != nil {
 		return err
 	}
+	if err := s.addEnterpriseResourceColumns(); err != nil {
+		return err
+	}
 	if err := s.applyIdempotentSchemaIndexes(); err != nil {
 		return err
 	}
@@ -587,7 +629,13 @@ func (s *Store) applyIdempotentSchemaColumns() error {
 	if err := exec("github_pr_watches.last_review_state", `ALTER TABLE github_pr_watches ADD COLUMN last_review_state TEXT DEFAULT ''`); err != nil {
 		return err
 	}
+	if err := exec("github_pr_watches.retired_at", `ALTER TABLE github_pr_watches ADD COLUMN retired_at DATETIME`); err != nil {
+		return err
+	}
 	if err := exec("github_task_prs.mergeable_state", `ALTER TABLE github_task_prs ADD COLUMN mergeable_state TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
+	if err := exec("github_task_prs.has_merge_conflicts", `ALTER TABLE github_task_prs ADD COLUMN has_merge_conflicts BOOLEAN`); err != nil {
 		return err
 	}
 	// Phase 4 (multi-repo): per-repo PR association on github_task_prs.
@@ -629,6 +677,18 @@ func (s *Store) applyIdempotentSchemaColumns() error {
 }
 
 func (s *Store) initSchemaUpgrades() error {
+	if err := workspacescope.AddTeamManagedColumn(s.db, "github_auth_flows"); err != nil {
+		return err
+	}
+	if err := workspacescope.AddTeamManagedColumn(s.db, "github_workspace_connections"); err != nil {
+		return err
+	}
+	if err := s.addEnterpriseResourceColumns(); err != nil {
+		return err
+	}
+	if err := s.addEnterpriseAuthFlowColumns(); err != nil {
+		return err
+	}
 	if err := s.addTaskGitCredentialsMode(); err != nil {
 		return err
 	}
@@ -668,7 +728,13 @@ func (s *Store) initSchemaUpgrades() error {
 	if err := s.addTaskPRSourceColumn(); err != nil {
 		return err
 	}
+	if err := s.addTaskPRInboxEvidenceColumn(); err != nil {
+		return err
+	}
 	if err := s.addTaskPRWorkflowAttentionColumn(); err != nil {
+		return err
+	}
+	if err := s.addTaskPRCheckSummaryColumn(); err != nil {
 		return err
 	}
 	return nil
@@ -753,6 +819,25 @@ func (s *Store) addTaskPRWorkflowAttentionColumn() error {
 	return nil
 }
 
+// addTaskPRCheckSummaryColumn adds the bounded, head-scoped selected check
+// snapshot. Empty is the legacy/unobserved value and is not an assertion that
+// the snapshot was empty.
+func (s *Store) addTaskPRCheckSummaryColumn() error {
+	cols, err := s.tableColumns("github_task_prs")
+	if err != nil {
+		return fmt.Errorf("read github_task_prs columns: %w", err)
+	}
+	if _, ok := cols["check_summary"]; ok {
+		return nil
+	}
+	if _, err := s.db.Exec(schemaSQLForDriver(
+		`ALTER TABLE github_task_prs ADD COLUMN check_summary TEXT NOT NULL DEFAULT ''`, s.db.DriverName(),
+	)); err != nil && !dbutil.IsDuplicateColumnError(err) {
+		return fmt.Errorf("add github_task_prs.check_summary: %w", err)
+	}
+	return nil
+}
+
 // taskPROutcomeColumnDDL lists the five nullable PR-outcome-attribution
 // columns and their type fragments. Every column is nullable with no
 // DEFAULT (AC-01): NULL means "never observed" and must never be confused
@@ -832,11 +917,17 @@ func (s *Store) initSchemaData(legacyUpgrade bool) error {
 	if err := s.healTaskOwnedOrphans(); err != nil {
 		return err
 	}
+	if err := s.migratePRWatchesToTaskOwnership(); err != nil {
+		return fmt.Errorf("migrate PR watches to task ownership: %w", err)
+	}
 	if err := s.migrateTaskCIOptionsToPRScope(); err != nil {
 		return fmt.Errorf("migrate task CI options to PR scope: %w", err)
 	}
 	if err := s.backfillGitHubWorkspaceOwnership(); err != nil {
 		return err
+	}
+	if err := s.migrateWorkspaceRepoScopes(); err != nil {
+		return fmt.Errorf("migrate GitHub workspace repository scopes: %w", err)
 	}
 	if legacyUpgrade {
 		if err := s.seedLegacyWorkspaceConnections(); err != nil {
@@ -950,6 +1041,28 @@ func (s *Store) applyIdempotentSchemaIndexes() error {
 		s.db.DriverName(),
 	)); err != nil {
 		return fmt.Errorf("create idx_github_task_ci_pr_state_task: %w", err)
+	}
+	// Canonical PR-watch identity (ADR 2026-08-31-task-owned-pr-watch-identity):
+	// a searching watch is unique per (task, repository, branch); a discovered
+	// watch is unique per (task, repository, pr_number). session_id never
+	// participates. Partial indexes because SQLite can't express a
+	// conditional UNIQUE inline in CREATE TABLE. Applied unconditionally on
+	// every boot (fresh installs and post-migration upgrades alike) - once
+	// migratePRWatchesToTaskOwnership has deduplicated any legacy rows, both
+	// creations are no-ops that just confirm the invariant holds.
+	if _, err := s.db.Exec(schemaSQLForDriver(
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_github_pr_watches_searching
+			ON github_pr_watches (task_id, repository_id, branch) WHERE pr_number = 0`,
+		s.db.DriverName(),
+	)); err != nil {
+		return fmt.Errorf("create idx_github_pr_watches_searching: %w", err)
+	}
+	if _, err := s.db.Exec(schemaSQLForDriver(
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_github_pr_watches_discovered
+			ON github_pr_watches (task_id, repository_id, pr_number) WHERE pr_number != 0`,
+		s.db.DriverName(),
+	)); err != nil {
+		return fmt.Errorf("create idx_github_pr_watches_discovered: %w", err)
 	}
 	return nil
 }
@@ -1188,6 +1301,7 @@ func (s *Store) addGitHubAuthFlowExpectationColumns() error {
 		"expected_workspace_source":              `ALTER TABLE github_auth_flows ADD COLUMN expected_workspace_source TEXT NOT NULL DEFAULT ''`,
 		"expected_workspace_generation":          `ALTER TABLE github_auth_flows ADD COLUMN expected_workspace_generation BIGINT NOT NULL DEFAULT 0`,
 		"expected_installation_id":               `ALTER TABLE github_auth_flows ADD COLUMN expected_installation_id BIGINT`,
+		"target_installation_id":                 `ALTER TABLE github_auth_flows ADD COLUMN target_installation_id BIGINT`,
 		"expected_workspace_app_registration_id": `ALTER TABLE github_auth_flows ADD COLUMN expected_workspace_app_registration_id TEXT`,
 		"expected_personal_generation":           `ALTER TABLE github_auth_flows ADD COLUMN expected_personal_generation BIGINT NOT NULL DEFAULT 0`,
 	} {
@@ -1301,6 +1415,10 @@ func (s *Store) addTaskPRAgentAutomationColumns() error {
 			{"last_merge_result", "ALTER TABLE github_task_ci_pr_state ADD COLUMN last_merge_result TEXT NOT NULL DEFAULT ''"},
 			{"merge_retry_pending", "ALTER TABLE github_task_ci_pr_state ADD COLUMN merge_retry_pending BOOLEAN NOT NULL DEFAULT 0"},
 			{"last_error_kind", "ALTER TABLE github_task_ci_pr_state ADD COLUMN last_error_kind TEXT NOT NULL DEFAULT ''"},
+			{"fork_ci_approval_run_id", "ALTER TABLE github_task_ci_pr_state ADD COLUMN fork_ci_approval_run_id BIGINT NOT NULL DEFAULT 0"},
+			{"fork_ci_approval_run_attempt", "ALTER TABLE github_task_ci_pr_state ADD COLUMN fork_ci_approval_run_attempt INTEGER NOT NULL DEFAULT 0"},
+			{"fork_ci_approval_head_sha", "ALTER TABLE github_task_ci_pr_state ADD COLUMN fork_ci_approval_head_sha TEXT NOT NULL DEFAULT ''"},
+			{"fork_ci_approval_error_code", "ALTER TABLE github_task_ci_pr_state ADD COLUMN fork_ci_approval_error_code TEXT NOT NULL DEFAULT ''"},
 			{"last_queue_attempt_head_sha", "ALTER TABLE github_task_ci_pr_state ADD COLUMN last_queue_attempt_head_sha TEXT NOT NULL DEFAULT ''"},
 			{"last_queue_fix_event_id", "ALTER TABLE github_task_ci_pr_state ADD COLUMN last_queue_fix_event_id TEXT NOT NULL DEFAULT ''"},
 			{"last_queue_removal_cause", "ALTER TABLE github_task_ci_pr_state ADD COLUMN last_queue_removal_cause TEXT NOT NULL DEFAULT ''"},
@@ -1575,6 +1693,9 @@ func (s *Store) migratePRTablesForMultiRepo() error {
 	if dialect.IsPostgres(s.db.DriverName()) {
 		return nil
 	}
+	if err := s.addEnterpriseResourceColumns(); err != nil {
+		return err
+	}
 	for _, trigger := range []string{
 		"session_id TEXT NOT NULL UNIQUE",
 		"UNIQUE(session_id, repository_id)\n",
@@ -1596,17 +1717,18 @@ func (s *Store) migratePRTablesForMultiRepo() error {
 				last_comment_at DATETIME,
 				last_check_status TEXT DEFAULT '',
 				last_review_state TEXT DEFAULT '',
+				retired_at DATETIME,
 				created_at DATETIME NOT NULL,
 				updated_at DATETIME NOT NULL,
 				UNIQUE(session_id, repository_id, branch)
 			)`,
 			`INSERT INTO github_pr_watches_new (
 				id, workspace_id, session_id, task_id, repository_id, owner, repo, pr_number, branch,
-				last_checked_at, last_comment_at, last_check_status, last_review_state,
+				last_checked_at, last_comment_at, last_check_status, last_review_state, retired_at,
 				created_at, updated_at
 			) SELECT
 				id, COALESCE(workspace_id, ''), session_id, task_id, COALESCE(repository_id, ''), owner, repo, pr_number, branch,
-				last_checked_at, last_comment_at, last_check_status, last_review_state,
+				last_checked_at, last_comment_at, last_check_status, last_review_state, retired_at,
 				created_at, updated_at
 			FROM github_pr_watches`,
 		); err != nil {
@@ -1617,6 +1739,7 @@ func (s *Store) migratePRTablesForMultiRepo() error {
 		"github_task_prs",
 		"UNIQUE(task_id, pr_number)",
 		`CREATE TABLE github_task_prs_new (
+ github_host TEXT NOT NULL DEFAULT 'github.com',
 			id TEXT PRIMARY KEY,
 			workspace_id TEXT NOT NULL DEFAULT '',
 			task_id TEXT NOT NULL,
@@ -1634,6 +1757,7 @@ func (s *Store) migratePRTablesForMultiRepo() error {
 			review_state TEXT NOT NULL DEFAULT '',
 			checks_state TEXT NOT NULL DEFAULT '',
 			mergeable_state TEXT NOT NULL DEFAULT '',
+			has_merge_conflicts BOOLEAN,
 			merge_queue_state TEXT NOT NULL DEFAULT '',
 			merge_queue_position INTEGER,
 			merge_queue_entry_id TEXT NOT NULL DEFAULT '',
@@ -1665,6 +1789,8 @@ func (s *Store) migratePRTablesForMultiRepo() error {
 			auto_merge_observed_at DATETIME,
 			source TEXT NOT NULL DEFAULT '',
 			workflow_attention TEXT NOT NULL DEFAULT '',
+			inbox_evidence TEXT NOT NULL DEFAULT '',
+			check_summary TEXT NOT NULL DEFAULT '',
 			UNIQUE(task_id, repository_id, pr_number)
 		)`,
 		// The five outcome-attribution columns and source are selected
@@ -1674,23 +1800,25 @@ func (s *Store) migratePRTablesForMultiRepo() error {
 		// here already has them (fail-loud — startup would have aborted
 		// otherwise).
 		`INSERT INTO github_task_prs_new (
+ github_host,
 			id, workspace_id, task_id, repository_id, owner, repo, pr_number, pr_url, pr_title,
 			head_branch, base_branch, head_sha, author_login, state, review_state, checks_state,
-			mergeable_state, merge_queue_state, merge_queue_position, merge_queue_entry_id, merge_queue_entry_head_sha,
+			mergeable_state, has_merge_conflicts, merge_queue_state, merge_queue_position, merge_queue_entry_id, merge_queue_entry_head_sha,
 			merge_queue_estimated_time_to_merge_seconds, merge_queue_last_removal_id, merge_queue_last_removed_at,
 			merge_queue_last_removal_reason, merge_queue_last_removal_before_sha,
 			review_count, pending_review_count, comment_count,
 			additions, deletions, created_at, merged_at, closed_at, last_synced_at, detached_at, updated_at,
-			is_draft, changed_files, merged_by_login, closed_by_login, auto_merge_observed_at, source, workflow_attention
+			is_draft, changed_files, merged_by_login, closed_by_login, auto_merge_observed_at, source, workflow_attention, check_summary, inbox_evidence
 		) SELECT
+ github_host,
 			id, COALESCE(workspace_id, ''), task_id, COALESCE(repository_id, ''), owner, repo, pr_number, pr_url, pr_title,
 			head_branch, base_branch, COALESCE(head_sha, ''), author_login, state, review_state, checks_state,
-			mergeable_state, merge_queue_state, merge_queue_position, COALESCE(merge_queue_entry_id, ''), COALESCE(merge_queue_entry_head_sha, ''),
+			mergeable_state, has_merge_conflicts, merge_queue_state, merge_queue_position, COALESCE(merge_queue_entry_id, ''), COALESCE(merge_queue_entry_head_sha, ''),
 			merge_queue_estimated_time_to_merge_seconds, COALESCE(merge_queue_last_removal_id, ''), merge_queue_last_removed_at,
 			COALESCE(merge_queue_last_removal_reason, ''), COALESCE(merge_queue_last_removal_before_sha, ''),
 			review_count, pending_review_count, comment_count,
 			additions, deletions, created_at, merged_at, closed_at, last_synced_at, detached_at, updated_at,
-			is_draft, changed_files, merged_by_login, closed_by_login, auto_merge_observed_at, source, workflow_attention
+			is_draft, changed_files, merged_by_login, closed_by_login, auto_merge_observed_at, source, workflow_attention, check_summary, inbox_evidence
 		FROM github_task_prs`,
 	)
 }
@@ -1735,21 +1863,471 @@ func (s *Store) rebuildIfHasLegacyConstraint(table, legacyConstraint, createNew,
 	return tx.Commit()
 }
 
+// PRWatchMigrationStats reports the outcome of migratePRWatchesToTaskOwnership.
+// Populated only when the legacy session-scoped schema was detected; nil on a
+// fresh install or a database that has already been migrated. Callers (tests,
+// future health/metrics wiring) read this via Store.PRWatchMigrationStats
+// instead of relying on log scraping.
+type PRWatchMigrationStats struct {
+	RowsBefore        int
+	RowsAfter         int
+	OrphansRemoved    int
+	DuplicatesRemoved int
+}
+
+// PRWatchMigrationStats returns the aggregate counts from the most recent
+// canonical PR-watch migration performed during store initialization, or nil
+// when no legacy schema was found (fresh install / already migrated).
+func (s *Store) PRWatchMigrationStats() *PRWatchMigrationStats {
+	return s.prWatchMigration
+}
+
+// legacyPRWatchesUniqueConstraint is the pre-ADR-2026-08-31 constraint that
+// scoped watch identity to session_id instead of task_id. Its presence in
+// sqlite_master.sql is the idempotency trigger for
+// migratePRWatchesToTaskOwnership: a fresh install's createTablesSQL no
+// longer includes it, and a database that has already been migrated has had
+// it rebuilt away, so both cases skip the migration entirely.
+const legacyPRWatchesUniqueConstraint = "UNIQUE(session_id, repository_id, branch)"
+
+// migratePRWatchesToTaskOwnership makes github_pr_watches task-owned per
+// ADR-2026-08-31-task-owned-pr-watch-identity: a searching watch (pr_number =
+// 0) becomes canonical by (task_id, repository_id, branch) and a discovered
+// watch (pr_number != 0) becomes canonical by (task_id, repository_id,
+// pr_number), instead of the legacy (session_id, repository_id, branch).
+//
+// Idempotent and transactional: it only runs when the legacy UNIQUE
+// constraint is still present (checked via sqlite_master.sql), and either
+// fully commits or leaves every row untouched. It must run after this
+// process's pre-migration SnapshotSQLite backup (persistence.Provide runs
+// that backup before any repository store, including this one, opens its
+// schema - see internal/persistence/provider.go) so a failure here can
+// always be rolled back from the snapshot.
+//
+// Steps, in order: (1) clear session_id provenance for sessions that no
+// longer exist, (2) remove watches for tasks that no longer exist or whose
+// repository has been detached from the task (never polled - see
+// ListActivePRWatches - so safe to drop), (3) deduplicate remaining rows by
+// (task_id, repository_id, branch), preferring any discovered row and
+// merging the newest check/comment/review watermarks into the survivor, (4)
+// a second pass deduplicates by (task_id, repository_id, pr_number) in case
+// two different branches independently resolved to the same PR, and (5) the
+// table is rebuilt without the legacy constraint so the caller can install
+// the new partial unique indexes (applyIdempotentSchemaIndexes) without a
+// uniqueness violation.
+func (s *Store) migratePRWatchesToTaskOwnership() error {
+	if dialect.IsPostgres(s.db.DriverName()) {
+		return s.migratePRWatchesToTaskOwnershipRows(false)
+	}
+	hasLegacy, err := s.tableSQLContains("github_pr_watches", legacyPRWatchesUniqueConstraint)
+	if err != nil {
+		return fmt.Errorf("inspect github_pr_watches schema: %w", err)
+	}
+	if !hasLegacy {
+		return nil
+	}
+	return s.migratePRWatchesToTaskOwnershipRows(true)
+}
+
+func (s *Store) migratePRWatchesToTaskOwnershipRows(rebuild bool) error {
+	// Resolve table existence up front, on the shared pool, before opening
+	// the transaction below: the SQLite writer pool is capped to a single
+	// connection, so calling s.tableExists (which borrows a pool connection
+	// via s.db) once a transaction already holds that one connection
+	// deadlocks forever waiting for a connection that will never free up.
+	hasSessions := s.tableExists("sessions")
+	hasTasks := s.tableExists("tasks")
+	hasTaskRepositories := s.tableExists("task_repositories")
+
+	tx, err := s.db.Beginx()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	stats := &PRWatchMigrationStats{}
+	if err := tx.Get(&stats.RowsBefore, `SELECT COUNT(*) FROM github_pr_watches`); err != nil {
+		return fmt.Errorf("count PR watches before migration: %w", err)
+	}
+
+	if err := clearStalePRWatchSessionProvenance(tx, hasSessions); err != nil {
+		return err
+	}
+
+	orphansRemoved, err := removeOrphanedPRWatches(tx, hasTasks, hasTaskRepositories)
+	if err != nil {
+		return err
+	}
+	stats.OrphansRemoved = int(orphansRemoved)
+
+	var all []*PRWatch
+	if err := tx.Select(&all, `SELECT * FROM github_pr_watches`); err != nil {
+		return fmt.Errorf("load PR watches for dedup: %w", err)
+	}
+	toDelete, survivors := dedupPRWatchesForTaskOwnership(all)
+
+	if err := applyPRWatchDedup(tx, toDelete, survivors); err != nil {
+		return err
+	}
+	stats.DuplicatesRemoved = len(toDelete)
+
+	if rebuild {
+		if err := rebuildPRWatchesTableForTaskOwnership(tx); err != nil {
+			return err
+		}
+	}
+
+	noop, err := prWatchMigrationNoop(tx, rebuild, stats)
+	if err != nil {
+		return err
+	}
+	if noop {
+		return nil
+	}
+
+	if err := tx.Get(&stats.RowsAfter, `SELECT COUNT(*) FROM github_pr_watches`); err != nil {
+		return fmt.Errorf("count PR watches after migration: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit PR watch task-ownership migration: %w", err)
+	}
+	s.prWatchMigration = stats
+	return nil
+}
+
+func prWatchMigrationNoop(tx *sqlx.Tx, rebuild bool, stats *PRWatchMigrationStats) (bool, error) {
+	if rebuild || stats.DuplicatesRemoved != 0 || stats.OrphansRemoved != 0 {
+		return false, nil
+	}
+	if err := tx.Get(&stats.RowsAfter, `SELECT COUNT(*) FROM github_pr_watches`); err != nil {
+		return false, fmt.Errorf("count PR watches after migration: %w", err)
+	}
+	if stats.RowsBefore != stats.RowsAfter {
+		return false, nil
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit PR watch task-ownership migration: %w", err)
+	}
+	return true, nil
+}
+
+// clearStalePRWatchSessionProvenance clears session_id on rows whose session
+// no longer exists. session_id is provenance-only (ADR
+// 2026-08-31-task-owned-pr-watch-identity) so this never removes a row, it
+// only stops an already-gone session from being reported as the owner.
+func clearStalePRWatchSessionProvenance(tx *sqlx.Tx, hasSessions bool) error {
+	if !hasSessions {
+		return nil
+	}
+	if _, err := tx.Exec(`
+		UPDATE github_pr_watches SET session_id = ''
+		WHERE session_id <> '' AND NOT EXISTS (
+			SELECT 1 FROM sessions WHERE sessions.id = github_pr_watches.session_id
+		)`); err != nil {
+		return fmt.Errorf("clear stale PR watch session provenance: %w", err)
+	}
+	return nil
+}
+
+// removeOrphanedPRWatches deletes rows whose task no longer exists and rows
+// whose repository has been detached from their task, returning the total
+// number of rows removed. Either table may be absent in unit tests that
+// don't bring up the task package's schema, in which case that half of the
+// sweep is skipped.
+func removeOrphanedPRWatches(tx *sqlx.Tx, hasTasks, hasTaskRepositories bool) (int64, error) {
+	var removed int64
+	if hasTasks {
+		res, err := tx.Exec(`
+			DELETE FROM github_pr_watches
+			WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE tasks.id = github_pr_watches.task_id)`)
+		if err != nil {
+			return 0, fmt.Errorf("remove orphaned-task PR watches: %w", err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return 0, fmt.Errorf("count orphaned-task PR watches removed: %w", err)
+		}
+		removed += n
+	}
+	if hasTaskRepositories {
+		res, err := tx.Exec(`
+			DELETE FROM github_pr_watches
+			WHERE repository_id <> '' AND NOT EXISTS (
+				SELECT 1 FROM task_repositories tr
+				WHERE tr.task_id = github_pr_watches.task_id AND tr.repository_id = github_pr_watches.repository_id
+			)`)
+		if err != nil {
+			return 0, fmt.Errorf("remove detached-repository PR watches: %w", err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return 0, fmt.Errorf("count detached-repository PR watches removed: %w", err)
+		}
+		removed += n
+	}
+	return removed, nil
+}
+
+// dedupPRWatchesForTaskOwnership groups the given rows into their canonical
+// searching/discovered identities and decides which row in each group
+// survives. Pass 1 dedups by tracked branch (preferring a discovered row
+// over a still-searching one so a stale duplicate that never got promoted
+// does not outlive the row that actually found the PR). Pass 2 then
+// guarantees discovered uniqueness across branch groups - e.g. two
+// different branches (a rename) independently resolving to the same PR
+// number.
+func dedupPRWatchesForTaskOwnership(all []*PRWatch) (toDelete map[string]bool, survivors map[string]*PRWatch) {
+	toDelete = map[string]bool{}
+	survivors = map[string]*PRWatch{}
+
+	type branchKey struct{ taskID, repositoryID, branch string }
+	branchGroups := map[branchKey][]*PRWatch{}
+	for _, w := range all {
+		if w.PRNumber != 0 {
+			survivors[w.ID] = w
+			continue
+		}
+		k := branchKey{w.TaskID, w.RepositoryID, w.Branch}
+		branchGroups[k] = append(branchGroups[k], w)
+	}
+	for _, group := range branchGroups {
+		mergePRWatchGroup(group, toDelete, survivors)
+	}
+
+	type prKey struct {
+		taskID, repositoryID string
+		prNumber             int
+	}
+	prGroups := map[prKey][]*PRWatch{}
+	for id, w := range survivors {
+		if toDelete[id] || w.PRNumber == 0 {
+			continue
+		}
+		k := prKey{w.TaskID, w.RepositoryID, w.PRNumber}
+		prGroups[k] = append(prGroups[k], w)
+	}
+	for _, group := range prGroups {
+		if len(group) < 2 {
+			continue
+		}
+		mergePRWatchGroup(group, toDelete, survivors)
+	}
+
+	return toDelete, survivors
+}
+
+// mergePRWatchGroup picks the survivor for one duplicate group (preferring a
+// discovered row when present), merges the group's watermarks onto it, and
+// marks every other member of the group for deletion.
+func mergePRWatchGroup(group []*PRWatch, toDelete map[string]bool, survivors map[string]*PRWatch) {
+	retired := make([]*PRWatch, 0, len(group))
+	for _, watch := range group {
+		if watch.RetiredAt != nil {
+			retired = append(retired, watch)
+		}
+	}
+	candidates := retired
+	if len(candidates) == 0 {
+		candidates = discoveredWatches(group)
+		if len(candidates) == 0 {
+			candidates = group
+		}
+	}
+	survivor := pickPRWatchSurvivor(candidates)
+	mergePRWatchWatermarks(survivor, group)
+	survivors[survivor.ID] = survivor
+	for _, w := range group {
+		if w.ID != survivor.ID {
+			toDelete[w.ID] = true
+		}
+	}
+}
+
+// applyPRWatchDedup deletes the losing rows from a dedup pass and persists
+// the winning rows' merged watermarks.
+func applyPRWatchDedup(tx *sqlx.Tx, toDelete map[string]bool, survivors map[string]*PRWatch) error {
+	for id := range toDelete {
+		if _, err := tx.Exec(tx.Rebind(`DELETE FROM github_pr_watches WHERE id = ?`), id); err != nil {
+			return fmt.Errorf("remove duplicate PR watch %s: %w", id, err)
+		}
+	}
+	for id, w := range survivors {
+		if toDelete[id] {
+			continue
+		}
+		if _, err := tx.Exec(tx.Rebind(`
+			UPDATE github_pr_watches
+			SET last_checked_at = ?, last_comment_at = ?, last_check_status = ?, last_review_state = ?, retired_at = ?
+			WHERE id = ?`),
+			w.LastCheckedAt, w.LastCommentAt, w.LastCheckStatus, w.LastReviewState, w.RetiredAt, id); err != nil {
+			return fmt.Errorf("merge PR watch watermark %s: %w", id, err)
+		}
+	}
+	return nil
+}
+
+// rebuildPRWatchesTableForTaskOwnership rebuilds github_pr_watches without
+// the legacy UNIQUE(session_id, repository_id, branch) constraint. SQLite
+// can't ALTER TABLE DROP CONSTRAINT, so this uses the standard
+// create-copy-drop-rename sequence (mirrors migratePRTablesForMultiRepo).
+func rebuildPRWatchesTableForTaskOwnership(tx *sqlx.Tx) error {
+	for _, stmt := range []string{
+		`CREATE TABLE github_pr_watches_new (
+			id TEXT PRIMARY KEY,
+			workspace_id TEXT NOT NULL DEFAULT '',
+			session_id TEXT NOT NULL DEFAULT '',
+			task_id TEXT NOT NULL,
+			repository_id TEXT NOT NULL DEFAULT '',
+			owner TEXT NOT NULL,
+			repo TEXT NOT NULL,
+			pr_number INTEGER NOT NULL,
+			branch TEXT NOT NULL,
+			last_checked_at DATETIME,
+			last_comment_at DATETIME,
+			last_check_status TEXT DEFAULT '',
+			last_review_state TEXT DEFAULT '',
+			retired_at DATETIME,
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL
+		)`,
+		`INSERT INTO github_pr_watches_new (
+			id, workspace_id, session_id, task_id, repository_id, owner, repo, pr_number, branch,
+			last_checked_at, last_comment_at, last_check_status, last_review_state, retired_at, created_at, updated_at
+		) SELECT
+			id, COALESCE(workspace_id, ''), COALESCE(session_id, ''), task_id, COALESCE(repository_id, ''),
+			owner, repo, pr_number, branch,
+			last_checked_at, last_comment_at, last_check_status, last_review_state, retired_at, created_at, updated_at
+		FROM github_pr_watches`,
+		`DROP TABLE github_pr_watches`,
+		`ALTER TABLE github_pr_watches_new RENAME TO github_pr_watches`,
+	} {
+		if _, err := tx.Exec(stmt); err != nil {
+			return fmt.Errorf("rebuild github_pr_watches for task ownership: %w", err)
+		}
+	}
+	return nil
+}
+
+// tableSQLContains reports whether `table`'s stored CREATE statement in
+// sqlite_master contains the literal substring. Returns false (not an error)
+// when the table doesn't exist, matching rebuildIfHasLegacyConstraint's
+// tolerance for unexpected schema drift in tests.
+func (s *Store) tableSQLContains(table, substr string) (bool, error) {
+	var existingSQL string
+	err := s.db.QueryRow(`SELECT sql FROM sqlite_master WHERE type='table' AND name=?`, table).Scan(&existingSQL)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return strings.Contains(existingSQL, substr), nil
+}
+
+// discoveredWatches returns the subset of watches that have found a PR
+// (pr_number != 0).
+func discoveredWatches(group []*PRWatch) []*PRWatch {
+	var out []*PRWatch
+	for _, w := range group {
+		if w.PRNumber != 0 {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// pickPRWatchSurvivor deterministically picks the most-recently-updated
+// watch from a duplicate group as the canonical row to keep.
+func pickPRWatchSurvivor(group []*PRWatch) *PRWatch {
+	best := group[0]
+	for _, w := range group[1:] {
+		if w.UpdatedAt.After(best.UpdatedAt) {
+			best = w
+		}
+	}
+	return best
+}
+
+// mergePRWatchWatermarks folds the newest last_comment_at across the group
+// into survivor, and the newest last_checked_at together with its paired
+// last_check_status/last_review_state (both observed at that same check) so
+// a duplicate that happened to poll more recently isn't silently discarded.
+func mergePRWatchWatermarks(survivor *PRWatch, group []*PRWatch) {
+	for _, w := range group {
+		if w.RetiredAt != nil && (survivor.RetiredAt == nil || w.RetiredAt.Before(*survivor.RetiredAt)) {
+			retiredAt := *w.RetiredAt
+			survivor.RetiredAt = &retiredAt
+		}
+		if w.LastCommentAt != nil && (survivor.LastCommentAt == nil || w.LastCommentAt.After(*survivor.LastCommentAt)) {
+			survivor.LastCommentAt = w.LastCommentAt
+		}
+		if w.LastCheckedAt != nil && (survivor.LastCheckedAt == nil || w.LastCheckedAt.After(*survivor.LastCheckedAt)) {
+			survivor.LastCheckedAt = w.LastCheckedAt
+			survivor.LastCheckStatus = w.LastCheckStatus
+			survivor.LastReviewState = w.LastReviewState
+		}
+	}
+}
+
 // --- PR Watch operations ---
 
 // CreatePRWatch creates a new PR watch.
 func (s *Store) CreatePRWatch(ctx context.Context, w *PRWatch) error {
+	w.GitHubHost = normalizedResourceHost(w.GitHubHost)
 	if w.ID == "" {
 		w.ID = uuid.New().String()
 	}
 	now := time.Now().UTC()
 	w.CreatedAt = now
 	w.UpdatedAt = now
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO github_pr_watches (id, workspace_id, session_id, task_id, repository_id, owner, repo, pr_number, branch, last_check_status, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		w.ID, w.WorkspaceID, w.SessionID, w.TaskID, w.RepositoryID, w.Owner, w.Repo, w.PRNumber, w.Branch, w.LastCheckStatus, w.CreatedAt, w.UpdatedAt)
-	return err
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := lockPRWatchIdentity(ctx, tx, s.db.DriverName(), w); err != nil {
+		return err
+	}
+	var retiredBranch bool
+	if err := tx.GetContext(ctx, &retiredBranch, tx.Rebind(`
+		SELECT EXISTS(SELECT 1 FROM github_pr_watches
+		WHERE task_id = ? AND repository_id = ? AND branch = ? AND retired_at IS NOT NULL)`),
+		w.TaskID, w.RepositoryID, w.Branch); err != nil {
+		return err
+	}
+	if retiredBranch {
+		return ErrPRWatchRetired
+	}
+	if w.PRNumber != 0 {
+		prWatch, err := getPRWatchByTaskRepoPRNumberTx(ctx, tx, w.TaskID, w.RepositoryID, w.PRNumber)
+		if err != nil {
+			return err
+		}
+		if prWatch != nil && prWatch.RetiredAt != nil {
+			return ErrPRWatchRetired
+		}
+	}
+	if _, err := tx.ExecContext(ctx, tx.Rebind(`
+		INSERT INTO github_pr_watches (github_host, id, workspace_id, session_id, task_id, repository_id, owner, repo, pr_number, branch, last_check_status, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		w.GitHubHost, w.ID, w.WorkspaceID, w.SessionID, w.TaskID, w.RepositoryID, w.Owner, w.Repo, w.PRNumber, w.Branch, w.LastCheckStatus, w.CreatedAt, w.UpdatedAt); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func getPRWatchByTaskRepoPRNumberTx(
+	ctx context.Context, tx *sqlx.Tx, taskID, repositoryID string, prNumber int,
+) (*PRWatch, error) {
+	var watch PRWatch
+	err := tx.GetContext(ctx, &watch, tx.Rebind(`
+		SELECT * FROM github_pr_watches WHERE task_id = ? AND repository_id = ? AND pr_number = ?
+		LIMIT 1`), taskID, repositoryID, prNumber)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return &watch, err
 }
 
 // GetPRWatchBySession returns the first PR watch for a session. For
@@ -1812,9 +2390,79 @@ func (s *Store) GetPRWatchBySessionRepoAndBranch(ctx context.Context, sessionID,
 	return &w, err
 }
 
+// GetPRWatchByTaskRepoBranch returns the canonical searching watch (pr_number
+// = 0) for a (task, repository, branch) triple, or nil. This is the task-owned
+// identity lookup (ADR 2026-08-31-task-owned-pr-watch-identity): unlike
+// GetPRWatchBySessionRepoAndBranch, session identity plays no part, so it
+// finds an existing watch regardless of which session originally created it.
+func (s *Store) GetPRWatchByTaskRepoBranch(ctx context.Context, taskID, repositoryID, branch string) (*PRWatch, error) {
+	var w PRWatch
+	err := s.ro.GetContext(ctx, &w,
+		s.ro.Rebind(`SELECT * FROM github_pr_watches
+		 WHERE task_id = ? AND repository_id = ? AND branch = ? AND pr_number = 0 LIMIT 1`,
+		),
+		taskID, repositoryID, branch)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return &w, err
+}
+
+// GetPRWatchByTaskRepoBranchAny returns the canonical watch for a task,
+// repository, and branch regardless of whether PR discovery has completed.
+// A discovered watch must prevent reconciliation from creating a second
+// searching row for the same branch.
+func (s *Store) GetPRWatchByTaskRepoBranchAny(ctx context.Context, taskID, repositoryID, branch string) (*PRWatch, error) {
+	var w PRWatch
+	err := s.ro.GetContext(ctx, &w,
+		s.ro.Rebind(`SELECT * FROM github_pr_watches
+			WHERE task_id = ? AND repository_id = ? AND branch = ?
+			ORDER BY pr_number DESC, updated_at DESC LIMIT 1`,
+		), taskID, repositoryID, branch)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return &w, err
+}
+
+// HasRetiredPRWatchByTaskRepoBranch reports whether an explicit retirement reserves this branch.
+func (s *Store) HasRetiredPRWatchByTaskRepoBranch(ctx context.Context, taskID, repositoryID, branch string) (bool, error) {
+	var retired bool
+	err := s.ro.GetContext(ctx, &retired, s.ro.Rebind(`
+		SELECT EXISTS(SELECT 1 FROM github_pr_watches
+			WHERE task_id = ? AND repository_id = ? AND branch = ? AND retired_at IS NOT NULL)`),
+		taskID, repositoryID, branch)
+	return retired, err
+}
+
+// GetPRWatchByTaskRepoPRNumber returns the canonical discovered watch for a
+// (task, repository, pr_number) triple, or nil. Task-owned counterpart to
+// GetPRWatchByTaskRepoBranch for watches that have already found their PR.
+func (s *Store) GetPRWatchByTaskRepoPRNumber(ctx context.Context, taskID, repositoryID string, prNumber int) (*PRWatch, error) {
+	var w PRWatch
+	err := s.ro.GetContext(ctx, &w,
+		s.ro.Rebind(`SELECT * FROM github_pr_watches
+		 WHERE task_id = ? AND repository_id = ? AND pr_number = ? LIMIT 1`,
+		),
+		taskID, repositoryID, prNumber)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return &w, err
+}
+
 // ListPRWatchesBySession returns every PR watch for a session (one per repo
 // in multi-repo workspaces). Empty slice when no watches exist.
 func (s *Store) ListPRWatchesBySession(ctx context.Context, sessionID string) ([]*PRWatch, error) {
+	var watches []*PRWatch
+	err := s.ro.SelectContext(ctx, &watches,
+		s.ro.Rebind(`SELECT * FROM github_pr_watches WHERE session_id = ? AND retired_at IS NULL ORDER BY created_at ASC`), sessionID)
+	return watches, err
+}
+
+// ListPRWatchesBySessionIncludingRetired returns all watch lifetimes for a
+// session. Polling paths should use ListPRWatchesBySession instead.
+func (s *Store) ListPRWatchesBySessionIncludingRetired(ctx context.Context, sessionID string) ([]*PRWatch, error) {
 	var watches []*PRWatch
 	err := s.ro.SelectContext(ctx, &watches,
 		s.ro.Rebind(`SELECT * FROM github_pr_watches WHERE session_id = ? ORDER BY created_at ASC`), sessionID)
@@ -1826,7 +2474,7 @@ func (s *Store) ListPRWatchesBySession(ctx context.Context, sessionID string) ([
 // ListPRWatchesByTask when every repo's watch is needed.
 func (s *Store) GetPRWatchByTask(ctx context.Context, taskID string) (*PRWatch, error) {
 	var w PRWatch
-	err := s.ro.GetContext(ctx, &w, s.ro.Rebind(`SELECT * FROM github_pr_watches WHERE task_id = ? ORDER BY updated_at DESC LIMIT 1`), taskID)
+	err := s.ro.GetContext(ctx, &w, s.ro.Rebind(`SELECT * FROM github_pr_watches WHERE task_id = ? AND retired_at IS NULL ORDER BY updated_at DESC LIMIT 1`), taskID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -1836,6 +2484,15 @@ func (s *Store) GetPRWatchByTask(ctx context.Context, taskID string) (*PRWatch, 
 // ListPRWatchesByTask returns every PR watch for a task (one per repo in
 // multi-repo workspaces).
 func (s *Store) ListPRWatchesByTask(ctx context.Context, taskID string) ([]*PRWatch, error) {
+	var watches []*PRWatch
+	err := s.ro.SelectContext(ctx, &watches,
+		s.ro.Rebind(`SELECT * FROM github_pr_watches WHERE task_id = ? AND retired_at IS NULL ORDER BY created_at ASC`), taskID)
+	return watches, err
+}
+
+// ListPRWatchesByTaskIncludingRetired returns active and retired lifetimes for
+// authorization, cleanup, and identity-exclusion checks.
+func (s *Store) ListPRWatchesByTaskIncludingRetired(ctx context.Context, taskID string) ([]*PRWatch, error) {
 	var watches []*PRWatch
 	err := s.ro.SelectContext(ctx, &watches,
 		s.ro.Rebind(`SELECT * FROM github_pr_watches WHERE task_id = ? ORDER BY created_at ASC`), taskID)
@@ -1851,9 +2508,66 @@ func (s *Store) ListActivePRWatches(ctx context.Context) ([]*PRWatch, error) {
 	err := s.ro.SelectContext(ctx, &watches, s.ro.Rebind(`
 		SELECT w.* FROM github_pr_watches w
 		INNER JOIN tasks t ON t.id = w.task_id
-		WHERE t.archived_at IS NULL
+		WHERE t.archived_at IS NULL AND w.retired_at IS NULL
 		ORDER BY w.created_at`))
 	return watches, err
+}
+
+// PRWatchCardinality is the aggregate, identity-free state exported for
+// operational metrics. Counts never contain task, repository, branch, or
+// workspace labels.
+type PRWatchCardinality struct {
+	Active     int64
+	Searching  int64
+	Duplicates int64
+	Orphans    int64
+}
+
+// PRWatchCardinality returns current watch health across the installation.
+// The duplicate count is the number of rows beyond one canonical survivor;
+// unique indexes normally keep it at zero, making a non-zero value a direct
+// corruption/migration signal.
+func (s *Store) PRWatchCardinality(ctx context.Context) (PRWatchCardinality, error) {
+	var out PRWatchCardinality
+	activeQuery := `
+		SELECT COUNT(*), COALESCE(SUM(CASE WHEN w.pr_number = 0 THEN 1 ELSE 0 END), 0)
+		FROM github_pr_watches w
+		INNER JOIN tasks t ON t.id = w.task_id
+		WHERE t.archived_at IS NULL AND w.retired_at IS NULL`
+	if err := s.ro.QueryRowContext(ctx, activeQuery).Scan(&out.Active, &out.Searching); err != nil {
+		return PRWatchCardinality{}, fmt.Errorf("count active PR watches: %w", err)
+	}
+
+	duplicateQueries := []string{
+		`SELECT COALESCE(SUM(group_count - 1), 0) FROM (
+			SELECT COUNT(*) AS group_count FROM github_pr_watches
+			WHERE pr_number = 0 AND retired_at IS NULL GROUP BY task_id, repository_id, branch HAVING COUNT(*) > 1
+		) duplicate_groups`,
+		`SELECT COALESCE(SUM(group_count - 1), 0) FROM (
+			SELECT COUNT(*) AS group_count FROM github_pr_watches
+			WHERE pr_number <> 0 AND retired_at IS NULL GROUP BY task_id, repository_id, pr_number HAVING COUNT(*) > 1
+		) duplicate_groups`,
+	}
+	for _, query := range duplicateQueries {
+		var duplicates int64
+		if err := s.ro.QueryRowContext(ctx, query).Scan(&duplicates); err != nil {
+			return PRWatchCardinality{}, fmt.Errorf("count duplicate PR watches: %w", err)
+		}
+		out.Duplicates += duplicates
+	}
+
+	orphanQuery := `
+		SELECT COUNT(*) FROM github_pr_watches w
+		LEFT JOIN tasks t ON t.id = w.task_id
+		LEFT JOIN task_repositories tr ON tr.repository_id = w.repository_id AND tr.task_id = w.task_id
+		WHERE t.id IS NULL OR (w.repository_id <> '' AND tr.repository_id IS NULL)`
+	if err := s.ro.QueryRowContext(ctx, orphanQuery).Scan(&out.Orphans); err != nil {
+		fallback := `SELECT COUNT(*) FROM github_pr_watches w LEFT JOIN tasks t ON t.id = w.task_id WHERE t.id IS NULL`
+		if fallbackErr := s.ro.QueryRowContext(ctx, fallback).Scan(&out.Orphans); fallbackErr != nil {
+			return PRWatchCardinality{}, fmt.Errorf("count orphaned PR watches: %w", err)
+		}
+	}
+	return out, nil
 }
 
 // ListActivePRWatchesForWorkspace returns active watches only for one workspace.
@@ -1862,18 +2576,68 @@ func (s *Store) ListActivePRWatchesForWorkspace(ctx context.Context, workspaceID
 	err := s.ro.SelectContext(ctx, &watches, s.ro.Rebind(`
 		SELECT w.* FROM github_pr_watches w
 		INNER JOIN tasks t ON t.id = w.task_id
-		WHERE w.workspace_id = ? AND t.archived_at IS NULL
+		WHERE w.workspace_id = ? AND t.archived_at IS NULL AND w.retired_at IS NULL
 		ORDER BY w.created_at`), workspaceID)
+	return watches, err
+}
+
+// ListPRWatchesForWorkspace lists current watches for an authorized workspace.
+// includeRetired is reserved for the explicit retirement inventory API.
+func (s *Store) ListPRWatchesForWorkspace(ctx context.Context, workspaceID string, includeRetired bool) ([]*PRWatch, error) {
+	query := `SELECT w.* FROM github_pr_watches w INNER JOIN tasks t ON t.id = w.task_id WHERE w.workspace_id = ?`
+	if !includeRetired {
+		query += ` AND t.archived_at IS NULL AND w.retired_at IS NULL`
+	}
+	query += ` ORDER BY w.created_at`
+	var watches []*PRWatch
+	err := s.ro.SelectContext(ctx, &watches, s.ro.Rebind(query), workspaceID)
 	return watches, err
 }
 
 // UpdatePRWatchTimestamps updates the last checked timestamps and status fields.
 func (s *Store) UpdatePRWatchTimestamps(ctx context.Context, id string, checkedAt time.Time, commentAt *time.Time, checkStatus, reviewState string) error {
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := lockPRWatchID(ctx, tx, s.db.DriverName(), id); err != nil {
+		return err
+	}
+	watch, err := getPRWatchInTransaction(ctx, tx, id)
+	if err != nil || watch == nil {
+		return commitPRWatchTransaction(tx, err)
+	}
+	if err := lockPRWatchIdentity(ctx, tx, s.db.DriverName(), watch); err != nil {
+		return err
+	}
+	if watch.RetiredAt != nil {
+		return commitPRWatchTransaction(tx, nil)
+	}
+	if err := updatePRWatchTimestampsTx(ctx, tx, id, checkedAt, commentAt, checkStatus, reviewState); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func updatePRWatchTimestampsTx(
+	ctx context.Context, tx *sqlx.Tx, id string, checkedAt time.Time, commentAt *time.Time,
+	checkStatus, reviewState string,
+) error {
+	_, err := tx.ExecContext(ctx, tx.Rebind(`
 		UPDATE github_pr_watches SET last_checked_at = ?, last_comment_at = ?, last_check_status = ?, last_review_state = ?, updated_at = ?
-		WHERE id = ?`),
+		WHERE id = ? AND retired_at IS NULL`),
 		checkedAt, commentAt, checkStatus, reviewState, time.Now().UTC(), id)
 	return err
+}
+
+// IsPRWatchActive reports whether the supplied lifetime can receive work.
+func (s *Store) IsPRWatchActive(ctx context.Context, id string) (bool, error) {
+	var active bool
+	err := s.ro.GetContext(ctx, &active, s.ro.Rebind(
+		`SELECT EXISTS(SELECT 1 FROM github_pr_watches WHERE id = ? AND retired_at IS NULL)`,
+	), id)
+	return active, err
 }
 
 // DeletePRWatch deletes a PR watch by ID.
@@ -1896,12 +2660,70 @@ func (s *Store) DeletePRWatchesByTaskID(ctx context.Context, taskID string) (int
 	return n, nil
 }
 
-// UpdatePRWatchPRNumber updates a PR watch's PR number after discovery.
+// UpdatePRWatchPRNumber updates a PR watch's PR number after discovery (or
+// resets it to 0 to re-search). Promoting to a non-zero PR number could
+// collide with the canonical discovered-watch identity (task_id,
+// repository_id, pr_number) if a sibling watch already tracks that PR - e.g.
+// two branches (a rename) independently resolving to the same PR. In that
+// case the source watch is redundant (the sibling already owns the PR's
+// state) and is dropped rather than left to trip the unique index.
 func (s *Store) UpdatePRWatchPRNumber(ctx context.Context, id string, prNumber int) error {
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(
-		`UPDATE github_pr_watches SET pr_number = ?, updated_at = ? WHERE id = ?`),
-		prNumber, time.Now().UTC(), id)
-	return err
+	if prNumber == 0 {
+		_, err := s.db.ExecContext(ctx,
+			s.db.Rebind(`UPDATE github_pr_watches SET pr_number = 0, updated_at = ? WHERE id = ? AND retired_at IS NULL`),
+			time.Now().UTC(), id)
+		return err
+	}
+
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if err := lockPRWatchID(ctx, tx, s.db.DriverName(), id); err != nil {
+		return err
+	}
+	watch, err := getPRWatchInTransaction(ctx, tx, id)
+	if err != nil || watch == nil || watch.RetiredAt != nil {
+		return commitPRWatchTransaction(tx, err)
+	}
+	if err := lockPRWatchIdentity(ctx, tx, s.db.DriverName(), watch); err != nil {
+		return err
+	}
+
+	var targetRetired bool
+	err = tx.QueryRowContext(ctx,
+		s.db.Rebind(`SELECT retired_at IS NOT NULL FROM github_pr_watches
+			 WHERE task_id = ? AND repository_id = ? AND pr_number = ? AND id <> ?`,
+		),
+		watch.TaskID, watch.RepositoryID, prNumber, id).Scan(&targetRetired)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if err == nil {
+		if targetRetired {
+			return tx.Commit()
+		}
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(`DELETE FROM github_pr_watches WHERE id = ? AND retired_at IS NULL`), id); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+
+	const savepoint = "update_pr_watch_pr_number"
+	if _, err := tx.ExecContext(ctx, s.db.Rebind("SAVEPOINT "+savepoint)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		s.db.Rebind(`UPDATE github_pr_watches SET pr_number = ?, updated_at = ? WHERE id = ? AND retired_at IS NULL`),
+		prNumber, time.Now().UTC(), id); err != nil {
+		return recoverPRWatchDiscoveredUpdate(ctx, tx, s.db.Rebind, savepoint, id, err, tx.Commit)
+	}
+	if _, err := tx.ExecContext(ctx, s.db.Rebind("RELEASE SAVEPOINT "+savepoint)); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // UpdatePRWatchRepository repairs the provider repository identity after PR
@@ -1909,7 +2731,7 @@ func (s *Store) UpdatePRWatchPRNumber(ctx context.Context, id string, prNumber i
 // canonical parent repository.
 func (s *Store) UpdatePRWatchRepository(ctx context.Context, id, owner, repo string) error {
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(
-		`UPDATE github_pr_watches SET owner = ?, repo = ?, updated_at = ? WHERE id = ?`),
+		`UPDATE github_pr_watches SET owner = ?, repo = ?, updated_at = ? WHERE id = ? AND retired_at IS NULL`),
 		owner, repo, time.Now().UTC(), id)
 	return err
 }
@@ -1920,21 +2742,138 @@ func (s *Store) UpdatePRWatchRepository(ctx context.Context, id, owner, repo str
 // for a PR on the new branch without leaving an inconsistent intermediate
 // state.
 func (s *Store) ResetPRWatch(ctx context.Context, id, branch string) error {
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(
-		`UPDATE github_pr_watches SET branch = ?, pr_number = 0, updated_at = ? WHERE id = ?`),
-		branch, time.Now().UTC(), id)
-	return err
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := lockPRWatchID(ctx, tx, s.db.DriverName(), id); err != nil {
+		return err
+	}
+	watch, err := getPRWatchInTransaction(ctx, tx, id)
+	if err != nil || watch == nil || watch.RetiredAt != nil {
+		return commitPRWatchTransaction(tx, err)
+	}
+	target := *watch
+	target.Branch = branch
+	target.PRNumber = 0
+	if err := lockPRWatchIdentities(ctx, tx, s.db.DriverName(), watch, &target); err != nil {
+		return err
+	}
+	var targetRetired bool
+	err = tx.QueryRowContext(ctx, tx.Rebind(
+		`SELECT retired_at IS NOT NULL FROM github_pr_watches
+			 WHERE task_id = ? AND repository_id = ? AND branch = ? AND id <> ?`,
+	), watch.TaskID, watch.RepositoryID, branch, id).Scan(&targetRetired)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if err == nil {
+		if targetRetired {
+			return tx.Commit()
+		}
+		if _, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM github_pr_watches WHERE id = ? AND retired_at IS NULL`), id); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+	const savepoint = "reset_pr_watch_update"
+	if _, err := tx.ExecContext(ctx, tx.Rebind("SAVEPOINT "+savepoint)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, tx.Rebind(
+		`UPDATE github_pr_watches SET branch = ?, pr_number = 0, updated_at = ? WHERE id = ? AND retired_at IS NULL`,
+	), branch, time.Now().UTC(), id); err != nil {
+		return recoverPRWatchUniqueUpdate(ctx, tx, tx.Rebind, savepoint, id, err, tx.Commit)
+	}
+	if _, err := tx.ExecContext(ctx, tx.Rebind("RELEASE SAVEPOINT "+savepoint)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+const prWatchSearchingIndexName = "idx_github_pr_watches_searching"
+const prWatchDiscoveredIndexName = "idx_github_pr_watches_discovered"
+
+func isPRWatchUniqueViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code == "23505" && pgErr.ConstraintName == prWatchSearchingIndexName
+	}
+	return strings.Contains(err.Error(), "UNIQUE constraint failed")
+}
+
+func isPRWatchDiscoveredUniqueViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code == "23505" && pgErr.ConstraintName == prWatchDiscoveredIndexName
+	}
+	return strings.Contains(err.Error(), "UNIQUE constraint failed")
+}
+
+func recoverPRWatchUniqueUpdate(
+	ctx context.Context,
+	tx prWatchTx,
+	rebind func(string) string,
+	savepoint, id string,
+	updateErr error,
+	commit func() error,
+) error {
+	if _, err := tx.ExecContext(ctx, rebind("ROLLBACK TO SAVEPOINT "+savepoint)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, rebind("RELEASE SAVEPOINT "+savepoint)); err != nil {
+		return err
+	}
+	if !isPRWatchUniqueViolation(updateErr) {
+		return updateErr
+	}
+	if _, err := tx.ExecContext(ctx, rebind(`DELETE FROM github_pr_watches WHERE id = ? AND retired_at IS NULL`), id); err != nil {
+		return err
+	}
+	return commit()
+}
+
+func recoverPRWatchDiscoveredUpdate(
+	ctx context.Context,
+	tx prWatchTx,
+	rebind func(string) string,
+	savepoint, id string,
+	updateErr error,
+	commit func() error,
+) error {
+	if _, err := tx.ExecContext(ctx, rebind("ROLLBACK TO SAVEPOINT "+savepoint)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, rebind("RELEASE SAVEPOINT "+savepoint)); err != nil {
+		return err
+	}
+	// An external writer can still race between the preflight probe and the
+	// UPDATE. Treat that discovered-index collision like the probe-found path.
+	if !isPRWatchDiscoveredUniqueViolation(updateErr) {
+		return updateErr
+	}
+	if _, err := tx.ExecContext(ctx, rebind(`DELETE FROM github_pr_watches WHERE id = ? AND retired_at IS NULL`), id); err != nil {
+		return err
+	}
+	return commit()
 }
 
 // UpdatePRWatchBranchIfSearching atomically updates branch only when pr_number = 0,
 // preventing races with concurrent PR association.
 //
 // Collision semantics: a sibling watch may already own the destination
-// (session_id, repository_id, branch) triple — e.g. multi-branch task where
-// the agent's live branch collapsed onto a peer watch's branch. In that
-// case the raw UPDATE would trip the UNIQUE constraint. We instead drop the
-// source row (which is still searching, pr_number=0, so it owns no PR
-// state) and let the sibling continue to track the branch.
+// (task_id, repository_id, branch) triple — e.g. multi-branch task where the
+// agent's live branch collapsed onto a peer watch's branch. In that case the
+// raw UPDATE would trip the UNIQUE constraint. We instead drop the source row
+// (which is still searching, pr_number=0, so it owns no PR state) and let the
+// sibling continue to track the branch.
 func (s *Store) UpdatePRWatchBranchIfSearching(ctx context.Context, id, branch string) error {
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -1942,48 +2881,55 @@ func (s *Store) UpdatePRWatchBranchIfSearching(ctx context.Context, id, branch s
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var sessionID, repositoryID string
-	var prNumber int
-	err = tx.QueryRowxContext(ctx, tx.Rebind(
-		`SELECT session_id, repository_id, pr_number FROM github_pr_watches WHERE id = ?`), id).
-		Scan(&sessionID, &repositoryID, &prNumber)
-	if errors.Is(err, sql.ErrNoRows) {
-		return tx.Commit()
-	}
-	if err != nil {
+	if err := lockPRWatchID(ctx, tx, s.db.DriverName(), id); err != nil {
 		return err
 	}
-	if prNumber != 0 {
+	watch, err := getPRWatchInTransaction(ctx, tx, id)
+	if err != nil || watch == nil || watch.RetiredAt != nil {
+		return commitPRWatchTransaction(tx, err)
+	}
+	if watch.PRNumber != 0 {
 		return tx.Commit()
 	}
+	target := *watch
+	target.Branch = branch
+	if err := lockPRWatchIdentities(ctx, tx, s.db.DriverName(), watch, &target); err != nil {
+		return err
+	}
 
-	var probe int // existence probe only; value unused
-	err = tx.QueryRowxContext(ctx, tx.Rebind(
-		`SELECT 1 FROM github_pr_watches
-		 WHERE session_id = ? AND repository_id = ? AND branch = ? AND id <> ?`,
-	), sessionID, repositoryID, branch, id).Scan(&probe)
+	var targetRetired bool
+	err = tx.QueryRowContext(ctx,
+		tx.Rebind(`SELECT retired_at IS NOT NULL FROM github_pr_watches
+			 WHERE task_id = ? AND repository_id = ? AND branch = ? AND id <> ?`),
+		watch.TaskID, watch.RepositoryID, branch, id).Scan(&targetRetired)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	if err == nil {
+		if targetRetired {
+			return tx.Commit()
+		}
 		return dropSourceAndCommit(ctx, tx, id)
 	}
 
+	const savepoint = "update_pr_watch_branch"
+	if _, err := tx.ExecContext(ctx, s.db.Rebind("SAVEPOINT "+savepoint)); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(
-		`UPDATE github_pr_watches SET branch = ?, updated_at = ? WHERE id = ? AND pr_number = 0`),
-		branch, time.Now().UTC(), id); err != nil {
-		// Defensive belt-and-suspenders: the SQLite writer pool is
-		// SetMaxOpenConns(1), so an in-process CreatePRWatch cannot
-		// commit a sibling row between our probe and this UPDATE. But
-		// an external writer (separate process touching the same file,
-		// future pool reshuffle) could; if the UPDATE still trips
-		// UNIQUE, treat it identically to the probe-found path.
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") || strings.Contains(err.Error(), "duplicate key") {
-			return dropSourceAndCommit(ctx, tx, id)
-		}
+		`UPDATE github_pr_watches SET branch = ?, updated_at = ? WHERE id = ? AND pr_number = 0 AND retired_at IS NULL`,
+	), branch, time.Now().UTC(), id); err != nil {
+		return recoverPRWatchUniqueUpdate(ctx, tx, s.db.Rebind, savepoint, id, err, tx.Commit)
+	}
+	if _, err := tx.ExecContext(ctx, s.db.Rebind("RELEASE SAVEPOINT "+savepoint)); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+type prWatchTx interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
 // dropSourceAndCommit removes a still-searching source watch (pr_number=0)
@@ -2008,6 +2954,7 @@ func (s *Store) CreateTaskPR(ctx context.Context, tp *TaskPR) error {
 	now := time.Now().UTC()
 	tp.UpdatedAt = now
 	tp.WorkflowAttentionJSON = marshalWorkflowAttention(tp.WorkflowAttention)
+	tp.CheckSummaryJSON = marshalCheckSummary(tp.CheckSummary)
 	return insertTaskPR(ctx, s.db, tp)
 }
 
@@ -2020,28 +2967,28 @@ func (s *Store) CreateTaskPR(ctx context.Context, tp *TaskPR) error {
 // leaves exactly this mismatch permanently on disk, since SQLite migrations
 // are additive and never reverted. Projecting the known columns keeps every
 // read working regardless of what the table has picked up beyond them.
-const taskPRColumns = `id, workspace_id, task_id, repository_id, owner, repo, pr_number, pr_url,
+const taskPRColumns = `github_host, id, workspace_id, task_id, repository_id, owner, repo, pr_number, pr_url,
 	pr_title, head_branch, base_branch, author_login, state, review_state, checks_state,
-	mergeable_state, merge_queue_state, merge_queue_position, merge_queue_estimated_time_to_merge_seconds, review_count, pending_review_count, required_reviews, comment_count,
+	mergeable_state, has_merge_conflicts, merge_queue_state, merge_queue_position, merge_queue_estimated_time_to_merge_seconds, review_count, pending_review_count, required_reviews, comment_count,
 	unresolved_review_threads, checks_total, checks_passing, additions, deletions,
 	created_at, merged_at, closed_at, last_synced_at, detached_at, updated_at,
 	is_draft, changed_files, merged_by_login, closed_by_login, auto_merge_observed_at,
 	head_sha, merge_queue_entry_id, merge_queue_entry_head_sha, merge_queue_last_removal_id,
 	merge_queue_last_removed_at, merge_queue_last_removal_reason, merge_queue_last_removal_before_sha,
-	source, workflow_attention`
+	source, workflow_attention, check_summary, inbox_evidence`
 
 // taskPRColumnsQualified is taskPRColumns with each column qualified by the
 // `gtp` alias, for queries that join github_task_prs against another table.
-const taskPRColumnsQualified = `gtp.id, gtp.workspace_id, gtp.task_id, gtp.repository_id, gtp.owner, gtp.repo,
+const taskPRColumnsQualified = `gtp.github_host, gtp.id, gtp.workspace_id, gtp.task_id, gtp.repository_id, gtp.owner, gtp.repo,
 	gtp.pr_number, gtp.pr_url, gtp.pr_title, gtp.head_branch, gtp.base_branch, gtp.author_login,
-	gtp.state, gtp.review_state, gtp.checks_state, gtp.mergeable_state, gtp.merge_queue_state, gtp.merge_queue_position, gtp.merge_queue_estimated_time_to_merge_seconds, gtp.review_count,
+	gtp.state, gtp.review_state, gtp.checks_state, gtp.mergeable_state, gtp.has_merge_conflicts, gtp.merge_queue_state, gtp.merge_queue_position, gtp.merge_queue_estimated_time_to_merge_seconds, gtp.review_count,
 	gtp.pending_review_count, gtp.required_reviews, gtp.comment_count, gtp.unresolved_review_threads,
 	gtp.checks_total, gtp.checks_passing, gtp.additions, gtp.deletions,
 	gtp.created_at, gtp.merged_at, gtp.closed_at, gtp.last_synced_at, gtp.detached_at, gtp.updated_at,
 	gtp.is_draft, gtp.changed_files, gtp.merged_by_login, gtp.closed_by_login, gtp.auto_merge_observed_at,
 	gtp.head_sha, gtp.merge_queue_entry_id, gtp.merge_queue_entry_head_sha, gtp.merge_queue_last_removal_id,
 	gtp.merge_queue_last_removed_at, gtp.merge_queue_last_removal_reason, gtp.merge_queue_last_removal_before_sha,
-	gtp.source, gtp.workflow_attention`
+	gtp.source, gtp.workflow_attention, gtp.check_summary, gtp.inbox_evidence`
 
 type taskPRWriter interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
@@ -2074,9 +3021,9 @@ func taskPRColumnCount() int {
 
 func taskPRValues(tp *TaskPR) []any {
 	return []any{
-		tp.ID, tp.WorkspaceID, tp.TaskID, tp.RepositoryID, tp.Owner, tp.Repo, tp.PRNumber, tp.PRURL,
+		normalizedResourceHost(tp.GitHubHost), tp.ID, tp.WorkspaceID, tp.TaskID, tp.RepositoryID, tp.Owner, tp.Repo, tp.PRNumber, tp.PRURL,
 		tp.PRTitle, tp.HeadBranch, tp.BaseBranch, tp.AuthorLogin, tp.State, tp.ReviewState,
-		tp.ChecksState, tp.MergeableState, tp.MergeQueueState, tp.MergeQueuePosition,
+		tp.ChecksState, tp.MergeableState, tp.HasMergeConflicts, tp.MergeQueueState, tp.MergeQueuePosition,
 		tp.MergeQueueEstimatedTimeToMergeSeconds, tp.ReviewCount, tp.PendingReviewCount,
 		tp.RequiredReviews, tp.CommentCount, tp.UnresolvedReviewThreads, tp.ChecksTotal,
 		tp.ChecksPassing, tp.Additions, tp.Deletions, tp.CreatedAt, tp.MergedAt, tp.ClosedAt,
@@ -2084,8 +3031,19 @@ func taskPRValues(tp *TaskPR) []any {
 		tp.MergedByLogin, tp.ClosedByLogin, tp.AutoMergeObservedAt, tp.HeadSHA,
 		tp.MergeQueueEntryID, tp.MergeQueueEntryHeadSHA, tp.MergeQueueLastRemovalID,
 		tp.MergeQueueLastRemovedAt, tp.MergeQueueLastRemovalReason, tp.MergeQueueLastRemovalBeforeSHA,
-		tp.Source, marshalWorkflowAttention(tp.WorkflowAttention),
+		tp.Source, marshalWorkflowAttention(tp.WorkflowAttention), marshalCheckSummary(tp.CheckSummary), marshalInboxEvidence(tp.InboxEvidence),
 	}
+}
+
+func marshalCheckSummary(summary *CheckSummary) string {
+	if summary == nil {
+		return ""
+	}
+	encoded, err := json.Marshal(summary)
+	if err != nil {
+		return ""
+	}
+	return string(encoded)
 }
 
 func marshalWorkflowAttention(attention *WorkflowAttention) string {
@@ -2097,6 +3055,18 @@ func marshalWorkflowAttention(attention *WorkflowAttention) string {
 		return ""
 	}
 	return string(encoded)
+}
+
+// hydrateTaskPRMetadata decodes every persisted JSON metadata column after a
+// read.
+func hydrateTaskPRMetadata(tp *TaskPR) error {
+	if err := hydrateTaskPRWorkflowAttention(tp); err != nil {
+		return err
+	}
+	if err := hydrateTaskPRInboxEvidence(tp); err != nil {
+		return err
+	}
+	return hydrateTaskPRCheckSummary(tp)
 }
 
 func hydrateTaskPRWorkflowAttention(tp *TaskPR) error {
@@ -2119,10 +3089,29 @@ func hydrateTaskPRWorkflowAttention(tp *TaskPR) error {
 
 func hydrateTaskPRsWorkflowAttention(prs []TaskPR) error {
 	for i := range prs {
-		if err := hydrateTaskPRWorkflowAttention(&prs[i]); err != nil {
+		if err := hydrateTaskPRMetadata(&prs[i]); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+// hydrateTaskPRCheckSummary decodes the bounded selected check snapshot.
+// Malformed persisted metadata is treated as unknown rather than failing the
+// read, because it is display-only evidence.
+func hydrateTaskPRCheckSummary(tp *TaskPR) error {
+	if tp == nil || strings.TrimSpace(tp.CheckSummaryJSON) == "" {
+		if tp != nil {
+			tp.CheckSummary = nil
+		}
+		return nil
+	}
+	var summary CheckSummary
+	if err := json.Unmarshal([]byte(tp.CheckSummaryJSON), &summary); err != nil {
+		tp.CheckSummary = nil
+		return nil
+	}
+	tp.CheckSummary = validCheckSummary(&summary, tp.HeadSHA)
 	return nil
 }
 
@@ -2136,7 +3125,7 @@ func (s *Store) GetTaskPR(ctx context.Context, taskID string) (*TaskPR, error) {
 		return nil, nil
 	}
 	if err == nil {
-		err = hydrateTaskPRWorkflowAttention(&tp)
+		err = hydrateTaskPRMetadata(&tp)
 	}
 	return &tp, err
 }
@@ -2152,7 +3141,37 @@ func (s *Store) GetTaskPRByID(ctx context.Context, associationID string) (*TaskP
 		return nil, nil
 	}
 	if err == nil {
-		err = hydrateTaskPRWorkflowAttention(&tp)
+		err = hydrateTaskPRMetadata(&tp)
+	}
+	return &tp, err
+}
+
+func getTaskPRByIDTx(ctx context.Context, tx *sqlx.Tx, associationID string) (*TaskPR, error) {
+	var tp TaskPR
+	err := tx.GetContext(ctx, &tp,
+		tx.Rebind(`SELECT `+taskPRColumns+` FROM github_task_prs WHERE id = ? LIMIT 1`), associationID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err == nil {
+		err = hydrateTaskPRMetadata(&tp)
+	}
+	return &tp, err
+}
+
+func getTaskPRByRepoAndNumberTx(
+	ctx context.Context, tx *sqlx.Tx, taskID, repositoryID string, prNumber int,
+) (*TaskPR, error) {
+	var tp TaskPR
+	err := tx.GetContext(ctx, &tp, tx.Rebind(
+		`SELECT `+taskPRColumns+` FROM github_task_prs
+		 WHERE task_id = ? AND repository_id = ? AND pr_number = ? LIMIT 1`+taskPRRowLockClause(tx)),
+		taskID, repositoryID, prNumber)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err == nil {
+		err = hydrateTaskPRMetadata(&tp)
 	}
 	return &tp, err
 }
@@ -2174,7 +3193,7 @@ func (s *Store) GetTaskPRByRepository(ctx context.Context, taskID, repositoryID 
 		return nil, nil
 	}
 	if err == nil {
-		err = hydrateTaskPRWorkflowAttention(&tp)
+		err = hydrateTaskPRMetadata(&tp)
 	}
 	return &tp, err
 }
@@ -2194,7 +3213,7 @@ func (s *Store) GetTaskPRByRepoAndNumber(ctx context.Context, taskID, repository
 		return nil, nil
 	}
 	if err == nil {
-		err = hydrateTaskPRWorkflowAttention(&tp)
+		err = hydrateTaskPRMetadata(&tp)
 	}
 	return &tp, err
 }
@@ -2212,7 +3231,7 @@ func (s *Store) GetTaskPRByRepoAndNumberIncludingDetached(ctx context.Context, t
 		return nil, nil
 	}
 	if err == nil {
-		err = hydrateTaskPRWorkflowAttention(&tp)
+		err = hydrateTaskPRMetadata(&tp)
 	}
 	return &tp, err
 }
@@ -2320,6 +3339,7 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 		return nil, errors.New("restore task PR: missing PR data")
 	}
 	pr := status.PR
+	ctx = withInboxEvidenceFingerprint(ctx)
 
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -2330,17 +3350,29 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 	var outgoing TaskPR
 	err = tx.GetContext(ctx, &outgoing,
 		tx.Rebind(`SELECT `+taskPRColumns+` FROM github_task_prs
-			 WHERE task_id = ? AND repository_id = ? AND pr_number = ?`),
+			 WHERE task_id = ? AND repository_id = ? AND pr_number = ?`+taskPRRowLockClause(tx)),
 		taskID, repositoryID, pr.Number)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
 	if err == nil {
-		if err := hydrateTaskPRWorkflowAttention(&outgoing); err != nil {
+		if err := hydrateTaskPRMetadata(&outgoing); err != nil {
 			return nil, err
 		}
 	}
 
+	if inboxEvidenceRejectsStatus(&outgoing, status) {
+		restoredAt := time.Now().UTC()
+		if _, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE github_task_prs SET detached_at = NULL, updated_at = ? WHERE id = ?`), restoredAt, outgoing.ID); err != nil {
+			return nil, err
+		}
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		outgoing.DetachedAt = nil
+		outgoing.UpdatedAt = restoredAt
+		return &outgoing, nil
+	}
 	isDraft, changedFiles, mergedByLogin, closedByLogin, autoMergeObservedAt :=
 		resolveTaskPROutcomeFields(&outgoing, status)
 	queue := resolveTaskPRMergeQueueState(&outgoing, status)
@@ -2349,22 +3381,25 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 		headSHA = pr.HeadSHA
 	}
 	workflowAttention := resolveTaskPRWorkflowAttention(&outgoing, status, headSHA)
+	checkSummary := resolveTaskPRCheckSummary(&outgoing, status, headSHA)
 
 	if _, err := tx.ExecContext(ctx, tx.Rebind(
 		`UPDATE github_task_prs SET owner = ?, repo = ?, pr_url = ?, pr_title = ?,
-			head_branch = ?, base_branch = ?, head_sha = ?, author_login = ?, state = ?, mergeable_state = ?,
+			head_branch = ?, base_branch = ?, head_sha = ?, author_login = ?, state = ?, mergeable_state = ?, has_merge_conflicts = ?,
 			merge_queue_state = ?, merge_queue_position = ?, merge_queue_entry_id = ?, merge_queue_entry_head_sha = ?, merge_queue_estimated_time_to_merge_seconds = ?,
 			merge_queue_last_removal_id = ?, merge_queue_last_removed_at = ?, merge_queue_last_removal_reason = ?, merge_queue_last_removal_before_sha = ?,
 			additions = ?, deletions = ?, merged_at = ?, closed_at = ?, detached_at = NULL, updated_at = ?,
 			is_draft = ?, changed_files = ?, merged_by_login = ?, closed_by_login = ?,
-			auto_merge_observed_at = COALESCE(auto_merge_observed_at, ?), workflow_attention = ?
+			auto_merge_observed_at = COALESCE(auto_merge_observed_at, ?), workflow_attention = ?, check_summary = ?, inbox_evidence = ?
 		 WHERE task_id = ? AND repository_id = ? AND pr_number = ?`),
 		pr.RepoOwner, pr.RepoName, pr.HTMLURL, pr.Title, pr.HeadBranch, pr.BaseBranch, headSHA, pr.AuthorLogin,
-		pr.State, pr.MergeableState, queue.state, queue.position, queue.entryID, queue.entryHeadSHA, queue.estimate,
+		pr.State, effectivePRMergeableState(pr), observedTaskPRMergeConflict(outgoing.HasMergeConflicts, pr, pr.MergeableState), queue.state, queue.position, queue.entryID, queue.entryHeadSHA, queue.estimate,
 		queue.lastRemovalID, queue.lastRemovedAt, queue.lastRemovalReason, queue.lastRemovalBeforeSHA,
 		pr.Additions, pr.Deletions, pr.MergedAt, pr.ClosedAt, time.Now().UTC(),
 		isDraft, changedFiles, mergedByLogin, closedByLogin, autoMergeObservedAt,
 		marshalWorkflowAttention(workflowAttention),
+		marshalCheckSummary(checkSummary),
+		marshalInboxEvidence(resolveTaskPRInboxEvidence(ctx, &outgoing, status, headSHA)),
 		taskID, repositoryID, pr.Number); err != nil {
 		return nil, err
 	}
@@ -2455,13 +3490,17 @@ func (s *Store) ListTaskIDsByPRNumber(ctx context.Context, workspaceID string, p
 func (s *Store) ListTaskPRsByPRNumber(
 	ctx context.Context, workspaceID, owner, repo string, prNumber int,
 ) ([]*TaskPR, error) {
+	return s.ListTaskPRsByPRNumberForHost(ctx, workspaceID, defaultGitHubHost, owner, repo, prNumber)
+}
+
+func (s *Store) ListTaskPRsByPRNumberForHost(ctx context.Context, workspaceID, host, owner, repo string, prNumber int) ([]*TaskPR, error) {
 	var prs []TaskPR
 	if err := s.ro.SelectContext(ctx, &prs,
 		s.ro.Rebind(`SELECT `+taskPRColumnsQualified+` FROM github_task_prs gtp
 		 INNER JOIN tasks t ON gtp.task_id = t.id
-		 WHERE t.workspace_id = ? AND gtp.owner = ? AND gtp.repo = ? AND gtp.pr_number = ?
+		 WHERE t.workspace_id = ? AND gtp.github_host = ? AND gtp.owner = ? AND gtp.repo = ? AND gtp.pr_number = ?
 			 AND gtp.detached_at IS NULL
-			ORDER BY gtp.created_at ASC`), workspaceID, owner, repo, prNumber); err != nil {
+			ORDER BY gtp.created_at ASC`), workspaceID, host, owner, repo, prNumber); err != nil {
 		return nil, err
 	}
 	if err := hydrateTaskPRsWorkflowAttention(prs); err != nil {
@@ -2507,6 +3546,7 @@ func groupTaskPRsByTask(prs []TaskPR) map[string][]*TaskPR {
 // the row actually written, since the five resolved outcome fields may
 // differ from what the caller's tp carried in.
 func (s *Store) ReplaceTaskPR(ctx context.Context, tp *TaskPR, status *PRStatus) (*TaskPR, error) {
+	ctx = withInboxEvidenceFingerprint(ctx)
 	if tp.ID == "" {
 		tp.ID = uuid.New().String()
 	}
@@ -2518,13 +3558,33 @@ func (s *Store) ReplaceTaskPR(ctx context.Context, tp *TaskPR, status *PRStatus)
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := s.ReplaceTaskPRTx(ctx, tx, tp, status); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return tp, nil
+}
 
+// ReplaceTaskPRTx applies the association upsert inside a caller-owned
+// transaction. It is used when a watch result and its task association share
+// the retirement admission boundary.
+func (s *Store) ReplaceTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR, status *PRStatus) error {
 	outgoing, err := replaceTaskPROutgoingRow(ctx, tx, tp)
 	if err != nil {
-		return nil, err
+		return err
+	}
+	if inboxEvidenceRejectsStatus(outgoing, status) {
+		*tp = *outgoing
+		return nil
 	}
 	tp.IsDraft, tp.ChangedFiles, tp.MergedByLogin, tp.ClosedByLogin, tp.AutoMergeObservedAt =
 		resolveTaskPROutcomeFields(outgoing, status)
+	if status != nil && status.PR != nil {
+		tp.MergeableState = effectivePRMergeableState(status.PR)
+		tp.HasMergeConflicts = observedTaskPRMergeConflict(outgoing.HasMergeConflicts, status.PR, status.PR.MergeableState)
+	}
 	queueSource := tp
 	if outgoing.ID != "" {
 		queueSource = outgoing
@@ -2539,6 +3599,7 @@ func (s *Store) ReplaceTaskPR(ctx context.Context, tp *TaskPR, status *PRStatus)
 	} else if tp.HeadSHA == "" && outgoing.ID != "" {
 		tp.HeadSHA = outgoing.HeadSHA
 	}
+	tp.InboxEvidence = resolveTaskPRInboxEvidence(ctx, outgoing, status, tp.HeadSHA)
 	tp.WorkflowAttention = resolveTaskPRWorkflowAttention(outgoing, status, tp.HeadSHA)
 	tp.WorkflowAttentionJSON = marshalWorkflowAttention(tp.WorkflowAttention)
 
@@ -2547,23 +3608,20 @@ func (s *Store) ReplaceTaskPR(ctx context.Context, tp *TaskPR, status *PRStatus)
 			`DELETE FROM github_task_prs
 			 WHERE task_id = ? AND repository_id = ? AND pr_number = ?`),
 			tp.TaskID, tp.RepositoryID, tp.PRNumber); err != nil {
-			return nil, err
+			return err
 		}
 	} else {
 		if _, err := tx.ExecContext(ctx, tx.Rebind(
 			`DELETE FROM github_task_prs
 			 WHERE task_id = ? AND repository_id = '' AND pr_number = ?`),
 			tp.TaskID, tp.PRNumber); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if err := insertTaskPR(ctx, tx, tp); err != nil {
-		return nil, err
+		return err
 	}
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
-	return tp, nil
+	return nil
 }
 
 // replaceTaskPROutgoingRow reads, inside tx, the row ReplaceTaskPR is about
@@ -2577,12 +3635,12 @@ func replaceTaskPROutgoingRow(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) (*Ta
 	if tp.RepositoryID != "" {
 		err = tx.GetContext(ctx, &outgoing,
 			tx.Rebind(`SELECT `+taskPRColumns+` FROM github_task_prs
-			 WHERE task_id = ? AND repository_id = ? AND pr_number = ?`),
+			 WHERE task_id = ? AND repository_id = ? AND pr_number = ?`+taskPRRowLockClause(tx)),
 			tp.TaskID, tp.RepositoryID, tp.PRNumber)
 	} else {
 		err = tx.GetContext(ctx, &outgoing,
 			tx.Rebind(`SELECT `+taskPRColumns+` FROM github_task_prs
-			 WHERE task_id = ? AND repository_id = '' AND pr_number = ?`),
+			 WHERE task_id = ? AND repository_id = '' AND pr_number = ?`+taskPRRowLockClause(tx)),
 			tp.TaskID, tp.PRNumber)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
@@ -2591,10 +3649,77 @@ func replaceTaskPROutgoingRow(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) (*Ta
 	if err != nil {
 		return nil, err
 	}
-	if err := hydrateTaskPRWorkflowAttention(&outgoing); err != nil {
+	if err := hydrateTaskPRMetadata(&outgoing); err != nil {
 		return nil, err
 	}
 	return &outgoing, nil
+}
+
+// UpdateTaskPRWorkflowAttention stores one workflow observation for the exact
+// (task, repository, PR) row whose head still matches expectedHeadSHA. An empty
+// expected head is rejected: head-scoped evidence without a head is never
+// authoritative. The conditional predicate keeps a slower Actions read from
+// overwriting evidence for a newer head. A nil row with changed false means the
+// observation was already current or the row moved on; callers publish only
+// when changed.
+func (s *Store) UpdateTaskPRWorkflowAttention(
+	ctx context.Context, taskID, repositoryID string, prNumber int,
+	expectedHeadSHA string, attention *WorkflowAttention,
+) (*TaskPR, bool, error) {
+	if strings.TrimSpace(expectedHeadSHA) == "" {
+		// Head-scoped evidence without a head is never authoritative.
+		return nil, false, nil
+	}
+	if err := requireGitHubOperationCurrent(ctx); err != nil {
+		return nil, false, err
+	}
+	ctx = withInboxEvidenceFingerprint(ctx)
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	outgoing, err := getTaskPRWorkflowObservationTx(ctx, tx, taskID, repositoryID, prNumber, expectedHeadSHA)
+	if err != nil || outgoing == nil {
+		return nil, false, err
+	}
+	if outgoing.WorkflowAttention != nil && attention != nil && attention.ObservedAt.Before(outgoing.WorkflowAttention.ObservedAt) {
+		return nil, false, nil
+	}
+	status := &PRStatus{
+		PR:                         &PR{HeadSHA: outgoing.HeadSHA},
+		WorkflowAttention:          attention,
+		WorkflowAttentionPopulated: true,
+	}
+	resolved := resolveTaskPRWorkflowAttention(outgoing, status, outgoing.HeadSHA)
+	nextEvidence := resolveInboxWorkflowEvidence(ctx, outgoing, status, outgoing.HeadSHA)
+	changed := inboxWorkflowObservationChanged(outgoing, resolved, nextEvidence)
+	if !changed && marshalWorkflowAttention(outgoing.WorkflowAttention) == marshalWorkflowAttention(resolved) && marshalInboxEvidence(outgoing.InboxEvidence) == marshalInboxEvidence(nextEvidence) {
+		return nil, false, nil
+	}
+
+	result, err := tx.ExecContext(ctx, tx.Rebind(
+		`UPDATE github_task_prs SET workflow_attention = ?, inbox_evidence = ? WHERE id = ? AND head_sha = ? AND detached_at IS NULL`),
+		marshalWorkflowAttention(resolved), marshalInboxEvidence(nextEvidence), outgoing.ID, expectedHeadSHA)
+	if err != nil {
+		return nil, false, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return nil, false, err
+	}
+	if affected == 0 {
+		return nil, false, nil
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, false, err
+	}
+	stored, err := s.GetTaskPRByID(ctx, outgoing.ID)
+	if err != nil {
+		return nil, true, err
+	}
+	return stored, changed, nil
 }
 
 // UpdateTaskPR updates a task-PR association. This is the sync writer's
@@ -2611,30 +3736,44 @@ func replaceTaskPROutgoingRow(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) (*Ta
 // actually lands first wins atomically and the second's differing timestamp
 // is silently discarded instead of overwriting it (AC-16/AC-17).
 func (s *Store) UpdateTaskPR(ctx context.Context, tp *TaskPR) error {
-	tp.UpdatedAt = time.Now().UTC()
-	removalAfter := dialect.DurationMs(s.db.DriverName(), "?", "merge_queue_last_removed_at")
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := s.UpdateTaskPRTx(ctx, tx, tp); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// UpdateTaskPRTx writes a reconciled TaskPR inside a caller-owned transaction.
+func (s *Store) UpdateTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) error {
+	if err := fenceInboxEvidenceUpdate(ctx, tx, tp); err != nil {
+		return err
+	}
+	if err := s.preserveNewerCheckDisplayTx(ctx, tx, tp); err != nil {
+		return err
+	}
+	tp.UpdatedAt = time.Now().UTC()
+	removalAfter := dialect.DurationMs(s.db.DriverName(), "?", "merge_queue_last_removed_at")
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
-		UPDATE github_task_prs SET state = ?, review_state = ?, checks_state = ?, mergeable_state = ?,
+		UPDATE github_task_prs SET state = ?, review_state = ?, checks_state = ?, mergeable_state = ?, has_merge_conflicts = ?,
 			head_sha = ?, merge_queue_state = ?, merge_queue_position = ?, merge_queue_entry_id = ?, merge_queue_entry_head_sha = ?, merge_queue_estimated_time_to_merge_seconds = ?,
 			review_count = ?, pending_review_count = ?, required_reviews = ?, comment_count = ?,
 			unresolved_review_threads = ?, checks_total = ?, checks_passing = ?,
 			additions = ?, deletions = ?, pr_title = ?, base_branch = ?,
 			merged_at = ?, closed_at = ?, last_synced_at = ?, updated_at = ?,
 			is_draft = ?, changed_files = ?, merged_by_login = ?, closed_by_login = ?,
-			auto_merge_observed_at = COALESCE(auto_merge_observed_at, ?), workflow_attention = ?
+			auto_merge_observed_at = COALESCE(auto_merge_observed_at, ?), workflow_attention = ?, check_summary = ?, inbox_evidence = ?
 		WHERE id = ?`),
-		tp.State, tp.ReviewState, tp.ChecksState, tp.MergeableState, tp.HeadSHA, tp.MergeQueueState, tp.MergeQueuePosition, tp.MergeQueueEntryID, tp.MergeQueueEntryHeadSHA, tp.MergeQueueEstimatedTimeToMergeSeconds,
+		tp.State, tp.ReviewState, tp.ChecksState, tp.MergeableState, tp.HasMergeConflicts, tp.HeadSHA, tp.MergeQueueState, tp.MergeQueuePosition, tp.MergeQueueEntryID, tp.MergeQueueEntryHeadSHA, tp.MergeQueueEstimatedTimeToMergeSeconds,
 		tp.ReviewCount, tp.PendingReviewCount, tp.RequiredReviews, tp.CommentCount,
 		tp.UnresolvedReviewThreads, tp.ChecksTotal, tp.ChecksPassing,
 		tp.Additions, tp.Deletions, tp.PRTitle, tp.BaseBranch,
 		tp.MergedAt, tp.ClosedAt, tp.LastSyncedAt, tp.UpdatedAt,
 		tp.IsDraft, tp.ChangedFiles, tp.MergedByLogin, tp.ClosedByLogin,
-		tp.AutoMergeObservedAt, marshalWorkflowAttention(tp.WorkflowAttention), tp.ID); err != nil {
+		tp.AutoMergeObservedAt, marshalWorkflowAttention(tp.WorkflowAttention), marshalCheckSummary(tp.CheckSummary), marshalInboxEvidence(tp.InboxEvidence), tp.ID); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
@@ -2654,10 +3793,49 @@ func (s *Store) UpdateTaskPR(ctx context.Context, tp *TaskPR) error {
 		tp.MergeQueueLastRemovalID, tp.MergeQueueLastRemovedAt); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 // --- Task CI automation operations ---
+
+// preserveNewerCheckDisplayTx reapplies the same-head display freshness rule
+// against the committed row under the write lock. A sync that read the row
+// before a newer sample landed must not write its older display observation
+// back over that newer evidence.
+func (s *Store) preserveNewerCheckDisplayTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) error {
+	if tp == nil || tp.ID == "" || tp.CheckSummary == nil {
+		return nil
+	}
+	var stored struct {
+		HeadSHA          string `db:"head_sha"`
+		CheckSummaryJSON string `db:"check_summary"`
+	}
+	err := tx.GetContext(ctx, &stored, tx.Rebind(
+		`SELECT head_sha, check_summary FROM github_task_prs WHERE id = ?`+taskPRRowLockClause(tx),
+	), tp.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if stored.HeadSHA != tp.HeadSHA || strings.TrimSpace(stored.CheckSummaryJSON) == "" {
+		return nil
+	}
+	var summary CheckSummary
+	if err := json.Unmarshal([]byte(stored.CheckSummaryJSON), &summary); err != nil {
+		return nil
+	}
+	previous := validCheckSummary(&summary, stored.HeadSHA)
+	if previous == nil || previous.Display == nil {
+		return nil
+	}
+	if tp.CheckSummary.HeadSHA != tp.HeadSHA {
+		return nil
+	}
+	tp.CheckSummary.Display = chooseCheckDisplayObservation(previous.Display, tp.CheckSummary.Display)
+	return nil
+}
 
 // GetTaskCIOptions returns persisted task CI automation options, or disabled defaults.
 func (s *Store) GetTaskCIOptions(ctx context.Context, taskID string) (*TaskCIOptions, error) {
@@ -2669,6 +3847,30 @@ func (s *Store) GetTaskCIOptions(ctx context.Context, taskID string) (*TaskCIOpt
 		return &TaskCIOptions{TaskID: taskID, CreatedAt: now, UpdatedAt: now}, nil
 	}
 	return &opts, err
+}
+
+// AdvanceTaskCIOptionsVersion advances the complete-payload version and returns
+// the same row in one transaction. Non-options events use it so a client can
+// apply their snapshot without outranking a concurrent options save.
+func (s *Store) AdvanceTaskCIOptionsVersion(ctx context.Context, taskID string) (*TaskCIOptions, error) {
+	writeCtx := context.WithoutCancel(ctx)
+	tx, err := s.db.BeginTxx(writeCtx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := s.advanceTaskCIOptionsVersion(writeCtx, tx, taskID, time.Now().UTC()); err != nil {
+		return nil, err
+	}
+	var opts TaskCIOptions
+	if err := tx.GetContext(writeCtx, &opts,
+		tx.Rebind(`SELECT * FROM github_task_ci_options WHERE task_id = ?`), taskID); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return &opts, nil
 }
 
 // advanceTaskCIOptionsVersion advances the version carried by the complete CI
@@ -3941,6 +5143,8 @@ func normalizedString(value *string) string {
 
 // CreateReviewWatch creates a new review watch configuration.
 func (s *Store) CreateReviewWatch(ctx context.Context, rw *ReviewWatch) error {
+	rw.GitHubHost = normalizedResourceHost(rw.GitHubHost)
+	rw.CreatedByUserID = executoridentity.CreatorUserID(ctx)
 	if rw.ID == "" {
 		rw.ID = uuid.New().String()
 	}
@@ -3954,11 +5158,11 @@ func (s *Store) CreateReviewWatch(ctx context.Context, rw *ReviewWatch) error {
 	}
 	rw.ReposJSON = string(reposJSON)
 	_, err = s.db.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO github_review_watches (id, workspace_id, workflow_id, workflow_step_id, repos,
+		INSERT INTO github_review_watches (github_host, created_by_user_id, id, workspace_id, workflow_id, workflow_step_id, repos,
 			agent_profile_id, executor_profile_id, prompt, review_scope, custom_query, target_login,
 			enabled, poll_interval_seconds, cleanup_policy, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		rw.ID, rw.WorkspaceID, rw.WorkflowID, rw.WorkflowStepID, rw.ReposJSON,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		rw.GitHubHost, rw.CreatedByUserID, rw.ID, rw.WorkspaceID, rw.WorkflowID, rw.WorkflowStepID, rw.ReposJSON,
 		rw.AgentProfileID, rw.ExecutorProfileID, rw.Prompt, rw.ReviewScope, rw.CustomQuery, rw.TargetLogin,
 		rw.Enabled, rw.PollIntervalSeconds, rw.CleanupPolicy, rw.CreatedAt, rw.UpdatedAt)
 	return err
@@ -4102,9 +5306,9 @@ func (s *Store) CreateReviewPRTask(ctx context.Context, rpt *ReviewPRTask) error
 	}
 	rpt.CreatedAt = time.Now().UTC()
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO github_review_pr_tasks (id, review_watch_id, repo_owner, repo_name, pr_number, pr_url, task_id, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
-		rpt.ID, rpt.ReviewWatchID, rpt.RepoOwner, rpt.RepoName, rpt.PRNumber, rpt.PRURL, rpt.TaskID, rpt.CreatedAt)
+		INSERT INTO github_review_pr_tasks (github_host, id, review_watch_id, repo_owner, repo_name, pr_number, pr_url, task_id, created_at)
+		VALUES (COALESCE((SELECT github_host FROM github_review_watches WHERE id = ?),'github.com'), ?, ?, ?, ?, ?, ?, ?, ?)`),
+		rpt.ReviewWatchID, rpt.ID, rpt.ReviewWatchID, rpt.RepoOwner, rpt.RepoName, rpt.PRNumber, rpt.PRURL, rpt.TaskID, rpt.CreatedAt)
 	return err
 }
 
@@ -4125,10 +5329,10 @@ func (s *Store) HasReviewPRTask(ctx context.Context, reviewWatchID, repoOwner, r
 // task creation fails.
 func (s *Store) ReserveReviewPRTask(ctx context.Context, reviewWatchID, repoOwner, repoName string, prNumber int, prURL string) (bool, error) {
 	res, err := s.db.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO github_review_pr_tasks (id, review_watch_id, repo_owner, repo_name, pr_number, pr_url, task_id, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO github_review_pr_tasks (github_host, id, review_watch_id, repo_owner, repo_name, pr_number, pr_url, task_id, created_at)
+		VALUES (COALESCE((SELECT github_host FROM github_review_watches WHERE id = ?),'github.com'), ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(review_watch_id, repo_owner, repo_name, pr_number) DO NOTHING`),
-		uuid.New().String(), reviewWatchID, repoOwner, repoName, prNumber, prURL, "", time.Now().UTC())
+		reviewWatchID, uuid.New().String(), reviewWatchID, repoOwner, repoName, prNumber, prURL, "", time.Now().UTC())
 	if err != nil {
 		return false, err
 	}
@@ -4177,7 +5381,7 @@ func (s *Store) ReleaseReviewPRTask(ctx context.Context, reviewWatchID, repoOwne
 func (s *Store) ListReviewPRTasksByWatch(ctx context.Context, watchID string) ([]*ReviewPRTask, error) {
 	var tasks []*ReviewPRTask
 	err := s.ro.SelectContext(ctx, &tasks, s.ro.Rebind(
-		`SELECT id, review_watch_id, repo_owner, repo_name, pr_number, pr_url, task_id, created_at
+		`SELECT github_host, id, review_watch_id, repo_owner, repo_name, pr_number, pr_url, task_id, created_at
 		 FROM github_review_pr_tasks WHERE review_watch_id = ?`), watchID)
 	return tasks, err
 }
@@ -4188,8 +5392,37 @@ func (s *Store) ListReviewPRTasksByWatch(ctx context.Context, watchID string) ([
 func (s *Store) ListAllReviewPRTasks(ctx context.Context) ([]*ReviewPRTask, error) {
 	var tasks []*ReviewPRTask
 	err := s.ro.SelectContext(ctx, &tasks,
-		`SELECT id, review_watch_id, repo_owner, repo_name, pr_number, pr_url, task_id, created_at
+		`SELECT github_host, id, review_watch_id, repo_owner, repo_name, pr_number, pr_url, task_id, created_at
 		 FROM github_review_pr_tasks`)
+	return tasks, err
+}
+
+// ListScheduledReviewPRTasksByWatch lists review-task records that routine
+// cleanup may inspect. Archived tasks stay in the complete inventory but do
+// not spend provider requests on each poll. Empty reservations and records for
+// hard-deleted tasks remain eligible for recovery.
+func (s *Store) ListScheduledReviewPRTasksByWatch(ctx context.Context, watchID string) ([]*ReviewPRTask, error) {
+	var tasks []*ReviewPRTask
+	err := s.ro.SelectContext(ctx, &tasks, s.ro.Rebind(`
+		SELECT rpt.github_host, rpt.id, rpt.review_watch_id, rpt.repo_owner, rpt.repo_name, rpt.pr_number,
+		       rpt.pr_url, rpt.task_id, rpt.created_at
+		FROM github_review_pr_tasks rpt
+		LEFT JOIN tasks t ON t.id = rpt.task_id
+		WHERE rpt.review_watch_id = ?
+		  AND (rpt.task_id = '' OR t.id IS NULL OR t.archived_at IS NULL)`), watchID)
+	return tasks, err
+}
+
+// ListScheduledReviewPRTasks lists routine-cleanup candidates across all
+// watches, preserving reservations and records for hard-deleted tasks.
+func (s *Store) ListScheduledReviewPRTasks(ctx context.Context) ([]*ReviewPRTask, error) {
+	var tasks []*ReviewPRTask
+	err := s.ro.SelectContext(ctx, &tasks, `
+		SELECT rpt.github_host, rpt.id, rpt.review_watch_id, rpt.repo_owner, rpt.repo_name, rpt.pr_number,
+		       rpt.pr_url, rpt.task_id, rpt.created_at
+		FROM github_review_pr_tasks rpt
+		LEFT JOIN tasks t ON t.id = rpt.task_id
+		WHERE rpt.task_id = '' OR t.id IS NULL OR t.archived_at IS NULL`)
 	return tasks, err
 }
 
@@ -4370,6 +5603,8 @@ func hydrateIssueWatch(iw *IssueWatch) {
 
 // CreateIssueWatch creates a new issue watch configuration.
 func (s *Store) CreateIssueWatch(ctx context.Context, iw *IssueWatch) error {
+	iw.GitHubHost = normalizedResourceHost(iw.GitHubHost)
+	iw.CreatedByUserID = executoridentity.CreatorUserID(ctx)
 	if iw.ID == "" {
 		iw.ID = uuid.New().String()
 	}
@@ -4388,11 +5623,11 @@ func (s *Store) CreateIssueWatch(ctx context.Context, iw *IssueWatch) error {
 	}
 	iw.LabelsJSON = string(labelsJSON)
 	_, err = s.db.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO github_issue_watches (id, workspace_id, workflow_id, workflow_step_id, repos,
+		INSERT INTO github_issue_watches (github_host, created_by_user_id, id, workspace_id, workflow_id, workflow_step_id, repos,
 			agent_profile_id, executor_profile_id, prompt, labels, custom_query,
 			enabled, poll_interval_seconds, cleanup_policy, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		iw.ID, iw.WorkspaceID, iw.WorkflowID, iw.WorkflowStepID, iw.ReposJSON,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		iw.GitHubHost, iw.CreatedByUserID, iw.ID, iw.WorkspaceID, iw.WorkflowID, iw.WorkflowStepID, iw.ReposJSON,
 		iw.AgentProfileID, iw.ExecutorProfileID, iw.Prompt, iw.LabelsJSON, iw.CustomQuery,
 		iw.Enabled, iw.PollIntervalSeconds, iw.CleanupPolicy, iw.CreatedAt, iw.UpdatedAt)
 	return err
@@ -4481,6 +5716,14 @@ func (s *Store) UpdateIssueWatch(ctx context.Context, iw *IssueWatch) error {
 	return err
 }
 
+// UpdateIssueWatchLastPolledAt stamps poll progress without rewriting watch settings.
+func (s *Store) UpdateIssueWatchLastPolledAt(ctx context.Context, id string, polledAt time.Time) error {
+	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+		UPDATE github_issue_watches SET last_polled_at = ?, updated_at = ? WHERE id = ?`),
+		polledAt, polledAt, id)
+	return err
+}
+
 // DeleteIssueWatch deletes an issue watch and all its associated dedup task rows.
 func (s *Store) DeleteIssueWatch(ctx context.Context, id string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -4517,10 +5760,10 @@ func (s *Store) DisableIssueWatchWithError(ctx context.Context, id, cause string
 // Returns true if this caller won the race and should proceed to create the task.
 func (s *Store) ReserveIssueWatchTask(ctx context.Context, issueWatchID, repoOwner, repoName string, issueNumber int, issueURL string) (bool, error) {
 	res, err := s.db.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO github_issue_watch_tasks (id, issue_watch_id, repo_owner, repo_name, issue_number, issue_url, task_id, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO github_issue_watch_tasks (github_host, id, issue_watch_id, repo_owner, repo_name, issue_number, issue_url, task_id, created_at)
+		VALUES (COALESCE((SELECT github_host FROM github_issue_watches WHERE id = ?),'github.com'), ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(issue_watch_id, repo_owner, repo_name, issue_number) DO NOTHING`),
-		uuid.New().String(), issueWatchID, repoOwner, repoName, issueNumber, issueURL, "", time.Now().UTC())
+		issueWatchID, uuid.New().String(), issueWatchID, repoOwner, repoName, issueNumber, issueURL, "", time.Now().UTC())
 	if err != nil {
 		return false, err
 	}
@@ -4572,8 +5815,13 @@ func (s *Store) HasIssueWatchTask(ctx context.Context, issueWatchID, repoOwner, 
 func (s *Store) ListIssueWatchTasksByWatch(ctx context.Context, watchID string) ([]*IssueWatchTask, error) {
 	var tasks []*IssueWatchTask
 	err := s.ro.SelectContext(ctx, &tasks, s.ro.Rebind(
-		`SELECT id, issue_watch_id, repo_owner, repo_name, issue_number, issue_url, task_id, created_at
-		 FROM github_issue_watch_tasks WHERE issue_watch_id = ?`), watchID)
+		`SELECT d.github_host, d.id, d.issue_watch_id, d.repo_owner, d.repo_name, d.issue_number, d.issue_url, d.task_id, d.created_at
+		 FROM github_issue_watch_tasks d
+		 WHERE d.issue_watch_id = ?
+		   AND (d.task_id = '' OR EXISTS (
+			SELECT 1 FROM tasks t
+			WHERE t.id = d.task_id AND t.archived_at IS NULL
+		   ))`), watchID)
 	return tasks, err
 }
 
@@ -4582,8 +5830,12 @@ func (s *Store) ListIssueWatchTasksByWatch(ctx context.Context, watchID string) 
 func (s *Store) ListAllIssueWatchTasks(ctx context.Context) ([]*IssueWatchTask, error) {
 	var tasks []*IssueWatchTask
 	err := s.ro.SelectContext(ctx, &tasks,
-		`SELECT id, issue_watch_id, repo_owner, repo_name, issue_number, issue_url, task_id, created_at
-		 FROM github_issue_watch_tasks`)
+		`SELECT d.github_host, d.id, d.issue_watch_id, d.repo_owner, d.repo_name, d.issue_number, d.issue_url, d.task_id, d.created_at
+		 FROM github_issue_watch_tasks d
+		 WHERE d.task_id = '' OR EXISTS (
+			SELECT 1 FROM tasks t
+			WHERE t.id = d.task_id AND t.archived_at IS NULL
+		 )`)
 	return tasks, err
 }
 
@@ -4655,12 +5907,10 @@ const maxWorkspaceSettingsJSONBytes = 64 * 1024
 
 func normalizeRepoScopeMode(mode string) string {
 	mode = strings.TrimSpace(strings.ToLower(mode))
-	switch mode {
-	case RepoScopeModeOrgs, RepoScopeModeRepos:
-		return mode
-	default:
+	if mode == "" {
 		return RepoScopeModeAll
 	}
+	return mode
 }
 
 func normalizeTaskGitCredentialsMode(mode string) string {
@@ -4678,11 +5928,16 @@ func normalizeWorkspaceSettings(settings *WorkspaceSettings) *WorkspaceSettings 
 	out.WorkspaceID = strings.TrimSpace(out.WorkspaceID)
 	out.TaskGitCredentialsMode = normalizeTaskGitCredentialsMode(out.TaskGitCredentialsMode)
 	out.RepoScopeMode = normalizeRepoScopeMode(out.RepoScopeMode)
-	if out.RepoScopeMode != RepoScopeModeOrgs {
+	switch out.RepoScopeMode {
+	case RepoScopeModeAll:
 		out.RepoScopeOrgs = nil
-	}
-	if out.RepoScopeMode != RepoScopeModeRepos {
 		out.RepoScopeRepos = nil
+	case RepoScopeModeOrgs:
+		out.RepoScopeMode = RepoScopeModeSelected
+		out.RepoScopeRepos = nil
+	case RepoScopeModeRepos:
+		out.RepoScopeMode = RepoScopeModeSelected
+		out.RepoScopeOrgs = nil
 	}
 	orgs := make([]string, 0, len(out.RepoScopeOrgs))
 	seenOrgs := make(map[string]struct{}, len(out.RepoScopeOrgs))
@@ -4732,6 +5987,7 @@ func (s *Store) GetWorkspaceSettings(ctx context.Context, workspaceID string) (*
 		return nil, fmt.Errorf("workspace_id is required")
 	}
 	var row struct {
+		GitHubHost             string         `db:"github_host"`
 		WorkspaceID            string         `db:"workspace_id"`
 		TaskGitCredentialsMode string         `db:"task_git_credentials_mode"`
 		RepoScopeMode          string         `db:"repo_scope_mode"`
@@ -4743,7 +5999,7 @@ func (s *Store) GetWorkspaceSettings(ctx context.Context, workspaceID string) (*
 		UpdatedAt              time.Time      `db:"updated_at"`
 	}
 	err := s.ro.GetContext(ctx, &row, s.ro.Rebind(`
-		SELECT workspace_id, task_git_credentials_mode, repo_scope_mode, repo_scope_orgs, repo_scope_repos,
+		SELECT github_host, workspace_id, task_git_credentials_mode, repo_scope_mode, repo_scope_orgs, repo_scope_repos,
 		       saved_presets, default_query_presets, created_at, updated_at
 		FROM github_workspace_settings
 		WHERE workspace_id = ?`), workspaceID)
@@ -4754,6 +6010,7 @@ func (s *Store) GetWorkspaceSettings(ctx context.Context, workspaceID string) (*
 		return nil, err
 	}
 	settings := &WorkspaceSettings{
+		GitHubHost:             row.GitHubHost,
 		WorkspaceID:            row.WorkspaceID,
 		TaskGitCredentialsMode: row.TaskGitCredentialsMode,
 		RepoScopeMode:          row.RepoScopeMode,
@@ -4865,13 +6122,25 @@ func (s *Store) PatchWorkspaceSettings(ctx context.Context, req *UpdateWorkspace
 	}
 	workspaceID := strings.TrimSpace(req.WorkspaceID)
 	now := time.Now().UTC()
-	if _, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, tx.Rebind(`
 		INSERT INTO github_workspace_settings (
 			workspace_id, task_git_credentials_mode, repo_scope_mode, repo_scope_orgs, repo_scope_repos,
 			saved_presets, default_query_presets, created_at, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(workspace_id) DO NOTHING`),
 		workspaceID, TaskGitCredentialsModeManaged, RepoScopeModeAll, "[]", "[]", "[]", nil, now, now); err != nil {
+		return nil, err
+	}
+	var currentMode string
+	if err := tx.GetContext(ctx, &currentMode, tx.Rebind(`SELECT repo_scope_mode FROM github_workspace_settings WHERE workspace_id = ?`), workspaceID); err != nil {
+		return nil, err
+	}
+	if err := validateWorkspaceScopePatch(req, currentMode); err != nil {
 		return nil, err
 	}
 
@@ -4892,9 +6161,12 @@ func (s *Store) PatchWorkspaceSettings(ctx context.Context, req *UpdateWorkspace
 		patch.add("updated_at = ?", now)
 		patch.args = append(patch.args, workspaceID)
 		query := "UPDATE github_workspace_settings SET " + strings.Join(patch.sets, ", ") + " WHERE workspace_id = ?"
-		if _, err := s.db.ExecContext(ctx, s.db.Rebind(query), patch.args...); err != nil {
+		if _, err := tx.ExecContext(ctx, tx.Rebind(query), patch.args...); err != nil {
 			return nil, err
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
 	}
 	return s.GetWorkspaceSettings(ctx, workspaceID)
 }
@@ -4910,23 +6182,49 @@ func (p *workspaceSettingsPatch) add(set string, arg any) {
 }
 
 func appendWorkspaceScopePatch(patch *workspaceSettingsPatch, req *UpdateWorkspaceSettingsRequest) error {
-	if err := validateWorkspaceScopePatch(req); err != nil {
-		return err
+	setOrgs := req.RepoScopeOrgs != nil
+	setRepos := req.RepoScopeRepos != nil
+	var orgs []string
+	var repos []RepoFilter
+	if setOrgs {
+		orgs = *req.RepoScopeOrgs
+	}
+	if setRepos {
+		repos = *req.RepoScopeRepos
 	}
 	if req.RepoScopeMode != nil {
-		if err := appendWorkspaceScopeModePatch(patch, *req.RepoScopeMode); err != nil {
-			return err
+		rawMode := strings.ToLower(strings.TrimSpace(*req.RepoScopeMode))
+		mode := rawMode
+		switch rawMode {
+		case RepoScopeModeOrgs:
+			mode = RepoScopeModeSelected
+			setRepos = true
+			repos = []RepoFilter{}
+		case RepoScopeModeRepos:
+			mode = RepoScopeModeSelected
+			setOrgs = true
+			orgs = []string{}
+		case RepoScopeModeAll:
+			setOrgs = true
+			setRepos = true
+			orgs = []string{}
+			repos = []RepoFilter{}
+		case RepoScopeModeSelected:
+			mode = RepoScopeModeSelected
+		default:
+			return fmt.Errorf("%w: invalid repo_scope_mode %q", ErrWorkspaceSettingsValidation, *req.RepoScopeMode)
 		}
+		patch.add("repo_scope_mode = ?", mode)
 	}
-	if req.RepoScopeOrgs != nil {
-		raw, err := marshalNormalizedRepoScopeOrgs(*req.RepoScopeOrgs)
+	if setOrgs {
+		raw, err := marshalNormalizedRepoScopeOrgs(orgs)
 		if err != nil {
 			return err
 		}
 		patch.add("repo_scope_orgs = ?", string(raw))
 	}
-	if req.RepoScopeRepos != nil {
-		raw, err := marshalNormalizedRepoScopeRepos(*req.RepoScopeRepos)
+	if setRepos {
+		raw, err := marshalNormalizedRepoScopeRepos(repos)
 		if err != nil {
 			return err
 		}
@@ -4935,11 +6233,14 @@ func appendWorkspaceScopePatch(patch *workspaceSettingsPatch, req *UpdateWorkspa
 	return nil
 }
 
-func validateWorkspaceScopePatch(req *UpdateWorkspaceSettingsRequest) error {
-	if req.RepoScopeMode == nil {
-		return nil
+func validateWorkspaceScopePatch(req *UpdateWorkspaceSettingsRequest, currentMode string) error {
+	mode := normalizeRepoScopeMode(currentMode)
+	if req.RepoScopeMode != nil {
+		mode = strings.ToLower(strings.TrimSpace(*req.RepoScopeMode))
+		if !isValidRepoScopeMode(mode) {
+			return fmt.Errorf("%w: invalid repo_scope_mode %q", ErrWorkspaceSettingsValidation, *req.RepoScopeMode)
+		}
 	}
-	mode := normalizeRepoScopeMode(*req.RepoScopeMode)
 	hasOrgs := req.RepoScopeOrgs != nil && len(*req.RepoScopeOrgs) > 0
 	hasRepos := req.RepoScopeRepos != nil && len(*req.RepoScopeRepos) > 0
 	if mode == RepoScopeModeAll && (hasOrgs || hasRepos) {
@@ -4950,24 +6251,6 @@ func validateWorkspaceScopePatch(req *UpdateWorkspaceSettingsRequest) error {
 	}
 	if mode == RepoScopeModeRepos && hasOrgs {
 		return fmt.Errorf("%w: repo_scope_mode repos cannot be patched with repo_scope_orgs", ErrWorkspaceSettingsValidation)
-	}
-	return nil
-}
-
-func appendWorkspaceScopeModePatch(patch *workspaceSettingsPatch, rawMode string) error {
-	if !isValidRepoScopeMode(rawMode) {
-		return fmt.Errorf("%w: invalid repo_scope_mode %q", ErrWorkspaceSettingsValidation, rawMode)
-	}
-	mode := normalizeRepoScopeMode(rawMode)
-	patch.add("repo_scope_mode = ?", mode)
-	switch mode {
-	case RepoScopeModeAll:
-		patch.add("repo_scope_orgs = ?", "[]")
-		patch.add("repo_scope_repos = ?", "[]")
-	case RepoScopeModeOrgs:
-		patch.add("repo_scope_repos = ?", "[]")
-	case RepoScopeModeRepos:
-		patch.add("repo_scope_orgs = ?", "[]")
 	}
 	return nil
 }

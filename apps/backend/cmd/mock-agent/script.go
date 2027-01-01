@@ -19,6 +19,7 @@ func isScriptMode(cmd string) bool {
 
 // executeScript processes a multi-line script command.
 func executeScript(e *emitter, fullPrompt, cmd string) {
+	planVersion := ""
 	lines := strings.Split(cmd, "\n")
 	for _, line := range lines {
 		if e.ctx != nil && e.ctx.Err() != nil {
@@ -28,12 +29,12 @@ func executeScript(e *emitter, fullPrompt, cmd string) {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		executeCommand(e, fullPrompt, line)
+		executeCommand(e, fullPrompt, line, &planVersion)
 	}
 }
 
 // executeCommand dispatches a single script command line.
-func executeCommand(e *emitter, fullPrompt, line string) {
+func executeCommand(e *emitter, fullPrompt, line string, planVersion *string) {
 	switch {
 	case strings.HasPrefix(line, "e2e:message("):
 		text := extractStringArg(line, "e2e:message(")
@@ -52,8 +53,20 @@ func executeCommand(e *emitter, fullPrompt, line string) {
 		ms := extractIntArg(line, "e2e:delay(")
 		waitForDelay(e.ctx, ms)
 
+	case strings.HasPrefix(line, "e2e:await_file("):
+		executeAwaitFile(e, line)
+
+	case strings.HasPrefix(line, "e2e:compaction_start("):
+		executeCompactionStart(e, line)
+
+	case strings.HasPrefix(line, "e2e:compaction_complete("):
+		executeCompactionComplete(e, line)
+
+	case strings.HasPrefix(line, "e2e:context_window("):
+		executeContextWindow(e, line)
+
 	case strings.HasPrefix(line, "e2e:mcp:"):
-		executeMCPCommand(e, fullPrompt, line)
+		executeMCPCommand(e, fullPrompt, line, planVersion)
 
 	case strings.HasPrefix(line, "e2e:plan("):
 		executePlanCommand(e, line)
@@ -75,7 +88,34 @@ func executeCommand(e *emitter, fullPrompt, line string) {
 
 	case strings.HasPrefix(line, "e2e:shell_result("):
 		executeSimulatedShellResult(e, line)
+
+	case strings.HasPrefix(line, "e2e:shell_stream("):
+		executeShellStream(e, line)
 	}
+}
+
+func executeCompactionStart(e *emitter, line string) {
+	id := extractStringArg(line, "e2e:compaction_start(")
+	if id == "" {
+		e.text("Script error: compaction_start requires an ID")
+		return
+	}
+	e.compactionUpdate(id, "in_progress", nil, nil)
+}
+
+func executeCompactionComplete(e *emitter, line string) {
+	id := extractStringArg(line, "e2e:compaction_complete(")
+	if id == "" {
+		e.text("Script error: compaction_complete requires an ID")
+		return
+	}
+	summary := "## Retained context\n\n- Keep the delivery cursor stable.\n- Preserve the user's request."
+	e.compactionSummaryChunk(id, summary)
+	e.compactionUpdate(id, "completed", []acp.ContentBlock{acp.TextBlock(summary)}, map[string]any{
+		"contextCompaction": map[string]any{
+			"trigger": "manual", "pre_tokens": 31_300, "post_tokens": 2_400, "duration_ms": 26_800,
+		},
+	})
 }
 
 // executeMonitorStart emits a Monitor registration sequence reproducing the
@@ -128,7 +168,7 @@ func executeMonitorEnd(e *emitter, line string) {
 }
 
 // executeMCPCommand parses and executes: e2e:mcp:<server>:<tool>(<json_args>)
-func executeMCPCommand(e *emitter, fullPrompt, line string) {
+func executeMCPCommand(e *emitter, fullPrompt, line string, planVersion *string) {
 	rest := strings.TrimPrefix(line, "e2e:mcp:")
 
 	colonIdx := strings.Index(rest, ":")
@@ -158,18 +198,43 @@ func executeMCPCommand(e *emitter, fullPrompt, line string) {
 		return
 	}
 
-	substituteContextPlaceholders(args, fullPrompt)
+	currentPlanVersion := ""
+	if planVersion != nil {
+		currentPlanVersion = *planVersion
+	}
+	substituteScriptPlaceholders(args, fullPrompt, currentPlanVersion)
 
 	toolID := nextToolID()
-	e.startTool(toolID, toolName, acp.ToolKindOther, args)
+	e.startTool(toolID, toolName, acp.ToolKindOther, mcpToolRawInput(server, toolName, args))
 
-	result, err := callMCPTool(server, toolName, args)
+	// Tie scripted MCP calls to the ACP prompt context. A cancelled turn must
+	// be able to interrupt an in-flight HTTP/SSE call; otherwise the mock
+	// agent can keep the prompt RPC open while the backend waits for cancel.
+	result, err := e.callMCPToolCtx(e.ctx, server, toolName, args)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "mock-agent: MCP call %s/%s failed: %v\n", server, toolName, err)
 		e.completeTool(toolID, map[string]any{toolKeyError: "MCP error: " + err.Error()})
 	} else {
 		e.completeTool(toolID, map[string]any{toolKeyResult: result})
+		if planVersion != nil {
+			if version := extractPlanVersion(result); version != "" {
+				*planVersion = version
+			}
+		}
 	}
+}
+
+// mcpToolRawInput preserves the built-in rich-output provider envelope so
+// saved tool metadata carries positive built-in identity.
+func mcpToolRawInput(server, toolName string, args map[string]any) any {
+	if server == "kandev-rich-output" && toolName == "show_rich_output_kandev" {
+		return map[string]any{
+			"providerIdentifier": "kandev",
+			"toolName":           toolName,
+			"args":               args,
+		}
+	}
+	return args
 }
 
 // executePlanCommand emits an ACP Plan update.
@@ -345,6 +410,36 @@ func substituteContextPlaceholders(args map[string]any, fullPrompt string) {
 			args[k] = s
 		}
 	}
+}
+
+// substituteScriptPlaceholders replaces the context placeholders and the
+// version returned by the most recent scripted plan MCP call. The latter lets
+// deterministic E2E scripts perform a sequence of conditional agent writes
+// without weakening the production requirement to pass expected_version.
+func substituteScriptPlaceholders(args map[string]any, fullPrompt, planVersion string) {
+	substituteContextPlaceholders(args, fullPrompt)
+	for k, v := range args {
+		if s, ok := v.(string); ok {
+			args[k] = strings.ReplaceAll(s, "{plan_version}", planVersion)
+		}
+	}
+}
+
+var (
+	planWriteVersionRegex = regexp.MustCompile(`(?:^|[\s,])version=([^\s.,]+)`)
+	planReadVersionRegex  = regexp.MustCompile(`"version"\s*:\s*"([^"]+)"`)
+)
+
+// extractPlanVersion reads the committed version from either a plan-write
+// acknowledgement or the metadata block returned by get_task_plan_kandev.
+func extractPlanVersion(result string) string {
+	if match := planWriteVersionRegex.FindStringSubmatch(result); len(match) == 2 {
+		return match[1]
+	}
+	if match := planReadVersionRegex.FindStringSubmatch(result); len(match) == 2 {
+		return match[1]
+	}
+	return ""
 }
 
 // extractRegexMatch returns the first capture group match, or empty string.

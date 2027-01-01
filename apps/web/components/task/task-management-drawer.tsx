@@ -4,6 +4,7 @@ import {
   IconArchive,
   IconArrowLeft,
   IconArrowRight,
+  IconBuildingWarehouse,
   IconChevronRight,
   IconFlag,
   IconLink,
@@ -34,7 +35,7 @@ import {
 export type TaskManagementDrawerProps = TaskManagementMenuProps & {
   onCloseAutoFocus: (event: Event) => void;
 };
-type Page = "root" | "priority" | "steps" | "workflows" | "links" | { workflowId: string };
+type Page = "root" | "priority" | "move" | "steps" | "links";
 
 export function TaskManagementSheet({
   title,
@@ -256,10 +257,11 @@ function DrawerChoices({
 }) {
   const { t } = useTranslation();
   const { task, workflows, stepsByWorkflowId, disabled, onMove, linkActions, closeMenu } = props;
-  const { currentSteps, targets } = taskMoveOptions(task.workflowId, workflows, stepsByWorkflowId);
+  const { currentSteps } = taskMoveOptions(task.workflowId, workflows, stepsByWorkflowId);
   const links = taskLinkMenuOptions(linkActions);
   const plugins = useTaskPluginLinkActions(task.id, task.repositoryLinks ?? []);
   if (page === "priority") return <PriorityChoices {...props} />;
+  if (page === "move") return <MoveChoices props={props} setPage={setPage} />;
   if (page === "steps")
     return (
       <StepChoices
@@ -273,31 +275,6 @@ function DrawerChoices({
         }}
       />
     );
-  if (typeof page === "object")
-    return (
-      <StepChoices
-        steps={stepsByWorkflowId[page.workflowId] ?? []}
-        disabled={disabled}
-        progressByStepId={progressByStepId}
-        agentLabelsByProfileId={agentLabelsByProfileId}
-        onSelect={(stepId) => onMove(page.workflowId, stepId)}
-      />
-    );
-  if (page === "workflows")
-    return targets.map((workflow) => (
-      <Choice
-        key={workflow.id}
-        testId={`task-context-workflow-${workflow.id}`}
-        nested
-        disabled={disabled || !stepsByWorkflowId[workflow.id]?.length}
-        onClick={() => setPage({ workflowId: workflow.id })}
-      >
-        {workflow.name}
-        {!stepsByWorkflowId[workflow.id]?.length && (
-          <span className="ml-2 text-xs">{t("task:noSteps")}</span>
-        )}
-      </Choice>
-    ));
   if (page === "links")
     return (
       <>
@@ -335,6 +312,55 @@ function DrawerChoices({
   );
 }
 
+/** Single-task movement: step, different workflow, and different workspace. */
+function MoveChoices({
+  props,
+  setPage,
+}: {
+  props: TaskManagementDrawerProps;
+  setPage: (page: Page) => void;
+}) {
+  const { t } = useTranslation();
+  const { task, workflows, stepsByWorkflowId, disabled, onChangeWorkflow, onChangeWorkspace } =
+    props;
+  const { canMove, canSend } = taskMoveOptions(task.workflowId, workflows, stepsByWorkflowId);
+  return (
+    <>
+      {canMove && (
+        <Choice
+          testId="task-management-page-steps"
+          nested
+          disabled={disabled}
+          icon={<IconArrowRight className="size-4" />}
+          onClick={() => setPage("steps")}
+        >
+          {t("task:moveToWorkflowStep")}
+        </Choice>
+      )}
+      {canSend && (
+        <Choice
+          testId="task-management-page-workflows"
+          disabled={disabled}
+          icon={<IconLogicBuffer className="size-4" />}
+          onClick={onChangeWorkflow}
+        >
+          {t("task:moveToDifferentWorkflow")}
+        </Choice>
+      )}
+      {onChangeWorkspace && (
+        <Choice
+          testId="task-management-page-workspace"
+          disabled={disabled}
+          icon={<IconBuildingWarehouse className="size-4" />}
+          onClick={onChangeWorkspace}
+        >
+          {t("task:moveToDifferentWorkspace")}
+        </Choice>
+      )}
+    </>
+  );
+}
+
 function RootChoices({
   props,
   setPage,
@@ -347,6 +373,7 @@ function RootChoices({
   const { t } = useTranslation();
   const { task, workflows, stepsByWorkflowId, disabled, onArchive, onDelete } = props;
   const { canMove, canSend } = taskMoveOptions(task.workflowId, workflows, stepsByWorkflowId);
+  const hasMove = canMove || canSend || Boolean(props.onChangeWorkspace);
   return (
     <>
       <Choice
@@ -358,26 +385,15 @@ function RootChoices({
       >
         {t("kanban:priority")}
       </Choice>
-      {canMove && (
+      {hasMove && (
         <Choice
-          testId="task-management-page-steps"
+          testId="task-management-page-move"
           nested
           disabled={disabled}
           icon={<IconArrowRight className="size-4" />}
-          onClick={() => setPage("steps")}
+          onClick={() => setPage("move")}
         >
           {t("task:moveTo")}
-        </Choice>
-      )}
-      {canSend && (
-        <Choice
-          testId="task-management-page-workflows"
-          nested
-          disabled={disabled}
-          icon={<IconLogicBuffer className="size-4" />}
-          onClick={() => setPage("workflows")}
-        >
-          {t("task:sendToWorkflow")}
         </Choice>
       )}
       {hasLinks && (
@@ -430,26 +446,19 @@ export function TaskManagementDrawer(props: TaskManagementDrawerProps) {
     setPage(next);
   };
   const back = () => {
-    setFocusChoiceId(
-      typeof page === "object"
-        ? `task-context-workflow-${page.workflowId}`
-        : `task-management-page-${page}`,
-    );
-    setPage(typeof page === "object" ? "workflows" : "root");
+    setFocusChoiceId(`task-management-page-${page}`);
+    // The step list is a child of the `Move to` page.
+    setPage(page === "steps" ? "move" : "root");
   };
-  const title =
-    typeof page === "object"
-      ? (props.workflows.find((workflow) => workflow.id === page.workflowId)?.name ??
-        t("task:sendToWorkflow"))
-      : t(
-          {
-            root: "task:taskActions",
-            priority: "kanban:priority",
-            steps: "task:moveTo",
-            workflows: "task:sendToWorkflow",
-            links: "task:link",
-          }[page],
-        );
+  const title = t(
+    {
+      root: "task:taskActions",
+      priority: "kanban:priority",
+      move: "task:moveTo",
+      steps: "task:moveToWorkflowStep",
+      links: "task:link",
+    }[page],
+  );
   return (
     <TaskManagementSheet
       title={title}

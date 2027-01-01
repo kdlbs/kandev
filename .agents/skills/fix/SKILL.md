@@ -1,6 +1,6 @@
 ---
 name: fix
-description: Diagnose a Kandev bug, reconcile its requirements and system design, create a reviewable fix plan and work orders, then hand off for explicit TDD implementation.
+description: For bugs and regressions, reconcile specs and plan fix work orders for review before coding.
 ---
 
 # Fix
@@ -83,6 +83,9 @@ alternatives.
 ## Phase 2: Create the fix package
 
 Create `docs/plans/<fix-slug>/plan.md` and sibling work orders through `/plan`.
+
+Use the [solution simplicity (KISS) rules](../plan/SKILL.md#solution-simplicity-kiss)
+to plan the smallest correction that resolves the confirmed root cause.
 
 The package must:
 

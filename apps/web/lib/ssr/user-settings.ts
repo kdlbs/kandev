@@ -21,8 +21,10 @@ import { parseSidebarTaskColors } from "@/lib/task-colors";
 import type {
   LspStatusLocation,
   LastSeenDisplay,
+  MessageTimeDisplay,
   MCPTaskAgentProfileDefault,
   StartupPage,
+  QuickChatLastUsedApi,
 } from "@/lib/types/http-user-settings";
 
 export type UserSettingsData = Omit<Partial<UserSettings>, "workspace_id"> & {
@@ -45,13 +47,18 @@ export function createDefaultUserSettings(): UserSettingsState {
     shellOptions: [],
     defaultEditorId: null,
     enablePreviewOnClick: false,
+    escapeCancelsAgent: false,
     chatSubmitKey: "cmd_enter",
     reviewAutoMarkOnScroll: true,
     confirmTaskArchive: true,
     preventAutoStartAgentOnOpen: false,
     unreadDivider: false,
+    unreadTaskDot: false,
+    unreadTaskDotHideDelaySeconds: 2,
     agentGeneratedTaskTitles: true,
+    promptSuggestions: false,
     autoFocusNewTasks: true,
+    agentTabCloseBehavior: "delete_session",
     mcpTaskAgentProfileDefault: "current_task",
     showAnchoredPromptBar: false,
     showScrollToLastPrompt: true,
@@ -59,14 +66,19 @@ export function createDefaultUserSettings(): UserSettingsState {
     showTranscriptAutoScrollControl: false,
     showTodoListPanel: false,
     showTodoListPanelOnlyWhenNotEmpty: false,
+    showTurnChangedFiles: true,
     showReleaseNotification: true,
     releaseNotesLastSeenVersion: null,
     lspAutoStartLanguages: [],
     lspAutoInstallLanguages: [],
     lspServerConfigs: {},
+    markdownPreviewByDefault: true,
     lspStatusLocation: "toolbar",
     savedLayouts: [],
     sidebarViews: [],
+    sidebarViewsByWorkspace: {},
+    sidebarLayoutsByWorkspace: {},
+    officeTaskFiltersByWorkspace: {},
     sidebarActiveViewId: null,
     sidebarDraft: null,
     threadViews: [DEFAULT_THREAD_VIEW],
@@ -81,14 +93,15 @@ export function createDefaultUserSettings(): UserSettingsState {
       agentProfileId: null,
       executorProfileId: null,
       workflowIdsByWorkspace: {},
+      workspaceSourcesByWorkspace: {},
       synced: false,
     },
+    quickChatLastUsedByWorkspace: {},
     jiraSavedViews: undefined,
     jiraTaskPresets: undefined,
     githubSavedPresets: undefined,
     githubDefaultQueryPresets: undefined,
     gitlabSavedPresets: undefined,
-    azureDevOpsBrowsePreferences: undefined,
     defaultUtilityAgentId: null,
     defaultUtilityAgentProfileId: null,
     keyboardShortcuts: {},
@@ -97,8 +110,11 @@ export function createDefaultUserSettings(): UserSettingsState {
     terminalFontSize: null,
     changesPanelLayout: "tree",
     lastSeenDisplay: "absolute",
+    messageTimeDisplay: "relative",
     systemMetricsDisplay: { showInTopbar: false, simplified: false },
     appStatusBarEnabled: false,
+    sidebarFastActionsEnabled: false,
+    sidebarNewTaskStyle: "simple",
     sidebarHoverEnabled: true,
     sidebarHoverDelayMs: 500,
     resolveSessionHostnames: false,
@@ -107,6 +123,7 @@ export function createDefaultUserSettings(): UserSettingsState {
     hiddenWorkflowStepIds: {},
     workflowIdsWithAutoHideEmptySteps: [],
     kanbanSort: DEFAULT_KANBAN_SORT,
+    repositoryPickerSort: "recent",
     kanbanPriorityFilterTokens: [],
     loaded: false,
   };
@@ -125,6 +142,17 @@ export function parseChangesPanelLayout(value: string | undefined): "flat" | "tr
 /** Parses the last-seen display format, defaulting to "absolute". */
 export function parseLastSeenDisplay(value: string | undefined): LastSeenDisplay {
   return value === "relative" ? "relative" : "absolute";
+}
+
+/** Parses the transcript message-time display, defaulting to relative. */
+export function parseMessageTimeDisplay(value: string | undefined): MessageTimeDisplay {
+  return value === "absolute_short" || value === "absolute_long" ? value : "relative";
+}
+
+export function parseAgentTabCloseBehavior(
+  value: string | undefined,
+): "delete_session" | "hide_panel" {
+  return value === "hide_panel" ? "hide_panel" : "delete_session";
 }
 
 /** Parses the MCP task agent profile default, defaulting to "current_task". */
@@ -211,7 +239,8 @@ export function taskCreateLastUsedHasValue(
     value?.branch ||
     value?.agent_profile_id ||
     value?.executor_profile_id ||
-    Object.keys(value?.workflow_ids_by_workspace ?? {}).length > 0,
+    Object.keys(value?.workflow_ids_by_workspace ?? {}).length > 0 ||
+    Object.keys(value?.workspace_sources_by_workspace ?? {}).length > 0,
   );
 }
 
@@ -223,8 +252,26 @@ function parseTaskCreateLastUsed(value: UserSettingsData["task_create_last_used"
     agentProfileId: value?.agent_profile_id || null,
     executorProfileId: value?.executor_profile_id || null,
     workflowIdsByWorkspace: value?.workflow_ids_by_workspace ?? {},
+    workspaceSourcesByWorkspace: value?.workspace_sources_by_workspace ?? {},
     synced: taskCreateLastUsedHasValue(value),
   };
+}
+
+function parseQuickChatLastUsedByWorkspace(
+  value: Record<string, QuickChatLastUsedApi> | undefined,
+) {
+  if (!value) return {};
+  return Object.fromEntries(
+    Object.entries(value).map(([workspaceId, setup]) => [
+      workspaceId,
+      {
+        agentProfileId: setup.agent_profile_id || null,
+        executorId: setup.executor_id || null,
+        executorProfileId: setup.executor_profile_id || null,
+        workspaceSources: setup.workspace_sources ?? [],
+      },
+    ]),
+  );
 }
 
 /** Returns current when value is undefined, otherwise maps it. */
@@ -246,6 +293,8 @@ function buildIdentityFields(s: UserSettingsData, current: UserSettingsState) {
   return {
     workspaceId: mapNullableString(s.workspace_id, current.workspaceId),
     workflowId: mapNullableString(s.workflow_filter_id, current.workflowId),
+    officeTaskFiltersByWorkspace:
+      s.office_task_filters_by_workspace ?? current.officeTaskFiltersByWorkspace,
     kanbanViewMode: mapNullableString(s.kanban_view_mode, current.kanbanViewMode),
     repositoryIds: s.repository_ids ?? current.repositoryIds,
     tasksListSort: mapDefined(s.tasks_list_sort, current.tasksListSort, parseTasksListSort),
@@ -268,14 +317,24 @@ function buildIdentityFields(s: UserSettingsData, current: UserSettingsState) {
 function buildBehaviorFields(s: UserSettingsData, current: UserSettingsState) {
   return {
     enablePreviewOnClick: s.enable_preview_on_click ?? current.enablePreviewOnClick,
+    escapeCancelsAgent: s.escape_cancels_agent ?? current.escapeCancelsAgent,
     chatSubmitKey: s.chat_submit_key ?? current.chatSubmitKey,
     reviewAutoMarkOnScroll: s.review_auto_mark_on_scroll ?? current.reviewAutoMarkOnScroll,
     confirmTaskArchive: s.confirm_task_archive ?? current.confirmTaskArchive,
     preventAutoStartAgentOnOpen:
       s.prevent_auto_start_agent_on_open ?? current.preventAutoStartAgentOnOpen,
     unreadDivider: s.unread_divider ?? current.unreadDivider,
+    unreadTaskDot: s.unread_task_dot ?? current.unreadTaskDot,
+    unreadTaskDotHideDelaySeconds:
+      s.unread_task_dot_hide_delay_seconds ?? current.unreadTaskDotHideDelaySeconds,
     agentGeneratedTaskTitles: s.agent_generated_task_titles ?? current.agentGeneratedTaskTitles,
+    promptSuggestions: s.prompt_suggestions ?? current.promptSuggestions,
     autoFocusNewTasks: s.auto_focus_new_tasks ?? current.autoFocusNewTasks,
+    agentTabCloseBehavior: mapDefined(
+      s.agent_tab_close_behavior,
+      current.agentTabCloseBehavior,
+      parseAgentTabCloseBehavior,
+    ),
     mcpTaskAgentProfileDefault: mapDefined(
       s.mcp_task_agent_profile_default,
       current.mcpTaskAgentProfileDefault,
@@ -297,12 +356,18 @@ function buildAppearanceFields(s: UserSettingsData, current: UserSettingsState) 
     showTodoListPanel: s.show_todo_list_panel ?? current.showTodoListPanel,
     showTodoListPanelOnlyWhenNotEmpty:
       s.show_todo_list_panel_only_when_not_empty ?? current.showTodoListPanelOnlyWhenNotEmpty,
+    showTurnChangedFiles: s.show_turn_changed_files ?? current.showTurnChangedFiles,
     showReleaseNotification: s.show_release_notification ?? current.showReleaseNotification,
     releaseNotesLastSeenVersion: mapNullableString(
       s.release_notes_last_seen_version,
       current.releaseNotesLastSeenVersion,
     ),
     lastSeenDisplay: mapDefined(s.last_seen_display, current.lastSeenDisplay, parseLastSeenDisplay),
+    messageTimeDisplay: mapDefined(
+      s.message_time_display,
+      current.messageTimeDisplay,
+      parseMessageTimeDisplay,
+    ),
   };
 }
 
@@ -317,6 +382,8 @@ export function buildCoreFields(
     ...buildBehaviorFields(s, current),
     ...buildAppearanceFields(s, current),
     savedLayouts: s.saved_layouts ?? current.savedLayouts,
+    sidebarViewsByWorkspace: s.sidebar_views_by_workspace ?? current.sidebarViewsByWorkspace,
+    sidebarLayoutsByWorkspace: s.sidebar_layouts_by_workspace ?? current.sidebarLayoutsByWorkspace,
     sidebarViews: mapDefined(s.sidebar_views, current.sidebarViews, (views) =>
       views.map(fromApiSidebarView),
     ) as SidebarView[],
@@ -351,6 +418,11 @@ export function buildCoreFields(
       current.taskCreateLastUsed,
       parseTaskCreateLastUsed,
     ),
+    quickChatLastUsedByWorkspace: mapDefined(
+      s.quick_chat_last_used_by_workspace,
+      current.quickChatLastUsedByWorkspace,
+      parseQuickChatLastUsedByWorkspace,
+    ),
     jiraSavedViews: mapDefined(s.jira_saved_views, current.jiraSavedViews, (value) => value),
     jiraTaskPresets: mapDefined(s.jira_task_presets, current.jiraTaskPresets, (value) => value),
     githubSavedPresets: mapDefined(
@@ -368,17 +440,14 @@ export function buildCoreFields(
       current.gitlabSavedPresets,
       (value) => value,
     ),
-    azureDevOpsBrowsePreferences: mapDefined(
-      s.azure_devops_browse_preferences,
-      current.azureDevOpsBrowsePreferences,
-      (value) => value,
-    ),
     appStatusBarOrder: mapDefined(
       s.app_status_bar_order,
       current.appStatusBarOrder,
       parseAppStatusBarOrder,
     ),
     appStatusBarEnabled: s.app_status_bar_enabled ?? current.appStatusBarEnabled,
+    sidebarFastActionsEnabled: s.sidebar_fast_actions_enabled ?? current.sidebarFastActionsEnabled,
+    sidebarNewTaskStyle: s.sidebar_new_task_style ?? current.sidebarNewTaskStyle,
     sidebarHoverEnabled: s.sidebar_hover_enabled ?? current.sidebarHoverEnabled,
     sidebarHoverDelayMs: s.sidebar_hover_delay_ms ?? current.sidebarHoverDelayMs,
     quickChatTabOrderByWorkspace:
@@ -388,6 +457,11 @@ export function buildCoreFields(
     workflowIdsWithAutoHideEmptySteps:
       s.workflow_ids_with_auto_hide_empty_steps ?? current.workflowIdsWithAutoHideEmptySteps,
     kanbanSort: mapDefined(s.kanban_sort, current.kanbanSort, parseKanbanSort),
+    repositoryPickerSort: mapDefined(
+      s.repository_picker_sort,
+      current.repositoryPickerSort,
+      (value) => (value === "alphabetical" || value === "frequent" ? value : "recent"),
+    ),
     kanbanPriorityFilterTokens: mapDefined(
       s.kanban_priority_filter_tokens,
       current.kanbanPriorityFilterTokens,
@@ -407,6 +481,8 @@ export function buildLspFields(
     lspAutoStartLanguages: s?.lsp_auto_start_languages ?? current.lspAutoStartLanguages,
     lspAutoInstallLanguages: s?.lsp_auto_install_languages ?? current.lspAutoInstallLanguages,
     lspServerConfigs: s?.lsp_server_configs ?? current.lspServerConfigs,
+    markdownPreviewByDefault:
+      s?.markdown_preview_by_default ?? current.markdownPreviewByDefault ?? true,
     lspStatusLocation:
       s?.lsp_status_location === undefined
         ? current.lspStatusLocation
@@ -445,4 +521,13 @@ export function mapUserSettingsResponse(
     revision: s.revision ?? null,
     shellOptions,
   };
+}
+
+/** An older HTTP response must not replace a newer settings event. */
+export function mapLatestUserSettingsResponse(
+  response: UserSettingsResponse,
+  current: UserSettingsState,
+): UserSettingsState {
+  if ((response.settings.revision ?? 0) < (current.revision ?? 0)) return current;
+  return mapUserSettingsResponse(response, current);
 }

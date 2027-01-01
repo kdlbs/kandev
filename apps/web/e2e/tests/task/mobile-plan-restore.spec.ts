@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
@@ -6,7 +7,7 @@ import { SessionPage } from "../../pages/session-page";
 
 function mcpWrite(content: string): string {
   const escaped = JSON.stringify(content).slice(1, -1);
-  return `e2e:mcp:kandev:create_task_plan_kandev({"task_id":"{task_id}","content":"${escaped}"})`;
+  return `e2e:mcp:kandev:create_task_plan_kandev({"task_id":"{task_id}","content":"${escaped}","expected_version":"{plan_version}"})`;
 }
 
 function planRevisionScript(): string {
@@ -45,7 +46,7 @@ async function seedMobilePlanTask(
   await session.waitForChatIdle({ timeout: 45_000 });
 
   await session.togglePlanMode();
-  await testPage.getByRole("navigation").getByRole("button", { name: "Plan", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Plan");
   await expect(session.planPanel).toBeVisible({ timeout: 10_000 });
   await expect(session.planPanel).toContainText("Mobile draft B", { timeout: 15_000 });
   return session;

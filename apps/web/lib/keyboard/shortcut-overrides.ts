@@ -2,6 +2,7 @@ import { SHORTCUTS, type KeyboardShortcut } from "./constants";
 
 export type ConfigurableShortcutId =
   | "SEARCH"
+  | "PALETTE_TASK_ACTIONS"
   | "FILE_SEARCH"
   | "CONTENT_SEARCH"
   | "QUICK_CHAT"
@@ -39,6 +40,10 @@ export const CONFIGURABLE_SHORTCUTS: Record<
   { labelKey: string; default: KeyboardShortcut }
 > = {
   SEARCH: { labelKey: "settings:shortcutCommandPanel", default: SHORTCUTS.SEARCH },
+  PALETTE_TASK_ACTIONS: {
+    labelKey: "settings:shortcutPaletteTaskActions",
+    default: SHORTCUTS.SEARCH,
+  },
   FILE_SEARCH: { labelKey: "settings:shortcutFileSearch", default: SHORTCUTS.FILE_SEARCH },
   CONTENT_SEARCH: {
     labelKey: "settings:shortcutTaskContentSearch",
@@ -83,11 +88,27 @@ export const CONFIGURABLE_SHORTCUTS: Record<
   },
 };
 
+export function validActionShortcut(shortcut: KeyboardShortcut) {
+  const mods = shortcut.modifiers;
+  if (!mods || !(mods.ctrlOrCmd || mods.cmd || mods.ctrl || mods.alt)) return false;
+  return (
+    typeof shortcut.key === "string" &&
+    shortcut.key.length > 0 &&
+    !/^(?:Enter|Escape|Tab|Backspace|Delete|Home|End|PageUp|PageDown|Arrow.+)$/i.test(shortcut.key)
+  );
+}
+
 export function getShortcut(
   id: ConfigurableShortcutId,
   overrides?: StoredShortcutOverrides,
 ): KeyboardShortcut {
   const override = overrides?.[id];
+  if (
+    id === "PALETTE_TASK_ACTIONS" &&
+    override &&
+    !validActionShortcut(override as KeyboardShortcut)
+  )
+    return UNBOUND_SHORTCUT;
   if (override) return override as KeyboardShortcut;
   return CONFIGURABLE_SHORTCUTS[id].default;
 }

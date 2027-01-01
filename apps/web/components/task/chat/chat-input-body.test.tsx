@@ -1,17 +1,25 @@
 import { createRef } from "react";
-import { cleanup, render, screen } from "@testing-library/react";
+import type { Window as HappyDOMWindow } from "happy-dom";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatInputBody, type ChatInputBodyProps } from "./chat-input-body";
-import { shouldShowCancelAgent } from "./chat-input-container";
+import { shouldShowCancelAgent } from "./types";
+import { markEscapeClaimedByDialog } from "@/hooks/use-clarification-escape-guard";
 
 const tipTapPropsMock = vi.hoisted(() => vi.fn());
+const MOCK_TIPTAP_INPUT_TEST_ID = "mock-tiptap-input";
+const initialWidth = window.innerWidth;
+const viewport = (window as unknown as HappyDOMWindow).happyDOM;
 const CHAT_INPUT_GLOW_TEST_ID = "chat-input-glow";
 
 vi.mock("./tiptap-input", () => ({
-  TipTapInput: (props: unknown) => {
+  TipTapInput: (props: {
+    onEscape?: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
+    shouldHandleEscape?: (event: KeyboardEvent) => boolean;
+  }) => {
     tipTapPropsMock(props);
-    return <div data-testid="mock-tiptap-input" />;
+    return <textarea data-testid={MOCK_TIPTAP_INPUT_TEST_ID} onKeyDownCapture={props.onEscape} />;
   },
 }));
 
@@ -25,7 +33,33 @@ vi.mock("./context-items/context-zone", () => ({
 
 afterEach(() => {
   cleanup();
+  viewport.setWindowSize({ width: initialWidth });
   tipTapPropsMock.mockClear();
+});
+
+it("shows localized workspace recovery beside staged attachments", () => {
+  const retry = vi.fn();
+  render(
+    <TooltipProvider>
+      <ChatInputBody
+        {...props({
+          contextAreaProps: {
+            hasContextZone: true,
+            allItems: [],
+            sessionId: "session-1",
+            scopeError: true,
+            onRetryScope: retry,
+          },
+        })}
+      />
+    </TooltipProvider>,
+  );
+
+  expect(screen.getByTestId("attachment-scope-error").textContent).toContain(
+    "Could not find this task's workspace.",
+  );
+  fireEvent.click(screen.getByTestId("attachment-scope-retry"));
+  expect(retry).toHaveBeenCalledOnce();
 });
 
 function props(overrides: Partial<ChatInputBodyProps> = {}): ChatInputBodyProps {
@@ -62,6 +96,7 @@ function props(overrides: Partial<ChatInputBodyProps> = {}): ChatInputBodyProps 
       submitKey: "cmd_enter",
       setIsInputFocused: vi.fn(),
       sessionId: "session-1",
+      detailActive: true,
       taskId: "task-1",
       planContextEnabled: false,
       addFiles: vi.fn().mockResolvedValue(undefined),
@@ -80,6 +115,217 @@ function props(overrides: Partial<ChatInputBodyProps> = {}): ChatInputBodyProps 
     ...overrides,
   };
 }
+
+describe("ChatInputBody dialog Escape guard", () => {
+  it("provides the active Escape eligibility to the dialog guard", () => {
+    const initial = props();
+    render(
+      <TooltipProvider>
+        <ChatInputBody
+          {...initial}
+          editorAreaProps={{
+            ...initial.editorAreaProps,
+            canCancelAgent: true,
+            escapeCancelsAgent: true,
+          }}
+        />
+      </TooltipProvider>,
+    );
+
+    const shouldHandleEscape = tipTapPropsMock.mock.lastCall?.[0]?.shouldHandleEscape;
+    expect(shouldHandleEscape).toBeTypeOf("function");
+    expect(shouldHandleEscape?.(new KeyboardEvent("keydown", { key: "Escape" }))).toBe(true);
+    expect(shouldHandleEscape?.(new KeyboardEvent("keydown", { key: "Enter" }))).toBe(false);
+  });
+
+  it("handles Escape after its Quick Chat dialog claims the event", () => {
+    const initial = props();
+    const onCancel = vi.fn();
+    render(
+      <TooltipProvider>
+        <ChatInputBody
+          {...initial}
+          editorAreaProps={{
+            ...initial.editorAreaProps,
+            canCancelAgent: true,
+            escapeCancelsAgent: true,
+            onCancel,
+          }}
+        />
+      </TooltipProvider>,
+    );
+
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    markEscapeClaimedByDialog(event);
+    event.preventDefault();
+    fireEvent(screen.getByTestId(MOCK_TIPTAP_INPUT_TEST_ID), event);
+
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+});
+
+describe("ChatInputBody Escape cancellation", () => {
+  it("cancels a running turn on Escape from the composer", () => {
+    const onCancel = vi.fn();
+    render(
+      <TooltipProvider>
+        <ChatInputBody
+          {...props({
+            isAgentBusy: true,
+            editorAreaProps: {
+              ...props().editorAreaProps,
+              isAgentBusy: true,
+              canCancelAgent: true,
+              escapeCancelsAgent: true,
+              onCancel,
+            },
+          })}
+        />
+      </TooltipProvider>,
+    );
+
+    const editor = screen.getByTestId(MOCK_TIPTAP_INPUT_TEST_ID);
+    editor.focus();
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    editor.dispatchEvent(event);
+
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("prevents default only when cancelling a running turn", () => {
+    const onCancel = vi.fn();
+    render(
+      <TooltipProvider>
+        <ChatInputBody
+          {...props({
+            isAgentBusy: false,
+            editorAreaProps: { ...props().editorAreaProps, isAgentBusy: false, onCancel },
+          })}
+        />
+      </TooltipProvider>,
+    );
+
+    const editor = screen.getByTestId(MOCK_TIPTAP_INPUT_TEST_ID);
+    editor.focus();
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    editor.dispatchEvent(event);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it("does not cancel by default when cancellation is available", () => {
+    const onCancel = vi.fn();
+    render(
+      <TooltipProvider>
+        <ChatInputBody
+          {...props({
+            editorAreaProps: {
+              ...props().editorAreaProps,
+              isAgentBusy: true,
+              canCancelAgent: true,
+              onCancel,
+            },
+          })}
+        />
+      </TooltipProvider>,
+    );
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    screen.getByTestId(MOCK_TIPTAP_INPUT_TEST_ID).dispatchEvent(event);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+});
+
+describe("ChatInputBody Escape cancellation eligibility", () => {
+  it("uses cancel eligibility when the agent is running without queued-input busy state", () => {
+    const onCancel = vi.fn();
+    const base = props().editorAreaProps;
+    render(
+      <TooltipProvider>
+        <ChatInputBody
+          {...props({
+            editorAreaProps: {
+              ...base,
+              isAgentBusy: false,
+              canCancelAgent: true,
+              escapeCancelsAgent: true,
+              onCancel,
+            },
+          })}
+        />
+      </TooltipProvider>,
+    );
+
+    const editor = screen.getByTestId(MOCK_TIPTAP_INPUT_TEST_ID);
+    editor.focus();
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    editor.dispatchEvent(event);
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("lets Escape reach a pending clarification instead of cancelling", () => {
+    const onCancel = vi.fn();
+    const base = props().editorAreaProps;
+    render(
+      <TooltipProvider>
+        <ChatInputBody
+          {...props({
+            editorAreaProps: {
+              ...base,
+              isAgentBusy: true,
+              canCancelAgent: true,
+              hasPendingClarification: true,
+              escapeCancelsAgent: true,
+              onCancel,
+            },
+          })}
+        />
+      </TooltipProvider>,
+    );
+
+    const editor = screen.getByTestId(MOCK_TIPTAP_INPUT_TEST_ID);
+    editor.focus();
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    editor.dispatchEvent(event);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it("does not cancel on composing or repeated Escape keydowns", () => {
+    const onCancel = vi.fn();
+    render(
+      <TooltipProvider>
+        <ChatInputBody
+          {...props({
+            isAgentBusy: true,
+            editorAreaProps: {
+              ...props().editorAreaProps,
+              isAgentBusy: true,
+              canCancelAgent: true,
+              escapeCancelsAgent: true,
+              onCancel,
+            },
+          })}
+        />
+      </TooltipProvider>,
+    );
+
+    const editor = screen.getByTestId(MOCK_TIPTAP_INPUT_TEST_ID);
+    editor.focus();
+    const composingEvent = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(composingEvent, "keyCode", { value: 229 });
+    editor.dispatchEvent(composingEvent);
+    expect(onCancel).not.toHaveBeenCalled();
+    fireEvent.keyDown(editor, { key: "Escape", repeat: true });
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+});
 
 describe("ChatInputBody", () => {
   it("renders the running glow as a pointer-inert HTML pulse target", () => {
@@ -152,7 +398,9 @@ describe("ChatInputBody", () => {
       expect.objectContaining({ entityReferencesEnabled: false }),
     );
   });
+});
 
+describe("ChatInputBody focus hint", () => {
   it("reserves right-side editable space while the focus hint is visible", () => {
     render(
       <TooltipProvider>
@@ -162,7 +410,53 @@ describe("ChatInputBody", () => {
 
     expect(screen.getByText("to focus")).toBeTruthy();
     expect(screen.getByTestId("chat-input-editor-shell").className).not.toContain("pr-28");
-    expect(screen.getByTestId("mock-tiptap-input").parentElement?.className).toContain("pr-28");
+    expect(screen.getByTestId(MOCK_TIPTAP_INPUT_TEST_ID).parentElement?.className).toContain(
+      "pr-28",
+    );
+  });
+
+  // @covers AC-UI-COMPOSER-FOCUS-HINT-001.1, AC-UI-COMPOSER-FOCUS-HINT-001.2
+  it.each([393, 767, 768, 1024])("matches focus hint and padding to viewport width %i", (width) => {
+    viewport.setWindowSize({ width });
+    render(
+      <TooltipProvider>
+        <ChatInputBody {...props({ showFocusHint: true })} />
+      </TooltipProvider>,
+    );
+
+    const hint = screen.queryByText("to focus");
+    const editor = screen.getByTestId(MOCK_TIPTAP_INPUT_TEST_ID);
+    expect(hint !== null).toBe(width >= 768);
+    expect(editor.parentElement?.classList.contains("pr-28")).toBe(width >= 768);
+
+    act(() => viewport.setWindowSize({ width: width < 768 ? 768 : 767 }));
+    expect(screen.getByTestId(MOCK_TIPTAP_INPUT_TEST_ID)).toBe(editor);
+    expect(screen.queryByText("to focus") !== null).toBe(width < 768);
+    expect(editor.parentElement?.classList.contains("pr-28")).toBe(width < 768);
+  });
+
+  // @covers AC-UI-COMPOSER-FOCUS-HINT-001.3
+  it("keeps the editor and draft when resizing across the phone boundary", () => {
+    const inputProps = props({ isAgentBusy: true });
+    inputProps.editorAreaProps.value = "Draft to preserve";
+    const body = (
+      <TooltipProvider>
+        <ChatInputBody {...inputProps} />
+      </TooltipProvider>
+    );
+    viewport.setWindowSize({ width: 768 });
+    render(body);
+    const editor = screen.getByTestId(MOCK_TIPTAP_INPUT_TEST_ID);
+
+    // @covers AC-UI-PHONE-COMPOSER-001.11
+    expect(screen.getByTestId(CHAT_INPUT_GLOW_TEST_ID)).toBeTruthy();
+    act(() => viewport.setWindowSize({ width: 767 }));
+    expect(screen.queryByTestId(CHAT_INPUT_GLOW_TEST_ID)).toBeNull();
+
+    expect(screen.getByTestId(MOCK_TIPTAP_INPUT_TEST_ID)).toBe(editor);
+    expect(tipTapPropsMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ value: "Draft to preserve" }),
+    );
   });
 
   it("does not reserve focus-hint space when the hint is hidden", () => {
@@ -173,7 +467,9 @@ describe("ChatInputBody", () => {
     );
 
     expect(screen.getByTestId("chat-input-editor-shell").className).not.toContain("pr-28");
-    expect(screen.getByTestId("mock-tiptap-input").parentElement?.className).not.toContain("pr-28");
+    expect(screen.getByTestId(MOCK_TIPTAP_INPUT_TEST_ID).parentElement?.className).not.toContain(
+      "pr-28",
+    );
   });
 });
 
@@ -200,8 +496,20 @@ describe("shouldShowCancelAgent", () => {
       attachedClarification,
       true,
     ],
-    ["keeps cancel for a running session without clarification", true, null, true],
-  ])("%s", (_name, isAgentBusy, pendingClarification, expected) => {
-    expect(shouldShowCancelAgent(isAgentBusy, pendingClarification)).toBe(expected);
+    ["shows cancel for a generating session with direct input", true, null, true],
+    ["shows cancel for background work with direct input", true, null, true],
+    ["shows cancel while the session is starting", true, null, true],
+    ["shows cancel while the executor is preparing", true, null, true],
+    ["hides cancel for an idle session", false, null, false],
+  ])("%s", (_name, isWorking, pendingClarification, expected, sessionId = "session-1") => {
+    expect(shouldShowCancelAgent(isWorking, pendingClarification, sessionId)).toBe(expected);
+  });
+
+  it("hides cancel when the session identity is missing", () => {
+    expect(shouldShowCancelAgent(true, null, null)).toBe(false);
+  });
+
+  it("retains the connected clarification override while the session is settled", () => {
+    expect(shouldShowCancelAgent(false, attachedClarification, "session-1")).toBe(true);
   });
 });

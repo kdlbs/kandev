@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: tasks
 requirements:
   - REQ-TASKS-HUMAN-ASSIGNEE-001
@@ -43,8 +43,20 @@ The service refuses a target user who cannot reach the task workspace. An
 assignment does not change the agent, session, worktree, executor, or current
 agent turn.
 
-The frontend gets display names from the user directory and workspace member
-list. The backend remains the authority for workspace reach.
+### Workspace candidates (AC-TASKS-HUMAN-ASSIGNEE-001.10)
+
+Add GET `/api/v1/workspaces/:id/task-assignees` alongside member handlers.
+Require the caller to read the workspace before enumerating anyone. Preserve
+tenant and directory visibility. Return the existing reduced directory shape
+(users with id and display_name). Deduplicate caller-visible directory and
+permitted member identities, including the authenticated caller. Filter active
+accounts using the same account and workspace reach rules as resolveTaskAssignee,
+including inherited access. Never return private membership metadata. A missing
+workspace fails the read. Propagate lookup failures separately from exclusions.
+
+Load the workspace once. Keep this query off the card path and check query
+cost for larger directories before shipping. Every write still checks current
+permissions and reach independently of the discovery result.
 
 ## Interface exposure
 
@@ -65,18 +77,32 @@ kanban card indicators. Hidden surfaces do not request directory data.
 The gate changes presentation only. It does not clear `assignee_user_id` or
 change the disabled-mode synthetic identity used by backend services.
 
-The task topbar is a desktop surface. The Office property row uses the same
-auth gate at each viewport, so this correction adds no mobile interaction or
-layout.
+### Picker behavior (AC-TASKS-HUMAN-ASSIGNEE-001.11 through .13)
+
+Keep the auth gate and archived-task behavior. In a task-specific useTaskAssignees hook, load
+candidates for the task's workspace ID, including task.workspaceId in Office.
+Key results by identity and workspace, discard late responses, and refetch on
+reopening or switching workspaces. Leave useDirectoryNames for card labels and useAssignablePeople for settings.
+The Office row owns the lookup so it can omit both label and picker.
+
+Render the picker if a saved assignee exists or a ready result contains a
+person other than the viewer. Recompute on task.updated, including clear.
+Do not change the card badge predicate. Use the existing combobox with a
+compact desktop trigger, localized accessible name and tooltip giving the
+owner or unassigned state. Keep the Office text trigger and touch targets.
+Use one self option labelled Assign to me with the viewer name searchable,
+or their selected name when assigned. Remove the separate Office shortcut.
+Represent a former owner by saved name or ID as a current value only.
+Keep Unassigned available to clear. Restore focus to a stable adjacent
+control if clearing removes the picker.
 
 ## Failure and recovery
 
-An absent or unknown auth state hides the feature. A later valid enabled state
-lets React render the controls from the same stored task data.
-
-Directory or member-list errors retain the existing fallback behavior. The
-server returns assignment validation and authorization errors to the active
-picker.
+For AC-TASKS-HUMAN-ASSIGNEE-001.14, absent auth suppresses lookup.
+Missing workspace context, pending requests and read failures provide no
+choices beyond clearing a saved owner. Avoid flashing an unassigned trigger.
+Retry on reopen. A rejected mutation keeps or restores the previous value,
+surfaces the server error and refreshes candidates. No automatic writes.
 
 ## Security
 

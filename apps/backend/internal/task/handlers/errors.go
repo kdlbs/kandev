@@ -8,9 +8,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/task/models"
+	taskrepository "github.com/kandev/kandev/internal/task/repository"
 	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/kandev/kandev/internal/task/service"
 	workflowmove "github.com/kandev/kandev/internal/workflow/move"
+	"github.com/kandev/kandev/internal/worktree"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"go.uber.org/zap"
 )
@@ -20,12 +23,15 @@ import (
 const statusClientClosedRequest = 499
 
 const (
-	moveConflictCodeActiveSession      = "task_move_active_session"
-	moveConflictCodeArchived           = "task_move_archived"
-	moveConflictCodeDifferentWorkspace = "task_move_different_workspace"
-	moveConflictCodeWorkflowStep       = "task_move_workflow_step"
-	moveConflictCodeWIPLimit           = "task_move_wip_limit"
-	moveConflictCodePending            = "task_move_pending"
+	moveConflictCodeActiveSession       = "task_move_active_session"
+	moveConflictCodeArchived            = "task_move_archived"
+	moveConflictCodeDifferentWorkspace  = "task_move_different_workspace"
+	moveConflictCodeWorkflowStep        = "task_move_workflow_step"
+	moveConflictCodeWIPLimit            = "task_move_wip_limit"
+	moveConflictCodePending             = "task_move_pending"
+	moveConflictCodeExecutorUnavailable = "task_move_executor_unavailable"
+	moveConflictCodeWorkflowChange      = "workflow_change_conflict"
+	moveExecutorUnavailableMessage      = "The task's executor is no longer available for this step."
 )
 
 // errorDetailKeyErrorCode is the JSON key every machine-readable error detail
@@ -33,13 +39,33 @@ const (
 // human-readable message.
 const errorDetailKeyErrorCode = "error_code"
 
-func handleNotFound(c *gin.Context, log *logger.Logger, err error, fallback string) {
+const requestFailedMessage = "request failed"
+
+// handleNotFound maps a service error to an HTTP response. logFields are
+// added to the error log of an unmapped (500) failure so the caller can name
+// the request it was serving.
+func handleNotFound(c *gin.Context, log *logger.Logger, err error, fallback string, logFields ...zap.Field) {
+	if handleBuiltinCreationHTTPError(c, err) {
+		return
+	}
+	var approvalsErr *service.ApprovalsPendingMoveError
+	if errors.As(err, &approvalsErr) || errors.Is(err, service.ErrWorkflowChangeConflict) {
+		handleSelectedMoveError(c, log, err)
+		return
+	}
 	if isClientDisconnect(err) {
 		abortClientDisconnect(c)
 		return
 	}
 	if status, ok := repositorySelectionHTTPStatus(err); ok {
 		c.JSON(status, taskErrorBody(err))
+		return
+	}
+	if taskDeleteChildConflictHasCompensationErrors(err) {
+		fields := append(append([]zap.Field{}, logFields...), zap.Error(err))
+		log.Warn("task delete conflict compensation failed", fields...)
+	}
+	if handleTaskMutationHTTPError(c, err) {
 		return
 	}
 	if isNotFound(err) {
@@ -71,19 +97,78 @@ func handleNotFound(c *gin.Context, log *logger.Logger, err error, fallback stri
 		c.JSON(http.StatusBadRequest, taskErrorBody(err))
 		return
 	}
-	log.Error("request failed", zap.Error(err))
-	c.JSON(http.StatusInternalServerError, gin.H{"error": "request failed"})
+	fields := append(append([]zap.Field{}, logFields...), cleanupInspectionFields(err)...)
+	log.Error(requestFailedMessage, append(fields, zap.Error(err))...)
+	c.JSON(http.StatusInternalServerError, gin.H{"error": requestFailedMessage})
+}
+
+func handleTaskMutationHTTPError(c *gin.Context, err error) bool {
+	if errors.Is(err, taskrepository.ErrTaskHierarchyConflict) {
+		c.JSON(http.StatusConflict, taskErrorBody(err))
+		return true
+	}
+	if errors.Is(err, taskrepository.ErrTaskCompletionGateBlocked) {
+		c.JSON(http.StatusConflict, gin.H{"code": "task_completion_gate_blocked"})
+		return true
+	}
+	if errors.Is(err, models.ErrWorkspaceDefaultExecutorUnavailable) {
+		c.JSON(http.StatusConflict, taskErrorBody(err))
+		return true
+	}
+	if errors.Is(err, models.ErrExecutorMutationDenied) {
+		c.JSON(http.StatusForbidden, gin.H{"error": models.ErrExecutorMutationDenied.Error()})
+		return true
+	}
+	var childConflictErr *service.TaskDeleteChildWorkspaceConflictError
+	if errors.As(err, &childConflictErr) {
+		c.JSON(http.StatusConflict, taskErrorBody(err))
+		return true
+	}
+	return false
+}
+
+func cleanupInspectionFields(err error) []zap.Field {
+	var inspection *worktree.CleanupInspectionError
+	if !errors.As(err, &inspection) {
+		return nil
+	}
+	return []zap.Field{zap.String("stage", inspection.Stage), zap.String("reason", inspection.Reason)}
 }
 
 func taskErrorBody(err error) gin.H {
-	body := gin.H{"error": err.Error()}
+	if errors.Is(err, models.ErrWorkspaceDefaultExecutorUnavailable) {
+		return gin.H{
+			"error":      models.ErrWorkspaceDefaultExecutorUnavailable.Error(),
+			"error_code": models.WorkspaceDefaultExecutorUnavailableErrorCode,
+		}
+	}
+	message := err.Error()
+	if conflictMessage, ok := taskDeleteChildConflictMessage(err); ok {
+		message = conflictMessage
+	}
+	body := gin.H{"error": message}
 	for key, value := range taskErrorDetails(err) {
 		body[key] = value
 	}
 	return body
 }
 
+func taskDeleteChildConflictMessage(err error) (string, bool) {
+	var conflict *service.TaskDeleteChildWorkspaceConflictError
+	if !errors.As(err, &conflict) {
+		return "", false
+	}
+	return conflict.Error(), true
+}
+
+func taskDeleteChildConflictHasCompensationErrors(err error) bool {
+	return service.TaskDeleteChildConflictHasCompensationErrors(err)
+}
+
 func taskErrorDetails(err error) map[string]interface{} {
+	if errors.Is(err, service.ErrWorkspaceFolderManagedTaskRoot) {
+		return map[string]interface{}{errorDetailKeyErrorCode: service.WorkspaceFolderManagedTaskRootErrorCode}
+	}
 	var selectionErr *service.RepositorySelectionError
 	if errors.As(err, &selectionErr) {
 		return map[string]interface{}{errorDetailKeyErrorCode: string(selectionErr.Code)}
@@ -98,7 +183,24 @@ func taskErrorDetails(err error) map[string]interface{} {
 			"dirty_worktrees":       dirtyWorktreeErr.DirtyWorktrees,
 		}
 	}
+	if details, ok := taskDeleteChildConflictDetails(err); ok {
+		return details
+	}
 	return nil
+}
+
+// taskDeleteChildConflictDetails is the machine-readable body shared by the
+// HTTP and WebSocket delete responses for a child that changed concurrently.
+func taskDeleteChildConflictDetails(err error) (map[string]interface{}, bool) {
+	var conflict *service.TaskDeleteChildWorkspaceConflictError
+	if !errors.As(err, &conflict) {
+		return nil, false
+	}
+	return map[string]interface{}{
+		errorDetailKeyErrorCode: service.TaskDeleteChildWorkspaceConflictErrorCode,
+		"child_task_id":         conflict.ChildID,
+		"reason":                string(conflict.Reason),
+	}, true
 }
 
 func repositorySelectionHTTPStatus(err error) (int, bool) {
@@ -109,6 +211,8 @@ func repositorySelectionHTTPStatus(err error) (int, bool) {
 	switch selectionErr.Code {
 	case service.RepositorySelectionErrorInvalid:
 		return http.StatusBadRequest, true
+	case service.RepositorySelectionErrorInsecureHTTP:
+		return http.StatusBadRequest, true
 	case service.RepositorySelectionErrorNotFound:
 		return http.StatusNotFound, true
 	case service.RepositorySelectionErrorUnavailable:
@@ -118,6 +222,26 @@ func repositorySelectionHTTPStatus(err error) (int, bool) {
 	}
 }
 
+func quickChatCreateHTTPStatus(err error) (int, bool) {
+	var preAllocationErr *service.PreAllocationTaskCreateError
+	if !errors.As(err, &preAllocationErr) {
+		return 0, false
+	}
+	switch {
+	case errors.Is(err, service.ErrTaskReferenceNotFound), errors.Is(err, taskrepository.ErrRepositoryNotFound):
+		return http.StatusNotFound, true
+	case errors.Is(err, service.ErrInvalidRepositorySet),
+		errors.Is(err, service.ErrInvalidInitialWorkspaceLayout),
+		errors.Is(err, service.ErrInvalidWorkspaceRepositoryPlacement),
+		errors.Is(err, service.ErrInvalidWorkspaceSource):
+		return http.StatusBadRequest, true
+	}
+	if status, ok := repositorySelectionHTTPStatus(err); ok && status < http.StatusInternalServerError {
+		return status, true
+	}
+	return 0, false
+}
+
 func repositorySelectionWSCode(err error) (string, bool) {
 	var selectionErr *service.RepositorySelectionError
 	if !errors.As(err, &selectionErr) {
@@ -125,6 +249,8 @@ func repositorySelectionWSCode(err error) (string, bool) {
 	}
 	switch selectionErr.Code {
 	case service.RepositorySelectionErrorInvalid:
+		return ws.ErrorCodeValidation, true
+	case service.RepositorySelectionErrorInsecureHTTP:
 		return ws.ErrorCodeValidation, true
 	case service.RepositorySelectionErrorNotFound:
 		return ws.ErrorCodeNotFound, true
@@ -136,9 +262,23 @@ func repositorySelectionWSCode(err error) (string, bool) {
 }
 
 func handleSelectedMoveError(c *gin.Context, log *logger.Logger, err error) {
+	var approvalsErr *service.ApprovalsPendingMoveError
 	switch {
 	case isClientDisconnect(err):
 		abortClientDisconnect(c)
+	case errors.As(err, &approvalsErr):
+		c.JSON(http.StatusConflict, gin.H{
+			"code":              "task_approvals_pending",
+			"error":             approvalsErr.Error(),
+			"pending_approvers": pendingApproversBody(approvalsErr.Pending),
+		})
+	case CompletionGateCode(err) != "":
+		c.JSON(http.StatusConflict, gin.H{"code": CompletionGateCode(err)})
+	case errors.Is(err, workflowmove.ErrDestinationExecutorUnavailable):
+		c.JSON(http.StatusConflict, gin.H{
+			"code":  moveConflictCodeExecutorUnavailable,
+			"error": moveExecutorUnavailableMessage,
+		})
 	case isNotFound(err):
 		c.JSON(http.StatusNotFound, gin.H{"error": "task or workflow not found"})
 	case isMoveConflict(err):
@@ -148,6 +288,15 @@ func handleSelectedMoveError(c *gin.Context, log *logger.Logger, err error) {
 		}
 		c.JSON(http.StatusConflict, body)
 	case isValidationError(err):
+		var changeErr *service.WorkflowChangeValidationError
+		if errors.As(err, &changeErr) {
+			body := gin.H{"code": changeErr.Code}
+			if changeErr.SourceProfileID != "" {
+				body["source_profile_id"] = changeErr.SourceProfileID
+			}
+			c.JSON(http.StatusBadRequest, body)
+			return
+		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
 		log.Error("task move failed", zap.Error(err))
@@ -165,6 +314,10 @@ func handleSelectedMoveError(c *gin.Context, log *logger.Logger, err error) {
 // firing, and it stays a logged 500.
 func isClientDisconnect(err error) bool {
 	return err != nil && errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
+}
+
+func isRequestCancellation(ctx context.Context, err error) bool {
+	return errors.Is(ctx.Err(), context.Canceled) && errors.Is(err, context.Canceled)
 }
 
 func abortClientDisconnect(c *gin.Context) {
@@ -188,6 +341,27 @@ func isNotFound(err error) bool {
 	return strings.Contains(strings.ToLower(err.Error()), "not found")
 }
 
+// CompletionGateCode returns the stable code for a move refused by the task
+// completion gate, or "" for any other error.
+func CompletionGateCode(err error) string {
+	switch {
+	case errors.Is(err, taskrepository.ErrTaskCompletionGateBlocked):
+		return "task_completion_gate_blocked"
+	case errors.Is(err, taskrepository.ErrTaskCompletionCriteriaConflict):
+		return "task_completion_criteria_conflict"
+	case errors.Is(err, taskrepository.ErrTaskCompletionHumanConfirmationRequired):
+		return "task_completion_human_confirmation_required"
+	default:
+		return ""
+	}
+}
+
+// MoveConflictCode returns the stable code for a refused task move, or ""
+// when the error is not a move conflict.
+func MoveConflictCode(err error) string {
+	return moveConflictCode(err)
+}
+
 func isMoveConflict(err error) bool {
 	return moveConflictCode(err) != ""
 }
@@ -197,6 +371,8 @@ func isMoveConflict(err error) bool {
 // error code and the safe error message (which never carries option values).
 func moveEntryOptionsWSError(err error) (string, string, bool) {
 	switch {
+	case errors.Is(err, service.ErrWorkflowChangeConflict):
+		return ws.ErrorCodeConflict, moveConflictCodeWorkflowChange, true
 	case errors.Is(err, workflowmove.ErrMoveConflict):
 		return ws.ErrorCodeConflict, err.Error(), true
 	case errors.Is(err, workflowmove.ErrConflictingInstructions),
@@ -205,6 +381,10 @@ func moveEntryOptionsWSError(err error) (string, string, bool) {
 		errors.Is(err, workflowmove.ErrEntryTargetUnavailable):
 		return ws.ErrorCodeValidation, err.Error(), true
 	default:
+		var changeErr *service.WorkflowChangeValidationError
+		if errors.As(err, &changeErr) {
+			return ws.ErrorCodeValidation, changeErr.Code, true
+		}
 		return "", "", false
 	}
 }
@@ -213,19 +393,27 @@ func moveConflictCode(err error) string {
 	if err == nil {
 		return ""
 	}
+	if errors.Is(err, workflowmove.ErrDestinationExecutorUnavailable) {
+		return moveConflictCodeExecutorUnavailable
+	}
 	if errors.Is(err, workflowmove.ErrMoveConflict) {
 		return moveConflictCodePending
 	}
+	if errors.Is(err, service.ErrWorkflowChangeConflict) || errors.Is(err, service.ErrWorkflowResolutionConflict) {
+		return moveConflictCodeWorkflowChange
+	}
+	switch {
+	case errors.Is(err, service.ErrTaskMoveActiveSession):
+		return moveConflictCodeActiveSession
+	case errors.Is(err, service.ErrTaskMoveArchived):
+		return moveConflictCodeArchived
+	case errors.Is(err, service.ErrTaskMoveDifferentWorkspace):
+		return moveConflictCodeDifferentWorkspace
+	case errors.Is(err, service.ErrTaskMoveWorkflowStep):
+		return moveConflictCodeWorkflowStep
+	}
 	msg := strings.ToLower(err.Error())
 	switch {
-	case strings.Contains(msg, "active session"):
-		return moveConflictCodeActiveSession
-	case strings.Contains(msg, "archived tasks cannot be moved"):
-		return moveConflictCodeArchived
-	case strings.Contains(msg, "different workspace"):
-		return moveConflictCodeDifferentWorkspace
-	case strings.Contains(msg, "does not belong to target workflow"):
-		return moveConflictCodeWorkflowStep
 	case strings.Contains(msg, "wip limit exceeded"):
 		return moveConflictCodeWIPLimit
 	default:
@@ -237,13 +425,17 @@ func isValidationError(err error) bool {
 	if err == nil {
 		return false
 	}
-	if errors.Is(err, service.ErrInvalidParent) || errors.Is(err, service.ErrAutoTitleUnsupportedForOffice) {
+	if errors.Is(err, service.ErrInvalidParent) || errors.Is(err, service.ErrAutoTitleUnsupportedForOffice) ||
+		errors.Is(err, service.ErrWorkspaceIdleTimeoutInvalid) {
 		return true
 	}
-	if errors.Is(err, service.ErrTaskTitleTooLong) {
+	if errors.Is(err, service.ErrInvalidWorkflowChange) {
 		return true
 	}
-	if errors.Is(err, service.ErrExternalIDInvalid) {
+	if errors.Is(err, service.ErrTaskTitleTooLong) || errors.Is(err, service.ErrTaskFlagNoteTooLong) {
+		return true
+	}
+	if errors.Is(err, service.ErrExternalIDInvalid) || errors.Is(err, service.ErrReservedMetadata) {
 		return true
 	}
 	if errors.Is(err, workflowmove.ErrConflictingInstructions) ||
@@ -265,5 +457,27 @@ func isTaskCreateValidationError(err error) bool {
 		return false
 	}
 	return isValidationError(err) ||
+		errors.Is(err, service.ErrInvalidWorkspaceSource) ||
+		errors.Is(err, service.ErrWorkspaceSourceConflict) ||
 		strings.Contains(strings.ToLower(err.Error()), "workflow not found")
+}
+
+func pendingApproversBody(pending []service.PendingApprover) []gin.H {
+	out := make([]gin.H, 0, len(pending))
+	for _, p := range pending {
+		out = append(out, gin.H{"agent_profile_id": p.AgentProfileID, "name": p.Name})
+	}
+	return out
+}
+
+// humanCompletionWSError preserves the existing refusal shapes on state edits.
+func humanCompletionWSError(msg *ws.Message, err error) (*ws.Message, error) {
+	var approvals *service.ApprovalsPendingMoveError
+	if errors.As(err, &approvals) {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, approvals.Error(), map[string]interface{}{"error_code": "task_approvals_pending", "pending_approvers": pendingApproversBody(approvals.Pending)})
+	}
+	if errors.Is(err, service.ErrWorkflowChangeConflict) {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, err.Error(), map[string]interface{}{"error_code": moveConflictCodeWorkflowChange})
+	}
+	return nil, nil
 }

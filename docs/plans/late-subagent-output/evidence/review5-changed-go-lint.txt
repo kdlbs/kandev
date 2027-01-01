@@ -1,0 +1,3 @@
+$ bash scripts/lint-go-changed apps/backend/internal/backendapp/workspace_profile_slots_integration_test.go
+0 issues.
+exit 0

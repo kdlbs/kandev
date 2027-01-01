@@ -18,6 +18,7 @@ type AppSidebarNavItemProps = {
   badgeVariant?: "primary" | "muted";
   /** Appended after the number, e.g. "+" for a capped/truncated count. */
   badgeSuffix?: string;
+  badgeDescription?: string;
   activity?: QuickChatActivityState;
   onClick?: () => void;
   collapsed: boolean;
@@ -34,16 +35,28 @@ type AppSidebarNavItemProps = {
 };
 
 type TriggerProps = {
+  active: boolean;
   onClick?: () => void;
   disabled: boolean;
   baseClass: string;
   label: string;
+  description?: string;
   href?: string;
   inner: React.ReactNode;
   testId?: string;
 };
 
-function renderTrigger({ onClick, disabled, baseClass, label, href, inner, testId }: TriggerProps) {
+function renderTrigger({
+  onClick,
+  disabled,
+  baseClass,
+  label,
+  description,
+  href,
+  inner,
+  testId,
+  active,
+}: TriggerProps) {
   if (onClick) {
     return (
       <button
@@ -51,6 +64,7 @@ function renderTrigger({ onClick, disabled, baseClass, label, href, inner, testI
         onClick={disabled ? undefined : onClick}
         className={baseClass}
         aria-label={label}
+        aria-description={description}
         aria-disabled={disabled || undefined}
         disabled={disabled}
         data-testid={testId}
@@ -61,13 +75,26 @@ function renderTrigger({ onClick, disabled, baseClass, label, href, inner, testI
   }
   if (disabled) {
     return (
-      <span className={baseClass} aria-label={label} aria-disabled="true" data-testid={testId}>
+      <span
+        className={baseClass}
+        aria-label={label}
+        aria-description={description}
+        aria-disabled="true"
+        data-testid={testId}
+      >
         {inner}
       </span>
     );
   }
   return (
-    <Link href={href ?? "#"} className={baseClass} aria-label={label} data-testid={testId}>
+    <Link
+      href={href ?? "#"}
+      className={baseClass}
+      aria-label={label}
+      aria-description={description}
+      aria-current={active ? "page" : undefined}
+      data-testid={testId}
+    >
       {inner}
     </Link>
   );
@@ -92,7 +119,7 @@ function sidebarBadgeClass(variant: NonNullable<AppSidebarNavItemProps["badgeVar
 // (e.g. "+") appended after the number, both on the visible badge and the
 // collapsed-rail tooltip.
 function badgeText(badge: number | undefined, suffix: string | undefined): string | null {
-  if (typeof badge !== "number" || badge <= 0) return null;
+  if (typeof badge !== "number" || badge <= 0) return suffix?.trim() === "!" ? "!" : null;
   return `${badge}${suffix ?? ""}`;
 }
 
@@ -103,6 +130,7 @@ export function AppSidebarNavItem({
   badge,
   badgeVariant = "primary",
   badgeSuffix,
+  badgeDescription,
   onClick,
   collapsed,
   isActive,
@@ -117,7 +145,7 @@ export function AppSidebarNavItem({
   const badgeLabel = badgeText(badge, badgeSuffix);
 
   const baseClass = cn(
-    "flex items-center rounded-md text-[13px] font-medium transition-colors",
+    "flex items-center rounded-md text-[13px] font-medium transition-colors [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
     collapsed ? "h-9 w-9 justify-center mx-auto" : "h-9 px-2.5 gap-2.5 w-full text-left",
     disabled
       ? "cursor-not-allowed text-foreground/40"
@@ -140,7 +168,17 @@ export function AppSidebarNavItem({
     </>
   );
 
-  const buttonOrLink = renderTrigger({ onClick, disabled, baseClass, label, href, inner, testId });
+  const buttonOrLink = renderTrigger({
+    onClick,
+    disabled,
+    baseClass,
+    label,
+    description: badgeDescription,
+    href,
+    inner,
+    testId,
+    active,
+  });
 
   if (!collapsed) return buttonOrLink;
   return (

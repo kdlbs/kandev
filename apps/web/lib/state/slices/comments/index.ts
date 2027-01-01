@@ -2,6 +2,9 @@ export { useCommentsStore } from "./comments-store";
 export {
   type Comment,
   type DiffComment,
+  type ReviewComment,
+  type ReviewFileComment,
+  isReviewComment,
   type PlanComment,
   type FileEditorComment,
   type PRFeedbackComment,
@@ -18,6 +21,7 @@ export {
   isPRFeedbackComment,
   isWalkthroughComment,
   isAgentMessageComment,
+  officeTaskCommentScope,
 } from "./types";
 export {
   formatReviewCommentsAsMarkdown,
@@ -25,6 +29,7 @@ export {
   formatPRFeedbackAsMarkdown,
   formatWalkthroughCommentsAsMarkdown,
   formatAgentMessageCommentsAsMarkdown,
+  composeAgentMessageCommentBody,
   formatCommentsForMessage,
 } from "./format";
 export {

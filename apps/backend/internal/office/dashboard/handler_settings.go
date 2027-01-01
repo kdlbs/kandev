@@ -158,6 +158,12 @@ func allPermissionMeta() []PermissionMeta {
 			Type:        "bool",
 		},
 		{
+			Key:         shared.PermCanUpdateTasks,
+			Label:       "Update tasks",
+			Description: "Control status changes, renaming and reparenting within this agent's task scope.",
+			Type:        "task_update",
+		},
+		{
 			Key:         shared.PermCanAssignTasks,
 			Label:       "Assign tasks",
 			Description: "Allow this agent to assign tasks to other agents",
@@ -185,6 +191,12 @@ func allPermissionMeta() []PermissionMeta {
 			Key:         shared.PermCanManageOwnSkills,
 			Label:       "Manage own skills",
 			Description: "Allow this agent to create and update its own skills",
+			Type:        "bool",
+		},
+		{
+			Key:         shared.PermCanHandoffTasks,
+			Label:       "Hand off tasks",
+			Description: "Allow this agent to hand off work to another workspace",
 			Type:        "bool",
 		},
 		{

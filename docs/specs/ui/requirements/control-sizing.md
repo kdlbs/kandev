@@ -55,12 +55,39 @@ without reducing touch usability.
 - **AC-UI-CONTROL-SIZING-001.10:** Content surfaces and documented specialized
   chrome shall retain their independent geometry. Their ordinary embedded actions
   shall follow the standard or compact control role.
+- **AC-UI-CONTROL-SIZING-001.11:** At the standard root size, routine phone
+  toolbar and list-header buttons shall have a 36px visible face within a
+  non-overlapping target of at least 44px in each dimension. One line of
+  actions shall occupy 44px including the target, with no extra vertical
+  padding around the group. Editable fields and their attached controls,
+  navigation rows, floating creation buttons and dialog footers retain their
+  existing dimensions.
+- **AC-UI-CONTROL-SIZING-001.12:** At phone widths from 320px, the Automations
+  list shall expose New Automation and a visible secondary menu trigger on
+  one line at default English text size. Export and Import YAML shall remain
+  reachable in one additional tap. Long translations and enlarged text may
+  wrap without clipping actions or scrolling the document sideways.
+- **AC-UI-CONTROL-SIZING-001.13:** In each phone action row, buttons shall
+  have matching visible heights and aligned top and bottom edges regardless
+  of variant, icon, priority or enabled state. Widths may follow content.
+  In the Tasks sheet, Chat and New shall both use the routine 36px face
+  and independent 44px minimum targets at standard text size.
+- **AC-UI-CONTROL-SIZING-001.14:** At standard text size from 320px through
+  the phone breakpoint, routine icon toolbars shall keep all actions on one
+  line when their targets fit without decorative spacing. Office Tasks list
+  view shall expose List, Board, Nesting, Filter, Sort and Group by together
+  without clipping or horizontal scrolling.
 
 ## Compatibility
 
 The dimensions use CSS pixels at a 16px root font and scale with that root font.
 Existing documented compact mobile chrome, such as MobilePillButton, retains
-its explicit exception. This exception does not apply to ordinary actions.
+its explicit exception. The sidebar New Task row follows the
+[navigation hierarchy](navigation-hierarchy.md) contract.
+Its compact Quick Chat and Terminal icon controls use 24px on fine-pointer desktop.
+The simple New Task style and its labelled quick-action bar use ordinary 28px
+controls. The old compact creation style retains its 36px navigation-row geometry.
+Phone and coarse-pointer controls retain the 44px minimum.
 
 The settings typography contract remains authoritative for text roles.
 This requirement adds the shared height contract for its controls.

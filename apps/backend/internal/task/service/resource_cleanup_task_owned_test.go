@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,7 +22,7 @@ type managerEnvironmentDestroyer struct {
 	mgr *worktree.Manager
 }
 
-func (d *managerEnvironmentDestroyer) DestroyContainer(context.Context, string) error {
+func (d *managerEnvironmentDestroyer) DestroyContainer(context.Context, *models.TaskEnvironment) error {
 	return nil
 }
 
@@ -37,7 +38,7 @@ func (d *managerEnvironmentDestroyer) PushEnvironmentBranch(context.Context, *mo
 	return nil
 }
 
-func (d *managerEnvironmentDestroyer) GetContainerLiveStatus(context.Context, string) (*ContainerLiveStatus, error) {
+func (d *managerEnvironmentDestroyer) GetContainerLiveStatus(context.Context, *models.TaskEnvironment) (*ContainerLiveStatus, error) {
 	return nil, nil
 }
 
@@ -236,6 +237,170 @@ func TestDeleteTaskCleanupRemovesEveryWorktreeAfterLastSessionDeletedAndRestart(
 	assertNoWorktreeRegistration(t, repoBPath, secondary.Path)
 }
 
+func TestDeleteTaskKeepsSelectedHostFolders(t *testing.T) {
+	for _, executorType := range []string{"local", "worktree"} {
+		for _, folderCount := range []int{1, 2} {
+			for _, mode := range []models.WorkspaceCleanupMode{models.WorkspaceCleanupDelete, models.WorkspaceCleanupRetain} {
+				name := fmt.Sprintf("%s_%d_folders_%s", executorType, folderCount, mode)
+				t.Run(name, func(t *testing.T) {
+					testDeleteTaskKeepsSelectedHostFolders(t, executorType, folderCount, mode)
+				})
+			}
+		}
+	}
+}
+
+func testDeleteTaskKeepsSelectedHostFolders(
+	t *testing.T,
+	executorType string,
+	folderCount int,
+	workspaceCleanup models.WorkspaceCleanupMode,
+) {
+	t.Helper()
+	ctx := context.Background()
+	svc, _, repo := createTestService(t)
+	taskID := strings.NewReplacer("/", "-", " ", "-").Replace(t.Name())
+	sessionID := "session-" + taskID
+	seedCleanupTaskAndSession(t, repo, taskID, sessionID)
+	selectedFolders := createSelectedHostFolders(t, ctx, repo, taskID, folderCount)
+
+	var managerOwnedRoot string
+	var manager *worktree.Manager
+	if executorType == "worktree" {
+		managerOwnedRoot, manager = prepareSelectedFolderWorktreeEnvironment(
+			t, ctx, repo, taskID, sessionID, folderCount,
+		)
+		svc.SetWorktreeCleanup(manager)
+		svc.SetEnvironmentDestroyer(&managerEnvironmentDestroyer{mgr: manager})
+	}
+	svc.setCleanupDoneForTestHook(make(chan struct{}, 1))
+	if err := svc.DeleteTaskWithOptions(ctx, taskID, DeleteTaskOptions{WorkspaceCleanup: workspaceCleanup}); err != nil {
+		t.Fatalf("delete task: %v", err)
+	}
+	waitForCleanupDone(t, svc)
+
+	assertSelectedHostFoldersRemain(t, selectedFolders)
+	if executorType != "worktree" {
+		return
+	}
+	assertSelectedFolderWorktreeRootCleanup(t, managerOwnedRoot, workspaceCleanup)
+}
+
+func createSelectedHostFolders(
+	t *testing.T,
+	ctx context.Context,
+	repo *sqliterepo.Repository,
+	taskID string,
+	folderCount int,
+) []string {
+	t.Helper()
+	paths := make([]string, 0, folderCount)
+	sources := make([]models.WorkspaceSource, 0, folderCount)
+	for i := 0; i < folderCount; i++ {
+		path := filepath.Join(t.TempDir(), fmt.Sprintf("selected-folder-%d", i))
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			t.Fatalf("create selected folder: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(path, "keep.txt"), []byte("user data\n"), 0o600); err != nil {
+			t.Fatalf("seed selected folder: %v", err)
+		}
+		paths = append(paths, path)
+		sources = append(sources, models.WorkspaceSource{Folder: &models.TaskWorkspaceFolder{
+			LocalPath: path, DisplayName: filepath.Base(path),
+		}})
+	}
+	if err := repo.CreateWorkspaceSourceBatch(ctx, &models.WorkspaceSourceBatch{TaskID: taskID, Sources: sources}); err != nil {
+		t.Fatalf("attach selected folders: %v", err)
+	}
+	return paths
+}
+
+func prepareSelectedFolderWorktreeEnvironment(
+	t *testing.T,
+	ctx context.Context,
+	repo *sqliterepo.Repository,
+	taskID, sessionID string,
+	folderCount int,
+) (string, *worktree.Manager) {
+	t.Helper()
+	managerOwnedRoot := filepath.Join(t.TempDir(), taskID)
+	manager := newCleanupTestWorktreeManagerAt(t, repo, filepath.Dir(managerOwnedRoot))
+	envRepos := make([]*models.TaskEnvironmentRepo, 0, folderCount)
+	for i := 0; i < folderCount; i++ {
+		repositoryID := fmt.Sprintf("repo-%s-%d", taskID, i)
+		repositoryPath := initSimpleGitRepo(t)
+		if err := repo.CreateRepository(ctx, &models.Repository{
+			ID: repositoryID, WorkspaceID: "ws-" + taskID, Name: repositoryID,
+			SourceType: "local", LocalPath: repositoryPath,
+		}); err != nil {
+			t.Fatalf("create repository: %v", err)
+		}
+		if err := repo.CreateTaskRepository(ctx, &models.TaskRepository{
+			ID: "task-" + repositoryID, TaskID: taskID, RepositoryID: repositoryID,
+			BaseBranch: "main", CheckoutBranch: fmt.Sprintf("feature/folder-%d", i),
+		}); err != nil {
+			t.Fatalf("attach repository: %v", err)
+		}
+		created, err := manager.Create(ctx, worktree.CreateRequest{
+			TaskID: taskID, SessionID: sessionID, WorkspaceID: "ws-" + taskID,
+			TaskTitle: "Selected folders", RepositoryID: repositoryID,
+			RepositoryPath: repositoryPath, BaseBranch: "main", TaskDirName: taskID, RepoName: repositoryID,
+		})
+		if err != nil {
+			t.Fatalf("create worktree: %v", err)
+		}
+		envRepos = append(envRepos, &models.TaskEnvironmentRepo{
+			ID: "env-repo-" + repositoryID, RepositoryID: repositoryID,
+			WorktreeID: created.ID, WorktreePath: created.Path, WorktreeBranch: created.Branch,
+			Status: models.TaskEnvironmentRepoStatusActive,
+		})
+	}
+	if err := repo.CreateTaskEnvironment(ctx, &models.TaskEnvironment{
+		ID: "env-" + taskID, TaskID: taskID, ExecutorType: "worktree",
+		WorkspacePath: managerOwnedRoot, TaskDirName: taskID,
+		Status: models.TaskEnvironmentStatusReady, Repos: envRepos,
+	}); err != nil {
+		t.Fatalf("create task environment: %v", err)
+	}
+	session, err := repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		t.Fatalf("get task session: %v", err)
+	}
+	session.TaskEnvironmentID = "env-" + taskID
+	if err := repo.UpdateTaskSession(ctx, session); err != nil {
+		t.Fatalf("link task environment: %v", err)
+	}
+	return managerOwnedRoot, manager
+}
+
+func assertSelectedHostFoldersRemain(t *testing.T, paths []string) {
+	t.Helper()
+	for _, path := range paths {
+		contents, err := os.ReadFile(filepath.Join(path, "keep.txt"))
+		if err != nil || string(contents) != "user data\n" {
+			t.Errorf("selected folder data changed at %s: %q, %v", path, contents, err)
+		}
+	}
+}
+
+func assertSelectedFolderWorktreeRootCleanup(
+	t *testing.T,
+	root string,
+	workspaceCleanup models.WorkspaceCleanupMode,
+) {
+	t.Helper()
+	_, rootErr := os.Stat(root)
+	if workspaceCleanup == models.WorkspaceCleanupRetain {
+		if rootErr != nil {
+			t.Fatalf("retained Kandev workspace root was removed: %v", rootErr)
+		}
+		return
+	}
+	if !os.IsNotExist(rootErr) {
+		t.Fatalf("Kandev workspace root remains after normal cleanup: %v", rootErr)
+	}
+}
+
 // TestArchiveCleanupFindsWorktreeAfterLastSessionDeleted proves the archive
 // path inventories the task-owned worktree with zero sessions and schedules
 // its asynchronous removal.
@@ -295,6 +460,11 @@ func TestArchiveCleanupFindsWorktreeAfterLastSessionDeleted(t *testing.T) {
 // task_environment_repos rows.
 func newCleanupTestWorktreeManager(t *testing.T, repo *sqliterepo.Repository) *worktree.Manager {
 	t.Helper()
+	return newCleanupTestWorktreeManagerAt(t, repo, t.TempDir())
+}
+
+func newCleanupTestWorktreeManagerAt(t *testing.T, repo *sqliterepo.Repository, tasksBase string) *worktree.Manager {
+	t.Helper()
 	store, err := worktree.NewSQLiteStore(sqlx.NewDb(repo.DB(), "sqlite3"), sqlx.NewDb(repo.DB(), "sqlite3"))
 	if err != nil {
 		t.Fatalf("worktree store: %v", err)
@@ -302,7 +472,7 @@ func newCleanupTestWorktreeManager(t *testing.T, repo *sqliterepo.Repository) *w
 	log, _ := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "json", OutputPath: "stdout"})
 	mgr, err := worktree.NewManager(worktree.Config{
 		Enabled:       true,
-		TasksBasePath: t.TempDir(),
+		TasksBasePath: tasksBase,
 	}, store, log)
 	if err != nil {
 		t.Fatalf("worktree manager: %v", err)

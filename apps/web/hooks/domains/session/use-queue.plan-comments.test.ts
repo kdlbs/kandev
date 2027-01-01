@@ -45,6 +45,7 @@ type MockQueueState = {
 let mockState: MockQueueState;
 
 vi.mock("@/components/state-provider", () => ({
+  useAppStoreApi: () => ({ getState: () => mockState }),
   useAppStore: (selector: (state: MockQueueState) => unknown) => selector(mockState),
 }));
 
@@ -123,6 +124,29 @@ describe("useQueue task plan comment admission", () => {
         client_queue_id: "client-queue-1",
         plan_comment_refs: [{ id: "comment-1", version: 2 }],
         require_primary_session: true,
+      }),
+    );
+  });
+
+  it("forwards task preview feedback admission fields", async () => {
+    queueApiMock.queueMessage.mockResolvedValue(entry());
+    const { result } = renderHook(() => useQueue(SESSION_ID));
+    await waitFor(() => expect(queueApiMock.getQueueStatus).toHaveBeenCalled());
+    queueApiMock.queueMessage.mockClear();
+
+    await act(async () => {
+      await result.current.queue({
+        taskId: TASK_ID,
+        content: "",
+        clientQueueId: "client-preview-1",
+        previewFeedbackRefs: [{ id: "preview-1", version: 4 }],
+      });
+    });
+
+    expect(queueApiMock.queueMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        client_queue_id: "client-preview-1",
+        preview_feedback_refs: [{ id: "preview-1", version: 4 }],
       }),
     );
   });

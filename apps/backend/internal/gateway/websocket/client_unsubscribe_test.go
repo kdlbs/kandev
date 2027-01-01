@@ -11,9 +11,9 @@ import (
 func nextClientFrame(t *testing.T, c *Client) ws.Message {
 	t.Helper()
 	select {
-	case data := <-c.send:
+	case frame := <-c.send:
 		var msg ws.Message
-		if err := json.Unmarshal(data, &msg); err != nil {
+		if err := json.Unmarshal(frame.data, &msg); err != nil {
 			t.Fatalf("decode client frame: %v", err)
 		}
 		return msg
@@ -26,8 +26,8 @@ func nextClientFrame(t *testing.T, c *Client) ws.Message {
 func assertNoMoreFrames(t *testing.T, c *Client) {
 	t.Helper()
 	select {
-	case data := <-c.send:
-		t.Fatalf("unexpected extra frame: %s", data)
+	case frame := <-c.send:
+		t.Fatalf("unexpected extra frame: %s", frame.data)
 	default:
 	}
 }

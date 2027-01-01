@@ -2,11 +2,16 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CommandItem } from "@/lib/commands/types";
 import { activateLocale, DEFAULT_LOCALE } from "@/lib/i18n";
+import { findFirstMatchingCommand } from "@/lib/commands/search";
+import type { ThemeDescriptor } from "@/lib/theme/theme-types";
 import { GlobalCommands } from "./global-commands";
+
+const DEFAULT_WORKSPACE_ID = "workspace-1";
 
 const mocks = vi.hoisted(() => {
   return {
     commands: [] as CommandItem[],
+    workspaceId: "workspace-1" as string | null,
     destinations: [
       {
         id: "stats",
@@ -26,6 +31,9 @@ const mocks = vi.hoisted(() => {
     quickChatLauncherCalls: [] as unknown[][],
     keyboardShortcutCalls: [] as unknown[][],
     setTheme: vi.fn(),
+    selectTheme: vi.fn(async () => {}),
+    themes: [] as ThemeDescriptor[],
+    savedTheme: "system",
   };
 });
 
@@ -33,11 +41,18 @@ vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
     selector({
       userSettings: { keyboardShortcuts: {} },
-      workspaces: { activeId: "workspace-1" },
+      workspaces: { activeId: mocks.workspaceId },
     }),
 }));
 vi.mock("@/components/theme/app-theme", () => ({
-  useTheme: () => ({ resolvedTheme: "dark", setTheme: mocks.setTheme }),
+  useTheme: () => ({
+    resolvedTheme: "dark",
+    setTheme: mocks.setTheme,
+    theme: mocks.savedTheme,
+    savedTheme: mocks.savedTheme,
+    selectTheme: mocks.selectTheme,
+    themeInventory: { themes: mocks.themes },
+  }),
 }));
 vi.mock("@/hooks/use-app-destinations", () => ({
   useStaticDestinations: () => mocks.destinations.map((destination) => ({ ...destination })),
@@ -47,6 +62,7 @@ vi.mock("@/hooks/use-keyboard-shortcut", () => ({
   useKeyboardShortcut: (...args: unknown[]) => mocks.keyboardShortcutCalls.push(args),
 }));
 vi.mock("@/hooks/use-plugin-shortcuts", () => ({ usePluginShortcuts: vi.fn() }));
+vi.mock("@/hooks/use-integration-shortcuts", () => ({ useIntegrationShortcuts: vi.fn() }));
 vi.mock("@/hooks/use-quick-chat-launcher", () => ({
   useQuickChatLauncher: (...args: unknown[]) => {
     mocks.quickChatLauncherCalls.push(args);
@@ -74,6 +90,9 @@ function navigationCommand(): CommandItem {
 
 beforeEach(async () => {
   mocks.commands = [];
+  mocks.themes = [];
+  mocks.savedTheme = "system";
+  mocks.workspaceId = DEFAULT_WORKSPACE_ID;
   mocks.quickChatLauncherCalls = [];
   mocks.keyboardShortcutCalls = [];
   mocks.push.mockReset();
@@ -86,6 +105,32 @@ afterEach(async () => {
 });
 
 describe("GlobalCommands navigation commands", () => {
+  // @covers AC-TASKS-LIST-ARCHIVE-FILTERS-001.4
+  it("disables archive navigation without a workspace and follows workspace changes", () => {
+    mocks.workspaceId = null;
+    const { rerender } = render(<GlobalCommands />);
+    const disabled = mocks.commands.find((item) => item.id === "nav-archived-tasks");
+    expect(disabled?.disabled).toBe(true);
+    disabled?.action?.();
+    expect(mocks.push).not.toHaveBeenCalled();
+    mocks.workspaceId = "next-workspace";
+    rerender(<GlobalCommands />);
+    mocks.commands.find((item) => item.id === "nav-archived-tasks")?.action?.();
+    expect(mocks.push).toHaveBeenCalledWith(
+      "/tasks?workspace=next-workspace&archive=archived&workflow=all&repository=all",
+    );
+  });
+  // @covers AC-TASKS-LIST-ARCHIVE-FILTERS-001.1 AC-TASKS-LIST-ARCHIVE-FILTERS-001.2
+  it("opens the current workspace archive without inheriting list filters", () => {
+    render(<GlobalCommands />);
+    const command = mocks.commands.find((item) => item.id === "nav-archived-tasks");
+    expect(command).toBeDefined();
+    command?.action?.();
+    expect(mocks.push).toHaveBeenCalledWith(
+      "/tasks?workspace=workspace-1&archive=archived&workflow=all&repository=all",
+    );
+  });
+
   it("maps destinations to commands and navigation actions", () => {
     render(<GlobalCommands />);
 
@@ -105,8 +150,8 @@ describe("GlobalCommands navigation commands", () => {
     render(<GlobalCommands />);
 
     expect(mocks.quickChatLauncherCalls).toEqual([
-      ["workspace-1", "chat", { silentFocusReturn: false, toggleWhenOpen: true }],
-      ["workspace-1", "config", { silentFocusReturn: false }],
+      [DEFAULT_WORKSPACE_ID, "chat", { silentFocusReturn: false, toggleWhenOpen: true }],
+      [DEFAULT_WORKSPACE_ID, "config", { silentFocusReturn: false }],
     ]);
   });
 
@@ -141,4 +186,47 @@ describe("GlobalCommands navigation commands", () => {
     expect(translated.group).toBe("Navegação");
     expect(translated.keywords).toEqual(["estatísticas", "análises", "métricas"]);
   });
+});
+
+// @covers AC-UI-APP-THEMES-003.1 AC-UI-APP-THEMES-003.3
+it("lists searchable theme variants and marks only the saved reference", async () => {
+  const variant = {
+    package_name: "Aurora",
+    key: "night",
+    label: "Night",
+    base: "dark" as const,
+    version: "1",
+    digest: "abc",
+  };
+  mocks.themes = ["first", "second"].map((package_id) => ({ ...variant, package_id }));
+  const { rerender } = render(<GlobalCommands />);
+  const choices = () =>
+    mocks.commands.find((cmd) => cmd.id === "pref-change-theme")?.children ?? [];
+  expect(choices().map((item) => item.label)).toEqual([
+    "System",
+    "Light",
+    "Dark",
+    "Night",
+    "Night",
+  ]);
+  expect(
+    choices()
+      .filter((item) => item.checked)
+      .map((item) => item.label),
+  ).toEqual(["System"]);
+  const second = findFirstMatchingCommand(choices(), "second");
+  expect(second?.context).toContain("second");
+  expect(findFirstMatchingCommand(choices(), "Aurora")?.label).toBe("Night");
+  second?.action?.();
+  expect(mocks.selectTheme).toHaveBeenCalledWith("theme:second/night");
+  mocks.savedTheme = "theme:second/night";
+  mocks.themes = mocks.themes.slice(0, 1);
+  rerender(<GlobalCommands />);
+  expect(choices()).toHaveLength(4);
+  expect(choices().some((item) => item.checked)).toBe(false);
+  expect(mocks.commands.find((cmd) => cmd.id === "pref-theme")?.label).toBe("Switch to Light Mode");
+  await act(async () => {
+    await activateLocale("pt-pt");
+  });
+  expect(choices()[0].label).toBe("Sistema");
 });

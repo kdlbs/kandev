@@ -1,3 +1,4 @@
+import type { SidebarWorkspaceStateApi } from "@/lib/types/http-user-settings";
 import type {
   Agent,
   AgentProfile,
@@ -13,15 +14,20 @@ import type {
   ToolStatus,
   LspStatusLocation,
   LastSeenDisplay,
+  MessageTimeDisplay,
   MCPTaskAgentProfileDefault,
   StartupPage,
 } from "@/lib/types/http";
+import type { OfficeTaskFiltersApi, SidebarLayoutApi } from "@/lib/types/http-user-settings";
 import type { SidebarView, SidebarViewDraft } from "@/lib/state/slices/ui/sidebar-view-types";
 import type { ThreadView, ThreadViewDraft } from "@/lib/state/slices/ui/thread-view-types";
 import type { SidebarTaskPrefsState } from "@/lib/state/slices/ui/types";
 import type { SecretListItem } from "@/lib/types/http-secrets";
 import type { SpritesStatus, SpritesInstance } from "@/lib/types/http-sprites";
-import type { TasksListGroup, TasksListSort } from "@/lib/tasks/tasks-list-options";
+import type {
+  TasksListGroupPreference,
+  TasksListSortPreference,
+} from "@/lib/tasks/tasks-list-options";
 import type { KanbanSort } from "@/lib/kanban/kanban-sort";
 import type { TaskPriority } from "@/lib/types/http";
 import type { SleepInhibitionResponse } from "@/lib/types/system";
@@ -30,16 +36,37 @@ import type {
   AgentProfileRecentUseRecord,
   AgentProfileRecentUseState,
 } from "@/lib/agent-profile-recent-use";
+import type {
+  RepositoryRecentUseRecord,
+  RepositoryRecentUseState,
+} from "@/lib/repository-recent-use";
 import type { AgentProfileRecentUseContext } from "@/lib/types/http-agent-profile-recent-use";
 import type { TaskColor } from "@/lib/task-colors";
+import type { SSHReachabilityRecord } from "@/lib/types/http-ssh";
+import type { AgentUpdateJob } from "@/lib/api";
+import type { RuntimeUpdateBatchState } from "@/lib/agents/runtime-update-batch";
+import type { TaskCreateLastUsedSourceApi } from "@/lib/types/http-user-settings";
 
 export type {
   AgentProfileRecentUseRecord,
   AgentProfileRecentUseState,
 } from "@/lib/agent-profile-recent-use";
+export type {
+  RepositoryRecentUseRecord,
+  RepositoryRecentUseState,
+} from "@/lib/repository-recent-use";
 
 export type ExecutorsState = {
   items: Executor[];
+};
+
+/**
+ * SSH reachability records keyed by executor id. Populated by a per-card
+ * fetch (task 06's SSHReachabilityCard) and kept live via the
+ * executor.reachability.changed WS event.
+ */
+export type SSHReachabilityStoreState = {
+  byExecutorId: Record<string, SSHReachabilityRecord>;
 };
 
 export type SettingsAgentsState = {
@@ -74,10 +101,14 @@ export type AgentProfileOption = {
   fallback_model?: string;
   /** Legacy automatic-fallback opt-in. */
   auto_fallback?: boolean;
+  /** Explicit exact-model policy opt-in. */
+  require_exact_model?: boolean;
   workspace_id?: string;
   /** Persisted profile revision (RFC3339 updated_at), used to prefer newer
    * WS-delivered options over a stale in-flight response. */
   updatedAt?: string;
+  /** Creation instant for the selector baseline, independent of Settings order. */
+  createdAt?: string;
   /**
    * False hides the profile from task/session creation pickers. Existing
    * sessions keep their labels and the profile stays editable in settings.
@@ -278,11 +309,13 @@ export function toAgentProfileOption(
   >,
   profile: Pick<AgentProfile, "id" | "agentDisplayName" | "name" | "workspaceId"> & {
     updatedAt?: string;
+    createdAt?: string;
     kind?: AgentProfileKind;
     cliPassthrough?: boolean;
     model?: string;
     fallbackModel?: string;
     autoFallback?: boolean;
+    requireExactModel?: boolean;
     enabled?: boolean;
   },
 ): AgentProfileOption {
@@ -297,17 +330,27 @@ export function toAgentProfileOption(
     model: profile.model ?? undefined,
     fallback_model: profile.fallbackModel ?? undefined,
     auto_fallback: profile.autoFallback ?? undefined,
+    require_exact_model: profile.requireExactModel ?? undefined,
     workspace_id: profile.workspaceId,
     updatedAt: profile.updatedAt,
+    createdAt: profile.createdAt,
     enabled: profile.enabled ?? true,
     capability_status: agent.capability_status,
     capability_error: agent.capability_error,
   };
 }
 
+export type ProfileOrderSync = {
+  revision: number;
+  order: string[] | null;
+  inFlight: string[] | null;
+  queued: string[] | null;
+};
+
 export type AgentProfilesState = {
   items: AgentProfileOption[];
   version: number;
+  orderByAgent: Record<string, ProfileOrderSync>;
 };
 
 export type InstallJobStatus = "queued" | "running" | "succeeded" | "failed";
@@ -332,32 +375,12 @@ export type InstallJobsState = {
   byAgent: Record<string, InstallJob>;
 };
 
-export type AgentUpdateJobStatus =
-  | "queued"
-  | "resolving"
-  | "updating"
-  | "refreshing"
-  | "succeeded"
-  | "failed";
-
-export type AgentUpdateJob = {
-  job_id: string;
-  agent_name: string;
-  status: AgentUpdateJobStatus;
-  current_version?: string;
-  target_version?: string;
-  output?: string;
-  error?: string;
-  refresh_error?: string;
-  started_at: string;
-  finished_at?: string;
-};
-
 export type AgentUpdateJobsState = {
   byAgent: Record<string, AgentUpdateJob>;
 };
 
 export type EditorsState = {
+  folderOpeningAvailable?: boolean;
   items: EditorOption[];
   loaded: boolean;
   loading: boolean;
@@ -407,6 +430,8 @@ export type SleepInhibitionStoreState = {
   error: boolean;
 };
 
+export type RepositoryPickerSort = "recent" | "frequent" | "alphabetical";
+
 export type UserSettingsState = {
   revision: number | null;
   workspaceId: string | null;
@@ -414,20 +439,26 @@ export type UserSettingsState = {
   startupPage: StartupPage;
   workflowId: string | null;
   repositoryIds: string[];
-  tasksListSort: TasksListSort;
-  tasksListGroup: TasksListGroup;
+  tasksListSort: TasksListSortPreference;
+  tasksListGroup: TasksListGroupPreference;
   tasksListShowDetails: boolean;
   preferredShell: string | null;
   shellOptions: Array<{ value: string; label: string }>;
   defaultEditorId: string | null;
   enablePreviewOnClick: boolean;
+  escapeCancelsAgent: boolean;
   chatSubmitKey: "enter" | "cmd_enter";
   reviewAutoMarkOnScroll: boolean;
   confirmTaskArchive: boolean;
   preventAutoStartAgentOnOpen: boolean;
   unreadDivider: boolean;
+  unreadTaskDot: boolean;
+  unreadTaskDotHideDelaySeconds: number;
   agentGeneratedTaskTitles: boolean;
+  /** Show next-prompt suggestions in the chat composer. */
+  promptSuggestions: boolean;
   autoFocusNewTasks: boolean;
+  agentTabCloseBehavior: "delete_session" | "hide_panel";
   mcpTaskAgentProfileDefault: MCPTaskAgentProfileDefault;
   showAnchoredPromptBar: boolean;
   showScrollToLastPrompt: boolean;
@@ -435,14 +466,19 @@ export type UserSettingsState = {
   showTranscriptAutoScrollControl: boolean;
   showTodoListPanel: boolean;
   showTodoListPanelOnlyWhenNotEmpty: boolean;
+  showTurnChangedFiles: boolean;
   showReleaseNotification: boolean;
   releaseNotesLastSeenVersion: string | null;
   lspAutoStartLanguages: string[];
   lspAutoInstallLanguages: string[];
   lspServerConfigs: Record<string, Record<string, unknown>>;
+  markdownPreviewByDefault: boolean;
   lspStatusLocation: LspStatusLocation;
   savedLayouts: SavedLayout[];
   sidebarViews: SidebarView[];
+  sidebarViewsByWorkspace: Record<string, SidebarWorkspaceStateApi>;
+  sidebarLayoutsByWorkspace: Record<string, SidebarLayoutApi>;
+  officeTaskFiltersByWorkspace: Record<string, OfficeTaskFiltersApi>;
   sidebarActiveViewId: string | null;
   sidebarDraft: SidebarViewDraft | null;
   threadViews: ThreadView[];
@@ -452,12 +488,12 @@ export type UserSettingsState = {
   sidebarTaskColorAutomation: SidebarTaskColorAutomation;
   sidebarTaskColors: Record<string, TaskColor | null>;
   taskCreateLastUsed: TaskCreateLastUsedState;
+  quickChatLastUsedByWorkspace: Record<string, QuickChatLastUsedState>;
   jiraSavedViews: unknown;
   jiraTaskPresets: unknown;
   githubSavedPresets: unknown;
   githubDefaultQueryPresets: unknown;
   gitlabSavedPresets: unknown;
-  azureDevOpsBrowsePreferences: unknown;
   defaultUtilityAgentId: string | null;
   defaultUtilityAgentProfileId: string | null;
   keyboardShortcuts: Record<string, { key: string; modifiers?: Record<string, boolean> }>;
@@ -466,8 +502,11 @@ export type UserSettingsState = {
   terminalFontSize: number | null;
   changesPanelLayout: "flat" | "tree";
   lastSeenDisplay: LastSeenDisplay;
+  messageTimeDisplay: MessageTimeDisplay;
   systemMetricsDisplay: { showInTopbar: boolean; simplified: boolean };
   appStatusBarEnabled: boolean;
+  sidebarFastActionsEnabled: boolean;
+  sidebarNewTaskStyle: "simple" | "compact";
   sidebarHoverEnabled: boolean;
   sidebarHoverDelayMs: number;
   resolveSessionHostnames: boolean;
@@ -476,6 +515,7 @@ export type UserSettingsState = {
   hiddenWorkflowStepIds: Record<string, string[]>;
   workflowIdsWithAutoHideEmptySteps: string[];
   kanbanSort: KanbanSort;
+  repositoryPickerSort: RepositoryPickerSort;
   kanbanPriorityFilterTokens: TaskPriority[];
   loaded: boolean;
 };
@@ -491,10 +531,23 @@ export type TaskCreateLastUsedState = {
   agentProfileId: string | null;
   executorProfileId: string | null;
   workflowIdsByWorkspace: Record<string, string>;
+  workspaceSourcesByWorkspace?: Record<string, TaskCreateLastUsedSourceApi[]>;
   synced?: boolean;
 };
 
+export type QuickChatLastUsedState = {
+  agentProfileId: string | null;
+  executorId: string | null;
+  executorProfileId: string | null;
+  workspaceSources: TaskCreateLastUsedSourceApi[];
+};
+
 export type SettingsSliceState = {
+  agentRuntimeUpdates: {
+    byAgent: Record<string, import("@/lib/api/domains/agent-update-api").AgentUpdateStatus>;
+    checkedAt: number;
+    loading: boolean;
+  };
   executors: ExecutorsState;
   settingsAgents: SettingsAgentsState;
   agentDiscovery: AgentDiscoveryState;
@@ -502,6 +555,7 @@ export type SettingsSliceState = {
   agentProfiles: AgentProfilesState;
   installJobs: InstallJobsState;
   updateJobs: AgentUpdateJobsState;
+  runtimeUpdateBatch: RuntimeUpdateBatchState;
   editors: EditorsState;
   prompts: PromptsState;
   secrets: SecretsState;
@@ -511,9 +565,16 @@ export type SettingsSliceState = {
   sleepInhibition: SleepInhibitionStoreState;
   userSettings: UserSettingsState;
   agentProfileRecentUse: AgentProfileRecentUseState;
+  repositoryRecentUse: RepositoryRecentUseState;
+  sshReachability: SSHReachabilityStoreState;
 };
 
 export type SettingsSliceActions = {
+  setAgentRuntimeUpdateStatuses: (
+    statuses: import("@/lib/api/domains/agent-update-api").AgentUpdateStatus[],
+    checkedAt: number,
+  ) => void;
+  setAgentRuntimeUpdateLoading: (loading: boolean) => void;
   setExecutors: (executors: ExecutorsState["items"]) => void;
   setSettingsAgents: (agents: SettingsAgentsState["items"]) => void;
   setAgentDiscovery: (agents: AgentDiscoveryState["items"]) => void;
@@ -523,6 +584,17 @@ export type SettingsSliceActions = {
     tools?: AvailableAgentsState["tools"],
   ) => void;
   setAvailableAgentsLoading: (loading: boolean) => void;
+  applyAgentListSnapshot: (
+    agents: SettingsAgentsState["items"],
+    expectedProfileVersion: number,
+  ) => boolean;
+  acceptAgentProfileOrder: (agentId: string, profileIds: string[], revision: number) => boolean;
+  setAgentProfileOrder: (agentId: string, profileIds: string[]) => void;
+  setAgentProfileOrderIntent: (
+    agentId: string,
+    inFlight: string[] | null,
+    queued: string[] | null,
+  ) => void;
   setAgentProfiles: (profiles: AgentProfilesState["items"]) => void;
   setInstallJobs: (jobs: InstallJob[]) => void;
   upsertInstallJob: (job: InstallJob) => void;
@@ -532,7 +604,8 @@ export type SettingsSliceActions = {
   upsertAgentUpdateJob: (job: AgentUpdateJob) => void;
   appendAgentUpdateOutput: (agentName: string, jobId: string, chunk: string) => void;
   clearAgentUpdateJob: (agentName: string) => void;
-  setEditors: (editors: EditorsState["items"]) => void;
+  setRuntimeUpdateBatch: (state: RuntimeUpdateBatchState) => void;
+  setEditors: (editors: EditorsState["items"], folderOpeningAvailable?: boolean) => void;
   setEditorsLoading: (loading: boolean) => void;
   setPrompts: (prompts: PromptsState["items"]) => void;
   setPromptsLoading: (loading: boolean) => void;
@@ -558,7 +631,19 @@ export type SettingsSliceActions = {
     context: AgentProfileRecentUseContext,
     record: AgentProfileRecentUseRecord,
   ) => void;
+  setRepositoryRecentUse: (state: RepositoryRecentUseState) => void;
+  applyRepositoryRecentUse: (workspaceId: string, record: RepositoryRecentUseRecord) => void;
   bumpAgentProfilesVersion: () => void;
+  /**
+   * Applies a reachability record (a fetch response or a pushed
+   * executor.reachability.changed event). Reconciles on updated_at, never
+   * checked_at: a connection-configuration reset clears checked_at (null)
+   * while still advancing updated_at, so comparing on checked_at would make
+   * the reset compare as older than the record it just invalidated and get
+   * discarded. A null updated_at (the synthesized never-probed placeholder)
+   * always loses to a record that has one.
+   */
+  setSSHReachability: (record: SSHReachabilityRecord) => void;
 };
 
 export type SettingsSlice = SettingsSliceState & SettingsSliceActions;

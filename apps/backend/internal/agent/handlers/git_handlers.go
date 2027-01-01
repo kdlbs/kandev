@@ -15,6 +15,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/task/models"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
@@ -48,6 +49,48 @@ type ExecutionLookup interface {
 	// GetOrEnsureExecution returns an existing execution or creates one on-demand.
 	// Use this for workspace-oriented operations that should survive backend restarts.
 	GetOrEnsureExecution(ctx context.Context, sessionID string) (*lifecycle.AgentExecution, error)
+}
+
+type readOnlyWorkspaceExecutionResolver interface {
+	ResolveReadOnlyWorkspaceExecution(
+		ctx context.Context,
+		sessionID string,
+	) (*lifecycle.AgentExecution, bool, error)
+}
+
+func resolveReadOnlyWorkspaceExecution(
+	ctx context.Context,
+	lookup ExecutionLookup,
+	sessionID string,
+) (*lifecycle.AgentExecution, error) {
+	if lookup == nil {
+		return nil, fmt.Errorf("no agent running for session %s", sessionID)
+	}
+	if resolver, ok := lookup.(readOnlyWorkspaceExecutionResolver); ok {
+		execution, handled, err := resolveHandledReadOnlyWorkspaceExecution(ctx, resolver, sessionID)
+		if handled {
+			return execution, err
+		}
+	}
+	return lookup.GetOrEnsureExecution(ctx, sessionID)
+}
+
+func resolveHandledReadOnlyWorkspaceExecution(
+	ctx context.Context,
+	resolver readOnlyWorkspaceExecutionResolver,
+	sessionID string,
+) (*lifecycle.AgentExecution, bool, error) {
+	execution, handled, err := resolver.ResolveReadOnlyWorkspaceExecution(ctx, sessionID)
+	if !handled {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, true, err
+	}
+	if execution == nil {
+		return nil, true, lifecycle.ErrSessionWorkspaceNotReady
+	}
+	return execution, true, nil
 }
 
 // SessionReader is a minimal interface for reading session metadata.
@@ -98,9 +141,9 @@ func (h *GitHandlers) SetOnPRCreated(cb PRCreatedCallback) {
 	h.onPRCreated = cb
 }
 
-// isGitHubPRURL reports whether prURL is a GitHub pull request link. Azure Repos
-// (/pullrequest/) and GitLab (/-/merge_requests/) are excluded so onPRCreated only
-// wires GitHub TaskPR / PRWatch rows (Azure association is a separate follow-up).
+// isGitHubPRURL reports whether prURL is a GitHub pull request link. Other
+// providers, such as GitLab (/-/merge_requests/) or Azure Repos (/pullrequest/),
+// are excluded so onPRCreated only wires GitHub TaskPR / PRWatch rows.
 func isGitHubPRURL(prURL string) bool {
 	return strings.Contains(strings.ToLower(strings.TrimSpace(prURL)), "/pull/")
 }
@@ -789,9 +832,16 @@ func (h *GitHandlers) wsCommitDiff(ctx context.Context, msg *ws.Message) (*ws.Me
 		return nil, fmt.Errorf("commit_sha is required")
 	}
 
-	client, releaseClient, err := h.getAgentCtlClient(ctx, req.SessionID)
+	client, releaseClient, err := h.getReadOnlyAgentCtlClient(ctx, req.SessionID)
 	defer releaseClient()
 	if err != nil {
+		if errors.Is(err, lifecycle.ErrSessionTerminal) {
+			return ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
+				"success": false,
+				"ready":   false,
+				"reason":  sessionTerminalReason,
+			})
+		}
 		if isSessionNotReadyError(err) {
 			return ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
 				"success":        false,
@@ -826,6 +876,21 @@ func isSessionNotReadyError(err error) bool {
 func (h *GitHandlers) getAgentCtlClient(ctx context.Context, sessionID string) (*client.Client, func(), error) {
 	noRelease := func() {}
 	execution, err := h.lifecycleMgr.GetOrEnsureExecution(ctx, sessionID)
+	if err != nil {
+		return nil, noRelease, fmt.Errorf("no agent running for session %s: %w", sessionID, err)
+	}
+
+	c, releaseClient := execution.AcquireAgentCtlClient()
+	if c == nil {
+		return nil, releaseClient, fmt.Errorf("agent client not available for session %s", sessionID)
+	}
+
+	return c, releaseClient, nil
+}
+
+func (h *GitHandlers) getReadOnlyAgentCtlClient(ctx context.Context, sessionID string) (*client.Client, func(), error) {
+	noRelease := func() {}
+	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycleMgr, sessionID)
 	if err != nil {
 		return nil, noRelease, fmt.Errorf("no agent running for session %s: %w", sessionID, err)
 	}
@@ -876,6 +941,9 @@ func (h *GitHandlers) wsGitCommits(ctx context.Context, msg *ws.Message) (*ws.Me
 	select {
 	case r := <-ch:
 		if r.Err != nil {
+			if errors.Is(r.Err, models.ErrTaskSessionNotFound) {
+				return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "not found", nil)
+			}
 			return nil, r.Err
 		}
 		return ws.NewResponse(msg.ID, msg.Action, r.Val)
@@ -894,7 +962,7 @@ const sessionTerminalReason = "session_terminal"
 // the same `{commits:[], ready:false}` envelope as before, just packaged
 // as a value so all waiters can share it.
 func (h *GitHandlers) computeGitCommits(ctx context.Context, req *GitCommitsRequest) (interface{}, error) {
-	execution, err := h.lifecycleMgr.GetOrEnsureExecution(ctx, req.SessionID)
+	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycleMgr, req.SessionID)
 	if err != nil {
 		// Terminal sessions will never recover an execution — return a
 		// distinct reason so clients stop retrying instead of polling forever.
@@ -926,7 +994,7 @@ func (h *GitHandlers) computeGitCommits(ctx context.Context, req *GitCommitsRequ
 	// merge-base from git status. Applies to sessions created before the
 	// base-commit capture feature, or when that capture failed.
 	if baseCommit == "" {
-		status, statusErr := agentClient.GetGitStatus(ctx)
+		status, statusErr := agentClient.GetGitStatusWithDetails(ctx)
 		if statusErr == nil && status != nil && status.BaseCommit != "" {
 			baseCommit = status.BaseCommit
 			h.logger.Debug("using git status base commit as fallback",
@@ -966,6 +1034,9 @@ func (h *GitHandlers) wsCumulativeDiff(ctx context.Context, msg *ws.Message) (*w
 	select {
 	case r := <-ch:
 		if r.Err != nil {
+			if errors.Is(r.Err, models.ErrTaskSessionNotFound) {
+				return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "not found", nil)
+			}
 			return nil, r.Err
 		}
 		return ws.NewResponse(msg.ID, msg.Action, r.Val)
@@ -978,7 +1049,7 @@ func (h *GitHandlers) wsCumulativeDiff(ctx context.Context, msg *ws.Message) (*w
 // Returns a JSON-ready payload — not-ready / no-base-commit cases keep
 // the same response envelope shape as before.
 func (h *GitHandlers) computeCumulativeDiff(ctx context.Context, req *CumulativeDiffRequest) (interface{}, error) {
-	execution, err := h.lifecycleMgr.GetOrEnsureExecution(ctx, req.SessionID)
+	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycleMgr, req.SessionID)
 	if err != nil {
 		// Distinct terminal reason: clients must not treat this as an
 		// authoritative empty diff (that would clear a previously cached
@@ -1006,7 +1077,7 @@ func (h *GitHandlers) computeCumulativeDiff(ctx context.Context, req *Cumulative
 		targetBranch = h.sessionReader.GetSessionBaseBranch(ctx, req.SessionID)
 	}
 	if baseCommit == "" {
-		status, statusErr := agentClient.GetGitStatus(ctx)
+		status, statusErr := agentClient.GetGitStatusWithDetails(ctx)
 		if statusErr == nil && status != nil && status.BaseCommit != "" {
 			baseCommit = status.BaseCommit
 			h.logger.Debug("using git status base commit as fallback for cumulative diff",

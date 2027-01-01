@@ -1,0 +1,20 @@
+
+> @kandev/web@0.1.0 e2e:run /root/.kandev/tasks/task-idf5115f0c-c572_be9qbr5k/kdlbs-kandev/apps/web
+> e2e/scripts/run-e2e.sh --host --no-build --shards 1 --project chromium tests/settings/feature-toggles-restart.spec.ts tests/settings/candidate-flags.spec.ts
+
+[36m[e2e][0m mode=host  shards=1  project=chromium  strict=1  workers=1
+[36m[e2e][0m preparing PR asset directory
+
+Running 7 tests using 1 worker
+
+To file:///tmp/kandev-e2e-0-PYUDsp/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓  1 [chromium] › e2e/tests/settings/candidate-flags.spec.ts:87:5 › candidate flags disable and re-enable through API, UI and restart (21.6s)
+  ✓  2 [chromium] › e2e/tests/settings/feature-toggles-restart.spec.ts:22:7 › Feature Toggles restart action › saves a restart-required override for the next restart (3.0s)
+  ✓  3 [chromium] › e2e/tests/settings/feature-toggles-restart.spec.ts:26:7 › Feature Toggles restart action › locks the integrated control toggle when the environment controls it (3.0s)
+  ✓  4 [chromium] › e2e/tests/settings/feature-toggles-restart.spec.ts:42:7 › Feature Toggles restart action › omits the retired ACP v2 and OpenCode plugin controls (1.7s)
+  ✓  5 [chromium] › e2e/tests/settings/feature-toggles-restart.spec.ts:50:7 › Feature Toggles restart action › offers an in-app restart when the backend reports a supervisor (1.6s)
+  ✓  6 [chromium] › e2e/tests/settings/feature-toggles-restart.spec.ts:71:7 › Feature Toggles restart action › falls back to manual guidance when restart is unsupported (1.5s)
+  ✓  7 [chromium] › e2e/tests/settings/feature-toggles-restart.spec.ts:89:7 › Feature Toggles restart action › fails closed to manual guidance when the capability request errors (1.6s)
+
+  7 passed (37.7s)

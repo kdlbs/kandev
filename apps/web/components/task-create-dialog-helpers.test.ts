@@ -4,9 +4,13 @@ import {
   autoSelectBranch,
   buildCreateTaskPayload,
   buildRepositoriesPayload,
+  computeIsTaskStarted,
   computeRunnerEditable,
   computeRunnerIneligibleReason,
   findUnresolvedProviderRemote,
+  resolveInitialWorkspaceLayout,
+  resolveInitialWorkspaceLayoutMode,
+  resolveSelectedExecutorType,
   shouldShowTaskTitleField,
   validateCreateInputs,
 } from "./task-create-dialog-helpers";
@@ -113,6 +117,79 @@ describe("autoSelectBranch", () => {
     autoSelectBranch([], setBranch, { lastUsedBranch: "main", userSettingsLoaded: true });
 
     expect(setBranch).not.toHaveBeenCalled();
+  });
+});
+
+describe("autoSelectBranch saved base branch", () => {
+  // Repository-set rows carry the set's saved base. The global last-used
+  // branch usually belongs to a different repository, so the saved base must
+  // outrank it instead of falling through to the local main/master default.
+  const SAVED_BASE = "origin/develop";
+  const branches = [
+    { name: "master", type: "local" as const },
+    { name: "develop", type: "remote" as const, remote: "origin" },
+  ];
+
+  it("prefers the saved base over a last-used branch missing from this repository", () => {
+    const setBranch = vi.fn();
+
+    autoSelectBranch(branches, setBranch, {
+      savedBaseBranch: SAVED_BASE,
+      lastUsedBranch: "origin/feature/develop",
+      userSettingsLoaded: true,
+    });
+
+    expect(setBranch).toHaveBeenCalledWith(SAVED_BASE);
+  });
+
+  it("prefers the saved base over a selectable last-used branch", () => {
+    const setBranch = vi.fn();
+
+    autoSelectBranch(branches, setBranch, {
+      savedBaseBranch: SAVED_BASE,
+      lastUsedBranch: "master",
+      userSettingsLoaded: true,
+    });
+
+    expect(setBranch).toHaveBeenCalledWith(SAVED_BASE);
+  });
+
+  it("falls back to the last-used branch when the saved base is not selectable", () => {
+    const setBranch = vi.fn();
+
+    autoSelectBranch(branches, setBranch, {
+      savedBaseBranch: "origin/missing",
+      lastUsedBranch: "master",
+      userSettingsLoaded: true,
+    });
+
+    expect(setBranch).toHaveBeenCalledWith("master");
+  });
+
+  it("selects the saved base while user settings are still loading", () => {
+    const setBranch = vi.fn();
+
+    autoSelectBranch(branches, setBranch, {
+      savedBaseBranch: SAVED_BASE,
+      userSettingsLoaded: false,
+    });
+
+    expect(setBranch).toHaveBeenCalledWith(SAVED_BASE);
+  });
+
+  it("keeps the preferred fallback when no saved base is set", () => {
+    const setBranch = vi.fn();
+
+    autoSelectBranch(branches, setBranch, { userSettingsLoaded: true });
+
+    expect(setBranch).toHaveBeenCalledWith("master");
+  });
+});
+
+describe("computeIsTaskStarted", () => {
+  it("keeps the Start action for a watched review waiting in an active workflow step", () => {
+    expect(computeIsTaskStarted(true, { state: "REVIEW", manualStartRequired: true })).toBe(false);
+    expect(computeIsTaskStarted(true, { state: "REVIEW" })).toBe(true);
   });
 });
 
@@ -247,6 +324,7 @@ describe("findUnresolvedProviderRemote", () => {
 
 describe("auto-title creation helpers", () => {
   const base = {
+    trimmedTitle: "Task",
     workspaceId: "ws-1",
     effectiveWorkflowId: "wf-1",
     repositories: [{ key: "repo-1", repositoryId: "repo-1", branch: "main" }],
@@ -264,6 +342,43 @@ describe("auto-title creation helpers", () => {
         trimmedTitle: "",
         trimmedDescription: "Describe the work",
         autoTitle: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("blocks provider-owned rows while allowing anonymous pasted remote URLs", () => {
+    const pickerRow = {
+      key: "remote-1",
+      url: "https://bitbucket.example.test/acme/app",
+      branch: "main",
+      source: "picker" as const,
+      provider: "bitbucket",
+    } as TaskRemoteRepoRow;
+    const pastedRow = { ...pickerRow, source: "paste" as const };
+    const anonymousPastedRow = { ...pastedRow, provider: undefined };
+
+    expect(
+      validateCreateInputs({
+        ...base,
+        repositories: [],
+        selections: [{ kind: "remote", ...pickerRow }],
+        remoteProviderReadiness: { bitbucket: "unavailable" },
+      }),
+    ).toBe(false);
+    expect(
+      validateCreateInputs({
+        ...base,
+        repositories: [],
+        selections: [{ kind: "remote", ...pastedRow }],
+        remoteProviderReadiness: { bitbucket: "unavailable" },
+      }),
+    ).toBe(false);
+    expect(
+      validateCreateInputs({
+        ...base,
+        repositories: [],
+        selections: [{ kind: "remote", ...anonymousPastedRow }],
+        remoteProviderReadiness: { bitbucket: "unavailable" },
       }),
     ).toBe(true);
   });
@@ -319,6 +434,15 @@ describe("buildCreateTaskPayload dependencies", () => {
     expect(buildCreateTaskPayload({ ...base, blockedBy: [] }).blocked_by).toBeUndefined();
     expect(buildCreateTaskPayload(base).blocked_by).toBeUndefined();
   });
+
+  it("sends related task selections as related_task_ids", () => {
+    expect(
+      buildCreateTaskPayload({ ...base, relatedTaskIds: ["task-c", "task-d"] }).related_task_ids,
+    ).toEqual(["task-c", "task-d"]);
+    expect(
+      buildCreateTaskPayload({ ...base, relatedTaskIds: [] }).related_task_ids,
+    ).toBeUndefined();
+  });
 });
 
 describe("buildCreateTaskPayload priority", () => {
@@ -334,6 +458,146 @@ describe("buildCreateTaskPayload priority", () => {
 
   it("defaults to medium when no priority is selected", () => {
     expect(buildCreateTaskPayload(base).priority).toBe("medium");
+  });
+
+  it("sends task-only workflow profile replacements and omits an empty map", () => {
+    expect(
+      buildCreateTaskPayload({
+        ...base,
+        workflowAgentOverrides: { "profile-luna": "profile-terra" },
+      }).workflow_agent_overrides,
+    ).toEqual({ "profile-luna": "profile-terra" });
+    expect(buildCreateTaskPayload(base).workflow_agent_overrides).toBeUndefined();
+  });
+  it("submits MCP selections together with the selected initial workspace layout", () => {
+    expect(
+      buildCreateTaskPayload({
+        ...base,
+        initialWorkspaceLayout: "task_root",
+        mcpServerIds: ["mcp-selected"],
+      }),
+    ).toMatchObject({
+      initial_workspace_layout: "task_root",
+      mcp_server_ids: ["mcp-selected"],
+    });
+  });
+  it("submits explicit built-in consent atomically with task creation", () => {
+    const preferences = {
+      version: 1 as const,
+      expected_workspace_policy_revision: 4,
+      packages: { configuration: "on" as const, walkthroughs: "off" as const },
+    };
+    const builtinMCPPreferences = { workspaceId: base.workspaceId, preferences };
+    const payload = buildCreateTaskPayload({ ...base, ...{ builtinMCPPreferences } });
+    expect(payload).toHaveProperty("builtin_mcp_preferences", preferences);
+    expect(buildCreateTaskPayload(base)).not.toHaveProperty("builtin_mcp_preferences");
+    expect(() =>
+      buildCreateTaskPayload({ ...base, workspaceId: "foreign", ...{ builtinMCPPreferences } }),
+    ).toThrow();
+  });
+});
+
+describe("initial workspace layout", () => {
+  it("shows the opt-in for one worktree repository and preserves its choice", () => {
+    const mode = resolveInitialWorkspaceLayoutMode({
+      isCreateMode: true,
+      isTaskStarted: false,
+      noRepository: false,
+      repositoryCount: 1,
+      executorType: "worktree",
+    });
+
+    expect(mode).toBe("single-repository");
+    expect(resolveInitialWorkspaceLayout({ requested: "task_root", mode })).toBe("task_root");
+    expect(resolveInitialWorkspaceLayout({ requested: "repository", mode })).toBe("repository");
+  });
+
+  it("offers a parent layout for multi-repository Worktree tasks", () => {
+    const mode = resolveInitialWorkspaceLayoutMode({
+      isCreateMode: true,
+      isTaskStarted: false,
+      noRepository: false,
+      repositoryCount: 2,
+      executorType: "worktree",
+    });
+
+    expect(mode).toBe("multiple-repositories");
+    expect(resolveInitialWorkspaceLayout({ requested: "repository", mode })).toBe("task_root");
+  });
+
+  it("omits the parent layout for multi-repository remote tasks", () => {
+    const mode = resolveInitialWorkspaceLayoutMode({
+      isCreateMode: true,
+      isTaskStarted: false,
+      noRepository: false,
+      repositoryCount: 2,
+      executorType: "ssh",
+    });
+
+    expect(mode).toBe("unavailable");
+    expect(resolveInitialWorkspaceLayout({ requested: "task_root", mode })).toBeUndefined();
+  });
+
+  it.each([
+    [
+      "repositoryless",
+      { noRepository: true, repositoryCount: 0, executorType: "worktree" as const },
+    ],
+    [
+      "unsupported executor",
+      { noRepository: false, repositoryCount: 1, executorType: "local" as const },
+    ],
+    [
+      "editing",
+      {
+        noRepository: false,
+        repositoryCount: 1,
+        executorType: "worktree" as const,
+        isCreateMode: false,
+      },
+    ],
+  ])("omits the layout for %s tasks", (_name, input) => {
+    const mode = resolveInitialWorkspaceLayoutMode({
+      isCreateMode: true,
+      isTaskStarted: false,
+      ...input,
+    });
+
+    expect(mode).toBe("unavailable");
+    expect(resolveInitialWorkspaceLayout({ requested: "task_root", mode })).toBeUndefined();
+  });
+
+  it("resolves a profile's executor type from its containing executor", () => {
+    expect(
+      resolveSelectedExecutorType(
+        [
+          {
+            id: "executor-1",
+            name: "Worktree",
+            type: "worktree",
+            status: "available",
+            is_system: true,
+            profiles: [{ id: "profile-1" }],
+          } as never,
+        ],
+        "profile-1",
+      ),
+    ).toBe("worktree");
+    expect(
+      resolveSelectedExecutorType(
+        [
+          {
+            id: "executor-1",
+            name: "Worktree",
+            type: "worktree",
+            status: "available",
+            is_system: true,
+            profiles: [],
+          } as never,
+        ],
+        "missing-profile",
+      ),
+    ).toBeNull();
   });
 });
 

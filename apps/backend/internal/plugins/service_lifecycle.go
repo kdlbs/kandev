@@ -18,6 +18,9 @@ func (s *Service) Enable(id string) error {
 	lock := s.lifecycleLocks.lockFor(id)
 	lock.Lock()
 	defer lock.Unlock()
+	captureLock := s.formatterLifecycleLock(id)
+	captureLock.Lock()
+	defer captureLock.Unlock()
 	dispatchLock := s.dispatchLocks.lockFor(id)
 	dispatchLock.Lock()
 	defer dispatchLock.Unlock()
@@ -37,33 +40,100 @@ func (s *Service) Enable(id string) error {
 	return nil
 }
 
+type DisableResult struct {
+	Disabled                 bool
+	RemoteResourcesMayRemain bool
+}
+
 // Disable stops id's process (if running) and transitions it to
-// StatusDisabled. Idempotent: a no-op (nil error) if id is already
-// disabled.
+// StatusDisabled. Repeated calls reapply idempotent lifecycle reconciliation.
 func (s *Service) Disable(id string) error {
+	_, err := s.DisableWithResult(id)
+	return err
+}
+
+// DisableWithResult reports whether the plugin declares remote executor
+// providers so the settings UI can warn that their compute may remain live.
+func (s *Service) DisableWithResult(id string) (DisableResult, error) {
+	var result DisableResult
 	lock := s.lifecycleLocks.lockFor(id)
 	lock.Lock()
 	defer lock.Unlock()
+	captureLock := s.formatterLifecycleLock(id)
+	captureLock.Lock()
+	defer captureLock.Unlock()
+	rec, err := s.Get(id)
+	if err != nil {
+		return result, err
+	}
+	if rec.IsThemeDistribution() {
+		if rec.Status != StatusDisabled {
+			if err := s.setStatus(id, StatusDisabled); err != nil {
+				return result, err
+			}
+		}
+		result.Disabled = true
+		return result, nil
+	}
+	result.RemoteResourcesMayRemain = len(rec.ExecutorProviders) > 0
+	if len(rec.ExecutorProviders) > 0 {
+		s.closeExecutorProviderAdmission(id)
+		defer s.reopenExecutorProviderAdmissionIfActive(id)
+	}
 	dispatchLock := s.dispatchLocks.lockFor(id)
 	dispatchLock.Lock()
 	defer dispatchLock.Unlock()
 
-	rec, err := s.Get(id)
+	rec, err = s.Get(id)
 	if err != nil {
-		return err
+		return result, err
 	}
-	if rec.Status == StatusDisabled {
-		return nil
+	if rec.Status == StatusActive || rec.Status == StatusError {
+		// Deny new Host effects before stopping the plugin or reconciling its
+		// retained conversations. Exact effects hold this guard through their
+		// domain mutation.
+		s.approvalEffectMu.Lock()
+		statusErr := s.SetStatus(id, StatusDisabled)
+		s.approvalEffectMu.Unlock()
+		if statusErr != nil {
+			return result, statusErr
+		}
+		rec.Status = StatusDisabled
 	}
 	if s.runtime != nil {
 		s.runtime.Stop(id)
 	}
-	if err := s.SetStatus(id, StatusDisabled); err != nil {
-		return err
+	if err := s.cancelAutomationDeliveries(id); err != nil {
+		return result, err
+	}
+	if rec.InstallationID != "" {
+		if managed := s.managedAgentConversationDeps(); managed != nil {
+			if err := managed.PauseManagedForInstallation(context.Background(), rec.InstallationID); err != nil {
+				_ = s.SetStatus(id, StatusError)
+				s.notifyDeliverer()
+				return result, fmt.Errorf("plugins: disable could not pause managed conversations: %w", err)
+			}
+		}
+	}
+	if err := s.deletePluginAgentConversations(context.Background(), id); err != nil {
+		// Keep failed cleanup visible and let a later Disable retry remove the
+		// remaining legacy conversations.
+		if setErr := s.SetStatus(id, StatusError); setErr != nil {
+			s.log.Warn("plugins: could not mark plugin errored after disable cleanup failure",
+				zap.String("plugin_id", id), zap.Error(setErr))
+		}
+		s.notifyDeliverer()
+		return result, fmt.Errorf("plugins: disable aborted, could not purge plugin agent conversations: %w", err)
+	}
+	if rec.Status != StatusDisabled {
+		if err := s.SetStatus(id, StatusDisabled); err != nil {
+			return result, err
+		}
 	}
 	s.notifyDeliverer()
 	s.notifyAgentToolCatalogChanged()
-	return nil
+	result.Disabled = true
+	return result, nil
 }
 
 // activateStartTimeout bounds the context activate hands to runtime.Start,
@@ -78,6 +148,9 @@ const activateStartTimeout = 30 * time.Second
 // to StatusActive. If the spawn fails, it records the failure and transitions
 // the record to StatusError before returning the spawn error.
 func (s *Service) activate(rec *store.Record) error {
+	if rec.IsThemeDistribution() {
+		return s.activateTheme(rec)
+	}
 	s.ownershipMu.Lock()
 	defer s.ownershipMu.Unlock()
 	if err := s.ensureOwnershipAvailable(&rec.Manifest); err != nil {
@@ -86,13 +159,25 @@ func (s *Service) activate(rec *store.Record) error {
 	if s.runtime != nil && !s.runtime.Running(rec.ID) {
 		ctx, cancel := context.WithTimeout(context.Background(), activateStartTimeout)
 		defer cancel()
-		if err := s.runtime.Start(ctx, rec, s.hostForPlugin); err != nil {
+		if err := s.runtime.Start(ctx, rec, s.hostForPluginForProcess); err != nil {
 			if setErr := s.setStatusAndDiagnostic(rec.ID, StatusError, err, true); setErr != nil {
 				s.log.Warn("plugins: could not persist activation failure",
 					zap.String("plugin_id", rec.ID), zap.Error(setErr))
 			}
 			return fmt.Errorf("plugins: start %q: %w", rec.ID, err)
 		}
+	}
+	probeCtx, cancelProbe := context.WithTimeout(context.Background(), activateStartTimeout)
+	defer cancelProbe()
+	if err := s.validateExecutorProviderRuntime(probeCtx, rec); err != nil {
+		if s.runtime != nil {
+			s.runtime.Stop(rec.ID)
+		}
+		if setErr := s.setStatusAndDiagnostic(rec.ID, StatusError, err, true); setErr != nil {
+			s.log.Warn("plugins: could not persist executor provider contract failure",
+				zap.String("plugin_id", rec.ID), zap.Error(setErr))
+		}
+		return fmt.Errorf("plugins: activate %q: %w", rec.ID, err)
 	}
 	return s.setStatus(rec.ID, StatusActive)
 }
@@ -101,9 +186,23 @@ func (s *Service) activate(rec *store.Record) error {
 // Disabled plugins release ownership immediately; an in-place upgrade excludes
 // its previous record by plugin ID.
 func (s *Service) ensureOwnershipAvailable(candidate *manifest.Manifest) error {
+	for _, provider := range candidate.ExecutorProviders {
+		identity := ExecutorProviderIdentity(candidate.ID, provider.Key)
+		if owner, found := s.registry.activeExecutorProviderOwner(identity, candidate.ID); found {
+			return fmt.Errorf("plugins: executor provider %q is already owned by active plugin %q", identity, owner)
+		}
+	}
 	for _, provider := range candidate.RepositoryProviders {
 		if owner, found := s.registry.activeRepositoryProviderOwner(provider, candidate.ID); found {
 			return fmt.Errorf("plugins: repository provider %q is already owned by active plugin %q", provider, owner)
+		}
+	}
+	for _, provider := range candidate.SourceIssueProviders {
+		if manifest.IsReservedSourceIssueProvider(provider) {
+			return fmt.Errorf("plugins: source issue provider %q is reserved for the native integration", provider)
+		}
+		if owner, found := s.registry.activeSourceIssueProviderOwner(provider, candidate.ID); found {
+			return fmt.Errorf("plugins: source issue provider %q is already owned by active plugin %q", provider, owner)
 		}
 	}
 	for _, source := range candidate.ReferenceSources {
@@ -160,21 +259,56 @@ func (s *Service) setStatus(id string, status Status) error {
 // reports (for example, a failed retry while the record is already in error);
 // public SetStatus keeps same-state transitions invalid.
 func (s *Service) setStatusAndDiagnostic(id string, status Status, failure error, allowSame bool) error {
+	grants := s.filePreviewGrantStore()
+	committed := false
+	defer func() {
+		if committed {
+			s.publishSidebarGroupingCatalog(id)
+		}
+	}()
+	completion := s.statusCompletionLocks.lockFor(id)
+	completion.Lock()
+	defer completion.Unlock()
+	updated, err := s.persistStatusAndDiagnostic(id, status, failure, allowSame)
+	if err != nil {
+		return err
+	}
+	committed = true
+	if updated.IsThemeDistribution() {
+		if status != StatusActive {
+			s.publishThemes(id, nil)
+		}
+		return nil
+	}
+	if status != StatusActive {
+		grants.revokeInstallation(updated.InstallationID)
+		s.closeExecutorProviderAdmission(id)
+		if err := s.cancelAutomationDeliveries(id); err != nil {
+			return err
+		}
+		s.revokeGitCredentialProviderLeases(updated.RepositoryProviders)
+	} else {
+		s.openExecutorProviderAdmission(id)
+	}
+	return nil
+}
+
+func (s *Service) persistStatusAndDiagnostic(id string, status Status, failure error, allowSame bool) (*store.Record, error) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.recordPersistMu.Lock()
+	defer s.recordPersistMu.Unlock()
 
 	rec, ok := s.registry.Get(id)
 	if !ok {
-		s.mu.Unlock()
-		return store.ErrNotFound
+		return nil, store.ErrNotFound
 	}
 	if rec.Status == status {
 		if !allowSame {
-			s.mu.Unlock()
-			return &ErrInvalidTransition{ID: id, From: rec.Status, To: status}
+			return nil, &ErrInvalidTransition{ID: id, From: rec.Status, To: status}
 		}
 	} else if !canTransition(rec.Status, status) {
-		s.mu.Unlock()
-		return &ErrInvalidTransition{ID: id, From: rec.Status, To: status}
+		return nil, &ErrInvalidTransition{ID: id, From: rec.Status, To: status}
 	}
 
 	lastError := rec.LastError
@@ -189,22 +323,15 @@ func (s *Service) setStatusAndDiagnostic(id string, status Status, failure error
 		lastErrorAt = &now
 	}
 
-	updated, ok := s.registry.SetRuntimeState(id, status, lastError, lastErrorAt)
-	if !ok {
-		s.mu.Unlock()
-		return store.ErrNotFound
+	rec.Status = status
+	rec.LastError = lastError
+	rec.LastErrorAt = lastErrorAt
+	if err := s.store.Save(rec); err != nil {
+		return nil, err
 	}
-	if err := s.store.Save(updated); err != nil {
-		// Roll back the in-memory change so registry and disk stay in sync.
-		s.registry.Add(rec)
-		s.mu.Unlock()
-		return err
-	}
-	s.mu.Unlock()
-	if status != StatusActive {
-		s.revokeGitCredentialProviderLeases(updated.RepositoryProviders)
-	}
-	return nil
+	s.registry.Add(rec)
+	s.advanceSidebarGroupingCatalogLocked(id)
+	return rec, nil
 }
 
 // handleStatusChange is the runtime.Manager OnStatusChange callback (see
@@ -259,6 +386,8 @@ func (s *Service) recordRestartCount(id string) {
 	// recovery that just cleared LastError.
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.recordPersistMu.Lock()
+	defer s.recordPersistMu.Unlock()
 	updated, ok := s.registry.SetRestartCount(id, s.runtime.RestartCount(id))
 	if !ok {
 		return
@@ -277,6 +406,7 @@ func (s *Service) recordRestartCount(id string) {
 // StatusError rather than aborting the rest of the boot sequence.
 func (s *Service) StartActivePlugins(ctx context.Context) {
 	s.logBootScanResult(s.bootScan(ctx))
+	s.restoreThemes()
 
 	if s.runtime == nil {
 		return
@@ -292,7 +422,7 @@ func (s *Service) StartActivePlugins(ctx context.Context) {
 			}
 			continue
 		}
-		if err := s.runtime.Start(ctx, rec, s.hostForPlugin); err != nil {
+		if err := s.runtime.Start(ctx, rec, s.hostForPluginForProcess); err != nil {
 			s.log.Warn("plugins: failed to spawn active plugin at boot",
 				zap.String("plugin_id", rec.ID), zap.Error(err))
 			if setErr := s.setStatusAndDiagnostic(rec.ID, StatusError, err, true); setErr != nil {
@@ -302,6 +432,22 @@ func (s *Service) StartActivePlugins(ctx context.Context) {
 				// The deliverer was refreshed before boot activation began, so
 				// reconcile it after an active plugin fails to spawn. Otherwise
 				// its worker would continue treating the plugin as active.
+				s.notifyDeliverer()
+				s.notifyAgentToolCatalogChanged()
+			}
+			continue
+		}
+		probeCtx, cancelProbe := context.WithTimeout(ctx, activateStartTimeout)
+		probeErr := s.validateExecutorProviderRuntime(probeCtx, rec)
+		cancelProbe()
+		if probeErr != nil {
+			s.runtime.Stop(rec.ID)
+			s.log.Warn("plugins: active provider does not implement the executor contract",
+				zap.String("plugin_id", rec.ID), zap.Error(probeErr))
+			if setErr := s.setStatusAndDiagnostic(rec.ID, StatusError, probeErr, true); setErr != nil {
+				s.log.Warn("plugins: could not persist executor provider contract failure",
+					zap.String("plugin_id", rec.ID), zap.Error(setErr))
+			} else {
 				s.notifyDeliverer()
 				s.notifyAgentToolCatalogChanged()
 			}

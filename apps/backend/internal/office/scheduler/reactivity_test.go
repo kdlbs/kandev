@@ -41,7 +41,9 @@ func newReactivityTestRepo(t *testing.T) *officesqlite.Repository {
 			workflow_id TEXT DEFAULT '',
 			workflow_step_id TEXT DEFAULT '',
 			parent_id TEXT DEFAULT '',
+			project_id TEXT DEFAULT '',
 			state TEXT DEFAULT '',
+			assignment_generation INTEGER NOT NULL DEFAULT 0,
 			assignee_user_id TEXT NOT NULL DEFAULT '',
 			archived_at TIMESTAMP,
 			is_ephemeral INTEGER NOT NULL DEFAULT 0,
@@ -205,4 +207,36 @@ func TestReactToComment_OtherAuthorWakesAssignee(t *testing.T) {
 	if !found {
 		t.Fatalf("expected agent-b to be queued a task_comment run, got calls: %+v", calls)
 	}
+}
+
+func TestReactToComment_UsesAdmittedRecipientInsteadOfLaterAssignee(t *testing.T) {
+	ss := &SchedulerService{logger: logger.Default()}
+	task := &TaskSnapshot{
+		ID: "task-3", WorkspaceID: "ws-1", State: "IN_PROGRESS",
+		AssigneeAgentProfileID: "agent-new",
+	}
+	comment := &MutationComment{
+		ID: "comment-3", Body: "Please continue", AuthorType: "user", AuthorID: "user",
+		TargetAgentProfileID: "agent-original", TargetSessionID: "session-1",
+	}
+	var calls []recordedQueueCall
+	queue := func(agentID string, c RunContext) {
+		calls = append(calls, recordedQueueCall{agentID: agentID, ctx: c})
+	}
+
+	ss.reactToComment(context.Background(), task, comment, queue)
+
+	for _, c := range calls {
+		if c.ctx.Reason != RunReasonTaskComment {
+			continue
+		}
+		if c.agentID != "agent-original" {
+			t.Fatalf("woke %q, want admitted recipient agent-original", c.agentID)
+		}
+		if c.ctx.TargetSessionID != "session-1" {
+			t.Fatalf("target session = %q, want session-1", c.ctx.TargetSessionID)
+		}
+		return
+	}
+	t.Fatal("expected a task_comment run for the admitted recipient")
 }

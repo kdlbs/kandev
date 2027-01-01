@@ -26,6 +26,7 @@ func (r *Repository) UpdateTaskRepositoryComparisonTarget(
 	id string,
 	target *models.ComparisonTarget,
 	expected *models.ComparisonTarget,
+	clearManualOverride bool,
 ) (*models.TaskRepository, bool, error) {
 	if target != nil {
 		if err := target.Validate(); err != nil {
@@ -42,15 +43,18 @@ func (r *Repository) UpdateTaskRepositoryComparisonTarget(
 	if err != nil {
 		return nil, false, err
 	}
+	if taskRepo.Metadata == nil {
+		taskRepo.Metadata = make(map[string]interface{})
+	}
 	current, present, err := models.LoadComparisonTarget(taskRepo.Metadata)
 	if err != nil {
 		return nil, false, err
 	}
 	var changed bool
 	if target == nil {
-		changed = removeComparisonTarget(taskRepo.Metadata, current, present, expected)
+		changed = removeComparisonTarget(taskRepo.Metadata, current, present, expected, clearManualOverride)
 	} else {
-		changed, err = applyComparisonTarget(taskRepo.Metadata, current, present, target)
+		changed, err = applyComparisonTarget(taskRepo.Metadata, current, present, target, clearManualOverride)
 	}
 	if err != nil {
 		return nil, false, err
@@ -74,15 +78,20 @@ func removeComparisonTarget(
 	current models.ComparisonTarget,
 	present bool,
 	expected *models.ComparisonTarget,
+	clearManualOverride bool,
 ) bool {
-	if !present {
+	if expected != nil && (!present || !current.ChangeIdentityEqual(*expected)) {
 		return false
 	}
-	if expected != nil && !current.ChangeIdentityEqual(*expected) {
-		return false
+	changed := present
+	if present {
+		delete(metadata, models.ComparisonTargetMetadataKey)
 	}
-	delete(metadata, models.ComparisonTargetMetadataKey)
-	return true
+	if clearManualOverride && models.HasManualBaseBranchOverride(metadata) {
+		delete(metadata, models.ManualBaseBranchOverrideMetadataKey)
+		changed = true
+	}
+	return changed
 }
 
 func applyComparisonTarget(
@@ -90,26 +99,35 @@ func applyComparisonTarget(
 	current models.ComparisonTarget,
 	present bool,
 	target *models.ComparisonTarget,
+	clearManualOverride bool,
 ) (bool, error) {
 	if present && current.Equal(*target) {
+		if clearManualOverride && models.HasManualBaseBranchOverride(metadata) {
+			delete(metadata, models.ManualBaseBranchOverrideMetadataKey)
+			return true, nil
+		}
 		return false, nil
 	}
 	if err := models.PutComparisonTarget(metadata, target); err != nil {
 		return false, err
 	}
+	if clearManualOverride {
+		delete(metadata, models.ManualBaseBranchOverrideMetadataKey)
+	}
 	return true, nil
 }
 
-// UpdateTaskRepositoryBaseBranchAndClearComparisonTarget applies a user
-// selected comparison branch while removing provider-owned target state in
-// the same transaction. This also handles selecting the same visible
-// branch. It mutates the link in place and bumps
+// UpdateTaskRepositoryBaseBranchAndClearComparisonTarget updates a task base
+// branch while removing provider-owned target state in the same transaction.
+// Manual selections are marked so provider refresh cannot replace them. It
+// mutates the link in place and bumps
 // task_repositories.updated_at, so it takes the owning task's row lock,
 // same reason as UpdateTaskRepositoryComparisonTarget above.
 func (r *Repository) UpdateTaskRepositoryBaseBranchAndClearComparisonTarget(
 	ctx context.Context,
 	id string,
 	baseBranch string,
+	manualSelection bool,
 ) (*models.TaskRepository, bool, error) {
 	if !securityutil.IsValidBaseBranchRef(baseBranch) {
 		return nil, false, fmt.Errorf("invalid base branch: %q", baseBranch)
@@ -124,14 +142,32 @@ func (r *Repository) UpdateTaskRepositoryBaseBranchAndClearComparisonTarget(
 	if err != nil {
 		return nil, false, err
 	}
+	if taskRepo.Metadata == nil {
+		taskRepo.Metadata = make(map[string]interface{})
+	}
 	_, present, err := models.LoadComparisonTarget(taskRepo.Metadata)
 	if err != nil {
 		return nil, false, err
 	}
-	if taskRepo.BaseBranch == baseBranch && !present {
+	manualOverride := models.HasManualBaseBranchOverride(taskRepo.Metadata)
+	if manualOverride && !manualSelection {
+		return taskRepo, false, nil
+	}
+	currentSelection, selectionPresent, selectionErr := models.LoadBaseBranchSelection(taskRepo.Metadata)
+	desiredSelection := baseBranchSelectionForUpdate(
+		currentSelection, selectionPresent, selectionErr, taskRepo.BaseBranch, baseBranch, manualSelection,
+	)
+	selectionChanged := selectionErr != nil || !selectionPresent || currentSelection != desiredSelection
+	if taskRepo.BaseBranch == baseBranch && !present && !selectionChanged && (!manualSelection || manualOverride) {
 		return taskRepo, false, nil
 	}
 	delete(taskRepo.Metadata, models.ComparisonTargetMetadataKey)
+	if manualSelection {
+		taskRepo.Metadata[models.ManualBaseBranchOverrideMetadataKey] = true
+	}
+	if err := models.PutBaseBranchSelection(taskRepo.Metadata, &desiredSelection); err != nil {
+		return nil, false, err
+	}
 	taskRepo.BaseBranch = baseBranch
 	taskRepo.UpdatedAt = r.nowUTC()
 	if err := updateTaskRepositoryMetadata(ctx, tx, taskRepo); err != nil {
@@ -141,6 +177,38 @@ func (r *Repository) UpdateTaskRepositoryBaseBranchAndClearComparisonTarget(
 		return nil, false, err
 	}
 	return taskRepo, true, nil
+}
+
+// baseBranchSelectionForUpdate derives the selection record written by a base
+// branch update. A manual selection is always explicit, including when the
+// branch text is unchanged. A permitted system fallback rebinds an existing
+// inherited/default selection to its resolved base; every explicit, missing,
+// malformed, or mismatched record becomes strict.
+func baseBranchSelectionForUpdate(
+	current models.BaseBranchSelection,
+	present bool,
+	loadErr error,
+	previousBaseBranch, baseBranch string,
+	manualSelection bool,
+) models.BaseBranchSelection {
+	desired := models.BaseBranchSelection{
+		Version: models.BaseBranchSelectionVersion,
+		Branch:  baseBranch,
+		Source:  models.BaseBranchSelectionSourceExplicit,
+	}
+	if manualSelection || loadErr != nil || !present {
+		return desired
+	}
+	switch current.Source {
+	case models.BaseBranchSelectionSourceInherited, models.BaseBranchSelectionSourceRepositoryDefault:
+	default:
+		return desired
+	}
+	if current.Branch != "" && current.Branch != previousBaseBranch {
+		return desired
+	}
+	desired.Source = current.Source
+	return desired
 }
 
 // lockTaskThenGetTaskRepository keeps the task-scoped lock order consistent
@@ -173,7 +241,7 @@ func (r *Repository) lockTaskThenGetTaskRepository(ctx context.Context, tx *sqlx
 
 func (r *Repository) getTaskRepositoryForUpdate(ctx context.Context, tx *sqlx.Tx, id string) (*models.TaskRepository, error) {
 	query := `
-		SELECT id, task_id, repository_id, base_branch, checkout_branch, position, metadata, created_at, updated_at
+		SELECT id, task_id, repository_id, workspace_relative_path, base_branch, checkout_branch, position, metadata, created_at, updated_at
 		FROM task_repositories WHERE id = ?`
 	if dialect.IsPostgres(r.db.DriverName()) {
 		query += " FOR UPDATE"
@@ -184,6 +252,7 @@ func (r *Repository) getTaskRepositoryForUpdate(ctx context.Context, tx *sqlx.Tx
 		&taskRepo.ID,
 		&taskRepo.TaskID,
 		&taskRepo.RepositoryID,
+		&taskRepo.WorkspaceRelativePath,
 		&taskRepo.BaseBranch,
 		&taskRepo.CheckoutBranch,
 		&taskRepo.Position,

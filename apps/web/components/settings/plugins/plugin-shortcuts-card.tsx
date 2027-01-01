@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
@@ -17,7 +17,10 @@ import {
   useShortcutConflictLabels,
 } from "@/components/settings/keyboard-shortcuts-card";
 import { SettingsCard } from "../settings-card";
-import { usePluginShortcutDraft } from "./use-plugin-shortcut-draft";
+import { useShortcutDraft } from "../use-shortcut-draft";
+import { useSettingsTargetRegistration } from "../settings-target-provider";
+import { useIntegrationShortcutEntries } from "@/hooks/use-integration-shortcut-entries";
+import { pluginShortcutTargetId } from "@/lib/settings-discovery/plugin-targets";
 
 type PluginShortcutEntry = Extract<ShortcutEntry, { source: "plugin" }>;
 
@@ -31,6 +34,7 @@ export function PluginShortcutsCard({
   const { t } = useTranslation();
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
   const pluginEntries = useMemo(() => buildPluginShortcutEntries(plugins), [plugins]);
+  const integrationEntries = useIntegrationShortcutEntries(plugins);
   const selectedEntries = useMemo(
     () =>
       pluginEntries.filter(
@@ -39,11 +43,9 @@ export function PluginShortcutsCard({
       ),
     [plugin.id, pluginEntries],
   );
-  const { saved, draft, setDraft, isDirty } = usePluginShortcutDraft(
-    `plugin-shortcuts:${plugin.id}`,
-  );
+  const { saved, draft, setDraft, isDirty } = useShortcutDraft(`plugin-shortcuts:${plugin.id}`);
 
-  const conflictLabels = useShortcutConflictLabels(pluginEntries, draft, t);
+  const conflictLabels = useShortcutConflictLabels(pluginEntries, draft, t, integrationEntries);
   if (selectedEntries.length === 0) return null;
 
   const touchSized = isMobile || !isFinePointer;
@@ -117,20 +119,29 @@ function PluginShortcutRow({
 }) {
   const keybinding = plugin.ui?.keybindings?.find(({ id }) => id === entry.keybindingId);
   const current = resolveShortcutEntry(entry, overrides);
+  const registerTarget = useSettingsTargetRegistration(
+    pluginShortcutTargetId(plugin.id, entry.keybindingId),
+  );
+  const setTargetRef = useCallback(
+    (element: HTMLDivElement | null) => registerTarget(element),
+    [registerTarget],
+  );
   return (
-    <ShortcutRecorder
-      shortcutId={entry.id}
-      label={keybinding?.description ?? entry.label}
-      defaultShortcut={entry.default}
-      current={current}
-      onChange={onChange}
-      onReset={onReset}
-      onClear={onClear}
-      isDirty={
-        JSON.stringify(current) !== JSON.stringify(resolveShortcutEntry(entry, baselineOverrides))
-      }
-      conflictsWith={conflictsWith}
-      touchSized={touchSized}
-    />
+    <div ref={setTargetRef} className="min-w-0">
+      <ShortcutRecorder
+        shortcutId={entry.id}
+        label={keybinding?.description ?? entry.label}
+        defaultShortcut={entry.default}
+        current={current}
+        onChange={onChange}
+        onReset={onReset}
+        onClear={onClear}
+        isDirty={
+          JSON.stringify(current) !== JSON.stringify(resolveShortcutEntry(entry, baselineOverrides))
+        }
+        conflictsWith={conflictsWith}
+        touchSized={touchSized}
+      />
+    </div>
   );
 }

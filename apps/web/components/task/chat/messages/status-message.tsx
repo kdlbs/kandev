@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, memo } from "react";
+import { useEffect, useState, memo, type ReactElement } from "react";
 import {
   IconAlertTriangle,
   IconInfoCircle,
@@ -9,14 +9,24 @@ import {
   IconChevronRight,
 } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
-import type { Message } from "@/lib/types/http";
+import type { Message, SessionNotice } from "@/lib/types/http";
 import type { StatusMetadata } from "@/components/task/chat/types";
+import { sanitizeSessionErrorDetails } from "@/lib/session-error-details";
+import { useAppStore } from "@/components/state-provider";
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
+import {
+  MutedConfigurationStatus,
+  PickerConfigurationStatus,
+} from "./configuration-feedback-status";
+import { CopilotInterruptionMessage } from "./copilot-interruption-message";
+import { SessionNoticeMessage } from "./session-notice-message";
+import { SimpleStatusMessage } from "./simple-status-message";
 
 const UNKNOWN_TASK_KEY = "task:unknown";
 
 interface ErrorMetadata extends StatusMetadata {
+  session_notice?: SessionNotice;
   error?: string;
   text?: string;
   error_data?: Record<string, unknown>;
@@ -33,6 +43,10 @@ interface ErrorMetadata extends StatusMetadata {
   executor_type?: string;
   executor_profile_id?: string;
   remediation?: string[];
+  configuration_command_feedback?: boolean;
+  configuration_picker_feedback?: boolean;
+  feedback_status?: "applied" | "clamped" | "unconfirmed";
+  dismissible?: boolean;
   original_branch?: string;
   new_branch?: string;
   base_branch?: string;
@@ -49,8 +63,8 @@ function getStatusStyle(isError: boolean, isWarning: boolean) {
   if (isWarning) {
     return {
       Icon: IconAlertTriangle,
-      iconClass: "text-amber-500",
-      textClass: "text-amber-600 dark:text-amber-400",
+      iconClass: "text-amber-700 dark:text-amber-500",
+      textClass: "text-amber-700 dark:text-amber-400",
     };
   }
   return {
@@ -159,13 +173,72 @@ function parseStatusMetadata(comment: Message) {
   };
 }
 
+function detachedEpisodeNotice(kind: string | undefined): string | null {
+  if (kind === "turn_ended_detached") return t("task:turnEndedDetached");
+  if (kind === "paused_offline_budget") return t("task:pausedOfflineBudget");
+  return null;
+}
+
+function isWorkflowReviewNoChangesNotice(metadata: ErrorMetadata | undefined): boolean {
+  return metadata?.kind === "workflow_review_skipped" && metadata.reason === "review_no_changes";
+}
+
+function isWorkflowReplacementAttachFailedNotice(metadata: ErrorMetadata | undefined): boolean {
+  return metadata?.kind === "workflow_replacement_attach_failed";
+}
+
+function getStatusNoticeMessage(metadata: ErrorMetadata | undefined): string | null {
+  if (metadata?.kind === "model_selection_warning") return t("task:modelSelectionWarning");
+  return detachedEpisodeNotice(metadata?.kind);
+}
+
 function getStatusMessage(
   comment: Message,
   metadata: ErrorMetadata | undefined,
   statusLine: string | undefined,
 ): string {
-  if (metadata?.kind === "model_selection_warning") return t("task:modelSelectionWarning");
+  if (isWorkflowReviewNoChangesNotice(metadata)) {
+    return t("review:noChangesToReviewYet");
+  }
+  if (isWorkflowReplacementAttachFailedNotice(metadata)) {
+    return t("task:workflowReplacementAttachFailed");
+  }
+  if (metadata?.variant === "resume_settings_provider_restored") {
+    const confirmedModelId =
+      metadata.effective_model_known === true
+        ? safeProviderModelId(metadata.effective_model_id)
+        : "";
+    const model = confirmedModelId
+      ? safeProviderModelLabel(metadata.effective_model_name) || confirmedModelId
+      : "";
+    return model
+      ? t("task:providerRestoredResumeSuccessWithModel", { model })
+      : t("task:providerRestoredResumeSuccess");
+  }
+  const statusNotice = getStatusNoticeMessage(metadata);
+  if (statusNotice) return statusNotice;
   return metadata?.message || comment.content || statusLine || t("task:statusUpdate");
+}
+
+function safeProviderModelLabel(value: unknown): string {
+  if (
+    typeof value !== "string" ||
+    value === "" ||
+    value.length > 256 ||
+    value.trim() !== value ||
+    /[\u0000-\u001f\u007f]/.test(value) ||
+    sanitizeSessionErrorDetails(value, 256) !== value
+  ) {
+    return "";
+  }
+  return value;
+}
+
+function safeProviderModelId(value: unknown): string {
+  if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:/+\-\x5b\x5d]{0,255}$/u.test(value)) {
+    return "";
+  }
+  return safeProviderModelLabel(value);
 }
 
 function isErrorStatus(comment: Message, metadata: ErrorMetadata | undefined): boolean {
@@ -180,11 +253,15 @@ function modelSelectionReasonLabel(reason: string | undefined): string {
   const keyByReason: Record<string, string> = {
     requested_not_advertised: "task:modelSelectionReasonRequestedNotAdvertised",
     fallback_not_advertised: "task:modelSelectionReasonFallbackNotAdvertised",
-    unique_variation_applied: "task:modelSelectionReasonUniqueVariation",
     catalog_empty: "task:modelSelectionReasonCatalogEmpty",
     selection_unsupported: "task:modelSelectionReasonUnsupported",
     selection_failed_auto_fallback: "task:modelSelectionReasonAutoFallback",
   };
+  // Old persisted rows can contain this retired reason. Rendering it is a
+  // migration-only compatibility path; no active selection policy uses it.
+  if (reason === "unique_variation_applied") {
+    return t("task:modelSelectionReasonUniqueVariation");
+  }
   return reason
     ? t(keyByReason[reason] ?? "task:modelSelectionReasonUnknown", { reason })
     : t(UNKNOWN_TASK_KEY);
@@ -296,13 +373,82 @@ function computeExpandableContent(isError: boolean, metadata: ErrorMetadata | un
   return { hasExpandableContent: errorDetails.length > 0, errorDetails };
 }
 
-function SimpleStatusMessage({ message }: { message: string }) {
+function ProviderRestoredResumeStatus({ message }: { message: string }) {
+  const { t } = useTranslation();
   return (
-    <div className="flex items-center gap-3 w-full py-2" data-testid="agent-turn-complete">
-      <div className="flex-1 h-px bg-border" />
-      <span className="text-xs text-muted-foreground/60 whitespace-nowrap">{message}</span>
-      <div className="flex-1 h-px bg-border" />
+    <div
+      className="flex items-start gap-2 rounded border border-border/60 px-3 py-2"
+      data-testid="provider-restored-resume-success"
+    >
+      <IconInfoCircle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+      <div className="min-w-0 space-y-1">
+        <p className="text-xs font-medium text-foreground">{message}</p>
+        <p className="text-xs text-muted-foreground">
+          {t("task:providerRestoredResumeSuccessDetails")}
+        </p>
+      </div>
     </div>
+  );
+}
+
+function ConfigurationCommandStatus({
+  comment,
+  message,
+  metadata,
+}: {
+  comment: Message;
+  message: string;
+  metadata: ErrorMetadata;
+}) {
+  const removeMessage = useAppStore((state) => state.removeMessage);
+  const positive = metadata.feedback_status === "applied" || metadata.feedback_status === "clamped";
+  const dismissible = metadata.dismissible === true;
+
+  useEffect(() => {
+    if (!positive || dismissible) return;
+
+    let remaining = 5_000;
+    let startedAt = 0;
+    let timer: number | undefined;
+    const pause = () => {
+      if (timer === undefined) return;
+      window.clearTimeout(timer);
+      timer = undefined;
+      remaining = Math.max(0, remaining - (Date.now() - startedAt));
+    };
+    const resume = () => {
+      if (timer !== undefined || document.visibilityState !== "visible") return;
+      if (remaining <= 0) {
+        removeMessage(comment.session_id, comment.id);
+        return;
+      }
+      startedAt = Date.now();
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        if (document.visibilityState === "visible") {
+          removeMessage(comment.session_id, comment.id);
+        }
+      }, remaining);
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") resume();
+      else pause();
+    };
+
+    resume();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      pause();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [comment.id, comment.session_id, dismissible, positive, removeMessage]);
+
+  return (
+    <MutedConfigurationStatus
+      message={message}
+      testId="configuration-command-feedback"
+      dismiss={dismissible ? () => removeMessage(comment.session_id, comment.id) : undefined}
+    />
   );
 }
 
@@ -317,6 +463,65 @@ function CancelledStatusMessage({ message }: { message: string }) {
       <div className="flex-1 h-px bg-amber-500/30" />
     </div>
   );
+}
+
+type SpecialStatusArguments = {
+  comment: Message;
+  metadata: ErrorMetadata | undefined;
+  progress: number | null;
+  statusLine: string | undefined;
+  message: string;
+  isError: boolean;
+  isWarning: boolean;
+};
+
+function renderSpecialStatusMessage(args: SpecialStatusArguments): ReactElement | null {
+  if (args.metadata?.kind === "session_notice" && args.metadata.session_notice) {
+    return <SessionNoticeMessage {...args.metadata.session_notice} />;
+  }
+  if (args.metadata?.kind === "copilot_managed_plugins_warning") {
+    return <SessionNoticeMessage condition="managed_plugins" severity="warning" />;
+  }
+  return renderConfigurationCommandStatus(args) ?? renderBaseSpecialStatusMessage(args);
+}
+
+function renderConfigurationCommandStatus({
+  comment,
+  metadata,
+  message,
+}: SpecialStatusArguments): ReactElement | null {
+  if (metadata?.configuration_picker_feedback) {
+    return <PickerConfigurationStatus comment={comment} />;
+  }
+  if (metadata?.configuration_command_feedback && metadata.feedback_status) {
+    return <ConfigurationCommandStatus comment={comment} message={message} metadata={metadata} />;
+  }
+  return null;
+}
+
+function renderBaseSpecialStatusMessage({
+  comment,
+  metadata,
+  progress,
+  statusLine,
+  message,
+  isError,
+  isWarning,
+}: SpecialStatusArguments): ReactElement | null {
+  if (metadata?.copilot_interruption_notice) {
+    return (
+      <CopilotInterruptionMessage comment={comment} kind={metadata.copilot_interruption_notice} />
+    );
+  }
+  if (metadata?.kind === "branch_recreated") return <BranchRecreatedWarning metadata={metadata} />;
+  if (metadata?.variant === "resume_settings_provider_restored") {
+    return <ProviderRestoredResumeStatus message={message} />;
+  }
+  if (!isError && !isWarning && progress === null && !statusLine && !metadata?.message) {
+    return <SimpleStatusMessage message={message} />;
+  }
+  if (metadata?.cancelled) return <CancelledStatusMessage message={message} />;
+  return null;
 }
 
 function ExpandableErrorDetails({
@@ -364,7 +569,9 @@ function StatusMessageBody({
   const { t } = useTranslation();
   return (
     <div className="flex-1 min-w-0 pt-0.5">
-      <div className={cn("text-xs font-mono", textClass)}>
+      <div
+        className={cn("min-w-0 break-words text-xs font-mono [overflow-wrap:anywhere]", textClass)}
+      >
         {message || t("task:anErrorOccurred")}
       </div>
       {isExpanded && hasExpandableContent && <ExpandableErrorDetails errorDetails={errorDetails} />}
@@ -378,15 +585,17 @@ export const StatusMessage = memo(function StatusMessage({ comment }: { comment:
   const [isExpanded, setIsExpanded] = useState(false);
   const { metadata, progress, statusLine, message, isError, isWarning } =
     parseStatusMetadata(comment);
-  if (metadata?.kind === "branch_recreated") {
-    return <BranchRecreatedWarning metadata={metadata} />;
-  }
+  const specialStatus = renderSpecialStatusMessage({
+    comment,
+    metadata,
+    progress,
+    statusLine,
+    message,
+    isError,
+    isWarning,
+  });
+  if (specialStatus) return specialStatus;
   const { hasExpandableContent, errorDetails } = computeExpandableContent(isError, metadata);
-  const isSimpleStatus =
-    !isError && !isWarning && progress === null && !statusLine && !metadata?.message;
-
-  if (isSimpleStatus) return <SimpleStatusMessage message={message} />;
-  if (metadata?.cancelled) return <CancelledStatusMessage message={message} />;
 
   const { Icon, iconClass, textClass } = getStatusStyle(isError, isWarning);
 

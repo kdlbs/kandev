@@ -1,10 +1,18 @@
+/* eslint-disable sonarjs/no-duplicate-string -- Shared workspace fixtures repeat across surface cases. */
 import type { ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import { renderToStaticMarkup } from "react-dom/server";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MarkdownPreviewRenderer } from "@/components/task/markdown-preview-content";
 
 const openFile = vi.hoisted(() => vi.fn());
+const markdownImage = vi.hoisted(() =>
+  vi.fn((sessionId: string | null | undefined, path: string | null) => ({
+    key: JSON.stringify([sessionId, path]),
+    src: path ? "data:image/png;base64,aW1hZ2U=" : undefined,
+  })),
+);
 const appState = vi.hoisted(() => ({
   value: {
     tasks: { activeSessionId: "session-1" },
@@ -13,7 +21,10 @@ const appState = vi.hoisted(() => ({
         "session-1": {
           worktree_path: "/root/.kandev/tasks/example/kandev",
         },
-      } as Record<string, { worktree_path: string; workspace_path?: string }>,
+      } as Record<
+        string,
+        { worktree_path: string; workspace_path?: string; agent_workspace_path?: string | null }
+      >,
     },
   },
 }));
@@ -42,6 +53,10 @@ vi.mock("@/hooks/use-panel-actions", () => ({
   usePanelActions: () => ({ openFile }),
 }));
 
+vi.mock("@/hooks/use-markdown-image", () => ({
+  useMarkdownImage: markdownImage,
+}));
+
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: typeof appState.value) => unknown) => selector(appState.value),
 }));
@@ -51,13 +66,63 @@ import {
   MarkdownTaskContext,
   markdownComponents,
   normalizeMarkdown,
+  rehypePlugins,
   remarkPlugins,
   type MarkdownFileLinkContextValue,
 } from "./markdown-components";
+import { MemoizedMarkdown } from "./memoized-markdown";
+
+describe("cached transcript Markdown ownership", () => {
+  afterEach(resetMarkdownComponentTestState);
+
+  it("resolves cached file links through the returning task's current context", () => {
+    const content = "[Open delivery route](src/delivery-route.ts)";
+    const firstOpen = vi.fn();
+    const secondOpen = vi.fn();
+    const first = render(
+      <MemoizedMarkdown content={content} worktreePath="/workspace/first" onOpenFile={firstOpen} />,
+    );
+    fireEvent.click(first.getByText("Open delivery route"));
+    expect(firstOpen).toHaveBeenCalledWith("src/delivery-route.ts");
+    first.unmount();
+
+    const second = render(
+      <MemoizedMarkdown
+        content={content}
+        worktreePath="/workspace/second"
+        onOpenFile={secondOpen}
+      />,
+    );
+    fireEvent.click(second.getByText("Open delivery route"));
+    expect(secondOpen).toHaveBeenCalledWith("src/delivery-route.ts");
+    expect(firstOpen).toHaveBeenCalledOnce();
+  });
+
+  it("binds cached diagram elements to the current task", () => {
+    const content = "```mermaid\ngraph LR\nShipment-->Delivered\n```";
+    const first = render(<MemoizedMarkdown content={content} taskId="task-a" />);
+    expect(first.container.querySelector("[data-task-id]")?.getAttribute("data-task-id")).toBe(
+      "task-a",
+    );
+    first.unmount();
+    const second = render(<MemoizedMarkdown content={content} taskId="task-b" />);
+    expect(second.container.querySelector("[data-task-id]")?.getAttribute("data-task-id")).toBe(
+      "task-b",
+    );
+  });
+});
 
 function renderMarkdown(source: string): string {
   return renderToStaticMarkup(
     <ReactMarkdown remarkPlugins={remarkPlugins} components={markdownComponents}>
+      {source}
+    </ReactMarkdown>,
+  );
+}
+
+function renderMathMarkdown(source: string): string {
+  return renderToStaticMarkup(
+    <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins}>
       {source}
     </ReactMarkdown>,
   );
@@ -91,6 +156,107 @@ function resetMarkdownComponentTestState() {
     },
   };
 }
+
+const KATEX_CLASS = 'class="katex"';
+const KATEX_DISPLAY_CLASS = 'class="katex-display"';
+
+describe("markdown math", () => {
+  afterEach(resetMarkdownComponentTestState);
+
+  // @covers AC-UI-MARKDOWN-MATH-001.1
+  it("renders inline math through the shared remark plugin list", () => {
+    const html = renderMathMarkdown("Energy: $E = mc^2$");
+
+    expect(html).toContain(KATEX_CLASS);
+  });
+
+  // @covers AC-UI-MARKDOWN-MATH-001.2
+  it("renders a single-line double-dollar expression as display math", () => {
+    const html = renderMathMarkdown("$$\\frac{a}{b}$$");
+
+    expect(html).toContain(KATEX_DISPLAY_CLASS);
+    expect(html).toContain('class="frac-line"');
+  });
+
+  // @covers AC-UI-MARKDOWN-MATH-002.1, AC-UI-MARKDOWN-MATH-002.2
+  it("keeps currency text literal when a dollar pair contains edge whitespace", () => {
+    const html = renderMathMarkdown("Cost: $100 and $200");
+
+    expect(html).toContain("Cost: $100 and $200");
+    expect(html).not.toContain(KATEX_CLASS);
+  });
+
+  // @covers AC-UI-MARKDOWN-MATH-001.2
+  it("renders multiline display math", () => {
+    const html = renderMathMarkdown("$$\n\\frac{a}{b}\n$$");
+
+    expect(html).toContain(KATEX_DISPLAY_CLASS);
+    expect(html).toContain('class="frac-line"');
+  });
+
+  // @covers AC-UI-MARKDOWN-MATH-002.1, AC-UI-MARKDOWN-MATH-002.2
+  it("keeps escaped and edge-whitespace dollar pairs literal", () => {
+    const html = renderMathMarkdown(String.raw`\$100 and \$200
+
+$ 100$ and $100 $`);
+
+    expect(html).toContain("$100 and $200");
+    expect(html).toContain("$ 100$ and $100 $");
+    expect(html).not.toContain(KATEX_CLASS);
+  });
+
+  it("keeps source delimiters literal when both math edges contain whitespace", () => {
+    const html = renderMathMarkdown("Literal: $ E = mc^2 $");
+
+    expect(html).toContain("$ E = mc^2 $");
+    expect(html).not.toContain(KATEX_CLASS);
+  });
+
+  // @covers AC-UI-MARKDOWN-MATH-002.2
+  it("leaves dollar signs in inline and fenced code literal", () => {
+    const html = renderMathMarkdown("`$E = mc^2$`\n\n```text\n$E = mc^2$\n```");
+
+    expect(html).toContain("$E = mc^2$");
+    expect(html).not.toContain(KATEX_CLASS);
+  });
+
+  // @covers AC-UI-MARKDOWN-MATH-001.6
+  it("keeps surrounding prose when TeX is invalid", () => {
+    const html = renderMathMarkdown(String.raw`Before $\notARealCommand$ after`);
+
+    expect(html).toContain("Before");
+    expect(html).toContain("after");
+    expect(html).toContain("notARealCommand");
+  });
+
+  // @covers AC-UI-MARKDOWN-MATH-001.3
+  it("renders math in the memoized chat Markdown renderer", () => {
+    const { container } = render(<MemoizedMarkdown content="Energy: $E = mc^2$" />);
+
+    expect(container.querySelector(".katex")).not.toBeNull();
+  });
+});
+
+describe("Markdown preview Mermaid routing", () => {
+  afterEach(resetMarkdownComponentTestState);
+
+  // @covers AC-UI-MERMAID-RENDERING-002.3
+  it("renders explicit Mermaid diagrams in the file preview", () => {
+    const { container } = render(
+      <MarkdownPreviewRenderer
+        content={"```mermaid\nflowchart LR\n  A --> B\n```"}
+        taskId="preview-task"
+      />,
+    );
+
+    expect(container.querySelector('[data-kind="mermaid"]')?.textContent).toBe(
+      "flowchart LR\n  A --> B",
+    );
+    expect(container.querySelector('[data-kind="mermaid"]')?.getAttribute("data-task-id")).toBe(
+      "preview-task",
+    );
+  });
+});
 
 describe("markdownComponents", () => {
   afterEach(resetMarkdownComponentTestState);
@@ -189,32 +355,32 @@ describe("markdownComponents", () => {
     expect(openFile).toHaveBeenCalledWith("docs/nextjs-spa-migration.md");
   });
 
-  it("does not open host-absolute file links outside the worktree", () => {
+  it("opens read-only host-absolute file links outside the worktree", () => {
     render(<Markdown>{"[secret](/root/other-project/secret.md)"}</Markdown>);
 
     fireEvent.click(screen.getByRole("link", { name: "secret" }));
 
-    expect(openFile).not.toHaveBeenCalled();
+    expect(openFile).toHaveBeenCalledWith("/root/other-project/secret.md");
   });
 
-  it("does not treat sibling workspace paths as repo-root file links", () => {
+  it("preserves sibling workspace absolute paths", () => {
     appState.value.taskSessions.items["session-1"].worktree_path = "/workspace/current-project";
 
     render(<Markdown>{"[schema](/workspace/sibling-project/schema.prisma)"}</Markdown>);
 
     fireEvent.click(screen.getByRole("link", { name: "schema" }));
 
-    expect(openFile).not.toHaveBeenCalled();
+    expect(openFile).toHaveBeenCalledWith("/workspace/sibling-project/schema.prisma");
   });
 
-  it("does not open Windows drive-letter absolute file links", () => {
+  it("opens Windows drive-letter absolute file links", () => {
     render(<Markdown>{"[hosts](/C:/Windows/System32/drivers/etc/hosts)"}</Markdown>);
 
     const link = screen.getByRole("link", { name: "hosts" });
     fireEvent.click(link);
 
-    expect(openFile).not.toHaveBeenCalled();
-    expect(link.getAttribute("aria-disabled")).toBe("true");
+    expect(openFile).toHaveBeenCalledWith("C:/Windows/System32/drivers/etc/hosts");
+    expect(link.getAttribute("aria-disabled")).toBeNull();
   });
 
   it("does not treat bare domains as relative file links", () => {
@@ -226,6 +392,55 @@ describe("markdownComponents", () => {
 
     expect(openFile).not.toHaveBeenCalled();
     expect(link.getAttribute("target")).toBe("_blank");
+  });
+});
+
+describe("shared Markdown image rendering", () => {
+  afterEach(resetMarkdownComponentTestState);
+
+  it("keeps browser-rendered relative and same-origin images without a session", () => {
+    render(
+      <Markdown>{"![Relative](images/chart.svg) ![Same origin](/assets/chart.svg)"}</Markdown>,
+    );
+
+    expect(screen.getByRole("img", { name: "Relative" }).getAttribute("src")).toBe(
+      "images/chart.svg",
+    );
+    expect(screen.getByRole("img", { name: "Same origin" }).getAttribute("src")).toBe(
+      "/assets/chart.svg",
+    );
+  });
+
+  // @covers AC-AGENTS-AGENT-RICH-OUTPUT-002.12
+  it("reads a relative screenshot from the confirmed nested checkout", () => {
+    markdownImage.mockClear();
+    render(
+      <MarkdownFileLinkContext.Provider
+        value={{
+          sessionId: "session-1",
+          worktreePath: "/root/.kandev/tasks/example",
+          relativeBasePath: "/root/.kandev/tasks/example/kandev",
+          sourcePrefixes: ["kandev", "plugin"],
+          fileRootAliases: [
+            {
+              repositoryId: "repo-1",
+              sourceRoot: "/home/jcfs/projects/kandev",
+              workspaceRelativeRoot: "kandev",
+            },
+            {
+              repositoryId: "repo-2",
+              sourceRoot: "/home/jcfs/projects/plugin",
+              workspaceRelativeRoot: "plugin",
+            },
+          ],
+        }}
+      >
+        <Markdown>{"![Screenshot](previews/view.png)"}</Markdown>
+      </MarkdownFileLinkContext.Provider>,
+    );
+
+    expect(markdownImage).toHaveBeenCalledWith("session-1", "kandev/previews/view.png");
+    expect(screen.getByRole("button", { name: "Open Screenshot" })).toBeTruthy();
   });
 });
 
@@ -256,13 +471,13 @@ describe("markdownComponents registered source links", () => {
     expect(openFile).toHaveBeenCalledWith("kandev/ui/bundle.js");
   });
 
-  it("keeps an unmatched host path inert", () => {
+  it("opens an unmatched absolute host path through the existing file action", () => {
     render(<Markdown>{"[secret](/home/other-project/secret.md)"}</Markdown>);
 
     const link = screen.getByRole("link", { name: "secret" });
     expect(fireEvent.click(link)).toBe(false);
-    expect(openFile).not.toHaveBeenCalled();
-    expect(link.getAttribute("aria-disabled")).toBe("true");
+    expect(openFile).toHaveBeenCalledWith("/home/other-project/secret.md");
+    expect(link.getAttribute("aria-disabled")).toBeNull();
   });
 });
 
@@ -284,6 +499,51 @@ describe("markdownComponents workspace roots", () => {
 
     expect(openFile).toHaveBeenNthCalledWith(1, "kandev/docs/specs/native/spec.md");
     expect(openFile).toHaveBeenNthCalledWith(2, "plugin/ui/bundle.js");
+  });
+
+  it("opens a promoted session's relative link in its original checkout", () => {
+    appState.value.taskSessions.items["session-1"] = {
+      worktree_path: "/root/.kandev/tasks/example/kandev",
+      workspace_path: "/root/.kandev/tasks/example",
+      agent_workspace_path: "/root/.kandev/tasks/example/kandev",
+    };
+
+    render(<Markdown>{"[base image work order](implementation_plans/task-00.md)"}</Markdown>);
+
+    fireEvent.click(screen.getByRole("link", { name: "base image work order" }));
+
+    expect(openFile).toHaveBeenCalledWith("kandev/implementation_plans/task-00.md");
+  });
+
+  it("keeps an explicit source prefix without adding the native base twice", () => {
+    appState.value.taskSessions.items["session-1"] = {
+      worktree_path: "/root/.kandev/tasks/example/kandev",
+      workspace_path: "/root/.kandev/tasks/example",
+      agent_workspace_path: "/root/.kandev/tasks/example/kandev",
+    };
+
+    render(
+      <MarkdownFileLinkContext.Provider
+        value={{
+          worktreePath: "/root/.kandev/tasks/example",
+          relativeBasePath: "/root/.kandev/tasks/example/kandev",
+          onOpenFile: openFile,
+          fileRootAliases: [
+            {
+              repositoryId: "repo-plugin",
+              sourceRoot: "/home/jcfs/projects/plugin",
+              workspaceRelativeRoot: "plugin",
+            },
+          ],
+        }}
+      >
+        <Markdown>{"[sibling](plugin/ui/bundle.js)"}</Markdown>
+      </MarkdownFileLinkContext.Provider>,
+    );
+
+    fireEvent.click(screen.getByRole("link", { name: "sibling" }));
+
+    expect(openFile).toHaveBeenCalledWith("plugin/ui/bundle.js");
   });
 });
 

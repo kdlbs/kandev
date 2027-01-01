@@ -9,9 +9,18 @@ import {
 } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import type { ApiClient } from "../../helpers/api-client";
-import { waitForSessionDone } from "../../helpers/session";
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
+import { waitForSessionDone, waitForWorkspacePath } from "../../helpers/session";
 import { readTranscriptScrollState, setTranscriptScrollTop } from "../../helpers/transcript-scroll";
+import {
+  FRESH_REMOTE_FAILURE_ERROR,
+  FRESH_REMOTE_FAILURE_PREPARE_OUTPUT,
+  seedFailedSiblingSession,
+  seedFreshRemoteFailureTask,
+} from "../../helpers/remote-failure-fixture";
 import { SessionPage } from "../../pages/session-page";
+
+test.use({ trace: "retain-on-failure" });
 
 async function taskLaunchError(apiClient: ApiClient, workspaceId: string, taskId: string) {
   const { tasks } = await apiClient.listTasks(workspaceId);
@@ -91,6 +100,16 @@ test.describe("mobile task launch failure recovery", () => {
 
       const sharedError = testPage.getByTestId("task-shared-error");
       await expect(sharedError).toBeVisible({ timeout: 30_000 });
+      const mobileLayout = testPage.getByTestId("mobile-task-layout");
+      const fixedHeader = mobileLayout.locator(":scope > div.fixed.top-0");
+      const [headerBox, errorBox] = await Promise.all([
+        fixedHeader.boundingBox(),
+        sharedError.boundingBox(),
+      ]);
+      expect(headerBox).not.toBeNull();
+      expect(errorBox).not.toBeNull();
+      if (!headerBox || !errorBox) throw new Error("mobile shared-error geometry is unavailable");
+      expect(errorBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height);
       await testPage.getByTestId("task-shared-error-details").tap();
       const card = testPage.getByTestId("task-launch-error-entry");
       await expect(card).toHaveCount(1);
@@ -270,6 +289,7 @@ test.describe("mobile task launch failure recovery", () => {
     ).join("\n");
     await apiClient.seedTaskSession(task.id, {
       state: "WAITING_FOR_INPUT",
+      errorMessage: "The agent could not start.",
       sessionId: task.session_id,
       agentProfileId: seedData.agentProfileId,
       metadata: {
@@ -277,9 +297,9 @@ test.describe("mobile task launch failure recovery", () => {
           message: "The agent could not start.",
           occurred_at: failureCreatedAt,
           agent_execution_id: "mobile-bootstrap-execution-e2e",
-          execution_id: "mobile-bootstrap-execution-e2e",
+          execution_id: "650e8400-e29b-41d4-a716-446655440002",
           phase: "bootstrap",
-          attempt_id: "mobile-bootstrap-execution-e2e",
+          attempt_id: "resume-1",
           code: "generic_launch_failure",
           details: longDetails,
           scope: "session",
@@ -303,6 +323,16 @@ test.describe("mobile task launch failure recovery", () => {
         scope: "session",
         error_stamp: failureStamp,
         error_output: longDetails,
+        phase: "bootstrap",
+        attempt_id: "resume-1",
+        execution_id: "650e8400-e29b-41d4-a716-446655440002",
+        causes: [
+          {
+            operation: "resume",
+            code: "permission_denied",
+            detail: "The required contribution access was denied.",
+          },
+        ],
         actions: [
           {
             type: "ws_request",
@@ -332,9 +362,18 @@ test.describe("mobile task launch failure recovery", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     const failureText = "Agent startup failed: The agent could not start.";
-    const failureRows = testPage.locator("[id^='msg-']").filter({ hasText: failureText });
-    await expect(failureRows).toHaveCount(1, { timeout: 30_000 });
-    const failureRow = failureRows.first();
+    const failureRows = testPage.getByTestId("session-recovery-history");
+    await expect(failureRows).toHaveCount(0, { timeout: 30_000 });
+    const recoveryCard = session.activeChat().getByTestId("session-recovery-card");
+    await expect(recoveryCard).toBeVisible({ timeout: 30_000 });
+    await expect(recoveryCard).toContainText("Required contribution access was denied.");
+    const details = recoveryCard.getByText("Technical details", { exact: true });
+    await details.tap();
+    const detailsPanel = recoveryCard.locator("details");
+    await expect(detailsPanel).toHaveAttribute("open", "");
+    await expect(detailsPanel).toContainText("Attempt: resume-1");
+    await expect(detailsPanel).toContainText("Phase: bootstrap");
+    await details.tap();
     await expect(testPage.getByTestId("task-shared-error")).toHaveCount(0);
     const transcript = session.activeChat().locator(".chat-message-list").first();
     await expect
@@ -343,10 +382,9 @@ test.describe("mobile task launch failure recovery", () => {
     const initialScroll = await readTranscriptScrollState(transcript);
     expect(initialScroll.scrollHeight).toBeGreaterThan(initialScroll.clientHeight);
     expect(initialScroll.scrollTop).toBeGreaterThan(0);
-    await expect(session.activeChat().getByTestId("chat-input-area")).toBeVisible();
 
     for (const testId of ["recovery-resume-button", "recovery-fresh-button"]) {
-      const button = failureRow.getByTestId(testId);
+      const button = testPage.getByTestId(testId);
       await expect(button).toBeVisible();
       await expect(button).toBeInViewport();
       const box = await button.boundingBox();
@@ -354,13 +392,15 @@ test.describe("mobile task launch failure recovery", () => {
       expect(box!.height).toBeGreaterThanOrEqual(44);
     }
 
-    const details = failureRow.getByText("Technical details", { exact: true });
+    await prCapture.screenshot("active-recovery-mobile", {
+      caption: "Mobile chat shows the failure summary alongside the recovery actions.",
+      fullPage: true,
+    });
     await details.tap();
-    const detailsPanel = failureRow.locator("details");
     await expect(detailsPanel).toHaveAttribute("open", "");
-    await expect(detailsPanel).toContainText(
-      "agent_bootstrap; diagnostic_line=1; cause=permission_denied",
-    );
+    await expect(detailsPanel).toContainText("Attempt: resume-1");
+    await expect(detailsPanel).toContainText("Phase: bootstrap");
+    await expect(detailsPanel).toContainText("The required contribution access was denied.");
     const expandedScroll = await readTranscriptScrollState(transcript);
     expect(expandedScroll.scrollOwnerCount).toBe(1);
     expect(expandedScroll.scrollHeight).toBeGreaterThan(expandedScroll.clientHeight);
@@ -370,23 +410,32 @@ test.describe("mobile task launch failure recovery", () => {
     );
     expect(middleScrollTop).toBeGreaterThan(0);
 
+    const resolutionAt = new Date(Date.now() + 1_000).toISOString();
     await apiClient.seedTaskSession(task.id, {
       state: "WAITING_FOR_INPUT",
+      errorMessage: "",
       sessionId: task.session_id,
       agentProfileId: seedData.agentProfileId,
       metadata: {
+        recovery_resolved_at: resolutionAt,
+        recovery_resolutions: [
+          {
+            error_stamp: failureStamp,
+            attempt_id: "resume-1",
+            resolved_at: resolutionAt,
+          },
+        ],
         last_agent_error: {
           message: "The agent could not start.",
           occurred_at: failureCreatedAt,
           agent_execution_id: "mobile-bootstrap-execution-e2e",
-          execution_id: "mobile-bootstrap-execution-e2e",
+          execution_id: "650e8400-e29b-41d4-a716-446655440002",
           phase: "bootstrap",
-          attempt_id: "mobile-bootstrap-execution-e2e",
+          attempt_id: "resume-1",
           code: "generic_launch_failure",
           details: longDetails,
           scope: "session",
           stamp: failureStamp,
-          dismissed_at: new Date(Date.now() + 1_000).toISOString(),
         },
       },
     });
@@ -406,8 +455,7 @@ test.describe("mobile task launch failure recovery", () => {
       content: "Recovered agent output",
       createdAt: new Date(Date.now() + 3_000).toISOString(),
     });
-    await expect(failureRow).toContainText(failureText);
-    await expect(failureRow.getByTestId("recovery-resume-button")).toHaveCount(0);
+    await expect(failureRows).toHaveCount(0);
     await expect
       .poll(async () => (await readTranscriptScrollState(transcript)).scrollTop)
       .toBeGreaterThanOrEqual(Math.max(0, middleScrollTop - 2));
@@ -416,20 +464,36 @@ test.describe("mobile task launch failure recovery", () => {
     const nextFailureCreatedAt = new Date(Date.now() + 4_000).toISOString();
     await apiClient.seedTaskSession(task.id, {
       state: "WAITING_FOR_INPUT",
+      errorMessage: "The agent could not start.",
       sessionId: task.session_id,
       agentProfileId: seedData.agentProfileId,
       metadata: {
+        recovery_resolved_at: resolutionAt,
+        recovery_resolutions: [
+          {
+            error_stamp: failureStamp,
+            attempt_id: "resume-1",
+            resolved_at: resolutionAt,
+          },
+        ],
         last_agent_error: {
           message: "The agent could not start.",
           occurred_at: nextFailureCreatedAt,
           agent_execution_id: "mobile-bootstrap-execution-e2e-new",
-          execution_id: "mobile-bootstrap-execution-e2e-new",
+          execution_id: "650e8400-e29b-41d4-a716-446655440003",
           phase: "bootstrap",
-          attempt_id: "mobile-bootstrap-execution-e2e-new",
+          attempt_id: "resume-2",
           code: "generic_launch_failure",
           details: longDetails,
           scope: "session",
           stamp: nextFailureStamp,
+          causes: [
+            {
+              operation: "resume",
+              code: "workspace_unavailable",
+              detail: "The project folder could not be opened.",
+            },
+          ],
         },
       },
     });
@@ -442,6 +506,16 @@ test.describe("mobile task launch failure recovery", () => {
         scope: "session",
         error_stamp: nextFailureStamp,
         error_output: longDetails,
+        phase: "bootstrap",
+        attempt_id: "resume-2",
+        execution_id: "650e8400-e29b-41d4-a716-446655440003",
+        causes: [
+          {
+            operation: "resume",
+            code: "workspace_unavailable",
+            detail: "The project folder could not be opened.",
+          },
+        ],
         actions: [
           {
             type: "ws_request",
@@ -456,17 +530,22 @@ test.describe("mobile task launch failure recovery", () => {
         ],
       },
     });
-    await expect(failureRows).toHaveCount(2);
-    const currentFailureRow = failureRows.last();
-    await expect(currentFailureRow.getByTestId("recovery-resume-button")).toBeVisible();
+    await expect(failureRows).toHaveCount(1);
+    const failureRow = failureRows.first();
     await expect(failureRow.getByTestId("recovery-resume-button")).toHaveCount(0);
+    await expect(recoveryCard.getByTestId("recovery-resume-button")).toBeVisible();
 
     await testPage.reload();
     await session.waitForLoad();
-    const reloadedFailureRows = testPage.locator("[id^='msg-']").filter({ hasText: failureText });
-    await expect(reloadedFailureRows).toHaveCount(2);
+    const reloadedFailureRows = testPage.getByTestId("session-recovery-history");
+    await expect(reloadedFailureRows).toHaveCount(1);
+    await expect(
+      reloadedFailureRows.first().getByTestId("session-recovery-resolved"),
+    ).toBeVisible();
     await expect(reloadedFailureRows.first().getByTestId("recovery-resume-button")).toHaveCount(0);
-    await expect(reloadedFailureRows.last().getByTestId("recovery-resume-button")).toBeVisible();
+    await expect(
+      testPage.getByTestId("session-recovery-card").getByTestId("recovery-resume-button"),
+    ).toBeVisible();
     await assertNoDocumentHorizontalOverflow(testPage, "mobile bootstrap recovery presentation");
 
     await testPage.screenshot({
@@ -477,5 +556,113 @@ test.describe("mobile task launch failure recovery", () => {
       caption: "Mobile transcript keeps recovered session failure history and current actions.",
       fullPage: true,
     });
+  });
+
+  test("shows one clean phone recovery card for a fresh remote setup failure", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const fixture = await seedFreshRemoteFailureTask({
+      apiClient,
+      backend,
+      seedData,
+      title: `Mobile fresh remote failure ${Date.now()}`,
+    });
+    try {
+      await testPage.goto(`/t/${fixture.taskId}?sessionId=${fixture.sessionId}`);
+      const session = new SessionPage(testPage);
+      await session.waitForLoad();
+
+      const panel = session.activeChat().getByTestId("prepare-progress-panel");
+      await expect(panel).toBeVisible({ timeout: 30_000 });
+      await panel.getByRole("button", { name: /show preparation details/i }).tap();
+      const panelText = (await panel.textContent()) ?? "";
+      expect(panelText).not.toContain("\u001b");
+      expect(panelText).toContain("Installing backend dependencies...");
+      expect(panelText).toContain(FRESH_REMOTE_FAILURE_ERROR);
+      await expect(
+        panel.locator("pre").filter({ hasText: FRESH_REMOTE_FAILURE_ERROR }),
+      ).toHaveCount(1);
+
+      const recoveryCard = session.activeChat().getByTestId("session-recovery-card");
+      await expect(recoveryCard).toBeVisible({ timeout: 30_000 });
+      await expect(recoveryCard).toContainText(
+        "Environment setup failed before the agent started. Retry setup to provision a new sandbox.",
+      );
+      await expect(recoveryCard).not.toContainText("restore the workspace in read-only mode");
+      await expect(testPage.getByTestId("session-recovery-history")).toHaveCount(0);
+      await expect(testPage.getByText(/Saved messages haven't been checked/i)).toHaveCount(0);
+      await expect(testPage.getByTestId("remote-continuity-warning")).toHaveCount(0);
+
+      const freshButton = recoveryCard.getByTestId("recovery-fresh-button");
+      await expect(freshButton).toContainText("Retry setup");
+      const details = recoveryCard.getByText("Technical details", { exact: true });
+      const cloudButton = testPage.getByTestId("executor-settings-button");
+      await expect(cloudButton).toBeVisible();
+      for (const target of [freshButton, details, cloudButton]) {
+        const box = await target.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+      }
+      await expect(testPage.getByText(FRESH_REMOTE_FAILURE_PREPARE_OUTPUT)).toBeVisible();
+      await assertNoDocumentHorizontalOverflow(testPage, "mobile fresh remote setup failure");
+      await testPage.screenshot({
+        path: testInfo.outputPath("fresh-remote-setup-failure-mobile.png"),
+        fullPage: true,
+      });
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  test("keeps phone Files populated when the selected sibling session failed", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }) => {
+    test.setTimeout(120_000);
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      `Mobile shared environment files ${Date.now()}`,
+      seedData.agentProfileId,
+      {
+        description: "/e2e:simple-message",
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+      },
+    );
+    if (!task.session_id) throw new Error("shared environment fixture has no session");
+    try {
+      await waitForSessionDone(apiClient, task.id, task.session_id, "initial mobile mock session");
+      const workspacePath = await waitForWorkspacePath(apiClient, task.id, task.session_id);
+      const env = await apiClient.getTaskEnvironment(task.id);
+      if (!env?.id) throw new Error("shared environment fixture has no environment");
+      const failedSiblingId = await seedFailedSiblingSession({
+        apiClient,
+        backend,
+        seedData,
+        taskId: task.id,
+        environmentId: env.id,
+        workspacePath,
+      });
+
+      await testPage.goto(`/t/${task.id}?sessionId=${failedSiblingId}`);
+      const session = new SessionPage(testPage);
+      await session.waitForLoad();
+      await switchMobileTaskView(testPage, "Files");
+      await expect(session.files).toBeVisible({ timeout: 15_000 });
+      await expect(session.files.getByTestId("workspace-unavailable")).toHaveCount(0);
+      await expect(session.files.getByTestId("file-tree-node").first()).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(testPage.getByTestId("last-agent-error-notice")).toHaveCount(0);
+    } finally {
+      await apiClient.deleteTask(task.id).catch(() => undefined);
+    }
   });
 });

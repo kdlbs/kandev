@@ -111,6 +111,31 @@ func TestStartAgentProcess_NonPassthrough_NoAgentctl(t *testing.T) {
 	}
 }
 
+func TestStartAgentProcessFailureAbortsInitialPromptDispatchHold(t *testing.T) {
+	mgr := newTestManager(t)
+	mgr.profileResolver = &mockAgentProfileResolver{cliPassthrough: false}
+	execution := &AgentExecution{
+		ID:             "exec-initial-prompt-start-failure",
+		SessionID:      "session-initial-prompt-start-failure",
+		AgentProfileID: "profile-initial-prompt-start-failure",
+	}
+	if err := mgr.executionStore.Add(execution); err != nil {
+		t.Fatalf("seed execution: %v", err)
+	}
+	failureCalled := false
+	if err := mgr.RegisterInitialPromptDispatchCallbacks(execution.ID, nil, func() {
+		failureCalled = true
+	}); err != nil {
+		t.Fatalf("register initial prompt callbacks: %v", err)
+	}
+	if err := mgr.StartAgentProcess(context.Background(), execution.ID); err == nil {
+		t.Fatal("StartAgentProcess() succeeded without an agentctl client")
+	}
+	if !failureCalled {
+		t.Fatal("initial prompt failure callback was not called when agent startup failed")
+	}
+}
+
 func TestStartAgentProcess_RunsContributionPreflightBeforeAgentStart(t *testing.T) {
 	var paths []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -318,12 +343,20 @@ func TestPreflightRemoteContributionPushesBoundsDirectCaller(t *testing.T) {
 func TestPreflightRemoteContributionPushesUsesOneBudgetForAllRepositories(t *testing.T) {
 	firstStarted := make(chan struct{})
 	secondStarted := make(chan struct{})
+	secondResponse := make(chan struct{})
 	firstRelease := make(chan struct{})
 	firstReleased := false
+	secondReleased := false
 	releaseFirst := func() {
 		if !firstReleased {
 			firstReleased = true
 			close(firstRelease)
+		}
+	}
+	releaseSecond := func() {
+		if !secondReleased {
+			secondReleased = true
+			close(secondResponse)
 		}
 	}
 	requestCount := 0
@@ -340,22 +373,18 @@ func TestPreflightRemoteContributionPushesUsesOneBudgetForAllRepositories(t *tes
 			_ = json.NewEncoder(w).Encode(map[string]any{"success": true})
 		case 2:
 			close(secondStarted)
-			timer := time.NewTimer(70 * time.Millisecond)
-			defer timer.Stop()
-			select {
-			case <-timer.C:
-				_ = json.NewEncoder(w).Encode(map[string]any{"success": true})
-			case <-r.Context().Done():
-			}
+			<-secondResponse
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": true})
 		}
 	}))
 	t.Cleanup(func() {
 		releaseFirst()
+		releaseSecond()
 		server.Close()
 	})
 
 	mgr := newTestManager(t)
-	mgr.remoteContributionPreflightTimeout = 80 * time.Millisecond
+	mgr.remoteContributionPreflightTimeout = 2 * time.Second
 	execution := newContributionPreflightExecution(t, server.URL, "exec-multi-preflight-timeout", "", "",
 		map[string]models.RemoteContribution{
 			"a": contributionPreflightTestBinding(),
@@ -366,16 +395,16 @@ func TestPreflightRemoteContributionPushesUsesOneBudgetForAllRepositories(t *tes
 	go func() { errCh <- mgr.preflightRemoteContributionPushes(context.Background(), execution) }()
 	select {
 	case <-firstStarted:
-	case <-time.After(time.Second):
+	case <-time.After(5 * time.Second):
 		t.Fatal("first contribution preflight did not start")
 	}
-	timer := time.NewTimer(10 * time.Millisecond)
+	timer := time.NewTimer(1200 * time.Millisecond)
 	<-timer.C
 	timer.Stop()
 	releaseFirst()
 	select {
 	case <-secondStarted:
-	case <-time.After(time.Second):
+	case <-time.After(5 * time.Second):
 		t.Fatal("second contribution preflight did not start")
 	}
 
@@ -384,9 +413,10 @@ func TestPreflightRemoteContributionPushesUsesOneBudgetForAllRepositories(t *tes
 		if err == nil {
 			t.Fatal("preflight succeeded after the shared budget expired")
 		}
-	case <-time.After(time.Second):
+	case <-time.After(1200 * time.Millisecond):
 		t.Fatal("preflight did not finish at the shared budget")
 	}
+	releaseSecond()
 	if requestCount != 2 {
 		t.Fatalf("preflight request count = %d, want both repositories checked", requestCount)
 	}

@@ -1,7 +1,8 @@
 import { type Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
-import { closeQuickTerminalTab } from "./terminal-test-helpers";
+import { waitForFiniteAnimations } from "../../helpers/animations";
+import { closeQuickTerminalTab, expectQuickTerminalFits } from "./terminal-test-helpers";
 
 async function readQuickTerminalBuffer(page: Page): Promise<string> {
   return page.evaluate(() => {
@@ -42,7 +43,7 @@ async function closeSurvivingQuickTerminals(page: Page) {
   const dialog = page.getByRole("dialog", { name: "Quick Chat" });
   if (!(await dialog.isVisible().catch(() => false))) {
     const launcher = page.getByTestId("mobile-quick-chat-button");
-    const menu = page.getByTestId("mobile-topbar-menu");
+    const menu = page.getByTestId("app-nav-trigger");
     if (!(await menu.isVisible())) return;
     if ((await menu.getAttribute("aria-expanded")) !== "true") await menu.tap();
     await expect(menu).toHaveAttribute("aria-expanded", "true");
@@ -61,6 +62,168 @@ async function closeSurvivingQuickTerminals(page: Page) {
 }
 
 test.describe("mobile quick terminal tabs", () => {
+  // @covers AC-UI-QUICK-TERMINAL-001.8, AC-UI-QUICK-TERMINAL-001.13
+  // @covers AC-CLI-MOBILE-PASSTHROUGH-NAV-001.11
+  test("shortcuts interrupt the selected shell and retain keyboard focus", async ({
+    testPage,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    await testPage.goto("/");
+    try {
+      await testPage.getByTestId("app-nav-trigger").tap();
+      await testPage.getByTestId("mobile-quick-terminal-button").tap();
+      const dialog = testPage.getByRole("dialog", { name: "Quick Chat" });
+      await expect(dialog).toBeVisible();
+      await waitForTerminalReady(testPage);
+      const bar = dialog.getByTestId("mobile-terminal-keybar");
+      await expect(dialog.getByRole("button", { name: "Control", exact: true })).toBeVisible();
+      await expect(bar).toHaveCount(1);
+      await expect(bar.getByTestId("keybar-scroll-cue")).toBeVisible();
+      for (const id of [
+        "ctrl",
+        "shift",
+        "ctrl-c",
+        "ctrl-d",
+        "esc",
+        "tab",
+        "up",
+        "down",
+        "left",
+        "right",
+        "enter",
+        "home",
+        "end",
+        "pageup",
+        "pagedown",
+        "pipe",
+        "tilde",
+        "slash",
+        "dash",
+        "underscore",
+      ]) {
+        const key = bar.getByTestId(`keybar-key-${id}`);
+        await key.scrollIntoViewIfNeeded();
+        const box = await key.boundingBox();
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+        expect(box!.width).toBeGreaterThanOrEqual(44);
+      }
+      await bar.getByTestId("keybar-key-ctrl").scrollIntoViewIfNeeded();
+      await testPage.getByTestId("quick-terminal-terminal").tap();
+      await testPage.keyboard.type("printf 'FIRST%s\\n' '_SHELL_READY'");
+      await bar.getByTestId("keybar-key-enter").tap();
+      await expect
+        .poll(async () => normalizeTerminalText(await readQuickTerminalBuffer(testPage)))
+        .toContain("FIRST_SHELL_READY");
+      const tabs = dialog.getByTestId("quick-terminal-tab");
+      await dialog.getByTestId("quick-chat-add-menu-trigger").tap();
+      await testPage.getByTestId("quick-chat-new-terminal").tap();
+      await expect(tabs).toHaveCount(2);
+      await waitForTerminalReady(testPage);
+      await testPage.getByTestId("quick-terminal-terminal").tap();
+      await testPage.keyboard.type("sleep 30\n");
+      await bar.getByTestId("keybar-key-ctrl-c").tap();
+      await expect(dialog.locator(".xterm-helper-textarea")).toBeFocused();
+      // Assembled output cannot match the echoed command text.
+      await testPage.keyboard.type("printf 'SECOND%s\\n' '_INTERRUPTED'\n");
+      await expect
+        .poll(async () => normalizeTerminalText(await readQuickTerminalBuffer(testPage)), {
+          timeout: 10_000,
+        })
+        .toContain("SECOND_INTERRUPTED");
+      await testPage.keyboard.type("discard_this");
+      await bar.getByTestId("keybar-key-ctrl").tap();
+      await testPage.keyboard.type("u");
+      await expect(bar.getByTestId("keybar-key-ctrl")).toHaveAttribute("aria-pressed", "false");
+      await testPage.keyboard.type("printf 'LATCH%s\\n' '_CLEARED'\n");
+      await expect
+        .poll(async () => normalizeTerminalText(await readQuickTerminalBuffer(testPage)))
+        .toContain("LATCH_CLEARED");
+      await bar.getByTestId("keybar-key-ctrl").tap();
+      await bar.getByTestId("keybar-key-shift").tap();
+      await bar.getByTestId("keybar-key-shift").tap();
+      await tabs.nth(0).tap();
+      await expect(bar.getByTestId("keybar-key-ctrl")).toHaveAttribute("aria-pressed", "false");
+      await expect(bar.getByTestId("keybar-key-shift")).toHaveAttribute("aria-pressed", "false");
+      await expect
+        .poll(async () => normalizeTerminalText(await readQuickTerminalBuffer(testPage)))
+        .toContain("FIRST_SHELL_READY");
+      expect(normalizeTerminalText(await readQuickTerminalBuffer(testPage))).not.toContain(
+        "SECOND_INTERRUPTED",
+      );
+      await bar.getByTestId("keybar-key-ctrl").tap();
+      await dialog.getByTestId("quick-chat-close").tap();
+      await expect(dialog).toBeHidden();
+      await testPage.getByTestId("app-nav-trigger").tap();
+      await testPage.getByTestId("mobile-quick-terminal-button").tap();
+      await expect(bar.getByTestId("keybar-key-ctrl")).toHaveAttribute("aria-pressed", "false");
+      await expectQuickTerminalFits(dialog);
+      await testPage.evaluate(() => {
+        const vv = window.visualViewport!;
+        Object.defineProperty(vv, "height", {
+          configurable: true,
+          value: window.innerHeight - 300,
+        });
+        vv.dispatchEvent(new Event("resize"));
+      });
+      // Check the bar and terminal in the same frame while the viewport update settles.
+      const expectBarAtViewportBottom = (checkTerminal = false) =>
+        expect
+          .poll(() =>
+            dialog.evaluate((surface, checkTerminal) => {
+              const terminal = surface.querySelector('[data-testid="quick-terminal-terminal"]');
+              const keybar = surface.querySelector('[data-testid="mobile-terminal-keybar"]');
+              const viewport = window.visualViewport;
+              if (!terminal || !keybar || !viewport) return null;
+              const keybarBox = keybar.getBoundingClientRect();
+              return {
+                barAtViewportBottom:
+                  Math.abs(viewport.offsetTop + viewport.height - keybarBox.bottom) <= 1,
+                terminalFits:
+                  !checkTerminal || terminal.getBoundingClientRect().bottom <= keybarBox.top + 1,
+              };
+            }, checkTerminal),
+          )
+          .toEqual({ barAtViewportBottom: true, terminalFits: true });
+      await expectBarAtViewportBottom(true);
+      await expectQuickTerminalFits(dialog);
+      await bar.getByTestId("keybar-key-tab").tap();
+      await expect(dialog.locator(".xterm-helper-textarea")).toBeFocused();
+      await assertNoDocumentHorizontalOverflow(testPage, "quick terminal shortcut controls");
+      await prCapture.screenshot("phone-keyboard-controls", {
+        caption: "Quick Terminal shortcuts above the on-screen keyboard",
+      });
+      await testPage.evaluate(() => {
+        const vv = window.visualViewport!;
+        Object.defineProperty(vv, "height", { configurable: true, value: window.innerHeight });
+        vv.dispatchEvent(new Event("resize"));
+      });
+      await expectBarAtViewportBottom();
+      await expectQuickTerminalFits(dialog);
+      await prCapture.screenshot("phone-controls", {
+        caption: "Quick Terminal shares the task terminal shortcut controls",
+      });
+      // Close descriptors before dismissal, while their hydrated tabs are visible.
+      await closeQuickTerminalTab(testPage, tabs.nth(1));
+      await expect(tabs).toHaveCount(1);
+      await bar.getByTestId("keybar-key-ctrl-c").tap();
+      await testPage.keyboard.type("cat; printf 'EOF%s\\n' '_RECEIVED'\n");
+      await bar.getByTestId("keybar-key-ctrl-d").tap();
+      await expect
+        .poll(async () => normalizeTerminalText(await readQuickTerminalBuffer(testPage)))
+        .toContain("EOF_RECEIVED");
+      await testPage.keyboard.type("exit\n");
+      await expect(dialog.getByTestId("quick-terminal-status")).toBeVisible();
+      await expect(bar).toHaveCount(0);
+      await closeQuickTerminalTab(testPage, tabs.nth(0));
+      await expect(tabs).toHaveCount(0);
+      await expect(dialog).toBeHidden();
+      await expect(testPage.getByTestId("mobile-terminal-keybar")).toHaveCount(0);
+    } finally {
+      await closeSurvivingQuickTerminals(testPage);
+    }
+  });
+
   test("uses a safe full-height surface, touch-safe menu, and contained terminal scroll", async ({
     testPage,
   }) => {
@@ -69,7 +232,7 @@ test.describe("mobile quick terminal tabs", () => {
     try {
       const terminalButton = testPage.getByTestId("mobile-quick-terminal-button");
       const quickChatButton = testPage.getByTestId("mobile-quick-chat-button");
-      const menuButton = testPage.getByTestId("mobile-topbar-menu");
+      const menuButton = testPage.getByTestId("app-nav-trigger");
       await expect(menuButton).toBeVisible();
       const headerMenuBox = await menuButton.boundingBox();
       expect(headerMenuBox).not.toBeNull();
@@ -77,6 +240,7 @@ test.describe("mobile quick terminal tabs", () => {
       await menuButton.tap();
       await expect(terminalButton).toBeVisible();
       await expect(quickChatButton).toBeVisible();
+      await waitForFiniteAnimations(testPage.getByTestId("app-nav-sheet"));
       for (const button of [terminalButton, quickChatButton]) {
         const buttonBox = await button.boundingBox();
         expect(buttonBox).not.toBeNull();

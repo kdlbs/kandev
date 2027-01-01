@@ -1,5 +1,5 @@
 /**
- * Host-runtime bindings for the public `@kandev/plugin-sdk` contract.
+ * Host-runtime bindings for the public `@kdlbs/plugin-sdk` contract.
  * Provider-facing shapes come from the standalone SDK; this module adds only
  * concrete React/Zustand compatibility needed inside the Kandev web app.
  */
@@ -7,21 +7,55 @@ import type * as ReactType from "react";
 import type { StoreApi } from "zustand";
 import type { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { AppState } from "@/lib/state/store";
-import type * as PluginSDK from "@kandev/plugin-sdk";
-import type { PluginUIApi } from "@kandev/plugin-sdk";
+import type * as PluginSDK from "@kdlbs/plugin-sdk";
+import type { PluginUIApi } from "@kdlbs/plugin-sdk";
 export type {
+  PluginActionElement,
+  PluginActionEvent,
+  PluginActionEventHandler,
+  PluginActionFocusEvent,
+  PluginActionGroupProps,
+  PluginActionKeyboardEvent,
+  PluginActionMouseEvent,
+  PluginActionPointerEvent,
+  PluginActionProps,
+  PluginActionRef,
   IntegrationSettingsActionProps,
   IntegrationSettingsActionSurface,
+  ChatTopBarSlotProps,
+  PluginComposerCapability,
+  PluginComposerInterruptResult,
+  PluginComposerSlotProps,
+  PluginComposerSubmitResult,
+  PluginComposerSurface,
   PluginContextApi,
   PluginHostRepository,
   MainTopBarSlotProps,
   PluginNavSection,
+  PluginPersonalSettingsSlotProps,
+  PluginSettingsRowProps,
+  PluginShortcutLink,
+  PluginShortcutLinkEvent,
+  PluginStatusName,
+  PluginTaskCreatedHandler,
+  PluginTaskCreatedIdentity,
   PluginUIApi,
-} from "@kandev/plugin-sdk";
-export type { PluginIcon } from "@kandev/plugin-sdk";
+  RegisterPluginTaskCreatedHandler,
+  NotificationFormatterBinding,
+  NotificationFormatterChoice,
+  NotificationFormatterSlotProps,
+} from "@kdlbs/plugin-sdk";
+export type { PluginIcon } from "@kdlbs/plugin-sdk";
 
 /** Entry in the boot payload's `plugins` array (backend `ActivePlugin`). */
+export type FileViewerRegistration =
+  | PluginSDK.FileViewerRegistration
+  | PluginSDK.RangeFileViewerRegistration;
+export type RangeFileViewerProps = PluginSDK.RangeFileViewerProps;
+export type FileViewerProps = PluginSDK.FileViewerProps;
+
 export interface ActivePlugin {
+  fileViewers?: import("@/lib/types/plugins").PluginFileViewerDeclaration[];
   id: string;
   name: string;
   bundleUrl: string;
@@ -40,13 +74,18 @@ export interface NavItem {
   /**
    * Where the item renders: "main" (default) as a top-level sidebar entry,
    * "integrations" inside the sidebar's Integrations section alongside the
-   * first-party integration links, "sidebar-footer" as an icon button in the
-   * sidebar footer's icon row and as a labelled row in the phone menu's
-   * Utilities group (subject to the footer's inline budget — an over-budget
-   * item is reached through the footer's overflow menu instead), "settings"
+   * first-party integration links, "sidebar-footer" as a labelled item in the
+   * desktop footer's utilities menu and the phone menu's Utilities group, "settings"
    * accepted but rendered on no surface.
    */
   section?: PluginSDK.PluginNavSection;
+  /**
+   * Optional link to an integration this plugin registers. Only an
+   * `"integrations"` item with an owner-matched id follows the integration's
+   * per-workspace enabled state; other sections, unknown ids, and foreign ids
+   * stay unlinked.
+   */
+  integrationId?: string;
 }
 
 /**
@@ -117,22 +156,28 @@ export interface IntegrationSettingsRegistration {
  * `slotProps`), "chat-submit-decoration" (a layer *over* the send button's own
  * box, for adornments that belong on the send affordance rather than beside it
  * — receives `ChatSubmitDecorationSlotProps`; the host positions the layer and
- * makes it `pointer-events-none`, see chat-submit-plugin-decoration.tsx), "chat-top-bar" (status in the session top bar, beside the
- * CPU/DB metrics — receives `{ taskId, taskTitle, workspaceId, activeSessionId,
- * sessionIds }`), "main-top-bar" (status/actions in the default app top bar on
+ * makes it `pointer-events-none`, see chat-submit-plugin-decoration.tsx),
+ * "chat-top-bar" (session status/actions — receives `ChatTopBarSlotProps`;
+ * phone contributions live in the shared menu), "main-top-bar"
+ * (status/actions in the default app top bar on
  * the Home / Kanban / Tasks views, beside the CPU/DB metrics and the
  * view/display controls — the app-wide, task-agnostic counterpart to
  * "chat-top-bar"; receives `{ workspaceId, workspaceLabel, currentPage,
  * presentation }`). On phones, `presentation` is "mobile": contributions
  * live in the listing topbar menu with 44px touch targets and 16px SVG icons.
+ * When task controls are present, each plugin's chat-top-bar registrations
+ * replace its main-top-bar registrations in that menu. Listings and archived
+ * tasks retain workspace controls; sidebar workspace actions stay independent.
  * Slots retain ownership of their controls and disclosure state; arbitrary
  * interactions do not dismiss the host menu. Desktop sizing stays unchanged.
  * "app-status-bar-left" / "app-status-bar-right" (receives
  * `AppStatusBarSlotProps` as `slotProps`), and
- * "plugin-settings" (inline UI on a plugin's own settings
- * page, Settings > Plugins > <plugin>, at the top above the settings form —
- * receives `{ pluginId: string; status: PluginStatus }` as
- * `slotProps`). "plugin-settings" is owner-scoped: the host renders only the
+ * "plugin-personal-settings" (a member-visible personal contribution on the
+ * plugin's own settings page, before shortcuts and installation settings —
+ * receives `PluginPersonalSettingsSlotProps` as `slotProps`) and
+ * "plugin-settings" (legacy administrator-only inline UI, above the
+ * schema-driven settings form — receives `{ pluginId: string; status:
+ * PluginStatus }`). Both slots are owner-scoped: the host renders only the
  * component registered by the plugin being viewed, so a plugin never appears on
  * another plugin's page and authors don't gate on the current id themselves.
  * "task-card-indicators" (small icon/badge rendered beside the PR status icon
@@ -207,6 +252,9 @@ export interface PluginActionOptions {
 /** A provider-neutral repository/pull-request description returned by URL inspection. */
 export type RepositoryInspection = PluginSDK.RepositoryInspection;
 
+/** Credential-free readiness returned by a workspace-scoped repository provider. */
+export type RepositoryProviderAvailability = PluginSDK.RepositoryProviderAvailability;
+
 /** Provider-neutral branch descriptor consumed by Kandev's branch picker. */
 export type RepositoryProviderBranch = Awaited<
   ReturnType<PluginSDK.RepositoryProviderRegistration["listBranches"]>
@@ -266,13 +314,27 @@ export type ReviewProviderRegistration = Parameters<
   PluginSDK.PluginRegistry["registerReviewProvider"]
 >[0];
 
+export type PluginConversationAuthor = PluginSDK.PluginConversationAuthor;
+export type PluginConversationSort = PluginSDK.PluginConversationSort;
+export type PluginConversationMessage = PluginSDK.PluginConversationMessage;
+export type PluginConversationTurn = PluginSDK.PluginConversationTurn;
+export type PluginSessionMessagesQuery = PluginSDK.PluginSessionMessagesQuery;
+export type PluginConversationErrorCode = PluginSDK.PluginConversationErrorCode;
+export type PluginConversationError = PluginSDK.PluginConversationError;
+export type PluginSessionMessagesState = PluginSDK.PluginSessionMessagesState;
+export type PluginSessionTurnsState = PluginSDK.PluginSessionTurnsState;
+export type PluginConversationApi = PluginSDK.PluginConversationApi;
+export type PluginOpenMessageResult = PluginSDK.PluginOpenMessageResult;
+export type PluginTaskPanelConversationCapability = PluginSDK.PluginTaskPanelConversationCapability;
+export type PluginTaskPanelContext = PluginSDK.PluginTaskPanelContext;
+export type PluginSessionKind = PluginSDK.PluginSessionKind;
 /** Presentation context a task panel or kanban menu action renders under. */
 export type PluginPresentation = "desktop" | "mobile";
 
 /**
  * Props forwarded to every plugin component registered for the
  * `chat-submit-decoration` slot. Canonical host counterpart of the
- * `@kandev/plugin-sdk` export of the same name; the two are pinned together by
+ * `@kdlbs/plugin-sdk` export of the same name; the two are pinned together by
  * `sdk-contract.test.ts`.
  *
  * These are kandev session ids. Resolving them to an agent/ACP transcript id
@@ -299,32 +361,6 @@ export type ChatSubmitDecorationSlotProps = {
   planModeEnabled: boolean;
 };
 
-export type PluginComposerSurface = "task-chat" | "quick-chat" | "task-create" | "new-session";
-
-export type PluginComposerSubmitResult =
-  | { status: "submitted" }
-  | { status: "blocked"; reason?: string }
-  | { status: "unavailable" };
-
-export interface PluginComposerCapability {
-  insertText(text: string): { status: "inserted" | "ignored" | "unavailable" };
-  focus(): { status: "focused" | "unavailable" };
-  submit(): Promise<PluginComposerSubmitResult>;
-}
-
-export interface PluginComposerSlotProps {
-  surface: PluginComposerSurface;
-  presentation: PluginPresentation;
-  taskId: string | null;
-  taskTitle?: string;
-  activeSessionId: string | null;
-  sessionIds: string[];
-  disabled: boolean;
-  submittable: boolean;
-  disabledReason?: string;
-  composer: PluginComposerCapability;
-}
-
 /** Props passed to a `TaskPanelRegistration.Component`. */
 export type PluginTaskPanelProps = PluginSDK.PluginTaskPanelProps;
 
@@ -344,8 +380,16 @@ export type PluginTaskMenuContext = PluginSDK.PluginTaskMenuContext;
  * "edit" nests the item inside the card's `Edit` submenu; group "primary"
  * renders it as a flat, top-level menu item after the movement group and
  * before the `Archive`/`Delete` removal group.
+ *
+ * An action that declares `items` becomes a submenu: `label` is its
+ * (unselectable) trigger, the returned children are its entries, and `run`
+ * remains the fallback for a host that predates the field and for a build
+ * whose `items` yields nothing usable.
  */
 export type TaskMenuActionRegistration = PluginSDK.TaskMenuActionRegistration;
+
+/** One child of a `TaskMenuActionRegistration` that declares `items`. */
+export type TaskMenuSubItemRegistration = PluginSDK.TaskMenuSubItemRegistration;
 
 /** Read-only context passed to `TaskFilterRegistration.matches`. */
 export type PluginTaskFilterContext = Parameters<PluginSDK.TaskFilterRegistration["matches"]>[0];
@@ -366,6 +410,7 @@ export type PluginTaskFilterRegistrationKey = `${string}:${string}`;
 export type TaskFilterRegistration = PluginSDK.TaskFilterRegistration;
 
 /** A plugin-provided, client-side facet for sorting and grouping `/tasks`. */
+export type TaskListFacetContext = PluginSDK.TaskListFacetContext;
 export type TaskListFacetRegistration = PluginSDK.TaskListFacetRegistration;
 export type TaskListFacetValue = PluginSDK.TaskListFacetValue;
 

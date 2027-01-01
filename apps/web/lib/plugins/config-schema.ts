@@ -28,6 +28,7 @@ export interface PluginConfigField {
   description?: string;
   required: boolean;
   secret: boolean;
+  advanced?: true;
   /** Display strings for the select control, parallel to enumRawValues. */
   enumValues?: string[];
   /** The schema's original typed enum values (numbers/booleans survive the
@@ -59,18 +60,14 @@ function isSecretProp(prop: SchemaObject): boolean {
   return prop.secret === true || prop.format === "password";
 }
 
-function requiredNames(schema: SchemaObject): Set<string> {
-  const required = schema.required;
-  if (!Array.isArray(required)) return new Set();
-  return new Set(required.filter((name): name is string => typeof name === "string"));
+function fieldNames(value: unknown): Set<string> {
+  if (!Array.isArray(value)) return new Set();
+  return new Set(value.filter((name): name is string => typeof name === "string"));
 }
 
 /**
- * Parses a config_schema into ordered form fields. Only declared
- * `properties` become fields; richer schema constructs are ignored (the
- * schema is authoring metadata, not a full JSON-Schema contract). Returns []
- * for a missing or unusable schema — the settings page then shows the
- * "no settings" state.
+ * Parses the declared properties and optional settings presentation hints
+ * into form fields.
  */
 export function parseConfigSchema(
   schema: Record<string, unknown> | undefined,
@@ -79,7 +76,12 @@ export function parseConfigSchema(
   if (!schemaObj) return [];
   const properties = asObject(schemaObj.properties);
   if (!properties) return [];
-  const required = requiredNames(schemaObj);
+  const required = fieldNames(schemaObj.required);
+  const presentation = asObject(schemaObj["x-kandev-settings"]);
+  const advanced = fieldNames(presentation?.advanced);
+  const order = new Map(
+    Array.from(fieldNames(presentation?.order), (name, index) => [name, index]),
+  );
 
   const fields: PluginConfigField[] = [];
   for (const [name, raw] of Object.entries(properties)) {
@@ -92,12 +94,15 @@ export function parseConfigSchema(
       description: typeof prop.description === "string" ? prop.description : undefined,
       required: required.has(name),
       secret: isSecretProp(prop),
+      ...(advanced.has(name) && !required.has(name) ? { advanced: true as const } : {}),
       enumValues: Array.isArray(prop.enum) ? prop.enum.map((v) => String(v)) : undefined,
       enumRawValues: Array.isArray(prop.enum) ? prop.enum : undefined,
       defaultValue: prop.default,
     });
   }
-  return fields;
+  return fields.sort(
+    (left, right) => (order.get(left.name) ?? order.size) - (order.get(right.name) ?? order.size),
+  );
 }
 
 /**

@@ -7,13 +7,17 @@ import (
 
 // Permission key constants used across features.
 const (
+	PermCanUpdateTasks     = "can_update_tasks"
 	PermCanCreateTasks     = "can_create_tasks"
 	PermCanAssignTasks     = "can_assign_tasks"
 	PermCanCreateAgents    = "can_create_agents"
 	PermCanCreateProjects  = "can_create_projects"
 	PermCanApprove         = "can_approve"
 	PermCanManageOwnSkills = "can_manage_own_skills"
-	PermMaxSubtaskDepth    = "max_subtask_depth"
+	// PermCanHandoffTasks grants the handoff action: creating a delivery
+	// task in a different workspace. Default true only for the ceo role.
+	PermCanHandoffTasks = "can_handoff_tasks"
+	PermMaxSubtaskDepth = "max_subtask_depth"
 )
 
 // ErrForbidden is returned when an agent lacks the required permission.
@@ -23,11 +27,13 @@ var ErrForbidden = fmt.Errorf("forbidden: insufficient permissions")
 func AllPermissionKeys() []string {
 	return []string{
 		PermCanCreateTasks,
+		PermCanUpdateTasks,
 		PermCanAssignTasks,
 		PermCanCreateAgents,
 		PermCanCreateProjects,
 		PermCanApprove,
 		PermCanManageOwnSkills,
+		PermCanHandoffTasks,
 		PermMaxSubtaskDepth,
 	}
 }
@@ -50,6 +56,7 @@ func defaultPermsForRole(role AgentRole) map[string]interface{} {
 			PermCanCreateProjects:  true,
 			PermCanApprove:         true,
 			PermCanManageOwnSkills: true,
+			PermCanHandoffTasks:    true,
 			PermMaxSubtaskDepth:    3,
 		}
 	case AgentRoleAssistant:
@@ -60,6 +67,7 @@ func defaultPermsForRole(role AgentRole) map[string]interface{} {
 			PermCanCreateProjects:  false,
 			PermCanApprove:         false,
 			PermCanManageOwnSkills: true,
+			PermCanHandoffTasks:    false,
 			PermMaxSubtaskDepth:    1,
 		}
 	case AgentRoleWorker:
@@ -70,6 +78,7 @@ func defaultPermsForRole(role AgentRole) map[string]interface{} {
 			PermCanCreateProjects:  false,
 			PermCanApprove:         false,
 			PermCanManageOwnSkills: false,
+			PermCanHandoffTasks:    false,
 			PermMaxSubtaskDepth:    1,
 		}
 	case AgentRoleSecurity:
@@ -80,6 +89,7 @@ func defaultPermsForRole(role AgentRole) map[string]interface{} {
 			PermCanCreateProjects:  false,
 			PermCanApprove:         true,
 			PermCanManageOwnSkills: true,
+			PermCanHandoffTasks:    false,
 			PermMaxSubtaskDepth:    1,
 		}
 	case AgentRoleQA:
@@ -90,6 +100,7 @@ func defaultPermsForRole(role AgentRole) map[string]interface{} {
 			PermCanCreateProjects:  false,
 			PermCanApprove:         false,
 			PermCanManageOwnSkills: true,
+			PermCanHandoffTasks:    false,
 			PermMaxSubtaskDepth:    1,
 		}
 	case AgentRoleDevOps:
@@ -100,6 +111,7 @@ func defaultPermsForRole(role AgentRole) map[string]interface{} {
 			PermCanCreateProjects:  false,
 			PermCanApprove:         false,
 			PermCanManageOwnSkills: true,
+			PermCanHandoffTasks:    false,
 			PermMaxSubtaskDepth:    1,
 		}
 	default: // specialist and any unknown roles
@@ -110,6 +122,7 @@ func defaultPermsForRole(role AgentRole) map[string]interface{} {
 			PermCanCreateProjects:  false,
 			PermCanApprove:         false,
 			PermCanManageOwnSkills: false,
+			PermCanHandoffTasks:    false,
 			PermMaxSubtaskDepth:    1,
 		}
 	}
@@ -142,15 +155,33 @@ func HasPermission(perms map[string]interface{}, key string) bool {
 	return ok && b
 }
 
+// ParsePermissionOverrides validates a newly supplied permissions map.
+func ParsePermissionOverrides(raw string) (map[string]any, error) {
+	var requested map[string]any
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &requested); err != nil {
+			return nil, fmt.Errorf("invalid permissions JSON: %w", err)
+		}
+	}
+	if value, supplied := requested[PermCanUpdateTasks]; supplied {
+		if _, ok := value.(bool); !ok {
+			return nil, fmt.Errorf("%q must be a boolean", PermCanUpdateTasks)
+		}
+	}
+	return requested, nil
+}
+
 // ValidateNoEscalation ensures the requested permissions do not grant
 // anything the caller itself does not have.
 func ValidateNoEscalation(callerPerms map[string]interface{}, requestedJSON string) error {
-	if requestedJSON == "" || requestedJSON == "{}" {
-		return nil
+	requested, err := ParsePermissionOverrides(requestedJSON)
+	if err != nil {
+		return err
 	}
-	var requested map[string]interface{}
-	if err := json.Unmarshal([]byte(requestedJSON), &requested); err != nil {
-		return fmt.Errorf("invalid permissions JSON: %w", err)
+	// Omitting the override restores Status only, including for previously malformed values.
+	_, supplied := requested[PermCanUpdateTasks]
+	if _, configured := callerPerms[PermCanUpdateTasks]; configured && !supplied && !HasPermission(callerPerms, PermCanUpdateTasks) {
+		return fmt.Errorf("%w: cannot grant %q", ErrForbidden, PermCanUpdateTasks)
 	}
 	for key, val := range requested {
 		if !callerHasAtLeast(callerPerms, key, val) {

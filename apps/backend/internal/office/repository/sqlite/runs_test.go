@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	runsmodels "github.com/kandev/kandev/internal/runs/models"
+
 	"github.com/kandev/kandev/internal/office/models"
 )
 
@@ -15,8 +17,9 @@ func strPtr(s string) *string { return &s }
 func TestClaimNextEligibleRun_Basic(t *testing.T) {
 	repo := newTestRepo(t)
 	ctx := context.Background()
+	seedAgentProfile(t, repo.Writer(), "a1", "ws1")
 
-	req := &models.Run{
+	req := &runsmodels.Run{
 		AgentProfileID: "a1",
 		Reason:         "task_assigned",
 		Payload:        `{"task_id":"t1"}`,
@@ -44,7 +47,7 @@ func TestClaimNextEligibleRun_SkipsBusyAgent(t *testing.T) {
 	ctx := context.Background()
 
 	// Create a claimed run (agent at capacity).
-	claimed := &models.Run{
+	claimed := &runsmodels.Run{
 		AgentProfileID: "a1",
 		Reason:         "task_assigned",
 		Payload:        "{}",
@@ -56,7 +59,7 @@ func TestClaimNextEligibleRun_SkipsBusyAgent(t *testing.T) {
 	}
 
 	// Create a queued run for same agent.
-	queued := &models.Run{
+	queued := &runsmodels.Run{
 		AgentProfileID: "a1",
 		Reason:         "task_comment",
 		Payload:        "{}",
@@ -77,9 +80,11 @@ func TestClaimNextEligibleRun_SkipsBusyAgent(t *testing.T) {
 func TestClaimNextEligibleRun_PicksNextEligible(t *testing.T) {
 	repo := newTestRepo(t)
 	ctx := context.Background()
+	seedAgentProfile(t, repo.Writer(), "a1", "ws1")
+	seedAgentProfile(t, repo.Writer(), "a2", "ws2")
 
 	// a1 is at capacity (has a claimed run).
-	atCap := &models.Run{
+	atCap := &runsmodels.Run{
 		AgentProfileID: "a1",
 		Reason:         "task_assigned",
 		Payload:        "{}",
@@ -91,7 +96,7 @@ func TestClaimNextEligibleRun_PicksNextEligible(t *testing.T) {
 	}
 
 	// a1 has a queued run.
-	a1Queued := &models.Run{
+	a1Queued := &runsmodels.Run{
 		AgentProfileID: "a1",
 		Reason:         "task_comment",
 		Payload:        "{}",
@@ -103,7 +108,7 @@ func TestClaimNextEligibleRun_PicksNextEligible(t *testing.T) {
 	}
 
 	// a2 has a queued run.
-	a2Queued := &models.Run{
+	a2Queued := &runsmodels.Run{
 		AgentProfileID: "a2",
 		Reason:         "task_assigned",
 		Payload:        "{}",
@@ -129,8 +134,9 @@ func TestClaimNextEligibleRun_ClaimsPausedAgent(t *testing.T) {
 	// The DB-level claim only checks capacity (no active claims).
 	repo := newTestRepo(t)
 	ctx := context.Background()
+	seedAgentProfile(t, repo.Writer(), "paused-agent-1", "ws1")
 
-	req := &models.Run{
+	req := &runsmodels.Run{
 		AgentProfileID: "paused-agent-1",
 		Reason:         "task_assigned",
 		Payload:        "{}",
@@ -166,7 +172,7 @@ func TestCoalesceRun(t *testing.T) {
 		t.Fatalf("create agent: %v", err)
 	}
 
-	req := &models.Run{
+	req := &runsmodels.Run{
 		AgentProfileID: "a1",
 		Reason:         "task_comment",
 		Payload:        `{"task_id":"t1"}`,
@@ -198,7 +204,7 @@ func TestCheckIdempotencyKey(t *testing.T) {
 	repo := newTestRepo(t)
 	ctx := context.Background()
 
-	req := &models.Run{
+	req := &runsmodels.Run{
 		AgentProfileID: "a1",
 		Reason:         "task_assigned",
 		Payload:        "{}",
@@ -231,7 +237,7 @@ func TestCleanExpired(t *testing.T) {
 	repo := newTestRepo(t)
 	ctx := context.Background()
 
-	req := &models.Run{
+	req := &runsmodels.Run{
 		AgentProfileID: "a1",
 		Reason:         "task_assigned",
 		Payload:        "{}",
@@ -266,8 +272,9 @@ func TestClaimNextEligibleRun_ClaimsWithoutCooldownCheck(t *testing.T) {
 	// Cooldown enforcement is now done at the service layer, not the DB query.
 	repo := newTestRepo(t)
 	ctx := context.Background()
+	seedAgentProfile(t, repo.Writer(), "cooldown-agent-1", "ws1")
 
-	req := &models.Run{
+	req := &runsmodels.Run{
 		AgentProfileID: "cooldown-agent-1",
 		Reason:         "task_assigned",
 		Payload:        "{}",
@@ -293,6 +300,7 @@ func TestClaimNextEligibleRun_AllowsAgentPastCooldown(t *testing.T) {
 	// claimed regardless of runtime state stored in office_agent_runtime.
 	repo := newTestRepo(t)
 	ctx := context.Background()
+	seedAgentProfile(t, repo.Writer(), "a-cd2", "ws1")
 
 	// Store runtime state with a past run timestamp.
 	past := time.Now().UTC().Add(-10 * time.Second)
@@ -303,7 +311,7 @@ func TestClaimNextEligibleRun_AllowsAgentPastCooldown(t *testing.T) {
 		t.Fatalf("update finished: %v", err)
 	}
 
-	req := &models.Run{
+	req := &runsmodels.Run{
 		AgentProfileID: "a-cd2",
 		Reason:         "task_assigned",
 		Payload:        "{}",
@@ -328,7 +336,7 @@ func TestClaimNextEligibleRun_SkipsScheduledRetryInFuture(t *testing.T) {
 	ctx := context.Background()
 
 	future := time.Now().UTC().Add(10 * time.Minute)
-	req := &models.Run{
+	req := &runsmodels.Run{
 		AgentProfileID:   "a-retry",
 		Reason:           "task_assigned",
 		Payload:          "{}",
@@ -350,8 +358,9 @@ func TestClaimNextEligibleRun_SkipsScheduledRetryInFuture(t *testing.T) {
 func TestScheduleRetry_ResetsToQueued(t *testing.T) {
 	repo := newTestRepo(t)
 	ctx := context.Background()
+	seedAgentProfile(t, repo.Writer(), "a-sr", "ws1")
 
-	req := &models.Run{
+	req := &runsmodels.Run{
 		AgentProfileID: "a-sr",
 		Reason:         "task_assigned",
 		Payload:        "{}",
@@ -384,8 +393,9 @@ func TestScheduleRetry_ResetsToQueued(t *testing.T) {
 func TestScheduleRetry_PreservesRunPayloadForResume(t *testing.T) {
 	repo := newTestRepo(t)
 	ctx := context.Background()
+	seedAgentProfile(t, repo.Writer(), "a-resume", "ws1")
 	payload := `{"task_id":"task-1","session_id":"session-1"}`
-	req := &models.Run{
+	req := &runsmodels.Run{
 		AgentProfileID: "a-resume",
 		Reason:         "task_assigned",
 		Payload:        payload,
@@ -423,36 +433,6 @@ func TestScheduleRetry_PreservesRunPayloadForResume(t *testing.T) {
 	}
 }
 
-func TestRecoverStale(t *testing.T) {
-	repo := newTestRepo(t)
-	ctx := context.Background()
-
-	req := &models.Run{
-		AgentProfileID: "a1",
-		Reason:         "task_assigned",
-		Payload:        "{}",
-		Status:         "queued",
-		CoalescedCount: 1,
-	}
-	if err := repo.CreateRun(ctx, req); err != nil {
-		t.Fatalf("create: %v", err)
-	}
-	// Claim it.
-	_, err := repo.ClaimRun(ctx, "a1")
-	if err != nil {
-		t.Fatalf("claim: %v", err)
-	}
-
-	// Recover with a future cutoff should reset it.
-	n, err := repo.RecoverStale(ctx, time.Now().Add(time.Hour))
-	if err != nil {
-		t.Fatalf("recover: %v", err)
-	}
-	if n != 1 {
-		t.Errorf("recovered %d, want 1", n)
-	}
-}
-
 // TestGetRunsByCommentIDs_MapsLatestRunPerComment pins that the
 // per-comment lookup returns one row per comment, picks the most
 // recently requested row when duplicates exist, and surfaces the
@@ -463,7 +443,7 @@ func TestGetRunsByCommentIDs_MapsLatestRunPerComment(t *testing.T) {
 	ctx := context.Background()
 
 	// Comment cm-A: a single finished run.
-	runA := &models.Run{
+	runA := &runsmodels.Run{
 		AgentProfileID: "a1",
 		Reason:         "task_comment",
 		Payload:        `{"task_id":"t1","comment_id":"cm-A"}`,
@@ -474,12 +454,15 @@ func TestGetRunsByCommentIDs_MapsLatestRunPerComment(t *testing.T) {
 	if err := repo.CreateRun(ctx, runA); err != nil {
 		t.Fatalf("create runA: %v", err)
 	}
+	if _, err := repo.ExecRaw(ctx, `UPDATE runs SET outcome='workspace_paused' WHERE id=?`, runA.ID); err != nil {
+		t.Fatalf("set runA outcome: %v", err)
+	}
 
 	// Comment cm-B: a failed run with an error message. CreateRun
 	// doesn't write error_message (the column is populated by the
 	// failure-handler path); use the test-only setter to land the
 	// fixture value.
-	runB := &models.Run{
+	runB := &runsmodels.Run{
 		AgentProfileID: "a1",
 		Reason:         "task_comment",
 		Payload:        `{"task_id":"t1","comment_id":"cm-B"}`,
@@ -502,8 +485,8 @@ func TestGetRunsByCommentIDs_MapsLatestRunPerComment(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("got %d entries, want 2 (cm-C should be absent): %+v", len(got), got)
 	}
-	if got["cm-A"].RunID != runA.ID || got["cm-A"].Status != "finished" {
-		t.Errorf("cm-A = %+v, want runA finished", got["cm-A"])
+	if got["cm-A"].RunID != runA.ID || got["cm-A"].Status != "finished" || got["cm-A"].Outcome != "workspace_paused" {
+		t.Errorf("cm-A = %+v, want runA finished with workspace_paused outcome", got["cm-A"])
 	}
 	if got["cm-B"].RunID != runB.ID || got["cm-B"].Status != "failed" || got["cm-B"].ErrorMessage != "boom" {
 		t.Errorf("cm-B = %+v, want runB failed with error", got["cm-B"])
@@ -517,7 +500,7 @@ func TestGetRunsByCommentIDs_MapsSaltedCommentKeysByPayload(t *testing.T) {
 	repo := newTestRepo(t)
 	ctx := context.Background()
 
-	run := &models.Run{
+	run := &runsmodels.Run{
 		AgentProfileID: "a1",
 		Reason:         "task_comment",
 		Payload:        `{"task_id":"target-task","source_task_id":"source-task","comment_id":"cm-X"}`,
@@ -528,7 +511,7 @@ func TestGetRunsByCommentIDs_MapsSaltedCommentKeysByPayload(t *testing.T) {
 	if err := repo.CreateRun(ctx, run); err != nil {
 		t.Fatalf("create run: %v", err)
 	}
-	nilKeyRun := &models.Run{
+	nilKeyRun := &runsmodels.Run{
 		AgentProfileID: "a1",
 		Reason:         "task_comment",
 		Payload:        `{"task_id":"target-task","comment_id":"cm-nil-key"}`,

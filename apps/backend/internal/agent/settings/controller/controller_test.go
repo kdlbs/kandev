@@ -16,7 +16,33 @@ import (
 	"github.com/kandev/kandev/internal/agent/settings/dto"
 	"github.com/kandev/kandev/internal/agent/usage"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/policy"
 )
+
+func TestInitialProfilesSkipDiscoveryWhenLocalIsDisabled(t *testing.T) {
+	ctrl := &Controller{executionPolicy: policy.New(nil, policy.Settings{Disabled: []string{"local"}})}
+	if err := ctrl.EnsureInitialAgentProfiles(t.Context()); err != nil {
+		t.Fatalf("initial profile setup with Local disabled: %v", err)
+	}
+}
+
+func TestAgentCatalogsRemainReadableWhenLocalIsDisabled(t *testing.T) {
+	ag := &testAgent{id: "test-agent", name: "Test Agent", enabled: true}
+	ctrl := newTestController(map[string]agents.Agent{ag.ID(): ag})
+	ctrl.discovery = &discovery.Registry{}
+	ctrl.executionPolicy = policy.New(nil, policy.Settings{Disabled: []string{"local"}})
+	available, err := ctrl.ListAvailableAgents(t.Context())
+	if err != nil || len(available.Agents) != 1 || available.Agents[0].Name != ag.ID() || available.Agents[0].Available {
+		t.Fatalf("available agents: %+v, error: %v", available, err)
+	}
+	status, err := ctrl.ListAgentUpdateStatuses(t.Context())
+	if err != nil || len(status.Statuses) != 1 || status.Statuses[0].Available {
+		t.Fatalf("runtime update statuses: %+v, error: %v", status, err)
+	}
+	if _, err := ctrl.ListDiscovery(t.Context()); !errors.Is(err, policy.ErrHostDisabled) {
+		t.Fatalf("expected a policy denial for explicit host discovery, got %v", err)
+	}
+}
 
 // testAgent is a minimal implementation of agents.Agent for testing purposes.
 // Embeds StandardPassthrough to optionally satisfy agents.PassthroughAgent.
@@ -174,6 +200,7 @@ func TestController_PreviewAgentCommand_StandardCommand(t *testing.T) {
 }
 
 func TestController_PreviewAgentCommandUsesActiveManagedRuntimeVersion(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 	agent := agents.NewOpenCodeACP()
 	controller := newTestController(map[string]agents.Agent{agent.ID(): agent})
 	selectionStore := newRecoverySelectionStore()
@@ -679,7 +706,7 @@ func TestController_PreviewAgentCommand_CopilotKeepsManagedPackage(t *testing.T)
 		t.Fatalf("PreviewAgentCommand() error = %v", err)
 	}
 	managed := agents.NewCopilotACP()
-	want := []string{"npx", "--yes", "--prefer-offline", managed.ManagedNPMRuntime().PackageSpec(""), "--acp"}
+	want := []string{"npx", "--yes", "--prefer-offline", "--prefix", "~/.kandev/managed-npm-runtime", managed.ManagedNPMRuntime().PackageSpec(""), "--acp"}
 	if got := res.Command; !slices.Equal(got, want) {
 		t.Errorf("preview with copilot on PATH = %v, want %v", got, want)
 	}

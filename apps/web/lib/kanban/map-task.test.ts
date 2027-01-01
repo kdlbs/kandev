@@ -67,6 +67,23 @@ function wsPayload(overrides: Partial<TaskLike> = {}): TaskLike {
 }
 
 describe("toKanbanTask — HTTP DTO / WS payload parity", () => {
+  // @covers AC-TASKS-SUBTASK-REPARENTING-DRAG-DROP-001.4
+  it("maps is_from_office to isFromOffice", () => {
+    const officeProjection: Partial<TaskLike> = { is_from_office: true };
+    const http = toKanbanTask(httpDTO(officeProjection));
+    const ws = toKanbanTask(wsPayload(officeProjection));
+
+    expect(http.isFromOffice).toBe(true);
+    expect(ws.isFromOffice).toBe(true);
+  });
+
+  it("carries the card identifier through both task shapes, defaulting to undefined", () => {
+    const withIdentifier = toKanbanTask(httpDTO({ identifier: "KAN-42" }));
+    expect(withIdentifier.identifier).toBe("KAN-42");
+    expect(toKanbanTask(wsPayload({ identifier: "KAN-42" })).identifier).toBe("KAN-42");
+    expect(toKanbanTask(httpDTO()).identifier).toBeUndefined();
+  });
+
   it("carries workspace identity and archived state through both task shapes", () => {
     const archivedAt = "2026-08-04T10:00:00Z";
     const http = toKanbanTask(httpDTO({ archived_at: archivedAt } as Partial<TaskLike>));
@@ -294,7 +311,7 @@ describe("toKanbanTask — state normalization", () => {
       wsPayload({ metadata: undefined }),
       wsPayload({ metadata: {} }),
     ];
-    const mapped = cases.map(toKanbanTask);
+    const mapped = cases.map((task) => toKanbanTask(task));
     const first = mapped[0];
     expect(first.isPRReview).toBe(false);
     expect(first.isIssueWatch).toBe(false);
@@ -413,5 +430,41 @@ describe("preserveOmittedExecutorFields", () => {
     expect(incoming.primaryExecutorType).toBe("ssh");
     expect(incoming.primaryExecutorName).toBe("Remote box");
     expect(incoming.isRemoteExecutor).toBe(true);
+  });
+});
+
+// @covers AC-UI-PROVIDER-WATCHER-TYPES-001.5
+it.each([
+  ["issue_watch_id", true, false],
+  ["review_watch_id", false, true],
+  ["gitlab_issue_watch_id", true, false],
+  ["gitlab_review_watch_id", false, true],
+  ["jira_issue_watch_id", true, false],
+  ["linear_issue_watch_id", true, false],
+  ["sentry_issue_watch_id", true, false],
+] as const)("maps watcher %s identically from HTTP and WS", (key, issue, review) => {
+  for (const makeTask of [httpDTO, wsPayload]) {
+    const mapped = toKanbanTask(makeTask({ metadata: { [key]: "watch" } }));
+    expect([mapped.isIssueWatch, mapped.isPRReview]).toEqual([issue, review]);
+  }
+});
+
+describe("toKanbanTask — bounded list provenance", () => {
+  it("stamps explicit summary projections and truncation flags", () => {
+    const mapped = toKanbanTask(httpDTO({ projection: "summary", description_truncated: true }));
+    expect(mapped.projection).toBe("summary");
+    expect(mapped.descriptionTruncated).toBe(true);
+  });
+
+  it("defaults unmarked payloads to partial unless a complete read opts in", () => {
+    expect(toKanbanTask(httpDTO()).projection).toBe("partial");
+    expect(toKanbanTask(httpDTO(), { defaultProjection: "full" }).projection).toBe("full");
+    expect(toKanbanTask(httpDTO(), { defaultProjection: "partial" }).projection).toBe("partial");
+  });
+
+  it("honors an explicit full projection over the default", () => {
+    expect(
+      toKanbanTask(httpDTO({ projection: "full" }), { defaultProjection: "partial" }).projection,
+    ).toBe("full");
   });
 });

@@ -46,11 +46,14 @@ type TaskSessionStatusResponse struct {
 	AgentProfileID string `json:"agent_profile_id,omitempty"`
 
 	// Runtime status
-	IsAgentRunning        bool   `json:"is_agent_running"`        // Agent process is currently running
-	IsResumable           bool   `json:"is_resumable"`            // Session can be resumed
-	NeedsResume           bool   `json:"needs_resume"`            // Session needs resumption (page reload scenario)
-	NeedsWorkspaceRestore bool   `json:"needs_workspace_restore"` // Session workspace can be restored (terminal state)
-	ResumeReason          string `json:"resume_reason,omitempty"` // Why resume is needed (e.g., "agent_not_running")
+	IsAgentRunning          bool   `json:"is_agent_running"`    // Agent process is currently running
+	IsResumable             bool   `json:"is_resumable"`        // Session can be resumed
+	NeedsResume             bool   `json:"needs_resume"`        // Session needs resumption (page reload scenario)
+	IsIdleSuspended         bool   `json:"is_idle_suspended"`   // Workspace policy parked this session
+	AutoResumeAllowed       bool   `json:"auto_resume_allowed"` // Passive inspection may resume this session
+	AutoResumeBlockedReason string `json:"auto_resume_blocked_reason,omitempty"`
+	NeedsWorkspaceRestore   bool   `json:"needs_workspace_restore"` // Session workspace can be restored (terminal state)
+	ResumeReason            string `json:"resume_reason,omitempty"` // Why resume is needed (e.g., "agent_not_running")
 
 	// ACP session info
 	ACPSessionID string `json:"acp_session_id,omitempty"`
@@ -71,6 +74,12 @@ type TaskSessionStatusResponse struct {
 	// Worktree info
 	WorktreePath   *string `json:"worktree_path,omitempty"`
 	WorktreeBranch *string `json:"worktree_branch,omitempty"`
+
+	// Shutdown evidence for the original target. Pending reports an active
+	// stop or deletion owner for this session; Confirmed is true only when
+	// no live registry or persisted execution remains.
+	ShutdownPending   bool `json:"shutdown_pending,omitempty"`
+	ShutdownConfirmed bool `json:"shutdown_confirmed,omitempty"`
 
 	// Error info
 	Error string `json:"error,omitempty"`

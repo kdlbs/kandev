@@ -1,5 +1,4 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { Dialog, DialogContent, DialogTitle } from "@kandev/ui/dialog";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -18,6 +17,8 @@ const effortTriggerTestId = "config-option-trigger-effort";
 const modelSettingsButtonName = "Model settings";
 const providerModelId = "gpt-5.6-sol";
 const providerModelName = "GPT-5.6-Sol";
+const copilotModelId = "claude-opus-5";
+const copilotModelName = "Claude Opus 5";
 const optionDescription = "Controls how much reasoning the model performs.";
 const effortOptionName = "Reasoning Effort";
 const makeModelOptions = (count: number) =>
@@ -27,6 +28,41 @@ const makeModelOptions = (count: number) =>
   }));
 
 describe("ModelConfigSelector", () => {
+  it("shows the provider icon in the trigger and open model heading", () => {
+    render(
+      <ModelConfigSelector
+        modelOptions={[{ id: "sonnet", name: "Sonnet" }]}
+        currentModel="sonnet"
+        onModelChange={() => {}}
+        providerIcon={<svg data-testid="provider-glyph" />}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: modelSettingsButtonName });
+    expect(within(trigger).getByTestId("provider-glyph")).toBeTruthy();
+    fireEvent.click(trigger);
+    const group = screen.getByRole("group", { name: "Model" });
+    const labelId = group.getAttribute("aria-labelledby");
+    expect(labelId).not.toBeNull();
+    const heading = document.getElementById(labelId!);
+    expect(heading).not.toBeNull();
+    expect(within(heading!).getByTestId("provider-glyph")).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Sonnet" })).toBeTruthy();
+  });
+
+  it("exposes one trigger identity and its expanded state", () => {
+    render(
+      <ModelConfigSelector
+        modelOptions={[{ id: "sonnet", name: "Sonnet" }]}
+        currentModel="sonnet"
+        onModelChange={() => {}}
+      />,
+    );
+    const trigger = screen.getByTestId("model-config-trigger");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("passes custom trigger classes to the button", () => {
     render(
       <ModelConfigSelector
@@ -100,6 +136,39 @@ describe("ModelConfigSelector", () => {
 
     expect(onConfigChange).toHaveBeenCalledWith("effort", "high");
     expect(screen.queryByTestId(effortSectionTestId)).toBeNull();
+  });
+});
+
+describe("ModelConfigSelector provider categories", () => {
+  it("offers a speed option like any other setting", () => {
+    const onConfigChange = vi.fn();
+    render(
+      <ModelConfigSelector
+        modelOptions={[{ id: "sonnet", name: "Sonnet" }]}
+        currentModel="sonnet"
+        onModelChange={() => {}}
+        onConfigChange={onConfigChange}
+        configOptions={[
+          {
+            type: "select",
+            id: "fast-mode",
+            name: "Fast mode",
+            currentValue: "off",
+            category: "speed",
+            options: [
+              { value: "off", name: "Off" },
+              { value: "on", name: "On" },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: modelSettingsButtonName }));
+    fireEvent.click(screen.getByTestId("config-option-trigger-fast-mode"));
+    fireEvent.click(screen.getByRole("button", { name: /^On$/ }));
+
+    expect(onConfigChange).toHaveBeenCalledWith("fast-mode", "on");
   });
 });
 
@@ -308,6 +377,38 @@ describe("ModelConfigSelector filtering", () => {
     ]);
   });
 
+  it("drops a description that duplicates the model name and falls back to the id", () => {
+    const modelConfig: SelectConfigOption = {
+      type: "select",
+      id: "model",
+      name: "Model",
+      currentValue: copilotModelId,
+      category: "model",
+      options: [{ value: copilotModelId, name: copilotModelName, description: copilotModelName }],
+    };
+
+    expect(configOptionToModelOptions(modelConfig)).toEqual([
+      { id: copilotModelId, name: copilotModelName, description: copilotModelId },
+    ]);
+  });
+
+  it("keeps a distinct provider description", () => {
+    const modelConfig: SelectConfigOption = {
+      type: "select",
+      id: "model",
+      name: "Model",
+      currentValue: providerModelId,
+      category: "model",
+      options: [
+        { value: providerModelId, name: providerModelName, description: "Frontier coding model." },
+      ],
+    };
+
+    expect(configOptionToModelOptions(modelConfig)).toEqual([
+      { id: providerModelId, name: providerModelName, description: "Frontier coding model." },
+    ]);
+  });
+
   it("hides the model filter when there are five or fewer models", () => {
     render(
       <ModelConfigSelector
@@ -379,8 +480,7 @@ describe("ModelConfigSelector provider descriptions", () => {
           modelOptions={[{ id: providerModelId, name: providerModelName }]}
           currentModel={providerModelId}
           onModelChange={() => {}}
-          triggerSummary="changed"
-          configBaseline={{ effort: "high", fast_mode: "off" }}
+          triggerSummary="chat"
           configOptions={[
             {
               type: "select",
@@ -451,7 +551,7 @@ describe("ModelConfigSelector fallback suffix", () => {
           currentModel="gpt-5"
           onModelChange={() => {}}
           currentModelSuffix=" (fallback)"
-          triggerSummary="changed"
+          triggerSummary="chat"
         />
       </TooltipProvider>,
     );
@@ -469,7 +569,7 @@ describe("ModelConfigSelector fallback suffix", () => {
           currentModel="gpt-5"
           onModelChange={() => {}}
           currentModelSuffix=" (fallback)"
-          triggerSummary="changed"
+          triggerSummary="chat"
           configOptions={[
             {
               type: "select",
@@ -547,41 +647,5 @@ describe("ModelConfigSelector disabled (gone) models", () => {
     expect(screen.getByRole("button", { name: modelSettingsButtonName }).textContent).toContain(
       "Claude Gone",
     );
-  });
-});
-
-describe("ModelConfigSelector modal containment", () => {
-  const selector = (
-    <ModelConfigSelector
-      modelOptions={makeModelOptions(12)}
-      currentModel="model-1"
-      onModelChange={() => {}}
-    />
-  );
-
-  it("keeps the model list in its dialog scroll boundary after reopening", () => {
-    render(
-      <Dialog open>
-        <DialogContent aria-describedby={undefined}>
-          <DialogTitle>Quick Chat</DialogTitle>
-          {selector}
-        </DialogContent>
-      </Dialog>,
-    );
-    const dialog = screen.getByRole("dialog", { name: "Quick Chat" });
-    const trigger = within(dialog).getByRole("button", { name: modelSettingsButtonName });
-    fireEvent.click(trigger);
-    expect(dialog.contains(screen.getByRole("listbox"))).toBe(true);
-    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
-    fireEvent.click(trigger);
-    expect(dialog.contains(screen.getByRole("listbox"))).toBe(true);
-  });
-
-  it("keeps the body portal outside a dialog", () => {
-    const { container } = render(selector);
-    fireEvent.click(screen.getByRole("button", { name: modelSettingsButtonName }));
-    const list = screen.getByRole("listbox");
-    expect(document.body.contains(list)).toBe(true);
-    expect(container.contains(list)).toBe(false);
   });
 });

@@ -35,6 +35,11 @@ returns 503 with a `startup` object containing a fixed phase name, total elapsed
 milliseconds, and phase elapsed milliseconds. No paths, SQL, credentials, or raw
 errors enter this unauthenticated payload. Application routes remain 503.
 
+[Startup progress visibility](startup-progress-visibility.md) extends that same
+object with a sequence number and an optional step below the phase, and serves a
+rendered page rather than JSON to an application route that prefers HTML. The
+phase-only fields above keep their names and meanings.
+
 Phases cover database opening, backup, migrations, service initialization,
 required session recovery, and ready. Structured logs record transitions and
 phase duration. Launcher readiness polling reads JSON, reports transitions and
@@ -46,6 +51,12 @@ Router publication occurs only after required stores, recovery gates, final
 persistence checks, and router construction succeed. The existing background
 lifecycle-token sweep remains outside readiness: its watcher/scheduler ordering
 and deadline are unchanged.
+
+The [startup housekeeping design](startup-housekeeping.md) refines these
+recovery gates into required local preparation before runtime activation.
+Per-session remote attachment stays outside the global readiness prerequisite.
+Its [combined plan](../../../plans/startup-housekeeping/plan.md) owns the ordering
+change; it must preserve this design's listener, backup, and persistence gates.
 
 ## Timeout policy
 
@@ -68,8 +79,9 @@ returns, avoiding a pool-close race with in-flight SQL.
 
 ## Persistence safety
 
-Keep `VACUUM INTO`, version-based backup eligibility, and two-snapshot retention.
-Context cancellation applies to the backup SQL. Repository initialization failure
+Keep version-based backup eligibility and two-snapshot retention. The
+[snapshot copy design](sqlite-snapshot-copy.md) replaces backup-time compaction with
+bounded native page copying and retains full integrity validation. Repository initialization failure
 must release previously constructed resources; a completed backup remains intact.
 The successful version marker stays behind the final persistence/router gates.
 
@@ -92,7 +104,7 @@ crash-safe retention, and restore tests. Never reuse by filename or target versi
 | Criteria | Mechanism |
 | --- | --- |
 | .1, .2, .3, .8 | Early bootstrap binding, atomic router handoff, existing launcher waits |
-| .4, .5 | Typed phase snapshot, structured timing, child-exit diagnostics |
+| .4, .5 | Typed phase snapshot, structured timing, child-exit diagnostics; the step layer and measured percentages live in [startup progress visibility](startup-progress-visibility.md) |
 | .6, .7 | Separate process/worker cancellation ownership, schema/store admission barriers, sequential initialization, backup gate |
 
 ## Decisions

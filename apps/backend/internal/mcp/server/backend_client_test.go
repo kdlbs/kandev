@@ -8,12 +8,48 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	mcporigin "github.com/kandev/kandev/internal/mcp/origin"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 )
+
+func TestChannelBackendClientCarriesTrustedInternalAuditAttestation(t *testing.T) {
+	client := NewChannelBackendClient(nil)
+	t.Cleanup(client.Close)
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- client.RequestPayload(mcporigin.WithTrustedInternalCall(context.Background()), "mcp.audit_task_transfer_attempt", nil, nil)
+	}()
+	request := <-client.GetRequestChannel()
+	require.True(t, mcporigin.MessageCarriesTrustedInternalCall(request))
+	response, err := ws.NewResponse(request.ID, request.Action, nil)
+	require.NoError(t, err)
+	client.HandleResponse(response)
+	require.NoError(t, <-errCh)
+}
+
+func TestChannelBackendClientCarriesDeliveryOriginMetadata(t *testing.T) {
+	client := NewChannelBackendClient(nil)
+	t.Cleanup(client.Close)
+	ctx := mcporigin.WithDeliveryOrigin(context.Background(), mcporigin.DeliveryOrigin{
+		StreamID: "stream-form", Sequence: 7,
+	})
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- client.RequestPayload(ctx, "mcp.ask_user_question", nil, nil)
+	}()
+	request := <-client.GetRequestChannel()
+	origin, ok := mcporigin.DeliveryOriginFromMessage(request)
+	require.True(t, ok)
+	require.Equal(t, mcporigin.DeliveryOrigin{StreamID: "stream-form", Sequence: 7}, origin)
+	response, err := ws.NewResponse(request.ID, request.Action, nil)
+	require.NoError(t, err)
+	client.HandleResponse(response)
+	require.NoError(t, <-errCh)
+}
 
 func TestChannelBackendClientCloseBeforeRequestDoesNotPublish(t *testing.T) {
 	client := NewChannelBackendClient(nil)
@@ -209,6 +245,33 @@ func TestChannelBackendClientErrorTypeWithEmptyPayloadKeepsBackendErrorBehavior(
 	require.Error(t, respErr)
 	require.NotErrorIs(t, respErr, ErrEmptyBackendPayload)
 	require.Contains(t, respErr.Error(), "backend error")
+}
+
+func TestChannelBackendClientStructuredBackendErrorPreservesDetails(t *testing.T) {
+	client := NewChannelBackendClient(nil)
+	t.Cleanup(client.Close)
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- client.RequestPayload(context.Background(), "test.action", nil, nil)
+	}()
+	request := <-client.GetRequestChannel()
+
+	response, err := ws.NewError(request.ID, request.Action, "provider_update_failed", "provider update failed", map[string]interface{}{
+		"status": "partial",
+		"providers": []interface{}{
+			map[string]interface{}{"provider": "github", "status": "applied"},
+		},
+	})
+	require.NoError(t, err)
+	client.HandleResponse(response)
+
+	var backendErr *BackendError
+	require.ErrorAs(t, <-errCh, &backendErr)
+	require.Equal(t, "provider_update_failed", backendErr.Code)
+	require.Equal(t, "provider update failed", backendErr.Message)
+	require.Equal(t, "partial", backendErr.Details["status"])
+	require.NotNil(t, backendErr.Details["providers"])
 }
 
 // @covers AC-AGENTS-MCP-BRIDGE-RELIABILITY-002.5

@@ -104,6 +104,16 @@ func TestHandleGetTaskConversation_FallsBackToLatestTaskSession(t *testing.T) {
 	assert.Equal(t, float64(1), payload["total"])
 }
 
+func TestHandleGetTaskConversation_ActiveTurnRequiresNamedSession(t *testing.T) {
+	h := &Handlers{}
+	msg := makeWSMessage(t, ws.ActionMCPGetTaskConversation, map[string]interface{}{
+		"task_id": "task-1", "include_active_turn": true,
+	})
+	resp, err := h.handleGetTaskConversation(context.Background(), msg)
+	require.NoError(t, err)
+	assertWSError(t, resp, ws.ErrorCodeValidation)
+}
+
 func TestHandleGetTaskConversation_SessionMustBelongToTask(t *testing.T) {
 	svc, repo := newTestTaskService(t)
 	_, taskA, _ := seedTaskWithSession(t, svc, repo, models.TaskSessionStateWaitingForInput)

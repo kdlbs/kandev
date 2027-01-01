@@ -40,6 +40,8 @@ func secretKeyForInstance(instanceID string) string {
 // is stored separately in the encrypted secret store under
 // secretKeyForInstance(ID).
 type SentryConfig struct {
+	TeamManaged bool `json:"team_managed" db:"team_managed"`
+	CanManage   bool `json:"can_manage" db:"-"`
 	// ID is the instance UUID, stable for the life of the instance and used as
 	// the secret key, the client-cache key, and the watch foreign key.
 	ID          string `json:"id" db:"id"`
@@ -65,6 +67,7 @@ type SentryConfig struct {
 // CreateConfigRequest is the payload sent by the UI to create a new Sentry
 // instance in a workspace.
 type CreateConfigRequest struct {
+	TeamManaged *bool  `json:"team_managed,omitempty"`
 	WorkspaceID string `json:"workspaceId"`
 	Name        string `json:"name"`
 	AuthMethod  string `json:"authMethod"`
@@ -78,10 +81,11 @@ type CreateConfigRequest struct {
 // Secret is empty the existing secret is retained; when non-empty it replaces
 // the stored value. Name/URL/AuthMethod replace the stored values.
 type UpdateConfigRequest struct {
-	Name       string `json:"name"`
-	AuthMethod string `json:"authMethod"`
-	URL        string `json:"url"`
-	Secret     string `json:"secret"`
+	TeamManaged *bool  `json:"team_managed,omitempty"`
+	Name        string `json:"name"`
+	AuthMethod  string `json:"authMethod"`
+	URL         string `json:"url"`
+	Secret      string `json:"secret"`
 }
 
 // CopyConfigRequest copies every instance from SourceWorkspaceID into
@@ -207,8 +211,9 @@ const (
 // whenever a new matching issue appears. Mirrors the Linear/Jira shape so the
 // orchestrator's WatcherSource pipeline applies uniformly.
 type IssueWatch struct {
-	ID          string `json:"id" db:"id"`
-	WorkspaceID string `json:"workspaceId" db:"workspace_id"`
+	CreatedByUserID string `json:"-" db:"created_by_user_id"`
+	ID              string `json:"id" db:"id"`
+	WorkspaceID     string `json:"workspaceId" db:"workspace_id"`
 	// SentryInstanceID binds the watch to exactly one Sentry instance. Empty =
 	// legacy unbound watch (stored as SQL NULL); the poller resolves an unbound
 	// watch to the workspace's sole instance at poll time. Immutable once set:
@@ -262,8 +267,9 @@ type IssueWatchTask struct {
 // issue matching a watch that has no existing dedup row. The orchestrator
 // consumes this to create (and optionally auto-start) a Kandev task.
 type NewSentryIssueEvent struct {
-	IssueWatchID string `json:"issueWatchId"`
-	WorkspaceID  string `json:"workspaceId"`
+	CreatedByUserID string `json:"created_by_user_id,omitempty"`
+	IssueWatchID    string `json:"issueWatchId"`
+	WorkspaceID     string `json:"workspaceId"`
 	// SentryInstanceID is the instance the originating watch is bound to (empty
 	// for a migrated legacy watch resolved to its workspace's sole instance).
 	// Carried onto the created task's metadata for traceability.

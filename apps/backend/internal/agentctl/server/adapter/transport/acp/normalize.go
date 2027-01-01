@@ -17,6 +17,7 @@ const (
 	toolKindGlob    = "glob"
 	toolKindGrep    = "grep"
 	toolKindSearch  = "search"
+	toolKindShell   = "shell"
 
 	toolTypeEdit    = "tool_edit"
 	toolTypeRead    = "tool_read"
@@ -93,12 +94,30 @@ func DetectToolOperationType(toolKind string, args map[string]any) string {
 type Normalizer struct {
 	agentID string
 	dialect acpDialect
+	// backgroundWorkEnabled is the effective shared background-work feature
+	// value for this launch. It gates provider attestation whose later
+	// lifecycle the adapter cannot otherwise confirm.
+	backgroundWorkEnabled bool
 }
 
 // NewNormalizer creates a new ACP normalizer. agentID selects per-agent enrichers
 // (e.g. "codex-acp"); pass "" for common-layer-only normalization in tests.
 func NewNormalizer(agentID string) *Normalizer {
-	return &Normalizer{agentID: agentID, dialect: newACPDialect(agentID)}
+	return newNormalizer(agentID, false)
+}
+
+// NewNormalizerWithBackgroundWork creates a normalizer whose provider
+// background attestation follows the effective shared feature value.
+func NewNormalizerWithBackgroundWork(agentID string, enabled bool) *Normalizer {
+	return newNormalizer(agentID, enabled)
+}
+
+func newNormalizer(agentID string, backgroundWorkEnabled bool) *Normalizer {
+	return &Normalizer{
+		agentID:               agentID,
+		dialect:               newACPDialect(agentID),
+		backgroundWorkEnabled: backgroundWorkEnabled,
+	}
 }
 
 // NormalizeToolCall converts ACP tool call data to NormalizedPayload.
@@ -115,20 +134,44 @@ func (n *Normalizer) NormalizeToolCall(toolName string, args map[string]any) *st
 		kind = toolName
 	}
 
+	kindLower := strings.ToLower(kind)
+	switch kindLower {
+	case toolKindEdit, toolKindRead, "view", toolKindExecute, "bash", "run", toolKindShell,
+		toolKindGlob, toolKindGrep, toolKindSearch:
+	default:
+		if mapped := commonKindForToolName(toolName); mapped != "" {
+			kindLower = mapped
+		}
+	}
 	var payload *streams.NormalizedPayload
-	switch strings.ToLower(kind) {
+	switch kindLower {
 	case toolKindEdit:
 		payload = n.normalizeEdit(args)
 	case toolKindRead, "view":
 		payload = n.normalizeRead(args)
-	case toolKindExecute, "bash", "run", "shell":
+	case toolKindExecute, "bash", "run", toolKindShell:
 		payload = n.normalizeExecute(args)
 	case toolKindGlob, toolKindGrep, toolKindSearch:
 		payload = n.normalizeCodeSearch(toolName, args)
 	default:
 		payload = n.normalizeGeneric(toolName, args)
 	}
-	applyAgentEnrichment(n.agentID, payload, enrichFrameFromArgs(args))
+	if generic := payload.Generic(); generic != nil {
+		title, _ := args[argKeyTitle].(string)
+		meta, _ := args[argKeyMeta].(map[string]any)
+		generic.SubagentControl = n.dialect.parseSubagentControl(title, meta, args["raw_input"])
+	}
+	effectiveToolName := toolName
+	if effectiveToolName == "" {
+		effectiveToolName = kind
+	}
+	payload.SetToolName(effectiveToolName)
+	if cs := payload.CodeSearch(); cs != nil {
+		cs.SetSearchTool(searchToolIdentity(effectiveToolName, kind))
+	}
+	frame := enrichFrameFromArgs(args)
+	frame.ToolName = effectiveToolName
+	applyAgentEnrichment(n.agentID, payload, frame)
 	stampBackgroundShellWork(n.agentID, payload)
 	return payload
 }
@@ -240,7 +283,7 @@ func (n *Normalizer) UpdatePayloadInput(payload *streams.NormalizedPayload, rawI
 	}
 
 	if se := payload.ShellExec(); se != nil {
-		updateShellExecInput(se, inputMap)
+		updateShellExecInput(se, inputMap, n.agentID)
 		stampBackgroundShellWork(n.agentID, payload)
 	}
 	if gen := payload.Generic(); gen != nil {
@@ -254,6 +297,9 @@ func (n *Normalizer) UpdatePayloadInput(payload *streams.NormalizedPayload, rawI
 		updateReadFileInput(rf, supplemental, inputMap)
 	}
 	if cs := payload.CodeSearch(); cs != nil {
+		if toolName := payload.ToolName(); toolName != "" {
+			cs.SetSearchTool(searchToolIdentity(toolName, ""))
+		}
 		updateCodeSearchInput(cs, supplemental, inputMap)
 	}
 	// Subagent (Task) calls send description/prompt/subagent_type in a later
@@ -305,10 +351,13 @@ func isEmptyGenericInputValue(v any) bool {
 func stampBackgroundShellWork(agentID string, payload *streams.NormalizedPayload) {
 	if backgroundlaunch.RecognizesDetachedLaunch(agentID, payload) {
 		payload.SetBackgroundWorkIdentity(streams.BackgroundWorkKindShell, "", true, false)
+		// The launch starts with inspection-only capabilities. The adapter may
+		// add a verified output stream when a Claude launch names its task file.
+		payload.SetBackgroundWorkCapabilities(streams.InspectionOnlyWorkloadCapabilities())
 	}
 }
 
-func updateShellExecInput(se *streams.ShellExecPayload, inputMap map[string]any) {
+func updateShellExecInput(se *streams.ShellExecPayload, inputMap map[string]any, agentID string) {
 	if cmd := shared.GetString(inputMap, "command"); cmd != "" && se.Command == "" {
 		se.Command = cmd
 	}
@@ -323,7 +372,7 @@ func updateShellExecInput(se *streams.ShellExecPayload, inputMap map[string]any)
 	// background flag must be honored on merge, not only at initial normalize.
 	// Only ever set true — a later foreground update must not clear a flag an
 	// earlier frame already established.
-	if isBackgroundExecInput(inputMap) {
+	if isBackgroundExecInputFor(agentID, inputMap) {
 		se.Background = true
 	}
 }
@@ -336,30 +385,29 @@ func updateModifyFileInput(mf *streams.ModifyFilePayload, supplemental, inputMap
 
 // updateReadFileInput fills a ReadFile payload from a tool_call_update: it sets
 // FilePath (when still empty) to the selector-stripped path and populates
-// Offset/Limit from the parsed line range when those fields are unset.
+// Offset/Limit from valid positive integral fields or the selector when unset.
 func updateReadFileInput(rf *streams.ReadFilePayload, supplemental, inputMap map[string]any) {
-	// Parse the selector on every update — a later tool_call_update can carry the
-	// line range (e.g. "main.go:50+150") even when an earlier frame already set
-	// FilePath, so range metadata must not be gated on FilePath being empty.
-	path := pathFromArgs(supplemental, inputMap)
-	if path == "" {
+	if path := pathFromArgs(supplemental, inputMap); path != "" && applyReadPathSelector(rf, path) {
 		return
 	}
+	applyReadBoundsWithSupplemental(rf, inputMap, supplemental)
+}
+
+func applyReadPathSelector(rf *streams.ReadFilePayload, path string) bool {
 	files := readselector.SplitFiles(path)
 	// Multiple comma-joined files can't share one Offset/Limit; keep the raw path
 	// for the UI to split (mirrors normalizeRead).
 	if len(files) > 1 {
-		// Mirror normalizeRead: a multi-file read keeps the raw comma-joined path
-		// (the UI splits it) and carries no single Offset/Limit. Overwrite any
-		// stale single-file state from an earlier update that streamed a partial,
-		// single-file path before the full multi-file path arrived.
 		rf.FilePath = path
 		rf.Offset = 0
 		rf.Limit = 0
-		return
+		return true
 	}
 	if rf.FilePath == "" {
 		rf.FilePath = files[0].Path
+	}
+	if !readTargetsMatch(rf.FilePath, files[0].Path) {
+		return false
 	}
 	if rf.Offset == 0 {
 		rf.Offset = files[0].StartLine
@@ -367,21 +415,23 @@ func updateReadFileInput(rf *streams.ReadFilePayload, supplemental, inputMap map
 	if rf.Limit == 0 {
 		rf.Limit = files[0].LineCount
 	}
+	return false
 }
 
 func updateCodeSearchInput(cs *streams.CodeSearchPayload, supplemental, inputMap map[string]any) {
-	if v := stringFromMap(inputMap, "query", "pattern", "search_term"); v != "" && cs.Query == "" {
-		cs.Query = v
+	if cs == nil {
+		return
 	}
-	if v := stringFromMap(inputMap, "pattern", "glob", "glob_pattern"); v != "" && cs.Pattern == "" && cs.Glob == "" {
-		cs.Pattern = v
-	}
-	if path := pathFromArgs(supplemental, inputMap); path != "" && cs.Path == "" {
-		cs.Path = path
-	}
+	applyCodeSearchRawInput(cs, inputMap, pathFromArgs(supplemental, inputMap))
 }
 
 func updateSubagentTaskInput(sa *streams.SubagentTaskPayload, inputMap map[string]any) {
+	if v := shared.GetString(inputMap, "name"); v != "" && sa.Name == "" {
+		sa.Name = v
+	}
+	if v := shared.GetString(inputMap, "provider"); v != "" && sa.Provider == "" {
+		sa.Provider = v
+	}
 	if v := shared.GetString(inputMap, subagentKeyDescription); v != "" && sa.Description == "" {
 		sa.Description = v
 	}
@@ -403,23 +453,35 @@ func (n *Normalizer) EnrichFromToolCallUpdate(
 	rawInput any,
 	supplemental map[string]any,
 ) {
-	n.enrichDialectSubagent(payload, meta, rawInput)
-	applyAgentEnrichment(n.agentID, payload, enrichFrameFromUpdate(title, meta, rawInput, supplemental))
+	n.enrichDialectSubagent(payload, title, meta, rawInput)
+	frame := enrichFrameFromUpdate(title, meta, rawInput, supplemental)
+	frame.ToolName = payload.ToolName()
+	if cs := payload.CodeSearch(); cs != nil && frame.ToolName != "" {
+		cs.SetSearchTool(searchToolIdentity(frame.ToolName, ""))
+	}
+	applyAgentEnrichment(n.agentID, payload, frame)
 }
 
 func (n *Normalizer) enrichDialectSubagent(
 	payload *streams.NormalizedPayload,
+	title *string,
 	meta map[string]any,
 	rawInput any,
 ) {
 	if payload == nil || payload.Kind() != streams.ToolKindSubagentTask {
 		return
 	}
-	frame, ok := n.dialect.parseSubagentFrame(meta, "", rawInput)
+	updateTitle := ""
+	if title != nil {
+		updateTitle = *title
+	}
+	frame, ok := n.dialect.parseSubagentFrame(meta, updateTitle, rawInput)
 	if !ok {
 		return
 	}
 	updateSubagentTaskInput(payload.SubagentTask(), map[string]any{
+		"name":                  frame.name,
+		"provider":              frame.provider,
 		subagentKeyDescription:  frame.description,
 		subagentKeyPrompt:       frame.prompt,
 		subagentKeySubagentType: frame.subagentType,
@@ -511,7 +573,9 @@ func (n *Normalizer) normalizeRead(args map[string]any) *streams.NormalizedPaylo
 	if len(files) > 1 {
 		return streams.NewReadFile(path, 0, 0)
 	}
-	return streams.NewReadFile(files[0].Path, files[0].StartLine, files[0].LineCount)
+	payload := streams.NewReadFile(files[0].Path, files[0].StartLine, files[0].LineCount)
+	applyReadBounds(payload.ReadFile(), rawInput)
+	return payload
 }
 
 // normalizeExecute converts ACP execute/bash tool data.
@@ -525,21 +589,39 @@ func (n *Normalizer) normalizeExecute(args map[string]any) *streams.NormalizedPa
 	workDir := shared.GetString(rawInput, "cwd")
 	timeout := shared.GetInt(rawInput, "max_wait_seconds")
 
-	return streams.NewShellExec(command, workDir, "", timeout, isBackgroundExecInput(rawInput))
+	return streams.NewShellExec(command, workDir, "", timeout, isBackgroundExecInputFor(n.agentID, rawInput))
 }
 
-// isBackgroundExecInput reports whether an execute/bash rawInput marks the
-// command as background work. Claude's Bash tool signals it with
-// run_in_background:true (and no `wait` field); other agents use wait:false.
-// Either shape counts as background.
+// isBackgroundExecInput reports whether an execute/bash rawInput carries any
+// known detached-execution shape. It is provider-agnostic on purpose: it
+// answers "could this call leave work running?" for continuation safety, where
+// a false negative is worse than a false positive.
 func isBackgroundExecInput(inputMap map[string]any) bool {
+	return isScopedBackgroundExecInput(inputMap) ||
+		booleanField(inputMap, openCodeBackgroundInputKey)
+}
+
+// isBackgroundExecInputFor reports whether an execute/bash rawInput marks the
+// command as background work for this agent's presentation. Each shape is
+// scoped to the agent that emits it so one provider's flag can never be read
+// as another provider's background signal.
+func isBackgroundExecInputFor(agentID string, inputMap map[string]any) bool {
+	if isScopedBackgroundExecInput(inputMap) {
+		return true
+	}
+	return agentID == openCodeAgentID && booleanField(inputMap, openCodeBackgroundInputKey)
+}
+
+func isScopedBackgroundExecInput(inputMap map[string]any) bool {
 	if wait, ok := inputMap["wait"].(bool); ok && !wait {
 		return true
 	}
-	if bg, ok := inputMap["run_in_background"].(bool); ok && bg {
-		return true
-	}
-	return false
+	return booleanField(inputMap, "run_in_background")
+}
+
+func booleanField(inputMap map[string]any, key string) bool {
+	value, ok := inputMap[key].(bool)
+	return ok && value
 }
 
 // normalizeCodeSearch converts ACP search tool data.
@@ -548,22 +630,13 @@ func (n *Normalizer) normalizeCodeSearch(toolName string, args map[string]any) *
 	if rawInput == nil {
 		rawInput = args
 	}
-
+	kind, _ := args["kind"].(string)
 	path := pathFromArgs(args, rawInput)
-	pattern := stringFromMap(rawInput, "pattern", "glob", "glob_pattern")
-
-	var query, glob string
-	switch strings.ToLower(toolName) {
-	case toolKindGlob:
-		glob = pattern
-		if glob == "" {
-			glob = stringFromMap(rawInput, "query", "search_term")
-		}
-	case toolKindGrep, toolKindSearch:
-		query = stringFromMap(rawInput, "query", "pattern", "search_term", "regex")
-	}
-
-	return streams.NewCodeSearch(query, pattern, path, glob)
+	tool := searchToolIdentity(toolName, kind)
+	payload := streams.NewCodeSearch("", "", path, "")
+	payload.CodeSearch().SetSearchTool(tool)
+	applyCodeSearchRawInput(payload.CodeSearch(), rawInput, path)
+	return payload
 }
 
 // normalizeGeneric wraps unknown tools as generic.
@@ -591,6 +664,8 @@ func (n *Normalizer) normalizeSubagent(args map[string]any) (*streams.Normalized
 	rawInput := args["raw_input"]
 	if frame, ok := n.dialect.parseSubagentFrame(meta, title, rawInput); ok {
 		payload := streams.NewSubagentTask(frame.description, frame.prompt, frame.subagentType)
+		payload.SubagentTask().Name = frame.name
+		payload.SubagentTask().Provider = frame.provider
 		applySubagentResult(payload.SubagentTask(), frame.result)
 		stampSubagentBackgroundWork(payload, n.agentID)
 		return payload, true
@@ -600,6 +675,9 @@ func (n *Normalizer) normalizeSubagent(args map[string]any) (*streams.Normalized
 		return nil, false
 	}
 	payload := streams.NewSubagentTask(desc, prompt, subagentType)
+	if input, ok := rawInput.(map[string]any); ok {
+		payload.SubagentTask().Name = shared.GetString(input, "name")
+	}
 	if (n.agentID == claudeAgentID || n.agentID == mockAgentID) && isClaudeAgentMeta(meta) {
 		stampSubagentBackgroundWork(payload, n.agentID)
 	}
@@ -623,6 +701,9 @@ func (n *Normalizer) EnrichSubagentResult(payload *streams.NormalizedPayload, me
 	}
 	sa := payload.SubagentTask()
 	res, ok := extractSubagentResult(meta, rawOutput)
+	if copilotResult, copilotOK := n.dialect.parseSubagentResult(rawOutput); copilotOK {
+		res, ok = copilotResult, true
+	}
 	if sa.IsAuggie() {
 		if out, isMap := rawOutput.(map[string]any); isMap {
 			if auggieSubagentResult(out, &res) {
@@ -647,21 +728,21 @@ func stampSubagentBackgroundWork(payload *streams.NormalizedPayload, agentID str
 		return
 	}
 	subagent := payload.SubagentTask()
-	workID := subagent.AgentID
-	if workID == "" {
-		workID = subagent.ChildSessionID
-	}
 	detached := subagent.IsAsync
 	ended := subagentStatusTerminal(subagent.Status)
 	if detached && subagent.Status == subagentAsyncLaunchedStatus {
 		ended = false
 	}
+	// Preserve any identity already anchored to the launch tool call. Claude
+	// reports the child agent ID only after the launch, so switching to it
+	// mid-flight would orphan the durable row keyed by toolCallID.
 	payload.SetBackgroundWorkIdentity(
 		streams.BackgroundWorkKindSubagent,
-		workID,
+		"",
 		detached,
 		ended,
 	)
+	payload.SetBackgroundWorkCapabilities(streams.InspectionOnlyWorkloadCapabilities())
 }
 
 func subagentStatusTerminal(status string) bool {

@@ -19,7 +19,10 @@ import { cn } from "@/lib/utils";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { useHoverPopover } from "@/components/integrations/use-hover-popover";
 import { WorkflowMoveOptions, WorkflowMoveOptionsForm } from "./workflow-move-options";
+import { keepMoveOpenForPromptSuggestions } from "./workflow-move-surface";
 import type { WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
+
+import type { WorkflowMovePreviewTarget } from "./workflow-move-preview-footer";
 
 export const WORKFLOW_MOVE_LONG_PRESS_MS = 450;
 export const WORKFLOW_MOVE_LONG_PRESS_SLOP_PX = 10;
@@ -121,6 +124,7 @@ export function useWorkflowMoveLongPress(onLongPress: () => void): {
 }
 
 type ProceedSurfaceCommon = {
+  previewTarget?: WorkflowMovePreviewTarget;
   nextStepName: string;
   isMoving: boolean;
   className?: string;
@@ -137,6 +141,7 @@ type ProceedSurfaceCommon = {
  * can retarget onto the Drawer submit button.
  */
 function CoarseProceedSurface({
+  previewTarget,
   nextStepName,
   isMoving,
   className,
@@ -161,7 +166,10 @@ function CoarseProceedSurface({
         variant="outline"
         size="sm"
         ref={triggerRef}
-        className={cn("gap-1 px-2.5 text-xs cursor-pointer text-primary min-h-11", className)}
+        className={cn(
+          "gap-1 px-2.5 text-xs cursor-pointer text-primary min-h-11 phone-action",
+          className,
+        )}
         onClick={onDirectClick}
         disabled={isMoving}
         data-testid={testId}
@@ -171,6 +179,7 @@ function CoarseProceedSurface({
         <IconArrowRight className="h-3.5 w-3.5" />
       </Button>
       <WorkflowMoveOptions
+        previewTarget={previewTarget}
         open={optionsOpen}
         onOpenChange={onOptionsOpenChange}
         targetStepName={nextStepName}
@@ -191,6 +200,7 @@ function CoarseProceedSurface({
  * plain click still moves immediately. A failed move keeps the form open.
  */
 function FineProceedSurface({
+  previewTarget,
   nextStepName,
   isMoving,
   className,
@@ -246,7 +256,7 @@ function FineProceedSurface({
         align="end"
         side="top"
         sideOffset={6}
-        className="w-80 max-w-[calc(100vw-1rem)] p-3"
+        className="max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain p-3"
         data-testid={`${testId}-options`}
         onPointerEnter={onContentEnter}
         onPointerMove={onContentEnter}
@@ -256,11 +266,13 @@ function FineProceedSurface({
         onFocusCapture={onContentEnter}
         onBlurCapture={handleContentBlur}
         onOpenAutoFocus={(event) => event.preventDefault()}
+        onEscapeKeyDown={keepMoveOpenForPromptSuggestions}
       >
         <div className="mb-2 text-xs font-medium">
           {t("task:workflowMoveOptionsTitle", { step: nextStepName })}
         </div>
         <WorkflowMoveOptionsForm
+          previewTarget={previewTarget}
           isMoving={isMoving}
           isTouchSurface={false}
           instructionsRows={3}
@@ -302,6 +314,7 @@ function useDrawerFocusReturn() {
 }
 
 type WorkflowMoveProceedButtonProps = {
+  previewTarget?: WorkflowMovePreviewTarget;
   nextStepName: string;
   onProceed: (options?: WorkflowMoveEntryOptions) => boolean | void | Promise<boolean | void>;
   isMoving: boolean;
@@ -316,6 +329,7 @@ type WorkflowMoveProceedButtonProps = {
  * Drawer. A failed move keeps the form and its draft open.
  */
 export function WorkflowMoveProceedButton({
+  previewTarget,
   nextStepName,
   onProceed,
   isMoving,
@@ -382,6 +396,7 @@ export function WorkflowMoveProceedButton({
   if (usesTouchDrawer) {
     return (
       <CoarseProceedSurface
+        previewTarget={previewTarget}
         nextStepName={nextStepName}
         isMoving={isMoving}
         className={className}
@@ -399,6 +414,7 @@ export function WorkflowMoveProceedButton({
 
   return (
     <FineProceedSurface
+      previewTarget={previewTarget}
       nextStepName={nextStepName}
       isMoving={isMoving}
       className={className}

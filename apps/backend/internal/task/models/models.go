@@ -4,12 +4,20 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kandev/kandev/internal/agentruntime"
+	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/sysprompt"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
+)
+
+const (
+	AgentProjectTierCoordinator = "coordinator"
+	AgentProjectTierEconomy     = "economy"
+	AgentProjectTierFrontier    = "frontier"
 )
 
 // ErrExecutorRunningNotFound is returned when no executor running record exists for a session.
@@ -17,6 +25,14 @@ var ErrExecutorRunningNotFound = errors.New("executor running not found")
 
 // ErrTaskSessionNotFound is returned when no task session record exists.
 var ErrTaskSessionNotFound = errors.New("task session not found")
+
+// ErrTaskSessionStateLayoutConflict is returned when a session already pinned
+// a different native state layout than the launch attempted to record.
+var ErrTaskSessionStateLayoutConflict = errors.New("task session state layout conflict")
+
+// ErrTaskSessionStateLayoutStale is returned when a layout pin no longer owns
+// the session's start attempt, incarnation, or environment binding.
+var ErrTaskSessionStateLayoutStale = errors.New("task session state layout pin is stale")
 
 // ErrTaskWalkthroughNotFound is returned when no walkthrough record exists.
 var ErrTaskWalkthroughNotFound = errors.New("task walkthrough not found")
@@ -33,6 +49,16 @@ var ErrTaskReviewFindingNotFound = errors.New("task review finding not found")
 // failures (storage outage, timeout, ctx cancel) that happen to also
 // surface from the same lookup.
 var ErrExecutorNotFound = errors.New("executor not found")
+
+// ErrExecutorMutationDenied marks an edit refused because the caller is not
+// eligible for executor compute that the edited source would launch on.
+var ErrExecutorMutationDenied = errors.New("executor mutation denied")
+
+// ErrWorkspaceDefaultExecutorUnavailable marks a workflow edit blocked by a
+// workspace default executor that no longer resolves.
+var ErrWorkspaceDefaultExecutorUnavailable = errors.New("workspace default executor is unavailable")
+
+const WorkspaceDefaultExecutorUnavailableErrorCode = "workspace_default_executor_unavailable"
 
 // ErrExecutionRotated is returned by CAS-style updates on executors_running when the
 // row's agent_execution_id has rotated since the caller observed it. Indicates the
@@ -57,6 +83,21 @@ const (
 	createdAtField                = "created_at"
 )
 
+const (
+	SSHCloneRecoveryCodeDetached    = "ssh_checkout_detached"
+	SSHCloneRecoveryCodeUnavailable = "ssh_checkout_unavailable"
+	SSHCloneRecoveryCodeUnready     = "ssh_checkout_unready"
+	SSHCloneRecoveryCodeChanged     = "ssh_checkout_changed"
+	SSHCloneRecoveryCodeUnverified  = "ssh_checkout_unverified"
+)
+
+const (
+	ExecutorIdleSuspensionNone         = ""
+	ExecutorIdleSuspensionInProgress   = "suspending"
+	ExecutorIdleSuspensionAgentStopped = "agent_stopped"
+	ExecutorIdleSuspensionSuspended    = "suspended"
+)
+
 // ListMessagesOptions defines pagination options for listing messages
 type ListMessagesOptions struct {
 	Limit      int
@@ -64,7 +105,38 @@ type ListMessagesOptions struct {
 	After      string
 	Sort       string
 	AuthorType string
-	Around     string
+	// AuthorTypes narrows by any of the listed authors (IN); when non-empty
+	// it takes precedence over AuthorType. TaskID, when non-empty, narrows
+	// to rows for that task.
+	AuthorTypes []string
+	TaskID      string
+	Around      string
+}
+
+// MessageTurnCoverage identifies the message rows whose turn context was read
+// from the same database snapshot, plus the active turn observed by that read.
+type MessageTurnCoverage struct {
+	MessageIDs   []string
+	ActiveTurnID string
+}
+
+// MessageTurnWindow is a bounded transcript page and the turn rows needed to
+// render it. Turns are limited to distinct message turn IDs plus the active
+// turn, regardless of how much older turn history exists.
+type MessageTurnWindow struct {
+	Messages []*Message
+	Turns    []*Turn
+	HasMore  bool
+	Coverage *MessageTurnCoverage
+}
+
+// ActiveTurnID returns the turn observed by the same snapshot as the message
+// page, or "" when the read had no turn coverage.
+func (w MessageTurnWindow) ActiveTurnID() string {
+	if w.Coverage == nil {
+		return ""
+	}
+	return w.Coverage.ActiveTurnID
 }
 
 // SearchMessagesOptions defines options for searching a session's messages.
@@ -93,15 +165,53 @@ type PluginMessageFilter struct {
 
 // Task metadata keys used for deferred agent start (e.g., task.moved → handleTaskMovedNoSession).
 const (
-	MetaKeyAgentProfileID    = "agent_profile_id"
-	MetaKeyExecutorID        = "executor_id"
-	MetaKeyExecutorProfileID = "executor_profile_id"
+	MetaKeyAgentProfileID = "agent_profile_id"
+	// MetaKeyAutoStartError records why an asynchronous auto-start failed after
+	// its creating call already returned success. Without it the only evidence
+	// is a backend log line and the task sits in CREATED with no session,
+	// looking exactly like a task nobody asked to start.
+	MetaKeyAutoStartError              = "auto_start_error"
+	MetaKeyExecutorID                  = "executor_id"
+	MetaKeyExecutorProfileID           = "executor_profile_id"
+	MetaKeyManagedByPlugin             = "kandev.managed_by_plugin"
+	MetaKeyManagedRetained             = "kandev.managed_retained"
+	MetaKeyManagedInstallationID       = "kandev.installation_id"
+	MetaKeyManagedWorkspaceID          = "kandev.workspace_id"
+	MetaKeyManagedInstanceKey          = "kandev.instance_key"
+	MetaKeyManagedConversationRevision = "kandev.conversation_revision"
+	MetaKeyManagedConversationPaused   = "kandev.desired_paused"
+	MetaKeyManagedConversationDetached = "kandev.detached"
+	MetaKeyManagedApprovalRevision     = "kandev.approval_revision"
+	// MetaKeyOfficeRequireHumanApproval snapshots the workspace task-completion
+	// approval policy at create time. Later policy changes do not retrofit it.
+	MetaKeyOfficeRequireHumanApproval = "office.require_human_approval"
+	MetaKeyManagedManifestDigest      = "kandev.manifest_digest"
+	MetaKeyManagedAgentToolNames      = "kandev.agent_tool_names"
+	MetaKeyManagedPolicyInvalidated   = "kandev.managed_policy_invalidated"
+	MetaKeyManagedRetentionMode       = "kandev.retention_mode"
 	// Automation target metadata is written to continuation tasks so a
 	// change from hidden to visible ownership or from repository-backed to
 	// repository-free execution cannot silently reuse the old task.
 	MetaKeyAutomationTaskMode       = "automation_task_mode"
 	MetaKeyAutomationRepositoryMode = "automation_repository_mode"
-	MetaKeyDeferredLaunch           = "deferred_launch"
+	// MetaKeyAutomationRunID links a task to its run before the run stores task_id.
+	MetaKeyAutomationRunID = "automation_run_id"
+	MetaKeyDeferredLaunch  = "deferred_launch"
+	// MetaKeyAutomationStartOwned marks a task whose initial agent start is
+	// owned by the automation run that created it. It is stamped at create
+	// time, before the feeder pull can publish task.moved, so the workflow
+	// auto-start chokepoint does not launch the same task a second time; the
+	// automation dispatch (or its ceiling replay) is the single start owner.
+	// Only its exact owner can release the marker after definitive admission or termination.
+	MetaKeyAutomationStartOwned = "automation_start_owned"
+	// MetaKeyCoordinatorID records the coordinator that owns a conversation
+	// task, set at creation and read by the startup cleanup pass that
+	// archives/deletes conversation tasks whose coordinator no longer exists.
+	MetaKeyCoordinatorID = "coordinator_id"
+	// MetaKeyCoordinatorPurpose marks a coordinator-origin task that is not a
+	// conversation. CoordinatorPurposeDream is the shadow dream episode task.
+	MetaKeyCoordinatorPurpose = "coordinator_purpose"
+	CoordinatorPurposeDream   = "dream"
 	// MetaKeyWorkflowInitialSession is a write-once task-local snapshot of
 	// the first session identity used by workflow session targeting.
 	MetaKeyWorkflowInitialSession = "workflow_initial_session"
@@ -120,6 +230,11 @@ const (
 	// after queue promotion. It prevents duplicate task.queue_promoted events
 	// from repeating on_enter or auto-start behavior.
 	MetaKeyQueuePromotionPending = "queue_promotion_pending"
+	// QueuePromotionEntryTransitionIDKey pins the ledger row associated with a
+	// promotion marker. Same-step promotions use it because admission writes no
+	// ledger row; cross-step promotions use it so legacy zero-ID deliveries
+	// cannot consume a newer identified marker.
+	QueuePromotionEntryTransitionIDKey = "entry_transition_id"
 	// MetaKeyWorkflowMovePending carries the one-shot entry options of a direct
 	// (immediately applied) workflow move whose target-step entry has not yet
 	// run. Its value records the source step, the move ID, and the encoded
@@ -127,6 +242,10 @@ const (
 	// instructions and profile choice ride on this transient marker and are
 	// cleared once the target entry is dispatched.
 	MetaKeyWorkflowMovePending = "workflow_move_pending"
+	// MetaKeyTaskManagementDeferredFence binds a WIP-queued workflow move to
+	// the management generation that admitted it. Promotion rechecks this
+	// marker so an old manager cannot trigger destination entry after transfer.
+	MetaKeyTaskManagementDeferredFence = "task_management_deferred_fence"
 	// MetaKeyManualMoveLifecyclePending identifies an admitted manual move whose
 	// task.moved lifecycle must finish before feeder reconciliation. Its value
 	// records the source step so stale deliveries cannot run the wrong exit.
@@ -173,12 +292,19 @@ const (
 	// because the winner will (or already did) handle it.
 	// Absent on ordinary (non-watcher) auto-start tasks, which launch normally.
 	MetaKeyAutoStartClaimed = "auto_start_claimed"
-	// MetaKeyInterruptedAt is set by startup reconciliation when a task's
-	// session was mid-turn (STARTING/RUNNING) when the backend died. Its
-	// presence makes the task DTO report `interrupted: true` so task-list
-	// surfaces show the red interruption icon; the orchestrator removes the
-	// key when a session of the task next enters STARTING/RUNNING.
+	// MetaKeyForkPRRequiresManualStart blocks unattended launches of fork PR
+	// review tasks. Their worktree setup scripts can read executor-profile secrets;
+	// a user can still explicitly start the task after reviewing it.
+	MetaKeyForkPRRequiresManualStart = "fork_pr_requires_manual_start"
+	// MetaKeyInterruptedAt projects whether any session on a task still needs
+	// continuation. Keep it for existing readers of the task DTO.
 	MetaKeyInterruptedAt = "interrupted_at"
+	// MetaKeyInterruptedSessions stores private interruption ownership by
+	// session so one accepted prompt cannot clear another session's warning.
+	MetaKeyInterruptedSessions = "interrupted_sessions"
+	// MetaKeyLegacyInterruptedAt preserves a timestamp-only warning while a
+	// scoped interruption is added to the same task.
+	MetaKeyLegacyInterruptedAt = "interrupted_legacy_at"
 	// MetaKeyAutoStartFailed is set when a workflow step's auto_start_agent
 	// on_enter action fails to launch a run (kanban StartTask error, or an
 	// Office task queue-run error/unresolvable agent). Its presence makes the
@@ -228,6 +354,23 @@ const (
 	// whose Routine workflow start step has no other transition to carry it
 	// into an auto_start_agent evaluation.
 	MetaKeyAutoStartOnCreate = "auto_start_on_create"
+
+	// The MetaKeyOfficeCarrier* keys are the task-boundary causation carrier
+	// set (AC-OFFICE-RUN-CAUSATION-001.18), persisted on a task when an
+	// Office trigger creates it (AC-OFFICE-RUN-CAUSATION-001.5): an agent
+	// creating a task through a runtime action, or a routine fire creating
+	// a task. A run later queued because of that task inherits these
+	// values as though the task creation were the causing run, without
+	// needing to read the creating run row again — which may no longer
+	// exist by the time the task is acted on.
+	MetaKeyOfficeCarrierCausationID    = "office_carrier_causation_id"
+	MetaKeyOfficeCarrierCausationDepth = "office_carrier_causation_depth"
+	MetaKeyOfficeCarrierCreatingRunID  = "office_carrier_creating_run_id"
+	MetaKeyOfficeCarrierHumanRooted    = "office_carrier_human_rooted"
+	MetaKeyOfficeCarrierRoutineID      = "office_carrier_routine_id"
+	MetaKeyOfficeCarrierActorKind      = "office_carrier_actor_kind"
+	MetaKeyOfficeCarrierActorID        = "office_carrier_actor_id"
+
 	// MetaKeyAutoStartOnCreateInFlight is a durable hand-off marker for an
 	// auto-start-on-create launch. The original intent is consumed before the
 	// detached launch starts, but this marker remains until a session or run
@@ -240,7 +383,145 @@ const (
 	// Recording it replaces any existing token (single-slot by construction);
 	// claiming it removes it. See REQ-TASKS-SIGNAL-PAYLOAD-DELIVERY-001.
 	MetaKeyStepHandoffCarry = "step_handoff_carry"
+	// MetaKeyHandoffSource records inbound handoff provenance on a delivery
+	// task created via the cross-workspace handoff runtime route: the source
+	// workspace, task, and agent that created it. Written once at creation;
+	// never mutated.
+	MetaKeyHandoffSource = "handoff_source"
+	// MetaKeyHandoffs records outbound handoff provenance on the source task:
+	// an append-only array of handoff entries, each identifying a delivery
+	// task created from it. Mutated via an optimistic compare-and-set.
+	MetaKeyHandoffs = "handoffs"
 )
+
+// ManagedToolPolicyFromTask returns the persisted restricted policy only for
+// a retained managed conversation. Incomplete or inactive metadata fails
+// closed instead of falling back to a normal task tool profile.
+//
+//nolint:cyclop // The task policy parser validates every persisted field before execution.
+func ManagedToolPolicyFromTask(task *Task) (*mcpprofile.ManagedToolPolicy, bool, error) {
+	if task == nil || task.Metadata == nil {
+		return nil, false, nil
+	}
+	retained, _ := task.Metadata[MetaKeyManagedRetained].(bool)
+	if !retained {
+		if StringFromAny(task.Metadata[MetaKeyManagedRetentionMode]) != "" {
+			return nil, true, errors.New("managed conversation retained marker is invalid")
+		}
+		return nil, false, nil
+	}
+	paused, pausedOK := task.Metadata[MetaKeyManagedConversationPaused].(bool)
+	detached, detachedOK := task.Metadata[MetaKeyManagedConversationDetached].(bool)
+	policyInvalidated, invalidationExists := task.Metadata[MetaKeyManagedPolicyInvalidated]
+	workspaceID := StringFromAny(task.Metadata[MetaKeyManagedWorkspaceID])
+	if !pausedOK || !detachedOK || paused || detached || (invalidationExists && policyInvalidated != false) || workspaceID == "" || workspaceID != task.WorkspaceID {
+		return nil, true, errors.New("managed conversation is inactive or has invalid workspace metadata")
+	}
+	conversationRevision, err := strconv.ParseUint(StringFromAny(task.Metadata[MetaKeyManagedConversationRevision]), 10, 64)
+	if err != nil {
+		return nil, true, errors.New("managed conversation revision is invalid")
+	}
+	approvalRevision, err := strconv.ParseUint(StringFromAny(task.Metadata[MetaKeyManagedApprovalRevision]), 10, 64)
+	if err != nil {
+		return nil, true, errors.New("managed conversation approval revision is invalid")
+	}
+	toolNamesValue, exists := task.Metadata[MetaKeyManagedAgentToolNames]
+	if !exists {
+		return nil, true, errors.New("managed conversation tool selection is missing")
+	}
+	encodedNames, err := json.Marshal(toolNamesValue)
+	if err != nil {
+		return nil, true, errors.New("managed conversation tool selection is invalid")
+	}
+	var toolNames []string
+	if err := json.Unmarshal(encodedNames, &toolNames); err != nil {
+		return nil, true, errors.New("managed conversation tool selection is invalid")
+	}
+	policy := &mcpprofile.ManagedToolPolicy{
+		PluginID:             StringFromAny(task.Metadata[MetaKeyManagedByPlugin]),
+		InstallationID:       StringFromAny(task.Metadata[MetaKeyManagedInstallationID]),
+		WorkspaceID:          workspaceID,
+		InstanceKey:          StringFromAny(task.Metadata[MetaKeyManagedInstanceKey]),
+		ConversationRevision: conversationRevision,
+		ApprovalRevision:     approvalRevision,
+		ManifestDigest:       StringFromAny(task.Metadata[MetaKeyManagedManifestDigest]),
+		AgentToolNames:       toolNames,
+	}
+	if err := policy.Validate(); err != nil {
+		return nil, true, err
+	}
+	return policy, true, nil
+}
+
+// InterruptedSessionMarker is the private ownership record for one
+// interrupted task session.
+type InterruptedSessionMarker struct {
+	IncarnationID string `json:"incarnation_id"`
+	InterruptedAt string `json:"interrupted_at"`
+	Token         string `json:"token"`
+	Dismissed     bool   `json:"dismissed,omitempty"`
+}
+
+// LoadInterruptedSessionMarkers decodes the private scoped markers in task
+// metadata. The boolean reports whether the key was present.
+func LoadInterruptedSessionMarkers(
+	metadata map[string]interface{},
+) (map[string]InterruptedSessionMarker, bool, error) {
+	value, present := metadata[MetaKeyInterruptedSessions]
+	if !present || value == nil {
+		return nil, present, nil
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return nil, true, err
+	}
+	markers := map[string]InterruptedSessionMarker{}
+	if err := json.Unmarshal(encoded, &markers); err != nil {
+		return nil, true, err
+	}
+	if markers == nil {
+		markers = map[string]InterruptedSessionMarker{}
+	}
+	return markers, true, nil
+}
+
+// officeCarrierMetadataKeys is every MetaKeyOfficeCarrier* key above, kept
+// next to that block so a new carrier key can't be added to one without
+// the other.
+var officeCarrierMetadataKeys = []string{
+	MetaKeyOfficeCarrierCausationID,
+	MetaKeyOfficeCarrierCausationDepth,
+	MetaKeyOfficeCarrierCreatingRunID,
+	MetaKeyOfficeCarrierHumanRooted,
+	MetaKeyOfficeCarrierRoutineID,
+	MetaKeyOfficeCarrierActorKind,
+	MetaKeyOfficeCarrierActorID,
+}
+
+// StripOfficeCarrierMetadata deletes every task-boundary causation carrier
+// key from metadata in place (safe to call with a nil map). The carrier
+// (AC-OFFICE-RUN-CAUSATION-001.18) may only be derived server-side from a
+// run's own record (AC-OFFICE-RUN-CAUSATION-001.17), so no metadata
+// originating from a request body may carry it.
+func StripOfficeCarrierMetadata(metadata map[string]interface{}) {
+	for _, key := range officeCarrierMetadataKeys {
+		delete(metadata, key)
+	}
+}
+
+// RestoreOfficeCarrierMetadata copies every task-boundary causation carrier
+// key present in existing onto updated (a key absent from existing is left
+// alone). Callers that apply a generic metadata replacement strip
+// request-supplied carrier keys with StripOfficeCarrierMetadata first, then
+// call this so the server-owned carrier the task already had survives the
+// replacement instead of being silently deleted.
+func RestoreOfficeCarrierMetadata(updated, existing map[string]interface{}) {
+	for _, key := range officeCarrierMetadataKeys {
+		if v, ok := existing[key]; ok {
+			updated[key] = v
+		}
+	}
+}
 
 // WorkflowInitialSessionSnapshot identifies the immutable task-initial
 // conversation and the logical profile selected when it was created.
@@ -255,12 +536,15 @@ type WorkflowInitialSessionSnapshot struct {
 type WorkflowSessionRoute struct {
 	OperationID       string `json:"operation_id"`
 	DestinationStepID string `json:"destination_step_id"`
-	TargetKind        string `json:"target_kind"`
-	TargetStepID      string `json:"target_step_id,omitempty"`
-	AgentProfileID    string `json:"agent_profile_id,omitempty"`
-	SourceSessionID   string `json:"source_session_id,omitempty"`
-	DestinationID     string `json:"destination_session_id,omitempty"`
-	Phase             string `json:"phase"`
+	// EntryIdentity binds the route to the workflow entry that created it. It
+	// prevents a late replay from consuming a newer route for the same step.
+	EntryIdentity   string `json:"entry_identity,omitempty"`
+	TargetKind      string `json:"target_kind"`
+	TargetStepID    string `json:"target_step_id,omitempty"`
+	AgentProfileID  string `json:"agent_profile_id,omitempty"`
+	SourceSessionID string `json:"source_session_id,omitempty"`
+	DestinationID   string `json:"destination_session_id,omitempty"`
+	Phase           string `json:"phase"`
 }
 
 // LoadWorkflowSessionRoute decodes the bounded route record stored in task
@@ -368,6 +652,22 @@ func HasAutoStartOnCreateInFlight(metadata map[string]interface{}) bool {
 	return ok && inFlight
 }
 
+// AutomationStartOwned reports whether task metadata marks the task's initial
+// agent start as owned by the automation run that created it. Legacy boolean
+// markers remain fenced until their ownership can be established. The workflow
+// auto-start chokepoint must not
+// launch the task; the automation dispatch owns the launch and its binding.
+func AutomationStartOwned(metadata map[string]interface{}) bool {
+	switch owner := metadata[MetaKeyAutomationStartOwned].(type) {
+	case string:
+		return owner != ""
+	case bool:
+		return owner
+	default:
+		return false
+	}
+}
+
 // TaskSession.Metadata key that records how the session came into existence.
 // workflow_switch means the session profile was selected by workflow routing
 // rather than direct user selection.
@@ -384,15 +684,173 @@ const (
 	SessionMetaKeyWorkflowProfileSwitchStopIntent = "workflow_profile_switch_stop_intent"
 	// SessionMetaKeyOrigin identifies immutable task-session provenance. Unlike
 	// IsPrimary, it never changes when the user selects another conversation tab.
-	SessionMetaKeyOrigin                 = "origin"
-	SessionOriginTaskInitial             = "task_initial"
+	SessionMetaKeyOrigin     = "origin"
+	SessionOriginTaskInitial = "task_initial"
+	// SessionMetaKeyWorkflowReplacement marks a session created as a fresh
+	// workflow destination. It is a display-only hint and is never inherited
+	// from task metadata.
+	SessionMetaKeyWorkflowReplacement    = "workflow_replacement"
 	SessionMetaKeyContextWindow          = "context_window"
 	SessionMetaKeyContextCompactionCount = "context_compaction_count"
+	// SessionMetaKeyContextCompactionReporting holds provider-derived collection
+	// availability, coverage, and a monotonic revision next to the lifetime count.
+	SessionMetaKeyContextCompactionReporting = "context_compaction_reporting"
 	// SessionMetaKeyRecoveryResolvedAt stores the server timestamp of the
 	// latest successful agent boot. Recovery cards compare this timestamp with
 	// their own creation time, so the result survives transcript write failures.
 	SessionMetaKeyRecoveryResolvedAt = "recovery_resolved_at"
+	// SessionMetaKeyRecoveryResolutions stores bounded success records tied to
+	// the exact failure stamp each owned resume resolved.
+	SessionMetaKeyRecoveryResolutions = "recovery_resolutions"
+	maxSessionRecoveryResolutions     = 16
+	// SessionMetaKeyInterruptedRecoveryPending is a durable token written by
+	// session reconciliation when execution loss returns a conversation to
+	// WAITING_FOR_INPUT. It distinguishes an interrupted waiting session from
+	// an ordinary idle conversation even when the executor row was removed.
+	SessionMetaKeyInterruptedRecoveryPending = "interrupted_recovery_pending"
+	// SessionMetaKeyRecoverySettlementPending carries the immutable recovery
+	// snapshot needed to retry post-commit effects after a partial failure.
+	SessionMetaKeyRecoverySettlementPending = "recovery_settlement_pending"
+	// SessionMetaKeyInitialCreatePromptPassthrough stores the durable
+	// execution and turn evidence for a creation prompt admitted before a
+	// passthrough agent.running event. It prevents recovery from evaluating
+	// the same on_turn_start transition a second time after restart.
+	SessionMetaKeyInitialCreatePromptPassthrough = "initial_create_prompt_passthrough"
+	// SessionMetaKeyInitialPromptExplicitLaunch marks a matching pending
+	// initial-submission receipt whose launch came from explicit start_created
+	// input. Fresh-start recovery uses it to keep the same preserving
+	// composition; task-description receipts do not carry it.
+	SessionMetaKeyInitialPromptExplicitLaunch = "initial_prompt_explicit_launch"
 )
+
+// InterruptedRecoverySettlement is the durable recovery snapshot used when a
+// session transition committed but one of its cross-repository effects did
+// not. The executor identity and turn ID are compare-and-set inputs; they
+// must never be refreshed from a successor execution during retry.
+type InterruptedRecoverySettlement struct {
+	Token         string           `json:"token"`
+	ExpectedState TaskSessionState `json:"expected_state"`
+	// RecoveredUpdatedAt is the session generation written by the recovery
+	// transition. Retries must compare against this immutable timestamp rather
+	// than treating a later session read as the recovery generation.
+	RecoveredUpdatedAt               time.Time `json:"recovered_updated_at"`
+	ExpectedTurnID                   string    `json:"expected_turn_id,omitempty"`
+	ExpectedExecutorID               string    `json:"expected_executor_id,omitempty"`
+	ExpectedExecutorAgentExecutionID string    `json:"expected_executor_agent_execution_id,omitempty"`
+	ExpectedExecutorUpdatedAt        time.Time `json:"expected_executor_updated_at,omitempty"`
+}
+
+// SessionRecoveryResolution is durable proof that one owned resume attempt
+// successfully re-established the conversation after a specific failure.
+type SessionRecoveryResolution struct {
+	ErrorStamp string    `json:"error_stamp"`
+	AttemptID  string    `json:"attempt_id"`
+	ResolvedAt time.Time `json:"resolved_at"`
+}
+
+// NormalizeSessionRecoveryResolutions bounds and deduplicates exact recovery
+// proofs before they are persisted or read by the frontend.
+func NormalizeSessionRecoveryResolutions(items []SessionRecoveryResolution) []SessionRecoveryResolution {
+	result := make([]SessionRecoveryResolution, 0, min(len(items), maxSessionRecoveryResolutions))
+	positions := make(map[string]int, len(items))
+	for _, item := range items {
+		if strings.TrimSpace(item.ErrorStamp) != item.ErrorStamp || strings.TrimSpace(item.AttemptID) != item.AttemptID {
+			continue
+		}
+		if item.ErrorStamp == "" || len(item.ErrorStamp) > maxLaunchErrorStampBytes ||
+			!validRecoveryAttemptID(item.AttemptID) || item.ResolvedAt.IsZero() ||
+			strings.IndexFunc(item.ErrorStamp, func(char rune) bool { return char < 0x20 || char == 0x7f }) >= 0 {
+			continue
+		}
+		if index, exists := positions[item.ErrorStamp]; exists {
+			result[index] = item
+			continue
+		}
+		positions[item.ErrorStamp] = len(result)
+		result = append(result, item)
+	}
+	if len(result) > maxSessionRecoveryResolutions {
+		result = result[len(result)-maxSessionRecoveryResolutions:]
+	}
+	return result
+}
+
+// LoadSessionRecoveryResolutions decodes the bounded stamp-specific success
+// records from task-session metadata.
+func LoadSessionRecoveryResolutions(metadata map[string]interface{}) []SessionRecoveryResolution {
+	if metadata == nil || metadata[SessionMetaKeyRecoveryResolutions] == nil {
+		return nil
+	}
+	payload, err := json.Marshal(metadata[SessionMetaKeyRecoveryResolutions])
+	if err != nil {
+		return nil
+	}
+	var items []SessionRecoveryResolution
+	if err := json.Unmarshal(payload, &items); err != nil {
+		return nil
+	}
+	return NormalizeSessionRecoveryResolutions(items)
+}
+
+func validRecoveryAttemptID(value string) bool {
+	if !strings.HasPrefix(value, "resume-") || len(value) > 27 {
+		return false
+	}
+	sequence := strings.TrimPrefix(value, "resume-")
+	if sequence == "" || (len(sequence) > 1 && sequence[0] == '0') {
+		return false
+	}
+	if _, err := strconv.ParseUint(sequence, 10, 64); err != nil {
+		return false
+	}
+	return true
+}
+
+// HasInterruptedRecoveryPending reports whether metadata carries a valid
+// interrupted-session token. Older in-process callers used a boolean marker,
+// so explicit true remains accepted during the transition to tokens.
+func HasInterruptedRecoveryPending(metadata map[string]interface{}) bool {
+	if metadata == nil {
+		return false
+	}
+	value, ok := metadata[SessionMetaKeyInterruptedRecoveryPending]
+	if !ok || value == nil {
+		return false
+	}
+	switch typed := value.(type) {
+	case bool:
+		return typed
+	case string:
+		return strings.TrimSpace(typed) != ""
+	default:
+		return true
+	}
+}
+
+// LoadInterruptedRecoverySettlement decodes the immutable post-commit
+// snapshot. Invalid or incomplete values fail closed so a retry cannot repair
+// a successor executor or abandon an unrelated turn.
+func LoadInterruptedRecoverySettlement(metadata map[string]interface{}) (InterruptedRecoverySettlement, bool) {
+	if metadata == nil {
+		return InterruptedRecoverySettlement{}, false
+	}
+	value, ok := metadata[SessionMetaKeyRecoverySettlementPending]
+	if !ok || value == nil {
+		return InterruptedRecoverySettlement{}, false
+	}
+	payload, err := json.Marshal(value)
+	if err != nil {
+		return InterruptedRecoverySettlement{}, false
+	}
+	var settlement InterruptedRecoverySettlement
+	if err := json.Unmarshal(payload, &settlement); err != nil {
+		return InterruptedRecoverySettlement{}, false
+	}
+	if strings.TrimSpace(settlement.Token) == "" || settlement.ExpectedState == "" || settlement.RecoveredUpdatedAt.IsZero() {
+		return InterruptedRecoverySettlement{}, false
+	}
+	return settlement, true
+}
 
 // IsCompletionFollowUpSession reports whether a session was explicitly
 // reopened only to continue its completed conversation. The marker remains
@@ -429,6 +887,23 @@ const SessionMetaKeyRuntimeConfig = "runtime_config"
 // intent. Overrides are applied after SessionMetaKeyRuntimeConfig.
 const SessionMetaKeyRuntimeConfigOverrides = "runtime_config_overrides"
 
+// SessionMetaKeyUserSessionSettings records the latest manual model and
+// selectable option choices for one conversation. Workflow writes never
+// update it.
+const SessionMetaKeyUserSessionSettings = "user_session_settings"
+
+// SessionMetaKeyStartingConfigCapturePending marks a newly created ACP
+// session whose starting configuration has not yet been captured.
+const SessionMetaKeyStartingConfigCapturePending = "starting_config_capture_pending"
+
+// SessionMetaKeyStartingConfigCaptureStepID records the step entry that owns
+// the pending first-launch capture.
+const SessionMetaKeyStartingConfigCaptureStepID = "starting_config_capture_step_id"
+
+// SessionMetaKeyStartingConfigSeed stores the first session's new-task seed
+// for pre-rule capture without retaining the launch-only task metadata key.
+const SessionMetaKeyStartingConfigSeed = "starting_config_seed"
+
 // SessionMetaKeyOriginalEffectiveConfig stores the write-once effective model
 // and selectable ACP option values after profile settings settle. It is the
 // restore source for workflow rules and is intentionally separate from the
@@ -444,6 +919,39 @@ const SessionMetaKeyACPConfigBaseline = "acp_config_baseline"
 // selector state so task-detail boot hydration does not wait for WebSocket
 // reconnection. It is display metadata and is not replayed to the provider.
 const SessionMetaKeyACPModelState = "acp_model_state"
+
+// SessionMetaKeyACPAdapterIdentity keeps runtime provenance attached to the
+// current native ACP session when a legacy session has no generation row.
+const SessionMetaKeyACPAdapterIdentity = "acp_adapter_identity"
+
+// ACPAdapterIdentity binds a tagged adapter version to the native session ID
+// it describes. The ID check prevents stale provenance from selecting a
+// runtime after the provider conversation changes.
+type ACPAdapterIdentity struct {
+	NativeSessionID string `json:"native_session_id"`
+	AdapterVersion  string `json:"adapter_version"`
+}
+
+// ACPAdapterVersionForNativeSession reads provenance only when it belongs to
+// the requested native conversation.
+func ACPAdapterVersionForNativeSession(metadata map[string]interface{}, nativeSessionID string) string {
+	if nativeSessionID == "" || metadata == nil {
+		return ""
+	}
+	raw, ok := metadata[SessionMetaKeyACPAdapterIdentity]
+	if !ok || raw == nil {
+		return ""
+	}
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return ""
+	}
+	var identity ACPAdapterIdentity
+	if err := json.Unmarshal(encoded, &identity); err != nil || identity.NativeSessionID != nativeSessionID {
+		return ""
+	}
+	return identity.AdapterVersion
+}
 
 // SessionMetaKeyMCPAttachmentState records bounded, safe evidence about MCP
 // attachment for this task session and its immediate prior attempts.
@@ -474,11 +982,44 @@ const TurnMetaKeyRuntimeConfigSnapshot = "runtime_config_snapshot"
 // was in when the turn started. Absent when the task held no step.
 const TurnMetaKeyWorkflowStepIDAtStart = "workflow_step_id_at_start"
 
+// TurnMetaKeyWorkflowStepTransitionIDAtStart identifies the accepted entry
+// observed under the same task lock as the turn's workflow-step stamp.
+const TurnMetaKeyWorkflowStepTransitionIDAtStart = "workflow_step_transition_id_at_start"
+
+// TurnMetaKeyDeliveryStreamIDAtStart and TurnMetaKeyDeliverySequenceAtStart
+// record the durable stream position that started a lazily created ordinary
+// turn. They let later native idle terminals prove they belong to that turn.
+const (
+	TurnMetaKeyDeliveryStreamIDAtStart = "delivery_stream_id_at_start"
+	TurnMetaKeyDeliverySequenceAtStart = "delivery_sequence_at_start"
+)
+
 // TurnMetaKeyLifecycleOnly marks a turn created only to parent a lifecycle
 // message (for example the agent_boot script_execution message on resume).
 // A lifecycle turn never reflects real agent work and must never be current-
 // turn authority, so every current-turn resolution site excludes it.
 const TurnMetaKeyLifecycleOnly = "lifecycle_only"
+
+// TurnMetaKeyTurnChangeActorUserID preserves the initiating settings identity
+// for an admitted turn whose prompt is dispatched from a detached goroutine.
+const TurnMetaKeyTurnChangeActorUserID = "turn_change_actor_user_id"
+
+// TurnMetaKeyTurnChangeSyntheticActor preserves the single-user settings
+// authority when an admitted turn is dispatched asynchronously.
+const TurnMetaKeyTurnChangeSyntheticActor = "turn_change_synthetic_actor"
+
+// TurnMetaKeyErrorTerminated marks a turn that ended in a recoverable agent
+// failure. The failure's recovery/error entry is the turn's outcome, so a turn
+// carrying this marker reports had_output=true at completion even though a
+// status/recovery message does not otherwise count as agent output — this
+// keeps the frontend from showing a spurious empty-turn notice for the failed
+// turn.
+const TurnMetaKeyErrorTerminated = "error_terminated"
+
+// TurnMetaKeyReplyOutcome records a completed turn's durable reply
+// classification: empty, content_filtered, or none. Historical turns without
+// it must not gain an inferred notice.
+const TurnMetaKeyReplyOutcome = "reply_outcome"
 
 // TurnMetaKeyPromptDispatchPending marks a successor created before agentctl
 // acknowledges its prompt. Empty marked turns are not current-turn authority
@@ -495,6 +1036,17 @@ const (
 	// Startup recovery sets it after accepting an ambiguous reservation and
 	// clears it only after the task service replays the public turn events.
 	TurnMetaKeyPromptDispatchStartEventPending = "prompt_dispatch_start_event_pending"
+	// TurnMetaKeyCodexNativeTurnID binds a Kandev turn to the native provider
+	// turn required for safe conversation forks. It is backend-only metadata.
+	TurnMetaKeyCodexNativeTurnID = "codex_native_turn_id"
+	// TurnMetaKeyScheduledTurnID binds a lazily created turn to the attributed
+	// OpenCode scheduled run that owns its terminal settlement.
+	TurnMetaKeyScheduledTurnID = "scheduled_turn_id"
+
+	// SessionMetaKeyCodexForkRequestPrefix names per-request, at-most-once fork
+	// records on the source session. Ambiguous provider responses remain
+	// uncertain and are never retried automatically.
+	SessionMetaKeyCodexForkRequestPrefix = "codex_fork_request_"
 )
 
 var promptDispatchMetadataKeys = [...]string{
@@ -512,6 +1064,42 @@ func ClearPromptDispatchMetadata(metadata map[string]interface{}) {
 	for _, key := range promptDispatchMetadataKeys {
 		delete(metadata, key)
 	}
+}
+
+// publicTurnMetadataKeys is the allowlist for first-party live turn
+// projections. Prompt-dispatch recovery state and arbitrary repository-owned
+// fields stay inside the service and are not sent through the shared event
+// bus. The REST turn DTO has its own compatibility contract; this narrower
+// projection is used only for the v2 Host conversation transport.
+var publicTurnMetadataKeys = [...]string{
+	TurnMetaKeyRuntimeConfigSnapshot,
+	TurnMetaKeyWorkflowStepIDAtStart,
+	TurnMetaKeyLifecycleOnly,
+	TurnMetaKeyReplyOutcome,
+	"prompt_usage",
+	"model",
+	"agent_id",
+	"agent_type",
+	"usage_multiplier",
+}
+
+// ProjectTurnMetadata returns the first-party-safe metadata needed by live
+// core conversation consumers without exposing arbitrary turn state.
+func ProjectTurnMetadata(metadata map[string]interface{}) map[string]interface{} {
+	if len(metadata) == 0 {
+		return nil
+	}
+	projected := make(map[string]interface{}, len(publicTurnMetadataKeys))
+	for _, key := range publicTurnMetadataKeys {
+		if value, ok := metadata[key]; ok {
+			projected[key] = value
+		}
+	}
+	ClearPromptDispatchMetadata(projected)
+	if len(projected) == 0 {
+		return nil
+	}
+	return projected
 }
 
 // PromptDispatchRecovery identifies the exact clarification claim that an
@@ -725,6 +1313,16 @@ func LoadTurnRuntimeConfigSnapshot(metadata map[string]interface{}) (TurnRuntime
 // other step change.
 const SessionMetaKeyPendingStepCompletion = "pending_step_completion_signal"
 
+// SessionMetaKeyAgentStartAttemptID identifies the process-start attempt that
+// owns asynchronous bootstrap results. Session activity may advance the row
+// revision while that attempt is still starting, so UpdatedAt is not an
+// attempt identity.
+const SessionMetaKeyAgentStartAttemptID = "agent_start_attempt_id"
+
+// SessionMetaKeyQuickChatStartAttemptID identifies the request-level owner of
+// a deferred Quick Chat start until its accepted lifecycle transition settles.
+const SessionMetaKeyQuickChatStartAttemptID = "quick_chat_start_attempt_id"
+
 // SessionMetaKeyLastAgentError stores the last recoverable agent runtime
 // failure for UI surfaces that need to keep the error visible after auto-resume.
 const SessionMetaKeyLastAgentError = "last_agent_error"
@@ -733,21 +1331,26 @@ const SessionMetaKeyLastAgentError = "last_agent_error"
 // RemediationURL is only ever set from an adapter-validated provider
 // diagnostic; it is never reconstructed from the error message.
 type LastAgentError struct {
-	Message          string            `json:"message"`
-	OccurredAt       time.Time         `json:"occurred_at"`
-	Scope            string            `json:"scope,omitempty"`
-	AgentExecutionID string            `json:"agent_execution_id,omitempty"`
-	ExecutionID      string            `json:"execution_id,omitempty"`
-	Phase            string            `json:"phase,omitempty"`
-	AttemptID        string            `json:"attempt_id,omitempty"`
-	Causes           []AgentErrorCause `json:"causes,omitempty"`
-	RemediationURL   string            `json:"remediation_url,omitempty"`
-	Code             string            `json:"code,omitempty"`
-	Details          string            `json:"details,omitempty"`
-	RecoveryActions  []string          `json:"recovery_actions,omitempty"`
-	TaskRepositoryID string            `json:"task_repository_id,omitempty"`
-	StampValue       string            `json:"stamp,omitempty"`
-	DismissedAt      *time.Time        `json:"dismissed_at,omitempty"`
+	Message              string            `json:"message"`
+	OccurredAt           time.Time         `json:"occurred_at"`
+	Scope                string            `json:"scope,omitempty"`
+	AgentExecutionID     string            `json:"agent_execution_id,omitempty"`
+	ExecutionID          string            `json:"execution_id,omitempty"`
+	TurnID               string            `json:"turn_id,omitempty"`
+	Phase                string            `json:"phase,omitempty"`
+	AttemptID            string            `json:"attempt_id,omitempty"`
+	Causes               []AgentErrorCause `json:"causes,omitempty"`
+	RemediationURL       string            `json:"remediation_url,omitempty"`
+	Code                 string            `json:"code,omitempty"`
+	Details              string            `json:"details,omitempty"`
+	DeliverySubmissionID string            `json:"delivery_submission_id,omitempty"`
+	StartupReason        string            `json:"startup_reason,omitempty"`
+	StartupAttempts      int               `json:"startup_attempts,omitempty"`
+	StartupNPMCode       string            `json:"startup_npm_code,omitempty"`
+	RecoveryActions      []string          `json:"recovery_actions,omitempty"`
+	TaskRepositoryID     string            `json:"task_repository_id,omitempty"`
+	StampValue           string            `json:"stamp,omitempty"`
+	DismissedAt          *time.Time        `json:"dismissed_at,omitempty"`
 }
 
 func LoadLastAgentError(metadata map[string]interface{}) (LastAgentError, bool) {
@@ -778,7 +1381,9 @@ func mapToLastAgentError(raw interface{}, out *LastAgentError) error {
 	// Optional bootstrap fields are deliberately decoded independently. A
 	// malformed optional field must not hide a valid legacy session error.
 	optional := map[string]json.RawMessage{}
-	for _, key := range []string{"execution_id", "phase", "attempt_id", "causes"} {
+	for _, key := range []string{
+		"execution_id", "turn_id", "phase", "attempt_id", "causes", "startup_reason", "startup_attempts", "startup_npm_code",
+	} {
 		if value, ok := fields[key]; ok {
 			optional[key] = value
 			delete(fields, key)
@@ -797,6 +1402,12 @@ func mapToLastAgentError(raw interface{}, out *LastAgentError) error {
 			out.ExecutionID = executionID
 		}
 	}
+	if value, ok := optional["turn_id"]; ok {
+		var turnID string
+		if json.Unmarshal(value, &turnID) == nil {
+			out.TurnID = turnID
+		}
+	}
 	if value, ok := optional["phase"]; ok {
 		var phase string
 		if json.Unmarshal(value, &phase) == nil {
@@ -810,12 +1421,87 @@ func mapToLastAgentError(raw interface{}, out *LastAgentError) error {
 		}
 	}
 	if value, ok := optional["causes"]; ok {
-		var causes []AgentErrorCause
-		if json.Unmarshal(value, &causes) == nil {
-			out.Causes = causes
+		out.Causes = decodeAgentErrorCauses(value)
+	}
+	if value, ok := optional["startup_reason"]; ok {
+		var reason string
+		if json.Unmarshal(value, &reason) == nil {
+			out.StartupReason = reason
+		}
+	}
+	if value, ok := optional["startup_attempts"]; ok {
+		var attempts int
+		if json.Unmarshal(value, &attempts) == nil && attempts >= 0 {
+			out.StartupAttempts = attempts
+		}
+	}
+	if value, ok := optional["startup_npm_code"]; ok {
+		var npmCode string
+		if json.Unmarshal(value, &npmCode) == nil {
+			out.StartupNPMCode = npmCode
 		}
 	}
 	return nil
+}
+
+func decodeAgentErrorCauses(raw json.RawMessage) []AgentErrorCause {
+	var items []json.RawMessage
+	if err := json.Unmarshal(raw, &items); err != nil {
+		return nil
+	}
+	causes := make([]AgentErrorCause, 0, min(len(items), maxAgentErrorCauses))
+	for _, item := range items {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(item, &fields); err != nil {
+			continue
+		}
+		var cause AgentErrorCause
+		if json.Unmarshal(fields["operation"], &cause.Operation) != nil ||
+			json.Unmarshal(fields["code"], &cause.Code) != nil {
+			continue
+		}
+		decodeOptionalErrorCauseString(fields, "detail", &cause.Detail)
+		decodeOptionalErrorCauseString(fields, "reason", &cause.Reason)
+		decodeOptionalErrorCauseString(fields, "requested_model", &cause.RequestedModel)
+		decodeOptionalErrorCauseString(fields, "effective_model", &cause.EffectiveModel)
+		decodeOptionalErrorCauseString(fields, "attempted_model", &cause.AttemptedModel)
+		decodeOptionalErrorCauseString(fields, "requested_mode", &cause.RequestedMode)
+		decodeOptionalErrorCauseString(fields, "effective_mode", &cause.EffectiveMode)
+		decodeOptionalErrorCauseString(fields, "requested_setting", &cause.RequestedSetting)
+		decodeOptionalErrorCauseString(fields, "effective_setting", &cause.EffectiveSetting)
+		decodeOptionalErrorCauseString(fields, "setting_config_id", &cause.SettingConfigID)
+		decodeOptionalErrorCauseString(fields, "setting_source", &cause.SettingSource)
+		decodeOptionalErrorCauseString(fields, "runtime_version", &cause.RuntimeVersion)
+		if value, ok := fields["prompt_not_sent"]; ok {
+			var promptNotSent bool
+			if json.Unmarshal(value, &promptNotSent) == nil {
+				cause.PromptNotSent = &promptNotSent
+			}
+		}
+		if value, ok := fields["exit_code"]; ok {
+			var exitCode *int
+			if json.Unmarshal(value, &exitCode) == nil && exitCode != nil {
+				cause.ExitCode = exitCode
+			}
+		}
+		if value, ok := fields["storage"]; ok {
+			var storage AgentErrorStorage
+			if json.Unmarshal(value, &storage) == nil {
+				cause.Storage = &storage
+			}
+		}
+		causes = append(causes, cause)
+	}
+	return causes
+}
+
+func decodeOptionalErrorCauseString(fields map[string]json.RawMessage, key string, target *string) {
+	if value, ok := fields[key]; ok {
+		var decoded string
+		if json.Unmarshal(value, &decoded) == nil {
+			*target = decoded
+		}
+	}
 }
 
 func (e LastAgentError) Stamp() string {
@@ -863,12 +1549,19 @@ const (
 // that the orchestrator should consume to drive a workflow step transition.
 // See ADR 0015 for the lifecycle (set → read → clear).
 type PendingStepCompletionSignal struct {
-	StepID     string    `json:"step_id"`
-	Source     string    `json:"source"`
-	Summary    string    `json:"summary"`
-	Handoff    string    `json:"handoff,omitempty"`
-	Blockers   string    `json:"blockers,omitempty"`
-	SignaledAt time.Time `json:"signaled_at"`
+	// SignalID is minted only for an accepted claim. It fences transition
+	// commitment to this exact source without changing public tool arguments.
+	SignalID string `json:"signal_id,omitempty"`
+	// SourceTurnID is the persisted turn the backend resolved at admission.
+	// Empty means the legacy no-turn compatibility identity.
+	SourceTurnID             string    `json:"source_turn_id,omitempty"`
+	WorkflowStepTransitionID *int64    `json:"workflow_step_transition_id,omitempty"`
+	StepID                   string    `json:"step_id"`
+	Source                   string    `json:"source"`
+	Summary                  string    `json:"summary"`
+	Handoff                  string    `json:"handoff,omitempty"`
+	Blockers                 string    `json:"blockers,omitempty"`
+	SignaledAt               time.Time `json:"signaled_at"`
 }
 
 // LoadSessionRuntimeConfig decodes the runtime-config bag entry from session
@@ -880,6 +1573,30 @@ func LoadSessionRuntimeConfig(metadata map[string]interface{}) (SessionRuntimeCo
 // LoadSessionRuntimeConfigOverrides decodes explicit user runtime selections.
 func LoadSessionRuntimeConfigOverrides(metadata map[string]interface{}) (SessionRuntimeConfig, bool) {
 	return loadSessionRuntimeConfig(metadata, SessionMetaKeyRuntimeConfigOverrides)
+}
+
+// SessionStartingConfigCapturePending reports whether a newly created ACP
+// session still needs its first trustworthy settled configuration captured.
+func SessionStartingConfigCapturePending(metadata map[string]interface{}) bool {
+	if metadata == nil {
+		return false
+	}
+	pending, _ := metadata[SessionMetaKeyStartingConfigCapturePending].(bool)
+	return pending
+}
+
+// LoadUserSessionSettings decodes the latest manual model and selectable
+// option choices recorded for one conversation.
+func LoadUserSessionSettings(metadata map[string]interface{}) (SessionRuntimeConfig, bool) {
+	settings, ok := loadSessionRuntimeConfig(metadata, SessionMetaKeyUserSessionSettings)
+	settings.Mode = ""
+	return settings, ok && !settings.IsZero()
+}
+
+// LoadStartingConfigSeed decodes the settled new-task seed stored on the
+// first session for pre-rule capture.
+func LoadStartingConfigSeed(metadata map[string]interface{}) (SessionRuntimeConfig, bool) {
+	return loadSessionRuntimeConfig(metadata, SessionMetaKeyStartingConfigSeed)
 }
 
 func loadSessionRuntimeConfig(metadata map[string]interface{}, key string) (SessionRuntimeConfig, bool) {
@@ -988,14 +1705,23 @@ func LoadPendingStepSignal(metadata map[string]interface{}) (PendingStepCompleti
 	}
 	switch v := raw.(type) {
 	case PendingStepCompletionSignal:
-		return v, true
+		return v, v.StepID != "" && (v.WorkflowStepTransitionID == nil || *v.WorkflowStepTransitionID >= 0)
 	case map[string]interface{}:
 		out := PendingStepCompletionSignal{
-			StepID:   StringFromAny(v["step_id"]),
-			Source:   StringFromAny(v["source"]),
-			Summary:  StringFromAny(v["summary"]),
-			Handoff:  StringFromAny(v["handoff"]),
-			Blockers: StringFromAny(v["blockers"]),
+			SignalID:     StringFromAny(v["signal_id"]),
+			SourceTurnID: StringFromAny(v["source_turn_id"]),
+			StepID:       StringFromAny(v["step_id"]),
+			Source:       StringFromAny(v["source"]),
+			Summary:      StringFromAny(v["summary"]),
+			Handoff:      StringFromAny(v["handoff"]),
+			Blockers:     StringFromAny(v["blockers"]),
+		}
+		if raw, present := v["workflow_step_transition_id"]; present {
+			entry, valid := WorkflowEntryIDFromAny(raw)
+			if !valid {
+				return PendingStepCompletionSignal{}, false
+			}
+			out.WorkflowStepTransitionID = &entry
 		}
 		if ts, ok := v["signaled_at"].(string); ok {
 			if parsed, err := time.Parse(time.RFC3339Nano, ts); err == nil {
@@ -1029,19 +1755,36 @@ const (
 	// TaskOriginAutomationTask is a normal, user-visible task created by an
 	// automation. Unlike automation_run, it remains in Kanban/sidebar flows.
 	TaskOriginAutomationTask = "automation_task"
+	// TaskOriginCoordinator marks a coordinator's conversation task, created
+	// on popover open and archived/deleted alongside the coordinator.
+	TaskOriginCoordinator     = "coordinator"
+	TaskOriginOfficeAgentChat = "office_agent_chat"
+	TaskOriginAgentProject    = "agent_project"
 )
+
+// IsAutomationTaskOrigin reports whether origin identifies work whose turn
+// lifecycle is owned by the automation coordinator.
+func IsAutomationTaskOrigin(origin string) bool {
+	return origin == TaskOriginAutomationRun || origin == TaskOriginAutomationTask
+}
 
 // Task represents a task in the database
 type Task struct {
-	ID             string       `json:"id"`
-	WorkspaceID    string       `json:"workspace_id"`
-	WorkflowID     string       `json:"workflow_id"`
-	WorkflowStepID string       `json:"workflow_step_id"`
-	Title          string       `json:"title"`
-	Description    string       `json:"description"`
-	State          v1.TaskState `json:"state"`
-	Priority       string       `json:"priority"`
-	Position       int          `json:"position"` // Order within workflow step
+	ExecutionGrade         string `json:"execution_grade"`
+	ID                     string `json:"id"`
+	WorkspaceID            string `json:"workspace_id"`
+	InitialWorkspaceLayout string `json:"initial_workspace_layout,omitempty"`
+	WorkflowID             string `json:"workflow_id"`
+	WorkflowStepID         string `json:"workflow_step_id"`
+	// WorkflowAgentOverrides is scoped to WorkflowID and expands the grouped
+	// create choice into fixed step bindings. It is nil for ordinary tasks.
+	WorkflowAgentOverrides *WorkflowAgentOverrides `json:"workflow_agent_overrides,omitempty"`
+	Title                  string                  `json:"title"`
+	Description            string                  `json:"description"`
+	FlagNote               string                  `json:"flag_note"`
+	State                  v1.TaskState            `json:"state"`
+	Priority               string                  `json:"priority"`
+	Position               int                     `json:"position"` // Order within workflow step
 	// WIPAdmitted indicates whether this task consumes an active slot in its
 	// current workflow step. Queued tasks remain visible but do not consume the
 	// destination step's WIP capacity.
@@ -1094,11 +1837,14 @@ type Task struct {
 	// assignee above: a task can carry both, and setting one never clears the
 	// other. It is advisory and gates nothing; taking a task over is a
 	// reassignment plus a prompt, not a lock.
-	AssigneeUserID string `json:"assignee_user_id,omitempty"`
-	Origin         string `json:"origin,omitempty"`     // manual, agent_created, routine
-	ProjectID      string `json:"project_id,omitempty"` // FK to office project
-	Labels         string `json:"labels,omitempty"`     // JSON array string, default "[]"
-	Identifier     string `json:"identifier,omitempty"` // e.g. "KAN-42"
+	AssigneeUserID        string `json:"assignee_user_id,omitempty"`
+	Origin                string `json:"origin,omitempty"`     // manual, agent_created, routine
+	ProjectID             string `json:"project_id,omitempty"` // FK to office project
+	AgentProjectID        string `json:"agent_project_id,omitempty"`
+	AgentProjectTier      string `json:"agent_project_tier,omitempty"`
+	AgentProjectProfileID string `json:"agent_project_profile_id,omitempty"`
+	Labels                string `json:"labels,omitempty"`     // JSON array string, default "[]"
+	Identifier            string `json:"identifier,omitempty"` // e.g. "KAN-42"
 
 	// ExternalID is a caller-supplied identity used for create-idempotency
 	// (docs/specs/tasks/requirements/external-id-idempotency.md). Empty when the task
@@ -1117,6 +1863,95 @@ type Task struct {
 	// tasks always come back false. UI callers gate office-only surfaces on
 	// this (e.g. the "Open in office view" topbar link).
 	IsFromOffice bool `json:"is_from_office,omitempty"`
+
+	// CreationAttachmentClaim carries the authenticated file-backed set that
+	// must be claimed in the same transaction as this task row. It is internal
+	// insertion input: public metadata can never populate it.
+	CreationAttachmentClaim *TaskCreationAttachmentClaim `json:"-"`
+}
+
+// TaskCreationAttachmentClaim is the ordered, authenticated creation
+// attachment set admitted with a task insert. Only identity, ownership, and
+// order live here; canonical metadata and bytes stay in the attachment
+// registry.
+type TaskCreationAttachmentClaim struct {
+	OwnerID     string
+	WorkspaceID string
+	IDs         []string
+}
+
+const (
+	TaskManagementClaimAcquire     = "acquire"
+	TaskManagementClaimTransfer    = "transfer"
+	TaskManagementClaimRelease     = "release"
+	TaskManagementClaimAcquired    = "acquired"
+	TaskManagementClaimReleased    = "released"
+	TaskManagementClaimTransferred = "transferred"
+)
+
+// TaskManagementClaim is the durable owner projection for an optional
+// plugin-owned task manager. An empty InstallationID represents a released
+// claim; Generation continues to increase across releases and reacquisitions.
+type TaskManagementClaim struct {
+	TaskID          string     `json:"task_id"`
+	WorkspaceID     string     `json:"workspace_id"`
+	OwnerKind       string     `json:"owner_kind"`
+	OwnerActorID    string     `json:"owner_actor_id,omitempty"`
+	InstallationID  string     `json:"installation_id,omitempty"`
+	InstanceKey     string     `json:"instance_key,omitempty"`
+	Generation      int64      `json:"generation"`
+	ResourceVersion string     `json:"resource_version"`
+	AcquiredAt      *time.Time `json:"acquired_at,omitempty"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+	UpdatedByActor  string     `json:"updated_by_actor,omitempty"`
+}
+
+// TaskManagementClaimChange is an optimistic, task-scoped ownership command.
+// Both observed versions are required so a command cannot act on an older task
+// or replace a claim that changed after the UI or plugin read it.
+type TaskManagementClaimChange struct {
+	Action                       string
+	TaskID                       string
+	WorkspaceID                  string
+	ExpectedTaskResourceVersion  string
+	ExpectedClaimResourceVersion string
+	InstallationID               string
+	InstanceKey                  string
+	OwnerKind                    string
+	OwnerActorID                 string
+	ActorID                      string
+	ActorInstallationID          string
+	ActorInstanceKey             string
+	Reason                       string
+}
+
+// TaskManagementClaimFence is the captured manager identity attached to an
+// exact plugin mutation. It is checked inside the task write transaction.
+type TaskManagementClaimFence struct {
+	InstallationID string
+	InstanceKey    string
+	Generation     int64
+}
+
+// TaskManagementClaimHistory is an immutable record of one owner transition.
+type TaskManagementClaimHistory struct {
+	ID                     string    `db:"id" json:"id"`
+	TaskID                 string    `db:"task_id" json:"task_id"`
+	WorkspaceID            string    `db:"workspace_id" json:"workspace_id"`
+	Action                 string    `db:"action" json:"action"`
+	PreviousOwnerKind      string    `db:"previous_owner_kind" json:"previous_owner_kind,omitempty"`
+	PreviousOwnerActorID   string    `db:"previous_owner_actor_id" json:"previous_owner_actor_id,omitempty"`
+	PreviousInstallationID string    `db:"previous_installation_id" json:"previous_installation_id,omitempty"`
+	PreviousInstanceKey    string    `db:"previous_instance_key" json:"previous_instance_key,omitempty"`
+	InstallationID         string    `db:"installation_id" json:"installation_id,omitempty"`
+	InstanceKey            string    `db:"instance_key" json:"instance_key,omitempty"`
+	OwnerKind              string    `db:"owner_kind" json:"owner_kind,omitempty"`
+	OwnerActorID           string    `db:"owner_actor_id" json:"owner_actor_id,omitempty"`
+	Generation             int64     `db:"generation" json:"generation"`
+	ActorID                string    `db:"actor_id" json:"actor_id"`
+	Reason                 string    `db:"reason" json:"reason"`
+	ResourceVersion        string    `db:"resource_version" json:"resource_version"`
+	CreatedAt              time.Time `db:"created_at" json:"created_at"`
 }
 
 // IsOfficeOwnedAndAssigned reports whether runtime behavior belongs to an
@@ -1190,7 +2025,7 @@ func HasStartWhenUnblockedIntent(task *Task) bool {
 // every dependency chain, because admission happens at create time for any task
 // entering a step with room.
 func DropWIPDeferredLaunch(task *Task) {
-	if task == nil || task.Metadata == nil || HasStartWhenUnblockedIntent(task) {
+	if task == nil || task.Metadata == nil || HasStartWhenUnblockedIntent(task) || HasCeilingDeferredIntent(task) {
 		return
 	}
 	delete(task.Metadata, MetaKeyDeferredLaunch)
@@ -1272,10 +2107,11 @@ const (
 
 // Workflow represents a task workflow
 type Workflow struct {
-	ID          string `json:"id"`
-	WorkspaceID string `json:"workspace_id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	CreatedByUserID string `json:"-"`
+	ID              string `json:"id"`
+	WorkspaceID     string `json:"workspace_id"`
+	Name            string `json:"name"`
+	Description     string `json:"description"`
 	// Prompt is optional workflow-level agent instructions prepended at
 	// every step entry before the step prompt. Empty means off.
 	Prompt             string  `json:"prompt,omitempty"`
@@ -1295,9 +2131,13 @@ type Workflow struct {
 	// values fall back to "kanban" via the schema default. Backend code
 	// MUST NOT branch on this field — it is a presentation hint, not a
 	// behavioural invariant.
-	Style     string    `json:"style,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Style string `json:"style,omitempty"`
+	// AutoApproveForkCI lets this workflow authorize GitHub Actions runs for
+	// linked public fork pull requests when GitHub requires maintainer
+	// approval. Off by default; only the workflow editor grants it.
+	AutoApproveForkCI bool      `json:"auto_approve_fork_ci"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 // WorkspaceNameImproveKandev is the exact name of the dedicated Improve Kandev
@@ -1314,10 +2154,11 @@ func (w *Workspace) IsImproveKandev() bool {
 
 // Workspace represents a workspace
 type Workspace struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	OwnerID     string `json:"owner_id"`
+	ID                string `json:"id"`
+	Name              string `json:"name"`
+	Description       string `json:"description"`
+	OwnerID           string `json:"owner_id"`
+	OwnershipRevision int64  `json:"ownership_revision"`
 	// OrgID is the owning tenant. Empty means organizations are off or the
 	// tenancy migration has not run.
 	OrgID string `json:"org_id,omitempty"`
@@ -1329,6 +2170,8 @@ type Workspace struct {
 	DefaultEnvironmentID        *string   `json:"default_environment_id,omitempty"`
 	DefaultAgentProfileID       *string   `json:"default_agent_profile_id,omitempty"`
 	DefaultConfigAgentProfileID *string   `json:"default_config_agent_profile_id,omitempty"`
+	ACPIdleSuspensionEnabled    bool      `json:"acp_idle_suspension_enabled"`
+	ACPIdleTimeoutMinutes       int       `json:"acp_idle_timeout_minutes"`
 	CreatedAt                   time.Time `json:"created_at"`
 	UpdatedAt                   time.Time `json:"updated_at"`
 
@@ -1343,6 +2186,7 @@ type TaskRepository struct {
 	ID                            string                 `json:"id"`
 	TaskID                        string                 `json:"task_id"`
 	RepositoryID                  string                 `json:"repository_id"`
+	WorkspaceRelativePath         string                 `json:"workspace_relative_path,omitempty"`
 	BaseBranch                    string                 `json:"base_branch"`
 	CheckoutBranch                string                 `json:"checkout_branch,omitempty"`
 	BranchPolicyID                string                 `json:"branch_policy_id,omitempty"`
@@ -1356,27 +2200,37 @@ type TaskRepository struct {
 	UpdatedAt                     time.Time              `json:"updated_at"`
 }
 
+// TaskRepositoryInheritedCheckoutReuseOnlyMetadataKey marks a copied
+// inherited checkout selector that identifies a shared workspace slot but
+// must not pin a fresh checkout after an executor transition.
+const TaskRepositoryInheritedCheckoutReuseOnlyMetadataKey = "inherited_checkout_reuse_only"
+
 // TaskWorkspaceFolder is a canonical host-folder attachment owned by a task.
 // It stays separate from TaskRepository because folders are not Git sources.
 type TaskWorkspaceFolder struct {
-	ID          string    `json:"id"`
-	TaskID      string    `json:"task_id"`
-	LocalPath   string    `json:"local_path"`
-	DisplayName string    `json:"display_name"`
-	Position    int       `json:"position"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID                    string    `json:"id"`
+	TaskID                string    `json:"task_id"`
+	LocalPath             string    `json:"local_path"`
+	DisplayName           string    `json:"display_name"`
+	WorkspaceRelativePath string    `json:"workspace_relative_path,omitempty"`
+	Position              int       `json:"position"`
+	CreatedAt             time.Time `json:"created_at"`
+	UpdatedAt             time.Time `json:"updated_at"`
 }
 
 // WorkspaceSourceBatch identifies exactly the durable rows created by one
 // attachment operation, so a later materialization failure can compensate
 // without touching pre-existing sources.
 type WorkspaceSourceBatch struct {
-	TaskID                    string                            `json:"task_id"`
-	Sources                   []WorkspaceSource                 `json:"sources,omitempty"`
-	RepositoryUpdates         []WorkspaceSourceRepositoryUpdate `json:"repository_updates,omitempty"`
-	ExpectedParentID          string                            `json:"-"`
-	ExpectedParentWorkspaceID string                            `json:"-"`
+	TaskID            string                            `json:"task_id"`
+	Sources           []WorkspaceSource                 `json:"sources,omitempty"`
+	RepositoryUpdates []WorkspaceSourceRepositoryUpdate `json:"repository_updates,omitempty"`
+	// RepositoryPlacement is server-validated operation state. It is present
+	// only for the explicit repository-only attachment flow.
+	RepositoryPlacement       string `json:"repository_placement,omitempty"`
+	PreviewRevision           string `json:"-"`
+	ExpectedParentID          string `json:"-"`
+	ExpectedParentWorkspaceID string `json:"-"`
 }
 
 // WorkspaceSourceRepositoryUpdate records a legacy association branch derived
@@ -1397,6 +2251,15 @@ type WorkspaceSource struct {
 
 // MessageAuthorType represents who authored a message
 type MessageAuthorType string
+
+const (
+	MessageMetaKeyDeliveryStatus = "delivery_status"
+	MessageDeliveryStatusBlocked = "blocked"
+	// MessageDeliveryStatusNotDelivered marks a user message whose Send Now
+	// claim could neither deliver nor restore it. The message stays in the
+	// history so the user can send it again.
+	MessageDeliveryStatusNotDelivered = "not_delivered"
+)
 
 const (
 	// MessageAuthorUser indicates a message from a human user
@@ -1472,6 +2335,59 @@ const (
 	PermissionStatusExpired PermissionStatus = "expired"
 )
 
+// PermissionDecision records the option and policy source that resolved a
+// permission request. Human decisions continue to use PermissionResolutionAudit;
+// this metadata shape is also available to other decision sources.
+type PermissionDecision struct {
+	OptionID   string `json:"option_id"`
+	OptionKind string `json:"option_kind"`
+	Source     string `json:"source"`
+}
+
+// PermissionPresentation controls how a permission request appears in chat.
+// It is presentation data only: live agentctl requests remain the authority
+// for whether a request can be answered. An absent or unknown stored value
+// retains the legacy interactive behavior.
+type PermissionPresentation string
+
+const (
+	// PermissionPresentationAutomatic marks a request the backend is resolving
+	// automatically. Chat shows the ordinary tool progress, never input controls.
+	PermissionPresentationAutomatic PermissionPresentation = "automatic"
+	// PermissionPresentationInteractive marks a request that needs a person.
+	PermissionPresentationInteractive PermissionPresentation = "interactive"
+	// PermissionPresentationUnavailable marks a decision whose delivery is
+	// uncertain or failed. Chat shows non-actionable feedback.
+	PermissionPresentationUnavailable PermissionPresentation = "unavailable"
+)
+
+// PermissionPresentationMetadataKey is the message metadata field that carries
+// PermissionPresentation. Readers treat an absent or unknown value as legacy
+// interactive behavior.
+const PermissionPresentationMetadataKey = "permission_presentation"
+
+// PermissionRequestMessageOptions carries everything the initial permission
+// transcript row must persist before publication.
+type PermissionRequestMessageOptions struct {
+	// Decision marks an already-resolved automatic decision for older events.
+	Decision *PermissionDecision
+	// Presentation controls whether chat renders this row as an input request.
+	Presentation PermissionPresentation
+}
+
+// PermissionPresentationUpdate changes one exact permission row's presentation.
+// RequirePresentation and RequireUnclaimed constrain the conditional update so
+// a concurrent resolver or replacement cannot be overwritten.
+type PermissionPresentationUpdate struct {
+	TaskID              string
+	SessionID           string
+	RequestID           string
+	PendingID           string
+	Presentation        PermissionPresentation
+	RequirePresentation PermissionPresentation
+	RequireUnclaimed    bool
+}
+
 type PermissionResolutionActorKind string
 
 const (
@@ -1479,6 +2395,12 @@ const (
 	PermissionActorPersonalAccessToken PermissionResolutionActorKind = "personal_access_token"
 	PermissionActorAutomation          PermissionResolutionActorKind = "automation"
 	PermissionActorSynthetic           PermissionResolutionActorKind = "synthetic"
+	// PermissionActorCoordinatorUnattended marks a denial made by the backend
+	// for a coordinator's unattended turn, where no person is present.
+	PermissionActorCoordinatorUnattended PermissionResolutionActorKind = "coordinator_unattended"
+	// PermissionActorLinkedIdentity marks a Kandev user who decided on an
+	// external surface linked to their account, relayed by a plugin.
+	PermissionActorLinkedIdentity PermissionResolutionActorKind = "linked_identity"
 )
 
 type PermissionResolutionSource string
@@ -1487,10 +2409,17 @@ const (
 	PermissionSourceWeb         PermissionResolutionSource = "web"
 	PermissionSourceExternalMCP PermissionResolutionSource = "external_mcp"
 	PermissionSourceAutomation  PermissionResolutionSource = "automation"
+	PermissionSourceAutoApprove PermissionResolutionSource = "auto_approve"
 	// PermissionSourceAutomationMCP identifies a resolution made by the
 	// fixed in-session coordinator surface. It is distinct from legacy
 	// backend automation and from the authenticated external MCP bridge.
 	PermissionSourceAutomationMCP PermissionResolutionSource = "automation_mcp"
+	// PermissionSourceCoordinatorWake identifies a denial made during a
+	// coordinator wake's unattended turn.
+	PermissionSourceCoordinatorWake PermissionResolutionSource = "coordinator_wake"
+	// PermissionSourcePlugin identifies a response a plugin relayed with a
+	// receipt minted for a linked Kandev user.
+	PermissionSourcePlugin PermissionResolutionSource = "plugin"
 )
 
 type PermissionResolutionResult string
@@ -1519,6 +2448,8 @@ type PermissionResolutionAudit struct {
 	SelectedAt  time.Time                     `json:"selected_at"`
 	FinalizedAt *time.Time                    `json:"finalized_at,omitempty"`
 	Result      PermissionResolutionResult    `json:"result"`
+	// UnattendedTurnID is the coordinator unattended turn row a denial belongs to.
+	UnattendedTurnID string `json:"unattended_turn_id,omitempty"`
 }
 
 type PermissionResolutionClaimOutcome string
@@ -1534,6 +2465,10 @@ type PermissionResolutionClaimRequest struct {
 	TaskID    string
 	SessionID string
 	Audit     PermissionResolutionAudit
+	// AutomaticOnly restricts the claim to a row that is still automatic (or
+	// predates presentation metadata). The automatic resolver uses it so a row
+	// already promoted to a person's fallback cannot be claimed automatically.
+	AutomaticOnly bool
 }
 
 type PermissionResolutionClaimResult struct {
@@ -1603,7 +2538,29 @@ type Message struct {
 	// non-user messages and for legacy 12-column reads, and serialized only
 	// when > 0 (json omitempty).
 	PromptIndex int `json:"prompt_index,omitempty"`
+	// PayloadDigest is the SHA-256 digest of a large tool payload (currently
+	// shell command stdout/stderr) that CreateMessage/UpdateMessage
+	// externalized into task_message_payloads instead of inlining in
+	// Metadata. Empty when the message's metadata was small enough to stay
+	// inline. Internal repository/service bookkeeping only - never
+	// serialized to API/WS clients (json "-"): the client-visible signal is
+	// already the has_output/stdout_bytes summary ProjectMessageMetadata
+	// leaves in Metadata, and GetMessage is the only reader that resolves
+	// this digest, via RehydrateMessagePayload, for explicit authorized
+	// detail loading (see httpGetShellOutput).
+	PayloadDigest string `json:"-"`
+	// PayloadSize is the uncompressed byte size of the externalized payload
+	// referenced by PayloadDigest. Zero when PayloadDigest is empty.
+	PayloadSize int64 `json:"-"`
 }
+
+// WorkflowReviewNoChangesMessageIDPrefix reserves server-generated IDs for
+// automatic workflow review skip notices.
+const WorkflowReviewNoChangesMessageIDPrefix = "workflow-review-no-changes:"
+
+// WorkflowReplacementAttachFailedMessageIDPrefix reserves server-generated IDs
+// for source-chat notices about a refused workflow replacement attach.
+const WorkflowReplacementAttachFailedMessageIDPrefix = "workflow-replacement-attach-failed:"
 
 // ToAPI converts internal Message to API type.
 // Only true system-injected content (wrapped in <kandev-system> tags) is stripped
@@ -1656,9 +2613,10 @@ func copyMetadata(m map[string]any) map[string]any {
 // A turn starts when a user sends a prompt and ends when the agent completes,
 // cancels, or errors.
 type Turn struct {
-	ID            string `json:"id"`
-	TaskSessionID string `json:"session_id"`
-	TaskID        string `json:"task_id"`
+	ID             string `json:"id"`
+	TaskSessionID  string `json:"session_id"`
+	TaskID         string `json:"task_id"`
+	UsageBindingID string `json:"-"`
 	// ExecutionProfileID and RouteGeneration are immutable attribution for the
 	// concrete route that started this turn. They are kept alongside the
 	// existing metadata during the compatibility migration so old rows remain
@@ -1690,6 +2648,8 @@ const (
 
 // String returns the underlying string value for the review status.
 func (r ReviewStatus) String() string { return string(r) }
+
+const OpenCodeWakeupMetadataKey = "opencode_wakeups"
 
 // TaskSessionState represents the state of an agent session
 type TaskSessionState string
@@ -1759,45 +2719,113 @@ type SessionBranchInfo struct {
 	Branch      string
 }
 
+// TaskSessionStateLayout records where a session's native agent state lives.
+// The value is pinned at the first native creation and survives Stop, idle
+// parking, and backend restart so a resumed conversation never moves to a
+// different CLI home. An empty value means the session is known but has not
+// needed native state yet; TaskSession.StateLayoutKnown distinguishes that
+// explicit state from a historical row that predates the column.
+type TaskSessionStateLayout string
+
+const (
+	// TaskSessionStateLayoutLegacyHome is a historical remote home
+	// (SSH/Sprites) or the Kubernetes tmpfs home from before the state plane.
+	TaskSessionStateLayoutLegacyHome TaskSessionStateLayout = "legacy_home"
+	// TaskSessionStateLayoutLegacyDockerHostDir is the historical
+	// <kandev-home>/agent-sessions/<instance_id> bind mount used by Docker.
+	TaskSessionStateLayoutLegacyDockerHostDir TaskSessionStateLayout = "legacy_docker_host_dir"
+	// TaskSessionStateLayoutEphemeralHomeOnly keeps native state on compute
+	// that does not survive replacement.
+	TaskSessionStateLayoutEphemeralHomeOnly TaskSessionStateLayout = "ephemeral_home_only"
+	// TaskSessionStateLayoutDurableStateV1 uses the executor's private
+	// per-session state plane.
+	TaskSessionStateLayoutDurableStateV1 TaskSessionStateLayout = "durable_state_v1"
+)
+
+// Valid reports whether the layout is one of the persisted, non-empty values.
+// The empty string is not a layout; callers treat it as unpinned only when
+// TaskSession.StateLayoutKnown is true.
+func (l TaskSessionStateLayout) Valid() bool {
+	switch l {
+	case TaskSessionStateLayoutLegacyHome,
+		TaskSessionStateLayoutLegacyDockerHostDir,
+		TaskSessionStateLayoutEphemeralHomeOnly,
+		TaskSessionStateLayoutDurableStateV1:
+		return true
+	default:
+		return false
+	}
+}
+
+// TaskSessionStateLayoutPin is one conditional write of a session's native
+// state layout. Empty ownership fields are not checked.
+type TaskSessionStateLayoutPin struct {
+	SessionID      string
+	Layout         TaskSessionStateLayout
+	ExpectedState  TaskSessionState
+	StartAttemptID string
+	EnvironmentID  string
+	IncarnationID  string
+}
+
 // TaskSession represents a persistent agent execution session for a task.
 // This replaces the in-memory TaskExecution tracking and survives backend restarts.
 type TaskSession struct {
-	ID                     string                 `json:"id"`
-	TaskID                 string                 `json:"task_id"`
-	QueueIncarnationID     string                 `json:"queue_incarnation_id"`
-	Name                   string                 `json:"name,omitempty"`       // Optional user-supplied label shown on the session tab
-	AgentExecutionID       string                 `json:"agent_execution_id"`   // Docker container/agent execution
-	ContainerID            string                 `json:"container_id"`         // Docker container ID for cleanup
-	AgentProfileID         string                 `json:"agent_profile_id"`     // ID of the agent profile used
-	ExecutionProfileID     string                 `json:"execution_profile_id"` // Concrete profile used for this execution
-	RouteGeneration        int64                  `json:"route_generation,omitempty"`
-	RouteState             string                 `json:"route_state,omitempty"`
-	RouteReason            string                 `json:"route_reason,omitempty"`
-	DownstreamACPSessionID string                 `json:"downstream_acp_session_id,omitempty"`
-	RouteErrorCode         string                 `json:"route_error_code,omitempty"`
-	RouteErrorClass        string                 `json:"route_error_class,omitempty"`
-	RouteCatalogueVersion  string                 `json:"route_catalogue_version,omitempty"`
-	RouteRetryOrdinal      int64                  `json:"route_retry_ordinal,omitempty"`
-	RouteDeadline          *time.Time             `json:"route_deadline,omitempty"`
-	RoutePendingOutcome    string                 `json:"route_pending_outcome,omitempty"`
-	ExecutorID             string                 `json:"executor_id"`
-	ExecutorProfileID      string                 `json:"executor_profile_id"`
-	EnvironmentID          string                 `json:"environment_id"`
-	RepositoryID           string                 `json:"repository_id"`   // Primary repository (for backward compatibility)
-	BaseBranch             string                 `json:"base_branch"`     // Primary base branch (for backward compatibility)
-	BaseCommitSHA          string                 `json:"base_commit_sha"` // Git commit SHA at session start (for cumulative diff)
-	WorkspacePath          string                 `json:"workspace_path"`  // Effective task workspace root; legacy repo-less sessions may use the picked host folder
-	Worktrees              []*TaskEnvironmentRepo `json:"-"`               // Environment repository rows for this session's workspace
-	AgentProfileSnapshot   map[string]interface{} `json:"agent_profile_snapshot,omitempty"`
-	ExecutorSnapshot       map[string]interface{} `json:"executor_snapshot,omitempty"`
-	EnvironmentSnapshot    map[string]interface{} `json:"environment_snapshot,omitempty"`
-	RepositorySnapshot     map[string]interface{} `json:"repository_snapshot,omitempty"`
-	State                  TaskSessionState       `json:"state"`
-	ErrorMessage           string                 `json:"error_message,omitempty"`
-	Metadata               map[string]interface{} `json:"metadata,omitempty"`
-	StartedAt              time.Time              `json:"started_at"`
-	CompletedAt            *time.Time             `json:"completed_at,omitempty"`
-	UpdatedAt              time.Time              `json:"updated_at"`
+	// DefaultSessionID is populated only by the task navigation projection.
+	DefaultSessionID    string `json:"-" db:"-"`
+	ExecutorActorUserID string `json:"-"`
+	ID                  string `json:"id"`
+	TaskID              string `json:"task_id"`
+	QueueIncarnationID  string `json:"queue_incarnation_id"`
+	Name                string `json:"name,omitempty"`     // Optional user-supplied label shown on the session tab
+	AgentExecutionID    string `json:"agent_execution_id"` // Docker container/agent execution
+	ContainerID         string `json:"container_id"`       // Docker container ID for cleanup
+	// ExecutionRuntime is the observed runtime recorded by executors_running
+	// for this session's execution. Empty means unknown; it is never derived
+	// from the selected executor configuration.
+	ExecutionRuntime       string     `json:"execution_runtime,omitempty"`
+	AgentProfileID         string     `json:"agent_profile_id"`     // ID of the agent profile used
+	ExecutionProfileID     string     `json:"execution_profile_id"` // Concrete profile used for this execution
+	RouteGeneration        int64      `json:"route_generation,omitempty"`
+	RouteState             string     `json:"route_state,omitempty"`
+	RouteReason            string     `json:"route_reason,omitempty"`
+	DownstreamACPSessionID string     `json:"downstream_acp_session_id,omitempty"`
+	RouteErrorCode         string     `json:"route_error_code,omitempty"`
+	RouteErrorClass        string     `json:"route_error_class,omitempty"`
+	RouteCatalogueVersion  string     `json:"route_catalogue_version,omitempty"`
+	RouteRetryOrdinal      int64      `json:"route_retry_ordinal,omitempty"`
+	RouteDeadline          *time.Time `json:"route_deadline,omitempty"`
+	RoutePendingOutcome    string     `json:"route_pending_outcome,omitempty"`
+	ExecutorID             string     `json:"executor_id"`
+	ExecutorProfileID      string     `json:"executor_profile_id"`
+	EnvironmentID          string     `json:"environment_id"`
+	RepositoryID           string     `json:"repository_id"`   // Primary repository (for backward compatibility)
+	BaseBranch             string     `json:"base_branch"`     // Primary base branch (for backward compatibility)
+	BaseCommitSHA          string     `json:"base_commit_sha"` // Git commit SHA at session start (for cumulative diff)
+	WorkspacePath          string     `json:"workspace_path"`  // Effective task workspace root; legacy repo-less sessions may use the picked host folder
+	// AgentWorkspacePath is the confirmed native-session working directory.
+	// It can differ from WorkspacePath after a live attachment promotes the
+	// Files root without moving the running agent. Read-only projection of the
+	// current harness generation; empty means unknown.
+	AgentWorkspacePath string `json:"agent_workspace_path,omitempty"`
+	// StateLayout is the pinned native state location for this session. It is
+	// empty until the first native creation records it. StateLayoutKnown is
+	// false for historical rows whose column is SQL NULL.
+	StateLayout                 TaskSessionStateLayout `json:"state_layout,omitempty"`
+	StateLayoutKnown            bool                   `json:"-"`
+	Worktrees                   []*TaskEnvironmentRepo `json:"-"` // Environment repository rows for this session's workspace
+	AgentProfileSnapshot        map[string]interface{} `json:"agent_profile_snapshot,omitempty"`
+	ExecutorSnapshot            map[string]interface{} `json:"executor_snapshot,omitempty"`
+	EnvironmentSnapshot         map[string]interface{} `json:"environment_snapshot,omitempty"`
+	RepositorySnapshot          map[string]interface{} `json:"repository_snapshot,omitempty"`
+	State                       TaskSessionState       `json:"state"`
+	ErrorMessage                string                 `json:"error_message,omitempty"`
+	Metadata                    map[string]interface{} `json:"metadata,omitempty"`
+	StartedAt                   time.Time              `json:"started_at"`
+	CompletedAt                 *time.Time             `json:"completed_at,omitempty"`
+	UpdatedAt                   time.Time              `json:"updated_at"`
+	AdmittedExecutionGrade      string                 `json:"admitted_execution_grade"`
+	AdmittedExecutionGradeKnown bool                   `json:"admitted_execution_grade_known"`
 
 	// Environment reference
 	TaskEnvironmentID string `json:"task_environment_id,omitempty"` // FK to task_environments for shared env
@@ -1824,6 +2852,11 @@ type TaskSession struct {
 	// the divider before overwriting it.
 	LastReadMessageID string `json:"last_read_message_id,omitempty"`
 
+	// CopilotManagedPluginsWarningAt is the first committed non-blocking
+	// Copilot managed-plugin refresh warning for this session. Nil means the
+	// warning has not been observed. See REQ-AGENTS-ACP-SESSION-EVENTS-008.
+	CopilotManagedPluginsWarningAt *time.Time `json:"copilot_managed_plugins_warning_at,omitempty"`
+
 	// Usage/cost rollup columns (docs/specs/task-cost-ledger/spec.md AC-28,
 	// AC-29). task_usage_events is the source of truth; these are the
 	// running totals internal/task/usage's writer maintains transactionally
@@ -1834,26 +2867,112 @@ type TaskSession struct {
 	TokensOut      int64 `json:"tokens_out"`
 }
 
+// SessionRuntimeConfigOwner identifies the concrete route that owns runtime
+// configuration requests for a session.
+type SessionRuntimeConfigOwner struct {
+	ExecutionProfileID string
+	RouteGeneration    int64
+}
+
+// WorkspaceRecoveryErrorObservation is the session and environment identity
+// captured before selected-workspace inspection. Repository writers compare
+// every field in the same transaction that records the recovery error.
+type WorkspaceRecoveryErrorObservation struct {
+	TaskID                 string
+	SessionID              string
+	TaskEnvironmentID      string
+	EnvironmentOwnerTaskID string
+	OwnershipGeneration    int64
+	SelectionSnapshot      WorkspaceRecoverySelectionSnapshot
+	SessionState           TaskSessionState
+	AgentExecutionID       string
+	ExpectedErrorStamp     string
+}
+
+// ActiveSessionCancellationCandidate is the compare-and-set snapshot used by
+// the active-session stall healer. An empty ExpectedTurnID means that no turn
+// may be active when the cancellation is written.
+type ActiveSessionCancellationCandidate struct {
+	SessionID           string
+	ExpectedUpdatedAt   time.Time
+	ExpectedLastEventAt time.Time
+	ExpectedTurnID      string
+}
+
+// ActiveSessionRecoveryCandidate is the compare-and-set snapshot used by
+// session reconciliation when execution loss should return a conversation to
+// WAITING_FOR_INPUT. The observed state, activity clock, and turn identity
+// must still match at the write boundary; a newer launch, message, or turn
+// therefore owns the session and prevents stale recovery.
+type ActiveSessionRecoveryCandidate struct {
+	TaskID            string
+	SessionID         string
+	ExpectedState     TaskSessionState
+	ExpectedUpdatedAt time.Time
+	// RecoveredUpdatedAt is populated from the durable settlement on retry.
+	// The initial candidate leaves it zero because the repository assigns the
+	// committed generation when it performs the state transition.
+	RecoveredUpdatedAt               time.Time
+	ExpectedLastEventAt              time.Time
+	ExpectedTurnID                   string
+	ExpectedExecutorID               string
+	ExpectedExecutorAgentExecutionID string
+	ExpectedExecutorUpdatedAt        time.Time
+}
+
+// PluginSessionFilter describes the bounded, cross-task session read used by
+// the plugin Host data API. Implementations should apply the workspace/task,
+// state, identity, and updated-since predicates before pagination so a plugin
+// reconciliation pass does not enumerate every task and session in memory.
+type PluginSessionFilter struct {
+	WorkspaceIDs []string
+	TaskIDs      []string
+	SessionIDs   []string
+	States       []TaskSessionState
+	UpdatedSince *time.Time
+	// ExcludeInternal applies the same config-task and automation-origin
+	// visibility rules as workspace task lists. Explicit task-id reads keep
+	// the legacy Host contract and leave this false.
+	ExcludeInternal bool
+	Limit           int
+	Offset          int
+}
+
+// observedExecutionRuntime projects an empty observed runtime as nil so a
+// response distinguishes "unknown" from any configured selection.
+func observedExecutionRuntime(runtime string) interface{} {
+	if runtime == "" {
+		return nil
+	}
+	return runtime
+}
+
 // ToAPI converts internal TaskSession to API type
 // TODO: Add v1.TaskSession type to pkg/api/v1/
 func (s *TaskSession) ToAPI() map[string]interface{} {
 	result := map[string]interface{}{
-		"id":                   s.ID,
-		"task_id":              s.TaskID,
-		"queue_incarnation_id": s.QueueIncarnationID,
-		"agent_execution_id":   s.AgentExecutionID,
-		"container_id":         s.ContainerID,
-		"agent_profile_id":     s.AgentProfileID,
-		"execution_profile_id": s.ExecutionProfileID,
-		"executor_id":          s.ExecutorID,
-		"executor_profile_id":  s.ExecutorProfileID,
-		"environment_id":       s.EnvironmentID,
-		"repository_id":        s.RepositoryID,
-		"base_branch":          s.BaseBranch,
-		"base_commit_sha":      s.BaseCommitSHA,
-		"state":                string(s.State),
-		"started_at":           s.StartedAt,
-		"updated_at":           s.UpdatedAt,
+		"id":                             s.ID,
+		"task_id":                        s.TaskID,
+		"queue_incarnation_id":           s.QueueIncarnationID,
+		"agent_execution_id":             s.AgentExecutionID,
+		"container_id":                   s.ContainerID,
+		"execution_runtime":              observedExecutionRuntime(s.ExecutionRuntime),
+		"agent_profile_id":               s.AgentProfileID,
+		"execution_profile_id":           s.ExecutionProfileID,
+		"executor_id":                    s.ExecutorID,
+		"executor_profile_id":            s.ExecutorProfileID,
+		"environment_id":                 s.EnvironmentID,
+		"repository_id":                  s.RepositoryID,
+		"base_branch":                    s.BaseBranch,
+		"base_commit_sha":                s.BaseCommitSHA,
+		"state":                          string(s.State),
+		"started_at":                     s.StartedAt,
+		"updated_at":                     s.UpdatedAt,
+		"admitted_execution_grade":       s.AdmittedExecutionGrade,
+		"admitted_execution_grade_known": s.AdmittedExecutionGradeKnown,
+	}
+	if adapterVersion := ACPAdapterVersionForNativeSession(s.Metadata, s.DownstreamACPSessionID); adapterVersion != "" {
+		result["runtime_adapter_version"] = adapterVersion
 	}
 	if s.RouteGeneration > 0 {
 		result["route_generation"] = s.RouteGeneration
@@ -1888,6 +3007,9 @@ func (s *TaskSession) ToAPI() map[string]interface{} {
 	if worktrees := s.WorktreesAPI(); len(worktrees) > 0 {
 		result["worktrees"] = worktrees
 	}
+	if s.AgentWorkspacePath != "" {
+		result["agent_workspace_path"] = s.AgentWorkspacePath
+	}
 	if s.Name != "" {
 		result["name"] = s.Name
 	}
@@ -1898,7 +3020,7 @@ func (s *TaskSession) ToAPI() map[string]interface{} {
 		result["completed_at"] = s.CompletedAt
 	}
 	if s.Metadata != nil {
-		result["metadata"] = s.Metadata
+		result["metadata"] = PublicSessionMetadata(s.Metadata)
 	}
 	if s.AgentProfileSnapshot != nil {
 		result["agent_profile_snapshot"] = s.AgentProfileSnapshot
@@ -1926,13 +3048,17 @@ func (s *TaskSession) ToAPI() map[string]interface{} {
 	if s.LastReadMessageID != "" {
 		result["last_read_message_id"] = s.LastReadMessageID
 	}
+	if s.CopilotManagedPluginsWarningAt != nil {
+		result["copilot_managed_plugins_warning_at"] = s.CopilotManagedPluginsWarningAt
+	}
 	return result
 }
 
 // WorktreesAPI maps the session's environment repository rows to the legacy
 // session-worktree API shape. The wire contract is stable: the frontend reads
-// id, worktree_id, repository_id, branch_slug, position, worktree_path, and
-// worktree_branch from each entry, and worktree_path/worktree_branch are
+// id, worktree_id, repository_id, branch_slug, workspace_relative_path,
+// position, worktree_path, and worktree_branch from each entry, and
+// worktree_path/worktree_branch are
 // mirrored onto the session for backward compatibility.
 func (s *TaskSession) WorktreesAPI() []map[string]interface{} {
 	if len(s.Worktrees) == 0 {
@@ -1954,11 +3080,17 @@ func (s *TaskSession) WorktreesAPI() []map[string]interface{} {
 		if repo.BranchSlug != "" {
 			entry["branch_slug"] = repo.BranchSlug
 		}
+		if repo.WorkspaceRelativePath != "" {
+			entry["workspace_relative_path"] = repo.WorkspaceRelativePath
+		}
 		if repo.WorktreePath != "" {
 			entry["worktree_path"] = repo.WorktreePath
 		}
 		if repo.WorktreeBranch != "" {
 			entry["worktree_branch"] = repo.WorktreeBranch
+		}
+		if repo.WorktreeOrigin != "" {
+			entry["worktree_origin"] = repo.WorktreeOrigin
 		}
 		out = append(out, entry)
 	}
@@ -1992,6 +3124,12 @@ type Repository struct {
 	// LocalPath is the path to a local checkout; for provider-backed repos, this is
 	// populated after the repo is cloned/synced on the agent host.
 	LocalPath string `json:"local_path"`
+	// LastUsedAt is the newest task repository link timestamp in the workspace.
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	// ManagedClone marks paths owned by the configured provider clone root.
+	ManagedClone bool `json:"managed_clone"`
+	// TaskWorktree marks paths owned by Kandev's task worktree roots.
+	TaskWorktree bool `json:"task_worktree"`
 	// Provider fields describe the upstream source (e.g. github/gitlab) for future syncing.
 	Provider               string                    `json:"provider"`
 	ProviderRepoID         string                    `json:"provider_repo_id"`
@@ -2012,6 +3150,35 @@ type Repository struct {
 	CreatedAt              time.Time                 `json:"created_at"`
 	UpdatedAt              time.Time                 `json:"updated_at"`
 	DeletedAt              *time.Time                `json:"deleted_at,omitempty"`
+}
+
+type RepositoryUsage struct {
+	RepositoryID string    `json:"repository_id"`
+	TaskCount    int       `json:"task_count"`
+	LastUsedAt   time.Time `json:"last_used_at"`
+}
+
+// IdentityKey returns a stable dedup key for repo: local_path when
+// set (a local checkout is identified by where it lives on disk), otherwise
+// the provider identity tuple when host/owner/name are all present (a
+// provider-backed repo is identified by where it lives upstream), otherwise
+// the row's own ID. A missing provider_host (legacy rows, or self-managed
+// providers we've never normalized a host for) means we cannot tell two
+// same-namespace repos on different unknown hosts apart, so those rows fail
+// closed to their own ID instead of risking a false-positive collapse.
+// Placeholder rows with neither local_path nor provider also fall back to ID
+// so they never collide with one another.
+func (repo *Repository) IdentityKey() string {
+	if repo.LocalPath != "" {
+		return "local\x00" + repo.LocalPath
+	}
+	if repo.Provider != "" && repo.ProviderScope != "" && repo.ProviderRepoID != "" {
+		return "provider-scope\x00" + repo.Provider + "\x00" + repo.ProviderScope + "\x00" + repo.ProviderRepoID
+	}
+	if repo.Provider != "" && repo.ProviderHost != "" && repo.ProviderOwner != "" && repo.ProviderName != "" {
+		return "provider\x00" + repo.Provider + "\x00" + repo.ProviderHost + "\x00" + repo.ProviderOwner + "\x00" + repo.ProviderName
+	}
+	return "id\x00" + repo.ID
 }
 
 // DesktopDiscoveryRootState describes whether an install-wide discovery root
@@ -2136,6 +3303,7 @@ type ExecutorType string
 
 const (
 	ExecutorTypeLocal        ExecutorType = "local"
+	ExecutorTypeLocalPC      ExecutorType = "local_pc"
 	ExecutorTypeWorktree     ExecutorType = "worktree"
 	ExecutorTypeLocalDocker  ExecutorType = "local_docker"
 	ExecutorTypeRemoteDocker ExecutorType = "remote_docker"
@@ -2143,6 +3311,7 @@ const (
 	ExecutorTypeSSH          ExecutorType = "ssh"
 	ExecutorTypeKubernetes   ExecutorType = "k8s"
 	ExecutorTypeMockRemote   ExecutorType = "mock_remote"
+	ExecutorTypePluginRemote ExecutorType = "plugin_remote"
 )
 
 // IsRemoteExecutorType reports whether the given executor type represents
@@ -2150,7 +3319,7 @@ const (
 // These environments run shells inside the container/VM, not on the host.
 func IsRemoteExecutorType(t ExecutorType) bool {
 	switch t {
-	case ExecutorTypeSprites, ExecutorTypeRemoteDocker, ExecutorTypeLocalDocker, ExecutorTypeSSH, ExecutorTypeKubernetes, ExecutorTypeMockRemote:
+	case ExecutorTypeSprites, ExecutorTypeRemoteDocker, ExecutorTypeLocalDocker, ExecutorTypeSSH, ExecutorTypeKubernetes, ExecutorTypeMockRemote, ExecutorTypePluginRemote:
 		return true
 	default:
 		return false
@@ -2164,7 +3333,7 @@ func IsRemoteExecutorType(t ExecutorType) bool {
 // when adding a new ExecutorType.
 func (t ExecutorType) Runtime() agentruntime.Runtime {
 	switch t {
-	case ExecutorTypeLocal, ExecutorTypeWorktree, ExecutorTypeMockRemote:
+	case ExecutorTypeLocal, ExecutorTypeLocalPC, ExecutorTypeWorktree, ExecutorTypeMockRemote:
 		return agentruntime.RuntimeStandalone
 	case ExecutorTypeLocalDocker:
 		return agentruntime.RuntimeDocker
@@ -2176,8 +3345,10 @@ func (t ExecutorType) Runtime() agentruntime.Runtime {
 		return agentruntime.RuntimeSSH
 	case ExecutorTypeKubernetes:
 		return agentruntime.RuntimeKubernetes
+	case ExecutorTypePluginRemote:
+		return agentruntime.RuntimePluginRemote
 	default:
-		return agentruntime.RuntimeStandalone
+		return agentruntime.RuntimeUnknown
 	}
 }
 
@@ -2213,34 +3384,47 @@ const (
 
 // Executor represents an execution target.
 type Executor struct {
-	ID        string            `json:"id"`
-	Name      string            `json:"name"`
-	Type      ExecutorType      `json:"type"`
-	Status    ExecutorStatus    `json:"status"`
-	IsSystem  bool              `json:"is_system"`
-	Resumable bool              `json:"resumable"`
-	Config    map[string]string `json:"config,omitempty"`
-	CreatedAt time.Time         `json:"created_at"`
-	UpdatedAt time.Time         `json:"updated_at"`
-	DeletedAt *time.Time        `json:"deleted_at,omitempty"`
+	OwnershipIntent *ExecutorOwnershipIntent `json:"-"`
+	OwnerUserID     string                   `json:"owner_user_id,omitempty"`
+	ID              string                   `json:"id"`
+	Name            string                   `json:"name"`
+	Type            ExecutorType             `json:"type"`
+	Status          ExecutorStatus           `json:"status"`
+	IsSystem        bool                     `json:"is_system"`
+	Resumable       bool                     `json:"resumable"`
+	Config          map[string]string        `json:"config,omitempty"`
+	CreatedAt       time.Time                `json:"created_at"`
+	UpdatedAt       time.Time                `json:"updated_at"`
+	DeletedAt       *time.Time               `json:"deleted_at,omitempty"`
+	// Provider is a transient projection populated from the live plugin catalog.
+	Provider *ExecutorProvider `json:"provider,omitempty" db:"-"`
 }
 
 // ExecutorRunning tracks an active executor instance for a session.
 type ExecutorRunning struct {
-	ID                 string               `json:"id"`
-	SessionID          string               `json:"session_id"`
-	TaskID             string               `json:"task_id"`
-	ExecutionProfileID string               `json:"execution_profile_id"`
-	ExecutorID         string               `json:"executor_id"`
-	Runtime            agentruntime.Runtime `json:"runtime,omitempty"`
-	Status             string               `json:"status"`
-	Resumable          bool                 `json:"resumable"`
-	ResumeToken        string               `json:"resume_token,omitempty"`
-	LastMessageUUID    string               `json:"last_message_uuid,omitempty"`
-	AgentExecutionID   string               `json:"agent_execution_id,omitempty"`
-	ContainerID        string               `json:"container_id,omitempty"`
-	AgentctlURL        string               `json:"agentctl_url,omitempty"`
-	AgentctlPort       int                  `json:"agentctl_port,omitempty"`
+	ID                            string               `json:"id"`
+	SessionID                     string               `json:"session_id"`
+	TaskID                        string               `json:"task_id"`
+	ExecutionProfileID            string               `json:"execution_profile_id"`
+	ExecutorID                    string               `json:"executor_id"`
+	Runtime                       agentruntime.Runtime `json:"runtime,omitempty"`
+	Status                        string               `json:"status"`
+	IdleSuspensionState           string               `json:"-" db:"idle_suspension_state"`
+	IdleSuspensionPolicyUpdatedAt time.Time            `json:"-" db:"idle_suspension_policy_updated_at"`
+	Resumable                     bool                 `json:"resumable"`
+	ResumeToken                   string               `json:"resume_token,omitempty"`
+	LastMessageUUID               string               `json:"last_message_uuid,omitempty"`
+	AgentExecutionID              string               `json:"agent_execution_id,omitempty"`
+	// TransientAuthToken carries a decrypted agentctl token only between the
+	// lifecycle recovery inventory read and the matching remote runtime. It is
+	// excluded from JSON and database persistence.
+	TransientAuthToken string `json:"-" db:"-"`
+	// TransientBootstrapNonce is a decrypted, one-time reconnect credential
+	// passed only to a remote runtime's authenticated control-client refresh.
+	TransientBootstrapNonce string `json:"-" db:"-"`
+	ContainerID             string `json:"container_id,omitempty"`
+	AgentctlURL             string `json:"agentctl_url,omitempty"`
+	AgentctlPort            int    `json:"agentctl_port,omitempty"`
 	// PID is SSH-only: the agentctl PID on the *remote* host, used by the SSH
 	// executor's remote-pid stop path. It is 0 for local/standalone rows.
 	PID int `json:"pid,omitempty"`
@@ -2258,28 +3442,42 @@ type ExecutorRunning struct {
 	LastSeenAt     *time.Time             `json:"last_seen_at,omitempty"`
 	CreatedAt      time.Time              `json:"created_at"`
 	UpdatedAt      time.Time              `json:"updated_at"`
+	// ExpectedPluginExecutorRevision is the inventory-envelope revision observed
+	// before a provider operation. It is transient and required for updates.
+	ExpectedPluginExecutorRevision uint64 `json:"-" db:"-"`
 }
 
 // ProfileEnvVar represents an environment variable for an executor profile.
-// Either Value (plain text) or SecretID (reference to a secret) should be set, not both.
+// Exactly one of Value, SecretID, or WorkspaceSecretSlotID supplies the input.
+// WorkspaceProvided is request-only source intent cleared before persistence.
 type ProfileEnvVar struct {
-	Key      string `json:"key"`
-	Value    string `json:"value,omitempty"`
-	SecretID string `json:"secret_id,omitempty"`
+	Key                   string `json:"key"`
+	Value                 string `json:"value,omitempty"`
+	SecretID              string `json:"secret_id,omitempty"`
+	WorkspaceProvided     *bool  `json:"workspace_provided,omitempty"`
+	WorkspaceSecretSlotID string `json:"workspace_secret_slot_id,omitempty"`
 }
 
 // ExecutorProfile represents a named configuration preset for an executor.
 type ExecutorProfile struct {
-	ID            string            `json:"id"`
-	ExecutorID    string            `json:"executor_id"`
-	Name          string            `json:"name"`
-	McpPolicy     string            `json:"mcp_policy,omitempty"`
-	Config        map[string]string `json:"config,omitempty"`
-	PrepareScript string            `json:"prepare_script,omitempty"`
-	CleanupScript string            `json:"cleanup_script,omitempty"`
-	EnvVars       []ProfileEnvVar   `json:"env_vars,omitempty"`
-	CreatedAt     time.Time         `json:"created_at"`
-	UpdatedAt     time.Time         `json:"updated_at"`
+	// ExpectedCredentialEnv fences ordinary updates against concurrent slot source changes.
+	// Nil retains the legacy full-snapshot contract for internal callers.
+	ExpectedCredentialEnv *[]ProfileEnvVar         `json:"-"`
+	OwnershipIntent       *ExecutorOwnershipIntent `json:"-"`
+	OwnerUserID           string                   `json:"owner_user_id,omitempty"`
+	ID                    string                   `json:"id"`
+	ExecutorID            string                   `json:"executor_id"`
+	Name                  string                   `json:"name"`
+	McpPolicy             string                   `json:"mcp_policy,omitempty"`
+	Config                map[string]string        `json:"config,omitempty"`
+	// ConfigOmitted reports that the caller did not replace the config. The
+	// repository uses it to preserve a concurrently saved agent auth mode.
+	ConfigOmitted bool            `json:"-"`
+	PrepareScript string          `json:"prepare_script,omitempty"`
+	CleanupScript string          `json:"cleanup_script,omitempty"`
+	EnvVars       []ProfileEnvVar `json:"env_vars,omitempty"`
+	CreatedAt     time.Time       `json:"created_at"`
+	UpdatedAt     time.Time       `json:"updated_at"`
 }
 
 // EnvironmentKind represents the runtime type for environments.
@@ -2342,8 +3540,12 @@ type TaskEnvironment struct {
 	// WorkspacePath points at the agent workspace root (the task root when
 	// TaskDirName is set, otherwise the single repo's worktree path).
 	// Physical worktree identity lives on Repos, never on the environment row.
-	WorkspacePath string `json:"workspace_path,omitempty"`
-	ContainerID   string `json:"container_id,omitempty"`
+	WorkspacePath   string `json:"workspace_path,omitempty"`
+	WorkspaceLayout string `json:"workspace_layout,omitempty"`
+	// WorktreePreparationRoot protects checkout files before inventory publication.
+	WorktreePreparationRoot string `json:"-"`
+
+	ContainerID string `json:"container_id,omitempty"`
 	// ContainerBootstrapNonceSecretID is an environment-scoped encrypted secret
 	// reference used only to establish a new agentctl control connection to an
 	// already-owned Docker container. It is deliberately not exposed in API
@@ -2365,8 +3567,36 @@ type TaskEnvironment struct {
 	// repository slot. Populated by repository getters.
 	Repos []*TaskEnvironmentRepo `json:"repos,omitempty"`
 
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	// RetiredAt retains an unusable environment without occupying the active owner slot.
+	RetiredAt *time.Time `json:"retired_at,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+// IsRetired reports whether the environment is retained rather than canonical.
+func (te *TaskEnvironment) IsRetired() bool {
+	return te != nil && te.RetiredAt != nil
+}
+
+// EffectiveExecutorType returns the environment's persisted executor type. A
+// legacy row with no executor identity or runtime handles represents the
+// implicit local executor used before executor profiles existed.
+func (te *TaskEnvironment) EffectiveExecutorType() (ExecutorType, bool) {
+	if te == nil {
+		return "", false
+	}
+	if te.ExecutorType != "" {
+		executorType := ExecutorType(te.ExecutorType)
+		if executorType.Runtime() == agentruntime.RuntimeUnknown {
+			return "", false
+		}
+		return executorType, true
+	}
+	if te.ExecutorID != "" || te.ExecutorProfileID != "" || te.ContainerID != "" || te.SandboxID != "" ||
+		te.ContainerBootstrapNonceSecretID != "" || te.ContainerControlAuthTokenSecretID != "" {
+		return "", false
+	}
+	return ExecutorTypeLocal, true
 }
 
 // RepoFor returns the per-repo environment row for repositoryID, or nil if not present.
@@ -2385,31 +3615,55 @@ func (te *TaskEnvironment) RepoFor(repositoryID string) *TaskEnvironmentRepo {
 // physical-worktree truth — identity, path, branch, status, and lifecycle
 // timestamps.
 type TaskEnvironmentRepo struct {
-	ID                string     `json:"id"`
-	TaskEnvironmentID string     `json:"task_environment_id"`
-	RepositoryID      string     `json:"repository_id"`
-	BranchSlug        string     `json:"branch_slug,omitempty"`
-	WorktreeID        string     `json:"worktree_id,omitempty"`
-	WorktreePath      string     `json:"worktree_path,omitempty"`
-	WorktreeBranch    string     `json:"worktree_branch,omitempty"`
-	Position          int        `json:"position"`
-	ErrorMessage      string     `json:"error_message,omitempty"`
-	Status            string     `json:"status,omitempty"`
-	CreatedAt         time.Time  `json:"created_at"`
-	UpdatedAt         time.Time  `json:"updated_at"`
-	MergedAt          *time.Time `json:"merged_at,omitempty"`
-	DeletedAt         *time.Time `json:"deleted_at,omitempty"`
+	ID                        string     `json:"id"`
+	TaskEnvironmentID         string     `json:"task_environment_id"`
+	RepositoryID              string     `json:"repository_id"`
+	WorkspaceRelativePath     string     `json:"workspace_relative_path,omitempty"`
+	BranchSlug                string     `json:"branch_slug,omitempty"`
+	WorktreeID                string     `json:"worktree_id,omitempty"`
+	WorktreePath              string     `json:"worktree_path,omitempty"`
+	WorktreeBranch            string     `json:"worktree_branch,omitempty"`
+	WorktreeBranchOwner       string     `json:"-"`
+	WorktreeIntegrationRef    string     `json:"-"`
+	WorktreeRecoveryHeadSHA   string     `json:"-"`
+	WorktreeSourceClonePath   string     `json:"-"`
+	WorktreeSourceCommonDir   string     `json:"-"`
+	WorktreeBranchCompactedAt *time.Time `json:"-"`
+	// WorktreeOrigin records who created the checkout: "kandev" for a
+	// Kandev-materialized worktree, "adopted" for a linked worktree an agent
+	// created and Kandev attached in place.
+	WorktreeOrigin string     `json:"-"`
+	Position       int        `json:"position"`
+	ErrorMessage   string     `json:"error_message,omitempty"`
+	Status         string     `json:"status,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	MergedAt       *time.Time `json:"merged_at,omitempty"`
+	DeletedAt      *time.Time `json:"deleted_at,omitempty"`
 }
+
+const (
+	// WorktreeOriginKandev identifies a checkout Kandev materialized.
+	WorktreeOriginKandev = "kandev"
+	// WorktreeOriginAdopted identifies an agent-created worktree attached in place.
+	WorktreeOriginAdopted = "adopted"
+	// TaskEnvironmentRepoStatusDetached keeps a removed root's physical
+	// inventory visible to task cleanup while excluding it from projections.
+	TaskEnvironmentRepoStatusActive   = "active"
+	TaskEnvironmentRepoStatusDetached = "detached"
+)
 
 // TaskEnvironmentRecoveryClaimRequest identifies the environment authority
 // required while an automatic host-worktree recovery is in progress.
 type TaskEnvironmentRecoveryClaimRequest struct {
-	TaskEnvironmentID   string
-	OwnerTaskID         string
-	OwnershipGeneration int64
-	SessionID           string
-	OperationID         string
-	ExecutorType        string
+	TaskEnvironmentID          string
+	OwnerTaskID                string
+	OwnershipGeneration        int64
+	SessionID                  string
+	OperationID                string
+	ExecutorType               string
+	AllowCurrentSessionRuntime bool
+	CleanupJobID               string
 }
 
 // TaskEnvironmentRecoveryClaim is the durable authority held from recovery
@@ -2425,6 +3679,56 @@ type TaskEnvironmentRecoveryClaim struct {
 	UpdatedAt           time.Time `json:"updated_at"`
 }
 
+// TaskEnvironmentRecoveryOperation is the latest path-free managed recovery
+// projection for one environment. Runner identity and selected repository
+// inventory stay internal and are never sent to clients.
+type TaskEnvironmentRecoveryOperation struct {
+	TaskEnvironmentID     string     `json:"task_environment_id" db:"task_environment_id"`
+	OwnerTaskID           string     `json:"owner_task_id" db:"owner_task_id"`
+	OwnershipGeneration   int64      `json:"ownership_generation" db:"ownership_generation"`
+	SessionID             string     `json:"session_id" db:"session_id"`
+	OperationID           string     `json:"operation_id" db:"operation_id"`
+	AttemptID             string     `json:"attempt_id" db:"attempt_id"`
+	ErrorStamp            string     `json:"-" db:"error_stamp"`
+	Kind                  string     `json:"kind" db:"kind"`
+	Revision              int64      `json:"revision" db:"revision"`
+	RunnerInstanceID      string     `json:"-" db:"runner_instance_id"`
+	State                 string     `json:"state" db:"state"`
+	Phase                 string     `json:"phase" db:"phase"`
+	RepositoryID          string     `json:"repository_id,omitempty" db:"repository_id"`
+	RepositoryPosition    int        `json:"repository_position" db:"repository_position"`
+	RepositoryTotal       int        `json:"repository_total" db:"repository_total"`
+	CompletedSlots        int        `json:"completed_slots" db:"completed_slots"`
+	WorkspaceComplete     bool       `json:"workspace_complete" db:"workspace_complete"`
+	AgentReady            bool       `json:"agent_ready" db:"agent_ready"`
+	StartedAt             time.Time  `json:"started_at" db:"started_at"`
+	UpdatedAt             time.Time  `json:"updated_at" db:"updated_at"`
+	EndedAt               *time.Time `json:"ended_at,omitempty" db:"ended_at"`
+	ReasonCode            string     `json:"reason_code,omitempty" db:"reason_code"`
+	SelectedRepositoryIDs []string   `json:"-" db:"-"`
+}
+
+// TaskEnvironmentRecoveryOperationUpdate is a revision-fenced full projection
+// update for the current operation attempt.
+type TaskEnvironmentRecoveryOperationUpdate struct {
+	TaskEnvironmentID   string
+	OperationID         string
+	AttemptID           string
+	OwnershipGeneration int64
+	RunnerInstanceID    string
+	ExpectedRevision    int64
+	State               string
+	Phase               string
+	RepositoryID        string
+	RepositoryPosition  int
+	RepositoryTotal     int
+	CompletedSlots      int
+	WorkspaceComplete   bool
+	AgentReady          bool
+	EndedAt             *time.Time
+	ReasonCode          string
+}
+
 // ToAPI converts internal TaskEnvironment to API map.
 func (te *TaskEnvironment) ToAPI() map[string]interface{} {
 	result := map[string]interface{}{
@@ -2437,6 +3741,9 @@ func (te *TaskEnvironment) ToAPI() map[string]interface{} {
 		"workspace_path":      te.WorkspacePath,
 		createdAtField:        te.CreatedAt,
 		"updated_at":          te.UpdatedAt,
+	}
+	if te.WorkspaceLayout != "" {
+		result["workspace_layout"] = te.WorkspaceLayout
 	}
 	// agent_execution_id is no longer carried on TaskEnvironment — see executors_running.
 	if te.ControlPort != 0 {
@@ -2471,6 +3778,9 @@ func (r *TaskEnvironmentRepo) ToAPI() map[string]interface{} {
 		createdAtField:        r.CreatedAt,
 		"updated_at":          r.UpdatedAt,
 	}
+	if r.WorkspaceRelativePath != "" {
+		out["workspace_relative_path"] = r.WorkspaceRelativePath
+	}
 	if r.WorktreeID != "" {
 		out["worktree_id"] = r.WorktreeID
 	}
@@ -2491,11 +3801,14 @@ func (r *TaskEnvironmentRepo) ToAPI() map[string]interface{} {
 
 // TaskPlan represents a plan associated with a task
 type TaskPlan struct {
-	ID                             string     `json:"id"`
-	TaskID                         string     `json:"task_id"`
-	Title                          string     `json:"title"`
-	Content                        string     `json:"content"`
-	CreatedBy                      string     `json:"created_by"` // "agent" or "user"
+	ID        string `json:"id"`
+	TaskID    string `json:"task_id"`
+	Title     string `json:"title"`
+	Content   string `json:"content"`
+	CreatedBy string `json:"created_by"` // "agent" or "user"
+	// WriteVersion changes on every committed title/content write. It is an
+	// internal optimistic-concurrency token and is not part of browser DTOs.
+	WriteVersion                   string     `json:"-"`
 	CreatedAt                      time.Time  `json:"created_at"`
 	UpdatedAt                      time.Time  `json:"updated_at"`
 	CommentsRevision               int64      `json:"comments_revision"`
@@ -2506,16 +3819,18 @@ type TaskPlan struct {
 
 // TaskPlanComment is pending user feedback attached to the current task plan.
 type TaskPlanComment struct {
-	ID           string    `json:"id"`
-	TaskID       string    `json:"task_id"`
-	PlanID       string    `json:"plan_id"`
-	Body         string    `json:"body"`
-	SelectedText string    `json:"selected_text"`
-	AnchorFrom   int       `json:"anchor_from"`
-	AnchorTo     int       `json:"anchor_to"`
-	Version      int64     `json:"version"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	AttachmentIDs []string               `json:"-"`
+	Attachments   []v1.MessageAttachment `json:"attachments,omitempty"`
+	ID            string                 `json:"id"`
+	TaskID        string                 `json:"task_id"`
+	PlanID        string                 `json:"plan_id"`
+	Body          string                 `json:"body"`
+	SelectedText  string                 `json:"selected_text"`
+	AnchorFrom    int                    `json:"anchor_from"`
+	AnchorTo      int                    `json:"anchor_to"`
+	Version       int64                  `json:"version"`
+	CreatedAt     time.Time              `json:"created_at"`
+	UpdatedAt     time.Time              `json:"updated_at"`
 }
 
 // TaskPlanCommentSnapshot is the authoritative pending-comment collection for a plan.
@@ -2532,14 +3847,79 @@ type TaskPlanCommentRef struct {
 	Version int64  `json:"version"`
 }
 
+type TaskPreviewFeedbackKind string
+
+const (
+	TaskPreviewFeedbackText       TaskPreviewFeedbackKind = "text"
+	TaskPreviewFeedbackElement    TaskPreviewFeedbackKind = "element"
+	TaskPreviewFeedbackScreenshot TaskPreviewFeedbackKind = "screenshot"
+)
+
+type TaskPreviewFeedbackSourceKind string
+
+const (
+	TaskPreviewFeedbackBrowser  TaskPreviewFeedbackSourceKind = "browser"
+	TaskPreviewFeedbackHTMLFile TaskPreviewFeedbackSourceKind = "html_file"
+)
+
+// TaskPreviewFeedback is one immutable rendered-page capture with an editable comment.
+type TaskPreviewFeedback struct {
+	ID                     string                        `json:"id"`
+	TaskID                 string                        `json:"task_id"`
+	Kind                   TaskPreviewFeedbackKind       `json:"kind"`
+	Comment                string                        `json:"comment"`
+	SourceKind             TaskPreviewFeedbackSourceKind `json:"source_kind"`
+	SourceSessionID        string                        `json:"source_session_id,omitempty"`
+	SourceLabel            string                        `json:"source_label"`
+	SourcePath             string                        `json:"source_path,omitempty"`
+	PageRoute              string                        `json:"page_route"`
+	PageTitle              string                        `json:"page_title"`
+	SelectedText           string                        `json:"selected_text,omitempty"`
+	TextAnchor             json.RawMessage               `json:"text_anchor,omitempty"`
+	ElementSnapshot        json.RawMessage               `json:"element_snapshot,omitempty"`
+	CaptureRect            json.RawMessage               `json:"capture_rect,omitempty"`
+	ScreenshotAttachmentID string                        `json:"screenshot_attachment_id,omitempty"`
+	ScreenshotAttachment   *TaskMessageAttachment        `json:"screenshot_attachment,omitempty"`
+	Version                int64                         `json:"version"`
+	CreatedAt              time.Time                     `json:"created_at"`
+	UpdatedAt              time.Time                     `json:"updated_at"`
+}
+
+// TaskPreviewFeedbackSnapshot is the authoritative pending collection for a task.
+type TaskPreviewFeedbackSnapshot struct {
+	TaskID   string                 `json:"task_id" db:"task_id"`
+	Revision int64                  `json:"revision" db:"revision"`
+	Items    []*TaskPreviewFeedback `json:"items"`
+}
+
+// TaskPreviewFeedbackScreenshotReplacement replaces a saved screenshot item's
+// rectangle and image at an exact version. An empty Comment keeps the stored one.
+type TaskPreviewFeedbackScreenshotReplacement struct {
+	TaskID                 string
+	ItemID                 string
+	ExpectedVersion        int64
+	Comment                string
+	CaptureRect            json.RawMessage
+	ScreenshotAttachmentID string
+}
+
+// TaskPreviewFeedbackRef identifies the exact pending item version included in delivery.
+type TaskPreviewFeedbackRef struct {
+	ID      string `json:"id"`
+	Version int64  `json:"version"`
+}
+
 // TaskPlanRevision is one immutable snapshot in the revision history of a task plan.
 // Revisions are the source of truth for history; TaskPlan stores the latest revision's content as HEAD.
 type TaskPlanRevision struct {
-	ID                 string  `json:"id"`
-	TaskID             string  `json:"task_id"`
-	RevisionNumber     int     `json:"revision_number"`
-	Title              string  `json:"title"`
-	Content            string  `json:"content"`
+	ID             string `json:"id"`
+	TaskID         string `json:"task_id"`
+	RevisionNumber int    `json:"revision_number"`
+	Title          string `json:"title"`
+	Content        string `json:"content"`
+	// ContentBytes is populated by bounded metadata reads. Full revision reads
+	// leave it zero because callers can derive the size from Content.
+	ContentBytes       int     `json:"-"`
 	AuthorKind         string  `json:"author_kind"` // "agent" | "user"
 	AuthorName         string  `json:"author_name"` // display snapshot (agent profile name or user identifier)
 	RevertOfRevisionID *string `json:"revert_of_revision_id,omitempty"`
@@ -2796,10 +4176,11 @@ type TaskMessageAttachment struct {
 }
 
 const (
-	AttachmentStateStaged  = "staged"
-	AttachmentStateClaimed = "claimed"
-	AttachmentStateExpired = "expired"
-	AttachmentStateDeleted = "deleted"
+	AttachmentStateStaged      = "staged"
+	AttachmentStateClaimed     = "claimed"
+	AttachmentStatePlanComment = "plan_comment"
+	AttachmentStateExpired     = "expired"
+	AttachmentStateDeleted     = "deleted"
 )
 
 // SessionFileReview tracks per-file review state within a session
@@ -2820,35 +4201,42 @@ func (t *Task) ToAPI() *v1.Task {
 	var repositories []v1.TaskRepository
 	for _, repo := range t.Repositories {
 		repositories = append(repositories, v1.TaskRepository{
-			ID:           repo.ID,
-			TaskID:       repo.TaskID,
-			RepositoryID: repo.RepositoryID,
-			BaseBranch:   repo.BaseBranch,
-			Position:     repo.Position,
-			Metadata:     repo.Metadata,
-			CreatedAt:    repo.CreatedAt,
-			UpdatedAt:    repo.UpdatedAt,
+			CheckoutOptions:       PublicRepositoryCheckoutOptions(repo.Metadata),
+			ID:                    repo.ID,
+			TaskID:                repo.TaskID,
+			RepositoryID:          repo.RepositoryID,
+			BaseBranch:            repo.BaseBranch,
+			WorkspaceRelativePath: repo.WorkspaceRelativePath,
+			Position:              repo.Position,
+			Metadata:              repo.Metadata,
+			CreatedAt:             repo.CreatedAt,
+			UpdatedAt:             repo.UpdatedAt,
 		})
 	}
 
 	result := &v1.Task{
-		ID:                t.ID,
-		WorkspaceID:       t.WorkspaceID,
-		WorkflowID:        t.WorkflowID,
-		Title:             t.Title,
-		Description:       t.Description,
-		State:             t.State,
-		Priority:          t.Priority,
-		Repositories:      repositories,
-		CreatedAt:         t.CreatedAt,
-		UpdatedAt:         t.UpdatedAt,
-		Metadata:          PublicTaskMetadata(t.Metadata),
-		Interrupted:       t.Metadata[MetaKeyInterruptedAt] != nil,
-		AutoStartFailed:   t.Metadata[MetaKeyAutoStartFailed] != nil,
-		WorkspaceOrphaned: WorkspaceOrphaned(t.Metadata),
-		IsEphemeral:       t.IsEphemeral,
-		ParentID:          t.ParentID,
-		Autopilot:         t.Autopilot,
+		ExecutionGrade:         t.ExecutionGrade,
+		ID:                     t.ID,
+		WorkspaceID:            t.WorkspaceID,
+		InitialWorkspaceLayout: t.InitialWorkspaceLayout,
+		WorkflowID:             t.WorkflowID,
+		Title:                  t.Title,
+		Description:            t.Description,
+		FlagNote:               t.FlagNote,
+		State:                  t.State,
+		Priority:               t.Priority,
+		Repositories:           repositories,
+		CreatedAt:              t.CreatedAt,
+		UpdatedAt:              t.UpdatedAt,
+		Metadata:               PublicTaskMetadata(t.Metadata),
+		Interrupted:            t.Metadata[MetaKeyInterruptedAt] != nil,
+		AutoStartFailed:        t.Metadata[MetaKeyAutoStartFailed] != nil,
+		WorkspaceOrphaned:      WorkspaceOrphaned(t.Metadata),
+		IsEphemeral:            t.IsEphemeral,
+		ParentID:               t.ParentID,
+		Autopilot:              t.Autopilot,
+		AgentProjectID:         t.AgentProjectID,
+		AgentProjectTier:       t.AgentProjectTier,
 	}
 	if t.Identifier != "" {
 		result.Identifier = t.Identifier

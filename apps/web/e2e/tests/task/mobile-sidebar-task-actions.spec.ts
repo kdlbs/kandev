@@ -12,6 +12,34 @@ import {
   expectActiveTaskRowWithoutColor,
 } from "../../helpers/active-task-row";
 import { SessionPage } from "../../pages/session-page";
+import { waitForFiniteAnimations } from "../../helpers/animations";
+import type { Locator, Page } from "@playwright/test";
+
+async function swipeTaskActions(page: Page, scroll: Locator) {
+  const box = await scroll.boundingBox();
+  if (!box) throw new Error("mobile action sheet scroll body is missing");
+  const x = Math.round(box.x + box.width / 2);
+  const y = Math.round(box.y + box.height - 25);
+  const distance = Math.min(200, box.height - 40);
+  const client = await page.context().newCDPSession(page);
+  try {
+    for (let swipe = 0; swipe < 4; swipe++) {
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x, y }],
+      });
+      for (let step = 1; step <= 8; step++) {
+        await client.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [{ x, y: y - Math.round((distance * step) / 8) }],
+        });
+      }
+      await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    }
+  } finally {
+    await client.detach();
+  }
+}
 
 test.describe("Mobile sidebar task actions", () => {
   test("opens the secondary session that owns clarification from the phone drawer", async ({
@@ -33,7 +61,7 @@ test.describe("Mobile sidebar task actions", () => {
     await testPage.goto(`/t/${source.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-session-menu").tap();
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
     const drawer = testPage.getByRole("dialog", { name: "Tasks" });
     const targetRow = drawer.getByTestId("sidebar-task-item").filter({ hasText: target.title });
     await expect(targetRow).toBeVisible();
@@ -41,7 +69,9 @@ test.describe("Mobile sidebar task actions", () => {
     await targetRow.tap();
 
     await expect(drawer).toBeHidden();
-    await expect(testPage).toHaveURL(new RegExp(`/t/${target.id}$`));
+    await expect(testPage).toHaveURL(
+      new RegExp(`/t/${target.id}\\?sessionId=${target.clarificationSessionId}$`),
+    );
     await expect.poll(() => activeSessionId(testPage)).toBe(target.clarificationSessionId);
     await expect(session.clarificationOverlay()).toBeVisible();
     await expect(session.clarificationOverlay()).toContainText(
@@ -63,7 +93,7 @@ test.describe("Mobile sidebar task actions", () => {
     apiClient,
     seedData,
   }) => {
-    const title = "Mobile sidebar PR badge spacing";
+    const title = "Mobile sidebar PR badge spacing with a clipped long title";
     const task = await apiClient.createTask(seedData.workspaceId, title, {
       workflow_id: seedData.workflowId,
       workflow_step_id: seedData.startStepId,
@@ -105,10 +135,11 @@ test.describe("Mobile sidebar task actions", () => {
       );
       const priority = el.querySelector('[data-testid="sidebar-task-priority-indicator"]');
       const pr = el.querySelector('[data-testid^="pr-task-icon-"]');
-      if (!titleElement || !priority || !pr) {
+      const titleContainer = titleElement?.parentElement;
+      if (!titleContainer || !priority || !pr) {
         return { found: false, titleRight: -1, priorityLeft: -1, priorityRight: -1, prLeft: -1 };
       }
-      const titleBox = titleElement.getBoundingClientRect();
+      const titleBox = titleContainer.getBoundingClientRect();
       const priorityBox = priority.getBoundingClientRect();
       const prBox = pr.getBoundingClientRect();
       return {
@@ -125,11 +156,11 @@ test.describe("Mobile sidebar task actions", () => {
 
     await row.getByRole("button", { name: "Task actions" }).tap();
     const priorityMenu = testPage.getByTestId("task-context-priority");
-    await expect(priorityMenu.locator(".tabler-icon-flag")).toBeVisible();
+    await expect(priorityMenu.locator(".tabler-icon-list-numbers")).toBeVisible();
     await priorityMenu.tap();
     const lowOption = testPage.getByTestId("task-context-priority-low");
     await expect(lowOption).toBeVisible();
-    const prioritySubmenu = lowOption.locator("xpath=ancestor::*[@role='menu'][1]");
+    const prioritySubmenu = testPage.getByTestId("sidebar-task-action-panel");
     await prioritySubmenu.evaluate((element) =>
       Promise.all(
         element
@@ -198,7 +229,7 @@ test.describe("Mobile sidebar task actions", () => {
       timeout: 30_000,
     });
 
-    await testPage.getByTestId("mobile-session-menu").tap();
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
     const drawer = testPage.getByRole("dialog", { name: "Tasks" });
     const destinationRow = drawer
       .getByTestId("sidebar-task-item")
@@ -207,9 +238,9 @@ test.describe("Mobile sidebar task actions", () => {
     await destinationRow.tap();
 
     await expect(drawer).toBeHidden();
-    await expect(testPage).toHaveURL(new RegExp(`/t/${destination.id}$`));
+    await expect(testPage).toHaveURL(new RegExp(`/t/${destination.id}(?:\\?sessionId=[^&]+)?$`));
     const mobileTopBar = testPage
-      .getByTestId("mobile-session-menu")
+      .getByTestId("mobile-task-picker-trigger")
       .locator("xpath=ancestor::header");
     await expect(mobileTopBar.getByText(destinationTitle, { exact: true })).toBeVisible();
     await expect(session.chat.getByText(destinationResponse).last()).toBeVisible({
@@ -263,7 +294,7 @@ test.describe("Mobile sidebar task actions", () => {
     await testPage.goto(`/t/${task.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-session-menu").tap();
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
 
     const drawer = testPage.getByRole("dialog", { name: "Tasks" });
     const row = drawer.getByTestId("sidebar-task-item").filter({ hasText: task.title });
@@ -285,7 +316,7 @@ test.describe("Mobile sidebar task actions", () => {
     await testPage.goto(`/t/${task.task_id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-session-menu").click();
+    await testPage.getByTestId("mobile-task-picker-trigger").click();
 
     const surface = testPage.getByRole("dialog", { name: "Tasks" });
     await expect(surface).toBeVisible();
@@ -322,7 +353,7 @@ test.describe("Mobile sidebar task actions", () => {
     await testPage.goto(`/t/${task.task_id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-session-menu").tap();
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
 
     const drawer = testPage.getByRole("dialog", { name: "Tasks" });
     const drawerId = await drawer.getAttribute("id");
@@ -330,7 +361,10 @@ test.describe("Mobile sidebar task actions", () => {
       .getByTestId("sidebar-task-item")
       .filter({ hasText: "Mobile archive sheet target" });
     await taskRow.getByRole("button", { name: "Task actions" }).tap();
-    await testPage.getByRole("menuitem", { name: "Archive", exact: true }).tap();
+    await testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Archive", exact: true })
+      .tap();
 
     const confirmation = testPage.getByRole("dialog", { name: "Archive task?", exact: true });
     await expect(confirmation).toBeVisible();
@@ -387,7 +421,7 @@ test.describe("Mobile sidebar task actions", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await waitForActiveSessionForegroundActivity(testPage, "generating");
-    await testPage.getByTestId("mobile-session-menu").tap();
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
 
     const drawer = testPage.getByRole("dialog", { name: "Tasks" });
     const drawerId = await drawer.getAttribute("id");
@@ -400,7 +434,10 @@ test.describe("Mobile sidebar task actions", () => {
       caption: "Phone task row before in-flight archive confirmation",
     });
     await taskRow.getByRole("button", { name: "Task actions" }).tap();
-    await testPage.getByRole("menuitem", { name: "Archive", exact: true }).tap();
+    await testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Archive", exact: true })
+      .tap();
 
     const confirmation = testPage.getByRole("dialog", { name: "Archive task?", exact: true });
     const warning = confirmation.getByTestId("still-working-warning");
@@ -504,6 +541,7 @@ test.describe("Mobile sidebar task actions", () => {
     await expect(surface).toBeVisible();
   });
 
+  // @covers AC-UI-MOBILE-SIDEBAR-TASK-ACTIONS-001.2
   test("opens a viewport-bound action sheet without covering diff stats", async ({
     testPage,
     apiClient,
@@ -533,7 +571,7 @@ test.describe("Mobile sidebar task actions", () => {
       timeout: 60_000,
     });
 
-    await testPage.getByTestId("mobile-session-menu").click();
+    await testPage.getByTestId("mobile-task-picker-trigger").click();
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     const taskRow = sheet.getByTestId("sidebar-task-item").filter({ hasText: taskTitle });
     const diffStats = taskRow.getByTestId("sidebar-task-diff-stats");
@@ -561,20 +599,24 @@ test.describe("Mobile sidebar task actions", () => {
     await testPage.setViewportSize({ width: 390, height: 480 });
     await actions.click();
 
-    const archiveItem = testPage.getByRole("menuitem", { name: "Archive", exact: true });
+    const archiveItem = testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Archive", exact: true });
     await expect(archiveItem).toBeVisible();
-    const menu = archiveItem.locator("xpath=ancestor::*[@role='menu'][1]");
-    await menu.evaluate((element) =>
-      Promise.all(
-        element
-          .getAnimations({ subtree: true })
-          .map((animation) => animation.finished.catch(() => undefined)),
-      ),
-    );
+    const panel = testPage.getByTestId("sidebar-task-action-panel");
+    const menu = panel.getByTestId("sidebar-task-action-scroll");
+    const header = panel.getByRole("heading", { name: "Task actions" });
+    await expect(header).toBeVisible();
+    await expect(panel.getByText(taskTitle, { exact: true })).toBeVisible();
+    await waitForFiniteAnimations(testPage.getByTestId("sidebar-task-action-sheet"));
+    await testPage.screenshot({
+      path: test.info().outputPath("phone-actions.png"),
+      animations: "disabled",
+    });
     await prCapture.screenshot("mobile-task-row-menu-grouping", {
       caption: "Phone task-row actions grouped inside the scrolling menu",
     });
-    const [menuBox, itemBox] = await Promise.all([menu.boundingBox(), archiveItem.boundingBox()]);
+    const [menuBox, itemBox] = await Promise.all([panel.boundingBox(), archiveItem.boundingBox()]);
     const viewport = testPage.viewportSize();
     if (!menuBox || !itemBox || !viewport) throw new Error("mobile action sheet has no layout box");
 
@@ -591,8 +633,8 @@ test.describe("Mobile sidebar task actions", () => {
       scrollHeight: element.scrollHeight,
     }));
     expect(menuOverflow.scrollHeight).toBeGreaterThan(menuOverflow.clientHeight);
-    const menuLabels = (await menu.locator(":scope > [role='menuitem']").allTextContents()).map(
-      (text) => text.replace(/\s+/g, " ").trim(),
+    const menuLabels = (await menu.getByRole("button").allTextContents()).map((text) =>
+      text.replace(/\s+/g, " ").trim(),
     );
     const menuIndex = (label: string) => menuLabels.indexOf(label);
     for (const label of [
@@ -601,6 +643,7 @@ test.describe("Mobile sidebar task actions", () => {
       "Priority",
       "Edit",
       "Rename",
+      "Add flag",
       "Duplicate",
       "Create Subtask",
       "Nest under",
@@ -621,11 +664,12 @@ test.describe("Mobile sidebar task actions", () => {
     expect(menuIndex("Link")).toBeLessThan(menuIndex("Move to"));
     expect(menuIndex("Move to")).toBeLessThan(menuIndex("Archive"));
     expect(menuIndex("Archive")).toBeLessThan(menuIndex("Delete"));
-    await expect(menu.locator(":scope > [data-slot='context-menu-separator']")).toHaveCount(4);
+    await expect(menu.getByRole("separator")).toHaveCount(4);
     for (const actionName of [
       "Pin",
       "Edit",
       "Rename",
+      "Add flag",
       "Duplicate",
       "Archive",
       "Create Subtask",
@@ -634,11 +678,77 @@ test.describe("Mobile sidebar task actions", () => {
       "Move to",
       "Delete",
     ]) {
-      await expect(menu.getByRole("menuitem", { name: actionName, exact: true })).toHaveCount(1);
+      await expect(menu.getByRole("button", { name: actionName, exact: true })).toHaveCount(1);
     }
-    await archiveItem.scrollIntoViewIfNeeded();
-    await expect(archiveItem).toBeInViewport();
+    const sidebar = sheet.getByTestId("mobile-task-switcher-list");
+    const sidebarTop = await sidebar.evaluate((element) => element.scrollTop);
+    const headerBox = await header.boundingBox();
+    await expect(panel.getByTestId("sidebar-task-action-scroll-cue")).toBeVisible();
+    await swipeTaskActions(testPage, menu);
+    await expect.poll(() => menu.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await expect(menu.getByRole("button", { name: "Delete", exact: true })).toBeInViewport();
+    await expect(panel.getByTestId("sidebar-task-action-scroll-cue")).toBeHidden();
+    expect(await header.boundingBox()).toEqual(headerBox);
+    expect(await sidebar.evaluate((element) => element.scrollTop)).toBe(sidebarTop);
+    const moveTo = menu.getByRole("button", { name: "Move to", exact: true });
+    await moveTo.scrollIntoViewIfNeeded();
+    const menuTop = await menu.evaluate((element) => element.scrollTop);
+    await moveTo.tap();
+    await expect(panel.getByRole("heading", { name: "Move to", exact: true })).toBeVisible();
+    const workflowStep = panel.getByTestId("task-context-move-step");
+    await expect(workflowStep).toBeVisible();
+    await workflowStep.tap();
+    await expect(panel.getByRole("heading", { name: "Workflow step", exact: true })).toBeVisible();
+    await testPage.keyboard.press("Escape");
+    await expect(workflowStep).toBeFocused();
+    await panel.getByRole("button", { name: "Back" }).tap();
+    await expect(moveTo).toBeFocused();
+    expect(await menu.evaluate((element) => element.scrollTop)).toBe(menuTop);
+    await panel.getByRole("button", { name: "Close" }).tap();
+    await expect(panel).toBeHidden();
+    await expect(actions).toBeFocused();
     await expect(diffStats).toBeVisible();
+  });
+
+  // @covers AC-UI-MOBILE-SIDEBAR-TASK-ACTIONS-001.1, AC-UI-MOBILE-SIDEBAR-TASK-ACTIONS-001.2
+  test("scrolls sidebar task actions from main navigation on a wide phone", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const task = await apiClient.createTask(seedData.workspaceId, "Landscape task actions", {
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+    });
+    await testPage.setViewportSize({ width: 667, height: 375 });
+    await testPage.goto(`/t/${task.id}`);
+    await new SessionPage(testPage).waitForLoad();
+    await testPage.getByTestId("app-nav-trigger").tap();
+    const sidebar = testPage.getByTestId("app-nav-sheet");
+    const row = sidebar.getByTestId("sidebar-task-item").filter({ hasText: task.title });
+    await row.getByRole("button", { name: "Task actions" }).tap();
+
+    const sheet = testPage.getByTestId("sidebar-task-action-sheet");
+    const panel = sheet.getByTestId("sidebar-task-action-panel");
+    await expect(sheet).toBeVisible();
+    await waitForFiniteAnimations(sheet);
+    const box = await panel.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeGreaterThan(620);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(375);
+
+    const nav = sidebar.locator("nav");
+    const navTop = await nav.evaluate((element) => element.scrollTop);
+    const scroll = sheet.getByTestId("sidebar-task-action-scroll");
+    await swipeTaskActions(testPage, scroll);
+    await expect(scroll.getByRole("button", { name: "Delete", exact: true })).toBeInViewport();
+    expect(await nav.evaluate((element) => element.scrollTop)).toBe(navTop);
+    await assertNoDocumentHorizontalOverflow(testPage, "landscape task action sheet");
+
+    await sheet.getByRole("button", { name: "Close" }).tap();
+    await testPage.setViewportSize({ width: 767, height: 500 });
+    await row.getByRole("button", { name: "Task actions" }).tap();
+    await expect(sheet).toBeVisible();
   });
 
   test("edits a started task from the phone drawer and closes the drawer", async ({
@@ -656,14 +766,17 @@ test.describe("Mobile sidebar task actions", () => {
     await testPage.goto(`/t/${task.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-session-menu").tap();
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
 
     const drawer = testPage.getByRole("dialog", { name: "Tasks" });
     const taskRow = drawer
       .getByTestId("sidebar-task-item")
       .filter({ hasText: "Phone sidebar edit target" });
     await taskRow.getByRole("button", { name: "Task actions" }).tap();
-    await testPage.getByRole("menuitem", { name: "Edit", exact: true }).tap();
+    await testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Edit", exact: true })
+      .tap();
 
     await expect(drawer).toBeHidden();
     const dialog = testPage.getByRole("dialog");
@@ -745,13 +858,15 @@ test.describe("Mobile sidebar task actions", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await session.waitForChatIdle({ timeout: 30_000 });
-    await testPage.getByTestId("mobile-session-menu").click();
+    await testPage.getByTestId("mobile-task-picker-trigger").click();
 
     const taskSheet = testPage.getByRole("dialog", { name: "Tasks" });
     const taskRow = taskSheet.getByTestId("sidebar-task-item").filter({ hasText: parentTitle });
     await taskRow.getByRole("button", { name: "Task actions" }).click();
 
-    const createSubtask = testPage.getByRole("menuitem", { name: "Create Subtask", exact: true });
+    const createSubtask = testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Create Subtask", exact: true });
     await expect(createSubtask).toBeVisible();
     await prCapture.screenshot("mobile-create-subtask-context-menu", {
       caption: "Mobile task actions menu with Create Subtask",
@@ -774,8 +889,11 @@ test.describe("Mobile sidebar task actions", () => {
     );
     await dialog.getByTestId("subtask-workspace-mode-new").tap();
     await expect(parentBranchBadge).toHaveCount(0);
-    await expect(dialog.getByTestId("repo-chip-trigger")).toBeVisible();
-    await expect(dialog.getByTestId("branch-chip-trigger")).toBeVisible();
+    await dialog.getByTestId("mobile-repository-manager").tap();
+    const management = testPage.getByTestId("mobile-repository-management");
+    await expect(management.getByTestId("repo-chip-trigger")).toBeVisible();
+    await expect(management.getByTestId("branch-chip-trigger")).toBeVisible();
+    await testPage.getByTestId("mobile-repository-done").tap();
     await prCapture.screenshot("mobile-subtask-isolated-workspace", {
       caption: "Mobile New Subtask dialog with isolated workspace controls",
     });
@@ -828,7 +946,7 @@ test.describe("Mobile sidebar task actions", () => {
         repository_ids: [seedData.repositoryId],
       },
     );
-    await apiClient.createTaskWithAgent(
+    const parentTask = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
       "Mobile non-active parent",
       seedData.agentProfileId,
@@ -840,24 +958,33 @@ test.describe("Mobile sidebar task actions", () => {
       },
     );
 
+    // Finish before navigation so the parent must come from the drawer page,
+    // independently of whether its live creation events reach this browser.
+    await expect.poll(async () => (await apiClient.getTask(parentTask.id)).state).toBe("REVIEW");
     await testPage.goto(`/t/${activeTask.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-session-menu").click();
+    await testPage.getByTestId("mobile-task-picker-trigger").click();
 
     const taskSheet = testPage.getByRole("dialog", { name: "Tasks" });
     const parentRow = taskSheet
       .getByTestId("sidebar-task-item")
       .filter({ hasText: "Mobile non-active parent" });
     await parentRow.getByRole("button", { name: "Task actions" }).click();
-    await testPage.getByRole("menuitem", { name: "Create Subtask", exact: true }).click();
+    await testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Create Subtask", exact: true })
+      .click();
 
     const dialog = testPage.getByTestId("new-subtask-dialog");
     await expect(dialog).toBeVisible();
-    await expect(testPage.getByTestId("repo-chip-trigger")).toContainText("Mobile parent repo");
+    await dialog.getByTestId("mobile-repository-manager").tap();
+    const management = testPage.getByTestId("mobile-repository-management");
+    await expect(management.getByTestId("repo-chip-trigger")).toContainText("Mobile parent repo");
     await expect(testPage.getByTestId("subtask-title-input")).toHaveValue(
       /Mobile non-active parent \/ Subtask 1/,
     );
+    await testPage.getByTestId("mobile-repository-done").tap();
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   });
 
@@ -877,7 +1004,7 @@ test.describe("Mobile sidebar task actions", () => {
     await testPage.goto(`/t/${task.task_id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-session-menu").click();
+    await testPage.getByTestId("mobile-task-picker-trigger").click();
 
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     const taskRow = sheet
@@ -888,6 +1015,8 @@ test.describe("Mobile sidebar task actions", () => {
     await actions.click();
 
     await testPage.getByTestId("task-context-move-to").click();
+
+    await testPage.getByTestId("task-context-move-step").click();
     await testPage.getByTestId(`task-context-step-${targetStep.id}`).click();
 
     await expect
@@ -930,6 +1059,11 @@ test.describe("Mobile sidebar task actions", () => {
       test.skip(true, "No local executor available");
       return;
     }
+    const localProfile = localExecutor.profiles?.[0];
+    if (!localProfile) {
+      test.skip(true, "No local executor profile available");
+      return;
+    }
 
     const policy = await apiClient.createRepositoryBranchPolicy(seedData.repositoryId, {
       name: `Mobile subtask policy ${Date.now()}`,
@@ -937,15 +1071,10 @@ test.describe("Mobile sidebar task actions", () => {
       branch_template: "feature/{title}-{suffix}",
       pull_request_target: "develop",
     });
-    let localProfile: { id: string; name: string } | undefined;
     const parentTitle = `Mobile policy subtask parent ${Date.now()}`;
     const childTitle = `Mobile policy subtask child ${Date.now()}`;
 
     try {
-      localProfile = await apiClient.createExecutorProfile(
-        localExecutor.id,
-        `E2E Mobile Subtask Local ${Date.now()}`,
-      );
       const parent = await apiClient.createTaskWithAgent(
         seedData.workspaceId,
         parentTitle,
@@ -963,28 +1092,40 @@ test.describe("Mobile sidebar task actions", () => {
       const session = new SessionPage(testPage);
       await session.waitForLoad();
       await session.waitForChatIdle({ timeout: 30_000 });
-      await testPage.getByTestId("mobile-session-menu").tap();
+      await testPage.getByTestId("mobile-task-picker-trigger").tap();
       const taskSheet = testPage.getByRole("dialog", { name: "Tasks" });
       const taskRow = taskSheet.getByTestId("sidebar-task-item").filter({ hasText: parentTitle });
       await taskRow.getByRole("button", { name: "Task actions" }).tap();
-      await testPage.getByRole("menuitem", { name: "Create Subtask", exact: true }).tap();
+      await testPage
+        .getByTestId("sidebar-task-action-sheet")
+        .getByRole("button", { name: "Create Subtask", exact: true })
+        .tap();
 
       const dialog = testPage.getByTestId("new-subtask-dialog");
       await dialog.getByTestId("subtask-workspace-mode-new").tap();
       const executorSelector = dialog.getByTestId("executor-profile-selector");
-      await expect(async () => {
-        await executorSelector.tap();
-        await testPage
-          .getByRole("option", { name: new RegExp(localProfile.name) })
-          .tap({ force: true });
-        await expect(executorSelector).toContainText(localProfile.name, { timeout: 1_000 });
-      }).toPass({ timeout: 10_000 });
-      await dialog.getByTestId("branch-chip-trigger").tap();
-      await testPage.getByRole("option", { name: new RegExp(policy.name) }).tap({ force: true });
-      await expect(dialog.getByTestId("fresh-branch-toggle")).toHaveAttribute(
+      await executorSelector.tap();
+      const executorDrawer = testPage.getByTestId("executor-profile-selector-dropdown");
+      await expect(executorDrawer).toBeVisible();
+      const localProfileOption = executorDrawer.getByRole("option", {
+        name: new RegExp(localProfile.name),
+      });
+      await expect(localProfileOption).toBeVisible();
+      await localProfileOption.tap();
+      await expect(executorSelector).toContainText(localProfile.name);
+      await dialog.getByTestId("mobile-repository-manager").tap();
+      const management = testPage.getByTestId("mobile-repository-management");
+      const branchTrigger = management.getByTestId("branch-chip-trigger").first();
+      await branchTrigger.tap();
+      const branchPicker = testPage.getByRole("dialog", { name: "Branch" });
+      await expect(branchPicker).toBeVisible();
+      await branchPicker.getByRole("combobox").fill(policy.name);
+      await branchPicker.getByRole("option", { name: new RegExp(policy.name) }).tap();
+      await expect(management.getByTestId("fresh-branch-toggle")).toHaveAttribute(
         "aria-pressed",
         "true",
       );
+      await testPage.getByTestId("mobile-repository-done").tap();
       await dialog.getByTestId("subtask-title-input").fill(childTitle);
       await dialog.getByTestId("subtask-prompt-input").fill("/e2e:simple-message");
       const createSubtask = dialog.getByRole("button", { name: "Create Subtask", exact: true });
@@ -1041,7 +1182,6 @@ test.describe("Mobile sidebar task actions", () => {
         )
         .toBe(repository!.base_branch);
     } finally {
-      if (localProfile) await apiClient.deleteExecutorProfile(localProfile.id).catch(() => {});
       await apiClient.deleteRepositoryBranchPolicy(policy.id).catch(() => {});
       normalizeSeedRepository();
     }

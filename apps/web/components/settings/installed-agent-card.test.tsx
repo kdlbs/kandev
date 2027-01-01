@@ -31,11 +31,6 @@ vi.mock("@/components/settings/host-shell-dialog", () => ({
 vi.mock("@/components/routing/app-link", () => ({
   default: ({ children, ...props }: { children?: ReactNode }) => <a {...props}>{children}</a>,
 }));
-vi.mock("@kandev/ui/tooltip", () => ({
-  Tooltip: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  TooltipTrigger: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  TooltipContent: () => null,
-}));
 
 const DISPLAY_NAME = "Claude Code";
 
@@ -217,6 +212,70 @@ describe("InstalledAgentCard collapse", () => {
   });
 });
 
+// @covers AC-AGENTS-RUNTIME-IDENTITY-001.3, AC-AGENTS-RUNTIME-IDENTITY-001.7
+describe("InstalledAgentCard runtime details", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("reveals the detected version from the header while profiles are collapsed", () => {
+    render(
+      <InstalledAgentCard
+        agent={{ ...makeDiscovery("claude"), cli_version: "2.1.220" }}
+        savedAgent={undefined}
+        displayName={DISPLAY_NAME}
+      >
+        <div />
+      </InstalledAgentCard>,
+    );
+
+    fireEvent.click(toggle());
+    expect(screen.queryByTestId("cli-version-claude")).toBeNull();
+    const info = screen.getByRole("button", { name: "Claude Code runtime details" });
+    expect(info.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(info);
+
+    expect(screen.getByRole("dialog", { name: "Claude Code runtime details" })).toBeTruthy();
+    expect(screen.getByTestId("cli-version-claude").textContent).toBe("2.1.220");
+    expect(toggleAriaExpanded()).toBe("false");
+  });
+
+  it("shows an unknown-version reason when detection failed", () => {
+    render(
+      <InstalledAgentCard
+        agent={{ ...makeDiscovery("claude"), cli_version_error: "command timed out after 5s" }}
+        savedAgent={undefined}
+        displayName={DISPLAY_NAME}
+      >
+        <div />
+      </InstalledAgentCard>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Claude Code runtime details" }));
+    expect(screen.getByTestId("cli-version-claude").textContent).toBe(
+      "Unknown version (command timed out after 5s)",
+    );
+  });
+
+  it("renders no version line for an agent type without a host CLI", () => {
+    render(
+      <InstalledAgentCard
+        agent={makeDiscovery("gemini")}
+        savedAgent={undefined}
+        displayName="Gemini"
+      >
+        <div />
+      </InstalledAgentCard>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Gemini runtime details" }));
+    expect(screen.getByTestId("session-runtime-gemini").textContent).toContain("Unknown runtime");
+    expect(screen.queryByTestId("cli-version-gemini")).toBeNull();
+    expect(screen.queryByTestId("agent-diagnostics-gemini")).toBeNull();
+  });
+});
+
 describe("InstalledAgentCard setup links", () => {
   afterEach(() => {
     cleanup();
@@ -236,5 +295,23 @@ describe("InstalledAgentCard setup links", () => {
     expect(screen.getByTestId("setup-profile-mock-agent").getAttribute("href")).toBe(
       "/settings/agents/mock-agent?mode=create",
     );
+  });
+
+  it("shows a disabled setup action when native Codex is feature-gated off", () => {
+    render(
+      <InstalledAgentCard
+        agent={makeDiscovery("codex-app-server")}
+        savedAgent={makeSavedAgent("codex-app-server", 0)}
+        displayName="Codex app server"
+        profileCreationDisabled
+      >
+        <div data-testid="profiles-body">profiles</div>
+      </InstalledAgentCard>,
+    );
+
+    expect(
+      (screen.getByTestId("profile-unavailable-codex-app-server") as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(screen.queryByTestId("setup-profile-codex-app-server")).toBeNull();
   });
 });

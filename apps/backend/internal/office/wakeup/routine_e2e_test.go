@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	runsmodels "github.com/kandev/kandev/internal/runs/models"
+
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
@@ -14,7 +16,9 @@ import (
 	officemodels "github.com/kandev/kandev/internal/office/models"
 	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
 	"github.com/kandev/kandev/internal/office/routines"
+	officeservice "github.com/kandev/kandev/internal/office/service"
 	"github.com/kandev/kandev/internal/office/wakeup"
+	runsservice "github.com/kandev/kandev/internal/runs/service"
 )
 
 // TestRoutine_CronFire_CreatesTasklessRun_StopsBeforeSchedulerIntegration
@@ -43,8 +47,12 @@ import (
 func TestRoutine_CronFire_CreatesTasklessRun_StopsBeforeSchedulerIntegration(t *testing.T) {
 	ctx := context.Background()
 	repo, agentID := seedCoordinator(t)
-	wakeupDispatcher := wakeup.NewDispatcher(repo, repo, logger.Default())
+	log := logger.Default()
+	wakeupDispatcher := wakeup.NewDispatcher(repo, repo, log)
 	wakeupDispatcher.SetRoutineLookup(repo)
+	officeSvc := officeservice.NewService(officeservice.ServiceOptions{Repo: repo, Logger: log})
+	officeSvc.SetRunsService(runsservice.New(repo.RunsRepository(), nil, log, nil))
+	wakeupDispatcher.SetRunQueuer(officeSvc)
 
 	routineSvc := routines.NewRoutineService(repo, logger.Default(), &routineE2ENoopActivity{})
 	routineSvc.SetWakeupEnqueuer(&routineE2EWakeupAdapter{
@@ -194,7 +202,7 @@ func mustTriggerFireTime(t *testing.T, repo *officesqlite.Repository, routineID 
 // requireInflightRun returns the in-flight run for the agent or fails
 // the test. Wrapping the lookup keeps the e2e test focused on the
 // fire/dispatch sequence rather than the repo's null-check ergonomics.
-func requireInflightRun(t *testing.T, repo *officesqlite.Repository, agentID string) *officemodels.Run {
+func requireInflightRun(t *testing.T, repo *officesqlite.Repository, agentID string) *runsmodels.Run {
 	t.Helper()
 	run, err := repo.FindInflightRunForAgent(context.Background(), agentID)
 	if err != nil {

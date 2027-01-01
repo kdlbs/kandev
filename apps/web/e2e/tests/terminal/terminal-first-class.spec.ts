@@ -1,9 +1,7 @@
 import { test, expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import type { SeedData } from "../../fixtures/test-base";
-import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
-import type { Page } from "@playwright/test";
 
 const DONE_STATES = ["COMPLETED", "WAITING_FOR_INPUT"];
 
@@ -29,18 +27,6 @@ async function createTaskAndWaitForDone(apiClient: ApiClient, seedData: SeedData
     )
     .toBe(true);
   return task;
-}
-
-async function navigateToTaskViaKanban(page: Page, title: string): Promise<SessionPage> {
-  const kanban = new KanbanPage(page);
-  await kanban.goto();
-  const card = kanban.taskCardByTitle(title);
-  await expect(card).toBeVisible({ timeout: 15_000 });
-  await card.click();
-  await expect(page).toHaveURL(/\/t\//, { timeout: 15_000 });
-  const session = new SessionPage(page);
-  await session.waitForLoad();
-  return session;
 }
 
 type ListItem = {
@@ -153,7 +139,9 @@ test.describe("Terminals — first-class persistent entities", () => {
     test.setTimeout(90_000);
     const task = await createTaskAndWaitForDone(apiClient, seedData, "Rename Park Persist");
     const envID = await getEnvID(apiClient, task.id);
-    const session = await navigateToTaskViaKanban(testPage, "Rename Park Persist");
+    await testPage.goto(`/t/${task.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
     await session.clickTab("Terminal");
     await session.expectTerminalConnected();
 
@@ -163,10 +151,14 @@ test.describe("Terminals — first-class persistent entities", () => {
     // assuming seq numbering.
     const a = await createOrdinaryTerminal(apiClient, task.id, envID);
     const b = await createOrdinaryTerminal(apiClient, task.id, envID);
-    const c = await createOrdinaryTerminal(apiClient, task.id, envID);
+    await createOrdinaryTerminal(apiClient, task.id, envID);
 
+    const liveTerminal = (await listTerminals(apiClient, task.id, envID, false)).find(
+      (terminal) => terminal.kind === "ordinary" && terminal.pty_status === "running",
+    );
+    if (!liveTerminal) throw new Error("expected a running ordinary terminal");
     await renameTerminal(apiClient, task.id, b.terminal_id, "build watcher");
-    await parkTerminal(apiClient, task.id, c.terminal_id);
+    await parkTerminal(apiClient, task.id, liveTerminal.id);
 
     // Reload — DB-backed metadata must survive.
     await testPage.reload();
@@ -180,12 +172,13 @@ test.describe("Terminals — first-class persistent entities", () => {
     expect(byID[a.terminal_id]?.state).toBe("open");
     expect(byID[b.terminal_id]?.custom_name).toBe("build watcher");
     expect(byID[b.terminal_id]?.display_name).toBe("build watcher");
-    expect(byID[c.terminal_id]?.state).toBe("parked");
+    expect(byID[liveTerminal.id]?.state).toBe("parked");
+    expect(byID[liveTerminal.id]?.pty_status).toBe("running");
 
     // The open list should hide the parked terminal.
     const openList = await listTerminals(apiClient, task.id, envID, false);
     const openOrdinary = openList.filter((it) => it.kind === "ordinary");
-    expect(openOrdinary.find((it) => it.id === c.terminal_id)).toBeUndefined();
+    expect(openOrdinary.find((it) => it.id === liveTerminal.id)).toBeUndefined();
   });
 
   test("destroy + recreate leaves a stable gap in the seq sequence", async ({

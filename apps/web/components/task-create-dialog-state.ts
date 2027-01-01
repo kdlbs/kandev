@@ -1,35 +1,38 @@
+/* eslint-disable max-lines -- task-create form state owns one complete reset and hydration contract. */
+
 "use client";
+import type { BuiltinMCPCreateDraft } from "@/lib/types/builtin-mcp";
+
+/* eslint-disable max-lines -- the state module owns the task creation form lifecycle and projections. */
 
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
-import type { LocalRepository, TaskPriority } from "@/lib/types/http";
-import type {
-  TaskFormInputsHandle,
-  TaskRemoteRepoRow,
-} from "@/components/task-create-dialog-types";
-import { resetTaskForm, type FormResetters } from "@/components/task-create-dialog-form-reset";
+import type { InitialWorkspaceLayout, LocalRepository, TaskPriority } from "@/lib/types/http";
+import type { TaskFormInputsHandle } from "@/components/task-create-dialog-types";
+import { useFormResetEffects } from "./task-create-dialog-reset-effects";
 import { useBranchesByURL } from "@/hooks/domains/github/use-branches-by-url";
 import { usePRInfoByURL } from "@/hooks/domains/github/use-pr-info-by-url";
 import { useAppStore } from "@/components/state-provider";
 import { useRepositories } from "@/hooks/domains/workspace/use-repositories";
+import { repositoryDiscoveryCoordinator } from "@/hooks/domains/workspace/use-repository-discovery";
 import { useSettingsData } from "@/hooks/domains/settings/use-settings-data";
 import { useEnsureUserSettings } from "@/hooks/use-ensure-user-settings";
-import { getTaskCreateDraft, setTaskCreateDraft, removeTaskCreateDraft } from "@/lib/local-storage";
+import { setTaskCreateDraft, removeTaskCreateDraft } from "@/lib/local-storage";
 import type {
   StepType,
   TaskCreateDialogInitialValues,
   DialogFormState,
+  TaskWorkspaceSelection,
 } from "@/components/task-create-dialog-types";
+import type { TaskRemoteProviderReadinessMap } from "@/components/task-create-dialog-remote-provider-readiness";
 import {
   useRemoteReposSeedEffect,
-  useRemoteReposState,
-  useRepositoriesState,
+  useRepositorySelectionState,
 } from "@/components/task-create-dialog-repositories-state";
 import { useDialogComputed } from "@/components/task-create-dialog-computed";
-import { createDebugLogger } from "@/lib/debug/log";
-import { clampTaskTitleInput, truncateRemoteTaskTitle } from "@/lib/task-title";
+import { useTaskCreateWorkflowSteps } from "@/hooks/use-task-create-workflow-steps";
+import { truncateRemoteTaskTitle } from "@/lib/task-title";
 import type { AgentProfileRecentUseContext } from "@/lib/types/http-agent-profile-recent-use";
-
-const stateDebug = createDebugLogger("task-create:state");
+import type { WorkflowSnapshotData } from "@/lib/state/slices/kanban/types";
 
 export type {
   StepType,
@@ -38,216 +41,163 @@ export type {
 export { autoSelectBranch } from "@/components/task-create-dialog-helpers";
 export { useLockedFieldSync } from "@/components/task-create-dialog-locked-fields";
 
-type FormResetEffectsArgs = {
-  open: boolean;
-  workspaceId: string | null;
-  workflowId: string | null;
-  initialValues: TaskCreateDialogInitialValues | undefined;
-  resetters: FormResetters;
-  setDraftDescription: (v: string) => void;
-  setCurrentDefaults: (v: { name: string; description: string }) => void;
-  setOpenCycle: React.Dispatch<React.SetStateAction<number>>;
-  prevOpenRef: React.RefObject<boolean>;
-  lockedWorkflow: boolean;
-};
-
-function useFormResetEffects({
-  open,
-  workspaceId,
-  workflowId,
-  initialValues,
-  resetters,
-  setDraftDescription,
-  setCurrentDefaults,
-  setOpenCycle,
-  prevOpenRef,
-  lockedWorkflow,
-}: FormResetEffectsArgs) {
-  useEffect(() => {
-    const wasOpen = prevOpenRef.current;
-    (prevOpenRef as React.MutableRefObject<boolean>).current = open;
-
-    if (!open || wasOpen) return;
-
-    setOpenCycle((c) => c + 1);
-
-    const defaults = resolveFormDefaults(initialValues, workspaceId);
-    stateDebug("open-reset", {
-      workspace_id: workspaceId ?? "-",
-      workflow_id: workflowId ?? "-",
-      source: defaults.source,
-      title_present: defaults.name.trim().length > 0,
-      description_present: defaults.description.trim().length > 0,
-      initial_repository_id: initialValues?.repositoryId ?? "-",
-      initial_branch: initialValues?.branch ?? initialValues?.checkoutBranch ?? "-",
-    });
-    setCurrentDefaults(defaults);
-    resetTaskForm(
-      resetters,
-      defaults.name,
-      defaults.description,
-      lockedWorkflow ? workflowId : null,
-      initialValues,
-    );
-    setDraftDescription(defaults.description);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lockedWorkflow, open, workflowId, workspaceId]);
-
-  useEffect(() => {
-    if (!open) return;
-    stateDebug("discovery-reset", {
-      workspace_id: workspaceId ?? "-",
-      remote_url: initialValues?.remoteUrl ?? initialValues?.githubUrl ?? "-",
-      seeded_remote_branch: initialValues?.checkoutBranch ?? initialValues?.branch ?? "-",
-    });
-    resetDiscoveryState(resetters, initialValues);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, workspaceId]);
-}
-
-/** Checks if initialValues has any user-provided content */
-function hasUserContent(initialValues?: TaskCreateDialogInitialValues): boolean {
-  const title = initialValues?.title ?? "";
-  const description = initialValues?.description ?? "";
-  return title.trim().length > 0 || description.trim().length > 0;
-}
-
-/** Resolves form defaults from draft (for create) or initialValues (for edit) */
-function resolveFormDefaults(
-  initialValues: TaskCreateDialogInitialValues | undefined,
-  workspaceId: string | null,
-) {
-  const draft =
-    !hasUserContent(initialValues) && workspaceId ? getTaskCreateDraft(workspaceId) : null;
-  const initTitle = initialValues?.title ?? "";
-  const initDesc = initialValues?.description ?? "";
-  let name = initTitle;
-  if (draft?.title) {
-    name = clampTaskTitleInput(draft.title);
-  } else if (initialValues?.githubUrl) {
-    name = truncateRemoteTaskTitle(initTitle);
-  }
-  return {
-    name,
-    description: draft?.description ?? initDesc,
-    source: resolveDefaultsSource(Boolean(draft), initialValues),
-  };
-}
-
-function resolveDefaultsSource(
-  hasDraft: boolean,
-  initialValues: TaskCreateDialogInitialValues | undefined,
-) {
-  if (hasDraft) return "draft";
-  if (hasUserContent(initialValues)) return "initial-values";
-  return "empty";
-}
-
-function firstDefined<T>(...values: Array<T | undefined>): T | undefined {
-  return values.find((value) => value !== undefined);
-}
-
-function definedOr<T>(fallback: T, ...values: Array<T | undefined>): T {
-  return firstDefined(...values) ?? fallback;
-}
-
-function remoteRepositoryFullName(
-  inspection: TaskCreateDialogInitialValues["remoteRepository"],
-): string | undefined {
-  return inspection ? `${inspection.ownerOrProject}/${inspection.repositoryName}` : undefined;
-}
-
-function seededRemoteRepositories(iv?: TaskCreateDialogInitialValues): TaskRemoteRepoRow[] {
-  const initial: Partial<TaskCreateDialogInitialValues> = iv ?? {};
-  const inspection = initial.remoteRepository;
-  const repository: Partial<NonNullable<TaskCreateDialogInitialValues["remoteRepository"]>> =
-    inspection ?? {};
-  const remoteUrl = definedOr("", initial.remoteUrl, initial.githubUrl, repository.cloneUrl);
-  if (!remoteUrl) return [];
-  // Seed a pre-filled URL and preserve its PR head when one is provided.
-  const seededBranch = definedOr(
-    "",
-    initial.checkoutBranch,
-    initial.branch,
-    repository.headBranch,
-    repository.defaultBranch,
-  );
-  return [
-    {
-      key: "remote-0",
-      url: remoteUrl,
-      branch: seededBranch,
-      source: "paste",
-      prNumber: firstDefined(initial.prNumber, repository.pullRequest?.number),
-      prBaseBranch: firstDefined(initial.prBaseBranch, repository.baseBranch),
-      prHeadBranch: firstDefined(initial.checkoutBranch, repository.headBranch),
-      remoteUrl: repository.cloneUrl,
-      provider: repository.providerId,
-      providerHost: repository.providerHost,
-      providerScope: repository.providerScope,
-      providerRepoId: repository.repositoryId,
-      providerOwner: repository.ownerOrProject,
-      providerName: repository.repositoryName,
-      fullName: remoteRepositoryFullName(inspection),
-    },
-  ];
-}
-
-function resetDiscoveryState(resetters: FormResetters, iv?: TaskCreateDialogInitialValues) {
-  const remoteRepositories = seededRemoteRepositories(iv);
-  resetters.setDiscoveredRepositories([]);
-  resetters.setDiscoverReposLoaded(false);
-  resetters.setUseRemote(remoteRepositories.length > 0);
-  resetters.setRemoteRepos(remoteRepositories);
-  resetters.setGitHubUrlError(null);
-  resetters.setFreshBranchEnabled(false);
-  resetters.setCurrentLocalBranch("");
-  // The dialog stays mounted between opens, so without this the previous
-  // create's predecessor selection reappears on the next one.
-  resetters.setBlockedBy([]);
-}
-
 /** Hook to manage draft persistence for task creation dialog */
 function useDraftPersistence(
   open: boolean,
   workspaceId: string | null,
   initialValues: TaskCreateDialogInitialValues | undefined,
-  taskName: string,
-  descriptionInputRef: React.RefObject<{ getValue: () => string } | null>,
+  form: ReturnType<typeof useFormStateValues>,
+  sources: {
+    enabled: boolean;
+    repos: ReturnType<typeof useRepositorySelectionState>;
+  },
 ) {
-  const wasOpenRef = useRef(false);
+  const { taskName, descriptionInputRef, setNoRepository } = form;
+  const { enabled, repos } = sources;
+  const { repositorySelections, repositorySelectionsTouched, applyRepositorySelections } = repos;
+  const draftSources = useRef<{ workspaceId: string; selections: TaskWorkspaceSelection[] } | null>(
+    null,
+  );
+  const restoredDraftWorkspaceId = useRef<string | null>(null);
+  const previousDialog = useRef({ open: false, sourceWorkspace: null as string | null });
   const skipDraftSaveRef = useRef(false);
 
-  // Save draft when dialog closes (only in create mode without initialValues)
+  // Keep edited sources in this dialog only. Reapply them after reset as user edits
+  // so late workspace defaults cannot replace the draft.
   useEffect(() => {
-    const wasOpen = wasOpenRef.current;
-    wasOpenRef.current = open;
-
-    if (!wasOpen || open || !workspaceId) return;
-    // Skip if clearDraft was called (successful submission)
-    if (skipDraftSaveRef.current) {
-      skipDraftSaveRef.current = false;
+    const sourceWorkspace = enabled ? workspaceId : null;
+    const previous = previousDialog.current;
+    previousDialog.current = { open, sourceWorkspace };
+    if (previous.open && open && previous.sourceWorkspace !== sourceWorkspace) {
+      restoredDraftWorkspaceId.current = null;
+    }
+    if (previous.open === open) return;
+    if (open) {
+      const saved = draftSources.current;
+      draftSources.current = null;
+      const restored = restoreDraftSources(
+        saved,
+        enabled,
+        workspaceId,
+        applyRepositorySelections,
+        setNoRepository,
+      );
+      restoredDraftWorkspaceId.current = restored ? workspaceId : null;
       return;
     }
-    const hasInitialValues = Boolean(
-      initialValues?.title?.trim() || initialValues?.description?.trim(),
-    );
-    // Only save draft in create mode
-    if (!hasInitialValues) {
-      const currentDescription = descriptionInputRef.current?.getValue() ?? "";
-      setTaskCreateDraft(workspaceId, { title: taskName, description: currentDescription });
-    }
-  }, [open, workspaceId, initialValues, taskName, descriptionInputRef]);
+    restoredDraftWorkspaceId.current = null;
+    saveDraftOnClose({
+      workspaceId,
+      previousWorkspaceId: previous.sourceWorkspace,
+      repositorySelections,
+      repositorySelectionsTouched,
+      initialValues,
+      taskName,
+      descriptionInputRef,
+      draftSources,
+      skipDraftSaveRef,
+    });
+  }, [
+    open,
+    workspaceId,
+    initialValues,
+    taskName,
+    descriptionInputRef,
+    enabled,
+    repositorySelectionsTouched,
+    repositorySelections,
+    applyRepositorySelections,
+    setNoRepository,
+  ]);
 
   // Clear draft (call on successful submission before closing dialog)
   const clearDraft = useCallback(() => {
+    draftSources.current = null;
+    restoredDraftWorkspaceId.current = null;
     if (workspaceId) {
       removeTaskCreateDraft(workspaceId);
       skipDraftSaveRef.current = true;
     }
   }, [workspaceId]);
 
-  return { clearDraft };
+  const preserveRepositoryDraft = useCallback(() => {
+    if (!enabled || !workspaceId || !repositorySelectionsTouched) return;
+    draftSources.current = {
+      workspaceId,
+      selections: repositorySelections.map(withoutBranchCache),
+    };
+  }, [enabled, repositorySelections, repositorySelectionsTouched, workspaceId]);
+
+  const isRepositoryDraftRestoredForWorkspace = useCallback(
+    (targetWorkspaceId: string | null) =>
+      enabled &&
+      targetWorkspaceId !== null &&
+      restoredDraftWorkspaceId.current === targetWorkspaceId,
+    [enabled],
+  );
+
+  return { clearDraft, preserveRepositoryDraft, isRepositoryDraftRestoredForWorkspace };
+}
+
+function restoreDraftSources(
+  saved: { workspaceId: string; selections: TaskWorkspaceSelection[] } | null,
+  enabled: boolean,
+  workspaceId: string | null,
+  applyRepositorySelections: (selections: TaskWorkspaceSelection[]) => void,
+  setNoRepository: (value: boolean) => void,
+): boolean {
+  if (!enabled || !saved || saved.workspaceId !== workspaceId) return false;
+  applyRepositorySelections(saved.selections);
+  setNoRepository(saved.selections.length === 0);
+  return true;
+}
+
+function saveDraftOnClose({
+  workspaceId,
+  previousWorkspaceId,
+  repositorySelections,
+  repositorySelectionsTouched,
+  initialValues,
+  taskName,
+  descriptionInputRef,
+  draftSources,
+  skipDraftSaveRef,
+}: {
+  workspaceId: string | null;
+  previousWorkspaceId: string | null;
+  repositorySelections: TaskWorkspaceSelection[];
+  repositorySelectionsTouched: boolean;
+  initialValues: TaskCreateDialogInitialValues | undefined;
+  taskName: string;
+  descriptionInputRef: ReturnType<typeof useFormStateValues>["descriptionInputRef"];
+  draftSources: {
+    current: { workspaceId: string; selections: TaskWorkspaceSelection[] } | null;
+  };
+  skipDraftSaveRef: { current: boolean };
+}): void {
+  if (skipDraftSaveRef.current) {
+    skipDraftSaveRef.current = false;
+    return;
+  }
+  if (!workspaceId) return;
+  if (previousWorkspaceId === workspaceId && repositorySelectionsTouched) {
+    draftSources.current = {
+      workspaceId,
+      selections: repositorySelections.map(withoutBranchCache),
+    };
+  }
+  const hasInitialValues = Boolean(
+    initialValues?.title?.trim() || initialValues?.description?.trim(),
+  );
+  if (hasInitialValues) return;
+  const currentDescription = descriptionInputRef.current?.getValue() ?? "";
+  setTaskCreateDraft(workspaceId, { title: taskName, description: currentDescription });
+}
+
+function withoutBranchCache(selection: TaskWorkspaceSelection): TaskWorkspaceSelection {
+  if (selection.kind !== "local") return selection;
+  const { remoteBranches: _branches, ...local } = selection;
+  return local;
 }
 
 function useWorkflowAgentProfileState() {
@@ -261,7 +211,30 @@ function useWorkflowAgentProfileState() {
  */
 function useTaskDependencyState() {
   const [blockedBy, setBlockedBy] = useState<string[]>([]);
-  return { blockedBy, setBlockedBy };
+  const [selectedParentTaskId, setSelectedParentTaskId] = useState<string | undefined>();
+  const [relatedTaskIds, setRelatedTaskIds] = useState<string[]>([]);
+  return {
+    blockedBy,
+    setBlockedBy,
+    selectedParentTaskId,
+    setSelectedParentTaskId,
+    relatedTaskIds,
+    setRelatedTaskIds,
+  };
+}
+
+function useTaskMCPSelectionState() {
+  const [builtinMCPPreferences, setBuiltinMCPPreferences] = useState<BuiltinMCPCreateDraft>();
+  const [mcpServerIds, setMcpServerIds] = useState<string[]>([]);
+  const [mcpServerIdsDirty, setMcpServerIdsDirty] = useState(false);
+  return {
+    mcpServerIds,
+    setMcpServerIds,
+    mcpServerIdsDirty,
+    setMcpServerIdsDirty,
+    builtinMCPPreferences,
+    setBuiltinMCPPreferences,
+  };
 }
 
 function useFreshBranchState() {
@@ -295,7 +268,11 @@ function useFormStateValues(workflowId: string | null) {
   const [openCycle, setOpenCycle] = useState(0);
   // Start as false so a fresh mount with open=true is detected as a rising edge
   // (callers like QuickTaskLauncher conditionally mount the dialog already-open).
-  const prevOpenRef = useRef(false);
+  const prevDialogRef = useRef({
+    open: false,
+    workspaceId: null as string | null,
+    workflowId: null as string | null,
+  });
 
   // currentDefaults stores the loaded draft/initial values for this open cycle
   const [currentDefaults, setCurrentDefaults] = useState<{ name: string; description: string }>({
@@ -314,7 +291,14 @@ function useFormStateValues(workflowId: string | null) {
   const [agentProfileId, setAgentProfileId] = useState("");
   const [executorId, setExecutorId] = useState("");
   const [executorProfileId, setExecutorProfileId] = useState("");
+  const [executorChoiceTouched, setExecutorChoiceTouched] = useState(false);
+  const [automaticExecutorRestore, setAutomaticExecutorRestore] = useState<{
+    executorId: string;
+    executorProfileId: string;
+  } | null>(null);
+  const [folderOnlyExecutorNotice, setFolderOnlyExecutorNotice] = useState(false);
   const [selectedWorkflowId, setSelectedWorkflowId] = useState(workflowId);
+  const [workflowAgentOverrides, setWorkflowAgentOverrides] = useState<Record<string, string>>({});
   const [fetchedSteps, setFetchedSteps] = useState<StepType[] | null>(null);
   const [isCreatingSession, setIsCreatingSession] = useState(false);
   const [isCreatingTask, setIsCreatingTask] = useState(false);
@@ -326,6 +310,10 @@ function useFormStateValues(workflowId: string | null) {
   const [workspacePath, setWorkspacePath] = useState("");
   const [autopilot, setAutopilot] = useState(false);
   const [priority, setPriority] = useState<TaskPriority>("medium");
+  const [remoteProviderReadiness, setRemoteProviderReadiness] =
+    useState<TaskRemoteProviderReadinessMap>({});
+  const [initialWorkspaceLayout, setInitialWorkspaceLayout] =
+    useState<InitialWorkspaceLayout>("repository");
   return {
     taskName,
     setTaskName,
@@ -344,8 +332,16 @@ function useFormStateValues(workflowId: string | null) {
     setExecutorId,
     executorProfileId,
     setExecutorProfileId,
+    executorChoiceTouched,
+    setExecutorChoiceTouched,
+    automaticExecutorRestore,
+    setAutomaticExecutorRestore,
+    folderOnlyExecutorNotice,
+    setFolderOnlyExecutorNotice,
     selectedWorkflowId,
     setSelectedWorkflowId,
+    workflowAgentOverrides,
+    setWorkflowAgentOverrides,
     fetchedSteps,
     setFetchedSteps,
     isCreatingSession,
@@ -356,7 +352,7 @@ function useFormStateValues(workflowId: string | null) {
     setOpenCycle,
     currentDefaults,
     setCurrentDefaults,
-    prevOpenRef,
+    prevDialogRef,
     noRepository,
     setNoRepository,
     preferLocalExecutor,
@@ -367,6 +363,10 @@ function useFormStateValues(workflowId: string | null) {
     setAutopilot,
     priority,
     setPriority,
+    remoteProviderReadiness,
+    setRemoteProviderReadiness,
+    initialWorkspaceLayout,
+    setInitialWorkspaceLayout,
   };
 }
 
@@ -393,16 +393,20 @@ export function useDialogFormState(
   workspaceId: string | null,
   workflowId: string | null,
   initialValues?: TaskCreateDialogInitialValues,
-  lockedWorkflow = false,
+  {
+    lockedWorkflow = false,
+    resumeSources = true,
+  }: { lockedWorkflow?: boolean; resumeSources?: boolean } = {},
 ) {
   const form = useFormStateValues(workflowId);
   const discovery = useDiscoveryState();
   const ghUrl = useGitHubUrlState();
   const wfAgent = useWorkflowAgentProfileState();
-  const repos = useRepositoriesState();
-  const remoteRepos = useRemoteReposState();
+  const repos = useRepositorySelectionState();
+  useRemoteReposSeedEffect(ghUrl.useRemote, repos.remoteRepos, repos.setRemoteRepos);
   const freshBranch = useFreshBranchState();
   const dependencies = useTaskDependencyState();
+  const mcpSelections = useTaskMCPSelectionState();
   const branchesByUrl = useBranchesByURL(workspaceId);
   const prInfoByUrl = usePRInfoByURL(workspaceId);
 
@@ -414,44 +418,25 @@ export function useDialogFormState(
     setDraftDescription: form.setDraftDescription,
     setCurrentDefaults: form.setCurrentDefaults,
     setOpenCycle: form.setOpenCycle,
-    prevOpenRef: form.prevOpenRef,
+    prevDialogRef: form.prevDialogRef,
     lockedWorkflow,
     resetters: {
-      setBlockedBy: dependencies.setBlockedBy,
-      setTaskName: form.setTaskName,
-      setHasTitle: form.setHasTitle,
-      setHasDescription: form.setHasDescription,
-      setHasPendingAttachmentUploads: form.setHasPendingAttachmentUploads,
-      setRepositories: repos.setRepositories,
-      setRepositoriesDirty: repos.setRepositoriesDirty,
-      setRemoteRepos: remoteRepos.setRemoteRepos,
-      setAgentProfileId: form.setAgentProfileId,
-      setExecutorId: form.setExecutorId,
-      setExecutorProfileId: form.setExecutorProfileId,
-      setSelectedWorkflowId: form.setSelectedWorkflowId,
-      setFetchedSteps: form.setFetchedSteps,
-      setDiscoveredRepositories: discovery.setDiscoveredRepositories,
-      setDiscoverReposLoaded: discovery.setDiscoverReposLoaded,
-      setUseRemote: ghUrl.setUseRemote,
-      setGitHubUrlError: ghUrl.setGitHubUrlError,
-      setFreshBranchEnabled: freshBranch.setFreshBranchEnabled,
-      setCurrentLocalBranch: freshBranch.setCurrentLocalBranch,
-      setNoRepository: form.setNoRepository,
-      setPreferLocalExecutor: form.setPreferLocalExecutor,
-      setWorkspacePath: form.setWorkspacePath,
-      setAutopilot: form.setAutopilot,
-      setPriority: form.setPriority,
+      ...dependencies,
+      ...mcpSelections,
+      ...form,
+      ...repos,
+      ...discovery,
+      ...ghUrl,
+      ...freshBranch,
     },
   });
-
-  useRemoteReposSeedEffect(ghUrl.useRemote, remoteRepos.remoteRepos, remoteRepos.setRemoteRepos);
 
   // Title autofill follows the first populated remote-repo row. Empty
   // placeholders do not prevent a later pasted PR or issue from suggesting
   // its title.
-  const primaryRemoteUrl = remoteRepos.remoteRepos.find((row) => row.url.trim())?.url ?? "";
+  const primaryRemoteUrl = repos.remoteRepos.find((row) => row.url.trim())?.url ?? "";
   useTitleAutofillFromPrimaryGitHubInfo({
-    open: open && ghUrl.useRemote,
+    open: open && primaryRemoteUrl.length > 0,
     primaryRemoteUrl,
     prInfoByUrl,
     taskName: form.taskName,
@@ -459,13 +444,11 @@ export function useDialogFormState(
     setHasTitle: form.setHasTitle,
   });
 
-  const { clearDraft } = useDraftPersistence(
-    open,
-    workspaceId,
-    initialValues,
-    form.taskName,
-    form.descriptionInputRef,
-  );
+  const { clearDraft, preserveRepositoryDraft, isRepositoryDraftRestoredForWorkspace } =
+    useDraftPersistence(open, workspaceId, initialValues, form, {
+      enabled: resumeSources && !initialValues,
+      repos,
+    });
 
   const { seededExecutorProfileId, setExecutorProfileIdFromSeed } = useSeededExecutorProfileId(
     open,
@@ -478,12 +461,14 @@ export function useDialogFormState(
     ...ghUrl,
     ...wfAgent,
     ...repos,
-    ...remoteRepos,
     ...freshBranch,
     ...dependencies,
+    ...mcpSelections,
     branchesByUrl,
     prInfoByUrl,
     clearDraft,
+    preserveRepositoryDraft,
+    isRepositoryDraftRestoredForWorkspace,
     seededExecutorProfileId,
     setExecutorProfileIdFromSeed,
   };
@@ -630,6 +615,7 @@ export function useSessionRepoName(isSessionMode: boolean) {
 
 type TaskCreateDialogDataArgs = {
   open: boolean;
+  enabled?: boolean;
   workspaceId: string | null;
   workflowId: string | null;
   defaultStepId: string | null;
@@ -638,8 +624,24 @@ type TaskCreateDialogDataArgs = {
   agentProfileRecentUseContext?: AgentProfileRecentUseContext;
 };
 
+function resolveLoadedWorkflowSnapshot(args: {
+  effectiveWorkflowId: string | null;
+  workspaceId: string | null;
+  workflows: Array<{ id: string; workspaceId?: string }>;
+  snapshots: Record<string, WorkflowSnapshotData>;
+}): WorkflowSnapshotData | null {
+  const { effectiveWorkflowId, workspaceId, workflows, snapshots } = args;
+  if (!effectiveWorkflowId || !workspaceId) return null;
+  const workflow = workflows.find((item) => item.id === effectiveWorkflowId);
+  if (!workflow || workflow.workspaceId !== workspaceId) return null;
+  const snapshot = snapshots[effectiveWorkflowId];
+  if (!snapshot || snapshot.isPlaceholder || snapshot.fetchFailed) return null;
+  return snapshot;
+}
+
 export function useTaskCreateDialogData({
   open,
+  enabled = true,
   workspaceId,
   workflowId,
   defaultStepId,
@@ -660,8 +662,14 @@ export function useTaskCreateDialogData({
   const {
     repositories,
     isLoading: repositoriesLoading,
-    refresh: refreshRepositories,
+    isLoaded: repositoriesLoaded,
+    refresh: refreshWorkspaceRepositories,
   } = useRepositories(workspaceId, open);
+  // Refresh also rescans the disk so repositories created while the dialog is open appear.
+  const refreshRepositories = useCallback(() => {
+    if (workspaceId) void repositoryDiscoveryCoordinator.refresh(workspaceId, "manual_refresh");
+    return refreshWorkspaceRepositories();
+  }, [workspaceId, refreshWorkspaceRepositories]);
   // Per-repo branch loading lives in each chip now (RepoChipsRow). No
   // global branch query is needed here — the chip uses useRepositoryBranches
   // for its own row, and the store dedupes by repositoryId.
@@ -689,6 +697,19 @@ export function useTaskCreateDialogData({
     userSettingsLoaded: taskCreateUserSettings.loaded,
     agentProfileRecentUseContext,
   });
+  const selectedWorkflowSteps = useTaskCreateWorkflowSteps({
+    open,
+    enabled,
+    workspaceId,
+    workflowId: computed.effectiveWorkflowId,
+    openCycle: fs.openCycle,
+    loadedSnapshot: resolveLoadedWorkflowSnapshot({
+      effectiveWorkflowId: computed.effectiveWorkflowId,
+      workspaceId,
+      workflows,
+      snapshots,
+    }),
+  });
   return {
     workflows,
     workspaces,
@@ -697,10 +718,12 @@ export function useTaskCreateDialogData({
     snapshots,
     repositories,
     repositoriesLoading,
+    repositoriesLoaded,
     refreshRepositories,
     branchesLoading,
     taskCreateLastUsed: taskCreateUserSettings.userSettings.taskCreateLastUsed,
     userSettingsLoaded: taskCreateUserSettings.loaded,
     computed,
+    selectedWorkflowSteps,
   };
 }

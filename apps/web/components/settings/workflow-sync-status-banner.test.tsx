@@ -1,7 +1,52 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { WorkflowSyncConfig } from "@/lib/types/workflow-sync";
 import { WorkflowSyncStatusCard } from "./workflow-sync-status-banner";
+
+const RETAINED_WARNING = "retained workflow";
+const REVIEW_LOG_TITLE = "Review logs";
+
+vi.mock("@/components/task/task-archive-confirm-dialog", () => ({
+  TaskArchiveConfirmDialog: ({
+    open,
+    onConfirm,
+    onOpenChange,
+  }: {
+    open: boolean;
+    onConfirm: (value: { cascade: boolean }) => void;
+    onOpenChange: (open: boolean) => void;
+  }) =>
+    open ? (
+      <div data-testid="archive-dialog-stub">
+        <button type="button" onClick={() => onConfirm({ cascade: true })}>
+          confirm-cascade
+        </button>
+        <button type="button" onClick={() => onConfirm({ cascade: false })}>
+          confirm-plain
+        </button>
+        <button type="button" onClick={() => onOpenChange(false)}>
+          cancel-stub
+        </button>
+      </div>
+    ) : null,
+}));
+
+vi.mock("@/components/task/change-workflow-dialog", () => ({
+  ChangeWorkflowDialog: ({
+    open,
+    taskId,
+    expectedSourceWorkflowId,
+  }: {
+    open: boolean;
+    taskId: string | null;
+    expectedSourceWorkflowId?: string;
+  }) =>
+    open ? (
+      <div data-testid="move-dialog-stub" data-source={expectedSourceWorkflowId}>
+        {taskId}
+      </div>
+    ) : null,
+}));
 
 /**
  * The headline is a `<Trans>` whose `<1>` addresses the bold `<span>`
@@ -134,5 +179,174 @@ describe("WorkflowSyncStatusCard", () => {
       />,
     );
     expect(screen.getByText("skipped bad-workflow.yml: invalid step id")).toBeTruthy();
+  });
+});
+
+describe("WorkflowSyncStatusCard structured blockers", () => {
+  afterEach(cleanup);
+
+  it("renders same-name blockers by ID, with legacy and Prompt Sync fallbacks", () => {
+    const shared = {
+      name: "Build",
+      source_path: "old/build.yml",
+    };
+    const blocked = config({
+      last_warnings: [
+        "legacy warning without identity",
+        'workflow "Build" was removed from the sync source but still has 1 task(s)',
+        'workflow "Build" was removed from the sync source but still has 1 task(s)',
+      ],
+      last_blocked_workflows: [
+        {
+          ...shared,
+          workflow_id: "wf-alpha-0001",
+          warning_index: 1,
+          tasks: [{ id: "task-1", title: REVIEW_LOG_TITLE }],
+        },
+        {
+          ...shared,
+          workflow_id: "wf-beta-0002",
+          source_path: "new/build.yml",
+          warning_index: 2,
+          tasks: [],
+        },
+      ],
+    });
+    const { rerender } = render(
+      <WorkflowSyncStatusCard
+        config={blocked}
+        syncing={false}
+        onSyncNow={vi.fn()}
+        workspaceId="workspace-1"
+        blockerController={{
+          archive: vi.fn(),
+          refresh: vi.fn(),
+          loadExecutorType: vi.fn().mockResolvedValue(null),
+          refreshing: false,
+          refreshFailed: false,
+          pendingTaskId: null,
+          errorTaskId: null,
+        }}
+      />,
+    );
+    expect(screen.getByTestId("workflow-sync-blocker-wf-alpha-0001")).toBeTruthy();
+    expect(screen.getByTestId("workflow-sync-blocker-wf-beta-0002")).toBeTruthy();
+    const link = screen.getByText(REVIEW_LOG_TITLE);
+    expect(link.getAttribute("href")).toBe("/t/task-1");
+    expect(screen.getByTestId("workflow-sync-blocker-move-task-1")).toBeTruthy();
+    expect(screen.getByTestId("workflow-sync-blocker-archive-task-1")).toBeTruthy();
+    expect(screen.getByText("No blocking tasks left.")).toBeTruthy();
+    expect(screen.getByText("legacy warning without identity")).toBeTruthy();
+
+    // Prompt Sync and legacy rows reuse the same card without structured
+    // actions; they must keep the original text and offer no task controls.
+    rerender(
+      <WorkflowSyncStatusCard
+        config={blocked}
+        syncing={false}
+        onSyncNow={vi.fn()}
+        testIdPrefix="prompt-sync"
+      />,
+    );
+    expect(screen.queryByTestId("workflow-sync-blocker-move-task-1")).toBeNull();
+    expect(screen.getAllByText(/was removed from the sync source/)).toHaveLength(2);
+  });
+});
+
+describe("WorkflowSyncStatusCard blocker dialogs", () => {
+  afterEach(cleanup);
+
+  it("passes the group identity and confirmed cascade choice to the archive action", () => {
+    const archive = vi.fn();
+    render(
+      <WorkflowSyncStatusCard
+        config={config({
+          last_warnings: [RETAINED_WARNING],
+          last_blocked_workflows: [
+            {
+              workflow_id: "wf-old",
+              source_path: "old-build.yml",
+              name: "Build",
+              warning_index: 0,
+              tasks: [{ id: "task-1", title: REVIEW_LOG_TITLE }],
+            },
+          ],
+        })}
+        syncing={false}
+        onSyncNow={vi.fn()}
+        workspaceId="workspace-1"
+        blockerController={{
+          archive,
+          refresh: vi.fn(),
+          loadExecutorType: vi.fn().mockResolvedValue(null),
+          refreshing: false,
+          refreshFailed: false,
+          pendingTaskId: null,
+          errorTaskId: null,
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("workflow-sync-blocker-archive-task-1"));
+    fireEvent.click(screen.getByText("confirm-cascade"));
+    expect(archive).toHaveBeenLastCalledWith("task-1", "wf-old", { cascade: true });
+    fireEvent.click(screen.getByText("confirm-plain"));
+    expect(archive).toHaveBeenLastCalledWith("task-1", "wf-old", { cascade: false });
+  });
+
+  it("closes a blocker dialog when its target disappears after a refresh", () => {
+    const blocked = config({
+      last_warnings: [RETAINED_WARNING],
+      last_blocked_workflows: [
+        {
+          workflow_id: "wf-old",
+          source_path: "old-build.yml",
+          name: "Build",
+          warning_index: 0,
+          tasks: [{ id: "task-1", title: REVIEW_LOG_TITLE }],
+        },
+      ],
+    });
+    const controller = {
+      archive: vi.fn(),
+      refresh: vi.fn(),
+      loadExecutorType: vi.fn().mockResolvedValue(null),
+      refreshing: false,
+      refreshFailed: false,
+      pendingTaskId: null,
+      errorTaskId: null,
+    };
+    const { rerender } = render(
+      <WorkflowSyncStatusCard
+        config={blocked}
+        syncing={false}
+        onSyncNow={vi.fn()}
+        workspaceId="workspace-1"
+        blockerController={controller}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("workflow-sync-blocker-archive-task-1"));
+    expect(screen.getByTestId("archive-dialog-stub")).toBeTruthy();
+
+    rerender(
+      <WorkflowSyncStatusCard
+        config={config({
+          last_warnings: [RETAINED_WARNING],
+          last_blocked_workflows: [
+            {
+              workflow_id: "wf-old",
+              source_path: "old-build.yml",
+              name: "Build",
+              warning_index: 0,
+              tasks: [],
+            },
+          ],
+        })}
+        syncing={false}
+        onSyncNow={vi.fn()}
+        workspaceId="workspace-1"
+        blockerController={controller}
+      />,
+    );
+    expect(screen.queryByTestId("archive-dialog-stub")).toBeNull();
   });
 });

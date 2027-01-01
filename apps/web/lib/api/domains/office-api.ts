@@ -4,9 +4,6 @@ import type {
   AgentProfile,
   Project,
   CostSummary,
-  Routine,
-  RoutineTrigger,
-  RoutineRun,
   Approval,
   InboxItem,
   OfficeMeta,
@@ -23,6 +20,8 @@ export {
   setupChannel,
   deleteChannel,
   exportConfig,
+  exportConfigManifest,
+  exportSelectedConfigZip,
   exportConfigZipUrl,
   previewImport,
   applyImport,
@@ -64,6 +63,19 @@ export {
   gitPush,
 } from "./office-extended-api";
 export { listBudgets, createBudget, updateBudget, deleteBudget } from "./office-budget-api";
+export {
+  listRoutines,
+  createRoutine,
+  getRoutine,
+  updateRoutine,
+  deleteRoutine,
+  runRoutine,
+  listRoutineTriggers,
+  createRoutineTrigger,
+  deleteRoutineTrigger,
+  listRoutineRuns,
+  listAllRoutineRuns,
+} from "./office-routine-api";
 export type {
   ImportDiff,
   ImportPreview,
@@ -146,6 +158,11 @@ function normalizeAgent(raw: unknown): AgentProfile {
     icon: agent.icon as string | undefined,
     status: agent.status as AgentStatus,
     reportsTo: stringField(agent, "reportsTo", "reports_to"),
+    executionAgentProfileId: stringField(
+      agent,
+      "executionAgentProfileId",
+      "execution_agent_profile_id",
+    ),
     permissions: parseJSONField(agent.permissions, {}),
     budgetMonthlyCents: numberField(agent, "budgetMonthlyCents", "budget_monthly_cents", 0),
     maxConcurrentSessions: numberField(
@@ -189,7 +206,7 @@ function stringifyJSONField(value: unknown): string | undefined {
 function agentPayload(data: Partial<AgentProfile>): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     name: data.name,
-    agent_profile_id: data.agentProfileId,
+    agent_profile_id: data.executionAgentProfileId ?? data.agentProfileId,
     role: data.role,
     icon: data.icon,
     reports_to: data.reportsTo,
@@ -406,14 +423,21 @@ export function getCostsByModel(workspaceId: string, options?: ApiRequestOptions
  * aggregations run concurrently on the backend with a snapshot-consistent
  * read, so the page reflects one moment in time.
  */
-export function getCostsBreakdown(workspaceId: string, options?: ApiRequestOptions) {
+export type CostDateRange = "mtd" | "30d";
+
+export function getCostsBreakdown(
+  workspaceId: string,
+  options?: ApiRequestOptions & { range?: CostDateRange },
+) {
+  const { range, ...requestOptions } = options ?? {};
+  const query = range ? `?range=${encodeURIComponent(range)}` : "";
   return fetchJson<{
     total_subcents: number;
     by_agent: CostBreakdownItemRaw[];
     by_project: CostBreakdownItemRaw[];
     by_model: CostBreakdownItemRaw[];
     by_provider: CostBreakdownItemRaw[];
-  }>(`${BASE}/workspaces/${workspaceId}/costs/breakdown`, options);
+  }>(`${BASE}/workspaces/${workspaceId}/costs/breakdown${query}`, requestOptions);
 }
 
 type CostBreakdownItemRaw = {
@@ -450,92 +474,6 @@ export function setDefaultCeiling(
       ...options?.init,
     },
   });
-}
-
-// --- Routines ---
-
-export function listRoutines(workspaceId: string, options?: ApiRequestOptions) {
-  return fetchJson<{ routines: Routine[] }>(`${BASE}/workspaces/${workspaceId}/routines`, options);
-}
-
-export function createRoutine(
-  workspaceId: string,
-  data: Partial<Routine>,
-  options?: ApiRequestOptions,
-) {
-  return fetchJson<Routine>(`${BASE}/workspaces/${workspaceId}/routines`, {
-    ...options,
-    init: { method: "POST", body: JSON.stringify(data), ...options?.init },
-  });
-}
-
-export function getRoutine(id: string, options?: ApiRequestOptions) {
-  return fetchJson<Routine>(`${BASE}/routines/${id}`, options);
-}
-
-export function updateRoutine(id: string, data: Partial<Routine>, options?: ApiRequestOptions) {
-  return fetchJson<Routine>(`${BASE}/routines/${id}`, {
-    ...options,
-    init: { method: "PATCH", body: JSON.stringify(data), ...options?.init },
-  });
-}
-
-export function deleteRoutine(id: string, options?: ApiRequestOptions) {
-  return fetchJson<void>(`${BASE}/routines/${id}`, {
-    ...options,
-    init: { method: "DELETE", ...options?.init },
-  });
-}
-
-export function runRoutine(
-  id: string,
-  variables?: Record<string, string>,
-  options?: ApiRequestOptions,
-) {
-  return fetchJson<{ run: RoutineRun }>(`${BASE}/routines/${id}/run`, {
-    ...options,
-    init: {
-      method: "POST",
-      body: variables ? JSON.stringify({ variables }) : undefined,
-      ...options?.init,
-    },
-  });
-}
-
-export function listRoutineTriggers(routineId: string, options?: ApiRequestOptions) {
-  return fetchJson<{ triggers: RoutineTrigger[] }>(
-    `${BASE}/routines/${routineId}/triggers`,
-    options,
-  );
-}
-
-export function createRoutineTrigger(
-  routineId: string,
-  data: Partial<RoutineTrigger>,
-  options?: ApiRequestOptions,
-) {
-  return fetchJson<{ trigger: RoutineTrigger }>(`${BASE}/routines/${routineId}/triggers`, {
-    ...options,
-    init: { method: "POST", body: JSON.stringify(data), ...options?.init },
-  });
-}
-
-export function deleteRoutineTrigger(triggerId: string, options?: ApiRequestOptions) {
-  return fetchJson<void>(`${BASE}/routine-triggers/${triggerId}`, {
-    ...options,
-    init: { method: "DELETE", ...options?.init },
-  });
-}
-
-export function listRoutineRuns(routineId: string, options?: ApiRequestOptions) {
-  return fetchJson<{ runs: RoutineRun[] }>(`${BASE}/routines/${routineId}/runs`, options);
-}
-
-export function listAllRoutineRuns(workspaceId: string, options?: ApiRequestOptions) {
-  return fetchJson<{ runs: RoutineRun[] }>(
-    `${BASE}/workspaces/${workspaceId}/routine-runs`,
-    options,
-  );
 }
 
 // --- Approvals ---
@@ -707,6 +645,17 @@ export type AgentSummary = {
   pause_reason?: string;
   /** Counter for the auto-pause UX. */
   consecutive_failures?: number;
+  /** Most recent run, including taskless heartbeats. */
+  latest_run?: {
+    run_id: string;
+    run_id_short: string;
+    reason: string;
+    status: string;
+    task_id?: string;
+    requested_at: string;
+    finished_at?: string;
+    duration_seconds: number;
+  } | null;
 };
 
 export function getAgentSummaries(workspaceId: string, options?: ApiRequestOptions) {

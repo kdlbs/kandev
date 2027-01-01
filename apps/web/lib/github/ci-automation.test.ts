@@ -5,9 +5,16 @@ import {
   deriveCIAutomationQueueState,
   findCIAutomationStateForPR,
   findPRAutomationOptionsForPR,
+  forkCIApprovalErrorKey,
+  forkCIApprovalErrorMatch,
   normalizeAutoFixMaxRounds,
 } from "./ci-automation";
-import type { TaskCIPRAutomationState, TaskPR, TaskPRAutomationOptions } from "@/lib/types/github";
+import type {
+  TaskCIPRAutomationState,
+  TaskPR,
+  TaskPRAutomationOptions,
+  WorkflowAttention,
+} from "@/lib/types/github";
 
 function makePR(repositoryID: string, prNumber = 42, taskID = "task-1"): TaskPR {
   return {
@@ -58,6 +65,34 @@ describe("CI automation helpers", () => {
     expect(findCIAutomationStateForPR(states, makePR("repo-1", 42))).toBe(states[1]);
     expect(findCIAutomationStateForPR(states, makePR("", 42))).toBe(states[0]);
     expect(findCIAutomationStateForPR(states, makePR("repo-missing", 42))).toBeUndefined();
+  });
+
+  it("shows a fork CI approval error only for the current head and run", () => {
+    const attention = {
+      state: "approval_required",
+      head_sha: "head-a",
+      runs: [{ run_id: 100, run_attempt: 2 }],
+    } as WorkflowAttention;
+    const state = {
+      fork_ci_approval_error_code: "rejected",
+      fork_ci_approval_head_sha: "head-a",
+      fork_ci_approval_run_id: 100,
+      fork_ci_approval_run_attempt: 2,
+    } as TaskCIPRAutomationState;
+
+    expect(forkCIApprovalErrorKey(attention, state)).toBe("github:forkCIApprovalErrorRejected");
+    expect(forkCIApprovalErrorMatch(attention, state)).toEqual({
+      key: "github:forkCIApprovalErrorRejected",
+      runID: 100,
+      runAttempt: 2,
+    });
+    expect(forkCIApprovalErrorKey({ ...attention, head_sha: "head-b" }, state)).toBeNull();
+    expect(
+      forkCIApprovalErrorKey(attention, { ...state, fork_ci_approval_run_attempt: 1 }),
+    ).toBeNull();
+    expect(
+      forkCIApprovalErrorKey(attention, { ...state, fork_ci_approval_error_code: "" }),
+    ).toBeNull();
   });
 
   it("returns an empty round state when no PR state exists", () => {

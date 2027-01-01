@@ -1,10 +1,18 @@
 "use client";
 
+import {
+  branchPullRequestUrls,
+  groupRootPullRequests,
+  resolveChangesRoots,
+  type RootPullRequest,
+} from "./changes-root-pull-requests";
+import { useTaskRepositories } from "@/hooks/domains/kanban/use-task-repositories";
+import { useReviewPRSelection } from "@/hooks/domains/github/use-review-pr-selection";
+import { useActiveTaskRepositoryRoots } from "@/hooks/domains/session/use-task-repository-roots";
 import { useMemo } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { useSessionGit } from "@/hooks/domains/session/use-session-git";
 import { useSessionFileReviews } from "@/hooks/use-session-file-reviews";
-import { useEnvironmentSessionId } from "@/hooks/use-environment-session-id";
 import { useToast } from "@/components/toast-provider";
 import { useVcsDialogs } from "@/components/vcs/vcs-dialogs";
 import type { PRChangedFile } from "./changes-panel-timeline";
@@ -34,37 +42,46 @@ import {
   getBaseBranchDisplay,
   mapPRFilesToChangedFiles,
   mapToChangedFiles,
-  buildPrByRepoMap,
   buildRepoNameById,
   selectPRFilesForReviewProgress,
   type ReviewProgressPRSource,
   type PRCommitForMerge,
 } from "./changes-panel-helpers";
-import type { CommitDetailTarget, OpenDiffOptions } from "./changes-diff-target";
+import type { ChangedFileTarget } from "./changes-timeline-selection";
+import type {
+  CommitDetailTarget,
+  CommitFileNavigationRequest,
+  OpenDiffOptions,
+} from "@/lib/state/diff-target-types";
 import type { PRDiffFile, TaskPR } from "@/lib/types/github";
 import { gitOperationLabel } from "@/hooks/use-git-with-feedback";
 import { getGitCredentialDisplay } from "./changes-git-credential-display";
 import type { RemoteContributionRelation } from "@/hooks/domains/session/remote-contribution-relation";
-import {
-  remoteContributionActionPolicy,
-  remoteContributionActionReasonKey,
-} from "@/hooks/domains/session/remote-contribution-relation";
-import {
-  buildRemoteContributionResolutionTarget,
-  type RemoteContributionResolutionTarget,
-} from "./use-remote-contribution-resolution";
+import type { RemoteContributionResolutionTarget } from "./changes-panel-contribution-state";
+import { useChangesPanelContributionState } from "./changes-panel-contribution-state";
 import { useRemoteContributionResolution } from "./use-remote-contribution-resolution";
 import { useTranslation } from "react-i18next";
 import { useWorkspaceRestoration } from "@/hooks/domains/session/use-workspace-restoration";
 import type { WorkspaceRestorationAttempt } from "@/lib/state/slices/session-runtime/workspace-restoration";
+import {
+  deriveChangesPanelToolbarStatus,
+  useChangesPanelGitStatus,
+  type ChangesPanelGitStatus,
+} from "./changes-panel-git-status";
+import { ChangesInlineCommitState } from "./changes-inline-commit-state";
+import {
+  useChangesInlineCommitDetails,
+  useChangesPanelContextIdentity,
+} from "./use-changes-inline-commit-details";
 
 function useChangesPanelStoreData() {
   const { t } = useTranslation();
   const activeTaskId = useAppStore((state) => state.tasks.activeTaskId);
-  const activeSessionId = useEnvironmentSessionId();
-  const taskTitle = useAppStore((state) => {
-    if (!state.tasks.activeTaskId) return undefined;
-    return state.kanban.tasks.find((t: { id: string }) => t.id === state.tasks.activeTaskId)?.title;
+  const activeSessionId = useAppStore((state) => state.tasks.activeSessionId);
+  const hasCommitData = useAppStore((state) => {
+    if (!activeSessionId) return false;
+    const envKey = state.environmentIdBySessionId[activeSessionId] ?? activeSessionId;
+    return state.sessionCommits.byEnvironmentId[envKey] !== undefined;
   });
   const baseBranch = useAppStore((state) =>
     activeSessionId ? state.taskSessions.items[activeSessionId]?.base_branch : undefined,
@@ -82,7 +99,7 @@ function useChangesPanelStoreData() {
   return {
     activeTaskId,
     activeSessionId,
-    taskTitle,
+    hasCommitData,
     baseBranch,
     gitCredentialDisplay,
   };
@@ -95,6 +112,7 @@ export type ChangesPanelBodyProps = {
   hasUnstaged: boolean;
   hasStaged: boolean;
   hasCommits: boolean;
+  commitsInitialLoading: boolean;
   hasPRFiles: boolean;
   hasPRCommits: boolean;
   relation: RemoteContributionRelation;
@@ -125,21 +143,25 @@ export type ChangesPanelBodyProps = {
   comparisonTargets: string[];
   comparisonUnavailable: boolean;
   comparisonErrorCode: string | null;
+  gitStatus: ChangesPanelGitStatus;
   isLoading: boolean;
   loadingOperation: string | null;
   dialogs: DialogsType;
   onOpenDiffFile: (path: string, options?: OpenDiffOptions) => void;
   onEditFile: (path: string, repo?: string) => void;
-  onOpenCommitDetail?: (target: CommitDetailTarget) => void;
+  onOpenCommitDetail?: (
+    target: CommitDetailTarget,
+    fileNavigation?: CommitFileNavigationRequest,
+  ) => void;
   onOpenReview?: () => void;
   onRevertCommit?: (sha: string, repo?: string) => void;
   onStageAll: () => void;
   onUnstageAll: () => void;
   onStage: (path: string, repo?: string) => Promise<void>;
   onUnstage: (path: string, repo?: string) => Promise<void>;
-  onBulkStage: (paths: string[]) => void;
-  onBulkUnstage: (paths: string[]) => void;
-  onBulkDiscard: (paths: string[], anchor?: HTMLElement) => void;
+  onBulkStage: (files: ChangedFileTarget[]) => void;
+  onBulkUnstage: (files: ChangedFileTarget[]) => void;
+  onBulkDiscard: (files: ChangedFileTarget[], anchor?: HTMLElement) => void;
   onPush: () => void;
   onForcePush: () => void;
   stagedFileCount: number;
@@ -157,12 +179,19 @@ export type ChangesPanelBodyProps = {
     pushAhead: number;
     pullBehind: number;
   }>;
+  rootLinks?: Map<string | null, RootPullRequest[]>;
+  rootOrder?: string[];
   prByRepo?: Record<string, string | undefined>;
   workspaceRestoration?: WorkspaceRestorationAttempt | null;
   onRestoreWorkspace?: () => void;
   restoreWorkspaceDisabled?: boolean;
   /** Monotonic token used to expand both histories after comparison navigation. */
   comparisonRequestToken?: number;
+  inlineCommitDetails: ChangesInlineCommitState;
+  inlineCommitDetailVersion: number;
+  contextKey: string;
+  /** Deferred path query from the shared Changes search bar. */
+  fileQuery?: string;
 };
 
 function usePerRepoCallbacks(
@@ -341,10 +370,11 @@ function useChangesPanelPRData(repositoryNames: string[], sessionId: string | nu
     prFiles,
     useRepositoryKeys,
     relation: relationState.relation,
-    prs,
+    repoNameById,
     repositoryScope: relationState.repositoryScope,
     repositoryName: relationState.repositoryName,
     selectedPR: taskPR,
+    branchPRs: prs,
     refreshProviderEvidence: relationState.refreshProviderEvidence,
     contributionHistoryTarget: relationState.contributionHistoryTarget,
   };
@@ -354,248 +384,193 @@ function hasCumulativeFiles(files: Record<string, unknown> | null | undefined): 
   return Object.keys(files ?? {}).length > 0;
 }
 
-function useChangesPanelResolutionTarget(
-  relation: RemoteContributionRelation,
-  repositoryScope: string,
-  selectedPR: TaskPR | null | undefined,
-  t: (key: string) => string,
+function useReviewRepositoryNames(
+  repoNames: string[],
+  cumulativeFiles: Parameters<typeof getCumulativeReviewRepositoryNames>[0],
 ) {
-  const remoteRepositoryLabel = t("task:remoteRepository");
   return useMemo(
-    () =>
-      buildRemoteContributionResolutionTarget(
-        relation,
-        repositoryScope,
-        selectedPR,
-        remoteRepositoryLabel,
-      ),
-    [relation, repositoryScope, selectedPR, remoteRepositoryLabel],
+    () => [...repoNames, ...getCumulativeReviewRepositoryNames(cumulativeFiles)],
+    [repoNames, cumulativeFiles],
   );
 }
 
-export function useChangesPanelData() {
-  const { t } = useTranslation();
-  const { activeTaskId, activeSessionId, baseBranch, gitCredentialDisplay } =
-    useChangesPanelStoreData();
-  const workspaceRestoration = useWorkspaceRestoration(activeTaskId, activeSessionId);
-  const baseBranchByRepo = useBaseBranchByRepo(activeTaskId);
-  const git = useSessionGit(activeSessionId);
-  const { toast } = useToast();
-  const { reviews } = useSessionFileReviews(activeSessionId);
-  const reviewRepositoryNames = useMemo(
-    () => [...git.repoNames, ...getCumulativeReviewRepositoryNames(git.cumulativeDiff?.files)],
-    [git.repoNames, git.cumulativeDiff],
-  );
-  const prData = useChangesPanelPRData(reviewRepositoryNames, activeSessionId);
-  const resolution = useRemoteContributionResolution(
-    activeSessionId,
-    prData.refreshProviderEvidence,
-  );
-  const resolutionTarget = useChangesPanelResolutionTarget(
-    prData.relation,
-    prData.repositoryScope,
-    prData.selectedPR,
-    t,
-  );
-  const remoteActionPolicy = useMemo(
-    () => remoteContributionActionPolicy(prData.relation),
-    [prData.relation],
-  );
-  const pullDisabledReason = useMemo(() => {
-    const key = remoteContributionActionReasonKey(prData.relation, "pull");
-    return key ? t(key) : undefined;
-  }, [prData.relation, t]);
-  const vcsDialogs = useVcsDialogs();
+function useChangesPanelGitPresentation({
+  git,
+  reviews,
+  prDiffFiles,
+  useRepositoryKeys,
+  hasPRFiles,
+  baseBranch,
+}: {
+  git: ReturnType<typeof useSessionGit>;
+  reviews: ReturnType<typeof useSessionFileReviews>["reviews"];
+  prDiffFiles: PRDiffFile[];
+  useRepositoryKeys: boolean;
+  hasPRFiles: boolean;
+  baseBranch: Parameters<typeof getBaseBranchDisplay>[0];
+}) {
   const baseBranchDisplay = useMemo(() => getBaseBranchDisplay(baseBranch), [baseBranch]);
-  const unstagedFiles = useMemo(() => mapToChangedFiles(git.unstagedFiles), [git.unstagedFiles]);
-  const stagedFiles = useMemo(() => mapToChangedFiles(git.stagedFiles), [git.stagedFiles]);
+  const unstagedFiles = useMemo(
+    () => mapToChangedFiles(git.displayUnstagedFiles),
+    [git.displayUnstagedFiles],
+  );
+  const stagedFiles = useMemo(
+    () => mapToChangedFiles(git.displayStagedFiles),
+    [git.displayStagedFiles],
+  );
   const { reviewedCount, totalFileCount } = useMemo(
     () =>
       computeReviewProgress(
-        git.allFiles,
+        git.displayAllFiles,
         git.cumulativeDiff,
         reviews,
-        prData.prDiffFiles,
-        prData.useRepositoryKeys,
+        prDiffFiles,
+        useRepositoryKeys,
       ),
-    [git.allFiles, git.cumulativeDiff, reviews, prData.prDiffFiles, prData.useRepositoryKeys],
+    [git.displayAllFiles, git.cumulativeDiff, reviews, prDiffFiles, useRepositoryKeys],
   );
-  const staged = useMemo(() => computeStagedStats(git.stagedFiles), [git.stagedFiles]);
-  const gitHandlers = useChangesGitHandlers(git, toast, baseBranch);
-  const localDialogs = useChangesDialogHandlers(git, toast, gitHandlers.handleGitOperation);
-  const dialogs = { ...localDialogs, ...vcsDialogs };
-  const repoCallbacks = usePerRepoCallbacks(git, vcsDialogs, gitHandlers);
-  const repoDisplayName = useRepoDisplayName(activeSessionId);
-  const reposByWorkspace = useAppStore((s) => s.repositories.itemsByWorkspaceId);
-  const repoNameById = useMemo(() => buildRepoNameById(reposByWorkspace), [reposByWorkspace]);
-  const pendingByRepo = useAppStore((state) =>
-    activeTaskId ? state.pendingPrUrlByTaskId.byTaskId[activeTaskId] : undefined,
-  );
-  const existingPrUrl = prData.selectedPR?.pr_url ?? pendingByRepo?.[""];
-  const prByRepo = useMemo(
-    () => buildPrByRepoMap(prData.prs, repoNameById, pendingByRepo),
-    [prData.prs, repoNameById, pendingByRepo],
+  const staged = useMemo(
+    () => computeStagedStats(git.displayStagedFiles),
+    [git.displayStagedFiles],
   );
   const walkthroughRequestReady =
     unstagedFiles.length > 0 ||
     stagedFiles.length > 0 ||
     (git.statusLoaded && hasCumulativeFiles(git.cumulativeDiff?.files)) ||
-    prData.prFiles.length > 0;
+    hasPRFiles;
   return {
-    activeTaskId,
-    activeSessionId,
-    git,
     baseBranchDisplay,
-    baseBranchByRepo,
     unstagedFiles,
     stagedFiles,
     reviewedCount,
     totalFileCount,
     staged,
+    walkthroughRequestReady,
+  };
+}
+
+export function useChangesPanelData() {
+  const { activeTaskId, activeSessionId, hasCommitData, baseBranch, gitCredentialDisplay } =
+    useChangesPanelStoreData();
+  const changesContext = useChangesPanelContextIdentity();
+  const inlineCommitDetails = useChangesInlineCommitDetails(changesContext);
+  const workspaceRestoration = useWorkspaceRestoration(activeTaskId, activeSessionId);
+  const baseBranchByRepo = useBaseBranchByRepo(activeTaskId);
+  const git = useSessionGit(activeSessionId);
+  const gitStatusPresentation = useChangesPanelGitStatus(
+    activeSessionId,
+    git.gitStatus,
+    git.statusByRepo,
+  );
+  const refreshStatus = deriveChangesPanelToolbarStatus(
+    gitStatusPresentation,
+    inlineCommitDetails.pendingRequestCount > 0,
+  );
+  const { toast } = useToast();
+  const { reviews } = useSessionFileReviews(activeSessionId);
+  const reviewRepositoryNames = useReviewRepositoryNames(git.repoNames, git.cumulativeDiff?.files);
+  const prData = useChangesPanelPRData(reviewRepositoryNames, activeSessionId);
+  const gitPresentation = useChangesPanelGitPresentation({
+    git,
+    reviews,
+    prDiffFiles: prData.prDiffFiles,
+    useRepositoryKeys: prData.useRepositoryKeys,
+    hasPRFiles: prData.prFiles.length > 0,
+    baseBranch,
+  });
+  const resolution = useRemoteContributionResolution(
+    activeSessionId,
+    prData.refreshProviderEvidence,
+  );
+  const contributionState = useChangesPanelContributionState(
+    prData.relation,
+    prData.repositoryScope,
+    prData.selectedPR,
+  );
+  const vcsDialogs = useVcsDialogs();
+  const gitHandlers = useChangesGitHandlers(git, toast, baseBranch);
+  const localDialogs = useChangesDialogHandlers(git, toast, gitHandlers.handleGitOperation);
+  const dialogs = { ...localDialogs, ...vcsDialogs };
+  const repoCallbacks = usePerRepoCallbacks(git, vcsDialogs, gitHandlers);
+  const repoDisplayName = useRepoDisplayName(activeSessionId);
+  const rootData = useChangesRootData(
+    activeTaskId,
+    prData,
+    reviewRepositoryNames,
+    git.perRepoStatus,
+  );
+  return {
+    activeTaskId,
+    activeSessionId,
+    contextKey: changesContext.contextKey,
+    inlineCommitDetails,
+    refreshStatus,
+    git,
+    gitStatusPresentation,
+    commitsInitialLoading: !hasCommitData && git.commitsLoading,
+    ...gitPresentation,
+    baseBranchByRepo,
     gitHandlers,
     localDialogs,
     dialogs,
     repoCallbacks,
     repoDisplayName,
-    prByRepo,
-    existingPrUrl,
+    ...rootData,
     gitCredentialDisplay,
-    walkthroughRequestReady,
     resolution,
-    resolutionTarget,
+    resolutionTarget: contributionState.resolutionTarget,
     workspaceRestoration,
-    pushDisabled: remoteActionPolicy.pushDisabled,
-    pullDisabled: remoteActionPolicy.pullDisabled,
-    pullDisabledReason,
+    pushDisabled: contributionState.remoteActionPolicy.pushDisabled,
+    pullDisabled: contributionState.remoteActionPolicy.pullDisabled,
+    pullDisabledReason: contributionState.pullDisabledReason,
     ...prData,
   };
 }
 
-type ChangesPanelCallbacks = {
-  onOpenDiffFile: (path: string, options?: OpenDiffOptions) => void;
-  onEditFile: (path: string, repo?: string) => void;
-  onOpenCommitDetail?: (target: CommitDetailTarget) => void;
-  onOpenReview?: () => void;
-};
+export { buildChangesPanelBodyProps } from "./changes-panel-body-props";
 
-type ChangesPanelWorkspaceActions = Pick<
-  ChangesPanelBodyProps,
-  | "onRevertCommit"
-  | "onStageAll"
-  | "onUnstageAll"
-  | "onStage"
-  | "onUnstage"
-  | "onBulkStage"
-  | "onBulkUnstage"
-  | "onBulkDiscard"
-  | "onPush"
-  | "onForcePush"
-  | "onRepoStageAll"
-  | "onRepoUnstageAll"
-  | "onRepoCommit"
-  | "onRepoPush"
-  | "onRepoCreatePR"
->;
-
-function buildChangesPanelWorkspaceActions(
-  data: ReturnType<typeof useChangesPanelData>,
-  workspaceBlocked: boolean,
-): ChangesPanelWorkspaceActions {
-  const { git, gitHandlers, localDialogs, repoCallbacks } = data;
-  if (workspaceBlocked) {
-    return {
-      onRevertCommit: undefined,
-      onStageAll: () => undefined,
-      onUnstageAll: () => undefined,
-      onStage: async () => undefined,
-      onUnstage: async () => undefined,
-      onBulkStage: () => undefined,
-      onBulkUnstage: () => undefined,
-      onBulkDiscard: () => undefined,
-      onPush: () => undefined,
-      onForcePush: () => undefined,
-      onRepoStageAll: undefined,
-      onRepoUnstageAll: undefined,
-      onRepoCommit: undefined,
-      onRepoPush: undefined,
-      onRepoCreatePR: undefined,
-    };
-  }
-  return {
-    onRevertCommit: gitHandlers.handleRevertCommit,
-    onStageAll: git.stageAll,
-    onUnstageAll: git.unstageAll,
-    onStage: (path, repo) => git.stageFile([path], repo).then(() => undefined),
-    onUnstage: (path, repo) => git.unstageFile([path], repo).then(() => undefined),
-    onBulkStage: (paths) => {
-      git.stageFile(paths).catch(() => undefined);
-    },
-    onBulkUnstage: (paths) => {
-      git.unstageFile(paths).catch(() => undefined);
-    },
-    onBulkDiscard: localDialogs.handleBulkDiscardClick,
-    onPush: () => gitHandlers.handlePush(),
-    onForcePush: () => gitHandlers.handleForcePush(),
-    onRepoStageAll: repoCallbacks.onRepoStageAll,
-    onRepoUnstageAll: repoCallbacks.onRepoUnstageAll,
-    onRepoCommit: repoCallbacks.onRepoCommit,
-    onRepoPush: repoCallbacks.onRepoPush,
-    onRepoCreatePR: repoCallbacks.onRepoCreatePR,
-  };
-}
-
-export function buildChangesPanelBodyProps(
-  data: ReturnType<typeof useChangesPanelData>,
-  callbacks: ChangesPanelCallbacks,
-): ChangesPanelBodyProps {
-  const { git, staged } = data;
-  const workspaceBlocked =
-    data.workspaceRestoration.status !== null && data.workspaceRestoration.status !== "ready";
-  const workspaceActions = buildChangesPanelWorkspaceActions(data, workspaceBlocked);
-  return {
-    hasAnything: git.hasAnything || data.hasPRFiles || data.hasPRCommits,
-    hasUnstaged: git.hasUnstaged,
-    hasStaged: git.hasStaged,
-    hasCommits: git.hasCommits,
-    hasPRFiles: data.hasPRFiles,
-    hasPRCommits: data.hasPRCommits,
-    relation: data.relation,
-    resolution: data.resolution,
-    resolutionTarget: data.resolutionTarget,
-    providerPRNumber: data.selectedPR?.pr_number,
-    pushDisabled: data.pushDisabled || workspaceBlocked,
-    pullDisabled: data.pullDisabled || workspaceBlocked,
-    canPush: git.canPush && !workspaceBlocked,
-    canCreatePR: git.canCreatePR && !workspaceBlocked,
-    existingPrUrl: data.existingPrUrl,
-    unstagedFiles: data.unstagedFiles,
-    stagedFiles: data.stagedFiles,
-    prFiles: data.prFiles,
-    prCommits: data.prCommits,
-    commits: git.commits,
-    pendingStageFiles: git.pendingStageFiles,
-    reviewedCount: data.reviewedCount,
-    totalFileCount: data.totalFileCount,
-    aheadCount: git.ahead,
-    comparisonTargets: git.comparisonTargets,
-    comparisonUnavailable: git.comparisonUnavailable,
-    comparisonErrorCode: git.comparisonErrorCode,
-    isLoading: git.isLoading,
-    loadingOperation: git.loadingOperation,
-    dialogs: data.dialogs,
-    onOpenDiffFile: callbacks.onOpenDiffFile,
-    onEditFile: callbacks.onEditFile,
-    onOpenCommitDetail: callbacks.onOpenCommitDetail,
-    onOpenReview: callbacks.onOpenReview,
-    ...workspaceActions,
-    stagedFileCount: staged.stagedFileCount,
-    stagedAdditions: staged.stagedAdditions,
-    stagedDeletions: staged.stagedDeletions,
-    repoDisplayName: data.repoDisplayName,
-    perRepoStatus: git.perRepoStatus,
-    prByRepo: data.prByRepo,
-    workspaceRestoration: data.workspaceRestoration.attempt,
-    onRestoreWorkspace: () => void data.workspaceRestoration.restore(),
-    restoreWorkspaceDisabled: data.workspaceRestoration.status === "pending",
-  };
+function useChangesRootData(
+  activeTaskId: string | null,
+  prData: ReturnType<typeof useChangesPanelPRData>,
+  reviewRepositoryNames: string[],
+  statuses: ReturnType<typeof useSessionGit>["perRepoStatus"],
+) {
+  const { roots: checkouts } = useActiveTaskRepositoryRoots();
+  const repositories = useTaskRepositories(activeTaskId);
+  const { prs } = useReviewPRSelection(activeTaskId);
+  const roots = useMemo(
+    () =>
+      resolveChangesRoots(
+        repositories,
+        checkouts,
+        prData.repoNameById,
+        reviewRepositoryNames,
+        statuses,
+      ),
+    [repositories, checkouts, prData.repoNameById, reviewRepositoryNames, statuses],
+  );
+  const multi = prData.useRepositoryKeys || roots.length > 1;
+  const rootOrder = useMemo(
+    () => (multi ? roots.map((root) => root.trackerName) : []),
+    [multi, roots],
+  );
+  const pendingByRepo = useAppStore((state) =>
+    activeTaskId ? state.pendingPrUrlByTaskId.byTaskId[activeTaskId] : undefined,
+  );
+  const rootLinks = useMemo(
+    () =>
+      groupRootPullRequests(
+        prs.map((pr) => ({ ...pr, prKey: prTaskKey(pr) })),
+        roots,
+        multi,
+        pendingByRepo,
+      ),
+    [prs, roots, multi, pendingByRepo],
+  );
+  const existingPrUrl = prData.selectedPR?.pr_url ?? pendingByRepo?.[""];
+  const prByRepo = useMemo(
+    () => branchPullRequestUrls(rootLinks, prData.branchPRs, pendingByRepo),
+    [rootLinks, prData.branchPRs, pendingByRepo],
+  );
+  return { prByRepo, rootLinks, rootOrder, existingPrUrl };
 }

@@ -1,4 +1,5 @@
 {
+  "diagramHeight": "Diagram height",
   "apply": "Apply",
   "applyLatestAgentChangesToFile": "Apply latest agent changes to this file",
   "boldCmdB": "Bold (Cmd+B)",
@@ -90,5 +91,9 @@
   "underlineCmdU": "Underline (Cmd+U)",
   "failedToOpenEditor": "Failed to open editor",
   "downloadFile": "Download file",
-  "symlink": "Symlink"
+  "symlink": "Symlink",
+  "failedToOpenFolder": "Failed to open folder",
+  "openFolderOnHost": "Open folder on the machine running Kandev",
+  "chooseFolder": "Choose a folder",
+  "openingFolder": "Opening folder…"
 }

@@ -55,6 +55,12 @@ func TestPostgresStoreSchemaReplay(t *testing.T) {
 	if enabled, err := store.ListEnabledIssueWatches(ctx); err != nil || len(enabled) != 1 {
 		t.Fatalf("list enabled Jira issue watches: watches=%d err=%v", len(enabled), err)
 	}
+	if _, err := database.Exec(`CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY)`); err != nil {
+		t.Fatalf("create tasks fixture: %v", err)
+	}
+	if _, err := database.Exec(`INSERT INTO tasks (id) VALUES ($1)`, "task-1"); err != nil {
+		t.Fatalf("seed task: %v", err)
+	}
 
 	reserved, err := store.ReserveIssueWatchTask(ctx, watch.ID, "ENG-123", "https://jira.example.com/browse/ENG-123")
 	if err != nil || !reserved {
@@ -70,5 +76,41 @@ func TestPostgresStoreSchemaReplay(t *testing.T) {
 	seen, err := store.ListSeenIssueKeys(ctx, watch.ID)
 	if err != nil || len(seen) != 1 {
 		t.Fatalf("list Jira seen issues: seen=%d err=%v", len(seen), err)
+	}
+}
+
+func TestPostgresTeamManagedSchemaUpgradeAndReplay(t *testing.T) {
+	database := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+
+	store, err := NewStore(database, database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+
+	if err := store.UpsertConfigForWorkspace(ctx, "legacy", &JiraConfig{SiteURL: "https://jira.example", AuthMethod: AuthMethodAPIToken}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec("ALTER TABLE jira_configs DROP COLUMN team_managed"); err != nil {
+		t.Fatal(err)
+	}
+	store, err = NewStore(database, database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	protected, err := store.GetConfigForWorkspace(ctx, "legacy")
+	if err != nil || protected == nil || protected.TeamManaged {
+		t.Fatalf("legacy authority: %+v, %v", protected, err)
+	}
+	if _, err := database.Exec("UPDATE jira_configs SET team_managed = TRUE"); err != nil {
+		t.Fatal(err)
+	}
+	store, err = NewStore(database, database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := store.GetConfigForWorkspace(ctx, "legacy")
+	if err != nil || team == nil || !team.TeamManaged {
+		t.Fatalf("replayed authority: %+v, %v", team, err)
 	}
 }

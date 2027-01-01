@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -60,6 +61,139 @@ func TestDiscoverLocalRepositoriesSkipsIgnoredRoots(t *testing.T) {
 	}
 }
 
+func TestRepositoryDiscoverySkipsKandevRootsAndLinkedWorktrees(t *testing.T) {
+	isolateGitEnvForTest(t)
+	root := canonicalTempDir(t)
+	cloneRoot := filepath.Join(root, "managed-clones")
+	taskRoot := filepath.Join(root, "task-worktrees")
+	ordinaryRepo := filepath.Join(root, "ordinary")
+	developerOrigin := filepath.Join(root, ".developer-origin")
+	developerWorktree := filepath.Join(root, "developer-worktree")
+	kandevOrigin := filepath.Join(cloneRoot, "_providers", "origin")
+	kandevWorktree := filepath.Join(root, "kandev-linked-worktree")
+
+	makeRepo(t, ordinaryRepo)
+	makeRepo(t, filepath.Join(taskRoot, "task-repository"))
+	makeRepo(t, filepath.Join(cloneRoot, "workspaces", "workspace-repository"))
+	initRealGitRepo(t, developerOrigin)
+	initRealGitRepo(t, kandevOrigin)
+	for _, worktree := range []struct {
+		origin string
+		path   string
+		branch string
+	}{
+		{origin: developerOrigin, path: developerWorktree, branch: "developer-linked"},
+		{origin: kandevOrigin, path: kandevWorktree, branch: "kandev-linked"},
+	} {
+		cmd := exec.Command("git", "worktree", "add", "-b", worktree.branch, worktree.path, "main")
+		cmd.Dir = worktree.origin
+		cmd.Env = isolatedGitEnv()
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git worktree add %s: %v: %s", worktree.branch, err, output)
+		}
+	}
+
+	scan, err := scanRootForReposWithExcludedRoots(context.Background(), root, 8, []string{cloneRoot, taskRoot})
+	if err != nil {
+		t.Fatalf("scan discovery root: %v", err)
+	}
+	paths := make([]string, 0, len(scan.repositories))
+	for _, repository := range scan.repositories {
+		paths = append(paths, repository.Path)
+	}
+	sort.Strings(paths)
+	want := []string{ordinaryRepo, developerWorktree}
+	sort.Strings(want)
+	if !reflect.DeepEqual(paths, want) {
+		t.Fatalf("discovered paths = %#v, want ordinary repo and developer worktree %#v", paths, want)
+	}
+
+	svc := newDiscoveryService(t, root)
+	svc.SetRepoCloneLocation(stubCloneLocation{path: cloneRoot})
+	effectiveRoots, err := svc.effectiveDiscoveryRoots(context.Background())
+	if err != nil {
+		t.Fatalf("effective discovery roots: %v", err)
+	}
+	for _, effectiveRoot := range effectiveRoots {
+		if effectiveRoot == cloneRoot {
+			t.Fatalf("managed clone root %q remains an automatic discovery root", cloneRoot)
+		}
+	}
+	if !isPathAllowed(cloneRoot, svc.discoveryRoots()) {
+		t.Fatalf("managed clone root %q lost explicit read/branch allow-list access", cloneRoot)
+	}
+	if _, err := svc.resolveDiscoveryRoots(context.Background(), cloneRoot); !errors.Is(err, ErrPathNotAllowed) {
+		t.Fatalf("explicit clone-root scan error = %v, want ErrPathNotAllowed", err)
+	}
+}
+
+func TestRepositoryDiscoveryExcludesSymlinkedKandevRootsAndLinkedWorktrees(t *testing.T) {
+	isolateGitEnvForTest(t)
+	root := canonicalTempDir(t)
+	cloneRoot := filepath.Join(root, "managed-clones")
+	taskRoot := filepath.Join(root, "task-worktrees")
+	cloneAlias := filepath.Join(t.TempDir(), "managed-clones-link")
+	taskAlias := filepath.Join(t.TempDir(), "task-worktrees-link")
+	if err := os.MkdirAll(cloneRoot, 0o755); err != nil {
+		t.Fatalf("create clone root: %v", err)
+	}
+	if err := os.MkdirAll(taskRoot, 0o755); err != nil {
+		t.Fatalf("create task worktree root: %v", err)
+	}
+	if err := os.Symlink(cloneRoot, cloneAlias); err != nil {
+		t.Skipf("directory symlinks unavailable: %v", err)
+	}
+	if err := os.Symlink(taskRoot, taskAlias); err != nil {
+		t.Skipf("directory symlinks unavailable: %v", err)
+	}
+
+	ordinaryRepo := filepath.Join(root, "ordinary")
+	developerOrigin := filepath.Join(root, ".developer-origin")
+	developerWorktree := filepath.Join(root, "developer-worktree")
+	cloneOrigin := filepath.Join(cloneRoot, "_providers", "origin")
+	cloneWorktree := filepath.Join(root, "managed-linked-worktree")
+	taskOrigin := filepath.Join(taskRoot, "origins", "origin")
+	taskLinkedWorktree := filepath.Join(root, "task-linked-worktree")
+
+	makeRepo(t, ordinaryRepo)
+	makeRepo(t, filepath.Join(cloneRoot, "workspaces", "workspace-repository"))
+	makeRepo(t, filepath.Join(taskRoot, "task-repository"))
+	initRealGitRepo(t, developerOrigin)
+	initRealGitRepo(t, cloneOrigin)
+	initRealGitRepo(t, taskOrigin)
+	for _, worktree := range []struct {
+		origin string
+		path   string
+		branch string
+	}{
+		{origin: developerOrigin, path: developerWorktree, branch: "developer-linked"},
+		{origin: cloneOrigin, path: cloneWorktree, branch: "managed-linked"},
+		{origin: taskOrigin, path: taskLinkedWorktree, branch: "task-linked"},
+	} {
+		cmd := exec.Command("git", "worktree", "add", "-b", worktree.branch, worktree.path, "main")
+		cmd.Dir = worktree.origin
+		cmd.Env = isolatedGitEnv()
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git worktree add %s: %v: %s", worktree.branch, err, output)
+		}
+	}
+
+	scan, err := scanRootForReposWithExcludedRoots(context.Background(), root, 8, []string{cloneAlias, taskAlias})
+	if err != nil {
+		t.Fatalf("scan discovery root: %v", err)
+	}
+	paths := make([]string, 0, len(scan.repositories))
+	for _, repository := range scan.repositories {
+		paths = append(paths, repository.Path)
+	}
+	sort.Strings(paths)
+	want := []string{ordinaryRepo, developerWorktree}
+	sort.Strings(want)
+	if !reflect.DeepEqual(paths, want) {
+		t.Fatalf("discovered paths = %#v, want ordinary repo and developer worktree %#v", paths, want)
+	}
+}
+
 func TestMacOSHomeDiscoverySkipsProtectedChildrenButScansExplicitRoot(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "home")
 	for _, name := range []string{"Desktop", "Documents", "Downloads"} {
@@ -94,9 +228,9 @@ func TestDesktopDiscoveryWithoutRootDoesNotScanHome(t *testing.T) {
 	svc := newDiscoveryService(t, home)
 	svc.discoveryConfig = RepositoryDiscoveryConfig{DesktopRuntime: true, MaxDepth: 6}
 	var scanCalls int
-	svc.discoveryScanRoot = func(context.Context, string, int) ([]LocalRepository, error) {
+	svc.discoveryScanRoot = func(context.Context, string, int) (repositoryDiscoveryScanResult, error) {
 		scanCalls++
-		return nil, nil
+		return repositoryDiscoveryScanResult{}, nil
 	}
 
 	result, err := svc.GetLocalRepositoryDiscovery(context.Background(), "")
@@ -135,8 +269,8 @@ func TestRepositoryDiscoveryScanUsesValidatedTrigger(t *testing.T) {
 			}
 			svc.logger = observedLogger
 			svc.discoveryConfig = RepositoryDiscoveryConfig{Roots: []string{root}, MaxDepth: 6}
-			svc.discoveryScanRoot = func(context.Context, string, int) ([]LocalRepository, error) {
-				return nil, nil
+			svc.discoveryScanRoot = func(context.Context, string, int) (repositoryDiscoveryScanResult, error) {
+				return repositoryDiscoveryScanResult{}, nil
 			}
 
 			if _, err := svc.refreshLocalRepositoryDiscovery(
@@ -156,7 +290,7 @@ func TestRepositoryDiscoveryScanUsesValidatedTrigger(t *testing.T) {
 }
 
 func TestDesktopDiscoveryRootPersistsAcrossServiceRestart(t *testing.T) {
-	root := t.TempDir()
+	root := canonicalTempDir(t)
 	makeRepo(t, filepath.Join(root, "project"))
 	svc, _, repo := createTestService(t)
 	config := RepositoryDiscoveryConfig{DesktopRuntime: true, MaxDepth: 6}
@@ -196,13 +330,15 @@ func TestDesktopDiscoveryRefreshSharesOneScan(t *testing.T) {
 	release := make(chan struct{})
 	var callsMu sync.Mutex
 	calls := 0
-	svc.discoveryScanRoot = func(context.Context, string, int) ([]LocalRepository, error) {
+	svc.discoveryScanRoot = func(context.Context, string, int) (repositoryDiscoveryScanResult, error) {
 		callsMu.Lock()
 		calls++
 		callsMu.Unlock()
 		close(started)
 		<-release
-		return []LocalRepository{{Path: filepath.Join(root, "project"), Name: "project"}}, nil
+		return repositoryDiscoveryScanResult{
+			repositories: []LocalRepository{{Path: filepath.Join(root, "project"), Name: "project"}},
+		}, nil
 	}
 
 	results := make(chan RepositoryDiscoveryResult, 2)
@@ -250,7 +386,7 @@ func TestDesktopDiscoveryCancelledFlightDoesNotPoisonWaitingCaller(t *testing.T)
 	release := make(chan struct{})
 	var callsMu sync.Mutex
 	calls := 0
-	svc.discoveryScanRoot = func(ctx context.Context, _ string, _ int) ([]LocalRepository, error) {
+	svc.discoveryScanRoot = func(ctx context.Context, _ string, _ int) (repositoryDiscoveryScanResult, error) {
 		callsMu.Lock()
 		calls++
 		callNumber := calls
@@ -258,9 +394,11 @@ func TestDesktopDiscoveryCancelledFlightDoesNotPoisonWaitingCaller(t *testing.T)
 		if callNumber == 1 {
 			close(started)
 			<-release
-			return nil, ctx.Err()
+			return repositoryDiscoveryScanResult{}, ctx.Err()
 		}
-		return []LocalRepository{{Path: filepath.Join(root, "project"), Name: "project"}}, nil
+		return repositoryDiscoveryScanResult{
+			repositories: []LocalRepository{{Path: filepath.Join(root, "project"), Name: "project"}},
+		}, nil
 	}
 
 	ownerCtx, cancelOwner := context.WithCancel(context.Background())
@@ -304,7 +442,7 @@ func TestDesktopDiscoveryCancelledFlightDoesNotPoisonWaitingCaller(t *testing.T)
 	}
 }
 
-func TestRepoWalkerPropagatesAccessDenied(t *testing.T) {
+func TestRepoWalkerPropagatesRootAccessDeniedButSkipsChild(t *testing.T) {
 	root := t.TempDir()
 	walker := &repoWalker{root: root, ctx: context.Background()}
 
@@ -312,8 +450,8 @@ func TestRepoWalkerPropagatesAccessDenied(t *testing.T) {
 		t.Fatalf("root access error = %v, want permission denied", err)
 	}
 	child := filepath.Join(root, "private")
-	if _, err := walker.visit(child, nil, os.ErrPermission); !errors.Is(err, os.ErrPermission) {
-		t.Fatalf("child access error = %v, want permission denied", err)
+	if _, err := walker.visit(child, nil, os.ErrPermission); err != nil {
+		t.Fatalf("child access error = %v, want skipped child", err)
 	}
 }
 
@@ -350,17 +488,19 @@ func TestReconnectDesktopDiscoveryRootNormalizesOldPath(t *testing.T) {
 }
 
 func TestDesktopDiscoveryFailurePreservesCachedRepositories(t *testing.T) {
-	root := t.TempDir()
+	root := canonicalTempDir(t)
 	repositoryPath := filepath.Join(root, "project")
 	makeRepo(t, repositoryPath)
 	svc := newDiscoveryService(t, root)
 	svc.discoveryConfig = RepositoryDiscoveryConfig{DesktopRuntime: true, MaxDepth: 6}
 	var fail bool
-	svc.discoveryScanRoot = func(context.Context, string, int) ([]LocalRepository, error) {
+	svc.discoveryScanRoot = func(context.Context, string, int) (repositoryDiscoveryScanResult, error) {
 		if fail {
-			return nil, os.ErrPermission
+			return repositoryDiscoveryScanResult{}, os.ErrPermission
 		}
-		return []LocalRepository{{Path: repositoryPath, Name: "project"}}, nil
+		return repositoryDiscoveryScanResult{
+			repositories: []LocalRepository{{Path: repositoryPath, Name: "project"}},
+		}, nil
 	}
 
 	if _, err := svc.AddDesktopDiscoveryRoot(context.Background(), root); err != nil {
@@ -1371,6 +1511,37 @@ func TestDiscoveryRoots_IncludesCloneBasePath(t *testing.T) {
 		}
 	}
 	t.Fatalf("clone base path %q missing from discoveryRoots %v", normalizedClone, roots)
+}
+
+func TestDesktopDiscoveryAddTildeResolvesHome(t *testing.T) {
+	home, err := filepath.EvalSymlinks(trustedTempDir(t))
+	if err != nil {
+		t.Fatalf("resolve Home path: %v", err)
+	}
+	t.Setenv("HOME", home)
+	svc, _, repo := createTestService(t)
+	svc.discoveryConfig = RepositoryDiscoveryConfig{DesktopRuntime: true, MaxDepth: 6}
+	svc.desktopRootStore = repo
+
+	selected, err := svc.AddDesktopDiscoveryRoot(context.Background(), "~")
+	if err != nil {
+		t.Fatalf("add tilde desktop discovery root: %v", err)
+	}
+	if selected.Path != home || selected.DisplayPath != "~" {
+		t.Fatalf("selected root = %+v, want path %q and display_path '~'", selected, home)
+	}
+
+	codeDir := filepath.Join(home, "Code")
+	if err := os.MkdirAll(codeDir, 0o755); err != nil {
+		t.Fatalf("create code subpath: %v", err)
+	}
+	selectedSub, err := svc.AddDesktopDiscoveryRoot(context.Background(), "~/Code")
+	if err != nil {
+		t.Fatalf("add tilde-subpath desktop discovery root: %v", err)
+	}
+	if selectedSub.Path != codeDir || selectedSub.DisplayPath != "~/Code" {
+		t.Fatalf("selected subpath root = %+v, want path %q and display_path '~/Code'", selectedSub, codeDir)
+	}
 }
 
 func mustCreateRepo(t *testing.T, repo repository.RepositoryEntityRepository, r *models.Repository) {

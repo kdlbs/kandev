@@ -1,5 +1,6 @@
 import type { AppState } from "@/lib/state/store";
-import type { AgentProfile, DashboardData, InboxItem, Project } from "./types";
+import { selectTaskStatusSummary } from "@/lib/task-status-summary";
+import type { AgentProfile, DashboardData, InboxItem, OfficeTask, Project } from "./types";
 
 /**
  * Reads for the workspace-keyed office collections.
@@ -17,6 +18,7 @@ import type { AgentProfile, DashboardData, InboxItem, Project } from "./types";
 const EMPTY_AGENT_PROFILES: AgentProfile[] = [];
 const EMPTY_PROJECTS: Project[] = [];
 const EMPTY_INBOX_ITEMS: InboxItem[] = [];
+const EMPTY_TASK_SESSIONS: AppState["taskSessionsByTask"]["itemsByTaskId"][string] = [];
 
 export function selectOfficeAgentProfiles(state: AppState): AgentProfile[] {
   const workspaceId = state.workspaces.activeId;
@@ -64,4 +66,19 @@ export function selectOfficeProject(
 ): Project | undefined {
   if (!projectId) return undefined;
   return selectOfficeProjects(state).find((project) => project.id === projectId);
+}
+
+export function selectOfficeTaskIsRunning(
+  state: AppState,
+  task: Pick<OfficeTask, "id" | "workspaceId" | "statusSummary">,
+): boolean {
+  const summary = selectTaskStatusSummary(task.statusSummary, [
+    state.taskOverview.byId[task.id]?.statusSummary,
+    state.taskOverview.statusSummariesById[task.id],
+    state.sidebarStatusSummaryByWorkspaceId[task.workspaceId]?.[task.id],
+  ]);
+  const taskSessions = state.taskSessionsByTask.itemsByTaskId[task.id] ?? EMPTY_TASK_SESSIONS;
+  return (
+    summary?.has_running_session ?? taskSessions.some((session) => session.state === "RUNNING")
+  );
 }

@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/url"
@@ -14,7 +15,7 @@ import (
 	"github.com/kandev/kandev/internal/sysprompt"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	"github.com/kandev/kandev/pkg/pluginsdk"
+	"github.com/kdlbs/kandev/pluginsdk"
 )
 
 // sessionToDTO maps a TaskSession to the Go-native Session DTO, resolving
@@ -22,16 +23,20 @@ import (
 // fallback.
 func (h *pluginHost) sessionToDTO(ctx context.Context, s *taskmodels.TaskSession) pluginsdk.Session {
 	return pluginsdk.Session{
-		ID:               s.ID,
-		TaskID:           s.TaskID,
-		AgentProfileID:   s.AgentProfileID,
-		AgentDisplayName: sessionSnapshotString(s.AgentProfileSnapshot, "agent_display_name"),
+		ID:             s.ID,
+		TaskID:         s.TaskID,
+		AgentProfileID: s.AgentProfileID,
+		AgentDisplayName: cmp.Or(
+			sessionSnapshotString(s.AgentProfileSnapshot, "agent_display_name"),
+			sessionSnapshotString(s.AgentProfileSnapshot, "agent_name"),
+		),
 		AgentProfileName: sessionSnapshotString(s.AgentProfileSnapshot, "name"),
 		Model:            sessionSnapshotModel(s.AgentProfileSnapshot),
 		ACPSessionID:     h.resolveACPSessionID(ctx, s),
 		State:            string(s.State),
 		StartedAt:        s.StartedAt.UTC().Format(time.RFC3339),
 		EndedAt:          timePtrToRFC3339(s.CompletedAt),
+		UpdatedAt:        s.UpdatedAt.UTC().Format(time.RFC3339Nano),
 	}
 }
 
@@ -104,13 +109,14 @@ func taskModelToDTO(t *taskmodels.Task) pluginsdk.Task {
 		}
 	}
 	return pluginsdk.Task{
-		ID:          t.ID,
-		WorkspaceID: t.WorkspaceID,
-		WorkflowID:  t.WorkflowID,
-		Title:       t.Title,
-		Description: t.Description,
-		State:       string(t.State),
-		Priority:    t.Priority,
+		ID:              t.ID,
+		WorkspaceID:     t.WorkspaceID,
+		WorkflowID:      t.WorkflowID,
+		ResourceVersion: t.UpdatedAt.UTC().Format(time.RFC3339Nano),
+		Title:           t.Title,
+		Description:     t.Description,
+		State:           string(t.State),
+		Priority:        t.Priority,
 		// CreatedBy: kandev's Task model has no creating-user column — Origin
 		// ("manual"/"agent_created"/"routine"/"automation_run") is the
 		// closest analogue and is what this surfaces.
@@ -123,7 +129,7 @@ func taskModelToDTO(t *taskmodels.Task) pluginsdk.Task {
 		Identifier:   t.Identifier,
 		IsEphemeral:  t.IsEphemeral,
 		Repositories: repos,
-		Metadata:     t.Metadata,
+		Metadata:     taskmodels.PublicTaskMetadata(t.Metadata),
 
 		ArchivedAt:             timePtrToRFC3339(t.ArchivedAt),
 		WorkflowStepID:         t.WorkflowStepID,
@@ -300,12 +306,14 @@ func agentProfileDTOToSDK(p agentsettingsdto.AgentProfileDTO) pluginsdk.AgentPro
 // strips kandev-injected <kandev-system> blocks from content via
 // sysprompt.StripSystemContent — the same sanitization the message.added bus
 // event applies — so a plugin never sees raw system prompts. Type defaults to
-// "message" (matching Message.ToAPI and the repository) when empty.
+// "message" (matching Message.ToAPI and the repository) when empty. Source is
+// the only metadata exposed: the persisted string metadata.source, or empty.
 func messageModelToDTO(m *taskmodels.Message) pluginsdk.Message {
 	msgType := string(m.Type)
 	if msgType == "" {
 		msgType = string(taskmodels.MessageTypeMessage)
 	}
+	source, _ := m.Metadata[taskSourceMetadataKey].(string)
 	return pluginsdk.Message{
 		ID:         m.ID,
 		SessionID:  m.TaskSessionID,
@@ -315,6 +323,7 @@ func messageModelToDTO(m *taskmodels.Message) pluginsdk.Message {
 		Content:    sysprompt.StripSystemContent(m.Content),
 		Type:       msgType,
 		CreatedAt:  m.CreatedAt.UTC().Format(time.RFC3339),
+		Source:     source,
 	}
 }
 

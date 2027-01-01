@@ -26,6 +26,7 @@ import (
 	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 )
 
 func init() {
@@ -106,6 +107,94 @@ func TestHealthRouteReturnsOK(t *testing.T) {
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d", w.Code)
+	}
+}
+
+func TestCompleteTurnRoutePreservesGenuineEmptyReplyOutcome(t *testing.T) {
+	repo, sqlxDB := newTestRepo(t)
+	seedTask(t, sqlxDB, "empty-reply-task")
+	ctx := context.Background()
+	if err := repo.CreateTaskSession(ctx, &models.TaskSession{
+		ID:        "empty-reply-session",
+		TaskID:    "empty-reply-task",
+		State:     models.TaskSessionStateRunning,
+		StartedAt: time.Now().UTC(),
+		Metadata:  map[string]interface{}{},
+	}); err != nil {
+		t.Fatalf("CreateTaskSession: %v", err)
+	}
+	if err := repo.CreateTurn(ctx, &models.Turn{
+		ID:            "empty-reply-turn",
+		TaskID:        "empty-reply-task",
+		TaskSessionID: "empty-reply-session",
+		StartedAt:     time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("CreateTurn: %v", err)
+	}
+	if err := repo.CreateMessage(ctx, &models.Message{
+		ID:            "empty-reply-prompt",
+		TaskID:        "empty-reply-task",
+		TaskSessionID: "empty-reply-session",
+		TurnID:        "empty-reply-turn",
+		AuthorType:    models.MessageAuthorUser,
+		Type:          models.MessageTypeMessage,
+		Content:       "Summarize the changes",
+	}); err != nil {
+		t.Fatalf("CreateMessage: %v", err)
+	}
+
+	taskSvc := taskservice.NewService(taskservice.Repos{
+		Messages: repo,
+		Sessions: repo,
+		Tasks:    repo,
+		Turns:    repo,
+	}, nil, logger.Default(), taskservice.RepositoryDiscoveryConfig{})
+	router := gin.New()
+	RegisterRoutes(router, repo, nil, nil, nil, nil, logger.Default(), nil, taskSvc)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/_test/turns/empty-reply-turn/complete", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("complete turn status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	turn, err := repo.GetTurn(ctx, "empty-reply-turn")
+	if err != nil {
+		t.Fatalf("GetTurn: %v", err)
+	}
+	if got := turn.Metadata["reply_outcome"]; got != "empty" {
+		t.Fatalf("persisted reply_outcome = %#v, want empty for a genuine empty completion", got)
+	}
+}
+
+func TestSeedTaskManagementClaimUsesTaskVersionAndRecordsHistory(t *testing.T) {
+	repo, sqlxDB := newTestRepo(t)
+	seedTask(t, sqlxDB, "claim-seed-task")
+	router := newRouter(t, repo, nil)
+	requestBody := mustJSON(t, map[string]string{
+		"installation_id": "removed-manager",
+		"instance_key":    "manager-instance",
+	})
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/_test/tasks/claim-seed-task/management-claim", bytes.NewReader(requestBody))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("seed claim status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	claim, err := repo.GetTaskManagementClaim(context.Background(), "claim-seed-task")
+	if err != nil {
+		t.Fatalf("read claim: %v", err)
+	}
+	if claim == nil || claim.InstallationID != "removed-manager" || claim.Generation != 1 {
+		t.Fatalf("seed claim = %+v", claim)
+	}
+	history, err := repo.ListTaskManagementClaimHistory(context.Background(), "claim-seed-task")
+	if err != nil {
+		t.Fatalf("read claim history: %v", err)
+	}
+	if len(history) != 1 || history[0].Reason != "E2E unavailable manager" {
+		t.Fatalf("claim history = %+v", history)
 	}
 }
 
@@ -349,6 +438,51 @@ func TestSeedTaskSessionUsesRequestedSessionID(t *testing.T) {
 	}
 	if session.TaskID != taskID {
 		t.Fatalf("task_id = %q, want %q", session.TaskID, taskID)
+	}
+}
+
+func TestSeedTaskSessionUpdateAppliesErrorMessage(t *testing.T) {
+	repo, sqlxDB := newTestRepo(t)
+	taskID := uuid.New().String()
+	sessionID := uuid.New().String()
+	seedTask(t, sqlxDB, taskID)
+	r := newRouter(t, repo, nil)
+
+	body := mustJSON(t, map[string]interface{}{
+		"task_id":    taskID,
+		"session_id": sessionID,
+		"state":      "RUNNING",
+	})
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/_test/task-sessions", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", w.Code, w.Body.String())
+	}
+
+	completedAt := time.Now().UTC().Format(time.RFC3339)
+	updateBody := mustJSON(t, map[string]interface{}{
+		"task_id":       taskID,
+		"session_id":    sessionID,
+		"state":         "FAILED",
+		"completed_at":  completedAt,
+		"error_message": "boom",
+	})
+	w = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/_test/task-sessions", bytes.NewReader(updateBody))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", w.Code, w.Body.String())
+	}
+
+	session, err := repo.GetTaskSession(context.Background(), sessionID)
+	if err != nil {
+		t.Fatalf("get updated session: %v", err)
+	}
+	if session.ErrorMessage != "boom" {
+		t.Fatalf("error_message = %q, want %q", session.ErrorMessage, "boom")
 	}
 }
 
@@ -625,6 +759,13 @@ func TestSeedMessageUserAuthorPersistsPromptIndex(t *testing.T) {
 	}
 	if created, ok := data["created_at"].(string); !ok || !strings.Contains(created, ".") {
 		t.Fatalf("event created_at = %#v, want RFC3339Nano fractional precision", data["created_at"])
+	}
+	receipt, ok := data["conversation_receipt"].(*models.ConversationMutationReceipt)
+	if !ok {
+		t.Fatalf("conversation_receipt = %T, want *models.ConversationMutationReceipt", data["conversation_receipt"])
+	}
+	if !receipt.Complete || receipt.Revision != receipt.BaseRevision+1 {
+		t.Fatalf("conversation_receipt = %+v, want one complete revision", receipt)
 	}
 }
 

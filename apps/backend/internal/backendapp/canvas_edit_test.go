@@ -220,32 +220,32 @@ func stringContains(value, want string) bool {
 
 func newCanvasEditTestDependencies() (*fakeCanvasEditTaskStore, *fakeCanvasEditCanvasStore, *fakeCanvasEditReleaseStore, *fakeCanvasEditArtifactStore) {
 	return &fakeCanvasEditTaskStore{
-		workspace: &models.Workspace{
-			ID:                    "workspace-a",
-			DefaultAgentProfileID: stringPointer("profile-default"),
-			DefaultExecutorID:     stringPointer("executor-default"),
-		},
-	}, &fakeCanvasEditCanvasStore{canvas: &canvas.Canvas{
-		ID:                  "canvas-a",
-		PluginInstanceID:    "instance-a",
-		WorkspaceID:         "workspace-a",
-		ScopeKind:           canvas.ScopeWorkspace,
-		Status:              instances.StatusActive,
-		ActiveReleaseID:     "release-a",
-		ActiveReleaseStatus: instances.ValidationValid,
-		EffectiveGrants: []canvas.GrantProjection{{
-			PermissionKind: "api_read", Resource: "tasks", ScopeCeiling: instances.ScopeWorkspace,
-		}},
-	}}, &fakeCanvasEditReleaseStore{release: instances.Release{
-		ID:               "release-a",
-		InstanceID:       "instance-a",
-		PackageDigest:    "digest-a",
-		ArtifactPath:     "releases/digest-a",
-		ValidationStatus: instances.ValidationValid,
-	}}, &fakeCanvasEditArtifactStore{files: map[string][]byte{
-		"manifest.yaml": []byte("manifest"),
-		"index.html":    []byte("index"),
-	}}
+			workspace: &models.Workspace{
+				ID:                    "workspace-a",
+				DefaultAgentProfileID: stringPointer("profile-default"),
+				DefaultExecutorID:     stringPointer("executor-default"),
+			},
+		}, &fakeCanvasEditCanvasStore{canvas: &canvas.Canvas{
+			ID:                  "canvas-a",
+			PluginInstanceID:    "instance-a",
+			WorkspaceID:         "workspace-a",
+			ScopeKind:           canvas.ScopeWorkspace,
+			Status:              instances.StatusActive,
+			ActiveReleaseID:     "release-a",
+			ActiveReleaseStatus: instances.ValidationValid,
+			EffectiveGrants: []canvas.GrantProjection{{
+				PermissionKind: "api_read", Resource: "tasks", ScopeCeiling: instances.ScopeWorkspace,
+			}},
+		}}, &fakeCanvasEditReleaseStore{release: instances.Release{
+			ID:               "release-a",
+			InstanceID:       "instance-a",
+			PackageDigest:    "digest-a",
+			ArtifactPath:     "releases/digest-a",
+			ValidationStatus: instances.ValidationValid,
+		}}, &fakeCanvasEditArtifactStore{files: map[string][]byte{
+			"manifest.yaml": []byte("manifest"),
+			"index.html":    []byte("index"),
+		}}
 }
 
 func stringPointer(value string) *string { return &value }
@@ -294,10 +294,11 @@ func (f *fakeCanvasEditArtifactStore) ReadFiles(webapp.Artifact) (map[string][]b
 }
 
 type fakeCanvasEditLauncher struct {
-	launchErr      error
-	launchResponse *orchestrator.LaunchSessionResponse
-	launchRequest  *orchestrator.LaunchSessionRequest
-	prompt         string
+	launchErr          error
+	launchResponse     *orchestrator.LaunchSessionResponse
+	launchRequest      *orchestrator.LaunchSessionRequest
+	prompt             string
+	promptDispatchOnly bool
 }
 
 func (f *fakeCanvasEditLauncher) LaunchSession(_ context.Context, request *orchestrator.LaunchSessionRequest) (*orchestrator.LaunchSessionResponse, error) {
@@ -305,8 +306,9 @@ func (f *fakeCanvasEditLauncher) LaunchSession(_ context.Context, request *orche
 	return f.launchResponse, f.launchErr
 }
 
-func (f *fakeCanvasEditLauncher) PromptTask(_ context.Context, _, _, prompt, _ string, _ bool, _ []v1.MessageAttachment, _ bool) (*orchestrator.PromptResult, error) {
+func (f *fakeCanvasEditLauncher) PromptTask(_ context.Context, _, _, prompt, _ string, _ bool, _ []v1.MessageAttachment, dispatchOnly bool) (*orchestrator.PromptResult, error) {
 	f.prompt = prompt
+	f.promptDispatchOnly = dispatchOnly
 	return &orchestrator.PromptResult{}, nil
 }
 

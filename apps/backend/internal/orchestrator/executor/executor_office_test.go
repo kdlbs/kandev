@@ -77,6 +77,49 @@ func TestEnsureSessionForAgent_CreatesWhenMissing(t *testing.T) {
 	}
 }
 
+func TestEnsureSessionForAgentDoesNotInheritWorkflowReplacement(t *testing.T) {
+	repo := newMockRepository()
+	exec := newTestExecutor(t, &mockAgentManager{}, repo)
+	task := officeTestTask()
+	task.Metadata = map[string]interface{}{
+		models.SessionMetaKeyWorkflowReplacement: true,
+		"retained":                               "value",
+	}
+
+	created, err := exec.EnsureSessionForAgent(
+		context.Background(), task, "agent-office-plain", "profile-1", "exec-1", "",
+	)
+	if err != nil {
+		t.Fatalf("EnsureSessionForAgent: %v", err)
+	}
+	if _, inherited := created.Metadata[models.SessionMetaKeyWorkflowReplacement]; inherited {
+		t.Fatalf("ordinary office session inherited workflow_replacement: %#v", created.Metadata)
+	}
+	if created.Metadata["retained"] != "value" {
+		t.Fatalf("ordinary office session metadata = %#v, want retained task metadata", created.Metadata)
+	}
+}
+
+func TestEnsureSessionForAgentReplacementSeedSetsWorkflowReplacement(t *testing.T) {
+	repo := newMockRepository()
+	exec := newTestExecutor(t, &mockAgentManager{}, repo)
+	task := officeTestTask()
+
+	created, wasCreated, err := exec.EnsureSessionForAgentWithCreationAndSeed(
+		context.Background(), task, "agent-office-replacement", "profile-1", "exec-1", "",
+		&models.PreparedSessionSeed{WorkflowReplacement: true},
+	)
+	if err != nil {
+		t.Fatalf("EnsureSessionForAgentWithCreationAndSeed: %v", err)
+	}
+	if !wasCreated {
+		t.Fatal("wasCreated = false, want true")
+	}
+	if created.Metadata[models.SessionMetaKeyWorkflowReplacement] != true {
+		t.Fatalf("explicit replacement seed metadata = %#v, want workflow_replacement=true", created.Metadata)
+	}
+}
+
 func TestEnsureSessionForAgentRetriesTaskRunnerChangedAfterReload(t *testing.T) {
 	repo := newOfficeTaskSessionCreatingRepository()
 	taskID := "task-office-runner-retry"

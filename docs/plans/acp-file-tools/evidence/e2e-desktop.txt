@@ -1,0 +1,21 @@
+
+> @kandev/web@0.1.0 e2e:run /root/.kandev/tasks/task-idf055970a-c14e_f1pijuvy/kdlbs-kandev/apps/web
+> e2e/scripts/run-e2e.sh --host --no-build --project chromium tests/task/chat-tool-file-opening.spec.ts
+
+[36m[e2e][0m mode=host  shards=1  project=chromium  strict=1  workers=1
+
+Running 3 tests using 1 worker
+
+To file:///tmp/kandev-e2e-0-e9xCsO/repos/e2e-remote.git
+ * [new branch]      main -> main
+To file:///tmp/kandev-e2e-0-e9xCsO/repos/empty-remote-tool-file-read-1797623232921-1875053/origin.git
+ * [new branch]      HEAD -> main
+  ✓  1 [chromium] › e2e/tests/task/chat-tool-file-opening.spec.ts:12:7 › Desktop tool file references › opens an extensionless read in the editor (4.4s)
+To file:///tmp/kandev-e2e-0-e9xCsO/repos/empty-remote-tool-file-search-1797623237271-1875053/origin.git
+ * [new branch]      HEAD -> main
+  ✓  2 [chromium] › e2e/tests/task/chat-tool-file-opening.spec.ts:37:7 › Desktop tool file references › opens an extensionless expanded search result (4.2s)
+To file:///tmp/kandev-e2e-0-e9xCsO/repos/empty-remote-tool-file-journey-1797623241529-1875053/origin.git
+ * [new branch]      HEAD -> main
+  ✓  3 [chromium] › e2e/tests/task/chat-tool-file-opening.spec.ts:62:7 › Desktop file and search tool summaries › streams file and search calls, opens distinct targets and survives reload (13.2s)
+
+  3 passed (25.2s)

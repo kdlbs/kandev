@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/policy"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
@@ -30,10 +31,11 @@ type (
 
 // Registry manages agent configurations
 type Registry struct {
-	agents map[string]agents.Agent
-	loaded bool
-	mu     sync.RWMutex
-	logger *logger.Logger
+	executionPolicy *policy.Policy
+	agents          map[string]agents.Agent
+	loaded          bool
+	mu              sync.RWMutex
+	logger          *logger.Logger
 	// managedRuntimeSelections supplies exact versions to host-local provider
 	// recovery probes. It is wired after the settings store is available.
 	managedRuntimeSelections managedruntime.SelectionReader
@@ -43,8 +45,23 @@ type Registry struct {
 // used by host-local managed-runtime recovery probes.
 func (r *Registry) SetManagedRuntimeSelectionStore(store managedruntime.SelectionReader) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	r.managedRuntimeSelections = store
+	registered := make([]agents.Agent, 0, len(r.agents))
+	for _, ag := range r.agents {
+		registered = append(registered, ag)
+	}
+	r.mu.Unlock()
+	reader, ok := store.(managedruntime.OpenCodeSelectionReader)
+	if !ok {
+		return
+	}
+	for _, ag := range registered {
+		if aware, ok := ag.(interface {
+			SetOpenCodeSelectionReader(managedruntime.OpenCodeSelectionReader)
+		}); ok {
+			aware.SetOpenCodeSelectionReader(reader)
+		}
+	}
 }
 
 func (r *Registry) managedRuntimeSelectionReader() managedruntime.SelectionReader {
@@ -62,12 +79,14 @@ func NewRegistry(log *logger.Logger) *Registry {
 }
 
 // LoadDefaults loads default agent configurations
-func (r *Registry) LoadDefaults() {
+func (r *Registry) LoadDefaults(codexAppServerEnabled ...bool) {
+	nativeEnabled := len(codexAppServerEnabled) > 0 && codexAppServerEnabled[0]
 	all := []agents.Agent{
 		agents.NewDynamicAgent(),
 		agents.NewAuggie(),
 		agents.NewClaudeACP(),
 		agents.NewCodexACP(),
+		agents.NewCodexAppServer(nativeEnabled),
 		agents.NewCopilotACP(),
 		agents.NewGemini(),
 		agents.NewOpenCodeACP(),
@@ -79,6 +98,7 @@ func (r *Registry) LoadDefaults() {
 		agents.NewPiACP(),
 		agents.NewCursorACP(),
 		agents.NewKimiACP(),
+		agents.NewMiniMaxACP(),
 		agents.NewKiroACP(),
 		agents.NewQoderACP(),
 		agents.NewTraeACP(),
@@ -87,7 +107,11 @@ func (r *Registry) LoadDefaults() {
 		agents.NewGrokACP(),
 		agents.NewHermesACP(),
 		agents.NewGooseACP(),
+		agents.NewMuseACP(),
+		agents.NewFreeHandACP(),
+		agents.NewZCodeACP(),
 		agents.NewAntigravityACP(),
+		agents.NewMistralVibeACP(),
 		agents.NewMockAgent(),
 	}
 
@@ -375,4 +399,8 @@ func ToAPIType(ag agents.Agent) *v1.AgentType {
 		CreatedAt:       time.Now(),
 		UpdatedAt:       time.Now(),
 	}
+}
+
+func (r *Registry) SetExecutionPolicy(p *policy.Policy) {
+	r.executionPolicy = p
 }

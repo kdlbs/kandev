@@ -5,6 +5,10 @@ import type {
   RepositoryScript,
   RepositorySet,
 } from "@/lib/types/http";
+import type {
+  WorkspaceRunningTaskCountsActions,
+  WorkspaceRunningTaskCountsState,
+} from "./workspace-running-counts";
 
 export type WorkspaceState = {
   items: Array<{
@@ -23,17 +27,31 @@ export type WorkspaceState = {
     default_environment_id?: string | null;
     default_agent_profile_id?: string | null;
     default_config_agent_profile_id?: string | null;
+    acp_idle_suspension_enabled?: boolean;
+    acp_idle_timeout_minutes?: number;
     office_workflow_id?: string | null;
+    /** Office task identifier prefix (e.g. "KAN"). */
+    task_prefix?: string;
     created_at: string;
     updated_at: string;
   }>;
   activeId: string | null;
+  // Bumped every time `activeId` is set to a different workspace (never on a
+  // re-select of the same one). Optional so every existing partial
+  // `workspaces` object (SSR page state, WS hydration payloads) still
+  // type-checks unchanged; absent means "never bumped", same as 0. Lets a
+  // consumer that only observes state intermittently -- e.g. a slice scoped
+  // to one route -- detect that the active workspace changed while it was
+  // not watching, without itself subscribing app-wide.
+  activeIdRevision?: number;
 };
 
 export type RepositoriesState = {
   itemsByWorkspaceId: Record<string, Repository[]>;
   loadingByWorkspaceId: Record<string, boolean>;
   loadedByWorkspaceId: Record<string, boolean>;
+  /** Advances when a saved repository is published ahead of the next complete list. */
+  revisionByWorkspaceId?: Record<string, number>;
 };
 
 /**
@@ -78,6 +96,7 @@ export type RepositoryScriptsState = {
 
 export type WorkspaceSliceState = {
   workspaces: WorkspaceState;
+  workspaceRunningTaskCounts: WorkspaceRunningTaskCountsState;
   repositories: RepositoriesState;
   repositorySets: RepositorySetsState;
   repositoryBranchPolicies: RepositoryBranchPoliciesState;
@@ -85,7 +104,7 @@ export type WorkspaceSliceState = {
   repositoryScripts: RepositoryScriptsState;
 };
 
-export type WorkspaceSliceActions = {
+export type WorkspaceSliceActions = WorkspaceRunningTaskCountsActions & {
   setActiveWorkspace: (workspaceId: string | null) => void;
   setWorkspaces: (workspaces: WorkspaceState["items"]) => void;
   setRepositories: (workspaceId: string, repositories: Repository[]) => void;

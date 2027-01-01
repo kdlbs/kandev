@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import { useAppStoreApi } from "@/components/state-provider";
 import { useTaskActions, type TaskActionOptions } from "@/hooks/use-task-actions";
-import { useTaskRemoval, useTaskRemovalSuccessNotifier } from "@/hooks/use-task-removal";
+import { useTaskRemoval } from "@/hooks/use-task-removal";
 import type { Task } from "@/components/kanban-card";
 
 /**
@@ -19,8 +19,7 @@ export function useTaskCRUD() {
   const [archivingTaskId, setArchivingTaskId] = useState<string | null>(null);
   const { deleteTaskById, archiveTaskById } = useTaskActions();
   const store = useAppStoreApi();
-  const notifySuccess = useTaskRemovalSuccessNotifier();
-  const { runTaskRemoval } = useTaskRemoval({ store, notifySuccess });
+  const { runTaskRemoval } = useTaskRemoval({ store });
 
   const handleCreate = useCallback(() => {
     setEditingTask(null);

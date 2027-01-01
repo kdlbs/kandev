@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Contract tests for external runner planner wiring and protected jobs."""
 
+import json
 from pathlib import Path
+import re
+import runpy
 import unittest
 
 
@@ -25,8 +28,7 @@ class ExternalRunnerWorkflowContractTest(unittest.TestCase):
         self, workflow_name: str, workflow_key: str, families: tuple[str, ...]
     ) -> str:
         workflow = (WORKFLOW_ROOT / workflow_name).read_text(encoding="utf-8")
-        planner = job_block(workflow, "runner_plan", "changes")
-        self.assertIn("runs-on: ubuntu-latest", planner)
+        planner = workflow.split("  changes:\n", 1)[1].split("      - name: Detect relevant changes", 1)[0]
         self.assertIn("plan: ${{ steps.plan.outputs.plan }}", planner)
         self.assertIn("uses: ./.github/actions/plan-external-runners", planner)
         self.assertIn(f"workflow: {workflow_key}", planner)
@@ -40,32 +42,98 @@ class ExternalRunnerWorkflowContractTest(unittest.TestCase):
             self.assertIn(f'"name":"{family}"', planner)
         return workflow
 
+    # @covers AC-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-004.4
+    def test_burst_permission_boundary(self) -> None:
+        for key, eligible in {
+            "backend": {"changes", "static_checks", "test_shards", "repository_tests", "test"},
+            "frontend": {"changes", "frontend", "frontend_tests", "frontend-gate"},
+            "e2e": {"changes", "build", "e2e"},
+        }.items():
+            workflow = (WORKFLOW_ROOT / f"{key}-tests.yml").read_text()
+            self.assertNotIn("pull_request_target:", workflow)
+            self.assertNotRegex(workflow, r"(?m): (write|write-all)\s*$")
+            jobs = re.split(r"^  ([\w-]+):\n", workflow.split("\njobs:\n", 1)[1], flags=re.M)
+            self.assertLessEqual(eligible, set(jobs[1::2]))
+            for name, body in zip(jobs[1::2], jobs[2::2]):
+                with self.subTest(workflow=key, job=name):
+                    if name not in eligible:
+                        label = "windows-latest" if name == "test-windows" else "ubuntu-latest"
+                        self.assertIn(f"    runs-on: {label}\n", body)
+                        continue
+                    self.assertNotIn("secrets.", body)
+                    for checkout in body.split("uses: actions/checkout@")[1:]:
+                        self.assertIn("persist-credentials: false", checkout.split("\n      - ", 1)[0])
+
+    # @covers AC-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-004.1
+    # @covers AC-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-004.3
+    def test_burst_prerequisites(self) -> None:
+        for key, job, tier in (
+            ("backend", "changes", "LIGHT"), ("frontend", "changes", "LIGHT"),
+            ("e2e", "changes", "LIGHT"), ("e2e", "build", "STANDARD"),
+        ):
+            with self.subTest(workflow=key, job=job):
+                workflow = (WORKFLOW_ROOT / f"{key}-tests.yml").read_text()
+                body = job_block(workflow, job, None)
+                selector = body.split("    runs-on: ", 1)[1].split("\n    timeout-minutes:", 1)[0]
+                selector = " ".join(selector.removeprefix(">-").split())
+                match = re.fullmatch(
+                    r"\$\{\{ vars.KANDEV_CI_EXTERNAL_ENABLED == 'true' && "
+                    r"contains\(fromJSON\('([^']+)'\), vars.KANDEV_CI_EXTERNAL_PERCENT\) && "
+                    r"vars.KANDEV_CI_RUNNER_" + tier + r" \|\| 'ubuntu-latest' \}\}", selector,
+                )
+                self.assertIsNotNone(match, selector)
+                self.assertEqual(json.loads(match[1]), [str(n) for n in range(1, 101)])
+
+    # @covers AC-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-004.2
+    def test_real_workflow_allocations(self) -> None:
+        build_plan = runpy.run_path(str(PLAN_SCRIPT))["build_plan"]
+        for key, counts in {
+            "backend": {"test_shards": 4, "repository_tests": 3},
+            "frontend": {"frontend_tests": 2},
+            "e2e": {"e2e": 28},
+        }.items():
+            workflow = (WORKFLOW_ROOT / f"{key}-tests.yml").read_text()
+            families = json.loads(workflow.split("families: >-", 1)[1].split("burst:", 1)[0])
+
+            def plan(enabled, percent):
+                return build_plan(workflow=key, run_id="102", families=families, burst=enabled,
+                                  percent=percent, light_label="light", standard_label="standard").plan
+
+            half = plan("true", "50")
+            self.assertEqual(half, plan("true", "50"))
+            hosted = plan("true", "0")
+            self.assertEqual(hosted, plan("false", "100"))
+            full = plan("true", "100")
+            if key == "backend":
+                self.assertEqual(full["static_checks_runner"], "standard")
+                self.assertEqual(full["test_runner"], "light")
+            for family, count in counts.items():
+                for allocation, expected in ((hosted, 0), (half, count // 2), (full, count)):
+                    rows = allocation[family + "_matrix"]["include"]
+                    self.assertEqual([row["shard"] for row in rows], list(range(1, count + 1)))
+                    self.assertCountEqual([row["runner"] for row in rows],
+                                          ["standard"] * expected + ["ubuntu-latest"] * (count - expected))
+
     def test_e2e_uses_planner_for_eligible_jobs_and_keeps_protected_jobs_hosted(self) -> None:
         workflow = self.assert_planner(
             "e2e-tests.yml",
             "e2e",
-            ("changes", "e2e", "e2e_gate"),
+            ("e2e",),
         )
-        self.assertIn(
-            "runs-on: ${{ fromJSON(needs.runner_plan.outputs.plan).changes_runner }}",
-            job_block(workflow, "changes", "build"),
-        )
-        build = job_block(workflow, "build", "e2e")
-        self.assertIn("runs-on: ubuntu-latest", build)
-        self.assertNotIn("runner_plan", build)
+        helpers = job_block(workflow, "helper_compile", "build")
+        self.assertIn("runs-on: ubuntu-latest", helpers)
+        self.assertNotIn("runner_plan", helpers)
+        self.assertNotIn("KANDEV_CI_EXTERNAL", helpers)
         e2e = job_block(workflow, "e2e", "playwright_image")
         self.assertIn(
-            "matrix: ${{ fromJSON(needs.runner_plan.outputs.plan).e2e_matrix }}",
+            "matrix: ${{ fromJSON(needs.build.outputs.allocation).e2e_matrix }}",
             e2e,
         )
         self.assertIn("runs-on: ${{ matrix.runner }}", e2e)
         report = job_block(workflow, "e2e-report", "e2e-gate")
         self.assertIn("runs-on: ubuntu-latest", report)
         self.assertNotIn("runner_plan", report)
-        self.assertIn(
-            "runs-on: ${{ fromJSON(needs.runner_plan.outputs.plan).e2e_gate_runner }}",
-            job_block(workflow, "e2e-gate", None),
-        )
+        self.assertNotIn("  e2e-gate:\n", workflow)
         for job, next_job in (
             ("playwright_image", "e2e-containers"),
             ("e2e-containers", "e2e-kubernetes-compatibility"),
@@ -81,25 +149,20 @@ class ExternalRunnerWorkflowContractTest(unittest.TestCase):
         workflow = self.assert_planner(
             "backend-tests.yml",
             "backend",
-            ("test",),
+            ("test", "test_shards", "repository_tests", "static_checks"),
         )
-        for job, next_job in (
-            ("changes", "static_checks"),
-            ("static_checks", "test_shards"),
-            ("test_ambient_env", "test"),
-        ):
-            protected = job_block(workflow, job, next_job)
-            self.assertIn("runs-on: ubuntu-latest", protected)
-            self.assertNotIn("runner_plan", protected)
-        shards = job_block(workflow, "test_shards", "test_ambient_env")
-        self.assertIn("- shard: 1", shards)
-        self.assertIn("- shard: 2", shards)
-        self.assertIn("runs-on: ubuntu-latest", shards)
-        self.assertNotIn("runner_plan", shards)
-        self.assertNotIn("matrix.runner", shards)
+        self.assertIn(
+            "runs-on: ${{ fromJSON(needs.changes.outputs.plan).static_checks_runner }}",
+            job_block(workflow, "static_checks", "test_shards"),
+        )
+        for family, next_job in (("test_shards", "repository_tests"), ("repository_tests", "test_ambient_env")):
+            job = job_block(workflow, family, next_job)
+            self.assertIn("matrix: ${{ fromJSON(needs.changes.outputs.plan)." + family + "_matrix }}", job)
+            self.assertIn("runs-on: ${{ matrix.runner }}", job)
+            self.assertIn("fail-fast: false", job)
         test_gate = job_block(workflow, "test", "postgres-boot")
         self.assertIn(
-            "runs-on: ${{ fromJSON(needs.runner_plan.outputs.plan).test_runner }}",
+            'runs-on: ${{ fromJSON(needs.changes.outputs.plan || \'{"test_runner":"ubuntu-latest"}\').test_runner }}' ,
             test_gate,
         )
         for job, next_job in (("postgres-boot", "test-windows"), ("test-windows", None)):
@@ -107,25 +170,21 @@ class ExternalRunnerWorkflowContractTest(unittest.TestCase):
             self.assertIn("runs-on: ubuntu-latest" if job == "postgres-boot" else "runs-on: windows-latest", protected)
             self.assertNotIn("runner_plan", protected)
 
-    def test_frontend_uses_planner_for_unsharded_tests_and_gate(self) -> None:
+    def test_frontend_uses_planner_for_static_checks_shards_and_gate(self) -> None:
         workflow = self.assert_planner(
             "frontend-tests.yml",
             "frontend",
-            ("changes", "frontend", "frontend_gate"),
+            ("frontend", "frontend_tests", "frontend_gate"),
         )
         self.assertIn(
-            "runs-on: ${{ fromJSON(needs.runner_plan.outputs.plan).changes_runner }}",
-            job_block(workflow, "changes", "frontend"),
+            "runs-on: ${{ fromJSON(needs.changes.outputs.plan).frontend_runner }}",
+            job_block(workflow, "frontend", "frontend_tests"),
         )
-        self.assertIn(
-            "runs-on: ${{ fromJSON(needs.runner_plan.outputs.plan).frontend_runner }}",
-            job_block(workflow, "frontend", "frontend-gate"),
-        )
-        frontend = job_block(workflow, "frontend", "frontend-gate")
+        frontend = job_block(workflow, "frontend", "frontend_tests")
         self.assertNotIn("matrix:", frontend)
-        self.assertNotIn("frontend_tests", workflow)
+        self.assertIn("runs-on: ${{ matrix.runner }}", job_block(workflow, "frontend_tests", "frontend-gate"))
         self.assertIn(
-            "runs-on: ${{ fromJSON(needs.runner_plan.outputs.plan).frontend_gate_runner }}",
+            'runs-on: ${{ fromJSON(needs.changes.outputs.plan || \'{"frontend_gate_runner":"ubuntu-latest"}\').frontend_gate_runner }}' ,
             job_block(workflow, "frontend-gate", None),
         )
 

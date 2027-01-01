@@ -5,6 +5,7 @@ import type { FileTreeNode } from "@/lib/types/backend";
 
 const DELETE_INLINE_CONFIRM_ID = "file-delete-inline-confirmation";
 const DELETE_CONFIRM_ID = "file-delete-confirm";
+const FILE_TREE_NODE_ACTIONS = "file-tree-node-actions";
 
 const responsive = vi.hoisted(() => ({ isFinePointer: true, isMobile: false }));
 
@@ -42,6 +43,7 @@ const BULK_TREE: FileTreeNode = {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   responsive.isFinePointer = true;
   responsive.isMobile = false;
   vi.useRealTimers();
@@ -65,7 +67,7 @@ it("hands phone file deletion from the touch menu to a named sheet without repla
       </div>
     </FileContextMenu>,
   );
-  const trigger = screen.getByTestId("file-tree-node-actions");
+  const trigger = screen.getByTestId(FILE_TREE_NODE_ACTIONS);
   fireEvent.pointerDown(trigger);
   fireEvent.click(screen.getByTestId("file-tree-touch-delete"));
   const sheet = await screen.findByRole("dialog", { name: "Delete README.md" });
@@ -110,16 +112,20 @@ function BulkDeleteHarness({ onDeleteFile }: { onDeleteFile: (path: string) => P
   );
 }
 
-function RenameHarness() {
+function RenameHarness({
+  onRenameFile = vi.fn().mockResolvedValue(true),
+}: {
+  onRenameFile?: (oldPath: string, newPath: string) => Promise<boolean>;
+}) {
   const [tree, setTree] = React.useState<FileTreeNode | null>(FILE_NODE);
-  const rename = useFileRename(FILE_NODE, tree, setTree, vi.fn().mockResolvedValue(true));
+  const rename = useFileRename(FILE_NODE, tree, setTree, onRenameFile);
 
   return (
     <FileContextMenu
       node={FILE_NODE}
       tree={tree}
       setTree={setTree}
-      onRenameFile={vi.fn().mockResolvedValue(true)}
+      onRenameFile={onRenameFile}
       onStartRename={rename.handleStartRename}
     >
       <div data-testid={RENAME_ROW}>
@@ -239,6 +245,24 @@ describe("FileContextMenu rename", () => {
     expect(document.activeElement).toBe(input);
     expect((input as HTMLInputElement).selectionStart).toBe(0);
     expect((input as HTMLInputElement).selectionEnd).toBe(FILE_NODE.name.length);
+  });
+
+  it("commits a changed name when the input blurs before the focus handoff delay", async () => {
+    vi.useFakeTimers();
+    const onRenameFile = vi.fn().mockResolvedValue(true);
+    render(<RenameHarness onRenameFile={onRenameFile} />);
+
+    openMenu(RENAME_ROW);
+    fireEvent.click(screen.getByText("Rename"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "renamed.md" } });
+    fireEvent.blur(input, { relatedTarget: document.body });
+
+    expect(onRenameFile).toHaveBeenCalledExactlyOnceWith(FILE_NODE.path, "renamed.md");
   });
 });
 
@@ -441,7 +465,26 @@ describe("FileContextMenu bulk deletion", () => {
 });
 
 describe("FileContextMenu touch actions", () => {
-  it("exposes Delete in the touch menu and replaces it with 44px inline actions", async () => {
+  it("closes a touch menu when touch actions disappear", async () => {
+    responsive.isMobile = true;
+    responsive.isFinePointer = false;
+    const Wrapper = ({ showTouchActions }: { showTouchActions: boolean }) => (
+      <FileTreeNodeTouchActions node={FILE_NODE} showTouchActions={showTouchActions} />
+    );
+    const view = render(<Wrapper showTouchActions />);
+
+    const trigger = screen.getByTestId(FILE_TREE_NODE_ACTIONS);
+    fireEvent.pointerDown(trigger, { pointerType: "touch", button: 0 });
+    fireEvent.click(trigger);
+    expect(await screen.findByRole("menu")).toBeTruthy();
+    view.rerender(<Wrapper showTouchActions={false} />);
+    expect(screen.queryByRole("menu")).toBeNull();
+    view.rerender(<Wrapper showTouchActions />);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.getByTestId(FILE_TREE_NODE_ACTIONS)).toBeTruthy();
+  });
+
+  it("keeps the touch trigger mounted while coarse-pointer deletion uses a sheet", async () => {
     responsive.isFinePointer = false;
     const onDeleteFile = vi.fn().mockResolvedValue(true);
     render(
@@ -458,17 +501,19 @@ describe("FileContextMenu touch actions", () => {
       </FileContextMenu>,
     );
 
-    fireEvent.pointerDown(screen.getByTestId("file-tree-node-actions"));
+    const trigger = screen.getByTestId(FILE_TREE_NODE_ACTIONS);
+    fireEvent.pointerDown(trigger);
     fireEvent.click(screen.getByTestId("file-tree-touch-delete"));
 
-    await waitFor(() => expect(screen.getByTestId(DELETE_INLINE_CONFIRM_ID)).toBeTruthy());
+    const sheet = await screen.findByRole("dialog", { name: "Delete README.md" });
+    expect(sheet.getAttribute("data-slot")).toBe("drawer-content");
+    expect(trigger.isConnected).toBe(true);
+    expect(screen.queryByTestId(DELETE_INLINE_CONFIRM_ID)).toBeNull();
     expect(screen.queryByTestId(DELETE_CONFIRM_POPOVER_ID)).toBeNull();
     expect(onDeleteFile).not.toHaveBeenCalled();
-    expect(screen.getByTestId(DELETE_INLINE_CONFIRM_ID).querySelectorAll("button")).toHaveLength(2);
+    expect(within(sheet).getAllByRole("button")).toHaveLength(2);
 
-    fireEvent.click(
-      within(screen.getByTestId(DELETE_INLINE_CONFIRM_ID)).getByTestId(DELETE_CONFIRM_ID),
-    );
+    fireEvent.click(within(sheet).getByTestId(DELETE_CONFIRM_ID));
     await waitFor(() => expect(onDeleteFile).toHaveBeenCalledWith(FILE_NODE.path));
   });
 });
@@ -518,4 +563,22 @@ describe("FileContextMenu upload guard", () => {
     await waitFor(() => expect(screen.queryAllByRole("menuitem").length).toBeGreaterThan(0));
     expect(screen.queryByRole("menuitem", { name: UPLOAD_LABEL })).toBeNull();
   });
+});
+
+// @covers AC-UI-EDIT-FOCUS-001.1
+it("keeps a file rename open when the document loses focus", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  const onRenameFile = vi.fn().mockResolvedValue(true);
+  render(<RenameHarness onRenameFile={onRenameFile} />);
+  openMenu(RENAME_ROW);
+  fireEvent.click(screen.getByText("Rename"));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  const input = screen.getByRole("textbox") as HTMLInputElement;
+  fireEvent.change(input, { target: { value: "unfinished.md" } });
+  fireEvent.blur(input);
+  expect(onRenameFile).not.toHaveBeenCalled();
+  expect(input.isConnected).toBe(true);
 });

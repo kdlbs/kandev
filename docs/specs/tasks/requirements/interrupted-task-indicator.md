@@ -2,191 +2,93 @@
 status: active
 system: tasks
 created: 2026-08-02
-updated: 2026-08-09
+updated: 2026-12-20
 owners:
   - kandev
 ---
-# Interrupted Task Indicator Requirements
+
+# Interrupted task warning
 
 ## Overview
 
-This document is the migrated task-system source for the capability. The source detail below remains authoritative while the system is migrated into separate requirement and design records.
+A backend restart can interrupt work while preserving its conversation. An
+agent can restore the conversation and wait for another message. Users must be
+able to identify tasks with interrupted work that still needs attention.
 
 ## Requirements
 
-### REQ-TASKS-INTERRUPTED-TASK-INDICATOR-001: Interrupted Task Indicator
+The automatic rules below apply until the user explicitly dismisses the
+current task warning. Dismissal acknowledges the interruption without
+claiming that any interrupted work finished.
 
-**Intent:** Preserve the observable task or workflow behavior recorded by the legacy specification.
+### REQ-TASKS-INTERRUPTED-TASK-INDICATOR-001: Interrupted task warning
 
-#### Acceptance criteria
+**Intent:** Show which tasks still need to continue work interrupted by a restart.
 
-- **AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.1:** When a consumer uses this capability, the system shall provide the observable behavior and exclusions documented below.
+- **AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.1:** Superseded by criteria
+  001.2 through 001.7. The previous migrated criterion required a red alert
+  circle and cleared the marker when startup began.
+- **AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.2:** When restart recovery finds
+  interrupted starting or running work, the system shall retain a durable
+  interruption marker on its unarchived task. Idle conversations and executions
+  that survived the restart shall not gain that marker.
+- **AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.3:** Interrupted tasks that still
+  need continuation shall show an amber warning triangle in the sidebar and
+  task card. Its accessible label shall be "Interrupted by restart".
+- **AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.4:** Opening Kandev, focusing a
+  task, or restoring a conversation without a prompt shall preserve the
+  warning. A failed, cancelled, or blocked recovery shall preserve it.
+  Criterion 001.8 replaces the previous provider-ready clearing rule.
+- **AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.5:** The marker shall survive
+  reload, reconnect, repeated restart, and updates that omit interruption state.
+  A stale callback shall not clear a newer interruption marker.
+- **AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.6:** Phone task navigation and
+  board cards shall show the same warning and recovery lifecycle. The meaning
+  shall remain accessible without hover or reliance on color alone.
+- **AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.7:** Existing permission,
+  clarification, current activity, and explicit terminal-state precedence shall
+  remain. Temporary startup progress shall not erase the durable warning.
+  Failed recovery shall leave the interruption state available alongside the
+  actual recovery error. Explicit failure and cancellation icons remain unchanged.
+- **AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.8:** When the agent accepts a new
+  prompt for an interrupted session, Kandev shall resolve that interruption.
+  A prompt that is only queued, refused, or has an unknown delivery outcome
+  shall preserve the warning. The task status shall update without a reload.
+- **AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.9:** If at least one interrupted
+  session still needs continuation, the task shall retain its warning.
+  Continuing or deleting one interrupted session shall resolve only that
+  session's interruption. A prompt in a healthy sibling session shall preserve
+  the warning.
+- **AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.10:** When an existing warning lacks
+  a session owner, Kandev shall retain it until the task next accepts a prompt.
+- **AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.11:** Right-clicking a task with
+  the restart triangle shall offer "Dismiss warning" in the sidebar. The
+  phone task action sheet shall offer the same action. Omit it for tasks
+  without that warning and for bulk actions. Keep "Dismiss turn error"
+  independently available when applicable.
+- **AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.12:** Choosing the action shall
+  dismiss the observed task warning across all contributing sessions and
+  task views, including after reload. Restore the ordinary status without
+  changing selection, sending a prompt, editing history, changing recovery
+  or workflow state, or dismissing an error or another task's warning.
+- **AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.13:** A subsequent interruption
+  shall show a fresh warning. A stale action shall leave a changed warning
+  intact. On rejection or unavailability, show localized feedback and allow
+  retry against the current warning.
 
-## Migrated source detail
+## Boundaries
 
-## Why
+The warning follows [the interruption contract](restart-orphaned-session-terminalization.md).
+Scope covers the warning lifecycle and its existing task surfaces. Agent startup,
+prompt replay policy, workflow transitions, and Office dashboard behavior belong
+to their respective contracts.
 
-When Kandev crashes, is killed, or restarts while tasks are mid-turn, those
-sessions are interrupted: the agent process is gone and the turn was cut short.
-Startup reconciliation already flips such sessions to `WAITING_FOR_INPUT` and
-the task to `REVIEW`, so after a restart an interrupted task is visually
-indistinguishable from a task that finished its turn and is waiting normally.
-Operators cannot tell which tasks lost work to the crash. This spec adds a
-durable "interrupted" marker set at startup for tasks whose sessions were
-mid-turn, surfaced as a red icon in the task list.
-
-## What
-
-- At startup, when reconciliation finds a session that was `STARTING` or
-  `RUNNING` (mid-turn) when the backend died, the owning task is marked
-  interrupted with a durable task metadata key `interrupted_at` holding the
-  reconciliation timestamp (RFC 3339 UTC).
-- Sessions that were `WAITING_FOR_INPUT`, `IDLE`, `CREATED`, or terminal at
-  startup are not marked: they were not interrupted mid-work.
-- Archived or deleted tasks are not marked (they do not appear in the active
-  task list).
-- The task API exposes `interrupted: true` on the task DTO while the marker is
-  present; it is derived from the metadata key, so no schema migration is
-  required.
-- Task list surfaces render a red alert icon beside the task while
-  `interrupted` is true: sidebar task rows, the mobile task-switcher drawer
-  (shared row rendering), kanban board cards, graph/swimlane nodes, the rich
-  task-list row, and the open-task state icon. The icon carries an accessible
-  label and tooltip ("Interrupted by restart").
-- The marker clears when a session of the task next enters `STARTING` or
-  `RUNNING` — work has resumed, so the task is no longer interrupted — and the
-  cleared state is published over the existing `task.updated` event so open
-  clients drop the icon live.
-- The red icon renders instead of the idle/done affordances only. Pending
-  permission, pending clarification, generating/background activity, and
-  running spinners keep their existing precedence; terminal `COMPLETED`,
-  `FAILED`, and `CANCELLED` states keep their existing icons.
-
-## Data model
-
-No schema change. The marker lives in the existing `tasks.metadata` JSON
-column under a new reserved key:
-
-```
-MetaKeyInterruptedAt = "interrupted_at"   // value: RFC 3339 UTC timestamp string
-```
-
-Task metadata is already serialized into the API task DTO and already
-survives restarts. The repository's existing `SetTaskMetadataKey` /
-`RemoveTaskMetadataKey` helpers (concurrent-key-safe JSON patch, both SQLite
-and Postgres) are the only writers; nothing else may mutate the key.
-
-## API surface
-
-- `v1.Task` gains `interrupted bool json:"interrupted,omitempty"`.
-- The field is computed at DTO conversion time in both task serializers
-  (`internal/task/dto` and `internal/task/models` ToAPI) as
-  `metadata["interrupted_at"] != nil`. It is not a stored column.
-- The field flows through every existing task payload automatically: boot
-  payload, `kanban.update`, `task.created`, `task.updated`, `task.state_changed`,
-  and `GET /api/v1/tasks/:id`.
-- No new HTTP route, WebSocket action, or event type.
-
-## State machine
-
-The marker follows this lifecycle:
-
-- `unmarked`: no `interrupted_at` key.
-- `marked`: `interrupted_at` present; task DTO reports `interrupted: true`.
-- `cleared`: key removed; DTO reports `interrupted: false` (omitted).
-
-Transitions:
-
-- `unmarked -> marked` at startup reconciliation when a preserved
-  `executors_running` row's session was `STARTING` or `RUNNING` and the task
-  exists and is not archived. Overwriting an existing key is safe: a marked
-  task cannot have a mid-turn session at the next startup unless it was
-  resumed and crashed again.
-- `marked -> cleared` when any session of the task transitions into
-  `STARTING` or `RUNNING` (launch, resume, prompt dispatch, agent-ready
-  wake). The transition chokepoint in the orchestrator
-  (`updateTaskSessionStateWithHook` / `setSessionStarting`; the implementer
-  verifies the funnel covers every start path) removes the key and publishes
-  `task.updated` only when the key was actually removed.
-- Terminal task/session transitions do not clear the marker; terminal state
-  icons take precedence over the red icon, and archiving/deleting the task
-  removes the row with its metadata.
-
-## Permissions
-
-None. The marker is display metadata on a task the viewer can already see. It
-is user-writable only through the generic task metadata update surface and has
-no effect beyond the icon.
-
-## Failure modes
-
-- A metadata write fails during reconciliation: the marker is skipped with a
-  warning and startup continues; the task simply shows no icon until the next
-  restart.
-- A metadata removal fails during a session start: the marker survives and the
-  next successful start transition clears it; the icon may briefly persist
-  behind the running spinner, which takes precedence.
-- Remote executors: the backend connection is severed even if the remote agent
-  is still alive. The task is marked. If the remote status poll later reports
-  the session running again and the session transitions, the marker clears; if
-  not, the marker stays until the next resume. This is acceptable — from
-  Kandev's perspective the turn was cut off.
-- An already-open client during startup reconnects to the boot payload, which
-  carries the marker; no startup-time event is required.
-- A `task.updated` event that omits `interrupted` must not wipe a set marker in
-  client state (frontend merge preserves the field when the payload omits it,
-  mirroring `foreground_activity`).
-
-## Persistence guarantees
-
-- The marker is durable in `tasks.metadata` and survives any number of
-  restarts until a session start clears it.
-- Clearing is a normal key removal; a crash between removal and the
-  `task.updated` publish leaves the client icon stale until the next payload,
-  never a corrupt row.
-
-## Scenarios
-
-- **GIVEN** a task whose primary session was `RUNNING` when the backend died,
-  **WHEN** the backend starts and reconciliation runs, **THEN** the task's
-  metadata contains `interrupted_at`, the task DTO reports `interrupted: true`,
-  and the sidebar row, board card, graph node, rich list row, and mobile
-  switcher row show the red alert icon.
-- **GIVEN** that task also has a stored `generating` task summary, **WHEN** reconciliation changes
-  the primary session to `WAITING_FOR_INPUT`, **THEN** the summary clears `generating` and the red
-  alert icon is not hidden by a stale running spinner.
-- **GIVEN** a task whose session was `WAITING_FOR_INPUT` when the backend
-  died, **WHEN** reconciliation runs, **THEN** the task is not marked and shows
-  no red icon.
-- **GIVEN** an archived task with a mid-turn session row, **WHEN**
-  reconciliation runs, **THEN** the task is not marked.
-- **GIVEN** a marked task, **WHEN** the user resumes the session and it enters
-  `STARTING`/`RUNNING`, **THEN** the marker is removed, `task.updated` is
-  published, and every surface drops the red icon (running spinners take over).
-- **GIVEN** a marked task that is never resumed, **WHEN** the backend restarts
-  again, **THEN** the marker survives and the icon still renders.
-- **GIVEN** a marked task whose state is `COMPLETED`, **WHEN** any surface
-  renders it, **THEN** the green done icon wins and no red icon is shown.
-- **GIVEN** a `task.updated` event without an `interrupted` field for a marked
-  task, **WHEN** a client merges it, **THEN** the client keeps the marker.
-
-## Out of scope
-
-- Changing the task or session state machine (no new task state; the task
-  remains `REVIEW` with a `WAITING_FOR_INPUT` session after reconciliation).
-- Marking sessions or tasks `FAILED` on interruption; resumability behavior is
-  unchanged.
-- Persisting the marker as a typed column; metadata is the single source.
-- Office agent cards and the Office dashboard surface, which use their own
-  status presentation.
-- Reconstructing detached remote-work liveness after restart.
-- A user-facing action to clear or dismiss the icon manually.
+Chat notices, provider settings, and pull request warnings are outside this action.
 
 ## Related
 
-- [Task Runtime Cleanup](../system-design/runtime-cleanup.md) — startup reconciliation semantics
-  the marker hooks into.
-- [Sidebar Task Completion Icons](../../ui/requirements/sidebar-task-completion-icons.md) —
-  the shared task-row icon precedence this feature extends.
-- [Backend Runtime-State Ownership](../../../plans/backend-runtime-state-ownership/plan.md) —
-  startup publication that clears stale generating activity.
+- [Dismissal plan](../../../plans/dismiss-task-warning/plan.md)
+- [System design](../system-design/interrupted-task-indicator.md)
+- [Implementation plan](../../../plans/interrupted-task-warning-continuation/plan.md)
+- [Task recovery design](../system-design/restart-orphaned-session-terminalization.md)
+- [Sidebar task completion icons](../../ui/requirements/sidebar-task-completion-icons.md)

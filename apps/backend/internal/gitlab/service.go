@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"net/http"
 	"strings"
 	"sync"
@@ -92,6 +93,8 @@ type WatchDependencyValidator interface {
 
 // Service coordinates GitLab integration operations.
 type Service struct {
+	teamManagement           workspacescope.Management
+	executorContext          func(context.Context, string, string) (context.Context, error)
 	mu                       sync.RWMutex
 	configMutationMu         sync.Mutex
 	host                     string
@@ -116,8 +119,12 @@ type Service struct {
 	repositoryLookup         RepositoryLookup
 	dependencyValidator      WatchDependencyValidator
 	taskAuthorizer           TaskAuthorizer
-	promptResolver           PromptResolver
-	logger                   *logger.Logger
+	// workspaceAuthorizer is the per-user workspace access boundary, wired
+	// post-construction via SetWorkspaceAuthorizer. Nil (unit tests, auth
+	// disabled) means unscoped — every workspace is visible, as before auth.
+	workspaceAuthorizer func(context.Context, string) error
+	promptResolver      PromptResolver
+	logger              *logger.Logger
 }
 
 // PromptResolver resolves editable prompt content by name. Mirrors
@@ -202,6 +209,29 @@ func (s *Service) authorizeTaskMRAccess(ctx context.Context, taskID string) erro
 		return nil
 	}
 	return authorizer.AuthorizeTaskAccess(ctx, taskID)
+}
+
+// SetWorkspaceAuthorizer installs the per-user workspace access boundary
+// applied to ListAllIssueWatches. Wired to taskSvc.AuthorizeWorkspaceAccess so
+// an unscoped list (workspace_id omitted) returns only the caller's own
+// workspaces' watches.
+func (s *Service) SetWorkspaceAuthorizer(authorizer func(context.Context, string) error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.workspaceAuthorizer = authorizer
+}
+
+// authorizeWorkspaceAccess denies access to a workspace a scoped caller
+// cannot reach. A nil authorizer (not wired, e.g. unit tests) or an unscoped
+// caller (internal callers, auth disabled) is a no-op.
+func (s *Service) authorizeWorkspaceAccess(ctx context.Context, workspaceID string) error {
+	s.mu.RLock()
+	authorizer := s.workspaceAuthorizer
+	s.mu.RUnlock()
+	if authorizer == nil {
+		return nil
+	}
+	return authorizer(ctx, workspaceID)
 }
 
 func (s *Service) validateWatchDependencies(ctx context.Context, workspaceID, workflowID, stepID, agentProfileID, executorProfileID string) error {
@@ -671,17 +701,31 @@ func (s *Service) syncTaskMRStrictWithObservation(
 func (s *Service) syncTaskMRWithClient(
 	ctx context.Context, client Client, taskID, repositoryID, projectPath string, iid int,
 ) (*taskMRSyncResult, error) {
+	return s.syncTaskMRWithStatus(ctx, client, taskID, repositoryID, projectPath, iid, nil, nil)
+}
+
+func (s *Service) syncTaskMRWithStatus(
+	ctx context.Context,
+	client Client,
+	taskID, repositoryID, projectPath string,
+	iid int,
+	status *MRStatus,
+	existing *TaskMR,
+) (*taskMRSyncResult, error) {
 	s.mu.RLock()
 	store := s.store
 	s.mu.RUnlock()
 	if store == nil {
 		return nil, errors.New("gitlab store not configured")
 	}
-	host := client.Host()
-	status, err := client.GetMRStatus(ctx, projectPath, iid)
-	if err != nil {
-		return nil, fmt.Errorf("fetch MR status: %w", err)
+	if status == nil {
+		var err error
+		status, err = client.GetMRStatus(ctx, projectPath, iid)
+		if err != nil {
+			return nil, fmt.Errorf("fetch MR status: %w", err)
+		}
 	}
+	host := client.Host()
 	if status == nil || status.MR == nil {
 		return nil, fmt.Errorf("MR !%d not found in %s", iid, projectPath)
 	}
@@ -717,8 +761,21 @@ func (s *Service) syncTaskMRWithClient(
 		ClosedAt:            mr.ClosedAt,
 		LastSyncedAt:        &now,
 	}
-	if err := store.UpsertTaskMR(ctx, row); err != nil {
-		return nil, fmt.Errorf("upsert task MR: %w", err)
+	if existing == nil {
+		if err := store.UpsertTaskMR(ctx, row); err != nil {
+			return nil, fmt.Errorf("upsert task MR: %w", err)
+		}
+	} else {
+		row.ID = existing.ID
+		row.CreatedAt = existing.CreatedAt
+		persisted, err := store.UpdateTaskMRForSync(ctx, row)
+		if err != nil {
+			return nil, fmt.Errorf("refresh task MR: %w", err)
+		}
+		if persisted == nil {
+			return nil, nil
+		}
+		row = persisted
 	}
 	s.reconcileComparisonTargetFromSync(ctx, taskID, host, mr)
 	return &taskMRSyncResult{

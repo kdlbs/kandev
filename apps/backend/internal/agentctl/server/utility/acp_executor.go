@@ -18,12 +18,16 @@ import (
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
+	"github.com/kandev/kandev/internal/agent/antigravityruntime"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	acpclient "github.com/kandev/kandev/internal/agentctl/server/acp"
 	"github.com/kandev/kandev/internal/agentctl/sessionmodel"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/agentctl/types/deliverylimits"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/common/acpprovider"
+	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/npmresolution"
 	"go.uber.org/zap"
 )
@@ -31,6 +35,7 @@ import (
 const (
 	openCodeCommand       = "opencode"
 	openCodeACPSubcommand = "acp"
+	kandevAgentGuardPath  = "/usr/local/bin/kandev-agent-guard"
 
 	acpCommandTerminateGrace = 250 * time.Millisecond
 	acpCommandForceKillGrace = 500 * time.Millisecond
@@ -42,12 +47,17 @@ const (
 // It spawns a new agent process, performs the ACP handshake, sends the prompt,
 // collects the response, and tears down the process.
 type ACPInferenceExecutor struct {
-	logger *zap.Logger
+	logger      *zap.Logger
+	preparation *managedRuntimePreparationState
 }
 
 // NewACPInferenceExecutor creates a new ACP inference executor.
-func NewACPInferenceExecutor(logger *zap.Logger) *ACPInferenceExecutor {
-	return &ACPInferenceExecutor{logger: logger}
+func NewACPInferenceExecutor(logger *zap.Logger, preparation ...*managedRuntimePreparationState) *ACPInferenceExecutor {
+	state := newManagedRuntimePreparationState()
+	if len(preparation) != 0 && preparation[0] != nil {
+		state = preparation[0]
+	}
+	return &ACPInferenceExecutor{logger: logger, preparation: state}
 }
 
 // Execute runs a one-shot prompt using the ACP protocol.
@@ -66,9 +76,9 @@ func (e *ACPInferenceExecutor) Execute(ctx context.Context, req *PromptRequest) 
 		return &PromptResponse{Success: false, Error: "work_dir is required for ACP inference"}, nil
 	}
 	model, modelConfigOptions, _ := acpcompat.MigrateCursorModel(req.AgentID, req.Model, nil)
-	resolvedCmd := resolveProbeCommand(cfg.Command[0])
-	if resolvedCmd == "" {
-		return &PromptResponse{Success: false, Error: fmt.Sprintf("command %q is not an allowed ACP command", cfg.Command[0])}, nil
+	resolvedCmd, cmdErr := resolveSpawnCommandContext(ctx, req.AgentID, cfg)
+	if cmdErr != "" {
+		return &PromptResponse{Success: false, Error: cmdErr}, nil
 	}
 
 	startTime := time.Now()
@@ -78,27 +88,25 @@ func (e *ACPInferenceExecutor) Execute(ctx context.Context, req *PromptRequest) 
 
 	e.logger.Info("starting ACP inference",
 		zap.String("agent_id", req.AgentID),
-		zap.String("model", model),
-		zap.Strings("command", args))
+		zap.String("model", model))
 
-	// Use the hard-coded resolvedCmd (not args[0]) so CodeQL can see that
-	// the executable name is not derived from tainted input.
-	//nolint:gosec // resolvedCmd is from a hard-coded allow-list; args[1:] are CLI flags
-	cmdArgs := args[1:]
-	if len(cfg.CommandPrefix) > 0 {
-		args = append(append([]string{}, cfg.CommandPrefix...), args...)
-		resolvedCmd = resolveProbeCommand(args[0])
-		if resolvedCmd == "" {
-			return &PromptResponse{Success: false, Error: fmt.Sprintf("command prefix %q is not an allowed ACP command", args[0])}, nil
-		}
-		cmdArgs = args[1:]
+	env := sanitizeACPEnvForAgent(req.AgentID, cfg)
+	env, envErr := prepareAntigravityUtilityEnv(ctx, req.AgentID, cfg, env)
+	if envErr != nil {
+		return &PromptResponse{Success: false, Error: envErr.Error()}, nil
 	}
-	cmdArgs = append(cmdArgs, cfg.CLIFlags...)
-	// Use the hard-coded resolvedCmd (not args[0]) so CodeQL can see that
-	// the executable name is not derived from tainted input.
+	args, prepareErr := prepareACPLaunch(cfg, req.AgentID, resolvedCmd, args, env)
+	if prepareErr != nil {
+		return &PromptResponse{Success: false, Error: prepareErr.Error()}, nil
+	}
+	resolvedCmd, cmdArgs := args[0], args[1:]
+	// Use resolvedCmd (not args[0]) so the executable name the taint tracker
+	// sees is an allow-list literal, a validated command prefix, or the
+	// operator-registered command resolveSpawnCommand documents.
+	//nolint:gosec // resolvedCmd is an allow-list literal, a validated prefix, or an operator-registered command
 	cmd := exec.CommandContext(ctx, resolvedCmd, cmdArgs...)
 	cmd.Dir = workDir
-	cmd.Env = sanitizeEnvForAgent(req.InferenceConfig)
+	cmd.Env = env
 	configureACPCommand(cmd, e.logger)
 
 	// Same reasoning as the probe: without this the child's own account of why
@@ -117,7 +125,7 @@ func (e *ACPInferenceExecutor) Execute(ctx context.Context, req *PromptRequest) 
 	}
 
 	if err := cmd.Start(); err != nil {
-		return &PromptResponse{Success: false, Error: fmt.Sprintf("start: %v", err)}, nil
+		return &PromptResponse{Success: false, Error: utilityStartError(cfg, err)}, nil
 	}
 	lifecycle, err := installACPCommandLifecycle(cmd)
 	if err != nil {
@@ -133,15 +141,19 @@ func (e *ACPInferenceExecutor) Execute(ctx context.Context, req *PromptRequest) 
 		e.logger.Warn("ACP inference: dropping unsupported MCP server transport",
 			zap.String("name", name))
 	}
-	response, err := e.executeACPSession(ctx, stdin, stdout, workDir, req.AgentID, req.Prompt, model, modelConfigOptions, req.Mode, req.AutoApprovePermissions, mcpServers)
+	response, err := e.executeACPSession(ctx, stdin, stdout, workDir, req.AgentID, req.Prompt, model, modelConfigOptions, req.Mode, req.AutoApprovePermissions, mcpServers, cfg.ProviderGatewayAuth, authSessionArgs{policy: cfg.AuthPolicy, consent: stderr.consent()})
 	if err != nil {
-		e.logger.Error("ACP inference failed",
-			zap.String("agent_id", req.AgentID),
-			zap.Error(err),
-			zap.String("stderr", stderr.tail()))
+		failure := withUpstreamHint(err, cfg.ProviderGatewayAuth, stderr.tail())
+		if !cfg.LaunchWrapper.IsZero() {
+			failure = "wrapped utility execution failed"
+			e.logger.Error(failure, zap.String("agent_id", req.AgentID))
+		} else {
+			e.logger.Error("ACP inference failed", zap.String("agent_id", req.AgentID),
+				zap.Error(err), zap.String("stderr", stderr.tail()))
+		}
 		return &PromptResponse{
 			Success:    false,
-			Error:      err.Error(),
+			Error:      failure,
 			DurationMs: int(time.Since(startTime).Milliseconds()),
 		}, nil
 	}
@@ -171,12 +183,17 @@ func (e *ACPInferenceExecutor) executeACPSession(
 	mode string,
 	autoApprovePermissions *bool,
 	mcpServers []acp.McpServer,
+	gatewayAuth *acpprovider.GatewayAuth,
+	authArgs ...authSessionArgs,
 ) (string, error) {
+	authPolicy, consent, _ := authSessionOptions(authArgs)
+	updates := newACPProbeNotificationState(agentID)
 	// Collect response text from updates
 	var responseText strings.Builder
 	var mu sync.Mutex
 
-	updateHandler := func(n acp.SessionNotification) {
+	updateHandler := func(n acp.SessionNotification, _ int) {
+		updates.handle(n)
 		if n.Update.AgentMessageChunk != nil && n.Update.AgentMessageChunk.Content.Text != nil {
 			chunk := sanitizeInferenceChunk(n.Update.AgentMessageChunk.Content.Text.Text)
 			if chunk == "" {
@@ -207,6 +224,7 @@ func (e *ACPInferenceExecutor) executeACPSession(
 		stdin,
 		stdout,
 		slog.Default().With("component", "acp-inference"),
+		acp.WithMaxQueuedNotificationBytes(deliverylimits.ACPNotificationQueueBytes),
 	)
 
 	// Initialize ACP handshake
@@ -215,18 +233,19 @@ func (e *ACPInferenceExecutor) executeACPSession(
 	// model-picker mode from the handshake advertises a different id set per
 	// mode — so opting out here would reject the very model ids the rest of
 	// the product hands out.
-	_, err := conn.Initialize(ctx, acp.InitializeRequest{
-		ProtocolVersion: acp.ProtocolVersionNumber,
-		ClientCapabilities: acp.ClientCapabilities{
-			Meta: acpcompat.ClientCapabilityMeta(agentID, nil),
-		},
-		ClientInfo: &acp.Implementation{
-			Name:    "kandev-inference",
-			Version: "1.0.0",
-		},
+	initResp, err := conn.Initialize(ctx, acp.InitializeRequest{
+		ProtocolVersion:    acp.ProtocolVersionNumber,
+		ClientCapabilities: clientCapabilitiesForInference(agentID, gatewayAuth),
+		ClientInfo:         inferenceClientInfo(agentID, "kandev-inference", authPolicy),
 	})
 	if err != nil {
 		return "", describeACPFailure(ctx, "initialize", err)
+	}
+	if err := applyInferenceGatewayAuth(ctx, conn, gatewayAuth); err != nil {
+		return "", err
+	}
+	if err := applyAntigravityAuth(ctx, conn, agentID, authPolicy, initResp, consent); err != nil {
+		return "", err
 	}
 
 	// Create new session. ACP requires McpServers to be a non-nil slice;
@@ -242,28 +261,54 @@ func (e *ACPInferenceExecutor) executeACPSession(
 		return "", describeACPFailure(ctx, "session/new", err)
 	}
 
+	method := acpcompat.ZCodeCredentialCheckMethod(agentID, initResp.AuthMethods)
+	if err := acpclient.CheckZCodeCredentials(ctx, conn, method, sessionResp.ConfigOptions); err != nil {
+		return "", err
+	}
 	sessionID := sessionResp.SessionId
+	updates.setSessionID(sessionID)
 
 	// Optionally set the session model before prompting. ACP-first agents
 	// declare no CLI ModelFlag, so `--model` is not appended at spawn time.
 	// Model selection may be a model-shaped config option (Codex/Cursor) or
 	// the older unstable session/set_model method, depending on the agent.
 	if model != "" {
-		if _, err := applySessionModel(ctx, conn, sessionID, model, sessionResp.ConfigOptions); err != nil {
+		updated, err := applyUtilityModel(ctx, conn, sessionID, model, sessionResp.ConfigOptions, updates)
+		if err != nil {
 			return "", fmt.Errorf("ACP model selection failed: %w", err)
 		}
+		if updated != nil {
+			sessionResp.ConfigOptions = updated
+		}
 	}
-	if _, err := applySessionConfigOptions(ctx, conn, string(sessionID), modelConfigOptions); err != nil {
+	if err := validateRequestedConfigOptions(modelConfigOptions, sessionResp.ConfigOptions); err != nil {
 		return "", fmt.Errorf("ACP model config selection failed: %w", err)
+	}
+	if updated, err := applyProbeConfigOptions(
+		ctx, conn, sessionID, modelConfigOptions, sessionResp.ConfigOptions, updates,
+	); err != nil {
+		return "", fmt.Errorf("ACP model config selection failed: %w", err)
+	} else if updated != nil {
+		sessionResp.ConfigOptions = updated
 	}
 
 	// Optionally set the session mode before prompting.
 	if mode != "" {
-		if _, err := conn.SetSessionMode(ctx, acp.SetSessionModeRequest{
-			SessionId: sessionID,
-			ModeId:    acp.SessionModeId(mode),
-		}); err != nil {
-			return "", fmt.Errorf("ACP session/set_mode failed: %w", err)
+		updated, err := applySessionMode(
+			ctx,
+			conn,
+			sessionID,
+			mode,
+			sessionResp.ConfigOptions,
+			sessionResp.Modes,
+			updates,
+			true,
+		)
+		if err != nil {
+			return "", err
+		}
+		if updated != nil {
+			sessionResp.ConfigOptions = updated
 		}
 	}
 
@@ -407,6 +452,36 @@ func filterRequestedConfigOptions(
 	return filtered
 }
 
+func validateRequestedConfigOptions(
+	requested map[string]string,
+	available []acp.SessionConfigOption,
+) error {
+	availableValues := make(map[string]map[string]struct{}, len(available))
+	for _, option := range available {
+		if option.Select == nil {
+			continue
+		}
+		values := make(map[string]struct{})
+		for _, choice := range selectOptionsUngrouped(option.Select.Options) {
+			values[string(choice.Value)] = struct{}{}
+		}
+		availableValues[string(option.Select.Id)] = values
+	}
+	for id, value := range requested {
+		values, ok := availableValues[id]
+		if !ok {
+			return fmt.Errorf("requested model setting %q is not advertised", id)
+		}
+		if len(values) == 0 {
+			continue
+		}
+		if _, ok := values[value]; !ok {
+			return fmt.Errorf("requested model setting %q value %q is not advertised", id, value)
+		}
+	}
+	return nil
+}
+
 // toACPMcpServers converts the cross-process DTO list into the ACP SDK shape.
 // Returns nil when there are no entries so callers can use the nil-as-empty
 // convention. The second return value carries the names of any DTOs we
@@ -472,32 +547,94 @@ func (e *ACPInferenceExecutor) Probe(ctx context.Context, req *ProbeRequest) (*P
 	if workDir == "" {
 		return &ProbeResponse{Success: false, Error: "work_dir is required for ACP probe"}, nil
 	}
-	resolvedCmd := resolveProbeCommand(cfg.Command[0])
-	if resolvedCmd == "" {
-		return &ProbeResponse{Success: false, Error: fmt.Sprintf("command %q is not an allowed ACP probe command", cfg.Command[0])}, nil
+	resolvedCmd, cmdErr := resolveSpawnCommandContext(ctx, req.AgentID, cfg)
+	if cmdErr != "" {
+		return &ProbeResponse{Success: false, Error: cmdErr}, nil
 	}
 
 	startTime := time.Now()
 	isOpenCode := isOpenCodeACPCommand(cfg.Command)
 	var refreshedOpenCodeModels []ProbeModel
 	if isOpenCode && req.Refresh {
-		refreshedOpenCodeModels = e.loadOpenCodeModels(ctx, resolvedCmd, workDir, true)
+		refreshedOpenCodeModels = e.loadOpenCodeModels(ctx, resolvedCmd, workDir, true, req.ProfileContext || !cfg.LaunchWrapper.IsZero(), cfg)
 	}
 
 	// Probes intentionally omit the model flag so session/new returns the agent's
 	// default model and the complete availableModels list.
 	args := buildACPCommand(cfg, "")
+	var prepared *managedruntime.PreparedRuntime
+	// A remembered failure owns the replacement decision. Selecting a repair
+	// before prepareProbeRepair would rewrite the prefix/cache and then force a
+	// second rewrite when another caller publishes in between.
+	if req.Preparation == nil {
+		if selected, _ := e.preparation.selectProbeRuntime(ctx, req, cfg); selected != nil {
+			rewritten, rewriteErr := selected.RewriteNpxCommand(args)
+			if rewriteErr != nil {
+				_ = selected.Close()
+				return &ProbeResponse{Success: false, Error: "selected managed runtime repair is unusable"}, nil
+			}
+			prepared, args = selected, rewritten
+		}
+	}
+	var cleanup func()
+	defer func() {
+		if cleanup != nil {
+			cleanup()
+		}
+		if prepared != nil {
+			if closeErr := prepared.Close(); closeErr != nil {
+				e.preparation.retainOwner(prepared)
+			}
+		}
+	}()
+	env := sanitizeACPEnvForAgent(req.AgentID, cfg)
+	env, envErr := prepareAntigravityUtilityEnv(ctx, req.AgentID, cfg, env)
+	if envErr != nil {
+		return &ProbeResponse{Success: false, Error: envErr.Error(), FailureCode: ProbeFailureUnsupportedContext}, nil
+	}
+	if req.Preparation != nil {
+		packageSpec, ok := managedRuntimeProbePackageForAgent(req.AgentID, cfg.Command)
+		if !ok || !e.preparation.validatesDirective(req.Preparation, req.AgentID, string(cfg.Protocol), cfg) {
+			return &ProbeResponse{Success: false, Error: "verified managed runtime evidence is stale"}, nil
+		}
+		if packageSpec != req.Preparation.PackageSpec {
+			return &ProbeResponse{Success: false, Error: "verified managed runtime package changed"}, nil
+		}
+		if prepared != nil {
+			_ = prepared.Close()
+			prepared = nil
+		}
+		var prepareErr error
+		prepared, prepareErr = e.preparation.prepareProbeRepair(ctx, req, cfg, env, e.logger)
+		if prepareErr != nil {
+			if prepared != nil {
+				e.preparation.retainOwner(prepared)
+			}
+			return &ProbeResponse{Success: false, Error: "private managed runtime preparation failed"}, nil
+		}
+		args, prepareErr = prepared.RewriteNpxCommand(args)
+		if prepareErr != nil {
+			return &ProbeResponse{Success: false, Error: "private managed runtime command validation failed"}, nil
+		}
+	}
+	args, prepareErr := prepareACPLaunch(cfg, req.AgentID, resolvedCmd, args, env)
+	if prepareErr != nil {
+		return &ProbeResponse{Success: false, Error: prepareErr.Error(), FailureCode: ProbeFailureUnsupportedContext}, nil
+	}
+	command, commandArgs := args[0], args[1:]
 
 	e.logger.Info("starting ACP probe",
 		zap.String("agent_id", req.AgentID),
-		zap.Strings("command", args))
+		zap.Bool("profile_context", req.ProfileContext))
 
-	// Use the hard-coded resolvedCmd (not args[0]) so CodeQL can see that
-	// the executable name is not derived from tainted input.
-	//nolint:gosec // resolvedCmd is from a hard-coded allow-list; args[1:] are CLI flags
-	cmd := exec.CommandContext(ctx, resolvedCmd, args[1:]...)
+	// Use resolvedCmd (not args[0]) so the allow-list literal is what reaches
+	// exec.Command for every built-in agent, and the one exception is the
+	// operator-defined command resolveSpawnCommand documents.
+	//nolint:gosec // resolvedCmd is an allow-list literal or an operator-registered command
+	cmd := exec.CommandContext(ctx, command, commandArgs...)
 	cmd.Dir = workDir
-	cmd.Env = sanitizeEnvForAgent(req.InferenceConfig)
+	cmd.Env = env
+	applyCopilotProbeToken(cmd, req.CopilotAppToken)
 	configureACPCommand(cmd, e.logger)
 
 	// Keep the child's stderr. A probe that dies before answering otherwise
@@ -517,7 +654,7 @@ func (e *ACPInferenceExecutor) Probe(ctx context.Context, req *ProbeRequest) (*P
 		return &ProbeResponse{Success: false, Error: fmt.Sprintf("stdout pipe: %v", err)}, nil
 	}
 	if err := cmd.Start(); err != nil {
-		return &ProbeResponse{Success: false, Error: fmt.Sprintf("start: %v", err)}, nil
+		return &ProbeResponse{Success: false, Error: utilityStartError(cfg, err)}, nil
 	}
 	lifecycle, err := installACPCommandLifecycle(cmd)
 	if err != nil {
@@ -525,37 +662,78 @@ func (e *ACPInferenceExecutor) Probe(ctx context.Context, req *ProbeRequest) (*P
 			zap.Error(err))
 	}
 	var cleanupOnce sync.Once
-	cleanup := func() {
+	cleanup = func() {
 		cleanupOnce.Do(func() { cleanupACPCommand(ctx, cmd, lifecycle, e.logger) })
 	}
-	defer cleanup()
 
+	publishInitialized := func() {
+		if prepared == nil || prepared.RepairPublished() {
+			return
+		}
+		if publishErr := e.preparation.publishProbeRepair(ctx, prepared, req, cfg); publishErr != nil {
+			e.logger.Warn("managed runtime ACP probe repair publication failed", zap.Error(publishErr))
+		}
+	}
 	resp, err := e.probeACPSessionWithContext(
-		ctx, stdin, stdout, workDir, req.AgentID, req.Model, req.Mode, req.ConfigOptions,
+		ctx, stdin, stdout, workDir, req.AgentID, req.Model, req.Mode, req.ConfigOptions, cfg.ProviderGatewayAuth,
+		authSessionArgs{policy: cfg.AuthPolicy, consent: stderr.consent(), onInitialized: publishInitialized},
 	)
 	if err != nil {
+		var authErr *probeAuthRequiredError
+		if errors.As(err, &authErr) && authErr.response != nil {
+			cleanup()
+			authErr.response.DurationMs = int(time.Since(startTime).Milliseconds())
+			return authErr.response, nil
+		}
 		cleanup()
-		stderrTail := stderr.tail()
-		// The tail goes to the log rather than into the response: handlers
-		// deliberately keep subprocess diagnostics and tmp paths out of client
-		// payloads. An empty tail is itself a result — the child produced no
-		// diagnostics, rather than producing some we failed to record.
-		e.logger.Error("ACP probe failed",
-			zap.String("agent_id", req.AgentID),
-			zap.Error(err),
-			zap.String("stderr", stderrTail))
+		stderrTail, logTail := stderr.probeTails()
+		// Classification uses raw evidence; only the complete-line projection
+		// reaches the sanitized diagnostic log.
+		managedFailureCode := managedRuntimeProbeFailureCode(cfg.Command, stderrTail)
+		cacheEvidence := e.preparation.managedRuntimeCacheEvidenceForProbe(
+			ctx, req.AgentID, string(cfg.Protocol), cfg, args, cmd.Env, cmd.Path, cmd.Dir, &stderr, e.logger,
+		)
+		failureCode := managedFailureCode
+		failureMessage := sanitizeProbeDiagnostic(withUpstreamHint(err, cfg.ProviderGatewayAuth, stderrTail))
+		if req.ProfileContext || !cfg.LaunchWrapper.IsZero() {
+			failureMessage, failureCode = sanitizeProfileProbeFailure(err, stderrTail)
+		}
+		if cacheEvidence != nil {
+			failureCode = ProbeFailureManagedRuntimeCacheIncomplete
+			managedFailureCode = ProbeFailureManagedRuntimeCacheIncomplete
+		}
+		e.logProbeFailure(req, err, logTail, failureCode, managedFailureCode)
 		return &ProbeResponse{
-			Success:     false,
-			Error:       err.Error(),
-			FailureCode: managedRuntimeProbeFailureCode(cfg.Command, stderrTail),
-			DurationMs:  int(time.Since(startTime).Milliseconds()),
+			Success:       false,
+			Error:         failureMessage,
+			FailureCode:   failureCode,
+			CacheEvidence: cacheEvidence,
+			DurationMs:    int(time.Since(startTime).Milliseconds()),
 		}, nil
 	}
 	if len(resp.Models) == 0 && isOpenCode {
 		if len(refreshedOpenCodeModels) == 0 {
-			refreshedOpenCodeModels = e.loadOpenCodeModels(ctx, resolvedCmd, workDir, false)
+			refreshedOpenCodeModels = e.loadOpenCodeModels(ctx, resolvedCmd, workDir, false, req.ProfileContext || !cfg.LaunchWrapper.IsZero(), cfg)
 		}
 		resp.Models = refreshedOpenCodeModels
+	}
+	observationPrefix := cfg.CommandPrefix
+	if !cfg.LaunchWrapper.IsZero() {
+		observationPrefix = cfg.LaunchWrapper.Argv
+	}
+	resp.RuntimeInfo = e.collectRuntimeObservation(
+		ctx,
+		req.RuntimeObservation,
+		cfg.Command,
+		observationPrefix,
+		args,
+		cmd.Env,
+		cmd.Path,
+		cmd.Dir,
+		resp.AgentVersion,
+	)
+	if req.Preparation != nil {
+		e.preparation.retireProbeAttempt(req.Preparation.ProbeAttemptID)
 	}
 
 	resp.Success = true
@@ -565,21 +743,31 @@ func (e *ACPInferenceExecutor) Probe(ctx context.Context, req *ProbeRequest) (*P
 
 func managedRuntimeProbeFailureCode(command []string, stderr string) ProbeFailureCode {
 	packageSpec, ok := managedRuntimeProbePackageSpec(command)
-	if !ok || !npmresolution.MatchesExactPackage(stderr, packageSpec) {
+	if !ok {
+		return ""
+	}
+	if npmresolution.MatchesRawReleaseAgePolicy(stderr, packageSpec) {
+		return ProbeFailureManagedRuntimeNPMPolicy
+	}
+	if !npmresolution.MatchesExactPackage(stderr, packageSpec) {
 		return ""
 	}
 	return ProbeFailureManagedRuntimeNPMResolution
 }
 
 func managedRuntimeProbePackageSpec(command []string) (string, bool) {
-	if len(command) < 4 || command[0] != "npx" || command[1] != "--yes" || command[2] != "--prefer-offline" {
+	if len(command) < 6 || command[2] != codexNpmPreferOfflineFlag {
 		return "", false
 	}
-	packageSpec := command[3]
-	if err := managedruntime.ValidateExactPackageSpec(packageSpec); err != nil {
+	packageName, ok := managedruntime.PackageNameFromExactSpec(command[5])
+	if !ok {
 		return "", false
 	}
-	return packageSpec, true
+	invocation, err := managedruntime.ParseManagedNPMInvocation(command, packageName, nil)
+	if err != nil {
+		return "", false
+	}
+	return invocation.PackageSpec, true
 }
 
 // isOpenCodeACPCommand reports whether the configured ACP probe command is
@@ -597,17 +785,23 @@ func (e *ACPInferenceExecutor) loadOpenCodeModels(
 	resolvedCmd string,
 	workDir string,
 	refresh bool,
+	profileContext bool,
+	configs ...*InferenceConfigDTO,
 ) []ProbeModel {
-	models, err := probeOpenCodeModels(ctx, resolvedCmd, workDir, refresh)
+	models, err := probeOpenCodeModels(ctx, resolvedCmd, workDir, refresh, configs...)
 	if err != nil {
-		e.logger.Warn("ACP probe: failed to list opencode models",
-			zap.String("command", resolvedCmd),
-			zap.Error(err))
+		message := "ACP probe: failed to list opencode models"
+		if profileContext {
+			message = "ACP profile probe: secondary model discovery failed"
+		}
+		safeError := sanitizeProbeDiagnostic(err.Error())
+		e.logger.Warn(message+": "+safeError,
+			zap.String("agent_id", "opencode-acp"), zap.String("error", safeError))
 		return nil
 	}
 	if len(models) == 0 {
 		e.logger.Warn("ACP probe: opencode models returned no valid model entries",
-			zap.String("command", resolvedCmd))
+			zap.String("agent_id", "opencode-acp"))
 	}
 	return models
 }
@@ -618,18 +812,28 @@ func probeOpenCodeModels(
 	resolvedCmd string,
 	workDir string,
 	refresh bool,
+	configs ...*InferenceConfigDTO,
 ) ([]ProbeModel, error) {
 	args := []string{"models"}
 	if refresh {
 		args = append(args, "--refresh")
 	}
-	//nolint:gosec // resolvedCmd is from the same hard-coded allow-list used to launch the ACP probe.
-	cmd := exec.CommandContext(ctx, resolvedCmd, args...)
-	cmd.Dir = workDir
-	cmd.Env = environWithNoColor(os.Environ())
-	out, err := cmd.Output()
+	cfg := &InferenceConfigDTO{WorkDir: workDir}
+	if len(configs) > 0 && configs[0] != nil {
+		cfg = configs[0]
+	}
+	env := sanitizeEnvForAgent(cfg)
+	argv, err := prepareACPLaunch(cfg, "", resolvedCmd, append([]string{resolvedCmd}, args...), env)
 	if err != nil {
-		return nil, commandErrorWithStderr(err)
+		return nil, err
+	}
+	//nolint:gosec // prepareACPLaunch admits the child and validates the authorized wrapper.
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Dir = workDir
+	cmd.Env = environWithNoColor(env)
+	out, err := runACPCommandWithOutput(ctx, cmd, zap.NewNop())
+	if err != nil {
+		return nil, err
 	}
 	return parseOpenCodeModelsOutput(string(out)), nil
 }
@@ -648,7 +852,10 @@ func environWithNoColor(environ []string) []string {
 
 // commandErrorWithStderr preserves stderr from failed commands when Go exposes
 // it through exec.ExitError.
-func commandErrorWithStderr(err error) error {
+func commandErrorWithStderr(err error, capturedStderr string) error {
+	if stderr := strings.TrimSpace(capturedStderr); stderr != "" {
+		return fmt.Errorf("%w: %s", err, stderr)
+	}
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
 		stderr := strings.TrimSpace(string(exitErr.Stderr))
@@ -687,6 +894,7 @@ func isOpenCodeModelID(id string) bool {
 type acpProbeNotificationState struct {
 	agentID             string
 	mu                  sync.Mutex
+	sessionID           acp.SessionId
 	commands            []ProbeCommand
 	configOptions       []acp.SessionConfigOption
 	configUpdateVersion int
@@ -702,15 +910,26 @@ func newACPProbeNotificationState(agentID string) *acpProbeNotificationState {
 	}
 }
 
+func (s *acpProbeNotificationState) setSessionID(sessionID acp.SessionId) {
+	s.mu.Lock()
+	s.sessionID = sessionID
+	s.mu.Unlock()
+}
+
 func (s *acpProbeNotificationState) handle(n acp.SessionNotification) {
 	if update := n.Update.ConfigOptionUpdate; update != nil {
 		s.mu.Lock()
-		s.configOptions = append([]acp.SessionConfigOption(nil), update.ConfigOptions...)
-		s.configUpdateVersion++
+		activeSession := s.sessionID != "" && n.SessionId == s.sessionID
+		if activeSession {
+			s.configOptions = copySessionConfigOptions(update.ConfigOptions)
+			s.configUpdateVersion++
+		}
 		s.mu.Unlock()
-		select {
-		case s.gotConfigOptions <- struct{}{}:
-		default:
+		if activeSession {
+			select {
+			case s.gotConfigOptions <- struct{}{}:
+			default:
+			}
 		}
 	}
 	if update := n.Update.AvailableCommandsUpdate; update != nil {
@@ -730,6 +949,12 @@ func (s *acpProbeNotificationState) handle(n acp.SessionNotification) {
 	}
 }
 
+func copySessionConfigOptions(options []acp.SessionConfigOption) []acp.SessionConfigOption {
+	copyOfOptions := make([]acp.SessionConfigOption, len(options))
+	copy(copyOfOptions, options)
+	return copyOfOptions
+}
+
 func (s *acpProbeNotificationState) currentConfigUpdateVersion() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -747,7 +972,7 @@ func (s *acpProbeNotificationState) waitForConfigUpdate(
 		case <-s.gotConfigOptions:
 			s.mu.Lock()
 			if s.configUpdateVersion > previousVersion {
-				updated := append([]acp.SessionConfigOption(nil), s.configOptions...)
+				updated := copySessionConfigOptions(s.configOptions)
 				s.mu.Unlock()
 				return updated, true, nil
 			}
@@ -778,12 +1003,80 @@ type acpSessionModeSetter interface {
 	SetSessionMode(context.Context, acp.SetSessionModeRequest) (acp.SetSessionModeResponse, error)
 }
 
-func applyProbeMode(
+type acpModeConn interface {
+	sessionmodel.SDKConn
+	acpSessionModeSetter
+}
+
+func applySessionMode(
+	ctx context.Context,
+	conn acpModeConn,
+	sessionID acp.SessionId,
+	mode string,
+	configOptions []acp.SessionConfigOption,
+	legacyModes *acp.SessionModeState,
+	state *acpProbeNotificationState,
+	requireConfirmation bool,
+) ([]acp.SessionConfigOption, error) {
+	modeOption := findSelectConfigOption(configOptions, acp.SessionConfigOptionCategoryMode)
+	if modeOption == nil {
+		return applyLegacySessionMode(ctx, conn, sessionID, mode, state, !requireConfirmation)
+	}
+	if !modeOptionAdvertisesValue(modeOption, mode) {
+		return nil, fmt.Errorf("ACP mode %q is not advertised by config option %q", mode, modeOption.Id)
+	}
+
+	previousVersion := state.currentConfigUpdateVersion()
+	response, err := conn.SetSessionConfigOption(ctx, acp.SetSessionConfigOptionRequest{
+		ValueId: &acp.SetSessionConfigOptionValueId{
+			SessionId: sessionID,
+			ConfigId:  modeOption.Id,
+			Value:     acp.SessionConfigValueId(mode),
+		},
+	})
+	if err != nil {
+		if !sessionmodel.IsMethodNotFound(err) || !legacyModeStateAdvertises(legacyModes, mode) {
+			return nil, fmt.Errorf("ACP session/set_config_option mode failed: %w", err)
+		}
+		return applyLegacySessionMode(ctx, conn, sessionID, mode, state, !requireConfirmation)
+	}
+
+	if response.ConfigOptions != nil {
+		if effective, present := configModeValue(response.ConfigOptions, modeOption.Id); present {
+			if effective != mode {
+				return nil, fmt.Errorf("ACP mode %q was not confirmed; provider selected %q", mode, effective)
+			}
+			return response.ConfigOptions, nil
+		}
+		if requireConfirmation {
+			return nil, fmt.Errorf("ACP mode %q was not confirmed", mode)
+		}
+		return response.ConfigOptions, nil
+	}
+	updated, received, err := state.waitForConfigUpdate(ctx, previousVersion)
+	if err != nil {
+		return nil, err
+	}
+	if !received {
+		if requireConfirmation {
+			return nil, fmt.Errorf("ACP mode %q was not confirmed", mode)
+		}
+		return nil, nil
+	}
+	effective, present := configModeValue(updated, modeOption.Id)
+	if !present || effective != mode {
+		return nil, fmt.Errorf("ACP mode %q was not confirmed", mode)
+	}
+	return updated, nil
+}
+
+func applyLegacySessionMode(
 	ctx context.Context,
 	conn acpSessionModeSetter,
 	sessionID acp.SessionId,
 	mode string,
 	state *acpProbeNotificationState,
+	waitForConfigUpdate bool,
 ) ([]acp.SessionConfigOption, error) {
 	previousVersion := state.currentConfigUpdateVersion()
 	if _, err := conn.SetSessionMode(ctx, acp.SetSessionModeRequest{
@@ -791,6 +1084,9 @@ func applyProbeMode(
 		ModeId:    acp.SessionModeId(mode),
 	}); err != nil {
 		return nil, fmt.Errorf("ACP session/set_mode failed: %w", err)
+	}
+	if !waitForConfigUpdate {
+		return nil, nil
 	}
 	updated, received, err := state.waitForConfigUpdate(ctx, previousVersion)
 	if err != nil {
@@ -810,6 +1106,29 @@ func applyProbeModel(
 	configOptions []acp.SessionConfigOption,
 	state *acpProbeNotificationState,
 ) ([]acp.SessionConfigOption, error) {
+	return applyModelAndRefreshConfigOptions(ctx, conn, sessionID, model, configOptions, state, true)
+}
+
+func applyUtilityModel(
+	ctx context.Context,
+	conn sessionmodel.SDKConn,
+	sessionID acp.SessionId,
+	model string,
+	configOptions []acp.SessionConfigOption,
+	state *acpProbeNotificationState,
+) ([]acp.SessionConfigOption, error) {
+	return applyModelAndRefreshConfigOptions(ctx, conn, sessionID, model, configOptions, state, false)
+}
+
+func applyModelAndRefreshConfigOptions(
+	ctx context.Context,
+	conn sessionmodel.SDKConn,
+	sessionID acp.SessionId,
+	model string,
+	configOptions []acp.SessionConfigOption,
+	state *acpProbeNotificationState,
+	requireModelSupport bool,
+) ([]acp.SessionConfigOption, error) {
 	previousVersion := state.currentConfigUpdateVersion()
 	method, returnedConfigOptions, err := applySessionModelWithConfigOptions(
 		ctx, conn, sessionID, model, configOptions,
@@ -818,7 +1137,10 @@ func applyProbeModel(
 		return nil, fmt.Errorf("ACP model selection failed: %w", err)
 	}
 	if method == sessionmodel.MethodNone {
-		return nil, fmt.Errorf("ACP provider does not support model selection")
+		if requireModelSupport {
+			return nil, fmt.Errorf("ACP provider does not support model selection")
+		}
+		return nil, nil
 	}
 	if returnedConfigOptions != nil {
 		return returnedConfigOptions, nil
@@ -890,13 +1212,18 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	model string,
 	mode string,
 	requestedConfigOptions map[string]string,
+	gatewayAuth *acpprovider.GatewayAuth,
+	authArgs ...authSessionArgs,
 ) (*ProbeResponse, error) {
+	authPolicy, consent, onInitialized := authSessionOptions(authArgs)
 	updates := newACPProbeNotificationState(agentID)
 
 	client := acpclient.NewClient(
 		acpclient.WithLogger(e.logger),
 		acpclient.WithWorkspaceRoot(workDir),
-		acpclient.WithUpdateHandler(updates.handle),
+		acpclient.WithUpdateHandler(func(n acp.SessionNotification, _ int) {
+			updates.handle(n)
+		}),
 	)
 
 	conn := acpclient.NewClientSideConnectionWithLogger(
@@ -904,6 +1231,7 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 		stdin,
 		stdout,
 		slog.Default().With("component", "acp-probe"),
+		acp.WithMaxQueuedNotificationBytes(deliverylimits.ACPNotificationQueueBytes),
 	)
 
 	// Advertise the same model-picker capability the live session adapter sends.
@@ -913,17 +1241,21 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	// session uses, and a model id the UI cannot select. The probe intentionally
 	// omits the live adapter's terminal_output base capability.
 	initResp, err := conn.Initialize(ctx, acp.InitializeRequest{
-		ProtocolVersion: acp.ProtocolVersionNumber,
-		ClientCapabilities: acp.ClientCapabilities{
-			Meta: acpcompat.ClientCapabilityMeta(agentID, nil),
-		},
-		ClientInfo: &acp.Implementation{
-			Name:    "kandev-probe",
-			Version: "1.0.0",
-		},
+		ProtocolVersion:    acp.ProtocolVersionNumber,
+		ClientCapabilities: clientCapabilitiesForInference(agentID, gatewayAuth),
+		ClientInfo:         inferenceClientInfo(agentID, "kandev-probe", authPolicy),
 	})
 	if err != nil {
 		return nil, describeACPFailure(ctx, "initialize", err)
+	}
+	if onInitialized != nil {
+		onInitialized()
+	}
+	if err := applyInferenceGatewayAuth(ctx, conn, gatewayAuth); err != nil {
+		return nil, err
+	}
+	if err := applyAntigravityAuth(ctx, conn, agentID, authPolicy, initResp, consent); err != nil {
+		return probeAuthFailure(initResp, err)
 	}
 
 	sessionResp, err := conn.NewSession(ctx, acp.NewSessionRequest{
@@ -933,12 +1265,26 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	if err != nil {
 		return nil, describeACPFailure(ctx, "session/new", err)
 	}
+	method := acpcompat.ZCodeCredentialCheckMethod(agentID, initResp.AuthMethods)
+	if err := acpclient.CheckZCodeCredentials(ctx, conn, method, sessionResp.ConfigOptions); err != nil {
+		return probeAuthFailure(initResp, err)
+	}
+	updates.setSessionID(sessionResp.SessionId)
 
 	// Mode can change the provider's available options. Apply it before the
 	// model and use the resulting notification, when present, as the next
 	// model-selection snapshot.
-	if mode != "" {
-		updated, err := applyProbeMode(ctx, conn, sessionResp.SessionId, mode, updates)
+	//
+	// A mode the agent did not advertise is left unapplied: repository-local
+	// modes (for example OpenCode agents defined in a checkout's opencode.json)
+	// only exist once a task session opens in that checkout. The probe runs in
+	// a scratch workspace, so rejecting the probe would block saving profiles
+	// and workflow rules for a mode the real session applies fine. Task
+	// sessions still apply the mode and fail loudly when it is invalid.
+	if mode != "" && sessionAllowsMode(sessionResp, mode) {
+		updated, err := applySessionMode(
+			ctx, conn, sessionResp.SessionId, mode, sessionResp.ConfigOptions, sessionResp.Modes, updates, false,
+		)
 		if err != nil {
 			return nil, err
 		}
@@ -1023,7 +1369,10 @@ func buildInitProbeFields(initResp acp.InitializeResponse) *ProbeResponse {
 // the SDK type and we keep populating from it for older agents.
 func applySessionProbeFields(out *ProbeResponse, sessionResp acp.NewSessionResponse, agentID string) {
 	out.ConfigOptions = probeConfigOptions(sessionResp.ConfigOptions)
-	if sessionResp.Modes != nil {
+	modeOption := findSelectConfigOption(sessionResp.ConfigOptions, acp.SessionConfigOptionCategoryMode)
+	if modeOption != nil {
+		applyConfigOptionsAsModes(out, modeOption)
+	} else if sessionResp.Modes != nil {
 		out.CurrentModeID = string(sessionResp.Modes.CurrentModeId)
 		for _, m := range sessionResp.Modes.AvailableModes {
 			out.Modes = append(out.Modes, ProbeMode{
@@ -1037,9 +1386,6 @@ func applySessionProbeFields(out *ProbeResponse, sessionResp acp.NewSessionRespo
 	applyConfigOptionsAsModels(out, sessionResp.ConfigOptions)
 	if len(out.Models) == 0 {
 		applyLegacyModelsFallback(out, sessionResp.LegacyModels)
-	}
-	if sessionResp.Modes == nil {
-		applyConfigOptionsAsModes(out, sessionResp.ConfigOptions)
 	}
 	applySessionCompatibility(out, agentID)
 }
@@ -1058,6 +1404,7 @@ func applySessionCompatibility(out *ProbeResponse, agentID string) {
 			Description:  option.Description,
 			CurrentValue: option.CurrentValue,
 			Category:     option.Category,
+			Catalog:      option.Catalog,
 		}
 		for _, choice := range option.Options {
 			converted.Options = append(converted.Options, streams.ConfigOptionValue{
@@ -1069,6 +1416,17 @@ func applySessionCompatibility(out *ProbeResponse, agentID string) {
 		base = append(base, converted)
 	}
 	normalized := acpcompat.NormalizeSessionConfig(agentID, base, models, out.CurrentModelID)
+	if agentID == acpcompat.PiAgentID && len(base) > 0 {
+		out.Modes = nil
+		out.CurrentModeID = ""
+		if option, ok := acpcompat.ThinkingOption(base); ok {
+			out.CurrentModeID = option.CurrentValue
+			for _, choice := range option.Options {
+				out.Modes = append(out.Modes, ProbeMode{ID: choice.Value, Name: choice.Name, Description: choice.Description})
+			}
+		}
+	}
+
 	out.ConfigOptions = make([]ProbeConfigOption, 0, len(normalized))
 	for _, option := range normalized {
 		converted := ProbeConfigOption{
@@ -1078,6 +1436,7 @@ func applySessionCompatibility(out *ProbeResponse, agentID string) {
 			Description:  option.Description,
 			CurrentValue: option.CurrentValue,
 			Category:     option.Category,
+			Catalog:      option.Catalog,
 		}
 		for _, choice := range option.Options {
 			converted.Options = append(converted.Options, ProbeConfigOptionChoice{
@@ -1122,6 +1481,7 @@ func probeConfigOptions(opts []acp.SessionConfigOption) []ProbeConfigOption {
 			Name:         sel.Name,
 			Description:  derefString(sel.Description),
 			CurrentValue: string(sel.CurrentValue),
+			Catalog:      acpcompat.CatalogFromSelectOptions(sel.Options),
 		}
 		if sel.Category != nil {
 			config.Category = string(*sel.Category)
@@ -1158,13 +1518,11 @@ func applyConfigOptionsAsModels(out *ProbeResponse, opts []acp.SessionConfigOpti
 }
 
 // applyConfigOptionsAsModes mirrors applyConfigOptionsAsModels for modes.
-func applyConfigOptionsAsModes(out *ProbeResponse, opts []acp.SessionConfigOption) {
-	sel := findSelectConfigOption(opts, acp.SessionConfigOptionCategoryMode)
-	if sel == nil {
-		return
-	}
-	out.CurrentModeID = string(sel.CurrentValue)
+func applyConfigOptionsAsModes(out *ProbeResponse, sel *acp.SessionConfigOptionSelect) {
 	for _, opt := range selectOptionsUngrouped(sel.Options) {
+		if string(opt.Value) == string(sel.CurrentValue) {
+			out.CurrentModeID = string(sel.CurrentValue)
+		}
 		out.Modes = append(out.Modes, ProbeMode{
 			ID:          string(opt.Value),
 			Name:        opt.Name,
@@ -1172,6 +1530,76 @@ func applyConfigOptionsAsModes(out *ProbeResponse, opts []acp.SessionConfigOptio
 			Meta:        opt.Meta,
 		})
 	}
+}
+
+// sessionAllowsMode reports whether a mode can be applied to a fresh session.
+// An agent that did not advertise any mode state cannot tell, so every mode is
+// attempted there to preserve the previous behavior. An advertised mode list,
+// including an authoritative empty one, marks modes outside it as
+// repository-local: those are skipped rather than failed; see
+// probeACPSessionWithContext.
+func sessionAllowsMode(sessionResp acp.NewSessionResponse, mode string) bool {
+	advertised, present := sessionAdvertisedModeIDs(sessionResp)
+	if !present {
+		return true
+	}
+	_, ok := advertised[mode]
+	return ok
+}
+
+// sessionAdvertisedModeIDs returns the mode IDs from the preferred carrier.
+// A present config select is authoritative, including when it has no choices;
+// otherwise the legacy modes state is used.
+func sessionAdvertisedModeIDs(sessionResp acp.NewSessionResponse) (map[string]struct{}, bool) {
+	if sel := findSelectConfigOption(sessionResp.ConfigOptions, acp.SessionConfigOptionCategoryMode); sel != nil {
+		advertised := make(map[string]struct{})
+		for _, opt := range selectOptionsUngrouped(sel.Options) {
+			advertised[string(opt.Value)] = struct{}{}
+		}
+		return advertised, true
+	}
+	if sessionResp.Modes == nil {
+		return nil, false
+	}
+	advertised := make(map[string]struct{}, len(sessionResp.Modes.AvailableModes))
+	for _, mode := range sessionResp.Modes.AvailableModes {
+		advertised[string(mode.Id)] = struct{}{}
+	}
+	return advertised, true
+}
+
+func legacyModeStateAdvertises(modes *acp.SessionModeState, mode string) bool {
+	if modes == nil {
+		return false
+	}
+	for _, candidate := range modes.AvailableModes {
+		if string(candidate.Id) == mode {
+			return true
+		}
+	}
+	return false
+}
+
+func modeOptionAdvertisesValue(option *acp.SessionConfigOptionSelect, mode string) bool {
+	for _, candidate := range selectOptionsUngrouped(option.Options) {
+		if string(candidate.Value) == mode {
+			return true
+		}
+	}
+	return false
+}
+
+func configModeValue(options []acp.SessionConfigOption, configID acp.SessionConfigId) (string, bool) {
+	for _, option := range options {
+		selectOption := option.Select
+		if selectOption == nil {
+			continue
+		}
+		if selectOption.Id == configID {
+			return string(selectOption.CurrentValue), true
+		}
+	}
+	return "", false
 }
 
 // findSelectConfigOption returns the first Select-typed configOption whose
@@ -1224,10 +1652,12 @@ var allowedProbeCommands = map[string]string{
 	"auggie":             "auggie",
 	"cursor-agent":       "cursor-agent",
 	"devin":              "devin",
+	"freehand":           "freehand",
 	"goose":              "goose",
 	"grok":               "grok",
 	"hermes":             "hermes",
 	"kimi":               "kimi",
+	"mcode":              "mcode",
 	"kiro-cli-chat":      "kiro-cli-chat",
 	"mock-agent":         "mock-agent",
 	"npx":                "npx",
@@ -1235,6 +1665,7 @@ var allowedProbeCommands = map[string]string{
 	openCodeCommand:      openCodeCommand,
 	"qodercli":           "qodercli",
 	"traecli":            "traecli",
+	"vibe-acp":           "vibe-acp",
 }
 
 // resolveProbeCommand validates and returns a hard-coded executable name for
@@ -1255,12 +1686,69 @@ func resolveProbeCommand(name string) string {
 	if resolved, ok := allowedProbeCommands[base]; ok {
 		return resolved
 	}
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == windowsGOOS {
 		if ext := filepath.Ext(base); strings.EqualFold(ext, ".exe") {
 			return allowedProbeCommands[strings.TrimSuffix(base, ext)]
 		}
 	}
 	return ""
+}
+
+// resolveSpawnCommand returns the executable a probe or inference subprocess
+// should spawn, or a non-empty error message when the command is not permitted.
+//
+// A built-in agent's command is compiled in, so it resolves to the allow-list
+// literal and the taint tracker can follow it to exec.Command unchanged.
+//
+// A custom agent's command cannot: it does not exist until the install
+// operator types it in Settings, so no literal can cover it. Refusing it does
+// not keep that command from running — the session path spawns the same string
+// verbatim (process/manager.go, interactive_lifecycle.go), and agentctl's own
+// piped runner accepts an arbitrary command from its request. It only denies
+// the agent the capability probe, which is where its models and modes come
+// from. The operator who typed the command is the operator who could run it
+// directly on the host.
+func resolveSpawnCommand(cfg *InferenceConfigDTO) (string, string) {
+	return resolveSpawnCommandContext(context.Background(), "", cfg)
+}
+
+func resolveSpawnCommandContext(ctx context.Context, agentID string, cfg *InferenceConfigDTO) (string, string) {
+	command := cfg.Command[0]
+	if cfg.OperatorDefined {
+		return command, ""
+	}
+	if acpcompat.IsAntigravity(agentID) && cfg.AuthPolicy != nil &&
+		cfg.AuthPolicy.RuntimeVariant == acpcompat.AntigravityRuntimeCLI {
+		if antigravityruntime.IsSelectedCLICommand(ctx, cfg.Command) {
+			return command, ""
+		}
+		return "", "Antigravity CLI command is not the qualified host runtime"
+	}
+	if filepath.IsAbs(command) {
+		if antigravityruntime.IsValidatedServerPath(ctx, command) {
+			return command, ""
+		}
+		if base := filepath.Base(command); base == "agy_acp_server.par" || base == "agy_acp_server.exe" {
+			return "", fmt.Sprintf("command %q is not a vetted managed ACP runtime", command)
+		}
+	}
+	resolved := resolveProbeCommand(command)
+	if resolved == "" {
+		return "", fmt.Sprintf("command %q is not an allowed ACP probe command", command)
+	}
+	return resolved, ""
+}
+
+// resolveACPCommandPrefix validates the optional launcher that wraps an
+// already allow-listed ACP agent command. The deployment guard is accepted
+// only at its fixed image path: accepting a matching basename from another
+// directory would let a caller substitute an untrusted wrapper. Existing
+// allow-listed agent commands retain their prior prefix behavior.
+func resolveACPCommandPrefix(name string) string {
+	if name == kandevAgentGuardPath {
+		return kandevAgentGuardPath
+	}
+	return resolveProbeCommand(name)
 }
 
 // stderrTailLimit bounds how much of a spawned agent's stderr reaches the log:
@@ -1270,15 +1758,61 @@ const stderrTailLimit = 4 << 10
 
 // stderrBuffer collects a spawned agent's stderr.
 //
-// os/exec copies stderr on a goroutine of its own whenever the writer is not an
-// *os.File, and the tail is read while the child is still being torn down —
-// cleanup calls Wait from a defer, after the response has been built. Writer and
-// reader therefore overlap, and the mutex is what makes that legal: an
-// unsynchronised bytes.Buffer here trips the race detector in
-// TestProbeCleansUpDescendantProcessOnTimeout.
+// os/exec copies stderr on its own goroutine. The mutex protects both the
+// retained bytes and their first-line boundary while readers take snapshots.
 type stderrBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
+	mu                    sync.Mutex
+	buf                   bytes.Buffer
+	consentScan           bytes.Buffer
+	managedNPMPartial     bytes.Buffer
+	managedNPMDiscardLine bool
+	managedNPMRaw         bytes.Buffer
+	managedNPMRawOverflow bool
+	partialFirstLine      bool
+	consentOnce           sync.Once
+	consentCh             chan string
+}
+
+// consent returns the channel that receives the first validated Google consent
+// URL observed on stderr.
+func (b *stderrBuffer) consent() <-chan string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.consentOnce.Do(func() {
+		b.consentCh = make(chan string, 1)
+	})
+	return b.consentCh
+}
+
+func (b *stderrBuffer) emitConsentLocked(line string) {
+	if b.consentCh == nil {
+		return
+	}
+	if raw, ok := acpcompat.ParseConsentURL(line); ok {
+		select {
+		case b.consentCh <- raw:
+		default:
+		}
+		b.consentScan.Reset()
+		b.buf.Reset()
+		b.buf.WriteString("[antigravity consent URL redacted]\n")
+	}
+}
+
+func (b *stderrBuffer) redactConsentLocked() {
+	text := b.buf.String()
+	idx := strings.LastIndexByte(text, '\n')
+	if idx < 0 {
+		return
+	}
+	head, tail := text[:idx+1], text[idx+1:]
+	redacted := acpcompat.RedactConsentURLs(head)
+	if redacted == head && tail == "" {
+		return
+	}
+	b.buf.Reset()
+	b.buf.WriteString(redacted)
+	b.buf.WriteString(tail)
 }
 
 // Write keeps only the trailing stderrTailLimit bytes, so an agent that chatters
@@ -1290,14 +1824,91 @@ func (b *stderrBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	written := len(p)
+	b.collectManagedNPMDiagnosticLocked(p)
 	if len(p) > stderrTailLimit {
-		p = p[len(p)-stderrTailLimit:]
+		cut := len(p) - stderrTailLimit
+		b.partialFirstLine = p[cut-1] != '\n'
+		b.buf.Reset()
+		p = p[cut:]
 	}
 	b.buf.Write(p)
 	if excess := b.buf.Len() - stderrTailLimit; excess > 0 {
-		b.buf.Next(excess)
+		discarded := b.buf.Next(excess)
+		b.partialFirstLine = discarded[len(discarded)-1] != '\n'
 	}
+	b.consentScan.Write(p)
+	if b.consentScan.Len() > 2*stderrTailLimit {
+		b.consentScan.Next(b.consentScan.Len() - stderrTailLimit)
+	}
+	b.emitConsentLocked(b.consentScan.String())
+	b.redactConsentLocked()
 	return written, nil
+}
+
+const maxManagedRuntimeRawNPMDiagnosticBytes = 16 << 10
+
+func (b *stderrBuffer) collectManagedNPMDiagnosticLocked(p []byte) {
+	if b.managedNPMRawOverflow {
+		return
+	}
+	if b.managedNPMDiscardLine {
+		newline := bytes.IndexByte(p, '\n')
+		if newline < 0 {
+			return
+		}
+		p = p[newline+1:]
+		b.managedNPMDiscardLine = false
+	}
+	combined := make([]byte, 0, b.managedNPMPartial.Len()+len(p))
+	combined = append(combined, b.managedNPMPartial.Bytes()...)
+	combined = append(combined, p...)
+	b.managedNPMPartial.Reset()
+	for {
+		newline := bytes.IndexByte(combined, '\n')
+		if newline < 0 {
+			break
+		}
+		line := strings.TrimSuffix(string(combined[:newline]), "\r")
+		if isManagedNPMEvidenceLine(line) {
+			if b.managedNPMRaw.Len()+len(line)+1 > maxManagedRuntimeRawNPMDiagnosticBytes {
+				b.managedNPMRawOverflow = true
+				b.managedNPMRaw.Reset()
+				b.managedNPMPartial.Reset()
+				return
+			}
+			b.managedNPMRaw.WriteString(line)
+			b.managedNPMRaw.WriteByte('\n')
+		}
+		combined = combined[newline+1:]
+	}
+	if len(combined) > maxManagedRuntimeRawNPMDiagnosticBytes {
+		b.managedNPMDiscardLine = true
+		if looksLikeManagedNPMEvidencePrefix(combined) {
+			b.managedNPMRawOverflow = true
+			b.managedNPMRaw.Reset()
+		}
+		return
+	}
+	b.managedNPMPartial.Write(combined)
+}
+
+func isManagedNPMEvidenceLine(line string) bool {
+	lower := strings.ToLower(strings.TrimSpace(line))
+	return strings.HasPrefix(lower, "npm error code ") || strings.HasPrefix(lower, "npm err! code ") ||
+		strings.HasPrefix(lower, "npm error syscall ") || strings.HasPrefix(lower, "npm err! syscall ") ||
+		strings.HasPrefix(lower, "npm error path ") || strings.HasPrefix(lower, "npm err! path ")
+}
+
+func looksLikeManagedNPMEvidencePrefix(line []byte) bool {
+	lower := strings.ToLower(string(line))
+	return strings.HasPrefix(lower, "npm error ") || strings.HasPrefix(lower, "npm err! ")
+}
+
+func (b *stderrBuffer) managedNPMDiagnosticSnapshot() (string, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	partialDiagnostic := looksLikeManagedNPMEvidencePrefix(b.managedNPMPartial.Bytes())
+	return strings.TrimSpace(b.managedNPMRaw.String()), !b.managedNPMRawOverflow && !b.managedNPMDiscardLine && !partialDiagnostic
 }
 
 // tail returns what was retained, trimmed — the end of the output rather than
@@ -1307,7 +1918,21 @@ func (b *stderrBuffer) Write(p []byte) (int, error) {
 func (b *stderrBuffer) tail() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return strings.TrimSpace(b.buf.String())
+	return acpcompat.RedactConsentURLs(strings.TrimSpace(b.buf.String()))
+}
+
+// probeTails keeps classification and complete-line log input on one snapshot.
+// A partial first line can contain a credential separated from its key by a cut.
+func (b *stderrBuffer) probeTails() (string, string) {
+	b.mu.Lock()
+	raw := b.buf.String()
+	partial := b.partialFirstLine
+	b.mu.Unlock()
+	logTail := raw
+	if partial {
+		_, logTail, _ = strings.Cut(logTail, "\n")
+	}
+	return acpcompat.RedactConsentURLs(strings.TrimSpace(raw)), acpcompat.RedactConsentURLs(strings.TrimSpace(logTail))
 }
 
 // describeACPFailure names an expired or cancelled context as the cause instead
@@ -1329,22 +1954,120 @@ func describeACPFailure(ctx context.Context, phase string, err error) error {
 	}
 }
 
+// clientCapabilitiesForInference builds the probe/inference client capabilities,
+// advertising the ACP gateway auth capability when a provider gateway is
+// configured so the agent accepts the follow-up authenticate call.
+func clientCapabilitiesForInference(agentID string, gw *acpprovider.GatewayAuth) acp.ClientCapabilities {
+	caps := acp.ClientCapabilities{Meta: acpcompat.ClientCapabilityMeta(agentID, nil)}
+	if gw != nil {
+		caps.Auth = acp.AuthCapabilities{Meta: acpprovider.ClientAuthMeta()}
+	}
+	return caps
+}
+
+// inferenceClientInfo keeps the provider-specific wire identity while leaving
+// every other agent on its existing name.
+func inferenceClientInfo(agentID, fallbackName string, policy *acpcompat.AuthPolicy) *acp.Implementation {
+	if name, version := acpcompat.ClientInfoForLaunch(agentID, policy); name != "" {
+		return &acp.Implementation{Name: name, Version: version}
+	}
+	return &acp.Implementation{Name: fallbackName, Version: "1.0.0"}
+}
+
+func probeAuthFailure(initResp acp.InitializeResponse, err error) (*ProbeResponse, error) {
+	message := err.Error()
+	if !isAuthRequiredError(err) {
+		var rpc *acp.RequestError
+		if !errors.As(err, &rpc) || rpc.Code != -32000 {
+			return nil, err
+		}
+		message = rpc.Message
+	}
+	out := buildInitProbeFields(initResp)
+	out.Success = false
+	out.FailureCode = ProbeFailureAuthenticationRequired
+	out.Error = message
+	return out, &probeAuthRequiredError{response: out}
+}
+
+// applyInferenceGatewayAuth authenticates an ephemeral probe/inference session
+// against a Kandev-configured OpenAI-compatible provider right after initialize.
+// It is a no-op unless a gateway is configured; a failure aborts rather than
+// letting the subprocess fall back to its built-in vendor endpoint.
+func applyInferenceGatewayAuth(ctx context.Context, conn *acp.ClientSideConnection, gw *acpprovider.GatewayAuth) error {
+	if gw == nil {
+		return nil
+	}
+	if _, err := conn.Authenticate(ctx, acp.AuthenticateRequest{
+		MethodId: acp.AuthMethodId(gw.MethodID),
+		Meta:     gw.Meta,
+	}); err != nil {
+		return fmt.Errorf("OpenAI-compatible provider authentication failed: %w", err)
+	}
+	return nil
+}
+
+// upstreamStatusLineRE matches a recognizable HTTP status line in a child's
+// stderr tail (e.g. "HTTP 401", "status: 403", "429 Too Many Requests"). An
+// allowlist of shapes keeps free-text stderr out of the client payload.
+var upstreamStatusLineRE = regexp.MustCompile(`(?i)\b(?:HTTP[/ ]?[\d.]*\s*)?(?:status[:= ]+)?([45]\d\d)\b(?:\s+[A-Za-z][A-Za-z ]{2,40})?`)
+
+// withUpstreamHint appends a sanitized upstream status indication to a failed
+// probe/inference error when the call was routed through a provider gateway, so
+// a provider 401/403/429 is legible instead of only "peer disconnected". The
+// bearer key and any tmp paths are stripped; nothing is appended when no status
+// line is recognizable.
+func withUpstreamHint(err error, gw *acpprovider.GatewayAuth, stderrTail string) string {
+	msg := err.Error()
+	if gw == nil || stderrTail == "" {
+		return msg
+	}
+	hint := upstreamStatusLineRE.FindString(scrubTmpPaths(stderrTail))
+	hint = strings.TrimSpace(hint)
+	if hint == "" {
+		return msg
+	}
+	return fmt.Sprintf("%s (provider responded: %s)", msg, hint)
+}
+
+func sanitizeProfileProbeFailure(err error, stderr string) (string, ProbeFailureCode) {
+	combined := strings.ToLower(err.Error() + " " + stderr)
+	for _, marker := range []string{"unauthorized", "authentication", "login required", "api key", "credential"} {
+		if strings.Contains(combined, marker) {
+			return "agent authentication is required", ProbeFailureAuthenticationRequired
+		}
+	}
+	return "profile capability probe failed", ""
+}
+
+var tmpPathRE = regexp.MustCompile(`(?:/tmp|/var/folders|[A-Za-z]:\\[^\s"']*Temp)[^\s"']*`)
+
+func scrubTmpPaths(s string) string {
+	return tmpPathRE.ReplaceAllString(s, "<path>")
+}
+
 // sanitizeEnvForAgent returns a child-process environment with agent-declared
 // variables (InferenceConfigDTO.StripEnv) removed. Applied to one-shot
 // probe/inference subprocesses; the persistent session path strips in
 // process.Manager.buildAdapterConfig instead.
 func sanitizeEnvForAgent(cfg *InferenceConfigDTO) []string {
+	return sanitizeACPEnvForAgent("", cfg)
+}
+
+func sanitizeACPEnvForAgent(agentID string, cfg *InferenceConfigDTO) []string {
 	env := os.Environ()
 	if cfg != nil {
 		for key, value := range cfg.Env {
 			env = RemoveEnvEntry(env, key)
 			env = append(env, key+"="+value)
 		}
+		env = acpcompat.PrepareZCodeEnv(agentID, env)
 		for _, key := range cfg.StripEnv {
 			env = RemoveEnvEntry(env, key)
 		}
 	}
-	return env
+	env = launchwrapper.StripAgentDebugSettings(env)
+	return launchwrapper.StripControlCredentials(env)
 }
 
 // RemoveEnvEntry removes all entries for the given key from the env slice.

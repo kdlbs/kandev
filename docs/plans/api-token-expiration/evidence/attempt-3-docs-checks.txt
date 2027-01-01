@@ -1,0 +1,14 @@
+Command: python3 scripts/list-docs.py validate
+Validated 499 decisions and 2313 specifications.
+Exit: 0
+
+Command: python3 scripts/lint-spec-files.py --all
+All specification files passed.
+Exit: 0
+
+Command: node scripts/validate-public-docs.mjs
+Validated 59 published docs pages.
+Exit: 0
+
+Command: git diff --check
+Exit: 0

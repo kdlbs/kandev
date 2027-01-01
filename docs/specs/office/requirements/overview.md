@@ -39,6 +39,44 @@ scheduler, costs, routines, inbox, assistant) live in sibling specs under `docs/
 - **AC-OFFICE-OVERVIEW-001.7:** **Projects**: expandable project list with `+` to create.
 - **AC-OFFICE-OVERVIEW-001.8:** **Agents**: expandable agent list with `+` to create. Each entry shows a status dot and channel indicators (Telegram, Slack icons) if configured.
 
+### REQ-OFFICE-TASK-CREATION-001: Supported creation controls
+
+**Intent:** Users can identify the available actions in the Office task creation
+dialog. Office owns this dialog within its workspace navigation.
+
+#### Acceptance criteria
+
+- **AC-OFFICE-TASK-CREATION-001.1:** The creation dialog shall expose working
+  Status, Priority, and Attach files controls. An empty More options control
+  shall be absent from the dialog and keyboard navigation.
+- **AC-OFFICE-TASK-CREATION-001.2:** Status and Priority selections shall update
+  the draft. Attachment support shall preserve existing title, project,
+  assignee, parent, priority, discard, and error-feedback behavior.
+- **AC-OFFICE-TASK-CREATION-001.3:** Desktop and phone users shall retain the
+  same creation actions. Keyboard and touch users shall reach the remaining
+  controls and create a task with the selected priority.
+
+The task system owns [creation attachments](../../tasks/requirements/task-creation-attachments.md),
+including the shared composer, previews, draft descriptors, and delivery.
+Additional creation fields and blocker selection remain separate capabilities.
+
 ## System design
 
 The migrated technical source is split into [part 1](../system-design/overview-01.md), [part 2](../system-design/overview-02.md).
+
+## Workspace configuration export
+
+### REQ-OFFICE-CONFIG-EXPORT-001: Preview and download Office configuration
+
+**Intent:** Operators can export workspace configuration from Preferences and
+verify the exact files before downloading them.
+
+#### Acceptance criteria
+
+- **AC-OFFICE-CONFIG-EXPORT-001.1:** Preferences shall open the export page through navigation and direct URL entry for the selected workspace. Loading, no-workspace, empty and failed-load states shall be explicit; a failed request shall offer retry.
+- **AC-OFFICE-CONFIG-EXPORT-001.2:** Preview paths and content shall match downloaded ZIP entries. Download shall contain exactly the selected files; no selection shall disable download. Export shall not modify configuration or expose secret/runtime-only data.
+- **AC-OFFICE-CONFIG-EXPORT-001.3:** Workspace changes shall clear the previous preview and selection immediately. A late response shall not display or download another workspace's files. Download failures shall be visible without losing the current selection.
+- **AC-OFFICE-CONFIG-EXPORT-001.4:** Phone users shall select files, inspect one preview at a time, return to the list and download with the same semantics as desktop. Controls shall be touch-accessible and content shall stay within the viewport.
+
+The [configuration export design](../system-design/config-export.md) owns the
+preview/download contract. Import and config-sync mutation behavior are unchanged.

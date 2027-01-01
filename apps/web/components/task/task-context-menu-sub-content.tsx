@@ -1,5 +1,7 @@
 import type { ComponentProps } from "react";
-import { ContextMenuPortal, ContextMenuSubContent } from "@kandev/ui/context-menu";
+import { ContextMenuPortal } from "@kandev/ui/context-menu";
+import { useContext } from "react";
+import { ActionSheetContext, ContextMenuSubContent } from "./task-action-sheet-items";
 import { cn } from "@/lib/utils";
 
 /** Portal each level so a positioned parent cannot become a submenu's containing block. */
@@ -7,6 +9,7 @@ export function TaskContextMenuSubContent({
   className,
   ...props
 }: ComponentProps<typeof ContextMenuSubContent>) {
+  if (useContext(ActionSheetContext)) return <ContextMenuSubContent {...props} />;
   return (
     <ContextMenuPortal>
       <ContextMenuSubContent

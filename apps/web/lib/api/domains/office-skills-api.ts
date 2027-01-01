@@ -25,6 +25,7 @@ function normalizeSkill(raw: unknown): Skill {
     content: (r.content as string | undefined) ?? "",
     fileInventory: normalizeStringArray(pick<unknown>("file_inventory", "fileInventory")),
     createdByAgentProfileId: pick<string>("created_by_agent_profile_id", "createdByAgentProfileId"),
+    approvalState: pick<Skill["approvalState"]>("approval_state", "approvalState"),
     isSystem: Boolean(pick<unknown>("is_system", "isSystem") ?? false),
     systemVersion: pick<string>("system_version", "systemVersion"),
     defaultForRoles: normalizeStringArray(pick<unknown>("default_for_roles", "defaultForRoles")),

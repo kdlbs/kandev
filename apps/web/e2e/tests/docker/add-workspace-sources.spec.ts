@@ -5,6 +5,7 @@ import { startHTTPGitFixture } from "../../helpers/http-git-server";
 import { waitForLatestSessionDone, waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import { execFileSync } from "node:child_process";
+import { openWorkspaceSourceRepositoryPicker } from "../../helpers/workspace-source-picker";
 
 function sourcePayload(remoteURL: string) {
   return {
@@ -97,16 +98,17 @@ test.describe("Docker executor — attach workspace sources", () => {
       const session = new SessionPage(testPage);
       await session.waitForLoad();
       await session.clickTab("Files");
-      await testPage.getByTestId("files-workspace-actions").click();
-      await testPage.getByRole("menuitem", { name: "Add Repositories to workspace" }).click();
+      await testPage.getByTestId("files-create-menu").click();
+      await testPage.getByRole("menuitem", { name: "Add repositories or folders" }).click();
       const dialog = testPage.getByTestId("add-workspace-sources-dialog");
       await expect(dialog).toBeVisible();
       await expect(dialog.getByTestId("source-mode-local")).toHaveCount(0);
       await expect(dialog.getByRole("button", { name: "Add folder" })).toHaveCount(0);
-      await dialog.getByRole("button", { name: "Add repository" }).click();
-      await expect(testPage.getByRole("menuitem", { name: "Workspace repository" })).toBeVisible();
-      await expect(testPage.getByRole("menuitem", { name: "Local Git repository" })).toBeVisible();
-      await expect(testPage.getByRole("menuitem", { name: "Remote repository" })).toBeVisible();
+      await openWorkspaceSourceRepositoryPicker(testPage, dialog);
+      await expect(testPage.getByTestId("task-repository-source-filter")).toBeVisible();
+      await expect(testPage.getByTestId("task-repository-source-filter")).toHaveValue("");
+      await expect(testPage.getByTestId("task-repository-source-local")).toHaveCount(1);
+      await expect(testPage.getByRole("menuitem")).toHaveCount(0);
       await testPage.keyboard.press("Escape");
       await dialog.getByRole("button", { name: "Cancel" }).click();
 
@@ -127,13 +129,20 @@ test.describe("Docker executor — attach workspace sources", () => {
         ),
       ).toBe("docker-second-source fixture\n");
       // Attaching the repository creates an untracked change and can activate
-      // the Changes tab after the earlier Files selection. Restore Files at
-      // the observation point so we assert the visible tree, not its mounted
-      // background panel.
+      // the Changes tab after the earlier Files selection. Wait for that status
+      // update before selecting Files so a late activation cannot hide its tree.
+      const sourceChange = session.changes.locator(
+        '[data-changes-file="fixture-docker-second-source-main/"]',
+      );
+      await expect(sourceChange).toBeVisible({ timeout: 60_000 });
+      await expect(
+        testPage.locator(".dv-tab.dv-active-tab").filter({ hasText: /^Changes(?: \(\d+\))?$/ }),
+      ).toBeVisible();
       await session.clickTab("Files");
-      await expect(session.fileTreeNode("fixture-docker-second-source-main")).toBeVisible({
-        timeout: 30_000,
-      });
+      await expect(
+        testPage.locator(".dv-tab.dv-active-tab").filter({ hasText: /^Files$/ }),
+      ).toBeVisible();
+      await session.fileTree.waitForFileTreeNode("fixture-docker-second-source-main", 60_000);
 
       const forgedFolder = await apiClient.rawRequest(
         "POST",

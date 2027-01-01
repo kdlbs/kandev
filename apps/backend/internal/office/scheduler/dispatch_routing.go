@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	runsmodels "github.com/kandev/kandev/internal/runs/models"
+
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
@@ -42,9 +44,11 @@ const (
 	RouteAttemptOutcomeSkippedUserAction     = "skipped_user_action"
 	RouteAttemptOutcomeSkippedMissingMapping = "skipped_missing_mapping"
 	RouteAttemptOutcomeMaxAttempts           = "skipped_max_attempts"
+	RouteAttemptOutcomeDeferredCapacity      = models.RouteAttemptOutcomeDeferredCapacity
+	RouteAttemptOutcomeDeferredCircuit       = models.RouteAttemptOutcomeDeferredCircuit
 )
 
-// MaxAttemptsPerRun caps the number of route_attempt rows a single run
+// MaxAttemptsPerRun caps provider attempts, excluding circuit deferrals. A single run
 // can accumulate. A pathological cycle (provider flapping, post-start
 // fallback racing with re-park) could otherwise append rows forever.
 // Once the cap is reached the dispatcher parks the run as
@@ -67,33 +71,51 @@ const providerFallbackPromptMarker = "[Kandev provider fallback]"
 // routed launches behave identically to the legacy concrete-profile path
 // for everything except the provider/model/mode selection.
 func (ss *SchedulerService) DispatchWithRouting(
-	ctx context.Context, run *models.Run, agent *models.AgentInstance,
+	ctx context.Context, run *runsmodels.Run, agent *models.AgentInstance,
 	launch LaunchContext,
 ) (bool, bool, error) {
-	if ss.resolver == nil || ss.taskStarter == nil {
+	if ss.resolver == nil || (ss.taskStarter == nil && ss.runSessionLauncher == nil) {
 		return false, false, nil
 	}
 	if agent == nil || run == nil {
 		return false, false, fmt.Errorf("dispatch: nil run or agent")
 	}
+	if extractRunTaskID(run.Payload) != "" && ss.taskStarter == nil {
+		return false, false, nil
+	}
 	prior, err := ss.repo.ListRouteAttempts(ctx, run.ID)
 	if err != nil {
 		return false, false, fmt.Errorf("dispatch: list prior: %w", err)
 	}
-	if len(prior) >= MaxAttemptsPerRun {
+	attemptCount := 0
+	for _, attempt := range prior {
+		if attempt.Outcome != RouteAttemptOutcomeDeferredCircuit {
+			attemptCount++
+		}
+	}
+	if attemptCount >= MaxAttemptsPerRun {
 		if perr := ss.parkRunMaxAttempts(ctx, run, agent.WorkspaceID); perr != nil {
 			return false, false, perr
 		}
 		return false, true, nil
 	}
-	excluded := excludedFromAttempts(prior, run.RouteCycleBaselineSeq)
-	res, err := ss.resolver.Resolve(ctx, agent.WorkspaceID, *agent,
-		routing.ResolveOptions{
-			ExcludeProviders: excluded,
-			Reason:           run.Reason,
-		})
+	excl, err := ss.resolveAuthorExclusion(ctx, run, agent)
+	if err != nil {
+		return false, false, fmt.Errorf("dispatch: author exclusion: %w", err)
+	}
+	opts := routing.ResolveOptions{
+		ExcludeProviders: excludedFromAttempts(prior, run.RouteCycleBaselineSeq),
+		Reason:           run.Reason,
+	}
+	if excl.Applies {
+		opts.AuthorProvider = excl.AuthorProvider
+	}
+	res, err := ss.resolver.Resolve(ctx, agent.WorkspaceID, *agent, opts)
 	if err != nil {
 		return false, false, fmt.Errorf("dispatch: resolve: %w", err)
+	}
+	if excl.Applies {
+		ss.recordAuthorExclusion(ctx, run.ID, excl, res.Enabled)
 	}
 	if !res.Enabled && len(res.Candidates) == 0 {
 		if res.BlockReason.Status == routing.StatusWaitingForCapacity {
@@ -147,7 +169,7 @@ func excludedFromAttempts(prior []models.RouteAttempt, baseline int) []routing.P
 // another retry. Operators clear the parked status manually (Retry now
 // in the UI) once the underlying cause is fixed.
 func (ss *SchedulerService) parkRunMaxAttempts(
-	ctx context.Context, run *models.Run, workspaceID string,
+	ctx context.Context, run *runsmodels.Run, workspaceID string,
 ) error {
 	seq, err := ss.repo.IncrementRouteAttemptSeq(ctx, run.ID)
 	if err != nil {
@@ -181,7 +203,7 @@ func (ss *SchedulerService) parkRunMaxAttempts(
 // onto the run row on first dispatch. Subsequent post-start fallbacks
 // keep the original snapshot (idempotent overwrite is safe).
 func (ss *SchedulerService) persistRoutingDecision(
-	ctx context.Context, run *models.Run, res *routing.Resolution,
+	ctx context.Context, run *runsmodels.Run, res *routing.Resolution,
 ) error {
 	if run.LogicalProviderOrder != nil && *run.LogicalProviderOrder != "" {
 		return nil
@@ -204,29 +226,11 @@ func (ss *SchedulerService) persistRoutingDecision(
 // parkRunBlocked records skip attempts and parks the run with the
 // resolver's block reason. Called when len(Candidates)==0.
 func (ss *SchedulerService) parkRunBlocked(
-	ctx context.Context, run *models.Run, workspaceID string, res *routing.Resolution,
+	ctx context.Context, run *runsmodels.Run, workspaceID string, res *routing.Resolution,
 ) (bool, *routing.BlockReason, error) {
 	br := res.BlockReason
-	for _, sk := range res.SkippedDegraded {
-		seq, err := ss.repo.IncrementRouteAttemptSeq(ctx, run.ID)
-		if err != nil {
-			return false, nil, err
-		}
-		attempt := models.RouteAttempt{
-			RunID:      run.ID,
-			Seq:        seq,
-			ProviderID: string(sk.ProviderID),
-			Tier:       string(res.RequestedTier),
-			TierSource: res.TierSource,
-			Outcome:    skipOutcome(sk.Reason),
-			ErrorCode:  sk.ErrorCode,
-			RawExcerpt: sk.RawExcerpt,
-			StartedAt:  time.Now().UTC(),
-		}
-		if err := ss.repo.AppendRouteAttempt(ctx, &attempt); err != nil {
-			return false, nil, err
-		}
-		ss.publishRouteAttemptAppended(ctx, run.ID, attempt)
+	if err := ss.recordSkippedAttempts(ctx, run, res, res.SkippedDegraded); err != nil {
+		return false, nil, err
 	}
 	if err := ss.repo.ParkRunForProviderCapacity(ctx,
 		run.ID, br.Status, br.EarliestRetry); err != nil {
@@ -240,6 +244,45 @@ func (ss *SchedulerService) parkRunBlocked(
 	return false, &br, nil
 }
 
+// recordSkippedAttempts appends one route attempt per skipped provider.
+func (ss *SchedulerService) recordSkippedAttempts(
+	ctx context.Context, run *runsmodels.Run, res *routing.Resolution, skipped []routing.SkippedCandidate,
+) error {
+	for _, sk := range skipped {
+		seq, err := ss.repo.IncrementRouteAttemptSeq(ctx, run.ID)
+		if err != nil {
+			return err
+		}
+		attempt := models.RouteAttempt{
+			RunID:      run.ID,
+			Seq:        seq,
+			ProviderID: string(sk.ProviderID),
+			Tier:       string(res.RequestedTier),
+			TierSource: res.TierSource,
+			Outcome:    skipOutcome(sk.Reason),
+			ErrorCode:  sk.ErrorCode,
+			RawExcerpt: sk.RawExcerpt,
+			StartedAt:  time.Now().UTC(),
+		}
+		if err := ss.repo.AppendRouteAttempt(ctx, &attempt); err != nil {
+			return err
+		}
+		ss.publishRouteAttemptAppended(ctx, run.ID, attempt)
+	}
+	return nil
+}
+
+// authorSkips returns the resolver's skip entries for the author's provider.
+func authorSkips(res *routing.Resolution) []routing.SkippedCandidate {
+	var out []routing.SkippedCandidate
+	for _, sk := range res.SkippedDegraded {
+		if sk.Reason == routing.SkipReasonAuthorProvider {
+			out = append(out, sk)
+		}
+	}
+	return out
+}
+
 func skipOutcome(reason string) models.RouteAttemptOutcome {
 	switch reason {
 	case routing.SkipReasonDegraded:
@@ -248,6 +291,8 @@ func skipOutcome(reason string) models.RouteAttemptOutcome {
 		return RouteAttemptOutcomeSkippedUserAction
 	case routing.SkipReasonMissingModelMapping:
 		return RouteAttemptOutcomeSkippedMissingMapping
+	case routing.SkipReasonAuthorProvider:
+		return RouteAttemptOutcomeSkippedAuthorProvider
 	}
 	return RouteAttemptOutcomeSkippedDegraded
 }
@@ -257,11 +302,10 @@ func skipOutcome(reason string) models.RouteAttemptOutcome {
 // candidates exhaust with fallback-allowed errors, the run is parked
 // using the same block-reason aggregation as parkRunBlocked.
 func (ss *SchedulerService) tryCandidates(
-	ctx context.Context, run *models.Run,
+	ctx context.Context, run *runsmodels.Run,
 	agent *models.AgentInstance, res *routing.Resolution,
 	launch LaunchContext, prior []models.RouteAttempt,
 ) (bool, *routing.BlockReason, error) {
-	taskID := extractRunTaskID(run.Payload)
 	var prev *routing.Candidate
 	for i := range res.Candidates {
 		candidate := res.Candidates[i]
@@ -272,7 +316,19 @@ func (ss *SchedulerService) tryCandidates(
 		if err != nil {
 			return false, nil, err
 		}
-		sessionID, launchErr := ss.launchCandidate(ctx, taskID, agent.ID, candidate, candidateLaunch)
+		sessionID, launchErr := ss.launchCandidate(ctx, run, agent, candidate, candidateLaunch)
+		var circuitWait interface{ CircuitSuspendedUntil() time.Time }
+		if errors.As(launchErr, &circuitWait) {
+			now := time.Now().UTC()
+			attempt := models.RouteAttempt{RunID: run.ID, Seq: seq, Outcome: RouteAttemptOutcomeDeferredCircuit, FinishedAt: &now}
+			if err := ss.repo.UpdateRouteAttemptOutcome(ctx, &attempt); err != nil {
+				return false, nil, err
+			}
+			return false, nil, launchErr
+		}
+		if errors.Is(launchErr, service.ErrLaunchDeferredByCapacity) {
+			return ss.handleLaunchDeferred(ctx, run, agent.WorkspaceID, seq)
+		}
 		if launchErr == nil {
 			if prev != nil {
 				// We walked past at least one prior candidate — that's
@@ -329,6 +385,11 @@ func (ss *SchedulerService) tryCandidates(
 		c := candidate
 		prev = &c
 	}
+	// Every launched candidate failed and the run parks, so its history must
+	// still show that the author's provider was skipped rather than tried.
+	if err := ss.recordSkippedAttempts(ctx, run, res, authorSkips(res)); err != nil {
+		return false, nil, err
+	}
 	return ss.exhaustedCandidates(ctx, run, agent, res.RequestedTier)
 }
 
@@ -374,7 +435,7 @@ func latestFailedExecutionProfile(
 // scope, rather than re-derived here (AC-20d names effectiveTier as
 // the sole producer).
 func (ss *SchedulerService) recordAttemptStart(
-	ctx context.Context, run *models.Run,
+	ctx context.Context, run *runsmodels.Run,
 	candidate routing.Candidate, tier routing.Tier, tierSource string,
 ) (int, error) {
 	seq, err := ss.repo.IncrementRouteAttemptSeq(ctx, run.ID)
@@ -415,11 +476,29 @@ func (ss *SchedulerService) recordAttemptStart(
 // everything except provider/model selection. Without this, the routed
 // path would fall back to task.Description and lose role framing.
 func (ss *SchedulerService) launchCandidate(
-	ctx context.Context, taskID, agentID string,
+	ctx context.Context, run *runsmodels.Run, agent *models.AgentInstance,
 	candidate routing.Candidate, launch LaunchContext,
 ) (string, error) {
+	taskID := extractRunTaskID(run.Payload)
+	agentID := agent.ID
 	if taskID == "" {
-		return "", fmt.Errorf("dispatch: empty task id in run payload")
+		if ss.runSessionLauncher == nil {
+			return "", fmt.Errorf("dispatch: taskless run-session launcher is not configured")
+		}
+		route := &RouteOverride{
+			ExecutionProfileID: candidate.ExecutionProfileID,
+			ProviderID:         string(candidate.ProviderID),
+			Model:              candidate.Model,
+			Tier:               string(candidate.Tier),
+			Mode:               candidate.Mode,
+			Flags:              candidate.Flags,
+			Env:                candidate.Env,
+		}
+		result, err := ss.runSessionLauncher.StartRunSession(ctx, run, agent, launch, route)
+		if err != nil {
+			return "", err
+		}
+		return result.SessionID, nil
 	}
 	if _, ok := routingerr.InjectedCode(string(candidate.ProviderID)); ok {
 		// Synthesize a launch failure via Classify so injection is
@@ -458,11 +537,13 @@ func (ss *SchedulerService) launchCandidate(
 // must not undo them or cause a caller to retry-launch an agent that
 // is already running.
 func (ss *SchedulerService) handleLaunchSuccess(
-	ctx context.Context, run *models.Run,
+	ctx context.Context, run *runsmodels.Run,
 	agent *models.AgentInstance, candidate routing.Candidate, sessionID string,
 ) (bool, *routing.BlockReason, error) {
 	service.IncLoopLaunch(agent.WorkspaceID)
-	ss.persistLaunchedSession(ctx, run.ID, agent.WorkspaceID, sessionID)
+	if sessionID == "" || run.SessionID != sessionID {
+		ss.persistLaunchedSession(ctx, run.ID, agent.WorkspaceID, sessionID)
+	}
 	if err := ss.repo.SetRunResolvedRoute(ctx,
 		run.ID, candidate.ExecutionProfileID, string(candidate.ProviderID), candidate.Model); err != nil {
 		ss.logger.Warn("persist resolved route failed",
@@ -470,6 +551,47 @@ func (ss *SchedulerService) handleLaunchSuccess(
 	}
 	ss.markHealthScopes(ctx, agent.WorkspaceID, candidate)
 	return true, nil, nil
+}
+
+// handleLaunchDeferred is tryCandidates' disposition when the task starter
+// reports ErrLaunchDeferredByCapacity: the orchestrator's own session
+// ceiling already persisted a replay record for this exact launch and owns
+// retrying it, so this attempt must not be counted as launched (no session
+// was created) and this run must not be retried by the scheduler's own
+// routing/park wake-up loop — a second automatic attempt here would race
+// the ceiling's own replay into a double launch. Parking under
+// blocked_provider_action_required (the same status parkRunMaxAttempts
+// uses) keeps LiftParkedRuns from ever picking the run back up on its own.
+// The orchestrator's ceiling replay owns reconciliation: it settles the
+// exact run when the launch is admitted, and ready or terminal events recover
+// failed settlement writes. A terminal drop fails the parked run.
+func (ss *SchedulerService) handleLaunchDeferred(
+	ctx context.Context, run *runsmodels.Run, workspaceID string, seq int,
+) (bool, *routing.BlockReason, error) {
+	now := time.Now().UTC()
+	attempt := models.RouteAttempt{
+		RunID:      run.ID,
+		Seq:        seq,
+		Outcome:    RouteAttemptOutcomeDeferredCapacity,
+		FinishedAt: &now,
+	}
+	if err := ss.repo.UpdateRouteAttemptOutcome(ctx, &attempt); err != nil {
+		return false, nil, err
+	}
+	ss.svc.AppendRunEvent(ctx, run.ID, "adapter.invoke", "info", map[string]interface{}{
+		"phase":  "deferred",
+		"reason": "session_ceiling",
+	})
+	hydrated := ss.hydrateAttempt(ctx, run.ID, seq, attempt)
+	ss.publishRouteAttemptAppended(ctx, run.ID, hydrated)
+	if err := ss.repo.ParkRunForProviderCapacity(ctx,
+		run.ID, routing.StatusBlockedActionRequired, time.Time{}); err != nil {
+		return false, nil, err
+	}
+	ss.logger.Info("run parked: launch deferred by session ceiling",
+		zap.String("run_id", run.ID))
+	ss.recordRouteParked(workspaceID, run.ID, routing.StatusBlockedActionRequired)
+	return false, &routing.BlockReason{Status: routing.StatusBlockedActionRequired}, nil
 }
 
 // persistLaunchedSession stores the session id a successful launch
@@ -537,7 +659,7 @@ func (ss *SchedulerService) markHealthScopes(
 // the candidate as failed-with-fallback (continue loop) or as
 // failed-other (fatal, escalate to caller). Returns (fatal, err).
 func (ss *SchedulerService) handleLaunchFailure(
-	ctx context.Context, run *models.Run,
+	ctx context.Context, run *runsmodels.Run,
 	agent *models.AgentInstance, candidate routing.Candidate,
 	seq int, launchErr error,
 ) (bool, error) {
@@ -559,6 +681,13 @@ func (ss *SchedulerService) handleLaunchFailure(
 // the process-start phase. Adapter-classified errors (when threaded
 // through) are honoured via errors.As lookup.
 func classifyLaunchError(providerID string, launchErr error) *routingerr.Error {
+	if errors.Is(launchErr, service.ErrRunSessionSettlementUnconfirmed) {
+		return &routingerr.Error{
+			Code: routingerr.CodeAgentRuntime, Class: routingerr.ClassUnclassified,
+			Confidence: routingerr.ConfHigh, Phase: routingerr.PhaseShutdown,
+			FallbackAllowed: false, ClassifierRule: "run_session_settlement_unconfirmed",
+		}
+	}
 	var pre *routingerr.Error
 	if errors.As(launchErr, &pre) {
 		return pre
@@ -676,7 +805,7 @@ func (ss *SchedulerService) hydrateAttempt(
 // fallback-allowed errors. The block reason is rebuilt from the just-
 // recorded health rows so the surfaced earliest-retry is current.
 func (ss *SchedulerService) exhaustedCandidates(
-	ctx context.Context, run *models.Run,
+	ctx context.Context, run *runsmodels.Run,
 	agent *models.AgentInstance, tier routing.Tier,
 ) (bool, *routing.BlockReason, error) {
 	rows, err := ss.repo.ListProviderHealth(ctx, agent.WorkspaceID)

@@ -1,0 +1,14 @@
+Command: cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/backendapp -run 'TestMessageCreatorAdapter' -v
+=== RUN   TestMessageCreatorAdapterPersistsParentToolCallID
+--- PASS: TestMessageCreatorAdapterPersistsParentToolCallID (0.17s)
+=== RUN   TestMessageCreatorAdapter_StructFields
+--- PASS: TestMessageCreatorAdapter_StructFields (0.00s)
+=== RUN   TestMessageCreatorAdapter_CreateLifecycleSessionMessage
+--- PASS: TestMessageCreatorAdapter_CreateLifecycleSessionMessage (0.14s)
+=== RUN   TestMessageCreatorAdapter_CreateSessionLifecycleMessageIdempotentPreservesForegroundTurn
+--- PASS: TestMessageCreatorAdapter_CreateSessionLifecycleMessageIdempotentPreservesForegroundTurn (0.14s)
+=== RUN   TestMessageCreatorAdapter_CreateSessionLifecycleMessageIdempotentRejectsAuthorCollision
+--- PASS: TestMessageCreatorAdapter_CreateSessionLifecycleMessageIdempotentRejectsAuthorCollision (0.14s)
+PASS
+ok  	github.com/kandev/kandev/internal/backendapp	0.634s
+Result: exit=0

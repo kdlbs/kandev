@@ -20,12 +20,16 @@ import (
 	"github.com/kandev/kandev/internal/agent/registry"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/task/models"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
-const errorJSONKey = "error"
+const (
+	errorJSONKey          = "error"
+	errExecutorIDRequired = "executor id required"
+)
 
 // ExecutorRunningLister is the narrow repository slice we need to surface
 // active SSH sessions. We list all running executors and resolve each row's
@@ -54,11 +58,14 @@ type AgentLister interface {
 
 // Handler exposes /api/v1/ssh routes used by the settings UI.
 type Handler struct {
-	repo            ExecutorRunningLister
-	executorFetcher ExecutorFetcher
-	agents          AgentLister
-	resolver        *lifecycle.AgentctlResolver
-	logger          *logger.Logger
+	managedConnections ManagedConnections
+	repo               ExecutorRunningLister
+	executorFetcher    ExecutorFetcher
+	agents             AgentLister
+	resolver           *lifecycle.AgentctlResolver
+	logger             *logger.Logger
+	reachabilityRepo   ReachabilityLister
+	reachabilityPoller ReachabilityProber
 }
 
 // NewHandler builds an SSH HTTP/WS handler.
@@ -68,13 +75,17 @@ func NewHandler(
 	agents AgentLister,
 	resolver *lifecycle.AgentctlResolver,
 	log *logger.Logger,
+	reachabilityRepo ReachabilityLister,
+	reachabilityPoller ReachabilityProber,
 ) *Handler {
 	return &Handler{
-		repo:            repo,
-		executorFetcher: executorFetcher,
-		agents:          agents,
-		resolver:        resolver,
-		logger:          log.WithFields(zap.String("component", "ssh-handler")),
+		repo:               repo,
+		executorFetcher:    executorFetcher,
+		agents:             agents,
+		resolver:           resolver,
+		logger:             log.WithFields(zap.String("component", "ssh-handler")),
+		reachabilityRepo:   reachabilityRepo,
+		reachabilityPoller: reachabilityPoller,
 	}
 }
 
@@ -87,12 +98,18 @@ func RegisterRoutes(
 	registry *registry.Registry,
 	resolver *lifecycle.AgentctlResolver,
 	log *logger.Logger,
+	reachabilityRepo ReachabilityLister,
+	reachabilityPoller ReachabilityProber,
+	managed ...ManagedConnections,
 ) {
 	var agentLister AgentLister
 	if registry != nil {
 		agentLister = registry
 	}
-	h := NewHandler(repo, executorFetcher, agentLister, resolver, log)
+	h := NewHandler(repo, executorFetcher, agentLister, resolver, log, reachabilityRepo, reachabilityPoller)
+	if len(managed) > 0 {
+		h.managedConnections = managed[0]
+	}
 	h.registerHTTP(router)
 	h.registerWS(dispatcher)
 }
@@ -100,9 +117,15 @@ func RegisterRoutes(
 func (h *Handler) registerHTTP(router *gin.Engine) {
 	api := router.Group("/api/v1/ssh")
 	api.POST("/test", h.httpTest)
+	// Discovery lists files under the backend user's home, a strictly larger
+	// disclosure than the other routes in this group make.
+	api.GET("/identities", authn.RequireAdmin(), h.httpListIdentities)
 	api.GET("/executors/:id/sessions", h.httpListSessions)
 	api.POST("/executors/:id/probe-agents", h.httpProbeAgents)
 	api.POST("/executors/:id/probe-shells", h.httpProbeShells)
+	api.GET("/reachability", h.httpListReachability)
+	api.GET("/executors/:id/reachability", h.httpGetReachability)
+	api.POST("/executors/:id/reachability/probe", h.httpProbeReachability)
 }
 
 func (h *Handler) registerWS(dispatcher *ws.Dispatcher) {
@@ -114,14 +137,9 @@ func (h *Handler) registerWS(dispatcher *ws.Dispatcher) {
 
 // TestRequest is the body of POST /api/v1/ssh/test.
 type TestRequest struct {
+	Stamp        string `json:"expected_stamp,omitempty"`
+	ConnectionID string `json:"ssh_connection_id,omitempty"`
 	Name         string `json:"name"`
-	HostAlias    string `json:"host_alias,omitempty"`
-	Host         string `json:"host,omitempty"`
-	Port         int    `json:"port,omitempty"`
-	User         string `json:"user,omitempty"`
-	IdentitySrc  string `json:"identity_source,omitempty"` // "agent" or "file"
-	IdentityFile string `json:"identity_file,omitempty"`
-	ProxyJump    string `json:"proxy_jump,omitempty"`
 }
 
 // TestStep is one entry in the test result step list.
@@ -133,8 +151,7 @@ type TestStep struct {
 	Error      string `json:"error,omitempty"`
 }
 
-// TestResult is the response of POST /api/v1/ssh/test. The UI requires
-// `success` and `fingerprint` before letting the user tick "Trust this host".
+// TestResult describes the executor platform checks on a trusted connection.
 type TestResult struct {
 	Success         bool       `json:"success"`
 	Fingerprint     string     `json:"fingerprint,omitempty"`
@@ -179,11 +196,16 @@ func (h *Handler) httpTest(c *gin.Context) {
 func (h *Handler) httpListSessions(c *gin.Context) {
 	id := strings.TrimSpace(c.Param("id"))
 	if id == "" {
-		c.JSON(http.StatusBadRequest, gin.H{errorJSONKey: "executor id required"})
+		c.JSON(http.StatusBadRequest, gin.H{errorJSONKey: errExecutorIDRequired})
 		return
 	}
 	rows, err := h.listSessions(c.Request.Context(), id)
 	if err != nil {
+		if errors.Is(err, models.ErrExecutorNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{errorJSONKey: "executor not found"})
+			return
+		}
+
 		c.JSON(http.StatusInternalServerError, gin.H{errorJSONKey: err.Error()})
 		return
 	}
@@ -232,7 +254,7 @@ type ProbeAgentsRequest struct {
 func (h *Handler) httpProbeAgents(c *gin.Context) {
 	id := strings.TrimSpace(c.Param("id"))
 	if id == "" {
-		c.JSON(http.StatusBadRequest, gin.H{errorJSONKey: "executor id required"})
+		c.JSON(http.StatusBadRequest, gin.H{errorJSONKey: errExecutorIDRequired})
 		return
 	}
 	if h.executorFetcher == nil || h.agents == nil {
@@ -254,15 +276,11 @@ func (h *Handler) httpProbeAgents(c *gin.Context) {
 // probeAgents is the testable core of httpProbeAgents.
 func (h *Handler) probeAgents(ctx context.Context, executorID, shell string) (*AgentReadinessResponse, int, error) {
 	started := time.Now()
-	target, status, err := h.resolveSSHTarget(ctx, executorID)
+	client, target, cleanup, status, err := h.openExecutor(ctx, executorID)
 	if err != nil {
 		return nil, status, err
 	}
-	client, err := lifecycle.DialSSH(ctx, target)
-	if err != nil {
-		return nil, http.StatusBadGateway, fmt.Errorf("ssh: dial %s: %w", target.Host, err)
-	}
-	defer func() { _ = client.Close() }()
+	defer cleanup()
 
 	platform := h.probeRemotePlatform(ctx, client, "probe-agents")
 	effectiveShell := readinessShellForRequest(shell, platform)
@@ -312,9 +330,19 @@ func probeOneAgent(ctx context.Context, client *ssh.Client, shell string, ag age
 	return row
 }
 
-// candidateShells is the closed set the probe walks. Common Linux shells
-// plus dash; expanding this is cheap (one extra `command -v` per entry).
+// candidateShells is the closed set the probe walks on POSIX SSH hosts.
 var candidateShells = []string{"bash", "zsh", "sh", "fish", "dash"}
+
+// windowsCandidateShells is the closed set for Windows hosts. The executor runs
+// Windows commands only through PowerShell.
+var windowsCandidateShells = []string{"powershell", "pwsh"}
+
+func candidateShellsForPlatform(platform lifecycle.SSHRemotePlatform) ([]string, string) {
+	if platform.GOOS == "windows" {
+		return windowsCandidateShells, "powershell"
+	}
+	return candidateShells, "sh"
+}
 
 // ProbeShellsResponse is the body of POST /api/v1/ssh/executors/:id/probe-shells.
 type ProbeShellsResponse struct {
@@ -332,7 +360,7 @@ type ProbeShellsResponse struct {
 func (h *Handler) httpProbeShells(c *gin.Context) {
 	id := strings.TrimSpace(c.Param("id"))
 	if id == "" {
-		c.JSON(http.StatusBadRequest, gin.H{errorJSONKey: "executor id required"})
+		c.JSON(http.StatusBadRequest, gin.H{errorJSONKey: errExecutorIDRequired})
 		return
 	}
 	if h.executorFetcher == nil {
@@ -349,24 +377,19 @@ func (h *Handler) httpProbeShells(c *gin.Context) {
 
 func (h *Handler) probeShells(ctx context.Context, executorID string) (*ProbeShellsResponse, int, error) {
 	started := time.Now()
-	target, status, err := h.resolveSSHTarget(ctx, executorID)
+	client, target, cleanup, status, err := h.openExecutor(ctx, executorID)
 	if err != nil {
 		return nil, status, err
 	}
-	client, err := lifecycle.DialSSH(ctx, target)
-	if err != nil {
-		return nil, http.StatusBadGateway, fmt.Errorf("ssh: dial %s: %w", target.Host, err)
-	}
-	defer func() { _ = client.Close() }()
+	defer cleanup()
 
 	platform := h.probeRemotePlatform(ctx, client, "probe-shells")
-	available := make([]string, 0, len(candidateShells))
-	for _, shell := range candidateShells {
-		// Probe without login-shell wrapping — we're checking whether the
-		// shell binary itself exists in PATH, which is independent of the
-		// shell-init files we'd source. /bin/sh -c 'command -v bash' is
-		// fine.
-		resolved, probeErr := lifecycle.ProbeRemoteBinary(ctx, client, "sh", shell)
+	shellsToProbe, probeShell := candidateShellsForPlatform(platform)
+	available := make([]string, 0, len(shellsToProbe))
+	for _, shell := range shellsToProbe {
+		// Probe without user login-shell wrapping on POSIX ("sh"); on Windows
+		// use PowerShell Get-Command to resolve each candidate shell binary.
+		resolved, probeErr := lifecycle.ProbeRemoteBinary(ctx, client, probeShell, shell)
 		if probeErr != nil {
 			h.logger.Warn("probe-shells: SSH probe failed",
 				zap.String("shell", shell), zap.Error(probeErr))
@@ -398,61 +421,7 @@ func (h *Handler) probeRemotePlatform(
 }
 
 func readinessShellForRequest(shell string, platform lifecycle.SSHRemotePlatform) string {
-	if trimmed := strings.TrimSpace(shell); trimmed != "" {
-		return trimmed
-	}
-	return lifecycle.SSHDefaultShellForPlatform(platform)
-}
-
-// resolveSSHTarget looks up the executor by id and projects its config
-// into an SSHTarget. Shared across probe entry points.
-func (h *Handler) resolveSSHTarget(ctx context.Context, executorID string) (*lifecycle.SSHTarget, int, error) {
-	executor, err := h.executorFetcher.GetExecutor(ctx, executorID)
-	if err != nil {
-		// Genuine "row doesn't exist" → 404. Transport-level failures
-		// (storage outage, context cancel, …) keep their server-error
-		// shape so the UI can distinguish "executor was deleted" from
-		// "the lookup itself just broke".
-		if errors.Is(err, models.ErrExecutorNotFound) {
-			return nil, http.StatusNotFound, fmt.Errorf("executor %q not found: %w", executorID, err)
-		}
-		return nil, http.StatusInternalServerError, fmt.Errorf("look up executor %q: %w", executorID, err)
-	}
-	if executor == nil || executor.Type != models.ExecutorTypeSSH {
-		return nil, http.StatusBadRequest, fmt.Errorf("executor %q is not an SSH executor", executorID)
-	}
-	target, err := sshTargetFromExecutorConfig(executor.Config)
-	if err != nil {
-		return nil, http.StatusBadRequest, err
-	}
-	return target, http.StatusOK, nil
-}
-
-// sshTargetFromExecutorConfig projects an executor.Config into the
-// SSHConnConfig the dialer expects. Keeps the handler decoupled from
-// lifecycle's internal metadata-vs-config representation.
-func sshTargetFromExecutorConfig(cfg map[string]string) (*lifecycle.SSHTarget, error) {
-	if cfg == nil {
-		return nil, fmt.Errorf("ssh executor has no config")
-	}
-	port := 0
-	if p := strings.TrimSpace(cfg["ssh_port"]); p != "" {
-		n, err := strconv.Atoi(p)
-		if err != nil || n < 1 || n > 65535 {
-			return nil, fmt.Errorf("invalid ssh_port %q", p)
-		}
-		port = n
-	}
-	return lifecycle.ResolveSSHTarget(lifecycle.SSHConnConfig{
-		HostAlias:         cfg["ssh_host_alias"],
-		Host:              cfg["ssh_host"],
-		Port:              port,
-		User:              cfg["ssh_user"],
-		IdentitySource:    lifecycle.SSHIdentitySource(cfg["ssh_identity_source"]),
-		IdentityFile:      cfg["ssh_identity_file"],
-		ProxyJump:         cfg["ssh_proxy_jump"],
-		PinnedFingerprint: cfg["ssh_host_fingerprint"],
-	})
+	return lifecycle.SSHCompatibleShell(shell, platform)
 }
 
 // --- WS handlers ---
@@ -477,6 +446,10 @@ func (h *Handler) wsListSessions(ctx context.Context, msg *ws.Message) (*ws.Mess
 	}
 	rows, err := h.listSessions(ctx, payload.ExecutorID)
 	if err != nil {
+		if errors.Is(err, models.ErrExecutorNotFound) {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "executor not found", nil)
+		}
+
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, err.Error(), nil)
 	}
 	return ws.NewResponse(msg.ID, msg.Action, rows)
@@ -484,10 +457,7 @@ func (h *Handler) wsListSessions(ctx context.Context, msg *ws.Message) (*ws.Mess
 
 // --- Business logic ---
 
-// runTest performs the SSH-test sequence: dial without a pinned fingerprint
-// (so the host key is observed but not yet trusted), probe remote OS/arch,
-// then dry-run the agentctl-upload-or-skip step. The UI gates the "Trust this
-// host" checkbox on result.Success && result.Fingerprint != "".
+// runTest checks the remote platform using the selected connection revision.
 func (h *Handler) runTest(ctx context.Context, req TestRequest) *TestResult {
 	start := time.Now()
 	result := &TestResult{}
@@ -496,16 +466,11 @@ func (h *Handler) runTest(ctx context.Context, req TestRequest) *TestResult {
 		return result
 	}
 
-	target, err := h.testResolveTarget(req, result)
+	client, cleanup, err := h.testOpen(ctx, req, result)
 	if err != nil {
 		return finalize()
 	}
-
-	client, err := h.testHandshake(ctx, target, result)
-	if err != nil {
-		return finalize()
-	}
-	defer func() { _ = client.Close() }()
+	defer cleanup()
 
 	infoCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -518,50 +483,6 @@ func (h *Handler) runTest(ctx context.Context, req TestRequest) *TestResult {
 
 	result.Success = true
 	return finalize()
-}
-
-func (h *Handler) testResolveTarget(req TestRequest, result *TestResult) (*lifecycle.SSHTarget, error) {
-	target, err := lifecycle.ResolveSSHTarget(lifecycle.SSHConnConfig{
-		HostAlias:      req.HostAlias,
-		Host:           req.Host,
-		Port:           req.Port,
-		User:           req.User,
-		IdentitySource: lifecycle.SSHIdentitySource(req.IdentitySrc),
-		IdentityFile:   req.IdentityFile,
-		ProxyJump:      req.ProxyJump,
-		// Deliberately empty PinnedFingerprint — first-connect / test mode.
-	})
-	if err != nil {
-		result.Steps = append(result.Steps, TestStep{Name: "Resolve target", Success: false, Error: err.Error()})
-		result.Error = err.Error()
-		return nil, err
-	}
-	result.Steps = append(result.Steps, TestStep{
-		Name:    "Resolve target",
-		Success: true,
-		Output:  fmt.Sprintf("%s@%s:%d (identity=%s)", target.User, target.Host, target.Port, target.IdentitySource),
-	})
-	return target, nil
-}
-
-func (h *Handler) testHandshake(
-	ctx context.Context, target *lifecycle.SSHTarget, result *TestResult,
-) (*ssh.Client, error) {
-	stepStart := time.Now()
-	client, err := lifecycle.DialSSH(ctx, target)
-	step := TestStep{Name: "SSH handshake", DurationMs: time.Since(stepStart).Milliseconds()}
-	if err != nil {
-		step.Success = false
-		step.Error = err.Error()
-		result.Steps = append(result.Steps, step)
-		result.Error = err.Error()
-		return nil, err
-	}
-	step.Success = true
-	result.Fingerprint = target.ObservedFingerprint
-	step.Output = "fingerprint=" + result.Fingerprint
-	result.Steps = append(result.Steps, step)
-	return client, nil
 }
 
 func (h *Handler) testProbeAndPlatform(ctx context.Context, client *ssh.Client, result *TestResult) (lifecycle.SSHRemotePlatform, error) {
@@ -578,7 +499,7 @@ func (h *Handler) testProbeAndPlatform(ctx context.Context, client *ssh.Client, 
 	result.GitVersion = info.GitVer
 	result.Steps = append(result.Steps, TestStep{Name: "Probe remote", Success: true, Output: info.UnameAll})
 
-	if err := lifecycle.SSHRequireSupportedRemotePlatform(info.Platform); err != nil {
+	if err := lifecycle.SSHRequireSupportedExecutorPlatform(info.Platform); err != nil {
 		result.Steps = append(result.Steps, TestStep{Name: "Verify platform", Success: false, Error: err.Error()})
 		result.Error = err.Error()
 		return lifecycle.SSHRemotePlatform{}, err
@@ -668,6 +589,13 @@ func (h *Handler) testAgentctlCache(
 // If that count ever grows materially we should add a batch List by
 // session-ID method to the repo and resolve in one query.
 func (h *Handler) listSessions(ctx context.Context, executorID string) ([]SessionRow, error) {
+	if checker, ok := h.executorFetcher.(interface {
+		AuthorizeExecutorConfiguration(context.Context, string, string) error
+	}); ok {
+		if err := checker.AuthorizeExecutorConfiguration(ctx, executorID, ""); err != nil {
+			return nil, models.ErrExecutorNotFound
+		}
+	}
 	rows, err := h.repo.ListExecutorsRunning(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list ssh sessions: %w", err)
@@ -680,6 +608,17 @@ func (h *Handler) listSessions(ctx context.Context, executorID string) ([]Sessio
 		}
 		if run.Runtime != agentruntime.RuntimeSSH {
 			continue
+		}
+		if checker, ok := h.executorFetcher.(interface {
+			AuthorizeExecutorConfiguration(context.Context, string, string) error
+		}); ok {
+			session, err := h.repo.GetTaskSession(ctx, run.SessionID)
+			if err != nil || session == nil {
+				continue
+			}
+			if err := checker.AuthorizeExecutorConfiguration(ctx, session.ExecutorID, session.ExecutorProfileID); err != nil {
+				continue
+			}
 		}
 		if !h.sessionBelongsToExecutor(ctx, run, executorID) {
 			continue

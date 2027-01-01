@@ -86,7 +86,9 @@ describe("buildWorkspacesBranch", () => {
       `/settings/workspaces/${WORKSPACE_ID}/workflows`,
       `/settings/workspaces/${WORKSPACE_ID}/integrations`,
       `/settings/workspaces/${WORKSPACE_ID}/automations`,
+      `/settings/workspaces/${WORKSPACE_ID}/profile-credentials`,
       `/settings/workspaces/${WORKSPACE_ID}/secrets`,
+      `/settings/workspaces/${WORKSPACE_ID}/mcp-servers`,
     ]);
   });
 
@@ -177,7 +179,6 @@ describe("buildWorkspacesBranch integration visibility", () => {
     const [workspace] = buildWorkspacesBranch(WORKSPACES);
 
     expect(integrationSlugsOf(workspace.children ?? [])).toEqual([
-      "azure-devops",
       "github",
       "gitlab",
       "jira",
@@ -190,10 +191,10 @@ describe("buildWorkspacesBranch integration visibility", () => {
     const [workspace] = buildWorkspacesBranch(
       WORKSPACES,
       null,
-      () => new Set(["azure-devops", "linear"] as const),
+      () => new Set(["gitlab", "linear"] as const),
     );
 
-    expect(integrationSlugsOf(workspace.children ?? [])).toEqual(["azure-devops", "linear"]);
+    expect(integrationSlugsOf(workspace.children ?? [])).toEqual(["gitlab", "linear"]);
   });
 
   it("resolves the visible set per workspace, since the toggles are per workspace", () => {
@@ -331,13 +332,11 @@ describe("buildAgentsBranch", () => {
 });
 
 describe("buildExecutorsBranch", () => {
-  it("uses the executor-scoped profile route, the one with an executor crumb", () => {
+  it("uses the canonical profile route", () => {
     const [executor] = buildExecutorsBranch(EXECUTORS);
 
     expect(executor.href).toBe("/settings/executor/exec-1");
-    expect(hrefsOf(executor.children ?? [])).toEqual([
-      "/settings/executor/exec-1/profile/exec-profile-1",
-    ]);
+    expect(hrefsOf(executor.children ?? [])).toEqual(["/settings/executors/exec-profile-1"]);
   });
 
   it("makes a configured Kubernetes executor disclosure-only and links its profile root", () => {
@@ -446,12 +445,12 @@ describe("findActiveNodePath", () => {
   });
 
   it("stops at the row when the route has no node — the row stays active", () => {
-    // The install catalogue is not an agent, and the flat profile spelling has
-    // no executor to nest under. Both are the row's own pages.
+    // The install catalogue is not an agent, and an unknown profile has no
+    // executor to nest under. Both are the row's own pages.
     expect(findActiveNodePath(forest, "/settings/agents/browse")).toEqual([
       settingsMenuRowKey("/settings/agents"),
     ]);
-    expect(findActiveNodePath(forest, "/settings/executors/exec-profile-1")).toEqual([
+    expect(findActiveNodePath(forest, "/settings/executors/unknown-profile")).toEqual([
       settingsMenuRowKey(EXECUTORS_HREF),
     ]);
   });
@@ -505,4 +504,22 @@ describe("key path helpers", () => {
     expect(findNodeKeyPath(workspaces, "workspace:deleted")).toEqual([]);
     expect(findSubtreeKeys(workspaces, "workspace:deleted")).toEqual([]);
   });
+});
+
+// @covers AC-EXECUTORS-SSH-CONNECTIONS-004.6
+it("offers SSH management before profiles even with no executor records", () => {
+  const [ssh] = buildExecutorsBranch([], { sshEligible: true });
+  expect(ssh).toMatchObject({
+    href: "/settings/executors/ssh-connections",
+    label: { key: "settings:sshManager.title" },
+  });
+  expect(ssh.children).toBeUndefined();
+  expect(buildExecutorsBranch([])).toEqual([]);
+  const [sshEntry, policy, executor] = buildExecutorsBranch(EXECUTORS, {
+    sshEligible: true,
+    canManagePolicy: true,
+  });
+  expect(sshEntry).toEqual(ssh);
+  expect(policy.href).toBe("/settings/executors/executor-policy");
+  expect(executor).toEqual(buildExecutorsBranch(EXECUTORS)[0]);
 });

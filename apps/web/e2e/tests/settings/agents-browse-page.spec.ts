@@ -1,11 +1,14 @@
 import { test, expect } from "../../fixtures/test-base";
 import type { ListAvailableAgentsResponse } from "../../../lib/types/http";
+import { serializeInlineScriptJSON } from "../../helpers/inline-script-json";
+import { waitForHttp, watchWs } from "../../helpers/causal-waits";
+import { installOpenCodeReinstallFixture } from "./agents-opencode-reinstall-helpers";
 
 // The default mock-agent is discovered as already available (it has an
 // InstallScript, but the catalog filters on !available && install_script), so
 // the catalog would show its "everything installed" state with no install
-// cards. Intercept /api/v1/agents/available and return one unavailable agent
-// with an install script so an install card renders.
+// cards. Seed one unavailable agent in the Go-injected boot payload before the
+// SPA mounts, and keep any later catalog refresh on that same fixture.
 const AVAILABLE_AGENTS = {
   agents: [
     {
@@ -40,22 +43,120 @@ const AVAILABLE_AGENTS = {
 } satisfies ListAvailableAgentsResponse;
 
 test.describe("Agents browse page", () => {
+  test("reinstalls managed OpenCode from its configured card", async ({ testPage }) => {
+    // @covers AC-AGENTS-OPENCODE-V2-001.14
+    const fixture = await installOpenCodeReinstallFixture(testPage);
+    const ws = watchWs(testPage);
+    const subscription = ws.waitForResponse("user.subscribe");
+    await testPage.goto("/settings/agents");
+    await subscription;
+
+    const card = testPage.getByTestId("agent-group-opencode-acp");
+    await expect(card).toBeVisible({ timeout: 15_000 });
+    await expect(card.getByText("Saved OpenCode profile", { exact: true })).toBeVisible();
+    await expect(card.getByText("Not installed", { exact: true })).toBeVisible();
+    const reinstall = card.getByTestId("reinstall-opencode-acp");
+    await expect(reinstall).toBeVisible();
+    await expect(reinstall).toHaveAttribute("href", "/settings/agents/browse?agent=opencode-acp");
+
+    await reinstall.click();
+    await expect(testPage).toHaveURL(/\/settings\/agents\/browse\?agent=opencode-acp$/);
+    const installCards = testPage.locator('[data-testid^="install-card-"]');
+    await expect(installCards.first()).toHaveAttribute("data-testid", "install-card-opencode-acp");
+    const installResponse = waitForHttp(
+      testPage,
+      "POST",
+      /\/api\/v1\/agent-install\/opencode-acp$/,
+    );
+    await testPage.getByTestId("install-button-opencode-acp").click();
+    expect((await installResponse).ok()).toBe(true);
+    await expect.poll(fixture.installRequests).toBe(1);
+    await expect(testPage.getByTestId("install-card-opencode-acp")).toHaveCount(0);
+
+    await testPage.goBack();
+    await expect(card).toBeVisible();
+    await expect(card.getByText("Saved OpenCode profile", { exact: true })).toBeVisible();
+    await expect(card.getByText("Not installed", { exact: true })).toHaveCount(0);
+    await expect(card.getByTestId("reinstall-opencode-acp")).toHaveCount(0);
+
+    const reloadedSettings = Promise.all([
+      ws.waitForResponse("user.subscribe"),
+      waitForHttp(testPage, "GET", /\/api\/v1\/agents\/discovery$/),
+      waitForHttp(testPage, "GET", /\/api\/v1\/agents\/available$/),
+      waitForHttp(testPage, "GET", /\/api\/v1\/agent-update\/status$/),
+    ]);
+    await testPage.reload();
+    const [, discoveryResponse, availableResponse, runtimeStatusResponse] = await reloadedSettings;
+    expect([discoveryResponse.ok(), availableResponse.ok(), runtimeStatusResponse.ok()]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(fixture.profileMutationRequests()).toBe(0);
+    await expect(card).toBeVisible();
+    await expect(card.getByText("Saved OpenCode profile", { exact: true })).toBeVisible();
+    await expect(card.getByText("Not installed", { exact: true })).toHaveCount(0);
+    await expect(card.getByTestId("reinstall-opencode-acp")).toHaveCount(0);
+  });
+
+  test("does not offer Reinstall for a native-only OpenCode runtime", async ({ testPage }) => {
+    // @covers AC-AGENTS-OPENCODE-V2-001.14
+    await installOpenCodeReinstallFixture(testPage, { runtimeSource: "native" });
+    await testPage.goto("/settings/agents");
+
+    const card = testPage.getByTestId("agent-group-opencode-acp");
+    await expect(card).toBeVisible({ timeout: 15_000 });
+    await expect(card.getByText("Saved OpenCode profile", { exact: true })).toBeVisible();
+    await expect(card.getByTestId("reinstall-opencode-acp")).toHaveCount(0);
+  });
+
   test("renders the heading and install cards statically, without a collapsible toggle", async ({
     testPage,
   }) => {
-    await testPage.route("**/api/v1/agents/available**", (route) =>
-      route.fulfill({
-        status: 200,
+    const bootPayloadAssignment = "window.__KANDEV_BOOT_PAYLOAD__=";
+    let bootStateSeeded = false;
+    await testPage.route("**/settings/agents/browse**", async (route) => {
+      const response = await route.fetch();
+      const html = await response.text();
+      const payloadStart = html.indexOf(bootPayloadAssignment);
+      if (payloadStart < 0) throw new Error("Settings shell has no boot payload");
+      const jsonStart = payloadStart + bootPayloadAssignment.length;
+      const scriptEnd = html.indexOf(";</script>", jsonStart);
+      if (scriptEnd < 0) throw new Error("Settings shell boot payload is incomplete");
+      const payload = JSON.parse(html.slice(jsonStart, scriptEnd)) as {
+        initialState?: Record<string, unknown>;
+      };
+      const seededPayload = {
+        ...payload,
+        initialState: {
+          ...payload.initialState,
+          availableAgents: {
+            items: AVAILABLE_AGENTS.agents,
+            tools: [],
+            loading: false,
+            loaded: true,
+          },
+        },
+      };
+      await route.fulfill({
+        response,
+        body: `${html.slice(0, jsonStart)}${serializeInlineScriptJSON(seededPayload)}${html.slice(scriptEnd)}`,
+      });
+      bootStateSeeded = true;
+    });
+    await testPage.route("**/api/v1/agents/available**", async (route) => {
+      await route.fulfill({
         contentType: "application/json",
         body: JSON.stringify(AVAILABLE_AGENTS),
-      }),
-    );
-
+      });
+    });
     await testPage.goto("/settings/agents/browse");
+    expect(bootStateSeeded).toBe(true);
 
     const heading = testPage.getByRole("heading", { name: "Browse available agents" });
     await expect(heading).toBeVisible({ timeout: 15_000 });
-    await expect(testPage.getByTestId("install-card-codex")).toBeVisible();
+
+    await expect(testPage.getByTestId("install-card-codex")).toBeVisible({ timeout: 15_000 });
 
     // PR #2544 wrapped the section in a collapsible whose heading row was a
     // toggle button. Reverted, the heading must be a plain heading: no button
@@ -68,7 +169,7 @@ test.describe("Agents browse page", () => {
     // A role-less clickable wrapper (e.g. <div onClick>) would not surface as
     // a button; clicking the heading must not hide the install cards.
     await heading.click();
-    await expect(testPage.getByTestId("install-card-codex")).toBeVisible();
+    await expect(testPage.getByTestId("install-card-codex")).toBeVisible({ timeout: 15_000 });
 
     // A separately-triggered collapsible (e.g. a toggle button elsewhere in
     // the content) would not be caught by the heading assertions. The page
@@ -98,5 +199,50 @@ test.describe("Agents browse page", () => {
 
     // Compatibility guard: the exact test ID PR #2544 introduced is gone too.
     await expect(testPage.getByTestId("available-to-install-trigger")).toHaveCount(0);
+  });
+
+  test("renders the saved fallback summary after the model badge", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const { agents } = await apiClient.listAgents();
+    const agent = agents.find((candidate) =>
+      candidate.profiles.some((profile) => profile.id === seedData.agentProfileId),
+    );
+    const seedProfile = agent?.profiles.find((profile) => profile.id === seedData.agentProfileId);
+    if (!agent || !seedProfile) {
+      throw new Error("The E2E fixture must provide a configured agent profile");
+    }
+
+    const fallbackModel = "saved-explicit-model";
+    const profileName = "Desktop fallback summary";
+    let profileId: string | undefined;
+
+    try {
+      await testPage.goto("/settings/agents");
+      const seededRow = testPage
+        .getByTestId("agent-profile-row")
+        .filter({ hasText: seedProfile.name });
+      await expect(seededRow).toBeVisible({ timeout: 15_000 });
+
+      const profile = await apiClient.createAgentProfile(agent.id, profileName, {
+        model: seedProfile.model,
+        fallback_model: fallbackModel,
+      });
+      profileId = profile.id;
+      await testPage.reload();
+
+      const row = testPage.getByTestId("agent-profile-row").filter({ hasText: profile.name });
+      await expect(row).toBeVisible({ timeout: 15_000 });
+      await expect(row.locator('[data-slot="badge"]')).toHaveText([
+        profile.model,
+        `fallback: ${fallbackModel}`,
+      ]);
+    } finally {
+      if (profileId) {
+        await apiClient.deleteAgentProfile(profileId, true);
+      }
+    }
   });
 });

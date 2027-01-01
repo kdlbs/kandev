@@ -1,4 +1,3 @@
-import type { TaskSessionState, TaskState } from "@/lib/types/http";
 import { t } from "@/lib/i18n";
 
 export const RECENT_TASKS_STORAGE_KEY = "kandev.recentTasks.v1";
@@ -9,8 +8,6 @@ export type RecentTaskEntry = {
   taskId: string;
   title: string;
   visitedAt: string;
-  taskState?: TaskState | null;
-  sessionState?: TaskSessionState | null;
   repositoryPath?: string | null;
   workflowId?: string | null;
   workflowName?: string | null;
@@ -41,8 +38,6 @@ function normalizeEntry(value: unknown): RecentTaskEntry | null {
     taskId,
     title,
     visitedAt,
-    taskState: optionalString(value.taskState) as TaskState | null,
-    sessionState: optionalString(value.sessionState) as TaskSessionState | null,
     repositoryPath: optionalString(value.repositoryPath),
     workflowId: optionalString(value.workflowId),
     workflowName: optionalString(value.workflowName),

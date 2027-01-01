@@ -5,6 +5,7 @@
 package manifest
 
 import (
+	"bytes"
 	"fmt"
 
 	"gopkg.in/yaml.v3"
@@ -15,6 +16,10 @@ import (
 const MaxActionBodyBytes = 1 << 20
 
 const (
+	// AuthContractV2 declares the private typed verified-claims exchange.
+	// Zero (omitted) preserves legacy webhook auth semantics.
+	AuthContractV2 = 2
+
 	// LegacyAPIVersion preserves the original webhook behavior: an omitted
 	// access field means public.
 	LegacyAPIVersion = 1
@@ -25,13 +30,14 @@ const (
 
 // Manifest is the plugin registration manifest.
 type Manifest struct {
-	ID          string   `yaml:"id" json:"id"`
-	APIVersion  int      `yaml:"api_version" json:"api_version"`
-	Version     string   `yaml:"version" json:"version"`
-	DisplayName string   `yaml:"display_name" json:"display_name"`
-	Description string   `yaml:"description" json:"description"`
-	Author      string   `yaml:"author" json:"author"`
-	Categories  []string `yaml:"categories" json:"categories"`
+	Themes      []ThemeContribution `yaml:"themes,omitempty" json:"themes,omitempty"`
+	ID          string              `yaml:"id" json:"id"`
+	APIVersion  int                 `yaml:"api_version" json:"api_version"`
+	Version     string              `yaml:"version" json:"version"`
+	DisplayName string              `yaml:"display_name" json:"display_name"`
+	Description string              `yaml:"description" json:"description"`
+	Author      string              `yaml:"author" json:"author"`
+	Categories  []string            `yaml:"categories" json:"categories"`
 
 	// Icon is an optional package-relative path (e.g. "icon.svg") to an
 	// image the plugin ships for display in the marketplace and plugin
@@ -54,11 +60,21 @@ type Manifest struct {
 	Endpoints    Endpoints    `yaml:"endpoints" json:"endpoints"`
 	Capabilities Capabilities `yaml:"capabilities" json:"capabilities"`
 
-	Webhooks []Webhook `yaml:"webhooks,omitempty" json:"webhooks,omitempty"`
-	Actions  []Action  `yaml:"actions,omitempty" json:"actions,omitempty"`
+	AutomationConditions   []AutomationCondition   `yaml:"automation_conditions,omitempty" json:"automation_conditions,omitempty"`
+	NotificationFormatters []NotificationFormatter `yaml:"notification_formatters,omitempty" json:"notification_formatters,omitempty"`
+
+	Webhooks         []Webhook         `yaml:"webhooks,omitempty" json:"webhooks,omitempty"`
+	Actions          []Action          `yaml:"actions,omitempty" json:"actions,omitempty"`
+	SidebarGroupings []SidebarGrouping `yaml:"sidebar_groupings,omitempty" json:"sidebar_groupings,omitempty"`
 	// RepositoryProviders declares provider IDs this plugin owns while active.
 	// Ownership is checked across active plugins by the runtime registry.
 	RepositoryProviders []string `yaml:"repository_providers,omitempty" json:"repository_providers,omitempty"`
+	// ExecutorProviders declares remote compute providers this plugin owns.
+	ExecutorProviders []ExecutorProvider `yaml:"executor_providers,omitempty" json:"executor_providers,omitempty"`
+	// SourceIssueProviders declares tracker provider IDs this plugin owns while
+	// active. Ownership is checked across active plugins by the runtime
+	// registry, and jira/linear stay reserved for the native integrations.
+	SourceIssueProviders []string `yaml:"source_issue_providers,omitempty" json:"source_issue_providers,omitempty"`
 	// ReferenceSources declares composer sources this plugin owns while active.
 	ReferenceSources []ReferenceSource `yaml:"reference_sources,omitempty" json:"reference_sources,omitempty"`
 
@@ -68,6 +84,10 @@ type Manifest struct {
 	// webhook keys — the login button navigates to that webhook, which
 	// 302-redirects the browser to the IdP.
 	AuthProviders []AuthProvider `yaml:"auth_providers,omitempty" json:"auth_providers,omitempty"`
+	// AuthContract declares the private verified-claims contract. Omitted (0)
+	// keeps legacy v1 webhook semantics; 2 requires capabilities.auth and a
+	// native binary runtime.
+	AuthContract int `yaml:"auth_contract,omitempty" json:"auth_contract,omitempty"`
 
 	ConfigSchema map[string]any `yaml:"config_schema,omitempty" json:"config_schema,omitempty"`
 	AgentTools   []AgentTool    `yaml:"agent_tools,omitempty" json:"agent_tools,omitempty"`
@@ -84,19 +104,56 @@ type Manifest struct {
 }
 
 const (
-	AgentToolSurfaceKanban = "kanban-task"
-	AgentToolSurfaceOffice = "office-task"
+	AgentToolSurfaceKanban      = "kanban-task"
+	AgentToolSurfaceOffice      = "office-task"
+	AgentToolSurfaceManaged     = "managed-conversation"
+	AgentToolSurfaceAutomation  = "automation"
+	AgentToolSurfaceCoordinator = "coordinator"
+	AgentToolSurfaceExternal    = "external"
+)
+
+const (
+	// AgentToolInvocationScopeTask is the default scope: the operation
+	// requires the task identity bound to its execution.
+	AgentToolInvocationScopeTask = "task"
+	// AgentToolInvocationScopeInstance marks a read that does not require task
+	// identity and may therefore be exposed to instance-only contexts.
+	AgentToolInvocationScopeInstance = "instance"
+	// AgentToolInvocationScopeWorkspace marks a read that requires a
+	// host-verified workspace on the external surface.
+	AgentToolInvocationScopeWorkspace = "workspace"
+	// AgentToolWorkspaceArgument is the host-owned external argument that
+	// carries the verified workspace ID. Plugin input schemas cannot declare it.
+	AgentToolWorkspaceArgument = "kandev_workspace_id"
 )
 
 // AgentTool is an MCP tool a plugin contributes to matching task sessions.
 // The exposed MCP name is derived by the host and is not author-controlled.
 type AgentTool struct {
-	Name         string               `yaml:"name" json:"name"`
-	Description  string               `yaml:"description" json:"description"`
-	Surfaces     []string             `yaml:"surfaces" json:"surfaces"`
-	InputSchema  map[string]any       `yaml:"input_schema" json:"input_schema"`
-	OutputSchema map[string]any       `yaml:"output_schema,omitempty" json:"output_schema,omitempty"`
-	Annotations  AgentToolAnnotations `yaml:"annotations,omitempty" json:"annotations,omitempty"`
+	Name            string               `yaml:"name" json:"name"`
+	Description     string               `yaml:"description" json:"description"`
+	Surfaces        []string             `yaml:"surfaces" json:"surfaces"`
+	InvocationScope string               `yaml:"invocation_scope,omitempty" json:"invocation_scope,omitempty"`
+	InputSchema     map[string]any       `yaml:"input_schema" json:"input_schema"`
+	OutputSchema    map[string]any       `yaml:"output_schema,omitempty" json:"output_schema,omitempty"`
+	Annotations     AgentToolAnnotations `yaml:"annotations,omitempty" json:"annotations,omitempty"`
+}
+
+// NormalizedInvocationScope returns the explicit scope, defaulting an omitted
+// value to the historical task scope.
+func (t AgentTool) NormalizedInvocationScope() string {
+	if t.InvocationScope == "" {
+		return AgentToolInvocationScopeTask
+	}
+	return t.InvocationScope
+}
+
+// IsInstanceRead reports whether the declaration explicitly opts into
+// instance scope and carries the true read-only hint required by the
+// instance-only MCP contexts.
+func (t AgentTool) IsInstanceRead() bool {
+	return t.NormalizedInvocationScope() == AgentToolInvocationScopeInstance &&
+		t.Annotations.ReadOnlyHint != nil && *t.Annotations.ReadOnlyHint
 }
 
 // AgentToolAnnotations are MCP hints. Nil values preserve omission so the
@@ -152,6 +209,44 @@ type Capabilities struct {
 	// browser session's user with no Go backend of its own (Approach D1,
 	// docs/decisions/2026-08-01-per-user-plugin-storage.md).
 	UserState bool `yaml:"user_state,omitempty" json:"user_state,omitempty"`
+	// AgentConversation gates the plugin's access to managed workspace agent
+	// conversations (EnsureAgentConversation / DispatchAgentConversation /
+	// DeleteAgentConversation Host RPCs). A plugin holding this capability can
+	// create, prompt, and delete a hidden workflowless ephemeral task/session
+	// per (plugin_id, workspace_id, conversation_key). The host owns identity,
+	// visibility, and lifecycle — the plugin never receives raw database or
+	// user identity through this surface.
+	AgentConversation bool `yaml:"agent_conversation,omitempty" json:"agent_conversation,omitempty"`
+	// ExecutorProvider permits the plugin to allocate and manage remote
+	// execution environments through the host's operation-scoped provider API.
+	ExecutorProvider bool `yaml:"executor_provider,omitempty" json:"executor_provider,omitempty"`
+}
+
+// ExecutorProvider describes one provider implementation owned by a plugin.
+// Provider identities are derived as plugin:<plugin-id>:<key>.
+type ExecutorProvider struct {
+	Key                    string                       `yaml:"key" json:"key"`
+	DisplayName            string                       `yaml:"display_name" json:"display_name"`
+	Description            string                       `yaml:"description" json:"description"`
+	LocalizedMessages      map[string]string            `yaml:"localized_messages,omitempty" json:"localized_messages,omitempty"`
+	ContractVersion        int                          `yaml:"contract_version" json:"contract_version"`
+	SupportedStateVersions []int                        `yaml:"supported_state_versions" json:"supported_state_versions"`
+	ProfileSchema          map[string]any               `yaml:"profile_schema" json:"profile_schema"`
+	ResourceStateSchema    map[string]any               `yaml:"resource_state_schema" json:"resource_state_schema"`
+	Capabilities           ExecutorProviderCapabilities `yaml:"capabilities" json:"capabilities"`
+}
+
+// ExecutorProviderCapabilities is the maximum feature set a provider can
+// offer. Profile and inspected resource capabilities can only narrow it.
+type ExecutorProviderCapabilities struct {
+	Terminal            bool   `yaml:"terminal,omitempty" json:"terminal,omitempty"`
+	Files               bool   `yaml:"files,omitempty" json:"files,omitempty"`
+	Git                 bool   `yaml:"git,omitempty" json:"git,omitempty"`
+	EmbeddedEditor      bool   `yaml:"embedded_editor,omitempty" json:"embedded_editor,omitempty"`
+	Preview             bool   `yaml:"preview,omitempty" json:"preview,omitempty"`
+	Reattach            bool   `yaml:"reattach,omitempty" json:"reattach,omitempty"`
+	Retention           string `yaml:"retention" json:"retention"`
+	MaximumLifetimeSecs int64  `yaml:"maximum_lifetime_seconds,omitempty" json:"maximum_lifetime_seconds,omitempty"`
 }
 
 // AuthProvider is a login option a plugin contributes to the pre-auth login
@@ -202,18 +297,20 @@ func (w Webhook) EffectiveMaxBodyBytes() int64 {
 // actions always pass through Kandev's normal request authentication and
 // resource authorization before reaching the plugin.
 type Action struct {
-	Key           string `yaml:"key" json:"key"`
-	ResourceScope string `yaml:"scope" json:"scope"`
-	Access        string `yaml:"access,omitempty" json:"access,omitempty"`
-	MaxBodyBytes  int    `yaml:"max_body_bytes" json:"max_body_bytes"`
+	Key             string `yaml:"key" json:"key"`
+	ResourceScope   string `yaml:"scope" json:"scope"`
+	Access          string `yaml:"access,omitempty" json:"access,omitempty"`
+	MaxBodyBytes    int    `yaml:"max_body_bytes" json:"max_body_bytes"`
+	LiveUsageSource bool   `yaml:"live_usage_source,omitempty" json:"live_usage_source,omitempty"`
 }
 
 const (
-	ActionScopeWorkspace      = "workspace"
-	ActionScopeTask           = "task"
-	ActionScopeRepository     = "repository"
-	ActionAccessAuthenticated = "authenticated"
-	ActionAccessAdmin         = "admin"
+	ActionScopeWorkspace            = "workspace"
+	ActionScopeTask                 = "task"
+	ActionScopeRepository           = "repository"
+	ActionScopeNotificationProvider = "notification_provider"
+	ActionAccessAuthenticated       = "authenticated"
+	ActionAccessAdmin               = "admin"
 )
 
 // EffectiveAccess preserves the original action contract: actions are
@@ -235,6 +332,7 @@ func (a *Action) UnmarshalYAML(value *yaml.Node) error {
 		LegacyResourceScope string `yaml:"resource_scope"`
 		Access              string `yaml:"access"`
 		MaxBodyBytes        int    `yaml:"max_body_bytes"`
+		LiveUsageSource     bool   `yaml:"live_usage_source"`
 	}
 	if err := value.Decode(&raw); err != nil {
 		return err
@@ -249,6 +347,7 @@ func (a *Action) UnmarshalYAML(value *yaml.Node) error {
 	}
 	a.Access = raw.Access
 	a.MaxBodyBytes = raw.MaxBodyBytes
+	a.LiveUsageSource = raw.LiveUsageSource
 	return nil
 }
 
@@ -272,6 +371,7 @@ type ReferenceSource struct {
 // optional/secondary when a bundle is declared: native routes come from the
 // bundle at runtime.
 type UISection struct {
+	FileViewers []FileViewer   `yaml:"file_viewers,omitempty" json:"file_viewers,omitempty"`
 	Pages       []UIPage       `yaml:"pages,omitempty" json:"pages,omitempty"`
 	Bundle      string         `yaml:"bundle,omitempty" json:"bundle,omitempty"`
 	Styles      []string       `yaml:"styles,omitempty" json:"styles,omitempty"`
@@ -329,5 +429,25 @@ func Parse(data []byte) (*Manifest, error) {
 	if err := yaml.Unmarshal(data, &m); err != nil {
 		return nil, err
 	}
+	if m.IsThemeDistribution() {
+		decoder := yaml.NewDecoder(bytes.NewReader(data))
+		decoder.KnownFields(true)
+		if err := decoder.Decode(&m); err != nil {
+			return nil, err
+		}
+	}
+	for i := range m.AgentTools {
+		if m.AgentTools[i].InvocationScope == "" {
+			m.AgentTools[i].InvocationScope = AgentToolInvocationScopeTask
+		}
+	}
 	return &m, nil
+}
+
+// FileViewer declares the exact formats a native UI contribution can preview.
+type FileViewer struct {
+	ReadMode   string   `yaml:"read_mode,omitempty" json:"read_mode,omitempty"`
+	ID         string   `yaml:"id" json:"id"`
+	Title      string   `yaml:"title" json:"title"`
+	Extensions []string `yaml:"extensions" json:"extensions"`
 }

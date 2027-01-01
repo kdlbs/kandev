@@ -1,14 +1,17 @@
 "use client";
 
-import type { Message, TaskPendingAction } from "@/lib/types/http";
+import type { ClarificationRequestMetadata, Message, TaskPendingAction } from "@/lib/types/http";
 import type { TaskStatusSummaryActiveError } from "@/lib/types/task-status-summary";
 import { extractKandevStem } from "./messages/kandev/parse";
 
 export type SubagentTaskPayload = {
+  name?: string;
+  provider?: "copilot";
   description?: string;
   prompt?: string;
   subagent_type?: string;
   status?: string; // result lifecycle, e.g. "complete" | "error" | "async_launched"
+  resume_count?: number; // Claude background subagent resumes
   agent_id?: string; // Claude
   model?: string; // OpenCode, e.g. "opencode/big-pickle"
   child_session_id?: string; // OpenCode child session
@@ -30,6 +33,18 @@ export type GenericPayload = {
   name?: string;
   input?: unknown;
   output?: unknown;
+  subagent_control?: "wait" | "close" | "message" | "read" | "list" | "resume";
+};
+
+export type ContextCompactionPayload = {
+  compaction_id?: string;
+  status?: "in_progress" | "completed" | "failed" | "cancelled" | string;
+  summary?: string;
+  error?: string;
+  trigger?: string;
+  pre_tokens?: number;
+  post_tokens?: number;
+  duration_ms?: number;
 };
 
 // MonitorView is the structured shape the kandev ACP adapter writes into the
@@ -88,15 +103,24 @@ export type CodeSearchPayload = {
 
 export type FileMutation = {
   type?: string;
+  file_path?: string;
   content?: string;
   old_content?: string;
   new_content?: string;
   diff?: string;
+  new_path?: string;
+  start_line?: number;
+  end_line?: number;
+  additions?: number;
+  deletions?: number;
+  line_count?: number;
 };
 
 export type ModifyFilePayload = {
   file_path?: string;
   mutations?: FileMutation[];
+  omitted?: boolean;
+  error?: string;
 };
 
 export type ShellExecOutputSummary = {
@@ -132,6 +156,17 @@ export function hasPendingClarification(
   return hasPendingClarificationMessage || pendingAction === "clarification";
 }
 
+export function shouldShowCancelAgent(
+  isWorking: boolean,
+  pendingClarification: Message | null | undefined,
+  sessionId: string | null,
+): boolean {
+  if (!sessionId) return false;
+  if (!pendingClarification) return isWorking;
+  return !(pendingClarification.metadata as ClarificationRequestMetadata | undefined)
+    ?.agent_disconnected;
+}
+
 export type ShellExecPayload = {
   command?: string;
   work_dir?: string;
@@ -157,6 +192,7 @@ export type NormalizedPayload = {
   modify_file?: ModifyFilePayload;
   shell_exec?: ShellExecPayload;
   http_request?: HttpRequestPayload;
+  context_compaction?: ContextCompactionPayload;
 };
 
 export type ToolCallMetadata = {
@@ -173,7 +209,8 @@ export type ToolCallMetadata = {
     | "success"
     | "error"
     | "failed"
-    | "cancelled";
+    | "cancelled"
+    | "unknown";
   args?: Record<string, unknown>;
   result?: string;
   normalized?: NormalizedPayload;
@@ -181,13 +218,33 @@ export type ToolCallMetadata = {
 
 // Tool names are duplicated across transport fields. Keep one scanner so
 // renderer dispatch and transcript grouping cannot disagree.
+function hasForeignKandevProvider(input: unknown): boolean {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return false;
+  const rawInput = (input as Record<string, unknown>).raw_input;
+  if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) return false;
+  const rawInputRecord = rawInput as Record<string, unknown>;
+  return ["providerIdentifier", "server"].some((field) => {
+    if (!Object.hasOwn(rawInputRecord, field)) return false;
+    const provider = rawInputRecord[field];
+    return typeof provider !== "string" || provider.trim() !== "kandev";
+  });
+}
+
+function legacyKandevToolCandidates(
+  metadata: ToolCallMetadata | undefined,
+  message: Message,
+): Array<string | undefined> {
+  if (hasForeignKandevProvider(metadata?.normalized?.generic?.input)) return [];
+  return [metadata?.tool_name, metadata?.title, message.content || undefined];
+}
+
 export function kandevToolStemOf(message: Message): string | null {
   const metadata = message.metadata as ToolCallMetadata | undefined;
   const normalizedName = metadata?.normalized?.generic?.name;
   const normalizedStem = extractKandevStem(normalizedName);
   if (normalizedStem) return normalizedStem;
   if (normalizedName && /\/|__|\./.test(normalizedName)) return null;
-  const candidates = [metadata?.tool_name, metadata?.title, message.content || undefined];
+  const candidates = legacyKandevToolCandidates(metadata, message);
   for (const candidate of candidates) {
     const stem = extractKandevStem(candidate);
     if (stem) return stem;
@@ -205,6 +262,11 @@ export function isSubagentMessage(message: Message): boolean {
   return metadata?.normalized?.kind === "subagent_task";
 }
 
+export function isContextCompactionMessage(message: Message): boolean {
+  const metadata = message.metadata as ToolCallMetadata | undefined;
+  return metadata?.normalized?.kind === "context_compaction";
+}
+
 export type TaskLaunchErrorIdentity = Pick<TaskStatusSummaryActiveError, "session_id" | "stamp">;
 
 export function shouldRenderStoppedSessionBanner(input: {
@@ -212,17 +274,20 @@ export function shouldRenderStoppedSessionBanner(input: {
   isCompleted: boolean;
   executorUnavailable: boolean;
   launchErrorOwned?: boolean;
+  uncertainDelivery?: boolean;
 }): boolean {
   return (
-    !input.launchErrorOwned && (input.isFailed || input.isCompleted || input.executorUnavailable)
+    (input.uncertainDelivery && !input.isCompleted) ||
+    (!input.launchErrorOwned && (input.isFailed || input.isCompleted || input.executorUnavailable))
   );
 }
 
 export function shouldHideChatInputForLaunchError(input: {
   isFailed: boolean;
   launchErrorOwned?: boolean;
+  uncertainDelivery?: boolean;
 }): boolean {
-  return input.launchErrorOwned === true && input.isFailed;
+  return input.launchErrorOwned === true && input.isFailed && !input.uncertainDelivery;
 }
 
 /** Matches one rendered error surface to the task-owned launch error. */
@@ -268,7 +333,7 @@ export type StatusMetadata = {
   status?: string;
   stage?: string;
   message?: string;
-  variant?: "default" | "warning" | "error";
+  variant?: "default" | "warning" | "error" | "resume_settings_provider_restored";
   cancelled?: boolean;
   // Transient provider-error retry state. Present on the yellow "retrying"
   // status message the orchestrator emits during backoff.
@@ -278,9 +343,16 @@ export type StatusMetadata = {
   retry_in_seconds?: number;
   retry_at?: string;
   failure_code?: string;
+  effective_model_known?: boolean;
+  effective_model_id?: string;
+  effective_model_name?: string;
+  effective_mode_known?: boolean;
+  effective_mode_id?: string;
+  resolved_error_stamp?: string;
   // Running-only action notices are hidden once the session settles. They use
   // compact neutral presentation instead of the normal recovery/error card.
   action_visibility?: "running";
+  copilot_interruption_notice?: "clarification" | "tool";
 };
 
 export type RecoveryAuthMethod = {
@@ -311,6 +383,7 @@ export type MessageAction = {
   type: "archive_task" | "delete_task" | "ws_request";
   label: string;
   tooltip?: string;
+  tooltip_key?: string;
   variant?: "default" | "destructive";
   icon?: string;
   params?: Record<string, unknown>;
@@ -343,6 +416,24 @@ export type RichMetadata = {
   diff?: unknown;
   content_blocks?: ContentBlock[];
 };
+
+/** True when agent message metadata renders content beyond its text body. */
+export function hasVisibleRichContent(metadata: unknown): boolean {
+  if (!metadata || typeof metadata !== "object") return false;
+  const rich = metadata as RichMetadata;
+  return (
+    Boolean(rich.thinking) ||
+    (Array.isArray(rich.todos) && rich.todos.length > 0) ||
+    Boolean(rich.diff) ||
+    (Array.isArray(rich.content_blocks) &&
+      rich.content_blocks.some(
+        (block) =>
+          !!block &&
+          typeof block === "object" &&
+          (block.type === "image" || block.type === "resource_link"),
+      ))
+  );
+}
 
 export type DiffPayload = {
   hunks: string[];

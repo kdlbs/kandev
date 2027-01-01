@@ -67,3 +67,15 @@ describe("EnvironmentInfo Kubernetes details", () => {
     expect(screen.queryByText("No resource details available.")).toBeNull();
   });
 });
+
+it("omits the empty resource message for a Sprite without an assigned sandbox ID", () => {
+  render(
+    <EnvironmentInfo
+      env={{ ...ENVIRONMENT, executor_type: "sprites" }}
+      container={null}
+      loading={false}
+    />,
+  );
+  expect(screen.getByText("Sprites sandbox")).toBeTruthy();
+  expect(screen.queryByText("No resource details available.")).toBeNull();
+});

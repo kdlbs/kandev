@@ -1,29 +1,21 @@
 "use client";
+import { useSidebarViewTransition } from "@/hooks/domains/sidebar/use-sidebar-view-transition";
 
 import { useRef, type ComponentProps, type RefObject } from "react";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from "@kandev/ui/drawer";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
-import { useAppStore } from "@/components/state-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
-import type { FilterClause, SidebarView } from "@/lib/state/slices/ui/sidebar-view-types";
-import {
-  SidebarViewEditor,
-  createSidebarFilterClause,
-  createSidebarViewEditorCurrent,
-} from "./sidebar-view-editor";
+import { SidebarViewEditor } from "./sidebar-view-editor";
 import { ViewHeaderRow } from "./view-manager";
 import { useTranslation } from "react-i18next";
 import { isActionConfirmationTarget } from "@/components/confirmation/action-confirm-popover";
 import { SavedTaskViewDeleteConfirmation } from "@/components/confirmation/saved-task-view-delete-confirmation";
-import {
-  useSavedTaskViewDeleteConfirmation,
-  type SavedTaskViewDeleteTarget,
-} from "@/components/confirmation/use-saved-task-view-delete-confirmation";
-import { sidebarViewName } from "@/lib/state/slices/ui/sidebar-view-builtins";
+import { type SavedTaskViewDeleteTarget } from "@/components/confirmation/use-saved-task-view-delete-confirmation";
 import {
   MobileConfirmationHost,
   MobileConfirmationHostBody,
 } from "@/components/confirmation/mobile-confirmation-host";
+import { useSidebarViewEditorController } from "./use-sidebar-view-editor-controller";
 
 type Props = {
   trigger: React.ReactNode;
@@ -35,12 +27,48 @@ type Props = {
 
 type SidebarFilterSurfaceProps = Pick<Props, "trigger" | "open" | "onOpenChange"> & {
   editor: React.ReactNode;
+  contentRef: RefObject<HTMLDivElement | null>;
   deletion: {
     target: SavedTaskViewDeleteTarget | null;
     anchorRef: RefObject<HTMLButtonElement | null>;
     close: () => void;
   };
 };
+
+function preventReorderDismissal(event: KeyboardEvent, content: HTMLDivElement | null) {
+  if (content?.querySelector('[data-sidebar-reorder-list] [data-dragging="true"]')) {
+    // Keep the surface mounted while the keyboard sensor receives Escape during bubbling.
+    event.preventDefault();
+  }
+}
+
+function inlineViewDeleteConfirmation({
+  shouldRender,
+  target,
+  anchorRef,
+  close,
+  onConfirm,
+}: {
+  shouldRender: boolean;
+  target: SavedTaskViewDeleteTarget | null;
+  anchorRef: RefObject<HTMLButtonElement | null>;
+  close: () => void;
+  onConfirm: (viewId: string) => void;
+}) {
+  if (!shouldRender || !target) return undefined;
+  return (
+    <SavedTaskViewDeleteConfirmation
+      target={target}
+      presentation="inline"
+      open
+      anchorRef={anchorRef}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) close();
+      }}
+      onConfirm={onConfirm}
+    />
+  );
+}
 
 export function SidebarFilterPopover({
   trigger,
@@ -50,72 +78,33 @@ export function SidebarFilterPopover({
   onRenameRequestHandled,
 }: Props) {
   const { t } = useTranslation();
-  const views = useAppStore((s) => s.sidebarViews.views);
-  const activeViewId = useAppStore((s) => s.sidebarViews.activeViewId);
-  const storedDraft = useAppStore((s) => s.sidebarViews.draft);
-  const updateDraft = useAppStore((s) => s.updateSidebarDraft);
-  const saveAs = useAppStore((s) => s.saveSidebarDraftAs);
-  const saveOverwrite = useAppStore((s) => s.saveSidebarDraftOverwrite);
-  const discard = useAppStore((s) => s.discardSidebarDraft);
-  const deleteView = useAppStore((s) => s.deleteSidebarView);
-  const renameView = useAppStore((s) => s.renameSidebarView);
   const { usesDesktopWorkbench, isFinePointer } = useResponsiveBreakpoint();
-  const deletion = useSavedTaskViewDeleteConfirmation<HTMLButtonElement>(views);
-  const popoverContentRef = useRef<HTMLDivElement>(null);
-  const activeView: SidebarView | undefined = views.find((view) => view.id === activeViewId);
-  const current = createSidebarViewEditorCurrent(activeView, storedDraft);
-  const hasDraft = !!storedDraft && activeView?.id === storedDraft.baseViewId;
   const usesInlineDeleteConfirmation = !usesDesktopWorkbench || !isFinePointer;
-
-  const inlineDeleteConfirmation =
-    usesInlineDeleteConfirmation && deletion.target ? (
-      <SavedTaskViewDeleteConfirmation
-        target={deletion.target}
-        presentation="inline"
-        open
-        anchorRef={deletion.anchorRef}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) deletion.close();
-        }}
-        onConfirm={deleteView}
-      />
-    ) : undefined;
-  const headerProps: ComponentProps<typeof ViewHeaderRow> = {
-    activeView,
-    hasDraft,
-    canDelete: views.length > 1,
-    onSaveOverwrite: saveOverwrite,
-    onSaveAs: saveAs,
-    onRename: renameView,
-    onDiscard: discard,
-    onDelete: () => {
-      if (!activeView) return;
-      deletion.request({ id: activeView.id, label: sidebarViewName(activeView, t) });
-    },
-    deleteAnchorRef: deletion.anchorRef,
+  const { pending } = useSidebarViewTransition();
+  const controller = useSidebarViewEditorController({
+    isDrawerLayout: !usesDesktopWorkbench,
     deleteDensity: usesInlineDeleteConfirmation ? "touch" : "compact",
-    deleteConfirmation: inlineDeleteConfirmation,
     renameRequestedViewId,
     onRenameRequestHandled,
+  });
+  const { deletion, deleteView } = controller;
+  const popoverContentRef = useRef<HTMLDivElement>(null);
+
+  const inlineDeleteConfirmation = inlineViewDeleteConfirmation({
+    shouldRender: usesInlineDeleteConfirmation,
+    target: deletion.target,
+    anchorRef: deletion.anchorRef,
+    close: deletion.close,
+    onConfirm: deleteView,
+  });
+  const headerProps: ComponentProps<typeof ViewHeaderRow> = {
+    ...controller.headerProps,
+    deleteConfirmation: inlineDeleteConfirmation,
   };
   const editor = (
-    <SidebarViewEditor
-      current={current}
-      isDrawerLayout={!usesDesktopWorkbench}
-      headerProps={headerProps}
-      onUpdate={updateDraft}
-      onAddFilter={() =>
-        updateDraft({ filters: [...current.filters, createSidebarFilterClause()] })
-      }
-      onChangeClause={(next: FilterClause) =>
-        updateDraft({
-          filters: current.filters.map((clause) => (clause.id === next.id ? next : clause)),
-        })
-      }
-      onRemoveClause={(id) =>
-        updateDraft({ filters: current.filters.filter((clause) => clause.id !== id) })
-      }
-    />
+    <SidebarViewPendingSurface pending={pending}>
+      <SidebarViewEditor {...controller.editorProps} headerProps={headerProps} />
+    </SidebarViewPendingSurface>
   );
 
   if (usesDesktopWorkbench) {
@@ -140,6 +129,7 @@ export function SidebarFilterPopover({
       onOpenChange={onOpenChange}
       editor={editor}
       deletion={deletion}
+      contentRef={popoverContentRef}
       title={t("task:sidebarFilters")}
     />
   );
@@ -155,7 +145,6 @@ function DesktopSidebarFilterSurface({
   isFinePointer,
   onDelete,
 }: SidebarFilterSurfaceProps & {
-  contentRef: RefObject<HTMLDivElement | null>;
   isFinePointer: boolean;
   onDelete: (id: string) => void;
 }) {
@@ -175,6 +164,7 @@ function DesktopSidebarFilterSurface({
           style={{ maxHeight: "var(--radix-popper-available-height, calc(100dvh - 1rem))" }}
           align="end"
           data-testid="sidebar-filter-popover"
+          onEscapeKeyDown={(event) => preventReorderDismissal(event, contentRef.current)}
           onFocusOutside={(event) => {
             if (deletion.target && isActionConfirmationTarget(event.target)) event.preventDefault();
           }}
@@ -208,6 +198,7 @@ function MobileSidebarFilterSurface({
   onOpenChange,
   editor,
   deletion,
+  contentRef,
   title,
 }: SidebarFilterSurfaceProps & { title: string }) {
   return (
@@ -222,8 +213,13 @@ function MobileSidebarFilterSurface({
         >
           <DrawerTrigger asChild>{trigger}</DrawerTrigger>
           <DrawerContent
+            ref={contentRef}
             aria-describedby={undefined}
             {...contentProps}
+            onEscapeKeyDown={(event) => {
+              contentProps.onEscapeKeyDown?.(event);
+              if (!event.defaultPrevented) preventReorderDismissal(event, contentRef.current);
+            }}
             data-testid="sidebar-filter-drawer"
             className="h-[min(90dvh,48rem)] max-h-[calc(100dvh-1rem)] overflow-hidden rounded-t-xl"
           >
@@ -242,5 +238,25 @@ function MobileSidebarFilterSurface({
         </Drawer>
       )}
     </MobileConfirmationHost>
+  );
+}
+
+function SidebarViewPendingSurface({
+  pending,
+  children,
+}: {
+  pending: boolean;
+  children: ComponentProps<"fieldset">["children"];
+}) {
+  const { t } = useTranslation();
+  return (
+    <fieldset disabled={pending} aria-busy={pending || undefined} className="min-w-0">
+      {pending && (
+        <span role="status" className="sr-only">
+          {t("common:loadingIndicatorLabel")}
+        </span>
+      )}
+      {children}
+    </fieldset>
   );
 }

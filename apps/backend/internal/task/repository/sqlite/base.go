@@ -4,6 +4,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -11,17 +12,25 @@ import (
 	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/usagehistory"
 	"github.com/kandev/kandev/internal/db"
+	"github.com/kandev/kandev/internal/task/repository/completion"
 )
 
 // Repository provides SQLite-based task storage operations.
 type Repository struct {
+	completionPolicies      []completion.Policy
+	executorBindingGuard    ExecutorBindingGuard
 	db                      *sqlx.DB // writer
 	ro                      *sqlx.DB // reader (read-only pool)
 	ownsDB                  bool
 	log                     *logger.Logger
+	usageHistoryRetainer    usagehistory.Retainer
+	usageHistoryLifecycle   usagehistory.Lifecycle
+	usageHistoryEnabledFlag *bool
 	migrate                 *db.MigrateLogger
 	queuePurgeMu            sync.RWMutex
+	clarificationAdmission  clarificationReadAdmission
 	queuePurger             func(context.Context, string)
 	queuePurgePrepare       func(context.Context, string)
 	queuePurgeNotify        func(context.Context, string)
@@ -37,6 +46,8 @@ type Repository struct {
 	// clockNow is a test-only clock seam. Set it before any concurrent
 	// repository call; it carries no synchronization.
 	clockNow func() time.Time
+	// sidebarQueryStage injects failures at resource boundaries in repository tests.
+	sidebarQueryStage func(string, *sqlx.Tx) error
 	// failCutoverAfter is a test-only failpoint for the worktree ownership
 	// cutover: when set to a cutover step name, the migration aborts at that
 	// step so tests can prove rollback restores the pre-upgrade state.
@@ -45,6 +56,36 @@ type Repository struct {
 	// ownership cutover. It is separate from the worktree failpoint because the
 	// two migrations can be exercised independently in the same repository.
 	failGitSnapshotCutoverAfter string
+	// failNativeRouteOwnersAfter injects an error after a native route owner migration step.
+	failNativeRouteOwnersAfter string
+	// failConversationJournalCleanupAfter is a test-only failpoint for the
+	// atomic removal of the retired conversation journal. It lets migration
+	// tests prove that a failed cleanup leaves the source tables and legacy
+	// tables unchanged for a retry.
+	failConversationJournalCleanupAfter string
+	// agentDeliveryRetentionFailpoint injects transaction failures at durable
+	// retention write boundaries for rollback tests.
+	agentDeliveryRetentionFailpoint func(string) error
+	// agentDeliveryRetentionBeginTxHook observes retention writer transaction
+	// admission so tests can prove an idle pass opens none. Nil in production.
+	agentDeliveryRetentionBeginTxHook func()
+	// agentDeliveryRetentionForceFullPath makes benchmarks run the ordinary
+	// locked proof path even when the preflight proved a protected page. False
+	// in production.
+	agentDeliveryRetentionForceFullPath bool
+	// agentDeliveryCombinedProjectionFailpoint injects a combined
+	// receipt-and-projection failure after the batch receipts are written, so
+	// tests can prove the whole batch rolls back.
+	agentDeliveryCombinedProjectionFailpoint func(string) error
+	// agentDeliveryWarningProjectionFailpoint injects a failure after a
+	// Copilot warning writes its session value but before its receipt and
+	// cursor commit, so tests can prove both roll back together.
+	agentDeliveryWarningProjectionFailpoint func(string) error
+	agentDeliveryReloadStatements           agentDeliveryReloadStatementCache
+	agentDeliveryOwnerStatements            agentDeliveryOwnerStatementCache
+	agentDeliveryReceiptStatements          agentDeliveryReceiptStatementCache
+	durabilityBarrierOnce                   sync.Once
+	durabilityBarrier                       *db.DurabilityBarrier
 	// failUsageEventAttempts/failUsageEventErr are a test-only failpoint for
 	// CreateTaskUsageEvent's AC-32 transient-retry loop: while
 	// failUsageEventAttempts > 0, insertUsageEventAndRollup returns
@@ -85,8 +126,15 @@ type Repository struct {
 	// without touching the database, and decrements the counter. Same
 	// rationale as failParticipantSeatReconcileAttempts above.
 	failAgentErrorReconcileAttempts int
-	failUsageEventRollupAttempts    int
-	failUsageEventRollupErr         error
+	// failOnCommentReconcileAttempts is a test-only failpoint for the
+	// on_comment fan-out reconciler's bounded retry loop
+	// (REQ-OFFICE-GATE-COMMENT-004): while > 0, tryHealOnCommentRow reports a
+	// synthetic concurrent-modification retry without touching the database,
+	// and decrements the counter. Same rationale as
+	// failAgentErrorReconcileAttempts above.
+	failOnCommentReconcileAttempts int
+	failUsageEventRollupAttempts   int
+	failUsageEventRollupErr        error
 	// usageEventPreRollupHook is a test-only synchronization seam, called (if
 	// set) inside insertUsageEventAndRollup's transaction at the same point as
 	// the failUsageEventRollup* failpoint - after the ledger row insert
@@ -133,12 +181,20 @@ type Repository struct {
 	// step instead of returning as if there were none. Nil in production
 	// and in every test but the one that sets it.
 	taskRowReconfirmHook func()
+	// agentPlanUpsertAfterRead is a test-only synchronization seam used to
+	// pause a plan upsert while its identity lock and transaction are held.
+	agentPlanUpsertAfterRead func()
 	// stepEntryDispatcher fires a step's session-independent on_enter
 	// sequence after a registered step-transition writer commits. Nil-safe
 	// (see dispatchStepEntry in step_entry_dispatch.go): unset in every
 	// test that doesn't exercise it, and in production until
 	// SetStepEntryDispatcher is called during boot wiring.
 	stepEntryDispatcher StepEntryDispatcher
+	// managedWriteBeforeAdmissionHook and managedWriteBeforeCommitHook are
+	// test-only synchronization seams around the shared auth mutation guard
+	// acquired by authorized protected writes. Nil in production.
+	managedWriteBeforeAdmissionHook func()
+	managedWriteBeforeCommitHook    func()
 }
 
 func (r *Repository) nowUTC() time.Time {
@@ -237,6 +293,32 @@ func NewWithDBContext(ctx context.Context, writer, reader *sqlx.DB, log *logger.
 	return newRepositoryContext(ctx, writer, reader, log, false)
 }
 
+// NewWithInitializedDB binds a repository to a database whose complete task
+// schema has already been initialized. It does not run startup migrations.
+// Callers own the database connection and must guarantee the schema version.
+func NewWithInitializedDB(writer, reader *sqlx.DB, log *logger.Logger) *Repository {
+	return &Repository{
+		db:      writer,
+		ro:      reader,
+		ownsDB:  false,
+		log:     log,
+		migrate: db.NewRequiredMigrateLogger(writer, log),
+	}
+}
+
+// NewReadOnlyWithDB creates a repository over an existing read-only connection
+// without initializing or migrating its schema. Write methods remain guarded by
+// the connection's SQLite read-only mode.
+func NewReadOnlyWithDB(reader *sqlx.DB, log *logger.Logger) *Repository {
+	return &Repository{
+		db:      reader,
+		ro:      reader,
+		ownsDB:  false,
+		log:     log,
+		migrate: db.NewMigrateLogger(reader, log),
+	}
+}
+
 func newRepository(writer, reader *sqlx.DB, log *logger.Logger, ownsDB bool) (*Repository, error) {
 	return newRepositoryContext(context.Background(), writer, reader, log, ownsDB)
 }
@@ -268,13 +350,23 @@ func newRepositoryContext(ctx context.Context, writer, reader *sqlx.DB, log *log
 
 // Close closes the database connection
 func (r *Repository) Close() error {
+	statementErr := errors.Join(r.closeAgentDeliveryReloadStatement(), r.closeAgentDeliveryOwnerStatements(), r.closeAgentDeliveryReceiptStatement())
 	if !r.ownsDB {
-		return nil
+		return statementErr
 	}
-	return r.db.Close()
+	if err := r.db.Close(); err != nil {
+		return errors.Join(statementErr, err)
+	}
+	return statementErr
 }
 
 // DB returns the underlying sql.DB instance for shared access
 func (r *Repository) DB() *sql.DB {
 	return r.db.DB
+}
+
+// DBX returns the writer for repositories that share the task database and
+// need dialect-aware query rebinding.
+func (r *Repository) DBX() *sqlx.DB {
+	return r.db
 }

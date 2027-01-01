@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "stage": "completed",
+  "status": "passed",
+  "error_class": "none",
+  "assets": {
+    "cli_sha256": "3f2fe0d7df41e302598a1942b38deba6e117fca78f88ac44c2c8b3d594c31f04",
+    "reader_sha256": "3e78ef416fa83ec74127d586a69d096c7b8cae59cdd57920f18933baf80c620c",
+    "pricing_config_sha256": "6da5be7617c6e10bdae029544b9897a8a61756bd1804ceb8de7ebfba1e53e59e"
+  },
+  "fixture": {
+    "source_count": 1,
+    "usage_events": 400
+  },
+  "oracle": {
+    "matched_sessions": 1,
+    "input_tokens": 400,
+    "output_tokens": 0,
+    "cost_usd": 0.004,
+    "cost_subcents": 40
+  },
+  "reader": {
+    "ready_targets": 1,
+    "claim_count": 1,
+    "claim_input_tokens": 400,
+    "claim_output_tokens": 0,
+    "priced_claim_count": 1,
+    "claim_cost_usd": 0.004,
+    "claim_cost_subcents": 40,
+    "complete_price_claim_count": 1
+  },
+  "checks": {
+    "same_private_pricing_config": true,
+    "token_totals_match": true,
+    "known_price_matches": true,
+    "expected_cost_subcents": 40
+  }
+}

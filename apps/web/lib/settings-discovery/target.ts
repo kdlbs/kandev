@@ -2,11 +2,19 @@ export const SETTINGS_TARGET_ATTRIBUTE = "data-settings-target";
 export const SETTINGS_TARGET_FOCUS_ATTRIBUTE = "data-settings-target-focus";
 export const SETTINGS_TARGET_HIGHLIGHT_ATTRIBUTE = "data-settings-target-highlight";
 export const SETTINGS_TARGET_REQUEST_EVENT = "kandev:settings-target";
+export const SETTINGS_TARGET_DISCLOSURE_OPEN_EVENT = "kandev:settings-target-disclosure-open";
 
 export type SettingsTargetRequestDetail = { targetId: string };
 
 export type SettingsTargetRegistry = {
   register: (targetId: string, element: HTMLElement) => () => void;
+  /** Resolves a legacy or alias target to an existing anchor without changing its identity attribute. */
+  registerAlias: (targetId: string, element: HTMLElement) => () => void;
+  /**
+   * Resolves a target with domain activation instead of DOM scrolling. Used
+   * for surfaces such as the runtime manager that are not anchored elements.
+   */
+  registerAction: (targetId: string, activate: () => void) => () => void;
   request: (targetId: string) => boolean;
 };
 
@@ -46,13 +54,19 @@ export function createSettingsTargetRegistry(
   reveal: (element: HTMLElement) => void = revealSettingsTarget,
 ): SettingsTargetRegistry {
   const targets = new Map<string, HTMLElement>();
+  const actions = new Map<string, () => void>();
   let pendingTargetId: string | null = null;
+
+  const isHidden = (element: HTMLElement) =>
+    element.hidden ||
+    element.closest("[hidden]") !== null ||
+    element.closest('[aria-hidden="true"]') !== null;
 
   return {
     register(targetId, element) {
       targets.set(targetId, element);
       element.setAttribute(SETTINGS_TARGET_ATTRIBUTE, targetId);
-      if (pendingTargetId === targetId) {
+      if (pendingTargetId === targetId && !isHidden(element)) {
         pendingTargetId = null;
         reveal(element);
       }
@@ -63,9 +77,39 @@ export function createSettingsTargetRegistry(
         }
       };
     },
+    registerAlias(targetId, element) {
+      targets.set(targetId, element);
+      if (pendingTargetId === targetId && !isHidden(element)) {
+        pendingTargetId = null;
+        reveal(element);
+      }
+      return () => {
+        if (targets.get(targetId) === element) targets.delete(targetId);
+      };
+    },
+    registerAction(targetId, activate) {
+      actions.set(targetId, activate);
+      if (pendingTargetId === targetId) {
+        pendingTargetId = null;
+        activate();
+      }
+      return () => {
+        if (actions.get(targetId) === activate) actions.delete(targetId);
+      };
+    },
     request(targetId) {
       const element = targets.get(targetId);
       if (!element) {
+        const action = actions.get(targetId);
+        if (action) {
+          pendingTargetId = null;
+          action();
+          return true;
+        }
+        pendingTargetId = targetId;
+        return false;
+      }
+      if (isHidden(element)) {
         pendingTargetId = targetId;
         return false;
       }
@@ -77,6 +121,7 @@ export function createSettingsTargetRegistry(
 }
 
 export function revealSettingsTarget(element: HTMLElement, options: RevealOptions = {}): void {
+  openEnclosingDetails(element);
   const reducedMotion = options.reducedMotion ?? prefersReducedMotion();
   element.scrollIntoView?.({
     behavior: reducedMotion ? "auto" : "smooth",
@@ -86,6 +131,17 @@ export function revealSettingsTarget(element: HTMLElement, options: RevealOption
   focusTargetWithin(element);
   restartTargetHighlight(element, options.highlightDurationMs ?? DEFAULT_HIGHLIGHT_DURATION_MS);
   keepTargetCentered(element, options.settleDurationMs ?? DEFAULT_SETTLE_DURATION_MS);
+}
+
+function openEnclosingDetails(element: HTMLElement): void {
+  const ancestors: HTMLDetailsElement[] = [];
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    if (node instanceof HTMLDetailsElement) ancestors.push(node);
+  }
+  for (const details of ancestors.reverse()) {
+    details.open = true;
+    details.dispatchEvent(new Event(SETTINGS_TARGET_DISCLOSURE_OPEN_EVENT));
+  }
 }
 
 let cancelActiveSettle: (() => void) | null = null;
@@ -136,7 +192,7 @@ function focusTargetWithin(element: HTMLElement): void {
   const focusTarget =
     element.querySelector<HTMLElement>(`[${SETTINGS_TARGET_FOCUS_ATTRIBUTE}]`) ??
     element.querySelector<HTMLElement>(
-      `input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])`,
+      `input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]):not([data-settings-info]), a[href], [tabindex]:not([tabindex="-1"]):not([data-settings-info])`,
     );
   const target = focusTarget ?? element;
   if (!focusTarget && !element.hasAttribute("tabindex")) element.tabIndex = -1;

@@ -19,6 +19,54 @@ import (
 
 // Message operations
 
+// GetLastMessageTimeBySessionIDs returns the newest task_session_messages
+// updated_at for each requested session, one chunked query over
+// idx_messages_session_updated. Sessions with no messages are absent from
+// the result; callers fall back to the session row's own timestamps. The
+// session reconciliation sweep uses this to measure per-session event
+// silence without loading any transcript content.
+func (r *Repository) GetLastMessageTimeBySessionIDs(ctx context.Context, sessionIDs []string) (map[string]time.Time, error) {
+	result := make(map[string]time.Time, len(sessionIDs))
+	if len(sessionIDs) == 0 {
+		return result, nil
+	}
+
+	for _, chunk := range chunkIDs(sessionIDs, sqliteMaxHostParams) {
+		placeholders, ids := buildInPlaceholders(chunk)
+		query := `
+			SELECT task_session_id, MAX(updated_at)
+			FROM task_session_messages
+			WHERE task_session_id IN (` + placeholders + `)
+			GROUP BY task_session_id`
+		rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(query), ids...)
+		if err != nil {
+			return nil, fmt.Errorf("load last message time by session: %w", err)
+		}
+		for rows.Next() {
+			var (
+				sessionID      string
+				rawLastMessage interface{}
+			)
+			if err := rows.Scan(&sessionID, &rawLastMessage); err != nil {
+				_ = rows.Close()
+				return nil, fmt.Errorf("scan last message time by session: %w", err)
+			}
+			lastMessage, err := parseTaskActivityTime(rawLastMessage)
+			if err != nil {
+				_ = rows.Close()
+				return nil, fmt.Errorf("parse last message time for session %q: %w", sessionID, err)
+			}
+			result[sessionID] = lastMessage
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("read last message time by session: %w", err)
+		}
+		_ = rows.Close()
+	}
+	return result, nil
+}
+
 // CreateMessage creates a new message
 func (r *Repository) CreateMessage(ctx context.Context, message *models.Message) error {
 	if message.ID == "" {
@@ -38,13 +86,9 @@ func (r *Repository) CreateMessage(ctx context.Context, message *models.Message)
 		messageType = string(models.MessageTypeMessage)
 	}
 
-	metadataJSON := "{}"
-	if message.Metadata != nil {
-		metadataBytes, err := json.Marshal(message.Metadata)
-		if err != nil {
-			return fmt.Errorf("failed to serialize message metadata: %w", err)
-		}
-		metadataJSON = string(metadataBytes)
+	metadataJSON, err := r.externalizeMessagePayload(ctx, message)
+	if err != nil {
+		return err
 	}
 
 	if message.AuthorType == models.MessageAuthorUser {
@@ -115,9 +159,9 @@ func (r *Repository) insertMessageRow(
 	messageType, metadataJSON string,
 ) error {
 	_, err := execer.ExecContext(ctx, r.db.Rebind(`
-		INSERT INTO task_session_messages (id, task_session_id, task_id, turn_id, author_type, author_id, content, requests_input, type, metadata, created_at, updated_at, prompt_seq)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`), message.ID, message.TaskSessionID, message.TaskID, message.TurnID, message.AuthorType, message.AuthorID, message.Content, requestsInput, messageType, metadataJSON, message.CreatedAt, message.UpdatedAt, message.PromptIndex)
+		INSERT INTO task_session_messages (id, task_session_id, task_id, turn_id, author_type, author_id, content, requests_input, type, metadata, created_at, updated_at, prompt_seq, payload_digest, payload_size)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`), message.ID, message.TaskSessionID, message.TaskID, message.TurnID, message.AuthorType, message.AuthorID, message.Content, requestsInput, messageType, metadataJSON, message.CreatedAt, message.UpdatedAt, message.PromptIndex, message.PayloadDigest, message.PayloadSize)
 	return err
 }
 
@@ -158,9 +202,9 @@ func (r *Repository) GetMessage(ctx context.Context, id string) (*models.Message
 	var messageType string
 	var metadataJSON string
 	err := r.ro.QueryRowContext(ctx, r.ro.Rebind(`
-		SELECT id, task_session_id, task_id, turn_id, author_type, author_id, content, requests_input, type, metadata, created_at, updated_at
+		SELECT id, task_session_id, task_id, turn_id, author_type, author_id, content, requests_input, type, metadata, created_at, updated_at, payload_digest, payload_size
 		FROM task_session_messages WHERE id = ?
-	`), id).Scan(&message.ID, &message.TaskSessionID, &message.TaskID, &message.TurnID, &message.AuthorType, &message.AuthorID, &message.Content, &requestsInput, &messageType, &metadataJSON, &message.CreatedAt, &message.UpdatedAt)
+	`), id).Scan(&message.ID, &message.TaskSessionID, &message.TaskID, &message.TurnID, &message.AuthorType, &message.AuthorID, &message.Content, &requestsInput, &messageType, &metadataJSON, &message.CreatedAt, &message.UpdatedAt, &message.PayloadDigest, &message.PayloadSize)
 	if err != nil {
 		return nil, err
 	}
@@ -455,9 +499,20 @@ func buildListMessagesQuery(driverName, sessionID string, opts models.ListMessag
 		FROM task_session_messages
 		WHERE task_session_id = ?`
 	args := []interface{}{sessionID}
-	if opts.AuthorType != "" {
+	if len(opts.AuthorTypes) > 0 {
+		placeholders := make([]string, len(opts.AuthorTypes))
+		for index, author := range opts.AuthorTypes {
+			placeholders[index] = "?"
+			args = append(args, author)
+		}
+		query += " AND author_type IN (" + strings.Join(placeholders, ",") + ")"
+	} else if opts.AuthorType != "" {
 		query += " AND author_type = ?"
 		args = append(args, opts.AuthorType)
+	}
+	if opts.TaskID != "" {
+		query += " AND task_id = ?"
+		args = append(args, opts.TaskID)
 	}
 	if cursor != nil {
 		if opts.Before != "" {
@@ -818,6 +873,7 @@ func (r *Repository) GetPendingActionsBySessionIDs(ctx context.Context, sessionI
 func pendingActionsBySessionQuery(driverName string, placeholders []string) string {
 	placeholderList := strings.Join(placeholders, ",")
 	statusExpr := dialect.JSONExtract(driverName, "m.metadata", "status")
+	presentationExpr := dialect.JSONExtract(driverName, "m.metadata", models.PermissionPresentationMetadataKey)
 	permissionOrderExpr := pendingActionMessageOrder(driverName, "m")
 	// Durable turns are authoritative. A message without a matching turn is
 	// malformed under the schema foreign key and must not reactivate old input.
@@ -854,6 +910,7 @@ func pendingActionsBySessionQuery(driverName string, placeholders []string) stri
 		latest_permissions AS (
 			SELECT m.task_session_id,
 			       COALESCE(%s, '') AS status,
+			       COALESCE(%s, '') AS presentation,
 			       ROW_NUMBER() OVER (
 			         PARTITION BY m.task_session_id
 			         ORDER BY m.created_at DESC, %s DESC
@@ -870,8 +927,10 @@ func pendingActionsBySessionQuery(driverName string, placeholders []string) stri
 		SELECT task_session_id, 'permission' AS action
 		FROM latest_permissions
 		WHERE rn = 1 AND status IN ('', 'pending')
+		  AND presentation NOT IN ('automatic', 'unavailable')
 	`, orderBy, placeholderList, predicate,
-		nonTerminalSessionPredicate("turn_row"), statusExpr, statusExpr, permissionOrderExpr)
+		nonTerminalSessionPredicate("turn_row"), statusExpr, statusExpr, presentationExpr,
+		permissionOrderExpr)
 }
 
 func pendingActionMessageOrder(driverName string, qualifier string) string {
@@ -920,39 +979,32 @@ func (r *Repository) FindMessageByPendingIDAndQuestion(ctx context.Context, sess
 	return message, nil
 }
 
-// CompletePendingToolCallsForTurn marks all non-terminal tool call messages for a turn as "complete".
-// This is a safety net to ensure no tool calls remain stuck in a non-terminal state (pending,
-// running, in_progress, etc.) after a turn completes.
-//
-// Excludes permission_request messages: they share `tool_call_id` in metadata but their
-// `status` is the user's approve/reject decision, not the tool call state. Forcing them to
-// "complete" wipes "approved"/"rejected" and re-shows the prompt buttons in the UI.
+// CompletePendingToolCallsForTurn marks non-terminal tool call messages for a turn as "complete".
+// This is a safety net to ensure foreground tool calls do not remain stuck after a turn
+// completes. Active detached background-work cards are excluded because their provider
+// settles the card later; permission_request messages are excluded because their status is
+// the user's approve/reject decision, not the tool call state.
 func (r *Repository) CompletePendingToolCallsForTurn(ctx context.Context, turnID string) (int64, error) {
-	drv := r.db.DriverName()
-	query := fmt.Sprintf(`
-		UPDATE task_session_messages
-		SET metadata = %s, updated_at = CURRENT_TIMESTAMP
-		WHERE turn_id = ?
-		  AND type != 'permission_request'
-		  AND %s NOT IN ('complete', 'error')
-		  AND %s
-	`, dialect.JSONSet(drv, "metadata", "status", "complete"),
-		dialect.JSONExtract(drv, "metadata", "status"),
-		dialect.JSONExtractIsNotNull(drv, "metadata", "tool_call_id"))
-	result, err := r.db.ExecContext(ctx, r.db.Rebind(query), turnID)
+	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
-		return 0, fmt.Errorf("failed to complete pending tool calls for turn %s: %w", turnID, err)
+		return 0, err
 	}
-
-	rows, _ := result.RowsAffected()
+	defer func() { _ = tx.Rollback() }()
+	rows, err := r.completePendingToolCallsForTurnTx(ctx, tx, turnID)
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
 	return rows, nil
 }
 
 // UpdateMessage updates an existing message
 func (r *Repository) UpdateMessage(ctx context.Context, message *models.Message) error {
-	metadataJSON, err := json.Marshal(message.Metadata)
+	metadataJSON, err := r.externalizeMessagePayload(ctx, message)
 	if err != nil {
-		return fmt.Errorf("failed to marshal metadata: %w", err)
+		return err
 	}
 
 	requestsInput := 0
@@ -961,22 +1013,7 @@ func (r *Repository) UpdateMessage(ctx context.Context, message *models.Message)
 	}
 
 	message.UpdatedAt = time.Now().UTC()
-	if !dialect.IsPostgres(r.db.DriverName()) {
-		return r.updateMessageWithPayloadGuard(ctx, message, metadataJSON, requestsInput)
-	}
-	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
-		UPDATE task_session_messages SET content = ?, requests_input = ?, type = ?, metadata = ?, updated_at = ?
-		WHERE id = ?
-	`), message.Content, requestsInput, string(message.Type), string(metadataJSON), message.UpdatedAt, message.ID)
-	if err != nil {
-		return err
-	}
-
-	rows, _ := result.RowsAffected()
-	if rows == 0 {
-		return fmt.Errorf("message not found: %s", message.ID)
-	}
-	return nil
+	return r.updateMessageWithPayloadGuard(ctx, message, []byte(metadataJSON), requestsInput)
 }
 
 // ClaimPermissionResolution installs the first durable dispatch claim for one
@@ -990,18 +1027,24 @@ func (r *Repository) ClaimPermissionResolution(ctx context.Context, request mode
 	}
 	driver := r.db.DriverName()
 	now := time.Now().UTC()
+	presentationCondition := ""
+	if request.AutomaticOnly {
+		presentationCondition = fmt.Sprintf(" AND COALESCE(%s, '') IN ('', 'automatic')",
+			permissionJSONExtract(driver, "metadata", models.PermissionPresentationMetadataKey))
+	}
 	query := fmt.Sprintf(`
 		UPDATE task_session_messages
 		SET metadata = %s, updated_at = ?
 		WHERE task_id = ? AND task_session_id = ? AND type = 'permission_request'
 		  AND %s = ? AND %s = ?
 		  AND COALESCE(%s, '') = ''
-		  AND %s IS NULL
+		  AND %s IS NULL%s
 	`, permissionClaimJSONExpression(driver),
 		permissionJSONExtract(driver, "metadata", "request_id"),
 		permissionJSONExtract(driver, "metadata", "pending_id"),
 		permissionJSONExtract(driver, "metadata", "status"),
-		permissionJSONExtract(driver, "metadata", "permission_resolution"))
+		permissionJSONExtract(driver, "metadata", "permission_resolution"),
+		presentationCondition)
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(query), string(auditJSON), now,
 		request.TaskID, request.SessionID, request.Audit.RequestID, request.Audit.PendingID)
 	if err != nil {

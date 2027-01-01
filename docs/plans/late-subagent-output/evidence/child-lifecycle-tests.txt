@@ -1,0 +1,45 @@
+Command: cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestLateSubagentDelivery|TestLateTerminalToolUpdate|TestNativeAsyncStepCompletion|TestForegroundBusySignal_TerminalToolUpdate' -v
+Result: PASS (race enabled)
+
+=== RUN   TestLateTerminalToolUpdateDoesNotCreateTurnOrWakeWaitingSession
+--- PASS: TestLateTerminalToolUpdateDoesNotCreateTurnOrWakeWaitingSession (0.73s)
+=== RUN   TestForegroundBusySignal_TerminalToolUpdateReclosesGate
+--- PASS: TestForegroundBusySignal_TerminalToolUpdateReclosesGate (0.00s)
+=== RUN   TestForegroundBusySignal_TerminalToolUpdateReclosesGateByIDNotKind
+--- PASS: TestForegroundBusySignal_TerminalToolUpdateReclosesGateByIDNotKind (0.01s)
+=== RUN   TestLateSubagentDelivery
+=== RUN   TestLateSubagentDelivery/settled_session_ignores_late_child_output_and_launch_completion
+=== RUN   TestLateSubagentDelivery/newer_successor_and_stale_execution_remain_unchanged
+=== RUN   TestLateSubagentDelivery/open_parent_and_autonomous_root_controls
+--- PASS: TestLateSubagentDelivery (0.14s)
+    --- PASS: TestLateSubagentDelivery/settled_session_ignores_late_child_output_and_launch_completion (0.05s)
+    --- PASS: TestLateSubagentDelivery/newer_successor_and_stale_execution_remain_unchanged (0.04s)
+    --- PASS: TestLateSubagentDelivery/open_parent_and_autonomous_root_controls (0.05s)
+=== RUN   TestNativeAsyncStepCompletionAdvancesOnce
+--- PASS: TestNativeAsyncStepCompletionAdvancesOnce (0.10s)
+=== RUN   TestNativeAsyncStepCompletionPreservesSuccessor
+=== RUN   TestNativeAsyncStepCompletionPreservesSuccessor/newer_active_turn
+=== RUN   TestNativeAsyncStepCompletionPreservesSuccessor/delayed_source_terminal
+--- PASS: TestNativeAsyncStepCompletionPreservesSuccessor (0.06s)
+    --- PASS: TestNativeAsyncStepCompletionPreservesSuccessor/newer_active_turn (0.03s)
+    --- PASS: TestNativeAsyncStepCompletionPreservesSuccessor/delayed_source_terminal (0.03s)
+=== RUN   TestNativeAsyncStepCompletionPreservesOrdinaryReadiness
+--- PASS: TestNativeAsyncStepCompletionPreservesOrdinaryReadiness (0.03s)
+=== RUN   TestNativeAsyncStepCompletionSettlesStreamWithoutReadyMark
+--- PASS: TestNativeAsyncStepCompletionSettlesStreamWithoutReadyMark (0.04s)
+=== RUN   TestNativeAsyncStepCompletionQueuesCanonicalFollowUpBeforeReview
+--- PASS: TestNativeAsyncStepCompletionQueuesCanonicalFollowUpBeforeReview (0.04s)
+=== RUN   TestNativeAsyncStepCompletionRejectsSourceMoveBetweenQualificationAndEvaluation
+--- PASS: TestNativeAsyncStepCompletionRejectsSourceMoveBetweenQualificationAndEvaluation (0.05s)
+=== RUN   TestNativeAsyncStepCompletionDefersOfficeTask
+--- PASS: TestNativeAsyncStepCompletionDefersOfficeTask (0.04s)
+=== RUN   TestNativeAsyncStepCompletionRespectsBarriers
+=== RUN   TestNativeAsyncStepCompletionRespectsBarriers/pending_clarification
+=== RUN   TestNativeAsyncStepCompletionRespectsBarriers/changed_workflow_entry
+=== RUN   TestNativeAsyncStepCompletionRespectsBarriers/missing_ownership_evidence
+--- PASS: TestNativeAsyncStepCompletionRespectsBarriers (0.12s)
+    --- PASS: TestNativeAsyncStepCompletionRespectsBarriers/pending_clarification (0.04s)
+    --- PASS: TestNativeAsyncStepCompletionRespectsBarriers/changed_workflow_entry (0.05s)
+    --- PASS: TestNativeAsyncStepCompletionRespectsBarriers/missing_ownership_evidence (0.03s)
+PASS
+ok  	github.com/kandev/kandev/internal/orchestrator	2.924s

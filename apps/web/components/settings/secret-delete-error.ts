@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import { mcpCatalogUsageHref } from "@/lib/mcp/management-links";
 import { ApiError } from "@/lib/api/client";
 import type { SecretReference } from "@/lib/types/http-secrets";
 
@@ -34,6 +35,8 @@ export function secretReferenceLabel(ref: SecretReference, t: TFunction): string
       return t("settings:secretReferenceExecutor", { name, key });
     case "repository":
       return t("settings:secretReferenceRepository", { name, key });
+    case "mcp_server_definition":
+      return t("settings:secretReferenceMcp", { name, key });
     default:
       return t("settings:secretReferenceHidden");
   }
@@ -43,7 +46,11 @@ function isSecretReference(value: unknown): value is SecretReference {
   if (!value || typeof value !== "object") return false;
   const ref = value as Record<string, unknown>;
   return (
-    ref.kind === "agent_profile" || ref.kind === "executor_profile" || ref.kind === "repository"
+    (ref.kind === "agent_profile" ||
+      ref.kind === "executor_profile" ||
+      ref.kind === "repository" ||
+      ref.kind === "mcp_server_definition") &&
+    [ref.id, ref.name, ref.key].every((field) => field === undefined || typeof field === "string")
   );
 }
 
@@ -54,4 +61,11 @@ function isSecretInUseError(error: unknown): error is ApiError {
     error.status === 409 &&
     Boolean(body && typeof body === "object" && "code" in body && body.code === "secret_in_use")
   );
+}
+
+/** Only link disclosed MCP references when the secret supplies its authoritative workspace. */
+export function secretReferenceHref(ref: SecretReference, workspaceId?: string): string | null {
+  if (ref.kind !== "mcp_server_definition" || !ref.id || !ref.name || !ref.key || !workspaceId)
+    return null;
+  return mcpCatalogUsageHref(workspaceId, ref.id);
 }

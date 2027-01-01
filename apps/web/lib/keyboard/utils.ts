@@ -4,6 +4,13 @@
 
 import type { KeyboardShortcut, Platform } from "./constants";
 
+export function getKeydownElement(event: KeyboardEvent): HTMLElement | null {
+  const target = (event.composedPath?.()[0] ?? event.target) as Node | null;
+  if (target?.nodeType === 1) return target as HTMLElement;
+  const ownerDocument = target?.nodeType === 9 ? (target as Document) : document;
+  return ownerDocument.activeElement as HTMLElement | null;
+}
+
 /**
  * Returns true if the keydown event's target is a text input, textarea, or
  * contenteditable element. Shared by every global keydown dispatcher
@@ -11,12 +18,17 @@ import type { KeyboardShortcut, Platform } from "./constants";
  * triggers a bound shortcut.
  */
 export function isEditableKeydownTarget(event: KeyboardEvent): boolean {
-  const tag = (event.target as HTMLElement)?.tagName;
-  return (
-    tag === "INPUT" ||
-    tag === "TEXTAREA" ||
-    (event.target as HTMLElement)?.isContentEditable === true
-  );
+  return isEditableElement(getKeydownElement(event));
+}
+
+export function isEditableElement(element: HTMLElement | null): boolean {
+  const tag = element?.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || element?.isContentEditable === true;
+}
+
+export function isCompositionEvent(event: KeyboardEvent | React.KeyboardEvent): boolean {
+  const nativeEvent = "nativeEvent" in event ? event.nativeEvent : event;
+  return nativeEvent.isComposing || nativeEvent.keyCode === 229;
 }
 
 /**

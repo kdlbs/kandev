@@ -112,6 +112,10 @@ import { Combobox } from "@/components/combobox";
 import { RichTextEditor, RichTextReadOnly } from "@/components/editors/tiptap/rich-text-editor";
 import { PageTopbar } from "@/components/page-topbar";
 import { TaskCreateDialog } from "@/components/task-create-dialog";
+import {
+  PromptMentionText as NativePromptMentionText,
+  usePromptMentionNames,
+} from "@/components/task/chat/messages/prompt-mention-components";
 import { ChangeRequestList, ChangeRequestRow } from "@/components/integrations/change-request-list";
 import type { ChangeRequestDetailProps } from "@/components/integrations/change-request-detail";
 import { IntegrationStartTaskMenu } from "@/components/integrations/integration-start-task-menu";
@@ -122,6 +126,7 @@ import { IntegrationRepositoryFilter } from "@/components/integrations/integrati
 import { IntegrationCursorPagination } from "@/components/integrations/integration-cursor-pagination";
 import { TaskRowIndicator } from "@/components/integrations/task-row-indicator";
 import { IntegrationChangeRequestStatus } from "@/components/integrations/integration-change-request-status";
+import { PluginAction, PluginActionGroup } from "@/components/plugins/plugin-action";
 import { IntegrationIcon } from "@/components/integrations/integration-icon";
 import { TaskChangeRequestLinkForm } from "@/components/integrations/task-change-request-link-form";
 import { IntegrationAuthStatusBanner } from "@/components/integrations/auth-status-banner";
@@ -130,6 +135,11 @@ import { SettingsSection } from "@/components/settings/settings-section";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import { WorkspaceScopedSection } from "@/components/integrations/workspace-scoped-section";
+import { WorkspaceAgentChat as NativeWorkspaceAgentChat } from "@/components/plugins/workspace-agent-chat";
+import {
+  WorkspaceTaskStatus as NativeWorkspaceTaskStatus,
+  WorkspaceTaskUsage as NativeWorkspaceTaskUsage,
+} from "@/components/plugins/workspace-task-surfaces";
 import { INTEGRATION_STATUS_REFRESH_MS } from "@/hooks/domains/integrations/use-integration-availability";
 import { getBackendConfig } from "@/lib/config";
 import { fetchJson } from "@/lib/api/client";
@@ -142,12 +152,16 @@ import type { AppState } from "@/lib/state/store";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { reviewItemId } from "@/components/task/review-selection";
 import { useDockviewStore } from "@/lib/state/dockview-store";
+import { PluginSettingsRowAdapter } from "./host-settings-row";
 import { pluginModalManager } from "./modal-manager";
 import { pluginRegistry } from "./registry";
 import { readResolvedTheme, subscribeToThemeChanges } from "./theme";
 import { composeWriterId, subscribeToUserStateChanges } from "./user-state-sync";
 import { buildPluginContextApi } from "./plugin-context-api";
 import { pluginTranslationNamespace } from "./plugin-translations";
+import { pluginConversationApi } from "./conversation-host";
+import { usePluginTaskStatus, usePluginTaskUsage } from "./host-queries";
+import { issueHumanInteractionResponseReceipt } from "./human-interaction-receipts";
 import type {
   PluginActionInput,
   PluginActionOptions,
@@ -158,7 +172,7 @@ import type {
   PluginTaskReviewOptions,
   PluginTranslationOptions,
 } from "./types";
-import type { PluginUIApi, SettingsSaveContributor } from "@kandev/plugin-sdk";
+import type { PluginUIApi, SettingsSaveContributor } from "@kdlbs/plugin-sdk";
 import {
   PluginStorageConflictError,
   type PluginStorageApi,
@@ -191,6 +205,21 @@ function PluginChangeRequestDetail(props: ChangeRequestDetailProps) {
   );
 }
 
+function PluginPromptMentionText({
+  text,
+  interactive = false,
+}: {
+  text: string;
+  interactive?: boolean;
+}) {
+  const promptNames = usePromptMentionNames();
+  return React.createElement(NativePromptMentionText, {
+    text,
+    promptNames,
+    focusable: interactive,
+  });
+}
+
 /**
  * Curated `@kandev/ui` subset exposed on `host.ui`, plus a handful of
  * first-party app components (bottom of the map). Plugins must use these
@@ -212,6 +241,8 @@ const PLUGIN_UI: PluginUIApi & Record<string, unknown> = {
   AlertTitle,
   Badge,
   Button,
+  Action: PluginAction,
+  ActionGroup: PluginActionGroup,
   Card,
   CardAction,
   CardContent,
@@ -350,11 +381,17 @@ const PLUGIN_UI: PluginUIApi & Record<string, unknown> = {
   //   pixel-identical to the Plan panel. See rich-text-editor.tsx.
   RichTextEditor,
   RichTextReadOnly,
+  // - PromptMentionText: native prompt-reference parsing and chip rendering.
+  PromptMentionText: PluginPromptMentionText,
   IntegrationAuthStatusBanner,
   IntegrationEnabledControl: DraftedIntegrationEnabledControl,
   SettingsSection,
+  SettingsRow: PluginSettingsRowAdapter,
   SettingsCard,
   WorkspaceScopedSection,
+  WorkspaceAgentChat: () => null,
+  WorkspaceTaskStatus: NativeWorkspaceTaskStatus,
+  WorkspaceTaskUsage: NativeWorkspaceTaskUsage,
 };
 
 function pluginSettingsContributorId(pluginId: string, contributorId: string): string {
@@ -381,6 +418,14 @@ function createPluginUIApi(pluginId: string): PluginUIApi & Record<string, unkno
         id: pluginSettingsContributorId(pluginId, props.id),
       });
     },
+    WorkspaceAgentChat: (props) =>
+      React.createElement(NativeWorkspaceAgentChat, {
+        ...props,
+        pluginId,
+        onOpenSettings: () => softNavigate("/settings/plugins"),
+      }),
+    WorkspaceTaskStatus: NativeWorkspaceTaskStatus,
+    WorkspaceTaskUsage: NativeWorkspaceTaskUsage,
   };
 }
 
@@ -498,6 +543,14 @@ export function buildHostApi(pluginId: string, storeApi: StoreApi<AppState>): Pl
       get baseUrl() {
         return getBackendConfig().apiBaseUrl;
       },
+    },
+    conversation: pluginConversationApi,
+    queries: {
+      useTaskStatus: usePluginTaskStatus,
+      useTaskUsage: usePluginTaskUsage,
+    },
+    interactions: {
+      issueResponseReceipt: issueHumanInteractionResponseReceipt,
     },
     ui: createPluginUIApi(pluginId),
     useResponsiveBreakpoint,
@@ -639,12 +692,19 @@ function invokePluginAction<TResponse>(
   input?: PluginActionInput,
   options?: PluginActionOptions,
 ): Promise<TResponse> {
+  const fields = input ?? {};
   const payload = {
-    ...(input?.workspaceId ? { workspaceId: input.workspaceId } : {}),
-    ...(input?.taskId ? { taskId: input.taskId } : {}),
-    ...(input?.sessionId ? { sessionId: input.sessionId } : {}),
-    ...(input?.repositoryId ? { repositoryId: input.repositoryId } : {}),
-    ...(input && "body" in input ? { body: input.body } : {}),
+    ...(fields.notificationProviderId
+      ? { notificationProviderId: fields.notificationProviderId }
+      : {}),
+    ...(fields.notificationFormatter
+      ? { notificationFormatter: fields.notificationFormatter }
+      : {}),
+    ...(fields.workspaceId ? { workspaceId: fields.workspaceId } : {}),
+    ...(fields.taskId ? { taskId: fields.taskId } : {}),
+    ...(fields.sessionId ? { sessionId: fields.sessionId } : {}),
+    ...(fields.repositoryId ? { repositoryId: fields.repositoryId } : {}),
+    ...("body" in fields ? { body: fields.body } : {}),
   };
   return fetchJson<TResponse>(
     `/api/plugins/${encodeURIComponent(pluginId)}/actions/${encodeURIComponent(key)}`,

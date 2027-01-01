@@ -80,6 +80,20 @@ func validateProviderScope(raw string) (string, error) {
 	return scope, nil
 }
 
+// validateProviderScopeAndRepoIDPair enforces repoclone.Cloner's
+// WorkspaceProviderRepositoryPath invariant: a non-empty provider_scope
+// requires a paired provider_repo_id, because the scope-isolated clone
+// layout needs both to build a unique path. A bare provider_repo_id with no
+// scope is fine — that's the normal shape for every built-in provider
+// (GitHub, GitLab), neither of which resolves a provider connection scope —
+// and falls through to the legacy owner/name layout.
+func validateProviderScopeAndRepoIDPair(scope, repoID string) error {
+	if strings.TrimSpace(scope) != "" && strings.TrimSpace(repoID) == "" {
+		return fmt.Errorf("%w: provider_scope requires a paired provider_repo_id", ErrInvalidRepositorySettings)
+	}
+	return nil
+}
+
 type workspaceDeleteTaskCleanup struct {
 	task        *models.Task
 	sessions    []*models.TaskSession
@@ -92,6 +106,27 @@ type workspaceDeleteTaskCleanup struct {
 
 type workspaceAttachmentLister interface {
 	ListMessageAttachmentsByWorkspace(ctx context.Context, workspaceID string) ([]*models.TaskMessageAttachment, error)
+}
+
+type exactWorkflowCreator interface {
+	CreateWorkflowIfWorkspaceUnchanged(context.Context, *models.Workflow, time.Time) error
+}
+
+type exactWorkflowVersionUpdater interface {
+	UpdateWorkflowIfUnchanged(context.Context, *models.Workflow, time.Time) error
+}
+
+type exactWorkflowReorderer interface {
+	ReorderWorkflowsIfUnchanged(context.Context, string, []string, time.Time, map[string]time.Time) error
+}
+
+type exactRepositoryCreator interface {
+	CreateRepositoryIfWorkspaceUnchanged(context.Context, *models.Repository, time.Time) error
+}
+
+type exactRepositoryUpdater interface {
+	UpdateRepositoryIfUnchanged(context.Context, *models.Repository, time.Time) error
+	UpdateRepositoryWithSecretBindingsIfUnchanged(context.Context, *models.Repository, []models.RepositorySecretBinding, time.Time) error
 }
 type repositorySessionPruner interface {
 	DeleteRepositoryIfNoActiveTaskSessions(ctx context.Context, id string) (bool, error)
@@ -119,7 +154,9 @@ func (s *Service) CreateWorkspace(ctx context.Context, req *CreateWorkspaceReque
 		// The tenant comes from the creating identity and from nowhere else.
 		// There is no org field on the request on purpose: a caller must not
 		// be able to place a workspace in another tenant.
-		OrgID: callerOrgID(ctx),
+		OrgID:                    callerOrgID(ctx),
+		ACPIdleSuspensionEnabled: false,
+		ACPIdleTimeoutMinutes:    120,
 	}
 	placement, placementErr := s.placementFor(ctx, ownerID, workspace.OrgID)
 	if placementErr != nil {
@@ -166,6 +203,10 @@ func (s *Service) CreateWorkspace(ctx context.Context, req *CreateWorkspaceReque
 
 // GetWorkspace retrieves a workspace by ID
 func (s *Service) GetWorkspace(ctx context.Context, id string) (*models.Workspace, error) {
+	return s.getWorkspaceAction(ctx, id, models.CollaborationRead)
+}
+
+func (s *Service) getWorkspaceAction(ctx context.Context, id string, action models.WorkspaceCollaborationAction) (*models.Workspace, error) {
 	workspace, err := s.workspaces.GetWorkspace(ctx, id)
 	if err != nil {
 		return nil, err
@@ -173,45 +214,40 @@ func (s *Service) GetWorkspace(ctx context.Context, id string) (*models.Workspac
 	if scoped := s.workspaceDecision(ctx, workspace); !scoped.CanRead() {
 		return nil, repoerrors.ErrWorkspaceNotFound
 	}
+	if err := s.authorizeWorkspaceCollaboration(ctx, id, action); err != nil {
+		return nil, err
+	}
 	return workspace, nil
 }
 
 // UpdateWorkspace updates an existing workspace
 func (s *Service) UpdateWorkspace(ctx context.Context, id string, req *UpdateWorkspaceRequest) (*models.Workspace, error) {
+	if req.ACPIdleTimeoutMinutes != nil && *req.ACPIdleTimeoutMinutes <= 0 {
+		return nil, fmt.Errorf("%w: must be greater than zero", ErrWorkspaceIdleTimeoutInvalid)
+	}
 	workspace, err := s.workspaces.GetWorkspace(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.requireWorkspaceManage(ctx, workspace); err != nil {
+	if err := s.authorizeWorkspaceUpdate(ctx, workspace, req); err != nil {
 		return nil, err
 	}
+	if req.ExpectedUpdatedAt != nil && !workspace.UpdatedAt.Equal(*req.ExpectedUpdatedAt) {
+		return nil, repoerrors.ErrTaskVersionConflict
+	}
 
+	update := workspaceFieldUpdate(req)
 	if req.UnitID != nil {
+		previousUnitID := workspace.UnitID
 		if err := s.moveWorkspaceToUnit(ctx, workspace, *req.UnitID); err != nil {
 			return nil, err
 		}
+		if workspace.UnitID != previousUnitID {
+			update.UnitID = &workspace.UnitID
+		}
 	}
-	if req.Name != nil {
-		workspace.Name = *req.Name
-	}
-	if req.Description != nil {
-		workspace.Description = *req.Description
-	}
-	if req.DefaultExecutorID != nil {
-		workspace.DefaultExecutorID = normalizeOptionalID(req.DefaultExecutorID)
-	}
-	if req.DefaultEnvironmentID != nil {
-		workspace.DefaultEnvironmentID = normalizeOptionalID(req.DefaultEnvironmentID)
-	}
-	if req.DefaultAgentProfileID != nil {
-		workspace.DefaultAgentProfileID = normalizeOptionalID(req.DefaultAgentProfileID)
-	}
-	if req.DefaultConfigAgentProfileID != nil {
-		workspace.DefaultConfigAgentProfileID = normalizeOptionalID(req.DefaultConfigAgentProfileID)
-	}
-	workspace.UpdatedAt = time.Now().UTC()
-
-	if err := s.workspaces.UpdateWorkspace(ctx, workspace); err != nil {
+	workspace, err = s.workspaces.UpdateWorkspaceFields(ctx, id, update, req.ExpectedUpdatedAt)
+	if err != nil {
 		s.logger.Error("failed to update workspace", zap.String("workspace_id", id), zap.Error(err))
 		return nil, err
 	}
@@ -327,14 +363,6 @@ func (s *Service) deleteWorkspace(ctx context.Context, workspace *models.Workspa
 	if err != nil {
 		return err
 	}
-	// Record canvas artifact cleanup before the workspace cascade removes its
-	// task and workspace rows. This keeps the release ownership boundary
-	// durable across a process stop between the two operations.
-	if s.canvasCleanup != nil {
-		if err := s.canvasCleanup.CleanupWorkspaceCanvases(ctx, workspace.ID); err != nil {
-			return fmt.Errorf("cleanup workspace canvases before workspace delete: %w", err)
-		}
-	}
 	cleanups := make([]workspaceDeleteTaskCleanup, 0, len(tasks)+1)
 	if workspaceAttachmentCleanup != nil {
 		cleanups = append(cleanups, workspaceDeleteTaskCleanup{cleanupJob: workspaceAttachmentCleanup})
@@ -346,6 +374,14 @@ func (s *Service) deleteWorkspace(ctx context.Context, workspace *models.Workspa
 	}
 	cleanups = append(cleanups, taskCleanups...)
 
+	// Record canvas artifact cleanup before the workspace cascade removes its
+	// task and workspace rows. This keeps the release ownership boundary
+	// durable across a process stop between the two operations.
+	if s.canvasCleanup != nil {
+		if err := s.canvasCleanup.CleanupWorkspaceCanvases(ctx, workspace.ID); err != nil {
+			return errors.Join(fmt.Errorf("cleanup workspace canvases before workspace delete: %w", err), s.cancelWorkspaceDeleteTaskCleanupJobs(ctx, cleanups))
+		}
+	}
 	var deletedWorkspaceAttachments []*models.TaskMessageAttachment
 	var deletedTasks []*models.Task
 	var deletedWorkflows []*models.Workflow
@@ -396,10 +432,20 @@ func (s *Service) deleteWorkspace(ctx context.Context, workspace *models.Workspa
 			postCommitErr = errors.Join(postCommitErr, err)
 		}
 	}
+	if s.workspaceRepositoryRecentUseDeleter != nil {
+		if err := s.workspaceRepositoryRecentUseDeleter.DeleteRepositoryRecentUseByWorkspace(ctx, workspace.ID); err != nil {
+			s.logger.Error("failed to delete workspace repository recent use", zap.String("workspace_id", workspace.ID), zap.Error(err))
+			postCommitErr = errors.Join(postCommitErr, err)
+		}
+	}
+	// The edge tables have no foreign key to tasks, so the cascade leaves them behind.
+	for _, task := range deletedTasks {
+		s.deleteDependencyEdgesForTask(ctx, task.ID)
+	}
 	var lateCleanupErr error
 	cleanups, lateCleanupErr = s.appendWorkspaceDeleteMissingTaskCleanups(ctx, cleanups, deletedTasks)
 	postCommitErr = errors.Join(postCommitErr, lateCleanupErr)
-	s.publishWorkspaceDeleteChildEvents(ctx, deletedTasks, deletedWorkflows)
+	s.publishWorkspaceDeleteChildEvents(ctx, deletedTasks, deletedWorkflows, cleanups)
 	s.runWorkspaceDeleteTaskCleanups(cleanups, deletedTasks)
 	s.publishWorkspaceEvent(ctx, events.WorkspaceDeleted, workspace)
 	s.logger.Info("workspace deleted", zap.String("workspace_id", workspace.ID))
@@ -506,7 +552,7 @@ func (s *Service) prepareWorkspaceDeleteTaskCleanup(ctx context.Context, task *m
 		ctx, task.ID, models.TaskResourceCleanupTriggerWorkspaceDelete,
 		newTaskResourceCleanupOperationID(models.TaskResourceCleanupTriggerWorkspaceDelete, task.ID),
 		cleanup.sessions, cleanup.worktrees, cleanup.stopTargets, cleanup.attachments,
-		taskEnvironmentCleanup{env: cleanup.taskEnv, deleteRow: false}, true, true, "",
+		taskEnvironmentCleanup{env: cleanup.taskEnv, deleteRow: false}, true, true, task.WorkspaceID,
 	)
 	return cleanup, err
 }
@@ -547,12 +593,28 @@ func (s *Service) cancelWorkspaceDeleteTaskCleanupJobs(ctx context.Context, clea
 	return nil
 }
 
-func (s *Service) publishWorkspaceDeleteChildEvents(ctx context.Context, tasks []*models.Task, workflows []*models.Workflow) {
+func (s *Service) publishWorkspaceDeleteChildEvents(
+	ctx context.Context,
+	tasks []*models.Task,
+	workflows []*models.Workflow,
+	cleanups []workspaceDeleteTaskCleanup,
+) {
+	sessionIDsByTask := make(map[string][]string, len(cleanups))
+	for _, cleanup := range cleanups {
+		if cleanup.task == nil || cleanup.task.ID == "" {
+			continue
+		}
+		sessionIDsByTask[cleanup.task.ID] = taskSessionIDs(cleanup.sessions)
+	}
 	for _, task := range tasks {
 		if task == nil || task.ID == "" {
 			continue
 		}
-		s.publishTaskEvent(ctx, events.TaskDeleted, task, nil)
+		extra := map[string]interface{}{}
+		if sessionIDs := sessionIDsByTask[task.ID]; len(sessionIDs) > 0 {
+			extra["mcp_session_ids"] = sessionIDs
+		}
+		s.publishTaskEventWithExtra(ctx, events.TaskDeleted, task, nil, extra)
 	}
 	for _, workflow := range workflows {
 		if workflow == nil || workflow.ID == "" {
@@ -681,26 +743,42 @@ func normalizeOptionalID(value *string) *string {
 	return &trimmed
 }
 
-// ListWorkspaces returns the workspaces visible to the ctx identity: all of
-// them for internal/synthetic callers, only owned (plus pre-auth unowned)
-// rows for authenticated users.
+// ListWorkspaces returns the workspaces visible to the caller. A membership
+// or inherited role lookup failure yields an empty list.
 func (s *Service) ListWorkspaces(ctx context.Context) ([]*models.Workspace, error) {
+	return s.listWorkspaces(ctx, false)
+}
+
+// ListWorkspacesWithAccessErrors returns the caller's visible workspaces and
+// propagates membership and inherited role lookup failures.
+func (s *Service) ListWorkspacesWithAccessErrors(ctx context.Context) ([]*models.Workspace, error) {
+	return s.listWorkspaces(ctx, true)
+}
+
+func (s *Service) listWorkspaces(ctx context.Context, reportAccessErrors bool) ([]*models.Workspace, error) {
 	workspaces, err := s.workspaces.ListWorkspaces(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return s.filterWorkspacesForCaller(ctx, workspaces), nil
+	workspaces, err = s.filterWorkspacesForCaller(ctx, workspaces)
+	if err != nil {
+		if reportAccessErrors {
+			return nil, err
+		}
+		workspaces = nil
+	}
+	return s.filterCollaborationWorkspaces(ctx, workspaces)
 }
 
 // Workflow operations
 
 // CreateWorkflow creates a new workflow
 func (s *Service) CreateWorkflow(ctx context.Context, req *CreateWorkflowRequest) (*models.Workflow, error) {
-	if err := s.AuthorizeWorkspaceScope(ctx, req.WorkspaceID, authz.ScopeRepositoryManage); err != nil {
+	if err := s.AuthorizeWorkspaceScope(ctx, req.WorkspaceID, authz.ScopeWorkspaceConfigure); err != nil {
 		return nil, err
 	}
 	workflow := &models.Workflow{
-		ID:                 uuid.New().String(),
+		ID:                 req.ID,
 		WorkspaceID:        req.WorkspaceID,
 		Name:               req.Name,
 		Description:        req.Description,
@@ -708,26 +786,67 @@ func (s *Service) CreateWorkflow(ctx context.Context, req *CreateWorkflowRequest
 		WorkflowTemplateID: req.WorkflowTemplateID,
 		Hidden:             req.Hidden,
 	}
+	if workflow.ID == "" {
+		workflow.ID = uuid.New().String()
+	}
 
-	if err := s.workflows.CreateWorkflow(ctx, workflow); err != nil {
-		s.logger.Error("failed to create workflow", zap.Error(err))
-		return nil, err
+	var createErr error
+	authorize := s.managedScopeAuthorizer(ctx, req.WorkspaceID, authz.ScopeWorkspaceConfigure)
+	authorized, hasAuthorized := s.workflows.(authorizedWorkflowWriter)
+	if req.ExpectedWorkspaceUpdatedAt != nil {
+		if hasAuthorized && authorize != nil {
+			createErr = authorized.CreateWorkflowIfWorkspaceUnchangedAuthorized(
+				ctx, workflow, *req.ExpectedWorkspaceUpdatedAt, authorize)
+		} else {
+			creator, ok := s.workflows.(exactWorkflowCreator)
+			if !ok {
+				return nil, errors.New("workflow creation version fencing is unavailable")
+			}
+			createErr = creator.CreateWorkflowIfWorkspaceUnchanged(ctx, workflow, *req.ExpectedWorkspaceUpdatedAt)
+		}
+	} else if hasAuthorized && authorize != nil {
+		createErr = authorized.CreateWorkflowAuthorized(ctx, workflow, authorize)
+	} else {
+		createErr = s.workflows.CreateWorkflow(ctx, workflow)
+	}
+	if createErr != nil {
+		s.logger.Error("failed to create workflow", zap.Error(createErr))
+		return nil, createErr
 	}
 
 	// Create workflow steps from template if specified
-	if req.WorkflowTemplateID != nil && *req.WorkflowTemplateID != "" && s.workflowStepCreator != nil {
+	if req.WorkflowTemplateID != nil && *req.WorkflowTemplateID != "" {
+		if s.workflowStepCreator == nil {
+			initErr := errors.New("workflow step creator is not configured")
+			return nil, s.rollbackVisibleWorkflowAfterTemplateFailure(ctx, workflow, initErr)
+		}
 		if err := s.workflowStepCreator.CreateStepsFromTemplate(ctx, workflow.ID, *req.WorkflowTemplateID); err != nil {
 			s.logger.Error("failed to create workflow steps from template",
 				zap.String("workflow_id", workflow.ID),
 				zap.String("template_id", *req.WorkflowTemplateID),
 				zap.Error(err))
-			// Don't fail workflow creation, just log the error
+			initErr := fmt.Errorf("failed to create workflow steps from template: %w", err)
+			return nil, s.rollbackVisibleWorkflowAfterTemplateFailure(ctx, workflow, initErr)
 		}
 	}
 
 	s.publishWorkflowEvent(ctx, events.WorkflowCreated, workflow)
 	s.logger.Info("workflow created", zap.String("workflow_id", workflow.ID), zap.String("name", workflow.Name))
 	return workflow, nil
+}
+
+func (s *Service) rollbackVisibleWorkflowAfterTemplateFailure(
+	ctx context.Context,
+	workflow *models.Workflow,
+	initErr error,
+) error {
+	if workflow.Hidden {
+		return initErr
+	}
+	if err := s.workflows.DeleteWorkflow(ctx, workflow.ID); err != nil {
+		return errors.Join(initErr, fmt.Errorf("failed to remove workflow after template initialization failure: %w", err))
+	}
+	return initErr
 }
 
 // GetWorkflow retrieves a workflow by ID
@@ -740,12 +859,19 @@ func (s *Service) GetWorkflow(ctx context.Context, id string) (*models.Workflow,
 
 // UpdateWorkflow updates an existing workflow
 func (s *Service) UpdateWorkflow(ctx context.Context, id string, req *UpdateWorkflowRequest) (*models.Workflow, error) {
-	if err := s.authorizeWorkflowID(ctx, id); err != nil {
+	if err := s.authorizeWorkflowAction(ctx, id, models.CollaborationControl); err != nil {
 		return nil, err
 	}
 	workflow, err := s.workflows.GetWorkflow(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	previousAutoApproveForkCI := workflow.AutoApproveForkCI
+	if err := s.AuthorizeWorkflowExecutorMutation(ctx, id); err != nil {
+		return nil, err
+	}
+	if req.ExpectedUpdatedAt != nil && !workflow.UpdatedAt.Equal(*req.ExpectedUpdatedAt) {
+		return nil, repoerrors.ErrTaskVersionConflict
 	}
 
 	if req.Name != nil {
@@ -760,16 +886,53 @@ func (s *Service) UpdateWorkflow(ctx context.Context, id string, req *UpdateWork
 	if req.AgentProfileID != nil {
 		workflow.AgentProfileID = strings.TrimSpace(*req.AgentProfileID)
 	}
+	if req.AutoApproveForkCI != nil {
+		workflow.AutoApproveForkCI = *req.AutoApproveForkCI
+	}
 	workflow.UpdatedAt = time.Now().UTC()
 
-	if err := s.workflows.UpdateWorkflow(ctx, workflow); err != nil {
-		s.logger.Error("failed to update workflow", zap.String("workflow_id", id), zap.Error(err))
-		return nil, err
+	var updateErr error
+	authorize := s.managedScopeAuthorizer(ctx, workflow.WorkspaceID, authz.ScopeWorkspaceConfigure)
+	authorized, hasAuthorized := s.workflows.(authorizedWorkflowWriter)
+	if req.ExpectedUpdatedAt != nil {
+		if hasAuthorized && authorize != nil {
+			updateErr = authorized.UpdateWorkflowIfUnchangedAuthorized(ctx, workflow, *req.ExpectedUpdatedAt, authorize)
+		} else {
+			updater, ok := s.workflows.(exactWorkflowVersionUpdater)
+			if !ok {
+				return nil, errors.New("workflow version fencing is unavailable")
+			}
+			updateErr = updater.UpdateWorkflowIfUnchanged(ctx, workflow, *req.ExpectedUpdatedAt)
+		}
+	} else {
+		update := models.WorkflowFieldUpdate{
+			Name: req.Name, Description: req.Description, Prompt: req.Prompt,
+			AgentProfileID: normalizedWorkflowProfile(req.AgentProfileID), AutoApproveForkCI: req.AutoApproveForkCI,
+		}
+		if hasAuthorized && authorize != nil {
+			workflow, updateErr = authorized.UpdateWorkflowFieldsAuthorized(ctx, id, update, authorize)
+		} else {
+			workflow, updateErr = s.workflows.UpdateWorkflowFields(ctx, id, update)
+		}
+	}
+	if updateErr != nil {
+		s.logger.Error("failed to update workflow", zap.String("workflow_id", id), zap.Error(updateErr))
+		return nil, updateErr
 	}
 
-	s.publishWorkflowEvent(ctx, events.WorkflowUpdated, workflow)
+	s.publishWorkflowEventWithPreviousPolicy(
+		ctx, events.WorkflowUpdated, workflow, &previousAutoApproveForkCI,
+	)
 	s.logger.Info("workflow updated", zap.String("workflow_id", workflow.ID))
 	return workflow, nil
+}
+
+func normalizedWorkflowProfile(value *string) *string {
+	if value == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*value)
+	return &trimmed
 }
 
 // SetWorkflowHidden flips the hidden flag on a workflow. Used by system
@@ -783,9 +946,8 @@ func (s *Service) SetWorkflowHidden(ctx context.Context, id string, hidden bool)
 	if workflow.Hidden == hidden {
 		return nil
 	}
-	workflow.Hidden = hidden
-	workflow.UpdatedAt = time.Now().UTC()
-	if err := s.workflows.UpdateWorkflow(ctx, workflow); err != nil {
+	workflow, err = s.workflows.UpdateWorkflowFields(ctx, id, models.WorkflowFieldUpdate{Hidden: &hidden})
+	if err != nil {
 		s.logger.Error("failed to update workflow hidden flag", zap.String("workflow_id", id), zap.Error(err))
 		return err
 	}
@@ -804,10 +966,8 @@ func (s *Service) SetWorkflowSource(ctx context.Context, id, source, sourcePath 
 	if workflow.Source == source && workflow.SourcePath == sourcePath {
 		return nil
 	}
-	workflow.Source = source
-	workflow.SourcePath = sourcePath
-	workflow.UpdatedAt = time.Now().UTC()
-	if err := s.workflows.UpdateWorkflow(ctx, workflow); err != nil {
+	workflow, err = s.workflows.UpdateWorkflowFields(ctx, id, models.WorkflowFieldUpdate{Source: &source, SourcePath: &sourcePath})
+	if err != nil {
 		s.logger.Error("failed to update workflow source", zap.String("workflow_id", id), zap.Error(err))
 		return err
 	}
@@ -843,7 +1003,7 @@ func (s *Service) listWorkflowTasksForDelete(
 }
 
 func (s *Service) DeleteWorkflow(ctx context.Context, id string) error {
-	if err := s.authorizeWorkflowID(ctx, id); err != nil {
+	if err := s.authorizeWorkflowAction(ctx, id, models.CollaborationControl); err != nil {
 		return err
 	}
 	workflow, err := s.workflows.GetWorkflow(ctx, id)
@@ -890,6 +1050,7 @@ func (s *Service) DeleteWorkflow(ctx context.Context, id string) error {
 				postCommitErr = errors.Join(postCommitErr, err)
 				continue
 			}
+			archiveErr = err
 		} else {
 			archiveErr = s.ArchiveTask(ctx, task.ID)
 			if errors.Is(archiveErr, ErrTaskAlreadyArchived) {
@@ -912,9 +1073,16 @@ func (s *Service) DeleteWorkflow(ctx context.Context, id string) error {
 		}
 	}
 
-	if err := s.workflows.DeleteWorkflow(ctx, id); err != nil {
-		s.logger.Error("failed to delete workflow", zap.String("workflow_id", id), zap.Error(err))
-		return err
+	var deleteErr error
+	authorize := s.managedScopeAuthorizer(ctx, workflow.WorkspaceID, authz.ScopeWorkspaceConfigure)
+	if authorized, ok := s.workflows.(authorizedWorkflowWriter); ok && authorize != nil {
+		deleteErr = authorized.DeleteWorkflowAuthorized(ctx, id, authorize)
+	} else {
+		deleteErr = s.workflows.DeleteWorkflow(ctx, id)
+	}
+	if deleteErr != nil {
+		s.logger.Error("failed to delete workflow", zap.String("workflow_id", id), zap.Error(deleteErr))
+		return deleteErr
 	}
 
 	s.publishWorkflowEvent(ctx, events.WorkflowDeleted, workflow)
@@ -954,10 +1122,47 @@ func (s *Service) GetOfficeWorkflowIDs(ctx context.Context) map[string]struct{} 
 
 // ReorderWorkflows updates sort_order for workflows within a workspace.
 func (s *Service) ReorderWorkflows(ctx context.Context, workspaceID string, workflowIDs []string) error {
-	if err := s.authorizeWorkspaceID(ctx, workspaceID); err != nil {
+	if err := s.authorizeWorkspaceAction(ctx, workspaceID, models.CollaborationControl); err != nil {
 		return err
 	}
-	if err := s.workflows.ReorderWorkflows(ctx, workspaceID, workflowIDs); err != nil {
+	var reorderErr error
+	authorize := s.managedWorkspaceControlAuthorizer(ctx, workspaceID)
+	if authorized, ok := s.workflows.(authorizedWorkflowWriter); ok && authorize != nil {
+		reorderErr = authorized.ReorderWorkflowsAuthorized(ctx, workspaceID, workflowIDs, authorize)
+	} else {
+		reorderErr = s.workflows.ReorderWorkflows(ctx, workspaceID, workflowIDs)
+	}
+	if reorderErr != nil {
+		s.logger.Error("failed to reorder workflows", zap.String("workspace_id", workspaceID), zap.Error(reorderErr))
+		return reorderErr
+	}
+	s.logger.Info("reordered workflows", zap.String("workspace_id", workspaceID), zap.Int("count", len(workflowIDs)))
+	return nil
+}
+
+// ReorderWorkflowsIfUnchanged reorders a complete workspace workflow list only
+// while the workspace and every workflow still match the observed versions.
+func (s *Service) ReorderWorkflowsIfUnchanged(
+	ctx context.Context, workspaceID string, workflowIDs []string, expectedWorkspace time.Time, expectedByID map[string]time.Time,
+) error {
+	if err := s.authorizeWorkspaceAction(ctx, workspaceID, models.CollaborationControl); err != nil {
+		return err
+	}
+	authorize := s.managedWorkspaceControlAuthorizer(ctx, workspaceID)
+	if authorized, ok := s.workflows.(authorizedWorkflowWriter); ok && authorize != nil {
+		if err := authorized.ReorderWorkflowsIfUnchangedAuthorized(
+			ctx, workspaceID, workflowIDs, expectedWorkspace, expectedByID, authorize); err != nil {
+			s.logger.Error("failed to reorder workflows", zap.String("workspace_id", workspaceID), zap.Error(err))
+			return err
+		}
+		s.logger.Info("reordered workflows", zap.String("workspace_id", workspaceID), zap.Int("count", len(workflowIDs)))
+		return nil
+	}
+	reorderer, ok := s.workflows.(exactWorkflowReorderer)
+	if !ok {
+		return errors.New("workflow reorder version fencing is unavailable")
+	}
+	if err := reorderer.ReorderWorkflowsIfUnchanged(ctx, workspaceID, workflowIDs, expectedWorkspace, expectedByID); err != nil {
 		s.logger.Error("failed to reorder workflows", zap.String("workspace_id", workspaceID), zap.Error(err))
 		return err
 	}
@@ -982,6 +1187,7 @@ func (s *Service) createRepositoryWithCanonicalPath(
 	return s.createRepository(ctx, req, req.LocalPath, false)
 }
 
+//nolint:nestif // Repository creation resolves provider details before updating workspace projections.
 func (s *Service) createRepository(
 	ctx context.Context,
 	req *CreateRepositoryRequest,
@@ -1025,7 +1231,7 @@ func (s *Service) createRepository(
 		return nil, err
 	}
 	repository := &models.Repository{
-		ID:                     uuid.New().String(),
+		ID:                     req.ID,
 		WorkspaceID:            req.WorkspaceID,
 		Name:                   req.Name,
 		SourceType:             sourceType,
@@ -1047,12 +1253,28 @@ func (s *Service) createRepository(
 		CopyFiles:              req.CopyFiles,
 		SecretBindings:         bindings,
 	}
+	if repository.ID == "" {
+		repository.ID = uuid.New().String()
+	}
 
 	if resolveProvider {
 		resolveRepositoryProviderIdentity(repository)
 	}
 
-	if mutator, ok := s.repoEntities.(taskrepo.RepositorySecretBindingMutator); ok {
+	if err := validateProviderScopeAndRepoIDPair(repository.ProviderScope, repository.ProviderRepoID); err != nil {
+		return nil, err
+	}
+
+	if req.ExpectedWorkspaceUpdatedAt != nil {
+		creator, ok := s.repoEntities.(exactRepositoryCreator)
+		if !ok {
+			return nil, errors.New("repository registration version fencing is unavailable")
+		}
+		if err := creator.CreateRepositoryIfWorkspaceUnchanged(ctx, repository, *req.ExpectedWorkspaceUpdatedAt); err != nil {
+			s.logger.Error("failed to create repository", zap.Error(err))
+			return nil, err
+		}
+	} else if mutator, ok := s.repoEntities.(taskrepo.RepositorySecretBindingMutator); ok {
 		if err := mutator.CreateRepositoryWithSecretBindings(ctx, repository, bindings); err != nil {
 			s.logger.Error("failed to create repository", zap.Error(err))
 			return nil, err
@@ -1171,10 +1393,7 @@ func (s *Service) FindOrCreateRepository(ctx context.Context, req *FindOrCreateR
 	req.ProviderName = strings.TrimSpace(req.ProviderName)
 	req.RemoteURL = strings.TrimSpace(req.RemoteURL)
 	req.ProviderHost = normalizeProviderHost(req.Provider, req.ProviderHost)
-	existing, err := s.repoEntities.GetRepositoryByProviderIdentity(ctx, models.ProviderRepositoryIdentity{
-		WorkspaceID: req.WorkspaceID, Provider: req.Provider, Scope: req.ProviderScope,
-		RepositoryID: req.ProviderRepoID, Host: req.ProviderHost, Owner: req.ProviderOwner, Name: req.ProviderName,
-	})
+	existing, err := s.findRepositoryForRemoteSelection(ctx, req)
 	if err != nil {
 		return nil, false, fmt.Errorf("lookup repository: %w", err)
 	}
@@ -1306,7 +1525,28 @@ func (s *Service) UpdateRepository(ctx context.Context, id string, req *UpdateRe
 			return nil, repoerrors.ErrRepositoryNotFound
 		}
 	}
+	if req.ExpectedUpdatedAt != nil && (repository == nil || !repository.UpdatedAt.Equal(*req.ExpectedUpdatedAt)) {
+		return nil, repoerrors.ErrTaskVersionConflict
+	}
+	if req.SecretBindings != nil {
+		if err := s.authorizeRepositorySecretAssignment(ctx, repository.WorkspaceID, *req.SecretBindings, [][]models.RepositorySecretBinding{repository.SecretBindings}); err != nil {
+			return nil, err
+		}
+	}
+	if req.SecretBindings != nil && sameRepositorySecretAssignment(*req.SecretBindings, repository.SecretBindings) &&
+		s.AuthorizeWorkspaceScope(ctx, repository.WorkspaceID, authz.ScopeSecretManage) != nil {
+		request := *req
+		request.SecretBindings = nil
+		req = &request
+	}
 	updates := *req
+	if req.RemoteURL != nil {
+		if err := s.applyRepositoryRemoteURLUpdate(ctx, repository, &updates); err != nil {
+			return nil, err
+		}
+	} else {
+		updates.ObservedIdentity = nil
+	}
 	if req.LocalPath != nil {
 		localPath, pathErr := canonicalRepositoryLocalPath(*req.LocalPath)
 		if pathErr != nil {
@@ -1319,24 +1559,48 @@ func (s *Service) UpdateRepository(ctx context.Context, id string, req *UpdateRe
 	}
 	var replacement []models.RepositorySecretBinding
 	if req.SecretBindings != nil {
-		replacement, err = s.validateRepositorySecretBindings(ctx, repository.WorkspaceID, *req.SecretBindings)
+		replacement, err = s.validateRepositorySecretBindings(ctx, repository.WorkspaceID, *req.SecretBindings, repository.SecretBindings)
 		if err != nil {
 			return nil, err
 		}
-		repository.SecretBindings = replacement
 	}
-	repository.UpdatedAt = time.Now().UTC()
-
 	if req.SecretBindings != nil {
 		mutator, ok := s.repoEntities.(taskrepo.RepositorySecretBindingMutator)
 		if !ok {
 			return nil, fmt.Errorf("%w: repository secret bindings are unavailable", ErrInvalidRepositorySettings)
 		}
-		if err := mutator.UpdateRepositoryWithSecretBindings(ctx, repository, replacement); err != nil {
+		expected := req.ExpectedUpdatedAt
+		var updateErr error
+		if expected != nil {
+			exact, exactOK := s.repoEntities.(exactRepositoryUpdater)
+			if !exactOK {
+				return nil, errors.New("repository update version fencing is unavailable")
+			}
+			updateErr = exact.UpdateRepositoryWithSecretBindingsIfUnchanged(ctx, repository, replacement, *expected)
+		} else {
+			updateErr = mutator.UpdateRepositoryWithSecretBindingsAndCheckoutIntent(ctx, repository, replacement, taskrepo.RepositoryCheckoutIntent{
+				DefaultBranch: req.DefaultBranch, PullBeforeWorktree: req.PullBeforeWorktree,
+				RemoteURL: updates.RemoteURL, ObservedIdentity: updates.ObservedIdentity,
+			})
+		}
+		if updateErr != nil {
+			s.logger.Error("failed to update repository", zap.String("repository_id", id), zap.Error(updateErr))
+			return nil, updateErr
+		}
+		repository.SecretBindings = replacement
+	} else if req.ExpectedUpdatedAt != nil {
+		updater, ok := s.repoEntities.(exactRepositoryUpdater)
+		if !ok {
+			return nil, errors.New("repository update version fencing is unavailable")
+		}
+		if err := updater.UpdateRepositoryIfUnchanged(ctx, repository, *req.ExpectedUpdatedAt); err != nil {
 			s.logger.Error("failed to update repository", zap.String("repository_id", id), zap.Error(err))
 			return nil, err
 		}
-	} else if err := s.repoEntities.UpdateRepository(ctx, repository); err != nil {
+	} else if err := s.repoEntities.UpdateRepositoryWithCheckoutIntent(ctx, repository, taskrepo.RepositoryCheckoutIntent{
+		DefaultBranch: req.DefaultBranch, PullBeforeWorktree: req.PullBeforeWorktree,
+		RemoteURL: updates.RemoteURL, ObservedIdentity: updates.ObservedIdentity,
+	}); err != nil {
 		s.logger.Error("failed to update repository", zap.String("repository_id", id), zap.Error(err))
 		return nil, err
 	}
@@ -1347,8 +1611,14 @@ func (s *Service) UpdateRepository(ctx context.Context, id string, req *UpdateRe
 }
 
 func (s *Service) validateRepositorySecretBindings(
-	ctx context.Context, workspaceID string, inputs []RepositorySecretBindingInput,
+	ctx context.Context, workspaceID string, inputs []RepositorySecretBindingInput, previous ...[]models.RepositorySecretBinding,
 ) ([]models.RepositorySecretBinding, error) {
+	if err := s.authorizeRepositorySecretAssignment(ctx, workspaceID, inputs, previous); err != nil {
+		return nil, err
+	}
+	if len(previous) > 0 && sameRepositorySecretAssignment(inputs, previous[0]) {
+		return append([]models.RepositorySecretBinding(nil), previous[0]...), nil
+	}
 	if len(inputs) > maxRepositorySecretBindings {
 		return nil, fmt.Errorf("%w: at most %d secret bindings are allowed", ErrInvalidRepositorySettings, maxRepositorySecretBindings)
 	}
@@ -1375,12 +1645,28 @@ func (s *Service) validateRepositorySecretBindings(
 		if secretID == "" {
 			return nil, fmt.Errorf("%w: secret binding reference is required", ErrInvalidRepositorySettings)
 		}
-		if _, err := catalog.GetForWorkspace(ctx, secretID, workspaceID); err != nil {
+		lookupErr := s.repositorySecretReference(ctx, catalog, workspaceID, key, secretID, previous)
+		if lookupErr != nil {
 			return nil, fmt.Errorf("%w: secret binding reference is not available", ErrInvalidRepositorySettings)
 		}
 		bindings = append(bindings, models.RepositorySecretBinding{Key: key, SecretID: secretID})
 	}
 	return bindings, nil
+}
+
+func (s *Service) repositorySecretReference(ctx context.Context, catalog secrets.ScopedSecretStore, workspaceID, key, secretID string, previous [][]models.RepositorySecretBinding) error {
+	if secrets.IsOrgSecretID(secretID) {
+		if unchangedOrgRepositoryReference(previous, key, secretID) {
+			return nil
+		}
+		return s.validateOrgRepositoryBinding(ctx, secretID, workspaceID)
+	}
+	if bindings, ok := s.secretStore.(secrets.WorkspaceSecretBindingStore); ok {
+		_, err := bindings.GetBindableForWorkspace(ctx, secretID, workspaceID)
+		return err
+	}
+	_, err := catalog.GetForWorkspace(ctx, secretID, workspaceID)
+	return err
 }
 
 func canonicalRepositoryLocalPath(localPath string) (string, error) {
@@ -1469,6 +1755,9 @@ func applyRepositoryUpdates(repository *models.Repository, req *UpdateRepository
 		}
 		repository.CopyFiles = *req.CopyFiles
 	}
+	if err := validateProviderScopeAndRepoIDPair(repository.ProviderScope, repository.ProviderRepoID); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -1485,6 +1774,11 @@ func (s *Service) DeleteRepository(ctx context.Context, id string) error {
 			return repoerrors.ErrRepositoryNotFound
 		}
 	}
+	if repository != nil && len(repository.SecretBindings) > 0 {
+		if err := s.AuthorizeWorkspaceScope(ctx, repository.WorkspaceID, authz.ScopeSecretManage); err != nil {
+			return err
+		}
+	}
 	active, err := s.sessions.HasActiveTaskSessionsByRepository(ctx, id)
 	if err != nil {
 		s.logger.Error("failed to check active agent sessions for repository", zap.String("repository_id", id), zap.Error(err))
@@ -1496,7 +1790,7 @@ func (s *Service) DeleteRepository(ctx context.Context, id string) error {
 	// Captured before the delete, because deleting prunes the membership rows
 	// that identify the affected sets.
 	affectedSetIDs := s.repositorySetIDsHolding(ctx, id)
-	if err := s.repoEntities.DeleteRepository(ctx, id); err != nil {
+	if err := s.deleteRepositoryWithCredentialAuthority(ctx, repository); err != nil {
 		s.logger.Error("failed to delete repository", zap.String("repository_id", id), zap.Error(err))
 		return err
 	}
@@ -1532,7 +1826,11 @@ func (s *Service) ListRepositories(ctx context.Context, workspaceID string) ([]*
 			live = append(live, repository)
 			continue
 		}
-		deleted, err := pruner.DeleteRepositoryIfNoActiveTaskSessions(ctx, repository.ID)
+		if len(repository.SecretBindings) > 0 && s.AuthorizeWorkspaceScope(ctx, repository.WorkspaceID, authz.ScopeSecretManage) != nil {
+			live = append(live, repository)
+			continue
+		}
+		deleted, err := s.pruneRepositoryWithCredentialAuthority(ctx, repository, pruner)
 		if err != nil {
 			s.logger.Warn("failed to prune missing task worktree repository",
 				zap.String("repository_id", repository.ID),
@@ -1557,34 +1855,31 @@ func (s *Service) ListRepositories(ctx context.Context, workspaceID string) ([]*
 			live = append(live, repository)
 		}
 	}
+	for _, repository := range live {
+		s.stampRepositoryPickerFlags(repository)
+	}
 	return dedupeRepositoriesByIdentity(live), nil
 }
 
-// repositoryIdentityKey returns a stable dedup key for repo: local_path when
-// set (a local checkout is identified by where it lives on disk), otherwise
-// the provider identity tuple when host/owner/name are all present (a
-// provider-backed repo is identified by where it lives upstream), otherwise
-// the row's own ID. A missing provider_host (legacy rows, or self-managed
-// providers we've never normalized a host for) means we cannot tell two
-// same-namespace repos on different unknown hosts apart, so those rows fail
-// closed to their own ID instead of risking a false-positive collapse.
-// Placeholder rows with neither local_path nor provider also fall back to ID
-// so they never collide with one another.
-func repositoryIdentityKey(repo *models.Repository) string {
-	if repo.LocalPath != "" {
-		return "local\x00" + repo.LocalPath
+func (s *Service) stampRepositoryPickerFlags(repository *models.Repository) {
+	if repository == nil {
+		return
 	}
-	if repo.Provider != "" && repo.ProviderScope != "" && repo.ProviderRepoID != "" {
-		return "provider-scope\x00" + repo.Provider + "\x00" + repo.ProviderScope + "\x00" + repo.ProviderRepoID
+	repository.TaskWorktree = repository.LocalPath != "" &&
+		(pathAtOrInsideAnyRoot(repository.LocalPath, s.discoveryConfig.TaskWorktreeRoots) ||
+			isLinkedWorktreeWithinRoots(repository.LocalPath, s.discoveryExcludedRoots()))
+	if s.repoCloneLocation == nil || repository.LocalPath == "" {
+		return
 	}
-	if repo.Provider != "" && repo.ProviderHost != "" && repo.ProviderOwner != "" && repo.ProviderName != "" {
-		return "provider\x00" + repo.Provider + "\x00" + repo.ProviderHost + "\x00" + repo.ProviderOwner + "\x00" + repo.ProviderName
+	base, err := s.repoCloneLocation.ExpandedBasePath()
+	if err != nil || base == "" {
+		return
 	}
-	return "id\x00" + repo.ID
+	repository.ManagedClone = isWithinRoot(repository.LocalPath, base)
 }
 
 // dedupeRepositoriesByIdentity collapses rows that share a
-// repositoryIdentityKey — e.g. two rows for the same local_path left behind
+// Repository.IdentityKey — e.g. two rows for the same local_path left behind
 // by a resolver race, or the same provider repo registered twice — down to
 // one. Keeps the earliest-created row per key (ties broken by the smaller
 // ID), matching the winner FindOrCreateRepository /
@@ -1602,12 +1897,26 @@ func dedupeRepositoriesByIdentity(repos []*models.Repository) []*models.Reposito
 		if repo == nil {
 			continue
 		}
-		key := repositoryIdentityKey(repo)
+		key := repo.IdentityKey()
 		current, ok := winners[key]
+		winner := current
 		if !ok || repo.CreatedAt.Before(current.CreatedAt) ||
 			(repo.CreatedAt.Equal(current.CreatedAt) && repo.ID < current.ID) {
-			winners[key] = repo
+			winner = repo
 		}
+		if ok {
+			winner.ManagedClone = winner.ManagedClone || current.ManagedClone || repo.ManagedClone
+			winner.TaskWorktree = winner.TaskWorktree || current.TaskWorktree || repo.TaskWorktree
+			if repo.LastUsedAt != nil && (winner.LastUsedAt == nil || repo.LastUsedAt.After(*winner.LastUsedAt)) {
+				lastUsed := *repo.LastUsedAt
+				winner.LastUsedAt = &lastUsed
+			}
+			if current.LastUsedAt != nil && (winner.LastUsedAt == nil || current.LastUsedAt.After(*winner.LastUsedAt)) {
+				lastUsed := *current.LastUsedAt
+				winner.LastUsedAt = &lastUsed
+			}
+		}
+		winners[key] = winner
 	}
 	deduped := make([]*models.Repository, 0, len(winners))
 	seen := make(map[string]struct{}, len(winners))
@@ -1615,7 +1924,7 @@ func dedupeRepositoriesByIdentity(repos []*models.Repository) []*models.Reposito
 		if repo == nil {
 			continue
 		}
-		key := repositoryIdentityKey(repo)
+		key := repo.IdentityKey()
 		if _, done := seen[key]; done {
 			continue
 		}
@@ -1643,7 +1952,7 @@ func (s *Service) CountActiveSessionsByRepository(ctx context.Context, id string
 // Repository script operations
 
 func (s *Service) CreateRepositoryScript(ctx context.Context, req *CreateRepositoryScriptRequest) (*models.RepositoryScript, error) {
-	if err := s.authorizeRepositoryID(ctx, req.RepositoryID); err != nil {
+	if err := s.authorizeRepositoryMutation(ctx, req.RepositoryID); err != nil {
 		return nil, err
 	}
 	script := &models.RepositoryScript{
@@ -1678,7 +1987,7 @@ func (s *Service) UpdateRepositoryScript(ctx context.Context, id string, req *Up
 	if err != nil {
 		return nil, err
 	}
-	if err := s.authorizeRepositoryID(ctx, script.RepositoryID); err != nil {
+	if err := s.authorizeRepositoryMutation(ctx, script.RepositoryID); err != nil {
 		return nil, err
 	}
 	if req.Name != nil {
@@ -1706,7 +2015,7 @@ func (s *Service) DeleteRepositoryScript(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.authorizeRepositoryID(ctx, script.RepositoryID); err != nil {
+	if err := s.authorizeRepositoryMutation(ctx, script.RepositoryID); err != nil {
 		return err
 	}
 	if err := s.repoEntities.DeleteRepositoryScript(ctx, id); err != nil {
@@ -1734,10 +2043,41 @@ func (s *Service) ListScriptsByRepositoryIDs(ctx context.Context, repoIDs []stri
 
 var ErrKubernetesAdminRequired = errors.New("administrator identity required for Kubernetes settings")
 
+// ErrRemoteDockerAdminRequired gates remote Docker executor mutation. A saved
+// profile grants effective root on the remote host, so it is not an ordinary
+// member operation.
+var ErrRemoteDockerAdminRequired = errors.New("administrator identity required for remote Docker settings")
+
 func requireKubernetesAdmin(ctx context.Context) error {
 	identity, ok := authn.IdentityFromContext(ctx)
 	if !ok || !identity.IsAdmin() {
 		return ErrKubernetesAdminRequired
+	}
+	return nil
+}
+
+func requireRemoteDockerAdmin(ctx context.Context) error {
+	identity, ok := authn.IdentityFromContext(ctx)
+	if !ok || !identity.IsAdmin() {
+		return ErrRemoteDockerAdminRequired
+	}
+	return nil
+}
+
+// requireExecutorTypeAdmin applies the admin gate for executor types whose
+// configuration is an administrative grant over a machine.
+func requireExecutorTypeAdmin(ctx context.Context, types ...models.ExecutorType) error {
+	for _, t := range types {
+		switch t {
+		case models.ExecutorTypeKubernetes:
+			if err := requireKubernetesAdmin(ctx); err != nil {
+				return err
+			}
+		case models.ExecutorTypeRemoteDocker:
+			if err := requireRemoteDockerAdmin(ctx); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -1763,33 +2103,63 @@ func validateKubernetesProfileConfig(config map[string]string) error {
 }
 
 func (s *Service) CreateExecutor(ctx context.Context, req *CreateExecutorRequest) (*models.Executor, error) {
-	if req.Type == models.ExecutorTypeKubernetes {
-		if err := requireKubernetesAdmin(ctx); err != nil {
-			return nil, err
-		}
+	if err := s.validateExecutorCreateOwner(ctx, req.OwnerUserID); err != nil {
+		return nil, err
+	}
+	if req.IsSystem && req.OwnerUserID != "" {
+		return nil, models.ErrExecutorOwnershipInvalid
+	}
+	if req.Type == models.ExecutorTypePluginRemote {
+		return nil, fmt.Errorf("%w: plugin remote executors are provider-owned", ErrInvalidExecutorConfig)
+	}
+	if err := s.requireExecutorTypeAdmin(ctx, req.Type); err != nil {
+		return nil, err
 	}
 	if err := validateExecutorForType(req.Type, req.Config); err != nil {
 		return nil, err
 	}
 	executor := &models.Executor{
-		ID:        uuid.New().String(),
-		Name:      req.Name,
-		Type:      req.Type,
-		Status:    req.Status,
-		IsSystem:  req.IsSystem,
-		Resumable: req.Resumable,
-		Config:    req.Config,
+		OwnerUserID: req.OwnerUserID,
+		ID:          uuid.New().String(),
+		Name:        req.Name,
+		Type:        req.Type,
+		Status:      req.Status,
+		IsSystem:    req.IsSystem,
+		Resumable:   req.Resumable,
+		Config:      req.Config,
 	}
 
 	if err := s.executors.CreateExecutor(ctx, executor); err != nil {
 		return nil, err
 	}
 	s.publishExecutorEvent(ctx, events.ExecutorCreated, executor)
+	s.notifyExecutorSaved(ctx, nil, executor)
 	return executor, nil
 }
 
+// notifyExecutorSaved forwards a committed executor create/update to the
+// wired ExecutorSaveObserver, if any. before is nil on create.
+func (s *Service) notifyExecutorSaved(ctx context.Context, before, after *models.Executor) {
+	if s.executorSaveObserver == nil {
+		return
+	}
+	s.executorSaveObserver.OnExecutorSaved(ctx, before, after)
+}
+
 func (s *Service) GetExecutor(ctx context.Context, id string) (*models.Executor, error) {
-	return s.executors.GetExecutor(ctx, id)
+	providers, err := s.syncPluginExecutorEntries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	executor, err := s.executors.GetExecutor(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.authorizeExecutorOwners(ctx, executor.OwnerUserID); err != nil {
+		return nil, models.ErrExecutorNotFound
+	}
+	s.attachExecutorProvider(executor, providers)
+	return executor, nil
 }
 
 func (s *Service) UpdateExecutor(ctx context.Context, id string, req *UpdateExecutorRequest) (*models.Executor, error) {
@@ -1797,17 +2167,23 @@ func (s *Service) UpdateExecutor(ctx context.Context, id string, req *UpdateExec
 	if err != nil {
 		return nil, err
 	}
+	if err := s.authorizeExecutorOwners(ctx, executor.OwnerUserID); err != nil {
+		return nil, models.ErrExecutorNotFound
+	}
+	if executor.Type == models.ExecutorTypePluginRemote || (req.Type != nil && *req.Type == models.ExecutorTypePluginRemote) {
+		return nil, fmt.Errorf("%w: plugin remote executors are provider-owned", ErrInvalidExecutorConfig)
+	}
 	targetType := executor.Type
 	if req.Type != nil {
 		targetType = *req.Type
 	}
-	if executor.Type == models.ExecutorTypeKubernetes || targetType == models.ExecutorTypeKubernetes {
-		if err := requireKubernetesAdmin(ctx); err != nil {
+	if !executorOwnershipOnly(req) {
+		if err := s.requireExecutorTypeAdmin(ctx, executor.Type, targetType); err != nil {
 			return nil, err
 		}
-	}
-	if err := validateExecutorUpdateRequest(executor, req); err != nil {
-		return nil, err
+		if err := validateExecutorUpdateRequest(executor, req); err != nil {
+			return nil, err
+		}
 	}
 	if req.Type != nil && *req.Type != executor.Type &&
 		(executor.Type == models.ExecutorTypeKubernetes || *req.Type == models.ExecutorTypeKubernetes) {
@@ -1821,12 +2197,25 @@ func (s *Service) UpdateExecutor(ctx context.Context, id string, req *UpdateExec
 			return nil, ErrActiveTaskSessions
 		}
 	}
+	if err := s.guardRetainedRemoteDockerConnection(ctx, executor, req); err != nil {
+		return nil, err
+	}
+	intent, err := s.executorOwnershipIntent(ctx, executor.OwnerUserID, req.OwnerUserID)
+	if err != nil {
+		return nil, err
+	}
+	if executor.IsSystem && req.OwnerUserID.Set && req.OwnerUserID.Value != "" {
+		return nil, models.ErrExecutorOwnershipInvalid
+	}
+	executor.OwnershipIntent = intent
+	before := *executor
 	applyExecutorUpdates(executor, req)
 	executor.UpdatedAt = time.Now().UTC()
 	if err := s.executors.UpdateExecutor(ctx, executor); err != nil {
 		return nil, err
 	}
 	s.publishExecutorEvent(ctx, events.ExecutorUpdated, executor)
+	s.notifyExecutorSaved(ctx, &before, executor)
 	return executor, nil
 }
 
@@ -1883,14 +2272,15 @@ func applyExecutorUpdates(executor *models.Executor, req *UpdateExecutorRequest)
 }
 
 func (s *Service) DeleteExecutor(ctx context.Context, id string) error {
-	executor, err := s.executors.GetExecutor(ctx, id)
+	executor, err := s.GetExecutor(ctx, id)
 	if err != nil {
 		return err
 	}
-	if executor.Type == models.ExecutorTypeKubernetes {
-		if err := requireKubernetesAdmin(ctx); err != nil {
-			return err
-		}
+	if executor.Type == models.ExecutorTypePluginRemote {
+		return fmt.Errorf("%w: plugin remote executors are provider-owned", ErrInvalidExecutorConfig)
+	}
+	if err := s.requireExecutorTypeAdmin(ctx, executor.Type); err != nil {
+		return err
 	}
 	if executor.IsSystem {
 		return fmt.Errorf("system executors cannot be deleted")
@@ -1903,25 +2293,87 @@ func (s *Service) DeleteExecutor(ctx context.Context, id string) error {
 	if active {
 		return ErrActiveTaskSessions
 	}
-	if executor.Type == models.ExecutorTypeKubernetes {
+	// Both types retain compute past an ordinary stop, and both are reached
+	// again through this row: deleting it soft-deletes the only record that
+	// says where the Pod or container lives.
+	if executor.Type == models.ExecutorTypeKubernetes || executor.Type == models.ExecutorTypeRemoteDocker {
 		retained, inventoryErr := s.hasExecutorRunningInventory(ctx, id)
 		if inventoryErr != nil {
-			s.logger.Error("failed to check retained Kubernetes inventory for executor",
-				zap.String("executor_id", id), zap.Error(inventoryErr))
+			s.logger.Error("failed to check retained inventory for executor",
+				zap.String("executor_id", id),
+				zap.String("executor_type", string(executor.Type)),
+				zap.Error(inventoryErr))
 			return inventoryErr
 		}
 		if retained {
 			return ErrActiveTaskSessions
 		}
 	}
-	if err := s.executors.DeleteExecutor(ctx, id); err != nil {
+	if err := s.executors.DeleteExecutorIfOwnershipUnmodified(ctx, id, executor.OwnerUserID); err != nil {
 		return err
 	}
 	s.publishExecutorEvent(ctx, events.ExecutorDeleted, executor)
 	return nil
 }
 
+// remoteDockerConnectionKeys are the config fields that decide which daemon a
+// remote Docker profile reaches.
+// The keys are spelled locally, as this package already does for the SSH
+// executor, rather than importing the runtime tier.
+var remoteDockerConnectionKeys = []string{
+	sshMetaHost,
+	sshMetaHostAlias,
+	sshMetaPort,
+	sshMetaUser,
+	sshMetaIdentitySource,
+	sshMetaIdentityFile,
+	sshMetaProxyJump,
+}
+
+// guardRetainedRemoteDockerConnection refuses to repoint a remote Docker
+// executor while a container it created is still retained.
+//
+// An ordinary stop preserves the container, and every later inspect, resume,
+// and teardown reaches it through this row's current connection. Changing the
+// connection leaves that container on the original host with nothing pointing
+// at it. Fields that do not select a daemon, a rename for instance, stay
+// editable: the guard protects reachability, not the row. The fingerprint is
+// intentionally excluded because an administrator must be able to re-trust
+// the same daemon after a legitimate host-key rotation.
+func (s *Service) guardRetainedRemoteDockerConnection(
+	ctx context.Context, executor *models.Executor, req *UpdateExecutorRequest,
+) error {
+	if executor.Type != models.ExecutorTypeRemoteDocker || req.Config == nil {
+		return nil
+	}
+	if !remoteDockerConnectionChanged(executor.Config, req.Config) {
+		return nil
+	}
+	retained, err := s.hasExecutorRunningInventory(ctx, executor.ID)
+	if err != nil {
+		s.logger.Error("failed to check retained remote Docker inventory before a connection change",
+			zap.String("executor_id", executor.ID), zap.Error(err))
+		return err
+	}
+	if retained {
+		return ErrActiveTaskSessions
+	}
+	return nil
+}
+
+func remoteDockerConnectionChanged(current, next map[string]string) bool {
+	for _, key := range remoteDockerConnectionKeys {
+		if strings.TrimSpace(current[key]) != strings.TrimSpace(next[key]) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Service) hasExecutorRunningInventory(ctx context.Context, executorID string) (bool, error) {
+	if retained, err := s.hasKubernetesEnvironmentInventory(ctx, executorID); err != nil || retained {
+		return retained, err
+	}
 	running, err := s.executors.ListExecutorsRunning(ctx)
 	if err != nil {
 		return false, err
@@ -1950,7 +2402,23 @@ func (s *Service) hasExecutorRunningInventory(ctx context.Context, executorID st
 }
 
 func (s *Service) ListExecutors(ctx context.Context) ([]*models.Executor, error) {
-	return s.executors.ListExecutors(ctx)
+	providers, err := s.syncPluginExecutorEntries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	executors, err := s.executors.ListExecutors(ctx)
+	if err != nil {
+		return nil, err
+	}
+	visible := make([]*models.Executor, 0, len(executors))
+	for _, executor := range executors {
+		if s.authorizeExecutorOwners(ctx, executor.OwnerUserID) != nil {
+			continue
+		}
+		s.attachExecutorProvider(executor, providers)
+		visible = append(visible, executor)
+	}
+	return visible, nil
 }
 
 // Executor Profile operations
@@ -1962,19 +2430,47 @@ func (s *Service) CreateExecutorProfile(ctx context.Context, req *CreateExecutor
 	if req.ExecutorID == "" {
 		return nil, fmt.Errorf("executor_id is required")
 	}
+	if err := s.validateExecutorCreateOwner(ctx, req.OwnerUserID); err != nil {
+		return nil, err
+	}
 	// Verify executor exists
-	executor, err := s.executors.GetExecutor(ctx, req.ExecutorID)
+	executor, err := s.GetExecutor(ctx, req.ExecutorID)
 	if err != nil {
 		return nil, fmt.Errorf("executor not found: %w", err)
 	}
-	if executor.Type == models.ExecutorTypeKubernetes {
-		if err := requireKubernetesAdmin(ctx); err != nil {
+	if executor.OwnerUserID != "" && req.OwnerUserID != "" && executor.OwnerUserID != req.OwnerUserID {
+		return nil, models.ErrExecutorOwnershipInvalid
+	}
+	if err := s.requireExecutorTypeAdmin(ctx, executor.Type); err != nil {
+		return nil, err
+	}
+	if err := validateOfflineBudgetConfig(req.Config); err != nil {
+		return nil, err
+	}
+	if executor.Type != models.ExecutorTypePluginRemote {
+		if err := s.validateExecutorProfileAuthConfig(ctx, req.Config); err != nil {
 			return nil, err
 		}
+	}
+	if err := s.validateOrgExecutorConfigReferences(ctx, req.Config, nil); err != nil {
+		return nil, err
+	}
+	if executor.Type == models.ExecutorTypePluginRemote {
+		return s.createPluginExecutorProfile(ctx, executor, req)
+	}
+	if err := validateSSHProfileTransport(executor.Type, req.Config); err != nil {
+		return nil, err
+	}
+	if executor.Type == models.ExecutorTypeKubernetes {
 		if err := validateKubernetesProfileConfig(req.Config); err != nil {
 			return nil, err
 		}
 	}
+	preparedEnv, err := prepareExecutorProfileEnv(req.EnvVars, nil, executor.Type)
+	if err != nil {
+		return nil, err
+	}
+	req.EnvVars = preparedEnv
 	if err := s.validateGlobalProfileEnvRefs(ctx, req.EnvVars); err != nil {
 		return nil, err
 	}
@@ -1982,6 +2478,7 @@ func (s *Service) CreateExecutorProfile(ctx context.Context, req *CreateExecutor
 		return nil, fmt.Errorf("sprites profiles require %s env var", spritesTokenEnvKey)
 	}
 	profile := &models.ExecutorProfile{
+		OwnerUserID:   req.OwnerUserID,
 		ExecutorID:    req.ExecutorID,
 		Name:          req.Name,
 		McpPolicy:     req.McpPolicy,
@@ -1998,22 +2495,62 @@ func (s *Service) CreateExecutorProfile(ctx context.Context, req *CreateExecutor
 }
 
 func (s *Service) GetExecutorProfile(ctx context.Context, id string) (*models.ExecutorProfile, error) {
-	return s.executors.GetExecutorProfile(ctx, id)
-}
-
-func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *UpdateExecutorProfileRequest) (*models.ExecutorProfile, error) {
 	profile, err := s.executors.GetExecutorProfile(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	executor, err := s.executors.GetExecutor(ctx, profile.ExecutorID)
+	if err := s.authorizeExecutorProfile(ctx, profile); err != nil {
+		return nil, repoerrors.ErrExecutorProfileNotFound
+	}
+	return profile, nil
+}
+
+func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *UpdateExecutorProfileRequest) (*models.ExecutorProfile, error) {
+	profile, err := s.GetExecutorProfile(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	if executor.Type == models.ExecutorTypeKubernetes {
-		if err := requireKubernetesAdmin(ctx); err != nil {
+	expectedEnv := append([]models.ProfileEnvVar(nil), profile.EnvVars...)
+	profile.ExpectedCredentialEnv = &expectedEnv
+	executor, err := s.GetExecutor(ctx, profile.ExecutorID)
+	if err != nil {
+		return nil, err
+	}
+	if !executorProfileOwnershipOnly(req) {
+		if err := s.requireExecutorTypeAdmin(ctx, executor.Type); err != nil {
 			return nil, err
 		}
+	}
+	intent, err := s.executorOwnershipIntent(ctx, profile.OwnerUserID, req.OwnerUserID)
+	if err != nil {
+		return nil, err
+	}
+	intent.ExpectedParentOwnerUserID = &executor.OwnerUserID
+	profile.OwnershipIntent = intent
+	if executorProfileOwnershipOnly(req) {
+		profile.ConfigOmitted = true
+		return s.saveExecutorProfileOwnership(ctx, profile, req)
+	}
+	if req.Config != nil {
+		if err := validateOfflineBudgetConfig(req.Config); err != nil {
+			return nil, err
+		}
+		if executor.Type != models.ExecutorTypePluginRemote {
+			if err := s.validateExecutorProfileAuthConfig(ctx, req.Config); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if err := s.validateOrgExecutorConfigReferences(ctx, req.Config, profile.Config); err != nil {
+		return nil, err
+	}
+	if executor.Type == models.ExecutorTypePluginRemote {
+		return s.updatePluginExecutorProfile(ctx, profile, executor, req)
+	}
+	if err := validateSSHProfileTransport(executor.Type, req.Config); err != nil {
+		return nil, err
+	}
+	if executor.Type == models.ExecutorTypeKubernetes {
 		config := profile.Config
 		if req.Config != nil {
 			config = req.Config
@@ -2030,6 +2567,8 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 	}
 	if req.Config != nil {
 		profile.Config = req.Config
+	} else {
+		profile.ConfigOmitted = true
 	}
 	if req.PrepareScript != nil {
 		profile.PrepareScript = *req.PrepareScript
@@ -2038,19 +2577,24 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 		profile.CleanupScript = *req.CleanupScript
 	}
 	if req.EnvVars != nil {
-		if err := s.validateGlobalProfileEnvRefs(ctx, req.EnvVars); err != nil {
+		if err := s.validateGlobalProfileEnvRefs(ctx, req.EnvVars, profile.EnvVars); err != nil {
 			return nil, err
 		}
-		if executor.Type == models.ExecutorTypeSprites {
-			req.EnvVars = mergeSpritesTokenEnvVars(profile.EnvVars, req.EnvVars)
+		preparedEnv, err := prepareExecutorProfileEnv(req.EnvVars, profile.EnvVars, executor.Type, req.RemovedWorkspaceSecretSlotIDs...)
+		if err != nil {
+			return nil, err
 		}
-		profile.EnvVars = req.EnvVars
+		req.EnvVars = preparedEnv
+		profile.EnvVars = preparedEnv
 	}
 	var updateErr error
 	if req.ExpectedUpdatedAt != nil {
 		updateErr = s.executors.UpdateExecutorProfileIfUnmodified(ctx, profile, *req.ExpectedUpdatedAt)
 	} else {
-		updateErr = s.executors.UpdateExecutorProfile(ctx, profile)
+		updateErr = s.executors.UpdateExecutorProfileWithScriptIntent(ctx, profile, models.ExecutorProfileScriptIntent{
+			PrepareScript: req.PrepareScript,
+			CleanupScript: req.CleanupScript,
+		})
 	}
 	if updateErr != nil {
 		return nil, updateErr
@@ -2059,15 +2603,20 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 	return profile, nil
 }
 
-func (s *Service) validateGlobalProfileEnvRefs(ctx context.Context, envVars []models.ProfileEnvVar) error {
-	if s.secretStore == nil {
-		return nil
-	}
+func (s *Service) validateGlobalProfileEnvRefs(ctx context.Context, envVars []models.ProfileEnvVar, previous ...[]models.ProfileEnvVar) error {
 	for i, envVar := range envVars {
-		if strings.TrimSpace(envVar.SecretID) == "" {
+		if strings.TrimSpace(envVar.SecretID) == "" || (s.secretStore == nil && !secrets.IsOrgSecretID(envVar.SecretID)) {
 			continue
 		}
-		if err := secrets.ValidateGlobalReference(ctx, s.secretStore, envVar.SecretID); err != nil {
+		if secrets.IsOrgSecretID(envVar.SecretID) {
+			if strings.TrimSpace(envVar.Key) == spritesTokenEnvKey {
+				return fmt.Errorf("profile env_vars[%d] provisioning token must be personal", i)
+			}
+			if unchangedOrgProfileReference(previous, envVar.Key, envVar.SecretID) {
+				continue
+			}
+		}
+		if err := s.validateProfileSecretReference(ctx, envVar.SecretID); err != nil {
 			return fmt.Errorf("profile env_vars[%d] secret must be global", i)
 		}
 	}
@@ -2129,28 +2678,66 @@ func (s *Service) DeleteExecutorProfile(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	executor, err := s.executors.GetExecutor(ctx, profile.ExecutorID)
+	executor, err := s.GetExecutor(ctx, profile.ExecutorID)
 	if err != nil && !errors.Is(err, models.ErrExecutorNotFound) {
 		return err
 	}
-	if executor != nil && executor.Type == models.ExecutorTypeKubernetes {
-		if err := requireKubernetesAdmin(ctx); err != nil {
+	if executor == nil {
+		if err := s.authorizeExecutorOwners(ctx, profile.OwnerUserID); err != nil {
+			return err
+		}
+		if profile.OwnerUserID == "" && !s.executorConfigurationManager(ctx) {
+			return repoerrors.ErrExecutorProfileNotFound
+		}
+	}
+	if executor != nil {
+		if err := s.authorizeExecutorOwners(ctx, executor.OwnerUserID, profile.OwnerUserID); err != nil {
+			return err
+		}
+		if err := s.requireExecutorTypeAdmin(ctx, executor.Type); err != nil {
 			return err
 		}
 	}
-	if err := s.executors.DeleteExecutorProfile(ctx, id); err != nil {
+	profileInUse, _, err := s.retainedPluginExecutorReferences(ctx, id, nil)
+	if err != nil {
 		return err
 	}
+	if profileInUse {
+		return ErrExecutorProfileInUse
+	}
+	secretIDs, err := s.executorProfileSecretIDs(ctx, profile)
+	if err != nil {
+		return err
+	}
+	var parentOwner *string
+	if executor != nil {
+		parentOwner = &executor.OwnerUserID
+	}
+	if err := s.executors.DeleteExecutorProfileIfOwnershipUnmodified(ctx, profile, parentOwner); err != nil {
+		return err
+	}
+	cleanupProfileSecrets(ctx, s.secretStore, secretIDs)
 	s.publishExecutorProfileEvent(ctx, events.ExecutorProfileDeleted, profile)
 	return nil
 }
 
 func (s *Service) ListExecutorProfiles(ctx context.Context, executorID string) ([]*models.ExecutorProfile, error) {
-	return s.executors.ListExecutorProfiles(ctx, executorID)
+	if _, err := s.GetExecutor(ctx, executorID); err != nil {
+		return nil, err
+	}
+	profiles, err := s.executors.ListExecutorProfiles(ctx, executorID)
+	if err != nil {
+		return nil, err
+	}
+	return s.visibleExecutorProfiles(ctx, profiles), nil
 }
 
 func (s *Service) ListAllExecutorProfiles(ctx context.Context) ([]*models.ExecutorProfile, error) {
-	return s.executors.ListAllExecutorProfiles(ctx)
+	profiles, err := s.executors.ListAllExecutorProfiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.visibleExecutorProfiles(ctx, profiles), nil
 }
 
 // Environment operations

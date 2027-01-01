@@ -10,12 +10,15 @@ import {
   fetchDiskUsage,
   refreshDiskUsage,
   fetchDatabaseStats,
+  retryDatabaseStats,
   vacuumDatabase,
   optimizeDatabase,
   resetDatabase,
   fetchBackups,
   createBackup,
   restoreBackup,
+  fetchRestoreRecovery,
+  restartAfterRestore,
   deleteBackup,
   buildBackupDownloadUrl,
   buildDiagnosticBundleDownloadUrl,
@@ -130,6 +133,14 @@ describe("fetchDatabaseStats", () => {
         backup_directory: "/data/backups",
         size_bytes: 1,
         wal_size_bytes: 0,
+        message_content_bytes: null,
+        message_metadata_bytes: null,
+        message_payload_bytes: null,
+        git_snapshot_bytes: null,
+        logical_stats_state: "pending",
+        logical_stats_measured_at: null,
+        metadata_stale: false,
+        metadata_measured_at: "2026-05-17T00:00:00Z",
         schema_version: "1",
         last_backup_at: "",
       }),
@@ -140,6 +151,13 @@ describe("fetchDatabaseStats", () => {
     expect(stats.driver).toBe("sqlite");
     expect(stats.path).toBe("/data/kandev.db");
     expect(stats.backup_directory).toBe("/data/backups");
+  });
+
+  it("POSTs /database/refresh to request an immediate background retry", async () => {
+    fetchSpy.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await retryDatabaseStats();
+    expect(lastCall().url).toBe(`${BASE}/database/refresh`);
+    expect(method()).toBe("POST");
   });
 });
 
@@ -205,6 +223,23 @@ describe("fetchBackups / createBackup / restoreBackup / deleteBackup", () => {
 
   it("buildBackupDownloadUrl returns the absolute download URL", () => {
     expect(buildBackupDownloadUrl("manual 1.db")).toBe(`${BASE}/backups/manual%201.db/download`);
+  });
+});
+
+describe("restore recovery", () => {
+  it("uses the current job proof in a header for status and restart", async () => {
+    const proof = "restore-proof";
+    fetchSpy.mockImplementation(async () => jsonResponse({}));
+    await fetchRestoreRecovery("restore job", proof);
+    expect(lastCall().url).toBe(`${BASE}/restore-recovery/restore%20job`);
+    expect(method()).toBe("GET");
+    expect(lastCall().init?.cache).toBe("no-store");
+    expect(new Headers(lastCall().init?.headers).get("X-Kandev-Restore-Recovery")).toBe(proof);
+    await restartAfterRestore("restore job", proof);
+    expect(lastCall().url).toBe(`${BASE}/restore-recovery/restore%20job/restart`);
+    expect(method()).toBe("POST");
+    expect(lastCall().init?.redirect).toBe("error");
+    expect(new Headers(lastCall().init?.headers).get("X-Kandev-Restore-Recovery")).toBe(proof);
   });
 });
 
@@ -400,7 +435,12 @@ const storageSettings = {
   quarantine_retention_hours: 168,
   workspaces: { enabled: true, dependency_cleanup_enabled: false },
   kandev_containers: { enabled: true },
-  go_cache: { enabled: false, max_bytes: 16106127360, adopted_path: "" },
+  go_cache: {
+    enabled: false,
+    max_bytes: 16106127360,
+    adopted_path: "",
+    allow_cleanup_while_busy: false,
+  },
   docker: {
     dedicated_daemon_acknowledged: false,
     build_cache_enabled: false,
@@ -463,7 +503,9 @@ describe("storage maintenance", () => {
       confirmations: { dedicated_docker: "DEDICATED" },
     });
   });
+});
 
+describe("storage maintenance operations", () => {
   it("uses fixed confirmations for Go-cache adoption and permanent deletion", async () => {
     fetchSpy
       .mockResolvedValueOnce(jsonResponse({ settings: storageSettings, capabilities: {} }))
@@ -513,6 +555,19 @@ describe("storage maintenance", () => {
     });
     fetchSpy.mockResolvedValueOnce(jsonResponse({ entry: { id: "restored" } }));
     expect((await restoreStorageQuarantine("entry-1")).id).toBe("restored");
+  });
+
+  it("blocks empty cleanup selections and sends a deduplicated allowlist", async () => {
+    await expect(runStorageMaintenance([])).rejects.toThrow("selected resource");
+    await expect(runStorageMaintenance([" ", ""])).rejects.toThrow("selected resource");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockResolvedValueOnce(jsonResponse({ job_id: "deduped" }));
+    expect((await runStorageMaintenance(["go_cache", "go_cache", " workspaces "])).job_id).toBe(
+      "deduped",
+    );
+    expect(JSON.parse(String(lastCall().init?.body))).toEqual({
+      resources: ["go_cache", "workspaces"],
+    });
   });
 });
 

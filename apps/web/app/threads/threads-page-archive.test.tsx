@@ -27,7 +27,7 @@ vi.mock("@/lib/routing/client-router", async (original) => ({
 }));
 vi.mock("@/src/kanban-route", () => ({ useKanbanRouteBootstrap: () => {} }));
 vi.mock("@/hooks/domains/kanban/use-all-workflow-snapshots", () => ({
-  useAllWorkflowSnapshots: () => {},
+  useAllWorkflowSnapshots: () => ({ refresh: vi.fn(), initialSnapshotsReady: true }),
 }));
 vi.mock("@/hooks/use-task-listing-view", () => ({
   useTaskListingView: () => ({ setView }),
@@ -189,7 +189,7 @@ describe("Threads pending archive lifecycle", () => {
       });
     }
     expect(visibleIds()).toEqual(["b", "c"]);
-    expect(transport.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "success" }));
+    expect(transport.toast).not.toHaveBeenCalled();
   });
 
   // @covers AC-TASKS-THREADS-ACTIONS-003.4, AC-TASKS-THREADS-ACTIONS-004.6

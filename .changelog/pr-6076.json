@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Restarting Kandev with Usage history enabled recovers eligible saved usage once without a plugin release. With a compatible Session Cost release, it also shows a labeled live estimate while saved usage is preparing."
+}

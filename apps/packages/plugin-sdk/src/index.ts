@@ -6,6 +6,22 @@
  * all runtime values during initialize and use these structural types at
  * compile time only.
  */
+
+/** Host-resolved complete grouping, distinct from page-local task-list facets. */
+export type SidebarGroupingReference = `plugin:${string}:${string}`;
+export interface SidebarGroupingProvider {
+  reference: SidebarGroupingReference;
+  label: string;
+  labelKey?: string;
+  generation: string;
+}
+export interface SidebarGroupingSnapshot {
+  version: 1;
+  revision: string;
+  complete: true;
+  groups: Array<{ id: string; label: string; color?: string }>;
+  memberships: Array<{ task_id: string; group_id: string }>;
+}
 export type HostNode = unknown;
 // `any` is deliberate at these two React compatibility seams. Reproducing
 // React's overloaded createElement and recursive ReactNode types would make
@@ -15,6 +31,160 @@ export type ElementFactory = (...args: any[]) => HostNode;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Component<Props = {}> = (props: Props) => any;
 export type HostComponent = unknown;
+
+/** A subset of the real host button that preserves pointer capture for plugins. */
+export interface PluginActionElement extends EventTarget {
+  disabled: boolean;
+  click(): void;
+  focus(options?: FocusOptions): void;
+  blur(): void;
+  setPointerCapture(pointerId: number): void;
+  releasePointerCapture(pointerId: number): void;
+  hasPointerCapture(pointerId: number): boolean;
+}
+
+export interface PluginActionEvent<Target extends PluginActionElement = PluginActionElement> {
+  currentTarget: Target;
+  target: EventTarget;
+  preventDefault(): void;
+  stopPropagation(): void;
+}
+
+export interface PluginActionMouseEvent extends PluginActionEvent {
+  button: number;
+  buttons: number;
+  clientX: number;
+  clientY: number;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+}
+
+export interface PluginActionPointerEvent extends PluginActionMouseEvent {
+  pointerId: number;
+  pointerType: string;
+  isPrimary: boolean;
+}
+
+export interface PluginActionKeyboardEvent extends PluginActionEvent {
+  key: string;
+  code: string;
+  repeat: boolean;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+}
+
+export interface PluginActionFocusEvent extends PluginActionEvent {
+  relatedTarget: EventTarget | null;
+}
+
+export type PluginActionEventHandler<Event extends PluginActionEvent> = {
+  bivarianceHack(event: Event): void;
+}["bivarianceHack"];
+
+export type PluginActionRef =
+  | {
+      bivarianceHack(instance: PluginActionElement | null): void;
+    }["bivarianceHack"]
+  | { readonly current: PluginActionElement | null };
+
+/** Props accepted by the host-owned action control in supported plugin slots. */
+export interface PluginActionProps {
+  /** Localized, stable accessible name. */
+  label: string;
+  /** Decorative icon or custom glyph, rendered inside the host-owned icon box. */
+  icon?: HostNode;
+  /** Optional visible value or short label. */
+  text?: string;
+  /** Optional short decorative badge. */
+  badge?: string;
+  tone?: "neutral" | "success" | "warning" | "danger";
+  pressed?: boolean;
+  disabled?: boolean;
+  /** Shows activity feedback but does not disable the action. */
+  busy?: boolean;
+  /** Empty disables the host tooltip. Icon-only actions default to `label`. */
+  tooltip?: string;
+  ref?: PluginActionRef;
+  id?: string;
+  "aria-expanded"?: boolean;
+  "aria-controls"?: string;
+  "aria-haspopup"?: boolean | "menu" | "listbox" | "tree" | "grid" | "dialog";
+  "aria-describedby"?: string;
+  "data-testid"?: string;
+  "data-state"?: string;
+  "data-side"?: "top" | "right" | "bottom" | "left";
+  "data-align"?: "start" | "center" | "end";
+  "data-disabled"?: boolean | string;
+  onClick?: PluginActionEventHandler<PluginActionMouseEvent>;
+  onFocus?: PluginActionEventHandler<PluginActionFocusEvent>;
+  onBlur?: PluginActionEventHandler<PluginActionFocusEvent>;
+  onKeyDown?: PluginActionEventHandler<PluginActionKeyboardEvent>;
+  onPointerDown?: PluginActionEventHandler<PluginActionPointerEvent>;
+  onPointerUp?: PluginActionEventHandler<PluginActionPointerEvent>;
+  onPointerCancel?: PluginActionEventHandler<PluginActionPointerEvent>;
+  onPointerEnter?: PluginActionEventHandler<PluginActionPointerEvent>;
+  onPointerMove?: PluginActionEventHandler<PluginActionPointerEvent>;
+  onPointerLeave?: PluginActionEventHandler<PluginActionPointerEvent>;
+  onLostPointerCapture?: PluginActionEventHandler<PluginActionPointerEvent>;
+  onMouseEnter?: PluginActionEventHandler<PluginActionMouseEvent>;
+  onMouseLeave?: PluginActionEventHandler<PluginActionMouseEvent>;
+}
+
+/** Immutable task identity passed to a task-create completion handler. */
+export interface PluginTaskCreatedIdentity {
+  readonly id: string;
+  readonly workspace_id: string;
+}
+
+/** Handler invoked after its owning create dialog successfully creates a task. */
+export type PluginTaskCreatedHandler = (task: PluginTaskCreatedIdentity) => void | Promise<void>;
+
+/** Registers a task-created handler for the lifetime of its slot contribution. */
+export type RegisterPluginTaskCreatedHandler = (handler: PluginTaskCreatedHandler) => () => void;
+
+export type PluginComposerSurface = "task-chat" | "quick-chat" | "task-create" | "new-session";
+
+export type PluginComposerSubmitResult =
+  | { status: "submitted" }
+  | { status: "blocked"; reason?: string }
+  | { status: "unavailable" };
+
+export type PluginComposerInterruptResult = { status: "cancelled" | "idle" | "unavailable" };
+
+export interface PluginComposerCapability {
+  insertText(text: string): { status: "inserted" | "ignored" | "unavailable" };
+  focus(): { status: "focused" | "unavailable" };
+  submit(): Promise<PluginComposerSubmitResult>;
+  /** Requests interruption for the current verified turn on supported chat composers. */
+  interrupt?(signal: AbortSignal): Promise<PluginComposerInterruptResult>;
+}
+
+/** Typed context passed to native composer action slots. */
+export interface PluginComposerSlotProps {
+  surface: PluginComposerSurface;
+  presentation: "desktop" | "mobile";
+  taskId: string | null;
+  taskTitle?: string;
+  activeSessionId: string | null;
+  sessionIds: string[];
+  disabled: boolean;
+  submittable: boolean;
+  disabledReason?: string;
+  composer: PluginComposerCapability;
+  /**
+   * Present only on create-mode `task-create-input-actions`. The returned
+   * cleanup unregisters the callback when the slot contribution unmounts.
+   */
+  registerTaskCreatedHandler?: RegisterPluginTaskCreatedHandler;
+}
+export interface PluginActionGroupProps {
+  children?: HostNode;
+  label?: string;
+}
 
 export interface PluginIconProps {
   className?: string;
@@ -30,11 +200,35 @@ export type PluginNavSection = "main" | "settings" | "integrations" | "sidebar-f
 /**
  * Context for the `main-top-bar` slot. Phone listing contributions live in the
  * menu with 44px touch targets; interactions retain the slot's local state.
+ * On phones with task controls, the same plugin's chat-top-bar replaces this
+ * slot once it renders content. Null-rendering task controls retain this
+ * fallback. Listings and archived tasks retain the workspace toolbar.
  */
 export interface MainTopBarSlotProps {
   workspaceId: string | null;
   workspaceLabel?: string;
   currentPage: "kanban" | "tasks";
+  presentation: "desktop" | "mobile";
+}
+
+/**
+ * Context for the `chat-top-bar` slot. Phone task contributions live in the
+ * shared menu; tablet and desktop contributions remain inline in the top bar.
+ * When task controls are present, every registration in this slot renders
+ * instead of the same plugin's main-top-bar registrations in the phone menu.
+ */
+export interface ChatTopBarSlotProps {
+  /** Task the top bar belongs to, or null before one exists. */
+  taskId: string | null;
+  /** Display title of the task, when known. */
+  taskTitle?: string;
+  /** Workspace the task lives in, when known. */
+  workspaceId: string | null;
+  /** Session the top bar is currently bound to, or null before one exists. */
+  activeSessionId: string | null;
+  /** Every Kandev session id on the task, including `activeSessionId`. */
+  sessionIds: string[];
+  /** Host surface that mounted the contribution. */
   presentation: "desktop" | "mobile";
 }
 
@@ -85,6 +279,7 @@ export interface HostReact {
   createElement: ElementFactory;
   useState<Value>(initialValue: Value | (() => Value)): [Value, StateSetter<Value>];
   useEffect(effect: () => void | (() => void), dependencies?: readonly unknown[]): void;
+  useLayoutEffect(effect: () => void | (() => void), dependencies?: readonly unknown[]): void;
   useMemo<Value>(factory: () => Value, dependencies: readonly unknown[]): Value;
   useCallback<Callback extends (...args: never[]) => unknown>(
     callback: Callback,
@@ -94,11 +289,62 @@ export interface HostReact {
 }
 
 export interface ActionInput {
+  notificationProviderId?: string;
+  notificationFormatter?: NotificationFormatterActionContext;
   workspaceId?: string;
   taskId?: string;
   sessionId?: string;
   repositoryId?: string;
   body?: unknown;
+}
+
+export interface NotificationFormatterActionContext {
+  installationId: string;
+  formatterKey: string;
+  expectedBindingRevision: string;
+  mode: "candidate" | "active";
+}
+
+/** Content-extension declaration selected for an owned notification provider. */
+export interface NotificationFormatterChoice {
+  plugin_id: string;
+  installation_id: string;
+  key: string;
+  version: string;
+}
+
+export interface NotificationFormatterBinding {
+  provider_id: string;
+  provider_type: string;
+  plugin_id: string;
+  installation_id: string;
+  formatter_key: string;
+  configuration_revision: string;
+  digest: string;
+  revision: string;
+}
+
+/** Props for the owner-isolated notification-formatter slot. The backend
+ * reauthorizes provider and installation identity for every operation. */
+export interface NotificationFormatterSlotProps {
+  provider: { id: string; name: string; type: string; events: readonly string[] };
+  events: readonly string[];
+  formatter: NotificationFormatterChoice;
+  binding: NotificationFormatterBinding | null;
+  /** Register selection-only drafts with shared Save; first activation stays explicit. */
+  selectionChanged?: boolean;
+  activateConfiguration(
+    prepared: { revision: string; digest: string },
+    expectedBindingRevision: string,
+  ): Promise<NotificationFormatterBinding>;
+  reload(): Promise<void>;
+  readActiveBinding(): Promise<NotificationFormatterBinding | null>;
+  previewConfiguration(
+    draft: unknown,
+    event: string,
+    sample: string,
+    signal?: AbortSignal,
+  ): Promise<{ title: string; body: string; used_fallback: boolean }>;
 }
 
 export interface PluginHostRepository {
@@ -137,6 +383,12 @@ export interface RepositoryIdentityInput {
   providerRepositoryId: string;
 }
 
+/** Display name for a workspace that is currently available to the user. */
+export interface PluginWorkspaceLabel {
+  id: string;
+  label: string;
+}
+
 /** Provider-neutral reads that replace knowledge of Kandev's private app store. */
 export interface PluginContextApi {
   getActiveWorkspaceId(): string | undefined;
@@ -145,6 +397,12 @@ export interface PluginContextApi {
   getWorkspaceIds(): readonly string[];
   /** Notifies the plugin when the available workspace ids change. */
   subscribeWorkspaces(listener: (workspaceIds: readonly string[]) => void): () => void;
+  /** Optional on older Hosts; returns labels only for currently available workspaces. */
+  getWorkspaceLabels?(): readonly PluginWorkspaceLabel[];
+  /** Optional on older Hosts; notifies when a visible workspace label changes. */
+  subscribeWorkspaceLabels?(
+    listener: (workspaces: readonly PluginWorkspaceLabel[]) => void,
+  ): () => void;
   getTaskCreationContext(workspaceId: string): TaskCreationContext | null;
   subscribeTaskCreationContext(
     workspaceId: string,
@@ -167,10 +425,21 @@ export interface RepositoryInspection {
   pullRequest?: { number: number; title: string };
 }
 
+export interface RepositoryProviderAvailability {
+  configured: boolean;
+  enabled: boolean;
+  tested: boolean;
+}
+
 export interface RepositoryProviderRegistration {
   id: string;
   label: string;
   icon?: PluginIcon;
+  /** Credential-free workspace readiness. All three values must be true to browse. */
+  getAvailability?(context: {
+    workspaceId: string;
+    signal: AbortSignal;
+  }): Promise<RepositoryProviderAvailability>;
   listRepositories(context: {
     workspaceId: string;
     query?: string;
@@ -291,19 +560,323 @@ export interface PluginRouteOptions {
   topbar?: boolean | PluginPageChrome;
 }
 
-export interface PluginTaskPanelProps {
-  panelId: string;
+export type PluginSessionKind = "managed" | "passthrough" | null;
+export type PluginConversationAuthor = "user" | "agent";
+export type PluginConversationSort = "asc" | "desc";
+
+export interface PluginConversationMessage {
+  id: string;
+  taskId: string | null;
+  sessionId: string;
+  turnId?: string;
+  authorType: PluginConversationAuthor;
+  type: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+  promptIndex?: number;
+  senderTaskId?: string;
+}
+
+export interface PluginConversationTurn {
+  id: string;
+  taskId: string | null;
+  sessionId: string;
+  startedAt: string;
+  completedAt?: string;
+  updatedAt: string;
+}
+
+export interface PluginSessionMessagesQuery {
+  sessionId: string | null;
+  taskId?: string | null;
+  authorTypes?: readonly PluginConversationAuthor[];
+  sort?: PluginConversationSort;
+  pageSize?: number;
+}
+
+export type PluginConversationErrorCode =
+  | "unauthenticated"
+  | "not_found"
+  | "invalid_query"
+  | "upstream_failure";
+
+export interface PluginConversationError {
+  code: PluginConversationErrorCode;
+  message: string;
+  retryable: boolean;
+}
+
+export interface PluginSessionMessagesState {
+  messages: readonly PluginConversationMessage[];
+  loading: boolean;
+  hydrated: boolean;
+  loadingMore: boolean;
+  error: PluginConversationError | null;
+  hasMore: boolean;
+  removed: boolean;
+  loadMore(): Promise<number>;
+  retry(): void;
+}
+
+export interface PluginSessionTurnsState {
+  turns: readonly PluginConversationTurn[];
+  loading: boolean;
+  hydrated: boolean;
+  error: PluginConversationError | null;
+  removed: boolean;
+  retry(): void;
+}
+
+export interface PluginConversationApi {
+  useSessionMessages(query: PluginSessionMessagesQuery): PluginSessionMessagesState;
+  useSessionTurns(sessionId: string | null, taskId?: string | null): PluginSessionTurnsState;
+  useMessageFavorite(sessionId: string | null, messageId: string): boolean;
+}
+
+export interface PluginTaskStatusSnapshot {
+  taskId: string;
+  title: string;
+  state: string;
+  workflowStepId?: string;
+  statusSummary?: {
+    revision: number;
+    foregroundActivity?: string;
+    activeSubagentCount?: number;
+    queuedPromptCount?: number;
+    completionGate?: { verifiedCount: number; criteriaCount: number; blocked: boolean };
+    activeError?: { preview: string; category?: string };
+  } | null;
+}
+
+export interface PluginTaskUsageSnapshot {
+  taskId: string;
+  sessionId?: string;
+  tokensIn: number;
+  tokensCachedRead: number;
+  tokensCachedWrite: number;
+  tokensOut: number;
+  tokensThought: number;
+  tokensTotal: number;
+  /** Hundredths of a cent, as returned by Kandev's task usage API. */
+  costSubcents: number;
+  eventCount: number;
+  estimatedEventCount: number;
+  unpricedEventCount: number;
+  outputTokensComplete: boolean;
+  firstEventAt?: string | null;
+  lastEventAt?: string | null;
+}
+
+export interface PluginQueryState<Value> {
+  data: Value | null;
+  loading: boolean;
+  error: string | null;
+  refetch(): Promise<void>;
+}
+
+export interface PluginHostQueriesApi {
+  useTaskStatus(taskId: string | null): PluginQueryState<PluginTaskStatusSnapshot>;
+  useTaskUsage(
+    taskId: string | null,
+    sessionId?: string | null,
+  ): PluginQueryState<PluginTaskUsageSnapshot>;
+}
+
+export type PluginManagedConversationState =
+  | "loading"
+  | "ready"
+  | "paused"
+  | "disconnected"
+  | "revoked"
+  | "unsupported"
+  | "unavailable"
+  | "detached";
+
+export interface PluginManagedConversationOption {
+  id: string;
+  label: string;
+  description?: string;
+}
+
+export interface PluginManagedConversationQuestion {
+  id: string;
+  title: string;
+  prompt?: string;
+  options?: readonly PluginManagedConversationOption[];
+}
+
+export interface PluginManagedConversationClarificationAnswer {
+  questionId: string;
+  selectedOptions?: readonly string[];
+  customText?: string;
+}
+
+export interface PluginManagedConversationInteraction {
+  id: string;
+  kind: "permission" | "clarification";
+  title: string;
+  context?: string;
+  expectedResourceVersion: string;
+  options?: readonly PluginManagedConversationOption[];
+  questions?: readonly PluginManagedConversationQuestion[];
+  agentDisconnected?: boolean;
+}
+
+export interface PluginManagedConversationSnapshot {
+  workspaceId: string;
+  instanceKey: string;
   taskId: string;
   sessionId: string | null;
+  /** Host conversation revision for managed input and lifecycle commands. */
+  revision: number;
+  /** Current session resource version used by safe execution recovery. */
+  sessionResourceVersion: string;
+  executionId?: string;
+  sessionState?: string;
+  state: PluginManagedConversationState;
+  readOnly?: boolean;
+  statusReason?: string;
+  recoverySupported?: boolean;
+  recoveryReason?: string;
+  pendingInteractions: readonly PluginManagedConversationInteraction[];
+}
+
+export interface PluginManagedConversationInputIntent {
+  requestId: string;
+  idempotencyKey: string;
+  occurrenceKey: string;
+  origin: "human";
+  payload: string;
+}
+
+export interface PluginManagedConversationController {
+  getStatus(): Promise<PluginManagedConversationSnapshot>;
+  listInputs(input: { sequenceCursor: number; limit: number }): Promise<{
+    inputs: readonly PluginHostV2ManagedAgentInputReceipt[];
+    nextSequenceCursor: number;
+    hasMore: boolean;
+  }>;
+  enqueue(
+    input: PluginManagedConversationInputIntent & { expectedConversationRevision: number },
+  ): Promise<{
+    receipt: PluginHostV2ManagedAgentInputReceipt;
+  }>;
+  cancelInput(input: {
+    requestId: string;
+    idempotencyKey: string;
+    expectedConversationRevision: number;
+    hostInputId: string;
+    expectedExecutionId?: string;
+  }): Promise<{ receipt: PluginHostV2ManagedAgentInputReceipt }>;
+  setPaused(input: {
+    requestId: string;
+    idempotencyKey: string;
+    expectedConversationRevision: number;
+    paused: boolean;
+  }): Promise<PluginManagedConversationSnapshot>;
+  recover(input: {
+    requestId: string;
+    idempotencyKey: string;
+    expectedConversationRevision: number;
+    expectedSessionResourceVersion: string;
+    expectedExecutionId: string;
+  }): Promise<PluginManagedConversationSnapshot>;
+  respondToPermission(input: {
+    requestId: string;
+    interactionId: string;
+    expectedResourceVersion: string;
+    optionId?: string;
+    cancelled?: boolean;
+    humanResponseReceiptId: string;
+  }): Promise<void>;
+  answerClarification(input: {
+    requestId: string;
+    interactionId: string;
+    expectedResourceVersion: string;
+    answers: readonly PluginManagedConversationClarificationAnswer[];
+    humanResponseReceiptId: string;
+  }): Promise<void>;
+}
+
+export interface PluginManagedConversationInstance {
+  key: string;
+  label: string;
+}
+
+export interface PluginWorkspaceAgentChatProps {
+  conversation: PluginManagedConversationSnapshot;
+  controller: PluginManagedConversationController;
+  instances?: readonly PluginManagedConversationInstance[];
+  onSelectInstance?(instanceKey: string): void;
+  tasksPanel?: HostNode;
+  outcomesPanel?: HostNode;
+  onStatus?(status: PluginManagedConversationSnapshot): void;
+}
+
+export interface PluginHumanInteractionResponseInput {
+  workspaceId: string;
+  interactionId: string;
+  expectedResourceVersion: string;
+  response:
+    | { kind: "permission"; optionId: string; cancelled?: false }
+    | { kind: "permission"; optionId?: never; cancelled: true }
+    | {
+        kind: "clarification";
+        answers: readonly PluginManagedConversationClarificationAnswer[];
+      };
+}
+
+export interface PluginHostInteractionsApi {
+  /** Issues a short-lived receipt for an authenticated human response. */
+  issueResponseReceipt(input: PluginHumanInteractionResponseInput): Promise<{
+    id: string;
+    interactionId: string;
+    resourceVersion: string;
+    expiresAt: string;
+  }>;
+}
+
+export interface PluginWorkspaceTaskSurfaceProps {
+  taskId: string;
+}
+
+export interface PluginWorkspaceTaskUsageProps extends PluginWorkspaceTaskSurfaceProps {
+  sessionId?: string | null;
+}
+
+export type PluginOpenMessageResult = { status: "accepted" | "unavailable" };
+
+export interface PluginTaskPanelConversationCapability {
+  openMessage(messageId: string): PluginOpenMessageResult;
+  history: PluginConversationApi;
+}
+
+export interface PluginTaskPanelContext {
+  taskId: string;
+  /**
+   * Workspace of `taskId`, not the workspace that is active in global
+   * navigation. Use it for the task's workspace settings.
+   */
+  workspaceId: string;
+  sessionId: string | null;
+  sessionKind: PluginSessionKind;
   presentation: "desktop" | "mobile";
+}
+
+export interface PluginTaskPanelProps extends PluginTaskPanelContext {
+  panelId: string;
+  conversation: PluginTaskPanelConversationCapability;
 }
 
 export interface TaskPanelRegistration {
   id: string;
   title: string;
+  titleKey?: string;
   icon?: PluginIcon;
   Component: Component<PluginTaskPanelProps>;
   mobileEnabled?: boolean;
+  visible?(context: PluginTaskPanelContext): boolean;
 }
 
 export interface PluginTaskMenuContext {
@@ -314,12 +887,44 @@ export interface PluginTaskMenuContext {
   presentation: "desktop" | "mobile";
 }
 
+/**
+ * One child of a task menu action that declares `items`. Unlike the parent
+ * action, an item is never registered on its own: it exists only inside its
+ * parent's submenu, so it has no `group`, no `visible`, and its own nesting is
+ * not supported (one level deep).
+ */
+export interface TaskMenuSubItemRegistration {
+  /** Unique within the parent action; contributes to the menu entry's React key. */
+  id: string;
+  label: string;
+  icon?: PluginIcon;
+  disabled?: boolean;
+  run(context: PluginTaskMenuContext): void | Promise<void>;
+}
+
 export interface TaskMenuActionRegistration {
   id: string;
   label: string;
   icon?: PluginIcon;
   group: "edit" | "primary";
   visible?(context: PluginTaskMenuContext): boolean;
+  /**
+   * Declaring this turns the action into a submenu: the host renders `label`
+   * as an unselectable submenu trigger and calls `items(context)` to get its
+   * children, in the returned order. It must be synchronous and cheap: the
+   * host cannot await a menu item, and it builds a card's or row's entries on
+   * every render — a card's dropdown and context variants are built from one
+   * evaluation, whether or not a menu is open — so an implementation that
+   * scans or sorts should memoize on the state it reads.
+   *
+   * `run` then serves as the fallback for a host that predates submenus (it
+   * ignores this field and renders the flat item) and for a build where
+   * `items` yields nothing usable: an empty list, or a throw (caught,
+   * logged, and treated as empty). Either way the action stays reachable
+   * instead of becoming a trigger with no children.
+   */
+  items?(context: PluginTaskMenuContext): readonly TaskMenuSubItemRegistration[];
+  /** A rejection is caught and logged; the menu closes either way. */
   run(context: PluginTaskMenuContext): void | Promise<void>;
 }
 
@@ -342,11 +947,16 @@ export interface TaskListFacetValue {
   color?: string;
 }
 
+export interface TaskListFacetContext {
+  taskId: string;
+  workspaceId?: string;
+}
+
 /** A synchronous, page-local facet contribution for the host task list. */
 export interface TaskListFacetRegistration {
   id: string;
   label: string;
-  getValues(context: { taskId: string; workspaceId?: string }): readonly TaskListFacetValue[];
+  getValues(context: TaskListFacetContext): readonly TaskListFacetValue[];
   subscribe?(listener: () => void): () => void;
 }
 
@@ -397,6 +1007,47 @@ export interface PluginStorageApi {
   ): () => void;
 }
 
+export type PluginSettingsRowProps = {
+  label: unknown;
+  description?: unknown;
+  descriptionId?: string;
+  control: unknown;
+  controlId?: string;
+  touchTarget?: "switch";
+};
+
+/** Structural mouse event for a host-owned plugin shortcut link. */
+export type PluginShortcutLinkEvent = {
+  button: number;
+  metaKey: boolean;
+  altKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  defaultPrevented: boolean;
+  preventDefault(): void;
+};
+
+export type PluginShortcutLink = {
+  href: string;
+  onClick(event: PluginShortcutLinkEvent): void;
+};
+
+export type PluginStatusName = "registered" | "active" | "error" | "disabled" | "uninstalled";
+
+/**
+ * Context supplied to a plugin's `plugin-personal-settings` contribution on
+ * its owner's standard detail page. `shortcutLink` returns the href and reveal
+ * action for a declared shortcut editor, or null when the binding is not
+ * declared.
+ */
+export type PluginPersonalSettingsSlotProps = {
+  pluginId: string;
+  status: PluginStatusName;
+  isAdministrator: boolean;
+  /** Scoped link and reveal action for a declared shortcut binding. */
+  shortcutLink(bindingId: string): PluginShortcutLink | null;
+};
+
 /** Named host components. Values are runtime-owned and rendered through host.jsx. */
 interface PluginUIShape {
   Accordion: unknown;
@@ -408,6 +1059,8 @@ interface PluginUIShape {
   AlertTitle: unknown;
   Badge: unknown;
   Button: unknown;
+  Action: Component<PluginActionProps>;
+  ActionGroup: Component<PluginActionGroupProps>;
   Card: unknown;
   CardAction: unknown;
   CardContent: unknown;
@@ -485,6 +1138,7 @@ interface PluginUIShape {
   PopoverTitle: unknown;
   PopoverTrigger: unknown;
   Progress: unknown;
+  PromptMentionText: Component<{ text: string; interactive?: boolean }>;
   RichTextEditor: unknown;
   RichTextReadOnly: unknown;
   ScrollArea: unknown;
@@ -526,8 +1180,12 @@ interface PluginUIShape {
   IntegrationAuthStatusBanner: unknown;
   IntegrationEnabledControl: unknown;
   SettingsSection: unknown;
+  SettingsRow: Component<PluginSettingsRowProps>;
   SettingsCard: unknown;
   WorkspaceScopedSection: unknown;
+  WorkspaceAgentChat: Component<PluginWorkspaceAgentChatProps>;
+  WorkspaceTaskStatus: Component<PluginWorkspaceTaskSurfaceProps>;
+  WorkspaceTaskUsage: Component<PluginWorkspaceTaskUsageProps>;
 }
 
 export type SettingsSaveRevision = string | number;
@@ -544,7 +1202,9 @@ export type SettingsSaveContributor = {
 };
 
 export type PluginUIApi = {
-  readonly [Name in keyof PluginUIShape]: HostComponent;
+  readonly [Name in keyof PluginUIShape]: PluginUIShape[Name] extends Component<infer Props>
+    ? Component<Props>
+    : HostComponent;
 };
 
 export interface PluginToastApi {
@@ -575,11 +1235,262 @@ export interface PluginI18nApi {
   };
 }
 
+/** Exact backend Host operations advertised for one approved installation. */
+export interface PluginHostV2OperationSupport {
+  method: string;
+  capabilityId: string;
+  description: string;
+  supported: boolean;
+  authorized: boolean;
+  unavailableReason: string;
+}
+
+/** Workspace-scoped v2 feature discovery returned by the Go pluginsdk. */
+export interface PluginHostV2CapabilityContext {
+  installationId: string;
+  workspaceId: string;
+  manifestDigest: string;
+  approvalRevision: number;
+  approvalState: string;
+  operations: readonly PluginHostV2OperationSupport[];
+  limits: Readonly<Record<string, number>>;
+  supportedProviders: readonly string[];
+}
+
+export type PluginHostV2CommandStatus =
+  | "APPLIED"
+  | "ALREADY_APPLIED"
+  | "NO_CHANGE"
+  | "CONFLICT"
+  | "DENIED"
+  | "NOT_FOUND"
+  | "INVALID"
+  | "UNSUPPORTED"
+  | "RATE_LIMITED"
+  | "UNAVAILABLE"
+  | "PARTIAL"
+  | "UNCERTAIN";
+
+/** Durable result metadata returned by an exact backend Host command. */
+export interface PluginHostV2CommandReceipt {
+  id: string;
+  operationId: string;
+  status: PluginHostV2CommandStatus;
+  targetId: string;
+  resourceVersion: string;
+  approvalRevision: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PluginHostV2CommandResult {
+  status: PluginHostV2CommandStatus;
+  reason?: string;
+  receipt?: PluginHostV2CommandReceipt;
+}
+
+/** The exact task patch supported by the first Host v2 command. */
+export interface PluginHostV2TaskUpdate {
+  requestId: string;
+  workspaceId: string;
+  taskId: string;
+  idempotencyKey: string;
+  expectedResourceVersion: string;
+  approvalRevision: number;
+  manifestDigest: string;
+  title?: string;
+  description?: string;
+  state?: string;
+  priority?: string;
+}
+
+export interface PluginHostV2TaskCommandContext {
+  requestId: string;
+  workspaceId: string;
+  taskId: string;
+  idempotencyKey: string;
+  expectedResourceVersion: string;
+  approvalRevision: number;
+  manifestDigest: string;
+}
+
+/** Exact task label replacement projected by a plugin backend to its UI. */
+export interface PluginHostV2TaskLabels extends PluginHostV2TaskCommandContext {
+  labels: readonly string[];
+}
+
+/** Human assignee update. Agent assignment uses a separate native command. */
+export interface PluginHostV2TaskAssignment extends PluginHostV2TaskCommandContext {
+  assigneeUserId: string;
+}
+
+/** Workflow move projected by a plugin backend to its UI. */
+export interface PluginHostV2TaskMove extends PluginHostV2TaskCommandContext {
+  workflowId?: string;
+  workflowStepId: string;
+  position: number;
+}
+
+/** Native task archive request projected by a plugin backend to its UI. */
+export interface PluginHostV2TaskArchive extends PluginHostV2TaskCommandContext {}
+
+export type PluginHostV2TaskCompletionEvidenceKind =
+  | "task_revision"
+  | "execution"
+  | "artifact_revision"
+  | "github_pr_head";
+
+export interface PluginHostV2TaskCompletionEvidenceSubject {
+  kind: PluginHostV2TaskCompletionEvidenceKind;
+  id: string;
+  revision?: string;
+}
+
+export interface PluginHostV2TaskCompletionEvidence {
+  subject: PluginHostV2TaskCompletionEvidenceSubject;
+  summary?: string;
+  reference?: string;
+}
+
+export interface PluginHostV2TaskCompletionCriterion {
+  id: string;
+  description: string;
+  evidenceSubject: PluginHostV2TaskCompletionEvidenceSubject;
+  criterionRevision: number;
+  verifiedRevision: number;
+  evidence?: PluginHostV2TaskCompletionEvidence;
+  verifierKind?: string;
+  verifierId?: string;
+  verifiedAt?: string;
+}
+
+export interface PluginHostV2TaskCompletionBlocker {
+  criterionId: string;
+  reason: string;
+}
+
+/** Bounded task-owned completion snapshot projected by a plugin backend. */
+export interface PluginHostV2TaskCompletionGateSnapshot {
+  taskId: string;
+  workspaceId: string;
+  revision: number;
+  criteria: readonly PluginHostV2TaskCompletionCriterion[];
+  blockers: readonly PluginHostV2TaskCompletionBlocker[];
+  blocked: boolean;
+}
+
+export type PluginHostV2ManagedAgentInputOrigin =
+  | "human"
+  | "automation"
+  | "periodic"
+  | "interaction";
+
+export type PluginHostV2ManagedAgentInputState =
+  | "accepted"
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "uncertain";
+
+export type PluginHostV2ManagedDispatchStatus = "busy" | "started" | "sent";
+
+/** Host-owned receipt for one durably admitted managed conversation input. */
+export interface PluginHostV2ManagedAgentInputReceipt {
+  hostInputId: string;
+  occurrenceKey: string;
+  sequence: number;
+  origin: PluginHostV2ManagedAgentInputOrigin;
+  payload: string;
+  coalesceKey: string;
+  conversationRevision: number;
+  state: PluginHostV2ManagedAgentInputState;
+  createdAt: string;
+  updatedAt: string;
+  queueEntryId: string;
+  executionId: string;
+  turnId: string;
+  supersededBy: string;
+}
+
+/** Exact authorization and idempotency metadata for durable input admission. */
+export interface PluginHostV2ManagedAgentInputEnqueue {
+  requestId: string;
+  idempotencyKey: string;
+  workspaceId: string;
+  instanceKey: string;
+  expectedConversationRevision: number;
+  approvalRevision: number;
+  manifestDigest: string;
+  occurrenceKey: string;
+  origin: PluginHostV2ManagedAgentInputOrigin;
+  payload: string;
+  /** Only periodic input may use a non-empty coalescing key. */
+  coalesceKey?: string;
+}
+
+export interface PluginHostV2ManagedAgentInputQuery {
+  workspaceId: string;
+  instanceKey: string;
+  hostInputId: string;
+  approvalRevision: number;
+  manifestDigest: string;
+}
+
+export interface PluginHostV2ManagedAgentInputListQuery {
+  workspaceId: string;
+  instanceKey: string;
+  sequenceCursor: number;
+  /** The Host enforces the maximum page size. */
+  limit: number;
+  approvalRevision: number;
+  manifestDigest: string;
+}
+
+export interface PluginHostV2ManagedAgentInputPage {
+  inputs: readonly PluginHostV2ManagedAgentInputReceipt[];
+  nextSequenceCursor: number;
+  hasMore: boolean;
+}
+
+export interface PluginHostV2ManagedAgentInputCancel {
+  requestId: string;
+  idempotencyKey: string;
+  workspaceId: string;
+  instanceKey: string;
+  hostInputId: string;
+  expectedConversationRevision: number;
+  /** Required after start; empty only when the input is still accepted. */
+  expectedExecutionId: string;
+  approvalRevision: number;
+  manifestDigest: string;
+}
+
+/** Immediate dispatch never queues; a busy session is reported as "busy". */
+export interface PluginHostV2ManagedConversationDispatch {
+  requestId: string;
+  idempotencyKey: string;
+  workspaceId: string;
+  instanceKey: string;
+  expectedConversationRevision: number;
+  approvalRevision: number;
+  manifestDigest: string;
+  occurrenceKey: string;
+  origin: PluginHostV2ManagedAgentInputOrigin;
+  payload: string;
+  coalesceKey?: string;
+}
+
 export interface PluginHostApi {
   pluginId: string;
   React: HostReact;
   jsx: ElementFactory;
   ui: PluginUIApi;
+  conversation: PluginConversationApi;
+  /** Optional on older runtimes; check before using this host read facade. */
+  queries?: PluginHostQueriesApi;
+  /** Optional on older runtimes; check before requesting human response receipts. */
+  interactions?: PluginHostInteractionsApi;
   i18n: PluginI18nApi;
   context: PluginContextApi;
   api: {
@@ -665,7 +1576,30 @@ export interface IntegrationSettingsActionProps {
   surface: IntegrationSettingsActionSurface;
 }
 
+/** Host-selected, read-only file bytes. The host grants access before mounting. */
+export interface FileViewerProps {
+  file: { name: string; sizeBytes: number; generation: string };
+  readBytes(signal: AbortSignal): Promise<ArrayBuffer>;
+}
+export interface RangeFileViewerProps {
+  file: FileViewerProps["file"];
+  /** Read at most 256 KiB from this generation. Await each read before starting another. */
+  readRange(offset: number, length: number, signal: AbortSignal): Promise<ArrayBuffer>;
+}
+export interface RangeFileViewerRegistration {
+  id: string;
+  readMode: "range";
+  Component: Component<RangeFileViewerProps>;
+}
+export interface FileViewerRegistration {
+  readMode?: never;
+  id: string;
+  Component: Component<FileViewerProps>;
+}
+
 export interface PluginRegistry {
+  /** Register a viewer declared in ui.file_viewers. */
+  registerFileViewer(registration: FileViewerRegistration | RangeFileViewerRegistration): void;
   registerTranslations(catalogs: PluginTranslationCatalogs): void;
   registerRoute(path: string, component: Component, options?: PluginRouteOptions): void;
   registerNavItem(item: {
@@ -674,9 +1608,18 @@ export interface PluginRegistry {
     path: string;
     icon?: PluginIcon;
     section?: PluginNavSection;
+    /**
+     * Optional integration registration id owned by this plugin. Applies only
+     * to an `"integrations"` item, and lets Kandev follow the registration's
+     * per-workspace enabled state when the user hides disabled integrations.
+     */
+    integrationId?: string;
   }): void;
   registerSettingsRoute(path: string, component: Component): void;
-  registerComponent(slot: string, component: Component<{ slotProps?: unknown }>): void;
+  registerComponent<Props = { slotProps?: unknown }>(
+    slot: string,
+    component: Component<Props>,
+  ): void;
   registerWsHandler(action: string, handler: (payload: unknown) => void): void;
   registerKeybinding(id: string, handler: (event: KeyboardEvent) => void): void;
   registerIntegrationSettings(settings: {

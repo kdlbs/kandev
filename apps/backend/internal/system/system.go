@@ -12,13 +12,16 @@ package system
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/authz"
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/db"
@@ -26,7 +29,9 @@ import (
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/persistence/requiredstores"
 	"github.com/kandev/kandev/internal/system/backups"
+	"github.com/kandev/kandev/internal/system/cleanup"
 	"github.com/kandev/kandev/internal/system/database"
+	"github.com/kandev/kandev/internal/system/dataretention"
 	"github.com/kandev/kandev/internal/system/disk"
 	"github.com/kandev/kandev/internal/system/frontenderrors"
 	"github.com/kandev/kandev/internal/system/info"
@@ -36,6 +41,7 @@ import (
 	systempersistence "github.com/kandev/kandev/internal/system/persistence"
 	"github.com/kandev/kandev/internal/system/queuesettings"
 	"github.com/kandev/kandev/internal/system/restart"
+	"github.com/kandev/kandev/internal/system/sessioncapacity"
 	systemsettings "github.com/kandev/kandev/internal/system/settings"
 	"github.com/kandev/kandev/internal/system/sleepinhibition"
 	"github.com/kandev/kandev/internal/system/storage"
@@ -46,12 +52,19 @@ import (
 
 const e2eNPMRegistryURLEnv = "KANDEV_E2E_NPM_REGISTRY_URL"
 
+// E2E backends must not contact real release feeds or emit unsolicited update
+// notifications while tests are exercising unrelated UI.
+func e2eDisablesUpdatesPoller() bool {
+	return os.Getenv("KANDEV_E2E_MOCK") == "true"
+}
+
 // BuildInfo holds the ldflag-injected build metadata that cmd/kandev
 // passes to Provide.
 type BuildInfo struct {
 	Version   string
 	Commit    string
 	BuildTime string
+	BootID    string
 }
 
 // Wiring supplies the runtime hooks and repositories owned by the wider
@@ -62,37 +75,54 @@ type BuildInfo struct {
 // TaskSessions is the authoritative session reader used by the install-wide
 // sleep-inhibition service.
 type Wiring struct {
-	OrchestratorShutdown func()
-	DatabaseQuiesce      func() error
-	RestoreQuiesce       func() error
-	SystemSettings       *systemsettings.Store
-	RequiredStores       *requiredstores.Tracker
-	PersistenceHealth    *requiredstores.Health
-	MessageQueue         queuesettings.Target
-	MessageQueueConfig   queuesettings.Configuration
-	TaskSessions         sleepinhibition.SessionReader
-	ToolPayloadChanged   func(context.Context, []string)
+	OrchestratorShutdown       func()
+	DatabaseQuiesce            func() error
+	RestoreQuiesce             func() error
+	SystemSettings             *systemsettings.Store
+	RequiredStores             *requiredstores.Tracker
+	PersistenceHealth          *requiredstores.Health
+	MessageQueue               queuesettings.Target
+	MessageQueueConfig         queuesettings.Configuration
+	SessionCapacity            sessioncapacity.Target
+	SessionCapacityEnvironment sessioncapacity.Environment
+	TaskSessions               sleepinhibition.SessionReader
+	ToolPayloadChanged         func(context.Context, []string)
+	CleanupHistory             func(context.Context) error
+	HistoryCompaction          toolretention.HistoryCompactor
+	HistoryBackup              backups.RetentionSources
+	CleanupCandidates          cleanup.CleanupCandidates
+	AgentRuntimeRecovery       AgentRuntimeRecoveryTarget
+}
+
+// AgentRuntimeRecoveryTarget owns retry admission and the boot, epoch, and
+// revision fences for a local agent runtime replacement.
+type AgentRuntimeRecoveryTarget interface {
+	RetryAtRevision(context.Context, string, uint64, uint64, string) (agentruntime.AvailabilitySnapshot, error)
 }
 
 // Service exposes the composed system sub-services. Each field is
 // addressable so the cmd/kandev wiring can attach callbacks (Restart)
 // after construction.
 type Service struct {
-	logger          *logger.Logger
-	Info            *info.Service
-	Jobs            *jobs.Tracker
-	Disk            *disk.Service
-	Database        *database.Service
-	Backups         *backups.Service
-	LogBundles      *logbundle.Service
-	FrontendErrors  *frontenderrors.Service
-	Metrics         *metrics.Service
-	MessageQueue    *queuesettings.Service
-	SleepInhibition *sleepinhibition.Service
-	Updates         *updates.Service
-	Restart         restart.Manager
-	Storage         *storage.Handler
-	ToolRetention   *toolretention.Service
+	logger               *logger.Logger
+	Info                 *info.Service
+	Jobs                 *jobs.Tracker
+	Disk                 *disk.Service
+	Database             *database.Service
+	Backups              *backups.Service
+	LogBundles           *logbundle.Service
+	FrontendErrors       *frontenderrors.Service
+	Metrics              *metrics.Service
+	MessageQueue         *queuesettings.Service
+	SessionCapacity      *sessioncapacity.Service
+	SleepInhibition      *sleepinhibition.Service
+	Updates              *updates.Service
+	Restart              restart.Manager
+	Storage              *storage.Handler
+	ToolRetention        *toolretention.Service
+	DataRetention        *dataretention.Service
+	Cleanup              *cleanup.Service
+	AgentRuntimeRecovery AgentRuntimeRecoveryTarget
 	// StorageRuntime owns the scheduler, reconciliation, and durable cleanup worker.
 	StorageRuntime *storage.Runtime
 	Persistence    *systempersistence.Handler
@@ -120,16 +150,56 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 	}
 	dbSvc := database.NewService(pool, databasePath, resetDirs, tracker, log)
 	dbSvc.OrchestratorShutdown = wiring.OrchestratorShutdown
+	if wiring.PersistenceHealth != nil {
+		dbSvc.SetPersistenceHealthProbe(wiring.PersistenceHealth.Healthy)
+	}
+	markPersistenceUnavailable := func() {
+		if wiring.PersistenceHealth != nil {
+			wiring.PersistenceHealth.MarkUnavailable()
+		}
+	}
+	dbSvc.PersistenceUnavailable = markPersistenceUnavailable
 
 	backupsSvc := backups.NewService(databasePath, pool, tracker, log)
 	backupsSvc.OrchestratorShutdown = wiring.OrchestratorShutdown
+	backupsSvc.RetentionSources = wiring.HistoryBackup
+	backupsSvc.PersistenceUnavailable = markPersistenceUnavailable
 	retentionSvc := provideToolRetention(pool, backupsSvc, eventBus, log, wiring)
-	dbSvc.DatabaseQuiesce = retentionQuiesce(retentionSvc, wiring.DatabaseQuiesce)
+	dataRetentionSvc := provideDataRetention(pool, backupsSvc, eventBus, log, wiring)
+	stopRetention := func() {
+		// Both retention workers share maintenance admission, so a destructive
+		// operation must stop both before it takes the writer.
+		retentionSvc.Stop()
+		dataRetentionSvc.Stop()
+	}
+	var cleanupSvc *cleanup.Service
+	stopCleanup := func() error {
+		if cleanupSvc != nil {
+			cleanupSvc.Stop()
+			if err := cleanupSvc.InvalidateDatabase(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	dbSvc.DatabaseQuiesce = retentionQuiesce(func() error {
+		stopRetention()
+		return stopCleanup()
+	}, wiring.DatabaseQuiesce)
 	restoreQuiesce := wiring.RestoreQuiesce
 	if restoreQuiesce == nil && wiring.OrchestratorShutdown != nil {
 		restoreQuiesce = func() error { wiring.OrchestratorShutdown(); return nil }
 	}
-	backupsSvc.RestoreQuiesce = retentionQuiesce(retentionSvc, restoreQuiesce)
+	backupsSvc.RestoreQuiesce = retentionQuiesce(func() error {
+		stopRetention()
+		return stopCleanup()
+	}, func() error {
+		dbSvc.InvalidateDatabase()
+		if restoreQuiesce != nil {
+			return restoreQuiesce()
+		}
+		return nil
+	})
 
 	settingsStore := wiring.SystemSettings
 	if settingsStore == nil {
@@ -141,6 +211,7 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 	}
 	var metricsSvc *metrics.Service
 	var queueSettingsSvc *queuesettings.Service
+	var sessionCapacitySvc *sessioncapacity.Service
 	var sleepInhibitionSvc *sleepinhibition.Service
 	updatesOpts := []updates.Option{updates.WithHomeDir(homeDir), updates.WithJobs(tracker)}
 	if settingsStore != nil {
@@ -150,6 +221,12 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 			queueSettingsSvc = queuesettings.NewService(
 				queuesettings.NewStore(settingsStore), wiring.MessageQueue, nil, log,
 				wiring.MessageQueueConfig,
+			)
+		}
+		if wiring.SessionCapacity != nil {
+			sessionCapacitySvc = sessioncapacity.NewService(
+				sessioncapacity.NewStore(settingsStore), wiring.SessionCapacity,
+				wiring.SessionCapacityEnvironment, log,
 			)
 		}
 		if wiring.TaskSessions != nil {
@@ -168,6 +245,27 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 	if registryURL := e2eNPMRegistryURL(); registryURL != "" {
 		updatesSvc.SetNightlyURL(registryURL)
 	}
+	cleanupSvc = cleanup.New(pool, cleanup.Options{
+		Candidates: wiring.CleanupCandidates, Database: dbSvc,
+		DatabasePath: databasePath, HomeDir: homeDir,
+		CreateBackup: retentionBackupCreator(backupsSvc, log),
+		VerifyBackup: retentionBackupVerifier(backupsSvc, log),
+		Changed:      wiring.ToolPayloadChanged, HistoryCleanup: wiring.CleanupHistory,
+		Vacuum: func(ctx context.Context, precheck func(context.Context) error) (cleanup.VacuumResult, error) {
+			before, after, reclaimed, err := dbSvc.VacuumNow(ctx, precheck)
+			return cleanup.VacuumResult{SizeBefore: before, SizeAfter: after, ReclaimedBytes: reclaimed}, err
+		},
+		BackupRequirement: func(ctx context.Context) (int64, error) {
+			return cleanupBackupRequirement(ctx, databasePath, dataDir)
+		},
+		ShrinkReserve: 64 << 20,
+		Log: func(ctx context.Context, message string, err error) {
+			if log != nil {
+				log.Error(message, zap.Error(err))
+			}
+		},
+	})
+	dbSvc.OnStandaloneVacuum = cleanupSvc.InvalidateDatabase
 
 	var persistenceHandler *systempersistence.Handler
 	if wiring.RequiredStores != nil {
@@ -176,25 +274,35 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 		)
 	}
 
+	if cleanupSvc != nil {
+		retentionSvc.SetAdoptionProbe(cleanupSvc.IsAdopted)
+		dataRetentionSvc.SetAdoptionProbe(cleanupSvc.IsAdopted)
+		retentionSvc.SetAdoptionProbeTx(cleanupSvc.IsAdoptedTx)
+		dataRetentionSvc.SetAdoptionProbeTx(cleanupSvc.IsAdoptedTx)
+	}
 	return &Service{
 		logger:        log,
-		Info:          info.NewService(build.Version, build.Commit, build.BuildTime),
+		Info:          info.NewServiceWithBootID(build.Version, build.Commit, build.BuildTime, build.BootID),
 		Jobs:          tracker,
 		Disk:          disk.NewService(homeDir, tracker, log),
 		Database:      dbSvc,
 		Backups:       backupsSvc,
 		ToolRetention: retentionSvc,
+		DataRetention: dataRetentionSvc,
+		Cleanup:       cleanupSvc,
 		LogBundles: logbundle.New(logbundle.Config{
 			HomeDir: homeDir, Version: build.Version, Commit: build.Commit,
 			BuildTime: build.BuildTime, Log: log,
 		}),
-		FrontendErrors:  frontenderrors.New(log, nil),
-		Metrics:         metricsSvc,
-		MessageQueue:    queueSettingsSvc,
-		SleepInhibition: sleepInhibitionSvc,
-		Updates:         updatesSvc,
-		Restart:         restart.NewManagerFromEnv(),
-		Persistence:     persistenceHandler,
+		FrontendErrors:       frontenderrors.New(log, nil),
+		Metrics:              metricsSvc,
+		MessageQueue:         queueSettingsSvc,
+		SessionCapacity:      sessionCapacitySvc,
+		SleepInhibition:      sleepInhibitionSvc,
+		Updates:              updatesSvc,
+		Restart:              restart.NewManagerFromEnv(),
+		Persistence:          persistenceHandler,
+		AgentRuntimeRecovery: wiring.AgentRuntimeRecovery,
 	}
 }
 
@@ -205,15 +313,25 @@ func e2eNPMRegistryURL() string {
 	return strings.TrimSpace(os.Getenv(e2eNPMRegistryURLEnv))
 }
 
+// RegisterRestoreRecoveryRoutes mounts proof-authorized restore operations.
+func (s *Service) RegisterRestoreRecoveryRoutes(router *gin.Engine) {
+	backups.RegisterRecoveryRoutes(router, s.Backups, s.Restart, s.Info.BootID)
+}
+
 // RegisterRoutes mounts every system endpoint under /api/v1/system.
 // The health endpoint is mounted by internal/health.RegisterRoutes,
 // not here, to keep the existing package's surface unchanged.
 func (s *Service) RegisterRoutes(router *gin.Engine, log *logger.Logger) {
 	g := router.Group("/api/v1/system")
-	// Destructive install-wide mutations require the admin role. With
+	// Destructive install-wide mutations require a real instance/installation
+	// admin role rather than a mapped organization-scoped SSO admin. With
 	// authentication disabled the synthetic single-user identity is an admin,
-	// so behavior is unchanged; with it enabled, members are read-only here.
-	admin := g.Group("", authz.RequireOrgScope(authz.ScopeOrgSettingsManage))
+	// so behavior is unchanged; with it enabled, members and mapped org admins
+	// are read-only here.
+	admin := g.Group("", authn.RequireAdmin())
+	if s.AgentRuntimeRecovery != nil {
+		admin.POST("/agent-runtime/retry", handleAgentRuntimeRetry(s.AgentRuntimeRecovery))
+	}
 
 	g.GET("/info", info.Handler(s.Info))
 	if s.Storage != nil {
@@ -226,6 +344,7 @@ func (s *Service) RegisterRoutes(router *gin.Engine, log *logger.Logger) {
 	admin.POST("/disk-usage/open", disk.HandleOpenFolder(s.Disk))
 
 	g.GET("/database", database.HandleStats(s.Database))
+	g.POST("/database/refresh", database.HandleRefreshStats(s.Database))
 	admin.POST("/database/vacuum", database.HandleVacuum(s.Database))
 	admin.POST("/database/optimize", database.HandleOptimize(s.Database))
 	admin.POST("/database/reset", database.HandleReset(s.Database))
@@ -233,6 +352,16 @@ func (s *Service) RegisterRoutes(router *gin.Engine, log *logger.Logger) {
 	backups.RegisterRoutes(g, admin, s.Backups)
 	if s.ToolRetention != nil {
 		toolretention.RegisterRoutes(g, admin, s.ToolRetention)
+	}
+	if s.DataRetention != nil {
+		dataretention.RegisterRoutes(g, admin, s.DataRetention, retentionLogger(log))
+	}
+	if s.Cleanup != nil {
+		cleanup.RegisterRoutes(g, admin, s.Cleanup, func(ctx context.Context, message string, err error) {
+			if log != nil {
+				log.Error(message, zap.Error(err))
+			}
+		})
 	}
 
 	if s.FrontendErrors != nil {
@@ -247,6 +376,9 @@ func (s *Service) RegisterRoutes(router *gin.Engine, log *logger.Logger) {
 	}
 	if s.MessageQueue != nil {
 		queuesettings.RegisterRoutes(g, admin, s.MessageQueue)
+	}
+	if s.SessionCapacity != nil {
+		sessioncapacity.RegisterRoutes(g, admin, s.SessionCapacity)
 	}
 	if s.SleepInhibition != nil {
 		sleepinhibition.RegisterRoutes(g, admin, s.SleepInhibition)
@@ -267,13 +399,28 @@ func (s *Service) RegisterRoutes(router *gin.Engine, log *logger.Logger) {
 // StartBackground starts the System-owned pollers and reconciliation loops.
 // They stop when the application cleanup path calls StopBackground.
 func (s *Service) StartBackground(ctx context.Context) {
+	if s.Cleanup != nil && s.Cleanup.Supported() {
+		if err := s.Cleanup.AdoptLegacy(ctx); err != nil && s.logger != nil {
+			if errors.Is(err, cleanup.ErrAdoptionBlocked) {
+				s.logger.Warn("database cleanup policy adoption blocked", zap.Error(err))
+			} else {
+				s.logger.Error("database cleanup policy adoption failed", zap.Error(err))
+			}
+		}
+	}
 	if s.ToolRetention != nil {
 		s.ToolRetention.Start(ctx)
+	}
+	if s.DataRetention != nil {
+		s.DataRetention.Start(ctx)
+	}
+	if s.Cleanup != nil {
+		s.Cleanup.StartBackground(ctx)
 	}
 	if s.LogBundles != nil {
 		s.LogBundles.Start(ctx)
 	}
-	if s.Updates != nil {
+	if s.Updates != nil && !e2eDisablesUpdatesPoller() {
 		s.Updates.StartPoller(ctx)
 	}
 	if s.StorageRuntime != nil {
@@ -290,8 +437,17 @@ func (s *Service) StartBackground(ctx context.Context) {
 
 // StopBackground joins owned storage background workers.
 func (s *Service) StopBackground() {
+	if s.Database != nil {
+		s.Database.StopBackground()
+	}
 	if s.ToolRetention != nil {
 		s.ToolRetention.Stop()
+	}
+	if s.DataRetention != nil {
+		s.DataRetention.Stop()
+	}
+	if s.Cleanup != nil {
+		s.Cleanup.StopBackground()
 	}
 	if s.SleepInhibition != nil {
 		s.SleepInhibition.Stop()
@@ -306,35 +462,168 @@ func (s *Service) StopBackground() {
 
 func provideToolRetention(pool *db.Pool, snapshots *backups.Service, eventBus bus.EventBus, log *logger.Logger, wiring Wiring) *toolretention.Service {
 	return toolretention.New(pool, toolretention.Options{
-		CreateBackup: func(ctx context.Context) (string, error) {
-			receipt, err := snapshots.CreateForRetention(ctx)
-			if err != nil {
-				return "", err
-			}
-			encoded, err := json.Marshal(receipt)
-			return string(encoded), err
-		},
-		VerifyBackup: func(ctx context.Context, raw string) error {
-			var receipt backups.RetentionReceipt
-			if err := json.Unmarshal([]byte(raw), &receipt); err != nil {
-				return err
-			}
-			return snapshots.VerifyRetentionBackupUnderLease(ctx, receipt)
-		},
-		Changed: wiring.ToolPayloadChanged,
-		Report:  func(ctx context.Context, op *toolretention.Operation) { reportToolRetention(ctx, eventBus, log, op) },
+		CreateBackup: retentionBackupCreator(snapshots, log),
+		VerifyBackup: retentionBackupVerifier(snapshots, log),
+		Changed:      wiring.ToolPayloadChanged,
+		History:      wiring.HistoryCompaction,
+		Report:       func(ctx context.Context, op *toolretention.Operation) { reportToolRetention(ctx, eventBus, log, op) },
+		Log:          retentionLogger(log),
 	})
 }
 
-func retentionQuiesce(service *toolretention.Service, next func() error) func() error {
+// provideDataRetention shares the tool payload retention preparation: the same
+// pre-mutation backup and the same receipt verification, so a verified receipt
+// means the same thing whichever policy holds it.
+func provideDataRetention(pool *db.Pool, snapshots *backups.Service, eventBus bus.EventBus, log *logger.Logger, wiring Wiring) *dataretention.Service {
+	return dataretention.New(pool, dataretention.Options{
+		CreateBackup: retentionBackupCreator(snapshots, log),
+		VerifyBackup: retentionBackupVerifier(snapshots, log),
+		Changed:      wiring.ToolPayloadChanged,
+		Report:       func(ctx context.Context, op *dataretention.Operation) { reportDataRetention(ctx, eventBus, log, op) },
+		Log:          retentionLogger(log),
+	})
+}
+
+func cleanupBackupRequirement(ctx context.Context, databasePath, dataDir string) (int64, error) {
+	total, err := cleanupDatabaseBytes(databasePath)
+	if err != nil {
+		return 0, err
+	}
+	historyBytes, err := cleanupHistoryBytes(ctx, dataDir)
+	if err != nil {
+		return 0, err
+	}
+	return total + 2*historyBytes + 16<<20, nil
+}
+
+func cleanupDatabaseBytes(databasePath string) (int64, error) {
+	total := int64(0)
+	for _, path := range []string{databasePath, databasePath + "-wal"} {
+		info, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return 0, err
+		}
+		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+			return 0, errors.New("database file is not a regular file")
+		}
+		total += info.Size()
+	}
+	return total, nil
+}
+
+func cleanupHistoryBytes(ctx context.Context, dataDir string) (int64, error) {
+	historyDir := filepath.Join(dataDir, "turn-history")
+	info, err := os.Stat(historyDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	if !info.IsDir() {
+		return 0, nil
+	}
+	historyBytes := int64(0)
+	if err := filepath.WalkDir(historyDir, walkHistoryEntry(ctx, &historyBytes)); err != nil {
+		return 0, err
+	}
+	return historyBytes, nil
+}
+
+func walkHistoryEntry(ctx context.Context, total *int64) fs.WalkDirFunc {
+	return func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			if errors.Is(walkErr, os.ErrNotExist) {
+				return nil
+			}
+			return walkErr
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if entry.Type()&os.ModeSymlink != 0 || entry.IsDir() || !entry.Type().IsRegular() {
+			return nil
+		}
+		fileInfo, infoErr := entry.Info()
+		if infoErr != nil {
+			return infoErr
+		}
+		*total += fileInfo.Size()
+		return nil
+	}
+}
+
+func retentionBackupCreator(snapshots *backups.Service, log *logger.Logger) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		receipt, err := snapshots.CreateForRetention(ctx)
+		if err != nil {
+			if log != nil {
+				log.Error("retention backup preparation failed", zap.Error(err))
+			}
+			return "", err
+		}
+		encoded, err := json.Marshal(receipt)
+		return string(encoded), err
+	}
+}
+
+func retentionBackupVerifier(snapshots *backups.Service, log *logger.Logger) func(context.Context, string) error {
+	return func(ctx context.Context, raw string) error {
+		var receipt backups.RetentionReceipt
+		if err := json.Unmarshal([]byte(raw), &receipt); err != nil {
+			return err
+		}
+		err := snapshots.VerifyRetentionBackupWithSources(ctx, receipt)
+		if err != nil && log != nil {
+			log.Error("retention backup verification failed", zap.Error(err))
+		}
+		return err
+	}
+}
+
+func retentionLogger(log *logger.Logger) func(context.Context, string, error) {
+	return func(_ context.Context, message string, err error) {
+		if log != nil {
+			log.Error(message, zap.Error(err))
+		}
+	}
+}
+
+func retentionQuiesce(stop func() error, next func() error) func() error {
 	return func() error {
 		// Stop cancels pending admission before joining the worker. Restore/reset
 		// already owns maintenance admission when this callback runs.
-		service.Stop()
+		if err := stop(); err != nil {
+			return err
+		}
 		if next != nil {
 			return next()
 		}
 		return nil
+	}
+}
+
+func reportDataRetention(ctx context.Context, eventBus bus.EventBus, log *logger.Logger, op *dataretention.Operation) {
+	if eventBus == nil || op == nil {
+		return
+	}
+	state := jobs.State(op.State)
+	switch op.State {
+	case "cancelled":
+		state = jobs.StateCancelled
+	case "partial":
+		state = jobs.StateFailed
+	}
+	job := &jobs.Job{ID: op.ID, Kind: "archived-data-retention-" + op.Kind, State: state, StartedAt: op.StartedAt,
+		Result: map[string]interface{}{"state": op.State, "targets": op.Targets, "results": op.Results}}
+	if op.FinishedAt != nil {
+		job.EndedAt = *op.FinishedAt
+	}
+	if err := eventBus.Publish(ctx, events.SystemJobUpdate, bus.NewEvent(events.SystemJobUpdate, "archived-data-retention", job)); err != nil && log != nil {
+		log.Warn("failed to publish archived data retention progress", zap.Error(err))
 	}
 }
 
@@ -344,7 +633,7 @@ func reportToolRetention(ctx context.Context, eventBus bus.EventBus, log *logger
 	}
 	state := jobs.State(op.State)
 	if op.State == "cancelled" {
-		state = jobs.StateFailed
+		state = jobs.StateCancelled
 	}
 	job := &jobs.Job{ID: op.ID, Kind: "tool-payload-retention-" + op.Kind, State: state, StartedAt: op.StartedAt,
 		Result: map[string]interface{}{"scanned": op.Scanned, "eligible_tasks": op.EligibleTasks, "eligible_messages": op.EligibleMessages, "removed_messages": op.RemovedMessages, "payload_bytes": op.PayloadBytes, "state": op.State}}

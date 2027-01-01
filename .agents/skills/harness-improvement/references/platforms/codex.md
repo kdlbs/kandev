@@ -6,6 +6,21 @@ Sources:
 - https://developers.openai.com/codex/skills
 - https://developers.openai.com/codex/subagents
 
+## Project instruction budget
+
+Codex defaults to 32 KiB for the combined project instructions it discovers
+along the working directory path. If it reports truncation, run `wc -c` on the
+file named in the warning and check that worktree's Git revision. A task
+worktree can still contain an oversized guide after the default branch has
+shortened it. Bring the instruction fix into the affected branch and start a
+fresh Codex session to load it. [Codex instruction discovery](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
+
+If the current instruction chain exceeds the limit, use the
+[harness validation](../validation.md) and move conditional detail into
+linked references. For a checkout that must stay on an older revision,
+`project_doc_max_bytes` can raise the limit in local Codex configuration.
+[Codex configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference)
+
 ## Skills
 
 Codex skills are directories with a required `SKILL.md` and optional `scripts/`, `references/`, `assets/`, and `agents/openai.yaml`.

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 func TestGitCredentialRequestCarriesExactTaskScope(t *testing.T) {
@@ -491,6 +492,74 @@ func TestWorkspaceProviderRepositoryPathSeparatesOpaqueScopesAndImmutableIDs(t *
 	}
 }
 
+// TestWorkspaceProviderRepositoryPathAcceptsRepoIDWithoutScope guards the
+// normal shape used by every built-in provider (GitHub, GitLab, Azure
+// DevOps): none of them resolve a provider connection scope, so a bare
+// provider_repo_id must fall through to the legacy origin/owner/name
+// layout instead of erroring, identically to when both fields are empty.
+func TestWorkspaceProviderRepositoryPathAcceptsRepoIDWithoutScope(t *testing.T) {
+	t.Parallel()
+	cloner := NewCloner(Config{BasePath: t.TempDir()}, ProtocolHTTPS, "", nil)
+
+	withRepoID, err := cloner.WorkspaceProviderRepositoryPath(
+		"workspace-1", "github", "https://github.com", "", "1131388506", "kdlbs", "kandev",
+	)
+	if err != nil {
+		t.Fatalf("WorkspaceProviderRepositoryPath() error = %v, want nil", err)
+	}
+	withoutRepoID, err := cloner.WorkspaceProviderRepositoryPath(
+		"workspace-1", "github", "https://github.com", "", "", "kdlbs", "kandev",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if withRepoID != withoutRepoID {
+		t.Fatalf("bare provider_repo_id changed the legacy clone path: with=%q without=%q", withRepoID, withoutRepoID)
+	}
+}
+
+// TestWorkspaceProviderRepositoryPathRejectsScopeWithoutRepoID guards the
+// direction that actually breaks the scope-isolated layout: a scope alone
+// can't build a unique path segment without a paired repository ID.
+func TestWorkspaceProviderRepositoryPathRejectsScopeWithoutRepoID(t *testing.T) {
+	t.Parallel()
+	cloner := NewCloner(Config{BasePath: t.TempDir()}, ProtocolHTTPS, "", nil)
+
+	_, err := cloner.WorkspaceProviderRepositoryPath(
+		"workspace-1", "bitbucket", "https://forge.example.test",
+		"https://forge.example.test/dc-a", "", "TEAM", "widgets",
+	)
+	if err == nil {
+		t.Fatal("WorkspaceProviderRepositoryPath() error = nil, want an error for scope without repository ID")
+	}
+}
+
+func TestManagedCloneRelocationPathsAreProviderAndWorkspaceScoped(t *testing.T) {
+	t.Parallel()
+	cloner := NewCloner(Config{BasePath: t.TempDir()}, ProtocolHTTPS, "", nil)
+	repository := &models.Repository{
+		ID: "repo-1", WorkspaceID: "workspace-1", SourceType: "provider", Provider: "github",
+		ProviderHost: "https://github.com", ProviderOwner: "acme", ProviderName: "widget",
+	}
+	root, source, ownerNameSource, destination, ok, err := cloner.ManagedCloneRelocationPaths(repository)
+	if err != nil || !ok {
+		t.Fatalf("ManagedCloneRelocationPaths() = (%q, %q, %q, %q, %t, %v), want managed paths", root, source, ownerNameSource, destination, ok, err)
+	}
+	if want := filepath.Join(root, "_providers", "github", "github.com", "acme", "widget"); source != want {
+		t.Fatalf("source path = %q, want %q", source, want)
+	}
+	if want := filepath.Join(root, "acme", "widget"); ownerNameSource != want {
+		t.Fatalf("legacy owner/name source path = %q, want %q", ownerNameSource, want)
+	}
+	if want := filepath.Join(root, "workspaces", "workspace-1", "github", "acme", "widget"); destination != want {
+		t.Fatalf("destination path = %q, want %q", destination, want)
+	}
+	repository.SourceType = "local"
+	if _, _, _, _, ok, err := cloner.ManagedCloneRelocationPaths(repository); err != nil || ok {
+		t.Fatalf("local source relocation = ok %t, err %v, want unsupported", ok, err)
+	}
+}
+
 func TestEnsureClonedAtPathRejectsExistingCheckoutWithDifferentOrigin(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -570,9 +639,11 @@ func TestEnsureWorkspaceClonedUsesSelectedCredentialWithoutAmbientFallback(t *te
 	gitPath := filepath.Join(binDir, "git")
 	script := `#!/bin/sh
 printf '%s\n' "$@" > "$KANDEV_TEST_CAPTURE.args"
-helper=${GIT_CONFIG_VALUE_1#!}
-"$helper" get > "$KANDEV_TEST_CAPTURE.helper"
+helper_command=${GIT_CONFIG_VALUE_1#!}
+sh -c "$helper_command get" > "$KANDEV_TEST_CAPTURE.helper"
 printf '%s\n' "$GH_TOKEN|$GITHUB_TOKEN|$GIT_CONFIG_GLOBAL|$GIT_CONFIG_NOSYSTEM|$KANDEV_REPOCLONE_GITHUB_USERNAME|$KANDEV_REPOCLONE_GITHUB_TOKEN|$GIT_CONFIG_VALUE_1" > "$KANDEV_TEST_CAPTURE.env"
+for clone_target do :; done
+mkdir -p "$clone_target/.git"
 `
 	if err := os.WriteFile(gitPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write fake git: %v", err)
@@ -630,6 +701,81 @@ printf '%s\n' "$GH_TOKEN|$GITHUB_TOKEN|$GIT_CONFIG_GLOBAL|$GIT_CONFIG_NOSYSTEM|$
 	assertUniqueGitConfigEnv(t, cmd.Env)
 }
 
+func TestListLocalOriginBranchesUsesWorkspaceCredentialWithoutAmbientFallback(t *testing.T) {
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KANDEV_TEST_REAL_GIT", realGit)
+	root := t.TempDir()
+	binDir := filepath.Join(root, "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatalf("mkdir bin: %v", err)
+	}
+	capturePath := filepath.Join(root, "capture")
+	gitPath := filepath.Join(binDir, "git")
+	script := `#!/bin/sh
+if [ "$3" = config ]; then
+  printf '%s\n' 'https://github.com/acme/private.git'
+  exit 0
+fi
+if [ "$3" = ls-remote ]; then
+  printf '%s\n' protocol=https host=github.com path=acme/private.git '' |
+    "$KANDEV_TEST_REAL_GIT" credential fill > "$KANDEV_TEST_CAPTURE.helper" || exit 1
+  printf '%s\n' "$GH_TOKEN|$GITHUB_TOKEN|$GIT_CONFIG_GLOBAL|$GIT_CONFIG_NOSYSTEM|$KANDEV_REPOCLONE_GITHUB_USERNAME|$KANDEV_REPOCLONE_GITHUB_TOKEN|$GIT_CONFIG_VALUE_0" > "$KANDEV_TEST_CAPTURE.env"
+  printf '%s\n' 'sha refs/heads/main' 'sha refs/heads/feature/api'
+  exit 0
+fi
+exit 1
+`
+	if err := os.WriteFile(gitPath, []byte(script), 0o755); err != nil {
+		t.Fatalf("write fake git: %v", err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("KANDEV_TEST_CAPTURE", capturePath)
+	t.Setenv("GH_TOKEN", "ambient-gh-token")
+	t.Setenv("GITHUB_TOKEN", "ambient-github-token")
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "credential.helper")
+	t.Setenv("GIT_CONFIG_VALUE_0", "!malicious-helper")
+
+	credentials := &recordingCredentialProvider{password: "workspace-token"}
+	cloner := NewCloner(Config{BasePath: filepath.Join(root, "repos")}, ProtocolSSH, "", logger.Default())
+	cloner.SetGitCredentialProvider(credentials)
+	branches, err := cloner.ListLocalOriginBranches(
+		context.Background(), filepath.Join(root, "checkout"), GitCredentialRequest{
+			WorkspaceID:          "workspace-a",
+			RepositoryID:         "repo-private",
+			Provider:             "github",
+			ProviderHost:         "https://github.com",
+			ProviderScope:        "acme",
+			ProviderRepositoryID: "provider-private",
+			Owner:                "acme",
+			Name:                 "private",
+		},
+	)
+	if err != nil {
+		t.Fatalf("ListLocalOriginBranches(): %v", err)
+	}
+	if want := []string{"main", "feature/api"}; !reflect.DeepEqual(branches, want) {
+		t.Fatalf("branches = %#v, want %#v", branches, want)
+	}
+	if credentials.request.WorkspaceID != "workspace-a" ||
+		credentials.request.RepositoryID != "repo-private" ||
+		credentials.request.CloneURL != "https://github.com/acme/private.git" {
+		t.Fatalf("credential request = %+v", credentials.request)
+	}
+	env := strings.TrimSpace(readTestFile(t, capturePath+".env"))
+	parts := strings.Split(env, "|")
+	if len(parts) != 7 || parts[0] != "" || parts[1] != "" || parts[2] != os.DevNull || parts[3] != "1" ||
+		parts[4] != "" || parts[5] != "" || parts[6] != "" {
+		t.Fatalf("git auth environment = %#v", parts)
+	}
+	if helper := readTestFile(t, capturePath+".helper"); !strings.Contains(helper, "username=x-access-token\npassword=workspace-token\n") {
+		t.Fatalf("credential helper output = %q", helper)
+	}
+}
+
 func TestManagedGitCommandExecutesWithCompleteConfigAndNoAmbientAuth(t *testing.T) {
 	t.Setenv("GH_TOKEN", "ambient-gh-token")
 	t.Setenv("GITHUB_TOKEN", "ambient-github-token")
@@ -673,9 +819,9 @@ func TestWorkspaceCloneAuthPreservesNonGitHubURL(t *testing.T) {
 	t.Parallel()
 
 	cloner := NewCloner(Config{BasePath: t.TempDir()}, ProtocolSSH, "", logger.Default())
-	want := "git@ssh.dev.azure.com:v3/acme/Platform/api"
+	want := "git@gitlab.com:acme/platform/api.git"
 	got, auth, err := cloner.workspaceCloneAuth(
-		context.Background(), "workspace-a", "azure_devops", "", want, "Platform", "api", "", "",
+		context.Background(), "workspace-a", "gitlab", "", want, "acme/platform", "api", "", "",
 	)
 	if err != nil {
 		t.Fatalf("workspaceCloneAuth() unexpected error: %v", err)

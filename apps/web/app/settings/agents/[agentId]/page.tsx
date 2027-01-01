@@ -1,5 +1,7 @@
 "use client";
 
+import { SecretOptionsStatus } from "@/components/settings/secret-options-status";
+
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
@@ -8,7 +10,7 @@ import { Button } from "@kandev/ui/button";
 import { Card, CardContent } from "@kandev/ui/card";
 import { Separator } from "@kandev/ui/separator";
 import { useToast } from "@/components/toast-provider";
-import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
+import { useAgentSaveContributor } from "./agent-save-contributor";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import type {
   Agent,
@@ -23,14 +25,16 @@ import { generateUUID } from "@/lib/utils";
 import { agentProfileId as toAgentProfileId } from "@/lib/types/ids";
 import type { AgentProfileKind } from "@/lib/types/agent-profile";
 import { useAppStore } from "@/components/state-provider";
-import { toAgentProfileOption } from "@/lib/state/slices/settings/types";
+import { useAgentCreationStoreSync } from "@/hooks/domains/settings/use-agent-creation-store-sync";
 import { useAvailableAgents } from "@/hooks/domains/settings/use-available-agents";
+import { useSecrets } from "@/hooks/domains/settings/use-secrets";
 import { deleteAgentAction } from "@/app/actions/agents";
 import { SettingsRedirect } from "@/src/settings-route-helpers";
 import { saveNewAgent, saveExistingAgent, isProfileDirty } from "./agent-save-helpers";
-import type { DraftProfile, DraftAgent } from "./agent-save-helpers";
+import type { DraftProfile, DraftAgent, SaveAgentCallbacks } from "./agent-save-helpers";
 import { AgentHeader, ProfilesCard } from "./agent-setup-parts";
 import { isHandledApiError } from "@/lib/api/client";
+import { DEVIN_AGENT_ID, newDevinProfileDefaults } from "@/lib/devin-profile-settings";
 
 const defaultMcpConfig: NonNullable<DraftProfile["mcp_config"]> = {
   enabled: false,
@@ -49,26 +53,43 @@ type AgentSetupFormProps = {
 
 const createDraftProfile = (
   agentId: string,
+  agentName: string,
   agentDisplayName: string,
   defaultModel: string,
   permissionSettings?: Record<string, PermissionSetting>,
-  kind: AgentProfileKind = "concrete",
-): DraftProfile => ({
-  id: toAgentProfileId(`draft-${generateUUID()}`),
-  kind,
-  dynamic: kind === "dynamic" ? { version: 1, candidates: [] } : undefined,
-  agentId,
-  name: "",
-  agentDisplayName,
-  model: defaultModel,
-  ...buildDefaultPermissions(permissionSettings ?? {}),
-  cliPassthrough: false,
-  cliFlags: seedDefaultCLIFlags(permissionSettings ?? {}),
-  createdAt: new Date().toISOString(),
-  updatedAt: new Date().toISOString(),
-  isNew: true,
-  mcp_config: { ...defaultMcpConfig },
-});
+): DraftProfile => {
+  const kind: AgentProfileKind = agentName === "dynamic" ? "dynamic" : "concrete";
+  const devinDefaults = agentName === DEVIN_AGENT_ID ? newDevinProfileDefaults({}) : undefined;
+  return {
+    id: toAgentProfileId(`draft-${generateUUID()}`),
+    kind,
+    dynamic:
+      kind === "dynamic"
+        ? {
+            version: 1,
+            candidates: [],
+            midTurnFailoverEnabled: false,
+            failedRouteAutoRetryEnabled: false,
+            failedRouteAutoRetryMax: 1,
+          }
+        : undefined,
+    agentId,
+    name: "",
+    agentDisplayName,
+    model: defaultModel,
+    mode: devinDefaults?.mode ?? "",
+    envVars: devinDefaults?.envVars ?? [],
+    ...buildDefaultPermissions(permissionSettings ?? {}),
+    cliPassthrough: false,
+    cursorMcpAuthEnabled: true,
+    cursorPluginsMcpEnabled: true,
+    cliFlags: seedDefaultCLIFlags(permissionSettings ?? {}),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    isNew: true,
+    mcp_config: { ...defaultMcpConfig },
+  };
+};
 
 const cloneAgent = (agent: Agent): DraftAgent => ({
   ...agent,
@@ -87,13 +108,7 @@ const ensureProfiles = (
   return {
     ...agent,
     profiles: [
-      createDraftProfile(
-        agent.id,
-        agentDisplayName,
-        defaultModel,
-        permissionSettings,
-        agent.name === "dynamic" ? "dynamic" : "concrete",
-      ),
+      createDraftProfile(agent.id, agent.name, agentDisplayName, defaultModel, permissionSettings),
     ],
   };
 };
@@ -163,32 +178,6 @@ function useAgentFormState(
   };
 }
 
-function useAgentStoreSync() {
-  const settingsAgents = useAppStore((state) => state.settingsAgents.items);
-  const setSettingsAgents = useAppStore((state) => state.setSettingsAgents);
-  const setAgentProfiles = useAppStore((state) => state.setAgentProfiles);
-
-  const syncAgentsToStore = (nextAgents: Agent[]) => {
-    setSettingsAgents(nextAgents);
-    setAgentProfiles(
-      nextAgents.flatMap((agent) =>
-        agent.profiles.map((profile) => toAgentProfileOption(agent, profile)),
-      ),
-    );
-  };
-
-  const upsertAgent = (agent: Agent) => {
-    const exists = settingsAgents.some((item: Agent) => item.id === agent.id);
-    syncAgentsToStore(
-      exists
-        ? settingsAgents.map((item: Agent) => (item.id === agent.id ? agent : item))
-        : [...settingsAgents, agent],
-    );
-  };
-
-  return { upsertAgent };
-}
-
 type AgentSaveHandlersProps = {
   draftAgent: DraftAgent;
   savedAgent: Agent | null;
@@ -199,7 +188,8 @@ type AgentSaveHandlersProps = {
   resolveDisplayName: (name: string) => string;
   setDraftAgent: (agent: DraftAgent | ((current: DraftAgent) => DraftAgent)) => void;
   setSaveStatus: (status: "idle" | "loading" | "success" | "error") => void;
-  upsertAgent: (agent: Agent) => void;
+  upsertAgent: ReturnType<typeof useAgentCreationStoreSync>["upsertAgent"];
+  getAgentProfilesVersion: () => number;
   onToastError: (error: unknown) => void;
   replaceRoute: (path: string) => void;
 };
@@ -215,6 +205,7 @@ function useAgentSaveHandlers({
   setDraftAgent,
   setSaveStatus,
   upsertAgent,
+  getAgentProfilesVersion,
   onToastError,
   replaceRoute,
 }: AgentSaveHandlersProps) {
@@ -232,13 +223,20 @@ function useAgentSaveHandlers({
       onToastError(new Error(t("agents:fixInvalidMcpJson")));
       return;
     }
+    const profileVersionAtSaveStart = getAgentProfilesVersion();
     setSaveStatus("loading");
     const callbacks = {
       onToastError,
       currentAgentModelConfig,
       permissionSettings,
       resolveDisplayName,
-      upsertAgent,
+      upsertAgent: ((agent, creation, allowMissingAgent) =>
+        upsertAgent(
+          agent,
+          creation,
+          profileVersionAtSaveStart,
+          allowMissingAgent,
+        )) satisfies SaveAgentCallbacks["upsertAgent"],
       setDraftAgent,
       ensureProfiles,
       cloneAgent,
@@ -290,10 +288,10 @@ function useProfileHandlers(
         {
           ...createDraftProfile(
             current.id,
+            current.name,
             resolveDisplayName(current.name),
             defaultModel,
             permissionSettings,
-            current.name === "dynamic" ? "dynamic" : "concrete",
           ),
           id: draftId,
         },
@@ -313,10 +311,10 @@ function useProfileHandlers(
             : [
                 createDraftProfile(
                   current.id,
+                  current.name,
                   resolveDisplayName(current.name),
                   defaultModel,
                   permissionSettings,
-                  current.name === "dynamic" ? "dynamic" : "concrete",
                 ),
               ],
       };
@@ -363,38 +361,6 @@ function useProfileHandlers(
   };
 }
 
-function areAgentProfilesValid(agent: DraftAgent): boolean {
-  return agent.profiles.every((profile) => {
-    if (!profile.name.trim()) return false;
-    if (profile.kind === "dynamic") return (profile.dynamic?.candidates.length ?? 0) > 0;
-    return profile.model.trim().length > 0;
-  });
-}
-
-function useAgentSaveRevision(agent: DraftAgent) {
-  const revision = JSON.stringify(agent);
-  const initial = agent.profiles.some((profile) => profile.mcp_config?.dirty) ? "" : revision;
-  const [saved, setSaved] = useState(initial);
-  return { revision, saved, setSaved };
-}
-
-/**
- * Explains why the shared Save control is blocked, or undefined when it is not.
- * Extracted so AgentSetupForm stays within the file's function-length limit.
- */
-function resolveSaveInvalidReason(
-  t: (key: string) => string,
-  profilesValid: boolean,
-  hasInvalidMcpConfig: boolean,
-  dynamic: boolean,
-): string | undefined {
-  if (!profilesValid) {
-    return t(dynamic ? "agents:noDynamicCandidates" : "agents:everyProfileNeedsNameAndModel");
-  }
-  if (hasInvalidMcpConfig) return t("agents:fixInvalidMcpConfig");
-  return undefined;
-}
-
 function AgentSetupForm({
   initialAgent,
   savedAgent,
@@ -405,7 +371,12 @@ function AgentSetupForm({
   const { t } = useTranslation();
   const router = useRouter();
   const availableAgents = useAvailableAgents().items;
-  const { upsertAgent } = useAgentStoreSync();
+  const {
+    items: secrets,
+    loading: secretsLoading,
+    failed: secretsFailed,
+  } = useSecrets("global", undefined, undefined, true);
+  const { getAgentProfilesVersion, upsertAgent } = useAgentCreationStoreSync();
 
   const {
     draftAgent,
@@ -443,32 +414,20 @@ function AgentSetupForm({
     setDraftAgent,
     setSaveStatus,
     upsertAgent,
+    getAgentProfilesVersion,
     onToastError,
     replaceRoute: (path: string) => router.replace(path),
   });
-  const saveRevision = useAgentSaveRevision(draftAgent);
-  const handleCoordinatedSave = async () => {
-    const savedDraft = await handleSave();
-    if (savedDraft) saveRevision.setSaved(JSON.stringify(savedDraft));
-  };
-  const profilesValid = areAgentProfilesValid(draftAgent);
-  // Agents and agent profiles are org configuration: every mutating route
-  // behind this page requires org.config.manage, which only an administrator
-  // holds. Without this the save bar stays live for a member and the write
-  // fails with a 403 they cannot act on.
-  const canManage = useIsAdmin();
-  const saveInvalidReason = canManage
-    ? resolveSaveInvalidReason(t, profilesValid, hasInvalidMcpConfig, draftAgent.name === "dynamic")
-    : t("agents:adminOnly");
-  useSettingsSaveContributor({
-    id: `agent:${draftAgent.id}`,
-    revision: saveRevision.revision,
-    isDirty: isCreateMode ? isAgentDirty : saveRevision.revision !== saveRevision.saved,
-    canSave: canManage && profilesValid && !hasInvalidMcpConfig,
-    invalidReason: saveInvalidReason,
-    save: handleCoordinatedSave,
-    discard: () => undefined,
+  useAgentSaveContributor({
+    draftAgent,
+    savedAgent,
+    isCreateMode,
+    hasInvalidMcpConfig,
+    isAgentDirty,
+    handleSave,
+    t,
   });
+  const canManage = useIsAdmin();
 
   const displayName = draftAgent.profiles[0]?.agentDisplayName ?? draftAgent.name;
 
@@ -483,6 +442,7 @@ function AgentSetupForm({
         onDelete={canManage ? handleDeleteAgent : undefined}
       />
       <Separator />
+      <SecretOptionsStatus loading={secretsLoading} failed={secretsFailed} />
       <ProfilesCard
         displayName={displayName}
         isCreateMode={isCreateMode}
@@ -493,6 +453,7 @@ function AgentSetupForm({
         currentAgentModelConfig={currentAgentModelConfig}
         permissionSettings={permissionSettings}
         passthroughConfig={passthroughConfig}
+        secrets={secrets}
         onAddProfile={handleAddProfile}
         onProfileChange={handleProfileChange}
         onProfileMcpChange={handleProfileMcpChange}
@@ -500,6 +461,57 @@ function AgentSetupForm({
         onToastError={onToastError}
       />
     </div>
+  );
+}
+
+function buildInitialAgent(
+  decodedKey: string,
+  savedAgent: Agent | null,
+  discoveryAgent: AgentDiscovery | undefined,
+  availableAgents: AvailableAgent[],
+  isCreateMode: boolean,
+): DraftAgent | null {
+  if (!decodedKey) return null;
+  const resolve = (name: string) => availableAgents.find((item) => item.name === name);
+  const displayName = (name: string) => resolve(name)?.display_name ?? "";
+  const defaultModel = (name: string) => resolve(name)?.model_config?.default_model ?? "";
+  const permissions = (name: string) => resolve(name)?.permission_settings;
+
+  if (savedAgent) {
+    const agentDraft = isCreateMode
+      ? {
+          ...savedAgent,
+          workspace_id: savedAgent.workspace_id ?? null,
+          mcp_config_path: savedAgent.mcp_config_path ?? "",
+          profiles: [],
+          isNew: false,
+        }
+      : cloneAgent(savedAgent);
+    return ensureProfiles(
+      agentDraft,
+      displayName(savedAgent.name),
+      defaultModel(savedAgent.name),
+      permissions(savedAgent.name),
+    );
+  }
+  if (!discoveryAgent) return null;
+
+  const draft: DraftAgent = {
+    id: `draft-${generateUUID()}`,
+    name: discoveryAgent.name,
+    workspace_id: null,
+    supports_mcp: discoveryAgent.supports_mcp,
+    mcp_config_path: discoveryAgent.mcp_config_path ?? "",
+    profiles: [],
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+    isNew: true,
+  };
+  return ensureProfiles(
+    draft,
+    displayName(draft.name),
+    defaultModel(draft.name),
+    permissions(draft.name),
   );
 }
 
@@ -514,6 +526,7 @@ export default function AgentSetupPage() {
   const discoveryAgents = useAppStore((state) => state.agentDiscovery.items);
   const savedAgents = useAppStore((state) => state.settingsAgents.items);
   const availableAgents = useAvailableAgents().items;
+  const nativeCodexAvailable = useAppStore((state) => state.features?.codexAppServer ?? false);
 
   const discoveryAgent = useMemo(
     () => discoveryAgents.find((a: AgentDiscovery) => a.name === decodedKey),
@@ -524,51 +537,23 @@ export default function AgentSetupPage() {
     [decodedKey, savedAgents],
   );
 
-  const initialAgent = useMemo(() => {
-    if (!decodedKey) return null;
-    const resolve = (name: string) =>
-      availableAgents.find((item: AvailableAgent) => item.name === name);
-    const dn = (name: string) => resolve(name)?.display_name ?? "";
-    const dm = (name: string) => resolve(name)?.model_config?.default_model ?? "";
-    const ps = (name: string) => resolve(name)?.permission_settings;
-    if (savedAgent) {
-      if (isCreateMode) {
-        return ensureProfiles(
-          {
-            ...savedAgent,
-            workspace_id: savedAgent.workspace_id ?? null,
-            mcp_config_path: savedAgent.mcp_config_path ?? "",
-            profiles: [],
-            isNew: false,
-          },
-          dn(savedAgent.name),
-          dm(savedAgent.name),
-          ps(savedAgent.name),
-        );
-      }
-      return ensureProfiles(
-        cloneAgent(savedAgent),
-        dn(savedAgent.name),
-        dm(savedAgent.name),
-        ps(savedAgent.name),
-      );
-    }
-    if (discoveryAgent) {
-      const draft: DraftAgent = {
-        id: `draft-${generateUUID()}`,
-        name: discoveryAgent.name,
-        workspace_id: null,
-        supports_mcp: discoveryAgent.supports_mcp,
-        mcp_config_path: discoveryAgent.mcp_config_path ?? "",
-        profiles: [],
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        isNew: true,
-      };
-      return ensureProfiles(draft, dn(draft.name), dm(draft.name), ps(draft.name));
-    }
-    return null;
-  }, [decodedKey, discoveryAgent, savedAgent, availableAgents, isCreateMode]);
+  const initialAgent = useMemo(
+    () => buildInitialAgent(decodedKey, savedAgent, discoveryAgent, availableAgents, isCreateMode),
+    [decodedKey, discoveryAgent, savedAgent, availableAgents, isCreateMode],
+  );
+
+  if (decodedKey === "codex-app-server" && !nativeCodexAvailable) {
+    return (
+      <Card>
+        <CardContent className="py-12 text-center">
+          <p className="text-sm text-muted-foreground">{t("agents:nativeCodexUnavailable")}</p>
+          <Button className="mt-4" asChild>
+            <Link href="/settings/agents">{t("agents:backToAgents")}</Link>
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
 
   if (!initialAgent && discoveryAgents.length > 0) {
     return (

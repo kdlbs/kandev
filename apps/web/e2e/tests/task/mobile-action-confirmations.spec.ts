@@ -142,13 +142,16 @@ for (const presentation of presentations) {
     await testPage.reload();
     await new SessionPage(testPage).waitForLoad();
     await expect(testPage.locator("html")).toHaveAttribute("lang", presentation.locale);
-    await testPage.getByTestId("mobile-session-menu").tap();
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
     const row = testPage
       .getByTestId("mobile-task-switcher-list")
       .getByTestId("sidebar-task-item")
       .filter({ hasText: target.title });
     await row.locator("button.mobile-task-actions-button").tap();
-    await testPage.getByRole("menuitem", { name: presentation.archive, exact: true }).tap();
+    await testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: presentation.archive, exact: true })
+      .tap();
     const confirmation = testPage.getByTestId("mobile-action-confirmation");
     const drawer = testPage.getByRole("dialog").filter({ has: confirmation });
     await expect(confirmation).toContainText(target.title);
@@ -221,7 +224,7 @@ test("archive is a step in the Tasks drawer and Cancel restores the scrolled lis
   }
   await testPage.goto(`/t/${active.id}`);
   await new SessionPage(testPage).waitForLoad();
-  await testPage.getByTestId("mobile-session-menu").tap();
+  await testPage.getByTestId("mobile-task-picker-trigger").tap();
   const sheet = testPage
     .locator('[data-slot="drawer-content"]')
     .filter({ has: testPage.getByRole("heading", { name: "Tasks", exact: true }) });
@@ -233,7 +236,10 @@ test("archive is a step in the Tasks drawer and Cancel restores the scrolled lis
   const scrollTop = await list.evaluate((element) => element.scrollTop);
   const originalHeight = (await sheet.boundingBox())!.height;
   await row.getByRole("button", { name: "Task actions" }).tap();
-  await testPage.getByRole("menuitem", { name: "Archive", exact: true }).tap();
+  await testPage
+    .getByTestId("sidebar-task-action-sheet")
+    .getByRole("button", { name: "Archive", exact: true })
+    .tap();
   const confirmation = testPage.getByRole("dialog", { name: "Archive task?", exact: true });
   await expect(confirmation).toBeVisible();
   await expect(confirmation).toHaveAttribute("id", sheetId!);

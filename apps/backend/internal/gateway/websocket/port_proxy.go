@@ -21,6 +21,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/logger"
@@ -92,8 +93,10 @@ type proxyTokenConsumedKey struct{}
 
 // portProxyEntry caches a reverse proxy and its target for a session:port pair.
 type portProxyEntry struct {
-	proxy  *httputil.ReverseProxy
-	target string
+	proxy        *httputil.ReverseProxy
+	target       string
+	generation   string
+	runtimeEpoch uint64
 }
 
 // PortProxyHandler reverse-proxies HTTP and WebSocket traffic to arbitrary
@@ -166,10 +169,17 @@ func (h *PortProxyHandler) HandlePortProxy(c *gin.Context) {
 		c.Request = c.Request.WithContext(ctx)
 	}
 
-	proxy, err := h.resolveProxy(c, sessionID, port)
+	proxy, agentctlClient, err := h.resolveProxy(c, sessionID, port)
 	if err != nil {
 		return // error already written to response
 	}
+	boundCtx, cancel, err := agentctlClient.RuntimeBoundContext(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "agent runtime unavailable"})
+		return
+	}
+	defer cancel()
+	c.Request = c.Request.WithContext(boundCtx)
 
 	// Rewrite path: strip /port-proxy/:sessionId/:port prefix,
 	// forward as /api/v1/port-proxy/:port/{remainingPath} to agentctl.
@@ -184,7 +194,8 @@ func (h *PortProxyHandler) HandlePortProxy(c *gin.Context) {
 	// app Content-Security-Policy that allows 'self' scripts lets it load),
 	// not by the proxied app.
 	if remaining == "/"+runtimeShimPath {
-		h.serveRuntimeShim(c, prefix, capability)
+		documentCapability, documentExpiresAt := h.shimDocumentCapability(c, sessionID, port)
+		h.serveRuntimeShim(c, prefix, capability, documentCapability, documentExpiresAt)
 		return
 	}
 
@@ -220,58 +231,67 @@ func (h *PortProxyHandler) HandlePortProxy(c *gin.Context) {
 	proxy.ServeHTTP(c.Writer, c.Request)
 }
 
-func (h *PortProxyHandler) resolveProxy(c *gin.Context, sessionID string, port int) (*httputil.ReverseProxy, error) {
+func (h *PortProxyHandler) resolveProxy(c *gin.Context, sessionID string, port int) (*httputil.ReverseProxy, *agentruntime.AgentCtlClient, error) {
 	cacheKey := sessionID + ":" + strconv.Itoa(port)
-
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	if entry, ok := h.proxies[cacheKey]; ok {
-		return entry.proxy, nil
-	}
 
 	execution, ok := h.lifecycleMgr.GetExecutionBySessionID(sessionID)
 	if !ok {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session not found or no active execution"})
-		return nil, fmt.Errorf("session not found")
+		return nil, nil, fmt.Errorf("session not found")
 	}
 
 	agentctlClient, releaseClient := execution.AcquireAgentCtlClient()
 	defer releaseClient()
 	if agentctlClient == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "agentctl client not available"})
-		return nil, fmt.Errorf("agentctl client not available")
+		return nil, nil, fmt.Errorf("agentctl client not available")
+	}
+	generation, err := agentctlClient.ConnectionGeneration(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "agentctl connection is unavailable"})
+		return nil, nil, fmt.Errorf("resolve agentctl connection generation: %w", err)
+	}
+	if !agentctlClient.RuntimeCurrent() {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "agent runtime unavailable"})
+		return nil, nil, fmt.Errorf("agent runtime unavailable")
 	}
 
 	baseURL := agentctlClient.BaseURL()
 	target, err := url.Parse(baseURL)
 	if err != nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "failed to resolve agentctl target"})
-		return nil, err
+		return nil, nil, err
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	runtimeEpoch := agentctlClient.RuntimeEpoch()
+	if entry, ok := h.proxies[cacheKey]; ok && entry.target == baseURL && entry.generation == generation &&
+		entry.runtimeEpoch == runtimeEpoch && agentctlClient.RuntimeCurrent() {
+		return entry.proxy, agentctlClient, nil
 	}
 
-	authToken := agentctlClient.AuthToken()
 	// Public path that fronts this proxy on the gateway. Used by `ModifyResponse`
 	// to rewrite root-absolute URLs in proxied HTML/CSS so iframe asset requests
 	// stay on the same proxy chain instead of escaping to the host origin.
 	proxyPrefix := "/port-proxy/" + sessionID + "/" + strconv.Itoa(port)
-	proxy := h.createProxy(cacheKey, target, authToken, proxyPrefix)
-	h.proxies[cacheKey] = &portProxyEntry{proxy: proxy, target: baseURL}
+	proxy := h.createProxy(cacheKey, target, agentctlClient.ProxyTransport(), proxyPrefix)
+	h.proxies[cacheKey] = &portProxyEntry{
+		proxy: proxy, target: baseURL, generation: generation, runtimeEpoch: runtimeEpoch,
+	}
 
 	h.logger.Info("created port proxy",
 		zap.String("session_id", sessionID),
 		zap.Int("port", port),
 		zap.String("execution_id", execution.ID),
 		zap.String("target", baseURL))
-	return proxy, nil
+	return proxy, agentctlClient, nil
 }
 
-func (h *PortProxyHandler) createProxy(cacheKey string, target *url.URL, authToken, proxyPrefix string) *httputil.ReverseProxy {
+func (h *PortProxyHandler) createProxy(cacheKey string, target *url.URL, transport http.RoundTripper, proxyPrefix string) *httputil.ReverseProxy {
 	proxy := &httputil.ReverseProxy{}
+	proxy.Transport = transport
 	proxy.Rewrite = func(r *httputil.ProxyRequest) {
 		r.SetURL(target)
-		r.Out.URL.Path = r.In.URL.Path
-		r.Out.URL.RawPath = ""
 		// Never forward the browser's Accept-Encoding: Go's Transport adds
 		// its own and transparently decompresses, so ModifyResponse (and the
 		// HTML/CSS rewriter) always sees identity bytes. Forwarding gzip/br
@@ -305,10 +325,6 @@ func (h *PortProxyHandler) createProxy(cacheKey string, target *url.URL, authTok
 			} else {
 				r.Out.Header.Del("Referer")
 			}
-		}
-		// Inject agentctl auth token
-		if authToken != "" {
-			r.Out.Header.Set("Authorization", "Bearer "+authToken)
 		}
 		if r.Out.Header.Get("Upgrade") != "" {
 			r.Out.Header.Set("Connection", "Upgrade")
@@ -417,34 +433,66 @@ func (h *PortProxyHandler) issueCapabilityWithTTL(sessionID string, port int, id
 	return encoded + "." + mac
 }
 
+// shimDocumentCapability returns the document capability and its expiry
+// carried by the runtime shim request when it validates for the same
+// session:port, user, and role as the fresh capability. The shim uses them to
+// keep asset URLs the document already rewrote stable while the document
+// credential is valid; a missing, ambiguous, expired, foreign, or differently
+// scoped value leaves only the fresh capability.
+func (h *PortProxyHandler) shimDocumentCapability(c *gin.Context, sessionID string, port int) (string, int64) {
+	values := c.Request.URL.Query()[proxyCapabilityQueryParam]
+	if len(values) != 1 || values[0] == "" {
+		return "", 0
+	}
+	identity, ok := authn.FromGin(c)
+	if !ok {
+		return "", 0
+	}
+	payload, valid := h.validateCapabilityPayload(values[0], sessionID, port)
+	if !valid || payload.UserID != identity.UserID || payload.Role != string(identity.Role) {
+		return "", 0
+	}
+	return values[0], payload.ExpiresAt
+}
+
 // validateCapability verifies the signature, expiry, and session:port target of
 // a capability and returns the identity it was issued to.
 func (h *PortProxyHandler) validateCapability(raw, sessionID string, port int) (authn.Identity, bool) {
+	parsed, ok := h.validateCapabilityPayload(raw, sessionID, port)
+	if !ok {
+		return authn.Identity{}, false
+	}
+	return authn.Identity{UserID: parsed.UserID, Role: authn.Role(parsed.Role)}, true
+}
+
+// validateCapabilityPayload verifies the signature, expiry, and session:port
+// target of a capability and returns its signed payload.
+func (h *PortProxyHandler) validateCapabilityPayload(raw, sessionID string, port int) (capabilityPayload, bool) {
 	dot := strings.IndexByte(raw, '.')
 	if dot <= 0 || dot == len(raw)-1 {
-		return authn.Identity{}, false
+		return capabilityPayload{}, false
 	}
 	encoded, mac := raw[:dot], raw[dot+1:]
 	payload, err := base64.RawURLEncoding.DecodeString(encoded)
 	if err != nil {
-		return authn.Identity{}, false
+		return capabilityPayload{}, false
 	}
 	if !hmac.Equal([]byte(h.signCapability(payload)), []byte(mac)) {
-		return authn.Identity{}, false
+		return capabilityPayload{}, false
 	}
 	var parsed capabilityPayload
 	if err := json.Unmarshal(payload, &parsed); err != nil {
-		return authn.Identity{}, false
+		return capabilityPayload{}, false
 	}
 	if parsed.SessionID != sessionID || parsed.Port != port {
-		return authn.Identity{}, false
+		return capabilityPayload{}, false
 	}
 	// Standard expiry semantics: the capability is valid strictly before
 	// ExpiresAt; at the exact boundary (now == ExpiresAt) it is expired.
 	if time.Now().Unix() >= parsed.ExpiresAt {
-		return authn.Identity{}, false
+		return capabilityPayload{}, false
 	}
-	return authn.Identity{UserID: parsed.UserID, Role: authn.Role(parsed.Role)}, true
+	return parsed, true
 }
 
 // signCapability computes the HMAC-SHA256 of the capability payload.
@@ -584,11 +632,14 @@ func portProxyTarget(c *gin.Context) (sessionID string, port int, ok bool) {
 }
 
 // serveRuntimeShim answers the reserved per-subtree runtime shim path with the
-// shim JavaScript, prefix and capability baked in. Served same-origin by the
-// gateway so an app Content-Security-Policy allowing 'self' scripts does not
-// block the proxy's runtime fixes; never cached (per-user body).
-func (h *PortProxyHandler) serveRuntimeShim(c *gin.Context, prefix, capability string) {
-	js := runtimeShim(prefix, capability)
+// shim JavaScript, prefix and capabilities baked in. The fresh capability
+// authorizes new URLs; the document capability recognizes URLs the preview
+// document already rewrote while its expiry remains in the future. Served
+// same-origin by the gateway so an app Content-Security-Policy allowing 'self'
+// scripts does not block the proxy's runtime fixes; never cached (per-user
+// body).
+func (h *PortProxyHandler) serveRuntimeShim(c *gin.Context, prefix, capability, documentCapability string, documentExpiresAt int64) {
+	js := runtimeShim(prefix, capability, documentCapability, documentExpiresAt)
 	c.Header("Content-Type", "application/javascript; charset=utf-8")
 	c.Header("Cache-Control", "private, no-store")
 	c.Header("Referrer-Policy", "no-referrer")

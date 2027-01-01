@@ -50,9 +50,11 @@ export function makeStore(initial: Partial<AppState> = {}) {
     }),
     removeTaskFromSidebarPrefs: vi.fn(),
     setTaskDeletedNotification: vi.fn(),
+    invalidateWorkspaceRunningTaskCounts: vi.fn(),
     upsertQuickChatSessionFromEvent: vi.fn(),
     removeQuickChatSessionsForTask: vi.fn(),
     clearQueueStatus: vi.fn(),
+    removeTaskSession: vi.fn(),
     ...initial,
   } as unknown as AppState;
 

@@ -13,7 +13,7 @@ async function deleteFromMobileDrawer(
   const row = drawer.getByTestId("sidebar-task-item").filter({ hasText: title });
   await expect(row).toBeVisible({ timeout: 15_000 });
   await row.getByRole("button", { name: "Task actions" }).tap();
-  await page.getByRole("menuitem", { name: "Delete", exact: true }).tap();
+  await page.getByRole("button", { name: "Delete", exact: true }).tap();
 
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toBeVisible();
@@ -52,6 +52,19 @@ test.describe("Mobile delete task redirect", () => {
         repository_ids: [seedData.repositoryId],
       },
     );
+
+    // The test holds the deletion response after the initial agent turns finish.
+    for (const taskID of [first.id, last.id]) {
+      await expect
+        .poll(
+          async () => {
+            const { sessions } = await apiClient.listTaskSessions(taskID);
+            return sessions[0]?.state;
+          },
+          { timeout: 60_000, message: "initial turn must finish before deletion preview" },
+        )
+        .toBe("WAITING_FOR_INPUT");
+    }
 
     await testPage.goto(`/t/${first.id}`);
     const session = new SessionPage(testPage);

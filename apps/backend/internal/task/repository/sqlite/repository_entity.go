@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -15,9 +16,46 @@ import (
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
+const optimisticUpdatedAtPredicate = " AND updated_at = ?"
+
 // CreateRepository creates a new repository
 func (r *Repository) CreateRepository(ctx context.Context, repository *models.Repository) error {
 	return r.insertRepository(ctx, r.db, repository)
+}
+
+// CreateRepositoryIfWorkspaceUnchanged inserts only while the workspace still
+// has the version observed by the exact Host command.
+func (r *Repository) CreateRepositoryIfWorkspaceUnchanged(ctx context.Context, repository *models.Repository, expected time.Time) error {
+	if repository.ID == "" {
+		repository.ID = uuid.New().String()
+	}
+	now := time.Now().UTC()
+	repository.CreatedAt = now
+	repository.UpdatedAt = now
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
+		INSERT INTO repositories (
+			id, workspace_id, name, source_type, local_path, provider, provider_repo_id, provider_host, provider_scope, provider_owner,
+			provider_name, remote_url, default_branch, worktree_branch_prefix, worktree_branch_template, pull_before_worktree, setup_script, cleanup_script, dev_script, copy_files, created_at, updated_at, deleted_at
+		)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+		WHERE EXISTS (SELECT 1 FROM workspaces WHERE id = ? AND updated_at = ?)
+	`), repository.ID, repository.WorkspaceID, repository.Name, repository.SourceType, repository.LocalPath,
+		repository.Provider, repository.ProviderRepoID, repository.ProviderHost, repository.ProviderScope, repository.ProviderOwner,
+		repository.ProviderName, repository.RemoteURL, repository.DefaultBranch, repository.WorktreeBranchPrefix,
+		repository.WorktreeBranchTemplate, dialect.BoolToInt(repository.PullBeforeWorktree), repository.SetupScript,
+		repository.CleanupScript, repository.DevScript, repository.CopyFiles, repository.CreatedAt, repository.UpdatedAt,
+		repository.DeletedAt, repository.WorkspaceID, expected)
+	if err != nil {
+		return err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return repoerrors.ErrTaskVersionConflict
+	}
+	return nil
 }
 
 func (r *Repository) insertRepository(ctx context.Context, exec sqlx.ExtContext, repository *models.Repository) error {
@@ -86,7 +124,43 @@ func (r *Repository) GetRepository(ctx context.Context, id string) (*models.Repo
 
 // UpdateRepository updates an existing repository
 func (r *Repository) UpdateRepository(ctx context.Context, repository *models.Repository) error {
-	return r.updateRepository(ctx, r.db, repository)
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := r.updateRepository(ctx, tx, repository, nil); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// FillRepositoryRemoteURL records a clone URL on a repository that has none.
+// It writes only that column, and only while the stored value is still empty,
+// so a clone URL or settings saved after the caller's read are kept. It
+// reports whether it wrote.
+func (r *Repository) FillRepositoryRemoteURL(ctx context.Context, id, remoteURL string) (bool, error) {
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(`UPDATE repositories SET remote_url = ?, updated_at = ?
+		WHERE id = ? AND COALESCE(remote_url, '') = '' AND deleted_at IS NULL`), remoteURL, time.Now().UTC(), id)
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	return affected > 0, err
+}
+
+// UpdateRepositoryIfUnchanged applies the update only while the repository
+// still has the version observed by the exact Host command.
+func (r *Repository) UpdateRepositoryIfUnchanged(ctx context.Context, repository *models.Repository, expected time.Time) error {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := r.updateRepository(ctx, tx, repository, &expected); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // UpdateRepositoryDefaultBranch updates only the default branch while the
@@ -112,23 +186,88 @@ func (r *Repository) UpdateRepositoryDefaultBranch(ctx context.Context, reposito
 	return nil
 }
 
-func (r *Repository) updateRepository(ctx context.Context, exec sqlx.ExtContext, repository *models.Repository) error {
-	repository.UpdatedAt = time.Now().UTC()
+// lockRepositoryUpdatedAt reads the stored version under the write lock of the
+// current transaction so every writer advances from the committed row rather
+// than from a caller's stale copy.
+func (r *Repository) lockRepositoryUpdatedAt(ctx context.Context, tx *sqlx.Tx, id string) (time.Time, bool, error) {
+	if !dialect.IsPostgres(r.db.DriverName()) {
+		if _, err := tx.ExecContext(ctx, `UPDATE repositories SET updated_at=updated_at WHERE 1=0`); err != nil {
+			return time.Time{}, false, err
+		}
+	}
+	query := `SELECT updated_at FROM repositories WHERE id = ? AND deleted_at IS NULL`
+	if dialect.IsPostgres(r.db.DriverName()) {
+		query += forUpdateClause
+	}
+	var updatedAt time.Time
+	err := tx.QueryRowContext(ctx, r.db.Rebind(query), id).Scan(&updatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return updatedAt, true, nil
+}
 
-	result, err := exec.ExecContext(ctx, r.db.Rebind(`
-		UPDATE repositories SET
-			name = ?, source_type = ?, local_path = ?, provider = ?, provider_repo_id = ?, provider_host = ?, provider_scope = ?, provider_owner = ?,
-			provider_name = ?, remote_url = ?, default_branch = ?, worktree_branch_prefix = ?, worktree_branch_template = ?, pull_before_worktree = ?, setup_script = ?, cleanup_script = ?, dev_script = ?, copy_files = ?, updated_at = ?
-		WHERE id = ? AND deleted_at IS NULL
-	`), repository.Name, repository.SourceType, repository.LocalPath, repository.Provider, repository.ProviderRepoID,
-		repository.ProviderHost, repository.ProviderScope, repository.ProviderOwner, repository.ProviderName, repository.RemoteURL, repository.DefaultBranch, repository.WorktreeBranchPrefix, repository.WorktreeBranchTemplate, dialect.BoolToInt(repository.PullBeforeWorktree),
-		repository.SetupScript, repository.CleanupScript, repository.DevScript, repository.CopyFiles, repository.UpdatedAt, repository.ID)
+func (r *Repository) requireRepositorySecretBindings(ctx context.Context, tx *sqlx.Tx, repositoryID string, expected []models.RepositorySecretBinding) error {
+	type bindingReference struct {
+		Key      string `db:"key"`
+		SecretID string `db:"secret_id"`
+	}
+	var stored []bindingReference
+	if err := tx.SelectContext(ctx, &stored, r.db.Rebind(`SELECT key, secret_id FROM repository_secret_bindings WHERE repository_id=? ORDER BY key`), repositoryID); err != nil {
+		return err
+	}
+	if len(stored) != len(expected) {
+		return repoerrors.ErrTaskVersionConflict
+	}
+	expectedByKey := make(map[string]string, len(expected))
+	for _, binding := range expected {
+		expectedByKey[binding.Key] = binding.SecretID
+	}
+	for _, binding := range stored {
+		if secretID, ok := expectedByKey[binding.Key]; !ok || secretID != binding.SecretID {
+			return repoerrors.ErrTaskVersionConflict
+		}
+	}
+	return nil
+}
+
+func (r *Repository) updateRepository(ctx context.Context, tx *sqlx.Tx, repository *models.Repository, expected *time.Time) error {
+	stored, found, err := r.lockRepositoryUpdatedAt(ctx, tx, repository.ID)
+	if err != nil {
+		return err
+	}
+	if !found {
+		if expected != nil {
+			return repoerrors.ErrTaskVersionConflict
+		}
+		return fmt.Errorf("repository not found: %s", repository.ID)
+	}
+	repository.UpdatedAt = nextRepositoryUpdatedAt(stored)
+
+	query, args := repositoryUpdateQuery(repository, models.RepositoryCheckoutIntent{
+		RemoteURL:     &repository.RemoteURL,
+		DefaultBranch: &repository.DefaultBranch, PullBeforeWorktree: &repository.PullBeforeWorktree,
+	})
+	if expected != nil {
+		query += optimisticUpdatedAtPredicate
+		args = append(args, *expected)
+	}
+	result, err := tx.ExecContext(ctx, r.db.Rebind(query), args...)
 	if err != nil {
 		return err
 	}
 
-	rows, _ := result.RowsAffected()
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
 	if rows == 0 {
+		if expected != nil {
+			return repoerrors.ErrTaskVersionConflict
+		}
 		return fmt.Errorf("repository not found: %s", repository.ID)
 	}
 	return nil
@@ -144,7 +283,29 @@ func (r *Repository) UpdateRepositoryWithSecretBindings(
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := r.updateRepository(ctx, tx, repository); err != nil {
+	if err := r.updateRepository(ctx, tx, repository, nil); err != nil {
+		return err
+	}
+	if err := insertRepositorySecretBindings(ctx, r.db, tx, repository.ID, bindings); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// UpdateRepositoryWithSecretBindingsIfUnchanged atomically applies a versioned
+// repository update and replaces its binding set.
+func (r *Repository) UpdateRepositoryWithSecretBindingsIfUnchanged(
+	ctx context.Context, repository *models.Repository, bindings []models.RepositorySecretBinding, expected time.Time,
+) error {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := r.updateRepository(ctx, tx, repository, &expected); err != nil {
+		return err
+	}
+	if err := r.requireRepositorySecretBindings(ctx, tx, repository.ID, repository.SecretBindings); err != nil {
 		return err
 	}
 	if err := insertRepositorySecretBindings(ctx, r.db, tx, repository.ID, bindings); err != nil {
@@ -242,12 +403,33 @@ func (r *Repository) DeleteRepositoryIfUnreferenced(ctx context.Context, id stri
 // predicate in the UPDATE prevents a session from becoming active between a
 // separate check and the delete.
 func (r *Repository) DeleteRepositoryIfNoActiveTaskSessions(ctx context.Context, id string) (bool, error) {
+	return r.deleteIdleRepository(ctx, id, false)
+}
+
+// DeleteRepositoryIfUnbound preserves credential assignments under the same lock as binding writers.
+func (r *Repository) DeleteRepositoryIfUnbound(ctx context.Context, id string) (bool, error) {
+	return r.deleteIdleRepository(ctx, id, true)
+}
+
+func (r *Repository) deleteIdleRepository(ctx context.Context, id string, requireUnbound bool) (bool, error) {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if requireUnbound {
+		if _, found, err := r.lockRepositoryUpdatedAt(ctx, tx, id); err != nil || !found {
+			return false, err
+		}
+		var count int
+		if err := tx.GetContext(ctx, &count, r.db.Rebind(`SELECT COUNT(*) FROM repository_secret_bindings WHERE repository_id = ?`), id); err != nil {
+			return false, err
+		}
+		if count != 0 {
+			return false, nil
+		}
+	}
 	now := time.Now().UTC()
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE repositories
@@ -270,6 +452,11 @@ func (r *Repository) DeleteRepositoryIfNoActiveTaskSessions(ctx context.Context,
 	rows, err := result.RowsAffected()
 	if err != nil {
 		return false, err
+	}
+	// With the unbound row locked and assignments checked, the session predicate
+	// is the only remaining reason an existing row was not deleted.
+	if requireUnbound && rows == 0 {
+		return false, repoerrors.ErrRepositoryActiveTaskSessions
 	}
 	if rows > 0 {
 		if err := r.pruneRepositoryDependents(ctx, tx, id); err != nil {
@@ -310,10 +497,82 @@ func (r *Repository) ListRepositories(ctx context.Context, workspaceID string) (
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	if err := r.attachRepositoryLastUsedBatch(ctx, workspaceID, result); err != nil {
+		return nil, err
+	}
 	if err := r.attachRepositorySecretBindingsBatch(ctx, result); err != nil {
 		return nil, err
 	}
 	return result, nil
+}
+
+func (r *Repository) attachRepositoryLastUsedBatch(ctx context.Context, workspaceID string, repositories []*models.Repository) error {
+	if len(repositories) == 0 {
+		return nil
+	}
+	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
+		SELECT tr.repository_id, MAX(tr.created_at)
+		FROM task_repositories tr
+		INNER JOIN tasks t ON t.id = tr.task_id
+		WHERE t.workspace_id = ?
+		GROUP BY tr.repository_id
+	`), workspaceID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+
+	lastUsedByRepository := make(map[string]time.Time, len(repositories))
+	postgres := dialect.IsPostgres(r.ro.DriverName())
+	for rows.Next() {
+		repositoryID, lastUsed, err := scanRepositoryLastUsed(rows, postgres)
+		if err != nil {
+			return err
+		}
+		if !lastUsed.IsZero() {
+			lastUsedByRepository[repositoryID] = lastUsed
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, repository := range repositories {
+		if lastUsed, ok := lastUsedByRepository[repository.ID]; ok {
+			repository.LastUsedAt = &lastUsed
+		}
+	}
+	return nil
+}
+
+func scanRepositoryLastUsed(rows *sql.Rows, postgres bool) (string, time.Time, error) {
+	if postgres {
+		return scanPostgresRepositoryLastUsed(rows)
+	}
+	return scanSQLiteRepositoryLastUsed(rows)
+}
+
+func scanPostgresRepositoryLastUsed(rows *sql.Rows) (string, time.Time, error) {
+	var repositoryID string
+	var lastUsed sql.NullTime
+	if err := rows.Scan(&repositoryID, &lastUsed); err != nil {
+		return "", time.Time{}, err
+	}
+	if !lastUsed.Valid {
+		return repositoryID, time.Time{}, nil
+	}
+	return repositoryID, lastUsed.Time.UTC(), nil
+}
+
+func scanSQLiteRepositoryLastUsed(rows *sql.Rows) (string, time.Time, error) {
+	var repositoryID string
+	var lastUsed sql.NullString
+	if err := rows.Scan(&repositoryID, &lastUsed); err != nil {
+		return "", time.Time{}, err
+	}
+	if !lastUsed.Valid {
+		return repositoryID, time.Time{}, nil
+	}
+	return repositoryID, parseLegacyTimestamp(lastUsed.String), nil
 }
 
 // GetRepositoryByProviderIdentity finds a repository by its durable provider
@@ -445,6 +704,11 @@ func (r *Repository) ReplaceRepositorySecretBindings(
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if _, found, err := r.lockRepositoryUpdatedAt(ctx, tx, repositoryID); err != nil {
+		return err
+	} else if !found {
+		return fmt.Errorf("repository not found: %s", repositoryID)
+	}
 	if err := insertRepositorySecretBindings(ctx, r.db, tx, repositoryID, bindings); err != nil {
 		return err
 	}

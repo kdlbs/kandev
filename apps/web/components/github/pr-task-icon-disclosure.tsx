@@ -1,8 +1,11 @@
 "use client";
 
-import { IconGitPullRequest } from "@tabler/icons-react";
 import {
   forwardRef,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEventHandler,
   type FocusEventHandler,
   type MouseEventHandler,
   type PointerEventHandler,
@@ -20,14 +23,24 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
-import type { TaskPR } from "@/lib/types/github";
+import type { PRCIState, TaskPR } from "@/lib/types/github";
 import type { TaskPRTooltipHydrationStatus } from "@/hooks/domains/github/use-task-pr-tooltip-hydration";
 import { useChangeRequestTaskTooltipState } from "@/components/integrations/use-change-request-task-tooltip-state";
 import type { TaskPRAutomationSummary, TaskPRInfo } from "./pr-task-automation";
+import {
+  PRTaskStatusSummary,
+  type PRTaskStatusSummaryData,
+  type StaleWorkflowAttentionPR,
+} from "./pr-task-status-summary";
+import { PRStatusGlyph } from "./pr-status-glyph";
+export { AutomationIndicatorDots } from "./pr-status-glyph";
 
 export type PRTaskIconDisclosureProps = {
   taskId: string;
   prInfo?: TaskPRInfo;
+  disclosurePRNumber?: number;
+  disclosurePRRepository?: string;
+  disclosurePRCount?: number;
   prs: TaskPR[];
   hasFullData: boolean;
   singlePR: TaskPR | null;
@@ -41,39 +54,152 @@ export type PRTaskIconDisclosureProps = {
   content: ReactNode;
 };
 
-export function AutomationIndicatorDots({
-  autoFixEnabled,
-  autoMergeEnabled,
-}: Pick<TaskPRAutomationSummary, "autoFixEnabled" | "autoMergeEnabled">) {
+export function createPRTaskIconDisclosureProps({
+  taskId,
+  prInfo,
+  disclosurePRNumber,
+  disclosurePRRepository,
+  disclosurePRCount,
+  prs,
+  hasFullData,
+  singlePR,
+  readyToMerge,
+  allReadyToMerge,
+  displayState,
+  displayCount,
+  iconColor,
+  ariaLabel,
+  automation,
+  hasMergeConflicts,
+  ciState,
+  cornerHasProgress,
+  cornerHasFailure,
+  hasWorkflowApprovalRequired,
+  summaries,
+  staleWorkflowPRs,
+  hydrationStatus,
+}: Omit<PRTaskIconDisclosureProps, "icon" | "content"> & {
+  automation: TaskPRAutomationSummary;
+  hasMergeConflicts: boolean;
+  ciState: PRCIState;
+  cornerHasProgress: boolean;
+  cornerHasFailure: boolean;
+  hasWorkflowApprovalRequired: boolean;
+  summaries: PRTaskStatusSummaryData[];
+  staleWorkflowPRs: StaleWorkflowAttentionPR[];
+  hydrationStatus: TaskPRTooltipHydrationStatus;
+}): PRTaskIconDisclosureProps {
+  return {
+    taskId,
+    prInfo,
+    disclosurePRNumber,
+    disclosurePRRepository,
+    disclosurePRCount,
+    prs,
+    hasFullData,
+    singlePR,
+    readyToMerge,
+    allReadyToMerge,
+    displayState,
+    displayCount,
+    iconColor,
+    ariaLabel,
+    icon: (
+      <PRTaskIconGlyph
+        count={displayCount}
+        automation={automation}
+        hasMergeConflicts={hasMergeConflicts}
+        ciState={ciState}
+        cornerHasProgress={cornerHasProgress}
+        cornerHasFailure={cornerHasFailure}
+      />
+    ),
+    content: getTaskPRIconDisclosureContent({
+      hasFullData,
+      summaries,
+      staleWorkflowPRs,
+      automation,
+      hydrationStatus,
+      hasWorkflowApprovalRequired,
+    }),
+  };
+}
+
+function WorkflowApprovalExplanation({ enabled }: { enabled: boolean }) {
+  const { t } = useTranslation();
+  if (!enabled) return null;
+  return (
+    <p
+      data-testid="pr-workflow-approval-explanation"
+      className="mb-2 text-xs text-muted-foreground"
+    >
+      {t("github:workflowApprovalExplanation")}
+    </p>
+  );
+}
+
+function getTaskPRIconDisclosureContent({
+  hasFullData,
+  summaries,
+  staleWorkflowPRs,
+  automation,
+  hydrationStatus,
+  hasWorkflowApprovalRequired,
+}: {
+  hasFullData: boolean;
+  summaries: PRTaskStatusSummaryData[];
+  staleWorkflowPRs: StaleWorkflowAttentionPR[];
+  automation: TaskPRAutomationSummary;
+  hydrationStatus: TaskPRTooltipHydrationStatus;
+  hasWorkflowApprovalRequired: boolean;
+}) {
+  if (hasFullData) {
+    return (
+      <>
+        <WorkflowApprovalExplanation enabled={hasWorkflowApprovalRequired} />
+        <PRTaskStatusSummary summaries={summaries} staleWorkflowPRs={staleWorkflowPRs} />
+        <TaskPRAutomationDetails summary={automation} status={hydrationStatus} />
+      </>
+    );
+  }
   return (
     <>
-      {autoFixEnabled && (
-        <span
-          data-testid="pr-task-automation-auto-fix"
-          className="absolute left-0 top-0 h-1.5 w-1.5 rounded-full bg-yellow-400 ring-1 ring-background"
-          aria-hidden="true"
-        />
-      )}
-      {autoMergeEnabled && (
-        <span
-          data-testid="pr-task-automation-auto-merge"
-          className="absolute right-0 top-0 h-1.5 w-1.5 rounded-full bg-purple-500 ring-1 ring-background"
-          aria-hidden="true"
-        />
-      )}
+      <WorkflowApprovalExplanation enabled={hasWorkflowApprovalRequired} />
+      {summaries.length > 0 && <PRTaskStatusSummary summaries={summaries} />}
+      <CompactPRTooltipContent
+        status={hydrationStatus}
+        workflowApprovalRequired={hasWorkflowApprovalRequired}
+      />
+      <TaskPRAutomationDetails summary={automation} status={hydrationStatus} />
     </>
   );
 }
 
-export function PRTaskIconGlyph({ automation }: { automation: TaskPRAutomationSummary }) {
+export function PRTaskIconGlyph({
+  count,
+  automation,
+  hasMergeConflicts,
+  ciState,
+  cornerHasProgress,
+  cornerHasFailure,
+}: {
+  count: number;
+  automation: TaskPRAutomationSummary;
+  hasMergeConflicts: boolean;
+  ciState: PRCIState;
+  cornerHasProgress: boolean;
+  cornerHasFailure: boolean;
+}) {
   return (
-    <span className="relative inline-flex h-3.5 w-3.5 shrink-0">
-      <IconGitPullRequest aria-hidden="true" className="h-3.5 w-3.5" />
-      <AutomationIndicatorDots
-        autoFixEnabled={automation.autoFixEnabled}
-        autoMergeEnabled={automation.autoMergeEnabled}
-      />
-    </span>
+    <PRStatusGlyph
+      count={count}
+      hasMergeConflicts={hasMergeConflicts}
+      ciState={ciState}
+      cornerHasProgress={cornerHasProgress}
+      cornerHasFailure={cornerHasFailure}
+      autoFixEnabled={automation.autoFixEnabled}
+      autoMergeEnabled={automation.autoMergeEnabled}
+    />
   );
 }
 
@@ -87,7 +213,15 @@ export function PRTaskIconDrawer({
   onOpenChange: (open: boolean) => void;
   t: ReturnType<typeof useTranslation>["t"];
 }) {
-  const { prs, prInfo, singlePR, content } = props;
+  const {
+    prs,
+    prInfo,
+    singlePR,
+    content,
+    disclosurePRNumber,
+    disclosurePRRepository,
+    disclosurePRCount,
+  } = props;
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerTrigger asChild>
@@ -104,9 +238,15 @@ export function PRTaskIconDrawer({
       >
         <DrawerHeader className="shrink-0 border-b py-2">
           <DrawerTitle className="text-sm">
-            {prs.length > 1
-              ? t("github:pullRequestCount", { count: prs.length })
-              : t("github:pullRequestStatus", { number: singlePR?.pr_number ?? prInfo?.number })}
+            {getDrawerTitle({
+              t,
+              prs,
+              prInfo,
+              singlePR,
+              disclosurePRNumber,
+              disclosurePRRepository,
+              disclosurePRCount,
+            })}
           </DrawerTitle>
           <DrawerDescription className="sr-only">
             {t("github:pullRequestCiStatusReviewsAnd")}
@@ -126,23 +266,68 @@ export function PRTaskIconTooltip({
 }: PRTaskIconDisclosureProps & {
   tooltip: ReturnType<typeof useChangeRequestTaskTooltipState>;
 }) {
+  const { t } = useTranslation();
+  const triggerRef = useRef<HTMLElement>(null);
+  const scrollBodyRef = useRef<HTMLDivElement>(null);
+  const [tooltipDescription, setTooltipDescription] = useState(props.ariaLabel);
+  useLayoutEffect(() => {
+    const scrollBody = scrollBodyRef.current;
+    if (!scrollBody) return;
+    const description = (scrollBody.innerText || scrollBody.textContent || "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (description) setTooltipDescription(description);
+  }, [props.ariaLabel, props.content, tooltip.open]);
+  const onEscapeKeyDown = (event: Event) => {
+    if (tooltip.onEscapeKeyDown(event)) triggerRef.current?.focus();
+  };
+  const onTriggerKeyDown: KeyboardEventHandler<HTMLSpanElement> = (event) => {
+    if (event.key !== "Tab" || event.shiftKey || !tooltip.open) return;
+    event.preventDefault();
+    scrollBodyRef.current?.focus();
+  };
+
   return (
     <Tooltip open={tooltip.open}>
       <TooltipTrigger asChild>
         <PRTaskIconTrigger
           {...props}
+          ref={triggerRef}
           onPointerEnter={tooltip.onPointerEnter}
           onPointerLeave={tooltip.onPointerLeave}
           onFocus={tooltip.onFocus}
           onBlur={tooltip.onBlur}
+          onKeyDown={onTriggerKeyDown}
         />
       </TooltipTrigger>
       <TooltipContent
         sideOffset={6}
-        onEscapeKeyDown={tooltip.onEscapeKeyDown}
-        className="w-80 max-w-[calc(100vw-1rem)] p-3"
+        onEscapeKeyDown={onEscapeKeyDown}
+        onPointerEnter={tooltip.onContentPointerEnter}
+        onPointerLeave={tooltip.onContentPointerLeave}
+        onFocus={tooltip.onContentFocus}
+        onBlur={tooltip.onContentBlur}
+        aria-label={tooltipDescription}
+        className="pointer-events-auto flex w-80 max-w-[calc(100vw-1rem)] flex-col p-3"
+        style={{
+          maxHeight: "min(var(--radix-tooltip-content-available-height), calc(100dvh - 1rem))",
+        }}
       >
-        {props.content}
+        <div
+          ref={scrollBodyRef}
+          data-testid="pr-task-summary-scroll-body"
+          tabIndex={0}
+          role="region"
+          aria-label={t("github:pullRequestCiStatusReviewsAnd")}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {props.displayCount > 1 && (
+            <p className="mb-2 font-semibold">
+              {t("github:pullRequestCount", { count: props.displayCount })}
+            </p>
+          )}
+          {props.content}
+        </div>
       </TooltipContent>
     </Tooltip>
   );
@@ -156,6 +341,7 @@ type PRTaskIconTriggerProps = PRTaskIconDisclosureProps & {
   onPointerLeave?: PointerEventHandler<HTMLSpanElement>;
   onFocus?: FocusEventHandler<HTMLSpanElement>;
   onBlur?: FocusEventHandler<HTMLSpanElement>;
+  onKeyDown?: KeyboardEventHandler<HTMLSpanElement>;
 };
 
 export const PRTaskIconTrigger = forwardRef<HTMLElement, PRTaskIconTriggerProps>(
@@ -166,6 +352,9 @@ export const PRTaskIconTrigger = forwardRef<HTMLElement, PRTaskIconTriggerProps>
       onClick,
       taskId,
       prInfo: _prInfo,
+      disclosurePRNumber: _disclosurePRNumber,
+      disclosurePRRepository: _disclosurePRRepository,
+      disclosurePRCount: _disclosurePRCount,
       prs,
       hasFullData,
       singlePR: _singlePR,
@@ -181,6 +370,7 @@ export const PRTaskIconTrigger = forwardRef<HTMLElement, PRTaskIconTriggerProps>
       onPointerLeave,
       onFocus,
       onBlur,
+      onKeyDown,
       ...triggerAttributes
     },
     ref: Ref<HTMLElement>,
@@ -194,14 +384,6 @@ export const PRTaskIconTrigger = forwardRef<HTMLElement, PRTaskIconTriggerProps>
         : undefined,
       "aria-label": ariaLabel,
     };
-    const contents = (
-      <span className="inline-flex items-center gap-0.5">
-        {icon}
-        {prs.length > 1 ? (
-          <span className="text-[9px] font-semibold leading-none tabular-nums">{prs.length}</span>
-        ) : null}
-      </span>
-    );
     if (touch) {
       return (
         <button
@@ -212,13 +394,13 @@ export const PRTaskIconTrigger = forwardRef<HTMLElement, PRTaskIconTriggerProps>
           aria-haspopup="dialog"
           aria-expanded={open}
           className={cn(
-            "relative inline-flex h-3.5 w-3.5 shrink-0 cursor-pointer items-center justify-center [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-[15px] [@media(pointer:coarse)]:after:content-['']",
+            "relative inline-flex min-h-3.5 min-w-3.5 shrink-0 cursor-pointer items-center justify-center [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-[15px] [@media(pointer:coarse)]:after:content-['']",
             iconColor,
           )}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={onClick}
         >
-          {contents}
+          {icon}
         </button>
       );
     }
@@ -229,17 +411,48 @@ export const PRTaskIconTrigger = forwardRef<HTMLElement, PRTaskIconTriggerProps>
         {...commonAttributes}
         role="img"
         tabIndex={0}
-        className={cn("inline-flex shrink-0 items-center", prs.length > 1 && "gap-0.5", iconColor)}
+        className={cn("inline-flex shrink-0 items-center", iconColor)}
         onPointerEnter={onPointerEnter}
         onPointerLeave={onPointerLeave}
         onFocus={onFocus}
         onBlur={onBlur}
+        onKeyDown={onKeyDown}
       >
-        {contents}
+        {icon}
       </span>
     );
   },
 );
+
+function getDrawerTitle({
+  t,
+  prs,
+  prInfo,
+  singlePR,
+  disclosurePRNumber,
+  disclosurePRRepository,
+  disclosurePRCount,
+}: {
+  t: ReturnType<typeof useTranslation>["t"];
+  prs: TaskPR[];
+  prInfo?: TaskPRInfo;
+  singlePR: TaskPR | null;
+  disclosurePRNumber?: number;
+  disclosurePRRepository?: string;
+  disclosurePRCount?: number;
+}) {
+  const count = disclosurePRCount ?? prs.length;
+  if (count > 1) return t("github:pullRequestCount", { count });
+  if (disclosurePRRepository && disclosurePRNumber) {
+    return t("github:prTaskStatusRepositoryNumber", {
+      repository: disclosurePRRepository,
+      number: disclosurePRNumber,
+    });
+  }
+  return t("github:pullRequestStatus", {
+    number: disclosurePRNumber ?? singlePR?.pr_number ?? prInfo?.number,
+  });
+}
 
 export function TaskPRAutomationDetails({
   summary,
@@ -250,7 +463,8 @@ export function TaskPRAutomationDetails({
 }) {
   const { t } = useTranslation();
   const hasAutomation = summary.autoFixEnabled || summary.autoMergeEnabled;
-  if (!hasAutomation && summary.details.length === 0) return null;
+  const loading = status === "loading";
+  if (!loading && !hasAutomation && summary.details.length === 0) return null;
   const detailContent =
     summary.details.length > 0 ? (
       <div className="mt-1 space-y-1">
@@ -278,7 +492,7 @@ export function TaskPRAutomationDetails({
       </div>
     ) : null;
   const loadingContent =
-    status === "loading" || status === "idle" ? (
+    loading || status === "idle" ? (
       <p className="mt-1 text-muted-foreground">{t("github:taskPrDetailsLoading")}</p>
     ) : null;
   return (
@@ -292,20 +506,42 @@ export function TaskPRAutomationDetails({
   );
 }
 
-export function CompactPRTooltipContent({ status }: { status: TaskPRTooltipHydrationStatus }) {
+function CompactWorkflowApprovalLabel({ required }: { required: boolean }) {
+  const { t } = useTranslation();
+  if (!required) return null;
+  return (
+    <div className="text-sm font-medium text-foreground">
+      {t("github:workflowAwaitingApproval")}
+    </div>
+  );
+}
+
+export function CompactPRTooltipContent({
+  status,
+  workflowApprovalRequired = false,
+}: {
+  status: TaskPRTooltipHydrationStatus;
+  workflowApprovalRequired?: boolean;
+}) {
   const { t } = useTranslation();
   if (status === "loading" || status === "idle") {
     return (
-      <span data-testid="pr-task-tooltip-loading" className="text-sm text-muted-foreground">
-        {t("github:taskPrDetailsLoading")}
-      </span>
+      <>
+        <CompactWorkflowApprovalLabel required={workflowApprovalRequired} />
+        <span data-testid="pr-task-tooltip-loading" className="text-sm text-muted-foreground">
+          {t("github:taskPrDetailsLoading")}
+        </span>
+      </>
     );
   }
   if (status === "unavailable") {
     return (
-      <span data-testid="pr-task-tooltip-unavailable" className="text-sm text-muted-foreground">
-        {t("github:taskPrDetailsUnavailable")}
-      </span>
+      <>
+        <CompactWorkflowApprovalLabel required={workflowApprovalRequired} />
+        <span data-testid="pr-task-tooltip-unavailable" className="text-sm text-muted-foreground">
+          {t("github:taskPrDetailsUnavailable")}
+        </span>
+      </>
     );
   }
   return null;

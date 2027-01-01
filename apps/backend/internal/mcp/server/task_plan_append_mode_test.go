@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/service"
+	taskcontract "github.com/kandev/kandev/internal/task/contract"
 	mcplib "github.com/mark3labs/mcp-go/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,7 +18,7 @@ import (
 // argument_validation.go) compiles every tool's schema with
 // additionalProperties:false and enforces a declared enum strictly, which
 // would reject an out-of-enum value itself - with a message naming neither
-// accepted value - before service.ParsePlanWriteMode ever ran. Declaring the
+// accepted value - before taskcontract.ParsePlanWriteMode ever ran. Declaring the
 // two values only in the description (advisory to well-behaved clients) is
 // what lets AC-TASKS-PLAN-APPEND-001.3's "name the two accepted values"
 // requirement actually reach the caller.
@@ -30,13 +30,13 @@ func TestUpdateTaskPlanKandev_ToolSchema_ModeHasDefaultAndDocumentsBothValues(t 
 	modeSchema, ok := props["mode"].(map[string]interface{})
 	require.True(t, ok, "update_task_plan_kandev schema must expose a 'mode' property")
 
-	assert.Equal(t, string(service.PlanWriteModeReplace), modeSchema["default"])
+	assert.Equal(t, string(taskcontract.PlanWriteModeReplace), modeSchema["default"])
 	assert.NotContains(t, modeSchema, "enum",
 		"an enforced schema enum would shadow ParsePlanWriteMode's own message; see comment above")
 
 	description, _ := modeSchema["description"].(string)
-	assert.Contains(t, description, string(service.PlanWriteModeReplace))
-	assert.Contains(t, description, string(service.PlanWriteModeAppend))
+	assert.Contains(t, description, string(taskcontract.PlanWriteModeReplace))
+	assert.Contains(t, description, string(taskcontract.PlanWriteModeAppend))
 }
 
 // TestUpdateTaskPlanKandev_ToolDescription_CoversAC006 pins
@@ -64,9 +64,12 @@ func TestUpdateTaskPlanKandev_ToolDescription_CoversAC006(t *testing.T) {
 		assert.Contains(t, desc, "only an addition")
 	})
 
-	t.Run("006.2 retains the destructive warning scoped to replace", func(t *testing.T) {
-		assert.Contains(t, desc, "replace mode")
-		assert.Contains(t, desc, "silently delete everything else")
+	t.Run("006.2 describes guarded replace correction", func(t *testing.T) {
+		assert.Contains(t, desc, "Replace mode")
+		assert.Contains(t, desc, "expected_version")
+		assert.Contains(t, desc, "rejected before mutation")
+		assert.Contains(t, desc, "edit_task_plan_kandev")
+		assert.Contains(t, desc, "A fragment can delete the rest")
 	})
 
 	t.Run("006.3 states the blank-line separator", func(t *testing.T) {
@@ -75,12 +78,11 @@ func TestUpdateTaskPlanKandev_ToolDescription_CoversAC006(t *testing.T) {
 	})
 
 	t.Run("006.4 states append is not idempotent", func(t *testing.T) {
-		assert.Contains(t, desc, "not idempotent")
-		assert.Contains(t, desc, "again")
+		assert.Contains(t, desc, "Each append writes the fragment again")
 	})
 
 	t.Run("006.5 states append does not require reading the plan first", func(t *testing.T) {
-		assert.Contains(t, desc, "do not need to read the plan first")
+		assert.Contains(t, desc, "append without reading the plan first")
 	})
 }
 

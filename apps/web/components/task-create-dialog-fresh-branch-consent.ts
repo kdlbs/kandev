@@ -4,8 +4,7 @@ import { useCallback, useState } from "react";
 import { getLocalRepositoryStatusAction } from "@/app/actions/workspaces";
 import { ApiError } from "@/lib/api/client";
 import { createTask as createTaskREST } from "@/lib/api";
-import type { useToast } from "@/components/toast-provider";
-import type { TaskCreateSubmit } from "@/components/task-create-dialog-types";
+import type { TaskCreateSubmit, TaskSubmitError } from "@/components/task-create-dialog-types";
 import { t } from "@/lib/i18n";
 
 type CreateTaskParams = Parameters<typeof createTaskREST>[0];
@@ -40,7 +39,7 @@ type Args = {
   isFreshBranchActive: boolean;
   workspaceId: string | null;
   repositoryLocalPath: string;
-  toast: ReturnType<typeof useToast>["toast"];
+  reportSubmitError: (error: TaskSubmitError) => void;
   createTask?: TaskCreateSubmit;
 };
 
@@ -57,7 +56,7 @@ export function useFreshBranchConsent({
   isFreshBranchActive,
   workspaceId,
   repositoryLocalPath,
-  toast,
+  reportSubmitError,
   createTask = createTaskREST,
 }: Args) {
   const [pendingDiscard, setPendingDiscard] = useState<PendingDiscard | null>(null);
@@ -84,14 +83,13 @@ export function useFreshBranchConsent({
       if (status.dirty_files.length === 0) return [];
       return await promptForList(status.dirty_files);
     } catch (error) {
-      toast({
+      reportSubmitError({
         title: t("task:failedToCheckRepositoryStatus"),
         description: error instanceof Error ? error.message : t("common:requestFailed"),
-        variant: "error",
       });
       return null;
     }
-  }, [isFreshBranchActive, workspaceId, repositoryLocalPath, promptForList, toast]);
+  }, [isFreshBranchActive, workspaceId, repositoryLocalPath, promptForList, reportSubmitError]);
 
   /**
    * Calls createTask once, then re-prompts the user with the updated dirty

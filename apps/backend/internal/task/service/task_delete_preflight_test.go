@@ -3,15 +3,52 @@ package service
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/task/models"
+	taskrepository "github.com/kandev/kandev/internal/task/repository"
 	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/kandev/kandev/internal/worktree"
 	"github.com/kandev/kandev/pkg/api/v1"
 )
+
+type taskDeletePreflightChildRaceRepo struct {
+	taskrepository.TaskRepository
+	calls     int
+	rootID    string
+	childID   string
+	workspace string
+	workflow  string
+}
+
+func (r *taskDeletePreflightChildRaceRepo) ListChildrenIncludingArchived(
+	ctx context.Context,
+	parentID string,
+) ([]*models.Task, error) {
+	children, err := r.TaskRepository.ListChildrenIncludingArchived(ctx, parentID)
+	if err != nil {
+		return nil, err
+	}
+	if parentID != r.rootID {
+		return children, nil
+	}
+	r.calls++
+	if r.calls == 2 {
+		child := &models.Task{
+			ID: r.childID, WorkspaceID: r.workspace, WorkflowID: r.workflow,
+			Title: r.childID, State: v1.TaskStateCreated, Priority: "medium",
+			ParentID: parentID, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+		}
+		if err := r.CreateTask(ctx, child); err != nil {
+			return nil, err
+		}
+		return r.TaskRepository.ListChildrenIncludingArchived(ctx, parentID)
+	}
+	return children, nil
+}
 
 type taskDeletePreflightCleanup struct {
 	worktreesByTaskID map[string][]*worktree.Worktree
@@ -20,6 +57,10 @@ type taskDeletePreflightCleanup struct {
 	inventoryErr      error
 	inspected         []*worktree.Worktree
 	inspectCalls      int
+}
+
+func taskDeletePreflightHumanContext() context.Context {
+	return authn.WithIdentity(context.Background(), authn.Identity{UserID: "test-human", Synthetic: true})
 }
 
 func (c *taskDeletePreflightCleanup) OnTaskDeleted(context.Context, string) error { return nil }
@@ -111,7 +152,7 @@ func TestTaskDeletePreflightUsesExactScopeAndReportsDirtyWorktrees(t *testing.T)
 	}
 	svc.SetWorktreeCleanup(cleanup)
 
-	clean, err := svc.TaskDeletePreflight(context.Background(), []string{"root"}, false)
+	clean, err := svc.TaskDeletePreflight(taskDeletePreflightHumanContext(), []string{"root"}, false)
 	if err != nil {
 		t.Fatalf("direct preflight: %v", err)
 	}
@@ -119,7 +160,7 @@ func TestTaskDeletePreflightUsesExactScopeAndReportsDirtyWorktrees(t *testing.T)
 		t.Fatal("direct preflight included a child worktree")
 	}
 
-	dirty, err := svc.TaskDeletePreflight(context.Background(), []string{"root", "child", "root"}, true)
+	dirty, err := svc.TaskDeletePreflight(taskDeletePreflightHumanContext(), []string{"root", "child", "root"}, true)
 	if err != nil {
 		t.Fatalf("cascade preflight: %v", err)
 	}
@@ -143,7 +184,7 @@ func TestTaskDeletePreflightTreatsEmptyInventoryAsClean(t *testing.T) {
 	cleanup := &taskDeletePreflightCleanup{worktreesByTaskID: map[string][]*worktree.Worktree{}}
 	svc.SetWorktreeCleanup(cleanup)
 
-	result, err := svc.TaskDeletePreflight(context.Background(), []string{"empty"}, false)
+	result, err := svc.TaskDeletePreflight(taskDeletePreflightHumanContext(), []string{"empty"}, false)
 	if err != nil {
 		t.Fatalf("empty preflight: %v", err)
 	}
@@ -152,6 +193,94 @@ func TestTaskDeletePreflightTreatsEmptyInventoryAsClean(t *testing.T) {
 	}
 	if cleanup.inspectCalls != 1 {
 		t.Fatal("empty inventory did not confirm the inspection capability")
+	}
+}
+
+func TestTaskDeleteConfirmationBindsHumanOptionsAndCurrentTree(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	seedTaskDeletePreflightTask(t, repo, "confirmed-root", "", false)
+	seedTaskDeletePreflightTask(t, repo, "confirmed-child", "confirmed-root", false)
+	svc.SetWorktreeCleanup(&taskDeletePreflightCleanup{worktreesByTaskID: map[string][]*worktree.Worktree{}})
+
+	ctx := taskDeletePreflightHumanContext()
+	preview, err := svc.TaskDeletePreflight(ctx, []string{"confirmed-root"}, false, false)
+	if err != nil || preview.ConfirmationID == "" {
+		t.Fatalf("TaskDeletePreflight = %+v, %v; want a confirmation id", preview, err)
+	}
+	if err := svc.WithTaskDeleteConfirmation(ctx, preview.ConfirmationID, "confirmed-root", false, true, func() error { return nil }); !errors.Is(err, ErrTaskDeleteConfirmationMismatch) {
+		t.Fatalf("confirmation with changed discard option = %v, want mismatch", err)
+	}
+	otherHuman := authn.WithIdentity(context.Background(), authn.Identity{UserID: "other-human", Synthetic: true})
+	if err := svc.WithTaskDeleteConfirmation(otherHuman, preview.ConfirmationID, "confirmed-root", false, false, func() error { return nil }); !errors.Is(err, ErrTaskDeleteConfirmationMismatch) {
+		t.Fatalf("confirmation from another Human = %v, want mismatch", err)
+	}
+	if _, err := repo.DB().ExecContext(context.Background(), "UPDATE tasks SET updated_at = ? WHERE id = ?", time.Now().UTC().Add(time.Second), "confirmed-child"); err != nil {
+		t.Fatalf("change child after preview: %v", err)
+	}
+	if err := svc.WithTaskDeleteConfirmation(ctx, preview.ConfirmationID, "confirmed-root", false, false, func() error { return nil }); !errors.Is(err, ErrTaskDeleteConfirmationStale) {
+		t.Fatalf("confirmation after tree change = %v, want stale", err)
+	}
+
+	fresh, err := svc.TaskDeletePreflight(ctx, []string{"confirmed-root"}, false, false)
+	if err != nil {
+		t.Fatalf("fresh TaskDeletePreflight: %v", err)
+	}
+	deletes := 0
+	deleteRoot := func() error { deletes++; return nil }
+	if err := svc.WithTaskDeleteConfirmation(ctx, fresh.ConfirmationID, "confirmed-root", false, false, deleteRoot); err != nil {
+		t.Fatalf("confirmed delete: %v", err)
+	}
+	if err := svc.WithTaskDeleteConfirmation(ctx, fresh.ConfirmationID, "confirmed-root", false, false, deleteRoot); !errors.Is(err, ErrTaskDeleteConfirmationReplay) {
+		t.Fatalf("replayed confirmation = %v, want replay rejection", err)
+	}
+	if deletes != 1 {
+		t.Fatalf("delete callback calls = %d, want one", deletes)
+	}
+}
+
+func TestTaskDeletePreflightRejectsTargetChangesBeforeTicketIssuance(t *testing.T) {
+	for _, cleanupMode := range []models.WorkspaceCleanupMode{
+		models.WorkspaceCleanupDelete,
+		models.WorkspaceCleanupRetain,
+	} {
+		t.Run(string(cleanupMode), func(t *testing.T) {
+			const rootID = "racing-root"
+			const childID = "racing-new-child"
+			const workspaceID = "ws-preflight"
+			const workflowID = "wf-preflight"
+			var racingRepo *taskDeletePreflightChildRaceRepo
+			svc, _, repo := createTestServiceWithTaskAndSessionRepos(
+				t,
+				func(repo *taskrepo.Repository) taskrepository.TaskRepository {
+					racingRepo = &taskDeletePreflightChildRaceRepo{
+						TaskRepository: repo, rootID: rootID, childID: childID,
+						workspace: workspaceID, workflow: workflowID,
+					}
+					return racingRepo
+				},
+				func(repo *taskrepo.Repository) taskrepository.SessionRepository { return repo },
+			)
+			seedTaskDeletePreflightTask(t, repo, rootID, "", false)
+			seedTaskDeletePreflightTask(t, repo, "racing-existing-child", rootID, false)
+			svc.SetWorktreeCleanup(&taskDeletePreflightCleanup{worktreesByTaskID: map[string][]*worktree.Worktree{}})
+
+			result, err := svc.TaskDeletePreflightWithOptions(
+				taskDeletePreflightHumanContext(), []string{rootID}, true,
+				DeleteTaskOptions{WorkspaceCleanup: cleanupMode},
+			)
+			if !errors.Is(err, ErrTaskDeleteConfirmationStale) {
+				t.Fatalf("preflight = %+v, %v; want stale scope error", result, err)
+			}
+			if result.ConfirmationID != "" {
+				t.Fatalf("preflight returned confirmation %q for changed scope", result.ConfirmationID)
+			}
+			if racingRepo.calls < 3 {
+				t.Fatalf("child-list reads = %d, want the scope, ticket, and verification reads", racingRepo.calls)
+			}
+			if len(svc.taskDeletePreviews) != 0 {
+				t.Fatalf("stale preview tickets remain: %d", len(svc.taskDeletePreviews))
+			}
+		})
 	}
 }
 
@@ -173,7 +302,7 @@ func TestTaskDeletePreflightFailsClosedWhenInspectionIsUnavailable(t *testing.T)
 			if tt.cleanup != nil {
 				svc.SetWorktreeCleanup(tt.cleanup)
 			}
-			_, err := svc.TaskDeletePreflight(context.Background(), []string{tt.name}, false)
+			_, err := svc.TaskDeletePreflight(taskDeletePreflightHumanContext(), []string{tt.name}, false)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("error = %v, want %v", err, tt.wantErr)
 			}
@@ -186,6 +315,54 @@ func TestTaskDeletePreflightRejectsEmptySelection(t *testing.T) {
 	_, err := svc.TaskDeletePreflight(context.Background(), []string{" ", ""}, false)
 	if !errors.Is(err, ErrTaskDeletePreflightInvalid) {
 		t.Fatalf("error = %v, want invalid preflight", err)
+	}
+}
+
+// @covers AC-PLATFORM-RUNTIME-FAILURE-ATTRIBUTION-001.6
+// @covers AC-TASKS-RUNTIME-CLEANUP-001.9
+func TestTaskDeletePreflightPreservesInspectionCause(t *testing.T) {
+	for _, cause := range []error{errors.New("private Git failure"), context.Canceled, context.DeadlineExceeded} {
+		t.Run(cause.Error(), func(t *testing.T) {
+			svc, eventBus, repo := createTestService(t)
+			seedTaskDeletePreflightTask(t, repo, "inspection", "", false)
+			cleanup := &taskDeletePreflightCleanup{worktreesByTaskID: map[string][]*worktree.Worktree{
+				"inspection": {{ID: "healthy"}, {ID: "broken"}},
+			}}
+			svc.SetWorktreeCleanup(cleanup)
+			ctx := taskDeletePreflightHumanContext()
+			control, err := svc.TaskDeletePreflight(ctx, []string{"inspection"}, false)
+			if err != nil || control.ConfirmationID == "" {
+				t.Fatalf("healthy control = %+v, %v; want a confirmation", control, err)
+			}
+			before, err := repo.GetTask(ctx, "inspection")
+			if err != nil {
+				t.Fatal(err)
+			}
+			inspection := &worktree.CleanupInspectionError{
+				Stage: "working_tree_status", Reason: worktree.CleanupInspectionReasonRepoUnavailable, Err: cause,
+			}
+			cleanup.inspectErr = inspection
+			result, err := svc.TaskDeletePreflight(ctx, []string{"inspection"}, false)
+			if errors.Is(cause, context.Canceled) {
+				var got *worktree.CleanupInspectionError
+				if !errors.Is(err, ErrTaskDeletePreflightUnavailable) || !errors.As(err, &got) || !errors.Is(err, cause) {
+					t.Fatalf("cancellation cause lost: %v", err)
+				}
+				if !reflect.DeepEqual(result, TaskDeletePreflightResult{}) {
+					t.Fatalf("cancelled preflight issued result: %+v", result)
+				}
+			} else if err != nil || result.WorkspaceInspection != "unknown" || !result.RequiresDiscardConsent {
+				t.Fatalf("physical inspection must require explicit acknowledgement: %+v, %v", result, err)
+			}
+
+			after, readErr := repo.GetTask(ctx, "inspection")
+			if readErr != nil || after.State != before.State || !after.UpdatedAt.Equal(before.UpdatedAt) {
+				t.Fatalf("preflight changed task: %+v, %v", after, readErr)
+			}
+			if len(eventBus.GetPublishedEvents()) != 0 {
+				t.Fatal("preflight published task mutations")
+			}
+		})
 	}
 }
 

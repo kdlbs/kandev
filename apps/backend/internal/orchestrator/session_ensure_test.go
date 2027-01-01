@@ -90,6 +90,70 @@ func TestEnsureSession_ReturnsExistingNewest_NoPrimary(t *testing.T) {
 	}
 }
 
+func TestEnsureSession_PassiveOpenReturnsExactQueuedDestination(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+
+	seedTaskAndSession(t, repo, "task1", "session-astra", models.TaskSessionStateWaitingForInput)
+	if err := repo.SetSessionPrimary(ctx, "session-astra"); err != nil {
+		t.Fatalf("set parked session primary: %v", err)
+	}
+	now := time.Now().UTC()
+	if err := repo.CreateTaskSession(ctx, &models.TaskSession{
+		ID: "session-luna", TaskID: "task1", State: models.TaskSessionStateCreated,
+		AgentProfileID: "profile-luna", StartedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatalf("create queued destination: %v", err)
+	}
+	queuedAt := now.Add(-time.Minute)
+	record := models.CeilingRecordKeys(models.CeilingDeferral{
+		Kind: models.CeilingLaunchStartCreated,
+		Payload: map[string]interface{}{
+			metaKeySessionID:      "session-luna",
+			metaKeyAgentProfileID: "profile-luna",
+			metaKeyWorkflowStepID: "step-implement",
+		},
+		Origin:          string(launchOriginAutomatic),
+		QueuedAt:        queuedAt,
+		Population:      5,
+		PopulationKnown: true,
+		Ceiling:         5,
+	})
+	if err := repo.SetTaskMetadataKey(ctx, "task1", models.MetaKeyDeferredLaunch, record); err != nil {
+		t.Fatalf("set queued launch: %v", err)
+	}
+
+	response, err := svc.EnsureSession(ctx, "task1", EnsureSessionOptions{
+		ActivationSource: LaunchActivationSourceSessionOpen,
+	})
+	if err != nil {
+		t.Fatalf("EnsureSession: %v", err)
+	}
+	if response.SessionID != "session-luna" {
+		t.Fatalf("passive ensure session = %q, want exact queued destination", response.SessionID)
+	}
+	if response.Source != "existing_queued" || response.ActivationDisposition != "queued" ||
+		response.ActivationReason != "session_capacity" {
+		t.Fatalf("passive queued response = %+v", response)
+	}
+
+	sessions, err := repo.ListTaskSessions(ctx, "task1")
+	if err != nil {
+		t.Fatalf("list sessions: %v", err)
+	}
+	if len(sessions) != 2 {
+		t.Fatalf("passive ensure created or removed a session: got %d rows", len(sessions))
+	}
+	queuedTask, err := repo.GetTask(ctx, "task1")
+	if err != nil {
+		t.Fatalf("reload task: %v", err)
+	}
+	if !models.HasCeilingDeferredIntent(queuedTask) {
+		t.Fatal("passive ensure cleared the queued launch")
+	}
+}
+
 func TestFindOfficeSessionForResumeUsesCanonicalOfficeProjection(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -253,6 +317,7 @@ func TestAcquireEnsureLock_AllowsConcurrencyAcrossTaskIDs(t *testing.T) {
 func TestPrepareTaskSession_UsesExecutorIDFromTaskMetadata(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)
+	seedExecutorRow(t, repo, "exec-special", models.ExecutorTypeLocal)
 	taskRepo := newMockTaskRepo()
 	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, &mockAgentManager{})
 
@@ -294,6 +359,68 @@ func TestPrepareTaskSession_UsesExecutorIDFromTaskMetadata(t *testing.T) {
 	}
 	if session.ExecutorID != "exec-special" {
 		t.Fatalf("ExecutorID = %q, want exec-special", session.ExecutorID)
+	}
+}
+
+func TestPrepareTaskSession_ExplicitWorktreeOverridesStoredPluginProfile(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	pluginExecutorID := models.ExecutorProviderExecutorID("stored-plugin-profile")
+	seedExecutorRow(t, repo, pluginExecutorID, models.ExecutorTypePluginRemote)
+	seedExecutorRow(t, repo, models.ExecutorIDWorktree, models.ExecutorTypeWorktree)
+	if err := repo.CreateExecutorProfile(ctx, &models.ExecutorProfile{
+		ID: "plugin-profile", ExecutorID: pluginExecutorID, Name: "Plugin profile",
+	}); err != nil {
+		t.Fatalf("seed plugin profile: %v", err)
+	}
+	taskRepo := newMockTaskRepo()
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, &mockAgentManager{})
+
+	now := time.Now().UTC()
+	if err := repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws1", Name: "Test", CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatalf("seed workspace: %v", err)
+	}
+	if err := repo.CreateWorkflow(ctx, &models.Workflow{ID: "wf1", WorkspaceID: "ws1", Name: "Test Workflow", CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatalf("seed workflow: %v", err)
+	}
+	metadata := map[string]interface{}{
+		models.MetaKeyAgentProfileID:    "profile1",
+		models.MetaKeyExecutorID:        pluginExecutorID,
+		models.MetaKeyExecutorProfileID: "plugin-profile",
+	}
+	if err := repo.CreateTask(ctx, &models.Task{
+		ID:          "task1",
+		WorkflowID:  "wf1",
+		WorkspaceID: "ws1",
+		Title:       "T",
+		Metadata:    metadata,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}); err != nil {
+		t.Fatalf("seed task: %v", err)
+	}
+	taskRepo.tasks["task1"] = &v1.Task{
+		ID:          "task1",
+		WorkspaceID: "ws1",
+		Metadata:    metadata,
+	}
+
+	sessionID, err := svc.PrepareTaskSession(ctx, "task1", "", models.ExecutorIDWorktree, "", "", false)
+	if err != nil {
+		t.Fatalf("PrepareTaskSession: %v", err)
+	}
+	session, err := repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		t.Fatalf("GetTaskSession: %v", err)
+	}
+	if session.ExecutorID != models.ExecutorIDWorktree {
+		t.Fatalf("ExecutorID = %q, want %q", session.ExecutorID, models.ExecutorIDWorktree)
+	}
+	if session.ExecutorProfileID != "" {
+		t.Fatalf("ExecutorProfileID = %q, want empty", session.ExecutorProfileID)
+	}
+	if _, ok := session.Metadata[models.MetaKeyExecutorProfileID]; ok {
+		t.Fatalf("session metadata kept the conflicting plugin profile")
 	}
 }
 
@@ -444,7 +571,7 @@ func TestEnsureSession_EnsureExecution_TriggersResume(t *testing.T) {
 	agentMgr := &mockAgentManager{isAgentRunning: false}
 	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
 	log := testLogger()
-	svc.executor = executor.NewExecutor(agentMgr, repo, log, executor.ExecutorConfig{})
+	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, log, executor.ExecutorConfig{}))
 
 	resp, err := svc.EnsureSession(ctx, "task1", EnsureSessionOptions{EnsureExecution: true})
 	if err != nil {
@@ -496,7 +623,7 @@ func TestStepAllowsAutoStart(t *testing.T) {
 	}
 }
 
-func TestResolveTaskAgentProfile_TaskMetadataWins(t *testing.T) {
+func TestResolveTaskAgentProfile_WorkflowStepProfileWinsOverTaskMetadata(t *testing.T) {
 	repo := setupTestRepo(t)
 	stepGetter := newMockStepGetter()
 	stepGetter.steps["step1"] = &wfmodels.WorkflowStep{ID: "step1", AgentProfileID: "step-profile"}
@@ -506,6 +633,66 @@ func TestResolveTaskAgentProfile_TaskMetadataWins(t *testing.T) {
 	task := &models.Task{
 		ID:             "t1",
 		WorkspaceID:    "ws1",
+		WorkflowStepID: "step1",
+		Metadata:       map[string]interface{}{"agent_profile_id": "task-profile"},
+	}
+	if got, _ := svc.resolveTaskAgentProfile(context.Background(), task); got != "step-profile" {
+		t.Errorf("expected step-profile, got %q", got)
+	}
+}
+
+func TestResolveTaskAgentProfile_TaskOverrideWinsOverTaskMetadata(t *testing.T) {
+	repo := setupTestRepo(t)
+	stepGetter := newMockStepGetter()
+	stepGetter.steps["step1"] = &wfmodels.WorkflowStep{ID: "step1", WorkflowID: "workflow-1", AgentProfileID: "step-profile"}
+	svc := createTestService(repo, stepGetter, newMockTaskRepo())
+
+	task := &models.Task{
+		ID:             "t1",
+		WorkflowID:     "workflow-1",
+		WorkflowStepID: "step1",
+		Metadata:       map[string]interface{}{"agent_profile_id": "task-profile"},
+		WorkflowAgentOverrides: &models.WorkflowAgentOverrides{
+			WorkflowID: "workflow-1",
+			Steps: []models.WorkflowAgentOverrideBinding{{
+				StepID:               "step1",
+				SourceProfileID:      "step-profile",
+				ReplacementProfileID: "replacement-profile",
+			}},
+		},
+	}
+	if got, _ := svc.resolveTaskAgentProfile(context.Background(), task); got != "replacement-profile" {
+		t.Errorf("expected replacement-profile, got %q", got)
+	}
+}
+
+func TestResolveTaskAgentProfile_WorkflowDefaultWinsOverTaskMetadata(t *testing.T) {
+	repo := setupTestRepo(t)
+	stepGetter := newMockStepGetter()
+	stepGetter.steps["step1"] = &wfmodels.WorkflowStep{ID: "step1", WorkflowID: "wf1"}
+	stepGetter.workflowAgentProfileID = "wf-profile"
+	svc := createTestService(repo, stepGetter, newMockTaskRepo())
+
+	task := &models.Task{
+		ID:             "t1",
+		WorkflowStepID: "step1",
+		Metadata:       map[string]interface{}{"agent_profile_id": "task-profile"},
+	}
+	if got, _ := svc.resolveTaskAgentProfile(context.Background(), task); got != "wf-profile" {
+		t.Errorf("expected wf-profile, got %q", got)
+	}
+}
+
+func TestResolveTaskAgentProfile_SessionTargetStepSkipsWorkflowDefault(t *testing.T) {
+	repo := setupTestRepo(t)
+	stepGetter := newMockStepGetter()
+	target := &wfmodels.WorkflowSessionTarget{Kind: wfmodels.WorkflowSessionTargetStep, StepID: "other-step"}
+	stepGetter.steps["step1"] = &wfmodels.WorkflowStep{ID: "step1", WorkflowID: "wf1", SessionTarget: target}
+	stepGetter.workflowAgentProfileID = "wf-profile"
+	svc := createTestService(repo, stepGetter, newMockTaskRepo())
+
+	task := &models.Task{
+		ID:             "t1",
 		WorkflowStepID: "step1",
 		Metadata:       map[string]interface{}{"agent_profile_id": "task-profile"},
 	}

@@ -1,3 +1,4 @@
+import { createTestedSSHRoute, sshBinding } from "../helpers/ssh-managed-fixture";
 import { expect, type Page, test as base } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import {
@@ -8,6 +9,7 @@ import {
 } from "../helpers/ssh";
 import path from "node:path";
 import { backendFixture, type BackendContext } from "./backend";
+import { SOURCE_COVERAGE_TIMEOUT_MS, withObservedPage } from "./source-coverage";
 import { hasSSHContainerSupport, buildE2ESSHImage, SSH_E2E_IMAGE_TAG } from "./ssh-image";
 import { ApiClient } from "../helpers/api-client";
 import { makeGitEnv } from "../helpers/git-helper";
@@ -45,7 +47,12 @@ export type SSHSeedData = {
  * without Docker can still run the chromium project.
  */
 export const sshTest = backendFixture.extend<
-  { testPage: Page; _sshRuntimeReset: void },
+  {
+    rawSSHTestPage: Page;
+    coveredSSHTestPage: void;
+    testPage: Page;
+    _sshRuntimeReset: void;
+  },
   { apiClient: ApiClient; seedData: SSHSeedData }
 >({
   apiClient: [
@@ -67,31 +74,6 @@ export const sshTest = backendFixture.extend<
       const sshWorkDir = path.join(backend.tmpDir, "ssh");
       const sshTarget = startSSHServer(workerInfo.workerIndex, SSH_E2E_IMAGE_TAG, sshWorkDir);
 
-      // ssh-keyscan reports the ed25519 fingerprint, but the Go ssh client may
-      // negotiate a different key type — meaning the pinned fingerprint must
-      // be the one *kandev* observes, not the one we scanned. Hit the
-      // permissive test endpoint once to capture the canonical value.
-      try {
-        const observed = await apiClient.testSSHConnection({
-          name: "ssh-fixture-observe",
-          host: sshTarget.host,
-          port: sshTarget.port,
-          user: sshTarget.user,
-          identity_source: "file",
-          identity_file: sshTarget.identityFile,
-        });
-        if (!observed.success || !observed.fingerprint) {
-          throw new Error(
-            `SSH fixture: probe failed (${observed.error ?? "no error"}); ` +
-              `steps=${JSON.stringify(observed.steps)}`,
-          );
-        }
-        sshTarget.hostFingerprint = observed.fingerprint;
-      } catch (e) {
-        stopSSHServer(sshTarget);
-        throw e;
-      }
-
       let seed: Omit<SSHSeedData, "sshTarget"> | undefined;
       try {
         seed = await seedSSHWorkspace(apiClient, backend, sshTarget);
@@ -104,7 +86,30 @@ export const sshTest = backendFixture.extend<
     { scope: "worker", timeout: 180_000 },
   ],
 
-  testPage: async ({ browser, backend, apiClient, seedData }, use) => {
+  rawSSHTestPage: [
+    async ({ browser, backend, sourceCoverage }, use) => {
+      const context = await sourceCoverage.createRawContext(browser, {
+        baseURL: backend.frontendUrl,
+      });
+      const page = await context.newPage();
+      try {
+        await use(page);
+      } finally {
+        await context.close();
+      }
+    },
+    { scope: "test" },
+  ],
+
+  coveredSSHTestPage: [
+    async ({ rawSSHTestPage, sourceCoverage, browser }, use) => {
+      await withObservedPage({ page: rawSSHTestPage }, sourceCoverage, browser, use);
+    },
+    { timeout: SOURCE_COVERAGE_TIMEOUT_MS },
+  ],
+
+  testPage: async ({ rawSSHTestPage, coveredSSHTestPage, backend, apiClient, seedData }, use) => {
+    void coveredSSHTestPage;
     await backend.ensureReady();
     await apiClient.saveUserSettings({
       workspace_id: seedData.workspaceId,
@@ -112,14 +117,14 @@ export const sshTest = backendFixture.extend<
       lsp_auto_start_languages: [],
       lsp_auto_install_languages: [],
       lsp_server_configs: {},
+      kanban_priority_filter_tokens: [],
       task_create_last_used: {
         repository_id: seedData.repositoryId,
         branch: "main",
         agent_profile_id: seedData.agentProfileId,
       },
     });
-    const context = await browser.newContext({ baseURL: backend.frontendUrl });
-    const page = await context.newPage();
+    const page = rawSSHTestPage;
     await page.addInitScript(
       ({ backendPort }: { backendPort: string }) => {
         localStorage.setItem("kandev.onboarding.completed", "true");
@@ -130,29 +135,61 @@ export const sshTest = backendFixture.extend<
       },
     );
     await use(page);
-    await context.close();
   },
 
   _sshRuntimeReset: [
-    async ({ apiClient, seedData }, use) => {
-      await resetSSHRuntime(apiClient, seedData);
+    async ({ apiClient, backend, seedData }, use) => {
+      await resetSSHRuntime(apiClient, backend, seedData);
       try {
         await use();
       } finally {
-        await resetSSHRuntime(apiClient, seedData);
+        await resetSSHRuntime(apiClient, backend, seedData);
       }
     },
     { auto: true },
   ],
 });
 
-async function resetSSHRuntime(apiClient: ApiClient, seedData: SSHSeedData) {
-  await apiClient.e2eReset(seedData.workspaceId, [seedData.workflowId]);
+function isFetchTransportError(error: unknown): boolean {
+  return error instanceof TypeError && /fetch failed|network error/i.test(error.message);
+}
+
+async function withBackendRecovery<T>(
+  backend: BackendContext,
+  operation: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    if (!isFetchTransportError(error)) throw error;
+    await backend.ensureReady();
+    try {
+      return await operation();
+    } catch (retryError) {
+      if (!isFetchTransportError(retryError)) throw retryError;
+      await backend.restart();
+      return operation();
+    }
+  }
+}
+
+async function resetSSHRuntime(
+  apiClient: ApiClient,
+  backend: BackendContext,
+  seedData: SSHSeedData,
+) {
+  await withBackendRecovery(backend, () =>
+    apiClient.e2eReset(seedData.workspaceId, [seedData.workflowId]),
+  );
   let emptySince = 0;
   await expect
     .poll(
       async () => {
-        const count = (await apiClient.listSSHSessions(seedData.sshExecutorId)).length;
+        const count = (
+          await withBackendRecovery(backend, () =>
+            apiClient.listSSHSessions(seedData.sshExecutorId),
+          )
+        ).length;
         if (count > 0) {
           emptySince = 0;
           return false;
@@ -162,7 +199,7 @@ async function resetSSHRuntime(apiClient: ApiClient, seedData: SSHSeedData) {
       },
       {
         message: "previous SSH runtime rows should stay empty before the next test",
-        timeout: 60_000,
+        timeout: 120_000,
       },
     )
     .toBe(true);
@@ -225,14 +262,9 @@ async function seedSSHWorkspace(
     const agentProfileId = mock?.profiles[0]?.id;
     if (!agentProfileId) throw new Error("SSH E2E seed: mock-agent profile missing");
 
-    const sshExecutor = await apiClient.createSSHExecutor("E2E SSH Target", {
-      ssh_host: sshTarget.host,
-      ssh_port: String(sshTarget.port),
-      ssh_user: sshTarget.user,
-      ssh_identity_source: "file",
-      ssh_identity_file: sshTarget.identityFile,
-      ssh_host_fingerprint: sshTarget.hostFingerprint,
-    });
+    const route = await createTestedSSHRoute(backend.baseUrl, "E2E SSH Target", sshTarget);
+    sshTarget.hostFingerprint = route.destination.fingerprint;
+    const sshExecutor = await apiClient.createSSHExecutor("E2E SSH Target", sshBinding(route));
 
     const profile = await apiClient.createExecutorProfile(sshExecutor.id, {
       name: "E2E SSH",

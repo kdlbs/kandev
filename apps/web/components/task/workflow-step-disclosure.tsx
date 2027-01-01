@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  forwardRef,
-  useEffect,
-  useState,
-  type ComponentPropsWithoutRef,
-  type ReactNode,
-} from "react";
+import { forwardRef, useEffect, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { cn } from "@kandev/ui/lib/utils";
 import {
   Drawer,
@@ -22,7 +16,6 @@ import { StepCapabilityIcons } from "@/components/step-capability-icons";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import type { KanbanStepEvents } from "@/lib/state/slices/kanban/types";
 import type { WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
-import { WorkflowMoveOptionsFields, useWorkflowMoveOptionsForm } from "./workflow-move-options";
 import {
   useCompactWorkflowDisclosure,
   type CompactWorkflowDisclosureControls,
@@ -33,8 +26,9 @@ import {
   workflowStepProgressTranslationKey,
 } from "./workflow-step-progress-details";
 import { StepCircleIndicator } from "./workflow-step-marker";
-import { StepDisclosureRowActions } from "./workflow-step-disclosure-actions";
 import { useTranslation } from "react-i18next";
+import { StepDisclosureMoveControls } from "./workflow-step-disclosure-move-controls";
+import { keepMoveOpenForPromptSuggestions } from "./workflow-move-surface";
 
 /** Move callback shared by every compact-disclosure surface. A revealed,
  * filled options draft rides along as one-shot `entry_options`. */
@@ -53,6 +47,7 @@ export type WorkflowStepperStep = {
   prompt?: string;
   is_start_step?: boolean;
   agent_profile_id?: string;
+  complete_task_on_enter?: boolean;
 };
 
 type Step = WorkflowStepperStep;
@@ -176,10 +171,10 @@ const CompactWorkflowTrigger = forwardRef<HTMLButtonElement, CompactWorkflowTrig
           stepLabel: current.name,
           status: progressLabel,
         })}
-        onMouseEnter={controls.openDisclosure}
-        onMouseLeave={controls.scheduleClose}
-        onFocus={controls.handleTriggerFocus}
-        onBlur={controls.handleTriggerBlur}
+        onMouseEnter={usesTouchDrawer ? undefined : controls.openDisclosure}
+        onMouseLeave={usesTouchDrawer ? undefined : controls.scheduleClose}
+        onFocus={usesTouchDrawer ? undefined : controls.handleTriggerFocus}
+        onBlur={usesTouchDrawer ? undefined : controls.handleTriggerBlur}
         className={cn(
           "flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
           usesTouchDrawer && "min-h-11",
@@ -263,6 +258,7 @@ function CompactWorkflowStepDisclosure({
       taskId={taskId}
       workflowId={workflowId}
       movingToStepId={movingToStepId}
+      previewEnabled={controls.open}
       isTouchSurface={usesTouchDrawer}
       progressByStepId={progressByStepId}
       agentLabelsByProfileId={agentLabelsByProfileId}
@@ -300,7 +296,7 @@ function CompactWorkflowDisclosureSurface({
     return (
       <Drawer open={controls.open} onOpenChange={controls.setOpen}>
         <DrawerTrigger asChild>{trigger}</DrawerTrigger>
-        <DrawerContent className="max-h-[80dvh]">
+        <DrawerContent className="max-h-[80dvh]" onEscapeKeyDown={keepMoveOpenForPromptSuggestions}>
           <DrawerHeader className="shrink-0 text-left">
             <DrawerTitle>{t("task:moveTo")}</DrawerTitle>
             <DrawerDescription>{t("task:stepCount", { count: stepCount })}</DrawerDescription>
@@ -320,10 +316,13 @@ function CompactWorkflowDisclosureSurface({
         aria-label={t("task:moveTo")}
         side="bottom"
         align="center"
-        className="w-[28rem] max-w-[calc(100vw-1rem)] p-2"
+        className="w-[25rem] max-w-[calc(100vw-1rem)] p-2"
         onOpenAutoFocus={controls.handleOpenAutoFocus}
         onCloseAutoFocus={controls.handleCloseAutoFocus}
-        onEscapeKeyDown={(event) => event.stopPropagation()}
+        onEscapeKeyDown={(event) => {
+          keepMoveOpenForPromptSuggestions(event);
+          if (!event.defaultPrevented) event.stopPropagation();
+        }}
         onMouseEnter={controls.openDisclosure}
         onMouseLeave={controls.scheduleClose}
         onFocusCapture={controls.handleContentFocus}
@@ -410,6 +409,7 @@ function StepDisclosureBody({
   taskId,
   workflowId,
   movingToStepId,
+  previewEnabled,
   isTouchSurface,
   progressByStepId,
   agentLabelsByProfileId,
@@ -421,6 +421,7 @@ function StepDisclosureBody({
   taskId: string;
   workflowId: string;
   movingToStepId: string | null;
+  previewEnabled: boolean;
   isTouchSurface: boolean;
   progressByStepId: Readonly<Record<string, WorkflowStepProgress>>;
   agentLabelsByProfileId: Readonly<Record<string, string>>;
@@ -429,7 +430,10 @@ function StepDisclosureBody({
   return (
     <div
       data-testid="workflow-step-disclosure"
-      className="min-h-0 max-h-[70dvh] overflow-y-auto px-2 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+      className={cn(
+        "min-h-0 max-h-[70dvh] space-y-1 overflow-y-auto overscroll-contain",
+        isTouchSurface && "px-2 pb-[calc(1rem+env(safe-area-inset-bottom))]",
+      )}
     >
       {sortedSteps.map((step, index) => {
         const isCurrent = index === currentIndex;
@@ -454,6 +458,9 @@ function StepDisclosureBody({
             isMoving={movingToStepId === step.id}
             movePending={movingToStepId !== null}
             isTouchSurface={isTouchSurface}
+            taskId={taskId}
+            workflowId={workflowId}
+            previewEnabled={previewEnabled && canMove}
             progress={progressByStepId[step.id]}
             agentLabelsByProfileId={agentLabelsByProfileId}
             onMove={onMove}
@@ -480,6 +487,9 @@ function StepDisclosureRow({
   isMoving,
   movePending,
   isTouchSurface,
+  taskId,
+  workflowId,
+  previewEnabled,
   progress,
   agentLabelsByProfileId,
   onMove,
@@ -491,59 +501,59 @@ function StepDisclosureRow({
   isMoving: boolean;
   movePending: boolean;
   isTouchSurface: boolean;
+  taskId: string;
+  workflowId: string;
+  previewEnabled: boolean;
   progress?: WorkflowStepProgress;
   agentLabelsByProfileId: Readonly<Record<string, string>>;
   onMove: DisclosureMove;
 }) {
   const { t } = useTranslation();
-  const [showOptions, setShowOptions] = useState(false);
-  const { draft, patchDraft } = useWorkflowMoveOptionsForm();
-  const buttonSizeClass = isTouchSurface ? "h-11" : "h-7 [@media(pointer:coarse)]:h-11";
+  const heading = (
+    <div className="flex min-w-0 flex-1 items-center gap-2">
+      <StepCircleIndicator
+        isCurrent={isCurrent}
+        isCompleted={isCompleted}
+        isPending={progress?.isPending}
+        pendingLabel={
+          progress?.isPending ? t(workflowStepProgressTranslationKey(progress.status)) : undefined
+        }
+      />
+      <span className={cn("min-w-0 truncate text-xs", getStepLabelClass(isCurrent, isCompleted))}>
+        {step.name}
+      </span>
+      <StepCapabilityIcons events={step.events} agentProfileId={step.agent_profile_id} />
+    </div>
+  );
 
   return (
     <div
       data-testid={`workflow-step-disclosure-row-${step.id}`}
       aria-current={isCurrent ? "step" : undefined}
-      className="flex flex-col gap-1.5 rounded-md px-2 py-1.5"
+      className={cn("flex flex-col gap-1 rounded-md px-2 py-2", isCurrent && "bg-primary/10")}
     >
-      <div className="flex min-h-11 items-center gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <StepCircleIndicator
-            isCurrent={isCurrent}
-            isCompleted={isCompleted}
-            isPending={progress?.isPending}
-            pendingLabel={
-              progress?.isPending
-                ? t(workflowStepProgressTranslationKey(progress.status))
-                : undefined
-            }
-          />
-          <span
-            className={cn("min-w-0 truncate text-xs", getStepLabelClass(isCurrent, isCompleted))}
-          >
-            {step.name}
-          </span>
-          <StepCapabilityIcons events={step.events} agentProfileId={step.agent_profile_id} />
+      {canMove && !isCurrent ? (
+        <StepDisclosureMoveControls
+          heading={heading}
+          stepId={step.id}
+          taskId={taskId}
+          workflowId={workflowId}
+          isMoving={isMoving}
+          movePending={movePending}
+          isTouchSurface={isTouchSurface}
+          previewEnabled={previewEnabled}
+          onMove={onMove}
+        />
+      ) : (
+        <div className={cn("flex min-h-7 items-center gap-2", isTouchSurface && "min-h-11")}>
+          {heading}
+          {isCurrent && (
+            <span className="shrink-0 text-[11px] text-muted-foreground">
+              {t("task:currentStep")}
+            </span>
+          )}
         </div>
-        {isCurrent ? (
-          <span className="shrink-0 text-[11px] text-muted-foreground">
-            {t("task:currentStep")}
-          </span>
-        ) : (
-          canMove && (
-            <StepDisclosureRowActions
-              stepId={step.id}
-              isMoving={isMoving}
-              movePending={movePending}
-              showOptions={showOptions}
-              buttonSizeClass={buttonSizeClass}
-              draft={draft}
-              onToggleOptions={() => setShowOptions((value) => !value)}
-              onMove={onMove}
-            />
-          )
-        )}
-      </div>
+      )}
       {progress && (
         <StepProgressDetails
           progress={progress}
@@ -551,20 +561,6 @@ function StepDisclosureRow({
           agentLabelsByProfileId={agentLabelsByProfileId}
           testId={`workflow-step-progress-${step.id}`}
         />
-      )}
-      {canMove && !isCurrent && showOptions && (
-        <div
-          className="pb-1 pl-4 pr-1"
-          onKeyDown={(event) => event.stopPropagation()}
-          data-testid={`workflow-step-disclosure-options-panel-${step.id}`}
-        >
-          <WorkflowMoveOptionsFields
-            draft={draft}
-            onDraftChange={patchDraft}
-            isTouchSurface={isTouchSurface}
-            instructionsRows={3}
-          />
-        </div>
       )}
     </div>
   );

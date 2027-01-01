@@ -1,0 +1,50 @@
+Verification of the working tree over a74a226dd546acfe7390f5425361340a425ccd05
+
+python3 scripts/verification-tools.test.py
+Exit 0
+Ran 4 tests in 13.863s
+OK
+
+python3 scripts/check-workflows.py .github/workflows/lint-harness-files.yml
+Exit 0
+
+(cd apps/web && pnpm exec vitest run e2e/global-setup.test.ts e2e/scripts/run-e2e.test.ts e2e/scripts/resource-guard.test.ts)
+Exit 0
+Tests  83 passed (83)
+
+node --test scripts/kdev-control.test.mjs
+Exit 0
+ℹ tests 17
+ℹ pass 17
+ℹ fail 0
+ℹ skipped 0
+
+bash scripts/pr-state.test.sh
+Exit 0
+57 passing checks
+
+bash scripts/pr-await.test.sh
+Exit 0
+98 passing checks
+
+python3 scripts/lint-harness-files.test.py
+Exit 0
+Ran 24 tests in 3.889s
+OK
+
+python3 .github/scripts/lint-harness-files.py --all
+Exit 0
+All 223 harness file(s) passed.
+
+python3 scripts/list-docs.py validate
+Exit 0
+Validated 509 decisions and 2369 specifications.
+
+python3 scripts/lint-spec-files.py --all
+Exit 0
+All specification files passed.
+
+git diff --check
+Exit 0
+
+The targeted SDK change, invalid Python with trailing shell comment and host rebuild tests failed before correction. The regression suite passed after correction, including a separate run with inherited Git commit signing enabled. Workflow syntax checks passed across .github/workflows/*.yml with actionlint. No live promotion was performed.

@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -41,13 +42,20 @@ func TestTaskEnvironmentRepoUpdateDeleteAndBulkCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	for index, repositoryID := range []string{"environment-repo-one", "environment-repo-two"} {
-		if err := repo.CreateTaskEnvironmentRepo(ctx, &models.TaskEnvironmentRepo{ID: "env-link-" + repositoryID, TaskEnvironmentID: environment.ID, RepositoryID: repositoryID, Position: index, WorktreeBranch: "main"}); err != nil {
+		if err := repo.CreateTaskEnvironmentRepo(ctx, &models.TaskEnvironmentRepo{
+			ID: "env-link-" + repositoryID, TaskEnvironmentID: environment.ID, RepositoryID: repositoryID,
+			Position: index, WorktreeBranch: "main", WorktreeSourceClonePath: "/managed/source",
+			WorktreeSourceCommonDir: "/managed/source/.git",
+		}); err != nil {
 			t.Fatalf("CreateTaskEnvironmentRepo: %v", err)
 		}
 	}
 	links, err := repo.ListTaskEnvironmentRepos(ctx, environment.ID)
 	if err != nil || len(links) != 2 {
 		t.Fatalf("ListTaskEnvironmentRepos = %+v, %v", links, err)
+	}
+	if links[0].WorktreeSourceClonePath != "/managed/source" || links[0].WorktreeSourceCommonDir != "/managed/source/.git" {
+		t.Fatalf("source clone metadata was not persisted: %+v", links[0])
 	}
 	mergedAt := time.Date(2026, time.July, 8, 9, 10, 11, 0, time.UTC)
 	links[0].BranchSlug = "feature"
@@ -427,6 +435,7 @@ func TestPersistTaskEnvironmentTransitionReconcilesInventoryAtomically(t *testin
 	env.TaskDirName = "stale-transition-root"
 	if err := repo.PersistTaskEnvironmentTransition(ctx, env, []*models.TaskEnvironmentRepo{{
 		RepositoryID: "repo-keep", BranchSlug: "main", WorktreeID: "wt-new", WorktreePath: "/workspace/new/repo",
+		WorktreeBranchOwner: "kandev", WorktreeIntegrationRef: "develop",
 	}}, true); err != nil {
 		t.Fatalf("PersistTaskEnvironmentTransition: %v", err)
 	}
@@ -445,8 +454,8 @@ func TestPersistTaskEnvironmentTransitionReconcilesInventoryAtomically(t *testin
 		t.Fatalf("repository inventory = %#v, want active row plus tombstone", persisted.Repos)
 	}
 	for _, row := range persisted.Repos {
-		if row.ID == "keep" && row.WorktreeID != "wt-new" {
-			t.Fatalf("kept row = %#v, want refreshed worktree", row)
+		if row.ID == "keep" && (row.WorktreeID != "wt-new" || row.WorktreeBranchOwner != "kandev" || row.WorktreeIntegrationRef != "develop") {
+			t.Fatalf("kept row = %#v, want refreshed worktree safety metadata", row)
 		}
 		if row.ID == "remove" && (row.Status != worktreeRepoStatusDeleted || row.DeletedAt == nil) {
 			t.Fatalf("removed row = %#v, want deleted tombstone", row)
@@ -471,12 +480,85 @@ func TestPersistTaskEnvironmentTransitionReconcilesInventoryAtomically(t *testin
 	}
 }
 
-// TestPersistTaskEnvironmentTransitionUntrackedBranchResumeUpdatesSoleRowInPlace
-// covers a non-worktree (local/local_pc) resume, which never stamps a base
-// branch and so always transitions with an incoming empty BranchSlug. It must
-// update the repository's sole existing canonical row in place rather than
-// insert a duplicate empty-branch row. The test uses a repo-backed task and
-// performs two transitions to model successive resumes.
+func TestPersistTaskEnvironmentTransitionClearsCompactionMetadataOnPhysicalReplacement(t *testing.T) {
+	repo := newRepoForEntityTests(t)
+	ctx := context.Background()
+	seedWorkspace(t, repo, "workspace-transition-compaction")
+	archivedAt := time.Now().UTC().Add(-time.Hour)
+	if err := repo.CreateTask(ctx, &models.Task{
+		ID:          "task-transition-compaction",
+		WorkspaceID: "workspace-transition-compaction",
+		Title:       "transition compaction",
+		ArchivedAt:  &archivedAt,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.db.ExecContext(ctx, repo.db.Rebind(`UPDATE tasks SET archived_at = ? WHERE id = ?`), archivedAt, "task-transition-compaction"); err != nil {
+		t.Fatalf("archive task: %v", err)
+	}
+	env := &models.TaskEnvironment{
+		ID: "env-transition-compaction", TaskID: "task-transition-compaction", ExecutorType: string(models.ExecutorTypeLocal),
+		Status: models.TaskEnvironmentStatusReady, WorkspacePath: "/workspace/old",
+	}
+	if err := repo.CreateTaskEnvironment(ctx, env); err != nil {
+		t.Fatalf("CreateTaskEnvironment: %v", err)
+	}
+	compactedAt := time.Now().UTC().Add(-30 * time.Minute)
+	if err := repo.CreateTaskEnvironmentRepo(ctx, &models.TaskEnvironmentRepo{
+		ID: "compacted-repo", TaskEnvironmentID: env.ID, RepositoryID: "repo-compacted", BranchSlug: "main",
+		WorktreeID: "wt-old", WorktreeBranch: "feature/old", WorktreeBranchOwner: "kandev",
+		WorktreeIntegrationRef: "main", WorktreeRecoveryHeadSHA: strings.Repeat("a", 40),
+		WorktreeBranchCompactedAt: &compactedAt, Status: worktreeRepoStatusDeleted, DeletedAt: &compactedAt,
+	}); err != nil {
+		t.Fatalf("CreateTaskEnvironmentRepo: %v", err)
+	}
+
+	if err := repo.PersistTaskEnvironmentTransition(ctx, env, []*models.TaskEnvironmentRepo{{
+		RepositoryID: "repo-compacted", BranchSlug: "main", WorktreeID: "wt-new",
+		WorktreePath: "/workspace/new/repo", WorktreeBranch: "feature/new",
+		WorktreeBranchOwner: "kandev", WorktreeIntegrationRef: "main",
+	}}, true); err != nil {
+		t.Fatalf("PersistTaskEnvironmentTransition: %v", err)
+	}
+
+	persisted, err := repo.GetTaskEnvironment(ctx, env.ID)
+	if err != nil {
+		t.Fatalf("GetTaskEnvironment after replacement: %v", err)
+	}
+	if len(persisted.Repos) != 1 {
+		t.Fatalf("repository inventory after replacement = %#v, want one row", persisted.Repos)
+	}
+	replaced := persisted.Repos[0]
+	if replaced.Status != worktreeRepoStatusActive || replaced.DeletedAt != nil || replaced.WorktreeID != "wt-new" {
+		t.Fatalf("replaced row = %#v, want active replacement worktree", replaced)
+	}
+	if replaced.WorktreeRecoveryHeadSHA != "" || replaced.WorktreeBranchCompactedAt != nil {
+		t.Fatalf("replaced row kept stale compaction metadata: head=%q compacted_at=%v", replaced.WorktreeRecoveryHeadSHA, replaced.WorktreeBranchCompactedAt)
+	}
+
+	if err := repo.PersistTaskEnvironmentTransition(ctx, env, nil, true); err != nil {
+		t.Fatalf("PersistTaskEnvironmentTransition tombstone replacement: %v", err)
+	}
+	var candidateCount int
+	if err := repo.db.QueryRowContext(ctx, repo.db.Rebind(`
+		SELECT COUNT(1)
+		FROM task_environment_repos ter
+		INNER JOIN task_environments te ON ter.task_environment_id = te.id
+		INNER JOIN tasks t ON te.task_id = t.id
+		WHERE ter.worktree_id = ?
+		  AND t.archived_at IS NOT NULL
+		  AND ter.status = ?
+		  AND ter.deleted_at IS NOT NULL
+		  AND ter.worktree_branch_owner = ?
+		  AND ter.worktree_branch_compacted_at IS NULL
+	`), "wt-new", worktreeRepoStatusDeleted, "kandev").Scan(&candidateCount); err != nil {
+		t.Fatalf("query archived maintenance candidate predicate: %v", err)
+	}
+	if candidateCount != 1 {
+		t.Fatalf("archived maintenance candidates for replacement = %d, want 1", candidateCount)
+	}
+}
+
 func TestPersistTaskEnvironmentTransitionUntrackedBranchResumeUpdatesSoleRowInPlace(t *testing.T) {
 	repo := newRepoForEntityTests(t)
 	ctx := context.Background()
@@ -559,6 +641,10 @@ func TestCreateTaskSessionWithWorkspaceBindingElectsAndAttaches(t *testing.T) {
 	err = repo.CreateTaskSessionWithWorkspaceBinding(ctx, blocked, &models.TaskEnvironment{TaskID: "task-binding"})
 	if !errors.Is(err, models.ErrWorkspacePreparing) {
 		t.Fatalf("second bind error = %v, want preparing", err)
+	}
+	var preparing *models.WorkspacePreparingError
+	if !errors.As(err, &preparing) || preparing.EnvironmentID != first.TaskEnvironmentID {
+		t.Fatalf("second bind error = %#v, want the elected environment %q", err, first.TaskEnvironmentID)
 	}
 	sessions, err := repo.ListTaskSessions(ctx, "task-binding")
 	if err != nil || len(sessions) != 1 {
@@ -670,12 +756,14 @@ func TestCreateTaskSessionWithSharedGroupWorkspaceBindingElectsOneMaterializer(t
 	close(errs)
 
 	var succeeded, preparing int
+	var preparingErr error
 	for err := range errs {
 		switch {
 		case err == nil:
 			succeeded++
 		case errors.Is(err, models.ErrWorkspacePreparing):
 			preparing++
+			preparingErr = err
 		default:
 			t.Fatalf("concurrent group binding error = %v", err)
 		}
@@ -689,6 +777,12 @@ func TestCreateTaskSessionWithSharedGroupWorkspaceBindingElectsOneMaterializer(t
 	}
 	if environmentID == "" {
 		t.Fatal("shared group has no elected environment")
+	}
+	// The losing member's refusal names the environment elected for the group,
+	// which belongs to the other member task.
+	var refusal *models.WorkspacePreparingError
+	if !errors.As(preparingErr, &refusal) || refusal.EnvironmentID != environmentID {
+		t.Fatalf("losing group bind error = %#v, want the elected environment %q", preparingErr, environmentID)
 	}
 	var sessionCount int
 	if err := repo.db.Get(&sessionCount, `SELECT COUNT(*) FROM task_sessions WHERE task_id IN ('task-group-a', 'task-group-b')`); err != nil {
@@ -717,7 +811,88 @@ func TestCreateTaskSessionWithSharedGroupWorkspaceBindingElectsOneMaterializer(t
 	}
 }
 
-func TestCreateTaskSessionWithWorkspaceBindingFailsClosedForAbandonedCreatingClaim(t *testing.T) {
+func TestCreateTaskSessionWithSharedGroupWorkspaceBindingDefersEligibleExecutorTransition(t *testing.T) {
+	repo := newRepoForEntityTests(t)
+	ctx := context.Background()
+	seedWorkspace(t, repo, "workspace-group-transition")
+	for _, taskID := range []string{"task-group-owner", "task-group-child", "task-group-sibling"} {
+		if err := repo.CreateTask(ctx, &models.Task{ID: taskID, WorkspaceID: "workspace-group-transition", Title: taskID}); err != nil {
+			t.Fatalf("create task %s: %v", taskID, err)
+		}
+	}
+	seedSharedWorkspaceGroup(t, repo, "group-transition", "task-group-owner", "task-group-child", "task-group-sibling")
+
+	owner := &models.TaskSession{ID: "session-group-owner", TaskID: "task-group-owner"}
+	if err := repo.CreateTaskSession(ctx, owner); err != nil {
+		t.Fatalf("create group owner session: %v", err)
+	}
+	foreign := &models.TaskEnvironment{
+		ID:                       "environment-group-owner",
+		TaskID:                   owner.TaskID,
+		ExecutorType:             "",
+		Status:                   models.TaskEnvironmentStatusCreating,
+		MaterializationSessionID: owner.ID,
+	}
+	if err := repo.CreateTaskEnvironment(ctx, foreign); err != nil {
+		t.Fatalf("create foreign materialization: %v", err)
+	}
+	if _, err := repo.db.ExecContext(ctx, repo.db.Rebind(`
+		UPDATE task_workspace_groups SET materialized_environment_id = ? WHERE id = ?
+	`), foreign.ID, "group-transition"); err != nil {
+		t.Fatalf("bind group environment: %v", err)
+	}
+	sibling := &models.TaskSession{
+		ID: "session-group-sibling", TaskID: "task-group-sibling",
+		TaskEnvironmentID: foreign.ID, WorkspacePath: "/group/workspace",
+	}
+	if err := repo.CreateTaskSession(ctx, sibling); err != nil {
+		t.Fatalf("create sibling group session: %v", err)
+	}
+
+	child := &models.TaskSession{ID: "session-group-child", TaskID: "task-group-child"}
+	err := repo.CreateTaskSessionWithSharedGroupWorkspaceBinding(ctx, child, &models.TaskEnvironment{
+		TaskID: child.TaskID, ExecutorType: string(models.ExecutorTypeLocalDocker),
+	}, "group-transition")
+	if err != nil {
+		t.Fatalf("create inherited child session before its executor transition: %v", err)
+	}
+	if child.TaskEnvironmentID != foreign.ID {
+		t.Fatalf("child session environment = %q, want inherited %q until launch claims its own environment", child.TaskEnvironmentID, foreign.ID)
+	}
+	var pointer string
+	if err := repo.db.Get(&pointer, `SELECT materialized_environment_id FROM task_workspace_groups WHERE id = 'group-transition'`); err != nil {
+		t.Fatal(err)
+	}
+	if pointer != foreign.ID {
+		t.Fatalf("group pointer = %q, want unchanged inherited environment %q", pointer, foreign.ID)
+	}
+	if environment, err := repo.GetTaskEnvironmentByTaskID(ctx, child.TaskID); err != nil || environment != nil {
+		t.Fatalf("child task environment before launch claim = %+v, %v, want none", environment, err)
+	}
+	childEnvironment, handled, rebound, err := repo.ClaimInheritedTaskEnvironmentTransition(
+		ctx, child.TaskID, child.ID, foreign.ID,
+		string(models.ExecutorTypeLocalDocker), "docker-child", "profile-child",
+	)
+	if err != nil || !handled || !rebound || childEnvironment == nil {
+		t.Fatalf("claim detached group-member environment = %+v, handled %v rebound %v error %v", childEnvironment, handled, rebound, err)
+	}
+	if err := repo.db.Get(&pointer, `SELECT materialized_environment_id FROM task_workspace_groups WHERE id = 'group-transition'`); err != nil {
+		t.Fatal(err)
+	}
+	if pointer != foreign.ID {
+		t.Fatalf("group pointer after child detach = %q, want unchanged inherited environment %q", pointer, foreign.ID)
+	}
+	siblingAfter, err := repo.GetTaskSession(ctx, sibling.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if siblingAfter.TaskEnvironmentID != foreign.ID || siblingAfter.WorkspacePath != sibling.WorkspacePath {
+		t.Fatalf("other group member binding after detach = env %q path %q, want original group environment and path", siblingAfter.TaskEnvironmentID, siblingAfter.WorkspacePath)
+	}
+}
+
+// @covers AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004.2
+func TestCreateTaskSessionWithWorkspaceBindingTakesOverAbandonedCreatingClaim(t *testing.T) {
 	repo := newRepoForEntityTests(t)
 	ctx := context.Background()
 	seedWorkspace(t, repo, "workspace-binding-abandoned")
@@ -736,27 +911,16 @@ func TestCreateTaskSessionWithWorkspaceBindingFailsClosedForAbandonedCreatingCla
 		t.Fatalf("create abandoned environment: %v", err)
 	}
 
-	err := repo.CreateTaskSessionWithWorkspaceBinding(ctx,
-		&models.TaskSession{ID: "session-retry", TaskID: "task-binding-abandoned"},
-		&models.TaskEnvironment{TaskID: "task-binding-abandoned", ExecutorType: string(models.ExecutorTypeLocal)})
-	if !errors.Is(err, models.ErrWorkspaceReuseUnsafe) {
-		t.Fatalf("bind after abandoned claim error = %v, want reuse unsafe", err)
+	retry := &models.TaskSession{ID: "session-retry", TaskID: "task-binding-abandoned"}
+	if err := repo.CreateTaskSessionWithWorkspaceBinding(ctx, retry,
+		&models.TaskEnvironment{TaskID: "task-binding-abandoned", ExecutorType: string(models.ExecutorTypeLocal)}); err != nil {
+		t.Fatalf("bind after abandoned claim: %v", err)
 	}
-
-	got, err := repo.GetTaskEnvironment(ctx, environment.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Status != models.TaskEnvironmentStatusFailed || got.MaterializationSessionID != "" {
-		t.Fatalf("abandoned environment = %+v, want failed without owner", got)
-	}
-	sessions, err := repo.ListTaskSessions(ctx, environment.TaskID)
-	if err != nil || len(sessions) != 0 {
-		t.Fatalf("sessions after failed recovery = %+v, %v", sessions, err)
-	}
+	assertTakenOverMaterialization(t, repo, environment.ID, retry)
 }
 
-func TestCreateTaskSessionWithWorkspaceBindingFailsClosedForOwnerlessCreatingClaim(t *testing.T) {
+// @covers AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004.2
+func TestCreateTaskSessionWithWorkspaceBindingTakesOverOwnerlessCreatingClaim(t *testing.T) {
 	repo := newRepoForEntityTests(t)
 	ctx := context.Background()
 	seedWorkspace(t, repo, "workspace-binding-ownerless")
@@ -774,23 +938,16 @@ func TestCreateTaskSessionWithWorkspaceBindingFailsClosedForOwnerlessCreatingCla
 		t.Fatalf("create ownerless environment: %v", err)
 	}
 
-	err := repo.CreateTaskSessionWithWorkspaceBinding(ctx,
-		&models.TaskSession{ID: "session-after-ownerless", TaskID: environment.TaskID},
-		&models.TaskEnvironment{TaskID: environment.TaskID, ExecutorType: string(models.ExecutorTypeLocal)})
-	if !errors.Is(err, models.ErrWorkspaceReuseUnsafe) {
-		t.Fatalf("bind after ownerless claim error = %v, want reuse unsafe", err)
+	retry := &models.TaskSession{ID: "session-after-ownerless", TaskID: environment.TaskID}
+	if err := repo.CreateTaskSessionWithWorkspaceBinding(ctx, retry,
+		&models.TaskEnvironment{TaskID: environment.TaskID, ExecutorType: string(models.ExecutorTypeLocal)}); err != nil {
+		t.Fatalf("bind after ownerless claim: %v", err)
 	}
-
-	got, err := repo.GetTaskEnvironment(ctx, environment.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Status != models.TaskEnvironmentStatusFailed || got.MaterializationSessionID != "" {
-		t.Fatalf("ownerless environment = %+v, want failed without owner", got)
-	}
+	assertTakenOverMaterialization(t, repo, environment.ID, retry)
 }
 
-func TestCreateTaskSessionWithWorkspaceBindingFailsClosedForTerminalCreatingOwner(t *testing.T) {
+// @covers AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004.2
+func TestCreateTaskSessionWithWorkspaceBindingTakesOverTerminalCreatingOwner(t *testing.T) {
 	repo := newRepoForEntityTests(t)
 	ctx := context.Background()
 	seedWorkspace(t, repo, "workspace-binding-terminal-owner")
@@ -809,18 +966,34 @@ func TestCreateTaskSessionWithWorkspaceBindingFailsClosedForTerminalCreatingOwne
 		t.Fatal(err)
 	}
 
-	err := repo.CreateTaskSessionWithWorkspaceBinding(ctx,
-		&models.TaskSession{ID: "session-after-terminal-owner", TaskID: owner.TaskID},
-		&models.TaskEnvironment{TaskID: owner.TaskID, ExecutorType: string(models.ExecutorTypeLocal)})
-	if !errors.Is(err, models.ErrWorkspaceReuseUnsafe) {
-		t.Fatalf("bind after terminal owner error = %v, want reuse unsafe", err)
+	retry := &models.TaskSession{ID: "session-after-terminal-owner", TaskID: owner.TaskID}
+	if err := repo.CreateTaskSessionWithWorkspaceBinding(ctx, retry,
+		&models.TaskEnvironment{TaskID: owner.TaskID, ExecutorType: string(models.ExecutorTypeLocal)}); err != nil {
+		t.Fatalf("bind after terminal owner: %v", err)
 	}
-	environment, err := repo.GetTaskEnvironment(ctx, owner.TaskEnvironmentID)
+	assertTakenOverMaterialization(t, repo, owner.TaskEnvironmentID, retry)
+}
+
+func assertTakenOverMaterialization(t *testing.T, repo *Repository, environmentID string, session *models.TaskSession) {
+	t.Helper()
+	ctx := context.Background()
+	if session.TaskEnvironmentID != environmentID {
+		t.Fatalf("session environment = %q, want the existing environment %q", session.TaskEnvironmentID, environmentID)
+	}
+	environment, err := repo.GetTaskEnvironment(ctx, environmentID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if environment.Status != models.TaskEnvironmentStatusFailed || environment.MaterializationSessionID != "" {
-		t.Fatalf("terminal-owner environment = %+v, want failed without owner", environment)
+	if environment.Status != models.TaskEnvironmentStatusCreating || environment.MaterializationSessionID != session.ID {
+		t.Fatalf("environment = status %q owner %q, want creating owned by %q",
+			environment.Status, environment.MaterializationSessionID, session.ID)
+	}
+	stored, err := repo.GetTaskSession(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("new owner session was not persisted: %v", err)
+	}
+	if stored.TaskEnvironmentID != environmentID {
+		t.Fatalf("stored session environment = %q, want %q", stored.TaskEnvironmentID, environmentID)
 	}
 }
 

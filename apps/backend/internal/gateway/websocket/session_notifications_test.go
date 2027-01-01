@@ -10,8 +10,44 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/task/dto"
 	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/stretchr/testify/require"
 )
+
+func TestSessionNoticeSubscription(t *testing.T) {
+	hub := newAccessTestHub(t)
+	eventBus := bus.NewMemoryEventBus(testLogger())
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	RegisterSessionStreamNotifications(ctx, eventBus, hub, testLogger())
+	client := registerAccessClient(t, hub, "notice-client", authn.Identity{UserID: "user-1", Role: authn.RoleMember})
+	const sessionID = "notice-session"
+	client.handleSessionSubscribe(&ws.Message{
+		ID: "subscribe", Type: ws.MessageTypeRequest, Action: ws.ActionSessionSubscribe,
+		Payload: []byte(`{"session_id":"notice-session"}`),
+	})
+	require.NoError(t, eventBus.Publish(ctx, events.BuildSessionNoticeSubject(sessionID),
+		bus.NewEvent(events.SessionNoticeChanged, "test", map[string]any{
+			"session_id": sessionID, "task_id": "notice-task",
+			"notice": map[string]any{"key": "receipt:stream-1:1", "title": "Model fallback"},
+		})))
+	for {
+		var raw outboundNotification
+		select {
+		case raw = <-client.send:
+		case raw = <-client.controlSend:
+		case <-ctx.Done():
+			t.Fatal("session subscriber did not receive the notice")
+		}
+		var message ws.Message
+		require.NoError(t, json.Unmarshal(raw.data, &message))
+		if message.Action == ws.ActionSessionNoticeChanged && message.Type == ws.MessageTypeNotification {
+			require.Contains(t, string(message.Payload), "Model fallback")
+			return
+		}
+	}
+}
 
 func TestSessionStreamBroadcaster_FileChangeBatching(t *testing.T) {
 	// Test that multiple file changes are batched correctly
@@ -117,7 +153,16 @@ func TestSessionStreamBroadcaster_Close(t *testing.T) {
 	}
 }
 
+type hasGetSessionID struct {
+	sessionID string
+}
+
+func (h hasGetSessionID) GetSessionID() string {
+	return h.sessionID
+}
+
 func TestExtractSessionID(t *testing.T) {
+
 	tests := []struct {
 		name     string
 		data     any
@@ -127,6 +172,16 @@ func TestExtractSessionID(t *testing.T) {
 			name:     "nil data",
 			data:     nil,
 			expected: "",
+		},
+		{
+			name:     "struct with GetSessionID",
+			data:     hasGetSessionID{sessionID: "session-struct-123"},
+			expected: "session-struct-123",
+		},
+		{
+			name:     "pointer with GetSessionID",
+			data:     &hasGetSessionID{sessionID: "session-ptr-123"},
+			expected: "session-ptr-123",
 		},
 		{
 			name: "map with session_id",
@@ -223,16 +278,309 @@ func TestSessionStreamBroadcaster_BroadcastsFallbackNotification(t *testing.T) {
 		select {
 		case raw := <-client.send:
 			var msg ws.Message
-			if err := json.Unmarshal(raw, &msg); err == nil && msg.Action == ws.ActionSessionModelFallback {
+			if err := json.Unmarshal(raw.data, &msg); err == nil && msg.Action == ws.ActionSessionModelFallback {
 				return
 			}
 		case raw := <-client.controlSend:
 			var msg ws.Message
-			if err := json.Unmarshal(raw, &msg); err == nil && msg.Action == ws.ActionSessionModelFallback {
+			if err := json.Unmarshal(raw.data, &msg); err == nil && msg.Action == ws.ActionSessionModelFallback {
 				return
 			}
 		case <-timeout:
 			t.Fatalf("client did not receive %s", ws.ActionSessionModelFallback)
+		}
+	}
+}
+
+// TestSessionStreamBroadcaster_SubscribesLaunchWarningSubject verifies the
+// session stream broadcaster subscribes the session.launch.warning wildcard
+// subject task 05 publishes on. Without this the event never leaves the bus.
+func TestSessionStreamBroadcaster_SubscribesLaunchWarningSubject(t *testing.T) {
+	log := testLogger()
+	eventBus := &subscriptionRecordingEventBus{MemoryEventBus: bus.NewMemoryEventBus(log)}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	hub := NewHub(nil, log)
+	b := RegisterSessionStreamNotifications(ctx, eventBus, hub, log)
+	_ = b
+
+	for _, subject := range eventBus.subjects {
+		if subject == events.BuildSessionLaunchWarningWildcardSubject() {
+			return
+		}
+	}
+	t.Fatalf("session stream broadcaster must subscribe the launch warning wildcard subject %q",
+		events.BuildSessionLaunchWarningWildcardSubject())
+}
+
+// TestSessionStreamBroadcaster_BroadcastsLaunchWarningNotification verifies a
+// published session.launch.warning event is routed to the session's
+// subscribers as the session.launch.warning action.
+func TestSessionStreamBroadcaster_BroadcastsLaunchWarningNotification(t *testing.T) {
+	hub := newAccessTestHub(t)
+	eventBus := bus.NewMemoryEventBus(testLogger())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_ = RegisterSessionStreamNotifications(ctx, eventBus, hub, testLogger())
+
+	client := registerAccessClient(t, hub, "client-launch-warning", authn.Identity{UserID: "user-1", Role: authn.RoleMember})
+	raw, err := json.Marshal(map[string]interface{}{"session_id": "session-warn-1"})
+	if err != nil {
+		t.Fatalf("marshal subscribe payload: %v", err)
+	}
+	client.handleSessionSubscribe(&ws.Message{
+		ID: "1", Type: ws.MessageTypeRequest, Action: ws.ActionSessionSubscribe, Payload: raw,
+	})
+
+	sessionID := "session-warn-1"
+	_ = eventBus.Publish(ctx, events.BuildSessionLaunchWarningSubject(sessionID), bus.NewEvent(
+		events.SessionLaunchWarning,
+		"test",
+		&lifecycle.LaunchWarningEventPayload{
+			TaskID:     "task-1",
+			SessionID:  sessionID,
+			ExecutorID: "executor-1",
+			Host:       "10.0.0.5",
+			State:      "unreachable",
+			Reason:     "timeout",
+			Timestamp:  time.Now().UTC().Format(time.RFC3339),
+		},
+	))
+
+	timeout := time.After(2 * time.Second)
+	for {
+		select {
+		case raw := <-client.send:
+			var msg ws.Message
+			if err := json.Unmarshal(raw.data, &msg); err == nil && msg.Action == ws.ActionSessionLaunchWarning {
+				return
+			}
+		case raw := <-client.controlSend:
+			var msg ws.Message
+			if err := json.Unmarshal(raw.data, &msg); err == nil && msg.Action == ws.ActionSessionLaunchWarning {
+				return
+			}
+		case <-timeout:
+			t.Fatalf("client did not receive %s", ws.ActionSessionLaunchWarning)
+		}
+	}
+}
+
+func TestSessionStreamBroadcaster_BroadcastsWorkspaceRecoveryToAllSessions(t *testing.T) {
+	tests := []struct {
+		name    string
+		payload any
+		marshal bool
+	}{
+		{
+			name: "memory bus string slice",
+			payload: map[string]any{
+				"session_ids":  []string{"session-recovery-a", "session-recovery-b"},
+				"operation_id": "operation-1",
+			},
+		},
+		{
+			name: "production event JSON round trip",
+			payload: map[string]any{
+				"session_ids":  []string{"session-recovery-a", "session-recovery-b"},
+				"operation_id": "operation-1",
+			},
+			marshal: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			hub := newAccessTestHub(t)
+			eventBus := bus.NewMemoryEventBus(testLogger())
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			_ = RegisterSessionStreamNotifications(ctx, eventBus, hub, testLogger())
+
+			clients := []*Client{
+				registerAccessClient(t, hub, "client-recovery-a", authn.Identity{UserID: "user-1", Role: authn.RoleMember}),
+				registerAccessClient(t, hub, "client-recovery-b", authn.Identity{UserID: "user-1", Role: authn.RoleMember}),
+			}
+			sessionIDs := []string{"session-recovery-a", "session-recovery-b"}
+			for i, client := range clients {
+				raw, err := json.Marshal(map[string]any{"session_id": sessionIDs[i]})
+				if err != nil {
+					t.Fatalf("marshal subscribe payload: %v", err)
+				}
+				client.handleSessionSubscribe(&ws.Message{
+					ID: "1", Type: ws.MessageTypeRequest, Action: ws.ActionSessionSubscribe, Payload: raw,
+				})
+			}
+
+			event := bus.NewEvent(events.SessionWorkspaceRecoveryChanged, "task-service", tt.payload)
+			if tt.marshal {
+				raw, err := json.Marshal(event)
+				if err != nil {
+					t.Fatalf("marshal production event: %v", err)
+				}
+				if err := json.Unmarshal(raw, event); err != nil {
+					t.Fatalf("unmarshal production event: %v", err)
+				}
+				payload := event.Data.(map[string]any)
+				if _, ok := payload["session_ids"].([]any); !ok {
+					t.Fatalf("JSON event session_ids has type %T, want []any", payload["session_ids"])
+				}
+			}
+			if err := eventBus.Publish(ctx, events.SessionWorkspaceRecoveryChanged, event); err != nil {
+				t.Fatalf("publish recovery event: %v", err)
+			}
+
+			for _, client := range clients {
+				assertClientReceivesAction(t, client, ws.ActionSessionWorkspaceRecoveryChanged)
+			}
+		})
+	}
+}
+
+func assertClientReceivesAction(t *testing.T, client *Client, action string) {
+	t.Helper()
+	timeout := time.After(2 * time.Second)
+	for {
+		select {
+		case raw := <-client.send:
+			var msg ws.Message
+			if err := json.Unmarshal(raw.data, &msg); err == nil && msg.Action == action {
+				return
+			}
+		case raw := <-client.controlSend:
+			var msg ws.Message
+			if err := json.Unmarshal(raw.data, &msg); err == nil && msg.Action == action {
+				return
+			}
+		case <-timeout:
+			t.Fatalf("client did not receive %s", action)
+		}
+	}
+}
+
+func TestSessionStreamBroadcaster_SubscribesRuntimeStorageSubject(t *testing.T) {
+	log := testLogger()
+	eventBus := &subscriptionRecordingEventBus{MemoryEventBus: bus.NewMemoryEventBus(log)}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	b := RegisterSessionStreamNotifications(ctx, eventBus, NewHub(nil, log), log)
+	_ = b
+	for _, subject := range eventBus.subjects {
+		if subject == events.BuildSessionRuntimeStorageWildcardSubject() {
+			return
+		}
+	}
+	t.Fatalf("session stream broadcaster must subscribe the runtime storage wildcard subject %q",
+		events.BuildSessionRuntimeStorageWildcardSubject())
+}
+
+func TestSessionStreamBroadcaster_BroadcastsRuntimeStorageNotification(t *testing.T) {
+	hub := newAccessTestHub(t)
+	eventBus := bus.NewMemoryEventBus(testLogger())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_ = RegisterSessionStreamNotifications(ctx, eventBus, hub, testLogger())
+
+	client := registerAccessClient(t, hub, "client-storage", authn.Identity{UserID: "user-1", Role: authn.RoleMember})
+	raw, err := json.Marshal(map[string]interface{}{"session_id": "session-storage-1"})
+	if err != nil {
+		t.Fatalf("marshal subscribe payload: %v", err)
+	}
+	client.handleSessionSubscribe(&ws.Message{
+		ID: "1", Type: ws.MessageTypeRequest, Action: ws.ActionSessionSubscribe, Payload: raw,
+	})
+
+	sessionID := "session-storage-1"
+	_ = eventBus.Publish(ctx, events.BuildSessionRuntimeStorageSubject(sessionID), bus.NewEvent(
+		events.TaskSessionRuntimeStorageChanged,
+		"test",
+		lifecycle.RuntimeStorageObservation{
+			TaskID: "task-1", SessionID: sessionID, State: "warning",
+			Location: "local_runtime", Revision: 1, Epoch: 1,
+		},
+	))
+
+	timeout := time.After(2 * time.Second)
+	for {
+		select {
+		case raw := <-client.send:
+			var msg ws.Message
+			if err := json.Unmarshal(raw.data, &msg); err == nil && msg.Action == ws.ActionSessionRuntimeStorageChanged {
+				return
+			}
+		case raw := <-client.controlSend:
+			var msg ws.Message
+			if err := json.Unmarshal(raw.data, &msg); err == nil && msg.Action == ws.ActionSessionRuntimeStorageChanged {
+				return
+			}
+		case <-timeout:
+			t.Fatalf("client did not receive %s", ws.ActionSessionRuntimeStorageChanged)
+		}
+	}
+}
+
+func TestRemoteContinuityRevision(t *testing.T) {
+	hub := newAccessTestHub(t)
+	eventBus := bus.NewMemoryEventBus(testLogger())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_ = RegisterSessionStreamNotifications(ctx, eventBus, hub, testLogger())
+
+	sessionID := "session-recovery-revision"
+	taskID := "task-recovery-revision"
+	client := registerAccessClient(t, hub, "client-recovery", authn.Identity{UserID: "user-1", Role: authn.RoleMember})
+	other := registerAccessClient(t, hub, "client-other", authn.Identity{UserID: "user-1", Role: authn.RoleMember})
+	subscribePayload, err := json.Marshal(map[string]interface{}{"session_id": sessionID})
+	require.NoError(t, err)
+	client.handleSessionSubscribe(&ws.Message{
+		ID: "1", Type: ws.MessageTypeRequest, Action: ws.ActionSessionSubscribe, Payload: subscribePayload,
+	})
+	otherPayload, err := json.Marshal(map[string]interface{}{"session_id": "session-other"})
+	require.NoError(t, err)
+	other.handleSessionSubscribe(&ws.Message{
+		ID: "2", Type: ws.MessageTypeRequest, Action: ws.ActionSessionSubscribe, Payload: otherPayload,
+	})
+
+	require.NoError(t, eventBus.Publish(ctx, events.BuildSessionRecoverySummarySubject(sessionID), bus.NewEvent(
+		events.TaskSessionRecoverySummaryChanged, "test", dto.RecoverySummaryDTO{
+			TaskID: taskID, SessionID: sessionID, Generation: 2, Revision: 5,
+			WorkspaceLifetime: "resource", OutputRecovery: "journaled",
+			OfflineCancellation: "supported", Connection: "connected",
+			HistoryIntegrity: "verified", TurnDisposition: "completed", SafeAction: "none",
+		},
+	)))
+
+	timeout := time.After(2 * time.Second)
+	for {
+		select {
+		case raw := <-client.send:
+			var msg ws.Message
+			if err := json.Unmarshal(raw.data, &msg); err != nil || msg.Action != ws.ActionSessionRecoverySummaryChanged {
+				continue
+			}
+			var payload map[string]interface{}
+			require.NoError(t, json.Unmarshal(msg.Payload, &payload))
+			require.Equal(t, sessionID, payload["session_id"])
+			require.Equal(t, taskID, payload["task_id"])
+			require.Equal(t, float64(2), payload["generation"])
+			require.Equal(t, float64(5), payload["revision"])
+			require.Equal(t, "verified", payload["history_integrity"])
+			select {
+			case unexpected := <-other.send:
+				t.Fatalf("foreign session subscriber received recovery notification: %s", string(unexpected.data))
+			default:
+			}
+			return
+		case raw := <-client.controlSend:
+			var msg ws.Message
+			if err := json.Unmarshal(raw.data, &msg); err != nil || msg.Action != ws.ActionSessionRecoverySummaryChanged {
+				continue
+			}
+			return
+		case <-timeout:
+			t.Fatalf("client did not receive %s", ws.ActionSessionRecoverySummaryChanged)
 		}
 	}
 }

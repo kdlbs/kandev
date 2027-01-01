@@ -27,11 +27,46 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kandev/kandev/internal/sysprompt"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
+
+func TestApplyAgentProjectInstructionsAddsCurrentWorkspaceAndRefreshesMetadata(t *testing.T) {
+	req := &LaunchRequest{
+		TaskDescription: sysprompt.InjectAgentProjectInstructions(
+			"Implement the change",
+			sysprompt.AgentProjectInstructions("coordinator", "/old/context", "/old/repo", []string{"/old/repo"}),
+		),
+		Metadata: map[string]interface{}{"task_description": "stale"},
+		ProjectWorkspace: &ProjectWorkspaceAccess{
+			ContextPath:             "/kandev/agent-projects/project/context",
+			Tier:                    "coordinator",
+			RepositoryWorktreePaths: []string{"/tasks/project/api", "/tasks/project/web"},
+		},
+	}
+
+	err := applyAgentProjectInstructions(req, "/tasks/project/api")
+
+	require.NoError(t, err)
+	require.Contains(t, req.TaskDescription, `"/kandev/agent-projects/project/context"`)
+	require.Contains(t, req.TaskDescription, `"/tasks/project/api"`)
+	require.Contains(t, req.TaskDescription, `"/tasks/project/web"`)
+	require.Contains(t, req.TaskDescription, "create_agent_project_worker_kandev")
+	require.Contains(t, req.TaskDescription, "index.md")
+	require.Contains(t, req.TaskDescription, "If index.md is missing")
+	require.Contains(t, req.TaskDescription, "maintain index links and descriptions")
+	require.NotContains(t, req.TaskDescription, "/old/context")
+	require.Equal(t, req.TaskDescription, req.Metadata["task_description"])
+}
+
+func TestApplyAgentProjectInstructionsRequiresAProjectTier(t *testing.T) {
+	req := &LaunchRequest{ProjectWorkspace: &ProjectWorkspaceAccess{ContextPath: "/context"}}
+	require.ErrorContains(t, applyAgentProjectInstructions(req, "/repo"), "agent project tier is unavailable")
+}
 
 // resumeTestAgent is a minimal agent with a BuildCommand that respects the
 // Resume helper (--resume <session_id>) so we can verify buildAgentCommand
@@ -95,7 +130,7 @@ func TestBuildAgentCommand_ResumeFlag(t *testing.T) {
 	t.Run("CanRecover=true with ACPSessionID includes --resume", func(t *testing.T) {
 		ag := &resumeTestAgent{canRecover: &canRecoverTrue}
 		req := &LaunchRequest{ACPSessionID: "sess-123"}
-		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), req, nil, ag, false)
+		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), req, nil, ag, agentruntime.RuntimeStandalone, false)
 		require.NoError(t, err)
 		require.Contains(t, cmds.initial, "--resume")
 		require.Contains(t, cmds.initial, "sess-123")
@@ -104,7 +139,7 @@ func TestBuildAgentCommand_ResumeFlag(t *testing.T) {
 	t.Run("CanRecover=false with ACPSessionID omits --resume", func(t *testing.T) {
 		ag := &resumeTestAgent{canRecover: &canRecoverFalse}
 		req := &LaunchRequest{ACPSessionID: "sess-123"}
-		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), req, nil, ag, false)
+		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), req, nil, ag, agentruntime.RuntimeStandalone, false)
 		require.NoError(t, err)
 		require.False(t, strings.Contains(cmds.initial, "--resume"),
 			"expected no --resume flag, got: %s", cmds.initial)
@@ -115,7 +150,7 @@ func TestBuildAgentCommand_ResumeFlag(t *testing.T) {
 	t.Run("CanRecover=true with empty ACPSessionID omits --resume", func(t *testing.T) {
 		ag := &resumeTestAgent{canRecover: &canRecoverTrue}
 		req := &LaunchRequest{ACPSessionID: ""}
-		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), req, nil, ag, false)
+		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), req, nil, ag, agentruntime.RuntimeStandalone, false)
 		require.NoError(t, err)
 		require.False(t, strings.Contains(cmds.initial, "--resume"),
 			"expected no --resume flag when ACPSessionID is empty, got: %s", cmds.initial)
@@ -124,14 +159,35 @@ func TestBuildAgentCommand_ResumeFlag(t *testing.T) {
 	t.Run("CanRecover=nil (default true) with ACPSessionID includes --resume", func(t *testing.T) {
 		ag := &resumeTestAgent{canRecover: nil}
 		req := &LaunchRequest{ACPSessionID: "sess-456"}
-		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), req, nil, ag, false)
+		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), req, nil, ag, agentruntime.RuntimeStandalone, false)
 		require.NoError(t, err)
 		require.Contains(t, cmds.initial, "--resume")
 		require.Contains(t, cmds.initial, "sess-456")
 	})
 }
 
+func TestBuildExecutionFromInstanceCarriesSilentRestoreBootSuppression(t *testing.T) {
+	mgr := newTestManager(t)
+	ag := &resumeTestAgent{}
+	request := &LaunchRequest{
+		TaskID: "task-1", SessionID: "session-1", SuppressBootStatusMessage: true,
+	}
+	executorRequest := &ExecutorCreateRequest{
+		InstanceID: "execution-1", TaskID: request.TaskID, SessionID: request.SessionID,
+		AgentConfig: ag, Env: map[string]string{}, Metadata: map[string]interface{}{},
+	}
+	instance := &ExecutorInstance{InstanceID: executorRequest.InstanceID, SessionID: request.SessionID}
+	backend := &MockExecutor{name: executor.NameStandalone}
+
+	execution, err := mgr.buildExecutionFromInstance(
+		context.Background(), request, executorRequest, instance, backend, nil, ag, nil,
+	)
+	require.NoError(t, err)
+	require.True(t, execution.suppressBootStatusMessage)
+}
+
 func TestBuildAgentCommand_UsesManagedNPMRuntimes(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 	mgr := newTestManager(t)
 	tests := []struct {
 		name  string
@@ -162,11 +218,30 @@ func TestBuildAgentCommand_UsesManagedNPMRuntimes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			want := strings.Join(tt.agent.(agents.ManagedNPMRuntimeAgent).ManagedNPMRuntime().CachedACPCommand().Args(), " ")
-			cmds, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, nil, tt.agent, true)
+			if tt.name == "opencode" {
+				want = strings.Join(tt.agent.(agents.ManagedNPMRuntimeAgent).ManagedNPMRuntime().NativeCommand().Args(), " ")
+			}
+			cmds, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, nil, tt.agent, agentruntime.RuntimeStandalone, true)
 			require.NoError(t, err)
 			require.Equal(t, want, cmds.initial)
 		})
 	}
+
+	// opencode-acp opts into NativeBinaryAgent: when the lifecycle probe finds
+	// the standalone binary on PATH the launch uses it directly (the same
+	// binary-first pattern as CodeNomad), and falls back to the managed npx
+	// runtime when it is absent (containers, remotes, fresh hosts).
+	t.Run("opencode-native", func(t *testing.T) {
+		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, nil, agents.NewOpenCodeACP(), agentruntime.RuntimeStandalone, true)
+		require.NoError(t, err)
+		require.Equal(t, "opencode acp --print-logs", cmds.initial)
+	})
+	t.Run("opencode-npx-fallback", func(t *testing.T) {
+		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, nil, agents.NewOpenCodeACP(), agentruntime.RuntimeStandalone, false)
+		require.NoError(t, err)
+		want := strings.Join(agents.NewOpenCodeACP().ManagedNPMRuntime().CachedACPCommand().Args(), " ")
+		require.Equal(t, want, cmds.initial)
+	})
 }
 
 // cliFlagTestAgent is a minimal BuildCommand that produces a stable prefix
@@ -200,7 +275,7 @@ func TestBuildAgentCommand_CLIFlagsAppended(t *testing.T) {
 				{Flag: "--add-dir /shared", Enabled: true},  // must be split
 			},
 		}
-		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, profile, ag, false)
+		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, profile, ag, agentruntime.RuntimeStandalone, false)
 		require.NoError(t, err)
 
 		require.Contains(t, cmds.initial, "--allow-all-tools")
@@ -218,7 +293,7 @@ func TestBuildAgentCommand_CLIFlagsAppended(t *testing.T) {
 				{Flag: `--broken "unterminated`, Enabled: true},
 			},
 		}
-		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, profile, ag, false)
+		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, profile, ag, agentruntime.RuntimeStandalone, false)
 		require.NoError(t, err)
 		// The bad flag is dropped entirely; the launch still produces the
 		// agent's base command so a user with a typo still gets their task
@@ -227,10 +302,23 @@ func TestBuildAgentCommand_CLIFlagsAppended(t *testing.T) {
 	})
 
 	t.Run("nil profile produces bare command", func(t *testing.T) {
-		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, nil, ag, false)
+		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, nil, ag, agentruntime.RuntimeStandalone, false)
 		require.NoError(t, err)
 		require.Equal(t, "copilot --acp", cmds.initial)
 	})
+}
+
+func TestProjectWorkspaceLaunchRequiresSupportedACPAgent(t *testing.T) {
+	req := &LaunchRequest{ProjectWorkspace: &ProjectWorkspaceAccess{ContextPath: "/context"}}
+	if err := validateProjectWorkspaceAgent(req, nil, &cliFlagTestAgent{}); err == nil {
+		t.Fatal("project launch accepted an agent without additional-directory support")
+	}
+	if err := validateProjectWorkspaceAgent(req, nil, agents.NewClaudeACP()); err != nil {
+		t.Fatalf("project launch rejected supported Claude ACP: %v", err)
+	}
+	if err := validateProjectWorkspaceAgent(req, &AgentProfileInfo{CLIPassthrough: true}, agents.NewClaudeACP()); err == nil {
+		t.Fatal("project launch accepted a passthrough profile without ACP root grants")
+	}
 }
 
 func TestBuildAgentCommand_CommandPrefix(t *testing.T) {
@@ -242,9 +330,10 @@ func TestBuildAgentCommand_CommandPrefix(t *testing.T) {
 			ProfileID:     "p1",
 			CommandPrefix: "greywall --",
 		}
-		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, profile, ag, false)
+		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, profile, ag, agentruntime.RuntimeStandalone, false)
 		require.NoError(t, err)
-		require.Equal(t, "greywall -- copilot --acp", cmds.initial)
+		require.Equal(t, "copilot --acp", cmds.initial)
+		require.Equal(t, []string{"greywall", "--"}, cmds.wrapper.Argv)
 	})
 
 	t.Run("prefix precedes appended cli flags", func(t *testing.T) {
@@ -253,14 +342,14 @@ func TestBuildAgentCommand_CommandPrefix(t *testing.T) {
 			CommandPrefix: "greywall --",
 			CLIFlags:      []settingsmodels.CLIFlag{{Flag: "--allow-all-tools", Enabled: true}},
 		}
-		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, profile, ag, false)
+		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, profile, ag, agentruntime.RuntimeStandalone, false)
 		require.NoError(t, err)
-		require.Equal(t, "greywall -- copilot --acp --allow-all-tools", cmds.initial)
+		require.Equal(t, "copilot --acp --allow-all-tools", cmds.initial)
 	})
 
 	t.Run("empty prefix leaves the command unwrapped", func(t *testing.T) {
 		profile := &AgentProfileInfo{ProfileID: "p3"}
-		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, profile, ag, false)
+		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, profile, ag, agentruntime.RuntimeStandalone, false)
 		require.NoError(t, err)
 		require.Equal(t, "copilot --acp", cmds.initial)
 	})
@@ -270,7 +359,7 @@ func TestBuildAgentCommand_CommandPrefix(t *testing.T) {
 			ProfileID:     "p4",
 			CommandPrefix: `greywall "unterminated`,
 		}
-		_, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, profile, ag, false)
+		_, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, profile, ag, agentruntime.RuntimeStandalone, false)
 		require.Error(t, err, "a configured prefix that cannot be resolved must abort the launch")
 	})
 
@@ -287,9 +376,9 @@ func TestBuildAgentCommand_CommandPrefix(t *testing.T) {
 			CommandPrefix: "greywall --",
 			CLIFlags:      []settingsmodels.CLIFlag{{Flag: "--allow-all-tools", Enabled: true}},
 		}
-		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, profile, continueAgent, false)
+		cmds, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, profile, continueAgent, agentruntime.RuntimeStandalone, false)
 		require.NoError(t, err)
-		require.Equal(t, "greywall -- amp threads continue --allow-all-tools", cmds.continue_)
+		require.Equal(t, "amp threads continue --allow-all-tools", cmds.continue_)
 	})
 }
 
@@ -343,7 +432,7 @@ func TestBuildAgentCommand_RejectsInvalidBuiltArgv(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, nil, tt.agent, false)
+			_, err := mgr.buildAgentCommandWithContext(context.Background(), &LaunchRequest{}, nil, tt.agent, agentruntime.RuntimeStandalone, false)
 			require.Error(t, err)
 		})
 	}
@@ -486,22 +575,36 @@ func TestBuildEnvForExecution_ResolvesSecretBackedProfileEnv(t *testing.T) {
 	}
 }
 
-func TestBuildEnvForExecution_FailsClosedWhenProfileSecretIsUnavailable(t *testing.T) {
+// A broken secret reference on one profile env var must not blank the agent's
+// whole launch environment: the bad var is dropped, the rest are delivered
+// (AC-AGENTS-OPENAI-COMPATIBLE-PROVIDERS-004.1).
+func TestBuildEnvForExecution_DropsOnlyTheUnresolvableProfileSecretVar(t *testing.T) {
 	mgr := newTestManager(t)
-	mgr.secretStore = newInMemorySecretStore()
+	store := newInMemorySecretStore()
+	_ = store.Create(context.Background(), &secrets.SecretWithValue{
+		Secret: secrets.Secret{ID: "sec-ok", Name: "ok"},
+		Value:  "revealed",
+	})
+	mgr.secretStore = store
 
-	_, err := mgr.buildEnvForExecution(
+	env, err := mgr.buildEnvForExecution(
 		context.Background(),
 		"exec-1",
 		&LaunchRequest{AgentProfileID: "profile-1"},
 		nil,
-		&AgentProfileInfo{EnvVars: []settingsmodels.ProfileEnvVar{{
-			Key:      "PROFILE_TOKEN",
-			SecretID: "missing-secret",
-		}}},
+		&AgentProfileInfo{EnvVars: []settingsmodels.ProfileEnvVar{
+			{Key: "GOOD_TOKEN", SecretID: "sec-ok"},
+			{Key: "BROKEN_TOKEN", SecretID: "missing-secret"},
+		}},
 	)
-	if err == nil {
-		t.Fatal("buildEnvForExecution succeeded with an unavailable profile secret")
+	if err != nil {
+		t.Fatalf("buildEnvForExecution: %v", err)
+	}
+	if env["GOOD_TOKEN"] != "revealed" {
+		t.Errorf("GOOD_TOKEN = %q, want revealed", env["GOOD_TOKEN"])
+	}
+	if _, present := env["BROKEN_TOKEN"]; present {
+		t.Errorf("BROKEN_TOKEN should have been dropped, got %q", env["BROKEN_TOKEN"])
 	}
 }
 
@@ -899,7 +1002,7 @@ func TestConfigureAndStartAgent_DoesNotSendTaskDescriptionEnv(t *testing.T) {
 		agentctl: client,
 	}
 
-	bootCommand, err := mgr.configureAndStartAgent(context.Background(), execution, "never")
+	bootCommand, err := mgr.configureAndStartAgent(context.Background(), execution)
 	if err != nil {
 		t.Fatalf("configureAndStartAgent() error = %v", err)
 	}
@@ -932,7 +1035,7 @@ func TestConfigureAndStartAgentUsesRuntimeSnapshotWhenProfileSecretIsUnavailable
 	}
 	execution.setRuntimeEnvironment(map[string]string{"PROFILE_ONLY": "captured-value"})
 
-	if _, err := mgr.configureAndStartAgent(context.Background(), execution, "never"); err != nil {
+	if _, err := mgr.configureAndStartAgent(context.Background(), execution); err != nil {
 		t.Fatalf("configureAndStartAgent() error = %v", err)
 	}
 	if configuredEnv["PROFILE_ONLY"] != "captured-value" {
@@ -970,7 +1073,7 @@ func TestConfigureAndStartAgentSendsComposedRuntimeEnvironmentAsOverlay(t *testi
 		"GIT_CONFIG_VALUE_2": "!f() { : kandev-host-gh-bridge; '/old/gh' auth git-credential \"$@\"; }; f",
 	})
 
-	if _, err := mgr.configureAndStartAgent(context.Background(), execution, "never"); err != nil {
+	if _, err := mgr.configureAndStartAgent(context.Background(), execution); err != nil {
 		t.Fatalf("configureAndStartAgent() error = %v", err)
 	}
 	if replaced {
@@ -1000,7 +1103,7 @@ func TestConfigureAndStartAgent_SendsStructuredArgv(t *testing.T) {
 		agentctl:       client,
 	}
 
-	if _, err := mgr.configureAndStartAgent(context.Background(), execution, "never"); err != nil {
+	if _, err := mgr.configureAndStartAgent(context.Background(), execution); err != nil {
 		t.Fatalf("configure and start agent: %v", err)
 	}
 	want := []string{"runner", "two words", "", `C:\tools\agent.exe`}
@@ -1031,7 +1134,7 @@ func TestConfigureAndStartAgent_SpillsLargeWakePayloadEnv(t *testing.T) {
 		agentctl: client,
 	}
 
-	if _, err := mgr.configureAndStartAgent(context.Background(), execution, "never"); err != nil {
+	if _, err := mgr.configureAndStartAgent(context.Background(), execution); err != nil {
 		t.Fatalf("configureAndStartAgent() error = %v", err)
 	}
 	if _, exists := configuredEnv["KANDEV_WAKE_PAYLOAD_JSON"]; exists {
@@ -1187,27 +1290,35 @@ func (p staticManagedGoCacheEnvironment) ExecutionEnvironment(context.Context) (
 	return map[string]string{"GOCACHE": p.path}, nil
 }
 
-func TestPrepareManagedGoCacheEnvironmentOverridesLocalRequest(t *testing.T) {
+func TestPrepareManagedGoCacheEnvironmentPreservesRequestUntilComposition(t *testing.T) {
 	mgr := newTestManager(t)
 	managedPath := filepath.Join(t.TempDir(), "cache", "go-build")
 	mgr.SetManagedGoCacheEnvironmentProvider(staticManagedGoCacheEnvironment{path: managedPath})
+	requestedPath := "/home/user/.cache/go-build"
 	req := &LaunchRequest{
 		ExecutorType: "local_pc",
-		Env:          map[string]string{"GOCACHE": "/home/user/.cache/go-build"},
+		Env:          map[string]string{"GOCACHE": requestedPath},
 	}
 
 	err := mgr.prepareManagedGoCacheEnvironment(context.Background(), req)
 	if err != nil {
 		t.Fatalf("prepareManagedGoCacheEnvironment() error = %v", err)
 	}
-	if got := req.Env["GOCACHE"]; got != managedPath {
-		t.Fatalf("request GOCACHE = %q, want %q", got, managedPath)
+	if got := req.Env["GOCACHE"]; got != requestedPath {
+		t.Fatalf("request GOCACHE = %q, want preserved input %q", got, requestedPath)
 	}
 	if req.managedGoCachePath != managedPath {
 		t.Fatalf("managedGoCachePath = %q, want %q", req.managedGoCachePath, managedPath)
 	}
 	if got, _ := req.Metadata[managedGoCacheMetadataKey].(string); got != managedPath {
 		t.Fatalf("managed cache metadata = %q, want %q", got, managedPath)
+	}
+	resolved, err := mgr.buildEnvForExecution(context.Background(), "exec-1", req, nil, nil)
+	if err != nil {
+		t.Fatalf("buildEnvForExecution() error = %v", err)
+	}
+	if got := resolved["GOCACHE"]; got != managedPath {
+		t.Fatalf("resolved GOCACHE = %q, want managed path %q", got, managedPath)
 	}
 }
 
@@ -1224,11 +1335,13 @@ func TestManagedGoCacheEnvironmentPropagatesToPrepareAndRuntime(t *testing.T) {
 		t.Fatalf("prepareManagedGoCacheEnvironment() error = %v", err)
 	}
 
-	prepareEnv := buildEnvPrepareRequest(req, "/tmp/workspace", executor.NameStandalone).Env
 	runtimeEnv, err := mgr.buildEnvForExecution(context.Background(), "exec-1", req, nil, nil)
 	if err != nil {
 		t.Fatalf("buildEnvForExecution() error = %v", err)
 	}
+	preparedReq := *req
+	preparedReq.Env = runtimeEnv
+	prepareEnv := buildEnvPrepareRequest(&preparedReq, "/tmp/workspace", executor.NameStandalone).Env
 	if prepareEnv["GOCACHE"] != managedPath || runtimeEnv["GOCACHE"] != managedPath {
 		t.Fatalf("GOCACHE diverged: prepare=%q runtime=%q want=%q",
 			prepareEnv["GOCACHE"], runtimeEnv["GOCACHE"], managedPath)
@@ -1387,8 +1500,10 @@ func TestLaunch_UsesPreparedWorkspacePathForWorktree(t *testing.T) {
 func TestLaunch_PublishesPrepareCompletionOnLegacyRouteEnvError(t *testing.T) {
 	log := newTestLogger()
 	eventBus := &MockEventBusWithTracking{}
+	execRegistry := NewExecutorRegistry(log)
+	execRegistry.Register(&MockExecutor{name: executor.NameStandalone})
 	mgr := NewManager(
-		newTestRegistry(), eventBus, nil,
+		newTestRegistry(), eventBus, execRegistry,
 		&MockCredentialsManager{}, &MockProfileResolver{}, nil,
 		ExecutorFallbackWarn, "", log,
 	)
@@ -1645,22 +1760,63 @@ func TestLaunch_PromotesWorkspaceOnlyExecution(t *testing.T) {
 	require.NoError(t, mgr.executionStore.Add(existing))
 
 	req := &LaunchRequest{
-		TaskID:              "task-1",
-		SessionID:           "session-1",
-		AgentProfileID:      "profile-1",
-		ACPSessionID:        "acp-session-abc",
-		PreviousExecutionID: "exec-prev",
+		TaskID:                "task-1",
+		SessionID:             "session-1",
+		AgentProfileID:        "profile-1",
+		ACPSessionID:          "acp-session-abc",
+		PreviousExecutionID:   "exec-prev",
+		TaskScope:             TaskLaunchScopeTask,
+		SessionSettingsPolicy: SessionSettingsPolicyProviderRestored,
 	}
 
 	got, err := mgr.Launch(context.Background(), req)
 	require.NoError(t, err)
 	require.Same(t, existing, got, "Launch must reuse the workspace-only execution, not create a new one")
+	require.Equal(t, TaskLaunchScopeTask, got.TaskScope)
+	require.Equal(t, SessionSettingsPolicyProviderRestored, got.sessionSettingsStartupPolicy())
+	require.Equal(t, SessionSettingsPolicyProviderRestored, got.sessionSettingsProjectionPolicy())
 	require.NotEmpty(t, got.AgentCommand, "AgentCommand must be populated by promotion")
 	require.GreaterOrEqual(t, len(got.AgentArgs), 2, "promotion must populate structured argv")
-	require.Equal(t, []string{"/opt/wrapper dir/wrapper", "--"}, got.AgentArgs[:2],
-		"promotion must preserve the prefix argv token containing spaces")
-	require.Equal(t, "acp-session-abc", got.ACPSessionID, "ACPSessionID must be carried over from the request")
+	require.Equal(t, []string{"/opt/wrapper dir/wrapper", "--"}, got.LaunchWrapper.Argv,
+		"promotion must preserve the separate wrapper token containing spaces")
+	require.Equal(t, "acp-session-abc", got.ACPSessionID(), "ACPSessionID must be carried over from the request")
 	require.True(t, got.isResumedSession, "isResumedSession must be set when PreviousExecutionID is non-empty")
+}
+
+func TestLaunch_PromotesWorkspaceOnlyExecutionWithInitialPrompt(t *testing.T) {
+	for _, workspaceHadPredecessor := range []bool{false, true} {
+		t.Run("workspace_had_predecessor_"+strconv.FormatBool(workspaceHadPredecessor), func(t *testing.T) {
+			mgr := newTestManager(t)
+			mgr.profileResolver = &countingProfileResolver{info: &AgentProfileInfo{
+				ProfileID: "profile-prompt",
+				AgentName: "auggie",
+			}}
+
+			existing := &AgentExecution{
+				ID:               "exec-workspace-only-prompt",
+				SessionID:        "session-prompt",
+				TaskID:           "task-prompt",
+				AgentProfileID:   "profile-prompt",
+				isResumedSession: workspaceHadPredecessor,
+			}
+			require.NoError(t, mgr.executionStore.Add(existing))
+
+			attachment := MessageAttachment{AttachmentID: "attachment-1", Type: "resource", Name: "brief.md"}
+			got, err := mgr.Launch(context.Background(), &LaunchRequest{
+				TaskID:          existing.TaskID,
+				SessionID:       existing.SessionID,
+				AgentProfileID:  existing.AgentProfileID,
+				TaskDescription: "start the requested work",
+				TurnID:          "turn-initial",
+				Attachments:     []MessageAttachment{attachment},
+			})
+			require.NoError(t, err)
+			require.Same(t, existing, got)
+			require.Equal(t, "start the requested work", getTaskDescriptionFromMetadata(got))
+			require.Equal(t, []MessageAttachment{attachment}, getAttachmentsFromMetadata(got))
+			require.Equal(t, "turn-initial", got.promptTurnIDSnapshot())
+		})
+	}
 }
 
 func TestLaunch_DoesNotPromoteWorkspaceExecutionAfterSessionTerminalizes(t *testing.T) {
@@ -2226,6 +2382,7 @@ func TestLaunch_RollsBackWhenTaskCleanupBeginsDuringRegistration(t *testing.T) {
 		upserted: make(chan struct{}),
 		running: &models.ExecutorRunning{
 			SessionID: "session-cleanup-race", ExecutionProfileID: "profile-1", ResumeToken: "resume-token",
+			Runtime: agentruntime.RuntimeStandalone,
 		},
 	}
 	mgr.SetExecutorRunningWriter(writer)
@@ -2252,8 +2409,8 @@ func TestLaunch_RollsBackWhenTaskCleanupBeginsDuringRegistration(t *testing.T) {
 	close(reader.release)
 
 	err := <-errCh
-	if err == nil || !strings.Contains(err.Error(), "cleanup is active") {
-		t.Fatalf("Launch error = %v, want active-cleanup validation", err)
+	if !errors.Is(err, ErrTaskCleanupActive) {
+		t.Fatalf("Launch error = %v, want typed active-cleanup validation", err)
 	}
 	if got := backend.stopCount.Load(); got != 1 {
 		t.Fatalf("StopInstance called %d times, want 1", got)
@@ -2468,10 +2625,10 @@ func TestLaunch_PersistsDockerRuntimeSecrets(t *testing.T) {
 		t.Fatalf("Launch returned error: %v", err)
 	}
 
-	if got := mgr.revealRuntimeSecret(context.Background(), execution.MetadataSnapshot(), MetadataKeyAuthTokenSecret); got != "agentctl-token" {
+	if got := mgr.revealRuntimeSecret(context.Background(), buildRunningFromExecution(execution, nil), MetadataKeyAuthTokenSecret); got != "agentctl-token" {
 		t.Fatalf("revealed auth token = %q, want agentctl-token", got)
 	}
-	if got := mgr.revealRuntimeSecret(context.Background(), execution.MetadataSnapshot(), MetadataKeyBootstrapNonceSecret); got != "bootstrap-nonce" {
+	if got := mgr.revealRuntimeSecret(context.Background(), buildRunningFromExecution(execution, nil), MetadataKeyBootstrapNonceSecret); got != "bootstrap-nonce" {
 		t.Fatalf("revealed bootstrap nonce = %q, want bootstrap-nonce", got)
 	}
 }

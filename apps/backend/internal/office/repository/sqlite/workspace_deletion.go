@@ -60,6 +60,7 @@ func (r *Repository) deleteWorkspaceDataTx(ctx context.Context, tx *sqlx.Tx, wor
 		`DELETE FROM office_run_skills WHERE run_id IN (
 			SELECT id FROM runs WHERE agent_profile_id IN (SELECT id FROM agent_profiles WHERE workspace_id = ?)
 		)`,
+		`DELETE FROM office_run_sessions WHERE workspace_id = ?`,
 		`DELETE FROM runs WHERE agent_profile_id IN (SELECT id FROM agent_profiles WHERE workspace_id = ?)`,
 		`DELETE FROM agent_wakeup_requests WHERE agent_profile_id IN (SELECT id FROM agent_profiles WHERE workspace_id = ?)`,
 		`DELETE FROM agent_continuation_summaries WHERE agent_profile_id IN (SELECT id FROM agent_profiles WHERE workspace_id = ?)`,
@@ -86,10 +87,15 @@ func (r *Repository) deleteWorkspaceDataTx(ctx context.Context, tx *sqlx.Tx, wor
 		`DELETE FROM office_task_tree_holds WHERE workspace_id = ?`,
 		`DELETE FROM office_task_labels WHERE label_id IN (SELECT id FROM office_labels WHERE workspace_id = ?)`,
 		`DELETE FROM office_labels WHERE workspace_id = ?`,
+		`DELETE FROM office_agent_chat_deliveries WHERE comment_id IN (SELECT c.id FROM task_comments c JOIN office_agent_chats a ON a.task_id=c.task_id WHERE a.workspace_id=?)`,
+		`DELETE FROM office_agent_chat_message_projects WHERE comment_id IN (SELECT c.id FROM task_comments c JOIN office_agent_chats a ON a.task_id=c.task_id WHERE a.workspace_id=?)`,
+		`DELETE FROM task_comments WHERE task_id IN (SELECT task_id FROM office_agent_chats WHERE workspace_id=?)`,
+		`DELETE FROM office_agent_chats WHERE workspace_id=?`,
 		`DELETE FROM office_channels WHERE workspace_id = ?`,
 		`DELETE FROM office_approvals WHERE workspace_id = ?`,
 		`DELETE FROM office_activity_log WHERE workspace_id = ?`,
 		`DELETE FROM office_workspace_pauses WHERE workspace_id = ?`,
+		`DELETE FROM office_deferred_assignments WHERE workspace_id = ?`,
 		`DELETE FROM office_routines WHERE workspace_id = ?`,
 		`DELETE FROM office_skills WHERE workspace_id = ?`,
 		`DELETE FROM office_projects WHERE workspace_id = ?`,

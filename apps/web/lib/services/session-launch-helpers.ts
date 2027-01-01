@@ -1,4 +1,8 @@
-import type { LaunchSessionRequest, MessageAttachment } from "./session-launch-service";
+import type {
+  LaunchActivationSource,
+  LaunchSessionRequest,
+  MessageAttachment,
+} from "./session-launch-service";
 import type { TaskPriority } from "@/lib/types/http";
 
 export type LayoutIntentHint = "default" | "plan" | "pr-review" | "keep";
@@ -20,6 +24,7 @@ export function buildStartRequest(
     autoStart?: boolean;
     profileExplicit?: boolean;
     attachments?: MessageAttachment[];
+    mcpServerIds?: string[];
   },
 ): BuildResult {
   return {
@@ -35,6 +40,9 @@ export function buildStartRequest(
       auto_start: opts?.autoStart,
       attachments: opts?.attachments,
       ...(opts?.profileExplicit !== undefined ? { profile_explicit: opts.profileExplicit } : {}),
+      ...(opts?.mcpServerIds && opts.mcpServerIds.length > 0
+        ? { mcp_server_ids: opts.mcpServerIds }
+        : {}),
     },
     layout: opts?.planMode ? "plan" : "default",
   };
@@ -86,23 +94,33 @@ export function buildStartCreatedRequest(
   };
 }
 
-export function buildResumeRequest(taskId: string, sessionId: string): BuildResult {
+export function buildResumeRequest(
+  taskId: string,
+  sessionId: string,
+  opts?: { activationSource?: LaunchActivationSource },
+): BuildResult {
   return {
     request: {
       task_id: taskId,
       intent: "resume",
       session_id: sessionId,
+      ...(opts?.activationSource ? { activation_source: opts.activationSource } : {}),
     },
     layout: "keep",
   };
 }
 
-export function buildRestoreWorkspaceRequest(taskId: string, sessionId: string): BuildResult {
+export function buildRestoreWorkspaceRequest(
+  taskId: string,
+  sessionId: string,
+  activationSource?: LaunchActivationSource,
+): BuildResult {
   return {
     request: {
       task_id: taskId,
       intent: "restore_workspace",
       session_id: sessionId,
+      ...(activationSource ? { activation_source: activationSource } : {}),
     },
     layout: "default",
   };

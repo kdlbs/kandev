@@ -9,7 +9,10 @@ import (
 
 func validateStartupSettings(cfg *Config) error {
 	errs := validateTrustedProxies(cfg)
+	errs = append(errs, configuredValidation(cfg, sqliteReaderConnsKey, sqliteReaderConnsApplies(cfg) && (cfg.Database.SQLiteReaderConns < sqliteReaderConnsMinimum || cfg.Database.SQLiteReaderConns > sqliteReaderConnsMaximum), "database.sqliteReaderConns must be between 1 and 64")...)
 	errs = append(errs, configuredValidation(cfg, "tasks.preparationTimeout", cfg.Tasks.PreparationTimeout <= 0, "tasks.preparationTimeout must be positive")...)
+	errs = append(errs, configuredValidation(cfg, "tasks.stallDetectionThreshold", cfg.Tasks.StallDetectionThreshold <= 0, "tasks.stallDetectionThreshold must be positive")...)
+	errs = append(errs, validateDeliveryRetentionSettings(cfg.Tasks.DeliveryRetention)...)
 	errs = append(errs, configuredValidation(cfg, "limits.ghMaxConcurrent", cfg.Limits.GHMaxConcurrent <= 0, "limits.ghMaxConcurrent must be positive")...)
 	errs = append(errs, configuredValidation(cfg, "limits.gitMaxConcurrent", cfg.Limits.GitMaxConcurrent <= 0, "limits.gitMaxConcurrent must be positive")...)
 	errs = append(errs, configuredValidation(cfg, "limits.lspMaxConnections", cfg.Limits.LSPMaxConnections <= 0, "limits.lspMaxConnections must be positive")...)
@@ -24,12 +27,43 @@ func validateStartupSettings(cfg *Config) error {
 	errs = append(errs, validateRecoveryReadBudget(cfg)...)
 	errs = append(errs, configuredValidation(cfg, "planning.coalesceWindowMs", cfg.Planning.CoalesceWindowMs < 0, "planning.coalesceWindowMs must be zero or greater")...)
 	errs = append(errs, configuredValidation(cfg, "office.schedulerTickMs", cfg.Office.SchedulerTickMs <= 0, "office.schedulerTickMs must be positive")...)
+	// The 8 REQ-OFFICE-LAUNCH-SAFETY/REQ-OFFICE-BACKPRESSURE launch-safety
+	// keys (maxConcurrentInstance, maxConcurrentWorkspace,
+	// workspaceBudgetPerHour, routineBudgetPerHour, promotionAgeMinutes,
+	// maxCausationDepth, selfTriggerAllowance, gateFailureThreshold) are
+	// deliberately absent here: the spec requires a below-minimum value to
+	// clamp to its documented default and log a warning, not fail startup.
+	// See clampOfficeLaunchSafetyConfig, which runs earlier in Load and
+	// mutates cfg before this function ever sees these fields.
 	errs = append(errs, configuredValidation(cfg, "launcher.webPort", cfg.Launcher.WebPort < 1 || cfg.Launcher.WebPort > 65535, "launcher.webPort must be between 1 and 65535")...)
 	errs = append(errs, configuredValidation(cfg, "launcher.healthTimeoutMs", cfg.Launcher.HealthTimeoutMs <= 0, "launcher.healthTimeoutMs must be positive")...)
 	if len(errs) > 0 {
 		return fmt.Errorf("%s", strings.Join(errs, "; "))
 	}
 	return nil
+}
+
+func validateDeliveryRetentionSettings(values DeliveryRetentionConfig) []string {
+	var errs []string
+	if values.PayloadGrace < time.Minute || values.PayloadGrace > 30*24*time.Hour {
+		errs = append(errs, "tasks.deliveryRetention.payloadGrace must be between 1m and 720h")
+	}
+	if values.ReplayAge < time.Hour || values.ReplayAge > 30*24*time.Hour {
+		errs = append(errs, "tasks.deliveryRetention.replayAge must be between 1h and 720h")
+	}
+	if values.ReplayEvents < 100 || values.ReplayEvents > 100000 {
+		errs = append(errs, "tasks.deliveryRetention.replayEvents must be between 100 and 100000")
+	}
+	if values.Interval < 10*time.Second || values.Interval > time.Hour {
+		errs = append(errs, "tasks.deliveryRetention.interval must be between 10s and 1h")
+	}
+	if values.BatchRows < 1 || values.BatchRows > 200 {
+		errs = append(errs, "tasks.deliveryRetention.batchRows must be between 1 and 200")
+	}
+	if values.BatchBytes < 1<<20 || values.BatchBytes > 4<<20 {
+		errs = append(errs, "tasks.deliveryRetention.batchBytes must be between 1048576 and 4194304")
+	}
+	return errs
 }
 
 // validateRecoveryReadBudget rejects a configured combination of

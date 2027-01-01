@@ -1,0 +1,41 @@
+Command: make -C apps/backend build
+Result: PASS
+
+github.com/kandev/kandev/internal/agentctl/server/shell
+github.com/kandev/kandev/internal/agent/mcpconfig
+github.com/kandev/kandev/internal/common/gitbase
+github.com/kandev/kandev/internal/executors/policy
+github.com/kandev/kandev/internal/agent/agents
+github.com/kandev/kandev/internal/health
+github.com/kandev/kandev/internal/events
+github.com/kandev/kandev/internal/agentctl/server/utility
+github.com/kandev/kandev/internal/system/jobs
+github.com/kandev/kandev/internal/task/recoveryclaim
+github.com/kandev/kandev/internal/system/storage
+github.com/kandev/kandev/internal/task/retention
+github.com/kandev/kandev/internal/gitcheckout
+github.com/kandev/kandev/internal/system/storage/workspaces
+github.com/kandev/kandev/internal/mcp/server
+github.com/kandev/kandev/internal/agentctl/server/process
+github.com/kandev/kandev/internal/agentctl/server/instance
+github.com/kandev/kandev/internal/agentctl/server/api
+github.com/kandev/kandev/cmd/agentctl
+Building kandev...
+CGO_ENABLED=1 go build -trimpath -v -tags fts5 -ldflags "-s -w -X main.Version=v0.109.0-78-gc3e459f59b-dirty -X main.Commit=c3e459f59b6616bded7665788c5b1c403387eddd -X main.BuildTime=2026-12-19T00:55:09Z" -o bin/kandev ./cmd/kandev
+Building mock-agent...
+go build -trimpath -v -ldflags "-s -w -X main.Version=v0.109.0-78-gc3e459f59b-dirty -X main.Commit=c3e459f59b6616bded7665788c5b1c403387eddd -X main.BuildTime=2026-12-19T00:55:09Z" -o bin/mock-agent ./cmd/mock-agent
+Building acpdbg...
+go build -trimpath -v -ldflags "-s -w -X main.Version=v0.109.0-78-gc3e459f59b-dirty -X main.Commit=c3e459f59b6616bded7665788c5b1c403387eddd -X main.BuildTime=2026-12-19T00:55:09Z" -o bin/acpdbg ./cmd/acpdbg
+Building codexdbg...
+go build -trimpath -v -ldflags "-s -w -X main.Version=v0.109.0-78-gc3e459f59b-dirty -X main.Commit=c3e459f59b6616bded7665788c5b1c403387eddd -X main.BuildTime=2026-12-19T00:55:09Z" -o bin/codexdbg ./cmd/codexdbg
+Building winjob...
+go build -trimpath -v -ldflags "-s -w -X main.Version=v0.109.0-78-gc3e459f59b-dirty -X main.Commit=c3e459f59b6616bded7665788c5b1c403387eddd -X main.BuildTime=2026-12-19T00:55:09Z" -o bin/winjob ./cmd/winjob
+make[2]: Leaving directory '/root/.kandev/tasks/task-id3ff20689-5362_67sj3yu7/kdlbs-kandev/apps/backend'
+
+Command: make -C apps/backend build-e2e-delivery-fixture build-e2e-send-now-fixture
+Result: PASS
+
+make[2]: Entering directory '/root/.kandev/tasks/task-id3ff20689-5362_67sj3yu7/kdlbs-kandev/apps/backend'
+go test -c -trimpath -tags fts5 -o bin/e2e-delivery-fixture ./internal/agent/runtime/lifecycle
+go test -c -trimpath -tags fts5 -o bin/e2e-send-now-fixture ./internal/orchestrator
+make[2]: Leaving directory '/root/.kandev/tasks/task-id3ff20689-5362_67sj3yu7/kdlbs-kandev/apps/backend'

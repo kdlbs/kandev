@@ -8,18 +8,16 @@ import { Button } from "@kandev/ui/button";
 import { Card, CardContent } from "@kandev/ui/card";
 import { Separator } from "@kandev/ui/separator";
 import { IconTerminal2 } from "@tabler/icons-react";
-import { useAppStoreApi } from "@/components/state-provider";
-import { fetchExecutor, listExecutors, updateExecutor } from "@/lib/api/domains/settings-api";
-import { SSHConnectionCard } from "@/components/settings/ssh-connection-card";
-import type { SSHExecutorConfig } from "@/components/settings/ssh-connection-card";
+import { fetchExecutor } from "@/lib/api/domains/settings-api";
+import { useSaveExecutorConnection } from "@/hooks/domains/settings/use-save-executor-connection";
+import { SSHConnectionEditor } from "@/components/settings/ssh-connections/executor-editor";
 import { SSHSessionsCard } from "@/components/settings/ssh-sessions-card";
-import { listSSHSessions } from "@/lib/api/domains/ssh-api";
+import { SSHReachabilityCard } from "@/components/settings/ssh-reachability-card";
 import { getExecutorLabel } from "@/lib/executor-icons";
 import {
   buildSSHExecutorConfig,
-  parseSSHExecutorConfig,
+  parseManagedSSHExecutorConfig,
 } from "@/app/settings/executors/new/[type]/ssh-config";
-import type { Executor } from "@/lib/types/http";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 
 const EXECUTORS_ROUTE = "/settings/executors";
@@ -119,22 +117,26 @@ function SSHExecutorView({
   executor: LoadedExecutor;
   onSaved: () => void | Promise<void>;
 }) {
-  const initial = parseSSHExecutorConfig(executor.name, executor.config);
-  const sessionCount = useRunningSessionCount(executor.id);
-  const handleSave = useSaveExecutor(executor.id, onSaved);
+  const initial = parseManagedSSHExecutorConfig(executor.name, executor.config);
+  const buildConfig = useCallback(
+    (cfg: Parameters<typeof buildSSHExecutorConfig>[0]) => ({
+      ...executor.config,
+      ...buildSSHExecutorConfig(cfg),
+    }),
+    [executor.config],
+  );
+  const handleSave = useSaveExecutorConnection(executor.id, buildConfig, onSaved);
 
   return (
     <div className="space-y-8">
       <SSHExecutorHeader executorName={executor.name} />
-      <SSHConnectionCard
-        // The `key` forces a fresh form state when the executor reloads with
-        // updated config so the user sees the new pinned fingerprint.
-        key={`${executor.id}:${executor.config?.ssh_host_fingerprint ?? "none"}`}
+      <SSHConnectionEditor
+        key={`${executor.id}:${initial.connection_id ?? ""}:${initial.connection_stamp ?? ""}`}
         initial={initial}
         onSave={handleSave}
         coordinatedSaveId={`ssh-executor:${executor.id}`}
-        runningSessionCount={sessionCount}
       />
+      <SSHReachabilityCard executorId={executor.id} />
       <SSHSessionsCard executorId={executor.id} />
     </div>
   );
@@ -168,54 +170,5 @@ function SSHExecutorHeader({ executorName }: { executorName: string }) {
       </div>
       <Separator />
     </>
-  );
-}
-
-function useRunningSessionCount(executorId: string): number {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    listSSHSessions(executorId)
-      .then((rows) => {
-        if (!cancelled) setCount(rows.length);
-      })
-      .catch(() => {
-        if (!cancelled) setCount(0);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [executorId]);
-  return count;
-}
-
-function useSaveExecutor(executorId: string, onSaved: () => void | Promise<void>) {
-  const store = useAppStoreApi();
-
-  return useCallback(
-    async (cfg: SSHExecutorConfig) => {
-      const config = buildSSHExecutorConfig(cfg);
-      await updateExecutor(executorId, { name: cfg.name, config });
-      // Refresh the store so the executor list reflects the new name + config.
-      try {
-        const fresh = await listExecutors();
-        store.getState().setExecutors(fresh.executors);
-      } catch {
-        // Non-fatal: the local view still reloads via onSaved(). Read the
-        // current snapshot at write time so a WS event that updated the
-        // executor list mid-flight doesn't get overwritten with a stale
-        // captured copy.
-        const current = store.getState().executors.items;
-        store
-          .getState()
-          .setExecutors(
-            current.map((e: Executor) =>
-              e.id === executorId ? { ...e, name: cfg.name, config } : e,
-            ),
-          );
-      }
-      await onSaved();
-    },
-    [executorId, store, onSaved],
   );
 }

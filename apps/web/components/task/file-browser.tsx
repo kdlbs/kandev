@@ -1,43 +1,43 @@
 "use client";
 
-import React, {
-  useEffect,
-  useMemo,
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type Ref,
-} from "react";
+import { TaskFolderPicker } from "./task-folder-picker";
+
+import React, { useEffect, useMemo, useCallback, useRef, useState, type Ref } from "react";
 import { ScrollArea } from "@kandev/ui/scroll-area";
 import type { FileTreeNode, OpenFileTab } from "@/lib/types/backend";
 import { useToast } from "@/components/toast-provider";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import { useMultiSelect } from "@/hooks/use-multi-select";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { isEditableKeydownTarget } from "@/lib/keyboard/utils";
 import { useContextFilesStore } from "@/lib/state/context-files-store";
 import { FileBrowserHeader } from "./file-browser-header";
+import { useFileBrowserOpen } from "./use-file-browser-open";
 import {
   insertNodeInTree,
   removeNodeFromTree,
   shouldShowFileTreeTouchActions,
 } from "./file-browser-parts";
 import { FileBrowserContentArea } from "./file-browser-content-area";
+import { FileTreeRefreshStatus } from "./file-browser-load-state";
 import {
   useFileBrowserTree,
   useScrollPersistence,
   loadNodeChildren,
   toggleFolderExpand,
-  fetchAndOpenFile,
 } from "./file-browser-hooks";
 import { useFileBrowserData } from "./file-browser-data";
+import { labelFileBrowserPath } from "./file-browser-repository-labels";
 import { useFileUploadEntryPoints } from "./use-file-upload-entry-points";
 import { FileUploadStatusList } from "./file-upload-status-list";
 import { FileTreeEditorProvider } from "./file-tree-editor-menu";
-import { computeMoveTargets, getVisiblePaths, moveNodesInTree } from "./file-tree-utils";
+import { getVisiblePaths } from "./file-tree-utils";
+import { executeMoveFiles } from "./file-browser-move";
 import { useFileTreeReveal } from "./file-tree-reveal";
+import { useTaskRepositoryRootsForSession } from "@/hooks/domains/session/use-task-repository-roots";
+import { useFileTreeRootReveal } from "./file-tree-root-reveal";
+import { useFileBrowserRootFocus } from "./use-file-browser-root-focus";
+import { FileBrowserStatus } from "./file-browser-status";
 
 type FileBrowserProps = {
   sessionId: string;
@@ -65,19 +65,10 @@ function useFileBrowserHandlers(
   const addContextFile = useContextFilesStore((state) => state.addFile);
   const [creatingInPath, setCreatingInPath] = useState<string | null>(null);
   const [activeFolderPath, setActiveFolderPath] = useState<string>("");
-  const openFileAbortRef = useRef<AbortController | null>(null);
   const treeStateRef = useRef(treeState);
   treeStateRef.current = treeState;
 
   const { expandedPaths, setExpandedPaths, setTree } = treeState;
-
-  useLayoutEffect(
-    () => () => {
-      openFileAbortRef.current?.abort();
-      openFileAbortRef.current = null;
-    },
-    [sessionId],
-  );
 
   const handleStartCreate = useCallback(() => {
     if (activeFolderPath && !expandedPaths.has(activeFolderPath)) {
@@ -114,31 +105,17 @@ function useFileBrowserHandlers(
     [sessionId],
   );
 
-  const openFileByPath = useCallback(
-    (path: string) => {
-      openFileAbortRef.current?.abort();
-      const controller = new AbortController();
-      openFileAbortRef.current = controller;
-      return fetchAndOpenFile(sessionId, path, onOpenFile, toast, {
-        signal: controller.signal,
-      }).finally(() => {
-        if (openFileAbortRef.current === controller) {
-          openFileAbortRef.current = null;
-        }
-      });
-    },
-    [sessionId, onOpenFile, toast],
-  );
+  const openFileByPath = useFileBrowserOpen(sessionId, onOpenFile);
   const handleCancelCreate = useCallback(() => setCreatingInPath(null), []);
   const handleAddToChatContext = useCallback(
-    (node: FileTreeNode) => {
+    (node: FileTreeNode, displayName = node.name) => {
       addContextFile(sessionId, {
         path: node.path,
-        name: node.name,
+        name: displayName,
         isDirectory: node.is_dir,
       });
       toast({
-        description: t("chat:addedToChatContext", { name: node.name }),
+        description: t("chat:addedToChatContext", { name: displayName }),
         variant: "success",
       });
     },
@@ -159,50 +136,6 @@ function useFileBrowserHandlers(
 
 function isDropInvalid(sources: string[], targetPath: string): boolean {
   return sources.some((s) => s === targetPath || targetPath.startsWith(`${s}/`));
-}
-
-type MoveFilesParams = {
-  sources: string[];
-  targetPath: string;
-  treeState: ReturnType<typeof useFileBrowserTree>;
-  setSelectedPaths: (paths: Set<string>) => void;
-  onRenameFile: (oldPath: string, newPath: string) => Promise<boolean>;
-};
-
-function executeMoveFiles(
-  params: MoveFilesParams,
-  toast: ReturnType<typeof useToast>["toast"],
-  t: TFunction,
-) {
-  const { sources, targetPath, treeState, setSelectedPaths, onRenameFile } = params;
-  const snapshot = treeState.tree;
-
-  // Compute deduplicated target paths before modifying the tree
-  const targets = treeState.tree ? computeMoveTargets(treeState.tree, sources, targetPath) : [];
-  treeState.setTree((prev) => (prev ? moveNodesInTree(prev, sources, targetPath) : prev));
-  setSelectedPaths(new Set());
-
-  const movePromises = targets.map(({ oldPath, newPath }) => onRenameFile(oldPath, newPath));
-
-  Promise.all(movePromises)
-    .then((results) => {
-      if (results.some((ok) => !ok)) {
-        treeState.setTree(snapshot);
-        toast({
-          title: t("task:moveFailed"),
-          description: t("task:moveFailedFiles"),
-          variant: "error",
-        });
-      }
-    })
-    .catch(() => {
-      treeState.setTree(snapshot);
-      toast({
-        title: t("task:moveFailed"),
-        description: t("task:moveFailedUnexpected"),
-        variant: "error",
-      });
-    });
 }
 
 function useDragAndDrop(
@@ -303,13 +236,21 @@ function useDragAndDrop(
   };
 }
 
-function useSelectionInteractions(
-  sessionId: string,
-  treeState: ReturnType<typeof useFileBrowserTree>,
-  containerRef: React.RefObject<HTMLDivElement | null>,
-  activeFilePath: string | null | undefined,
-  onRenameFile?: (oldPath: string, newPath: string) => Promise<boolean>,
-) {
+function useSelectionInteractions({
+  sessionId,
+  treeState,
+  containerRef,
+  activeFilePath,
+  onRenameFile,
+  rootPaths,
+}: {
+  sessionId: string;
+  treeState: ReturnType<typeof useFileBrowserTree>;
+  containerRef: React.RefObject<HTMLDivElement | null>;
+  activeFilePath: string | null | undefined;
+  onRenameFile: ((oldPath: string, newPath: string) => Promise<boolean>) | undefined;
+  rootPaths: string[];
+}) {
   const visiblePaths = useMemo(
     () => (treeState.tree ? getVisiblePaths(treeState.tree, treeState.expandedPaths) : []),
     [treeState.tree, treeState.expandedPaths],
@@ -336,6 +277,14 @@ function useSelectionInteractions(
     tree: treeState.tree,
     setExpandedPaths: treeState.setExpandedPaths,
     isLoading: treeState.isLoading,
+    loadChildren,
+  });
+  useFileTreeRootReveal({
+    rootPaths,
+    tree: treeState.tree,
+    expandedPaths: treeState.expandedPaths,
+    setExpandedPaths: treeState.setExpandedPaths,
+    isLoadingTree: treeState.isLoadingTree,
     loadChildren,
   });
 
@@ -401,16 +350,22 @@ function useFileBrowserViewModel({
   containerRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const data = useFileBrowserData(sessionId, environmentId);
+  const repositoryRoots = useTaskRepositoryRootsForSession(sessionId);
+  const rootPaths = useMemo(
+    () => repositoryRoots.roots.map((root) => root.relativePath).filter(Boolean),
+    [repositoryRoots.roots],
+  );
   useScrollPersistence(sessionId, data.isTreeLoaded, scrollAreaRef, data.treeState.tree);
   const handlers = useFileBrowserHandlers(sessionId, onOpenFile, onCreateFile, data.treeState);
-  const selection = useSelectionInteractions(
+  const selection = useSelectionInteractions({
     sessionId,
-    data.treeState,
+    treeState: data.treeState,
     containerRef,
     activeFilePath,
     onRenameFile,
-  );
-  return { data, handlers, ...selection };
+    rootPaths,
+  });
+  return { data, handlers, ...selection, repositoryRoots };
 }
 
 function FileBrowserTreeContent({
@@ -420,23 +375,32 @@ function FileBrowserTreeContent({
   multiSelect,
   dnd,
   activeFilePath,
-  workspaceBlocked,
+  workspaceReadOnly,
   onDeleteFile,
   onRenameFile,
   onDownloadFile,
   onUploadFilesHere,
   showTouchActions,
+  repositoryRoots,
 }: Omit<FileBrowserProps, "sessionId" | "environmentId" | "onOpenFile" | "onCreateFile"> & {
+  repositoryRoots: ReturnType<typeof useTaskRepositoryRootsForSession>;
   scrollAreaRef: React.RefObject<HTMLDivElement | null>;
   data: ReturnType<typeof useFileBrowserData>;
   handlers: ReturnType<typeof useFileBrowserHandlers>;
   multiSelect: ReturnType<typeof useSelectionInteractions>["multiSelect"];
   dnd: ReturnType<typeof useSelectionInteractions>["dnd"];
-  workspaceBlocked: boolean;
+  workspaceReadOnly: boolean;
   showTouchActions: boolean;
 }) {
-  const { search, isSessionFailed, sessionError, treeState, fileStatuses, workspaceRestoration } =
-    data;
+  const {
+    search,
+    isSessionFailed,
+    sharedAgentctlReady,
+    sessionError,
+    treeState,
+    fileStatuses,
+    workspaceRestoration,
+  } = data;
   const scrollViewportRef = useRef<HTMLDivElement>(null);
   return (
     <ScrollArea
@@ -451,9 +415,12 @@ function FileBrowserTreeContent({
       }}
     >
       <FileBrowserContentArea
+        sessionId={data.sessionId}
         isSearchActive={search.isSearchActive}
         searchResults={search.searchResults}
+        repositoryDisplayLabels={data.repositoryDisplayLabels}
         isSessionFailed={isSessionFailed}
+        sharedAgentctlReady={sharedAgentctlReady}
         sessionError={sessionError}
         loadState={treeState.loadState}
         isLoadingTree={treeState.isLoadingTree}
@@ -468,13 +435,19 @@ function FileBrowserTreeContent({
         visibleLoadingPaths={treeState.visibleLoadingPaths}
         onOpenFile={handlers.openFileByPath}
         onToggleExpand={handlers.toggleExpand}
-        onDeleteFile={workspaceBlocked ? undefined : onDeleteFile}
-        onRenameFile={workspaceBlocked ? undefined : onRenameFile}
+        onDeleteFile={workspaceReadOnly ? undefined : onDeleteFile}
+        onRenameFile={workspaceReadOnly ? undefined : onRenameFile}
         onDownloadFile={onDownloadFile}
-        onUploadFilesHere={workspaceBlocked ? undefined : onUploadFilesHere}
-        onAddToChatContext={handlers.handleAddToChatContext}
+        onUploadFilesHere={workspaceReadOnly ? undefined : onUploadFilesHere}
+        onAddToChatContext={(node) => {
+          const labeledPath = labelFileBrowserPath(node.path, data.repositoryDisplayLabels);
+          handlers.handleAddToChatContext(
+            node,
+            labeledPath === node.path ? node.name : labeledPath,
+          );
+        }}
         showTouchActions={showTouchActions}
-        onCreateFileSubmit={workspaceBlocked ? () => undefined : handlers.handleCreateFileSubmit}
+        onCreateFileSubmit={workspaceReadOnly ? () => undefined : handlers.handleCreateFileSubmit}
         onCancelCreate={handlers.handleCancelCreate}
         onRetry={() => void treeState.loadTree({ resetRetry: true })}
         workspaceRestoration={workspaceRestoration.attempt}
@@ -485,16 +458,28 @@ function FileBrowserTreeContent({
         onSelect={multiSelect.handleClick}
         isDragging={dnd.isDragging}
         dragOverPath={dnd.dragOverPath}
-        onDragStart={workspaceBlocked ? undefined : dnd.handleDragStart}
-        onDragEnd={workspaceBlocked ? undefined : dnd.handleDragEnd}
-        onDragOver={workspaceBlocked ? undefined : dnd.handleDragOver}
-        onDragLeave={workspaceBlocked ? undefined : dnd.handleDragLeave}
-        onDrop={workspaceBlocked ? undefined : dnd.handleDrop}
+        onDragStart={workspaceReadOnly ? undefined : dnd.handleDragStart}
+        onDragEnd={workspaceReadOnly ? undefined : dnd.handleDragEnd}
+        onDragOver={workspaceReadOnly ? undefined : dnd.handleDragOver}
+        onDragLeave={workspaceReadOnly ? undefined : dnd.handleDragLeave}
+        onDrop={workspaceReadOnly ? undefined : dnd.handleDrop}
         selectedCount={multiSelect.selectedPaths.size}
         selectedPaths={multiSelect.selectedPaths}
+        rootsByPath={repositoryRoots.byPath}
       />
     </ScrollArea>
   );
+}
+
+function canShowCreateMenu(
+  workspaceReadOnly: boolean,
+  { onCreateFile, onAddSources }: Pick<FileBrowserProps, "onCreateFile" | "onAddSources">,
+) {
+  return !workspaceReadOnly && Boolean(onCreateFile || onAddSources);
+}
+
+function isWorkspaceBlocked(status: string | null): boolean {
+  return status !== null && status !== "ready";
 }
 
 export function FileBrowser({
@@ -514,25 +499,28 @@ export function FileBrowser({
   const showTouchActions = shouldShowFileTreeTouchActions(isMobile, isFinePointer);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const { data, handlers, multiSelect, dnd, handleClickOutside } = useFileBrowserViewModel({
-    sessionId,
-    environmentId,
-    onOpenFile,
-    onCreateFile,
-    onRenameFile,
-    activeFilePath,
-    scrollAreaRef,
-    containerRef,
-  });
-  const { openFolder, copied, copyPath, search, treeState, fullPath, displayPath } = data;
-  const workspaceBlocked =
-    data.workspaceRestoration.status !== null && data.workspaceRestoration.status !== "ready";
+  const { data, handlers, multiSelect, dnd, handleClickOutside, repositoryRoots } =
+    useFileBrowserViewModel({
+      sessionId,
+      environmentId,
+      onOpenFile,
+      onCreateFile,
+      onRenameFile,
+      activeFilePath,
+      scrollAreaRef,
+      containerRef,
+    });
+  const { folderAction, copied, copyPath, search, treeState, fullPath, displayPath } = data;
+  const workspaceBlocked = isWorkspaceBlocked(data.workspaceRestoration.status);
+  const readOnly = workspaceBlocked || data.isSessionFailed;
+  const canUseTree = !workspaceBlocked && (!data.isSessionFailed || Boolean(treeState.tree));
   const { openPicker, uploads, elements } = useFileUploadEntryPoints(sessionId);
   const handleToolbarUpload = useCallback(
     (mode: "files" | "folder") => openPicker(mode, handlers.activeFolderPath ?? ""),
     [openPicker, handlers.activeFolderPath],
   );
   const handleUploadHere = useCallback((path: string) => openPicker("files", path), [openPicker]);
+  useFileBrowserRootFocus(containerRef, treeState.setExpandedPaths);
   return (
     <FileTreeEditorProvider sessionId={sessionId} treeRootName={treeState.tree?.name}>
       <div
@@ -542,19 +530,21 @@ export function FileBrowser({
         onMouseDown={handleClickOutside}
       >
         <FileBrowserHeader
-          treeLoaded={Boolean(treeState.tree && treeState.loadState === "loaded")}
+          treeLoaded={Boolean(treeState.tree && canUseTree)}
           search={search}
           displayPath={displayPath}
           fullPath={fullPath}
           copied={copied}
           expandedPathsSize={treeState.expandedPaths.size}
           onCopyPath={copyPath}
-          onStartCreate={!workspaceBlocked && onCreateFile ? handlers.handleStartCreate : undefined}
-          onOpenFolder={openFolder}
+          onStartCreate={!readOnly && onCreateFile ? handlers.handleStartCreate : undefined}
+          onOpenFolder={folderAction.open}
+          isOpeningFolder={folderAction.isLoading}
+          isFolderDisabled={folderAction.disabled}
           onCollapseAll={treeState.collapseAll}
-          showCreateButton={!workspaceBlocked && Boolean(onCreateFile)}
-          onUploadFiles={!workspaceBlocked && sessionId ? handleToolbarUpload : undefined}
-          onAddSources={workspaceBlocked ? undefined : onAddSources}
+          showCreateButton={canShowCreateMenu(readOnly, { onCreateFile, onAddSources })}
+          onUploadFiles={!readOnly && sessionId ? handleToolbarUpload : undefined}
+          onAddSources={readOnly ? undefined : onAddSources}
           addSourcesButtonRef={addSourcesButtonRef}
           addSourcesDisabledReason={addSourcesDisabledReason}
         />
@@ -566,13 +556,25 @@ export function FileBrowser({
           multiSelect={multiSelect}
           dnd={dnd}
           activeFilePath={activeFilePath}
-          workspaceBlocked={workspaceBlocked}
+          workspaceReadOnly={readOnly}
           onDeleteFile={onDeleteFile}
           onRenameFile={onRenameFile}
           onDownloadFile={onDownloadFile}
           onUploadFilesHere={sessionId ? handleUploadHere : undefined}
           showTouchActions={showTouchActions}
+          repositoryRoots={repositoryRoots}
         />
+        {canUseTree && (
+          <FileTreeRefreshStatus
+            tree={treeState.tree}
+            loadState={treeState.loadState}
+            isLoadingTree={treeState.isLoadingTree}
+            loadError={treeState.loadError}
+            onRetry={() => treeState.loadTree({ resetRetry: true })}
+          />
+        )}
+        <FileBrowserStatus loading={folderAction.isLoading} />
+        <TaskFolderPicker action={folderAction} />
         <FileUploadStatusList uploads={uploads} />
         {elements}
       </div>

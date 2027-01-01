@@ -4,8 +4,10 @@ system: tasks
 requirements:
   - REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-001
   - REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-002
+  - REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-003
+  - REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004
 created: 2026-08-24
-updated: 2026-09-14
+updated: 2026-12-03
 owners:
   - cfl12
 ---
@@ -14,10 +16,9 @@ owners:
 
 ## Context and boundaries
 
-The task system owns launch gating, typed launch-error projection, and recovery
-actions for a task repository. GitHub remains the source of pull-request state;
-the workspace system resolves repository branches; the UI renders the
-task-owned projection.
+The task system owns launch gating, typed errors, and recovery for task
+repositories. GitHub owns PR state, workspaces resolve branches, and the UI
+renders task-owned projections.
 
 ## Requirement mapping
 
@@ -25,14 +26,15 @@ task-owned projection.
 | --- | --- |
 | REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-001 | PR gate, initial prompt admission, error projection, recovery actions |
 | REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-002 | Error scope, durable session history, shared task surface |
+| REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-003 | Quick Chat retention amendment, retained response contract, recovery and navigation |
+| REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004 | Abandoned materialization recovery amendment |
 
 ## PR gate and launch paths
 
-The auto-start gate selects relevant PRs by explicit repository and PR identity,
-then exact repository/branch identity. It skips only when at least one relevant
-PR exists and every one is merged or closed. An open, empty, unknown, failed
-lookup, or absent PR leaves the normal auto-start path available. Manual launch
-always bypasses this gate.
+Auto-start matches PRs by explicit repository/PR identity, then exact
+repository/branch identity. It skips only when relevant PRs exist and all are
+merged or closed. Open, empty, unknown, failed, or absent results preserve
+normal auto-start. Manual launch bypasses this gate.
 
 The gate stores an informational task error when it suppresses an auto-start.
 The error is stamped from the sorted relevant PR identities and states so the
@@ -75,7 +77,9 @@ session and task-repository identities belong to that task. The request includes
 the current error stamp; stale stamps fail without mutation.
 
 - `retry_default` resolves the live remote default for one repository row and
-  relaunches.
+  relaunches. The [qualified PR base amendment](../../workspaces/system-design/worktree-base-refresh.md#recovery-and-persistence)
+  rejects this action for an explicit cross-repository binding before writes.
+  The action does not authorize replacing that binding with the fork default.
 - `pick_base_branch` validates and persists one selected branch before
   relaunch.
 - `retry_launch` keeps the task-repository settings unchanged and repeats the
@@ -158,6 +162,9 @@ The `ready` and `stopped` states require a non-empty worktree path.
 
 After a materialization error, the materialization owner clears its claim and
 stores the `failed` state. This update remains valid when no worktree path exists.
+The [abandoned materialization recovery amendment](#abandoned-materialization-recovery-amendment-2026-10-12)
+extends this rule to every early exit of the owner and defines when a later
+start can elect a new owner.
 
 ## Branch resolution and persistence
 
@@ -220,6 +227,19 @@ A shared workspace or repository preparation failure uses task scope only when i
 Preserve `task_repository_id` and the originating session correlation when available.
 A repository ID alone does not prove shared impact. Unknown legacy session records remain session-scoped.
 Legacy task metadata without scope remains task-scoped. Reject or safely ignore malformed optional scope values.
+
+For `AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-002.9`, synchronous runtime creation
+and environment registration failures use the early launch reconciliation
+callback. In production, `taskRepositoryAdapter.UpdateTaskStateIfPrimarySessionState`
+delegates to the task service. The write checks the failed session, its primary
+role, and task eligibility together. The task service publishes
+`task.state_changed` for a state change. The orchestrator uses that change
+to trigger parent completion checks.
+
+After reconciliation returns successfully, pass the recorded failure to the
+existing retry callback even when the task was already FAILED. The callback
+checks the current primary flag on the session it already reads for the error
+stamp. The existing scheduler checks the task state and retry budget.
 
 Continue storing current session errors in `task_sessions.metadata.last_agent_error`.
 Store the current shared failure in `tasks.metadata.last_launch_error`, with the existing stamp fencing and recovery validation.
@@ -296,3 +316,85 @@ Shared view models, action guards, stamps, and request state serve both presenta
 - [ADR-2026-08-18-never-started-agent-stall-terminal](../../../decisions/2026-08-18-never-started-agent-stall-terminal.md)
 
 - [Error scope and history decision](../../../decisions/2026-09-14-error-scope-and-history.md)
+
+## Quick Chat retention amendment (2026-10-02, draft)
+
+REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-003 maps to this section.
+
+`httpStartQuickChat` currently rolls back its ephemeral task on any synchronous
+`LaunchSession` error. Retain the task when a session has already been persisted.
+Resolve that session by the newly created task's authoritative primary/session
+records, never by another workspace's most recent session. Persist the safe
+launch error through the existing task/session error machinery before returning
+the failed response. Extend this endpoint's error envelope additively with
+`task_id` and `session_id` when a retained session exists; retain non-2xx status
+and a sanitized error. Extend the typed workspace API error handling so the
+caller can reconcile these identities without parsing English error text.
+No global HTTP-client success semantics change is needed.
+
+Before session allocation, keep the existing cleanup of an unstarted task and
+return an ordinary safe error. The local setup form retains its values and
+inline error, permitting a new request. This distinguishes pre-session form
+failure from an inspectable persisted conversation. Asynchronous failures already
+have an accepted identity and must use existing durable error projection.
+
+`useAgentSelection` must separate whether a response may activate a tab from
+whether the persisted conversation exists. A stale request result upserts its
+returned task/session without deleting it, selecting it, or reopening the
+modal. The current request replaces the setup tab and opens the retained session
+on either success or a typed retained-session error. WS-first and HTTP-first
+orders converge on one identity. Explicit user deletion wins over late responses
+through existing tombstones; a late upsert must not resurrect a deleted tab.
+Unrelated WS updates never supersede request ownership. Review configuration-chat
+start callers for shared reset behavior without extending ordinary-chat changes
+to unrelated runtime contracts.
+
+Render pre-session errors in `QuickChatSetup`, owned above the setup component so
+rerenders do not discard the error or form choices. Persisted failures use
+`QuickChatSessionView`, `TaskLaunchErrorProvider`, preparation progress, and the
+existing error history/recovery surface. Prevent automatic resumption while an
+active launch error exists, scoped to Quick Chat so ordinary stopped-session
+resumption retains its current policy. Retry invokes the existing guarded
+recovery action rather than POSTing a new quick chat. Boot/list/reconnect must
+include failed ephemeral sessions; retain normal authorization and expiration.
+
+Desktop retains the existing dialog and tab strip. Phone retains the shipped
+full-height Quick Chat surface with safe-area padding, fixed navigation and
+composer/footer, and the existing content scroll region. Place pre-session error
+copy above the setup footer; reuse session error cards in persisted conversations.
+This gives error inspection the space of the existing conversation rather than
+opening a nested overlay. All new copy goes through all seven locale catalogs.
+
+Test synchronous post-allocation failures, asynchronous failures, pre-allocation
+errors, tab navigation during a delayed response, explicit deletion racing a late
+response, reload/reconnect, and retry identity. Include mixed healthy/failed tabs.
+Public recovery guidance belongs in `docs/public/tasks-and-workflows.md` when
+implementation lands. See [delivery package](../../../plans/setup-recovery-ux/plan.md).
+
+The [startup amendment](quick-chat-opening-composer.md#startup-acceptance-amendment)
+moves ordinary creation acceptance before preparation. Its background path
+preserves this retention contract.
+
+### Quick Chat launch admission coverage
+
+For a newly allocated ephemeral session, the orchestrator retains the allocated
+identity through initial-prompt persistence and later launch admission failures.
+The prepared-launch failure helper invokes the executor's existing conditional typed
+failure transition, including sanitization, recovery actions and primary-aware
+task reconciliation. Already-settled sessions retain their original error history;
+intentional capacity deferral is not a launch failure. The HTTP handler returns
+the retained identity only after the launch path has attempted this bookkeeping.
+
+Automatic recovery considers task-owned errors and this session's active error.
+A sibling session's error does not block this conversation. Rejecting a late
+response for a tombstoned conversation preserves any pending selection request.
+
+## Abandoned materialization recovery amendment (2026-10-12)
+
+See the [Worktree launch recovery design](worktree-launch-recovery.md) for
+materialization claims, failed launches, and retry.
+
+### Workspace requests during initial launch
+
+See [Workspace requests during initial launch](worktree-launch-recovery.md#workspace-requests-during-initial-launch)
+for coalesced workspace and launch requests.

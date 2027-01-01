@@ -46,6 +46,22 @@ function recentUseMessage(
   };
 }
 
+function repositoryRecentUseMessage(
+  payload: Partial<BackendMessageMap["user.repository_recent_use.updated"]["payload"]>,
+): BackendMessageMap["user.repository_recent_use.updated"] {
+  return {
+    type: "notification",
+    action: "user.repository_recent_use.updated",
+    payload: {
+      workspace_id: "workspace-1",
+      repository_ids: [],
+      revision: 1,
+      updated_at: "2026-12-17T10:00:00Z",
+      ...payload,
+    },
+  };
+}
+
 describe("agent profile recent-use websocket sync", () => {
   it("keeps newer context revisions and accepts independent contexts", () => {
     const store = makeStore();
@@ -81,6 +97,58 @@ describe("agent profile recent-use websocket sync", () => {
     expect(store.getState().agentProfileRecentUse.records.quick_chat?.profileIds).toEqual([
       "profile-chat",
     ]);
+  });
+});
+
+describe("repository recent-use websocket sync", () => {
+  // @covers AC-TASKS-REPO-PICKER-RANKING-003.2
+  it("applies newer workspace revisions and ignores stale events", () => {
+    const store = makeStore();
+    store.setState((state) => ({
+      ...state,
+      repositoryRecentUse: {
+        loaded: true,
+        records: {
+          "workspace-1": {
+            workspaceId: "workspace-1",
+            repositoryIds: ["repo-new"],
+            revision: 3,
+            updatedAt: "later",
+          },
+        },
+      },
+    }));
+
+    const handlers = registerUsersHandlers(store);
+    handlers["user.repository_recent_use.updated"]?.(
+      repositoryRecentUseMessage({ repository_ids: ["repo-old"], revision: 2 }),
+    );
+    handlers["user.repository_recent_use.updated"]?.(
+      repositoryRecentUseMessage({
+        workspace_id: "workspace-2",
+        repository_ids: ["repo-independent"],
+        revision: 1,
+      }),
+    );
+
+    expect(store.getState().repositoryRecentUse.records["workspace-1"]?.repositoryIds).toEqual([
+      "repo-new",
+    ]);
+    expect(store.getState().repositoryRecentUse.records["workspace-2"]?.repositoryIds).toEqual([
+      "repo-independent",
+    ]);
+  });
+
+  it("keeps a workspace-only live notification from claiming the full history was loaded", () => {
+    const store = makeStore();
+    registerUsersHandlers(store)["user.repository_recent_use.updated"]?.(
+      repositoryRecentUseMessage({ repository_ids: ["repo-live"], revision: 1 }),
+    );
+
+    expect(store.getState().repositoryRecentUse.records["workspace-1"]?.repositoryIds).toEqual([
+      "repo-live",
+    ]);
+    expect(store.getState().repositoryRecentUse.loaded).toBe(false);
   });
 });
 
@@ -246,6 +314,44 @@ describe("last seen display websocket sync", () => {
     const handler = registerUsersHandlers(store)["user.settings.updated"];
     handler?.(userSettingsMessage({ last_seen_display: "relative", revision: 1 }));
     expect(store.getState().userSettings.lastSeenDisplay).toBe("absolute");
+  });
+});
+
+describe("message time display websocket sync", () => {
+  it("maps valid and unknown values while preserving omitted values", () => {
+    const store = makeStore();
+    expect(store.getState().userSettings.messageTimeDisplay).toBe("relative");
+    const handler = registerUsersHandlers(store)["user.settings.updated"];
+    handler?.(userSettingsMessage({ message_time_display: "absolute_long" }));
+    expect(store.getState().userSettings.messageTimeDisplay).toBe("absolute_long");
+    handler?.(
+      userSettingsMessage({
+        message_time_display: "unexpected",
+      } as unknown as Partial<BackendMessageMap["user.settings.updated"]["payload"]>),
+    );
+    expect(store.getState().userSettings.messageTimeDisplay).toBe("relative");
+    store.setState((state) => ({
+      ...state,
+      userSettings: { ...state.userSettings, messageTimeDisplay: "absolute_short", revision: 4 },
+    }));
+    handler?.(userSettingsMessage({ revision: 5 }));
+    expect(store.getState().userSettings.messageTimeDisplay).toBe("absolute_short");
+  });
+
+  it("ignores a stale revision carrying an older display value", () => {
+    const store = makeStore();
+    store.setState((state) => ({
+      ...state,
+      userSettings: {
+        ...state.userSettings,
+        messageTimeDisplay: "absolute_short",
+        revision: 4,
+      },
+    }));
+    registerUsersHandlers(store)["user.settings.updated"]?.(
+      userSettingsMessage({ message_time_display: "relative", revision: 3 }),
+    );
+    expect(store.getState().userSettings.messageTimeDisplay).toBe("absolute_short");
   });
 });
 
@@ -555,6 +661,7 @@ describe("user settings websocket sidebar sync", () => {
             filters: [],
             sort: { key: "state", direction: "asc" },
             group: "state",
+            groupIndent: true,
             collapsedGroups: ["state:todo"],
           },
         ],
@@ -595,6 +702,7 @@ describe("user settings websocket sidebar sync", () => {
           filters: [],
           sort: { key: "state", direction: "asc" },
           group: "state",
+          groupIndent: true,
         },
       },
     }));
@@ -621,6 +729,7 @@ describe("user settings websocket task-create last-used", () => {
       agentProfileId: null,
       executorProfileId: null,
       workflowIdsByWorkspace: {},
+      workspaceSourcesByWorkspace: {},
       synced: false,
     });
   });
@@ -689,6 +798,67 @@ describe("user settings websocket task-create last-used", () => {
   });
 });
 
+const REMEMBERED_EXECUTOR_ID = "executor-1";
+
+describe("user settings websocket Quick Chat remembered setup", () => {
+  it("maps the full workspace-scoped setup and preserves empty source snapshots", () => {
+    const store = makeStore();
+
+    registerUsersHandlers(store)["user.settings.updated"]?.(
+      userSettingsMessage({
+        quick_chat_last_used_by_workspace: {
+          "workspace-1": {
+            agent_profile_id: "agent-1",
+            executor_id: REMEMBERED_EXECUTOR_ID,
+            executor_profile_id: "profile-1",
+            workspace_sources: [],
+          },
+        },
+      }),
+    );
+
+    expect(store.getState().userSettings.quickChatLastUsedByWorkspace).toEqual({
+      "workspace-1": {
+        agentProfileId: "agent-1",
+        executorId: REMEMBERED_EXECUTOR_ID,
+        executorProfileId: "profile-1",
+        workspaceSources: [],
+      },
+    });
+  });
+
+  it("preserves remembered setup when a partial update omits it", () => {
+    const store = makeStore();
+    store.setState((state) => ({
+      ...state,
+      userSettings: {
+        ...state.userSettings,
+        quickChatLastUsedByWorkspace: {
+          "workspace-1": {
+            agentProfileId: "agent-1",
+            executorId: REMEMBERED_EXECUTOR_ID,
+            executorProfileId: "profile-1",
+            workspaceSources: [],
+          },
+        },
+      },
+    }));
+
+    registerUsersHandlers(store)["user.settings.updated"]?.(
+      userSettingsMessage({ keyboard_shortcuts: {} }),
+    );
+
+    expect(store.getState().userSettings.quickChatLastUsedByWorkspace).toEqual({
+      "workspace-1": {
+        agentProfileId: "agent-1",
+        executorId: REMEMBERED_EXECUTOR_ID,
+        executorProfileId: "profile-1",
+        workspaceSources: [],
+      },
+    });
+  });
+});
+
 describe("user settings websocket sidebar draft migration", () => {
   it("preserves an archived clause in a live draft", () => {
     const store = makeStore();
@@ -720,6 +890,7 @@ describe("user settings websocket sidebar settings", () => {
       filters: [],
       sort: { key: "state" as const, direction: "asc" as const },
       group: "state" as const,
+      groupIndent: true,
       collapsedGroups: [],
     };
     store.setState((state) => ({
@@ -733,6 +904,7 @@ describe("user settings websocket sidebar settings", () => {
           filters: [],
           sort: { key: "state", direction: "asc" },
           group: "state",
+          groupIndent: true,
         },
         sidebarTaskPrefs: {
           pinnedTaskIds: ["task-1"],

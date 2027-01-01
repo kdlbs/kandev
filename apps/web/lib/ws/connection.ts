@@ -6,6 +6,13 @@ const listeners = new Set<() => void>();
 
 export function setWebSocketClient(client: WebSocketClient | null) {
   activeClient = client;
+  if (typeof window !== "undefined") {
+    const e2eWindow = window as Window & {
+      __KANDEV_E2E_EXPOSE_STORE__?: boolean;
+      __KANDEV_E2E_WS__?: WebSocketClient | null;
+    };
+    if (e2eWindow.__KANDEV_E2E_EXPOSE_STORE__) e2eWindow.__KANDEV_E2E_WS__ = client;
+  }
   for (const listener of listeners) listener();
 }
 

@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run a broad local verification audit only when the user explicitly requests it or PR/CI remediation requires it.
+description: Run broad local verification only on explicit request or when a PR/CI finding requires the broad audit.
 ---
 
 # Verify
@@ -13,7 +13,25 @@ last successfully verified SHA when available.
 
 ## What to do
 
-Run the selected commands once in the primary session. Avoid overlapping full
+[Independent feature review](../feature-workflow/references/review.md)
+uses targeted QA. An instruction to verify a scenario authorizes its
+focused checks. Apply the broad audit only under the entry rules above.
+
+**Read-only review overrides all remediation instructions below.** Run the
+audit, including `make fmt`, only in a disposable checkout matching all
+reviewed inputs. If that is impossible, report the audit blocked. Stop on
+failure or a formatter diff, preserve evidence and return it to the
+implementer. Never repair, stage, commit or push as the reviewer.
+
+Use [selection and rechecks](../qa/references/ui-review.md#select-and-recheck) to explain coverage, investigate failures and preserve the original evidence.
+Include the [rendered UI review](../qa/references/ui-review.md) in the audit.
+Report simplicity and visual quality separately alongside technical results.
+Carry any failed or blocked judgment into the overall verdict.
+Use [control-kandev](../control-kandev/SKILL.md) for missing runtime
+evidence. Reuse relevant current results. Preserve every failed attempt
+and report unexplained intermittent failures even after a passing rerun.
+
+Run the selected commands once in the assigned session. Avoid overlapping full
 suites in the same checkout; wait for a running command to finish before
 starting another. Capture targeted failure evidence instead of repeatedly
 rerunning a broad suite.
@@ -90,12 +108,28 @@ node apps/web/scripts/generate-release-notes.mjs
 node apps/web/scripts/generate-changelog.mjs
 scripts/run-quiet typecheck -- make typecheck
 scripts/run-quiet test -- make test
-scripts/run-quiet lint -- make lint
+# Full-backend Go lint belongs to CI. Select the changed Go files locally.
+scripts/run-quiet backend-lint -- bash scripts/lint-go-changed <changed-go-files>
+scripts/run-quiet lint -- make lint-web lint-harness lint-specs lint-architecture
 ```
 
 After quiet formatting, inspect the intended diff because formatter changes
 still require review. When a quiet command fails, use its returned log path for
 targeted inspection instead of rerunning the command with streamed output.
+
+Large Go package output can bury the actual failure in the execution relay,
+especially when tests emit expected simulated-error logs. Keep the command's
+exit status and capture its output with `scripts/run-quiet` or an explicit
+temporary log, then extract targeted markers before reading the surrounding
+context:
+
+```bash
+rg -n -- '--- FAIL|^FAIL[[:space:]]|panic:|DATA RACE|WARNING: DATA RACE' <log>
+```
+
+Treat truncated tool output as incomplete evidence. Use the extracted package
+and test names to inspect the focused log section, and report the log path with
+the verification result.
 
 ### Disk-constrained runners
 
@@ -200,9 +234,13 @@ That package script runs `pretypecheck` and regenerates
 the web package directly, prefer the package-local script over workspace-filter
 forms so TypeScript runs in the intended package context.
 
-If the aggregate `make lint` wrapper stalls or does not provide useful progress, run the backend and frontend lint checks directly instead and record the substitution in your result:
+For backend lint, follow `apps/backend/AGENTS.md` for file selection, PR-base
+resolution, and resource defaults. Run lint and race/build suites sequentially.
+If lint stalls, inspect its saved log and live process before retrying; a full
+local backend scan requires explicit user authorization and OS-level resource
+limits. For direct lint troubleshooting, use:
 
 ```bash
-make lint-backend
+bash scripts/lint-go-changed <changed-go-files>
 cd apps && pnpm --filter @kandev/web lint
 ```

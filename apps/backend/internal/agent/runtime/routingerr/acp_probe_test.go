@@ -95,3 +95,12 @@ func TestACPProbe_ResolverReturnsNotOK(t *testing.T) {
 		t.Fatal("expected error when resolver yields no command")
 	}
 }
+
+func TestACPProbeAdmissionFailureSkipsProviderClassification(t *testing.T) {
+	probe := NewACPProbe(nil, nil)
+	probe.Admit = func() (func(), error) { return nil, context.Canceled }
+	result := probe.Probe(t.Context(), ProbeInput{})
+	if result.ProbeDenied != context.Canceled || result.Phase == PhaseAuthCheck || result.AutoRetryable {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+}

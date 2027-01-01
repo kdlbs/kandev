@@ -1,11 +1,16 @@
+import { createRemoteExecutorStatusRefresh } from "./remote-executor-status-refresh";
 import { getKubernetesTaskSession } from "@/lib/api/domains/kubernetes-api";
 import { t } from "@/lib/i18n";
 import type { KubernetesSession } from "@/lib/types/http-kubernetes";
 import { getWebSocketClient } from "@/lib/ws/connection";
 
 export type RemoteExecutorStatusData = {
+  shutdown_confirmed?: boolean;
+  is_agent_running?: boolean;
   remote_name?: string;
   remote_state?: string;
+  sandbox_state?: string;
+  session_state?: string;
   remote_created_at?: string;
   remote_checked_at?: string;
   remote_status_error?: string;
@@ -28,6 +33,7 @@ export type RemoteExecutorStatusSnapshot = {
 type Requester = (request: RemoteExecutorStatusRequest) => Promise<RemoteExecutorStatusData> | null;
 
 type Entry = {
+  request?: RemoteExecutorStatusRequest;
   snapshot: RemoteExecutorStatusSnapshot;
   promise: Promise<RemoteExecutorStatusSnapshot> | null;
   listeners: Set<() => void>;
@@ -43,6 +49,9 @@ const MAX_ENTRIES = 128;
 function projectKubernetesStatus(session: KubernetesSession | null): RemoteExecutorStatusData {
   return {
     remote_name: session?.pod_name,
+    ...(session?.workload_type === "sandbox"
+      ? { sandbox_state: session.sandbox_state ?? "unknown", session_state: session.session_state }
+      : {}),
     remote_state: session?.container_state ?? session?.pod_phase ?? "missing",
     remote_created_at: session?.created_at,
     remote_checked_at: new Date().toISOString(),
@@ -77,19 +86,19 @@ function requestRemoteStatus(
   if (executorType === "k8s" && executorId) {
     return getKubernetesTaskSession(executorId, taskId, sessionId).then(projectKubernetesStatus);
   }
-  return (
-    getWebSocketClient()?.request<RemoteExecutorStatusData>(
-      "task.session.status",
-      { task_id: taskId, session_id: sessionId },
-      10000,
-    ) ?? null
+  const client = getWebSocketClient();
+  if (client?.getStatus() !== "connected") return null;
+  return client.request<RemoteExecutorStatusData>(
+    "task.session.status",
+    { task_id: taskId, session_id: sessionId },
+    10000,
   );
 }
 
 export function remoteExecutorStatusScope(request: RemoteExecutorStatusRequest): string {
   return JSON.stringify([
     request.executorType ?? "",
-    request.executorId ?? "",
+    request.executorType === "sprites" ? "" : (request.executorId ?? ""),
     request.taskId,
     request.sessionId,
   ]);
@@ -104,38 +113,79 @@ function notify(entry: Entry): void {
   entry.listeners.forEach((listener) => listener());
 }
 
+function publishUnavailable(entry: Entry): void {
+  entry.snapshot = { status: statusError(), loading: false };
+  entry.failed = true;
+  entry.completedAt = 0;
+  notify(entry);
+}
+
+function prune(entries: Map<string, Entry>, current: Entry): void {
+  const candidates = [...entries.entries()]
+    .filter(([, entry]) => entry !== current && !entry.promise && entry.listeners.size === 0)
+    .sort((left, right) => left[1].lastUsed - right[1].lastUsed);
+  for (const [scope] of candidates) {
+    if (entries.size <= MAX_ENTRIES) break;
+    entries.delete(scope);
+  }
+}
+
+function createEntry(): Entry {
+  return {
+    snapshot: EMPTY_SNAPSHOT,
+    promise: null,
+    listeners: new Set(),
+    completedAt: 0,
+    failed: false,
+    lastUsed: 0,
+  };
+}
+
+function publishSprite(
+  entry: Entry,
+  request: RemoteExecutorStatusRequest,
+  status: RemoteExecutorStatusData,
+) {
+  entry.request = request;
+  // A completed focus check supersedes any hover poll started before it.
+  entry.promise = null;
+  const {
+    shutdown_confirmed,
+    is_agent_running,
+    remote_name,
+    remote_state,
+    remote_checked_at,
+    remote_created_at,
+    remote_status_error,
+  } = status;
+  entry.snapshot = {
+    status: publicRemoteStatus(request, {
+      shutdown_confirmed,
+      is_agent_running,
+      remote_name,
+      remote_state,
+      remote_checked_at,
+      remote_created_at,
+      remote_status_error,
+    }),
+    loading: false,
+  };
+  entry.failed = Boolean(remote_status_error);
+  entry.completedAt = entry.failed ? 0 : Date.now();
+  notify(entry);
+}
+
 export function createRemoteExecutorStatusResource(requester: Requester = requestRemoteStatus) {
   const entries = new Map<string, Entry>();
   let usageCounter = 0;
+  const refresh = createRemoteExecutorStatusRefresh(SUCCESS_FRESHNESS_MS);
 
   function touch(entry: Entry): void {
     entry.lastUsed = ++usageCounter;
   }
 
-  function prune(current: Entry): void {
-    const candidates = [...entries.entries()]
-      .filter(([, entry]) => entry !== current && !entry.promise && entry.listeners.size === 0)
-      .sort((left, right) => left[1].lastUsed - right[1].lastUsed);
-    for (const [scope] of candidates) {
-      if (entries.size <= MAX_ENTRIES) break;
-      entries.delete(scope);
-    }
-  }
-
   function entryFor(scope: string): Entry {
-    const existing = entries.get(scope);
-    if (existing) {
-      touch(existing);
-      return existing;
-    }
-    const entry: Entry = {
-      snapshot: EMPTY_SNAPSHOT,
-      promise: null,
-      listeners: new Set(),
-      completedAt: 0,
-      failed: false,
-      lastUsed: 0,
-    };
+    const entry = entries.get(scope) ?? createEntry();
     entries.set(scope, entry);
     touch(entry);
     return entry;
@@ -146,14 +196,21 @@ export function createRemoteExecutorStatusResource(requester: Requester = reques
     force = false,
   ): Promise<RemoteExecutorStatusSnapshot> | null {
     if (!isValidRemoteExecutorStatusRequest(request)) return null;
-    const entry = entryFor(remoteExecutorStatusScope(request));
+    const scope = remoteExecutorStatusScope(request);
+    const entry = entryFor(scope);
+    entry.request = request;
+    if (entry.listeners.size) activate(scope, entry);
     if (entry.promise) return entry.promise;
     const successIsFresh = Date.now() - entry.completedAt < SUCCESS_FRESHNESS_MS;
     if (!force && entry.snapshot.status && !entry.failed && successIsFresh) {
       return Promise.resolve(entry.snapshot);
     }
     const pending = requester(request);
-    if (!pending) return null;
+    if (!pending) {
+      publishUnavailable(entry);
+      refresh.settled(scope);
+      return null;
+    }
     entry.snapshot = { status: entry.snapshot.status, loading: true };
     notify(entry);
     const promise = pending
@@ -168,22 +225,39 @@ export function createRemoteExecutorStatusResource(requester: Requester = reques
         }),
       )
       .then(({ snapshot, failed }) => {
+        if (entry.promise !== promise) return entry.snapshot;
         entry.snapshot = snapshot;
         entry.failed = failed;
         entry.completedAt = failed ? 0 : Date.now();
         touch(entry);
         notify(entry);
-        prune(entry);
+        prune(entries, entry);
         return snapshot;
       })
       .finally(() => {
         if (entry.promise === promise) entry.promise = null;
+        refresh.settled(scope);
       });
     entry.promise = promise;
     return promise;
   }
 
+  function activate(scope: string, entry: Entry) {
+    if (!entry.request) return;
+    const request = entry.request;
+    const due = (entry.completedAt || Date.now()) + SUCCESS_FRESHNESS_MS;
+    refresh.activate(scope, () => void load(request, true), due);
+  }
+
   return {
+    publishSpriteStatus(taskId: string, sessionId: string, status: RemoteExecutorStatusData) {
+      const request = { taskId, sessionId, executorType: "sprites" };
+      const scope = remoteExecutorStatusScope(request);
+      const entry = entryFor(scope);
+      publishSprite(entry, request, status);
+      prune(entries, entry);
+      refresh.settled(scope);
+    },
     getSnapshot(scope: string): RemoteExecutorStatusSnapshot {
       if (!scope) return EMPTY_SNAPSHOT;
       const entry = entries.get(scope);
@@ -196,7 +270,11 @@ export function createRemoteExecutorStatusResource(requester: Requester = reques
       if (!scope) return () => undefined;
       const entry = entryFor(scope);
       entry.listeners.add(listener);
-      return () => entry.listeners.delete(listener);
+      activate(scope, entry);
+      return () => {
+        entry.listeners.delete(listener);
+        if (entry.listeners.size === 0) refresh.deactivate(scope);
+      };
     },
   };
 }

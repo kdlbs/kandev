@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "attempt": 29,
+  "stage": "scale_cancel_teardown",
+  "result": "completed",
+  "samples": [
+    {
+      "elapsed_ms": 74,
+      "status": "cancelled",
+      "http_status": 200,
+      "days_done": 0,
+      "days_total": 50,
+      "sources_found": 325,
+      "sources_imported": 0,
+      "reader_process_count": 0,
+      "staging_generation_count": 0,
+      "staged_claim_count": 0,
+      "staged_claim_chunk_count": 0,
+      "staged_manifest_page_count": 0,
+      "staged_manifest_item_count": 0,
+      "receipt_count": 0,
+      "receipt_state": "absent",
+      "seal_status": "not_sealed",
+      "published_count": 0,
+      "published_scope_generation": 0,
+      "visible_total_tokens": 0,
+      "projection_pending": false,
+      "last_error_present": false
+    }
+  ],
+  "private_trace_sha256": "7ff8499dc7c2d9d1bd0f8f51cfecd789312249deae060b4c12d4189112e6b858"
+}

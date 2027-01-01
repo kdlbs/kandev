@@ -13,6 +13,8 @@ import (
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
+const queryTrue = "true"
+
 // Handler provides HTTP and WebSocket handlers for secrets CRUD.
 type Handler struct {
 	service *Service
@@ -38,11 +40,15 @@ func (h *Handler) registerHTTP(router *gin.Engine) {
 	api.GET("/secrets", h.httpListSecrets)
 	api.GET("/secrets/:id", h.httpGetSecret)
 	api.GET("/secrets/:id/references", h.httpListSecretReferences)
+	api.GET("/secrets/:id/uses", h.httpListSecretUses)
 	api.PUT("/secrets/:id", h.httpUpdateSecret)
 	api.DELETE("/secrets/:id", h.httpDeleteSecret)
 	api.POST("/secrets/:id/reveal", h.httpRevealSecret)
 	api.POST("/secrets/:id/copy", h.httpCopySecret)
 	api.POST("/secrets/:id/move", h.httpMoveSecret)
+	api.GET("/workspaces/:id/llm-proxy-secret-handles", h.httpListLLMProxyHandles)
+	api.POST("/workspaces/:id/llm-proxy-secret-handles", h.httpCreateLLMProxyHandle)
+	api.DELETE("/workspaces/:id/llm-proxy-secret-handles/:handle_id", h.httpRevokeLLMProxyHandle)
 }
 
 // registerWS registers the secrets WebSocket actions on the dispatcher.
@@ -66,10 +72,16 @@ func (h *Handler) httpCreateSecret(c *gin.Context) {
 		return
 	}
 
-	item, err := h.service.Create(c.Request.Context(), &req)
+	item, err := h.createSecret(c.Request.Context(), &req)
 	if err != nil {
 		h.logger.Error("failed to create secret", zap.Error(err))
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		status := http.StatusBadRequest
+		if errors.Is(err, ErrForbidden) {
+			status = http.StatusForbidden
+		} else if errors.Is(err, ErrWorkspaceAccessDenied) {
+			status = http.StatusNotFound
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusCreated, item)
@@ -78,9 +90,11 @@ func (h *Handler) httpCreateSecret(c *gin.Context) {
 // httpListSecrets handles GET /api/v1/secrets.
 func (h *Handler) httpListSecrets(c *gin.Context) {
 	opts := SecretListOptions{
+		OwnerKind:     SecretOwnerKind(c.Query("owner_kind")),
+		IncludeOrg:    c.Query("include_org") == queryTrue,
 		Scope:         SecretScope(c.Query("scope")),
 		WorkspaceID:   c.Query("workspace_id"),
-		IncludeGlobal: c.Query("include_global") == "true",
+		IncludeGlobal: c.Query("include_global") == queryTrue,
 	}
 	if opts.Scope == "" && opts.WorkspaceID != "" {
 		opts.Scope = ScopeWorkspace
@@ -116,6 +130,10 @@ func (h *Handler) httpListSecretReferences(c *gin.Context) {
 		refs, err = h.service.References(c.Request.Context(), id)
 	}
 	if err != nil {
+		if errors.Is(err, ErrForbidden) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+			return
+		}
 		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrWorkspaceAccessDenied) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "secret not found"})
 			return
@@ -130,6 +148,47 @@ func (h *Handler) httpListSecretReferences(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"references": refs})
 }
 
+// httpListSecretUses handles GET /api/v1/secrets/:id/uses.
+func (h *Handler) httpListSecretUses(c *gin.Context) {
+	if IsOrgSecretID(c.Param("id")) {
+		uses, err := h.service.ListOrgSecretUses(c.Request.Context(), c.Param("id"), 50)
+		if err != nil {
+			status := http.StatusInternalServerError
+			if errors.Is(err, ErrForbidden) {
+				status = http.StatusForbidden
+			} else if errors.Is(err, ErrNotFound) || errors.Is(err, ErrOrgSecretNotPermitted) {
+				status = http.StatusNotFound
+			}
+			c.JSON(status, gin.H{"error": "organization secret usage is unavailable"})
+			return
+		}
+		c.JSON(http.StatusOK, uses)
+		return
+	}
+	workspaceID := c.Query("workspace_id")
+	if workspaceID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "workspace_id is required"})
+		return
+	}
+	uses, err := h.service.ListSharedSecretUses(c.Request.Context(), c.Param("id"), workspaceID, 50)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrNotFound), errors.Is(err, ErrWorkspaceAccessDenied):
+			c.JSON(http.StatusNotFound, gin.H{"error": "secret not found"})
+		case errors.Is(err, ErrForbidden):
+			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+		default:
+			h.logger.Error("failed to list shared secret uses", zap.Error(err))
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list secret uses"})
+		}
+		return
+	}
+	if uses == nil {
+		uses = []*SharedSecretUse{}
+	}
+	c.JSON(http.StatusOK, uses)
+}
+
 // httpUpdateSecret handles PUT /api/v1/secrets/:id.
 func (h *Handler) httpUpdateSecret(c *gin.Context) {
 	id := c.Param("id")
@@ -142,7 +201,13 @@ func (h *Handler) httpUpdateSecret(c *gin.Context) {
 	item, err := h.updateSecret(c, id, &req)
 	if err != nil {
 		h.logger.Error("failed to update secret", zap.Error(err))
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		status := http.StatusBadRequest
+		if errors.Is(err, ErrForbidden) {
+			status = http.StatusForbidden
+		} else if errors.Is(err, ErrWorkspaceAccessDenied) {
+			status = http.StatusNotFound
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, item)
@@ -168,7 +233,11 @@ func (h *Handler) httpRevealSecret(c *gin.Context) {
 	id := c.Param("id")
 	value, err := h.revealSecret(c, id)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		status := http.StatusNotFound
+		if errors.Is(err, ErrForbidden) {
+			status = http.StatusForbidden
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, RevealSecretResponse{Value: value})
@@ -179,9 +248,11 @@ func (h *Handler) httpRevealSecret(c *gin.Context) {
 // wsList handles the secrets.list WebSocket action.
 func (h *Handler) wsList(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
 	var req struct {
-		Scope         SecretScope `json:"scope"`
-		WorkspaceID   string      `json:"workspace_id"`
-		IncludeGlobal bool        `json:"include_global"`
+		OwnerKind     SecretOwnerKind `json:"owner_kind"`
+		IncludeOrg    bool            `json:"include_org"`
+		Scope         SecretScope     `json:"scope"`
+		WorkspaceID   string          `json:"workspace_id"`
+		IncludeGlobal bool            `json:"include_global"`
 	}
 	if err := msg.ParsePayload(&req); err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "invalid payload: "+err.Error(), nil)
@@ -190,7 +261,7 @@ func (h *Handler) wsList(ctx context.Context, msg *ws.Message) (*ws.Message, err
 		req.Scope = ScopeWorkspace
 	}
 	items, err := h.service.ListScoped(ctx, SecretListOptions{
-		Scope: req.Scope, WorkspaceID: req.WorkspaceID, IncludeGlobal: req.IncludeGlobal,
+		Scope: req.Scope, WorkspaceID: req.WorkspaceID, IncludeGlobal: req.IncludeGlobal, OwnerKind: req.OwnerKind, IncludeOrg: req.IncludeOrg,
 	})
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, err.Error(), nil)
@@ -205,7 +276,7 @@ func (h *Handler) wsCreate(ctx context.Context, msg *ws.Message) (*ws.Message, e
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "invalid payload: "+err.Error(), nil)
 	}
 
-	item, err := h.service.Create(ctx, &req)
+	item, err := h.createSecret(ctx, &req)
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, err.Error(), nil)
 	}
@@ -277,34 +348,77 @@ func (h *Handler) getSecret(c *gin.Context, id string) (*Secret, error) {
 // updateSecret updates a secret, resolving workspace-scoped access from the
 // request's workspace_id query parameter.
 func (h *Handler) updateSecret(c *gin.Context, id string, req *UpdateSecretRequest) (*SecretListItem, error) {
-	if workspaceID := c.Query("workspace_id"); workspaceID != "" {
-		return h.service.UpdateWorkspaceSecret(c.Request.Context(), id, workspaceID, req)
+	return h.updateSecretForWorkspace(c.Request.Context(), id, c.Query("workspace_id"), req)
+}
+
+// createSecret creates a secret and publishes its change.
+func (h *Handler) createSecret(ctx context.Context, req *CreateSecretRequest) (*SecretListItem, error) {
+	item, err := h.service.Create(ctx, req)
+	if err == nil {
+		h.service.publishItemChange(ctx, item)
 	}
-	return h.service.Update(c.Request.Context(), id, req)
+	return item, err
 }
 
 // updateSecretForWorkspace updates a secret, targeting the workspace when
 // workspaceID is non-empty and falling back to the global scope otherwise.
 func (h *Handler) updateSecretForWorkspace(ctx context.Context, id, workspaceID string, req *UpdateSecretRequest) (*SecretListItem, error) {
+	var item *SecretListItem
+	var err error
 	if workspaceID != "" {
-		return h.service.UpdateWorkspaceSecret(ctx, id, workspaceID, req)
+		item, err = h.service.UpdateWorkspaceSecret(ctx, id, workspaceID, req)
+	} else {
+		item, err = h.service.Update(ctx, id, req)
 	}
-	return h.service.Update(ctx, id, req)
+	if err == nil {
+		h.service.publishItemChange(ctx, item)
+	}
+	return item, err
 }
 
 // deleteSecret deletes a secret, resolving workspace-scoped access from the
 // request's workspace_id query parameter.
 func (h *Handler) deleteSecret(c *gin.Context, id string) error {
-	return h.deleteSecretForWorkspace(c.Request.Context(), id, c.Query("workspace_id"), c.Query("force") == "true")
+	return h.deleteSecretForWorkspace(c.Request.Context(), id, c.Query("workspace_id"), c.Query("force") == queryTrue)
 }
 
 // deleteSecretForWorkspace deletes a secret, targeting the workspace when
 // workspaceID is non-empty and falling back to the global scope otherwise.
 func (h *Handler) deleteSecretForWorkspace(ctx context.Context, id, workspaceID string, force bool) error {
-	if workspaceID != "" {
-		return h.service.DeleteWorkspaceSecret(ctx, id, workspaceID, force)
+	if IsOrgSecretID(id) {
+		return h.deleteOrgSecretForWorkspace(ctx, id, workspaceID, force)
 	}
-	return h.service.Delete(ctx, id, force)
+	personal := h.service.isPersonalSecret(ctx, id, workspaceID)
+	var err error
+	if workspaceID != "" {
+		err = h.service.DeleteWorkspaceSecret(ctx, id, workspaceID, force)
+	} else {
+		err = h.service.Delete(ctx, id, force)
+	}
+	if err == nil {
+		h.service.publishChange(ctx, workspaceID, personal)
+	}
+	return err
+}
+
+func (h *Handler) deleteOrgSecretForWorkspace(ctx context.Context, id, workspaceID string, force bool) error {
+	if workspaceID != "" {
+		if err := h.service.DeleteWorkspaceSecret(ctx, id, workspaceID, force); err != nil {
+			return err
+		}
+		orgID := ""
+		if identity, err := h.service.orgManager(ctx); err == nil {
+			orgID = identity.OrgID
+		}
+		h.service.publishOrgChange(ctx, id, orgID)
+		return nil
+	}
+	orgID, err := h.service.deleteOrgSecret(ctx, id, force)
+	if err != nil {
+		return err
+	}
+	h.service.publishOrgChange(ctx, id, orgID)
+	return nil
 }
 
 // revealSecret returns a secret's value, resolving workspace-scoped access
@@ -359,10 +473,20 @@ func (h *Handler) httpTransferSecret(c *gin.Context, move bool) {
 // transferSecret dispatches copy/move using the existing source-scoping
 // convention: a non-empty workspace_id selects the workspace-scoped source.
 func (h *Handler) transferSecret(ctx context.Context, id, sourceWorkspaceID string, req *CopySecretRequest, move bool) (*SecretListItem, error) {
-	if move {
-		return h.service.Move(ctx, id, sourceWorkspaceID, req)
+	if !move {
+		item, err := h.service.Copy(ctx, id, sourceWorkspaceID, req)
+		if err == nil {
+			h.service.publishItemChange(ctx, item)
+		}
+		return item, err
 	}
-	return h.service.Copy(ctx, id, sourceWorkspaceID, req)
+	personal := h.service.isPersonalSecret(ctx, id, sourceWorkspaceID)
+	item, err := h.service.Move(ctx, id, sourceWorkspaceID, req)
+	if err == nil {
+		h.service.publishChange(ctx, sourceWorkspaceID, personal)
+		h.service.publishItemChange(ctx, item)
+	}
+	return item, err
 }
 
 // transferError classifies a transfer error into an HTTP status and a safe
@@ -370,8 +494,10 @@ func (h *Handler) transferSecret(ctx context.Context, id, sourceWorkspaceID stri
 // become a sanitized 500 with the details logged server-side.
 func (h *Handler) transferError(err error) (int, string) {
 	switch {
-	case errors.Is(err, ErrSecretValidation):
+	case errors.Is(err, ErrSecretValidation), errors.Is(err, ErrSharedSecretNotTransferable):
 		return http.StatusBadRequest, err.Error()
+	case errors.Is(err, ErrForbidden):
+		return http.StatusForbidden, err.Error()
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrWorkspaceAccessDenied):
 		return http.StatusNotFound, err.Error()
 	case errors.Is(err, ErrSecretNameConflict):
@@ -452,8 +578,10 @@ func (h *Handler) wsTransfer(ctx context.Context, msg *ws.Message, move bool) (*
 // transferWSError maps a transfer error to its WebSocket payload and status.
 func (h *Handler) transferWSError(err error) (string, string) {
 	switch {
-	case errors.Is(err, ErrSecretValidation):
+	case errors.Is(err, ErrSecretValidation), errors.Is(err, ErrSharedSecretNotTransferable):
 		return ws.ErrorCodeBadRequest, err.Error()
+	case errors.Is(err, ErrForbidden):
+		return ws.ErrorCodeForbidden, err.Error()
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrWorkspaceAccessDenied):
 		return ws.ErrorCodeNotFound, err.Error()
 	case errors.Is(err, ErrSecretNameConflict):

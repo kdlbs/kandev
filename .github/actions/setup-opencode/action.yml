@@ -7,8 +7,8 @@ runs:
     - name: Download and verify OpenCode
       shell: bash
       env:
-        OPENCODE_VERSION: v1.17.7
-        OPENCODE_SHA256: 60fe5a92dc9af64ec079348fedde17e12da6a867efe7e8353be8038480607924
+        OPENCODE_VERSION: v1.19.3
+        OPENCODE_SHA256: 13a8fb2978302071b86f9d7e00da9c8895f9cd846978379c3bdc6a5333536c9b
       run: |
         set -euo pipefail
 

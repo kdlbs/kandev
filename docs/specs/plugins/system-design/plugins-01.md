@@ -18,6 +18,8 @@ This design preserves the technical source detail for `REQ-PLUGINS-PLUGINS-001` 
 | Requirement | Design section |
 | --- | --- |
 | `REQ-PLUGINS-PLUGINS-001` | [Migrated source detail](#migrated-source-detail) |
+| `REQ-PLUGINS-PLUGINS-001` (`AC-PLUGINS-PLUGINS-001.14`) | [Host release compatibility](#host-release-compatibility) |
+| `REQ-PLUGINS-PLUGINS-001` (`AC-PLUGINS-PLUGINS-001.22`) | [URL install response deadline](#url-install-response-deadline) |
 
 ## Migrated source detail
 
@@ -72,7 +74,7 @@ surfaces. The core stays small; the ecosystem grows independently.
   ownership, config schema, and optional UI bundle.
 - Plugins SHALL receive events, expose proxied external webhook
   endpoints, and read/write a plugin-scoped KV state — all over gRPC.
-- Plugins are distributed as a signed-or-unsigned release **tarball** and installed
+- Plugins are distributed as a release **tarball** and installed
   either by **URL** (kandev downloads it) or by **manual upload** (multipart file).
   There is no manifest-paste registration step.
 - The Settings > Plugins install dialog SHALL show the primary Install action as
@@ -89,7 +91,7 @@ surfaces. The core stays small; the ecosystem grows independently.
   revocable generic frontend contracts. A provider plugin can participate in native
   task creation, Link menus, desktop/mobile review surfaces, and composer `#` search
   without a host-specific provider branch.
-- The independently consumable, runtime-free `@kandev/plugin-sdk` package is the
+- The independently consumable, runtime-free `@kdlbs/plugin-sdk` package is the
   frontend author contract. Official plugins use its typed `host.context` reads and
   named UI/provider contracts instead of importing or copying private Kandev store,
   React, Zustand, or `@/` application types.
@@ -113,7 +115,6 @@ server/plugin-<goos>-<goarch>[.exe]  # any subset of platforms; host key require
 ui/bundle.js                         # optional (frontend half)
 ui/*.css / assets/icon.svg           # optional
 checksums.txt                        # "sha256  path" for every other file
-checksums.txt.sig                    # OPTIONAL ed25519 signature (unsigned → warn, not blocked)
 ```
 
 `manifest.yaml` declares identity, capabilities, webhooks, config schema, and
@@ -135,7 +136,7 @@ runtime:
     linux-amd64: server/plugin-linux-amd64
     darwin-arm64: server/plugin-darwin-arm64
     # ... any subset; kandev requires the running host's platform key at install time
-min_kandev_version: "0.91.1"                 # required for admin actions
+- `min_kandev_version: "0.91.1"`                 # required for api_read:messages or admin actions
 
 capabilities:
   events: ["task.created", "task.state_changed", "agent.completed"]
@@ -187,7 +188,6 @@ ui:                                            # Native frontend plugin (see "Fr
 status: "active"
 version: "1.0.0"
 install_path: "~/.kandev/plugins/kandev-plugin-slack/1.0.0"
-signed: false
 installed_at: "2026-04-26T10:00:00Z"
 restart_count: 0
 last_error: null
@@ -259,19 +259,20 @@ uploaded tarball:
 1. An administrator calls `POST /api/plugins/install` with JSON `{"url": "..."}`
    (kandev downloads the tarball) or a multipart `package` field (direct upload).
    Auth-disabled single-user instances retain their synthetic administrator.
-2. Kandev verifies `checksums.txt` covers every other file in the tarball and every
-   hash matches (integrity gate, always enforced).
-3. If `checksums.txt.sig` is present, kandev verifies the ed25519 signature; if
-   absent, install proceeds with a surfaced "unsigned plugin" warning (signing is not
-   required in v1 — see "Out of scope").
-4. Kandev parses and validates `manifest.yaml` **before any code runs**: schema, `id`
+2. Kandev verifies that `checksums.txt` covers every other file in the tarball and
+   every SHA-256 hash matches before extraction; see
+   [package-integrity.md](package-integrity.md).
+3. Kandev parses and validates `manifest.yaml` **before any code runs**: schema, `id`
    pattern, capability vocabulary, and that `runtime.executables` contains an entry
    for the host's OS/arch.
-5. Kandev extracts the package to `~/.kandev/plugins/<id>/<version>/` and records the
-   installation (`id`, `version`, `install_path`, capabilities, status).
-6. Kandev spawns the platform-matched binary via `hashicorp/go-plugin`, completes the
+4. Kandev extracts the package to `~/.kandev/plugins/<id>/<version>/`, checks
+   [host release compatibility](#host-release-compatibility), and records the
+   installation (`id`, `version`, `install_path`, capabilities, status). A
+   compatibility rejection removes the fresh version before recording,
+   registration, or activation.
+5. Kandev spawns the platform-matched binary via `hashicorp/go-plugin`, completes the
    handshake (§2 of GRPC-CONTRACT.md) — status `registered` while this is pending.
-7. Handshake succeeds → status `active`. Handshake/spawn failure → status `error`
+6. Handshake succeeds → status `active`. Handshake/spawn failure → status `error`
    (restart retried with backoff; see "State machine"). The failure diagnostic is
    persisted on the record so the operator can see why activation failed and
    retry with **Enable**.
@@ -280,6 +281,68 @@ Uninstall stops the subprocess and removes the record, all installed versions, a
 plugin state (no 24-hour grace period in v1). `POST /api/plugins/register` is removed;
 there is no operator-supplied manifest, no generated credentials, and no cleartext
 secret returned at install time.
+
+### URL install response deadline
+
+The JSON branch of `POST /api/plugins/install` uses a separate write window
+for the final result. The multipart branch uses the normal server deadline.
+Both branches run behind `RequireAdmin`.
+
+After it binds a JSON request with a nonempty URL, `Controller.installFromRequest`
+reads `WriteTimeout` from the server in `http.ServerContextKey`. For a positive
+timeout, the handler uses `http.ResponseController` on the Gin writer to clear
+the write deadline before `Service.InstallFromURL`. If the controller cannot
+clear the deadline, the handler returns the install error before the download.
+The handler sets a fresh deadline of `now + WriteTimeout` on return, before
+`Controller.install` writes the JSON result. If the server has no write
+timeout, the handler proceeds directly to the install.
+
+`Service.InstallFromURL` uses the request context, a 60-second download limit,
+and the package size limit. It passes the downloaded bytes to the existing
+verification and activation pipeline. The handler returns `201` with the
+plugin record and any activation warning. It uses the existing error mapping
+for a failed download, invalid package, or duplicate version.
+
+The Settings > Plugins dialog and marketplace use the same JSON endpoint on
+desktop and phone. They apply the final response through the existing plugin
+list update and error handling.
+
+### Host release compatibility
+
+`internal/plugins/manifest.CheckMinimumKandevVersion` owns the shared
+install-time comparison. `internal/plugins.Service.Install` invokes it after
+verified extraction and before installation persistence, registration, or runtime
+activation. Rejection removes only the freshly extracted version directory.
+`internal/canvas.DistributionService.validateInstallCompatibility` reuses the
+checker before staging an install preparation and wraps failures with
+`ErrInstallIncompatible`; canvas lifecycle and authorization remain unchanged.
+`internal/backendapp/services.go` supplies the stamped host version to both
+services through `SetKandevVersion`.
+
+Keep `NormalizeReleaseVersion` and manifest minimum validation unchanged. The
+running-version path additionally recognizes the published Nightly form
+`vX.Y.Z-nightly.sha<12-lowercase-hex>` (also its unprefixed value), with exactly
+three canonical nonnegative numeric segments. Trim surrounding whitespace as
+for stable host values. No other prerelease, build-metadata, git-describe, or
+malformed Nightly shape becomes a release boundary. This form comes from the
+[npm Nightly decision](../../../decisions/2026-07-31-npm-nightly-release-channel.md),
+`scripts/release/nightly-version.mjs`, and the `tag` emitted by
+`scripts/release/nightly-release.sh`; `release.yml` stamps that tag into
+`main.Version`.
+
+Retain the Nightly suffix for the existing `CompareVersions` comparison against
+the stable minimum. This preserves prerelease ordering: `1.2.4-nightly.sha123456789abc`
+is below `1.2.4` and above `1.2.3`. Do not change the marketplace comparator or
+strip the suffix into a stable version. Validate the minimum through the existing
+stable parser once the host is recognized. Empty minimums and exempt host values
+keep their existing early-return behavior, including the existing validation
+order; independent capability floors remain enforced by manifest validation.
+
+The existing
+[task-dependency floor criterion](../requirements/task-dependency-projection.md#req-plugins-task-deps-001-dependency-projection-on-the-plugin-task-read-model)
+(`AC-PLUGINS-TASK-DEPS-001.16`) already relies on older-host rejection without
+partial registration. The general Nightly criterion closes the shared version
+recognition gap without adding a capability floor or a runtime capability signal.
 
 ### `plugin_state` (SQLite)
 

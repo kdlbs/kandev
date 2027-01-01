@@ -12,8 +12,23 @@ import type { TaskCreateLaunchPreview } from "./task-create-dialog-launch-previe
 afterEach(cleanup);
 
 vi.mock("@/components/workflow-selector-row", () => ({
-  WorkflowSelectorRow: ({ selectedWorkflowId }: { selectedWorkflowId: string | null }) => (
-    <button type="button">Workflow selector {selectedWorkflowId ?? "none"}</button>
+  WorkflowSelectorRow: ({
+    selectedWorkflowId,
+    previewWorkspaceId,
+    workflows,
+  }: {
+    selectedWorkflowId: string | null;
+    previewWorkspaceId?: string | null;
+    workflows: Array<{ id: string }>;
+  }) => (
+    <button
+      type="button"
+      data-testid="workflow-selector-mock"
+      data-preview-workspace-id={previewWorkspaceId ?? ""}
+      data-workflow-ids={workflows.map((item) => item.id).join(",")}
+    >
+      Workflow selector {selectedWorkflowId ?? "none"}
+    </button>
   ),
 }));
 
@@ -23,6 +38,12 @@ vi.mock("@/components/task-create-dialog-dependencies", () => ({
       {value.length > 0 ? `${value.length} dependencies` : "No dependency"}
     </button>
   ),
+}));
+
+vi.mock("@kandev/ui/tooltip", () => ({
+  Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  TooltipTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  TooltipContent: () => null,
 }));
 
 // Capture every render of TaskFormInputs so passthrough-related assertions can
@@ -77,13 +98,14 @@ describe("WorkflowSection", () => {
 
   function renderWorkflowSection(
     effectiveWorkflowId: string | null,
-    workflows = [workflow, secondWorkflow],
+    workflows: Parameters<typeof WorkflowSection>[0]["workflows"] = [workflow, secondWorkflow],
   ) {
     return render(
       <WorkflowSection
         isCreateMode
         isTaskStarted={false}
         workflows={workflows}
+        previewWorkspaceId="workspace-1"
         snapshots={{}}
         effectiveWorkflowId={effectiveWorkflowId}
         onWorkflowChange={() => {}}
@@ -112,12 +134,45 @@ describe("WorkflowSection", () => {
     expect(screen.getByRole("button", { name: /workflow selector wf-1/i })).toBeTruthy();
     expect(screen.queryByTestId("task-create-dependency-slot")).toBeNull();
   });
+
+  // @covers AC-TASKS-CREATE-WORKFLOW-STEPS-001.5
+  it("passes the workspace and visible workflows while retaining locked behavior", () => {
+    renderWorkflowSection("wf-1", [
+      workflow,
+      secondWorkflow,
+      { id: "wf-hidden", name: "Hidden", hidden: true },
+    ]);
+
+    const selector = screen.getByTestId("workflow-selector-mock");
+    expect(selector.getAttribute("data-preview-workspace-id")).toBe("workspace-1");
+    expect(selector.getAttribute("data-workflow-ids")).toBe("wf-1,wf-2");
+
+    cleanup();
+    render(
+      <WorkflowSection
+        isCreateMode
+        isTaskStarted={false}
+        workflowLocked
+        workflows={[workflow, secondWorkflow]}
+        previewWorkspaceId="workspace-1"
+        snapshots={{}}
+        effectiveWorkflowId="wf-1"
+        onWorkflowChange={() => {}}
+        agentProfiles={[]}
+      />,
+    );
+    expect(screen.queryByTestId("workflow-selector-mock")).toBeNull();
+  });
 });
 
 function makeFs(): DialogFormState {
   return {
     blockedBy: [],
     setBlockedBy: () => undefined,
+    mcpServerIds: [],
+    setMcpServerIds: () => undefined,
+    mcpServerIdsDirty: false,
+    setMcpServerIdsDirty: () => undefined,
     taskName: "",
     autopilot: false,
     setAutopilot: () => {},
@@ -157,6 +212,8 @@ function makeFs(): DialogFormState {
     setDiscoverReposLoaded: () => {},
     selectedWorkflowId: null,
     setSelectedWorkflowId: () => {},
+    workflowAgentOverrides: {},
+    setWorkflowAgentOverrides: () => {},
     fetchedSteps: null,
     setFetchedSteps: () => {},
     isCreatingSession: false,
@@ -226,6 +283,25 @@ describe("DialogPromptSection launch preview", () => {
     );
 
     expect(taskFormInputsCalls.at(-1)?.launchPreview).toEqual(launchPreview);
+  });
+});
+
+describe("DialogPromptSection canonical edit hydration", () => {
+  it("keeps the description read-only until canonical hydration resolves", () => {
+    const view = render(
+      <DialogPromptSection
+        isSessionMode={false}
+        isTaskStarted={false}
+        descriptionDisabled
+        initialDescription="bounded"
+        fs={makeFs()}
+        handleKeyDown={(() => {}) as never}
+      />,
+    );
+    expect((view.getByTestId("task-description-textarea") as HTMLTextAreaElement).disabled).toBe(
+      true,
+    );
+    view.unmount();
   });
 });
 
@@ -438,6 +514,48 @@ describe("CreateEditSelectors", () => {
     expect(screen.getByRole("link", { name: /configure credentials/i }).getAttribute("href")).toBe(
       "/settings/executors/exec-profile-1",
     );
+  });
+});
+
+describe("CreateEditSelectors recovery estimates", () => {
+  it("shows recovery information only for the selected profile that has an estimate", () => {
+    const profileOptions: NonNullable<
+      ComponentProps<typeof CreateEditSelectors>["executorProfileOptions"]
+    > = [
+      {
+        value: "sprites-profile",
+        label: "Sprites",
+        recoveryEstimate: {
+          workspace_lifetime: "resource",
+          output_recovery: "journaled",
+          offline_cancellation: "supported",
+        },
+      },
+      { value: "local-profile", label: "Local" },
+    ];
+    const { rerender } = render(
+      <CreateEditSelectors
+        {...createEditSelectorsBaseProps}
+        agentCompatState="compatible"
+        executorProfileOptions={profileOptions}
+        executorProfileId="sprites-profile"
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "View recovery estimates" })).toBeTruthy();
+    expect(screen.queryByTestId("executor-recovery-estimate")).toBeNull();
+
+    rerender(
+      <CreateEditSelectors
+        {...createEditSelectorsBaseProps}
+        agentCompatState="compatible"
+        executorProfileOptions={profileOptions}
+        executorProfileId="local-profile"
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "View recovery estimates" })).toBeNull();
+    expect(screen.queryByTestId("executor-recovery-estimate")).toBeNull();
   });
 });
 

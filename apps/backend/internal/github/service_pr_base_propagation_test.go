@@ -78,6 +78,54 @@ func (u *recordingTaskRepositoryUpdater) UpdateTaskRepositoryBaseBranch(
 }
 
 // @covers AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.12
+func TestSyncTaskPR_DoesNotPropagateBaseForObservation(t *testing.T) {
+	svc, store, _ := setupSyncTest(t)
+	ctx := context.Background()
+	updater := &recordingTaskRepositoryUpdater{}
+	svc.SetTaskRepositoryBaseBranchUpdater(updater)
+	_, created, err := store.CreateTaskPRObservation(ctx, &TaskPR{
+		TaskID:       "task-1",
+		RepositoryID: "repo-1",
+		Owner:        "acme",
+		Repo:         "widgets",
+		PRNumber:     42,
+		PRURL:        "https://github.com/acme/widgets/pull/42",
+		PRTitle:      "Observation",
+		HeadBranch:   "feature/stacked-child",
+		BaseBranch:   "feature/deleted-parent",
+		State:        "open",
+		Source:       TaskPRSourceObservation,
+	})
+	if err != nil || !created {
+		t.Fatalf("CreateTaskPRObservation() created=%v error: %v", created, err)
+	}
+
+	if err := svc.SyncTaskPR(ctx, "task-1", &PRStatus{
+		PR: &PR{
+			Number:     42,
+			RepoOwner:  "acme",
+			RepoName:   "widgets",
+			HeadBranch: "feature/stacked-child",
+			BaseBranch: "main",
+			State:      "open",
+		},
+		OutcomeFieldsPopulated: true,
+	}); err != nil {
+		t.Fatalf("SyncTaskPR() error: %v", err)
+	}
+	if len(updater.calls) != 0 {
+		t.Fatalf("observation propagated base branch to task repository: %#v", updater.calls)
+	}
+	got, err := svc.GetTaskPRByOwnerRepoNumber(ctx, "task-1", "acme", "widgets", 42)
+	if err != nil {
+		t.Fatalf("GetTaskPRByOwnerRepoNumber() error: %v", err)
+	}
+	if got == nil || got.BaseBranch != "main" || got.Source != TaskPRSourceObservation {
+		t.Fatalf("persisted observation = %#v, want base main and observation source", got)
+	}
+}
+
+// @covers AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.12
 func TestSyncTaskPR_PropagatesChangedBaseToTaskRepository(t *testing.T) {
 	svc, store, _ := setupSyncTest(t)
 	ctx := context.Background()

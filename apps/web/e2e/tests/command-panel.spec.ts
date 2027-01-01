@@ -97,7 +97,9 @@ test.describe("Command Panel", () => {
     await expect(dialog.getByText("Go to Settings")).toBeVisible({ timeout: 5_000 });
 
     // Should NOT show a "Files" group — file search is now separate
-    await expect(dialog.getByText("Files").first()).not.toBeVisible({ timeout: 2_000 });
+    await expect(
+      dialog.locator("[cmdk-group-heading]").getByText("Files", { exact: true }),
+    ).toHaveCount(0);
   });
 
   test("common aliases find home commands", async ({ testPage }) => {
@@ -252,6 +254,21 @@ test.describe("Command Panel", () => {
       await session.waitForLoad();
       await session.waitForChatIdle({ timeout: 45_000 });
       await fixture.waitForWorktree(apiClient);
+      await expect
+        .poll(
+          async () => {
+            const response = await apiClient.wsRequest<{
+              results: Array<{ repository_name?: string }>;
+            }>("workspace.files.search", {
+              session_id: fixture.sessionId,
+              query: "README.md",
+              limit: 10,
+            });
+            return response.results.map((file) => file.repository_name ?? "").sort();
+          },
+          { timeout: 45_000, message: "root and nested submodule file inventories are ready" },
+        )
+        .toEqual(["", "vendor/outer", "vendor/outer/vendor/inner"]);
 
       await openFileSearch(testPage);
       const dialog = commandDialog(testPage);
@@ -259,7 +276,7 @@ test.describe("Command Panel", () => {
       await dialog.getByRole("combobox").fill("README.md");
 
       const groups = dialog.getByTestId("file-search-repo-group");
-      await expect(groups).toHaveCount(3, { timeout: 45_000 });
+      await expect(groups).toHaveCount(3);
       await expect(
         dialog.locator('[data-testid="file-search-repo-group"][data-repository=""]'),
       ).toBeVisible();
@@ -360,6 +377,17 @@ test.describe("Command Panel", () => {
     await expect(resultOptions.nth(0).getByTestId("task-state-archived")).toHaveCount(0);
     await expect(resultOptions.nth(0).getByText("Archived", { exact: true })).toHaveCount(0);
 
+    await archivedOption.click({ button: "right" });
+    const actions = testPage.getByTestId("palette-task-actions");
+    await expect(actions.getByText("Delete", { exact: true })).toBeVisible();
+    await testPage.screenshot({
+      path: test.info().outputPath("archived.png"),
+      animations: "disabled",
+    });
+    for (const name of ["Rename", "Archive", "Move to", "Pin"]) {
+      await expect(actions.getByText(name, { exact: true })).toHaveCount(0);
+    }
+    await testPage.keyboard.press("Escape");
     await archivedOption.click();
     await expect(testPage).toHaveURL(new RegExp(`/t/${archivedInProgress.id}$`));
   });
@@ -539,6 +567,9 @@ test.describe("Command Panel", () => {
     const dialog = commandDialog(testPage);
     await expect(dialog).toBeVisible({ timeout: 5_000 });
 
+    await dialog.getByRole("combobox").fill("general settings");
+    await expect(dialog.getByRole("option").first()).toContainText("Go to Settings");
+    await expect(testPage.getByTestId("palette-task-actions-trigger")).toHaveCount(0);
     // Close by pressing Cmd+K again
     await openCommandPanel(testPage);
     await expect(dialog).not.toBeVisible({ timeout: 3_000 });

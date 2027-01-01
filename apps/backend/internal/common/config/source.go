@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"log"
@@ -14,6 +15,7 @@ import (
 	"github.com/kandev/kandev/internal/profiles"
 	"github.com/mitchellh/mapstructure"
 	"github.com/spf13/viper"
+	"gopkg.in/yaml.v3"
 )
 
 // InternalConfigFileEnv pins a managed child process to the configuration
@@ -23,6 +25,15 @@ const (
 	InternalConfigFileEnv     = "KANDEV_INTERNAL_CONFIG_FILE"
 	InternalConfigHomeFileEnv = "KANDEV_INTERNAL_CONFIG_HOME_FILE"
 	windowsOS                 = "windows"
+)
+
+// sqliteReaderConnsKey is the startup-only SQLite reader pool size. The
+// default and bounds mirror internal/db's factory contract.
+const (
+	sqliteReaderConnsKey     = "database.sqliteReaderConns"
+	sqliteReaderConnsDefault = 8
+	sqliteReaderConnsMinimum = 1
+	sqliteReaderConnsMaximum = 64
 )
 
 // ConfigSource records configuration provenance without retaining any decoded
@@ -65,27 +76,48 @@ type configSelection struct {
 // AutomaticEnv during Unmarshal: legacy invalid environment values must retain
 // their fallback behavior instead of turning into typed-config startup errors.
 var yamlOnlyStartupKeys = map[string]struct{}{
-	"server.trustedProxies":              {},
-	"tasks.preparationTimeout":           {},
-	"credentials.file":                   {},
-	"limits.ghMaxConcurrent":             {},
-	"limits.gitMaxConcurrent":            {},
-	"limits.lspMaxConnections":           {},
-	"messageQueue.maxPerSession":         {},
-	"agentctl.idleTimeout":               {},
-	"agentctl.idleReaperInterval":        {},
-	"agentctl.notificationQueueCapacity": {},
-	"agentctl.recoveryDeadline":          {},
-	"agentctl.recoveryReadTimeout":       {},
-	"agentctl.recoveryReadRetries":       {},
-	"agentctl.unownedPeriod":             {},
-	"agentctl.detachedEventLimit":        {},
-	"planning.coalesceWindowMs":          {},
-	"office.schedulerTickMs":             {},
-	"observability.otlpEndpoint":         {},
-	"launcher.webPort":                   {},
-	"launcher.healthTimeoutMs":           {},
-	"launcher.noBrowser":                 {},
+	"server.trustedProxies":                     {},
+	"notifications.webhookAllowPrivateNetworks": {},
+	"notifications.webPushSubject":              {},
+	"notifications.webPushAllowedHosts":         {},
+	"tasks.preparationTimeout":                  {},
+	"tasks.stallDetectionThreshold":             {},
+	"tasks.deliveryRetention.payloadGrace":      {},
+	"tasks.deliveryRetention.replayAge":         {},
+	"tasks.deliveryRetention.replayEvents":      {},
+	"tasks.deliveryRetention.interval":          {},
+	"tasks.deliveryRetention.batchRows":         {},
+	"tasks.deliveryRetention.batchBytes":        {},
+	"credentials.file":                          {},
+	"limits.ghMaxConcurrent":                    {},
+	"limits.gitMaxConcurrent":                   {},
+	sqliteReaderConnsKey:                        {},
+	"limits.lspMaxConnections":                  {},
+	"messageQueue.maxPerSession":                {},
+	"agentctl.idleTimeout":                      {},
+	"agentctl.idleReaperInterval":               {},
+	"agentctl.notificationQueueCapacity":        {},
+	"agentctl.recoveryDeadline":                 {},
+	"agentctl.recoveryReadTimeout":              {},
+	"agentctl.recoveryReadRetries":              {},
+	"agentctl.unownedPeriod":                    {},
+	"agentctl.detachedEventLimit":               {},
+	"planning.coalesceWindowMs":                 {},
+	"office.schedulerTickMs":                    {},
+	officeMaxConcurrentInstanceKey:              {},
+	officeMaxConcurrentWorkspaceKey:             {},
+	officeWorkspaceBudgetPerHourKey:             {},
+	officeRoutineBudgetPerHourKey:               {},
+	officePromotionAgeMinutesKey:                {},
+	officeMaxCausationDepthKey:                  {},
+	officeSelfTriggerAllowanceKey:               {},
+	officeSelfTriggerTotalAllowanceKey:          {},
+	officeGateFailureThresholdKey:               {},
+	"observability.otlpEndpoint":                {},
+	"launcher.webPort":                          {},
+	"launcher.healthTimeoutMs":                  {},
+	"launcher.noBrowser":                        {},
+	"executors.sshReachabilityIntervalSeconds":  {},
 }
 
 func isYAMLOnlyStartupKey(key string) bool {
@@ -172,15 +204,24 @@ func selectConfigFile(configPath, homeDir string) (configSelection, bool, error)
 	return configSelection{}, false, nil
 }
 
-func readSelectedConfig(v *viper.Viper, selection configSelection) error {
+func readSelectedConfig(v *viper.Viper, selection configSelection) (map[string]interface{}, error) {
 	v.SetConfigFile(selection.path)
-	if err := v.ReadInConfig(); err != nil {
-		return fmt.Errorf("read configuration file %q: %w", selection.path, err)
+	contents, err := os.ReadFile(selection.path)
+	if err != nil {
+		return nil, fmt.Errorf("read configuration file %q: %w", selection.path, err)
+	}
+	// Keep raw file values separate because Viper getters can apply AutomaticEnv.
+	var yamlConfig map[string]interface{}
+	if err := yaml.Unmarshal(contents, &yamlConfig); err != nil {
+		return nil, fmt.Errorf("read configuration file %q: %w", selection.path, err)
+	}
+	if err := v.ReadConfig(bytes.NewReader(contents)); err != nil {
+		return nil, fmt.Errorf("read configuration file %q: %w", selection.path, err)
 	}
 	if selection.isHome && v.InConfig("homeDir") {
-		return fmt.Errorf("configuration file %q cannot set homeDir because a home configuration file cannot relocate itself", selection.path)
+		return nil, fmt.Errorf("configuration file %q cannot set homeDir because a home configuration file cannot relocate itself", selection.path)
 	}
-	return nil
+	return yamlConfig, nil
 }
 
 func bindCatalogEnvironment(v *viper.Viper) {
@@ -237,6 +278,18 @@ func envValue(snapshot map[string]string, names ...string) (string, bool) {
 	return "", false
 }
 
+// presentEnv distinguishes an absent environment variable from one that is
+// explicitly present with an empty value. The SQLite reader override treats
+// the latter as an invalid value rather than falling back to YAML.
+func presentEnv(snapshot map[string]string, names ...string) (string, string, bool) {
+	for _, name := range names {
+		if value, ok := snapshot[name]; ok {
+			return value, name, true
+		}
+	}
+	return "", "", false
+}
+
 func applyStartupDefaultsAndEnvironment(
 	cfg *Config,
 	yamlKeys map[string]bool,
@@ -286,12 +339,20 @@ func applyStartupDefaults(cfg *Config, yamlKeys map[string]bool, profileDefaults
 		cfg.Server.TrustedProxies = nil
 	}
 	setDefaultDuration("tasks.preparationTimeout", &cfg.Tasks.PreparationTimeout, 10*time.Minute)
+	setDefaultDuration("tasks.stallDetectionThreshold", &cfg.Tasks.StallDetectionThreshold, 2*time.Hour)
+	setDefaultDuration("tasks.deliveryRetention.payloadGrace", &cfg.Tasks.DeliveryRetention.PayloadGrace, time.Hour)
+	setDefaultDuration("tasks.deliveryRetention.replayAge", &cfg.Tasks.DeliveryRetention.ReplayAge, 24*time.Hour)
+	setDefaultDuration("tasks.deliveryRetention.interval", &cfg.Tasks.DeliveryRetention.Interval, time.Minute)
+	setDefaultInt("tasks.deliveryRetention.replayEvents", &cfg.Tasks.DeliveryRetention.ReplayEvents, 10000)
+	setDefaultInt("tasks.deliveryRetention.batchRows", &cfg.Tasks.DeliveryRetention.BatchRows, 200)
+	setDefaultInt("tasks.deliveryRetention.batchBytes", &cfg.Tasks.DeliveryRetention.BatchBytes, 4<<20)
 	if !yamlKeys["credentials.file"] {
 		cfg.Credentials.File = ""
 	}
 	setDefaultInt("limits.ghMaxConcurrent", &cfg.Limits.GHMaxConcurrent, 8)
 	setDefaultInt("limits.gitMaxConcurrent", &cfg.Limits.GitMaxConcurrent, 12)
 	setDefaultInt("limits.lspMaxConnections", &cfg.Limits.LSPMaxConnections, 8)
+	cfg.Database.SQLiteReaderConns = sqliteReaderConnsDefault
 	setDefaultInt("messageQueue.maxPerSession", &cfg.MessageQueue.MaxPerSession, 10)
 	setDefaultDuration("agentctl.idleTimeout", &cfg.Agentctl.IdleTimeout, time.Hour)
 	setDefaultDuration("agentctl.idleReaperInterval", &cfg.Agentctl.IdleReaperInterval, time.Minute)
@@ -303,6 +364,15 @@ func applyStartupDefaults(cfg *Config, yamlKeys map[string]bool, profileDefaults
 	setDefaultInt("agentctl.detachedEventLimit", &cfg.Agentctl.DetachedEventLimit, 100)
 	setDefaultInt("planning.coalesceWindowMs", &cfg.Planning.CoalesceWindowMs, 300000)
 	setDefaultInt("office.schedulerTickMs", &cfg.Office.SchedulerTickMs, 5000)
+	setDefaultInt("office.maxConcurrentInstance", &cfg.Office.MaxConcurrentInstance, 8)
+	setDefaultInt("office.maxConcurrentWorkspace", &cfg.Office.MaxConcurrentWorkspace, 4)
+	setDefaultInt("office.workspaceBudgetPerHour", &cfg.Office.WorkspaceBudgetPerHour, 120)
+	setDefaultInt("office.routineBudgetPerHour", &cfg.Office.RoutineBudgetPerHour, 20)
+	setDefaultInt("office.promotionAgeMinutes", &cfg.Office.PromotionAgeMinutes, 15)
+	setDefaultInt("office.maxCausationDepth", &cfg.Office.MaxCausationDepth, 8)
+	setDefaultInt("office.selfTriggerAllowance", &cfg.Office.SelfTriggerAllowance, 3)
+	setDefaultInt("office.selfTriggerTotalAllowance", &cfg.Office.SelfTriggerTotalAllowance, 8)
+	setDefaultInt("office.gateFailureThreshold", &cfg.Office.GateFailureThreshold, 3)
 	if !yamlKeys["observability.otlpEndpoint"] {
 		cfg.Observability.OTLPEndpoint = ""
 	}
@@ -311,12 +381,17 @@ func applyStartupDefaults(cfg *Config, yamlKeys map[string]bool, profileDefaults
 	if !yamlKeys["launcher.noBrowser"] {
 		cfg.Launcher.NoBrowser = false
 	}
+	setDefaultInt("executors.sshReachabilityIntervalSeconds", &cfg.Executors.SSHReachabilityIntervalSeconds, 60)
 }
 
 func applyStartupEnvironment(cfg *Config, envSnapshot map[string]string, sources map[string]SettingSource) {
 	applyTrustedProxiesEnv(cfg, envSnapshot, sources)
+	applyBoolEnv("notifications.webhookAllowPrivateNetworks", &cfg.Notifications.WebhookAllowPrivateNetworks, false, envSnapshot, sources)
 	applyDurationEnv("tasks.preparationTimeout", &cfg.Tasks.PreparationTimeout, 10*time.Minute, envSnapshot, sources)
+	applyDurationEnv("tasks.stallDetectionThreshold", &cfg.Tasks.StallDetectionThreshold, 2*time.Hour, envSnapshot, sources)
 	applyStringEnvAllowEmpty("credentials.file", &cfg.Credentials.File, envSnapshot, sources)
+	applyStringEnvAllowEmpty("notifications.webPushSubject", &cfg.Notifications.WebPushSubject, envSnapshot, sources)
+	applyStringEnvAllowEmpty("notifications.webPushAllowedHosts", &cfg.Notifications.WebPushAllowedHosts, envSnapshot, sources)
 	applyPositiveIntEnv("limits.ghMaxConcurrent", &cfg.Limits.GHMaxConcurrent, 8, envSnapshot, sources)
 	applyPositiveIntEnv("limits.gitMaxConcurrent", &cfg.Limits.GitMaxConcurrent, 12, envSnapshot, sources)
 	applyPositiveIntEnv("limits.lspMaxConnections", &cfg.Limits.LSPMaxConnections, 8, envSnapshot, sources)
@@ -336,10 +411,146 @@ func applyStartupEnvironment(cfg *Config, envSnapshot map[string]string, sources
 	// instead of silently substituting the built-in default.
 	applyNonNegativeIntEnv("planning.coalesceWindowMs", &cfg.Planning.CoalesceWindowMs, 300000, envSnapshot, sources)
 	applyPositiveIntEnv("office.schedulerTickMs", &cfg.Office.SchedulerTickMs, 5000, envSnapshot, sources)
+	applyPositiveIntEnv("office.maxConcurrentInstance", &cfg.Office.MaxConcurrentInstance, 8, envSnapshot, sources)
+	applyPositiveIntEnv("office.maxConcurrentWorkspace", &cfg.Office.MaxConcurrentWorkspace, 4, envSnapshot, sources)
+	applyPositiveIntEnv("office.workspaceBudgetPerHour", &cfg.Office.WorkspaceBudgetPerHour, 120, envSnapshot, sources)
+	applyPositiveIntEnv("office.routineBudgetPerHour", &cfg.Office.RoutineBudgetPerHour, 20, envSnapshot, sources)
+	applyPositiveIntEnv("office.promotionAgeMinutes", &cfg.Office.PromotionAgeMinutes, 15, envSnapshot, sources)
+	applyPositiveIntEnv("office.maxCausationDepth", &cfg.Office.MaxCausationDepth, 8, envSnapshot, sources)
+	applyPositiveIntEnv("office.selfTriggerAllowance", &cfg.Office.SelfTriggerAllowance, 3, envSnapshot, sources)
+	applyPositiveIntEnv("office.selfTriggerTotalAllowance", &cfg.Office.SelfTriggerTotalAllowance, 8, envSnapshot, sources)
+	applyPositiveIntEnv("office.gateFailureThreshold", &cfg.Office.GateFailureThreshold, 3, envSnapshot, sources)
 	applyStringEnvAllowEmpty("observability.otlpEndpoint", &cfg.Observability.OTLPEndpoint, envSnapshot, sources)
 	applyBoundedIntEnv("launcher.webPort", &cfg.Launcher.WebPort, 0, 1, 65535, envSnapshot, sources)
 	applyPositiveIntEnv("launcher.healthTimeoutMs", &cfg.Launcher.HealthTimeoutMs, launcherHealthTimeoutDefault(), envSnapshot, sources)
 	applyBoolEnv("launcher.noBrowser", &cfg.Launcher.NoBrowser, false, envSnapshot, sources)
+	applyNonNegativeIntEnv("executors.sshReachabilityIntervalSeconds", &cfg.Executors.SSHReachabilityIntervalSeconds, 60, envSnapshot, sources)
+}
+
+// applySQLiteReaderConns resolves the effective startup value after driver
+// selection. Environment is the higher-priority source: when it is present it
+// is parsed strictly and a lower-priority YAML value is not parsed. When the
+// environment value is absent, the raw YAML value is parsed strictly. A
+// PostgreSQL selection ignores both values so a SQLite-only setting cannot
+// change its startup.
+func applySQLiteReaderConns(cfg *Config, yamlConfig map[string]interface{}, yamlKeys map[string]bool, env map[string]string, sources map[string]SettingSource) (bool, error) {
+	if !sqliteReaderConnsApplies(cfg) {
+		return false, nil
+	}
+	entry, ok := CatalogEntryForKey(sqliteReaderConnsKey)
+	if !ok {
+		return false, nil
+	}
+	if raw, envName, found := presentEnv(env, entry.EnvVars...); found {
+		parsed, err := strconv.Atoi(strings.TrimSpace(raw))
+		if err != nil {
+			return false, fmt.Errorf("%s: invalid integer %q from %s", sqliteReaderConnsKey, raw, envName)
+		}
+		if parsed < sqliteReaderConnsMinimum || parsed > sqliteReaderConnsMaximum {
+			return false, fmt.Errorf("%s: %d is outside the accepted range [%d, %d]", sqliteReaderConnsKey, parsed, sqliteReaderConnsMinimum, sqliteReaderConnsMaximum)
+		}
+		cfg.Database.SQLiteReaderConns = parsed
+		sources[sqliteReaderConnsKey] = SourceEnvironment
+		return false, nil
+	}
+	if !yamlKeys[sqliteReaderConnsKey] {
+		return false, nil
+	}
+	raw, found := selectedYAMLValue(yamlConfig, sqliteReaderConnsKey)
+	if !found {
+		return true, fmt.Errorf("%s: value not found in selected configuration file", sqliteReaderConnsKey)
+	}
+	parsed, err := strconv.Atoi(strings.TrimSpace(fmt.Sprint(raw)))
+	if err != nil {
+		return true, fmt.Errorf("%s: invalid integer %v", sqliteReaderConnsKey, raw)
+	}
+	if parsed < sqliteReaderConnsMinimum || parsed > sqliteReaderConnsMaximum {
+		return true, fmt.Errorf("%s: %d is outside the accepted range [%d, %d]", sqliteReaderConnsKey, parsed, sqliteReaderConnsMinimum, sqliteReaderConnsMaximum)
+	}
+	cfg.Database.SQLiteReaderConns = parsed
+	sources[sqliteReaderConnsKey] = SourceConfiguration
+	return false, nil
+}
+
+// sqliteReaderConnsApplies reports whether the selected database driver uses
+// the SQLite reader pool. The driver is normalized later by validate, so treat
+// an empty value as the SQLite default and compare case-insensitively. An
+// invalid driver is left to the existing driver validation.
+func sqliteReaderConnsApplies(cfg *Config) bool {
+	driver := strings.ToLower(strings.TrimSpace(cfg.Database.Driver))
+	return driver == "" || driver == "sqlite"
+}
+
+func applyDeliveryRetentionEnvironment(cfg *Config, env map[string]string, sources map[string]SettingSource) error {
+	values := &cfg.Tasks.DeliveryRetention
+	if err := applyStrictDurationEnv("tasks.deliveryRetention.payloadGrace", &values.PayloadGrace, time.Minute, 30*24*time.Hour, env, sources); err != nil {
+		return err
+	}
+	if err := applyStrictDurationEnv("tasks.deliveryRetention.replayAge", &values.ReplayAge, time.Hour, 30*24*time.Hour, env, sources); err != nil {
+		return err
+	}
+	if err := applyStrictDurationEnv("tasks.deliveryRetention.interval", &values.Interval, 10*time.Second, time.Hour, env, sources); err != nil {
+		return err
+	}
+	if err := applyStrictIntEnv("tasks.deliveryRetention.replayEvents", &values.ReplayEvents, 100, 100000, env, sources); err != nil {
+		return err
+	}
+	if err := applyStrictIntEnv("tasks.deliveryRetention.batchRows", &values.BatchRows, 1, 200, env, sources); err != nil {
+		return err
+	}
+	return applyStrictIntEnv("tasks.deliveryRetention.batchBytes", &values.BatchBytes, 1<<20, 4<<20, env, sources)
+}
+
+// clampOfficeLaunchSafetyConfig clamps a below-minimum office.*
+// launch-safety value to its documented default and returns a warning
+// naming the key and the rejected value, per
+// AC-OFFICE-LAUNCH-SAFETY-001.5/003.1/004.3/004.8/005.1 and
+// AC-OFFICE-BACKPRESSURE-002.1/003.5: these values must degrade to their
+// default and let boot proceed, not fail startup. Defaults here must stay
+// in sync with applyStartupDefaults's and applyStartupEnvironment's
+// literals for the same keys. Only a YAML-sourced value can still be
+// invalid by the point this runs: applyStartupEnvironment's env path and
+// applyStartupDefaults's default path already resolve to a value >= 1.
+// This is also where the two self-trigger allowances are resolved
+// against each other: AC-OFFICE-LAUNCH-SAFETY-004.8 permits (and does
+// not clamp) a configured total below the per-reason value, but requires
+// a warn-level log naming that the total is now the binding limit.
+func clampOfficeLaunchSafetyConfig(cfg *Config) []string {
+	entries := []struct {
+		key   string
+		value *int
+		def   int
+	}{
+		{officeMaxConcurrentInstanceKey, &cfg.Office.MaxConcurrentInstance, 8},
+		{officeMaxConcurrentWorkspaceKey, &cfg.Office.MaxConcurrentWorkspace, 4},
+		{officeWorkspaceBudgetPerHourKey, &cfg.Office.WorkspaceBudgetPerHour, 120},
+		{officeRoutineBudgetPerHourKey, &cfg.Office.RoutineBudgetPerHour, 20},
+		{officePromotionAgeMinutesKey, &cfg.Office.PromotionAgeMinutes, 15},
+		{officeMaxCausationDepthKey, &cfg.Office.MaxCausationDepth, 8},
+		{officeSelfTriggerAllowanceKey, &cfg.Office.SelfTriggerAllowance, 3},
+		{officeSelfTriggerTotalAllowanceKey, &cfg.Office.SelfTriggerTotalAllowance, 8},
+		{officeGateFailureThresholdKey, &cfg.Office.GateFailureThreshold, 3},
+	}
+	var warnings []string
+	for _, e := range entries {
+		if *e.value >= 1 {
+			continue
+		}
+		warning := fmt.Sprintf("%s is configured as %d, which is below the minimum of 1; using the default %d instead", e.key, *e.value, e.def)
+		log.Print(warning)
+		warnings = append(warnings, warning)
+		*e.value = e.def
+	}
+	if cfg.Office.SelfTriggerTotalAllowance < cfg.Office.SelfTriggerAllowance {
+		warning := fmt.Sprintf(
+			"%s is configured as %d, below %s's %d; the total allowance is binding and the per-reason allowance is unreachable",
+			officeSelfTriggerTotalAllowanceKey, cfg.Office.SelfTriggerTotalAllowance,
+			officeSelfTriggerAllowanceKey, cfg.Office.SelfTriggerAllowance,
+		)
+		log.Print(warning)
+		warnings = append(warnings, warning)
+	}
+	return warnings
 }
 
 func launcherHealthTimeoutDefault() int {
@@ -446,7 +657,14 @@ func applyBoundedIntEnv(key string, target *int, fallback, minimum, maximum int,
 		return
 	}
 	parsed, err := strconv.Atoi(strings.TrimSpace(raw))
-	if err != nil || parsed < minimum || parsed > maximum {
+	if err != nil {
+		log.Printf("environment override for %s (%q) is not a valid integer; using default %d", key, raw, fallback)
+		*target = fallback
+		sources[key] = SourceDefault
+		return
+	}
+	if parsed < minimum || parsed > maximum {
+		log.Printf("environment override for %s (%d) is out of range [%d,%d]; using default %d", key, parsed, minimum, maximum, fallback)
 		*target = fallback
 		sources[key] = SourceDefault
 		return
@@ -544,6 +762,28 @@ func configKeys(v *viper.Viper) map[string]bool {
 	return keys
 }
 
+func selectedYAMLValue(config map[string]interface{}, key string) (interface{}, bool) {
+	var value interface{} = config
+	for _, part := range strings.Split(key, ".") {
+		fields, ok := value.(map[string]interface{})
+		if !ok {
+			return nil, false
+		}
+		found := false
+		for name, fieldValue := range fields {
+			if strings.EqualFold(name, part) {
+				value = fieldValue
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, false
+		}
+	}
+	return value, true
+}
+
 func buildConfigSource(selection configSelection, v *viper.Viper, sources map[string]SettingSource, warnings []string) ConfigSource {
 	if sources == nil {
 		sources = make(map[string]SettingSource)
@@ -587,4 +827,18 @@ func decodeConfig(v *viper.Viper, cfg *Config) error {
 		mapstructure.StringToTimeDurationHookFunc(),
 		mapstructure.StringToSliceHookFunc(","),
 	)))
+}
+
+const legacyDynamicProfileTiersYAMLKey = "features.dynamic_profile_tiers"
+
+func legacyDynamicProfileTiersFromYAML(yamlConfig map[string]interface{}) *bool {
+	raw, found := selectedYAMLValue(yamlConfig, legacyDynamicProfileTiersYAMLKey)
+	if !found {
+		return nil
+	}
+	parsed, err := strconv.ParseBool(strings.TrimSpace(fmt.Sprint(raw)))
+	if err != nil {
+		return nil
+	}
+	return &parsed
 }

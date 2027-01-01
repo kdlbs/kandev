@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { IconInfoCircle } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
@@ -251,6 +251,7 @@ function useInstanceForm({ workspaceId, instance, form }: UseInstanceFormArgs) {
 }
 
 type SentryInstanceFormProps = {
+  canManage?: boolean;
   workspaceId: string;
   // instance === null creates a new instance; otherwise the form edits it.
   instance: SentryConfig | null;
@@ -258,6 +259,7 @@ type SentryInstanceFormProps = {
   // forms never collide (e.g. "sentry-add" vs "sentry-edit").
   idPrefix: string;
   onSaved: (cfg: SentryConfig) => void;
+  onPersisted?: () => Promise<void>;
   onCancel: () => void;
   onDirtyChange?: (isDirty: boolean) => void;
 };
@@ -268,7 +270,9 @@ type CoordinatedSaveOptions = {
   setForm: (form: FormState) => void;
   handleSave: () => Promise<SentryConfig>;
   onSaved: (cfg: SentryConfig) => void;
+  onPersisted?: () => Promise<void>;
   canSave: boolean;
+  canManage: boolean;
 };
 
 function useCoordinatedInstanceSave({
@@ -277,9 +281,19 @@ function useCoordinatedInstanceSave({
   setForm,
   handleSave,
   onSaved,
+  onPersisted,
   canSave,
+  canManage,
 }: CoordinatedSaveOptions) {
   const { t } = useTranslation();
+  const openingId = useId();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [baseline, setBaseline] = useState<FormState>(() => instanceToForm(instance));
   const revision = JSON.stringify(form);
   const latestRevision = useRef(revision);
@@ -287,16 +301,19 @@ function useCoordinatedInstanceSave({
   const isDirty = instance === null || revision !== JSON.stringify(baseline);
 
   useSettingsSaveContributor({
-    id: `sentry-instance:${instance?.id ?? "new"}`,
+    id: `sentry-instance:${instance?.id ?? "new"}:${openingId}`,
     revision,
     isDirty,
     canSave,
-    invalidReason: canSave ? undefined : t("sentry:enterNameAndTokenBeforeSaving"),
+    invalidReason: canManage && !canSave ? t("sentry:enterNameAndTokenBeforeSaving") : undefined,
     save: async (submittedRevision) => {
       const submitted = form;
       const saved = await handleSave();
       setBaseline(submitted);
-      if (instance === null || latestRevision.current === submittedRevision) onSaved(saved);
+      if (mounted.current && (instance === null || latestRevision.current === submittedRevision)) {
+        onSaved(saved);
+      }
+      void onPersisted?.();
     },
     discard: () => setForm(baseline),
   });
@@ -349,10 +366,12 @@ function FormActions({
 }
 
 export function SentryInstanceForm({
+  canManage = true,
   workspaceId,
   instance,
   idPrefix,
   onSaved,
+  onPersisted,
   onCancel,
   onDirtyChange,
 }: SentryInstanceFormProps) {
@@ -372,15 +391,17 @@ export function SentryInstanceForm({
   const hasSavedSecret = !!instance?.hasSecret;
   const missingSecret = !hasSavedSecret && !form.secret;
   const requiresTestSecret = !form.secret && (candidateTest || missingSecret);
-  const disableTest = testing || requiresTestSecret;
-  const canSave = Boolean(form.name.trim()) && !missingSecret;
+  const disableTest = !canManage || testing || requiresTestSecret;
+  const canSave = canManage && Boolean(form.name.trim()) && !missingSecret;
   const coordinated = useCoordinatedInstanceSave({
     instance,
     form,
     setForm,
     handleSave,
     onSaved,
+    onPersisted,
     canSave,
+    canManage,
   });
   useEffect(() => onDirtyChange?.(coordinated.isDirty), [coordinated.isDirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
@@ -401,21 +422,21 @@ export function SentryInstanceForm({
         form={form}
         baseline={coordinated.baseline}
         idPrefix={idPrefix}
-        loading={saving}
+        loading={saving || !canManage}
         update={update}
       />
       <UrlField
         form={form}
         baseline={coordinated.baseline}
         idPrefix={idPrefix}
-        loading={saving}
+        loading={saving || !canManage}
         update={update}
       />
       <SecretField
         form={form}
         baseline={coordinated.baseline}
         idPrefix={idPrefix}
-        loading={saving}
+        loading={saving || !canManage}
         update={update}
         hasSavedSecret={hasSavedSecret}
       />

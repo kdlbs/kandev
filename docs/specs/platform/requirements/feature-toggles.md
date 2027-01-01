@@ -117,7 +117,15 @@ ignored and are not deleted automatically.
 
 ### `GET /api/v1/runtime-flags`
 
-Returns the registered operator-facing toggle states and metadata.
+Returns the registered operator-facing toggle states and metadata, plus the
+derived `coordinator_level` state. The four coordinator compatibility flags
+remain in `flags` for old readers; the UI hides them and renders one level
+selector from `coordinator_level`. `running` comes from the startup snapshot and
+`requested` from the persisted/environment state, each resolved separately
+through the consecutive-true prefix of `features.coordinator`,
+`features.coordinatorPhase2`, `features.coordinatorPhase3` and
+`features.coordinatorPhase31`. `locking_env_vars` names any environment
+variables locking a constituent bit.
 
 ```json
 {
@@ -144,12 +152,45 @@ Returns the registered operator-facing toggle states and metadata.
 }
 ```
 
+The derived `coordinator_level` object is also returned:
+
+```json
+{
+  "running": "proposals",
+  "requested": "control",
+  "env_locked": false,
+  "locking_env_vars": [],
+  "requires_restart_to_apply": true
+}
+```
+
 ### `PATCH /api/v1/runtime-flags/:key`
 
 The request body is `{ "override": true | false | null }`. `null` clears the
 saved override. Unknown keys return `404`; environment-locked keys return
-`409`. Mutation requires an administrator identity. When authentication is
-disabled, the synthetic install identity is an administrator.
+`409`. Individual writes to the four coordinator keys are rejected with `400`
+and migration guidance pointing to the coordinator-level endpoint. Mutation
+requires an administrator identity. When authentication is disabled, the
+synthetic install identity is an administrator.
+
+### `PUT /api/v1/runtime-flags/coordinator-level`
+
+The request body is `{ "level": "disabled" | "proposals" | "control" |
+"autonomy" | "measured" | null }`. A missing field, unknown token, or wrong
+JSON type returns `400`. When any constituent coordinator flag is
+environment-controlled the request, including `null` reset, returns `409`. The
+server writes the canonical compatibility prefix (`1000`, `1100`, `1110`,
+`1111`, or `0000` for disabled) to all four coordinator keys in one store
+transaction, or clears all four rows for `null`, and returns the refreshed
+`flags` and `coordinator_level` after commit. Any failure rolls back the
+transaction. The endpoint requires the same administrator scope as flag
+mutation. The effective capabilities, coordinator service options, routes,
+tools, jobs, and `/api/v1/features` booleans are derived from the one resolved
+startup level; mixed legacy rows never grant a level above their consecutive
+true prefix, and unknown levels fail closed. The four compatibility keys remain
+registered; the coordinator selector is the only visible control. Retired
+`features.dynamicProfileTiers` and `features.officeAgentErrorSessionVerdict`
+keys remain inert and preserve old override rows.
 
 ### `GET /api/v1/features`
 

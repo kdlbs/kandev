@@ -21,8 +21,9 @@ function DiffStatsRight({ diffStats, menuOpen }: { diffStats: DiffStats; menuOpe
           : "[@media(hover:hover)]:group-hover:opacity-0 group-focus-within/actions:opacity-0",
       )}
     >
-      <span className="text-emerald-500">+{diffStats.additions}</span>{" "}
-      <span className="text-rose-500">-{diffStats.deletions}</span>
+      {diffStats.additions > 0 && <span className="text-emerald-500">+{diffStats.additions}</span>}
+      {diffStats.additions > 0 && diffStats.deletions > 0 && " "}
+      {diffStats.deletions > 0 && <span className="text-rose-500">-{diffStats.deletions}</span>}
     </div>
   );
 }
@@ -52,7 +53,7 @@ export function TaskItemTrailing({
       <div className="mobile-task-actions-with-stats group/actions relative flex shrink-0 items-center self-center">
         <DiffStatsRight diffStats={diffStats} menuOpen={effectiveMenuOpen} />
         <div className="mobile-task-actions-slot absolute inset-0 flex items-center justify-end">
-          <TaskMenuButton visible={effectiveMenuOpen} expanded={menuOpen} />
+          <TaskMenuButton visible={effectiveMenuOpen} expanded={menuOpen} alwaysVisibleOnTouch />
         </div>
       </div>
     );
@@ -60,13 +61,18 @@ export function TaskItemTrailing({
 
   if (trailing === "relative_time" && compactRelativeTime) {
     return (
-      <div className="group/actions relative flex w-11 shrink-0 items-center self-center [@media(max-width:639px)]:w-auto">
+      <div className="group/actions relative flex w-11 shrink-0 items-center self-center [@media(min-width:640px)_and_(pointer:fine)]:w-fit [@media(min-width:640px)_and_(pointer:fine)]:min-w-6 [@media(min-width:640px)_and_(pointer:fine)]:justify-end [@media(min-width:640px)_and_(pointer:coarse)]:w-auto [@media(min-width:640px)_and_(pointer:coarse)]:min-w-11 [@media(min-width:640px)_and_(pointer:coarse)]:justify-end [@media(max-width:639px)]:w-auto [@media(max-width:639px)]:min-w-11">
         <span
           data-testid="sidebar-task-trailing-time"
           data-time-value={relativeTime}
           title={accessibleRelativeTime}
           className={cn(
-            "flex w-11 shrink-0 justify-end text-right text-[11px] text-muted-foreground/50 tabular-nums transition-opacity duration-100",
+            "flex w-11 shrink-0 justify-end text-right text-[11px] text-muted-foreground/50 tabular-nums whitespace-nowrap transition-opacity duration-100",
+            "[@media(min-width:640px)_and_(pointer:fine)]:w-auto",
+            "[@media(min-width:640px)_and_(pointer:coarse)]:w-auto",
+            "[@media(min-width:640px)_and_(pointer:coarse)]:min-w-11",
+            "[@media(max-width:639px)]:w-auto",
+            "[@media(max-width:639px)]:min-w-11",
             effectiveMenuOpen && "opacity-0",
             !effectiveMenuOpen &&
               "[@media(hover:hover)]:group-hover:opacity-0 group-focus-within/actions:opacity-0",
@@ -76,7 +82,7 @@ export function TaskItemTrailing({
           <span className="sr-only">{accessibleRelativeTime}</span>
         </span>
         <div className="mobile-task-actions-slot absolute inset-0 flex items-center justify-end">
-          <TaskMenuButton visible={effectiveMenuOpen} expanded={menuOpen} />
+          <TaskMenuButton visible={effectiveMenuOpen} expanded={menuOpen} alwaysVisibleOnTouch />
         </div>
       </div>
     );
@@ -96,13 +102,21 @@ export function TaskItemTrailing({
             effectiveMenuOpen && "w-6",
             "[@media(hover:hover)]:group-hover:w-6 group-focus-within:w-6",
             "[@media(max-width:639px)]:w-auto",
+            "[@media(hover:none)]:w-11",
           )}
         >
-          <TaskMenuButton visible={effectiveMenuOpen} expanded={menuOpen} rowFocus />
+          <TaskMenuButton
+            visible={effectiveMenuOpen}
+            expanded={menuOpen}
+            rowFocus
+            alwaysVisibleOnTouch
+          />
         </div>
       </div>
     );
   }
 
-  return <TaskMenuButton visible={effectiveMenuOpen} expanded={menuOpen} rowFocus />;
+  return (
+    <TaskMenuButton visible={effectiveMenuOpen} expanded={menuOpen} rowFocus alwaysVisibleOnTouch />
+  );
 }

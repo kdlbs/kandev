@@ -1,3 +1,4 @@
+import { expandLastActivity } from "../../helpers/chat-activity";
 // Regression guard for "~/"-home agent read links. OMP emits read paths like
 // "~/.kandev/x/foo.spec.ts:760-860"; the chat link strips the selector and opens
 // the bare "~/..." path. When that file does not exist, the backend must report
@@ -7,6 +8,7 @@
 // and the Go unit coverage in workspace_tracker_test.go.
 import { test, expect } from "../../fixtures/test-base";
 import { createStandardProfile } from "../../helpers/git-helper";
+import { waitForActiveTaskSession } from "../../helpers/session-store";
 import { SessionPage } from "../../pages/session-page";
 
 test.describe("Chat tilde read links", () => {
@@ -59,9 +61,10 @@ test.describe("Chat tilde read links", () => {
     await testPage.goto(`/t/${task.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await session.waitForChatIdle({ timeout: 45_000 });
+    await waitForActiveTaskSession(testPage, task.id, task.session_id);
 
     // The link carries the bare home path (selector stripped by splitReadFiles).
+    await expandLastActivity(session.activeChat(), false);
     const chat = session.activeChat();
     const link = chat.locator(`button[title="${linkPath}"]`);
     await expect(link).toBeVisible({ timeout: 15_000 });

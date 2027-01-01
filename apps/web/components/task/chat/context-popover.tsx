@@ -129,7 +129,8 @@ function PromptsSection({ query, prompts, contextFiles, onToggleFile }: PromptsS
         return (
           <div
             key={prompt.id}
-            className="flex min-h-11 cursor-pointer items-center gap-2 px-3 py-1.5 hover:bg-muted/50"
+            className="flex min-h-11 cursor-pointer items-center gap-2 px-3 py-1.5 hover:bg-muted/50 [@media(pointer:coarse)]:min-h-12"
+            data-testid="context-prompt-item"
             onClick={() => onToggleFile({ path: promptPath, name: prompt.name, pinned: true })}
           >
             <Checkbox
@@ -317,6 +318,40 @@ export function ContextPopover({
     ? prompts.filter((p) => p.name.toLowerCase().includes(query.toLowerCase()))
     : prompts;
 
+  const body = (
+    <>
+      <div className="px-3 pt-3 pb-2 flex items-baseline gap-1.5">
+        <p className="text-xs font-medium">{t("task:context")}</p>
+        <p className="text-[10px] text-muted-foreground">
+          {t("task:selectFilesAndPromptsToInclude")}
+        </p>
+      </div>
+      <div className="px-3 pb-2">
+        <div className="relative">
+          <IconSearch className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+          <Input
+            ref={inputRef}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t("task:searchFilesAndPrompts")}
+            className="h-7 pl-7 text-xs"
+          />
+        </div>
+      </div>
+      <ContextPopoverList
+        query={query}
+        fileResults={fileResults}
+        isLoading={isLoading}
+        planContextEnabled={planContextEnabled}
+        filteredPrompts={filteredPrompts}
+        contextFiles={contextFiles}
+        onToggleFile={onToggleFile}
+        isFileSelected={isFileSelected}
+        handleToggleFile={handleToggleFile}
+      />
+    </>
+  );
+  if (!trigger) return body;
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
@@ -326,35 +361,7 @@ export function ContextPopover({
         className="w-72 p-0 gap-1"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
-        <div className="px-3 pt-3 pb-2 flex items-baseline gap-1.5">
-          <p className="text-xs font-medium">{t("task:context")}</p>
-          <p className="text-[10px] text-muted-foreground">
-            {t("task:selectFilesAndPromptsToInclude")}
-          </p>
-        </div>
-        <div className="px-3 pb-2">
-          <div className="relative">
-            <IconSearch className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-            <Input
-              ref={inputRef}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("task:searchFilesAndPrompts")}
-              className="h-7 pl-7 text-xs"
-            />
-          </div>
-        </div>
-        <ContextPopoverList
-          query={query}
-          fileResults={fileResults}
-          isLoading={isLoading}
-          planContextEnabled={planContextEnabled}
-          filteredPrompts={filteredPrompts}
-          contextFiles={contextFiles}
-          onToggleFile={onToggleFile}
-          isFileSelected={isFileSelected}
-          handleToggleFile={handleToggleFile}
-        />
+        {body}
       </PopoverContent>
     </Popover>
   );

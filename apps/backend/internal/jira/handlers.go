@@ -3,6 +3,7 @@ package jira
 import (
 	"context"
 	"errors"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"net/http"
 	"strconv"
 	"strings"
@@ -68,6 +69,10 @@ func (c *Controller) RegisterHTTPRoutes(router *gin.Engine) {
 func (c *Controller) httpGetConfig(ctx *gin.Context) {
 	cfg, err := c.service.GetConfigForWorkspace(ctx.Request.Context(), c.workspaceID(ctx))
 	if err != nil {
+		if errors.Is(err, workspacescope.ErrManagementForbidden) {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		if workspaceDenied(err) {
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
 			return
@@ -94,6 +99,8 @@ func (c *Controller) httpSetConfig(ctx *gin.Context) {
 		switch {
 		case errors.Is(err, ErrInvalidConfig):
 			status = http.StatusBadRequest
+		case errors.Is(err, workspacescope.ErrManagementForbidden):
+			status = http.StatusForbidden
 		case workspaceDenied(err):
 			status = http.StatusNotFound
 		}
@@ -105,6 +112,10 @@ func (c *Controller) httpSetConfig(ctx *gin.Context) {
 
 func (c *Controller) httpDeleteConfig(ctx *gin.Context) {
 	if err := c.service.DeleteConfigForWorkspace(ctx.Request.Context(), c.workspaceID(ctx)); err != nil {
+		if errors.Is(err, workspacescope.ErrManagementForbidden) {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		if workspaceDenied(err) {
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
 			return
@@ -123,6 +134,10 @@ func (c *Controller) httpTestConfig(ctx *gin.Context) {
 	}
 	result, err := c.service.TestConnectionForWorkspace(ctx.Request.Context(), c.workspaceID(ctx), &req)
 	if err != nil {
+		if errors.Is(err, workspacescope.ErrManagementForbidden) {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		if workspaceDenied(err) {
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
 			return
@@ -243,6 +258,8 @@ func (c *Controller) httpCopyConfig(ctx *gin.Context) {
 		case errors.Is(err, ErrSameWorkspace), errors.Is(err, ErrNothingToCopy),
 			errors.Is(err, ErrOAuthConfigCopyUnsupported), errors.Is(err, ErrInvalidConfig):
 			status = http.StatusBadRequest
+		case errors.Is(err, workspacescope.ErrManagementForbidden):
+			status = http.StatusForbidden
 		case workspaceDenied(err):
 			status = http.StatusNotFound
 		}
@@ -270,6 +287,10 @@ func (c *Controller) httpListIssueWatches(ctx *gin.Context) {
 		watches, err = c.service.ListIssueWatches(ctx.Request.Context(), workspaceID)
 	}
 	if err != nil {
+		if errors.Is(err, workspacescope.ErrManagementForbidden) {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		if workspaceDenied(err) {
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
 			return
@@ -433,6 +454,10 @@ const errCodeJiraNotConfigured = "JIRA_NOT_CONFIGURED"
 // surfaces as 503 so the UI can prompt the user to configure Jira; upstream
 // API errors propagate their status codes.
 func (c *Controller) writeClientError(ctx *gin.Context, err error) {
+	if errors.Is(err, workspacescope.ErrManagementForbidden) {
+		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		return
+	}
 	if workspaceDenied(err) {
 		// A workspace the caller may not access is indistinguishable from a
 		// missing one — 404, not 403/500. Covers data-plane reads (via clientFor)
@@ -604,6 +629,10 @@ func (c *Controller) httpOAuthStart(ctx *gin.Context) {
 		return
 	}
 	if err := c.service.authorizeWorkspaceAccess(ctx.Request.Context(), workspaceID); err != nil {
+		if errors.Is(err, workspacescope.ErrManagementForbidden) {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		if workspaceDenied(err) {
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
 		} else {
@@ -620,8 +649,21 @@ func (c *Controller) httpOAuthStart(ctx *gin.Context) {
 	if redirectURI == "" {
 		redirectURI = "http://localhost:38429/api/v1/jira/oauth/callback"
 	}
-	authURL, err := c.service.StartOAuthFlow(ctx.Request.Context(), workspaceID, siteURL, redirectURI)
+	var requestedTeam *bool
+	if raw, exists := ctx.GetQuery("team_managed"); exists {
+		value, parseErr := strconv.ParseBool(raw)
+		if parseErr != nil {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid team_managed"})
+			return
+		}
+		requestedTeam = &value
+	}
+	authURL, err := c.service.StartOAuthFlow(ctx.Request.Context(), workspaceID, siteURL, redirectURI, requestedTeam)
 	if err != nil {
+		if errors.Is(err, workspacescope.ErrManagementForbidden) {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -678,9 +720,24 @@ func (c *Controller) httpOAuthRefresh(ctx *gin.Context) {
 		return
 	}
 	if err := c.service.authorizeWorkspaceAccess(ctx.Request.Context(), workspaceID); err != nil {
+		if errors.Is(err, workspacescope.ErrManagementForbidden) {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		if workspaceDenied(err) {
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
 		} else {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		}
+		return
+	}
+	if _, err := c.service.authorizeConfigManagement(ctx.Request.Context(), workspaceID, nil); err != nil {
+		switch {
+		case errors.Is(err, workspacescope.ErrManagementForbidden):
+			ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		case workspaceDenied(err):
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
+		default:
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		}
 		return

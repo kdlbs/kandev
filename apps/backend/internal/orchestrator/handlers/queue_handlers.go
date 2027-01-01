@@ -10,24 +10,29 @@ import (
 	"fmt"
 	"strings"
 
+	"sync"
+	"time"
+
 	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/entityrefs"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	builtinintent "github.com/kandev/kandev/internal/mcp/intent"
 	"github.com/kandev/kandev/internal/orchestrator"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/task/dto"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/plancomments"
+	"github.com/kandev/kandev/internal/task/planws"
+	"github.com/kandev/kandev/internal/task/previewfeedback"
 	"github.com/kandev/kandev/internal/task/repository/plancommenttx"
+	"github.com/kandev/kandev/internal/task/repository/previewfeedbacktx"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"go.uber.org/zap"
-	"sync"
-	"time"
 )
 
 const (
@@ -199,7 +204,7 @@ type QueueIdentityAutoRunController interface {
 
 // QueueAutoMergeController persists and resolves per-session automatic-merge policy.
 type QueueAutoMergeController interface {
-	SetSessionAutoMerge(context.Context, messagequeue.QueueSessionIdentity, bool) (messagequeue.AutoMergePolicy, error)
+	SetSessionAutoMerge(context.Context, messagequeue.QueueSessionIdentity, bool) (messagequeue.SessionPolicyResult, error)
 }
 
 // QueueEditLeaseController owns target-bound queued-message edit leases.
@@ -287,6 +292,16 @@ type QueueAttachmentClaimer interface {
 
 type QueueAttachmentClaimPreparer interface {
 	PrepareQueueAttachmentClaim(context.Context, string, []v1.MessageAttachment) (messagequeue.QueueAttachmentClaim, error)
+}
+
+type previewFeedbackAttachmentPreparer interface {
+	PreviewFeedbackAttachments(context.Context, string, []models.TaskPreviewFeedbackRef) ([]v1.MessageAttachment, error)
+}
+
+type planCommentQueueAttachmentPreparation struct {
+	claim           *messagequeue.QueueAttachmentClaim
+	previewResolver func(context.Context, string, []models.TaskPreviewFeedbackRef) ([]messagequeue.MessageAttachment, error)
+	claimResolver   func(context.Context, string, []messagequeue.MessageAttachment) (messagequeue.QueueAttachmentClaim, error)
 }
 
 type QueueAttachmentReleaser interface {
@@ -550,6 +565,7 @@ func (h *QueueHandlers) RegisterHandlers(d *ws.Dispatcher) {
 }
 
 type wsQueueMessageRequest struct {
+	BuiltinIntent         builtinintent.Intent             `json:"builtin_intent,omitempty"`
 	SessionID             string                           `json:"session_id"`
 	TaskID                string                           `json:"task_id"`
 	SessionIncarnationID  string                           `json:"session_incarnation_id"`
@@ -561,8 +577,13 @@ type wsQueueMessageRequest struct {
 	ContextFiles          []v1.ContextFileMeta             `json:"context_files,omitempty"`
 	EntityReferences      []v1.EntityReference             `json:"entity_references,omitempty"`
 	PlanCommentRefs       []models.TaskPlanCommentRef      `json:"plan_comment_refs,omitempty"`
+	PreviewFeedbackRefs   []models.TaskPreviewFeedbackRef  `json:"preview_feedback_refs,omitempty"`
 	RequirePrimarySession bool                             `json:"require_primary_session,omitempty"`
 	UserID                string                           `json:"user_id,omitempty"`
+	// ObservedTurnErrorStamp is the task turn-error stamp the client had
+	// rendered for this session before queueing. Only this new submission can
+	// acknowledge that exact attention; drain, retry, and Send now cannot.
+	ObservedTurnErrorStamp string `json:"observed_turn_error_stamp,omitempty"`
 }
 
 // wsQueueMessage handles ActionMessageQueueAdd, appending a new entry to the session queue.
@@ -571,7 +592,14 @@ func (h *QueueHandlers) wsQueueMessage(ctx context.Context, msg *ws.Message) (*w
 	if err := msg.ParsePayload(&req); err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid payload: "+err.Error(), nil)
 	}
+	if err := req.BuiltinIntent.Validate(); err != nil {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, err.Error(), nil)
+	}
 	req.ClientQueueID = strings.TrimSpace(req.ClientQueueID)
+	req.ObservedTurnErrorStamp = strings.TrimSpace(req.ObservedTurnErrorStamp)
+	if strings.HasPrefix(req.ClientQueueID, messagequeue.ExternalQueueAdmissionIDPrefix) {
+		return ws.NewError(msg.ID, msg.Action, "queue_id_conflict", "client_queue_id is reserved", nil)
+	}
 
 	if req.SessionID == "" {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "session_id is required", nil)
@@ -588,11 +616,14 @@ func (h *QueueHandlers) wsQueueMessage(ctx context.Context, msg *ws.Message) (*w
 		}
 		return denied, nil
 	}
-	if req.Content == "" && len(req.Attachments) == 0 && len(req.PlanCommentRefs) == 0 {
+	if req.Content == "" && len(req.Attachments) == 0 && len(req.PlanCommentRefs) == 0 && len(req.PreviewFeedbackRefs) == 0 {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "content or attachments are required", nil)
 	}
 	if validationError := validatePlanCommentQueueRequest(req); validationError != "" {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, validationError, nil)
+	}
+	if err := h.canonicalizeQueuedCommentFiles(ctx, req.TaskID, req.Content, req.Attachments); err != nil {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "Invalid comment files", nil)
 	}
 	if invalid := firstInvalidDeliveryMode(req.Attachments); invalid >= 0 {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "attachment delivery_mode must be prompt or path",
@@ -606,7 +637,7 @@ func (h *QueueHandlers) wsQueueMessage(ctx context.Context, msg *ws.Message) (*w
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, reservedIdentityError(req.UserID), nil)
 	}
 	var err error
-	identifiedOrdinary := req.ClientQueueID != "" && len(req.PlanCommentRefs) == 0
+	identifiedOrdinary := req.ClientQueueID != "" && len(req.PlanCommentRefs) == 0 && len(req.PreviewFeedbackRefs) == 0
 	if identifiedOrdinary {
 		references, normalizeErr := entityrefs.NormalizeForSubmission(req.EntityReferences)
 		if normalizeErr != nil {
@@ -621,6 +652,10 @@ func (h *QueueHandlers) wsQueueMessage(ctx context.Context, msg *ws.Message) (*w
 		req.EntityReferences = references
 	}
 
+	if err := builtinintent.ValidateRequest(ctx, h.queueDrainer, req.TaskID, req.SessionID, req.BuiltinIntent); err != nil {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, err.Error(), nil)
+	}
+
 	// Default empty user_id to QueuedByUser so the entry has a non-empty owner;
 	// the UpdateMessage handler relies on this so its filter against agent
 	// entries (queued_by="agent") is always meaningful.
@@ -629,16 +664,21 @@ func (h *QueueHandlers) wsQueueMessage(ctx context.Context, msg *ws.Message) (*w
 		queuedBy = messagequeue.QueuedByUser
 	}
 	metadata := orchestrator.NewUserMessageMeta().
+		WithBuiltinIntent(req.BuiltinIntent).
 		WithContextFiles(req.ContextFiles).
 		WithEntityReferences(req.EntityReferences).
 		ToMap()
+	if metadata == nil {
+		metadata = make(map[string]interface{})
+	}
+	if req.ObservedTurnErrorStamp != "" {
+		metadata[messagequeue.MetadataObservedTurnErrorStamp] = req.ObservedTurnErrorStamp
+	}
 	if identifiedOrdinary {
-		if metadata == nil {
-			metadata = make(map[string]interface{})
-		}
 		metadata[messagequeue.MetadataQueueAdmissionIDs] = []string{req.ClientQueueID}
 	}
 	var snapshot *models.TaskPlanCommentSnapshot
+	var previewSnapshot *models.TaskPreviewFeedbackSnapshot
 	var replay bool
 	var queued *messagequeue.QueuedMessage
 	switch {
@@ -647,11 +687,11 @@ func (h *QueueHandlers) wsQueueMessage(ctx context.Context, msg *ws.Message) (*w
 		if errors.Is(err, errQueueInvalidReferences) {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, queueInvalidReferences, nil)
 		}
-	case len(req.PlanCommentRefs) > 0:
+	case len(req.PlanCommentRefs) > 0 || len(req.PreviewFeedbackRefs) > 0:
 		result, admissionErr := h.admitPlanCommentQueuedMessage(ctx, &req, queuedBy, metadata)
 		err = admissionErr
 		if result != nil {
-			queued, snapshot, replay = result.Message, result.Snapshot, result.Replay
+			queued, snapshot, previewSnapshot, replay = result.Message, result.Snapshot, result.PreviewSnapshot, result.Replay
 		}
 	default:
 		queued, err = h.admitQueuedMessage(ctx, &req, queuedBy, metadata)
@@ -686,8 +726,14 @@ func (h *QueueHandlers) wsQueueMessage(ctx context.Context, msg *ws.Message) (*w
 		if errors.Is(err, errQueuedAttachmentUnavailable) {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "Attachment is no longer available", nil)
 		}
+		if errors.Is(err, errPreviewFeedbackAttachmentInvalid) {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "attachment metadata is invalid", nil)
+		}
 		if conflict := planCommentQueueError(msg, err); conflict != nil {
 			return conflict, nil
+		}
+		if errors.Is(err, messagequeue.ErrSessionAdmissionTimeout) {
+			return queueAdmissionErrorResponse(msg)
 		}
 		h.logger.Error("failed to queue message", zap.Error(err))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to queue message", nil)
@@ -700,20 +746,29 @@ func (h *QueueHandlers) wsQueueMessage(ctx context.Context, msg *ws.Message) (*w
 	}
 	if !replay {
 		h.publishPlanCommentSnapshot(ctx, snapshot)
+		h.publishPreviewFeedbackSnapshot(ctx, previewSnapshot)
+	}
+	turnErrorAckFailed := false
+	if !replay {
+		turnErrorAckFailed = h.acknowledgeObservedTurnError(ctx, req)
 	}
 	h.publishStatusForIdentity(ctx, identity, queued)
 	if h.queueReadiness != nil {
 		h.queueReadiness.CheckQueueAdmissionReadiness(ctx, identity)
 	}
-	return ws.NewResponse(msg.ID, msg.Action, queued)
+	return ws.NewResponse(msg.ID, msg.Action, queueMessageResponse{
+		QueuedMessage:                  queued,
+		TurnErrorAcknowledgementFailed: turnErrorAckFailed,
+	})
 }
 
 var (
-	errQueueInvalidReferences        = errors.New("invalid queued entity references")
-	errQueuedAttachmentUnavailable   = errors.New("queued attachment unavailable")
-	errQueuedAttachmentRollback      = errors.New("queued attachment rollback failed")
-	errAttachmentCleanupLeaseActive  = errors.New("queue attachment cleanup blocked by edit lease")
-	errAttachmentCleanupEntryChanged = errors.New("queue attachment cleanup entry changed")
+	errQueueInvalidReferences           = errors.New("invalid queued entity references")
+	errQueuedAttachmentUnavailable      = errors.New("queued attachment unavailable")
+	errQueuedAttachmentRollback         = errors.New("queued attachment rollback failed")
+	errPreviewFeedbackAttachmentInvalid = errors.New("preview feedback attachment metadata is invalid")
+	errAttachmentCleanupLeaseActive     = errors.New("queue attachment cleanup blocked by edit lease")
+	errAttachmentCleanupEntryChanged    = errors.New("queue attachment cleanup entry changed")
 )
 
 func (h *QueueHandlers) admitIdentifiedOrdinaryQueuedMessage(
@@ -884,6 +939,39 @@ func (h *QueueHandlers) admitIdentifiedQueuedMessage(
 	return queued, err
 }
 
+// acknowledgeObservedTurnError retires the exact task attention the client had
+// rendered when it queued this new prompt. Queue acceptance is the durable
+// boundary; a later drain keeps no new acknowledgement authority.
+func (h *QueueHandlers) acknowledgeObservedTurnError(ctx context.Context, req wsQueueMessageRequest) bool {
+	if req.ObservedTurnErrorStamp == "" {
+		return false
+	}
+	acknowledger, ok := h.accessAuthorizer.(interface {
+		AcknowledgeTaskTurnError(context.Context, string, string, string) error
+	})
+	if !ok {
+		return false
+	}
+	if err := acknowledger.AcknowledgeTaskTurnError(
+		ctx, req.TaskID, req.SessionID, req.ObservedTurnErrorStamp,
+	); err != nil {
+		h.logger.Warn("failed to acknowledge observed task turn error",
+			zap.String("task_id", req.TaskID),
+			zap.String("session_id", req.SessionID),
+			zap.Error(err))
+		return true
+	}
+	return false
+}
+
+// queueMessageResponse carries the accepted queue row plus nonfatal
+// acknowledgement feedback. Embedding keeps the existing row shape intact for
+// clients that do not know the new field.
+type queueMessageResponse struct {
+	*messagequeue.QueuedMessage
+	TurnErrorAcknowledgementFailed bool `json:"turn_error_acknowledgement_failed,omitempty"`
+}
+
 func (h *QueueHandlers) lookupIdentifiedQueuedMessage(
 	ctx context.Context,
 	req *wsQueueMessageRequest,
@@ -917,36 +1005,111 @@ func (h *QueueHandlers) admitPlanCommentQueuedMessage(
 		return nil, errors.New("plan comment queue admission is unavailable")
 	}
 	attachments := queueAttachmentsToV1(req.Attachments)
-	var attachmentClaim *messagequeue.QueueAttachmentClaim
-	if h.attachmentClaimer != nil && len(attachments) > 0 {
-		preparer, ok := h.attachmentClaimer.(QueueAttachmentClaimPreparer)
-		if !ok {
-			return nil, errors.New("transactional attachment admission is unavailable")
-		}
-		claim, err := preparer.PrepareQueueAttachmentClaim(ctx, req.TaskID, attachments)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %v", errQueuedAttachmentUnavailable, err)
-		}
-		attachmentClaim = &claim
+	prepared, err := h.preparePlanCommentQueueAttachments(ctx, req, attachments)
+	if err != nil {
+		return nil, err
 	}
 	return service.QueueMessageWithPlanComments(ctx, messagequeue.PlanCommentQueueRequest{
 		ClientQueueID: req.ClientQueueID, SessionID: req.SessionID, TaskID: req.TaskID,
 		SessionIncarnationID: req.SessionIncarnationID,
 		Content:              req.Content, Model: req.Model, UserID: queuedBy, PlanMode: req.PlanMode,
 		Attachments: req.Attachments, Metadata: metadata, PlanCommentRefs: req.PlanCommentRefs,
-		RequirePrimarySession: req.RequirePrimarySession, AttachmentClaim: attachmentClaim,
+		PreviewFeedbackRefs:   req.PreviewFeedbackRefs,
+		RequirePrimarySession: req.RequirePrimarySession, AttachmentClaim: prepared.claim,
+		PreviewFeedbackAttachmentResolver: prepared.previewResolver,
+		AttachmentClaimResolver:           prepared.claimResolver,
 	})
+}
+
+func (h *QueueHandlers) preparePlanCommentQueueAttachments(
+	ctx context.Context,
+	req *wsQueueMessageRequest,
+	attachments []v1.MessageAttachment,
+) (planCommentQueueAttachmentPreparation, error) {
+	if len(req.PreviewFeedbackRefs) == 0 {
+		return h.prepareOrdinaryQueueAttachments(ctx, req.TaskID, attachments)
+	}
+	return h.preparePreviewFeedbackQueueAttachments(req)
+}
+
+func (h *QueueHandlers) prepareOrdinaryQueueAttachments(
+	ctx context.Context,
+	taskID string,
+	attachments []v1.MessageAttachment,
+) (planCommentQueueAttachmentPreparation, error) {
+	if h.attachmentClaimer == nil || len(attachments) == 0 {
+		return planCommentQueueAttachmentPreparation{}, nil
+	}
+	preparer, ok := h.attachmentClaimer.(QueueAttachmentClaimPreparer)
+	if !ok {
+		return planCommentQueueAttachmentPreparation{}, errors.New("transactional attachment admission is unavailable")
+	}
+	claim, err := preparer.PrepareQueueAttachmentClaim(ctx, taskID, attachments)
+	if err != nil {
+		return planCommentQueueAttachmentPreparation{}, fmt.Errorf("%w: %v", errQueuedAttachmentUnavailable, err)
+	}
+	return planCommentQueueAttachmentPreparation{claim: &claim}, nil
+}
+
+func (h *QueueHandlers) preparePreviewFeedbackQueueAttachments(
+	req *wsQueueMessageRequest,
+) (planCommentQueueAttachmentPreparation, error) {
+	preparer, ok := h.attachmentClaimer.(previewFeedbackAttachmentPreparer)
+	if !ok {
+		return planCommentQueueAttachmentPreparation{}, nil
+	}
+	prepared := planCommentQueueAttachmentPreparation{
+		previewResolver: func(
+			resolveCtx context.Context,
+			taskID string,
+			refs []models.TaskPreviewFeedbackRef,
+		) ([]messagequeue.MessageAttachment, error) {
+			resolved, err := preparer.PreviewFeedbackAttachments(resolveCtx, taskID, refs)
+			if err != nil {
+				return nil, err
+			}
+			converted := queueAttachmentsFromV1(resolved)
+			if err := validatePreviewFeedbackQueueAttachments(req.Attachments, converted); err != nil {
+				return nil, err
+			}
+			return converted, nil
+		},
+	}
+	if claimPreparer, canPrepare := h.attachmentClaimer.(QueueAttachmentClaimPreparer); canPrepare && len(req.Attachments) > 0 {
+		prepared.claimResolver = func(
+			resolveCtx context.Context,
+			taskID string,
+			candidate []messagequeue.MessageAttachment,
+		) (messagequeue.QueueAttachmentClaim, error) {
+			return claimPreparer.PrepareQueueAttachmentClaim(resolveCtx, taskID, queueAttachmentsToV1(candidate))
+		}
+	}
+	return prepared, nil
+}
+
+func validatePreviewFeedbackQueueAttachments(
+	caller []messagequeue.MessageAttachment,
+	resolved []messagequeue.MessageAttachment,
+) error {
+	all := append(append([]messagequeue.MessageAttachment{}, caller...), resolved...)
+	if invalid := firstInvalidDeliveryMode(all); invalid >= 0 {
+		return fmt.Errorf("%w: attachment delivery mode at index %d", errPreviewFeedbackAttachmentInvalid, invalid)
+	}
+	if invalid := firstInvalidAttachment(all); invalid >= 0 {
+		return fmt.Errorf("%w at index %d", errPreviewFeedbackAttachmentInvalid, invalid)
+	}
+	return nil
 }
 
 func validatePlanCommentQueueRequest(req wsQueueMessageRequest) string {
 	if len(req.ClientQueueID) > messagequeue.MaxQueueAdmissionIDLength {
 		return "client_queue_id is too long"
 	}
-	if len(req.PlanCommentRefs) == 0 {
+	if len(req.PlanCommentRefs) == 0 && len(req.PreviewFeedbackRefs) == 0 {
 		return ""
 	}
 	if req.ClientQueueID == "" {
-		return "client_queue_id is required with plan comments"
+		return "client_queue_id is required with task feedback"
 	}
 	if plancomments.ContainsReservedPlaceholder(req.Content) {
 		return "content contains a reserved plan comment marker"
@@ -961,12 +1124,36 @@ func validatePlanCommentQueueRequest(req wsQueueMessageRequest) string {
 		}
 		seen[ref.ID] = struct{}{}
 	}
+	seenPreview := make(map[string]struct{}, len(req.PreviewFeedbackRefs))
+	for _, ref := range req.PreviewFeedbackRefs {
+		if ref.ID == "" || ref.Version <= 0 {
+			return "preview_feedback_refs are invalid"
+		}
+		if _, duplicate := seenPreview[ref.ID]; duplicate {
+			return "preview_feedback_refs contain duplicates"
+		}
+		seenPreview[ref.ID] = struct{}{}
+	}
 	return ""
 }
 
 func planCommentQueueError(msg *ws.Message, err error) *ws.Message {
-	if errors.Is(err, plancomments.ErrRenderedTooLarge) {
+	if validation := planws.CommentAttachmentValidationMessage(err); validation != "" {
+		response, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, validation, nil)
+		return response
+	}
+	if errors.Is(err, plancomments.ErrRenderedTooLarge) || errors.Is(err, previewfeedback.ErrPromptTooLarge) {
 		response, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "Rendered message content is too long", nil)
+		return response
+	}
+	var previewChanged *previewfeedbacktx.FeedbackChangedError
+	if errors.As(err, &previewChanged) {
+		details := map[string]interface{}{}
+		if previewChanged.Snapshot != nil {
+			details["snapshot"] = dto.TaskPreviewFeedbackSnapshotFromModel(previewChanged.Snapshot)
+		}
+		response, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodePreviewFeedbackChanged,
+			"Task preview feedback changed", details)
 		return response
 	}
 	var commentsChanged *plancommenttx.CommentsChangedError
@@ -1023,6 +1210,19 @@ func (h *QueueHandlers) publishPlanCommentSnapshot(
 	}
 }
 
+func (h *QueueHandlers) publishPreviewFeedbackSnapshot(
+	ctx context.Context,
+	snapshot *models.TaskPreviewFeedbackSnapshot,
+) {
+	if snapshot == nil || h.eventBus == nil {
+		return
+	}
+	if err := h.eventBus.Publish(ctx, events.TaskPreviewFeedbackChanged,
+		bus.NewEvent(events.TaskPreviewFeedbackChanged, "queue-handlers", snapshot)); err != nil {
+		h.logger.Error("publish consumed preview feedback", zap.String("task_id", snapshot.TaskID), zap.Error(err))
+	}
+}
+
 func (h *QueueHandlers) claimQueuedAttachmentsAfterInsert(req *wsQueueMessageRequest) func(context.Context, *messagequeue.QueuedMessage) error {
 	return func(admittedCtx context.Context, source *messagequeue.QueuedMessage) error {
 		claimErr := h.attachmentClaimer.ClaimMessageAttachments(
@@ -1063,6 +1263,9 @@ func (h *QueueHandlers) queueEditError(msg *ws.Message, err error) *ws.Message {
 	case errors.Is(err, messagequeue.ErrEditRevisionConflict):
 		response, _ := ws.NewError(msg.ID, msg.Action, "queue_conflict",
 			"Queue entry changed while it was being edited", nil)
+		return response
+	case errors.Is(err, messagequeue.ErrSessionAdmissionTimeout):
+		response, _ := queueAdmissionErrorResponse(msg)
 		return response
 	default:
 		h.logger.Error("failed to process queue edit", zap.Error(err))
@@ -1206,23 +1409,6 @@ func (h *QueueHandlers) updateQueuedMessage(
 	)
 }
 
-func (h *QueueHandlers) releaseFailedQueueAttachmentClaims(
-	ctx context.Context,
-	releaser QueueAttachmentReleaser,
-	previous *messagequeue.QueuedMessage,
-	sessionID string,
-	attachments []messagequeue.MessageAttachment,
-) {
-	if releaser == nil || previous == nil {
-		return
-	}
-	if err := releaser.ReleaseMessageAttachments(
-		ctx, previous.TaskID, sessionID, queueAttachmentsToV1(attachments),
-	); err != nil {
-		h.logger.Warn("failed to release attachments after queue update failure", zap.Error(err))
-	}
-}
-
 // wsUpdateMessage handles ActionMessageQueueUpdate, replacing a queued entry's content.
 func (h *QueueHandlers) wsUpdateMessage(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
 	var req wsUpdateMessageRequest
@@ -1243,6 +1429,9 @@ func (h *QueueHandlers) wsUpdateMessage(ctx context.Context, msg *ws.Message) (*
 	}
 	if req.Content == "" && len(req.Attachments) == 0 {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "content or attachments are required", nil)
+	}
+	if err := h.canonicalizeQueuedCommentFiles(ctx, req.TaskID, req.Content, req.Attachments); err != nil {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "Invalid comment files", nil)
 	}
 	if invalid := firstInvalidDeliveryMode(req.Attachments); invalid >= 0 {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "attachment delivery_mode must be prompt or path",
@@ -1312,6 +1501,9 @@ func (h *QueueHandlers) wsUpdateMessage(ctx context.Context, msg *ws.Message) (*
 			if isQueueIdentityError(err) {
 				return queueAccessDeniedResponse(msg), nil
 			}
+			if errors.Is(err, messagequeue.ErrSessionAdmissionTimeout) {
+				return queueAdmissionErrorResponse(msg)
+			}
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, err.Error(), nil)
 		}
 		newlyAdded = newlyAddedQueueAttachments(previous.Attachments, req.Attachments)
@@ -1339,6 +1531,9 @@ func (h *QueueHandlers) wsUpdateMessage(ctx context.Context, msg *ws.Message) (*
 			releaseClaims,
 		)
 		if prepareErr != nil {
+			if errors.Is(prepareErr, messagequeue.ErrSessionAdmissionTimeout) {
+				return queueAdmissionErrorResponse(msg)
+			}
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, prepareErr.Error(), nil)
 		}
 	}
@@ -1716,13 +1911,22 @@ func (h *QueueHandlers) settlePendingAttachmentCleanup(
 	}
 }
 
+var pendingAttachmentCleanupMaxAttempts = 60
+
 func (h *QueueHandlers) retryPendingAttachmentCleanup(pending *pendingQueueAttachmentCleanup) {
 	defer h.attachmentCleanupWG.Done()
 	delay := 10 * time.Millisecond
-	for {
+	var lastErr error
+	for attempt := 0; attempt < pendingAttachmentCleanupMaxAttempts; {
 		if !h.editLeaseActive(pending) {
-			if err := h.runPendingAttachmentCleanup(pending); err == nil {
+			cleanupErr := h.runPendingAttachmentCleanup(pending)
+			if !errors.Is(cleanupErr, errAttachmentCleanupLeaseActive) {
+				attempt++
+				lastErr = cleanupErr
+			}
+			if cleanupErr == nil {
 				if err := h.deletePendingAttachmentCleanup(pending); err != nil {
+					lastErr = err
 					h.logger.Warn("failed to acknowledge queue attachment cleanup", zap.Error(err))
 				} else {
 					h.attachmentCleanupMu.Lock()
@@ -1739,6 +1943,14 @@ func (h *QueueHandlers) retryPendingAttachmentCleanup(pending *pendingQueueAttac
 			delay *= 2
 		}
 	}
+	h.logger.Warn("queue attachment cleanup attempts exhausted; leaving durable cleanup for recovery",
+		zap.String(fieldSessionID, pending.key.sessionID),
+		zap.String(fieldEntryID, pending.key.entryID),
+		zap.Int("attempts", pendingAttachmentCleanupMaxAttempts),
+		zap.Error(lastErr))
+	h.attachmentCleanupMu.Lock()
+	delete(h.pendingAttachmentCleanup, pending.key)
+	h.attachmentCleanupMu.Unlock()
 }
 
 func (h *QueueHandlers) deletePendingAttachmentCleanup(pending *pendingQueueAttachmentCleanup) error {
@@ -2146,6 +2358,9 @@ func (h *QueueHandlers) queueUpdateFailure(
 	if errors.Is(updateErr, messagequeue.ErrEntryNotFound) {
 		return ws.NewError(msg.ID, msg.Action, queueErrorCodeEntryNotFound, "Queue entry was already drained or not owned by caller", nil)
 	}
+	if errors.Is(updateErr, messagequeue.ErrSessionAdmissionTimeout) {
+		return queueAdmissionErrorResponse(msg)
+	}
 	return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, updateErr.Error(), nil)
 }
 
@@ -2302,26 +2517,6 @@ func attachmentPayloadBytes(attachment messagequeue.MessageAttachment) (int64, b
 	return int64(len(decoded)), true
 }
 
-// queueAttachmentsToV1 converts queue attachments to the API v1 representation.
-func queueAttachmentsToV1(attachments []messagequeue.MessageAttachment) []v1.MessageAttachment {
-	if len(attachments) == 0 {
-		return nil
-	}
-	converted := make([]v1.MessageAttachment, 0, len(attachments))
-	for _, attachment := range attachments {
-		converted = append(converted, v1.MessageAttachment{
-			AttachmentID: attachment.AttachmentID,
-			Type:         attachment.Type,
-			Data:         attachment.Data,
-			MimeType:     attachment.MimeType,
-			Name:         attachment.Name,
-			SizeBytes:    attachment.SizeBytes,
-			DeliveryMode: attachment.DeliveryMode,
-		})
-	}
-	return converted
-}
-
 type wsAppendToQueueRequest struct {
 	SessionID            string `json:"session_id"`
 	TaskID               string `json:"task_id"`
@@ -2379,6 +2574,9 @@ func (h *QueueHandlers) wsAppendToQueue(ctx context.Context, msg *ws.Message) (*
 		}
 		if isQueueIdentityError(err) {
 			return queueAccessDeniedResponse(msg), nil
+		}
+		if errors.Is(err, messagequeue.ErrSessionAdmissionTimeout) {
+			return queueAdmissionErrorResponse(msg)
 		}
 		h.logger.Error("failed to append to queue", zap.Error(err))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to queue message", nil)
@@ -2443,13 +2641,17 @@ func reservedIdentityError(queuedBy string) string {
 
 // authorizeSession denies the request when the caller cannot access the session.
 func (h *QueueHandlers) authorizeSession(ctx context.Context, msg *ws.Message, sessionID string) *ws.Message {
+	if _, ok := h.accessAuthorizer.(queueActionAuthorizer); ok {
+		return h.authorizeQueueIdentity(ctx, msg, "", sessionID, "")
+	}
+
 	if h.accessAuthorizer == nil {
 		return queueAccessDeniedResponse(msg)
 	}
 	if err := h.accessAuthorizer.AuthorizeSessionAccess(ctx, sessionID); err != nil {
 		return queueAccessDeniedResponse(msg)
 	}
-	return nil
+	return h.authorizeQueueAction(ctx, msg, sessionID)
 }
 
 // authorizeTaskSession denies the request when the caller cannot access the task/session pair.
@@ -2458,13 +2660,17 @@ func (h *QueueHandlers) authorizeTaskSession(
 	msg *ws.Message,
 	taskID, sessionID string,
 ) *ws.Message {
+	if _, ok := h.accessAuthorizer.(queueActionAuthorizer); ok {
+		return h.authorizeQueueIdentity(ctx, msg, taskID, sessionID, "")
+	}
+
 	if h.accessAuthorizer == nil {
 		return queueAccessDeniedResponse(msg)
 	}
 	if err := h.accessAuthorizer.AuthorizeTaskSessionAccess(ctx, taskID, sessionID); err != nil {
 		return queueAccessDeniedResponse(msg)
 	}
-	return nil
+	return h.authorizeQueueAction(ctx, msg, sessionID)
 }
 func (h *QueueHandlers) requiresQueueIdentity() bool {
 	_, ok := h.accessAuthorizer.(QueueSessionIdentityAuthorizer)
@@ -2476,6 +2682,16 @@ func (h *QueueHandlers) authorizeQueueIdentity(
 	msg *ws.Message,
 	taskID, sessionID, incarnationID string,
 ) *ws.Message {
+	if authorizer, ok := h.accessAuthorizer.(queueActionAuthorizer); ok {
+		if denied := h.authorizeQueueAction(ctx, msg, sessionID); denied != nil {
+			return denied
+		}
+		if err := authorizer.AuthorizeQueueSessionIdentity(ctx, taskID, sessionID, incarnationID); err != nil {
+			return queueAccessDeniedResponse(msg)
+		}
+		return nil
+	}
+
 	if taskID == "" {
 		return h.authorizeSession(ctx, msg, sessionID)
 	}
@@ -2489,7 +2705,7 @@ func (h *QueueHandlers) authorizeQueueIdentity(
 	if err := authorizer.AuthorizeTaskSessionIncarnationAccess(ctx, taskID, sessionID, incarnationID); err != nil {
 		return queueAccessDeniedResponse(msg)
 	}
-	return nil
+	return h.authorizeQueueAction(ctx, msg, sessionID)
 }
 
 // queueAccessDeniedResponse builds the non-enumerating session-not-found error response.

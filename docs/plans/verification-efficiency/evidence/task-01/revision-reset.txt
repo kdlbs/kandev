@@ -1,0 +1,22 @@
+Task 01 revision-reset evidence (2026-12-19, candidate working tree)
+
+Baseline (HEAD test-base.ts, same Chromium specs, one worker, desktop 10 cases):
+- Client fetch trace: 83 /api/v1/user/settings requests = 49 GET, 34 PATCH.
+- Each normal test setup issued four requests after profile cleanup: standalone
+  restoreSidebarLayout read+PATCH (layout:null), then testPage read+combined PATCH.
+- Trace log: /tmp/opencode/verify/task-01/trace-baseline-desktop.txt (private).
+
+Candidate (testPage.ts changes):
+- Removed standalone restoreSidebarLayout call and import; kept sidebar-layout helper.
+- Combined PATCH includes explicit layout:null and removes duplicate kanban_hidden_step_ids.
+- Same 10 desktop cases, same worker order: 63 requests = 39 GET, 24 PATCH
+  (20 fewer = two requests per case; 60 setup responses -> 40 setup requests).
+- First setup revisions: PATCH expected_revision 0 layout:null (global API-only hook),
+  then expected_revision 1 layout:null (page setup without standalone reset);
+  body customization starts at revision 2 and advances once per revision-checked write.
+- `go test -trimpath -count=1 -run TestSidebarLayout ./internal/user/service`: pass;
+  TestSidebarLayoutPatchIsScopedAndRevisionChecked confirms scoped revision increment,
+  stale expected_revision conflict without revision change, and null reset projection.
+- `api-client.test.ts`: 19 passed; retains API-only cleanup/settings contract.
+- Transport recovery: runWithBackendRecovery retries the complete Postgres-free setup
+  block, whose combined save calls getUserSettings after restart and rereads revision.

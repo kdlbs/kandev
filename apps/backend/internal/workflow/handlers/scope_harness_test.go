@@ -262,7 +262,7 @@ func setupScopedRouter(t *testing.T, logOverride ...*logger.Logger) *scopedHarne
 		{ID: "wf-a", WorkspaceID: "ws-a", Name: "A Flow"},
 		{ID: "wf-b", WorkspaceID: "ws-b", Name: "B Flow"},
 	}}
-	h.service.SetWorkflowProvider(provider)
+	h.setWorkflowProvider(provider)
 
 	owner := &scopedOwnership{
 		workflowWorkspace: map[string]string{"wf-a": "ws-a", "wf-b": "ws-b", "wf-b2": "ws-b"},
@@ -311,6 +311,15 @@ func doRawAs(t *testing.T, h *scopedHarness, ctx context.Context, method, path, 
 	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
 	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.router.ServeHTTP(rec, req)
+	return rec
+}
+
+func doRawYAMLAs(t *testing.T, h *scopedHarness, ctx context.Context, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
+	req.Header.Set("Content-Type", "application/x-yaml")
 	rec := httptest.NewRecorder()
 	h.router.ServeHTTP(rec, req)
 	return rec

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 
+	runsmodels "github.com/kandev/kandev/internal/runs/models"
+
 	"github.com/kandev/kandev/internal/github"
 	officeconfig "github.com/kandev/kandev/internal/office/config"
 	"github.com/kandev/kandev/internal/office/configloader"
@@ -15,7 +17,9 @@ import (
 	officeonboarding "github.com/kandev/kandev/internal/office/onboarding"
 	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
 	officeroutines "github.com/kandev/kandev/internal/office/routines"
+	officeruntime "github.com/kandev/kandev/internal/office/runtime"
 	officeservice "github.com/kandev/kandev/internal/office/service"
+	officeshared "github.com/kandev/kandev/internal/office/shared"
 	officewakeup "github.com/kandev/kandev/internal/office/wakeup"
 	runsservice "github.com/kandev/kandev/internal/runs/service"
 	"github.com/kandev/kandev/internal/task/models"
@@ -26,6 +30,66 @@ import (
 type officeCommentWindowReader interface {
 	ListTaskCommentsWindow(ctx context.Context, taskID string, limit int) ([]*officemodels.TaskComment, int, error)
 }
+
+type officeProjectRepositoryReader interface {
+	GetProject(ctx context.Context, id string) (*officemodels.Project, error)
+	GetProjectWorkspaceID(ctx context.Context, projectID string) (string, error)
+}
+
+// officeProjectRepositorySourceAdapter keeps Office project models outside the
+// task service while exposing the exact workspace and ordered source list it
+// needs during root task creation.
+type officeProjectRepositorySourceAdapter struct {
+	reader officeProjectRepositoryReader
+}
+
+func (a *officeProjectRepositorySourceAdapter) ReadProjectRepositorySources(
+	ctx context.Context,
+	projectID string,
+) (taskservice.ProjectRepositorySources, error) {
+	if a == nil || a.reader == nil {
+		return taskservice.ProjectRepositorySources{}, errors.New("office project repository reader is unavailable")
+	}
+	project, err := a.reader.GetProject(ctx, projectID)
+	if err != nil {
+		if errors.Is(err, officesqlite.ErrProjectNotFound) {
+			return taskservice.ProjectRepositorySources{}, fmt.Errorf("%w: %s", taskservice.ErrProjectNotFound, projectID)
+		}
+		return taskservice.ProjectRepositorySources{}, err
+	}
+	if project == nil {
+		return taskservice.ProjectRepositorySources{}, fmt.Errorf("%w: %s", taskservice.ErrProjectNotFound, projectID)
+	}
+	sources, err := officemodels.DecodeRepositories(project.Repositories)
+	if err != nil {
+		return taskservice.ProjectRepositorySources{}, fmt.Errorf("decode Office project repositories: %w", err)
+	}
+	return taskservice.ProjectRepositorySources{WorkspaceID: project.WorkspaceID, Sources: sources}, nil
+}
+
+// GetProjectWorkspaceID exposes the Office membership lookup without decoding
+// repository sources.
+func (a *officeProjectRepositorySourceAdapter) GetProjectWorkspaceID(
+	ctx context.Context,
+	projectID string,
+) (string, error) {
+	if a == nil || a.reader == nil {
+		return "", errors.New("office project workspace reader is unavailable")
+	}
+	return a.reader.GetProjectWorkspaceID(ctx, projectID)
+}
+
+func wireOfficeProjectRepositorySources(taskSvc *taskservice.Service, reader officeProjectRepositoryReader) {
+	if taskSvc == nil || reader == nil {
+		return
+	}
+	adapter := &officeProjectRepositorySourceAdapter{reader: reader}
+	taskSvc.SetProjectRepositorySourceReader(adapter)
+	taskSvc.SetProjectWorkspaceReader(adapter)
+}
+
+var _ taskservice.ProjectRepositorySourceReader = (*officeProjectRepositorySourceAdapter)(nil)
+var _ taskservice.ProjectWorkspaceReader = (*officeProjectRepositorySourceAdapter)(nil)
 
 // officeCommentReaderAdapter keeps Office persistence models at the backend
 // composition boundary. The task service receives its own neutral records.
@@ -143,43 +207,132 @@ func (a *taskPRListerAdapter) ListTaskPRsByTaskIDs(
 // the fields field-by-field to keep the dependency graph acyclic.
 type childTaskCreatorAdapter struct {
 	taskSvc *taskservice.Service
+	policy  interface {
+		GetRequireApprovalForTaskCompletion(ctx context.Context, workspaceID string) (bool, error)
+	}
 }
 
 func (a *childTaskCreatorAdapter) CreateChildTask(
 	ctx context.Context, parent *models.Task, spec officeengineadapters.ChildTaskCreateSpec,
 ) (string, error) {
+	metadata, err := a.withOfficeApproval(ctx, parent.WorkspaceID)
+	if err != nil {
+		return "", err
+	}
 	return a.taskSvc.CreateChildTask(ctx, parent, taskservice.ChildTaskSpec{
-		Title:          spec.Title,
-		Description:    spec.Description,
-		WorkflowID:     spec.WorkflowID,
-		StepID:         spec.StepID,
-		AgentProfileID: spec.AgentProfileID,
+		Title:                 spec.Title,
+		Description:           spec.Description,
+		Metadata:              metadata,
+		WorkflowID:            spec.WorkflowID,
+		StepID:                spec.StepID,
+		AgentProfileID:        spec.AgentProfileID,
+		OfficeCarrierMetadata: spec.OfficeCarrierMetadata,
 	})
+}
+
+func (a *childTaskCreatorAdapter) withOfficeApproval(
+	ctx context.Context, workspaceID string,
+) (map[string]interface{}, error) {
+	if a.policy == nil {
+		return nil, nil
+	}
+	required, err := a.policy.GetRequireApprovalForTaskCompletion(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("read task completion approval policy: %w", err)
+	}
+	if !required {
+		return nil, nil
+	}
+	return map[string]interface{}{"office.require_human_approval": true}, nil
 }
 
 // taskCreatorAdapter adapts the task service to the office TaskCreator interface.
 type taskCreatorAdapter struct {
 	taskSvc *taskservice.Service
+	policy  interface {
+		GetRequireApprovalForTaskCompletion(ctx context.Context, workspaceID string) (bool, error)
+	}
+}
+
+// withOfficeApproval snapshots the workspace task-completion approval policy on
+// signed, routine and onboarding create paths that bypass the HTTP handler.
+func (a *taskCreatorAdapter) withOfficeApproval(
+	ctx context.Context, workspaceID string, metadata map[string]interface{},
+) (map[string]interface{}, error) {
+	if a.policy == nil {
+		return metadata, nil
+	}
+	required, err := a.policy.GetRequireApprovalForTaskCompletion(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("read task completion approval policy: %w", err)
+	}
+	if !required {
+		return metadata, nil
+	}
+	if metadata == nil {
+		metadata = map[string]interface{}{}
+	}
+	metadata["office.require_human_approval"] = true
+	return metadata, nil
 }
 
 func (a *taskCreatorAdapter) CreateOfficeTask(ctx context.Context, workspaceID, projectID, assigneeAgentID, title, description string) (string, error) {
-	return a.createOfficeTask(ctx, workspaceID, projectID, assigneeAgentID, title, description, models.TaskOriginOnboarding)
+	return a.createOfficeTask(ctx, workspaceID, projectID, assigneeAgentID, title, description,
+		models.TaskOriginOnboarding, nil, officeshared.AgentTaskRelations{})
 }
 
-func (a *taskCreatorAdapter) CreateOfficeTaskAsAgent(ctx context.Context, workspaceID, projectID, assigneeAgentID, title, description string) (string, error) {
-	return a.createOfficeTask(ctx, workspaceID, projectID, assigneeAgentID, title, description, models.TaskOriginAgentCreated)
+func (a *taskCreatorAdapter) CreateOfficeTaskAsAgent(
+	ctx context.Context, workspaceID, projectID, assigneeAgentID, title, description string,
+	carrierMetadata map[string]interface{}, relations officeshared.AgentTaskRelations,
+) (string, error) {
+	taskID, err := a.createOfficeTask(ctx, workspaceID, projectID, assigneeAgentID, title, description,
+		models.TaskOriginAgentCreated, carrierMetadata, relations)
+	return taskID, mapAgentRelationError(err, relations)
 }
 
+// mapAgentRelationError turns a blocker that vanished between the runtime
+// scope check and the task service's pre-insert re-check into the runtime's
+// single blocker denial, so the race is reported as 403 rather than 500.
+func mapAgentRelationError(err error, relations officeshared.AgentTaskRelations) error {
+	if err != nil && len(relations.BlockedBy) > 0 && errors.Is(err, taskservice.ErrTaskReferenceNotFound) {
+		return fmt.Errorf("%w: a blocked_by task is no longer available", officeruntime.ErrBlockerOutOfScope)
+	}
+	return err
+}
+
+// agentWorkspacePolicy returns the explicit policy for an agent-declared
+// workspace mode, or nil so an omitted mode keeps the create path's default.
+func agentWorkspacePolicy(relations officeshared.AgentTaskRelations) *taskservice.WorkspacePolicy {
+	if relations.WorkspaceMode == "" {
+		return nil
+	}
+	return &taskservice.WorkspacePolicy{Mode: relations.WorkspaceMode}
+}
+
+// createOfficeTask persists carrierMetadata (already resolved server-side
+// from the causing run's record, or nil) through the trusted
+// OfficeCarrierMetadata field rather than the ordinary Metadata field, so
+// it survives create-time stripping the same way a request-body-forged
+// carrier does not (AC-OFFICE-RUN-CAUSATION-001.17).
 func (a *taskCreatorAdapter) createOfficeTask(
 	ctx context.Context, workspaceID, projectID, assigneeAgentID, title, description, origin string,
+	carrierMetadata map[string]interface{}, relations officeshared.AgentTaskRelations,
 ) (string, error) {
+	metadata, err := a.withOfficeApproval(ctx, workspaceID, nil)
+	if err != nil {
+		return "", err
+	}
 	result, err := a.taskSvc.CreateTask(ctx, &taskservice.CreateTaskRequest{ //nolint:exhaustruct
 		WorkspaceID:            workspaceID,
 		Title:                  title,
 		Description:            description,
+		Metadata:               metadata,
 		ProjectID:              projectID,
 		AssigneeAgentProfileID: assigneeAgentID,
 		Origin:                 origin,
+		OfficeCarrierMetadata:  carrierMetadata,
+		BlockedBy:              relations.BlockedBy,
+		WorkspacePolicy:        agentWorkspacePolicy(relations),
 	})
 	if err != nil {
 		return "", err
@@ -191,8 +344,32 @@ func (a *taskCreatorAdapter) createOfficeTask(
 // workflow id, bypassing the workspace's default office_workflow_id. Its
 // only production caller (as of WO-36) is the routines dispatcher, which
 // pins a materialized heavy-routine run to the dedicated Routine workflow.
+//
+// routineID is the firing routine's id, persisted as the task-boundary
+// causation carrier's routine attribution (AC-OFFICE-RUN-CAUSATION-001.14/.24):
+// a routine fire has no creating run, so the carrier's creating run
+// identifier, causation identifier, and depth are the AC.24 root values
+// (empty/empty/0), while the routine attribution, actor kind `system`,
+// and human-rooted `false` still apply, keeping the routine chargeable
+// for every run a later task-assigned wake queues off this task.
 func (a *taskCreatorAdapter) CreateOfficeTaskInWorkflow(
-	ctx context.Context, workspaceID, projectID, assigneeAgentID, workflowID, title, description string,
+	ctx context.Context, workspaceID, projectID, assigneeAgentID, workflowID, title, description, routineID string,
+) (string, error) {
+	return a.CreateOfficeTaskInWorkflowWithRequirements(ctx, workspaceID, projectID, assigneeAgentID, workflowID, title, description, routineID, 0)
+}
+
+func (a *taskCreatorAdapter) CreateOfficeTaskInWorkflowWithRequirements(
+	ctx context.Context, workspaceID, projectID, assigneeAgentID, workflowID, title, description, routineID string, requiredSubtasks int,
+) (string, error) {
+	return a.CreateOfficeTaskInWorkflowWithContext(
+		ctx, workspaceID, assigneeAgentID, workflowID, title, description, routineID,
+		officeroutines.RoutineTaskOptions{ProjectID: projectID, RequiredSubtaskCount: requiredSubtasks},
+	)
+}
+
+func (a *taskCreatorAdapter) CreateOfficeTaskInWorkflowWithContext(
+	ctx context.Context, workspaceID, assigneeAgentID, workflowID, title, description, routineID string,
+	options officeroutines.RoutineTaskOptions,
 ) (string, error) {
 	metadata := map[string]interface{}{
 		// The Routine workflow's start step carries on_enter:
@@ -209,14 +386,37 @@ func (a *taskCreatorAdapter) CreateOfficeTaskInWorkflow(
 		// heavy-routine task actually launch with the routine's assignee.
 		metadata[models.MetaKeyAgentProfileID] = assigneeAgentID
 	}
+	// The full carrier set is written explicitly, including the
+	// empty/zero root values, so the read side's carrierPresent can tell
+	// this task apart from one that never carried a carrier at all — an
+	// omitted key reads as a defect (AC-OFFICE-RUN-CAUSATION-001.10
+	// "absent"), not as this deliberate root. Carried through the trusted
+	// OfficeCarrierMetadata field (AC-OFFICE-RUN-CAUSATION-001.17), not
+	// Metadata, so it survives create-time stripping.
+	carrierMetadata := map[string]interface{}{
+		models.MetaKeyOfficeCarrierCausationID:    "",
+		models.MetaKeyOfficeCarrierCausationDepth: 0,
+		models.MetaKeyOfficeCarrierCreatingRunID:  "",
+		models.MetaKeyOfficeCarrierHumanRooted:    false,
+		models.MetaKeyOfficeCarrierRoutineID:      routineID,
+		models.MetaKeyOfficeCarrierActorKind:      string(runsmodels.ActorKindSystem),
+		models.MetaKeyOfficeCarrierActorID:        "",
+	}
+	metadata, approvalErr := a.withOfficeApproval(ctx, workspaceID, metadata)
+	if approvalErr != nil {
+		return "", approvalErr
+	}
 	result, err := a.taskSvc.CreateTask(ctx, &taskservice.CreateTaskRequest{ //nolint:exhaustruct
 		WorkspaceID:            workspaceID,
 		WorkflowID:             workflowID,
 		Title:                  title,
 		Description:            description,
-		ProjectID:              projectID,
+		ProjectID:              options.ProjectID,
 		AssigneeAgentProfileID: assigneeAgentID,
 		Metadata:               metadata,
+		OfficeCarrierMetadata:  carrierMetadata,
+		RequiredSubtaskCount:   options.RequiredSubtaskCount,
+		BlockedBy:              append([]string(nil), options.BlockedBy...),
 		Origin:                 models.TaskOriginOnboarding,
 	})
 	if err != nil {
@@ -225,19 +425,34 @@ func (a *taskCreatorAdapter) CreateOfficeTaskInWorkflow(
 	return result.Task.ID, nil
 }
 
+// CreateOfficeSubtask receives carrierMetadata already resolved server-side
+// from the causing run's record (or nil), and forwards it through the
+// trusted ChildTaskSpec.OfficeCarrierMetadata field so it survives
+// create-time stripping the same way a request-body-forged carrier does
+// not (AC-OFFICE-RUN-CAUSATION-001.17).
 func (a *taskCreatorAdapter) CreateOfficeSubtask(
 	ctx context.Context,
 	parentTaskID, assigneeAgentID, title, description string,
+	carrierMetadata map[string]interface{}, relations officeshared.AgentTaskRelations,
 ) (string, error) {
 	parent, err := a.taskSvc.GetTask(ctx, parentTaskID)
 	if err != nil {
 		return "", err
 	}
-	return a.taskSvc.CreateChildTask(ctx, parent, taskservice.ChildTaskSpec{
-		Title:          title,
-		Description:    description,
-		AgentProfileID: assigneeAgentID,
+	metadata, err := a.withOfficeApproval(ctx, parent.WorkspaceID, nil)
+	if err != nil {
+		return "", err
+	}
+	taskID, err := a.taskSvc.CreateChildTask(ctx, parent, taskservice.ChildTaskSpec{
+		Title:                 title,
+		Description:           description,
+		AgentProfileID:        assigneeAgentID,
+		Metadata:              metadata,
+		OfficeCarrierMetadata: carrierMetadata,
+		BlockedBy:             relations.BlockedBy,
+		WorkspaceMode:         relations.WorkspaceMode,
 	})
+	return taskID, mapAgentRelationError(err, relations)
 }
 
 // routineWakeupAdapter bridges the routines package's WakeupEnqueuer

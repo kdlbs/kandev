@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
+import { useFeature } from "@/hooks/domains/features/use-feature";
+import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 
 import { useAppStore } from "@/components/state-provider";
 import { useHideDisabledIntegrationsInNav } from "@/hooks/domains/integrations/use-hide-disabled-integrations-in-nav";
@@ -51,14 +53,21 @@ const MENU_ITEMS_BY_HREF: ReadonlyMap<string, SettingsMenuItem> = new Map(
  * (`SettingsRouteBootstrap`), which is also what fills the rows' count badges,
  * so a branch never lists records its own row's badge disagrees with.
  */
-export function useSettingsMenuBranches(mode: SettingsMenuMode): SettingsMenuBranches {
+export function useSettingsMenuBranches(
+  mode: SettingsMenuMode,
+  canManageExecutorPolicy = false,
+): SettingsMenuBranches {
   const pluginRegistry = usePluginRegistry();
+  const sshEnabled = useFeature("sshConnectionManager");
+  const admin = useIsAdmin();
+  const sshEligible = sshEnabled && admin;
   const isTree = isTreeSettingsMenuMode(mode);
   const workspaces = useAppStore((s) => s.workspaces.items);
   const agents = useAppStore((s) => s.settingsAgents.items);
   const executors = useAppStore((s) => s.executors.items);
   const activeWorkspaceId = useAppStore((s) => s.workspaces.activeId);
   const canvasesEnabled = useAppStore((s) => s.features?.canvases ?? false);
+  const coordinatorEnabled = useAppStore((s) => s.features?.coordinator ?? false);
   // The Agents page groups detected agents ahead of configured-but-undetected
   // ones; the branch lists the same agents and so must land them in the same
   // order. Before the scan hydrates this is empty and the saved order stands.
@@ -100,20 +109,26 @@ export function useSettingsMenuBranches(mode: SettingsMenuMode): SettingsMenuBra
           activeWorkspaceId,
           visibleIntegrationsFor,
           integrationContributions,
-          { pluginIntegrationEnabled, canvasesEnabled },
+          { pluginIntegrationEnabled, canvasesEnabled, coordinatorEnabled },
         ),
       ),
       ...branchEntry(
         AGENTS_SETTINGS_HREF,
         buildAgentsBranch(orderedAgents, detectedNames, hideDisabledAgentProfiles),
       ),
-      ...branchEntry(EXECUTORS_SETTINGS_HREF, buildExecutorsBranch(executors)),
+      ...branchEntry(
+        EXECUTORS_SETTINGS_HREF,
+        buildExecutorsBranch(executors, { sshEligible, canManagePolicy: canManageExecutorPolicy }),
+      ),
     };
   }, [
     isTree,
+    canManageExecutorPolicy,
+    sshEligible,
     workspaces,
     activeWorkspaceId,
     canvasesEnabled,
+    coordinatorEnabled,
     agents,
     executors,
     agentDiscovery,
@@ -132,8 +147,7 @@ export function useSettingsMenuBranches(mode: SettingsMenuMode): SettingsMenuBra
  *
  * The per-integration enable toggles gate **row visibility**, and only while
  * "Hide disabled integrations from left panel navigation" is on (off by
- * default). Whether an integration is *configured* stays a separate question
- * that gates only the row's badge (`integration-enabled.tsx`) — which makes
+ * default). The row's badge also requires a connection (`integration-enabled.tsx`), which makes
  * this deliberately looser than `useNavAvailability`'s
  * `configured && (!hideDisabled || enabled)`: the tree lists an integration you
  * have never connected, the sidebar nav does not.

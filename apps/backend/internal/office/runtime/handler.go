@@ -13,8 +13,14 @@ import (
 
 	commonlogger "github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/office/agents"
+	"github.com/kandev/kandev/internal/office/completionpolicy"
 	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kandev/kandev/internal/office/repository/sqlite"
 	"github.com/kandev/kandev/internal/office/shared"
+	runsservice "github.com/kandev/kandev/internal/runs/service"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 )
 
 const runtimeInternalErrorMessage = "internal runtime error"
@@ -27,6 +33,7 @@ type Handler struct {
 	runEvents   RunEventAppender
 	decisions   DecisionRecorder
 	logger      *commonlogger.Logger
+	taskLister  TaskFilteredLister
 }
 
 // RunEventAppender records runtime behavior against a run.
@@ -42,6 +49,7 @@ func NewHandler(
 	runEvents RunEventAppender,
 	decisions DecisionRecorder,
 	log *commonlogger.Logger,
+	taskLister TaskFilteredLister,
 ) *Handler {
 	if log == nil {
 		log = commonlogger.Default()
@@ -53,6 +61,7 @@ func NewHandler(
 		runEvents:   runEvents,
 		decisions:   decisions,
 		logger:      log,
+		taskLister:  taskLister,
 	}
 }
 
@@ -60,8 +69,10 @@ func NewHandler(
 func RegisterRoutes(group *gin.RouterGroup, h *Handler) {
 	group.POST("/runtime/comments", h.postComment)
 	group.POST("/runtime/task/decision", h.recordAgentDecision)
+	group.PATCH("/runtime/tasks/:id", h.editTask)
 	group.POST("/runtime/tasks/:id/status", h.updateTaskStatus)
 	group.POST("/runtime/tasks/:id/subtasks", h.createSubtask)
+	group.GET("/runtime/tasks", h.listTasks)
 	group.POST("/runtime/tasks", h.createTask)
 	group.POST("/runtime/agents", h.createAgent)
 	group.GET("/runtime/projects", h.listProjects)
@@ -73,6 +84,7 @@ func RegisterRoutes(group *gin.RouterGroup, h *Handler) {
 	group.PUT("/runtime/memory/*path", h.putMemory)
 	group.GET("/runtime/skills", h.listSkills)
 	group.DELETE("/runtime/skills/:id", h.deleteSkill)
+	group.POST("/runtime/handoffs", h.handoffTask)
 }
 
 type recordAgentDecisionRequest struct {
@@ -177,7 +189,7 @@ func (h *Handler) postComment(c *gin.Context) {
 	if !bindJSON(c, &req) {
 		return
 	}
-	taskID := firstNonEmpty(req.TaskID, runCtx.TaskID)
+	taskID := strings.TrimSpace(firstNonEmpty(req.TaskID, runCtx.TaskID))
 	if err := h.actions.PostComment(c.Request.Context(), runCtx, taskID, req.Body); err != nil {
 		h.respondRuntimeError(c, runCtx, "post_comment", "task", taskID, err)
 		return
@@ -221,9 +233,10 @@ func (h *Handler) createSubtask(c *gin.Context) {
 	if !bindJSON(c, &req) {
 		return
 	}
+	parentTaskID := firstNonEmpty(req.ParentTaskID, runCtx.TaskID)
 	taskID, err := h.actions.CreateSubtask(c.Request.Context(), runCtx, req)
 	if err != nil {
-		h.respondRuntimeError(c, runCtx, "create_subtask", "task", runCtx.TaskID, err)
+		h.respondRuntimeError(c, runCtx, "create_subtask", "task", parentTaskID, err)
 		return
 	}
 	h.appendActionRunEvent(c.Request.Context(), runCtx, "create_subtask", "task", taskID)
@@ -377,7 +390,13 @@ func (h *Handler) listSkills(c *gin.Context) {
 		h.respondRuntimeError(c, runCtx, "list_skills", "skills", runCtx.WorkspaceID, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"skills": skills})
+	approved := make([]*models.Skill, 0, len(skills))
+	for _, skill := range skills {
+		if skill.ApprovalState == "" || skill.ApprovalState == models.SkillApprovalStateApproved {
+			approved = append(approved, skill)
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"skills": approved})
 }
 
 func (h *Handler) deleteSkill(c *gin.Context) {
@@ -391,6 +410,52 @@ func (h *Handler) deleteSkill(c *gin.Context) {
 	}
 	h.appendActionRunEvent(c.Request.Context(), runCtx, "delete_skills", "skill", c.Param("id"))
 	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+// handoffTask serves POST /runtime/handoffs (AC-2/AC-2a). Success always
+// returns HTTP 200, never 201, per the spec's failure-modes table.
+func (h *Handler) handoffTask(c *gin.Context) {
+	runCtx, _, ok := h.contextFromRequest(c)
+	if !ok {
+		return
+	}
+	var req HandoffRequest
+	if !bindClosedJSON(c, &req) {
+		return
+	}
+	result, err := h.actions.Handoff(c.Request.Context(), runCtx, req)
+	if err != nil {
+		h.respondHandoffError(c, runCtx, err)
+		return
+	}
+	h.appendActionRunEvent(c.Request.Context(), runCtx, "handoff_task", "task", result.TaskID)
+	c.JSON(http.StatusOK, result)
+}
+
+// respondHandoffError special-cases HandoffValidationError (400) and
+// HandoffSettlementError (500 with the delivery task id, F53) ahead of the
+// shared runtime error responder, which still handles the forbidden and
+// generic-internal cases the same way every other action does.
+func (h *Handler) respondHandoffError(c *gin.Context, runCtx RunContext, err error) {
+	var validation *HandoffValidationError
+	if errors.As(err, &validation) {
+		h.appendDeniedRunEvent(c.Request.Context(), runCtx, "handoff_task", "task", runCtx.TaskID, err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	var settlement *HandoffSettlementError
+	if errors.As(err, &settlement) {
+		h.logger.Error("office runtime handoff settlement failed",
+			zap.String("task_id", settlement.TaskID),
+			zap.String("run_id", runCtx.RunID),
+			zap.String("agent_id", runCtx.AgentID),
+			zap.Error(err),
+			zap.NamedError("cause", settlement.Unwrap()),
+		)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	h.respondRuntimeError(c, runCtx, "handoff_task", "task", runCtx.TaskID, err)
 }
 
 func memoryLayerAndKey(ns MemoryNamespace) (string, string) {
@@ -422,9 +487,14 @@ func (h *Handler) contextFromRequest(c *gin.Context) (RunContext, *models.AgentI
 		return RunContext{}, nil, false
 	}
 	caps := FromAgent(agent)
+	live := caps
 	if claims.Capabilities != "" {
 		_ = json.Unmarshal([]byte(claims.Capabilities), &caps)
 	}
+	// Handoffs and task updates follow current permissions within the signed task scope.
+	caps.CanHandoffTasks = live.CanHandoffTasks
+	caps.CanUpdateTasks = live.CanUpdateTasks && agent.WorkspaceID == claims.WorkspaceID
+	caps.CanUpdateTaskStatus = live.CanUpdateTaskStatus && agent.WorkspaceID == claims.WorkspaceID && (caps.CanUpdateTaskStatus || caps.StatusDeniedBySetting)
 	runCtx := RunContext{
 		WorkspaceID:  claims.WorkspaceID,
 		AgentID:      claims.AgentProfileID,
@@ -432,6 +502,25 @@ func (h *Handler) contextFromRequest(c *gin.Context) (RunContext, *models.AgentI
 		RunID:        claims.RunID,
 		SessionID:    claims.SessionID,
 		Capabilities: caps,
+	}
+	if caps.ChatProjectID != "" {
+		// Recheck the project binding and assignments before using a signed chat scope.
+		runCtx.Capabilities = Capabilities{}
+		reader := h.actions.deps.ChatProjects
+		if reader == nil {
+			h.respondRuntimeError(c, runCtx, "chat_project", "run", claims.RunID, ErrRuntimeDependencyMissing)
+			return RunContext{}, nil, false
+		}
+		err := runCtx.bindChatProject(c.Request.Context(), reader, agent)
+		if errors.Is(err, sqlite.ErrChatProjectDenied) || (err == nil && runCtx.Capabilities.ChatProjectID != caps.ChatProjectID) {
+			err = ErrTaskOutOfScope
+		}
+		if err != nil {
+			h.respondRuntimeError(c, runCtx, "chat_project", "run", claims.RunID, err)
+			return RunContext{}, nil, false
+		}
+		scope := taskmodels.ChatTaskWriteScope{WorkspaceID: runCtx.WorkspaceID, ProjectID: caps.ChatProjectID, AgentID: runCtx.AgentID}
+		c.Request = c.Request.WithContext(taskmodels.WithChatTaskWriteScope(c.Request.Context(), scope))
 	}
 	return runCtx, agent, true
 }
@@ -478,18 +567,38 @@ func (h *Handler) respondRuntimeError(
 	targetID string,
 	err error,
 ) {
-	if errors.Is(err, errTaskTitleRequired) || errors.Is(err, ErrProjectRequired) || errors.Is(err, ErrReasonTooLong) {
+	if errors.Is(err, shared.ErrAgentPermissionsChanged) {
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		return
+	}
+	if isRuntimeValidationError(err) {
 		h.appendDeniedRunEvent(c.Request.Context(), runCtx, action, targetType, targetID, err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	var decisionValidation *DecisionValidationError
-	if errors.As(err, &decisionValidation) {
-		h.appendDeniedRunEvent(c.Request.Context(), runCtx, action, targetType, targetID, err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	var refusal *runsservice.RefusalError
+	if errors.As(err, &refusal) {
+		// A refusal is an expected admission result. Do not expose its
+		// reason because it can contain repository diagnostics, while still
+		// giving the caller a stable gate it can handle.
+		h.appendDeniedRunEvent(
+			c.Request.Context(),
+			runCtx,
+			action,
+			targetType,
+			targetID,
+			errors.New("run enqueue refused"),
+		)
+		c.JSON(http.StatusConflict, gin.H{
+			"error": "run enqueue refused",
+			"gate":  string(refusal.Gate),
+		})
 		return
 	}
-	if errors.Is(err, shared.ErrForbidden) {
+	if errors.Is(err, repoerrors.ErrChatTaskWriteScope) {
+		err = ErrTaskOutOfScope
+	}
+	if errors.Is(err, shared.ErrForbidden) || errors.Is(err, taskservice.ErrForbidden) {
 		h.appendDeniedRunEvent(c.Request.Context(), runCtx, action, targetType, targetID, err)
 		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 		return
@@ -504,6 +613,18 @@ func (h *Handler) respondRuntimeError(
 		zap.Error(err),
 	)
 	c.JSON(http.StatusInternalServerError, gin.H{"error": runtimeInternalErrorMessage})
+}
+
+func isRuntimeValidationError(err error) bool {
+	if errors.Is(err, ErrInvalidTaskEdit) || errors.Is(err, errTaskTitleRequired) || errors.Is(err, ErrProjectRequired) ||
+		errors.Is(err, ErrInvalidWakeReason) || errors.Is(err, ErrReasonTooLong) ||
+		errors.Is(err, ErrInvalidListParams) || errors.Is(err, ErrCommentBodyRequired) ||
+		errors.Is(err, ErrInvalidTaskRelations) || errors.Is(err, taskservice.ErrTaskTitleTooLong) ||
+		errors.Is(err, taskservice.ErrSubtaskDepthExceeded) {
+		return true
+	}
+	var decisionValidation *DecisionValidationError
+	return errors.As(err, &decisionValidation)
 }
 
 func (h *Handler) respondTaskStatusError(c *gin.Context, runCtx RunContext, taskID string, err error) {
@@ -538,6 +659,10 @@ func (h *Handler) resolvePendingApprovers(ctx context.Context, ids []string) []p
 	approvers := make([]pendingApproverResponse, len(ids))
 	for i, id := range ids {
 		approvers[i] = pendingApproverResponse{AgentProfileID: id, Name: id}
+		if id == completionpolicy.HumanApproverSentinel {
+			approvers[i].Name = "You"
+			continue
+		}
 		if h.agentSvc == nil || id == "" {
 			continue
 		}

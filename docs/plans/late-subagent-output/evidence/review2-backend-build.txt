@@ -1,0 +1,28 @@
+Command: make -C apps/backend build
+Result: PASS
+
+github.com/kandev/kandev/internal/office/testharness
+github.com/kandev/kandev/internal/office
+github.com/kandev/kandev/internal/orchestrator/handlers
+github.com/kandev/kandev/internal/ssh
+github.com/kandev/kandev/internal/system/dataretention
+github.com/kandev/kandev/internal/system/toolretention
+github.com/kandev/kandev/internal/task/handlers
+github.com/kandev/kandev/internal/system
+github.com/kandev/kandev/internal/task/usage
+github.com/kandev/kandev/internal/utility/service
+github.com/kandev/kandev/internal/maintenance
+github.com/kandev/kandev/internal/utility/controller
+github.com/kandev/kandev/internal/utility/handlers
+github.com/kandev/kandev/internal/launcher
+github.com/kandev/kandev/internal/backendapp
+github.com/kandev/kandev/cmd/kandev
+Building mock-agent...
+go build -trimpath -v -ldflags "-s -w -X main.Version=v0.109.0-78-gc3e459f59b-dirty -X main.Commit=c3e459f59b6616bded7665788c5b1c403387eddd -X main.BuildTime=2026-12-19T02:56:44Z" -o bin/mock-agent ./cmd/mock-agent
+Building acpdbg...
+go build -trimpath -v -ldflags "-s -w -X main.Version=v0.109.0-78-gc3e459f59b-dirty -X main.Commit=c3e459f59b6616bded7665788c5b1c403387eddd -X main.BuildTime=2026-12-19T02:56:44Z" -o bin/acpdbg ./cmd/acpdbg
+Building codexdbg...
+go build -trimpath -v -ldflags "-s -w -X main.Version=v0.109.0-78-gc3e459f59b-dirty -X main.Commit=c3e459f59b6616bded7665788c5b1c403387eddd -X main.BuildTime=2026-12-19T02:56:44Z" -o bin/codexdbg ./cmd/codexdbg
+Building winjob...
+go build -trimpath -v -ldflags "-s -w -X main.Version=v0.109.0-78-gc3e459f59b-dirty -X main.Commit=c3e459f59b6616bded7665788c5b1c403387eddd -X main.BuildTime=2026-12-19T02:56:44Z" -o bin/winjob ./cmd/winjob
+make[2]: Leaving directory '/root/.kandev/tasks/task-id3ff20689-5362_67sj3yu7/kdlbs-kandev/apps/backend'

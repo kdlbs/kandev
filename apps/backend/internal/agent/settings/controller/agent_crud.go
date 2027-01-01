@@ -13,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/discovery"
 	"github.com/kandev/kandev/internal/agent/settings/dto"
 	"github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kandev/kandev/internal/system/sessioncapacity"
 )
 
 func (c *Controller) GetAgent(ctx context.Context, id string) (*dto.AgentDTO, error) {
@@ -23,16 +24,19 @@ func (c *Controller) GetAgent(ctx context.Context, id string) (*dto.AgentDTO, er
 		}
 		return nil, err
 	}
-	profiles, err := c.repo.ListAgentProfiles(ctx, agent.ID)
+	snapshots, err := c.repo.GetAgentProfileOrderSnapshots(ctx, []string{agent.ID})
 	if err != nil {
 		return nil, err
 	}
-	result := c.toAgentDTO(agent, filterGlobalProfiles(profiles))
+	snapshot := snapshots[agent.ID]
+	result := c.toAgentDTO(agent, filterGlobalProfiles(snapshot.Profiles))
+	result.ProfileOrderRevision = snapshot.Revision
 	if err := c.decorateAgentDTO(ctx, &result); err != nil {
 		return nil, err
 	}
 	c.applyCapabilityStatus(&result, agent.Name)
 	c.applyBillingType(&result, agent.Name)
+	c.applyProviderSupport(&result, agent.Name)
 	return &result, nil
 }
 
@@ -41,18 +45,25 @@ func (c *Controller) ListAgents(ctx context.Context) (*dto.ListAgentsResponse, e
 	if err != nil {
 		return nil, err
 	}
+	agentIDs := make([]string, 0, len(agents))
+	for _, agent := range agents {
+		agentIDs = append(agentIDs, agent.ID)
+	}
+	snapshots, err := c.repo.GetAgentProfileOrderSnapshots(ctx, agentIDs)
+	if err != nil {
+		return nil, err
+	}
 	payload := make([]dto.AgentDTO, 0, len(agents))
 	for _, agent := range agents {
-		profiles, err := c.repo.ListAgentProfiles(ctx, agent.ID)
-		if err != nil {
-			return nil, err
-		}
-		entry := c.toAgentDTO(agent, filterGlobalProfiles(profiles))
+		snapshot := snapshots[agent.ID]
+		entry := c.toAgentDTO(agent, filterGlobalProfiles(snapshot.Profiles))
+		entry.ProfileOrderRevision = snapshot.Revision
 		if err := c.decorateAgentDTO(ctx, &entry); err != nil {
 			return nil, err
 		}
 		c.applyCapabilityStatus(&entry, agent.Name)
 		c.applyBillingType(&entry, agent.Name)
+		c.applyProviderSupport(&entry, agent.Name)
 		payload = append(payload, entry)
 	}
 	c.sortAgentsByDisplayOrder(payload)
@@ -119,16 +130,23 @@ type CreateAgentRequest struct {
 }
 
 type CreateAgentProfileRequest struct {
-	Name          string
-	Model         string
-	FallbackModel string
-	AutoFallback  bool
-	Mode          string
+	ExecutionGrade          string
+	Name                    string
+	Model                   string
+	FallbackModel           string
+	AutoFallback            bool
+	RequireExactModel       bool
+	CursorMCPAuthEnabled    *bool
+	CursorPluginsMCPEnabled *bool
+	Mode                    string
 	// CLIFlags is the explicit list to persist. When nil the list is seeded
 	// from the agent's curated PermissionSettings() catalogue (all disabled
 	// by default) so a fresh profile opens with the agent's suggestions.
 	CLIFlags []dto.CLIFlagDTO
 	EnvVars  []dto.ProfileEnvVarDTO
+	// DevinSandboxInherited marks an explicit "Use CLI settings" choice on a
+	// new Devin profile.
+	DevinSandboxInherited bool
 	// CommandPrefix is an optional launcher prefix prepended to the agent
 	// command (e.g. "greywall --"). Shell-tokenised at launch time.
 	CommandPrefix string
@@ -166,6 +184,19 @@ func (c *Controller) CreateAgent(ctx context.Context, req CreateAgentRequest) (*
 	// leaving an orphaned agent behind.
 	for i := range req.Profiles {
 		if err := validateCreateProfileRequest(req.Profiles[i]); err != nil {
+			return nil, err
+		}
+		if err := validateClaudeExactModelAliasConflict(
+			req.Name, req.Profiles[i].Model, req.Profiles[i].RequireExactModel,
+			envVarsFromDTO(req.Profiles[i].EnvVars),
+		); err != nil {
+			return nil, err
+		}
+		mode, envVars := devinProfilePermissionDefaults(
+			req.Name, req.Profiles[i].Mode, req.Profiles[i].EnvVars,
+			!req.Profiles[i].DevinSandboxInherited,
+		)
+		if err := validateDevinProfilePermissionIntent(req.Name, mode, envVars); err != nil {
 			return nil, err
 		}
 	}
@@ -216,6 +247,16 @@ func (c *Controller) applyBillingType(d *dto.AgentDTO, agentName string) {
 	}
 }
 
+// applyProviderSupport populates the computed ProviderSupported flag on each
+// profile in the DTO from the registered agent implementation. Mirrors
+// applyBillingType — a read-time capability lookup, never persisted.
+func (c *Controller) applyProviderSupport(d *dto.AgentDTO, agentName string) {
+	supported := c.providerSupported(agentName)
+	for i := range d.Profiles {
+		d.Profiles[i].ProviderSupported = supported
+	}
+}
+
 func (c *Controller) findMatchedAvailability(name string, results []discovery.Availability) (*discovery.Availability, error) {
 	for _, result := range results {
 		if result.Name == name {
@@ -233,6 +274,12 @@ func (c *Controller) findMatchedAvailability(name string, results []discovery.Av
 // agent-create profile. Kept separate so CreateAgent can validate every profile
 // before inserting the agent row (avoiding an orphaned agent on a bad profile).
 func validateCreateProfileRequest(p CreateAgentProfileRequest) error {
+	if err := sessioncapacity.ValidateGrade(p.ExecutionGrade); err != nil {
+		return err
+	}
+	if err := validateRequireExactModelPolicy(p.Model, p.RequireExactModel, false, false); err != nil {
+		return err
+	}
 	if p.CLIFlags != nil {
 		if err := validateCLIFlagDTOs(p.CLIFlags); err != nil {
 			return err
@@ -250,21 +297,32 @@ func (c *Controller) createAgentProfiles(ctx context.Context, agentID, displayNa
 		if err := validateCreateProfileRequest(profileReq); err != nil {
 			return nil, err
 		}
+		mode, envVars := devinProfilePermissionDefaults(
+			agentConfig.ID(), profileReq.Mode, profileReq.EnvVars,
+			!profileReq.DevinSandboxInherited,
+		)
+		if err := validateDevinProfilePermissionIntent(agentConfig.ID(), mode, envVars); err != nil {
+			return nil, err
+		}
 		cliFlags := cliFlagsFromDTO(profileReq.CLIFlags)
 		if profileReq.CLIFlags == nil {
 			cliFlags = seedCLIFlags(agentConfig)
 		}
 		profile := &models.AgentProfile{
-			AgentID:          agentID,
-			Name:             profileReq.Name,
-			AgentDisplayName: displayName,
-			Model:            profileReq.Model,
-			FallbackModel:    strings.TrimSpace(profileReq.FallbackModel),
-			AutoFallback:     profileReq.AutoFallback,
-			Mode:             profileReq.Mode,
-			CLIFlags:         cliFlags,
-			EnvVars:          envVarsFromDTO(profileReq.EnvVars),
-			CommandPrefix:    strings.TrimSpace(profileReq.CommandPrefix),
+			ExecutionGrade:          profileReq.ExecutionGrade,
+			AgentID:                 agentID,
+			Name:                    profileReq.Name,
+			AgentDisplayName:        displayName,
+			Model:                   profileReq.Model,
+			FallbackModel:           strings.TrimSpace(profileReq.FallbackModel),
+			AutoFallback:            profileReq.AutoFallback,
+			RequireExactModel:       profileReq.RequireExactModel,
+			CursorMCPAuthEnabled:    cursorMCPAuthEnabled(profileReq.CursorMCPAuthEnabled),
+			CursorPluginsMCPEnabled: cursorPluginsMCPEnabled(profileReq.CursorPluginsMCPEnabled),
+			Mode:                    mode,
+			CLIFlags:                cliFlags,
+			EnvVars:                 envVarsFromDTO(envVars),
+			CommandPrefix:           strings.TrimSpace(profileReq.CommandPrefix),
 		}
 		if err := c.repo.CreateAgentProfile(ctx, profile); err != nil {
 			return nil, err
@@ -322,7 +380,8 @@ func (c *Controller) DeleteAgent(ctx context.Context, id string) error {
 		}
 		return err
 	}
-	if agent.TUIConfig != nil {
+	custom := agent.TUIConfig != nil
+	if custom {
 		_ = c.agentRegistry.Unregister(agent.Name)
 	}
 
@@ -331,6 +390,12 @@ func (c *Controller) DeleteAgent(ctx context.Context, id string) error {
 			return ErrAgentNotFound
 		}
 		return err
+	}
+	if custom {
+		// Installed Agents is rendered from the cached discovery sweep, which
+		// reports the registry. Without this the deleted agent keeps its card
+		// until the cache expires, and Rescan re-detects its binary.
+		c.InvalidateDiscoveryCache()
 	}
 	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -27,6 +28,18 @@ import (
 const gitSnapshotPersistInterval = 30 * time.Second
 
 const gitSnapshotTriggeredByAgentCompleted = "agent_completed"
+
+const gitSnapshotStatusReady = "ready"
+
+const automaticPermissionMessageWriteMaxAttempts = 3
+
+func permissionRequestCanBeHandled(data watcher.PermissionRequestData) bool {
+	return data.OwnerKind != string(lifecycle.ExecutionOwnerRun)
+}
+
+// automaticPermissionCleanupTimeout bounds failure settlement so audit and
+// presentation updates still run after the originating request context ends.
+const automaticPermissionCleanupTimeout = 5 * time.Second
 
 // gitSnapshotCacheMaxEntries bounds the in-memory throttle map so a long-lived
 // backend with many sessions can't grow it without limit. When the cache is
@@ -117,9 +130,10 @@ func (c *gitSnapshotCache) forget(taskEnvironmentID string) {
 
 func gitStatusHash(s *lifecycle.GitStatusData) string {
 	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%d|%d",
+	_, _ = fmt.Fprintf(h, "%s|%s|%s|%s|%s|%s|%s|%s|%s|%t|%s|%d|%d|%d|%d|%d|%d",
 		s.RepositoryName, s.Branch, s.RemoteBranch, s.HeadCommit, s.BaseCommit,
 		s.ComparisonTarget, s.ComparisonStatus, s.ComparisonErrorCode,
+		s.StatusState, s.FilesComplete, s.DetailState, s.TrackerEpoch, s.SnapshotRevision,
 		s.Ahead, s.Behind, s.BranchAdditions, s.BranchDeletions)
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -181,7 +195,9 @@ func (s *Service) handleGitStatusUpdate(ctx context.Context, data watcher.GitEve
 	s.syncPRWatchBranch(ctx, data.TaskID, data.SessionID, data.Status.RepositoryName, data.Status.Branch)
 
 	// Push detection: when ahead goes from >0 to 0, a push happened
-	s.trackPushAndAssociatePR(ctx, data)
+	if gitStatusDetailsAreKnown(data.Status) {
+		s.trackPushAndAssociatePR(ctx, data)
+	}
 
 	// Persist a throttled cache of the live status so the sidebar diff badge
 	// works for tasks whose executor isn't currently running (and across
@@ -194,6 +210,9 @@ func (s *Service) handleGitStatusUpdate(ctx context.Context, data watcher.GitEve
 // appendDBSnapshotGitStatus when no live execution is available.
 func (s *Service) persistGitStatusSnapshot(ctx context.Context, data watcher.GitEventData) {
 	if s.repo == nil || data.SessionID == "" || data.Status == nil {
+		return
+	}
+	if !gitStatusDetailsAreKnown(data.Status) {
 		return
 	}
 	if s.gitSnapshotCache == nil {
@@ -236,6 +255,9 @@ func (s *Service) persistGitStatusSnapshot(ctx context.Context, data watcher.Git
 			"untracked":             st.Untracked,
 			"renamed":               st.Renamed,
 			"timestamp":             data.Timestamp,
+			"status_state":          gitSnapshotStatusReady,
+			"files_complete":        false,
+			"detail_state":          gitSnapshotStatusReady,
 		},
 	}
 	if err := s.repo.UpsertLatestLiveGitSnapshot(ctx, snapshot); err != nil {
@@ -244,6 +266,11 @@ func (s *Service) persistGitStatusSnapshot(ctx context.Context, data watcher.Git
 			zap.String("session_id", data.SessionID),
 			zap.Error(err))
 	}
+}
+
+func gitStatusDetailsAreKnown(status *lifecycle.GitStatusData) bool {
+	return status != nil && (status.StatusState == "" || status.StatusState == gitSnapshotStatusReady) &&
+		(status.DetailState == "" || status.DetailState == gitSnapshotStatusReady)
 }
 
 func (s *Service) resolveGitSnapshotEnvironmentID(ctx context.Context, sessionID string) (string, bool) {
@@ -345,6 +372,16 @@ func (s *Service) dispatchPushDetection(ctx context.Context, sessionID, taskID, 
 	// the push (a subtask sharing a parent's worktree still has its own
 	// session row). Only the write destination below is redirected.
 	identity := s.resolvePushRepositoryIdentity(ctx, sessionID, taskID, repositoryName)
+	if identity.retryable {
+		// The status tracker has already consumed this push transition. Re-arm
+		// it so the next identical status observation can retry after storage
+		// recovers, without guessing which checkout emitted the event.
+		s.pushTracker.Delete(pushTrackerKey(sessionID, repositoryName))
+		s.logger.Debug("git push discovery deferred after repository resolution failure",
+			zap.String("session_id", sessionID),
+			zap.String("repository_name", repositoryName))
+		return
+	}
 	effectiveTaskID := s.resolveEffectivePushTaskIDForSession(ctx, sessionID, taskID, identity.repositoryID)
 	if identity.provider == gitlabProviderName {
 		s.detectPushAndAssociateMRWithIdentity(ctx, sessionID, effectiveTaskID, repositoryName, branch, identity)
@@ -417,7 +454,7 @@ func (s *Service) resolveEffectivePushTaskIDForSession(
 	if repositoryID != "" && !s.taskHoldsRepository(ctx, store, ownerTaskID, repositoryID) {
 		return taskID
 	}
-	s.logger.Info("redirecting push-detected PR/MR association to workspace group owner",
+	s.logger.Debug("redirecting push-detected PR/MR association to workspace group owner",
 		zap.String("from_task_id", taskID),
 		zap.String("to_task_id", ownerTaskID))
 	return ownerTaskID
@@ -428,16 +465,21 @@ func (s *Service) resolveEffectivePushTaskIDForSession(
 // a write that validateTaskRepositoryID would reject and associatePRWithTask
 // would then silently drop.
 func (s *Service) taskHoldsRepository(ctx context.Context, store repoStore, taskID, repositoryID string) bool {
+	holds, err := taskRepositoryLinkStatus(ctx, store, taskID, repositoryID)
+	return err == nil && holds
+}
+
+func taskRepositoryLinkStatus(ctx context.Context, store repoStore, taskID, repositoryID string) (bool, error) {
 	taskRepos, err := store.ListTaskRepositories(ctx, taskID)
 	if err != nil {
-		return false
+		return false, err
 	}
 	for _, tr := range taskRepos {
 		if tr != nil && tr.RepositoryID == repositoryID {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
 
 type pushRepositoryIdentity struct {
@@ -446,6 +488,7 @@ type pushRepositoryIdentity struct {
 	repositoryID string
 	provider     string
 	projectPath  string
+	retryable    bool
 }
 
 // resolvePushRepositoryIdentity resolves the repository, provider, and full
@@ -455,11 +498,12 @@ type pushRepositoryIdentity struct {
 func (s *Service) resolvePushRepositoryIdentity(
 	ctx context.Context, sessionID, taskID, repositoryName string,
 ) pushRepositoryIdentity {
-	owner, name, repositoryID := s.resolvePushRepo(ctx, sessionID, taskID, repositoryName)
+	owner, name, repositoryID, retryable := s.resolvePushRepoWithRetry(ctx, sessionID, taskID, repositoryName)
 	identity := pushRepositoryIdentity{
 		owner:        owner,
 		name:         name,
 		repositoryID: repositoryID,
+		retryable:    retryable,
 	}
 	if owner != "" && name != "" {
 		identity.projectPath = owner + "/" + name
@@ -628,20 +672,17 @@ func (s *Service) syncPRWatchBranch(ctx context.Context, taskID, sessionID, repo
 		return
 	}
 	_, _, repositoryID := s.resolvePushRepo(ctx, sessionID, taskID, repositoryName)
-	if watchForRepoBranch(watches, repositoryID, liveBranch) != nil {
-		return
+	// Named events must resolve to an attached repository before moving a watch.
+	if repositoryName == "" || repositoryID != "" {
+		if watchForRepoBranch(watches, repositoryID, liveBranch) != nil ||
+			s.repointSearchingPRWatch(ctx, watches, sessionID, repositoryID, liveBranch, "git status") {
+			return
+		}
 	}
-	if !s.repointSearchingPRWatch(ctx, watches, sessionID, repositoryID, liveBranch, "git status") {
-		// Reached only when the session has a searching watch but none for
-		// this repository — most often because resolvePushRepo could not
-		// resolve repositoryName and returned "". Silent here made "the PR
-		// for branch X was never picked up" indistinguishable from a failed
-		// reset; push detection and the poller still cover the branch.
-		s.logger.Debug("no searching PR watch to re-point for branch",
-			zap.String("session_id", sessionID),
-			zap.String("repository_id", repositoryID),
-			zap.String("branch", liveBranch))
-	}
+	s.logger.Debug("no searching PR watch to re-point for branch",
+		zap.String("session_id", sessionID),
+		zap.String("repository_id", repositoryID),
+		zap.String("branch", liveBranch))
 }
 
 func anySearchingPRWatch(watches []*github.PRWatch) bool {
@@ -660,228 +701,6 @@ func watchForRepoBranch(watches []*github.PRWatch, repositoryID, branch string) 
 		}
 	}
 	return nil
-}
-
-// handleContextWindowUpdated handles context window updates and persists them to session metadata
-func (s *Service) handleContextWindowUpdated(ctx context.Context, data watcher.ContextWindowData) {
-	s.logger.Debug("handling context window update",
-		zap.String("task_id", data.TaskID),
-		zap.String("session_id", data.TaskSessionID),
-		zap.Int64("size", data.ContextWindowSize),
-		zap.Int64("used", data.ContextWindowUsed))
-
-	if data.TaskSessionID == "" {
-		s.logger.Debug("missing session_id for context window update",
-			zap.String("task_id", data.TaskID))
-		return
-	}
-	generation := s.captureContextWindowGeneration(data.TaskSessionID)
-
-	size, remaining, efficiency, source, ok := s.resolveContextWindowValues(ctx, data)
-	if !ok {
-		return
-	}
-
-	contextWindowData := map[string]interface{}{
-		"size":       size,
-		"used":       data.ContextWindowUsed,
-		"remaining":  remaining,
-		"efficiency": efficiency,
-		"source":     source,
-	}
-
-	// Persist synchronously using json_set to atomically set one key without
-	// clobbering other metadata keys (plan_mode, prepare_result). The watcher
-	// delivers updates in arrival order; keeping persistence in this callback
-	// preserves that order instead of letting independent goroutines reorder
-	// samples and produce an incorrect compaction count.
-	persisted, err := s.persistAndPublishContextWindowUpdate(
-		context.Background(), data.TaskID, data.TaskSessionID, generation, contextWindowData,
-	)
-	switch {
-	case err != nil:
-		s.logger.Error("failed to update session with context window",
-			zap.String("task_id", data.TaskID),
-			zap.String("session_id", data.TaskSessionID),
-			zap.Error(err))
-	case !persisted:
-		s.logger.Debug("discarded stale context window update after reset",
-			zap.String("task_id", data.TaskID),
-			zap.String("session_id", data.TaskSessionID))
-	default:
-		s.logger.Debug("persisted context window to session",
-			zap.String("task_id", data.TaskID),
-			zap.String("session_id", data.TaskSessionID))
-	}
-}
-
-func (s *Service) persistAndPublishContextWindowUpdate(
-	ctx context.Context,
-	taskID, sessionID string,
-	generation uint64,
-	contextWindowData map[string]interface{},
-) (bool, error) {
-	persisted, count, err := s.persistContextWindowUpdate(ctx, sessionID, generation, contextWindowData)
-	if !persisted || err != nil || s.eventBus == nil {
-		return persisted, err
-	}
-	_ = s.eventBus.Publish(ctx, events.TaskSessionStateChanged, bus.NewEvent(
-		events.TaskSessionStateChanged,
-		"orchestrator",
-		map[string]interface{}{
-			"task_id":    taskID,
-			"session_id": sessionID,
-			"metadata": map[string]interface{}{
-				contextWindowMetadataKey:                    contextWindowData,
-				models.SessionMetaKeyContextCompactionCount: count,
-			},
-		},
-	))
-	return true, nil
-}
-
-func (s *Service) resolveContextWindowValues(ctx context.Context, data watcher.ContextWindowData) (int64, int64, float64, string, bool) {
-	if data.ContextWindowSize > 0 {
-		return data.ContextWindowSize, data.ContextWindowRemaining, data.ContextEfficiency, "acp", true
-	}
-	lookup := s.currentModelInfoLookup()
-	if lookup == nil {
-		return 0, 0, 0, "", false
-	}
-	modelID := s.currentRuntimeModel(ctx, data.TaskSessionID)
-	if modelID == "" {
-		return 0, 0, 0, "", false
-	}
-	info, ok := lookup.LookupModelInfo(ctx, modelID)
-	if !ok || info.ContextWindow <= 0 {
-		return 0, 0, 0, "", false
-	}
-	remaining := info.ContextWindow - data.ContextWindowUsed
-	if remaining < 0 {
-		remaining = 0
-	}
-	efficiency := float64(data.ContextWindowUsed) / float64(info.ContextWindow) * 100
-	return info.ContextWindow, remaining, efficiency, "api", true
-}
-
-func (s *Service) currentRuntimeModel(ctx context.Context, sessionID string) string {
-	if model, ok := s.runtimeModelBySession.Load(sessionID); ok {
-		if modelID, _ := model.(string); modelID != "" {
-			return modelID
-		}
-	}
-	session, err := s.repo.GetTaskSession(ctx, sessionID)
-	if err != nil || session == nil {
-		return ""
-	}
-	if cfg, ok := models.LoadSessionRuntimeConfig(session.Metadata); ok && cfg.Model != "" {
-		return cfg.Model
-	}
-	if session.AgentProfileSnapshot != nil {
-		if model, ok := session.AgentProfileSnapshot["model"].(string); ok {
-			return model
-		}
-	}
-	return ""
-}
-
-// handlePermissionRequest handles permission request events and saves as message
-func (s *Service) handlePermissionRequest(ctx context.Context, data watcher.PermissionRequestData) {
-	s.logger.Debug("handling permission request",
-		zap.String("task_id", data.TaskID),
-		zap.String("pending_id", data.PendingID),
-		zap.String("title", data.Title))
-
-	if data.TaskSessionID == "" {
-		s.logger.Warn("missing session_id for permission_request",
-			zap.String("task_id", data.TaskID),
-			zap.String("pending_id", data.PendingID))
-		return
-	}
-
-	s.setSessionWaitingForInput(ctx, data.TaskID, data.TaskSessionID)
-
-	if s.messageCreator != nil {
-		_, err := s.messageCreator.CreatePermissionRequestMessage(
-			ctx,
-			data.TaskID,
-			data.TaskSessionID,
-			data.RequestID,
-			data.PendingID,
-			data.ToolCallID,
-			data.Title,
-			s.getActiveTurnID(data.TaskSessionID),
-			data.Options,
-			data.ActionType,
-			data.ActionDetails,
-		)
-		if err != nil {
-			s.logger.Error("failed to create permission request message",
-				zap.String("task_id", data.TaskID),
-				zap.String("pending_id", data.PendingID),
-				zap.Error(err))
-		} else {
-			s.logger.Debug("created permission request message",
-				zap.String("task_id", data.TaskID),
-				zap.String("pending_id", data.PendingID))
-		}
-	}
-
-	// Automation tasks are hidden from the kanban, so there is no UI for the
-	// user to answer a permission prompt. Auto-reject and mark the run failed
-	// so the failure shows up in the automation's Recent Runs.
-	s.failAutomationRunOnPermission(ctx, data)
-}
-
-// failAutomationRunOnPermission checks whether the permission request belongs
-// to an automation task and, if so, rejects the prompt and marks the
-// corresponding automation_run row as failed.
-func (s *Service) failAutomationRunOnPermission(ctx context.Context, data watcher.PermissionRequestData) {
-	if s.automationService == nil || data.TaskID == "" {
-		return
-	}
-	task, err := s.repo.GetTask(ctx, data.TaskID)
-	if err != nil || task == nil {
-		return
-	}
-	// Keyed on origin alone — automation tasks are no longer ephemeral, and a
-	// prompt nobody can answer would otherwise hang the run at task_created
-	// forever, holding a max_concurrent_runs slot.
-	if task.Origin != models.TaskOriginAutomationRun {
-		return
-	}
-
-	// Use rejected=true so the backend persists "rejected" status. cancelled is
-	// also true here because the session is going to be marked failed anyway.
-	if err := s.cancelAgentPermission(ctx, ResolveAgentPermissionRequest{
-		TaskID: data.TaskID, SessionID: data.TaskSessionID, RequestID: data.RequestID,
-		PendingID: data.PendingID, Source: models.PermissionSourceAutomation,
-	}); err != nil {
-		s.logger.Warn("failed to auto-reject permission for automation run",
-			zap.String("task_id", data.TaskID),
-			zap.String("pending_id", data.PendingID),
-			zap.Error(err))
-	}
-
-	errMsg := fmt.Sprintf("Permission required: %s — automation runs cannot answer prompts", data.Title)
-	if err := s.automationService.MarkRunFailedByTaskID(ctx, data.TaskID, errMsg); err != nil {
-		s.logger.Warn("failed to mark automation run failed after permission prompt",
-			zap.String("task_id", data.TaskID), zap.Error(err))
-	}
-}
-
-// pickRejectOption returns the first option_id with a reject-kind, or "" if
-// none was offered.
-func pickRejectOption(options []map[string]interface{}) string {
-	for _, opt := range options {
-		kind, _ := opt["kind"].(string)
-		if strings.HasPrefix(kind, "reject") {
-			if id, ok := opt["option_id"].(string); ok {
-				return id
-			}
-		}
-	}
-	return ""
 }
 
 // handleGitCommitCreated persists the commit (see persistSessionCommit) and
@@ -1069,6 +888,14 @@ func (s *Service) updateBranchSwitchWorktreeSnapshot(ctx context.Context, sessio
 }
 
 func matchingBranchSwitchWorktrees(worktrees []*models.TaskEnvironmentRepo, repositoryName string) map[string]string {
+	matched := worktreesByBasename(worktrees, repositoryName)
+	if len(matched) == 0 && len(worktrees) == 1 && worktrees[0] != nil {
+		matched[worktrees[0].RepositoryID] = worktrees[0].WorktreeID
+	}
+	return matched
+}
+
+func worktreesByBasename(worktrees []*models.TaskEnvironmentRepo, repositoryName string) map[string]string {
 	matched := make(map[string]string)
 	for _, worktree := range worktrees {
 		if worktree == nil || worktree.RepositoryID == "" {
@@ -1077,9 +904,6 @@ func matchingBranchSwitchWorktrees(worktrees []*models.TaskEnvironmentRepo, repo
 		if filepath.Base(filepath.Clean(worktree.WorktreePath)) == repositoryName {
 			matched[worktree.RepositoryID] = worktree.WorktreeID
 		}
-	}
-	if len(matched) == 0 && len(worktrees) == 1 && worktrees[0] != nil {
-		matched[worktrees[0].RepositoryID] = worktrees[0].WorktreeID
 	}
 	return matched
 }
@@ -1117,9 +941,7 @@ func (s *Service) persistBranchSwitchWorktrees(
 // auto-merge (it never sees the PR turn mergeable) for every branch but the
 // one currently checked out — the multi-branch failure this replaced.
 //
-// A branch renamed before any PR existed still reuses the searching watch, so
-// a task that hops between branches holds at most one searching watch per
-// repository plus one per PR it actually opened.
+// A branch renamed before any PR existed still reuses its searching watch.
 func (s *Service) resetPRWatchForBranchSwitch(ctx context.Context, taskID, sessionID, repositoryName, newBranch string) {
 	if s.githubService == nil {
 		return
@@ -1131,6 +953,9 @@ func (s *Service) resetPRWatchForBranchSwitch(ctx context.Context, taskID, sessi
 		return
 	}
 	owner, repoName, repositoryID := s.resolvePushRepo(ctx, sessionID, taskID, repositoryName)
+	if repositoryName != "" && repositoryID == "" {
+		return
+	}
 	if watchForRepoBranch(watches, repositoryID, newBranch) != nil {
 		return
 	}
@@ -1147,7 +972,7 @@ func (s *Service) resetPRWatchForBranchSwitch(ctx context.Context, taskID, sessi
 	effectiveTaskID := s.resolveEffectivePushTaskIDForSession(ctx, sessionID, taskID, repositoryID)
 	if _, err := s.githubService.EnsurePRWatchForWorkspace(
 		ctx, workspaceID, sessionID, effectiveTaskID, repositoryID, owner, repoName, newBranch,
-	); err != nil {
+	); err != nil && !errors.Is(err, github.ErrPRWatchRetired) {
 		s.logger.Error("failed to add PR watch after branch switch",
 			zap.String("session_id", sessionID), zap.String("new_branch", newBranch),
 			zap.Error(err))
@@ -1159,10 +984,8 @@ func (s *Service) resetPRWatchForBranchSwitch(ctx context.Context, taskID, sessi
 		zap.String("new_branch", newBranch))
 }
 
-// repointSearchingPRWatch moves the repository's still-searching watch
-// (pr_number=0) onto newBranch and reports whether it did. At most one such
-// watch exists per (session, repository), so reusing it keeps branch churn
-// from accumulating watches that will never find a PR.
+// repointSearchingPRWatch reuses a stale searching watch only when no active
+// checkout still owns its branch. Active branch watches remain independent.
 func (s *Service) repointSearchingPRWatch(
 	ctx context.Context, watches []*github.PRWatch, sessionID, repositoryID, newBranch, reason string,
 ) bool {
@@ -1170,11 +993,27 @@ func (s *Service) repointSearchingPRWatch(
 		if watch == nil || watch.RepositoryID != repositoryID || watch.PRNumber != 0 {
 			continue
 		}
-		if err := s.githubService.ResetPRWatch(ctx, watch.ID, newBranch); err != nil {
+		if watch.Branch != newBranch {
+			active, known := s.sessionHasCheckoutOnBranch(ctx, sessionID, repositoryID, watch.Branch)
+			if !known || active {
+				continue
+			}
+		}
+		if err := s.githubService.UpdatePRWatchBranchIfSearching(ctx, watch.ID, newBranch); err != nil {
 			s.logger.Error("failed to re-point PR watch",
 				zap.String("session_id", sessionID), zap.String("new_branch", newBranch),
 				zap.String("reason", reason), zap.Error(err))
 			return false
+		}
+		current, err := s.githubService.GetPRWatch(ctx, watch.ID)
+		if err != nil {
+			s.logger.Error("failed to confirm re-pointed PR watch",
+				zap.String("session_id", sessionID), zap.String("watch_id", watch.ID),
+				zap.String("reason", reason), zap.Error(err))
+			return false
+		}
+		if current == nil || current.Branch != newBranch {
+			continue
 		}
 		s.logger.Info("PR watch branch changed, updating",
 			zap.String("session_id", sessionID),
@@ -1184,4 +1023,24 @@ func (s *Service) repointSearchingPRWatch(
 		return true
 	}
 	return false
+}
+
+func (s *Service) sessionHasCheckoutOnBranch(ctx context.Context, sessionID, repositoryID, branch string) (bool, bool) {
+	lister, ok := s.repo.(titleBranchWorktreeLister)
+	if !ok {
+		return false, false
+	}
+	worktrees, err := lister.ListTaskSessionWorktrees(ctx, sessionID)
+	if err != nil {
+		s.logger.Warn("failed to check active checkout before re-pointing PR watch",
+			zap.String("session_id", sessionID), zap.String("repository_id", repositoryID),
+			zap.String("branch", branch), zap.Error(err))
+		return false, false
+	}
+	for _, worktree := range worktrees {
+		if worktree != nil && worktree.RepositoryID == repositoryID && worktree.WorktreeBranch == branch {
+			return true, true
+		}
+	}
+	return false, true
 }

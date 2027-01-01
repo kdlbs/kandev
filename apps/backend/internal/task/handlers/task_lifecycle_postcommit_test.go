@@ -45,6 +45,12 @@ func (r *authzDeleteRepo) ReparentDirectChildrenInWorkspace(context.Context, str
 	return nil
 }
 
+func (r *authzDeleteRepo) ReparentDirectChildrenInWorkspaceReturningIDs(
+	context.Context, string, string, string, []string,
+) ([]string, error) {
+	return nil, nil
+}
+
 func (r *authzDeleteRepo) archivedTaskIDs() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -76,6 +82,9 @@ func TestHTTPTaskLifecycleReturnsPendingAfterPostCommitHousekeepingFailure(t *te
 			h.SetHandoffService(handoff)
 
 			c, rec := authzDeleteRequest(t, "user-b", "task-b")
+			if tc.name == "delete" {
+				authorizeTaskDeletePreview(t, h, c, "task-b")
+			}
 			tc.call(h, c)
 
 			require.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())

@@ -11,9 +11,27 @@ import {
   executorProfileDiscoveryTarget,
   workspaceDiscoveryTarget,
 } from "./dynamic-targets";
+import { executorProfileSettingsPath } from "../settings/executor-settings-routes";
+import type { PluginRecord } from "@/lib/types/plugins";
+import { pluginShortcutTargetId } from "./plugin-targets";
+
+function workspaceSubpages(coordinatorEnabled: boolean): Array<[string, string]> {
+  const subpages: Array<[string, string]> = [
+    ["repositories", "sidebar:repositories"],
+    ["workflows", "workflows:workflows"],
+    ["automations", "common:automations"],
+    ["integrations", "common:integrations"],
+    ["secrets", "settings:secrets"],
+  ];
+  if (coordinatorEnabled) {
+    subpages.push(["coordinators", "coordinator:coordinators"]);
+  }
+  return subpages;
+}
 
 function workspaceDefinitions(
   workspaces: SettingsDiscoveryContext["workspaces"],
+  coordinatorEnabled: boolean,
 ): SettingsDiscoveryDefinition[] {
   const entries: SettingsDiscoveryDefinition[] = [];
   for (const [workspaceIndex, workspace] of workspaces.entries()) {
@@ -48,13 +66,7 @@ function workspaceDefinitions(
         order: order + index + 1,
       });
     }
-    for (const [index, [suffix, labelKey]] of [
-      ["repositories", "sidebar:repositories"],
-      ["workflows", "workflows:workflows"],
-      ["automations", "common:automations"],
-      ["integrations", "common:integrations"],
-      ["secrets", "settings:secrets"],
-    ].entries()) {
+    for (const [index, [suffix, labelKey]] of workspaceSubpages(coordinatorEnabled).entries()) {
       entries.push({
         id: `${workspaceId}:${suffix}`,
         kind: "page",
@@ -147,7 +159,7 @@ function executorProfileDefinitions(
   for (const [executorIndex, executor] of executors.entries()) {
     for (const [profileIndex, profile] of (executor.profiles ?? []).entries()) {
       const profileId = `executor-profile:${profile.id}`;
-      const href = `/settings/executors/${encodeURIComponent(profile.id)}`;
+      const href = executorProfileSettingsPath(profile.id);
       const order = 30_000 + executorIndex * 100 + profileIndex * 10;
       entries.push({
         id: profileId,
@@ -183,29 +195,64 @@ function executorProfileDefinitions(
   return entries;
 }
 
+function pluginDefinitions(plugins: PluginRecord[]): SettingsDiscoveryDefinition[] {
+  const entries: SettingsDiscoveryDefinition[] = [];
+  for (const [pluginIndex, plugin] of plugins.entries()) {
+    const pluginEntryId = `plugin:${plugin.id}`;
+    const href = `/settings/plugins/${encodeURIComponent(plugin.id)}`;
+    const order = 40_000 + pluginIndex * 100;
+    entries.push({
+      id: pluginEntryId,
+      kind: "page",
+      label: plugin.display_name,
+      aliases: plugin.description ? [plugin.description] : undefined,
+      groupId: "plugins",
+      href,
+      order,
+    });
+    for (const [index, keybinding] of (plugin.ui?.keybindings ?? []).entries()) {
+      entries.push({
+        id: `${pluginEntryId}:shortcut:${keybinding.id}`,
+        kind: "section",
+        label: keybinding.description,
+        aliases: [keybinding.id, keybinding.default],
+        parentId: pluginEntryId,
+        groupId: "plugins",
+        href,
+        targetId: pluginShortcutTargetId(plugin.id, keybinding.id),
+        order: order + index + 1,
+      });
+    }
+  }
+  return entries;
+}
+
 function dynamicDefinitions(context: SettingsDiscoveryContext): SettingsDiscoveryDefinition[] {
   return [
-    ...workspaceDefinitions(context.workspaces),
+    ...workspaceDefinitions(context.workspaces, context.coordinatorEnabled ?? false),
     ...agentProfileDefinitions(context.agents),
     ...executorProfileDefinitions(context.executors),
+    ...pluginDefinitions(context.plugins ?? []),
   ];
 }
 
 function isVisible(entry: SettingsDiscoveryDefinition, context: SettingsDiscoveryContext) {
+  if (entry.requires === "office") return context.officeEnabled ?? false;
   if (entry.requires === "account") return context.showAccount;
   if (entry.requires === "users") return context.showUsers;
+  if (entry.requires === "sshConnections") return context.showSSHConnections === true;
+  if (entry.requires === "executor-policy") return context.canManageExecutorPolicy === true;
   if (entry.requires === "organizations") return context.showOrganizations;
   if (entry.requires === "workspace") return context.workspaces.length > 0;
   return true;
 }
 
 function aliasesFor(entry: SettingsDiscoveryDefinition, context: SettingsDiscoveryContext) {
-  if (!entry.aliasesKey) return [];
-  return context
-    .t(entry.aliasesKey)
-    .split(",")
-    .map((alias) => alias.trim())
-    .filter(Boolean);
+  const aliases = [...(entry.aliases ?? [])];
+  if (entry.aliasesKey) {
+    aliases.push(...context.t(entry.aliasesKey).split(","));
+  }
+  return aliases.map((alias) => alias.trim()).filter(Boolean);
 }
 
 export function resolveSettingsDiscovery(

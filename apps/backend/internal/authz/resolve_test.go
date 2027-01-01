@@ -160,6 +160,19 @@ func TestOrgScopes(t *testing.T) {
 	}
 }
 
+func TestMappedOrgAdminAddsOnlySameOrganizationScopes(t *testing.T) {
+	subject := Subject{UserID: userAna, OrgRole: OrgRoleMember, OrgID: "org-a", MappedOrgAdmin: true}
+	if !SubjectOrgScopes(subject).Has(ScopeOrgMembersManage) || !SubjectOrgScopes(subject).Has(ScopeUnitManage) {
+		t.Fatal("mapped org admin did not receive organization scopes")
+	}
+	if decision := ResolveWorkspace(subject, WorkspaceRef{OwnerID: "other", OrgID: "org-a"}); decision.CanRead() {
+		t.Fatalf("mapped org admin gained workspace access: %+v", decision)
+	}
+	if SubjectOrgScopes(Subject{UserID: userAna, OrgRole: OrgRoleMember, MappedOrgAdmin: true}).Has(ScopeOrgMembersManage) {
+		t.Fatal("org-less mapped admin received organization scopes")
+	}
+}
+
 // Unknown stored values must fail closed rather than widen access.
 func TestNormalizersFailClosed(t *testing.T) {
 	if got := NormalizeOrgRole("superuser"); got != OrgRoleGuest {

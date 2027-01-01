@@ -40,6 +40,12 @@ func newTestControlClient(t *testing.T, srv *httptest.Server, opts ...ControlCli
 	return NewControlClient(host, port, newTestLogger(), opts...)
 }
 
+type controlRoundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f controlRoundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
 func TestNewControlClient_BuildsBaseURLFromHostAndPort(t *testing.T) {
 	c := NewControlClient("agentctl.internal", 7777, newTestLogger())
 	if c.baseURL != "http://agentctl.internal:7777" {
@@ -464,6 +470,107 @@ func TestCreateInstance_FailureModes(t *testing.T) {
 	}
 }
 
+func TestCreateInstance_UsesLongerHTTPTimeout(t *testing.T) {
+	const want = 120 * time.Second
+	var remaining time.Duration
+	c := NewControlClient("agentctl.test", 80, newTestLogger())
+	c.httpClient.Transport = controlRoundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		deadline, ok := req.Context().Deadline()
+		if !ok {
+			t.Fatal("request has no deadline")
+		}
+		remaining = time.Until(deadline)
+		return &http.Response{
+			StatusCode: http.StatusCreated,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(`{"id":"inst-1","port":41234}`)),
+			Request:    req,
+		}, nil
+	})
+
+	if _, err := c.CreateInstance(context.Background(), &CreateInstanceRequest{ID: "inst-1", WorkspacePath: "/workspace"}); err != nil {
+		t.Fatalf("CreateInstance: %v", err)
+	}
+	if remaining < want-time.Second || remaining > want {
+		t.Errorf("CreateInstance deadline had %v remaining, want close to %v", remaining, want)
+	}
+	if c.httpClient.Timeout != 30*time.Second {
+		t.Errorf("shared timeout = %v after CreateInstance, want 30s", c.httpClient.Timeout)
+	}
+}
+
+func TestCreateInstance_CallerDeadlineStillApplies(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(release) })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	resp, err := newTestControlClient(t, srv).CreateInstance(ctx, &CreateInstanceRequest{WorkspacePath: "/w"})
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "failed to create instance") {
+		t.Fatalf("error = %v, want wrapped context.DeadlineExceeded", err)
+	}
+	if resp != nil {
+		t.Errorf("response = %+v, want nil on failure", resp)
+	}
+}
+
+func TestCreateInstance_SendsControlAuthToken(t *testing.T) {
+	var auth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"id":"inst-1","port":41234}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	c := newTestControlClient(t, srv, WithControlAuthToken("control-token"))
+	if _, err := c.CreateInstance(context.Background(), &CreateInstanceRequest{WorkspacePath: "/w"}); err != nil {
+		t.Fatalf("CreateInstance: %v", err)
+	}
+	if auth != "Bearer control-token" {
+		t.Errorf("Authorization = %q, want Bearer control-token", auth)
+	}
+}
+
+// TestCreateInstance_CopiesClientUnderRotation is meaningful under -race:
+// credential rotation replaces the transport while creation copies the client.
+func TestCreateInstance_CopiesClientUnderRotation(t *testing.T) {
+	srv := httptest.NewServer(jsonResponder(http.StatusCreated, `{"id":"inst-1","port":41234}`))
+	t.Cleanup(srv.Close)
+	c := newTestControlClient(t, srv, WithControlAuthToken("initial-token"))
+
+	done := make(chan struct{})
+	rotated := make(chan struct{})
+	go func() {
+		defer close(rotated)
+		for i := 0; ; i++ {
+			select {
+			case <-done:
+				return
+			default:
+				c.SetAuthToken(fmt.Sprintf("token-%d", i))
+			}
+		}
+	}()
+	for range 20 {
+		if _, err := c.CreateInstance(context.Background(), &CreateInstanceRequest{WorkspacePath: "/w"}); err != nil {
+			close(done)
+			<-rotated
+			t.Fatalf("CreateInstance: %v", err)
+		}
+	}
+	close(done)
+	<-rotated
+}
+
 func TestDeleteInstance_UsesDeleteVerbWithIDInPath(t *testing.T) {
 	for _, status := range []int{http.StatusOK, http.StatusNoContent} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
@@ -549,6 +656,200 @@ func TestDeleteInstance_FailureModes(t *testing.T) {
 	}
 }
 
+func TestReclaimIdleInstanceRequiresAuthenticatedEvidence(t *testing.T) {
+	t.Run("already absent", func(t *testing.T) {
+		var methods []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			methods = append(methods, r.Method+" "+r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":"instance not found"}`))
+		}))
+		t.Cleanup(srv.Close)
+		if err := newTestControlClient(t, srv).ReclaimIdleInstance(context.Background(), "inst-9"); err != nil {
+			t.Fatalf("ReclaimIdleInstance: %v", err)
+		}
+		if len(methods) != 1 || methods[0] != "GET /api/v1/instances/inst-9" {
+			t.Fatalf("requests = %v, want only an authenticated existence check", methods)
+		}
+	})
+
+	t.Run("owner mismatch", func(t *testing.T) {
+		var methods []string
+		var ownerPayload map[string]string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			methods = append(methods, r.Method+" "+r.URL.Path)
+			if err := json.NewDecoder(r.Body).Decode(&ownerPayload); err != nil {
+				t.Errorf("decode owner-scoped reclaim request: %v", err)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			_, _ = w.Write([]byte(`{"error":"instance owner does not match"}`))
+		}))
+		t.Cleanup(srv.Close)
+		err := newTestControlClient(t, srv).ReclaimIdleInstanceForOwner(
+			context.Background(), "inst-9", "expected-session", "task-9",
+		)
+		if err == nil || !strings.Contains(err.Error(), "instance owner does not match") {
+			t.Fatalf("ReclaimIdleInstanceForOwner error = %v, want owner mismatch", err)
+		}
+		if len(methods) != 1 || methods[0] != "POST /api/v1/instances/inst-9/reclaim-owner" {
+			t.Fatalf("requests = %v, want one owner-scoped reclaim POST", methods)
+		}
+		if ownerPayload["session_id"] != "expected-session" || ownerPayload["task_id"] != "task-9" {
+			t.Fatalf("owner-scoped reclaim payload = %v, want exact task and session", ownerPayload)
+		}
+	})
+
+	t.Run("unsupported route with live instance", func(t *testing.T) {
+		var methods []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			methods = append(methods, r.Method+" "+r.URL.Path)
+			if r.Method == http.MethodPost {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"inst-9","status":"running"}`))
+		}))
+		t.Cleanup(srv.Close)
+		err := newTestControlClient(t, srv).ReclaimIdleInstance(context.Background(), "inst-9")
+		if err == nil || !strings.Contains(err.Error(), "does not support idle instance reclaim") {
+			t.Fatalf("ReclaimIdleInstance error = %v, want unsupported-peer error", err)
+		}
+		want := []string{
+			"GET /api/v1/instances/inst-9",
+			"POST /api/v1/instances/inst-9/reclaim",
+			"GET /api/v1/instances/inst-9",
+		}
+		if fmt.Sprint(methods) != fmt.Sprint(want) {
+			t.Fatalf("requests = %v, want %v", methods, want)
+		}
+	})
+
+	t.Run("instance disappeared during unsupported request", func(t *testing.T) {
+		var exists = true
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPost {
+				exists = false
+				http.NotFound(w, r)
+				return
+			}
+			if !exists {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"error":"instance not found"}`))
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"inst-9","status":"stopping"}`))
+		}))
+		t.Cleanup(server.Close)
+		if err := newTestControlClient(t, server).ReclaimIdleInstance(context.Background(), "inst-9"); err != nil {
+			t.Fatalf("ReclaimIdleInstance after disappearance: %v", err)
+		}
+	})
+}
+
+func TestReclaimIdleInstanceForOwnerUsesOwnerScopedAdmission(t *testing.T) {
+	var requests []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests = append(requests, r.Method+" "+r.URL.Path)
+		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/instances/inst-9/reclaim-owner" {
+			http.NotFound(w, r)
+			return
+		}
+		var owner struct {
+			SessionID string `json:"session_id"`
+			TaskID    string `json:"task_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&owner); err != nil {
+			t.Errorf("decode owner-scoped reclaim: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if owner.SessionID != "session-9" || owner.TaskID != "task-9" {
+			t.Errorf("owner = %+v, want session-9/task-9", owner)
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+
+	err := newTestControlClient(t, server).ReclaimIdleInstanceForOwner(
+		context.Background(), "inst-9", "session-9", "task-9",
+	)
+	if err != nil {
+		t.Fatalf("ReclaimIdleInstanceForOwner: %v", err)
+	}
+	want := []string{"POST /api/v1/instances/inst-9/reclaim-owner"}
+	if fmt.Sprint(requests) != fmt.Sprint(want) {
+		t.Fatalf("requests = %v, want one owner-scoped admission request %v", requests, want)
+	}
+}
+
+func TestReclaimIdleInstanceForOwnerDoesNotFallBackToLegacyRoute(t *testing.T) {
+	var requests []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests = append(requests, r.Method+" "+r.URL.Path)
+		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"inst-9","session_id":"session-9","task_id":"task-9"}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(server.Close)
+
+	err := newTestControlClient(t, server).ReclaimIdleInstanceForOwner(
+		context.Background(), "inst-9", "session-9", "task-9",
+	)
+	if err == nil || !strings.Contains(err.Error(), "does not support idle instance reclaim") {
+		t.Fatalf("ReclaimIdleInstanceForOwner error = %v, want unsupported owner-scoped route", err)
+	}
+	want := []string{
+		"POST /api/v1/instances/inst-9/reclaim-owner",
+		"GET /api/v1/instances/inst-9",
+	}
+	if fmt.Sprint(requests) != fmt.Sprint(want) {
+		t.Fatalf("requests = %v, want no POST to legacy reclaim route: %v", requests, want)
+	}
+}
+
+func TestReclaimIdleInstanceRetriesAfterLostResponse(t *testing.T) {
+	transport := &lostReclaimResponseTransport{exists: true}
+	client := NewControlClient("agentctl.test", 80, newTestLogger())
+	client.httpClient = &http.Client{Transport: transport}
+	if err := client.ReclaimIdleInstance(context.Background(), "inst-9"); err == nil {
+		t.Fatal("first ReclaimIdleInstance error = nil, want lost response")
+	}
+	if err := client.ReclaimIdleInstance(context.Background(), "inst-9"); err != nil {
+		t.Fatalf("retry after lost response: %v", err)
+	}
+	if transport.posts != 2 {
+		t.Fatalf("reclaim POSTs = %d, want 2", transport.posts)
+	}
+}
+
+type lostReclaimResponseTransport struct {
+	exists bool
+	posts  int
+}
+
+func (t *lostReclaimResponseTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Method == http.MethodGet {
+		if !t.exists {
+			return &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(strings.NewReader(`{"error":"instance not found"}`)), Header: make(http.Header), Request: req}, nil
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"id":"inst-9","status":"stopping"}`)), Header: make(http.Header), Request: req}, nil
+	}
+	t.posts++
+	if t.posts == 1 {
+		return nil, errors.New("reclaim response lost")
+	}
+	t.exists = false
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{}`)), Header: make(http.Header), Request: req}, nil
+}
+
 func TestGetInstance_DecodesEveryField(t *testing.T) {
 	srv, got := captureServer(t, jsonResponder(http.StatusOK, `{
 		"id":"inst-3","port":40001,"status":"running",
@@ -578,6 +879,33 @@ func TestGetInstance_DecodesEveryField(t *testing.T) {
 	if !info.CreatedAt.Equal(wantCreated) {
 		t.Errorf("CreatedAt = %v, want %v", info.CreatedAt, wantCreated)
 	}
+	if info.LeaseGeneration != 0 || info.ListenerActive {
+		t.Errorf("missing lease diagnostics = generation %d, active %t; want zero values for an older server", info.LeaseGeneration, info.ListenerActive)
+	}
+}
+
+func TestControlClientInstanceLeaseDiagnostics(t *testing.T) {
+	srv := httptest.NewServer(jsonResponder(http.StatusOK, `{
+		"id":"inst-lease","port":41001,"status":"running",
+		"workspace_path":"/workspace/lease","task_id":"task-lease",
+		"session_id":"session-lease","workspace_source_roots":["/workspace/lease"],
+		"provider_session_id":"provider-session-lease",
+		"lease_generation":17,"listener_active":true
+	}`))
+	t.Cleanup(srv.Close)
+
+	info, err := newTestControlClient(t, srv).GetInstance(context.Background(), "inst-lease")
+	if err != nil {
+		t.Fatalf("GetInstance: %v", err)
+	}
+	if info.LeaseGeneration != 17 || !info.ListenerActive {
+		t.Fatalf("lease diagnostics = generation %d, active %t; want 17 and true", info.LeaseGeneration, info.ListenerActive)
+	}
+	if info.TaskID != "task-lease" || info.SessionID != "session-lease" ||
+		len(info.WorkspaceSourceRoots) != 1 || info.WorkspaceSourceRoots[0] != "/workspace/lease" ||
+		info.ProviderSessionID != "provider-session-lease" {
+		t.Fatalf("existing instance metadata was lost: %+v", info)
+	}
 }
 
 func TestGetInstance_FailureModes(t *testing.T) {
@@ -587,7 +915,8 @@ func TestGetInstance_FailureModes(t *testing.T) {
 		body    string
 		wantErr string
 	}{
-		{"not found", http.StatusNotFound, `{}`, `instance "inst-3" not found`},
+		{"not found", http.StatusNotFound, `{"error":"instance not found"}`, `instance not found: "inst-3"`},
+		{"unrecognized 404", http.StatusNotFound, `404 page not found`, `instance not found: "inst-3"`},
 		{"other status", http.StatusInternalServerError, `{}`, "failed to get instance: status 500"},
 		{"malformed body", http.StatusOK, `{"id":`, "failed to decode response"},
 	}
@@ -600,8 +929,40 @@ func TestGetInstance_FailureModes(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("error = %v, want %q", err, tc.wantErr)
 			}
+			if errors.Is(err, ErrInstanceNotFound) != (tc.status == http.StatusNotFound) {
+				t.Errorf("not-found classification for status %d: %v", tc.status, err)
+			}
 			if info != nil {
 				t.Errorf("info = %+v, want nil on failure", info)
+			}
+		})
+	}
+}
+
+func TestGetInstanceExact_RequiresExplicitNotFoundResponse(t *testing.T) {
+	tests := []struct {
+		name         string
+		body         string
+		wantNotFound bool
+	}{
+		{"explicit absence", `{"error":"instance not found"}`, true},
+		{"generic 404", `404 page not found`, false},
+		{"unrecognized error", `{"error":"route not found"}`, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(jsonResponder(http.StatusNotFound, tc.body))
+			t.Cleanup(srv.Close)
+
+			info, err := newTestControlClient(t, srv).GetInstanceExact(context.Background(), "inst-3")
+			if err == nil {
+				t.Fatal("GetInstanceExact returned no error for a 404 response")
+			}
+			if errors.Is(err, ErrInstanceNotFound) != tc.wantNotFound {
+				t.Fatalf("not-found classification = %t, want %t (error: %v)", errors.Is(err, ErrInstanceNotFound), tc.wantNotFound, err)
+			}
+			if info != nil {
+				t.Fatalf("info = %+v, want nil on failure", info)
 			}
 		})
 	}

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -19,6 +20,39 @@ import (
 type admissionOrderMessageRepository struct {
 	repository.MessageRepository
 	events []string
+}
+
+type promptHistoryMessageRepository struct {
+	repository.MessageRepository
+	hasHistory bool
+	err        error
+	seenID     string
+}
+
+func (r *promptHistoryMessageRepository) HasUserPromptHistory(
+	_ context.Context,
+	sessionID string,
+) (bool, error) {
+	r.seenID = sessionID
+	return r.hasHistory, r.err
+}
+
+func TestHasUserPromptHistoryDelegatesAndReturnsReadErrors(t *testing.T) {
+	repo := &promptHistoryMessageRepository{hasHistory: true}
+	svc := &Service{messages: repo}
+	hasHistory, err := svc.HasUserPromptHistory(context.Background(), "session-prompt-history")
+	if err != nil {
+		t.Fatalf("HasUserPromptHistory: %v", err)
+	}
+	if !hasHistory || repo.seenID != "session-prompt-history" {
+		t.Fatalf("history = %v, queried session = %q", hasHistory, repo.seenID)
+	}
+
+	wantErr := errors.New("history read failed")
+	repo.err = wantErr
+	if _, err := svc.HasUserPromptHistory(context.Background(), "session-prompt-history"); !errors.Is(err, wantErr) {
+		t.Fatalf("HasUserPromptHistory error = %v, want %v", err, wantErr)
+	}
 }
 
 func (r *admissionOrderMessageRepository) AcquirePlanCommentAdmission(
@@ -231,6 +265,35 @@ func TestCreateMessageWithCompletedTurnRecordsClosedTurn(t *testing.T) {
 	}
 }
 
+func TestCreateMessageIdempotentCanCreateClosedLifecycleTurn(t *testing.T) {
+	svc, _, repo := newMessageTestService(t)
+	ctx := context.Background()
+	req := &CreateMessageRequest{
+		TaskID: "task-msg", TaskSessionID: "sess-msg", AuthorType: "agent",
+		Type: string(models.MessageTypeStatus), Content: "restored after interruption", CompletedTurn: true,
+	}
+
+	message, err := svc.CreateMessageIdempotent(ctx, "recovery-notice", req)
+	if err != nil {
+		t.Fatalf("CreateMessageIdempotent: %v", err)
+	}
+	turn, err := repo.GetTurn(ctx, message.TurnID)
+	if err != nil {
+		t.Fatalf("GetTurn: %v", err)
+	}
+	if turn.CompletedAt == nil || turn.Metadata[models.TurnMetaKeyLifecycleOnly] != true {
+		t.Fatalf("lifecycle turn = %+v, want completed lifecycle-only turn", turn)
+	}
+
+	replayed, err := svc.CreateMessageIdempotent(ctx, "recovery-notice", req)
+	if err != nil {
+		t.Fatalf("replay CreateMessageIdempotent: %v", err)
+	}
+	if replayed.ID != message.ID || replayed.TurnID != message.TurnID {
+		t.Fatalf("replay = %+v, want original message %+v", replayed, message)
+	}
+}
+
 func TestCreateMessageFailsWhenSessionIsUnknown(t *testing.T) {
 	svc, bus, _ := newMessageTestService(t)
 
@@ -395,6 +458,49 @@ func TestListMessagesPaginatedClampsLimit(t *testing.T) {
 	}
 	if len(clamped) != 3 {
 		t.Fatalf("clamped list = %d, want all 3", len(clamped))
+	}
+}
+
+func TestListMessagesPaginatedDefaultsLimitForAdditionalFilters(t *testing.T) {
+	svc, _, repo := newMessageTestService(t)
+	ctx := context.Background()
+	for index := 0; index <= DefaultMessagesPageSize; index++ {
+		seedMessage(t, repo, &models.Message{
+			ID:         fmt.Sprintf("filtered-%d", index),
+			AuthorType: models.MessageAuthorUser,
+			Content:    fmt.Sprintf("message-%d", index),
+		})
+	}
+
+	tests := []struct {
+		name    string
+		request ListMessagesRequest
+	}{
+		{
+			name: "author types",
+			request: ListMessagesRequest{
+				TaskSessionID: "sess-msg",
+				AuthorTypes:   []string{string(models.MessageAuthorUser)},
+			},
+		},
+		{
+			name: "task id",
+			request: ListMessagesRequest{
+				TaskSessionID: "sess-msg",
+				TaskID:        "task-msg",
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			page, hasMore, err := svc.ListMessagesPaginated(ctx, test.request)
+			if err != nil {
+				t.Fatalf("ListMessagesPaginated: %v", err)
+			}
+			if len(page) != DefaultMessagesPageSize || !hasMore {
+				t.Fatalf("page = %d, hasMore = %v; want %d and true", len(page), hasMore, DefaultMessagesPageSize)
+			}
+		})
 	}
 }
 

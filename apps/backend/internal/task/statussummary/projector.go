@@ -3,6 +3,7 @@ package statussummary
 import (
 	"context"
 	"fmt"
+	"math/rand"
 	"sync"
 	"time"
 
@@ -48,10 +49,13 @@ type SessionObservationSnapshot struct {
 	Sessions         []RebuildSession
 	ActivityObserved bool
 	ErrorsObserved   bool
+	// UnreadObserved is true when every session's unread ranks were read. A failed read leaves it false so the stored unread
+	// aggregate stays authoritative.
+	UnreadObserved bool
 }
 
-// SessionObservationLoader rehydrates session, activity, and error source
-// observations for one task.
+// SessionObservationLoader rehydrates the complete session, activity, and
+// error source observations for one task.
 type SessionObservationLoader func(context.Context, string) (SessionObservationSnapshot, error)
 
 // TaskLaunchErrorObservation reports whether the task-owned launch-error key
@@ -65,6 +69,17 @@ type TaskLaunchErrorObservation struct {
 // TaskLaunchErrorLoader reads the bounded task-owned pre-session error source.
 type TaskLaunchErrorLoader func(context.Context, string) (TaskLaunchErrorObservation, error)
 
+// TaskTurnErrorObservation reports whether the task-owned turn-error key was
+// observed. An observed absence clears the projection; an unobserved source
+// keeps the last valid one.
+type TaskTurnErrorObservation struct {
+	Error    *TurnErrorSummary
+	Observed bool
+}
+
+// TaskTurnErrorLoader reads the bounded failed-turn attention pointer.
+type TaskTurnErrorLoader func(context.Context, string) (TaskTurnErrorObservation, error)
+
 // TaskActivityLoader rehydrates the durable maximum activity timestamp for a
 // task when a projector starts with a legacy or incomplete summary row.
 type TaskActivityLoader func(context.Context, string) (*time.Time, error)
@@ -72,6 +87,17 @@ type TaskActivityLoader func(context.Context, string) (*time.Time, error)
 // PullRequestLoader rehydrates the keyed PR observations needed to preserve
 // sibling pull requests across projector restarts and CAS rebases.
 type PullRequestLoader func(context.Context, string) ([]PullRequestInput, error)
+
+// LaunchQueueLoader reads the task-owned automatic launch queue. The loader
+// returns nil when the task has no deferred launch.
+type LaunchQueueLoader func(context.Context, string) (*LaunchQueueSummary, error)
+
+// CompletionGateLoader reads the bounded current completion state for one task.
+type CompletionGateLoader func(context.Context, string) (*CompletionGateSummary, error)
+
+// QuotaWaitLoader reads the task's live limit wait. The loader returns nil when
+// no session of the task is parked on a provider limit.
+type QuotaWaitLoader func(context.Context, string) (*QuotaWaitSummary, error)
 
 // SummaryUpdated is the complete replacement payload sent to workspace
 // subscribers. It intentionally contains no transcript, file list, or source
@@ -94,8 +120,18 @@ type ProjectorConfig struct {
 	LoadPendingActions      PendingActionLoader
 	LoadSessionObservations SessionObservationLoader
 	LoadTaskLaunchError     TaskLaunchErrorLoader
+	LoadTaskTurnError       TaskTurnErrorLoader
 	LoadTaskActivity        TaskActivityLoader
 	LoadPullRequests        PullRequestLoader
+	LoadLaunchQueue         LaunchQueueLoader
+	LoadCompletionGate      CompletionGateLoader
+	// LoadSessionUnreadState reads unread ranks for sessions when an event
+	// needs them. Nil keeps the stored unread aggregate as the projection.
+	LoadSessionUnreadState SessionUnreadStateLoader
+	// LoadQuotaWait projects a session parked on a provider limit. It is
+	// refreshed on session lifecycle events, which is when a routing decision
+	// can install or clear such a wait; nil disables the projection.
+	LoadQuotaWait QuotaWaitLoader
 	// CountQueuedPrompts returns the number of prompts currently en-queued for
 	// a task across all of its sessions (pending semantics identical to
 	// message.queue.get). Wired from the messagequeue service at the
@@ -103,6 +139,21 @@ type ProjectorConfig struct {
 	CountQueuedPrompts func(context.Context, string) (int, error)
 	Logger             *logger.Logger
 	Now                func() time.Time
+	// RetryBackoff paces genuine compare-and-set retries so two writers that
+	// collide do not immediately collide again. It receives the zero-based
+	// retry attempt (0 for the wait before the second try) and must return
+	// once the caller should retry, or ctx.Err() if ctx is done first. Nil
+	// selects the built-in bounded exponential backoff with jitter; tests may
+	// inject a fast/no-op implementation to keep unit tests instantaneous
+	// while still exercising the retry path.
+	RetryBackoff func(ctx context.Context, attempt int) error
+	// UnreadRiseHold defers a write whose only change is a newly unread
+	// session, so a prompt mark-read of the displayed session coalesces with
+	// it. Zero writes every rise immediately.
+	UnreadRiseHold time.Duration
+	// ScheduleUnreadFlush runs flush after delay and returns a cancel
+	// function. Nil uses a timer; tests inject a manual scheduler.
+	ScheduleUnreadFlush func(delay time.Duration, flush func()) (cancel func())
 }
 
 // Projector converts authoritative, bounded occurrences into one complete
@@ -117,17 +168,29 @@ type Projector struct {
 	loadPendingActions      PendingActionLoader
 	loadSessionObservations SessionObservationLoader
 	loadTaskLaunchError     TaskLaunchErrorLoader
+	loadTaskTurnError       TaskTurnErrorLoader
 	loadTaskActivity        TaskActivityLoader
 	loadPullRequests        PullRequestLoader
+	loadLaunchQueue         LaunchQueueLoader
+	loadCompletionGate      CompletionGateLoader
+	loadSessionUnreadState  SessionUnreadStateLoader
+	loadQuotaWait           QuotaWaitLoader
 	countQueuedPrompts      func(context.Context, string) (int, error)
 	logger                  *logger.Logger
 	now                     func() time.Time
+	retryBackoff            func(ctx context.Context, attempt int) error
+	unreadRiseHold          time.Duration
+	scheduleUnreadFlush     func(delay time.Duration, flush func()) (cancel func())
 
 	mu         sync.Mutex
 	state      map[string]*projectionState
 	taskLockMu sync.Mutex
 	taskLocks  map[string]*taskProjectionLock
 	subs       []bus.Subscription
+
+	flushMu       sync.Mutex
+	unreadFlushes map[string]func()
+	closed        bool
 }
 
 type taskProjectionLock struct {
@@ -142,6 +205,7 @@ type projectionState struct {
 	queuedCount       int
 	lastActivityAt    *time.Time
 	sessions          map[string]sessionObservation
+	sessionsObserved  bool
 	pending           map[string]string
 	pendingRequests   map[string]pendingRequestIdentity
 	taskPending       string
@@ -150,17 +214,29 @@ type projectionState struct {
 	errors            map[string]*ActiveErrorSummary
 	taskError         *ActiveErrorSummary
 	taskErrorObserved bool
+	turnError         *TurnErrorSummary
+	turnErrorObserved bool
 	// clearedErrorStamps records, per session, the stamp of the last error this
 	// projection cleared, so a durable breadcrumb replayed on a later session
 	// event cannot re-arm an error affordance the agent already recovered from.
-	clearedErrorStamps map[string]string
-	errorsObserved     bool
-	git                map[string]GitSummary
-	gitBaseline        *GitSummary
-	gitObserved        bool
-	prs                map[string]pullRequestObservation
-	prBaseline         *PullRequestSummary
-	prObserved         bool
+	clearedErrorStamps     map[string]string
+	errorsObserved         bool
+	git                    map[string]GitSummary
+	gitBaseline            *GitSummary
+	gitObserved            bool
+	prs                    map[string]pullRequestObservation
+	prBaseline             *PullRequestSummary
+	prObserved             bool
+	launchQueue            *LaunchQueueSummary
+	launchQueueObserved    bool
+	completionGate         *CompletionGateSummary
+	completionGateObserved bool
+	// unreadObserved means every session's unread ranks come from an
+	// authoritative read; otherwise unreadBaseline is the projected list.
+	unreadObserved    bool
+	unreadBaseline    []string
+	quotaWait         *QuotaWaitSummary
+	quotaWaitObserved bool
 }
 
 type sessionObservation struct {
@@ -169,6 +245,7 @@ type sessionObservation struct {
 	isPrimary           bool
 	foregroundActivity  string
 	activeSubagentCount int
+	unread              sessionUnreadRanks
 }
 
 type pendingRequestIdentity struct {
@@ -177,20 +254,33 @@ type pendingRequestIdentity struct {
 }
 
 type pullRequestObservation struct {
-	state                 string
-	number                int
-	url                   string
-	reviewState           string
-	checksState           string
-	mergeableState        string
-	mergeQueueState       string
-	unresolvedReviewCount int
-	pendingReviewCount    int
-	requiredReviews       int
-	checksTotal           int
-	checksPassing         int
-	autoFixEnabled        bool
-	autoMergeEnabled      bool
+	state                     string
+	isDraft                   *bool
+	owner                     string
+	repo                      string
+	number                    int
+	url                       string
+	reviewState               string
+	checksState               string
+	checkDisplayState         string
+	checkDisplayAuthoritative bool
+	checkDisplayActive        bool
+	mergeableState            string
+	hasMergeConflicts         *bool
+	mergeQueueState           string
+	unresolvedReviewCount     int
+	reviewCount               int
+	pendingReviewCount        int
+	requiredReviews           int
+	requiredReviewsUnmet      *bool
+	checksTotal               int
+	checksPassing             int
+	autoFixEnabled            bool
+	autoMergeEnabled          bool
+	headSHA                   string
+	workflowAttentionState    string
+	workflowAttentionHeadSHA  string
+	workflowAttentionStale    bool
 }
 
 func NewProjector(cfg ProjectorConfig) *Projector {
@@ -202,6 +292,14 @@ func NewProjector(cfg ProjectorConfig) *Projector {
 	if now == nil {
 		now = func() time.Time { return time.Now().UTC() }
 	}
+	retryBackoff := cfg.RetryBackoff
+	if retryBackoff == nil {
+		retryBackoff = defaultCASRetryBackoff
+	}
+	scheduleUnreadFlush := cfg.ScheduleUnreadFlush
+	if scheduleUnreadFlush == nil {
+		scheduleUnreadFlush = scheduleWithTimer
+	}
 	return &Projector{
 		store:                   cfg.Store,
 		eventBus:                cfg.EventBus,
@@ -210,14 +308,76 @@ func NewProjector(cfg ProjectorConfig) *Projector {
 		loadPendingActions:      cfg.LoadPendingActions,
 		loadSessionObservations: cfg.LoadSessionObservations,
 		loadTaskLaunchError:     cfg.LoadTaskLaunchError,
+		loadTaskTurnError:       cfg.LoadTaskTurnError,
 		loadTaskActivity:        cfg.LoadTaskActivity,
 		loadPullRequests:        cfg.LoadPullRequests,
+		loadLaunchQueue:         cfg.LoadLaunchQueue,
+		loadCompletionGate:      cfg.LoadCompletionGate,
+		loadSessionUnreadState:  cfg.LoadSessionUnreadState,
+		loadQuotaWait:           cfg.LoadQuotaWait,
 		countQueuedPrompts:      cfg.CountQueuedPrompts,
 		logger:                  log.WithFields(zap.String("component", "task-status-summary-projector")),
 		now:                     now,
+		retryBackoff:            retryBackoff,
+		unreadRiseHold:          cfg.UnreadRiseHold,
+		scheduleUnreadFlush:     scheduleUnreadFlush,
 		state:                   make(map[string]*projectionState),
 		taskLocks:               make(map[string]*taskProjectionLock),
+		unreadFlushes:           make(map[string]func()),
 	}
+}
+
+// casRetryBaseDelay and casRetryMaxDelay bound the in-process wait between a
+// rejected compare-and-set and the next retry. These are intentionally small
+// (single-digit milliseconds): the goal is only to avoid two writers
+// retrying in lockstep, not to throttle event handling. A per-task mutex
+// already serializes this projector's own writers, so this backoff exists for
+// the cross-writer case (a concurrent boot reconciliation or HTTP rebuild
+// racing the live projector on the same row).
+const (
+	casRetryBaseDelay = 4 * time.Millisecond
+	casRetryMaxDelay  = 64 * time.Millisecond
+)
+
+// defaultCASRetryBackoff waits a bounded exponential delay with up to +25%
+// jitter before a genuine compare-and-set retry. It never increases the
+// caller's attempt bound on its own; it only paces the attempts that already
+// exist so a competing writer has a chance to finish first.
+func defaultCASRetryBackoff(ctx context.Context, attempt int) error {
+	delay := casRetryBaseDelay << attempt
+	if delay <= 0 || delay > casRetryMaxDelay {
+		delay = casRetryMaxDelay
+	}
+	delay += casRetryJitter(delay)
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// casRetryJitter returns a random offset in [0, base/4] so concurrent
+// retriers spread out instead of colliding again on the same tick.
+func casRetryJitter(base time.Duration) time.Duration {
+	quarter := int64(base / 4)
+	if quarter <= 0 {
+		return 0
+	}
+	return time.Duration(rand.Int63n(quarter + 1)) //nolint:gosec
+}
+
+// waitForCASRetry backs off before a genuine compare-and-set retry. Callers
+// pass the zero-based index of the retry about to be attempted (0 for the
+// wait before the second overall attempt).
+func (p *Projector) waitForCASRetry(ctx context.Context, attempt int) error {
+	backoff := p.retryBackoff
+	if backoff == nil {
+		backoff = defaultCASRetryBackoff
+	}
+	return backoff(ctx, attempt)
 }
 
 // Start subscribes only to source occurrences that can affect a summary.
@@ -232,6 +392,7 @@ func (p *Projector) Start(ctx context.Context) error {
 		events.TaskUpdated,
 		events.TaskStateChanged,
 		events.TaskSessionStateChanged,
+		events.SessionRemoved,
 		events.TaskSessionActivityChanged,
 		events.TaskSessionErrorChanged,
 		events.MessageAdded,
@@ -246,11 +407,13 @@ func (p *Projector) Start(ctx context.Context) error {
 		events.BuildPermissionRequestWildcardSubject(),
 		events.BuildGitEventWildcardSubject(),
 		events.GitHubTaskPRUpdated,
+		events.GitHubTaskPRDeleted,
 		events.GitHubTaskCIOptionsUpdated,
 		events.MessageQueueStatusChanged,
+		events.TaskSessionReadCursorChanged,
 	}
 	for _, pattern := range patterns {
-		sub, err := p.eventBus.Subscribe(pattern, p.handleEvent)
+		sub, err := p.eventBus.Subscribe(pattern, p.HandleEvent)
 		if err != nil {
 			p.Close()
 			return fmt.Errorf("subscribe task status summary source %q: %w", pattern, err)
@@ -268,6 +431,7 @@ func (p *Projector) Close() {
 	if p == nil {
 		return
 	}
+	p.cancelUnreadFlushes()
 	p.mu.Lock()
 	subs := p.subs
 	p.subs = nil
@@ -282,7 +446,11 @@ func (p *Projector) Close() {
 // HandleEvent is exported for focused tests and for callers that already
 // multiplex event-bus subscriptions. Start normally installs it directly.
 func (p *Projector) HandleEvent(ctx context.Context, event *bus.Event) error {
-	return p.handleEvent(ctx, event)
+	err := p.handleEvent(ctx, event)
+	if err != nil {
+		recordHandlerFailure()
+	}
+	return err
 }
 
 func (p *Projector) handleEvent(ctx context.Context, event *bus.Event) error {
@@ -303,6 +471,13 @@ func (p *Projector) handleEvent(ctx context.Context, event *bus.Event) error {
 
 	state, err := p.ensureState(ctx, taskID)
 	if err != nil {
+		if event.Type == events.MessageQueueStatusChanged && isMissingTaskLookupErr(err) {
+			p.dropProjectionState(taskID)
+			p.logger.Debug("skipping queue status projection for missing task",
+				zap.String("task_id", taskID),
+				zap.Error(err))
+			return nil
+		}
 		return err
 	}
 	if workspaceID := stringField(data, "workspace_id"); workspaceID != "" {
@@ -313,7 +488,7 @@ func (p *Projector) handleEvent(ctx context.Context, event *bus.Event) error {
 		if err != nil {
 			// Lifecycle purge publishes queue-status after DeleteTask commits.
 			// Only skip verified not-found; transient resolve errors must surface.
-			if event.Type == events.MessageQueueStatusChanged && isMissingTaskResolveErr(err) {
+			if event.Type == events.MessageQueueStatusChanged && isMissingTaskLookupErr(err) {
 				p.dropProjectionState(taskID)
 				p.logger.Debug("skipping queue status projection for missing task",
 					zap.String("task_id", taskID),
@@ -335,18 +510,75 @@ func (p *Projector) handleEvent(ctx context.Context, event *bus.Event) error {
 		return fmt.Errorf("task status summary %q has no workspace", taskID)
 	}
 	pullRequestChanged := false
-	if event.Type == events.GitHubTaskCIOptionsUpdated && p.loadPullRequests != nil {
+	if (event.Type == events.GitHubTaskCIOptionsUpdated || event.Type == events.GitHubTaskPRDeleted) && p.loadPullRequests != nil {
 		before := derivePullRequestSummary(state)
 		if err := p.restorePullRequestObservations(ctx, taskID, state); err != nil {
 			return err
 		}
-		pullRequestChanged = !equalPullRequestSummary(before, derivePullRequestSummary(state))
+		after := derivePullRequestSummary(state)
+		pullRequestChanged = !equalPullRequestSummary(before, after)
+		if event.Type == events.GitHubTaskPRDeleted && state.current != nil {
+			pullRequestChanged = pullRequestChanged ||
+				!equalPullRequestSummary(state.current.PullRequest, after)
+		}
 	}
 	taskErrorChanged := false
 	if p.loadTaskLaunchError != nil && isTaskErrorRefreshEvent(event.Type) {
 		taskErrorChanged, err = p.refreshTaskLaunchError(ctx, taskID, state)
 		if err != nil {
 			return err
+		}
+	}
+	turnErrorChanged := false
+	if p.loadTaskTurnError != nil && isTaskErrorRefreshEvent(event.Type) {
+		turnErrorChanged, err = p.refreshTaskTurnError(ctx, taskID, state)
+		if err != nil {
+			return err
+		}
+	}
+	launchQueueChanged := false
+	if p.loadLaunchQueue != nil && (!state.launchQueueObserved || isLaunchQueueRefreshEvent(event.Type)) {
+		nextQueue, loadErr := p.loadLaunchQueue(ctx, taskID)
+		if loadErr != nil {
+			if event.Type == events.MessageQueueStatusChanged && isMissingTaskLookupErr(loadErr) {
+				p.dropProjectionState(taskID)
+				p.logger.Debug("skipping queue status projection for missing task",
+					zap.String("task_id", taskID),
+					zap.Error(loadErr))
+				return nil
+			}
+			return fmt.Errorf("load launch queue for task status summary %q: %w", taskID, loadErr)
+		}
+		launchQueueChanged = state.current == nil || !state.launchQueueObserved ||
+			!equalLaunchQueue(state.launchQueue, nextQueue) || !equalLaunchQueue(state.current.LaunchQueue, nextQueue)
+		state.launchQueue = cloneLaunchQueue(nextQueue)
+		state.launchQueueObserved = true
+	}
+	completionGateChanged := false
+	if p.loadCompletionGate != nil && isCompletionGateRefreshEvent(event.Type) {
+		nextGate, loadErr := p.loadCompletionGate(ctx, taskID)
+		if loadErr != nil {
+			return fmt.Errorf("load completion gate for task status summary %q: %w", taskID, loadErr)
+		}
+		completionGateChanged = state.current == nil || !state.completionGateObserved || !equalCompletionGate(state.completionGate, nextGate)
+		state.completionGate = cloneCompletionGate(nextGate)
+		state.completionGateObserved = true
+	}
+	quotaWaitChanged := false
+	if p.loadQuotaWait != nil &&
+		(!state.quotaWaitObserved || isQuotaWaitRefreshEvent(event.Type)) {
+		nextWait, loadErr := p.loadQuotaWait(ctx, taskID)
+		if loadErr != nil {
+			p.logger.Warn("failed to refresh task quota wait",
+				zap.String("task_id", taskID),
+				zap.Error(loadErr))
+		} else {
+			// Compare with the persisted summary too: a restored observation can
+			// already match the new read while the stored row still differs.
+			quotaWaitChanged = state.current == nil || !state.quotaWaitObserved ||
+				!equalQuotaWait(state.quotaWait, nextWait) || !equalQuotaWait(state.current.QuotaWait, nextWait)
+			state.quotaWait = cloneQuotaWait(nextWait)
+			state.quotaWaitObserved = true
 		}
 	}
 
@@ -360,9 +592,9 @@ func (p *Projector) handleEvent(ctx context.Context, event *bus.Event) error {
 				return refreshErr
 			}
 		}
-		return p.applyQueueStatusEvent(ctx, state, taskID, pendingChanged || activityChanged || taskErrorChanged, event.Type, data)
+		return p.applyQueueStatusEvent(ctx, state, taskID, pendingChanged || activityChanged || taskErrorChanged || turnErrorChanged || launchQueueChanged || completionGateChanged || quotaWaitChanged, event.Type, data)
 	}
-
+	p.refreshUnreadBeforeEventLocked(ctx, taskID, state, event.Type, data)
 	refreshPending := p.loadPendingActions != nil &&
 		(!state.pendingObserved || isPendingSensitiveEvent(event.Type, data))
 	if refreshPending {
@@ -370,12 +602,15 @@ func (p *Projector) handleEvent(ctx context.Context, event *bus.Event) error {
 		if refreshErr != nil {
 			return refreshErr
 		}
-		changed := p.applySourceEventLocked(state, event.Type, data) || pendingChanged || taskErrorChanged || pullRequestChanged
+		changed := p.applySourceEventLocked(state, event.Type, data) || pendingChanged || taskErrorChanged || turnErrorChanged || pullRequestChanged || launchQueueChanged || completionGateChanged || quotaWaitChanged || unreadDiffersFromCurrent(state)
+		if changed && p.holdUnreadRiseLocked(taskID, state) {
+			return nil
+		}
 		return p.persistPendingRefreshLocked(ctx, taskID, state, changed, event.Type, data)
 	}
 
-	changed := p.applySourceEventLocked(state, event.Type, data) || taskErrorChanged || pullRequestChanged
-	if !changed {
+	changed := p.applySourceEventLocked(state, event.Type, data) || taskErrorChanged || turnErrorChanged || pullRequestChanged || launchQueueChanged || completionGateChanged || quotaWaitChanged || unreadDiffersFromCurrent(state)
+	if !changed || p.holdUnreadRiseLocked(taskID, state) {
 		return nil
 	}
 	return p.persistPendingRefreshLocked(ctx, taskID, state, true, event.Type, data)
@@ -416,7 +651,14 @@ func (p *Projector) persistPendingRefreshLocked(
 		if eventType != "" {
 			p.applySourceEventLocked(state, eventType, eventData)
 		}
+		if attempt < maxPendingPersistAttempts-1 {
+			recordCASRetry()
+			if err := p.waitForCASRetry(ctx, attempt); err != nil {
+				return fmt.Errorf("wait before CAS retry refreshing pending task status %q: %w", taskID, err)
+			}
+		}
 	}
+	recordCASExhaustion()
 	p.logger.Warn("exhausted CAS retries refreshing pending task status",
 		zap.String("task_id", taskID),
 		zap.Int("attempts", maxPendingPersistAttempts))
@@ -468,7 +710,14 @@ func (p *Projector) applyQueueStatusEvent(
 			return err
 		}
 		sourceChanged = true
+		if attempt < maxQueueCountPersistAttempts-1 {
+			recordCASRetry()
+			if err := p.waitForCASRetry(ctx, attempt); err != nil {
+				return fmt.Errorf("wait before CAS retry updating queued prompt count %q: %w", taskID, err)
+			}
+		}
 	}
+	recordCASExhaustion()
 	// The count self-corrects on the next queue event or list load, but a
 	// sustained contention run is worth surfacing so a repeated rejector is not
 	// silently starved.
@@ -614,6 +863,7 @@ func (p *Projector) persistAndPublishLocked(ctx context.Context, taskID string, 
 		}
 		return false, nil
 	}
+	p.noteUnreadFlip(taskID, state.current, next)
 	state.current = cloneSummary(&next)
 	state.revision = next.Revision
 	if p.eventBus != nil {

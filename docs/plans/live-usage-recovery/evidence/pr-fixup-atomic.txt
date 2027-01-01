@@ -1,0 +1,29 @@
+PR #6031 review fixes with main at e60a71abf05ac628b524662fc88a781509641b0d.
+The following output is from isolated synthetic fixtures.
+The first PostgreSQL staging regression used a task without its workspace row. The second run supplied the workspace and confirmed concurrent capacity and deletion.
+
+Disposable PostgreSQL 18.6 plus SQLite
+go test -trimpath -tags fts5 -p 2 -count=1 -v -run TestWriter_EndToEnd_LiveAcceptance\|TestWriterDurableStagingRecoveryAndLostWakeup\|TestPreviousStableUpgrade_LiveAcceptance\|TestCreateTaskUsageEvent_NonTransient\|TestUpgradeFixtureManifest\|TestPostgresCreateTaskUsageEvent\|TestPostgresTaskSessionsRollupColumns\|TestPostgresUsageStagingCapacityAndDeletedOwner\|TestWriter.\*\(Admission\|Durable\|Staging\) ./internal/task/usage ./internal/persistence/storeconformance ./internal/task/repository/sqlite
+--- PASS: TestWriter_EndToEnd_LiveAcceptance (0.25s)
+--- PASS: TestWriterDurableStagingRecoveryAndLostWakeup (0.24s)
+ok  	github.com/kandev/kandev/internal/task/usage	0.516s
+--- PASS: TestUpgradeFixtureManifest (0.00s)
+--- PASS: TestPreviousStableUpgrade_LiveAcceptance (25.91s)
+    --- PASS: TestPreviousStableUpgrade_LiveAcceptance/sqlite3/v0.93.0 (2.63s)
+    --- PASS: TestPreviousStableUpgrade_LiveAcceptance/pgx/v0.93.0 (23.27s)
+ok  	github.com/kandev/kandev/internal/persistence/storeconformance	25.972s
+--- PASS: TestCreateTaskUsageEvent_NonTransientFailureRollsBackThenRedeliveryOfSameIDSucceeds (0.28s)
+--- PASS: TestPostgresCreateTaskUsageEvent_RealDeadlockIsClassifiedTransientAndRetried (3.59s)
+--- PASS: TestPostgresTaskSessionsRollupColumns_WidenedToBigint (2.49s)
+--- PASS: TestPostgresTaskSessionsRollupColumns_LegacyIntegerSurvivesWidening (2.91s)
+--- PASS: TestPostgresCreateTaskUsageEvent_HappyPath_InsertsRowAndIncrementsRollup (2.51s)
+--- PASS: TestPostgresCreateTaskUsageEvent_DuplicateUsageEventID_ReturnsErrDuplicateNoRollup (2.25s)
+--- PASS: TestPostgresCreateTaskUsageEvent_SessionForeignKeyViolation_RetriesOnceWithSessionCleared (2.03s)
+--- PASS: TestPostgresCreateTaskUsageEvent_SecondForeignKeyFailure_ReturnsError (2.02s)
+--- PASS: TestPostgresCreateTaskUsageEvent_TokensOutCrossesInt32ThroughRealWriter (2.02s)
+--- PASS: TestPostgresCreateTaskUsageEvent_CostSubcentsCrossesInt32ThroughRealWriter (2.12s)
+
+Disposable PostgreSQL 18.6
+go test -trimpath -tags fts5 -p 2 -count=1 -v -run TestPostgresUsageStagingCapacityAndDeletedOwner ./internal/task/repository/sqlite
+--- PASS: TestPostgresUsageStagingCapacityAndDeletedOwner (2.39s)
+ok  	github.com/kandev/kandev/internal/task/repository/sqlite	2.439s

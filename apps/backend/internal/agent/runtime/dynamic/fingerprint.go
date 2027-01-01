@@ -21,6 +21,10 @@ type CredentialBindingDescriptor struct {
 	ExecutorNamespace    string `json:"executor_namespace"`
 	AuthorizationScope   string `json:"authorization_scope"`
 	WorkspaceScope       string `json:"workspace_scope"`
+	// ModelProvider qualifies harnesses that name their inference provider in
+	// the model selector. It is omitted when empty so existing fingerprints
+	// stay byte-identical for every other harness.
+	ModelProvider string `json:"model_provider,omitempty"`
 }
 
 type BindingFingerprinter struct {
@@ -119,5 +123,6 @@ func canonicalDescriptor(descriptor CredentialBindingDescriptor) CredentialBindi
 	descriptor.ExecutorNamespace = strings.TrimSpace(descriptor.ExecutorNamespace)
 	descriptor.AuthorizationScope = strings.TrimSpace(descriptor.AuthorizationScope)
 	descriptor.WorkspaceScope = strings.TrimSpace(descriptor.WorkspaceScope)
+	descriptor.ModelProvider = strings.TrimSpace(strings.ToLower(descriptor.ModelProvider))
 	return descriptor
 }

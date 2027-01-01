@@ -37,9 +37,9 @@ func TestStorageResultJSONUsesSnakeCase(t *testing.T) {
 		{
 			name: "disk usage",
 			value: DiskUsage{
-				BuildCacheBytes: 30, Images: []ImageUsage{}, Containers: []ContainerUsage{},
+				BuildCacheBytes: 30, Images: []ImageUsage{}, Containers: []ContainerUsage{}, Volumes: []VolumeUsage{},
 			},
-			want: `{"image_layer_bytes":0,"build_cache_bytes":30,"images":[],"containers":[]}`,
+			want: `{"image_layer_bytes":0,"build_cache_bytes":30,"volume_bytes":0,"images":[],"containers":[],"volumes":[]}`,
 		},
 		{
 			name: "prune result", value: PruneResult{Deleted: 3, BytesReclaimed: 40},
@@ -94,7 +94,7 @@ func TestDiskUsageMapsTypedSDKResponse(t *testing.T) {
 	}
 	// Verbose is what makes the daemon return the per-object Items above.
 	wantOptions := client.DiskUsageOptions{
-		Containers: true, Images: true, BuildCache: true, Verbose: true,
+		Containers: true, Images: true, BuildCache: true, Volumes: true, Verbose: true,
 	}
 	if !reflect.DeepEqual(sdk.usageOptions, wantOptions) {
 		t.Fatalf("disk usage options = %#v, want %#v", sdk.usageOptions, wantOptions)

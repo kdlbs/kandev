@@ -2,7 +2,11 @@ package github
 
 import (
 	"errors"
+	"fmt"
+	"net/http"
 	"strings"
+
+	"github.com/kandev/kandev/internal/common/authcircuit"
 )
 
 // ErrInvalidPRURL signals that a caller-supplied PR URL could not be parsed.
@@ -61,6 +65,37 @@ var ErrRepoNotResolvable = errors.New("github: repository not resolvable")
 // callers translate this into a 400 rather than a generic 500.
 var ErrTaskPRNotLinked = errors.New("PR is not linked to this task")
 
+// ErrPRWatchNotFound reports that a watch lifetime is no longer available.
+var ErrPRWatchNotFound = errors.New("GitHub PR watch not found")
+
+// ErrPRWatchRetired prevents automatic watch admission from undoing an
+// explicit retirement.
+var ErrPRWatchRetired = errors.New("GitHub PR watch target is retired")
+
+// ErrPRWatchTargetIneligible reports a retired target that cannot be resumed.
+var ErrPRWatchTargetIneligible = errors.New("GitHub PR watch target is not eligible for resumption")
+
+// ErrRepoOutsideWorkspaceScope identifies a local repository-scope rejection
+// before a GitHub call. HTTP responses distinguish this cause from an upstream
+// lookup failure without returning the configured allowlist.
+var ErrRepoOutsideWorkspaceScope = errors.New("github: repository is outside this workspace's scope")
+
+// repoOutsideScopeErr preserves ErrRepoNotResolvable classification for retry
+// callers while exposing the specific policy rejection to HTTP handlers.
+type repoOutsideScopeErr struct{ owner, repo string }
+
+func (e *repoOutsideScopeErr) Error() string {
+	return fmt.Sprintf("%s: %s/%s", ErrRepoOutsideWorkspaceScope, e.owner, e.repo)
+}
+
+func (e *repoOutsideScopeErr) Is(target error) bool {
+	return target == ErrRepoOutsideWorkspaceScope || target == ErrRepoNotResolvable
+}
+
+func newRepoOutsideScopeErr(owner, repo string) error {
+	return &repoOutsideScopeErr{owner: owner, repo: repo}
+}
+
 // errStoreUnavailable is returned from service methods when no Store is
 // wired (Provide can return a Service with store == nil when the SQLite
 // repos aren't configured). Returning a typed error instead of nil-
@@ -116,4 +151,55 @@ func isRepoNotResolvableErr(err error) bool {
 		}
 	}
 	return false
+}
+
+// classifyPollErr maps a background PR-watch poll failure to an
+// authcircuit.FailureClass, for Poller's per-workspace in-memory circuit
+// (see poller_circuit.go). This is deliberately a coarser, workspace-level
+// signal than the existing repoErrorCache (which negative-caches a single
+// repo for 10 minutes): an auth failure means every watch in the workspace
+// is broken, not just one repo, so it uses the longer permanent-backoff
+// schedule and only resets on a credential change
+// (Service.WorkspaceConnectionFingerprint), while a repo-not-resolvable
+// signal is treated as a configuration problem here too — both caches agree
+// "stop retrying this" and neither depends on the other.
+func classifyPollErr(err error) authcircuit.FailureClass {
+	if err == nil {
+		return authcircuit.FailureClassNone
+	}
+	if errors.Is(err, ErrGitHubConnectionInvalid) || errors.Is(err, ErrGitHubNotConfigured) {
+		return authcircuit.FailureClassAuth
+	}
+	if isRepoNotResolvableErr(err) {
+		return authcircuit.FailureClassConfig
+	}
+	var apiErr *GitHubAPIError
+	if errors.As(err, &apiErr) {
+		if isGitHubRateLimitAPIError(apiErr) {
+			return authcircuit.FailureClassTransient
+		}
+		switch apiErr.StatusCode {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return authcircuit.FailureClassAuth
+		case http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusBadRequest:
+			return authcircuit.FailureClassConfig
+		default:
+			return authcircuit.FailureClassTransient
+		}
+	}
+	return authcircuit.FailureClassTransient
+}
+
+func isGitHubRateLimitAPIError(err *GitHubAPIError) bool {
+	if err == nil {
+		return false
+	}
+	if err.StatusCode == http.StatusTooManyRequests {
+		return true
+	}
+	if err.StatusCode != http.StatusForbidden {
+		return false
+	}
+	body := strings.ToLower(err.Body)
+	return strings.Contains(body, "rate limit") || strings.Contains(body, "abuse detection")
 }

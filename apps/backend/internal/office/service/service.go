@@ -10,7 +10,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
+
+	runsmodels "github.com/kandev/kandev/internal/runs/models"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
@@ -77,6 +80,70 @@ type TaskStarterWithLaunchContextSession interface {
 		launch LaunchContext) (sessionID string, err error)
 }
 
+// RunSessionLaunch is the durable identity returned by a run-owned runtime
+// launch. SessionID is the Office run-session ID, not a task_sessions row.
+type RunSessionLaunch struct {
+	SessionID          string
+	ExecutionID        string
+	ExecutionProfileID string
+	Adapter            string
+	Model              string
+	ACPSessionID       string
+}
+
+// RunSessionLauncher starts a run-owned execution without creating a task or
+// task session. A route is optional; when present it is the concrete provider
+// selection chosen by the routing dispatcher.
+type RunSessionLauncher interface {
+	StartRunSession(ctx context.Context, run *runsmodels.Run, agent *models.AgentInstance,
+		launch LaunchContext, route *RouteOverride) (RunSessionLaunch, error)
+}
+
+type RunSessionReconciler interface {
+	ReconcileRunSessions(ctx context.Context) error
+}
+
+// ReconcileRunSessions delegates startup recovery to the backend runtime
+// composition when taskless sessions are enabled.
+func (s *Service) ReconcileRunSessions(ctx context.Context) error {
+	reconciler, ok := s.runSessionLauncher.(RunSessionReconciler)
+	if !ok {
+		return nil
+	}
+	return reconciler.ReconcileRunSessions(ctx)
+}
+
+// SessionRecoveryBlockReader exposes the task-owned recovery record to Office
+// after an autonomous launch fails. Office keeps only a durable run reference;
+// the task repository remains authoritative for block identity and settlement.
+type SessionRecoveryBlockReader interface {
+	GetOpenSessionRecoveryBlock(context.Context, string) (*taskmodels.SessionRecoveryBlock, error)
+}
+
+// SessionRecoveryBlockLookup reads a block by stable identity so the Office
+// scheduler can distinguish an unresolved block from an explicitly settled
+// one after a restart.
+type SessionRecoveryBlockLookup interface {
+	GetSessionRecoveryBlock(context.Context, string) (*taskmodels.SessionRecoveryBlock, error)
+}
+
+// RunClaimSessionEvidence describes a task session that may belong to the
+// current run claim. A turn started after the claim is durable launch evidence.
+type RunClaimSessionEvidence struct {
+	SessionID             string
+	TurnStartedAfterClaim bool
+}
+
+// RunClaimSessionProbe finds task sessions relevant to a claimed run and checks
+// runtime liveness without hiding probe errors. Recovery treats errors as
+// uncertain and leaves the claim alone.
+type RunClaimSessionProbe interface {
+	FindTaskSessionsForClaim(
+		ctx context.Context, taskID, agentProfileID, persistedSessionID string, claimedAt time.Time,
+	) ([]RunClaimSessionEvidence, error)
+	ProbeAgentRunningForSession(ctx context.Context, sessionID string) (bool, error)
+}
+
 // LaunchContext mirrors scheduler.LaunchContext so the office.service
 // package can carry the Office-built launch context (prompt, env,
 // workflow step, attachments, plan-mode, profile) into the routing
@@ -85,9 +152,16 @@ type TaskStarterWithLaunchContextSession interface {
 // The scheduler.RoutingDispatcher implementation translates this to
 // the scheduler-side LaunchContext when calling StartTaskWithRoute.
 type LaunchContext struct {
-	ExecutorID           string
-	ExecutorProfileID    string
-	Priority             string
+	ExecutorID        string
+	ExecutorProfileID string
+	Priority          string
+	// CausingRunID is the immutable Office run that initiated this task-owned
+	// execution. It is carried through lifecycle events for transition records.
+	CausingRunID string
+	// SessionPrepared binds the Office run to the prepared task session before
+	// the orchestrator can send its first prompt. It is optional for legacy
+	// launchers that do not expose a prepared-session boundary.
+	SessionPrepared      func(context.Context, string) error
 	Prompt               string
 	WorkflowStepID       string
 	PlanMode             bool
@@ -95,6 +169,21 @@ type LaunchContext struct {
 	Env                  map[string]string
 	ProfileID            string
 	AdditionalSkillSlugs []string
+	// TargetSessionID pins this wake to the exact session the sender admitted.
+	// Empty keeps the normal task/agent session selection.
+	TargetSessionID string
+}
+
+// RouteOverride carries the provider-specific execution selection into either
+// the task starter or the run-session launcher.
+type RouteOverride struct {
+	ExecutionProfileID string
+	ProviderID         string
+	Model              string
+	Tier               string
+	Mode               string
+	Flags              []string
+	Env                map[string]string
 }
 
 // RoutingDispatcher is the seam the office scheduler integration uses to
@@ -107,17 +196,17 @@ type RoutingDispatcher interface {
 	// with err=nil means routing is disabled (caller falls through to
 	// the legacy launch path) OR the run was parked (caller treats as
 	// handled — no failure escalation).
-	DispatchWithRouting(ctx context.Context, run *models.Run,
+	DispatchWithRouting(ctx context.Context, run *runsmodels.Run,
 		agent *models.AgentInstance, launch LaunchContext) (launched bool, parked bool, err error)
 	// HandlePostStartFailure classifies a streaming/tool failure for a
 	// run that was launched via routing. Returns handled=true when the
 	// routing path requeued the run (caller should NOT escalate).
-	HandlePostStartFailure(ctx context.Context, run *models.Run,
+	HandlePostStartFailure(ctx context.Context, run *runsmodels.Run,
 		agent *models.AgentInstance, errorMessage string,
 		providerError *streams.ProviderError) (handled bool, err error)
 	// MarkRunSuccessHealth flips a successful run's resolved provider /
 	// model / tier scopes back to healthy.
-	MarkRunSuccessHealth(ctx context.Context, run *models.Run,
+	MarkRunSuccessHealth(ctx context.Context, run *runsmodels.Run,
 		agent *models.AgentInstance)
 }
 
@@ -129,6 +218,13 @@ type AgentTokenMinter interface {
 // TaskCanceller stops active agent execution for a task.
 type TaskCanceller interface {
 	CancelTaskExecution(ctx context.Context, taskID string, reason string, force bool) error
+}
+
+// RunExecutionStopper stops a run-owned shared-runtime execution by its
+// durable execution identity. Workspace deletion uses this exact identity
+// before removing the Office rows that make the process attributable.
+type RunExecutionStopper interface {
+	Stop(ctx context.Context, executionID string, reason string) error
 }
 
 // TaskWorkspaceService owns workspace/task rows outside the office schema.
@@ -261,13 +357,28 @@ type WorkspaceCreator interface {
 // interface to avoid a direct import of the task package.
 type TaskCreator interface {
 	CreateOfficeTask(ctx context.Context, workspaceID, projectID, assigneeAgentID, title, description string) (taskID string, err error)
-	CreateOfficeTaskAsAgent(ctx context.Context, workspaceID, projectID, assigneeAgentID, title, description string) (taskID string, err error)
+	// CreateOfficeTaskAsAgent's metadata carries the task-boundary causation
+	// carrier set (AC-OFFICE-RUN-CAUSATION-001.18) when the caller resolved
+	// one; nil when there is none to persist (e.g. no causing run).
+	// relations carries the blocker and workspace-mode fields the runtime
+	// already validated; the zero value declares nothing.
+	CreateOfficeTaskAsAgent(
+		ctx context.Context, workspaceID, projectID, assigneeAgentID, title, description string,
+		metadata map[string]interface{}, relations shared.AgentTaskRelations,
+	) (taskID string, err error)
 }
 
 // SubtaskCreator creates child tasks in the kanban system.
 // Implemented by the production task adapter; optional in older tests.
+//
+// metadata carries the task-boundary causation carrier
+// (AC-OFFICE-RUN-CAUSATION-001.5/.18) when the caller resolved one; nil
+// for a caller with nothing to carry.
 type SubtaskCreator interface {
-	CreateOfficeSubtask(ctx context.Context, parentTaskID, assigneeAgentID, title, description string) (taskID string, err error)
+	CreateOfficeSubtask(
+		ctx context.Context, parentTaskID, assigneeAgentID, title, description string,
+		metadata map[string]interface{}, relations shared.AgentTaskRelations,
+	) (taskID string, err error)
 }
 
 // TaskPRLink is the minimal projection of a github_task_prs row needed to
@@ -292,6 +403,13 @@ type TaskPRLister interface {
 	ListTaskPRsByTaskIDs(ctx context.Context, taskIDs []string) (map[string][]TaskPRLink, error)
 }
 
+// DeferredAssignmentQueue is the scheduler-owned queue seam used when a
+// deferred assignment is replayed. The scheduler owns the assignment wake
+// rate gate; the office service owns the deferred row and its lifecycle.
+type DeferredAssignmentQueue interface {
+	QueueDeferredAssignment(ctx context.Context, assignment models.DeferredAssignment) error
+}
+
 // ServiceOptions holds all dependencies for the office Service constructor.
 // Required fields: Repo and Logger. All other fields are optional and may be
 // set to nil/zero to disable the corresponding feature.
@@ -304,6 +422,7 @@ type ServiceOptions struct {
 	EventBus                bus.EventBus
 	TaskStarter             TaskStarter
 	TaskCanceller           TaskCanceller
+	RunExecutionStopper     RunExecutionStopper
 	TaskWorkspace           TaskWorkspaceService
 	TaskTreeDeleter         TaskTreeDeleter
 	WorkspaceGroupCleaner   WorkspaceGroupCleaner
@@ -328,6 +447,11 @@ type Service struct {
 	agentTypeResolver       AgentTypeResolver
 	projectSkillDirResolver ProjectSkillDirResolver
 	taskStarter             TaskStarter
+	runSessionLauncher      RunSessionLauncher
+	runClaimSessionProbe    RunClaimSessionProbe
+	runStopper              RunExecutionStopper
+	runPermissions          RunPermissionResolver
+	permissionRetryDelays   []time.Duration
 	routingDispatcher       RoutingDispatcher
 	taskCanceller           TaskCanceller
 	taskWorkspace           TaskWorkspaceService
@@ -335,6 +459,9 @@ type Service struct {
 	workspaceGroupCleaner   WorkspaceGroupCleaner
 	configSyncCleaner       ConfigSyncCleaner
 	taskCreator             TaskCreator
+	taskStateWriter         shared.TaskStateWriter
+	taskStateBatchWriter    shared.TaskStateBatchWriter
+	taskStateChangeEvents   shared.TaskStateChangePublisher
 	workspaceCreator        WorkspaceCreator
 	taskPRs                 TaskPRLister
 	agentTokenMinter        AgentTokenMinter
@@ -342,6 +469,7 @@ type Service struct {
 	apiBaseURL              string
 	agentctlBinaryPath      string
 	syncHandlers            bool // when true, event handlers run synchronously (for tests)
+	handoffCompletionPolicy HandoffCompletionPolicy
 
 	// Phase 4 (ADR-0004): engine-driven run queuing. When set, the four
 	// event subscribers (comment_created, blockers_resolved,
@@ -365,13 +493,33 @@ type Service struct {
 	// routineRunSyncer closes out a heavy routine run when its linked
 	// task reaches a terminal step. Wired to the routines.RoutineService
 	// at startup; nil in tests that don't exercise routines.
-	routineRunSyncer RoutineRunSyncer
+	routineRunSyncer      RoutineRunSyncer
+	routineRunStateReader RoutineRunTaskStateReader
 
 	// pauseGate is the workspace-pause read used to block run queuing
 	// (QueueRun) and finalize processing terminally (see
 	// scheduler_integration.go). Optional — nil means the kill switch
 	// gate is not wired (older tests, transitional deployments).
-	pauseGate shared.PauseGate
+	pauseGate               shared.PauseGate
+	deferredAssignmentQueue DeferredAssignmentQueue
+	wakeupRequestDispatcher WakeupRequestDispatcher
+
+	// workflowStepGetter resolves a task's current workflow step so
+	// task_assigned wakes (queueTaskAssignedRun, the unstarted-task
+	// recovery sweep) can be gated to steps that actually auto-start an
+	// agent. Optional — nil fails open (see shared.IsAssignmentWakeEligible).
+	workflowStepGetter shared.AssignmentStepGetter
+
+	// agentErrorVerdict defers a task run's terminal failure until the
+	// failed session's verdict is recorded. See agent_error_session_verdict.go.
+	agentErrorVerdict agentErrorVerdictState
+
+	usageRetryMu     sync.Mutex
+	usageRetryTimer  *time.Timer
+	usageRetryWG     sync.WaitGroup
+	usageDeliveryMu  sync.Mutex
+	usageRetryClosed bool
+	usageRetryDelay  time.Duration
 }
 
 // RoutineRunSyncer is the surface the office service needs from the
@@ -383,11 +531,36 @@ type RoutineRunSyncer interface {
 	SyncRunStatus(ctx context.Context, taskID, terminalStatus string) error
 }
 
+// WakeupRequestDispatcher is the claim-time merge and delivery owner for
+// durable agent wakeup requests. The office service keeps only this narrow
+// seam so it can replay queued blocker alerts without owning run dispatch.
+type WakeupRequestDispatcher interface {
+	Dispatch(ctx context.Context, requestID string) error
+}
+
+// SetWakeupRequestDispatcher wires the shared wakeup dispatcher used for
+// durable blocker failure alerts and their resume/recovery replay.
+func (s *Service) SetWakeupRequestDispatcher(d WakeupRequestDispatcher) {
+	s.wakeupRequestDispatcher = d
+}
+
+// RoutineRunTaskStateReader reads the task's current state before a terminal
+// event is allowed to close its linked routine run.
+type RoutineRunTaskStateReader interface {
+	GetTask(ctx context.Context, taskID string) (*taskmodels.Task, error)
+}
+
 // SetRoutineRunSyncer wires the routines.RoutineService (or a test fake)
 // used to close out a heavy routine run when its linked task reaches a
 // terminal step. Without this wired, a heavy routine's run stays in
 // task_created until routines.activeRunMaxAge lets a later fire through.
 func (s *Service) SetRoutineRunSyncer(r RoutineRunSyncer) { s.routineRunSyncer = r }
+
+// SetRoutineRunTaskStateReader wires the task repository used to verify that
+// a terminal state event still matches the task's current state.
+func (s *Service) SetRoutineRunTaskStateReader(r RoutineRunTaskStateReader) {
+	s.routineRunStateReader = r
+}
 
 // BudgetEvaluator is the surface the office service needs from the
 // costs feature for budget evaluation. Implemented by
@@ -430,9 +603,33 @@ func (s *Service) SetPricingLookup(p shared.PricingLookup) { s.pricingLookup = p
 // neither gate is enforced.
 func (s *Service) SetPauseGate(g shared.PauseGate) { s.pauseGate = g }
 
+// SetWorkflowStepGetter wires the workflow step lookup used to gate
+// task_assigned wakes to steps that auto-start an agent. Left nil, the
+// gate fails open (see shared.IsAssignmentWakeEligible).
+func (s *Service) SetWorkflowStepGetter(g shared.AssignmentStepGetter) { s.workflowStepGetter = g }
+
 // SetAgentTokenMinter wires the runtime token minter after feature services are constructed.
 func (s *Service) SetAgentTokenMinter(minter AgentTokenMinter) {
 	s.agentTokenMinter = minter
+}
+
+// SetRunSessionLauncher wires the shared-runtime adapter for taskless Office
+// runs. Keeping this optional preserves isolated service tests and keeps the
+// scheduler fail-closed when startup composition is incomplete.
+func (s *Service) SetRunSessionLauncher(launcher RunSessionLauncher) {
+	s.runSessionLauncher = launcher
+}
+
+// SetRunClaimSessionProbe wires the task-session/runtime check used by stale
+// claim recovery. Leaving it nil fails closed for task-bound claims.
+func (s *Service) SetRunClaimSessionProbe(probe RunClaimSessionProbe) {
+	s.runClaimSessionProbe = probe
+}
+
+// RunSessionLauncherHandle returns the shared-runtime taskless launch seam so
+// the provider-routing scheduler can use the same implementation.
+func (s *Service) RunSessionLauncherHandle() RunSessionLauncher {
+	return s.runSessionLauncher
 }
 
 // SetRoutingDispatcher wires the provider-routing dispatcher (the office
@@ -455,6 +652,14 @@ func (s *Service) RoutingDispatcherHandle() RoutingDispatcher {
 // in-package implementation that writes through the office repo.
 func (s *Service) SetRunsService(runs *runsservice.Service) {
 	s.runsService = runs
+}
+
+// SetDeferredAssignmentQueue wires the scheduler-owned queue seam used by
+// deferred assignment replay. Keeping this optional preserves isolated
+// service tests and the defensive task-boundary fallback used during startup
+// composition.
+func (s *Service) SetDeferredAssignmentQueue(q DeferredAssignmentQueue) {
+	s.deferredAssignmentQueue = q
 }
 
 // CancelTaskExecution delegates to the configured TaskCanceller (the
@@ -481,8 +686,8 @@ func NewService(opts ServiceOptions) *Service {
 	log := opts.Logger.WithFields(zap.String("component", "office-service"))
 	if opts.TaskStarter == nil {
 		log.Warn("office service constructed without a TaskStarter; " +
-			"every run the scheduler claims will fail immediately " +
-			"instead of launching an agent (WO-35)")
+			"task-bound runs the scheduler claims will fail immediately " +
+			"instead of launching an agent")
 	}
 	svc := &Service{
 		repo:                    opts.Repo,
@@ -493,6 +698,7 @@ func NewService(opts ServiceOptions) *Service {
 		eb:                      opts.EventBus,
 		taskStarter:             opts.TaskStarter,
 		taskCanceller:           opts.TaskCanceller,
+		runStopper:              opts.RunExecutionStopper,
 		taskWorkspace:           opts.TaskWorkspace,
 		taskTreeDeleter:         opts.TaskTreeDeleter,
 		workspaceGroupCleaner:   opts.WorkspaceGroupCleaner,
@@ -508,6 +714,12 @@ func NewService(opts ServiceOptions) *Service {
 	return svc
 }
 
+// SetRunExecutionStopper wires the shared runtime stop seam used by
+// workspace deletion for taskless Office sessions.
+func (s *Service) SetRunExecutionStopper(stopper RunExecutionStopper) {
+	s.runStopper = stopper
+}
+
 // SetWorkspaceGroupCleaner wires the handoff cleanup service after startup
 // constructs the shared HandoffService instance.
 func (s *Service) SetWorkspaceGroupCleaner(cleaner WorkspaceGroupCleaner) {
@@ -519,6 +731,24 @@ func (s *Service) SetWorkspaceGroupCleaner(cleaner WorkspaceGroupCleaner) {
 // available for isolated tests and older composition roots.
 func (s *Service) SetTaskTreeDeleter(deleter TaskTreeDeleter) {
 	s.taskTreeDeleter = deleter
+}
+
+// SetTaskStateWriter wires the task repository that owns transactional state
+// changes and completion guards.
+func (s *Service) SetTaskStateWriter(writer shared.TaskStateWriter) {
+	s.taskStateWriter = writer
+}
+
+// SetTaskStateBatchWriter wires the task repository batch used by tree
+// cancellation.
+func (s *Service) SetTaskStateBatchWriter(writer shared.TaskStateBatchWriter) {
+	s.taskStateBatchWriter = writer
+}
+
+// SetTaskStateChangePublisher wires canonical publication for Office tree
+// state transitions.
+func (s *Service) SetTaskStateChangePublisher(publisher shared.TaskStateChangePublisher) {
+	s.taskStateChangeEvents = publisher
 }
 
 // SetConfigSyncCleaner wires the config sync service after startup
@@ -560,8 +790,19 @@ const defaultWorkspaceName = "default"
 // CreateOfficeTaskAsAgent checks can_create_tasks for the given caller before
 // delegating to the TaskCreator. Passing callerAgentID="" skips the check
 // (for internal/admin callers).
+//
+// causingRunID names the run this task creation happened inside (empty
+// when there is none, e.g. an internal/admin caller). When set, it is
+// resolved into the task-boundary causation carrier set
+// (AC-OFFICE-RUN-CAUSATION-001.5/.18) and persisted on the new task's
+// metadata. An unreadable causingRunID is not a task-creation failure —
+// the carrier is dropped and the task is still created; a run later
+// queued because of it simply finds no carrier and roots as usual
+// (AC-OFFICE-RUN-CAUSATION-001.10's per-value fallback already covers an
+// absent carrier).
 func (s *Service) CreateOfficeTaskAsAgent(
 	ctx context.Context, callerAgentID, workspaceID, projectID, assigneeAgentID, title, description string,
+	causingRunID string, relations shared.AgentTaskRelations,
 ) (string, error) {
 	if err := s.requireTaskCreatePermission(ctx, callerAgentID); err != nil {
 		return "", err
@@ -569,13 +810,26 @@ func (s *Service) CreateOfficeTaskAsAgent(
 	if s.taskCreator == nil {
 		return "", fmt.Errorf("task creator not configured")
 	}
-	return s.taskCreator.CreateOfficeTaskAsAgent(ctx, workspaceID, projectID, assigneeAgentID, title, description)
+	var metadata map[string]interface{}
+	if causingRunID != "" {
+		if run, err := s.repo.GetRun(ctx, causingRunID); err == nil {
+			metadata = carrierMetadataFromRunForAgent(run, callerAgentID)
+		}
+	}
+	return s.taskCreator.CreateOfficeTaskAsAgent(ctx, workspaceID, projectID, assigneeAgentID, title, description, metadata, relations)
 }
 
 // CreateOfficeSubtaskAsAgent checks can_create_tasks for the caller before
 // creating a child task under parentTaskID.
+//
+// causingRunID names the run this subtask creation happened inside (empty
+// when there is none). Resolved into the task-boundary causation carrier
+// set exactly like CreateOfficeTaskAsAgent's root-task path
+// (AC-OFFICE-RUN-CAUSATION-001.5/.18): an agent creating a subtask through
+// a runtime action is an Office trigger the same as creating a root task.
 func (s *Service) CreateOfficeSubtaskAsAgent(
 	ctx context.Context, callerAgentID, parentTaskID, assigneeAgentID, title, description string,
+	causingRunID string, relations shared.AgentTaskRelations,
 ) (string, error) {
 	if err := s.requireTaskCreatePermission(ctx, callerAgentID); err != nil {
 		return "", err
@@ -587,11 +841,21 @@ func (s *Service) CreateOfficeSubtaskAsAgent(
 	if !ok {
 		return "", fmt.Errorf("subtask creator not configured")
 	}
-	return creator.CreateOfficeSubtask(ctx, parentTaskID, assigneeAgentID, title, description)
+	var metadata map[string]interface{}
+	if causingRunID != "" {
+		if run, err := s.repo.GetRun(ctx, causingRunID); err == nil {
+			metadata = carrierMetadataFromRunForAgent(run, callerAgentID)
+		}
+	}
+	return creator.CreateOfficeSubtask(ctx, parentTaskID, assigneeAgentID, title, description, metadata, relations)
 }
 
 // GetTaskWorkspaceID returns the workspace that owns a task for runtime scope validation.
 func (s *Service) GetTaskWorkspaceID(ctx context.Context, taskID string) (string, error) {
+	recipient, err := s.repo.AgentChatRecipient(ctx, taskID)
+	if err != nil || recipient != "" {
+		return "", err
+	}
 	return s.repo.GetTaskWorkspaceID(ctx, taskID)
 }
 
@@ -990,7 +1254,7 @@ func (s *Service) ReleaseTaskCheckout(ctx context.Context, taskID string) error 
 // -- Runs --
 
 // ListRuns returns run requests for a workspace.
-func (s *Service) ListRuns(ctx context.Context, wsID string) ([]*models.Run, error) {
+func (s *Service) ListRuns(ctx context.Context, wsID string) ([]*runsmodels.Run, error) {
 	return s.repo.ListRuns(ctx, wsID)
 }
 

@@ -1,0 +1,17 @@
+$ python3 scripts/go-build-diagnostics.test.py -v
+test_intervals (__main__.DiagnosticsTest.test_intervals) ... ok
+test_isolation (__main__.DiagnosticsTest.test_isolation) ... ok
+test_matrix (__main__.DiagnosticsTest.test_matrix) ... ok
+test_review_boundary_contention (__main__.DiagnosticsTest.test_review_boundary_contention) ... ok
+test_review_dev_timestamp_failures_and_unknowns (__main__.DiagnosticsTest.test_review_dev_timestamp_failures_and_unknowns) ... ok
+test_review_dual_target_matching (__main__.DiagnosticsTest.test_review_dual_target_matching) ... ok
+test_review_flags_and_report_accuracy (__main__.DiagnosticsTest.test_review_flags_and_report_accuracy) ... ok
+test_review_group_lifetime_and_timing (__main__.DiagnosticsTest.test_review_group_lifetime_and_timing) ... ok
+test_review_output_integrity_and_sentinels (__main__.DiagnosticsTest.test_review_output_integrity_and_sentinels) ... ok
+test_review_remaining_budget_boundary (__main__.DiagnosticsTest.test_review_remaining_budget_boundary) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 23.042s
+
+OK
+exit=0

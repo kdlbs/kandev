@@ -66,6 +66,7 @@ function useWorkflowDraftPersistence(args: WorkflowDraftContributorArgs) {
       workflow.description ?? "",
       workflow.prompt ?? "",
       workflow.agent_profile_id ?? "",
+      Boolean(workflow.auto_approve_fork_ci),
     ],
     steps: workflowSteps,
   });

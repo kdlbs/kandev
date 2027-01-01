@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
+	"github.com/kandev/kandev/internal/agent/mcpconfig"
+	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/secrets"
@@ -160,15 +162,23 @@ func (m *Manager) commitTrackedRemoteRefresh(
 	}
 	published := false
 	execution.agentctlLifecycleMu.Lock()
+	previousURL := execution.AgentctlURL()
+	refresh.Instance.Client.SetTraceContext(execution.SessionTraceContext())
+	execution.publishAgentctlURL(refresh.Instance.Client.BaseURL())
+	// Drain workspace callbacks before Commit takes an executor-wide lock.
+	execution.agentctlSourceMu.Lock()
 	commitErr := refresh.Commit(func() {
-		refresh.Instance.Client.SetTraceContext(execution.SessionTraceContext())
-		execution.replaceAgentctlClient(refresh.Instance.Client)
+		execution.replaceAgentctlClientLocked(refresh.Instance.Client)
 		if newACPSessionID != "" {
-			execution.ACPSessionID = newACPSessionID
+			execution.setACPSessionID(newACPSessionID)
 			execution.setSessionInitialized(true)
 		}
 		published = true
 	})
+	if !published {
+		execution.publishAgentctlURL(previousURL)
+	}
+	execution.agentctlSourceMu.Unlock()
 	execution.agentctlLifecycleMu.Unlock()
 	if commitErr != nil && published {
 		return true, fmt.Errorf("remote refresh commit failed after publishing replacement: %w", commitErr)
@@ -186,24 +196,60 @@ func (m *Manager) prepareRestartedKubernetesAgentctl(
 	ctx context.Context,
 	execution *AgentExecution,
 	refresh *RemoteInstanceRefresh,
-) (string, error) {
+) (bootCommand string, retErr error) {
 	client := refresh.Instance.Client
+	priorDelivery := execution.projectMCPDeliverySnapshot()
+	priorClient, priorGeneration := execution.projectMCPRemotePrepared()
+	defer func() {
+		if retErr == nil {
+			return
+		}
+		currentClient, currentGeneration := execution.projectMCPRemotePrepared()
+		if currentGeneration != priorGeneration || currentClient != priorClient {
+			_ = m.cleanupProjectMCPFiles(context.Background(), execution, client)
+		}
+		execution.setProjectMCPDelivery(priorDelivery)
+		execution.setProjectMCPRemotePrepared(priorClient, priorGeneration)
+	}()
 	env := execution.RuntimeEnvironment()
 	if env == nil {
 		env = runtimeEnvFromMetadata(execution.MetadataSnapshot())
 	}
-	approvalPolicy := "untrusted"
-	if refresh.AutoApprovePermissions {
-		approvalPolicy = "never"
-	}
+	normalizeManagedGitHelperEnvironment(execution.RuntimeName, env)
 	if execution.AgentCommand == "" {
 		return "", fmt.Errorf("execution %q has no recorded agent command for Kubernetes restart", execution.ID)
 	}
-	if err := client.ConfigureAgent(
-		ctx, execution.AgentCommand, execution.AgentArgs, env, approvalPolicy,
-		execution.ContinueCommand, execution.ContinueArgs,
+	delivery, err := m.prepareRestartedProjectMCP(ctx, execution, refresh, client)
+	if err != nil {
+		return "", fmt.Errorf("prepare project MCP after Kubernetes restart: %w", err)
+	}
+	if delivery != nil {
+		if err := client.RequireCapability(ctx, agentctltypes.ProjectMCPDeliveryCapability); err != nil {
+			return "", err
+		}
+	}
+	if err := hydrateExecutionAgentAuthPolicy(execution); err != nil {
+		return "", err
+	}
+	m.hydrateLLMProxyProviderEnvKeys(execution)
+	if execution.LLMProxy != nil {
+		if err := m.ensureLLMProxyExecution(ctx, execution, client); err != nil {
+			return "", fmt.Errorf("restore llm proxy binding after Kubernetes restart: %w", err)
+		}
+	}
+	if err := client.ConfigureAgentRuntimeWithAuthPolicy(
+		ctx, execution.AgentCommand, execution.AgentArgs, env,
+		execution.ContinueCommand, execution.ContinueArgs, delivery, nil,
+		execution.OpenCodeRuntime, execution.LaunchWrapper, execution.preferACPV2,
+		string(execution.AgentAuthMode), execution.AgentAuthModeExplicit, execution.AgentProviderEnvKeys, execution.AgentProviderEnvKeyPrefixes,
 	); err != nil {
+		if execution.AgentAuthMode != "" {
+			return "", fmt.Errorf("%w: configure agent authentication policy: %v", ErrExecutorRuntimeMismatch, err)
+		}
 		return "", fmt.Errorf("configure agent after Kubernetes restart: %w", err)
+	}
+	if err := m.provisionOpenCodeCredentials(ctx, execution, client); err != nil {
+		return "", err
 	}
 	if _, err := client.Start(ctx); err != nil {
 		return "", fmt.Errorf("start agent after Kubernetes restart: %w", err)
@@ -211,14 +257,104 @@ func (m *Manager) prepareRestartedKubernetesAgentctl(
 	if refresh.AgentConfig == nil || m.sessionManager == nil {
 		return "", nil
 	}
-	result, err := m.sessionManager.InitializeSession(
-		ctx, client, refresh.AgentConfig, execution.ACPSessionID,
+	closeStagedStream, err := m.connectStagedKubernetesAgentctlStream(ctx, execution, client)
+	if err != nil {
+		return "", err
+	}
+	defer closeStagedStream()
+
+	policy := m.resolveStartModelPolicy(ctx, execution.AgentProfileID)
+	runtimeModel, _, _ := m.sessionRuntimeOverrides(ctx, execution)
+	modelID := policy.Model
+	if runtimeModel != "" {
+		modelID = runtimeModel
+	}
+	var previousModelState *CachedModelState
+	restoreModelState := false
+	if modelID != "" {
+		previousModelState = execution.GetModelState()
+		execution.SetModelState(nil)
+		restoreModelState = true
+		defer func() {
+			if restoreModelState {
+				execution.SetModelState(previousModelState)
+			}
+		}()
+	}
+	acpSessionID := execution.ACPSessionID()
+	result, err := m.sessionManager.InitializeSessionWithDirectories(
+		ctx, execution, client, refresh.AgentConfig, acpSessionID,
 		execution.WorkspacePath, kubernetesRefreshMcpServers(refresh.McpServers),
+		execution.ProjectWritableRoots,
+		RestoreIdentity{
+			SessionID:            execution.SessionID,
+			NativeSessionID:      acpSessionID,
+			OriginalWorkspace:    execution.OriginalWorkspacePath,
+			TargetWorkspace:      execution.WorkspacePath,
+			NativeStateReference: acpSessionID,
+		},
 	)
 	if err != nil {
 		return "", fmt.Errorf("resume ACP session after Kubernetes restart: %w", err)
 	}
+	if err := m.applyRestartedKubernetesModel(
+		ctx, execution, client, result.SessionID, modelID,
+	); err != nil {
+		return "", fmt.Errorf("apply start model after Kubernetes restart: %w", err)
+	}
+	restoreModelState = false
 	return result.SessionID, nil
+}
+
+func (m *Manager) applyRestartedKubernetesModel(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctlclient.Client,
+	sessionID, modelID string,
+) error {
+	if modelID == "" {
+		return nil
+	}
+	modelState, ready := sessionModelStateFromClient(client)
+	if !ready {
+		waitForFreshSessionModelStateFromClient(ctx, m.logger, execution, client)
+		modelState, ready = sessionModelStateFromClient(client)
+	}
+	if !ready {
+		// Keep policy evaluation independent from any late event delivered by
+		// the old, still-published client while the replacement is staged.
+		execution.SetModelState(nil)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return fmt.Errorf("wait for replacement session model catalog: %w", ctxErr)
+		}
+	}
+	if ready {
+		execution.SetModelState(modelState)
+	}
+	return m.reapplySessionModelAfterResetWithClientAndState(
+		ctx, execution, client, modelState, sessionID, modelID,
+	)
+}
+
+func (m *Manager) connectStagedKubernetesAgentctlStream(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctlclient.Client,
+) (func(), error) {
+	if client == nil {
+		return nil, errors.New("connect staged Kubernetes agentctl stream: client is unavailable")
+	}
+	if client.HasAgentStream() {
+		return client.CloseUpdatesStream, nil
+	}
+	var mcpHandler agentctlclient.MCPHandler
+	if m.streamManager != nil {
+		mcpHandler = m.streamManager.mcpHandlerFor(execution)
+	}
+	if err := client.StreamUpdates(ctx, func(agentctlclient.AgentEvent) {}, mcpHandler, nil); err != nil {
+		return nil, fmt.Errorf("connect staged Kubernetes agentctl stream: %w", err)
+	}
+	return client.CloseUpdatesStream, nil
 }
 
 func kubernetesRefreshMcpServers(configs []McpServerConfig) []agentctltypes.McpServer {
@@ -243,42 +379,135 @@ func (m *Manager) persistActiveKubernetesRefresh(
 	}
 	persistCtx, cancelPersist := kubernetesDurableContext(ctx)
 	defer cancelPersist()
-	ctx = persistCtx
-	oldMetadata := execution.MetadataSnapshot()
-	authID := getMetadataString(oldMetadata, MetadataKeyAuthTokenSecret)
-	nonceID := getMetadataString(oldMetadata, MetadataKeyBootstrapNonceSecret)
-	if authID == "" || nonceID == "" || instance.AuthToken == "" || instance.BootstrapNonce == "" {
+	record := buildRunningFromExecution(execution, nil)
+	if environment, err := m.kubernetesRuntimeEnvironment(persistCtx, record); err != nil {
+		return nil, err
+	} else if environment != nil {
+		// Shared control owns rotation, including recovery from a consumed nonce.
+		return m.persistKubernetesRefreshInventory(persistCtx, execution, instance, nil)
+	}
+	if getMetadataBool(record.Metadata, metadataKubernetesTaskOwned) {
+		return nil, errRuntimeSecretOwner
+	}
+	auth, authErr := sessionRuntimeSecret(record, MetadataKeyAuthTokenSecret)
+	nonceRef, nonceErr := sessionRuntimeSecret(record, MetadataKeyBootstrapNonceSecret)
+	if err := errors.Join(authErr, nonceErr); err != nil {
+		return nil, err
+	}
+	if !auth.internal || !nonceRef.internal || instance.AuthToken == "" || instance.BootstrapNonce == "" {
 		return nil, errors.New("persist Kubernetes remote refresh: required secret references are incomplete")
 	}
-	oldToken, err := revealGlobalSecret(ctx, m.secretStore, authID)
+	oldToken, err := auth.reveal(persistCtx, m.secretStore)
 	if err != nil {
 		return nil, fmt.Errorf("reveal prior Kubernetes auth token: %w", err)
 	}
-	nonce, err := revealGlobalSecret(ctx, m.secretStore, nonceID)
+	nonce, err := nonceRef.reveal(persistCtx, m.secretStore)
 	if err != nil {
 		return nil, fmt.Errorf("reveal Kubernetes bootstrap nonce: %w", err)
 	}
 	if nonce != instance.BootstrapNonce {
 		return nil, errors.New("persist Kubernetes remote refresh: bootstrap nonce changed")
 	}
-	if err := m.secretStore.Update(ctx, authID, &secrets.UpdateSecretRequest{Value: &instance.AuthToken}); err != nil {
+	if err := m.secretStore.Update(auth.context(persistCtx), auth.id, &secrets.UpdateSecretRequest{Value: &instance.AuthToken}); err != nil {
 		return nil, fmt.Errorf("rotate Kubernetes auth token: %w", err)
 	}
-	rollbackMetadata := execution.mergeMetadataWithRollback(instance.Metadata)
-	if err := m.persistExecutorRunningResult(ctx, execution); err != nil {
+	restore := func(ctx context.Context) error {
+		return m.secretStore.Update(auth.context(ctx), auth.id, &secrets.UpdateSecretRequest{Value: &oldToken})
+	}
+	return m.persistKubernetesRefreshInventory(persistCtx, execution, instance, restore)
+}
+
+func (m *Manager) persistKubernetesRefreshInventory(
+	persistCtx context.Context,
+	execution *AgentExecution,
+	instance *ExecutorInstance,
+	restoreToken func(context.Context) error,
+) (func(context.Context) error, error) {
+	rollbackMetadata := execution.mergeMetadataWithRollback(kubernetesRefreshMetadata(instance.Metadata))
+	restore := func(ctx context.Context) error {
 		rollbackMetadata()
-		restoreErr := m.secretStore.Update(ctx, authID, &secrets.UpdateSecretRequest{Value: &oldToken})
-		return nil, errors.Join(fmt.Errorf("persist Kubernetes refreshed inventory: %w", err), restoreErr)
+		if restoreToken != nil {
+			return restoreToken(ctx)
+		}
+		return nil
+	}
+	if err := m.persistExecutorRunningResult(persistCtx, execution); err != nil {
+		restoreCtx, cancelRestore := kubernetesDurableContext(persistCtx)
+		defer cancelRestore()
+		return nil, errors.Join(fmt.Errorf("persist Kubernetes refreshed inventory: %w", err), restore(restoreCtx))
 	}
 	rollback := func(rollbackCtx context.Context) error {
-		rollbackMetadata()
 		durableRollbackCtx, cancelRollback := kubernetesDurableContext(rollbackCtx)
 		defer cancelRollback()
-		secretErr := m.secretStore.Update(
-			durableRollbackCtx, authID, &secrets.UpdateSecretRequest{Value: &oldToken},
-		)
+		secretErr := restore(durableRollbackCtx)
 		rowErr := m.persistExecutorRunningResult(durableRollbackCtx, execution)
 		return errors.Join(secretErr, rowErr)
 	}
 	return rollback, nil
+}
+
+func kubernetesRefreshMetadata(metadata map[string]interface{}) map[string]interface{} {
+	keys := append([]string(nil), kubernetesConnectionMetadataKeys[:]...)
+	keys = append(keys,
+		MetadataKeyKubernetesExecutorConfigHash,
+		MetadataKeyKubernetesAgentctlRemotePort,
+		MetadataKeyKubernetesContainerRestartCount,
+		MetadataKeyKubernetesInventoryState,
+		metadataWorkspaceSlotKeys,
+		MetadataKeyIsRemote,
+	)
+	refreshed := make(map[string]interface{}, len(keys))
+	for _, key := range keys {
+		if value, exists := metadata[key]; exists {
+			refreshed[key] = value
+		}
+	}
+	return refreshed
+}
+
+// prepareRestartedProjectMCP rebuilds Pi's project file on the staged helper
+// and returns evidence bound to that replacement client. Strategies without
+// explicit project-delivery support keep their existing restart behavior.
+func (m *Manager) prepareRestartedProjectMCP(
+	ctx context.Context,
+	execution *AgentExecution,
+	refresh *RemoteInstanceRefresh,
+	client *agentctlclient.Client,
+) (*agentctltypes.ProjectMCPDelivery, error) {
+	agentConfig := refresh.AgentConfig
+	if agentConfig == nil {
+		// A restarted helper without a recorded agent configuration keeps its
+		// previous restart behavior; only an authoritative profile can opt into
+		// project delivery.
+		if m.profileResolver == nil || execution.AgentProfileID == "" {
+			return nil, nil
+		}
+		var err error
+		agentConfig, err = m.getAgentConfigForExecution(execution)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if agentConfig == nil {
+		return nil, nil
+	}
+	rt := agentConfig.Runtime()
+	if rt == nil || rt.ProjectMCPStrategy == nil {
+		execution.clearProjectMCPDelivery()
+		return nil, nil
+	}
+	if _, supported := mcpconfig.ProjectDeliveryStrategyKey(rt.ProjectMCPStrategy); !supported {
+		execution.clearProjectMCPDelivery()
+		return nil, nil
+	}
+	operation, err := m.prepareExecutionMCP(ctx, execution, agentConfig)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.materializeRuntimeProjectMCPWithClient(
+		ctx, execution, agentConfig, nil, execution.ExecutorType, client, nil, operation,
+	); err != nil {
+		return nil, err
+	}
+	return execution.mcpProjectDeliveryFor(client)
 }

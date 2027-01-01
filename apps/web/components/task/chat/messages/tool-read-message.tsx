@@ -1,6 +1,8 @@
 "use client";
 
-import { memo } from "react";
+import { CompactHistory } from "./activity-disclosure";
+import { FileIcon } from "@/components/ui/file-icon";
+import { memo, useContext } from "react";
 import { IconCheck, IconX, IconFileCode2 } from "@tabler/icons-react";
 import { GridSpinner } from "@/components/grid-spinner";
 import { FilePathButton } from "./file-path-button";
@@ -9,6 +11,8 @@ import { ExpandableRow } from "./expandable-row";
 import { useExpandState } from "./use-expand-state";
 import { useOpenFileAtLine } from "@/hooks/use-file-editors";
 import { splitReadFiles, type ReadFileRef } from "@/lib/read-selector";
+import { normalizeToolCallStatus } from "@/lib/utils/tool-call-status";
+import { transformPathsInText } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 
@@ -67,7 +71,7 @@ function formatLineRange(offset: number | undefined, limit: number | undefined):
 // out of a tool_read message's normalized metadata for rendering.
 function parseReadMetadata(comment: Message) {
   const metadata = comment.metadata as ToolReadMetadata | undefined;
-  const status = metadata?.status;
+  const status = normalizeToolCallStatus(metadata?.status);
   const readFile = metadata?.normalized?.read_file;
   const readOutput = readFile?.output;
   const filePath = readFile?.file_path;
@@ -75,7 +79,8 @@ function parseReadMetadata(comment: Message) {
   const limit = readFile?.limit;
   const hasOutput = !!readOutput?.content;
   const isSuccess = status === "complete";
-  return { status, readOutput, filePath, offset, limit, hasOutput, isSuccess };
+  const fallbackTitle = metadata?.title || comment.content;
+  return { status, readOutput, filePath, offset, limit, hasOutput, isSuccess, fallbackTitle };
 }
 
 // ReadFileLink renders one openable file link plus its line-range badge. Used
@@ -95,7 +100,7 @@ function ReadFileLink({
   const handleOpenFile = useOpenFileAtLine(onOpenFile, file.startLine, worktreePath, sessionId);
   const lineRange = formatLineRange(file.startLine, file.lineCount);
   return (
-    <span className="inline-flex items-baseline min-w-0">
+    <span className="inline-flex items-baseline min-w-0 max-w-full">
       <FilePathButton
         filePath={file.path}
         worktreePath={worktreePath}
@@ -104,6 +109,94 @@ function ReadFileLink({
       {lineRange && (
         <span className="font-mono text-xs text-muted-foreground/70 shrink-0">{lineRange}</span>
       )}
+    </span>
+  );
+}
+
+// resolveReadFiles merges the selector range into the single-file fallback.
+function resolveReadFiles(filePath: string | undefined, offset?: number, limit?: number) {
+  const files = filePath ? splitReadFiles(filePath) : [];
+  if (files.length !== 1) return files;
+  const first = files[0];
+  return [
+    {
+      path: first.path,
+      startLine: first.startLine || offset || 0,
+      lineCount: first.lineCount || limit || 0,
+    },
+  ];
+}
+
+function ReadStatusSummary({
+  t,
+  status,
+  lineCount,
+  isSuccess,
+  truncated,
+}: {
+  t: TFunction;
+  status: string | undefined;
+  lineCount: number | undefined;
+  isSuccess: boolean;
+  truncated: boolean | undefined;
+}) {
+  const showFailure = status === "error";
+  const showCancelled = status === "cancelled";
+  return (
+    <span className="inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+      <span className="font-mono text-xs text-muted-foreground">
+        {getReadSummary(t, lineCount)}
+      </span>
+      {!isSuccess && <ReadStatusIcon status={status} />}
+      {showFailure && (
+        <span className="text-xs text-red-500">{t("task:turnChangesStatus_failed")}</span>
+      )}
+      {showCancelled && (
+        <span className="text-xs text-muted-foreground">{t("task:cancelled")}</span>
+      )}
+      {truncated && (
+        <span className="text-xs text-amber-500/80 shrink-0">{t("task:truncatedParen")}</span>
+      )}
+    </span>
+  );
+}
+
+function ReadTargetLinks({
+  filePath,
+  fallbackTitle,
+  resolvedFiles,
+  worktreePath,
+  sessionId,
+  onOpenFile,
+}: {
+  filePath: string | undefined;
+  fallbackTitle: string;
+  resolvedFiles: ReadFileRef[];
+  worktreePath?: string;
+  sessionId?: string;
+  onOpenFile?: (path: string) => void;
+}) {
+  if (!filePath) {
+    if (!fallbackTitle) return null;
+    return (
+      <span className="font-mono text-xs text-muted-foreground wrap-anywhere">
+        {transformPathsInText(fallbackTitle, worktreePath)}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex flex-wrap items-baseline gap-x-1 min-w-0 max-w-full">
+      {resolvedFiles.map((file, idx) => (
+        <span key={`${file.path}-${idx}`} className="inline-flex items-baseline min-w-0 max-w-full">
+          <ReadFileLink
+            file={file}
+            worktreePath={worktreePath}
+            sessionId={sessionId}
+            onOpenFile={onOpenFile}
+          />
+          {idx < resolvedFiles.length - 1 && <span className="text-muted-foreground/50">,</span>}
+        </span>
+      ))}
     </span>
   );
 }
@@ -117,58 +210,42 @@ export const ToolReadMessage = memo(function ToolReadMessage({
   onOpenFile,
 }: ToolReadMessageProps) {
   const { t } = useTranslation();
-  const { status, readOutput, filePath, offset, limit, hasOutput, isSuccess } =
+  const { status, readOutput, filePath, offset, limit, hasOutput, isSuccess, fallbackTitle } =
     parseReadMetadata(comment);
+  const compact = useContext(CompactHistory);
   const autoExpanded = status === "running";
   const { isExpanded, handleToggle } = useExpandState(status, autoExpanded);
-  // splitReadFiles (pure, cheap — the React Compiler memoizes) yields the clean,
-  // openable path + parsed range for every file. This also fixes legacy/raw
-  // reads whose selector is still glued to the path ("foo.sh:88-137"). For a
-  // single file the backend may instead carry the range in offset/limit, so
-  // merge that in as a fallback.
-  const files = filePath ? splitReadFiles(filePath) : [];
-  const resolvedFiles =
-    files.length === 1
-      ? [
-          {
-            path: files[0].path,
-            startLine: files[0].startLine || offset || 0,
-            lineCount: files[0].lineCount || limit || 0,
-          },
-        ]
-      : files;
+  // splitReadFiles also handles legacy/raw reads whose selector is glued to the path.
+  const resolvedFiles = resolveReadFiles(filePath, offset, limit);
 
   return (
     <ExpandableRow
-      icon={<IconFileCode2 className="h-4 w-4 text-muted-foreground" />}
+      icon={
+        compact && resolvedFiles.length === 1 ? (
+          <FileIcon filePath={resolvedFiles[0].path} className="size-4" />
+        ) : (
+          <IconFileCode2 className="h-4 w-4 text-muted-foreground" />
+        )
+      }
       header={
-        <div className="flex items-center gap-2 text-xs min-w-0">
-          <span className="inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap">
-            <span className="font-mono text-xs text-muted-foreground">
-              {getReadSummary(t, readOutput?.line_count)}
-            </span>
-            {!isSuccess && <ReadStatusIcon status={status} />}
-          </span>
-          {filePath && (
-            <span className="inline-flex flex-wrap items-baseline gap-x-1 min-w-0">
-              {resolvedFiles.map((file, idx) => (
-                <span key={`${file.path}-${idx}`} className="inline-flex items-baseline min-w-0">
-                  <ReadFileLink
-                    file={file}
-                    worktreePath={worktreePath}
-                    sessionId={sessionId}
-                    onOpenFile={onOpenFile}
-                  />
-                  {idx < resolvedFiles.length - 1 && (
-                    <span className="text-muted-foreground/50">,</span>
-                  )}
-                </span>
-              ))}
-            </span>
+        <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
+          {(!compact || !isSuccess || !resolvedFiles.length || readOutput?.truncated) && (
+            <ReadStatusSummary
+              t={t}
+              status={status}
+              lineCount={readOutput?.line_count}
+              isSuccess={isSuccess}
+              truncated={readOutput?.truncated}
+            />
           )}
-          {readOutput?.truncated && (
-            <span className="text-xs text-amber-500/80 shrink-0">{t("task:truncatedParen")}</span>
-          )}
+          <ReadTargetLinks
+            filePath={filePath}
+            fallbackTitle={fallbackTitle}
+            resolvedFiles={resolvedFiles}
+            worktreePath={worktreePath}
+            sessionId={sessionId}
+            onOpenFile={onOpenFile}
+          />
         </div>
       }
       hasExpandableContent={hasOutput}

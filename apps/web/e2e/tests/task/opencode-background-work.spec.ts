@@ -1,0 +1,471 @@
+/**
+ * E2E coverage for OpenCode background inspection (REQ-AGENTS-BACKGROUND-WORK-007
+ * and -009). The mock provider is registered under the real `opencode-acp` agent
+ * identity through KANDEV_MOCK_PROVIDERS, so the ACP adapter, normalizer, task
+ * projection, WebSocket path, and browser renderer are all production code. The
+ * producer frames are deterministic and use the captured OpenCode 2.2.0 launch
+ * shape (background=true input, metadata.shellID plus metadata.status=running).
+ *
+ * This is observation-only evidence. OpenCode 2.2.0 ends its ACP subscription
+ * with the foreground prompt, so the suite asserts the honest unknown state and
+ * the absence of Stop, Interrupt, and input controls. It does not claim
+ * automatic follow-up delivery, which requires the upstream producer from the
+ * plan's Task 02.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { exerciseWakeupChip } from "./opencode-wakeup-fixture";
+import { expect, test } from "../../fixtures/test-base";
+import type { ApiClient } from "../../helpers/api-client";
+import { firstSessionId } from "../../helpers/session";
+import { SessionPage } from "../../pages/session-page";
+
+const OPENCODE_FIXTURE_SCRIPT = "/opencode-background-fixture auto";
+const SHELL_IDS = ["ses_e2e_shell_ci", "ses_e2e_shell_await", "ses_e2e_shell_tests"];
+
+async function expectPersistedNestedOutcomes(
+  apiClient: ApiClient,
+  sessionId: string,
+): Promise<void> {
+  const reloadedMessages = (await apiClient.listSessionMessages(sessionId)).messages;
+  const persistedTask = (description: string) =>
+    reloadedMessages.find((message) => {
+      const normalized = message.metadata?.normalized as
+        | { subagent_task?: { description?: string; status?: string } }
+        | undefined;
+      return normalized?.subagent_task?.description === description;
+    });
+  const persistedExplore = persistedTask("Explore");
+  const persistedCheck = persistedTask("Check");
+  expect(persistedExplore).toBeDefined();
+  expect(persistedCheck).toBeDefined();
+  expect(persistedExplore?.metadata?.status).toBe("complete");
+  expect(persistedCheck?.metadata?.status).toBe("cancelled");
+  expect(persistedCheck?.metadata?.parent_tool_call_id).toBe(
+    persistedExplore?.metadata?.tool_call_id,
+  );
+  const persistedLateTool = reloadedMessages.find(
+    (message) => message.metadata?.tool_call_id === "ses_e2e_child_check:late-tool",
+  );
+  expect(persistedLateTool).toBeDefined();
+  expect(persistedLateTool?.metadata?.parent_tool_call_id).toBe(
+    persistedCheck?.metadata?.tool_call_id,
+  );
+}
+
+async function createOpenCodeProfile(
+  apiClient: ApiClient,
+  envVars?: Array<{ key: string; value: string }>,
+): Promise<string> {
+  let agentId = "";
+  await expect
+    .poll(
+      async () => {
+        const { agents } = await apiClient.listAgents();
+        agentId = agents.find((agent) => agent.name === "opencode-acp")?.id ?? "";
+        return agentId;
+      },
+      { message: "opencode-acp agent should be registered", timeout: 30_000 },
+    )
+    .not.toBe("");
+
+  const profile = await apiClient.createAgentProfile(agentId, `OpenCode E2E ${Date.now()}`, {
+    model: "mock-fast",
+    ...(envVars ? { env_vars: envVars } : {}),
+  });
+  return profile.id;
+}
+
+test.describe("OpenCode background inspection", () => {
+  test.beforeAll(async ({ backend }) => {
+    await backend.restart({ KANDEV_MOCK_PROVIDERS: "opencode-acp" });
+  });
+
+  test.afterAll(async ({ backend }) => {
+    await backend.restart();
+  });
+
+  test("three identified launches stay inspectable after the foreground settles", async ({
+    apiClient,
+    seedData,
+    testPage,
+  }) => {
+    test.setTimeout(120_000);
+    const agentProfileId = await createOpenCodeProfile(apiClient);
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "OpenCode background inspection",
+      agentProfileId,
+      {
+        description: OPENCODE_FIXTURE_SCRIPT,
+        repository_ids: [seedData.repositoryId],
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+      },
+    );
+
+    await testPage.goto(`/t/${task.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    const settledSessionId = await firstSessionId(apiClient, task.id);
+    // Observation barrier: the foreground response settles before the mock
+    // agent starts its automatic launches, so these records are not
+    // prompt-owned work.
+    await expect
+      .poll(
+        async () => {
+          const { sessions } = await apiClient.listTaskSessions(task.id);
+          return sessions.find((candidate) => candidate.id === settledSessionId)?.state ?? "";
+        },
+        { message: "the foreground response should settle first", timeout: 30_000 },
+      )
+      .toBe("WAITING_FOR_INPUT");
+    await expect
+      .poll(
+        async () => {
+          const { workloads } = await apiClient.listBackgroundWorkloads(settledSessionId);
+          return {
+            count: workloads.length,
+            running: workloads.filter((workload) => workload.state === "running").length,
+          };
+        },
+        { message: "the three automatic launches should settle to unknown", timeout: 30_000 },
+      )
+      .toEqual({ count: SHELL_IDS.length, running: 0 });
+    await expect
+      .poll(
+        async () => {
+          const { sessions } = await apiClient.listTaskSessions(task.id);
+          return sessions.find((candidate) => candidate.id === settledSessionId)?.state ?? "";
+        },
+        { message: "the automatic turn should return to input", timeout: 30_000 },
+      )
+      .toBe("WAITING_FOR_INPUT");
+
+    // Reload replays the same durable projection: the launches stay Unknown
+    // and the composer never claims a running count.
+    await testPage.reload();
+    await session.waitForLoad();
+    await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const { workloads } = await apiClient.listBackgroundWorkloads(settledSessionId);
+        return workloads.filter((workload) => workload.state === "running").length;
+      })
+      .toBe(0);
+
+    // AC-007.1: each confirmed launch keeps one shared workload identity, even
+    // after the launch tool finished and the foreground prompt settled. Legacy
+    // delivery cannot establish liveness, so no composer chip is claimed; the
+    // independent entry keeps all three unknown records inspectable.
+    await testPage.getByTestId("dockview-add-panel-btn").first().click();
+    await testPage.getByTestId("add-panel-background-work").click();
+    const overview = testPage.getByTestId("background-work-overview");
+    await expect(overview).toBeVisible();
+    await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
+      "data-state",
+      "active",
+    );
+    for (const shellID of SHELL_IDS) {
+      await expect(testPage.getByTestId(`background-workload-card-${shellID}`)).toBeVisible();
+    }
+    await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+
+    // AC-007.4 / AC-008.5: legacy delivery cannot establish liveness, so
+    // History keeps the honest unknown status instead of claiming completion.
+    for (const shellID of SHELL_IDS) {
+      await expect(testPage.getByTestId(`background-work-state-${shellID}`)).toHaveText("Unknown");
+    }
+
+    // AC-009.4: a job opens its own central detail tab, with unavailable output
+    // and no controls the runtime never advertised.
+    await testPage.getByTestId(`open-workload-${SHELL_IDS[2]}`).click();
+    const detail = testPage.getByTestId(`background-work-detail-${SHELL_IDS[2]}`);
+    await expect(detail).toBeVisible();
+    await expect(detail).toContainText("Output is not available for this job");
+    await expect(testPage.getByTestId("stop-workload-button")).toHaveCount(0);
+    await expect(testPage.getByTestId("interrupt-workload-button")).toHaveCount(0);
+    await expect(testPage.getByTestId("background-work-actions-unavailable")).toBeVisible();
+
+    // AC-009.2: the idle foreground accepts an ordinary new prompt while the
+    // earlier jobs remain inspectable (AC-007.5). Return to Chat first: opening
+    // a job focused its own central tab.
+    await session.clickSessionChatTab();
+    await session.waitForDirectInput(30_000);
+
+    // A verified live sibling alone contributes the running count; the three
+    // unsupported launches stay in History.
+    await apiClient.recordBackgroundWorkload(settledSessionId, {
+      work_id: "ses_e2e_shell_live",
+      run_id: "ses_e2e_shell_live",
+      kind: "shell",
+      title: "Verified watcher",
+      state: "running",
+      revision: 1,
+    });
+    await expect(testPage.getByTestId("background-work-chip")).toHaveAccessibleName(
+      "1 Background Job",
+    );
+    await apiClient.recordBackgroundWorkload(settledSessionId, {
+      work_id: "ses_e2e_shell_live",
+      run_id: "ses_e2e_shell_live",
+      kind: "shell",
+      title: "Verified watcher",
+      state: "completed",
+      exit_code: 0,
+      revision: 2,
+    });
+    await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+
+    await session.sendMessage("Report the job status when you have it.");
+    await expect(session.activeChat()).toContainText("Report the job status when you have it.");
+    await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+  });
+
+  test("history remains reachable after a terminal job and no active count", async ({
+    apiClient,
+    seedData,
+    testPage,
+  }) => {
+    test.setTimeout(120_000);
+    const agentProfileId = await createOpenCodeProfile(apiClient);
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "OpenCode background history",
+      agentProfileId,
+      {
+        description: OPENCODE_FIXTURE_SCRIPT,
+        repository_ids: [seedData.repositoryId],
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+      },
+    );
+
+    await testPage.goto(`/t/${task.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+
+    let sessionId = task.session_id ?? "";
+    if (!sessionId) {
+      await expect
+        .poll(
+          async () => {
+            const { sessions } = await apiClient.listTaskSessions(task.id);
+            sessionId = sessions[0]?.id ?? "";
+            return sessionId;
+          },
+          { message: "session row should be created", timeout: 30_000 },
+        )
+        .not.toBe("");
+    }
+    await expect
+      .poll(
+        async () => {
+          const { workloads } = await apiClient.listBackgroundWorkloads(sessionId);
+          return workloads.length;
+        },
+        { message: "the fixture should register three workloads", timeout: 30_000 },
+      )
+      .toBe(SHELL_IDS.length);
+
+    // Resolve every job through the shared API with a terminal state. The
+    // viewer, not a provider branch, must keep history reachable once the
+    // running count is zero (AC-009.5).
+    for (const shellID of SHELL_IDS) {
+      await apiClient.recordBackgroundWorkload(sessionId, {
+        work_id: shellID,
+        run_id: shellID,
+        kind: "shell",
+        title: shellID,
+        state: "completed",
+        exit_code: 0,
+        revision: 99,
+      });
+    }
+
+    await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+    await expect(testPage.getByTestId("background-work-history-chip")).toHaveCount(0);
+
+    await testPage.getByTestId("dockview-add-panel-btn").first().click();
+    await testPage.getByTestId("add-panel-background-work").click();
+    await expect(testPage.getByTestId("background-work-overview")).toBeVisible();
+    await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
+      "data-state",
+      "active",
+    );
+    for (const shellID of SHELL_IDS) {
+      await expect(testPage.getByTestId(`background-work-state-${shellID}`)).toHaveText(
+        "Completed",
+      );
+    }
+  });
+
+  test("nested children stay live after the root turn and survive reload", async ({
+    apiClient,
+    seedData,
+    testPage,
+    backend,
+    prCapture,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const signalFile = path.join(
+      backend.tmpDir,
+      `opencode-child-${Date.now()}-${testInfo.workerIndex}.signal`,
+    );
+    fs.rmSync(signalFile, { force: true });
+    try {
+      const agentProfileId = await createOpenCodeProfile(apiClient, [
+        { key: "E2E_MOCK_AGENT_OPENCODE_CHILD_SIGNAL_FILE", value: signalFile },
+      ]);
+      const task = await apiClient.createTaskWithAgent(
+        seedData.workspaceId,
+        "OpenCode nested children",
+        agentProfileId,
+        {
+          description: "/opencode-background-fixture nested",
+          repository_ids: [seedData.repositoryId],
+          workflow_id: seedData.workflowId,
+          workflow_step_id: seedData.startStepId,
+        },
+      );
+      let sessionId = task.session_id ?? "";
+      await testPage.goto(`/t/${task.id}`);
+      const session = new SessionPage(testPage);
+      await session.waitForLoad();
+      if (!sessionId) {
+        await expect
+          .poll(async () => (await apiClient.listTaskSessions(task.id)).sessions[0]?.id ?? "")
+          .not.toBe("");
+        sessionId = (await apiClient.listTaskSessions(task.id)).sessions[0].id;
+      }
+      await session.expectChatResponseVisible("Started two nested OpenCode children.");
+      await session.waitForChatIdle({ timeout: 30_000 });
+      await session.waitForDirectInput(30_000);
+
+      await expect
+        .poll(async () => {
+          const { workloads } = await apiClient.listBackgroundWorkloads(sessionId);
+          return workloads.map((workload) => `${workload.title}:${workload.state}`).sort();
+        })
+        .toEqual(["Check:running", "Explore:running"]);
+
+      // Sending a normal prompt works while child jobs are active.
+      await session.sendMessage("/e2e:simple-message");
+      await session.expectChatResponseVisible(
+        "This is a simple mock response for e2e testing.",
+        0,
+        {
+          timeout: 30_000,
+        },
+      );
+      await session.waitForChatIdle({ timeout: 30_000 });
+      await session.waitForDirectInput(30_000);
+      const replies = (await apiClient.listSessionMessages(sessionId)).messages.filter(
+        (message) => message.author_type === "agent" && message.type === "message",
+      ).length;
+
+      const chat = session.activeChat();
+      const collapsedCards = chat.getByTestId("subagent-card");
+      await expect(collapsedCards).toHaveCount(1, { timeout: 30_000 });
+      const outerCard = collapsedCards.filter({ hasText: "Explore" });
+      await expect(outerCard).toHaveCount(1, { timeout: 30_000 });
+      await expect(outerCard).toBeVisible({ timeout: 30_000 });
+      await outerCard.getByRole("button").first().click();
+      const innerCard = outerCard.getByTestId("subagent-card");
+      await expect(innerCard).toHaveCount(1);
+      await innerCard.getByRole("button").first().click();
+
+      fs.writeFileSync(signalFile, "complete-outer");
+      await expect
+        .poll(async () => {
+          const { workloads } = await apiClient.listBackgroundWorkloads(sessionId);
+          return workloads.map((workload) => `${workload.title}:${workload.state}`).sort();
+        })
+        .toEqual(["Check:running", "Explore:completed"]);
+      await expect(testPage.getByTestId("background-work-chip")).toHaveAccessibleName(
+        "1 Background Job",
+      );
+
+      fs.writeFileSync(signalFile, "late-tool");
+      await expect(innerCard).toContainText("late-inner-marker", { timeout: 30_000 });
+      await expect(outerCard.getByLabel("Completed", { exact: true })).toHaveCount(1);
+      await expect(innerCard).toContainText("Working...");
+      await expect(innerCard.getByLabel("Completed", { exact: true })).toHaveCount(0);
+      await prCapture.screenshot("nested-desktop-running", {
+        caption:
+          "Desktop: outer child completed while the nested child keeps late tool activity and one active job",
+      });
+
+      fs.writeFileSync(signalFile, "interrupt-inner");
+      await expect
+        .poll(async () => {
+          const { workloads } = await apiClient.listBackgroundWorkloads(sessionId);
+          return workloads.map((workload) => `${workload.title}:${workload.state}`).sort();
+        })
+        .toEqual(["Check:interrupted", "Explore:completed"]);
+      await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+      await expect(outerCard).toContainText("Explore");
+      await expect(outerCard.getByLabel("Completed", { exact: true })).toHaveCount(1);
+      await expect(innerCard).toContainText("late-inner-marker");
+      await expect(innerCard.getByLabel("Cancelled", { exact: true })).toHaveCount(1);
+
+      const afterMessages = (await apiClient.listSessionMessages(sessionId)).messages;
+      expect(
+        afterMessages.filter(
+          (message) => message.author_type === "agent" && message.type === "message",
+        ),
+      ).toHaveLength(replies);
+
+      await testPage.reload();
+      await session.waitForLoad();
+      await session.waitForChatIdle({ timeout: 30_000 });
+      await session.waitForDirectInput(30_000);
+      await expectPersistedNestedOutcomes(apiClient, sessionId);
+      const reloadedCards = session.activeChat().getByTestId("subagent-card");
+      await expect(reloadedCards).toHaveCount(1, { timeout: 30_000 });
+      const reloadedOuter = reloadedCards.filter({ hasText: "Explore" });
+      await expect(reloadedOuter).toHaveCount(1, { timeout: 30_000 });
+      await expect(reloadedOuter).toContainText("Explore", { timeout: 30_000 });
+      await reloadedOuter.getByRole("button").first().click();
+      const reloadedInner = reloadedOuter.getByTestId("subagent-card");
+      await expect(reloadedInner).toHaveCount(1);
+      await reloadedInner.getByRole("button").first().click();
+      await expect(reloadedInner).toContainText("late-inner-marker");
+      await expect(reloadedOuter.getByLabel("Completed", { exact: true })).toHaveCount(1);
+      await expect(reloadedInner.getByLabel("Cancelled", { exact: true })).toHaveCount(1);
+      await expect
+        .poll(async () => {
+          const { workloads } = await apiClient.listBackgroundWorkloads(sessionId);
+          return workloads.map((workload) => `${workload.title}:${workload.state}`).sort();
+        })
+        .toEqual(["Check:interrupted", "Explore:completed"]);
+      await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+      await prCapture.screenshot("nested-desktop-reloaded", {
+        caption:
+          "Desktop after reload: both settled card outcomes and the nested late tool remain expanded",
+      });
+    } finally {
+      fs.rmSync(signalFile, { force: true });
+    }
+  });
+  test("manual stop offers wakeup help and confirmed changes with simulated plugin replies", async ({
+    apiClient,
+    seedData,
+    testPage,
+  }) => {
+    test.setTimeout(100000);
+    const profile = await createOpenCodeProfile(apiClient);
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Wakeup controls",
+      profile,
+      {
+        description: "/slow 60s",
+        repository_ids: [seedData.repositoryId],
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+      },
+    );
+    await exerciseWakeupChip(testPage, task.id, false);
+  });
+});

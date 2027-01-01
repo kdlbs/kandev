@@ -8,6 +8,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@kandev/ui/textarea";
 import { SettingsCard } from "./settings-card";
 import { SettingsCardHeader } from "./settings-card-header";
+import {
+  KubernetesSandboxSourceField,
+  KubernetesSandboxSourceValue,
+  KubernetesWorkloadTypeField,
+} from "./kubernetes-sandbox-fields";
 import { SettingsField } from "./settings-field";
 import { settingsControlClassName, settingsCredentialClassName } from "./settings-control";
 import {
@@ -34,18 +39,10 @@ export function KubernetesWorkloadCard({
   readOnly = false,
 }: KubernetesWorkloadCardProps) {
   const { t } = useTranslation();
-  const podTemplateRef = useRef<HTMLTextAreaElement>(null);
   const update = <K extends keyof KubernetesProfileConfigForm>(
     key: K,
     value: KubernetesProfileConfigForm[K],
   ) => onChange({ ...form, [key]: value });
-
-  useLayoutEffect(() => {
-    const textarea = podTemplateRef.current;
-    if (!textarea) return;
-    textarea.style.height = "auto";
-    textarea.style.height = `${textarea.scrollHeight}px`;
-  }, [form.podTemplateYaml]);
 
   return (
     <SettingsCard
@@ -59,12 +56,20 @@ export function KubernetesWorkloadCard({
       />
       <CardContent>
         <fieldset disabled={readOnly} className="grid min-w-0 gap-5 md:grid-cols-2">
+          <KubernetesWorkloadTypeField form={form} onChange={onChange} readOnly={readOnly} />
+          {form.workloadType === "sandbox" && (
+            <>
+              <KubernetesSandboxSourceField form={form} onChange={onChange} readOnly={readOnly} />
+              <KubernetesSandboxSourceValue form={form} onChange={onChange} readOnly={readOnly} />
+            </>
+          )}
           <SettingsField
             label={t("executors:kubernetesPlatform")}
             helper={t("executors:kubernetesPlatformHelp")}
             labelProps={{ htmlFor: "kubernetes-platform" }}
           >
             <Select
+              disabled={readOnly}
               value={form.platform}
               onValueChange={(value) =>
                 update("platform", value as KubernetesProfileConfigForm["platform"])
@@ -99,30 +104,55 @@ export function KubernetesWorkloadCard({
               className={settingsCredentialClassName()}
             />
           </SettingsField>
-          <SettingsField
-            className="min-w-0 md:col-span-2"
-            label={t("executors:kubernetesPodTemplate")}
-            helper={t("executors:kubernetesPodTemplateHelp", {
-              image: DEFAULT_KUBERNETES_IMAGE,
-            })}
-            labelProps={{ htmlFor: "kubernetes-pod-template" }}
-          >
-            <Textarea
-              ref={podTemplateRef}
-              id="kubernetes-pod-template"
-              data-testid="kubernetes-pod-template"
+          {form.workloadType === "pod" && (
+            <PodTemplateField
               value={form.podTemplateYaml}
-              onChange={(event) => update("podTemplateYaml", event.target.value)}
-              wrap="off"
-              spellCheck={false}
-              className="field-sizing-fixed min-h-28 w-full max-w-full resize-none overflow-x-auto overflow-y-hidden whitespace-pre font-mono text-base md:text-xs"
+              onChange={(value) => update("podTemplateYaml", value)}
             />
-          </SettingsField>
-          <p className="text-xs text-amber-700 dark:text-amber-300 md:col-span-2">
-            {t("executors:kubernetesPodTemplateWarning")}
-          </p>
+          )}
         </fieldset>
       </CardContent>
     </SettingsCard>
+  );
+}
+
+function PodTemplateField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const { t } = useTranslation();
+  const podTemplateRef = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const textarea = podTemplateRef.current;
+    if (!textarea) return;
+    textarea.style.height = "auto";
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  }, [value]);
+  return (
+    <>
+      <SettingsField
+        className="min-w-0 md:col-span-2"
+        label={t("executors:kubernetesPodTemplate")}
+        helper={t("executors:kubernetesPodTemplateHelp", { image: DEFAULT_KUBERNETES_IMAGE })}
+        labelProps={{ htmlFor: "kubernetes-pod-template" }}
+      >
+        <Textarea
+          ref={podTemplateRef}
+          id="kubernetes-pod-template"
+          data-testid="kubernetes-pod-template"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          wrap="off"
+          spellCheck={false}
+          className="field-sizing-fixed min-h-28 w-full max-w-full resize-none overflow-x-auto overflow-y-hidden whitespace-pre font-mono text-base md:text-xs"
+        />
+      </SettingsField>
+      <p className="text-xs text-amber-700 dark:text-amber-300 md:col-span-2">
+        {t("executors:kubernetesPodTemplateWarning")}
+      </p>
+    </>
   );
 }

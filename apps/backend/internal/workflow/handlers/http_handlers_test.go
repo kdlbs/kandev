@@ -9,13 +9,17 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/jmoiron/sqlx"
 
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/workflow/controller"
 	"github.com/kandev/kandev/internal/workflow/models"
+	workflowservice "github.com/kandev/kandev/internal/workflow/service"
 )
 
 // fakeWorkflowProvider is the task-domain seam the workflow service reads
@@ -26,6 +30,9 @@ type fakeWorkflowProvider struct {
 	listErr   error
 	created   []string
 	updated   []string
+	// db mirrors created workflow rows into the same store the step
+	// repository locks and validates.
+	db *sqlx.DB
 }
 
 func (p *fakeWorkflowProvider) ListWorkflows(
@@ -67,25 +74,74 @@ func (p *fakeWorkflowProvider) GetWorkflow(_ context.Context, id string) (*taskm
 func (p *fakeWorkflowProvider) CreateWorkflow(
 	_ context.Context, workspaceID, name, description string,
 ) (*taskmodels.Workflow, error) {
+	now := time.Now().UTC()
 	wf := &taskmodels.Workflow{
 		ID:          "created-" + name,
 		WorkspaceID: workspaceID,
 		Name:        name,
 		Description: description,
+		CreatedAt:   now,
+		UpdatedAt:   now,
 	}
 	p.workflows = append(p.workflows, wf)
 	p.created = append(p.created, name)
+	if p.db != nil {
+		if _, err := p.db.Exec(`
+			INSERT OR IGNORE INTO workflows (id, workspace_id, name, description, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?)
+		`, wf.ID, wf.WorkspaceID, wf.Name, wf.Description, wf.CreatedAt, wf.UpdatedAt); err != nil {
+			return nil, err
+		}
+	}
 	return wf, nil
 }
 
 func (p *fakeWorkflowProvider) UpdateWorkflow(_ context.Context, workflow *taskmodels.Workflow) error {
 	p.updated = append(p.updated, workflow.ID)
+	if p.db != nil {
+		if _, err := p.db.Exec(`
+			UPDATE workflows SET name = ?, description = ?, updated_at = ? WHERE id = ?
+		`, workflow.Name, workflow.Description, workflow.UpdatedAt, workflow.ID); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// ensureWorkflowRow mirrors a workflow row under a wrapper-returned ID when a
+// test provider replaces the base provider's generated ID.
+func (p *fakeWorkflowProvider) ensureWorkflowRow(id, workspaceID, name string) {
+	if p.db == nil {
+		return
+	}
+	now := time.Now().UTC()
+	p.db.MustExec(`
+		INSERT OR IGNORE INTO workflows (id, workspace_id, name, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?)
+	`, id, workspaceID, name, now, now)
 }
 
 // fakeWorkspaceProvider resolves workspaces for the read-only guard.
 type fakeWorkspaceProvider struct {
 	workspaces map[string]*taskmodels.Workspace
+}
+
+type fakeImportProfileCatalog struct {
+	profiles []workflowservice.ImportProfileCandidate
+}
+
+func (c *fakeImportProfileCatalog) ListEligibleProfiles(context.Context) ([]workflowservice.ImportProfileCandidate, error) {
+	return append([]workflowservice.ImportProfileCandidate(nil), c.profiles...), nil
+}
+
+func (c *fakeImportProfileCatalog) GetEligibleProfile(_ context.Context, id string) (*workflowservice.ImportProfileCandidate, error) {
+	for _, profile := range c.profiles {
+		if profile.ID == id {
+			copy := profile
+			return &copy, nil
+		}
+	}
+	return nil, workflowservice.ErrImportProfileNotFound
 }
 
 func (p *fakeWorkspaceProvider) GetWorkspace(_ context.Context, id string) (*taskmodels.Workspace, error) {
@@ -125,7 +181,7 @@ func requireJSONError(t *testing.T, rec *httptest.ResponseRecorder, wantStatus i
 func TestListStepsEndpoints(t *testing.T) {
 	h := setupStepRouter(t)
 	if _, err := h.db.Exec(
-		`INSERT INTO workflows (id, workspace_id, name, created_at, updated_at)
+		`INSERT OR IGNORE INTO workflows (id, workspace_id, name, created_at, updated_at)
 		 VALUES ('workflow-1','ws-1','Main',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP),
 		        ('workflow-2','ws-2','Other',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`); err != nil {
 		t.Fatalf("seed workflows: %v", err)
@@ -336,7 +392,7 @@ func TestStepMutationsBlockedOnReadOnlyWorkflows(t *testing.T) {
 			step := createStepViaHTTP(t, h.router, map[string]interface{}{
 				"workflow_id": "workflow-1", "name": "Backlog", "position": 0,
 			})
-			h.service.SetWorkflowProvider(&fakeWorkflowProvider{workflows: []*taskmodels.Workflow{tc.workflow}})
+			h.setWorkflowProvider(&fakeWorkflowProvider{workflows: []*taskmodels.Workflow{tc.workflow}})
 			h.service.SetWorkspaceProvider(&fakeWorkspaceProvider{
 				workspaces: map[string]*taskmodels.Workspace{tc.workspace.ID: tc.workspace},
 			})
@@ -382,6 +438,7 @@ func TestStepMutationsBlockedOnReadOnlyWorkflows(t *testing.T) {
 // tell a working reorder from a no-op.
 func TestReorderStepsEndpoint(t *testing.T) {
 	h := setupStepRouter(t)
+	seedReorderWorkflow(t, h)
 	first := createStepViaHTTP(t, h.router, map[string]interface{}{
 		"workflow_id": "workflow-1", "name": "First", "position": 0,
 	})
@@ -470,7 +527,7 @@ func TestExportWorkflowEndpoints(t *testing.T) {
 	newExportHarness := func(t *testing.T) *workflowHarness {
 		t.Helper()
 		h := setupStepRouter(t)
-		h.service.SetWorkflowProvider(&fakeWorkflowProvider{workflows: []*taskmodels.Workflow{
+		h.setWorkflowProvider(&fakeWorkflowProvider{workflows: []*taskmodels.Workflow{
 			{ID: "workflow-1", WorkspaceID: "ws-1", Name: "Main", Description: "Primary"},
 			{ID: "workflow-2", WorkspaceID: "ws-1", Name: "Hidden", Hidden: true},
 		}})
@@ -538,7 +595,7 @@ func TestExportWorkflowEndpoints(t *testing.T) {
 
 	t.Run("provider failure is 500", func(t *testing.T) {
 		h := setupStepRouter(t)
-		h.service.SetWorkflowProvider(&fakeWorkflowProvider{listErr: errors.New("database is locked")})
+		h.setWorkflowProvider(&fakeWorkflowProvider{listErr: errors.New("database is locked")})
 		rec := doJSON(t, h.router, http.MethodGet, "/api/v1/workspaces/ws-1/workflows/export", nil)
 		requireJSONError(t, rec, http.StatusInternalServerError, "Failed to export workflows")
 	})
@@ -565,7 +622,7 @@ workflows:
 	t.Run("creates the workflow and persists its steps", func(t *testing.T) {
 		h := setupStepRouter(t)
 		provider := &fakeWorkflowProvider{}
-		h.service.SetWorkflowProvider(provider)
+		h.setWorkflowProvider(provider)
 
 		rec := doRaw(t, h, http.MethodPost, "/api/v1/workspaces/ws-1/workflows/import", validYAML)
 		if rec.Code != http.StatusOK {
@@ -598,7 +655,7 @@ workflows:
 		provider := &fakeWorkflowProvider{workflows: []*taskmodels.Workflow{
 			{ID: "existing", WorkspaceID: "ws-1", Name: "Imported"},
 		}}
-		h.service.SetWorkflowProvider(provider)
+		h.setWorkflowProvider(provider)
 
 		rec := doRaw(t, h, http.MethodPost, "/api/v1/workspaces/ws-1/workflows/import", validYAML)
 		if rec.Code != http.StatusOK {
@@ -621,7 +678,7 @@ workflows:
 
 	t.Run("unparsable yaml is 400", func(t *testing.T) {
 		h := setupStepRouter(t)
-		h.service.SetWorkflowProvider(&fakeWorkflowProvider{})
+		h.setWorkflowProvider(&fakeWorkflowProvider{})
 		rec := doRaw(t, h, http.MethodPost, "/api/v1/workspaces/ws-1/workflows/import", "version: [1")
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
@@ -634,7 +691,7 @@ workflows:
 	t.Run("structurally invalid export is 400 with the validation reason", func(t *testing.T) {
 		h := setupStepRouter(t)
 		provider := &fakeWorkflowProvider{}
-		h.service.SetWorkflowProvider(provider)
+		h.setWorkflowProvider(provider)
 		rec := doRaw(t, h, http.MethodPost, "/api/v1/workspaces/ws-1/workflows/import",
 			"version: 99\ntype: kandev_workflow\nworkflows: []\n")
 		if rec.Code != http.StatusBadRequest {
@@ -645,6 +702,219 @@ workflows:
 		}
 		if len(provider.created) != 0 {
 			t.Fatalf("invalid import created %v", provider.created)
+		}
+	})
+}
+
+func TestPreviewImportWorkflowsEndpoint(t *testing.T) {
+	h := setupStepRouter(t)
+	h.setWorkflowProvider(&fakeWorkflowProvider{})
+
+	rec := doRaw(t, h, http.MethodPost, "/api/v1/workspaces/ws-1/workflows/import/preview", `version: 1
+type: kandev_workflow
+workflows:
+  - name: Previewed
+    steps:
+      - name: Start
+        position: 0
+        color: bg-blue-500
+`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	var got struct {
+		Skipped []string `json:"skipped"`
+		Steps   []struct {
+			WorkflowIndex int    `json:"workflow_index"`
+			StepPosition  int    `json:"step_position"`
+			WorkflowName  string `json:"workflow_name"`
+			StepName      string `json:"step_name"`
+		} `json:"steps"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(got.Skipped) != 0 || len(got.Steps) != 0 {
+		t.Fatalf("preview = %#v, want no skipped workflows or profile steps", got)
+	}
+}
+
+func TestImportWorkflowProfileSelectionHTTP(t *testing.T) {
+	updatedAt := time.Date(2026, 9, 17, 13, 0, 0, 0, time.UTC)
+	profile := workflowservice.ImportProfileCandidate{
+		ID: "profile-1", Name: "Codex Default", AgentName: "Codex", Model: "gpt-5", Mode: "full", UpdatedAt: updatedAt,
+	}
+
+	t.Run("preview includes an exact match", func(t *testing.T) {
+		h := setupStepRouter(t)
+		h.setWorkflowProvider(&fakeWorkflowProvider{})
+		h.service.SetImportProfileCatalog(&fakeImportProfileCatalog{profiles: []workflowservice.ImportProfileCandidate{profile}})
+		h.service.SetAgentProfileFuncs(nil, func(string, string, string, string) string { return profile.ID })
+
+		rec := doRaw(t, h, http.MethodPost, "/api/v1/workspaces/ws-1/workflows/import/preview", `version: 1
+type: kandev_workflow
+workflows:
+  - name: Previewed
+    steps:
+      - name: Build
+        position: 0
+        color: bg-blue-500
+        agent_profile:
+          agent_name: Codex
+          model: gpt-5
+          mode: full
+`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var got struct {
+			Steps []struct {
+				MatchedProfile *struct {
+					ID string `json:"id"`
+				} `json:"matched_profile"`
+			} `json:"steps"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if len(got.Steps) != 1 || got.Steps[0].MatchedProfile == nil || got.Steps[0].MatchedProfile.ID != profile.ID {
+			t.Fatalf("preview = %#v", got)
+		}
+	})
+
+	t.Run("preview serializes an empty eligible catalog as an array", func(t *testing.T) {
+		h := setupStepRouter(t)
+		h.setWorkflowProvider(&fakeWorkflowProvider{})
+		h.service.SetImportProfileCatalog(&fakeImportProfileCatalog{})
+		h.service.SetAgentProfileFuncs(nil, func(string, string, string, string) string { return "" })
+
+		rec := doRaw(t, h, http.MethodPost, "/api/v1/workspaces/ws-1/workflows/import/preview", `version: 1
+type: kandev_workflow
+workflows:
+  - name: Missing profile
+    steps:
+      - name: Build
+        position: 0
+        color: bg-blue-500
+        agent_profile:
+          agent_name: Missing
+          model: unavailable
+          mode: full
+`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var got struct {
+			Profiles json.RawMessage `json:"profiles"`
+			Steps    []struct {
+				MatchedProfile *struct{} `json:"matched_profile"`
+			} `json:"steps"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if string(got.Profiles) != "[]" {
+			t.Fatalf("profiles = %s, want []", got.Profiles)
+		}
+		if len(got.Steps) != 1 || got.Steps[0].MatchedProfile != nil {
+			t.Fatalf("steps = %#v, want one unmatched step", got.Steps)
+		}
+	})
+
+	t.Run("stale selection is a structured conflict", func(t *testing.T) {
+		h := setupStepRouter(t)
+		provider := &fakeWorkflowProvider{}
+		h.setWorkflowProvider(provider)
+		h.service.SetImportProfileCatalog(&fakeImportProfileCatalog{profiles: []workflowservice.ImportProfileCandidate{profile}})
+		body := map[string]any{
+			"yaml": `version: 1
+type: kandev_workflow
+workflows:
+  - name: Selected
+    steps:
+      - name: Build
+        position: 0
+        color: bg-blue-500
+        agent_profile:
+          agent_name: Missing
+`,
+			"step_profile_bindings": []map[string]any{{
+				"workflow_index": 0,
+				"step_position":  0,
+				"requested_profile": map[string]any{
+					"agent_name": "Missing",
+				},
+				"profile_id":         profile.ID,
+				"profile_updated_at": updatedAt.Add(-time.Minute).Format(time.RFC3339),
+			}},
+		}
+		rec := doJSON(t, h.router, http.MethodPost, "/api/v1/workspaces/ws-1/workflows/import", body)
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var got struct {
+			Code  string `json:"code"`
+			Steps []struct {
+				Reason string `json:"reason"`
+			} `json:"steps"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if got.Code != "workflow_import_profiles_required" || len(got.Steps) != 1 || got.Steps[0].Reason != workflowservice.ImportProfileReasonChanged {
+			t.Fatalf("conflict = %#v", got)
+		}
+		if len(provider.created) != 0 {
+			t.Fatalf("conflict created workflows: %v", provider.created)
+		}
+	})
+
+	t.Run("valid JSON envelope persists the selected ID", func(t *testing.T) {
+		h := setupStepRouter(t)
+		provider := &fakeWorkflowProvider{}
+		h.setWorkflowProvider(provider)
+		h.service.SetImportProfileCatalog(&fakeImportProfileCatalog{profiles: []workflowservice.ImportProfileCandidate{profile}})
+		body := map[string]any{
+			"yaml": `version: 1
+type: kandev_workflow
+workflows:
+  - name: Selected
+    steps:
+      - name: Build
+        position: 0
+        color: bg-blue-500
+        agent_profile:
+          agent_name: Missing
+`,
+			"step_profile_bindings": []map[string]any{{
+				"workflow_index": 0,
+				"step_position":  0,
+				"requested_profile": map[string]any{
+					"agent_name": "Missing",
+				},
+				"profile_id":         profile.ID,
+				"profile_updated_at": updatedAt.Format(time.RFC3339),
+			}},
+		}
+		rec := doJSON(t, h.router, http.MethodPost, "/api/v1/workspaces/ws-1/workflows/import", body)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		steps, err := h.repo.ListStepsByWorkflow(context.Background(), "created-Selected")
+		if err != nil {
+			t.Fatalf("list imported steps: %v", err)
+		}
+		if len(steps) != 1 || steps[0].AgentProfileID != profile.ID {
+			t.Fatalf("steps = %#v", steps)
+		}
+	})
+
+	t.Run("oversized body is rejected explicitly", func(t *testing.T) {
+		h := setupStepRouter(t)
+		rec := doRaw(t, h, http.MethodPost, "/api/v1/workspaces/ws-1/workflows/import/preview", strings.Repeat("x", maxImportSize+1))
+		if rec.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 		}
 	})
 }

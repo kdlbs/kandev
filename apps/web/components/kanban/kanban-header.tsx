@@ -12,6 +12,7 @@ import {
   IconMenu2,
   IconMessageCircle,
   IconTerminal2,
+  IconHierarchy3,
   IconTimeline,
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -30,6 +31,7 @@ import {
   resolveTaskListingNavigation,
   type TaskListingPage,
 } from "@/lib/task-listing/view-navigation";
+import type { MobileListFacetSettings } from "@/lib/tasks/mobile-list-query";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useAppStore } from "@/components/state-provider";
 import { QuickChatActivityIndicator } from "@/components/quick-chat/quick-chat-activity-indicator";
@@ -40,6 +42,7 @@ import { useSystemHealthIndicator } from "@/hooks/use-system-health-indicator";
 import { useQuickChatLauncher } from "@/hooks/use-quick-chat-launcher";
 import { useQuickTerminalLauncher } from "@/hooks/use-quick-terminal-launcher";
 import { TopbarMetrics } from "@/components/system-metrics/topbar-metrics";
+import { SurfaceAction } from "@/components/actions/surface-action";
 import type { ComponentProps, ReactNode, RefObject } from "react";
 
 type KanbanHeaderProps = {
@@ -47,9 +50,12 @@ type KanbanHeaderProps = {
   currentPage?: TaskListingPage;
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
+  onSearchClose?: () => void;
   isSearchLoading?: boolean;
   tasksListOptions?: TasksListDisplayOptions;
   taskListingControls?: ReactNode;
+  mobileListingStatus?: ReactNode;
+  mobileListFacets?: MobileListFacetSettings;
 };
 
 type ViewToggleItem = {
@@ -62,6 +68,7 @@ type ViewToggleItem = {
 const VIEW_TOGGLE_ITEMS: ViewToggleItem[] = [
   { value: "kanban", icon: IconLayoutKanban, labelKey: "kanban:kanban" },
   { value: "pipeline", icon: IconTimeline, labelKey: "kanban:pipeline" },
+  { value: "graph", icon: IconHierarchy3, labelKey: "kanban:graph" },
   { value: "threads", icon: IconColumns, labelKey: "kanban:threads" },
   { value: "list", icon: IconList, labelKey: "kanban:list" },
 ];
@@ -185,29 +192,27 @@ function TabletQuickActions({ workspaceId }: { workspaceId?: string }) {
 
   return (
     <>
-      <Button
-        variant="outline"
-        size="icon-lg"
+      <SurfaceAction
+        surface="topbar"
+        presentation="mobile"
+        label={t("sidebar:quickTerminal")}
+        icon={<IconTerminal2 className="h-4 w-4" />}
         onClick={handleOpenQuickTerminal}
-        className="!size-11 cursor-pointer"
-        aria-label={t("sidebar:quickTerminal")}
         data-testid="tablet-quick-terminal-button"
-      >
-        <IconTerminal2 className="h-4 w-4" />
-      </Button>
-      <Button
-        variant="outline"
-        size="icon-lg"
+      />
+      <SurfaceAction
+        surface="topbar"
+        presentation="mobile"
+        label={quickChatLabel}
+        icon={
+          <span className="relative flex">
+            <IconMessageCircle className="h-4 w-4" />
+            <QuickChatActivityIndicator activity={quickChatActivity} />
+          </span>
+        }
         onClick={handleOpenQuickChat}
-        className="!size-11 cursor-pointer"
-        aria-label={quickChatLabel}
         data-testid="tablet-quick-chat-button"
-      >
-        <span className="relative flex">
-          <IconMessageCircle className="h-4 w-4" />
-          <QuickChatActivityIndicator activity={quickChatActivity} />
-        </span>
-      </Button>
+      />
     </>
   );
 }
@@ -409,8 +414,11 @@ export function KanbanHeader({
   searchQuery = "",
   onSearchChange,
   isSearchLoading = false,
+  onSearchClose,
   tasksListOptions,
   taskListingControls,
+  mobileListingStatus,
+  mobileListFacets,
 }: KanbanHeaderProps) {
   const { t } = useTranslation();
   const { isMobile, isTablet } = useResponsiveBreakpoint();
@@ -429,65 +437,28 @@ export function KanbanHeader({
   const healthProps = toHeaderHealthProps(healthIndicator);
   const sharedSearch = { searchQuery, onSearchChange, isSearchLoading };
 
-  const renderHeader = () => {
-    if (isMobile) {
-      return (
-        <KanbanHeaderMobile
-          workspaceId={workspaceId}
-          currentPage={currentPage}
-          title={title}
-          workspaceLabel={workspaceLabel}
-          taskListingControls={taskListingControls}
-          {...sharedSearch}
-          tasksListOptions={tasksListOptions}
-        />
-      );
-    }
-    if (isTablet) {
-      return (
-        <>
-          <TabletHeader
-            title={title}
-            workspaceLabel={workspaceLabel}
-            workspaceId={workspaceId}
-            currentPage={currentPage}
-            {...sharedSearch}
-            toggleValue={toggleValue}
-            handleViewChange={handleViewChange}
-            setMenuOpen={setMenuOpen}
-            taskListingControls={taskListingControls}
-            {...healthProps}
-          />
-          <MobileMenuSheet
-            open={isMenuOpen}
-            onOpenChange={setMenuOpen}
-            workspaceId={workspaceId}
-            currentPage={currentPage}
-            {...sharedSearch}
-            tasksListOptions={tasksListOptions}
-          />
-        </>
-      );
-    }
-    return (
-      <DesktopHeader
-        title={title}
-        workspaceLabel={workspaceLabel}
-        workspaceId={workspaceId}
-        currentPage={currentPage}
-        {...sharedSearch}
-        taskListingControls={taskListingControls}
-        toggleValue={toggleValue}
-        handleViewChange={handleViewChange}
-        {...healthProps}
-      />
-    );
-  };
-
   return (
     <>
-      {renderHeader()}
-      {releaseNotes.hasNotes && (
+      <HeaderForBreakpoint
+        isMobile={isMobile}
+        isTablet={isTablet}
+        workspaceId={workspaceId}
+        currentPage={currentPage}
+        title={title}
+        workspaceLabel={workspaceLabel}
+        search={sharedSearch}
+        onSearchClose={onSearchClose}
+        tasksListOptions={tasksListOptions}
+        taskListingControls={taskListingControls}
+        mobileListingStatus={mobileListingStatus}
+        mobileListFacets={mobileListFacets}
+        toggleValue={toggleValue}
+        handleViewChange={handleViewChange}
+        isMenuOpen={isMenuOpen}
+        setMenuOpen={setMenuOpen}
+        healthProps={healthProps}
+      />
+      {releaseNotes.dialogOpen && (
         <ReleaseNotesDialog
           open={releaseNotes.dialogOpen}
           onOpenChange={releaseNotes.closeDialog}
@@ -501,5 +472,105 @@ export function KanbanHeader({
         issues={healthIndicator.issues}
       />
     </>
+  );
+}
+
+type HeaderForBreakpointProps = {
+  isMobile: boolean;
+  isTablet: boolean;
+  workspaceId?: string;
+  currentPage: TaskListingPage;
+  title: string;
+  workspaceLabel: string;
+  search: {
+    searchQuery: string;
+    onSearchChange?: (query: string) => void;
+    isSearchLoading: boolean;
+  };
+  onSearchClose?: () => void;
+  tasksListOptions?: TasksListDisplayOptions;
+  taskListingControls?: ReactNode;
+  mobileListingStatus?: ReactNode;
+  mobileListFacets?: MobileListFacetSettings;
+  toggleValue: string;
+  handleViewChange: (value: string) => void;
+  isMenuOpen: boolean;
+  setMenuOpen: (open: boolean) => void;
+  healthProps: ReturnType<typeof toHeaderHealthProps>;
+};
+
+function HeaderForBreakpoint({
+  isMobile,
+  isTablet,
+  workspaceId,
+  currentPage,
+  title,
+  workspaceLabel,
+  search,
+  onSearchClose,
+  tasksListOptions,
+  taskListingControls,
+  mobileListingStatus,
+  mobileListFacets,
+  toggleValue,
+  handleViewChange,
+  isMenuOpen,
+  setMenuOpen,
+  healthProps,
+}: HeaderForBreakpointProps) {
+  if (isMobile) {
+    return (
+      <KanbanHeaderMobile
+        workspaceId={workspaceId}
+        currentPage={currentPage}
+        title={title}
+        workspaceLabel={workspaceLabel}
+        mobileListingStatus={mobileListingStatus}
+        mobileListFacets={mobileListFacets}
+        taskListingControls={taskListingControls}
+        {...search}
+        onSearchClose={onSearchClose}
+        tasksListOptions={tasksListOptions}
+      />
+    );
+  }
+  if (isTablet) {
+    return (
+      <>
+        <TabletHeader
+          title={title}
+          workspaceLabel={workspaceLabel}
+          workspaceId={workspaceId}
+          currentPage={currentPage}
+          {...search}
+          toggleValue={toggleValue}
+          handleViewChange={handleViewChange}
+          setMenuOpen={setMenuOpen}
+          taskListingControls={taskListingControls}
+          {...healthProps}
+        />
+        <MobileMenuSheet
+          open={isMenuOpen}
+          onOpenChange={setMenuOpen}
+          workspaceId={workspaceId}
+          currentPage={currentPage}
+          {...search}
+          tasksListOptions={tasksListOptions}
+        />
+      </>
+    );
+  }
+  return (
+    <DesktopHeader
+      title={title}
+      workspaceLabel={workspaceLabel}
+      workspaceId={workspaceId}
+      currentPage={currentPage}
+      {...search}
+      taskListingControls={taskListingControls}
+      toggleValue={toggleValue}
+      handleViewChange={handleViewChange}
+      {...healthProps}
+    />
   );
 }

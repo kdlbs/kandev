@@ -3,7 +3,19 @@
 import { useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@/lib/routing/client-router";
-import { IconPlus, IconTrash } from "@tabler/icons-react";
+import { useFeature } from "@/hooks/domains/features/use-feature";
+import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
+import Link from "@/components/routing/app-link";
+import { SSH_CONNECTIONS_SETTINGS_HREF } from "@/lib/settings/ssh-connection-settings-routes";
+import {
+  IconPlus,
+  IconTrash,
+  IconChevronRight,
+  IconKey,
+  IconShieldLock,
+} from "@tabler/icons-react";
+import { useExecutorAvailability } from "@/hooks/domains/system/use-executor-policy";
+import { EXECUTOR_POLICY_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/executors";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent } from "@kandev/ui/card";
@@ -22,6 +34,10 @@ import { EXECUTOR_ICON_MAP, getExecutorLabel } from "@/lib/executor-icons";
 import type { Executor, ExecutorProfile } from "@/lib/types/http";
 import { KubernetesReadOnlyNotice } from "@/components/settings/kubernetes-read-only-notice";
 import { settingsActionClassName } from "@/components/settings/settings-control";
+import { SettingsGroup } from "@/components/settings/settings-group";
+import { SettingsPageHeader } from "@/components/settings/settings-typography";
+import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-routes";
+import { ExecutorProfilesCard } from "@/components/settings/executor-profiles-card";
 
 type ProfileWithExecutor = ExecutorProfile & {
   executor_type: string;
@@ -81,6 +97,11 @@ const EXECUTOR_TYPES: readonly ExecutorTypeCard[] = [
     brandLabel: "Sprites.dev",
     descriptionKey: "executors:hubDescriptionSprites",
   },
+  {
+    type: "remote_docker",
+    labelKey: "executors:remoteDocker",
+    descriptionKey: "executors:hubDescriptionRemoteDocker",
+  },
   { type: "ssh", brandLabel: "SSH", descriptionKey: "executors:hubDescriptionSsh" },
   {
     type: "k8s",
@@ -114,7 +135,8 @@ function ProfileCard({
   return (
     <Card
       className="group cursor-pointer transition-colors hover:bg-muted/50"
-      onClick={() => router.push(`/settings/executors/${profile.id}`)}
+      data-testid={`executor-profile-card-${profile.id}`}
+      onClick={() => router.push(executorProfileSettingsPath(profile.id))}
     >
       <CardContent className="flex items-center gap-3 p-4">
         <ExecutorIconBadge type={profile.executor_type} />
@@ -228,6 +250,27 @@ function DeleteProfileDialog({
   );
 }
 
+function ExecutorsHeader() {
+  const { t } = useTranslation();
+  const canManagePolicy = useExecutorAvailability()?.can_manage;
+  return (
+    <SettingsPageHeader
+      title={t("common:executors")}
+      description={t("executors:hubDescription")}
+      actions={
+        canManagePolicy && (
+          <Button asChild variant="outline" className={settingsActionClassName()}>
+            <Link href={EXECUTOR_POLICY_SETTINGS_HREF} data-testid="executor-policy-link">
+              <IconShieldLock aria-hidden="true" className="size-4" />
+              {t("system:executorPolicyTitle")}
+            </Link>
+          </Button>
+        )
+      }
+    />
+  );
+}
+
 export default function ExecutorsHubPage() {
   const { t } = useTranslation();
   const router = useRouter();
@@ -236,6 +279,10 @@ export default function ExecutorsHubPage() {
   const setExecutors = useAppStore((state) => state.setExecutors);
   const role = useAppStore((state) => state.auth.user?.role);
   const canManageKubernetes = role === undefined || role === "admin";
+  const pluginExecutors = executors.filter((executor) => executor.type === "plugin_remote");
+  const builtInProfiles = allProfiles.filter(
+    (profile) => profile.executor_type !== "plugin_remote",
+  );
   const [deleteProfileId, setDeleteProfileId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -264,17 +311,14 @@ export default function ExecutorsHubPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h2 className="text-2xl font-bold">{t("common:executors")}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{t("executors:hubDescription")}</p>
-      </div>
+      <ExecutorsHeader />
       <Separator />
+      <SSHConnectionsEntry />
       {!canManageKubernetes && <KubernetesReadOnlyNotice />}
-      {allProfiles.length > 0 && (
-        <div className="space-y-4">
-          <h3 className="text-lg font-semibold">{t("executors:profiles")}</h3>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {allProfiles.map((profile) => (
+      {builtInProfiles.length > 0 && (
+        <SettingsGroup title={t("executors:profiles")} contentClassName="space-y-4 divide-y-0">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+            {builtInProfiles.map((profile) => (
               <ProfileCard
                 key={profile.id}
                 profile={profile}
@@ -283,10 +327,28 @@ export default function ExecutorsHubPage() {
               />
             ))}
           </div>
-        </div>
+        </SettingsGroup>
       )}
-      <div className="space-y-4">
-        <h3 className="text-lg font-semibold">{t("executors:createNewProfile")}</h3>
+      {pluginExecutors.length > 0 && (
+        <SettingsGroup
+          title={t("executors:pluginProviders")}
+          contentClassName="space-y-4 divide-y-0"
+        >
+          <div className="space-y-4">
+            {pluginExecutors.map((executor) => (
+              <ExecutorProfilesCard
+                key={executor.id}
+                executorId={executor.id}
+                profiles={executor.profiles ?? []}
+              />
+            ))}
+          </div>
+        </SettingsGroup>
+      )}
+      <SettingsGroup
+        title={t("executors:createNewProfile")}
+        contentClassName="space-y-4 divide-y-0"
+      >
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {EXECUTOR_TYPES.map((execType) => (
             <CreateTypeCard
@@ -297,7 +359,7 @@ export default function ExecutorsHubPage() {
             />
           ))}
         </div>
-      </div>
+      </SettingsGroup>
       <DeleteProfileDialog
         profileName={profileToDelete?.name}
         open={Boolean(deleteProfileId)}
@@ -306,5 +368,34 @@ export default function ExecutorsHubPage() {
         deleting={deleting}
       />
     </div>
+  );
+}
+
+function SSHConnectionsEntry() {
+  const { t } = useTranslation();
+  const enabled = useFeature("sshConnectionManager");
+  const admin = useIsAdmin();
+  if (!enabled || !admin) return null;
+  return (
+    <Link
+      href={SSH_CONNECTIONS_SETTINGS_HREF}
+      aria-label={t("settings:sshManager.title")}
+      aria-describedby="ssh-connections-entry-description"
+      className="group flex w-full min-w-0 items-center gap-4 rounded-lg border border-border bg-card p-4 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer transition-colors duration-150 motion-reduce:transition-none"
+    >
+      <span className="shrink-0 rounded-md bg-muted p-2 text-muted-foreground">
+        <IconKey className="size-5" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">{t("settings:sshManager.title")}</span>
+        <span
+          id="ssh-connections-entry-description"
+          className="mt-1 block text-sm text-muted-foreground"
+        >
+          {t("settings:sshManager.description")}
+        </span>
+      </span>
+      <IconChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+    </Link>
   );
 }

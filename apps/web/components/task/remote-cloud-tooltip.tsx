@@ -2,6 +2,7 @@
 
 import {
   useState,
+  type ComponentPropsWithRef,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
@@ -22,6 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { getExecutorStatusIcon } from "@/lib/executor-icons";
 import { t } from "@/lib/i18n";
+import { spriteState } from "@/hooks/domains/session/sprite-status";
 import { useRemoteExecutorStatus } from "@/hooks/domains/session/use-remote-executor-status";
 import type { RemoteExecutorStatusData } from "@/hooks/domains/session/remote-executor-status-resource";
 import { cn } from "@/lib/utils";
@@ -35,13 +37,21 @@ type RemoteCloudTooltipProps = {
   executorType?: string | null;
   fallbackName?: string | null;
   iconClassName?: string;
-  /** When provided, uses this data directly instead of fetching via WS on hover. */
+  /** When provided, uses this data directly instead of subscribing to live status. */
   status?: RemoteExecutorStatusData | null;
 };
 
 const CONNECTED_THRESHOLD_MS = 2 * 60 * 1000;
 
-function getCloudState(status: RemoteExecutorStatusData | null): "connected" | "error" | "stale" {
+function getCloudState(
+  status: RemoteExecutorStatusData | null,
+  executorType?: string | null,
+): "connected" | "error" | "stale" | "sleeping" {
+  if (executorType === "sprites") {
+    const state = spriteState(status);
+    if (state === "sleeping" || state === "standby") return "sleeping";
+    if (state !== "running") return "stale";
+  }
   if (status?.remote_status_error) return "error";
   if (!status?.remote_checked_at) return "stale";
   const elapsed = Date.now() - new Date(status.remote_checked_at).getTime();
@@ -50,12 +60,13 @@ function getCloudState(status: RemoteExecutorStatusData | null): "connected" | "
 }
 
 const CLOUD_STATE_CLASSES: Record<ReturnType<typeof getCloudState>, string> = {
+  sleeping: "text-amber-600 dark:text-amber-400",
   error: "text-destructive",
   connected: "text-emerald-500",
   stale: "text-muted-foreground",
 };
 
-type StatusTriggerProps = {
+type StatusTriggerProps = Omit<ComponentPropsWithRef<"span">, "onFocus" | "onBlur"> & {
   touch: boolean;
   expanded: boolean;
   label: string;
@@ -83,10 +94,12 @@ function StatusTrigger({
   onBlur,
   onTouchClick,
   onTouchKeyDown,
+  ...triggerProps
 }: StatusTriggerProps) {
   const Icon = icon.Icon;
   return (
     <span
+      {...triggerProps}
       data-testid="remote-executor-status-trigger"
       role={touch ? "button" : "img"}
       tabIndex={0}
@@ -97,11 +110,18 @@ function StatusTrigger({
       onPointerLeave={onPointerLeave}
       onFocus={onFocus}
       onBlur={onBlur}
-      onClick={onTouchClick}
-      onKeyDown={onTouchKeyDown}
+      onClick={(event) => {
+        onTouchClick?.(event);
+        triggerProps.onClick?.(event);
+      }}
+      onKeyDown={(event) => {
+        onTouchKeyDown?.(event);
+        triggerProps.onKeyDown?.(event);
+      }}
       className={cn(
         "relative inline-flex shrink-0 items-center justify-center",
         CLOUD_STATE_CLASSES[cloudState],
+        triggerProps.className,
         touch &&
           "cursor-pointer transition-transform duration-150 ease-out active:scale-[0.96] after:absolute after:left-1/2 after:top-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']",
       )}
@@ -258,7 +278,7 @@ export function RemoteCloudTooltip({
   );
   const status = hasExternalStatus ? (externalStatus ?? null) : live.status;
   const remoteName = status?.remote_name ?? fallbackName ?? t("task:remoteExecutor");
-  const cloudState = getCloudState(status);
+  const cloudState = getCloudState(status, executorType);
   const loading = live.loading;
   const icon = getExecutorStatusIcon(executorType, cloudState === "error");
   const label = t("task:remoteExecutorStatus", { name: remoteName });

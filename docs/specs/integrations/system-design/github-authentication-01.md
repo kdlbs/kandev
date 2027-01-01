@@ -39,7 +39,8 @@ automation under different GitHub Apps without operating separate Kandev deploym
   Manifest flow. Import and creation guide the user through ownership, callback, webhook,
   permission, visibility, and installation requirements.
 - The deployment stores a catalog of GitHub App registrations because a user may intentionally
-  reuse one App across workspaces. Each workspace still selects and installs an App independently.
+  reuse one App across workspaces. Each workspace still explicitly selects and connects an App
+  installation independently.
   Selecting an existing registration never binds another workspace automatically.
 - Users who require independent root credentials, bot identity, revocation, or ownership create a
   separate registration for each trust boundary. Work and personal workspaces can therefore use
@@ -95,7 +96,7 @@ automation under different GitHub Apps without operating separate Kandev deploym
   actions because they leave Kandev for GitHub rather than saving a local connection draft.
 - For Kandev-managed GitHub checkouts used by Local and Worktree tasks, the selected task policy
   also controls the persisted `origin` transport. Managed routing uses canonical GitHub HTTPS.
-  Executor inheritance resolves the current `github.com` protocol from host `gh` configuration at
+  Executor inheritance resolves the current repository host's protocol from host `gh` configuration at
   the clone or origin-reconciliation boundary. Resolution accepts the host-specific value first,
   then the global value, and defaults to SSH when neither scope supplies `ssh` or `https`. Launch
   and resume do not use a backend-startup snapshot, so a later host configuration change applies
@@ -133,8 +134,18 @@ automation under different GitHub Apps without operating separate Kandev deploym
 - Managed Git helper execution does not depend on the post-startup `PATH`: Git resolves an
   absolute Kandev-owned `agentctl` executable published before the first managed Git operation.
   Local and Worktree preparation binds the helper to the standalone launcher's absolute executable
-  before checkout or setup scripts run. Remote preparation binds it to the installed executor
-  binary before cloning, and a running `agentctl` publishes its own executable for child processes.
+  before Kandev-owned checkout operations run. Per-repository setup scripts retain resolved profile
+  and repository environment, user-owned indexed Git configuration, and Kandev's managed build
+  cache, but Kandev removes broker capabilities and generated Git and `gh` helper routing before
+  those scripts start. Remote preparation binds the helper to the installed executor binary before
+  cloning, and a running `agentctl` publishes its own executable for child processes.
+  The `gh` shim resolves the real CLI on a `PATH` with the managed shim directory removed and
+  skips any candidate inside a `kandev-github-cli-*` directory, whichever `agentctl` it links to
+  or copies, as well as any candidate that is the same file as the running `agentctl`. A stale
+  shim directory from an earlier `agentctl` therefore cannot make the shim launch itself. The
+  shim passes `KANDEV_GITHUB_CLI_SHIM_DEPTH` to the CLI it launches, incremented per shim level,
+  and refuses to run at depth 8. Nesting below that bound is legitimate: the real CLI can run a
+  Bash extension whose `BASH_ENV` restores the shim directory and calls `gh` again.
   Non-interactive Unix login shells that replace their inherited `PATH` restore the managed
   CLI-shim directory after profile initialization for broker-enabled tasks, while preserving
   pre-existing Bash environment hooks, including hook paths containing `$VAR` or `${VAR}`
@@ -227,7 +238,7 @@ workspace use is represented only by an explicit workspace connection.
 | `id` | UUID text | Primary key; allocated before manifest creation |
 | `source` | enum text | `managed` (manifest-created) or `imported` |
 | `display_name` | text | Non-empty user-facing disambiguator |
-| `github_host` | text | `github.com` in this feature |
+| `github_host` | text | Validated GitHub web authority; see [host design](github-enterprise-hosts.md) |
 | `app_id` | int64 | Positive; unique with `github_host` |
 | `client_id` | text | Non-secret App OAuth client identifier |
 | `slug` | text | Verified App slug |
@@ -300,14 +311,16 @@ failed launch/resume does not replace the last successful snapshot.
 
 One optional personal identity per `(workspace_id, user_id)`. Add required
 `app_registration_id`, which must equal the current workspace App connection's registration. Access
-and refresh tokens remain encrypted under workspace/user-derived keys. Switching away from that
-App deletes the old personal secrets and increments its generation before the new automation
-connection becomes visible.
+and refresh tokens remain encrypted under workspace/user/host-derived keys, retaining the public
+legacy key format. Reads use the captured connection registration's immutable host. Switching
+away from that App invalidates personal records and generations atomically; obsolete secret
+cleanup follows the committed transition. See [host transition design](github-enterprise-hosts.md).
 
 ### `github_auth_flows`
 
 Installation and personal OAuth flows include `app_registration_id` in addition to workspace,
-user, expected connection generation, PKCE material, expiry, and consumption state. A callback is
+user, expected connection generation, immutable host and OAuth policy, policy-specific PKCE
+material, expiry, and consumption state. A callback is
 valid only when both its route registration ID and stored registration ID match.
 
 ### `github_webhook_deliveries`
@@ -364,6 +377,8 @@ before exposing registration management.
   auth. App connections can only be committed by the verified installation callback.
 - `POST /api/v1/github/app/install/start` accepts `workspace_id` and `app_registration_id`, stores a
   single-use flow, and returns the registration-specific GitHub installation URL.
+  The optional existing-installation branch is defined by the
+  [existing-installation design](github-existing-installation.md); omitted selection keeps this flow.
 - `GET /api/v1/github/app/registrations/:registrationId/install/callback` verifies state, App,
   installation, authorizing user, and owner association before atomically replacing workspace
   automation. Failure leaves the previous automation connection unchanged.
@@ -376,9 +391,11 @@ before exposing registration management.
 ### Personal identity
 
 - `POST /api/v1/github/personal-connection/start` uses the workspace's active App registration and
-  returns its PKCE/state authorization URL.
+  returns its state-bound authorization URL. GitHub.com and GHE.com use PKCE; GHES uses the
+  confidential-client policy described in the [host design](github-enterprise-hosts.md).
 - `GET /api/v1/github/app/registrations/:registrationId/personal/callback` validates route, state,
-  PKCE, current workspace registration, and GitHub user before storing tokens.
+  the captured OAuth policy, current workspace registration, and GitHub user before storing tokens.
+  PKCE is verified when that policy requires it; a failed exchange never weakens the policy.
 - `DELETE /api/v1/github/personal-connection?workspace_id=<id>` deletes only the current user's
   workspace personal connection and secrets.
 

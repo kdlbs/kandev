@@ -2,11 +2,20 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import type {
+  Comment,
   AgentMessageComment,
   DiffComment,
   PlanComment,
   WalkthroughComment,
 } from "@/lib/state/slices/comments";
+import {
+  makeDiffComment,
+  makePlanComment,
+  makeWalkthroughComment,
+  makeAgentMessageComment,
+  makeReviewFileComment,
+  queuedReviewFile,
+} from "./use-run-comment.test-helpers";
 import { WebSocketRequestError } from "@/lib/ws/request-error";
 
 // ---------------------------------------------------------------------------
@@ -48,6 +57,7 @@ const mockSubscribe = vi.fn(
 );
 const mockGetWebSocketClient = vi.fn(() => ({ request: mockRequest }));
 let mockStoreState: Record<string, unknown> = {};
+let mockCommentsById: Record<string, Comment> = {};
 
 vi.mock("@/lib/ws/connection", () => ({
   getWebSocketClient: () => mockGetWebSocketClient(),
@@ -79,11 +89,15 @@ vi.mock("@/components/state-provider", () => ({
 }));
 
 vi.mock("@/lib/state/slices/comments", () => ({
-  useCommentsStore: (selector: (s: Record<string, unknown>) => unknown) =>
-    selector({ markCommentsSent: mockMarkCommentsSent }),
+  useCommentsStore: Object.assign(
+    (selector: (s: Record<string, unknown>) => unknown) =>
+      selector({ markCommentsSent: mockMarkCommentsSent, byId: mockCommentsById }),
+    { getState: () => ({ markCommentsSent: mockMarkCommentsSent, byId: mockCommentsById }) },
+  ),
 }));
 
-vi.mock("@/lib/state/slices/comments/format", () => ({
+vi.mock("@/lib/state/slices/comments/format", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/state/slices/comments/format")>()),
   formatReviewCommentsAsMarkdown: (comments: DiffComment[]) => `[diff] ${comments[0]?.text ?? ""}`,
   formatPlanCommentsAsMarkdown: (comments: PlanComment[]) => `[plan] ${comments[0]?.text ?? ""}`,
   formatPRFeedbackAsMarkdown: () => "[pr-feedback]",
@@ -150,78 +164,6 @@ function makeStoreState(sessionState: string, planMode = false, foregroundActivi
   };
 }
 
-function makeDiffComment(text = "fix this"): DiffComment {
-  return {
-    id: "c-1",
-    source: "diff",
-    sessionId: "sess-1",
-    filePath: "src/app.ts",
-    startLine: 10,
-    endLine: 12,
-    side: "additions",
-    codeContent: "const x = 1;",
-    text,
-    createdAt: new Date().toISOString(),
-    status: "pending",
-  };
-}
-
-function makePlanComment(text = "split step 2"): PlanComment {
-  return {
-    id: "c-2",
-    source: "plan",
-    sessionId: "",
-    taskId: "task-1",
-    planId: "plan-1",
-    version: 2,
-    text,
-    selectedText: "step 2",
-    createdAt: new Date().toISOString(),
-    status: "pending",
-  };
-}
-
-function makeWalkthroughComment(text = "explain this step"): WalkthroughComment {
-  return {
-    id: "c-3",
-    source: "walkthrough",
-    sessionId: "sess-1",
-    taskId: "task-1",
-    walkthroughId: "wt-1",
-    walkthroughTitle: "Tour",
-    stepIndex: 0,
-    stepCount: 2,
-    filePath: "src/app.ts",
-    startLine: 10,
-    endLine: 12,
-    stepText: "Agent explanation",
-    text,
-    createdAt: new Date().toISOString(),
-    status: "pending",
-  };
-}
-
-function makeAgentMessageComment(text = "expand this answer"): AgentMessageComment {
-  return {
-    id: "c-4",
-    source: "agent-message",
-    sessionId: "sess-1",
-    messageId: "reply-1",
-    selectedText: "settled answer",
-    anchor: {
-      messageId: "reply-1",
-      start: 0,
-      end: 14,
-      selectedText: "settled answer",
-      prefix: "",
-      suffix: "",
-    },
-    text,
-    createdAt: new Date().toISOString(),
-    status: "pending",
-  };
-}
-
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -232,6 +174,7 @@ function renderCommentHook(sessionId: string | null = "sess-1") {
 
 function setup() {
   vi.clearAllMocks();
+  mockCommentsById = {};
   const state = makeStoreState("WAITING_FOR_INPUT");
   mockStoreState = state;
   mockListTaskSessions.mockResolvedValue({
@@ -248,28 +191,32 @@ function setup() {
 describe("useRunComment — idle agent sends directly", () => {
   beforeEach(setup);
 
-  it("sends directly via message.add when agent is idle", async () => {
-    mockStoreState = makeStoreState("WAITING_FOR_INPUT");
-    const { result } = renderCommentHook();
+  it.each(["diff", "review-file"] as const)(
+    "sends %s directly via message.add when agent is idle",
+    async (source) => {
+      mockStoreState = makeStoreState("WAITING_FOR_INPUT");
+      const { result } = renderCommentHook();
 
-    let res: { queued: boolean } | undefined;
-    await act(async () => {
-      res = await result.current.runComment(makeDiffComment());
-    });
-
-    expect(res).toEqual({ queued: false });
-    expect(mockRequest).toHaveBeenCalledWith(
-      "message.add",
-      expect.objectContaining({
-        task_id: "task-1",
-        session_id: "sess-1",
-        has_review_comments: true,
-      }),
-      10000,
-    );
-    expect(mockAppendToQueue).not.toHaveBeenCalled();
-    expect(mockMarkCommentsSent).toHaveBeenCalledWith(["c-1"]);
-  });
+      await act(async () => {
+        await expect(
+          result.current.runComment(
+            source === "diff" ? makeDiffComment() : makeReviewFileComment(),
+          ),
+        ).resolves.toEqual({ queued: false });
+      });
+      expect(mockRequest).toHaveBeenCalledWith(
+        "message.add",
+        expect.objectContaining({
+          task_id: "task-1",
+          session_id: "sess-1",
+          has_review_comments: true,
+        }),
+        10000,
+      );
+      expect(mockAppendToQueue).not.toHaveBeenCalled();
+      expect(mockMarkCommentsSent).toHaveBeenCalledWith(["c-1"]);
+    },
+  );
 
   it("sends directly for a CREATED session so its first prompt can start the agent", async () => {
     mockStoreState = makeStoreState("CREATED");
@@ -370,17 +317,23 @@ describe("useRunComment — busy agent queues", () => {
     mockStoreState = makeStoreState("RUNNING");
     const { result } = renderCommentHook();
 
-    let res: { queued: boolean } | undefined;
-    await act(async () => {
-      res = await result.current.runComment(makeDiffComment());
-    });
-
-    expect(res).toEqual({ queued: true });
+    await expect(result.current.runComment(makeDiffComment())).resolves.toEqual({ queued: true });
     expect(mockAppendToQueue).toHaveBeenCalledWith(
       expect.objectContaining({ session_id: "sess-1", task_id: "task-1" }),
     );
     expect(mockRequest).not.toHaveBeenCalled();
     expect(mockMarkCommentsSent).toHaveBeenCalledWith(["c-1"]);
+  });
+
+  it("admits a queued review comment and its files together", async () => {
+    mockStoreState = makeStoreState("RUNNING");
+    const { result } = renderCommentHook();
+    const comment = { ...makeDiffComment(), attachments: [queuedReviewFile] };
+    await expect(result.current.runComment(comment)).resolves.toEqual({ queued: true });
+    expect(mockQueueMessage.mock.calls[0]?.[0].attachments).toEqual([
+      { ...queuedReviewFile, comment_id: queuedReviewFile.attachment_id },
+    ]);
+    expect(mockAppendToQueue).not.toHaveBeenCalled();
   });
 
   it("queues via appendToQueue when the selected session is STARTING", async () => {
@@ -708,4 +661,51 @@ describe("useRunComment — session delivery failures", () => {
     expect(mockRequest).not.toHaveBeenCalled();
     expect(mockMarkCommentsSent).not.toHaveBeenCalled();
   });
+});
+
+it("reads walkthrough acknowledgement at call time without requiring a render", async () => {
+  setup();
+  mockRequest.mockResolvedValue(undefined);
+  const comment = makeWalkthroughComment();
+  mockCommentsById = { [comment.id]: comment };
+  const { result } = renderCommentHook();
+  mockCommentsById = { [comment.id]: { ...comment, status: "sent" } };
+  await result.current.runComment(comment);
+  expect(mockRequest).not.toHaveBeenCalled();
+  expect(mockMarkCommentsSent).not.toHaveBeenCalled();
+  mockCommentsById = { [comment.id]: comment };
+  await result.current.runComment(comment);
+  expect(mockRequest).toHaveBeenCalledOnce();
+});
+
+it("retries rejected walkthrough delivery without acknowledging the failed attempt", async () => {
+  setup();
+  mockGetWebSocketClient.mockReturnValue({ request: mockRequest });
+  mockRequest.mockRejectedValueOnce(new Error("Delivery rejected")).mockResolvedValue(undefined);
+  const { result } = renderCommentHook();
+  const comment = makeWalkthroughComment();
+  await expect(result.current.runComment(comment)).rejects.toThrow("Delivery rejected");
+  expect(mockMarkCommentsSent).not.toHaveBeenCalled();
+  await result.current.runComment(comment);
+  expect(mockRequest).toHaveBeenCalledTimes(2);
+  expect(mockMarkCommentsSent).toHaveBeenCalledExactlyOnceWith([comment.id]);
+});
+
+it("shares an outstanding walkthrough submission instead of sending twice", async () => {
+  setup();
+  mockGetWebSocketClient.mockReturnValue({ request: mockRequest });
+  let accept!: () => void;
+  mockRequest.mockReturnValue(
+    new Promise<void>((resolve) => {
+      accept = resolve;
+    }),
+  );
+  const { result } = renderCommentHook();
+  const comment = makeWalkthroughComment();
+  const first = result.current.runComment(comment);
+  const second = result.current.runComment(comment);
+  expect(mockRequest).toHaveBeenCalledTimes(1);
+  accept();
+  await Promise.all([first, second]);
+  expect(mockMarkCommentsSent).toHaveBeenCalledExactlyOnceWith([comment.id]);
 });

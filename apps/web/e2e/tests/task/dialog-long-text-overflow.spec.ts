@@ -4,6 +4,7 @@ import {
   assertLocatorWithinViewportX,
   assertNoDescendantOverflowsRight,
 } from "../../helpers/layout-assertions";
+import { openCreateTaskDialog } from "../../helpers/create-task-dialog";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
@@ -27,8 +28,9 @@ async function assertProfileDropdownFits(trigger: Locator, dropdownLabel: string
     await searchInput.click();
     await expect(searchInput).toBeFocused();
   }
-  const option = dropdown.getByRole("option").first();
+  const option = dropdown.locator('[role="option"]:not([aria-disabled="true"])').first();
   await expect(option).toBeVisible();
+  await expect(option).toBeEnabled();
   await option.click();
   await expect(dropdown).not.toBeVisible();
 }
@@ -41,8 +43,15 @@ test.describe("Dialog long text layout", () => {
   }) => {
     const kanban = new KanbanPage(testPage);
     await kanban.goto();
+    const divider = testPage.getByTestId("sidebar-navigation-divider");
+    await divider.focus();
+    await divider.press("Home");
+    const expand = testPage.getByTestId("sidebar-navigation-expand");
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
+    await expand.click();
+    await expect(expand).toHaveAttribute("aria-expanded", "true");
 
-    await kanban.createTaskButton.first().click();
+    await openCreateTaskDialog(testPage);
     const createDialog = testPage.getByTestId("create-task-dialog");
     await expect(createDialog).toBeVisible();
     await testPage.getByTestId("task-title-input").fill(LONG_UNBROKEN_TEXT);

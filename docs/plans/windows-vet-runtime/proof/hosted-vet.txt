@@ -1,0 +1,20 @@
+run 51185457465, job 158093339895..158093340569; head ad22510c55c5 merged into 954139563b74
+Vet 22:38:58Z to 22:41:44Z = 166 s, restored compile cache
+vet-resources: cpus=4 memory=16.0GiB disk-free=C:\24.0GiB D:\145.7GiB
+vet-sample: 22:39:04 free-memory=12.7GiB page-file-used=0.2GiB page-file-size=2.9GiB disk-free=C:\24.0GiB D:\145.7GiB
+vet-sample: 22:40:04 free-memory=12.1GiB page-file-used=0.2GiB page-file-size=2.9GiB disk-free=C:\23.8GiB D:\145.5GiB largest-compile=0.4GiB github.com/kandev/kandev/internal/backendapp
+vet-sample: 22:41:04 free-memory=9.8GiB page-file-used=0.2GiB page-file-size=2.9GiB disk-free=C:\23.7GiB D:\145.4GiB largest-compile=1.6GiB github.com/kandev/kandev/internal/orchestrator
+Slowest packages (compile plus analysis):
+      66.7s  github.com/kandev/kandev/internal/orchestrator
+      45.9s  github.com/kandev/kandev/internal/task/repository/sqlite
+      23.5s  github.com/kandev/kandev/internal/task/service
+      17.0s  github.com/kandev/kandev/internal/agent/runtime/lifecycle
+      13.6s  github.com/kandev/kandev/internal/backendapp
+      12.1s  github.com/kandev/kandev/internal/github
+       5.7s  github.com/kandev/kandev/internal/office/service
+       5.1s  github.com/kandev/kandev/internal/agentctl/server/process
+       4.6s  github.com/kandev/kandev/internal/task/handlers
+       4.4s  github.com/kandev/kandev/internal/office/dashboard
+analyzed 476 of 476 selected packages
+
+earlier run 51172003767 (head bbae69f521c1): Vet 331 s with no compile cache, analyzed 476 of 476

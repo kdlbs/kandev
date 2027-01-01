@@ -1,0 +1,13 @@
+
+> @kandev/web@0.1.0 e2e:run /root/.kandev/tasks/task-idf5115f0c-c572_be9qbr5k/kdlbs-kandev/apps/web
+> e2e/scripts/run-e2e.sh --host --no-build --shards 1 --project chromium tests/chat/acp-v2-preview.spec.ts
+
+[36m[e2e][0m mode=host  shards=1  project=chromium  strict=1  workers=1
+
+Running 1 test using 1 worker
+
+To file:///tmp/kandev-e2e-0-EMgK5P/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓  1 [chromium] › e2e/tests/chat/acp-v2-preview.spec.ts:12:5 › streams, cancels, and restores an ACP v2 chat (19.7s)
+
+  1 passed (24.8s)

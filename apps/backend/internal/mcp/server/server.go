@@ -8,21 +8,27 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/mcpmode"
+	"github.com/kandev/kandev/internal/common/mcpurl"
+	mcporigin "github.com/kandev/kandev/internal/mcp/origin"
 	"github.com/kandev/kandev/internal/mcp/plugintools"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	mcpproviders "github.com/kandev/kandev/internal/mcp/providers"
 	"github.com/kandev/kandev/internal/mcp/toolschema"
 	"github.com/kandev/kandev/internal/mcp/tooltokens"
-	"github.com/kandev/kandev/internal/task/service"
+	taskcontract "github.com/kandev/kandev/internal/task/contract"
+	"github.com/kandev/kandev/internal/task/models"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -36,6 +42,9 @@ type BackendClient interface {
 	// RequestPayload sends a request to the backend and unmarshals the response.
 	RequestPayload(ctx context.Context, action string, payload, result interface{}) error
 }
+
+const rejectedTransferToolAuditTimeout = 2 * time.Second
+const rejectedTransferToolAuditAttempts = 3
 
 type backendSessionSetter interface {
 	SetSessionID(sessionID string)
@@ -60,6 +69,13 @@ const (
 	// ModeAutomation registers the fixed workspace coordinator catalog for
 	// scheduled automation agents.
 	ModeAutomation = mcpmode.Automation
+	// ModeCoordinator selects the fixed catalog for a coordinator's attended
+	// conversation session.
+	ModeCoordinator        = mcpmode.Coordinator
+	ModeProjectCoordinator = mcpmode.ProjectCoordinator
+	ModeProjectWorker      = mcpmode.ProjectWorker
+	// ModeManagedConversation exposes only the selected plugin agent tools.
+	ModeManagedConversation = "managed-conversation"
 )
 
 const pluginToolArgumentsKey = "arguments"
@@ -97,7 +113,7 @@ func locatorCount(locators ...string) int {
 // normalizeMode returns a valid MCP mode, defaulting unknown values to ModeTask.
 func normalizeMode(mode string) string {
 	switch mode {
-	case ModeConfig, ModeExternal, ModeOffice, ModeAutomation, ModeTaskTitlePending:
+	case ModeConfig, ModeExternal, ModeOffice, ModeAutomation, ModeCoordinator, ModeTaskTitlePending, ModeProjectCoordinator, ModeProjectWorker:
 		return mode
 	default:
 		return ModeTask
@@ -106,12 +122,21 @@ func normalizeMode(mode string) string {
 
 // Server wraps the MCP server with backend client for communication.
 type Server struct {
+	generationGate       *builtinGenerationGate
+	generations          builtinGenerations
+	providerInstructions string
+	// postedMessagePublisher is set only inside agentctl, where the agent
+	// output stream lives.
+	postedMessagePublisher     PostedMessagePublisher
+	builtinPackages            map[mcpprofile.PackageID]*builtinPackageServer
 	backend                    BackendClient
 	sessionID                  string
 	taskID                     string
 	disableAskQuestion         bool
 	mode                       string // "task" (default), "task-title-pending", "config", "external", "office", or "automation"
 	mcpProviders               []string
+	sseBaseURL                 string
+	nativeRoutePrefix          string
 	profile                    mcpprofile.Context
 	legacyModeCapabilities     []mcpprofile.Capability
 	namespacesMCPToolsByServer bool
@@ -126,12 +151,20 @@ type Server struct {
 	attachmentAttempt          streams.MCPAttachmentAttempt
 	attachmentAttempts         map[string]streams.MCPAttachmentAttempt
 	attachmentReporter         func(streams.MCPAttachmentEvidence)
+	pendingAttachmentEvidence  map[string][]streams.MCPAttachmentEvidence
+	discardedAttachmentAttempt map[string]struct{}
+	discardedAttachmentOrder   []string
 	validatorMu                sync.RWMutex
 	toolValidators             map[string]toolArgumentValidator
 	pluginToolsUpdateMu        sync.Mutex
 	pluginToolsMu              sync.Mutex
 	pluginTools                plugintools.Snapshot
 	pluginToolsReady           bool
+	filteredPluginToolsMu      sync.Mutex
+	filteredPluginTools        plugintools.Snapshot
+	filteredPluginToolsReady   bool
+	pluginToolsEpoch           atomic.Uint64
+	keepAliveCalls             uint64
 }
 
 // ServerOption configures the per-instance MCP transport.
@@ -143,6 +176,30 @@ func WithMCPToolNamespacingByServer(enabled bool) ServerOption {
 	return func(s *Server) {
 		s.namespacesMCPToolsByServer = enabled
 	}
+}
+
+// WithSSEBaseURL sets the origin advertised in the SSE message endpoint event.
+// The default remains localhost for callers that do not set an instance host.
+func WithSSEBaseURL(baseURL string) ServerOption {
+	return func(s *Server) {
+		s.sseBaseURL = strings.TrimSuffix(baseURL, "/")
+	}
+}
+
+// WithNativeRoutePrefix scopes the instance-owned MCP transports under one
+// helper path. External backend routes do not use this option.
+func WithNativeRoutePrefix(prefix string) ServerOption {
+	return func(s *Server) {
+		s.nativeRoutePrefix = prefix
+	}
+}
+
+func (s *Server) nativeRoutePath(endpoint string) string {
+	path, err := mcpurl.RoutePath(s.nativeRoutePrefix, endpoint)
+	if err != nil {
+		return ""
+	}
+	return path
 }
 
 type mcpAttachmentAttemptContextKey struct{}
@@ -161,7 +218,7 @@ func New(backend BackendClient, sessionID, taskID string, port int, log *logger.
 	// WithBaseURL ensures the SSE endpoint event includes the full message URL
 	// (e.g. http://localhost:10005/message?sessionId=xxx) so MCP clients can POST back.
 	s.sseServer = server.NewSSEServer(s.mcpServer,
-		server.WithBaseURL(fmt.Sprintf("http://localhost:%d", port)),
+		server.WithBaseURL(s.sseBaseURLForPort(port)),
 	)
 
 	// Create Streamable HTTP server for Codex
@@ -181,15 +238,27 @@ func NewWithProfile(backend BackendClient, sessionID, taskID string, port int, l
 	if disableAskQuestion {
 		profileContext = profileContext.WithoutCapability(mcpprofile.CapabilityUserQuestion)
 	}
+	profileContext = normalizeProjectProfile(profileContext, disableAskQuestion)
 	s := newServerWithProfile(backend, sessionID, taskID, log, mcpLogFile, profileContext, options...)
-	s.sseServer = server.NewSSEServer(s.mcpServer,
-		server.WithBaseURL(fmt.Sprintf("http://localhost:%d", port)),
-	)
+	sseOptions := []server.SSEOption{server.WithBaseURL(s.sseBaseURLForPort(port))}
+	if s.nativeRoutePrefix != "" {
+		sseOptions = append(sseOptions, server.WithStaticBasePath(s.nativeRoutePrefix))
+	}
+	s.sseServer = server.NewSSEServer(s.mcpServer, sseOptions...)
 	s.httpServer = server.NewStreamableHTTPServer(s.mcpServer,
-		server.WithEndpointPath("/mcp"),
+		server.WithEndpointPath(s.nativeRoutePath("/mcp")),
+		server.WithStateful(s.profile.BuiltinPackages != nil),
 		server.WithHTTPContextFunc(s.mcpHTTPContext),
 	)
+	s.initializeBuiltinTransports(port)
 	return s
+}
+
+func (s *Server) sseBaseURLForPort(port int) string {
+	if s.sseBaseURL != "" {
+		return s.sseBaseURL
+	}
+	return fmt.Sprintf("http://localhost:%d", port)
 }
 
 // NewExternal creates an MCP server for the Kandev backend's external endpoint.
@@ -225,21 +294,24 @@ func newServer(backend BackendClient, sessionID, taskID string, log *logger.Logg
 }
 
 func newServerWithProfile(backend BackendClient, sessionID, taskID string, log *logger.Logger, mcpLogFile string, profileContext mcpprofile.Context, options ...ServerOption) *Server {
-	profileContext = mcpprofile.New(profileContext.Surface, profileContext.Capabilities, profileContext.Providers)
+	profileContext = mcpprofile.Normalize(profileContext)
 	if setter, ok := backend.(backendSessionSetter); ok {
 		setter.SetSessionID(sessionID)
 	}
 	s := &Server{
-		backend:                backend,
-		sessionID:              sessionID,
-		taskID:                 taskID,
-		disableAskQuestion:     !profileContext.HasCapability(mcpprofile.CapabilityUserQuestion),
-		mode:                   modeForProfile(profileContext),
-		mcpProviders:           mcpproviders.Normalize(profileContext.Providers),
-		profile:                profileContext,
-		legacyModeCapabilities: slices.Clone(profileContext.Capabilities),
-		logger:                 log.WithFields(zap.String("component", "mcp-server")),
-		attachmentAttempts:     make(map[string]streams.MCPAttachmentAttempt),
+		generationGate:             &builtinGenerationGate{accepted: true},
+		backend:                    backend,
+		sessionID:                  sessionID,
+		taskID:                     taskID,
+		disableAskQuestion:         !profileContext.HasCapability(mcpprofile.CapabilityUserQuestion),
+		mode:                       modeForProfile(profileContext),
+		mcpProviders:               mcpproviders.Normalize(profileContext.Providers),
+		profile:                    profileContext,
+		legacyModeCapabilities:     slices.Clone(profileContext.Capabilities),
+		logger:                     log.WithFields(zap.String("component", "mcp-server")),
+		attachmentAttempts:         make(map[string]streams.MCPAttachmentAttempt),
+		pendingAttachmentEvidence:  make(map[string][]streams.MCPAttachmentEvidence),
+		discardedAttachmentAttempt: make(map[string]struct{}),
 	}
 	for _, option := range options {
 		if option != nil {
@@ -268,6 +340,8 @@ func newServerWithProfile(backend BackendClient, sessionID, taskID string, log *
 		server.WithToolCapabilities(true),
 		server.WithCacheHints(0, mcp.CacheScopePrivate),
 		server.WithHooks(hooks),
+		server.WithInstructions(s.providerInstructions),
+		server.WithToolHandlerMiddleware(s.keepAliveMiddleware),
 	)
 	hooks.AddBeforeAny(func(ctx context.Context, _ any, _ mcp.MCPMethod, _ any) {
 		if server.IsModernRequest(ctx) {
@@ -280,35 +354,39 @@ func newServerWithProfile(backend BackendClient, sessionID, taskID string, log *
 	hooks.AddAfterInitialize(func(ctx context.Context, _ any, _ *mcp.InitializeRequest, _ *mcp.InitializeResult) {
 		s.observeMCPRequest(ctx, streams.MCPAttachmentEvidenceInitializeObserved, 0, "")
 	})
-	hooks.AddBeforeCallTool(func(_ context.Context, _ any, request *mcp.CallToolRequest) {
+	hooks.AddBeforeCallTool(func(_ context.Context, id any, request *mcp.CallToolRequest) {
 		s.restoreCanonicalToolName(request)
+		stampTransportRequestID(request, id)
 	})
 	hooks.AddAfterListTools(func(ctx context.Context, _ any, _ *mcp.ListToolsRequest, result *mcp.ListToolsResult) {
 		s.presentTransportToolNames(result)
 		s.observeMCPToolsListForRequest(ctx, result.Tools)
 	})
 	hooks.AddBeforeListTools(func(ctx context.Context, _ any, _ *mcp.ListToolsRequest) {
-		s.syncPluginTools(ctx)
+		_ = s.syncPluginTools(ctx)
 	})
 	hooks.AddAfterCallTool(func(ctx context.Context, _ any, _ *mcp.CallToolRequest, _ any) {
 		s.observeMCPRequest(ctx, streams.MCPAttachmentEvidenceToolCallObserved, 0, "")
 	})
-	hooks.AddOnError(func(ctx context.Context, _ any, _ mcp.MCPMethod, _ any, err error) {
-		s.observeMCPRequest(ctx, streams.MCPAttachmentEvidenceExplicitError, 0, err.Error())
-	})
+	hooks.AddOnError(s.observeAttachmentError(coreMCPServerName))
 	hooks.AddOnUnregisterSession(func(_ context.Context, session server.ClientSession) {
 		s.unregisterMCPConnection(session.SessionID())
 	})
 	s.registerTools()
+	s.initializeBuiltinPackages()
 	s.running = true
 	return s
 }
 
 func (s *Server) presentTransportToolNames(result *mcp.ListToolsResult) {
+	s.presentPackageToolNames(s.mcpServer, result)
+}
+
+func (s *Server) presentPackageToolNames(registry *server.MCPServer, result *mcp.ListToolsResult) {
 	if !s.namespacesMCPToolsByServer || result == nil {
 		return
 	}
-	registeredTools := s.mcpServer.ListTools()
+	registeredTools := registry.ListTools()
 	for index := range result.Tools {
 		name := result.Tools[index].Name
 		if !strings.HasSuffix(name, mcpToolNameSuffix) {
@@ -325,20 +403,26 @@ func (s *Server) presentTransportToolNames(result *mcp.ListToolsResult) {
 }
 
 func (s *Server) restoreCanonicalToolName(request *mcp.CallToolRequest) {
+	s.restorePackageToolName(s.mcpServer, request)
+}
+
+func (s *Server) restorePackageToolName(registry *server.MCPServer, request *mcp.CallToolRequest) {
 	if !s.namespacesMCPToolsByServer || request == nil {
 		return
 	}
-	if s.mcpServer.GetTool(request.Params.Name) != nil {
+	if registry.GetTool(request.Params.Name) != nil {
 		return
 	}
 	canonicalName := request.Params.Name + mcpToolNameSuffix
-	if s.mcpServer.GetTool(canonicalName) != nil {
+	if registry.GetTool(canonicalName) != nil {
 		request.Params.Name = canonicalName
 	}
 }
 
 func modeForProfile(profileContext mcpprofile.Context) string {
 	switch profileContext.Surface {
+	case mcpprofile.SurfaceManagedConversation:
+		return ModeManagedConversation
 	case mcpprofile.SurfaceConfiguration:
 		return ModeConfig
 	case mcpprofile.SurfaceExternal:
@@ -347,6 +431,12 @@ func modeForProfile(profileContext mcpprofile.Context) string {
 		return ModeOffice
 	case mcpprofile.SurfaceAutomation:
 		return ModeAutomation
+	case mcpprofile.SurfaceCoordinator:
+		return ModeCoordinator
+	case mcpprofile.SurfaceProjectCoordinator:
+		return ModeProjectCoordinator
+	case mcpprofile.SurfaceProjectWorker:
+		return ModeProjectWorker
 	case mcpprofile.SurfaceKanbanTask:
 		if profileContext.HasCapability(mcpprofile.CapabilityTaskTitle) {
 			return ModeTaskTitlePending
@@ -370,9 +460,69 @@ func (s *Server) SetAttachmentReporter(reporter func(streams.MCPAttachmentEviden
 // MCP endpoint observations belong. It is called only by the local agentctl
 // API before handing configuration to an agent adapter.
 func (s *Server) SetAttachmentAttempt(attempt streams.MCPAttachmentAttempt) {
+	attempt.BuiltinPackages = s.Profile().BuiltinPackages
 	s.attachmentMu.Lock()
 	defer s.attachmentMu.Unlock()
 	s.attachmentAttempt = attempt
+}
+
+// BeginAttachmentAttempt buffers observations until the owning ACP operation
+// publishes its attempt preamble. Authentication failures discard that buffer.
+func (s *Server) BeginAttachmentAttempt(attempt streams.MCPAttachmentAttempt) {
+	attempt.BuiltinPackages = s.Profile().BuiltinPackages
+	s.attachmentMu.Lock()
+	defer s.attachmentMu.Unlock()
+	s.attachmentAttempt = attempt
+	delete(s.discardedAttachmentAttempt, attempt.AttemptID)
+	s.pendingAttachmentEvidence[attempt.AttemptID] = nil
+}
+
+// CompleteAttachmentAttempt publishes buffered observations only after the
+// adapter has emitted its preamble for a non-authentication outcome.
+func (s *Server) CompleteAttachmentAttempt(attemptID string, publish bool) {
+	if attemptID == "" {
+		return
+	}
+	if !publish {
+		s.attachmentMu.Lock()
+		delete(s.pendingAttachmentEvidence, attemptID)
+		s.rememberDiscardedAttachmentAttemptLocked(attemptID)
+		s.attachmentMu.Unlock()
+		return
+	}
+
+	for {
+		s.attachmentMu.Lock()
+		evidence, pending := s.pendingAttachmentEvidence[attemptID]
+		if !pending || len(evidence) == 0 {
+			delete(s.pendingAttachmentEvidence, attemptID)
+			s.attachmentMu.Unlock()
+			return
+		}
+		s.pendingAttachmentEvidence[attemptID] = nil
+		reporter := s.attachmentReporter
+		s.attachmentMu.Unlock()
+
+		if reporter != nil {
+			for _, observation := range evidence {
+				reporter(observation)
+			}
+		}
+	}
+}
+
+func (s *Server) rememberDiscardedAttachmentAttemptLocked(attemptID string) {
+	if _, exists := s.discardedAttachmentAttempt[attemptID]; exists {
+		return
+	}
+	s.discardedAttachmentAttempt[attemptID] = struct{}{}
+	s.discardedAttachmentOrder = append(s.discardedAttachmentOrder, attemptID)
+	if len(s.discardedAttachmentOrder) <= streams.MaxMCPAttachmentAttempts*16 {
+		return
+	}
+	oldest := s.discardedAttachmentOrder[0]
+	s.discardedAttachmentOrder = s.discardedAttachmentOrder[1:]
+	delete(s.discardedAttachmentAttempt, oldest)
 }
 
 // mcpHTTPContext snapshots the backend-owned attachment attempt before the MCP
@@ -383,7 +533,7 @@ func (s *Server) mcpHTTPContext(ctx context.Context, _ *http.Request) context.Co
 	s.attachmentMu.RLock()
 	attempt := s.attachmentAttempt
 	s.attachmentMu.RUnlock()
-	return context.WithValue(ctx, mcpAttachmentAttemptContextKey{}, attempt)
+	return s.generationContext(context.WithValue(ctx, mcpAttachmentAttemptContextKey{}, attempt))
 }
 
 func mcpAttachmentAttemptFromContext(ctx context.Context) (streams.MCPAttachmentAttempt, bool) {
@@ -395,8 +545,8 @@ func (s *Server) observeMCPConnection(connectionID string, kind streams.MCPAttac
 	s.observeMCPConnectionWithTools(connectionID, kind, toolCount, summary, nil)
 }
 
-func (s *Server) observeMCPRequest(ctx context.Context, kind streams.MCPAttachmentEvidenceKind, toolCount int, summary string) {
-	s.observeMCPRequestWithTools(ctx, kind, toolCount, summary, nil)
+func (s *Server) observeMCPRequest(ctx context.Context, kind streams.MCPAttachmentEvidenceKind, toolCount int, summary string, serverNames ...string) {
+	s.observeMCPRequestWithTools(ctx, kind, toolCount, summary, nil, serverNames...)
 }
 
 func (s *Server) observeMCPToolsList(connectionID string, tools []mcp.Tool) {
@@ -407,12 +557,12 @@ func (s *Server) observeMCPToolsList(connectionID string, tools []mcp.Tool) {
 	s.observeMCPConnectionWithTools(connectionID, streams.MCPAttachmentEvidenceToolsListObserved, len(tools), "", summaries)
 }
 
-func (s *Server) observeMCPToolsListForRequest(ctx context.Context, tools []mcp.Tool) {
+func (s *Server) observeMCPToolsListForRequest(ctx context.Context, tools []mcp.Tool, serverNames ...string) {
 	summaries := make([]streams.MCPToolSummary, 0, len(tools))
 	for _, tool := range tools {
 		summaries = append(summaries, summarizeMCPTool(tool))
 	}
-	s.observeMCPRequestWithTools(ctx, streams.MCPAttachmentEvidenceToolsListObserved, len(tools), "", summaries)
+	s.observeMCPRequestWithTools(ctx, streams.MCPAttachmentEvidenceToolsListObserved, len(tools), "", summaries, serverNames...)
 }
 
 func summarizeMCPTool(tool mcp.Tool) streams.MCPToolSummary {
@@ -466,11 +616,12 @@ func (s *Server) observeMCPRequestWithTools(
 	toolCount int,
 	summary string,
 	tools []streams.MCPToolSummary,
+	serverNames ...string,
 ) {
 	if !server.IsModernRequest(ctx) {
 		connectionID := mcpConnectionID(ctx)
 		s.attachmentMu.RLock()
-		attempt, ok := s.attachmentAttempts[connectionID]
+		attempt, ok := s.attachmentAttempts[mcpAttachmentKey(connectionID, serverNames...)]
 		reporter := s.attachmentReporter
 		if !ok && connectionID != "" && kind == streams.MCPAttachmentEvidenceInitializeObserved {
 			// Streamable HTTP registers a legacy POST initialize session after
@@ -483,7 +634,7 @@ func (s *Server) observeMCPRequestWithTools(
 		if !ok || reporter == nil || attempt.AttemptID == "" {
 			return
 		}
-		s.reportMCPConnectionWithTools(reporter, attempt, connectionID, kind, toolCount, summary, tools)
+		s.reportMCPConnectionWithTools(reporter, attempt, connectionID, kind, toolCount, summary, tools, serverNames...)
 		return
 	}
 
@@ -497,33 +648,33 @@ func (s *Server) observeMCPRequestWithTools(
 	if reporter == nil || attempt.AttemptID == "" {
 		return
 	}
-	s.reportMCPConnectionWithTools(reporter, attempt, "", kind, toolCount, summary, tools)
+	s.reportMCPConnectionWithTools(reporter, attempt, "", kind, toolCount, summary, tools, serverNames...)
 }
 
-func (s *Server) registerMCPConnection(connectionID string) {
+func (s *Server) registerMCPConnection(connectionID string, serverNames ...string) {
 	s.attachmentMu.Lock()
 	attempt := s.attachmentAttempt
 	reporter := s.attachmentReporter
 	if connectionID != "" && attempt.AttemptID != "" {
-		s.attachmentAttempts[connectionID] = attempt
+		s.attachmentAttempts[mcpAttachmentKey(connectionID, serverNames...)] = attempt
 	}
 	s.attachmentMu.Unlock()
 	if reporter == nil || attempt.AttemptID == "" {
 		return
 	}
-	s.reportMCPConnection(reporter, attempt, connectionID, streams.MCPAttachmentEvidenceSessionAccepted, 0, "")
+	s.reportMCPConnection(reporter, attempt, connectionID, streams.MCPAttachmentEvidenceSessionAccepted, 0, "", serverNames...)
 }
 
-func (s *Server) unregisterMCPConnection(connectionID string) {
+func (s *Server) unregisterMCPConnection(connectionID string, serverNames ...string) {
 	s.attachmentMu.Lock()
-	attempt, ok := s.attachmentAttempts[connectionID]
+	attempt, ok := s.attachmentAttempts[mcpAttachmentKey(connectionID, serverNames...)]
 	reporter := s.attachmentReporter
-	delete(s.attachmentAttempts, connectionID)
+	delete(s.attachmentAttempts, mcpAttachmentKey(connectionID, serverNames...))
 	s.attachmentMu.Unlock()
 	if !ok || reporter == nil || attempt.AttemptID == "" {
 		return
 	}
-	s.reportMCPConnection(reporter, attempt, connectionID, streams.MCPAttachmentEvidenceConnectionClosed, 0, "")
+	s.reportMCPConnection(reporter, attempt, connectionID, streams.MCPAttachmentEvidenceConnectionClosed, 0, "", serverNames...)
 }
 
 func (s *Server) reportMCPConnection(
@@ -533,8 +684,9 @@ func (s *Server) reportMCPConnection(
 	kind streams.MCPAttachmentEvidenceKind,
 	toolCount int,
 	summary string,
+	serverNames ...string,
 ) {
-	s.reportMCPConnectionWithTools(reporter, attempt, connectionID, kind, toolCount, summary, nil)
+	s.reportMCPConnectionWithTools(reporter, attempt, connectionID, kind, toolCount, summary, nil, serverNames...)
 }
 
 func (s *Server) reportMCPConnectionWithTools(
@@ -545,6 +697,7 @@ func (s *Server) reportMCPConnectionWithTools(
 	toolCount int,
 	summary string,
 	tools []streams.MCPToolSummary,
+	serverNames ...string,
 ) {
 	if kind == streams.MCPAttachmentEvidenceToolsListObserved {
 		// Bound summaries at the publication boundary before the callback can
@@ -552,9 +705,10 @@ func (s *Server) reportMCPConnectionWithTools(
 		// a defense for any other evidence producer.
 		tools, _ = streams.NormalizeMCPToolCatalog(tools, toolCount)
 	}
-	reporter(streams.MCPAttachmentEvidence{
+	s.publishAttachmentEvidence(reporter, streams.MCPAttachmentEvidence{
+		BuiltinPackage:     builtinEvidencePackage(attempt.BuiltinPackages, mcpEvidenceServerName(serverNames...)),
 		AttemptID:          attempt.AttemptID,
-		ServerName:         "kandev",
+		ServerName:         mcpEvidenceServerName(serverNames...),
 		Kind:               kind,
 		OccurredAt:         time.Now().UTC(),
 		Source:             streams.MCPServerSourceKandev,
@@ -564,6 +718,31 @@ func (s *Server) reportMCPConnectionWithTools(
 		ToolTokenEstimator: toolTokenEstimator(tools),
 		Summary:            streams.SanitizeMCPErrorSummary(summary),
 	})
+}
+
+func (s *Server) publishAttachmentEvidence(
+	reporter func(streams.MCPAttachmentEvidence),
+	evidence streams.MCPAttachmentEvidence,
+) {
+	s.attachmentMu.Lock()
+	if _, discarded := s.discardedAttachmentAttempt[evidence.AttemptID]; discarded {
+		s.attachmentMu.Unlock()
+		return
+	}
+	if pending, ok := s.pendingAttachmentEvidence[evidence.AttemptID]; ok {
+		if len(pending) < streams.MaxMCPAttachmentEvidenceEvents {
+			s.pendingAttachmentEvidence[evidence.AttemptID] = append(pending, evidence)
+		}
+		s.attachmentMu.Unlock()
+		return
+	}
+	if s.attachmentReporter != nil {
+		reporter = s.attachmentReporter
+	}
+	s.attachmentMu.Unlock()
+	if reporter != nil {
+		reporter(evidence)
+	}
 }
 
 func toolTokenEstimator(tools []streams.MCPToolSummary) string {
@@ -594,9 +773,20 @@ func opaqueMCPConnectionID(connectionID string) string {
 // RegisterRoutes adds MCP routes to the gin router at the root.
 // Used by agentctl which serves the MCP transport at /sse, /message, /mcp.
 func (s *Server) RegisterRoutes(router gin.IRouter) {
-	router.GET("/sse", gin.WrapH(s.sseServer.SSEHandler()))
-	router.POST("/message", gin.WrapH(s.sseServer.MessageHandler()))
-	router.Any("/mcp", gin.WrapH(s.httpServer))
+	s.registerBuiltinRoutes(router)
+	router.Any("/mcp/generations/:bindingID", s.serveBuiltinGeneration)
+	router.Any("/mcp/generations/:bindingID/*packagePath", s.serveBuiltinGeneration)
+	router.GET("/sse", func(c *gin.Context) {
+		if s.allowGenerationTransport(c) {
+			s.sseServer.SSEHandler().ServeHTTP(c.Writer, c.Request)
+		}
+	})
+	router.POST("/message", func(c *gin.Context) {
+		if s.allowGenerationTransport(c) {
+			s.sseServer.MessageHandler().ServeHTTP(c.Writer, c.Request)
+		}
+	})
+	router.Any("/mcp", s.serveCurrentStreamableHTTP)
 
 	s.logger.Info("registered MCP routes", zap.String("sse", "/sse"), zap.String("http", "/mcp"))
 }
@@ -607,7 +797,7 @@ func (s *Server) RegisterRoutes(router gin.IRouter) {
 func (s *Server) RegisterBackendRoutes(router gin.IRouter) {
 	router.GET("/mcp/sse", gin.WrapH(s.sseServer.SSEHandler()))
 	router.POST("/mcp/message", gin.WrapH(s.sseServer.MessageHandler()))
-	router.Any("/mcp", gin.WrapH(s.httpServer))
+	router.Any("/mcp", gin.WrapH(s.streamableHTTPHandler()))
 
 	s.logger.Info("registered MCP backend routes",
 		zap.String("sse", "/mcp/sse"),
@@ -617,6 +807,9 @@ func (s *Server) RegisterBackendRoutes(router gin.IRouter) {
 
 // Close shuts down the MCP server.
 func (s *Server) Close(ctx context.Context) error {
+	if err := s.closeBuiltinGenerations(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -624,6 +817,7 @@ func (s *Server) Close(ctx context.Context) error {
 		return nil
 	}
 	s.running = false
+	s.closeBuiltinPackages(ctx)
 
 	if s.sseServer != nil {
 		if err := s.sseServer.Shutdown(ctx); err != nil {
@@ -653,6 +847,12 @@ func (s *Server) wrapSensitiveHandler(toolName string, handler server.ToolHandle
 
 func (s *Server) wrapHandlerWithArgumentLogging(toolName string, handler server.ToolHandlerFunc, logArguments bool) server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		release, admissionErr := s.beginGenerationEffect(ctx)
+		if admissionErr != nil {
+			return mcp.NewToolResultError(admissionErr.Error()), nil
+		}
+		defer release()
+		ctx = s.generationContext(ctx)
 		start := time.Now()
 
 		fields := []zap.Field{zap.String("tool", toolName)}
@@ -670,6 +870,9 @@ func (s *Server) wrapHandlerWithArgumentLogging(toolName string, handler server.
 		var result *mcp.CallToolResult
 		var err error
 		if validationErr != nil {
+			if toolName == "transfer_task_kandev" {
+				s.auditRejectedTransferTool(ctx, req.GetRawArguments())
+			}
 			result = mcp.NewToolResultError(validationErr.Error())
 		} else {
 			result, err = handler(ctx, validatedReq)
@@ -719,39 +922,97 @@ func (s *Server) wrapHandlerWithArgumentLogging(toolName string, handler server.
 	}
 }
 
+func (s *Server) auditRejectedTransferTool(ctx context.Context, arguments any) {
+	payload := make(map[string]any)
+	if provided, ok := arguments.(map[string]any); ok {
+		for key, value := range provided {
+			payload[key] = value
+		}
+	}
+	payload["audit_attempt_id"] = uuid.NewString()
+	var ignored map[string]interface{}
+	auditCtx, cancel := context.WithTimeout(mcporigin.WithTrustedInternalCall(context.WithoutCancel(ctx)), rejectedTransferToolAuditTimeout)
+	defer cancel()
+	var err error
+	for attempt := 0; attempt < rejectedTransferToolAuditAttempts; attempt++ {
+		err = s.backend.RequestPayload(auditCtx, ws.ActionMCPAuditTaskTransferAttempt, payload, &ignored)
+		if err == nil {
+			return
+		}
+		if auditCtx.Err() != nil {
+			break
+		}
+	}
+	if err != nil {
+		s.logger.Warn("failed to durably audit rejected transfer tool call", zap.Error(err))
+	}
+}
+
 // SetMode changes the MCP server mode and re-registers tools accordingly.
 // This allows reconfiguring the tool set after initial creation (e.g., when
 // a session transitions to plan/config mode on a pre-existing workspace).
 func (s *Server) SetMode(mode string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.profile.Surface == mcpprofile.SurfaceManagedConversation {
+		return
+	}
 
 	normalizedMode := normalizeMode(mode)
+	switch s.profile.Surface {
+	case mcpprofile.SurfaceProjectCoordinator:
+		normalizedMode = ModeProjectCoordinator
+	case mcpprofile.SurfaceProjectWorker:
+		normalizedMode = ModeProjectWorker
+	}
+	if s.profile.BuiltinPackages != nil && surfaceForMode(normalizedMode) != s.profile.Surface {
+		return
+	}
 	if s.mode == normalizedMode {
 		return
 	}
 	previousMode := s.mode
 	capabilities := s.profile.Capabilities
-	if normalizedMode == ModeAutomation {
-		s.legacyModeCapabilities = slices.Clone(capabilities)
-		// The automation surface is a fixed coordinator catalog and never
-		// carries task-local capabilities. The snapshot lets a later legacy
-		// mode change restore the profile that was active before automation.
+	if isFixedCatalogMode(normalizedMode) {
+		if !isFixedCatalogMode(previousMode) {
+			s.legacyModeCapabilities = slices.Clone(capabilities)
+		}
+		// Fixed catalogs do not carry task-local capabilities. Keep the
+		// pre-transition snapshot when switching between fixed catalogs.
 		capabilities = nil
-	} else if previousMode == ModeAutomation {
+	} else if isFixedCatalogMode(previousMode) {
 		capabilities = slices.Clone(s.legacyModeCapabilities)
 	}
 	s.mode = normalizedMode
+	manifest := s.profile.BuiltinPackages.Clone()
 	s.profile = mcpprofile.New(surfaceForMode(normalizedMode), capabilities, s.mcpProviders)
+	s.profile.BuiltinPackages = manifest
 	if normalizedMode == ModeTaskTitlePending {
 		s.profile = s.profile.WithCapability(mcpprofile.CapabilityTaskTitle)
 	} else {
 		s.profile = s.profile.WithoutCapability(mcpprofile.CapabilityTaskTitle)
 	}
-	if normalizedMode != ModeAutomation {
+	switch normalizedMode {
+	case ModeProjectCoordinator:
+		s.profile = s.profile.WithCapability(mcpprofile.CapabilityUserQuestion).WithoutCapability(mcpprofile.CapabilityParentQuestion)
+	case ModeProjectWorker:
+		s.profile = s.profile.WithCapability(mcpprofile.CapabilityParentQuestion).WithoutCapability(mcpprofile.CapabilityUserQuestion)
+	}
+	if !isFixedCatalogMode(normalizedMode) {
 		s.legacyModeCapabilities = slices.Clone(s.profile.Capabilities)
 	}
 	s.rebuildTools()
+}
+
+// isFixedCatalogMode reports whether mode uses a fixed catalog without
+// task-local capabilities.
+func isFixedCatalogMode(mode string) bool {
+	switch mode {
+	case ModeAutomation, ModeCoordinator, ModeProjectCoordinator, ModeProjectWorker:
+		return true
+	default:
+		return false
+	}
 }
 
 func surfaceForMode(mode string) mcpprofile.Surface {
@@ -764,6 +1025,12 @@ func surfaceForMode(mode string) mcpprofile.Surface {
 		return mcpprofile.SurfaceOfficeTask
 	case ModeAutomation:
 		return mcpprofile.SurfaceAutomation
+	case ModeCoordinator:
+		return mcpprofile.SurfaceCoordinator
+	case ModeProjectCoordinator:
+		return mcpprofile.SurfaceProjectCoordinator
+	case ModeProjectWorker:
+		return mcpprofile.SurfaceProjectWorker
 	default:
 		return mcpprofile.SurfaceKanbanTask
 	}
@@ -788,7 +1055,20 @@ func (s *Server) SetProviders(providerValues []string) {
 func (s *Server) Profile() mcpprofile.Context {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return mcpprofile.New(s.profile.Surface, s.profile.Capabilities, s.profile.Providers)
+	return mcpprofile.Normalize(s.profile)
+}
+
+// RefreshCatalog notifies clients that the current tool catalogs changed.
+func (s *Server) RefreshCatalog() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.mcpServer == nil {
+		return
+	}
+	s.mcpServer.SendNotificationToAllClients(mcp.MethodNotificationToolsListChanged, nil)
+	for _, packageServer := range s.builtinPackages {
+		packageServer.registry.SendNotificationToAllClients(mcp.MethodNotificationToolsListChanged, nil)
+	}
 }
 
 // SetProfile replaces the complete profile and rebuilds the tool registry in
@@ -798,14 +1078,37 @@ func (s *Server) SetProfile(profileContext mcpprofile.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	profileContext = mcpprofile.New(profileContext.Surface, profileContext.Capabilities, profileContext.Providers)
+	switch s.profile.Surface {
+	case mcpprofile.SurfaceProjectCoordinator, mcpprofile.SurfaceProjectWorker:
+		profileContext.Surface = s.profile.Surface
+		if s.profile.Surface == mcpprofile.SurfaceProjectWorker && s.profile.HasCapability(mcpprofile.CapabilityParentQuestion) {
+			profileContext = profileContext.WithCapability(mcpprofile.CapabilityParentQuestion)
+		}
+	case mcpprofile.SurfaceCoordinator:
+		profileContext.Surface = mcpprofile.SurfaceCoordinator
+		profileContext.Capabilities = nil
+	}
+	profileContext = normalizeProjectProfile(profileContext, s.disableAskQuestion)
+	profileContext = mcpprofile.Normalize(profileContext)
+	if s.profile.BuiltinPackages != nil && profileContext.Surface != s.profile.Surface {
+		return
+	}
+	profileContext.BuiltinPackages = s.profile.BuiltinPackages.Clone()
+	if s.profile.Surface == mcpprofile.SurfaceManagedConversation {
+		return
+	}
 	if sameProfile(s.profile, profileContext) {
 		return
 	}
-	if profileContext.Surface == mcpprofile.SurfaceAutomation {
-		if s.profile.Surface != mcpprofile.SurfaceAutomation {
+	if isFixedCatalogMode(modeForProfile(profileContext)) {
+		if !isFixedCatalogMode(s.mode) {
 			s.legacyModeCapabilities = slices.Clone(s.profile.Capabilities)
 		}
+		s.filteredPluginToolsMu.Lock()
+		s.filteredPluginTools = plugintools.Snapshot{}
+		s.filteredPluginToolsReady = false
+		s.filteredPluginToolsMu.Unlock()
+		s.pluginToolsEpoch.Add(1)
 	} else {
 		s.legacyModeCapabilities = slices.Clone(profileContext.Capabilities)
 	}
@@ -816,7 +1119,40 @@ func (s *Server) SetProfile(profileContext mcpprofile.Context) {
 	s.rebuildTools()
 }
 
+// sameCoordinatorToolPolicy compares two bindings by their marshalled form.
+func sameCoordinatorToolPolicy(left, right *mcpprofile.CoordinatorToolPolicy) bool {
+	if left == nil || right == nil {
+		return left == right
+	}
+	l, lerr := mcpprofile.MarshalCoordinatorToolPolicy(*left)
+	r, rerr := mcpprofile.MarshalCoordinatorToolPolicy(*right)
+	return lerr == nil && rerr == nil && l == r
+}
+
+func normalizeProjectProfile(profileContext mcpprofile.Context, disableAskQuestion bool) mcpprofile.Context {
+	profileContext = mcpprofile.Normalize(profileContext)
+	switch profileContext.Surface {
+	case mcpprofile.SurfaceProjectCoordinator:
+		profileContext = profileContext.WithoutCapability(mcpprofile.CapabilityParentQuestion).
+			WithoutCapability(mcpprofile.CapabilityTaskTitle).
+			WithoutCapability(mcpprofile.CapabilityCanvas)
+		if disableAskQuestion {
+			profileContext = profileContext.WithoutCapability(mcpprofile.CapabilityUserQuestion)
+		} else {
+			profileContext = profileContext.WithCapability(mcpprofile.CapabilityUserQuestion)
+		}
+	case mcpprofile.SurfaceProjectWorker:
+		profileContext = profileContext.WithoutCapability(mcpprofile.CapabilityUserQuestion).
+			WithoutCapability(mcpprofile.CapabilityTaskTitle).
+			WithoutCapability(mcpprofile.CapabilityCanvas)
+	}
+	return profileContext
+}
+
 func sameProfile(left, right mcpprofile.Context) bool {
+	if !reflect.DeepEqual(left.BuiltinPackages, right.BuiltinPackages) {
+		return false
+	}
 	if left.Surface != right.Surface || len(left.Capabilities) != len(right.Capabilities) || len(left.Providers) != len(right.Providers) {
 		return false
 	}
@@ -830,6 +1166,30 @@ func sameProfile(left, right mcpprofile.Context) bool {
 			return false
 		}
 	}
+	if !sameCoordinatorToolPolicy(left.CoordinatorToolPolicy, right.CoordinatorToolPolicy) {
+		return false
+	}
+	if (left.ProjectDelegation == nil) != (right.ProjectDelegation == nil) {
+		return false
+	}
+	if left.ProjectDelegation != nil {
+		if left.ProjectDelegation.Enforced != right.ProjectDelegation.Enforced ||
+			!slices.Equal(left.ProjectDelegation.AllowedTools, right.ProjectDelegation.AllowedTools) {
+			return false
+		}
+	}
+	if (left.ManagedToolPolicy == nil) != (right.ManagedToolPolicy == nil) {
+		return false
+	}
+	if left.ManagedToolPolicy != nil {
+		leftPolicy, rightPolicy := left.ManagedToolPolicy, right.ManagedToolPolicy
+		if leftPolicy.PluginID != rightPolicy.PluginID || leftPolicy.InstallationID != rightPolicy.InstallationID ||
+			leftPolicy.WorkspaceID != rightPolicy.WorkspaceID || leftPolicy.InstanceKey != rightPolicy.InstanceKey ||
+			leftPolicy.ConversationRevision != rightPolicy.ConversationRevision || leftPolicy.ApprovalRevision != rightPolicy.ApprovalRevision ||
+			leftPolicy.ManifestDigest != rightPolicy.ManifestDigest || !slices.Equal(leftPolicy.AgentToolNames, rightPolicy.AgentToolNames) {
+			return false
+		}
+	}
 	return true
 }
 
@@ -838,7 +1198,7 @@ func (s *Server) rebuildTools() {
 	// until the complete replacement is ready. mcp-go emits one notification
 	// for SetTools, while registering directly would expose every intermediate
 	// AddTool state to initialized clients.
-	s.mcpServer.SetTools(s.assembleTools()...)
+	s.publishBuiltinTools(s.assembleTools())
 }
 
 // SetPluginTools validates and atomically replaces sideloaded tools. SetTools
@@ -846,8 +1206,31 @@ func (s *Server) rebuildTools() {
 func (s *Server) SetPluginTools(snapshot plugintools.Snapshot) error {
 	s.pluginToolsUpdateMu.Lock()
 	defer s.pluginToolsUpdateMu.Unlock()
+	return s.setPluginToolsLocked(snapshot)
+}
+
+func (s *Server) setPluginToolsLocked(snapshot plugintools.Snapshot) error {
 	if err := validatePluginToolSnapshot(snapshot); err != nil {
 		return err
+	}
+	s.mu.RLock()
+	filteredSurface := sessionFilteredPluginSurface(s.profile.Surface)
+	s.mu.RUnlock()
+	if filteredSurface {
+		if s.profile.Surface == mcpprofile.SurfaceCoordinator {
+			// A coordinator execution can filter the full catalog by its bound
+			// references locally, so install the coordinator projection instead
+			// of dropping live tools until the next list.
+			s.pluginToolsEpoch.Add(1)
+			return s.setFilteredPluginToolsLocked(plugintools.ProjectCoordinatorOnly(snapshot))
+		}
+		// A global push is only an invalidation notice for automation. Its
+		// candidate tools depend on a backend-owned exact approval, so they are
+		// never installed here; the next list fetches the filtered catalog.
+		// Bumping the epoch also discards any filtered fetch already in flight.
+		s.pluginToolsEpoch.Add(1)
+		s.clearFilteredPluginToolsLocked()
+		return nil
 	}
 	normalized := plugintools.Normalize(snapshot)
 	s.pluginToolsMu.Lock()
@@ -875,6 +1258,93 @@ func equivalentPluginToolCatalog(left, right plugintools.Snapshot) bool {
 	return plugintools.Equal(left, right)
 }
 
+func (s *Server) clearFilteredPluginToolsLocked() {
+	s.filteredPluginToolsMu.Lock()
+	wasReady := s.filteredPluginToolsReady
+	s.filteredPluginTools = plugintools.Snapshot{}
+	s.filteredPluginToolsReady = false
+	s.filteredPluginToolsMu.Unlock()
+	if !wasReady {
+		return
+	}
+	s.mu.Lock()
+	s.rebuildTools()
+	s.mu.Unlock()
+}
+
+// SetFilteredPluginTools replaces the backend-filtered snapshot for a
+// session-filtered context (automation, coordinator, or external). Selection
+// and binding changes can alter membership at the same global catalog
+// revision, so this setter compares definitions rather than revision ordering.
+func (s *Server) SetFilteredPluginTools(snapshot plugintools.Snapshot) error {
+	s.pluginToolsUpdateMu.Lock()
+	defer s.pluginToolsUpdateMu.Unlock()
+	// A direct replacement invalidates any older fetch that has not applied.
+	s.pluginToolsEpoch.Add(1)
+	return s.setFilteredPluginToolsLocked(snapshot)
+}
+
+// SetAutomationPluginTools is the automation-specific spelling retained for
+// callers that predate the shared filtered snapshot.
+func (s *Server) SetAutomationPluginTools(snapshot plugintools.Snapshot) error {
+	return s.SetFilteredPluginTools(snapshot)
+}
+
+func (s *Server) setFilteredPluginToolsLocked(snapshot plugintools.Snapshot) error {
+	if err := validatePluginToolSnapshot(snapshot); err != nil {
+		return err
+	}
+	normalized := plugintools.Normalize(snapshot)
+	s.filteredPluginToolsMu.Lock()
+	if s.filteredPluginToolsReady && equivalentPluginToolCatalog(s.filteredPluginTools, normalized) {
+		s.filteredPluginTools = normalized
+		s.filteredPluginToolsMu.Unlock()
+		return nil
+	}
+	s.filteredPluginTools = normalized
+	s.filteredPluginToolsReady = true
+	s.filteredPluginToolsMu.Unlock()
+	s.mu.Lock()
+	s.rebuildTools()
+	s.mu.Unlock()
+	return nil
+}
+
+// applyFilteredPluginTools applies a filtered fetch only while it is still the
+// newest request. A later list fetch or invalidation bumps the epoch and makes
+// an older delayed response a no-op.
+func (s *Server) applyFilteredPluginTools(epoch uint64, snapshot plugintools.Snapshot) error {
+	s.pluginToolsUpdateMu.Lock()
+	defer s.pluginToolsUpdateMu.Unlock()
+	if epoch != s.pluginToolsEpoch.Load() {
+		return nil
+	}
+	return s.setFilteredPluginToolsLocked(snapshot)
+}
+
+// discardFilteredPluginTools clears discovery after a failed fetch unless a
+// newer request has already superseded this one.
+func (s *Server) discardFilteredPluginTools(epoch uint64) {
+	s.pluginToolsUpdateMu.Lock()
+	defer s.pluginToolsUpdateMu.Unlock()
+	if epoch != s.pluginToolsEpoch.Load() {
+		return
+	}
+	s.pluginToolsEpoch.Add(1)
+	s.clearFilteredPluginToolsLocked()
+}
+
+// sessionFilteredPluginSurface reports whether a surface receives its catalog
+// from the backend-filtered path rather than the shared live snapshot.
+func sessionFilteredPluginSurface(surface mcpprofile.Surface) bool {
+	switch surface {
+	case mcpprofile.SurfaceAutomation, mcpprofile.SurfaceCoordinator, mcpprofile.SurfaceExternal:
+		return true
+	default:
+		return false
+	}
+}
+
 func validatePluginToolSnapshot(snapshot plugintools.Snapshot) error {
 	if snapshot.Generation == "" {
 		return fmt.Errorf("plugin tool snapshot generation is required")
@@ -895,6 +1365,17 @@ func validatePluginToolSnapshot(snapshot plugintools.Snapshot) error {
 		if err := validatePluginToolSurfaces(name, definition.Surfaces); err != nil {
 			return err
 		}
+		if definition.InvocationScope != "" && definition.InvocationScope != plugintools.InvocationScopeTask &&
+			definition.InvocationScope != plugintools.InvocationScopeInstance &&
+			definition.InvocationScope != plugintools.InvocationScopeWorkspace {
+			return fmt.Errorf("%s has unsupported invocation scope %q", name, definition.InvocationScope)
+		}
+		if declaresCoordinatorSurface(definition.Surfaces) && !definition.IsInstanceRead() {
+			return fmt.Errorf("%s requires instance scope and a true read-only hint", name)
+		}
+		if declaresExternalSurface(definition.Surfaces) && !definition.IsInstanceRead() && !definition.IsWorkspaceRead() {
+			return fmt.Errorf("%s requires instance or workspace scope and a true read-only hint", name)
+		}
 		if err := validatePluginToolSchema(definition.ExposedName+"/input", definition.InputSchema); err != nil {
 			return fmt.Errorf("%s input schema: %w", name, err)
 		}
@@ -913,7 +1394,9 @@ func validatePluginToolSurfaces(name string, surfaces []string) error {
 	}
 	seen := make(map[string]struct{}, len(surfaces))
 	for _, surface := range surfaces {
-		if surface != plugintools.SurfaceKanban && surface != plugintools.SurfaceOffice {
+		if surface != plugintools.SurfaceKanban && surface != plugintools.SurfaceOffice &&
+			surface != plugintools.SurfaceManaged && surface != plugintools.SurfaceAutomation &&
+			surface != plugintools.SurfaceCoordinator && surface != plugintools.SurfaceExternal {
 			return fmt.Errorf("%s has unsupported surface %q", name, surface)
 		}
 		if _, ok := seen[surface]; ok {
@@ -935,34 +1418,103 @@ func validatePluginToolSchema(name string, raw json.RawMessage) error {
 	return nil
 }
 
-func (s *Server) syncPluginTools(ctx context.Context) {
+func declaresCoordinatorSurface(surfaces []string) bool {
+	for _, surface := range surfaces {
+		if surface == plugintools.SurfaceCoordinator {
+			return true
+		}
+	}
+	return false
+}
+
+func declaresExternalSurface(surfaces []string) bool {
+	for _, surface := range surfaces {
+		if surface == plugintools.SurfaceExternal {
+			return true
+		}
+	}
+	return false
+}
+
+// RefreshPluginTools pulls the backend-filtered catalog for this server's
+// surface. Backend lifecycle wiring calls it so a live filtered client receives
+// an atomic replacement and tools/list_changed without waiting for a new list.
+func (s *Server) RefreshPluginTools(ctx context.Context) error {
+	return s.syncPluginTools(ctx)
+}
+
+func (s *Server) syncPluginTools(ctx context.Context) error {
 	if s.backend == nil {
-		return
+		return nil
 	}
 	requestCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	s.mu.RLock()
 	surface := string(s.profile.Surface)
 	s.mu.RUnlock()
+	filteredSurface := sessionFilteredPluginSurface(mcpprofile.Surface(surface))
+	epoch := uint64(0)
+	if filteredSurface {
+		epoch = s.pluginToolsEpoch.Add(1)
+	}
 	var snapshot plugintools.Snapshot
 	if err := s.backend.RequestPayload(requestCtx, ws.ActionMCPListPluginTools, map[string]string{"surface": surface}, &snapshot); err != nil {
-		return
+		if filteredSurface {
+			s.discardFilteredPluginTools(epoch)
+		}
+		return err
+	}
+	if filteredSurface {
+		if err := s.applyFilteredPluginTools(epoch, snapshot); err != nil {
+			s.logger.Warn("ignoring invalid filtered plugin tool catalog",
+				zap.String("surface", surface), zap.Error(err))
+			s.discardFilteredPluginTools(epoch)
+			return err
+		}
+		return nil
 	}
 	if err := s.SetPluginTools(snapshot); err != nil {
 		s.logger.Warn("ignoring invalid plugin tool catalog", zap.Error(err))
+		return err
 	}
+	return nil
 }
 
 func (s *Server) registerPluginTools() {
-	s.pluginToolsMu.Lock()
-	ready := s.pluginToolsReady
-	snapshot := plugintools.Normalize(s.pluginTools)
-	s.pluginToolsMu.Unlock()
+	surface := s.profile.Surface
+	var snapshot plugintools.Snapshot
+	ready := false
+	if sessionFilteredPluginSurface(surface) {
+		s.filteredPluginToolsMu.Lock()
+		ready = s.filteredPluginToolsReady
+		snapshot = plugintools.Normalize(s.filteredPluginTools)
+		s.filteredPluginToolsMu.Unlock()
+	} else {
+		s.pluginToolsMu.Lock()
+		ready = s.pluginToolsReady
+		snapshot = plugintools.Normalize(s.pluginTools)
+		s.pluginToolsMu.Unlock()
+	}
 	if !ready {
 		return
 	}
 	for _, definition := range snapshot.Tools {
-		if !pluginToolSupportsSurface(definition, string(s.profile.Surface)) {
+		if !pluginToolSupportsSurface(definition, string(surface)) {
+			continue
+		}
+		if surface == mcpprofile.SurfaceManagedConversation &&
+			(s.profile.ManagedToolPolicy == nil || !s.profile.ManagedToolPolicy.Allows(definition.PluginID, definition.LocalName)) {
+			continue
+		}
+		if surface == mcpprofile.SurfaceCoordinator &&
+			(s.profile.CoordinatorToolPolicy == nil ||
+				!s.profile.CoordinatorToolPolicy.AllowsPlugin(definition.PluginID, definition.LocalName, definition.InstallationID, definition.PolicyVersion)) {
+			continue
+		}
+		if surface == mcpprofile.SurfaceCoordinator && !definition.IsInstanceRead() {
+			continue
+		}
+		if surface == mcpprofile.SurfaceExternal && !definition.IsInstanceRead() && !definition.IsWorkspaceRead() {
 			continue
 		}
 		tool := mcp.NewToolWithRawSchema(definition.ExposedName, definition.Description, definition.InputSchema)
@@ -989,7 +1541,11 @@ func (s *Server) registerPluginTools() {
 				return nil, err
 			}
 			if result.IsError {
-				return mcp.NewToolResultError(result.Text), nil
+				response := mcp.NewToolResultError(result.Text)
+				if result.StructuredContent != nil {
+					response.StructuredContent = result.StructuredContent
+				}
+				return response, nil
 			}
 			if result.StructuredContent != nil {
 				return mcp.NewToolResultStructured(result.StructuredContent, result.Text), nil
@@ -1039,76 +1595,28 @@ func (s *Server) assembleTools() []server.ServerTool {
 	return tools
 }
 
-type profileToolGroup struct {
-	name     string
-	enabled  func(mcpprofile.Context) bool
-	register func(*Server)
-}
-
-func surfaceEnabled(surface mcpprofile.Surface) func(mcpprofile.Context) bool {
-	return func(ctx mcpprofile.Context) bool { return ctx.Surface == surface }
-}
-
-func capabilityEnabled(capability mcpprofile.Capability) func(mcpprofile.Context) bool {
-	return func(ctx mcpprofile.Context) bool { return ctx.HasCapability(capability) }
-}
-
-func andProfilePredicates(predicates ...func(mcpprofile.Context) bool) func(mcpprofile.Context) bool {
-	return func(ctx mcpprofile.Context) bool {
-		for _, predicate := range predicates {
-			if !predicate(ctx) {
-				return false
-			}
-		}
-		return true
-	}
-}
-
-func (s *Server) profileToolGroups() []profileToolGroup {
-	config := surfaceEnabled(mcpprofile.SurfaceConfiguration)
-	external := surfaceEnabled(mcpprofile.SurfaceExternal)
-	office := surfaceEnabled(mcpprofile.SurfaceOfficeTask)
-	kanban := surfaceEnabled(mcpprofile.SurfaceKanbanTask)
-	automation := surfaceEnabled(mcpprofile.SurfaceAutomation)
-	return []profileToolGroup{
-		{name: "automation", enabled: automation, register: func(s *Server) { s.registerAutomationTools() }},
-		{name: "configuration-workflows", enabled: func(ctx mcpprofile.Context) bool { return config(ctx) || external(ctx) }, register: func(s *Server) { s.registerConfigWorkflowTools() }},
-		{name: "configuration-agents", enabled: func(ctx mcpprofile.Context) bool { return config(ctx) || external(ctx) }, register: func(s *Server) { s.registerConfigAgentTools() }},
-		{name: "configuration-mcp", enabled: func(ctx mcpprofile.Context) bool { return config(ctx) || external(ctx) }, register: func(s *Server) { s.registerConfigMcpTools() }},
-		{name: "configuration-prompts", enabled: func(ctx mcpprofile.Context) bool { return config(ctx) || external(ctx) }, register: func(s *Server) { s.registerConfigPromptTools() }},
-		{name: "configuration-executors", enabled: func(ctx mcpprofile.Context) bool { return config(ctx) || external(ctx) }, register: func(s *Server) { s.registerConfigExecutorTools() }},
-		{name: "configuration-tasks", enabled: func(ctx mcpprofile.Context) bool { return config(ctx) || external(ctx) }, register: func(s *Server) { s.registerConfigTaskTools() }},
-		{name: "configuration-settings", enabled: func(ctx mcpprofile.Context) bool { return config(ctx) || external(ctx) }, register: func(s *Server) { s.registerConfigSettingsTools() }},
-		{name: "external-create-task", enabled: external, register: func(s *Server) { s.registerCreateTaskTool() }},
-		{name: "external-questions", enabled: external, register: func(s *Server) { s.registerQuestionAnsweringTools() }},
-		{name: "external-agent-permissions", enabled: external, register: func(s *Server) { s.registerAgentPermissionTools() }},
-		// Dependency edges are manageable wherever a task can be created.
-		{name: "task-dependencies", enabled: func(ctx mcpprofile.Context) bool { return kanban(ctx) || external(ctx) }, register: func(s *Server) { s.registerTaskDependencyTools() }},
-		{name: "kanban-task", enabled: kanban, register: func(s *Server) { s.registerKanbanTools() }},
-		{name: "task-pr-links", enabled: andProfilePredicates(kanban, func(ctx mcpprofile.Context) bool {
-			return mcpproviders.Contains(ctx.Providers, mcpproviders.GitHub) ||
-				mcpproviders.Contains(ctx.Providers, mcpproviders.GitLab)
-		}), register: func(s *Server) { s.registerTaskPRLinkTools() }},
-		{name: "github-pr", enabled: andProfilePredicates(kanban, func(ctx mcpprofile.Context) bool { return mcpproviders.Contains(ctx.Providers, mcpproviders.GitHub) }), register: func(s *Server) { s.registerPRAutomationTools() }},
-		{name: "gitlab-mr", enabled: andProfilePredicates(kanban, func(ctx mcpprofile.Context) bool { return mcpproviders.Contains(ctx.Providers, mcpproviders.GitLab) }), register: func(s *Server) { s.registerMRAutomationTools() }},
-		{name: "user-question", enabled: capabilityEnabled(mcpprofile.CapabilityUserQuestion), register: func(s *Server) { s.registerInteractionTools() }},
-		{name: "parent-question", enabled: andProfilePredicates(kanban, capabilityEnabled(mcpprofile.CapabilityParentQuestion)), register: func(s *Server) { s.registerParentQuestionTool() }},
-		{name: "plan", enabled: func(ctx mcpprofile.Context) bool { return kanban(ctx) || office(ctx) }, register: func(s *Server) { s.registerPlanTools() }},
-		{name: "rich-output", enabled: func(ctx mcpprofile.Context) bool { return kanban(ctx) || office(ctx) }, register: func(s *Server) { s.registerRichOutputTool() }},
-		{name: "walkthrough", enabled: kanban, register: func(s *Server) { s.registerWalkthroughTools() }},
-		{name: "review", enabled: kanban, register: func(s *Server) { s.registerReviewTools() }},
-		{name: "related-tasks", enabled: func(ctx mcpprofile.Context) bool { return kanban(ctx) || office(ctx) }, register: func(s *Server) { s.registerRelatedTasksTool() }},
-		{name: "office-documents", enabled: office, register: func(s *Server) { s.registerTaskDocumentTools() }},
-		{name: "task-branch-sources", enabled: kanban, register: func(s *Server) {
-			s.registerAddBranchToTaskTool()
-			s.registerAddWorkspaceSourcesTool()
-			s.registerUpdateRepositoryBaseBranchTool()
-		}},
-		{name: "step-completion", enabled: func(ctx mcpprofile.Context) bool { return kanban(ctx) || office(ctx) }, register: func(s *Server) { s.registerStepCompleteTool() }},
-		{name: "task-title", enabled: andProfilePredicates(kanban, capabilityEnabled(mcpprofile.CapabilityTaskTitle)), register: func(s *Server) { s.registerSetTaskTitleTool() }},
-		{name: "diagnostics", enabled: kanban, register: func(s *Server) { s.registerDiagnosticBundleTool() }},
-		{name: "canvas-authoring", enabled: andProfilePredicates(kanban, capabilityEnabled(mcpprofile.CapabilityCanvas)), register: func(s *Server) { s.registerCanvasTools() }},
-	}
+func (s *Server) registerTaskTransferTool() {
+	s.mcpServer.AddTool(
+		mcp.NewTool("transfer_task_kandev",
+			mcp.WithDescription("Atomically transfer one exact task identity to an authorized workspace and equivalent workflow lane. Requires the current source placement and generation, a unique idempotency key, and the preserve-task-identity-v1 policy. Ordinary task agents cannot access this tool."),
+			mcp.WithReadOnlyHintAnnotation(false),
+			mcp.WithDestructiveHintAnnotation(true),
+			mcp.WithIdempotentHintAnnotation(true),
+			mcp.WithOpenWorldHintAnnotation(false),
+			mcp.WithString("task_id", mcp.Required(), mcp.Description("Exact task UUID to preserve")),
+			mcp.WithString("expected_source_workspace_id", mcp.Required()),
+			mcp.WithString("expected_source_workflow_id", mcp.Required()),
+			mcp.WithString("expected_source_workflow_step_id", mcp.Required()),
+			mcp.WithString("expected_task_updated_at", mcp.Required(), mcp.Description("Current task updated_at in RFC3339Nano format")),
+			mcp.WithString("destination_workspace_id", mcp.Required()),
+			mcp.WithString("destination_workflow_id", mcp.Required()),
+			mcp.WithString("destination_workflow_step_id", mcp.Description("Stable destination lane ID; provide this or destination_workflow_step_name")),
+			mcp.WithString("destination_workflow_step_name", mcp.Description("Exact destination lane name; accepted only when uniquely mapped")),
+			mcp.WithString("idempotency_key", mcp.Required()),
+			mcp.WithString("preservation_policy", mcp.Required(), mcp.Description("Must be preserve-task-identity-v1")),
+		),
+		s.wrapHandler("transfer_task_kandev", s.transferTaskHandler()),
+	)
 }
 
 func (s *Server) registerAgentPermissionTools() {
@@ -1133,16 +1641,11 @@ func (s *Server) registerAgentPermissionTools() {
 	)
 }
 
-// registerTools registers MCP tools from the declarative profile registry.
-// Each group owns one additive capability or base surface. The registry is
-// backend-owned: an agent receives the result, not an arbitrary tool list.
+// registerTools assembles the selected packages before publishing their views.
 func (s *Server) registerTools() {
-	for _, group := range s.profileToolGroups() {
-		if group.enabled(s.profile) {
-			group.register(s)
-		}
-	}
-	if s.profile.Surface != mcpprofile.SurfaceAutomation {
+	s.registerContextTools()
+	if s.profile.Surface != mcpprofile.SurfaceProjectCoordinator &&
+		s.profile.Surface != mcpprofile.SurfaceProjectWorker {
 		s.registerPluginTools()
 	}
 	s.logger.Info("registered MCP tools",
@@ -1152,42 +1655,17 @@ func (s *Server) registerTools() {
 	s.rebuildToolArgumentValidators()
 }
 
-// registerAutomationTools composes the fixed coordinator catalog from the
-// existing read/task lifecycle registrations, then removes every mutation or
-// task-local capability that is not part of the automation authority. Keeping
-// this allowlist next to the profile registry makes accidental additions
-// visible in the catalog test instead of silently expanding automation power.
+// registerAutomationTools retains the fixed automation authority.
 func (s *Server) registerAutomationTools() {
-	s.registerKanbanTools()
+	s.registerCoreDiscoveryTools()
+	s.registerCoreTaskTools()
+	s.registerTaskExecutionTools()
+	s.registerListRepositoriesTool()
 	s.registerTaskDependencyTools()
 	s.registerRelatedTasksTool()
 	s.registerQuestionAnsweringTools()
 	s.registerAgentPermissionTools()
-	s.registerConfigWorkflowTools()
-	s.registerConfigExecutorTools()
-	s.mcpServer.DeleteTools(
-		"delete_task_kandev",
-		"update_task_state_kandev",
-		"create_workflow_kandev",
-		"update_workflow_kandev",
-		"delete_workflow_kandev",
-		"import_workflow_kandev",
-		"export_workflow_kandev",
-		"create_workflow_step_kandev",
-		"update_workflow_step_kandev",
-		"delete_workflow_step_kandev",
-		"reorder_workflow_steps_kandev",
-		"update_agent_kandev",
-		"create_agent_profile_kandev",
-		"delete_agent_profile_kandev",
-		"list_agent_profiles_kandev",
-		"update_agent_profile_kandev",
-		"get_mcp_config_kandev",
-		"update_mcp_config_kandev",
-		"create_executor_profile_kandev",
-		"update_executor_profile_kandev",
-		"delete_executor_profile_kandev",
-	)
+	s.mcpServer.DeleteTools("delete_task_kandev")
 }
 
 func (s *Server) registerDiagnosticBundleTool() {
@@ -1204,111 +1682,29 @@ func (s *Server) registerDiagnosticBundleTool() {
 	)
 }
 
-func (s *Server) registerKanbanTools() {
-	// Use NewToolWithRawSchema for parameter-less tools to ensure the schema
-	// includes "properties": {}. The default ToolInputSchema type in mcp-go uses
-	// omitempty which drops empty properties maps, causing OpenAI API validation
-	// errors ("object schema missing properties").
-	s.mcpServer.AddTool(
-		mcp.NewToolWithRawSchema("list_workspaces_kandev",
-			"List all workspaces. Use this first to get workspace IDs.",
-			json.RawMessage(`{"type":"object","properties":{}}`),
-		),
-		s.wrapHandler("list_workspaces_kandev", s.listWorkspacesHandler()),
-	)
-	s.mcpServer.AddTool(
-		mcp.NewTool("list_workflows_kandev",
-			mcp.WithDescription("List all workflows in a workspace."),
-			mcp.WithString("workspace_id", mcp.Required(), mcp.Description("The workspace ID")),
-		),
-		s.wrapHandler("list_workflows_kandev", s.listWorkflowsHandler()),
-	)
-	s.mcpServer.AddTool(
-		mcp.NewTool("list_workflow_steps_kandev",
-			mcp.WithDescription("List all workflow steps in a workflow."),
-			mcp.WithString("workflow_id", mcp.Required(), mcp.Description("The workflow ID")),
-		),
-		s.wrapHandler("list_workflow_steps_kandev", s.listWorkflowStepsHandler()),
-	)
-	s.mcpServer.AddTool(
-		mcp.NewTool("list_tasks_kandev",
-			mcp.WithDescription("List all tasks in a workflow. Each task includes its associated GitHub pull requests (number, url, title, state) under the \"prs\" field when any exist — use the PR state (open/closed/merged) to find tasks whose work has landed."),
-			mcp.WithString("workflow_id", mcp.Required(), mcp.Description("The workflow ID")),
-		),
-		s.wrapHandler("list_tasks_kandev", s.listTasksHandler()),
-	)
+func (s *Server) registerTaskExecutionTools() {
 	s.registerCreateTaskTool()
-	s.mcpServer.AddTool(
-		mcp.NewToolWithRawSchema("list_agents_kandev",
-			"List all configured agents with their profiles. Use this to find available agent_profile_ids for create_task_kandev and spawn_session_kandev.",
-			json.RawMessage(`{"type":"object","properties":{}}`),
-		),
-		s.wrapHandler("list_agents_kandev", s.listAgentsHandler()),
-	)
-	s.mcpServer.AddTool(
-		mcp.NewTool("list_executor_profiles_kandev",
-			mcp.WithDescription("List all profiles for an executor. Use this to find available executor_profile_ids for create_task_kandev. Standard executor IDs: exec-local (standalone process), exec-worktree (git worktree), exec-local-docker (Docker container), exec-sprites (cloud)."),
-			mcp.WithString("executor_id", mcp.Required(), mcp.Description("The executor ID (e.g. exec-local, exec-worktree, exec-local-docker, exec-sprites)")),
-		),
-		s.wrapHandler("list_executor_profiles_kandev", s.listExecutorProfilesHandler()),
-	)
-	s.mcpServer.AddTool(
-		mcp.NewTool("update_task_kandev",
-			mcp.WithDescription("Update an existing task."),
-			mcp.WithString("task_id", mcp.Required(), mcp.Description("The task ID")),
-			mcp.WithString("title", mcp.MaxLength(service.TaskTitleMaxLength), mcp.Description("New concise task title (maximum 60 characters)")),
-			mcp.WithString("description", mcp.Description("New description")),
-			mcp.WithString("state", mcp.Description("New state: not_started, in_progress, etc.")),
-			mcp.WithString("deferred_launch_prompt", mcp.Description("Replace the prompt a not-yet-started task will launch with. Only valid for a task created with blocked_by (+ start_agent), whose launch is still waiting on its dependencies — use it to refresh a brief that went stale while the chain ran. Rejected once the task has started; send new context with message_task_kandev instead. When this is rejected, no other field in the same call is applied.")),
-		),
-		s.wrapHandler("update_task_kandev", s.updateTaskHandler()),
-	)
-	s.mcpServer.AddTool(
-		mcp.NewTool("move_task_kandev",
-			mcp.WithDescription(`Move a task to a different workflow step. When the source session is mid-turn (RUNNING), the move is deferred to turn-end automatically — prompt is optional (use it for cross-agent hand-offs). Idle-session and admin moves apply immediately. Returns a move-result envelope: "disposition" is "applied" when the move committed immediately or "deferred" when it was recorded for turn-end, "task" is the moved (or target-step) task, and an optioned move also returns "move_id" and the accepted "entry_options" so you can correlate the one-shot override with the eventual entry.`),
-			mcp.WithString("task_id", mcp.Required(), mcp.Description("The task ID")),
-			mcp.WithString("workflow_id", mcp.Required(), mcp.Description("Target workflow ID")),
-			mcp.WithString("workflow_step_id", mcp.Required(), mcp.Description("Target workflow step ID")),
-			mcp.WithNumber("position", mcp.Description("Position within the step (0-based)")),
-			mcp.WithString("prompt", mcp.Description("Optional hand-off message for the receiving agent at the new step. Mid-turn moves are always deferred; include a prompt when the next agent needs context (e.g. QA → review). Omit for self-moves like Work → Done.")),
-			moveTaskEntryOptionsToolOption(),
-		),
-		s.wrapHandler("move_task_kandev", s.moveTaskHandler()),
-	)
-	s.mcpServer.AddTool(
-		mcp.NewTool("delete_task_kandev",
-			mcp.WithDescription("Delete a task permanently. Use to clean up orphaned, duplicate, or test tasks you no longer need. This cannot be undone — prefer archive_task_kandev when the task may still be wanted. Restoring an archived task is a user action done from the UI, not via MCP."),
-			mcp.WithReadOnlyHintAnnotation(false),
-			mcp.WithDestructiveHintAnnotation(true),
-			mcp.WithIdempotentHintAnnotation(false),
-			mcp.WithOpenWorldHintAnnotation(false),
-			mcp.WithString("task_id", mcp.Required(), mcp.Description("The task ID to delete")),
-		),
-		s.wrapHandler("delete_task_kandev", s.deleteTaskHandler()),
-	)
-	s.mcpServer.AddTool(
-		mcp.NewTool("archive_task_kandev",
-			mcp.WithDescription("Archive a task. The task is hidden from active board views but kept in the database. Use to tidy up finished or abandoned tasks. Archiving an already-archived task is a no-op that succeeds with already_archived: true. Unarchiving is a user action done from the UI, not via MCP."),
-			mcp.WithReadOnlyHintAnnotation(false),
-			mcp.WithDestructiveHintAnnotation(false),
-			mcp.WithIdempotentHintAnnotation(true),
-			mcp.WithOpenWorldHintAnnotation(false),
-			mcp.WithString("task_id", mcp.Required(), mcp.Description("The task ID to archive")),
-		),
-		s.wrapHandler("archive_task_kandev", s.archiveTaskHandler()),
-	)
+	s.registerUpdateTaskTool()
+	messageDescription := `Send a prompt to a Kandev task session. The primary session is used by default. If terminal, try the newest eligible session or use spawn_session_kandev. delivery_mode="queued" waits for turn end. Only a direct parent can use delivery_mode="interrupt". If cancellation is unsafe, the prompt remains queued. Use stop_task_kandev to halt a child. Pass reply_to_question_id to answer an autopilot child.`
+	messageDeliveryModes := []string{"queued", "interrupt"}
+	if s.profile.HasCapability(mcpprofile.CapabilityWorkspaceCollaborationReport) {
+		messageDescription += ` Use delivery_mode="report" with session_id to append a status report without waking or queueing the target. Reporting requires workspace collaboration, native task-write scope, and the report grant. Answer pending questions with a message. Returns "queued", "sent", "started", or "reported".`
+		messageDeliveryModes = append(messageDeliveryModes, "report")
+	} else {
+		messageDescription += ` Returns "queued", "sent", or "started".`
+	}
 	s.mcpServer.AddTool(
 		mcp.NewTool("message_task_kandev",
-			mcp.WithDescription(`Send a prompt to an existing Kandev task session, not a native subagent. Use delivery_mode="queued" (default) for information that can wait, or delivery_mode="interrupt" for urgent replacement work on a running direct child; non-parent interrupts fail and if cancellation is unsafe, the prompt remains queued. Halt-only work uses stop_task_kandev. The primary session is used by default; if it is terminal, Kandev tries the newest session that can accept messages, or names spawn_session_kandev when none can. Pass reply_to_question_id for an autopilot child question. Returns "queued", "sent", or "started".`),
-			mcp.WithString("task_id", mcp.Required(), mcp.Description("The target task's full UUID (not a truncated prefix)")),
-			mcp.WithString("session_id", mcp.Description("Optional target session ID (must belong to task_id). Omit to message the task's primary session. Required when messaging a sibling session on your OWN task (task_id may then be your own task ID) — e.g. a session you spawned with spawn_session_kandev.")),
-			mcp.WithString("prompt", mcp.Required(), mcp.Description("The message to deliver to the task's agent")),
+			mcp.WithDescription(messageDescription),
+			mcp.WithString("task_id", mcp.Required(), mcp.Description("Full target task UUID.")),
+			mcp.WithString("session_id", mcp.Description("Session in task_id. Required for a sibling session on your task.")),
+			mcp.WithString("prompt", mcp.Required()),
 			mcp.WithString("delivery_mode",
-				mcp.Enum("queued", "interrupt"),
+				mcp.Enum(messageDeliveryModes...),
 				mcp.DefaultString("queued"),
-				mcp.Description(`How to deliver this message if the target is currently running/starting. "queued" (default): wait for the current turn to finish, like any other peer message. "interrupt": cancel the target's current turn now and deliver this message immediately instead — only allowed when you are the target task's direct parent; requesting "interrupt" as a non-parent is rejected with an error rather than silently queued.`),
 			),
-			mcp.WithString("reply_to_question_id", mcp.Description("Optional question ID from an autopilot child. When set, the direct parent answer is recorded against that pending question and the delivery is idempotent.")),
+			mcp.WithString("reply_to_question_id", mcp.Description("Records the direct parent's answer idempotently.")),
+			mcp.WithString("operation_id", mcp.Description(`Kanban send ID. Use 1-128 letters, digits, dots, underscores, colons or hyphens. After timeout, check get_task_message_operation_kandev. Identical replay returns the prior outcome. Changed arguments return operation_id_conflict. Omit for "report".`)),
 		),
 		s.wrapHandler("message_task_kandev", s.messageTaskHandler()),
 	)
@@ -1324,135 +1720,126 @@ func (s *Server) registerKanbanTools() {
 		s.wrapHandler("stop_task_kandev", s.stopTaskHandler()),
 	)
 	s.registerSpawnSessionTool()
+}
+
+func (s *Server) registerUpdateTaskTool() {
 	s.mcpServer.AddTool(
-		mcp.NewTool("get_task_conversation_kandev",
-			mcp.WithDescription("Get conversation history for a task. If session_id is omitted, the primary session is used."),
+		mcp.NewTool("update_task_kandev",
+			mcp.WithDescription("Update an existing task."),
 			mcp.WithString("task_id", mcp.Required(), mcp.Description("The task ID")),
-			mcp.WithString("session_id", mcp.Description("Optional session ID (must belong to task_id)")),
-			mcp.WithNumber("limit", mcp.Description("Optional page size (defaults to backend setting, max backend-capped)")),
-			mcp.WithString("before", mcp.Description("Optional cursor message ID to fetch messages before this ID")),
-			mcp.WithString("after", mcp.Description("Optional cursor message ID to fetch messages after this ID")),
-			mcp.WithString("sort", mcp.Description("Optional sort order: asc or desc")),
-			mcp.WithArray("message_types", mcp.Description("Optional message type filters (e.g. message, tool_call, error)"), mcp.Items(map[string]any{"type": "string"})),
+			mcp.WithString("title", mcp.MaxLength(taskcontract.TaskTitleMaxLength), mcp.Description("New concise task title (maximum 60 characters)")),
+			mcp.WithString("description", mcp.Description("New description")),
+			mcp.WithString("priority", mcp.Enum(models.TaskPriorityCritical, models.TaskPriorityHigh, models.TaskPriorityMedium, models.TaskPriorityLow), mcp.Description("New task priority")),
+			mcp.WithString("state", mcp.Description("New state: not_started, in_progress, etc.")),
+			mcp.WithString("deferred_launch_prompt", mcp.Description("Replace the prompt a not-yet-started task will launch with. Only valid for a task created with blocked_by (+ start_agent), whose launch is still waiting on its dependencies — use it to refresh a brief that went stale while the chain ran. Rejected once the task has started; send new context with message_task_kandev instead. When this is rejected, no other field in the same call is applied.")),
 		),
-		s.wrapHandler("get_task_conversation_kandev", s.getTaskConversationHandler()),
+		s.wrapHandler("update_task_kandev", s.updateTaskHandler()),
 	)
-	s.registerListTaskSessionsTool()
 }
 
 func (s *Server) registerPRAutomationTools() {
 	s.mcpServer.AddTool(
-		mcp.NewToolWithRawSchema("get_task_pr_automation_kandev",
-			"Get the current task's GitHub PR automation settings, including lifecycle notification switches. "+
-				"The five automation switches are scoped per linked PR; pr_options carries one entry per PR "+
-				"(repository_id, pr_number, and the five booleans). The top-level booleans are an aggregate "+
-				"that reports true only when every linked PR has that switch on and at least one PR is linked "+
-				"— use them to check whether a task-wide enable fully took, and use pr_options for anything "+
-				"PR-specific.",
-			json.RawMessage(`{"type":"object","properties":{}}`),
-		),
-		s.wrapHandler("get_task_pr_automation_kandev", s.getTaskPRAutomationHandler()),
-	)
-	s.mcpServer.AddTool(
-		mcp.NewTool("update_task_pr_automation_kandev",
+		mcp.NewTool("report_change_request_auto_fix_outcome_kandev",
 			mcp.WithDescription(
-				"Update this task's PR automation options (auto-fix, auto-merge, and lifecycle notifications). "+
-					"The five switches are scoped per linked PR: pass both repository_id and pr_number to target "+
-					"one linked PR, or omit both to apply the change to every PR currently linked to the task "+
-					"(unchanged default behavior). auto_fix_prompt_override applies task-wide regardless of PR identity.",
-			),
-			mcp.WithString("repository_id", mcp.Description("Target one linked PR's repository_id; must be paired with pr_number. Omit both to apply to every linked PR.")),
-			mcp.WithNumber("pr_number", mcp.Description("Target one linked PR's number; must be paired with repository_id. Omit both to apply to every linked PR.")),
-			mcp.WithBoolean("auto_fix_enabled", mcp.Description("Enable or disable auto-fix when CI checks fail")),
-			mcp.WithBoolean("auto_merge_enabled", mcp.Description("Enable or disable auto-merge when PR passes all checks")),
-			mcp.WithString("auto_fix_prompt_override", mcp.Description("Custom prompt for auto-fix (empty string clears the override). Task-wide; not affected by repository_id/pr_number.")),
-			mcp.WithBoolean("prompt_on_review_requested", mcp.Description("Prompt this task's agent when a review is requested for the authenticated user")),
-			mcp.WithBoolean("prompt_on_merged", mcp.Description("Prompt this task's agent once when the linked PR becomes merged")),
-			mcp.WithBoolean("prompt_on_closed", mcp.Description("Prompt this task's agent once when the linked PR becomes closed without merge")),
-		),
-		s.wrapHandler("update_task_pr_automation_kandev", s.updateTaskPRAutomationHandler()),
-	)
-	s.mcpServer.AddTool(
-		mcp.NewTool("report_pr_auto_fix_outcome_kandev",
-			mcp.WithDescription(
-				"Report the one explicit outcome for the current Kandev-dispatched auto-fix turn. "+
+				"Report the one explicit outcome for the current Kandev-dispatched change request auto-fix turn. "+
 					"Use this tool only when this turn received the server-owned outcome protocol. "+
-					"Do not use it for manual PR fixup, sibling review messages, or instructions carried over from an earlier auto-fix turn. "+
+					"Do not use it for manual fixup, sibling review messages, or instructions carried over from an earlier auto-fix turn. "+
 					"Tool availability or enabled automation settings alone do not establish an obligation to report. "+
 					"Use action_taken when a concrete provider-visible change was made, "+
 					"non_actionable when the feedback identifies no change this task can make, "+
 					"or blocked when an external condition prevents the needed change. "+
 					"Report exactly once for the dispatched turn. "+
-					"The task, session, turn, and PR are bound by Kandev and are not tool arguments.",
+					"The task, session, turn, provider, and change request are bound by Kandev and are not tool arguments.",
 			),
 			mcp.WithString("outcome", mcp.Required(), mcp.Enum("action_taken", "non_actionable", "blocked"), mcp.Description("The disposition of this auto-fix turn.")),
 			mcp.WithString("summary", mcp.Required(), mcp.Description("A short plain-text explanation of the outcome.")),
 		),
-		s.wrapHandler("report_pr_auto_fix_outcome_kandev", s.reportTaskPRAutoFixOutcomeHandler()),
+		s.wrapHandler("report_change_request_auto_fix_outcome_kandev", s.reportTaskChangeRequestAutoFixOutcomeHandler()),
 	)
 }
 
 func (s *Server) registerTaskPRLinkTools() {
 	s.mcpServer.AddTool(
-		mcp.NewTool("link_task_pr_kandev", taskPRLinkToolOptions(false)...),
-		s.wrapHandler("link_task_pr_kandev", s.taskPRLinkHandler("link_task_pr_kandev")),
+		mcp.NewToolWithRawSchema("get_task_change_requests_kandev",
+			"Get the current task's linked GitHub pull requests and GitLab merge requests, automation settings, and provider capabilities. The task is bound to the calling session and is not a tool argument.",
+			json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
+		),
+		s.wrapHandler("get_task_change_requests_kandev", s.getTaskChangeRequestsHandler()),
 	)
 	s.mcpServer.AddTool(
-		mcp.NewTool("unlink_task_pr_kandev", taskPRLinkToolOptions(false)...),
-		s.wrapHandler("unlink_task_pr_kandev", s.taskPRLinkHandler("unlink_task_pr_kandev")),
+		mcp.NewToolWithRawSchema("manage_task_change_request_kandev",
+			"Link, unlink, or replace a GitHub pull request or GitLab merge request for a task. Explicit management requires task_id, provider, the Kandev repository ID, and a positive change request number; for link, the repository ID must be attached to the target task. Replacement requires the complete old identity and keeps both identities on the same provider. For an observation-only link, send operation=link with association_mode=observation and a full GitHub pull request url; it binds to the calling task, resolves one unique authorized workspace repository even outside the task checkout, and never changes comparisons or grants automation. Observation links reject mixed identity fields; detached associations stay suppressed and ambiguous or inaccessible targets return unavailable.",
+			taskChangeRequestToolSchema(),
+		),
+		s.wrapHandler("manage_task_change_request_kandev", s.manageTaskChangeRequestHandler()),
 	)
 	s.mcpServer.AddTool(
-		mcp.NewTool("replace_task_pr_kandev", taskPRLinkToolOptions(true)...),
-		s.wrapHandler("replace_task_pr_kandev", s.taskPRLinkHandler("replace_task_pr_kandev")),
+		mcp.NewToolWithRawSchema("update_task_change_request_automation_kandev",
+			"Update automation switches for one linked change request or for explicitly selected providers on the current task. Task prompts are provider-scoped and task-level; association targets cannot set a prompt. The task is bound to the calling session and is not a tool argument.",
+			taskChangeRequestAutomationToolSchema(),
+		),
+		s.wrapHandler("update_task_change_request_automation_kandev", s.updateTaskChangeRequestAutomationHandler()),
 	)
 }
 
-func taskPRLinkToolOptions(replace bool) []mcp.ToolOption {
-	options := []mcp.ToolOption{
-		mcp.WithDescription("Manage an explicit GitHub PR or GitLab MR association. Provide task_id, provider, canonical repository_id, and pull-request or merge-request number."),
-		mcp.WithString(mcpKeyTaskID, mcp.Required(), mcp.Description("Target task identifier")),
-		mcp.WithString("provider", mcp.Required(), mcp.Description("Provider identity: github or gitlab")),
-		mcp.WithString("repository_id", mcp.Required(), mcp.Description("Canonical task repository identity")),
-		mcp.WithNumber("number", mcp.Required(), mcp.Description("Pull request or merge request number")),
-	}
-	if replace {
-		options[0] = mcp.WithDescription("Replace an explicit GitHub PR or GitLab MR association. Provide task_id, provider, canonical repository_id, and pull-request or merge-request number. The old and new associations must use the same provider.")
-		options = append(options,
-			mcp.WithString("old_provider", mcp.Required(), mcp.Description("Current association provider identity: github or gitlab")),
-			mcp.WithString("old_repository_id", mcp.Required(), mcp.Description("Current association canonical repository identity")),
-			mcp.WithNumber("old_number", mcp.Required(), mcp.Description("Current pull request or merge request number")),
-		)
-	}
-	return options
+func taskChangeRequestAutomationToolSchema() json.RawMessage {
+	return json.RawMessage(`{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": {"type": "string", "enum": ["association", "task"]},
+        "provider": {"type": "string", "enum": ["github", "gitlab"]},
+        "repository_id": {"type": "string", "minLength": 1},
+        "number": {"type": "integer", "minimum": 1},
+        "providers": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "enum": ["github", "gitlab"]}
+        }
+      },
+      "required": ["scope"]
+    },
+    "patch": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "auto_fix_enabled": {"type": "boolean"},
+        "auto_merge_enabled": {"type": "boolean"},
+        "prompt_on_review_requested": {"type": "boolean"},
+        "prompt_on_merged": {"type": "boolean"},
+        "prompt_on_closed": {"type": "boolean"},
+        "auto_fix_prompt_override": {"type": "string"}
+      }
+    }
+  },
+  "required": ["target", "patch"]
+}`)
 }
 
-func (s *Server) registerMRAutomationTools() {
-	s.mcpServer.AddTool(
-		mcp.NewToolWithRawSchema("get_task_mr_automation_kandev",
-			"Get the current task's GitLab MR automation settings, including lifecycle notification switches.",
-			json.RawMessage(`{"type":"object","properties":{}}`),
-		),
-		s.wrapHandler("get_task_mr_automation_kandev", s.getTaskMRAutomationHandler()),
-	)
-	s.mcpServer.AddTool(
-		mcp.NewTool("update_task_mr_automation_kandev",
-			mcp.WithDescription("Update this task's GitLab merge request automation options (auto-fix, auto-merge, "+
-				"and lifecycle notifications). The five switches are per merge request: pass repository_id, "+
-				"project_path and mr_iid together to target one linked MR, or omit all three to apply them to "+
-				"every MR linked to this task. auto_fix_prompt_override applies to every linked MR regardless "+
-				"of MR identity."),
-			mcp.WithString("repository_id", mcp.Description("Repository ID of the linked MR to target (omit to target every linked MR)")),
-			mcp.WithString("project_path", mcp.Description("Project path of the linked MR to target, e.g. group/project")),
-			mcp.WithNumber("mr_iid", mcp.Description("IID of the linked MR to target")),
-			mcp.WithBoolean("auto_fix_enabled", mcp.Description("Enable or disable auto-fix when the linked MR's pipeline fails")),
-			mcp.WithBoolean("auto_merge_enabled", mcp.Description("Enable or disable auto-merge when the linked MR is ready")),
-			mcp.WithString("auto_fix_prompt_override", mcp.Description("Task-level custom prompt for auto-fix; valid without linked MRs and not scoped by MR identity (empty string clears the override)")),
-			mcp.WithBoolean("prompt_on_review_requested", mcp.Description("Prompt this task's agent when a review is requested for the authenticated user")),
-			mcp.WithBoolean("prompt_on_merged", mcp.Description("Prompt this task's agent once when the linked MR becomes merged")),
-			mcp.WithBoolean("prompt_on_closed", mcp.Description("Prompt this task's agent once when the linked MR becomes closed without merge")),
-		),
-		s.wrapHandler("update_task_mr_automation_kandev", s.updateTaskMRAutomationHandler()),
-	)
+func taskChangeRequestToolSchema() json.RawMessage {
+	return json.RawMessage(`{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "operation": {"type": "string", "enum": ["link", "unlink", "replace"]},
+    "task_id": {"type": "string", "minLength": 1},
+    "url": {"type": "string", "minLength": 1},
+    "association_mode": {"type": "string", "enum": ["observation"]},
+    "provider": {"type": "string", "enum": ["github", "gitlab"]},
+    "repository_id": {"type": "string", "minLength": 1},
+    "number": {"type": "integer", "minimum": 1},
+    "old_provider": {"type": "string", "enum": ["github", "gitlab"]},
+    "old_repository_id": {"type": "string", "minLength": 1},
+    "old_number": {"type": "integer", "minimum": 1}
+  },
+  "required": ["operation"]
+}`)
 }
 
 // registerCreateTaskTool registers the create_task_kandev tool. Shared between
@@ -1460,39 +1847,45 @@ func (s *Server) registerMRAutomationTools() {
 // guidance differ by mode: in external mode there is no current task, so the
 // 'self' shorthand is omitted.
 func (s *Server) registerCreateTaskTool() {
-	toolDesc := `Create a persistent Kandev task or subtask and optionally start its agent. Use only for user-requested Kandev-tracked work; use the host's native subagent mechanism for ordinary delegation. Set parent_id="self" for a subtask of the current task and omit it for an unrelated top-level task. Subtasks inherit the parent's workspace, workflow, repository, profiles, executor, and materialized workspace unless the matching input overrides them. external_id provides create-if-absent idempotency and is not a lookup.`
-	parentDesc := "Parent task ID for subtasks. Use 'self' for a user-requested Kandev subtask or plan phase. Omit only for unrelated top-level tasks."
-	agentProfileDesc := "Agent profile ID to use. On a workflow step, the step's launch profile (its pinned profile, or the workflow default when unpinned) outranks it; otherwise an explicit agent_profile_id wins. When both are absent, current_task uses the verified creating session's profile and effective model, mode, and dynamic options for a session-bound call, then falls back to the current/source or parent profile without verified session context. workspace_default skips those task profiles and the creating session, then uses workflow profiles before the target workspace default. Explicit profiles do not copy creator-session runtime values. start_agent=false still needs a resolvable profile for later manual start. agent_profile_id is the launch profile only and does not set an Office task's assignee; set the Office assignee through the Office UI or PATCH /api/v1/office/tasks/:id with an assignee_agent_profile_id field in the request body. Agent callers need can_assign_tasks for this PATCH operation (agent_profile_id there is not recognized)."
+	toolDesc := `Create a persistent Kandev task or subtask only for requested Kandev tracking. Use the native subagent mechanism for ordinary delegation. Subtasks inherit parent defaults. Use external_id for idempotent creation.`
+	parentDesc := `Set parent_id="self" for a subtask. From a Kanban child, self creates a sibling. The common parent coordinates it. The creating session can still send messages. Omit for unrelated top-level tasks.`
+	currentTaskPolicy := "current_task inherits the verified creating session's profile and effective model, mode, and dynamic options. Without that session, it uses the source or parent profile."
 
 	if s.mode == ModeExternal {
-		toolDesc = `Create a persistent Kandev task and optionally start its agent from an external client. Use only for user-requested Kandev-tracked work; use the host's native subagent mechanism for ordinary delegation. Provide a repository for a top-level task; parent_id may target a known task when the user requested a subtask. external_id provides create-if-absent idempotency and is not a lookup.`
-		parentDesc = "Optional parent task ID. Omit for top-level tasks; provide an existing task ID only to create a subtask of that task."
-		agentProfileDesc = "Agent profile ID to use. On a workflow step, the step's launch profile (its pinned profile, or the workflow default when unpinned) outranks it; otherwise an explicit agent_profile_id wins. When both are absent, current_task uses the parent task profile because external mode has no creating session or current/source task context; workspace_default skips the parent profile, then uses workflow profiles before the target workspace default. External mode never copies creator-session runtime values. start_agent=false still needs a resolvable profile for later manual start. agent_profile_id is the launch profile only and does not set an Office task's assignee; set the Office assignee through the Office UI or PATCH /api/v1/office/tasks/:id with an assignee_agent_profile_id field in the request body. Agent callers need can_assign_tasks for this PATCH operation (agent_profile_id there is not recognized)."
+		toolDesc = `Create a persistent Kandev task from an external client. Use only for requested Kandev tracking. Use the host's native subagent mechanism for ordinary delegation. Supply a repository for a top-level task. Use external_id for idempotent creation.`
+		parentDesc = "Existing parent task ID for a requested subtask. Omit for top-level tasks."
+		currentTaskPolicy = "For external calls, current_task uses the parent task profile. External mode never copies creator-session runtime values."
 	}
+	agentProfileDesc := "Accepts an agent profile ID only. A pinned step profile or its workflow default outranks an explicit ID. " +
+		"Omit this argument to use the configured policy. current_task and workspace_default are values of mcp_task_agent_profile_default. " +
+		currentTaskPolicy + " workspace_default uses workflow then workspace profiles. " +
+		"Explicit profiles use their own settings. A profile must resolve even with start_agent=false. Set an Office assignee separately."
 
 	s.mcpServer.AddTool(
 		mcp.NewTool("create_task_kandev",
 			mcp.WithDescription(toolDesc),
 			mcp.WithString("parent_id", mcp.Description(parentDesc)),
-			mcp.WithString("workspace_id", mcp.Description("The workspace ID. Auto-resolved if only one workspace exists. Defaulted from parent for subtasks when omitted.")),
-			mcp.WithString("workflow_id", mcp.Description("The workflow ID. Auto-resolved if the workspace has only one workflow. Defaulted from parent for subtasks when workspace_id is also omitted; if supplied, it must belong to the effective workspace_id.")),
-			mcp.WithString("workflow_step_id", mcp.Description("The workflow step ID (optional, auto-resolved if omitted; for subtasks, pass only with an explicit workflow_id)")),
-			mcp.WithString("workspace_mode", mcp.Enum("inherit_parent", "new_workspace"), mcp.Description("Optional materialized-workspace mode. Omit for subtasks to inherit the parent's workspace/worktree. inherit_parent requires parent_id and reuses the parent's materialized workspace/worktree; new_workspace requests a separate workspace/worktree.")),
-			mcp.WithString("title", mcp.Required(), mcp.MaxLength(service.TaskTitleMaxLength), mcp.Description("A concise, few-word task title (maximum 60 characters).")),
-			mcp.WithString("prompt", mcp.Description("The initial prompt for the task agent. This is the ONLY context the agent receives when it starts — treat it as the agent's first user message. For auto-started subtasks, provide a specific and detailed prompt; omitting it starts the task agent without task-specific context.")),
-			mcp.WithBoolean("autopilot", mcp.Description("Start this task in autopilot mode. Default: false. The value is fixed at creation and is not inherited by subtasks. The agent does not ask the user directly; it asks its direct parent only for critical decisions.")),
+			mcp.WithString("workspace_id", mcp.Description("Defaults to the parent workspace or the only workspace.")),
+			mcp.WithString("workflow_id", mcp.Description("Must belong to the effective workspace_id. Defaults to the parent workflow when workspace_id is also omitted, or the workspace's sole workflow.")),
+			mcp.WithString("workflow_step_id", mcp.Description("Optional step ID. For subtasks, pass only with an explicit workflow_id.")),
+			mcp.WithString("workspace_mode", mcp.Enum("inherit_parent", "new_workspace"), mcp.Description("For subtasks, omitting this field creates a separate workspace with fresh checkouts, like new_workspace. Use inherit_parent to share the parent's exact existing checkouts and files. inherit_parent requires parent_id. A different non-Kubernetes executor uses a separate child-owned workspace and does not copy uncommitted parent changes. Inherited sessions resume on their original executor. Kubernetes environments cannot be shared across tasks. Omit the field instead of sending blank input.")),
+			mcp.WithString("title", mcp.Required(), mcp.MaxLength(taskcontract.TaskTitleMaxLength), mcp.Description("A concise, few-word task title (maximum 60 characters).")),
+			mcp.WithString("prompt", mcp.Description("First message for the task agent. For auto-started subtasks, include the full context.")),
+			mcp.WithString("priority", mcp.Enum(models.TaskPriorityCritical, models.TaskPriorityHigh, models.TaskPriorityMedium, models.TaskPriorityLow), mcp.DefaultString(models.TaskPriorityMedium)),
+			mcp.WithBoolean("autopilot", mcp.Description("Fixed at creation. Defaults to false. Autopilot asks its direct parent for critical decisions.")),
 			mcp.WithString("agent_profile_id", mcp.Description(agentProfileDesc)),
-			mcp.WithString("executor_profile_id", mcp.Description("Executor profile ID to use (determines the runtime environment: local, worktree, docker, etc.). For subtasks, inherited from the parent session. For top-level tasks, ask the user which executor profile they want if not already known.")),
-			mcp.WithBoolean("start_agent", mcp.Description("Whether to auto-start an agent on the created task. Default: true — leave it true unless you specifically want a placeholder task with no agent running. Setting false leaves the task waiting for the user to click 'Start agent' in the UI; the prompt is preserved but no work happens automatically.")),
-			mcp.WithString("repository_id", mcp.Description("Repository ID. Required for top-level tasks unless local_path or repository_url is provided. For subtasks: optional — supply only when the subtask should target a different repo than the parent.")),
-			mcp.WithString("local_path", mcp.Description("Local repository folder path (e.g. '/Users/me/projects/myrepo'). Will create/find the repository automatically. Preferred for local worktree flow. For subtasks: supply only when the subtask should target a different repo than the parent.")),
-			mcp.WithString("repository_url", mcp.Description("Repository URL, GitHub pull request URL, or GitLab merge request URL (for example 'https://github.com/owner/repo'). A contribution URL attaches the task to that existing contribution and prepares its source branch. For subtasks: supply only when the subtask should target a different repo than the parent.")),
-			mcp.WithString("base_branch", mcp.Description("Base branch for the repository (e.g. 'main'). Optional. Defaults: same-repo subtasks inherit the parent's base_branch; cross-repo subtasks and top-level tasks fall back to the repository's default_branch (visible via list_repositories_kandev).")),
-			mcp.WithString("external_id", mcp.Description("A stable identifier from your own system (issue key, webhook delivery ID, a UUID you generated). Creating a task twice with the same external_id in the same workspace returns the first task instead of making a duplicate — use it when a retry or restart could re-run this call. Replay the same arguments you sent the first time. This creates the task when nothing holds the identity yet — it is not a lookup.")),
+			mcp.WithString("executor_profile_id", mcp.Description("Executor profile ID. Subtasks inherit it from the parent session. For top-level tasks, ask which executor to use if unknown.")),
+			mcp.WithBoolean("start_agent", mcp.Description("Defaults to true. Use false to save the task and prompt for a manual start.")),
+			mcp.WithString("repository_id", mcp.Description("Repository ID. Top-level tasks need this, local_path, or repository_url. For subtasks, supply a locator only to change repositories.")),
+			mcp.WithString("local_path", mcp.Description("Find or create a local repository.")),
+			mcp.WithString("repository_url", mcp.Description("Repository, GitHub pull request, or GitLab merge request URL. A contribution URL attaches its source branch.")),
+			mcp.WithString("base_branch", mcp.Description("Defaults to the parent base for same-repository subtasks or the repository default.")),
+			mcp.WithString("external_id", mcp.Description("Workspace-scoped create key. Reuse identical arguments on retry to return the original task.")),
 			mcp.WithArray("blocked_by",
 				mcp.Description(blockedByParamDesc),
 				mcp.Items(map[string]any{"type": "string"}),
 			),
+			mcp.WithArray("related_task_ids", mcp.Description("Nonblocking links to related tasks."), mcp.Items(map[string]any{"type": "string"})),
 			mcp.WithBoolean("start_when_unblocked", mcp.Description(startWhenUnblockedParamDesc)),
 		),
 		s.wrapHandler("create_task_kandev", s.createTaskHandler()),
@@ -1503,15 +1896,9 @@ func (s *Server) registerCreateTaskTool() {
 // constants because the same guidance has to appear on the two dependency tools
 // below and must not drift between them.
 const (
-	blockedByParamDesc = "Task IDs this task depends on: it will not start until every one of them completes SUCCESSFULLY. " +
-		"Use this — not parent_id — to express ordering. A subtask means \"part of\"; a dependency means \"not until\". " +
-		"Decomposing a plan into ordered phases is N sibling tasks chained with blocked_by, NOT N subtasks started at once. " +
-		"A predecessor that ends FAILED or CANCELLED halts the chain and needs human action; it will not retry itself."
+	blockedByParamDesc = "Each predecessor must succeed before launch. Chain siblings for ordered phases. Failed or cancelled predecessors need human action."
 
-	startWhenUnblockedParamDesc = "Whether to start this task automatically once every task in blocked_by completes successfully. " +
-		"Defaults to true when blocked_by is non-empty, which is what chains ordered work: with blocked_by set, " +
-		"start_agent=true records this intent instead of launching now, so the whole chain does not start at once. " +
-		"Pass false to create the dependency edges with no automatic start at all."
+	startWhenUnblockedParamDesc = "Defaults to true with blocked_by. start_agent=true waits for predecessors to succeed. Use false to record dependencies without auto-start."
 )
 
 // registerTaskDependencyTools registers add/remove for task dependency edges.
@@ -1546,9 +1933,9 @@ Removing the last edge unblocks the task but does NOT start it: an automatic sta
 func (s *Server) registerSpawnSessionTool() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("spawn_session_kandev",
-			mcp.WithDescription(`Start an additional Kandev session on an existing task. This creates a persistent Kandev session/tab, not a native subagent; call it only when the user explicitly requests another Kandev session or a Kandev workflow requires session coordination. It does not create a task. Returns {task_id, session_id, state, agent_profile_id}; a workflow step may override the requested profile.`),
+			mcp.WithDescription(`Start an additional Kandev session on an existing task. This creates a persistent Kandev session/tab, not a native subagent; call it only when the user explicitly requests another Kandev session or a Kandev workflow requires session coordination. It does not create a task. Returns {task_id, session_id, state, agent_profile_id} for a distinct session; the resolved profile takes precedence over workflow session routing.`),
 			mcp.WithString("prompt", mcp.Required(), mcp.Description("The Kandev session's initial prompt. This is the ONLY context the new agent receives — be specific and detailed.")),
-			mcp.WithString("agent_profile_id", mcp.Description("Requested agent profile for the new session. Omit to inherit your session's profile; a workflow launch profile may override it.")),
+			mcp.WithString("agent_profile_id", mcp.Description("Requested agent profile takes precedence over workflow profiles. Omit to inherit your same-task session's profile, then the target task's primary-session profile. If neither resolves a profile, normal launch defaults or errors apply.")),
 			mcp.WithString("name", mcp.Description("Optional session name shown on the session tab (e.g. 'reviewer'). Helps the user tell concurrent sessions apart.")),
 			mcp.WithString("task_id", mcp.Description("Task to spawn the session on. Omit to use your current task.")),
 		),
@@ -1583,13 +1970,14 @@ func (s *Server) registerListTaskSessionsTool() {
 func (s *Server) registerAddBranchToTaskTool() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("add_branch_to_task_kandev",
-			mcp.WithDescription(`Attach another repository branch worktree to the current task for an additional PR or repository. This works only with the worktree executor. Single-repository tasks can omit the repository locator; multi-repository tasks must pass exactly one of repository_id, repository_url, or local_path. checkout_branch selects an existing branch; omit it to create a feature branch from base_branch. Returns worktree_path and task_workspace_path.`),
-			mcp.WithString("task_id", mcp.Description("The current task. Defaults to the current task when omitted.")),
-			mcp.WithString("repository_id", mcp.Description("Repository UUID. Optional for single-repo tasks (auto-resolved). Required for multi-repo tasks unless repository_url or local_path is supplied.")),
-			mcp.WithString("repository_url", mcp.Description("GitHub repository URL (e.g. 'https://github.com/owner/repo'). Alternative to repository_id when you don't have the UUID handy. The repository is found-or-created in the task's workspace.")),
-			mcp.WithString("local_path", mcp.Description("Local repository folder path (e.g. '/Users/me/projects/myrepo'). Alternative to repository_id for the local worktree flow. The repository is found-or-created in the task's workspace.")),
-			mcp.WithString("checkout_branch", mcp.Description("Existing branch to check out in the new worktree (e.g. a PR head branch). Empty to create a fresh feature branch from base_branch.")),
-			mcp.WithString("base_branch", mcp.Description("Branch to base the worktree on. Defaults to the repository's default_branch.")),
+			mcp.WithDescription(`Attach a branch worktree on a Local or Worktree executor. For multiple repositories, supply exactly one of repository_id, repository_url, or local_path unless using worktree_path. Returns worktree_path and task_workspace_path.`),
+			mcp.WithString("task_id", mcp.Description("Defaults to the current task.")),
+			mcp.WithString("repository_id"),
+			mcp.WithString("repository_url", mcp.Description("Find or create the workspace repository by GitHub URL.")),
+			mcp.WithString("local_path", mcp.Description("Find or create the workspace repository by local path.")),
+			mcp.WithString("worktree_path", mcp.Description("Existing linked worktree inside the task workspace. Attaches in place. If supplied, checkout_branch must match.")),
+			mcp.WithString("checkout_branch", mcp.Description("Existing branch to check out. Omit to create a feature branch from base_branch.")),
+			mcp.WithString("base_branch", mcp.Description("Base branch. Defaults to the repository default.")),
 		),
 		s.wrapHandler("add_branch_to_task_kandev", s.addBranchToTaskHandler()),
 	)
@@ -1672,6 +2060,10 @@ func (s *Server) addBranchToTaskHandler() server.ToolHandlerFunc {
 		if locatorCount(repositoryID, repositoryURL, localPath) > 1 {
 			return mcp.NewToolResultError("pass at most one of repository_id, repository_url, local_path"), nil
 		}
+		worktreePath := req.GetString("worktree_path", "")
+		if worktreePath != "" && locatorCount(repositoryID, repositoryURL, localPath) > 0 {
+			return mcp.NewToolResultError("worktree_path cannot be combined with repository_id, repository_url, or local_path"), nil
+		}
 		// repository_url is the tool-facing alias used by create_task_kandev;
 		// translate to github_url on the wire so the WS handler can reuse the
 		// same field name as the rest of the multi-repo payloads.
@@ -1680,6 +2072,7 @@ func (s *Server) addBranchToTaskHandler() server.ToolHandlerFunc {
 			mcpKeyRepositoryID:   repositoryID,
 			mcpKeyLocalPath:      localPath,
 			mcpKeyGitHubURL:      repositoryURL,
+			"worktree_path":      worktreePath,
 			mcpKeyCheckoutBranch: req.GetString(mcpKeyCheckoutBranch, ""),
 			mcpKeyBaseBranch:     req.GetString(mcpKeyBaseBranch, ""),
 		}
@@ -1749,7 +2142,7 @@ func (s *Server) updateRepositoryBaseBranchHandler() server.ToolHandlerFunc {
 func (s *Server) registerStepCompleteTool() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("step_complete_kandev",
-			mcp.WithDescription(`Signal that every requirement for the current workflow step is complete. Call this as the step's final action; do not call before asking the user or during partial work. If you cannot make further progress without input, describe the issue in blockers. The signal is idempotent within a step, and any configured transition runs asynchronously at turn end. A new user message cancels a pending signal. The summary is shown to the user and is recorded on the step-transition history.`),
+			mcp.WithDescription(`Complete the current workflow step as your final action. Do not call before a question or partial work; put blockers in blockers. Signal is idempotent per source turn; a later turn in the same step can replace an unconsumed signal. Response reports signal_id, source, outcome, transition proof, current route. pending means recorded, not committed, and never proves reviewer delivery. If the workflow step changed, retries cannot recover: end the turn, ask the user to resume the session for the current step, then complete it in the new turn. already_signaled returns the retained outcome. Do not move the task solely to bypass a stale-turn error.`),
 			mcp.WithString("summary", mcp.Required(), mcp.Description("One-paragraph plain-text summary of what was done in this step. Shown to the user.")),
 			mcp.WithString("handoff", mcp.Description("Optional context for the immediately-following step's agent, delivered once in that step's first prompt and not carried beyond it. Up to 8,192 bytes; longer values are truncated.")),
 			mcp.WithString("blockers", mcp.Description("Optional list of known unresolved issues. Recorded on this step's transition history, not delivered to the next step's agent — do not use it to pass context forward. Use sparingly, only when you cannot make further progress without input. Up to 8,192 bytes; longer values are truncated.")),
@@ -1829,8 +2222,46 @@ const askUserQuestionOutputSchema = `{
     "type": "object",
     "description": "Answer keyed by question id.",
     "properties": {
-      "selected_option": {"type": "string"},
+      "selected_option": {"type": "string", "description": "ID of the selected option."},
+      "selected_label": {"type": "string", "description": "Exact label of the selected option. Omitted when the ID cannot identify one offered option."},
       "custom_text": {"type": "string"},
+      "attachments": {
+        "type": "array",
+        "description": "Files the user attached to this answer. Read each path with your file tools; the path is readable in this execution.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "attachment_id": {"type": "string"},
+            "type": {"type": "string"},
+            "name": {"type": "string"},
+            "mime_type": {"type": "string"},
+            "size_bytes": {"type": "integer"},
+            "delivery_mode": {"type": "string"},
+            "path": {"type": "string", "description": "Readable path inside the current execution."}
+          },
+          "required": ["attachment_id", "name", "path"],
+          "additionalProperties": false
+        }
+      },
+      "annotations": {
+        "type": "array",
+        "description": "Regions the user marked on this question's images, each with a comment. Coordinates are image pixels of the image as the user saw it; image_width and image_height give that size.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "image_id": {"type": "string", "description": "ID of the question or choice image the region is on."},
+            "x": {"type": "integer"},
+            "y": {"type": "integer"},
+            "width": {"type": "integer"},
+            "height": {"type": "integer"},
+            "image_width": {"type": "integer"},
+            "image_height": {"type": "integer"},
+            "comment": {"type": "string"}
+          },
+          "required": ["image_id", "x", "y", "width", "height", "image_width", "image_height", "comment"],
+          "additionalProperties": false
+        }
+      },
       "answered": {"type": "boolean"},
       "rejected": {"type": "boolean"}
     },
@@ -1841,23 +2272,24 @@ const askUserQuestionOutputSchema = `{
 func (s *Server) registerInteractionTools() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("ask_user_question_kandev",
-			mcp.WithDescription(`Ask the user 1-4 related questions and wait for all answers. Each question requires a prompt and 2-6 concrete options with short labels and descriptions; use a stable id when response keys matter. Call only when required input cannot be inferred, and bundle related questions in one call. Returns answers keyed by question id; a rejected bundle includes rejected=true and may include reject_reason.`),
+			mcp.WithDescription(s.questionToolDescription()),
 			mcp.WithDestructiveHintAnnotation(false),
 			mcp.WithRawOutputSchema(json.RawMessage(askUserQuestionOutputSchema)),
 			mcp.WithArray(questionsArg, mcp.Required(),
-				mcp.Description(`Array of 1-4 question objects. Each question must have a "prompt" (the question text) and an "options" array (2-6 entries with label + description). Optional fields: "id" (stable identifier in the response map; auto-generated if omitted), "title" (≤12 chars short label).`),
+				mcp.Description(questionImageSchemaDescription()),
 				mcp.MinItems(1),
 				mcp.MaxItems(4),
-				mcp.Items(buildQuestionSchemaItem()),
+				mcp.Items(buildOperatorQuestionSchemaItem()),
 			),
-			mcp.WithString("context", mcp.Description("Optional single block of shared background information. Preserved verbatim; use context_paragraphs for multiple paragraphs.")),
+			mcp.WithString("context", mcp.Description("Preserved verbatim.")),
 			mcp.WithArray(contextParagraphsArg,
-				mcp.Description("Optional shared background as separate paragraphs. Preferred for multiline context; when non-empty, overrides context and is joined with blank lines."),
+				mcp.Description("Joins paragraphs with blank lines. A nonempty array overrides context."),
 				mcp.Items(map[string]any{"type": "string"}),
 			),
 		),
 		s.wrapHandler("ask_user_question_kandev", s.askUserQuestionHandler()),
 	)
+	s.registerPostMessageTool()
 }
 
 func (s *Server) registerParentQuestionTool() {
@@ -1885,10 +2317,12 @@ This tool is available only to autopilot child tasks. It sends a durable questio
 func (s *Server) registerPlanTools() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("create_task_plan_kandev",
-			mcp.WithDescription("Create or save a task plan. task_id addresses the plan's task: pass your own task ID for your current task, or another task's ID to write that task's plan (allowed only within your reach — same workspace / task tree; a task outside it is rejected, never silently redirected to your own). This tool always replaces the plan's entire content and has no append mode; it rejects any non-empty mode argument. If a plan already exists and you only want to add a section, use update_task_plan_kandev with mode=\"append\" instead — it composes your addition onto the stored plan without you reading and resending it. To replace the whole document here, read it first with get_task_plan_kandev if you need to preserve any of it."),
+			mcp.WithDescription("Create or save a task plan. task_id addresses the plan's task: pass your own task ID for your current task, or another task's ID to write that task's plan (allowed only within your reach — same workspace / task tree; a task outside it is rejected, never silently redirected to your own). This tool replaces the entire content. For an existing plan, expected_version from get_task_plan_kandev or a successful write is required; a suspicious reduction is rejected unless allow_truncation=true confirms an intentional reduction. Use edit_task_plan_kandev for a local change or update_task_plan_kandev with mode=\"append\" for a new section."),
 			mcp.WithString("task_id", mcp.Description("The task ID to create a plan for. Defaults to your current task when omitted; pass another task's ID to target it directly.")),
-			mcp.WithString("content", mcp.Required(), mcp.Description("The full plan content in markdown format. This REPLACES any existing plan whole. To add a section to an existing plan without resending it, use update_task_plan_kandev with mode=\"append\" instead. To replace the whole document here, call get_task_plan_kandev first and include its content plus your additions in this call. Capped at 262,144 bytes (256 KiB) of UTF-8 content; a write over that limit is rejected and stores nothing.")),
+			mcp.WithString("content", mcp.Required(), mcp.Description("The full plan content in markdown format. This replaces existing content after expected_version is checked. Capped at 262,144 bytes (256 KiB) of UTF-8 content; a write over that limit is rejected and stores nothing.")),
 			mcp.WithString("title", mcp.Description("Optional title for the plan (default: 'Plan')")),
+			mcp.WithString("expected_version", mcp.Description("Required when replacing an existing plan. Use the version returned by get_task_plan_kandev or a prior successful write.")),
+			mcp.WithBoolean("allow_truncation", mcp.Description("Acknowledge an intentional large reduction. Requires a matching expected_version; the previous snapshot remains in a new revision.")),
 			// Declared (not just rejected in the handler) so the server's
 			// generic MCP argument-schema validator - which rejects any
 			// property absent from a tool's schema before the handler ever
@@ -1902,15 +2336,18 @@ func (s *Server) registerPlanTools() {
 	)
 	s.mcpServer.AddTool(
 		mcp.NewTool("get_task_plan_kandev",
-			mcp.WithDescription("Get the current plan for a task, including any user edits. task_id selects the task: pass your own task ID for your current task, or another task's ID to read that task's plan (allowed only within your reach — same workspace / task tree; a task outside it is rejected, never silently redirected to your own)."),
+			mcp.WithDescription("Get the current plan for a task, including user edits and its version. task_id selects your current task by default or another task within your reach (same workspace / task tree); an outside task is rejected, never silently redirected to your own. Omit offset and limit to read the whole plan; supply either for a bounded exact fragment. Ranges count Unicode code points, not bytes. Partial reads return total length, has_more, and next_offset; continue with that offset and expected_version to avoid mixing versions. A fragment is not a replacement document: use edit_task_plan_kandev for local changes or update_task_plan_kandev with mode=\"append\" for additions."),
 			mcp.WithString("task_id", mcp.Description("The task ID to get the plan for. Defaults to your current task when omitted; pass another task's ID to read it directly.")),
+			mcp.WithInteger("offset", mcp.Min(0), mcp.Max(float64(taskcontract.MaxPlanReadOffset)), mcp.Description("Optional zero-based Unicode character offset. Supplying offset or limit enables partial reading. Defaults to 0 only in partial mode.")),
+			mcp.WithInteger("limit", mcp.Min(1), mcp.Max(taskcontract.MaxPlanReadCharacters), mcp.Description("Optional maximum characters to return: 1 through 8192. Defaults to 4096 only when a range argument is supplied; omit both range arguments for a full read.")),
+			mcp.WithString("expected_version", mcp.Description("Optional non-empty version from an earlier read or successful write. A changed or deleted plan returns a conflict without content. Use the first page's version for subsequent pages and reconcile on conflict.")),
 		),
 		s.wrapHandler("get_task_plan_kandev", s.getTaskPlanHandler()),
 	)
 	s.mcpServer.AddTool(
 		mcp.NewTool("update_task_plan_kandev",
-			mcp.WithDescription(`Update an existing task plan. task_id selects the task whose plan to modify: your own task by default, or another task's ID to update that task's plan (allowed only within your reach — same workspace / task tree; a task outside it is rejected, never silently redirected to your own). Set mode="replace" (the default) to submit the whole document, or mode="append" to submit only an addition. In replace mode this call OVERWRITES THE ENTIRE PLAN: sending only a new section instead of the whole document will silently delete everything else, so call get_task_plan_kandev first and send the full document (prior content plus your changes), never just the new section. In append mode you do not need to read the plan first: the server reads the stored plan and stores it, then one blank line, then your content. append is not idempotent — resubmitting the same call adds your content again.`),
-			mcp.WithString("task_id", mcp.Description("The task ID to update the plan for. Defaults to your current task when omitted; pass another task's ID to target it directly.")),
+			mcp.WithDescription(`Update a plan within your reach (workspace or task tree). mode="replace" (default) submits the whole document. Replace mode requires expected_version. A fragment can delete the rest. Large reductions are rejected before mutation unless allow_truncation=true. Use edit_task_plan_kandev for local changes. In append mode, mode="append" submits only an addition after a blank line. You can append without reading the plan first. Each append writes the fragment again. If an append outcome is uncertain, read before retrying.`),
+			mcp.WithString("task_id", mcp.Description("Task with the plan. Defaults to the current task.")),
 			// Deliberately not mcp.Required(): mode validity is checked before
 			// task-reach authorization, ahead of
 			// content validity. A schema-required property's absence is
@@ -1920,24 +2357,64 @@ func (s *Server) registerPlanTools() {
 			// run either - both would report the wrong failure for a call
 			// invalid on more than one axis. content-required is instead
 			// enforced by PlanService.UpdatePlan, after authorization.
-			mcp.WithString("content", mcp.Description(`In mode="replace" (default): the full plan content in markdown format that REPLACES the entire existing plan. Sending only a new section instead of the whole document will silently delete everything else. Read the current plan with get_task_plan_kandev first and include its content here plus your additions. In mode="append": only the fragment to add — do not include the existing plan; the server composes it onto the stored content for you. Capped at 262,144 bytes (256 KiB) of UTF-8 content measured after composition; a write over that limit is rejected and stores nothing.`)),
+			mcp.WithString("content", mcp.Description("Markdown content. Limit 262,144 UTF-8 bytes after composition.")),
 			mcp.WithString("title", mcp.Description("Optional new title for the plan")),
+			mcp.WithString("expected_version", mcp.Description("Required for replace, optional for append. Use the version from get_task_plan_kandev or a successful write.")),
+			mcp.WithBoolean("allow_truncation", mcp.Description("Permit an intentional large reduction in replace mode with a matching expected_version. The prior snapshot stays in revision history.")),
 			// Deliberately no mcp.Enum here: the server's generic MCP
 			// argument-schema validator enforces a declared enum strictly
 			// (compiled with additionalProperties:false) and would then
 			// reject an out-of-enum value itself, with a generic message
 			// that never names either accepted value - before
-			// service.ParsePlanWriteMode ever runs. The rejection must name both,
+			// taskcontract.ParsePlanWriteMode ever runs. The rejection must name both,
 			// so the two accepted
 			// values are documented in the description text (advisory to
 			// well-behaved clients) and enforced, with that exact message,
 			// by the handler instead.
 			mcp.WithString("mode",
-				mcp.DefaultString(string(service.PlanWriteModeReplace)),
-				mcp.Description(`"replace" (default) submits the whole document and overwrites the stored plan. "append" submits only a fragment, which the server appends after one blank line without you needing to read the plan first; append is not idempotent, so resubmitting the same call adds the fragment again. Any other value is rejected and leaves the stored plan unchanged.`),
+				mcp.DefaultString(string(taskcontract.PlanWriteModeReplace)),
+				mcp.Description(`"replace" or "append".`),
 			),
 		),
 		s.wrapHandler("update_task_plan_kandev", s.updateTaskPlanHandler()),
+	)
+	s.mcpServer.AddTool(
+		mcp.NewTool("edit_task_plan_kandev",
+			mcp.WithDescription("Apply one exact text edit to a task plan. Provide the current expected_version, a non-empty old_text that occurs exactly once, and new_text. The edit preserves all surrounding bytes, including line endings; use an empty new_text to delete the match. Ambiguous or stale edits are rejected without a write. For a new section, use update_task_plan_kandev with mode=\"append\"."),
+			mcp.WithString("task_id", mcp.Description("The task ID whose plan to edit. Defaults to your current task when omitted; pass another task's ID to target it directly.")),
+			mcp.WithString("expected_version", mcp.Required(), mcp.Description("The version returned by get_task_plan_kandev or a prior successful plan write.")),
+			mcp.WithString("old_text", mcp.Required(), mcp.Description("The exact non-empty text to replace. It must occur exactly once, including overlapping matches.")),
+			mcp.WithString("new_text", mcp.Required(), mcp.Description("The exact replacement text. Use an empty string to delete old_text.")),
+			mcp.WithBoolean("allow_truncation", mcp.Description("Acknowledge an intentional large reduction caused by this edit. Requires the matching expected_version and verified revision history.")),
+		),
+		s.wrapHandler("edit_task_plan_kandev", s.editTaskPlanHandler()),
+	)
+	s.mcpServer.AddTool(
+		mcp.NewTool("list_task_plan_revisions_kandev",
+			mcp.WithDescription("List bounded metadata for a task plan's revisions, newest first. Responses contain IDs, authors, timestamps, titles, and byte sizes, but no revision content. Use get_task_plan_revision_kandev for one exact snapshot before a deliberate restore."),
+			mcp.WithString("task_id", mcp.Description("The task ID whose plan history to list. Defaults to your current task when omitted; pass another task's ID to target it directly.")),
+			mcp.WithInteger("before_revision_number", mcp.Min(0), mcp.Description("Optional exclusive revision-number cursor from the previous response; zero starts at the newest revision.")),
+			mcp.WithInteger("limit", mcp.Min(1), mcp.Max(taskcontract.MaxPlanRevisionPageLimit), mcp.Description("Optional page size. Defaults to 20 and cannot exceed 100.")),
+		),
+		s.wrapHandler("list_task_plan_revisions_kandev", s.listTaskPlanRevisionsHandler()),
+	)
+	s.mcpServer.AddTool(
+		mcp.NewTool("get_task_plan_revision_kandev",
+			mcp.WithDescription("Fetch one exact task-plan revision, including its title and unchanged content plus a revision_version for conditional restore. The revision must belong to the addressed task."),
+			mcp.WithString("task_id", mcp.Description("The task ID that owns the revision. Defaults to your current task when omitted; pass another task's ID to target it directly.")),
+			mcp.WithString("revision_id", mcp.Required(), mcp.Description("The revision ID returned by list_task_plan_revisions_kandev.")),
+		),
+		s.wrapHandler("get_task_plan_revision_kandev", s.getTaskPlanRevisionHandler()),
+	)
+	s.mcpServer.AddTool(
+		mcp.NewTool("restore_task_plan_revision_kandev",
+			mcp.WithDescription("Restore one identified task-plan revision as a new agent-attributed revision. Requires the current plan version and the selected revision_version. It rejects intervening edits or changed source content, preserves the source and current history, and reports already_current without writing."),
+			mcp.WithString("task_id", mcp.Description("The task ID whose plan to restore. Defaults to your current task when omitted; pass another task's ID to target it directly.")),
+			mcp.WithString("revision_id", mcp.Required(), mcp.Description("The task-scoped revision to restore.")),
+			mcp.WithString("expected_version", mcp.Required(), mcp.Description("The current plan version returned by get_task_plan_kandev or a successful write.")),
+			mcp.WithString("expected_revision_version", mcp.Required(), mcp.Description("The revision_version returned by get_task_plan_revision_kandev for the selected source.")),
+		),
+		s.wrapHandler("restore_task_plan_revision_kandev", s.restoreTaskPlanRevisionHandler()),
 	)
 	s.mcpServer.AddTool(
 		mcp.NewTool("delete_task_plan_kandev",
@@ -1988,11 +2465,10 @@ func (s *Server) registerWalkthroughTools() {
 func (s *Server) registerReviewTools() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("publish_review_findings_kandev",
-			mcp.WithDescription("Publish actionable code-review findings as comments anchored to the task's current changes. Use changed files and line numbers from the new version. Report correctness, security, concurrency, error handling, resource, contract, or test defects rather than linter-owned style. Findings are advisory and additive; an unresolved finding with the same anchor and title is refreshed. task_id defaults to the current task and may target another task within your reach."),
-			mcp.WithString("task_id", mcp.Description("The task ID to attach the findings to. Defaults to your current task when omitted; pass another task's ID (within your reach — same workspace / task tree) to target it directly.")),
-			mcp.WithString("summary", mcp.Description("Optional one-paragraph summary of the review")),
+			mcp.WithDescription("Publish advisory review findings for a task within your reach. Anchor findings to changed files and new-version lines. Leave style to linters. A matching unresolved anchor and title refreshes the finding."),
+			mcp.WithString("task_id", mcp.Description("Task receiving the findings. Defaults to the current task.")),
+			mcp.WithString("summary", mcp.Description("One-paragraph review summary.")),
 			mcp.WithArray("findings", mcp.Required(),
-				mcp.Description("Findings to publish, each anchored to a file and line range."),
 				mcp.Items(buildReviewFindingSchemaItem()),
 			),
 		),
@@ -2013,24 +2489,24 @@ func buildReviewFindingSchemaItem() map[string]any {
 	return map[string]any{
 		typeKey: "object",
 		"properties": map[string]any{
-			"repo": str("Optional repository name; required only in a multi-repository task."),
-			"file": str("Path to a file in the task's current changes, relative to the repo root."),
-			"line": num("1-based start line in the new version of the file."),
+			"repo": str("Required for multi-repository tasks."),
+			"file": str("Changed file path relative to the repository root."),
+			"line": num("1-based line in the new file."),
 			"line_end": num(
-				"Optional 1-based end line. Use it only when the finding genuinely spans a range.",
+				"Last line in the new version. Omit for a single-line finding.",
 			),
 			"severity": map[string]any{
 				typeKey:        "string",
 				"enum":         []string{"blocker", "major", "minor", "nit"},
 				descriptionArg: "blocker breaks correctness or security; nit is genuinely optional.",
 			},
-			"category": str("Short kebab-case slug for the kind of issue, e.g. correctness, security."),
-			"title":    str("One line naming the specific defect."),
+			"category": str("Short kebab-case defect category."),
+			"title":    str("One line naming the defect."),
 			"body": str(
-				"Markdown explanation: what is wrong, the input or state that triggers it, and the consequence.",
+				"Explain the defect, trigger, and consequence in Markdown.",
 			),
 			"suggestion": str(
-				"Optional replacement code. Shown to the user but never applied automatically.",
+				"Optional replacement code for the user to apply.",
 			),
 		},
 		"required": []string{"file", "line", "severity", "category", titleArg, "body"},
@@ -2082,6 +2558,10 @@ func buildQuestionSchemaItem() map[string]any {
 			idArg:     str("Stable identifier used as the key in the response map. Auto-assigned (q1, q2, ...) if omitted."),
 			titleArg:  str("Optional short label (≤12 chars) shown above the prompt."),
 			promptArg: str("The question text shown to the user."),
+			allowCustomTextArg: map[string]any{
+				typeKey:        "boolean",
+				descriptionArg: "Allow a free-text answer in addition to the offered options. Defaults to true.",
+			},
 			optionsArg: map[string]any{
 				typeKey:        "array",
 				descriptionArg: "2-6 concrete, actionable choices.",

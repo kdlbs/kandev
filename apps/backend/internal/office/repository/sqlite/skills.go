@@ -38,7 +38,7 @@ func (r *Repository) CreateSkill(ctx context.Context, skill *models.Skill) error
 		skill.SourceType, skill.SourceLocator, skill.Content, skill.FileInventory,
 		skill.Version, skill.ContentHash, skill.ApprovalState,
 		skill.CreatedByAgentProfileID,
-		skill.IsSystem, skill.SystemVersion, skill.DefaultForRoles,
+		boolToInt(skill.IsSystem), skill.SystemVersion, skill.DefaultForRoles,
 		skill.CreatedAt, skill.UpdatedAt)
 	return err
 }
@@ -160,9 +160,61 @@ func (r *Repository) UpdateSkill(ctx context.Context, skill *models.Skill) error
 		skill.SourceLocator, skill.Content, skill.FileInventory,
 		skill.Version, skill.ContentHash, skill.ApprovalState,
 		skill.CreatedByAgentProfileID,
-		skill.IsSystem, skill.SystemVersion, skill.DefaultForRoles,
+		boolToInt(skill.IsSystem), skill.SystemVersion, skill.DefaultForRoles,
 		skill.UpdatedAt, skill.ID)
 	return err
+}
+
+// UpdateSkillIfRevision writes skill only when the stored row still matches
+// expected across every mutable column. It returns false when another writer
+// changed any reviewed field, including name and description.
+func (r *Repository) UpdateSkillIfRevision(
+	ctx context.Context, skill, expected *models.Skill,
+) (bool, error) {
+	if skill == nil || expected == nil {
+		return false, fmt.Errorf("skill and expected revision are required")
+	}
+	skill.UpdatedAt = time.Now().UTC()
+	if skill.DefaultForRoles == "" {
+		skill.DefaultForRoles = "[]"
+	}
+	res, err := r.db.ExecContext(ctx, r.db.Rebind(`
+		UPDATE office_skills SET
+			name = ?, slug = ?, description = ?, source_type = ?,
+			source_locator = ?, content = ?, file_inventory = ?,
+			version = ?, content_hash = ?, approval_state = ?,
+			created_by_agent_profile_id = ?,
+			is_system = ?, system_version = ?, default_for_roles = ?,
+			updated_at = ?
+		WHERE id = ? AND workspace_id = ?
+		  AND name = ? AND slug = ? AND description = ? AND source_type = ?
+		  AND source_locator = ? AND content = ? AND file_inventory = ?
+		  AND version = ? AND content_hash = ? AND approval_state = ?
+		  AND created_by_agent_profile_id = ?
+		  AND is_system = ? AND system_version = ? AND default_for_roles = ?
+		  AND updated_at = ?
+	`),
+		skill.Name, skill.Slug, skill.Description, skill.SourceType,
+		skill.SourceLocator, skill.Content, skill.FileInventory,
+		skill.Version, skill.ContentHash, skill.ApprovalState,
+		skill.CreatedByAgentProfileID,
+		boolToInt(skill.IsSystem), skill.SystemVersion, skill.DefaultForRoles,
+		skill.UpdatedAt, skill.ID, expected.WorkspaceID,
+		expected.Name, expected.Slug, expected.Description, expected.SourceType,
+		expected.SourceLocator, expected.Content, expected.FileInventory,
+		expected.Version, expected.ContentHash, expected.ApprovalState,
+		expected.CreatedByAgentProfileID,
+		boolToInt(expected.IsSystem), expected.SystemVersion, expected.DefaultForRoles,
+		expected.UpdatedAt,
+	)
+	if err != nil {
+		return false, err
+	}
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return rows > 0, nil
 }
 
 // NormalizeSkillSlug atomically changes a non-system skill's slug and
@@ -428,9 +480,16 @@ func (r *Repository) CreateRunSkillSnapshots(ctx context.Context, snapshots []mo
 	}
 	defer func() { _ = tx.Rollback() }()
 	stmt, err := tx.PreparexContext(ctx, r.db.Rebind(`
-		INSERT OR REPLACE INTO office_run_skills (
-			run_id, skill_id, version, content_hash, materialized_path
-		) VALUES (?, ?, ?, ?, ?)
+		INSERT INTO office_run_skills (
+			run_id, skill_id, display_name, slug, label_source, version, content_hash, materialized_path
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (run_id, skill_id) DO UPDATE SET
+			display_name = excluded.display_name,
+			slug = excluded.slug,
+			label_source = excluded.label_source,
+			version = excluded.version,
+			content_hash = excluded.content_hash,
+			materialized_path = excluded.materialized_path
 	`))
 	if err != nil {
 		return err
@@ -438,8 +497,8 @@ func (r *Repository) CreateRunSkillSnapshots(ctx context.Context, snapshots []mo
 	defer func() { _ = stmt.Close() }()
 	for _, snap := range snapshots {
 		if _, err := stmt.ExecContext(ctx,
-			snap.RunID, snap.SkillID, snap.Version,
-			snap.ContentHash, snap.MaterializedPath,
+			snap.RunID, snap.SkillID, snap.DisplayName, snap.Slug,
+			snap.LabelSource, snap.Version, snap.ContentHash, snap.MaterializedPath,
 		); err != nil {
 			return err
 		}

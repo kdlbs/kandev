@@ -10,20 +10,23 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/wskeepalive"
 	"github.com/kandev/kandev/internal/user/store"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"go.uber.org/zap"
 )
 
+const maxConcurrentSessionGitRefreshes = 4
+
 const (
 	// Time allowed to write a message to the peer
-	writeWait = 10 * time.Second
+	writeWait = wskeepalive.DefaultWriteWait
 
 	// Time allowed to read the next pong message from the peer
-	pongWait = 60 * time.Second
+	pongWait = wskeepalive.DefaultPongWait
 
 	// Send pings to peer with this period (must be less than pongWait)
-	pingPeriod = (pongWait * 9) / 10
+	pingPeriod = wskeepalive.DefaultPingPeriod
 
 	// Maximum message size allowed from peer
 	// Increased to support image attachments (base64 encoded images are ~33% larger)
@@ -32,7 +35,12 @@ const (
 	// Control frames (RPC responses and errors) use a separate bounded queue so
 	// high-volume session notifications cannot fill the queue and make a user
 	// action appear to time out.
-	controlSendBufferSize = 256
+	controlSendBufferSize   = 256
+	responseErrorKey        = "error"
+	sessionIDPayloadKey     = "session_id"
+	eventTypePayloadKey     = "type"
+	eventSequencePayloadKey = "sequence"
+	taskIDPayloadKey        = "task_id"
 )
 
 // Client represents a single WebSocket connection
@@ -42,20 +50,25 @@ type Client struct {
 	// anonymous connections (auth disabled and no synthetic identity set by
 	// the HTTP middleware — e.g. direct hub tests); synthetic in disabled
 	// mode; a real user when auth is enabled.
-	identity                authn.Identity
-	conn                    *websocket.Conn
-	hub                     *Hub
-	send                    chan []byte
-	controlSend             chan []byte
-	subscriptions           map[string]bool // Task IDs this client is subscribed to
-	sessionSubscriptions    map[string]bool // Session IDs this client is subscribed to
-	sessionFocus            map[string]bool // Session IDs this client has focused (a strict subset of subscriptions, conceptually — see hub_session_mode.go)
-	userSubscriptions       map[string]bool // User IDs this client is subscribed to
-	runSubscriptions        map[string]bool // Office run IDs this client is subscribed to (for run.event.appended)
-	systemMetricsSubscribed bool
-	mu                      sync.RWMutex
-	closed                  bool
-	logger                  *logger.Logger
+	identity                  authn.Identity
+	conn                      *websocket.Conn
+	hub                       *Hub
+	send                      chan outboundNotification
+	controlSend               chan outboundNotification
+	subscriptions             map[string]bool // Task IDs this client is subscribed to
+	sessionSubscriptions      map[string]bool // Session IDs this client is subscribed to
+	sessionFocus              map[string]bool // Session IDs this client has focused (a strict subset of subscriptions, conceptually — see hub_session_mode.go)
+	conversationSubscriptions map[string]conversationSubscription
+	userSubscriptions         map[string]bool // User IDs this client is subscribed to
+	runSubscriptions          map[string]bool // Office run IDs this client is subscribed to (for run.event.appended)
+	systemMetricsSubscribed   bool
+	mu                        sync.RWMutex
+	closed                    bool
+	logger                    *logger.Logger
+	gitRefreshMu              sync.Mutex
+	gitRefreshCancels         map[uint64]context.CancelFunc
+	gitRefreshNextID          uint64
+	gitRefreshClosed          bool
 
 	// Replaceable session.message.updated traffic is scheduled separately from
 	// semantic notifications so one noisy session cannot fill the shared FIFO.
@@ -81,35 +94,66 @@ type Client struct {
 // NewClient creates a new WebSocket client
 func NewClient(id string, identity authn.Identity, conn *websocket.Conn, hub *Hub, log *logger.Logger) *Client {
 	return &Client{
-		ID:                      id,
-		identity:                identity,
-		conn:                    conn,
-		hub:                     hub,
-		send:                    make(chan []byte, 256),
-		controlSend:             make(chan []byte, controlSendBufferSize),
-		subscriptions:           make(map[string]bool),
-		sessionSubscriptions:    make(map[string]bool),
-		sessionFocus:            make(map[string]bool),
-		userSubscriptions:       make(map[string]bool),
-		runSubscriptions:        make(map[string]bool),
-		replaceableByKey:        make(map[queuedReplaceableKey]outboundNotification),
-		replaceableBySession:    make(map[string][]sessionNotificationQueueItem),
-		replaceableCurrentByKey: make(map[replaceableNotificationKey]queuedReplaceableKey),
-		notificationWake:        make(chan struct{}, 1),
-		logger:                  log.WithFields(zap.String("client_id", id)),
+		ID:                        id,
+		identity:                  identity,
+		conn:                      conn,
+		hub:                       hub,
+		send:                      make(chan outboundNotification, 256),
+		controlSend:               make(chan outboundNotification, controlSendBufferSize),
+		subscriptions:             make(map[string]bool),
+		sessionSubscriptions:      make(map[string]bool),
+		sessionFocus:              make(map[string]bool),
+		conversationSubscriptions: make(map[string]conversationSubscription),
+		userSubscriptions:         make(map[string]bool),
+		runSubscriptions:          make(map[string]bool),
+		replaceableByKey:          make(map[queuedReplaceableKey]outboundNotification),
+		replaceableBySession:      make(map[string][]sessionNotificationQueueItem),
+		replaceableCurrentByKey:   make(map[replaceableNotificationKey]queuedReplaceableKey),
+		notificationWake:          make(chan struct{}, 1),
+		gitRefreshCancels:         make(map[uint64]context.CancelFunc),
+		logger:                    log.WithFields(zap.String("client_id", id)),
 	}
+}
+
+func (c *Client) identitySnapshot() authn.Identity {
+	c.mu.RLock()
+	identity := c.identity
+	c.mu.RUnlock()
+	return identity
 }
 
 // dispatchContext returns the hub's lifetime context carrying this client's
 // identity and server-assigned connection ID. The latter is used by
 // connection-bound queue edit leases and never comes from the request payload.
 func (c *Client) dispatchContext() context.Context {
+	return c.dispatchContextFor(c.identitySnapshot())
+}
+
+func (c *Client) dispatchContextFor(identity authn.Identity) context.Context {
 	ctx := c.hub.DispatchContext()
 	ctx = ws.WithConnectionID(ctx, c.ID)
-	if c.identity.UserID != "" {
-		ctx = authn.WithIdentity(ctx, c.identity)
+	if identity.UserID != "" {
+		ctx = authn.WithIdentity(ctx, identity)
 	}
 	return ctx
+}
+
+// revalidateIdentity refreshes the live credential and managed deadline for
+// this connection before dispatch or delivery. A revoked or expired credential
+// returns false and the caller closes the socket without writing the frame.
+func (c *Client) revalidateIdentity() bool {
+	if c.hub == nil || c.hub.authPolicy.Revalidate == nil {
+		return true
+	}
+	identity := c.identitySnapshot()
+	updated, ok := c.hub.authPolicy.Revalidate(c.dispatchContextFor(identity), identity)
+	if !ok {
+		return false
+	}
+	c.mu.Lock()
+	c.identity = updated
+	c.mu.Unlock()
+	return true
 }
 
 // ReadPump pumps messages from the WebSocket connection to the hub.
@@ -121,6 +165,7 @@ func (c *Client) dispatchContext() context.Context {
 // hub's lifetime context instead; see handleMessage.
 func (c *Client) ReadPump(_ context.Context) {
 	defer func() {
+		c.cancelSessionGitRefreshes()
 		c.hub.Unregister(c)
 		if err := c.conn.Close(); err != nil {
 			c.logger.Debug("failed to close websocket connection", zap.Error(err))
@@ -132,6 +177,7 @@ func (c *Client) ReadPump(_ context.Context) {
 		c.logger.Debug("failed to set read deadline", zap.Error(err))
 	}
 	c.conn.SetPongHandler(func(string) error {
+		c.noteKeepalive(deliveryStagePong, "received", 0)
 		return c.conn.SetReadDeadline(time.Now().Add(pongWait))
 	})
 
@@ -142,9 +188,11 @@ func (c *Client) ReadPump(_ context.Context) {
 			// CloseGoingAway (1001): Client navigating away
 			// CloseNoStatusReceived (1005): Client closed without status (normal browser close)
 			// CloseAbnormalClosure (1006): Abnormal close (network drop)
-			if websocket.IsUnexpectedCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway, websocket.CloseNoStatusReceived, websocket.CloseAbnormalClosure) {
+			outcome := classifyReadClose(err)
+			if outcome != deliveryOutcomeNormal {
 				c.logger.Error("WebSocket read error", zap.Error(err))
 			}
+			c.noteKeepalive(deliveryStageClose, outcome, 0)
 			break
 		}
 
@@ -156,11 +204,42 @@ func (c *Client) ReadPump(_ context.Context) {
 			continue
 		}
 
-		// Process the message in a goroutine to avoid blocking the read pump
-		// This allows concurrent message handling so long-running handlers
-		// (like orchestrator.prompt) don't block other requests (like workspace.tree.get)
-		go c.handleMessage(&msg)
+		traceID, started := c.beginInboundTrace(len(message), msg.Action, msg.ID)
+		if c.handleSessionMembershipMessage(&msg) {
+			c.noteInboundResult(traceID, msg.Action, started, "done")
+			continue
+		}
+		// Independent requests remain concurrent so long-running handlers
+		// do not block other requests.
+		go c.handleMessageWithTrace(&msg, traceID, started)
 	}
+}
+
+// handleMessageWithTrace keeps the diagnostic handoff out of the request
+// execution path and records the handler return when it completes.
+func (c *Client) handleMessageWithTrace(msg *ws.Message, traceID uint64, started time.Time) {
+	c.handleMessage(msg)
+	c.noteInboundResult(traceID, msg.Action, started, "done")
+}
+
+// Session membership changes follow socket order. Snapshot loading does not
+// hold up subsequent membership changes or independent requests.
+func (c *Client) handleSessionMembershipMessage(msg *ws.Message) bool {
+	if !c.revalidateIdentity() {
+		c.closeSend()
+		return true
+	}
+	switch msg.Action {
+	case ws.ActionSessionSubscribe:
+		if sessionID, joined := c.registerSessionSubscription(msg); joined {
+			go c.sendSessionData(sessionID)
+		}
+	case ws.ActionSessionUnsubscribe:
+		c.handleSessionUnsubscribe(msg)
+	default:
+		return false
+	}
+	return true
 }
 
 // handleMessage processes an incoming message.
@@ -172,6 +251,10 @@ func (c *Client) handleMessage(msg *ws.Message) {
 	c.logger.Debug("Received message",
 		zap.String("action", msg.Action),
 		zap.String("id", msg.ID))
+	if !c.revalidateIdentity() {
+		c.closeSend()
+		return
+	}
 
 	if strings.HasPrefix(msg.Action, "mcp.") {
 		c.sendError(msg.ID, msg.Action, ws.ErrorCodeForbidden,
@@ -192,6 +275,12 @@ func (c *Client) handleMessage(msg *ws.Message) {
 		return
 	case ws.ActionSessionUnsubscribe:
 		c.handleSessionUnsubscribe(msg)
+		return
+	case ws.ActionSessionConversationSubscribe:
+		c.handleConversationSubscribe(msg)
+		return
+	case ws.ActionSessionConversationUnsubscribe:
+		c.handleConversationUnsubscribe(msg)
 		return
 	case ws.ActionSessionFocus:
 		c.handleSessionFocus(msg)
@@ -242,7 +331,7 @@ func (c *Client) handleMessage(msg *ws.Message) {
 	if err := c.authorizeAction(dispatchCtx, msg.Action, msg.Payload); err != nil {
 		c.logger.Debug("denied out-of-scope action",
 			zap.String("action", msg.Action),
-			zap.String("user_id", c.identity.UserID),
+			zap.String("user_id", c.identitySnapshot().UserID),
 			zap.Error(err))
 		c.sendError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "not found", nil)
 		return
@@ -303,15 +392,26 @@ type UserSubscribeRequest struct {
 }
 
 type SessionSubscribeRequest struct {
-	SessionID string `json:"session_id"`
+	SessionID        string  `json:"session_id"`
+	Mode             string  `json:"mode,omitempty"`
+	ConsumerKind     string  `json:"consumer_kind,omitempty"`
+	PluginID         string  `json:"plugin_id,omitempty"`
+	Generation       int64   `json:"generation,omitempty"`
+	BindingToken     string  `json:"binding_token,omitempty"`
+	LastSeenSequence *uint64 `json:"last_seen_sequence,omitempty"`
+	ResumeToken      string  `json:"resume_token,omitempty"`
+	ReplaceCursor    bool    `json:"replace_cursor,omitempty"`
+	ConsumerID       string  `json:"consumer_id,omitempty"`
+	WireID           string  `json:"wire_id,omitempty"`
 }
 
 // ownUserTopic resolves the user-topic this client may subscribe to: its own
 // authenticated user, or the pre-auth default user for anonymous/synthetic
 // connections (today's single-user behavior).
 func (c *Client) ownUserTopic() string {
-	if c.identity.UserID != "" && !c.identity.Synthetic {
-		return c.identity.UserID
+	identity := c.identitySnapshot()
+	if identity.UserID != "" && !identity.Synthetic {
+		return identity.UserID
 	}
 	return store.DefaultUserID
 }
@@ -341,19 +441,29 @@ func (c *Client) handleUserSubscribe(msg *ws.Message) {
 }
 
 func (c *Client) handleSessionSubscribe(msg *ws.Message) {
+	if sessionID, joined := c.registerSessionSubscription(msg); joined {
+		c.sendSessionData(sessionID)
+	}
+}
+
+func (c *Client) registerSessionSubscription(msg *ws.Message) (string, bool) {
 	var req SessionSubscribeRequest
 	if err := msg.ParsePayload(&req); err != nil {
 		c.sendError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid payload: "+err.Error(), nil)
-		return
+		return "", false
 	}
 
 	if req.SessionID == "" {
 		c.sendError(msg.ID, msg.Action, ws.ErrorCodeValidation, "session_id is required", nil)
-		return
+		return "", false
+	}
+	if req.ConsumerKind != "" {
+		c.sendError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "legacy session stream subscriptions are no longer supported", nil)
+		return "", false
 	}
 
 	if !c.maySubscribeSession(msg, req.SessionID) {
-		return
+		return "", false
 	}
 
 	newMembership := c.hub.SubscribeToSession(c, req.SessionID)
@@ -365,9 +475,7 @@ func (c *Client) handleSessionSubscribe(msg *ws.Message) {
 
 	// Send initial session data only when this client newly joins. Duplicate
 	// subscribe requests are acknowledgements, not snapshot replay commands.
-	if newMembership {
-		c.sendSessionData(req.SessionID)
-	}
+	return req.SessionID, newMembership
 }
 
 // maySubscribeSession applies the per-user session scoping check, emitting the
@@ -433,7 +541,7 @@ func (c *Client) sendSessionData(sessionID string) {
 			c.logger.Error("Failed to marshal session data", zap.Error(err))
 			continue
 		}
-		c.sendBytes(payload)
+		c.sendBytesAuthorized(payload, c.hub.sessionAuthorizer(sessionID))
 	}
 }
 
@@ -458,7 +566,7 @@ func (c *Client) sendSessionGitData(sessionID string) {
 			c.logger.Error("Failed to marshal session git data", zap.Error(err))
 			continue
 		}
-		c.sendBytes(payload)
+		c.sendBytesAuthorized(payload, c.hub.sessionAuthorizer(sessionID))
 	}
 }
 
@@ -550,7 +658,6 @@ func (c *Client) handleSystemMetricsSubscribe(msg *ws.Message) {
 	})
 	c.sendMessage(resp)
 }
-
 func (c *Client) handleSystemMetricsUnsubscribe(msg *ws.Message) {
 	c.hub.UnsubscribeFromSystemMetrics(c)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
@@ -566,14 +673,15 @@ func (c *Client) handleSessionUnsubscribe(msg *ws.Message) {
 		c.sendError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid payload: "+err.Error(), nil)
 		return
 	}
-
 	if req.SessionID == "" {
 		c.sendError(msg.ID, msg.Action, ws.ErrorCodeValidation, "session_id is required", nil)
 		return
 	}
-
+	if req.ConsumerKind != "" {
+		c.sendError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "legacy session stream subscriptions are no longer supported", nil)
+		return
+	}
 	c.hub.UnsubscribeFromSession(c, req.SessionID)
-
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
 		"success":    true,
 		"session_id": req.SessionID,
@@ -650,13 +758,96 @@ func (c *Client) handleSessionGitRefresh(msg *ws.Message) {
 	if !c.maySubscribeSession(msg, req.SessionID) {
 		return
 	}
-
-	resp, _ := ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
-		"success":    true,
-		"session_id": req.SessionID,
-	})
+	mode := req.Mode
+	if mode == "" {
+		mode = "fresh"
+	}
+	if mode != "fresh" && mode != "recover" && mode != "replay" {
+		c.sendError(msg.ID, msg.Action, ws.ErrorCodeValidation, "mode must be fresh, recover, or replay", nil)
+		return
+	}
+	ctx, finish, ok, atCapacity := c.beginSessionGitRefresh()
+	if !ok {
+		if atCapacity {
+			c.sendError(msg.ID, msg.Action, ws.ErrorCodeUnavailable, "Git status refresh capacity reached", nil)
+		}
+		return
+	}
+	defer finish()
+	result, err := c.hub.GetSessionGitRefreshData(ctx, req.SessionID, mode)
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil {
+		result = SessionGitRefreshResult{
+			SessionID:   req.SessionID,
+			Mode:        mode,
+			StatusState: "unavailable",
+			ErrorCode:   "status_unavailable",
+		}
+	}
+	result.SessionID = req.SessionID
+	result.Mode = mode
+	resp, responseErr := ws.NewResponse(msg.ID, msg.Action, result)
+	if responseErr != nil {
+		c.logger.Error("failed to encode session git refresh response", zap.Error(responseErr))
+		return
+	}
 	c.sendMessage(resp)
-	c.sendSessionGitData(req.SessionID)
+	for _, snapshot := range result.Snapshots {
+		if snapshot == nil || snapshot.Action != ws.ActionSessionGitEvent {
+			continue
+		}
+		payload, marshalErr := json.Marshal(snapshot)
+		if marshalErr != nil {
+			c.logger.Error("failed to marshal session git snapshot", zap.Error(marshalErr))
+			continue
+		}
+		c.sendBytesAuthorized(payload, c.hub.sessionAuthorizer(req.SessionID))
+	}
+}
+
+func (c *Client) beginSessionGitRefresh() (context.Context, func(), bool, bool) {
+	ctx, cancel := context.WithCancel(c.dispatchContext())
+	c.gitRefreshMu.Lock()
+	if c.gitRefreshClosed {
+		c.gitRefreshMu.Unlock()
+		cancel()
+		return ctx, func() {}, false, false
+	}
+	if c.gitRefreshCancels == nil {
+		c.gitRefreshCancels = make(map[uint64]context.CancelFunc)
+	}
+	if len(c.gitRefreshCancels) >= maxConcurrentSessionGitRefreshes {
+		c.gitRefreshMu.Unlock()
+		cancel()
+		return ctx, func() {}, false, true
+	}
+	c.gitRefreshNextID++
+	refreshID := c.gitRefreshNextID
+	c.gitRefreshCancels[refreshID] = cancel
+	c.gitRefreshMu.Unlock()
+	finish := func() {
+		c.gitRefreshMu.Lock()
+		delete(c.gitRefreshCancels, refreshID)
+		c.gitRefreshMu.Unlock()
+		cancel()
+	}
+	return ctx, finish, true, false
+}
+
+func (c *Client) cancelSessionGitRefreshes() {
+	c.gitRefreshMu.Lock()
+	c.gitRefreshClosed = true
+	cancels := make([]context.CancelFunc, 0, len(c.gitRefreshCancels))
+	for id, cancel := range c.gitRefreshCancels {
+		cancels = append(cancels, cancel)
+		delete(c.gitRefreshCancels, id)
+	}
+	c.gitRefreshMu.Unlock()
+	for _, cancel := range cancels {
+		cancel()
+	}
 }
 
 // handleSessionUnfocus handles session.unfocus — releases the focus mark for
@@ -688,11 +879,15 @@ func (c *Client) sendMessage(msg *ws.Message) {
 		c.logger.Error("Failed to marshal message", zap.Error(err))
 		return
 	}
-	c.sendControlBytes(data)
+	c.sendControlAction(data, msg.Action, msg.ID)
 }
 
 func (c *Client) sendBytes(data []byte) bool {
 	return c.enqueueNotification(newOutboundNotification(data, ""))
+}
+
+func (c *Client) sendBytesAuthorized(data []byte, authorize func(context.Context) error) bool {
+	return c.enqueueNotification(newOutboundNotification(data, "").withAuthorizer(authorize))
 }
 
 // sendNotification queues a pre-marshalled notification with its typed action
@@ -710,35 +905,54 @@ func (c *Client) sendNotificationFrame(frame outboundNotification) bool {
 // frames from dropping the ACK for a user action. It remains bounded so a
 // stalled peer cannot grow memory without limit.
 func (c *Client) sendControlBytes(data []byte) bool {
+	return c.sendControlAction(data, "", "")
+}
+
+func (c *Client) sendControlAction(data []byte, action, requestID string) bool {
+	frame := outboundNotification{data: data, action: action, lane: deliveryLaneControl}
+
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if c.closed {
+		c.mu.Unlock()
+		c.recordDelivery(
+			deliveryStageEnqueue, frame.lane, action, len(data), 0, 0, "closed", 0,
+		)
 		return false
 	}
+	frame.trace = c.beginFrameTraceForRequest(requestID)
+	var accepted bool
 	if c.controlSend == nil {
 		// Keep zero-value/in-package test clients safe while all production
 		// clients use the dedicated control queue.
+		depth := len(c.send) + 1
 		select {
-		case c.send <- data:
-			return true
+		case c.send <- frame:
+			accepted = true
+			c.recordFrameEnqueue(frame, depth, "queued")
 		default:
 			if c.logger != nil {
 				c.logger.Warn("Client control send buffer full; closing connection")
 			}
 			c.closeSendLocked()
-			return false
+			c.recordFrameEnqueue(frame, depth, "rejected")
 		}
+		c.mu.Unlock()
+		return accepted
 	}
+	depth := len(c.controlSend) + 1
 	select {
-	case c.controlSend <- data:
-		return true
+	case c.controlSend <- frame:
+		accepted = true
+		c.recordFrameEnqueue(frame, depth, "queued")
 	default:
 		if c.logger != nil {
 			c.logger.Warn("Client control send buffer full; closing connection")
 		}
 		c.closeSendLocked()
-		return false
+		c.recordFrameEnqueue(frame, depth, "rejected")
 	}
+	c.mu.Unlock()
+	return accepted
 }
 
 // sendError sends an error message to the client
@@ -753,8 +967,9 @@ func (c *Client) sendError(id, action, code, message string, details map[string]
 
 func (c *Client) closeSend() {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.closeSendLocked()
+	c.mu.Unlock()
+	c.cancelSessionGitRefreshes()
 }
 
 func (c *Client) closeSendLocked() {
@@ -782,8 +997,12 @@ func (c *Client) closeSendLocked() {
 // WritePump pumps messages from the hub to the WebSocket connection
 func (c *Client) WritePump() {
 	ticker := time.NewTicker(pingPeriod)
+	var managedTimer *time.Timer
 	defer func() {
 		ticker.Stop()
+		if managedTimer != nil {
+			managedTimer.Stop()
+		}
 		if err := c.conn.Close(); err != nil {
 			c.logger.Debug("failed to close websocket connection", zap.Error(err))
 		}
@@ -792,12 +1011,64 @@ func (c *Client) WritePump() {
 	controlCh := c.controlSend
 	semanticCh := c.send
 	semanticSinceReplaceable := 0
+	authValid := func() bool {
+		return c.revalidateIdentity()
+	}
+	deadlineCh := func() (<-chan time.Time, *time.Timer) {
+		until := c.identitySnapshot().ManagedUntil
+		if until.IsZero() {
+			return nil, nil
+		}
+		delay := time.Until(until)
+		if delay < 0 {
+			delay = 0
+		}
+		timer := time.NewTimer(delay)
+		return timer.C, timer
+	}
+	managedCh, managedTimer := deadlineCh()
+	stopManaged := func() {
+		if managedTimer != nil {
+			managedTimer.Stop()
+		}
+	}
 
-	writeMessage := func(message []byte) bool {
+	writeMessage := func(frame outboundNotification) bool {
+		if !authValid() {
+			return false
+		}
+		if frame.authorize != nil {
+			identity := c.identitySnapshot()
+			if err := frame.authorize(c.dispatchContextFor(identity)); err != nil {
+				c.logger.Debug("dropped unauthorized queued frame",
+					zap.String("action", frame.action),
+					zap.String("user_id", identity.UserID),
+					zap.Error(err))
+				return true
+			}
+		}
+		if frame.workspaceScope != nil {
+			identity := c.identitySnapshot()
+			if err := c.hub.authorizeWorkspaceDelivery(c.dispatchContextFor(identity), *frame.workspaceScope); err != nil {
+				c.logger.Debug("dropped unauthorized workspace frame",
+					zap.String("action", frame.action),
+					zap.String("user_id", identity.UserID),
+					zap.Error(err))
+				return true
+			}
+		}
+		c.noteFrameDequeue(frame)
 		if err := c.conn.SetWriteDeadline(time.Now().Add(writeWait)); err != nil {
 			c.logger.Debug("failed to set write deadline", zap.Error(err))
 		}
-		if err := c.conn.WriteMessage(websocket.TextMessage, message); err != nil {
+		started := time.Now()
+		err := c.conn.WriteMessage(websocket.TextMessage, frame.data)
+		outcome := "ok"
+		if err != nil {
+			outcome = responseErrorKey
+		}
+		c.noteFrameWrite(frame, started, outcome)
+		if err != nil {
 			c.logger.Debug("failed to write websocket message", zap.Error(err))
 			return false
 		}
@@ -807,18 +1078,24 @@ func (c *Client) WritePump() {
 		if err := c.conn.SetWriteDeadline(time.Now().Add(writeWait)); err != nil {
 			c.logger.Debug("failed to set write deadline", zap.Error(err))
 		}
+		outcome := "ok"
 		if err := c.conn.WriteMessage(websocket.CloseMessage, []byte{}); err != nil {
+			outcome = responseErrorKey
 			c.logger.Debug("failed to write close message", zap.Error(err))
 		}
+		c.noteKeepalive(deliveryStageClose, outcome, 0)
 	}
 	writePing := func() bool {
 		if err := c.conn.SetWriteDeadline(time.Now().Add(writeWait)); err != nil {
 			c.logger.Debug("failed to set write deadline", zap.Error(err))
 		}
+		started := time.Now()
 		if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
+			c.noteKeepalive(deliveryStagePing, responseErrorKey, time.Since(started))
 			c.logger.Debug("failed to write websocket ping", zap.Error(err))
 			return false
 		}
+		c.noteKeepalive(deliveryStagePing, "ok", time.Since(started))
 		return true
 	}
 
@@ -850,7 +1127,7 @@ func (c *Client) WritePump() {
 		if semanticSinceReplaceable >= semanticPriorityBurst {
 			if frame, ok := c.popNextReplaceable(); ok {
 				semanticSinceReplaceable = 0
-				if !writeMessage(frame.data) {
+				if !writeMessage(frame) {
 					return
 				}
 				continue
@@ -875,7 +1152,7 @@ func (c *Client) WritePump() {
 
 		if frame, ok := c.popNextReplaceable(); ok {
 			semanticSinceReplaceable = 0
-			if !writeMessage(frame.data) {
+			if !writeMessage(frame) {
 				return
 			}
 			continue
@@ -908,6 +1185,15 @@ func (c *Client) WritePump() {
 				return
 			}
 		case <-wakeCh:
+		case <-managedCh:
+			if !authValid() {
+				return
+			}
+			if c.hub != nil {
+				c.hub.pruneUnauthorizedSubscriptions(c)
+			}
+			stopManaged()
+			managedCh, managedTimer = deadlineCh()
 		case <-ticker.C:
 			if !writePing() {
 				return

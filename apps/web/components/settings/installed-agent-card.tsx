@@ -9,6 +9,7 @@ import {
   IconLoader2,
   IconLock,
   IconPlus,
+  IconRefresh,
   IconSettings,
 } from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
@@ -20,18 +21,34 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useCollapsedAgentBlocks } from "@/hooks/domains/settings/use-collapsed-agent-blocks";
 import { AgentLogo } from "@/components/agent-logo";
 import { AgentLoginDialog } from "@/components/settings/agent-login-dialog";
+import { AntigravityLoginDialog } from "@/components/settings/antigravity-login-dialog";
 import { AgentRuntimeUpdateControl } from "@/components/settings/agent-runtime-update-control";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { HostShellDialog } from "@/components/settings/host-shell-dialog";
-import type { AgentUpdateJob, AgentUpdatePreview, AgentUpdateStatus, InstallJob } from "@/lib/api";
-import type { Agent, AgentDiscovery, RuntimeUpdate } from "@/lib/types/http";
+import type {
+  AgentUpdateJob,
+  AgentUpdateMode,
+  AgentUpdatePreview,
+  AgentUpdateStatus,
+  InstallJob,
+} from "@/lib/api";
+import type {
+  Agent,
+  AgentDiscovery,
+  AntigravityRuntimeVariant,
+  RuntimeUpdate,
+} from "@/lib/types/http";
+import { AgentRuntimeInfo } from "./agent-runtime-summary";
 
 type Props = {
   agent: AgentDiscovery;
   savedAgent: Agent | undefined;
   displayName: string;
+  profileCreationDisabled?: boolean;
   /** Capability status from the host utility probe ("ok", "auth_required", etc.). */
   capabilityStatus?: string;
+  runtimeVariant?: AntigravityRuntimeVariant;
+  loginCommand?: AgentDiscovery["login_command"];
   runtimeUpdate?: RuntimeUpdate;
   runtimeUpdateStatus?: AgentUpdateStatus;
   updateJob?: AgentUpdateJob;
@@ -40,21 +57,49 @@ type Props = {
     agentName: string,
     targetVersion?: string,
     useDefault?: boolean,
+    targetFamily?: "v2",
   ) => Promise<AgentUpdatePreview>;
   onUpdate?: (
     agentName: string,
     targetVersion: string,
     useDefault?: boolean,
+    targetFamily?: "v2" | AgentUpdateMode,
+    expectedRuntimeRevision?: number,
   ) => Promise<AgentUpdateJob>;
+  /**
+   * Opens the page-owned runtime manager on this agent's details. Installed
+   * cards use this instead of mounting an update dialog of their own.
+   */
+  onOpenRuntime?: (agentName: string, opener: HTMLElement) => void;
   /**
    * Called when the auth/shell dialog closes so the page can refresh
    * discovery + availability. Without this the yellow lock stays put even
    * after a successful sign-in, making the recovery flow look broken.
    */
   onAuthComplete?: () => void;
+  /** Opens the install catalogue focused on a missing managed OpenCode runtime. */
+  reinstallHref?: string;
   /** The agent's profiles sub-list, rendered inside the group card. */
   children?: ReactNode;
 };
+
+function authTooltipKey(antigravityLogin: boolean, loginAvailable: boolean): string {
+  if (antigravityLogin) return "agents:authRequiredOpenAntigravityLogin";
+  if (loginAvailable) return "agents:authRequiredOpenLoginTerminal";
+  return "agents:authRequiredOpenShell";
+}
+
+function safelyToggleCollapsedAgent(
+  setCollapsed: ReturnType<typeof useCollapsedAgentBlocks>["setCollapsed"],
+  agentName: string,
+  isCollapsed: boolean,
+) {
+  try {
+    setCollapsed(agentName, !isCollapsed);
+  } catch {
+    // The current preference remains usable when persistence is unavailable.
+  }
+}
 
 function InstalledAgentIdentity({
   agent,
@@ -63,7 +108,9 @@ function InstalledAgentIdentity({
   probing,
   authRequired,
   loginAvailable,
+  antigravityLogin,
   onAuthClick,
+  runtimeVariant,
 }: {
   agent: AgentDiscovery;
   displayName: string;
@@ -71,7 +118,9 @@ function InstalledAgentIdentity({
   probing: boolean;
   authRequired: boolean;
   loginAvailable: boolean;
+  antigravityLogin: boolean;
   onAuthClick: () => void;
+  runtimeVariant?: AntigravityRuntimeVariant;
 }) {
   const { t } = useTranslation();
   return (
@@ -106,27 +155,28 @@ function InstalledAgentIdentity({
                   type="button"
                   onClick={onAuthClick}
                   data-testid={`auth-icon-${agent.name}`}
-                  className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-amber-500 cursor-pointer hover:bg-amber-500/10"
+                  className="flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-amber-500 cursor-pointer hover:bg-amber-500/10 md:min-h-0 md:min-w-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
                   aria-label={t("agents:authenticationRequired")}
                 >
                   <IconLock className="h-3.5 w-3.5" />
                 </button>
               </TooltipTrigger>
-              <TooltipContent>
-                {loginAvailable
-                  ? t("agents:authRequiredOpenLoginTerminal")
-                  : t("agents:authRequiredOpenShell")}
-              </TooltipContent>
+              <TooltipContent>{t(authTooltipKey(antigravityLogin, loginAvailable))}</TooltipContent>
             </Tooltip>
           )}
         </div>
       </div>
-      <p
-        className="text-xs text-muted-foreground line-clamp-2"
-        title={agent.matched_path ?? undefined}
-      >
-        {agent.matched_path ? t("agents:detectedAt", { path: agent.matched_path }) : ""}
-      </p>
+      {agent.name === "antigravity-acp" && runtimeVariant !== "cli" && (
+        <a
+          href="https://antigravity.google/docs/cli"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex h-7 cursor-pointer items-center text-xs text-primary underline underline-offset-4 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+          data-testid="antigravity-cli-setup-guide"
+        >
+          {t("agents:antigravityCLISetupGuide")}
+        </a>
+      )}
     </div>
   );
 }
@@ -205,13 +255,28 @@ function AgentProfileActionButton({
   configured,
   hasAgentRecord,
   agentHref,
+  disabled,
 }: {
   agentName: string;
   configured: boolean;
   hasAgentRecord: boolean;
   agentHref: string;
+  disabled: boolean;
 }) {
   const { t } = useTranslation();
+  if (disabled) {
+    return (
+      <Button
+        type="button"
+        disabled
+        title={t("agents:nativeCodexUnavailable")}
+        className={settingsActionClassName("cursor-not-allowed")}
+        data-testid={`profile-unavailable-${agentName}`}
+      >
+        {t("agents:nativeCodexUnavailableShort")}
+      </Button>
+    );
+  }
   if (configured) {
     return (
       <Button className={settingsActionClassName("cursor-pointer")} asChild>
@@ -237,6 +302,49 @@ function AgentProfileActionButton({
   );
 }
 
+function InstalledAgentActions({
+  card,
+  isCollapsed,
+  onToggle,
+}: {
+  card: Props;
+  isCollapsed: boolean;
+  onToggle: () => void;
+}) {
+  const { agent, displayName, savedAgent, runtimeUpdate, runtimeUpdateStatus, runtimeVariant } =
+    card;
+  const profileCount = savedAgent?.profiles.length ?? 0;
+  return (
+    <div className="flex min-w-0 w-full flex-wrap items-center justify-end gap-2 md:w-auto">
+      {isCollapsed && <CollapsedCountLabel agentName={agent.name} count={profileCount} />}
+      {card.reinstallHref && (
+        <OpenCodeReinstallAction agentName={agent.name} href={card.reinstallHref} />
+      )}
+      <AgentRuntimeInfo
+        agent={agent}
+        displayName={displayName}
+        runtime={runtimeUpdate}
+        status={runtimeUpdateStatus}
+        runtimeVariant={runtimeVariant}
+      />
+      <RuntimeVersionControl {...card} />
+      <AgentCollapseControl
+        agentName={agent.name}
+        displayName={displayName}
+        isCollapsed={isCollapsed}
+        onToggle={onToggle}
+      />
+      <AgentProfileActionButton
+        agentName={agent.name}
+        configured={profileCount > 0}
+        hasAgentRecord={Boolean(savedAgent)}
+        agentHref={`/settings/agents/${encodeURIComponent(agent.name)}`}
+        disabled={card.profileCreationDisabled ?? false}
+      />
+    </div>
+  );
+}
+
 /**
  * Card rendered under "Installed Agents" - links to the agent's page (its
  * profile list) once configured, or straight into profile creation otherwise.
@@ -244,60 +352,51 @@ function AgentProfileActionButton({
  * `auth_required`. Clicking the lock opens a PTY login dialog if the agent
  * type has a registered LoginCommand.
  */
-export function InstalledAgentCard({
-  agent,
-  savedAgent,
-  displayName,
-  capabilityStatus,
-  runtimeUpdate,
-  runtimeUpdateStatus,
-  updateJob,
-  installJob,
-  onPreview,
-  onUpdate,
-  onAuthComplete,
-  children,
-}: Props) {
+export function InstalledAgentCard(props: Props) {
+  const {
+    agent,
+    savedAgent,
+    displayName,
+    capabilityStatus,
+    runtimeVariant,
+    loginCommand: resolvedLoginCommand,
+    onAuthComplete,
+    children,
+  } = props;
   const { collapsed, setCollapsed } = useCollapsedAgentBlocks();
   const isCollapsed = collapsed(agent.name);
   const configured = Boolean(savedAgent && savedAgent.profiles.length > 0);
-  const hasAgentRecord = Boolean(savedAgent);
-  const agentHref = `/settings/agents/${encodeURIComponent(agent.name)}`;
   const [loginOpen, setLoginOpen] = useState(false);
   const [shellOpen, setShellOpen] = useState(false);
+  const [antigravityLoginOpen, setAntigravityLoginOpen] = useState(false);
   const authRequired = capabilityStatus === "auth_required";
   const probing = capabilityStatus === "probing";
-  const loginAvailable = Boolean(agent.login_command);
-  const profileCount = savedAgent?.profiles.length ?? 0;
+  const loginCommand = resolvedLoginCommand ?? agent.login_command;
+  const loginAvailable = Boolean(loginCommand);
+  const antigravityAgent = agent.name === "antigravity-acp";
+  const antigravityStandaloneLogin = antigravityAgent && runtimeVariant === "standalone";
 
   // Either we have a registered login command (open the dedicated login PTY)
   // or we don't (open a plain host shell so the user can explore via
   // `<agent> --help`, run their own auth recipe, etc.).
   const handleAuthClick = () => {
-    if (loginAvailable) setLoginOpen(true);
+    if (antigravityStandaloneLogin) setAntigravityLoginOpen(true);
+    else if (loginAvailable) setLoginOpen(true);
     else setShellOpen(true);
   };
 
-  // The hook's `setCollapsed` throws when the write fails (quota / private
-  // mode), matching the shared localStorage-preference contract. At this UI
-  // boundary the failure must stay invisible: the current expanded/collapsed
-  // snapshot remains authoritative and nothing escapes the click handler.
-  const handleToggleCollapsed = () => {
-    try {
-      setCollapsed(agent.name, !isCollapsed);
-    } catch {
-      // No fallback worth surfacing: the preference just does not persist.
-    }
-  };
-
   return (
-    <Card className="min-w-0 gap-0 py-0" data-testid={`agent-group-${agent.name}`}>
+    <Card
+      id={`installed-agent-${agent.name}`}
+      className="min-w-0 scroll-mt-4 gap-0 py-0"
+      data-testid={`agent-group-${agent.name}`}
+    >
       {/* Header section: identity + agent-level actions. */}
       <div
-        className="flex min-w-0 flex-wrap items-start justify-between gap-3 px-3 py-2.5"
+        className="flex min-w-0 flex-col items-start justify-between gap-2 px-3 py-2.5 md:flex-row md:flex-wrap md:items-center"
         data-testid={`agent-card-header-${agent.name}`}
       >
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 w-full md:w-auto md:flex-1">
           <InstalledAgentIdentity
             agent={agent}
             displayName={displayName}
@@ -305,36 +404,16 @@ export function InstalledAgentCard({
             probing={probing}
             authRequired={authRequired}
             loginAvailable={loginAvailable}
+            antigravityLogin={antigravityStandaloneLogin}
             onAuthClick={handleAuthClick}
+            runtimeVariant={runtimeVariant}
           />
         </div>
-        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-          {isCollapsed && <CollapsedCountLabel agentName={agent.name} count={profileCount} />}
-          {runtimeUpdate?.supported && onPreview && onUpdate && (
-            <AgentRuntimeUpdateControl
-              agentName={agent.name}
-              displayName={displayName}
-              runtimeUpdate={runtimeUpdate}
-              runtimeUpdateStatus={runtimeUpdateStatus}
-              job={updateJob}
-              installJob={installJob}
-              onPreview={onPreview}
-              onUpdate={onUpdate}
-            />
-          )}
-          <AgentCollapseControl
-            agentName={agent.name}
-            displayName={displayName}
-            isCollapsed={isCollapsed}
-            onToggle={handleToggleCollapsed}
-          />
-          <AgentProfileActionButton
-            agentName={agent.name}
-            configured={configured}
-            hasAgentRecord={hasAgentRecord}
-            agentHref={agentHref}
-          />
-        </div>
+        <InstalledAgentActions
+          card={props}
+          isCollapsed={isCollapsed}
+          onToggle={() => safelyToggleCollapsedAgent(setCollapsed, agent.name, isCollapsed)}
+        />
       </div>
       {/* Profiles area: full-bleed below the header, split off by a 1px border.
           Hidden while the card is collapsed. */}
@@ -348,9 +427,63 @@ export function InstalledAgentCard({
         shellOpen={shellOpen}
         setShellOpen={setShellOpen}
         loginAvailable={loginAvailable}
+        runtimeVariant={runtimeVariant}
+        loginCommand={loginCommand}
+        antigravityLoginOpen={antigravityLoginOpen}
+        setAntigravityLoginOpen={setAntigravityLoginOpen}
         onAuthComplete={onAuthComplete}
       />
     </Card>
+  );
+}
+
+function OpenCodeReinstallAction({ agentName, href }: { agentName: string; href: string }) {
+  const { t } = useTranslation();
+  return (
+    <Button asChild variant="outline" className={settingsActionClassName("cursor-pointer")}>
+      <Link href={href} data-testid={`reinstall-${agentName}`}>
+        <IconRefresh className="mr-2 h-4 w-4" />
+        {t("agents:reinstallOpenCode")}
+      </Link>
+    </Button>
+  );
+}
+
+function RuntimeVersionControl({
+  agent,
+  displayName,
+  runtimeUpdate,
+  runtimeUpdateStatus,
+  updateJob,
+  installJob,
+  onPreview,
+  onUpdate,
+  onOpenRuntime,
+}: Pick<
+  Props,
+  | "agent"
+  | "displayName"
+  | "runtimeUpdate"
+  | "runtimeUpdateStatus"
+  | "updateJob"
+  | "installJob"
+  | "onPreview"
+  | "onUpdate"
+  | "onOpenRuntime"
+>) {
+  if (!runtimeUpdate?.supported || !onPreview || !onUpdate) return null;
+  return (
+    <AgentRuntimeUpdateControl
+      agentName={agent.name}
+      displayName={displayName}
+      runtimeUpdate={runtimeUpdate}
+      runtimeUpdateStatus={runtimeUpdateStatus}
+      job={updateJob}
+      installJob={installJob}
+      onPreview={onPreview}
+      onUpdate={onUpdate}
+      onOpen={onOpenRuntime ? (opener) => onOpenRuntime(agent.name, opener) : undefined}
+    />
   );
 }
 
@@ -361,6 +494,10 @@ function AuthDialogs({
   shellOpen,
   setShellOpen,
   loginAvailable,
+  runtimeVariant,
+  loginCommand,
+  antigravityLoginOpen,
+  setAntigravityLoginOpen,
   onAuthComplete,
 }: {
   agent: AgentDiscovery;
@@ -369,17 +506,35 @@ function AuthDialogs({
   shellOpen: boolean;
   setShellOpen: (open: boolean) => void;
   loginAvailable: boolean;
+  runtimeVariant?: AntigravityRuntimeVariant;
+  loginCommand?: AgentDiscovery["login_command"];
+  antigravityLoginOpen: boolean;
+  setAntigravityLoginOpen: (open: boolean) => void;
   onAuthComplete?: () => void;
 }) {
+  if (agent.name === "antigravity-acp") {
+    if (runtimeVariant === "standalone") {
+      return (
+        <AntigravityLoginDialog
+          open={antigravityLoginOpen}
+          onOpenChange={setAntigravityLoginOpen}
+          onComplete={onAuthComplete}
+        />
+      );
+    }
+  }
   if (loginAvailable) {
     return (
       <AgentLoginDialog
         open={loginOpen}
         onOpenChange={setLoginOpen}
         agentName={agent.name}
-        description={agent.login_command?.description}
-        command={agent.login_command?.cmd}
+        description={loginCommand?.description}
+        command={loginCommand?.cmd}
+        variants={loginCommand?.variants}
+        runtimeVariant={runtimeVariant}
         onLoginSuccess={onAuthComplete}
+        refreshModelsOnDone={agent.name === "minimax-acp" || runtimeVariant === "cli"}
       />
     );
   }

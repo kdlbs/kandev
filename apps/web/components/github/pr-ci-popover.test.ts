@@ -113,6 +113,74 @@ describe("deriveAggregateCounts", () => {
   });
 });
 
+describe("display check counts", () => {
+  const displaySummary = (state: "success" | "failure" | "pending" | "unstable" | "") => ({
+    head_sha: "head-a",
+    observed: 2,
+    skipped: 0,
+    display: { state, observed_at: "2026-11-10T12:00:00Z" },
+  });
+
+  it("uses display progress without inventing job counts", () => {
+    expect(
+      deriveAggregateCounts(
+        makePR({
+          head_sha: "head-a",
+          checks_state: "failure",
+          checks_total: 2,
+          checks_passing: 1,
+          check_summary: displaySummary("pending"),
+        }),
+      ),
+    ).toEqual({ passed: 0, failed: 0, inProgress: 0 });
+  });
+
+  it("does not reuse preserved completed counts for a display observation", () => {
+    expect(
+      deriveAggregateCounts(
+        makePR({
+          head_sha: "head-a",
+          checks_state: "",
+          checks_total: 4,
+          checks_passing: 3,
+          check_summary: displaySummary("success"),
+        }),
+      ),
+    ).toEqual({ passed: 0, failed: 0, inProgress: 0 });
+  });
+
+  it("lets an explicit empty display state outrank older counts", () => {
+    const pr = makePR({
+      head_sha: "head-a",
+      checks_state: "failure",
+      checks_total: 3,
+      checks_passing: 1,
+      check_summary: displaySummary(""),
+    });
+    expect(deriveAggregateCounts(pr)).toEqual({ passed: 0, failed: 0, inProgress: 0 });
+    expect(hasNoChecksAtAll(pr, null, false)).toBe(true);
+  });
+
+  it("does not hide pending work without a detail response", () => {
+    const pr = makePR({
+      head_sha: "head-a",
+      check_summary: displaySummary("pending"),
+    });
+    expect(deriveAggregateCounts(pr)).toEqual({ passed: 0, failed: 0, inProgress: 0 });
+    expect(hasNoChecksAtAll(pr, null, false)).toBe(false);
+  });
+
+  it("does not hide running work from a display observation", () => {
+    expect(
+      hasNoChecksAtAll(
+        makePR({ head_sha: "head-a", check_summary: displaySummary("pending") }),
+        null,
+        false,
+      ),
+    ).toBe(false);
+  });
+});
+
 describe("hasNoChecksAtAll", () => {
   it("does not hide failed status just because aggregate counts are zero", () => {
     expect(hasNoChecksAtAll(makePR({ checks_state: "failure" }), null, false)).toBe(false);

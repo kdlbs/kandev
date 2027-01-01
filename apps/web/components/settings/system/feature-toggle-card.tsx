@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
+import type { ReactNode } from "react";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
@@ -18,25 +19,27 @@ type FeatureToggleCardProps = {
   saving: boolean;
   onChange: (next: boolean) => void;
   onReset: () => void;
+  action?: ReactNode;
+  notice?: string;
 };
 
 export function FeatureToggleCard({
-  flag,
+  flag: definition,
   isDirty = false,
   saving,
   onChange,
   onReset,
+  action,
+  notice,
 }: FeatureToggleCardProps) {
   const { t } = useTranslation();
+  const flag = definition;
   const unavailable = flag.availability?.available === false;
   const disabled = saving || flag.env_locked || !flag.mutable || unavailable;
   return (
     <SettingsCard isDirty={isDirty} data-testid={`feature-toggle-${flag.key}`}>
       <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-2">
-          {/* `label`, `description` and `risk_description` are authored in
-              runtimeflags/registry.go and rendered by the backend, so they stay
-              English here — localizing them needs a key/value split in Go. */}
           <CardTitle className="flex flex-wrap items-center gap-2 text-base">
             {flag.label}
             <FlagBadges flag={flag} />
@@ -51,6 +54,15 @@ export function FeatureToggleCard({
         />
       </CardHeader>
       <CardContent className="space-y-3">
+        {notice && (
+          <p
+            className="flex items-start gap-2 break-words text-sm leading-6 text-amber-700"
+            data-testid="feature-toggle-dependency-notice"
+          >
+            <IconAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span className="min-w-0">{notice}</span>
+          </p>
+        )}
         {flag.risk_description && (
           <p className="text-sm leading-6 text-muted-foreground">{flag.risk_description}</p>
         )}
@@ -66,6 +78,7 @@ export function FeatureToggleCard({
             <IconRefresh className="mr-1 h-3.5 w-3.5" />
             {t("system:featureToggleUseDefault")}
           </Button>
+          {action}
           {flag.env_locked && (
             <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
               <IconLock className="h-3.5 w-3.5" />

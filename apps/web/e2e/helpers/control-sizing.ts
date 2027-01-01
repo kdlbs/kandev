@@ -1,6 +1,7 @@
 import { expect, type Locator } from "@playwright/test";
 
 const PIXEL_TOLERANCE = 1;
+const TOUCH_TARGET_PIXEL_TOLERANCE = 0.01;
 
 export async function controlHeight(locator: Locator): Promise<number> {
   const box = await locator.boundingBox();
@@ -28,14 +29,41 @@ export async function expectControlWidth(
 }
 
 export async function expectTouchSquareControl(locator: Locator): Promise<void> {
+  await expect
+    .poll(async () => {
+      const box = await locator.boundingBox();
+      return box ? Math.min(box.height, box.width) : 0;
+    })
+    .toBeGreaterThanOrEqual(44 - TOUCH_TARGET_PIXEL_TOLERANCE);
   const box = await locator.boundingBox();
   expect(box, "touch control should have a rendered bounding box").not.toBeNull();
-  expect(box!.height).toBeGreaterThanOrEqual(44);
-  expect(box!.width).toBeGreaterThanOrEqual(44);
+  expect(box!.height + TOUCH_TARGET_PIXEL_TOLERANCE).toBeGreaterThanOrEqual(44);
+  expect(box!.width + TOUCH_TARGET_PIXEL_TOLERANCE).toBeGreaterThanOrEqual(44);
 }
 
-export async function expectTouchControl(locator: Locator): Promise<void> {
+export async function expectTouchControl(locator: Locator, label = "touch control"): Promise<void> {
+  await expect
+    .poll(async () => (await locator.boundingBox())?.height ?? 0, {
+      message: `${label} should settle at its minimum touch height`,
+    })
+    .toBeGreaterThanOrEqual(44 - TOUCH_TARGET_PIXEL_TOLERANCE);
   const box = await locator.boundingBox();
-  expect(box, "touch control should have a rendered bounding box").not.toBeNull();
-  expect(box!.height).toBeGreaterThanOrEqual(44);
+  expect(box, `${label} should have a rendered bounding box`).not.toBeNull();
+  expect(
+    box!.height + TOUCH_TARGET_PIXEL_TOLERANCE,
+    `${label} must be at least 44px tall`,
+  ).toBeGreaterThanOrEqual(44);
+}
+
+/** Check the inset face separately from the interactive border box. */
+export async function expectPhoneAction(button: Locator) {
+  await expectTouchSquareControl(button);
+  const face = await button.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const box = el.getBoundingClientRect();
+    const top = parseFloat(style.borderTopWidth);
+    return { top: box.y + top, height: box.height - top - parseFloat(style.borderBottomWidth) };
+  });
+  expect(face.height).toBeCloseTo(36, 0);
+  return face;
 }

@@ -4,7 +4,7 @@ system: tasks
 requirements:
   - REQ-TASKS-WIP-LIMIT-PULL-SYSTEM-001
 created: 2026-07-27
-updated: 2026-08-12
+updated: 2026-10-25
 owners:
   - kandev
 ---
@@ -96,9 +96,12 @@ GitHub-specific retry logic.
   tasks automatically from another step. Direct moves and automatic workflow
   transitions still queue in the destination when it is full.
 - The workflow step settings page explains that `Pull from` controls automatic
-  feeder intake through an info tooltip. Its help text also explains
-  destination-queue priority and is available by tap or focus on touch
-  devices.
+  feeder intake. Fine-pointer desktop uses an info tooltip. Phone and coarse
+  pointers use the existing `HelpTip` drawer with a 44-pixel target. The drawer
+  retains the guidance after a tap, supports Escape and normal drawer dismissal,
+  and restores focus to its trigger. Both surfaces share the same localized
+  guidance and preserve the feeder selection and unsaved draft. Block content
+  uses a div-backed drawer description so its paragraphs remain valid markup.
 - A queued move processes the source step's `on_exit` behavior immediately.
   The destination step's `on_enter` behavior runs only after admission.
 - Ephemeral tasks remain outside workflow WIP and queue behavior.
@@ -400,6 +403,63 @@ See
 
 Destination queue admission for task moves:
 [`../../decisions/2026-08-12-queue-task-moves-at-wip-capacity.md`](../../../decisions/2026-08-12-queue-task-moves-at-wip-capacity.md).
+
+## Limit updates and queue explanations
+
+The [opt-in ceiling follow-up](../../../plans/session-ceiling-opt-in/plan.md)
+adds explicit queue scope/navigation and regression coverage for live updates.
+This section maps AC-TASKS-WIP-LIMIT-PULL-SYSTEM-001.7-.9.
+
+The current `event_handlers_workflow_queue.go` subscribes to
+`events.WorkflowStepUpdated` and calls `pullNextTaskOnVacate`. That path reads
+the current step and its admitted occupants from the task service, then promotes
+eligible work in existing order. Keep this event-driven application after a
+successful settings save, including zero/unlimited. HTTP and MCP step updates
+already publish the shared event; do not add a browser-only promotion path.
+Verify increased, removed, and decreased limits through this actual boundary.
+No backend restart or additional task move is required. Promotion remains
+asynchronous; do not promise that an agent has started when the save returns.
+
+Add a shared WIP explanation to task details, including the no-session detail
+surface. Derive its target from `queued_for_step_id` and the authorized workflow
+catalog, not from the task's feeder/current column or the selected session.
+Show "Workflow WIP limit", workflow and destination step names, and count units
+as tasks. Reuse authoritative admitted counts where available. A partial board
+snapshot must not produce a supposedly complete count; omit or mark unavailable
+instead. Keep existing queue positions only where the existing WIP projection
+actually provides them; never reuse them for global session capacity.
+
+Link to the existing `/settings/workspaces/{workspaceId}/workflows` route.
+Encode identifiers and resolve the target workflow within that workspace. Add
+a stable Settings target for its workflow card so navigation reveals the right
+card after loading. The link must land at that workflow rather than whichever
+workspace happens to be selected globally. Display the destination step name in
+the link/context so its WIP control is easy to locate. Reuse the workflow
+editor's existing step selection; an additional step-specific deep-link API is
+not required for this change. Missing or inaccessible workflow identity leaves
+an explicit unavailable explanation with no guessed configuration URL.
+
+The [queued-session design](queued-session-ownership.md#limit-scope-and-configuration-navigation)
+owns the global banner and shared placement rules. A WIP save can promote a
+task that then waits for global session capacity. Publish and render the new
+reason from normal task/summary events. Saving one limit does not release work
+still blocked by the other. The phone banner/link uses the dedicated task
+layout and existing workflow Settings page with no hover requirement or extra
+modal. The follow-up plan contains desktop/mobile previews and tests.
+
+## Deferred entry observability
+
+For AC-TASKS-WIP-LIMIT-PULL-SYSTEM-001.11, the session-lifecycle transition
+logs the task, session, source and destination step IDs, WIP limit, and reason
+when the committed destination remains queued. Queue promotion still owns the
+later entry; the log does not change admission, promotion, or session state.
+Guarded decisions use a separate entry path and do not emit this session log.
+
+The transition commit returns its admission decision and the WIP limit used for
+that decision to the orchestrator. The lifecycle uses this result before it
+runs destination entry. If a compatibility commit does not return admission
+state and its task reread fails, the orchestrator logs the failure and stops
+before destination entry.
 
 ## Implementation plan
 

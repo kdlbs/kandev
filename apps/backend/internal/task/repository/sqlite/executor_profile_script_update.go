@@ -1,0 +1,160 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jmoiron/sqlx"
+
+	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kandev/kandev/internal/task/models"
+)
+
+// UpdateExecutorProfileWithScriptIntent writes explicit scripts and captures
+// this commit's script pair without a later profile read.
+func (r *Repository) UpdateExecutorProfileWithScriptIntent(ctx context.Context, profile *models.ExecutorProfile, intent models.ExecutorProfileScriptIntent) error {
+	return r.updateExecutorProfile(ctx, profile, intent, nil)
+}
+
+func (r *Repository) updateExecutorProfile(ctx context.Context, profile *models.ExecutorProfile, intent models.ExecutorProfileScriptIntent, expected *time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	envJSON, err := json.Marshal(profile.EnvVars)
+	if err != nil {
+		return fmt.Errorf("failed to serialize profile env_vars: %w", err)
+	}
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	owner, err := r.profileOwnershipForUpdateTx(ctx, tx, profile)
+	if err != nil {
+		return err
+	}
+	if err := checkExecutorProfileCredentialSources(ctx, tx, profile); err != nil {
+		return err
+	}
+	configJSON, err := r.profileConfigForUpdate(ctx, tx, profile)
+	if err != nil {
+		return err
+	}
+	query, args := profileUpdateQuery(profile, intent, owner, string(configJSON), string(envJSON), expected)
+	rows, err := tx.QueryContext(ctx, r.db.Rebind(query), args...)
+	if err != nil {
+		return err
+	}
+	committed, err := scanCommittedProfileScripts(rows, profile.ID)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	profile.PrepareScript = committed.PrepareScript
+	profile.CleanupScript = committed.CleanupScript
+	profile.UpdatedAt = committed.UpdatedAt
+	profile.OwnerUserID = committed.OwnerUserID
+	profile.Config = committed.Config
+	profile.ConfigOmitted = false
+	profile.OwnershipIntent = nil
+	profile.ExpectedCredentialEnv = nil
+	return nil
+}
+
+// profileConfigForUpdate serializes the config while preserving a stored
+// explicit agent auth mode when the incoming replacement omits the key. The
+// read shares the update transaction so a concurrent save cannot be lost
+// between the caller's profile load and this write.
+func (r *Repository) profileConfigForUpdate(ctx context.Context, tx *sqlx.Tx, profile *models.ExecutorProfile) (string, error) {
+	config := profile.Config
+	if _, explicit := config[authmode.ConfigKey]; !explicit || profile.ConfigOmitted {
+		var storedRaw string
+		err := tx.GetContext(ctx, &storedRaw,
+			r.db.Rebind(`SELECT config FROM executor_profiles WHERE id = ?`), profile.ID)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			// The UPDATE below reports the missing profile; serialization can
+			// continue with the caller's config.
+		case err != nil:
+			return "", err
+		default:
+			var stored map[string]string
+			if storedRaw != "" && json.Unmarshal([]byte(storedRaw), &stored) == nil {
+				if mode, ok := stored[authmode.ConfigKey]; ok {
+					merged := make(map[string]string, len(config)+1)
+					for key, value := range config {
+						merged[key] = value
+					}
+					merged[authmode.ConfigKey] = mode
+					config = merged
+				}
+			}
+		}
+	}
+	serialized, err := json.Marshal(config)
+	if err != nil {
+		return "", fmt.Errorf("failed to serialize profile config: %w", err)
+	}
+	return string(serialized), nil
+}
+
+func scanCommittedProfileScripts(rows *sql.Rows, id string) (*models.ExecutorProfile, error) {
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("executor profile not found: %s", id)
+	}
+	var committed models.ExecutorProfile
+	var committedConfig string
+	if err := rows.Scan(&committed.PrepareScript, &committed.CleanupScript, &committed.UpdatedAt, &committed.OwnerUserID, &committedConfig); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(committedConfig) != "" && committedConfig != "{}" {
+		if err := json.Unmarshal([]byte(committedConfig), &committed.Config); err != nil {
+			return nil, fmt.Errorf("executor profile %s returned an invalid committed config", id)
+		}
+	}
+	if rows.Next() {
+		return nil, fmt.Errorf("multiple executor profiles returned for %s", id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	return &committed, nil
+}
+
+func profileUpdateQuery(profile *models.ExecutorProfile, intent models.ExecutorProfileScriptIntent, owner, configJSON, envJSON string, expected *time.Time) (string, []any) {
+	query := `UPDATE executor_profiles SET name = ?, mcp_policy = ?, config = ?, env_vars = ?, updated_at = ?, owner_user_id = NULLIF(?, '')`
+	args := []any{profile.Name, profile.McpPolicy, configJSON, envJSON, time.Now().UTC(), owner}
+	if intent.PrepareScript != nil {
+		query += ", prepare_script = ?"
+		args = append(args, *intent.PrepareScript)
+	}
+	if intent.CleanupScript != nil {
+		query += ", cleanup_script = ?"
+		args = append(args, *intent.CleanupScript)
+	}
+	query += " WHERE id = ?"
+	args = append(args, profile.ID)
+	if expected != nil {
+		query += " AND updated_at = ?"
+		args = append(args, *expected)
+	}
+	query += " RETURNING prepare_script, cleanup_script, updated_at, COALESCE(owner_user_id, ''), config"
+	return query, args
+}

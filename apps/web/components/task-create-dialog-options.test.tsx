@@ -2,9 +2,16 @@ import { cleanup, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentProfileOption } from "@/lib/state/slices";
 import type { AvailableAgent } from "@/lib/types/http-agents";
-import type { Executor } from "@/lib/types/http";
+import type { Executor, ExecutorProfile } from "@/lib/types/http";
 import { TooltipProvider } from "@kandev/ui/tooltip";
-import { computeExecutorHint, useAgentProfileOptions } from "./task-create-dialog-options";
+import {
+  computeExecutorHint,
+  useAgentProfileOptions,
+  useExecutorProfileOptions,
+} from "./task-create-dialog-options";
+import { createAppStore } from "@/lib/state/store";
+import type { Agent } from "@/lib/types/http";
+import { AGENT_PROFILE_RECENT_USE_CONTEXTS } from "@/lib/types/http-agent-profile-recent-use";
 
 // Minimal store shape consumed by useAvailableAgents.
 type MockStore = {
@@ -58,6 +65,19 @@ const AGENT_WITH_GPT: AvailableAgent = {
   },
 } as unknown as AvailableAgent;
 
+const AGENT_WITH_OPUS_VARIATION: AvailableAgent = {
+  name: "omp-acp",
+  available: true,
+  model_config: {
+    default_model: "opus[1m]",
+    available_models: [{ id: "opus[1m]", name: "Opus (1m)" }],
+    current_model_id: "opus[1m]",
+    available_modes: [],
+    supports_dynamic_models: false,
+    status: "ok",
+  },
+} as unknown as AvailableAgent;
+
 const GONE_MODEL = "claude-gone";
 const DATA_DISABLED = "data-disabled";
 const MODEL_PROBE_WARNING_TEST_ID = "agent-profile-model-probe-warning";
@@ -105,6 +125,14 @@ function renderOptions(profiles: AgentProfileOption[]) {
   return screen.getByTestId("option-0");
 }
 
+function getModelProbeWarning() {
+  return screen.getByTestId(MODEL_PROBE_WARNING_TEST_ID);
+}
+
+function getModelProbeWarningLabel() {
+  return getModelProbeWarning().getAttribute("aria-label");
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   setAvailableAgents([AGENT_WITH_GPT]);
@@ -125,6 +153,7 @@ describe("computeExecutorHint", () => {
   const DOCKER =
     "A Docker container will be created from the selected base branch and checked out on a task branch.";
   const LOCAL = "The agent will run directly on the repository.";
+  const LOCAL_MULTI = "The agent will run directly on the repositories.";
 
   it("returns the multi-repo worktree hint when more than one repo is selected", () => {
     expect(computeExecutorHint(executors, "wt", 2)).toBe(WORKTREE_MULTI);
@@ -139,9 +168,9 @@ describe("computeExecutorHint", () => {
     expect(computeExecutorHint(executors, "remote-docker", 1)).toBe(DOCKER);
   });
 
-  it("returns the local hint regardless of repoCount", () => {
+  it("pluralizes the local hint with the repository count", () => {
     expect(computeExecutorHint(executors, "loc", 1)).toBe(LOCAL);
-    expect(computeExecutorHint(executors, "loc", 5)).toBe(LOCAL);
+    expect(computeExecutorHint(executors, "loc", 5)).toBe(LOCAL_MULTI);
   });
 
   it("returns null for an unknown executor id", () => {
@@ -152,6 +181,74 @@ describe("computeExecutorHint", () => {
     const odd = [{ id: "x", type: "remote" as Executor["type"] } as Executor];
     expect(computeExecutorHint(odd, "x", 1)).toBeNull();
   });
+
+  it("describes an empty scratch workspace", () => {
+    expect(computeExecutorHint(executors, "loc", 0, 0, 0)).toBe(
+      "An empty scratch workspace will be created.",
+    );
+  });
+
+  it("describes a folder-only workspace", () => {
+    expect(computeExecutorHint(executors, "loc", 0, 1, 1)).toBe(
+      "The agent will run directly in the selected folder.",
+    );
+  });
+});
+
+describe("useExecutorProfileOptions", () => {
+  const profile = {
+    id: "profile-sprites",
+    executor_id: "executor-sprites",
+    executor_type: "sprites",
+    name: "Journaled Sprites",
+    prepare_script: "",
+    cleanup_script: "",
+    created_at: "",
+    updated_at: "",
+    recovery_estimate: {
+      workspace_lifetime: "resource",
+      output_recovery: "journaled",
+      offline_cancellation: "supported",
+    },
+  } as ExecutorProfile;
+
+  it("keeps recovery facts inline for shared consumers by default", () => {
+    const { result } = renderHook(() => useExecutorProfileOptions([profile]));
+    const option = result.current[0];
+    expect(option).toBeDefined();
+    expect(option?.renderOptionAction).toBeUndefined();
+    const rendered = render(<>{option?.renderLabel()}</>);
+    expect(rendered.container.textContent).toContain("Files stay until the workspace is removed");
+    expect(rendered.container.textContent).toContain("Missed messages can be restored");
+  });
+
+  it("moves task-create recovery facts into a row disclosure action", () => {
+    const { result } = renderHook(() =>
+      useExecutorProfileOptions([profile], { showRecoveryEstimateAction: true }),
+    );
+    const option = result.current[0];
+    expect(option).toBeDefined();
+    expect(option?.renderOptionAction).toBeTypeOf("function");
+    const rendered = render(<>{option?.renderLabel()}</>);
+    expect(rendered.container.textContent).not.toContain(
+      "Files stay until the workspace is removed",
+    );
+    expect(rendered.container.textContent).not.toContain("Missed messages can be restored");
+    expect(rendered.container.textContent).toContain("Journaled Sprites");
+  });
+
+  it.each(["local", "worktree"] as const)(
+    "offers recovery facts for %s profiles when estimates are available",
+    (executor_type) => {
+      const { result } = renderHook(() =>
+        useExecutorProfileOptions([{ ...profile, executor_type }], {
+          showRecoveryEstimateAction: true,
+        }),
+      );
+
+      expect(result.current[0]?.renderOptionAction).toBeTypeOf("function");
+    },
+  );
 });
 
 describe("useAgentProfileOptions enabled filter", () => {
@@ -176,6 +273,42 @@ describe("useAgentProfileOptions enabled filter", () => {
 });
 
 describe("useAgentProfileOptions recent-use ordering", () => {
+  // @covers AC-AGENTS-PROFILE-LIST-ORDERING-003.14
+  it.each(AGENT_PROFILE_RECENT_USE_CONTEXTS)(
+    "preserves %s recency ranking and unseen baseline after a Settings reorder",
+    (context) => {
+      const store = createAppStore();
+      store.getState().applyAgentListSnapshot(
+        [
+          {
+            id: "agent-1",
+            name: "omp-acp",
+            profile_order_revision: 2,
+            profiles: [
+              { id: "old", name: "Old", createdAt: "2026-01-01T00:00:00Z" },
+              { id: "middle", name: "Middle", createdAt: "2026-02-01T00:00:00Z" },
+              { id: "new", name: "New", createdAt: "2026-03-01T00:00:00Z" },
+            ],
+          } as Agent,
+        ],
+        0,
+      );
+      mockStore.agentProfileRecentUse = {
+        loaded: true,
+        records: {
+          [context]: { profileIds: ["old"], revision: 1, updatedAt: "2026-04-01T00:00:00Z" },
+        },
+      };
+      const { result, rerender } = renderHook(() =>
+        useAgentProfileOptions(store.getState().agentProfiles.items, context),
+      );
+      expect(result.current.map((option) => option.value)).toEqual(["old", "new", "middle"]);
+      store.getState().acceptAgentProfileOrder("agent-1", ["middle", "old", "new"], 3);
+      rerender();
+      expect(result.current.map((option) => option.value)).toEqual(["old", "new", "middle"]);
+    },
+  );
+
   it("ranks remembered eligible profiles and keeps unseen source order", () => {
     mockStore.agentProfileRecentUse = {
       loaded: true,
@@ -205,122 +338,81 @@ describe("useAgentProfileOptions recent-use ordering", () => {
   });
 });
 
-describe("useAgentProfileOptions model-independent labels", () => {
-  // @covers AC-AGENTS-NO-SILENT-MODEL-FALLBACK-003.1
-  it.each([
-    ["exact", "gpt-5", ["gpt-5"]],
-    ["missing", GONE_MODEL, ["gpt-5"]],
-    ["unique variation", "opus", ["opus[1m]"]],
-    ["multiple variations", "opus", ["opus[1m]", "opus[270k]"]],
-    ["legacy effort IDs", "gpt-6-astra", ["gpt-6-astra[low]", "gpt-6-astra[high]"]],
-    ["bracketed request", "opus[1m]", ["opus[270k]"]],
-    ["empty catalog", GONE_MODEL, []],
-    ["provider default", "", ["gpt-5"]],
-  ])("does not show host model advisories in either label: %s", (_, model, models) => {
-    setAvailableAgents([
-      {
-        ...AGENT_WITH_GPT,
-        model_config: {
-          ...AGENT_WITH_GPT.model_config,
-          available_models: (models as string[]).map((id) => ({ id, name: id })),
-        },
-      },
+describe("useAgentProfileOptions executor-authoritative model hint", () => {
+  it("keeps a profile whose start model is absent from the host probe selectable", () => {
+    const option = renderOptions([profileOption({ model: GONE_MODEL })]);
+    expect(option.getAttribute(DATA_DISABLED)).toBeNull();
+    expect(getModelProbeWarningLabel()).toContain(GONE_MODEL);
+  });
+
+  it("keeps a profile with an available start model selectable", () => {
+    const option = renderOptions([profileOption({ model: "gpt-5" })]);
+    expect(option.getAttribute(DATA_DISABLED)).toBeNull();
+  });
+
+  it("does not infer a unique advertised variation in the host warning", () => {
+    setAvailableAgents([AGENT_WITH_OPUS_VARIATION]);
+    const option = renderOptions([profileOption({ model: "opus" })]);
+
+    expect(option.getAttribute(DATA_DISABLED)).toBeNull();
+    expect(getModelProbeWarningLabel()).toContain("opus");
+    expect(getModelProbeWarningLabel()).not.toContain("opus[1m]");
+  });
+
+  it("keeps a profile with an empty (agent default) model selectable", () => {
+    const option = renderOptions([profileOption({ model: "" })]);
+    expect(option.getAttribute(DATA_DISABLED)).toBeNull();
+  });
+
+  it("keeps a gone-model profile with a fallback selectable", () => {
+    const option = renderOptions([profileOption({ model: GONE_MODEL, fallback_model: "gpt-5" })]);
+    expect(option.getAttribute(DATA_DISABLED)).toBeNull();
+    expect(option.getAttribute("data-reason")).toBeNull();
+
+    expect(getModelProbeWarningLabel()).toContain(GONE_MODEL);
+  });
+
+  it("keeps a profile selectable when both saved models are absent from the host probe", () => {
+    const option = renderOptions([
+      profileOption({ model: GONE_MODEL, fallback_model: "other-gone" }),
     ]);
-    const profile = profileOption({ model: model as string });
-    const { result } = renderHook(() => useAgentProfileOptions([profile]));
-    const option = result.current[0]!;
-    expect(option.disabled).toBeUndefined();
-    expect(option.disabledReason).toBeUndefined();
+    expect(option.getAttribute(DATA_DISABLED)).toBeNull();
+    expect(getModelProbeWarningLabel()).toContain(GONE_MODEL);
+  });
+
+  it("keeps auto-fallback profiles selectable and shows the host probe hint", () => {
+    const option = renderOptions([profileOption({ model: GONE_MODEL, auto_fallback: true })]);
+    expect(option.getAttribute(DATA_DISABLED)).toBeNull();
+    expect(getModelProbeWarningLabel()).toContain(GONE_MODEL);
+  });
+
+  it("renders the host probe hint as one compact warning trigger", () => {
+    const option = renderOptions([profileOption({ model: GONE_MODEL })]);
+
+    expect(getModelProbeWarning()).toBeTruthy();
+    expect(option.textContent).not.toContain(
+      "The host probe did not advertise claude-gone. The selected executor will decide the model at launch.",
+    );
+  });
+
+  it("uses a non-interactive warning indicator in the selected trigger", () => {
+    const { result } = renderHook(() =>
+      useAgentProfileOptions([profileOption({ model: GONE_MODEL })]),
+    );
+
     render(
       <TooltipProvider>
-        <div data-testid="option-label">{option.renderLabel()}</div>
-        <div data-testid="selected-label">{option.renderTriggerLabel?.()}</div>
+        <div>{result.current[0]?.renderTriggerLabel?.()}</div>
       </TooltipProvider>,
     );
-    for (const label of ["option-label", "selected-label"]) {
-      const element = screen.getByTestId(label);
-      expect(element.textContent).toContain("hybrid");
-      expect(element.querySelector("button, .tabler-icon-alert-triangle")).toBeNull();
-      expect(element.querySelector('[title*="host probe"]')).toBeNull();
-    }
-  });
 
-  // @covers AC-AGENTS-NO-SILENT-MODEL-FALLBACK-003.3
-  it.each(["auth_required", "not_installed", "failed"] as const)(
-    "preserves %s health indicators when the saved model is absent",
-    (capability_status) => {
-      setAvailableAgents([]);
-      const profile = profileOption({
-        model: GONE_MODEL,
-        capability_status,
-        capability_error: "Agent needs attention",
-      });
-      const { result } = renderHook(() => useAgentProfileOptions([profile]));
-      const option = result.current[0]!;
-      render(
-        <TooltipProvider>
-          <div>{option.renderLabel()}</div>
-          <div>{option.renderTriggerLabel?.()}</div>
-        </TooltipProvider>,
-      );
-      expect(screen.getAllByTitle("Agent needs attention")).toHaveLength(2);
-      expect(screen.queryByTestId(MODEL_PROBE_WARNING_TEST_ID)).toBeNull();
-    },
-  );
-
-  // @covers AC-AGENTS-NO-SILENT-MODEL-FALLBACK-003.6
-  it.each([false, true])(
-    "preserves saved profile settings with auto fallback %s",
-    (auto_fallback) => {
-      const profile = profileOption({
-        model: GONE_MODEL,
-        fallback_model: "other-gone",
-        auto_fallback,
-        cli_passthrough: true,
-      });
-      const saved = structuredClone(profile);
-      const option = renderOptions([profile]);
-      expect(option.getAttribute(DATA_DISABLED)).toBeNull();
-      expect(option.getAttribute("data-reason")).toBeNull();
-      expect(screen.queryByTestId(MODEL_PROBE_WARNING_TEST_ID)).toBeNull();
-      expect(option.querySelector(".tabler-icon-terminal-2")).not.toBeNull();
-      expect(profile).toEqual(saved);
-    },
-  );
-
-  it("keeps labels stable when a pending host catalog changes", () => {
-    setAvailableAgents([]);
-    const profile = profileOption({ model: GONE_MODEL });
-    const { rerender } = render(<OptionsProbe profiles={[profile]} />);
-    const initialLabel = screen.getByTestId("option-0").innerHTML;
-    setAvailableAgents([AGENT_WITH_GPT]);
-    rerender(<OptionsProbe profiles={[profile]} />);
-    expect(screen.getByTestId("option-0").innerHTML).toBe(initialLabel);
     expect(screen.queryByTestId(MODEL_PROBE_WARNING_TEST_ID)).toBeNull();
+    expect(screen.getByTitle(/claude-gone/)).toBeTruthy();
   });
-});
 
-it("refreshes capability health from the host snapshot without inspecting model IDs", () => {
-  setAvailableAgents([
-    {
-      ...AGENT_WITH_GPT,
-      available: false,
-      model_config: {
-        ...AGENT_WITH_GPT.model_config,
-        error: "Agent unavailable",
-      },
-    },
-  ]);
-  const { result } = renderHook(() =>
-    useAgentProfileOptions([profileOption({ model: GONE_MODEL })]),
-  );
-  const option = result.current[0]!;
-  render(
-    <TooltipProvider>
-      <div>{option.renderLabel()}</div>
-      <div>{option.renderTriggerLabel?.()}</div>
-    </TooltipProvider>,
-  );
-  expect(screen.getAllByTitle("Agent unavailable")).toHaveLength(2);
-  expect(screen.queryByTestId(MODEL_PROBE_WARNING_TEST_ID)).toBeNull();
+  it("does not gate when the agent model list is unknown (probe not landed)", () => {
+    setAvailableAgents([]);
+    const option = renderOptions([profileOption({ model: GONE_MODEL })]);
+    expect(option.getAttribute(DATA_DISABLED)).toBeNull();
+  });
 });

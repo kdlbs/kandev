@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { AppSidebarPage } from "../../pages/app-sidebar-page";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { KanbanPage } from "../../pages/kanban-page";
 
@@ -63,6 +64,7 @@ async function saveTaskCreatePreference(
 async function openCreateTask(testPage: import("@playwright/test").Page) {
   const kanban = new KanbanPage(testPage);
   await kanban.goto();
+  await new AppSidebarPage(testPage).expandNavigationIfCollapsed();
   await kanban.createTaskButton.first().click();
   await expect(testPage.getByTestId("create-task-dialog")).toBeVisible();
 }
@@ -111,7 +113,7 @@ test.describe("Task-create executor safety defaults", () => {
     }
   });
 
-  test("returns to Worktree after leaving repository-less mode", async ({
+  test("keeps the worktree default while opening and dismissing the shared picker", async ({
     testPage,
     apiClient,
     seedData,
@@ -130,10 +132,9 @@ test.describe("Task-create executor safety defaults", () => {
       const executorSelector = testPage.getByTestId("executor-profile-selector");
       await expect(executorSelector).toContainText(worktreeProfile.name);
 
-      await testPage.getByTestId("source-mode-scratch").click();
-      await expect(executorSelector).toContainText(localProfile.name);
-
-      await testPage.getByTestId("source-mode-workspace").click();
+      await testPage.getByTestId("add-repository").click();
+      await expect(testPage.getByTestId("task-repository-picker")).toBeVisible();
+      await testPage.keyboard.press("Escape");
       await expect(executorSelector).toContainText(worktreeProfile.name);
     } finally {
       await apiClient.updateWorkspace(seedData.workspaceId, {

@@ -191,6 +191,49 @@ type recordingCleanupCoordinator struct {
 	cleaned               []string
 }
 
+type projectRestoreCleanupRace struct {
+	started chan struct{}
+	release chan struct{}
+	mu      sync.Mutex
+	calls   int
+}
+
+func (c *projectRestoreCleanupRace) CleanupTaskResources(context.Context, string, bool) {}
+
+func (c *projectRestoreCleanupRace) PrepareTaskResourceCleanup(
+	context.Context,
+	string,
+	models.TaskResourceCleanupTrigger,
+	string,
+	bool,
+) error {
+	return nil
+}
+
+func (c *projectRestoreCleanupRace) StartPreparedTaskResourceCleanup(context.Context, string) error {
+	return nil
+}
+
+func (c *projectRestoreCleanupRace) CancelPreparedTaskResourceCleanup(
+	ctx context.Context,
+	operationID string,
+) error {
+	c.mu.Lock()
+	c.calls++
+	call := c.calls
+	c.mu.Unlock()
+	if call != 1 {
+		return nil
+	}
+	close(c.started)
+	select {
+	case <-c.release:
+		return ErrCleanupCancellationRace
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 type deleteAdmissionCall struct {
 	taskIDs []string
 	discard bool
@@ -650,6 +693,67 @@ func TestArchiveTaskTreeDoesNotAdoptIndependentChildCascade(t *testing.T) {
 	}
 }
 
+func TestUnarchiveAgentProjectTreeRetriesWhileArchiveCleanupRuns(t *testing.T) {
+	ctx := context.Background()
+	tasks := newFakeTaskRepo()
+	tasks.addTask("project-root", "", "ws-1")
+	tasks.mu.Lock()
+	tasks.tasks["project-root"].AgentProjectID = "project-1"
+	tasks.mu.Unlock()
+	repo := newCascadeRepo(tasks)
+	const cascadeID = "cascade-project-restore"
+	if changed, err := repo.ArchiveTaskIfActive(ctx, "project-root", cascadeID); err != nil || !changed {
+		t.Fatalf("archive project coordinator: changed=%v err=%v", changed, err)
+	}
+	cleanup := &projectRestoreCleanupRace{
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	handoff := NewHandoffService(repo, nil, nil, nil, nil, nil)
+	handoff.SetTaskResourceCleaner(cleanup)
+	handoff.SetAgentProjectActionAuthorizer(func(_ context.Context, projectID, taskID string) error {
+		if projectID != "project-1" || taskID != "project-root" {
+			t.Fatalf("project restore authorization = %q/%q", projectID, taskID)
+		}
+		return nil
+	})
+
+	result := make(chan error, 1)
+	go func() {
+		_, err := handoff.UnarchiveAgentProjectTree(ctx, "project-1", "project-root")
+		result <- err
+	}()
+	select {
+	case <-cleanup.started:
+	case <-time.After(time.Second):
+		t.Fatal("project restore did not attempt to cancel archive cleanup")
+	}
+	stillArchived, err := tasks.GetTask(ctx, "project-root")
+	if err != nil {
+		t.Fatalf("load project task while cleanup is running: %v", err)
+	}
+	if stillArchived.ArchivedAt == nil {
+		t.Fatal("project task became active before archive cleanup finished")
+	}
+	close(cleanup.release)
+
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatalf("UnarchiveAgentProjectTree after cleanup finished: %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("project restore did not resume after archive cleanup finished")
+	}
+	active, err := tasks.GetTask(ctx, "project-root")
+	if err != nil {
+		t.Fatalf("load restored project task: %v", err)
+	}
+	if active.ArchivedAt != nil {
+		t.Fatal("project task remains archived after restore")
+	}
+}
+
 func TestArchiveTaskTree_TransfersSharedEnvironmentFromDepartingOwner(t *testing.T) {
 	tasks := newFakeTaskRepo()
 	tasks.addTask("root", "", "ws-1")
@@ -786,6 +890,55 @@ func TestUnarchiveTaskTree_RestoresCleanupAfterMutationFailure(t *testing.T) {
 	}
 	if len(coordinator.restored) != 1 || coordinator.restored[0] != "cascade_archive:cascade-1:root" {
 		t.Fatalf("restored cleanup operations = %v", coordinator.restored)
+	}
+}
+
+type archiveOperationsRecordingCleanupCoordinator struct {
+	*recordingCleanupCoordinator
+	operationsByTask map[string][]string
+	cancelledTasks   []string
+}
+
+func (c *archiveOperationsRecordingCleanupCoordinator) CancelArchiveTaskResourceCleanupWithOperations(
+	ctx context.Context,
+	taskID string,
+) ([]string, error) {
+	c.cancelledTasks = append(c.cancelledTasks, taskID)
+	operations := c.operationsByTask[taskID]
+	for _, operationID := range operations {
+		if err := c.CancelPreparedTaskResourceCleanup(ctx, operationID); err != nil {
+			return operations, err
+		}
+	}
+	return operations, nil
+}
+
+func TestUnarchiveTaskTreeRestoresEveryCancelledArchiveOperationAfterMutationFailure(t *testing.T) {
+	tasks := newFakeTaskRepo()
+	tasks.addArchivedTask("root", "", "ws-1", "cascade-1")
+	repo := newCascadeRepo(tasks)
+	repo.unarchiveErr = errors.New("unarchive unavailable")
+	archiveOperation := "cascade_archive:cascade-1:root"
+	reclaimOperation := "archive_reclaim:root:worktree:archive-generation"
+	coordinator := &archiveOperationsRecordingCleanupCoordinator{
+		recordingCleanupCoordinator: &recordingCleanupCoordinator{},
+		operationsByTask:            map[string][]string{"root": {archiveOperation, reclaimOperation}},
+	}
+	svc := NewHandoffService(repo, nil, nil, nil, nil, nil)
+	svc.SetTaskResourceCleaner(coordinator)
+
+	_, err := svc.UnarchiveTaskTree(context.Background(), "root")
+	if err == nil {
+		t.Fatal("UnarchiveTaskTree unexpectedly succeeded")
+	}
+	if len(coordinator.cancelledTasks) != 1 || coordinator.cancelledTasks[0] != "root" {
+		t.Fatalf("task-wide cleanup cancellations = %v, want root", coordinator.cancelledTasks)
+	}
+	if len(coordinator.cancelled) != 2 || coordinator.cancelled[0] != archiveOperation || coordinator.cancelled[1] != reclaimOperation {
+		t.Fatalf("cancelled operations = %v, want archive and reclaim jobs", coordinator.cancelled)
+	}
+	if len(coordinator.restored) != 2 || coordinator.restored[0] != archiveOperation || coordinator.restored[1] != reclaimOperation {
+		t.Fatalf("restored operations = %v, want archive and reclaim jobs", coordinator.restored)
 	}
 }
 
@@ -1037,6 +1190,10 @@ type fakeDeleteRepo struct {
 	*fakeCascadeRepo
 }
 
+func (r *fakeDeleteRepo) ListUnarchivedTasksWithActiveSessions(ctx context.Context) ([]*models.Task, error) {
+	return nil, nil
+}
+
 func (r *fakeDeleteRepo) DeleteTask(ctx context.Context, id string) error {
 	_, err := r.DeleteTaskWithVacatedStep(ctx, id)
 	return err
@@ -1080,10 +1237,6 @@ func (r *fakeDeleteRepo) DeleteTaskWithVacatedStep(_ context.Context, id string)
 	}
 	delete(r.base.tasks, id)
 	return task.WorkflowStepID, nil
-}
-
-func (r *fakeDeleteRepo) DeleteExpiredQuickChatTask(context.Context, string, time.Time) (bool, error) {
-	panic("DeleteExpiredQuickChatTask should not be used by delete cascade tests")
 }
 
 type deleteErrorCascadeRepo struct {
@@ -1668,7 +1821,7 @@ func TestCleanupWorkspaceGroupsWaitsForActiveExecutions(t *testing.T) {
 	}
 	sessions.mu.Lock()
 	if sessions.checks < 2 {
-		t.Errorf("HasExecutorRunningRow called %d times, want >= 2", sessions.checks)
+		t.Errorf("HasActiveExecutorRunningRow called %d times, want >= 2", sessions.checks)
 	}
 	sessions.mu.Unlock()
 	if got := groups.cleanupStatuses["group-owned"]; got != orchmodels.WorkspaceCleanupStatusCleaned {
@@ -1764,7 +1917,7 @@ func (f *flippingActiveSessionReader) GetTask(context.Context, string) (*models.
 	return nil, nil
 }
 
-func (f *flippingActiveSessionReader) HasExecutorRunningRow(_ context.Context, sessionID string) (bool, error) {
+func (f *flippingActiveSessionReader) HasActiveExecutorRunningRow(_ context.Context, sessionID string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if sessionID != f.sessionID {
@@ -1973,6 +2126,12 @@ func (r *fakeReparentErrRepo) ReparentDirectChildrenInWorkspace(
 	_ context.Context, _, _, _ string,
 ) error {
 	return errors.New("simulated DB failure")
+}
+
+func (r *fakeReparentErrRepo) ReparentDirectChildrenInWorkspaceReturningIDs(
+	_ context.Context, _, _, _ string, _ []string,
+) ([]string, error) {
+	return nil, errors.New("simulated DB failure")
 }
 
 // TestDeleteTaskTree_NoCascade_ReparentsDirectChildren verifies the

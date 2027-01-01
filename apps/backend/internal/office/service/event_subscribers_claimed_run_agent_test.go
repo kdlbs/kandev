@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	runsmodels "github.com/kandev/kandev/internal/runs/models"
+
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
@@ -112,7 +114,7 @@ func TestSchedulerTick_AgentCompletedForNonLatestClaimReleasesTheCompletingAgent
 	if err != nil {
 		t.Fatalf("list runs: %v", err)
 	}
-	byID := make(map[string]models.Run, len(runs))
+	byID := make(map[string]runsmodels.Run, len(runs))
 	for _, r := range runs {
 		byID[r.ID] = *r
 	}
@@ -229,7 +231,7 @@ func TestSchedulerTick_AgentFailedForNonLatestClaimReleasesTheFailingAgentsOwnRu
 	if err != nil {
 		t.Fatalf("list runs: %v", err)
 	}
-	byID := make(map[string]models.Run, len(runs))
+	byID := make(map[string]runsmodels.Run, len(runs))
 	for _, r := range runs {
 		byID[r.ID] = *r
 	}
@@ -314,7 +316,7 @@ func TestSchedulerTick_StaleLifecycleEventDoesNotFinishSuccessorRun(t *testing.T
 	if err != nil {
 		t.Fatalf("list runs: %v", err)
 	}
-	byID := make(map[string]models.Run, len(runs))
+	byID := make(map[string]runsmodels.Run, len(runs))
 	for _, run := range runs {
 		byID[run.ID] = *run
 	}
@@ -328,5 +330,60 @@ func TestSchedulerTick_StaleLifecycleEventDoesNotFinishSuccessorRun(t *testing.T
 		t.Fatalf("successor checkout probe: %v", err)
 	} else if ok {
 		t.Fatal("stale predecessor event released the successor checkout")
+	}
+}
+
+func TestAgentStoppedForTerminalPredecessorDoesNotFailSuccessor(t *testing.T) {
+	svc := newTestService(t, service.ServiceOptions{TaskStarter: &mockTaskStarter{}})
+	svc.SetSyncHandlers(true)
+	ctx := context.Background()
+	eb := bus.NewMemoryEventBus(logger.Default())
+	if err := svc.RegisterEventSubscribers(eb); err != nil {
+		t.Fatalf("register subscribers: %v", err)
+	}
+	agent := &models.AgentInstance{
+		ID: "agent-terminal-predecessor", WorkspaceID: "ws-1", Name: "terminal-predecessor",
+		Role: models.AgentRoleWorker, Status: models.AgentStatusIdle,
+	}
+	if err := svc.CreateAgentInstance(ctx, agent); err != nil {
+		t.Fatalf("create agent: %v", err)
+	}
+	insertTestTask(t, svc, "task-terminal-predecessor", "ws-1")
+	insertTestTaskSession(t, svc, "session-successor", "task-terminal-predecessor", agent.ID)
+	svc.ExecSQL(t, `UPDATE task_sessions SET state = 'FAILED', error_message = 'old stop failed' WHERE id = 'session-successor'`)
+	base := time.Now().UTC().Add(-time.Hour)
+	svc.ExecSQL(t, `INSERT INTO runs (
+		id, agent_profile_id, reason, payload, status, coalesced_count,
+		context_snapshot, requested_at, claimed_at, session_id
+	) VALUES ('run-terminal-predecessor', ?, 'task_assigned', '{"task_id":"task-terminal-predecessor"}',
+		'failed', 1, '{}', ?, ?, 'session-predecessor')`, agent.ID, base, base)
+	svc.ExecSQL(t, `INSERT INTO runs (
+		id, agent_profile_id, reason, payload, status, coalesced_count,
+		context_snapshot, requested_at, claimed_at, session_id
+	) VALUES ('run-successor', ?, 'task_assigned', '{"task_id":"task-terminal-predecessor"}',
+		'claimed', 1, '{}', ?, ?, 'session-successor')`, agent.ID, base, base.Add(time.Minute))
+	if ok, err := svc.CheckoutTaskForRun(ctx, "task-terminal-predecessor", agent.ID, "run-successor"); err != nil || !ok {
+		t.Fatalf("seed successor checkout: ok=%v err=%v", ok, err)
+	}
+
+	event := bus.NewEvent(events.AgentStopped, "test", map[string]string{
+		"task_id":                 "task-terminal-predecessor",
+		"session_id":              "session-successor",
+		"agent_profile_id":        agent.ID,
+		"terminal_causing_run_id": "run-terminal-predecessor",
+	})
+	if err := eb.Publish(ctx, events.AgentStopped, event); err != nil {
+		t.Fatalf("publish predecessor stop: %v", err)
+	}
+
+	run, err := svc.GetRun(ctx, "run-successor")
+	if err != nil {
+		t.Fatalf("get successor run: %v", err)
+	}
+	if run.Status != service.RunStatusClaimed {
+		t.Fatalf("successor status = %q, want claimed", run.Status)
+	}
+	if free, err := svc.CheckoutTask(ctx, "task-terminal-predecessor", "agent-other"); err != nil || free {
+		t.Fatalf("successor checkout: free=%v err=%v, want still held", free, err)
 	}
 }

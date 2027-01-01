@@ -1,0 +1,30 @@
+$ go test -trimpath -tags fts5 -count=1 -v ./internal/costs/reconcile ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/codexappserver -run TestReview
+=== RUN   TestReviewConflict
+    reviewer_test.go:9: proposals 0 rejected 1
+    reviewer_test.go:11: error backup must be an independent copy, not the evidence manifest or live database session 611 office 611
+--- PASS: TestReviewConflict (0.47s)
+=== RUN   TestReviewMixedMode
+    reviewer_test.go:19: turn_fallback &{bf0e8273-5b84-5d37-95ca-e8fbc57d2108 accepted    0 0 true 3cafb61f-d026-52d6-9677-2e805fafb28c } <nil>
+    reviewer_test.go:19: response &{079b644f-6b3c-59f3-88fb-5e3d3e4d5441 gap mode_conflict   0 0 false  } <nil>
+--- PASS: TestReviewMixedMode (0.43s)
+=== RUN   TestReviewFirstObservation
+    reviewer_test.go:25: &{8ee946f4-265b-5215-bb05-e967891e2650 accepted  cumulative oc:review-restored 197500 197500 true 31149a6f-a5fe-5ad0-b63a-3e901c5f749e } <nil>
+    reviewer_test.go:27: &{2a9a7940-5b9d-520a-9dcc-434c628960fa accepted  cumulative oc:review-restored 50 197800 true 6f3a11a6-4fab-5d1b-8b1d-9730a9f9ee1d } <nil>
+--- PASS: TestReviewFirstObservation (0.33s)
+=== RUN   TestReviewScope
+    reviewer_test.go:35: proposals 0 rejected 1
+    reviewer_test.go:37: backup must be an independent copy, not the evidence manifest or live database 0 <nil>
+--- PASS: TestReviewScope (0.53s)
+PASS
+ok      github.com/kandev/kandev/internal/costs/reconcile    1.798s
+=== RUN   TestReviewUpgrade
+--- PASS: TestReviewUpgrade (0.00s)
+PASS
+ok      github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp    0.019s
+=== RUN   TestReviewLate
+    reviewer_test.go:7: A 40
+    reviewer_test.go:7: B 10
+--- PASS: TestReviewLate (0.00s)
+PASS
+ok      github.com/kandev/kandev/internal/agentctl/server/adapter/transport/codexappserver    0.015s
+EXIT:0

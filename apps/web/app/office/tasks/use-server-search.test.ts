@@ -1,6 +1,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { searchTasks } from "@/lib/api/domains/office-api";
+import { StateProvider } from "@/components/state-provider";
+import { createElement, type ReactNode } from "react";
 import type { OfficeTask } from "@/lib/state/slices/office/types";
 import { useServerSearch } from "./use-server-search";
 
@@ -32,7 +34,10 @@ describe("useServerSearch", () => {
 
   it("patches the active result when a searched card changes status", async () => {
     mockSearchTasks.mockResolvedValue({ tasks: [searchedTask] });
-    const { result } = renderHook(() => useServerSearch("workspace-1"));
+    const { result } = renderHook(() => useServerSearch("workspace-1"), {
+      wrapper: ({ children }: { children: ReactNode }) =>
+        createElement(StateProvider, null, children),
+    });
 
     await act(async () => {
       result.current.triggerSearch("searched");

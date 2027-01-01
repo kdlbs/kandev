@@ -1,6 +1,6 @@
 ---
 name: debug
-description: Diagnose Kandev bugs, running-instance issues, UI/browser failures, and runtime behavior. Use when the user reports unexpected behavior, asks to investigate, asks to add logs/instrumentation, or when a fix needs root-cause evidence before implementing. Triage first, gather evidence safely, then hand off to /fix for code changes.
+description: Use when investigating unexpected behavior, UI or runtime failures, or adding diagnostics. Find the cause before /fix.
 allowed-tools: Bash(curl:*) Bash(jq:*) Bash(mktemp:*) Bash(unzip:*) Bash(pnpm:*) Bash(scripts/kandev-instances:*) Bash(scripts/kandev-logs:*) Bash(scripts/dev-isolated:*) Bash(scripts/kandev-kill:*) Bash(go:*) Bash(rg:*) Bash(grep:*)
 ---
 
@@ -44,6 +44,13 @@ Rules:
 ## Evidence Strategy
 
 Start with the cheapest faithful reproduction:
+
+For Kandev task issues, inspect the database and session-scoped ACP logs directly
+before using conversation MCP tools. Use read-only queries. Follow the task
+evidence procedure in [references/instance.md](references/instance.md#task-database-and-acp-evidence).
+Use `get_task_conversation_kandev` only as a last resort when the database is
+inaccessible. State that limitation and distinguish persisted messages from raw
+protocol frames.
 
 1. Backend logic: write a throwaway focused Go repro test against the real service path. If it reproduces, convert it via `/fix`.
 2. Live instance in a task session: call `get_diagnostic_bundle_kandev` with `backend`, `frontend`, or `all`; inspect `manifest.json` before assuming a source is complete.
@@ -131,7 +138,7 @@ stderr draining.
 Load only the reference needed for the selected path:
 
 - `references/backend-repro.md` - targeted Go repro tests and backend-first debugging.
-- `references/instance.md` - instance discovery, isolated launch, logs/export, and teardown.
+- `references/instance.md` - task database/ACP evidence, instance discovery, isolated launch, logs/export, and teardown.
 - `references/browser.md` - workspace-pinned `playwright-cli` browser debugging against isolated instances.
 - `references/instrumentation.md` - temporary vs persistent frontend/backend logging rules.
 

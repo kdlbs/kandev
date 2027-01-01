@@ -2,7 +2,7 @@
 status: active
 system: platform
 created: 2026-08-23
-updated: 2026-09-05
+updated: 2026-10-13
 owners:
   - kandev
 ---
@@ -39,6 +39,20 @@ This behavior obscures actionable errors and makes diagnostic bundles harder to 
 - **AC-PLATFORM-EXPECTED-RUNTIME-LOG-SEVERITY-001.16:** **GIVEN** a task-environment lookup returns another error, **WHEN** workspace information is loaded, **THEN** the existing fallback and warning behavior remains unchanged.
 - **AC-PLATFORM-EXPECTED-RUNTIME-LOG-SEVERITY-001.17:** **GIVEN** an open page detects a changed backend `boot_id`, **WHEN** its recovery report is accepted, **THEN** the backend records one info-level reload entry. It records no `frontend error toast` error entry.
 - **AC-PLATFORM-EXPECTED-RUNTIME-LOG-SEVERITY-001.18:** **GIVEN** Sonner or the legacy toast provider displays an error toast, **WHEN** its report is accepted, **THEN** the backend records one `frontend error toast` error entry.
+- **AC-PLATFORM-EXPECTED-RUNTIME-LOG-SEVERITY-001.19:** When intentional agent shutdown has closed or canceled durable event publication and a late MCP attachment observation or attempt encounters that shutdown rejection, agentctl shall record the expected rejection at debug level without an error entry or stack trace. The observation shall not bypass durable publication or reopen shutdown resources.
+- **AC-PLATFORM-EXPECTED-RUNTIME-LOG-SEVERITY-001.20:** An MCP attachment observation or attempt that encounters an unexpected durable publication failure shall retain its error-level entry. A closed publisher on an active process, storage corruption, unavailable storage, and unrelated cancellation shall not be classified as expected shutdown solely because the observation is diagnostic.
+- **AC-PLATFORM-EXPECTED-RUNTIME-LOG-SEVERITY-001.21:** Log classification for late MCP attachment observations shall preserve shutdown completion, committed journal records, process restart behavior, and event delivery when durable publication remains available.
+
+#### Session recovery projection
+
+- **AC-PLATFORM-EXPECTED-RUNTIME-LOG-SEVERITY-001.22:** When an existing task session has no current harness generation, session reads and session-state notifications shall expose an empty recovery-block collection without a warning about a missing session. Repeated reads during first launch shall not create recovery state or delay launch awaiting a generation.
+- **AC-PLATFORM-EXPECTED-RUNTIME-LOG-SEVERITY-001.23:** Unexpected failures reading a current generation or its recovery blocks shall retain warning-level diagnostic evidence. Missing-session responses and recovery admission checks shall retain their existing behavior.
+- **AC-PLATFORM-EXPECTED-RUNTIME-LOG-SEVERITY-001.24:** Once the current harness generation exists, session reads and notifications shall project its open recovery blocks. They shall not inherit blocks from an earlier incarnation or generation.
+
+#### High-frequency polling and no-op background reconciliation
+
+- **AC-PLATFORM-EXPECTED-RUNTIME-LOG-SEVERITY-001.25:** Unchanged or deliberate no-op provider comparison-target reconciliations (`same_repository`, `no_match`) and routine push-detected workspace-group owner redirects shall record at debug level rather than info level. State-changing target updates (`matched`, `ambiguous`) and failures shall retain their existing info and warning levels.
+- **AC-PLATFORM-EXPECTED-RUNTIME-LOG-SEVERITY-001.26:** Fast successful (`2xx`) requests below the slow-request threshold to high-frequency `agentctl-instance` liveness (`/health`), instance status (`/api/v1/status`), system metrics (`/api/v1/system/metrics`), delivery status (`/api/v1/agent/delivery`), and delivery acknowledgement (`/api/v1/agent/delivery/stream/ack`) poll endpoints shall not emit per-request debug HTTP logs. Slow quiet-path `2xx` requests shall retain debug HTTP logging, and non-2xx responses and all non-quiet endpoints shall retain existing HTTP request logging.
 
 ## Migrated source detail
 
@@ -103,6 +117,10 @@ This repair changes log severity and missing-file classification only. The
 agentctl file-content transport now distinguishes missing files with HTTP 404;
 it does not change task-environment ownership, worktree creation, launch
 persistence, or cleanup behavior across backend restarts.
+
+Late MCP observations rejected by an intentionally closed publisher retain the
+existing best-effort delivery boundary. Their log classification does not
+change journal lifetime, replay, acknowledgment, or accepted agent output.
 
 ## Scenarios
 

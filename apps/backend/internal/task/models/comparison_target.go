@@ -8,12 +8,15 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/kandev/kandev/internal/common/githubhost"
+
 	"github.com/kandev/kandev/internal/common/securityutil"
 )
 
 const (
-	ComparisonTargetMetadataKey = "comparison_target"
-	ComparisonTargetVersion     = 1
+	ComparisonTargetMetadataKey         = "comparison_target"
+	ManualBaseBranchOverrideMetadataKey = "manual_base_branch_override"
+	ComparisonTargetVersion             = 1
 
 	ComparisonTargetProviderGitHub = RemoteContributionProviderGitHub
 	ComparisonTargetProviderGitLab = RemoteContributionProviderGitLab
@@ -21,6 +24,14 @@ const (
 	ComparisonTargetKindPullRequest  = RemoteContributionKindPullRequest
 	ComparisonTargetKindMergeRequest = RemoteContributionKindMergeRequest
 )
+
+// HasManualBaseBranchOverride reports whether the user explicitly selected
+// the task repository's comparison branch. The marker remains after clearing
+// provider-owned target metadata so launch-time PR refresh cannot replace it.
+func HasManualBaseBranchOverride(metadata map[string]interface{}) bool {
+	selected, ok := metadata[ManualBaseBranchOverrideMetadataKey].(bool)
+	return ok && selected
+}
 
 // ComparisonTargetRepository is the credential-free provider identity used
 // by a comparison target. Keeping the shape shared with remote contributions
@@ -136,8 +147,10 @@ func validateComparisonTargetProviderHost(provider, host string) error {
 	if strings.TrimSpace(host) == "" {
 		return errors.New("repository host is required")
 	}
-	if provider == ComparisonTargetProviderGitHub && !strings.EqualFold(host, "github.com") {
-		return fmt.Errorf("GitHub repository host %q is unsupported", host)
+	if provider == ComparisonTargetProviderGitHub {
+		if _, err := githubhost.Parse(host); err != nil {
+			return fmt.Errorf("GitHub repository host %q is unsupported", host)
+		}
 	}
 	return nil
 }

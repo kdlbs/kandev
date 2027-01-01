@@ -80,21 +80,7 @@ func TestSSHResolvePrepareScriptUsesRemoteWorkspaceForContributionDestination(t 
 // the session runtime directory the SSH executor creates before preparation.
 func newSSHPrepareFixture(t *testing.T) (root, origin, workspace string) {
 	t.Helper()
-	root = t.TempDir()
-	origin = filepath.Join(root, "origin.git")
-	seed := filepath.Join(root, "seed")
-	workspace = filepath.Join(root, "workspace")
-	runIn(t, root, "git", "init", "--quiet", "--bare", "--initial-branch=main", origin)
-	runIn(t, root, "git", "init", "--quiet", "--initial-branch=main", seed)
-	runIn(t, seed, "git", "config", "user.email", "test@example.com")
-	runIn(t, seed, "git", "config", "user.name", "Test")
-	runIn(t, seed, "sh", "-c", "printf repository > README.md")
-	runIn(t, seed, "git", "add", "README.md")
-	runIn(t, seed, "git", "commit", "--quiet", "-m", "init")
-	runIn(t, seed, "git", "remote", "add", "origin", origin)
-	runIn(t, seed, "git", "push", "--quiet", "origin", "main")
-	runIn(t, root, "mkdir", "-p", filepath.Join(workspace, ".kandev", "sessions", "session-1"))
-	return root, origin, workspace
+	return newSSHPrepareFixtureWithObjectFormat(t, "")
 }
 
 // TestSSHDefaultPrepareScriptExecutesUnderZsh runs the resolved default

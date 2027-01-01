@@ -75,6 +75,13 @@ func sessionScopeCases() []deniedCase {
 			_, err := s.RecoverSession(context.Background(), taskID, sessionID, "resume")
 			return err
 		}},
+		{"RecoverSessionWithOptions/workspace-inventory", func(s *Service) error {
+			_, err := s.RecoverSessionWithOptions(
+				context.Background(), taskID, sessionID, "repair_workspace_inventory",
+				RecoverSessionOptions{IdempotencyKey: "scope-test"},
+			)
+			return err
+		}},
 		{"LaunchSession", func(s *Service) error {
 			_, err := s.LaunchSession(context.Background(), &LaunchSessionRequest{
 				TaskID: taskID, SessionID: sessionID,
@@ -102,6 +109,10 @@ func sessionScopeCases() []deniedCase {
 		}},
 		{"ProbeBackgroundWorkloads", func(s *Service) error {
 			_, err := s.ProbeBackgroundWorkloads(context.Background(), sessionID)
+			return err
+		}},
+		{"TaskSessionPostMessageGuidance", func(s *Service) error {
+			_, err := s.TaskSessionPostMessageGuidance(context.Background(), taskID, sessionID)
 			return err
 		}},
 	}

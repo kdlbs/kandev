@@ -26,6 +26,9 @@ func TestCompleteStreamForwardsActingAgentProfileIdentity(t *testing.T) {
 	svc.handleAgentStreamEvent(ctx, &lifecycle.AgentStreamEventPayload{
 		TaskID:         "task-stream-identity",
 		SessionID:      "session-stream-identity",
+		RunID:          "run-stream-identity",
+		RunSessionID:   "run-session-stream-identity",
+		RunAttempt:     2,
 		ExecutionID:    "execution-stream-identity",
 		AgentProfileID: "reviewer",
 		Data:           &lifecycle.AgentStreamEventData{Type: agentEventComplete},
@@ -33,8 +36,12 @@ func TestCompleteStreamForwardsActingAgentProfileIdentity(t *testing.T) {
 
 	require.Len(t, eb.events, 1)
 	require.Equal(t, events.AgentTurnMessageSaved, eb.events[0].subject)
-	data, ok := eb.events[0].event.Data.(map[string]string)
+	data, ok := eb.events[0].event.Data.(map[string]interface{})
 	require.True(t, ok)
 	require.Equal(t, firstTurn.ID, data["turn_id"])
 	require.Equal(t, "reviewer", data[metaKeyAgentProfileID])
+	require.Equal(t, "run-stream-identity", data["run_id"])
+	require.Equal(t, "run-session-stream-identity", data["run_session_id"])
+	require.Equal(t, 2, data["run_attempt"])
+	require.Equal(t, "execution-stream-identity", data["agent_execution_id"])
 }

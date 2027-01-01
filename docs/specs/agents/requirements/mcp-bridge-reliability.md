@@ -55,6 +55,23 @@ client timeout without diagnostic evidence.
 - **AC-AGENTS-MCP-BRIDGE-RELIABILITY-001.7:** Default logs shall identify the
   action, request, and session for accepted requests and terminal bridge
   errors. These logs shall not contain tool arguments.
+- **AC-AGENTS-MCP-BRIDGE-RELIABILITY-001.8:** During backend startup, recovered
+  and newly launched agents shall have a fully configured, scoped backend MCP
+  dispatcher before their streams can request tools. Initial tool discovery
+  shall not fail solely because backend handler registration is still pending.
+  Failed initialization shall prevent those consumers from starting and shall
+  preserve unsuccessful readiness.
+- **AC-AGENTS-MCP-BRIDGE-RELIABILITY-001.9:** When a backend stream closes,
+  agentctl shall fail only pending requests bound to that stream. Unbound
+  requests shall remain eligible for a replacement writer. Requests bound to
+  another live stream shall remain unaffected.
+- **AC-AGENTS-MCP-BRIDGE-RELIABILITY-001.10:** When Kandev restores an agent
+  stream after a backend restart or connection cut, it shall refresh the
+  agent's MCP catalog after the replacement stream is attached. The refresh
+  shall notify initialized clients from the current Core and selected package
+  registries. Calls made before the replacement writer is ready shall keep
+  waiting for a writer-ready stream. A write failure on a stream connection
+  shall be reported as a closed agent stream connection.
 
 ### REQ-AGENTS-MCP-BRIDGE-RELIABILITY-002: Empty response payload reporting
 

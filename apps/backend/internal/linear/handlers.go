@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"math"
 	"net/http"
 	"strconv"
@@ -49,6 +50,7 @@ func (c *Controller) RegisterHTTPRoutes(router *gin.Engine) {
 	api.GET("/states", c.httpListStates)
 	api.GET("/labels", c.httpListLabels)
 	api.GET("/users", c.httpListUsers)
+	api.GET("/projects", c.httpListProjects)
 	api.GET("/issues", c.httpSearchIssues)
 	api.GET("/issues/:id", c.httpGetIssue)
 	api.POST("/issues/:id/state", c.httpSetIssueState)
@@ -67,6 +69,10 @@ func (c *Controller) RegisterHTTPRoutes(router *gin.Engine) {
 func (c *Controller) httpGetConfig(ctx *gin.Context) {
 	cfg, err := c.service.GetConfigForWorkspace(ctx.Request.Context(), c.workspaceID(ctx))
 	if err != nil {
+		if errors.Is(err, workspacescope.ErrManagementForbidden) {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		if workspaceDenied(err) {
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
 			return
@@ -93,6 +99,8 @@ func (c *Controller) httpSetConfig(ctx *gin.Context) {
 		switch {
 		case errors.Is(err, ErrInvalidConfig):
 			status = http.StatusBadRequest
+		case errors.Is(err, workspacescope.ErrManagementForbidden):
+			status = http.StatusForbidden
 		case workspaceDenied(err):
 			status = http.StatusNotFound
 		}
@@ -104,6 +112,10 @@ func (c *Controller) httpSetConfig(ctx *gin.Context) {
 
 func (c *Controller) httpDeleteConfig(ctx *gin.Context) {
 	if err := c.service.DeleteConfigForWorkspace(ctx.Request.Context(), c.workspaceID(ctx)); err != nil {
+		if errors.Is(err, workspacescope.ErrManagementForbidden) {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		if workspaceDenied(err) {
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
 			return
@@ -122,6 +134,10 @@ func (c *Controller) httpTestConfig(ctx *gin.Context) {
 	}
 	result, err := c.service.TestConnectionForWorkspace(ctx.Request.Context(), c.workspaceID(ctx), &req)
 	if err != nil {
+		if errors.Is(err, workspacescope.ErrManagementForbidden) {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		if workspaceDenied(err) {
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
 			return
@@ -203,6 +219,25 @@ func (c *Controller) httpListUsers(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"users": users})
 }
 
+func (c *Controller) httpListProjects(ctx *gin.Context) {
+	teamKey := ctx.Query(teamKeyParam)
+	if teamKey == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": teamKeyRequired})
+		return
+	}
+	client, err := c.service.clientFor(ctx.Request.Context(), c.workspaceID(ctx))
+	if err != nil {
+		c.writeClientError(ctx, err)
+		return
+	}
+	projects, err := client.ListProjects(ctx.Request.Context(), teamKey)
+	if err != nil {
+		c.writeClientError(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"projects": projects})
+}
+
 func (c *Controller) httpSearchIssues(ctx *gin.Context) {
 	filter := SearchFilter{
 		Query:     ctx.Query("query"),
@@ -263,6 +298,8 @@ func (c *Controller) httpCopyConfig(ctx *gin.Context) {
 		switch {
 		case errors.Is(err, ErrSameWorkspace), errors.Is(err, ErrNothingToCopy), errors.Is(err, ErrInvalidConfig):
 			status = http.StatusBadRequest
+		case errors.Is(err, workspacescope.ErrManagementForbidden):
+			status = http.StatusForbidden
 		case workspaceDenied(err):
 			status = http.StatusNotFound
 		}
@@ -326,7 +363,7 @@ func parseEstimateBound(raw, name string) (*float64, error) {
 
 func (c *Controller) httpGetIssue(ctx *gin.Context) {
 	id := ctx.Param("id")
-	issue, err := c.service.GetIssue(ctx.Request.Context(), id)
+	issue, err := c.service.GetIssueForWorkspace(ctx.Request.Context(), c.workspaceID(ctx), id)
 	if err != nil {
 		c.writeClientError(ctx, err)
 		return
@@ -343,7 +380,7 @@ func (c *Controller) httpSetIssueState(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "stateId required"})
 		return
 	}
-	if err := c.service.SetIssueState(ctx.Request.Context(), id, req.StateID); err != nil {
+	if err := c.service.SetIssueStateForWorkspaceAsUser(ctx.Request.Context(), c.workspaceID(ctx), id, req.StateID); err != nil {
 		c.writeClientError(ctx, err)
 		return
 	}
@@ -363,11 +400,19 @@ const (
 
 // writeClientError maps service-level errors to HTTP responses.
 func (c *Controller) writeClientError(ctx *gin.Context, err error) {
+	if errors.Is(err, workspacescope.ErrManagementForbidden) {
+		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		return
+	}
 	if workspaceDenied(err) {
 		// A workspace the caller may not access is indistinguishable from a
 		// missing one — 404, not 403/500. Covers data-plane reads (via clientFor)
 		// and watch create/update (via writeIssueWatchError's fall-through).
 		ctx.JSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
+		return
+	}
+	if errors.Is(err, ErrWorkspaceWriteForbidden) {
+		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 		return
 	}
 	if errors.Is(err, ErrNotConfigured) {
@@ -426,6 +471,15 @@ func wsReply(msg *ws.Message, payload interface{}) (*ws.Message, error) {
 func wsFail(msg *ws.Message, err error) (*ws.Message, error) {
 	if errors.Is(err, ErrNotConfigured) {
 		return ws.NewError(msg.ID, msg.Action, errCodeLinearNotConfigured, err.Error(), nil)
+	}
+	if errors.Is(err, workspacescope.ErrManagementForbidden) {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
+	}
+	if workspaceDenied(err) {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "workspace not found", nil)
+	}
+	if errors.Is(err, ErrWorkspaceWriteForbidden) {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 	}
 	return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, err.Error(), nil)
 }
@@ -511,7 +565,7 @@ func wsSetIssueState(svc *Service) func(ctx context.Context, msg *ws.Message) (*
 		if p.IssueID == "" || p.StateID == "" {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "issueId and stateId required", nil)
 		}
-		if err := svc.SetIssueState(ctx, p.IssueID, p.StateID); err != nil {
+		if err := svc.SetIssueStateForWorkspaceAsUser(ctx, "", p.IssueID, p.StateID); err != nil {
 			return wsFail(msg, err)
 		}
 		return wsReply(msg, gin.H{"transitioned": true})

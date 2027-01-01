@@ -1,6 +1,6 @@
 import type { QueueMessageParams } from "@/lib/api/domains/queue-api";
 import type { EntityReference } from "@/lib/types/entity-reference";
-import type { TaskPlanCommentRef } from "@/lib/types/http";
+import type { TaskPlanCommentRef, TaskPreviewFeedbackRef } from "@/lib/types/http";
 
 export type MessageAttachment = {
   type: string;
@@ -10,6 +10,7 @@ export type MessageAttachment = {
   name?: string;
   size_bytes?: number;
   delivery_mode?: "prompt" | "path";
+  comment_id?: string;
 };
 
 export type QueueMessageInput = {
@@ -22,5 +23,8 @@ export type QueueMessageInput = {
   contextFilesMeta?: QueueMessageParams["context_files"];
   clientQueueId?: string;
   planCommentRefs?: TaskPlanCommentRef[];
+  previewFeedbackRefs?: TaskPreviewFeedbackRef[];
   requirePrimarySession?: boolean;
+  /** Client-observed task turn-error stamp for this exact session. */
+  observedTurnErrorStamp?: string;
 };

@@ -281,9 +281,9 @@ This design preserves the technical source detail for `REQ-PLUGINS-PLUGINS-001` 
   catalog (central registry, one-click install, star ranking, third-party sources) is
   a sibling feature specified in [marketplace.md](../requirements/marketplace.md) and built on top of
   this spec's install pipeline.
-- **Mandatory package signing.** `checksums.txt.sig` verification is supported when
-  present, but signing is optional in v1 — an unsigned package installs with a warning
-  rather than being rejected. Requiring signatures is future work.
+- **Package signing.** Cryptographic package signing is deferred until a verified
+  publisher trust model is designed; see [package-integrity.md](package-integrity.md)
+  and [ADR-2026-12-16-remove-unwired-plugin-signing](../../../decisions/2026-12-16-remove-unwired-plugin-signing.md).
 - **Agent tools in the base v1 runtime.** The original parallel `tools[]` plus
   `InvokeTool` path remains removed. Plugin-contributed agent tools are a
   separate extension specified in [Plugin-Contributed Agent Tools](../requirements/agent-tools.md)

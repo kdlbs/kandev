@@ -3,8 +3,10 @@ package shell
 import (
 	"errors"
 	"fmt"
+	"io"
 	"sync"
 
+	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/common/logger"
 	"go.uber.org/zap"
 )
@@ -13,10 +15,18 @@ import (
 type Manager struct {
 	workDir   string
 	logger    *logger.Logger
-	terminals map[string]*Session
+	terminals map[string]terminalSession
 	mu        sync.RWMutex
 	stopping  bool
 }
+
+type terminalSession struct {
+	*Session
+	scope       types.ShellTerminalScope
+	commandSent bool
+}
+
+var ErrTerminalNotFound = errors.New("terminal not found")
 
 // BeginStop closes terminal admission after any start already holding the
 // manager lock has either committed or failed.
@@ -31,21 +41,34 @@ func NewManager(workDir string, log *logger.Logger) *Manager {
 	return &Manager{
 		workDir:   workDir,
 		logger:    log.WithFields(zap.String("component", "shell-manager")),
-		terminals: make(map[string]*Session),
+		terminals: make(map[string]terminalSession),
 	}
 }
 
-// Start creates and starts a new shell session for the given terminal ID.
-// If a session already exists for this terminal, it is returned as-is.
-func (m *Manager) Start(terminalID string, cfg Config) (*Session, error) {
+// Start runs the initial command only when it creates the shell.
+func (m *Manager) Start(cfg Config, req types.ShellTerminalStartRequest) (types.ShellTerminalStartResult, error) {
+	var result types.ShellTerminalStartResult
+	terminalID := req.TerminalID
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.stopping {
-		return nil, fmt.Errorf("shell manager is stopping")
+		return result, fmt.Errorf("shell manager is stopping")
 	}
 
 	if s, ok := m.terminals[terminalID]; ok {
-		return s, nil
+		if !s.matchesScope(req.Scope) {
+			return result, ErrTerminalNotFound
+		}
+		// A legacy session can be attributed once the gateway proves ownership.
+		if s.scope == (types.ShellTerminalScope{}) {
+			s.scope = req.Scope
+			m.terminals[terminalID] = s
+		}
+		result.InitialCommandSent = s.commandSent
+		return result, nil
+	}
+	if req.AttachOnly {
+		return result, ErrTerminalNotFound
 	}
 
 	if cfg.WorkDir == "" {
@@ -54,12 +77,40 @@ func (m *Manager) Start(terminalID string, cfg Config) (*Session, error) {
 
 	s, err := NewSession(cfg, m.logger)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create shell for terminal %s: %w", terminalID, err)
+		return result, fmt.Errorf("failed to create shell for terminal %s: %w", terminalID, err)
 	}
 
-	m.terminals[terminalID] = s
+	if req.InitialCommand != "" {
+		command := []byte(req.InitialCommand + "\n")
+		n, writeErr := s.Write(command)
+		if writeErr == nil && n != len(command) {
+			writeErr = io.ErrShortWrite
+		}
+		if writeErr != nil {
+			return result, errors.Join(fmt.Errorf("send initial terminal command: %w", writeErr), s.Stop())
+		}
+		result.InitialCommandSent = true
+	}
+	m.terminals[terminalID] = terminalSession{Session: s, scope: req.Scope, commandSent: result.InitialCommandSent}
 	m.logger.Info("terminal shell started", zap.String("terminal_id", terminalID))
-	return s, nil
+	result.Created = true
+	return result, nil
+}
+
+func (s terminalSession) matchesScope(scope types.ShellTerminalScope) bool {
+	return scope == (types.ShellTerminalScope{}) || s.scope == (types.ShellTerminalScope{}) || scope == s.scope
+}
+
+func (m *Manager) States() []types.ShellTerminalState {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	states := make([]types.ShellTerminalState, 0, len(m.terminals))
+	for id, terminal := range m.terminals {
+		states = append(states, types.ShellTerminalState{
+			TerminalID: id, Scope: terminal.scope, Running: terminal.Status().Running,
+		})
+	}
+	return states
 }
 
 // Get returns the shell session for the given terminal ID.
@@ -67,27 +118,38 @@ func (m *Manager) Get(terminalID string) (*Session, bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	s, ok := m.terminals[terminalID]
-	return s, ok
+	return s.Session, ok
+}
+
+// HasRunningTerminals reports whether a terminal still owns a shell.
+func (m *Manager) HasRunningTerminals() bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, terminal := range m.terminals {
+		if terminal.Status().Running {
+			return true
+		}
+	}
+	return false
 }
 
 // Stop stops and removes the shell session for the given terminal ID.
-func (m *Manager) Stop(terminalID string) error {
-	m.mu.RLock()
+func (m *Manager) Stop(terminalID string, scope types.ShellTerminalScope) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	s, ok := m.terminals[terminalID]
-	m.mu.RUnlock()
 	if !ok {
 		return nil
+	}
+	if !s.matchesScope(scope) {
+		return ErrTerminalNotFound
 	}
 
 	m.logger.Info("stopping terminal shell", zap.String("terminal_id", terminalID))
 	if err := s.Stop(); err != nil {
 		return err
 	}
-	m.mu.Lock()
-	if m.terminals[terminalID] == s {
-		delete(m.terminals, terminalID)
-	}
-	m.mu.Unlock()
+	delete(m.terminals, terminalID)
 	return nil
 }
 
@@ -108,7 +170,7 @@ func (m *Manager) StopAll() error {
 	m.mu.Lock()
 	terminals := make(map[string]*Session, len(m.terminals))
 	for id, s := range m.terminals {
-		terminals[id] = s
+		terminals[id] = s.Session
 	}
 	m.mu.Unlock()
 
@@ -120,7 +182,7 @@ func (m *Manager) StopAll() error {
 			continue
 		}
 		m.mu.Lock()
-		if m.terminals[id] == s {
+		if m.terminals[id].Session == s {
 			delete(m.terminals, id)
 		}
 		m.mu.Unlock()

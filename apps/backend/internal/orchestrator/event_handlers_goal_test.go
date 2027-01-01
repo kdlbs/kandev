@@ -100,6 +100,10 @@ func TestMergeACPGoalMetaKeepsOlderGoalCleared(t *testing.T) {
 	require.Nil(t, older[goalKey])
 	require.Equal(t, watermark, retainedWatermark)
 
+	replay, retainedWatermark := mergeACPGoalMetaWithClearWatermark(cleared, active, false, watermark)
+	require.Nil(t, replay[goalKey])
+	require.Equal(t, watermark, retainedWatermark)
+
 	newer, noWatermark := mergeACPGoalMetaWithClearWatermark(
 		cleared,
 		map[string]any{"goal": testACPGoal("active", 100, 201)},

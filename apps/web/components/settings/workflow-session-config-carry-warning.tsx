@@ -19,6 +19,7 @@ export function SessionConfigCarryWarningPanel({
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
+  const actionClassName = settingsActionClassName("cursor-pointer");
   return (
     <div
       className="space-y-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-3"
@@ -42,12 +43,12 @@ export function SessionConfigCarryWarningPanel({
                 agentName: warning.agentName,
               })}
             </span>
-            <div className="flex shrink-0 flex-wrap gap-1.5">
+            <div className="flex min-w-0 flex-wrap gap-1.5 sm:justify-end">
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className={settingsActionClassName("cursor-pointer")}
+                className={actionClassName}
                 disabled={readOnly || disabled}
                 onClick={() => onChoose(warning, "keep")}
               >
@@ -57,7 +58,7 @@ export function SessionConfigCarryWarningPanel({
                 type="button"
                 size="sm"
                 variant="outline"
-                className={settingsActionClassName("cursor-pointer")}
+                className={actionClassName}
                 disabled={readOnly || disabled}
                 onClick={() => onChoose(warning, "restore_original")}
               >
@@ -67,7 +68,17 @@ export function SessionConfigCarryWarningPanel({
                 type="button"
                 size="sm"
                 variant="outline"
-                className={settingsActionClassName("cursor-pointer")}
+                className={actionClassName}
+                disabled={readOnly || disabled}
+                onClick={() => onChoose(warning, "restore_user_settings")}
+              >
+                {t("workflows:sessionConfigRestoreUserSettings")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className={actionClassName}
                 disabled={readOnly || disabled}
                 onClick={() => onChoose(warning, "set")}
               >
