@@ -225,6 +225,7 @@ func TestAgentSubscriptionGitLabMergeEndsAndUnlinkIsSilent(t *testing.T) {
 func TestAgentSubscriptionGitLabManualPipelineStallsThenFinishesThroughSync(t *testing.T) {
 	fixture := newLifecycleDeliveryFixture(t, false)
 	ctx := context.Background()
+	require.NoError(t, fixture.repo.UpdateTaskSessionState(ctx, "s1", models.TaskSessionStateRunning, ""))
 	base := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 	projectPath := "acme/app"
 	const iid = 42
@@ -280,6 +281,9 @@ func TestAgentSubscriptionGitLabManualPipelineStallsThenFinishesThroughSync(t *t
 	require.NoError(t, err)
 	require.EqualValues(t, 1, stored.WakeCount)
 	stallPending := stored.Occurrences[agentSubscriptionEventChecksStalled].Pending
+	require.NotNil(t, stallPending)
+	require.NotNil(t, stallPending.CheckWake)
+	require.Len(t, stallPending.CheckWake.UnfinishedRuns, 1)
 	require.Equal(t, "Full CI Gate", stallPending.CheckWake.UnfinishedRuns[0].Name)
 	require.Contains(t, fixture.service.agentSubscriptionWakeText(ctx, stored,
 		agentSubscriptionEventChecksStalled, stallPending), "Full CI Gate")
@@ -302,12 +306,16 @@ func TestAgentSubscriptionGitLabManualPipelineStallsThenFinishesThroughSync(t *t
 	stored, err = fixture.repo.GetAgentSubscription(ctx, subscription.ID)
 	require.NoError(t, err)
 	require.EqualValues(t, 2, stored.WakeCount)
-	require.Equal(t, 1, stored.Occurrences[agentSubscriptionEventChecksFinished].Pending.CheckWake.Passed)
+	finishedPending := stored.Occurrences[agentSubscriptionEventChecksFinished].Pending
+	require.NotNil(t, finishedPending)
+	require.NotNil(t, finishedPending.CheckWake)
+	require.Equal(t, 1, finishedPending.CheckWake.Passed)
 }
 
 func TestAgentSubscriptionGitLabRetriedJobFailureWakesAgainOnSameHead(t *testing.T) {
 	fixture := newLifecycleDeliveryFixture(t, false)
 	ctx := context.Background()
+	require.NoError(t, fixture.repo.UpdateTaskSessionState(ctx, "s1", models.TaskSessionStateRunning, ""))
 	base := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 	projectPath := "acme/app"
 	const iid = 42
@@ -371,6 +379,8 @@ func TestAgentSubscriptionGitLabRetriedJobFailureWakesAgainOnSameHead(t *testing
 	stored, err := fixture.repo.GetAgentSubscription(ctx, subscription.ID)
 	require.NoError(t, err)
 	finishedPending := stored.Occurrences[agentSubscriptionEventChecksFinished].Pending
+	require.NotNil(t, finishedPending)
+	require.NotNil(t, finishedPending.CheckWake)
 	require.Equal(t, []string{"lint"}, finishedPending.CheckWake.FailedNames)
 	require.Contains(t, fixture.service.agentSubscriptionWakeText(ctx, stored,
 		agentSubscriptionEventChecksFinished, finishedPending), "lint")
