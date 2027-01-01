@@ -42,7 +42,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	create := with.mcpServer.ListTools()["create_home_card_kandev"]
 	for _, want := range []string{
 		"to-do list", "board", "tracker", "notes", "form", "helper", "widget", "dashboard", "small tool",
-		"status, tasks, board, todo, notes, or summary", "types", "whole card API",
+		"status, tasks, board, todo, notes, summary or standup", "types", "whole card API",
 		"todo and notes for private data kept in the card", "board and tasks to work with Kandev tasks",
 		"Change a little, check, apply, say what to try",
 	} {
@@ -61,7 +61,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	}
 	recipeProperty, ok := toolInputProperties(t, with, "create_home_card_kandev")["recipe"].(map[string]interface{})
 	require.True(t, ok)
-	assert.Contains(t, recipeProperty["description"], "status, tasks, board, todo, notes or summary")
+	assert.Contains(t, recipeProperty["description"], "status, tasks, board, todo, notes, summary or standup")
 	assert.NotContains(t, check.Tool.Description, "Nothing goes live")
 	apply := with.mcpServer.ListTools()["apply_home_card_kandev"]
 	for _, want := range []string{
