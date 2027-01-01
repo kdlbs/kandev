@@ -472,6 +472,13 @@ func (r *Repository) loadUsageTargetSnapshotTx(ctx context.Context, tx *sqlx.Tx,
 
 func (r *Repository) grantUsageTargetsTx(ctx context.Context, tx *sqlx.Tx, source string, targets []retainedTarget, page *pluginsdk.UsageCollectionTargetPageV1, last int64) (int64, error) {
 	for _, target := range targets {
+		// The grant still counts the binding toward the inventory, so its saved
+		// usage can be preserved. A mixed target does not expose its transcript.
+		status, err := r.currentUsageSourceStatusTx(ctx, tx, target.BindingID)
+		if err != nil {
+			return last, err
+		}
+		target.SourceScopeStatus = status
 		if err := r.attachUsageOwnershipSourceHandleTx(ctx, tx, source, &target); err != nil {
 			return last, err
 		}

@@ -211,6 +211,42 @@ Run the PostgreSQL variant with the package's PostgreSQL test settings.
       "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/task01-final-fix.txt": "781422c51126243ef647563665e3e1a5ffd5a25651b9aeab2e03238122458bb4"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "lineage-across-attribution-and-coverage",
+    "attempt": 4,
+    "resolution": "Reran after superseded bindings began rechecking the current source guard.",
+    "revision": "a9e485ca8df002f977ee606d465370ab272ea54e-dirty",
+    "digest": "164ae1b89ac5ec13d7d98c80328b9ff4aa2fdeace56e055d4ab998711f1223d3",
+    "observed": "2 tests passed with none skipped, on SQLite and on PostgreSQL 17 where the scenario has a PostgreSQL variant.",
+    "commands": [
+      "go test -v -trimpath -tags fts5 ./internal/analytics/repository/sqlite/ -run '^TestUsageOwnershipLineage(Postgres)?AcrossAttributionAndCoverageChanges$'"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/guard-lineage-across-attribution-and-coverage.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/guard-lineage-across-attribution-and-coverage.txt": "bde0047ff9604a90d735c94cb3e9cba4085bbe6ddf1f3dbcb76e39c9f0a57986"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "lineage-stops-at-subject-transcript-and-eligibility",
+    "attempt": 4,
+    "resolution": "Reran after superseded bindings began rechecking the current source guard.",
+    "revision": "a9e485ca8df002f977ee606d465370ab272ea54e-dirty",
+    "digest": "164ae1b89ac5ec13d7d98c80328b9ff4aa2fdeace56e055d4ab998711f1223d3",
+    "observed": "2 tests passed with none skipped, on SQLite and on PostgreSQL 17 where the scenario has a PostgreSQL variant.",
+    "commands": [
+      "go test -v -trimpath -tags fts5 ./internal/analytics/repository/sqlite/ -run '^TestUsageOwnershipLineage(Postgres)?RejectsOtherSubjectsTranscriptsAndIneligibleSources$'"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/guard-lineage-stops-at-subject-transcript-and-eligibility.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/guard-lineage-stops-at-subject-transcript-and-eligibility.txt": "6439d223a61aa3c92eb801e5c9381dabb9dbbf891b17f0aa43722b388573596e"
+    },
+    "verdict": "pass"
   }
 ]
 ```
