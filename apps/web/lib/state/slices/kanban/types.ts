@@ -419,7 +419,12 @@ export type KanbanSliceActions = {
   // setActiveSessionAuto updates the active session without creating or
   // clearing a user pin. Callers that intentionally override a pin must clear
   // it explicitly after checking no non-terminal manual pin should be preserved.
-  setActiveSessionAuto: (taskId: string, sessionId: string) => void;
+  // `remember` persists an authoritative replacement after confirmed removal.
+  setActiveSessionAuto: (
+    taskId: string,
+    sessionId: string,
+    options?: { remember?: boolean },
+  ) => void;
   clearActiveSession: () => void;
   beginWorkflowSessionFocus: (input: WorkflowSessionFocusStart) => number | null;
   bindWorkflowSessionFocus: (input: {
