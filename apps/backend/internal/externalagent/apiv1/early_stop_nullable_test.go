@@ -34,3 +34,14 @@ func TestUpdateWorkflowStepEarlyStopPreservesUnsetNullAndValue(t *testing.T) {
 	require.False(t, decoded.EarlyStop.IsNull())
 	require.Equal(t, policy, decoded.EarlyStop.MustGet())
 }
+
+func TestWorkflowStepCreateAndRenameOmitUnsetEarlyStop(t *testing.T) {
+	created, err := json.Marshal(CreateWorkflowStepRequest{Name: "Build", Color: "green"})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"name":"Build","color":"green"}`, string(created))
+
+	rename := "Renamed"
+	renamed, err := json.Marshal(UpdateWorkflowStepRequest{Name: &rename})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"name":"Renamed"}`, string(renamed))
+}
