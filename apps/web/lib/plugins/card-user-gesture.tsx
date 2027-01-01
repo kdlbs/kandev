@@ -34,11 +34,13 @@ export function CardUserGestureBoundary({ children }: { children: ReactNode }) {
     }
     const armed = tokenRef.current + 1;
     tokenRef.current = armed;
-    queueMicrotask(() => {
+    // Defer fallback clear past Chromium's microtask checkpoint between React's
+    // root capture and bubble listeners; the bubble handler clears synchronously.
+    window.setTimeout(() => {
       if (tokenRef.current === armed) {
         tokenRef.current = 0;
       }
-    });
+    }, 0);
   }, []);
 
   const clear = useCallback(() => {
