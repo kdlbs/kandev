@@ -371,7 +371,7 @@ func undoCardData(record *cardRecord, sessionID string, scopeProvided bool) ([]s
 	if undo == nil || record.Current == nil || undo.Digest != record.Current.Digest {
 		return nil, &DraftConflictError{Reason: "there is no current Home card data change to undo", CurrentRevision: int64(record.Revision)}
 	}
-	if undo.ScopeKnown {
+	if undo.ScopeKnown && !scopeProvided {
 		if undo.Selection != record.Revision || undo.Changed != record.changed {
 			return nil, &DraftConflictError{Reason: "the card changed after the saved data change; read again before undo", CurrentRevision: int64(record.Revision)}
 		}

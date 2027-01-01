@@ -552,3 +552,30 @@ func TestCardDataUndoSurvivesAPageChange(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, undone.Values["todo.items"].Value)
 }
+
+func TestCardDataUndoAfterPageChangeAndRestartWorksAfterRead(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, dir := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-data", "workspace-1", false)
+	author.SessionID = "data-chat"
+	state, candidate, _ := publishCard(t, store, drafts, author, "chat-data", "Shopping", []byte("module"), 0)
+	_, err := changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
+		{Key: "todo.items", Value: json.RawMessage(`["milk"]`)},
+	}})
+	require.NoError(t, err)
+	_, err = store.Page(author, CardPageRequest{RequestID: "page", ID: candidate.ID, BaseSelection: state.Revision, Page: true})
+	require.NoError(t, err)
+
+	reopened := NewCardStore(dir, drafts, soloResult(true, false), nil)
+	_, err = reopened.ChangeData(author, CardDataChangeRequest{ID: candidate.ID, Undo: true})
+	require.ErrorIs(t, err, ErrDraftConflict, "an unscoped undo must not cross a card change")
+
+	current, err := reopened.ReadData(author, candidate.ID)
+	require.NoError(t, err)
+	undone, err := reopened.ChangeData(author, CardDataChangeRequest{
+		ID: candidate.ID, Undo: true, ScopeProvided: true,
+		Selection: current.Selection, Changed: current.Changed, Digest: current.Digest,
+	})
+	require.NoError(t, err, "a fresh matching card scope should authorize the undo after restart")
+	require.Empty(t, undone.Values["todo.items"].Value)
+}
