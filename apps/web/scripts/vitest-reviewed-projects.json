@@ -2730,6 +2730,7 @@
     "components/task/changes-panel-hooks.test.ts",
     "components/task/chat/clarification-panel-section.test.tsx",
     "components/task/chat/messages/action-message-recovery.test.tsx",
+    "components/task/chat/messages/usage-limit-history-row.test.tsx",
     "components/task/chat/session-recovery-card-authentication.test.tsx",
     "components/task/recent-task-switcher-model.test.ts",
     "components/task/task-cleanup-summary.test.ts",
