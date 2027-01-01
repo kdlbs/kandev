@@ -5,6 +5,7 @@ created: 2026-12-17
 requirements:
   - REQ-EXECUTORS-SPRITE-RUNTIME-001
   - REQ-EXECUTORS-SPRITE-RUNTIME-002
+  - REQ-EXECUTORS-SPRITE-RUNTIME-003
 ---
 
 # Sprite runtime compatibility design
@@ -17,8 +18,9 @@ Keep provider-specific transfer, connection and environment handling inside the 
 
 | Requirement | Design section |
 | --- | --- |
-| REQ-EXECUTORS-SPRITE-RUNTIME-001 | Control flow, [Sprite destruction](#sprite-destruction) |
+| REQ-EXECUTORS-SPRITE-RUNTIME-001 | Control flow, [Private launcher files](#private-launcher-files), [Managed file uploads](#managed-file-uploads), [Failed first launch](#failed-first-launch), [Sprite destruction](#sprite-destruction), [Account token](#account-token) |
 | REQ-EXECUTORS-SPRITE-RUNTIME-002 | Data and contracts |
+| REQ-EXECUTORS-SPRITE-RUNTIME-003 | [Sandbox management](#sandbox-management) |
 
 ## Components and responsibilities
 
@@ -30,6 +32,102 @@ Inspect the pinned sprites-go client and current supported provider transport be
 2. Stream large managed artifacts over a binary-safe non-TTY exec channel into a unique restricted temporary file. Verify size and SHA-256 against the local artifact before publishing under the expected owner and mode by same-filesystem rename. Reject traversal and symlink substitution. Remove partial files on cancellation. Bound retries to transient errors within the launch budget.
 3. Use a provider-supported private port connection for HTTP and WebSocket traffic. If unavailable, test a binary-safe exec relay with fixed loopback destinations, concurrent streams, half-close, cancellation and bounded teardown. Keep the listener private, including on the host. Cover control lookup, idle reclaim, instance creation, terminal, Git and reconnect. Close every child and socket when its owner detaches. No public URL or persistent keepalive.
 4. Verify health, protocol version and session ownership before attachment. Delegate replay to [remote continuity](../../platform/system-design/remote-executor-continuity.md).
+
+### Private launcher files
+
+Both provider clients can put environment values in the request URL, and Sprites 2
+rejects a command argument of about 8 KiB or more. Therefore every command that
+needs environment values or user script text uses a launcher file. This covers
+prepare and required steps, credential setup scripts, the controller restart, the
+credential broker check and the cleanup script.
+
+The launcher is uploaded through the verified transfer to a unique path under
+`/tmp` with mode `0600`. It contains, in order: a line that removes the file,
+quoted `export` lines, and the command. Kandev then executes the shell with only
+the file path as its argument and sends no environment with the request. A name
+that a shell cannot export is left out of scripts, and the step shows a warning
+that names it. The agent still receives it, because its environment goes to the
+controller in a request body.
+
+Durable agent configuration is written with the verified transfer, not with a
+command that contains its content. Fixed commands without values stay inline.
+
+A failed credential setup script gives the credentials step a warning that names
+the provider and the exit status. Its output stays out of the warning and the log.
+
+### Managed file uploads
+
+The controller executable is compressed with gzip at its fastest level, sent, and
+decompressed in the sandbox before verification. Size, SHA-256, mode, owner and
+the promotion rules apply to the decompressed file. Other uploads stay
+uncompressed because they are small.
+
+Instruction files for Office agents go to
+`/usr/local/libexec/kandev/runtime/<workspace>/instructions/<agent>`. The agent
+user cannot enter `/root`. The uploader and the prompt builder share one constant
+for this location in `internal/common/instructionrefs`. The Office service must not
+import lifecycle packages. A reconnect uploads the instruction files again and
+skips every other setup step, because a retained sandbox can have them only at an
+older path. It does not change the workspace.
+
+### Failed first launch
+
+The sandbox name is unique to the attempt and is known before the create request.
+A create error that proves that nothing was created, such as a 401, 403 or 422
+response, needs no cleanup. After any other create error, including a timeout or a
+rate limit,
+Kandev deletes the sandbox by name.
+
+Deletion after a failed first launch uses a context that survives cancellation,
+at most three attempts and 15 seconds in total. A provider 404 counts as deleted.
+After an ambiguous create, a 404 is checked again before the time ends, because
+the provider can finish the create late. If deletion is not confirmed, the create
+step gets a warning with the sandbox name, and the log records it. The sandbox
+stays visible in the profile's list. Reconnect never enters this path.
+
+The executor removes a proxy session from its map while it holds its lock, and
+closes the session after it releases the lock. One slow close cannot delay other
+tasks.
+
+## Sandbox management
+
+The Sprites HTTP handlers own the list, destroy and test operations of a token.
+The list follows all provider pages for the `kandev-` prefix and returns an empty
+array when there are none. `in_use` is true when either source has the sandbox name:
+
+- A task environment that is not retired. This is one read for all listed names.
+- A launch that the Sprites executor still tracks. The executor records the name in
+  memory before it sends the create request, and again when it falls back to a new
+  name. It removes the name when the launch fails or the instance stops. This covers
+  the time before the environment record exists.
+
+The running-executor record is not a source, because Kandev writes it only after
+the sandbox is ready. If a source cannot be read, the list request fails.
+The response contains no task data, because another user can own the task.
+
+`POST /api/v1/sprites/instances/destroy` accepts the exact confirmed names and
+replaces the delete-all request. Every name must start with `kandev-` and contain
+only lowercase letters, digits and hyphens. Otherwise the whole request is
+refused before any deletion. The single delete route and its WebSocket action
+apply the same rule. The response lists destroyed names, and failed names with a
+safe reason. A 404 counts as destroyed. At most four deletions run at a time.
+
+The token test uses a probe that the Sprites executor provides, so it takes the
+same generation detection and command path as a launch. It creates a sandbox named
+`kandev-test-<random>`, runs a fixed command and deletes it. Deletion runs even
+when the command fails or the request is cancelled. Steps have stable IDs
+(`token`, `list`, `create`, `command`, `delete`) that the web app translates.
+
+The web list uses one row layout on both viewports: name, then health, age and
+use, with a destroy action at the end. On desktop, one sandbox uses the anchored
+confirmation popover and destroy-all uses a dialog. On phones both use the shared
+confirmation drawer. The request contains the names that the confirmation
+covered. Rows leave the list only when the response reports them as destroyed.
+Changing the token closes an open confirmation and clears earlier failures.
+
+A failed load is a separate state from the token status. The status stays when its
+own request succeeded. The list shows an error with a retry action, and nothing
+reloads until the user retries or selects another token.
 
 ## Data and contracts
 
@@ -80,7 +178,18 @@ leave the delivery journal in place.
 
 ## Security
 
-Never put token values or uploaded content in arguments, reports or logs. Keep trusted executable installation separate from user-writable checkout content. Scope cleanup to the exact resource created by the attempt. Do not copy production credentials into test VMs.
+Never put token values or uploaded content in URLs, arguments, reports or logs. Keep trusted executable installation separate from user-writable checkout content. Scope cleanup to the exact resource created by the attempt. Do not copy production credentials into test VMs.
+
+### Account token
+
+`SPRITES_API_TOKEN` controls every sandbox of the account, so only the backend
+uses it. The executor keeps it in the launch request for its own calls and removes
+it at the two places where environment values leave for the sandbox: the script
+environment and the agent instance request. The instance request also lists the
+name in `strip_env`. A controller that an older version started can hold the token
+in its own environment, and this stops agents from inheriting it there. An existing
+sandbox has still seen the token, so the public documentation tells users to
+replace it.
 
 ## Observability
 
@@ -93,3 +202,4 @@ Follow [retained journal ownership](../../../decisions/2026-12-15-remote-journal
 ## Implementation plans
 
 - [Remote environment setup review fixes](../../../plans/remote-environment-setup-review-fixes/plan.md)
+- [Sprites hardening](../../../plans/sprites-hardening/plan.md)

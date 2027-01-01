@@ -20,7 +20,7 @@ The E2E workflow currently uses Playwright's ordinal test-level sharding. It kee
 
 #### Acceptance criteria
 
-- **AC-PLATFORM-E2E-DURATION-AWARE-SHARDING-001.1:** **Normal:** the twenty-eight-shard Chromium and mobile-Chrome matrix, with complete disjoint catalog coverage.
+- **AC-PLATFORM-E2E-DURATION-AWARE-SHARDING-001.1:** **Normal:** the twenty-eight-shard Chromium and mobile-Chrome matrix, with complete disjoint coverage of the scheduled catalog. [Mobile E2E selection](ci-mobile-e2e-selection.md) defines the only pull-request exclusion.
 - **AC-PLATFORM-E2E-DURATION-AWARE-SHARDING-001.2:** **Containers:** the existing six-shard Docker and SSH matrix.
 
 ### REQ-PLATFORM-E2E-DURATION-AWARE-SHARDING-002: Efficient setup and actionable flake feedback

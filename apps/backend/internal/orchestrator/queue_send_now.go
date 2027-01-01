@@ -47,7 +47,27 @@ func (s *Service) SendQueuedNowForSession(ctx context.Context, identity messageq
 	return s.sendQueuedNow(ctx, &identity, identity.SessionID, scope, entryID)
 }
 
+// SendQueuedNowForSessionAtTurn replaces only the turn observed by the caller.
+func (s *Service) SendQueuedNowForSessionAtTurn(
+	ctx context.Context,
+	identity messagequeue.QueueSessionIdentity,
+	scope, entryID, expectedTurnID string,
+) (int, error) {
+	if expectedTurnID == "" {
+		return 0, ErrSendNowTurnChanged
+	}
+	return s.sendQueuedNowAtTurn(ctx, &identity, identity.SessionID, scope, entryID, expectedTurnID)
+}
+
 func (s *Service) sendQueuedNow(ctx context.Context, identity *messagequeue.QueueSessionIdentity, sessionID, scope, entryID string) (int, error) {
+	return s.sendQueuedNowAtTurn(ctx, identity, sessionID, scope, entryID, "")
+}
+
+func (s *Service) sendQueuedNowAtTurn(
+	ctx context.Context,
+	identity *messagequeue.QueueSessionIdentity,
+	sessionID, scope, entryID, expectedTurnID string,
+) (int, error) {
 	// Dispatching a queued prompt puts an agent to work: session.prompt.
 	if err := s.authorizeSessionPrompt(ctx, sessionID); err != nil {
 		return 0, err
@@ -65,6 +85,9 @@ func (s *Service) sendQueuedNow(ctx context.Context, identity *messagequeue.Queu
 	turnBefore, err := s.captureSendNowTurn(ctx, sessionID)
 	if err != nil {
 		return 0, err
+	}
+	if expectedTurnID != "" && turnBefore != expectedTurnID {
+		return 0, ErrSendNowTurnChanged
 	}
 	return s.sendQueuedNowAfterCapture(ctx, identity, sessionID, scope, entryID, turnBefore)
 }
@@ -582,15 +605,19 @@ func (s *Service) executeSendNowClaimWithContext(
 	}
 	ctx = s.queuedRecoveryContext(ctx, reservation)
 	allowFollowupDrain := true
+	restoredAfterPromptFailure := false
 	defer func() {
 		s.clearQueuedDispatchInFlightIfCurrent(sessionID, reservation)
 		s.consumeIdleDuringDispatch(sessionID, reservation, allowFollowupDrain)
 		if allowFollowupDrain {
 			s.drainQueuedDispatchIfPending(ctx, sessionID)
 		}
+		if restoredAfterPromptFailure {
+			s.recordSendNowFailedNotice(ctx, claim)
+		}
 	}()
 
-	restore := func() {
+	restore := func() bool {
 		if err := s.restoreSendNowClaimWithRetry(ctx, claim); err != nil {
 			if errors.Is(err, messagequeue.ErrSendNowClaimChanged) {
 				if releaseErr := s.releaseUnrecoverableSendNowClaim(ctx, claim); releaseErr != nil {
@@ -603,14 +630,16 @@ func (s *Service) executeSendNowClaimWithContext(
 				s.logger.Error("failed to restore send-now queue claim",
 					zap.String("session_id", sessionID), zap.Error(err))
 			}
-		} else {
-			// A restore is a delivery trigger: the readiness drain may already
-			// have run while this claim was held, so nothing else would pick
-			// these entries up. The deferred drain below runs after the
-			// dispatch marker clears.
-			s.markQueuedDispatchDrainPending(sessionID)
+			s.publishQueueStatusEventForIdentity(ctx, claim.Identity)
+			return false
 		}
+		// A restore is a delivery trigger: the readiness drain may already
+		// have run while this claim was held, so nothing else would pick
+		// these entries up. The deferred drain below runs after the
+		// dispatch marker clears.
+		s.markQueuedDispatchDrainPending(sessionID)
 		s.publishQueueStatusEventForIdentity(ctx, claim.Identity)
+		return true
 	}
 	if s.isSessionResetInProgress(sessionID) {
 		restore()
@@ -666,7 +695,7 @@ func (s *Service) executeSendNowClaimWithContext(
 		if deliveryAttempted && !accepted && s.revokeUndispatchedSendNow(ctx, claim, err) {
 			// A persistent failure waits for the next ready signal instead of spinning.
 			allowFollowupDrain = false
-			restore()
+			restoredAfterPromptFailure = restore()
 			return
 		}
 		if deliveryAttempted || accepted {
@@ -675,7 +704,8 @@ func (s *Service) executeSendNowClaimWithContext(
 		}
 		s.logger.Warn("send-now replacement prompt failed; restoring queue claim",
 			zap.String("session_id", sessionID), zap.Error(err))
-		restore()
+		// A capacity refusal is an expected wait, not a failed attempt.
+		restoredAfterPromptFailure = restore() && !IsMessageTurnCapacityRefusal(err)
 		return
 	}
 	if err := s.acknowledgeSendNowClaimWithRetry(ctx, claim); err != nil {

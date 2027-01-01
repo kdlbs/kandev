@@ -1,6 +1,6 @@
 ---
 created: 2026-10-20
-status: in-progress
+status: done
 requirements:
   - REQ-TASKS-CLARIFICATION-UNANSWERED-001
 system_design:
@@ -34,9 +34,10 @@ The existing Inbox toggle enables this view for the installation.
 ## Work orders
 
 - [x] [Task 01: Unanswered clarification inbox: backend](task-01-unanswered-inbox.md) (done)
-- [ ] Task 02: Needs-you unanswered section and late-answer hook close (web, follow-up PR)
+- [x] Task 02: Needs-you unanswered rows and late-answer close (web), delivered by
+  [Inbox triage order 05](../inbox-triage/task-05-inline-answers.md) (done)
 
 ## Verification results
 
 The SQLite and PostgreSQL repository tests passed. The HTTP, MCP, and backend wiring tests passed.
-See the work order for the commands.
+Task 02's web behavior was delivered in Inbox triage order 05; its desktop and phone E2E and focused component and hook checks are recorded in [the work order](../inbox-triage/task-05-inline-answers.md).

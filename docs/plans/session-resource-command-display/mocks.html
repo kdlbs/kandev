@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><title>Command display mocks</title>
+<style>
+body{margin:0;padding:24px;background:#1c1c1c;color:#e6e6e6;font:13px system-ui,sans-serif}
+h1{font-size:15px}h2{font-size:12px;color:#999;margin:0 0 8px}
+.pair{display:flex;gap:24px}.card{width:690px;border:1px solid #3a3a3a;border-radius:10px;padding:14px;background:#232323}
+.row{display:flex;gap:16px;height:30px;align-items:center;font-family:ui-monospace,monospace;font-size:12px}
+.cmd{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.n{width:62px;text-align:right;flex:none}
+.dim{color:#999}section{display:none}
+</style>
+<section id="ui-01"><h1>UI-01: Session popover, Top commands (desktop, details open)</h1><div class="pair">
+<div class="card"><h2>Before</h2>
+<div class="row"><span class="cmd">~/.cache/ms-playwright/chromium_headless_shell-1228/chrome-headless-shell-linux64/chrome-headless-shell --type=renderer</span><span class="n">0.24</span><span class="n">78.8 MB</span></div>
+<div class="row"><span class="cmd">~/.local/share/mise/installs/node/24.24.0/bin/node ~/.kandev/tasks/demo/repo/node_modules/.bin/playwright test</span><span class="n">0.09</span><span class="n">175.9 MB</span></div>
+<div class="row"><span class="cmd">~/.kandev/tasks/check-how-the-inbox_d4bscxj6/kdlbs-kandev/apps/backend/bin/kandev serve</span><span class="n">0.01</span><span class="n">530.8 MB</span></div></div>
+<div class="card"><h2>After</h2>
+<div class="row"><span class="cmd">chrome-headless-shell <span class="dim">--type=renderer</span></span><span class="n">0.24</span><span class="n">78.8 MB</span></div>
+<div class="row"><span class="cmd">node <span class="dim">…/.bin/playwright test</span></span><span class="n">0.09</span><span class="n">175.9 MB</span></div>
+<div class="row"><span class="cmd">kandev <span class="dim">serve</span></span><span class="n">0.01</span><span class="n">530.8 MB</span></div></div>
+</div></section>
+<section id="ui-02"><h1>UI-02: Task Manager, Processes (desktop, idle parent with a busy child)</h1><div class="pair">
+<div class="card"><h2>Before: ordered by each process's own CPU</h2>
+<div class="row"><span class="cmd">node <span class="dim">~/.kandev/tasks/demo/repo/node_modules/.bin/vite</span></span><span class="n">0.20</span></div>
+<div class="row"><span class="cmd">npm exec @agent <span class="dim">npm exec @agentclientprotocol/claude-agent-acp</span></span><span class="n">0.00</span></div>
+<div class="row"><span class="cmd">└ MainThread <span class="dim">node ~/.npm/_npx/a5ee9a0457ed0d56/node_modules/.bin/claude-agent-acp</span></span><span class="n">1.40</span></div></div>
+<div class="card"><h2>After: busiest subtree first</h2>
+<div class="row"><span class="cmd">npm <span class="dim">exec @agentclientprotocol/claude-agent-acp</span></span><span class="n">0.00</span></div>
+<div class="row"><span class="cmd">└ node <span class="dim">…/.bin/claude-agent-acp</span></span><span class="n">1.40</span></div>
+<div class="row"><span class="cmd">node <span class="dim">…/.bin/vite</span></span><span class="n">0.20</span></div></div>
+</div></section>
+<script>document.getElementById(new URLSearchParams(location.search).get("view")||"ui-01").style.display="block"</script>

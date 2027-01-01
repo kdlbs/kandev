@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: costs
 requirements:
   - REQ-COSTS-USAGE-HISTORY-004
@@ -25,7 +25,9 @@ Use Host-managed SQL tables on SQLite and PostgreSQL. Index claims by retained s
 
 Compare the last committed version with complete replacements for changed sources. Keep all unaffected claims. Resolve the union of old and new keys using the first eligible occurrence in source order. Select once before date or chart filtering. Apply coverage to the winner without promoting a losing sibling when its winner is outside the displayed period. Respect the activation and imported ranges for that binding. Keep a single owner for duplicate bindings of the same transcript under existing attribution rules. Preserve warnings on ambiguous evidence.
 
-When session completion creates a new binding for the same eligible subject, transcript, attribution and coverage, its preserve manifest can use claims from the earlier binding. Use the current binding and its grant to publish the aggregate, including any newly requested daily coverage. Keep the original claim binding for winner tie breaks and retain those claims through compaction.
+A new binding for the same eligible subject and transcript continues the earlier binding's saved source. Activity, session completion, and changes to actor attribution or observed coverage create bindings without ending ownership. A preserve manifest can use claims from the earlier binding. Publish the aggregate under the current binding and its grant, so it carries the session's current attribution, the same result a replacement produces. Saved daily coverage is inherited and any newly requested coverage is added. Keep the original claim binding for winner tie breaks and retain those claims through compaction. A change of subject, transcript, session start, or source eligibility does not continue ownership this way. Only a subject's latest binding is recaptured, so listing and ownership authorization recheck the current source guard for an earlier one. A transcript that is no longer private to the scope is reported as mixed without its identifier: its saved usage can be preserved but not replaced.
+
+When a subject moves to a different transcript, the Host keeps offering the committed source's binding as a collection target beside the latest one until the source is retired. The collector can then preserve it and rank it with the other sources. The earlier transcript stays inside the same authorization, erasure and source-scope checks as any other target.
 
 Compute the replacement groups for every losing and gaining owner, including a formerly nonempty group becoming empty. Retire only producer-owned items with complete replacement proof. Reuse existing revision, membership and tombstone validation. Stage bounded work behind one scope generation and publish claims, replacement membership and projection visibility under a compare-and-swap against the prior generation. Serve the previous complete generation until all affected summaries, daily rows and lifetime rows are ready. Validate authorization and erasure fences again at publication. On stale revision rebase from current ownership. On crash replay a durable commit receipt or discard unfinished staging. Readers never combine generations. Expire abandoned work and compact superseded generations after readers release them. Decide whether claims are superseded once per distinct scope, generation, binding, source handle and collector, so an idle pass on the writer connection scales with sources rather than retained claims.
 

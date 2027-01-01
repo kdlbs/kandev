@@ -416,8 +416,8 @@ jobs:
           #
           # A merge_group run has no pull request behind it, so the queue branch
           # is cut from `merge_group.base_sha`, which is the equivalent base.
-          # A manual run has no push before-SHA; compare it with the checked-out
-          # main branch so incremental lint does not scan historical findings.
+          # A manual or scheduled run has no push before-SHA; compare it with a
+          # recent commit so incremental lint does not scan historical findings.
           if [[ "${EVENT_NAME}" == "pull_request" ]]; then
             # The test merge's first parent is the baseline. The event's
             # base.sha can be older than it once main advances.
@@ -426,8 +426,12 @@ jobs:
             test "$parents" = "$BASE_SHA $PR_HEAD"
           elif [[ "${EVENT_NAME}" == "merge_group" ]]; then
             BASE_SHA="${MERGE_GROUP_BASE_SHA}"
-          elif [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+          elif [[ "${EVENT_NAME}" == "schedule" || "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            # On main itself the fork point is HEAD, so look two days back instead.
             BASE_SHA="$(git merge-base HEAD "origin/${BASE_REF}")"
+            if [[ "${BASE_SHA}" == "$(git rev-parse HEAD)" ]]; then
+              BASE_SHA="$(git rev-list -1 --first-parent --before='48 hours ago' HEAD)"
+            fi
           else
             BASE_SHA="${PUSH_BEFORE}"
           fi
@@ -1221,6 +1225,7 @@ jobs:
       - test_ambient_env
       - postgres-boot
       - postgres-18
+      - postgres-selection
       - sidebar-resources
       - test-windows
     if: ${{ !cancelled() }}
@@ -1250,6 +1255,7 @@ jobs:
           TEST_AMBIENT_ENV_RESULT: ${{ needs.test_ambient_env.result }}
           POSTGRES_BOOT_RESULT: ${{ needs['postgres-boot'].result }}
           POSTGRES_18_RESULT: ${{ needs['postgres-18'].result }}
+          POSTGRES_SELECTION_RESULT: ${{ needs['postgres-selection'].result }}
           SIDEBAR_RESOURCES_RESULT: ${{ needs['sidebar-resources'].result }}
           TEST_WINDOWS_RESULT: ${{ needs['test-windows'].result }}
         run: |
@@ -1283,6 +1289,7 @@ jobs:
             "test_ambient_env:${TEST_AMBIENT_ENV_RESULT}" \
             "postgres-boot:${POSTGRES_BOOT_RESULT}" \
             "postgres-18:${POSTGRES_18_RESULT}" \
+            "postgres-selection:${POSTGRES_SELECTION_RESULT}" \
             "sidebar-resources:${SIDEBAR_RESOURCES_RESULT}" \
             "test-windows:${TEST_WINDOWS_RESULT}"; do
             name="${entry%%:*}"
@@ -1415,9 +1422,17 @@ jobs:
             ./internal/workflowsync
             ./internal/worktree
           )
+          # SQLite-only tests already run in the ordinary and repository jobs.
+          # Select the tests that can reach PostgreSQL from their source, and
+          # let the postgres-selection job reject any that this misses.
+          mkdir -p .build/postgres-selection
+          printf '%s\n' "${POSTGRES_PACKAGES[@]#./}" > .build/postgres-selection/packages.txt
+          go run ./cmd/pgtestselect "${POSTGRES_PACKAGES[@]}" ./internal/testutil/... \
+            > .build/postgres-selection/tests.txt
           if [[ "$POSTGRES_COHORT" != packages ]]; then
             python3 ../../.github/scripts/repository-test-shard.py \
               --mode postgres --shard "$POSTGRES_COHORT" \
+              --selection .build/postgres-selection/tests.txt \
               --output ".build/ci-postgres-$POSTGRES_COHORT"
             exit 0
           fi
@@ -1429,7 +1444,20 @@ jobs:
           done
           # Isolated databases share one PostgreSQL lock table. Bound concurrent
           # schema creation and teardown independently of the runner's CPU count.
-          go test -v -race -p 2 -timeout 90m "${ordinary_packages[@]}"
+          names="$(awk '$1 !~ /\/internal\/task\/repository\/sqlite$/ { print $2 }' \
+            .build/postgres-selection/tests.txt | sort -u | paste -sd '|' -)"
+          [[ -n "$names" ]]
+          go test -v -race -p 2 -timeout 90m -run "^(${names})\$" "${ordinary_packages[@]}"
+
+      - name: Upload PostgreSQL test selection
+        if: always() && matrix.cohort == 'packages'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: postgres-test-selection
+          path: apps/backend/.build/postgres-selection/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload PostgreSQL repository evidence
         if: always() && matrix.cohort != 'packages'
@@ -1439,6 +1467,43 @@ jobs:
           path: apps/backend/.build/ci-postgres-${{ matrix.cohort }}/
           if-no-files-found: error
           retention-days: 14
+
+  postgres-selection:
+    name: Backend Postgres selection
+    needs: [changes, test_shards, repository_tests, postgres-boot]
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+
+      - name: Download the PostgreSQL test selection
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: postgres-test-selection
+          path: .build/postgres-selection
+
+      - name: Download ordinary test results
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: backend-test-results-*
+          path: .build/ordinary-results
+
+      - name: Download repository test results
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: backend-repository-*
+          path: .build/ordinary-results
+
+      - name: Reject tests skipped for PostgreSQL but not selected
+        run: |
+          python3 .github/scripts/postgres-selection-check.py \
+            --selection .build/postgres-selection/tests.txt \
+            --packages .build/postgres-selection/packages.txt \
+            --results .build/ordinary-results
 
   sidebar-resources:
     name: Sidebar resource bounds (${{ matrix.mode }})

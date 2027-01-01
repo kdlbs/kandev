@@ -175,19 +175,19 @@ const reviewOptions: StorageReviewOption[] = [
     id: "go_cache",
     label: "Go build cache",
     description: "Remove older entries first.",
-    estimateBytes: 39 * 1024 ** 3,
+    estimate: { status: "measured", bytes: 39 * 1024 ** 3 },
   },
   {
     id: "workspaces",
     label: "Task workspaces",
     description: "Move orphaned workspaces to quarantine.",
-    estimateBytes: 928 * 1024 ** 2,
+    estimate: { status: "measured", bytes: 928 * 1024 ** 2 },
   },
   {
     id: "quarantine",
     label: "Quarantine",
     description: "Permanently remove quarantine entries.",
-    estimateBytes: null,
+    estimate: { status: "no_estimate" },
     unavailableReason: "Use quarantine controls with typed confirmation.",
   },
 ];
@@ -260,7 +260,7 @@ describe("storage cleanup review", () => {
 });
 
 describe("storage cleanup review details", () => {
-  it("shows estimates, Unknown, disabled reasons and permanent deletion notice", () => {
+  it("shows estimates, unavailable reasons and permanent deletion notice", () => {
     const onSelectionChange = vi.fn();
     renderReview({ onSelectionChange });
     expect(screen.getByTestId("storage-review-title").textContent).toBe("Review cleanup");
@@ -282,6 +282,58 @@ describe("storage cleanup review details", () => {
     expect(onSelectionChange).toHaveBeenCalledWith(["go_cache", "workspaces"]);
     fireEvent.click(screen.getByTestId(GO_OPTION_TEST_ID));
     expect(onSelectionChange).toHaveBeenCalledWith([]);
+  });
+
+  it("shows missing measurements and offers Analyze once without blocking cleanup", () => {
+    const onAnalyze = vi.fn();
+    renderReview({
+      options: [
+        { ...reviewOptions[0], estimate: { status: "not_measured" } },
+        { ...reviewOptions[1], estimate: { status: "not_measured" } },
+        reviewOptions[2],
+      ],
+      onAnalyze,
+    });
+
+    expect(screen.getAllByTestId("storage-review-analyze-hint")).toHaveLength(1);
+    expect(screen.getByTestId("storage-review-estimate-go_cache").textContent).toBe("Not measured");
+    expect(screen.getByTestId("storage-review-estimate-workspaces").textContent).toBe(
+      "Not measured",
+    );
+    expect(screen.getByTestId("storage-review-estimate-quarantine").textContent).toBe(
+      "No estimate",
+    );
+    expect((screen.getByTestId(REVIEW_CONFIRM_TEST_ID) as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(screen.getByTestId("storage-review-analyze"));
+    expect(onAnalyze).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables Analyze while a cleanup is pending", () => {
+    const onAnalyze = vi.fn();
+    renderReview({
+      pending: true,
+      options: [{ ...reviewOptions[0], estimate: { status: "not_measured" } }],
+      onAnalyze,
+    });
+
+    const analyze = screen.getByTestId("storage-review-analyze") as HTMLButtonElement;
+    expect(analyze.disabled).toBe(true);
+    fireEvent.click(analyze);
+    expect(onAnalyze).not.toHaveBeenCalled();
+  });
+});
+
+describe("storage cleanup review actions", () => {
+  it("shows a pre-run failure message when no cleanup result exists", () => {
+    renderReview({
+      outcome: "failed",
+      outcomeMessage: "Storage settings could not be read.",
+    });
+
+    expect(screen.getByTestId("storage-review-failure-message").textContent).toBe(
+      "Storage settings could not be read.",
+    );
   });
 
   it("renders pending and busy states with separate force authorization", () => {

@@ -230,7 +230,7 @@ func (wt *WorkspaceTracker) GetGitStatusWithDetails(ctx context.Context, fresh b
 	currentFingerprint := wt.gitStatusFingerprint
 	wt.mu.RUnlock()
 	if currentFingerprint != fingerprint {
-		return current, errGitStatusEvidenceChanged
+		return current, gitStatusEvidenceChanged(gitStatusEvidenceSuperseded)
 	}
 	if current.DetailState != gitStatusDetailReady {
 		return current, errGitStatusDetailsUnavailable

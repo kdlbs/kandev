@@ -498,3 +498,46 @@ func TestAuthStatusPreservesOtherFrames(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, frames, string(got))
 }
+
+// @covers AC-AGENTS-SESSION-AUTHENTICATION-001.5
+func TestWireQuotaStatusAdvisory(t *testing.T) {
+	const advisory = `{"jsonrpc":"2.0","method":"quota/status_update","params":{"pools":[{"poolId":"plan"}]}}`
+	const update = `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"state_update","state":"idle"}}}`
+	var logs, replies bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelError})))
+	defer slog.SetDefault(old)
+	order := newUpdateSequencer()
+	reader := newUpdateOrderingReader(strings.NewReader(strings.Join([]string{advisory, update, advisory}, "\n")), order)
+	var sessions []string
+	client := wire.NewClientSideConnection(wire.ClientHandlers{
+		SessionUpdate: func(_ context.Context, n wire.UpdateSessionNotification) error {
+			sessions = append(sessions, string(n.SessionID))
+			order.noteHandled()
+			return nil
+		},
+	}, &replies, reader)
+	select {
+	case <-client.NotificationsDone():
+	case <-time.After(5 * time.Second):
+		t.Fatal("notification queue stalled")
+	}
+	require.Equal(t, []string{"s"}, sessions)
+	require.NoError(t, order.waitHandled())
+	require.Empty(t, replies.String())
+	require.NotContains(t, logs.String(), "failed to handle notification")
+}
+
+// @covers AC-AGENTS-SESSION-AUTHENTICATION-001.5
+func TestQuotaStatusPreservesOtherFrames(t *testing.T) {
+	const frames = `{"jsonrpc":"2.0","id":1,"method":"quota/status_update","params":{}}
+{"jsonrpc":"2.0","id":null,"method":"quota/status_update","params":{}}
+{"jsonrpc":"2.0","method":"quota/status_updated"}
+{"jsonrpc":"1.0","method":"quota/status_update"}
+{"jsonrpc":"2.0","method":"quota/status_update","result":null}
+{"jsonrpc":"2.0","method":"quota/status_update","error":{"code":-32003,"message":"quota"}}
+{"jsonrpc":"2.0","method":"quota/status_update"`
+	got, err := io.ReadAll(newUpdateOrderingReader(strings.NewReader(frames), newUpdateSequencer()))
+	require.NoError(t, err)
+	require.Equal(t, frames, string(got))
+}

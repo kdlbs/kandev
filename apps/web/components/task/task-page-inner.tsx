@@ -99,10 +99,14 @@ export type TaskPageInnerProps = {
   taskReadRecovery?: TaskNavigationReadRecovery;
 };
 
+const TASK_DEBUG_COPY_KEYS = ["task_id", "session_id", "acp_session_id"] as const;
+
 function TaskDebugOverlay({ entries }: { entries: ReturnType<typeof maybeBuildDebugEntries> }) {
   const { t } = useTranslation();
   if (!entries) return null;
-  return <DebugOverlay title={t("task:taskDebug")} entries={entries} />;
+  return (
+    <DebugOverlay title={t("task:taskDebug")} entries={entries} copyKeys={TASK_DEBUG_COPY_KEYS} />
+  );
 }
 
 function useWaitingChatLayout(

@@ -93,6 +93,9 @@ the Changes panel without asking the agent to register it.
   and shall not create, move, or modify any file or Git reference.
 - **AC-TASKS-AGENT-WORKTREE-ADOPTION-002.5:** Detection shall be available for host Worktree and
   Local executors. Other executors shall keep their current behavior without error.
+- **AC-TASKS-AGENT-WORKTREE-ADOPTION-002.6:** When a worktree is observed while Git is still checking
+  out its files, the system shall adopt it after the checkout completes, within the time bounds of
+  AC-002.1. Its changes shall then be tracked without a session restart.
 
 ### REQ-TASKS-AGENT-WORKTREE-ADOPTION-003: Reconciliation of detection and reports
 
@@ -116,6 +119,14 @@ the Changes panel without asking the agent to register it.
   remain linked.
 - **AC-TASKS-AGENT-WORKTREE-ADOPTION-003.6:** Adopted roots shall survive backend restart, session
   resume, and additional sessions on the same task without being detected again as new.
+- **AC-TASKS-AGENT-WORKTREE-ADOPTION-003.7:** When an adopted worktree is moved to another path inside
+  the task workspace root and keeps its branch, its root shall follow it to the new path. The root
+  shall keep its attachment and comparison base, and no duplicate root shall appear. When the new
+  path is outside the task workspace root, it shall not be followed and the old root shall retire;
+  when it was detached by the user, AC-005.3 and AC-005.4 shall apply.
+- **AC-TASKS-AGENT-WORKTREE-ADOPTION-003.8:** When an adopted worktree was moved as described in
+  AC-003.7 and the move was not observed, starting or resuming a session shall use the new path. It
+  shall not fail because the branch is checked out at that path, and shall not recreate the old path.
 
 ### REQ-TASKS-AGENT-WORKTREE-ADOPTION-004: Multiple roots in task panels
 

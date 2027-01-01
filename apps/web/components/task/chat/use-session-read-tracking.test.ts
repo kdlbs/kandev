@@ -9,6 +9,7 @@ const mockUpdateSessionReadCursor = vi.fn();
 
 type MockState = {
   userSettings: { unreadDivider: boolean; unreadTaskDot: boolean };
+  features: { needsYouInbox: boolean };
   taskSessions: { items: Record<string, TaskSession> };
   updateSessionReadCursor: typeof mockUpdateSessionReadCursor;
 };
@@ -45,6 +46,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockState = {
     userSettings: { unreadDivider: true, unreadTaskDot: false },
+    features: { needsYouInbox: false },
     taskSessions: { items: {} },
     updateSessionReadCursor: mockUpdateSessionReadCursor,
   };
@@ -222,6 +224,19 @@ describe("useSessionReadTracking", () => {
     await waitFor(() => expect(mockMarkSessionRead).toHaveBeenCalledWith("session-1", "m4"));
     // Divider anchor is unchanged — still the value from when the visit started.
     expect(result.current).toBe("m1");
+  });
+});
+
+describe("useSessionReadTracking with the Inbox feature", () => {
+  it("marks a read without a divider when both unread settings are off", async () => {
+    mockState.userSettings = { unreadDivider: false, unreadTaskDot: false };
+    mockState.features.needsYouInbox = true;
+    mockState.taskSessions.items["session-1"] = session({ last_read_message_id: "m1" });
+    const { result } = renderHook(() => useSessionReadTracking("session-1", true, "m2"));
+
+    expect(result.current).toBeNull();
+    await waitFor(() => expect(mockMarkSessionRead).toHaveBeenCalledWith("session-1", "m2"));
+    expect(result.current).toBeNull();
   });
 });
 

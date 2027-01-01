@@ -234,20 +234,29 @@ func TestMaterializeCursorMCPPreparationSurfacesOptionalCredentialBridgeFailure(
 func TestRetryCursorMCPConnectionLoadsSameACPSessionWithoutPromptReplay(t *testing.T) {
 	manager, execution, profile := newCursorMCPRecoveryFixture(t)
 	prepareCursorMCPRecoveryWorkspace(t, manager, execution, profile)
+	profile.Model = "opus"
+	eventBus := trackSessionWarnings(manager)
 	runner := &cursorMCPRecoveryRecordingRunner{}
 	manager.SetCursorNativeMCPCommandRunner(runner)
 
 	server := newMockAgentServer(t)
 	defer server.Close()
 	loadPayloads := make(chan map[string]any, 1)
+	setModelPayloads := make(chan map[string]any, 1)
 	server.handler = func(msg ws.Message) *ws.Message {
-		if msg.Action != "agent.session.load" {
-			return server.defaultHandler(msg)
-		}
 		var payload map[string]any
 		_ = json.Unmarshal(msg.Payload, &payload)
-		loadPayloads <- payload
-		response, _ := ws.NewResponse(msg.ID, msg.Action, map[string]any{"success": true})
+		result := map[string]any{"success": true}
+		switch msg.Action {
+		case "agent.session.load":
+			loadPayloads <- payload
+			result["model_state"] = workflowModelState("cursor-acp-session", "default", 1)
+		case "agent.session.set_model":
+			setModelPayloads <- payload
+		default:
+			return server.defaultHandler(msg)
+		}
+		response, _ := ws.NewResponse(msg.ID, msg.Action, result)
 		return response
 	}
 	client := createTestClient(t, server.server.URL)
@@ -272,7 +281,9 @@ func TestRetryCursorMCPConnectionLoadsSameACPSessionWithoutPromptReplay(t *testi
 	case <-time.After(time.Second):
 		t.Fatal("same ACP session was not loaded")
 	}
-	require.Equal(t, []string{"agent.initialize", "agent.session.load"}, server.getActionLog())
+	require.Equal(t, []string{"agent.initialize", "agent.session.load", "agent.session.set_model"}, server.getActionLog())
+	require.Equal(t, "opus", (<-setModelPayloads)["model_id"])
+	requireNoModelSelectionWarning(t, eventBus)
 	require.Equal(t, []string{"stop", "configure", "start"}, server.getHTTPActionLog())
 	require.Equal(t, "cursor-acp-session", execution.ACPSessionID())
 	require.Equal(t, []string{"mcp enable plugin-harness-figma", "mcp list-tools plugin-harness-figma"}, runner.commands())

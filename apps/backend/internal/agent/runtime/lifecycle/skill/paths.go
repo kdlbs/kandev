@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/kandev/kandev/internal/common/instructionrefs"
 	"github.com/kandev/kandev/internal/common/skillslug"
 )
 
@@ -44,10 +45,6 @@ func cleanRelativeSkillFilePath(p string) (string, bool) {
 }
 
 const (
-	// SpritesRuntimeBase is the on-sprite path where runtime instruction
-	// files are uploaded. Skills no longer live under this tree; they go
-	// directly into the sprite's worktree (/workspace/<projectSkillDir>).
-	SpritesRuntimeBase = "/root/.kandev/runtime"
 	// KubernetesRuntimeBase is inside the reserved Pod runtime volume.
 	// The Kubernetes lifecycle uploads the serialized manifest there.
 	KubernetesRuntimeBase = "/opt/kandev/runtime"
@@ -62,7 +59,7 @@ func instructionsDirHost(kandevBase, workspaceSlug, agentID string) string {
 // spritesInstructionsDir returns the on-sprite directory where a
 // manifest's instruction files are uploaded.
 func spritesInstructionsDir(workspaceSlug, agentID string) string {
-	return SpritesRuntimeBase + "/" + workspaceSlug + "/instructions/" + agentID
+	return instructionrefs.SpritesRuntimeBase + "/" + workspaceSlug + "/instructions/" + agentID
 }
 
 func kubernetesInstructionsDir(workspaceSlug, agentID string) string {

@@ -26,6 +26,12 @@ import {
   settlePendingNavigation,
   useSettingsBeforeUnloadGuard,
 } from "./settings-save-provider-helpers";
+import {
+  isInvalidContributor,
+  revealInvalidContributor,
+  sameInvalidFields,
+  summarizeDirtyContributors,
+} from "./settings-invalid-fields";
 
 export type SettingsSaveRevision = string | number;
 
@@ -56,6 +62,8 @@ export type SettingsSaveContributor = {
   canSave?: boolean;
   invalidReason?: string;
   invalidFields?: SettingsInvalidField[];
+  /** Replaces the generic text in the save bar while saving or after a failed save. */
+  statusMessage?: string;
   onInvalid?: () => void;
   /** The page shows this contributor's save error itself, so the save bar omits the cause. */
   ownsSaveError?: boolean;
@@ -137,24 +145,11 @@ export function SettingsSaveProvider({
   } = useSaveCoordinator(contributors, refreshRegistry);
   const hasDirty = dirtyContributors.length > 0;
   const hasNavigationRisk = dirtyContributors.some(({ contributor }) => !contributor.autoSaved);
-  const invalidFieldCount = dirtyContributors.reduce(
-    (count, { contributor }) => count + (contributor.invalidFields?.length ?? 0),
-    0,
-  );
-  const firstInvalid = dirtyContributors.find(({ contributor }) =>
-    isInvalidContributor(contributor),
-  );
-  const invalidReason = invalidFieldCount
-    ? t("settings:invalidFieldsNeedAttention", { count: invalidFieldCount })
-    : firstInvalid?.contributor.invalidReason;
-  const hasInvalid = Boolean(firstInvalid);
-  const firstRevealableInvalid = dirtyContributors.find(
-    ({ contributor }) => contributor.invalidFields?.length || contributor.onInvalid,
-  );
-  const canRevealInvalid = Boolean(firstRevealableInvalid);
-  const revealInvalid = () => {
-    if (firstRevealableInvalid) revealInvalidContributor(firstRevealableInvalid.contributor);
-  };
+  const { invalidReason, hasInvalid, canRevealInvalid, revealInvalid, statusMessage } =
+    summarizeDirtyContributors(
+      dirtyContributors.map(({ contributor }) => contributor),
+      (count) => t("settings:invalidFieldsNeedAttention", { count }),
+    );
   const displayStatus = status === "saved" && hasDirty ? "dirty" : status;
 
   useEffect(() => {
@@ -208,6 +203,7 @@ export function SettingsSaveProvider({
       dirtyContributorIds={dirtyContributors.map(({ contributor }) => contributor.id).join(",")}
       invalidReason={invalidReason}
       onRevealInvalid={revealInvalid}
+      statusMessage={statusMessage}
       pendingNavigation={pendingNavigation}
       isDiscarding={isDiscarding}
       onSave={handleSave}
@@ -621,62 +617,8 @@ function hasObservableChange(
     previous.canSave !== current.canSave ||
     previous.invalidReason !== current.invalidReason ||
     !sameInvalidFields(previous.invalidFields, current.invalidFields) ||
+    previous.statusMessage !== current.statusMessage ||
     previous.order !== current.order ||
     !Object.is(previous.revision, current.revision)
   );
-}
-
-function isInvalidContributor(contributor: SettingsSaveContributor): boolean {
-  return contributor.canSave === false || Boolean(contributor.invalidFields?.length);
-}
-
-function sameInvalidFields(
-  left: SettingsInvalidField[] | undefined,
-  right: SettingsInvalidField[] | undefined,
-): boolean {
-  if (left === right) return true;
-  if (!left || !right || left.length !== right.length) return false;
-  return left.every(
-    (field, index) =>
-      field.elementId === right[index]?.elementId && field.message === right[index]?.message,
-  );
-}
-
-const MAX_INVALID_FIELD_REVEAL_WAIT_MS = 1000;
-
-function revealInvalidContributor(contributor: SettingsSaveContributor): void {
-  contributor.onInvalid?.();
-  const firstField = contributor.invalidFields?.[0];
-  if (!firstField) return;
-  if (focusInvalidField(firstField.elementId)) return;
-
-  const observer = new MutationObserver(() => {
-    if (!focusInvalidField(firstField.elementId)) return;
-    observer.disconnect();
-    window.clearTimeout(timeout);
-  });
-  const timeout = window.setTimeout(() => observer.disconnect(), MAX_INVALID_FIELD_REVEAL_WAIT_MS);
-  observer.observe(document.documentElement, { attributes: true, childList: true, subtree: true });
-}
-
-function focusInvalidField(elementId: string): boolean {
-  const element = document.getElementById(elementId);
-  if (!(element instanceof HTMLElement) || !isSettingsTargetVisible(element)) return false;
-  element.focus();
-  element.scrollIntoView?.({ block: "center", inline: "nearest" });
-  return true;
-}
-
-function isSettingsTargetVisible(element: HTMLElement): boolean {
-  if (
-    !element.isConnected ||
-    element.closest('[hidden], [aria-hidden="true"], details:not([open])')
-  ) {
-    return false;
-  }
-  for (let ancestor: HTMLElement | null = element; ancestor; ancestor = ancestor.parentElement) {
-    const style = window.getComputedStyle(ancestor);
-    if (style.display === "none" || style.visibility === "hidden") return false;
-  }
-  return true;
 }

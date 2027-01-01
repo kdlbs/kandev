@@ -324,6 +324,35 @@ func TestListUnresolvedClarificationBundles_ExcludesParentQuestionBundle(t *test
 	}
 }
 
+func TestListUnresolvedClarificationBundlesCanExcludeArchivedTasks(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	ctx := context.Background()
+	seedBundleTask(t, repo, "task-archived-inbox", "workspace-1")
+	seedBundleSession(t, repo, "session-archived-inbox", "task-archived-inbox")
+	seedBundleTurn(t, repo, "turn-archived-inbox", "session-archived-inbox", "task-archived-inbox")
+	insertClarificationMessage(t, repo, "message-archived-inbox", "session-archived-inbox", "task-archived-inbox", "turn-archived-inbox", "pending-archived-inbox", "q1", "", 0, time.Now().UTC())
+	if err := repo.ArchiveTask(ctx, "task-archived-inbox"); err != nil {
+		t.Fatalf("ArchiveTask: %v", err)
+	}
+	options := unscopedOpts(50)
+	options.WorkspaceID = "workspace-1"
+	legacyPage, err := repo.ListUnresolvedClarificationBundles(ctx, options)
+	if err != nil {
+		t.Fatalf("legacy ListUnresolvedClarificationBundles: %v", err)
+	}
+	if len(legacyPage.Bundles) != 1 {
+		t.Fatalf("legacy bundle count = %d, want archived bundle retained", len(legacyPage.Bundles))
+	}
+	options.ExcludeArchivedTasks = true
+	page, err := repo.ListUnresolvedClarificationBundles(ctx, options)
+	if err != nil {
+		t.Fatalf("Inbox ListUnresolvedClarificationBundles: %v", err)
+	}
+	if len(page.Bundles) != 0 {
+		t.Fatalf("Inbox bundle count = %d, want archived bundle excluded", len(page.Bundles))
+	}
+}
+
 // TestListUnresolvedClarificationBundles_ExcludesSupersededTurnAndTerminalSession
 // covers D4/L2a's two conjuncts the status-only has_pending aggregate cannot
 // express on its own: the bundle's turn_id must be the session's current turn

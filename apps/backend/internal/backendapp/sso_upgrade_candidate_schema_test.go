@@ -18,6 +18,8 @@ import (
 // full candidate startup. A new table must be explicitly listed and empty.
 var ssoCandidateFeatureTables = map[string]bool{
 	"agent_subscriptions":                 true,
+	"inbox_item_sidecar":                  true,
+	"office_routing_migration":            true,
 	"plugin_cost_estimates":               true,
 	"ssh_workspace_removals":              true,
 	"task_closure_events":                 true,
@@ -52,6 +54,7 @@ var ssoCandidateFeatureColumns = map[string]map[string]ssoColumnExpectation{
 	},
 	"workflow_steps": {
 		"completion_conditions": {Type: "text", Nullable: true},
+		"early_stop":            {Type: "text", Nullable: true},
 	},
 	"task_message_send_operations": {
 		"requested_workflow_message": {Type: "text", Nullable: false, Default: "''", HasDefault: true},
@@ -71,6 +74,11 @@ var ssoCandidateFeatureColumns = map[string]map[string]ssoColumnExpectation{
 }
 
 var ssoCandidateFeatureIndexes = map[string][]ssoIndexSchema{
+	"task_session_turns": {{
+		Name:       "idx_turns_session_completed",
+		Definition: "CREATE INDEX idx_turns_session_completed ON task_session_turns(task_session_id, completed_at DESC, id DESC) WHERE completed_at IS NOT NULL",
+		Partial:    true,
+	}},
 	"task_step_transitions": {{
 		Name:       "idx_task_step_transitions_session",
 		Definition: "CREATE INDEX idx_task_step_transitions_session ON task_step_transitions(session_id) WHERE session_id IS NOT NULL",

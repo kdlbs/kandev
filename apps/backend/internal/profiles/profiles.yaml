@@ -108,10 +108,10 @@ features:
     dev:  "false"
     e2e:  "false"
 
-  # Workspace Inbox and unanswered clarifications. Enabled by default in every
-  # profile; operators can still opt out with a restart-required override.
+  # Workspace Inbox and unanswered clarifications. Opt-in in production; enabled
+  # in development and E2E for coverage.
   KANDEV_FEATURES_NEEDS_YOU_INBOX:
-    prod: "true"
+    prod: "false"
     dev:  "true"
     e2e:  "true"
 

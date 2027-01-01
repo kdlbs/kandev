@@ -81,7 +81,7 @@ it("fences late replies after workspace change and keeps question state independ
   });
   expect(result.current.getState().prAttention.byWorkspaceId.w2.count).toBe(1);
   expect(result.current.getState().prAttention.byWorkspaceId.w1.count).toBe(0);
-  expect(result.current.getState().needsYouInbox.byWorkspaceId).toEqual({});
+  expect(result.current.getState().inbox.byWorkspaceId).toEqual({});
 });
 it("retains Retry-After through successful local reads and repeated manual retries", async () => {
   vi.useFakeTimers();

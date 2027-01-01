@@ -139,7 +139,7 @@ var registrations = []runtimeFlagRegistration{
 			EnvVar:      "KANDEV_FEATURES_NEEDS_YOU_INBOX",
 			Kind:        KindFeature,
 			Label:       "Inbox",
-			Description: "Enables the workspace Inbox for clarification questions and failed tasks, independent of Office mode.",
+			Description: "Enables the workspace Inbox for clarification questions and failed tasks. Off by default in production; independent of Office mode.",
 			Stability:   StabilityExperimental,
 			RiskLevel:   RiskLow,
 			RiskDescription: "Closing or merging an unanswered question updates the question's inbox metadata. " +

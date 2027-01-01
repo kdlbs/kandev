@@ -111,3 +111,44 @@ func (r *Repository) DetachTaskRepositoryAttachment(ctx context.Context, taskID,
 	}
 	return tx.Commit()
 }
+
+// RelocateTaskRepositoryAttachment updates the recorded path on an active
+// environment inventory row and the task-relative path on its matching task
+// attachment in one transaction. All other identity stays unchanged.
+func (r *Repository) RelocateTaskRepositoryAttachment(ctx context.Context, taskID, taskRepositoryID, environmentRepoID, worktreePath, workspaceRelativePath string) error {
+	if taskID == "" || taskRepositoryID == "" || environmentRepoID == "" || worktreePath == "" || workspaceRelativePath == "" {
+		return fmt.Errorf("task, attachment, environment repository, worktree path and relative path are required")
+	}
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := time.Now().UTC()
+	result, err := tx.ExecContext(ctx, r.db.Rebind(`
+		UPDATE task_environment_repos
+		SET worktree_path = ?, workspace_relative_path = ?, updated_at = ?
+		WHERE id = ? AND status = ? AND EXISTS (
+			SELECT 1 FROM task_environments WHERE id = task_environment_id AND task_id = ?
+		)
+	`), worktreePath, workspaceRelativePath, now, environmentRepoID, models.TaskEnvironmentRepoStatusActive, taskID)
+	if err != nil {
+		return fmt.Errorf("relocate environment repository: %w", err)
+	}
+	rows, _ := result.RowsAffected()
+	if rows != 1 {
+		return fmt.Errorf("active environment repository not found: %s", environmentRepoID)
+	}
+	result, err = tx.ExecContext(ctx, r.db.Rebind(`
+		UPDATE task_repositories SET workspace_relative_path = ?, updated_at = ?
+		WHERE id = ? AND task_id = ?
+	`), workspaceRelativePath, now, taskRepositoryID, taskID)
+	if err != nil {
+		return fmt.Errorf("relocate task repository attachment: %w", err)
+	}
+	rows, _ = result.RowsAffected()
+	if rows != 1 {
+		return fmt.Errorf("task repository not found: %s", taskRepositoryID)
+	}
+	return tx.Commit()
+}

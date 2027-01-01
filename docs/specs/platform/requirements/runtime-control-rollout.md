@@ -16,12 +16,12 @@ Administrators should be able to find persistent installation policy separately 
 
 ### REQ-PLATFORM-ROLLOUT-001: Inbox availability
 
-**Intent** Give users a predictable place to resume outstanding questions.
+**Intent** Keep Inbox opt-in in production while its list and actions are redesigned.
 
 #### Acceptance criteria
 
-- **AC-PLATFORM-ROLLOUT-001.1:** After a fresh start or upgrade without an override, production users shall see Inbox with Office disabled and answer a question once across reload. Development and E2E shall remain enabled. Failed tasks, history and unanswered questions shall work without GitHub. Connected users shall also see authorized PR attention. Missing or failing GitHub access shall never block answers.
-- **AC-PLATFORM-ROLLOUT-001.2:** A saved opt-out shall hide Inbox and disable its routes after restart without removing conversation history or existing merge metadata. Enabled duplicate merging shall preserve the original question. Opt-out shall stop new Inbox merges and omit unanswered additions from MCP results. An explicit environment choice shall take priority and lock edits. Reset without that lock shall restore the profile on restart.
+- **AC-PLATFORM-ROLLOUT-001.1:** After a fresh start or upgrade without an override, production users shall not see Inbox, and its routes shall be unavailable. Development and E2E shall remain enabled. An administrator shall be able to enable it with a restart. When enabled, Office may stay disabled, a question shall be answered once across reload, and failed tasks, history and unanswered questions shall work without GitHub. Connected users shall also see authorized PR attention. Missing or failing GitHub access shall never block answers.
+- **AC-PLATFORM-ROLLOUT-001.2:** A saved opt-in shall survive an upgrade. While Inbox is off, by default or by a saved choice, its routes shall be disabled without removing conversation history or existing merge metadata, new Inbox merges shall stop, and MCP results shall omit unanswered additions. Enabled duplicate merging shall preserve the original question. An explicit environment choice shall take priority and lock edits. Reset without that lock shall restore the profile on restart.
 
 ### REQ-PLATFORM-ROLLOUT-002: Integrated Control follows Coordinator
 

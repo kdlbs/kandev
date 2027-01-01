@@ -2111,6 +2111,7 @@ function SessionChatPanel({
                   onClarificationResolved={handleClarificationResolved}
                   handleSubmit={handleSubmit}
                   handleCancelTurn={handleCancelTurn}
+                  hostOwnsDelivery={Boolean(onSend)}
                   showRequestChangesTooltip={showRequestChangesTooltip}
                   onRequestChangesTooltipDismiss={onRequestChangesTooltipDismiss}
                   panelState={panelState}
@@ -2149,6 +2150,7 @@ type ChatFooterProps = {
   onClarificationResolved: () => void;
   handleSubmit: ReturnType<typeof useSubmitHandler>["handleSubmit"];
   handleCancelTurn: () => Promise<void>;
+  hostOwnsDelivery: boolean;
   showRequestChangesTooltip: boolean;
   onRequestChangesTooltipDismiss?: () => void;
   panelState: ReturnType<typeof useChatPanelState>;
@@ -2184,6 +2186,7 @@ function ChatFooter({
   onClarificationResolved,
   handleSubmit,
   handleCancelTurn,
+  hostOwnsDelivery,
   showRequestChangesTooltip,
   onRequestChangesTooltipDismiss,
   panelState,
@@ -2231,6 +2234,7 @@ function ChatFooter({
       onClarificationResolved={onClarificationResolved}
       handleSubmit={handleSubmit}
       handleCancelTurn={handleCancelTurn}
+      hostOwnsDelivery={hostOwnsDelivery}
       showRequestChangesTooltip={showRequestChangesTooltip}
       onRequestChangesTooltipDismiss={onRequestChangesTooltipDismiss}
       panelState={panelState}

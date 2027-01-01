@@ -19,7 +19,7 @@ legacy_specs: []
 
 ## Overview
 
-[Requirements](../../specs/platform/requirements/runtime-control-rollout.md) and [design](../../specs/platform/system-design/runtime-control-rollout.md). Pilot Inbox. Fold navigation into Coordinator. Move Authentication, SSH and Canvases to Installation controls. Verify Usage History after Costs. Fold the keyword classifier into opt-in dynamic routing and withdraw both Claude experiments. Work in wave order where eligible. The routing fold and Claude withdrawal are independent of Costs.
+[Requirements](../../specs/platform/requirements/runtime-control-rollout.md) and [design](../../specs/platform/system-design/runtime-control-rollout.md). The Inbox promotion is cancelled; [Inbox triage](../inbox-triage/plan.md) owns its default. Fold navigation into Coordinator. Move Authentication, SSH and Canvases to Installation controls. Verify Usage History after Costs. Fold the keyword classifier into opt-in dynamic routing and withdraw both Claude experiments. Work in wave order where eligible. The routing fold and Claude withdrawal are independent of Costs.
 
 ## Scope
 
@@ -41,7 +41,6 @@ Keep Organizations experimental and Team SSO unchanged. Validate dependencies ac
 
 Each promotion requires a production-profile pilot on a private disposable installation for one complete clean start, upgrade, on/off restart and recovery cycle. Include a second client and phone, and for Costs at least one full configured background collection interval and final-session publication. Require every linked scenario, zero skipped required cases, no unauthorized reads, duplicate writes or missing recovery. Stop on failure and restore the old fallback. Record build, configuration sources, start/end times, fixture, observations, redacted captures and rollback in the owning Results before rollout. Costs owns that evidence for Usage History. At PR assignment evaluate each promotion and control move under the [release highlight rules](../../../.agents/skills/pr/references/release-highlights.md) and record inclusion or reason for omission.
 
-- 01 updates public sessions-and-review.md, operations.md and configuration.md for Inbox.
 - 02 updates the public configuration and Coordinator guides, removes the standalone toggle and documents both upgrade directions and the independent overview.
 - 03 extends [operator configuration toggles](../../specs/platform/requirements/feature-toggles.md) and [Auth AC .2](../../specs/auth/requirements/auth.md). During implementation record the permanent operator exception in an ADR amending [opt-in authentication](../../decisions/2026-07-24-opt-in-authentication.md) and [release gating](../../decisions/2026-08-01-release-toggle-gating-contract.md). Update .agents/skills/runtime-feature-flags/SKILL.md accordingly. Preserve mandatory retirement for temporary flags. [Canvas retirement](../selected-feature-graduation/task-06-canvases-retirement.md) is cancelled. Routing promotion depends on 05 and 07, independently of this settings move.
 - 03 updates docs/public/{authentication,organizations,operations,feature-status,security,canvases,ssh-connection-manager,executors,configuration}.md. Add the SSH row. Mark opt-in Authentication supported. Distinguish the stable Canvases switch from experimental canvas apps. No SSO or Organizations graduation.
@@ -56,18 +55,6 @@ Each promotion requires a production-profile pilot on a private disposable insta
 - Publish these notices in configuration, operations and release highlights. Include the removed opt-ins in the breaking-change evaluation. During implementation supersede the [steering ADR](../../decisions/2026-08-04-mid-turn-steering.md), the prompt-admission exception in the [busy-signal ADR](../../decisions/2026-07-28-coarse-running-busy-signal.md) and corresponding parts of [ADR 0049](../../decisions/0049-fine-grained-foreground-idle-busy-signal.md). Keep the accounting and coarse state contract.
 
 ## ASCII UI preview
-
-### UI-01 — Promote Inbox
-
-AC-PLATFORM-ROLLOUT-001.1 and AC-PLATFORM-ROLLOUT-001.2. Workspace on desktop and phone.
-
-```text
-Inbox     [On]     Office [Off]
-Questions > Answer > History | Failed
-GitHub connected: PR attention
-```
-
-Use one scrolling column. On phones wrap labels and place actions below values. Preserve keyboard focus and accessible status text. Grouping and visibility are required, spacing and wording illustrative.
 
 ### UI-02 — Workspace picker
 
@@ -154,7 +141,6 @@ Result            Released / Already clear / Failed [Retry]
 
 ## Tests
 
-- AC-PLATFORM-ROLLOUT-001.1 and AC-PLATFORM-ROLLOUT-001.2 extend `apps/backend/internal/profiles/profiles_test.go` with `TestInboxRollout` and runtimeflags/service_test.go with `TestInboxOverrides`. Run Chromium `chat/needs-you-inbox-answer.spec.ts` and mobile-chrome `chat/mobile-needs-you-inbox-answer.spec.ts` under apps/web/e2e/tests.
 - AC-PLATFORM-ROLLOUT-002.1–.3 replace the retired opt-in assertion in runtimeflags/registry_test.go, retain TestCoordinatorLevelOfAllSixteenMasks, and extend spa-routes.integrated-control.test.ts and both coordinator/integrated-control Playwright suites. See order 02 for upgrade, focus, restart and permission checks.
 - AC-PLATFORM-ROLLOUT-003.1–.4 extend runtimeflags/registry_test.go TestDefinitionsIncludeCanvasMetadata and TestCutoverSSHDefaults. Cover Auth defaults separately in TestApplyProfile_DefaultsToProd. Reuse dependency_test.go and service_test.go for reset and SSO denial. See 03 for named SSH and auth checks.
 - AC-PLATFORM-ROLLOUT-004.1–.2 reuse profiles/profiles_test.go TestApplyProfile_DefaultsToProd after Costs cutover, backendapp/usage_history_toggle_test.go TestUsageHistoryToggleOffStopsWritesAndKeepsErasure and the installed cases in 04.
@@ -170,7 +156,7 @@ Run the desktop and phone pairs in the linked orders. Use auth for desktop organ
 
 ## Work orders
 
-- [ ] [Promote Inbox](task-01-inbox.md)
+- [ ] [Promote Inbox](task-01-inbox.md) (cancelled; see [Inbox triage](../inbox-triage/plan.md))
 - [ ] [Fold Integrated Control into Coordinator](task-02-navigation.md)
 - [ ] [Separate permanent installation controls](task-03-controls.md)
 - [ ] [Verify the Costs rollout against installation policy](task-04-retention.md)
@@ -182,7 +168,7 @@ Run the desktop and phone pairs in the linked orders. Use auth for desktop organ
 
 ## Verification results
 
-Implementation is present for orders 01, 02, 03, 05, 06, and 07, with focused Go, web, contract, typecheck/lint/i18n, and documentation checks passing in local runs. Those orders remain `in_progress` with open checklists because their version 1 scenario receipts, desktop and phone browser captures, visual reviews, and disposable production-profile pilots have not been run or retained. No browser receipt is claimed here. On 2026-12-31 the user explicitly directed the runtime `features.usageHistory` default on in production, development, and E2E ahead of the [workflow usage consistency order 04](../workflow-usage-consistency/task-04-defaults.md) installed-release gate; profiles, specs, public docs, and focused SQLite/PostgreSQL startup tests now reflect that early flip. Order 04 remains pending its installed-plugin evidence and policy gate, and no installed or browser receipt is claimed. From root prepare once before package checks.
+Order 01 is cancelled. Implementation is present for orders 02, 03, 05, 06, and 07, with focused Go, web, contract, typecheck/lint/i18n, and documentation checks passing in local runs. Those orders remain `in_progress` with open checklists because their version 1 scenario receipts, desktop and phone browser captures, visual reviews, and disposable production-profile pilots have not been run or retained. No browser receipt is claimed here. On 2026-12-31 the user explicitly directed the runtime `features.usageHistory` default on in production, development, and E2E ahead of the [workflow usage consistency order 04](../workflow-usage-consistency/task-04-defaults.md) installed-release gate; profiles, specs, public docs, and focused SQLite/PostgreSQL startup tests now reflect that early flip. Order 04 remains pending its installed-plugin evidence and policy gate, and no installed or browser receipt is claimed. From root prepare once before package checks.
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)

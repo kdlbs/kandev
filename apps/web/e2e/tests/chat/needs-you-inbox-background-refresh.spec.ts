@@ -4,10 +4,12 @@
 // needs-you-inbox-page-client.tsx.
 import { test, expect } from "../../fixtures/test-base";
 import { watchWs, waitForHttp } from "../../helpers/causal-waits";
+import type { InboxPage } from "../../../lib/types/inbox";
+import { seedFailedInboxTask } from "./inbox-triage.helpers";
 
 type InboxStoreWindow = Window & {
   __KANDEV_E2E_STORE__?: {
-    getState: () => { bumpNeedsYouInboxRefreshTick: () => void };
+    getState: () => { bumpInboxRefreshTick: () => void };
   };
 };
 
@@ -15,7 +17,7 @@ async function triggerInboxRefresh(testPage: import("@playwright/test").Page) {
   await testPage.evaluate(() => {
     const store = (window as InboxStoreWindow).__KANDEV_E2E_STORE__;
     if (!store) throw new Error("E2E store bridge is unavailable");
-    store.getState().bumpNeedsYouInboxRefreshTick();
+    store.getState().bumpInboxRefreshTick();
   });
 }
 
@@ -24,22 +26,52 @@ test.describe("Needs-you Inbox background refresh", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     test.setTimeout(60_000);
+
+    await seedFailedInboxTask(
+      apiClient,
+      seedData,
+      "Snoozed while Inbox is empty",
+      "Snoozed fixture",
+    );
+    const inboxResponse = await apiClient.rawRequest(
+      "GET",
+      `/api/v1/inbox?workspace_id=${encodeURIComponent(seedData.workspaceId)}&view=needs-you`,
+    );
+    const inboxPage = (await inboxResponse.json()) as InboxPage;
+    const item = inboxPage.items.find((candidate) => candidate.kind === "failed");
+    if (!item) throw new Error("expected a failed Inbox item to snooze");
+    const hideResponse = await apiClient.rawRequest("PUT", "/api/v1/inbox/hidden", {
+      workspace_id: seedData.workspaceId,
+      kind: item.kind,
+      key: item.key,
+      revision: item.revision,
+      state: "snoozed",
+      duration: "1h",
+    });
+    expect(hideResponse.ok, "failed Inbox item should be snoozed before opening Inbox").toBe(true);
 
     // Arm before the first navigation: `page.on("websocket")` only sees
     // sockets opened after this call (see causal-waits.ts).
     const wsWatcher = watchWs(testPage);
 
-    const initialInboxLoaded = waitForHttp(testPage, "GET", /\/api\/v1\/clarification-inbox$/);
+    const initialInboxLoaded = waitForHttp(testPage, "GET", /\/api\/v1\/inbox$/, {
+      predicate: (response) => new URL(response.url()).searchParams.get("view") === "needs-you",
+    });
     await testPage.goto("/needs-you-inbox");
     await initialInboxLoaded;
-    const emptyState = testPage.getByTestId("needs-you-inbox-empty");
+    const emptyState = testPage.getByTestId("inbox-empty");
     await expect(emptyState).toBeVisible();
+    await expect(emptyState).toContainText("1 item is snoozed");
+    await prCapture.screenshot("desktop-empty-with-snoozed-item", {
+      caption: "Empty Needs you state with one snoozed item",
+    });
     const loadingText = testPage.getByText("Loading…", { exact: true });
     await expect(loadingText).toHaveCount(0);
 
-    // Hold every clarification-inbox read that starts from here on,
+    // Hold every Needs you read that starts from here on,
     // deterministically, instead of racing a guessed wall-clock delay
     // against the real refresh. `/e2e:simple-message` fires several
     // workspace-wide session.state_changed / pending_action_changed events in
@@ -55,7 +87,11 @@ test.describe("Needs-you Inbox background refresh", () => {
     const releaseAll = new Promise<void>((resolve) => {
       resolveReleaseAll = resolve;
     });
-    await testPage.route("**/api/v1/clarification-inbox?*", async (route) => {
+    await testPage.route("**/api/v1/inbox?*", async (route) => {
+      if (new URL(route.request().url()).searchParams.get("view") !== "needs-you") {
+        await route.continue();
+        return;
+      }
       const response = await route.fetch();
       resolveHeld?.();
       await releaseAll;
@@ -84,7 +120,9 @@ test.describe("Needs-you Inbox background refresh", () => {
     await expect(emptyState).toBeVisible();
     await expect(loadingText).toHaveCount(0);
 
-    const backgroundReadResolved = waitForHttp(testPage, "GET", /\/api\/v1\/clarification-inbox$/);
+    const backgroundReadResolved = waitForHttp(testPage, "GET", /\/api\/v1\/inbox$/, {
+      predicate: (response) => new URL(response.url()).searchParams.get("view") === "needs-you",
+    });
     resolveReleaseAll?.();
     await backgroundReadResolved;
     // Still empty once the background reads actually resolve: the new task
@@ -96,7 +134,9 @@ test.describe("Needs-you Inbox background refresh", () => {
     testPage,
   }) => {
     test.setTimeout(60_000);
-    const initialInboxLoaded = waitForHttp(testPage, "GET", /\/api\/v1\/clarification-inbox$/);
+    const initialInboxLoaded = waitForHttp(testPage, "GET", /\/api\/v1\/inbox$/, {
+      predicate: (response) => new URL(response.url()).searchParams.get("view") === "needs-you",
+    });
     await testPage.goto("/needs-you-inbox");
     await initialInboxLoaded;
 
@@ -122,7 +162,11 @@ test.describe("Needs-you Inbox background refresh", () => {
       resolveRetryFinished = resolve;
     });
 
-    await testPage.route("**/api/v1/clarification-inbox?*", async (route) => {
+    await testPage.route("**/api/v1/inbox?*", async (route) => {
+      if (new URL(route.request().url()).searchParams.get("view") !== "needs-you") {
+        await route.continue();
+        return;
+      }
       requestCount += 1;
       if (requestCount === 1) {
         resolveFirstStarted();
@@ -158,8 +202,10 @@ test.describe("Needs-you Inbox background refresh", () => {
       });
       expect(requestCount).toBe(1);
 
-      const failureResponse = waitForHttp(testPage, "GET", /\/api\/v1\/clarification-inbox$/, {
-        predicate: (response) => response.status() === 503,
+      const failureResponse = waitForHttp(testPage, "GET", /\/api\/v1\/inbox$/, {
+        predicate: (response) =>
+          new URL(response.url()).searchParams.get("view") === "needs-you" &&
+          response.status() === 503,
       });
       releaseFirst();
       await failureResponse;

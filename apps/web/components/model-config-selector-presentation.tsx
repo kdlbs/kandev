@@ -10,6 +10,7 @@ type SelectorPresentationProps = {
   isMobile: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  portalContainer: HTMLElement | null;
   trigger: ReactNode;
   content: ReactNode;
   triggerRef: Ref<HTMLButtonElement>;
@@ -23,6 +24,7 @@ export function SelectorPresentation({
   isMobile,
   open,
   onOpenChange,
+  portalContainer,
   trigger,
   content,
   triggerRef,
@@ -53,6 +55,7 @@ export function SelectorPresentation({
     <Popover open={open} onOpenChange={onOpenChange}>
       {trigger}
       <PopoverContent
+        portalContainer={portalContainer}
         align={align}
         side={side}
         className={cn(

@@ -136,6 +136,17 @@ test.describe("Inbox History tab on mobile", () => {
     expect(copyIdBox!.height).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET_PX);
     expect(copyIdBox!.width).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET_PX);
 
+    const askedTimeBox = await row.getByTestId("inbox-history-row-asked-time").boundingBox();
+    const openTaskBox = await openTask.boundingBox();
+    expect(askedTimeBox, "asked time should have a box").not.toBeNull();
+    expect(openTaskBox, "open-task action should have a box").not.toBeNull();
+    const timeAndActionOverlap =
+      askedTimeBox!.x < openTaskBox!.x + openTaskBox!.width &&
+      openTaskBox!.x < askedTimeBox!.x + askedTimeBox!.width &&
+      askedTimeBox!.y < openTaskBox!.y + openTaskBox!.height &&
+      openTaskBox!.y < askedTimeBox!.y + askedTimeBox!.height;
+    expect(timeAndActionOverlap).toBe(false);
+
     // The document itself must not scroll horizontally on a phone viewport
     // (the row's reason badge, asked time and both actions must compose
     // without clipping).

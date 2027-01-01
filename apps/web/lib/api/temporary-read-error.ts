@@ -20,6 +20,10 @@ function isPersistenceUnavailable(body: unknown): boolean {
   );
 }
 
+export function isPersistenceUnavailableError(error: unknown): boolean {
+  return error instanceof ApiError && isPersistenceUnavailable(error.body);
+}
+
 /**
  * Neutral classification for interactive reads. Network failures, temporary
  * availability responses, attempt deadlines, and the persistence admission gate
@@ -31,7 +35,7 @@ export function isTemporaryReadError(error: unknown): boolean {
   if (error instanceof ReadAttemptDeadlineError) return true;
   if (!(error instanceof ApiError)) return false;
   if (TEMPORARY_STATUSES.has(error.status)) return true;
-  return isPersistenceUnavailable(error.body);
+  return isPersistenceUnavailableError(error);
 }
 
 /** Server-requested delay, never shortened by a recovery owner. */

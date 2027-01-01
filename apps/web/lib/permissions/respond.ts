@@ -109,6 +109,16 @@ export function offeredChoiceDecision(
   return { optionId: option.option_id, cancelled: false, rejected: isRejectKind(option) };
 }
 
+export function permissionOptionDecision(
+  options: PermissionOption[],
+  optionId: string,
+): PermissionDecision | null {
+  const option = options.find((candidate) => candidate.option_id === optionId);
+  if (!option) return null;
+  if (option.metadata?.codex_decision === "cancel") return CANCEL_DECISION;
+  return { optionId: option.option_id, cancelled: false, rejected: isRejectKind(option) };
+}
+
 export function buildPermissionRespondRequest(
   identity: PermissionRequestIdentity,
   decision: PermissionDecision,

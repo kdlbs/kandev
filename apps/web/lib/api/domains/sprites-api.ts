@@ -1,5 +1,10 @@
 import { fetchJson, type ApiRequestOptions } from "../client";
-import type { SpritesStatus, SpritesInstance, SpritesTestResult } from "@/lib/types/http-sprites";
+import type {
+  SpriteDestroyResult,
+  SpritesStatus,
+  SpritesInstance,
+  SpritesTestResult,
+} from "@/lib/types/http-sprites";
 
 function withSecretId(url: string, secretId?: string): string {
   if (!secretId) return url;
@@ -35,17 +40,20 @@ export async function destroySprite(
   );
 }
 
-export async function destroyAllSprites(
+export async function destroySprites(
+  names: string[],
   secretId?: string,
   options?: ApiRequestOptions,
-): Promise<{ success: boolean; destroyed: number }> {
-  return fetchJson<{ success: boolean; destroyed: number }>(
-    withSecretId("/api/v1/sprites/instances", secretId),
-    {
-      ...options,
-      init: { method: "DELETE", ...(options?.init ?? {}) },
+): Promise<{ results: SpriteDestroyResult[] }> {
+  return fetchJson<{ results: SpriteDestroyResult[] }>("/api/v1/sprites/instances/destroy", {
+    ...options,
+    init: {
+      ...(options?.init ?? {}),
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(options?.init?.headers ?? {}) },
+      body: JSON.stringify({ secret_id: secretId, names }),
     },
-  );
+  });
 }
 
 export async function testSpritesConnection(

@@ -282,6 +282,9 @@ type QueueSendNowDispatcher interface {
 type QueueIdentitySendNowDispatcher interface {
 	SendQueuedNowForSession(context.Context, messagequeue.QueueSessionIdentity, string, string) (int, error)
 }
+type QueueIdentitySendNowAtTurnDispatcher interface {
+	SendQueuedNowForSessionAtTurn(context.Context, messagequeue.QueueSessionIdentity, string, string, string) (int, error)
+}
 
 // QueueAccessAuthorizer scopes queue reads and mutations to visible sessions.
 type QueueAccessAuthorizer interface {

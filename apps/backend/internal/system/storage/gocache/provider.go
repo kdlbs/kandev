@@ -23,8 +23,17 @@ var (
 )
 
 const (
-	markerName    = ".go-build.kandev-owned"
-	markerContent = "kandev-managed-go-cache\n"
+	markerName                         = ".go-build.kandev-owned"
+	markerContent                      = "kandev-managed-go-cache\n"
+	manualCleanupDeadline              = 5 * time.Minute
+	manualCleanupScanRestartLimit      = 3
+	cleanupReasonTimeLimit             = "cleanup_time_limit"
+	cleanupReasonPolicyChanged         = "cleanup_policy_changed"
+	cleanupReasonNoProgress            = "cleanup_no_progress"
+	cleanupReasonFailed                = "cleanup_failed"
+	cleanupReasonRestartLimit          = "cleanup_scan_restart_limit"
+	cleanupReasonIncompleteScan        = "incomplete_scan"
+	cleanupReasonMeasurementIncomplete = "measurement_incomplete"
 )
 
 // SettingsSource returns the persisted install-wide storage settings.
@@ -76,9 +85,14 @@ type CleanupResult struct {
 	BytesBeforeComplete bool                     `json:"bytes_before_complete"`
 	BytesAfter          *int64                   `json:"bytes_after"`
 	ReclaimedBytes      int64                    `json:"reclaimed_bytes"`
+	SkippedChangedCount int                      `json:"skipped_changed_count,omitempty"`
+	HotProtected        bool                     `json:"hot_protected,omitempty"`
+	CanContinue         *bool                    `json:"can_continue,omitempty"`
+	Passes              int                      `json:"passes,omitempty"`
 	Partial             bool                     `json:"partial,omitempty"`
 	Errors              []string                 `json:"errors,omitempty"`
 	QuarantineEntry     *storage.QuarantineEntry `json:"quarantine_entry"`
+	scanRestarts        int
 }
 
 // New creates a managed Go-cache provider.
@@ -207,20 +221,6 @@ func (p *Provider) MeasurementRoots(settings storage.StorageMaintenanceSettings)
 	return roots, nil
 }
 
-func defaultGoCachePath() (string, bool) {
-	if configured := os.Getenv("GOCACHE"); configured != "" {
-		if configured == "off" || !filepath.IsAbs(configured) {
-			return "", false
-		}
-		return filepath.Clean(configured), true
-	}
-	cacheDir, err := os.UserCacheDir()
-	if err != nil || !filepath.IsAbs(cacheDir) {
-		return "", false
-	}
-	return filepath.Join(cacheDir, "go-build"), true
-}
-
 func (p *Provider) mountBoundarySkip(rootPath string) (func(string, fs.DirEntry) (bool, error), error) {
 	identify := p.config.mountID
 	if identify == nil {
@@ -256,14 +256,285 @@ func (p *Provider) CleanupWithSettings(
 
 // CleanupExplicit deletes above-threshold cache data even when scheduling is disabled.
 func (p *Provider) CleanupExplicit(ctx context.Context) (CleanupResult, error) {
-	return p.cleanup(ctx, true)
+	return p.cleanupExplicit(ctx, nil)
 }
 
 func (p *Provider) CleanupExplicitWithSettings(
 	ctx context.Context,
 	settings storage.StorageMaintenanceSettings,
 ) (CleanupResult, error) {
-	return p.cleanupWithSettings(ctx, settings, true)
+	return p.cleanupExplicit(ctx, &settings)
+}
+
+func (p *Provider) cleanupExplicit(
+	ctx context.Context,
+	initialSettings *storage.StorageMaintenanceSettings,
+) (CleanupResult, error) {
+	cleanupCtx, cancel := context.WithTimeout(ctx, manualCleanupDeadline)
+	defer cancel()
+	startedAt := p.cleanupNow()
+	result := CleanupResult{}
+	var policy storage.StorageMaintenanceSettings
+	restarts := 0
+	firstPass := true
+
+	for {
+		if reason, err := explicitCleanupStopReason(ctx, cleanupCtx, startedAt, p.cleanupNow()); reason != "" {
+			return stopExplicitCleanup(result, reason, err)
+		}
+		pass, current, ran, passProgressed, reason, passErr := p.runExplicitCleanupPass(
+			ctx, cleanupCtx, startedAt, initialSettings, policy, firstPass, result.scanRestarts,
+		)
+		if !ran {
+			return stopExplicitCleanup(result, reason, passErr)
+		}
+		if firstPass {
+			policy = current
+		}
+		mergeExplicitCleanupPass(&result, pass)
+		firstPass = false
+
+		continuePass, reason, err := explicitCleanupNextPass(
+			ctx, cleanupCtx, startedAt, p.cleanupNow(), pass, passErr, passProgressed, restarts, result.scanRestarts,
+		)
+		if reason != "" || err != nil {
+			return stopExplicitCleanup(result, reason, err)
+		}
+		if continuePass {
+			if pass.Reason == cleanupReasonScanInvalidated {
+				restarts++
+				result.scanRestarts++
+			}
+			continue
+		}
+		result.Partial = false
+		result.Errors = nil
+		return result, nil
+	}
+}
+
+func explicitCleanupNextPass(
+	ctx context.Context,
+	cleanupCtx context.Context,
+	startedAt, now time.Time,
+	pass CleanupResult,
+	passErr error,
+	progressed bool,
+	restartAttempts, scanRestarts int,
+) (bool, string, error) {
+	continuePass, reason, err := explicitCleanupDisposition(
+		pass, passErr, progressed, restartAttempts, scanRestarts,
+	)
+	if reason != "" || err != nil {
+		return false, reason, err
+	}
+	if reason, err := explicitCleanupStopReason(ctx, cleanupCtx, startedAt, now); reason != "" {
+		return false, reason, err
+	}
+	return continuePass, "", nil
+}
+
+func explicitCleanupStopReason(
+	ctx context.Context,
+	cleanupCtx context.Context,
+	startedAt, now time.Time,
+) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return cancellationIssue(err), err
+	}
+	if cleanupCtx.Err() != nil || !now.Before(startedAt.Add(manualCleanupDeadline)) {
+		return cleanupReasonTimeLimit, nil
+	}
+	return "", nil
+}
+
+func (p *Provider) runExplicitCleanupPass(
+	ctx context.Context,
+	cleanupCtx context.Context,
+	startedAt time.Time,
+	initialSettings *storage.StorageMaintenanceSettings,
+	policy storage.StorageMaintenanceSettings,
+	firstPass bool,
+	scanRestarts int,
+) (CleanupResult, storage.StorageMaintenanceSettings, bool, bool, string, error) {
+	passCtx, cancelPass := context.WithTimeout(cleanupCtx, cleanupDeadline)
+	defer cancelPass()
+	release, err := p.config.Mutations.Acquire(passCtx)
+	if err != nil {
+		reason, stopErr := explicitCleanupStopReason(ctx, cleanupCtx, startedAt, p.cleanupNow())
+		if reason == "" {
+			reason = cleanupReasonTimeLimit
+		}
+		return CleanupResult{}, policy, false, false, reason, stopErr
+	}
+	defer release()
+
+	current, err := p.settingsForExplicitCleanupPass(passCtx, initialSettings, policy, firstPass)
+	if err != nil {
+		reason, stopErr := explicitCleanupStopReason(ctx, cleanupCtx, startedAt, p.cleanupNow())
+		if reason != "" {
+			return CleanupResult{}, policy, false, false, reason, stopErr
+		}
+		return CleanupResult{}, policy, false, false, "", err
+	}
+	if reason, stopErr := explicitCleanupStopReason(ctx, cleanupCtx, startedAt, p.cleanupNow()); reason != "" {
+		return CleanupResult{}, policy, false, false, reason, stopErr
+	}
+	if !firstPass && !sameExplicitGoCachePolicy(p, policy, current) {
+		return CleanupResult{}, policy, false, false, cleanupReasonPolicyChanged, nil
+	}
+
+	before := p.cleanupProgressSnapshot()
+	pass, passErr := p.cleanupWithSettingsLocked(passCtx, current, true, scanRestarts)
+	after := p.cleanupProgressSnapshot()
+	progressed := cleanupProgressAdvanced(before, after) || pass.ReclaimedBytes > 0 || pass.SkippedChangedCount > 0
+	return pass, current, true, progressed, "", passErr
+}
+
+func (p *Provider) settingsForExplicitCleanupPass(
+	ctx context.Context,
+	initialSettings *storage.StorageMaintenanceSettings,
+	policy storage.StorageMaintenanceSettings,
+	firstPass bool,
+) (storage.StorageMaintenanceSettings, error) {
+	switch {
+	case firstPass && initialSettings != nil:
+		return *initialSettings, nil
+	case !firstPass && initialSettings != nil && p.config.Settings == nil:
+		return policy, nil
+	default:
+		return p.loadSettings(ctx)
+	}
+}
+
+func explicitCleanupDisposition(
+	pass CleanupResult,
+	passErr error,
+	progressed bool,
+	restartAttempts, scanRestarts int,
+) (bool, string, error) {
+	if pass.Reason == cleanupReasonScanInvalidated {
+		if progressed && restartAttempts < manualCleanupScanRestartLimit &&
+			scanRestarts < manualCleanupScanRestartLimit {
+			return true, "", nil
+		}
+		return false, pass.Reason, passErr
+	}
+	if pass.Reason == cleanupReasonRestartLimit {
+		return false, cleanupReasonRestartLimit, nil
+	}
+	if passErr != nil && !cleanupPassStoppedAtBound(pass) {
+		return false, pass.Reason, passErr
+	}
+	if cleanupPassStoppedAtBound(pass) || (pass.CanContinue != nil && *pass.CanContinue) {
+		if progressed {
+			return true, "", nil
+		}
+		return false, cleanupReasonNoProgress, nil
+	}
+	return false, "", nil
+}
+
+type cleanupProgressSnapshot struct {
+	session *cleanupSession
+	value   uint64
+}
+
+func (p *Provider) cleanupProgressSnapshot() cleanupProgressSnapshot {
+	p.cleanupMu.Lock()
+	defer p.cleanupMu.Unlock()
+	if p.cleanupState == nil {
+		return cleanupProgressSnapshot{}
+	}
+	return cleanupProgressSnapshot{session: p.cleanupState, value: p.cleanupState.progress}
+}
+
+func cleanupProgressAdvanced(before, after cleanupProgressSnapshot) bool {
+	if after.session == nil {
+		return false
+	}
+	return before.session != after.session && after.value > 0 ||
+		before.session == after.session && after.value > before.value
+}
+
+func cleanupPassStoppedAtBound(result CleanupResult) bool {
+	if result.Reason != cleanupReasonInProgress && result.Reason != cleanupReasonIncompleteScan &&
+		result.Reason != cleanupReasonMeasurementIncomplete {
+		return false
+	}
+	if len(result.Errors) == 0 {
+		return true
+	}
+	for _, issue := range result.Errors {
+		if issue != "entry_limit_reached" && issue != "cleanup_deadline_reached" {
+			return false
+		}
+	}
+	return true
+}
+
+func sameExplicitGoCachePolicy(
+	provider *Provider,
+	before, after storage.StorageMaintenanceSettings,
+) bool {
+	beforePath, beforeAdopted, beforeErr := provider.cachePath(before)
+	afterPath, afterAdopted, afterErr := provider.cachePath(after)
+	return beforeErr == nil && afterErr == nil && beforePath == afterPath &&
+		beforeAdopted == afterAdopted && before.GoCache.Enabled == after.GoCache.Enabled &&
+		before.GoCache.MaxBytes == after.GoCache.MaxBytes &&
+		before.GoCache.AllowCleanupWhileBusy == after.GoCache.AllowCleanupWhileBusy
+}
+
+func mergeExplicitCleanupPass(total *CleanupResult, pass CleanupResult) {
+	if total.Passes == 0 {
+		total.Path = pass.Path
+		total.BytesBefore = pass.BytesBefore
+		total.BytesBeforeComplete = pass.BytesBeforeComplete
+	} else if !total.BytesBeforeComplete && pass.BytesBeforeComplete {
+		total.BytesBefore = pass.BytesBefore
+		total.BytesBeforeComplete = true
+	}
+	total.Passes++
+	total.ReclaimedBytes = saturatingAdd(total.ReclaimedBytes, pass.ReclaimedBytes)
+	total.SkippedChangedCount += pass.SkippedChangedCount
+	if pass.BytesAfter != nil {
+		total.BytesAfter = pass.BytesAfter
+	}
+	total.HotProtected = pass.HotProtected
+	total.CanContinue = pass.CanContinue
+	total.Partial = pass.Partial
+	total.Reason = pass.Reason
+	total.Errors = append([]string(nil), pass.Errors...)
+	total.scanRestarts = pass.scanRestarts
+}
+
+func stopExplicitCleanup(result CleanupResult, reason string, err error) (CleanupResult, error) {
+	if err != nil {
+		result.Partial = true
+		if reason == "" {
+			reason = cleanupReasonFailed
+		}
+		result.Reason = reason
+		if len(result.Errors) == 0 {
+			result.Errors = []string{reason}
+		}
+		return result, err
+	}
+	if reason != "" {
+		result.Reason = reason
+	}
+	if reason == cleanupReasonTimeLimit || reason == cleanupReasonPolicyChanged || reason == cleanupReasonNoProgress {
+		result.Partial = false
+		result.Errors = nil
+		if reason == cleanupReasonTimeLimit && result.CanContinue == nil {
+			canContinue := !result.HotProtected || result.ReclaimedBytes > 0
+			result.CanContinue = &canContinue
+		}
+		if reason == cleanupReasonPolicyChanged {
+			result.CanContinue = nil
+		}
+	}
+	return result, nil
 }
 
 func (p *Provider) cleanup(ctx context.Context, explicit bool) (CleanupResult, error) {
@@ -278,7 +549,7 @@ func (p *Provider) cleanup(ctx context.Context, explicit bool) (CleanupResult, e
 	if err != nil {
 		return CleanupResult{}, err
 	}
-	return p.cleanupWithSettingsLocked(cleanupCtx, settings, explicit)
+	return p.cleanupWithSettingsLocked(cleanupCtx, settings, explicit, 0)
 }
 
 func (p *Provider) cleanupWithSettings(
@@ -293,13 +564,14 @@ func (p *Provider) cleanupWithSettings(
 		return CleanupResult{Partial: true, Errors: []string{cancellationIssue(err)}}, err
 	}
 	defer release()
-	return p.cleanupWithSettingsLocked(cleanupCtx, settings, explicit)
+	return p.cleanupWithSettingsLocked(cleanupCtx, settings, explicit, 0)
 }
 
 func (p *Provider) cleanupWithSettingsLocked(
 	ctx context.Context,
 	settings storage.StorageMaintenanceSettings,
 	explicit bool,
+	scanRestarts int,
 ) (CleanupResult, error) {
 	cachePath, adopted, err := p.cachePath(settings)
 	if err != nil {
@@ -320,10 +592,17 @@ func (p *Provider) cleanupWithSettingsLocked(
 	if err != nil {
 		return result, err
 	}
-	return p.cleanupContentsWithPreparedRoot(
+	restartLimit := 0
+	if explicit {
+		restartLimit = manualCleanupScanRestartLimit
+		rootHandle.scanRestarts = scanRestarts
+	}
+	result, err = p.cleanupContentsWithPreparedRoot(
 		ctx, cachePath, adopted, settings.GoCache.MaxBytes, p.cleanupEntryLimit(),
-		"filesystem", cacheFilesystemIdentity, rootHandle,
+		"filesystem", cacheFilesystemIdentity, rootHandle, restartLimit, scanRestarts,
 	)
+	result.Passes = 1
+	return result, err
 }
 
 func (p *Provider) cleanupEntryLimit() int {

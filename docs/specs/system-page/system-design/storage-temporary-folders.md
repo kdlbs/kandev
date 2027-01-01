@@ -28,10 +28,10 @@ records the amendment to the existing ownership decision.
 
 ## Requirement mapping
 
-| Requirement | Design sections |
-| --- | --- |
+| Requirement                               | Design sections                                   |
+| ----------------------------------------- | ------------------------------------------------- |
 | `REQ-SYSTEM-PAGE-STORAGE-MAINTENANCE-003` | Read-only reader, Overview contract, Presentation |
-| `REQ-SYSTEM-PAGE-STORAGE-MAINTENANCE-004` | Cleanup policy, Mutation safety, Presentation |
+| `REQ-SYSTEM-PAGE-STORAGE-MAINTENANCE-004` | Cleanup policy, Mutation safety, Presentation     |
 
 ## Read-only reader
 
@@ -63,8 +63,10 @@ Keep these platform readers behind injected interfaces for deterministic tests.
 
 Apply a 60-second deadline to this source, within the existing overview deadline.
 Check cancellation between entries and partitions. Bound diagnostic examples to ten paths per root.
-Retain counts for all omitted, unreadable, or disappearing entries.
-Permission failures, disappearance, mount exclusions, and deadline exhaustion produce partial measurements.
+Retain counts for excluded and unreadable entries. Ignore entries that disappear.
+Permission and other read failures, plus deadline exhaustion, produce partial
+measurements. Disappearing entries are ignored. See [temporary folder
+measurement](storage-cleanup-reliability.md#temporary-folder-measurement).
 A partial size means successfully sampled bytes only. It is never a final folder total.
 File lengths remain a changing sample, not allocated blocks or a transactional snapshot.
 
@@ -77,14 +79,14 @@ Do not change the existing `temporary_artifacts` identity or its cleanup resourc
 
 The new result contains:
 
-| Field | Meaning |
-| --- | --- |
-| `status` | `measured`, `partial`, `unavailable`, or `not_applicable` |
-| `roots` | Deduplicated root results with paths, status, and optional `size_bytes` |
-| `size_bytes` | Combined sampled bytes, present for measured or partial results |
-| `included_in_total` | Always false for this informational footprint |
-| `reason` | Stable reason, including `informational_overlap`, `unsafe_root`, or `deadline` |
-| `warnings` | Bounded authorized diagnostics and complete omission counts |
+| Field               | Meaning                                                                        |
+| ------------------- | ------------------------------------------------------------------------------ |
+| `status`            | `measured`, `partial`, `unavailable`, or `not_applicable`                      |
+| `roots`             | Deduplicated root results with paths, status, and optional `size_bytes`        |
+| `size_bytes`        | Combined sampled bytes, present for measured or partial results                |
+| `included_in_total` | Always false for this informational footprint                                  |
+| `reason`            | Stable reason, including `informational_overlap`, `unsafe_root`, or `deadline` |
+| `warnings`          | Bounded authorized diagnostics and complete omission counts                    |
 
 The footprint can overlap workspaces, database files, caches, quarantine, and registered artifacts.
 Therefore, it remains outside `storageAnalysisTotal` by construction.

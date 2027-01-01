@@ -1,4 +1,4 @@
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppState } from "@/lib/state/store";
 
@@ -134,5 +134,37 @@ describe("RouteEventHistory loading", () => {
         ],
       }),
     );
+  });
+});
+
+describe("RouteEventHistory rows", () => {
+  const renderEvents = async (...reasons: string[]) => {
+    mocks.state = stateFor({
+      dynamicRouting: true,
+      routeGeneration: reasons.length,
+      routeEvents: reasons.map((reason, index) => ({
+        id: `candidate-${index + 1}:${index + 1}`,
+        execution_profile_id: `candidate-${index + 1}`,
+        route_generation: index + 1,
+        reason,
+        created_at: `2026-12-30T00:0${index}:00Z`,
+      })),
+    });
+    render(<RouteEventHistory sessionId="session-1" />);
+    await act(async () => {});
+    return screen.queryAllByTestId("route-event-row").map((row) => row.dataset.routeGeneration);
+  };
+
+  it("does not show the initial selection as a change", async () => {
+    expect(await renderEvents("candidate_order")).toEqual([]);
+    expect(screen.queryByTestId("route-event-history")).toBeNull();
+  });
+
+  it("shows a change after the initial selection", async () => {
+    expect(await renderEvents("candidate_order", "quota_limited")).toEqual(["2"]);
+  });
+
+  it("keeps a first generation that records another reason", async () => {
+    expect(await renderEvents("no_eligible_candidate")).toEqual(["1"]);
   });
 });

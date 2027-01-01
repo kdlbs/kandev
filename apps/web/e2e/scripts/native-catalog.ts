@@ -125,14 +125,15 @@ function verifyCheckout(webRoot: string, source: CatalogIdentity): void {
     throw new Error("Native catalog checkout has uncommitted collection inputs");
 }
 
-export function writeCatalogSnapshot(file: string, webRoot: string): void {
+export function writeCatalogSnapshot(
+  file: string,
+  webRoot: string,
+  cases: CatalogCase[] = discoverNativeCases(webRoot),
+): void {
   const source = githubCatalogIdentity();
   verifyCheckout(webRoot, source);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(
-    file,
-    `${JSON.stringify({ version: 1, source, cases: discoverNativeCases(webRoot) })}\n`,
-  );
+  fs.writeFileSync(file, `${JSON.stringify({ version: 1, source, cases })}\n`);
 }
 
 export function readCatalogSnapshot(

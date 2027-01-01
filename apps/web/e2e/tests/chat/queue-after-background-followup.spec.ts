@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test, expect } from "../../fixtures/test-base";
@@ -73,4 +74,82 @@ test.describe("queued message after an agent-started follow-up", () => {
       await writeFile(releaseMarker, "release");
     }
   });
+});
+
+test("Send Now interrupts an agent-started follow-up and delivers the queued message once", async ({
+  testPage,
+  apiClient,
+  seedData,
+  backend,
+}) => {
+  test.setTimeout(180_000);
+  const releaseMarker = join(backend.tmpDir, `send-now-followup-${randomUUID()}.release`);
+  try {
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Send Now during follow-up",
+      seedData.agentProfileId,
+      {
+        description: `/async-followup ${releaseMarker}`,
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+      },
+    );
+
+    await testPage.goto(`/t/${task.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    const sessionId = await firstSessionId(apiClient, task.id);
+
+    await waitForAgentMessage(
+      apiClient,
+      sessionId,
+      "Foreground response before the async follow-up.",
+    );
+    await waitForAgentMessage(apiClient, sessionId, "Background follow-up started.");
+    await expect(testPage.getByText("Background follow-up started.")).toBeVisible();
+
+    await waitForComposerQueueMode(testPage, 30_000);
+    const editor = session.activeChat().locator(".tiptap.ProseMirror:visible");
+    const marker = "send now follow-up delivered";
+    await typeWhileBusy(testPage, editor, `e2e:message("${marker}")`);
+    await testPage.getByTestId("submit-message-button").click();
+    const queueIdentity = await apiClient.getQueueSessionIdentity(task.id, sessionId);
+    await expect
+      .poll(() => apiClient.getQueueStatus(queueIdentity).then((status) => status.count), {
+        message: "the submitted follow-up should be queued behind the agent-started turn",
+        timeout: 15_000,
+      })
+      .toBe(1);
+
+    const chat = session.activeChat();
+    await chat.getByTestId("queue-chip").click();
+    const panel = chat.getByTestId("queued-ghost-list");
+    const row = panel.getByTestId("queue-entry").filter({ hasText: marker });
+    await expect(row).toBeVisible();
+    await row.hover();
+    const logOffset = existsSync(backend.logPath) ? statSync(backend.logPath).size : 0;
+    await row.getByTestId("queue-entry-send-now").click();
+
+    await expect
+      .poll(
+        () =>
+          readFileSync(backend.logPath, "utf8")
+            .slice(logOffset)
+            .includes("restarting agent process for context reset"),
+        { message: "Send Now must restart the retired agent process", timeout: 30_000 },
+      )
+      .toBe(true);
+
+    await waitForAgentMessage(apiClient, sessionId, marker, 90_000);
+    await expect(
+      chat.locator("[data-agent-message-body][data-message-id]").filter({ hasText: marker }),
+    ).toHaveCount(1, { timeout: 30_000 });
+    await expect.poll(async () => (await apiClient.getQueueStatus(queueIdentity)).count).toBe(0);
+    await expect(chat.getByTestId("queue-chip")).not.toBeVisible();
+    await session.waitForChatIdle({ timeout: 30_000 });
+  } finally {
+    await writeFile(releaseMarker, "release");
+  }
 });

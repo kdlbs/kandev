@@ -16,7 +16,7 @@ func (wt *WorkspaceTracker) gitStatusDetailsWaitTarget(observed types.GitStatusU
 
 	completedObserved := current.DetailState == gitStatusDetailReady && sourceRevision == observed.SnapshotRevision
 	if current.TrackerEpoch != observed.TrackerEpoch || (current.SnapshotRevision != observed.SnapshotRevision && !completedObserved) {
-		return current, fingerprint, nil, errGitStatusEvidenceChanged
+		return current, fingerprint, nil, gitStatusEvidenceChanged(gitStatusEvidenceSuperseded)
 	}
 	if current.DetailState == gitStatusDetailReady {
 		return current, fingerprint, nil, nil

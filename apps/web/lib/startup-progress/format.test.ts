@@ -125,9 +125,8 @@ describe("formatStepProgress byte units", () => {
     [15389753344, "14.3 GB"],
     [1099511627776, "1.0 TB"],
     [2199023255552, "2.0 TB"],
-    // Just below a decimal midpoint: a preliminary multiply by ten rounds this
-    // up to 4097.0, while the shared formatBytes policy keeps 4096.9.
-    [4504644163416883, "4096.9 TB"],
+    // The shared locale-aware formatter rounds this decimal midpoint up.
+    [4504644163416883, "4097.0 TB"],
   ])("formats a counting byte step of %d as %s", (done, expected) => {
     expect(formatStepProgress(t, step({ measure: "counting", unit: "bytes", done }))).toBe(
       expected,

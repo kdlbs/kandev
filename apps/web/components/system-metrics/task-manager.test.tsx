@@ -653,6 +653,26 @@ describe("TaskManagerDialog", () => {
     ]);
   });
 
+  it("ranks a process by the usage of its whole subtree and survives parent cycles", () => {
+    const row = (pid: number, parent_pid: number, cpu_cores: number) => ({
+      pid,
+      parent_pid,
+      birth: String(pid),
+      name: "p",
+      cpu_cores,
+    });
+    const order = (rows: SessionResourceProcess[]) =>
+      orderProcessTree(rows).map(({ process }) => process.pid);
+    expect(order([row(1, 0, 0.2), row(2, 0, 0), row(3, 2, 0), row(4, 3, 1.4)])).toEqual([
+      2, 3, 4, 1,
+    ]);
+    expect(order([row(5, 6, 0.1), row(6, 5, 0.1), row(7, 0, 0.5)])).toEqual([7, 5, 6]);
+    // Equal subtree CPU: descendant memory decides between siblings, then PID.
+    const siblings = [row(1, 0, 0), row(2, 1, 0.5), row(3, 1, 0.5), row(4, 1, 0.5)];
+    const heavy = { ...row(5, 4, 0), memory_bytes: 10 };
+    expect(order([...siblings.reverse(), heavy])).toEqual([1, 4, 5, 2, 3]);
+  });
+
   it("recovers the authorized page once after denial and offers Retry", async () => {
     let reject: (() => void) | undefined;
     mockClient.onResourceDemandRejected.mockImplementation((listener: () => void) => {

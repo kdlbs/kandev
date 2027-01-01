@@ -341,6 +341,7 @@ func (e *Executor) reuseExistingEnvironment(ctx context.Context, req *LaunchAgen
 	if env == nil {
 		return
 	}
+	syncLaunchRequestEnvironmentPaths(req, env)
 	if env.ExecutorType != "" && env.ExecutorType != req.ExecutorType {
 		e.logger.Info("skipping task environment reuse: executor type changed",
 			zap.String("task_id", req.TaskID),

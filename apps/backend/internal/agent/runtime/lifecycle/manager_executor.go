@@ -1,6 +1,9 @@
 package lifecycle
 
 import (
+	"context"
+	"fmt"
+
 	"github.com/kandev/kandev/internal/agent/executor"
 )
 
@@ -10,6 +13,35 @@ func (m *Manager) RegisterExecutorBackend(backend ExecutorBackend) {
 		return
 	}
 	m.executorRegistry.Register(backend)
+}
+
+// ProbeSpritesToken runs the Sprites account probe through the registered runtime.
+func (m *Manager) ProbeSpritesToken(ctx context.Context, token string, report func(id, state, reason string)) (string, error) {
+	backend, err := m.getExecutorBackend(string(executor.NameSprites))
+	if err != nil {
+		return "", err
+	}
+	spritesBackend, ok := backend.(*SpritesExecutor)
+	if !ok {
+		return "", fmt.Errorf("sprites runtime is unavailable")
+	}
+	return spritesBackend.ProbeSpritesToken(ctx, token, report)
+}
+
+// SpriteNamesInUse reports Sprite names owned by launches or live instances.
+func (m *Manager) SpriteNamesInUse(names []string) (map[string]bool, error) {
+	if m == nil {
+		return nil, fmt.Errorf("sprites runtime is unavailable")
+	}
+	backend, err := m.getExecutorBackend(string(executor.NameSprites))
+	if err != nil {
+		return nil, err
+	}
+	spritesBackend, ok := backend.(*SpritesExecutor)
+	if !ok {
+		return nil, fmt.Errorf("sprites runtime is unavailable")
+	}
+	return spritesBackend.SpriteNamesInUse(names)
 }
 
 // getExecutorBackend returns the backend required by the selection.

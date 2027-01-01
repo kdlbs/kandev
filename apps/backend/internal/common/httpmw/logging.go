@@ -80,6 +80,11 @@ func requestLogger(
 		// 404 and 499 are routine: one is a miss, the other is the caller
 		// hanging up mid-request. Neither means something went wrong here.
 		case status >= 400 && status != 404 && status != statusClientClosedRequest:
+			if route := c.FullPath(); route != "" {
+				// The registered template carries no request data, so the
+				// agentctl log relay can forward it. The path cannot cross.
+				fields = append(fields, zap.String("route", route))
+			}
 			log.Warn("http", fields...)
 		default:
 			log.Debug("http", fields...)

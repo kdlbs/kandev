@@ -97,6 +97,8 @@ func TestSendNowRestoreDrainsRestoredEntryThroughFIFO(t *testing.T) {
 		}
 		return &executor.PromptResult{}, nil
 	}, nil)
+	messages := &mockMessageCreator{}
+	fixture.svc.messageCreator = messages
 
 	fixture.runWorker(context.Background())
 	fixture.awaitFIFOWorker(t)
@@ -106,6 +108,8 @@ func TestSendNowRestoreDrainsRestoredEntryThroughFIFO(t *testing.T) {
 	require.Len(t, fixture.agentMgr.capturedPrompts, 2)
 	require.Contains(t, fixture.agentMgr.capturedPrompts[1], "queued while the turn runs")
 	require.Equal(t, 0, fixture.svc.messageQueue.GetStatus(context.Background(), "session-1").Count)
+	require.Empty(t, messages.sessionMessages,
+		"FIFO taking the restored entry must not add a failed Send Now warning")
 }
 
 // TestSendNowRestoreDrainFailureDoesNotLoop keeps a persistent FIFO failure on
@@ -114,6 +118,8 @@ func TestSendNowRestoreDrainFailureDoesNotLoop(t *testing.T) {
 	fixture := newSendNowRestoreDrainFixture(t, func(int32) (*executor.PromptResult, error) {
 		return nil, errors.New("provider rejected the prompt")
 	}, nil)
+	messages := &mockMessageCreator{}
+	fixture.svc.messageCreator = messages
 
 	fixture.runWorker(context.Background())
 	fixture.awaitFIFOWorker(t)
@@ -126,6 +132,8 @@ func TestSendNowRestoreDrainFailureDoesNotLoop(t *testing.T) {
 	require.False(t, fixture.svc.isQueuedDispatchInFlight("session-1"))
 	require.Nil(t, fixture.svc.currentCancellation("session-1"),
 		"the failed FIFO attempt must not reopen a Send Now operation")
+	require.Empty(t, messages.sessionMessages,
+		"FIFO owning the restored entry must not add a failed Send Now warning")
 }
 
 // failingRestoreQueueRepository keeps every queue operation working except the

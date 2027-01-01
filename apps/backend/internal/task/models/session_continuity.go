@@ -416,7 +416,9 @@ type WorkspaceRecoveryBlockSummary struct {
 
 // ListWorkspaceRecoveryBlocksOptions bounds and paginates one workspace read.
 type ListWorkspaceRecoveryBlocksOptions struct {
-	WorkspaceID string
+	WorkspaceID          string
+	ExcludeArchivedTasks bool
+	BlockIDs             []string
 	// CursorCreatedAt and CursorBlockID identify the last row from the prior
 	// page. An empty CursorBlockID means the first page.
 	CursorCreatedAt time.Time

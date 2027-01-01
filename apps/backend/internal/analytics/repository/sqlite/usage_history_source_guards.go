@@ -34,6 +34,48 @@ func (r *Repository) usageRetainedSourceCrossesScopeTx(ctx context.Context, tx *
 	return foreign, err
 }
 
+// currentUsageSourceStatusTx rechecks a superseded binding. Only the latest
+// binding of a subject is recaptured, so an earlier one can still read eligible
+// after its transcript stopped being private to the scope. The check is read
+// only: marking the session's context would also condemn its newer transcript.
+func (r *Repository) currentUsageSourceStatusTx(ctx context.Context, tx *sqlx.Tx, binding string) (string, error) {
+	var target retainedTarget
+	if err := tx.GetContext(ctx, &target, r.db.Rebind(`SELECT * FROM usage_collection_bindings WHERE binding_id = ?`), binding); err != nil {
+		return "", err
+	}
+	if target.SourceScopeStatus != usageSourceEligible {
+		return target.SourceScopeStatus, nil
+	}
+	var superseded bool
+	if err := tx.GetContext(ctx, &superseded, r.db.Rebind(`SELECT EXISTS(SELECT 1 FROM usage_collection_bindings
+		WHERE subject_id = ? AND sequence > ?)`), target.SubjectID, target.Sequence); err != nil || !superseded {
+		return target.SourceScopeStatus, err
+	}
+	unsafe, err := r.retainedUsageSourceUnsafeTx(ctx, tx, target)
+	if err != nil || !unsafe {
+		return target.SourceScopeStatus, err
+	}
+	return usageSourceMixed, nil
+}
+
+// retainedUsageSourceUnsafeTx reads the checks that usageSourceScopeUnsafeTx
+// records, without writing.
+func (r *Repository) retainedUsageSourceUnsafeTx(ctx context.Context, tx *sqlx.Tx, target retainedTarget) (bool, error) {
+	foreign, err := r.usageRetainedSourceCrossesScopeTx(ctx, tx, target)
+	if err != nil || foreign {
+		return foreign, err
+	}
+	live, err := r.usageLiveSourceCrossesScopeTx(ctx, tx, target)
+	if err != nil || live {
+		return live, err
+	}
+	var guarded bool
+	err = tx.GetContext(ctx, &guarded, r.db.Rebind(`SELECT EXISTS(SELECT 1 FROM usage_collection_source_guards
+		WHERE source_hash = ? AND (scope_hash <> ? OR mixed <> 0 OR erased <> 0))`),
+		usageSourceGuardHash("usage-transcript", target.ExternalSessionID), usageSourceGuardHash("usage-scope", target.ScopeID))
+	return guarded, err
+}
+
 // Source guards contain only irreversible identity hashes. They outlive erased
 // accounting rows so a new session cannot adopt a previously foreign transcript.
 func (r *Repository) guardUsageSourceTx(ctx context.Context, tx *sqlx.Tx, scope, workspace, transcript string, mixed, erased bool) (bool, error) {

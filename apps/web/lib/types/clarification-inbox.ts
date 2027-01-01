@@ -25,6 +25,17 @@ export type ClarificationInboxPage = {
   next_cursor?: string;
 };
 
+export type UnansweredClarificationBundle = ClarificationInboxBundle & {
+  original_session_terminal: boolean;
+  send_to_task_session_id: string | null;
+};
+
+export type UnansweredClarificationPage = {
+  bundles: UnansweredClarificationBundle[];
+  count: number;
+  next_cursor?: string;
+};
+
 export type ClarificationInboxSidecarState = "dismissed" | "snoozed";
 
 export type ClarificationInboxHiddenBundle = ClarificationInboxBundle & {

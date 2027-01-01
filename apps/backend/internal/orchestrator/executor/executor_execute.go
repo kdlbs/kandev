@@ -4210,7 +4210,7 @@ func (e *Executor) captureBaseCommit(ctx context.Context, sessionID, executionID
 	}
 
 	clone := e.launchSSHClone(ctx, sessionID, executionID, envID)
-	status, err := getGitStatusWithDetails(ctx, e.agentManager, sessionID)
+	status, err := e.readBaseCommitStatus(ctx, sessionID)
 	if err != nil {
 		e.logger.Warn("failed to get git status for base commit capture",
 			zap.String("session_id", sessionID),

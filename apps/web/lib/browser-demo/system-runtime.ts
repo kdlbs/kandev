@@ -28,7 +28,7 @@ const DEFAULT_STORAGE_SETTINGS: StorageMaintenanceSettings = {
   workspaces: { enabled: true, dependency_cleanup_enabled: true },
   kandev_containers: { enabled: true },
   go_cache: {
-    enabled: true,
+    enabled: false,
     max_bytes: 12 * GIB,
     adopted_path: "",
     allow_cleanup_while_busy: false,
@@ -51,6 +51,20 @@ const STORAGE_CAPABILITIES: StorageCapabilities = {
   docker_host: "unix:///var/run/docker.sock",
   host_global_docker_cleanup_allowed: false,
 };
+
+const DETECTED_GO_CACHE_PATH = "/demo/.cache/go-build";
+
+function storageCapabilities(settings: StorageMaintenanceSettings): StorageCapabilities {
+  return {
+    ...STORAGE_CAPABILITIES,
+    ...(settings.go_cache.adopted_path
+      ? { managed_go_cache_path: settings.go_cache.adopted_path }
+      : {}),
+    ...(!settings.go_cache.enabled && !settings.go_cache.adopted_path
+      ? { detected_go_cache_path: DETECTED_GO_CACHE_PATH }
+      : {}),
+  };
+}
 
 // i18n-exempt: browser demo fixture data is intentionally literal demo content
 const INITIAL_QUARANTINE: StorageQuarantineEntry[] = [
@@ -195,7 +209,10 @@ function routeStoragePolicy(
     ...state.storageSettings,
     go_cache: { ...state.storageSettings.go_cache, enabled: true, adopted_path: input.path },
   };
-  return ok({ settings: state.storageSettings, capabilities: STORAGE_CAPABILITIES });
+  return ok({
+    settings: state.storageSettings,
+    capabilities: storageCapabilities(state.storageSettings),
+  });
 }
 
 function routeStorageActions(
@@ -349,6 +366,61 @@ function databaseStats(sizeBytes: number, walSizeBytes: number): DatabaseStats {
   };
 }
 
+function demoSystemTemporarySummary() {
+  return {
+    status: "partial" as const,
+    size_bytes: 9.8 * GIB,
+    included_in_total: false as const,
+    excluded_count: 14,
+    issues: [
+      {
+        code: "permission_denied",
+        count: 2,
+        sample_paths: ["/demo/tmp/systemd-private-3f1c", "/demo/tmp/systemd-private-77ab"],
+      },
+    ],
+    warnings: ["/demo/tmp/systemd-private-3f1c: permission denied"],
+    roots: [
+      {
+        requested_path: "/demo/tmp",
+        path: "/demo/tmp",
+        status: "partial" as const,
+        size_bytes: 9.8 * GIB,
+        excluded_count: 14,
+        issues: [
+          {
+            code: "permission_denied",
+            count: 2,
+            sample_paths: ["/demo/tmp/systemd-private-3f1c", "/demo/tmp/systemd-private-77ab"],
+          },
+        ],
+        warnings: ["/demo/tmp/systemd-private-3f1c: permission denied"],
+        breakdown: {
+          status: "measured" as const,
+          entries: [
+            {
+              name: "kandev-e2e-output",
+              kind: "directory" as const,
+              size_bytes: 4.5 * GIB,
+              completeness: "measured" as const,
+              ownership: "untracked" as const,
+            },
+            {
+              name: "playwright-profile",
+              kind: "directory" as const,
+              size_bytes: 700 * MIB,
+              completeness: "measured" as const,
+              ownership: "unknown" as const,
+            },
+          ],
+          other_observed_bytes: 4.6 * GIB,
+          other_observed_count: 9,
+        },
+      },
+    ],
+  };
+}
+
 function storageOverview(
   settings: StorageMaintenanceSettings,
   quarantine: StorageQuarantineEntry[],
@@ -356,7 +428,7 @@ function storageOverview(
 ): StorageOverviewResponse {
   return {
     settings,
-    capabilities: STORAGE_CAPABILITIES,
+    capabilities: storageCapabilities(settings),
     analyzed_at: NOW,
     analysis: {
       generation: 1,
@@ -405,6 +477,7 @@ function storageOverview(
         skipped_count: 0,
         warnings: [],
       },
+      system_temporary: demoSystemTemporarySummary(),
       docker: {
         available: true,
         image_layer_bytes: 1.8 * GIB,

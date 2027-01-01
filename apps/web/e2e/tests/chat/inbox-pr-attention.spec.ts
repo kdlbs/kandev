@@ -3,6 +3,7 @@ import { test, expect } from "../../fixtures/test-base";
 import { waitForAgentMessage, waitForSessionState } from "../../helpers/session";
 import {
   seedInboxPRAttention,
+  seedManySnoozedPRAttention,
   captureInboxThemes,
   verifyInboxPRConnectionRecovery,
   readInboxPRAttention,
@@ -180,7 +181,7 @@ test("keeps question answering available through PR read failure and session hid
   );
   await notice.getByRole("button", { name: "Details" }).click();
   await expect(notice.getByRole("button", { name: "Retry" })).toBeVisible();
-  await expect(testPage.getByTestId("needs-you-inbox-empty")).toHaveCount(0);
+  await expect(testPage.getByTestId("inbox-empty")).toHaveCount(0);
   const question = testPage.getByTestId("needs-you-inbox-row").filter({ hasText: task.title });
   await question.getByTestId("needs-you-inbox-row-toggle").click();
   const overlay = question.getByTestId("clarification-overlay");
@@ -194,4 +195,29 @@ test("keeps question answering available through PR read failure and session hid
     taskId: task.id,
     repositoryId: seedData.repositoryId,
   });
+});
+
+test("loads and restores a hidden PR task beyond the first page", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  test.setTimeout(180_000);
+  const fixture = await seedManySnoozedPRAttention(apiClient, seedData);
+  await testPage.goto("/needs-you-inbox?tab=snoozed");
+  const rows = testPage.getByTestId("pr-attention-row");
+  await expect(testPage.getByTestId("inbox-tab-snoozed-badge")).toHaveText("51");
+  await expect(rows).toHaveCount(50, { timeout: 30_000 });
+  const loadMore = testPage.getByTestId("pr-attention-hidden-load-more");
+  await expect(loadMore).toBeVisible();
+  await loadMore.click();
+
+  const laterRow = rows.filter({
+    has: testPage.getByText(fixture.targetTitle, { exact: true }),
+  });
+  await expect(laterRow).toBeVisible({ timeout: 30_000 });
+  await expect(rows).toHaveCount(51);
+  await laterRow.getByTestId("inbox-restore").click();
+  await expect(laterRow).toHaveCount(0, { timeout: 30_000 });
+  await expect(rows).toHaveCount(50);
 });

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
+import { DatabaseSync } from "./node-sqlite";
 import type {
   StorageMaintenanceRun,
   StorageMaintenanceSettings,
@@ -42,17 +43,61 @@ export async function restoreStorageMaintenanceSettings(
   });
 }
 
-export function seedManagedGoCache(tmpDir: string): { artifact: string } {
-  const cacheRoot = path.join(tmpDir, ".kandev", "cache");
-  const cachePath = path.join(cacheRoot, "go-build");
+export async function restoreStorageMaintenanceSettingsAndAdoption(
+  apiClient: ApiClient,
+  backendTmpDir: string,
+  settings: StorageMaintenanceSettings,
+): Promise<void> {
+  await restoreStorageMaintenanceSettings(apiClient, settings);
+  const database = new DatabaseSync(path.join(backendTmpDir, "kandev.db"));
+  try {
+    database
+      .prepare(
+        "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
+      )
+      .run("storage_maintenance", JSON.stringify(settings));
+  } finally {
+    database.close();
+  }
+  const restored = await requestStorageMaintenanceSettings(apiClient, "GET");
+  if (restored.settings.go_cache.adopted_path !== settings.go_cache.adopted_path) {
+    throw new Error("Storage maintenance adoption was not restored in the isolated E2E backend");
+  }
+}
+
+export async function prepareStoragePersistenceDraft(
+  apiClient: ApiClient,
+  page: Page,
+  input: "click" | "tap" = "click",
+): Promise<{ original: StorageMaintenanceSettings; baseline: StorageMaintenanceSettings }> {
+  const original = (await requestStorageMaintenanceSettings(apiClient, "GET")).settings;
+  const baseline = {
+    ...original,
+    check_interval_hours: 24,
+    idle_for_minutes: 17,
+    orphan_grace_hours: 168,
+    quarantine_retention_hours: 168,
+  };
+  await requestStorageMaintenanceSettings(apiClient, "PATCH", baseline);
+  const savedBaseline = (await requestStorageMaintenanceSettings(apiClient, "GET")).settings;
+  await page.goto("/settings/system/storage");
+  const balanced = page.getByTestId("storage-preset-balanced");
+  if (input === "tap") await balanced.tap();
+  else await balanced.click();
+  await expect(balanced).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("settings-floating-save")).toHaveAttribute("data-status", "dirty");
+  return { original, baseline: savedBaseline };
+}
+
+export function seedDetectedGoCache(tmpDir: string): { path: string; artifact: string } {
+  const cachePath = path.join(tmpDir, ".cache", "go-build");
   const artifact = path.join(cachePath, "e2e-sparse-artifact");
   fs.mkdirSync(cachePath, { recursive: true });
-  fs.writeFileSync(path.join(cachePath, ".go-build.kandev-owned"), "kandev-managed-go-cache\n");
   fs.closeSync(fs.openSync(artifact, "w"));
   fs.truncateSync(artifact, ABOVE_DEFAULT_LIMIT_BYTES);
   const stale = new Date(Date.now() - 2 * 60 * 60 * 1000);
   fs.utimesSync(artifact, stale, stale);
-  return { artifact };
+  return { path: cachePath, artifact };
 }
 
 export function seedSystemTemporaryFile(
@@ -324,6 +369,95 @@ export async function mockStorageMaintenanceRuns(
   });
 }
 
+type MockedCleanup = {
+  id: string;
+  state: "succeeded" | "failed";
+  goCache: Record<string, unknown>;
+  message?: string;
+};
+
+/** Accepts each submitted cleanup and finishes it with the next supplied Go-cache result. */
+export async function mockStorageCleanupResults(
+  page: Page,
+  settings: StorageMaintenanceRun["settings_snapshot"],
+  cleanups: MockedCleanup[],
+): Promise<Array<Record<string, unknown>>> {
+  const bodies: Array<Record<string, unknown>> = [];
+  const started: StorageMaintenanceRun[] = [];
+  await page.route("**/api/v1/system/storage/runs**", (route) =>
+    route.fulfill({ json: { runs: started } }),
+  );
+  await page.route("**/api/v1/system/storage/run", async (route) => {
+    const next = cleanups[bodies.length];
+    bodies.push(route.request().postDataJSON());
+    started.unshift({
+      id: next.id,
+      trigger: "manual",
+      state: next.state,
+      settings_snapshot: settings,
+      result: { go_cache: next.goCache },
+      message: next.message ?? "",
+      started_at: new Date().toISOString(),
+    });
+    await route.fulfill({ status: 202, json: { job_id: next.id } });
+  });
+  for (const cleanup of cleanups) {
+    await page.route(`**/api/v1/system/jobs/${cleanup.id}`, (route) =>
+      route.fulfill({
+        json: {
+          id: cleanup.id,
+          kind: "storage-cleanup",
+          state: cleanup.state,
+          result: { go_cache: cleanup.goCache },
+          started_at: new Date().toISOString(),
+        },
+      }),
+    );
+  }
+  return bodies;
+}
+
+/** One early stop, the continued run that finishes, and one real failure. */
+export function storageCleanupResultJourney(): MockedCleanup[] {
+  const gib = 1024 ** 3;
+  return [
+    {
+      id: "result-incomplete",
+      state: "succeeded",
+      goCache: {
+        result: {
+          reclaimed_bytes: 30.5 * gib,
+          bytes_after: 85.7 * gib,
+          reason: "cleanup_time_limit",
+          skipped_changed_count: 1,
+          can_continue: true,
+        },
+      },
+    },
+    {
+      id: "result-finished",
+      state: "succeeded",
+      goCache: {
+        result: {
+          reclaimed_bytes: 67 * gib,
+          bytes_after: 18.7 * gib,
+          skipped_changed_count: 2,
+          can_continue: false,
+        },
+      },
+    },
+    {
+      id: "result-failed",
+      state: "failed",
+      message: "go_cache: entry_delete_failed",
+      goCache: {
+        result: { reclaimed_bytes: 0, partial: true, errors: ["entry_delete_failed"] },
+        error: "entry_delete_failed",
+      },
+    },
+  ];
+}
+
 export function storageBarsSnapshot(
   options: {
     workspaces?: number;
@@ -436,7 +570,7 @@ export async function mockStorageAnalysisBarsOverview(page: Page): Promise<{
     body.summary = snapshot;
     body.analyzed_at = analyzedAt;
     body.analysis = {
-      ...(body.analysis ?? {}),
+      ...body.analysis,
       state: "ready",
       completed_at: analyzedAt,
       duration_ms: 100,
@@ -562,12 +696,26 @@ export async function mockTemporaryEntryBreakdown(page: Page): Promise<void> {
       status: "partial",
       size_bytes: 1_200_000_000,
       included_in_total: false,
+      issues: [
+        {
+          code: "permission_denied",
+          count: 2,
+          sample_paths: ["/tmp/systemd-private-3f1c", "/tmp/systemd-private-77ab"],
+        },
+      ],
       roots: [
         {
           requested_path: "/isolated/tmp",
           path: "/isolated/tmp",
           status: "partial",
           size_bytes: 1_200_000_000,
+          issues: [
+            {
+              code: "permission_denied",
+              count: 2,
+              sample_paths: ["/tmp/systemd-private-3f1c", "/tmp/systemd-private-77ab"],
+            },
+          ],
           breakdown: {
             status: "partial",
             entries: [
@@ -1062,7 +1210,7 @@ export async function submitStorageReviewFor(
     await activateReviewControl(confirm, activation);
     const response = await responsePromise;
     if (response.status() === 202) {
-      await expect(overlay).toBeHidden({ timeout: 60_000 });
+      await expect(overlay.getByTestId("storage-review-result")).toBeVisible({ timeout: 60_000 });
       return;
     }
     expect(response.status()).toBe(409);
@@ -1077,7 +1225,7 @@ export async function submitStorageReviewFor(
       await activateReviewControl(runAnyway, activation);
       const forceResponse = await forceResponsePromise;
       if (forceResponse.status() === 202) {
-        await expect(overlay).toBeHidden({ timeout: 60_000 });
+        await expect(overlay.getByTestId("storage-review-result")).toBeVisible({ timeout: 60_000 });
         return;
       }
       expect(forceResponse.status()).toBe(409);

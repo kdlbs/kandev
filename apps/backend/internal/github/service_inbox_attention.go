@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -14,10 +16,20 @@ import (
 
 // ListInboxAttentionForBoot supplies the local badge seed.
 func (s *Service) ListInboxAttentionForBoot(ctx context.Context, workspace string) (*InboxAttentionPage, error) {
-	return s.listInboxAttention(ctx, workspace, inboxAttentionDefaultLimit, "", inboxAttentionBootScanLimit)
+	return s.listInboxAttention(ctx, workspace, "", false, inboxAttentionDefaultLimit, "", inboxAttentionBootScanLimit)
 }
 
-func (s *Service) SetInboxTaskReader(reader InboxTaskReader) { s.inboxTaskReader = reader }
+func (s *Service) ListInboxAttentionForBootUser(ctx context.Context, workspace, userID string) (*InboxAttentionPage, error) {
+	return s.listInboxAttention(ctx, workspace, userID, false, inboxAttentionDefaultLimit, "", inboxAttentionBootScanLimit)
+}
+
+func (s *Service) SetInboxTaskReader(reader InboxTaskReader) {
+	s.inboxTaskReader = reader
+	s.inboxItemSidecarReader = nil
+	if hiddenReader, ok := reader.(InboxItemSidecarReader); ok {
+		s.inboxItemSidecarReader = hiddenReader
+	}
+}
 
 func (s *Service) SetSubscribedPRProvider(provider SubscribedPRProvider) {
 	s.mu.Lock()
@@ -37,10 +49,26 @@ func (s *Service) subscribedPRTargets(ctx context.Context) ([]SubscribedPRTarget
 
 // ListInboxAttention only reads local, authorized state; provider I/O has another owner.
 func (s *Service) ListInboxAttention(ctx context.Context, workspace string, limit int, rawCursor string) (*InboxAttentionPage, error) {
-	return s.listInboxAttention(ctx, workspace, normalizeInboxAttentionLimit(limit), rawCursor, inboxAttentionScanLimit)
+	return s.listInboxAttention(ctx, workspace, "", false, normalizeInboxAttentionLimit(limit), rawCursor, inboxAttentionScanLimit)
 }
 
-func (s *Service) listInboxAttention(ctx context.Context, workspace string, limit int, rawCursor string, scanLimit int) (*InboxAttentionPage, error) {
+func (s *Service) ListInboxAttentionForUser(
+	ctx context.Context,
+	workspace, userID, view string,
+	limit int,
+	rawCursor string,
+) (*InboxAttentionPage, error) {
+	return s.listInboxAttention(ctx, workspace, userID, view == "hidden", normalizeInboxAttentionLimit(limit), rawCursor, inboxAttentionScanLimit)
+}
+
+func (s *Service) listInboxAttention(
+	ctx context.Context,
+	workspace, userID string,
+	hiddenOnly bool,
+	limit int,
+	rawCursor string,
+	scanLimit int,
+) (*InboxAttentionPage, error) {
 	if err := s.authorizeWorkspaceAccess(ctx, workspace); err != nil {
 		return nil, err
 	}
@@ -61,7 +89,7 @@ func (s *Service) listInboxAttention(ctx context.Context, workspace string, limi
 		page.Health.State = inboxHealthAuthRequired
 		return page, nil
 	}
-	return s.listConnectedInboxAttention(ctx, workspace, connection.GitHubHost, cursor, limit, scanLimit, page)
+	return s.listConnectedInboxAttention(ctx, workspace, userID, hiddenOnly, connection.GitHubHost, cursor, limit, scanLimit, page)
 }
 
 func normalizeInboxAttentionLimit(limit int) int {
@@ -84,25 +112,14 @@ func (s *Service) listInboxAttentionWithoutConnection(
 }
 
 func (s *Service) listConnectedInboxAttention(
-	ctx context.Context, workspace, githubHost string,
+	ctx context.Context, workspace, userID string,
+	hiddenOnly bool,
+	githubHost string,
 	cursor inboxAttentionCursor, limit, scanLimit int, page *InboxAttentionPage,
 ) (*InboxAttentionPage, error) {
 	fingerprint, err := s.WorkspaceConnectionFingerprint(ctx, workspace)
 	if err != nil {
 		return nil, err
-	}
-	rows, err := s.store.listInboxCandidates(ctx, workspace, cursor, scanLimit+1)
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		healthCtx := withInboxHealthCandidates(ctx, rows, cursor.ID == "")
-		page.Health = s.inboxHealthSnapshotContext(healthCtx, workspace, fingerprint)
-		page.Complete = page.Health.State == inboxHealthReady
-		return page, nil
-	}
-	if s.inboxTaskReader == nil {
-		return nil, errors.New("PR inbox task reader unavailable")
 	}
 	settings, err := s.store.GetWorkspaceSettings(ctx, workspace)
 	if err != nil {
@@ -110,6 +127,30 @@ func (s *Service) listConnectedInboxAttention(
 	}
 	settingsCopy := *settings
 	settingsCopy.GitHubHost = githubHost
+	hiddenStates, hiddenTaskIDs, err := s.currentHiddenInboxTasks(ctx, workspace, userID, fingerprint, &settingsCopy)
+	if err != nil {
+		return nil, err
+	}
+	page.HiddenTotal = len(hiddenStates)
+	page.NextWakeAt = inboxAttentionNextWakeAt(hiddenStates)
+	rows, err := s.listInboxAttentionRows(ctx, workspace, cursor, scanLimit+1, hiddenTaskIDs, hiddenOnly)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		if hiddenOnly {
+			page.Health = s.inboxHealthSnapshotContext(ctx, workspace, fingerprint)
+		} else {
+			healthCtx := withInboxHealthCandidates(ctx, rows, cursor.ID == "")
+			page.Health = s.inboxHealthSnapshotContext(healthCtx, workspace, fingerprint)
+		}
+		page.Complete = page.Health.State == inboxHealthReady
+		s.settleInboxHealth(page, nil)
+		return page, nil
+	}
+	if s.inboxTaskReader == nil {
+		return nil, errors.New("PR inbox task reader unavailable")
+	}
 	scanRows := rows
 	var boundary *TaskPR
 	if len(rows) > scanLimit {
@@ -121,16 +162,64 @@ func (s *Service) listConnectedInboxAttention(
 	if err != nil {
 		return nil, err
 	}
-	healthCtx := withInboxHealthPreloaded(ctx, scanRows, cursor.ID == "" && !page.HasMore, tasks, &settingsCopy)
-	page.Health = s.inboxHealthSnapshotContext(healthCtx, workspace, fingerprint)
+	if hiddenOnly {
+		page.Health = s.inboxHealthSnapshotContext(ctx, workspace, fingerprint)
+	} else {
+		healthCtx := withInboxHealthPreloaded(ctx, scanRows, cursor.ID == "" && !page.HasMore, tasks, &settingsCopy)
+		page.Health = s.inboxHealthSnapshotContext(healthCtx, workspace, fingerprint)
+	}
 	page.Complete = page.Health.State == inboxHealthReady
-	return s.projectInboxAttention(ctx, page, scanRows, boundary, workspace, fingerprint, &settingsCopy, tasks, limit)
+	page, err = s.projectInboxAttention(ctx, page, scanRows, boundary, workspace, fingerprint, &settingsCopy, tasks, hiddenStates, hiddenOnly, limit)
+	if err != nil {
+		return nil, err
+	}
+	scope := &inboxAttentionScope{fingerprint: fingerprint, settings: &settingsCopy}
+	return page, s.setSplitTaskRevisions(ctx, workspace, scope, cursor.TaskID, page.Tasks)
+}
+
+func (s *Service) listInboxAttentionRows(
+	ctx context.Context, workspace string, cursor inboxAttentionCursor, limit int, hiddenTaskIDs []string, hiddenOnly bool,
+) ([]*TaskPR, error) {
+	if hiddenOnly {
+		return s.listInboxCandidatesForTaskIDs(ctx, workspace, cursor, limit, hiddenTaskIDs)
+	}
+	return s.listInboxCandidatesExcludingTaskIDs(ctx, workspace, cursor, limit, hiddenTaskIDs)
+}
+
+// setSplitTaskRevisions gives a task that crosses a page boundary the revision
+// of all its pull requests, or none when it has too many for one.
+func (s *Service) setSplitTaskRevisions(
+	ctx context.Context, workspace string, scope *inboxAttentionScope, continuedTaskID string, tasks []InboxAttentionTask,
+) error {
+	var split []string
+	for _, task := range tasks {
+		if task.PRsIncomplete || task.TaskID == continuedTaskID {
+			split = append(split, task.TaskID)
+		}
+	}
+	if len(split) == 0 {
+		return nil
+	}
+	parts, err := s.actionableInboxParts(ctx, workspace, scope, split)
+	if err != nil {
+		return err
+	}
+	revisions := inboxTaskRevisions(parts)
+	for i := range tasks {
+		if slices.Contains(split, tasks[i].TaskID) {
+			tasks[i].Revision = revisions[tasks[i].TaskID]
+		}
+	}
+	return nil
 }
 
 func (s *Service) projectInboxAttention(
 	ctx context.Context, page *InboxAttentionPage, rows []*TaskPR, boundary *TaskPR,
 	workspace, fingerprint string, settings *WorkspaceSettings,
-	tasks map[string]taskmodels.PRInboxTaskState, limit int,
+	tasks map[string]taskmodels.PRInboxTaskState,
+	hiddenStates map[string]InboxAttentionHidden,
+	hiddenOnly bool,
+	limit int,
 ) (*InboxAttentionPage, error) {
 	options, err := s.store.ListTaskPRAutomationOptionsByTaskIDs(ctx, inboxTaskIDs(rows))
 	if err != nil {
@@ -139,6 +228,7 @@ func (s *Service) projectInboxAttention(
 	indexes := make(map[string]int)
 	prCount := 0
 	var last *TaskPR
+	var observed []time.Time
 	for _, pr := range rows {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -148,6 +238,9 @@ func (s *Service) projectInboxAttention(
 			last = pr
 			continue
 		}
+		if pr.IsDraft == nil || !*pr.IsDraft {
+			observed = append(observed, inboxStatusObservedAt(pr.InboxEvidence))
+		}
 		classified := classifyInboxPR(pr, inboxAutoMergeOption(options[pr.TaskID], pr), fingerprint, s.now())
 		if !classified.complete {
 			page.Complete = false
@@ -156,7 +249,12 @@ func (s *Service) projectInboxAttention(
 			last = pr
 			continue
 		}
-		if !appendInboxAttentionPR(page, indexes, pr, task.Title, classified.reasons, limit, prCount) {
+		hidden := hiddenStates[pr.TaskID]
+		if hiddenOnly != (hidden != (InboxAttentionHidden{})) {
+			last = pr
+			continue
+		}
+		if !appendInboxAttentionPR(page, indexes, pr, task, classified.reasons, limit, prCount) {
 			page.HasMore = true
 			boundary = pr
 			break
@@ -164,7 +262,14 @@ func (s *Service) projectInboxAttention(
 		prCount++
 		last = pr
 	}
-	return finishInboxPage(page, last, boundary, workspace), nil
+	finished := finishInboxPage(page, last, boundary, workspace)
+	s.settleInboxHealth(finished, observed)
+	for i := range finished.Tasks {
+		if state, ok := hiddenStates[finished.Tasks[i].TaskID]; ok {
+			finished.Tasks[i].Hidden = &state
+		}
+	}
+	return finished, nil
 }
 
 func finishInboxPage(page *InboxAttentionPage, last, boundary *TaskPR, workspace string) *InboxAttentionPage {
@@ -174,11 +279,59 @@ func finishInboxPage(page *InboxAttentionPage, last, boundary *TaskPR, workspace
 			page.Tasks[len(page.Tasks)-1].PRsIncomplete = page.Tasks[len(page.Tasks)-1].TaskID == boundary.TaskID
 		}
 	}
+	for i := range page.Tasks {
+		if !page.Tasks[i].PRsIncomplete {
+			page.Tasks[i].Revision = inboxAttentionTaskRevision(page.Tasks[i].PRs)
+		}
+	}
 	page.Count = len(page.Tasks)
-	if !page.Complete && page.Health.State == inboxHealthReady {
+	return page
+}
+
+// settleInboxHealth reports unavailable status once refreshes stay overdue.
+// A single failed poll only makes the page incomplete. Authorization and rate
+// limit failures need no waiting period.
+func (s *Service) settleInboxHealth(page *InboxAttentionPage, observed []time.Time) {
+	overdue, unobserved := false, false
+	now := s.now()
+	for _, at := range observed {
+		if at.IsZero() {
+			unobserved = true
+			continue
+		}
+		// Evidence ages while Kandev is not running.
+		if at.Before(s.startedAt) {
+			at = s.startedAt
+		}
+		overdue = overdue || now.Sub(at) > inboxEvidenceFreshnessWindow
+	}
+	failed := page.Health.State == inboxHealthDegraded
+	transient := failed && page.Health.Category == PRDiscoveryHealthUnavailable && page.Health.RetryAt == nil
+	switch {
+	case overdue && page.Health.State == inboxHealthReady:
+		page.Complete = false
+		page.Health = InboxAttentionHealth{State: inboxHealthDegraded, Category: PRDiscoveryHealthUnavailable}
+	case transient && !overdue && !unobserved:
+		page.Health = InboxAttentionHealth{State: string(WorkflowAttentionUnknown)}
+	case !page.Complete && page.Health.State == inboxHealthReady:
 		page.Health.State = string(WorkflowAttentionUnknown)
 	}
-	return page
+}
+
+func inboxAttentionTaskRevision(prs []InboxAttentionPR) string {
+	parts := make([]inboxPRRevisionPart, 0, len(prs))
+	for _, pr := range prs {
+		reasons := make([]string, 0, len(pr.Reasons))
+		for _, reason := range pr.Reasons {
+			reasons = append(reasons, reason.Kind)
+		}
+		sort.Strings(reasons)
+		parts = append(parts, inboxPRRevisionPart{
+			Host: pr.GitHubHost, Owner: pr.Owner, Repo: pr.Repo,
+			Number: pr.Number, HeadSHA: pr.HeadSHA, Reasons: reasons,
+		})
+	}
+	return inboxAttentionRevision(parts)
 }
 
 func inboxTaskEligible(task taskmodels.PRInboxTaskState, pr *TaskPR, workspace string, settings *WorkspaceSettings) bool {
@@ -188,7 +341,7 @@ func inboxTaskEligible(task taskmodels.PRInboxTaskState, pr *TaskPR, workspace s
 	return normalizedResourceHost(pr.GitHubHost) == normalizedResourceHost(settings.GitHubHost) && repositoryInWorkspaceScope(settings, pr.Owner, pr.Repo)
 }
 
-func appendInboxAttentionPR(page *InboxAttentionPage, indexes map[string]int, pr *TaskPR, title string, reasons []InboxAttentionReason, limit, prCount int) bool {
+func appendInboxAttentionPR(page *InboxAttentionPage, indexes map[string]int, pr *TaskPR, task taskmodels.PRInboxTaskState, reasons []InboxAttentionReason, limit, prCount int) bool {
 	index, exists := indexes[pr.TaskID]
 	if (!exists && len(page.Tasks) >= limit) || prCount >= inboxAttentionMaxLimit {
 		return false
@@ -196,7 +349,10 @@ func appendInboxAttentionPR(page *InboxAttentionPage, indexes map[string]int, pr
 	if !exists {
 		index = len(page.Tasks)
 		indexes[pr.TaskID] = index
-		page.Tasks = append(page.Tasks, InboxAttentionTask{TaskID: pr.TaskID, TaskTitle: inboxBoundedText(title, 1024), PRs: []InboxAttentionPR{}})
+		page.Tasks = append(page.Tasks, InboxAttentionTask{
+			TaskID: pr.TaskID, TaskTitle: inboxBoundedText(task.Title, 1024),
+			FixSessionID: task.FixSessionID, FixSessionTurnID: task.FixSessionTurnID, PRs: []InboxAttentionPR{},
+		})
 	}
 	view, linkComplete := inboxPRView(pr, reasons)
 	if !linkComplete {
@@ -555,7 +711,7 @@ func inboxHealthFromError(err error, at time.Time) InboxAttentionHealth {
 	if err == nil {
 		return health
 	}
-	health.State, health.Category = "degraded", ClassifyPRDiscoveryError(err)
+	health.State, health.Category = inboxHealthDegraded, ClassifyPRDiscoveryError(err)
 	status, _ := githubAuthErrorResponse(err)
 	if status == 401 || status == 403 {
 		health.State = inboxHealthAuthRequired

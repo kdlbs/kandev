@@ -988,5 +988,11 @@
   "prepareScriptRowCustom": "Custom script. Runs before the agent starts.",
   "cleanupScriptRowCustom": "Custom script. Runs after the session ends.",
   "prepareScriptRowUnset": "Not set. Runs before the agent starts.",
-  "cleanupScriptRowUnset": "Not set. Runs after the session ends."
+  "cleanupScriptRowUnset": "Not set. Runs after the session ends.",
+  "spritesTestStepToken": "Get API token",
+  "spritesTestStepList": "List sandboxes",
+  "spritesTestStepCreate": "Create a temporary sandbox",
+  "spritesTestStepCommand": "Run a command",
+  "spritesTestStepDelete": "Delete the temporary sandbox",
+  "spritesTestStepUnknown": "Unknown test step"
 }

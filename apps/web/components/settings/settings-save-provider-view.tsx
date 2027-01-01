@@ -23,6 +23,7 @@ type SettingsSaveProviderBodyProps = {
   dirtyContributorIds: string;
   invalidReason: string | undefined;
   onRevealInvalid: () => void;
+  statusMessage: string | undefined;
   pendingNavigation: NavigationIntent | null;
   isDiscarding: boolean;
   onSave: () => Promise<boolean>;
@@ -49,6 +50,7 @@ export function SettingsSaveProviderBody({
   dirtyContributorIds,
   invalidReason,
   onRevealInvalid,
+  statusMessage,
   pendingNavigation,
   isDiscarding,
   onSave,
@@ -75,6 +77,7 @@ export function SettingsSaveProviderBody({
             dirtyContributorIds={dirtyContributorIds}
             invalidReason={invalidReason}
             onRevealInvalid={onRevealInvalid}
+            statusMessage={statusMessage}
             navigationIntent={pendingNavigation}
             isDiscarding={isDiscarding}
             onSave={onSave}

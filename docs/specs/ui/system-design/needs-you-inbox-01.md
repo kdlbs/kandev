@@ -11,7 +11,9 @@ art) is in [`needs-you-inbox-02.md`](needs-you-inbox-02.md); Part 3 (design
 source, fidelity decisions) is in
 [`needs-you-inbox-03.md`](needs-you-inbox-03.md).
 
-[PR attention](../../integrations/system-design/inbox-pr-attention.md) adds independent state and reads. Bundle-only membership, counts, and errors below govern Questions. Shared navigation combines known contributions and discloses incompleteness.
+[Inbox triage](inbox-triage.md) owns the page, item types, count, and client state.
+Statements below apply to question bundles only.
+[PR attention](../../integrations/system-design/inbox-pr-attention.md) has its own read.
 
 ## Purpose and boundaries
 

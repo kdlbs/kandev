@@ -2,26 +2,13 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-} from "@kandev/ui/drawer";
-import { Spinner } from "@kandev/ui/spinner";
-import { IconAlertTriangle, IconX } from "@tabler/icons-react";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { StorageBusyState } from "@/hooks/domains/system/use-storage-maintenance";
+import { ReviewFooterActions, ReviewOutcomeResult } from "./storage-cleanup-review-result";
+import { ReviewDialog, ReviewDrawer } from "./storage-cleanup-review-surface";
 import { formatGigabytes } from "./storage-units";
 import {
   buildStorageReviewOptions,
@@ -29,9 +16,6 @@ import {
   type StorageReviewOutcome as ReviewOutcome,
 } from "./storage-review-options";
 export { buildStorageReviewOptions };
-
-const ACTION_BUTTON_CLASS =
-  "h-7 min-h-7 max-md:h-11 max-md:min-h-11 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-h-11";
 
 export type StorageReviewOutcome = ReviewOutcome;
 export type StorageReviewOption = ReviewOption;
@@ -46,11 +30,18 @@ export interface StorageCleanupReviewProps {
   invalidated: boolean;
   pending: boolean;
   outcome: StorageReviewOutcome;
+  outcomeResult?: Record<string, unknown> | null;
+  outcomeMessage?: string;
+  outcomeSettingsSnapshot?: unknown;
+  outcomeBusyPolicyEnabled?: boolean;
+  outcomeCanContinue?: boolean;
   busy: StorageBusyState | null;
   isAdmin: boolean;
   onCancel: () => void;
   onConfirm: () => void;
   onForceConfirm: () => void;
+  onAnalyze?: () => void;
+  onContinue?: () => void;
   onViewHistory: () => void;
   onClose: () => void;
 }
@@ -68,13 +59,7 @@ function ReviewOptionRow({
 }) {
   const { t } = useTranslation();
   const unavailable = Boolean(option.unavailableReason);
-  const estimate =
-    option.estimateBytes === null || !Number.isFinite(option.estimateBytes)
-      ? t("system:storageReviewUnknown")
-      : t("system:storageReviewEstimated", { size: formatGigabytes(option.estimateBytes) });
-  const unavailableLabel = option.withinLimit
-    ? t("system:storageGoCacheWithinLimit")
-    : t("system:storageReviewUnavailable");
+  const estimate = reviewEstimateLabel(option.estimate, t);
   return (
     <label
       className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-md border p-3 max-md:min-h-11 ${
@@ -97,7 +82,7 @@ function ReviewOptionRow({
             className="shrink-0 text-xs text-muted-foreground"
             data-testid={`storage-review-estimate-${option.id}`}
           >
-            {unavailable ? unavailableLabel : estimate}
+            {estimate}
           </span>
         </span>
         {option.withinLimit && (
@@ -124,6 +109,14 @@ function ReviewOptionRow({
       </span>
     </label>
   );
+}
+
+function reviewEstimateLabel(estimate: ReviewOption["estimate"], t: TFunction): string {
+  if (estimate.status === "measured") {
+    return t("system:storageReviewEstimated", { size: formatGigabytes(estimate.bytes) });
+  }
+  if (estimate.status === "not_measured") return t("system:storageReviewNotMeasured");
+  return t("system:storageReviewNoEstimate");
 }
 
 function ReviewNotice({ selected }: { selected: string[] }) {
@@ -159,24 +152,6 @@ function ReviewBusyBox({ busy, canForce }: { busy: StorageBusyState; canForce: b
   );
 }
 
-function ReviewOutcomeAlert({ outcome }: { outcome: Exclude<StorageReviewOutcome, null> }) {
-  const { t } = useTranslation();
-  const message =
-    outcome === "partial"
-      ? t("system:storageReviewPartialOutcome")
-      : t("system:storageReviewFailedOutcome");
-  return (
-    <p
-      className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400"
-      role="alert"
-      data-testid="storage-review-outcome"
-    >
-      <IconAlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <span>{message}</span>
-    </p>
-  );
-}
-
 function ReviewBlockedAlert({ reason }: { reason: string }) {
   return (
     <p
@@ -189,102 +164,10 @@ function ReviewBlockedAlert({ reason }: { reason: string }) {
   );
 }
 
-function ReviewFooterActions({
-  outcome,
-  pending,
-  submitDisabled,
-  canForce,
-  busy,
-  onClose,
-  onViewHistory,
-  onCancel,
-  onForceConfirm,
-  onConfirm,
-}: {
-  outcome: StorageReviewOutcome;
-  pending: boolean;
-  submitDisabled: boolean;
-  canForce: boolean;
-  busy: StorageBusyState | null;
-  onClose: () => void;
-  onViewHistory: () => void;
-  onCancel: () => void;
-  onForceConfirm: () => void;
-  onConfirm: () => void;
-}) {
-  const { t } = useTranslation();
-  if (outcome) {
-    return (
-      <div className="flex min-w-0 justify-end gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          className={ACTION_BUTTON_CLASS}
-          onClick={onClose}
-          data-testid="storage-review-close"
-        >
-          {t("system:storageReviewClose")}
-        </Button>
-        <Button
-          type="button"
-          className={ACTION_BUTTON_CLASS}
-          onClick={onViewHistory}
-          data-testid="storage-review-view-history"
-        >
-          {t("system:storageReviewViewHistory")}
-        </Button>
-      </div>
-    );
-  }
-  return (
-    <div className="flex min-w-0 justify-end gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        className={ACTION_BUTTON_CLASS}
-        onClick={onCancel}
-        data-testid="storage-review-cancel"
-      >
-        {t("common:cancel")}
-      </Button>
-      {busy && canForce && (
-        <Button
-          type="button"
-          variant="destructive"
-          className={ACTION_BUTTON_CLASS}
-          onClick={onForceConfirm}
-          data-testid="storage-review-run-anyway"
-        >
-          {t("system:storageRunAnyway")}
-        </Button>
-      )}
-      {!busy && (
-        <>
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={submitDisabled}
-            className={ACTION_BUTTON_CLASS}
-            onClick={onConfirm}
-            data-testid="storage-review-confirm"
-          >
-            {pending && <Spinner className="size-4" aria-hidden="true" />}
-            {t("system:storageReviewConfirm")}
-          </Button>
-          {pending && (
-            <span role="status" className="sr-only">
-              {t("system:storageCleaning")}
-            </span>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
 function ReviewFooter({
   busy,
   outcome,
+  outcomeCanContinue,
   blockedReason,
   selected,
   pending,
@@ -294,10 +177,12 @@ function ReviewFooter({
   onViewHistory,
   onCancel,
   onForceConfirm,
+  onContinue,
   onConfirm,
 }: {
   busy: StorageBusyState | null;
   outcome: StorageReviewOutcome;
+  outcomeCanContinue: boolean;
   blockedReason: string | null;
   selected: string[];
   pending: boolean;
@@ -307,6 +192,7 @@ function ReviewFooter({
   onViewHistory: () => void;
   onCancel: () => void;
   onForceConfirm: () => void;
+  onContinue?: () => void;
   onConfirm: () => void;
 }) {
   return (
@@ -315,11 +201,11 @@ function ReviewFooter({
       data-testid="storage-review-footer"
     >
       {busy && <ReviewBusyBox busy={busy} canForce={canForce} />}
-      {outcome && <ReviewOutcomeAlert outcome={outcome} />}
       {blockedReason && !outcome && <ReviewBlockedAlert reason={blockedReason} />}
-      <ReviewNotice selected={selected} />
+      {!outcome && <ReviewNotice selected={selected} />}
       <ReviewFooterActions
         outcome={outcome}
+        outcomeCanContinue={outcomeCanContinue}
         pending={pending}
         submitDisabled={submitDisabled}
         canForce={canForce}
@@ -328,6 +214,7 @@ function ReviewFooter({
         onViewHistory={onViewHistory}
         onCancel={onCancel}
         onForceConfirm={onForceConfirm}
+        onContinue={onContinue}
         onConfirm={onConfirm}
       />
     </div>
@@ -338,58 +225,81 @@ function ReviewBody({
   options,
   selectedSet,
   locked,
+  outcome,
+  outcomeResult,
+  outcomeMessage,
+  outcomeSettingsSnapshot,
+  outcomeBusyPolicyEnabled,
+  outcomeCanContinue,
   onToggle,
+  onAnalyze,
   footer,
   contentRef,
 }: {
   options: StorageReviewOption[];
   selectedSet: Set<string>;
   locked: boolean;
+  outcome: StorageReviewOutcome;
+  outcomeResult?: Record<string, unknown> | null;
+  outcomeMessage: string;
+  outcomeSettingsSnapshot?: unknown;
+  outcomeBusyPolicyEnabled: boolean;
+  outcomeCanContinue: boolean;
   onToggle: (id: string) => void;
+  onAnalyze?: () => void;
   footer: React.ReactNode;
   contentRef: RefObject<HTMLDivElement | null>;
 }) {
   const { t } = useTranslation();
   return (
     <>
-      <div
-        className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4"
-        data-testid="storage-review-list"
-        ref={contentRef}
-      >
-        {options.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("system:storageReviewNoOptions")}</p>
-        ) : (
-          options.map((option) => (
-            <ReviewOptionRow
-              key={option.id}
-              option={option}
-              checked={selectedSet.has(option.id)}
-              disabled={locked || Boolean(option.unavailableReason)}
-              onToggle={() => onToggle(option.id)}
-            />
-          ))
-        )}
-      </div>
+      {outcome ? (
+        <ReviewOutcomeResult
+          outcome={outcome}
+          result={outcomeResult ?? null}
+          message={outcomeMessage}
+          settingsSnapshot={outcomeSettingsSnapshot}
+          busyPolicyEnabled={outcomeBusyPolicyEnabled}
+          canContinue={outcomeCanContinue}
+        />
+      ) : (
+        <div
+          className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4"
+          data-testid="storage-review-list"
+          ref={contentRef}
+        >
+          {options.some((option) => option.estimate.status === "not_measured") && (
+            <p className="text-xs text-muted-foreground" data-testid="storage-review-analyze-hint">
+              {t("system:storageReviewAnalyzeHint")}{" "}
+              <Button
+                type="button"
+                variant="link"
+                className="h-auto min-h-0 p-0 text-xs"
+                disabled={locked}
+                onClick={onAnalyze}
+                data-testid="storage-review-analyze"
+              >
+                {t("system:storageReviewAnalyze")}
+              </Button>
+            </p>
+          )}
+          {options.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("system:storageReviewNoOptions")}</p>
+          ) : (
+            options.map((option) => (
+              <ReviewOptionRow
+                key={option.id}
+                option={option}
+                checked={selectedSet.has(option.id)}
+                disabled={locked || Boolean(option.unavailableReason)}
+                onToggle={() => onToggle(option.id)}
+              />
+            ))
+          )}
+        </div>
+      )}
       {footer}
     </>
-  );
-}
-
-function ReviewCloseButton({ onCancel }: { onCancel: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      className="h-7 w-7 shrink-0 max-md:h-11 max-md:w-11 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-      onClick={onCancel}
-      aria-label={t("common:close")}
-      data-testid="storage-review-close-icon"
-    >
-      <IconX className="size-4" aria-hidden="true" />
-    </Button>
   );
 }
 
@@ -417,73 +327,6 @@ function isReviewLocked(params: {
     Boolean(params.busy) ||
     !params.isAdmin ||
     params.invalidated
-  );
-}
-
-function ReviewDrawer({
-  open,
-  onOpenChange,
-  onCancel,
-  children,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onCancel: () => void;
-  children: React.ReactNode;
-}) {
-  const { t } = useTranslation();
-  return (
-    <Drawer open={open} onOpenChange={(next) => (!next ? onOpenChange(false) : undefined)}>
-      <DrawerContent
-        data-testid="storage-review-drawer"
-        className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden p-0"
-      >
-        <DrawerHeader className="flex shrink-0 flex-row items-center justify-between border-b p-4 text-left">
-          <DrawerTitle data-testid="storage-review-title">
-            {t("system:storageReviewTitle")}
-          </DrawerTitle>
-          <DrawerDescription className="sr-only">
-            {t("system:storageReviewDescription")}
-          </DrawerDescription>
-          <ReviewCloseButton onCancel={onCancel} />
-        </DrawerHeader>
-        {children}
-      </DrawerContent>
-    </Drawer>
-  );
-}
-
-function ReviewDialog({
-  open,
-  onOpenChange,
-  onCancel,
-  children,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onCancel: () => void;
-  children: React.ReactNode;
-}) {
-  const { t } = useTranslation();
-  return (
-    <Dialog open={open} onOpenChange={(next) => (!next ? onOpenChange(false) : undefined)}>
-      <DialogContent
-        showCloseButton={false}
-        data-testid="storage-review-dialog"
-        className="flex max-h-[min(82vh,40rem)] w-full max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
-      >
-        <DialogHeader className="flex shrink-0 flex-row items-center justify-between border-b p-4 text-left">
-          <div className="min-w-0">
-            <DialogTitle data-testid="storage-review-title">
-              {t("system:storageReviewTitle")}
-            </DialogTitle>
-            <DialogDescription>{t("system:storageReviewDescription")}</DialogDescription>
-          </div>
-          <ReviewCloseButton onCancel={onCancel} />
-        </DialogHeader>
-        {children}
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -521,27 +364,42 @@ function canForceReviewSelection({
   );
 }
 
-export function StorageCleanupReview({
-  open,
-  onOpenChange,
-  options,
-  selected,
-  onSelectionChange,
-  policyDirty,
-  invalidated,
-  pending,
-  outcome,
-  busy,
-  isAdmin,
-  onCancel,
-  onConfirm,
-  onForceConfirm,
-  onViewHistory,
-  onClose,
-}: StorageCleanupReviewProps) {
-  const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
-  const contentRef = useRef<HTMLDivElement | null>(null);
+function useReviewFocus(
+  open: boolean,
+  outcome: StorageReviewOutcome,
+  contentRef: RefObject<HTMLDivElement | null>,
+  resultHeadingRef: React.RefObject<HTMLHeadingElement | null>,
+) {
+  const priorOutcome = useRef<StorageReviewOutcome>(null);
+  useEffect(() => {
+    if (!open) return;
+    if (outcome) {
+      if (priorOutcome.current !== outcome) resultHeadingRef.current?.focus();
+      priorOutcome.current = outcome;
+      return;
+    }
+    priorOutcome.current = null;
+    contentRef.current
+      ?.querySelector<HTMLElement>('input[type="checkbox"]:not(:disabled)')
+      ?.focus();
+  }, [open, outcome]);
+}
+
+function reviewFormState(
+  t: TFunction,
+  props: Pick<
+    StorageCleanupReviewProps,
+    | "selected"
+    | "options"
+    | "pending"
+    | "outcome"
+    | "busy"
+    | "isAdmin"
+    | "invalidated"
+    | "policyDirty"
+  >,
+) {
+  const { selected, options, pending, outcome, busy, isAdmin, invalidated, policyDirty } = props;
   const selectedSet = new Set(selected);
   const locked = isReviewLocked({ pending, outcome, busy, isAdmin, invalidated });
   const selectableSelectedCount = selectableSelectionCount(selected, options);
@@ -561,13 +419,49 @@ export function StorageCleanupReview({
     policyDirty,
     selectedCount: selected.length,
   });
-  useEffect(() => {
-    if (!open) return;
-    const first = contentRef.current?.querySelector<HTMLElement>(
-      'input[type="checkbox"]:not(:disabled)',
-    );
-    first?.focus();
-  }, [open]);
+  return { selectedSet, locked, submitDisabled, canForce, blockedReason };
+}
+
+export function StorageCleanupReview({
+  open,
+  onOpenChange,
+  options,
+  selected,
+  onSelectionChange,
+  policyDirty,
+  invalidated,
+  pending,
+  outcome,
+  busy,
+  isAdmin,
+  onCancel,
+  onConfirm,
+  onForceConfirm,
+  onAnalyze,
+  onContinue,
+  onViewHistory,
+  onClose,
+  outcomeResult,
+  outcomeMessage = "",
+  outcomeSettingsSnapshot,
+  outcomeBusyPolicyEnabled = false,
+  outcomeCanContinue = false,
+}: StorageCleanupReviewProps) {
+  const { t } = useTranslation();
+  const { isMobile } = useResponsiveBreakpoint();
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const resultHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  useReviewFocus(open, outcome, contentRef, resultHeadingRef);
+  const { selectedSet, locked, submitDisabled, canForce, blockedReason } = reviewFormState(t, {
+    selected,
+    options,
+    pending,
+    outcome,
+    busy,
+    isAdmin,
+    invalidated,
+    policyDirty,
+  });
   const toggle = (id: string) => {
     if (locked) return;
     onSelectionChange(
@@ -578,6 +472,7 @@ export function StorageCleanupReview({
     <ReviewFooter
       busy={busy}
       outcome={outcome}
+      outcomeCanContinue={outcomeCanContinue}
       blockedReason={blockedReason}
       selected={selected}
       pending={pending}
@@ -585,6 +480,7 @@ export function StorageCleanupReview({
       canForce={canForce}
       onClose={onClose}
       onViewHistory={onViewHistory}
+      onContinue={onContinue}
       onCancel={onCancel}
       onForceConfirm={onForceConfirm}
       onConfirm={onConfirm}
@@ -595,21 +491,27 @@ export function StorageCleanupReview({
       options={options}
       selectedSet={selectedSet}
       locked={locked}
+      outcome={outcome}
+      outcomeResult={outcomeResult}
+      outcomeMessage={outcomeMessage}
+      outcomeSettingsSnapshot={outcomeSettingsSnapshot}
+      outcomeBusyPolicyEnabled={outcomeBusyPolicyEnabled}
+      outcomeCanContinue={outcomeCanContinue}
       onToggle={toggle}
+      onAnalyze={onAnalyze}
       footer={footer}
       contentRef={contentRef}
     />
   );
+  const surfaceProps = {
+    open,
+    hasOutcome: outcome !== null,
+    titleRef: resultHeadingRef,
+    onOpenChange,
+    onCancel,
+  };
   if (isMobile) {
-    return (
-      <ReviewDrawer open={open} onOpenChange={onOpenChange} onCancel={onCancel}>
-        {body}
-      </ReviewDrawer>
-    );
+    return <ReviewDrawer {...surfaceProps}>{body}</ReviewDrawer>;
   }
-  return (
-    <ReviewDialog open={open} onOpenChange={onOpenChange} onCancel={onCancel}>
-      {body}
-    </ReviewDialog>
-  );
+  return <ReviewDialog {...surfaceProps}>{body}</ReviewDialog>;
 }

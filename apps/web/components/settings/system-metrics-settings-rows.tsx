@@ -162,6 +162,7 @@ function SwitchRow({
   checked,
   isDirty,
   disabled,
+  focusTarget,
   onCheckedChange,
 }: {
   id: string;
@@ -170,6 +171,7 @@ function SwitchRow({
   checked: boolean;
   isDirty: boolean;
   disabled?: boolean;
+  focusTarget?: boolean;
   onCheckedChange: (checked: boolean) => void;
 }) {
   return (
@@ -185,6 +187,7 @@ function SwitchRow({
           checked={checked}
           data-settings-dirty={isDirty}
           disabled={disabled}
+          data-settings-target-focus={focusTarget ? true : undefined}
           className={SETTINGS_SWITCH_CLASS_NAME}
           onCheckedChange={onCheckedChange}
         />
@@ -447,6 +450,7 @@ function MetricsSamplerControls({ sampler }: { sampler: SamplerControlsProps }) 
         checked={settings.collect_execution}
         isDirty={settings.collect_execution !== savedSettings.collect_execution}
         disabled={!loaded}
+        focusTarget
         onCheckedChange={(checked) => onChangeSettings({ ...settings, collect_execution: checked })}
       />
     </>

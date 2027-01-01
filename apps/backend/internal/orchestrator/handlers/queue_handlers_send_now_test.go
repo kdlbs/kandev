@@ -21,6 +21,37 @@ type mockQueueSendNow struct {
 	entryID   string
 }
 
+type mockQueueSendNowAtTurn struct {
+	mockQueueSendNow
+	identity       messagequeue.QueueSessionIdentity
+	expectedTurnID string
+}
+
+func (m *mockQueueSendNowAtTurn) SendQueuedNowForSession(
+	_ context.Context,
+	identity messagequeue.QueueSessionIdentity,
+	scope, entryID string,
+) (int, error) {
+	m.identity = identity
+	m.scope = scope
+	m.entryID = entryID
+	m.calls++
+	return m.sentCount, m.err
+}
+
+func (m *mockQueueSendNowAtTurn) SendQueuedNowForSessionAtTurn(
+	_ context.Context,
+	identity messagequeue.QueueSessionIdentity,
+	scope, entryID, expectedTurnID string,
+) (int, error) {
+	m.identity = identity
+	m.scope = scope
+	m.entryID = entryID
+	m.expectedTurnID = expectedTurnID
+	m.calls++
+	return m.sentCount, m.err
+}
+
 func (m *mockQueueSendNow) DrainQueuedMessage(context.Context, string) (bool, error) {
 	return false, nil
 }
@@ -79,6 +110,27 @@ func TestWsSendNowValidatesScopeAndReturnsSentCount(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWsSendNowRoutesExpectedTurnToIdentityDispatcher(t *testing.T) {
+	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "console", OutputPath: "stderr"})
+	require.NoError(t, err)
+	dispatcher := &mockQueueSendNowAtTurn{mockQueueSendNow: mockQueueSendNow{sentCount: 1}}
+	handlers := NewQueueHandlers(
+		messagequeue.NewServiceMemory(log), &mockEventBus{}, log, dispatcher, allowQueueIdentityAccess{}, nil,
+	)
+	payload := map[string]interface{}{
+		"task_id": "task-1", "session_id": "session-1", "session_incarnation_id": "incarnation-1",
+		"scope": orchestrator.QueueSendNowScopeEntry, "entry_id": "entry-1", "expected_turn_id": "turn-1",
+	}
+	response, err := handlers.wsSendNow(context.Background(), createTestMessage(t, ws.ActionMessageQueueSendNow, payload))
+	require.NoError(t, err)
+	require.Equal(t, ws.MessageTypeResponse, response.Type)
+	require.Equal(t, messagequeue.QueueSessionIdentity{
+		TaskID: "task-1", SessionID: "session-1", SessionIncarnationID: "incarnation-1",
+	}, dispatcher.identity)
+	require.Equal(t, "turn-1", dispatcher.expectedTurnID)
+	require.Equal(t, 1, dispatcher.calls)
 }
 
 func TestWsSendNowMapsStableErrors(t *testing.T) {

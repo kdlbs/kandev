@@ -51,6 +51,9 @@ allows a heavy page to make progress within the unchanged transaction and byte
 budgets without weakening its eligibility proofs or persisting tuning state.
 Batch-failure logs include the phase, previous and next candidate ceilings, and
 the repository error; pass snapshots retain their aggregate failure accounting.
+A batch deadline that lowers the ceiling is adaptation and logs at debug. A
+deadline at a ceiling of one row and every other batch error log at warning.
+A pass snapshot logs at warning only when one of its failures was not adaptation.
 
 The orphan phase's bounded unbound-workflow count runs inside the writer
 transaction. On SQLite it states the sparse index's literal predicate and selects

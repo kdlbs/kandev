@@ -26,7 +26,6 @@ func TestResourceCountersReadsTheRunningAgentTree(t *testing.T) {
 	log := newTestLogger()
 	manager := process.NewManager(cfg, log)
 	t.Cleanup(func() { require.NoError(t, manager.Stop(context.Background())) })
-	require.NoError(t, manager.Start(context.Background()))
 	server := NewServer(cfg, manager, nil, nil, log)
 
 	read := func(token, instanceID string) *httptest.ResponseRecorder {
@@ -43,6 +42,11 @@ func TestResourceCountersReadsTheRunningAgentTree(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, read("wrong", "execution").Code)
 	assert.Equal(t, http.StatusForbidden, read("control", "").Code, "the instance must be named")
 
+	idle := read("control", "execution")
+	assert.Equal(t, http.StatusNotFound, idle.Code, "the agent has not started")
+	assert.JSONEq(t, `{"code":"agent_not_running"}`, idle.Body.String())
+
+	require.NoError(t, manager.Start(context.Background()))
 	response := read("control", "execution")
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	var counters metrics.ResourceTreeCounters

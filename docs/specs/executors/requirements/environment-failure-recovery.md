@@ -96,6 +96,9 @@ The executor system owns this contract because it owns environment construction.
   environment with recorded workload metadata shall offer Reset Environment on
   desktop and phone. Reset shall keep the record when cleanup cannot be
   confirmed.
+- **AC-EXECUTORS-ENVIRONMENT-RECOVERY-002.9:** A stopped launch shall record the
+  time that preparation took until it stopped, measured from the start of that
+  preparation.
 
 ### REQ-EXECUTORS-ENVIRONMENT-RECOVERY-003: Repair from any task
 
@@ -150,3 +153,4 @@ The executor system owns this contract because it owns environment construction.
 ## Implementation plans
 
 - [Resilient executor setup](../../../plans/resilient-executor-setup/plan.md)
+- [Sprites hardening](../../../plans/sprites-hardening/plan.md)

@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
-import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import Link from "@/components/routing/app-link";
 import type { PRAttentionWorkspaceState } from "@/lib/state/slices/pr-attention/types";
 import {
@@ -32,6 +31,37 @@ export function PRAttentionStatusNotice(props: {
     />
   );
 }
+function StatusExplanation({
+  entry,
+  message,
+  coolingDown,
+}: {
+  entry: PRAttentionWorkspaceState;
+  message: string;
+  coolingDown: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  return (
+    <>
+      <p>{t(`needsYouInbox:pr.health.${message}`)}</p>
+      {entry.retryAt && coolingDown && (
+        <p>
+          {t("needsYouInbox:pr.retryAfter", {
+            time: new Date(entry.retryAt).toLocaleTimeString(i18n.language),
+          })}
+        </p>
+      )}
+      {entry.health.observed_at && (
+        <p>
+          {t("needsYouInbox:pr.lastObserved", {
+            time: new Date(entry.health.observed_at).toLocaleString(i18n.language),
+          })}
+        </p>
+      )}
+    </>
+  );
+}
+
 function ScopedStatusNotice({
   entry,
   workspaceId,
@@ -47,77 +77,59 @@ function ScopedStatusNotice({
   storageKey: string;
   noticeClass: string;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const coolingDown = useRetryDeadline(entry.retryAt);
   const [expanded, setExpanded] = useState(() => !isPRAttentionNoticeHidden(storageKey));
-  const trigger = useRef<HTMLButtonElement>(null);
   const config = noticeClass === "not_configured" || noticeClass === "auth_required";
   const category =
     entry.status === "error" ? "unavailable" : (entry.health.category ?? "unavailable");
-  let message: string = category;
-  if (entry.status === "ready" && entry.health.state === "ready") message = "incomplete";
-  if (config) message = noticeClass;
+  const message = config ? noticeClass : category;
   const disabled = entry.status === "loading" || coolingDown;
-  const toggle = (show: boolean) => {
-    setPRAttentionNoticeHidden(storageKey, !show);
-    setExpanded(show);
-    if (!show) trigger.current?.focus();
+  // Safari does not focus a clicked button, so keep the place for the keyboard.
+  const toggle = (event: MouseEvent<HTMLButtonElement>) => {
+    setPRAttentionNoticeHidden(storageKey, expanded);
+    setExpanded(!expanded);
+    event.currentTarget.focus();
   };
-  const sizing = controlSizingClassName("standard", "cursor-pointer");
   return (
     <div
-      className="space-y-2 text-xs text-muted-foreground"
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 text-xs text-muted-foreground"
       data-testid="pr-attention-status"
       data-read-status={entry.status}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <p role="status">{t("needsYouInbox:pr.statusUnavailable")}</p>
+      <p role="status" className="font-medium">
+        {t("needsYouInbox:pr.statusUnavailable")}
+      </p>
+      {expanded && <StatusExplanation entry={entry} message={message} coolingDown={coolingDown} />}
+      <div className="flex flex-wrap items-center gap-x-2">
+        {expanded && config && canManage && (
+          <Button asChild variant="outline" className="cursor-pointer">
+            <Link
+              href={`/settings/workspaces/${encodeURIComponent(workspaceId)}/integrations/github`}
+            >
+              {t("needsYouInbox:pr.settings")}
+            </Link>
+          </Button>
+        )}
+        {expanded && (
+          <Button
+            variant="outline"
+            className="cursor-pointer"
+            disabled={disabled}
+            onClick={onRetry}
+          >
+            {t("needsYouInbox:pr.retry")}
+          </Button>
+        )}
         <Button
-          ref={trigger}
           variant="ghost"
-          className={sizing}
+          className="cursor-pointer aria-expanded:bg-transparent"
           aria-expanded={expanded}
-          onClick={() => toggle(!expanded)}
+          onClick={toggle}
         >
-          {t("needsYouInbox:pr.details")}
+          {expanded ? t("needsYouInbox:pr.hide") : t("needsYouInbox:pr.details")}
         </Button>
       </div>
-      {expanded && (
-        <div className="space-y-2">
-          <p>{t(`needsYouInbox:pr.health.${message}`)}</p>
-          {entry.retryAt && coolingDown && (
-            <p>
-              {t("needsYouInbox:pr.retryAfter", {
-                time: new Date(entry.retryAt).toLocaleTimeString(i18n.language),
-              })}
-            </p>
-          )}
-          {entry.health.observed_at && (
-            <p>
-              {t("needsYouInbox:pr.lastObserved", {
-                time: new Date(entry.health.observed_at).toLocaleString(i18n.language),
-              })}
-            </p>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            {config && canManage && (
-              <Button asChild variant="outline" className={sizing}>
-                <Link
-                  href={`/settings/workspaces/${encodeURIComponent(workspaceId)}/integrations/github`}
-                >
-                  {t("needsYouInbox:pr.settings")}
-                </Link>
-              </Button>
-            )}
-            <Button variant="outline" className={sizing} disabled={disabled} onClick={onRetry}>
-              {t("needsYouInbox:pr.retry")}
-            </Button>
-            <Button variant="ghost" className={sizing} onClick={() => toggle(false)}>
-              {t("needsYouInbox:pr.hide")}
-            </Button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -36,6 +36,7 @@ type SettingsFloatingSaveProps = {
   dirtyContributorIds?: string;
   invalidReason?: string;
   onRevealInvalid?: () => void;
+  statusMessage?: string;
   navigationIntent: NavigationIntent | null;
   isDiscarding: boolean;
   onSave: () => Promise<boolean>;
@@ -120,6 +121,7 @@ export function SettingsFloatingSave({
   dirtyContributorIds,
   invalidReason,
   onRevealInvalid,
+  statusMessage,
   navigationIntent,
   isDiscarding,
   onSave,
@@ -159,6 +161,7 @@ export function SettingsFloatingSave({
           errorMessage={errorMessage}
           invalidReason={invalidReason}
           onRevealInvalid={onRevealInvalid}
+          statusMessage={statusMessage}
         />
         <SaveActionButtons
           saveTestId={saveTestId}
@@ -303,36 +306,78 @@ function errorMessageKeys(errorKind: SettingsSaveErrorKind | null | undefined): 
   return { labelKey: "settings:couldnTSave", fallbackKey: "settings:couldnTSave2" };
 }
 
+function SaveErrorText({
+  errorKind,
+  statusMessage,
+}: Pick<SettingsFloatingSaveProps, "errorKind" | "statusMessage">) {
+  const { t } = useTranslation();
+  const errorMessage = errorMessageKeys(errorKind);
+  return (
+    <span className="flex items-center gap-1 text-xs text-destructive" role="status">
+      {statusMessage && errorKind !== "reset" ? (
+        <>
+          <IconAlertCircle className="size-4 shrink-0" aria-hidden="true" />
+          <span data-testid="settings-save-status-message">{statusMessage}</span>
+        </>
+      ) : (
+        <Trans i18nKey={errorMessage.labelKey}>
+          <IconAlertCircle className="size-4" />
+          {t(errorMessage.fallbackKey)}
+        </Trans>
+      )}
+    </span>
+  );
+}
+
+function InvalidReason({ reason, onReveal }: { reason?: string; onReveal?: () => void }) {
+  if (!reason) return null;
+  if (!onReveal) {
+    return (
+      <span className="block text-xs text-destructive" role="status">
+        {reason}
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="block max-w-full cursor-pointer text-left text-xs text-destructive underline underline-offset-2"
+      onClick={onReveal}
+    >
+      {reason}
+    </button>
+  );
+}
+
 function SaveMessage({
   status,
   errorKind,
   errorMessage: errorCause,
   invalidReason,
   onRevealInvalid,
+  statusMessage,
 }: Pick<
   SettingsFloatingSaveProps,
-  "status" | "errorKind" | "errorMessage" | "invalidReason" | "onRevealInvalid"
+  "status" | "errorKind" | "errorMessage" | "invalidReason" | "onRevealInvalid" | "statusMessage"
 >) {
   const { t } = useTranslation();
-  const errorKeys = errorMessageKeys(errorKind);
-  const isSaved = status === "saved";
+  const savingMessage = status === "saving" ? statusMessage : undefined;
+  const hasStatusMessage = Boolean(statusMessage) && (status === "saving" || status === "error");
   return (
     <div
       className={cn(
-        "min-w-0 space-y-0.5 px-1 md:max-w-52 md:flex-1",
-        invalidReason || status === "error" ? "max-md:w-full max-md:pt-2" : "flex-auto",
+        "min-w-0 space-y-0.5 px-1 md:flex-1",
+        hasStatusMessage ? "md:max-w-80" : "md:max-w-52",
+        invalidReason || savingMessage || status === "error"
+          ? "max-md:w-full max-md:pt-2"
+          : "flex-auto",
       )}
     >
       {status === "error" ? (
-        <span className="space-y-0.5 text-xs text-destructive" role="status">
-          <span className="flex items-center gap-1">
-            <Trans i18nKey={errorKeys.labelKey}>
-              <IconAlertCircle className="size-4" />
-              {t(errorKeys.fallbackKey)}
-            </Trans>
-          </span>
+        <span className="space-y-0.5">
+          <SaveErrorText errorKind={errorKind} statusMessage={statusMessage} />
           {errorCause && (
-            <span className="block break-words text-muted-foreground">{errorCause}</span>
+            <span className="block break-words text-xs text-muted-foreground">{errorCause}</span>
           )}
         </span>
       ) : (
@@ -341,24 +386,13 @@ function SaveMessage({
             "text-sm font-medium text-foreground max-sm:text-xs",
             invalidReason && "max-md:hidden",
           )}
+          role={savingMessage ? "status" : undefined}
+          data-testid={savingMessage ? "settings-save-status-message" : undefined}
         >
-          {isSaved ? t("settings:saved") : t("common:unsavedChanges")}
+          {savingMessage ?? (status === "saved" ? t("settings:saved") : t("common:unsavedChanges"))}
         </span>
       )}
-      {invalidReason &&
-        (onRevealInvalid ? (
-          <button
-            type="button"
-            className="block max-w-full cursor-pointer text-left text-xs text-destructive underline underline-offset-2"
-            onClick={onRevealInvalid}
-          >
-            {invalidReason}
-          </button>
-        ) : (
-          <span className="block text-xs text-destructive" role="status">
-            {invalidReason}
-          </span>
-        ))}
+      <InvalidReason reason={invalidReason} onReveal={onRevealInvalid} />
     </div>
   );
 }
