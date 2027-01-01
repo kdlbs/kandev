@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Adopted Git worktrees now stay tracked after `git worktree move`; resuming a task uses the new path instead of failing with a branch checkout conflict."}
