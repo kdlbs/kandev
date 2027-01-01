@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const homeCardGuidanceSentence = "HOME CARD: Use the Home card tools when the user asks to add, change, remove, undo, or give a card its own page on their Home; start with list_home_cards_kandev."
+const homeCardGuidanceSentence = "In this chat, when the user asks to make, build, get, or show something to use"
 
 func assertHomeCardPrompt(t *testing.T, prompt string) {
 	t.Helper()

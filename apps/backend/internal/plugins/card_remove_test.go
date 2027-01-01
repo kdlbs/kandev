@@ -103,6 +103,35 @@ func TestCardRemoveMovesCurrentAndUndoesOnce(t *testing.T) {
 	require.False(t, restoredAgain.CanUndo)
 }
 
+func TestCardRollbackGuardLeavesFirstCardForExplicitRemoval(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-a", "ws-1", false)
+	first, candidate, _ := publishCard(t, store, drafts, author, "chat-a", "My list", []byte("module-a"), 0)
+
+	_, err := store.Rollback(author, CardRollbackRequest{
+		RequestID: "undo-guarded", ID: candidate.ID, BaseSelection: first.Revision,
+		RequireRemovalConfirmation: true,
+	})
+	var guard *CardUndoWouldRemoveError
+	require.ErrorAs(t, err, &guard)
+	require.Equal(t, "My list", guard.Title)
+	unchanged, err := store.State(author)
+	require.NoError(t, err)
+	require.Equal(t, first.Revision, unchanged.Revision)
+	require.Equal(t, candidate.Digest, unchanged.Card.Digest)
+	require.True(t, unchanged.CanUndo)
+
+	// The app's existing Undo path omits the MCP-only guard and still removes
+	// the first card immediately.
+	removed, err := store.Rollback(author, CardRollbackRequest{
+		RequestID: "undo-from-card-ui", ID: candidate.ID, BaseSelection: first.Revision,
+	})
+	require.NoError(t, err)
+	require.Nil(t, removed.Card)
+	require.False(t, removed.CanUndo)
+}
+
 func TestCardRemoveRefusesStaleSelection(t *testing.T) {
 	drafts := newFakeCardDrafts()
 	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))

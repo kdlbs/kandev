@@ -243,7 +243,7 @@ func TestAuthorToolsHandlersApplyAndRollback(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, ws.MessageTypeResponse, rolledBack.Type)
 	require.Equal(t, []plugins.CardRollbackRequest{{
-		RequestID: "r4", ID: "chat-0123456789abcdef", BaseSelection: 4,
+		RequestID: "r4", ID: "chat-0123456789abcdef", BaseSelection: 4, RequireRemovalConfirmation: true,
 	}}, cards.rollbackReqs)
 
 	removed, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPRemovePlugin, map[string]any{

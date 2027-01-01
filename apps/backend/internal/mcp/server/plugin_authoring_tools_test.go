@@ -41,6 +41,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	}
 	create := with.mcpServer.ListTools()["create_home_card_kandev"]
 	for _, want := range []string{
+		"to-do list", "board", "tracker", "notes", "form", "helper", "widget", "dashboard", "small tool",
 		"status, tasks, board, todo, notes, or summary", "types", "whole card API",
 		"todo and notes for private data kept in the card", "board and tasks to work with Kandev tasks",
 		"Change a little, check, apply, say what to try",
@@ -72,7 +73,8 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	}
 	rollback := with.mcpServer.ListTools()["undo_home_card_kandev"]
 	for _, want := range []string{
-		"once", "previous", "removes the first card", "list_home_cards_kandev", "restore a removed", "without asking for Allow",
+		"once", "previous", "first card", "makes no change", "ask the user to confirm", "remove_home_card_kandev",
+		"list_home_cards_kandev", "restore a removed", "without asking for Allow",
 		"If the last change added or removed the card's page, Undo reverses that at once.",
 	} {
 		assert.Contains(t, rollback.Tool.Description, want)
@@ -115,6 +117,10 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	assert.Contains(t, create.Tool.Description, "located errors")
 	assert.Contains(t, list.Tool.Description, "whether Undo can restore the previous card")
 	assert.Contains(t, list.Tool.Description, "source, types and diagnostics")
+	assert.Contains(t, list.Tool.Description, "If Home has no card yet, call create_home_card_kandev and choose a starter")
+	for _, phrase := range []string{"to-do list", "board", "tracker", "notes", "form", "helper", "widget", "dashboard", "small tool"} {
+		assert.Contains(t, list.Tool.Description, phrase)
+	}
 	for _, tool := range names {
 		properties := toolInputProperties(t, with, tool)
 		for _, identity := range []string{"task_id", "session_id", "workspace_id", "user_id", "owner_id", "execution_id"} {
