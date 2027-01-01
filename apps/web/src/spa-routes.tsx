@@ -619,6 +619,7 @@ function TasksDataRoute({
   tasksPage?: BootRouteData["tasksPage"];
 }) {
   const searchParams = useSearchParams();
+  const workbenchEnabled = useFeature("workbench");
   const userSettings = useAppStore((state) => state.userSettings);
   const { initialSort, initialGroup } = resolveTasksDataRoutePreferences(
     searchParams,
@@ -634,7 +635,6 @@ function TasksDataRoute({
   if (bootstrapped.workspaceStatus === "error" || bootstrapped.workspaceStatus === "not_found") {
     return <TasksWorkspaceError missing={bootstrapped.workspaceStatus === "not_found"} />;
   }
-  const workbenchEnabled = useFeature("workbench");
   const requestedWorkspaceId = tasksWorkspaceId(searchParams, workbenchEnabled);
   if (
     bootstrapped.workspaceStatus !== "ready" ||

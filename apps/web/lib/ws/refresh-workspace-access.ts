@@ -9,6 +9,8 @@ export function createWorkspaceAccessRefresh(store: StoreApi<AppState>) {
   let request: AbortController | undefined;
   return {
     refresh() {
+      // Without workspace apps, main does not reload the workspace list here.
+      if (!store.getState().features.workbench) return;
       request?.abort();
       const controller = new AbortController();
       request = controller;
