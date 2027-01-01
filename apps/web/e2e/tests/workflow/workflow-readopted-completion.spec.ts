@@ -123,6 +123,10 @@ test("a routed step completes from a surviving load-only conversation after back
     await expect
       .poll(async () => (await apiClient.getTask(task.id)).workflow_step_id, { timeout: 45_000 })
       .toBe(done.id);
+    const { messages } = await apiClient.listSessionMessages(sessionId);
+    expect(
+      messages.filter((message) => message.metadata?.kind === "model_selection_warning"),
+    ).toHaveLength(0);
     const after = await readPromptTrace(tracePath, completionMarker);
     expect(after.process_id).not.toBe(before.process_id);
     expect(after.session_id).toBe(before.session_id);

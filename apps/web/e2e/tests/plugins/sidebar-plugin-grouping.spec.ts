@@ -37,8 +37,9 @@ test("complete plugin grouping is a normal saved sidebar view", async ({
   const option = menu
     .getByRole("group", { name: "Plugin groupings", exact: true })
     .getByRole("menuitem", { name: "Fixture grouping", exact: true });
-  const optionBox = await option.boundingBox();
-  expect(Math.abs(optionBox!.height - 28)).toBeLessThanOrEqual(1);
+  await expect
+    .poll(async () => Math.abs(((await option.boundingBox())?.height ?? 0) - 28))
+    .toBeLessThanOrEqual(1);
   await testPage.keyboard.press("Escape");
   await expect(testPage.getByTestId("tasks-view-picker")).toBeFocused();
   await testPage.getByTestId("tasks-view-picker").press("ArrowDown");

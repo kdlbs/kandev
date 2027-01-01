@@ -610,6 +610,9 @@ func (c *Client) SetModelWithResult(ctx context.Context, modelID string) (stream
 	if result.Requested == "" {
 		result.Requested = modelID
 	}
+	if result.Confirmed && result.ModelState != nil {
+		c.setLastSessionModelState(result.ModelState)
+	}
 	return result, nil
 }
 

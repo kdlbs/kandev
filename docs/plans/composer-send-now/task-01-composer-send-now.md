@@ -204,6 +204,9 @@ UI-02, phone
 
 ## Verification
 
+The CI follow-up uses a switch for the existing dispatch branches while preserving their
+order. Verify the affected handler with the `TestWsSendNow` cases and changed-file Go lint.
+
 Run from the repository root.
 
 ```bash
