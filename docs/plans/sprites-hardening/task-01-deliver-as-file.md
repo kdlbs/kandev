@@ -2,7 +2,7 @@
 id: "01-deliver-as-file"
 specification_version: 1
 title: "Deliver Sprites commands as private files"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -142,7 +142,7 @@ limit in the fixture and the live check expose it. Write both fixture tests firs
 confirm that they fail on current code.
 
 ```bash
-(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run '^(TestSpritesPrepareScript|TestSpritePrepare|TestSpritesCommands|TestScriptRunner|TestSpritesLargeUpload|TestSpritesPreflight|TestRemoteContinuitySprites)' -count=1 -timeout=180s)
+(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run '^(TestSpritesPrepareScript|TestSpritesPrepareUpload|TestSpritePrepare|TestSpritesCommands|TestScriptRunner|TestSpritesLargeUpload|TestSpritesPreflight|TestRemoteContinuitySprites)' -count=1 -timeout=180s)
 (cd apps/backend && go test -trimpath -tags sprites_e2e,fts5 ./internal/agent/runtime/lifecycle -run '^TestSpritesE2ELongPrepareScript$' -count=1 -timeout=10m -v)
 ```
 
@@ -189,12 +189,7 @@ None.
 
 ## Deferred live check
 
-`live-sprite-2` has **not passed on this code**. Earlier blocked entries were removed
-from Results because no provider request was made. A peer's earlier live run reached
-the failing-script case, but that test did not perform launch preflight, so required
-steps could not create `/workspace` and the test failed. The test now runs preflight
-and uploads the controller before exercising both scripts. The user approved moving
-the check from Implement to Review on 2027-01-01; it must pass there.
+`live-sprite-2` passed in Review on 2027-01-01. The user supplied the token.
 
 ## Results
 
@@ -590,6 +585,70 @@ the check from Implement to Review on 2027-01-01; it must pass there.
     "verdict": "pass",
     "resolution": "Reran the exact named upload-failure test with the current local suite.",
     "attempt": 8
+  },
+  {
+    "id": "long-script-within-limit",
+    "attempt": 9,
+    "revision": "a2e24bf7ef8af8cb23cae737b5f16074f722928f",
+    "digest": "038a5d95d7fbd6bef3be012d5bba25efc420de418fc18c9afea050aaa593632a",
+    "command": "(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run '^(TestSpritesPrepareScript|TestSpritesPrepareUpload|TestSpritePrepare|TestSpritesCommands|TestScriptRunner|TestSpritesLargeUpload|TestSpritesPreflight|TestRemoteContinuitySprites)' -count=1 -timeout=180s)",
+    "observed": "Every test named by the scenario passed with -v and TMPDIR=/private/tmp.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/final-a2e24bf7.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/final-a2e24bf7.log": "030345c26dbc8fb1124349fb3f43b330998da92abc02354dce8044c46f0a4fe0"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the live test file changed."
+  },
+  {
+    "id": "no-values-in-requests",
+    "attempt": 9,
+    "revision": "a2e24bf7ef8af8cb23cae737b5f16074f722928f",
+    "digest": "038a5d95d7fbd6bef3be012d5bba25efc420de418fc18c9afea050aaa593632a",
+    "command": "(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run '^(TestSpritesPrepareScript|TestSpritesPrepareUpload|TestSpritePrepare|TestSpritesCommands|TestScriptRunner|TestSpritesLargeUpload|TestSpritesPreflight|TestRemoteContinuitySprites)' -count=1 -timeout=180s)",
+    "observed": "Every test named by the scenario passed with -v and TMPDIR=/private/tmp.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/final-a2e24bf7.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/final-a2e24bf7.log": "030345c26dbc8fb1124349fb3f43b330998da92abc02354dce8044c46f0a4fe0"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the live test file changed."
+  },
+  {
+    "id": "failed-upload-never-started",
+    "attempt": 9,
+    "revision": "a2e24bf7ef8af8cb23cae737b5f16074f722928f",
+    "digest": "038a5d95d7fbd6bef3be012d5bba25efc420de418fc18c9afea050aaa593632a",
+    "command": "go test -v ./internal/agent/runtime/lifecycle -run '^TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps$' -count=1",
+    "observed": "--- PASS for both generations. The earlier Verification filter did not match this test name, so earlier results did not run it.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/final-a2e24bf7.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/final-a2e24bf7.log": "030345c26dbc8fb1124349fb3f43b330998da92abc02354dce8044c46f0a4fe0"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the live test file changed."
+  },
+  {
+    "id": "live-sprite-2",
+    "attempt": 1,
+    "revision": "a2e24bf7ef8af8cb23cae737b5f16074f722928f",
+    "digest": "038a5d95d7fbd6bef3be012d5bba25efc420de418fc18c9afea050aaa593632a",
+    "command": "(cd apps/backend && go test -trimpath -tags sprites_e2e,fts5 ./internal/agent/runtime/lifecycle -run '^TestSpritesE2ELongPrepareScript$' -count=1 -timeout=10m -v)",
+    "observed": "--- PASS on a temporary Sprite 2 with exit status 0. The run used the test file committed as this revision. The sandbox list was empty after the run.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-live-20270101/dc9cbb0-testfix-TestSpritesE2ELongPrepareScript.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-live-20270101/dc9cbb0-testfix-TestSpritesE2ELongPrepareScript.log": "f894f445d269e5eceda8ee50a5a6260ff10712f95ae240c0752b61aba52a8148"
+    },
+    "verdict": "pass",
+    "proof_kind": "staging"
   }
 ]
 ```

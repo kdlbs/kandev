@@ -144,11 +144,11 @@ cannot reach the provider. Live tests cover the provider side.
 
 ## Work orders
 
-- [ ] [Task 01: Deliver Sprites commands as private files](task-01-deliver-as-file.md)
+- [x] [Task 01: Deliver Sprites commands as private files](task-01-deliver-as-file.md)
 - [x] [Task 02: Keep the account token out of the sandbox](task-02-account-token.md)
 - [x] [Task 03: Report setup results correctly](task-03-report-setup-results.md)
 - [x] [Task 04: Clean up after a failed first launch](task-04-failed-launch-cleanup.md)
-- [ ] [Task 05: Fix and speed up managed uploads](task-05-managed-uploads.md)
+- [x] [Task 05: Fix and speed up managed uploads](task-05-managed-uploads.md)
 - [x] [Task 06: Make the sandbox API safe](task-06-sandbox-api.md)
 - [x] [Task 07: Update the sandbox settings](task-07-sandbox-settings.md)
 

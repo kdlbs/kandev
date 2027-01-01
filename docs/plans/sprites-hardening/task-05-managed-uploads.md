@@ -2,7 +2,7 @@
 id: "05-managed-uploads"
 specification_version: 1
 title: "Fix and speed up managed uploads"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -166,12 +166,7 @@ None.
 
 ## Deferred live check
 
-`live-readable-instructions` has **not passed on this code**. Earlier blocked entries were
-removed from Results because no provider request was made. A peer ran the live test on
-an earlier PR head; its instruction assertions passed, but the process exited nonzero
-because goleak found idle HTTP connections. This code closes those connections, and the
-live check must pass again in Review. The user approved moving the check from Implement
-to Review on 2027-01-01.
+`live-readable-instructions` passed in Review on 2027-01-01. The user supplied the token.
 
 ## Results
 
@@ -520,6 +515,54 @@ to Review on 2027-01-01.
     "verdict": "pass",
     "resolution": "Reran the local exact-path test including TestSpritesInstructionUploadUsesLibexecRoot. The live readable-instructions check remains a Review obligation.",
     "attempt": 10
+  },
+  {
+    "id": "controller-compressed",
+    "attempt": 12,
+    "revision": "a2e24bf7ef8af8cb23cae737b5f16074f722928f",
+    "digest": "8b1c19867cef08851607c8f0c23c208f07dbe9868f80cc6f6f20b436499e95f4",
+    "command": "(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run '^(TestSpritesLargeUpload|TestSpritesTransfer|TestSpritesCompressedTransfer|TestSpritesUploadAgentctl|TestSpritesPromote|TestValidateSpriteTransfer|TestSpritesInstructionUploadUsesLibexecRoot)' -count=1 -timeout=180s) && (cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle/skill -run '^(TestDeploy_Sprites)' -count=1 -timeout=180s) && (cd apps/backend && go test -trimpath ./internal/office/service -run 'Sprites|Instructions' -count=1 -timeout=180s) && (cd apps/backend && make build-agentctl-linux)",
+    "observed": "Every test named by the scenario passed with -v and TMPDIR=/private/tmp.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/final-a2e24bf7.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/final-a2e24bf7.log": "030345c26dbc8fb1124349fb3f43b330998da92abc02354dce8044c46f0a4fe0"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the live test file changed."
+  },
+  {
+    "id": "one-instructions-path",
+    "attempt": 11,
+    "revision": "a2e24bf7ef8af8cb23cae737b5f16074f722928f",
+    "digest": "8b1c19867cef08851607c8f0c23c208f07dbe9868f80cc6f6f20b436499e95f4",
+    "command": "(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run '^(TestSpritesLargeUpload|TestSpritesTransfer|TestSpritesCompressedTransfer|TestSpritesUploadAgentctl|TestSpritesPromote|TestValidateSpriteTransfer|TestSpritesInstructionUploadUsesLibexecRoot)' -count=1 -timeout=180s) && (cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle/skill -run '^(TestDeploy_Sprites)' -count=1 -timeout=180s) && (cd apps/backend && go test -trimpath ./internal/office/service -run 'Sprites|Instructions' -count=1 -timeout=180s) && (cd apps/backend && make build-agentctl-linux)",
+    "observed": "Every test named by the scenario passed with -v and TMPDIR=/private/tmp.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/final-a2e24bf7.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-hardening-impl-20270101/final-a2e24bf7.log": "030345c26dbc8fb1124349fb3f43b330998da92abc02354dce8044c46f0a4fe0"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the live test file changed."
+  },
+  {
+    "id": "live-readable-instructions",
+    "attempt": 1,
+    "revision": "a2e24bf7ef8af8cb23cae737b5f16074f722928f",
+    "digest": "8b1c19867cef08851607c8f0c23c208f07dbe9868f80cc6f6f20b436499e95f4",
+    "command": "(cd apps/backend && env KANDEV_AGENTCTL_LINUX_BINARY=\"$PWD/bin/agentctl-linux-amd64\" go test -trimpath -tags sprites_e2e,fts5 ./internal/agent/runtime/lifecycle -run '^TestSpritesE2EManagedUploads$' -count=1 -timeout=10m -v)",
+    "observed": "--- PASS on a temporary Sprite 2 with exit status 0. The run used the test file committed as this revision. The sandbox list was empty after the run.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-live-20270101/dc9cbb0-testfix-TestSpritesE2EManagedUploads.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sprites-live-20270101/dc9cbb0-testfix-TestSpritesE2EManagedUploads.log": "febaa549dc3583e9e6686ae423a5c42f492439604f4eefa0326051111e1fe01b"
+    },
+    "verdict": "pass",
+    "proof_kind": "staging"
   }
 ]
 ```
