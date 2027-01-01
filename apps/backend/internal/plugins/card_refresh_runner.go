@@ -19,10 +19,7 @@ const (
 	cardRefreshNoUpdateLimit = 60 * time.Minute
 )
 
-var (
-	ErrCardRefreshChatGone     = errors.New("card refresh chat is gone")
-	ErrCardRefreshAccessDenied = errors.New("card refresh access is denied")
-)
+var ErrCardRefreshAccessDenied = errors.New("card refresh access is denied")
 
 // CardRefreshChecker verifies the stored chat and reports whether it is running
 // or starting. Other check errors are transient and leave the schedule alone.

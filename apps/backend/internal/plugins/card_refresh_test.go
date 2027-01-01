@@ -408,6 +408,71 @@ func TestCardRefreshStateMapsRunningPauseAndFailure(t *testing.T) {
 	require.NotNil(t, refresh.UpdatedAt)
 }
 
+func TestCardRefreshPausePreservesAutomaticPauseReasons(t *testing.T) {
+	for _, reason := range []string{cardRefreshPauseChatGone, cardRefreshPauseFailures} {
+		t.Run(reason, func(t *testing.T) {
+			store, _, author, id, _ := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
+			_, err := store.SetRefresh(author, CardRefreshRequest{
+				ID: id, EveryMinutes: refreshInterval(30), Instruction: "Update it",
+			})
+			require.NoError(t, err)
+			updateCardRefreshForTest(t, store, author, id, func(schedule *cardRefreshSchedule) {
+				schedule.Paused = true
+				schedule.PauseReason = reason
+				if reason == cardRefreshPauseFailures {
+					schedule.Failures = 3
+					schedule.Error = cardRefreshErrorSend
+				}
+			})
+
+			_, err = store.ControlRefresh(author, id, cardRefreshActionPause)
+			require.NoError(t, err)
+			schedule := readCardRefreshFile(t, store, author).Cards[id]
+			require.True(t, schedule.Paused)
+			require.Equal(t, reason, schedule.PauseReason)
+		})
+	}
+}
+
+func TestCardRefreshCannotResumeWhenChatIsGone(t *testing.T) {
+	store, _, author, id, _ := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
+	_, err := store.SetRefresh(author, CardRefreshRequest{
+		ID: id, EveryMinutes: refreshInterval(30), Instruction: "Update it",
+	})
+	require.NoError(t, err)
+	updateCardRefreshForTest(t, store, author, id, func(schedule *cardRefreshSchedule) {
+		schedule.Paused = true
+		schedule.PauseReason = cardRefreshPauseChatGone
+	})
+
+	_, err = store.ControlRefresh(author, id, cardRefreshActionResume)
+	require.ErrorIs(t, err, ErrCardRefreshChatGone)
+	require.Contains(t, err.Error(), "chat is no longer available")
+	schedule := readCardRefreshFile(t, store, author).Cards[id]
+	require.True(t, schedule.Paused)
+	require.Equal(t, cardRefreshPauseChatGone, schedule.PauseReason)
+}
+
+func TestCardRefreshResumeMovesPastNextTimeForward(t *testing.T) {
+	store, _, author, id, start := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
+	_, err := store.SetRefresh(author, CardRefreshRequest{
+		ID: id, EveryMinutes: refreshInterval(30), Instruction: "Update it",
+	})
+	require.NoError(t, err)
+	updateCardRefreshForTest(t, store, author, id, func(schedule *cardRefreshSchedule) {
+		schedule.Paused = true
+		schedule.PauseReason = cardRefreshPauseUser
+	})
+	resumeAt := start.Add(7 * 24 * time.Hour)
+	store.now = func() time.Time { return resumeAt }
+
+	_, err = store.ControlRefresh(author, id, cardRefreshActionResume)
+	require.NoError(t, err)
+	schedule := readCardRefreshFile(t, store, author).Cards[id]
+	require.False(t, schedule.Paused)
+	require.Equal(t, resumeAt.Add(30*time.Minute), schedule.NextAt)
+}
+
 func TestCardRefreshStateOmitsSchedulesWhenRefreshFileIsCorrupt(t *testing.T) {
 	store, _, author, id, _ := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
 	_, err := store.SetRefresh(author, CardRefreshRequest{

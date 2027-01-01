@@ -327,6 +327,33 @@ func TestCardRefreshHandlerTimezoneAndActions(t *testing.T) {
 	requireDataCode(t, rec, http.StatusBadRequest, "invalidRequest")
 }
 
+func TestCardRefreshHandlerExplainsWhyGoneChatCannotResume(t *testing.T) {
+	synthetic := dataSyntheticUser()
+	router, _, cards, drafts := newCardHandlerEnv(t, true, &synthetic)
+	author := Author{UserID: synthetic.UserID, Synthetic: true, WorkspaceID: "ws-1", TaskID: "task-1", SessionID: "session-1"}
+	_, candidate, _ := publishCard(t, cards, drafts, author, "refresh-gone-route", "Summary", []byte("const note = useSaved('summary');"), 0)
+	_, err := cards.SetRefresh(author, CardRefreshRequest{
+		ID: candidate.ID, EveryMinutes: refreshInterval(30), Instruction: "Update the summary",
+	})
+	require.NoError(t, err)
+	updateCardRefreshForTest(t, cards, author, candidate.ID, func(schedule *cardRefreshSchedule) {
+		schedule.Paused = true
+		schedule.PauseReason = cardRefreshPauseChatGone
+	})
+
+	rec := cardHandlerRequest(t, router, http.MethodPost, "refresh", map[string]any{
+		"workspaceId": "ws-1", "id": candidate.ID, "action": cardRefreshActionResume,
+	})
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	var response struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
+	require.Equal(t, "invalidRequest", response.Code)
+	require.Equal(t, "The chat is no longer available. Set this schedule again from the chat.", response.Message)
+}
+
 func TestCardStateReturnsCardsWhenTimezoneSaveFails(t *testing.T) {
 	for _, tc := range []struct {
 		name    string

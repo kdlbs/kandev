@@ -33,6 +33,8 @@ const (
 	cardModuleLintHeader      = "/* eslint-disable no-unused-vars */"
 )
 
+var ErrCardRefreshChatGone = errors.New("card refresh chat is gone")
+
 // CardRefreshRequest replaces or removes one saved-data card schedule.
 type CardRefreshRequest struct {
 	ID           string `json:"id"`
@@ -142,7 +144,7 @@ func (s *CardStore) ControlRefresh(author Author, id, action string) (CardState,
 	if err != nil {
 		return CardState{}, err
 	}
-	changed, err := updateCardRefreshAction(&file, id, action)
+	changed, err := s.updateCardRefreshAction(&file, id, action)
 	if err != nil {
 		return CardState{}, err
 	}
@@ -170,7 +172,7 @@ func validateCardRefreshAction(id, action string) error {
 	return nil
 }
 
-func updateCardRefreshAction(file *cardRefreshFile, id, action string) (bool, error) {
+func (s *CardStore) updateCardRefreshAction(file *cardRefreshFile, id, action string) (bool, error) {
 	schedule, exists := file.Cards[id]
 	switch action {
 	case cardRefreshActionStop:
@@ -183,6 +185,9 @@ func updateCardRefreshAction(file *cardRefreshFile, id, action string) (bool, er
 		if !exists {
 			return false, ErrDraftNotFound
 		}
+		if schedule.PauseReason == cardRefreshPauseChatGone || schedule.PauseReason == cardRefreshPauseFailures {
+			return false, nil
+		}
 		if schedule.Paused && schedule.PauseReason == cardRefreshPauseUser {
 			return false, nil
 		}
@@ -192,8 +197,19 @@ func updateCardRefreshAction(file *cardRefreshFile, id, action string) (bool, er
 		if !exists {
 			return false, ErrDraftNotFound
 		}
+		if schedule.PauseReason == cardRefreshPauseChatGone {
+			return false, fmt.Errorf("%w: chat is no longer available; set the schedule again from the chat", ErrCardRefreshChatGone)
+		}
 		if !schedule.Paused && schedule.Failures == 0 && schedule.Error == "" {
 			return false, nil
+		}
+		now := s.now()
+		if schedule.NextAt.Before(now) {
+			next, err := nextRefresh(schedule, now)
+			if err != nil {
+				return false, err
+			}
+			schedule.NextAt = next
 		}
 		schedule.Paused = false
 		schedule.PauseReason = ""

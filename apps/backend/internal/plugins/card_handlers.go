@@ -133,6 +133,10 @@ func cardFail(ctx *gin.Context, err error) {
 		})
 	case errors.As(err, &conflict):
 		dataFail(ctx, http.StatusConflict, "conflict")
+	case errors.Is(err, ErrCardRefreshChatGone):
+		ctx.AbortWithStatusJSON(http.StatusBadRequest, gin.H{
+			"code": "invalidRequest", "message": "The chat is no longer available. Set this schedule again from the chat.",
+		})
 	case errors.Is(err, ErrDraftNotFound):
 		dataFail(ctx, http.StatusNotFound, "notFound")
 	case errors.Is(err, ErrDraftValidation):
