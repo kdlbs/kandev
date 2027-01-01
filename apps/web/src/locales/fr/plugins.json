@@ -501,5 +501,8 @@
   "chatCardChartEmpty": "Aucune donnée à afficher",
   "chatCardChartLabel": "Graphique",
   "chatCardChartColumnLabel": "Libellé",
-  "chatCardChartValue": "Valeur"
+  "chatCardChartValue": "Valeur",
+  "chatCardDownloadTypeNotAllowed": "Seuls les fichiers texte, CSV ou JSON peuvent être téléchargés.",
+  "chatCardDownloadTooLarge": "Ce fichier est trop volumineux pour être téléchargé (max 1 Mo).",
+  "chatCardDownloadInvalidContent": "Impossible de télécharger ce fichier. Le contenu doit être du texte."
 }

@@ -146,6 +146,7 @@ describe("generationFencedHost card capabilities", () => {
         tickCallback = delayMs === null ? undefined : callback;
       },
       useNow: () => 1_700_000_000_000,
+      useDownload: () => ({ run, pending: false, error: "", done: false }),
     };
     const host = makeHost(vi.fn() as PluginHostApi["setIntegrationEnabled"]);
     host.cardV1 = cardV1;
@@ -158,6 +159,7 @@ describe("generationFencedHost card capabilities", () => {
     expect(fenced.cardV1).toBeDefined();
     const saved = renderHook(() => fenced.cardV1!.useSaved("notes.text", ""));
     const taskAction = renderHook(() => fenced.cardV1!.useCreateTask());
+    const downloadAction = renderHook(() => fenced.cardV1!.useDownload());
     const tick = vi.fn();
     const interval = renderHook(() => fenced.cardV1!.useInterval(tick, 1_000));
     const now = renderHook(() => fenced.cardV1!.useNow(1_000));
@@ -167,6 +169,7 @@ describe("generationFencedHost card capabilities", () => {
     act(() => tickCallback?.());
     await act(async () => {
       await taskAction.result.current.run({ title: "Create task" });
+      await downloadAction.result.current.run({ filename: "notes.txt", content: "draft" });
     });
     current = false;
     interval.rerender();
@@ -174,10 +177,15 @@ describe("generationFencedHost card capabilities", () => {
     act(() => saved.result.current[1]("stale draft"));
     await act(async () => {
       expect(await taskAction.result.current.run({ title: "Stale task" })).toBe(false);
+      expect(
+        await downloadAction.result.current.run({ filename: "stale.txt", content: "stale" }),
+      ).toBe(false);
     });
 
     expect(save).toHaveBeenCalledExactlyOnceWith("draft");
-    expect(run).toHaveBeenCalledExactlyOnceWith({ title: "Create task" });
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(run).toHaveBeenNthCalledWith(1, { title: "Create task" });
+    expect(run).toHaveBeenNthCalledWith(2, { filename: "notes.txt", content: "draft" });
     expect(tick).toHaveBeenCalledTimes(1);
   });
 });

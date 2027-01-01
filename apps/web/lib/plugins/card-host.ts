@@ -8,6 +8,9 @@ import type { Workflow, WorkflowStep } from "@/lib/types/http";
 import type { StoreApi } from "zustand";
 import type { AppState } from "@/lib/state/store";
 import type { CardDataWriteResult } from "./chat-card-api";
+import { useCardDownload, type CardDownloadInput, type CardDownloadMime } from "./card-download";
+
+export type { CardDownloadInput, CardDownloadMime };
 
 export type CardSavedState = {
   readonly loading: boolean;
@@ -55,6 +58,7 @@ export type CardV1Api = {
   ): [T, (next: T | ((previous: T) => T)) => void, CardSavedState];
   useInterval(callback: () => void, delayMs: number | null): void;
   useNow(intervalMs?: number): number;
+  useDownload(): CardAction<CardDownloadInput>;
   useWorkflows(): {
     readonly loading: boolean;
     readonly error: string;
@@ -592,6 +596,7 @@ export function buildCardV1(
     useSaved: (key, initial) => useSaved(context, key, initial),
     useInterval: (callback, delayMs) => useCardInterval(context, callback, delayMs),
     useNow: (intervalMs) => useCardNow(context, intervalMs),
+    useDownload: () => useCardDownload(context.isLive, hasUserActivation),
     useWorkflows: () => useWorkflows(context),
     useCreateTask,
     useMoveTask,

@@ -490,8 +490,11 @@
   "chatCardRefreshEveryHours_one": "Ũƥďàţēś ēvēŕŷ {{count}} ĥ",
   "chatCardRefreshEveryHours_other": "Ũƥďàţēś ēvēŕŷ {{count}} ĥ",
   "chatCardRefreshActionFailed": "Ćōũĺď ńōţ ćĥàńĝē ţĥē ũƥďàţē śćĥēďũĺē. Ţŕŷ àĝàĩń.",
-  "chatCardChartEmpty": "Ňō ďàţà ţō śĥōŵ",
-  "chatCardChartLabel": "Čĥàŕţ",
-  "chatCardChartColumnLabel": "Łàɓēł",
-  "chatCardChartValue": "Vàłũē"
+  "chatCardChartEmpty": "Ńō ďàţà ţō śĥōŵ",
+  "chatCardChartLabel": "Ćĥàŕţ",
+  "chatCardChartColumnLabel": "Ĺàƀēĺ",
+  "chatCardChartValue": "Vàĺũē",
+  "chatCardDownloadTypeNotAllowed": "Ōńĺŷ ţēxţ, ĆŚV, ōŕ ĴŚŌŃ ƒĩĺēś ćàń ƀē ďōŵńĺōàďēď.",
+  "chatCardDownloadTooLarge": "Ţĥĩś ƒĩĺē ĩś ţōō ĺàŕĝē ţō ďōŵńĺōàď (ḿàx 1 ḾƁ).",
+  "chatCardDownloadInvalidContent": "Ćōũĺď ńōţ ďōŵńĺōàď ţĥĩś ƒĩĺē. Ćōńţēńţ ḿũśţ ƀē ţēxţ."
 }

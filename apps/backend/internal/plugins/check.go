@@ -787,7 +787,7 @@ var reservedViewNames = map[string]bool{
 	"TaskRow": true, "Columns": true, "Column": true, "tasksResource": true, "openTask": true,
 	"Stack": true, "Form": true, "Input": true, "Textarea": true, "Checkbox": true, "Select": true,
 	"Progress": true, "EmptyState": true, "ListItem": true, "Chart": true, "useState": true, "useSaved": true,
-	"useInterval": true, "useNow": true,
+	"useInterval": true, "useNow": true, "useDownload": true,
 	"useWorkflows": true, "useCreateTask": true, "useMoveTask": true, "SaveState": true, "TaskAction": true,
 }
 
@@ -835,6 +835,7 @@ window.registerKandevPlugin(%s, {
     const useSaved = host.cardV1.useSaved;
     const useInterval = host.cardV1.useInterval;
     const useNow = host.cardV1.useNow;
+    const useDownload = host.cardV1.useDownload;
     const useWorkflows = host.cardV1.useWorkflows;
     const openChat = () => host.dataV1.openChat();
     const statusResource = host.dataV1.selectedAgent();

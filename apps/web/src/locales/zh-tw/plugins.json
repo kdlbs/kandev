@@ -493,5 +493,8 @@
   "chatCardChartEmpty": "尚無資料",
   "chatCardChartLabel": "圖表",
   "chatCardChartColumnLabel": "標籤",
-  "chatCardChartValue": "數值"
+  "chatCardChartValue": "數值",
+  "chatCardDownloadTypeNotAllowed": "只能下載文字、CSV 或 JSON 檔案。",
+  "chatCardDownloadTooLarge": "此檔案過大，無法下載（最大 1 MB）。",
+  "chatCardDownloadInvalidContent": "無法下載此檔案。內容必須是文字。"
 }

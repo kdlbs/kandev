@@ -493,5 +493,8 @@
   "chatCardChartEmpty": "表示するデータがありません",
   "chatCardChartLabel": "グラフ",
   "chatCardChartColumnLabel": "ラベル",
-  "chatCardChartValue": "値"
+  "chatCardChartValue": "値",
+  "chatCardDownloadTypeNotAllowed": "テキスト、CSV、または JSON ファイルのみダウンロードできます。",
+  "chatCardDownloadTooLarge": "このファイルは大きすぎるためダウンロードできません（最大 1 MB）。",
+  "chatCardDownloadInvalidContent": "このファイルをダウンロードできません。内容はテキストである必要があります。"
 }

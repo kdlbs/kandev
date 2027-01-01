@@ -493,5 +493,8 @@
   "chatCardChartEmpty": "Sem dados para mostrar",
   "chatCardChartLabel": "Gráfico",
   "chatCardChartColumnLabel": "Rótulo",
-  "chatCardChartValue": "Valor"
+  "chatCardChartValue": "Valor",
+  "chatCardDownloadTypeNotAllowed": "Apenas ficheiros de texto, CSV ou JSON podem ser transferidos.",
+  "chatCardDownloadTooLarge": "Este ficheiro é demasiado grande para transferir (máx. 1 MB).",
+  "chatCardDownloadInvalidContent": "Não foi possível transferir este ficheiro. O conteúdo tem de ser texto."
 }
