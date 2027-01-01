@@ -4,16 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconLoader2 } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
 import { Input } from "@kandev/ui/input";
-import { Label } from "@kandev/ui/label";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { SettingsField } from "@/components/settings/settings-field";
+import { SettingsOperationError } from "@/components/settings/settings-error";
+import {
+  settingsActionClassName,
+  settingsControlClassName,
+} from "@/components/settings/settings-control";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 import { cn } from "@/lib/utils";
 
@@ -79,54 +77,26 @@ export function InstallPluginDialog({
         };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg" data-testid="install-plugin-dialog">
-        <DialogHeader>
-          <DialogTitle>{t("plugins:installPlugin")}</DialogTitle>
-          <DialogDescription>
-            {/* `.tar.gz` is a file extension, interpolated so the
-                pseudo-locale cannot transliterate it. */}
-            {t("plugins:installPluginDescription", { extension: ".tar.gz" })}
-          </DialogDescription>
-        </DialogHeader>
-
-        <Tabs value={tab} onValueChange={(v) => setTab(v as InstallTab)}>
-          <TabsList>
-            <TabsTrigger
-              value="url"
-              className="cursor-pointer"
-              data-testid="install-plugin-tab-url"
-            >
-              {t("plugins:fromUrl")}
-            </TabsTrigger>
-            <TabsTrigger
-              value="upload"
-              className="cursor-pointer"
-              data-testid="install-plugin-tab-upload"
-            >
-              {t("plugins:uploadFile")}
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="url" className="pt-3">
-            <UrlTab url={url} setUrl={setUrl} />
-          </TabsContent>
-          <TabsContent value="upload" className="pt-3">
-            <UploadTab file={file} setFile={setFile} />
-          </TabsContent>
-        </Tabs>
-
-        {error && (
-          <div data-testid="install-plugin-error" className="text-xs text-destructive" role="alert">
-            {error}
+    <SettingsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("plugins:installPlugin")}
+      description={t("plugins:installPluginDescription", { extension: ".tar.gz" })}
+      contentTestId="install-plugin-dialog"
+      error={
+        error ? (
+          <div data-testid="install-plugin-error">
+            <SettingsOperationError title={error} />
           </div>
-        )}
-
-        <DialogFooter>
+        ) : undefined
+      }
+      footer={
+        <>
           <Button
             type="button"
             variant="outline"
             onClick={() => onOpenChange(false)}
-            className="cursor-pointer"
+            className={settingsActionClassName("cursor-pointer")}
           >
             {t("plugins:cancel")}
           </Button>
@@ -136,31 +106,51 @@ export function InstallPluginDialog({
             onClick={install.onClick}
             disabled={install.disabled}
             aria-busy={busy || undefined}
-            className="cursor-pointer"
+            className={settingsActionClassName("cursor-pointer")}
           >
             {busy ? <IconLoader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
             {busy ? t("plugins:installing") : t("plugins:install")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <Tabs value={tab} onValueChange={(v) => setTab(v as InstallTab)}>
+        <TabsList>
+          <TabsTrigger value="url" className="cursor-pointer" data-testid="install-plugin-tab-url">
+            {t("plugins:fromUrl")}
+          </TabsTrigger>
+          <TabsTrigger
+            value="upload"
+            className="cursor-pointer"
+            data-testid="install-plugin-tab-upload"
+          >
+            {t("plugins:uploadFile")}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="url" className="pt-3">
+          <UrlTab url={url} setUrl={setUrl} />
+        </TabsContent>
+        <TabsContent value="upload" className="pt-3">
+          <UploadTab file={file} setFile={setFile} />
+        </TabsContent>
+      </Tabs>
+    </SettingsDialog>
   );
 }
 
 function UrlTab({ url, setUrl }: { url: string; setUrl: (v: string) => void }) {
   const { t } = useTranslation();
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor="install-plugin-url">{t("plugins:packageUrl")}</Label>
+    <SettingsField label={t("plugins:packageUrl")} labelProps={{ htmlFor: "install-plugin-url" }}>
       <Input
         id="install-plugin-url"
         data-testid="install-plugin-url-input"
         value={url}
         onChange={(e) => setUrl(e.target.value)}
         placeholder="https://example.com/acme-tools-1.0.0.tar.gz"
-        className="font-mono text-sm"
+        className={settingsControlClassName("w-full font-mono")}
       />
-    </div>
+    </SettingsField>
   );
 }
 

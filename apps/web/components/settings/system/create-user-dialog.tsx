@@ -3,20 +3,17 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
 import { Input } from "@kandev/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { ApiError } from "@/lib/api/client";
 import { createUser } from "@/lib/api/domains/auth-api";
-import { SettingsErrorText, SettingsFieldLabel } from "@/components/settings/settings-typography";
-import { settingsControlClassName } from "@/components/settings/settings-control";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { SettingsField } from "@/components/settings/settings-field";
+import { SettingsOperationError } from "@/components/settings/settings-error";
+import {
+  settingsActionClassName,
+  settingsControlClassName,
+} from "@/components/settings/settings-control";
 
 type Props = {
   open: boolean;
@@ -33,7 +30,6 @@ type FormFields = {
   setPassword: (v: string) => void;
   role: string;
   setRole: (v: string) => void;
-  error: string | null;
 };
 
 function CreateUserFields({
@@ -45,38 +41,39 @@ function CreateUserFields({
   setPassword,
   role,
   setRole,
-  error,
 }: FormFields) {
   const { t } = useTranslation();
   return (
     <div className="space-y-3">
-      <div className="flex flex-col gap-1">
-        <SettingsFieldLabel htmlFor="create-user-display-name">
-          {t("system:createUserDisplayName")}
-        </SettingsFieldLabel>
+      <SettingsField
+        label={t("system:createUserDisplayName")}
+        labelProps={{ htmlFor: "create-user-display-name" }}
+      >
         <Input
           id="create-user-display-name"
           data-testid="create-user-display-name"
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
+          className={settingsControlClassName("w-full")}
         />
-      </div>
-      <div className="flex flex-col gap-1">
-        <SettingsFieldLabel htmlFor="create-user-email">
-          {t("system:createUserEmail")}
-        </SettingsFieldLabel>
+      </SettingsField>
+      <SettingsField
+        label={t("system:createUserEmail")}
+        labelProps={{ htmlFor: "create-user-email" }}
+      >
         <Input
           id="create-user-email"
           data-testid="create-user-email"
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
+          className={settingsControlClassName("w-full")}
         />
-      </div>
-      <div className="flex flex-col gap-1">
-        <SettingsFieldLabel htmlFor="create-user-password">
-          {t("system:createUserPassword")}
-        </SettingsFieldLabel>
+      </SettingsField>
+      <SettingsField
+        label={t("system:createUserPassword")}
+        labelProps={{ htmlFor: "create-user-password" }}
+      >
         <Input
           id="create-user-password"
           data-testid="create-user-password"
@@ -84,12 +81,13 @@ function CreateUserFields({
           minLength={8}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+          className={settingsControlClassName("w-full")}
         />
-      </div>
-      <div className="flex flex-col gap-1">
-        <SettingsFieldLabel htmlFor="create-user-role">
-          {t("system:createUserRole")}
-        </SettingsFieldLabel>
+      </SettingsField>
+      <SettingsField
+        label={t("system:createUserRole")}
+        labelProps={{ htmlFor: "create-user-role" }}
+      >
         <Select value={role} onValueChange={setRole}>
           <SelectTrigger
             id="create-user-role"
@@ -104,8 +102,7 @@ function CreateUserFields({
             <SelectItem value="admin">{t("system:usersRoleAdmin")}</SelectItem>
           </SelectContent>
         </Select>
-      </div>
-      {error && <SettingsErrorText data-testid="create-user-error">{error}</SettingsErrorText>}
+      </SettingsField>
     </div>
   );
 }
@@ -143,43 +140,46 @@ export function CreateUserDialog({ open, onOpenChange, onCreated }: Props) {
   };
 
   return (
-    <Dialog
+    <SettingsDialog
       open={open}
       onOpenChange={(next) => {
         if (!next) reset();
         onOpenChange(next);
       }}
-    >
-      <DialogContent data-testid="create-user-dialog">
-        <DialogHeader>
-          <DialogTitle>{t("system:createUserTitle")}</DialogTitle>
-          <DialogDescription>{t("system:createUserDescription")}</DialogDescription>
-        </DialogHeader>
-        <CreateUserFields
-          displayName={displayName}
-          setDisplayName={setDisplayName}
-          email={email}
-          setEmail={setEmail}
-          password={password}
-          setPassword={setPassword}
-          role={role}
-          setRole={setRole}
-          error={error}
-        />
-        <DialogFooter>
-          <Button variant="outline" className="cursor-pointer" onClick={() => onOpenChange(false)}>
+      title={t("system:createUserTitle")}
+      description={t("system:createUserDescription")}
+      contentTestId="create-user-dialog"
+      error={error ? <SettingsOperationError title={error} /> : undefined}
+      footer={
+        <>
+          <Button
+            variant="outline"
+            className={settingsActionClassName("cursor-pointer")}
+            onClick={() => onOpenChange(false)}
+          >
             {t("common:cancel")}
           </Button>
           <Button
-            className="cursor-pointer"
+            className={settingsActionClassName("cursor-pointer")}
             disabled={submitting}
             onClick={() => void onSubmit()}
             data-testid="create-user-submit"
           >
             {submitting ? t("system:createUserSubmitting") : t("system:createUserSubmit")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <CreateUserFields
+        displayName={displayName}
+        setDisplayName={setDisplayName}
+        email={email}
+        setEmail={setEmail}
+        password={password}
+        setPassword={setPassword}
+        role={role}
+        setRole={setRole}
+      />
+    </SettingsDialog>
   );
 }

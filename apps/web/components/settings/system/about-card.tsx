@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
-import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
+import { SettingsGroup } from "@/components/settings/settings-group";
 import { Button } from "@kandev/ui/button";
 import { Spinner } from "@kandev/ui/spinner";
 import { IconInfoCircle, IconExternalLink } from "@tabler/icons-react";
@@ -25,22 +25,24 @@ export function AboutCard() {
 
   if (!info && isLoading) {
     return (
-      <Card data-testid="system-about-card">
-        <CardContent className="py-6 flex items-center gap-2 text-sm text-muted-foreground">
+      <SettingsGroup title={t("system:aboutTitle")} data-testid="system-about-card">
+        <p className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
           <Spinner className="size-4" /> {t("system:aboutLoading")}
-        </CardContent>
-      </Card>
+        </p>
+      </SettingsGroup>
     );
   }
 
   return (
-    <Card data-testid="system-about-card">
-      <CardHeader>
-        <CardTitle className="text-base flex items-center gap-2">
+    <SettingsGroup
+      title={
+        <span className="flex items-center gap-2">
           <IconInfoCircle className="h-4 w-4" /> {t("system:aboutTitle")}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
+        </span>
+      }
+      data-testid="system-about-card"
+    >
+      <div className="space-y-4 py-2">
         <div className="rounded-md border px-3 py-2">
           <Row
             label={t("system:aboutVersion")}
@@ -98,7 +100,7 @@ export function AboutCard() {
             </a>
           </Button>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </SettingsGroup>
   );
 }

@@ -1,17 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@kandev/ui/alert-dialog";
 import { Input } from "@kandev/ui/input";
+import { Button } from "@kandev/ui/button";
+import { SettingsConfirmDialog, SettingsDialog } from "@/components/settings/settings-dialog";
+import { SettingsField } from "@/components/settings/settings-field";
 import { Trans, useTranslation } from "react-i18next";
 import type { StorageQuarantineEntry, StorageQuarantinePurgeScope } from "@/lib/types/system";
 import {
@@ -49,29 +42,32 @@ function ConfirmationDialog(props: ConfirmationDialogProps) {
     if (!props.open) setConfirmation("");
   }, [props.open]);
   return (
-    <AlertDialog open={props.open} onOpenChange={props.onOpenChange}>
-      <AlertDialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md">
-        <AlertDialogHeader>
-          <AlertDialogTitle>{props.title}</AlertDialogTitle>
-          <AlertDialogDescription className="text-left">
-            {props.description}{" "}
-            <Trans i18nKey="system:storageTypeToConfirm" values={{ phrase: props.phrase }}>
-              Type <strong>{props.phrase}</strong> to continue.
-            </Trans>
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <Input
-          value={confirmation}
-          onChange={(event) => setConfirmation(event.target.value)}
-          className={settingsControlClassName()}
-          aria-label={t("system:storageTypeToConfirmAria", { phrase: props.phrase })}
-          data-testid={`${props.actionTestId}-confirmation`}
-        />
-        <AlertDialogFooter>
-          <AlertDialogCancel className={storageActionClassName}>
+    <SettingsDialog
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      title={props.title}
+      description={
+        <>
+          {props.description}{" "}
+          <Trans i18nKey="system:storageTypeToConfirm" values={{ phrase: props.phrase }}>
+            Type <strong>{props.phrase}</strong> to continue.
+          </Trans>
+        </>
+      }
+      size="confirm"
+      contentProps={{ role: "alertdialog" }}
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            className={storageActionClassName}
+            onClick={() => props.onOpenChange(false)}
+          >
             {t("common:cancel")}
-          </AlertDialogCancel>
-          <AlertDialogAction
+          </Button>
+          <Button
+            type="button"
             variant={props.destructive ? "destructive" : "default"}
             disabled={confirmation !== props.phrase}
             onClick={props.onConfirm}
@@ -79,10 +75,20 @@ function ConfirmationDialog(props: ConfirmationDialogProps) {
             data-testid={props.actionTestId}
           >
             {props.actionLabel}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+          </Button>
+        </>
+      }
+    >
+      <SettingsField label={t("system:storageTypeToConfirmAria", { phrase: props.phrase })}>
+        <Input
+          value={confirmation}
+          onChange={(event) => setConfirmation(event.target.value)}
+          className={settingsControlClassName("w-full")}
+          aria-label={t("system:storageTypeToConfirmAria", { phrase: props.phrase })}
+          data-testid={`${props.actionTestId}-confirmation`}
+        />
+      </SettingsField>
+    </SettingsDialog>
   );
 }
 
@@ -129,28 +135,15 @@ export function TemporaryArtifactsDialog({
 }: Pick<ConfirmationDialogProps, "open" | "onOpenChange" | "onConfirm">) {
   const { t } = useTranslation();
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md">
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t("system:storageTemporaryArtifactsDialogTitle")}</AlertDialogTitle>
-          <AlertDialogDescription className="text-left">
-            {t("system:storageTemporaryArtifactsDialogDescription")}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel className={storageActionClassName}>
-            {t("common:cancel")}
-          </AlertDialogCancel>
-          <AlertDialogAction
-            onClick={onConfirm}
-            className={storageActionClassName}
-            data-testid="storage-temporary-artifacts-confirm"
-          >
-            {t("system:storageTemporaryArtifactsDialogAction")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <SettingsConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("system:storageTemporaryArtifactsDialogTitle")}
+      description={t("system:storageTemporaryArtifactsDialogDescription")}
+      confirmLabel={t("system:storageTemporaryArtifactsDialogAction")}
+      onConfirm={onConfirm}
+      confirmTestId="storage-temporary-artifacts-confirm"
+    />
   );
 }
 

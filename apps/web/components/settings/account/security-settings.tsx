@@ -549,7 +549,7 @@ function ResolveHostnamesCard() {
 /** Renders the account security settings section. */
 export function SecuritySettings() {
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <ChangePasswordCard />
       <SsoAccountCard />
       <ResolveHostnamesCard />

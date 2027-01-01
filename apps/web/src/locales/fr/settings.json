@@ -1897,5 +1897,6 @@
   "utilityEditAgent": "Modifier {{name}}",
   "utilityDeleteAgent": "Supprimer {{name}}",
   "utilityLoadFailed": "Impossible de charger les agents utilitaires.",
-  "utilityRefreshFailed": "Impossible d'actualiser les agents utilitaires."
+  "utilityRefreshFailed": "Impossible d'actualiser les agents utilitaires.",
+  "installation": "Installation du serveur"
 }

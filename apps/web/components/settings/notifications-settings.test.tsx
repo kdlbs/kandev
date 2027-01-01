@@ -318,12 +318,12 @@ describe("NotificationsSettings webhook providers", () => {
     expect(screen.getByRole("alert").textContent).toContain(
       "Webhook headers must use valid HTTP header names and must not repeat.",
     );
-    expect(
-      (
-        within(screen.getByTestId("settings-floating-save")).getByRole("button", {
-          name: "Save changes",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
+    fireEvent.click(
+      within(screen.getByTestId("settings-floating-save")).getByRole("button", {
+        name: "Save changes",
+      }),
+    );
+    const headersInput = screen.getByPlaceholderText("Headers, one per line (Name: value)");
+    expect(document.activeElement).toBe(headersInput);
   });
 });

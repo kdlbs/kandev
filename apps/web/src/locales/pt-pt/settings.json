@@ -1875,5 +1875,6 @@
   "utilityEditAgent": "Editar {{name}}",
   "utilityDeleteAgent": "Eliminar {{name}}",
   "utilityLoadFailed": "Não foi possível carregar os agentes utilitários.",
-  "utilityRefreshFailed": "Não foi possível atualizar os agentes utilitários."
+  "utilityRefreshFailed": "Não foi possível atualizar os agentes utilitários.",
+  "installation": "Instalação"
 }

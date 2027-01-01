@@ -30,6 +30,13 @@ afterEach(cleanup);
 
 const TOGGLE_LABEL = "Toggle Office mode";
 
+function openDetails() {
+  const root = screen.getByTestId("feature-toggle-features.office");
+  const toggle = root.querySelector<HTMLButtonElement>("button[aria-expanded]");
+  if (!toggle) throw new Error("feature toggle disclosure not found");
+  fireEvent.click(toggle);
+}
+
 describe("FeatureToggleCard", () => {
   it("shows risk copy as supporting text instead of a warning alert", () => {
     render(
@@ -44,6 +51,7 @@ describe("FeatureToggleCard", () => {
       />,
     );
 
+    openDetails();
     expect(screen.getByText(/Office mode is still evolving/)).not.toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -75,6 +83,7 @@ describe("FeatureToggleCard", () => {
       />,
     );
 
+    openDetails();
     fireEvent.click(screen.getByRole("button", { name: /use default/i }));
 
     expect(onReset).toHaveBeenCalledTimes(1);
@@ -93,6 +102,7 @@ describe("FeatureToggleCard", () => {
     );
 
     expect(screen.getByLabelText(TOGGLE_LABEL)).toHaveProperty("disabled", true);
+    openDetails();
     expect(screen.getByRole("button", { name: /use default/i })).toHaveProperty("disabled", true);
     expect(screen.getByText("Controlled by launch environment")).not.toBeNull();
   });
@@ -110,6 +120,7 @@ describe("FeatureToggleCard", () => {
     );
 
     expect(screen.getByLabelText(TOGGLE_LABEL)).toHaveProperty("disabled", true);
+    openDetails();
     expect(screen.getByRole("button", { name: /use default/i })).toHaveProperty("disabled", true);
   });
 
@@ -123,6 +134,8 @@ describe("FeatureToggleCard", () => {
       />,
     );
 
+    expect(screen.getByText("Restart needed")).not.toBeNull();
+    openDetails();
     expect(screen.getByText("Requires restart")).not.toBeNull();
     expect(screen.getByText("Pending restart")).not.toBeNull();
   });
@@ -146,6 +159,7 @@ describe("FeatureToggleCard - unavailable state", () => {
 
     expect(screen.getByLabelText(TOGGLE_LABEL)).toHaveProperty("disabled", true);
     expect(screen.getByText("Unavailable")).not.toBeNull();
+    openDetails();
     expect(
       screen.getByText("This feature isn't supported on this operating system."),
     ).not.toBeNull();
@@ -165,12 +179,40 @@ describe("FeatureToggleCard - unavailable state", () => {
       </TooltipProvider>,
     );
 
+    openDetails();
     expect(
       screen.getByText("This feature can't be enabled on this install right now."),
     ).not.toBeNull();
   });
 });
 
+it("shows lock and save error states without opening the row", () => {
+  const { rerender } = render(
+    <FeatureToggleCard
+      flag={flagState({ env_locked: true, source: "env", requires_restart_to_apply: true })}
+      saving={false}
+      error="Could not save Office mode"
+      onChange={() => undefined}
+      onReset={() => undefined}
+    />,
+  );
+  expect(screen.getByText("Controlled by launch environment")).not.toBeNull();
+  expect(screen.getByText("Restart needed")).not.toBeNull();
+  expect(screen.getByText("Could not save Office mode")).not.toBeNull();
+  rerender(
+    <FeatureToggleCard
+      flag={flagState({
+        env_locked: false,
+        source: "override",
+        requires_restart_to_apply: false,
+      })}
+      saving={false}
+      onChange={() => undefined}
+      onReset={() => undefined}
+    />,
+  );
+  expect(screen.queryByText("Restart needed")).toBeNull();
+});
 function flagState(overrides: Partial<RuntimeFlagState> = {}): RuntimeFlagState {
   return {
     key: "features.office",

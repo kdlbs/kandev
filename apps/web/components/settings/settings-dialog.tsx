@@ -53,6 +53,8 @@ export type SettingsDialogProps = {
   getReturnFocus?: () => HTMLElement | null;
   /** Overrides the shell's focus return, for menus whose trigger owns it. */
   onCloseAutoFocus?: (event: Event) => void;
+  /** Additional data attributes on the dialog or drawer surface. */
+  contentProps?: Record<string, string | undefined>;
   children: ReactNode;
 };
 
@@ -154,7 +156,8 @@ function useSettingsDialogFocusHandlers(
       onCloseAutoFocus(event);
       return;
     }
-    if (!returnFocusRef.current?.isConnected) return;
+    const target = getReturnFocus?.() ?? returnFocusRef.current;
+    if (!target?.isConnected) return;
     event.preventDefault();
     restoreFocus();
   };
@@ -163,7 +166,11 @@ function useSettingsDialogFocusHandlers(
     onOpenChange(nextOpen);
   };
   useEffect(() => {
-    if (open || !restoreOnCloseRef.current) return;
+    if (open) {
+      restoreOnCloseRef.current = true;
+      return;
+    }
+    if (!restoreOnCloseRef.current) return;
     restoreOnCloseRef.current = false;
     restoreFocus();
   }, [open]);
@@ -183,6 +190,7 @@ export function SettingsDialog({
   bodyTestId,
   getReturnFocus,
   onCloseAutoFocus,
+  contentProps,
   children,
 }: SettingsDialogProps) {
   const { t } = useTranslation();
@@ -212,6 +220,7 @@ export function SettingsDialog({
           onOpenAutoFocus={handleOpenAutoFocus}
           onCloseAutoFocus={handleCloseAutoFocus}
           className="grid max-h-[100dvh] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] gap-0 overflow-hidden rounded-none p-0 before:inset-x-0 before:top-2 before:bottom-0 before:rounded-t-xl before:rounded-b-none data-[vaul-drawer-direction=bottom]:mt-0 data-[vaul-drawer-direction=bottom]:max-h-[100dvh]"
+          {...contentProps}
           data-testid={contentTestId ?? "settings-dialog-content"}
           toastOutlet={false}
         >
@@ -228,6 +237,7 @@ export function SettingsDialog({
         onOpenAutoFocus={handleOpenAutoFocus}
         onCloseAutoFocus={handleCloseAutoFocus}
         className={`grid max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto_auto] gap-0 overflow-hidden p-0 ${widthClass}`}
+        {...contentProps}
         data-testid={contentTestId ?? "settings-dialog-content"}
         toastOutlet={false}
       >

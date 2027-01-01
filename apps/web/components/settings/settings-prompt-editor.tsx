@@ -114,7 +114,7 @@ export function SettingsPromptEditor(props: SettingsPromptEditorProps) {
       data-settings-dirty={options.isDirty}
       data-settings-dirty-level={options.dirtyLevel}
     >
-      <div className={options.frameClassName} data-testid={options.testId}>
+      <div id={options.testId} className={options.frameClassName} data-testid={options.testId}>
         <ScriptEditor
           value={props.value}
           onChange={props.onChange}

@@ -1,19 +1,11 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
 import { Textarea } from "@kandev/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
 import {
   SettingsErrorText,
   SettingsField,
@@ -22,6 +14,7 @@ import {
 import type { SsoBinding, SsoRoleRule } from "@/lib/api/domains/auth-api";
 import type { OrgUnit } from "@/lib/api/domains/org-units-api";
 import { SsoRuleEditor } from "./sso-rule-editor";
+import { SettingsConfirmDialog } from "@/components/settings/settings-dialog";
 import type { SsoPolicyDraft, SsoPolicyDraftErrors } from "./sso-policy-utils";
 
 export function GroupDelta({ label, groups }: { label: string; groups: string[] }) {
@@ -391,7 +384,6 @@ export function PolicyConfirmDialog({
   open,
   busy,
   hasGroupChanges,
-  changes,
   onCancel,
   onConfirm,
 }: {
@@ -407,58 +399,18 @@ export function PolicyConfirmDialog({
     ? t("settings:ssoConfirmPolicySuspend")
     : t("settings:ssoConfirmPolicySameSet");
   return (
-    <DialogShell
+    <SettingsConfirmDialog
       open={open}
-      title={t("settings:ssoConfirmPolicyTitle")}
-      description={description}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onCancel();
       }}
-    >
-      {hasGroupChanges && (
-        <div className="flex flex-col gap-1 text-sm">
-          {changes.added.length > 0 && (
-            <GroupDelta label={t("settings:ssoGroupsAdded")} groups={changes.added} />
-          )}
-          {changes.removed.length > 0 && (
-            <GroupDelta label={t("settings:ssoGroupsRemoved")} groups={changes.removed} />
-          )}
-        </div>
-      )}
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" onClick={onCancel}>
-          {t("common:cancel")}
-        </Button>
-        <Button disabled={busy} onClick={onConfirm} data-testid="sso-policy-save-confirm">
-          {hasGroupChanges ? t("settings:ssoSaveAndSuspend") : t("settings:ssoSaveLive")}
-        </Button>
-      </div>
-    </DialogShell>
-  );
-}
-
-function DialogShell({
-  open,
-  title,
-  description,
-  onOpenChange,
-  children,
-}: {
-  open: boolean;
-  title: string;
-  description: string;
-  onOpenChange: (open: boolean) => void;
-  children: ReactNode;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="sso-policy-confirm-dialog">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-3">{children}</div>
-      </DialogContent>
-    </Dialog>
+      title={t("settings:ssoConfirmPolicyTitle")}
+      description={description}
+      confirmLabel={hasGroupChanges ? t("settings:ssoSaveAndSuspend") : t("settings:ssoSaveLive")}
+      pending={busy}
+      onConfirm={onConfirm}
+      contentTestId="sso-policy-confirm-dialog"
+      confirmTestId="sso-policy-save-confirm"
+    />
   );
 }

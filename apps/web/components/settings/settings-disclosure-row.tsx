@@ -55,6 +55,8 @@ type SettingsDisclosureRowProps = {
   revealToken?: number;
   discoveryTargetId?: string;
   testId?: string;
+  /** A control beside the disclosure toggle, such as a switch. */
+  control?: ReactNode;
   children: ReactNode;
 };
 
@@ -71,6 +73,7 @@ export function SettingsDisclosureRow({
   revealToken = 0,
   discoveryTargetId,
   testId,
+  control,
   children,
 }: SettingsDisclosureRowProps) {
   const [open, setOpen] = useState(false);
@@ -105,36 +108,47 @@ export function SettingsDisclosureRow({
         const dirty = isDirty || publishedDirty || nestedIsDirty;
         return (
           <div ref={setRoot} data-testid={testId} data-settings-dirty={dirty}>
-            <button
-              type="button"
-              aria-expanded={open}
-              aria-controls={contentId}
-              onClick={() => setOpen((value) => !value)}
-              className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <span className="min-w-0 flex-1">
-                <span className={cn("block", SETTINGS_TYPOGRAPHY.fieldLabel)}>{label}</span>
-                {description && (
-                  <span className={cn("block", SETTINGS_TYPOGRAPHY.fieldDescription)}>
-                    {description}
-                  </span>
+            <div className="flex min-h-11 items-center gap-3">
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={contentId}
+                onClick={() => setOpen((value) => !value)}
+                className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className={cn("block", SETTINGS_TYPOGRAPHY.fieldLabel)}>{label}</span>
+                  {description && (
+                    <span className={cn("block", SETTINGS_TYPOGRAPHY.fieldDescription)}>
+                      {description}
+                    </span>
+                  )}
+                </span>
+                {dirty && <UnsavedChangesBadge />}
+                {hasError && (
+                  <IconAlertCircle
+                    className="size-4 shrink-0 text-destructive"
+                    aria-hidden="true"
+                  />
                 )}
-              </span>
-              {dirty && <UnsavedChangesBadge />}
-              {hasError && (
-                <IconAlertCircle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
-              )}
-              <span className={cn("max-w-[50%] truncate", SETTINGS_TYPOGRAPHY.meta)}>
-                {summary ?? published}
-              </span>
-              <IconChevronRight
-                aria-hidden="true"
-                className={cn(
-                  "size-4 shrink-0 text-muted-foreground transition-transform",
-                  open && "rotate-90",
-                )}
-              />
-            </button>
+                <span
+                  className={cn(
+                    "flex max-w-[50%] min-w-0 shrink-0 items-center gap-2 truncate text-right",
+                    SETTINGS_TYPOGRAPHY.meta,
+                  )}
+                >
+                  {summary ?? published}
+                </span>
+                <IconChevronRight
+                  aria-hidden="true"
+                  className={cn(
+                    "size-4 shrink-0 text-muted-foreground transition-transform",
+                    open && "rotate-90",
+                  )}
+                />
+              </button>
+              {control && <div className="flex shrink-0 items-center">{control}</div>}
+            </div>
             <div id={contentId} hidden={!open} className={cn("min-w-0 pb-3", UNFRAMED_EDITOR)}>
               <RowContext.Provider value={publisher}>{children}</RowContext.Provider>
             </div>

@@ -1564,5 +1564,6 @@
   "installationAuthEnableAction": "Activer",
   "installationAuthDisableAction": "Désactiver",
   "executorPolicyAllowType": "Autoriser {{type}}",
-  "executorPolicyTypes": "Types d'exécuteur"
+  "executorPolicyTypes": "Types d'exécuteur",
+  "featureToggleRestartNeeded": "Redémarrage requis"
 }

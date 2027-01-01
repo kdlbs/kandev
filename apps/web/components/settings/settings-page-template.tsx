@@ -28,6 +28,7 @@ type SettingsPageTemplateProps = {
   saveRevision?: SettingsSaveRevision;
   canSave?: boolean;
   invalidReason?: string;
+  invalidFields?: { elementId: string; message: string }[];
   onDiscard?: () => void;
   showSaveButton?: boolean;
   showPageChrome?: boolean;
@@ -47,6 +48,7 @@ export function SettingsPageTemplate({
   saveRevision = 0,
   canSave = true,
   invalidReason,
+  invalidFields,
   onDiscard,
   showSaveButton = true,
   showPageChrome = true,
@@ -60,6 +62,7 @@ export function SettingsPageTemplate({
     isDirty: showSaveButton && isDirty,
     canSave,
     invalidReason,
+    invalidFields,
     save: async () => {
       await onSave();
     },

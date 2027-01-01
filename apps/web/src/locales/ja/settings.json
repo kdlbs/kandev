@@ -1873,5 +1873,6 @@
   "utilityEditAgent": "{{name}}を編集",
   "utilityDeleteAgent": "{{name}}を削除",
   "utilityLoadFailed": "ユーティリティエージェントを読み込めませんでした。",
-  "utilityRefreshFailed": "ユーティリティエージェントを更新できませんでした。"
+  "utilityRefreshFailed": "ユーティリティエージェントを更新できませんでした。",
+  "installation": "インストール"
 }

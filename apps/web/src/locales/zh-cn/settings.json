@@ -1873,5 +1873,6 @@
   "utilityEditAgent": "编辑 {{name}}",
   "utilityDeleteAgent": "删除 {{name}}",
   "utilityLoadFailed": "无法加载实用代理。",
-  "utilityRefreshFailed": "无法刷新实用代理。"
+  "utilityRefreshFailed": "无法刷新实用代理。",
+  "installation": "安装"
 }

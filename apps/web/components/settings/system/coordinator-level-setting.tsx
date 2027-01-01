@@ -2,20 +2,11 @@
 
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@kandev/ui/alert-dialog";
 import { Button } from "@kandev/ui/button";
 import { CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { IconLock, IconRefresh } from "@tabler/icons-react";
 import { SettingsCard } from "@/components/settings/settings-card";
+import { SettingsConfirmDialog } from "@/components/settings/settings-dialog";
 import {
   settingsActionClassName,
   settingsControlClassName,
@@ -193,36 +184,28 @@ function CoordinatorLevelConfirmDialog({
 }) {
   const { t } = useTranslation();
   return (
-    <AlertDialog open={pendingLevel !== null} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent
-        data-testid="coordinator-level-confirm-dialog"
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          onRestoreFocus();
-        }}
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t("system:coordinatorLevelConfirmTitle")}</AlertDialogTitle>
-          <AlertDialogDescription className="text-left">
-            {pendingLevel === "measured"
-              ? t("system:coordinatorLevelConfirmMeasured")
-              : t("system:coordinatorLevelConfirmAutonomy")}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel className="cursor-pointer">{t("common:cancel")}</AlertDialogCancel>
-          <AlertDialogAction
-            className="cursor-pointer"
-            data-testid="coordinator-level-confirm"
-            onClick={() => {
-              if (pendingLevel) onConfirm(pendingLevel);
-            }}
-          >
-            {t("system:coordinatorLevelConfirmAction")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <SettingsConfirmDialog
+      open={pendingLevel !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t("system:coordinatorLevelConfirmTitle")}
+      description={
+        pendingLevel === "measured"
+          ? t("system:coordinatorLevelConfirmMeasured")
+          : t("system:coordinatorLevelConfirmAutonomy")
+      }
+      confirmLabel={t("system:coordinatorLevelConfirmAction")}
+      onConfirm={() => {
+        if (pendingLevel) onConfirm(pendingLevel);
+      }}
+      contentTestId="coordinator-level-confirm-dialog"
+      confirmTestId="coordinator-level-confirm"
+      getReturnFocus={() => {
+        onRestoreFocus();
+        return null;
+      }}
+    />
   );
 }
 

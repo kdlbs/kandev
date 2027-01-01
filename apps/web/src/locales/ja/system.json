@@ -1533,5 +1533,6 @@
   "installationAuthEnableAction": "有効にする",
   "installationAuthDisableAction": "無効にする",
   "executorPolicyAllowType": "{{type}}を許可",
-  "executorPolicyTypes": "エグゼキュータの種類"
+  "executorPolicyTypes": "エグゼキュータの種類",
+  "featureToggleRestartNeeded": "再起動が必要です"
 }

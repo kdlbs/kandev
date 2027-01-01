@@ -1873,5 +1873,6 @@
   "utilityEditAgent": "{{name}} 편집",
   "utilityDeleteAgent": "{{name}} 삭제",
   "utilityLoadFailed": "유틸리티 에이전트를 불러올 수 없습니다.",
-  "utilityRefreshFailed": "유틸리티 에이전트를 새로 고칠 수 없습니다."
+  "utilityRefreshFailed": "유틸리티 에이전트를 새로 고칠 수 없습니다.",
+  "installation": "설치"
 }

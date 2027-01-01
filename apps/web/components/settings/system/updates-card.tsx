@@ -2,17 +2,8 @@
 
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@kandev/ui/alert-dialog";
+import { useState } from "react";
+import { SettingsConfirmDialog } from "@/components/settings/settings-dialog";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
@@ -407,37 +398,33 @@ interface ApplyUpdateDialogProps {
 
 function ApplyUpdateDialog({ showApply, latest, onApply, desktop }: ApplyUpdateDialogProps) {
   const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
   if (!showApply) return null;
   return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <Button size="sm" className="cursor-pointer" data-testid="system-updates-apply">
-          <IconDownload className="h-3.5 w-3.5 mr-1" />
-          {t("system:updatesApply")}
-        </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t("system:updatesApplyConfirmTitle")}</AlertDialogTitle>
-          <AlertDialogDescription className="text-left">
-            {/* The version is a value. */}
-            {desktop
-              ? t("system:updatesApplyConfirmDesktop", { version: latest })
-              : t("system:updatesApplyConfirmService", { version: latest })}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel className="cursor-pointer">{t("common:cancel")}</AlertDialogCancel>
-          <AlertDialogAction
-            className="cursor-pointer"
-            onClick={() => void onApply()}
-            data-testid="system-updates-apply-confirm"
-          >
-            {t("system:updatesApply")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <>
+      <Button
+        size="sm"
+        className="cursor-pointer"
+        data-testid="system-updates-apply"
+        onClick={() => setOpen(true)}
+      >
+        <IconDownload className="mr-1 h-3.5 w-3.5" />
+        {t("system:updatesApply")}
+      </Button>
+      <SettingsConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={t("system:updatesApplyConfirmTitle")}
+        description={
+          desktop
+            ? t("system:updatesApplyConfirmDesktop", { version: latest })
+            : t("system:updatesApplyConfirmService", { version: latest })
+        }
+        confirmLabel={t("system:updatesApply")}
+        confirmTestId="system-updates-apply-confirm"
+        onConfirm={() => onApply()}
+      />
+    </>
   );
 }
 

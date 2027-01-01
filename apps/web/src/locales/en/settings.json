@@ -1873,5 +1873,6 @@
   "utilityEditAgent": "Edit {{name}}",
   "utilityDeleteAgent": "Delete {{name}}",
   "utilityLoadFailed": "Could not load utility agents.",
-  "utilityRefreshFailed": "Could not refresh utility agents."
+  "utilityRefreshFailed": "Could not refresh utility agents.",
+  "installation": "Installation"
 }

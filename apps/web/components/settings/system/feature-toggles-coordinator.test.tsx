@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeFlagState } from "@/lib/types/runtime-flags";
@@ -38,6 +39,8 @@ vi.mock("@kandev/ui/switch", () => ({
 }));
 
 vi.mock("../settings-save-provider", () => ({
+  SettingsSaveDirtyScope: ({ children }: { children: (dirty: boolean) => ReactNode }) =>
+    children(false),
   useSettingsSaveContributor: (contributor: SettingsSaveContributor) => {
     saveContributor = contributor;
   },

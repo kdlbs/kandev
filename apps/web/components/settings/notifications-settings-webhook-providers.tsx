@@ -67,12 +67,14 @@ function WebhookProviderForm({
         data-settings-dirty={nameIsDirty}
       />
       <Input
+        id="notification-webhook-url"
         value={url}
         onChange={(event) => onUrlChange(event.target.value)}
         placeholder={t("settings:webhookUrl")}
         data-settings-dirty={urlIsDirty}
       />
       <Textarea
+        id="notification-webhook-headers"
         value={headers}
         onChange={(event) => onHeadersChange(event.target.value)}
         placeholder={t("settings:webhookHeadersPlaceholder")}

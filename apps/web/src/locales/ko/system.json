@@ -1533,5 +1533,6 @@
   "installationAuthEnableAction": "사용",
   "installationAuthDisableAction": "사용 안 함",
   "executorPolicyAllowType": "{{type}} 허용",
-  "executorPolicyTypes": "실행기 유형"
+  "executorPolicyTypes": "실행기 유형",
+  "featureToggleRestartNeeded": "재시작 필요"
 }

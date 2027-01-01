@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Separator } from "@kandev/ui/separator";
 import { useTranslation } from "react-i18next";
 import { SettingsGroup } from "@/components/settings/settings-group";
 import {
@@ -35,9 +34,8 @@ function DatabasePanel() {
   const stats = useDatabaseStats();
   const isAdmin = useIsAdmin();
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <DatabaseCleanup />
-      <Separator />
       <DatabaseStatsCard stats={stats} isAdmin={isAdmin} />
     </div>
   );

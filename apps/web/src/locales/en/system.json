@@ -1533,5 +1533,6 @@
   "installationAuthEnableAction": "Enable",
   "installationAuthDisableAction": "Disable",
   "executorPolicyAllowType": "Allow {{type}}",
-  "executorPolicyTypes": "Executor types"
+  "executorPolicyTypes": "Executor types",
+  "featureToggleRestartNeeded": "Restart needed"
 }

@@ -472,22 +472,10 @@ describe("system type-to-confirm dialogs under the pseudo-locale", () => {
     await activateLocale("en");
   });
 
-  /**
-   * `Close` is `@kandev/ui`'s own `DialogContent` dismiss button. Localizing it
-   * needs a strings-provider seam in that package (see docs/i18n.md, "Shared
-   * UI"), so it is expected here rather than filtered out — if the package ever
-   * gains that seam, this assertion is what tells us to drop it.
-   */
-  const UI_PACKAGE_CLOSE = "Close";
-
   it("leaves only the RESET token unaccented in the factory-reset dialog", () => {
     renderFactoryReset();
     // `<data-dir>/backups/` is a path placeholder and stays a value.
-    expect(unlocalizedText().sort()).toEqual([
-      "<data-dir>/backups/",
-      UI_PACKAGE_CLOSE,
-      FACTORY_RESET_TOKEN,
-    ]);
+    expect(unlocalizedText().sort()).toEqual(["<data-dir>/backups/", FACTORY_RESET_TOKEN]);
     // Still typeable, and still announced, under a non-English locale.
     expect(screen.getByTestId(FACTORY_RESET_INPUT_TEST_ID).getAttribute("aria-label")).toContain(
       FACTORY_RESET_TOKEN,
@@ -496,7 +484,7 @@ describe("system type-to-confirm dialogs under the pseudo-locale", () => {
 
   it("leaves only the RESTORE token and the snapshot name unaccented", () => {
     render(<RestoreDialog open onOpenChange={vi.fn()} name="snapshot-1.db" />);
-    expect(unlocalizedText().sort()).toEqual([UI_PACKAGE_CLOSE, "RESTORE", "snapshot-1.db"]);
+    expect(unlocalizedText().sort()).toEqual(["RESTORE", "snapshot-1.db"]);
     expect(screen.getByTestId("system-restore-input").getAttribute("aria-label")).toContain(
       "RESTORE",
     );

@@ -1,25 +1,12 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-} from "@kandev/ui/drawer";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import { useThemeImport } from "@/hooks/domains/plugins/use-theme-import";
 import { useTheme } from "@/components/theme/app-theme";
 import { APPEARANCE_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/preferences";
@@ -29,6 +16,7 @@ import type { ThemeReview } from "@/lib/api/domains/themes-api";
 // i18n-exempt: illustrative JavaScript source for the theme syntax preview.
 const SAMPLE = { declaration: "const ", assignment: "message = ", value: '"Hello"' };
 const THEME_ACCEPT = ".json,.jsonc,.tar.gz,.tgz";
+const ACTION_CLASS = "cursor-pointer";
 export function ThemeImportDialog({
   open,
   onOpenChange,
@@ -53,94 +41,64 @@ export function ThemeImportDialog({
     if (install.busy) return;
     onOpenChange(value);
   };
-  const body = (
-    <ThemeImportBody install={install} base={base} setBase={setBase} setFile={setFile} />
-  );
-  const footer = (
-    <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-      <Button
-        variant="outline"
-        className="min-h-11 cursor-pointer"
-        disabled={install.busy}
-        onClick={() => changeOpen(false)}
-      >
-        {t("common:close")}
-      </Button>
-      {install.installed ? (
-        <Button asChild className="min-h-11">
-          <Link href={APPEARANCE_SETTINGS_HREF} onClick={() => onOpenChange(false)}>
-            {t("settings:appearance")}
-          </Link>
-        </Button>
-      ) : (
+  return (
+    <SettingsDialog
+      open={open}
+      onOpenChange={changeOpen}
+      title={t("plugins:themeImport")}
+      description={t("plugins:themeImportDescription")}
+      footer={
         <>
           <Button
+            type="button"
             variant="outline"
-            data-testid="theme-review"
-            className="min-h-11 cursor-pointer"
-            disabled={install.busy || !file}
-            onClick={() => void install.prepare(file, base === "auto" ? undefined : base)}
+            className={settingsActionClassName(ACTION_CLASS)}
+            disabled={install.busy}
+            onClick={() => changeOpen(false)}
           >
-            {t("plugins:themeReview")}
+            {t("common:close")}
           </Button>
-          {install.review && (
-            <Button
-              data-testid="theme-confirm"
-              className="min-h-11 cursor-pointer"
-              disabled={install.busy}
-              onClick={async () => {
-                if (await install.commit()) {
-                  refreshThemes();
-                  onInstalled?.();
-                }
-              }}
-            >
-              {t("plugins:themeInstall")}
+          {install.installed ? (
+            <Button asChild className={settingsActionClassName(ACTION_CLASS)}>
+              <Link href={APPEARANCE_SETTINGS_HREF} onClick={() => onOpenChange(false)}>
+                {t("settings:appearance")}
+              </Link>
             </Button>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                data-testid="theme-review"
+                className={settingsActionClassName(ACTION_CLASS)}
+                disabled={install.busy || !file}
+                onClick={() => void install.prepare(file, base === "auto" ? undefined : base)}
+              >
+                {t("plugins:themeReview")}
+              </Button>
+              {install.review && (
+                <Button
+                  type="button"
+                  data-testid="theme-confirm"
+                  className={settingsActionClassName(ACTION_CLASS)}
+                  disabled={install.busy}
+                  onClick={async () => {
+                    if (await install.commit()) {
+                      refreshThemes();
+                      onInstalled?.();
+                    }
+                  }}
+                >
+                  {t("plugins:themeInstall")}
+                </Button>
+              )}
+            </>
           )}
         </>
-      )}
-    </div>
-  );
-  return <ThemeImportFrame open={open} changeOpen={changeOpen} body={body} footer={footer} />;
-}
-function ThemeImportFrame({
-  open,
-  changeOpen,
-  body,
-  footer,
-}: {
-  open: boolean;
-  changeOpen: (open: boolean) => void;
-  body: ReactNode;
-  footer: ReactNode;
-}) {
-  const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
-  if (isMobile)
-    return (
-      <Drawer open={open} onOpenChange={changeOpen}>
-        <DrawerContent className="flex h-[100dvh] max-h-[100dvh] flex-col rounded-none">
-          <DrawerHeader className="shrink-0">
-            <DrawerTitle>{t("plugins:themeImport")}</DrawerTitle>
-            <DrawerDescription>{t("plugins:themeImportDescription")}</DrawerDescription>
-          </DrawerHeader>
-          {body}
-          {footer}
-        </DrawerContent>
-      </Drawer>
-    );
-  return (
-    <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
-        <DialogHeader className="shrink-0 p-4 pr-10">
-          <DialogTitle>{t("plugins:themeImport")}</DialogTitle>
-          <DialogDescription>{t("plugins:themeImportDescription")}</DialogDescription>
-        </DialogHeader>
-        {body}
-        {footer}
-      </DialogContent>
-    </Dialog>
+      }
+    >
+      <ThemeImportBody install={install} base={base} setBase={setBase} setFile={setFile} />
+    </SettingsDialog>
   );
 }
 

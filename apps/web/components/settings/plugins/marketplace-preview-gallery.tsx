@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { IconChevronLeft, IconChevronRight, IconMaximize, IconPhoto } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { useTranslation } from "react-i18next";
 import type { MarketplacePreview } from "@/lib/types/plugins";
 
@@ -100,17 +100,19 @@ export function MarketplacePreviewGallery({ previews }: { previews?: Marketplace
           ))}
         </div>
       )}
-      <Dialog open={expanded} onOpenChange={setExpanded}>
-        <DialogContent className="max-w-5xl">
-          <DialogTitle>{t("plugins:previewImages")}</DialogTitle>
-          <img
-            src={selected.url}
-            alt={selected.alt}
-            className="max-h-[75vh] w-full object-contain"
-            referrerPolicy="no-referrer"
-          />
-        </DialogContent>
-      </Dialog>
+      <SettingsDialog
+        open={expanded}
+        onOpenChange={setExpanded}
+        title={t("plugins:previewImages")}
+        size="wide"
+      >
+        <img
+          src={selected.url}
+          alt={selected.alt}
+          className="max-h-[75vh] w-full object-contain"
+          referrerPolicy="no-referrer"
+        />
+      </SettingsDialog>
     </div>
   );
 }

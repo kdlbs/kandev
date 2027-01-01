@@ -1533,5 +1533,6 @@
   "installationAuthEnableAction": "启用",
   "installationAuthDisableAction": "禁用",
   "executorPolicyAllowType": "允许 {{type}}",
-  "executorPolicyTypes": "执行器类型"
+  "executorPolicyTypes": "执行器类型",
+  "featureToggleRestartNeeded": "需要重启"
 }

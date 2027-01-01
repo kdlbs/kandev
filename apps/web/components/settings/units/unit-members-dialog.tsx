@@ -5,14 +5,8 @@ import { useTranslation } from "react-i18next";
 import { IconTrash } from "@tabler/icons-react";
 import { SettingsNativeSelect } from "@/components/settings/settings-native-select";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
 import { Combobox } from "@/components/combobox";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { useAssignablePeople } from "@/hooks/domains/users/use-assignable-people";
 import {
   listUnitMembers,
@@ -27,10 +21,7 @@ import {
   settingsActionClassName,
   settingsControlClassName,
 } from "@/components/settings/settings-control";
-import {
-  SettingsErrorText,
-  SettingsFieldDescription,
-} from "@/components/settings/settings-typography";
+import { SettingsFieldDescription } from "@/components/settings/settings-typography";
 
 type Props = {
   unit: OrgUnit | null;
@@ -131,46 +122,52 @@ export function UnitMembersDialog({ unit, busy, onClose, onAdd, onRemove }: Prop
   };
   const roleLabel = (value: string) => roleLabels[value] ?? value;
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent data-testid="unit-members-dialog" className="max-h-[90dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{t("settings:unitMembersTitle", { unit: unit.name })}</DialogTitle>
-          <DialogDescription>{t("settings:unitMembersDescription")}</DialogDescription>
-        </DialogHeader>
-        {error && <SettingsErrorText role="alert">{error}</SettingsErrorText>}
-        <div className="flex flex-col gap-2">
-          {rows.length === 0 && (
-            <p className="text-muted-foreground text-sm">{t("settings:unitNoMembers")}</p>
-          )}
-          {rows.map((row) => (
-            <UnitMemberRow
-              key={row.user_id}
-              unit={unit}
-              row={row}
-              busy={busy}
-              roleLabel={roleLabel}
-              nameFor={nameFor}
-              onAdd={onAdd}
-              onRemove={onRemove}
-              reload={reload}
-            />
-          ))}
-        </div>
-        <SettingsFieldDescription>{t("settings:ssoManagedReadOnlyHelp")}</SettingsFieldDescription>
-        <AddMemberControls
-          unit={unit}
-          busy={busy}
-          userId={userId}
-          role={role}
-          setUserId={setUserId}
-          setRole={setRole}
-          roleLabel={roleLabel}
-          people={people}
-          onAdd={onAdd}
-          reload={reload}
-        />
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t("settings:unitMembersTitle", { unit: unit.name })}
+      description={t("settings:unitMembersDescription")}
+      contentTestId="unit-members-dialog"
+    >
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-col gap-2">
+        {rows.length === 0 && (
+          <p className="text-sm text-muted-foreground">{t("settings:unitNoMembers")}</p>
+        )}
+        {rows.map((row) => (
+          <UnitMemberRow
+            key={row.user_id}
+            unit={unit}
+            row={row}
+            busy={busy}
+            roleLabel={roleLabel}
+            nameFor={nameFor}
+            onAdd={onAdd}
+            onRemove={onRemove}
+            reload={reload}
+          />
+        ))}
+      </div>
+      <SettingsFieldDescription>{t("settings:ssoManagedReadOnlyHelp")}</SettingsFieldDescription>
+      <AddMemberControls
+        unit={unit}
+        busy={busy}
+        userId={userId}
+        role={role}
+        setUserId={setUserId}
+        setRole={setRole}
+        roleLabel={roleLabel}
+        people={people}
+        onAdd={onAdd}
+        reload={reload}
+      />
+    </SettingsDialog>
   );
 }
 

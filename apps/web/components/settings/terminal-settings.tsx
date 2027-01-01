@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { IconTerminal2 } from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
-import { CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
 import {
@@ -16,9 +15,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@kandev/ui/select";
-import { Separator } from "@kandev/ui/separator";
 import { SettingsSection } from "@/components/settings/settings-section";
-import { SettingsCard } from "@/components/settings/settings-card";
+import { SettingsRow } from "@/components/settings/settings-group";
+import { useSettingsTargetRegistration } from "@/components/settings/settings-target-provider";
 import { ShellSettingsCard } from "@/components/settings/shell-settings-card";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { updateUserSettings } from "@/lib/api";
@@ -115,41 +114,36 @@ function TerminalFontSizeCard({
   const handleFontSizeBlur = () => {
     onChange(normalizeTerminalFontSize(fontSize, 13));
   };
-
   return (
-    <SettingsCard
+    <SettingsRow
       isDirty={isDirty}
       discoveryTargetId={TERMINAL_FONT_SIZE_TARGET}
       data-testid="terminal-font-size-card"
-    >
-      <CardHeader>
-        <CardTitle className="text-base">{t("settings:terminalFontSize")}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-2">
-          <Label htmlFor="terminal-font-size">{t("settings:fontSize")}</Label>
-          <div className="flex items-center gap-3">
-            <Input
-              id="terminal-font-size"
-              type="number"
-              min={8}
-              max={24}
-              value={fontSize}
-              data-settings-dirty={isDirty}
-              onChange={(e) => onChange(Number(e.target.value))}
-              onBlur={handleFontSizeBlur}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleFontSizeBlur();
-              }}
-              className="w-20"
-              data-testid="terminal-font-size-input"
-            />
-            <span className="text-xs text-muted-foreground">{t("settings:pxRange")}</span>
-          </div>
-          <p className="text-xs text-muted-foreground">{t("settings:setTheFontSizeForThe")}</p>
+      label={t("settings:terminalFontSize")}
+      description={t("settings:setTheFontSizeForThe")}
+      controlId="terminal-font-size"
+      controlWidth="short"
+      control={
+        <div className="flex items-center gap-3">
+          <Input
+            id="terminal-font-size"
+            type="number"
+            min={8}
+            max={24}
+            value={fontSize}
+            data-settings-dirty={isDirty}
+            onChange={(e) => onChange(Number(e.target.value))}
+            onBlur={handleFontSizeBlur}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") handleFontSizeBlur();
+            }}
+            className="w-20"
+            data-testid="terminal-font-size-input"
+          />
+          <span className="text-xs text-muted-foreground">{t("settings:pxRange")}</span>
         </div>
-      </CardContent>
-    </SettingsCard>
+      }
+    />
   );
 }
 
@@ -165,6 +159,7 @@ function TerminalFontCard({
   onChange: (fontFamily: string | null, editor: TerminalFontEditor) => void;
 }) {
   const { t } = useTranslation();
+  const registerTarget = useSettingsTargetRegistration(TERMINAL_FONT_FAMILY_TARGET);
   const { isCustom, customValue } = editor;
 
   const handleSelectChange = (value: string) => {
@@ -184,51 +179,43 @@ function TerminalFontCard({
   const selectValue = isCustom ? CUSTOM_VALUE : fontFamily || "default";
 
   return (
-    <SettingsCard
-      isDirty={isDirty}
-      discoveryTargetId={TERMINAL_FONT_FAMILY_TARGET}
+    <div
+      ref={registerTarget}
+      data-settings-dirty={isDirty}
       data-testid="terminal-font-card"
+      className="space-y-3 py-3"
     >
-      <CardHeader>
-        <CardTitle className="text-base">{t("settings:terminalFont")}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-3">
-          <Label htmlFor="terminal-font">{t("settings:fontFamily")}</Label>
-          <Select value={selectValue} onValueChange={handleSelectChange}>
-            <SelectTrigger
-              id="terminal-font"
-              data-testid="terminal-font-select"
-              data-settings-dirty={isDirty}
-            >
-              <SelectValue placeholder={t("settings:default")} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="default">{t("settings:defaultMenloMonaco")}</SelectItem>
-              <FontGroupOptions />
-              <SelectSeparator />
-              <SelectItem value={CUSTOM_VALUE}>{t("settings:customEllipsis")}</SelectItem>
-            </SelectContent>
-          </Select>
-          {isCustom && (
-            <Input
-              placeholder={t("settings:customFontExample")}
-              value={customValue}
-              data-settings-dirty={isDirty}
-              onChange={(e) => onChange(fontFamily, { ...editor, customValue: e.target.value })}
-              onBlur={handleCustomBlur}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleCustomBlur();
-              }}
-              data-testid="terminal-font-custom-input"
-            />
-          )}
-          <p className="text-xs text-muted-foreground">
-            {t("settings:chooseAMonospaceFontForThe")}
-          </p>
-        </div>
-      </CardContent>
-    </SettingsCard>
+      <Label htmlFor="terminal-font">{t("settings:fontFamily")}</Label>
+      <Select value={selectValue} onValueChange={handleSelectChange}>
+        <SelectTrigger
+          id="terminal-font"
+          data-testid="terminal-font-select"
+          data-settings-dirty={isDirty}
+        >
+          <SelectValue placeholder={t("settings:default")} />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="default">{t("settings:defaultMenloMonaco")}</SelectItem>
+          <FontGroupOptions />
+          <SelectSeparator />
+          <SelectItem value={CUSTOM_VALUE}>{t("settings:customEllipsis")}</SelectItem>
+        </SelectContent>
+      </Select>
+      {isCustom && (
+        <Input
+          placeholder={t("settings:customFontExample")}
+          value={customValue}
+          data-settings-dirty={isDirty}
+          onChange={(e) => onChange(fontFamily, { ...editor, customValue: e.target.value })}
+          onBlur={handleCustomBlur}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") handleCustomBlur();
+          }}
+          data-testid="terminal-font-custom-input"
+        />
+      )}
+      <p className="text-xs text-muted-foreground">{t("settings:chooseAMonospaceFontForThe")}</p>
+    </div>
   );
 }
 
@@ -243,33 +230,32 @@ function TerminalLinksCard({
 }) {
   const { t } = useTranslation();
   return (
-    <SettingsCard
+    <SettingsRow
       isDirty={isDirty}
       discoveryTargetId={TERMINAL_LINKS_TARGET}
       data-testid="terminal-links-card"
-    >
-      <CardHeader>
-        <CardTitle className="text-base">{t("settings:terminalLinks")}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-2">
-          <Label htmlFor="terminal-link-behavior">{t("settings:openLinksIn")}</Label>
-          <Select
-            value={value}
-            onValueChange={(next) => onChange(next as "new_tab" | "browser_panel")}
+      label={t("settings:terminalLinks")}
+      description={t("settings:clickAUrlInTheTerminal")}
+      controlId="terminal-link-behavior"
+      control={
+        <Select
+          value={value}
+          onValueChange={(next) => onChange(next as "new_tab" | "browser_panel")}
+        >
+          <SelectTrigger
+            id="terminal-link-behavior"
+            data-settings-dirty={isDirty}
+            className="w-full"
           >
-            <SelectTrigger id="terminal-link-behavior" data-settings-dirty={isDirty}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="new_tab">{t("settings:newBrowserTab")}</SelectItem>
-              <SelectItem value="browser_panel">{t("settings:builtInBrowserPanel")}</SelectItem>
-            </SelectContent>
-          </Select>
-          <p className="text-xs text-muted-foreground">{t("settings:clickAUrlInTheTerminal")}</p>
-        </div>
-      </CardContent>
-    </SettingsCard>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="new_tab">{t("settings:newBrowserTab")}</SelectItem>
+            <SelectItem value="browser_panel">{t("settings:builtInBrowserPanel")}</SelectItem>
+          </SelectContent>
+        </Select>
+      }
+    />
   );
 }
 
@@ -302,7 +288,9 @@ export function TerminalSettings() {
       draft.terminalFontSize !== saved.terminalFontSize ||
       draft.terminalLinkBehavior !== saved.terminalLinkBehavior,
     canSave: Number.isFinite(draft.terminalFontSize),
-    invalidReason: t("settings:terminalFontSizeMustBeA"),
+    invalidFields: Number.isFinite(draft.terminalFontSize)
+      ? undefined
+      : [{ elementId: "terminal-font-size", message: t("settings:terminalFontSizeMustBeA") }],
     save: async () => {
       const submitted = {
         ...draft,
@@ -332,7 +320,7 @@ export function TerminalSettings() {
   });
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <ShellSettingsCard
         preferredShell={draft.preferredShell}
         isDirty={draft.preferredShell !== saved.preferredShell}
@@ -342,8 +330,6 @@ export function TerminalSettings() {
         shellLoaded={shellSettings.loaded}
         shellOptions={shellSettings.shellOptions ?? []}
       />
-
-      <Separator />
 
       <SettingsSection
         icon={<IconTerminal2 className="h-5 w-5" />}

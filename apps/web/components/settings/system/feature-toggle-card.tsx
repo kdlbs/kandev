@@ -4,14 +4,13 @@ import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
-import { CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { Switch } from "@kandev/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { IconAlertTriangle, IconFlask, IconLock, IconRefresh } from "@tabler/icons-react";
 import type { TFunction } from "i18next";
 import type { RuntimeFlagState } from "@/lib/types/runtime-flags";
 import { runtimeFlagRunningValue } from "./runtime-flag-groups";
-import { SettingsCard } from "@/components/settings/settings-card";
+import { SettingsDisclosureRow } from "@/components/settings/settings-disclosure-row";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 
 type FeatureToggleCardProps = {
@@ -20,6 +19,7 @@ type FeatureToggleCardProps = {
   persistedFlag?: RuntimeFlagState;
   isDirty?: boolean;
   saving: boolean;
+  error?: ReactNode;
   onChange: (next: boolean) => void;
   onReset: () => void;
   action?: ReactNode;
@@ -27,46 +27,56 @@ type FeatureToggleCardProps = {
 };
 
 export function FeatureToggleCard({
-  flag: definition,
+  flag,
   persistedFlag,
   isDirty = false,
   saving,
+  error,
   onChange,
   onReset,
   action,
   notice,
 }: FeatureToggleCardProps) {
   const { t } = useTranslation();
-  const flag = definition;
   const unavailable = flag.availability?.available === false;
   const disabled = saving || flag.env_locked || !flag.mutable || unavailable;
+  const description = (
+    <span className="block space-y-1">
+      <span className="block text-xs text-muted-foreground">{flag.description}</span>
+      {notice && (
+        <span
+          className="flex items-start gap-2 break-words text-xs leading-5 text-amber-700"
+          data-testid="feature-toggle-dependency-notice"
+        >
+          <IconAlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0">{notice}</span>
+        </span>
+      )}
+    </span>
+  );
   return (
-    <SettingsCard isDirty={isDirty} data-testid={`feature-toggle-${flag.key}`}>
-      <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 space-y-2">
-          <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-            {flag.label}
-            <FlagBadges flag={flag} />
-          </CardTitle>
-          <p className="text-sm text-muted-foreground">{flag.description}</p>
-        </div>
+    <SettingsDisclosureRow
+      label={
+        <span className="flex flex-wrap items-center gap-2">
+          {flag.label}
+          <FlagBadges flag={flag} />
+        </span>
+      }
+      description={description}
+      summary={<ClosedStatus flag={flag} error={error} />}
+      isDirty={isDirty}
+      hasError={Boolean(error)}
+      testId={`feature-toggle-${flag.key}`}
+      control={
         <FeatureToggleSwitch
           flag={flag}
           disabled={disabled}
           isDirty={isDirty}
           onChange={onChange}
         />
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {notice && (
-          <p
-            className="flex items-start gap-2 break-words text-sm leading-6 text-amber-700"
-            data-testid="feature-toggle-dependency-notice"
-          >
-            <IconAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span className="min-w-0">{notice}</span>
-          </p>
-        )}
+      }
+    >
+      <div className="space-y-3 pt-1">
         {flag.risk_description && (
           <p className="text-sm leading-6 text-muted-foreground">{flag.risk_description}</p>
         )}
@@ -80,19 +90,29 @@ export function FeatureToggleCard({
             onClick={onReset}
             className={settingsActionClassName("disabled:cursor-not-allowed")}
           >
-            <IconRefresh className="mr-1 h-3.5 w-3.5" />
+            <IconRefresh className="mr-1 size-3.5" />
             {t("system:featureToggleUseDefault")}
           </Button>
           {action}
-          {flag.env_locked && (
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              <IconLock className="h-3.5 w-3.5" />
-              {t("system:featureToggleEnvControlled")}
-            </span>
-          )}
         </div>
-      </CardContent>
-    </SettingsCard>
+      </div>
+    </SettingsDisclosureRow>
+  );
+}
+
+function ClosedStatus({ flag, error }: { flag: RuntimeFlagState; error?: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {flag.env_locked && (
+        <span className="inline-flex items-center gap-1">
+          <IconLock className="size-3.5 shrink-0" aria-hidden="true" />
+          {t("system:featureToggleEnvControlled")}
+        </span>
+      )}
+      {flag.requires_restart_to_apply && <span>{t("system:featureToggleRestartNeeded")}</span>}
+      {error && <span className="text-destructive">{error}</span>}
+    </>
   );
 }
 
@@ -102,14 +122,14 @@ function FlagBadges({ flag }: { flag: RuntimeFlagState }) {
     <>
       {flag.stability === "experimental" && (
         <Badge variant="secondary" className="gap-1">
-          <IconFlask className="h-3 w-3" />
+          <IconFlask className="size-3" />
           {t("system:featureToggleExperimental")}
         </Badge>
       )}
       {flag.kind === "debug" && <Badge variant="outline">{t("system:featureToggleDebug")}</Badge>}
       {flag.availability?.available === false && (
         <Badge variant="outline" className="gap-1 text-muted-foreground">
-          <IconAlertTriangle className="h-3 w-3" />
+          <IconAlertTriangle className="size-3" />
           {t("system:featureToggleUnavailable")}
         </Badge>
       )}
@@ -159,7 +179,7 @@ function UnavailableNotice({ flag }: { flag: RuntimeFlagState }) {
   const { t } = useTranslation();
   return (
     <p className="flex items-start gap-2 text-sm leading-6 text-amber-700">
-      <IconAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+      <IconAlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       {unavailableReasonMessage(flag.availability?.reason_code, t)}
     </p>
   );
@@ -206,7 +226,6 @@ function FlagMetadata({ flag }: { flag: RuntimeFlagState }) {
   return (
     <div className="flex flex-col gap-2 text-xs text-muted-foreground sm:flex-row sm:flex-wrap sm:items-center">
       <span>{t("system:featureToggleSource", { source: sourceLabel(flag, t) })}</span>
-      {/* `env_var` is the process environment variable name — an identifier. */}
       <span>{t("system:featureToggleEnv", { envVar: flag.env_var })}</span>
       {flag.restart_required && <span>{t("system:featureToggleRequiresRestart")}</span>}
       {flag.requires_restart_to_apply && (

@@ -1533,5 +1533,6 @@
   "installationAuthEnableAction": "Ēńàƀĺē",
   "installationAuthDisableAction": "Ďĩśàƀĺē",
   "executorPolicyAllowType": "Àĺĺōŵ {{type}}",
-  "executorPolicyTypes": "Ēxēćũţōŕ ţŷƥēś"
+  "executorPolicyTypes": "Ēxēćũţōŕ ţŷƥēś",
+  "featureToggleRestartNeeded": "Ŕēśţàŕţ ńēēďēď"
 }

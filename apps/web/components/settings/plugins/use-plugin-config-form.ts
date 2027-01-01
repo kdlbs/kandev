@@ -249,6 +249,17 @@ export function usePluginConfigForm(plugin: PluginRecord | null) {
     canSave: missing.length === 0,
     invalidReason:
       missing.length > 0 ? t("plugins:requiredFields", { fields: missing.join(", ") }) : undefined,
+    invalidFields: fields
+      .filter(
+        (field) =>
+          field.required &&
+          field.type !== "boolean" &&
+          (typeof values[field.name] !== "string" || String(values[field.name]).trim() === ""),
+      )
+      .map((field) => ({
+        elementId: `plugin-config-${field.name}`,
+        message: t("plugins:requiredFields", { fields: field.label }),
+      })),
     revision: JSON.stringify(values),
     handleChange,
     handleSave,

@@ -92,6 +92,7 @@ function SelectedLayoutHeader({
       <div className="min-w-0 flex-1">
         {controller.selectedCustom ? (
           <Input
+            id="layout-profile-name"
             aria-label={t("settings:layoutProfileName")}
             value={controller.selectedCustom.name}
             onChange={(event) => controller.updateSelected({ name: event.target.value })}
@@ -264,7 +265,14 @@ export function LayoutSettings() {
     revision: controller.profilesKey,
     isDirty: controller.isDirty,
     canSave: !invalidName,
-    invalidReason: invalidName ? t("settings:layoutProfileNamesMustNotBe") : undefined,
+    invalidFields: invalidName
+      ? [
+          {
+            elementId: "layout-profile-name",
+            message: t("settings:layoutProfileNamesMustNotBe"),
+          },
+        ]
+      : undefined,
     save: controller.save,
     discard: controller.cancel,
   });
