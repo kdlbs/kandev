@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Give OpenCode profiles separate circuit health by provider and login store. In the profile editor, see when a supported saved login may take priority over `OPENCODE_API_KEY`; set `XDG_DATA_HOME` per profile to use separate saved-login stores.","category":"warning"}
