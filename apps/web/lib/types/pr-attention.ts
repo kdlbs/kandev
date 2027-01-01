@@ -34,6 +34,8 @@ export type PRAttentionTask = {
   task_id: string;
   task_title: string;
   fix_session_id: string;
+  /** Changes when the session finishes another turn. */
+  fix_session_turn_id?: string;
   prs: PRAttentionPR[];
   prs_incomplete: boolean;
   revision?: string;

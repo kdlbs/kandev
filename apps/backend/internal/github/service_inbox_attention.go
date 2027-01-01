@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -130,28 +131,9 @@ func (s *Service) listConnectedInboxAttention(
 	if err != nil {
 		return nil, err
 	}
-	var includeTaskIDs, excludeTaskIDs []string
-	if hiddenOnly {
-		includeTaskIDs = sortedInboxHiddenTaskIDs(hiddenStates)
-		page.HiddenTotal = len(hiddenStates)
-		page.NextWakeAt = inboxAttentionNextWakeAt(hiddenStates)
-		if len(includeTaskIDs) == 0 {
-			page.HiddenTotal = 0
-			page.Health = s.inboxHealthSnapshotContext(ctx, workspace, fingerprint)
-			page.Complete = page.Health.State == inboxHealthReady
-			return page, nil
-		}
-	} else {
-		excludeTaskIDs = hiddenTaskIDs
-		page.HiddenTotal = len(hiddenStates)
-		page.NextWakeAt = inboxAttentionNextWakeAt(hiddenStates)
-	}
-	var rows []*TaskPR
-	if hiddenOnly {
-		rows, err = s.listInboxCandidatesForTaskIDs(ctx, workspace, cursor, scanLimit+1, includeTaskIDs)
-	} else {
-		rows, err = s.listInboxCandidatesExcludingTaskIDs(ctx, workspace, cursor, scanLimit+1, excludeTaskIDs)
-	}
+	page.HiddenTotal = len(hiddenStates)
+	page.NextWakeAt = inboxAttentionNextWakeAt(hiddenStates)
+	rows, err := s.listInboxAttentionRows(ctx, workspace, cursor, scanLimit+1, hiddenTaskIDs, hiddenOnly)
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +168,48 @@ func (s *Service) listConnectedInboxAttention(
 		page.Health = s.inboxHealthSnapshotContext(healthCtx, workspace, fingerprint)
 	}
 	page.Complete = page.Health.State == inboxHealthReady
-	return s.projectInboxAttention(ctx, page, scanRows, boundary, workspace, fingerprint, &settingsCopy, tasks, hiddenStates, hiddenOnly, limit)
+	page, err = s.projectInboxAttention(ctx, page, scanRows, boundary, workspace, fingerprint, &settingsCopy, tasks, hiddenStates, hiddenOnly, limit)
+	if err != nil {
+		return nil, err
+	}
+	scope := &inboxAttentionScope{fingerprint: fingerprint, settings: &settingsCopy}
+	return page, s.setSplitTaskRevisions(ctx, workspace, scope, cursor.TaskID, page.Tasks)
+}
+
+func (s *Service) listInboxAttentionRows(
+	ctx context.Context, workspace string, cursor inboxAttentionCursor, limit int, hiddenTaskIDs []string, hiddenOnly bool,
+) ([]*TaskPR, error) {
+	if hiddenOnly {
+		return s.listInboxCandidatesForTaskIDs(ctx, workspace, cursor, limit, hiddenTaskIDs)
+	}
+	return s.listInboxCandidatesExcludingTaskIDs(ctx, workspace, cursor, limit, hiddenTaskIDs)
+}
+
+// setSplitTaskRevisions gives a task that crosses a page boundary the revision
+// of all its pull requests, or none when it has too many for one.
+func (s *Service) setSplitTaskRevisions(
+	ctx context.Context, workspace string, scope *inboxAttentionScope, continuedTaskID string, tasks []InboxAttentionTask,
+) error {
+	var split []string
+	for _, task := range tasks {
+		if task.PRsIncomplete || task.TaskID == continuedTaskID {
+			split = append(split, task.TaskID)
+		}
+	}
+	if len(split) == 0 {
+		return nil
+	}
+	parts, err := s.actionableInboxParts(ctx, workspace, scope, split)
+	if err != nil {
+		return err
+	}
+	revisions := inboxTaskRevisions(parts)
+	for i := range tasks {
+		if slices.Contains(split, tasks[i].TaskID) {
+			tasks[i].Revision = revisions[tasks[i].TaskID]
+		}
+	}
+	return nil
 }
 
 func (s *Service) projectInboxAttention(
@@ -226,7 +249,7 @@ func (s *Service) projectInboxAttention(
 			last = pr
 			continue
 		}
-		if !appendInboxAttentionPR(page, indexes, pr, task.Title, task.FixSessionID, classified.reasons, limit, prCount) {
+		if !appendInboxAttentionPR(page, indexes, pr, task, classified.reasons, limit, prCount) {
 			page.HasMore = true
 			boundary = pr
 			break
@@ -285,7 +308,7 @@ func inboxTaskEligible(task taskmodels.PRInboxTaskState, pr *TaskPR, workspace s
 	return normalizedResourceHost(pr.GitHubHost) == normalizedResourceHost(settings.GitHubHost) && repositoryInWorkspaceScope(settings, pr.Owner, pr.Repo)
 }
 
-func appendInboxAttentionPR(page *InboxAttentionPage, indexes map[string]int, pr *TaskPR, title, fixSessionID string, reasons []InboxAttentionReason, limit, prCount int) bool {
+func appendInboxAttentionPR(page *InboxAttentionPage, indexes map[string]int, pr *TaskPR, task taskmodels.PRInboxTaskState, reasons []InboxAttentionReason, limit, prCount int) bool {
 	index, exists := indexes[pr.TaskID]
 	if (!exists && len(page.Tasks) >= limit) || prCount >= inboxAttentionMaxLimit {
 		return false
@@ -294,8 +317,8 @@ func appendInboxAttentionPR(page *InboxAttentionPage, indexes map[string]int, pr
 		index = len(page.Tasks)
 		indexes[pr.TaskID] = index
 		page.Tasks = append(page.Tasks, InboxAttentionTask{
-			TaskID: pr.TaskID, TaskTitle: inboxBoundedText(title, 1024),
-			FixSessionID: fixSessionID, PRs: []InboxAttentionPR{},
+			TaskID: pr.TaskID, TaskTitle: inboxBoundedText(task.Title, 1024),
+			FixSessionID: task.FixSessionID, FixSessionTurnID: task.FixSessionTurnID, PRs: []InboxAttentionPR{},
 		})
 	}
 	view, linkComplete := inboxPRView(pr, reasons)

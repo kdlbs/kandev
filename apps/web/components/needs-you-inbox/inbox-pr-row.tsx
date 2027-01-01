@@ -4,6 +4,7 @@ import { Fragment } from "react";
 import { IconCheck } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { useTranslation } from "react-i18next";
+import { MessageSendError } from "@/lib/chat/message-send-error";
 import { useMessageHandler } from "@/hooks/use-message-handler";
 import { useSessionMessageAdmission } from "@/hooks/use-session-message-admission";
 import {
@@ -99,10 +100,17 @@ function useAskAgentToFix(item: InboxPRTask, onChanged: () => void) {
     unavailableMessage: t("task:sessionNotAvailableForInput"),
     failureMessage: t("needsYouInbox:pr.askFailed"),
     failureCode: "pr-fix-message-admission-failed",
+    requirePrimary: true,
+    activity: item.fix_session_turn_id ?? "",
   });
   const ask = () => {
     if (!available || !message) return;
-    void admission.send({ message }).then(onChanged, () => undefined);
+    void admission.send({ message }).then(onChanged, (error) => {
+      // The refreshed row names the new primary session and needs a new selection.
+      if (error instanceof MessageSendError && error.code === "primary-session-changed") {
+        onChanged();
+      }
+    });
   };
   const { status } = admission.state;
   return { available, asked: status === "sent" || status === "queued", status, ask };

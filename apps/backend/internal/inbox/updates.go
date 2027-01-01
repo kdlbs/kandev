@@ -89,6 +89,24 @@ func (s *Service) ListUpdates(ctx context.Context, workspaceID, userID string) (
 	if err != nil {
 		return result, fmt.Errorf("load unread state for inbox updates: %w", err)
 	}
+	items, err := s.withoutVisiblePullRequests(ctx, workspaceID, userID, unreadUpdateItems(candidates, unread, blockedTasks))
+	if err != nil {
+		return result, fmt.Errorf("load pull request items for inbox updates: %w", err)
+	}
+	result.HasMore = candidatesMore || len(items) > updateItemLimit
+	if len(items) > updateItemLimit {
+		items = items[:updateItemLimit]
+	}
+	result.Items = items
+	result.Count = len(items)
+	return result, nil
+}
+
+func unreadUpdateItems(
+	candidates []models.InboxUpdateCandidate,
+	unread map[string]statussummary.SessionUnreadState,
+	blockedTasks map[string]struct{},
+) []UpdateItem {
 	items := make([]UpdateItem, 0, len(candidates))
 	for _, candidate := range candidates {
 		state, ok := unread[candidate.SessionID]
@@ -104,13 +122,30 @@ func (s *Service) ListUpdates(ctx context.Context, workspaceID, userID string) (
 			AgentName: candidate.AgentName, Since: candidate.CompletedAt,
 		})
 	}
-	result.HasMore = candidatesMore || len(items) > updateItemLimit
-	if len(items) > updateItemLimit {
-		items = items[:updateItemLimit]
+	return items
+}
+
+func (s *Service) withoutVisiblePullRequests(
+	ctx context.Context, workspaceID, userID string, items []UpdateItem,
+) ([]UpdateItem, error) {
+	if s.prResolver == nil || len(items) == 0 {
+		return items, nil
 	}
-	result.Items = items
-	result.Count = len(items)
-	return result, nil
+	taskIDs := make([]string, 0, len(items))
+	for _, item := range items {
+		taskIDs = append(taskIDs, item.TaskID)
+	}
+	visible, err := s.prResolver.ListVisibleInboxAttentionTaskIDs(ctx, workspaceID, userID, taskIDs)
+	if err != nil {
+		return nil, err
+	}
+	kept := make([]UpdateItem, 0, len(items))
+	for _, item := range items {
+		if _, ok := visible[item.TaskID]; !ok {
+			kept = append(kept, item)
+		}
+	}
+	return kept, nil
 }
 
 func (s *Service) MarkUpdatesRead(ctx context.Context, workspaceID string, updates []UpdateRead) error {

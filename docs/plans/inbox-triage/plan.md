@@ -115,9 +115,12 @@ candidate without `.changelog/pr-6579.json`, release metadata outside the plan
 inputs that passed separate validation.
 All eight work orders and 26 scenarios have current passing receipts. Focused
 backend and frontend tests, localization checks, desktop and phone E2E, and
-the PostgreSQL 17 permission-query case passed. A known limitation remains:
-when one task's pull requests span pages, the merged revision can be partial;
-Snooze may then be rejected without the incomplete-source disclosure.
+the PostgreSQL 17 permission-query case passed.
+
+Code review then found five defects in primary-session targeting, Updates
+exclusions, partial load failures, accepted ask state, and split-task revisions.
+Their fixes changed the system design, so the receipts above predate the current
+design and need renewal and an independent review.
 
 ## Risks
 

@@ -38,6 +38,7 @@ type Reader interface {
 
 type PRItemResolver interface {
 	ResolveInboxAttentionItem(context.Context, string, string) (string, bool, error)
+	ListVisibleInboxAttentionTaskIDs(ctx context.Context, workspaceID, userID string, taskIDs []string) (map[string]struct{}, error)
 }
 
 type Item struct {

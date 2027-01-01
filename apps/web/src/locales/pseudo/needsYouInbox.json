@@ -53,6 +53,7 @@
   "emptyWithSnoozed_one": "Ńōţĥĩńĝ ĩś ŵàĩţĩńĝ ōń ŷōũ. {{count}} ĩţēḿ ĩś śńōōźēď.",
   "emptyWithSnoozed_other": "Ńōţĥĩńĝ ĩś ŵàĩţĩńĝ ōń ŷōũ. {{count}} ĩţēḿś àŕē śńōōźēď.",
   "snoozedEmpty": "Ńō śńōōźēď ĩţēḿś.",
+  "partialLoadFailed": "Śōḿē ĩţēḿś ćōũĺď ńōţ ƀē ĺōàďēď.",
   "snoozedLoadFailed": "Ćōũĺď ńōţ ĺōàď śńōōźēď ĩţēḿś. Ţŕŷ àĝàĩń.",
   "sourceUnavailable": "{{source}} ćōũĺď ńōţ ƀē ĺōàďēď.",
   "writeAnswer": "Ŵŕĩţē àńśŵēŕ",

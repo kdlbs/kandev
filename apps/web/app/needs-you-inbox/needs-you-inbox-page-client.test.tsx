@@ -1,6 +1,8 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InboxItem } from "@/lib/types/inbox";
+import { attentionTask } from "@/lib/state/slices/pr-attention/test-helpers";
+import type { PRAttentionWorkspaceState } from "@/lib/state/slices/pr-attention/types";
 
 const mocks = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
@@ -32,6 +34,14 @@ vi.mock("@/hooks/domains/inbox/use-inbox-updates-controller", () => ({
     refresh: mocks.updatesRefresh,
     markRead: mocks.updatesMark,
   }),
+}));
+
+vi.mock("@/hooks/use-message-handler", () => ({
+  useMessageHandler: () => ({ handleSendMessageWithOutcome: vi.fn() }),
+}));
+
+vi.mock("@/hooks/use-session-message-admission", () => ({
+  useSessionMessageAdmission: () => ({ send: vi.fn(), state: { status: "idle", context: null } }),
 }));
 
 vi.mock("@/components/page-shell", () => ({
@@ -80,6 +90,7 @@ type StateOverrides = {
   hiddenTotal?: number;
   history?: Record<string, unknown>;
   activeWorkspaceId?: string | null;
+  pr?: Partial<PRAttentionWorkspaceState>;
 };
 
 function item(kind: InboxItem["kind"], key = `${kind}-1`): InboxItem {
@@ -143,6 +154,7 @@ function makePageState(overrides: StateOverrides) {
           status: "ready",
           health: { state: "ready" },
           loadingMore: false,
+          ...overrides.pr,
         },
       },
     },
@@ -285,6 +297,73 @@ describe("NeedsYouInboxPageClient visible and hidden lists", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(refresh).toHaveBeenCalledOnce();
+  });
+});
+
+describe("NeedsYouInboxPageClient partial failures", () => {
+  const PR_ROW = "pr-attention-row";
+  const FAILED_ROW = "failed-inbox-row";
+  const PARTIAL_FAILURE = "inbox-partial-failure";
+  const hiddenItem: InboxItem = {
+    ...item("failed", "hidden-failed"),
+    hidden: { state: "dismissed", snooze_until: null },
+  };
+
+  it.each(["error", "loading"])("keeps pull request rows while the Inbox read is %s", (status) => {
+    setState({
+      inboxStatus: status,
+      lastAppliedOk: false,
+      pr: { tasks: [attentionTask()], count: 1 },
+    });
+    render(<NeedsYouInboxPageClient />);
+
+    expect(screen.getByTestId(PR_ROW)).not.toBeNull();
+    if (status === "loading") return;
+    fireEvent.click(within(screen.getByTestId(PARTIAL_FAILURE)).getByRole("button"));
+    expect(mocks.state.requestInboxRetry).toHaveBeenCalledOnce();
+  });
+
+  it("keeps Inbox rows after a failed pull request read", () => {
+    setState({ items: [item("failed")], pr: { status: "error", complete: false } });
+    render(<NeedsYouInboxPageClient />);
+
+    expect(screen.getByTestId(FAILED_ROW)).not.toBeNull();
+    fireEvent.click(
+      within(screen.getByTestId("pr-attention-status")).getByRole("button", { name: "Retry" }),
+    );
+    expect(mocks.state.requestPRAttentionRetry).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    {
+      failed: "Inbox",
+      state: {
+        hiddenStatus: "error",
+        pr: { hiddenTasks: [attentionTask()], hiddenTotal: 1 },
+      } as StateOverrides,
+      row: PR_ROW,
+    },
+    {
+      failed: "pull request",
+      state: {
+        hiddenItems: [hiddenItem],
+        pr: { hiddenStatus: "error" },
+      } as StateOverrides,
+      row: FAILED_ROW,
+    },
+  ])("keeps the other Snoozed rows after a failed $failed read", ({ state, row }) => {
+    setState(state);
+    setLocation("/needs-you-inbox?tab=snoozed");
+    render(<NeedsYouInboxPageClient />);
+    const refresh = mocks.state.requestHiddenInboxRefresh as ReturnType<typeof vi.fn>;
+    const refreshPR = mocks.state.requestPRAttentionHiddenRefresh as ReturnType<typeof vi.fn>;
+    refresh.mockClear();
+    refreshPR.mockClear();
+
+    expect(screen.getByTestId(row)).not.toBeNull();
+    fireEvent.click(within(screen.getByTestId(PARTIAL_FAILURE)).getByRole("button"));
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(refreshPR).toHaveBeenCalledOnce();
   });
 });
 

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MessageSendError } from "@/lib/chat/message-send-error";
 import type { Message } from "@/lib/types/http";
 import type { InboxItem } from "@/lib/types/inbox";
 
@@ -424,6 +425,18 @@ describe("InboxRow pull request repair action", () => {
         "- acme/app #21: Merge conflict, Unresolved threads",
     });
     await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+  });
+
+  it("refreshes the row when the task has a new primary session", async () => {
+    mocks.admissionSend.mockRejectedValueOnce(
+      new MessageSendError("primary-session-changed", "changed"),
+    );
+    const changed = vi.fn();
+    render(<InboxRow item={pullRequestItem()} onChanged={changed} />);
+
+    fireEvent.click(screen.getByTestId(ASK_TEST_ID));
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    expect(mocks.admissionSend).toHaveBeenCalledTimes(1);
   });
 
   it("does not offer repair without a usable session or a current fixable reason", () => {

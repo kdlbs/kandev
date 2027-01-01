@@ -53,6 +53,7 @@
   "emptyWithSnoozed_one": "沒有需要你處理的項目。{{count}} 個項目已暫緩。",
   "emptyWithSnoozed_other": "沒有需要你處理的項目。{{count}} 個項目已暫緩。",
   "snoozedEmpty": "沒有暫緩的項目。",
+  "partialLoadFailed": "部分項目無法載入。",
   "snoozedLoadFailed": "無法載入暫緩項目，請重試。",
   "sourceUnavailable": "無法載入{{source}}。",
   "writeAnswer": "撰寫回答",

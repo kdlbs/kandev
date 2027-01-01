@@ -24,6 +24,8 @@ const SESSION_ID = "session-message-admission";
 const SESSION_UNAVAILABLE = "Session unavailable";
 const ADMISSION_FAILURE = "Could not admit message";
 
+type MessageHandler = Parameters<typeof useSessionMessageAdmission>[0]["handler"];
+
 type TestStore = {
   taskSessions: { items: Record<string, TaskSession> };
   messages: {
@@ -135,6 +137,76 @@ describe("useSessionMessageAdmission delivery", () => {
       { cache: "no-store" },
     );
     expect(handler).toHaveBeenCalledOnce();
+  });
+});
+
+describe("useSessionMessageAdmission pull request targets", () => {
+  function renderAdmission(key: string, handler: MessageHandler) {
+    return renderHook(
+      ({ activity }: { activity: string }) =>
+        useSessionMessageAdmission({
+          key: `test:${TASK_ID}:${key}`,
+          taskId: TASK_ID,
+          sessionId: SESSION_ID,
+          handler,
+          unavailableMessage: SESSION_UNAVAILABLE,
+          failureMessage: ADMISSION_FAILURE,
+          requirePrimary: true,
+          activity,
+        }),
+      { initialProps: { activity: "turn-1" } },
+    );
+  }
+  const send = { message: "Please fix this." };
+
+  it("sends nothing to a live session that is no longer primary", async () => {
+    fetchTaskSessionMock.mockResolvedValue({ session: { ...makeSession(), is_primary: false } });
+    const handler = vi.fn<MessageHandler>().mockResolvedValue("sent");
+    const hook = renderAdmission("demoted", handler);
+
+    await expect(act(async () => hook.result.current.send(send))).rejects.toMatchObject({
+      code: "primary-session-changed",
+    });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("keeps an accepted message across a remount and expires it after activity", async () => {
+    fetchTaskSessionMock.mockResolvedValue({ session: { ...makeSession(), is_primary: true } });
+    const handler = vi.fn<MessageHandler>().mockResolvedValue("sent");
+    const first = renderAdmission("activity", handler);
+    await act(async () => {
+      await first.result.current.send(send);
+    });
+    first.unmount();
+
+    const second = renderAdmission("activity", handler);
+    expect(second.result.current.state.status).toBe("sent");
+    second.rerender({ activity: "turn-2" });
+    expect(second.result.current.state.status).toBe("idle");
+    await act(async () => {
+      await second.result.current.send(send);
+    });
+    expect(handler).toHaveBeenCalledTimes(2);
+    expect(handler.mock.calls[1][0].clientMessageId).not.toBe(
+      handler.mock.calls[0][0].clientMessageId,
+    );
+  });
+
+  it("keeps the message id of an unconfirmed send after activity", async () => {
+    fetchTaskSessionMock.mockResolvedValue({ session: { ...makeSession(), is_primary: true } });
+    const handler = vi
+      .fn<MessageHandler>()
+      .mockRejectedValueOnce(new Error("response lost"))
+      .mockResolvedValueOnce("sent");
+    const hook = renderAdmission("uncertain", handler);
+    await expect(act(async () => hook.result.current.send(send))).rejects.toThrow("response lost");
+    hook.rerender({ activity: "turn-2" });
+    expect(hook.result.current.state.status).toBe("error");
+    await act(async () => {
+      await hook.result.current.send(send);
+    });
+    expect(handler.mock.calls[1][0].clientMessageId).toBe(handler.mock.calls[0][0].clientMessageId);
+    expect(hook.result.current.state.status).toBe("sent");
   });
 });
 

@@ -53,6 +53,7 @@
   "emptyWithSnoozed_one": "対応待ちの項目はありません。{{count}}件をスヌーズ中です。",
   "emptyWithSnoozed_other": "対応待ちの項目はありません。{{count}}件をスヌーズ中です。",
   "snoozedEmpty": "スヌーズ中の項目はありません。",
+  "partialLoadFailed": "一部の項目を読み込めませんでした。",
   "snoozedLoadFailed": "スヌーズ項目を読み込めませんでした。もう一度お試しください。",
   "sourceUnavailable": "{{source}}を読み込めませんでした。",
   "writeAnswer": "回答を書く",

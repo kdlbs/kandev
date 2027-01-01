@@ -54,6 +54,7 @@
   "emptyWithSnoozed_one": "Rien ne vous attend. {{count}} élément est reporté.",
   "emptyWithSnoozed_other": "Rien ne vous attend. {{count}} éléments sont reportés.",
   "snoozedEmpty": "Aucun élément reporté.",
+  "partialLoadFailed": "Certains éléments n'ont pas pu être chargés.",
   "snoozedLoadFailed": "Impossible de charger les éléments reportés. Réessayez.",
   "sourceUnavailable": "Impossible de charger {{source}}.",
   "writeAnswer": "Rédiger une réponse",

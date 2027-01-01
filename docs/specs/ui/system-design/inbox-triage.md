@@ -100,8 +100,9 @@ pull request items. Questions and unanswered questions keep
 The pull request projection sets `revision` to a digest of its sorted actionable
 pull requests: host, owner, repository, number, head commit, and reason codes.
 Observation times and stale markers are excluded because every poll changes them.
-A task whose pull requests are only partly enumerated has no revision and offers
-no snooze. Hidden pull request tasks are filtered by the server in both the list
+The digest covers the whole task, also when a page carries only part of its pull
+requests. A task with more than 200 of them has no revision and offers no snooze.
+Hidden pull request tasks are filtered by the server in both the list
 and boot reads, and are returned by the same endpoint with `view=hidden`.
 
 ### Count
@@ -161,7 +162,14 @@ admission path of `useLateClarificationMessage`, extracted into a shared hook th
 hydrates the session and sends with a stable client message id. The id is kept
 per task and revision, so a retry is the same message. The accepted state lives in
 memory for that revision. Once the agent runs, the existing eligibility rule
-removes the row.
+removes the row. The response also carries `fix_session_turn_id`, the session's
+latest completed turn. When it changes, the accepted state expires, so a row that
+returns with the same reasons offers the action again. An unconfirmed send keeps
+its message id.
+
+Before it sends, the client reads the session again and sends only if that session
+is still primary. Otherwise it refreshes the row, and the operator selects again.
+Late answers may target another session and skip this check.
 
 ### Keyboard
 
@@ -176,7 +184,9 @@ simple question, Enter moves focus to its first option and submits nothing.
 The query selects non-archived, non-ephemeral tasks with no starting or running
 session, whose primary session finished a turn within 14 days and is unread by
 the shared `SessionUnreadState` rule. The server removes tasks with a visible
-Needs-you item. The page removes tasks shown as pull request rows.
+Needs-you item, including a visible pull request row on any page, before it
+applies the 50-item limit. If it cannot determine them, the read fails. Without an
+active GitHub connection there are no pull request rows to remove.
 
 `POST /api/v1/inbox/updates/read` takes the workspace and up to 50 pairs of
 session and message ids. It checks each session against the workspace and calls
@@ -191,7 +201,7 @@ Inbox feature is on. The divider and dot settings alone control their display.
 | Failure | Result |
 | --- | --- |
 | One source fails | Named inline notice with retry; other items stay; count incomplete |
-| Whole read fails | Error state with retry; no count; pull requests stay usable |
+| Whole read fails | Notice with retry; rows of the other read stay usable, also in Snoozed |
 | Hide or restore fails | Row returns with an error |
 | Permission already answered | Row leaves after refresh |
 | Message is not admitted | Row shows the error and Try again with the same id |

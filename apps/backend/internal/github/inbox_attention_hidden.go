@@ -28,42 +28,89 @@ func InboxAttentionUserID(ctx context.Context) string {
 }
 
 func (s *Service) ResolveInboxAttentionItem(ctx context.Context, workspace, taskID string) (string, bool, error) {
-	if err := s.authorizeWorkspaceAccess(ctx, workspace); err != nil {
+	scope, err := s.activeInboxAttentionScope(ctx, workspace)
+	if err != nil || scope == nil {
 		return "", false, err
+	}
+	parts, err := s.actionableInboxParts(ctx, workspace, scope, []string{taskID})
+	if err != nil {
+		return "", false, err
+	}
+	revision, available := inboxTaskRevisions(parts)[taskID]
+	return revision, available, nil
+}
+
+// ListVisibleInboxAttentionTaskIDs reports which of the given tasks have a pull
+// request row in the user's Needs you list, regardless of its pages.
+func (s *Service) ListVisibleInboxAttentionTaskIDs(
+	ctx context.Context, workspace, userID string, taskIDs []string,
+) (map[string]struct{}, error) {
+	scope, err := s.activeInboxAttentionScope(ctx, workspace)
+	if err != nil || scope == nil {
+		return nil, err
+	}
+	parts, err := s.actionableInboxParts(ctx, workspace, scope, taskIDs)
+	if err != nil {
+		return nil, err
+	}
+	hidden, _, err := s.currentHiddenInboxTasks(ctx, workspace, userID, scope.fingerprint, scope.settings)
+	if err != nil {
+		return nil, err
+	}
+	visible := make(map[string]struct{}, len(parts))
+	for taskID := range parts {
+		if _, ok := hidden[taskID]; !ok {
+			visible[taskID] = struct{}{}
+		}
+	}
+	return visible, nil
+}
+
+type inboxAttentionScope struct {
+	fingerprint string
+	settings    *WorkspaceSettings
+}
+
+// activeInboxAttentionScope returns nil without an active connection, when the
+// Inbox shows no pull request rows.
+func (s *Service) activeInboxAttentionScope(ctx context.Context, workspace string) (*inboxAttentionScope, error) {
+	if err := s.authorizeWorkspaceAccess(ctx, workspace); err != nil {
+		return nil, err
 	}
 	connection, err := s.store.GetWorkspaceConnection(ctx, workspace)
 	if err != nil || connection == nil || connection.Status != ConnectionStatusActive {
-		return "", false, err
+		return nil, err
 	}
 	fingerprint, err := s.WorkspaceConnectionFingerprint(ctx, workspace)
 	if err != nil {
-		return "", false, err
+		return nil, err
 	}
 	settings, err := s.store.GetWorkspaceSettings(ctx, workspace)
 	if err != nil {
-		return "", false, err
+		return nil, err
 	}
 	settingsCopy := *settings
 	settingsCopy.GitHubHost = connection.GitHubHost
-	rows, err := s.store.listInboxCandidatesFiltered(ctx, workspace, inboxAttentionCursor{}, 0, []string{taskID}, nil)
+	return &inboxAttentionScope{fingerprint: fingerprint, settings: &settingsCopy}, nil
+}
+
+// actionableInboxParts reads every open pull request of the given tasks and
+// keeps the tasks that currently need attention.
+func (s *Service) actionableInboxParts(
+	ctx context.Context, workspace string, scope *inboxAttentionScope, taskIDs []string,
+) (map[string][]inboxPRRevisionPart, error) {
+	rows, err := s.listInboxCandidatesForTaskIDs(ctx, workspace, inboxAttentionCursor{}, 0, taskIDs)
 	if err != nil || len(rows) == 0 {
-		return "", false, err
+		return nil, err
 	}
 	if s.inboxTaskReader == nil {
-		return "", false, errInboxTaskReaderUnavailable
+		return nil, errInboxTaskReaderUnavailable
 	}
-	ids := inboxTaskIDs(rows)
-	tasks, err := s.inboxTaskReader.LoadPRInboxTaskState(ctx, ids)
+	tasks, options, err := s.loadInboxPRState(ctx, rows)
 	if err != nil {
-		return "", false, err
+		return nil, err
 	}
-	options, err := s.store.ListTaskPRAutomationOptionsByTaskIDs(ctx, ids)
-	if err != nil {
-		return "", false, err
-	}
-	revisions := makeInboxTaskRevisions(rows, tasks, options, workspace, fingerprint, &settingsCopy, s.now())
-	revision, available := revisions[taskID]
-	return revision, available, nil
+	return inboxRevisionParts(rows, tasks, options, workspace, scope.fingerprint, scope.settings, s.now()), nil
 }
 
 type inboxPRRevisionPart struct {
@@ -92,21 +139,11 @@ func (s *Service) currentHiddenInboxTasks(
 	if len(ids) == 0 {
 		return hidden, nil, nil
 	}
-	rows, err := s.listInboxCandidatesForTaskIDs(ctx, workspace, inboxAttentionCursor{}, 0, ids)
+	parts, err := s.actionableInboxParts(ctx, workspace, &inboxAttentionScope{fingerprint: fingerprint, settings: settings}, ids)
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(rows) == 0 {
-		return hidden, nil, nil
-	}
-	if s.inboxTaskReader == nil {
-		return nil, nil, errInboxTaskReaderUnavailable
-	}
-	tasks, options, err := s.loadHiddenInboxPRState(ctx, rows)
-	if err != nil {
-		return nil, nil, err
-	}
-	revisions := makeInboxTaskRevisions(rows, tasks, options, workspace, fingerprint, settings, s.now())
+	revisions := inboxTaskRevisions(parts)
 	for taskID, sidecar := range byTask {
 		revision := revisions[taskID]
 		if revision == "" || revision != sidecar.Revision {
@@ -130,7 +167,7 @@ func hiddenInboxPRSidecars(sidecars []taskmodels.InboxItemSidecar) (map[string]t
 	return byTask, ids
 }
 
-func (s *Service) loadHiddenInboxPRState(
+func (s *Service) loadInboxPRState(
 	ctx context.Context,
 	rows []*TaskPR,
 ) (map[string]taskmodels.PRInboxTaskState, map[string][]*TaskPRAutomationOptions, error) {
@@ -265,14 +302,14 @@ func uniqueGitHubStrings(values []string) []string {
 	return unique
 }
 
-func makeInboxTaskRevisions(
+func inboxRevisionParts(
 	rows []*TaskPR,
 	tasks map[string]taskmodels.PRInboxTaskState,
 	options map[string][]*TaskPRAutomationOptions,
 	workspace, fingerprint string,
 	settings *WorkspaceSettings,
 	now time.Time,
-) map[string]string {
+) map[string][]inboxPRRevisionPart {
 	parts := make(map[string][]inboxPRRevisionPart)
 	for _, pr := range rows {
 		task, found := tasks[pr.TaskID]
@@ -293,6 +330,11 @@ func makeInboxTaskRevisions(
 			Number: pr.PRNumber, HeadSHA: pr.HeadSHA, Reasons: reasons,
 		})
 	}
+	return parts
+}
+
+// inboxTaskRevisions omits tasks whose pull requests exceed the revision limit.
+func inboxTaskRevisions(parts map[string][]inboxPRRevisionPart) map[string]string {
 	revisions := make(map[string]string, len(parts))
 	for taskID, taskParts := range parts {
 		if len(taskParts) > inboxAttentionMaxLimit {

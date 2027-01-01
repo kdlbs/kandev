@@ -53,6 +53,7 @@
   "emptyWithSnoozed_one": "Não há nada à sua espera. {{count}} item foi adiado.",
   "emptyWithSnoozed_other": "Não há nada à sua espera. {{count}} itens foram adiados.",
   "snoozedEmpty": "Não há itens adiados.",
+  "partialLoadFailed": "Não foi possível carregar alguns itens.",
   "snoozedLoadFailed": "Não foi possível carregar os itens adiados. Tente novamente.",
   "sourceUnavailable": "Não foi possível carregar {{source}}.",
   "writeAnswer": "Escrever resposta",

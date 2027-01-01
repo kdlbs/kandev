@@ -1,6 +1,7 @@
 // @covers AC-UI-INBOX-TRIAGE-004.1, AC-UI-INBOX-TRIAGE-004.2, AC-UI-INBOX-TRIAGE-004.3
 import { expect, test } from "../../fixtures/test-base";
 import { routeMainWebSocketWithMessageAddResponseDrop } from "../../helpers/ws-drop";
+import { waitForSessionState } from "../../helpers/session";
 import { seedFixableInboxPRAttention } from "./inbox-ask-agent.helpers";
 import type { Page } from "@playwright/test";
 
@@ -170,6 +171,63 @@ test("shows the retry state after a rejected request and succeeds on retry", asy
     })
     .toBe(1);
   prCapture.flush();
+});
+
+test("asks only the current primary session and offers the action again after it ran", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  test.setTimeout(120_000);
+  const { task } = await seedFixableInboxPRAttention(apiClient, seedData);
+  const demoted = task.session_id!;
+  let staleBody: string | null = null;
+  let serveStale = true;
+  await testPage.route("**/api/v1/github/inbox-attention?*", async (route) => {
+    if (!serveStale || new URL(route.request().url()).searchParams.get("view") === "hidden") {
+      return route.continue();
+    }
+    staleBody ??= await (await route.fetch()).text();
+    return route.fulfill({ contentType: "application/json", body: staleBody });
+  });
+  await testPage.goto("/needs-you-inbox");
+  const row = testPage
+    .locator('[data-kind="pull_request"]')
+    .filter({ hasText: "Inbox PR review task" });
+  const ask = row.getByTestId("inbox-ask-agent");
+  await expect(ask).toBeVisible({ timeout: 30_000 });
+
+  const { session_id: primary } = await apiClient.launchSession({
+    task_id: task.id,
+    agent_profile_id: seedData.agentProfileId,
+    intent: "prepare",
+  });
+  await apiClient.setPrimarySession(primary);
+  const requests = async (sessionId: string) =>
+    (await apiClient.listSessionMessages(sessionId)).messages.filter(
+      (message) => message.author_type === "user" && message.content.startsWith("Please fix"),
+    ).length;
+
+  serveStale = false;
+  await ask.click();
+  await expect(ask).toHaveText("Ask agent to fix");
+  await expect(row.getByTestId("inbox-ask-agent-error")).toHaveCount(0);
+  expect(await requests(demoted)).toBe(0);
+  expect(await requests(primary)).toBe(0);
+
+  await ask.click();
+  await expect.poll(() => requests(primary)).toBe(1);
+  expect(await requests(demoted)).toBe(0);
+  await waitForSessionState(apiClient, {
+    taskId: task.id,
+    sessionId: primary,
+    expectedState: "WAITING_FOR_INPUT",
+    message: "the asked session should finish its turn",
+    timeout: 60_000,
+  });
+  await testPage.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(ask).toHaveText("Ask agent to fix", { timeout: 70_000 });
+  expect(await requests(primary)).toBe(1);
 });
 
 test("uses row navigation keys without stealing typing or menu input", async ({

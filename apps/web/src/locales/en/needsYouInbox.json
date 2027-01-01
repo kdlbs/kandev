@@ -53,6 +53,7 @@
   "emptyWithSnoozed_one": "Nothing is waiting on you. {{count}} item is snoozed.",
   "emptyWithSnoozed_other": "Nothing is waiting on you. {{count}} items are snoozed.",
   "snoozedEmpty": "No snoozed items.",
+  "partialLoadFailed": "Some items could not be loaded.",
   "snoozedLoadFailed": "Could not load snoozed items. Try again.",
   "sourceUnavailable": "{{source}} could not be loaded.",
   "writeAnswer": "Write answer",

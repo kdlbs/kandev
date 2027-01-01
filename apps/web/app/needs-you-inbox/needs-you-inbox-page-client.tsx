@@ -102,6 +102,20 @@ function SourceNotices({
   );
 }
 
+/** One read failed while the rows of the other read stay usable. */
+function PartialFailureNotice({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div
+      className="flex flex-wrap items-center gap-x-2 px-2.5 text-xs text-muted-foreground"
+      data-testid="inbox-partial-failure"
+    >
+      <p role="status">{t("needsYouInbox:partialLoadFailed")}</p>
+      <RetryButton onRetry={onRetry} />
+    </div>
+  );
+}
+
 function RetryButton({ onRetry }: { onRetry: () => void }) {
   const { t } = useTranslation();
   return (
@@ -225,10 +239,15 @@ function NeedsYouTabContent({
     <div className="space-y-4">
       <SourceNotices sources={sources} onRetry={retry} />
       <PRStatus workspaceId={activeWorkspaceId} />
-      {viewMode === "error" && <NeedsYouInboxErrorState onRetry={retry} />}
+      {viewMode === "error" &&
+        (count > 0 ? (
+          <PartialFailureNotice onRetry={retry} />
+        ) : (
+          <NeedsYouInboxErrorState onRetry={retry} />
+        ))}
       {viewMode === "loading" && <InboxLoading />}
       {viewMode === "empty" && !isIncomplete && <InboxEmptyState snoozedCount={snoozedCount} />}
-      {viewMode === "list" && (
+      {count > 0 && (
         <InboxItemRows
           items={items}
           prTasks={pr.tasks}
@@ -291,7 +310,9 @@ function SnoozedTabContent({
   );
   const requestMore = useAppStore((state) => state.requestPRAttentionHiddenLoadMore);
   const count = items.length + prTasks.length;
-  if (status === "error" || prStatus === "error") {
+  const failed = status === "error" || prStatus === "error";
+  const loading = [status, prStatus].some((read) => read === "idle" || read === "loading");
+  if (failed && count === 0) {
     return (
       <div className="flex flex-wrap items-center gap-2 px-2.5">
         <p className="text-sm text-destructive" role="alert">
@@ -301,11 +322,10 @@ function SnoozedTabContent({
       </div>
     );
   }
-  if (status === "idle" || status === "loading" || prStatus === "idle" || prStatus === "loading") {
-    return <InboxLoading />;
-  }
+  if (loading && count === 0) return <InboxLoading />;
   return (
     <div className="space-y-4">
+      {failed && <PartialFailureNotice onRetry={onRetry} />}
       <SourceNotices sources={sources} onRetry={onRetry} />
       {count === 0 && !prHasMore ? (
         <InboxMessage testId="inbox-snoozed-empty">{t("needsYouInbox:snoozedEmpty")}</InboxMessage>

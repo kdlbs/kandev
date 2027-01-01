@@ -53,6 +53,7 @@
   "emptyWithSnoozed_one": "没有需要你处理的项目。{{count}} 个项目已暂缓。",
   "emptyWithSnoozed_other": "没有需要你处理的项目。{{count}} 个项目已暂缓。",
   "snoozedEmpty": "没有暂缓的项目。",
+  "partialLoadFailed": "部分项目无法加载。",
   "snoozedLoadFailed": "无法加载暂缓项目，请重试。",
   "sourceUnavailable": "无法加载{{source}}。",
   "writeAnswer": "撰写回答",

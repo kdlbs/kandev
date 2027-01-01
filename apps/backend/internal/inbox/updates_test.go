@@ -131,6 +131,37 @@ func TestListUpdatesBoundsVisibleRowsAndReportsMore(t *testing.T) {
 	}
 }
 
+func TestListUpdatesExcludesVisiblePullRequestTasksBeforeLimit(t *testing.T) {
+	now := time.Now().UTC()
+	reader := &updateReaderStub{readerStub: &readerStub{}, unread: map[string]statussummary.SessionUnreadState{}}
+	visible := map[string]struct{}{}
+	for i := 0; i <= updateItemLimit; i++ {
+		taskID, sessionID := fmt.Sprintf("task-%02d", i), fmt.Sprintf("session-%02d", i)
+		reader.candidates = append(reader.candidates, models.InboxUpdateCandidate{
+			TaskID: taskID, SessionID: sessionID, CompletedAt: now.Add(-time.Duration(i) * time.Minute),
+		})
+		reader.unread[sessionID] = statussummary.SessionUnreadState{Newest: statussummary.NewUnreadRank("message", now)}
+		if i < updateItemLimit {
+			visible[taskID] = struct{}{}
+		}
+	}
+	service := NewService(reader)
+	service.SetPRItemResolver(prResolverStub{visible: visible})
+	got, err := service.ListUpdates(context.Background(), "workspace", "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.HasMore || len(got.Items) != 1 || got.Items[0].TaskID != "task-50" {
+		t.Fatalf("updates = %+v, want only the task without a visible pull request", got)
+	}
+
+	service.SetPRItemResolver(prResolverStub{visibleErr: errors.New("pull request read failed")})
+	got, err = service.ListUpdates(context.Background(), "workspace", "user")
+	if err == nil || len(got.Items) != 0 {
+		t.Fatalf("updates = %+v err = %v, want an error when pull request visibility is unknown", got, err)
+	}
+}
+
 func TestListUpdatesFailsClosedWhenNeedsYouSourceIsIncomplete(t *testing.T) {
 	reader := &updateReaderStub{readerStub: &readerStub{interactionErr: errors.New("permission source unavailable")}}
 	got, err := NewService(reader).ListUpdates(context.Background(), "workspace", "user")

@@ -58,13 +58,15 @@ type InboxAttentionPR struct {
 }
 
 type InboxAttentionTask struct {
-	TaskID        string                `json:"task_id"`
-	TaskTitle     string                `json:"task_title"`
-	FixSessionID  string                `json:"fix_session_id"`
-	PRs           []InboxAttentionPR    `json:"prs"`
-	PRsIncomplete bool                  `json:"prs_incomplete"`
-	Revision      string                `json:"revision"`
-	Hidden        *InboxAttentionHidden `json:"hidden"`
+	TaskID       string `json:"task_id"`
+	TaskTitle    string `json:"task_title"`
+	FixSessionID string `json:"fix_session_id"`
+	// FixSessionTurnID changes when the session finishes another turn.
+	FixSessionTurnID string                `json:"fix_session_turn_id"`
+	PRs              []InboxAttentionPR    `json:"prs"`
+	PRsIncomplete    bool                  `json:"prs_incomplete"`
+	Revision         string                `json:"revision"`
+	Hidden           *InboxAttentionHidden `json:"hidden"`
 }
 
 // InboxAttentionHealth describes status collection, not clarification delivery.

@@ -53,6 +53,7 @@
   "emptyWithSnoozed_one": "대기 중인 항목이 없습니다. {{count}}개 항목이 다시 알림으로 설정되었습니다.",
   "emptyWithSnoozed_other": "대기 중인 항목이 없습니다. {{count}}개 항목이 다시 알림으로 설정되었습니다.",
   "snoozedEmpty": "다시 알림으로 설정된 항목이 없습니다.",
+  "partialLoadFailed": "일부 항목을 불러오지 못했습니다.",
   "snoozedLoadFailed": "다시 알림 항목을 불러오지 못했습니다. 다시 시도하세요.",
   "sourceUnavailable": "{{source}}을(를) 불러오지 못했습니다.",
   "writeAnswer": "답변 작성",

@@ -9,4 +9,6 @@ type PRInboxTaskState struct {
 	Ephemeral    bool
 	Running      bool
 	FixSessionID string
+	// FixSessionTurnID is the primary session's latest completed turn.
+	FixSessionTurnID string
 }

@@ -9,8 +9,22 @@ import (
 )
 
 type prResolverStub struct {
-	revision  string
-	available bool
+	revision   string
+	available  bool
+	visible    map[string]struct{}
+	visibleErr error
+}
+
+func (s prResolverStub) ListVisibleInboxAttentionTaskIDs(
+	_ context.Context, _, _ string, taskIDs []string,
+) (map[string]struct{}, error) {
+	visible := make(map[string]struct{})
+	for _, id := range taskIDs {
+		if _, ok := s.visible[id]; ok {
+			visible[id] = struct{}{}
+		}
+	}
+	return visible, s.visibleErr
 }
 
 func (s prResolverStub) ResolveInboxAttentionItem(context.Context, string, string) (string, bool, error) {

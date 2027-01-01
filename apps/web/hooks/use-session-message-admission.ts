@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useAppStoreApi } from "@/components/state-provider";
 import { MessageSendError, type MessageSendErrorCode } from "@/lib/chat/message-send-error";
 import { fetchTaskSession, listTaskSessionMessages } from "@/lib/api/domains/session-api";
 import { isStaleSessionStateEvent } from "@/lib/session-state";
 import { captureTaskSessionHydrationEpoch } from "@/lib/state/slices/session/hydration-epochs";
+import type { TaskSessionHydrationEpoch } from "@/lib/state/slices/session/types";
+import type { TaskSession } from "@/lib/types/http";
 import { generateUUID } from "@/lib/utils";
 import type { useMessageHandler } from "./use-message-handler";
 import type { MessageAdmissionOutcome } from "./use-message-handler";
@@ -33,6 +35,7 @@ type SessionMessageAdmissionRecord = {
   acceptedActionId: string | null;
   acceptedAction: ((result: SessionMessageAdmissionResult) => Promise<void> | void) | null;
   acceptedActionCompleted: boolean;
+  acceptedActivity: string | null;
 };
 
 type SendSessionMessageOptions<TContext> = {
@@ -53,6 +56,10 @@ type UseSessionMessageAdmissionOptions = {
   failureMessage: string;
   failureCode?: MessageSendErrorCode;
   messageIdPrefix?: string;
+  /** Refuse to send unless the session is the task's primary session now. */
+  requirePrimary?: boolean;
+  /** An accepted message stops counting as sent once this marker changes. */
+  activity?: string | null;
 };
 
 const IDLE_SESSION_MESSAGE_STATE: SessionMessageAdmissionState<never> = {
@@ -78,6 +85,7 @@ function recordForKey(key: string, prefix: string): SessionMessageAdmissionRecor
     acceptedActionId: null,
     acceptedAction: null,
     acceptedActionCompleted: false,
+    acceptedActivity: null,
   };
   admissionRecords.set(key, record);
   return record;
@@ -150,21 +158,56 @@ function resetRecord(key: string | null, prefix: string) {
   record.acceptedActionId = null;
   record.acceptedAction = null;
   record.acceptedActionCompleted = false;
+  record.acceptedActivity = null;
   for (const listener of admissionListeners.get(key) ?? []) listener();
 }
 
+/** Keeps unconfirmed records, whose message id must survive for a retry. */
+function expireAcceptedRecord(key: string | null, prefix: string, activity: string | null) {
+  const record = key ? admissionRecords.get(key) : undefined;
+  if (!record?.accepted || record.acceptedActivity === activity) return;
+  resetRecord(key, prefix);
+}
+
 type StoreApi = ReturnType<typeof useAppStoreApi>;
+
+function storeFetchedSession(
+  storeApi: StoreApi,
+  session: TaskSession,
+  hydrationEpoch: TaskSessionHydrationEpoch,
+) {
+  const state = storeApi.getState();
+  const current = state.taskSessions.items[session.id];
+  if (!isStaleSessionStateEvent(current, session.updated_at)) {
+    state.setTaskSession(session, hydrationEpoch);
+  }
+}
+
+function storeFetchedHistory(
+  storeApi: StoreApi,
+  sessionId: string,
+  response: Awaited<ReturnType<typeof listTaskSessionMessages>>,
+) {
+  const messages = response.messages ?? [];
+  storeApi.getState().mergeMessages(sessionId, messages, {
+    historyInitialized: true,
+    hasMore: response.has_more ?? false,
+    oldestCursor: messages[0]?.id ?? null,
+  });
+}
 
 async function hydrateSourceSession({
   storeApi,
   taskId,
   sessionId,
   unavailableMessage,
+  requirePrimary,
 }: {
   storeApi: StoreApi;
   taskId: string;
   sessionId: string;
   unavailableMessage: string;
+  requirePrimary: boolean;
 }) {
   const state = storeApi.getState();
   const cachedSession = state.taskSessions.items[sessionId];
@@ -179,23 +222,17 @@ async function hydrateSourceSession({
       ? listTaskSessionMessages(sessionId, { limit: 100, sort: "asc" }, { cache: "no-store" })
       : null,
   ]);
-  if (sessionResponse?.session) {
-    if (sessionResponse.session.task_id !== taskId) {
+  const session = sessionResponse?.session;
+  if (session) {
+    if (session.task_id !== taskId) {
       throw new MessageSendError("session-unavailable", unavailableMessage);
     }
-    const current = storeApi.getState().taskSessions.items[sessionId];
-    if (!isStaleSessionStateEvent(current, sessionResponse.session.updated_at)) {
-      storeApi.getState().setTaskSession(sessionResponse.session, hydrationEpochAtRequestStart);
-    }
+    storeFetchedSession(storeApi, session, hydrationEpochAtRequestStart);
   }
-  if (messagesResponse) {
-    const messages = messagesResponse.messages ?? [];
-    storeApi.getState().mergeMessages(sessionId, messages, {
-      historyInitialized: true,
-      hasMore: messagesResponse.has_more ?? false,
-      oldestCursor: messages[0]?.id ?? null,
-    });
+  if (requirePrimary && !session?.is_primary) {
+    throw new MessageSendError("primary-session-changed", unavailableMessage);
   }
+  if (messagesResponse) storeFetchedHistory(storeApi, sessionId, messagesResponse);
 }
 
 type SessionMessageAdmissionDeps = {
@@ -208,6 +245,8 @@ type SessionMessageAdmissionDeps = {
   failureMessage: string;
   failureCode: MessageSendErrorCode;
   messageIdPrefix: string;
+  requirePrimary: boolean;
+  activity: string | null;
 };
 
 function registerAcceptedAction<TContext>(
@@ -275,6 +314,7 @@ async function deliverSessionMessage<TContext>({
       taskId,
       sessionId,
       unavailableMessage: deps.unavailableMessage,
+      requirePrimary: deps.requirePrimary,
     });
     const outcome = await deps.handler({
       message: options.message,
@@ -286,6 +326,7 @@ async function deliverSessionMessage<TContext>({
     }
     const accepted = { outcome, clientMessageId: record.clientMessageId };
     record.accepted = accepted;
+    record.acceptedActivity = deps.activity;
     if (record.acceptedAction) await record.acceptedAction(accepted);
     record.acceptedActionCompleted = true;
     updateState(key, { status: outcome, context });
@@ -336,6 +377,8 @@ export function useSessionMessageAdmission<TContext = unknown>({
   failureMessage,
   failureCode = "session-message-admission-failed",
   messageIdPrefix = "",
+  requirePrimary = false,
+  activity = null,
 }: UseSessionMessageAdmissionOptions) {
   const storeApi = useAppStoreApi();
   const subscribe = useCallback((listener: () => void) => subscribeToKey(key, listener), [key]);
@@ -345,6 +388,11 @@ export function useSessionMessageAdmission<TContext = unknown>({
     getSnapshot,
     getSnapshot,
   ) as SessionMessageAdmissionState<TContext>;
+
+  useEffect(
+    () => expireAcceptedRecord(key, messageIdPrefix, activity),
+    [activity, key, messageIdPrefix, state],
+  );
 
   const send = useCallback(
     (options: SendSessionMessageOptions<TContext>) =>
@@ -358,13 +406,17 @@ export function useSessionMessageAdmission<TContext = unknown>({
         failureMessage,
         failureCode,
         messageIdPrefix,
+        requirePrimary,
+        activity,
       }),
     [
+      activity,
       failureCode,
       failureMessage,
       handler,
       key,
       messageIdPrefix,
+      requirePrimary,
       sessionId,
       storeApi,
       taskId,

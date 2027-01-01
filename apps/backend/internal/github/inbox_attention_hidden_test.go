@@ -151,6 +151,37 @@ func TestInboxAttentionHiddenListsSixtyAndLeavesNoNeedsYouRows(t *testing.T) {
 	require.Zero(t, boot.Count)
 }
 
+func TestListVisibleInboxAttentionTaskIDsCoversEveryPage(t *testing.T) {
+	s, tasks := newInboxTestService(t)
+	ids := []string{"no-pull-request"}
+	for i := 1; i <= 60; i++ {
+		id := fmt.Sprintf("task-%02d", i)
+		ids = append(ids, id)
+		seedInboxTestPR(t, s, tasks, id, i)
+	}
+	page, err := s.ListInboxAttention(t.Context(), "workspace", 50, "")
+	require.NoError(t, err)
+	require.True(t, page.HasMore)
+	wake := s.now().Add(time.Hour)
+	s.inboxItemSidecarReader = inboxAttentionSidecarRows{{
+		UserID: "user-a", WorkspaceID: "workspace", Kind: taskmodels.InboxItemKindPullRequest,
+		Key: "task-01", Revision: page.Tasks[0].Revision, State: taskmodels.InboxItemSidecarSnoozed, SnoozeUntil: &wake,
+	}}
+	visible, err := s.ListVisibleInboxAttentionTaskIDs(t.Context(), "workspace", "user-a", ids)
+	require.NoError(t, err)
+	require.Len(t, visible, 59)
+	require.Contains(t, visible, "task-60")
+	require.NotContains(t, visible, "task-01", "a snoozed pull request is not in Needs you")
+	require.NotContains(t, visible, "no-pull-request")
+	other, err := s.ListVisibleInboxAttentionTaskIDs(t.Context(), "workspace", "user-b", ids)
+	require.NoError(t, err)
+	require.Len(t, other, 60)
+
+	s.SetInboxTaskReader(nil)
+	_, err = s.ListVisibleInboxAttentionTaskIDs(t.Context(), "workspace", "user-a", ids)
+	require.Error(t, err)
+}
+
 func TestInboxAttentionRevisionTracksHeadAndReasons(t *testing.T) {
 	parts := []inboxPRRevisionPart{{Host: "github.com", Owner: "acme", Repo: "app", Number: 1, HeadSHA: "head-a", Reasons: []string{"review_requested", "checks_failed"}}}
 	first := inboxAttentionRevision(parts)
