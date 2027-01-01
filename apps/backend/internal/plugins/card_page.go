@@ -64,8 +64,7 @@ func (s *CardStore) Page(author Author, req CardPageRequest) (CardState, error) 
 		record.sequence++
 		record.changed = record.sequence
 		record.session = author.SessionID
-		record.LastChatChange = "card"
-		record.DataUndo = nil
+		record.LastChatChange = cardChatChangeCard
 	}
 	record.remember(req.RequestID, hash)
 	if err := s.save(record); err != nil {

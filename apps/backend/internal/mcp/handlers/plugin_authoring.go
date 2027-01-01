@@ -738,8 +738,12 @@ func (h *Handlers) pluginDraftResponse(msg *ws.Message, result any, operationErr
 	if errors.As(operationErr, &dataUndoPreferred) {
 		return ws.NewResponse(msg.ID, msg.Action, map[string]any{
 			"useDataUndo": true,
-			"message":     "The latest change in this chat is saved card data; call change_home_card_data_kandev with undo:true.",
-			"tool":        "change_home_card_data_kandev", "arguments": map[string]any{"id": dataUndoPreferred.ID, "undo": true},
+			"message":     "The latest change in this chat is saved card data; call change_home_card_data_kandev with these arguments.",
+			"tool":        "change_home_card_data_kandev",
+			"arguments": map[string]any{
+				"id": dataUndoPreferred.ID, "undo": true, "selection": dataUndoPreferred.Selection,
+				"changed": dataUndoPreferred.Changed, "digest": dataUndoPreferred.Digest,
+			},
 		})
 	}
 	switch {

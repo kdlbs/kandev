@@ -347,8 +347,9 @@ func TestCardDataUndoIsUsedForLatestChatDataChangeAndRemovedWithCard(t *testing.
 	})
 	var preferred *CardDataUndoPreferredError
 	require.ErrorAs(t, err, &preferred)
-	require.Equal(t, candidate.ID, preferred.ID)
-	_, err = changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Undo: true})
+	_, err = store.ChangeData(author, CardDataChangeRequest{
+		ID: preferred.ID, Undo: true, Selection: preferred.Selection, Changed: preferred.Changed, Digest: preferred.Digest,
+	})
 	require.NoError(t, err)
 	_, err = store.Rollback(author, CardRollbackRequest{
 		RequestID: "repeat-undo", ID: candidate.ID, BaseSelection: state.Revision,
@@ -405,6 +406,22 @@ func TestCardDataUndoSurvivesADeclinedCardChange(t *testing.T) {
 	_, err = store.Decline(author, applied.Pending.Operation)
 	require.NoError(t, err)
 
+	undone, err := changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: "chat-data", Undo: true})
+	require.NoError(t, err)
+	require.Empty(t, undone.Values["todo.items"].Value)
+}
+
+func TestCardDataUndoSurvivesAPageChange(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-data", "workspace-1", false)
+	state, _, _ := publishCard(t, store, drafts, author, "chat-data", "Shopping", []byte("module"), 0)
+	_, err := changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: "chat-data", Changes: []CardDataChange{
+		{Key: "todo.items", Value: json.RawMessage(`["milk"]`)},
+	}})
+	require.NoError(t, err)
+	_, err = store.Page(author, CardPageRequest{RequestID: "page", ID: "chat-data", BaseSelection: state.Revision, Page: true})
+	require.NoError(t, err)
 	undone, err := changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: "chat-data", Undo: true})
 	require.NoError(t, err)
 	require.Empty(t, undone.Values["todo.items"].Value)
