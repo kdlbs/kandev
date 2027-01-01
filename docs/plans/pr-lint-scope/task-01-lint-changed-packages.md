@@ -2,7 +2,7 @@
 id: "01-lint-changed-packages"
 specification_version: 1
 title: "Lint changed packages on pull requests"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 plan: "plan.md"
@@ -70,3 +70,7 @@ Hosted [job 164332936376](https://github.com/kdlbs/kandev/actions/runs/530682239
 linted `internal/orchestrator` alone in 115 s, also before that addition. Twelve
 successful unscoped pull-request runs sampled the same day took 703-973 s,
 median about 886 s.
+
+```json
+[{"id": "package-selection", "attempt": 1, "revision": "961b15de3b", "digest": "b8e3309add4072066a039cb24fe2b9bc7f4185c3d36cb48961000c4a0d313adc", "observed": "4 tests passed", "evidence": ["/home/worker/.cache/kdev-control/runs/pr-lint-scope/selection.log"], "sha256": {"/home/worker/.cache/kdev-control/runs/pr-lint-scope/selection.log": "c7cd283371d8e5f4a12396fd8737a9a13e575d4c7d141e7087e91a14d11d7f61"}, "verdict": "pass"}, {"id": "harness-break", "attempt": 1, "revision": "961b15de3b", "digest": "b8e3309add4072066a039cb24fe2b9bc7f4185c3d36cb48961000c4a0d313adc", "observed": "exit 1, undefined: config.CollectAgentEnv in harness.go (typecheck)", "evidence": ["/home/worker/.cache/kdev-control/runs/pr-lint-scope/harness.log"], "sha256": {"/home/worker/.cache/kdev-control/runs/pr-lint-scope/harness.log": "fb9ec5e6b128204a7f8a1de1eaf3d033729a7c7f2699c32e626f449777fa7d37"}, "verdict": "pass"}]
+```
