@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Comments on a diff now quote changed lines that start with -- or ++, such as SQL comments."}
