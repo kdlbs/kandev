@@ -1451,11 +1451,11 @@ func (c *Controller) validateGlobalSecretRefs(ctx context.Context, envVars []dto
 func validateCLIFlagDTOs(in []dto.CLIFlagDTO) error {
 	for i, f := range in {
 		if strings.TrimSpace(f.Flag) == "" {
-			return fmt.Errorf("cli_flags[%d].flag is required", i)
+			return invalidCLIFlagValidationError{cause: fmt.Errorf("cli_flags[%d].flag is required", i)}
 		}
 		tokens, err := cliflags.Tokenise(f.Flag)
 		if err != nil {
-			return fmt.Errorf("cli_flags[%d]: %w", i, err)
+			return invalidCLIFlagValidationError{cause: fmt.Errorf("cli_flags[%d]: %w", i, err)}
 		}
 		// Reject entries where the primary token (the flag name itself) is
 		// empty — e.g. `""` or `''` passes TrimSpace but tokenises to a
@@ -1463,11 +1463,19 @@ func validateCLIFlagDTOs(in []dto.CLIFlagDTO) error {
 		// argv and likely confuse the agent. Secondary tokens can still
 		// be empty (`--empty ""` legitimately passes an empty value).
 		if len(tokens) == 0 || tokens[0] == "" {
-			return fmt.Errorf("cli_flags[%d].flag is required", i)
+			return invalidCLIFlagValidationError{cause: fmt.Errorf("cli_flags[%d].flag is required", i)}
 		}
 	}
 	return nil
 }
+
+type invalidCLIFlagValidationError struct{ cause error }
+
+func (e invalidCLIFlagValidationError) Error() string { return e.cause.Error() }
+
+func (e invalidCLIFlagValidationError) Unwrap() error { return e.cause }
+
+func (e invalidCLIFlagValidationError) Is(target error) bool { return target == ErrInvalidCLIFlags }
 
 // validateCommandPrefix rejects a launcher prefix with malformed shell tokens
 // (unterminated quotes, trailing backslash). An empty/whitespace-only prefix is

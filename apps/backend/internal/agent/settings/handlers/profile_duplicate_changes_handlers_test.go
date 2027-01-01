@@ -96,6 +96,7 @@ func TestDuplicateProfileEndpoint_RejectsInvalidChanges(t *testing.T) {
 	}{
 		{name: "empty name", body: `{"changes":{"name":""}}`, want: "profile name is required"},
 		{name: "dynamic changes", body: `{"changes":{"dynamic":{"version":1}}}`, want: "dynamic"},
+		{name: "invalid CLI flag", body: `{"changes":{"cli_flags":[{"flag":"\"\""}]}}`, want: "cli_flags[0].flag is required"},
 		{name: "invalid environment variable", body: `{"changes":{"env_vars":[{"key":"BAD=KEY","value":"x"}]}}`, want: "invalid profile env vars"},
 		{name: "MCP enabled required", body: `{"mcp_config":{"servers":{}}}`, want: "enabled is required"},
 		{name: "malformed JSON", body: `{`, want: "invalid payload"},

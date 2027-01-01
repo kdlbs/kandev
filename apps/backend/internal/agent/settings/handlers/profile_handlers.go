@@ -258,6 +258,7 @@ func isInvalidProfileUpdateError(err error) bool {
 	return errors.Is(err, cliflags.ErrFusionConflict) ||
 		errors.Is(err, controller.ErrAgentMcpUnsupported) ||
 		errors.Is(err, controller.ErrDuplicateProfileChangesDynamic) ||
+		errors.Is(err, controller.ErrInvalidCLIFlags) ||
 		errors.Is(err, controller.ErrInvalidProfileEnvVars) ||
 		errors.Is(err, controller.ErrInvalidCommandPrefix) ||
 		errors.Is(err, controller.ErrInvalidProviderConfig) ||
