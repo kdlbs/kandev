@@ -56,7 +56,7 @@ func (d pluginCardRefreshDeps) Check(
 	if session == nil || session.TaskID != taskID {
 		return plugins.Author{}, false, plugins.ErrCardRefreshChatGone
 	}
-	if session.State == taskmodels.TaskSessionStateFailed || session.State == taskmodels.TaskSessionStateCancelled {
+	if session.State == taskmodels.TaskSessionStateCancelled {
 		return plugins.Author{}, false, plugins.ErrCardRefreshChatGone
 	}
 	task, err := d.tasks.GetTask(internal, taskID)

@@ -155,14 +155,14 @@ func TestPluginCardRefreshCheckSeparatesTransientGoneAndRefused(t *testing.T) {
 	require.ErrorIs(t, err, plugins.ErrCardRefreshChatGone)
 
 	tasks.sessionErr = nil
-	for _, state := range []taskmodels.TaskSessionState{
-		taskmodels.TaskSessionStateFailed,
-		taskmodels.TaskSessionStateCancelled,
-	} {
-		tasks.session.State = state
-		_, _, err = deps.Check(context.Background(), "task-refresh", "session-refresh")
-		require.ErrorIs(t, err, plugins.ErrCardRefreshChatGone, "session state %s should pause as chat_gone", state)
-	}
+	tasks.session.State = taskmodels.TaskSessionStateCancelled
+	_, _, err = deps.Check(context.Background(), "task-refresh", "session-refresh")
+	require.ErrorIs(t, err, plugins.ErrCardRefreshChatGone, "cancelled session should pause as chat_gone")
+
+	tasks.session.State = taskmodels.TaskSessionStateFailed
+	_, busy, err := deps.Check(context.Background(), "task-refresh", "session-refresh")
+	require.NoError(t, err, "failed session can be resumed and must not pause as chat_gone")
+	require.False(t, busy)
 	tasks.session.State = taskmodels.TaskSessionStateRunning
 
 	deps.access.LoopbackOnly = false
