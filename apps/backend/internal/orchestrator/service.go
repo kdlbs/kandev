@@ -924,7 +924,7 @@ type Service struct {
 	sessionAccessCheck  func(ctx context.Context, sessionID string) error
 	sessionControlCheck func(ctx context.Context, sessionID string) error
 	sessionPromptCheck  func(ctx context.Context, sessionID string) error
-	taskPromptCheck     func(ctx context.Context, taskID string) error
+	taskPromptCheck     func(ctx context.Context, taskID, sessionID string) error
 
 	// coordinatorStandingInstructions builds the Standing Instructions
 	// system-prompt content for a coordinator conversation's first turn

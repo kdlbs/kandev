@@ -10,12 +10,15 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/task/models"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
@@ -242,6 +245,305 @@ func TestReadOnlyGitHandlersUseLiveCanonicalSiblingForFailedSession(t *testing.T
 	if fixture.foreignHits.Load() != 0 {
 		t.Fatal("foreign environment execution was used")
 	}
+}
+
+func TestSharedGitReadsDoNotRequireExecAdmission(t *testing.T) {
+	fixture := newWorkspaceReuseFixture(t, true)
+	var identitylessChecks atomic.Int32
+	fixture.mgr.SetSessionExecAccessChecker(func(ctx context.Context, _ string) error {
+		if _, ok := ctx.Value(gitHistoryCallerContextKey{}).(string); !ok {
+			identitylessChecks.Add(1)
+			return nil
+		}
+		return taskservice.ErrForbidden
+	})
+	gitHandlers := NewGitHandlers(fixture.mgr, &mockSessionReader{
+		baseCommits: map[string]string{"session-failed": "base-sha"},
+	}, newTestLogger())
+
+	for _, tc := range []struct {
+		name   string
+		action string
+		body   any
+	}{
+		{name: "commits", action: ws.ActionSessionGitCommits, body: GitCommitsRequest{SessionID: "session-failed", Limit: 5}},
+		{name: "cumulative diff", action: ws.ActionSessionCumulativeDiff, body: CumulativeDiffRequest{SessionID: "session-failed"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, caller := range []string{"viewer", "executor"} {
+				t.Run(caller, func(t *testing.T) {
+					msg, _ := ws.NewRequest("id", tc.action, tc.body)
+					ctx := gitHistoryCallerContext(context.Background(), caller)
+					var response *ws.Message
+					var err error
+					if tc.action == ws.ActionSessionGitCommits {
+						response, err = gitHandlers.wsGitCommits(ctx, msg)
+					} else {
+						response, err = gitHandlers.wsCumulativeDiff(ctx, msg)
+					}
+					if err != nil || response == nil || response.Type == ws.MessageTypeError {
+						t.Fatalf("shared history response = (%#v, %v)", response, err)
+					}
+				})
+			}
+		})
+	}
+	if fixture.liveHits.Load() == 0 {
+		t.Fatal("shared history reads did not use the running workspace")
+	}
+
+	fileHandlers := NewWorkspaceFileHandlers(fixture.mgr, newTestLogger())
+	msg, _ := ws.NewRequest("id", ws.ActionWorkspaceFileTreeGet, map[string]any{"session_id": "session-failed"})
+	beforeFileRead := fixture.liveHits.Load()
+	response, err := fileHandlers.wsGetFileTree(gitHistoryCallerContext(context.Background(), "viewer"), msg)
+	if err == nil && (response == nil || response.Type != ws.MessageTypeError) {
+		t.Fatalf("file read response = (%#v, %v), want exec denial", response, err)
+	}
+	if fixture.liveHits.Load() != beforeFileRead {
+		t.Fatal("workspace file read reached the live agentctl after exec denial")
+	}
+
+	stopped := newWorkspaceReuseFixture(t, false)
+	var stoppedIdentitylessChecks atomic.Int32
+	stopped.mgr.SetSessionExecAccessChecker(func(ctx context.Context, _ string) error {
+		if _, ok := ctx.Value(gitHistoryCallerContextKey{}).(string); !ok {
+			stoppedIdentitylessChecks.Add(1)
+			return nil
+		}
+		return taskservice.ErrForbidden
+	})
+	stoppedHandlers := NewGitHandlers(stopped.mgr, &mockSessionReader{
+		baseCommits: map[string]string{"session-live": "base-sha"},
+	}, newTestLogger())
+	msg, _ = ws.NewRequest("id", ws.ActionSessionGitCommits, GitCommitsRequest{SessionID: "session-live", Limit: 5})
+	response, err = stoppedHandlers.wsGitCommits(gitHistoryCallerContext(context.Background(), "viewer"), msg)
+	requireReadyFalse(t, response, err)
+	msg, _ = ws.NewRequest("id", ws.ActionSessionCumulativeDiff, CumulativeDiffRequest{SessionID: "session-live"})
+	response, err = stoppedHandlers.wsCumulativeDiff(gitHistoryCallerContext(context.Background(), "viewer"), msg)
+	requireReadyFalse(t, response, err)
+	stoppedFileHandlers := NewWorkspaceFileHandlers(stopped.mgr, newTestLogger())
+	msg, _ = ws.NewRequest("id", ws.ActionWorkspaceFileTreeGet, map[string]any{"session_id": "session-live"})
+	response, err = stoppedFileHandlers.wsGetFileTree(gitHistoryCallerContext(context.Background(), "viewer"), msg)
+	if err == nil && (response == nil || response.Type != ws.MessageTypeError) {
+		t.Fatalf("stopped workspace file read response = (%#v, %v), want exec denial", response, err)
+	}
+	if stopped.liveHits.Load() != 0 || stoppedIdentitylessChecks.Load() != 0 {
+		t.Fatal("exec-denied recovery started a workspace operation")
+	}
+}
+
+type gitHistoryCallerContextKey struct{}
+
+func gitHistoryCallerContext(ctx context.Context, caller string) context.Context {
+	return context.WithValue(ctx, gitHistoryCallerContextKey{}, caller)
+}
+
+func requireReadyFalse(t *testing.T, response *ws.Message, err error) {
+	t.Helper()
+	if err != nil || response == nil || response.Type == ws.MessageTypeError {
+		t.Fatalf("history response = (%#v, %v), want a ready:false response", response, err)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(response.Payload, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload["ready"] != false || payload["reason"] != nil {
+		t.Fatalf("history not-ready payload = %#v, want no terminal reason", payload)
+	}
+}
+
+type callerAwareGitHistoryLookup struct {
+	mu                sync.Mutex
+	execution         *lifecycle.AgentExecution
+	live              bool
+	accessCheck       func(context.Context) error
+	beforeRecovery    func(context.Context)
+	recoveryCallCount int
+}
+
+func (l *callerAwareGitHistoryLookup) GetExecutionBySessionID(sessionID string) (*lifecycle.AgentExecution, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.live || l.execution == nil || l.execution.SessionID != sessionID {
+		return nil, false
+	}
+	return l.execution, true
+}
+
+func (l *callerAwareGitHistoryLookup) GetOrEnsureExecution(ctx context.Context, _ string) (*lifecycle.AgentExecution, error) {
+	if l.accessCheck != nil {
+		if err := l.accessCheck(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if l.beforeRecovery != nil {
+		l.beforeRecovery(ctx)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.recoveryCallCount++
+	l.live = true
+	return l.execution, nil
+}
+
+func (l *callerAwareGitHistoryLookup) ResolveReadOnlyWorkspaceExecution(
+	_ context.Context, sessionID string,
+) (*lifecycle.AgentExecution, bool, error) {
+	if execution, ok := l.GetExecutionBySessionID(sessionID); ok {
+		return execution, true, nil
+	}
+	return nil, false, nil
+}
+
+func (l *callerAwareGitHistoryLookup) recoveryCalls() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.recoveryCallCount
+}
+
+func TestSharedGitHistoryRecoveryUsesCallerSessionExec(t *testing.T) {
+	for _, action := range []string{ws.ActionSessionGitCommits, ws.ActionSessionCumulativeDiff} {
+		t.Run(action, func(t *testing.T) {
+			lookup := newCallerAwareGitHistoryLookup(t)
+			lookup.accessCheck = func(ctx context.Context) error {
+				if caller, _ := ctx.Value(gitHistoryCallerContextKey{}).(string); caller == "viewer" {
+					return taskservice.ErrForbidden
+				}
+				return nil
+			}
+			handlers := NewGitHandlers(lookup, &mockSessionReader{
+				baseCommits: map[string]string{"session-history": "base-sha"},
+			}, newTestLogger())
+
+			response, err := invokeGitHistoryRead(t, handlers, gitHistoryCallerContext(context.Background(), "viewer"), action)
+			requireReadyFalse(t, response, err)
+			if got := lookup.recoveryCalls(); got != 0 {
+				t.Fatalf("viewer recovery calls = %d, want 0", got)
+			}
+
+			response, err = invokeGitHistoryRead(t, handlers, gitHistoryCallerContext(context.Background(), "executor"), action)
+			if err != nil || response == nil || response.Type == ws.MessageTypeError {
+				t.Fatalf("exec-capable history response = (%#v, %v)", response, err)
+			}
+			if got := lookup.recoveryCalls(); got != 1 {
+				t.Fatalf("exec-capable recovery calls = %d, want 1", got)
+			}
+		})
+	}
+}
+
+func TestSharedGitHistoryDoesNotBorrowConcurrentRecoveryAdmission(t *testing.T) {
+	for _, action := range []string{ws.ActionSessionGitCommits, ws.ActionSessionCumulativeDiff} {
+		t.Run(action, func(t *testing.T) {
+			lookup := newCallerAwareGitHistoryLookup(t)
+			lookup.accessCheck = func(ctx context.Context) error {
+				if caller, _ := ctx.Value(gitHistoryCallerContextKey{}).(string); caller == "viewer" {
+					return taskservice.ErrForbidden
+				}
+				return nil
+			}
+			recoveryEntered := make(chan struct{})
+			releaseRecovery := make(chan struct{})
+			var releaseOnce sync.Once
+			release := func() { releaseOnce.Do(func() { close(releaseRecovery) }) }
+			lookup.beforeRecovery = func(ctx context.Context) {
+				if caller, _ := ctx.Value(gitHistoryCallerContextKey{}).(string); caller == "executor" {
+					close(recoveryEntered)
+					<-releaseRecovery
+				}
+			}
+			t.Cleanup(release)
+			handlers := NewGitHandlers(lookup, &mockSessionReader{
+				baseCommits: map[string]string{"session-history": "base-sha"},
+			}, newTestLogger())
+
+			executorResult := make(chan struct {
+				response *ws.Message
+				err      error
+			}, 1)
+			go func() {
+				response, err := invokeGitHistoryRead(t, handlers, gitHistoryCallerContext(context.Background(), "executor"), action)
+				executorResult <- struct {
+					response *ws.Message
+					err      error
+				}{response: response, err: err}
+			}()
+			select {
+			case <-recoveryEntered:
+			case <-time.After(5 * time.Second):
+				t.Fatal("exec-capable recovery did not reach its admission gate")
+			}
+
+			response, err := invokeGitHistoryRead(t, handlers, gitHistoryCallerContext(context.Background(), "viewer"), action)
+			requireReadyFalse(t, response, err)
+			if got := lookup.recoveryCalls(); got != 0 {
+				t.Fatalf("recovery calls before executor admission = %d, want 0", got)
+			}
+
+			release()
+			result := <-executorResult
+			if result.err != nil || result.response == nil || result.response.Type == ws.MessageTypeError {
+				t.Fatalf("exec-capable history response = (%#v, %v)", result.response, result.err)
+			}
+			if got := lookup.recoveryCalls(); got != 1 {
+				t.Fatalf("recovery calls = %d, want 1", got)
+			}
+		})
+	}
+}
+
+func TestSharedGitHistorySurfacesRecoveryInfrastructureErrors(t *testing.T) {
+	for _, action := range []string{ws.ActionSessionGitCommits, ws.ActionSessionCumulativeDiff} {
+		t.Run(action, func(t *testing.T) {
+			lookup := newCallerAwareGitHistoryLookup(t)
+			infraErr := errors.New("session lookup database unavailable")
+			lookup.accessCheck = func(context.Context) error { return infraErr }
+			handlers := NewGitHandlers(lookup, &mockSessionReader{
+				baseCommits: map[string]string{"session-history": "base-sha"},
+			}, newTestLogger())
+
+			response, err := invokeGitHistoryRead(t, handlers, gitHistoryCallerContext(context.Background(), "executor"), action)
+			if !errors.Is(err, infraErr) || response != nil {
+				t.Fatalf("history response = (%#v, %v), want infrastructure error", response, err)
+			}
+		})
+	}
+}
+
+func newCallerAwareGitHistoryLookup(t *testing.T) *callerAwareGitHistoryLookup {
+	t.Helper()
+	server, _ := newWorkspaceReuseServer(t)
+	serverURL, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(serverURL.Port())
+	if err != nil {
+		t.Fatal(err)
+	}
+	execution := &lifecycle.AgentExecution{
+		ID: "exec-history", TaskID: "task-history", SessionID: "session-history", Status: v1.AgentStatusRunning,
+	}
+	execution.SetAgentCtlClientForTesting(agentctl.NewClient(serverURL.Hostname(), port, newTestLogger()))
+	return &callerAwareGitHistoryLookup{execution: execution}
+}
+
+func invokeGitHistoryRead(
+	t *testing.T, handlers *GitHandlers, ctx context.Context, action string,
+) (*ws.Message, error) {
+	t.Helper()
+	var body any = GitCommitsRequest{SessionID: "session-history", Limit: 5}
+	if action == ws.ActionSessionCumulativeDiff {
+		body = CumulativeDiffRequest{SessionID: "session-history"}
+	}
+	msg, err := ws.NewRequest("history-request", action, body)
+	if err != nil {
+		return nil, err
+	}
+	if action == ws.ActionSessionCumulativeDiff {
+		return handlers.wsCumulativeDiff(ctx, msg)
+	}
+	return handlers.wsGitCommits(ctx, msg)
 }
 
 func TestReadOnlyWorkspaceFileHandlersUseLiveCanonicalSiblingForFailedSession(t *testing.T) {

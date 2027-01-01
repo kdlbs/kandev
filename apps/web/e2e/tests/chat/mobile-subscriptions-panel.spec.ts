@@ -169,22 +169,8 @@ test("phone subscriptions panel removes a populated row into history", async ({
     path: test.info().outputPath("panel-phone-watched-by.png"),
   });
   await panel.getByTestId("subscriptions-tab-watching").tap();
-  await testPage.reload();
-  await new SessionPage(testPage).waitForLoad();
-  await openPhoneSubscriptionsPanel(testPage);
   await expect(panel.getByTestId(`subscription-row-${subscription.subscriptionId}`)).toContainText(
     "Observing",
-  );
-  await assertSubscriptionRetryStates(
-    panel,
-    subscription,
-    async () => {
-      await testPage.reload();
-      await new SessionPage(testPage).waitForLoad();
-      await openPhoneSubscriptionsPanel(testPage);
-    },
-    "phone",
-    test.info(),
   );
   const tabList = panel.getByRole("tablist");
   const tabListBox = await tabList.boundingBox();
@@ -227,6 +213,29 @@ test("phone subscriptions panel removes a populated row into history", async ({
   });
   expect(subscription.removeCount()).toBe(1);
   expect(subscription.readCount()).toBeGreaterThanOrEqual(2);
+});
+
+test("phone subscriptions panel shows retry and recovered delivery states", async ({
+  apiClient,
+  seedData,
+  testPage,
+}) => {
+  const taskId = await createSubscriptionsTask(apiClient, seedData, "Phone subscription retries");
+  const sessions = await apiClient.listTaskSessions(taskId);
+  const subscription = await stubPopulatedSubscriptions(testPage, taskId, sessions.sessions[0].id);
+  await testPage.setViewportSize({ width: 375, height: 812 });
+
+  await assertSubscriptionRetryStates(
+    testPage.getByTestId("subscriptions-mobile-panel"),
+    subscription,
+    async () => {
+      await testPage.goto(`/t/${taskId}`);
+      await new SessionPage(testPage).waitForLoad();
+      await openPhoneSubscriptionsPanel(testPage);
+    },
+    "phone",
+    test.info(),
+  );
 });
 
 // @covers AC-TASKS-AGENT-SUBSCRIPTIONS-005.5, AC-TASKS-AGENT-SUBSCRIPTIONS-005.12

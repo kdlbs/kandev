@@ -1,6 +1,7 @@
 import { expect, type Page, type Locator, type TestInfo } from "@playwright/test";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
+import { waitForHttp } from "../../helpers/causal-waits";
 
 export async function createSubscriptionsTask(
   apiClient: ApiClient,
@@ -458,9 +459,16 @@ export async function inspectWatchResponsive(
       ];
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);
+    const subscriptionsLoaded = waitForHttp(
+      page,
+      "GET",
+      new RegExp(`/api/v1/tasks/${taskId}/subscriptions$`),
+    );
     await page.goto(`/t/${taskId}`);
+    await subscriptionsLoaded;
     const chip = page.getByTestId("subscription-watch-chip");
-    await expect(chip).toBeVisible();
+    // The chip also needs the chat composer, which can render well after this read.
+    await expect(chip).toBeVisible({ timeout: 15_000 });
     await chip.click();
     const drawer = mobile || viewport.width < 768;
     const summary = page.getByTestId(

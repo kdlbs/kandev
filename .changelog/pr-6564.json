@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "After an Org secret is used, eligible automatic prompts work again, and workspace readers can still load commits and diffs from a live shared workspace. Secret use continues to follow the recorded account and current policy."
+}
