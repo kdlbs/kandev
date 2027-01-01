@@ -557,6 +557,11 @@ func (s *Service) recordAgentSubscriptionEventForTargets(
 			if !containsAgentSubscriptionEvent(subscription.Events, event) {
 				continue
 			}
+			if target.kind == models.AgentSubscriptionTargetTask &&
+				subscription.SubscriberTaskID == taskID &&
+				subscription.SubscriberSessionID == sessionID {
+				continue
+			}
 			if err := s.recordAndDeliverAgentSubscriptionOccurrence(
 				ctx, subscription.ID, event, target.key, details...,
 			); err != nil {
