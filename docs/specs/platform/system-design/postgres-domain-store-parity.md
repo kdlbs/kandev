@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: platform
 requirements:
   - REQ-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-001
@@ -24,16 +24,16 @@ Local provider data is required persistence. Provider credentials, API reachabil
 
 ## Requirement mapping
 
-| Requirement | Design sections |
-| --- | --- |
-| `REQ-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-001` | [Schema and query contracts](#schema-and-query-contracts), [Conformance suite](#conformance-suite) |
-| `REQ-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-002` | [Bootstrap contract](#bootstrap-contract), [External provider isolation](#external-provider-isolation) |
+| Requirement                                     | Design sections                                                                                          |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `REQ-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-001` | [Schema and query contracts](#schema-and-query-contracts), [Conformance suite](#conformance-suite)       |
+| `REQ-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-002` | [Bootstrap contract](#bootstrap-contract), [External provider isolation](#external-provider-isolation)   |
 | `REQ-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-003` | [Required store catalog](#required-store-catalog), [Completeness enforcement](#completeness-enforcement) |
-| `REQ-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-004` | [Conformance suite](#conformance-suite), [CI execution](#ci-execution) |
+| `REQ-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-004` | [Conformance suite](#conformance-suite), [CI execution](#ci-execution)                                   |
 | `REQ-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-005` | [Dialect safety check](#dialect-safety-check), [Schema and query contracts](#schema-and-query-contracts) |
-| `REQ-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-006` | [Upgrade fixtures](#upgrade-fixtures), [PostgreSQL version coverage](#postgresql-version-coverage) |
-| `REQ-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-007` | [Runtime health](#runtime-health), [Caller errors](#caller-errors), [Diagnostics](#diagnostics) |
-| `REQ-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-008` | [Contributor workflow](#contributor-workflow) |
+| `REQ-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-006` | [Upgrade fixtures](#upgrade-fixtures), [PostgreSQL version coverage](#postgresql-version-coverage)       |
+| `REQ-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-007` | [Runtime health](#runtime-health), [Caller errors](#caller-errors), [Diagnostics](#diagnostics)          |
+| `REQ-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-008` | [Contributor workflow](#contributor-workflow)                                                            |
 
 ## Required store catalog
 
@@ -41,13 +41,13 @@ Local provider data is required persistence. Provider credentials, API reachabil
 
 Each `Descriptor` contains these stable fields:
 
-| Field | Purpose |
-| --- | --- |
-| `ID` | Stable kebab-case identity for startup, tests, logs, and diagnostics. |
-| `OwnerPackage` | Go package that owns the schema and behavior. |
-| `RequiredTables` | Tables used by the runtime health probe. |
-| `DependsOn` | Store IDs that must initialize first. |
-| `Capabilities` | Required conformance scenarios for booleans, timestamps, conflicts, and transactions. |
+| Field            | Purpose                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------- |
+| `ID`             | Stable kebab-case identity for startup, tests, logs, and diagnostics.                 |
+| `OwnerPackage`   | Go package that owns the schema and behavior.                                         |
+| `RequiredTables` | Tables used by the runtime health probe.                                              |
+| `DependsOn`      | Store IDs that must initialize first.                                                 |
+| `Capabilities`   | Required conformance scenarios for booleans, timestamps, conflicts, and transactions. |
 
 The catalog contains SQL schema owners, not each service facade. One schema owner can supply several interfaces.
 
@@ -106,24 +106,25 @@ One recorded probe error makes aggregate persistence unhealthy. A later successf
 
 ### SQLite contention confirmation
 
-The [contention confirmation decision](../../../decisions/2026-11-25-confirm-contention-health-failures.md)
+The [contention grace decision](../../../decisions/2026-12-31-persistence-contention-grace.md)
 owns AC-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-007.9.
-Split `Health.check` into a probe step that returns per-descriptor results and
+`Health.check` has a probe step that returns per-descriptor results and
 one diagnostic, and a record step that calls `RecordProbe` and logs transitions.
-Startup `Check` probes and records in one call, as before.
+Startup `Check` probes and records in one call.
 
-The periodic SQLite loop records a failed probe immediately unless all of these hold:
-the aggregate state is healthy, and every failed result classifies as
-`deadline_exceeded`. In that case it logs one warning,
-`required persistence probe deadline unconfirmed`, with the existing sanitized
-diagnostic fields. It then waits three seconds, honoring loop cancellation, and
-runs one confirmation probe. That probe uses a fresh two-second context and the
-same maintenance `TryAcquire` path. The loop records its result unconditionally.
-A deferred confirmation records nothing, like any deferred probe.
+The periodic SQLite loop records a failed probe immediately unless the aggregate
+state is healthy and every failed result classifies as `deadline_exceeded`. The
+first such failure starts a grace window of 60 seconds, measured with a monotonic
+clock from the start of that probe. While the window is open, the loop records
+nothing, logs `required persistence probe deadline unconfirmed` with the existing
+sanitized fields and the window age, and probes again at the next normal tick.
+The first deadline-only failure at or after 60 seconds is recorded.
 
-The confirmation does not reset the ticker. A confirmation never triggers another
-confirmation. Missing tables, driver errors, missing pools, cancellation, and
-mixed failure sets record immediately. PostgreSQL keeps its current path.
+A successful probe, any recorded result, a deferred maintenance probe or
+`MarkUnavailable` closes the window. A deferred probe records nothing itself.
+There is no separate confirmation probe. Missing tables, driver errors, missing
+pools, cancellation, and mixed failure sets record immediately, also inside the
+window. PostgreSQL keeps its current path.
 
 Initialization errors remain fatal and cannot recover inside the same process. The process exits through the existing startup error path.
 
@@ -258,7 +259,6 @@ The UPDATE requires a matching `executors_running.resume_token` and skips an
 already-current ID without changing `updated_at`. PostgreSQL uses
 `IS DISTINCT FROM` for the nullable ID comparison. Shared behavioral tests
 execute both statements against their actual engines.
-
 
 Schema inspection uses `internal/db.TableExists`, `TableColumns`, and related helpers. Store packages do not query SQLite catalogs directly.
 
