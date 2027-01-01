@@ -117,7 +117,7 @@ type SaveState = {
   readonly error: string;
 };
 
-/** Pass a type for empty lists, e.g. useSaved<Item[]>("items", []). Use functional updates for lists so edits replay on fresh data after a conflict. */
+/** Use functional updates for lists so edits replay on fresh data after a conflict. */
 declare function useSaved<T>(
   key: string,
   initial: T,

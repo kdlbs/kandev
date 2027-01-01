@@ -448,15 +448,28 @@ func TestRecipeCheckEnvDTSTags(t *testing.T) {
 	}
 }
 
-func TestRecipeCheckUseSavedGuidance(t *testing.T) {
-	dts := string(cardRecipeDTS)
-	for _, want := range []string{
-		`useSaved<Item[]>("items", [])`,
-		"Use functional updates for lists so edits replay on fresh data after a conflict.",
-	} {
-		if !strings.Contains(dts, want) {
-			t.Errorf("card.d.ts missing useSaved guidance %q", want)
-		}
+func TestRecipeCheckNeverTypeHint(t *testing.T) {
+	cases := []struct {
+		name     string
+		log      string
+		wantHint bool
+	}{
+		{"TS2339 on never", "view.tsx(3,51): error TS2339: Property 'date' does not exist on type 'never'.\n", true},
+		{"TS2345 on never array", "view.tsx(5,16): error TS2345: Argument of type '(previous: never[]) => { id: number; }[]' is not assignable to parameter of type 'never[]'.\n", true},
+		{"unrelated TS2339", "view.tsx(3,10): error TS2339: Property 'foo' does not exist on type 'TaskRowData'.\n", false},
+		{"unrelated TS2322", "view.tsx(3,10): error TS2322: Type 'string' is not assignable to type 'number'.\n", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := compileDiagnostics(tc.log)
+			if len(diags) != 1 {
+				t.Fatalf("diagnostics = %+v, want 1", diags)
+			}
+			got := strings.Contains(diags[0].Message, `useSaved<Item[]>("items", [])`)
+			if got != tc.wantHint {
+				t.Fatalf("hint present = %v, want %v (message: %q)", got, tc.wantHint, diags[0].Message)
+			}
+		})
 	}
 }
 
@@ -796,6 +809,12 @@ func TestRecipeCheckRealCompiler(t *testing.T) {
 			first := firstDiagnostic(result.Diagnostics)
 			if first.File != viewFileName || first.Line <= 0 || first.Column <= 0 {
 				t.Fatalf("%s: diagnostic must be located: %+v", tc.name, first)
+			}
+		}
+		if tc.name == "untyped empty useSaved list" {
+			first := firstDiagnostic(result.Diagnostics)
+			if !strings.Contains(first.Message, `useSaved<Item[]>("items", [])`) {
+				t.Fatalf("%s: diagnostic missing empty-list hint: %+v", tc.name, first)
 			}
 		}
 		t.Logf("%s: ok=%v elapsed=%s module=%d bytes digest=%s diagnostics=%d first=%+v",
