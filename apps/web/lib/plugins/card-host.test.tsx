@@ -283,6 +283,16 @@ describe("card saved initial values", () => {
 });
 
 describe("card saved writes", () => {
+  it("replays an update from the starting value when the saved value was removed", () => {
+    const writeSaved = vi.fn<CardHostContext["writeSaved"]>(() => new Promise(() => {}));
+    const saved = makeContext({ writeSaved });
+    const card = buildCardV1(saved.context, createAppStore(), vi.fn());
+    const initial: string[] = [];
+    const { result } = renderHook(() => card.useSaved("items", initial));
+    act(() => result.current[1]((items) => [...items, "milk"]));
+    expect(writeSaved.mock.calls[0]?.[2]?.update?.(null)).toEqual(["milk"]);
+  });
+
   it("keeps the edited value and exposes an error after a rejected save", async () => {
     const saved = makeContext({
       writeSaved: vi.fn().mockRejectedValue(new Error("offline")),

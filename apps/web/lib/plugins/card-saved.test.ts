@@ -280,3 +280,56 @@ describe("urgent saved card writes", () => {
     expect(write.mock.calls[0]?.[1]).toEqual(write.mock.calls[1]?.[1]);
   });
 });
+
+describe("edits around a replayed write", () => {
+  const append = (item: string) => (previous: unknown) => [...(previous as string[]), item];
+
+  function replayedWrite() {
+    let finishReplay = () => {};
+    const write = vi
+      .fn()
+      .mockRejectedValueOnce(new CardDataWriteConflict(["chat"], 1))
+      .mockImplementationOnce(
+        (_key: string, value: unknown) =>
+          new Promise((resolve) => {
+            finishReplay = () => resolve(saved(value, 2));
+          }),
+      )
+      .mockImplementation(async (_key: string, value: unknown) => saved(value, 3));
+    return { write, finish: () => finishReplay() };
+  }
+
+  it("keeps the chat's item when another item is added during the replay", async () => {
+    const { write, finish } = replayedWrite();
+    const save = createSavedWriteQueue(write, 0);
+    const first = save("items", ["one"], { revision: 0, update: append("one") });
+    await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(2));
+    const second = save("items", ["one", "two"], { revision: 0, update: append("two") });
+    finish();
+    await first;
+    expect((await second).value).toEqual(["chat", "one", "two"]);
+  });
+
+  it("refuses a whole list queued during the replay", async () => {
+    const { write, finish } = replayedWrite();
+    const save = createSavedWriteQueue(write, 0);
+    const first = save("items", ["one"], { revision: 0, update: append("one") });
+    await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(2));
+    const second = save("items", ["one", "two"], { revision: 0 });
+    const refused = expect(second).rejects.toBeInstanceOf(CardDataWriteConflict);
+    finish();
+    await first;
+    await refused;
+    expect(write).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(save.isIdle()).toBe(true));
+  });
+
+  it("reports an updater that fails on the current value", async () => {
+    const write = vi.fn().mockRejectedValueOnce(new CardDataWriteConflict(null, 1));
+    const save = createSavedWriteQueue(write, 0);
+    await expect(
+      save("items", ["one"], { revision: 0, update: append("one") }),
+    ).rejects.toBeInstanceOf(TypeError);
+    await vi.waitFor(() => expect(save.isIdle()).toBe(true));
+  });
+});

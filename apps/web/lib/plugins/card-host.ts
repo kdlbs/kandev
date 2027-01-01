@@ -204,7 +204,7 @@ function useSaved<T>(context: CardHostContext, key: string, initial: T) {
         .writeSaved(key, nextValue, {
           revision: local!.baseRevision,
           scope: local!.scope,
-          ...(update ? { update: (previous: unknown) => update(previous as T) } : {}),
+          ...(update ? { update: (previous: unknown) => update((previous ?? initial) as T) } : {}),
         })
         .then((saved) => {
           if (local!.generation !== requestGeneration) return;

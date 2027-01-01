@@ -135,6 +135,7 @@ class SavedWriteCoordinator {
         signal,
       );
       queue.revision = result.revision;
+      this.rebasePending(attempt, result);
       batch.waiters.forEach((waiter) => waiter.resolve(result));
       batch.waiters = [];
       return result;
@@ -151,6 +152,23 @@ class SavedWriteCoordinator {
       }
       this.rejectBatch(batch, error);
       throw error;
+    }
+  }
+
+  /** Edits queued while a write was replayed do not know the other writer's change yet. */
+  private rebasePending({ queue, batch, attempts }: SendAttempt, result: CardDataWriteResult) {
+    const pending = queue.pending;
+    const sameValue = JSON.stringify(result.value ?? null) === JSON.stringify(batch.value ?? null);
+    if (!pending || (attempts === 1 && sameValue)) return;
+    try {
+      if (pending.operations.some((operation) => !operation.replayable)) {
+        throw new CardDataWriteConflict(result.value, result.revision);
+      }
+      pending.value = this.applyOperations(result.value, pending.operations);
+    } catch (error) {
+      if (pending.timer !== null) clearTimeout(pending.timer);
+      queue.pending = undefined;
+      this.rejectBatch(pending, error);
     }
   }
 
@@ -185,7 +203,12 @@ class SavedWriteCoordinator {
       this.rejectBatch(batch, conflict);
       return Promise.reject(conflict);
     }
-    batch.value = this.applyOperations(conflict.currentValue, batch.operations);
+    try {
+      batch.value = this.applyOperations(conflict.currentValue, batch.operations);
+    } catch (error) {
+      this.rejectBatch(batch, error);
+      return Promise.reject(error);
+    }
     queue.revision = conflict.revision;
     return this.send({ ...attempt, attempts: attempts + 1 });
   }
