@@ -913,9 +913,14 @@ func (o *storageOverview) SettingsCapabilities(
 	if goPath == "" {
 		goPath = filepath.Join(o.homeDir, "cache", "go-build")
 	}
+	detectedGoCachePath := ""
+	if o.goCache != nil {
+		detectedGoCachePath, _ = o.goCache.DetectedCache(settings)
+	}
 	dockerAvailable := o.dockerClient != nil && o.dockerClient.Ping(ctx) == nil
 	return storagepkg.Capabilities{
 		ManagedGoCachePath: goPath, GoCacheAdoptionAvailable: true,
+		DetectedGoCachePath:         detectedGoCachePath,
 		TemporaryArtifactsAvailable: o.tempArtifacts != nil,
 		DockerAvailable:             dockerAvailable, DockerHost: o.dockerHost,
 		HostGlobalDockerCleanup: dockerAvailable && settings.Docker.DedicatedDaemonAcknowledged,

@@ -7,13 +7,26 @@ import type {
 } from "@/lib/types/system";
 import { storageGoCacheTargetBytes } from "./storage-presets";
 
-export type StorageReviewOutcome = "partial" | "failed" | null;
+export type StorageReviewOutcome =
+  | "succeeded"
+  | "failed"
+  | "cancelled"
+  | "skipped_busy"
+  | "incomplete"
+  | "partial"
+  | "unavailable"
+  | null;
+
+export type StorageReviewEstimate =
+  | { status: "measured"; bytes: number }
+  | { status: "not_measured" }
+  | { status: "no_estimate" };
 
 export interface StorageReviewOption {
   id: string;
   label: string;
   description: string;
-  estimateBytes: number | null;
+  estimate: StorageReviewEstimate;
   unavailableReason?: string;
   note?: string;
   withinLimit?: { eligibleBytes: number; triggerBytes: number };
@@ -29,7 +42,12 @@ function freshSummary(overview: StorageOverviewResponse | null): StorageSummary 
 }
 
 function optionalNumber(value: number | null | undefined): number | null {
-  return typeof value === "number" ? value : null;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function estimate(value: number | null, hasFreshSummary: boolean): StorageReviewEstimate {
+  if (value !== null) return { status: "measured", bytes: value };
+  return hasFreshSummary ? { status: "no_estimate" } : { status: "not_measured" };
 }
 
 function unavailableUnless(t: TFunction, enabled: boolean, key: string): string | undefined {
@@ -54,7 +72,7 @@ function goCacheReviewState(
   settings: StorageMaintenanceSettings,
   t: TFunction,
 ): {
-  estimateBytes: number | null;
+  estimate: StorageReviewEstimate;
   unavailableReason?: string;
   withinLimit?: { eligibleBytes: number; triggerBytes: number };
 } {
@@ -62,21 +80,28 @@ function goCacheReviewState(
   const goEligible = finiteGoCacheEligibility(fresh);
   const triggerBytes = validGoCacheTrigger(settings);
   if (goSummary?.owned === false) {
-    return { estimateBytes: null, unavailableReason: t("system:storageGoCacheNotOwned") };
+    return {
+      estimate: { status: "no_estimate" },
+      unavailableReason: t("system:storageGoCacheNotOwned"),
+    };
   }
   if (fresh && goEligible !== null && triggerBytes !== null && goEligible <= triggerBytes) {
     return {
-      estimateBytes: null,
+      estimate: { status: "measured", bytes: 0 },
       unavailableReason: t("system:storageGoCacheWithinLimit"),
       withinLimit: { eligibleBytes: goEligible, triggerBytes },
     };
   }
   if (fresh && goEligible !== null && triggerBytes !== null) {
     return {
-      estimateBytes: Math.max(0, goEligible - storageGoCacheTargetBytes(triggerBytes)),
+      estimate: {
+        status: "measured",
+        bytes: Math.max(0, goEligible - storageGoCacheTargetBytes(triggerBytes)),
+      },
     };
   }
-  return { estimateBytes: null };
+  if (goSummary) return { estimate: { status: "not_measured" } };
+  return { estimate: estimate(null, fresh !== null) };
 }
 
 function dockerUnavailableReason(
@@ -116,7 +141,7 @@ export function buildStorageReviewOptions({
       id: "go_cache",
       label: t("system:storageGoBuildCache"),
       description: t("system:storageReviewGoDescription"),
-      estimateBytes: go.estimateBytes,
+      estimate: go.estimate,
       unavailableReason: go.unavailableReason,
       withinLimit: go.withinLimit,
     },
@@ -124,7 +149,7 @@ export function buildStorageReviewOptions({
       id: "workspaces",
       label: t("system:storageTaskWorkspaces"),
       description: t("system:storageReviewWorkspacesDescription"),
-      estimateBytes: optionalNumber(fresh?.workspaces?.candidate_bytes),
+      estimate: estimate(optionalNumber(fresh?.workspaces?.candidate_bytes), fresh !== null),
       unavailableReason: unavailableUnless(
         t,
         settings.workspaces.enabled,
@@ -135,7 +160,7 @@ export function buildStorageReviewOptions({
       id: "workspace_dependencies",
       label: t("system:storageWorkspaceDependencies"),
       description: t("system:storageReviewDependenciesDescription"),
-      estimateBytes: null,
+      estimate: { status: "no_estimate" },
       unavailableReason: unavailableUnless(
         t,
         settings.workspaces.enabled && settings.workspaces.dependency_cleanup_enabled,
@@ -146,21 +171,21 @@ export function buildStorageReviewOptions({
       id: "docker_build_cache",
       label: t("system:storageDockerBuildCache"),
       description: t("system:storageReviewDockerBuildDescription"),
-      estimateBytes: null,
+      estimate: { status: "no_estimate" },
       unavailableReason: dockerUnavailableReason(t, capabilities, settings, "build"),
     },
     {
       id: "docker_unused_images",
       label: t("system:storageUnusedDockerImages"),
       description: t("system:storageReviewDockerImagesDescription"),
-      estimateBytes: optionalNumber(fresh?.docker?.unused_image_bytes),
+      estimate: estimate(optionalNumber(fresh?.docker?.unused_image_bytes), fresh !== null),
       unavailableReason: dockerUnavailableReason(t, capabilities, settings, "images"),
     },
     {
       id: "kandev_containers",
       label: t("system:storageKandevContainers"),
       description: t("system:storageReviewContainersDescription"),
-      estimateBytes: optionalNumber(fresh?.docker?.managed_container_bytes),
+      estimate: estimate(optionalNumber(fresh?.docker?.managed_container_bytes), fresh !== null),
       unavailableReason: unavailableUnless(
         t,
         settings.kandev_containers.enabled,
@@ -171,7 +196,7 @@ export function buildStorageReviewOptions({
       id: "temporary_artifacts",
       label: t("system:storageTemporaryFiles"),
       description: t("system:storageReviewTemporaryDescription"),
-      estimateBytes: optionalNumber(fresh?.temporary_artifacts?.stale_bytes),
+      estimate: estimate(optionalNumber(fresh?.temporary_artifacts?.stale_bytes), fresh !== null),
       unavailableReason: unavailableUnless(
         t,
         capabilities.temporary_artifacts_available,
@@ -182,13 +207,13 @@ export function buildStorageReviewOptions({
       id: "archived_managed_branches",
       label: t("system:storageArchivedManagedBranches"),
       description: t("system:storageReviewArchivedBranchesDescription"),
-      estimateBytes: null,
+      estimate: { status: "no_estimate" },
     },
     {
       id: "quarantine",
       label: t("system:storageQuarantine"),
       description: t("system:storageReviewQuarantineDescription"),
-      estimateBytes: null,
+      estimate: { status: "no_estimate" },
       unavailableReason: t("system:storageReviewQuarantineConfirmation"),
     },
   ];

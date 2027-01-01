@@ -32,12 +32,15 @@ const settings: StorageMaintenanceSettings = {
 
 const capabilities = {
   managed_go_cache_path: "/data/cache/go-build",
+  detected_go_cache_path: "/home/dev/.cache/go-build",
   go_cache_adoption_available: true,
   temporary_artifacts_available: true,
   docker_available: true,
   docker_host: "",
   host_global_docker_cleanup_allowed: true,
 };
+const DETECTED_CACHE_PATH = capabilities.detected_go_cache_path;
+const GO_CACHE_PATH_CHOICE_ID = "storage-go-cache-path-choice";
 
 afterEach(cleanup);
 
@@ -69,13 +72,17 @@ function openRule(id: string) {
   fireEvent.click(screen.getByTestId(`storage-rule-${id}-trigger`));
 }
 
-function DraftCard() {
-  const [draft, setDraft] = useState(settings);
+function DraftCard({
+  initialSettings = settings,
+}: {
+  initialSettings?: StorageMaintenanceSettings;
+}) {
+  const [draft, setDraft] = useState(initialSettings);
   return (
     <TooltipProvider>
       <StoragePolicyCard
         settings={draft}
-        savedSettings={settings}
+        savedSettings={initialSettings}
         capabilities={capabilities}
         pending={false}
         onChange={setDraft}
@@ -97,6 +104,46 @@ describe("expanded storage rule details", () => {
     expect(
       (screen.getByTestId("storage-docker-build-cache-keep-bytes") as HTMLInputElement).value,
     ).toBe("20");
+  });
+
+  it("selects the detected cache when enabled and offers the separate cache choice", () => {
+    const disabledSettings = {
+      ...settings,
+      go_cache: { ...settings.go_cache, enabled: false },
+    };
+    render(<DraftCard initialSettings={disabledSettings} />);
+    openRule("go-cache");
+
+    expect(screen.getByTestId(GO_CACHE_PATH_CHOICE_ID).textContent).toContain(DETECTED_CACHE_PATH);
+    fireEvent.click(screen.getByTestId("storage-go-cache-enabled"));
+    expect(screen.getByText("Uses the cache that Go already has on this machine.")).toBeTruthy();
+    expect(screen.getByTestId(GO_CACHE_PATH_CHOICE_ID).textContent).toContain(
+      "Older build files here are deleted permanently above the limit.",
+    );
+
+    fireEvent.click(screen.getByTestId("storage-go-cache-use-separate"));
+    expect(screen.getByTestId(GO_CACHE_PATH_CHOICE_ID).textContent).toContain(
+      "/data/cache/go-build",
+    );
+    expect(screen.getByTestId(GO_CACHE_PATH_CHOICE_ID).textContent).toContain(
+      "Use the detected cache",
+    );
+
+    fireEvent.click(screen.getByTestId("storage-go-cache-use-detected"));
+    expect(screen.getByTestId("storage-go-cache-path-choice").textContent).toContain(
+      DETECTED_CACHE_PATH,
+    );
+  });
+
+  it("does not offer the separate cache once a path is saved", () => {
+    const savedSettings = {
+      ...settings,
+      go_cache: { ...settings.go_cache, enabled: true, adopted_path: DETECTED_CACHE_PATH },
+    };
+    render(<DraftCard initialSettings={savedSettings} />);
+    openRule("go-cache");
+    expect(screen.getByTestId(GO_CACHE_PATH_CHOICE_ID).textContent).toContain(DETECTED_CACHE_PATH);
+    expect(screen.queryByTestId("storage-go-cache-use-separate")).toBeNull();
   });
 
   it("omits the Go goal until its invalid threshold is corrected", () => {

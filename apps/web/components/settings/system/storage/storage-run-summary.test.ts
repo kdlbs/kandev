@@ -173,6 +173,29 @@ describe("storageRunSummary failures", () => {
     expect(summary.hasProviderError).toBe(true);
   });
 
+  it.each([null, {}, "entry_limit_reached"])(
+    "treats malformed progress errors (%s) as a provider failure",
+    (errors) => {
+      const summary = storageRunSummary(
+        progressRun({
+          result: {
+            go_cache: {
+              result: {
+                reclaimed_bytes: 0,
+                bytes_after: null,
+                reason: "cleanup_in_progress",
+                errors,
+              },
+              error: "entry_limit_reached",
+            },
+          },
+        }),
+      );
+
+      expect(summary.status).toBe("failed");
+    },
+  );
+
   it("requires incomplete_scan progress when discovery stopped early", () => {
     const summary = storageRunSummary(
       progressRun({
@@ -191,6 +214,77 @@ describe("storageRunSummary failures", () => {
     );
 
     expect(summary.status).toBe("incomplete");
+  });
+
+  it("recognizes a completed run stopped at the overall time limit", () => {
+    const summary = storageRunSummary(
+      makeRun({
+        state: "succeeded",
+        result: {
+          go_cache: {
+            result: {
+              reclaimed_bytes: 30.5 * GIB,
+              bytes_after: 85.7 * GIB,
+              reason: "cleanup_time_limit",
+              can_continue: true,
+            },
+          },
+        },
+      }),
+    );
+
+    expect(summary.status).toBe("incomplete");
+    expect(summary.goCache).toMatchObject({ reclaimedBytes: 30.5 * GIB, canContinue: true });
+  });
+});
+
+describe("storageRunSummary invalidated outcomes", () => {
+  it("keeps a legacy invalidated run incomplete when changed entries were its only issue", () => {
+    const summary = storageRunSummary(
+      makeRun({
+        state: "failed",
+        result: {
+          go_cache: {
+            result: {
+              reclaimed_bytes: 30.5 * GIB,
+              bytes_after: 85.7 * GIB,
+              partial: true,
+              reason: "cache_scan_invalidated",
+              errors: ["path_changed_or_unsafe"],
+            },
+            error: "path_changed_or_unsafe",
+          },
+        },
+        message: "go_cache: path_changed_or_unsafe",
+      }),
+    );
+
+    expect(summary.status).toBe("incomplete");
+    expect(summary.goCache?.canContinue).toBe(false);
+    expect(summary.goCache?.issueCategories).toEqual(["entries_changed"]);
+  });
+
+  it("treats the retired hot-protection codes as completed facts", () => {
+    const summary = storageRunSummary(
+      makeRun({
+        state: "failed",
+        result: {
+          go_cache: {
+            result: {
+              reclaimed_bytes: 0,
+              partial: true,
+              reason: "cleanup_target_unmet",
+              errors: ["hot_entries_protected", "cleanup_target_unmet"],
+            },
+            error: "hot_entries_protected, cleanup_target_unmet",
+          },
+        },
+        message: "go_cache: hot_entries_protected, cleanup_target_unmet",
+      }),
+    );
+
+    expect(summary.status).toBe("succeeded");
+    expect(summary.goCache?.issueCategories).toEqual(["entries_preserved"]);
   });
 
   it("keeps a genuine provider failure from classifying as progress", () => {
@@ -487,5 +581,41 @@ describe("storageGoCacheResultSummary", () => {
 
     expect(outcome?.issueCategories).toEqual(["unknown"]);
     expect(outcome?.hasUnknownIssue).toBe(true);
+  });
+});
+
+describe("finished manual cleanup evidence", () => {
+  function finishedRun(result: Record<string, unknown>): StorageMaintenanceRun {
+    return makeRun({
+      trigger: "manual",
+      state: "succeeded",
+      result: { go_cache: { result: { reclaimed_bytes: 20 * GIB, ...result } } },
+    });
+  }
+
+  it("treats kept files as information when nothing more can be cleaned", () => {
+    const summary = storageRunSummary(
+      finishedRun({ bytes_after: 18 * GIB, skipped_changed_count: 2, can_continue: false }),
+    );
+    expect(summary.status).toBe("succeeded");
+    expect(summary.goCache).toMatchObject({ skippedChangedCount: 2, canContinue: false });
+  });
+
+  it("does not infer unfinished work from changed-file counts alone", () => {
+    const summary = storageRunSummary(
+      finishedRun({ bytes_after: 90 * GIB, skipped_changed_count: 2 }),
+    );
+    expect(summary.status).toBe("succeeded");
+    expect(summary.goCache?.issueCategories).toContain("entries_changed");
+  });
+
+  it.each([
+    ["cleanup_policy_changed", "policy_changed"],
+    ["cleanup_scan_restart_limit", "entries_changed"],
+    ["cleanup_no_progress", "entries_preserved"],
+  ])("reports %s as an explained early stop", (reason, category) => {
+    const summary = storageRunSummary(finishedRun({ reason }));
+    expect(summary.status).toBe("incomplete");
+    expect(summary.goCache?.issueCategories).toContain(category);
   });
 });

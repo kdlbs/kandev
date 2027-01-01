@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StorageMaintenanceRun } from "@/lib/types/system";
 import { StorageCleanupOutcome, StorageRunHistory } from "./storage-run-history";
 
@@ -23,8 +23,8 @@ function makeRun(overrides: Partial<StorageMaintenanceRun>): StorageMaintenanceR
   };
 }
 
-function renderRuns(runs: StorageMaintenanceRun[]) {
-  render(<StorageRunHistory runs={runs} />);
+function renderRuns(runs: StorageMaintenanceRun[], onContinue?: (runId: string) => void) {
+  render(<StorageRunHistory runs={runs} onContinue={onContinue} />);
 }
 
 function renderOutcome(runs: StorageMaintenanceRun[]) {
@@ -98,6 +98,68 @@ describe("StorageRunHistory states", () => {
     expect(screen.getByTestId(GO_CACHE_RESULT).textContent).toContain(
       "The entry limit was reached. Cleanup can continue on a later run.",
     );
+  });
+});
+
+describe("StorageRunHistory continuation and failure states", () => {
+  it("offers History Continue only when the stored result confirms it", () => {
+    const onContinue = vi.fn();
+    renderRuns(
+      [
+        makeRun({
+          id: "continue-run",
+          state: "succeeded",
+          result: {
+            go_cache: {
+              result: {
+                reclaimed_bytes: 30.5 * 1024 ** 3,
+                bytes_after: 85.7 * 1024 ** 3,
+                reason: "cleanup_time_limit",
+                can_continue: true,
+              },
+            },
+          },
+        }),
+        makeRun({
+          id: "old-run",
+          state: "failed",
+          result: {
+            go_cache: {
+              result: {
+                reclaimed_bytes: 4 * 1024 ** 3,
+                reason: "cache_scan_invalidated",
+                errors: ["path_changed_or_unsafe"],
+              },
+            },
+          },
+        }),
+      ],
+      onContinue,
+    );
+
+    openRun("continue-run");
+    fireEvent.click(screen.getByTestId("storage-run-continue-continue-run"));
+    expect(onContinue).toHaveBeenCalledWith("continue-run");
+
+    openRun("old-run");
+    expect(screen.queryByTestId("storage-run-continue-old-run")).toBeNull();
+  });
+
+  it("hides History Continue when no continue handler is provided", () => {
+    renderRuns([
+      makeRun({
+        id: "no-handler-run",
+        state: "succeeded",
+        result: {
+          go_cache: {
+            result: { reclaimed_bytes: 10, can_continue: true },
+          },
+        },
+      }),
+    ]);
+
+    openRun("no-handler-run");
+    expect(screen.queryByTestId("storage-run-continue-no-handler-run")).toBeNull();
   });
 
   it("shows an unknown failure with a generic localized explanation", () => {

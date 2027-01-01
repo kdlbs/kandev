@@ -61,7 +61,7 @@ func TestCleanupPreservesSameDeviceMountBoundary(t *testing.T) {
 	}
 	result, err := provider.cleanupContentsWithPreparedRoot(
 		context.Background(), cachePath, false, 1, cleanupEntryLimit,
-		"same-device-mount-test", identity, rootHandle,
+		"same-device-mount-test", identity, rootHandle, 0, 0,
 	)
 	if err == nil || !result.Partial {
 		t.Fatalf("Cleanup = (%#v, %v), want a partial result for the preserved mount", result, err)
@@ -122,6 +122,43 @@ func TestCleanupRemovalRechecksSameDeviceMountBoundary(t *testing.T) {
 	}
 	if data, err := os.ReadFile(mountedFile); err != nil || string(data) != "mounted data" {
 		t.Fatalf("mounted data changed: data=%q err=%v", data, err)
+	}
+}
+
+func TestEmptyDirectoryRemovalInvalidatesChangedMount(t *testing.T) {
+	provider, cachePath := newManagedCacheForCleanupTest(t, 1)
+	emptyDirectory := filepath.Join(cachePath, "empty")
+	if err := os.Mkdir(emptyDirectory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	rootHandle, err := provider.openValidatedCacheRoot(cachePath, false, cacheFilesystemIdentity)
+	if err != nil {
+		t.Fatalf("open cache root: %v", err)
+	}
+	session, err := newCleanupSessionWithRoot(
+		cachePath, false, 1, "empty-directory-mount-test", cacheFilesystemIdentity, rootHandle,
+	)
+	if err != nil {
+		t.Fatalf("open cleanup session: %v", err)
+	}
+	defer session.close()
+	rootIdentity := session.filesystem
+	session.identity = func(path string) (string, error) {
+		if filepath.Clean(path) == filepath.Clean(emptyDirectory) {
+			return rootIdentity + "\\x00other-mount", nil
+		}
+		return cacheFilesystemIdentity(path)
+	}
+	info, err := os.Stat(emptyDirectory)
+	if err != nil {
+		t.Fatalf("stat empty directory: %v", err)
+	}
+	err = session.removeEmptyDirectoryEntry(cleanupEntry{relative: "empty", info: info})
+	if !errors.Is(err, errCacheScanInvalidated) {
+		t.Fatalf("removeEmptyDirectoryEntry error = %v, want scan invalidation", err)
+	}
+	if _, err := os.Stat(emptyDirectory); err != nil {
+		t.Fatalf("changed-mount directory was removed: %v", err)
 	}
 }
 
@@ -201,7 +238,7 @@ func TestCleanupRetainsValidatedAnchorAcrossAncestorRedirect(t *testing.T) {
 
 	result, err := provider.cleanupContentsWithPreparedRoot(
 		context.Background(), cachePath, false, 1, cleanupEntryLimit,
-		"filesystem", cacheFilesystemIdentity, rootHandle,
+		"filesystem", cacheFilesystemIdentity, rootHandle, 0, 0,
 	)
 	if err == nil || !result.Partial {
 		t.Fatalf("Cleanup = (%#v, %v), want a partial path-change result", result, err)

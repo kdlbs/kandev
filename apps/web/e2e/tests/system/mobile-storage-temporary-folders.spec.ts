@@ -63,6 +63,14 @@ test.describe("Mobile system temporary folders", () => {
     await expect(resource).toContainText(
       "Read-only. This footprint can overlap counted categories.",
     );
+    await resource.getByTestId("storage-resource-system-temporary-technical-details-trigger").tap();
+    await expect
+      .poll(() =>
+        resource
+          .locator("[data-slot='accordion-content']")
+          .evaluate((content) => content.scrollHeight - content.clientHeight),
+      )
+      .toBe(0);
     await prCapture.screenshot("mobile-system-temporary-partial", {
       caption: "Mobile storage keeps partial temporary-folder details inline",
     });
@@ -82,10 +90,12 @@ test.describe("Mobile system temporary folders", () => {
     await openAllDiskUsage(testPage);
     const temporaryTrigger = testPage.getByTestId("storage-resource-system-temporary-trigger");
     await temporaryTrigger.tap();
+    const resource = testPage.getByTestId("storage-resource-system-temporary");
     const entries = testPage.getByTestId("storage-temporary-entries");
+    await expect(resource).toContainText("2 folders need permission. Their size is not included.");
     await expect(entries).toContainText("build-output");
+    await expect(entries).toContainText("858.3 MB");
     await expect(entries).toContainText("Not tracked by Kandev");
-    await expect(entries).toContainText("Unscanned usage is unknown");
     const review = testPage.getByTestId("storage-temporary-review-cleanup");
     const box = await review.boundingBox();
     expect(box).not.toBeNull();
@@ -163,7 +173,11 @@ test.describe("Mobile system temporary folders", () => {
       caption: "Mobile storage keeps explicit registered cleanup in a review drawer",
     });
     await confirmStorageReview(testPage);
-    await expect(drawer).toBeHidden({ timeout: 30_000 });
+    await expect(drawer.getByTestId("storage-review-result")).toHaveAttribute(
+      "data-status",
+      "unavailable",
+      { timeout: 30_000 },
+    );
     await expect
       .poll(() =>
         testPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

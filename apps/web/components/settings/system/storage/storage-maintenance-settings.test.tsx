@@ -53,11 +53,12 @@ function controller(
   return {
     overview: currentOverview,
     disk,
-    runs: [],
+    runs: [] as StorageMaintenanceRun[],
     quarantine: [],
     loading: { policy: false, overview: false, disk: false, runs: false, quarantine: false },
     sectionErrors: { policy: null, overview: null, disk: null, runs: null, quarantine: null },
     pendingAction: null,
+    persistenceRetrying: false,
     error: null,
     busy: null,
     analysisJob: undefined,
@@ -226,6 +227,60 @@ describe("StorageMaintenanceSettings overview and health", () => {
     expect((screen.getByTestId(REVIEW_OPEN_TEST_ID) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("explains a busy save and its failure in the save bar, not at the page top", async () => {
+    const editable = { ...overview, settings: { ...overview.settings, enabled: true } };
+    let rejectSave: (error: Error) => void = () => undefined;
+    const save = vi.fn(() => new Promise<void>((_resolve, reject) => (rejectSave = reject)));
+    const current = controller(editable, { save });
+    mocks.useStorageMaintenance.mockReturnValue(current);
+    const view = render(<StorageMaintenanceSettings />, { wrapper: Providers });
+    fireEvent.change(screen.getByTestId(INTERVAL_TEST_ID), { target: { value: "12" } });
+    fireEvent.click(screen.getByRole("button", { name: SAVE_BUTTON_NAME }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+
+    mocks.useStorageMaintenance.mockReturnValue({
+      ...current,
+      pendingAction: "save",
+      persistenceRetrying: true,
+    });
+    view.rerender(<StorageMaintenanceSettings />);
+    const bar = screen.getByTestId("settings-floating-save");
+    expect(bar.textContent).toContain("Kandev is busy. Still saving…");
+
+    const message = "Kandev is busy. Your changes are not saved yet.";
+    mocks.useStorageMaintenance.mockReturnValue({
+      ...current,
+      error: message,
+      persistenceSaveFailed: true,
+    });
+    view.rerender(<StorageMaintenanceSettings />);
+    rejectSave(new Error(message));
+    await waitFor(() => expect(bar.getAttribute("data-status")).toBe("error"));
+    expect(bar.textContent).toContain(message);
+    expect(screen.queryByTestId("storage-error")).toBeNull();
+  });
+
+  it("keeps a failed settings draft available to save again", async () => {
+    const editable = { ...overview, settings: { ...overview.settings, enabled: true } };
+    const current = renderPage(editable);
+    const interval = screen.getByTestId(INTERVAL_TEST_ID) as HTMLInputElement;
+    fireEvent.change(interval, { target: { value: "12" } });
+    current.save.mockRejectedValueOnce(
+      new Error("Kandev is busy. Your changes are not saved yet."),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: SAVE_BUTTON_NAME }));
+    await waitFor(() => expect(current.save).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Retry save" }).hasAttribute("disabled")).toBe(
+        false,
+      ),
+    );
+
+    expect(interval.value).toBe("12");
+    expect(screen.getByTestId(INTERVAL_TEST_ID).getAttribute("aria-invalid")).toBe("false");
+  });
+
   it("keeps analysis completion inside the Analyze button while its job completes", () => {
     const analysisJob = {
       id: "analysis-1",
@@ -382,155 +437,57 @@ describe("StorageMaintenanceSettings rules and review", () => {
     expect(current.clearBusy).toHaveBeenCalled();
   });
 
-  it("keeps review open with a partial outcome when a succeeded job skipped the selection", async () => {
+  it("shows workspace and Docker facts and opens the stored cleanup run", async () => {
     const current = controller(overview);
     mocks.useStorageMaintenance.mockReturnValue(current);
-    mocks.useSystemJob.mockReturnValue(undefined);
     const rendered = render(<StorageMaintenanceSettings />, { wrapper: Providers });
     fireEvent.click(screen.getByTestId(REVIEW_OPEN_TEST_ID));
     fireEvent.click(screen.getByTestId(REVIEW_CONFIRM_ID));
     await waitFor(() => expect(current.runNow).toHaveBeenCalledWith(["go_cache"]));
+    const result = {
+      run_id: "provider-run",
+      workspaces: { result: { reclaimed_bytes: 3 * 1024 ** 3, quarantined: 2 } },
+      docker_build_cache: { result: { deleted: 4, bytes_reclaimed: 5 * 1024 ** 3 } },
+      kandev_containers: { result: { removed: 1, kept: 3 } },
+    };
     const job = {
-      id: "run-skipped",
+      id: "provider-job",
       kind: "storage-cleanup",
       state: "succeeded",
-      result: {
-        go_cache: {
-          result: { reclaimed_bytes: 0, partial: true, errors: ["entry_limit_reached"] },
-        },
-        skipped_providers: { go_cache: { reason: "activity_busy" } },
-      },
+      result,
+      started_at: TIMESTAMP,
+    };
+    const storedRun: StorageMaintenanceRun = {
+      id: "provider-run",
+      trigger: "manual",
+      state: "succeeded",
+      settings_snapshot: overview.settings,
+      result,
+      message: "",
       started_at: TIMESTAMP,
     };
     current.cleanupJob = job as never;
+    current.runs = [storedRun];
     mocks.useSystemJob.mockReturnValue(job);
     rendered.rerender(<StorageMaintenanceSettings />);
-    expect(screen.getByTestId(REVIEW_DIALOG_ID)).toBeTruthy();
-    expect(screen.getByTestId("storage-review-outcome").textContent).toContain("partial");
-  });
 
-  it("closes review when a succeeded job carries job metadata beside providers", async () => {
-    const current = controller(overview);
-    mocks.useStorageMaintenance.mockReturnValue(current);
-    mocks.useSystemJob.mockReturnValue(undefined);
-    const rendered = render(<StorageMaintenanceSettings />, { wrapper: Providers });
-    fireEvent.click(screen.getByTestId(REVIEW_OPEN_TEST_ID));
-    fireEvent.click(screen.getByTestId(REVIEW_CONFIRM_ID));
-    await waitFor(() => expect(current.runNow).toHaveBeenCalledWith(["go_cache"]));
-    const job = {
-      id: "run-metadata",
-      kind: "storage-cleanup",
-      state: "succeeded",
-      result: {
-        run_id: "run-metadata",
-        state: "succeeded",
-        go_cache: { result: { reclaimed_bytes: 1024 } },
-      },
-      started_at: TIMESTAMP,
-    };
-    current.cleanupJob = job as never;
-    mocks.useSystemJob.mockReturnValue(job);
-    rendered.rerender(<StorageMaintenanceSettings />);
-    await waitFor(() => expect(screen.queryByTestId(REVIEW_DIALOG_ID)).toBeNull());
-  });
-
-  it("shows partial and failed outcomes with history and close recovery actions", () => {
-    const current = controller(overview);
-    mocks.useStorageMaintenance.mockReturnValue(current);
-    const rendered = render(<StorageMaintenanceSettings />, { wrapper: Providers });
-    fireEvent.click(screen.getByTestId(REVIEW_OPEN_TEST_ID));
-    fireEvent.click(screen.getByTestId(REVIEW_CONFIRM_ID));
-    current.cleanupJob = {
-      id: "run-failed",
-      kind: "storage-cleanup",
-      state: "failed",
-      started_at: TIMESTAMP,
-    } as never;
-    Object.assign(current, { runs: [failedRun] });
-    mocks.useStorageMaintenance.mockReturnValue(current);
-    rendered.rerender(<StorageMaintenanceSettings />);
-    expect(screen.getByTestId("storage-review-view-history")).toBeTruthy();
-    expect(screen.getByTestId("storage-review-outcome").textContent).toContain("failed");
-  });
-
-  it("rejects an invalid custom interval, reveals and focuses it, then saves after correction", async () => {
-    const editable = { ...overview, settings: { ...overview.settings, enabled: true } };
-    const current = renderPage(editable);
-    fireEvent.change(screen.getByTestId(INTERVAL_TEST_ID), { target: { value: "0" } });
-    fireEvent.click(screen.getByRole("button", { name: SAVE_BUTTON_NAME }));
-    await waitFor(() => expect(current.save).not.toHaveBeenCalled());
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId(INTERVAL_TEST_ID)));
-    const interval = screen.getByTestId(INTERVAL_TEST_ID);
-    expect(interval.getAttribute("aria-invalid")).toBe("true");
-    expect(screen.getByText("Choose 1 to 168 hours.")).toBeTruthy();
-
-    fireEvent.change(interval, { target: { value: "12" } });
-    fireEvent.click(screen.getByRole("button", { name: SAVE_BUTTON_NAME }));
-    await waitFor(() =>
-      expect(current.save).toHaveBeenCalledWith(
-        { ...editable.settings, check_interval_hours: 12 },
-        undefined,
-      ),
+    expect(
+      (await screen.findByTestId("storage-review-provider-result-workspaces")).textContent,
+    ).toContain("Orphan task workspaces: 3 GB moved to quarantine.");
+    expect(screen.getByTestId("storage-review-provider-result-workspaces").textContent).toContain(
+      "Space is freed after permanent deletion.",
     );
-  });
+    expect(
+      screen.getByTestId("storage-review-provider-result-docker_build_cache").textContent,
+    ).toContain("Docker build cache: freed 5 GB.");
+    expect(
+      screen.getByTestId("storage-review-provider-result-kandev_containers").textContent,
+    ).toContain("removed 1, kept 3");
 
-  it("saves a preset through the shared bar changing only timing fields", async () => {
-    const editable = {
-      ...overview,
-      settings: {
-        ...overview.settings,
-        enabled: true,
-        check_interval_hours: 24,
-        idle_for_minutes: 10,
-        orphan_grace_hours: 168,
-        quarantine_retention_hours: 168,
-      },
-    };
-    const current = renderPage(editable);
-    fireEvent.click(screen.getByTestId("storage-preset-balanced"));
-    fireEvent.click(screen.getByRole("button", { name: SAVE_BUTTON_NAME }));
+    fireEvent.click(screen.getByTestId("storage-review-view-history"));
+    const storedRow = screen.getByTestId("storage-run-provider-run");
     await waitFor(() =>
-      expect(current.save).toHaveBeenCalledWith(
-        {
-          ...editable.settings,
-          check_interval_hours: 1,
-          idle_for_minutes: 10,
-          orphan_grace_hours: 72,
-          quarantine_retention_hours: 168,
-        },
-        undefined,
-      ),
-    );
-  });
-
-  it("rebases an adopted Go cache path into a dirty draft before shared save", async () => {
-    const editable = { ...overview, settings: { ...overview.settings, enabled: true } };
-    const current = renderPage(editable);
-    fireEvent.click(screen.getByTestId(WORKSPACE_RULE_TRIGGER));
-    fireEvent.change(screen.getByTestId(ORPHAN_GRACE_TEST_ID), { target: { value: "200" } });
-    const adoptedPath = "/mnt/shared/go-build";
-    current.overview = {
-      ...editable,
-      settings: {
-        ...editable.settings,
-        go_cache: { ...editable.settings.go_cache, adopted_path: adoptedPath },
-      },
-    };
-    mocks.useStorageMaintenance.mockReturnValue(current);
-    cleanup();
-    mocks.useStorageMaintenance.mockReturnValue(current);
-    render(<StorageMaintenanceSettings />, { wrapper: Providers });
-    fireEvent.click(screen.getByTestId(WORKSPACE_RULE_TRIGGER));
-    fireEvent.change(screen.getByTestId(ORPHAN_GRACE_TEST_ID), { target: { value: "200" } });
-    fireEvent.click(screen.getByRole("button", { name: SAVE_BUTTON_NAME }));
-    await waitFor(() =>
-      expect(current.save).toHaveBeenCalledWith(
-        {
-          ...current.overview.settings,
-          orphan_grace_hours: 200,
-        },
-        undefined,
-      ),
+      expect(storedRow.querySelector("button")?.getAttribute("aria-expanded")).toBe("true"),
     );
   });
 });

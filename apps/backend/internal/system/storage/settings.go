@@ -24,6 +24,10 @@ type SaveConfirmations struct {
 	adoptGoCache    bool
 }
 
+type GoCachePathDetector interface {
+	DetectedCache(StorageMaintenanceSettings) (string, bool)
+}
+
 func NewSaveConfirmations(dedicatedDocker, adoptGoCache bool) SaveConfirmations {
 	return SaveConfirmations{DedicatedDocker: dedicatedDocker, adoptGoCache: adoptGoCache}
 }
@@ -69,6 +73,39 @@ func (s *SettingsStore) SaveSettingsWithConfirmations(
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.saveSettingsWithConfirmations(ctx, settings, confirmations)
+}
+
+func (s *SettingsStore) SaveDetectedGoCacheSettings(
+	ctx context.Context,
+	settings StorageMaintenanceSettings,
+	confirmedPath string,
+	detector GoCachePathDetector,
+	confirmations SaveConfirmations,
+) (StorageMaintenanceSettings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if detector == nil || confirmedPath == "" {
+		return StorageMaintenanceSettings{}, ErrDetectedGoCacheChanged
+	}
+	current, err := s.getSettings(ctx)
+	if err != nil {
+		if !errors.Is(err, ErrInvalidPersistedSettings) {
+			return StorageMaintenanceSettings{}, err
+		}
+		current = DefaultSettings()
+	}
+	normalized, err := NormalizeSettings(settings)
+	if err != nil {
+		return StorageMaintenanceSettings{}, err
+	}
+	detectedPath, available := detector.DetectedCache(current)
+	if !available || current.GoCache.Enabled || current.GoCache.AdoptedPath != "" ||
+		!normalized.GoCache.Enabled || normalized.GoCache.AdoptedPath != confirmedPath ||
+		detectedPath != confirmedPath {
+		return StorageMaintenanceSettings{}, ErrDetectedGoCacheChanged
+	}
+	confirmations.adoptGoCache = true
+	return s.saveSettingsWithCurrent(ctx, normalized, current, confirmations)
 }
 
 func (s *SettingsStore) saveSettingsWithConfirmations(

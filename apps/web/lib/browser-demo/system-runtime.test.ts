@@ -135,6 +135,9 @@ describe("browser demo storage runtime", () => {
     ).toMatchObject({
       body: { settings: { go_cache: { adopted_path: "/demo/.cache/go-build" } } },
     });
+    expect(request(runtime, "GET", "/api/v1/system/storage")).toMatchObject({
+      body: { capabilities: { managed_go_cache_path: "/demo/.cache/go-build" } },
+    });
 
     for (const [path, kind] of [
       ["/api/v1/system/storage/analyze", "storage-analysis"],

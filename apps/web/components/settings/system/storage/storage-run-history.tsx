@@ -228,9 +228,11 @@ function genericExplanationKey(summary: StorageRunSummary): string | null {
 function StorageRunRow({
   run,
   triggerRef,
+  onContinue,
 }: {
   run: StorageMaintenanceRun;
   triggerRef: (node: HTMLElement | null) => void;
+  onContinue?: (runId: string) => void;
 }) {
   const { t } = useTranslation();
   const summary = storageRunSummary(run);
@@ -272,7 +274,22 @@ function StorageRunRow({
               {t(explanationKey)}
             </div>
           )}
-          <StorageRunTechnicalDetails message={run.message} result={run.result} />
+          <StorageRunTechnicalDetails
+            message={run.message}
+            result={run.result}
+            settingsSnapshot={run.settings_snapshot}
+          />
+          {summary.goCache?.canContinue && onContinue && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-7 min-h-7 max-md:h-11 max-md:min-h-11 max-md:w-full [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-h-11"
+              onClick={() => onContinue?.(run.id)}
+              data-testid={`storage-run-continue-${run.id}`}
+            >
+              {t("system:storageReviewContinue")}
+            </Button>
+          )}
         </div>
       </AccordionContent>
     </AccordionItem>
@@ -284,11 +301,13 @@ export function StorageRunHistory({
   loading = false,
   error,
   focusRequest,
+  onContinue,
 }: {
   runs: StorageMaintenanceRun[];
   loading?: boolean;
   error?: string | null;
   focusRequest?: StorageHistoryFocusRequest;
+  onContinue?: (runId: string) => void;
 }) {
   const { t } = useTranslation();
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -339,6 +358,7 @@ export function StorageRunHistory({
           error={error}
           expandedRuns={expandedRuns}
           setExpandedRuns={setExpandedRuns}
+          onContinue={onContinue}
           rememberTrigger={(runId, node) => {
             if (node) triggerRefs.current.set(runId, node);
             else triggerRefs.current.delete(runId);
@@ -355,6 +375,7 @@ function StorageRunHistoryContent({
   error,
   expandedRuns,
   setExpandedRuns,
+  onContinue,
   rememberTrigger,
 }: {
   runs: StorageMaintenanceRun[];
@@ -362,6 +383,7 @@ function StorageRunHistoryContent({
   error?: string | null;
   expandedRuns: string[];
   setExpandedRuns: (value: string[]) => void;
+  onContinue?: (runId: string) => void;
   rememberTrigger: (runId: string, node: HTMLElement | null) => void;
 }) {
   const { t } = useTranslation();
@@ -390,6 +412,7 @@ function StorageRunHistoryContent({
           key={run.id}
           run={run}
           triggerRef={(node) => rememberTrigger(run.id, node)}
+          onContinue={onContinue}
         />
       ))}
     </Accordion>

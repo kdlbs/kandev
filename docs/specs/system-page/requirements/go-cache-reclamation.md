@@ -2,7 +2,7 @@
 status: active
 system: system-page
 created: 2026-10-02
-updated: 2026-11-03
+updated: 2026-12-31
 owners:
   - cfl
 ---
@@ -19,6 +19,10 @@ This requirement preserves optional launch fallback in
 [Storage maintenance](storage-maintenance.md), requirement 006.
 The user explicitly accepts possible build failures when busy cleanup is enabled.
 No cache generations or consumer tracking are required.
+
+The related [storage cleanup reliability](storage-cleanup-reliability.md)
+refines changed files, manual continuation and results in criteria 004.8,
+004.11, 004.13, 005.7 and 005.8.
 
 ## Requirements
 
