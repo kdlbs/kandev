@@ -205,6 +205,7 @@ describe("inline recipe form layout", () => {
     const wrapperClass = screen.getByRole("combobox", { name: "Priority" }).parentElement
       ?.className;
     expect(wrapperClass).toContain("flex-1");
+    expect(wrapperClass).toContain("min-w-32");
     expect(wrapperClass).not.toContain("w-full");
   });
 

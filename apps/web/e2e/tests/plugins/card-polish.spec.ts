@@ -240,11 +240,9 @@ test("card controls stay readable and wrap cleanly at 300px in light and dark mo
     };
   });
   fs.writeFileSync(path.join(outDir, `${prefix}-metrics.json`), JSON.stringify(metrics, null, 2));
-  if (process.env.CARD_POLISH_ASSERT === "1") {
-    expect(metrics.overflow).toBe(false);
-    expect(metrics.dateColorScheme).toBe("dark");
-    expect(metrics.prepInputWidth).toBeGreaterThanOrEqual(144);
-  }
+  expect(metrics.overflow).toBe(false);
+  expect(metrics.dateColorScheme).toBe("dark");
+  expect(metrics.prepInputWidth).toBeGreaterThanOrEqual(144);
 
   await desktopContext.close();
 });
