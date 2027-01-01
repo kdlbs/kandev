@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -287,15 +288,18 @@ func TestCardRefreshHandlerTimezoneAndActions(t *testing.T) {
 	require.Equal(t, 1, writes, "the latest identical timezone must not rewrite refresh.json")
 	rec = cardHandlerRequest(t, router, http.MethodGet,
 		"state?workspace_id=ws-1&timezone=Mars%2FOlympus", nil)
-	requireDataCode(t, rec, http.StatusBadRequest, "invalidRequest")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	state := decodeCardValue[CardState](t, rec)
+	view, ok := cardByID(state, candidate.ID)
+	require.True(t, ok, "an unknown browser timezone cannot hide cards")
 	require.Equal(t, 1, writes)
 
 	rec = cardHandlerRequest(t, router, http.MethodPost, "refresh", map[string]any{
 		"workspaceId": "ws-1", "id": candidate.ID, "action": cardRefreshActionPause,
 	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	state := decodeCardValue[CardState](t, rec)
-	view, ok := cardByID(state, candidate.ID)
+	state = decodeCardValue[CardState](t, rec)
+	view, ok = cardByID(state, candidate.ID)
 	require.True(t, ok)
 	require.True(t, view.Refresh.Paused)
 	require.Equal(t, cardRefreshPauseUser, view.Refresh.PauseReason)
@@ -321,6 +325,46 @@ func TestCardRefreshHandlerTimezoneAndActions(t *testing.T) {
 		"workspaceId": "ws-1", "id": candidate.ID, "action": "invalid",
 	})
 	requireDataCode(t, rec, http.StatusBadRequest, "invalidRequest")
+}
+
+func TestCardStateReturnsCardsWhenTimezoneSaveFails(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		prepare func(*testing.T, *CardStore, Author)
+	}{
+		{
+			name: "corrupt refresh file",
+			prepare: func(t *testing.T, cards *CardStore, author Author) {
+				require.NoError(t, os.WriteFile(cards.refreshPath(cardOwnerOf(author)), []byte("not json"), 0o600))
+			},
+		},
+		{
+			name: "refresh file write failure",
+			prepare: func(_ *testing.T, cards *CardStore, _ Author) {
+				cards.hooks = &cardStoreHooks{after: func(step cardSaveStep) error {
+					if step == cardSaveRefresh {
+						return errors.New("refresh file is not writable")
+					}
+					return nil
+				}}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synthetic := dataSyntheticUser()
+			router, _, cards, drafts := newCardHandlerEnv(t, true, &synthetic)
+			author := Author{UserID: synthetic.UserID, Synthetic: true, WorkspaceID: "ws-1"}
+			_, candidate, _ := publishCard(t, cards, drafts, author, "timezone-failure", "Visible card", []byte("module-a"), 0)
+			tc.prepare(t, cards, author)
+
+			rec := cardHandlerRequest(t, router, http.MethodGet,
+				"state?workspace_id=ws-1&timezone=Europe%2FParis", nil)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			state := decodeCardValue[CardState](t, rec)
+			_, ok := cardByID(state, candidate.ID)
+			require.True(t, ok, "timezone persistence errors must not hide Home cards")
+		})
+	}
 }
 
 func TestCardHandlersRemoveRoute(t *testing.T) {

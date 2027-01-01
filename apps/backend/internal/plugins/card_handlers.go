@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 )
@@ -166,8 +167,7 @@ func (c *Controller) cardState(ctx *gin.Context) {
 	}
 	if timezone := ctx.Query("timezone"); timezone != "" {
 		if err := c.svc.cards.SetDefaultTimezone(viewer, timezone); err != nil {
-			cardFail(ctx, err)
-			return
+			c.log.Warn("save chat card viewer timezone failed", zap.Error(err))
 		}
 	}
 	state, err := c.svc.cards.State(viewer)
