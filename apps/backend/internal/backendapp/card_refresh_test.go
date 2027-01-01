@@ -2,8 +2,11 @@ package backendapp
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -57,6 +60,7 @@ type cardRefreshMessengerStub struct {
 	session string
 	text    string
 	source  string
+	sent    chan string
 	err     error
 }
 
@@ -64,7 +68,20 @@ func (s *cardRefreshMessengerStub) SendMessage(
 	ctx context.Context, taskID, sessionID, text, source string,
 ) (plugins.PluginMessageResult, error) {
 	s.ctx, s.taskID, s.session, s.text, s.source = ctx, taskID, sessionID, text, source
+	if s.sent != nil {
+		s.sent <- text
+	}
 	return plugins.PluginMessageResult{Status: "queued"}, s.err
+}
+
+type cardRefreshCandidateStub struct {
+	candidate plugins.DraftCandidate
+}
+
+func (s cardRefreshCandidateStub) Candidate(
+	plugins.Author, string, int64, string,
+) (plugins.DraftCandidate, error) {
+	return s.candidate, nil
 }
 
 func newCardRefreshBackendDeps() (pluginCardRefreshDeps, *cardRefreshAuthorTaskStub) {
@@ -128,6 +145,60 @@ func TestPluginCardRefreshSendUsesSyntheticAdminAndScheduledSource(t *testing.T)
 	require.Equal(t, "session-refresh", messenger.session)
 	require.Equal(t, "Update the summary", messenger.text)
 	require.Equal(t, "card-refresh", messenger.source)
+}
+
+func TestPluginCardRefreshRunDueForwardsCompletePromptToMessenger(t *testing.T) {
+	deps, tasks := newCardRefreshBackendDeps()
+	messenger := &cardRefreshMessengerStub{sent: make(chan string, 1)}
+	deps.messenger = messenger
+	tasks.session.State = taskmodels.TaskSessionStateWaitingForInput
+	author := plugins.Author{
+		UserID: "refresh-admin", Synthetic: true, WorkspaceID: "workspace-refresh",
+		TaskID: "task-refresh", SessionID: "session-refresh",
+	}
+	module := []byte(`const note = useSaved("summary");`)
+	digestSum := sha256.Sum256(module)
+	id := "refresh-card"
+	drafts := cardRefreshCandidateStub{candidate: plugins.DraftCandidate{
+		ID: id, Revision: 1, Title: "Scheduled Work Summary",
+		Digest: hex.EncodeToString(digestSum[:]), Module: module, AutoApply: true,
+	}}
+	store := plugins.NewCardStore(t.TempDir(), drafts, func(context.Context) (bool, bool, error) {
+		return true, false, nil
+	}, nil)
+	ctx := context.Background()
+	state, err := store.Apply(ctx, author, plugins.CardApplyRequest{
+		RequestID: "apply-refresh", ID: id, Draft: 1, Digest: drafts.candidate.Digest,
+		AutoApply: true,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, state.Pending)
+	_, err = store.Allow(ctx, author, state.Pending.Operation)
+	require.NoError(t, err)
+	claim, err := store.Claim(ctx, author, author.SessionID, state.Pending.Operation)
+	require.NoError(t, err)
+	_, err = store.Entry(author, author.SessionID, claim.Operation, claim.Handle)
+	require.NoError(t, err)
+	_, err = store.Confirm(ctx, author, author.SessionID, claim.Operation, claim.Handle)
+	require.NoError(t, err)
+	_, err = store.SetRefresh(author, plugins.CardRefreshRequest{
+		ID: id, EveryMinutes: intPointer(30), Instruction: "Update the summary",
+	})
+	require.NoError(t, err)
+
+	runAt := time.Now().Add(31 * time.Minute)
+	plugins.NewCardRefreshRunner(store, deps).RunDue(ctx, runAt)
+	want := "Scheduled update of Home card \"Scheduled Work Summary\" (id " + id + ") at " +
+		runAt.Format(time.RFC3339) + ".\n" +
+		"Update the summary\n" +
+		"Read it with read_home_card_data_kandev, then write with change_home_card_data_kandev.\n" +
+		"Write even if nothing changed. Do not create, change or remove cards or tasks."
+	select {
+	case got := <-messenger.sent:
+		require.Equal(t, want, got)
+	case <-time.After(time.Second):
+		t.Fatal("scheduled prompt did not reach the plugin messenger")
+	}
 }
 
 type cardRefreshStarterStub struct {

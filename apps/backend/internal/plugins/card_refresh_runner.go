@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -225,9 +226,16 @@ func (r *CardRefreshRunner) handleCheckedCandidate(
 		return
 	}
 	schedule, send := r.processCheckedCandidateLocked(record, candidate.id, current, busy, now)
+	title := ""
+	if send {
+		index := record.findEntryByID(candidate.id)
+		if index >= 0 && record.entries[index].Current != nil {
+			title = record.entries[index].Current.Title
+		}
+	}
 	store.mu.Unlock()
 	if send {
-		r.startSend(ctx, candidate, schedule, now)
+		r.startSend(ctx, candidate, schedule, title, now)
 	}
 }
 
@@ -337,16 +345,26 @@ func (r *CardRefreshRunner) failRefreshLocked(
 }
 
 func (r *CardRefreshRunner) startSend(
-	ctx context.Context, candidate cardRefreshCandidate, schedule cardRefreshSchedule, marker time.Time,
+	ctx context.Context, candidate cardRefreshCandidate, schedule cardRefreshSchedule, title string, marker time.Time,
 ) {
 	r.sends.Add(1)
 	go func() {
 		defer r.sends.Done()
-		err := r.deps.Send(ctx, schedule.TaskID, schedule.SessionID, schedule.Instruction)
+		message := cardRefreshPrompt(title, candidate.id, marker, schedule.Instruction)
+		err := r.deps.Send(ctx, schedule.TaskID, schedule.SessionID, message)
 		if err != nil && ctx.Err() == nil {
 			r.recordSendFailure(candidate, marker, err)
 		}
 	}()
+}
+
+func cardRefreshPrompt(title, id string, at time.Time, instruction string) string {
+	return fmt.Sprintf(
+		"Scheduled update of Home card %q (id %s) at %s.\n%s\n"+
+			"Read it with read_home_card_data_kandev, then write with change_home_card_data_kandev.\n"+
+			"Write even if nothing changed. Do not create, change or remove cards or tasks.",
+		title, id, at.Format(time.RFC3339), instruction,
+	)
 }
 
 func (r *CardRefreshRunner) recordSendFailure(candidate cardRefreshCandidate, marker time.Time, sendErr error) {

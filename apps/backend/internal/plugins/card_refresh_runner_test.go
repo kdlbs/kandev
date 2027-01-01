@@ -21,6 +21,7 @@ type cardRefreshRunnerTestDeps struct {
 	sendErr  error
 	checks   int
 	sends    int
+	lastText string
 	sendFn   func(context.Context, string, string, string) error
 }
 
@@ -33,13 +34,14 @@ func (d *cardRefreshRunnerTestDeps) Check(_ context.Context, taskID, sessionID s
 	return author, d.busy, d.checkErr
 }
 
-func (d *cardRefreshRunnerTestDeps) Send(ctx context.Context, taskID, sessionID, _ string) error {
+func (d *cardRefreshRunnerTestDeps) Send(ctx context.Context, taskID, sessionID, text string) error {
 	d.mu.Lock()
 	d.sends++
+	d.lastText = text
 	fn, sendErr := d.sendFn, d.sendErr
 	d.mu.Unlock()
 	if fn != nil {
-		return fn(ctx, taskID, sessionID, "")
+		return fn(ctx, taskID, sessionID, text)
 	}
 	return sendErr
 }
@@ -56,6 +58,12 @@ func (d *cardRefreshRunnerTestDeps) counts() (int, int) {
 	return d.checks, d.sends
 }
 
+func (d *cardRefreshRunnerTestDeps) sentText() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.lastText
+}
+
 func setupDueCardRefresh(t *testing.T) (*CardStore, Author, string, time.Time) {
 	t.Helper()
 	store, _, author, id, fixed := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
@@ -68,6 +76,19 @@ func setupDueCardRefresh(t *testing.T) (*CardStore, Author, string, time.Time) {
 
 func newCardRefreshRunnerTestDeps(author Author) *cardRefreshRunnerTestDeps {
 	return &cardRefreshRunnerTestDeps{author: author}
+}
+
+func TestCardRefreshRunDueSendsCompleteScheduledPrompt(t *testing.T) {
+	store, author, id, start := setupDueCardRefresh(t)
+	deps := newCardRefreshRunnerTestDeps(author)
+	runAt := start.Add(31 * time.Minute)
+	runner := NewCardRefreshRunner(store, deps)
+	runner.RunDue(context.Background(), runAt)
+	runner.waitSends()
+	require.Equal(t, "Scheduled update of Home card \"Summary\" (id "+id+") at 2027-01-01T10:31:00Z.\n"+
+		"Update the summary\n"+
+		"Read it with read_home_card_data_kandev, then write with change_home_card_data_kandev.\n"+
+		"Write even if nothing changed. Do not create, change or remove cards or tasks.", deps.sentText())
 }
 
 func TestCardRefreshRunDuePersistsBeforeSendAndRestartDoesNotResend(t *testing.T) {
