@@ -66,7 +66,10 @@ export async function openCollectionSettingFromTaskCloud(
 
     await link.click();
     await expect(page).toHaveURL(/\/settings\/preferences\/appearance#setting-resource-metrics$/);
-    await expect(page.locator("#collect-execution-metrics")).toBeInViewport();
+    const target = page.locator('[data-settings-target="setting-resource-metrics"]');
+    await expect(target).toHaveAttribute("data-settings-target-highlight", "true");
+    await expect(target).toBeInViewport();
+    await expect(target.locator("#collect-execution-metrics")).toBeEnabled();
   } finally {
     await api.rawRequest("PATCH", "/api/v1/user/settings", {
       system_metrics_display: before.system_metrics_display,

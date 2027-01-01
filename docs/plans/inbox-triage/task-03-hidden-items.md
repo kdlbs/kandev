@@ -160,6 +160,11 @@ Store per-user hidden state for permission, recovery, failed, and pull request i
 
 ## Verification
 
+The CI follow-up keeps sidecar operations on the Inbox adapter's repository contract.
+Verify that ordinary task handler fixtures compile without sidecar methods, and run the
+Inbox suite with the race detector. Historical upgrade checks expect the new empty
+`inbox_item_sidecar` table and the completed-turn index.
+
 The most likely failure is a snooze that ends at the next poll because an observation time entered the revision. Prove it with two polls that differ only in time.
 
 ```bash

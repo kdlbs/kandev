@@ -82,8 +82,11 @@ export async function swipeModelList(page: Page, list: Locator) {
   }
 }
 
-export async function assertPickerContained(page: Page) {
-  const box = await page.locator('[data-slot="popover-content"][data-state="open"]').boundingBox();
+export async function assertPickerContained(
+  page: Page,
+  picker = page.locator('[data-slot="popover-content"][data-state="open"]'),
+) {
+  const box = await picker.boundingBox();
   const viewport = page.viewportSize()!;
   expect(box).not.toBeNull();
   // Floating UI rounds positions to device pixels (Pixel 5 uses fractional DPR).
