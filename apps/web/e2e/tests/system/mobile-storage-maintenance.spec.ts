@@ -9,13 +9,15 @@ import {
   mockStorageMaintenanceRuns,
   openStorageReview,
   openStorageRule,
+  prepareStoragePersistenceDraft,
   requestStorageMaintenanceSettings,
   restoreStorageMaintenanceSettings,
-  seedManagedGoCache,
+  seedDetectedGoCache,
   storageBarsSnapshot,
   storageMaintenanceHistoryRuns,
   storageMixedPositiveGoCacheRun,
   storageSwitchPaint,
+  submitStorageReviewFor,
   storageZeroGoCacheRun,
 } from "../../helpers/storage-maintenance";
 import { setStoreRole } from "../../helpers/session-store";
@@ -257,7 +259,7 @@ test.describe("Mobile storage maintenance", () => {
       "storage-go-cache-allow-busy-help",
     ]) {
       const helpButton = content.getByTestId(testId);
-      await helpButton.scrollIntoViewIfNeeded();
+      await helpButton.evaluate((element) => element.scrollIntoView({ block: "center" }));
       const helpBox = await helpButton.boundingBox();
       expect(helpBox, testId).not.toBeNull();
       expect(helpBox!.width, testId).toBeGreaterThanOrEqual(44);
@@ -527,7 +529,10 @@ test.describe("Mobile storage maintenance", () => {
     await expect(drawer).toBeHidden();
     await testPage.getByTestId("storage-review-open").tap();
     await confirmStorageReview(testPage);
-    await expect(drawer).toBeHidden();
+    await expect(drawer.getByTestId("storage-review-result")).toHaveAttribute(
+      "data-status",
+      "unavailable",
+    );
     expect(bodies).toEqual([{ resources: ["go_cache"] }, { resources: ["go_cache"] }]);
   });
 
@@ -541,7 +546,7 @@ test.describe("Mobile storage maintenance", () => {
     unknownSnapshot.go_cache = { path: "/data/cache/go-build", owned: true, enabled: true };
     const analysis = await mockStorageAnalysisBarsOverview(testPage);
     analysis.setSnapshot(unknownSnapshot);
-    const zeroRun = storageZeroGoCacheRun();
+    const zeroRun = { ...storageZeroGoCacheRun(), id: "mobile-storage-zero-run" };
     let runs: ReturnType<typeof storageMaintenanceHistoryRuns> = [];
     const bodies: Array<Record<string, unknown>> = [];
     await testPage.route("**/api/v1/system/storage/runs**", async (route) => {
@@ -568,14 +573,17 @@ test.describe("Mobile storage maintenance", () => {
     const drawer = testPage.getByTestId("storage-review-drawer");
     await testPage.getByTestId("storage-review-open").scrollIntoViewIfNeeded();
     await testPage.getByTestId("storage-review-open").tap();
-    await expect(drawer.getByTestId("storage-review-estimate-go_cache")).toHaveText("Unknown");
+    await expect(drawer.getByTestId("storage-review-estimate-go_cache")).toHaveText("No estimate");
     await expect(drawer.getByTestId("storage-review-option-go_cache")).toBeChecked();
     await prCapture.screenshot("mobile-zero-unknown-review", {
       caption: "Phone review keeps Go selectable when the estimate is unknown",
       fullPage: true,
     });
     await drawer.getByTestId("storage-review-confirm").tap();
-    await expect(drawer).toBeHidden();
+    await expect(drawer.getByTestId("storage-review-result")).toHaveAttribute(
+      "data-status",
+      "succeeded",
+    );
     expect(bodies).toEqual([{ resources: ["go_cache"] }]);
 
     await expect(testPage.getByTestId("storage-cleanup-outcome")).toContainText(
@@ -590,15 +598,13 @@ test.describe("Mobile storage maintenance", () => {
     const startedToast = testPage
       .getByTestId("toast-message")
       .filter({ hasText: "Storage maintenance started" });
-    await startedToast.waitFor({ state: "visible" });
-    await startedToast.locator("button").last().click();
-    await expect(startedToast).toHaveCount(0);
+    await expect(startedToast).toBeVisible();
     await prCapture.screenshot("mobile-zero-outcome", {
       caption: "Phone outcome reports Go zero and its saved trigger without a success check",
       fullPage: true,
     });
 
-    await testPage.getByTestId("storage-cleanup-history-link").tap();
+    await drawer.getByTestId("storage-review-view-history").tap();
     const zeroRow = testPage.getByTestId(`storage-run-${zeroRun.id}`);
     await expect(zeroRow.locator("[data-slot='accordion-trigger']")).toHaveAttribute(
       "aria-expanded",
@@ -747,7 +753,7 @@ test.describe("Mobile storage maintenance", () => {
       let drawer = testPage.getByTestId("storage-review-drawer");
       await expect(drawer.getByTestId("storage-review-option-go_cache")).toBeDisabled();
       await expect(drawer.getByTestId("storage-review-estimate-go_cache")).toHaveText(
-        "Within limit",
+        "Estimated 0 GB",
       );
       await expect(drawer.getByTestId("storage-review-row-go_cache")).toContainText(
         "24.42 GB eligible. Trigger 25 GB.",
@@ -770,7 +776,9 @@ test.describe("Mobile storage maintenance", () => {
       await testPage.reload();
       await openStorageReview(testPage);
       drawer = testPage.getByTestId("storage-review-drawer");
-      await expect(drawer.getByTestId("storage-review-estimate-go_cache")).toHaveText("Unknown");
+      await expect(drawer.getByTestId("storage-review-estimate-go_cache")).toHaveText(
+        "No estimate",
+      );
       await expect(drawer.getByTestId("storage-review-option-go_cache")).toBeEnabled();
       await prCapture.screenshot("mobile-storage-review-unknown", {
         caption: "Phone review leaves Go selectable with an unknown estimate",
@@ -816,14 +824,17 @@ test.describe("Mobile storage maintenance", () => {
         .evaluate((element) => (element as HTMLButtonElement).click());
       await expect(drawer.getByTestId("storage-review-option-go_cache")).toBeDisabled();
       await expect(drawer.getByTestId("storage-review-estimate-go_cache")).toHaveText(
-        "Within limit",
+        "Estimated 0 GB",
       );
       await prCapture.screenshot("mobile-storage-review-refreshed", {
         caption: "Fresh below-trigger analysis disables Go while preserving the other selection",
         fullPage: true,
       });
       await drawer.getByTestId("storage-review-confirm").tap();
-      await expect(drawer).toBeHidden();
+      await expect(drawer.getByTestId("storage-review-result")).toHaveAttribute(
+        "data-status",
+        "unavailable",
+      );
       expect(bodies).toEqual([{ resources: ["workspaces"] }]);
     } finally {
       await restoreStorageMaintenanceSettings(apiClient, original);
@@ -925,7 +936,10 @@ test.describe("Mobile storage maintenance", () => {
         fullPage: true,
       });
       await drawer.getByTestId("storage-review-confirm").tap();
-      await expect(drawer).toBeHidden();
+      await expect(drawer.getByTestId("storage-review-result")).toHaveAttribute(
+        "data-status",
+        "unavailable",
+      );
       expect(bodies).toEqual([{ resources: ["workspaces"] }]);
     } finally {
       await restoreStorageMaintenanceSettings(apiClient, original);
@@ -1019,7 +1033,9 @@ test.describe("Mobile storage maintenance", () => {
     prCapture,
   }) => {
     test.setTimeout(120_000);
-    const cache = seedManagedGoCache(backend.tmpDir);
+    const original = (await requestStorageMaintenanceSettings(apiClient, "GET")).settings;
+    const cache = seedDetectedGoCache(backend.tmpDir);
+    const releaseGoCacheEnv = await backend.useEnv({ GOCACHE: cache.path, GOENV: "off" });
     const savedBodies: Array<Record<string, unknown>> = [];
     testPage.on("request", (request) => {
       if (request.method() === "POST" && request.url().endsWith("/api/v1/system/storage/run")) {
@@ -1028,6 +1044,10 @@ test.describe("Mobile storage maintenance", () => {
     });
     try {
       await testPage.goto("/settings/system/storage");
+      await openStorageRule(testPage, "go-cache");
+      await expect(testPage.getByTestId("storage-go-cache-path-choice")).toContainText(cache.path);
+      await testPage.getByTestId("storage-go-cache-enabled").tap();
+      await expect(testPage.getByTestId("storage-go-cache-path-choice")).toContainText(cache.path);
       await testPage.getByTestId("storage-preset-balanced").tap();
       await testPage.getByRole("button", { name: "Save changes" }).tap();
       await expect(
@@ -1039,6 +1059,7 @@ test.describe("Mobile storage maintenance", () => {
         idle_for_minutes: 10,
         orphan_grace_hours: 72,
         quarantine_retention_hours: 168,
+        go_cache: { enabled: true, adopted_path: cache.path },
       });
       await testPage.reload();
       await expect(testPage.getByTestId("storage-preset-balanced")).toHaveAttribute(
@@ -1070,8 +1091,12 @@ test.describe("Mobile storage maintenance", () => {
         caption: "Phone review cleanup shows the scoped Go cache before permanent deletion",
       });
       await drawer.getByTestId("storage-review-confirm").tap();
-      await expect(drawer).toBeHidden({ timeout: 30_000 });
-      await expect(reviewInvoker).toBeFocused();
+      await expect(drawer.getByTestId("storage-review-result")).toHaveAttribute(
+        "data-status",
+        "succeeded",
+        { timeout: 30_000 },
+      );
+      await expect(drawer.getByTestId("storage-review-result").getByRole("heading")).toBeFocused();
       expect(savedBodies).toEqual([{ resources: ["go_cache"] }]);
       await expect.poll(() => fs.existsSync(cache.artifact)).toBe(false);
       const runsResponse = await apiClient.rawRequest(
@@ -1092,9 +1117,265 @@ test.describe("Mobile storage maintenance", () => {
       await row.locator("[data-slot='accordion-trigger']").tap();
       await expect(row.getByTestId("storage-go-cache-result")).toContainText("Removed: 16 GB");
       await testPage.getByTestId("storage-cleanup-history-link").tap();
+
+      const simulatedOverview = await mockStorageAnalysisBarsOverview(testPage);
+      simulatedOverview.setSnapshot(
+        storageBarsSnapshot({ goCache: 84 * GIB, goCacheCleanupEligible: 84 * GIB }),
+      );
+      await testPage.reload();
+      const incompleteJobId = "storage-journey-incomplete-phone";
+      await testPage.route("**/api/v1/system/storage/run", (route) =>
+        route.fulfill({ status: 202, json: { job_id: incompleteJobId } }),
+      );
+      await testPage.route(`**/api/v1/system/jobs/${incompleteJobId}`, (route) =>
+        route.fulfill({
+          json: {
+            id: incompleteJobId,
+            kind: "storage-cleanup",
+            state: "failed",
+            result: {
+              go_cache: {
+                result: {
+                  reclaimed_bytes: 30.5 * GIB,
+                  bytes_after: 85.7 * GIB,
+                  reason: "cleanup_time_limit",
+                  can_continue: true,
+                },
+              },
+            },
+            started_at: new Date().toISOString(),
+          },
+        }),
+      );
+      const resultInvoker = testPage.getByTestId("storage-review-open");
+      await resultInvoker.scrollIntoViewIfNeeded();
+      await resultInvoker.tap();
+      await submitStorageReviewFor(testPage, ["go_cache"], "tap");
+      const resultDrawer = testPage.getByTestId("storage-review-drawer");
+      const result = resultDrawer.getByTestId("storage-review-result");
+      await expect(result).toHaveAttribute("data-status", "incomplete");
+      await expect(result.getByTestId("storage-review-outcome")).toContainText(
+        "More can be cleaned",
+      );
+      await expect(result.getByTestId("storage-review-freed")).toHaveText("Freed 30.5 GB");
+      await expect(result.getByTestId("storage-go-cache-remaining")).toContainText("85.7 GB");
+      await expect(result.getByTestId("storage-go-cache-explanation")).toContainText(
+        "Cleanup reached its time limit",
+      );
+      await expect(resultDrawer.getByTestId("storage-review-option-go_cache")).toHaveCount(0);
+      await expect(resultDrawer.getByTestId("storage-review-permanent-notice")).toHaveCount(0);
+      await expect(resultDrawer.getByTestId("storage-review-view-history")).toBeVisible();
+      await expect(resultDrawer.getByTestId("storage-review-close")).toBeVisible();
+      await expect(resultDrawer.getByTestId("storage-review-continue")).toBeVisible();
+      const actionLayout = await resultDrawer
+        .getByTestId("storage-review-footer")
+        .evaluate((footer) => {
+          const buttons = Array.from(footer.querySelectorAll("button")).map((button) => {
+            const bounds = button.getBoundingClientRect();
+            return {
+              id: button.getAttribute("data-testid"),
+              left: bounds.left,
+              right: bounds.right,
+              top: bounds.top,
+              bottom: bounds.bottom,
+            };
+          });
+          return {
+            buttons,
+            clientWidth: document.documentElement.clientWidth,
+            documentScrollWidth: document.documentElement.scrollWidth,
+            viewportHeight: window.innerHeight,
+          };
+        });
+      expect(actionLayout.buttons.map((button) => button.id)).toEqual([
+        "storage-review-view-history",
+        "storage-review-close",
+        "storage-review-continue",
+      ]);
+      expect(actionLayout.documentScrollWidth).toBeLessThanOrEqual(actionLayout.clientWidth);
+      expect(
+        actionLayout.buttons.every(
+          (button) =>
+            button.left >= 0 &&
+            button.right <= actionLayout.clientWidth &&
+            button.top >= 0 &&
+            button.bottom <= actionLayout.viewportHeight,
+        ),
+      ).toBe(true);
+      await result.evaluate(async (element) => {
+        await Promise.all(
+          element
+            .getAnimations({ subtree: true })
+            .map((animation) => animation.finished.catch(() => undefined)),
+        );
+      });
+      await testPage
+        .getByRole("button", { name: "Dismiss notification" })
+        .evaluateAll((buttons) => {
+          for (const button of buttons) (button as HTMLButtonElement).click();
+        });
+      await expect(testPage.getByTestId("toast-message")).toHaveCount(0);
+      await prCapture.screenshot("mobile-storage-result-incomplete", {
+        caption: "Phone incomplete cleanup result keeps the reason and all next actions in view",
+      });
     } finally {
-      if (fs.existsSync(cache.artifact)) fs.rmSync(cache.artifact, { force: true });
+      try {
+        await restoreStorageMaintenanceSettings(apiClient, original);
+      } finally {
+        await releaseGoCacheEnv();
+        if (fs.existsSync(cache.artifact)) fs.rmSync(cache.artifact, { force: true });
+      }
     }
+  });
+
+  test("persistence: phone structured 503 retries once and saves the real policy", async ({
+    testPage,
+    apiClient,
+    prCapture,
+  }) => {
+    await prepareStoragePersistenceDraft(apiClient, testPage, "tap");
+    let attempts = 0;
+    let realPatchCount = 0;
+    await testPage.route("**/api/v1/system/storage/settings", async (route) => {
+      if (route.request().method() !== "PATCH") {
+        await route.continue();
+        return;
+      }
+      attempts += 1;
+      if (attempts === 1) {
+        await route.fulfill({ status: 503, json: { code: "persistence_unavailable" } });
+        return;
+      }
+      realPatchCount += 1;
+      const response = await route.fetch();
+      await route.fulfill({ response });
+    });
+    await testPage.clock.install();
+    await testPage.getByRole("button", { name: "Save changes" }).tap();
+    const retrying = testPage.getByTestId("storage-policy-save-status");
+    await expect(retrying).toHaveText("Kandev is busy. Still saving…");
+    expect(attempts).toBe(1);
+    await prCapture.screenshot("mobile-storage-save-retrying", {
+      caption: "The first structured persistence rejection keeps the phone save retrying",
+    });
+
+    await testPage.clock.runFor(1_000);
+    await expect.poll(() => realPatchCount).toBe(1);
+    await expect(
+      testPage.getByTestId("toast-message").getByText("Storage policy saved", { exact: true }),
+    ).toBeVisible();
+    await expect(testPage.getByTestId("settings-floating-save")).toHaveAttribute(
+      "data-status",
+      "saved",
+    );
+    expect(attempts).toBe(2);
+    const saved = (await requestStorageMaintenanceSettings(apiClient, "GET")).settings;
+    expect(saved).toMatchObject({
+      check_interval_hours: 1,
+      idle_for_minutes: 10,
+      orphan_grace_hours: 72,
+      quarantine_retention_hours: 168,
+    });
+  });
+
+  test("persistence: phone retry exhaustion keeps the draft and old server value", async ({
+    testPage,
+    apiClient,
+    prCapture,
+  }) => {
+    const { baseline } = await prepareStoragePersistenceDraft(apiClient, testPage, "tap");
+    let attempts = 0;
+    const realPatchCount = 0;
+    await testPage.route("**/api/v1/system/storage/settings", async (route) => {
+      if (route.request().method() !== "PATCH") {
+        await route.continue();
+        return;
+      }
+      attempts += 1;
+      await route.fulfill({ status: 503, json: { code: "persistence_unavailable" } });
+    });
+    await testPage.clock.install();
+    await testPage.getByRole("button", { name: "Save changes" }).tap();
+    await expect(testPage.getByTestId("storage-policy-save-status")).toHaveText(
+      "Kandev is busy. Still saving…",
+    );
+    expect(attempts).toBe(1);
+    for (const [index, delayMs] of [1_000, 2_000, 4_000, 8_000].entries()) {
+      await testPage.clock.runFor(delayMs);
+      await expect.poll(() => attempts).toBe(index + 2);
+    }
+    const error = testPage.getByTestId("storage-error");
+    await expect(error).toContainText("Kandev is busy. Your changes are not saved yet.");
+    await expect(testPage.getByTestId("settings-floating-save")).toHaveAttribute(
+      "data-status",
+      "error",
+    );
+    await expect(testPage.getByRole("button", { name: "Retry save" })).toBeEnabled();
+    await expect(testPage.getByTestId("storage-preset-balanced")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(testPage.getByTestId("storage-policy-card")).toHaveAttribute(
+      "data-settings-dirty",
+      "true",
+    );
+    expect(attempts).toBe(5);
+    expect(realPatchCount).toBe(0);
+    expect((await requestStorageMaintenanceSettings(apiClient, "GET")).settings).toEqual(baseline);
+    await testPage.getByRole("button", { name: "Dismiss notification" }).evaluateAll((buttons) => {
+      for (const button of buttons) (button as HTMLButtonElement).click();
+    });
+    await expect(testPage.getByTestId("toast-message")).toHaveCount(0);
+    await prCapture.screenshot("mobile-storage-save-failed", {
+      caption: "After retry exhaustion the phone draft stays available for another save",
+    });
+  });
+
+  test("persistence: phone successful save stays saved when policy refresh fails", async ({
+    testPage,
+    apiClient,
+  }) => {
+    await prepareStoragePersistenceDraft(apiClient, testPage, "tap");
+    let realPatchCount = 0;
+    let policyRefreshFailures = 0;
+    let patchSaved = false;
+    await testPage.route("**/api/v1/system/storage/settings", async (route) => {
+      const method = route.request().method();
+      if (method === "PATCH") {
+        realPatchCount += 1;
+        const response = await route.fetch();
+        patchSaved = response.ok();
+        await route.fulfill({ response });
+        return;
+      }
+      if (method === "GET" && patchSaved && policyRefreshFailures === 0) {
+        policyRefreshFailures += 1;
+        await route.fulfill({ status: 503, json: { code: "persistence_unavailable" } });
+        return;
+      }
+      await route.continue();
+    });
+    await testPage.getByRole("button", { name: "Save changes" }).tap();
+    await expect(
+      testPage.getByTestId("toast-message").getByText("Storage policy saved", { exact: true }),
+    ).toBeVisible();
+    await expect.poll(() => policyRefreshFailures).toBe(1);
+    await expect(testPage.getByTestId("settings-floating-save")).toHaveAttribute(
+      "data-status",
+      "saved",
+    );
+    await expect(testPage.getByTestId("storage-policy-card")).toHaveAttribute(
+      "data-settings-dirty",
+      "false",
+    );
+    expect(realPatchCount).toBe(1);
+    const saved = (await requestStorageMaintenanceSettings(apiClient, "GET")).settings;
+    expect(saved).toMatchObject({
+      check_interval_hours: 1,
+      idle_for_minutes: 10,
+      orphan_grace_hours: 72,
+      quarantine_retention_hours: 168,
+    });
   });
 
   test("pseudo: keeps phone expanded Go cache contained in dark theme", async ({

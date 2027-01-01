@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import { TaskNavigationCycleDeadlineError } from "@/lib/state/task-navigation-recovery-clock";
 import {
+  isPersistenceUnavailableError,
   isReadAbort,
   isTemporaryReadError,
   readRetryAfterMs,
@@ -15,6 +16,14 @@ function abortError() {
 }
 
 describe("temporary read classification", () => {
+  it("recognizes only the structured persistence admission error", () => {
+    expect(
+      isPersistenceUnavailableError(new ApiError("busy", 503, { code: "persistence_unavailable" })),
+    ).toBe(true);
+    expect(isPersistenceUnavailableError(new ApiError("server", 503, {}))).toBe(false);
+    expect(isPersistenceUnavailableError(new TypeError("Failed to fetch"))).toBe(false);
+  });
+
   it.each([
     new TypeError("Failed to fetch"),
     new TaskNavigationCycleDeadlineError(),

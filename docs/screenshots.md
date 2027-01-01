@@ -248,7 +248,7 @@ monitoring service health, and tracking usage.
     <td align="center" valign="top" width="50%">
       <strong>Storage</strong><br>
       Review disk capacity, Kandev-managed usage, and reclaimable space.<br><br>
-      <img src="screenshots/system-storage.png" alt="Storage settings showing disk capacity and storage analysis" width="520">
+      <img src="screenshots/system-storage.png" alt="Storage settings showing disk capacity, completed analysis, cleanup review, and storage rules" width="520">
     </td>
   </tr>
   <tr>

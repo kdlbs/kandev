@@ -173,6 +173,18 @@ export function StorageActionFeedback({
   showBusy: boolean;
 }) {
   const { t } = useTranslation();
+  if (controller.pendingAction === "save" || controller.pendingAction === "adopt") {
+    return (
+      <Alert role="status" aria-live="polite" data-testid="storage-policy-save-status">
+        <Spinner className="size-4" aria-hidden="true" />
+        <AlertDescription>
+          {controller.persistenceRetrying
+            ? t("system:storagePersistenceRetrying")
+            : t("system:storagePersistenceSaving")}
+        </AlertDescription>
+      </Alert>
+    );
+  }
   if (controller.busy && showBusy) {
     return (
       <StorageBusyFeedback

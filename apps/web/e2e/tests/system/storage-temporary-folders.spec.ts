@@ -150,7 +150,7 @@ test.describe("System temporary folders", () => {
     await temporaryTrigger.click();
     const entries = testPage.getByTestId("storage-temporary-entries");
     await expect(entries).toContainText("build-output");
-    await expect(entries).toContainText("900,000,000 B");
+    await expect(entries).toContainText("858.3 MB");
     await expect(entries).toContainText("Not tracked by Kandev");
     await expect(entries).toContainText("active-profile");
     await expect(entries).toContainText("Ownership unknown");
@@ -218,6 +218,9 @@ test.describe("System temporary folders", () => {
       caption: "Desktop storage reviews registered artifact cleanup before quarantine",
     });
     await confirmStorageReview(testPage);
-    await expect(testPage.getByTestId("storage-review-dialog")).toBeHidden({ timeout: 30_000 });
+    const result = testPage
+      .getByTestId("storage-review-dialog")
+      .getByTestId("storage-review-result");
+    await expect(result).toHaveAttribute("data-status", "unavailable", { timeout: 30_000 });
   });
 });

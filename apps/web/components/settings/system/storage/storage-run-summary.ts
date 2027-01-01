@@ -28,6 +28,11 @@ export interface StorageGoCacheOutcome {
   bytesBefore: number | null;
   bytesBeforeComplete: boolean;
   bytesAfter: number | null;
+  reason: string | null;
+  skippedChangedCount: number;
+  hotProtected: boolean;
+  canContinue: boolean;
+  canContinueKnown: boolean;
   skipped: boolean;
   partial: boolean;
   issueCategories: StorageHistoryIssueCategory[];
@@ -60,8 +65,19 @@ const PRESERVED_STATES: readonly StorageRunState[] = [
   "skipped_busy",
 ];
 const KNOWN_STATES = new Set<string>([...PRESERVED_STATES, "succeeded", "failed"]);
-const EXPECTED_PROGRESS_REASONS = new Set(["incomplete_scan", "cleanup_in_progress"]);
-const BUDGET_ISSUE = "entry_limit_reached";
+const INCOMPLETE_REASONS = new Set([
+  "incomplete_scan",
+  "cleanup_in_progress",
+  "cleanup_time_limit",
+  "cache_scan_invalidated",
+]);
+const INCOMPLETE_ISSUES = new Set([
+  "entry_limit_reached",
+  "cleanup_deadline_reached",
+  "cache_scan_invalidated",
+  "path_changed_or_unsafe",
+]);
+const RETIRED_INFORMATIONAL_ISSUES = new Set(["hot_entries_protected", "cleanup_target_unmet"]);
 
 const ISSUE_CATEGORY_BY_CODE: Readonly<Record<string, StorageHistoryIssueCategory>> = {
   cache_parent_changed: "entries_changed",
@@ -78,6 +94,10 @@ const ISSUE_CATEGORY_BY_CODE: Readonly<Record<string, StorageHistoryIssueCategor
   entry_limit_reached: "entry_limit",
   cleanup_deadline_reached: "deadline",
   cleanup_cancelled: "cancelled",
+  cache_scan_invalidated: "entries_changed",
+  hot_entries_protected: "entries_preserved",
+  cleanup_target_unmet: "entries_preserved",
+  cleanup_time_limit: "deadline",
 };
 
 // A recognized failure category already explains a raw cause. Progress and
@@ -132,19 +152,6 @@ function providerHasFailure(entry: unknown): boolean {
   return typeof failedCount === "number" && failedCount > 0;
 }
 
-function budgetOnlyIssues(value: unknown): boolean {
-  return Array.isArray(value) && value.length > 0 && value.every((issue) => issue === BUDGET_ISSUE);
-}
-
-function budgetOnlyText(value: string): boolean {
-  return rawErrorTokens(value).every((token) => token === BUDGET_ISSUE);
-}
-
-function budgetOnlyError(value: unknown): boolean {
-  if (value === undefined || value === null) return true;
-  return typeof value === "string" && budgetOnlyText(value);
-}
-
 function expectedGoCacheProgress(
   providers: Array<[string, unknown]>,
   message: string | undefined,
@@ -152,12 +159,54 @@ function expectedGoCacheProgress(
   const goCache = recordValue(providers.find(([name]) => name === "go_cache")?.[1]);
   const cleanup = recordValue(goCache?.result);
   if (!goCache || !cleanup) return false;
-  if (typeof cleanup.reason !== "string" || !EXPECTED_PROGRESS_REASONS.has(cleanup.reason)) {
+  if (!hasGoCacheProgress(cleanup) || !hasAllowedProgressIssues(cleanup.errors)) return false;
+  if (!progressTextOnly(goCache.error)) return false;
+  if (message !== undefined && !progressTextOnly(message)) return false;
+  return providers.every(([name, entry]) => name === "go_cache" || !providerHasFailure(entry));
+}
+
+function hasGoCacheProgress(cleanup: Record<string, unknown>): boolean {
+  const reason = typeof cleanup.reason === "string" ? cleanup.reason : "";
+  const errors = Array.isArray(cleanup.errors) ? cleanup.errors : [];
+  return (
+    (INCOMPLETE_REASONS.has(reason) &&
+      (reason !== "cache_scan_invalidated" || errors.length > 0)) ||
+    cleanup.can_continue === true ||
+    (typeof cleanup.skipped_changed_count === "number" && cleanup.skipped_changed_count > 0)
+  );
+}
+
+function hasAllowedProgressIssues(value: unknown): boolean {
+  if (!Array.isArray(value)) return true;
+  return value.every(
+    (issue) =>
+      typeof issue === "string" &&
+      (INCOMPLETE_ISSUES.has(issue) || RETIRED_INFORMATIONAL_ISSUES.has(issue)),
+  );
+}
+
+function progressTextOnly(value: unknown): boolean {
+  if (value === undefined || value === null || value === "") return true;
+  if (typeof value !== "string") return false;
+  return rawErrorTokens(value).every(
+    (token) => INCOMPLETE_ISSUES.has(token) || RETIRED_INFORMATIONAL_ISSUES.has(token),
+  );
+}
+
+function retiredGoCacheInformationOnly(entry: unknown): boolean {
+  const provider = recordValue(entry);
+  const cleanup = recordValue(provider?.result);
+  if (!provider || !cleanup || !Array.isArray(cleanup.errors) || cleanup.errors.length === 0) {
     return false;
   }
-  if (!budgetOnlyIssues(cleanup.errors) || !budgetOnlyError(goCache.error)) return false;
-  if (message !== undefined && !budgetOnlyError(message)) return false;
-  return providers.every(([name, entry]) => name === "go_cache" || !providerHasFailure(entry));
+  if (
+    cleanup.errors.some(
+      (issue) => typeof issue !== "string" || !RETIRED_INFORMATIONAL_ISSUES.has(issue),
+    )
+  ) {
+    return false;
+  }
+  return progressTextOnly(provider.error);
 }
 
 function providerUsefulBytes(entry: unknown): number {
@@ -263,19 +312,47 @@ export function storageGoCacheResultSummary(
     provider?.error,
     message,
   );
+  const reason = typeof cleanup.reason === "string" ? cleanup.reason : null;
+  const skippedChangedCount = finiteNonNegative(cleanup.skipped_changed_count) ?? 0;
+  const hotProtected = cleanup.hot_protected === true;
+  const canContinue = cleanup.can_continue === true;
+  const canContinueKnown = typeof cleanup.can_continue === "boolean";
+  addDerivedGoCacheIssueCategories(categories, reason, skippedChangedCount, hotProtected);
   const skippedProviders = recordValue(outer.skipped_providers);
   return {
     reclaimedBytes,
     bytesBefore: finiteNonNegative(cleanup.bytes_before),
     bytesBeforeComplete: cleanup.bytes_before_complete === true,
     bytesAfter: finiteNonNegative(cleanup.bytes_after),
+    reason,
+    skippedChangedCount,
+    hotProtected,
+    canContinue,
+    canContinueKnown,
     skipped: cleanup.skipped === true,
     partial:
-      cleanup.partial === true || (Array.isArray(cleanup.errors) && cleanup.errors.length > 0),
+      (cleanup.partial === true || (Array.isArray(cleanup.errors) && cleanup.errors.length > 0)) &&
+      !retiredGoCacheInformationOnly(provider),
     issueCategories: categories,
     hasUnknownIssue,
     otherProvidersSkipped: Boolean(skippedProviders && Object.keys(skippedProviders).length > 0),
   };
+}
+
+function addDerivedGoCacheIssueCategories(
+  categories: StorageHistoryIssueCategory[],
+  reason: string | null,
+  skippedChangedCount: number,
+  hotProtected: boolean,
+): void {
+  const derived: Array<[boolean, StorageHistoryIssueCategory]> = [
+    [reason === "cleanup_time_limit", "deadline"],
+    [reason === "cache_scan_invalidated" || skippedChangedCount > 0, "entries_changed"],
+    [reason === "cleanup_target_unmet" || hotProtected, "entries_preserved"],
+  ];
+  for (const [present, category] of derived) {
+    if (present && !categories.includes(category)) categories.push(category);
+  }
 }
 
 function completeUnchangedZero(
@@ -348,12 +425,14 @@ function deriveStatus(
 ): StorageRunDisplayStatus {
   if (!KNOWN_STATES.has(run.state)) return "unknown";
   if (PRESERVED_STATES.includes(run.state)) return run.state;
-  if (run.state === "failed" && expectedGoCacheProgress(providers, run.message)) {
+  if (expectedGoCacheProgress(providers, run.message)) {
     return "incomplete";
   }
   if (hasProviderError) {
     return hasUsefulWork(providers, goCache) ? "partial" : "failed";
   }
+  const goEntry = providers.find(([name]) => name === "go_cache")?.[1];
+  if (run.state === "failed" && retiredGoCacheInformationOnly(goEntry)) return "succeeded";
   return run.state === "succeeded" ? "succeeded" : "failed";
 }
 
@@ -363,7 +442,9 @@ function deriveStatus(
  */
 export function storageRunSummary(run: StorageMaintenanceRun): StorageRunSummary {
   const providers = providerEntries(run.result);
-  const hasProviderError = providers.some(([, entry]) => providerHasFailure(entry));
+  const hasProviderError = providers.some(([name, entry]) =>
+    name === "go_cache" && retiredGoCacheInformationOnly(entry) ? false : providerHasFailure(entry),
+  );
   const hasNonGoProviderError = providers.some(
     ([name, entry]) => name !== "go_cache" && providerHasFailure(entry),
   );

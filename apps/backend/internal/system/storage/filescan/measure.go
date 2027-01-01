@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -30,10 +31,17 @@ type Root struct {
 }
 
 type MeasureOptions struct {
-	TolerateEntryErrors bool
-	CountSkipped        bool
-	MaxWarnings         int
-	ChildSummaryLimit   int
+	IgnoreMissingEntries bool
+	TolerateEntryErrors  bool
+	CountExcluded        bool
+	MaxWarnings          int
+	ChildSummaryLimit    int
+}
+
+type Issue struct {
+	Code        string   `json:"code"`
+	Count       int      `json:"count"`
+	SamplePaths []string `json:"sample_paths,omitempty"`
 }
 
 type ChildSummaryStatus string
@@ -43,6 +51,12 @@ const (
 	ChildSummaryPartial     ChildSummaryStatus = "partial"
 	ChildSummaryUnavailable ChildSummaryStatus = "unavailable"
 	maxChildSummaryEntries                     = 20
+	maxIssueSamplePaths                        = 10
+)
+
+const (
+	IssuePermissionDenied = "permission_denied"
+	IssueReadFailed       = "read_failed"
 )
 
 type ChildEntry struct {
@@ -77,6 +91,8 @@ type Result struct {
 	Err                error
 	Partial            bool
 	SkippedCount       int
+	ExcludedCount      int
+	Issues             []Issue
 	Warnings           []string
 	Children           []ChildEntry
 	OtherObservedBytes int64
@@ -118,6 +134,8 @@ type partitionResult struct {
 	err             error
 	partial         bool
 	skippedCount    int
+	excludedCount   int
+	issues          []Issue
 	warnings        []string
 }
 
@@ -200,6 +218,8 @@ func (l *Limiter) MeasureWithOptions(
 					results[index].OverlappedBytes += measured.overlappedBytes
 					results[index].Partial = true
 					results[index].SkippedCount += measured.skippedCount
+					results[index].ExcludedCount += measured.excludedCount
+					results[index].Issues = mergeIssues(results[index].Issues, measured.issues)
 					results[index].Warnings = appendBounded(
 						results[index].Warnings, measured.warnings, options.MaxWarnings,
 					)
@@ -211,6 +231,8 @@ func (l *Limiter) MeasureWithOptions(
 			results[index].OverlappedBytes += measured.overlappedBytes
 			results[index].Partial = results[index].Partial || measured.partial
 			results[index].SkippedCount += measured.skippedCount
+			results[index].ExcludedCount += measured.excludedCount
+			results[index].Issues = mergeIssues(results[index].Issues, measured.issues)
 			results[index].Warnings = appendBounded(
 				results[index].Warnings, measured.warnings, options.MaxWarnings,
 			)
@@ -307,7 +329,7 @@ func planRoot(ctx context.Context, rootIndex int, root Root, options MeasureOpti
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
 		if root.SymlinkPolicy == SkipSymlinks {
-			if options.CountSkipped {
+			if options.CountExcluded {
 				return []partition{{rootIndex: rootIndex, root: root, path: root.Path, skip: true}}, nil
 			}
 			return nil, nil
@@ -341,7 +363,7 @@ func planDirectory(
 			return nil, err
 		}
 		if skip {
-			if options.CountSkipped || options.ChildSummaryLimit > 0 {
+			if options.CountExcluded || options.ChildSummaryLimit > 0 {
 				partitions = append(partitions, partition{
 					rootIndex: rootIndex, partitionIndex: len(partitions), root: root, path: path, skip: true,
 					childName: childName(options, entry.Name()), childKind: childKind(options, entry),
@@ -350,7 +372,7 @@ func planDirectory(
 			continue
 		}
 		if entry.Type()&os.ModeSymlink != 0 && root.SymlinkPolicy == SkipSymlinks {
-			if options.CountSkipped || options.ChildSummaryLimit > 0 {
+			if options.CountExcluded || options.ChildSummaryLimit > 0 {
 				partitions = append(partitions, partition{
 					rootIndex: rootIndex, partitionIndex: len(partitions), root: root, path: path, skip: true,
 					childName: childName(options, entry.Name()), childKind: childKind(options, entry),
@@ -429,7 +451,7 @@ func summarizeChildPartitions(
 		if hasObservedBytes {
 			totalObservedBytes = saturatedAdd(totalObservedBytes, observedBytes)
 		}
-		partial = partial || childPartial
+		partial = partial || (!item.skip && childPartial)
 		children = insertBoundedChild(children, child, limit)
 	}
 	return children, totalObservedBytes, totalCount, partial
@@ -521,9 +543,8 @@ func walkPartition(
 ) partitionResult {
 	result := partitionResult{}
 	if skip {
-		if options.CountSkipped {
-			result.partial = true
-			result.skippedCount = 1
+		if options.CountExcluded {
+			result.excludedCount = 1
 		}
 		return result
 	}
@@ -552,7 +573,7 @@ func walkEntry(
 	options MeasureOptions,
 ) error {
 	if walkErr != nil {
-		return tolerateWalkError(path, entry, walkErr, result, options)
+		return tolerateWalkError(root, path, entry, walkErr, result, options)
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -571,7 +592,7 @@ func walkEntry(
 		return nil
 	}
 	if !entry.Type().IsRegular() {
-		markSkipped(result, options)
+		markExcluded(result, options)
 		return nil
 	}
 	if err := ctx.Err(); err != nil {
@@ -579,7 +600,7 @@ func walkEntry(
 	}
 	info, err := entry.Info()
 	if err != nil {
-		return tolerateInfoError(path, err, result, options)
+		return tolerateInfoError(root, path, err, result, options)
 	}
 	result.bytes += info.Size()
 	if pathWithinAny(path, root.OverlapRoots) {
@@ -589,17 +610,22 @@ func walkEntry(
 }
 
 func tolerateWalkError(
+	root Root,
 	path string,
 	entry fs.DirEntry,
 	walkErr error,
 	result *partitionResult,
 	options MeasureOptions,
 ) error {
+	if ignoreMissingEntry(root, path, walkErr, options) {
+		return nil
+	}
 	if !options.TolerateEntryErrors {
 		return walkErr
 	}
 	result.partial = true
 	result.skippedCount++
+	recordReadIssue(result, path, walkErr, options.MaxWarnings)
 	result.warnings = appendWarning(result.warnings, fmt.Errorf("%s: %w", path, walkErr), options.MaxWarnings)
 	if entry != nil && entry.IsDir() {
 		return fs.SkipDir
@@ -608,7 +634,7 @@ func tolerateWalkError(
 }
 
 func skipEntry(entry fs.DirEntry, result *partitionResult, options MeasureOptions) error {
-	markSkipped(result, options)
+	markExcluded(result, options)
 	if entry.IsDir() {
 		return fs.SkipDir
 	}
@@ -619,31 +645,107 @@ func handleSymlink(path string, root Root, result *partitionResult, options Meas
 	if root.SymlinkPolicy != SkipSymlinks {
 		return fmt.Errorf("symlink found at %s", path)
 	}
-	markSkipped(result, options)
+	markExcluded(result, options)
 	return nil
 }
 
 func tolerateInfoError(
+	root Root,
 	path string,
 	infoErr error,
 	result *partitionResult,
 	options MeasureOptions,
 ) error {
+	if ignoreMissingEntry(root, path, infoErr, options) {
+		return nil
+	}
 	if !options.TolerateEntryErrors {
 		return infoErr
 	}
 	result.partial = true
 	result.skippedCount++
+	recordReadIssue(result, path, infoErr, options.MaxWarnings)
 	result.warnings = appendWarning(result.warnings, fmt.Errorf("%s: %w", path, infoErr), options.MaxWarnings)
 	return nil
 }
 
-func markSkipped(result *partitionResult, options MeasureOptions) {
-	if !options.CountSkipped {
+func markExcluded(result *partitionResult, options MeasureOptions) {
+	if !options.CountExcluded {
 		return
 	}
-	result.partial = true
-	result.skippedCount++
+	result.excludedCount++
+}
+
+func ignoreMissingEntry(root Root, path string, err error, options MeasureOptions) bool {
+	if !options.IgnoreMissingEntries || !errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	rootPath, rootErr := filepath.Abs(root.Path)
+	entryPath, entryErr := filepath.Abs(path)
+	if rootErr != nil || entryErr != nil {
+		return false
+	}
+	relative, err := filepath.Rel(rootPath, entryPath)
+	return err == nil && relative != "." && relative != ".." &&
+		!strings.HasPrefix(relative, ".."+string(filepath.Separator))
+}
+
+func recordReadIssue(result *partitionResult, path string, err error, sampleLimit int) {
+	code := IssueReadFailed
+	if errors.Is(err, fs.ErrPermission) {
+		code = IssuePermissionDenied
+	}
+	if sampleLimit <= 0 || sampleLimit > maxIssueSamplePaths {
+		sampleLimit = maxIssueSamplePaths
+	}
+	for index := range result.issues {
+		issue := &result.issues[index]
+		if issue.Code != code {
+			continue
+		}
+		issue.Count++
+		if len(issue.SamplePaths) < sampleLimit {
+			issue.SamplePaths = append(issue.SamplePaths, path)
+		}
+		return
+	}
+	issue := Issue{Code: code, Count: 1}
+	if sampleLimit > 0 {
+		issue.SamplePaths = []string{path}
+	}
+	result.issues = append(result.issues, issue)
+}
+
+func mergeIssues(current, additions []Issue) []Issue {
+	for _, addition := range additions {
+		found := false
+		for index := range current {
+			issue := &current[index]
+			if issue.Code != addition.Code {
+				continue
+			}
+			issue.Count += addition.Count
+			for _, path := range addition.SamplePaths {
+				if len(issue.SamplePaths) >= maxIssueSamplePaths {
+					break
+				}
+				if !slices.Contains(issue.SamplePaths, path) {
+					issue.SamplePaths = append(issue.SamplePaths, path)
+				}
+			}
+			found = true
+			break
+		}
+		if !found {
+			issue := addition
+			issue.SamplePaths = append([]string(nil), addition.SamplePaths...)
+			if len(issue.SamplePaths) > maxIssueSamplePaths {
+				issue.SamplePaths = issue.SamplePaths[:maxIssueSamplePaths]
+			}
+			current = append(current, issue)
+		}
+	}
+	return current
 }
 
 func shouldSkip(root Root, path string, entry fs.DirEntry) (bool, error) {

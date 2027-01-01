@@ -181,17 +181,31 @@ function StorageReviewSection({
   reviewState,
   policyDirty,
   isAdmin,
+  outcomeResult,
+  outcomeMessage,
+  outcomeSettingsSnapshot,
+  outcomeBusyPolicyEnabled,
+  outcomeCanContinue,
   cleanupJobId,
   latestRunId,
   onOpenHistory,
+  onAnalyze,
+  onContinue,
 }: {
   controller: StorageMaintenanceController;
   reviewState: ReturnType<typeof useStorageReview>;
   policyDirty: boolean;
   isAdmin: boolean;
+  outcomeResult: Record<string, unknown> | null;
+  outcomeMessage: string;
+  outcomeSettingsSnapshot?: unknown;
+  outcomeBusyPolicyEnabled: boolean;
+  outcomeCanContinue: boolean;
   cleanupJobId?: string;
   latestRunId?: string;
   onOpenHistory: (runId: string | null) => void;
+  onAnalyze: () => void;
+  onContinue: () => void;
 }) {
   const reviewCleanupActive =
     controller.cleanupJob?.state === "queued" || controller.cleanupJob?.state === "running";
@@ -208,11 +222,18 @@ function StorageReviewSection({
       invalidated={reviewState.review.invalidated}
       pending={reviewState.review.pending || reviewCleanupActive}
       outcome={reviewState.review.outcome}
+      outcomeResult={outcomeResult}
+      outcomeMessage={outcomeMessage}
+      outcomeSettingsSnapshot={outcomeSettingsSnapshot}
+      outcomeBusyPolicyEnabled={outcomeBusyPolicyEnabled}
+      outcomeCanContinue={outcomeCanContinue}
       busy={controller.busy ?? null}
       isAdmin={isAdmin}
       onCancel={() => reviewState.closeReview()}
       onConfirm={() => void reviewState.submitReview()}
       onForceConfirm={() => void reviewState.submitForce()}
+      onAnalyze={onAnalyze}
+      onContinue={onContinue}
       onViewHistory={() => {
         const runId = cleanupJobId ?? latestRunId ?? null;
         reviewState.closeReview({ restoreFocus: false });
@@ -274,13 +295,10 @@ function useHistoryFocus() {
   return { historyFocus, openHistory };
 }
 
-export function StorageMaintenanceSettings({
-  active = true,
-  controller: providedController,
-}: {
-  active?: boolean;
-  controller?: StorageMaintenanceController;
-}) {
+function useStorageMaintenancePageState(
+  active: boolean,
+  providedController: StorageMaintenanceController | undefined,
+) {
   const { t } = useTranslation();
   const hookController = useStorageMaintenance(providedController ? false : active);
   const controller = resolveController(providedController, hookController);
@@ -304,11 +322,62 @@ export function StorageMaintenanceSettings({
   const runsState = maintenanceRunsState(controller);
   const latestCleanup = latestCleanupRun(runsState.runs);
   const reviewRunIds = maintenanceReviewRunIds(controller, latestCleanup);
-  const sizes = summarySizes(controller);
-  const policyLoading = controller.loading?.policy ?? !draftState.savedSettings;
-  const policyError =
-    controller.sectionErrors?.policy ??
-    (!draftState.savedSettings ? controller.sectionErrors?.overview : null);
+  return {
+    controller,
+    isAdmin,
+    readOnlyReason,
+    actionDisabledReason,
+    draftState,
+    overviewExpanded,
+    toggleOverview,
+    onViewTemporary,
+    temporaryEntriesRequest,
+    historyFocus,
+    openHistory,
+    reviewState,
+    controlsPending,
+    diskState,
+    runsState,
+    latestCleanup,
+    reviewRunIds,
+    sizes: summarySizes(controller),
+    policyLoading: controller.loading?.policy ?? !draftState.savedSettings,
+    policyError:
+      controller.sectionErrors?.policy ??
+      (!draftState.savedSettings ? controller.sectionErrors?.overview : null),
+  };
+}
+
+export function StorageMaintenanceSettings({
+  active = true,
+  controller: providedController,
+}: {
+  active?: boolean;
+  controller?: StorageMaintenanceController;
+}) {
+  const state = useStorageMaintenancePageState(active, providedController);
+  const {
+    controller,
+    isAdmin,
+    readOnlyReason,
+    actionDisabledReason,
+    draftState,
+    overviewExpanded,
+    toggleOverview,
+    onViewTemporary,
+    temporaryEntriesRequest,
+    historyFocus,
+    openHistory,
+    reviewState,
+    controlsPending,
+    diskState,
+    runsState,
+    latestCleanup,
+    reviewRunIds,
+    sizes,
+    policyLoading,
+    policyError,
+  } = state;
   return (
     <div
       className="@container/storage min-w-0 space-y-3 max-md:space-y-1.5"
@@ -350,7 +419,11 @@ export function StorageMaintenanceSettings({
         actionDisabledReason={actionDisabledReason}
         setDraft={draftState.setDraft}
       />
-      <StorageRunHistory {...runsState} focusRequest={historyFocus} />
+      <StorageRunHistory
+        {...runsState}
+        focusRequest={historyFocus}
+        onContinue={() => reviewState.openReview(["go_cache"])}
+      />
       <StorageQuarantineSection
         controller={controller}
         disabledReason={actionDisabledReason}
@@ -361,9 +434,16 @@ export function StorageMaintenanceSettings({
         reviewState={reviewState}
         policyDirty={draftState.dirty}
         isAdmin={isAdmin}
+        outcomeResult={reviewState.review.outcomeResult}
+        outcomeMessage={reviewState.review.outcomeMessage || controller.error || ""}
+        outcomeSettingsSnapshot={reviewState.review.outcomeSettingsSnapshot}
+        outcomeBusyPolicyEnabled={reviewState.review.outcomeBusyPolicyEnabled}
+        outcomeCanContinue={reviewState.review.outcomeCanContinue}
         cleanupJobId={reviewRunIds.cleanupJobId}
         latestRunId={reviewRunIds.latestRunId}
         onOpenHistory={openHistory}
+        onAnalyze={() => void controller.analyze()}
+        onContinue={() => void reviewState.continueReview()}
       />
     </div>
   );

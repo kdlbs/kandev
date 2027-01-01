@@ -436,9 +436,14 @@ export function fetchStoragePolicy(options?: ApiRequestOptions): Promise<Storage
   });
 }
 
+export interface StorageSettingsConfirmations {
+  dedicatedDocker?: "DEDICATED";
+  detectedGoCachePath?: string;
+}
+
 export function saveStorageSettings(
   settings: StorageMaintenanceSettings,
-  dedicatedDockerConfirmation?: "DEDICATED",
+  confirmations: StorageSettingsConfirmations = {},
   options?: ApiRequestOptions,
 ): Promise<StorageSettingsResponse> {
   return fetchJson<StorageSettingsResponse>(`${SYSTEM_BASE}/storage/settings`, {
@@ -448,9 +453,14 @@ export function saveStorageSettings(
       method: "PATCH",
       body: JSON.stringify({
         settings,
-        confirmations: dedicatedDockerConfirmation
-          ? { dedicated_docker: dedicatedDockerConfirmation }
-          : {},
+        confirmations: {
+          ...(confirmations.dedicatedDocker
+            ? { dedicated_docker: confirmations.dedicatedDocker }
+            : {}),
+          ...(confirmations.detectedGoCachePath
+            ? { detected_go_cache_path: confirmations.detectedGoCachePath }
+            : {}),
+        },
       }),
     },
   });

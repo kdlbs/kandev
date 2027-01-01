@@ -61,7 +61,7 @@ func TestCleanupPreservesSameDeviceMountBoundary(t *testing.T) {
 	}
 	result, err := provider.cleanupContentsWithPreparedRoot(
 		context.Background(), cachePath, false, 1, cleanupEntryLimit,
-		"same-device-mount-test", identity, rootHandle,
+		"same-device-mount-test", identity, rootHandle, 0, 0,
 	)
 	if err == nil || !result.Partial {
 		t.Fatalf("Cleanup = (%#v, %v), want a partial result for the preserved mount", result, err)
@@ -201,7 +201,7 @@ func TestCleanupRetainsValidatedAnchorAcrossAncestorRedirect(t *testing.T) {
 
 	result, err := provider.cleanupContentsWithPreparedRoot(
 		context.Background(), cachePath, false, 1, cleanupEntryLimit,
-		"filesystem", cacheFilesystemIdentity, rootHandle,
+		"filesystem", cacheFilesystemIdentity, rootHandle, 0, 0,
 	)
 	if err == nil || !result.Partial {
 		t.Fatalf("Cleanup = (%#v, %v), want a partial path-change result", result, err)

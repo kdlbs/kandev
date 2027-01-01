@@ -49,6 +49,8 @@ type MountReader interface {
 	Identity(string) (string, error)
 }
 
+type Issue = filescan.Issue
+
 // MountSnapshotter can provide one mount table for a traversal boundary. A
 // snapshot avoids reparsing the host mount table for every file while the
 // guard still refreshes it when entering a directory and before a partition.
@@ -85,6 +87,8 @@ type RootMeasurement struct {
 	SizeBytes     *int64          `json:"size_bytes,omitempty"`
 	Breakdown     *EntryBreakdown `json:"breakdown,omitempty"`
 	SkippedCount  int             `json:"skipped_count,omitempty"`
+	ExcludedCount int             `json:"excluded_count,omitempty"`
+	Issues        []Issue         `json:"issues,omitempty"`
 	Reason        string          `json:"reason,omitempty"`
 	Warnings      []string        `json:"warnings,omitempty"`
 }
@@ -118,6 +122,8 @@ type Analysis struct {
 	SizeBytes       *int64            `json:"size_bytes,omitempty"`
 	IncludedInTotal bool              `json:"included_in_total"`
 	Reason          string            `json:"reason,omitempty"`
+	ExcludedCount   int               `json:"excluded_count,omitempty"`
+	Issues          []Issue           `json:"issues,omitempty"`
 	Warnings        []string          `json:"warnings,omitempty"`
 }
 
@@ -215,7 +221,8 @@ func (p *Provider) Analyze(ctx context.Context) (Analysis, error) {
 		results := p.scanner.MeasureWithOptions(
 			scanCtx, scanRoots,
 			filescan.MeasureOptions{
-				TolerateEntryErrors: true, CountSkipped: true, MaxWarnings: 10,
+				IgnoreMissingEntries: true, TolerateEntryErrors: true,
+				CountExcluded: true, MaxWarnings: 10,
 				ChildSummaryLimit: 20,
 			},
 			p.onProgress,
@@ -538,6 +545,8 @@ func measurementFromResult(
 	deadline bool,
 ) RootMeasurement {
 	measurement.SkippedCount = result.SkippedCount
+	measurement.ExcludedCount = result.ExcludedCount
+	measurement.Issues = mergeIssues(nil, result.Issues)
 	measurement.Warnings = appendDistinctBounded(nil, result.Warnings, 10)
 	if result.Err != nil {
 		if deadline && errors.Is(result.Err, context.DeadlineExceeded) {
@@ -634,6 +643,8 @@ func summarize(analysis Analysis) Analysis {
 		if root.SizeBytes != nil {
 			total += *root.SizeBytes
 		}
+		analysis.ExcludedCount += root.ExcludedCount
+		analysis.Issues = mergeIssues(analysis.Issues, root.Issues)
 		analysis.Warnings = appendDistinctBounded(analysis.Warnings, root.Warnings, 10)
 	}
 	switch {
@@ -663,6 +674,47 @@ func summarize(analysis Analysis) Analysis {
 		analysis.Reason = "no_selected_roots"
 	}
 	return analysis
+}
+
+func mergeIssues(current, additions []Issue) []Issue {
+	for _, addition := range additions {
+		index := issueIndex(current, addition.Code)
+		if index < 0 {
+			issue := addition
+			issue.SamplePaths = append([]string(nil), addition.SamplePaths...)
+			if len(issue.SamplePaths) > 10 {
+				issue.SamplePaths = issue.SamplePaths[:10]
+			}
+			current = append(current, issue)
+			continue
+		}
+		current[index].Count += addition.Count
+		for _, path := range addition.SamplePaths {
+			if len(current[index].SamplePaths) >= 10 || hasIssueSamplePath(current[index].SamplePaths, path) {
+				continue
+			}
+			current[index].SamplePaths = append(current[index].SamplePaths, path)
+		}
+	}
+	return current
+}
+
+func issueIndex(issues []Issue, code string) int {
+	for index := range issues {
+		if issues[index].Code == code {
+			return index
+		}
+	}
+	return -1
+}
+
+func hasIssueSamplePath(paths []string, candidate string) bool {
+	for _, path := range paths {
+		if path == candidate {
+			return true
+		}
+	}
+	return false
 }
 
 func appendErrorWarnings(values []string, err error, limit int) []string {

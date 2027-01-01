@@ -1,0 +1,269 @@
+---
+id: "04-dependable-saving"
+specification_version: 1
+title: "Save through a short database delay"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-SYSTEM-PAGE-CLEANUP-RELIABILITY-004
+acceptance_criteria:
+  - AC-SYSTEM-PAGE-CLEANUP-RELIABILITY-004.1
+  - AC-SYSTEM-PAGE-CLEANUP-RELIABILITY-004.2
+  - AC-SYSTEM-PAGE-CLEANUP-RELIABILITY-004.3
+system_design:
+  - ../../specs/system-page/system-design/storage-cleanup-reliability.md
+---
+
+# Task 04: Save through a short database delay
+
+## Summary
+
+Repeat a rejected save safely and never report a stored change as failed.
+
+## In scope
+
+- The exported persistence check and the bounded retry for save and adopt.
+- Using the saved settings from the response before the refresh.
+- Saving, busy and failed text in all locales.
+
+## Out of scope
+
+- Retrying other actions.
+- The health policy, which is a separate change.
+
+## Acceptance
+
+- A short unavailable period ends in one saved change.
+- A failed refresh after a stored change still says it is saved.
+- Only the structured rejection is repeated.
+
+## UI mocks
+
+The approved mocks are kept locally in the task workspace and are not part of the change. This order covers UI-07. Names, sizes and paths are illustrative. Row order, visible notes and actions are required.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/components/settings/system/storage/storage-actions.tsx",
+    "apps/web/components/settings/system/storage/storage-maintenance-settings.test.tsx",
+    "apps/web/components/settings/system/storage/storage-maintenance-settings.tsx",
+    "apps/web/components/settings/system/storage/use-storage-policy-draft.ts",
+    "apps/web/hooks/domains/system/use-storage-maintenance-persistence.test.tsx",
+    "apps/web/hooks/domains/system/use-storage-maintenance.test-fixtures.tsx",
+    "apps/web/hooks/domains/system/use-storage-maintenance.test.tsx",
+    "apps/web/hooks/domains/system/use-storage-maintenance.ts",
+    "apps/web/hooks/domains/system/use-storage-persistence-retry.ts",
+    "apps/web/hooks/domains/system/use-storage-sections.ts",
+    "apps/web/lib/api/domains/system-api.ts",
+    "apps/web/lib/api/temporary-read-error.test.ts",
+    "apps/web/lib/api/temporary-read-error.ts",
+    "apps/web/src/locales/en/system.json",
+    "apps/web/src/locales/fr/system.json",
+    "apps/web/src/locales/ja/system.json",
+    "apps/web/src/locales/ko/system.json",
+    "apps/web/src/locales/pseudo/system.json",
+    "apps/web/src/locales/pt-pt/system.json",
+    "apps/web/src/locales/zh-cn/system.json",
+    "apps/web/src/locales/zh-hk/system.json",
+    "apps/web/src/locales/zh-tw/system.json"
+  ],
+  "scenarios": [
+    {
+      "id": "retry-rejected-save",
+      "ac": [
+        "AC-SYSTEM-PAGE-CLEANUP-RELIABILITY-004.1",
+        "AC-SYSTEM-PAGE-CLEANUP-RELIABILITY-004.3"
+      ],
+      "owner": "04-dependable-saving",
+      "setup": "Fake timers and responses with `persistence_unavailable`, a plain 503, a network error, a validation error and a denial.",
+      "action": "Save and adopt, then unmount during a retry.",
+      "expected": "Only a structured persistence_unavailable response is repeated, after 1, 2, 4 and 8 seconds, with the submitted values. The retry state says “Kandev is busy. Still saving…”. After all attempts fail, the draft remains and the message says “Kandev is busy. Your changes are not saved yet.” Unmount stops the sequence.",
+      "check": "Run the focused storage hook and settings component tests; the whole-flow browser proof lives in task 06.",
+      "surfaces": []
+    },
+    {
+      "id": "stored-but-not-refreshed",
+      "ac": [
+        "AC-SYSTEM-PAGE-CLEANUP-RELIABILITY-004.2"
+      ],
+      "owner": "04-dependable-saving",
+      "setup": "A successful write followed by a failed policy read.",
+      "action": "Save.",
+      "expected": "The page applies returned settings before the policy refresh. When the refresh fails, the page still shows saved, has no unsaved change, and reports the refresh problem separately.",
+      "check": "Run the storage hook and settings component tests; the whole-flow browser proof lives in task 06.",
+      "surfaces": []
+    }
+  ]
+}
+```
+
+## Verification
+
+Run from the repository root. Browser tests need the prerequisites in the
+[E2E quick start](../../../apps/web/e2e/README.md).
+
+```bash
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm exec vitest run --maxWorkers=3 hooks/domains/system/use-storage-maintenance components/settings/system/storage/storage-maintenance-settings lib/api/temporary-read-error)
+(cd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check && pnpm run i18n:parity)
+```
+
+## Files likely touched
+
+- The files in the scenario inputs.
+
+## Dependencies
+
+None.
+
+## Risks
+
+- A plain 503 or network error can follow a completed write and must not be repeated.
+
+## Parallelism
+
+`parallel-safe with tasks 01 and 03. Locale files need a merge`
+
+## Inputs
+
+- [Requirement 004](../../specs/system-page/requirements/storage-cleanup-reliability.md) and [saving](../../specs/system-page/system-design/storage-cleanup-reliability.md#saving).
+- `persistence_middleware.go` in `apps/backend/internal/backendapp` rejects before the handler runs.
+
+## Results
+
+```json
+[
+  {
+    "id": "retry-rejected-save",
+    "attempt": 1,
+    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d",
+    "digest": "3c8da084a53c68b9940f6024b2417f7edc1fb40fc3736d62e87d2a7dacef9ac8",
+    "observed": "The focused hook tests pass for exact 1, 2, 4 and 8 second retries, a frozen settings payload, cache adoption, retry exhaustion, unmount cancellation, and no retry for plain 503, network, validation or permission errors.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/task-04/focused-tests.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/task-04/focused-tests.txt": "12536655e38d527317cbe7969e2a01f7af59ed7509dc4710263c415f54a82567"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "stored-but-not-refreshed",
+    "attempt": 1,
+    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d",
+    "digest": "3c8da084a53c68b9940f6024b2417f7edc1fb40fc3736d62e87d2a7dacef9ac8",
+    "observed": "A successful write applies its returned settings before the capability refresh. A failed refresh appears in the policy section error while the save succeeds and the draft remains available after exhausted retries.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/task-04/focused-tests.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/task-04/focused-tests.txt": "12536655e38d527317cbe7969e2a01f7af59ed7509dc4710263c415f54a82567"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "retry-rejected-save",
+    "attempt": 2,
+    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d",
+    "digest": "b67a6557f90e7c9bdd7835c1fe5355a20a1e92299878c5f5d6b4653538822603",
+    "observed": "Storage hook tests pass for exact 1, 2, 4 and 8 second retries, a frozen submitted payload, adoption, exhaustion, unmount cancellation, and no retry for plain 503, network, validation or permission errors.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-resume/web-storage-focused.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-resume/web-storage-focused.txt": "314c5961d5611c7a71298ef5a18fda7751d826145967d870c6adabccc3424027"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the stale hook receipt against the current retry and component inputs."
+  },
+  {
+    "id": "stored-but-not-refreshed",
+    "attempt": 2,
+    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d",
+    "digest": "b67a6557f90e7c9bdd7835c1fe5355a20a1e92299878c5f5d6b4653538822603",
+    "observed": "A successful write applies its returned settings before capability refresh. A failed refresh remains a separate policy error while the stored save succeeds and the editable draft is preserved.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-resume/web-storage-focused.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-resume/web-storage-focused.txt": "314c5961d5611c7a71298ef5a18fda7751d826145967d870c6adabccc3424027"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the stale hook and settings receipt against the current storage inputs."
+  },
+  {
+    "id": "retry-rejected-save",
+    "attempt": 3,
+    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d",
+    "digest": "39ce218dbcda50a31eb8868ead260b37365fb637328664c646792a5a8799a4b0",
+    "observed": "In the isolated storage checkout, `pnpm exec vitest run --maxWorkers=3 components/settings/system/storage hooks/domains/system/use-storage-maintenance lib/api/temporary-read-error` passes the structured rejection backoff and retry behavior.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-isolated/web-storage-focused.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-isolated/web-quality-checks.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-isolated/web-storage-focused.txt": "e96f73cb4fc65f2e837bea869fb7563ab716a37aa9a4847055594e9dd74d4cdf",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-isolated/web-quality-checks.txt": "6d0c90f12bb35c41b9adb2f28e706e430ef9171e5dd6c93c47530e9c43c9b3b3"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh isolated implementation rerun after the storage package inputs were split from persistence. Previous attempts remain unchanged; this attempt binds the current order digest and the storage-only worktree."
+  },
+  {
+    "id": "stored-but-not-refreshed",
+    "attempt": 3,
+    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d",
+    "digest": "39ce218dbcda50a31eb8868ead260b37365fb637328664c646792a5a8799a4b0",
+    "observed": "The isolated focused web tests pass when the write is stored but its immediate refresh is rejected; the stored values remain available and the page does not falsely report that the write was lost. Web typecheck, lint, i18n checks, and parity also pass.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-isolated/web-storage-focused.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-isolated/web-quality-checks.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-isolated/web-storage-focused.txt": "e96f73cb4fc65f2e837bea869fb7563ab716a37aa9a4847055594e9dd74d4cdf",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-isolated/web-quality-checks.txt": "6d0c90f12bb35c41b9adb2f28e706e430ef9171e5dd6c93c47530e9c43c9b3b3"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh isolated implementation rerun after the storage package inputs were split from persistence. Previous attempts remain unchanged; this attempt binds the current order digest and the storage-only worktree."
+  },
+  {
+    "id": "retry-rejected-save",
+    "observed": "The refreshed web suite passes the 1, 2, 4, and 8 second structured-rejection backoff, frozen payload, retry exhaustion, unmount cancellation, and no retry for plain 503, network, validation, or permission errors.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-refresh/web-focused-refresh.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-refresh/web-quality-refresh.txt"
+    ],
+    "attempt": 4,
+    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d",
+    "digest": "65aef4a73c02e28d25aeca520c2b08caff070c28cf7808ac84dab60a67424ddf",
+    "verdict": "pass",
+    "resolution": "Fresh focused checks and evidence were recorded against the current order inputs; earlier attempts remain as history.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-refresh/web-focused-refresh.txt": "7da82005added04daccfde50c9e4ab16a692173a24d614b3186956191cccc7ed",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-refresh/web-quality-refresh.txt": "6d0c90f12bb35c41b9adb2f28e706e430ef9171e5dd6c93c47530e9c43c9b3b3"
+    }
+  },
+  {
+    "id": "stored-but-not-refreshed",
+    "observed": "The refreshed web suite passes the successful-write/failed-refresh behavior: returned values stay saved, the draft is clean, and the refresh issue remains separate from the save result.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-refresh/web-focused-refresh.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-refresh/web-quality-refresh.txt"
+    ],
+    "attempt": 4,
+    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d",
+    "digest": "65aef4a73c02e28d25aeca520c2b08caff070c28cf7808ac84dab60a67424ddf",
+    "verdict": "pass",
+    "resolution": "Fresh focused checks and evidence were recorded against the current order inputs; earlier attempts remain as history.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-refresh/web-focused-refresh.txt": "7da82005added04daccfde50c9e4ab16a692173a24d614b3186956191cccc7ed",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-refresh/web-quality-refresh.txt": "6d0c90f12bb35c41b9adb2f28e706e430ef9171e5dd6c93c47530e9c43c9b3b3"
+    }
+  }
+]
+```

@@ -1,12 +1,12 @@
 import { Badge } from "@kandev/ui/badge";
 import { useTranslation } from "react-i18next";
-import { formatNumber } from "@/lib/i18n/formats";
 import type {
   StorageTemporaryArtifactsSummary,
   StorageTemporaryEntryBreakdown,
   StorageTemporaryEntry,
   StorageTemporaryRootMeasurement,
 } from "@/lib/types/system";
+import { formatBytes } from "@/lib/utils/format-bytes";
 import { StorageActionButton } from "./storage-action-button";
 import type { Translate } from "./storage-overview-resources";
 
@@ -44,7 +44,7 @@ function entrySize(t: Translate, sizeBytes: number | undefined): string {
   if (sizeBytes === undefined || !Number.isFinite(sizeBytes) || sizeBytes < 0) {
     return t("system:storageTemporaryEntriesUnavailableValue");
   }
-  return t("system:storageTemporaryEntrySize", { size: formatNumber(sizeBytes) });
+  return formatBytes(sizeBytes);
 }
 
 function cleanupStatusText(

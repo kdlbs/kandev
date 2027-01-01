@@ -193,6 +193,77 @@ describe("storageRunSummary failures", () => {
     expect(summary.status).toBe("incomplete");
   });
 
+  it("recognizes a completed run stopped at the overall time limit", () => {
+    const summary = storageRunSummary(
+      makeRun({
+        state: "succeeded",
+        result: {
+          go_cache: {
+            result: {
+              reclaimed_bytes: 30.5 * GIB,
+              bytes_after: 85.7 * GIB,
+              reason: "cleanup_time_limit",
+              can_continue: true,
+            },
+          },
+        },
+      }),
+    );
+
+    expect(summary.status).toBe("incomplete");
+    expect(summary.goCache).toMatchObject({ reclaimedBytes: 30.5 * GIB, canContinue: true });
+  });
+});
+
+describe("storageRunSummary invalidated outcomes", () => {
+  it("keeps a legacy invalidated run incomplete when changed entries were its only issue", () => {
+    const summary = storageRunSummary(
+      makeRun({
+        state: "failed",
+        result: {
+          go_cache: {
+            result: {
+              reclaimed_bytes: 30.5 * GIB,
+              bytes_after: 85.7 * GIB,
+              partial: true,
+              reason: "cache_scan_invalidated",
+              errors: ["path_changed_or_unsafe"],
+            },
+            error: "path_changed_or_unsafe",
+          },
+        },
+        message: "go_cache: path_changed_or_unsafe",
+      }),
+    );
+
+    expect(summary.status).toBe("incomplete");
+    expect(summary.goCache?.canContinue).toBe(false);
+    expect(summary.goCache?.issueCategories).toEqual(["entries_changed"]);
+  });
+
+  it("treats the retired hot-protection codes as completed facts", () => {
+    const summary = storageRunSummary(
+      makeRun({
+        state: "failed",
+        result: {
+          go_cache: {
+            result: {
+              reclaimed_bytes: 0,
+              partial: true,
+              reason: "cleanup_target_unmet",
+              errors: ["hot_entries_protected", "cleanup_target_unmet"],
+            },
+            error: "hot_entries_protected, cleanup_target_unmet",
+          },
+        },
+        message: "go_cache: hot_entries_protected, cleanup_target_unmet",
+      }),
+    );
+
+    expect(summary.status).toBe("succeeded");
+    expect(summary.goCache?.issueCategories).toEqual(["entries_preserved"]);
+  });
+
   it("keeps a genuine provider failure from classifying as progress", () => {
     const summary = storageRunSummary(
       progressRun({

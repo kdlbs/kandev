@@ -48,13 +48,12 @@ Above the trigger, compute floor(3 × max_bytes / 4) without integer overflow.
 Walk oldest buckets to that goal, allowing the last indivisible file to cross it.
 Recheck anchored parent, mount, file identity, size and timestamp immediately
 before unlink, and recheck cancellation after a critical-capacity probe. On
-observed churn skip refreshed entries and invalidate stale totals before further
-deletion. Reuse existing invalidation and cancellation paths. Only successful
+observed churn skip changed files and continue with the plan. Folder or mount
+changes invalidate the scan. See [cleanup passes](storage-cleanup-reliability.md#cleanup-passes). Reuse existing invalidation and cancellation paths. Only successful
 unlinks count. Missing or competing writes can prevent an exact target. Report
 measured remaining bytes or unknown, preserve errors, and prefer a complete
 final measurement over earlier selection state when deciding whether the target
-was met. Use the existing partial result when protection prevents reaching the
-goal. Never count a protected-only remainder as resumable budget exhaustion.
+was met. Report protection that prevents the goal as information. Never count a protected-only remainder as resumable budget exhaustion.
 Keep the same selection for explicit and scheduled passes.
 
 ### Scheduling
@@ -74,7 +73,8 @@ message reports budget exhaustion alone.
 Compare cursor or deletion progress across calls. Stop on no progress, real
 errors, policy wake, cancellation or loss of session. Recheck the latest settings
 before dispatch. Stop cancels the worker and joins it. The next normal interval
-may rediscover after restart. No durable timer or retry of a manual request.
+may rediscover after restart. No durable timer. A manual request continues only
+within its own bounded job.
 Keep historical decoding and existing progress reason codes. Test a waiting
 continuation cancelled during a manual run and prove the manual owner completes.
 

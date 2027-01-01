@@ -42,17 +42,39 @@ export async function restoreStorageMaintenanceSettings(
   });
 }
 
-export function seedManagedGoCache(tmpDir: string): { artifact: string } {
-  const cacheRoot = path.join(tmpDir, ".kandev", "cache");
-  const cachePath = path.join(cacheRoot, "go-build");
+export async function prepareStoragePersistenceDraft(
+  apiClient: ApiClient,
+  page: Page,
+  input: "click" | "tap" = "click",
+): Promise<{ original: StorageMaintenanceSettings; baseline: StorageMaintenanceSettings }> {
+  const original = (await requestStorageMaintenanceSettings(apiClient, "GET")).settings;
+  const baseline = {
+    ...original,
+    check_interval_hours: 24,
+    idle_for_minutes: 17,
+    orphan_grace_hours: 168,
+    quarantine_retention_hours: 168,
+  };
+  await requestStorageMaintenanceSettings(apiClient, "PATCH", baseline);
+  const savedBaseline = (await requestStorageMaintenanceSettings(apiClient, "GET")).settings;
+  await page.goto("/settings/system/storage");
+  const balanced = page.getByTestId("storage-preset-balanced");
+  if (input === "tap") await balanced.tap();
+  else await balanced.click();
+  await expect(balanced).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("settings-floating-save")).toHaveAttribute("data-status", "dirty");
+  return { original, baseline: savedBaseline };
+}
+
+export function seedDetectedGoCache(tmpDir: string): { path: string; artifact: string } {
+  const cachePath = path.join(tmpDir, ".cache", "go-build");
   const artifact = path.join(cachePath, "e2e-sparse-artifact");
   fs.mkdirSync(cachePath, { recursive: true });
-  fs.writeFileSync(path.join(cachePath, ".go-build.kandev-owned"), "kandev-managed-go-cache\n");
   fs.closeSync(fs.openSync(artifact, "w"));
   fs.truncateSync(artifact, ABOVE_DEFAULT_LIMIT_BYTES);
   const stale = new Date(Date.now() - 2 * 60 * 60 * 1000);
   fs.utimesSync(artifact, stale, stale);
-  return { artifact };
+  return { path: cachePath, artifact };
 }
 
 export function seedSystemTemporaryFile(
@@ -1062,7 +1084,7 @@ export async function submitStorageReviewFor(
     await activateReviewControl(confirm, activation);
     const response = await responsePromise;
     if (response.status() === 202) {
-      await expect(overlay).toBeHidden({ timeout: 60_000 });
+      await expect(overlay.getByTestId("storage-review-result")).toBeVisible({ timeout: 60_000 });
       return;
     }
     expect(response.status()).toBe(409);
@@ -1077,7 +1099,7 @@ export async function submitStorageReviewFor(
       await activateReviewControl(runAnyway, activation);
       const forceResponse = await forceResponsePromise;
       if (forceResponse.status() === 202) {
-        await expect(overlay).toBeHidden({ timeout: 60_000 });
+        await expect(overlay.getByTestId("storage-review-result")).toBeVisible({ timeout: 60_000 });
         return;
       }
       expect(forceResponse.status()).toBe(409);

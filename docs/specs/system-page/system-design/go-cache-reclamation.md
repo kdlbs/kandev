@@ -6,7 +6,7 @@ requirements:
   - REQ-SYSTEM-PAGE-GO-CACHE-004
   - REQ-SYSTEM-PAGE-GO-CACHE-005
 created: 2026-10-02
-updated: 2026-11-03
+updated: 2026-12-31
 owners:
   - cfl
 ---
@@ -23,11 +23,11 @@ The [decision](../../../decisions/2026-10-02-direct-go-cache-reclamation.md) rec
 Preserve the [optional launch fallback](managed-go-cache-launch-fallback.md).
 Do not alter execution environments, process supervision, or task retry behavior.
 
-| Requirement | Design section |
-| --- | --- |
-| `REQ-SYSTEM-PAGE-GO-CACHE-001` | Shared cache and build defaults |
+| Requirement                    | Design section                     |
+| ------------------------------ | ---------------------------------- |
+| `REQ-SYSTEM-PAGE-GO-CACHE-001` | Shared cache and build defaults    |
 | `REQ-SYSTEM-PAGE-GO-CACHE-004` | Policy; Admission; Direct deletion |
-| `REQ-SYSTEM-PAGE-GO-CACHE-005` | Interface and reporting |
+| `REQ-SYSTEM-PAGE-GO-CACHE-005` | Interface and reporting            |
 
 ## Policy
 
@@ -42,13 +42,13 @@ cache size inclusive of the fuzz corpus, but report `cleanup_eligible_size_bytes
 exclude fuzz-corpus bytes from threshold eligibility.
 Do not add a parallel timer or change default schedule enablement.
 
-| Trigger | Busy option off | Busy option on |
-| --- | --- | --- |
-| Scheduled, Go enabled and above threshold | Existing idle period and activity gate | Go runs despite activity and quiet period |
-| Scheduled, schedule or Go disabled | No Go cleanup | No Go cleanup |
-| Explicit Go cleanup above threshold | Existing manual activity gate; existing explicit force remains | Runs without another force prompt |
-| Full manual run | Existing admission | Go can run; other providers retain their own existing admission |
-| Any cleanup below threshold | No-op | No-op |
+| Trigger                                   | Busy option off                                                | Busy option on                                                  |
+| ----------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------- |
+| Scheduled, Go enabled and above threshold | Existing idle period and activity gate                         | Go runs despite activity and quiet period                       |
+| Scheduled, schedule or Go disabled        | No Go cleanup                                                  | No Go cleanup                                                   |
+| Explicit Go cleanup above threshold       | Existing manual activity gate; existing explicit force remains | Runs without another force prompt                               |
+| Full manual run                           | Existing admission                                             | Go can run; other providers retain their own existing admission |
+| Any cleanup below threshold               | No-op                                                          | No-op                                                           |
 
 The saved option is persistent acceptance of build interruption, not a grant to
 delete arbitrary paths. A snapshot controls a queued run; changing the setting
@@ -154,11 +154,12 @@ attempt still uses all existing ownership and containment checks.
 
 Directory replacement can also occur after validation or affect saved candidates
 whose frames already closed. Keep removal-time checks authoritative. On such an
-identity mismatch, stop stale traversal and retire its session rather than emitting
+parent-folder mismatch, stop stale traversal and retire its session rather than emitting
 one error per remaining file. Return a partial result with the stable issue
 `cache_parent_changed` and reason `cache_scan_invalidated`. Retain bytes successfully
 removed during that pass. The next eligible call starts fresh threshold discovery.
-Do not restart repeatedly within one call or schedule an unbounded catch-up loop.
+Do not schedule an unbounded catch-up loop. A single changed file and a manual
+cleanup follow the bounded [cleanup passes](storage-cleanup-reliability.md#cleanup-passes).
 
 These rules implement `AC-SYSTEM-PAGE-GO-CACHE-004.8`, `.11`, `.12`, and `.13`.
 They preserve the existing direct-deletion decision and safety authority.
@@ -172,7 +173,8 @@ Preserve historical result decoding and keep `quarantine_entry: null` in new res
 The current managed root and explicitly adopted root remain valid selections.
 The new busy policy applies to either after existing ownership checks. For an
 adopted path, the warning includes builds outside Kandev that share that cache.
-The default user cache remains read-only unless the operator explicitly adopted it.
+The default user cache remains read-only unless the operator adopted it or saved it
+as the [detected cache](storage-cleanup-reliability.md#detected-cache).
 Container and remote executors retain their existing local cache behavior.
 
 Disabling management stops new managed overrides but does not erase data.

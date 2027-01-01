@@ -24,37 +24,77 @@ export function StorageGoCacheResult({
   message,
   busyPolicyEnabled,
   zeroComparison,
+  showRemovedFact = true,
+  showContinueHint = true,
   testId = "storage-go-cache-result",
 }: {
   result: Record<string, unknown>;
   message?: string;
   busyPolicyEnabled: boolean;
   zeroComparison?: StorageGoCacheZeroComparison | null;
+  showRemovedFact?: boolean;
+  showContinueHint?: boolean;
   testId?: string;
 }) {
-  const { t } = useTranslation();
   const cleanup = storageGoCacheResultSummary(result, message);
   if (!cleanup) return null;
   return (
     <div className="min-w-0 space-y-2 text-sm" data-testid={testId}>
-      {cleanup.skipped ? (
-        <div>{t("system:storageGoCacheSkippedResult")}</div>
-      ) : (
-        <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:gap-x-6">
-          <div data-testid="storage-go-cache-removed">
-            {t("system:storageGoCacheRemovedFact", {
-              size: formatGigabytes(cleanup.reclaimedBytes),
-            })}
-          </div>
-          <div className="text-muted-foreground" data-testid="storage-go-cache-remaining">
-            {cleanup.bytesAfter === null
-              ? t("system:storageGoCacheRemainingUnknownFact")
-              : t("system:storageGoCacheRemainingFact", {
-                  size: formatGigabytes(cleanup.bytesAfter),
-                })}
-          </div>
+      <PrimaryGoCacheFacts cleanup={cleanup} showRemovedFact={showRemovedFact} />
+      <AdditionalGoCacheFacts
+        cleanup={cleanup}
+        zeroComparison={zeroComparison}
+        busyPolicyEnabled={busyPolicyEnabled}
+        showContinueHint={showContinueHint}
+      />
+      <GoCacheExplanations cleanup={cleanup} />
+    </div>
+  );
+}
+
+function PrimaryGoCacheFacts({
+  cleanup,
+  showRemovedFact,
+}: {
+  cleanup: NonNullable<ReturnType<typeof storageGoCacheResultSummary>>;
+  showRemovedFact: boolean;
+}) {
+  const { t } = useTranslation();
+  if (cleanup.skipped) return <div>{t("system:storageGoCacheSkippedResult")}</div>;
+  return (
+    <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:gap-x-6">
+      {showRemovedFact && (
+        <div data-testid="storage-go-cache-removed">
+          {t("system:storageGoCacheRemovedFact", {
+            size: formatGigabytes(cleanup.reclaimedBytes),
+          })}
         </div>
       )}
+      <div className="text-muted-foreground" data-testid="storage-go-cache-remaining">
+        {cleanup.bytesAfter === null
+          ? t("system:storageGoCacheRemainingUnknownFact")
+          : t("system:storageGoCacheRemainingFact", {
+              size: formatGigabytes(cleanup.bytesAfter),
+            })}
+      </div>
+    </div>
+  );
+}
+
+function AdditionalGoCacheFacts({
+  cleanup,
+  zeroComparison,
+  busyPolicyEnabled,
+  showContinueHint,
+}: {
+  cleanup: NonNullable<ReturnType<typeof storageGoCacheResultSummary>>;
+  zeroComparison?: StorageGoCacheZeroComparison | null;
+  busyPolicyEnabled: boolean;
+  showContinueHint: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
       {zeroComparison && (
         <div className="text-muted-foreground" data-testid="storage-go-cache-measured-trigger">
           {t("system:storageGoCacheMeasuredTrigger", {
@@ -64,6 +104,38 @@ export function StorageGoCacheResult({
         </div>
       )}
       {busyPolicyEnabled && <div>{t("system:storageGoCacheBusyPolicySnapshot")}</div>}
+      {cleanup.canContinue && showContinueHint && (
+        <div data-testid="storage-go-cache-can-continue">
+          {t("system:storageGoCacheCanContinue")}
+        </div>
+      )}
+      {cleanup.canContinueKnown && !cleanup.canContinue && (
+        <div data-testid="storage-go-cache-no-continue">
+          {t("system:storageGoCacheNoMoreToClean")}
+        </div>
+      )}
+      {cleanup.skippedChangedCount > 0 && (
+        <div data-testid="storage-go-cache-changed-count">
+          {t("system:storageGoCacheChangedFiles", { count: cleanup.skippedChangedCount })}
+        </div>
+      )}
+      {cleanup.hotProtected && (
+        <div data-testid="storage-go-cache-hot-protected">
+          {t("system:storageGoCacheHotProtected")}
+        </div>
+      )}
+    </>
+  );
+}
+
+function GoCacheExplanations({
+  cleanup,
+}: {
+  cleanup: NonNullable<ReturnType<typeof storageGoCacheResultSummary>>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
       {cleanup.issueCategories.map((category) => (
         <div className="text-amber-600" key={category} data-testid="storage-go-cache-explanation">
           {t(ISSUE_EXPLANATION_KEYS[category])}
@@ -77,6 +149,6 @@ export function StorageGoCacheResult({
       {cleanup.otherProvidersSkipped && (
         <div className="text-amber-600">{t("system:storageOtherCleanupSkippedBusy")}</div>
       )}
-    </div>
+    </>
   );
 }

@@ -30,6 +30,7 @@ type QuarantineLister interface {
 
 type Mutations interface {
 	AdoptGoCache(context.Context, string, string) (StorageMaintenanceSettings, Capabilities, error)
+	SaveDetectedGoCacheSettings(context.Context, StorageMaintenanceSettings, string) (StorageMaintenanceSettings, error)
 	Analyze(context.Context) (string, error)
 	RunNow(context.Context, []string, bool) (string, error)
 	RestoreQuarantine(context.Context, string) (QuarantineEntry, error)
@@ -39,6 +40,7 @@ type Mutations interface {
 
 type Capabilities struct {
 	ManagedGoCachePath          string `json:"managed_go_cache_path"`
+	DetectedGoCachePath         string `json:"detected_go_cache_path,omitempty"`
 	GoCacheAdoptionAvailable    bool   `json:"go_cache_adoption_available"`
 	TemporaryArtifactsAvailable bool   `json:"temporary_artifacts_available"`
 	DockerAvailable             bool   `json:"docker_available"`
@@ -468,6 +470,11 @@ func writeMutationError(c *gin.Context, err error) {
 	case errors.Is(err, ErrValidation), errors.Is(err, ErrAdoptionRequired),
 		errors.Is(err, ErrDedicatedDockerConfirmation):
 		status = http.StatusBadRequest
+	case errors.Is(err, ErrDetectedGoCacheChanged):
+		c.JSON(http.StatusConflict, gin.H{
+			"error": err.Error(), "error_code": DetectedGoCacheChangedErrorCode,
+		})
+		return
 	case errors.Is(err, ErrNotFound):
 		status = http.StatusNotFound
 	case errors.Is(err, ErrConflict):
@@ -539,7 +546,8 @@ func (h *Handler) getStorageSettings(c *gin.Context) {
 type patchSettingsRequest struct {
 	Settings      StorageMaintenanceSettings `json:"settings" binding:"required"`
 	Confirmations struct {
-		DedicatedDocker string `json:"dedicated_docker"`
+		DedicatedDocker     string `json:"dedicated_docker"`
+		DetectedGoCachePath string `json:"detected_go_cache_path"`
 	} `json:"confirmations"`
 }
 
@@ -547,6 +555,20 @@ func (h *Handler) patchSettings(c *gin.Context) {
 	var request patchSettingsRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if request.Confirmations.DetectedGoCachePath != "" {
+		saved, err := h.config.Mutations.SaveDetectedGoCacheSettings(
+			c.Request.Context(), request.Settings, request.Confirmations.DetectedGoCachePath,
+		)
+		if err != nil {
+			writeMutationError(c, err)
+			return
+		}
+		if h.config.OnSettingsChanged != nil {
+			h.config.OnSettingsChanged(saved)
+		}
+		c.JSON(http.StatusOK, gin.H{"settings": saved})
 		return
 	}
 	saved, err := h.config.Settings.SaveSettingsWithConfirmations(

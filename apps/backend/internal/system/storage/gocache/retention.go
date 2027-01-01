@@ -21,8 +21,6 @@ const (
 	cleanupTargetNumerator    = 3
 	cleanupCandidateLimit     = 100_000
 	cleanupReasonTargetUnmet  = "cleanup_target_unmet"
-	cleanupIssueHotProtected  = "hot_entries_protected"
-	cleanupIssueTargetUnmet   = "cleanup_target_unmet"
 	issuePathChangedOrUnsafe  = "path_changed_or_unsafe"
 	cleanupEntryChangedReason = "go-cache entry changed after scan"
 )
@@ -331,23 +329,17 @@ func (s *cleanupSession) protectRemainingHotEntries() {
 }
 
 func cleanupTargetUnmetReason(session *cleanupSession, result *CleanupResult) {
+	result.HotProtected = session.selectionHotProtected && session.selectionUnmet
 	if result.BytesAfter != nil {
 		if *result.BytesAfter > session.targetBytes && result.Reason == "" {
 			result.Reason = cleanupReasonTargetUnmet
-			if session.selectionHotProtected && session.selectionUnmet {
-				result.Errors = append(result.Errors, cleanupIssueHotProtected)
-			} else {
-				result.Errors = append(result.Errors, cleanupIssueTargetUnmet)
-			}
 		}
+		canContinue := *result.BytesAfter > session.maxBytes &&
+			(!result.HotProtected || session.windowExhausted)
+		result.CanContinue = &canContinue
 		return
 	}
 	if session.selectionUnmet {
 		result.Reason = cleanupReasonTargetUnmet
-		if session.selectionHotProtected {
-			result.Errors = append(result.Errors, cleanupIssueHotProtected)
-		} else {
-			result.Errors = append(result.Errors, cleanupIssueTargetUnmet)
-		}
 	}
 }

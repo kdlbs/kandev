@@ -217,6 +217,10 @@ function ResourceRow({
           </div>
         )}
         {resource.warning && <p className="mt-2 break-words text-amber-600">{resource.warning}</p>}
+        <ResourceTechnicalDetails
+          resource={resource}
+          label={t("system:storageHistoryTechnicalDetails")}
+        />
         {resource.id === SYSTEM_TEMPORARY_RESOURCE_ID && resource.systemTemporary && (
           <StorageTemporaryEntries
             roots={resource.systemTemporary.roots}
@@ -245,6 +249,36 @@ function ResourceRow({
         )}
       </AccordionContent>
     </AccordionItem>
+  );
+}
+
+function ResourceTechnicalDetails({
+  resource,
+  label,
+}: {
+  resource: StorageResource;
+  label: string;
+}) {
+  if (!resource.technicalDetails?.length) return null;
+  return (
+    <details
+      className="mt-2 text-xs"
+      data-testid={`storage-resource-${resource.id}-technical-details`}
+    >
+      <summary
+        className="min-h-11 cursor-pointer py-3 text-muted-foreground md:min-h-7 md:py-1 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:py-3"
+        data-testid={`storage-resource-${resource.id}-technical-details-trigger`}
+      >
+        {label}
+      </summary>
+      <div className="space-y-1 pb-1 text-muted-foreground">
+        {resource.technicalDetails.map((line, index) => (
+          <p key={`${resource.id}-technical-${index}`} className="break-all">
+            {line}
+          </p>
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -404,6 +438,11 @@ function StorageOverviewHeader({
         )}
       </CardTitle>
       <CardDescription>{t("system:storageAnalysisDescription")}</CardDescription>
+      {displaySummary.docker?.available === false && (
+        <p className="text-xs text-muted-foreground" data-testid="storage-docker-unavailable">
+          {t("system:storageDockerUnavailable")}
+        </p>
+      )}
       <p className="text-xs text-muted-foreground" data-testid="storage-analysis-scope">
         {t("system:storageAnalysisScope")}
       </p>

@@ -1,4 +1,9 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import type {
+  StorageMaintenanceSettings,
+  StorageOverviewResponse,
+  StoragePolicyResponse,
+} from "@/lib/types/system";
 
 export type StorageSection = "policy" | "overview" | "disk" | "runs" | "quarantine";
 export type StorageSectionLoading = Record<StorageSection, boolean>;
@@ -50,4 +55,42 @@ export function useStorageSections() {
     [],
   );
   return { loading, setLoading, sectionErrors, setSectionErrors, sectionGenerations, loadSection };
+}
+
+export function useStoragePolicyCommit({
+  policy,
+  overview,
+  setPolicy,
+  setLoading,
+  setSectionErrors,
+  sectionGenerations,
+}: {
+  policy: StoragePolicyResponse | null;
+  overview: StorageOverviewResponse | null;
+  setPolicy: (policy: StoragePolicyResponse) => void;
+  setLoading: Dispatch<SetStateAction<StorageSectionLoading>>;
+  setSectionErrors: Dispatch<SetStateAction<StorageSectionErrors>>;
+  sectionGenerations: ReturnType<typeof useStorageSections>["sectionGenerations"];
+}) {
+  const commitPolicy = useCallback(
+    (nextPolicy: StoragePolicyResponse) => {
+      sectionGenerations.current.policy += 1;
+      setPolicy(nextPolicy);
+      setSectionErrors((current) => ({ ...current, policy: null }));
+      setLoading((current) => ({ ...current, policy: false }));
+    },
+    [sectionGenerations, setLoading, setPolicy, setSectionErrors],
+  );
+
+  const commitSettings = useCallback(
+    (settings: StorageMaintenanceSettings) => {
+      const currentPolicy =
+        policy ??
+        (overview ? { settings: overview.settings, capabilities: overview.capabilities } : null);
+      if (currentPolicy) commitPolicy({ ...currentPolicy, settings });
+    },
+    [commitPolicy, overview, policy],
+  );
+
+  return { commitPolicy, commitSettings };
 }

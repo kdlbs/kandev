@@ -13,6 +13,7 @@ import { useAppStore } from "@/components/state-provider";
 import { useSystemInfoBootId } from "@/components/system-info-query-provider";
 import { useToast } from "@/components/toast-provider";
 import { ApiError } from "@/lib/api/client";
+import { isReadAbort } from "@/lib/api/temporary-read-error";
 // The module-level `t`, not `useTranslation`: every string below is produced
 // inside an imperative callback (a toast, a refresh error), so resolving at call
 // time is both correct and keeps `t` out of the callbacks' dependency arrays —
@@ -29,12 +30,10 @@ import {
   fetchStorageRuns,
   purgeStorageQuarantine,
   restoreStorageQuarantine,
-  runStorageMaintenance,
   saveStorageSettings,
+  type StorageSettingsConfirmations,
 } from "@/lib/api/domains/system-api";
 import type {
-  StorageBusyResource,
-  StorageBusyResponse,
   StorageMaintenanceSettings,
   StorageOverviewResponse,
   StoragePolicyResponse,
@@ -45,10 +44,12 @@ import {
   createStorageDiskCapacityIdentity,
   useStorageDiskCapacity,
 } from "./use-storage-disk-capacity";
-import { useStorageSections } from "./use-storage-sections";
+import { useStoragePolicyCommit, useStorageSections } from "./use-storage-sections";
 import { useSystemInfoQueryIdentity } from "./system-info-query";
 import { useSystemJob } from "./use-system-jobs";
 import type { StorageSection } from "./use-storage-sections";
+import { useStoragePersistenceRetry } from "./use-storage-persistence-retry";
+import { useStorageRunActions, type StorageBusyState } from "./use-storage-run-actions";
 
 export { mergeStorageDiskCapacity } from "./use-storage-disk-capacity";
 export type {
@@ -67,11 +68,7 @@ export type StoragePendingAction =
   | "purge"
   | null;
 
-export interface StorageBusyState {
-  resources: StorageBusyResource[];
-  forceAvailable: boolean;
-  resourceSelection?: string[];
-}
+export type { StorageBusyState } from "./use-storage-run-actions";
 
 function messageFromError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -79,22 +76,6 @@ function messageFromError(error: unknown): string {
 
 function isTerminal(state?: string): boolean {
   return state === "succeeded" || state === "failed";
-}
-
-function busyStateFromError(error: unknown, resourceSelection?: string[]): StorageBusyState | null {
-  if (!(error instanceof ApiError) || error.status !== 409) return null;
-  const body = error.body as Partial<StorageBusyResponse> | null;
-  if (!body || !Array.isArray(body.busy_resources)) return null;
-  const resources = body.busy_resources.filter(
-    (resource): resource is StorageBusyResource =>
-      Boolean(resource) && typeof resource.kind === "string" && typeof resource.label === "string",
-  );
-  if (resources.length === 0) return null;
-  return {
-    resources,
-    forceAvailable: body.force_available === true,
-    resourceSelection,
-  };
 }
 
 export function settingsWithDockerAcknowledgement(
@@ -114,9 +95,6 @@ export function settingsWithDockerAcknowledgement(
 
 type Reload = (sections?: StorageSection[]) => Promise<void>;
 
-function normalizeResourceSelection(resources: string[]): string[] {
-  return Array.from(new Set(resources.map((resource) => resource.trim()).filter(Boolean)));
-}
 type SetStorageError = Dispatch<SetStateAction<string | null>>;
 const TERMINAL_REFRESH_RETRY_MS = 1000;
 const TERMINAL_REFRESH_MAX_RETRY_MS = 8000;
@@ -150,7 +128,11 @@ function useStorageActionRunner() {
       try {
         await work();
       } catch (requestError) {
-        const message = messageFromError(requestError);
+        if (isReadAbort(requestError)) return;
+        const message =
+          requestError instanceof ApiError && requestError.errorCode === "detected_go_cache_changed"
+            ? t("system:storageDetectedGoCacheChanged")
+            : messageFromError(requestError);
         setError(message);
         toast({ title: t("system:storageActionFailed"), description: message, variant: "error" });
         if (rethrow) throw requestError;
@@ -163,39 +145,59 @@ function useStorageActionRunner() {
   return { pendingAction, error, setError, perform };
 }
 
-function useStoragePolicyActions(
-  perform: ReturnType<typeof useStorageActionRunner>["perform"],
-  reload: Reload,
-  toast: ReturnType<typeof useToast>["toast"],
-  clearBusy: () => void,
-  setPolicy: (policy: StoragePolicyResponse) => void,
-) {
+function useStoragePolicyActions({
+  perform,
+  retry,
+  reload,
+  toast,
+  clearBusy,
+  setPolicy,
+  setSettings,
+}: {
+  perform: ReturnType<typeof useStorageActionRunner>["perform"];
+  retry: <T>(request: () => Promise<T>) => Promise<T>;
+  reload: Reload;
+  toast: ReturnType<typeof useToast>["toast"];
+  clearBusy: () => void;
+  setPolicy: (policy: StoragePolicyResponse) => void;
+  setSettings: (settings: StorageMaintenanceSettings) => void;
+}) {
   const save = useCallback(
-    async (settings: StorageMaintenanceSettings, confirmation?: "DEDICATED") => {
+    async (settings: StorageMaintenanceSettings, confirmations?: StorageSettingsConfirmations) => {
+      const submittedSettings = structuredClone(settings);
       clearBusy();
       return perform(
         "save",
         async () => {
-          await saveStorageSettings(settings, confirmation);
-          await reload(["policy"]);
+          let response: Awaited<ReturnType<typeof saveStorageSettings>>;
+          try {
+            response = await retry(() => saveStorageSettings(submittedSettings, confirmations));
+          } catch (error) {
+            if (error instanceof ApiError && error.errorCode === "detected_go_cache_changed") {
+              await reload(["policy"]).catch(() => undefined);
+            }
+            throw error;
+          }
+          setSettings(response.settings);
           toast({ title: t("system:storageToastPolicySaved"), variant: "success" });
+          void reload(["policy"]).catch(() => undefined);
         },
         true,
       );
     },
-    [clearBusy, perform, reload, toast],
+    [clearBusy, perform, reload, retry, setSettings, toast],
   );
 
   const adopt = useCallback(
     async (path: string) => {
       clearBusy();
       return perform("adopt", async () => {
-        const response = await adoptStorageGoCache(path);
+        const response = await retry(() => adoptStorageGoCache(path));
         setPolicy(response);
         toast({ title: t("system:storageToastCacheAdopted"), variant: "success" });
       });
     },
-    [clearBusy, perform, setPolicy, toast],
+    [clearBusy, perform, retry, setPolicy, toast],
   );
 
   return { save, adopt };
@@ -245,9 +247,14 @@ function useStorageBulkDeleteAction(
   );
 }
 
-function useStorageActions(reload: Reload, setPolicy: (policy: StoragePolicyResponse) => void) {
+function useStorageActions(
+  reload: Reload,
+  setPolicy: (policy: StoragePolicyResponse) => void,
+  setSettings: (settings: StorageMaintenanceSettings) => void,
+) {
   const { toast } = useToast();
   const { pendingAction, error, setError, perform } = useStorageActionRunner();
+  const { retry, retrying: persistenceRetrying } = useStoragePersistenceRetry();
   const [analysisJobId, setAnalysisJobId] = useState<string | null>(null);
   const [cleanupJobId, setCleanupJobId] = useState<string | null>(null);
   const [deleteJobId, setDeleteJobId] = useState<string | null>(null);
@@ -256,7 +263,23 @@ function useStorageActions(reload: Reload, setPolicy: (policy: StoragePolicyResp
   const cleanupJob = useSystemJob(cleanupJobId);
   const deleteJob = useSystemJob(deleteJobId);
   const clearBusy = useCallback(() => setBusy(null), []);
-  const { save, adopt } = useStoragePolicyActions(perform, reload, toast, clearBusy, setPolicy);
+  const { runNow, runAnyway } = useStorageRunActions({
+    perform,
+    toast,
+    clearBusy,
+    busy,
+    setBusy,
+    setCleanupJobId,
+  });
+  const { save, adopt } = useStoragePolicyActions({
+    perform,
+    retry,
+    reload,
+    toast,
+    clearBusy,
+    setPolicy,
+    setSettings,
+  });
 
   const analyze = useCallback(async () => {
     clearBusy();
@@ -267,51 +290,6 @@ function useStorageActions(reload: Reload, setPolicy: (policy: StoragePolicyResp
       toast({ title: t("system:storageToastAnalysisStarted"), variant: "success" });
     });
   }, [clearBusy, perform, reload, toast]);
-
-  const runNow = useCallback(
-    async (resources: string[]) => {
-      const selected = normalizeResourceSelection(resources);
-      if (selected.length === 0) return;
-      setCleanupJobId(null);
-      clearBusy();
-      return perform("run", async () => {
-        try {
-          const accepted = await runStorageMaintenance(selected);
-          setCleanupJobId(accepted.job_id);
-          toast({ title: t("system:storageToastMaintenanceStarted"), variant: "success" });
-        } catch (error) {
-          const nextBusy = busyStateFromError(error, selected);
-          if (nextBusy) {
-            setBusy(nextBusy);
-            return;
-          }
-          throw error;
-        }
-      });
-    },
-    [clearBusy, perform, toast],
-  );
-  const runAnyway = useCallback(async () => {
-    if (!busy?.forceAvailable) return;
-    const resources = normalizeResourceSelection(busy.resourceSelection ?? []);
-    if (resources.length === 0) return;
-    clearBusy();
-    setCleanupJobId(null);
-    return perform("run", async () => {
-      try {
-        const accepted = await runStorageMaintenance(resources, true);
-        setCleanupJobId(accepted.job_id);
-        toast({ title: t("system:storageToastMaintenanceStarted"), variant: "success" });
-      } catch (error) {
-        const nextBusy = busyStateFromError(error, resources);
-        if (nextBusy) {
-          setBusy(nextBusy);
-          return;
-        }
-        throw error;
-      }
-    });
-  }, [busy, clearBusy, perform, toast]);
 
   const restore = useCallback(
     async (id: string) => {
@@ -329,6 +307,7 @@ function useStorageActions(reload: Reload, setPolicy: (policy: StoragePolicyResp
 
   return {
     pendingAction,
+    persistenceRetrying,
     error,
     setError,
     save,
@@ -546,16 +525,15 @@ export function useStorageMaintenance(active = true) {
     },
     [loadDisk, loadSection, setOverview, setPolicy, setQuarantine, setRuns],
   );
-  const commitAdoptedPolicy = useCallback(
-    (policy: StoragePolicyResponse) => {
-      sectionGenerations.current.policy += 1;
-      setPolicy(policy);
-      setSectionErrors((current) => ({ ...current, policy: null }));
-      setLoading((current) => ({ ...current, policy: false }));
-    },
-    [setPolicy],
-  );
-  const actions = useStorageActions(reload, commitAdoptedPolicy);
+  const { commitPolicy, commitSettings } = useStoragePolicyCommit({
+    policy: storage.policy,
+    overview: storage.overview,
+    setPolicy,
+    setLoading,
+    setSectionErrors,
+    sectionGenerations,
+  });
+  const actions = useStorageActions(reload, commitPolicy, commitSettings);
   useStorageMaintenanceEffects({
     reload,
     actions,
