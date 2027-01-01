@@ -8,7 +8,7 @@ import (
 func (s *Server) registerListTasksTool() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("list_tasks_kandev",
-			mcp.WithDescription("List all tasks in a workflow. Each task includes its associated GitHub pull requests (number, url, title, state) under the \"prs\" field when any exist — use the PR state (open/closed/merged) to find tasks whose work has landed."),
+			mcp.WithDescription("List all tasks in a workflow. Each task includes workflow_step_name, the board step such as Review, and the task's separate state; filter by workflow_step_name for a board-step request. Each task also includes associated GitHub pull requests under \"prs\" when any exist."),
 			mcp.WithString("workflow_id", mcp.Required(), mcp.Description("The workflow ID")),
 		),
 		s.wrapHandler("list_tasks_kandev", s.listTasksHandler()),

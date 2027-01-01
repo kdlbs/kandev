@@ -512,6 +512,7 @@ export async function checkSource(
     baseDraft: chat.draftRevision,
     title,
     source,
+    draftOnly: true,
   })) as { ok: boolean; revision: number; digest?: string; diagnostics?: unknown[] };
   chat.draftRevision = result.revision;
   return result;
@@ -817,6 +818,7 @@ export async function addHomeCard(
     requestId: `e2e-create-${crypto.randomUUID()}`,
     title,
     recipe: "status",
+    draftOnly: true,
   })) as { id: string; source: string; revision: number };
   const checked = (await sendAgentCommand(page, backend, chat, "check_home_card_kandev", {
     requestId: `e2e-check-${crypto.randomUUID()}`,
@@ -824,6 +826,7 @@ export async function addHomeCard(
     baseDraft: created.revision,
     title,
     source: sourceOverride ?? created.source,
+    draftOnly: true,
   })) as { ok: boolean; revision: number; digest: string };
   expect(checked.ok).toBe(true);
   const applied = (await sendAgentCommand(page, backend, chat, "apply_home_card_kandev", {

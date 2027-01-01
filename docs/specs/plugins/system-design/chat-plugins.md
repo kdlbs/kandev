@@ -61,10 +61,10 @@ Current AgentToolCatalog lists tools from active plugins (`apps/backend/internal
 
 | Proposed MCP name | Arguments beyond requestId on mutations | Response |
 | --- | --- | --- |
-| create_home_card_kandev | title, recipe | generated ID, starter source, SDK and revision |
-| check_home_card_kandev | id, baseDraft, title, source | saved revision, checked digest or diagnostics |
+| create_home_card_kandev | title, recipe, optional complete source, draftOnly | checked/applied starter and publication state, or saved draft |
+| check_home_card_kandev | id, baseDraft, title, source, draftOnly | publication state after apply, or checked draft and diagnostics |
 | list_home_cards_kandev | optional id or operation | scoped summaries, revisions, audience, Undo, outcome and owner source on detail |
-| apply_home_card_kandev | id, draft, digest, baseSelection | operation, pending, confirmed live link or failure |
+| apply_home_card_kandev | id, draft, digest, baseSelection | operation, pending, confirmed live link or failure for a checked draft |
 | undo_home_card_kandev | id, baseSelection | same, including removed |
 
 Store one private TSX file per draft in the server's plugin data directory outside served assets. Keep immutable source keyed by version, outside the archive. Persist request ID and payload hash per principal and operation for replay. Reject changed retries. Compare revisions under the lifecycle lock. A new check invalidates the old candidate immediately. Compile outside the lock and commit only against unchanged draft, policy, SDK and compiler. A failed check keeps editable source. If Check returns after a newer edit, discard its output. Never expose a filesystem path as a plugin ID. Conflicts return current revision for List. Chat deletion leaves ownership intact.

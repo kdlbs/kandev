@@ -213,7 +213,18 @@ func draftPayloadHash(operation string, parts ...string) string {
 }
 
 func draftCheckPayloadHash(req DraftCheckRequest) string {
-	return draftPayloadHash("check", req.ID, strconv.FormatInt(req.BaseDraft, 10), req.Title, req.Source)
+	parts := []string{req.ID, strconv.FormatInt(req.BaseDraft, 10), req.Title, req.Source}
+	if req.DraftOnly {
+		parts = append(parts, "true")
+	}
+	return draftPayloadHash("check", parts...)
+}
+
+func draftCreatePayloadHash(req DraftCreateRequest, title, mode, source string) string {
+	if req.Source == nil && !req.DraftOnly {
+		return draftPayloadHash("create", title, req.Recipe)
+	}
+	return draftPayloadHash("create", title, req.Recipe, mode, source, strconv.FormatBool(req.DraftOnly))
 }
 
 // CreateDraft creates one draft from a starter recipe.
@@ -231,8 +242,19 @@ func (s *DraftStore) CreateDraft(_ context.Context, author Author, req DraftCrea
 	if _, ok := recipeRegistry[req.Recipe]; !ok {
 		return nil, draftValidation("recipe must be status, tasks, board, todo, notes or summary")
 	}
+	source := ""
+	mode := "starter"
+	if req.Source != nil {
+		if strings.TrimSpace(*req.Source) == "" {
+			return nil, draftValidation("source must not be empty")
+		}
+		if len(*req.Source) > maxRecipeSourceBytes {
+			return nil, draftValidation("source is larger than 64 KiB")
+		}
+		mode, source = "custom", *req.Source
+	}
 	spec := recipeRegistry[req.Recipe]
-	payloadHash := draftPayloadHash("create", title, req.Recipe)
+	payloadHash := draftCreatePayloadHash(req, title, mode, source)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if result, err := s.replayCreate(author, req.RequestID, payloadHash); result != nil || err != nil {
@@ -257,12 +279,16 @@ func (s *DraftStore) CreateDraft(_ context.Context, author Author, req DraftCrea
 		},
 		Title: title, Recipe: req.Recipe, Revision: 1, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := s.createDraftFiles(record, spec.starter); err != nil {
+	draftSource := spec.starter
+	if req.Source != nil {
+		draftSource = []byte(*req.Source)
+	}
+	if err := s.createDraftFiles(record, draftSource); err != nil {
 		_ = os.RemoveAll(s.draftPath(id))
 		return nil, err
 	}
 	result := DraftCreateResult{
-		ID: id, Revision: 1, Title: title, Recipe: req.Recipe, Source: string(spec.starter),
+		ID: id, Revision: 1, Title: title, Recipe: req.Recipe, Source: string(draftSource),
 		SDKVersion: draftPluginSDKVer, CompilerVersion: tscompiler.Version,
 		RecipeVersion: spec.version, Types: cardRecipeTypes,
 	}
@@ -340,6 +366,9 @@ func (s *DraftStore) CheckDraft(ctx context.Context, author Author, req DraftChe
 	}
 	if req.BaseDraft < 1 {
 		return nil, draftValidation("baseDraft must be a positive integer")
+	}
+	if strings.TrimSpace(req.Source) == "" {
+		return nil, draftValidation("source must not be empty")
 	}
 	if len(req.Source) > maxRecipeSourceBytes {
 		return nil, draftValidation("source is larger than 64 KiB")

@@ -200,6 +200,8 @@ func TestAuthorToolsHandlersListIncludesCardState(t *testing.T) {
 	var payload struct {
 		Drafts []plugins.DraftSummary `json:"drafts"`
 		Card   plugins.CardState      `json:"card"`
+		State  string                 `json:"state"`
+		Next   string                 `json:"next"`
 	}
 	require.NoError(t, json.Unmarshal(response.Payload, &payload))
 	require.Len(t, payload.Drafts, 1)
@@ -209,6 +211,8 @@ func TestAuthorToolsHandlersListIncludesCardState(t *testing.T) {
 	require.NotNil(t, payload.Card.Card)
 	require.Equal(t, "My agent", payload.Card.Card.Title)
 	require.Equal(t, plugins.CardStatusApplied, payload.Card.Last.Status)
+	require.Equal(t, "live", payload.State)
+	require.Equal(t, "The card is live on Home and ready to use.", payload.Next)
 }
 
 func TestAuthorToolsHandlersApplyAndRollback(t *testing.T) {
@@ -412,19 +416,19 @@ func TestAuthorToolsHandlersHappyPath(t *testing.T) {
 	_, dispatcher := newPluginAuthoringHandlersForTest(t, authorizer, drafts)
 
 	created, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPCreatePlugin, map[string]any{
-		"requestId": "r1", "title": "My agent", "recipe": "status",
+		"requestId": "r1", "title": "My agent", "recipe": "status", "draftOnly": true,
 	}))
 	require.NoError(t, err)
 	require.Equal(t, ws.MessageTypeResponse, created.Type)
-	require.Equal(t, []plugins.DraftCreateRequest{{RequestID: "r1", Title: "My agent", Recipe: "status"}}, drafts.createReqs)
+	require.Equal(t, []plugins.DraftCreateRequest{{RequestID: "r1", Title: "My agent", Recipe: "status", DraftOnly: true}}, drafts.createReqs)
 
 	checked, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPCheckPlugin, map[string]any{
-		"requestId": "r2", "id": "chat-0123456789abcdef", "baseDraft": 1, "title": "My agent", "source": "source",
+		"requestId": "r2", "id": "chat-0123456789abcdef", "baseDraft": 1, "title": "My agent", "source": "source", "draftOnly": true,
 	}))
 	require.NoError(t, err)
 	require.Equal(t, ws.MessageTypeResponse, checked.Type)
 	require.Equal(t, []plugins.DraftCheckRequest{{
-		RequestID: "r2", ID: "chat-0123456789abcdef", BaseDraft: 1, Title: "My agent", Source: "source",
+		RequestID: "r2", ID: "chat-0123456789abcdef", BaseDraft: 1, Title: "My agent", Source: "source", DraftOnly: true,
 	}}, drafts.checkReqs)
 
 	listed, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPListPlugins, map[string]any{

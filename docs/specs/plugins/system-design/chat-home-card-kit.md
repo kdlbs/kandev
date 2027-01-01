@@ -143,7 +143,9 @@ In the browser, `useSaved` returns the stored value or `initial`, shows a write 
 
 ## Agent side
 
-`create_home_card_kandev` and a detail read of `list_home_cards_kandev` return `types`: `card.d.ts`. The create result's `recipe` accepts `status`, `tasks`, `board`, `todo`, `notes`, `summary`, each an embedded starter that compiles in a test. It carries a one-line working hint: change a little, check, apply, say what to try. Tool descriptions drop the component lists and the board example and say: "The result includes types, the whole card API."
+`create_home_card_kandev` and a detail read of `list_home_cards_kandev` return `types`: `card.d.ts`. The create result's `recipe` accepts `status`, `tasks`, `board`, `todo`, `notes`, `summary`, each an embedded starter that compiles in a test. By default, one create call creates, checks and applies the starter; it can accept a complete source instead. `draftOnly` retains the draft-only flow. A clean `check_home_card_kandev` applies automatically unless `draftOnly` is true; `apply_home_card_kandev` remains for checked drafts. The server snapshots the current card revision before checking and uses that selection with the exact returned draft revision and digest, so a concurrent live change fails closed. Create, check and list return the publication state (`live`, `needs_allow`, `waiting_for_window` or `not_on_home`) and one next sentence. Check diagnostics retain their file and location. The agent says "done" only for `live` and tells the user to press Allow for `needs_allow`.
+
+Tool guidance makes creation one call and edits one complete-source check call. It answers list and lookup questions in chat; only something to keep and use becomes a card. Drafting stays available by setting `draftOnly`.
 
 ## Reference: Pi Roam
 

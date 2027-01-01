@@ -96,7 +96,7 @@ func (h *Handlers) handleCreatePlugin(ctx context.Context, msg *ws.Message) (*ws
 	if response != nil || err != nil {
 		return response, err
 	}
-	if err := pluginAllowFields(fields, "requestId", "title", "recipe"); err != nil {
+	if err := pluginAllowFields(fields, "requestId", "title", "recipe", "source", "draftOnly"); err != nil {
 		return canvasBadRequest(msg, err.Error())
 	}
 	requestID, err := pluginStringField(fields, "requestId", true)
@@ -111,10 +111,41 @@ func (h *Handlers) handleCreatePlugin(ctx context.Context, msg *ws.Message) (*ws
 	if err != nil {
 		return canvasBadRequest(msg, err.Error())
 	}
-	result, callErr := h.pluginDrafts.CreateDraft(ctx, author, plugins.DraftCreateRequest{
-		RequestID: requestID, Title: title, Recipe: recipe,
+	source, err := pluginOptionalStringPointer(fields, "source")
+	if err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	if source != nil && strings.TrimSpace(*source) == "" {
+		return h.homeCardError(msg, nil, errors.New("source must not be empty"),
+			"Provide non-empty source or omit source to use the starter.")
+	}
+	draftOnly, err := pluginOptionalBoolField(fields, "draftOnly")
+	if err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	created, callErr := h.pluginDrafts.CreateDraft(ctx, author, plugins.DraftCreateRequest{
+		RequestID: requestID, Title: title, Recipe: recipe, Source: source, DraftOnly: draftOnly,
 	})
-	return h.pluginDraftResponse(msg, result, callErr)
+	if callErr != nil {
+		return h.homeCardError(msg, created, callErr, "Not on Home yet. Fix this and call check again.")
+	}
+	if draftOnly {
+		return h.homeCardResult(msg, created, "not_on_home",
+			"Draft saved. Call check_home_card_kandev with the complete source to put it on Home.")
+	}
+	draft, ok := pluginDraftCreateValue(created)
+	if !ok {
+		return h.homeCardError(msg, created, errors.New("draft creation returned an invalid result"),
+			"Not on Home yet. Fix this and call check again.")
+	}
+	baseSelection, hasBase, baseErr := h.homeCardBaseSelection(author, draft.ID)
+	if baseErr != nil {
+		return h.homeCardError(msg, created, baseErr, "Not on Home yet. Fix this and call check again.")
+	}
+	checked, checkErr := h.pluginDrafts.CheckDraft(ctx, author, plugins.DraftCheckRequest{
+		RequestID: requestID + ":check", ID: draft.ID, BaseDraft: draft.Revision, Title: draft.Title, Source: draft.Source,
+	})
+	return h.finishHomeCardCheck(ctx, msg, author, requestID, created, checked, checkErr, false, baseSelection, hasBase)
 }
 
 func (h *Handlers) handleCheckPlugin(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -122,7 +153,7 @@ func (h *Handlers) handleCheckPlugin(ctx context.Context, msg *ws.Message) (*ws.
 	if response != nil || err != nil {
 		return response, err
 	}
-	if err := pluginAllowFields(fields, "requestId", "id", "baseDraft", "title", "source"); err != nil {
+	if err := pluginAllowFields(fields, "requestId", "id", "baseDraft", "title", "source", "draftOnly"); err != nil {
 		return canvasBadRequest(msg, err.Error())
 	}
 	if _, present := fields["source"]; !present {
@@ -148,10 +179,22 @@ func (h *Handlers) handleCheckPlugin(ctx context.Context, msg *ws.Message) (*ws.
 	if err != nil {
 		return canvasBadRequest(msg, err.Error())
 	}
+	if strings.TrimSpace(source) == "" {
+		return h.homeCardError(msg, nil, errors.New("source must not be empty"),
+			"Send complete, non-empty source and call check again.")
+	}
+	draftOnly, err := pluginOptionalBoolField(fields, "draftOnly")
+	if err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	baseSelection, hasBase, baseErr := h.homeCardBaseSelection(author, id)
+	if baseErr != nil && !draftOnly {
+		return h.homeCardError(msg, nil, baseErr, "Not on Home yet. Fix this and call check again.")
+	}
 	result, callErr := h.pluginDrafts.CheckDraft(ctx, author, plugins.DraftCheckRequest{
-		RequestID: requestID, ID: id, BaseDraft: baseDraft, Title: title, Source: source,
+		RequestID: requestID, ID: id, BaseDraft: baseDraft, Title: title, Source: source, DraftOnly: draftOnly,
 	})
-	return h.pluginDraftResponse(msg, result, callErr)
+	return h.finishHomeCardCheck(ctx, msg, author, requestID, nil, result, callErr, draftOnly, baseSelection, hasBase)
 }
 
 func (h *Handlers) handleListPlugin(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -167,8 +210,15 @@ func (h *Handlers) handleListPlugin(ctx context.Context, msg *ws.Message) (*ws.M
 		return canvasBadRequest(msg, err.Error())
 	}
 	result, callErr := h.pluginDrafts.ListDrafts(ctx, author, plugins.DraftListRequest{ID: id})
-	if callErr != nil || h.pluginCards == nil {
+	if callErr != nil {
 		return h.pluginDraftResponse(msg, result, callErr)
+	}
+	drafts := pluginDraftSummaries(result)
+	if h.pluginCards == nil {
+		return ws.NewResponse(msg.ID, msg.Action, pluginListResult{
+			Drafts: pluginDraftsValue(result), Cards: []pluginCardSummary{}, State: "not_on_home",
+			Next: pluginHomeCardDraftNext(drafts),
+		})
 	}
 	card, cardErr := h.pluginCards.State(author)
 	if cardErr != nil {
@@ -176,12 +226,12 @@ func (h *Handlers) handleListPlugin(ctx context.Context, msg *ws.Message) (*ws.M
 	}
 	card = pluginCardStateForMCP(card)
 	listed := append(append([]plugins.CardView{}, card.Cards...), card.Leftovers...)
-	nextStep := ""
-	if len(listed) == 0 {
-		nextStep = "Create a Home card with create_home_card_kandev and choose a starter."
+	state, next := pluginHomeCardListState(card)
+	if state == pluginHomeCardNotOnHome && next == pluginHomeCardCreateNext {
+		next = pluginHomeCardDraftNext(drafts)
 	}
 	return ws.NewResponse(msg.ID, msg.Action, pluginListResult{
-		Drafts: pluginDraftsValue(result), Card: card, Cards: pluginCardSummaries(listed, author.SessionID), NextStep: nextStep,
+		Drafts: pluginDraftsValue(result), Card: card, Cards: pluginCardSummaries(listed, author.SessionID), State: state, Next: next,
 	})
 }
 
@@ -200,10 +250,11 @@ type pluginCardSummary struct {
 }
 
 type pluginListResult struct {
-	Drafts   any                 `json:"drafts"`
-	Card     plugins.CardState   `json:"card"`
-	Cards    []pluginCardSummary `json:"cards"`
-	NextStep string              `json:"nextStep,omitempty"`
+	Drafts any                 `json:"drafts"`
+	Card   plugins.CardState   `json:"card"`
+	Cards  []pluginCardSummary `json:"cards"`
+	State  string              `json:"state"`
+	Next   string              `json:"next"`
 }
 
 func pluginCardStateForMCP(state plugins.CardState) plugins.CardState {
@@ -257,7 +308,34 @@ func pluginDraftsValue(result any) any {
 	if list, ok := result.(plugins.DraftListResult); ok {
 		return list.Drafts
 	}
+	if list, ok := result.(*plugins.DraftListResult); ok && list != nil {
+		return list.Drafts
+	}
 	return result
+}
+
+func pluginDraftSummaries(result any) []plugins.DraftSummary {
+	switch list := result.(type) {
+	case plugins.DraftListResult:
+		return list.Drafts
+	case *plugins.DraftListResult:
+		if list != nil {
+			return list.Drafts
+		}
+	}
+	return nil
+}
+
+func pluginHomeCardDraftNext(drafts []plugins.DraftSummary) string {
+	for _, draft := range drafts {
+		if strings.TrimSpace(draft.Source) != "" {
+			return "Call check_home_card_kandev with the complete source to put this draft on Home."
+		}
+	}
+	if len(drafts) > 0 {
+		return "Read a draft by id for its complete source, then call check_home_card_kandev."
+	}
+	return "Create a Home card with create_home_card_kandev."
 }
 
 func (h *Handlers) handleApplyPlugin(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -390,6 +468,29 @@ func pluginBoolField(fields map[string]json.RawMessage, name string) (bool, erro
 		return false, fmt.Errorf("%s must be a boolean", name)
 	}
 	return value, nil
+}
+
+func pluginOptionalBoolField(fields map[string]json.RawMessage, name string) (bool, error) {
+	raw, present := fields[name]
+	if !present {
+		return false, nil
+	}
+	var value bool
+	if string(raw) == jsonNull || json.Unmarshal(raw, &value) != nil {
+		return false, fmt.Errorf("%s must be a boolean", name)
+	}
+	return value, nil
+}
+
+func pluginOptionalStringPointer(fields map[string]json.RawMessage, name string) (*string, error) {
+	if _, present := fields[name]; !present {
+		return nil, nil
+	}
+	value, err := pluginStringField(fields, name, false)
+	if err != nil {
+		return nil, err
+	}
+	return &value, nil
 }
 
 func pluginAllowFields(fields map[string]json.RawMessage, allowed ...string) error {

@@ -11,6 +11,8 @@ type DraftCreateRequest struct {
 	RequestID string
 	Title     string
 	Recipe    string
+	Source    *string
+	DraftOnly bool
 }
 
 // DraftCheckRequest saves source over baseDraft and checks it.
@@ -20,6 +22,7 @@ type DraftCheckRequest struct {
 	BaseDraft int64
 	Title     string
 	Source    string
+	DraftOnly bool
 }
 
 // DraftListRequest lists the author's drafts, or one with its source.

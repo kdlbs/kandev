@@ -42,9 +42,8 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	create := with.mcpServer.ListTools()["create_home_card_kandev"]
 	for _, want := range []string{
 		"to-do list", "board", "tracker", "notes", "form", "helper", "widget", "dashboard", "small tool",
-		"status, tasks, board, todo, notes, or summary", "types", "whole card API",
-		"todo and notes for private data kept in the card", "board and tasks to work with Kandev tasks",
-		"Change a little, check, apply, say what to try",
+		"types", "one call", "complete view source", "draftOnly true",
+		"todo/notes for private card data", "board/tasks for Kandev tasks",
 	} {
 		assert.Contains(t, create.Tool.Description, want)
 	}
@@ -54,8 +53,8 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	assert.NotContains(t, create.Tool.Description, "Nothing goes live")
 	check := with.mcpServer.ListTools()["check_home_card_kandev"]
 	for _, want := range []string{
-		"same id", "located errors", "checked revision and digest", "For types", "card detail",
-		"Change a little, check, apply, say what to try",
+		"complete source", "auto-apply unless", "draftOnly is true", "located diagnostics", "state and next",
+		"apply_home_card_kandev",
 	} {
 		assert.Contains(t, check.Tool.Description, want)
 	}
@@ -65,9 +64,9 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	assert.NotContains(t, check.Tool.Description, "Nothing goes live")
 	apply := with.mcpServer.ListTools()["apply_home_card_kandev"]
 	for _, want := range []string{
-		"pending", "open Kandev window", "list_home_cards_kandev", "rename", "check", "apply", "Allow", "declined",
-		"needsApproval true", "A later version asks again only if it needs more than what was allowed",
-		"up to six cards", "same draft id", "use 0 for a new card",
+		"pending", "open Kandev window", "list_home_cards_kandev", "check_home_card_kandev", "Allow",
+		"pending.needsApproval is true",
+		"up to six cards", "draftOnly true", "use 0 for a new card",
 	} {
 		assert.Contains(t, apply.Tool.Description, want)
 	}
@@ -100,10 +99,10 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	}
 	list := with.mcpServer.ListTools()["list_home_cards_kandev"]
 	for name, want := range map[string][]string{
-		"create_home_card_kandev":   {"new Home card draft", "types", "whole card API"},
-		"check_home_card_kandev":    {"same id", "located errors", "revision and digest"},
-		"list_home_cards_kandev":    {"card on Home", "Undo", "rename", "undo", "latestFromThisChat", "titleShared", "ask which one"},
-		"apply_home_card_kandev":    {"Home card", "baseSelection", "rename"},
+		"create_home_card_kandev":   {"one call", "types", "complete view source"},
+		"check_home_card_kandev":    {"complete source", "located diagnostics", "state and next"},
+		"list_home_cards_kandev":    {"card on Home", "Undo", "rename", "undo", "latestFromThisChat", "titleShared", "Ask which one"},
+		"apply_home_card_kandev":    {"Home card", "baseSelection", "draftOnly true"},
 		"undo_home_card_kandev":     {"undo", "revert", "remove", "Home card"},
 		"remove_home_card_kandev":   {"remove", "remove", "Home card", "Undo"},
 		"set_home_card_page_kandev": {"page", "sidebar", "Home card", "Allow"},
@@ -114,13 +113,13 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 			assert.Contains(t, tool.Tool.Description, phrase, name)
 		}
 	}
-	assert.Contains(t, create.Tool.Description, "located errors")
+	assert.Contains(t, create.Tool.Description, "state and next")
 	assert.Contains(t, list.Tool.Description, "whether Undo can restore the previous card")
 	assert.Contains(t, list.Tool.Description, "source, types and diagnostics")
-	assert.Contains(t, list.Tool.Description, "If Home has no card yet, call create_home_card_kandev and choose a starter")
-	for _, phrase := range []string{"to-do list", "board", "tracker", "notes", "form", "helper", "widget", "dashboard", "small tool"} {
-		assert.Contains(t, list.Tool.Description, phrase)
-	}
+	assert.Contains(t, list.Tool.Description, "Returns state and next")
+	tasks := with.mcpServer.ListTools()["list_tasks_kandev"]
+	assert.Contains(t, tasks.Tool.Description, "workflow_step_name")
+	assert.Contains(t, tasks.Tool.Description, "the task's separate state")
 	for _, tool := range names {
 		properties := toolInputProperties(t, with, tool)
 		for _, identity := range []string{"task_id", "session_id", "workspace_id", "user_id", "owner_id", "execution_id"} {
@@ -200,6 +199,36 @@ func TestAuthorToolsForwardOnlyAuthoringArguments(t *testing.T) {
 	assert.Equal(t, map[string]interface{}{
 		"requestId": "req-6", "id": "chat-0123456789abcdef", "baseSelection": uint64(4), "page": true,
 	}, backend.lastPayload)
+}
+
+func TestAuthorToolsForwardOptionalOneCallArguments(t *testing.T) {
+	backend := &testBackend{response: map[string]interface{}{"id": "chat-0123456789abcdef"}}
+	s := newPluginAuthoringTestServer(t, backend)
+	source := "export default function MyView() { return <div/>; }"
+
+	created := callTool(t, s, "create_home_card_kandev", map[string]interface{}{
+		"requestId": "req-one", "title": "My view", "recipe": "todo", "source": source, "draftOnly": true,
+	})
+	require.False(t, created.IsError)
+	assert.Equal(t, map[string]interface{}{
+		"requestId": "req-one", "title": "My view", "recipe": "todo", "source": source, "draftOnly": true,
+	}, backend.lastPayload)
+
+	checked := callTool(t, s, "check_home_card_kandev", map[string]interface{}{
+		"requestId": "req-check", "id": "chat-0123456789abcdef", "baseDraft": float64(1),
+		"title": "My view", "source": source, "draftOnly": true,
+	})
+	require.False(t, checked.IsError)
+	assert.Equal(t, map[string]interface{}{
+		"requestId": "req-check", "id": "chat-0123456789abcdef", "baseDraft": int64(1),
+		"title": "My view", "source": source, "draftOnly": true,
+	}, backend.lastPayload)
+
+	createProps := toolInputProperties(t, s, "create_home_card_kandev")
+	assert.Equal(t, "string", createProps["source"].(map[string]interface{})["type"])
+	assert.Equal(t, "boolean", createProps["draftOnly"].(map[string]interface{})["type"])
+	checkProps := toolInputProperties(t, s, "check_home_card_kandev")
+	assert.Equal(t, "boolean", checkProps["draftOnly"].(map[string]interface{})["type"])
 }
 
 func TestAuthorToolsNeverApproveOrAllow(t *testing.T) {

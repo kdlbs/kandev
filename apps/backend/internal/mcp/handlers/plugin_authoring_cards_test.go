@@ -95,12 +95,54 @@ func TestAuthorToolsHandlersEmptyListNamesCreateToolAsNextStep(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, ws.MessageTypeResponse, response.Type)
 	var payload struct {
-		Cards    []json.RawMessage `json:"cards"`
-		NextStep string            `json:"nextStep"`
+		Cards []json.RawMessage `json:"cards"`
+		State string            `json:"state"`
+		Next  string            `json:"next"`
 	}
 	require.NoError(t, json.Unmarshal(response.Payload, &payload))
 	require.Empty(t, payload.Cards)
-	require.Equal(t, "Create a Home card with create_home_card_kandev and choose a starter.", payload.NextStep)
+	require.Equal(t, "not_on_home", payload.State)
+	require.Equal(t, "Create a Home card with create_home_card_kandev.", payload.Next)
+}
+
+func TestAuthorToolsHandlersListPointsToSavedDraft(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name: "summary",
+			want: "Read a draft by id for its complete source, then call check_home_card_kandev.",
+		},
+		{
+			name:   "detail",
+			source: "export default function MyView() { return <div/>; }",
+			want:   "Call check_home_card_kandev with the complete source to put this draft on Home.",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id := "chat-0123456789abcdef"
+			drafts := &fakeDraftService{listValue: plugins.DraftListResult{Drafts: []plugins.DraftSummary{{
+				ID: id, Title: "My view", Revision: 1, Source: tc.source,
+			}}}}
+			cards := &fakePluginCards{state: plugins.CardState{Cards: []plugins.CardView{}}}
+			_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(t, authorHandlerAuthorizer(), drafts, cards)
+			payload := map[string]any{}
+			if tc.name == "detail" {
+				payload["id"] = id
+			}
+			response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPListPlugins, payload))
+			require.NoError(t, err)
+			var result struct {
+				State string `json:"state"`
+				Next  string `json:"next"`
+			}
+			require.NoError(t, json.Unmarshal(response.Payload, &result))
+			require.Equal(t, "not_on_home", result.State)
+			require.Equal(t, tc.want, result.Next)
+		})
+	}
 }
 
 func TestAuthorToolsUndoRequestsConfirmationBeforeFirstCardRemoval(t *testing.T) {

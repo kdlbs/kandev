@@ -23,10 +23,10 @@ const (
 	pluginBaseSelectionArg = "baseSelection"
 	pluginSourceArg        = "source"
 
-	pluginCreateDescription   = "Create a new Home card draft for a to-do list, board, tracker, notes, form, helper, widget, dashboard, or small tool. Choose a starter: status, tasks, board, todo, notes, or summary. Use todo and notes for private data kept in the card; use board and tasks to work with Kandev tasks. The result includes types and the whole card API. Check returns located errors. Change a little, check, apply, say what to try."
-	pluginCheckDescription    = "Save and check a Home card draft. Use its same id to change a card. Fix located errors, then apply the checked revision and digest. For types, read the create result or card detail. Change a little, check, apply, say what to try."
-	pluginListDescription     = "List the user's Home cards and your Home card drafts. Use these cards for a to-do list, board, tracker, notes, form, helper, widget, dashboard, or small tool. If Home has no card yet, call create_home_card_kandev and choose a starter. Use this first when the user refers to a card on Home, asks to rename or change it, asks for its own page, or asks to undo or remove it. Each card has id, title, revision, canUndo, pending, removed, titleShared, latestFromThisChat, page and address (/pages/<id> when it has a page). Change a card by its id; that card means the latestFromThisChat card. When no card is latest from this chat and several exist, or when a title two cards share is named, ask which one, even if one is the latest. The list also shows whether Undo can restore the previous card. Give id to read one draft with its source, types and diagnostics."
-	pluginApplyDescription    = "Put a checked Home card draft on the user's Home. Use after check_home_card_kandev to make a new card live, or to rename or change an existing card with its same draft id. Pass the current card revision from list_home_cards_kandev as baseSelection; use 0 for a new card. Returns pending; the person's open Kandev window makes it live. Call list_home_cards_kandev to confirm. To rename, call check_home_card_kandev with the new title, then apply_home_card_kandev. Home holds up to six cards; ask the person which one to remove or change an existing card with its id. Only when the pending result includes needsApproval true does the card wait for the person to click Allow on Home first: tell them, and do not apply again while it is pending. A later version asks again only if it needs more than what was allowed. If they choose Not now, the last status is declined."
+	pluginCreateDescription   = "Create a Home card for a to-do list, board, tracker, notes, form, helper, widget, dashboard, or small tool. Choose a starter or provide complete view source. Creates, checks and applies in one call. Set draftOnly true to save a draft. Returns types, state and next; follow next and say done only when state is live. Use todo/notes for private card data; board/tasks for Kandev tasks."
+	pluginCheckDescription    = "Check a Home card's complete source. Clean checks auto-apply unless draftOnly is true. Use one call to edit or rename. Returns state and next. Fix located diagnostics; check again. apply_home_card_kandev is only for drafts."
+	pluginListDescription     = "List the user's Home cards and your drafts. Returns state and next. Use this when the user refers to a card on Home, asks to change or rename it, add or remove its page, undo, or remove it. Each card includes id, title, revision, canUndo, pending, removed, titleShared, latestFromThisChat, page and address (/pages/<id>). Change by id. ‘That card’ means latestFromThisChat. Ask which one if there is no latest from this chat and several cards exist, or if the named title is shared, even when one is latest. The list shows whether Undo can restore the previous card. Pass id to read a draft source, types and diagnostics."
+	pluginApplyDescription    = "Apply a checked Home card draft only after create_home_card_kandev or check_home_card_kandev with draftOnly true. Pass the checked revision and digest plus the current card revision from list_home_cards_kandev as baseSelection; use 0 for a new card. Returns pending; the open Kandev window makes it live. If pending.needsApproval is true, tell the user to press Allow and do not apply again. Home holds up to six cards."
 	pluginRollbackDescription = "Undo the last Home card change once. Use when the user asks to undo or revert it, or to restore a removed Home card. Restores the previous or removed card. If undo would remove the first card, this tool makes no change and returns a message; ask the user to confirm, then call remove_home_card_kandev. If the last change added or removed the card's page, Undo reverses that at once. Returns pending when it restores a card; the person's open Kandev window restores it without asking for Allow. Call list_home_cards_kandev to confirm."
 	pluginRemoveDescription   = "Remove a Home card from the user's Home at once. Use when the user asks to remove, delete, or take down a card. Pass the card id and current revision from list_home_cards_kandev as baseSelection. Returns removed; Undo can bring the card back once. Works after a second person joins. Call list_home_cards_kandev to confirm."
 	pluginPageDescription     = "Give a Home card its own page and sidebar entry, or remove its page. Use when the person asks for a page or a sidebar entry for a card, or to remove one. The card stays on Home. Pass the card id and current revision from list_home_cards_kandev as baseSelection, and page true to give the card a page or false to remove it. No new approval is involved. If the card still waits for Allow, tell the person the page appears after Allow. Returns page and address (/pages/<id>) on the card; Undo reverses a page change at once. Call list_home_cards_kandev to confirm."
@@ -36,6 +36,11 @@ const (
 // backend-issued profile carries CapabilityPluginAuthoring. Every call is
 // authorized again by the backend from the execution stream.
 func (s *Server) registerPluginAuthoringTools() {
+	s.registerPluginDraftTools()
+	s.registerPluginCardActions()
+}
+
+func (s *Server) registerPluginDraftTools() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("create_home_card_kandev",
 			mcp.WithDescription(pluginCreateDescription),
@@ -46,6 +51,8 @@ func (s *Server) registerPluginAuthoringTools() {
 			mcp.WithString(pluginRequestIDArg, mcp.Required(), mcp.Description("Unique request id for safe retries.")),
 			mcp.WithString(pluginTitleArg, mcp.Required(), mcp.Description("Short Home card title.")),
 			mcp.WithString(pluginRecipeArg, mcp.Required(), mcp.Description("Starter name: status, tasks, board, todo, notes or summary.")),
+			mcp.WithString(pluginSourceArg, mcp.Description("Optional complete view.tsx source to use instead of the selected starter.")),
+			mcp.WithBoolean("draftOnly", mcp.Description("Optional; save a draft without checking or applying it.")),
 		),
 		s.wrapSensitiveHandler("create_home_card_kandev", s.createPluginHandler()),
 	)
@@ -61,6 +68,7 @@ func (s *Server) registerPluginAuthoringTools() {
 			mcp.WithNumber(pluginBaseDraftArg, mcp.Required(), mcp.Description("Current Home card draft revision from create_home_card_kandev or list_home_cards_kandev.")),
 			mcp.WithString(pluginTitleArg, mcp.Required(), mcp.Description("Home card title shown on Home.")),
 			mcp.WithString(pluginSourceArg, mcp.Required(), mcp.Description("Complete view.tsx source for the Home card.")),
+			mcp.WithBoolean("draftOnly", mcp.Description("Optional; check and save the draft without applying it.")),
 		),
 		s.wrapSensitiveHandler("check_home_card_kandev", s.checkPluginHandler()),
 	)
@@ -90,6 +98,9 @@ func (s *Server) registerPluginAuthoringTools() {
 		),
 		s.wrapSensitiveHandler("apply_home_card_kandev", s.applyPluginHandler()),
 	)
+}
+
+func (s *Server) registerPluginCardActions() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("undo_home_card_kandev",
 			mcp.WithDescription(pluginRollbackDescription),
@@ -146,9 +157,20 @@ func (s *Server) createPluginHandler() server.ToolHandlerFunc {
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
 		}
-		return s.requestPluginTool(ctx, ws.ActionMCPCreatePlugin, map[string]interface{}{
+		payload := map[string]interface{}{
 			pluginRequestIDArg: requestID, pluginTitleArg: title, pluginRecipeArg: recipe,
-		})
+		}
+		if source, present, err := pluginOptionalStringArgument(req, pluginSourceArg); err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		} else if present {
+			payload[pluginSourceArg] = source
+		}
+		if draftOnly, present, err := pluginOptionalBoolArgument(req, "draftOnly"); err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		} else if present {
+			payload["draftOnly"] = draftOnly
+		}
+		return s.requestPluginTool(ctx, ws.ActionMCPCreatePlugin, payload)
 	}
 }
 
@@ -174,11 +196,41 @@ func (s *Server) checkPluginHandler() server.ToolHandlerFunc {
 		if err != nil {
 			return mcp.NewToolResultError("source is required"), nil
 		}
-		return s.requestPluginTool(ctx, ws.ActionMCPCheckPlugin, map[string]interface{}{
+		payload := map[string]interface{}{
 			pluginRequestIDArg: requestID, pluginDraftIDArg: id, pluginBaseDraftArg: baseDraft,
 			pluginTitleArg: title, pluginSourceArg: source,
-		})
+		}
+		if draftOnly, present, err := pluginOptionalBoolArgument(req, "draftOnly"); err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		} else if present {
+			payload["draftOnly"] = draftOnly
+		}
+		return s.requestPluginTool(ctx, ws.ActionMCPCheckPlugin, payload)
 	}
+}
+
+func pluginOptionalStringArgument(req mcp.CallToolRequest, name string) (string, bool, error) {
+	value, present := req.GetArguments()[name]
+	if !present {
+		return "", false, nil
+	}
+	text, ok := value.(string)
+	if !ok {
+		return "", true, fmt.Errorf("%s must be a string", name)
+	}
+	return text, true, nil
+}
+
+func pluginOptionalBoolArgument(req mcp.CallToolRequest, name string) (bool, bool, error) {
+	value, present := req.GetArguments()[name]
+	if !present {
+		return false, false, nil
+	}
+	flag, ok := value.(bool)
+	if !ok {
+		return false, true, fmt.Errorf("%s must be a boolean", name)
+	}
+	return flag, true, nil
 }
 
 func (s *Server) listPluginsHandler() server.ToolHandlerFunc {
