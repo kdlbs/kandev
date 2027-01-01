@@ -194,6 +194,19 @@ declare function Chart(props: {
   orientation?: "vertical" | "horizontal";
   emptyText?: string;
 }): React.ReactElement;
+/** Renders a compact table. Cells accept text or components; wide tables scroll sideways inside the card. */
+declare function Table(props: {
+  columns: readonly { key: string; label: string; align?: "left" | "right" }[];
+  rows: readonly Record<string, React.ReactNode>[];
+  emptyText?: string;
+}): React.ReactElement;
+/** Shows one view at a time. Use value with onValueChange to control it, or defaultValue to start on another tab. Values must be unique. */
+declare function Tabs(props: {
+  items: readonly { value: string; label: string; content: React.ReactNode }[];
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
+}): React.ReactElement;
 declare function EmptyState(props: { title: string; description?: string }): React.ReactElement;
 declare function ListItem(props: { children?: React.ReactNode }): React.ReactElement;
 declare function Stack(props: { children?: React.ReactNode }): React.ReactElement;

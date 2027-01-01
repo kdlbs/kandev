@@ -205,6 +205,85 @@ describe("recipe Chart", () => {
   });
 });
 
+describe("recipe Chart whole number value axes", () => {
+  const wholeData = [
+    { label: "Todo", value: 4 },
+    { label: "Doing", value: 1 },
+    { label: "Done", value: 7 },
+  ];
+  const fractionalData = [
+    { label: "Half", value: 0.5 },
+    { label: "One and a half", value: 1.5 },
+  ];
+
+  it("uses whole number ticks for vertical bars", () => {
+    render(<Chart type="bar" data={wholeData} />);
+
+    expect(captured.yAxes[0]?.allowDecimals).toBe(false);
+    expect(captured.xAxes[0]?.allowDecimals).toBeUndefined();
+  });
+
+  it("uses whole number ticks for horizontal bars", () => {
+    render(<Chart type="bar" orientation="horizontal" data={wholeData} />);
+
+    expect(captured.xAxes[0]?.allowDecimals).toBe(false);
+    expect(captured.yAxes[0]?.allowDecimals).toBeUndefined();
+  });
+
+  it("uses whole number ticks for lines", () => {
+    render(<Chart type="line" data={wholeData} />);
+
+    expect(captured.yAxes[0]?.allowDecimals).toBe(false);
+  });
+
+  it("ignores non-finite values when deciding whether ticks are whole numbers", () => {
+    render(
+      <Chart
+        type="bar"
+        data={[
+          { label: "Whole", value: 3 },
+          { label: "Bad", value: Number.NaN },
+          { label: "Inf", value: Number.POSITIVE_INFINITY },
+        ]}
+      />,
+    );
+
+    expect(captured.yAxes[0]?.allowDecimals).toBe(false);
+  });
+
+  it("keeps decimal ticks for vertical bars with fractional values", () => {
+    render(<Chart type="bar" data={fractionalData} />);
+
+    expect(captured.yAxes[0]?.allowDecimals).toBe(true);
+  });
+
+  it("keeps decimal ticks for horizontal bars with fractional values", () => {
+    render(<Chart type="bar" orientation="horizontal" data={fractionalData} />);
+
+    expect(captured.xAxes[0]?.allowDecimals).toBe(true);
+  });
+
+  it("keeps decimal ticks for lines with fractional values", () => {
+    render(<Chart type="line" data={fractionalData} />);
+
+    expect(captured.yAxes[0]?.allowDecimals).toBe(true);
+  });
+
+  it("keeps decimal ticks when whole and fractional values are mixed", () => {
+    render(
+      <Chart
+        type="bar"
+        data={[
+          { label: "Whole", value: 2 },
+          { label: "Quarter", value: 0.25 },
+        ]}
+      />,
+    );
+
+    expect(captured.yAxes[0]?.allowDecimals).toBe(true);
+  });
+});
+
 describe("recipe Chart value sanitization", () => {
   it("handles NaN, Infinity, negative, and zero values safely", () => {
     render(

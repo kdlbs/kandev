@@ -501,5 +501,8 @@
   "chatCardChartEmpty": "Aucune donnée à afficher",
   "chatCardChartLabel": "Graphique",
   "chatCardChartColumnLabel": "Libellé",
-  "chatCardChartValue": "Valeur"
+  "chatCardChartValue": "Valeur",
+  "chatCardTableEmpty": "Aucune ligne à afficher",
+  "chatCardTableLabel": "Tableau",
+  "chatCardTabsLabel": "Onglets"
 }
