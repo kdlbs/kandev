@@ -20,13 +20,17 @@ type cardRefreshTestFile struct {
 }
 
 type cardRefreshTestSchedule struct {
-	EveryMinutes int       `json:"everyMinutes"`
-	DailyAt      string    `json:"dailyAt"`
-	Timezone     string    `json:"timezone"`
-	Instruction  string    `json:"instruction"`
-	TaskID       string    `json:"taskId"`
-	SessionID    string    `json:"sessionId"`
-	NextAt       time.Time `json:"nextAt"`
+	EveryMinutes int        `json:"everyMinutes"`
+	DailyAt      string     `json:"dailyAt"`
+	Timezone     string     `json:"timezone"`
+	Instruction  string     `json:"instruction"`
+	TaskID       string     `json:"taskId"`
+	SessionID    string     `json:"sessionId"`
+	NextAt       time.Time  `json:"nextAt"`
+	SentAt       *time.Time `json:"sentAt"`
+	UpdatedAt    *time.Time `json:"updatedAt"`
+	Failures     int        `json:"failures"`
+	Error        string     `json:"error"`
 }
 
 func cardRefreshFixture(t *testing.T, module []byte) (*CardStore, *fakeCardDrafts, Author, string, *time.Time) {
@@ -67,6 +71,21 @@ func cardRefreshViewJSON(t *testing.T, card CardView) map[string]json.RawMessage
 	var view map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal(data, &view))
 	return view
+}
+
+func updateCardRefreshForTest(
+	t *testing.T, store *CardStore, author Author, id string, update func(*cardRefreshSchedule),
+) {
+	t.Helper()
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	file, err := store.loadRefresh(cardOwnerOf(author))
+	require.NoError(t, err)
+	schedule := file.Cards[id]
+	update(&schedule)
+	file.Cards[id] = schedule
+	_, err = store.saveRefresh(file)
+	require.NoError(t, err)
 }
 
 func TestCardRefreshSetPersistsTheResolvedTimezoneAndNextTime(t *testing.T) {
@@ -363,4 +382,37 @@ func TestCardRefreshStateOmitsSchedulesWhenRefreshFileIsCorrupt(t *testing.T) {
 	card, ok := cardByID(state, id)
 	require.True(t, ok)
 	require.NotContains(t, cardRefreshViewJSON(t, card), "refresh")
+}
+
+func TestCardRefreshChatWriteClearsPendingAndFailureState(t *testing.T) {
+	store, _, author, id, now := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
+	_, err := store.SetRefresh(author, CardRefreshRequest{
+		ID: id, EveryMinutes: refreshInterval(30), Instruction: "Update it",
+	})
+	require.NoError(t, err)
+	sentAt := now.Add(-time.Minute)
+	updateCardRefreshForTest(t, store, author, id, func(schedule *cardRefreshSchedule) {
+		schedule.SentAt, schedule.Failures, schedule.Error = &sentAt, 2, cardRefreshErrorSend
+	})
+
+	_, err = saveCardDataForTest(t, store, author, CardDataRequest{
+		ID: id, Key: "summary.text", Value: json.RawMessage(`"browser edit"`), BaseRevision: 0,
+	})
+	require.NoError(t, err)
+	schedule := readCardRefreshFile(t, store, author).Cards[id]
+	require.Equal(t, &sentAt, schedule.SentAt, "browser data edits do not count as an update")
+	require.Equal(t, 2, schedule.Failures)
+	require.Equal(t, cardRefreshErrorSend, schedule.Error)
+	require.Nil(t, schedule.UpdatedAt)
+
+	_, err = changeCardDataForTest(t, store, author, CardDataChangeRequest{
+		ID: id, Changes: []CardDataChange{{Key: "summary.text", Revision: 1, Value: json.RawMessage(`"chat edit"`)}},
+	})
+	require.NoError(t, err)
+	schedule = readCardRefreshFile(t, store, author).Cards[id]
+	require.Nil(t, schedule.SentAt)
+	require.Zero(t, schedule.Failures)
+	require.Empty(t, schedule.Error)
+	require.NotNil(t, schedule.UpdatedAt)
+	require.True(t, now.Equal(*schedule.UpdatedAt))
 }

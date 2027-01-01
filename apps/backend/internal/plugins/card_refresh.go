@@ -231,6 +231,28 @@ func (s *CardStore) SetDefaultTimezone(viewer Author, timezone string) error {
 	return err
 }
 
+func (s *CardStore) markRefreshUpdated(record *cardRecord, id string, updatedAt time.Time) error {
+	schedule, exists := record.refreshes[id]
+	if !exists {
+		return nil
+	}
+	previous := schedule
+	schedule.SentAt = nil
+	schedule.UpdatedAt = copyRefreshTime(&updatedAt)
+	schedule.Failures = 0
+	schedule.Error = ""
+	record.refreshes[id] = schedule
+	file := cardRefreshFile{
+		Version: cardRefreshVersion, Owner: record.Owner, DefaultTimezone: record.defaultTimezone,
+		Cards: record.refreshes,
+	}
+	if _, err := s.saveRefresh(file); err != nil {
+		record.refreshes[id] = previous
+		return err
+	}
+	return nil
+}
+
 // loadRefresh reads refresh.json while the caller owns CardStore.mu.
 func (s *CardStore) loadRefresh(owner draftOwner) (cardRefreshFile, error) {
 	data, err := os.ReadFile(s.refreshPath(owner))
