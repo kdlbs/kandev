@@ -154,6 +154,79 @@ func (e *Executor) reconcileMovedWorktreesForAdmission(ctx context.Context, env 
 	return nil
 }
 
+// syncLaunchRequestEnvironmentPaths copies canonical workspace-relative paths
+// from the environment rows into a launch request prepared before recovery
+// admission. Admission may relocate an adopted worktree after the request was
+// built, and persistence must not write the stale path back over the new row.
+func syncLaunchRequestEnvironmentPaths(req *LaunchAgentRequest, env *models.TaskEnvironment) {
+	if req == nil || env == nil || len(env.Repos) == 0 {
+		return
+	}
+	if len(req.Repositories) == 0 {
+		spec, ok := topLevelLaunchRepoSpec(req)
+		if !ok {
+			return
+		}
+		if path, matched := environmentWorkspaceRelativePath(spec, env); matched {
+			req.WorkspaceRelativePath = path
+		}
+		return
+	}
+	for index := range req.Repositories {
+		if path, matched := environmentWorkspaceRelativePath(req.Repositories[index], env); matched {
+			req.Repositories[index].WorkspaceRelativePath = path
+		}
+	}
+}
+
+func environmentWorkspaceRelativePath(spec RepoSpec, env *models.TaskEnvironment) (string, bool) {
+	if path := environmentRelativePathForWorktreeID(spec, env); path != "" {
+		return path, true
+	}
+	return environmentRelativePathForBranch(spec, env)
+}
+
+func environmentRelativePathForWorktreeID(spec RepoSpec, env *models.TaskEnvironment) string {
+	if spec.WorktreeID == "" {
+		return ""
+	}
+	for _, row := range env.Repos {
+		if !environmentRepoMatchesRequest(row, spec.RepositoryID) || row.WorktreeID != spec.WorktreeID {
+			continue
+		}
+		return row.WorkspaceRelativePath
+	}
+	return ""
+}
+
+func environmentRelativePathForBranch(spec RepoSpec, env *models.TaskEnvironment) (string, bool) {
+	branchSlug := launchRepoBranchIdentitySlug(spec)
+	found := ""
+	for _, row := range env.Repos {
+		if !environmentRepoMatchesRequest(row, spec.RepositoryID) {
+			continue
+		}
+		if branchSlug != "" && worktree.SanitizeBranchSlug(row.BranchSlug) != branchSlug {
+			continue
+		}
+		if found != "" && found != row.WorkspaceRelativePath {
+			return "", false
+		}
+		found = row.WorkspaceRelativePath
+	}
+	if found == "" {
+		return "", false
+	}
+	return found, true
+}
+
+func environmentRepoMatchesRequest(row *models.TaskEnvironmentRepo, repositoryID string) bool {
+	if row == nil || row.DeletedAt != nil || row.RepositoryID != repositoryID || row.WorkspaceRelativePath == "" {
+		return false
+	}
+	return row.Status == "" || row.Status == models.TaskEnvironmentRepoStatusActive
+}
+
 func environmentHasMissingAdoptedRoot(env *models.TaskEnvironment) bool {
 	for _, row := range models.SelectedWorkspaceRecoveryRows(env) {
 		if row.WorktreeOrigin != models.WorktreeOriginAdopted || row.WorktreePath == "" {

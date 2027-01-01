@@ -124,3 +124,5 @@ None. Real moves reach this code reliably only after Task 01.
 - Subscriber now processes snapshots in relocate, retire, adopt order and reloads environment rows after relocation and retirement.
 - `go test -trimpath -tags fts5 ./internal/task/service -run 'WorktreeObserved|AdoptWorktree|DetachTaskRepository|ReconcileMovedWorktrees' -count=1` and the sqlite relocation tests: passed.
 - `bash scripts/lint-go-changed` on the changed Go packages: 0 issues.
+- Physical-device validation is not applicable: this task changes backend observation and
+  persistence only, with no UI layout or touch behavior.

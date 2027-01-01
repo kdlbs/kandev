@@ -217,11 +217,12 @@ Two callers share this operation:
   then never collides with the old row's branch in the duplicate check. While a recovery claim owns
   the environment, a snapshot with a missing adopted root changes nothing. The worker retries it
   until the claim is released or a newer snapshot replaces it.
-- **Recovery admission:** `admitSelectedWorktreeRecovery` runs before every launch and resume, when no
-  runtime may exist to observe the workspace. If an adopted row's path is missing, it asks the task
-  service to reconcile moves using a host-side `git worktree list`, then reloads the environment rows
-  before it captures the selection snapshot. It does not retire rows. If nothing qualifies, the
-  existing missing-checkout recovery decides.
+- **Recovery admission:** For Worktree-executor environments, `admitSelectedWorktreeRecovery` runs
+  before every launch and resume, when no runtime may exist to observe the workspace. If an adopted
+  row's path is missing, it asks the task service to reconcile moves using a host-side
+  `git worktree list`, then reloads the environment rows before it captures the selection snapshot
+  and resynchronizes the prepared launch request's workspace-relative paths. It does not retire rows.
+  If nothing qualifies, the existing missing-checkout recovery decides.
 
 ## Removal from disk
 

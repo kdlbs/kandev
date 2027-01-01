@@ -122,7 +122,8 @@ the Changes panel without asking the agent to register it.
 - **AC-TASKS-AGENT-WORKTREE-ADOPTION-003.7:** When an adopted worktree is moved to another path inside
   the task workspace root and keeps its branch, its root shall follow it to the new path. The root
   shall keep its attachment and comparison base, and no duplicate root shall appear. When the new
-  path is outside the task workspace root or was detached by the user, AC-003.5 shall apply.
+  path is outside the task workspace root, it shall not be followed and the old root shall retire;
+  when it was detached by the user, AC-005.3 and AC-005.4 shall apply.
 - **AC-TASKS-AGENT-WORKTREE-ADOPTION-003.8:** When an adopted worktree was moved as described in
   AC-003.7 and the move was not observed, starting or resuming a session shall use the new path. It
   shall not fail because the branch is checked out at that path, and shall not recreate the old path.

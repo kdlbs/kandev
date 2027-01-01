@@ -204,12 +204,9 @@ func TestWorktreeObserverWaitsForCheckoutIndex(t *testing.T) {
 	})
 
 	wt.observeWorktreeInventory(context.Background())
-	select {
-	case message := <-sub:
-		if message.WorktreeInventory != nil && len(message.WorktreeInventory.Entries) != 0 {
-			t.Fatalf("worktree without an index was published: %+v", message.WorktreeInventory.Entries)
-		}
-	default:
+	initial := nextWorktreeInventory(t, sub)
+	if len(initial.Entries) != 0 {
+		t.Fatalf("worktree without an index was published: %+v", initial.Entries)
 	}
 
 	runObserverGit(t, linked, "reset", "--hard", "HEAD")

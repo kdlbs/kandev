@@ -520,17 +520,13 @@ test.describe("Agent worktree adoption", () => {
     expect(gitStatusCode(movedPath)).toContain(AGENT_WORKTREE_FILE);
 
     await session.clickTab("Changes");
-    const movedGroup = testPage.locator(
-      `[data-testid="changes-repo-group"][data-repository-name="${movedRelative}"]:visible`,
-    );
+    const movedGroup = testPage
+      .getByTestId("changes-repo-group")
+      .filter({ has: testPage.getByText(AGENT_WORKTREE_FILE, { exact: true }) });
     await expect(movedGroup).toHaveCount(1);
+    await expect(movedGroup).toHaveAttribute("data-repository-name", movedRelative);
     await movedGroup.scrollIntoViewIfNeeded();
     await expect(movedGroup.getByText(AGENT_WORKTREE_FILE, { exact: true })).toBeVisible();
-    await expect(
-      testPage
-        .locator('[data-testid="changes-repo-group"]:visible')
-        .filter({ hasText: AGENT_WORKTREE_FILE }),
-    ).toHaveCount(1);
   });
 
   test("MCP children use fresh or shared worktrees", async ({ testPage, apiClient, seedData }) => {

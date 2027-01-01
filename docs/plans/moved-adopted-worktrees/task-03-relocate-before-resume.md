@@ -43,7 +43,7 @@ host-side worktree list. A session then resumes after a move that no runtime obs
 ## Scenarios
 
 ```json
-{"version":1,"inputs":[".changelog/pr-6593.json","apps/backend/internal/orchestrator/executor_ownership.go","apps/backend/internal/task/service/service_worktree_adoption.go","apps/backend/internal/task/service/service_worktree_adoption_test.go","apps/backend/internal/orchestrator/executor/executor_worktree_recovery.go","apps/backend/internal/orchestrator/executor/executor_worktree_recovery_test.go","apps/backend/internal/orchestrator/executor/executor.go","apps/backend/internal/backendapp/orchestrator.go","apps/web/e2e/tests/task/agent-worktree-adoption.spec.ts","apps/backend/internal/task/service/service_worktree_relocation.go","apps/backend/internal/task/service/service_worktree_relocation_test.go"],"scenarios":[{"id":"admission-move","ac":["AC-TASKS-AGENT-WORKTREE-ADOPTION-003.8"],"owner":"03-relocate-before-resume","setup":"persist an adopted row, then move its worktree with no runtime","action":"run recovery admission","expected":"admission receives the new path; an ineligible move keeps the existing error","check":"Go service and executor tests","surfaces":[]},{"id":"resume-after-move","ac":["AC-TASKS-AGENT-WORKTREE-ADOPTION-003.6","AC-TASKS-AGENT-WORKTREE-ADOPTION-003.8"],"owner":"03-relocate-before-resume","setup":"adopt a worktree with a pending file and stop the backend","action":"move the worktree, restart, and resume the session","expected":"the session resumes and Changes shows one group with the pending file","check":"managed Playwright","surfaces":["desktop"]}]}
+{"version":1,"inputs":[".changelog/pr-6593.json","apps/backend/internal/orchestrator/executor_ownership.go","apps/backend/internal/orchestrator/executor/executor_environment_reuse.go","apps/backend/internal/orchestrator/executor/executor_interaction.go","apps/backend/internal/orchestrator/executor/executor_resume.go","apps/backend/internal/orchestrator/executor/executor_worktree_recovery.go","apps/backend/internal/orchestrator/executor/executor_worktree_recovery_test.go","apps/backend/internal/orchestrator/executor/executor.go","apps/backend/internal/backendapp/orchestrator.go","apps/web/e2e/tests/task/agent-worktree-adoption.spec.ts","apps/backend/internal/task/service/service_worktree_relocation.go","apps/backend/internal/task/service/service_worktree_relocation_test.go"],"scenarios":[{"id":"admission-move","ac":["AC-TASKS-AGENT-WORKTREE-ADOPTION-003.8"],"owner":"03-relocate-before-resume","setup":"persist an adopted row, then move its worktree with no runtime","action":"run recovery admission","expected":"admission receives the new path; an ineligible move keeps the existing error","check":"Go service and executor tests","surfaces":[]},{"id":"resume-after-move","ac":["AC-TASKS-AGENT-WORKTREE-ADOPTION-003.6","AC-TASKS-AGENT-WORKTREE-ADOPTION-003.8"],"owner":"03-relocate-before-resume","setup":"adopt a worktree with a pending file and stop the backend","action":"move the worktree, restart, and resume the session","expected":"the session resumes and Changes shows one group with the pending file","check":"managed Playwright","surfaces":["desktop"]}]}
 ```
 
 ## Verification
@@ -56,13 +56,16 @@ pnpm --dir apps install --frozen-lockfile
 (cd apps/backend && go test -trimpath -tags fts5 ./internal/task/service -run 'ReconcileMovedWorktrees' -count=1)
 (cd apps/backend && go test -trimpath -tags fts5 ./internal/orchestrator/executor -run 'AdmitSelectedWorktreeRecovery' -count=1)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/task/agent-worktree-adoption.spec.ts -- --grep 'resumes after an adopted worktree moves')
-bash scripts/lint-go-changed apps/backend/internal/orchestrator/executor/executor_worktree_recovery.go apps/backend/internal/orchestrator/executor/executor.go apps/backend/internal/backendapp/orchestrator.go apps/backend/internal/task/service/service_worktree_adoption.go
+bash scripts/lint-go-changed apps/backend/internal/orchestrator/executor/executor_worktree_recovery.go apps/backend/internal/orchestrator/executor/executor_environment_reuse.go apps/backend/internal/orchestrator/executor/executor_interaction.go apps/backend/internal/orchestrator/executor/executor_resume.go apps/backend/internal/orchestrator/executor/executor.go apps/backend/internal/backendapp/orchestrator.go apps/backend/internal/task/service/service_worktree_relocation.go
 ```
 
 ## Files likely touched
 
-- `apps/backend/internal/task/service/service_worktree_adoption.go`
+- `apps/backend/internal/task/service/service_worktree_relocation.go`
 - `apps/backend/internal/orchestrator/executor/executor_worktree_recovery.go`
+- `apps/backend/internal/orchestrator/executor/executor_environment_reuse.go`
+- `apps/backend/internal/orchestrator/executor/executor_resume.go`
+- `apps/backend/internal/orchestrator/executor/executor_interaction.go`
 - `apps/backend/internal/orchestrator/executor/executor.go`
 - `apps/backend/internal/backendapp/orchestrator.go`
 - `apps/web/e2e/tests/task/agent-worktree-adoption.spec.ts`
@@ -144,3 +147,6 @@ Task 02.
 - Added the Playwright scenario `resumes after an adopted worktree moves` to `tests/task/agent-worktree-adoption.spec.ts`.
 - `go test -trimpath -tags fts5 ./internal/task/service -run 'ReconcileMovedWorktrees' -count=1` and `go test -trimpath -tags fts5 ./internal/orchestrator/executor -run 'AdmitSelectedWorktreeRecovery' -count=1`: passed.
 - Playwright: `pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/task/agent-worktree-adoption.spec.ts -- --grep 'resumes after an adopted worktree moves'` passed (1 test).
+- Relocation during admission also resynchronizes the prepared launch request's workspace-relative
+  paths before reuse and persistence, so a move between request preparation and admission cannot
+  write the old relative path back over the relocated environment row.

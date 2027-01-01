@@ -99,11 +99,11 @@ remains the phone evidence.
 
 Implemented all three work orders.
 
-- `go test -trimpath ./internal/agentctl/server/process -run 'GitPoll|WorktreeObserver|RescanRepositories|ReconcileRepositories' -count=1`: passed.
+- `go test -trimpath -tags fts5 ./internal/agentctl/server/process -run 'GitPoll|WorktreeObserver|RescanRepositories|ReconcileRepositories' -count=1`: passed.
 - `go test -trimpath -tags fts5 ./internal/task/service -run 'WorktreeObserved|AdoptWorktree|DetachTaskRepository|ReconcileMovedWorktrees' -count=1`: passed.
 - `go test -trimpath -tags fts5 ./internal/task/repository/sqlite -run 'RelocateTaskRepository|DetachTaskRepositoryAttachment' -count=1`: passed.
 - `go test -trimpath -tags fts5 ./internal/orchestrator/executor -run 'AdmitSelectedWorktreeRecovery' -count=1`: passed.
-- `go build -trimpath ./...` and affected-package compile checks: passed.
+- `go build -trimpath -tags fts5 ./...` and affected-package compile checks: passed.
 - `bash scripts/lint-go-changed` on the changed Go packages: 0 issues.
 - `python3 scripts/list-docs.py validate` and `python3 scripts/lint-spec-files.py --all`: passed.
 - Playwright: `pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/task/agent-worktree-adoption.spec.ts -- --grep 'resumes after an adopted worktree moves'` passed (1 test).
@@ -113,9 +113,13 @@ Implemented all three work orders.
 - Fixed: a move observed during a recovery claim dropped the attachment and did not adopt the new path.
 - Fixed: a slow or failed Git probe could omit a healthy worktree from the inventory. The index check
   now reads only the filesystem.
+- Fixed: a move relocated during launch admission now resynchronizes the prepared request's
+  workspace-relative paths before reuse and persistence.
 - Focused process, task service, executor, and sqlite tests passed. Four Playwright scenarios passed
   across `agent-worktree-adoption.spec.ts` (chromium) and `mobile-agent-worktree-adoption.spec.ts`
   (mobile-chrome).
+- Physical-device validation is not applicable to this task: it changes backend observation,
+  relocation, and recovery persistence only, with no UI layout or touch behavior change.
 
 ## Risks
 

@@ -158,3 +158,77 @@ func TestAdmitSelectedWorktreeRecovery_ReconcileFailureKeepsFailClosedResult(t *
 		t.Fatalf("failed reconciliation admission slots = %+v, want old path %q", admissionRequest.Slots, oldPath)
 	}
 }
+
+func TestReuseExistingEnvironmentSynchronizesRelocatedRelativePath(t *testing.T) {
+	const oldRelative = ".claude/worktrees/fix-b"
+	const newRelative = ".claude/worktrees/fix-b-moved"
+	repo := newMockRepository()
+	env := &models.TaskEnvironment{
+		ID:                  "env-relocate",
+		TaskID:              "task-owner",
+		OwnershipGeneration: 1,
+		ExecutorType:        string(models.ExecutorTypeWorktree),
+		Status:              models.TaskEnvironmentStatusReady,
+		Repos: []*models.TaskEnvironmentRepo{{
+			ID:                    "env-repo-relocate",
+			TaskEnvironmentID:     "env-relocate",
+			RepositoryID:          "repo-relocate",
+			BranchSlug:            "fix-b",
+			WorktreeID:            "wt-relocate",
+			WorktreePath:          "/tasks/moved/fix-b",
+			WorktreeBranch:        "fix-b",
+			WorkspaceRelativePath: newRelative,
+			WorktreeOrigin:        models.WorktreeOriginAdopted,
+			Status:                models.TaskEnvironmentRepoStatusActive,
+		}},
+	}
+	req := &LaunchAgentRequest{
+		TaskID:                 "task-owner",
+		TaskEnvironmentID:      env.ID,
+		UseWorktree:            true,
+		WorkspaceReuseRequired: true,
+		Repositories: []RepoSpec{{
+			RepositoryID:          "repo-relocate",
+			BranchIdentitySlug:    "fix-b",
+			CheckoutBranch:        "fix-b",
+			WorkspaceRelativePath: oldRelative,
+		}},
+	}
+	exec := newTestExecutor(t, &mockAgentManager{}, repo)
+	exec.reuseExistingEnvironment(context.Background(), req, env)
+	if len(req.Repositories) != 1 || req.Repositories[0].WorkspaceRelativePath != newRelative {
+		t.Fatalf("reused request repositories = %+v, want relative path %q", req.Repositories, newRelative)
+	}
+	response := &LaunchAgentResponse{Worktrees: []RepoWorktreeResult{{
+		RepositoryID:   "repo-relocate",
+		BranchSlug:     "fix-b",
+		WorktreeID:     "wt-relocate",
+		WorktreePath:   "/tasks/moved/fix-b",
+		WorktreeBranch: "fix-b",
+	}}}
+	repos := environmentReposForLaunch(req, response)
+	if len(repos) != 1 || repos[0].WorkspaceRelativePath != newRelative {
+		t.Fatalf("persisted environment repos = %+v, want relative path %q", repos, newRelative)
+	}
+}
+
+func TestSyncLaunchRequestEnvironmentPathsUpdatesTopLevelRelativePath(t *testing.T) {
+	env := &models.TaskEnvironment{Repos: []*models.TaskEnvironmentRepo{{
+		RepositoryID:          "repo-relocate",
+		BranchSlug:            "fix-b",
+		WorktreeID:            "wt-relocate",
+		WorkspaceRelativePath: ".claude/worktrees/fix-b-moved",
+		Status:                models.TaskEnvironmentRepoStatusActive,
+	}}}
+	req := &LaunchAgentRequest{
+		UseWorktree:            true,
+		RepositoryID:           "repo-relocate",
+		CheckoutBranch:         "fix-b",
+		WorkspaceRelativePath:  ".claude/worktrees/fix-b",
+		WorkspaceReuseRequired: true,
+	}
+	syncLaunchRequestEnvironmentPaths(req, env)
+	if req.WorkspaceRelativePath != ".claude/worktrees/fix-b-moved" {
+		t.Fatalf("top-level relative path = %q, want relocated path", req.WorkspaceRelativePath)
+	}
+}

@@ -54,7 +54,7 @@ Most consequential failure: polling stays silent for a repository that looks hea
 must fail before the correction.
 
 ```bash
-(cd apps/backend && go test -trimpath ./internal/agentctl/server/process -run 'GitPoll|WorktreeObserver|RescanRepositories|ReconcileRepositories' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/process -run 'GitPoll|WorktreeObserver|RescanRepositories|ReconcileRepositories' -count=1)
 bash scripts/lint-go-changed apps/backend/internal/agentctl/server/process/workspace_git_poll.go apps/backend/internal/agentctl/server/process/workspace_worktree_observer.go apps/backend/internal/agentctl/server/process/manager_submodules.go
 ```
 
@@ -124,5 +124,5 @@ None.
 - Made `getUpstreamSHA` use `rev-parse --verify --quiet @{upstream}` and report exit status 1 as an empty upstream SHA while other errors still propagate.
 - Made `listWorkspaceWorktrees` omit entries whose Git index does not exist yet and preserve the previous observer gate stamp so the next tick lists again.
 - Made graph reconciliation replace an index-less tracker when the rebuilt tracker for the same scope has an index.
-- `go test -trimpath ./internal/agentctl/server/process -run 'GitPoll|WorktreeObserver|RescanRepositories|ReconcileRepositories' -count=1`: passed.
+- `go test -trimpath -tags fts5 ./internal/agentctl/server/process -run 'GitPoll|WorktreeObserver|RescanRepositories|ReconcileRepositories' -count=1`: passed.
 - `bash scripts/lint-go-changed` on the changed Go packages: 0 issues.
