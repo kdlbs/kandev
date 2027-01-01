@@ -60,8 +60,7 @@ function shouldWriteScreenshot(device: DeviceName, name: string): boolean {
 
 function screenshotDirectory(): string {
   const configured = process.env.KANDEV_E2E_SCREENSHOT_DIR;
-  if (!configured) throw new Error("KANDEV_E2E_SCREENSHOT_DIR must name the screenshot directory");
-  const directory = path.resolve(configured);
+  const directory = path.resolve(configured ?? test.info().outputPath());
   fs.mkdirSync(directory, { recursive: true });
   return directory;
 }
