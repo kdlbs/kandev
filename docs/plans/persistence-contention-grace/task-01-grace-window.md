@@ -47,6 +47,7 @@ No visual change in this work order.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6574.json",
     "apps/backend/internal/backendapp/persistence_middleware.go",
     "apps/backend/internal/backendapp/persistence_middleware_test.go",
     "apps/backend/internal/persistence/requiredstores/health.go",
@@ -229,6 +230,55 @@ None.
     },
     "verdict": "pass",
     "resolution": "Reran in the isolated origin/main worktree with storage changes absent."
+  },
+  {
+    "id": "short-delay-stays-healthy",
+    "attempt": 3,
+    "revision": "00a079d3ea399b8dd18f58a8b88e511f028b4add",
+    "digest": "d83bc86cb802117acf153dea9c67e5e9170cf7d90d6105297c267ae1edb1b623",
+    "observed": "The isolated required-store race suite passes the injected-clock short-delay cases: deadline-only contention stays healthy, stateful requests remain admitted, a sanitized warning is emitted per failed check and success closes the window.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/persistence-contention-grace/implement-isolated/requiredstores-race.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/persistence-contention-grace/implement-isolated/backendapp-persistence.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/persistence-contention-grace/implement-isolated/requiredstores-race.txt": "e27b4c582fba80426dab1858f875d20fa7d6174215e2c829e93802e927a677bb",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/persistence-contention-grace/implement-isolated/backendapp-persistence.txt": "54eca15eac08589d27ea78751155a4a3467ea854f5498ba24fd15e7b94041d60"
+    },
+    "verdict": "pass",
+    "resolution": "The current PR highlight was added as a declared input; isolated code and test evidence remains current."
+  },
+  {
+    "id": "lasting-delay-is-recorded",
+    "attempt": 3,
+    "revision": "00a079d3ea399b8dd18f58a8b88e511f028b4add",
+    "digest": "d83bc86cb802117acf153dea9c67e5e9170cf7d90d6105297c267ae1edb1b623",
+    "observed": "The isolated required-store race suite passes the 60 second boundary: sustained deadline-only contention marks persistence unavailable once, and a successful probe restores health.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/persistence-contention-grace/implement-isolated/requiredstores-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/persistence-contention-grace/implement-isolated/requiredstores-race.txt": "e27b4c582fba80426dab1858f875d20fa7d6174215e2c829e93802e927a677bb"
+    },
+    "verdict": "pass",
+    "resolution": "The current PR highlight was added as a declared input; isolated code and test evidence remains current."
+  },
+  {
+    "id": "other-results-unchanged",
+    "attempt": 3,
+    "revision": "00a079d3ea399b8dd18f58a8b88e511f028b4add",
+    "digest": "d83bc86cb802117acf153dea9c67e5e9170cf7d90d6105297c267ae1edb1b623",
+    "observed": "The isolated required-store race and backendapp persistence suites pass immediate recording for real errors and mixed failures, deferral behavior, unhealthy-store behavior, startup and PostgreSQL controls.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/persistence-contention-grace/implement-isolated/requiredstores-race.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/persistence-contention-grace/implement-isolated/backendapp-persistence.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/persistence-contention-grace/implement-isolated/requiredstores-race.txt": "e27b4c582fba80426dab1858f875d20fa7d6174215e2c829e93802e927a677bb",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/persistence-contention-grace/implement-isolated/backendapp-persistence.txt": "54eca15eac08589d27ea78751155a4a3467ea854f5498ba24fd15e7b94041d60"
+    },
+    "verdict": "pass",
+    "resolution": "The current PR highlight was added as a declared input; isolated code and test evidence remains current."
   }
 ]
 ```

@@ -58,6 +58,7 @@ None. The behavior depends on a controlled clock and a held writer.
 
 - `go test -trimpath -race ./internal/persistence/requiredstores` passes in the isolated worktree.
 - `go test -trimpath ./internal/backendapp -run Persistence` passes in the isolated worktree.
+- `scripts/release/pr-changelog.mjs validate` passes for PR 6574.
 ## Risks
 
 - A database that hangs without an error is reported up to about 60 seconds later.
