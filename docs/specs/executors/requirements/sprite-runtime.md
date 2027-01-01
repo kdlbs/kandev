@@ -62,6 +62,15 @@ Executors owns the provider connection, helper installation and environment inhe
 - **AC-EXECUTORS-SPRITE-RUNTIME-001.12:** An agent in a Sprite shall be able to
   read the instruction files that Kandev uploads for it. This includes a sandbox
   that an earlier Kandev version created.
+- **AC-EXECUTORS-SPRITE-RUNTIME-001.13:** In a Sprite, an npm-distributed agent
+  shall start with the Node.js that the sandbox provides outside the workspace.
+  An untrusted, invalid or incompatible toolchain configuration in the repository
+  shall not prevent the start. Kandev shall not trust that configuration.
+- **AC-EXECUTORS-SPRITE-RUNTIME-001.14:** Starting an agent this way shall not
+  change which tools its commands find. Commands that the agent runs shall get the
+  same `PATH` as the agent environment that Kandev composed, so a version that the
+  repository selects still applies to them. Agents without a pinned package version
+  are excepted.
 
 ### REQ-EXECUTORS-SPRITE-RUNTIME-002: Bound Go build resource use
 
@@ -109,3 +118,4 @@ Changing the organization's backend selection, moving disks, adding swap, requir
 
 - [Remote environment setup review fixes](../../../plans/remote-environment-setup-review-fixes/plan.md)
 - [Sprites hardening](../../../plans/sprites-hardening/plan.md)
+- [Sprites agent Node.js](../../../plans/sprites-agent-node/plan.md)

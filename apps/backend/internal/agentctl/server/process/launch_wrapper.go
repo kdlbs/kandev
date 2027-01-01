@@ -53,11 +53,11 @@ func (m *Manager) prepareOneShotArgs() error {
 	if err != nil {
 		return err
 	}
-	preparedInitial, err := m.prepareSessionArgs(initial)
+	preparedInitial, err := m.prepareSessionArgs(m.isolateAgentNode(initial))
 	if err != nil {
 		return err
 	}
-	preparedContinue, err := m.prepareSessionArgs(continuation)
+	preparedContinue, err := m.prepareSessionArgs(m.isolateAgentNode(continuation))
 	if err != nil {
 		return err
 	}

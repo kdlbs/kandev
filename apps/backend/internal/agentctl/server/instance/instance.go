@@ -255,6 +255,10 @@ type CreateRequest struct {
 	// opencode acp, which spawns MCP server children that leak otherwise).
 	RequiresProcessKill bool `json:"requires_process_kill,omitempty"`
 
+	// IsolateAgentNode keeps the workspace's toolchain files from deciding which
+	// Node.js starts an npx agent.
+	IsolateAgentNode bool `json:"isolate_agent_node,omitempty"`
+
 	// StripEnv lists environment variables to strip from the agent's child
 	// process environment entirely (not just set to empty).
 	StripEnv []string `json:"strip_env,omitempty"`

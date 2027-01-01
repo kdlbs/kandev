@@ -1094,6 +1094,8 @@ Backend shutdown closes the local proxy and leaves the remote agent working.
 Automatic startup recovery reconnects only to the recorded sandbox and agent.
 It preserves unavailable resources for a later retry and does not provision a replacement or send a prompt.
 
+Agents that run through `npx` start with the Node.js installed in the sandbox, outside your repository. A `mise.toml` or `.tool-versions` file cannot stop them from starting, and Kandev does not trust the file for you. Commands that the agent runs still follow your repository, so they can fail until you add `mise trust` to your prepare script. Agents without a pinned version may use the sandbox's Node.js for their commands too.
+
 Plain Stop preserves the sandbox and workspace for resume. Archive/delete terminal stops attempt to destroy it, and the profile page can list and explicitly destroy Kandev-named sandboxes with the selected provider token. **Reset Environment** first uses the token secret reference recorded with the sandbox at launch, including after a backend restart. If that reference is unavailable, reset falls back to the profile's current `SPRITES_API_TOKEN` secret or value. A typed 404 or exact `sprite not found` response proves the sandbox is gone only when reset used launch-bound token metadata. A 404 from the profile fallback is ambiguous because the profile may now point to another account, so reset reports a cleanup error and keeps the environment record. Restore the launch credential or the matching profile token, then retry. Provider retention, quotas, network behavior, and billing remain provider-dependent. Destroying a sandbox out of band breaks any session that still references it.
 
 </details>
