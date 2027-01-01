@@ -1,4 +1,4 @@
-import { fetchJson, fetchResponse } from "@/lib/api/client";
+import { ApiError, fetchJson, fetchResponse } from "@/lib/api/client";
 import type { ChatCardState } from "./chat-card-types";
 
 const CARD_BASE = "/api/plugins/chat-card/v1";
@@ -53,19 +53,53 @@ export async function postCardValue<T>(
   return response.value;
 }
 
-export async function postCardData(
-  workspaceId: string,
-  id: string,
-  key: string,
-  value: unknown,
-  signal?: AbortSignal,
-): Promise<void> {
-  await fetchResponse(cardUrl("data"), {
-    init: {
-      method: "POST",
-      body: JSON.stringify({ workspaceId, id, key, value }),
-      keepalive: true,
-      ...(signal ? { signal } : {}),
-    },
-  });
+export type CardDataWriteResult = { value: unknown; revision: number };
+export type CardDataWriteRequest = {
+  workspaceId: string;
+  id: string;
+  key: string;
+  digest: string;
+  value: unknown;
+  baseRevision: number;
+  signal?: AbortSignal;
+};
+
+export class CardDataWriteConflict extends Error {
+  constructor(
+    readonly currentValue: unknown,
+    readonly revision: number,
+  ) {
+    super("Saved card data changed in another place");
+  }
+}
+
+export async function postCardData(request: CardDataWriteRequest): Promise<CardDataWriteResult> {
+  const { workspaceId, id, key, digest, value, baseRevision, signal } = request;
+  try {
+    const response = await fetchJson<{ value: CardDataWriteResult }>(cardUrl("data"), {
+      init: {
+        method: "POST",
+        body: JSON.stringify({ workspaceId, id, key, digest, value, baseRevision }),
+        keepalive: true,
+        ...(signal ? { signal } : {}),
+      },
+    });
+    return response.value;
+  } catch (error) {
+    if (
+      error instanceof ApiError &&
+      error.status === 409 &&
+      error.body &&
+      typeof error.body === "object"
+    ) {
+      const body = error.body as {
+        values?: Record<string, { value?: unknown; revision?: unknown }>;
+      };
+      const current = body.values?.[key];
+      if (current && typeof current.revision === "number") {
+        throw new CardDataWriteConflict(current.value ?? null, current.revision);
+      }
+    }
+    throw error;
+  }
 }

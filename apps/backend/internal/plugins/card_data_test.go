@@ -28,7 +28,7 @@ func TestCardDataSurvivesEditsRemoveUndoAndReload(t *testing.T) {
 	edit := drafts.add(author, candidate.ID, 2, "Saved edited", []byte("module-v2"))
 	pending := applyCard(t, store, author, "edit-saved", edit.ID, 2, edit.Digest, live.Revision)
 	updatedValue := json.RawMessage(`{"text":"latest"}`)
-	state, err = store.SaveData(author, CardDataRequest{ID: candidate.ID, Key: "notes.v1", Value: updatedValue})
+	state, err = store.SaveData(author, CardDataRequest{ID: candidate.ID, Key: "notes.v1", BaseRevision: 1, Value: updatedValue})
 	require.NoError(t, err)
 	require.Equal(t, pending.Revision, state.Revision)
 	require.Equal(t, pending.Pending.Operation, state.Pending.Operation)
@@ -110,7 +110,7 @@ func TestCardDataLimitsKeysAndBytes(t *testing.T) {
 	require.ErrorIs(t, err, ErrDraftValidation)
 
 	_, err = store.SaveData(author, CardDataRequest{
-		ID: candidate.ID, Key: "key-00", Value: json.RawMessage(`null`),
+		ID: candidate.ID, Key: "key-00", BaseRevision: 1, Value: json.RawMessage(`null`),
 	})
 	require.NoError(t, err)
 	state, err = store.State(author)

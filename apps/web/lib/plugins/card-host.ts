@@ -7,6 +7,7 @@ import { listWorkflowSteps } from "@/lib/api/domains/workflow-api";
 import type { Workflow, WorkflowStep } from "@/lib/types/http";
 import type { StoreApi } from "zustand";
 import type { AppState } from "@/lib/state/store";
+import type { CardDataWriteResult } from "./chat-card-api";
 
 export type CardSavedState = {
   readonly loading: boolean;
@@ -35,7 +36,11 @@ export type CardHostContext = {
   canWriteTasks(): boolean;
   getSavedSnapshot(key: string): string;
   subscribeSaved(listener: () => void): () => void;
-  writeSaved(key: string, value: unknown): Promise<void>;
+  writeSaved(
+    key: string,
+    value: unknown,
+    options?: { revision?: number; update?: (previous: unknown) => unknown },
+  ): Promise<CardDataWriteResult>;
   flushSaved(key: string, options?: { interrupt?: boolean }): Promise<void>;
 };
 
@@ -58,10 +63,11 @@ export type CardV1Api = {
   useMoveTask(): CardAction<{ taskId: string; step: string }>;
 };
 
-type SavedSnapshot = { loaded: boolean; hasValue: boolean; value?: unknown };
+type SavedSnapshot = { loaded: boolean; hasValue: boolean; value?: unknown; revision: number };
 type LocalSavedValue<T> = {
   value: T;
   token: string;
+  baseRevision: number;
   dirty: boolean;
   generation: number;
   saving: boolean;
@@ -70,10 +76,15 @@ type LocalSavedValue<T> = {
 
 function parseSavedSnapshot(snapshot: string): SavedSnapshot {
   try {
-    const [loaded, hasValue, value] = JSON.parse(snapshot) as [boolean, boolean, unknown?];
-    return { loaded, hasValue, value };
+    const [loaded, hasValue, value, revision] = JSON.parse(snapshot) as [
+      boolean,
+      boolean,
+      unknown?,
+      number?,
+    ];
+    return { loaded, hasValue, value, revision: revision ?? 0 };
   } catch {
-    return { loaded: false, hasValue: false };
+    return { loaded: false, hasValue: false, revision: 0 };
   }
 }
 
@@ -92,6 +103,7 @@ function useSaved<T>(context: CardHostContext, key: string, initial: T) {
     local = {
       value: remote.hasValue ? (remote.value as T) : initial,
       token,
+      baseRevision: remote.revision,
       dirty: false,
       generation: 0,
       saving: false,
@@ -102,6 +114,7 @@ function useSaved<T>(context: CardHostContext, key: string, initial: T) {
     local.token = token;
     if (!local.dirty) {
       local.value = remote.hasValue ? (remote.value as T) : initial;
+      local.baseRevision = remote.revision;
       local.error = "";
     }
   }
@@ -125,8 +138,8 @@ function useSaved<T>(context: CardHostContext, key: string, initial: T) {
   const setSavedValue = useCallback(
     (next: T | ((previous: T) => T)) => {
       if (!remote.loaded) return;
-      const nextValue =
-        typeof next === "function" ? (next as (previous: T) => T)(local!.value) : next;
+      const update = typeof next === "function" ? (next as (previous: T) => T) : undefined;
+      const nextValue: T = update ? update(local!.value) : (next as T);
       const requestGeneration = ++local!.generation;
       local!.value = nextValue;
       local!.dirty = true;
@@ -140,9 +153,14 @@ function useSaved<T>(context: CardHostContext, key: string, initial: T) {
       }
       local!.saving = true;
       void context
-        .writeSaved(key, nextValue)
-        .then(() => {
+        .writeSaved(key, nextValue, {
+          revision: local!.baseRevision,
+          ...(update ? { update: (previous: unknown) => update(previous as T) } : {}),
+        })
+        .then((saved) => {
           if (local!.generation !== requestGeneration) return;
+          local!.value = saved.value as T;
+          local!.baseRevision = saved.revision;
           local!.dirty = false;
           local!.saving = false;
           local!.error = "";

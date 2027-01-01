@@ -14,7 +14,8 @@ type DraftCandidate struct {
 	Digest   string
 	Module   []byte
 	// Data comes from the server's recipe, never from the request.
-	Data string
+	Data   string
+	Source string
 }
 
 // Candidate returns the compiled module only when the author's current draft
@@ -39,8 +40,12 @@ func (s *DraftStore) Candidate(author Author, id string, revision int64, digest 
 	if err != nil || sha256Hex(module) != digest {
 		return DraftCandidate{}, stale
 	}
+	source, err := os.ReadFile(s.revisionPath(record.ID, revision))
+	if err != nil {
+		return DraftCandidate{}, stale
+	}
 	return DraftCandidate{
 		ID: record.ID, Revision: revision, Title: record.Title, Digest: digest, Module: module,
-		Data: check.Data,
+		Data: check.Data, Source: string(source),
 	}, nil
 }

@@ -320,5 +320,6 @@ func TestCardApprovalDataComesFromCheckedRecipe(t *testing.T) {
 		candidate, err := drafts.Candidate(author, id, result.Revision, result.Digest)
 		require.NoError(t, err)
 		require.Equal(t, tc.data, candidate.Data, recipe)
+		require.Equal(t, tc.source, candidate.Source, recipe)
 	}
 }

@@ -77,7 +77,8 @@ type CardVersion struct {
 	Title         string `json:"title"`
 	Digest        string `json:"digest"`
 	// Data is what the checked recipe reads beyond the baseline.
-	Data string `json:"data,omitempty"`
+	Data   string `json:"data,omitempty"`
+	Source string `json:"source,omitempty"`
 }
 
 type cardPending struct {
@@ -134,34 +135,40 @@ func copyPageUndo(p *cardPageUndo) *cardPageUndo {
 }
 
 type cardEntry struct {
-	ID       string                     `json:"id"`
-	Current  *CardVersion               `json:"current,omitempty"`
-	Previous *CardVersion               `json:"previous,omitempty"`
-	CanUndo  bool                       `json:"canUndo"`
-	Revision uint64                     `json:"revision"`
-	Pending  *cardPending               `json:"pending,omitempty"`
-	Last     *CardOutcome               `json:"last,omitempty"`
-	Session  string                     `json:"session"`
-	Changed  uint64                     `json:"changed"`
-	Page     bool                       `json:"page,omitempty"`
-	PageUndo *cardPageUndo              `json:"pageUndo,omitempty"`
-	Saved    map[string]json.RawMessage `json:"saved,omitempty"`
+	ID             string                     `json:"id"`
+	Current        *CardVersion               `json:"current,omitempty"`
+	Previous       *CardVersion               `json:"previous,omitempty"`
+	CanUndo        bool                       `json:"canUndo"`
+	Revision       uint64                     `json:"revision"`
+	Pending        *cardPending               `json:"pending,omitempty"`
+	Last           *CardOutcome               `json:"last,omitempty"`
+	Session        string                     `json:"session"`
+	Changed        uint64                     `json:"changed"`
+	Page           bool                       `json:"page,omitempty"`
+	PageUndo       *cardPageUndo              `json:"pageUndo,omitempty"`
+	Saved          map[string]json.RawMessage `json:"saved,omitempty"`
+	SavedRevisions map[string]uint64          `json:"savedRevisions,omitempty"`
+	DataUndo       *cardDataUndo              `json:"dataUndo,omitempty"`
+	LastChatChange string                     `json:"lastChatChange,omitempty"`
 }
 
 // cardRecord is the working view of the author's single card. The JSON tags
 // also read the legacy card.json snapshot produced by older builds.
 type cardRecord struct {
-	Owner    draftOwner                 `json:"owner"`
-	Revision uint64                     `json:"revision"`
-	Current  *CardVersion               `json:"current,omitempty"`
-	Previous *CardVersion               `json:"previous,omitempty"`
-	CanUndo  bool                       `json:"canUndo"`
-	Pending  *cardPending               `json:"pending,omitempty"`
-	Last     *CardOutcome               `json:"last,omitempty"`
-	Page     bool                       `json:"page,omitempty"`
-	PageUndo *cardPageUndo              `json:"pageUndo,omitempty"`
-	Saved    map[string]json.RawMessage `json:"saved,omitempty"`
-	Receipts []cardReceipt              `json:"receipts,omitempty"`
+	Owner          draftOwner                 `json:"owner"`
+	Revision       uint64                     `json:"revision"`
+	Current        *CardVersion               `json:"current,omitempty"`
+	Previous       *CardVersion               `json:"previous,omitempty"`
+	CanUndo        bool                       `json:"canUndo"`
+	Pending        *cardPending               `json:"pending,omitempty"`
+	Last           *CardOutcome               `json:"last,omitempty"`
+	Page           bool                       `json:"page,omitempty"`
+	PageUndo       *cardPageUndo              `json:"pageUndo,omitempty"`
+	Saved          map[string]json.RawMessage `json:"saved,omitempty"`
+	SavedRevisions map[string]uint64          `json:"savedRevisions,omitempty"`
+	DataUndo       *cardDataUndo              `json:"dataUndo,omitempty"`
+	LastChatChange string                     `json:"lastChatChange,omitempty"`
+	Receipts       []cardReceipt              `json:"receipts,omitempty"`
 	// Approvals outlives Undo, so returning to a card does not ask again.
 	Approvals []cardApproval `json:"approvals,omitempty"`
 
@@ -256,6 +263,7 @@ func entryFromRecord(r *cardRecord) cardEntry {
 		Revision: r.Revision, Pending: r.Pending, Last: r.Last,
 		Session: r.session, Changed: r.changed,
 		Page: r.Page, PageUndo: copyPageUndo(r.PageUndo), Saved: cloneCardSaved(r.Saved),
+		SavedRevisions: cloneSavedRevisions(r.SavedRevisions), DataUndo: cloneCardDataUndo(r.DataUndo), LastChatChange: r.LastChatChange,
 	}
 }
 
@@ -283,6 +291,9 @@ func (r *cardRecord) selectEntry(i int) {
 	r.CanUndo, r.Pending, r.Last = entry.CanUndo, entry.Pending, entry.Last
 	r.Page, r.PageUndo = entry.Page, copyPageUndo(entry.PageUndo)
 	r.Saved = cloneCardSaved(entry.Saved)
+	r.SavedRevisions = cloneSavedRevisions(entry.SavedRevisions)
+	r.DataUndo = cloneCardDataUndo(entry.DataUndo)
+	r.LastChatChange = entry.LastChatChange
 	r.session, r.changed, r.hasEntry = entry.Session, entry.Changed, true
 }
 

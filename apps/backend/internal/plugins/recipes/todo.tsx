@@ -9,23 +9,27 @@ export default function MyTodo() {
     if (saved.loading) return;
     const value = text.trim();
     if (value === "") return;
-    setTodo({
-      items: [...todo.items, { id: String(todo.nextId), text: value, done: false }],
-      nextId: todo.nextId + 1,
-    });
+    // Functional updates replay against fresh data so concurrent chat edits survive.
+    setTodo((previous) => ({
+      items: [...previous.items, { id: String(previous.nextId), text: value, done: false }],
+      nextId: previous.nextId + 1,
+    }));
     setText("");
   };
   const toggle = (id: string, checked: boolean) => {
     if (saved.loading) return;
-    setTodo({
-      ...todo,
-      items: todo.items.map((item) => (item.id === id ? { ...item, done: checked } : item)),
-    });
+    setTodo((previous) => ({
+      ...previous,
+      items: previous.items.map((item) => (item.id === id ? { ...item, done: checked } : item)),
+    }));
   };
   const remove = (id: string) => {
     if (saved.loading) return;
     // Keep the sequence so a removed item's id is not reused.
-    setTodo({ ...todo, items: todo.items.filter((item) => item.id !== id) });
+    setTodo((previous) => ({
+      ...previous,
+      items: previous.items.filter((item) => item.id !== id),
+    }));
   };
 
   return (

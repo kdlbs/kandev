@@ -1,4 +1,5 @@
 export default function MyNotes() {
+  // Notes stays a literal value so the person's newest typing wins on a conflict.
   const [notes, setNotes, saved] = useSaved("notes.text", "");
   return (
     <Stack>

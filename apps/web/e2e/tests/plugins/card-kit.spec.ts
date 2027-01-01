@@ -16,10 +16,12 @@ import {
   createSoloWorkspace,
   getCardState,
   openSoloHome,
+  sendAgentCommand,
   seedSoloTasks,
   setupSoloAdmin,
   type SoloChat,
 } from "../../helpers/chat-plugin-solo";
+import { setPageFromChat } from "../../helpers/chat-plugin-card-pages";
 
 const ADMIN = {
   email: "card-kit-browser@demo.dev",
@@ -539,6 +541,213 @@ test.describe.serial("home card kit browser journeys", () => {
     await failTodoSave(state.phonePage, restoredPhone, "Buy milk", "phone");
   });
 
+  test("rebases concurrent chat and browser edits on open cards and protects data undo", async () => {
+    test.setTimeout(180_000);
+    const state = requiredState();
+    const todo = state.todo;
+    expect(todo).toBeTruthy();
+    await state.desktopPage.reload();
+    await expect(state.desktopPage.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
+    await reopenPhonePage(state);
+    const desktopTodo = await cardPanel(state.desktopPage, "Daily to-dos", "desktop");
+    const phoneTodo = await livePhoneCardPanel(state.phonePage, "Daily to-dos");
+    await expect(desktopTodo.getByRole("checkbox", { name: "Buy milk" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+
+    await desktopTodo.getByRole("textbox", { name: "To-do" }).fill("Eggs");
+    await activate(state.desktopPage, "desktop", desktopTodo.getByRole("button", { name: "Add" }));
+    await expect(desktopTodo.getByRole("checkbox", { name: "Eggs" })).toBeVisible();
+    const before = {
+      items: [
+        { id: "1", text: "Buy milk", done: true },
+        { id: "3", text: "Eggs", done: false },
+      ],
+      nextId: 4,
+    };
+    await expectSavedValue(state, todo!, "todo.items", before);
+    await expect(phoneTodo.getByRole("checkbox", { name: "Eggs" })).toBeVisible();
+    await capturePanel(state.desktopPage, desktopTodo, "desktop", "data-before");
+    await capturePanel(state.phonePage, phoneTodo, "phone", "data-before", {
+      title: "Daily to-dos",
+      live: true,
+    });
+    await setPageFromChat(state.desktopPage, state.backend, todo!, true);
+    const secondTab = await openSoloHome(state.desktopContext, state.backend, state.workspaceId);
+    secondTab.setDefaultTimeout(5_000);
+    const secondTabTodo = await cardPanel(secondTab, "Daily to-dos", "desktop");
+    const pagePhoneTab = await state.phoneContext.newPage();
+    pagePhoneTab.setDefaultTimeout(5_000);
+    pagePhoneTab.setDefaultNavigationTimeout(15_000);
+    await pagePhoneTab.goto(`${state.backend.frontendUrl}/?workspaceId=${state.workspaceId}`);
+    await expect(pagePhoneTab.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
+    const phonePageHomeCard = await livePhoneCardPanel(pagePhoneTab, "Daily to-dos");
+    await phonePageHomeCard.getByRole("button", { name: "Card actions" }).tap();
+    await pagePhoneTab.getByRole("menuitem", { name: "Open page" }).tap();
+    await expect(pagePhoneTab).toHaveURL(new RegExp(`/pages/${todo!.draftId}$`));
+
+    const requestSeen = deferred();
+    const releaseRequest = deferred();
+    let blocked = false;
+    await state.desktopPage.route("**/api/plugins/chat-card/v1/data", async (route) => {
+      if (!blocked && route.request().method() === "POST") {
+        blocked = true;
+        requestSeen.resolve();
+        await releaseRequest.promise;
+      }
+      await route.continue();
+    });
+    try {
+      await desktopTodo.getByRole("textbox", { name: "To-do" }).fill("Oats");
+      await activate(
+        state.desktopPage,
+        "desktop",
+        desktopTodo.getByRole("button", { name: "Add", exact: true }),
+      );
+      await expect.poll(requestSeen.isResolved, { timeout: 5_000 }).toBe(true);
+      await requestSeen.promise;
+      await activate(
+        state.desktopPage,
+        "desktop",
+        desktopTodo.getByRole("checkbox", { name: "Eggs" }),
+      );
+      await expect(desktopTodo.getByRole("checkbox", { name: "Oats" })).toBeVisible();
+      await expect(desktopTodo.getByRole("checkbox", { name: "Eggs" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+
+      await activate(
+        secondTab,
+        "desktop",
+        secondTabTodo.getByRole("checkbox", { name: "Buy milk" }),
+      );
+      const withTabEdit = {
+        items: [
+          { id: "1", text: "Buy milk", done: false },
+          { id: "3", text: "Eggs", done: false },
+        ],
+        nextId: 4,
+      };
+      await expectSavedValue(state, todo!, "todo.items", withTabEdit);
+      await secondTabTodo.getByRole("button", { name: "Card actions" }).click();
+      await secondTab.getByRole("menuitem", { name: "Open page" }).click();
+      await expect(secondTab).toHaveURL(new RegExp(`/pages/${todo!.draftId}$`));
+
+      const read = (await sendAgentCommand(
+        state.desktopPage,
+        state.backend,
+        todo!,
+        "read_home_card_data_kandev",
+        {
+          id: todo!.draftId,
+        },
+      )) as { source: string; values: Record<string, { value: unknown; revision: number }> };
+      expect(read.source).toContain("setTodo((previous)");
+      const current = read.values["todo.items"];
+      expect(current.revision).toBeGreaterThan(0);
+      const currentList = current.value as typeof before;
+      const chatList = {
+        items: [
+          ...currentList.items,
+          { id: String(currentList.nextId), text: "Milk", done: false },
+        ],
+        nextId: currentList.nextId + 1,
+      };
+      await sendAgentCommand(
+        state.desktopPage,
+        state.backend,
+        todo!,
+        "change_home_card_data_kandev",
+        {
+          id: todo!.draftId,
+          changes: [{ key: "todo.items", revision: current.revision, value: chatList }],
+        },
+      );
+      await expect(phoneTodo.getByRole("checkbox", { name: "Milk", exact: true })).toBeVisible();
+      await expect(secondTab.getByRole("checkbox", { name: "Milk", exact: true })).toBeVisible();
+      await expect(pagePhoneTab.getByRole("checkbox", { name: "Milk", exact: true })).toBeVisible();
+      await expect(desktopTodo.getByRole("checkbox", { name: "Oats" })).toBeVisible();
+      await expect(desktopTodo.getByRole("checkbox", { name: "Eggs" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      releaseRequest.resolve();
+      const merged = {
+        items: [
+          { id: "1", text: "Buy milk", done: false },
+          { id: "3", text: "Eggs", done: true },
+          { id: "4", text: "Milk", done: false },
+          { id: "5", text: "Oats", done: false },
+        ],
+        nextId: 6,
+      };
+      await expectSavedValue(state, todo!, "todo.items", merged);
+      await expect(desktopTodo.getByRole("checkbox", { name: "Eggs" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await expect(phoneTodo.getByRole("checkbox", { name: "Milk", exact: true })).toBeVisible();
+      await expect(phoneTodo.getByRole("checkbox", { name: "Eggs" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await expect(phoneTodo.getByRole("checkbox", { name: "Oats" })).toBeVisible();
+      await expect(secondTab.getByRole("checkbox", { name: "Milk", exact: true })).toBeVisible();
+      await expect(pagePhoneTab.getByRole("checkbox", { name: "Milk", exact: true })).toBeVisible();
+      await capturePanel(state.desktopPage, desktopTodo, "desktop", "data-after");
+      await capturePanel(state.phonePage, phoneTodo, "phone", "data-after", {
+        title: "Daily to-dos",
+        live: true,
+      });
+
+      const currentState = await getCardState(
+        state.desktopContext,
+        state.backend,
+        state.workspaceId,
+      );
+      const currentCard = currentState.cards?.find((card) => card.id === todo!.draftId);
+      expect(currentCard?.card).toBeTruthy();
+      const cardUndo = (await sendAgentCommand(
+        state.desktopPage,
+        state.backend,
+        todo!,
+        "undo_home_card_kandev",
+        {
+          requestId: `e2e-card-undo-${crypto.randomUUID()}`,
+          id: todo!.draftId,
+          baseSelection: currentCard!.revision,
+        },
+      )) as { useDataUndo?: boolean; arguments?: { id?: string; undo?: boolean } };
+      expect(cardUndo.useDataUndo).toBe(true);
+      expect(cardUndo.arguments).toEqual({ id: todo!.draftId, undo: true });
+
+      const dataUndo = (await sendAgentCommand(
+        state.desktopPage,
+        state.backend,
+        todo!,
+        "change_home_card_data_kandev",
+        {
+          id: todo!.draftId,
+          undo: true,
+        },
+      )) as {
+        conflict?: boolean;
+        message?: string;
+        values?: Record<string, { value: unknown; revision: number }>;
+      };
+      expect(dataUndo.conflict).toBe(true);
+      expect(dataUndo.message).toContain("todo.items");
+      expect(dataUndo.values?.["todo.items"].value).toEqual(merged);
+      expect(currentCard?.card?.title).toBe("Daily to-dos");
+    } finally {
+      releaseRequest.resolve();
+      await Promise.all([secondTab.close(), pagePhoneTab.close()]);
+      await state.desktopPage.unroute("**/api/plugins/chat-card/v1/data");
+    }
+  });
+
   test("shows board create pending, task rows and failed move on desktop and phone", async () => {
     test.setTimeout(180_000);
     const state = requiredState();
@@ -622,6 +831,31 @@ test.describe.serial("home card kit browser journeys", () => {
       expect(noteRequests).toBe(1);
       await noteField.fill("");
       await noteField.pressSequentially("Latest note stays here", { delay: 10 });
+      await expect(noteField).toHaveValue("Latest note stays here");
+      expect(await noteField.evaluate((element) => element === document.activeElement)).toBe(true);
+      const readNotes = (await sendAgentCommand(
+        state.desktopPage,
+        state.backend,
+        notes,
+        "read_home_card_data_kandev",
+        { id: notes.draftId },
+      )) as { values?: Record<string, { revision: number }> };
+      await sendAgentCommand(
+        state.desktopPage,
+        state.backend,
+        notes,
+        "change_home_card_data_kandev",
+        {
+          id: notes.draftId,
+          changes: [
+            {
+              key: "notes.text",
+              revision: readNotes.values?.["notes.text"]?.revision ?? 0,
+              value: "Chat draft",
+            },
+          ],
+        },
+      );
       await expect(noteField).toHaveValue("Latest note stays here");
       expect(await noteField.evaluate((element) => element === document.activeElement)).toBe(true);
     } finally {

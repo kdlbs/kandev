@@ -57,21 +57,23 @@ func TestFormatKandevContext_HomeCardGuidanceFollowsCapability(t *testing.T) {
 		IncludeHomeCardGuidance: true,
 	})
 	for _, want := range []string{
-		"In this chat, when the user asks to make, build, get, or show something to use",
+		"A request to make/build/get/show something to use",
 		"unless they ask for code, a file, or a repository change",
-		"Do not create local HTML or point to an existing Kandev page",
-		"These are Kandev MCP tools",
-		"list_home_cards_kandev", "create_home_card_kandev", "check_home_card_kandev",
-		"edit the draft by submitting its full source to check_home_card_kandev",
-		"apply_home_card_kandev", "undo_home_card_kandev", "remove_home_card_kandev", "set_home_card_page_kandev",
-		"search your tools by these names before saying you cannot",
-		"Say it is done only after apply_home_card_kandev reports it",
-		"tell the user to press Allow",
-		"If a card cannot do the request, say so clearly",
+		"Never make local HTML or point to an existing Kandev page",
+		"Kandev MCP tools:",
+		"list_home_cards_kandev", "create_home_card_kandev (starter)", "check_home_card_kandev",
+		"edit_home_card_kandev (draft)", "apply_home_card_kandev", "read_home_card_data_kandev", "change_home_card_data_kandev",
+		"undo_home_card_kandev", "remove_home_card_kandev", "set_home_card_page_kandev",
+		"Search exact tool names if hidden before saying cannot",
+		"Say done only after apply reports it",
+		"tell user to press Allow",
+		"For lists, use setSaved(prev => ...) and get IDs from prev.nextId inside the updater",
+		"“Undo that” after data means change_home_card_data_kandev undo:true",
+		"If a card cannot do something, say so clearly",
 	} {
 		assert.Contains(t, withHomeCard, want)
 	}
-	require.LessOrEqual(t, utf8.RuneCountInString(homeCardGuidanceSection), 900)
+	require.LessOrEqual(t, utf8.RuneCountInString(homeCardGuidanceSection), 1000)
 	assert.NotContains(t, withHomeCard, "create_canvas_kandev")
 
 	both := FormatKandevContextWithOptions("task", "session", KandevContextOptions{

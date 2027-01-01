@@ -194,6 +194,23 @@ func (s *DraftStore) revisionPath(id string, revision int64) string {
 	return filepath.Join(s.revisionsPath(id), strconv.FormatInt(revision, 10)+draftSourceExt)
 }
 
+// Source returns an author's retained draft revision for a live card.
+func (s *DraftStore) Source(author Author, id string, revision int64) (string, error) {
+	if err := validateDraftAuthor(author); err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.loadOwnedDraft(author, id); err != nil {
+		return "", err
+	}
+	source, err := os.ReadFile(s.revisionPath(id, revision))
+	if err != nil {
+		return "", draftStorageError(err)
+	}
+	return string(source), nil
+}
+
 func (s *DraftStore) recordPath(id string) string {
 	return filepath.Join(s.draftPath(id), draftRecordName)
 }

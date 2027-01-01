@@ -43,7 +43,12 @@ function makeContext(overrides: Partial<CardHostContext> = {}) {
   let token = JSON.stringify([true, false]);
   const keyedTokens = new Map<string, string>();
   const listeners = new Set<() => void>();
-  const writeSaved = vi.fn<(...args: [string, unknown]) => Promise<void>>().mockResolvedValue();
+  const writeSaved = vi
+    .fn<CardHostContext["writeSaved"]>()
+    .mockImplementation(async (_key, value, options) => ({
+      value,
+      revision: (options?.revision ?? 0) + 1,
+    }));
   const flushSaved = vi
     .fn<(...args: [string, { interrupt?: boolean }?]) => Promise<void>>()
     .mockResolvedValue();
@@ -68,13 +73,13 @@ function makeContext(overrides: Partial<CardHostContext> = {}) {
     writeSaved,
     flushSaved,
     publishLoading(key?: string) {
-      const next = JSON.stringify([false, false]);
+      const next = JSON.stringify([false, false, null, 0]);
       if (key) keyedTokens.set(key, next);
       else token = next;
       for (const listener of listeners) listener();
     },
-    publishSaved(value: unknown, key?: string) {
-      const next = JSON.stringify([true, true, value]);
+    publishSaved(value: unknown, key?: string, revision = 1) {
+      const next = JSON.stringify([true, true, value, revision]);
       if (key) keyedTokens.set(key, next);
       else token = next;
       for (const listener of listeners) listener();
@@ -111,7 +116,7 @@ afterEach(() => {
 
 describe("card saved state", () => {
   it("keeps newer typed values when a delayed refresh publishes old data", async () => {
-    const pendingWrite = deferred<void>();
+    const pendingWrite = deferred<{ value: unknown; revision: number }>();
     const saved = makeContext({ writeSaved: vi.fn(() => pendingWrite.promise) });
     saved.publishSaved("stored value");
     const card = buildCardV1(saved.context, createAppStore(), vi.fn());
@@ -123,7 +128,7 @@ describe("card saved state", () => {
     expect(result.current[2].saving).toBe(true);
 
     saved.publishSaved(NEW_TYPED_VALUE);
-    pendingWrite.resolve();
+    pendingWrite.resolve({ value: NEW_TYPED_VALUE, revision: 2 });
     await waitFor(() => expect(result.current[2].saving).toBe(false));
     expect(result.current[0]).toBe(NEW_TYPED_VALUE);
     expect(result.current[2].error).toBe("");
@@ -237,9 +242,11 @@ describe("card saved writes", () => {
   });
 
   it("keeps values, pending failures, and writes scoped to the current key", async () => {
-    const pendingA = deferred<void>();
-    const writeSaved = vi.fn((key: string, _value: unknown) =>
-      key === "note.a" ? pendingA.promise : Promise.resolve(),
+    const pendingA = deferred<{ value: unknown; revision: number }>();
+    const writeSaved = vi.fn((key: string, value: unknown, options?: { revision?: number }) =>
+      key === "note.a"
+        ? pendingA.promise
+        : Promise.resolve({ value, revision: (options?.revision ?? 0) + 1 }),
     );
     const saved = makeContext({ writeSaved });
     saved.publishSaved("stored B", "note.b");
@@ -249,7 +256,11 @@ describe("card saved writes", () => {
 
     act(() => hook.result.current[1]("text A"));
     expect(hook.result.current[0]).toBe("text A");
-    expect(writeSaved).toHaveBeenCalledWith("note.a", "text A");
+    expect(writeSaved).toHaveBeenCalledWith(
+      "note.a",
+      "text A",
+      expect.objectContaining({ revision: 0 }),
+    );
 
     key = "note.b";
     hook.rerender();

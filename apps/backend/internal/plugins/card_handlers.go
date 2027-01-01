@@ -28,10 +28,12 @@ type cardRequest struct {
 }
 
 type cardSavedRequest struct {
-	WorkspaceID string          `json:"workspaceId"`
-	ID          string          `json:"id"`
-	Key         string          `json:"key"`
-	Value       json.RawMessage `json:"value"`
+	WorkspaceID  string          `json:"workspaceId"`
+	ID           string          `json:"id"`
+	Key          string          `json:"key"`
+	Value        json.RawMessage `json:"value"`
+	BaseRevision *uint64         `json:"baseRevision"`
+	Digest       string          `json:"digest"`
 }
 
 // SetChatCards wires the card routes. localAllowed reports whether the
@@ -116,7 +118,10 @@ func (c *Controller) cardMutationViewer(ctx *gin.Context, workspaceID string) (A
 
 func cardFail(ctx *gin.Context, err error) {
 	var conflict *DraftConflictError
+	var dataConflict *CardDataConflictError
 	switch {
+	case errors.As(err, &dataConflict):
+		ctx.AbortWithStatusJSON(http.StatusConflict, gin.H{"code": "conflict", "message": dataConflict.Message, "values": dataConflict.Values})
 	case errors.As(err, &conflict):
 		dataFail(ctx, http.StatusConflict, "conflict")
 	case errors.Is(err, ErrDraftNotFound):
@@ -270,6 +275,33 @@ func (c *Controller) cardData(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	state, err := c.svc.cards.SaveData(viewer, CardDataRequest{ID: request.ID, Key: request.Key, Value: request.Value})
-	cardReply(ctx, state, err)
+	if request.BaseRevision == nil || request.Digest == "" {
+		ctx.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
+	state, err := c.svc.cards.SaveData(viewer, CardDataRequest{
+		ID: request.ID, Key: request.Key, Value: request.Value,
+		BaseRevision: *request.BaseRevision, Digest: request.Digest,
+	})
+	if err != nil {
+		cardFail(ctx, err)
+		return
+	}
+	var view CardView
+	found := false
+	for _, entry := range state.Cards {
+		if entry.ID == request.ID {
+			view, found = entry, true
+			break
+		}
+	}
+	if !found {
+		dataFail(ctx, http.StatusNotFound, "notFound")
+		return
+	}
+	value := view.Saved[request.Key]
+	if len(value) == 0 {
+		value = json.RawMessage("null")
+	}
+	dataValue(ctx, gin.H{"value": value, "revision": view.SavedRevisions[request.Key]})
 }

@@ -231,16 +231,20 @@ func TestCardDataHandlerUsesIndependentBodyLimit(t *testing.T) {
 	largeEnoughForSavedData := strings.Repeat("x", 8<<10)
 	rec := cardHandlerRequest(t, router, http.MethodPost, "data", map[string]any{
 		"workspaceId": "ws-1", "id": candidate.ID, "key": "notes", "value": largeEnoughForSavedData,
+		"baseRevision": 0, "digest": candidate.Digest,
 	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	state := decodeCardValue[CardState](t, rec)
-	view, ok := cardByID(state, candidate.ID)
-	require.True(t, ok)
-	require.Equal(t, largeEnoughForSavedData, string(view.Saved["notes"][1:len(view.Saved["notes"])-1]))
+	result := decodeCardValue[struct {
+		Value    string `json:"value"`
+		Revision uint64 `json:"revision"`
+	}](t, rec)
+	require.Equal(t, largeEnoughForSavedData, result.Value)
+	require.Equal(t, uint64(1), result.Revision)
 
 	tooLargeForRequest := strings.Repeat("x", cardSavedDataBodyLimit)
 	rec = cardHandlerRequest(t, router, http.MethodPost, "data", map[string]any{
 		"workspaceId": "ws-1", "id": candidate.ID, "key": "large", "value": tooLargeForRequest,
+		"baseRevision": 0, "digest": candidate.Digest,
 	})
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 }
