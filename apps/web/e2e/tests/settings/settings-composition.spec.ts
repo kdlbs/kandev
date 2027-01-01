@@ -40,6 +40,20 @@ test.describe("Settings composition", () => {
       caption: "Terminal and Editors settings in the standard page frame",
     });
 
+    await testPage.goto("/settings/preferences/appearance");
+    const themeRow = testPage.getByTestId("theme-settings-card");
+    const fileListRow = testPage.getByTestId("changes-panel-layout-card");
+    const themeControl = await themeRow.locator(":scope > div").nth(1).boundingBox();
+    const fileListControl = await fileListRow.locator(":scope > div").nth(1).boundingBox();
+    expect(themeControl).not.toBeNull();
+    expect(fileListControl).not.toBeNull();
+    expect(themeControl!.width).toBeCloseTo(320, 0);
+    expect(fileListControl!.width).toBeCloseTo(320, 0);
+    expect(themeControl!.x + themeControl!.width).toBeCloseTo(
+      fileListControl!.x + fileListControl!.width,
+      0,
+    );
+
     await testPage.goto("/settings/preferences/layouts");
     await expect(firstGroup).toBeVisible();
     await expectCentered(firstGroup, 1280);
