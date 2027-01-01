@@ -142,6 +142,11 @@ func TestPrepareScriptFailureKeepsFirstCause(t *testing.T) {
 	require.NotContains(t, got.Error(), "secret-value")
 	require.NotContains(t, got.Error(), "provider-request-123")
 
+	t.Run("required environment step timeout", func(t *testing.T) {
+		got := prepareScriptFailureError(&requiredEnvironmentStepsError{timedOut: true})
+		require.EqualError(t, got, "prepare script failed: required environment steps failed: timed out")
+	})
+
 	t.Run("required environment step failure", func(t *testing.T) {
 		prepare := scriptRunnerInvocation{runCommand: "prepare", confirmCommand: "confirm-prepare", runTimeout: time.Second}
 		required := scriptRunnerInvocation{runCommand: "required", confirmCommand: "confirm-required", runTimeout: time.Second}

@@ -1026,7 +1026,7 @@ Sandboxes created by older Kandev releases may still contain the Sprites account
 
 1. Open **Settings > Executors** and choose **Sprites.dev** under **Create New Profile**. You can also choose **Add** on the Sprites.dev executor page.
 2. Name the profile. Under **API Key > Secret**, select a personal global secret or choose **Create new secret** to save your Sprites token. Kandev uses that secret for `SPRITES_API_TOKEN`.
-3. Choose **Test Connection** to check the token, list sandboxes, create a temporary sandbox, run a command, and delete the temporary sandbox. The check creates a real sandbox and attempts cleanup even if an earlier step fails.
+3. Choose **Test Connection** to check the token, list sandboxes, create a temporary sandbox, run a command, and delete the temporary sandbox. The check creates a real sandbox. After the sandbox is created, Kandev attempts cleanup even if a later step fails.
 4. Under **Sprites version**, choose the version your Fly.io organization uses for new sprites. With **Sprites 2**, you can also choose the size and idle behavior.
 5. Review remote credentials, Git identity, scripts, and network policy, then choose **Save changes**.
 

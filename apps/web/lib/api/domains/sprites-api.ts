@@ -48,10 +48,10 @@ export async function destroySprites(
   return fetchJson<{ results: SpriteDestroyResult[] }>("/api/v1/sprites/instances/destroy", {
     ...options,
     init: {
+      ...(options?.init ?? {}),
       method: "POST",
       headers: { "Content-Type": "application/json", ...(options?.init?.headers ?? {}) },
       body: JSON.stringify({ secret_id: secretId, names }),
-      ...(options?.init ?? {}),
     },
   });
 }

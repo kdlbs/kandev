@@ -1883,6 +1883,8 @@
   "notInUse": "Non utilisé",
   "spritesDestroyWarning_one": "{{inUse}} sur {{count}} sandbox sélectionné est utilisé. Les fichiers sans commit poussé seront perdus. Cette action est irréversible.",
   "spritesDestroyWarning_other": "{{inUse}} sur {{count}} sandboxes sélectionnés sont utilisés. Les fichiers sans commit poussé seront perdus. Cette action est irréversible.",
+  "spritesDestroyWarning_many": "{{inUse}} sur {{count}} sandboxes sélectionnés sont utilisés. Les fichiers sans commit poussé seront perdus. Cette action est irréversible.",
   "destroySpritesCount_one": "Détruire {{count}} sandbox",
-  "destroySpritesCount_other": "Détruire {{count}} sandboxes"
+  "destroySpritesCount_other": "Détruire {{count}} sandboxes",
+  "destroySpritesCount_many": "Détruire {{count}} sandboxes"
 }

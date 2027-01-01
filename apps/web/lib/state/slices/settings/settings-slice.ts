@@ -51,6 +51,7 @@ export const defaultSettingsState: SettingsSliceState = {
     loaded: false,
     loading: false,
     loadFailed: false,
+    generation: 0,
   },
   notificationProviders: {
     items: [],

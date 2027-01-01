@@ -201,6 +201,36 @@ describe("Sprites sandbox management", () => {
 });
 
 describe("useSprites profile token changes", () => {
+  it("ignores a slow answer from an earlier selection of the same token", async () => {
+    vi.spyOn(spritesApi, "getSpritesStatus").mockResolvedValue({
+      connected: true,
+      token_configured: true,
+      instance_count: 1,
+    });
+    let releaseStale: (value: SpritesInstance[]) => void = () => {};
+    const listInstances = vi
+      .spyOn(spritesApi, "listSpritesInstances")
+      .mockImplementationOnce(() => new Promise((resolve) => (releaseStale = resolve)))
+      .mockResolvedValue([instance({ name: "current" })]);
+    function Wrapper({ children }: { children: React.ReactNode }) {
+      return <StateProvider>{children}</StateProvider>;
+    }
+    const { result, rerender } = renderHook(
+      ({ secretId }: { secretId: string }) => useSprites(secretId),
+      { initialProps: { secretId: "secret-a" }, wrapper: Wrapper },
+    );
+    await waitFor(() => expect(listInstances).toHaveBeenCalledTimes(1));
+    rerender({ secretId: "secret-b" });
+    await waitFor(() => expect(listInstances).toHaveBeenCalledTimes(2));
+    rerender({ secretId: "secret-a" });
+    await waitFor(() => expect(result.current.instances[0]?.name).toBe("current"));
+
+    await act(async () => releaseStale([instance({ name: "stale" })]));
+    expect(result.current.instances[0]?.name).toBe("current");
+  });
+});
+
+describe("useSprites list states", () => {
   it("keeps the token state when the list fails once and reloads it on retry", async () => {
     vi.spyOn(spritesApi, "getSpritesStatus").mockResolvedValue({
       connected: true,

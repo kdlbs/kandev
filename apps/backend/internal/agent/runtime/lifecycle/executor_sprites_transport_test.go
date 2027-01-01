@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -17,7 +18,6 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
@@ -79,7 +79,12 @@ func TestSpritesLargeUploadUsesSupportedTransport(t *testing.T) {
 
 	client := sprites.New("fixture-token", sprites.WithBaseURL(server.URL), sprites.WithDisableControl())
 	sprite := client.Sprite("fixture")
-	data := bytes.Repeat([]byte("x"), 54_390_946)
+	// Random 6-bit values keep the compressed payload near a real controller's size.
+	data := make([]byte, 54_390_946)
+	_, _ = rand.NewChaCha8([32]byte{1}).Read(data)
+	for i := range data {
+		data[i] &= 0x3f
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	executor := &SpritesExecutor{spriteAPIBaseURL: server.URL}
@@ -338,6 +343,10 @@ func TestSpritesReadFileUsesVersionedExecTransport(t *testing.T) {
 }
 
 // @covers AC-EXECUTORS-SPRITE-RUNTIME-001.1
+func TestSpritesPreflightRequiresGzip(t *testing.T) {
+	require.Contains(t, spritePreflightScript(), " gzip ", "the utility check must include gzip")
+}
+
 func TestSpritesPreflightWithoutHomeOverride(t *testing.T) {
 	const token = "fixture-preflight-token"
 	url := spriteExecOutputFixture(t, token, spritePreflightScript(), []byte("/root\n"))
@@ -558,9 +567,7 @@ func TestSpritesCompressedTransferVerifiesDecompressedBytesBeforePublish(t *test
 			if info.Mode().Perm() != 0o755 {
 				t.Fatalf("published controller mode = %04o, want 0755", info.Mode().Perm())
 			}
-			if stat, ok := info.Sys().(*syscall.Stat_t); !ok || int(stat.Uid) != os.Getuid() {
-				t.Fatalf("published controller owner does not match expected uid %d", os.Getuid())
-			}
+			requireOwnedByCurrentUser(t, info)
 			for _, path := range []string{tempPath, tempPath + ".decoded", tempPath + ".stage"} {
 				if _, err := os.Lstat(path); !os.IsNotExist(err) {
 					t.Fatalf("temporary path %q remains after publication: %v", path, err)

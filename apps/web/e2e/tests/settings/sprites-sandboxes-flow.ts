@@ -6,6 +6,8 @@ import { dwell } from "../../helpers/causal-waits";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { createSpritesProfile } from "../../helpers/profile-layout";
 
+const DATA_LOSS_WARNING = "Files without a pushed commit are lost";
+
 type ListedSprite = {
   name: string;
   health_status: string;
@@ -158,6 +160,7 @@ export async function runSpritesSandboxJourney(
     );
     await expect(singleConfirmation).toBeVisible();
     await expect(singleConfirmation).toContainText("1 of 1 selected sandbox is in use");
+    await expect(singleConfirmation).toContainText(DATA_LOSS_WARNING);
     await captureSpriteState(
       prCapture,
       phone,
@@ -190,6 +193,7 @@ export async function runSpritesSandboxJourney(
       phone ? "sprites-destroy-mobile-confirmation" : "sprites-destroy-all-confirmation",
     );
     await expect(allConfirmation).toContainText("0 of 2 selected sandboxes are in use");
+    await expect(allConfirmation).toContainText(DATA_LOSS_WARNING);
     await activate(page.getByTestId("sprites-destroy-confirm"), phone);
     await expect(rowFor(page, "kandev-e2e-free")).toHaveCount(0);
     await expect(rowFor(page, "kandev-e2e-retry").getByRole("status")).toContainText(

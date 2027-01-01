@@ -57,7 +57,6 @@ func TestSpritesExecutorTracksLaunchingNames(t *testing.T) {
 	release := make(chan struct{})
 	var releaseOnce sync.Once
 	releaseLaunch := func() { releaseOnce.Do(func() { close(release) }) }
-	defer releaseLaunch()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.URL.Path != "/v1/sprites" {
 			http.NotFound(w, r)
@@ -68,7 +67,10 @@ func TestSpritesExecutorTracksLaunchingNames(t *testing.T) {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 		_, _ = w.Write([]byte(`{"error":"invalid_request","message":"refused"}`))
 	}))
-	defer server.Close()
+	defer func() {
+		releaseLaunch()
+		server.Close()
+	}()
 
 	executor := newTestSpritesExecutor(nil)
 	executor.spriteAPIBaseURL = server.URL

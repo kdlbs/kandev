@@ -40,30 +40,31 @@ export function createSpritesActions(
         draft.sprites.loaded = false;
         draft.sprites.loading = false;
         draft.sprites.loadFailed = false;
+        draft.sprites.generation += 1;
       }),
     beginSpritesLoad: (secretId, retry = false) => {
-      let started = false;
+      let started: number | null = null;
       set((draft) => {
         const { loaded, loading, loadFailed } = draft.sprites;
         if (draft.sprites.secretId !== secretId || loaded || loading) return;
         if (loadFailed && !retry) return;
         draft.sprites.loading = true;
-        started = true;
+        started = draft.sprites.generation;
       });
       return started;
     },
-    setSpritesSnapshot: (secretId, status, instances) =>
+    setSpritesSnapshot: (generation, status, instances) =>
       set((draft) => {
-        if (draft.sprites.secretId !== secretId) return;
+        if (draft.sprites.generation !== generation) return;
         draft.sprites.status = status;
         draft.sprites.instances = instances;
         draft.sprites.loaded = true;
         draft.sprites.loading = false;
         draft.sprites.loadFailed = false;
       }),
-    setSpritesLoadFailed: (secretId, status) =>
+    setSpritesLoadFailed: (generation, status) =>
       set((draft) => {
-        if (draft.sprites.secretId !== secretId) return;
+        if (draft.sprites.generation !== generation) return;
         if (status) draft.sprites.status = status;
         draft.sprites.loading = false;
         draft.sprites.loadFailed = true;

@@ -23,6 +23,8 @@ const (
 	requestTimeout     = 30 * time.Second
 	testStepTimeout    = 60 * time.Second
 	destroyParallelism = 4
+	// destroyRequestLimit holds tens of thousands of names.
+	destroyRequestLimit = 1 << 20
 )
 
 var errInvalidSpriteName = errors.New("invalid sprite name: expected a kandev- name with lowercase letters, digits and hyphens")
@@ -160,7 +162,7 @@ func (h *Handler) httpDestroyInstance(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": destroyResult(name, err).Reason})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true})
@@ -171,6 +173,7 @@ func (h *Handler) httpDestroyInstances(c *gin.Context) {
 		SecretID string   `json:"secret_id"`
 		Names    []string `json:"names"`
 	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, destroyRequestLimit)
 	if err := c.ShouldBindJSON(&payload); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
 		return
@@ -267,7 +270,7 @@ func (h *Handler) wsDestroyInstance(ctx context.Context, msg *ws.Message) (*ws.M
 		if errors.Is(err, errInvalidSpriteName) {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, err.Error(), nil)
 		}
-		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, err.Error(), nil)
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, destroyResult(payload.Name, err).Reason, nil)
 	}
 	return ws.NewResponse(msg.ID, msg.Action, map[string]bool{"success": true})
 }
@@ -458,8 +461,6 @@ func (h *Handler) destroyInstances(ctx context.Context, secretID string, names [
 	}
 	defer func() { _ = client.Close() }()
 
-	reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
-	defer cancel()
 	results := make([]SpriteDestroyResult, len(names))
 	semaphore := make(chan struct{}, destroyParallelism)
 	var workers sync.WaitGroup
@@ -469,6 +470,9 @@ func (h *Handler) destroyInstances(ctx context.Context, secretID string, names [
 		go func(index int, name string) {
 			defer workers.Done()
 			defer func() { <-semaphore }()
+			// Each name gets its own budget, which starts when a worker is free.
+			reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
+			defer cancel()
 			results[index] = destroyResult(name, client.DestroySprite(reqCtx, name))
 		}(index, name)
 	}
@@ -544,7 +548,7 @@ func (h *Handler) testConnection(ctx context.Context, secretID string) *SpritesT
 	set("token", "running", "", 0)
 	token, err := h.getToken(ctx, secretID)
 	if err != nil {
-		reason := err.Error()
+		reason := "API token is unavailable"
 		set("token", "failure", reason, time.Since(tokenStepStart))
 		result.Error = reason
 		result.TotalDurationMs = time.Since(start).Milliseconds()

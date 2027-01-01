@@ -865,6 +865,6 @@ if [ ! -e /workspace ]; then
   fi
 fi
 test -d /workspace && test -w /workspace || exit 1
-for utility in cat chmod mv rm sha256sum stat tr wc; do command -v "$utility" >/dev/null 2>&1; done
+for utility in cat chmod gzip mv rm sha256sum stat tr wc; do command -v "$utility" >/dev/null 2>&1; done
 printf '%s\n' "$home"`
 }

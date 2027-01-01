@@ -23,7 +23,7 @@ export interface SpritesTestResult {
 
 export interface SpritesTestStep {
   id: string;
-  state: "running" | "success" | "failure" | "skipped" | string;
+  state: "running" | "success" | "failure" | "skipped";
   name: string;
   duration_ms: number;
   success: boolean;

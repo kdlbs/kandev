@@ -1859,8 +1859,8 @@
   "spritesListRetry": "重试",
   "inUse": "使用中",
   "notInUse": "未使用",
-  "spritesDestroyWarning_one": "选中的 {{count}} 个沙箱中有 {{inUse}} 个正被任务使用。未推送提交中的文件会丢失。此操作无法撤销。",
-  "spritesDestroyWarning_other": "选中的 {{count}} 个沙箱中有 {{inUse}} 个正被任务使用。未推送提交中的文件会丢失。此操作无法撤销。",
+  "spritesDestroyWarning_one": "选中的 {{count}} 个沙箱中有 {{inUse}} 个正被任务使用。没有已推送提交的文件（包括未提交的更改）会丢失。此操作无法撤销。",
+  "spritesDestroyWarning_other": "选中的 {{count}} 个沙箱中有 {{inUse}} 个正被任务使用。没有已推送提交的文件（包括未提交的更改）会丢失。此操作无法撤销。",
   "destroySpritesCount_one": "销毁 {{count}} 个沙箱",
   "destroySpritesCount_other": "销毁 {{count}} 个沙箱"
 }

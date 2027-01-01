@@ -107,7 +107,7 @@ export function SpritesConnectionCard({ secretId }: { secretId?: string }) {
             {t("settings:testConnection")}
           </Button>
         </div>
-        {testResult && <TestResultDisplay result={testResult} />}
+        {testResult && <TestResultDisplay result={testResult} namespace="settings" />}
       </CardContent>
     </SettingsCard>
   );

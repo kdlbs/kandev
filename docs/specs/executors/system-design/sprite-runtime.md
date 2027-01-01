@@ -74,7 +74,8 @@ older path. It does not change the workspace.
 
 The sandbox name is unique to the attempt and is known before the create request.
 A create error that proves that nothing was created, such as a 401, 403 or 422
-response, needs no cleanup. After any other create error, including a timeout,
+response, needs no cleanup. After any other create error, including a timeout or a
+rate limit,
 Kandev deletes the sandbox by name.
 
 Deletion after a failed first launch uses a context that survives cancellation,

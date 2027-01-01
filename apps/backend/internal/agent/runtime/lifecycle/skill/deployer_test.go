@@ -295,7 +295,7 @@ func TestDeploy_Sprites_SetsManifestJSONMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Deploy: %v", err)
 	}
-	if !strings.HasPrefix(res.InstructionsDir, instructionrefs.SpritesRuntimeBase+"/") || strings.HasPrefix(res.InstructionsDir, "/root/") {
+	if res.InstructionsDir != instructionrefs.SpritesRuntimeBase+"/default/instructions/p1" {
 		t.Errorf("instructions dir = %q, want sprite-side", res.InstructionsDir)
 	}
 	raw, ok := res.Metadata[skill.MetadataKeySkillManifestJSON].(string)

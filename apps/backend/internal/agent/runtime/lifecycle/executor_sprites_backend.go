@@ -44,6 +44,12 @@ func (e *definiteSpriteCreateRefusalError) Error() string { return e.cause.Error
 
 func (e *definiteSpriteCreateRefusalError) Unwrap() error { return e.cause }
 
+func isDefiniteSpriteCreateStatus(status int) bool {
+	// A timeout or a rate limit does not prove that nothing was created.
+	return status >= http.StatusBadRequest && status < http.StatusInternalServerError &&
+		status != http.StatusRequestTimeout && status != http.StatusTooManyRequests
+}
+
 func isDefiniteSpriteCreateRefusal(err error) bool {
 	var refusal *definiteSpriteCreateRefusalError
 	if errors.As(err, &refusal) {
@@ -51,11 +57,11 @@ func isDefiniteSpriteCreateRefusal(err error) bool {
 	}
 	var apiErr *sprites.APIError
 	if errors.As(err, &apiErr) {
-		return apiErr.StatusCode >= http.StatusBadRequest && apiErr.StatusCode < http.StatusInternalServerError
+		return isDefiniteSpriteCreateStatus(apiErr.StatusCode)
 	}
 	var apiV2Err *spritesv2.Error
 	if errors.As(err, &apiV2Err) {
-		return apiV2Err.StatusCode >= http.StatusBadRequest && apiV2Err.StatusCode < http.StatusInternalServerError
+		return isDefiniteSpriteCreateStatus(apiV2Err.StatusCode)
 	}
 	return false
 }

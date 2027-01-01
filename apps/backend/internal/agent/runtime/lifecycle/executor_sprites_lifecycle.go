@@ -362,7 +362,14 @@ func (r *SpritesExecutor) cleanupOnFailure(ctx context.Context, sprite *sprites.
 		return nil
 	}
 
-	if err := deleteSpriteWithRetry(ctx, sprite.Delete); err != nil {
+	// The sandbox is known to exist here, so a 404 means it is already gone.
+	deleteExisting := func(ctx context.Context) error {
+		if err := sprite.Delete(ctx); err != nil && !isSpritesNotFound(err) {
+			return err
+		}
+		return nil
+	}
+	if err := deleteSpriteWithRetry(ctx, deleteExisting); err != nil {
 		r.logger.Warn("failed to destroy sprite during cleanup", zap.Error(err))
 		return err
 	}
@@ -392,6 +399,10 @@ func deleteSpriteWithRetry(parent context.Context, deleteSprite func(context.Con
 			timer.Stop()
 			return fmt.Errorf("sprite deletion could not be confirmed: %w", safeSpriteProviderError(lastErr))
 		}
+	}
+	// A sandbox that is still absent after every attempt counts as deleted.
+	if isSpritesNotFound(lastErr) {
+		return nil
 	}
 	return fmt.Errorf("sprite deletion could not be confirmed after three attempts: %w", safeSpriteProviderError(lastErr))
 }

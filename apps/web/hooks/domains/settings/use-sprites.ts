@@ -19,15 +19,16 @@ export function useSprites(secretId?: string) {
 
   const load = useCallback(
     async (retry: boolean) => {
-      if (!secretId || !beginSpritesLoad(secretId, retry)) return;
+      const generation = secretId ? beginSpritesLoad(secretId, retry) : null;
+      if (!secretId || generation === null) return;
       const [status, instances] = await Promise.allSettled([
         getSpritesStatus(secretId, { cache: "no-store" }),
         listSpritesInstances(secretId, { cache: "no-store" }),
       ]);
       if (status.status === "fulfilled" && instances.status === "fulfilled") {
-        setSpritesSnapshot(secretId, status.value, instances.value ?? []);
+        setSpritesSnapshot(generation, status.value, instances.value ?? []);
       } else {
-        setSpritesLoadFailed(secretId, status.status === "fulfilled" ? status.value : null);
+        setSpritesLoadFailed(generation, status.status === "fulfilled" ? status.value : null);
       }
     },
     [beginSpritesLoad, secretId, setSpritesLoadFailed, setSpritesSnapshot],

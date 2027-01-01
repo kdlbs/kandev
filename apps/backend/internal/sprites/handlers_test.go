@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	spritesapi "github.com/superfly/sprites-go"
 	"go.uber.org/zap"
@@ -149,7 +150,8 @@ func TestWSListInstancesAcceptsValidPayload(t *testing.T) {
 func TestDestroyInstanceRejectsNonKandevNameBeforeTokenLookup(t *testing.T) {
 	h := newTestHandler(t)
 	var clientCreations atomic.Int32
-	h.secretStore = handlerTestSecretStore{token: "fixture-token"}
+	var reveals atomic.Int32
+	h.secretStore = handlerTestSecretStore{token: "fixture-token", reveals: &reveals}
 	h.clientFactory = func(token string) *spritesapi.Client {
 		clientCreations.Add(1)
 		return spritesapi.New(token, spritesapi.WithDisableControl())
@@ -172,12 +174,14 @@ func TestDestroyInstanceRejectsNonKandevNameBeforeTokenLookup(t *testing.T) {
 	router.ServeHTTP(recorder, request)
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
 	require.Zero(t, clientCreations.Load())
+	require.Zero(t, reveals.Load())
 }
 
 func TestDestroyInstancesRejectsAllNamesBeforeTokenLookup(t *testing.T) {
 	h := newTestHandler(t)
 	var clientCreations atomic.Int32
-	h.secretStore = handlerTestSecretStore{token: "fixture-token"}
+	var reveals atomic.Int32
+	h.secretStore = handlerTestSecretStore{token: "fixture-token", reveals: &reveals}
 	h.clientFactory = func(token string) *spritesapi.Client {
 		clientCreations.Add(1)
 		return spritesapi.New(token, spritesapi.WithDisableControl())
@@ -192,15 +196,25 @@ func TestDestroyInstancesRejectsAllNamesBeforeTokenLookup(t *testing.T) {
 	router.ServeHTTP(recorder, request)
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
 	require.Zero(t, clientCreations.Load())
+	require.Zero(t, reveals.Load())
 }
 
-type handlerTestSecretStore struct{ token string }
+type handlerTestSecretStore struct {
+	token     string
+	revealErr error
+	reveals   *atomic.Int32
+}
 
 func (s handlerTestSecretStore) Create(context.Context, *secrets.SecretWithValue) error { return nil }
 func (s handlerTestSecretStore) Get(context.Context, string) (*secrets.Secret, error) {
 	return nil, nil
 }
-func (s handlerTestSecretStore) Reveal(context.Context, string) (string, error) { return s.token, nil }
+func (s handlerTestSecretStore) Reveal(context.Context, string) (string, error) {
+	if s.reveals != nil {
+		s.reveals.Add(1)
+	}
+	return s.token, s.revealErr
+}
 func (s handlerTestSecretStore) Update(context.Context, string, *secrets.UpdateSecretRequest) error {
 	return nil
 }
@@ -239,7 +253,7 @@ func (p handlerTestProbe) ProbeSpritesToken(ctx context.Context, token string, r
 func TestListInstancesPagesAndMarksUse(t *testing.T) {
 	pageRequests := atomic.Int32{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		require.Equal(t, "kandev-", r.URL.Query().Get("prefix"))
+		assert.Equal(t, "kandev-", r.URL.Query().Get("prefix"))
 		pageRequests.Add(1)
 		var sprites []spritesapi.SpriteInfo
 		if r.URL.Query().Get("continuation_token") == "" {
@@ -249,7 +263,7 @@ func TestListInstancesPagesAndMarksUse(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(spritesapi.SpriteList{Sprites: sprites, HasMore: true, NextContinuationToken: "second-page"})
 			return
 		}
-		require.Equal(t, "second-page", r.URL.Query().Get("continuation_token"))
+		assert.Equal(t, "second-page", r.URL.Query().Get("continuation_token"))
 		sprites = append(sprites, spritesapi.SpriteInfo{Name: "kandev-100", Status: "Cold", CreatedAt: time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)})
 		_ = json.NewEncoder(w).Encode(spritesapi.SpriteList{Sprites: sprites})
 	}))
@@ -420,4 +434,46 @@ func TestSpritesTestConnectionKeepsStableProbeStepsAndRemainingName(t *testing.T
 		result.Steps[0].State, result.Steps[1].State, result.Steps[2].State, result.Steps[3].State, result.Steps[4].State,
 	})
 	require.NotContains(t, result.Error, "private probe detail")
+}
+
+func TestSpritesHandlersDoNotExposeRawErrors(t *testing.T) {
+	const private = "private-provider-sentinel"
+	h := newTestHandler(t)
+	h.secretStore = handlerTestSecretStore{revealErr: errors.New(private)}
+	result := h.testConnection(context.Background(), "sec-1")
+	encoded, err := json.Marshal(result)
+	require.NoError(t, err)
+	require.NotContains(t, string(encoded), private)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(private))
+	}))
+	defer server.Close()
+	h.secretStore = handlerTestSecretStore{token: "fixture-token"}
+	h.clientFactory = func(token string) *spritesapi.Client {
+		return spritesapi.New(token, spritesapi.WithBaseURL(server.URL), spritesapi.WithDisableControl())
+	}
+	router := gin.New()
+	h.registerHTTP(router)
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodDelete, "/api/v1/sprites/instances/kandev-a?secret_id=sec-1", nil))
+	require.Equal(t, http.StatusInternalServerError, recorder.Code)
+	require.NotContains(t, recorder.Body.String(), private)
+	require.Contains(t, recorder.Body.String(), "provider returned HTTP 403")
+}
+
+func TestDestroyInstancesRejectsOversizedBody(t *testing.T) {
+	h := newTestHandler(t)
+	var reveals atomic.Int32
+	h.secretStore = handlerTestSecretStore{token: "fixture-token", reveals: &reveals}
+	router := gin.New()
+	h.registerHTTP(router)
+	body := `{"secret_id":"sec-1","names":["kandev-` + strings.Repeat("a", 2<<20) + `"]}`
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/sprites/instances/destroy", strings.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+	require.Equal(t, http.StatusBadRequest, recorder.Code)
+	require.Zero(t, reveals.Load())
 }
