@@ -24,7 +24,7 @@ func (m *Manager) ReadResourceTree(
 	before := liveIdentity(m.agentProcessIdentity.Load())
 	if before == nil {
 		// A running agent without a verified identity cannot be measured.
-		if m.Status() == StatusRunning {
+		if status, _ := m.status.Load().(Status); status == StatusRunning {
 			return metrics.ResourceTreeCounters{}, probe.ErrResourceCountersUnavailable
 		}
 		return metrics.ResourceTreeCounters{}, probe.ErrResourceAgentNotRunning

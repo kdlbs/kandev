@@ -171,7 +171,8 @@ func TestOfflineBudgetExpiryLevelNamesInterruptedTurn(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := &Manager{adapter: &cancelRecordingAdapter{stubAdapter: newStubAdapter()}, logger: log}
+		a := &cancelRecordingAdapter{stubAdapter: newStubAdapter()}
+		m := &Manager{adapter: a, logger: log}
 		if submission != "" {
 			m.setBudgetInFlight(submission)
 		}
@@ -180,6 +181,10 @@ func TestOfflineBudgetExpiryLevelNamesInterruptedTurn(t *testing.T) {
 		entry := logs.FilterMessage("offline budget").All()[0]
 		if entry.Level != want || entry.ContextMap()["turn_running"] != (submission != "") {
 			t.Fatalf("submission %q logged %v %v, want level %v", submission, entry.Level, entry.ContextMap(), want)
+		}
+		if submission != "" {
+			// The expiry goroutine reads budgetCancelTimeout, which later tests replace.
+			eventually(t, "issued cancel", func() bool { return recordState(m) == budgetCancelIssued })
 		}
 	}
 }
