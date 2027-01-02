@@ -275,4 +275,17 @@ describe("PageTopbar height token", () => {
       expect(header.className).toContain(token);
     }
   });
+
+  it("gives non-home back links a 44px touch target on mobile only", () => {
+    const { rerender } = render(
+      <PageTopbar title="Task board" backHref="/?workspaceId=ws-1" backLabel="Back to Home" />,
+    );
+    expect(screen.getByRole("link", { name: "Back to Home" }).className).not.toContain("min-h-11");
+
+    responsive.isMobile = true;
+    rerender(
+      <PageTopbar title="Task board" backHref="/?workspaceId=ws-1" backLabel="Back to Home" />,
+    );
+    expect(screen.getByRole("link", { name: "Back to Home" }).className).toContain("min-h-11");
+  });
 });

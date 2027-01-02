@@ -137,7 +137,10 @@ function BackLink({
     );
   }
   return (
-    <Link href={href} className="flex items-center gap-1.5 cursor-pointer">
+    <Link
+      href={href}
+      className={cn("flex items-center gap-1.5 cursor-pointer", isMobile && "min-h-11")}
+    >
       <IconArrowLeft className="h-3.5 w-3.5" />
       {label}
     </Link>
@@ -186,7 +189,7 @@ function TopbarBreadcrumb({
           <>
             <BreadcrumbItem className="shrink-0">
               <BreadcrumbLink asChild>
-                <BackLink href={backHref} label={backLabel} />
+                <BackLink href={backHref} label={backLabel} isMobile={isMobile} />
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator className="shrink-0" />
