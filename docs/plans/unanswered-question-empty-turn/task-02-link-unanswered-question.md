@@ -54,7 +54,7 @@ phones the button has its own line and a 44 px touch target.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/web/hooks/processed-turn-reply-outcomes.ts","apps/web/hooks/processed-unanswered-question.ts","apps/web/components/task/chat/messages/unanswered-question-link.tsx","apps/web/components/task/chat/messages/branch-recreated-warning.tsx","apps/web/hooks/use-processed-messages.ts","apps/web/hooks/use-processed-messages-reply-outcome.test.ts","apps/web/lib/utils/pending-clarification.ts","apps/web/components/task/chat/message-renderer.tsx","apps/web/components/task/chat/messages/clarification-request-message.tsx","apps/web/components/task/chat/messages/clarification-request-message.test.tsx","apps/web/components/task/chat/messages/status-message.tsx","apps/web/components/task/chat/messages/status-message.test.tsx","apps/web/src/locales/en/chat.json","apps/web/src/locales/fr/chat.json","apps/web/src/locales/ja/chat.json","apps/web/src/locales/ko/chat.json","apps/web/src/locales/pseudo/chat.json","apps/web/src/locales/pt-pt/chat.json","apps/web/src/locales/zh-cn/chat.json","apps/web/src/locales/zh-hk/chat.json","apps/web/src/locales/zh-tw/chat.json","docs/public/tasks-and-workflows.md","apps/web/e2e/tests/chat/empty-turn.spec.ts","apps/web/e2e/tests/chat/mobile-empty-turn.spec.ts","apps/web/e2e/tests/chat/empty-turn-helpers.ts"],"scenarios":[{"id":"eligibility","ac":["AC-UI-EMPTY-TURN-NOTICE-001.18","AC-UI-EMPTY-TURN-NOTICE-001.20"],"owner":"02-link-unanswered-question","setup":"transcripts with pending, expired, resolved, closed, merged, late-answered and missing questions, plus several empty turns","action":"project the transcript","expected":"only the newest empty notice links, and only to the newest eligible bundle's first question","check":"Vitest projection cases","surfaces":[]},{"id":"jump-to-question","ac":["AC-UI-EMPTY-TURN-NOTICE-001.18","AC-UI-EMPTY-TURN-NOTICE-001.19","AC-UI-EMPTY-TURN-NOTICE-001.20"],"owner":"02-link-unanswered-question","setup":"a superseded question above enough messages to scroll it out of view","action":"send e2e:empty-turn, select Show question, reload, then send a prompt that gets a reply","expected":"the question and its answer action come into view, no message is sent, the link survives reload and disappears after the next prompt","check":"Playwright chromium and mobile-chrome","surfaces":["desktop/notice","phone/notice"]}]}
+{"version":1,"inputs":["apps/web/hooks/processed-turn-reply-outcomes.ts","apps/web/hooks/processed-unanswered-question.ts","apps/web/components/task/chat/messages/unanswered-question-link.tsx","apps/web/components/task/chat/messages/branch-recreated-warning.tsx","apps/web/hooks/use-processed-messages.ts","apps/web/hooks/use-processed-messages-reply-outcome.test.ts","apps/web/lib/utils/pending-clarification.ts", "apps/web/lib/utils/can-answer-as-new-message.test.ts","apps/web/components/task/chat/message-renderer.tsx","apps/web/components/task/chat/messages/clarification-request-message.tsx","apps/web/components/task/chat/messages/clarification-request-message.test.tsx","apps/web/components/task/chat/messages/status-message.tsx","apps/web/components/task/chat/messages/status-message.test.tsx","apps/web/src/locales/en/chat.json", "apps/web/src/locales/ru/chat.json","apps/web/src/locales/fr/chat.json","apps/web/src/locales/ja/chat.json","apps/web/src/locales/ko/chat.json","apps/web/src/locales/pseudo/chat.json","apps/web/src/locales/pt-pt/chat.json","apps/web/src/locales/zh-cn/chat.json","apps/web/src/locales/zh-hk/chat.json","apps/web/src/locales/zh-tw/chat.json","docs/public/tasks-and-workflows.md","apps/web/e2e/tests/chat/empty-turn.spec.ts","apps/web/e2e/tests/chat/mobile-empty-turn.spec.ts","apps/web/e2e/tests/chat/empty-turn-helpers.ts"],"scenarios":[{"id":"eligibility","ac":["AC-UI-EMPTY-TURN-NOTICE-001.18","AC-UI-EMPTY-TURN-NOTICE-001.20"],"owner":"02-link-unanswered-question","setup":"transcripts with pending, expired, resolved, closed, merged, late-answered and missing questions, plus several empty turns","action":"project the transcript","expected":"only the newest empty notice links, and only to the newest eligible bundle's first question","check":"Vitest projection cases","surfaces":[]},{"id":"jump-to-question","ac":["AC-UI-EMPTY-TURN-NOTICE-001.18","AC-UI-EMPTY-TURN-NOTICE-001.19","AC-UI-EMPTY-TURN-NOTICE-001.20"],"owner":"02-link-unanswered-question","setup":"a superseded question above enough messages to scroll it out of view","action":"send e2e:empty-turn, select Show question, reload, then send a prompt that gets a reply","expected":"the question and its answer action come into view, no message is sent, the link survives reload and disappears after the next prompt","check":"Playwright chromium and mobile-chrome","surfaces":["desktop/notice","phone/notice"]}]}
 ```
 
 ## Verification
@@ -132,7 +132,7 @@ below are the passing runs after the fix.
   "attempt": 1,
   "observed": "2027-01-02T11:44:46Z: projection cases pass (210 tests in 17 files)",
   "revision": "31c7efc151b36406d677225b1a6af69d54df1b8c plus uncommitted changes",
-  "digest": "168f812a1d5823c0f162c08913be5c0584cdacbe18cad5665cf77b5f74561e7a",
+  "digest": "91b304c6a34acc9ec25211f95554e5251766c9da69851d05b05b6f5c19f3f34f",
   "verdict": "pass",
   "evidence": [
    "/home/worker/.kandev/tasks/task-id-9715748e-9ee_awlo53ml/.kandev-artifacts/unanswered-question/vitest.log"
@@ -146,7 +146,7 @@ below are the passing runs after the fix.
   "attempt": 1,
   "observed": "2027-01-02T11:44:46Z: chromium 3 passed and mobile-chrome 3 passed",
   "revision": "31c7efc151b36406d677225b1a6af69d54df1b8c plus uncommitted changes",
-  "digest": "168f812a1d5823c0f162c08913be5c0584cdacbe18cad5665cf77b5f74561e7a",
+  "digest": "91b304c6a34acc9ec25211f95554e5251766c9da69851d05b05b6f5c19f3f34f",
   "verdict": "pass",
   "evidence": [
    "/home/worker/.kandev/tasks/task-id-9715748e-9ee_awlo53ml/.kandev-artifacts/unanswered-question/vitest.log",
@@ -186,7 +186,7 @@ below are the passing runs after the fix.
   "attempt": 2,
   "observed": "2027-01-02: fixup rerun of the projection suite after the missing-status fix: 108 files, 1213 tests pass",
   "revision": "31c7efc151b36406d677225b1a6af69d54df1b8c plus uncommitted changes",
-  "digest": "168f812a1d5823c0f162c08913be5c0584cdacbe18cad5665cf77b5f74561e7a",
+  "digest": "91b304c6a34acc9ec25211f95554e5251766c9da69851d05b05b6f5c19f3f34f",
   "verdict": "pass",
   "evidence": [
    "/home/worker/.kandev/tasks/task-id-9715748e-9ee_awlo53ml/.kandev-artifacts/unanswered-question/vitest-attempt2.log"
@@ -201,7 +201,7 @@ below are the passing runs after the fix.
   "attempt": 2,
   "observed": "2027-01-02: fixup rerun of chromium and mobile-chrome empty-turn specs: 3 passed each. The notice render is unchanged by the fixup, so the attempt-1 captures are reused.",
   "revision": "31c7efc151b36406d677225b1a6af69d54df1b8c plus uncommitted changes",
-  "digest": "168f812a1d5823c0f162c08913be5c0584cdacbe18cad5665cf77b5f74561e7a",
+  "digest": "91b304c6a34acc9ec25211f95554e5251766c9da69851d05b05b6f5c19f3f34f",
   "verdict": "pass",
   "evidence": [
    "/home/worker/.kandev/tasks/task-id-9715748e-9ee_awlo53ml/.kandev-artifacts/unanswered-question/e2e-chromium-attempt2.log",
