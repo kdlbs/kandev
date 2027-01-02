@@ -77,6 +77,9 @@ Reuses the existing per-user workspace scoping rule documented in
 This spec does not introduce a new permission concept; it applies the existing one to a service that
 missed it.
 
+Within a readable workspace, saving, deleting, and manual sync also need the scope defined by
+[REQ-AUTH-ROLES-AND-SCOPES-003](../../auth/requirements/roles-and-scopes.md#req-auth-roles-and-scopes-003-automation-and-workflow-sync-authority).
+
 ## Failure modes
 - **Caller lacks access to the target workspace:** the request is denied with the sanitized
   not-found response before the config store (or the sync/apply pipeline) is touched. No config

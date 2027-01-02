@@ -389,13 +389,6 @@ func (r *SpritesExecutor) logSpriteCommandHTTPError(err error) {
 		zap.String("request_id", statusErr.requestID))
 }
 
-func outputAfterRun(output *spritePrepareOutputStream, err error) ([]byte, error) {
-	if err != nil {
-		return output.Bytes(), safeSpriteCommandError(err)
-	}
-	return output.Bytes(), nil
-}
-
 func (r *SpritesExecutor) runSpriteLauncher(
 	ctx context.Context,
 	token string,

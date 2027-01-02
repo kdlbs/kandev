@@ -4,14 +4,17 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 import { StateProvider } from "@/components/state-provider";
 
 const getSubtaskCountMock = vi.hoisted(() => vi.fn());
+const getTaskArchivePreflightMock = vi.hoisted(() => vi.fn());
 const pointerState = vi.hoisted(() => ({ isFinePointer: false, isMobile: false }));
 const CONFIRM_TEST_ID = "archive-task-confirm";
+const ARCHIVE_CONFIRM_POPOVER_TEST_ID = "task-archive-confirm-popover";
 const INLINE_CONFIRMATION_TEST_ID = "task-archive-inline-confirmation";
 const CLEANUP_EFFECTS_TEST_ID = "task-cleanup-effects";
 const CLEANUP_NOTES_TEST_ID = "task-cleanup-notes";
 
 vi.mock("@/lib/api", () => ({
   getSubtaskCount: (...args: unknown[]) => getSubtaskCountMock(...args),
+  getTaskArchivePreflight: (...args: unknown[]) => getTaskArchivePreflightMock(...args),
 }));
 
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
@@ -25,6 +28,8 @@ beforeEach(() => {
   pointerState.isMobile = false;
   pointerState.isFinePointer = false;
   getSubtaskCountMock.mockReset();
+  getTaskArchivePreflightMock.mockReset();
+  getTaskArchivePreflightMock.mockResolvedValue({ repositories: [], blocked_subtasks: 0 });
 });
 
 describe("TaskArchiveConfirmation phone surfaces", () => {
@@ -264,7 +269,7 @@ describe("TaskArchiveConfirmation classification", () => {
     renderConfirmation();
     await waitFor(() => expect(getSubtaskCountMock).toHaveBeenCalledWith("task-1"));
 
-    expect(screen.queryByTestId("task-archive-confirm-popover")).toBeNull();
+    expect(screen.queryByTestId(ARCHIVE_CONFIRM_POPOVER_TEST_ID)).toBeNull();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(screen.queryByTestId(CONFIRM_TEST_ID)).toBeNull();
 
@@ -272,7 +277,7 @@ describe("TaskArchiveConfirmation classification", () => {
 
     expect(await screen.findByRole("alertdialog")).toBeTruthy();
     expect(screen.getByTestId("archive-cascade-checkbox")).toBeTruthy();
-    expect(screen.queryByTestId("task-archive-confirm-popover")).toBeNull();
+    expect(screen.queryByTestId(ARCHIVE_CONFIRM_POPOVER_TEST_ID)).toBeNull();
   });
 
   it("uses touch-sized local actions after a resolved zero-descendant result", async () => {
@@ -383,7 +388,7 @@ describe("TaskArchiveConfirmation cleanup copy", () => {
 
     renderConfirmation();
 
-    await screen.findByTestId("task-archive-confirm-popover");
+    await screen.findByTestId(ARCHIVE_CONFIRM_POPOVER_TEST_ID);
     const toggle = screen.getByRole("button", { name: "What happens to branches?" });
     expect(screen.getByTestId(CLEANUP_NOTES_TEST_ID).hidden).toBe(true);
     fireEvent.click(toggle);
@@ -411,6 +416,58 @@ describe("TaskArchiveConfirmation cleanup copy", () => {
     expect(within(sheet).getByTestId(CLEANUP_NOTES_TEST_ID).textContent).toMatch(
       /Unpublished local branches remain available/i,
     );
+  });
+});
+
+describe("TaskArchiveConfirmation archive impact", () => {
+  const impact = {
+    repositories: [
+      {
+        repository_id: "repo-web",
+        name: "web",
+        branch: "feature/login",
+        state: "dirty",
+        changed_files: 3,
+      },
+    ],
+    blocked_subtasks: 1,
+  };
+
+  it("shows resolved details in the inline confirmation", async () => {
+    getSubtaskCountMock.mockResolvedValue({ count: 0 });
+    getTaskArchivePreflightMock.mockResolvedValue(impact);
+    render(
+      <StateProvider>
+        <ConfirmationHarness
+          onConfirm={vi.fn()}
+          onOpenChange={vi.fn()}
+          renderInline={(content) => <div data-testid="inline-surface">{content}</div>}
+        />
+      </StateProvider>,
+    );
+
+    const surface = await screen.findByTestId("inline-surface");
+    expect(await within(surface).findByText("web (feature/login): 3 files")).toBeTruthy();
+    expect(
+      within(surface).getByText(
+        "1 subtask uses this workspace and has not started. It cannot start while this task is archived.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("shows resolved details in the fine-pointer popover", async () => {
+    pointerState.isFinePointer = true;
+    getSubtaskCountMock.mockResolvedValue({ count: 0 });
+    getTaskArchivePreflightMock.mockResolvedValue(impact);
+    renderConfirmation();
+
+    const popover = await screen.findByTestId(ARCHIVE_CONFIRM_POPOVER_TEST_ID);
+    expect(within(popover).getByText("web (feature/login): 3 files")).toBeTruthy();
+    expect(
+      within(popover).getByText(
+        "1 subtask uses this workspace and has not started. It cannot start while this task is archived.",
+      ),
+    ).toBeTruthy();
   });
 });
 

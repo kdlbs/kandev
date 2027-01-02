@@ -1293,7 +1293,8 @@ func (e *Executor) ResumeSessionWithOptions(
 		}
 	}
 	if session != nil && options.RequireExecutorActor {
-		if _, ok := authn.IdentityFromContext(ctx); !ok {
+		identity, ok := authn.IdentityFromContext(ctx)
+		if !ok || (!identity.Synthetic && strings.TrimSpace(identity.UserID) == "") {
 			return nil, ErrExecutorActorUnavailable
 		}
 	}

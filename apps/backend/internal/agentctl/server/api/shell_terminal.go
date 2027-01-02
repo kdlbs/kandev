@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/kandev/kandev/internal/agentctl/server/shell"
 	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/common/ptyoutput"
 	"go.uber.org/zap"
 )
 
@@ -92,44 +94,45 @@ func (s *Server) handleShellTerminalStreamWS(c *gin.Context) {
 
 	s.logger.Info("terminal shell WebSocket connected", zap.String("terminal_id", terminalID))
 
-	// Subscribe to shell output
-	outputCh := make(chan []byte, 256)
-	session.Subscribe(outputCh)
-	defer session.Unsubscribe(outputCh)
+	// Subscribe and capture replay atomically so no output falls between them.
+	buffer, output := session.Subscribe()
+	buffer = ptyoutput.StripReplay(buffer)
 
 	// Replay buffered output for immediate state
-	if buf := session.GetBufferedOutput(); len(buf) > 0 {
-		if err := conn.WriteMessage(websocket.BinaryMessage, buf); err != nil {
+	if len(buffer) > 0 {
+		if err := conn.WriteMessage(websocket.BinaryMessage, buffer); err != nil {
 			s.logger.Debug("failed to replay shell buffer", zap.Error(err))
+			session.Unsubscribe(output)
 			return
 		}
 	}
 
-	done := make(chan struct{})
-	defer close(done)
+	outputCtx, cancelOutput := context.WithCancel(c.Request.Context())
+	outputDone := make(chan struct{})
 
 	// Forward shell output to WebSocket
 	go func() {
+		defer close(outputDone)
 		for {
-			select {
-			case <-done:
+			data, err := output.Next(outputCtx)
+			if err != nil {
 				return
-			case data, ok := <-outputCh:
-				if !ok {
-					return
-				}
-				if err := conn.WriteMessage(websocket.BinaryMessage, data); err != nil {
-					s.logger.Debug("terminal shell output write error",
-						zap.String("terminal_id", terminalID),
-						zap.Error(err))
-					return
-				}
+			}
+			if err := conn.WriteMessage(websocket.BinaryMessage, data); err != nil {
+				s.logger.Debug("terminal shell output write error",
+					zap.String("terminal_id", terminalID),
+					zap.Error(err))
+				return
 			}
 		}
 	}()
 
 	// Read input from WebSocket
 	s.shellTerminalReadLoop(conn, session, terminalID)
+	cancelOutput()
+	session.Unsubscribe(output)
+	_ = conn.Close()
+	<-outputDone
 }
 
 const shellResizeByte = 0x01

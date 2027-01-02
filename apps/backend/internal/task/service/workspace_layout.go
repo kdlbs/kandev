@@ -42,6 +42,32 @@ func (s *Service) resolveInitialWorkspaceExecutorType(ctx context.Context, req *
 	return s.executorTypeFromID(ctx, executorID)
 }
 
+// requestedTaskCreationExecutorType resolves only an executor explicitly named
+// by the create request. A workspace default is intentionally not returned:
+// clone-source admission must not turn a task that did not select an executor
+// into a create-time refusal.
+func (s *Service) requestedTaskCreationExecutorType(ctx context.Context, req *CreateTaskRequest) (string, bool, error) {
+	if executorType := strings.TrimSpace(req.ExecutorType); executorType != "" {
+		return executorType, true, nil
+	}
+	profileID, executorID := requestExecutorSelectionIDs(req)
+	if profileID != "" {
+		resolvedID, err := s.executorIDFromProfile(ctx, profileID)
+		if err != nil {
+			return "", true, err
+		}
+		executorID = resolvedID
+	}
+	if executorID == "" {
+		return "", false, nil
+	}
+	executorType, err := s.executorTypeFromID(ctx, executorID)
+	if err != nil {
+		return "", true, err
+	}
+	return executorType, true, nil
+}
+
 func requestExecutorSelectionIDs(req *CreateTaskRequest) (string, string) {
 	profileID := strings.TrimSpace(req.ExecutorProfileID)
 	if profileID == "" {

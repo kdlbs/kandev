@@ -43,6 +43,22 @@ func observedLogsContain(logs *observer.ObservedLogs, message string) bool {
 	return false
 }
 
+func TestRingBufferStampsStrictlyIncrease(t *testing.T) {
+	rb := newRingBuffer(1 << 20)
+	var previous time.Time
+	for range 1000 {
+		stamped := rb.append(ProcessOutputChunk{Data: "x"})
+		if !stamped.Timestamp.After(previous) {
+			t.Fatalf("stamp %v does not follow %v", stamped.Timestamp, previous)
+		}
+		previous = stamped.Timestamp
+	}
+	chunks := rb.snapshot()
+	if last := chunks[len(chunks)-1].Timestamp; !last.Equal(previous) {
+		t.Fatalf("snapshot ends at %v, want %v", last, previous)
+	}
+}
+
 func TestRingBufferTrimsOldest(t *testing.T) {
 	buffer := newRingBuffer(10)
 	buffer.append(ProcessOutputChunk{Stream: "stdout", Data: "hello", Timestamp: time.Now()}) // 5

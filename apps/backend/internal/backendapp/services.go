@@ -872,6 +872,7 @@ func initAutomationWiring(
 	automationComponents.Service.SetTaskDeleter(&automationTaskDeleterAdapter{svc: taskSvc})
 	// Per-user workspace scoping for the automation HTTP/WS surface.
 	automationComponents.Service.SetWorkspaceAuthorizer(taskSvc.AuthorizeWorkspaceAccess)
+	automationComponents.Service.SetWorkspaceScopeAuthorizer(taskSvc.AuthorizeWorkspaceScope)
 	taskSvc.SetAutomationCredentialRunAccessChecker(automationComponents.Service.ProtectedAutomationRunAccessForTask)
 	taskSvc.SetAutomationCredentialRunUseChecker(automationComponents.Service.ProtectedAutomationRunUseAccessForTask)
 	taskSvc.SetAutomationCredentialRunCreatorLookup(automationComponents.Service.ProtectedCreatorForRun)
@@ -1787,6 +1788,7 @@ func initWorkflowSyncServiceRequired(
 		return nil, nil, fmt.Errorf("workflow-sync store: %w", err)
 	}
 	svc.SetWorkspaceAuthorizer(taskSvc.AuthorizeWorkspaceAccess)
+	svc.SetWorkspaceScopeAuthorizer(taskSvc.AuthorizeWorkspaceScope)
 	if workflowSvc != nil {
 		svc.SetBlockerResolver(workflowSvc)
 	}

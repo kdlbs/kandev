@@ -93,13 +93,6 @@ func newRichOutputFileServer(t *testing.T, publisher *fakeRichOutputFilePublishe
 	return s
 }
 
-func storedRichOutputResult(t *testing.T, card *streams.RichOutput) *mcp.CallToolResult {
-	t.Helper()
-	result, ok := card.Result.(*mcp.CallToolResult)
-	require.True(t, ok, "stored result should be a CallToolResult")
-	return result
-}
-
 func TestRichOutputFilesRejectsKnownMissingFilesBeforePublication(t *testing.T) {
 	publisher := &fakeRichOutputFilePublisher{
 		enabled: true,

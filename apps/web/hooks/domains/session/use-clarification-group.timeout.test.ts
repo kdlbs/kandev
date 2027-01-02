@@ -47,7 +47,7 @@ function setupFetchMock() {
 describe("useClarificationGroup — bounded submission", () => {
   beforeEach(setupFetchMock);
 
-  it("aborts a non-resolving submit after 40 seconds, preserves answers, and releases retry", async () => {
+  it("aborts a non-resolving submit after 60 seconds, preserves answers, and releases retry", async () => {
     vi.useFakeTimers();
     try {
       let signal: AbortSignal | undefined;
@@ -72,11 +72,11 @@ describe("useClarificationGroup — bounded submission", () => {
       const settled = Promise.race([
         submit.then(() => true),
         new Promise<boolean>((resolve) => {
-          setTimeout(() => resolve(false), 40_001);
+          setTimeout(() => resolve(false), 60_001);
         }),
       ]);
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(40_001);
+        await vi.advanceTimersByTimeAsync(60_001);
       });
       expect(await settled).toBe(true);
 
@@ -91,6 +91,10 @@ describe("useClarificationGroup — bounded submission", () => {
       vi.useRealTimers();
     }
   });
+});
+
+describe("useClarificationGroup — retryable responses", () => {
+  beforeEach(setupFetchMock);
 
   it("treats the backend 503 envelope as retryable while retaining the answer", async () => {
     fetchMock.mockResolvedValueOnce(
@@ -116,6 +120,33 @@ describe("useClarificationGroup — bounded submission", () => {
       selected_options: ["o1"],
     });
   });
+
+  it.each(["session_resuming", "session_recovery_required"] as const)(
+    "keeps the typed %s 503 code for shared retry messaging",
+    async (code) => {
+      fetchMock.mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "retry", code }), { status: 503 }),
+      );
+      const { result } = renderHook(() => useClarificationGroup([clarMessage()]));
+
+      await act(async () => {
+        await result.current.submitCollected({
+          q1: { question_id: "q1", selected_options: ["o1"] },
+        });
+      });
+
+      expect(result.current.submitState).toBe("error");
+      expect(result.current.lastResult?.errorCode).toBe(code);
+      expect(result.current.answers.q1).toEqual({
+        question_id: "q1",
+        selected_options: ["o1"],
+      });
+    },
+  );
+});
+
+describe("useClarificationGroup — malformed 200 response", () => {
+  beforeEach(setupFetchMock);
 
   it("treats a malformed 200 body as retryable without applying optimistic success", async () => {
     fetchMock.mockResolvedValueOnce(new Response("not json", { status: 200 }));

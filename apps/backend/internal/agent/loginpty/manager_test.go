@@ -2,7 +2,9 @@ package loginpty
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"io"
 	"sync"
 	"testing"
 	"time"
@@ -33,22 +35,18 @@ func waitForSessionRemoved(t *testing.T, mgr *Manager, sessionID string) {
 
 // drainOutput consumes the subscriber channel until it closes; returns all bytes received.
 func drainOutput(sess *Session) []byte {
-	ch := make(chan []byte, 32)
-	sess.Subscribe(ch)
-	defer sess.Unsubscribe(ch)
+	replay, queue := sess.Subscribe()
+	defer sess.Unsubscribe(queue)
 
-	var buf bytes.Buffer
-	deadline := time.After(2 * time.Second)
+	buf := bytes.NewBuffer(replay)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
 	for {
-		select {
-		case data, ok := <-ch:
-			if !ok {
-				return buf.Bytes()
-			}
-			buf.Write(data)
-		case <-deadline:
+		data, err := queue.Next(ctx)
+		if errors.Is(err, io.EOF) || err != nil {
 			return buf.Bytes()
 		}
+		buf.Write(data)
 	}
 }
 

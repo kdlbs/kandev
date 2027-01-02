@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { StateProvider, useAppStoreApi } from "@/components/state-provider";
 import * as api from "@/lib/api";
 import { ApiError } from "@/lib/api/client";
+import { announceTaskUnarchived } from "@/lib/tasks/task-unarchived-events";
 import { taskId, workflowId, workspaceId, type Task } from "@/lib/types/http";
 import { TaskLoadErrorState, useTaskDetails } from "./task-page-content";
 import { TaskNavigationReadFeedback } from "./task-navigation-read-feedback";
@@ -18,6 +19,7 @@ afterEach(() => {
 const TASK_A = "task-a";
 const TASK_B = "task-b";
 const TASK_CREATED_AT = "2026-07-18T00:00:00Z";
+const ARCHIVED_ROUTE_TASK_TITLE = "Archived route task";
 const CURRENT_TASK_TITLE = "Current task";
 const REFRESHED_TASK_TITLE = "Refreshed task";
 const RECOVERED_TASK_TITLE = "Recovered task";
@@ -442,7 +444,7 @@ describe("useTaskDetails unarchive refresh", () => {
   it("refreshes the route task after unarchive before active-task hydration", async () => {
     const archivedTask = {
       id: taskId(TASK_A),
-      title: "Archived route task",
+      title: ARCHIVED_ROUTE_TASK_TITLE,
       description: "Task details",
       workflow_id: workflowId("workflow-1"),
       workflow_step_id: "step-1",
@@ -474,7 +476,7 @@ describe("useTaskDetails unarchive refresh", () => {
   it("refreshes the route task when the global selection is stale after unarchive", async () => {
     const archivedTask = {
       id: taskId(TASK_A),
-      title: "Archived route task",
+      title: ARCHIVED_ROUTE_TASK_TITLE,
       archived_at: "2026-07-18T00:00:00Z",
     } as Task;
     const fetchTask = vi
@@ -497,7 +499,7 @@ describe("useTaskDetails unarchive refresh", () => {
   it("does not let an older task refresh restore the archived state", async () => {
     const archivedTask = {
       id: taskId(TASK_A),
-      title: "Archived route task",
+      title: ARCHIVED_ROUTE_TASK_TITLE,
       archived_at: TASK_CREATED_AT,
     } as Task;
     const unarchivedTask = { ...archivedTask, archived_at: null };
@@ -536,6 +538,32 @@ describe("useTaskDetails unarchive refresh", () => {
       await olderRequest;
     });
     expect(result.current.task?.archived_at).toBeNull();
+  });
+});
+
+describe("useTaskDetails unarchive events", () => {
+  it("refreshes the open task after a list surface unarchives it", async () => {
+    const archivedTask = {
+      id: taskId(TASK_A),
+      title: ARCHIVED_ROUTE_TASK_TITLE,
+      archived_at: TASK_CREATED_AT,
+    } as Task;
+    const fetchTask = vi
+      .spyOn(api, "fetchTask")
+      .mockResolvedValue({ ...archivedTask, archived_at: null });
+    const { result } = renderHook(() => useTaskDetails(null, archivedTask), {
+      wrapper: createStateWrapper({ tasks: { activeTaskId: null } }),
+    });
+
+    act(() => announceTaskUnarchived(TASK_A));
+
+    await waitFor(() =>
+      expect(fetchTask).toHaveBeenCalledWith(TASK_A, {
+        cache: "no-store",
+        init: { signal: expect.any(AbortSignal) },
+      }),
+    );
+    await waitFor(() => expect(result.current.task?.archived_at).toBeNull());
   });
 });
 

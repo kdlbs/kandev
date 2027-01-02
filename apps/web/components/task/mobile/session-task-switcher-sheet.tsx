@@ -190,6 +190,7 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
     navigate,
     pageTasks: data.tasksWithRepositories,
     surfaceOpen: open,
+    refreshTasks: data.page.refresh,
   });
   const rename = useMobileTaskRename();
   const edit = useSidebarTaskEdit(data.allTasks);

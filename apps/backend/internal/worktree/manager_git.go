@@ -15,6 +15,8 @@ import (
 	"github.com/kandev/kandev/internal/common/subproc"
 )
 
+const gitBooleanTrue = "true"
+
 // pullRequestSnapshotRef is internal state owned by Kandev. Keeping PR heads
 // outside refs/remotes/origin prevents ordinary remote pruning or a user branch
 // named pr/<N> from changing the commit selected for a task launch.
@@ -288,28 +290,42 @@ func (m *Manager) prepareBranchFromRefreshedOrigin(
 	return m.selectContainingRef(ctx, repoPath, localBranch, remoteRef)
 }
 
-// Branch recovery statuses reported by BranchRecoveryStatus.
+// Branch recovery statuses reported after checking recorded local refs.
 const (
 	BranchStatusLocal   = "local"
 	BranchStatusRemote  = "remote"
 	BranchStatusMissing = "missing"
+	BranchStatusChanged = "changed"
+	BranchStatusUnknown = "unknown"
 )
 
 // BranchRecoveryStatus reports where a worktree branch still exists:
 // "local" when refs/heads/<branch> resolves, "remote" when only the
-// remote-tracking ref refs/remotes/origin/<branch> does, "missing"
-// otherwise. Offline-friendly best-effort probe — it inspects local refs
-// only (no network), so a remote-tracking ref that was deleted upstream
-// but not yet pruned still reports "remote"; the recreate-time fetch is
-// the authoritative check.
+// remote-tracking ref refs/remotes/origin/<branch> does, "missing" when both
+// refs were checked and neither exists, and "unknown" when a check fails.
+// Offline-friendly best-effort probe — it inspects local refs only (no
+// network), so a remote-tracking ref that was deleted upstream but not yet
+// pruned still reports "remote"; the recreate-time fetch is authoritative.
 func (m *Manager) BranchRecoveryStatus(ctx context.Context, repoPath, branch string) string {
+	return m.branchRecoveryStatus(ctx, repoPath, branch)
+}
+
+func (m *Manager) branchRecoveryStatus(ctx context.Context, repoPath, branch string) string {
 	if repoPath == "" || branch == "" {
-		return BranchStatusMissing
+		return BranchStatusUnknown
 	}
-	if exists, err := m.branchExists(ctx, repoPath, "refs/heads/"+branch); err == nil && exists {
+	localExists, err := m.branchExists(ctx, repoPath, "refs/heads/"+branch)
+	if err != nil {
+		return BranchStatusUnknown
+	}
+	if localExists {
 		return BranchStatusLocal
 	}
-	if exists, err := m.branchExists(ctx, repoPath, "refs/remotes/origin/"+branch); err == nil && exists {
+	remoteExists, err := m.branchExists(ctx, repoPath, "refs/remotes/origin/"+branch)
+	if err != nil {
+		return BranchStatusUnknown
+	}
+	if remoteExists {
 		return BranchStatusRemote
 	}
 	return BranchStatusMissing
@@ -319,7 +335,7 @@ func (m *Manager) BranchRecoveryStatus(ctx context.Context, repoPath, branch str
 // persisted exact head before reporting status. It performs no fetch.
 func (m *Manager) RecoverBranchStatus(ctx context.Context, wt *Worktree) string {
 	if wt == nil || wt.RepositoryPath == "" || wt.Branch == "" {
-		return BranchStatusMissing
+		return BranchStatusUnknown
 	}
 	repoLock := m.getRepoLock(wt.RepositoryPath)
 	repoLock.Lock()
@@ -328,13 +344,56 @@ func (m *Manager) RecoverBranchStatus(ctx context.Context, wt *Worktree) string 
 		m.releaseRepoLock(wt.RepositoryPath)
 	}()
 	branchRef := "refs/heads/" + wt.Branch
-	if exists, err := m.branchExists(ctx, wt.RepositoryPath, branchRef); err == nil && exists {
+	localExists, err := m.branchExists(ctx, wt.RepositoryPath, branchRef)
+	if err != nil {
+		return BranchStatusUnknown
+	}
+	if localExists {
 		return m.existingRecoveredBranchStatus(ctx, wt, branchRef)
 	}
-	if m.restoreManagedBranchFromRecoveryHeadLocked(ctx, wt) == nil && wt.RecoveryHeadSHA != "" {
+	if status := m.restoreMissingManagedBranch(ctx, wt, branchRef); status != "" {
+		return status
+	}
+	remoteExists, remoteErr := m.branchExists(ctx, wt.RepositoryPath, "refs/remotes/origin/"+wt.Branch)
+	if remoteErr != nil {
+		return BranchStatusUnknown
+	}
+	if remoteExists {
+		return BranchStatusRemote
+	}
+	return BranchStatusMissing
+}
+
+func (m *Manager) restoreMissingManagedBranch(ctx context.Context, wt *Worktree, branchRef string) string {
+	if wt.BranchOwner != BranchOwnerManaged || wt.RecoveryHeadSHA == "" {
+		return ""
+	}
+	recoveryHeadExists, err := m.branchExists(ctx, wt.RepositoryPath, wt.RecoveryHeadSHA+"^{commit}")
+	if err != nil {
+		return BranchStatusUnknown
+	}
+	if !recoveryHeadExists {
+		return ""
+	}
+	if err := m.restoreManagedBranchFromRecoveryHeadLocked(ctx, wt); err == nil {
 		return BranchStatusLocal
 	}
-	return m.BranchRecoveryStatus(ctx, wt.RepositoryPath, wt.Branch)
+	return m.statusAfterFailedManagedBranchRestore(ctx, wt, branchRef)
+}
+
+func (m *Manager) statusAfterFailedManagedBranchRestore(ctx context.Context, wt *Worktree, branchRef string) string {
+	localExists, err := m.branchExists(ctx, wt.RepositoryPath, branchRef)
+	if err != nil || !localExists {
+		return BranchStatusUnknown
+	}
+	current, err := m.resolveCommit(ctx, wt.RepositoryPath, branchRef)
+	if err != nil {
+		return BranchStatusUnknown
+	}
+	if !strings.EqualFold(current, wt.RecoveryHeadSHA) {
+		return BranchStatusChanged
+	}
+	return BranchStatusLocal
 }
 
 func (m *Manager) existingRecoveredBranchStatus(ctx context.Context, wt *Worktree, branchRef string) string {
@@ -342,11 +401,15 @@ func (m *Manager) existingRecoveredBranchStatus(ctx context.Context, wt *Worktre
 		return BranchStatusLocal
 	}
 	current, err := m.resolveCommit(ctx, wt.RepositoryPath, branchRef)
-	if err != nil || !strings.EqualFold(current, wt.RecoveryHeadSHA) {
-		return BranchStatusMissing
+	if err != nil {
+		return BranchStatusUnknown
 	}
-	if m.finalizeRestoredManagedBranch(ctx, wt, current) != nil {
-		return BranchStatusMissing
+	if !strings.EqualFold(current, wt.RecoveryHeadSHA) {
+		return BranchStatusChanged
+	}
+	if err := m.finalizeRestoredManagedBranch(ctx, wt, current); err != nil {
+		m.logger.Warn("branch recovery metadata finalization failed after exact branch verification",
+			zap.String("worktree_id", wt.ID), zap.String("branch", wt.Branch), zap.Error(err))
 	}
 	return BranchStatusLocal
 }
@@ -437,6 +500,14 @@ func (m *Manager) currentBranch(ctx context.Context, repoPath string) string {
 		return ""
 	}
 	return strings.TrimSpace(string(output))
+}
+
+func (m *Manager) isBareRepository(ctx context.Context, repoPath string) (bool, error) {
+	output, err := m.runBoundedGitInspect(ctx, repoPath, "rev-parse", "--is-bare-repository")
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(output) == gitBooleanTrue, nil
 }
 
 func (m *Manager) newNonInteractiveGitCmd(ctx context.Context, repoPath string, args ...string) *exec.Cmd {
@@ -766,9 +837,20 @@ func (m *Manager) resolveLocalBaseRefWithOutcome(
 ) (baseSyncOutcome, error) {
 	remoteRef := "origin/" + localBranch
 	if m.currentBranch(ctx, repoPath) == baseBranch {
-		return m.pullCurrentBranchWithOutcome(
-			ctx, repoPath, baseBranch, remoteRef, stepName, onProgress, localBaseExists, preferRemoteOnDivergence,
-		)
+		isBare, probeErr := m.isBareRepository(ctx, repoPath)
+		if probeErr != nil && ctx.Err() != nil {
+			return baseSyncOutcome{}, m.failBaseBranchProbe(ctx, stepName, baseBranch, onProgress, probeErr)
+		}
+		// An uncertain probe keeps the pull policy; it never selects a base.
+		if probeErr != nil || !isBare {
+			return m.pullCurrentBranchWithOutcome(
+				ctx, repoPath, baseBranch, remoteRef, stepName, onProgress, localBaseExists, preferRemoteOnDivergence,
+			)
+		}
+		m.logger.Info("base pull skipped for bare source repository",
+			zap.String("repository_path", repoPath),
+			zap.String("branch", baseBranch),
+			zap.String("reason", "source_repository_is_bare"))
 	}
 	resolved, err := m.selectContainingRef(ctx, repoPath, baseBranch, remoteRef)
 	if err != nil {

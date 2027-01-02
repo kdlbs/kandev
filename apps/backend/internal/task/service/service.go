@@ -81,6 +81,11 @@ type WorktreeProvider interface {
 	GetAllByTaskID(ctx context.Context, taskID string) ([]*worktree.Worktree, error)
 }
 
+// WorktreeBranchHistoryProvider reads retained branch records after cleanup.
+type WorktreeBranchHistoryProvider interface {
+	ListBranchHistoryByTaskID(ctx context.Context, taskID string) ([]*worktree.Worktree, error)
+}
+
 // WorktreeCleanupIdentityProvider captures immutable checkout identities before
 // a durable cleanup snapshot is stored. Implementations that do not provide it
 // remain compatible with legacy cleanup wiring, which uses the older live-state

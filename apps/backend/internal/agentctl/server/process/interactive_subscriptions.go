@@ -2,45 +2,50 @@ package process
 
 import (
 	"fmt"
-	"strings"
 	"sync"
 
 	"github.com/google/uuid"
+	"github.com/kandev/kandev/internal/common/ptyoutput"
+	"go.uber.org/zap"
 )
 
 // SubscribeOutput captures replay and subscribes under the same output lock.
-// A slow consumer is disconnected instead of blocking PTY draining.
-func (r *InteractiveRunner) SubscribeOutput(processID string) ([]byte, <-chan []byte, func(), error) {
+func (r *InteractiveRunner) SubscribeOutput(processID string) ([]byte, *ptyoutput.Queue, func(), error) {
 	proc, ok := r.get(processID)
 	if !ok {
 		return nil, nil, nil, fmt.Errorf("process not found")
 	}
+	queue := ptyoutput.NewQueue()
+	queue.OnDrop = func(bytes int) {
+		r.logger.Debug("terminal viewer fell behind, dropped oldest output",
+			zap.String("process_id", processID), zap.Int("bytes", bytes))
+	}
 	proc.outputMu.Lock()
-	defer proc.outputMu.Unlock()
-	var buffer strings.Builder
+	var replay []byte
 	for _, chunk := range proc.buffer.snapshot() {
-		buffer.WriteString(chunk.Data)
+		replay = append(replay, chunk.Data...)
 	}
 	id := uuid.NewString()
-	channel := make(chan []byte, 64)
 	select {
 	case <-proc.outputDone:
-		close(channel)
+		queue.Close()
 	default:
-		proc.outputSubscribers[id] = channel
+		proc.outputSubscribers[id] = queue
 	}
+	proc.outputMu.Unlock()
+
 	var once sync.Once
 	release := func() {
 		once.Do(func() {
 			proc.outputMu.Lock()
-			defer proc.outputMu.Unlock()
-			if ch, ok := proc.outputSubscribers[id]; ok {
+			if subscribed, ok := proc.outputSubscribers[id]; ok {
 				delete(proc.outputSubscribers, id)
-				close(ch)
+				subscribed.Close()
 			}
+			proc.outputMu.Unlock()
 		})
 	}
-	return []byte(buffer.String()), channel, release, nil
+	return replay, queue, release, nil
 }
 
 func (r *InteractiveRunner) HasOutputSubscribers(processID string) bool {
@@ -57,22 +62,17 @@ func (r *InteractiveRunner) bufferAndPublishOutput(proc *interactiveProcess, chu
 	proc.outputMu.Lock()
 	defer proc.outputMu.Unlock()
 	proc.buffer.append(chunk)
-	for id, ch := range proc.outputSubscribers {
-		select {
-		case ch <- append([]byte(nil), data...):
-		default:
-			delete(proc.outputSubscribers, id)
-			close(ch)
-		}
+	for _, queue := range proc.outputSubscribers {
+		queue.Push(data)
 	}
 }
 
 func (r *InteractiveRunner) closeOutputSubscriptions(proc *interactiveProcess) {
 	proc.outputMu.Lock()
 	defer proc.outputMu.Unlock()
-	for id, ch := range proc.outputSubscribers {
+	for id, queue := range proc.outputSubscribers {
 		delete(proc.outputSubscribers, id)
-		close(ch)
+		queue.Close()
 	}
 }
 

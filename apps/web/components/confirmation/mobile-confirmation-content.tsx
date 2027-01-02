@@ -15,7 +15,12 @@ import { Button } from "@kandev/ui/button";
 const ACTION_BUTTON_CLASS = [
   "h-auto max-md:h-auto [@media(pointer:coarse)]:h-auto [@media(any-pointer:coarse)]:h-auto",
   "min-h-12 max-md:min-h-12 [@media(any-pointer:coarse)]:min-h-12",
-  "w-full cursor-pointer whitespace-normal px-4 py-3 text-sm",
+  "w-full min-w-0 shrink cursor-pointer whitespace-normal px-4 py-3 text-sm",
+].join(" ");
+
+const FOOTER_CLASS = [
+  "flex shrink-0 flex-col gap-2 px-4 pt-5 pb-[max(1rem,env(safe-area-inset-bottom))]",
+  "[@media(max-height:360px)]:flex-row-reverse [@media(max-height:360px)]:pt-3",
 ].join(" ");
 
 export type MobileConfirmationContentProps = {
@@ -178,7 +183,7 @@ export function MobileConfirmationContent({
         </div>
         {children}
       </div>
-      <footer className="flex shrink-0 flex-col gap-2 px-4 pt-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <footer className={FOOTER_CLASS}>
         <MobileConfirmationActions
           cancelFirst={cancelFirst}
           cancelLabel={cancelLabel}

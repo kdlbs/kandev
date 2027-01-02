@@ -29,6 +29,7 @@ const baseArgs = {
   },
   onEdit: vi.fn(),
   onArchive: vi.fn(),
+  onUnarchive: vi.fn(),
   onDelete: vi.fn(),
   onDetach: vi.fn(),
   parentTaskId: "parent-1",
@@ -150,12 +151,13 @@ describe("buildTaskActionsMenuEntries — in-flight disabling (AC-TASKS-TASK-ACT
 describe("buildTaskActionsMenuEntries — archived tier", () => {
   afterEach(() => pluginRegistry.unregisterPlugin(PLUGIN_ID));
 
-  it("presents Delete alone with no leading separator when no plugin action is admitted", () => {
+  it("presents Unarchive directly before Delete with no leading separator", () => {
     const entries = buildTaskActionsMenuEntries("archived", baseArgs);
-    expect(itemKeys(entries)).toEqual(["delete"]);
+    expect(itemKeys(entries)).toEqual(["unarchive", "delete"]);
+    expect(entries[0]).toMatchObject({ disabled: false, onSelect: baseArgs.onUnarchive });
   });
 
-  it("presents admitted plugin primary actions, a separator, then Delete", () => {
+  it("presents admitted plugin primary actions, then Unarchive and Delete", () => {
     pluginRegistry.forPlugin(PLUGIN_ID).registerTaskMenuAction({
       id: "primary-action",
       group: "primary",
@@ -167,6 +169,7 @@ describe("buildTaskActionsMenuEntries — archived tier", () => {
     expect(itemKeys(entries)).toEqual([
       `plugin-primary-${PLUGIN_ID}:primary-action`,
       REMOVE_SEPARATOR,
+      "unarchive",
       "delete",
     ]);
   });
@@ -177,6 +180,14 @@ describe("buildTaskActionsMenuEntries — archived tier", () => {
     for (const omitted of ["edit", "move-to", "change-workflow", "link", "archive", "detach"]) {
       expect(keys).not.toContain(omitted);
     }
+  });
+
+  it("disables Unarchive while the task is already being restored", () => {
+    const entries = buildTaskActionsMenuEntries("archived", {
+      ...baseArgs,
+      isUnarchiving: true,
+    });
+    expect(entries.find((entry) => entry.key === "unarchive")).toMatchObject({ disabled: true });
   });
 });
 

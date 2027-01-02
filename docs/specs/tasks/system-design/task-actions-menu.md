@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: tasks
 requirements:
   - REQ-TASKS-TASK-ACTIONS-MENU-001
@@ -169,15 +169,17 @@ accident. `AC-TASKS-TASK-ACTIONS-MENU-002.4a` resolves the overlap in one
 direction: archived wins, and Archive is not offered on a task that is already
 archived.
 
-The archived entry set is therefore the admitted plugin primary actions, a
-separator, and Delete -- stated in full because the card menu has no archived
-branch for it to inherit from (`buildKanbanCardMenuEntries` takes no archived
+The archived entry set is therefore the admitted plugin primary actions, an
+optional separator when at least one primary plugin action is visible,
+Unarchive, and Delete -- stated in full because the card menu has no
+archived branch for it to inherit from (`buildKanbanCardMenuEntries` takes no archived
 input). "Admitted" is the ordinary `visible(context)` result in registration
 order; the plugin task-menu context carries no archived signal and this design
 does not add one, so archived-awareness stays the plugin's own concern.
 
 The detail surface already receives `isArchived`, so no new input is needed to
-evaluate this branch.
+evaluate this branch. Unarchive calls the shared hook from
+[Task unarchive](task-unarchive.md) and needs no board row.
 
 **Accessible names and test ids.** Both triggers use the existing
 `More options` string. Because the preview renders beside a board whose cards
@@ -214,36 +216,36 @@ exist in `en`, `pt-pt`, `zh-cn`, `zh-tw`, `zh-hk`, and `pseudo`.
      archive-and-switch and remove-from-board flows, which pick the next
      eligible task or fall back to the task overview.
 4a. Escape while a preview menu is open must close only the menu
-   (`AC-TASKS-TASK-ACTIONS-MENU-001.11`). The preview panel's own Escape
-   handler is currently a bare `window` keydown listener that does not consult
-   `defaultPrevented`, so without a change it would close the panel on the same
-   keypress that closes the menu. The panel's handler is the one that changes:
-   it must ignore an Escape the open menu has already handled. The menu
-   primitive's own Escape behavior is not modified.
+    (`AC-TASKS-TASK-ACTIONS-MENU-001.11`). The preview panel's own Escape
+    handler is currently a bare `window` keydown listener that does not consult
+    `defaultPrevented`, so without a change it would close the panel on the same
+    keypress that closes the menu. The panel's handler is the one that changes:
+    it must ignore an Escape the open menu has already handled. The menu
+    primitive's own Escape behavior is not modified.
 4b. The preview panel re-renders with a different subject task rather than
-   unmounting, so an open menu can outlive the task it was opened on, and its
-   terminal entries include Delete. Both triggers therefore use the default
-   modal dropdown behavior the card already uses, so a single outside click
-   dismisses the menu rather than also landing on another card; and the preview
-   additionally closes its menu when the subject's identity changes
-   (`AC-TASKS-TASK-ACTIONS-MENU-004.5a`). Modality alone is not relied on: it is
-   a presentation default a later `modal={false}` could remove, whereas the
-   identity check is behavioral. That check compares the subject's task *id*
-   across renders, never the identity of the task object: `useSelectedTask`
-   memoizes on the board's task collections and returns a freshly constructed
-   object, so its result gets a new reference whenever any task on the board
-   changes while the selected id stays put. Keying the close on the object would
-   therefore close the menu on unrelated board churn and contradict
-   `AC-TASKS-TASK-ACTIONS-MENU-002.6`, which requires an open menu to survive an
-   in-place entry update. The detail route remounts on navigation and needs
-   neither.
+    unmounting, so an open menu can outlive the task it was opened on, and its
+    terminal entries include Delete. Both triggers therefore use the default
+    modal dropdown behavior the card already uses, so a single outside click
+    dismisses the menu rather than also landing on another card; and the preview
+    additionally closes its menu when the subject's identity changes
+    (`AC-TASKS-TASK-ACTIONS-MENU-004.5a`). Modality alone is not relied on: it is
+    a presentation default a later `modal={false}` could remove, whereas the
+    identity check is behavioral. That check compares the subject's task *id*
+    across renders, never the identity of the task object: `useSelectedTask`
+    memoizes on the board's task collections and returns a freshly constructed
+    object, so its result gets a new reference whenever any task on the board
+    changes while the selected id stays put. Keying the close on the object would
+    therefore close the menu on unrelated board churn and contradict
+    `AC-TASKS-TASK-ACTIONS-MENU-002.6`, which requires an open menu to survive an
+    in-place entry update. The detail route remounts on navigation and needs
+    neither.
 5. On a move: the subject task alone is moved. Both surfaces stay on the task.
    The detail top bar's stepper re-reads the current step from state.
 5a. If the board row is lost while a Move to submenu is open, the live demotion
-  of `AC-TASKS-TASK-ACTIONS-MENU-002.6` removes the submenu's parent entry. A
-  Change workflow form stays open because it has its own task snapshot; if the
-  task changes before submit, its version check refreshes the source and keeps
-  the user's valid draft for review. The shared form contract owns this recovery.
+    of `AC-TASKS-TASK-ACTIONS-MENU-002.6` removes the submenu's parent entry. A
+    Change workflow form stays open because it has its own task snapshot; if the
+    task changes before submit, its version check refreshes the source and keeps
+    the user's valid draft for review. The shared form contract owns this recovery.
 6. Edit opens the existing edit dialog seeded from the subject task; save uses
    the existing task update contract.
 

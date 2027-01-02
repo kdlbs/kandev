@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
 const appState = vi.hoisted(() => ({
   processes: {
     devProcessBySessionId: {} as Record<string, string>,
+    outputStartByProcessId: {} as Record<string, number>,
     processesById: {} as Record<string, ProcessStatusEntry>,
   },
   upsertProcessStatus: vi.fn(),

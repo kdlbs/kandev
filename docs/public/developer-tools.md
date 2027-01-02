@@ -362,7 +362,6 @@ Markdown files open in Preview by default on desktop and phones. To start new fi
 
 In the same section, set **Markdown preview width** to **Compact** (the default), **Wide**, or **Full**. Choose **Full** to use all available panel space for a wide table or diagram. Save the change to update open file previews and Markdown previews in Review. You can set the width even when files open in source view.
 
-
 **Files** shows Git-ignored files by default, in muted text. Clear **Show ignored files** in **View settings** (the gear button in the **Files** toolbar) to hide them from the tree and from file search. **Changes** has its own setting, described in [Ignored files](git-operations.md#ignored-files).
 
 To open a task folder in your file manager, open the **Open in editor** dropdown in the task toolbar and select **Open folder**. On a phone, use **Files → View settings → Open workspace folder**. For tasks with several worktrees, choose the repository and branch to open.
@@ -529,6 +528,12 @@ When tasks share a workspace or execution environment, each task keeps its own o
 
 When you scroll up in a task terminal or desktop dev-server output, select **Jump to latest output** to return to the newest output. The action disappears at the bottom. New output does not pull you away from the scrollback you are reading.
 
+Desktop dev-server output keeps moving after its 2 MiB display buffer fills. A panel that falls behind the retained output resets to the latest available text.
+
+In a CLI-passthrough agent terminal, **Shift+Enter** adds a line to the prompt. It does not change Enter behavior in a shell terminal.
+
+Programs can copy text to the system clipboard from a focused task, agent, Quick, or login terminal. Terminal programs cannot read clipboard contents, and replayed output does not repeat copy requests. A browser may refuse a write when it needs a recent user gesture; terminal output and input continue normally.
+
 Do not confuse a user terminal with a CLI-passthrough agent tab: both use PTYs, but only the agent tab is the agent's native interface. `Cmd/Ctrl+J` toggles the bottom terminal area.
 
 ![Settings > Preferences > Terminal & Editors showing shell, terminal font, font size, and link settings.](../screenshots/settings-terminal.png)
@@ -540,7 +545,7 @@ Open **Settings > Preferences > Terminal & Editors** (`/settings/preferences/ter
 - font size, default 13 px and allowed range 8–24 px;
 - URL handling, which defaults to a new browser tab and can instead use Kandev's built-in browser panel.
 
-Shell changes apply whenever a new or restarted terminal is created, including inside an existing task. Only an already-live PTY keeps its current shell. A custom shell must exist in the task environment. Terminal fonts other than Fira Code and JetBrains Mono render only on devices where they are installed. Commands can behave differently from your login shell because the executor may use another user, `PATH`, credentials, working directory, or startup files.
+Changing the font family or size updates open task, agent, and dev-server terminals while preserving their output and connection. Shell changes apply whenever a new or restarted terminal is created, including inside an existing task. Only an already-live PTY keeps its current shell. A custom shell must exist in the task environment. Terminal fonts other than Fira Code and JetBrains Mono render only on devices where they are installed. Commands can behave differently from your login shell because the executor may use another user, `PATH`, credentials, working directory, or startup files.
 
 If no terminal can be created, wait for the task environment to become ready and confirm its executor is reachable. If a reopened terminal is dead, create a new one; the original PTY or remote connection may have exited.
 

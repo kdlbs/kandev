@@ -21,6 +21,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/registry"
 	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/common/ptyoutput"
 	"github.com/kandev/kandev/internal/common/wsinput"
 	"github.com/kandev/kandev/internal/common/wskeepalive"
 	"github.com/kandev/kandev/internal/executors/policy"
@@ -441,14 +442,35 @@ func (h *Handlers) handleStream(c *gin.Context) {
 		stopKeepalive()
 	}()
 
-	// Send buffered output up-front so a late-joining UI catches up.
-	if buf := sess.BufferedOutput(); len(buf) > 0 {
-		_ = conn.WriteMessage(gorillaws.BinaryMessage, buf)
+	// Subscribe before sending replay so no output falls between replay and live.
+	replay, output := sess.Subscribe()
+	defer sess.Unsubscribe(output)
+	replay = ptyoutput.StripReplay(replay)
+	if len(replay) > 0 {
+		if err := conn.WriteMessage(gorillaws.BinaryMessage, replay); err != nil {
+			return
+		}
 	}
 
-	out := make(chan []byte, 128)
-	sess.Subscribe(out)
-	defer sess.Unsubscribe(out)
+	outputCtx, cancelOutput := context.WithCancel(c.Request.Context())
+	defer cancelOutput()
+	out := make(chan []byte)
+	outputDone := make(chan struct{})
+	go func() {
+		defer close(outputDone)
+		defer close(out)
+		for {
+			data, err := output.Next(outputCtx)
+			if err != nil {
+				return
+			}
+			select {
+			case out <- data:
+			case <-outputCtx.Done():
+				return
+			}
+		}
+	}()
 
 	done := make(chan struct{})
 	// disconnect is closed by the reader on client disconnect so the writer
@@ -507,8 +529,10 @@ func (h *Handlers) handleStream(c *gin.Context) {
 		h.logger.Debug("login pty ws read error", zap.String("session_id", id), zap.Error(err))
 	}
 	close(disconnect)
+	cancelOutput()
 	_ = conn.Close()
 	stopKeepalive()
+	<-outputDone
 	<-done
 }
 

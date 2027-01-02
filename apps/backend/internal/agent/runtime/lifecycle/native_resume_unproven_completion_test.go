@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 	"time"
@@ -98,6 +99,22 @@ func (f *unprovenCompletionFixture) requireRecoveryBlocked(t *testing.T, before 
 	after, err := f.repo.GetAgentDeliverySubmissionMetadata(t.Context(), f.peer.ID)
 	require.NoError(t, err)
 	require.Equal(t, before, after)
+}
+
+type unprovenProjectionLagRepository struct {
+	*tasksqlite.Repository
+	cursorReads int
+}
+
+func (r *unprovenProjectionLagRepository) GetAgentDeliveryCursor(ctx context.Context, streamID string) (*models.AgentDeliveryCursor, error) {
+	cursor, err := r.Repository.GetAgentDeliveryCursor(ctx, streamID)
+	if err == nil && streamID == "earlier" {
+		r.cursorReads++
+		if r.cursorReads == 1 {
+			cursor.ProjectedSequence--
+		}
+	}
+	return cursor, err
 }
 
 func TestNativeResumeUnprovenSQLCompletionRecovery(t *testing.T) {
@@ -222,8 +239,10 @@ func TestNativeResumeUnprovenSQLCompletionHistoricalStream(t *testing.T) {
 	require.NoError(t, err)
 	_, err = repo.PrepareAgentDeliverySubmission(ctx, &models.AgentDeliverySubmission{ID: peer.ID, SessionID: peer.SessionID, IncarnationID: peer.IncarnationID, HarnessGeneration: 1, OwnerGeneration: 1, PayloadHash: peer.Hash, Payload: peer.Payload, State: models.DeliverySubmissionCompleted, Outcome: string(models.DeliverySubmissionCompleted)})
 	require.NoError(t, err)
-	manager.SetAgentDeliveryRepository(repo)
-	require.NoError(t, manager.AcknowledgeNativeResumeDelivery(ctx, "session"))
+	projection := &unprovenProjectionLagRepository{Repository: repo}
+	manager.SetAgentDeliveryRepository(projection)
+	require.NoError(t, manager.AcknowledgeNativeResumeDelivery(ctx, "session"), "Resume must wait for the historical stream to project")
+	require.Greater(t, projection.cursorReads, 1)
 	proof, err := manager.GetNativeResumeDeliveryEvidence(ctx, "session")
 	require.NoError(t, err)
 	require.Len(t, proof.Submissions, 1)
@@ -235,8 +254,10 @@ func TestNativeResumeUnprovenSQLCompletionHistoricalStream(t *testing.T) {
 
 	_, err = repo.DB().Exec(`UPDATE agent_delivery_cursors SET received_sequence = 2 WHERE stream_id = 'earlier'`)
 	require.NoError(t, err)
-	_, err = manager.GetNativeResumeDeliveryEvidence(ctx, "session")
-	require.Error(t, err, "an unprojected historical receipt must invalidate the proof")
+	lagCtx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer cancel()
+	_, err = manager.GetNativeResumeDeliveryEvidence(lagCtx, "session")
+	require.ErrorIs(t, err, context.DeadlineExceeded, "an unprojected historical receipt must keep recovery pending")
 	_, err = repo.DB().Exec(`UPDATE agent_delivery_cursors SET projected_sequence = 2 WHERE stream_id = 'earlier'`)
 	require.NoError(t, err)
 	refreshed, err := manager.GetNativeResumeDeliveryEvidence(ctx, "session")
@@ -278,7 +299,9 @@ func TestNativeResumeUnprovenSQLCompletionNegativeEvidence(t *testing.T) {
 			_, err := f.repo.DB().Exec(mutation)
 			require.NoError(t, err)
 			before := f.submissionMetadata(t)
-			require.Error(t, f.manager.AcknowledgeNativeResumeDelivery(t.Context(), "session"))
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			require.Error(t, f.manager.AcknowledgeNativeResumeDelivery(ctx, "session"))
 			f.requireRecoveryBlocked(t, before)
 		})
 	}

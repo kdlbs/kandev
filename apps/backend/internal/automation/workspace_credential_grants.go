@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/secrets"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 )
@@ -56,7 +57,7 @@ func (s *Service) workspaceCredentialGrantContext(
 	ctx context.Context,
 	automationID string,
 ) (*Automation, string, int64, error) {
-	if err := s.authorizeAutomation(ctx, automationID); err != nil {
+	if err := s.authorizeAutomationScope(ctx, automationID, authz.ScopeTaskWrite); err != nil {
 		return nil, "", 0, err
 	}
 	a, err := s.store.GetAutomation(ctx, automationID)
@@ -183,7 +184,7 @@ func (s *Service) RevokeWorkspaceSecret(
 	automationID string,
 	req *WorkspaceCredentialGrantRequest,
 ) (*Automation, error) {
-	if err := s.authorizeAutomation(ctx, automationID); err != nil {
+	if err := s.authorizeAutomationScope(ctx, automationID, authz.ScopeTaskWrite); err != nil {
 		return nil, err
 	}
 	a, err := s.store.GetAutomation(ctx, automationID)

@@ -262,12 +262,16 @@ func TestUnarchiveRefusesRunningArchiveReclaim(t *testing.T) {
 	}
 	handoff := NewHandoffService(repo, repo, nil, nil, nil, nil)
 	handoff.SetTaskResourceCleaner(svc)
-	if _, err := handoff.UnarchiveTaskTree(ctx, taskID); !errors.Is(err, ErrCleanupCancellationRace) {
-		t.Fatalf("UnarchiveTaskTree error = %v, want cleanup cancellation race", err)
-	}
+	unarchiveCtx, cancelUnarchive := context.WithTimeout(ctx, 20*time.Millisecond)
+	unarchiveErr := error(nil)
+	_, unarchiveErr = handoff.UnarchiveTaskTree(unarchiveCtx, taskID)
+	cancelUnarchive()
 	close(fake.release)
 	if err := <-processDone; err != nil {
 		t.Fatalf("archive reclaim processor: %v", err)
+	}
+	if !errors.Is(unarchiveErr, ErrArchiveCleanupStillRunning) {
+		t.Fatalf("UnarchiveTaskTree error = %v, want archive cleanup still running", unarchiveErr)
 	}
 	stillArchived, err := repo.GetTask(ctx, taskID)
 	if err != nil || stillArchived == nil || stillArchived.ArchivedAt == nil {
@@ -387,14 +391,15 @@ func TestCascadeUnarchiveRefusesRunningArchiveReclaim(t *testing.T) {
 		close(fake.release)
 		t.Fatal("archive reclaim did not reach its reference check")
 	}
-	unarchiveErr := error(nil)
-	_, unarchiveErr = handoff.UnarchiveTaskTree(ctx, rootID)
+	unarchiveCtx, cancelUnarchive := context.WithTimeout(ctx, 20*time.Millisecond)
+	_, unarchiveErr := handoff.UnarchiveTaskTree(unarchiveCtx, rootID)
+	cancelUnarchive()
 	close(fake.release)
 	if err := <-processDone; err != nil {
 		t.Fatalf("archive reclaim processor: %v", err)
 	}
-	if !errors.Is(unarchiveErr, ErrCleanupCancellationRace) {
-		t.Fatalf("UnarchiveTaskTree error = %v, want cleanup cancellation race", unarchiveErr)
+	if !errors.Is(unarchiveErr, ErrArchiveCleanupStillRunning) {
+		t.Fatalf("UnarchiveTaskTree error = %v, want archive cleanup still running", unarchiveErr)
 	}
 	for _, taskID := range []string{rootID, childID} {
 		task, err := repo.GetTask(ctx, taskID)
@@ -520,9 +525,11 @@ func runArchiveReclaimUnarchiveRace(t *testing.T, insertBeforeUnarchiveMutation 
 
 	handoff := NewHandoffService(repo, repo, nil, nil, nil, nil)
 	handoff.SetTaskResourceCleaner(svc)
+	unarchiveCtx, cancelUnarchive := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancelUnarchive()
 	unarchiveDone := make(chan archiveUnarchiveTestResult, 1)
 	go func() {
-		outcome, err := handoff.UnarchiveTaskTree(ctx, wt.TaskID)
+		outcome, err := handoff.UnarchiveTaskTree(unarchiveCtx, wt.TaskID)
 		unarchiveDone <- archiveUnarchiveTestResult{outcome: outcome, err: err}
 	}()
 	waitForSignal(t, cleanupRepo.snapshotRead, "archive cleanup cancellation snapshot")
@@ -551,8 +558,8 @@ func finishBackfillBeforeUnarchiveMutation(
 	}
 	close(cleanupRepo.allowSnapshot)
 	result := waitForUnarchiveResult(t, unarchiveDone)
-	if !errors.Is(result.err, ErrCleanupCancellationRace) {
-		t.Fatalf("cascade unarchive error = %v, want cleanup cancellation race", result.err)
+	if !errors.Is(result.err, ErrArchiveCleanupStillRunning) {
+		t.Fatalf("cascade unarchive error = %v, want archive cleanup still running", result.err)
 	}
 }
 

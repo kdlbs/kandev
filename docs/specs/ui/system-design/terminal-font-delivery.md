@@ -3,6 +3,7 @@ status: current
 system: ui
 requirements:
   - REQ-UI-TERMINAL-FONT-DELIVERY-001
+  - REQ-UI-TERMINAL-FONT-DELIVERY-002
 ---
 
 # Terminal Font Delivery System Design
@@ -17,6 +18,7 @@ This design adds a delivered copy behind two font choices. The stored setting
 | Requirement                         | Design section                                                                  |
 | ----------------------------------- | ------------------------------------------------------------------------------- |
 | `REQ-UI-TERMINAL-FONT-DELIVERY-001` | [Font faces](#font-faces), [Font stack](#font-stack), [Late fonts](#late-fonts) |
+| `REQ-UI-TERMINAL-FONT-DELIVERY-002` | [Changed settings](#changed-settings)                                           |
 
 ## Components and responsibilities
 
@@ -84,6 +86,15 @@ for finished downloads and acts only on fonts in the terminal's own stack:
 
 The listener starts with the terminal component, before the first letter is drawn. The
 buffer, the connection and the terminal instance stay the same.
+
+## Changed settings
+
+The font is an option of a living terminal, not a reason to create one. The constructor
+effects of `PassthroughTerminal` and `ShellTerminal` do not depend on font values. A shared
+hook, `use-terminal-font-options.ts`, assigns `terminal.options.fontFamily` and
+`terminal.options.fontSize` when the settings change, clears the glyph atlas, and calls the
+terminal's existing fit function. Fit reports a changed size over the existing connection.
+A hidden terminal cannot be measured, so its existing fit on show applies the new geometry.
 
 ## Failure behavior
 

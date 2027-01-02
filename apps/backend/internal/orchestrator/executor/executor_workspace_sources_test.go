@@ -1,6 +1,7 @@
 package executor
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/kandev/kandev/internal/task/models"
@@ -17,6 +18,7 @@ func TestValidateWorkspaceFoldersForExecutor(t *testing.T) {
 		{name: "local pc", executorType: "local_pc"},
 		{name: "worktree", executorType: string(models.ExecutorTypeWorktree)},
 		{name: "docker", executorType: string(models.ExecutorTypeLocalDocker), wantErr: true},
+		{name: "remote docker", executorType: string(models.ExecutorTypeRemoteDocker), wantErr: true},
 		{name: "ssh", executorType: string(models.ExecutorTypeSSH), wantErr: true},
 	}
 	for _, tt := range tests {
@@ -24,6 +26,13 @@ func TestValidateWorkspaceFoldersForExecutor(t *testing.T) {
 			err := validateWorkspaceFoldersForExecutor(tt.executorType, folders)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("validateWorkspaceFoldersForExecutor(%q) error = %v, wantErr %t", tt.executorType, err, tt.wantErr)
+			}
+			if tt.wantErr {
+				for _, remedy := range []string{"worktree", "remove"} {
+					if !strings.Contains(err.Error(), remedy) {
+						t.Errorf("validateWorkspaceFoldersForExecutor(%q) error = %q, want remedy %q", tt.executorType, err, remedy)
+					}
+				}
 			}
 		})
 	}

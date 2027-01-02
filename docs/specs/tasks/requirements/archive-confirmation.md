@@ -2,7 +2,7 @@
 status: active
 system: tasks
 created: 2026-07-15
-updated: 2026-09-10
+updated: 2027-01-01
 owners:
   - kandev
 ---
@@ -48,11 +48,44 @@ meaning of archive, deletion, or agent-driven operations.
   programmatic, API, CLI, MCP, or agent-driven archive operations shall remain
   unchanged.
 
+### REQ-TASKS-ARCHIVE-CONFIRMATION-002: Archive impact details
+
+**Intent:** Show what an archive of this task will lose or block, so that the
+user can cancel in time. The generic cleanup warning stays the baseline.
+
+#### Acceptance criteria
+
+- **AC-TASKS-ARCHIVE-CONFIRMATION-002.1:** When the confirmation for one task is
+  open, and archive would delete a worktree with uncommitted files, the
+  confirmation shall list its repository and the number of changed files. It
+  shall also name the branch when a repository has several worktrees.
+- **AC-TASKS-ARCHIVE-CONFIRMATION-002.2:** The list shall omit clean worktrees
+  and worktrees that stay because another active task uses them.
+- **AC-TASKS-ARCHIVE-CONFIRMATION-002.3:** When a worktree cannot be checked,
+  the confirmation shall say so for that repository and still list the others.
+- **AC-TASKS-ARCHIVE-CONFIRMATION-002.4:** The details shall never delay or
+  disable Cancel or Archive, and shall add no extra consent. When they are late,
+  empty, or unavailable, the existing warning shall remain as it is today.
+- **AC-TASKS-ARCHIVE-CONFIRMATION-002.5:** When active subtasks depend on this
+  task's workspace and have not started, the confirmation shall state how many
+  cannot start while this task is archived. It shall hide that statement while
+  the user selects "Also archive all subtasks".
+- **AC-TASKS-ARCHIVE-CONFIRMATION-002.6:** Reading the details shall not change
+  any task, worktree, or repository. It shall be available only to a user who
+  can access the task, and shall not reveal host paths or file names.
+- **AC-TASKS-ARCHIVE-CONFIRMATION-002.7:** Desktop and phone confirmations shall
+  show the same details. They shall remain readable without horizontal
+  scrolling.
+
 ## Out of scope
+
+- Impact details for bulk archive, or for the subtasks of a cascade.
+- Listing unpushed commits. Archive keeps or records the task branch, so those
+  commits are not lost.
 
 - Disabling confirmation for deletion or other destructive actions.
 - Adding a cascade default when confirmation is disabled.
-- Changing the archive API or task-switcher composition.
+- Changing the archive request or task-switcher composition.
 
 ## System design
 

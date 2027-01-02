@@ -370,6 +370,21 @@ func TestEventPublisherWithoutBusIsInert(t *testing.T) {
 	publisher.PublishProcessStatus(execution, &agentctl.ProcessStatusUpdate{})
 }
 
+func TestPublishProcessOutputKeepsCaptureTime(t *testing.T) {
+	h := newWorkspaceEventsHarness(t)
+	execution := &AgentExecution{ID: "exec-1", TaskID: "task-1", SessionID: "session-1"}
+	capturedAt := time.Date(2027, 1, 1, 0, 0, 0, 123456789, time.UTC)
+
+	h.mgr.eventPublisher.PublishProcessOutput(execution, &agentctl.ProcessOutput{
+		SessionID: "session-1",
+		Timestamp: capturedAt,
+	})
+
+	payload, ok := h.only(t).Event.Data.(ProcessOutputEventPayload)
+	require.True(t, ok)
+	require.Equal(t, capturedAt.Format(time.RFC3339Nano), payload.Timestamp)
+}
+
 // TestPublishGitEventStampsTimestampWhenMissing pins the fallback: a payload
 // built without a timestamp still reaches subscribers with one, so the frontend
 // can order events.

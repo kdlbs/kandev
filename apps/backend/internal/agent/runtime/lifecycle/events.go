@@ -966,10 +966,15 @@ func (p *EventPublisher) PublishShellExit(execution *AgentExecution, exitCode in
 	}
 }
 
-// PublishProcessOutput publishes a process output event to the event bus.
+// PublishProcessOutput publishes a process output event to the event bus. The event keeps
+// the capture time, because clients match live output with retained chunks by that time.
 func (p *EventPublisher) PublishProcessOutput(execution *AgentExecution, output *agentctl.ProcessOutput) {
 	if p.eventBus == nil || output == nil {
 		return
+	}
+	capturedAt := output.Timestamp
+	if capturedAt.IsZero() {
+		capturedAt = time.Now()
 	}
 
 	payload := ProcessOutputEventPayload{
@@ -979,7 +984,7 @@ func (p *EventPublisher) PublishProcessOutput(execution *AgentExecution, output 
 		Kind:      string(output.Kind),
 		Stream:    output.Stream,
 		Data:      output.Data,
-		Timestamp: time.Now().UTC().Format(time.RFC3339Nano),
+		Timestamp: capturedAt.UTC().Format(time.RFC3339Nano),
 	}
 
 	event := bus.NewEvent(events.ProcessOutput, "agent-manager", payload)

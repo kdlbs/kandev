@@ -166,27 +166,67 @@ func (s *Service) branchRecoveryEnvironmentRepos(
 	return rows, nil
 }
 
+type branchRecoveryBaseBranchKey struct {
+	repositoryID string
+	branchSlug   string
+}
+
+type branchRecoveryBaseBranchIndex struct {
+	byAttachment     map[branchRecoveryBaseBranchKey]string
+	singleAttachment map[string]string
+}
+
+func (i branchRecoveryBaseBranchIndex) forAttachment(repositoryID, branchSlug string) string {
+	slug := worktree.SanitizeBranchSlug(branchSlug)
+	if slug != "" {
+		if baseBranch, ok := i.byAttachment[branchRecoveryBaseBranchKey{repositoryID: repositoryID, branchSlug: slug}]; ok {
+			return baseBranch
+		}
+	}
+	return i.singleAttachment[repositoryID]
+}
+
 func (s *Service) branchRecoveryBaseBranches(
 	ctx context.Context,
 	store branchRecoveryStore,
 	taskID string,
-) (map[string]string, error) {
+) (branchRecoveryBaseBranchIndex, error) {
 	taskRepos, err := store.ListTaskRepositories(ctx, taskID)
 	if err != nil {
-		return nil, fmt.Errorf("load task repositories for branch recovery: %w", err)
+		return branchRecoveryBaseBranchIndex{}, fmt.Errorf("load task repositories for branch recovery: %w", err)
 	}
-	baseBranches := make(map[string]string, len(taskRepos))
+	index := branchRecoveryBaseBranchIndex{
+		byAttachment:     make(map[branchRecoveryBaseBranchKey]string, len(taskRepos)),
+		singleAttachment: make(map[string]string),
+	}
+	rowsPerRepository := make(map[string]int, len(taskRepos))
 	for _, taskRepo := range taskRepos {
 		if taskRepo != nil && taskRepo.RepositoryID != "" {
-			baseBranches[taskRepo.RepositoryID] = taskRepo.BaseBranch
+			rowsPerRepository[taskRepo.RepositoryID]++
+			attachmentBranch := taskRepo.CheckoutBranch
+			if attachmentBranch == "" {
+				attachmentBranch = taskRepo.BaseBranch
+			}
+			slug := worktree.SanitizeBranchSlug(attachmentBranch)
+			if slug != "" {
+				index.byAttachment[branchRecoveryBaseBranchKey{
+					repositoryID: taskRepo.RepositoryID,
+					branchSlug:   slug,
+				}] = taskRepo.BaseBranch
+			}
 		}
 	}
-	return baseBranches, nil
+	for _, taskRepo := range taskRepos {
+		if taskRepo != nil && taskRepo.RepositoryID != "" && rowsPerRepository[taskRepo.RepositoryID] == 1 {
+			index.singleAttachment[taskRepo.RepositoryID] = taskRepo.BaseBranch
+		}
+	}
+	return index, nil
 }
 
 func branchRecoveryRepoSnapshots(
 	rows []*models.TaskEnvironmentRepo,
-	baseBranches map[string]string,
+	baseBranches branchRecoveryBaseBranchIndex,
 ) []branchRecoveryRepoSnapshot {
 	snapshots := make([]branchRecoveryRepoSnapshot, 0, len(rows))
 	for _, row := range rows {
@@ -199,7 +239,7 @@ func branchRecoveryRepoSnapshots(
 			BranchSlug:     row.BranchSlug,
 			WorktreeID:     row.WorktreeID,
 			WorktreeBranch: row.WorktreeBranch,
-			BaseBranch:     baseBranches[row.RepositoryID],
+			BaseBranch:     baseBranches.forAttachment(row.RepositoryID, row.BranchSlug),
 			Position:       row.Position,
 		})
 	}

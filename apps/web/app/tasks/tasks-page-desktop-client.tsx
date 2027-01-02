@@ -3,7 +3,7 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "@/lib/routing/client-router";
 import type { PaginationState } from "@tanstack/react-table";
-import { deleteTask, unarchiveTask, updateUserSettings } from "@/lib/api";
+import { deleteTask, updateUserSettings } from "@/lib/api";
 import type { DeleteTaskParams } from "@/lib/api/domains/kanban-api";
 import type { Task, Workspace, Repository } from "@/lib/types/http";
 import { useToast } from "@/components/toast-provider";
@@ -20,8 +20,8 @@ import { useTaskListFacetSelection } from "@/hooks/use-task-list-facet-selection
 import { useTasksListStepRefresh } from "@/hooks/use-task-list-workflow-steps";
 import { useTaskActions } from "@/hooks/use-task-actions";
 import { linkToTask } from "@/lib/links";
-import { unarchiveToastPayload } from "@/lib/tasks/unarchive-feedback";
 import { isTaskDeleteDirtyWorktreeError } from "@/lib/api/task-delete-errors";
+import { useUnarchiveTask } from "@/hooks/use-unarchive-task";
 import { useTasksListQueryState } from "@/hooks/use-tasks-list-query-state";
 import { useTasksListData } from "@/hooks/use-tasks-list-data";
 import { useUserDisplaySettings } from "@/hooks/use-user-display-settings";
@@ -58,6 +58,7 @@ function errorDescription(err: unknown): string {
 function useTaskMutations(fetchTasks: () => void) {
   const { toast } = useToast();
   const { archiveTaskById } = useTaskActions();
+  const { pendingTaskIds, unarchive } = useUnarchiveTask();
   const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
 
   const handleArchive = useCallback(
@@ -77,20 +78,11 @@ function useTaskMutations(fetchTasks: () => void) {
   );
 
   const handleUnarchive = useCallback(
-    async (taskId: string) => {
-      try {
-        const result = await unarchiveTask(taskId);
-        toast(unarchiveToastPayload(result));
+    (taskId: string) =>
+      unarchive(taskId, () => {
         fetchTasks();
-      } catch (err) {
-        toast({
-          title: t("tasks:failedToUnarchiveTask"),
-          description: errorDescription(err),
-          variant: "error",
-        });
-      }
-    },
-    [fetchTasks, toast],
+      }).then(() => undefined),
+    [fetchTasks, unarchive],
   );
 
   const handleDelete = useCallback(
@@ -131,7 +123,13 @@ function useTaskMutations(fetchTasks: () => void) {
     [fetchTasks, t, toast],
   );
 
-  return { deletingTaskId, handleArchive, handleUnarchive, handleDelete };
+  return {
+    deletingTaskId,
+    unarchivingTaskIds: pendingTaskIds,
+    handleArchive,
+    handleUnarchive,
+    handleDelete,
+  };
 }
 
 function useTasksListMetadata(
@@ -474,6 +472,7 @@ export function TasksPageDesktopClient(props: TasksPageClientProps) {
       onArchiveModeChange={s.setArchiveMode}
       onRowClick={s.handleRowClick}
       deletingTaskId={s.deletingTaskId}
+      unarchivingTaskIds={s.unarchivingTaskIds}
       onArchive={s.handleArchive}
       onUnarchive={s.handleUnarchive}
       onDelete={s.handleDelete}

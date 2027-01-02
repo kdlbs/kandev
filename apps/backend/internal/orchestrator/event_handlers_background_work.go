@@ -53,6 +53,32 @@ func (s *Service) handleBackgroundWorkUpdatedEvent(ctx context.Context, payload 
 		subject := events.BuildBackgroundWorkUpdatedSubject(sessionID)
 		_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &published))
 	}
+	if obs.State.IsTerminal() {
+		completed := obs
+		if completed.WorkID == "" {
+			completed.WorkID = published.WorkID
+		}
+		if completed.SourceCallID == "" {
+			completed.SourceCallID = published.SourceCallID
+		}
+		s.completeTerminalBackgroundWorkObservation(ctx, payload.TaskID, sessionID, payload.ExecutionID, completed)
+	}
+}
+
+func (s *Service) completeTerminalBackgroundWorkObservation(
+	ctx context.Context,
+	taskID, sessionID, executionID string,
+	obs streams.WorkloadRunObservation,
+) {
+	if !obs.State.IsTerminal() {
+		return
+	}
+	value := s.backgroundCompletionActivityValue(ctx, sessionID)
+	if publication, changed := s.completeBackgroundWorkObservation(
+		sessionID, executionID, obs.WorkID, obs.SourceCallID, value,
+	); changed {
+		s.publishForegroundActivitySnapshot(ctx, taskID, sessionID, publication)
+	}
 }
 
 // stampBackgroundWorkSourceEvidence attaches the enclosing event's provider
@@ -787,14 +813,16 @@ func (s *Service) reconcileReplayShellExits(ctx context.Context, payload *runtim
 	if err != nil {
 		s.logger.Warn("failed to reconcile replayed shell exits", zap.String("session_id", payload.SessionID), zap.Error(err))
 	}
-	if s.eventBus == nil {
-		return
-	}
 	subject := events.BuildBackgroundWorkUpdatedSubject(payload.SessionID)
 	for i := range changed {
-		if err := s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &changed[i])); err != nil {
-			s.logger.Warn("failed to publish replayed shell exit", zap.String("subject", subject),
-				zap.String("work_id", changed[i].WorkID), zap.Error(err))
+		if s.eventBus != nil {
+			if err := s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &changed[i])); err != nil {
+				s.logger.Warn("failed to publish replayed shell exit", zap.String("subject", subject),
+					zap.String("work_id", changed[i].WorkID), zap.Error(err))
+			}
 		}
+		s.completeTerminalBackgroundWorkObservation(
+			ctx, payload.TaskID, payload.SessionID, payload.ExecutionID, changed[i],
+		)
 	}
 }

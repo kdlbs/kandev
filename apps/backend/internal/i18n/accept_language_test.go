@@ -1,9 +1,33 @@
 package i18n
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"testing"
 )
+
+// @covers AC-PLATFORM-I18N-001.15
+func TestFromRequestRussian(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ cookie, header, want string }{
+		{"", "ru-RU", "ru"},
+		{"ru", "en", "ru"},
+		{"ru-RU", "fr", "ru"},
+		{"en", "ru-RU", "en"},
+		{"unknown", "en;q=0.1, ru-RU;q=0.8, de;q=1", "ru"},
+		{"", "ru;q=0, fr;q=0.5", "fr"},
+		{"", "de-DE", "en"},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		if tc.cookie != "" {
+			r.AddCookie(&http.Cookie{Name: LocaleCookie, Value: tc.cookie})
+		}
+		r.Header.Set("Accept-Language", tc.header)
+		if got := FromRequest(r); got != tc.want {
+			t.Errorf("cookie %q, header %q: got %q, want %q", tc.cookie, tc.header, got, tc.want)
+		}
+	}
+}
 
 func TestParseAcceptLanguageExcludesUnparseableQValue(t *testing.T) {
 	t.Parallel()

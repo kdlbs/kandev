@@ -195,11 +195,31 @@ var htmlEmptyKeys = []string{
 	"share.ctaTryKandev",
 }
 
+// @covers AC-PLATFORM-I18N-001.15 AC-PLATFORM-I18N-001.16
+func TestRussianSharePreservesUserContent(t *testing.T) {
+	t.Parallel()
+	snap := localizationSnapshot()
+	snap.Task.Title = "Fix <пример> & API"
+	const url = "https://example.org/share.html"
+	doc := BuildShareHTML(snap, "ru-RU")
+	assertContains(t, doc, `<html lang="ru">`)
+	assertContains(t, doc, "<title>Fix &lt;пример&gt; &amp; API · Публикация Kandev</title>")
+	assertContains(t, doc, "опубликованная задача")
+	readme := BuildGistREADME(snap, url, "ru")
+	assertContains(t, readme, "Сведения о сессии")
+	assertContains(t, readme, "**[Открыть оформленную переписку →]("+url+")**")
+	assertContains(t, BuildGistREADME(snap, "", "ru"), "**Откройте `share.html`**")
+	assertContains(t, BuildShareHTML(snap, "unknown"), `<html lang="en">`)
+	if snap.Task.Title != "Fix <пример> & API" {
+		t.Fatalf("changed title in snapshot: %q", snap.Task.Title)
+	}
+}
+
 func TestBuildShareHTML_LocalizesCopy(t *testing.T) {
 	t.Parallel()
 	for _, tc := range localizationCases(htmlFullKeys, htmlEmptyKeys) {
 		tc := tc
-		for _, locale := range []string{"en", "pseudo"} {
+		for _, locale := range []string{"en", "pseudo", "ru"} {
 			locale := locale
 			t.Run(tc.name+"/"+locale, func(t *testing.T) {
 				t.Parallel()

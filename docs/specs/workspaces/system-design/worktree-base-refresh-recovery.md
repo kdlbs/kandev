@@ -14,7 +14,8 @@ owners:
 
 Workspaces owns base refresh and the resulting worktree selection.
 This design extends the [base-refresh design](worktree-base-refresh.md).
-It covers only backend base-fetch and fast-forward-pull commands in `internal/worktree`.
+It covers only backend base-fetch and fast-forward-pull commands in `internal/worktree`,
+including source repositories that have no checkout to pull.
 The command policy, not the executor's display name, determines coverage.
 
 The existing design is near its size limit, so this part owns failure recovery.
@@ -29,6 +30,7 @@ The [decision](../../../decisions/2026-11-08-worktree-refresh-lock-retries.md) r
 | .31, .34 | Partial fast-forwards |
 | .32 | Policy and compatibility |
 | .33, .14 | Errors and diagnostics |
+| .36, .37 | Bare source repositories |
 
 ## Components
 
@@ -129,6 +131,43 @@ Do not persist failed-attempt buffers or introduce new metrics.
 The current preparation and launch-error surfaces carry the result on desktop and phone.
 No component, navigation, control, WebSocket schema, or frontend copy changes are planned.
 The mobile skill's backend-logic exception applies. Backend tests verify the shared error payload.
+
+## Bare source repositories
+
+A bare repository can still report `main` as its current branch. The branch
+comparison in `resolveLocalBaseRefWithOutcome` therefore selects the pull route,
+and Git refuses the pull with exit code 128. The preceding fetch has already
+supplied the remote ref, so the pull is unnecessary.
+
+After the current-branch comparison matches, run
+`git rev-parse --is-bare-repository` through the existing bounded inspection
+runner. If the output is `true`, skip the pull and use `selectContainingRef`, the
+route for a base that is not checked out. Its containment, divergence, and
+missing-ref outcomes apply unchanged. PR and ordinary tasks share this
+decision. First-start refresh inherits it through `pullBaseBranchWithPolicy`.
+
+If the probe fails or returns other output, retain the pull route. Caller
+cancellation stops preparation and reports the sync step as failed. An
+uncertain probe retains the existing pull and fallback policy; it does not
+select a base through the bare-repository path.
+
+This route applies to a source repository with a `.git` entry. Kandev rejects a
+standalone `git clone --bare` directory before base refresh, and this design
+does not change that.
+
+Write one informational log entry with the repository path, branch, and a fixed
+reason. Do not emit a user warning: the selected base is current, and the
+repository can be bare by design.
+
+Add the fixed diagnostic code `work_tree_required` for Git's
+"must be run in a work tree" refusal. This category changes diagnostics only.
+It does not authorize a fallback or a retry.
+
+Do not write `core.bare`. Kandev cannot distinguish an intentional value from
+an accidental one in a user-owned repository, and linked worktrees share that
+configuration. Repair is also unnecessary because fetch, ref selection, and
+worktree creation work in this state. A managed clone follows the same rule,
+which avoids a second policy and keeps an unknown writer visible in the logs.
 
 ## Verification and delivery
 

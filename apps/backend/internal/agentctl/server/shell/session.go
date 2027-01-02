@@ -15,6 +15,7 @@ import (
 
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/ptyexec"
+	"github.com/kandev/kandev/internal/common/ptyoutput"
 	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/common/taskmemory"
 	"go.uber.org/zap"
@@ -41,7 +42,7 @@ type Session struct {
 	mu        sync.RWMutex
 
 	// Output subscribers (WebSocket connections)
-	subscribers map[chan<- []byte]struct{}
+	subscribers map[*ptyoutput.Queue]struct{}
 	inputUsed   bool // protected by mu
 	subMu       sync.RWMutex
 
@@ -50,9 +51,10 @@ type Session struct {
 	bufferMu     sync.RWMutex
 
 	// Lifecycle
-	stopCh   chan struct{}
-	doneCh   chan struct{}
-	stopping bool // true when Stop() has been called (don't respawn)
+	stopCh       chan struct{}
+	doneCh       chan struct{}
+	outputDoneCh chan struct{}
+	stopping     bool // true when Stop() has been called (don't respawn)
 
 	killGroupFn     func(*os.Process) error
 	waitGroupExitFn func(*os.Process) bool
@@ -167,7 +169,7 @@ func NewSession(cfg Config, log *logger.Logger) (*Session, error) {
 		shell:       shell,
 		shellArgs:   args,
 		config:      cfg,
-		subscribers: make(map[chan<- []byte]struct{}),
+		subscribers: make(map[*ptyoutput.Queue]struct{}),
 		stopCh:      make(chan struct{}),
 		doneCh:      make(chan struct{}),
 	}
@@ -195,6 +197,7 @@ func (s *Session) start(cfg Config) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	doneCh := make(chan struct{})
+	outputDoneCh := make(chan struct{})
 
 	s.cmd = exec.Command(s.shell, s.shellArgs...)
 	s.cmd.Dir = cfg.WorkDir
@@ -219,6 +222,7 @@ func (s *Session) start(cfg Config) error {
 	s.running = true
 	s.startedAt = time.Now()
 	s.doneCh = doneCh
+	s.outputDoneCh = outputDoneCh
 	s.lifecycle = lifecycle
 	s.reapErr = nil
 
@@ -228,7 +232,10 @@ func (s *Session) start(cfg Config) error {
 		zap.Int("pid", s.cmd.Process.Pid))
 
 	// Start output reader
-	go s.readOutput()
+	go func() {
+		defer close(outputDoneCh)
+		s.readOutput()
+	}()
 
 	// Wait for process exit
 	go s.waitForExit(s.cmd, doneCh, lifecycle)
@@ -251,6 +258,7 @@ func (s *Session) Stop() error {
 		pid = process.Pid
 	}
 	lifecycle := s.lifecycle
+	outputDoneCh := s.outputDoneCh
 	if !s.running {
 		s.stopping = true
 		doneCh := s.doneCh
@@ -261,12 +269,15 @@ func (s *Session) Stop() error {
 		if doneCh != nil {
 			select {
 			case <-doneCh:
-				return s.cleanupShellProcessGroup(process, pid, "stop_retry", lifecycle)
+				if err := s.cleanupShellProcessGroup(process, pid, "stop_retry", lifecycle); err != nil {
+					return err
+				}
+				return s.finishStop(outputDoneCh)
 			case <-time.After(shellReapGrace):
 				return fmt.Errorf("shell process was not reaped after stop")
 			}
 		}
-		return nil
+		return s.finishStop(outputDoneCh)
 	}
 	s.running = false
 	s.stopping = true // Mark as stopping to prevent respawn
@@ -295,7 +306,10 @@ func (s *Session) Stop() error {
 	select {
 	case <-doneCh:
 		s.logger.Info("shell session stopped gracefully")
-		return s.cleanupShellProcessGroup(process, pid, "leader_exited", lifecycle)
+		if err := s.cleanupShellProcessGroup(process, pid, "leader_exited", lifecycle); err != nil {
+			return err
+		}
+		return s.finishStop(outputDoneCh)
 	case <-time.After(shellStopGrace):
 		s.logger.Warn("shell session stop timeout, force killing",
 			zap.Int("pid", pid),
@@ -305,15 +319,32 @@ func (s *Session) Stop() error {
 		}
 	}
 	if pid == 0 {
-		return nil
+		return s.finishStop(outputDoneCh)
 	}
 
 	select {
 	case <-doneCh:
-		return nil
+		return s.finishStop(outputDoneCh)
 	case <-time.After(shellReapGrace):
 		return fmt.Errorf("shell process %d was not reaped after force kill", pid)
 	}
+}
+
+func (s *Session) finishStop(outputDone <-chan struct{}) error {
+	if outputDone != nil {
+		select {
+		case <-outputDone:
+		case <-time.After(shellReapGrace):
+			return fmt.Errorf("shell output reader was not stopped")
+		}
+	}
+	s.subMu.Lock()
+	defer s.subMu.Unlock()
+	for queue := range s.subscribers {
+		delete(s.subscribers, queue)
+		queue.Close()
+	}
+	return nil
 }
 
 func (s *Session) cleanupShellProcessGroup(
@@ -416,18 +447,34 @@ func (s *Session) Resize(cols, rows uint16) error {
 	return s.pty.Resize(cols, rows)
 }
 
-// Subscribe adds a subscriber for shell output
-func (s *Session) Subscribe(ch chan<- []byte) {
+// Subscribe captures recent output and registers a live queue atomically.
+func (s *Session) Subscribe() ([]byte, *ptyoutput.Queue) {
 	s.subMu.Lock()
 	defer s.subMu.Unlock()
-	s.subscribers[ch] = struct{}{}
+	s.bufferMu.RLock()
+	buffer := append([]byte(nil), s.outputBuffer...)
+	s.bufferMu.RUnlock()
+	queue := ptyoutput.NewQueue()
+	s.mu.RLock()
+	pid := 0
+	if s.cmd != nil && s.cmd.Process != nil {
+		pid = s.cmd.Process.Pid
+	}
+	s.mu.RUnlock()
+	queue.OnDrop = func(bytes int) {
+		s.logger.Debug("terminal viewer fell behind, dropped oldest output",
+			zap.Int("pid", pid), zap.Int("bytes", bytes))
+	}
+	s.subscribers[queue] = struct{}{}
+	return buffer, queue
 }
 
-// Unsubscribe removes a subscriber
-func (s *Session) Unsubscribe(ch chan<- []byte) {
+// Unsubscribe removes and closes a shell output queue.
+func (s *Session) Unsubscribe(queue *ptyoutput.Queue) {
 	s.subMu.Lock()
 	defer s.subMu.Unlock()
-	delete(s.subscribers, ch)
+	delete(s.subscribers, queue)
+	queue.Close()
 }
 
 // Status returns the current shell status
@@ -493,18 +540,14 @@ func (s *Session) readOutput() {
 
 // broadcast sends data to all subscribers and stores in buffer
 func (s *Session) broadcast(data []byte) {
-	// Store in ring buffer for new subscribers
+	s.subMu.Lock()
+	defer s.subMu.Unlock()
+
+	// Serialize appends with subscription so replay and live output meet once.
 	s.appendToBuffer(data)
 
-	s.subMu.RLock()
-	defer s.subMu.RUnlock()
-
-	for ch := range s.subscribers {
-		select {
-		case ch <- data:
-		default:
-			// Subscriber channel full, skip
-		}
+	for queue := range s.subscribers {
+		queue.Push(data)
 	}
 }
 

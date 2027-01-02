@@ -181,6 +181,22 @@ When a usable local base exists, Kandev can use it after a refresh error. Authen
 When no usable local base exists, Kandev must materialize the requested branch from the remote. If Git confirms that its ref is absent, Kandev can use a configured fallback or live remote default for an inherited or automatic host base. Kandev refreshes and verifies the fallback, then warns with both branch names. Authentication, network, timeout, cancellation, lock, and verification errors stop preparation. Other unproven errors also stop preparation. Explicit remote-only refs and remote executors keep strict materialization behavior.
 Without an explicit cross-repository target, Kandev uses the current base branch for a numbered GitHub PR. If Git proves that the requested base branch was deleted, Kandev can use a configured fallback branch, often the repository default, only for an inherited or automatically selected base. It refreshes and verifies that fallback first, and shows a warning with both branch names. An explicit or manually changed PR base remains strict. Other PR refresh errors stop preparation.
 
+When a ready host Worktree environment is reused to start its first agent, Kandev
+fast-forwards each eligible worktree to its refreshed base before sending the
+initial prompt. The repository must have **Always pull before creating a new
+worktree** enabled, the environment must belong to the starting task, and no
+session bound to that environment may have a recorded turn or running agent.
+The recorded checkout must be clean, have no in-progress Git operation, and
+contain no commits beyond the refreshed base. Kandev skips explicit checkout
+branches, pull requests, contribution sources, adopted worktrees, and borrowed
+environments. It does not rerun repository setup scripts during this refresh.
+
+If the worktree is dirty, has its own commits, or any eligibility check is
+uncertain, Kandev leaves it unchanged and starts the agent. A fetch or
+fast-forward failure leaves the existing worktree in place, shows a warning in
+preparation progress, and starts the agent. Cancelling the refresh stops the
+launch before the worktree is merged.
+
 When a backend refresh fetch or fast-forward pull fails because Git reports recognized repository-lock contention, Kandev retries that command up to four attempts within the same execution deadline and with short increasing delays. Unrecognized or localized lock wording may not trigger a retry. A pull that updated files but could not move the branch ref can complete on retry, and independent staged or unstaged changes are preserved. A permission error that prevents creating a lock is not treated as retryable contention. If the execution deadline expires during backoff, a required refresh reports a timeout instead. Otherwise persistent contention remains visible: a required refresh stops preparation with a launch error that names lock contention and the attempt count, and a best-effort local refresh still uses the verified local base with its warning. Kandev never deletes an unknown lock, resets the checkout, or force-updates a branch to recover. Retry the launch after the lock becomes available.
 
 An explicit fork target has no default fallback. Kandev stops preparation if it cannot fetch or verify that target. Kandev does not create a worktree from an unverified local or remote-tracking branch.

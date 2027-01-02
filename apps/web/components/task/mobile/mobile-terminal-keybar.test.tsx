@@ -2,7 +2,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { MobileTerminalKeybar } from "./mobile-terminal-keybar";
 import { useShellModifiersStore } from "@/lib/terminal/shell-modifiers";
-import { setActiveTerminalSender } from "@/lib/terminal/mobile-active-terminal";
+import {
+  setActiveTerminalFocus,
+  setActiveTerminalSender,
+} from "@/lib/terminal/mobile-active-terminal";
 
 const sendMock = vi.fn();
 
@@ -48,6 +51,7 @@ function lastData(): string | undefined {
 beforeEach(() => {
   sendMock.mockReset();
   useShellModifiersStore.getState().reset();
+  setActiveTerminalFocus(null);
   setActiveTerminalSender(null);
   cleanup();
 });
@@ -264,6 +268,7 @@ describe("MobileTerminalKeybar iOS focus retention", () => {
 
   it("refocuses the xterm textarea on every key tap so the OS keyboard stays up", () => {
     const ta = mountXtermTextarea();
+    const release = setActiveTerminalFocus(() => ta.focus({ preventScroll: true }));
     render(<MobileTerminalKeybar sessionId={SESSION_ID} visible={true} />);
 
     tap(ESC_KEY);
@@ -281,6 +286,20 @@ describe("MobileTerminalKeybar iOS focus retention", () => {
     tap("keybar-key-ctrl-c");
     expect(document.activeElement).toBe(ta);
 
+    release();
+    ta.remove();
+  });
+
+  it("keeps focus in the visible terminal while its WebSocket sender reconnects", () => {
+    const ta = mountXtermTextarea();
+    const release = setActiveTerminalFocus(() => ta.focus({ preventScroll: true }));
+    render(<MobileTerminalKeybar sessionId={SESSION_ID} visible={true} />);
+
+    tap("keybar-key-enter");
+
+    expect(document.activeElement).toBe(ta);
+    expect(lastData()).toBe("\r");
+    release();
     ta.remove();
   });
 });

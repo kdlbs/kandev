@@ -7,28 +7,44 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
 } from "react";
-import type { ClarificationAnswer, ClarificationAnswerAnnotation } from "@/lib/types/http";
+import type { ClarificationAnswer, ClarificationAnswerAnnotation, Message } from "@/lib/types/http";
 import { useOptionalAppStore, useOptionalAppStoreApi } from "@/components/state-provider";
 import {
   answerDraftGeneration,
   answerDraftIdentity,
   canRetainAnswerDrafts,
+  answerDraftRevision,
+  dismissAnswerDraftPanel,
+  hasStartedAnswerDraft,
+  isAnswerDraftPanelVisible,
+  registerVisibleAnswerDraftPanel,
   readAnswerDraft,
   retireAnswerDraft,
+  subscribeAnswerDrafts,
   writeAnswerDraft,
   type AnswerDraftAuth,
   type RetainedAnswerDraft,
 } from "@/lib/clarification/answer-draft-cache";
+import {
+  findPendingClarificationGroups,
+  findSupersededPendingClarificationGroups,
+} from "@/lib/utils/pending-clarification";
 import {
   emptyClarificationPanelSizes,
   isEmptyClarificationPanelSizes,
   type ClarificationPanelSize,
   type ClarificationPanelSizes,
 } from "@/hooks/use-resizable-clarification-overlay";
+import {
+  answerAttachmentDraftRevision,
+  hasAnswerAttachmentDraft,
+  subscribeAnswerAttachmentDrafts,
+} from "./use-clarification-answer-attachments";
 
 export type ClarificationDraftQuestion = {
   id: string;
@@ -41,6 +57,10 @@ export type ClarificationDraftOptions = {
   questionTotal?: number;
   /** Only active pending forms use the shared navigation cache. */
   mode?: "active" | "late";
+  /** Late forms opened from a transcript retain their unfinished answers. */
+  retainLateDraft?: boolean;
+  /** The selected retained bundle currently occupies the task question panel. */
+  retainedInPanel?: boolean;
 };
 
 type ClarificationPanelSizeCache = Map<string, ClarificationPanelSizes>;
@@ -215,6 +235,7 @@ type DraftState = {
   pendingAnswers: readonly ClarificationAnswer[];
   /** Answers captured from the previous form identity, ignored for persistence. */
   staleAnswers: Record<string, ClarificationAnswer> | null;
+  panelDismissed: boolean;
 };
 
 function draftStateFor(
@@ -222,6 +243,7 @@ function draftStateFor(
   generation: number,
   restored: RetainedAnswerDraft | undefined,
   answers: Record<string, ClarificationAnswer>,
+  panelDismissed: boolean,
 ): DraftState {
   return {
     scopeKey,
@@ -232,21 +254,31 @@ function draftStateFor(
     activeIndex: restored?.activeIndex ?? 0,
     pendingAnswers: restored?.answers ?? [],
     staleAnswers: answers,
+    panelDismissed: panelDismissed || Boolean(restored?.panelDismissed),
   };
 }
 
 function nextDraftState(
   state: DraftState,
-  scopeKey: string | null,
-  generation: number,
-  restored: RetainedAnswerDraft | undefined,
-  answers: Record<string, ClarificationAnswer>,
+  scope: {
+    scopeKey: string | null;
+    generation: number;
+    restored: RetainedAnswerDraft | undefined;
+    answers: Record<string, ClarificationAnswer>;
+    panelDismissed: boolean;
+  },
 ): DraftState | null {
   // A scope or authority-generation change quarantines the current answer map
   // and starts the form empty. The overlay clears the group's answers so a
   // fresh interaction can still be retained under the new generation.
-  if (state.scopeKey !== scopeKey || state.generation !== generation) {
-    return draftStateFor(scopeKey, generation, restored, answers);
+  if (state.scopeKey !== scope.scopeKey || state.generation !== scope.generation) {
+    return draftStateFor(
+      scope.scopeKey,
+      scope.generation,
+      scope.restored,
+      scope.answers,
+      scope.panelDismissed,
+    );
   }
   return null;
 }
@@ -322,9 +354,13 @@ function draftWriteContext(
   context: DraftContextValue | null,
   bundleKey: string | null,
   mode: "active" | "late" | undefined,
+  retainLateDraft: boolean,
 ) {
   const identity =
-    context?.taskId && bundleKey && context.retain && (mode ?? "active") === "active"
+    context?.taskId &&
+    bundleKey &&
+    context.retain &&
+    ((mode ?? "active") === "active" || retainLateDraft)
       ? answerDraftIdentity(context.taskId, bundleKey)
       : null;
   return {
@@ -350,6 +386,7 @@ export function useClarificationDraft(
     context,
     bundleKey,
     options?.mode,
+    options?.retainLateDraft ?? false,
   );
   const saved = useMemo(
     () => (identity && owner ? readAnswerDraft(owner, identity) : undefined),
@@ -359,10 +396,65 @@ export function useClarificationDraft(
     () => (saved ? restoreDraft(saved, questions, questionTotal) : undefined),
     [saved, questions, questionTotal],
   );
-  const [state, setState] = useState(() => draftStateFor(scopeKey, generation, restored, answers));
-  const adjusted = nextDraftState(state, scopeKey, generation, restored, answers);
-  if (adjusted) setState(adjusted);
+  const dismissPanelOnMount = options?.mode === "late" && !options.retainedInPanel;
+  const scope = { scopeKey, generation, restored, answers, panelDismissed: dismissPanelOnMount };
+  const [state, setState] = useScopedDraftState(scope);
+  const setters = useDraftSetters(setState);
+  const visible = useDraftPersistence({
+    state,
+    setState,
+    identity,
+    owner,
+    generation,
+    settled,
+    answers,
+    questions,
+    questionTotal,
+    heldInPanel: options?.retainedInPanel ?? false,
+  });
 
+  const dismissPanel = useCallback(() => {
+    if (!identity || !owner) return;
+    dismissAnswerDraftPanel(owner, identity, generation);
+  }, [generation, identity, owner]);
+
+  return {
+    customDrafts: visible.customDrafts,
+    setCustomDrafts: setters.setCustomDrafts,
+    annotations: visible.annotations,
+    setAnnotations: setters.setAnnotations,
+    rawActiveIndex: visible.activeIndex,
+    setActiveIndex: setters.setActiveIndex,
+    savedAnswers: state.pendingAnswers.length > 0 ? state.pendingAnswers : undefined,
+    generation,
+    dismissPanel,
+  };
+}
+
+type DraftScope = {
+  scopeKey: string | null;
+  generation: number;
+  restored: RetainedAnswerDraft | undefined;
+  answers: Record<string, ClarificationAnswer>;
+  panelDismissed: boolean;
+};
+
+function useScopedDraftState(scope: DraftScope) {
+  const [state, setState] = useState(() =>
+    draftStateFor(
+      scope.scopeKey,
+      scope.generation,
+      scope.restored,
+      scope.answers,
+      scope.panelDismissed,
+    ),
+  );
+  const adjusted = nextDraftState(state, scope);
+  if (adjusted) setState(adjusted);
+  return [state, setState] as const;
+}
+
+function useDraftSetters(setState: Dispatch<SetStateAction<DraftState>>) {
   const setCustomDrafts: Dispatch<SetStateAction<Record<string, string>>> = useCallback((value) => {
     setState((current) => ({
       ...current,
@@ -381,7 +473,32 @@ export function useClarificationDraft(
       activeIndex: typeof value === "function" ? value(current.activeIndex) : value,
     }));
   }, []);
+  return { setCustomDrafts, setAnnotations, setActiveIndex };
+}
 
+function useDraftPersistence({
+  state,
+  setState,
+  identity,
+  owner,
+  generation,
+  settled,
+  answers,
+  questions,
+  questionTotal,
+  heldInPanel,
+}: {
+  state: DraftState;
+  setState: Dispatch<SetStateAction<DraftState>>;
+  identity: string | null;
+  owner: object | null;
+  generation: number;
+  settled: boolean;
+  answers: Record<string, ClarificationAnswer>;
+  questions: readonly ClarificationDraftQuestion[] | undefined;
+  questionTotal: number | undefined;
+  heldInPanel: boolean;
+}) {
   const consumedAnswers = liveAnswersConsumed(state, answers);
   const answersToPersist = persistedAnswers(
     state,
@@ -390,19 +507,24 @@ export function useClarificationDraft(
     questions,
     questionTotal,
   );
-  const { customDrafts, annotations, activeIndex } = visibleDraft(state, questions, questionTotal);
+  const visible = visibleDraft(state, questions, questionTotal);
+  const { customDrafts, annotations, activeIndex } = visible;
   const hasContent =
     hasMeaningfulCustomText(customDrafts) ||
     hasAnnotations(annotations) ||
     answersToPersist.length > 0 ||
     activeIndex > 0;
+  // An emptied form keeps its place: the panel stays open for a rewrite, and a
+  // closed panel does not reopen.
+  const keepsPlace = heldInPanel || state.panelDismissed;
+
   useEffect(() => {
     if (!consumedAnswers || state.consumedAnswers) return;
     setState((current) => ({ ...current, consumedAnswers }));
-  }, [consumedAnswers, state.consumedAnswers]);
+  }, [consumedAnswers, setState, state.consumedAnswers]);
   useLayoutEffect(() => {
     if (!identity || !owner) return;
-    if (settled || !hasContent) {
+    if (settled || (!hasContent && !keepsPlace)) {
       retireAnswerDraft(owner, identity, generation);
       return;
     }
@@ -411,46 +533,141 @@ export function useClarificationDraft(
       annotations,
       activeIndex,
       answers: answersToPersist,
+      panelDismissed: state.panelDismissed,
+      heldInPanel,
     });
   }, [
+    answersToPersist,
     activeIndex,
     annotations,
-    answersToPersist,
     customDrafts,
     generation,
     hasContent,
+    heldInPanel,
     identity,
+    keepsPlace,
     owner,
     settled,
+    state.panelDismissed,
   ]);
 
-  return {
-    customDrafts,
-    setCustomDrafts,
-    annotations,
-    setAnnotations,
-    rawActiveIndex: activeIndex,
-    setActiveIndex,
-    savedAnswers: state.pendingAnswers.length > 0 ? state.pendingAnswers : undefined,
-    generation,
-  };
+  return { customDrafts, annotations, activeIndex, answersToPersist };
 }
 
+/** Stable cache key shared by the panel, selector, and transcript entry. */
+export function clarificationDraftBundleKey(sessionId: string | null, pendingId: string): string {
+  return JSON.stringify([sessionId, pendingId]);
+}
+
+function belongsInPanel(draft: RetainedAnswerDraft | undefined): boolean {
+  return Boolean(draft && (draft.heldInPanel || hasStartedAnswerDraft(draft)));
+}
+
+/** False when the selected bundle still belongs to the current turn. */
+type StartedClarificationGroup = { group: readonly Message[]; superseded: boolean };
+
+function startedGroupCandidates(
+  messages: readonly Message[],
+  currentTurnId: string | null | undefined,
+  hasActiveQuestion: boolean,
+): Message[][] {
+  if (currentTurnId === undefined) return [];
+  return hasActiveQuestion && currentTurnId !== null
+    ? findSupersededPendingClarificationGroups(messages, currentTurnId)
+    : findPendingClarificationGroups(messages);
+}
+
+const NO_STARTED_GROUP: StartedClarificationGroup = { group: [], superseded: false };
+
 /**
- * Drops the previous authority's local answers when the answer cache starts a
- * new generation. The hook's own text/position reset happens during render; the
- * group answers live above it, so the overlay clears them here before admitting
- * fresh input under the current generation.
+ * Selects the newest pending bundle with an answer held in memory that the
+ * active question no longer covers. The session can report no active question
+ * before its new turn arrives; the bundle stays selected through that gap so
+ * its form keeps its cursor.
  */
-export function useClarificationAuthorityReset(
-  generation: number,
-  answers: Record<string, ClarificationAnswer>,
-  clearAnswer: (questionId: string) => void,
-) {
-  const appliedGeneration = useRef(generation);
+export function useStartedClarificationGroup(
+  messages: readonly Message[],
+  taskId: string | null,
+  sessionId: string | null,
+  currentTurnId: string | null | undefined,
+  hasActiveQuestion: boolean,
+): StartedClarificationGroup {
+  const context = useContext(DraftContext);
+  const owner = context?.owner;
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const unsubscribeDraft = owner ? subscribeAnswerDrafts(owner, listener) : () => {};
+      const unsubscribeAttachment = subscribeAnswerAttachmentDrafts(listener);
+      return () => {
+        unsubscribeDraft();
+        unsubscribeAttachment();
+      };
+    },
+    [owner],
+  );
+  const getRevision = useCallback(
+    () => `${owner ? answerDraftRevision(owner) : 0}:${answerAttachmentDraftRevision()}`,
+    [owner],
+  );
+  const revision = useSyncExternalStore(subscribe, getRevision, () => "0:0");
+
+  return useMemo(() => {
+    if (!owner || !context?.retain || !taskId || !sessionId) return NO_STARTED_GROUP;
+    const candidates = startedGroupCandidates(messages, currentTurnId, hasActiveQuestion);
+    for (const group of candidates) {
+      const first = group[0];
+      if (first.session_id !== sessionId) continue;
+      const metadata = first.metadata as { pending_id?: string } | undefined;
+      if (!metadata?.pending_id) continue;
+      const identity = answerDraftIdentity(
+        taskId,
+        clarificationDraftBundleKey(sessionId, metadata.pending_id),
+      );
+      const draft = readAnswerDraft(owner, identity);
+      if (draft?.panelDismissed) continue;
+      if (
+        belongsInPanel(draft) ||
+        hasAnswerAttachmentDraft(taskId, sessionId, metadata.pending_id)
+      ) {
+        return { group, superseded: first.turn_id !== currentTurnId };
+      }
+    }
+    return NO_STARTED_GROUP;
+  }, [
+    context?.retain,
+    currentTurnId,
+    hasActiveQuestion,
+    messages,
+    owner,
+    revision,
+    sessionId,
+    taskId,
+  ]);
+}
+
+/** Registers the retained form so its transcript entry cannot open a duplicate. */
+export function useRegisterRetainedClarificationPanel(bundleKey: string | null, enabled: boolean) {
+  const context = useContext(DraftContext);
   useEffect(() => {
-    if (appliedGeneration.current === generation) return;
-    appliedGeneration.current = generation;
-    for (const questionId of Object.keys(answers)) clearAnswer(questionId);
-  }, [answers, clearAnswer, generation]);
+    if (!enabled || !context?.owner || !context.taskId || !bundleKey) return;
+    const identity = answerDraftIdentity(context.taskId, bundleKey);
+    return registerVisibleAnswerDraftPanel(context.owner, identity);
+  }, [bundleKey, context, enabled]);
+}
+
+/** Lets a transcript row hide its late form while the selected panel owns it. */
+export function useIsRetainedClarificationPanelVisible(bundleKey: string | null): boolean {
+  const context = useContext(DraftContext);
+  const owner = context?.owner;
+  const identity =
+    context?.taskId && bundleKey ? answerDraftIdentity(context.taskId, bundleKey) : null;
+  const subscribe = useCallback(
+    (listener: () => void) => (owner ? subscribeAnswerDrafts(owner, listener) : () => {}),
+    [owner],
+  );
+  const getVisible = useCallback(
+    () => Boolean(owner && identity && isAnswerDraftPanelVisible(owner, identity)),
+    [identity, owner],
+  );
+  return useSyncExternalStore(subscribe, getVisible, () => false);
 }

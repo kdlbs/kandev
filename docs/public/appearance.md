@@ -1,11 +1,22 @@
 ---
 title: Appearance and themes
-description: Import, preview and select themes for Kandev and its code viewers.
+description: Choose your interface language and select, preview or import themes for Kandev and its code viewers.
 ---
 
 # Appearance and themes
 
-Themes can color the application, editors, diffs, highlighted code and terminals.
+Use Appearance to change the interface language or the colors of the app,
+editors, diffs, highlighted code and terminals.
+
+## Change the display language
+
+Open **Settings > Preferences > Appearance**. Under **Display language**,
+choose the language by its own name, such as **Русский** for Russian.
+The change applies immediately and stays in this browser. Your task titles,
+chat and diffs keep their original text.
+
+To switch back from Russian, open **Настройки > Параметры > Оформление**
+and choose **English** under **Язык интерфейса**.
 
 ## Change the theme
 

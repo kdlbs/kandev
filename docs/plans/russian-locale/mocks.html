@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kandev · Russian locale · UI comparisons</title>
+  <style>
+    * { box-sizing: border-box }
+    body {
+      margin: 0; background: #f3f4f6; color: #20242a;
+      font: 14px/1.45 Figtree, Geist, ui-sans-serif, system-ui, sans-serif;
+    }
+    main { display: grid; gap: 36px; justify-items: center; padding: 24px }
+    article { width: min(100%, var(--width)); min-width: 0 }
+    article[hidden] { display: none }
+    #ui-01 { --width: 1192px }
+    #ui-02, #ui-03 { --width: 800px }
+    header, .caption, h2, .select { display: flex; align-items: center; gap: 8px }
+    header { flex-wrap: wrap; justify-content: space-between; gap: 6px 18px }
+    h1, h2, h3, p, figure { margin: 0 }
+    h1 { font-size: 15px; line-height: 22px; font-weight: 650 }
+    h1 span { margin-right: 10px; font: 600 12px ui-monospace, monospace; color: #5057ae }
+    header p, .caption { font-size: 12px; color: #515866 }
+    .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-top: 16px }
+    figure { display: flex; flex-direction: column; min-width: 0 }
+    .caption { margin-bottom: 8px }
+    .caption b { color: #20242a; font-weight: 600 }
+    .surface {
+      flex: 1; background: var(--background); color: var(--foreground); padding: 24px;
+      border: 1px solid #dde0e5; border-radius: 8px;
+      --background: white; --foreground: oklch(.145 0 0); --card: white;
+      --muted: oklch(.556 0 0); --border: oklch(.922 0 0);
+    }
+    h2 { font-size: 18px; line-height: 1.25; font-weight: 600 }
+    .language-icon { position: relative; display: inline-block; width: 20px; height: 20px }
+    .language-icon::before { content: "文"; position: absolute; inset: 0; font: 14px/15px sans-serif }
+    .language-icon::after { content: "A"; position: absolute; right: 0; bottom: 0; font: 500 12px/1 sans-serif }
+    .description, .help { font-size: 14px; line-height: 20px; color: var(--muted) }
+    .description { margin-top: 4px }
+    .frame, .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 6px;
+    }
+    .frame { margin-top: 12px; padding: 8px 16px }
+    .card { display: grid; gap: 8px; padding: 16px; grid-template-columns: minmax(0, 1fr) }
+    .label { font-size: 12px; line-height: 1; font-weight: 500 }
+    .select {
+      width: min(256px, 100%); height: 28px; justify-content: space-between;
+      border: 1px solid var(--border); border-radius: 6px; padding: 0 8px;
+      font-size: 12px; background: var(--background);
+    }
+    .select i { display: grid; gap: 1px; width: 14px; place-items: center; color: var(--muted) }
+    .select i::before, .select i::after {
+      content: ""; width: 5px; height: 5px; border: solid currentColor; border-width: 1.25px 1.25px 0 0;
+      transform: rotate(-45deg);
+    }
+    .select i::after { transform: rotate(135deg) }
+    .phone .surface {
+      padding: 20px 16px; --background: #181818; --foreground: #d4d4d4;
+      --card: #1f1f1f; --muted: #888; --border: #2a2a2a; border-color: #181818;
+    }
+    .phone .select { height: 32px; margin-block: 6px; font-size: 13px }
+    .startup .surface {
+      display: grid; place-items: center; text-align: center;
+      padding: 24px 16px; font: 16px/normal system-ui, sans-serif; color: #000;
+    }
+    .startup h3 { font: 600 1.05rem/normal system-ui; margin-bottom: 1rem }
+    .startup .surface p { margin: .35rem 0; opacity: .85; font: 1rem/normal system-ui }
+    @media (width < 820px) {
+      .pair { grid-template-columns: 1fr }
+      .phone figure, .startup figure { width: min(100%, 390px); margin: auto }
+      main { padding: 12px }
+      .surface { padding: 16px }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <template id="language">
+    <figure>
+      <figcaption class="caption"><b>Before</b>English</figcaption>
+      <div class="surface" lang="en">
+        <h2><span class="language-icon" aria-hidden="true"></span>Language</h2>
+        <p class="description">Choose the language used across the Kandev interface</p>
+        <div class="frame"><div class="card">
+          <span class="label">Display language</span>
+          <div class="select">English<i aria-hidden="true"></i></div>
+          <p class="help">Changes the language of the Kandev interface. Applies immediately and is remembered on this device. Task titles, chat, and other content you create are not translated.</p>
+        </div></div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption class="caption"><b>After</b>Russian</figcaption>
+      <div class="surface" lang="ru">
+        <h2><span class="language-icon" aria-hidden="true"></span>Язык</h2>
+        <p class="description">Выберите язык интерфейса Kandev</p>
+        <div class="frame"><div class="card">
+          <span class="label">Язык интерфейса</span>
+          <div class="select">Русский<i aria-hidden="true"></i></div>
+          <p class="help">Язык меняется сразу и сохраняется на этом устройстве. Названия задач, переписка и другие ваши материалы остаются на исходном языке.</p>
+        </div></div>
+      </div>
+    </figure>
+  </template>
+
+  <article id="ui-01">
+    <header>
+      <h1><span>UI-01</span>Settings / Preferences / Appearance</h1>
+      <p>Desktop · 1440 × 900 · Language section after selection</p>
+    </header>
+    <div class="pair"></div>
+  </article>
+  <article id="ui-02" class="phone">
+    <header>
+      <h1><span>UI-02</span>Settings / Preferences / Appearance</h1>
+      <p>Phone · 390 × 844 · Language section after reload</p>
+    </header>
+    <div class="pair"></div>
+  </article>
+  <article id="ui-03" class="startup">
+    <header>
+      <h1><span>UI-03</span>Startup / Recovering sessions</h1>
+      <p>Phone · 390 × 844 · Live progress after polling</p>
+    </header>
+    <div class="pair">
+      <figure>
+        <figcaption class="caption"><b>Before</b>English</figcaption>
+        <div class="surface" lang="en"><div>
+          <h3>Kandev is starting</h3>
+          <p>Recovering sessions</p>
+          <p>25 seconds elapsed</p>
+          <p>Queued messages</p>
+          <p>2 seconds elapsed</p>
+          <p>22 messages</p>
+        </div></div>
+      </figure>
+      <figure>
+        <figcaption class="caption"><b>After</b>Russian</figcaption>
+        <div class="surface" lang="ru"><div>
+          <h3>Запуск Kandev</h3>
+          <p>Восстановление сессий</p>
+          <p>Прошло 25 секунд</p>
+          <p>Сообщения в очереди</p>
+          <p>Прошло 2 секунды</p>
+          <p>22 сообщения</p>
+        </div></div>
+      </figure>
+    </div>
+  </article>
+</main>
+<script>
+  const selected = new URLSearchParams(location.search).get("view");
+  const template = document.getElementById("language");
+  for (const view of document.querySelectorAll("article")) {
+    if (!view.classList.contains("startup")) {
+      view.querySelector(".pair").append(template.content.cloneNode(true));
+    }
+    view.hidden = Boolean(selected) && view.id !== selected;
+  }
+</script>
+</body>
+</html>

@@ -1,8 +1,12 @@
 package i18n
 
 import (
+	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -29,6 +33,9 @@ func TestNormalize(t *testing.T) {
 		{"fr-FR", "fr"},
 		{"fr-CA", "fr"},
 		{"fr-CH", "fr"},
+		{"ru", "ru"},
+		{"ru-RU", "ru"},
+		{" RU-KZ ", "ru"},
 		{localePtPT, localePtPT},
 		{"pt-PT", localePtPT},
 		{"pseudo", "pseudo"},
@@ -157,25 +164,111 @@ func TestTfPseudoLocaleKeepsPlaceholderValues(t *testing.T) {
 	}
 }
 
+// @covers AC-PLATFORM-I18N-001.13
+func TestRussianCardinals(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		count          float64
+		unit, duration string
+	}{
+		{0, "сообщений", "секунд"},
+		{1, "сообщение", "секунда"},
+		{2, "сообщения", "секунды"},
+		{3, "сообщения", "секунды"},
+		{4, "сообщения", "секунды"},
+		{5, "сообщений", "секунд"},
+		{11, "сообщений", "секунд"},
+		{12, "сообщений", "секунд"},
+		{13, "сообщений", "секунд"},
+		{14, "сообщений", "секунд"},
+		{21, "сообщение", "секунда"},
+		{22, "сообщения", "секунды"},
+		{25, "сообщений", "секунд"},
+		{101, "сообщение", "секунда"},
+		{111, "сообщений", "секунд"},
+		{-22, "сообщения", "секунды"},
+		{1.5, "сообщения", "секунды"},
+	} {
+		vars := map[string]any{"count": tc.count}
+		for key, want := range map[string]string{
+			"share.messageCount":       fmt.Sprint(tc.count) + " " + tc.unit,
+			"startup.unit.messages":    tc.unit,
+			"startup.duration.seconds": fmt.Sprint(tc.count) + " " + tc.duration,
+		} {
+			if got := Tf("ru-RU", key, vars); got != want {
+				t.Errorf("%s (%v) = %q, want %q", key, tc.count, got, want)
+			}
+		}
+	}
+	// Fractional and few forms can have the same spelling.
+	if got := pluralCategory("ru", 1.5); got != "other" {
+		t.Errorf("1.5 category = %q, want other", got)
+	}
+	if got := Tf("ru", "share.pageTitle", map[string]any{"count": 22}); got != "{{title}} · Публикация Kandev" {
+		t.Errorf("unsuffixed key lost its placeholder: %q", got)
+	}
+}
+
 func TestCatalogsHaveMatchingKeys(t *testing.T) {
 	t.Parallel()
 	load()
+	for locale := range supportedLocales {
+		if err := checkCatalog(locale, catalogs[locale]); err != nil {
+			t.Errorf("%s: %v", locale, err)
+		}
+	}
+}
+
+func checkCatalog(locale string, translated map[string]string) error {
 	source := catalogs[DefaultLocale]
-	for _, locale := range []string{"pseudo", "zh-cn", "zh-tw", "zh-hk", "ja", "ko", "fr", localePtPT} {
-		translated := catalogs[locale]
-		if len(translated) != len(source) {
-			t.Fatalf("%s catalog has %d keys, want %d", locale, len(translated), len(source))
-		}
-		for key := range source {
-			if _, ok := translated[key]; !ok {
-				t.Fatalf("%s catalog is missing key %q", locale, key)
+	want := maps.Clone(source)
+	if locale == "ru" {
+		for key, message := range source {
+			base, plural := strings.CutSuffix(key, "_other")
+			if _, paired := source[base+"_one"]; plural && paired {
+				want[base+"_few"] = message
+				want[base+"_many"] = message
 			}
 		}
-		for key := range translated {
-			if _, ok := source[key]; !ok {
-				t.Fatalf("%s catalog has extra key %q", locale, key)
-			}
+	}
+	placeholder := regexp.MustCompile(`{{[^{}]+}}`)
+	for key, message := range want {
+		if strings.TrimSpace(translated[key]) == "" {
+			return fmt.Errorf("missing or empty key %q", key)
 		}
+		expected := placeholder.FindAllString(message, -1)
+		actual := placeholder.FindAllString(translated[key], -1)
+		slices.Sort(expected)
+		slices.Sort(actual)
+		if !slices.Equal(actual, expected) {
+			return fmt.Errorf("%s placeholders %v, want %v", key, actual, expected)
+		}
+	}
+	for key := range translated {
+		if _, ok := want[key]; !ok {
+			return fmt.Errorf("extra key %q", key)
+		}
+	}
+	return nil
+}
+
+func TestRussianCatalogRequiresCompleteForms(t *testing.T) {
+	t.Parallel()
+	load()
+	if catalogs["ru"] == nil {
+		t.Fatal("missing Russian catalog")
+	}
+	for _, key := range []string{"startup.unit.rows_few", "share.messageCount_many"} {
+		broken := maps.Clone(catalogs["ru"])
+		delete(broken, key)
+		if err := checkCatalog("ru", broken); err == nil || !strings.Contains(err.Error(), key) {
+			t.Errorf("missing %s: got %v", key, err)
+		}
+	}
+	broken := maps.Clone(catalogs["ru"])
+	broken["share.messageCount_few"] = "{{n}} сообщения"
+	if err := checkCatalog("ru", broken); err == nil {
+		t.Error("renamed count placeholder accepted")
 	}
 }
 

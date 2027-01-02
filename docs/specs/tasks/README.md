@@ -33,11 +33,12 @@ anchors. Workspaces own checkout identity; runtime owns executor access.
 - [Initial task brief](requirements/initial-task-brief.md)
 
 - [Bounded Session History Storage](requirements/bounded-session-history.md)
-- [Task completion, conversation follow-ups, and workspace access](requirements/task-completion.md)
+- [Task completion](requirements/task-completion.md)
 
 - [Agent-Generated Task Titles](requirements/agent-generated-titles.md)
 - [Additional Session Workspace Reuse](requirements/additional-session-workspace-reuse.md)
 - [Task Archive Confirmation](requirements/archive-confirmation.md)
+- [Task Unarchive](requirements/task-unarchive.md)
 - [Task removal navigation](requirements/removal-navigation.md)
 - [Attach Workspace Sources](requirements/attach-workspace-sources.md)
 - [Mixed repository selection](requirements/mixed-repository-selection.md)
@@ -58,7 +59,7 @@ anchors. Workspaces own checkout identity; runtime owns executor access.
 - [External task ID idempotency scenarios](requirements/external-id-idempotency-scenarios.md)
 - [External task ID idempotency](requirements/external-id-idempotency.md)
 - [Interrupted Task Indicator](requirements/interrupted-task-indicator.md)
-- [Kanban task cache preserves executor fields across merges](requirements/kanban-task-executor-cache-staleness.md)
+- [Kanban executor cache](requirements/kanban-task-executor-cache-staleness.md)
 - [Task Labels](requirements/labels.md)
 - [Link Existing Task to External References](requirements/link-existing-task-github-issue.md)
 - [MCP-Created Task Agent Profile Default](requirements/mcp-task-agent-profile-default.md)
@@ -158,7 +159,7 @@ anchors. Workspaces own checkout identity; runtime owns executor access.
 - [Bounded Session History Storage](system-design/bounded-session-history.md)
 - [Initial task brief](system-design/initial-task-brief.md)
 
-- [Task completion, conversation follow-ups, and workspace access](system-design/task-completion.md)
+- [Task completion](system-design/task-completion.md)
 
 - [Additional Session Workspace Reuse](system-design/additional-session-workspace-reuse.md)
 - [Environment-Owned Git Status](system-design/environment-owned-git-status.md)
@@ -189,6 +190,7 @@ anchors. Workspaces own checkout identity; runtime owns executor access.
 - [Task menu grouping](system-design/task-menu-grouping.md)
 - [Subtask re-parenting by drag and drop](system-design/subtask-reparenting-drag-drop.md)
 - [Task Archive Confirmation](system-design/archive-confirmation.md)
+- [Task Unarchive](system-design/task-unarchive.md)
 - [Task removal navigation](system-design/removal-navigation.md)
 - [Task plan content size limit](system-design/plan-content-size-limit.md)
 - [Task Plan Comments](system-design/plan-comments.md)

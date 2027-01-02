@@ -3,9 +3,12 @@ package handlers
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/auth/authn"
@@ -18,6 +21,18 @@ func externalManagementContext() context.Context {
 		UserID: "user-a",
 		Role:   authn.RoleMember,
 	})
+}
+
+func TestExternalUnarchiveKeepsContract(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/workspaces/ws-1/tasks/task-1/unarchive", nil)
+
+	(&TaskHandlers{}).writeExternalTaskMutationError(ctx, service.ErrArchiveCleanupStillRunning)
+
+	require.Equal(t, http.StatusServiceUnavailable, recorder.Code)
+	require.JSONEq(t, `{"error":"task restore is unavailable"}`, recorder.Body.String())
 }
 
 func TestExternalManagementWorkspaceAdmissionUsesReachGrantsAndExecutionOptIn(t *testing.T) {

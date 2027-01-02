@@ -232,3 +232,9 @@ Review fixup for PR #5109:
 - Added uncertainty-state assertions that the rendered banner exposes Retry
   connection and Stop but not Resume; the Resume UI path remains covered by the
   existing legacy and readiness scenarios.
+
+When an authenticated historical stream has received events ahead of its SQL
+projection, Resume uses the existing bounded projection wait before retiring the
+journal entry. Each attempt rechecks the owner and the complete recovery
+evidence. The historical stream regression covers both the catch-up and timeout
+paths.

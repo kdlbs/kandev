@@ -24,7 +24,7 @@ Users who organize the task sidebar with saved views cannot browse archived task
 - **AC-UI-SIDEBAR-ARCHIVED-FILTER-001.3:** **Archived: Hide**, and views with no Archived clause, continue to display only active tasks.
 - **AC-UI-SIDEBAR-ARCHIVED-FILTER-001.4:** Persisted clauses equivalent to **Archived: Show** (for example, `archived is_not false`) also load archived candidates.
 - **AC-UI-SIDEBAR-ARCHIVED-FILTER-001.5:** Archived tasks never enter active workflow snapshots or Kanban columns.
-- **AC-UI-SIDEBAR-ARCHIVED-FILTER-001.6:** Archived rows use the existing archived badge and open the archived task detail when selected. The detail's existing **Unarchive** action remains the recovery path.
+- **AC-UI-SIDEBAR-ARCHIVED-FILTER-001.6:** Archived rows use the existing archived badge and open the archived task detail when selected. The detail's **Unarchive** action remains available. [Task unarchive](../../tasks/requirements/task-unarchive.md) owns **Unarchive** in the row menu.
 - **AC-UI-SIDEBAR-ARCHIVED-FILTER-001.7:** Archive, unarchive, and delete events update an already-loaded archived view without a page reload. Active and archived caches never contain the same task after the event is applied.
 - **AC-UI-SIDEBAR-ARCHIVED-FILTER-001.8:** Switching workspaces never displays archived tasks cached for another workspace.
 
@@ -50,7 +50,7 @@ The archive listing remains a runtime cache, separate from persisted saved views
 ## Out of scope
 
 Task retention, archive cascades, session finalization, active-board pagination,
-new archive row actions, and changes to the Tasks page or command panel.
+archive row actions, and changes to the Tasks page or command panel.
 
 ## Implementation plans
 

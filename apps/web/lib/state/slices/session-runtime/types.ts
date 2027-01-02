@@ -58,8 +58,21 @@ export type ProcessStatusEntry = {
   updatedAt?: string;
 };
 
+export type ProcessOutputEntry = { data: string; timestamp: string };
+
+/** How live output relates to a loaded snapshot of the same process. */
+export type ProcessOutputSync = {
+  /** Live output received while a snapshot is loading. */
+  pending?: ProcessOutputEntry[];
+  pendingLength?: number;
+  /** Capture time of the newest output in the loaded snapshot. */
+  through?: string;
+};
+
 export type ProcessState = {
   outputsByProcessId: Record<string, string>;
+  outputStartByProcessId: Record<string, number>;
+  outputSyncByProcessId?: Record<string, ProcessOutputSync>;
   processesById: Record<string, ProcessStatusEntry>;
   processIdsBySessionId: Record<string, string[]>;
   activeProcessBySessionId: Record<string, string>;
@@ -673,7 +686,13 @@ export type SessionRuntimeSliceActions = ConfigurationFeedback.ConfigurationFeed
     status: { available: boolean; running?: boolean; shell?: string; cwd?: string },
   ) => void;
   clearShellOutput: (sessionId: string) => void;
-  appendProcessOutput: (processId: string, data: string) => void;
+  appendProcessOutput: (processId: string, data: string, timestamp?: string) => void;
+  beginProcessOutputLoad: (processId: string) => void;
+  /** Applies a loaded snapshot, or stops waiting for one when it is null. */
+  finishProcessOutputLoad: (
+    processId: string,
+    snapshot: { header: string; chunks: ProcessOutputEntry[] } | null,
+  ) => void;
   upsertProcessStatus: (status: ProcessStatusEntry) => void;
   clearProcessOutput: (processId: string) => void;
   setActiveProcess: (sessionId: string, processId: string) => void;

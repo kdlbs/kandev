@@ -180,7 +180,7 @@ describe("revealSettingsTarget disclosures", () => {
   });
 });
 
-describe("revealSettingsTarget settling", () => {
+describe("revealSettingsTarget parent resizing", () => {
   it("re-centers the target when surrounding content grows while settling", () => {
     vi.useFakeTimers();
     let callback: ResizeObserverCallback | undefined;
@@ -224,7 +224,9 @@ describe("revealSettingsTarget settling", () => {
     expect(target.scrollIntoView).toHaveBeenCalledTimes(2);
     expect(disconnect).toHaveBeenCalled();
   });
+});
 
+describe("revealSettingsTarget interaction settling", () => {
   it("stops re-centering as soon as the user interacts", () => {
     vi.useFakeTimers();
     let callback: ResizeObserverCallback | undefined;
@@ -257,6 +259,73 @@ describe("revealSettingsTarget settling", () => {
 
     resize(400);
     expect(target.scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("revealSettingsTarget tall targets", () => {
+  it("centers the marked control only while the target is taller than its scroll area", () => {
+    vi.useFakeTimers();
+    let callback: ResizeObserverCallback | undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          callback = cb;
+        }
+        observe = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+
+    const scrollArea = document.createElement("div");
+    scrollArea.style.overflowY = "auto";
+    Object.defineProperty(scrollArea, "clientHeight", { configurable: true, value: 300 });
+    const target = document.createElement("div");
+    const marked = document.createElement("button");
+    marked.setAttribute("data-settings-target-focus", "");
+    target.appendChild(marked);
+    scrollArea.appendChild(target);
+    document.body.appendChild(scrollArea);
+    let targetHeight = 200;
+    vi.spyOn(target, "getBoundingClientRect").mockImplementation(
+      () => ({ height: targetHeight }) as DOMRect,
+    );
+    target.scrollIntoView = vi.fn();
+    marked.scrollIntoView = vi.fn();
+
+    revealSettingsTarget(target, { reducedMotion: true });
+    expect(target.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(marked.scrollIntoView).not.toHaveBeenCalled();
+
+    const resize = (height: number) => {
+      targetHeight = height;
+      callback?.([{ target, contentRect: { width: 100, height } }] as never, {} as never);
+    };
+    resize(200);
+    expect(target.scrollIntoView).toHaveBeenCalledTimes(1);
+    resize(400);
+    expect(marked.scrollIntoView).toHaveBeenCalledWith({ behavior: "auto", block: "center" });
+
+    resize(200);
+    expect(target.scrollIntoView).toHaveBeenCalledTimes(2);
+    expect(target.scrollIntoView).toHaveBeenLastCalledWith({ behavior: "auto", block: "center" });
+  });
+
+  it("centers a tall target when it has no marked control", () => {
+    const target = document.createElement("div");
+    const scrollArea = document.createElement("div");
+    scrollArea.style.overflowY = "auto";
+    Object.defineProperty(scrollArea, "clientHeight", { configurable: true, value: 300 });
+    scrollArea.appendChild(target);
+    document.body.appendChild(scrollArea);
+    vi.spyOn(target, "getBoundingClientRect").mockImplementation(
+      () => ({ height: 500 }) as DOMRect,
+    );
+    target.scrollIntoView = vi.fn();
+
+    revealSettingsTarget(target, { reducedMotion: true });
+
+    expect(target.scrollIntoView).toHaveBeenCalledWith({ behavior: "auto", block: "center" });
   });
 });
 

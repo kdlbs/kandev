@@ -41,6 +41,13 @@ describe("resolveInitialLocale", () => {
     expect(resolveInitialLocale(payloadWithLocale())).toBe("fr");
   });
 
+  it("normalizes Russian from the shell or a persisted cookie before mounting", () => {
+    document.cookie = `${LOCALE_COOKIE}=ru; path=/`;
+    expect(resolveInitialLocale(undefined)).toBe("ru");
+    expect(resolveInitialLocale(payloadWithLocale("en"))).toBe("en");
+    expect(resolveInitialLocale(payloadWithLocale("ru-RU"))).toBe("ru");
+  });
+
   it("defaults to en when neither payload nor cookie is present", () => {
     expect(resolveInitialLocale(undefined)).toBe("en");
   });

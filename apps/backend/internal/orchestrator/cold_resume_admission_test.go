@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -58,6 +59,9 @@ type coldResumeOptions struct {
 	// authDisabled resolves every actor to the synthetic identity, as
 	// backendapp does when authentication is off.
 	authDisabled bool
+	// preparedSession selects the CREATED-session path with an existing
+	// executor row, where the deferred workflow start opens the agent process.
+	preparedSession bool
 }
 
 type coldResumeAdmissionCall struct {
@@ -181,10 +185,14 @@ func buildColdResumeScenario(t *testing.T, opts coldResumeOptions) *coldResumeSc
 		}
 		return authn.WithIdentity(ctx, authn.Identity{UserID: actor, Role: authn.RoleMember})
 	}
+	initialSessionState := models.TaskSessionStateWaitingForInput
+	if opts.preparedSession {
+		initialSessionState = models.TaskSessionStateCreated
+	}
 	if err := repo.CreateTaskSession(launchCtx(opts.sessionActor), &models.TaskSession{
 		ID: "session-impl", TaskID: "task-1", AgentProfileID: profileImpl,
 		ExecutorID: "exec-local", ExecutorProfileID: "ep1", TaskEnvironmentID: "env-1",
-		AgentExecutionID: "ae-impl-original", State: models.TaskSessionStateWaitingForInput,
+		AgentExecutionID: "ae-impl-original", State: initialSessionState,
 		StartedAt: now.Add(-2 * time.Minute), UpdatedAt: now.Add(-1 * time.Minute),
 	}); err != nil {
 		t.Fatalf("create initial session: %v", err)
@@ -215,6 +223,17 @@ func buildColdResumeScenario(t *testing.T, opts coldResumeOptions) *coldResumeSc
 		Title: "Test", Description: "Implement a python fibonacci", State: v1.TaskStateInProgress,
 	}
 	agentMgr := &mockAgentManager{repoForExecutionLookup: repo}
+	if opts.preparedSession {
+		// A backend restart retains the durable row but loses the execution
+		// from the agent manager's in-memory registry.
+		agentMgr.getExecutionIDForSessionFunc = func(ctx context.Context, sessionID string) (string, error) {
+			running, err := repo.GetExecutorRunningBySessionID(ctx, sessionID)
+			if err != nil || running == nil || running.AgentExecutionID == "ae-impl-original" {
+				return "", nil
+			}
+			return running.AgentExecutionID, nil
+		}
+	}
 	exec := withTestCapabilities(executor.NewExecutor(agentMgr, repo, log, executor.ExecutorConfig{}))
 	svc := &Service{
 		logger:             log,
@@ -520,6 +539,67 @@ func TestColdResumeAdmission_AuthDisabledRelaunchesWithSyntheticIdentity(t *test
 	sc.assertRelaunchedAs(t, "<synthetic>")
 	if got := sc.findingsDeliveries(); got != 1 {
 		t.Errorf("findings deliveries = %d, want 1", got)
+	}
+}
+
+func TestPreparedSessionColdResumeRequiresExecutorActor(t *testing.T) {
+	sc := buildColdResumeScenario(t, coldResumeOptions{preparedSession: true})
+	session := sc.initialSession(t)
+	err := sc.svc.startAgentOnPreparedWorkspace(sc.ctx, session.ID, session, nil)
+	if !errors.Is(err, executor.ErrExecutorActorUnavailable) {
+		t.Fatalf("unattributed prepared session start = %v, want ErrExecutorActorUnavailable", err)
+	}
+	if calls := sc.runtimeCalls(); len(calls) != 0 {
+		for _, call := range calls {
+			t.Errorf("unattributed prepared session reached runtime: %s as %s", call.name, coldResumeIdentity(call.ctx))
+		}
+	}
+	session = sc.initialSession(t)
+	if session.State != models.TaskSessionStateFailed {
+		t.Fatalf("unattributed prepared session state = %s, want FAILED", session.State)
+	}
+	if !strings.Contains(session.ErrorMessage, "executor actor") {
+		t.Fatalf("session error = %q, want the missing executor actor named", session.ErrorMessage)
+	}
+}
+
+func TestPreparedSessionColdResumeRelaunchesAsSessionActor(t *testing.T) {
+	sc := buildColdResumeScenario(t, coldResumeOptions{
+		sessionActor: coldResumeCollaborator, preparedSession: true,
+	})
+	session := sc.initialSession(t)
+	if err := sc.svc.startAgentOnPreparedWorkspace(sc.ctx, session.ID, session, nil); err != nil {
+		t.Fatalf("attributed prepared session start: %v", err)
+	}
+	sc.assertPreparedSessionActor(t, coldResumeCollaborator)
+}
+
+func TestPreparedSessionColdResumeAllowsSyntheticIdentity(t *testing.T) {
+	sc := buildColdResumeScenario(t, coldResumeOptions{authDisabled: true, preparedSession: true})
+	session := sc.initialSession(t)
+	if err := sc.svc.startAgentOnPreparedWorkspace(sc.ctx, session.ID, session, nil); err != nil {
+		t.Fatalf("synthetic prepared session start: %v", err)
+	}
+	sc.assertPreparedSessionActor(t, "<synthetic>")
+}
+
+func (sc *coldResumeScenario) assertPreparedSessionActor(t *testing.T, want string) {
+	t.Helper()
+	admissions := sc.initialSessionAdmissions()
+	if len(admissions) != 1 {
+		t.Fatalf("prepared session admissions = %d, want one", len(admissions))
+	}
+	if admissions[0].err != nil || admissions[0].identity != want {
+		t.Fatalf("prepared session admission identity=%s err=%v, want %s", admissions[0].identity, admissions[0].err, want)
+	}
+	calls := sc.runtimeCalls()
+	if len(calls) == 0 {
+		t.Fatal("prepared session reached no runtime calls")
+	}
+	for _, call := range calls {
+		if got := coldResumeIdentity(call.ctx); got != want {
+			t.Errorf("%s carried identity %s, want %s", call.name, got, want)
+		}
 	}
 }
 

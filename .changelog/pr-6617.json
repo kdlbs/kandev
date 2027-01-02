@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Tasks no longer fail to start, including tasks created from a pull request, when a repository's checkout is marked as bare in its Git settings."}

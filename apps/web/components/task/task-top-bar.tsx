@@ -566,6 +566,7 @@ function TopBarRight({
           boardRow={actionsMenuBoardRow ?? null}
           workspaceId={workspaceId ?? null}
           isArchived={isArchived}
+          onTaskUnarchived={onTaskUnarchived}
           subjectWorkflowStepId={subjectWorkflowStepId}
           subjectPrimaryExecutorType={subjectPrimaryExecutorType}
           isAgentProjectWorker={isAgentProjectWorker}

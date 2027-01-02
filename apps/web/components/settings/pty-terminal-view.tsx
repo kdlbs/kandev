@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
-import { Terminal } from "@xterm/xterm";
-import { FitAddon } from "@xterm/addon-fit";
-import { WebLinksAddon } from "@xterm/addon-web-links";
+import type { Terminal } from "@xterm/xterm";
+import type { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { t as translate } from "@/lib/i18n";
 import {
@@ -21,10 +20,9 @@ import { FONT } from "@/lib/theme/colors";
 import { MobileTerminalKeybar } from "@/components/task/mobile/mobile-terminal-keybar";
 import { sendPtyInput } from "@/lib/terminal/send-pty-input";
 import { useShellModifiersStore } from "@/lib/terminal/shell-modifiers";
-import {
-  getFixedDarkTerminalTheme,
-  TERMINAL_MINIMUM_CONTRAST_RATIO,
-} from "@/lib/theme/terminal-theme";
+import { getFixedDarkTerminalTheme } from "@/lib/theme/terminal-theme";
+import { createTerminal as createTerminalInstance } from "@/lib/terminal/create-terminal";
+import { useTerminalFontLoad } from "@/components/task/use-terminal-font-load";
 
 export type PtySessionStatus = "connecting" | "running" | "exited" | "error";
 
@@ -44,6 +42,8 @@ export type StartPtySession = (
 
 export type PtyTerminalLifecycle = "stop-on-unmount" | "detach-on-unmount";
 
+type TerminalSize = { cols: number; rows: number };
+
 type PtyTerminalViewProps = {
   startSession: StartPtySession;
   sessionId?: string | null;
@@ -59,50 +59,37 @@ type PtyTerminalViewProps = {
 };
 
 function createTerminal(container: HTMLDivElement): { term: Terminal; fit: FitAddon } {
-  const term = new Terminal({
+  const { terminal, fitAddon } = createTerminalInstance(container, {
     convertEol: true,
     cursorBlink: true,
     fontFamily: FONT.mono,
     fontSize: FONT.size,
-    minimumContrastRatio: TERMINAL_MINIMUM_CONTRAST_RATIO,
+    clipboard: true,
     theme: getFixedDarkTerminalTheme(),
-  });
-  const fit = new FitAddon();
-  term.loadAddon(fit);
-  term.loadAddon(
-    new WebLinksAddon((event, uri) => {
+    linkHandler: (event, uri) => {
       event.preventDefault();
       void openExternalLink(uri).catch(() => undefined);
-    }),
-  );
-  term.open(container);
-  exposeBufferReader(container, term);
-  fit.fit();
-  return { term, fit };
+    },
+  });
+  exposeBufferReader(container, terminal);
+  fitAddon.fit();
+  return { term: terminal, fit: fitAddon };
 }
 
-function wireResize(
-  container: HTMLDivElement,
-  fitRef: MutableRefObject<FitAddon | null>,
-  termRef: MutableRefObject<Terminal | null>,
-  sessionIdRef: MutableRefObject<string | null>,
-  wsRef: MutableRefObject<WebSocket | null>,
-): ResizeObserver {
-  const observer = new ResizeObserver(() => {
-    if (!fitRef.current || !termRef.current) return;
-    try {
-      fitRef.current.fit();
-    } catch {
-      return;
-    }
-    const sessionId = sessionIdRef.current;
-    if (!sessionId) return;
-    const size = { cols: termRef.current.cols, rows: termRef.current.rows };
-    void resizeAgentLogin(sessionId, size).catch(() => undefined);
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: "resize", ...size }));
-    }
-  });
+function sendTerminalSize(sessionId: string, term: Terminal, ws: WebSocket | null): void {
+  const size = { cols: term.cols, rows: term.rows };
+  void resizeAgentLogin(sessionId, size).catch(() => undefined);
+  if (ws?.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: "resize", ...size }));
+  }
+}
+
+function sameTerminalSize(left: TerminalSize, right: TerminalSize): boolean {
+  return left.cols === right.cols && left.rows === right.rows;
+}
+
+function wireResize(container: HTMLDivElement, fitAndResize: () => void): ResizeObserver {
+  const observer = new ResizeObserver(fitAndResize);
   observer.observe(container);
   return observer;
 }
@@ -181,6 +168,8 @@ type MountArgs = {
   fitRef: MutableRefObject<FitAddon | null>;
   wsRef: MutableRefObject<WebSocket | null>;
   sessionIdRef: MutableRefObject<string | null>;
+  requestedSizeRef: MutableRefObject<TerminalSize | null>;
+  fitAndResize: () => void;
   mountGenerationRef: MutableRefObject<number>;
   sendInput: (data: string) => void;
 };
@@ -219,10 +208,9 @@ async function resolveSession(
   isAttached: boolean,
 ): Promise<AgentLoginSession> {
   if (isAttached) return getAgentLoginStatus(args.initialSessionId as string);
-  return args.startSession(
-    { cols: term.cols, rows: term.rows },
-    args.clientId ? { clientId: args.clientId } : undefined,
-  );
+  const size = { cols: term.cols, rows: term.rows };
+  args.requestedSizeRef.current = size;
+  return args.startSession(size, args.clientId ? { clientId: args.clientId } : undefined);
 }
 
 async function stopIfLateStart(
@@ -261,6 +249,13 @@ function reportSession(
     },
     cancelledRef,
   });
+  if (!session.running) return;
+  const currentSize = { cols: term.cols, rows: term.rows };
+  const requestedSize = args.requestedSizeRef.current;
+  // An attached session keeps the size of its previous viewer until it gets a new one.
+  if (!requestedSize || !sameTerminalSize(requestedSize, currentSize)) {
+    sendTerminalSize(session.session_id, term, args.wsRef.current);
+  }
 }
 
 function reportSessionState(args: MountArgs, session: AgentLoginSession): void {
@@ -333,19 +328,14 @@ function errorMessage(error: unknown): string {
 }
 
 function mountSession(args: MountArgs): () => void {
+  args.requestedSizeRef.current = null;
   const terminal = createTerminal(args.container);
   args.termRef.current = terminal.term;
   args.fitRef.current = terminal.fit;
   const cancelledRef = { value: false };
 
   void attachOrStart(args, cancelledRef);
-  const resizeObserver = wireResize(
-    args.container,
-    args.fitRef,
-    args.termRef,
-    args.sessionIdRef,
-    args.wsRef,
-  );
+  const resizeObserver = wireResize(args.container, args.fitAndResize);
   const dataDisposable = terminal.term.onData(args.sendInput);
 
   return () => {
@@ -381,6 +371,7 @@ export function PtyTerminalView({
   const fitRef = useRef<FitAddon | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const sessionIdRef = useRef<string | null>(null);
+  const requestedSizeRef = useRef<TerminalSize | null>(null);
   const initialSessionIdRef = useRef(sessionId ?? null);
   const mountGenerationRef = useRef(0);
   const reportRef = useRef(onStateChange);
@@ -391,6 +382,21 @@ export function PtyTerminalView({
     sendPtyInput(wsRef.current, data, mobileControlsRef.current);
   }, []);
   const focusTerminal = useCallback(() => termRef.current?.focus(), []);
+  const fitAndResize = useCallback(() => {
+    const fit = fitRef.current;
+    const terminal = termRef.current;
+    if (!fit || !terminal) return;
+    try {
+      fit.fit();
+    } catch {
+      return;
+    }
+    const activeSessionId = sessionIdRef.current;
+    if (!activeSessionId) return;
+    sendTerminalSize(activeSessionId, terminal, wsRef.current);
+  }, []);
+
+  useTerminalFontLoad(termRef, fitAndResize);
 
   useEffect(() => {
     if (!mobileControls) return;
@@ -415,6 +421,8 @@ export function PtyTerminalView({
       fitRef,
       wsRef,
       sessionIdRef,
+      requestedSizeRef,
+      fitAndResize,
       mountGenerationRef,
       sendInput,
     });

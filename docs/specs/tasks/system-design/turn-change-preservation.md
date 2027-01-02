@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: tasks
 created: 2026-10-28
 requirements:
@@ -86,6 +86,10 @@ Stop/Cancel retains its short settlement bound. Backend shutdown does not synthe
 Restart can resume only accepted pairs through verified original sources or verified backend archives.
 It never captures a replacement interval or provisions replacement compute to manufacture history.
 Publication retries preserve source receipts and stable turn/file IDs.
+
+Remote reattachment rebuilds the execution's checkout identities from the persisted workspace manifest before delivery resumes.
+A turn that was running during the restart can then finish capture against its original start boundary.
+A missing or mismatched manifest leaves the identities empty, and the affected endpoint becomes unavailable.
 
 ## Compaction
 

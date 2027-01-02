@@ -58,8 +58,10 @@ type ContextMenuProps = TaskLinkHandlers & {
   onEditTask?: (task: TaskSwitcherItem) => void;
   onRenameTask?: (taskId: string, currentTitle: string) => void;
   onArchiveTask?: (taskId: string, opts?: { cascade?: boolean }) => void;
+  onUnarchiveTask?: (taskId: string) => void;
   onCreateSubtask?: (taskId: string, taskTitle: string) => void;
   onDeleteTask?: (taskId: string) => void;
+  isUnarchiving?: boolean;
   onDetachTask?: (taskId: string) => void;
   onMoveToStep?: (taskId: string, workflowId: string, targetStepId: string) => void;
   onRequestMoveOptions?: (taskId: string, workflowId: string, targetStepId: string) => void;

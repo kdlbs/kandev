@@ -17,6 +17,7 @@ import (
 	"github.com/kandev/kandev/internal/common/gitref"
 	"github.com/kandev/kandev/internal/system/storage"
 	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
+	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/gitbootstrap"
@@ -944,6 +945,7 @@ func (m *Manager) createInTaskDir(ctx context.Context, req CreateRequest, baseRe
 
 	var fetchResult *FetchBranchResult
 	checkoutMode := req
+	recoveredManagedCheckout := req.CheckoutBranch != "" && m.isRecoveredManagedCheckout(ctx, req, req.CheckoutBranch)
 	if req.CheckoutBranch != "" {
 		switch {
 		case req.QualifiedPRBase != nil:
@@ -953,27 +955,41 @@ func (m *Manager) createInTaskDir(ctx context.Context, req CreateRequest, baseRe
 			}
 			startPoint = selectedRef
 		case req.RemoteSyncHandled:
-			selectedRef, prepareErr := m.prepareBranchFromRefreshedOrigin(
-				ctx, req.RepositoryPath, req.CheckoutBranch, req.CheckoutBranch, req.PRNumber,
-			)
-			if prepareErr != nil {
-				return nil, prepareErr
-			}
-			if selectedRef == "" {
-				if req.PRNumber > 0 {
-					err := &BranchUnrecoverableError{Branch: req.CheckoutBranch}
-					return nil, fmt.Errorf("%w: refreshed pull request head %d was not materialized", err, req.PRNumber)
+			if recoveredManagedCheckout {
+				fetchResult, startPoint, err = m.prepareRecoveredCheckoutBranch(ctx, req.RepositoryPath, req.CheckoutBranch)
+				if err != nil {
+					return nil, err
 				}
-				branchName = req.CheckoutBranch
-				checkoutMode.CheckoutBranch = ""
 			} else {
-				// A refreshed remote that contains the old local checkout branch
-				// must be the actual worktree start point. Passing it only to the
-				// preparation probe would still let git worktree add check out the
-				// stale local branch.
-				startPoint = selectedRef
+				selectedRef, prepareErr := m.prepareBranchFromRefreshedOrigin(
+					ctx, req.RepositoryPath, req.CheckoutBranch, req.CheckoutBranch, req.PRNumber,
+				)
+				if prepareErr != nil {
+					return nil, prepareErr
+				}
+				if selectedRef == "" {
+					if req.PRNumber > 0 {
+						err := &BranchUnrecoverableError{Branch: req.CheckoutBranch}
+						return nil, fmt.Errorf("%w: refreshed pull request head %d was not materialized", err, req.PRNumber)
+					}
+					branchName = req.CheckoutBranch
+					checkoutMode.CheckoutBranch = ""
+				} else {
+					// A refreshed remote that contains the old local checkout branch
+					// must be the actual worktree start point. Passing it only to the
+					// preparation probe would still let git worktree add check out the
+					// stale local branch.
+					startPoint = selectedRef
+				}
 			}
 		default:
+			if recoveredManagedCheckout {
+				fetchResult, startPoint, err = m.prepareRecoveredCheckoutBranch(ctx, req.RepositoryPath, req.CheckoutBranch)
+				if err != nil {
+					return nil, err
+				}
+				break
+			}
 			// PRNumber != 0 means the caller wants the refs/pull/<N>/head ref;
 			// fork PR branches don't exist as plain refs locally or under
 			// origin/<branch>, so the existence probe must be skipped and the
@@ -1028,6 +1044,9 @@ func (m *Manager) createInTaskDir(ctx context.Context, req CreateRequest, baseRe
 
 	wt := m.buildWorktreeRecord(worktreeID, req, worktreePath, branchName)
 	wt.BranchOwner = createdBranchOwner(checkoutMode.CheckoutBranch, branchName)
+	if recoveredManagedCheckout {
+		wt.BranchOwner = BranchOwnerManaged
+	}
 	if fetchResult != nil {
 		wt.FetchWarning = fetchResult.Warning
 		wt.FetchWarningDetail = fetchResult.WarningDetail
@@ -1414,6 +1433,61 @@ type FetchBranchResult struct {
 	StartPoint    string // Ref to use as worktree start point (e.g., "origin/branch"); empty = use local branch
 	Warning       string // User-friendly warning (non-empty when fell back to local)
 	WarningDetail string // Raw git command output for debugging, or the probe that produced the warning when no git command failed
+}
+
+func (m *Manager) isRecoveredManagedCheckout(ctx context.Context, req CreateRequest, branch string) bool {
+	if req.TaskID == "" || req.RepositoryID == "" || branch == "" || req.PRNumber != 0 ||
+		req.QualifiedPRBase != nil || req.RemoteContribution != nil {
+		return false
+	}
+	history, ok := m.branchHistoryForRecoveredCheckout(ctx, req.TaskID)
+	if !ok || !hasRecoveredManagedBranch(history, req.TaskID, req.RepositoryID, branch) {
+		return false
+	}
+	localExists, probeErr := m.branchExists(ctx, req.RepositoryPath, "refs/heads/"+branch)
+	return probeErr == nil && localExists
+}
+
+func (m *Manager) branchHistoryForRecoveredCheckout(ctx context.Context, taskID string) ([]*Worktree, bool) {
+	historyStore, ok := m.store.(BranchHistoryStore)
+	if !ok {
+		return nil, false
+	}
+	history, err := historyStore.ListBranchHistoryByTaskID(ctx, taskID)
+	return history, err == nil
+}
+
+func hasRecoveredManagedBranch(history []*Worktree, taskID, repositoryID, branch string) bool {
+	for _, wt := range history {
+		if wt == nil || wt.TaskID != taskID || wt.RepositoryID != repositoryID ||
+			wt.Branch != branch || wt.BranchOwner != BranchOwnerManaged ||
+			wt.Status == models.TaskEnvironmentRepoStatusDetached {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+func (m *Manager) prepareRecoveredCheckoutBranch(
+	ctx context.Context,
+	repoPath, branch string,
+) (*FetchBranchResult, string, error) {
+	remoteExists, err := m.branchExists(ctx, repoPath, "refs/remotes/origin/"+branch)
+	if err != nil {
+		return nil, "", err
+	}
+	if !remoteExists {
+		return nil, branch, nil
+	}
+	result, err := m.fetchBranchToLocalWithPolicy(ctx, repoPath, branch, 0, false)
+	if err != nil {
+		return nil, "", err
+	}
+	if result.StartPoint == "" {
+		return result, branch, nil
+	}
+	return result, result.StartPoint, nil
 }
 
 // fetchBranchToLocal ensures a branch exists locally and is up-to-date.
@@ -2409,7 +2483,7 @@ func (m *Manager) recreate(ctx context.Context, existing *Worktree, req CreateRe
 	}
 	refreshedStartPoint := ""
 	if shouldRefreshRecreatedBranch(req, recoveredFromHead, emptyRemoteBaseRef) {
-		sourceBranch, selectedRef, prepareErr := m.prepareRecreatedBranch(ctx, existing, req, exists)
+		sourceBranch, selectedRef, branchFetchResult, prepareErr := m.prepareRecreatedBranch(ctx, existing, req, exists)
 		if prepareErr != nil {
 			return nil, prepareErr
 		}
@@ -2423,6 +2497,10 @@ func (m *Manager) recreate(ctx context.Context, existing *Worktree, req CreateRe
 			)
 		}
 		refreshedStartPoint = recreatedStartPoint(selectedRef, existing.Branch)
+		if branchFetchResult != nil {
+			existing.FetchWarning = branchFetchResult.Warning
+			existing.FetchWarningDetail = branchFetchResult.WarningDetail
+		}
 		exists = true
 	}
 	if !exists {
@@ -2538,25 +2616,29 @@ func (m *Manager) recreate(ctx context.Context, existing *Worktree, req CreateRe
 
 func (m *Manager) prepareRecreatedBranch(
 	ctx context.Context, existing *Worktree, req CreateRequest, localBranchExists bool,
-) (string, string, error) {
+) (string, string, *FetchBranchResult, error) {
 	sourceBranch := existing.Branch
 	if req.CheckoutBranch != "" {
 		sourceBranch = req.CheckoutBranch
+	}
+	if sourceBranch == existing.Branch && m.isRecoveredManagedCheckout(ctx, req, sourceBranch) {
+		fetchResult, selectedRef, err := m.prepareRecoveredCheckoutBranch(ctx, req.RepositoryPath, sourceBranch)
+		return sourceBranch, selectedRef, fetchResult, err
 	}
 	// Ordinary task branches can remain local until the user publishes them.
 	if localBranchExists && req.CheckoutBranch == "" && req.PRNumber == 0 {
 		remoteExists, err := m.branchExists(ctx, req.RepositoryPath, "refs/remotes/origin/"+sourceBranch)
 		if err != nil {
-			return sourceBranch, "", err
+			return sourceBranch, "", nil, err
 		}
 		if !remoteExists {
-			return sourceBranch, existing.Branch, nil
+			return sourceBranch, existing.Branch, nil, nil
 		}
 	}
 	selectedRef, err := m.prepareBranchFromRefreshedOrigin(
 		ctx, req.RepositoryPath, existing.Branch, sourceBranch, req.PRNumber,
 	)
-	return sourceBranch, selectedRef, err
+	return sourceBranch, selectedRef, nil, err
 }
 
 func recreatedStartPoint(selectedRef, existingBranch string) string {

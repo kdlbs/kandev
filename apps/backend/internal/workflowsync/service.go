@@ -16,6 +16,7 @@ import (
 	"go.uber.org/zap"
 	"gopkg.in/yaml.v3"
 
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/authcircuit"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/github"
@@ -102,7 +103,8 @@ type Service struct {
 	// tests, or a caller with no identity in context — internal callers like
 	// the periodic poller) means unscoped, matching every other integration
 	// service's default before auth is wired up.
-	workspaceAuthorizer func(context.Context, string) error
+	workspaceAuthorizer      func(context.Context, string) error
+	workspaceScopeAuthorizer func(context.Context, string, authz.Scope) error
 	// pluginProviderSource reports the providers contributed by installed,
 	// active plugins. Evaluated per catalog build (never cached) so plugin
 	// installs, removals, and activation changes take effect without a
@@ -148,11 +150,18 @@ const (
 	syncAutomatic
 )
 
-// SetWorkspaceAuthorizer installs the per-user workspace access boundary
-// applied before every user-facing config read/write and force sync.
+// SetWorkspaceAuthorizer installs the per-user workspace-read check for
+// configuration reads and trusted automatic sync.
 func (s *Service) SetWorkspaceAuthorizer(authorizer func(context.Context, string) error) {
 	if s != nil {
 		s.workspaceAuthorizer = authorizer
+	}
+}
+
+// SetWorkspaceScopeAuthorizer installs the per-user workspace scope check for mutations.
+func (s *Service) SetWorkspaceScopeAuthorizer(authorizer func(context.Context, string, authz.Scope) error) {
+	if s != nil {
+		s.workspaceScopeAuthorizer = authorizer
 	}
 }
 
@@ -161,6 +170,13 @@ func (s *Service) authorizeWorkspaceAccess(ctx context.Context, workspaceID stri
 		return nil
 	}
 	return s.workspaceAuthorizer(ctx, workspaceID)
+}
+
+func (s *Service) authorizeWorkspaceScope(ctx context.Context, workspaceID string, scope authz.Scope) error {
+	if s == nil || s.workspaceScopeAuthorizer == nil {
+		return s.authorizeWorkspaceAccess(ctx, workspaceID)
+	}
+	return s.workspaceScopeAuthorizer(ctx, workspaceID, scope)
 }
 
 func (s *Service) workspaceLock(workspaceID string) *sync.Mutex {
@@ -254,7 +270,7 @@ func (s *Service) hydrateBlockedWorkflows(ctx context.Context, workspaceID strin
 
 // SetConfigForWorkspace validates and stores the workspace's config.
 func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string, req *SetConfigRequest) (*Config, error) {
-	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
+	if err := s.authorizeWorkspaceScope(ctx, workspaceID, authz.ScopeWorkspaceConfigure); err != nil {
 		return nil, err
 	}
 	if err := req.Normalize(s.catalog()); err != nil {
@@ -274,7 +290,7 @@ func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string,
 // workflows are released back to manual ownership first so they become
 // editable again — a failed release keeps the config so the user can retry.
 func (s *Service) DeleteConfigForWorkspace(ctx context.Context, workspaceID string) error {
-	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
+	if err := s.authorizeWorkspaceScope(ctx, workspaceID, authz.ScopeWorkspaceConfigure); err != nil {
 		return err
 	}
 	lock := s.workspaceLock(workspaceID)
@@ -341,8 +357,14 @@ func (s *Service) syncWorkspaceWithForce(
 func (s *Service) syncWorkspaceWithAutomaticState(
 	ctx context.Context, workspaceID string, mode syncMode, force bool, state *automaticJobState,
 ) (*SyncResult, error) {
-	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
-		return nil, err
+	var authorizationErr error
+	if mode == syncManual {
+		authorizationErr = s.authorizeWorkspaceScope(ctx, workspaceID, authz.ScopeWorkspaceConfigure)
+	} else {
+		authorizationErr = s.authorizeWorkspaceAccess(ctx, workspaceID)
+	}
+	if authorizationErr != nil {
+		return nil, authorizationErr
 	}
 	lock := s.workspaceLock(workspaceID)
 	lock.Lock()

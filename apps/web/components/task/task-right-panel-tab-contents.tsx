@@ -3,6 +3,7 @@
 import { Badge } from "@kandev/ui/badge";
 import { SessionPanelContent } from "@kandev/ui/pannel-session";
 import { TabsContent } from "@kandev/ui/tabs";
+import { useAppStore } from "@/components/state-provider";
 import { ShellTerminal } from "@/components/task/shell-terminal";
 import { PassthroughTerminal } from "@/components/task/passthrough-terminal";
 import type { RepositoryScript } from "@/lib/types/http";
@@ -53,6 +54,9 @@ export function TerminalTabContents({
   devOutput: string | undefined;
   isStoppingDev: boolean;
 }) {
+  const devOutputStart = useAppStore((state) =>
+    devProcessId ? (state.processes.outputStartByProcessId[devProcessId] ?? 0) : 0,
+  );
   return (
     <>
       {terminals.map((terminal) => (
@@ -62,6 +66,7 @@ export function TerminalTabContents({
               <ShellTerminal
                 key={devProcessId}
                 processOutput={devOutput}
+                processOutputStart={devOutputStart}
                 processId={devProcessId ?? null}
                 isStopping={isStoppingDev}
               />
