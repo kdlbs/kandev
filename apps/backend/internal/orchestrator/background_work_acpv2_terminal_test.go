@@ -185,10 +185,62 @@ func TestACPv2TerminalObservationRespectsExecutionScope(t *testing.T) {
 	require.True(t, svc.hasKnownBackgroundWork(sessionID))
 
 	feedACPv2BackgroundObservation(
+		svc, taskID, sessionID, "", native,
+		acpv2TerminalShellObservation(sessionID, native, "shell-1", callID, streams.RunStateEnded),
+	)
+	require.True(t, svc.hasBackgroundTask(sessionID, callID), "an observation without an execution ID must not retire scoped work")
+
+	feedACPv2BackgroundObservation(
 		svc, taskID, sessionID, currentExec, native,
 		acpv2TerminalShellObservation(sessionID, native, "shell-1", callID, streams.RunStateEnded),
 	)
 	require.False(t, svc.hasBackgroundTask(sessionID, callID))
+}
+
+// @covers AC-EXECUTORS-IDLE-PARKING-001.12
+func TestACPv2TerminalObservationBeforeLaunchRegistrationBlocksWorkID(t *testing.T) {
+	svc := createTestService(setupTestRepo(t), newMockStepGetter(), newMockTaskRepo())
+	const (
+		taskID      = "task-work-identity"
+		sessionID   = "session-work-identity"
+		executionID = "execution-work-identity"
+		native      = "native-work-identity"
+		workID      = "provider-work-1"
+	)
+	feedACPv2BackgroundObservation(svc, taskID, sessionID, executionID, native, &streams.WorkloadRunObservation{
+		SessionID: sessionID, WorkID: workID, Kind: streams.WorkloadKindShell,
+		State: streams.RunStateCompleted,
+	})
+	callID := acpv2ToolCallID(native, "call-1")
+	launch := acpv2ShellLaunchPayload()
+	launch.SetBackgroundWorkIdentity(streams.BackgroundWorkKindShell, workID, true, false)
+	feedACPv2ToolUpdate(svc, taskID, sessionID, executionID, callID, "in_progress", launch)
+	require.False(t, svc.hasBackgroundTask(sessionID, callID))
+	require.False(t, svc.hasKnownBackgroundWork(sessionID))
+}
+
+// @covers AC-EXECUTORS-IDLE-PARKING-001.12
+func TestACPv2MatchedCompletionAllowsNewRunWithReusedWorkID(t *testing.T) {
+	svc := createTestService(setupTestRepo(t), newMockStepGetter(), newMockTaskRepo())
+	const (
+		taskID      = "task-reused-work"
+		sessionID   = "session-reused-work"
+		executionID = "execution-reused-work"
+		native      = "native-reused-work"
+		workID      = "provider-work-1"
+	)
+	firstCall := acpv2ToolCallID(native, "call-1")
+	svc.registerBackgroundWorkKind(sessionID, firstCall, executionID, workID, streams.BackgroundWorkKindSubagent)
+	feedACPv2BackgroundObservation(svc, taskID, sessionID, executionID, native, &streams.WorkloadRunObservation{
+		SessionID: sessionID, WorkID: workID, Kind: streams.WorkloadKindSubagent,
+		State: streams.RunStateCompleted, SourceCallID: firstCall,
+	})
+	require.False(t, svc.hasBackgroundTask(sessionID, firstCall))
+
+	secondCall := acpv2ToolCallID(native, "call-2")
+	svc.registerBackgroundWorkKind(sessionID, secondCall, executionID, workID, streams.BackgroundWorkKindSubagent)
+	require.True(t, svc.hasBackgroundTask(sessionID, secondCall))
+	require.True(t, svc.hasKnownBackgroundWork(sessionID))
 }
 
 // @covers AC-EXECUTORS-IDLE-PARKING-001.2

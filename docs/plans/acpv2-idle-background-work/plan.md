@@ -88,8 +88,8 @@ and publication path.
 
 2027-01-02, all passed:
 
-- `go test -trimpath ./internal/orchestrator -count=1`
-- `go test -trimpath -race ./internal/orchestrator -count=1`
+- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/orchestrator -count=1)`
+- `(cd apps/backend && go test -trimpath -tags fts5 -race ./internal/orchestrator -count=1)`
 - `bash scripts/lint-go-changed` on the changed Go files with golangci-lint v2.9.0
 - `python3 scripts/plan.py validate docs/plans/acpv2-idle-background-work`
 - `python3 scripts/list-docs.py validate`

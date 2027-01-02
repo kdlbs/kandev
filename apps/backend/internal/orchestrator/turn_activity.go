@@ -527,7 +527,8 @@ func (s *Service) registerBackgroundWorkKind(
 	}
 	ta := s.lockTurnActivity(sessionID, true)
 	defer ta.mu.Unlock()
-	if ta.backgroundWorkCompletedLocked(executionID, toolCallID) {
+	if ta.backgroundWorkCompletedLocked(executionID, toolCallID) ||
+		ta.backgroundWorkCompletedLocked(executionID, workID) {
 		return false
 	}
 	ta.claimExecutionLocked(executionID)
@@ -749,12 +750,7 @@ func (s *Service) completeBackgroundWorkObservation(
 
 	matchedToolCallID, matched := ta.matchBackgroundWorkLocked(executionID, workID, sourceCallID)
 	if matched {
-		work := ta.background[matchedToolCallID]
-		scope := executionID
-		if scope == "" {
-			scope = work.executionID
-		}
-		ta.recordBackgroundWorkCompletionLocked(scope, matchedToolCallID, sourceCallID, workID)
+		ta.recordBackgroundWorkCompletionLocked(executionID, matchedToolCallID, sourceCallID, workID)
 		if publication, changed := ta.removeBackgroundWorkLocked(matchedToolCallID, value); changed {
 			return publication, true
 		}
@@ -766,7 +762,7 @@ func (s *Service) completeBackgroundWorkObservation(
 
 func (ta *turnActivity) matchBackgroundWorkLocked(executionID, workID, sourceCallID string) (string, bool) {
 	inScope := func(work backgroundWork) bool {
-		return executionID == "" || work.executionID == "" || work.executionID == executionID
+		return executionID != "" && work.executionID != "" && work.executionID == executionID
 	}
 	if workID != "" {
 		if toolCallID, ok := ta.oldestBackgroundWorkLocked(func(toolCallID string, work backgroundWork) bool {
@@ -804,7 +800,7 @@ func (ta *turnActivity) oldestBackgroundWorkLocked(
 }
 
 func (ta *turnActivity) backgroundWorkCompletedLocked(executionID, toolCallID string) bool {
-	if toolCallID == "" || len(ta.completedBackground) == 0 {
+	if executionID == "" || toolCallID == "" || len(ta.completedBackground) == 0 {
 		return false
 	}
 	_, completed := ta.completedBackground[backgroundWorkCompletionKey{
@@ -817,9 +813,12 @@ func (ta *turnActivity) backgroundWorkCompletedLocked(executionID, toolCallID st
 func (ta *turnActivity) recordBackgroundWorkCompletionLocked(
 	executionID, toolCallID, sourceCallID, workID string,
 ) {
-	for _, identity := range [...]string{toolCallID, sourceCallID, workID} {
+	if executionID == "" {
+		return
+	}
+	record := func(identity string) {
 		if identity == "" {
-			continue
+			return
 		}
 		if ta.completedBackground == nil {
 			ta.completedBackground = make(map[backgroundWorkCompletionKey]struct{})
@@ -828,6 +827,11 @@ func (ta *turnActivity) recordBackgroundWorkCompletionLocked(
 			executionID: executionID,
 			identity:    identity,
 		}] = struct{}{}
+	}
+	record(toolCallID)
+	record(sourceCallID)
+	if toolCallID == "" {
+		record(workID)
 	}
 }
 

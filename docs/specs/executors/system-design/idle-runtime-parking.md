@@ -52,7 +52,7 @@ Without a trustworthy clock, represent the idle anchor as unknown and start a fu
 Use the existing orchestrator maintenance owner with a scan cadence at most 30 seconds.
 Inspect durable runtime inventory independently of coarse state, then evaluate each row's workspace policy and session eligibility.
 Reject active turns, dispatch claims, pending clarification/permission, and known active background work.
-The in-memory active-work guard clears only from a terminal provider workload observation that matches one registered workload within the reporting execution. It never treats unknown liveness as completion, never retires an unrelated sibling, and keeps the completion identity so a delayed launch completion cannot restore finished work.
+The in-memory active-work guard clears from provider completion evidence: the existing background-complete event path, or a terminal workload observation that matches one registered workload with the same non-empty reporting execution ID. Terminal observation clearing never treats unknown liveness as completion, never retires an unrelated sibling, and keeps the completion identity so a delayed launch completion cannot restore finished work.
 A failed read of a Kandev-owned guard skips that candidate. Missing provider internals do not constitute a failed guard.
 Existing task-owned LSP leases must transfer or detach according to their owner contract before instance teardown.
 Active terminal operations and workspace mutations block teardown while they use the instance; passive subscriptions do not.
