@@ -33,6 +33,11 @@ type passthroughInputResult struct {
 	sequence uint64
 }
 
+type passthroughTerminalOutput struct {
+	data    chan []byte
+	notices chan []byte
+}
+
 // PassthroughOwner serializes one instance's PTY admission against ACP startup.
 type PassthroughOwner struct {
 	manager         *Manager
@@ -45,7 +50,7 @@ type PassthroughOwner struct {
 	events          []types.PassthroughEvent
 	wake            chan struct{}
 	limit           int
-	terminalOutputs map[string]chan []byte
+	terminalOutputs map[string]*passthroughTerminalOutput
 	terminalCols    int
 	terminalRows    int
 }
@@ -59,7 +64,7 @@ func newPassthroughOwner(m *Manager) *PassthroughOwner {
 		manager: m, runner: NewInteractiveRunner(nil, m.logger, m.cfg.ProcessBufferMaxBytes),
 		starts: make(map[string]passthroughStartResult), inputs: make(map[string]*passthroughInputResult),
 		wake: make(chan struct{}), limit: limit,
-		terminalOutputs: make(map[string]chan []byte),
+		terminalOutputs: make(map[string]*passthroughTerminalOutput),
 	}
 	o.runner.SetStatusCallback(o.onStatus)
 	o.runner.SetTurnCompleteCallback(o.onIdle)
@@ -140,7 +145,7 @@ func (o *PassthroughOwner) Start(ctx context.Context, req types.PassthroughStart
 	if err != nil {
 		return o.finishStart(req.OperationID, digest, err)
 	}
-	_, startErr := o.runner.Start(ctx, startRequest)
+	_, startErr := o.runner.Start(ctx, o.isolatedRequest(startRequest))
 	return o.finishStart(req.OperationID, digest, startErr)
 }
 

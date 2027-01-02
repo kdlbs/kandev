@@ -1,8 +1,9 @@
 ---
-status: draft
+status: current
 system: ui
 requirements:
   - REQ-UI-TERMINAL-RENDERING-001
+  - REQ-UI-TERMINAL-RENDERING-002
 ---
 
 # Terminal Rendering System Design
@@ -13,9 +14,10 @@ This design defines one theme contract for every xterm constructor in the web ap
 
 ## Requirement mapping
 
-| Requirement | Design section |
-| --- | --- |
-| `REQ-UI-TERMINAL-RENDERING-001` | [Shared theme contract](#shared-theme-contract), [Live theme flow](#live-theme-flow), [Responsive behavior](#responsive-behavior) |
+| Requirement                     | Design section                                                                                                                                                                                              |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `REQ-UI-TERMINAL-RENDERING-001` | [Shared theme contract](#shared-theme-contract), [Live theme flow](#live-theme-flow), [Responsive behavior](#responsive-behavior), [Color values](#color-values), [Shared constructor](#shared-constructor) |
+| `REQ-UI-TERMINAL-RENDERING-002` | [Development-server output](#development-server-output)                                                                                                                                                     |
 
 ## Confirmed fault
 
@@ -40,6 +42,56 @@ The theme builder receives an explicit `ResolvedTheme`. It selects a matching AN
 Every xterm constructor sets `minimumContrastRatio` to `4.5`. Xterm can then adjust ANSI cells that do not meet the contrast requirement. The configured palette still keeps distinct ANSI hues before this final renderer adjustment.
 
 Adaptive terminals use the application background, foreground, cursor, and selection colors. Fixed-dark terminals use the dark base and ANSI palette in both application themes.
+
+## Color values
+
+Theme tokens use `oklch(...)`. Xterm 6.0.0 accepts that value for plain text, but its
+WebGL glyph renderer parses the original foreground string itself when it draws a
+pattern glyph (`▓▒░`). It accepts only hex and `rgb()/rgba()` there and throws otherwise,
+which leaves the whole terminal blank.
+
+`terminal-theme.ts` therefore converts every CSS variable to hex before it builds the
+theme. It draws the color on a one-pixel canvas and reads the result back. Hex values
+pass through unchanged. Partial alpha becomes eight-digit hex, so the selection overlay
+stays translucent. If no canvas context is available, the original string is used.
+
+## Shared constructor
+
+`apps/web/lib/terminal/create-terminal.ts` creates every xterm instance. It owns the
+options and addons that must not differ between surfaces: minimum contrast ratio,
+scrollback, Unicode 11 widths, `macOptionIsMeta`, fit, and web links. Callers pass
+what differs: theme, font, cursor, `disableStdin`, `convertEol`, and the link handler.
+WebGL stays an opt-in of `use-passthrough-terminal.ts`. The factory opens no socket and
+installs no key handler.
+
+Search uses `@xterm/addon-search` 0.16, the version published for xterm 6.
+
+## Development-server output
+
+`ShellTerminal` shows read-only process output only. Its former interactive shell
+branch has no caller. Interactive shells use `PassthroughTerminal`.
+
+The session-runtime store retains the newest 2 MiB of output per process. The retained
+string alone cannot tell the panel how much was trimmed: once full, its length stops
+growing. The store therefore also keeps `outputStartByProcessId`, the number of
+characters trimmed from the front, and updates it in the same store write as the text.
+Purging a process removes both values.
+
+The panel keeps the absolute position it has written, `start + length`:
+
+- If its position lies inside the retained range, it writes only the newer text.
+- If its position lies before the retained range, it resets the terminal and writes the
+  retained text.
+- If the process changes, it resets the terminal and its position.
+
+Clearing retained output moves the start past everything the panel can have written. The
+panel then sees a gap and resets. Positions never move backward for a process.
+
+A snapshot loads while live output continues. The process buffer stamps each chunk with a
+strictly increasing capture time, and live events carry the same time. The store keeps live
+chunks that arrive during the request. It then replaces the output with the snapshot and the
+kept chunks that are newer than its last chunk. Later live chunks that the snapshot already
+contains are ignored. If the request fails, the live output stays as it is.
 
 ## Live theme flow
 

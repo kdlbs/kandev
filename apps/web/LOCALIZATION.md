@@ -4,7 +4,10 @@ Translate all new user-facing copy with `t()` or `<Trans>`.
 Add English keys to `src/locales/en/<namespace>.json` and translations for all supported locales.
 Use `useTranslation()` in components. Use `<Trans>` for markup; a `t()` child corrupts its tag indices.
 Do not translate domain data, identifiers, test IDs, discriminants, comparison tokens, or map keys.
-Do not call `t()` at module scope. Use `_one` and `_other` plural keys with `count`.
+Do not call `t()` at module scope. Pass `count` and use `_one` and `_other` in English.
+Russian (`ru`, Русский) also requires `_few` and `_many`. Keep `{{count}}` in
+`_one` when the plural shows a number. For example, 21 also selects `_one`.
+Keep unit-only messages free of numbers when the surrounding message supplies them.
 Do not use the Unicode em dash (U+2014) in user-facing copy or locale values.
 Keep the initialization in `lib/i18n/provider.tsx`; the app needs it to render.
 
@@ -21,6 +24,7 @@ and unchanged English copy. For genuinely identical prose, add a reason to the l
 For `zh-tw` and `zh-hk`, run `pnpm run i18n:zh-hant` instead of translating by hand.
 Use the pseudo-locale to check copy that static checks cannot see.
 
-Run `pnpm run i18n:check` from `apps/web`; it requires Node 24.
+With Node 24, run `pnpm run i18n:check` from `apps/web`. Use `pnpm run i18n:parity`
+for the advisory report.
 For full instructions, see [the i18n guide](../../docs/i18n.md) and
 [requirements](../../docs/specs/platform/requirements/i18n.md).

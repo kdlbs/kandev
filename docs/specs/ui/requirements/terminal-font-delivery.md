@@ -51,6 +51,24 @@ font on both, so that the terminal looks the same and prompt icons are readable.
 - **AC-UI-TERMINAL-FONT-DELIVERY-001.6:** The terminal font setting shall say which fonts
   work on every device. Saved choices shall keep their value.
 
+### REQ-UI-TERMINAL-FONT-DELIVERY-002: Font changes reach open terminals
+
+**Intent:** A person sees a new font choice at once and loses no terminal content.
+
+**User story:** As someone adjusting the terminal font, I want open terminals to follow the
+setting, so that I do not have to close and reopen them.
+
+#### Acceptance criteria
+
+- **AC-UI-TERMINAL-FONT-DELIVERY-002.1:** When the saved terminal font or font size changes,
+  each open task, agent, and development-server terminal shall use the new value without a
+  reload.
+- **AC-UI-TERMINAL-FONT-DELIVERY-002.2:** The change shall keep the terminal's content,
+  connection, running command, search, and keyboard shortcuts.
+- **AC-UI-TERMINAL-FONT-DELIVERY-002.3:** After the change, a visible terminal shall fit its
+  rows and columns and report a changed size to its shell. A hidden terminal shall do so when
+  it is shown.
+
 ## Out of scope
 
 - **Ligatures.** Terminals that draw with WebGL show every character on its own, also with

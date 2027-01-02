@@ -97,4 +97,10 @@ describe("resolveMessageTimeLocale", () => {
     vi.stubGlobal("navigator", { languages: ["de-DE"] });
     expect(resolveMessageTimeLocale()).toBe("en");
   });
+
+  it("uses a matching browser region for Russian messages", async () => {
+    await activateLocale("ru");
+    vi.stubGlobal("navigator", { languages: ["en-US", "ru-KZ"] });
+    expect(resolveMessageTimeLocale()).toBe("ru-KZ");
+  });
 });

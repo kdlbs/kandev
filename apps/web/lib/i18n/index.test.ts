@@ -5,6 +5,7 @@ import {
   DEFAULT_LOCALE,
   i18n,
   isSupportedLocale,
+  LOCALE_LABELS,
   normalizeLocale,
   PSEUDO_LOCALE_BUNDLED,
   selectableLocales,
@@ -19,6 +20,7 @@ const PT_PT_LOCALE = "pt-pt";
 const JA_LOCALE = "ja";
 const KO_LOCALE = "ko";
 const FR_LOCALE = "fr";
+const RU_LOCALE = "ru";
 const DISPLAY_LANGUAGE_KEY = "settings:displayLanguage";
 
 const expectLocaleActivation = async (
@@ -65,6 +67,8 @@ describe("locale predicates", () => {
     expect(isSupportedLocale("fr-FR")).toBe(true);
     expect(isSupportedLocale("fr-CA")).toBe(true);
     expect(isSupportedLocale("  FR  ")).toBe(true);
+    expect(isSupportedLocale(RU_LOCALE)).toBe(true);
+    expect(isSupportedLocale("ru-RU")).toBe(true);
     expect(isSupportedLocale("pseudo")).toBe(true);
     expect(isSupportedLocale("de")).toBe(false);
     expect(isSupportedLocale(42)).toBe(false);
@@ -85,6 +89,7 @@ describe("locale predicates", () => {
     expect(normalizeLocale("fr-FR")).toBe(FR_LOCALE);
     expect(normalizeLocale("fr-CA")).toBe(FR_LOCALE);
     expect(normalizeLocale("fr-CH")).toBe(FR_LOCALE);
+    expect(normalizeLocale("  RU-KZ  ")).toBe(RU_LOCALE);
     expect(normalizeLocale("de")).toBe(DEFAULT_LOCALE);
     expect(normalizeLocale("pseudo")).toBe("pseudo");
     expect(normalizeLocale("nope")).toBe(DEFAULT_LOCALE);
@@ -102,8 +107,10 @@ describe("locale predicates", () => {
       "ja",
       "ko",
       "fr",
+      "ru",
       "pseudo",
     ]);
+    expect(LOCALE_LABELS.ru).toBe("Русский");
   });
 
   // Only the `isProd` half of the contract. `selectableLocales` also requires
@@ -120,6 +127,7 @@ describe("locale predicates", () => {
       "ja",
       "ko",
       "fr",
+      "ru",
       "pseudo",
     ]);
     expect(selectableLocales(true)).toEqual([
@@ -131,6 +139,7 @@ describe("locale predicates", () => {
       "ja",
       "ko",
       "fr",
+      "ru",
     ]);
   });
 
@@ -220,6 +229,7 @@ describe("activateLocale", () => {
     ["Japanese", "ja", JA_LOCALE, "表示言語"],
     ["Korean", "ko-KR", KO_LOCALE, "표시 언어"],
     ["French", "fr-FR", FR_LOCALE, "Langue d'affichage"],
+    ["Russian", "ru-RU", RU_LOCALE, "Язык интерфейса"],
   ])(
     "activates %s and resolves its real catalog",
     async (_name, requested, canonical, displayLanguage) => {
@@ -235,5 +245,47 @@ describe("activateLocale", () => {
     await activateLocale(ZH_HK_LOCALE);
     expect(i18n.t("settings:addEditor")).toBe("新增編輯器");
     expect(i18n.t("task:pullRequest")).toBe("拉取要求");
+  });
+});
+
+describe("Russian counts", () => {
+  // @covers AC-PLATFORM-I18N-001.15
+  it("inflects grouped updates in Russian browser notices", async () => {
+    await activateLocale(RU_LOCALE);
+    for (const [count, update] of [
+      [2, "обновления"],
+      [11, "обновлений"],
+      [21, "обновление"],
+    ] as const) {
+      expect(i18n.t("agents:runtimeSummaryTitle", { count })).toBe(
+        `Доступно ${count} ${update} для сред выполнения агентов`,
+      );
+    }
+    expect(i18n.t("agents:runtimeSummaryBody")).toBe(
+      "Посмотрите новые версии в разделе «Настройки → Агенты».",
+    );
+  });
+
+  // @covers AC-PLATFORM-I18N-001.13
+  it("keeps the number in Russian task labels even for singular endings such as 21", async () => {
+    await activateLocale(RU_LOCALE);
+    for (const [counts, moved, task, running, command] of [
+      [[1, 21, 101], "перемещена", "задача", "выполняется", "команда"],
+      [[2, 3, 4, 22, -22, 1.5], "перемещены", "задачи", "выполняются", "команды"],
+      [[0, 5, 11, 12, 13, 14, 25, 111], "перемещено", "задач", "выполняется", "команд"],
+    ] as const) {
+      for (const count of counts) {
+        expect(i18n.t("task:subscriptions.notifiedCount", { count })).toBe(`Уведомлений: ${count}`);
+        expect(i18n.t("task:movedTasksToStep", { count })).toBe(
+          `На этап ${moved} ${count} ${task}`,
+        );
+        expect(i18n.t("task:movedTasksToWorkflow", { count })).toBe(
+          `В рабочий процесс ${moved} ${count} ${task}`,
+        );
+        expect(i18n.t("task:commandWaitCheckBeforeSending", { count })).toBe(
+          `Возможно, ещё ${running} ${count} ${command}. Перед отправкой сообщения проверьте, завершилась ли работа.`,
+        );
+      }
+    }
   });
 });

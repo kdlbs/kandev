@@ -2,7 +2,10 @@
 
 import { memo, useCallback, useEffect, useState } from "react";
 import { PassthroughTerminal } from "../passthrough-terminal";
-import { setActiveTerminalSender } from "@/lib/terminal/mobile-active-terminal";
+import {
+  setActiveTerminalFocus,
+  setActiveTerminalSender,
+} from "@/lib/terminal/mobile-active-terminal";
 import { sendShellInput } from "@/lib/terminal/send-shell-input";
 import { MobileTerminalsPicker } from "./mobile-terminals-section";
 import { MobileTerminalsProvider, useMobileTerminalsContext } from "./mobile-terminals-context";
@@ -27,6 +30,11 @@ function TerminalSlot({
   // silently miss those paths on first mount.
   const [xterm, setXterm] = useState<XtermTerminal | null>(null);
   const [ws, setWs] = useState<WebSocket | null>(null);
+
+  useEffect(() => {
+    if (!isActive || !xterm) return;
+    return setActiveTerminalFocus(() => xterm.focus());
+  }, [isActive, terminal.id, xterm]);
 
   const handleWsReady = useCallback((nextWs: WebSocket) => {
     setWs(nextWs);

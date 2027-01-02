@@ -17,8 +17,8 @@ that composer's submission contract.
 
 ## Requirement mapping
 
-| Requirement | Design sections |
-| --- | --- |
+| Requirement                          | Design sections                                                                                             |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `REQ-CLI-MOBILE-PASSTHROUGH-NAV-001` | Components and input ownership, shared key bar, responsive composition, lifecycle and failure, verification |
 
 ## Components and input ownership
@@ -44,6 +44,14 @@ The phone agent passes `inline`, `onSend`, and `onFocus` to
 using `KeybarButton`'s prevent-default pointer behavior. The task-shell footer
 uses the bar's session-scoped sender. Quick Terminal supplies local callbacks
 through `PtyTerminalView`.
+
+Several task terminals stay mounted on a phone, and only one is visible. The
+visible `TerminalSlot` registers a focus callback for its own xterm in
+`lib/terminal/mobile-active-terminal.ts`. The fixed footer calls that callback.
+The registration depends on visibility and an existing xterm, not on an open
+socket, so focus also works during a reconnect. Cleanup removes only its own
+registration. Without a registration a tap moves no focus. No code looks up a
+terminal by its position in the document.
 
 ## Shared key bar
 

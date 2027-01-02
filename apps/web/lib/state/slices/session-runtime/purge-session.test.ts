@@ -94,6 +94,7 @@ describe("purgeSessionRuntimeState", () => {
     expect(after.processes.devProcessBySessionId[SESSION_ID]).toBeUndefined();
     expect(after.processes.processesById["proc-1"]).toBeUndefined();
     expect(after.processes.outputsByProcessId["proc-1"]).toBeUndefined();
+    expect(after.processes.outputStartByProcessId["proc-1"]).toBeUndefined();
     expect(after.launchWarning.bySessionId["session-1"]).toBeUndefined();
     // env-scoped buffers gone because no other session references env-1.
     expect(after.shell.outputs["env-1"]).toBeUndefined();

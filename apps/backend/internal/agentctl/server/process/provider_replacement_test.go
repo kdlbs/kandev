@@ -64,19 +64,17 @@ func TestMCPProviderReplacementPreservesWorkspace(t *testing.T) {
 	body, err := io.ReadAll(response.Body)
 	require.NoError(t, err)
 	require.Equal(t, "preserved preview", string(body))
-	output := make(chan []byte, 32)
-	terminal.Subscribe(output)
+	_, output := terminal.Subscribe()
 	defer terminal.Unsubscribe(output)
 	_, err = terminal.Write([]byte("echo preserved-terminal\n"))
 	require.NoError(t, err)
 	var received strings.Builder
 	for !strings.Contains(received.String(), "preserved-terminal") {
-		select {
-		case b := <-output:
-			received.Write(b)
-		case <-ctx.Done():
+		b, err := output.Next(ctx)
+		if err != nil {
 			t.Fatal("existing PTY did not produce output")
 		}
+		received.Write(b)
 	}
 	_, err = mgr.stopProviderForReplacement(ctx, source)
 	require.Error(t, err, "a stale source must not stop its successor")

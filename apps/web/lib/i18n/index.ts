@@ -27,6 +27,7 @@ export const SUPPORTED_LOCALES = [
   "ja",
   "ko",
   "fr",
+  "ru",
   "pseudo",
 ] as const;
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
@@ -42,6 +43,7 @@ export const LOCALE_LABELS: Record<SupportedLocale, string> = {
   ja: "日本語",
   ko: "한국어",
   fr: "Français",
+  ru: "Русский",
   pseudo: "Pseudo (QA)",
 };
 

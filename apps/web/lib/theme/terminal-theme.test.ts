@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getFixedDarkTerminalTheme,
   getTerminalTheme,
@@ -23,6 +23,7 @@ const ANSI_COLOR_KEYS = [
   "brightCyan",
   "brightWhite",
 ] as const;
+const WHITE_OKLCH = "oklch(100% 0 0)";
 
 function createThemeContainer(): HTMLDivElement {
   const container = document.createElement("div");
@@ -55,10 +56,54 @@ function contrastRatio(first: string, second: string): number {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   document.body.replaceChildren();
 });
 
 describe("getTerminalTheme", () => {
+  it("converts CSS colors to hex and preserves alpha for xterm renderers", () => {
+    const container = createThemeContainer();
+    container.style.setProperty("--background", WHITE_OKLCH);
+    container.style.setProperty("--foreground", "oklch(14.5% 0 0)");
+    container.style.setProperty("--muted", "rgba(26, 43, 60, 0.44)");
+    container.style.setProperty("--theme-terminal-red", "#123456");
+    const colors = new Map([
+      [WHITE_OKLCH, [255, 255, 255, 255]],
+      ["oklch(14.5% 0 0)", [37, 37, 37, 255]],
+      ["rgba(26, 43, 60, 0.44)", [26, 43, 60, 112]],
+    ]);
+    const context = {
+      fillStyle: "",
+      fillRect: vi.fn(),
+      getImageData: vi.fn(() => {
+        const pixel = colors.get(context.fillStyle);
+        if (!pixel) throw new Error(`Unexpected color: ${context.fillStyle}`);
+        return { data: Uint8ClampedArray.from(pixel) } as ImageData;
+      }),
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+      () => context as unknown as CanvasRenderingContext2D,
+    );
+
+    expect(getTerminalTheme(container, "light")).toMatchObject({
+      background: "#ffffff",
+      foreground: "#252525",
+      cursor: "#252525",
+      cursorAccent: "#ffffff",
+      selectionBackground: "#1a2b3c70",
+      red: "#123456",
+    });
+    expect(context.fillRect).toHaveBeenCalled();
+  });
+
+  it("keeps the original CSS value when the browser has no canvas context", () => {
+    const container = createThemeContainer();
+    container.style.setProperty("--background", WHITE_OKLCH);
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+
+    expect(getTerminalTheme(container, "light").background).toBe(WHITE_OKLCH);
+  });
+
   it("uses a readable ANSI palette in light mode", () => {
     const theme = getTerminalTheme(createThemeContainer(), "light");
     const background = theme.background ?? "";

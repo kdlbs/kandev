@@ -278,6 +278,8 @@ func localizedSystemMessage(cfg systemConfig, message Message) (string, string) 
 		return fmt.Sprintf("에이전트 런타임 업데이트 %d개를 사용할 수 있습니다", count), "설정 > 에이전트에서 런타임 버전을 확인하세요."
 	case "fr":
 		return fmt.Sprintf("%d mises à jour de l'environnement d'exécution des agents disponibles", count), "Consultez les versions dans Paramètres > Agents."
+	case "ru":
+		return fmt.Sprintf("Обновления сред выполнения агентов (%d)", count), "Посмотрите новые версии в разделе «Настройки → Агенты»."
 	default:
 		return message.Title, message.Body
 	}
@@ -309,6 +311,8 @@ func systemMessageLanguage(locale string) string {
 		return "ko"
 	case strings.HasPrefix(value, "fr"):
 		return "fr"
+	case value == "ru", strings.HasPrefix(value, "ru-"):
+		return "ru"
 	default:
 		return "en"
 	}

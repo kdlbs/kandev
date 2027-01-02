@@ -14,6 +14,7 @@ const storeState = {
   processes: {
     devProcessBySessionId: {},
     outputsByProcessId: {},
+    outputStartByProcessId: {},
   },
   rightPanel: {
     activeTabBySessionId: { "session-1": "shell-1" },

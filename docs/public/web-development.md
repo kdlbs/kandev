@@ -85,9 +85,9 @@ Chat, plan, changes, files, terminal, editor/diff, preview, commit, and pull-req
 
 Every new user-facing string must go through i18next: `t("namespace:key")` or `<Trans>`, never an inline literal. That covers visible copy, `placeholder`, `aria-label`, `title`, `alt`, toasts, validation and empty-state text, and dialog copy. Externalization of the existing UI is complete, so a hardcoded literal is now a regression rather than unfinished migration.
 
-Catalogs live in `apps/web/src/locales/<locale>/<namespace>.json`. English (`en`) is the source locale and is bundled into the entry chunk; other locales load lazily before activation. Add matching translations for European Portuguese (`pt-pt`), Simplified Chinese (`zh-cn`), Traditional Chinese Taiwan (`zh-tw`), Traditional Chinese Hong Kong (`zh-hk`), Japanese (`ja`), Korean (`ko`), and French (`fr`) with each English copy change. Generate the Traditional Chinese catalogs from `zh-cn` with `i18n:zh-hant` and review the output. Regenerate the `pseudo` catalog for development and E2E builds. A missing key falls back to English at runtime, but catalog gaps fail the check.
+English (`en`) is the source and ships in the entry chunk. Other languages load on demand. When you change a message under `apps/web/src/locales/<locale>/<namespace>.json`, update all eight translations. These are European Portuguese (`pt-pt`), Simplified Chinese (`zh-cn`), Traditional Chinese for Taiwan (`zh-tw`) and Hong Kong (`zh-hk`), Japanese (`ja`), Korean (`ko`), French (`fr`) and Russian (`ru`, Русский). Generate the Traditional Chinese catalogs from `zh-cn` with `i18n:zh-hant` and review the output. Regenerate `pseudo` from English for development and E2E builds.
 
-Three mistakes cause silent bugs: never translate a string compared with `===`, never call `t()` at module scope, and never pass an English plural ending as a value; use `count` with `_one`/`_other` keys.
+Keep comparison tokens unchanged and call `t()` at render time. For plurals, pass `count` and provide `_one` and `_other` in English. Russian also requires `_few` and `_many`. Keep the displayed count in every Russian form, including `_one` for 21. When neither English form includes a number, keep the Russian text usable at both 1 and 21 without adding a number.
 
 Run these commands from the repository root. Paths passed to `i18n:sweep` are relative to `apps/web`.
 
@@ -100,11 +100,11 @@ pnpm --dir apps/web run i18n:parity
 pnpm --dir apps/web run i18n:sweep lib/i18n
 ```
 
-`i18n:check` is a CI gate for catalog parity, placeholders, untranslated values, plurals, module-scope `t()`, `<Trans>` indices, punctuation, and non-JSX copy. `i18n:ratchet` gates added and changed code in pre-commit and CI. The separate parity and sweep commands are advisory reports: findings do not fail them, though unreadable or malformed input can. They do not relax the catalog gate.
+`i18n:check` is a CI gate for catalog parity, placeholders, untranslated values, plurals, module-scope `t()`, `<Trans>` indices, punctuation, and non-JSX copy. `i18n:ratchet` gates added and changed code in pre-commit and CI. The parity and sweep commands report findings without failing unless their input is unreadable or malformed. They do not relax the catalog gate.
 
-The parity report counts English keys and accepts extra plural forms used by the target language. When preparing a Russian catalog, run `i18n:check` to verify that each English pair has `_one`, `_few`, `_many` and `_other`.
+The parity report counts English keys and accepts extra plural forms used by the target language.
 
-The JSX lint rule cannot inspect every copy position, including SCREAMING_CASE config tables. The non-JSX check scans the web tree by exclusion and covers those positions; use the pseudo-locale (**Settings > Preferences > Appearance** in development builds) for a visual completeness check too. Shared `@kandev/ui` primitives cannot import the app's i18n runtime, so their accessibility labels are localized at the call site. Full guide: [`docs/i18n.md`](../i18n.md).
+The non-JSX check covers positions such as SCREAMING_CASE config tables that JSX lint misses. For a visual check, select **Pseudo (QA)** in **Settings > Preferences > Appearance** in a development build. Localize shared `@kandev/ui` accessibility labels at the call site. See the [localization guide](../i18n.md) for details.
 
 ## Security, accessibility, and responsiveness
 

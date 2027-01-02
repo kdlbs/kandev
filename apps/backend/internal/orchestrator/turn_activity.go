@@ -33,6 +33,10 @@ type turnActivity struct {
 	tools         map[string]toolOwnershipRecord
 	yielded       bool   // foreground handed off to background work
 	backgroundSeq uint64 // next sequence number for a new background registration
+	// completedBackground records launch identities whose terminal observation
+	// arrived, scoped to the owning execution. It prevents a delayed launch
+	// registration from reviving finished work.
+	completedBackground map[backgroundWorkCompletionKey]struct{}
 
 	// executionClaims records every execution that has positively claimed this
 	// record through prompt dispatch, tool ownership, or background registration.
@@ -96,6 +100,11 @@ type backgroundWork struct {
 	// registration deterministically instead of guessing via Go's
 	// intentionally-random map iteration order.
 	seq uint64
+}
+
+type backgroundWorkCompletionKey struct {
+	executionID string
+	identity    string
 }
 
 type toolOwnership uint8
@@ -518,6 +527,10 @@ func (s *Service) registerBackgroundWorkKind(
 	}
 	ta := s.lockTurnActivity(sessionID, true)
 	defer ta.mu.Unlock()
+	if ta.backgroundWorkCompletedLocked(executionID, toolCallID) ||
+		ta.backgroundWorkCompletedLocked(executionID, workID) {
+		return false
+	}
 	ta.claimExecutionLocked(executionID)
 	current, exists := ta.background[toolCallID]
 	updated := current
@@ -712,8 +725,126 @@ func (s *Service) completeBackgroundWorkSnapshot(
 	if matchedToolCallID == "" {
 		return activityPublication{}, false
 	}
-	removed := ta.background[matchedToolCallID]
-	delete(ta.background, matchedToolCallID)
+	return ta.removeBackgroundWorkLocked(matchedToolCallID, value)
+}
+
+// completeBackgroundWorkObservation retires the single registration named by
+// a terminal provider observation. Identity matches the registered work ID or,
+// when the provider aliases a shell entity to its launch call, the source call
+// ID that owns the registration key. An observation without a matching
+// identity never falls back to FIFO retirement. The completion identity is
+// retained for the owning execution so a reordered launch completion cannot
+// register the finished work again.
+func (s *Service) completeBackgroundWorkObservation(
+	sessionID, executionID, workID, sourceCallID string,
+	value interface{},
+) (activityPublication, bool) {
+	if sessionID == "" {
+		return activityPublication{}, false
+	}
+	ta := s.lockTurnActivity(sessionID, true)
+	if ta == nil {
+		return activityPublication{}, false
+	}
+	defer ta.mu.Unlock()
+
+	matchedToolCallID, matched := ta.matchBackgroundWorkLocked(executionID, workID, sourceCallID)
+	if matched {
+		ta.recordBackgroundWorkCompletionLocked(executionID, matchedToolCallID, sourceCallID, workID)
+		if publication, changed := ta.removeBackgroundWorkLocked(matchedToolCallID, value); changed {
+			return publication, true
+		}
+		return activityPublication{}, false
+	}
+	ta.recordBackgroundWorkCompletionLocked(executionID, "", sourceCallID, workID)
+	return activityPublication{}, false
+}
+
+func (ta *turnActivity) matchBackgroundWorkLocked(executionID, workID, sourceCallID string) (string, bool) {
+	inScope := func(work backgroundWork) bool {
+		return executionID != "" && work.executionID != "" && work.executionID == executionID
+	}
+	if workID != "" {
+		if toolCallID, ok := ta.oldestBackgroundWorkLocked(func(toolCallID string, work backgroundWork) bool {
+			return inScope(work) && (work.workID == workID || toolCallID == workID)
+		}); ok {
+			return toolCallID, true
+		}
+	}
+	if sourceCallID != "" {
+		return ta.oldestBackgroundWorkLocked(func(toolCallID string, work backgroundWork) bool {
+			return inScope(work) &&
+				(toolCallID == sourceCallID || (work.workID != "" && work.workID == sourceCallID))
+		})
+	}
+	return "", false
+}
+
+func (ta *turnActivity) oldestBackgroundWorkLocked(
+	matches func(toolCallID string, work backgroundWork) bool,
+) (string, bool) {
+	var (
+		matched     string
+		matchedSeq  uint64
+		matchedWork bool
+	)
+	for toolCallID, work := range ta.background {
+		if !matches(toolCallID, work) {
+			continue
+		}
+		if !matchedWork || work.seq < matchedSeq {
+			matched, matchedSeq, matchedWork = toolCallID, work.seq, true
+		}
+	}
+	return matched, matchedWork
+}
+
+func (ta *turnActivity) backgroundWorkCompletedLocked(executionID, toolCallID string) bool {
+	if executionID == "" || toolCallID == "" || len(ta.completedBackground) == 0 {
+		return false
+	}
+	_, completed := ta.completedBackground[backgroundWorkCompletionKey{
+		executionID: executionID,
+		identity:    toolCallID,
+	}]
+	return completed
+}
+
+func (ta *turnActivity) recordBackgroundWorkCompletionLocked(
+	executionID, toolCallID, sourceCallID, workID string,
+) {
+	if executionID == "" {
+		return
+	}
+	record := func(identity string) {
+		if identity == "" {
+			return
+		}
+		if ta.completedBackground == nil {
+			ta.completedBackground = make(map[backgroundWorkCompletionKey]struct{})
+		}
+		ta.completedBackground[backgroundWorkCompletionKey{
+			executionID: executionID,
+			identity:    identity,
+		}] = struct{}{}
+	}
+	record(toolCallID)
+	record(sourceCallID)
+	// A work ID is a completion identity only for a report that names no launch
+	// call. Any other report leaves the work ID reusable by a new launch.
+	if toolCallID == "" && sourceCallID == "" {
+		record(workID)
+	}
+}
+
+func (ta *turnActivity) removeBackgroundWorkLocked(
+	toolCallID string, value interface{},
+) (activityPublication, bool) {
+	removed, ok := ta.background[toolCallID]
+	if !ok {
+		return activityPublication{}, false
+	}
+	delete(ta.background, toolCallID)
 	ta.revision++
 	visibleChanged := ta.clearYieldWhenEmptyLocked()
 	if !visibleChanged && removed.kind != streams.BackgroundWorkKindSubagent {
@@ -819,6 +950,11 @@ func (ta *turnActivity) retireExecutionActivityLocked(
 			result.removed = true
 		}
 	}
+	for key := range ta.completedBackground {
+		if key.executionID == executionID {
+			delete(ta.completedBackground, key)
+		}
+	}
 	result.removed = ta.retireExecutionClaimLocked(executionID) || result.removed
 
 	result.finalTransition = ta.clearYieldWhenEmptyLocked()
@@ -883,7 +1019,8 @@ func (s *Service) pruneTurnActivityIfUnused(sessionID string, ta *turnActivity) 
 		!ta.promptInFlight &&
 		ta.dispatchInFlightGeneration == 0 &&
 		len(ta.background) == 0 &&
-		len(ta.tools) == 0 {
+		len(ta.tools) == 0 &&
+		len(ta.completedBackground) == 0 {
 		ta.revision++
 		delete(s.foregroundActivity, sessionID)
 	}

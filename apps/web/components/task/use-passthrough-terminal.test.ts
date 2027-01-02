@@ -1,7 +1,11 @@
 import { act, renderHook } from "@testing-library/react";
 import type { FitAddon } from "@xterm/addon-fit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildTerminalWsUrl, useFitAndResize } from "./use-passthrough-terminal";
+import {
+  buildTerminalWsUrl,
+  createKeyEventHandler,
+  useFitAndResize,
+} from "./use-passthrough-terminal";
 import {
   computeCanConnect,
   computeTerminalPaneState,
@@ -15,10 +19,50 @@ import type { Terminal } from "@xterm/xterm";
 const WS_BASE_URL = "ws://localhost:38429";
 
 function keyboardEvent(key: string, target: EventTarget, modifiers: KeyboardEventInit = {}) {
-  const event = new KeyboardEvent("keydown", { key, ...modifiers });
+  const event = new KeyboardEvent("keydown", { key, cancelable: true, ...modifiers });
   Object.defineProperty(event, "target", { value: target });
   return event;
 }
+
+describe("createKeyEventHandler", () => {
+  it("routes agent Shift+Enter through xterm as ESC then carriage return", () => {
+    const terminal = { input: vi.fn() } as unknown as Terminal;
+    const handler = createKeyEventHandler({ newlineOnShiftEnter: true }, terminal);
+    const event = keyboardEvent("Enter", document.createElement("textarea"), { shiftKey: true });
+
+    expect(handler(event)).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
+    expect(terminal.input).toHaveBeenCalledOnce();
+    expect(terminal.input).toHaveBeenCalledWith("\x1b\r");
+  });
+
+  it.each([
+    ["without Shift", { shiftKey: false }],
+    ["with Control", { shiftKey: true, ctrlKey: true }],
+    ["with Alt", { shiftKey: true, altKey: true }],
+    ["with Meta", { shiftKey: true, metaKey: true }],
+    ["during composition", { shiftKey: true, isComposing: true }],
+    ["during legacy IME composition", { shiftKey: true, keyCode: 229 }],
+  ])("leaves Enter alone %s", (_label, modifiers) => {
+    const terminal = { input: vi.fn() } as unknown as Terminal;
+    const handler = createKeyEventHandler({ newlineOnShiftEnter: true }, terminal);
+
+    expect(handler(keyboardEvent("Enter", document.createElement("textarea"), modifiers))).toBe(
+      true,
+    );
+    expect(terminal.input).not.toHaveBeenCalled();
+  });
+
+  it("keeps Shift+Enter unchanged when the terminal is not an agent", () => {
+    const terminal = { input: vi.fn() } as unknown as Terminal;
+    const handler = createKeyEventHandler({ newlineOnShiftEnter: false }, terminal);
+
+    expect(
+      handler(keyboardEvent("Enter", document.createElement("textarea"), { shiftKey: true })),
+    ).toBe(true);
+    expect(terminal.input).not.toHaveBeenCalled();
+  });
+});
 
 describe("shouldGuardPassthroughEscape", () => {
   afterEach(() => {

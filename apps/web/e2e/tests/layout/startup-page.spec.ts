@@ -1,4 +1,5 @@
 import { STARTUP_TIMINGS } from "../../helpers/startup-timing-fixture";
+import { testRussianStartup } from "../../helpers/russian-locale";
 import type { Route } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 
@@ -49,6 +50,11 @@ const POST_RELOAD_HTML =
  * script runs unmodified.
  */
 test.describe("Startup page (real render)", () => {
+  test.describe("Russian browser locale", () => {
+    test.use({ locale: "ru-RU" });
+    testRussianStartup("desktop");
+  });
+
   test("polls for step progress and reloads once the snapshot reports ready", async ({
     backend,
     browser,

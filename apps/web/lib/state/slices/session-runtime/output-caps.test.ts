@@ -34,6 +34,51 @@ describe("shell + terminal output caps", () => {
     expect(output.length).toBe(MAX_BYTES);
   });
 
+  it("appendProcessOutput tracks the start of the retained stream", () => {
+    store.getState().appendProcessOutput("proc-1", "a".repeat(MAX_BYTES));
+    store.getState().appendProcessOutput("proc-1", "TAIL");
+    const process = store.getState().processes;
+    expect(process.outputsByProcessId["proc-1"]).toHaveLength(MAX_BYTES);
+    expect(process.outputsByProcessId["proc-1"].endsWith("TAIL")).toBe(true);
+    expect(process.outputStartByProcessId["proc-1"]).toBe(4);
+  });
+
+  it("clearProcessOutput moves the start past the output that a panel has shown", () => {
+    store.getState().appendProcessOutput("proc-1", "a".repeat(MAX_BYTES + 7));
+    store.getState().clearProcessOutput("proc-1");
+    expect(store.getState().processes.outputsByProcessId["proc-1"]).toBe("");
+    expect(store.getState().processes.outputStartByProcessId["proc-1"]).toBe(MAX_BYTES + 8);
+  });
+
+  it("joins a loaded snapshot with live output once and in order", () => {
+    const { appendProcessOutput, beginProcessOutputLoad, finishProcessOutputLoad } =
+      store.getState();
+    const at = (fraction: string) => `2027-01-01T00:00:00${fraction}Z`;
+    appendProcessOutput("proc-1", "one ", at(""));
+    beginProcessOutputLoad("proc-1");
+    appendProcessOutput("proc-1", "two ", at(".49"));
+    appendProcessOutput("proc-1", "three ", at(".5"));
+    finishProcessOutputLoad("proc-1", {
+      header: "$ ",
+      chunks: [
+        { data: "one ", timestamp: at("") },
+        { data: "two ", timestamp: at(".49") },
+      ],
+    });
+    appendProcessOutput("proc-1", "two ", at(".49"));
+    appendProcessOutput("proc-1", "four", at(".500000001"));
+    expect(store.getState().processes.outputsByProcessId["proc-1"]).toBe("$ one two three four");
+  });
+
+  it("keeps live output when a snapshot fails to load", () => {
+    const { appendProcessOutput, beginProcessOutputLoad, finishProcessOutputLoad } =
+      store.getState();
+    beginProcessOutputLoad("proc-1");
+    appendProcessOutput("proc-1", "live", "2027-01-01T00:00:00Z");
+    finishProcessOutputLoad("proc-1", null);
+    expect(store.getState().processes.outputsByProcessId["proc-1"]).toBe("live");
+  });
+
   it("appendShellOutput leaves small buffers untouched", () => {
     store.getState().appendShellOutput("session-1", "hello ");
     store.getState().appendShellOutput("session-1", "world");
@@ -74,4 +119,13 @@ describe("shell + terminal output caps", () => {
     const total = terminal?.output.reduce((sum, c) => sum + c.length, 0) ?? 0;
     expect(total).toBe(MAX_BYTES);
   });
+});
+
+it("does not trim process output between UTF-16 surrogate halves", () => {
+  const store = makeStore();
+  store.getState().appendProcessOutput("proc-1", `😀${"x".repeat(MAX_BYTES - 1)}`);
+  const process = store.getState().processes;
+  expect(process.outputsByProcessId["proc-1"]).toHaveLength(MAX_BYTES - 1);
+  expect(process.outputsByProcessId["proc-1"].startsWith("x")).toBe(true);
+  expect(process.outputStartByProcessId["proc-1"]).toBe(2);
 });

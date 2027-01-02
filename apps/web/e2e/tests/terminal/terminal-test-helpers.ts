@@ -15,11 +15,11 @@ export type TerminalThemeMode = "light" | "dark";
 
 const terminalThemeContracts: Record<TerminalThemeMode, TerminalThemeSnapshot> = {
   light: {
-    background: "oklch(100% 0 0)",
-    foreground: "oklch(14.5% 0 0)",
-    cursor: "oklch(14.5% 0 0)",
-    cursorAccent: "oklch(100% 0 0)",
-    selectionBackground: "oklch(97% 0 0)",
+    background: "#ffffff",
+    foreground: "#0a0a0a",
+    cursor: "#0a0a0a",
+    cursorAccent: "#ffffff",
+    selectionBackground: "#f5f5f5",
     minimumContrastRatio: 4.5,
     black: "#000000",
     red: "#cd3131",

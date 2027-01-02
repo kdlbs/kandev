@@ -189,6 +189,12 @@ func TestGistBackend_FailsClosedWhenResolverReturnsNoClient(t *testing.T) {
 func TestGistDescription_LocalizedInBothForms(t *testing.T) {
 	t.Parallel()
 	titled := &Snapshot{Task: TaskMeta{Title: "Fixture"}}
+	if got := gistDescription(titled, "ru"); got != "Публикация Kandev: Fixture" {
+		t.Errorf("Russian description: %q", got)
+	}
+	if got := gistDescription(&Snapshot{}, "ru"); got != "Публикация задачи Kandev" {
+		t.Errorf("Russian untitled description: %q", got)
+	}
 	for _, tc := range []struct {
 		name string
 		snap *Snapshot

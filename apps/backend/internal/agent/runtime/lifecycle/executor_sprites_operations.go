@@ -614,6 +614,9 @@ func spritesAgentctlCreateRequest(req *ExecutorCreateRequest) (agentctl.CreateIn
 			return agentctl.CreateInstanceRequest{}, fmt.Errorf("compose Sprite Git configuration: %w", err)
 		}
 	}
+	// Sprite images choose Node.js from the working directory, so the repository
+	// must not decide which one starts the agent.
+	instanceReq.IsolateAgentNode = true
 	instanceReq.DurableJournalPath = journalPath
 	instanceReq.DurableJournalInitialize = cloneBoolPointer(req.DurableJournalInitialize)
 	return instanceReq, nil

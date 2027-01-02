@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Terminal programs can now copy text to your system clipboard through OSC 52 when a terminal is focused. Clipboard reads remain blocked."
+}

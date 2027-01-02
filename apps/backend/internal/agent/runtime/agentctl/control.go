@@ -96,6 +96,9 @@ type CreateInstanceRequest struct {
 	// runtime keeps child processes (e.g. MCP servers) alive when stdin closes
 	// — notably opencode acp.
 	RequiresProcessKill bool `json:"requires_process_kill,omitempty"`
+	// IsolateAgentNode asks agentctl to start npx agents with the Node.js found
+	// outside the workspace.
+	IsolateAgentNode bool `json:"isolate_agent_node,omitempty"`
 	// OfflineBudgetMinutes is the longest the instance runs without a stable
 	// backend connection. Launch always sets it; an agentctl without the
 	// capability ignores the field.
