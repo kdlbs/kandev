@@ -328,6 +328,51 @@ The [role scope mapping](../../specs/auth/requirements/roles-and-scopes.md) and 
     },
     "verdict": "pass",
     "resolution": "The release highlight is now a declared Order 01 input. Corrected its wording and reran both focused authorization package checks on the current inputs."
+  },
+  {
+    "id": "S1",
+    "attempt": 5,
+    "revision": "feature/open-bug-issues-and-ac0 at HEAD 20fbe908506359329ee083780d5ebc8725c1c14f.",
+    "digest": "fd9d918a471a7cec8e9e3d14175fe0086b89b4d8c2b163b6f9e80fd61708236a",
+    "observed": "Automation authorization regressions passed: read-only callers were refused protected mutations and secret reads without changing stored automation state or starting a run.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-01-current-head-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-01-current-head-2027-01-02.log": "82e71a8f70110cdc4626f133af99a4306536d303a26e758cf98b5280c9a7c64a"
+    },
+    "verdict": "pass",
+    "resolution": "Reran both focused authorization package checks after finalizing the release highlight input, binding this attempt to the current PR head."
+  },
+  {
+    "id": "S2",
+    "attempt": 5,
+    "revision": "feature/open-bug-issues-and-ac0 at HEAD 20fbe908506359329ee083780d5ebc8725c1c14f.",
+    "digest": "fd9d918a471a7cec8e9e3d14175fe0086b89b4d8c2b163b6f9e80fd61708236a",
+    "observed": "Workflow-sync authorization regressions passed: unauthorized changes and manual runs were refused without changing configuration or calling the provider; callers without read access retained 404.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-01-current-head-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-01-current-head-2027-01-02.log": "82e71a8f70110cdc4626f133af99a4306536d303a26e758cf98b5280c9a7c64a"
+    },
+    "verdict": "pass",
+    "resolution": "Reran both focused authorization package checks after finalizing the release highlight input, binding this attempt to the current PR head."
+  },
+  {
+    "id": "S3",
+    "attempt": 5,
+    "revision": "feature/open-bug-issues-and-ac0 at HEAD 20fbe908506359329ee083780d5ebc8725c1c14f.",
+    "digest": "fd9d918a471a7cec8e9e3d14175fe0086b89b4d8c2b163b6f9e80fd61708236a",
+    "observed": "Authorized collaborator automation operations and no-identity background sync regressions passed; both affected packages passed their focused checks.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-01-current-head-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-01-current-head-2027-01-02.log": "82e71a8f70110cdc4626f133af99a4306536d303a26e758cf98b5280c9a7c64a"
+    },
+    "verdict": "pass",
+    "resolution": "Reran both focused authorization package checks after finalizing the release highlight input, binding this attempt to the current PR head."
   }
 ]
 ```
