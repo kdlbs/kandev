@@ -47,6 +47,7 @@ calls it:
 
 Retained buffers keep the original bytes. An OSC 52 sequence that is still incomplete at the
 end of a replay stays, because its remainder arrives as live output.
+A request completed by live output after the replay boundary counts as live.
 
 ## Failure and recovery
 

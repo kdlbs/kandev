@@ -109,3 +109,14 @@ Each order lists its own commands. CI covers the broad suites.
   redraws.
 - Terminal programs gain clipboard writes without a prompt. Reads stay blocked.
 - Retained remote runtimes keep the old output and replay behavior until they are replaced.
+
+## Decisions
+
+### 2027-01-02: Clipboard replay compatibility
+
+At the user's direction to ask the initial reviewer to unblock the delivery issue, the
+reviewer applied the recommended compatibility scope: a remote runtime with an agentctl from
+before the clipboard replay filter is exempt from AC-UI-TERMINAL-CLIPBOARD-001.4 until it is
+replaced. An OSC 52 request completed by live output after the replay boundary counts as live.
+This records the delegated scope decision and does not state that the user approved the exact
+requirement wording.

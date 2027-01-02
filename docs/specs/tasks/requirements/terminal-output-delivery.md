@@ -34,10 +34,9 @@ terminal, so that I do not lose the connection or the end of the output.
 
 - **AC-TASKS-TERMINAL-OUTPUT-001.1:** While a viewer's backlog stays within the backlog
   limit, the viewer shall receive every byte once and in order.
-- **AC-TASKS-TERMINAL-OUTPUT-001.2:** When a backlog exceeds the limit, the system shall
-  keep the process and other viewers running, drop the oldest backlog, and deliver the newest
-  2 MiB and all later output; an unresponsive viewer may still end due to the transport write
-  deadline.
+- **AC-TASKS-TERMINAL-OUTPUT-001.2:** When a backlog exceeds the limit, the system shall keep
+  the connection open, drop the oldest backlog, and deliver the newest 2 MiB and all later
+  output. The existing transport write deadline may still end a viewer that receives nothing.
 - **AC-TASKS-TERMINAL-OUTPUT-001.3:** After dropped output, the remaining output shall not
   start inside a character or continue an interrupted control sequence.
 - **AC-TASKS-TERMINAL-OUTPUT-001.4:** A slow viewer shall not slow the process or another

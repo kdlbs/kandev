@@ -40,7 +40,8 @@ clipboard, so that I can paste elsewhere.
 - **AC-UI-TERMINAL-CLIPBOARD-001.3:** A terminal without keyboard focus shall not change the
   clipboard.
 - **AC-UI-TERMINAL-CLIPBOARD-001.4:** Replayed output shall not change the clipboard, for
-  local and remote terminals alike.
+  local and remote terminals alike. A remote runtime that still runs an agentctl from before
+  this feature is exempt until it is replaced.
 - **AC-UI-TERMINAL-CLIPBOARD-001.5:** An empty clipboard request shall not clear the
   clipboard.
 - **AC-UI-TERMINAL-CLIPBOARD-001.6:** When the browser refuses a clipboard write, the
