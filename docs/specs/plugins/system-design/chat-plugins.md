@@ -10,11 +10,20 @@ requirements:
 
 # Typed views built from chat
 
-Start with one small plugin in Home. The shell keeps the workspace picker, chat, navigation, Settings and Undo. The plugin supplies one body. It neither enables an app nor changes Home. Keep management under Plugins. Tasks and sessions remain core resources even with every app off.
+Home cards are host-owned checked views created in Home chat. They require the
+experimental `features.workbench` flag, which is off by default, and a
+workspace with Kanban off. Current multi-card, page, saved-data, refresh and
+recipe behavior lives in [several cards](chat-home-cards.md), [the card kit](chat-home-card-kit.md),
+[saved data](chat-home-card-data.md), [card pages](chat-home-card-pages.md)
+and [scheduled refresh](chat-home-card-refresh.md). This document records the
+original typed-view and activation boundaries.
 
-## What exists on main
+## Historical host baseline
 
 Evidence at `8c3c89b04dd7`. Paths below start at the repository root.
+
+These bullets describe the host before Home cards were added. Treat them as
+background for the original design, not as the current card API.
 
 - `apps/web/lib/plugins/host-api.ts:522-567` binds React, UI, context, fetch, actions, conversation, queries, interaction receipts, theme and navigation. It passes Zustand getState, setState and subscribe straight through. `apps/web/lib/plugins/types.ts:471` types that internal surface against AppState.
 - `apps/packages/plugin-sdk/src/index.ts:402-421,647-657,681-694,1513-1540` already covers workspace observation, task status and usage, without advertising that store. `apps/web/lib/plugins/host-queries.ts:20-42,109-121` fetches by ID with refetch and generation checks. A task summary cannot identify which chat is waiting.
@@ -73,22 +82,37 @@ Store one private TSX file per draft in the server's plugin data directory outsi
 
 **Check.** Parse a single named default function in view.tsx with a pinned TSX parser. Reject imports, directives, globals outside the recipe, extra top-level code, untyped escapes and raw styling. Run strict ES2022 ESM with no DOM library, classic JSX against host React, no ambient types, fixed files, noEmitOnError, no project discovery or external resolution. Structure rules run on the emitted JavaScript after the type check, so no separate TSX parser is needed. Check the function against generated ViewProps. Append host-generated registration using its known name and initialize React before rendering (`apps/web/lib/plugins/host.ts:2-13,245-256`). Never execute output on the server. Use fresh private temporary directories, clean environment, restricted file access, no network, one worker, 64 KiB input, 256 KiB output, 10 s deadline and process memory limits. Kill and clean on cancellation. Return up to 20 sanitized diagnostics, e.g. `{phase:"type",file:"view.tsx",line:2,column:12,code:"TS2322",message:"Invalid tone",retryable:false}`. Recipe rule diagnostics have no line number. Keep wrapper offsets separate. Include stage, operation, duration and outcome in logs, never source or chat.
 
-**Recipe.** Generate a typed subset of the existing exports at `apps/web/lib/plugins/host-api.ts:239-252,330`. Use a separate typed recipe interface to preserve legacy props. Give the agent a compiling example and prop reference for Card, CardHeader, CardTitle, CardContent, Badge and Action. A required StatusFrame owns Skeleton, empty prompt, Alert with Retry, localized text and polite status announcements. Pass only ready values into its child. Check the frame is present, reject literal colours, style, arbitrary classes and unnamed actions. Exercise missing states, long labels, dark/light themes and focus in fixtures. Review real phone and desktop captures. Static checks alone cannot judge layout. Later add step list, task row and move picker recipes.
+**Recipe.** The current recipe contract is in [Cards that act, take input and remember](chat-home-card-kit.md). It uses host-owned UI blocks and card hooks, permits custom card views without a required frame, and includes task lists, task actions, saved state, chat-send actions, file import/export, Markdown, copy, confirmation and switch controls. Follow that document for the current TypeScript types and user-facing limits.
 
-**Tasks recipe.** A second read-only recipe `tasks` builds a task list or step board from `host.dataV1.openTasks?.()`. The browser reads `tasks?workspace_id=..&view=open&limit=N` for the active workspace. The limit starts at 50, rises by 50 per `loadMore()` call to 200, and has no cursor. The server returns `{items, total, steps}` for open tasks in visible workflows; archived, ephemeral, config and closed tasks are excluded and the list is ordered by latest update. `steps` lists every step of visible workflows that have an open task, so a step with no open task stays as an empty column. A step that completes a task on entry is left out, because no open task can be there. Each item carries the task summary fields plus `state`, `stepName`, `stepOrder` and `activity` (`working`, `background`, `waiting` or empty), and titles are cut to 200 runes. A required TasksFrame owns loading, empty, offline, denied, error, count announcement, load more and open failure states. TaskList, TaskRow, Columns and Column give a vertical list on phones and a horizontally scrolling step board on desktop, where TaskRow hides the step name inside a Column. The recipe only reads tasks; it never changes them.
+**Tasks recipe.** The current TasksFrame contract includes task reads, workflow names, create/move actions and user-visible pending, success and error states. It is defined in [the card kit](chat-home-card-kit.md); this original dataV1 proposal is not the current recipe API.
 
-## REQ-PLUGINS-CHAT-003 and REQ-PLUGINS-CHAT-004 · Run and share
+## REQ-PLUGINS-CHAT-003 and REQ-PLUGINS-CHAT-004 · Run and private ownership
 
-**The private stage is a card journal, not a package.** `apps/backend/internal/plugins/card*.go` keeps, per author and workspace, the live module (Current), the one Undo restores (Previous) and at most one Pending change. It accepts only a draft ID, revision and digest that Check produced for that author, with today's compiler and recipe, so no manifest, backend code or permission can pass. General UI-only admission (#6281) stays closed. A card is read only by its owner. It may read the owner's selected chat status. Anything else needs the owner's consent.
+**The private stage is a card journal, not a package.** `apps/backend/internal/plugins/card*.go` keeps up to 20 active card records per author and workspace, with no more than six shown on Home. Each record keeps its live module, up to five previous versions, and at most one pending change. It accepts only a draft ID, revision and digest that Check produced for that author, with the current compiler and recipe, so no manifest or backend code can pass. A card is visible only to its owner.
 
 1. Apply and rollback record a Pending change and send a scoped hint. Apply requires a verified solo install: sign-in off on a loopback-only server, or exactly one account. Once a second account is seen, applying stays refused.
 2. One browser claims the change, reads the pinned bytes once, starts them through the existing reviewed plugin loader, renders them once and confirms. A claim or unclaimed change expires after two minutes. A restart abandons it.
 3. A failed import, start or render, an expiry or a refusal leaves Current unchanged. After a lost reply the browser and List read the committed state. Report pending until confirmed.
 
-**Consent for other data.** A recipe declares the data it reads beyond that baseline; today only `tasks`. The pinned version carries that kind, taken from the server's recipe and never from the request. A pending change for a kind the owner has not allowed reports `needsApproval`, waits up to a day and may be replaced by a newer apply. Only the browser routes `allow` and `decline` answer it; no agent tool does. Approval is recorded per draft ID and kind in the owner's workspace journal, so edits and Undo do not ask again. Claim, Entry, Confirm, Module and every data read check it. An allowed `tasks` card may read the open task list and open one of those tasks; workflow listings and sessions stay refused.
+**Consent for other data.** The current card abilities are `tasks`,
+`tasks.write` and `chat.send`, derived from checked card source. `tasks`
+allows reading tasks and workflows; `tasks.write` allows user-clicked task
+creation and movement; `chat.send` allows a user-clicked message to the
+originating chat. The author must press Allow for a new ability. Approval is
+recorded per card ID and ability in the owner's workspace journal; no agent
+tool can approve it. See [the card kit](chat-home-card-kit.md) for action and
+gesture checks.
 
-**Sharing (07).** Approval takes the exact digest the author's card pins and builds a normal UI-only package from those bytes: a generated manifest with the draft ID as package ID and a new SemVer, the module as `ui.bundle`, and checksums. That package goes through the #6281 staging, trial, approval and serving path, and audience, member versions and withdrawal live in its installation record. The journal stays the private stage: it never serves anyone but its owner, never installs and holds no published pointer. 07 must also give an approved shared card the same selected-status baseline for each viewer's own chat, because a UI-only manifest cannot declare it.
+**Distribution is not implemented.** The card journal is private to one
+author and workspace. Cards are not converted into installed plugins or shared
+with workspace members. A new revision can go live only while the installation
+has one person. A second person joining does not replace the current version,
+but later Apply operations are refused.
 
-4. One-click Undo restores Previous or atomically clears a first Current. Agent MCP Undo restores Previous as before, but if undo would clear the first Current it returns the card title and asks the agent to confirm with the person before calling Remove; it must not mutate the card. Distinguish a removable first install from a consumed Undo with a persisted flag. Reject repeated Undo at the new revision. After an edit to shared A, Undo returns the owner to A without changing Published. Keep Home controls outside the plugin and provide a fresh core recovery route that skips imports. A later render failure offers the existing one-click Undo. Native JS is trusted, unsandboxed and can act as the viewer, including interfering with same-origin controls. Recovery cannot reverse side effects.
-5. Persist install preference and a sticky second-human flag initialized from enrolled accounts. Serialize account activation with policy recheck, independent of tabs or workspace. Unknown counts fail closed. Default Instant runs for the author. Stricter mode requires human confirmation first. No join migrates code. One explicit admin approval in core binds workspace, digest, source diff, permissions and selection revision to Published. Reject stale approvals. Withdraw clears only Published. Audit actor, audience, digest and result.
-6. Owner resolves Current even if empty, authorized peers Published, everyone else nothing. Check on inventory, bundle, deep link, notifications and reconnect. Keep source owner-only, use private no-store responses, unload on access loss and invalidate after changes. Never send peer clients the owner's status. Each renders its own selection.
+4. Browser Undo can restore the newest prior card version or remove a first
+install. Repeated Undo steps backward through at most five retained previous
+versions. Agent MCP Undo asks for confirmation before removing a first install;
+other card Undo operations return a pending browser trial. A later render
+failure offers retry and Open chat when the originating chat is available.
+Native JavaScript is trusted, unsandboxed and can act as the viewer, including
+interfering with same-origin controls. Recovery cannot reverse side effects.

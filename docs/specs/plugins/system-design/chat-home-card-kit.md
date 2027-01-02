@@ -112,16 +112,41 @@ Recipe forms keep their labelled input and primary Add button on one row. On pho
 
 The view still cannot use `/` outside text or host globals. Hooks go at the top of the view, never inside a frame's children; the create result says so.
 
+## Files, Markdown and confirmations
+
+The shared card module template also binds these host-owned blocks:
+
+- `Markdown` renders formatted text with raw HTML and images disabled. Clickable
+  links use HTTP or HTTPS.
+- `FilePicker` reads a local CSV, JSON, TXT or Markdown file after a user click.
+  It passes the filename, text and byte size to the card and never uploads the
+  file. The maximum accepted file size is 256 KiB.
+- `useDownload` returns a user-clicked download action for text, CSV or JSON
+  content, limited to 1 MiB. `CopyButton` copies plain text after a click and
+  limits it to 128 KiB.
+- `Switch` reports its selected state as soon as it changes. `ConfirmButton`
+  opens a confirmation dialog and calls its handler only after the person
+  confirms.
+
+Invalid file types, oversized files or downloads, and read, copy or download
+failures report errors in the card UI. Card code cannot select an arbitrary
+local path or upload imported file contents through `FilePicker`.
+
 ## What a card may do
 
-The checker derives the abilities from the names in the emitted JavaScript: `TasksFrame` or `useWorkflows` gives `tasks`; `useCreateTask` or `useMoveTask` gives `tasks` and `tasks.write`. `CardVersion.data` holds them space separated in that order. Old values (`""`, `"tasks"`) keep their meaning.
+The checker derives the abilities from the names in the emitted JavaScript:
+`TasksFrame` or `useWorkflows` gives `tasks`; `useCreateTask` or `useMoveTask`
+gives `tasks` and `tasks.write`; `useSendToChat` gives `chat.send`.
+`CardVersion.data` holds them space separated in that order. Old values (`""`,
+`"tasks"`) keep their meaning.
 
 A version is allowed when every ability is in the union of approvals for that card ID. `Reads` asks whether the version contains the ability. Allow lists one line per ability:
 
 - `tasks`: "Read your tasks and workflows in this workspace."
 - `tasks.write`: "Create and move tasks. Moving a task can start its agent if that step is set up to do so."
+- `chat.send`: "Send messages to the chat that made this card when you click a button."
 
-The browser task functions also check that the card's live version has `tasks.write` and that the call happens with `navigator.userActivation.isActive` (where the browser has it). They do nothing unless the module's digest is the card's live one. These limit mistakes. They are not a sandbox: the server authorizes the viewer, not the card.
+The browser task and chat-send functions also check that the card's live version has the needed ability and that the call happens with `navigator.userActivation.isActive` (where the browser has it). They do nothing unless the module's digest is the card's live one. Chat sending targets only the originating chat, has a 2,000-character limit and a ten-second per-card cooldown, and fails when that chat is missing or busy. These checks limit mistakes. They are not a sandbox: the server authorizes the viewer, not the card.
 
 ## Task actions
 
@@ -134,7 +159,7 @@ The browser task functions also check that the card's live version has `tasks.wr
 The plugin user-state store needs an installed plugin with a capability and does not follow Remove and Undo, so it is not used. A journal entry gains `saved`, a map of key to JSON.
 
 - `POST /api/plugins/chat-card/v1/data {workspaceId, id, key, value}`; `null` deletes the key. Same viewer and administrator checks as other card changes, with its own body limit.
-- Keys match `^[A-Za-z0-9._-]{1,64}$`. At most 32 keys and 32 KiB of values per card, else 400.
+- Keys match `^[A-Za-z0-9._-]{1,64}$`. At most 32 keys and 256 KiB of JSON values per card, else 400.
 - Only a card with a live version accepts writes. A write does not change the card revision, so it cannot disturb a pending change or Undo. It sends the existing card hint.
 - `state` returns each card's `saved`. Last write wins per key.
 - Data belongs to the card, not to a version: edits and Undo of an edit keep it. It goes when the entry is deleted.

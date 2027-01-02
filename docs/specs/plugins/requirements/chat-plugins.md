@@ -10,7 +10,7 @@ owners:
 
 ## Overview
 
-With Kanban and Office off, ask Home chat “Show me what my agent is doing”, rename the result and undo the edit. The plugin system owns the public data contract and which revision runs. Home supplies an ordinary chat and a configured agent. No repository is required.
+With the experimental `features.workbench` flag enabled and Kanban off for a workspace, ask Home chat to make a view, then edit or undo it. The flag is off by default. The plugin system owns the checked card contract and live revision; Home supplies the chat and configured agent. No repository is required.
 
 **Native code is trusted and runs with the viewer's access.** Private means limited distribution. Undo changes which code loads and cannot reverse actions already taken.
 
@@ -28,13 +28,13 @@ With Kanban and Office off, ask Home chat “Show me what my agent is doing”, 
 
 ### REQ-PLUGINS-CHAT-003: Private activation
 
-- **AC-PLUGINS-CHAT-003.1:** Only a checked, current revision confirmed by the author's browser shall become active. A broken import, failed startup, disconnect or stale confirmation shall preserve the last confirmed choice through restart. Backend code and new permissions shall require human approval before execution, even solo.
-- **AC-PLUGINS-CHAT-003.2:** Solo Apply shall go live immediately by default. An edit shall replace one card in place. One-click Undo shall restore the prior version or remove a first install. Agent MCP Undo shall restore the prior version, but ask the user to confirm before removing a first install. Desktop and phone users shall see a theme-aware, labelled status, retain chat and reach recovery by keyboard or touch even after a render failure.
+- **AC-PLUGINS-CHAT-003.1:** Only a checked card module that its author's browser has loaded successfully shall become live. A failed import, start or render, disconnect, expiry or stale confirmation shall preserve the previous live choice. Card code shall run in the browser as trusted code, not as backend code. Reading tasks, creating or moving tasks, or sending to the originating chat shall require the relevant card ability and **Allow** before use.
+- **AC-PLUGINS-CHAT-003.2:** A clean check shall apply a revision by default. Undo shall restore up to five earlier applied card versions, or remove a first install. Browser Undo shall restore immediately; agent MCP Undo shall ask for confirmation before removing the first install. Desktop and phone users shall see a labelled status, retain access to chat and reach retry or recovery after a render failure.
 
-### REQ-PLUGINS-CHAT-004: Distribution
+### REQ-PLUGINS-CHAT-004: Private ownership
 
-- **AC-PLUGINS-CHAT-004.1:** The install setting shall allow stricter confirmation. From the second person joining, even mid-Apply, work shall remain author-only until one human approval shares a specific version with that workspace. Later edits and private Undo shall leave members on the approved version. Withdrawal or lost access shall remove it for affected viewers.
+- **AC-PLUGINS-CHAT-004.1:** A card and its source shall remain private to its author and workspace; this feature shall not install or share cards with other people. A new card revision shall go live only while the installation has one person. A second person joining shall keep the current version and refuse later apply operations.
 
 ## Out of scope
 
-Building Home, replacing Kanban, starting or stopping agents, arbitrary packages, granting permissions through chat and isolation of untrusted JavaScript. The small board follows the card proof.
+Replacing Kanban, starting agents directly, messaging chats other than the originating chat, arbitrary packages, granting permissions through chat and isolating trusted card JavaScript are out of scope. The current card blocks, messaging, file and data boundaries are specified in [the card kit](chat-home-card-kit.md).

@@ -26,6 +26,9 @@ The user decided these on 31 December 2026. The reasons are part of the design.
 A card gains two optional fields.
 
 - `page`: true while the card has a page.
+- `homeHidden`: true while a page-backed card is omitted from Home. It stays
+  live at its page and in the plugin sidebar. Only a card with a page can use
+  this state; showing it on Home is refused when the six-card Home limit is full.
 - `pageUndo`: `{page, canUndo}`, the values from before the last page change.
 
 A page change sets `pageUndo`, sets `page` and `canUndo`, and raises the card's revision. It runs no code, so like Remove it takes effect at once and stays allowed after a second person joins. The browser route needs the same administrator check as Remove. A page change does not touch `current`, `previous`, `last` or approvals. A pending change stays; its recorded base moves to the new revision, so a claimed trial still confirms. Undo with `pageUndo` present restores both values and drops it, so the person is back exactly where they were, including any Undo of an earlier edit. A confirmed apply or rollback, or a removal, drops `pageUndo`.
@@ -59,7 +62,16 @@ The entries are per workspace and per person, like the cards. Switching workspac
 
 ## Menus
 
-The card menu reads Undo, Open as page, Remove. Choosing Open as page also opens the page once the server has accepted it, if the person is still on Home in the same workspace; a page made from chat does not navigate. With a page it reads Undo, Open page, Remove page, Remove. Phone full view uses the same menu with 44px targets. "Open larger" on a task card is unchanged.
+The Home card menu includes Open chat, Undo when available, Move up and Move
+down when there is another visible card, Open as page or Open page, Hide from
+Home for a page-backed card, scheduled-refresh actions when configured, Remove
+page, and Remove. Choosing Open as page also opens the page once the server has
+accepted it, if the person is still on Home in the same workspace; a page made
+from chat does not navigate. The page menu includes Open chat, Undo when
+available, Show on Home or Hide from Home, the start-page toggle, scheduled
+refresh actions when configured, and Remove page. Page visibility does not
+remove the card or its sidebar entry. Phone full view uses the Home menu with
+44px targets. "Open larger" on a task card is unchanged.
 
 ## Start page
 

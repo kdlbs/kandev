@@ -101,45 +101,84 @@ Full-bleed routes that opt out of host topbar chrome own their Status trigger.
 
 ## Home cards from chat
 
-This feature is experimental and off by default. An administrator turns on
-**Workspace apps and Home cards** under **Settings > System > Feature Toggles**
-and restarts Kandev. Cards appear on the Home page of a workspace with Kanban
-switched off in its settings, and only chats in such a workspace can build them.
+> [!EXPERIMENTAL]
+> Home cards from chat require the `features.workbench` feature flag. It is off
+> by default and requires an administrator and a Kandev restart to enable.
 
-You can ask a Home chat for a private to-do list
-or notes saved in the card, without creating Kandev tasks; a board that reads,
-adds, and moves Kandev tasks; or a summary of task counts by workflow step and
-in total. The agent writes the card, Kandev checks it and returns errors to the
-agent, and your open Kandev window makes it live.
+An administrator can enable **Workspace apps and Home cards** under
+**Settings > System > Feature Toggles**, then restart Kandev. The environment
+setting is `KANDEV_FEATURES_WORKBENCH=true`. With the flag on, Home cards are
+available in a workspace where Kanban is switched off.
 
-- A trusted install administrator who manages the workspace authors cards.
-  Cards can only go live while you are the only person on the install.
-- Home holds up to six cards. Ask in chat to change, rename, undo, or remove one.
-  A live card's menu also offers Undo, **Open as page**, and Remove. Opening a
-  page keeps the card on Home and adds its entry immediately after Canvases in
-  the sidebar. If Canvases is absent from the layout, the entry uses the normal plugin position.
-  The page address is `/pages/<card id>`; its menu offers
-  Undo and Remove page. A card with a page offers **Open page** and **Remove
-  page** in its Home menu.
-- Cards that read or change workspace tasks show an **Allow** screen before the
-  update goes live. Review the listed permissions. **Allow** grants those
-  permissions to that card. A later version asks again only if it needs a
-  permission that has not already been allowed for that card. A card that uses
-  only its own saved data does not need **Allow**.
-- Each card keeps its own saved data across reloads and edits. It can store up to
-  32 KiB across no more than 32 keys. **Undo** restores the previous card
-  version, or takes a first version off Home. **Remove** takes the card off
-  Home. Both keep data with that card, but neither reverses Kandev task changes
-  the card has already made.
-- Cards have no built-in scheduling, email, or direct action to start an agent.
-  A board can create and move tasks after you allow it. Moving a task can start
-  its agent when the destination workflow step is configured to do so.
-- A card runs as trusted code in your Kandev window. It is not sandboxed and
-  runs with your access. Undo changes which code loads; it cannot reverse
-  actions already taken.
-- The first card check needs an internet connection to download its checker.
-  The request carries no user, workspace, or project data. If the download
-  fails or your platform is unsupported, the card does not go live.
+Ask an agent in that workspace's Home chat to make something you want to keep,
+such as a saved checklist or notes, a live task board, or a task summary.
+
+Cards can combine these built-in controls and views:
+
+- Read open tasks and workflows. With **Allow**, a card can also create or move
+  tasks after a button click. Cards show pending and error states for task
+  actions. A move can start the task's agent when its target workflow step is
+  configured to do so.
+- Take and save input with text, multi-line text, number, and date fields,
+  checkboxes, selects, and switches. Cards can group fields in forms and show
+  buttons, confirmation buttons, progress, lists, charts, tables, tabs, and
+  empty states.
+- Render formatted Markdown. Raw HTML and images are disabled; only HTTP and
+  HTTPS links are clickable.
+- Import a local CSV, JSON, TXT, or Markdown file up to 256 KiB. The browser
+  reads the text locally; the file is not uploaded. Export a text, CSV, or JSON
+  file up to 1 MiB, or copy up to 128 KiB of plain text, after a button click.
+  Rejected types and size limits, or failed reads, downloads, and copies, show
+  an error in the card.
+- Send a message of up to 2,000 characters to the chat that created the card.
+  This needs **Allow**, a button click, and at least ten seconds between sends
+  from that card. Missing, busy, or rate-limited chats show an error.
+
+Each card can save up to 32 keys and 256 KiB of JSON values. Saved data survives
+reloads and card edits, updates in other open Kandev tabs, and stays with a
+removed card while it can be restored. A failed save stays on screen and shows
+an error.
+
+Saved data is deleted when the card is removed from the journal.
+
+The same person's originating Home chat can ask the agent to read or update a
+live card's saved values. These data changes do not replace the card's code and
+the originating chat can undo its latest data change.
+
+Home shows up to six cards at once. Use **Move up** or **Move down** in a card's
+menu to reorder them. A card with a page can be hidden from Home and shown there
+again from its page; the page stays available. A workspace can keep up to 20
+active card records, including cards with pages. **Undo** can step back through
+up to five earlier card versions.
+
+**Remove** takes a card off Home, and Undo can restore it. These actions do not
+reverse task changes the card has already made. A live card can be opened larger
+on desktop or opened as a page with its own address and sidebar entry. The card
+menu also has **Open chat** for the chat that made it.
+
+A clean checked update is tested in an open Kandev window before it replaces
+the live version. If the new code fails to load or render, the prior version
+stays live and the card offers retry and, when available, **Open chat**.
+Kandev records a sanitized runtime error that the agent can inspect when asked
+to review that card.
+
+The first card check on an installation needs an internet connection to
+download its compiler; that request carries no user, workspace, or project
+data.
+
+An installation administrator with workspace access manages cards, and a card
+can go live only while the installation has one person. Cards run as trusted
+code in your Kandev window. They are not sandboxed and run with your access.
+**Undo** changes which code loads and cannot reverse actions already taken.
+
+Cards can schedule updates to saved content, such as a summary. Ask the Home
+chat for an interval of 30 to 1,440 minutes or a daily time. At most three
+cards can be scheduled in a workspace.
+
+A scheduled update runs in the chat that set it, even with no Kandev window
+open. The card shows its status and offers **Pause updates**, **Resume
+updates**, and **Stop updates**. Task lists are already live and do not need a
+schedule; three failed updates pause a schedule.
 
 ## Use plugins on a phone
 

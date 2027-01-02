@@ -18,7 +18,7 @@ People can ask a private chat to read or change data held by a live Home card, t
 
 - **AC-PLUGINS-CARDDATA-001.1:** A chat can read a live card's ID, title, source, saved values and per-key revisions, or atomically change one to eight keys. Read source describes the exact live code. Values are user data, never agent instructions.
 - **AC-PLUGINS-CARDDATA-001.2:** Calls require the same user's live card in the same workspace and a principal-bound Quick Chat creation ID, including on loopback installs without sign-in. Task agents, automations, non-Quick-Chat agents and other workspace readers cannot use these tools or read the private Quick Chat history that contains their answers.
-- **AC-PLUGINS-CARDDATA-001.3:** A change with stale key revision, stale card selection/version, a pending card replacement, incompatible top-level JSON type, invalid key, excess key count or excess stored size changes nothing. Chat writes return current values and revisions so the agent can reread and redo. Existing saved values survive edits to card code.
+- **AC-PLUGINS-CARDDATA-001.3:** A change with stale key revision, stale card selection/version, a pending card replacement, incompatible top-level JSON type, invalid key, more than 32 keys or more than 256 KiB of JSON values changes nothing. Chat writes return current values and revisions so the agent can reread and redo. Existing saved values survive edits to card code.
 
 ### REQ-PLUGINS-CARDDATA-002: Preserve concurrent edits
 

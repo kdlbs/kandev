@@ -12,7 +12,7 @@ Builds on [typed views built from chat](chat-plugins.md) and its private card jo
 
 ## Journal
 
-`card.json` holds one card. The new file `cards.json` is `{version: 2, owner, sequence, cards[], approvals[], receipts[]}`. Each card has `id`, `current`, `previous`, `canUndo`, `revision`, `pending`, `last`, `session` (the chat that changed it last) and `changed` (a sequence number). Array order is creation order. Revisions and pending changes are per card. A new card has `baseSelection` 0.
+`card.json` holds one card. The new file `cards.json` is `{version: 2, owner, sequence, cards[], approvals[], receipts[]}`. It can hold up to 20 active card records. Each card has `id`, `current`, `previous`, `history`, `canUndo`, `revision`, `pending`, `last`, `page`, `homeHidden`, `session` (the chat that changed it last) and `changed` (a sequence number). Array order is the Home order, initially creation order. At most six active cards are visible on Home; page-backed cards hidden from Home do not use that Home limit. Revisions and pending changes are per card. A new card has `baseSelection` 0.
 
 **Upgrade.** When `cards.json` does not exist, convert `card.json` and save it on that first load: the live card, or a waiting first card, becomes the only entry with its previous version, Undo, pending change, revision and last outcome. Approvals and receipts carry over. A journal with neither, such as after undoing a first card, keeps its revision and last outcome in an empty entry, which is not a card for listing or the limit. Conversion is deterministic, so loading twice gives the same result. An unreadable, empty or unknown-version `cards.json` fails closed and never falls back. Tests read files written by the released single-card build and by the approval build.
 
@@ -22,11 +22,11 @@ The card `id` is its current draft id. An upgraded Previous from another draft k
 
 ## Remove and Undo
 
-Remove is immediate and runs no code, so it is allowed after a second person joins. It moves `current` to `previous`, clears `current`, sets `canUndo`, and drops `pending`, including an approval request or a claimed trial. A never-live card is deleted. Undo on a removed card uses the existing browser trial and keeps its position. Approvals stay while the card can return. At most six removed cards are kept; dropping one also drops its approvals and bytes. Remove is one level: after a card returns there is no earlier version to undo.
+Remove is immediate and runs no code, so it is allowed after a second person joins. It moves the live version into history, clears `current`, sets `canUndo`, and drops `pending`, including an approval request or a claimed trial. A never-live card is deleted. Undo on a removed card uses the existing browser trial and keeps its position. Applying a replacement pushes the formerly live version onto history; rollback pops the newest previous version. The journal keeps at most five previous versions per card. At most six removed records are kept; dropping one also drops its approvals and bytes.
 
-## Limit
+## Limits
 
-Six live or waiting-new cards. Apply or restore beyond it returns: "Home already has 6 cards, the most it can hold. Ask the person which one to remove, or change an existing card with its id."
+At most six active cards may appear on Home. Hiding a card from Home requires that it have a page; it remains live and available at that page. Showing a hidden card on Home is refused when six other cards are already visible. The journal accepts up to 20 active card records in total, including page-backed cards, and retains at most six removed records. The Home limit error says: "Home already has 6 cards, the most it can hold. Ask the person which one to remove, or change an existing card with its id." The total limit error says: "This workspace already has 20 cards and pages, the most it can hold. Ask the person which one to remove."
 
 ## Tools
 
@@ -34,10 +34,16 @@ Add `remove_home_card_kandev {requestId, id, baseSelection}`. `list_home_cards_k
 
 ## Browser
 
-`state` returns `cards[]`. `POST remove` takes `workspaceId`, `id`, `revision` and `requestId`, with the same administrator check as Undo. Claim, approval and confirm stay per operation. The store holds one phase and module per card, loads each independently and runs one trial at a time. Selected-chat and task reads accept any live or trialing card that may read them.
+The browser reports a sanitized runtime error for the current live digest when
+a card component throws. The MCP list includes the latest retained errors only
+when the agent requests that card's detail by id, marked as untrusted data.
+A failed trial shows retry and, while its source chat is available, Open chat.
+The prior live version remains selected when a candidate fails to load or start.
+
+`state` returns `cards[]`. `POST remove` takes `workspaceId`, `id`, `revision` and `requestId`, with the same administrator check as Undo. `POST reorder` moves one visible card up or down by one visible position. `POST home-hidden` toggles `homeHidden` only for page-backed cards and rejects a show action when the Home limit is full. Claim, approval and confirm stay per operation. The store holds one phase and module per card, loads each independently and runs one trial at a time. Selected-chat and task reads accept any live or trialing card that may read them.
 
 ## Home
 
-A 20rem column sits 24px right of chat at the current wide threshold, centred with chat as today, so chat shifts sideways when the first card appears. Its height never changes where chat sits. On narrow containers and phones, cards and then recent chats sit in one block below chat, with 24px both above the first card and above recent chats, outside the vertical centring, and the page scrolls. Phones keep one title row per card that opens the full view. With no cards the Home markup is unchanged.
+A 20rem column sits 24px right of chat at the current wide threshold, centred with chat as today, so chat shifts sideways when the first visible card appears. Its height never changes where chat sits. On narrow containers and phones, visible cards and then recent chats sit in one block below chat, with 24px both above the first card and above recent chats, outside the vertical centring, and the page scrolls. Phones keep one title row per live card that opens the full view. With no visible cards the Home markup is unchanged.
 
-Each card header has its title and one menu button using the shared DropdownMenu, 32px visible and 44px for touch, with Undo when available and Remove. Phone full view uses the same menu. "Open larger" stays where the task card has it. After Remove, the slot shows "Card removed" with Undo, in the normal card border, until dismissed, reload or another change in that tab; chat can undo it later.
+Each card header has its title and one menu button using the shared DropdownMenu, 32px visible and 44px for touch. The menu includes Open chat, Undo when available, Move up and Move down when another visible card exists, page actions, scheduled-refresh actions when configured, and Remove. A card with a page can be hidden from Home; its page remains live and offers Show on Home. Phone full view uses the same card menu. "Open larger" stays where the task card has it. After Remove, the slot shows "Card removed" with Undo, in the normal card border, until dismissed, reload or another change in that tab; chat can undo it later.

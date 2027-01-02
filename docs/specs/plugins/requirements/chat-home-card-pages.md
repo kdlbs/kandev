@@ -27,6 +27,7 @@ The user decided these on 31 December 2026.
 
 - **AC-PLUGINS-CARDPAGE-001.1:** The person shall give a card a page by asking chat or by choosing "Open as page" in the card's menu. The card shall stay on Home. The page shall have its own address and one sidebar entry named after the card, on desktop and phone. Choosing "Open as page" shall then show that page; a page made from chat shall not move the person.
 - **AC-PLUGINS-CARDPAGE-001.2:** "Remove page" and the chat shall remove the page and leave the card. Undo shall reverse a page change once, like any card change, without losing the Undo the card had before it. Removing the card shall remove its page; Undo of that removal shall bring both back.
+- **AC-PLUGINS-CARDPAGE-001.3:** A person shall be able to hide a page-backed card from Home and show it on Home again from its page. Hiding shall leave its page and sidebar entry available. Showing shall be refused when six cards are already visible on Home.
 
 ### REQ-PLUGINS-CARDPAGE-002: Same card, same access
 
