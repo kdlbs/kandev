@@ -116,7 +116,17 @@ Recovery reports each repository and branch identity. It separates missing, chan
       "setup": "a real SQLite store and Git repositories, with two repositories whose worktrees archive cleanup removed and marked deleted, one compacted branch, an older empty-slug record beside a newer named-slug record of a repository attached once, and one record of a repository that is no longer attached",
       "action": "call RecoverTaskBranches",
       "expected": "one result for each attached repository, taken from the newer record where there are two, the compacted branch is restored, checkout_branch is set, and GetWorktreesByTaskID still returns no deleted record",
-      "check": "TestRecoverTaskBranches_AfterArchiveCleanup and TestListBranchHistoryByTaskIDIncludesDeleted",
+      "check": "TestRecoverTaskBranches_AfterArchiveCleanup and TestSQLiteStore_ListBranchHistoryByTaskIDIncludesDeletedWorktrees",
+      "surfaces": []
+    },
+    {
+      "id": "read-errors",
+      "ac": ["AC-TASKS-UNARCHIVE-003.1", "AC-TASKS-UNARCHIVE-003.2"],
+      "owner": "02-branch-recovery",
+      "setup": "one attached repository with an unreadable branch history or attachment list",
+      "action": "call RecoverTaskBranches",
+      "expected": "an explicit error, no branch result or probe, and no checkout_branch write",
+      "check": "TestRecoverTaskBranchesReturnsErrorWhenInputsCannotBeRead",
       "surfaces": []
     },
     {
@@ -126,7 +136,7 @@ Recovery reports each repository and branch identity. It separates missing, chan
       "setup": "a recovered kandev-owned branch with one local commit: never pushed, pushed and then deleted from the remote, and pushed with the remote unreachable; also a user-selected branch and a PR head without a remote ref",
       "action": "create and recreate the worktree with pull-before-worktree enabled, with and without a provider refresh, then archive and restore a second time",
       "expected": "each recovered branch starts at its local commit and keeps the owner kandev, also in the second cycle; the user-selected branch and the PR head still fail as today",
-      "check": "TestCreateWorktree_RecoveredBranch and the unchanged TestRecreate_ManagedRefreshRequiresSelectedRemoteRef",
+      "check": "TestCreateWorktree_RecoveredBranch, TestRecreate_RecoveredBranchKeepsManagedOwnerAcrossCycles, and the unchanged TestRecreate_ManagedRefreshRequiresSelectedRemoteRef",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -139,10 +149,11 @@ Recovery reports each repository and branch identity. It separates missing, chan
 
 - statuses (AC-TASKS-UNARCHIVE-003.1): temporary Git repositories with a local, remote-only, absent, and moved compacted branch, and a cancelled check; call RecoverBranchStatus; expect local, remote, missing, changed, unknown. Check: TestRecoverBranchStatusClassifiesResults.
 - multi-branch (AC-TASKS-UNARCHIVE-003.1, AC-TASKS-UNARCHIVE-003.3): one repository attached twice and a second attached once, with older records; call RecoverTaskBranches; expect three named results from the newest records; neither double attachment changes. Check: TestRecoverTaskBranches_ReportsEachBranchIdentity.
-- write-back (AC-TASKS-UNARCHIVE-003.2): single attachments with each status; call RecoverTaskBranches; expect checkout*branch is set for local and remote only. Check: extend TestRecoverTaskBranches*\*.
+- write-back (AC-TASKS-UNARCHIVE-003.2): single attachments with each status; call RecoverTaskBranches; expect `checkout_branch` is set for local and remote only. Check: extend TestRecoverTaskBranches_*.
 - base-branch (AC-TASKS-UNARCHIVE-003.4): two attachments of one repository with different base branches, and one that cannot be matched; build the branch recovery error; expect the matching base branch, or none when unmatched. Check: TestBranchRecoveryBaseBranchPerAttachment.
-- after-cleanup (AC-TASKS-UNARCHIVE-003.1, AC-TASKS-UNARCHIVE-003.2): a real SQLite store and Git repositories, with two repositories whose worktrees archive cleanup removed and marked deleted, one compacted branch, an older empty-slug record beside a newer named-slug record of a repository attached once, and one record of a repository that is no longer attached; call RecoverTaskBranches; expect one result for each attached repository, taken from the newer record where there are two, the compacted branch is restored, checkout_branch is set, and GetWorktreesByTaskID still returns no deleted record. Check: TestRecoverTaskBranches_AfterArchiveCleanup and TestListBranchHistoryByTaskIDIncludesDeleted.
-- start-recovered (AC-TASKS-UNARCHIVE-003.2): a recovered kandev-owned branch with one local commit: never pushed, pushed and then deleted from the remote, and pushed with the remote unreachable; also a user-selected branch and a PR head without a remote ref; create and recreate the worktree with pull-before-worktree enabled, with and without a provider refresh, then archive and restore a second time; expect each recovered branch starts at its local commit and keeps the owner kandev, also in the second cycle; the user-selected branch and the PR head still fail as today. Check: TestCreateWorktree_RecoveredBranch and the unchanged TestRecreate_ManagedRefreshRequiresSelectedRemoteRef.
+- after-cleanup (AC-TASKS-UNARCHIVE-003.1, AC-TASKS-UNARCHIVE-003.2): a real SQLite store and Git repositories, with two repositories whose worktrees archive cleanup removed and marked deleted, one compacted branch, an older empty-slug record beside a newer named-slug record of a repository attached once, and one record of a repository that is no longer attached; call RecoverTaskBranches; expect one result for each attached repository, taken from the newer record where there are two, the compacted branch is restored, `checkout_branch` is set, and GetWorktreesByTaskID still returns no deleted record. Check: TestRecoverTaskBranches_AfterArchiveCleanup and TestSQLiteStore_ListBranchHistoryByTaskIDIncludesDeletedWorktrees.
+- read-errors (AC-TASKS-UNARCHIVE-003.1, AC-TASKS-UNARCHIVE-003.2): one attached repository with an unreadable branch history or attachment list; call RecoverTaskBranches; expect an explicit error, no branch result or probe, and no checkout_branch write. Check: TestRecoverTaskBranchesReturnsErrorWhenInputsCannotBeRead.
+- start-recovered (AC-TASKS-UNARCHIVE-003.2): a recovered kandev-owned branch with one local commit: never pushed, pushed and then deleted from the remote, and pushed with the remote unreachable; also a user-selected branch and a PR head without a remote ref; create and recreate the worktree with pull-before-worktree enabled, with and without a provider refresh, then archive and restore a second time; expect each recovered branch starts at its local commit and keeps the owner kandev, also in the second cycle; the user-selected branch and the PR head still fail as today. Check: TestCreateWorktree_RecoveredBranch, TestRecreate_RecoveredBranchKeepsManagedOwnerAcrossCycles, and the unchanged TestRecreate_ManagedRefreshRequiresSelectedRemoteRef.
 
 ```bash
 for name in $(env | sed -n 's/^\(KANDEV_[A-Z0-9_]*\)=.*/\1/p'); do unset "$name"; done
@@ -189,7 +200,7 @@ None.
 
 - Design: [task-unarchive.md](../../specs/tasks/system-design/task-unarchive.md).
 - `manager_git.go`: `BranchRecoveryStatus`, `RecoverBranchStatus`, `existingRecoveredBranchStatus`, `branchExists`.
-- `service_branch_recovery.go`: `latestWorktreePerRepo`, `taskRepositoriesByRepoID`, `restoreCheckoutBranch`.
+- `service_branch_recovery.go`: `latestWorktreePerBranch`, `taskRepositoryRecoveryTargets`, `restoreCheckoutBranch`.
 - `session_branch_recovery.go`: `branchRecoveryBaseBranches`, `branchRecoveryRepoSnapshots`.
 - `worktree.SanitizeBranchSlug`, the slug rule to reuse.
 

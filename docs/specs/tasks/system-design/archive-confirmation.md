@@ -40,8 +40,9 @@ programmatic archive callers remain separate contracts.
 
 The existing user settings JSON stores `confirm_task_archive`. A missing value
 means true for backward compatibility. The existing user-settings GET, PATCH,
-and `user.settings.updated` contracts carry the boolean. No archive endpoint
-changes.
+and `user.settings.updated` contracts carry the boolean. The existing archive
+execution endpoint and payload are unchanged. This design adds the read-only
+`GET /api/v1/tasks/:id/archive-preflight` endpoint below.
 
 ## Control flow
 
@@ -94,9 +95,10 @@ because it enables the Archive button, and a Git check must not delay it.
 - The service loads the task's recorded worktrees and applies
   `filterSharedWorktreesForTaskCleanup`, the same filter that cleanup uses. A
   worktree whose references cannot be counted is `unknown`.
-- It calls `InspectDirtyWorktrees` once per worktree, because one failure fails
-  the whole call. Checks share a five-second deadline. Unfinished checks are
-  `unknown`. Clean worktrees are omitted.
+- It calls `InspectDirtyWorktrees` once per worktree. An inspection failure
+  marks that worktree `unknown` and does not hide other results. Checks share a
+  five-second deadline. Unfinished checks are `unknown`. Clean worktrees are
+  omitted.
 - `blocked_subtasks` counts the children that `markOrphanedInheritParentChild`
   would mark. Both callers use one predicate.
 - The response has counts only. Paths and file names stay on the server.

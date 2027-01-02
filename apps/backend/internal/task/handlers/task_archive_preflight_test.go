@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -29,8 +30,15 @@ func TestHTTPArchivePreflight(t *testing.T) {
 		if rec.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("Cache-Control = %q, want no-store", rec.Header().Get("Cache-Control"))
 		}
-		if !strings.Contains(rec.Body.String(), `"blocked_subtasks":0`) {
-			t.Fatalf("response = %s, missing blocked_subtasks", rec.Body.String())
+		var body struct {
+			Repositories    []json.RawMessage `json:"repositories"`
+			BlockedSubtasks int               `json:"blocked_subtasks"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode response: %v", err)
+		}
+		if body.Repositories == nil || len(body.Repositories) != 0 || body.BlockedSubtasks != 0 {
+			t.Fatalf("response = %+v, want empty repositories and zero blocked subtasks", body)
 		}
 	})
 

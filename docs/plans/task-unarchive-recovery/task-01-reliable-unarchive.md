@@ -29,7 +29,8 @@ An ordinary unarchive waits for running archive cleanup, with a 20-second limit.
 
 ## In scope
 
-- The shared wait in `HandoffService`, with one deadline per request.
+- The 20-second cleanup wait before restore, and the existing two-minute
+  operation deadline that continues through task, membership, and group restore.
 - `ErrTaskNotArchived`, `ErrArchiveCleanupStillRunning`, and the response table in the design.
 - Response write deadlines on the web and external handlers.
 
@@ -90,13 +91,23 @@ An ordinary unarchive waits for running archive cleanup, with a 20-second limit.
       "cadence": "early"
     },
     {
+      "id": "restore-deadline",
+      "ac": ["AC-TASKS-UNARCHIVE-001.1"],
+      "owner": "01-reliable-unarchive",
+      "setup": "manual root and cascade with a 10ms cleanup wait and a restore operation that takes 40ms",
+      "action": "unarchive each task",
+      "expected": "both restores finish after the cleanup wait expires because the operation deadline remains active",
+      "check": "TestUnarchiveRestoreUsesOperationDeadlineAfterCleanupWait",
+      "surfaces": []
+    },
+    {
       "id": "follow-up",
       "ac": ["AC-TASKS-UNARCHIVE-001.3", "AC-TASKS-UNARCHIVE-001.4"],
       "owner": "01-reliable-unarchive",
-      "setup": "one failing step that leaves the root active, and one membership failure that archives it again",
+      "setup": "one failing step that leaves the root active, one membership failure that archives it again, a partial cascade that restores a child before the root fails, and an unreadable branch-history record",
       "action": "unarchive",
-      "expected": "200 with follow_up_incomplete, then 503 unarchive_not_restored; unarchived_ids lists only active tasks",
-      "check": "TestHTTPUnarchiveReportsActualState",
+      "expected": "200 with follow_up_incomplete, then 503 unarchive_not_restored; unarchived_ids lists only active tasks, branch/workspace recovery runs for an active child, and an unreadable branch history sets follow_up_incomplete",
+      "check": "TestHTTPUnarchiveReportsActualState, TestHTTPUnarchiveRecoversActiveDescendantsWhenRootStaysArchived, and TestHTTPUnarchiveMarksUnreadableBranchRecoveryIncomplete",
       "surfaces": []
     },
     {
@@ -106,7 +117,7 @@ An ordinary unarchive waits for running archive cleanup, with a 20-second limit.
       "setup": "an active task",
       "action": "unarchive",
       "expected": "200 already_active, no event and no changed row",
-      "check": "TestHTTPUnarchiveAlreadyActive and the updated TestUnarchiveTaskTree_NotArchivedErrors",
+      "check": "TestHTTPUnarchiveAlreadyActive, TestHTTPUnarchiveRetryRecoversAfterReadbackFailure, and the updated TestUnarchiveTaskTree_NotArchivedErrors",
       "surfaces": []
     },
     {
@@ -127,8 +138,9 @@ An ordinary unarchive waits for running archive cleanup, with a 20-second limit.
 
 - wait (AC-TASKS-UNARCHIVE-001.1): an archived ordinary task and a three-task cascade, with cleanup held by a test barrier; unarchive, then release the barrier; expect each task stays archived until release, then becomes active. Check: TestUnarchiveTaskTreeWaitsForRunningArchiveCleanup.
 - timeout (AC-TASKS-UNARCHIVE-001.2): cleanup that does not stop, and a short injected limit; unarchive a cascade whose second member is blocked; expect 409 archive_cleanup_in_progress; all tasks archived; the first member has its cleanup job again. Check: TestUnarchiveTaskTreeCleanupTimeoutRestoresJobs and TestHTTPUnarchiveCleanupStillRunning.
-- follow-up (AC-TASKS-UNARCHIVE-001.3, AC-TASKS-UNARCHIVE-001.4): one failing step that leaves the root active, and one membership failure that archives it again; unarchive; expect 200 with follow_up_incomplete, then 503 unarchive_not_restored; unarchived_ids lists only active tasks. Check: TestHTTPUnarchiveReportsActualState.
-- idempotent (AC-TASKS-UNARCHIVE-001.5): an active task; unarchive; expect 200 already_active, no event and no changed row. Check: TestHTTPUnarchiveAlreadyActive and the updated TestUnarchiveTaskTree_NotArchivedErrors.
+- restore-deadline (AC-TASKS-UNARCHIVE-001.1): manual root and cascade with a 10ms cleanup wait and a restore operation that takes 40ms; unarchive each task; expect both restores finish after the cleanup wait expires because the operation deadline remains active. Check: TestUnarchiveRestoreUsesOperationDeadlineAfterCleanupWait.
+- follow-up (AC-TASKS-UNARCHIVE-001.3, AC-TASKS-UNARCHIVE-001.4): one failing step that leaves the root active, one membership failure that archives it again, a partial cascade that restores a child before the root fails, and an unreadable branch-history record; unarchive; expect 200 with follow_up_incomplete, then 503 unarchive_not_restored; unarchived_ids lists only active tasks, branch/workspace recovery runs for an active child, and unreadable branch history sets follow_up_incomplete. Check: TestHTTPUnarchiveReportsActualState, TestHTTPUnarchiveRecoversActiveDescendantsWhenRootStaysArchived, and TestHTTPUnarchiveMarksUnreadableBranchRecoveryIncomplete.
+- idempotent (AC-TASKS-UNARCHIVE-001.5): an active task, and a committed restore followed by a temporary task-read error; unarchive; expect 200 already_active on retry and recovery for the confirmed active task. Check: TestHTTPUnarchiveAlreadyActive, TestHTTPUnarchiveRetryRecoversAfterReadbackFailure, and the updated TestUnarchiveTaskTree_NotArchivedErrors.
 - external (AC-TASKS-UNARCHIVE-001.7): the same timeout and follow-up failures through the external API; unarchive; expect documented 503 responses and the current fields. Check: TestExternalUnarchiveKeepsContract and check-external-openapi.
 
 ```bash

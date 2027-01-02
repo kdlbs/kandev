@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 // stubWorktreeRecovery implements WorktreeProvider + BranchStatusProber.
 type stubWorktreeRecovery struct {
 	worktrees     []*worktree.Worktree
+	historyErr    error
 	statuses      map[string]string // branch → status
 	exactStatuses map[string]string
 	probeCalls    int
@@ -30,7 +32,7 @@ func (s *stubWorktreeRecovery) GetAllByTaskID(context.Context, string) ([]*workt
 	return s.worktrees, nil
 }
 func (s *stubWorktreeRecovery) ListBranchHistoryByTaskID(context.Context, string) ([]*worktree.Worktree, error) {
-	return s.worktrees, nil
+	return s.worktrees, s.historyErr
 }
 func (s *stubWorktreeRecovery) BranchRecoveryStatus(_ context.Context, _, branch string) string {
 	s.probeCalls++
@@ -58,10 +60,11 @@ type stubTaskRepoRepo struct {
 	repository.TaskRepoRepository
 	repos   []*models.TaskRepository
 	updated []*models.TaskRepository
+	listErr error
 }
 
 func (s *stubTaskRepoRepo) ListTaskRepositories(context.Context, string) ([]*models.TaskRepository, error) {
-	return s.repos, nil
+	return s.repos, s.listErr
 }
 func (s *stubTaskRepoRepo) ListTaskRepositoriesByTaskIDs(
 	_ context.Context,
@@ -92,6 +95,15 @@ func recoveryTestService(t *testing.T, wt *stubWorktreeRecovery, repos *stubTask
 	return svc, eventBus
 }
 
+func mustRecoverTaskBranches(t *testing.T, svc *Service, taskID string) []BranchRecovery {
+	t.Helper()
+	out, err := svc.RecoverTaskBranches(context.Background(), taskID)
+	if err != nil {
+		t.Fatalf("recover task branches: %v", err)
+	}
+	return out
+}
+
 func TestRecoverTaskBranches_RestoresCheckoutBranchWhenBranchSurvives(t *testing.T) {
 	wt := &stubWorktreeRecovery{
 		worktrees: []*worktree.Worktree{{
@@ -112,7 +124,7 @@ func TestRecoverTaskBranches_RestoresCheckoutBranchWhenBranchSurvives(t *testing
 	}
 	eventBus.ClearEvents()
 
-	out := svc.RecoverTaskBranches(context.Background(), "task-1")
+	out := mustRecoverTaskBranches(t, svc, "task-1")
 	if len(out) != 1 {
 		t.Fatalf("recovery entries = %d, want 1", len(out))
 	}
@@ -150,7 +162,7 @@ func TestRecoverTaskBranches_MissingBranchReportsWithoutUpdate(t *testing.T) {
 	}
 	svc, _ := recoveryTestService(t, wt, repos)
 
-	out := svc.RecoverTaskBranches(context.Background(), "task-1")
+	out := mustRecoverTaskBranches(t, svc, "task-1")
 	if len(out) != 1 || out[0].Status != worktree.BranchStatusMissing {
 		t.Fatalf("recovery = %+v, want single missing entry", out)
 	}
@@ -171,7 +183,7 @@ func TestRecoverTaskBranches_ReportsUnknownWhenRepositoryPathIsUnavailable(t *te
 	}
 	svc, _ := recoveryTestService(t, wt, repos)
 
-	out := svc.RecoverTaskBranches(context.Background(), "task-1")
+	out := mustRecoverTaskBranches(t, svc, "task-1")
 	if len(out) != 1 || out[0].Status != worktree.BranchStatusUnknown {
 		t.Fatalf("recovery = %+v, want one unknown result", out)
 	}
@@ -200,7 +212,7 @@ func TestRecoverTaskBranches_OnlyRestoresLocalOrRemote(t *testing.T) {
 	}
 	svc, _ := recoveryTestService(t, wt, repos)
 
-	out := svc.RecoverTaskBranches(context.Background(), "task-1")
+	out := mustRecoverTaskBranches(t, svc, "task-1")
 	if len(out) != len(statuses) {
 		t.Fatalf("recovery entries = %d, want %d", len(out), len(statuses))
 	}
@@ -216,6 +228,45 @@ func TestRecoverTaskBranches_OnlyRestoresLocalOrRemote(t *testing.T) {
 	}
 	if !updatedBranches["feature/local"] || !updatedBranches["feature/remote"] {
 		t.Fatalf("checkout_branch updates = %v, want local and remote", updatedBranches)
+	}
+}
+
+func TestRecoverTaskBranchesReturnsErrorWhenInputsCannotBeRead(t *testing.T) {
+	tests := []struct {
+		name  string
+		wt    *stubWorktreeRecovery
+		repos *stubTaskRepoRepo
+	}{
+		{
+			name: "branch history",
+			wt: &stubWorktreeRecovery{
+				historyErr: errors.New("history read failed"),
+				worktrees:  []*worktree.Worktree{{RepositoryID: "repo-1", Branch: "feature/one"}},
+			},
+			repos: &stubTaskRepoRepo{repos: []*models.TaskRepository{{TaskID: "task-1", RepositoryID: "repo-1"}}},
+		},
+		{
+			name: "task repository attachments",
+			wt: &stubWorktreeRecovery{
+				worktrees: []*worktree.Worktree{{RepositoryID: "repo-1", Branch: "feature/one"}},
+			},
+			repos: &stubTaskRepoRepo{listErr: errors.New("attachment read failed")},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, _ := recoveryTestService(t, tt.wt, tt.repos)
+			out, err := svc.RecoverTaskBranches(context.Background(), "task-1")
+			if err == nil {
+				t.Fatal("recovery returned no error for unreadable inputs")
+			}
+			if out != nil {
+				t.Fatalf("recovery results = %+v, want none", out)
+			}
+			if tt.wt.exactCalls != 0 || tt.wt.probeCalls != 0 || len(tt.repos.updated) != 0 {
+				t.Fatalf("probe calls = exact %d simple %d, updates = %+v", tt.wt.exactCalls, tt.wt.probeCalls, tt.repos.updated)
+			}
+		})
 	}
 }
 
@@ -246,7 +297,7 @@ func TestRecoverTaskBranches_ReportsEachBranchIdentity(t *testing.T) {
 	svc, _ := recoveryTestService(t, wt, repos)
 	svc.repoEntities = &stubRepositoryNames{names: map[string]string{"repo-shared": "api", "repo-single": "web"}}
 
-	out := svc.RecoverTaskBranches(context.Background(), "task-1")
+	out := mustRecoverTaskBranches(t, svc, "task-1")
 	if len(out) != 3 {
 		t.Fatalf("recovery entries = %+v, want one result per attachment identity", out)
 	}
@@ -375,7 +426,10 @@ func TestRecoverTaskBranches_AfterArchiveCleanup(t *testing.T) {
 		t.Fatalf("active inventory = %+v, want deleted worktrees excluded", inventory)
 	}
 
-	out := svc.RecoverTaskBranches(ctx, taskID)
+	out, err := svc.RecoverTaskBranches(ctx, taskID)
+	if err != nil {
+		t.Fatalf("recover task branches after cleanup: %v", err)
+	}
 	if len(out) != 2 {
 		t.Fatalf("recovery = %+v, want one branch result for each attached repository", out)
 	}
@@ -444,7 +498,7 @@ func TestRecoverTaskBranches_UsesExactCompactedHeadRecovery(t *testing.T) {
 	repos := &stubTaskRepoRepo{repos: []*models.TaskRepository{{TaskID: "task-1", RepositoryID: "repo-1"}}}
 	svc, _ := recoveryTestService(t, wt, repos)
 
-	out := svc.RecoverTaskBranches(context.Background(), "task-1")
+	out := mustRecoverTaskBranches(t, svc, "task-1")
 	if len(out) != 1 || out[0].Status != worktree.BranchStatusLocal {
 		t.Fatalf("recovery = %+v, want exact local recovery", out)
 	}
@@ -469,7 +523,7 @@ func TestRecoverTaskBranches_NeverOverwritesExistingCheckoutBranch(t *testing.T)
 	}
 	svc, _ := recoveryTestService(t, wt, repos)
 
-	svc.RecoverTaskBranches(context.Background(), "task-1")
+	_ = mustRecoverTaskBranches(t, svc, "task-1")
 	if len(repos.updated) != 0 {
 		t.Errorf("existing checkout_branch (PR head) must not be overwritten: %+v", repos.updated)
 	}
@@ -493,7 +547,7 @@ func TestRecoverTaskBranches_PicksNewestWorktreePerRepo(t *testing.T) {
 	}
 	svc, _ := recoveryTestService(t, wt, repos)
 
-	out := svc.RecoverTaskBranches(context.Background(), "task-1")
+	out := mustRecoverTaskBranches(t, svc, "task-1")
 	if len(out) != 1 || out[0].Branch != "feature/latest-session" {
 		t.Fatalf("recovery = %+v, want single entry for the newest branch", out)
 	}

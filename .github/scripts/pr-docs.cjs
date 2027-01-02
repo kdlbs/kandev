@@ -596,7 +596,7 @@ function acceptanceCriteriaByRequirement(criteria, requirements, pathname, error
   const referencedRequirements = new Set(requirements);
   const criteriaByRequirement = new Map();
   for (const criterion of criteria) {
-    const match = /^AC-(.+)\.\d+$/.exec(criterion);
+    const match = /^AC-(.+)\.\d+[a-z]?$/.exec(criterion);
     const requirementId = match ? `REQ-${match[1]}` : null;
     if (!requirementId || !referencedRequirements.has(requirementId)) {
       errors.push(`${criterion} does not belong to a referenced requirement in ${pathname}`);
@@ -647,7 +647,7 @@ function acceptanceCriteriaForRequirement(content, requirementId) {
     }
     section.push(lines[index]);
   }
-  return [...new Set((section.join('\n').match(/\bAC-[A-Z0-9-]+\.\d+\b/g) ?? []))];
+  return [...new Set((section.join('\n').match(/\bAC-[A-Z0-9-]+\.\d+[a-z]?\b/g) ?? []))];
 }
 
 function deletedRepositoryPaths(changedFiles) {

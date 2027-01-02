@@ -5,6 +5,8 @@ import { TaskArchiveImpact } from "./task-archive-impact";
 
 afterEach(cleanup);
 
+const ARCHIVE_IMPACT_TEST_ID = "task-archive-impact";
+
 const response = {
   repositories: [
     {
@@ -40,7 +42,7 @@ describe("TaskArchiveImpact", () => {
     const preflight: ArchivePreflightResult = { status: "resolved", data: response };
     render(<TaskArchiveImpact preflight={preflight} showBlockedSubtasks />);
 
-    const impact = screen.getByTestId("task-archive-impact");
+    const impact = screen.getByTestId(ARCHIVE_IMPACT_TEST_ID);
     expect(impact.matches("span")).toBe(true);
     expect(impact.querySelectorAll("div, p, ul, li")).toHaveLength(0);
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
@@ -58,7 +60,7 @@ describe("TaskArchiveImpact", () => {
     "renders nothing while preflight is $status",
     (preflight) => {
       render(<TaskArchiveImpact preflight={preflight} showBlockedSubtasks />);
-      expect(screen.queryByTestId("task-archive-impact")).toBeNull();
+      expect(screen.queryByTestId(ARCHIVE_IMPACT_TEST_ID)).toBeNull();
     },
   );
 
@@ -68,6 +70,17 @@ describe("TaskArchiveImpact", () => {
       data: { repositories: [], blocked_subtasks: 0 },
     };
     render(<TaskArchiveImpact preflight={preflight} showBlockedSubtasks />);
-    expect(screen.queryByTestId("task-archive-impact")).toBeNull();
+    expect(screen.queryByTestId(ARCHIVE_IMPACT_TEST_ID)).toBeNull();
+  });
+
+  it("shows blocked subtasks when no repositories need a warning", () => {
+    const preflight: ArchivePreflightResult = {
+      status: "resolved",
+      data: { repositories: [], blocked_subtasks: 2 },
+    };
+    render(<TaskArchiveImpact preflight={preflight} showBlockedSubtasks />);
+
+    expect(screen.getByTestId(ARCHIVE_IMPACT_TEST_ID)).toBeTruthy();
+    expect(screen.getByText(/2 subtasks use this workspace/)).toBeTruthy();
   });
 });

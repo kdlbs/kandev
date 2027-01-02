@@ -208,7 +208,7 @@
   "archiveAllSubtasks": "Arquivar também todas as subtarefas",
   "archiveNestedHint": "Inclui subtarefas aninhadas.",
   "archiveParentHint": "As subtarefas permanecerão ativas.",
-  "archiveImpactTitle": "Ficheiros não consolidados nesta tarefa",
+  "archiveImpactTitle": "Ficheiros sem commit nesta tarefa",
   "archiveImpactFiles_one": "{{repository}}: {{count}} ficheiro",
   "archiveImpactFiles_other": "{{repository}}: {{count}} ficheiros",
   "archiveImpactUnknown": "{{repository}}: não foi possível verificar",

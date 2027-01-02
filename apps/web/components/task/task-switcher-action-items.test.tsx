@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { TaskInterruptionDismissItem } from "./task-switcher-action-items";
+import { SingleRemoveGroup } from "./task-switcher-context-remove-group";
 import type { TaskSwitcherItem } from "./task-switcher-types";
 
 const dismissMock = vi.hoisted(() => vi.fn());
@@ -94,5 +95,21 @@ describe("TaskInterruptionDismissItem", () => {
     expect(screen.getByTestId("task-context-dismiss-interruption").hasAttribute("disabled")).toBe(
       true,
     );
+  });
+});
+
+describe("SingleRemoveGroup", () => {
+  it("disables Delete while the task is being unarchived", () => {
+    render(
+      <SingleRemoveGroup
+        task={{ ...visibleTask, isArchived: true }}
+        isUnarchiving
+        actingIds={[]}
+        actingOnSelection={false}
+        onDeleteTask={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "task:delete" }).hasAttribute("disabled")).toBe(true);
   });
 });

@@ -214,7 +214,7 @@ make build-backend build-web-e2e
     "attempt": 1,
     "revision": "87889d6ca8 (dirty working tree)",
     "digest": "23508b10dfecb2e1324b5d6a85072b578ca0cffd7df43321cc6933882918f5ba",
-    "command": "(cd apps/web && pnpm test -- lib/kanban/task-actions-menu-entries.test.ts hooks/use-unarchive-task.test.tsx); pnpm run typecheck",
+    "command": "(cd apps/web && pnpm test -- lib/kanban/task-actions-menu-entries.test.ts hooks/use-unarchive-task.test.tsx && pnpm run typecheck)",
     "observed": "Both unit files passed (18 tests), and the web typecheck passed. Archived task entries put Unarchive before Delete; active tasks do not expose Unarchive.",
     "evidence": [
       "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-04-unit-resume.log",

@@ -119,7 +119,7 @@ describe("useUnarchiveTask", () => {
         description: "The task could not be restored. Refresh the task and try again.",
       }),
     );
-    expect(mocks.toast.mock.calls.flat().join(" ")).not.toContain("/private/task/workspace");
+    expect(JSON.stringify(mocks.toast.mock.calls)).not.toContain("/private/task/workspace");
     expect(settled).toHaveBeenCalledWith("task-1", false);
   });
 });

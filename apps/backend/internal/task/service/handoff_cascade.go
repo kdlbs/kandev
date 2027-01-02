@@ -1775,27 +1775,34 @@ func (s *HandoffService) unarchiveTaskTree(
 	authorize ExternalTaskLifecycleAuthorizer,
 	projectLifecycle bool,
 ) (*CascadeOutcome, error) {
-	deadline := archivecascade.ArchiveDeadline(ctx)
+	operationDeadline := archivecascade.ArchiveDeadline(ctx)
+	operationCtx, cancelOperation := archivecascade.ContinuationContextUntil(ctx, operationDeadline)
+	defer cancelOperation()
+	preRestoreDeadline := operationDeadline
 	if !projectLifecycle {
-		waitDeadline := time.Now().Add(taskUnarchiveCleanupWaitTimeout)
-		if waitDeadline.Before(deadline) {
-			deadline = waitDeadline
+		waitTimeout := s.unarchiveCleanupWaitTimeout
+		if waitTimeout <= 0 {
+			waitTimeout = taskUnarchiveCleanupWaitTimeout
+		}
+		waitDeadline := time.Now().Add(waitTimeout)
+		if waitDeadline.Before(preRestoreDeadline) {
+			preRestoreDeadline = waitDeadline
 		}
 	}
-	unarchiveCtx, cancelUnarchive := context.WithDeadline(ctx, deadline)
-	defer cancelUnarchive()
-	if err := s.authorizeTask(unarchiveCtx, rootID); err != nil {
+	preRestoreCtx, cancelPreRestore := context.WithDeadline(operationCtx, preRestoreDeadline)
+	defer cancelPreRestore()
+	if err := s.authorizeTask(preRestoreCtx, rootID); err != nil {
 		return nil, err
 	}
 	if rootID == "" {
 		return nil, errors.New("rootID is required")
 	}
-	unlockCascade, err := s.lockArchiveCascade(unarchiveCtx, rootID)
+	unlockCascade, err := s.lockArchiveCascade(preRestoreCtx, rootID)
 	if err != nil {
 		return nil, err
 	}
 	defer unlockCascade()
-	root, err := s.tasks.GetTask(unarchiveCtx, rootID)
+	root, err := s.tasks.GetTask(preRestoreCtx, rootID)
 	if err != nil {
 		return nil, err
 	}
@@ -1808,48 +1815,48 @@ func (s *HandoffService) unarchiveTaskTree(
 	if root.ArchivedAt == nil {
 		return nil, ErrTaskNotArchived
 	}
-	operationCtx, cancelOperation := archivecascade.ContinuationContextUntil(ctx, deadline)
-	defer cancelOperation()
 	if root.ArchivedByCascadeID == "" {
 		expectedWorkspaces, err := s.authorizeExternalLifecycleTargets(
-			operationCtx, []string{rootID}, authorize,
+			preRestoreCtx, []string{rootID}, authorize,
 		)
 		if err != nil {
 			return nil, err
 		}
-		return s.unarchiveManualRoot(operationCtx, root, expectedWorkspaces[rootID])
+		return s.unarchiveManualRoot(preRestoreCtx, operationCtx, root, expectedWorkspaces[rootID])
 	}
-	return s.unarchiveCascadeTree(ctx, operationCtx, rootID, root.ArchivedByCascadeID, authorize, projectLifecycle)
+	return s.unarchiveCascadeTree(
+		preRestoreCtx, operationCtx, rootID, root.ArchivedByCascadeID, authorize, projectLifecycle,
+	)
 }
 
 func (s *HandoffService) unarchiveCascadeTree(
-	recoveryCtx context.Context,
+	preRestoreCtx context.Context,
 	operationCtx context.Context,
 	rootID, cascadeID string,
 	authorize ExternalTaskLifecycleAuthorizer,
 	projectLifecycle bool,
 ) (*CascadeOutcome, error) {
 	out := &CascadeOutcome{CascadeID: cascadeID}
-	all, err := s.collectArchivedTreeByCascade(operationCtx, rootID, cascadeID)
+	all, err := s.collectArchivedTreeByCascade(preRestoreCtx, rootID, cascadeID)
 	if err != nil {
 		return nil, err
 	}
-	expectedWorkspaces, err := s.authorizeExternalLifecycleTargets(operationCtx, all, authorize)
+	expectedWorkspaces, err := s.authorizeExternalLifecycleTargets(preRestoreCtx, all, authorize)
 	if err != nil {
 		return nil, err
 	}
-	cancelledCleanupOperations, err := s.cancelCascadeArchiveCleanup(operationCtx, recoveryCtx, all, cascadeID)
+	cancelledCleanupOperations, err := s.cancelCascadeArchiveCleanup(preRestoreCtx, operationCtx, all, cascadeID)
 	if err != nil {
 		return out, err
 	}
 	restoreCancelledCleanup := func() error {
-		return s.restoreCancelledCleanupOperations(recoveryCtx, cancelledCleanupOperations)
+		return s.restoreCancelledCleanupOperations(operationCtx, cancelledCleanupOperations)
 	}
 	out, restorationErrors, mutationErr := s.restoreCascadeArchivedTasks(
 		operationCtx, all, cascadeID, expectedWorkspaces, restoreCancelledCleanup,
 	)
 	groupRestoreCtx, cancelGroupRestore := cascadeRestoreGroupContext(
-		recoveryCtx, operationCtx, mutationErr,
+		operationCtx, operationCtx, mutationErr,
 	)
 	defer cancelGroupRestore()
 	groupIDs, membershipRestoreFailed, membershipErrors := s.restoreCascadeWorkspaceMemberships(
@@ -2052,7 +2059,8 @@ func (s *HandoffService) preserveCascadeAfterMembershipFailure(
 // were archived independently, so resurrecting them here would reintroduce
 // the resurrection bug the cascade scoping fixed.
 func (s *HandoffService) unarchiveManualRoot(
-	ctx context.Context,
+	preRestoreCtx context.Context,
+	operationCtx context.Context,
 	root *models.Task,
 	expectedWorkspaceID string,
 ) (*CascadeOutcome, error) {
@@ -2063,19 +2071,19 @@ func (s *HandoffService) unarchiveManualRoot(
 	var restorationErrors []error
 	var cancelledCleanupOperations []string
 	var cancelErr error
-	cancelledCleanupOperations, cancelErr = s.waitAndCancelArchiveResourceCleanup(ctx, root.ID, "")
+	cancelledCleanupOperations, cancelErr = s.waitAndCancelArchiveResourceCleanup(preRestoreCtx, root.ID, "")
 	if cancelErr != nil {
 		return out, errors.Join(fmt.Errorf("cancel archive cleanup %s: %w", root.ID, cancelErr),
-			s.restoreCancelledCleanupOperations(ctx, cancelledCleanupOperations))
+			s.restoreCancelledCleanupOperations(operationCtx, cancelledCleanupOperations))
 	}
-	ok, err := s.unarchiveManualTask(ctx, root.ID, expectedWorkspaceID)
+	ok, err := s.unarchiveManualTask(operationCtx, root.ID, expectedWorkspaceID)
 	if err != nil {
 		if errors.Is(err, taskrepo.ErrArchiveCleanupInProgress) {
 			err = fmt.Errorf("%w: %w", ErrCleanupCancellationRace, err)
 			err = fmt.Errorf("%w: %w", ErrArchiveCleanupStillRunning, err)
 		}
 		return out, errors.Join(fmt.Errorf("unarchive %s: %w", root.ID, err),
-			s.restoreCancelledCleanupOperations(ctx, cancelledCleanupOperations))
+			s.restoreCancelledCleanupOperations(operationCtx, cancelledCleanupOperations))
 	}
 
 	if !ok {
@@ -2083,23 +2091,23 @@ func (s *HandoffService) unarchiveManualRoot(
 		return out, nil
 	}
 	out.ArchivedTaskIDs = append(out.ArchivedTaskIDs, root.ID)
-	if err := s.publishUpdatedTask(ctx, root.ID); err != nil {
+	if err := s.publishUpdatedTask(operationCtx, root.ID); err != nil {
 		restorationErrors = append(restorationErrors, fmt.Errorf("publish unarchived task %s: %w", root.ID, err))
 	}
-	s.clearOrphanedInheritParentChildren(ctx, root.ID)
+	s.clearOrphanedInheritParentChildren(operationCtx, root.ID)
 	// Legacy archives never released group memberships, but the group may
 	// have been cleaned since (e.g. by a later cascade on another member).
 	// Restore the group's materialized workspace if it was cleaned. Best
 	// effort, like the cascade path: restoreCleanedGroups marks failures as
 	// restore_status=restore_failed so they surface via the context API.
 	if s.wsGroups != nil {
-		g, err := s.wsGroups.GetWorkspaceGroupForTask(ctx, root.ID)
+		g, err := s.wsGroups.GetWorkspaceGroupForTask(operationCtx, root.ID)
 		if err != nil {
 			restorationErrors = append(restorationErrors,
 				fmt.Errorf("lookup workspace group for unarchived task: %w", err))
 		} else if g != nil {
 			out.ReleasedGroupIDs = []string{g.ID}
-			if err := s.restoreCleanedGroups(ctx, []string{g.ID}); err != nil {
+			if err := s.restoreCleanedGroups(operationCtx, []string{g.ID}); err != nil {
 				restorationErrors = append(restorationErrors, err)
 			}
 		}

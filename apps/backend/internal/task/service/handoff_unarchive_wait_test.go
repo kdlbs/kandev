@@ -120,6 +120,73 @@ type unarchiveCleanupTimeoutController struct {
 	mu                 sync.Mutex
 }
 
+type delayedUnarchiveRepository struct {
+	*fakeCascadeRepo
+	delay time.Duration
+}
+
+func (r *delayedUnarchiveRepository) UnarchiveTaskByCascade(
+	ctx context.Context,
+	id, cascadeID string,
+) (bool, error) {
+	if err := waitForUnarchiveDelay(ctx, r.delay); err != nil {
+		return false, err
+	}
+	return r.fakeCascadeRepo.UnarchiveTaskByCascade(ctx, id, cascadeID)
+}
+
+func (r *delayedUnarchiveRepository) UnarchiveTask(ctx context.Context, id string) (bool, error) {
+	if err := waitForUnarchiveDelay(ctx, r.delay); err != nil {
+		return false, err
+	}
+	return r.fakeCascadeRepo.UnarchiveTask(ctx, id)
+}
+
+func waitForUnarchiveDelay(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestUnarchiveRestoreUsesOperationDeadlineAfterCleanupWait(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		cascade bool
+	}{
+		{name: "manual root"},
+		{name: "cascade", cascade: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tasks := newFakeTaskRepo()
+			cascadeID := ""
+			if test.cascade {
+				cascadeID = "cascade-delayed-restore"
+			}
+			tasks.addArchivedTask("root", "", "ws-1", cascadeID)
+			base := newCascadeRepo(tasks)
+			repo := &delayedUnarchiveRepository{fakeCascadeRepo: base, delay: 40 * time.Millisecond}
+			handoff := NewHandoffService(repo, nil, nil, nil, nil, nil)
+			handoff.unarchiveCleanupWaitTimeout = 10 * time.Millisecond
+
+			if _, err := handoff.UnarchiveTaskTree(context.Background(), "root"); err != nil {
+				t.Fatalf("unarchive past cleanup wait deadline: %v", err)
+			}
+			task, err := tasks.GetTask(context.Background(), "root")
+			if err != nil {
+				t.Fatalf("load restored root: %v", err)
+			}
+			if task == nil || task.ArchivedAt != nil {
+				t.Fatal("root remains archived after restoration exceeded cleanup wait deadline")
+			}
+		})
+	}
+}
+
 func (c *unarchiveCleanupTimeoutController) CleanupTaskResources(context.Context, string, bool) {}
 
 func (c *unarchiveCleanupTimeoutController) PrepareTaskResourceCleanup(

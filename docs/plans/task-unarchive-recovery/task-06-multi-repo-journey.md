@@ -5,13 +5,11 @@ title: "Prove archive and restore across repositories, and update the docs"
 status: done
 wave: 4
 depends_on:
-  [
-    "01-reliable-unarchive",
-    "02-branch-recovery",
-    "03-unarchive-feedback",
-    "04-unarchive-in-menus",
-    "05-archive-impact",
-  ]
+  - "01-reliable-unarchive"
+  - "02-branch-recovery"
+  - "03-unarchive-feedback"
+  - "04-unarchive-in-menus"
+  - "05-archive-impact"
 finishes_after: []
 plan: "plan.md"
 requirements:
@@ -207,6 +205,7 @@ One desktop and one phone journey archive a multi-repository task, restore it at
 
 - integrated (AC-TASKS-UNARCHIVE-001.6, AC-TASKS-UNARCHIVE-002.5, AC-TASKS-UNARCHIVE-002.6, AC-TASKS-UNARCHIVE-003.1, AC-TASKS-UNARCHIVE-003.2): a parent with two repositories, a commit on each task branch, and one subtask; archive with subtasks; on desktop wait for cleanup to finish and then unarchive; on a phone unarchive at once, without waiting for or asserting a cleanup state; then resume the session; expect in both runs, whatever the cleanup timing, both tasks are active, the response has one named recovery result for each repository, the toast counts one subtask, and each worktree is on its branch with its commit. Check: unarchive-multi-repo.spec.ts and mobile-unarchive-multi-repo.spec.ts.
 - docs (AC-TASKS-UNARCHIVE-001.1, AC-TASKS-UNARCHIVE-003.1): the updated guide; read the Archive, unarchive, and delete section; expect it covers the wait, the new menu entries, the archive details, and recovery for each branch. Check: inspection and list-docs.py validate.
+- Physical-device validation was unavailable for this simulator-only run; it remains a gate before closing the issue.
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)

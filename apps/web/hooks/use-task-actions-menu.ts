@@ -128,9 +128,13 @@ function taskActionPendingState(args: {
 function taskUnarchiveHandler(
   taskId: string | null,
   unarchive: ReturnType<typeof useUnarchiveTask>["unarchive"],
+  onTaskUnarchived?: (taskId: string) => void,
 ) {
   if (!taskId) return undefined;
-  return () => void unarchive(taskId);
+  return () =>
+    void unarchive(taskId, (settledTaskId, isActive) => {
+      if (isActive) onTaskUnarchived?.(settledTaskId);
+    });
 }
 
 function useTaskActionHandlers(
@@ -276,6 +280,7 @@ type UseTaskActionsMenuArgs = {
   isDeleting?: boolean;
   onArchive: (opts: { cascade: boolean }) => void | Promise<void>;
   onDelete: (opts: DeleteTaskParams & { cascade: boolean }) => void | Promise<void>;
+  onTaskUnarchived?: (taskId: string) => void;
   /** The subject's own workflow step, independent of `boardRow` (AC-002.4b's
    * plugin task-menu context must not go stale just because the board
    * excludes the subject, e.g. an archived task). Falls back to
@@ -295,6 +300,7 @@ export function useTaskActionsMenu({
   isDeleting,
   onArchive,
   onDelete,
+  onTaskUnarchived,
   subjectWorkflowStepId,
 }: UseTaskActionsMenuArgs) {
   const dialogs = useTaskMenuDialogState();
@@ -360,7 +366,7 @@ export function useTaskActionsMenu({
     editDialog,
     dialogs,
     requestArchiveConfirmation,
-    onUnarchive: taskUnarchiveHandler(taskId, unarchive),
+    onUnarchive: taskUnarchiveHandler(taskId, unarchive, onTaskUnarchived),
     requestDetachConfirmation,
     linkHandlers,
     pluginLinkActions,

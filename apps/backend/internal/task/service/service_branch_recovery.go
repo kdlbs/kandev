@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -41,31 +43,57 @@ type branchRecoveryIdentity struct {
 // RecoverTaskBranches reports the newest record for each attached branch
 // identity. A singly attached repository has one identity; multiply attached
 // repositories keep one identity per recorded branch slug.
-func (s *Service) RecoverTaskBranches(ctx context.Context, taskID string) []BranchRecovery {
+func (s *Service) RecoverTaskBranches(ctx context.Context, taskID string) ([]BranchRecovery, error) {
+	attachmentCounts, reposByID, err := s.taskRepositoryRecoveryTargets(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	if len(attachmentCounts) == 0 {
+		return nil, nil
+	}
+	worktrees, err := s.branchRecoveryHistory(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	latest := latestWorktreePerBranch(attachedBranchHistory(worktrees, attachmentCounts), attachmentCounts)
+	if len(latest) == 0 {
+		return nil, nil
+	}
+	out, statusByIdentity, err := s.branchRecoveryEntries(ctx, taskID, latest)
+	if err != nil {
+		return nil, err
+	}
+	s.restoreRecoveredCheckoutBranches(ctx, taskID, latest, attachmentCounts, reposByID, statusByIdentity)
+	return out, nil
+}
+
+func (s *Service) branchRecoveryHistory(ctx context.Context, taskID string) ([]*worktree.Worktree, error) {
 	historyProvider, hasHistoryProvider := s.worktreeCleanup.(WorktreeBranchHistoryProvider)
-	exactProber, hasExactProber := s.worktreeCleanup.(ExactBranchStatusProber)
-	prober, hasProber := s.worktreeCleanup.(BranchStatusProber)
-	if !hasHistoryProvider || (!hasExactProber && !hasProber) {
-		return nil
+	if !hasHistoryProvider {
+		return nil, errors.New("branch recovery is unavailable")
 	}
 	worktrees, err := historyProvider.ListBranchHistoryByTaskID(ctx, taskID)
 	if err != nil {
 		s.logger.Warn("branch recovery: failed to list branch history",
 			zap.String("task_id", taskID), zap.Error(err))
-		return nil
+		return nil, fmt.Errorf("list branch history for task %s: %w", taskID, err)
 	}
-	if len(worktrees) == 0 {
-		return nil
+	return worktrees, nil
+}
+
+func (s *Service) branchRecoveryEntries(
+	ctx context.Context,
+	taskID string,
+	latest map[branchRecoveryIdentity]*worktree.Worktree,
+) ([]BranchRecovery, map[branchRecoveryIdentity]string, error) {
+	exactProber, hasExactProber := s.worktreeCleanup.(ExactBranchStatusProber)
+	prober, hasProber := s.worktreeCleanup.(BranchStatusProber)
+	if !hasExactProber && !hasProber {
+		return nil, nil, errors.New("branch recovery is unavailable")
 	}
-	attachmentCounts, reposByID := s.taskRepositoryRecoveryTargets(ctx, taskID)
-	worktrees = attachedBranchHistory(worktrees, attachmentCounts)
-	latest := latestWorktreePerBranch(worktrees, attachmentCounts)
-	if len(latest) == 0 {
-		return nil
-	}
-	repositoryNames := s.repositoryNamesByRepoID(ctx, worktrees)
 	statusByIdentity := make(map[branchRecoveryIdentity]string, len(latest))
 	out := make([]BranchRecovery, 0, len(latest))
+	repositoryNames := s.repositoryNamesByRepoID(ctx, valuesOf(latest))
 	for identity, wt := range latest {
 		var status string
 		if hasExactProber {
@@ -94,7 +122,25 @@ func (s *Service) RecoverTaskBranches(ctx context.Context, taskID string) []Bran
 		}
 		return out[i].RepositoryID < out[j].RepositoryID
 	})
+	return out, statusByIdentity, nil
+}
 
+func valuesOf(latest map[branchRecoveryIdentity]*worktree.Worktree) []*worktree.Worktree {
+	worktrees := make([]*worktree.Worktree, 0, len(latest))
+	for _, wt := range latest {
+		worktrees = append(worktrees, wt)
+	}
+	return worktrees
+}
+
+func (s *Service) restoreRecoveredCheckoutBranches(
+	ctx context.Context,
+	taskID string,
+	latest map[branchRecoveryIdentity]*worktree.Worktree,
+	attachmentCounts map[string]int,
+	reposByID map[string]*models.TaskRepository,
+	statusByIdentity map[branchRecoveryIdentity]string,
+) {
 	restored := false
 	for identity, wt := range latest {
 		if attachmentCounts[wt.RepositoryID] != 1 {
@@ -115,7 +161,6 @@ func (s *Service) RecoverTaskBranches(ctx context.Context, taskID string) []Bran
 			s.publishTaskEvent(ctx, events.TaskUpdated, task, nil)
 		}
 	}
-	return out
 }
 
 func latestWorktreePerBranch(
@@ -205,17 +250,17 @@ func (s *Service) repositoryNamesByRepoID(ctx context.Context, worktrees []*work
 func (s *Service) taskRepositoryRecoveryTargets(
 	ctx context.Context,
 	taskID string,
-) (map[string]int, map[string]*models.TaskRepository) {
+) (map[string]int, map[string]*models.TaskRepository, error) {
 	attachmentCounts := make(map[string]int)
 	byID := map[string]*models.TaskRepository{}
 	if s.taskRepos == nil {
-		return attachmentCounts, byID
+		return nil, nil, errors.New("task repository reader is unavailable for branch recovery")
 	}
 	taskRepos, err := s.taskRepos.ListTaskRepositories(ctx, taskID)
 	if err != nil {
 		s.logger.Warn("branch recovery: failed to list task repositories",
 			zap.String("task_id", taskID), zap.Error(err))
-		return attachmentCounts, byID
+		return nil, nil, fmt.Errorf("list task repositories for branch recovery: %w", err)
 	}
 	for _, tr := range taskRepos {
 		if tr != nil && tr.RepositoryID != "" {
@@ -231,7 +276,7 @@ func (s *Service) taskRepositoryRecoveryTargets(
 		}
 		byID[tr.RepositoryID] = tr
 	}
-	return attachmentCounts, byID
+	return attachmentCounts, byID, nil
 }
 
 // restoreCheckoutBranch writes the recovered branch back as the task

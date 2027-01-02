@@ -92,3 +92,29 @@ exec %q "$@"
 		t.Fatalf("git shim did not remove checkout, stat error = %v", err)
 	}
 }
+
+func TestInspectDirtyWorktreesCountsFilesInUntrackedDirectories(t *testing.T) {
+	mgr, _ := newReferenceCleanupTestManager(t)
+	wt := createReferenceCleanupWorktree(t, mgr, "task-untracked-files", "session-untracked-files")
+	nested := filepath.Join(wt.Path, "new-directory")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatalf("create untracked directory: %v", err)
+	}
+	for _, name := range []string{"first.txt", "second.txt"} {
+		if err := os.WriteFile(filepath.Join(nested, name), []byte(name), 0o644); err != nil {
+			t.Fatalf("write untracked file %s: %v", name, err)
+		}
+	}
+
+	dirty, err := mgr.InspectDirtyWorktrees(context.Background(), []*Worktree{wt})
+	if err != nil {
+		t.Fatalf("inspect dirty worktree: %v", err)
+	}
+	if len(dirty) != 1 {
+		t.Fatalf("dirty worktrees = %+v, want one", dirty)
+	}
+	want := []string{"new-directory/first.txt", "new-directory/second.txt"}
+	if !reflect.DeepEqual(dirty[0].DirtyFiles, want) {
+		t.Fatalf("dirty files = %#v, want %#v", dirty[0].DirtyFiles, want)
+	}
+}

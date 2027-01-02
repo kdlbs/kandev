@@ -50,9 +50,14 @@ their existing owners.
 cleanup job is running. Ordinary unarchive uses the same loop, and it is renamed
 to `waitAndCancelArchiveCleanup` because it is no longer project-only.
 
-- One deadline of 20 seconds covers the whole request, including every member of
-  a cascade. It is created once in `unarchiveTaskTree` and passed down. Agent
-  project restores keep their existing operation deadline.
+- One deadline of 20 seconds covers everything before the first task is
+  restored: authorization, the cascade lock, and the cleanup wait for every
+  member of a cascade. It is created once in `unarchiveTaskTree` and passed down.
+- The restore itself does not use that deadline. Task rows, workspace
+  memberships, and workspace groups use the existing operation deadline, which
+  starts with the request and ignores a client disconnect. A large cascade
+  therefore does not stop partway because the cleanup wait used its budget.
+- Agent project restores use the operation deadline for both parts, as before.
 - On expiry, operations that were already cancelled are restored through the
   existing `restoreCancelledCleanupOperations`. No task row has changed yet.
 - The result is `ErrArchiveCleanupStillRunning`. It wraps the last
@@ -79,6 +84,7 @@ returns, the web handler reads the requested task again:
 | `ErrTaskNotArchived`            | Active         | 200, `success: true`, `already_active: true`, empty `unarchived_ids` |
 | `ErrArchiveCleanupStillRunning` | Archived       | 409, `error_code: "archive_cleanup_in_progress"`                     |
 | Error after a restore           | Active         | 200, `success: true`, `follow_up_incomplete: true`                   |
+| Branch records cannot be read   | Active         | 200, `success: true`, `follow_up_incomplete: true`                   |
 | Error after a restore           | Archived       | 503, `error_code: "unarchive_not_restored"`                          |
 | Error after a restore           | Cannot be read | 503, `error_code: "unarchive_not_restored"`                          |
 
@@ -132,6 +138,16 @@ are ordered by repository name, then branch.
 `checkout_branch` is written back only for `local` or `remote`, and only when the
 repository has one attachment. Repositories with several attachments are
 reported but not changed.
+
+If the worktree history or the task's attachments cannot be read, recovery
+cannot tell which branches belong to the task. `RecoverTaskBranches` then returns
+an error and no branch results for that task. It probes nothing, restores no
+branch, and writes no `checkout_branch`. An empty result without an error means
+only that the task has no branch to report.
+
+The other restored tasks and workspace recovery continue. The web response sets
+`follow_up_incomplete`. The external API logs the error and keeps its current
+status and fields.
 
 ### Starting from a recovered branch
 
@@ -240,7 +256,11 @@ active and archived caches. The refetch covers a missed event.
 
 - A client that disconnects does not stop a restore that has started.
 - If the response is lost, a retry returns `already_active`.
-- A failed branch check never blocks the restore.
+- A failed branch check, or a failed read of the branch records, never blocks the
+  restore.
+- If the operation deadline expires during a cascade restore, restored tasks stay
+  active. The requested task is restored last, so it stays archived and the
+  response is the retryable `unarchive_not_restored`.
 - If some subtasks stay archived, the requested task still decides success.
   Those subtasks keep their cascade stamp and can be unarchived separately.
 

@@ -108,6 +108,12 @@ test("desktop detail menu unarchives in place", async ({
   const unarchive = menu.getByTestId("task-action-unarchive");
   const deleteItem = menu.getByRole("menuitem", { name: "Delete", exact: true });
   await expect(unarchive).toBeVisible();
+  const menuItemLabels = (await menu.getByRole("menuitem").allTextContents()).map((label) =>
+    label.trim(),
+  );
+  const unarchiveIndex = menuItemLabels.findIndex((label) => label === "Unarchive");
+  expect(unarchiveIndex).toBeGreaterThanOrEqual(0);
+  expect(menuItemLabels[unarchiveIndex + 1]).toBe("Delete");
   const unarchiveBox = await unarchive.boundingBox();
   const deleteBox = await deleteItem.boundingBox();
   expect(unarchiveBox).not.toBeNull();

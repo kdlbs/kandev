@@ -25,7 +25,11 @@ export function TaskUnarchiveButton({
       variant="outline"
       className={mobile ? "h-11 min-w-11 cursor-pointer px-2" : "h-7 cursor-pointer px-2"}
       disabled={isPending}
-      onClick={() => void unarchive(taskId, (settledTaskId) => onUnarchived?.(settledTaskId))}
+      onClick={() =>
+        void unarchive(taskId, (settledTaskId, isActive) => {
+          if (isActive) onUnarchived?.(settledTaskId);
+        })
+      }
       data-testid="task-unarchive-button"
     >
       {isPending ? (

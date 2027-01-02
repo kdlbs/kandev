@@ -43,6 +43,7 @@ export function SingleRemoveGroup({
       />
       <TaskDeleteItem
         taskId={task.id}
+        disabled={isUnarchiving}
         isDeleting={isDeleting}
         onDeleteTask={onDeleteTask}
         showSeparator={false}

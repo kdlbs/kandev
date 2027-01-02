@@ -206,11 +206,13 @@ export function TaskInterruptionDismissItem({
 
 export function TaskDeleteItem({
   taskId,
+  disabled,
   isDeleting,
   onDeleteTask,
   showSeparator = true,
 }: {
   taskId: string;
+  disabled?: boolean;
   isDeleting?: boolean;
   onDeleteTask?: (taskId: string) => void;
   showSeparator?: boolean;
@@ -222,7 +224,7 @@ export function TaskDeleteItem({
       {showSeparator ? <ContextMenuSeparator /> : null}
       <ContextMenuItem
         variant="destructive"
-        disabled={isDeleting}
+        disabled={disabled || isDeleting}
         onSelect={() => onDeleteTask(taskId)}
       >
         {isDeleting ? (

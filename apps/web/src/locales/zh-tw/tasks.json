@@ -51,7 +51,7 @@
   "unarchiveWorkspaceFilesNotRestored": "無法還原已儲存的工作區檔案。",
   "unarchiveMoreBranches_one": "另有 {{count}} 個分支",
   "unarchiveMoreBranches_other": "另有 {{count}} 個分支",
-  "unarchivedBranchesChanged": "封存後已變更：{{branches}}。",
+  "unarchivedBranchesChanged": "歸檔後已變更：{{branches}}。",
   "unarchivedBranchesNotFound": "在本機和最近一次擷取的遠端狀態中均找不到：{{branches}}。下一個工作階段會檢查遠端狀態。",
   "unarchivedBranchesUnchecked": "無法檢查：{{branches}}。",
   "unarchiveCleanupInProgress": "封存清理仍在進行中，請稍後再試。",

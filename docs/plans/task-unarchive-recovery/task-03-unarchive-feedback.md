@@ -11,6 +11,7 @@ requirements:
   - REQ-TASKS-UNARCHIVE-001
   - REQ-TASKS-UNARCHIVE-002
 acceptance_criteria:
+  - AC-TASKS-UNARCHIVE-001.2
   - AC-TASKS-UNARCHIVE-001.6
   - AC-TASKS-UNARCHIVE-002.1
   - AC-TASKS-UNARCHIVE-002.2
@@ -112,7 +113,7 @@ UI-01 shows the result toasts (002.1 to 002.7) and the retry message (001.2). Re
     },
     {
       "id": "hook",
-      "ac": ["AC-TASKS-UNARCHIVE-001.6", "AC-TASKS-UNARCHIVE-002.8"],
+      "ac": ["AC-TASKS-UNARCHIVE-001.2", "AC-TASKS-UNARCHIVE-001.6", "AC-TASKS-UNARCHIVE-002.8"],
       "owner": "03-unarchive-feedback",
       "setup": "success, already active, 409, 503, and two quick calls",
       "action": "run the hook",
@@ -137,7 +138,7 @@ UI-01 shows the result toasts (002.1 to 002.7) and the retry message (001.2). Re
 ## Verification
 
 - toast (AC-TASKS-UNARCHIVE-002.1, AC-TASKS-UNARCHIVE-002.2, AC-TASKS-UNARCHIVE-002.3, AC-TASKS-UNARCHIVE-002.4, AC-TASKS-UNARCHIVE-002.5, AC-TASKS-UNARCHIVE-002.6, AC-TASKS-UNARCHIVE-002.7): responses with each branch status, failed files, subtasks, one or two repositories, and five branches; build the toast; expect the design order, names only when needed, three branches then a count. Check: extend unarchive-feedback.test.ts.
-- hook (AC-TASKS-UNARCHIVE-001.6, AC-TASKS-UNARCHIVE-002.8): success, already active, 409, 503, and two quick calls; run the hook; expect one request, onSettled each time with the right state, mapped error text. Check: use-unarchive-task.test.tsx.
+- hook (AC-TASKS-UNARCHIVE-001.2, AC-TASKS-UNARCHIVE-001.6, AC-TASKS-UNARCHIVE-002.8): success, already active, 409, 503, and two quick calls; run the hook; expect one request, onSettled each time with the right state, mapped cleanup-retry and restore-failure text. Check: use-unarchive-task.test.tsx.
 - detail-toast (AC-TASKS-UNARCHIVE-001.6, AC-TASKS-UNARCHIVE-002.4): an archived task whose stored files cannot be restored; select Unarchive in the detail top bar; expect the file warning is shown and the archived controls disappear. Check: extend unarchive-storage-recovery.spec.ts and run unarchive-detail-topbar.spec.ts plus mobile-unarchive-detail-toast.spec.ts.
 
 ```bash

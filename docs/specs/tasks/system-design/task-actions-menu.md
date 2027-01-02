@@ -169,8 +169,9 @@ accident. `AC-TASKS-TASK-ACTIONS-MENU-002.4a` resolves the overlap in one
 direction: archived wins, and Archive is not offered on a task that is already
 archived.
 
-The archived entry set is therefore the admitted plugin primary actions, a
-separator, Unarchive, and Delete -- stated in full because the card menu has no
+The archived entry set is therefore the admitted plugin primary actions, an
+optional separator when at least one primary plugin action is visible,
+Unarchive, and Delete -- stated in full because the card menu has no
 archived branch for it to inherit from (`buildKanbanCardMenuEntries` takes no archived
 input). "Admitted" is the ordinary `visible(context)` result in registration
 order; the plugin task-menu context carries no archived signal and this design

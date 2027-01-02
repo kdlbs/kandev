@@ -533,6 +533,24 @@ test('valid linked work order covers a runtime change without editing existing c
   assert.deepEqual(result.errors, []);
 });
 
+test('linked work orders accept letter-suffixed acceptance criteria', () => {
+  const contents = fixtureContents();
+  contents['docs/plans/recovery/task-01-recovery.md'] = contents[
+    'docs/plans/recovery/task-01-recovery.md'
+  ].replace('AC-CI-PR-DOCS-001.3', 'AC-CI-PR-DOCS-001.3c');
+  contents['docs/specs/ci/requirements/pull-request-documentation-coverage.md'] = contents[
+    'docs/specs/ci/requirements/pull-request-documentation-coverage.md'
+  ].replace('AC-CI-PR-DOCS-001.3:', 'AC-CI-PR-DOCS-001.3c:');
+
+  const result = validator.validateCoverage({
+    changedFiles: runtimeAndWorkOrderDiff(),
+    fileContents: contents,
+  });
+
+  assert.equal(result.ok, true, result.errors.join('; '));
+  assert.deepEqual(result.errors, []);
+});
+
 test('multi-requirement work orders map acceptance criteria to their owning requirement', () => {
   const contents = fixtureContents();
   contents['docs/plans/recovery/plan.md'] = contents['docs/plans/recovery/plan.md'].replace(

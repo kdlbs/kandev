@@ -203,7 +203,11 @@ func (s *Service) branchRecoveryBaseBranches(
 	for _, taskRepo := range taskRepos {
 		if taskRepo != nil && taskRepo.RepositoryID != "" {
 			rowsPerRepository[taskRepo.RepositoryID]++
-			slug := worktree.SanitizeBranchSlug(taskRepo.CheckoutBranch)
+			attachmentBranch := taskRepo.CheckoutBranch
+			if attachmentBranch == "" {
+				attachmentBranch = taskRepo.BaseBranch
+			}
+			slug := worktree.SanitizeBranchSlug(attachmentBranch)
 			if slug != "" {
 				index.byAttachment[branchRecoveryBaseBranchKey{
 					repositoryID: taskRepo.RepositoryID,

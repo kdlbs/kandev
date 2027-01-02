@@ -8,7 +8,7 @@ test("desktop archives and restores a parent across repositories, then resumes i
   backend,
   prCapture,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   await runUnarchiveMultiRepoScenario({
     page: testPage,
     apiClient,

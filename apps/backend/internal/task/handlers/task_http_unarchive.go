@@ -33,11 +33,24 @@ func (h *TaskHandlers) httpUnarchiveTask(c *gin.Context) {
 	)
 	defer cancelRecovery()
 	readback, readErr := h.readUnarchiveState(recoveryCtx, taskID, outcome)
+	var recovery []service.BranchRecovery
+	var workspaceRecovery []storageworkspaces.WorkspaceRecovery
+	recoveryIncomplete := false
+	if err == nil || isCascadePostCommitError(err) || errors.Is(err, service.ErrTaskNotArchived) ||
+		errors.Is(err, service.ErrArchiveCleanupStillRunning) {
+		recovery, workspaceRecovery, recoveryIncomplete = h.recoverUnarchivedTasks(
+			recoveryCtx, readback.activeTaskIDs,
+		)
+	}
 
-	if h.respondAlreadyActiveUnarchive(c, taskID, outcome, readback, readErr, err) {
+	if h.respondAlreadyActiveUnarchive(
+		c, taskID, outcome, readback, readErr, err, recovery, workspaceRecovery, recoveryIncomplete,
+	) {
 		return
 	}
-	if h.respondCleanupRunningUnarchive(c, taskID, outcome, readback, readErr, err) {
+	if h.respondCleanupRunningUnarchive(
+		c, taskID, outcome, readback, readErr, err, recovery, workspaceRecovery, recoveryIncomplete,
+	) {
 		return
 	}
 	if err != nil && !isCascadePostCommitError(err) {
@@ -50,11 +63,15 @@ func (h *TaskHandlers) httpUnarchiveTask(c *gin.Context) {
 			zap.String("task_id", taskID), zap.Error(err))
 	}
 	if readErr != nil || !readback.requestedFound || !readback.requestedActive {
-		h.writeUnarchiveNotRestored(c, taskID, outcome, readback.activeTaskIDs, nil, nil)
+		h.writeUnarchiveNotRestored(
+			c, taskID, outcome, readback.activeTaskIDs, recovery, workspaceRecovery,
+		)
 		return
 	}
-	recovery, workspaceRecovery := h.recoverUnarchivedTasks(recoveryCtx, readback.activeTaskIDs)
-	h.writeUnarchiveResult(c, outcome, readback.activeTaskIDs, false, postCommitError, recovery, workspaceRecovery)
+	h.writeUnarchiveResult(
+		c, outcome, readback.activeTaskIDs, false, postCommitError || recoveryIncomplete,
+		recovery, workspaceRecovery,
+	)
 }
 
 func (h *TaskHandlers) respondAlreadyActiveUnarchive(
@@ -63,19 +80,24 @@ func (h *TaskHandlers) respondAlreadyActiveUnarchive(
 	outcome *service.CascadeOutcome,
 	readback unarchiveReadback,
 	readErr, unarchiveErr error,
+	recovery []service.BranchRecovery,
+	workspaceRecovery []storageworkspaces.WorkspaceRecovery,
+	recoveryIncomplete bool,
 ) bool {
 	if !errors.Is(unarchiveErr, service.ErrTaskNotArchived) {
 		return false
 	}
 	if readErr == nil && readback.requestedFound && readback.requestedActive {
-		h.writeUnarchiveResult(c, outcome, readback.activeTaskIDs, true, false, nil, nil)
+		h.writeUnarchiveResult(
+			c, outcome, []string{}, true, recoveryIncomplete, recovery, workspaceRecovery,
+		)
 		return true
 	}
 	if readErr == nil && !readback.requestedFound {
 		c.JSON(http.StatusNotFound, gin.H{"error": "task not unarchived"})
 		return true
 	}
-	h.writeUnarchiveNotRestored(c, taskID, outcome, nil, nil, nil)
+	h.writeUnarchiveNotRestored(c, taskID, outcome, readback.activeTaskIDs, recovery, workspaceRecovery)
 	return true
 }
 
@@ -85,6 +107,9 @@ func (h *TaskHandlers) respondCleanupRunningUnarchive(
 	outcome *service.CascadeOutcome,
 	readback unarchiveReadback,
 	readErr, unarchiveErr error,
+	recovery []service.BranchRecovery,
+	workspaceRecovery []storageworkspaces.WorkspaceRecovery,
+	recoveryIncomplete bool,
 ) bool {
 	if !errors.Is(unarchiveErr, service.ErrArchiveCleanupStillRunning) {
 		return false
@@ -94,7 +119,9 @@ func (h *TaskHandlers) respondCleanupRunningUnarchive(
 		return true
 	}
 	if readback.requestedActive {
-		h.writeUnarchiveResult(c, outcome, readback.activeTaskIDs, true, false, nil, nil)
+		h.writeUnarchiveResult(
+			c, outcome, readback.activeTaskIDs, true, recoveryIncomplete, recovery, workspaceRecovery,
+		)
 		return true
 	}
 	if !readback.requestedFound {
@@ -152,29 +179,62 @@ func (h *TaskHandlers) readUnarchiveState(
 	_, readback.requestedFound = foundByID[taskID]
 	readback.requestedActive = readback.requestedFound && activeByID[taskID]
 	if outcome == nil {
+		if readback.requestedActive {
+			readback.activeTaskIDs = append(readback.activeTaskIDs, taskID)
+		}
 		return readback, nil
 	}
-	for _, id := range outcome.ArchivedTaskIDs {
-		if _, found := foundByID[id]; found && activeByID[id] {
-			readback.activeTaskIDs = append(readback.activeTaskIDs, id)
+	readback.activeTaskIDs = activeUnarchiveTaskIDs(
+		outcome.ArchivedTaskIDs, taskID, foundByID, activeByID, readback.requestedActive,
+	)
+	return readback, nil
+}
+
+func activeUnarchiveTaskIDs(
+	ids []string,
+	taskID string,
+	foundByID map[string]struct{},
+	activeByID map[string]bool,
+	requestedActive bool,
+) []string {
+	activeTaskIDs := make([]string, 0, len(ids))
+	requestedIncluded := false
+	for _, id := range ids {
+		if _, found := foundByID[id]; !found || !activeByID[id] {
+			continue
+		}
+		activeTaskIDs = append(activeTaskIDs, id)
+		if id == taskID {
+			requestedIncluded = true
 		}
 	}
-	return readback, nil
+	if requestedActive && !requestedIncluded {
+		activeTaskIDs = append(activeTaskIDs, taskID)
+	}
+	return activeTaskIDs
 }
 
 func (h *TaskHandlers) recoverUnarchivedTasks(
 	ctx context.Context,
 	taskIDs []string,
-) ([]service.BranchRecovery, []storageworkspaces.WorkspaceRecovery) {
+) ([]service.BranchRecovery, []storageworkspaces.WorkspaceRecovery, bool) {
 	recovery := make([]service.BranchRecovery, 0)
 	workspaceRecovery := make([]storageworkspaces.WorkspaceRecovery, 0, len(taskIDs))
+	incomplete := false
 	for _, id := range taskIDs {
-		recovery = append(recovery, h.service.RecoverTaskBranches(ctx, id)...)
+		branches, err := h.service.RecoverTaskBranches(ctx, id)
+		if err != nil {
+			incomplete = true
+			h.logger.Warn("task unarchive branch recovery was incomplete",
+				zap.String("task_id", id), zap.Error(err))
+		} else {
+			recovery = append(recovery, branches...)
+		}
 		if h.workspaceRestorer != nil {
 			workspaceRecovery = append(workspaceRecovery, h.workspaceRestorer.RestoreTask(ctx, id))
 		}
 	}
-	return recovery, workspaceRecovery
+	return recovery, workspaceRecovery, incomplete
 }
 
 func (h *TaskHandlers) writeUnarchiveResult(

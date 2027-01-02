@@ -362,7 +362,13 @@ func (h *TaskHandlers) UnarchiveTask(c *gin.Context, workspaceID, taskID string)
 	defer cancelRecovery()
 	recovery := make([]service.BranchRecovery, 0)
 	for _, id := range outcome.ArchivedTaskIDs {
-		recovery = append(recovery, h.service.RecoverTaskBranches(recoveryCtx, id)...)
+		branches, recoveryErr := h.service.RecoverTaskBranches(recoveryCtx, id)
+		if recoveryErr != nil {
+			h.logger.Warn("external task unarchive branch recovery was incomplete",
+				zap.String("task_id", id), zap.Error(securityutil.SanitizeError(recoveryErr)))
+			continue
+		}
+		recovery = append(recovery, branches...)
 	}
 	workspaceRecovery := make([]storageworkspaces.WorkspaceRecovery, 0, len(outcome.ArchivedTaskIDs))
 	if h.workspaceRestorer != nil {
