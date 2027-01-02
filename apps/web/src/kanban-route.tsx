@@ -119,6 +119,12 @@ export function useKanbanRouteBootstrap(route: KanbanRouteSelection, skip: boole
       store.getState().userSettings.loaded &&
       hasHydratedKanbanRouteState(store.getState(), selection)
     ) {
+      persistKanbanQueryWorkspace(
+        store.getState(),
+        selection.workspaceId,
+        selection.workspaceId,
+        store.getState().workspaces.items,
+      );
       setCompletedSelection(selection);
       return;
     }
@@ -160,9 +166,12 @@ export function useKanbanRouteBootstrap(route: KanbanRouteSelection, skip: boole
         ),
       });
       const workspace = workspaceItems.find((item) => item.id === activeWorkspaceId);
-      if (store.getState().features.workbench && selection.workspaceId && workspace) {
-        rememberWorkspaceSelection(workspace);
-      }
+      persistKanbanQueryWorkspace(
+        store.getState(),
+        selection.workspaceId,
+        activeWorkspaceId,
+        workspaceItems,
+      );
       if (activeWorkspaceId !== workspaceBeforeHydration) {
         store.getState().setActiveWorkspace(activeWorkspaceId);
       }
@@ -296,6 +305,17 @@ export function useKanbanRouteBootstrap(route: KanbanRouteSelection, skip: boole
 
   // Completion is tied to this route request, including empty and failed fetches.
   return hydrated || completedSelection === selection;
+}
+
+function persistKanbanQueryWorkspace(
+  state: ReturnType<ReturnType<typeof useAppStoreApi>["getState"]>,
+  requestedWorkspaceId: string | undefined,
+  workspaceId: string | null | undefined,
+  items: readonly ReturnType<typeof mapWorkspaceItem>[],
+): void {
+  if (!state.features.workbench || !requestedWorkspaceId || !workspaceId) return;
+  const workspace = items.find((item) => item.id === workspaceId);
+  if (workspace) rememberWorkspaceSelection(workspace);
 }
 
 type KanbanReadResult<T> = { ok: true; value: T } | { ok: false; error: unknown };

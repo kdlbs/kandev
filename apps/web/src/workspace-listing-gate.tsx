@@ -1,6 +1,7 @@
 import { selectWorkspaceStartPageId } from "@/lib/navigation/workspace-start-page";
 import { useEffect, useState, type ReactNode } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
+import { rememberWorkspaceSelection } from "@/components/app-sidebar/app-sidebar-workspace-navigation";
 import { WorkspaceHome } from "@/components/workspace-home";
 import { TasksWorkspaceError } from "@/app/tasks/tasks-workspace-error";
 import { usePathname, useRouter, useSearchParams } from "@/lib/routing/client-router";
@@ -59,6 +60,7 @@ function useListingWorkspace(kind: ListingKind, requested: string | null) {
       const workspaceId = id ?? first?.id ?? null;
       const state = store.getState();
       state.hydrate({ workspaces: { items: readable, activeId: state.workspaces.activeId } });
+      if (requested) rememberWorkspaceSelection(readable.find((item) => item.id === workspaceId));
       if (state.workspaces.activeId !== workspaceId) state.setActiveWorkspace(workspaceId);
       setResult({ request: requested, workspaceId, status: "ready" });
     });
@@ -77,9 +79,11 @@ function useListingWorkspace(kind: ListingKind, requested: string | null) {
 function DisabledListing({
   workspace,
   preservePath,
+  persistSelection,
 }: {
   workspace: WorkspaceItem;
   preservePath: boolean;
+  persistSelection: boolean;
 }) {
   const store = useAppStoreApi();
   const router = useRouter();
@@ -105,6 +109,7 @@ function DisabledListing({
   useEffect(() => {
     const controller = new AbortController();
     const state = store.getState();
+    if (persistSelection) rememberWorkspaceSelection(workspace);
     if (state.workspaces.activeId !== workspace.id) state.setActiveWorkspace(workspace.id);
     if (taskId) router.replace(linkToTask(taskId, { sessionId: sessionId ?? undefined }));
     else if (sessionId) {
@@ -161,6 +166,7 @@ export function WorkspaceListingGate({
       <DisabledListing
         workspace={scope.workspace}
         preservePath={kind === "kanban" && pathname !== "/"}
+        persistSelection={requested !== null}
       />
     );
   }
