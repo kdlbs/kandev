@@ -238,6 +238,25 @@ base-selection criteria remain active. Delivery belongs to the
   missing base falls back to a diverged branch, the warning shall name the
   missing base and both diverged refs.
 
+#### Repositories without a checkout
+
+Git can mark a source repository as bare, either by design or after an
+accidental `core.bare` change. Such a repository has no checkout to
+fast-forward, but it can still supply a worktree base. Delivery:
+[Bare source repository refresh](../../../plans/bare-repository-refresh/plan.md).
+
+- **AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.36:** When Git reports the source
+  repository as bare and the base fetch succeeds, Kandev shall select the base
+  from the local and fetched refs without updating a checkout. Ordinary and
+  pull-request tasks shall start without a refresh warning when one ref
+  contains the other. Divergence shall retain criteria .5 and .35, and fetch
+  failures shall retain their existing policy.
+- **AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.37:** Kandev shall not change the
+  bare setting of a source repository or ask the user to change it in order to
+  start a task. Backend diagnostics shall record that the checkout update was
+  skipped. If Git still refuses an update because no checkout exists, the
+  failure shall have a known category under criterion .14.
+
 ### REQ-WORKSPACES-WORKTREE-BASE-REFRESH-002: Fresh base at the first agent start
 
 **Intent:** Opening a task can create its worktree long before an agent runs. The first agent must not start from that old base when nothing has used the worktree.

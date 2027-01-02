@@ -15,6 +15,8 @@ import (
 	"github.com/kandev/kandev/internal/common/subproc"
 )
 
+const gitBooleanTrue = "true"
+
 // pullRequestSnapshotRef is internal state owned by Kandev. Keeping PR heads
 // outside refs/remotes/origin prevents ordinary remote pruning or a user branch
 // named pr/<N> from changing the commit selected for a task launch.
@@ -500,6 +502,14 @@ func (m *Manager) currentBranch(ctx context.Context, repoPath string) string {
 	return strings.TrimSpace(string(output))
 }
 
+func (m *Manager) isBareRepository(ctx context.Context, repoPath string) (bool, error) {
+	output, err := m.runBoundedGitInspect(ctx, repoPath, "rev-parse", "--is-bare-repository")
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(output) == gitBooleanTrue, nil
+}
+
 func (m *Manager) newNonInteractiveGitCmd(ctx context.Context, repoPath string, args ...string) *exec.Cmd {
 	cmd := newGitCommand(ctx, args...)
 	cmd.Dir = repoPath
@@ -827,9 +837,20 @@ func (m *Manager) resolveLocalBaseRefWithOutcome(
 ) (baseSyncOutcome, error) {
 	remoteRef := "origin/" + localBranch
 	if m.currentBranch(ctx, repoPath) == baseBranch {
-		return m.pullCurrentBranchWithOutcome(
-			ctx, repoPath, baseBranch, remoteRef, stepName, onProgress, localBaseExists, preferRemoteOnDivergence,
-		)
+		isBare, probeErr := m.isBareRepository(ctx, repoPath)
+		if probeErr != nil && ctx.Err() != nil {
+			return baseSyncOutcome{}, m.failBaseBranchProbe(ctx, stepName, baseBranch, onProgress, probeErr)
+		}
+		// An uncertain probe keeps the pull policy; it never selects a base.
+		if probeErr != nil || !isBare {
+			return m.pullCurrentBranchWithOutcome(
+				ctx, repoPath, baseBranch, remoteRef, stepName, onProgress, localBaseExists, preferRemoteOnDivergence,
+			)
+		}
+		m.logger.Info("base pull skipped for bare source repository",
+			zap.String("repository_path", repoPath),
+			zap.String("branch", baseBranch),
+			zap.String("reason", "source_repository_is_bare"))
 	}
 	resolved, err := m.selectContainingRef(ctx, repoPath, baseBranch, remoteRef)
 	if err != nil {
