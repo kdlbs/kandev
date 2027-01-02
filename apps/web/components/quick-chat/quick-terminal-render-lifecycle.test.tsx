@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => {
   class MockTerminal {
     cols = 80;
     rows = 24;
+    readonly unicode = { activeVersion: "6" };
     loadAddon = vi.fn();
     open = vi.fn();
     write = vi.fn();
