@@ -35,7 +35,8 @@ output, because the browser cannot tell replay from live output.
 ## Replayed output
 
 `apps/backend/internal/common/ptyoutput` owns `StripReplay`. It removes complete OSC 52
-sequences with either terminator, and the terminal query responses that
+sequences in every form that xterm executes: 7-bit and 8-bit controls, and a sequence that
+another escape sequence ends. That following sequence stays. It also removes the terminal query responses that
 `terminal_messages.go` removes today. Each place that sends retained output to a terminal
 calls it:
 

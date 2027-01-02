@@ -105,6 +105,7 @@ import type {
   SessionModelEntry,
   ConfigOptionEntry,
   PromptUsageEntry,
+  ProcessOutputEntry,
   SessionPollMode,
   TodoEntry,
   UserShellInfo,
@@ -416,7 +417,13 @@ export type AppState = KanbanSlice & {
     status: { available: boolean; running?: boolean; shell?: string; cwd?: string },
   ) => void;
   clearShellOutput: (sessionId: string) => void;
-  appendProcessOutput: (processId: string, data: string) => void;
+  appendProcessOutput: (processId: string, data: string, timestamp?: string) => void;
+  beginProcessOutputLoad: (processId: string) => void;
+  /** Applies a loaded snapshot, or stops waiting for one when it is null. */
+  finishProcessOutputLoad: (
+    processId: string,
+    snapshot: { header: string; chunks: ProcessOutputEntry[] } | null,
+  ) => void;
   setWorkspaceRootFiles: import("./slices/session-runtime/types").SessionRuntimeSliceActions["setWorkspaceRootFiles"];
   setWorkspaceIgnoredFiles: (
     environmentId: string,

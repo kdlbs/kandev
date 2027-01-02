@@ -15,6 +15,20 @@ function activeTerminalHost(page: Page): Locator {
   return page.getByTestId("terminal-panel").locator('[data-testid="terminal-xterm-host"]:visible');
 }
 
+async function countDrawnPixels(page: Page, host: Locator): Promise<number> {
+  const image = (await host.screenshot()).toString("base64");
+  return page.evaluate(async (data) => {
+    const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")!;
+    context.drawImage(bitmap, 0, 0);
+    const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+    let drawn = 0;
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 128) drawn += 1;
+    return drawn;
+  }, image);
+}
+
 async function readDevServerBuffer(page: Page): Promise<string> {
   return page.evaluate(() => {
     type TerminalHost = HTMLElement & { __xtermReadBuffer?: () => string };
@@ -55,7 +69,7 @@ test("renders light-theme blocks and keeps the latest development output past th
   const originalDevScript = (await apiClient.getRepository(seedData.repositoryId)).dev_script ?? "";
   await apiClient.updateRepository(seedData.repositoryId, {
     dev_script:
-      "head -c 2300000 /dev/zero | tr '\\0' x; printf '\\nDEV_OUTPUT_LAST ░▒▓█\\n'; sleep 60",
+      "seq -f 'dev-line-%.0f-abcdefghijklmnopqrstuvwxyz-abcdefghijklmnop' 1 60000; printf 'DEV_OUTPUT_LAST ░▒▓█\\n'; sleep 60",
   });
   let taskSessionId: string | undefined;
   let processId: string | undefined;
@@ -86,6 +100,12 @@ test("renders light-theme blocks and keeps the latest development output past th
 
     await session.typeInTerminal(`printf '${BLOCK_MARKER}\\n'`);
     await expect.poll(() => readTerminalHostBuffer(terminalHost)).toContain(BLOCK_MARKER);
+    const drawnBefore = await countDrawnPixels(testPage, terminalHost);
+    // Forty dark-shade cells draw far more pixels than the text of the command.
+    await session.typeInTerminal("printf '▓%.0s' $(seq 40); echo");
+    await expect
+      .poll(async () => (await countDrawnPixels(testPage, terminalHost)) - drawnBefore)
+      .toBeGreaterThan(2000);
     await prCapture.screenshot("terminal-light-blocks", {
       caption: "Light task terminal with visible block characters",
       locator: terminalHost,
@@ -114,6 +134,11 @@ test("renders light-theme blocks and keeps the latest development output past th
     const retained = await readRetainedProcessOutput(testPage, processId);
     expect(retained.output).toContain(LAST_OUTPUT_MARKER);
     expect(retained.start).toBeGreaterThan(0);
+    // The snapshot and the live output overlap, but each line appears once and in order.
+    const shown = [...(await readDevServerBuffer(testPage)).matchAll(/^dev-line-(\d+)-/gm)];
+    const numbers = shown.map((match) => Number(match[1]));
+    expect(numbers.length).toBeGreaterThan(1000);
+    expect(numbers).toEqual(numbers.map((_, index) => 60_000 - numbers.length + 1 + index));
     await prCapture.screenshot("terminal-output-cap-light", {
       caption: "Latest development output and block characters after more than 2 MiB",
       locator: panel,

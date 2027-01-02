@@ -425,6 +425,9 @@ func (s *Session) Subscribe() ([]byte, *ptyoutput.Queue) {
 	buffer := append([]byte(nil), s.outputBuffer...)
 	s.bufferMu.RUnlock()
 	queue := ptyoutput.NewQueue()
+	queue.OnDrop = func(bytes int) {
+		s.logger.Debug("terminal viewer fell behind, dropped oldest output", zap.Int("bytes", bytes))
+	}
 	s.subscribers[queue] = struct{}{}
 	return buffer, queue
 }

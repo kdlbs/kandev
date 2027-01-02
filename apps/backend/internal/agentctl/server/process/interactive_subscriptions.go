@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/common/ptyoutput"
+	"go.uber.org/zap"
 )
 
 // SubscribeOutput captures replay and subscribes under the same output lock.
@@ -15,6 +16,10 @@ func (r *InteractiveRunner) SubscribeOutput(processID string) ([]byte, *ptyoutpu
 		return nil, nil, nil, fmt.Errorf("process not found")
 	}
 	queue := ptyoutput.NewQueue()
+	queue.OnDrop = func(bytes int) {
+		r.logger.Debug("terminal viewer fell behind, dropped oldest output",
+			zap.String("process_id", processID), zap.Int("bytes", bytes))
+	}
 	proc.outputMu.Lock()
 	var replay []byte
 	for _, chunk := range proc.buffer.snapshot() {

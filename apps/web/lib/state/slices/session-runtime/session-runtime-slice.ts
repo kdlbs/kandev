@@ -13,6 +13,7 @@ import {
   completeWorkspaceRestoration,
   failWorkspaceRestoration,
 } from "./workspace-restoration";
+import { appendLiveOutput, beginOutputLoad, clearOutput, finishOutputLoad } from "./process-output";
 import { buildSessionViewActions } from "./session-runtime-view-actions";
 import { buildSessionGitCheckoutActions } from "./session-runtime-git-checkout-actions";
 import { buildBackgroundWorkActions } from "./session-runtime-background-work";
@@ -24,7 +25,6 @@ import {
   purgeUserShellEnvironment,
 } from "./user-shells-state";
 
-const maxProcessOutputBytes = 2 * 1024 * 1024;
 // Shell + terminal streams are unbounded over a session's lifetime; cap them at
 // the same 2MB tail the process buffer uses so a chatty shell can't grow the
 // store without limit (the xterm view only renders the tail anyway).
@@ -83,6 +83,7 @@ function purgeSessionProcesses(state: SessionRuntimeSliceState, sessionId: strin
   for (const processId of processIds) {
     delete state.processes.outputsByProcessId[processId];
     delete state.processes.outputStartByProcessId[processId];
+    delete state.processes.outputSyncByProcessId?.[processId];
     delete state.processes.processesById[processId];
   }
   delete state.processes.processIdsBySessionId[sessionId];
@@ -227,15 +228,14 @@ function buildTerminalShellProcessActions(set: ImmerSet) {
         const envKey = draft.environmentIdBySessionId[sessionId] ?? sessionId;
         draft.shell.outputs[envKey] = "";
       }),
-    appendProcessOutput: (processId: string, data: string) =>
-      set((draft) => {
-        const previous = draft.processes.outputsByProcessId[processId] || "";
-        const next = previous + data;
-        const trimCount = Math.max(0, next.length - maxProcessOutputBytes);
-        draft.processes.outputsByProcessId[processId] = trimCount ? next.slice(trimCount) : next;
-        draft.processes.outputStartByProcessId[processId] =
-          (draft.processes.outputStartByProcessId[processId] || 0) + trimCount;
-      }),
+    appendProcessOutput: (processId: string, data: string, timestamp?: string) =>
+      set((draft) => appendLiveOutput(draft.processes, processId, data, timestamp)),
+    beginProcessOutputLoad: (processId: string) =>
+      set((draft) => beginOutputLoad(draft.processes, processId)),
+    finishProcessOutputLoad: (
+      processId: string,
+      snapshot: Parameters<SessionRuntimeSlice["finishProcessOutputLoad"]>[1],
+    ) => set((draft) => finishOutputLoad(draft.processes, processId, snapshot)),
     upsertProcessStatus: (status: Parameters<SessionRuntimeSlice["upsertProcessStatus"]>[0]) =>
       set((draft) => {
         draft.processes.processesById[status.processId] = status;
@@ -248,10 +248,7 @@ function buildTerminalShellProcessActions(set: ImmerSet) {
         }
       }),
     clearProcessOutput: (processId: string) =>
-      set((draft) => {
-        draft.processes.outputsByProcessId[processId] = "";
-        draft.processes.outputStartByProcessId[processId] = 0;
-      }),
+      set((draft) => clearOutput(draft.processes, processId)),
     setActiveProcess: (sessionId: string, processId: string) =>
       set((draft) => {
         draft.processes.activeProcessBySessionId[sessionId] = processId;

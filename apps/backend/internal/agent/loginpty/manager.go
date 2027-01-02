@@ -495,6 +495,9 @@ func (s *Session) Subscribe() ([]byte, *ptyoutput.Queue) {
 	replay := append([]byte(nil), s.buffer...)
 	s.bufMu.Unlock()
 	queue := ptyoutput.NewQueue()
+	queue.OnDrop = func(bytes int) {
+		s.log.Debug("terminal viewer fell behind, dropped oldest output", zap.Int("bytes", bytes))
+	}
 	if s.subClosed {
 		queue.Close()
 		return replay, queue

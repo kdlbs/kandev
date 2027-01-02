@@ -104,7 +104,9 @@ func TestPassthroughTerminalStaysConnectedAfterSourceOverflow(t *testing.T) {
 			t.Fatal("terminal did not deliver the retained tail")
 		}
 	}
-	require.Equal(t, append([]byte("\x18\x1b[0m"), []byte("final-line\n")...), received)
+	require.True(t, bytes.HasPrefix(received, []byte("\x18\x1b[0mx")))
+	require.True(t, bytes.HasSuffix(received, []byte("x\nfinal-line\n")))
+	require.Len(t, received, len("\x18\x1b[0m")+(2<<20))
 	cancel()
 	select {
 	case <-done:
@@ -190,6 +192,58 @@ func TestPassthroughTerminalPreservesConnectionAfterProcessOutputEnds(t *testing
 		runner.bufferAndPublishOutput(next, ProcessOutputChunk{Data: "replacement output"}, []byte("replacement output"))
 		require.Equal(t, []byte("replacement replay "), <-terminal.data)
 		require.Equal(t, []byte("replacement output"), <-terminal.data)
+		cancel()
+		<-done
+	})
+}
+
+func TestPassthroughTerminalAttachesWhenReplacementRegistersLate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		o := receiptTestOwner(t)
+		runner, proc := newRunnerWithProcess(t, "process")
+		o.runner = runner
+		proc.outputSubscribers = make(map[string]*ptyoutput.Queue)
+		proc.outputDone = make(chan struct{})
+		proc.buffer = newRingBuffer(1024)
+		target := types.PassthroughTarget{ProcessID: "process", Generation: 1}
+		o.current.PassthroughTarget = target
+		replay, source, detach, err := runner.SubscribeOutput("process")
+		require.NoError(t, err)
+		terminal := &passthroughTerminalOutput{data: make(chan []byte), notices: make(chan []byte, passthroughNoticeQueueSize)}
+		o.terminalOutputs["terminal"] = terminal
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := make(chan struct{})
+		go func() { defer close(done); o.followTerminal(ctx, "terminal", target, replay, source, detach, terminal) }()
+		synctest.Wait()
+
+		// A start reserves the new target before the runner knows its process.
+		o.mu.Lock()
+		o.current.PassthroughTarget = types.PassthroughTarget{ProcessID: "replacement", Generation: 2}
+		o.mu.Unlock()
+		close(proc.outputDone)
+		runner.closeOutputSubscriptions(proc)
+		synctest.Wait()
+
+		_, next := newRunnerWithProcess(t, "replacement")
+		next.outputSubscribers = make(map[string]*ptyoutput.Queue)
+		next.outputDone = make(chan struct{})
+		next.buffer = newRingBuffer(1024)
+		next.buffer.append(ProcessOutputChunk{Data: "replacement"})
+		runner.mu.Lock()
+		runner.processes["replacement"] = next
+		runner.mu.Unlock()
+		o.mu.Lock()
+		o.emitLocked("started", nil)
+		o.mu.Unlock()
+		synctest.Wait()
+
+		select {
+		case got := <-terminal.data:
+			require.Equal(t, []byte("replacement"), got)
+		default:
+			t.Fatal("terminal did not attach to the replacement")
+		}
 		cancel()
 		<-done
 	})

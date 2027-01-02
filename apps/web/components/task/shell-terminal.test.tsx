@@ -6,7 +6,6 @@ const { terminal, fitAddon, createTerminal } = vi.hoisted(() => {
   const terminal = {
     options: { fontFamily: "Mono", fontSize: 12 },
     write: vi.fn(),
-    clear: vi.fn(),
     clearTextureAtlas: vi.fn(),
     dispose: vi.fn(),
   };
@@ -48,7 +47,6 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 describe("ShellTerminal", () => {
   beforeEach(() => {
     terminal.write.mockClear();
-    terminal.clear.mockClear();
     terminal.clearTextureAtlas.mockClear();
     terminal.dispose.mockClear();
     fitAddon.fit.mockClear();
@@ -67,9 +65,25 @@ describe("ShellTerminal", () => {
     expect(terminal.write).toHaveBeenNthCalledWith(2, "de");
 
     view.rerender(<ShellTerminal processId="dev" processOutput="tail" processOutputStart={10} />);
-    expect(terminal.clear).toHaveBeenCalledOnce();
-    expect(terminal.write).toHaveBeenNthCalledWith(3, "tail");
+    expect(terminal.write).toHaveBeenNthCalledWith(3, "\x1bctail");
     expect(createTerminal).toHaveBeenCalledOnce();
+  });
+
+  it("replaces unfinished output when the process changes", async () => {
+    const { Terminal } = await vi.importActual<typeof import("@xterm/xterm")>("@xterm/xterm");
+    const screen = new Terminal({ convertEol: true });
+    terminal.write.mockImplementation((data: string) => screen.write(data));
+    const view = render(<ShellTerminal processId="one" processOutput={"old\nold tail"} />);
+
+    view.rerender(<ShellTerminal processId="two" processOutput="new" />);
+
+    await new Promise<void>((resolve) => screen.write("", resolve));
+    const lines = Array.from({ length: screen.buffer.active.length }, (_, row) =>
+      screen.buffer.active.getLine(row)?.translateToString(true),
+    ).filter(Boolean);
+    expect(lines).toEqual(["new"]);
+    terminal.write.mockReset();
+    screen.dispose();
   });
 
   it("applies font changes without replacing the terminal", () => {

@@ -50,31 +50,28 @@ function useProcessLoader(
   return hasInitialized;
 }
 
-function useDevOutputLoader(
-  sessionId: string | null,
-  devProcessId: string | undefined,
-  clearProcessOutput: (id: string) => void,
-  appendProcessOutput: (id: string, data: string) => void,
-) {
+function useDevOutputLoader(sessionId: string | null, devProcessId: string | undefined) {
+  const beginLoad = useAppStore((state) => state.beginProcessOutputLoad);
+  const finishLoad = useAppStore((state) => state.finishProcessOutputLoad);
   useEffect(() => {
     if (!sessionId || !devProcessId) return;
-    let cancelled = false;
-    getSessionProcess(sessionId, devProcessId, true)
-      .then((proc) => {
-        if (cancelled) return;
-        clearProcessOutput(devProcessId);
-        if (proc.command) appendProcessOutput(devProcessId, `${proc.command}\n\n`);
-        proc.output?.forEach((chunk) => {
-          appendProcessOutput(devProcessId, chunk.data);
-        });
-      })
-      .catch(() => {
-        /* ignore */
-      });
-    return () => {
-      cancelled = true;
+    let settled = false;
+    const finish = (snapshot: Parameters<typeof finishLoad>[1]) => {
+      if (settled) return;
+      settled = true;
+      finishLoad(devProcessId, snapshot);
     };
-  }, [sessionId, devProcessId, clearProcessOutput, appendProcessOutput]);
+    beginLoad(devProcessId);
+    getSessionProcess(sessionId, devProcessId, true)
+      .then((proc) =>
+        finish({
+          header: proc.command ? `${proc.command}\n\n` : "",
+          chunks: proc.output ?? [],
+        }),
+      )
+      .catch(() => finish(null));
+    return () => finish(null);
+  }, [sessionId, devProcessId, beginLoad, finishLoad]);
 }
 
 function resolveRestoreView(sessionId: string): "output" | "preview" {
@@ -211,8 +208,6 @@ function usePreviewStateRestore({
 function usePreviewPanelStore(sessionId: string | null) {
   const processState = useAppStore((state) => state.processes);
   const upsertProcessStatus = useAppStore((state) => state.upsertProcessStatus);
-  const appendProcessOutput = useAppStore((state) => state.appendProcessOutput);
-  const clearProcessOutput = useAppStore((state) => state.clearProcessOutput);
   const setActiveProcess = useAppStore((state) => state.setActiveProcess);
   const applyLayoutPreset = useLayoutStore((state) => state.applyPreset);
   const layoutState = useLayoutStore((state) =>
@@ -235,8 +230,6 @@ function usePreviewPanelStore(sessionId: string | null) {
     ...previewStore,
     processState,
     upsertProcessStatus,
-    appendProcessOutput,
-    clearProcessOutput,
     setActiveProcess,
     applyLayoutPreset,
     layoutState,
@@ -252,7 +245,7 @@ export function usePreviewPanel({ sessionId, hasDevScript = false }: UsePreviewP
   const s = usePreviewPanelStore(sessionId);
 
   const hasInitialized = useProcessLoader(sessionId, s.upsertProcessStatus);
-  useDevOutputLoader(sessionId, s.devProcessId, s.clearProcessOutput, s.appendProcessOutput);
+  useDevOutputLoader(sessionId, s.devProcessId);
 
   useEffect(() => {
     if (!sessionId || !s.previewOpen || s.previewStage !== "logs" || !s.detectedUrl) return;

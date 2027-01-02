@@ -61,12 +61,12 @@ before the clipboard, because both change how replay starts and share
 
 ## UI mocks
 
-[UI-01](mocks.html?view=ui-01) shows the light desktop task terminal before and after, for AC-UI-TERMINAL-RENDERING-001.7. Rendered capture: [UI-01](../../../apps/web/.pr-assets/mocks/xterm-terminal-improvements/ui-01.png).
+UI-01 shows the light desktop task terminal before and after, for AC-UI-TERMINAL-RENDERING-001.7. The mock is kept out of the repository.
 
 The terminal keeps its bounds, text, and controls. Visible output on the light background is required. The sample output is illustrative. The phone terminal has the same composition and uses the plain renderer, which does not have this fault.
 
-Before follows a screenshot of xterm 6.0.0 with the current light theme and WebGL. Open the
-[self-contained source](mocks.html). The other orders change behavior, not layout.
+Before follows a screenshot of xterm 6.0.0 with the current light theme and WebGL. The
+other orders change behavior, not layout.
 
 ## Tests
 

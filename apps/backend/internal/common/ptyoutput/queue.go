@@ -10,12 +10,17 @@ const (
 	maxBacklogBytes          = 4 << 20
 	retainAfterOverflowBytes = 2 << 20
 	maxReadBytes             = 64 << 10
+	// maxResumeScanBytes limits the output given up for a clean starting point.
+	maxResumeScanBytes = 64 << 10
 )
 
 var overflowReset = []byte{0x18, 0x1b, '[', '0', 'm'}
 
 // Queue bounds pending PTY output for one viewer without slowing its producer.
 type Queue struct {
+	// OnDrop reports the bytes lost by each overflow. Set it before the first Push.
+	OnDrop func(bytes int)
+
 	mu     sync.Mutex
 	ready  chan struct{}
 	buffer []byte
@@ -58,10 +63,14 @@ func (q *Queue) Push(data []byte) {
 	}
 
 	start := safeResumeOffset(retained)
+	dropped := len(q.buffer) + len(data) - len(retained) + start
 	q.buffer = append(q.buffer[:0], overflowReset...)
 	q.buffer = append(q.buffer, retained[start:]...)
 	q.mu.Unlock()
 	q.signal()
+	if q.OnDrop != nil {
+		q.OnDrop(dropped)
+	}
 }
 
 // Next returns up to 64 KiB, joining queued writes when possible. Closing a
@@ -112,7 +121,8 @@ func (q *Queue) signal() {
 }
 
 func safeResumeOffset(data []byte) int {
-	for i, value := range data {
+	scan := data[:min(len(data), maxResumeScanBytes)]
+	for i, value := range scan {
 		if value == '\n' {
 			return i + 1
 		}
@@ -123,15 +133,15 @@ func safeResumeOffset(data []byte) int {
 			return i + 1
 		}
 	}
-	for i, value := range data {
+	for i, value := range scan {
 		if value == 0x1b {
 			return i
 		}
 	}
-	for i, value := range data {
+	for i, value := range scan {
 		if value&0xc0 != 0x80 {
 			return i
 		}
 	}
-	return len(data)
+	return 0
 }

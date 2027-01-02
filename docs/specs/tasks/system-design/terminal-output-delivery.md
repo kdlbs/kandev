@@ -37,8 +37,8 @@ they are.
 - `Close()` ends the queue after its remaining data is read.
 
 The limit is 4 MiB. When `Push` exceeds it, the queue keeps the newest 2 MiB and starts
-after the first line break in it. Without a line break it starts at the next ESC byte, or
-at a UTF-8 boundary. It puts CAN and an SGR reset in front, which end a partly delivered
+after the first line break in its first 64 KiB. Without a line break there it starts at the
+next ESC byte, or at a UTF-8 boundary. It puts CAN and an SGR reset in front, which end a partly delivered
 control sequence and its colors. It does not reset the terminal: that would lose the
 alternate screen and input modes that a running program set earlier.
 

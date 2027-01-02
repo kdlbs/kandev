@@ -726,6 +726,12 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
   position: relative;
 }
 
+/* xterm.js paints this layer black, which shows as a hairline around the terminal
+   at fractional pixel ratios. The layer above it paints the background. */
+.xterm .xterm-viewport {
+  background-color: transparent !important;
+}
+
 /* xterm.js scrollbar styling */
 .xterm .xterm-scrollable-element > .scrollbar {
   width: 10px !important;

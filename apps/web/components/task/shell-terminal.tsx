@@ -141,8 +141,8 @@ function resetOutput(
   start: number,
   positionRef: RefObject<number>,
 ) {
-  terminal.clear();
-  if (output) terminal.write(output);
+  // xterm queues writes, so the reset must travel in the stream to follow pending output.
+  terminal.write(`\x1bc${output}`);
   positionRef.current = start + output.length;
 }
 

@@ -99,6 +99,8 @@ type ringBuffer struct {
 	maxBytes int64                // Maximum total bytes to keep in memory
 	size     int64                // Current total bytes stored
 	chunks   []ProcessOutputChunk // FIFO queue of output chunks
+
+	lastStamp time.Time // Timestamp of the newest chunk
 }
 
 // newRingBuffer creates a ring buffer with the specified size limit.
@@ -111,9 +113,19 @@ func newRingBuffer(maxBytes int64) *ringBuffer {
 }
 
 // append adds a new output chunk, evicting oldest chunks if over the size limit.
-func (b *ringBuffer) append(chunk ProcessOutputChunk) {
+//
+// It stamps the chunk and returns it. Stamps strictly increase in buffer order, so a
+// client can compare a live chunk with the newest chunk of a snapshot to know whether
+// the snapshot contains it.
+func (b *ringBuffer) append(chunk ProcessOutputChunk) ProcessOutputChunk {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
+	chunk.Timestamp = time.Now().UTC()
+	if !chunk.Timestamp.After(b.lastStamp) {
+		chunk.Timestamp = b.lastStamp.Add(time.Nanosecond)
+	}
+	b.lastStamp = chunk.Timestamp
 
 	b.chunks = append(b.chunks, chunk)
 	b.size += int64(len(chunk.Data))
@@ -124,6 +136,7 @@ func (b *ringBuffer) append(chunk ProcessOutputChunk) {
 		b.size -= int64(len(removed.Data))
 		b.chunks = b.chunks[1:]
 	}
+	return chunk
 }
 
 // snapshot returns a copy of all buffered chunks at the current moment.
@@ -647,12 +660,10 @@ func (r *ProcessRunner) readOutput(proc *commandProcess, reader io.ReadCloser, s
 		data := make([]byte, 4096)
 		n, err := buf.Read(data)
 		if n > 0 {
-			chunk := ProcessOutputChunk{
-				Stream:    stream,
-				Data:      string(data[:n]),
-				Timestamp: time.Now().UTC(),
-			}
-			proc.buffer.append(chunk)
+			chunk := proc.buffer.append(ProcessOutputChunk{
+				Stream: stream,
+				Data:   string(data[:n]),
+			})
 			r.publishOutput(proc, chunk)
 		}
 		if err != nil {

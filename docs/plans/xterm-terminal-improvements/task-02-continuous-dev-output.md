@@ -60,7 +60,15 @@ The output panel follows a stream position instead of a string length, so it no 
     "apps/web/components/task/dev-server-preview-button.test.tsx",
     "apps/web/hooks/domains/session/use-dev-server-preview.test.ts",
     "apps/web/hooks/domains/session/use-terminal-destroy.test.ts",
-    "apps/web/hooks/domains/session/use-terminals-late-publication.test.ts"
+    "apps/web/hooks/domains/session/use-terminals-late-publication.test.ts",
+    "apps/web/lib/state/slices/session-runtime/process-output.ts",
+    "apps/web/lib/state/app-state-types.ts",
+    "apps/web/lib/ws/handlers/terminals.ts",
+    "apps/web/hooks/use-preview-panel.ts",
+    "apps/backend/internal/agentctl/server/process/runner.go",
+    "apps/backend/internal/agentctl/server/process/runner_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/events.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_events_workspace_test.go"
   ],
   "scenarios": [
     {
@@ -88,6 +96,18 @@ The output panel follows a stream position instead of a string length, so it no 
       "check": "Run shell-terminal.test.tsx and purge-session.test.ts.",
       "surfaces": [],
       "owner": "02-continuous-dev-output"
+    },
+    {
+      "id": "snapshot-and-live",
+      "ac": [
+        "AC-UI-TERMINAL-RENDERING-002.1"
+      ],
+      "setup": "A development server that prints while the panel loads its saved output.",
+      "action": "Print 60,000 numbered lines, then start the server again.",
+      "expected": "Every retained line appears once and in order. The second run shows only its own output.",
+      "check": "Run output-caps.test.ts, the runner and lifecycle tests, and terminal-improvements.spec.ts.",
+      "surfaces": [],
+      "owner": "02-continuous-dev-output"
     }
   ]
 }
@@ -97,6 +117,7 @@ The output panel follows a stream position instead of a string length, so it no 
 
 ```bash
 (cd apps/web && pnpm exec vitest run lib/state/slices/session-runtime/output-caps.test.ts lib/state/slices/session-runtime/purge-session.test.ts components/task/shell-terminal.test.tsx components/task/terminal-panel.test.tsx components/task/terminal-output-navigation.test.tsx components/task/browser-panel.test.tsx components/task/dev-server-preview-button.test.tsx hooks/domains/session/use-dev-server-preview.test.ts hooks/domains/session/use-terminal-destroy.test.ts hooks/domains/session/use-terminals-late-publication.test.ts)
+(cd apps/backend && go test ./internal/agentctl/server/process -run RingBuffer && go test ./internal/agent/runtime/lifecycle -run PublishProcessOutput)
 ```
 
 ## Files likely touched

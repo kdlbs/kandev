@@ -184,6 +184,7 @@ describe("PtyTerminalView mobile input", () => {
     render(<PtyTerminalView startSession={startSession} sessionId="session-1" mobileControls />);
     // This instance attaches through the provided identity.
     await waitFor(() => expect(mocks.sockets).toHaveLength(1));
+    mocks.sockets[0].send.mockClear();
     fireEvent.click(screen.getByTestId("keybar-key-ctrl-c"));
     expect(new TextDecoder().decode(mocks.sockets[0].send.mock.calls[0][0])).toBe("\x03");
     expect(mocks.terminals[0].focus).toHaveBeenCalled();
@@ -274,6 +275,13 @@ describe("PtyTerminalView lifecycle", () => {
     await waitFor(() => expect(mocks.sockets).toHaveLength(1));
     expect(start).not.toHaveBeenCalled();
     expect(mocks.getAgentLoginStatus).toHaveBeenCalledWith("session-1");
+    // The session still has the size of its previous viewer.
+    await waitFor(() =>
+      expect(mocks.resizeAgentLogin).toHaveBeenCalledWith("session-1", {
+        cols: mocks.terminals[0].cols,
+        rows: mocks.terminals[0].rows,
+      }),
+    );
     view.unmount();
     expect(mocks.stopAgentLogin).not.toHaveBeenCalled();
   });
@@ -513,7 +521,9 @@ describe("PtyTerminalView initial input", () => {
     );
 
     await waitFor(() => expect(mocks.sockets).toHaveLength(1));
-    expect(mocks.sockets[0]?.send).not.toHaveBeenCalled();
+    expect(mocks.sockets[0]?.send.mock.calls).toEqual([
+      [JSON.stringify({ type: "resize", cols: 80, rows: 24 })],
+    ]);
     attached.unmount();
   });
 });

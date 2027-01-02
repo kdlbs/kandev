@@ -75,7 +75,7 @@ The session-runtime store retains the newest 2 MiB of output per process. The re
 string alone cannot tell the panel how much was trimmed: once full, its length stops
 growing. The store therefore also keeps `outputStartByProcessId`, the number of
 characters trimmed from the front, and updates it in the same store write as the text.
-Purging or clearing a process removes both values.
+Purging a process removes both values.
 
 The panel keeps the absolute position it has written, `start + length`:
 
@@ -84,8 +84,14 @@ The panel keeps the absolute position it has written, `start + length`:
   retained text.
 - If the process changes, it resets the terminal and its position.
 
-Retained output cleared by an explicit restart lowers the absolute end below the panel's
-position. The panel treats that as a new stream.
+Clearing retained output moves the start past everything the panel can have written. The
+panel then sees a gap and resets. Positions never move backward for a process.
+
+A snapshot loads while live output continues. The process buffer stamps each chunk with a
+strictly increasing capture time, and live events carry the same time. The store keeps live
+chunks that arrive during the request. It then replaces the output with the snapshot and the
+kept chunks that are newer than its last chunk. Later live chunks that the snapshot already
+contains are ignored. If the request fails, the live output stays as it is.
 
 ## Live theme flow
 

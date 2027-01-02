@@ -46,7 +46,7 @@ One factory creates every xterm instance, and themes reach xterm as hex colors. 
 
 ## UI mocks
 
-[UI-01](mocks.html?view=ui-01) shows the light desktop task terminal before and after, for AC-UI-TERMINAL-RENDERING-001.7. Rendered capture: [UI-01](../../../apps/web/.pr-assets/mocks/xterm-terminal-improvements/ui-01.png).
+UI-01 shows the light desktop task terminal before and after, for AC-UI-TERMINAL-RENDERING-001.7. The mock is kept out of the repository.
 
 The terminal keeps its bounds, text, and controls. Visible output on the light background is required. The sample output is illustrative. The phone terminal has the same composition and uses the plain renderer, which does not have this fault.
 
@@ -71,12 +71,15 @@ The terminal keeps its bounds, text, and controls. Visible output on the light b
     "apps/web/components/task/use-terminal-font-load.ts",
     "apps/web/e2e/tests/terminal/quick-terminal.spec.ts",
     "apps/web/e2e/tests/terminal/mobile-quick-terminal.spec.ts",
-    "apps/web/e2e/tests/terminal/terminal-test-helpers.ts"
+    "apps/web/e2e/tests/terminal/terminal-test-helpers.ts",
+    "apps/web/app/globals.css"
   ],
   "scenarios": [
     {
       "id": "drawable-colors",
-      "ac": ["AC-UI-TERMINAL-RENDERING-001.7"],
+      "ac": [
+        "AC-UI-TERMINAL-RENDERING-001.7"
+      ],
       "setup": "Theme variables in hex, oklch, and translucent oklch, with and without a canvas context.",
       "action": "Build the light and dark terminal themes.",
       "expected": "Opaque colors become six-digit hex, translucent ones eight-digit hex, hex stays unchanged, and a missing canvas returns the original value.",
@@ -99,7 +102,9 @@ The terminal keeps its bounds, text, and controls. Visible output on the light b
     },
     {
       "id": "late-application-font",
-      "ac": ["AC-UI-QUICK-TERMINAL-001.23"],
+      "ac": [
+        "AC-UI-QUICK-TERMINAL-001.23"
+      ],
       "setup": "Quick Terminal starts while its application monospace font is still loading.",
       "action": "The font finishes loading after xterm has opened and fitted its fallback metrics.",
       "expected": "xterm remeasures and refits to the available space, then reports any corrected grid size to the PTY.",

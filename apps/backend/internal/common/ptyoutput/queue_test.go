@@ -101,6 +101,31 @@ func TestQueueOverflowResumesAtUTF8Boundary(t *testing.T) {
 	}
 }
 
+func TestQueueOverflowKeepsTailWhenFirstLineBreakIsLate(t *testing.T) {
+	data := overflowInput()
+	data[len(data)-1] = '\n'
+
+	queue := NewQueue()
+	queue.Push(data)
+	queue.Close()
+	got := drainQueue(t, queue)
+	if want := len(overflowReset) + retainAfterOverflowBytes; len(got) != want {
+		t.Fatalf("overflow kept %d bytes, want %d", len(got), want)
+	}
+}
+
+func TestQueueReportsDroppedBytes(t *testing.T) {
+	queue := NewQueue()
+	var dropped []int
+	queue.OnDrop = func(bytes int) { dropped = append(dropped, bytes) }
+	queue.Push([]byte("fits"))
+	queue.Push(overflowInput())
+	want := len("fits") + len(overflowInput()) - retainAfterOverflowBytes
+	if len(dropped) != 1 || dropped[0] != want {
+		t.Fatalf("dropped = %v, want one report of %d", dropped, want)
+	}
+}
+
 func TestQueueCloseDrainsBeforeEOF(t *testing.T) {
 	queue := NewQueue()
 	queue.Push([]byte("remaining"))

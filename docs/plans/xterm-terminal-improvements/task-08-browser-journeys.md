@@ -63,7 +63,7 @@ One desktop and phone pass proves the combined result, and the public docs descr
 
 ## UI mocks
 
-[UI-01](mocks.html?view=ui-01) shows the light desktop task terminal before and after, for AC-UI-TERMINAL-RENDERING-001.7. Rendered capture: [UI-01](../../../apps/web/.pr-assets/mocks/xterm-terminal-improvements/ui-01.png).
+UI-01 shows the light desktop task terminal before and after, for AC-UI-TERMINAL-RENDERING-001.7. The mock is kept out of the repository.
 
 The terminal keeps its bounds, text, and controls. Visible output on the light background is required. The sample output is illustrative. The phone terminal has the same composition and uses the plain renderer, which does not have this fault.
 
@@ -158,7 +158,17 @@ The terminal keeps its bounds, text, and controls. Visible output on the light b
     "apps/web/hooks/domains/session/use-terminals-late-publication.test.ts",
     "apps/web/lib/utils/copy-to-clipboard.ts",
     "apps/web/package.json",
-    "docs/public/developer-tools.md"
+    "docs/public/developer-tools.md",
+    "apps/web/lib/state/slices/session-runtime/process-output.ts",
+    "apps/web/lib/state/app-state-types.ts",
+    "apps/web/lib/ws/handlers/terminals.ts",
+    "apps/web/hooks/use-preview-panel.ts",
+    "apps/backend/internal/agentctl/server/process/runner.go",
+    "apps/backend/internal/agentctl/server/process/runner_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/events.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_events_workspace_test.go",
+    "apps/web/app/globals.css",
+    ".changelog/pr-6607.json"
   ],
   "scenarios": [
     {
@@ -179,7 +189,10 @@ The terminal keeps its bounds, text, and controls. Visible output on the light b
       "action": "Print block characters, follow the script to its last line, change the font with a terminal open, press Shift+Enter in the agent and in a shell, copy through OSC 52 and reload, and tap phone keys with a hidden terminal first.",
       "expected": "The light terminal shows text and blocks as in UI-01. The last script line is visible. The font changes without a new socket. The agent receives ESC and carriage return and the shell a carriage return. The clipboard has the copied text, and a reload does not set it again. Focus stays in the visible phone terminal.",
       "check": "Run the listed desktop and phone specs. Read pixels for the block characters, because the buffer alone also passes when nothing is drawn. Inspect the captures against UI-01 and the shared UI review.",
-      "surfaces": ["desktop/terminal", "phone/terminal"],
+      "surfaces": [
+        "desktop/terminal",
+        "phone/terminal"
+      ],
       "cadence": "integrated",
       "owner": "08-browser-journeys"
     }

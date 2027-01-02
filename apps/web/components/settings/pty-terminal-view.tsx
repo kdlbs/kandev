@@ -249,9 +249,11 @@ function reportSession(
     },
     cancelledRef,
   });
+  if (!session.running) return;
   const currentSize = { cols: term.cols, rows: term.rows };
   const requestedSize = args.requestedSizeRef.current;
-  if (requestedSize && !sameTerminalSize(requestedSize, currentSize)) {
+  // An attached session keeps the size of its previous viewer until it gets a new one.
+  if (!requestedSize || !sameTerminalSize(requestedSize, currentSize)) {
     sendTerminalSize(session.session_id, term, args.wsRef.current);
   }
 }

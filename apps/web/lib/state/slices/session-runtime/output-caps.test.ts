@@ -43,11 +43,40 @@ describe("shell + terminal output caps", () => {
     expect(process.outputStartByProcessId["proc-1"]).toBe(4);
   });
 
-  it("clearProcessOutput resets the retained stream position", () => {
+  it("clearProcessOutput moves the start past the output that a panel has shown", () => {
     store.getState().appendProcessOutput("proc-1", "a".repeat(MAX_BYTES + 7));
     store.getState().clearProcessOutput("proc-1");
     expect(store.getState().processes.outputsByProcessId["proc-1"]).toBe("");
-    expect(store.getState().processes.outputStartByProcessId["proc-1"]).toBe(0);
+    expect(store.getState().processes.outputStartByProcessId["proc-1"]).toBe(MAX_BYTES + 8);
+  });
+
+  it("joins a loaded snapshot with live output once and in order", () => {
+    const { appendProcessOutput, beginProcessOutputLoad, finishProcessOutputLoad } =
+      store.getState();
+    const at = (fraction: string) => `2027-01-01T00:00:00${fraction}Z`;
+    appendProcessOutput("proc-1", "one ", at(""));
+    beginProcessOutputLoad("proc-1");
+    appendProcessOutput("proc-1", "two ", at(".49"));
+    appendProcessOutput("proc-1", "three ", at(".5"));
+    finishProcessOutputLoad("proc-1", {
+      header: "$ ",
+      chunks: [
+        { data: "one ", timestamp: at("") },
+        { data: "two ", timestamp: at(".49") },
+      ],
+    });
+    appendProcessOutput("proc-1", "two ", at(".49"));
+    appendProcessOutput("proc-1", "four", at(".500000001"));
+    expect(store.getState().processes.outputsByProcessId["proc-1"]).toBe("$ one two three four");
+  });
+
+  it("keeps live output when a snapshot fails to load", () => {
+    const { appendProcessOutput, beginProcessOutputLoad, finishProcessOutputLoad } =
+      store.getState();
+    beginProcessOutputLoad("proc-1");
+    appendProcessOutput("proc-1", "live", "2027-01-01T00:00:00Z");
+    finishProcessOutputLoad("proc-1", null);
+    expect(store.getState().processes.outputsByProcessId["proc-1"]).toBe("live");
   });
 
   it("appendShellOutput leaves small buffers untouched", () => {
