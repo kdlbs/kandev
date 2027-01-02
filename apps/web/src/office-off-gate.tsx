@@ -135,13 +135,14 @@ export function useOfficeOffGate({
   const router = useRouter();
   const store = useAppStoreApi();
   const searchParams = useSearchParams();
+  const gateEnabled = useAppStore((state) => Boolean(state.features?.workbench) && officeEnabled);
   const workspaces = useAppStore((state) => state.workspaces);
   const settingsWorkspaceId = useAppStore((state) => state.userSettings.workspaceId);
   const sessionId = searchParams.get("sessionId");
-  const skip = !officeEnabled || pathname === "/office/setup";
+  const skip = !gateEnabled || pathname === "/office/setup";
   const destination = resolveGateDestination({
     pathname,
-    officeEnabled,
+    officeEnabled: gateEnabled,
     workspaces: workspaces.items,
     routeWorkspaceId,
     settingsWorkspaceId,
