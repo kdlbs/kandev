@@ -122,6 +122,8 @@ With Organizations enabled, user administration is scoped to the caller's organi
 
 On an org-visible workspace, `admin` and `member` both act as `collaborator` unless an explicit row says otherwise.
 
+Collaborators can create and manage automations. Changing workflow sync settings or starting a manual workflow sync requires the owner or a maintainer.
+
 ### Maintainer
 
 Assign **maintainer** directly on a workspace or through an organization unit. Multiple maintainers have equal access; the highest direct or inherited role applies: owner, maintainer, collaborator, then viewer. A maintainer can author workflows and automations, register repositories, change ordinary workspace defaults, and create team-managed Shared secrets, integrations, and MCP definitions.

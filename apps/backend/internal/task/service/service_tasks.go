@@ -567,6 +567,9 @@ func (s *Service) resolveTaskCreationReferences(
 	if err != nil {
 		return nil, err
 	}
+	if err := s.validateTaskCreationCloneSources(ctx, req, repositories); err != nil {
+		return nil, err
+	}
 	if req.WorkspaceSources == nil {
 		return &preparedTask{task: task, repositories: repositories}, nil
 	}
@@ -575,6 +578,88 @@ func (s *Service) resolveTaskCreationReferences(
 		return nil, err
 	}
 	return &preparedTask{task: task, repositories: repositories, workspaceSourceBatch: batch}, nil
+}
+
+func (s *Service) validateTaskCreationCloneSources(
+	ctx context.Context,
+	req *CreateTaskRequest,
+	repositories []*models.TaskRepository,
+) error {
+	if taskCreationReusesWorkspace(req) {
+		return nil
+	}
+	hasFolders := req.WorkspaceSources != nil && slices.ContainsFunc(*req.WorkspaceSources, func(source WorkspaceSourceInput) bool {
+		return source.Kind == WorkspaceSourceFolder
+	})
+	if !hasFolders && (len(repositories) == 0 || s.executorCapabilityProber == nil) {
+		return nil
+	}
+	executorType, named, err := s.requestedTaskCreationExecutorType(ctx, req)
+	if err != nil {
+		return err
+	}
+	if !named {
+		return nil
+	}
+	if err := validateTaskCreationWorkspaceFolders(hasFolders, executorType); err != nil {
+		return err
+	}
+	return s.validateTaskCreationRepositoryCloneSources(ctx, executorType, repositories)
+}
+
+func validateTaskCreationWorkspaceFolders(hasFolders bool, executorType string) error {
+	if !hasFolders || executorType != string(models.ExecutorTypeRemoteDocker) {
+		return nil
+	}
+	return fmt.Errorf(
+		"%w: workspace folders are not supported by remote_docker; choose the worktree or local executor, or remove workspace folders",
+		ErrInvalidWorkspaceSource,
+	)
+}
+
+func (s *Service) validateTaskCreationRepositoryCloneSources(
+	ctx context.Context,
+	executorType string,
+	repositories []*models.TaskRepository,
+) error {
+	if len(repositories) == 0 || s.executorCapabilityProber == nil || executorType == string(models.ExecutorTypeLocalDocker) ||
+		!s.executorCapabilityProber.RequiresCloneURL(executorType) {
+		return nil
+	}
+	for _, taskRepository := range repositories {
+		if taskRepository == nil || taskRepository.RepositoryID == "" {
+			return fmt.Errorf("resolve selected repository for clone-source admission")
+		}
+		repository, err := s.repoEntities.GetRepository(ctx, taskRepository.RepositoryID)
+		if err != nil {
+			return fmt.Errorf("resolve selected repository %q for clone-source admission: %w", taskRepository.RepositoryID, err)
+		}
+		if repository == nil {
+			return fmt.Errorf("%w: selected repository %q is unavailable", ErrInvalidWorkspaceSource, taskRepository.RepositoryID)
+		}
+		cloneURLFound, lookupErr := runnerRepositoryHasCloneURL(ctx, repository)
+		if lookupErr != nil {
+			// Git lookup failures are inconclusive. The executor checks again
+			// before provisioning, where it has the authoritative result.
+			continue
+		}
+		if !cloneURLFound {
+			return fmt.Errorf(
+				"%w: repository %q has no cloneable remote; add an origin remote or choose a local executor",
+				ErrInvalidWorkspaceSource,
+				repository.Name,
+			)
+		}
+	}
+	return nil
+}
+
+func taskCreationReusesWorkspace(req *CreateTaskRequest) bool {
+	mode := taskWorkspaceMode(req.Metadata)
+	if req.WorkspacePolicy != nil && strings.TrimSpace(req.WorkspacePolicy.Mode) != "" {
+		mode = strings.TrimSpace(req.WorkspacePolicy.Mode)
+	}
+	return mode == workspaceModeInheritParent || mode == workspaceModeSharedGroup
 }
 
 func (s *Service) prepareContributionDestination(ctx context.Context, req *CreateTaskRequest) error {

@@ -238,6 +238,17 @@ base-selection criteria remain active. Delivery belongs to the
   missing base falls back to a diverged branch, the warning shall name the
   missing base and both diverged refs.
 
+### REQ-WORKSPACES-WORKTREE-BASE-REFRESH-002: Fresh base at the first agent start
+
+**Intent:** Opening a task can create its worktree long before an agent runs. The first agent must not start from that old base when nothing has used the worktree.
+
+- **AC-WORKSPACES-WORKTREE-BASE-REFRESH-002.1:** When the first agent starts in an unused host worktree and pull-before-worktree is enabled, Kandev shall fast-forward that worktree to the refreshed base before the agent receives its prompt.
+- **AC-WORKSPACES-WORKTREE-BASE-REFRESH-002.2:** A worktree is unused only when no session in its task environment has recorded a turn or has a running agent, the worktree has no changed or untracked files, and its branch has no commits of its own.
+- **AC-WORKSPACES-WORKTREE-BASE-REFRESH-002.3:** Kandev shall not advance a worktree with an explicit checkout branch, a pull request, a contribution source, or a borrowed or shared environment.
+- **AC-WORKSPACES-WORKTREE-BASE-REFRESH-002.4:** When any condition is false or cannot be verified, Kandev shall leave the worktree unchanged and start the agent. It shall never reset, rebase, stash, or recreate the worktree for this purpose.
+- **AC-WORKSPACES-WORKTREE-BASE-REFRESH-002.5:** When the refresh or the fast-forward fails, Kandev shall keep the existing worktree, show a credential-safe warning, and start the agent. Cancellation shall stop the start.
+- **AC-WORKSPACES-WORKTREE-BASE-REFRESH-002.6:** In a multi-repository task, each repository shall be evaluated separately.
+
 ## Compatibility
 
 This requirement replaces the universal fail-closed refresh behavior from
@@ -246,7 +257,9 @@ Kandev v0.92.1. Remote-only executors and branches keep strict materialization.
 ## Out of scope
 
 - Making setup-script errors fatal.
-- Refreshing a valid worktree that Kandev reuses.
+- Refreshing a valid worktree that Kandev reuses, except as
+  REQ-WORKSPACES-WORKTREE-BASE-REFRESH-002 defines.
+- Advancing unused checkouts on container, SSH, or other remote executors.
 - Adding a background repository-refresh service.
 - Resetting, rebasing, merging, or removing local refs.
 - Changing agent Git transport after the agent starts.
@@ -257,3 +270,4 @@ Kandev v0.92.1. Remote-only executors and branches keep strict materialization.
 - [Worktree Base Refresh System Design](../system-design/worktree-base-refresh.md)
 - [Worktree base selection](../system-design/worktree-base-selection.md)
 - [Worktree refresh lock recovery](../system-design/worktree-base-refresh-recovery.md)
+- [Worktree first-start refresh](../system-design/worktree-first-start-refresh.md)

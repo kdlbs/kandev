@@ -188,6 +188,85 @@ export function findPendingClarificationGroup(
   return bundle.filter(isPendingClarificationMessage);
 }
 
+/**
+ * Returns complete pending clarification bundles from older turns, newest
+ * first. Active-question discovery remains scoped to the current turn.
+ */
+export function findSupersededPendingClarificationGroups(
+  messages?: readonly Message[] | null,
+  currentTurnId?: string | null,
+): Message[][] {
+  if (!messages?.length || currentTurnId == null) return [];
+  return groupSupersededClarifications(messages, currentTurnId)
+    .map(completePendingClarificationBundle)
+    .filter((bundle): bundle is Message[] => bundle !== null)
+    .sort(compareSupersededClarificationBundles);
+}
+
+export function findPendingClarificationGroups(messages?: readonly Message[] | null): Message[][] {
+  if (!messages?.length) return [];
+  return groupSupersededClarifications(messages, null)
+    .map(completePendingClarificationBundle)
+    .filter((bundle): bundle is Message[] => bundle !== null)
+    .sort(compareSupersededClarificationBundles);
+}
+
+function groupSupersededClarifications(
+  messages: readonly Message[],
+  currentTurnId: string | null,
+): Message[][] {
+  const grouped = new Map<string, Message[]>();
+  for (const message of messages) {
+    if (!isSupersededClarificationCandidate(message, currentTurnId)) continue;
+    const metadata = message.metadata as ClarificationRequestMetadata;
+    const key = JSON.stringify([message.session_id, metadata.pending_id]);
+    const bundle = grouped.get(key) ?? [];
+    bundle.push(message);
+    grouped.set(key, bundle);
+  }
+  return [...grouped.values()];
+}
+
+function isSupersededClarificationCandidate(
+  message: Message,
+  currentTurnId: string | null,
+): boolean {
+  if (message.type !== "clarification_request" || !message.turn_id) return false;
+  const pendingId = (message.metadata as ClarificationRequestMetadata | undefined)?.pending_id;
+  return Boolean(pendingId && message.turn_id !== currentTurnId);
+}
+
+function completePendingClarificationBundle(bundle: Message[]): Message[] | null {
+  if (!bundle.every(isPendingClarificationMessage)) return null;
+  const turnId = bundle[0]?.turn_id;
+  if (!turnId || bundle.some((message) => message.turn_id !== turnId)) return null;
+  const expectedTotal = (
+    bundle[bundle.length - 1]?.metadata as ClarificationRequestMetadata | undefined
+  )?.question_total;
+  if (typeof expectedTotal === "number" && expectedTotal > 0 && bundle.length < expectedTotal) {
+    return null;
+  }
+  return bundle.slice().sort(compareClarificationQuestionOrder);
+}
+
+function compareClarificationQuestionOrder(left: Message, right: Message): number {
+  const leftIndex = Number(
+    (left.metadata as ClarificationRequestMetadata | undefined)?.question_index ?? 0,
+  );
+  const rightIndex = Number(
+    (right.metadata as ClarificationRequestMetadata | undefined)?.question_index ?? 0,
+  );
+  return leftIndex - rightIndex;
+}
+
+function compareSupersededClarificationBundles(left: Message[], right: Message[]): number {
+  const leftLast = left[left.length - 1];
+  const rightLast = right[right.length - 1];
+  const leftTime = durableTurnTimestampKey(leftLast.created_at);
+  const rightTime = durableTurnTimestampKey(rightLast.created_at);
+  return rightTime.localeCompare(leftTime) || rightLast.id.localeCompare(leftLast.id);
+}
+
 export function hasPendingClarification(
   messages?: readonly Message[] | null,
   scope?: PendingClarificationScope,

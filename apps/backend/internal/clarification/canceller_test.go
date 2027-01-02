@@ -150,6 +150,10 @@ type stubEventBus struct {
 	beforeResume       func()
 }
 
+func (s *stubEventBus) WaitForDetachedClarification(context.Context, string, string) error {
+	return nil
+}
+
 func (s *stubEventBus) PublishClarificationBundleUpdates(
 	ctx context.Context,
 	messages []*taskmodels.Message,

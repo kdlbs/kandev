@@ -24,6 +24,7 @@ import type { InboxItemRowProps } from "./inbox-item-frame";
 import { PullRequestInboxRow } from "./inbox-pr-row";
 import { UnansweredRow } from "./unanswered-row";
 import type { InboxDisplayItem } from "./inbox-row-types";
+import { clarificationResponseErrorTranslationKey } from "@/lib/clarification/response-error";
 
 export type { InboxDisplayItem, InboxPRTask, InboxRowNavigation } from "./inbox-row-types";
 
@@ -121,12 +122,24 @@ function QuestionQuickAnswers({
   );
 }
 
-function QuestionSubmissionError({ onRetry }: { onRetry: () => void }) {
+function QuestionSubmissionError({
+  onRetry,
+  errorCode,
+}: {
+  onRetry: () => void;
+  errorCode?: string;
+}) {
   const { t } = useTranslation();
   return (
-    <p className="mt-0.5 text-xs text-destructive" role="alert">
-      {t("needsYouInbox:answerFailed")}{" "}
-      <button type="button" className="cursor-pointer underline" onClick={onRetry}>
+    <p className="mt-0.5 mb-2.5 text-xs text-destructive [@media(pointer:fine)]:mb-0" role="alert">
+      {t(clarificationResponseErrorTranslationKey(errorCode, "needsYouInbox:answerFailed"))}{" "}
+      {/* Negative margins keep the touch target from moving the text around it. The
+          bottom margin keeps the target clear of the answer buttons. */}
+      <button
+        type="button"
+        className="-mx-2 -my-3.5 inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center px-2 underline [@media(pointer:fine)]:m-0 [@media(pointer:fine)]:min-h-0 [@media(pointer:fine)]:min-w-0 [@media(pointer:fine)]:p-0"
+        onClick={onRetry}
+      >
         {t("needsYouInbox:retry")}
       </button>
     </p>
@@ -208,8 +221,11 @@ function QuestionAnswerRow({
         ) : undefined
       }
       error={
-        group.submitState === "error" ? (
-          <QuestionSubmissionError onRetry={() => void group.retry()} />
+        !expanded && group.submitState === "error" ? (
+          <QuestionSubmissionError
+            errorCode={group.lastResult?.errorCode}
+            onRetry={() => void group.retry()}
+          />
         ) : undefined
       }
       answers={

@@ -133,6 +133,32 @@ attach-only launch/resume must consume the same selected canonical key.
 
 Delivery: [Workspace identity reuse fixes](../../../plans/recorded-source-path-identity/plan.md).
 
+## Clone-based SSH branch identity
+
+This section implements criteria 002.5 and 002.6. A clone-based environment row
+has no worktree ID, so the Worktree slot rule above cannot correct it.
+
+`validateReuseEnvironmentInventory` tries this only when normal matching finds
+no row. The request must be for one repository on the SSH executor, with a
+checkout branch, in an environment that the requesting task owns. Exactly one
+active row must match the repository and workspace-relative path, and its
+`branch_slug` must equal the sanitized base branch.
+
+The SSH runtime then inspects the recorded task directory read-only. It reuses
+the connection and checkout probes that verify a primary checkout. The origin
+must identify the task repository, the checkout root must be the recorded path,
+and `HEAD` must name the requested checkout branch. A detached `HEAD` fails.
+
+After a full match, a compare-and-set update replaces `branch_slug` only if the
+row still has the observed ID, environment, slug, and active status. The launch
+then repeats normal matching against the stored row. A lost update reloads once
+and accepts a row that another session corrected to the same value.
+
+The probe runs no command that changes files, refs, or configuration. A mismatch
+or a probe failure keeps `ErrWorkspaceReuseUnsafe` and adds the failed check.
+Multi-repository tasks, other remote executors, and the manual repair action are
+unchanged.
+
 ## Executor transition
 
 An executor-type mismatch changes the environment selection outcome; it is not

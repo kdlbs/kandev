@@ -3,6 +3,7 @@
 import { IconInfoCircle, IconAlertTriangle } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { useTranslation } from "react-i18next";
+import { clarificationResponseErrorTranslationKey } from "@/lib/clarification/response-error";
 
 // Surfaces a failed or expired submit/skip so it is never indistinguishable
 // from a dead button. "error" keeps the recorded answers and offers retry()
@@ -12,9 +13,11 @@ import { useTranslation } from "react-i18next";
 export function ClarificationStatusBanner({
   state,
   onRetry,
+  errorCode,
 }: {
   state: "error" | "expired";
   onRetry: () => void;
+  errorCode?: string;
 }) {
   const { t } = useTranslation();
   if (state === "error") {
@@ -26,7 +29,9 @@ export function ClarificationStatusBanner({
       >
         <span className="flex items-center gap-1.5">
           <IconAlertTriangle className="h-3.5 w-3.5 flex-shrink-0" />
-          {t("task:clarificationResponseFailed")}
+          {t(
+            clarificationResponseErrorTranslationKey(errorCode, "task:clarificationResponseFailed"),
+          )}
         </span>
         <Button
           type="button"

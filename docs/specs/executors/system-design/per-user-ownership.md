@@ -186,6 +186,11 @@ Carry only the trusted actor ID across queue persistence; reload the account
 and ownership when the request is admitted. Client-supplied owner/actor fields
 cannot establish authority.
 
+Starting an agent on an already prepared workspace is an admission too. The
+deferred start after a cold resume requires a launch actor, as an ordinary
+resume does. Without one it fails before credentials, compute, or prompt
+delivery. The synthetic identity remains valid when authentication is disabled.
+
 Apply the resource eligibility check to existing environment reuse and to
 session execution surfaces, including terminal, command/file-write/editor
 access, and credential-bearing control operations. A user who reads a shared

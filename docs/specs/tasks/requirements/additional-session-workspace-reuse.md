@@ -66,6 +66,16 @@ reconstructs or resumes its runtime.
   checkouts shall retain exact selection and fail safely when it cannot be
   proven, without modifying files or repository inventory.
 
+- **AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-002.5:** When the workspace
+  record of a clone-based SSH task names the base branch but the task uses a
+  checkout branch, a new session or resume shall verify the remote repository,
+  its path, and its current branch. When all three match the task, Kandev shall
+  correct the record and attach the session without changing remote files.
+- **AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-002.6:** When that verification
+  does not match, is ambiguous, or cannot complete, the record shall stay
+  unchanged and the session shall be refused with a recoverable error that
+  names the failed check.
+
 For the existing continuity criteria 002.1 and 002.2, a detached historical
 LOCAL repository preference is not a current task attachment. Resume shall
 keep the session's ready or stopped task-owned workspace rather than recreate

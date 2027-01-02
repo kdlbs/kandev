@@ -17,11 +17,18 @@ export type RetainedAnswerDraft = {
   answers: readonly ClarificationAnswer[];
   /** Image regions drawn in the review view, keyed by question ID. */
   annotations?: Record<string, readonly ClarificationAnswerAnnotation[]>;
+  /** A closed late-answer form stays in the transcript instead of the panel. */
+  panelDismissed?: boolean;
+  /** The question panel holds this bundle until the user sends or closes it. */
+  heldInPanel?: boolean;
 };
 
 type DraftCache = {
   generation: number;
   drafts: Map<string, RetainedAnswerDraft>;
+  revision: number;
+  listeners: Set<() => void>;
+  visiblePanels: Map<string, number>;
 };
 
 const caches = new WeakMap<object, DraftCache>();
@@ -49,7 +56,13 @@ function sameAnswers(
 }
 
 function sameDraft(left: RetainedAnswerDraft, right: RetainedAnswerDraft): boolean {
-  if (left.activeIndex !== right.activeIndex) return false;
+  if (
+    left.activeIndex !== right.activeIndex ||
+    left.panelDismissed !== right.panelDismissed ||
+    left.heldInPanel !== right.heldInPanel
+  ) {
+    return false;
+  }
   const leftKeys = Object.keys(left.customDrafts);
   if (leftKeys.length !== Object.keys(right.customDrafts).length) return false;
   if (leftKeys.some((key) => left.customDrafts[key] !== right.customDrafts[key])) return false;
@@ -64,14 +77,50 @@ function sameAnnotations(left: RetainedAnswerDraft, right: RetainedAnswerDraft):
 function cacheFor(owner: object): DraftCache {
   const existing = caches.get(owner);
   if (existing) return existing;
-  const created: DraftCache = { generation: 0, drafts: new Map() };
+  const created: DraftCache = {
+    generation: 0,
+    drafts: new Map(),
+    revision: 0,
+    listeners: new Set(),
+    visiblePanels: new Map(),
+  };
   caches.set(owner, created);
   return created;
+}
+
+function publish(cache: DraftCache) {
+  cache.revision += 1;
+  for (const listener of cache.listeners) listener();
 }
 
 /** Current cache generation for a store owner. */
 export function answerDraftGeneration(owner: object): number {
   return cacheFor(owner).generation;
+}
+
+/** Subscribe to answer-draft changes that can alter retained panel selection. */
+export function subscribeAnswerDrafts(owner: object, listener: () => void): () => void {
+  const cache = cacheFor(owner);
+  cache.listeners.add(listener);
+  return () => cache.listeners.delete(listener);
+}
+
+/** Snapshot used by React selectors that derive a panel from retained drafts. */
+export function answerDraftRevision(owner: object): number {
+  return cacheFor(owner).revision;
+}
+
+/** Whether a draft contains an answer the user has started. */
+export function hasStartedAnswerDraft(draft: RetainedAnswerDraft): boolean {
+  if (Object.values(draft.customDrafts).some((text) => text.trim().length > 0)) return true;
+  if (Object.values(draft.annotations ?? {}).some((items) => items.length > 0)) return true;
+  return draft.answers.some(
+    (answer) =>
+      (answer.selected_options?.length ?? 0) > 0 ||
+      Boolean(answer.custom_text?.trim()) ||
+      (answer.attachments?.length ?? 0) > 0 ||
+      (answer.annotations?.length ?? 0) > 0,
+  );
 }
 
 /**
@@ -109,6 +158,30 @@ export function writeAnswerDraft(
   while (cache.drafts.size > MAX_RETAINED_ANSWER_DRAFTS) {
     cache.drafts.delete(cache.drafts.keys().next().value!);
   }
+  publish(cache);
+  return true;
+}
+
+/** Keep a closed late-answer draft available from its transcript entry. */
+export function dismissAnswerDraftPanel(
+  owner: object,
+  identity: string,
+  generation: number,
+): boolean {
+  const cache = cacheFor(owner);
+  if (cache.generation !== generation) return false;
+  const draft = cache.drafts.get(identity) ?? {
+    customDrafts: {},
+    annotations: {},
+    activeIndex: 0,
+    answers: [],
+  };
+  if (draft.panelDismissed) return true;
+  cache.drafts.set(identity, { ...draft, panelDismissed: true });
+  while (cache.drafts.size > MAX_RETAINED_ANSWER_DRAFTS) {
+    cache.drafts.delete(cache.drafts.keys().next().value!);
+  }
+  publish(cache);
   return true;
 }
 
@@ -119,7 +192,9 @@ export function writeAnswerDraft(
 export function retireAnswerDraft(owner: object, identity: string, generation: number): boolean {
   const cache = cacheFor(owner);
   if (cache.generation !== generation) return false;
-  return cache.drafts.delete(identity);
+  const deleted = cache.drafts.delete(identity);
+  if (deleted) publish(cache);
+  return deleted;
 }
 
 /** Clear every draft and fence captured callbacks behind a new generation. */
@@ -127,6 +202,25 @@ export function clearAnswerDrafts(owner: object): void {
   const cache = cacheFor(owner);
   cache.drafts.clear();
   cache.generation += 1;
+  cache.visiblePanels.clear();
+  publish(cache);
+}
+
+/** Register an inline panel that currently owns a retained answer bundle. */
+export function registerVisibleAnswerDraftPanel(owner: object, identity: string): () => void {
+  const cache = cacheFor(owner);
+  cache.visiblePanels.set(identity, (cache.visiblePanels.get(identity) ?? 0) + 1);
+  publish(cache);
+  return () => {
+    const count = cache.visiblePanels.get(identity) ?? 0;
+    if (count <= 1) cache.visiblePanels.delete(identity);
+    else cache.visiblePanels.set(identity, count - 1);
+    publish(cache);
+  };
+}
+
+export function isAnswerDraftPanelVisible(owner: object, identity: string): boolean {
+  return (cacheFor(owner).visiblePanels.get(identity) ?? 0) > 0;
 }
 
 export type AnswerDraftAuth = {

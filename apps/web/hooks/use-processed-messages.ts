@@ -621,6 +621,7 @@ export function useProcessedMessages(
     childrenByParentToolCallId,
     todoItems,
     agentMessageCount,
+    currentTurnId: options.currentTurnId,
     pendingClarification,
     pendingClarificationGroup,
   };

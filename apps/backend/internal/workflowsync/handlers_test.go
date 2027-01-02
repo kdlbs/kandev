@@ -14,9 +14,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 )
 
 const (
@@ -494,6 +496,45 @@ func TestHTTPHandlers_ForeignMemberDeniedOnAllRoutesWithoutLeaking(t *testing.T)
 	assert.Equal(t, *before, *after, "denied requests must not change any field of the victim's config")
 	assert.Empty(t, applier.released, "denied delete must not release synced workflows")
 	assert.Zero(t, applier.callCount(), "denied sync must never reach the applier")
+}
+
+func TestHTTPHandlers_ScopeDenialsReturnForbidden(t *testing.T) {
+	svc, applier := setupTestService(t, seededMockClient())
+	configureWorkspace(t, svc, victimWorkspace)
+	require.NoError(t, updateVictimRepo(t, svc))
+	before, err := svc.store.GetConfigForWorkspace(context.Background(), victimWorkspace)
+	require.NoError(t, err)
+	require.NotNil(t, before)
+	svc.SetWorkspaceAuthorizer(ownerOnlyAuthorizer(victimOwnerID, victimWorkspace))
+	svc.SetWorkspaceScopeAuthorizer(func(_ context.Context, workspaceID string, scope authz.Scope) error {
+		if workspaceID != victimWorkspace || scope != authz.ScopeWorkspaceConfigure {
+			t.Fatalf("scope authorization called with %q/%q", workspaceID, scope)
+		}
+		return taskservice.ErrForbidden
+	})
+	router := newTestRouter(t, svc)
+	owner := authn.Identity{UserID: victimOwnerID, Role: authn.RoleMember}
+
+	for _, op := range allConfigOps {
+		wantStatus := http.StatusForbidden
+		if op.name == "get" {
+			wantStatus = http.StatusOK
+		}
+		t.Run(op.name, func(t *testing.T) {
+			resp := doOp(t, router, op, victimWorkspace, owner)
+			assert.Equal(t, wantStatus, resp.Code, "response body: %s", resp.Body.String())
+			if wantStatus == http.StatusForbidden {
+				assert.NotContains(t, resp.Body.String(), victimRepoName)
+			}
+		})
+	}
+
+	after, err := svc.store.GetConfigForWorkspace(context.Background(), victimWorkspace)
+	require.NoError(t, err)
+	require.NotNil(t, after)
+	assert.Equal(t, *before, *after, "denied changes must leave the config untouched")
+	assert.Empty(t, applier.released, "denied delete must not release synced workflows")
+	assert.Zero(t, applier.callCount(), "denied manual sync must not reach the applier")
 }
 
 // TestHTTPHandlers_ForceSyncDeniesSecondLookupAfterAccessRevoked covers the

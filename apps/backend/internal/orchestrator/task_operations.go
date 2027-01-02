@@ -1295,6 +1295,7 @@ func (s *Service) startCreatedSession(
 		McpMode:                  mcpMode,
 		Attachments:              attachments,
 		TurnID:                   initialTurnID,
+		FirstStartTurnID:         initialFirstStartTurnID(initialTurnID, initialTurnCreated),
 		OnExecutionAdmitted:      options.onExecutionAdmitted,
 		OnStartAttemptClaimed:    options.onQuickChatStartAttemptClaimed,
 		OnInitialPromptCompleted: options.onInitialPromptCompleted,
@@ -2636,6 +2637,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 		CausingRunID:         opts.CausingRunID,
 		ExecutorID:           executorID,
 		TurnID:               initialTurnID,
+		FirstStartTurnID:     initialFirstStartTurnID(initialTurnID, initialTurnCreated),
 		Prompt:               effectivePrompt,
 		WorkflowStepID:       workflowStepID,
 		StartAgent:           true,
@@ -2700,6 +2702,13 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	// The executor will transition to IN_PROGRESS after StartAgentProcess() succeeds.
 
 	return execution, nil
+}
+
+func initialFirstStartTurnID(turnID string, created bool) string {
+	if !created {
+		return ""
+	}
+	return turnID
 }
 
 func (s *Service) applyWorkflowSessionConfigBeforeLaunchForStep(
@@ -5721,9 +5730,10 @@ func (s *Service) startAgentOnPreparedWorkspace(
 	}
 	var execution *executor.TaskExecution
 	if execution, err = s.launchPreparedSessionWithDynamicFallback(launchCtx, task, sessionID, executor.LaunchOptions{
-		AgentProfileID: session.AgentProfileID,
-		ExecutorID:     session.ExecutorID,
-		StartAgent:     true,
+		AgentProfileID:       session.AgentProfileID,
+		ExecutorID:           session.ExecutorID,
+		StartAgent:           true,
+		RequireExecutorActor: true,
 	}); err != nil {
 		if execution != nil && resumeAttempt != nil {
 			resumeAttempt.setExecutionID(execution.AgentExecutionID)

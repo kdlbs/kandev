@@ -17,7 +17,7 @@ The task system owns session launch state and error presentation. The
 integration system owns provider credentials. Executors own their Git transport
 and remote workspace preparation.
 
-This design does not refresh a valid worktree that Kandev reuses. It does not
+Only [first start](worktree-first-start-refresh.md) refreshes reused worktrees. It does not
 change Git commands that an agent runs after launch.
 
 ## Requirement mapping

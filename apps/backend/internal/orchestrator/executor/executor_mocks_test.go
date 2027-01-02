@@ -1850,6 +1850,25 @@ func (m *mockRepository) CreateTaskEnvironmentRepo(_ context.Context, repo *mode
 func (m *mockRepository) ListTaskEnvironmentRepos(_ context.Context, envID string) ([]*models.TaskEnvironmentRepo, error) {
 	return m.taskEnvironmentRepos[envID], nil
 }
+
+func (m *mockRepository) CompareAndSetSSHCloneBranchIdentity(
+	_ context.Context,
+	environmentID, environmentRepoID, repositoryID, workspaceRelativePath, expectedBranchSlug, branchSlug string,
+) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, row := range m.taskEnvironmentRepos[environmentID] {
+		if row == nil || row.ID != environmentRepoID || row.RepositoryID != repositoryID ||
+			row.WorkspaceRelativePath != workspaceRelativePath || row.BranchSlug != expectedBranchSlug ||
+			row.Status != taskEnvironmentRepoStatusActive || row.DeletedAt != nil ||
+			row.WorktreeOrigin != models.WorktreeOriginKandev || row.WorktreeID != "" || row.WorktreePath != "" {
+			continue
+		}
+		row.BranchSlug = branchSlug
+		return true, nil
+	}
+	return false, nil
+}
 func (m *mockRepository) UpdateTaskEnvironmentRepo(_ context.Context, repo *models.TaskEnvironmentRepo) error {
 	rows := m.taskEnvironmentRepos[repo.TaskEnvironmentID]
 	for i, row := range rows {
