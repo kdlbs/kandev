@@ -231,8 +231,10 @@ func applySidebarLayoutPatch(settings *models.UserSettings, req *UpdateUserSetti
 	next.Version = models.SidebarLayoutVersion
 	next.Revision = patch.ExpectedRevision + 1
 	next.UnsupportedVersion = false
-	if next.Nodes == nil {
-		next.Nodes = []models.SidebarLayoutNode{}
+	if len(next.Nodes) == 0 {
+		// Preserve explicit default rows on version-1 writes so rolling back to
+		// main never drops Home, New Task, or other built-in sidebar entries.
+		next.Nodes = models.DefaultSidebarLayout().Nodes
 	}
 	entries := maps.Clone(settings.SidebarLayoutsByWorkspace)
 	if entries == nil {

@@ -30,13 +30,21 @@ type MCPOptions struct {
 	Definitions  []MCPDefinitionOption        `json:"definitions"`
 }
 
+// SetWorkbenchEnabled controls whether automation MCP options advertise Home
+// card authoring tools.
+func (s *Service) SetWorkbenchEnabled(enabled bool) {
+	if s != nil {
+		s.workbenchEnabled = enabled
+	}
+}
+
 // MCPOptions returns workspace definitions and normal-task package policy after workspace
 // authorization.
 func (s *Service) MCPOptions(ctx context.Context, workspaceID string) (*MCPOptions, error) {
 	if err := s.authorizeWs(ctx, workspaceID); err != nil {
 		return nil, err
 	}
-	result := &MCPOptions{Packages: p.BuiltinPackageCatalog(), Definitions: []MCPDefinitionOption{}}
+	result := &MCPOptions{Packages: p.BuiltinPackageCatalogForFeatures(s.workbenchEnabled), Definitions: []MCPDefinitionOption{}}
 	if s.mcpDefinitions == nil {
 		return nil, errors.New("MCP catalog unavailable")
 	}

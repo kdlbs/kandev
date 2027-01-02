@@ -45,6 +45,12 @@ func ReservedBuiltinRuntimeName(name string) bool {
 // BuiltinPackageCatalog returns fresh descriptors. Tool eligibility within a
 // surface remains constrained by the existing capability and provider registry.
 func BuiltinPackageCatalog() []BuiltinPackageDescriptor {
+	return BuiltinPackageCatalogForFeatures(true)
+}
+
+// BuiltinPackageCatalogForFeatures returns fresh descriptors filtered for the
+// active feature flags while leaving the internal ownership map intact.
+func BuiltinPackageCatalogForFeatures(workbenchEnabled bool) []BuiltinPackageDescriptor {
 	result := []BuiltinPackageDescriptor{
 		{ID: PackageCore, RuntimeName: "kandev", DefaultPolicy: "required", Surfaces: []Surface{SurfaceKanbanTask, SurfaceOfficeTask, SurfaceConfiguration}},
 		{ID: PackageConfiguration, RuntimeName: "kandev-configuration", DefaultPolicy: "available", Surfaces: []Surface{SurfaceKanbanTask, SurfaceConfiguration}, RequiredSurfaces: []Surface{SurfaceConfiguration}},
@@ -60,7 +66,7 @@ func BuiltinPackageCatalog() []BuiltinPackageDescriptor {
 		d.LabelKey = "settings:builtinMcp.packages." + string(d.ID) + ".label"
 		d.DescriptionKey = "settings:builtinMcp.packages." + string(d.ID) + ".description"
 		for name, id := range builtinToolPackages {
-			if id == d.ID {
+			if id == d.ID && (workbenchEnabled || !IsHomeCardTool(name)) {
 				d.Tools = append(d.Tools, BuiltinToolDescriptor{Name: name, Actions: BuiltinToolActions(name)})
 			}
 		}

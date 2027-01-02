@@ -208,6 +208,7 @@ type ManagedConversationAutomationDelivery interface {
 type Service struct {
 	mcpDefinitions           MCPDefinitionReader
 	mcpBuiltinPolicy         MCPBuiltinPolicyReader
+	workbenchEnabled         bool
 	executorContext          func(context.Context, string, string) (context.Context, error)
 	pluginAutomation         PluginAutomationProvider
 	pluginToolOptions        PluginToolOptionsProvider

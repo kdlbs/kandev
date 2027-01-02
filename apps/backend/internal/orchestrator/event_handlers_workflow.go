@@ -6983,13 +6983,9 @@ func (s *Service) resolveAutoStartPromptContext(
 	includeCanvasGuidance := false
 	includeHomeCardGuidance := false
 	if !session.IsPassthrough && !configMode {
-		includeCanvasGuidance, err = s.taskSessionCanvasGuidanceEnabled(ctx, taskID, session, true)
+		includeCanvasGuidance, includeHomeCardGuidance, err = s.taskSessionPromptGuidance(ctx, taskID, session, true)
 		if err != nil {
-			return false, nil, false, false, false, fmt.Errorf("resolve canvas prompt capability for workflow auto-start: %w", err)
-		}
-		includeHomeCardGuidance, err = s.taskSessionHomeCardGuidanceEnabled(ctx, taskID, session, true)
-		if err != nil {
-			return false, nil, false, false, false, fmt.Errorf("resolve Home card prompt capability for workflow auto-start: %w", err)
+			return false, nil, false, false, false, fmt.Errorf("resolve prompt capabilities for workflow auto-start: %w", err)
 		}
 	}
 	if session.State != models.TaskSessionStateCreated {

@@ -48,14 +48,24 @@ func TestSidebarStartPageOnlyKeepsDefaultNodesProjected(t *testing.T) {
 	}
 
 	saved := repo.snapshot().SidebarLayoutsByWorkspace["a"]
-	if saved.StartPageID != "card/a" || len(saved.Nodes) != 0 {
-		t.Fatalf("stored layout = %+v, want only start page without frozen default nodes", saved)
+	want := models.DefaultSidebarLayout()
+	if saved.StartPageID != "card/a" || !reflect.DeepEqual(saved.Nodes, want.Nodes) {
+		t.Fatalf("stored layout = %+v, want start page with explicit default nodes", saved)
 	}
 
 	projected := got.SidebarLayoutsByWorkspace["a"]
-	want := models.DefaultSidebarLayout()
 	if projected.StartPageID != "card/a" || !reflect.DeepEqual(projected.Nodes, want.Nodes) {
 		t.Fatalf("projected layout = %+v, want default nodes with start page preserved", projected)
+	}
+
+	// Pre-existing stored rows with nodes: [] must still project full defaults on read.
+	legacy := projectSidebarLayouts(&models.UserSettings{
+		SidebarLayoutsByWorkspace: map[string]models.SidebarLayout{
+			"a": {Version: models.SidebarLayoutVersion, Revision: 1, StartPageID: "card/a", Nodes: []models.SidebarLayoutNode{}},
+		},
+	}, []string{"a"})["a"]
+	if legacy.StartPageID != "card/a" || !reflect.DeepEqual(legacy.Nodes, want.Nodes) {
+		t.Fatalf("legacy empty layout = %+v, want default nodes with start page preserved", legacy)
 	}
 }
 

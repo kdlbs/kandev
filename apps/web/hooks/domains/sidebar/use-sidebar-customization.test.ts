@@ -117,7 +117,7 @@ it("recovers a committed layout when its HTTP response is lost", async () => {
   ).toBe(false);
 });
 
-it("stores a start page without saving default sidebar nodes", async () => {
+it("preserves explicit default sidebar nodes when saving navigation height or start page", async () => {
   const saved = { ...defaultSidebarLayout(), revision: 1, startPageId: "card/a" };
   mocks.update.mockResolvedValue({
     settings: { revision: 1, sidebar_layouts_by_workspace: { a: toApiSidebarLayout(saved) } },
@@ -130,7 +130,19 @@ it("stores a start page without saving default sidebar nodes", async () => {
 
   const savedLayout = mocks.update.mock.calls[0]?.[0].sidebar_layout_state.layout;
   expect(savedLayout.start_page_id).toBe("card/a");
-  expect(savedLayout.nodes).toEqual([]);
+  expect(savedLayout.nodes.map((node: { id: string }) => node.id)).toEqual(
+    defaultSidebarLayout().nodes.map((node) => node.id),
+  );
+
+  await act(async () => {
+    await result.current.mutate((layout) => ({ ...layout, navigationHeight: 180 }));
+  });
+
+  const resizedLayout = mocks.update.mock.calls[1]?.[0].sidebar_layout_state.layout;
+  expect(resizedLayout.navigation_height).toBe(180);
+  expect(resizedLayout.nodes.map((node: { id: string }) => node.id)).toEqual(
+    defaultSidebarLayout().nodes.map((node) => node.id),
+  );
 });
 
 it("retains acknowledged preferences and reports the original error if refresh also fails", async () => {

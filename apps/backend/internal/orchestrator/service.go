@@ -2423,6 +2423,9 @@ var ErrTaskSessionPairMismatch = errors.New("task session pair mismatch")
 // read-only seam so message handlers include card guidance only when the
 // runtime registers those tools.
 func (s *Service) TaskSessionHomeCardGuidanceEnabled(ctx context.Context, taskID, sessionID string) (bool, error) {
+	if s.executor == nil || !s.executor.HasPluginAuthoring() {
+		return false, nil
+	}
 	if err := s.authorizeTaskSessionPair(ctx, taskID, sessionID); err != nil {
 		return false, err
 	}
@@ -2431,6 +2434,38 @@ func (s *Service) TaskSessionHomeCardGuidanceEnabled(ctx context.Context, taskID
 		return false, err
 	}
 	return s.taskSessionHomeCardGuidanceEnabled(ctx, taskID, session, true)
+}
+
+// TaskSessionPromptGuidanceEnabled resolves both Canvas and Home card guidance
+// capabilities with a single task/session authorization check, session read,
+// and MCP profile resolution.
+func (s *Service) TaskSessionPromptGuidanceEnabled(ctx context.Context, taskID, sessionID string) (bool, bool, error) {
+	if err := s.authorizeTaskSessionPair(ctx, taskID, sessionID); err != nil {
+		return false, false, err
+	}
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		return false, false, err
+	}
+	return s.taskSessionPromptGuidance(ctx, taskID, session, true)
+}
+
+func (s *Service) taskSessionPromptGuidance(
+	ctx context.Context,
+	taskID string,
+	session *models.TaskSession,
+	allowTitleTool bool,
+) (bool, bool, error) {
+	if s.executor == nil || session == nil {
+		return false, false, nil
+	}
+	profile, err := s.executor.ResolveTaskSessionMCPProfile(ctx, taskID, session, allowTitleTool)
+	if err != nil {
+		return false, false, err
+	}
+	return profile.HasCapability(mcpprofile.CapabilityCanvas),
+		profile.HasCapability(mcpprofile.CapabilityPluginAuthoring),
+		nil
 }
 
 func (s *Service) taskSessionCanvasGuidanceEnabled(
@@ -2448,6 +2483,9 @@ func (s *Service) taskSessionHomeCardGuidanceEnabled(
 	session *models.TaskSession,
 	allowTitleTool bool,
 ) (bool, error) {
+	if s.executor == nil || !s.executor.HasPluginAuthoring() || session == nil {
+		return false, nil
+	}
 	return s.taskSessionCapabilityEnabled(ctx, taskID, session, allowTitleTool, mcpprofile.CapabilityPluginAuthoring)
 }
 

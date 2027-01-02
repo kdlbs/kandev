@@ -1,5 +1,6 @@
 "use client";
 
+import { forwardRef, type ComponentPropsWithoutRef } from "react";
 import Link from "@/components/routing/app-link";
 import { useTranslation } from "react-i18next";
 import { IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand } from "@tabler/icons-react";
@@ -30,22 +31,25 @@ function sidebarHeaderAttributes(collapsed: boolean) {
   };
 }
 
-function SidebarBrandLink({
-  href,
-  disabled,
-  label,
-  collapsed,
-}: {
-  href: string;
-  disabled: boolean;
-  label: string;
-  collapsed: boolean;
-}) {
+const SidebarBrandLink = forwardRef<
+  HTMLAnchorElement,
+  {
+    href: string;
+    disabled: boolean;
+    label: string;
+    collapsed: boolean;
+  } & Omit<ComponentPropsWithoutRef<typeof Link>, "href" | "aria-label" | "className">
+>(function SidebarBrandLink({ href, disabled, label, collapsed, onClick, ...rest }, ref) {
   return (
     <Link
+      ref={ref}
+      {...rest}
       href={href}
       aria-disabled={disabled || undefined}
-      onClick={disabled ? (event) => event.preventDefault() : undefined}
+      onClick={(event) => {
+        if (disabled) event.preventDefault();
+        onClick?.(event);
+      }}
       aria-label={label}
       className={
         collapsed
@@ -59,7 +63,7 @@ function SidebarBrandLink({
       {collapsed ? <span className="text-base font-bold tracking-tight">K</span> : "Kandev"}
     </Link>
   );
-}
+});
 
 export function AppSidebarHeader({
   collapsed,

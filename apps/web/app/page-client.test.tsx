@@ -341,4 +341,18 @@ describe("PageClient existing startup choices", () => {
     });
     expect(replaceMock).not.toHaveBeenCalledWith("/t/last-task");
   });
+
+  it("ignores workspaceStart=home when workbench is off so last task still resumes", async () => {
+    startPagesMock.enabled = false;
+    startupPageMock.value = "last_task";
+    recentTasksMock.entries = [{ taskId: "last-task", workspaceId: WORKSPACE_ID }];
+    searchMock.value = "workspaceStart=home";
+
+    render(<PageClient workspaceId={WORKSPACE_ID} />);
+
+    await waitFor(() => {
+      expect(replaceMock).toHaveBeenCalledWith("/t/last-task");
+    });
+    expect(kanbanWithPreviewMock).not.toHaveBeenCalled();
+  });
 });
