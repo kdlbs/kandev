@@ -702,6 +702,30 @@ func TestRecipeCheckEnvDTSTags(t *testing.T) {
 	}
 }
 
+func TestRecipeCheckNoStyleHint(t *testing.T) {
+	cases := []struct {
+		name     string
+		log      string
+		wantHint bool
+	}{
+		{"TS2322 style", "view.tsx(6,16): error TS2322: Type '{ style: { color: string; }; children: ReactElement[]; }' is not assignable to type 'IntrinsicAttributes & RowProps'.\n", true},
+		{"TS2322 className", "view.tsx(6,16): error TS2322: Type '{ className: string; children: ReactElement[]; }' is not assignable to type 'IntrinsicAttributes & RowProps'.\n", true},
+		{"unrelated TS2322", "view.tsx(3,10): error TS2322: Type 'string' is not assignable to type 'number'.\n", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := compileDiagnostics(tc.log)
+			if len(diags) != 1 {
+				t.Fatalf("diagnostics = %+v, want 1", diags)
+			}
+			got := strings.Contains(diags[0].Message, "Components take no style or className")
+			if got != tc.wantHint {
+				t.Fatalf("hint present = %v, want %v (message: %q)", got, tc.wantHint, diags[0].Message)
+			}
+		})
+	}
+}
+
 func TestRecipeCheckNeverTypeHint(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -1069,6 +1093,12 @@ func TestRecipeCheckRealCompiler(t *testing.T) {
 			first := firstDiagnostic(result.Diagnostics)
 			if !strings.Contains(first.Message, `useSaved<Item[]>("items", [])`) {
 				t.Fatalf("%s: diagnostic missing empty-list hint: %+v", tc.name, first)
+			}
+		}
+		if tc.name == "style rejected" {
+			first := firstDiagnostic(result.Diagnostics)
+			if !strings.Contains(first.Message, "Components take no style or className") {
+				t.Fatalf("%s: diagnostic missing no-style hint: %+v", tc.name, first)
 			}
 		}
 		t.Logf("%s: ok=%v elapsed=%s module=%d bytes digest=%s diagnostics=%d first=%+v",

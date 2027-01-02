@@ -135,7 +135,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	}
 	list := with.mcpServer.ListTools()["list_home_cards_kandev"]
 	for name, want := range map[string][]string{
-		"create_home_card_kandev":   {"one call", "types", "complete view source", "Never stop on an unrelated starter", "draftOnly true to read types", "instead of asking first", "still create the requested countdown/checklist card"},
+		"create_home_card_kandev":   {"one call", "types", "complete view source", "Never stop on an unrelated starter", "draftOnly true to read types", "instead of asking first", "still create the requested countdown/checklist card", "no style or className"},
 		"check_home_card_kandev":    {"complete source", "located diagnostics", "state and next"},
 		"list_home_cards_kandev":    {"List Home cards", "state and optional next", "top-level next only explains", "when Home is empty, the next step is create_home_card_kandev", "Undo", "rename", "undo", "latestFromThisChat", "titleShared", "Ask which one", pluginCardCapabilityLimitDescription},
 		"apply_home_card_kandev":    {"Home card", "baseSelection", "draftOnly true"},

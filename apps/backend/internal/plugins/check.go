@@ -175,11 +175,17 @@ func compilerErrorDiagnostic(err error) (CheckDiagnostic, bool) {
 
 var tsErrorLine = regexp.MustCompile(`^([^\s(]+)\((\d+),(\d+)\): error (TS\d+): (.*)$`)
 
-const emptyListNeverHint = ` Give empty lists a type, e.g. useSaved<Item[]>("items", []).`
+const (
+	emptyListNeverHint = ` Give empty lists a type, e.g. useSaved<Item[]>("items", []).`
+	noStylePropHint    = ` Components take no style or className; use Stack, Row, Card, Columns, and Badge for layout.`
+)
 
-func withEmptyListHint(code, message string) string {
+func withDiagnosticHints(code, message string) string {
 	if (code == "TS2339" || code == "TS2345") && (strings.Contains(message, "type 'never'") || strings.Contains(message, "never[]")) {
 		return message + emptyListNeverHint
+	}
+	if code == "TS2322" && (strings.Contains(message, "{ style:") || strings.Contains(message, " style:") || strings.Contains(message, "{ className:") || strings.Contains(message, " className:")) {
+		return message + noStylePropHint
 	}
 	return message
 }
@@ -203,7 +209,7 @@ func compileDiagnostics(log string) []CheckDiagnostic {
 		}
 		diags = append(diags, CheckDiagnostic{
 			Phase: phase, File: viewFileName, Line: lineNo, Column: colNo,
-			Code: match[4], Message: truncateMessage(withEmptyListHint(match[4], match[5])),
+			Code: match[4], Message: truncateMessage(withDiagnosticHints(match[4], match[5])),
 		})
 	}
 	if len(diags) == 0 {
