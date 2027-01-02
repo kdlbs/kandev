@@ -1,4 +1,5 @@
 import type { ChangesIgnoredItem } from "./changes-ignored-model";
+import type { WorkingFileView } from "./changes-timeline-model";
 import type { ChangesPanelBodyProps } from "./changes-panel-data";
 
 export type ChangesPanelTimelineContentProps = Pick<
@@ -58,6 +59,7 @@ export type ChangesPanelTimelineContentProps = Pick<
   | "fileQuery"
   | "ignored"
 > & {
+  view?: WorkingFileView;
   scrollElement: HTMLDivElement | null;
   beforeLayoutKey: string;
   unstagedCount?: number;
@@ -73,6 +75,7 @@ export type ChangesPanelTimelineContentProps = Pick<
 
 export type WorkingTreeProps = Pick<
   ChangesPanelTimelineContentProps,
+  | "view"
   | "rootLinks"
   | "rootOrder"
   | "fileQuery"

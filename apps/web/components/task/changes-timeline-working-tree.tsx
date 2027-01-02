@@ -25,6 +25,7 @@ import {
   type ChangesHistoryTimelineRow,
   type ChangesTimelineRow,
   type ChangesTimelineSectionInput,
+  type WorkingFileView,
 } from "./changes-timeline-model";
 import {
   changedFileTargetsFromSelectionKeys,
@@ -45,6 +46,7 @@ const SECTION_DOT_COLORS: Record<ChangesFileSection, string> = {
 };
 
 type ChangesWorkingTreeProps = {
+  view?: WorkingFileView;
   rootLinks?: ReadonlyMap<string | null, RootPullRequest[]>;
   rootOrder?: string[];
   filtering?: boolean;
@@ -231,6 +233,8 @@ function buildWorkingTreeSections(
   if (props.hasStaged) {
     sections.push({
       variant: "staged",
+      viewKey: props.view?.key,
+      groupsByRepository: props.view?.staged,
       files: props.stagedFiles,
       count: props.stagedCount,
       repositoryCounts: props.stagedRepositoryCounts,
@@ -241,6 +245,8 @@ function buildWorkingTreeSections(
   if (props.hasUnstaged || ignored.length) {
     sections.push({
       variant: "unstaged",
+      viewKey: props.view?.key,
+      groupsByRepository: props.view?.unstaged,
       files: props.unstagedFiles,
       count: props.unstagedCount,
       repositoryCounts: props.unstagedRepositoryCounts,
@@ -277,6 +283,7 @@ function useWorkingTreeRows(
       layout,
       compactFolders,
       props.historyRows,
+      props.view,
       props.rootLinks,
       props.rootOrder,
       props.filtering,
@@ -357,6 +364,14 @@ function renderChangesTimelineRow(args: ChangesTimelineRowRenderArgs) {
   const { row } = args;
   if ("groups" in row) return args.renderHistoryRow?.(row) ?? null;
   switch (row.kind) {
+    case "view-group":
+      return (
+        <h4 className="flex h-6 items-end px-2 pb-0.5 text-xs font-medium text-muted-foreground max-md:h-8 [@media(pointer:coarse)]:h-8">
+          <span className="truncate" title={row.label}>
+            {row.label}
+          </span>
+        </h4>
+      );
     case "section":
       return renderSectionTimelineRow(row, args);
     case "repository":

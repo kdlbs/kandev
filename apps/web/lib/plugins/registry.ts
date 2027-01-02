@@ -16,6 +16,7 @@ import type { SidebarGroupingProvider } from "@kdlbs/plugin-sdk";
 import { i18n } from "@/lib/i18n";
 import { invalidateIntegrationAvailability } from "@/lib/integrations/integration-availability-events";
 import type {
+  ChangesViewRegistration,
   FileViewerRegistration,
   NavItem,
   IntegrationSettingsRegistration,
@@ -51,6 +52,7 @@ import {
   type PluginTranslationsSnapshot,
 } from "./plugin-translations";
 import type {
+  PluginChangesViewRegistration,
   PluginIntegrationSettingsRegistration,
   PluginKeybindingHandler,
   PluginLifecycleSnapshot,
@@ -108,6 +110,7 @@ type PluginRegistryStateSnapshot = {
   taskMenuActions: Owned<TaskMenuActionRegistration>[];
   taskFilters: Owned<TaskFilterRegistration>[];
   taskListFacets: Owned<TaskListFacetRegistration>[];
+  changesViews: readonly PluginChangesViewRegistration[];
   nextSlotRegistrationId: number;
   pluginNames: Map<string, string>;
   pluginLifecycles: Map<string, PluginLifecycleSnapshot>;
@@ -124,7 +127,7 @@ const CORE_INTEGRATION_SETTINGS_IDS = new Set([
   "sentry",
   "slack",
 ]);
-const INTEGRATION_SETTINGS_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const PLUGIN_LOCAL_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 function removeByPlugin<T>(list: Owned<T>[], pluginId: string): Owned<T>[] {
   return list.filter((entry) => entry.pluginId !== pluginId);
 }
@@ -195,6 +198,7 @@ class PluginRegistryStore {
   private reportedUnreadableTaskMenuActions = new WeakSet<Owned<TaskMenuActionRegistration>>();
   private taskFilters: Owned<TaskFilterRegistration>[] = [];
   private taskListFacets: Owned<TaskListFacetRegistration>[] = [];
+  private changesViews: readonly PluginChangesViewRegistration[] = [];
   private nextSlotRegistrationId = 0;
   /** Display names from the boot payload, used for derived page-chrome titles. */
   private pluginNames = new Map<string, string>();
@@ -275,6 +279,7 @@ class PluginRegistryStore {
       taskMenuActions: [...this.taskMenuActions],
       taskFilters: [...this.taskFilters],
       taskListFacets: [...this.taskListFacets],
+      changesViews: this.changesViews,
       nextSlotRegistrationId: this.nextSlotRegistrationId,
       pluginNames: new Map(this.pluginNames),
       pluginLifecycles: new Map(this.pluginLifecycles),
@@ -304,6 +309,7 @@ class PluginRegistryStore {
     this.taskMenuActions = snapshot.taskMenuActions;
     this.taskFilters = snapshot.taskFilters;
     this.taskListFacets = snapshot.taskListFacets;
+    this.changesViews = snapshot.changesViews;
     this.nextSlotRegistrationId = snapshot.nextSlotRegistrationId;
     this.pluginNames = snapshot.pluginNames;
     this.pluginLifecycles = snapshot.pluginLifecycles;
@@ -387,7 +393,7 @@ class PluginRegistryStore {
     pluginId: string,
     integration: IntegrationSettingsRegistration,
   ): void {
-    if (!INTEGRATION_SETTINGS_ID_PATTERN.test(integration.id)) {
+    if (!PLUGIN_LOCAL_ID_PATTERN.test(integration.id)) {
       throw new Error(
         `[plugins] integration settings id "${integration.id}" must be a URL-safe slug`,
       );
@@ -533,7 +539,7 @@ class PluginRegistryStore {
   }
 
   registerTaskListFacet(pluginId: string, registration: TaskListFacetRegistration): void {
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(registration.id)) {
+    if (!PLUGIN_LOCAL_ID_PATTERN.test(registration.id)) {
       throw new Error(`[plugins] task-list facet id "${registration.id}" must be URL-safe`);
     }
     if (
@@ -546,6 +552,28 @@ class PluginRegistryStore {
       );
     }
     this.taskListFacets.push({ pluginId, value: registration });
+    this.notify();
+  }
+
+  registerChangesView(pluginId: string, registration: ChangesViewRegistration): void {
+    const { version, id, label, render } = registration;
+    if (
+      version !== 1 ||
+      typeof id !== "string" ||
+      !PLUGIN_LOCAL_ID_PATTERN.test(id) ||
+      typeof label !== "string" ||
+      !label.trim() ||
+      typeof render !== "function"
+    ) {
+      throw new Error(`[plugins] invalid Changes view registration by "${pluginId}"`);
+    }
+    if (this.changesViews.some((view) => view.pluginId === pluginId && view.id === id)) {
+      throw new Error(`[plugins] duplicate Changes view "${id}" by "${pluginId}"`);
+    }
+    const view = Object.freeze({ pluginId, version, id, label, render });
+    this.changesViews = [...this.changesViews, view].sort(
+      (a, b) => a.pluginId.localeCompare(b.pluginId) || a.id.localeCompare(b.id),
+    );
     this.notify();
   }
 
@@ -655,6 +683,7 @@ class PluginRegistryStore {
     this.taskMenuActions = removeByPlugin(this.taskMenuActions, pluginId);
     this.taskFilters = removeByPlugin(this.taskFilters, pluginId);
     this.taskListFacets = removeByPlugin(this.taskListFacets, pluginId);
+    this.changesViews = this.changesViews.filter((view) => view.pluginId !== pluginId);
     this.pluginNames.delete(pluginId);
     this.declaredKeybindingIds.delete(pluginId);
     const removedEnabledState = removedIntegrationIds.reduce(
@@ -833,6 +862,10 @@ class PluginRegistryStore {
     return this.taskListFacets.map((entry) => ({ ...entry.value, pluginId: entry.pluginId }));
   }
 
+  getChangesViews(): readonly PluginChangesViewRegistration[] {
+    return this.changesViews;
+  }
+
   /** Registry view scoped to one plugin — matches the frozen `PluginRegistry` contract. */
   forPlugin(pluginId: string, pluginName?: string): PluginRegistry {
     if (pluginName) this.pluginNames.set(pluginId, pluginName);
@@ -857,6 +890,7 @@ class PluginRegistryStore {
       registerTaskMenuAction: (registration) => this.registerTaskMenuAction(pluginId, registration),
       registerTaskFilter: (registration) => this.registerTaskFilter(pluginId, registration),
       registerTaskListFacet: (registration) => this.registerTaskListFacet(pluginId, registration),
+      registerChangesView: (registration) => this.registerChangesView(pluginId, registration),
     };
   }
 
@@ -907,7 +941,8 @@ class PluginRegistryStore {
       this.fileViewers.length +
       this.taskMenuActions.length +
       this.taskFilters.length +
-      this.taskListFacets.length
+      this.taskListFacets.length +
+      this.changesViews.length
     );
   }
 

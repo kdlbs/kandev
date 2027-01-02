@@ -2,6 +2,7 @@ import type { ChangesTimelineRow } from "./changes-timeline-model";
 
 const DESKTOP_ROW_SIZES: Record<ChangesTimelineRow["kind"], number> = {
   section: 28,
+  "view-group": 24,
   repository: 32,
   directory: 24,
   file: 28,
@@ -19,6 +20,7 @@ const DESKTOP_ROW_SIZES: Record<ChangesTimelineRow["kind"], number> = {
 
 const TOUCH_ROW_SIZES: Record<ChangesTimelineRow["kind"], number> = {
   section: 44,
+  "view-group": 32,
   repository: 44,
   directory: 44,
   file: 44,

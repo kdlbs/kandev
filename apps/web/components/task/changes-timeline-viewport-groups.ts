@@ -1,4 +1,4 @@
-export type ChangesTimelineRowIdentity = { key: string };
+export type ChangesTimelineRowIdentity = { key: string; skipFocus?: boolean };
 
 export type ChangesTimelineGroup = {
   key: string;
@@ -86,13 +86,16 @@ export function resolveRetainedFocusIndex<Row extends ChangesTimelineRowIdentity
   previousIndex: number,
 ): number {
   if (rows.length === 0) return -1;
-  const fallbackIndex = Math.min(previousIndex, rows.length - 1);
+  const candidate = Math.min(previousIndex, rows.length - 1);
+  // A group heading is always immediately followed by its first file.
+  const fallbackIndex = rows[candidate]?.skipFocus ? candidate + 1 : candidate;
   if (previousGroupKeys.length === 0) return fallbackIndex;
 
   let bestIndex = -1;
   let bestSharedDepth = 0;
   let bestDistance = Number.POSITIVE_INFINITY;
   rows.forEach((row, index) => {
+    if (row.skipFocus) return;
     const groups = getRowGroups(row);
     let sharedDepth = 0;
     while (

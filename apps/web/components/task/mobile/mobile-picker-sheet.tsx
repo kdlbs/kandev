@@ -18,6 +18,7 @@ import {
 
 type MobilePickerSheetProps = {
   open: boolean;
+  autoFocus?: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   /** Keep the title for assistive technology when the content has its own header row. */
@@ -77,6 +78,7 @@ function hostedEscapeHandler(hosted?: EscapeHandler, own?: EscapeHandler) {
  */
 export function MobilePickerSheet({
   open,
+  autoFocus,
   onOpenChange,
   title,
   titleHidden = false,
@@ -138,7 +140,7 @@ export function MobilePickerSheet({
       <MobileConfirmationHost open={open} surface="drawer">
         {({ contentProps }) => {
           return (
-            <Drawer open={open} onOpenChange={onOpenChange}>
+            <Drawer open={open} onOpenChange={onOpenChange} autoFocus={autoFocus}>
               {triggerContent}
               <DrawerContent
                 {...contentProps}
@@ -156,7 +158,7 @@ export function MobilePickerSheet({
       </MobileConfirmationHost>
     );
   return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
+    <Drawer open={open} onOpenChange={onOpenChange} autoFocus={autoFocus}>
       {triggerContent}
       <DrawerContent
         className={compactShortClass(compactShort, SHORT_SHEET_DRAWER_CLASS)}
