@@ -30,6 +30,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/instance"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
 	"github.com/kandev/kandev/internal/agentctl/tracing"
+	"github.com/kandev/kandev/internal/common/agentlaunch"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/processidentity"
 	"github.com/kandev/kandev/internal/common/subproc"
@@ -83,6 +84,11 @@ func runMain() int {
 	// connection; it dials only Pod loopback and never starts the server.
 	if len(os.Args) > 1 && os.Args[1] == tcpstdio.Subcommand {
 		return tcpstdio.Run(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
+	}
+
+	// The agent launcher replaces itself with the agent and never starts the server.
+	if len(os.Args) > 1 && os.Args[1] == agentlaunch.Subcommand {
+		return runAgentLaunch(os.Args[2:], os.Stderr, execProcess)
 	}
 
 	// Dispatch kandev CLI subcommands before flag parsing or server startup.

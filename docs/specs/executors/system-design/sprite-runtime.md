@@ -18,7 +18,7 @@ Keep provider-specific transfer, connection and environment handling inside the 
 
 | Requirement | Design section |
 | --- | --- |
-| REQ-EXECUTORS-SPRITE-RUNTIME-001 | Control flow, [Private launcher files](#private-launcher-files), [Managed file uploads](#managed-file-uploads), [Failed first launch](#failed-first-launch), [Sprite destruction](#sprite-destruction), [Account token](#account-token) |
+| REQ-EXECUTORS-SPRITE-RUNTIME-001 | Control flow, [Private launcher files](#private-launcher-files), [Managed file uploads](#managed-file-uploads), [Failed first launch](#failed-first-launch), [Sprite destruction](#sprite-destruction), [Account token](#account-token), [Agent Node.js](#agent-nodejs) |
 | REQ-EXECUTORS-SPRITE-RUNTIME-002 | Data and contracts |
 | REQ-EXECUTORS-SPRITE-RUNTIME-003 | [Sandbox management](#sandbox-management) |
 
@@ -88,6 +88,47 @@ stays visible in the profile's list. Reconnect never enters this path.
 The executor removes a proxy session from its map while it holds its lock, and
 closes the session after it releases the lock. One slow close cannot delay other
 tasks.
+
+### Agent Node.js
+
+Sprites 2 images provide Node.js through mise shims. A shim reads the configuration
+of its working directory on every call, so `npx` in `/workspace` obeys the
+repository. mise refuses an untrusted file, and it can select a Node.js version
+that the agent does not support. Setup does not show this, because it installs
+agents from `$HOME`.
+
+The Sprites executor sets `isolate_agent_node` in the agent instance request. Other
+executors leave it unset and keep their launch. An older controller ignores the field.
+
+With the field set, agentctl starts every `npx` agent command through its own
+subcommand, `agentctl agent-launch -- npx ...`. This applies to sessions, one-shot
+prompts and terminal agents, inside a configured launch wrapper. The subcommand
+runs as the agent process. It runs `node -p process.execPath` in `$HOME` with a ten
+second limit. When the command names an exact package version with the npx options
+that Kandev passes, it then does this:
+
+1. Install the package with those options. Only this step has the real Node.js
+   directory first in `PATH`. It reads no input, and its output goes to stderr so
+   the agent protocol stays clean.
+2. Find the package executable with `InspectNpxExecutionTree`.
+3. Replace itself with that Node.js, the executable and the agent arguments. The
+   working directory and the environment are the ones it received.
+
+Installation stays in the agent process because the backend limits the start
+request to 60 seconds. npm errors also keep their current route to startup
+diagnostics and cache repair.
+
+If the Node.js lookup fails, or the package has no Node.js script, the subcommand
+runs the received command unchanged and the existing diagnostics apply. If the
+install fails, it exits with the npm status. For every other `npx` command, such as
+an unpinned package, it only puts the real Node.js directory first in `PATH`,
+because the executable cannot be verified. Commands of those agents can therefore
+find the sandbox's Node.js first. This is the one exception to
+AC-EXECUTORS-SPRITE-RUNTIME-001.14.
+
+Alternatives: trusting the workspace lets a repository run configuration before the
+agent starts, and still fails for an incompatible version. Putting Node.js first in
+`PATH` for every agent overrides the repository's version in all agent commands.
 
 ## Sandbox management
 
@@ -203,3 +244,4 @@ Follow [retained journal ownership](../../../decisions/2026-12-15-remote-journal
 
 - [Remote environment setup review fixes](../../../plans/remote-environment-setup-review-fixes/plan.md)
 - [Sprites hardening](../../../plans/sprites-hardening/plan.md)
+- [Sprites agent Node.js](../../../plans/sprites-agent-node/plan.md)

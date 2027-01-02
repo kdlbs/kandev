@@ -477,6 +477,10 @@ type InstanceConfig struct {
 	// keeps child processes alive when stdin closes (opencode acp).
 	RequiresProcessKill bool
 
+	// IsolateAgentNode starts npx agents with the Node.js selected outside the
+	// workspace, through the agent-launch subcommand.
+	IsolateAgentNode bool
+
 	// StripEnv lists environment variables to strip from the agent's child
 	// process environment entirely (not just set to empty).
 	StripEnv []string
@@ -935,6 +939,9 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	if overrides.NamespacesMCPToolsByServer {
 		cfg.NamespacesMCPToolsByServer = true
 	}
+	if overrides.IsolateAgentNode {
+		cfg.IsolateAgentNode = true
+	}
 	if overrides.RequiresProcessKill {
 		cfg.RequiresProcessKill = true
 	}
@@ -1048,6 +1055,7 @@ type InstanceOverrides struct {
 	McpProfile                   *mcpprofile.Context
 	NamespacesMCPToolsByServer   bool
 	RequiresProcessKill          bool
+	IsolateAgentNode             bool
 	StripEnv                     []string
 	ProviderGatewayAuth          *acpprovider.GatewayAuth
 	AuthPolicy                   *acpcompat.AuthPolicy

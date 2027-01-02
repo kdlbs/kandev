@@ -462,6 +462,7 @@ func (m *Manager) buildInstanceOverrides(id string, req *CreateRequest, agentCmd
 		McpProfile:                   req.McpProfile,
 		NamespacesMCPToolsByServer:   req.NamespacesMCPToolsByServer,
 		RequiresProcessKill:          req.RequiresProcessKill,
+		IsolateAgentNode:             req.IsolateAgentNode,
 		StripEnv:                     req.StripEnv,
 		ProviderGatewayAuth:          req.ProviderGatewayAuth,
 		AuthPolicy:                   req.AuthPolicy,
