@@ -187,6 +187,7 @@ const assert = require("node:assert/strict");
 const Button = function Button() {};
 const Action = function Action() {};
 const ConfirmButton = function ConfirmButton() {};
+const CopyButton = function CopyButton() {};
 const Badge = function Badge() {};
 const React = {
   createElement(type, props, ...children) {
@@ -205,15 +206,17 @@ const React = {
 const moduleSrc = %q;
 const rowSrc = moduleSrc.match(/const isActionRow[\s\S]*?const Row = [^\n]+/)?.[0];
 assert.ok(rowSrc, "Row helper not found in generated module");
-const run = new Function("React", "Button", "Action", "ConfirmButton", rowSrc + "\nreturn { Row };");
-const { Row } = run(React, Button, Action, ConfirmButton);
+const run = new Function("React", "Button", "Action", "ConfirmButton", "CopyButton", rowSrc + "\nreturn { Row };");
+const { Row } = run(React, Button, Action, ConfirmButton, CopyButton);
 const b = () => React.createElement(Button, null, "B");
 const a = () => React.createElement(Action, { label: "A" });
 const c = () => React.createElement(ConfirmButton, { label: "Reset", title: "Reset?", onConfirm() {} });
+const cp = () => React.createElement(CopyButton, { label: "Copy", text: "Hello" });
 const badge = () => React.createElement(Badge, null, "1");
 assert.ok(Row({ children: [b(), b(), b()] }).props.className.includes("justify-start"));
 assert.ok(Row({ children: [b(), false, null, a()] }).props.className.includes("justify-start"));
 assert.ok(Row({ children: [c(), b()] }).props.className.includes("justify-start"));
+assert.ok(Row({ children: [cp(), b()] }).props.className.includes("justify-start"));
 assert.ok(Row({ children: [a(), a()] }).props.className.includes("justify-start"));
 assert.ok(Row({ children: ["Total", b()] }).props.className.includes("justify-between"));
 assert.ok(Row({ children: [badge(), a()] }).props.className.includes("justify-between"));
