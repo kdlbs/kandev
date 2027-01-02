@@ -186,6 +186,23 @@ declare function Checkbox(props: {
   onCheckedChange: (checked: boolean) => void;
   disabled?: boolean;
 }): React.ReactElement;
+/** Renders a toggle switch for instant on/off settings. */
+declare function Switch(props: {
+  label: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  disabled?: boolean;
+}): React.ReactElement;
+/** Button that asks for confirmation in a dialog before calling onConfirm. Defaults to destructive. */
+declare function ConfirmButton(props: {
+  label: string;
+  title: string;
+  description?: string;
+  confirmLabel?: string;
+  variant?: "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
+  disabled?: boolean;
+  onConfirm: () => void;
+}): React.ReactElement;
 declare function Select(props: {
   label: string;
   value: string;

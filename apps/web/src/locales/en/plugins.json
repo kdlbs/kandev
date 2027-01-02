@@ -511,5 +511,6 @@
   "chatCardDownloadInvalidContent": "Could not download this file. Content must be text.",
   "chatCardImportTypeNotAllowed": "Only CSV, JSON, TXT, or MD files can be imported.",
   "chatCardImportTooLarge": "This file is too large to import (max 256 KB).",
-  "chatCardImportReadError": "Could not read this file. Try another text file."
+  "chatCardImportReadError": "Could not read this file. Try another text file.",
+  "chatCardConfirm": "Confirm"
 }
