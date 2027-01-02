@@ -23,6 +23,9 @@ export async function installPluginArchive(
 ): Promise<void> {
   await page.goto("/settings/plugins");
   await uploadPluginArchive(page, packagePath, pluginId);
+  // The install button leaves the pointer at the bottom of a phone screen, where
+  // a resting mouse would close submenus of bottom sheets opened later.
+  await page.mouse.move(0, 0);
 }
 
 export async function uploadPluginArchive(
