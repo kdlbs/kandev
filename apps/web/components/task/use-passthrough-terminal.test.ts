@@ -42,6 +42,7 @@ describe("createKeyEventHandler", () => {
     ["with Alt", { shiftKey: true, altKey: true }],
     ["with Meta", { shiftKey: true, metaKey: true }],
     ["during composition", { shiftKey: true, isComposing: true }],
+    ["during legacy IME composition", { shiftKey: true, keyCode: 229 }],
   ])("leaves Enter alone %s", (_label, modifiers) => {
     const terminal = { input: vi.fn() } as unknown as Terminal;
     const handler = createKeyEventHandler({ newlineOnShiftEnter: true }, terminal);

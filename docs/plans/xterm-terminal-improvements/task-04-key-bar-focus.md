@@ -53,7 +53,7 @@ Key-bar taps focus the terminal on screen, not the first one in the document.
       "id": "visible-terminal-focus",
       "ac": ["AC-CLI-MOBILE-PASSTHROUGH-NAV-001.12"],
       "setup": "Two mounted terminals. The hidden one comes first in the document.",
-      "action": "Tap a key with an open socket and with a closed one, then switch terminals and tap again.",
+      "action": "Tap a key with an open socket and while the visible terminal's sender is unavailable during reconnect, then switch terminals and tap again.",
       "expected": "Focus is in the visible terminal each time. A late cleanup does not remove the new registration.",
       "check": "Run mobile-active-terminal.test.ts and mobile-terminal-keybar.test.tsx.",
       "surfaces": [],

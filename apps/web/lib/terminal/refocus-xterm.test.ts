@@ -33,11 +33,13 @@ describe("refocusXtermTextarea", () => {
   it("does not focus the first document terminal when no target is registered", () => {
     const textarea = document.createElement("textarea");
     textarea.className = "xterm-helper-textarea";
-    document.body.append(textarea);
-    textarea.focus();
+    const other = document.createElement("input");
+    document.body.append(textarea, other);
+    other.focus();
 
     expect(() => refocusXtermTextarea()).not.toThrow();
-    expect(document.activeElement).toBe(textarea);
+    expect(document.activeElement).toBe(other);
     textarea.remove();
+    other.remove();
   });
 });

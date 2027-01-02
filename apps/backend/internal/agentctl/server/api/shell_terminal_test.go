@@ -275,6 +275,9 @@ func TestShellTerminalLifecycle(t *testing.T) {
 }
 
 func TestShellTerminalStreamStripsClipboardReplay(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the initial command uses POSIX printf syntax")
+	}
 	srv := newTestServer(t)
 	const terminalID = "term-replay-strip"
 	start := shellTerminalRequest(t, srv, http.MethodPost, "/api/v1/shell/terminal/start", shellTerminalStartRequest{

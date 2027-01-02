@@ -496,7 +496,8 @@ func (s *Session) Subscribe() ([]byte, *ptyoutput.Queue) {
 	s.bufMu.Unlock()
 	queue := ptyoutput.NewQueue()
 	queue.OnDrop = func(bytes int) {
-		s.log.Debug("terminal viewer fell behind, dropped oldest output", zap.Int("bytes", bytes))
+		s.log.Debug("terminal viewer fell behind, dropped oldest output",
+			zap.String("session_id", s.ID), zap.Int("bytes", bytes))
 	}
 	if s.subClosed {
 		queue.Close()

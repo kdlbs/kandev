@@ -43,9 +43,10 @@ test("the phone key bar focuses the visible terminal after a hidden terminal was
 
   const keybar = new MobileTerminalKeybarPage(testPage);
   await expect(keybar.root).toBeVisible();
-  await keybar.tap("enter");
   const firstInput = firstSlot.locator(".xterm-helper-textarea");
   const secondInput = secondSlot.locator(".xterm-helper-textarea");
+  await expect(secondInput).toBeVisible();
+  await keybar.tap("enter");
   await expect(secondInput).toBeFocused();
   await expect(firstInput).not.toBeFocused();
   await prCapture.screenshot("mobile-terminal-active-focus", {

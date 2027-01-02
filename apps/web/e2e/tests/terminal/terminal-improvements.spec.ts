@@ -166,7 +166,11 @@ test("applies a saved font to an open terminal without replacing its connection"
 }) => {
   const initialSettings = (await apiClient.getUserSettings()).settings;
   const initialFont = String(initialSettings.terminal_font_family ?? "");
-  const nextFont = initialFont.includes("JetBrains Mono") ? "Fira Code" : "JetBrains Mono";
+  const selectedFont = initialFont
+    .trimStart()
+    .split(",", 1)[0]
+    .replace(/[\\"']/g, "");
+  const nextFont = selectedFont === "JetBrains Mono" ? "Fira Code" : "JetBrains Mono";
   const socketEvents = { opened: 0, closed: 0 };
   testPage.on("websocket", (socket) => {
     if (!new URL(socket.url()).pathname.includes("/terminal/")) return;
@@ -257,7 +261,9 @@ test("copies live OSC 52 output and does not copy it again when terminal history
 
   const copyText = "KDEV_TERMINAL_CLIPBOARD";
   const clipboardPayload = "S0RFVl9URVJNSU5BTF9DTElQQk9BUkQ=";
-  await session.typeInTerminal(`printf '\\033]52;c;${clipboardPayload}\\a'`);
+  await session.typeInTerminal(
+    `printf '\\033]52;c;${clipboardPayload}\\a\\nREPLAY_OUTPUT_%s\\n' "$$"`,
+  );
   await expect.poll(() => testPage.evaluate(() => navigator.clipboard.readText())).toBe(copyText);
 
   await session.typeInTerminal("printf '\\033]52;c;?\\a'");
@@ -271,7 +277,7 @@ test("copies live OSC 52 output and does not copy it again when terminal history
   await reloadedSession.waitForChatIdle();
   await reloadedSession.expectTerminalShellReady();
   const reloadedTerminal = activeTerminalHost(testPage);
-  await expect.poll(() => readTerminalHostBuffer(reloadedTerminal)).toContain(clipboardPayload);
+  await expect.poll(() => readTerminalHostBuffer(reloadedTerminal)).toMatch(/REPLAY_OUTPUT_[0-9]+/);
   await expect
     .poll(() => testPage.evaluate(() => navigator.clipboard.readText()))
     .toBe(replaySentinel);

@@ -13,7 +13,17 @@ function isAfter(left: string, right: string): boolean {
 
 function appendRetained(processes: ProcessState, processId: string, data: string) {
   const next = (processes.outputsByProcessId[processId] || "") + data;
-  const trimmed = Math.max(0, next.length - maxProcessOutputLength);
+  let trimmed = Math.max(0, next.length - maxProcessOutputLength);
+  if (
+    trimmed > 0 &&
+    trimmed < next.length &&
+    next.charCodeAt(trimmed) >= 0xdc00 &&
+    next.charCodeAt(trimmed) <= 0xdfff &&
+    next.charCodeAt(trimmed - 1) >= 0xd800 &&
+    next.charCodeAt(trimmed - 1) <= 0xdbff
+  ) {
+    trimmed += 1;
+  }
   processes.outputsByProcessId[processId] = trimmed ? next.slice(trimmed) : next;
   processes.outputStartByProcessId[processId] =
     (processes.outputStartByProcessId[processId] || 0) + trimmed;

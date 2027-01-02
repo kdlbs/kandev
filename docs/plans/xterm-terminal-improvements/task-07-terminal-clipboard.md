@@ -106,7 +106,7 @@ OSC 52 copies reach the browser clipboard from a focused terminal. Queries get n
 
 ```bash
 (cd apps/web && pnpm exec vitest run lib/terminal/terminal-clipboard.test.ts components/task/use-passthrough-terminal.test.ts)
-(cd apps/backend && go test ./internal/common/ptyoutput/... ./internal/gateway/websocket ./internal/agentctl/server/process ./internal/agentctl/server/shell ./internal/agentctl/server/api ./internal/agent/loginpty)
+(cd apps/backend && go test -tags fts5 ./internal/common/ptyoutput/... ./internal/gateway/websocket ./internal/agentctl/server/process ./internal/agentctl/server/shell ./internal/agentctl/server/api ./internal/agent/loginpty)
 ```
 
 ## Files likely touched

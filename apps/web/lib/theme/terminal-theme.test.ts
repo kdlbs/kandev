@@ -56,6 +56,7 @@ function contrastRatio(first: string, second: string): number {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   document.body.replaceChildren();
 });
 

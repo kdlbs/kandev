@@ -48,8 +48,7 @@ test("Shift+Enter adds a line in passthrough and keeps shell input unchanged", a
 
   const agentStart = frames.length;
   await testPage.keyboard.press("Shift+Enter");
-  await expect.poll(() => frames.slice(agentStart).map((frame) => frame.data)).toContain("\x1b\r");
-  expect(frames.slice(agentStart).some((frame) => frame.data === "\r")).toBe(false);
+  await expect.poll(() => frames.slice(agentStart).map((frame) => frame.data)).toEqual(["\x1b\r"]);
 
   const shellTask = await apiClient.createTaskWithAgent(
     seedData.workspaceId,
@@ -74,6 +73,5 @@ test("Shift+Enter adds a line in passthrough and keeps shell input unchanged", a
 
   const shellStart = frames.length;
   await testPage.keyboard.press("Shift+Enter");
-  await expect.poll(() => frames.slice(shellStart).map((frame) => frame.data)).toContain("\r");
-  expect(frames.slice(shellStart).some((frame) => frame.data === "\x1b\r")).toBe(false);
+  await expect.poll(() => frames.slice(shellStart).map((frame) => frame.data)).toEqual(["\r"]);
 });

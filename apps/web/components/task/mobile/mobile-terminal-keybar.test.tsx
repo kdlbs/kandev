@@ -289,6 +289,19 @@ describe("MobileTerminalKeybar iOS focus retention", () => {
     release();
     ta.remove();
   });
+
+  it("keeps focus in the visible terminal while its WebSocket sender reconnects", () => {
+    const ta = mountXtermTextarea();
+    const release = setActiveTerminalFocus(() => ta.focus({ preventScroll: true }));
+    render(<MobileTerminalKeybar sessionId={SESSION_ID} visible={true} />);
+
+    tap("keybar-key-enter");
+
+    expect(document.activeElement).toBe(ta);
+    expect(lastData()).toBe("\r");
+    release();
+    ta.remove();
+  });
 });
 
 describe("MobileTerminalKeybar iOS keyboard retention", () => {

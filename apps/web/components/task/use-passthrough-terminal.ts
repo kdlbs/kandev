@@ -78,7 +78,8 @@ export function createKeyEventHandler(options: TerminalKeyHandlerOptions, termin
       !event.ctrlKey &&
       !event.altKey &&
       !event.metaKey &&
-      !event.isComposing
+      !event.isComposing &&
+      event.keyCode !== 229
     ) {
       event.preventDefault();
       terminal.input("\x1b\r");
@@ -153,6 +154,7 @@ function initTerminalInstance(
   refs.isInitializedRef.current = true;
   const { terminal, fitAddon } = createTerminal(termContainer, {
     fontSize: options.fontSize || 13,
+    // i18n-exempt: CSS font-family fallback, not user-facing copy.
     fontFamily: options.fontFamily || 'Menlo, Monaco, "Courier New", monospace',
     linkHandler: options.linkHandler,
     clipboard: true,

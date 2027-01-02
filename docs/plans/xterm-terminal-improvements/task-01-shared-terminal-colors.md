@@ -40,7 +40,7 @@ One factory creates every xterm instance, and themes reach xterm as hex colors. 
 ## Acceptance
 
 - All three constructors use the factory, and their intended differences stay.
-- No `oklch` string reaches xterm in a browser.
+- With a working Canvas 2D context, no `oklch` string reaches xterm; when the context is unavailable, the implementation retains the original CSS color value.
 - Search still finds plain, case-sensitive, and regex matches.
 - A late application font remeasurement refits Quick Terminal and reports the corrected PTY size.
 
@@ -77,9 +77,7 @@ The terminal keeps its bounds, text, and controls. Visible output on the light b
   "scenarios": [
     {
       "id": "drawable-colors",
-      "ac": [
-        "AC-UI-TERMINAL-RENDERING-001.7"
-      ],
+      "ac": ["AC-UI-TERMINAL-RENDERING-001.7"],
       "setup": "Theme variables in hex, oklch, and translucent oklch, with and without a canvas context.",
       "action": "Build the light and dark terminal themes.",
       "expected": "Opaque colors become six-digit hex, translucent ones eight-digit hex, hex stays unchanged, and a missing canvas returns the original value.",
@@ -102,9 +100,7 @@ The terminal keeps its bounds, text, and controls. Visible output on the light b
     },
     {
       "id": "late-application-font",
-      "ac": [
-        "AC-UI-QUICK-TERMINAL-001.23"
-      ],
+      "ac": ["AC-UI-QUICK-TERMINAL-001.23"],
       "setup": "Quick Terminal starts while its application monospace font is still loading.",
       "action": "The font finishes loading after xterm has opened and fitted its fallback metrics.",
       "expected": "xterm remeasures and refits to the available space, then reports any corrected grid size to the PTY.",

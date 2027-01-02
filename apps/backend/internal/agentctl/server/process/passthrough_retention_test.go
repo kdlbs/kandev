@@ -62,57 +62,60 @@ func TestPassthroughInputReceiptsRemainBoundedWithoutReplay(t *testing.T) {
 }
 
 func TestPassthroughTerminalStaysConnectedAfterSourceOverflow(t *testing.T) {
-	o := receiptTestOwner(t)
-	runner, proc := newRunnerWithProcess(t, "process")
-	o.runner = runner
-	proc.outputSubscribers = make(map[string]*ptyoutput.Queue)
-	proc.outputDone = make(chan struct{})
-	proc.buffer = newRingBuffer(4 << 20)
-	target := types.PassthroughTarget{ProcessID: "process", Generation: 1}
-	o.current.PassthroughTarget = target
-	replay, source, detach, err := runner.SubscribeOutput("process")
-	require.NoError(t, err)
+	synctest.Test(t, func(t *testing.T) {
+		o := receiptTestOwner(t)
+		runner, proc := newRunnerWithProcess(t, "process")
+		o.runner = runner
+		proc.outputSubscribers = make(map[string]*ptyoutput.Queue)
+		proc.outputDone = make(chan struct{})
+		proc.buffer = newRingBuffer(4 << 20)
+		target := types.PassthroughTarget{ProcessID: "process", Generation: 1}
+		o.current.PassthroughTarget = target
+		replay, source, detach, err := runner.SubscribeOutput("process")
+		require.NoError(t, err)
 
-	data := append(bytes.Repeat([]byte("x"), (4<<20)+1), []byte("\nfinal-line\n")...)
-	runner.bufferAndPublishOutput(proc, ProcessOutputChunk{Data: string(data)}, data)
-	terminal := &passthroughTerminalOutput{data: make(chan []byte), notices: make(chan []byte, passthroughNoticeQueueSize)}
-	o.terminalOutputs["terminal"] = terminal
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		o.followTerminal(ctx, "terminal", target, replay, source, detach, terminal)
-	}()
+		data := append(bytes.Repeat([]byte("x"), (4<<20)+1), []byte("\nfinal-line\n")...)
+		runner.bufferAndPublishOutput(proc, ProcessOutputChunk{Data: string(data)}, data)
+		terminal := &passthroughTerminalOutput{data: make(chan []byte), notices: make(chan []byte, passthroughNoticeQueueSize)}
+		o.terminalOutputs["terminal"] = terminal
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			o.followTerminal(ctx, "terminal", target, replay, source, detach, terminal)
+		}()
 
-	select {
-	case <-done:
-		t.Fatal("source overflow closed the terminal stream")
-	case <-time.After(25 * time.Millisecond):
-	}
-
-	deadline := time.After(5 * time.Second)
-	var received []byte
-	for !bytes.Contains(received, []byte("final-line")) {
+		synctest.Wait()
 		select {
-		case chunk, ok := <-terminal.data:
-			if !ok {
-				t.Fatal("terminal stream closed before delivering retained output")
-			}
-			received = append(received, chunk...)
-		case <-deadline:
-			t.Fatal("terminal did not deliver the retained tail")
+		case <-done:
+			t.Fatal("source overflow closed the terminal stream")
+		default:
 		}
-	}
-	require.True(t, bytes.HasPrefix(received, []byte("\x18\x1b[0mx")))
-	require.True(t, bytes.HasSuffix(received, []byte("x\nfinal-line\n")))
-	require.Len(t, received, len("\x18\x1b[0m")+(2<<20))
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("terminal relay did not stop after cancellation")
-	}
+
+		deadline := time.After(5 * time.Second)
+		var received []byte
+		for !bytes.Contains(received, []byte("final-line")) {
+			select {
+			case chunk, ok := <-terminal.data:
+				if !ok {
+					t.Fatal("terminal stream closed before delivering retained output")
+				}
+				received = append(received, chunk...)
+			case <-deadline:
+				t.Fatal("terminal did not deliver the retained tail")
+			}
+		}
+		require.True(t, bytes.HasPrefix(received, []byte("\x18\x1b[0mx")))
+		require.True(t, bytes.HasSuffix(received, []byte("x\nfinal-line\n")))
+		require.Len(t, received, len("\x18\x1b[0m")+(2<<20))
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Fatal("terminal relay did not stop after cancellation")
+		}
+	})
 }
 
 func TestPassthroughInputRetentionPreservesPendingAndAdvancingFloor(t *testing.T) {

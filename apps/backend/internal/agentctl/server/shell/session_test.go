@@ -3,6 +3,7 @@ package shell
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"runtime"
@@ -459,8 +460,12 @@ func TestSessionSubscribeUnsubscribe(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if data, err := queue.Next(ctx); err == nil && len(data) == 0 {
-		t.Error("expected non-empty output")
+	data, err := queue.Next(ctx)
+	if err != nil {
+		t.Fatalf("read queued output: %v", err)
+	}
+	if len(data) == 0 {
+		t.Fatal("expected non-empty output")
 	}
 }
 
@@ -675,6 +680,26 @@ func TestSessionSubscribeCapturesReplayBeforeLiveOutput(t *testing.T) {
 	}
 	if string(replay)+string(data) != "replaylive" {
 		t.Fatalf("replay and live output = %q, want %q", string(replay)+string(data), "replaylive")
+	}
+}
+
+func TestSessionFinalStopClosesSubscriberAfterQueuedOutput(t *testing.T) {
+	queue := ptyoutput.NewQueue()
+	queue.Push([]byte("last output"))
+	session := &Session{subscribers: map[*ptyoutput.Queue]struct{}{queue: {}}}
+
+	if err := session.finishStop(nil); err != nil {
+		t.Fatalf("finishStop() error = %v", err)
+	}
+	data, err := queue.Next(context.Background())
+	if err != nil {
+		t.Fatalf("read queued output: %v", err)
+	}
+	if string(data) != "last output" {
+		t.Fatalf("queued output = %q, want %q", data, "last output")
+	}
+	if _, err := queue.Next(context.Background()); err != io.EOF {
+		t.Fatalf("next after drained output error = %v, want EOF", err)
 	}
 }
 

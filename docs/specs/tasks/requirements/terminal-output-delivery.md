@@ -35,8 +35,9 @@ terminal, so that I do not lose the connection or the end of the output.
 - **AC-TASKS-TERMINAL-OUTPUT-001.1:** While a viewer's backlog stays within the backlog
   limit, the viewer shall receive every byte once and in order.
 - **AC-TASKS-TERMINAL-OUTPUT-001.2:** When a backlog exceeds the limit, the system shall
-  keep the connection open, drop the oldest backlog, and deliver the newest 2 MiB and all
-  later output.
+  keep the process and other viewers running, drop the oldest backlog, and deliver the newest
+  2 MiB and all later output; an unresponsive viewer may still end due to the transport write
+  deadline.
 - **AC-TASKS-TERMINAL-OUTPUT-001.3:** After dropped output, the remaining output shall not
   start inside a character or continue an interrupted control sequence.
 - **AC-TASKS-TERMINAL-OUTPUT-001.4:** A slow viewer shall not slow the process or another
@@ -44,7 +45,8 @@ terminal, so that I do not lose the connection or the end of the output.
 - **AC-TASKS-TERMINAL-OUTPUT-001.5:** When the process ends, a connected viewer shall
   receive its remaining backlog before the end of the stream.
 - **AC-TASKS-TERMINAL-OUTPUT-001.6:** A connecting viewer shall receive retained output and
-  then live output, without a gap or a repeat between them.
+  then live output, without a gap or a repeat between them, except that OSC 52 sequences and
+  terminal query responses may be omitted from retained replay.
 - **AC-TASKS-TERMINAL-OUTPUT-001.7:** These rules shall apply to remote agent terminals,
   remote shells, and Quick and login terminals.
 

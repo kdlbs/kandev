@@ -117,8 +117,8 @@ Each viewer gets a byte-bounded queue. Remote agent terminals stay connected, an
 ## Verification
 
 ```bash
-(cd apps/backend && go test -race ./internal/common/ptyoutput/...)
-(cd apps/backend && go test -race ./internal/agentctl/server/process ./internal/agentctl/server/shell ./internal/agentctl/server/api ./internal/agent/loginpty)
+(cd apps/backend && go test -tags fts5 -race ./internal/common/ptyoutput/...)
+(cd apps/backend && go test -tags fts5 -race ./internal/agentctl/server/process ./internal/agentctl/server/shell ./internal/agentctl/server/api ./internal/agent/loginpty)
 ```
 
 ## Files likely touched

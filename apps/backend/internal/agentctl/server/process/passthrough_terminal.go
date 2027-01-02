@@ -76,6 +76,51 @@ func startTerminalQueueReader(
 	return data, cancel, done
 }
 
+func sendTerminalReplay(ctx context.Context, terminal *passthroughTerminalOutput, replay []byte) bool {
+	if len(replay) == 0 {
+		return true
+	}
+	data := ptyoutput.StripReplay(replay)
+	return len(data) == 0 || sendTerminalData(ctx, terminal, data)
+}
+
+type passthroughTerminalSource struct {
+	target types.PassthroughTarget
+	replay []byte
+	data   <-chan []byte
+	cancel context.CancelFunc
+	done   <-chan struct{}
+	detach func()
+}
+
+func (o *PassthroughOwner) refreshTerminalSource(
+	ctx context.Context,
+	current types.PassthroughTarget,
+	source *passthroughTerminalSource,
+) bool {
+	if current == source.target {
+		return false
+	}
+	source.cancel()
+	<-source.done
+	source.detach()
+	source.replay = nil
+	source.data = nil
+	source.cancel = func() {}
+	source.detach = func() {}
+
+	replay, queue, detach, err := o.runner.SubscribeOutput(current.ProcessID)
+	if err != nil {
+		// A target can be reserved before its process registers; the next wake retries it.
+		return false
+	}
+	source.target = current
+	source.replay = replay
+	source.data, source.cancel, source.done = startTerminalQueueReader(ctx, queue)
+	source.detach = detach
+	return true
+}
+
 func (o *PassthroughOwner) followTerminal(
 	ctx context.Context,
 	id string,
@@ -86,38 +131,33 @@ func (o *PassthroughOwner) followTerminal(
 	terminal *passthroughTerminalOutput,
 ) {
 	sourceData, cancelSource, sourceDone := startTerminalQueueReader(ctx, source)
+	currentSource := &passthroughTerminalSource{
+		target: target,
+		replay: replay,
+		data:   sourceData,
+		cancel: cancelSource,
+		done:   sourceDone,
+		detach: detach,
+	}
 	defer func() {
-		cancelSource()
-		<-sourceDone
-		detach()
+		currentSource.cancel()
+		<-currentSource.done
+		currentSource.detach()
 		o.mu.Lock()
 		o.closeTerminalLocked(id)
 		o.mu.Unlock()
 	}()
-	pendingReplay := replay
-
 	for {
 		o.mu.Lock()
 		current, wake := o.current.PassthroughTarget, o.wake
 		o.mu.Unlock()
-		if current != target {
-			cancelSource()
-			<-sourceDone
-			detach()
-			pendingReplay, sourceData = nil, nil
-			nextReplay, next, release, err := o.runner.SubscribeOutput(current.ProcessID)
-			if err == nil {
-				target, pendingReplay, detach = current, nextReplay, release
-				sourceData, cancelSource, sourceDone = startTerminalQueueReader(ctx, next)
-				continue
-			}
-			// A start reserves its target before the process is registered.
-			// Keep the old target so that the next wake tries again.
+		if o.refreshTerminalSource(ctx, current, currentSource) {
+			continue
 		}
-		if len(pendingReplay) > 0 {
-			replayData := ptyoutput.StripReplay(pendingReplay)
-			pendingReplay = nil
-			if len(replayData) > 0 && !sendTerminalData(ctx, terminal, replayData) {
+		if len(currentSource.replay) > 0 {
+			replayData := currentSource.replay
+			currentSource.replay = nil
+			if !sendTerminalReplay(ctx, terminal, replayData) {
 				return
 			}
 			continue
@@ -139,9 +179,9 @@ func (o *PassthroughOwner) followTerminal(
 			if !sendTerminalNotice(ctx, terminal, notice) {
 				return
 			}
-		case data, ok := <-sourceData:
+		case data, ok := <-currentSource.data:
 			if !ok {
-				sourceData = nil
+				currentSource.data = nil
 				continue
 			}
 			if !sendTerminalData(ctx, terminal, data) {

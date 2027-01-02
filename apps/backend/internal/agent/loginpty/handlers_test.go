@@ -324,18 +324,25 @@ func TestHostShellSessionSurvivesWebSocketReconnect(t *testing.T) {
 
 	firstConn := connectHostShellStream(t, server.URL, status.ID)
 	// Don't wait for a shell prompt: it varies by shell and by user (zsh "%",
-	// bash "$", root "#"), which made this hang under CI's root bash. The
-	// command's own echoed marker is a deterministic readiness signal instead.
-	command := "export KANDEV_QT_ONE=QUICK_TERMINAL_ONE && printf 'login-replay-before-\\033]52;c;YQ==\\alogin-replay-after\\n' && echo $KANDEV_QT_ONE\n"
+	// bash "$", root "#"). The shell PID makes the output marker distinct from
+	// the echoed printf format string.
+	command := "export KANDEV_QT_ONE=QUICK_TERMINAL_ONE && printf 'login-replay-before-\\033]52;c;YQ==\\alogin-replay-after-%s\\n' \"$$\" && echo $KANDEV_QT_ONE\n"
 	if err := firstConn.WriteMessage(gorillaws.BinaryMessage, []byte(command)); err != nil {
 		t.Fatalf("write export command: %v", err)
 	}
-	waitForHostShellOutput(t, firstConn, "QUICK_TERMINAL_ONE")
+	session := mgr.GetByID(status.ID)
+	if session == nil {
+		t.Fatal("host shell session is missing after start")
+	}
+	session.mu.Lock()
+	replayMarker := fmt.Sprintf("login-replay-after-%d", session.cmd.Process.Pid)
+	session.mu.Unlock()
+	waitForHostShellOutput(t, firstConn, replayMarker)
 	_ = firstConn.Close()
 
 	secondConn := connectHostShellStream(t, server.URL, status.ID)
 	defer func() { _ = secondConn.Close() }()
-	replay := waitForHostShellOutput(t, secondConn, "login-replay-after")
+	replay := waitForHostShellOutput(t, secondConn, replayMarker)
 	if strings.Contains(replay, "\x1b]52;") {
 		t.Fatalf("login terminal replay = %q, want OSC 52 request stripped", replay)
 	}

@@ -120,3 +120,12 @@ describe("shell + terminal output caps", () => {
     expect(total).toBe(MAX_BYTES);
   });
 });
+
+it("does not trim process output between UTF-16 surrogate halves", () => {
+  const store = makeStore();
+  store.getState().appendProcessOutput("proc-1", `😀${"x".repeat(MAX_BYTES - 1)}`);
+  const process = store.getState().processes;
+  expect(process.outputsByProcessId["proc-1"]).toHaveLength(MAX_BYTES - 1);
+  expect(process.outputsByProcessId["proc-1"].startsWith("x")).toBe(true);
+  expect(process.outputStartByProcessId["proc-1"]).toBe(2);
+});

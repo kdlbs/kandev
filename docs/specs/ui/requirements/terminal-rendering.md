@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: ui
 created: 2026-08-25
 owners:
@@ -45,7 +45,7 @@ Kandev terminal surfaces must keep text readable when the application uses a lig
 #### Acceptance criteria
 
 - **AC-UI-TERMINAL-RENDERING-002.1:** While a development server runs, its open output panel shall keep showing new output after the total output exceeds the amount that the browser retains.
-- **AC-UI-TERMINAL-RENDERING-002.2:** While the panel stays open and has received every retained byte in order, it shall show each line once, without a gap or a repeat.
+- **AC-UI-TERMINAL-RENDERING-002.2:** While the panel stays open and receives retained text in order, it shall show each complete line once, without a gap or a repeat.
 - **AC-UI-TERMINAL-RENDERING-002.3:** When output that the panel has not shown is no longer retained, the panel shall clear and show the retained output, then continue with new output.
 - **AC-UI-TERMINAL-RENDERING-002.4:** When the panel switches to another process, it shall show only the output of that process.
 
