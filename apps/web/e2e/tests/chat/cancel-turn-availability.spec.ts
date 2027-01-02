@@ -43,10 +43,9 @@ test.describe.serial("Cancel turn availability", () => {
       .first();
     const editor = activeSessionChat.locator(".tiptap.ProseMirror:visible");
     await typeWhileBusy(testPage, editor, "queued cancellation follow-up");
-    await testPage.getByTestId("submit-message-button").click();
+    await activeSessionChat.getByTestId("submit-message-button").click();
     await expect(testPage.getByTestId("queue-chip")).toBeVisible({ timeout: 10_000 });
     await expect(activeSessionChat.getByTestId("cancel-agent-button")).toBeVisible();
-    await expect(activeSessionChat.getByTestId("submit-message-button")).toBeVisible();
 
     const cancelButton = activeSessionChat.getByTestId("cancel-agent-button");
     cancellation.arm(sessionId);

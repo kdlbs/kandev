@@ -1,3 +1,5 @@
+import path from "node:path";
+import fs from "node:fs";
 import { test, expect } from "../../fixtures/test-base";
 import { watchWs } from "../../helpers/causal-waits";
 import {
@@ -127,6 +129,55 @@ test("mobile image previews expand automatically with reachable hide and open ac
   const viewer = testPage.getByTestId("mobile-file-viewer-panel");
   await expect(viewer).toBeVisible();
   await expect(viewer.getByRole("img", { name: RICH_OUTPUT_IMAGE, exact: true })).toBeVisible();
+});
+
+// @covers AC-AGENTS-SHARED-IMAGE-INSPECTION-001.7
+test("mobile image inspection steps between the previews of one output", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const names = ["gallery-first.png", "gallery-second.png"];
+  seedRichOutputImage(seedData.repositoryPath);
+  for (const name of names) {
+    fs.copyFileSync(
+      path.join(seedData.repositoryPath, RICH_OUTPUT_IMAGE),
+      path.join(seedData.repositoryPath, name),
+    );
+  }
+  const session = await seedRichOutputTask({
+    page: testPage,
+    apiClient,
+    seedData,
+    title: "Phone image gallery",
+    payload: {
+      version: 2,
+      catalog_version: 1,
+      title: "Screenshots",
+      spec: {
+        root: "row",
+        elements: {
+          row: { type: "Stack", props: { direction: "horizontal" }, children: ["a", "b"] },
+          a: { type: "FilePreview", props: { path: names[0], title: names[0] }, children: [] },
+          b: { type: "FilePreview", props: { path: names[1], title: names[1] }, children: [] },
+        },
+      },
+    },
+  });
+  const images = session.activeChat().getByTestId("rich-output-file").locator("img");
+  await expect(images).toHaveCount(2);
+
+  await session
+    .activeChat()
+    .getByRole("button", { name: `Open ${names[0]}` })
+    .tap();
+  const dialog = testPage.getByRole("dialog", { name: "Image preview" });
+  const shown = (name: string) => dialog.getByRole("img", { name: new RegExp(name) });
+  await expect(shown(names[0])).toBeVisible();
+  await dialog.getByTestId("question-image-next").tap();
+  await expect(shown(names[1])).toBeVisible();
+  await dialog.getByTestId("question-image-previous").tap();
+  await expect(shown(names[0])).toBeVisible();
 });
 
 test("mobile rich output stays contained and opens the native file viewer", async ({

@@ -263,6 +263,7 @@ function buildEditorAreaProps(
     addFiles: s.addFiles,
     fileInputRef: s.fileInputRef,
     showRequestChangesTooltip: p.showRequestChangesTooltip,
+    isStarting: p.isStarting,
     isAgentBusy: p.isAgentBusy || !!(p.pendingClarification && p.onClarificationResolved),
     canCancelAgent:
       p.showCancelAgent !== false &&

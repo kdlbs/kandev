@@ -76,7 +76,7 @@ describe("TaskItem phone context", () => {
     expect(screen.queryByTestId(WAITING_FOR_INPUT_ICON_TEST_ID)).toBeNull();
   });
 
-  it("uses a green running icon and distinct Question label when input is pending", () => {
+  it("uses a yellow running icon and distinct Question label when input is pending", () => {
     usePhoneViewport();
     renderTaskItem({
       taskId: PHONE_TASK_ID,
@@ -87,7 +87,7 @@ describe("TaskItem phone context", () => {
 
     expect(screen.getByTestId(MOBILE_TASK_ACTIVITY_TEST_ID).textContent).toContain("Question");
     expect(screen.getByTestId(RUNNING_ICON_TEST_ID).getAttribute("class")).toContain(
-      "text-green-500",
+      "text-yellow-500",
     );
     expect(screen.queryByTestId(WAITING_FOR_INPUT_ICON_TEST_ID)).toBeNull();
   });
@@ -153,7 +153,7 @@ describe("TaskItem phone context", () => {
     expect(screen.queryByText(/in progress/i)).toBeNull();
     expect(screen.queryByText("Idle")).toBeNull();
     const spinner = screen.getByTestId(RUNNING_ICON_TEST_ID);
-    expect(spinner.className).toContain("text-green-500");
+    expect(spinner.className).toContain("text-yellow-500");
     expect(spinner.parentElement?.getAttribute("role")).toBe("img");
     expect(spinner.parentElement?.getAttribute("aria-label")).toMatch(/in progress/i);
   });

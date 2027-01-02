@@ -55,8 +55,7 @@ export type TaskStateIconProps = {
   runningSubtaskCount?: number;
   accessibleLabel?: string;
   showBackgroundTooltip?: boolean;
-  /** Phone task rows use a green running signal and suppress coarse wait state. */
-  greenRunning?: boolean;
+  /** Phone task rows show input requests beside the workflow step. */
   suppressGenericPendingInput?: boolean;
 };
 
@@ -233,7 +232,6 @@ function resolveActiveTaskIcon({
   quotaWait,
   accessibleLabel,
   showBackgroundTooltip = false,
-  greenRunning = false,
   suppressGenericPendingInput = false,
 }: TaskStateIconProps) {
   const directActivity = resolveDirectActivityTaskIcon({
@@ -243,7 +241,6 @@ function resolveActiveTaskIcon({
     parkedOnBackgroundWork,
     accessibleLabel,
     showBackgroundTooltip,
-    greenRunning,
   });
   if (directActivity) return directActivity;
 
@@ -275,7 +272,6 @@ function resolveDirectActivityTaskIcon({
   parkedOnBackgroundWork,
   accessibleLabel,
   showBackgroundTooltip = false,
-  greenRunning = false,
 }: Pick<
   TaskStateIconProps,
   | "hasPendingClarification"
@@ -284,7 +280,6 @@ function resolveDirectActivityTaskIcon({
   | "parkedOnBackgroundWork"
   | "accessibleLabel"
   | "showBackgroundTooltip"
-  | "greenRunning"
 >) {
   if (hasPendingPermission ?? false) {
     return withAccessibleLabel(
@@ -308,10 +303,7 @@ function resolveDirectActivityTaskIcon({
   }
   if (foregroundActivity === "generating") {
     return withAccessibleLabel(
-      <TaskRunningIcon
-        phase="running"
-        className={`mt-[1px] h-3.5 w-3.5 shrink-0 ${greenRunning ? "text-green-500" : "text-yellow-500"}`}
-      />,
+      <TaskRunningIcon phase="running" className="mt-[1px] h-3.5 w-3.5 shrink-0 text-yellow-500" />,
       accessibleLabel,
     );
   }
@@ -347,7 +339,6 @@ function TaskStateIconContent(props: TaskStateIconProps) {
     quotaWait,
     accessibleLabel,
     showBackgroundTooltip = false,
-    greenRunning = false,
     suppressGenericPendingInput = false,
   } = props;
   const activeIcon = resolveActiveTaskIcon({
@@ -365,7 +356,6 @@ function TaskStateIconContent(props: TaskStateIconProps) {
     quotaWait,
     accessibleLabel,
     showBackgroundTooltip,
-    greenRunning,
     suppressGenericPendingInput,
   });
   if (activeIcon) return activeIcon;
@@ -395,7 +385,6 @@ function TaskStateIconContent(props: TaskStateIconProps) {
       state={state}
       isOnLastWorkflowStep={isOnLastWorkflowStep}
       accessibleLabel={accessibleLabel}
-      greenRunning={greenRunning}
     />
   );
 }
@@ -405,10 +394,9 @@ function TaskSessionStateIcon({
   state,
   isOnLastWorkflowStep,
   accessibleLabel,
-  greenRunning,
 }: Pick<
   TaskStateIconProps,
-  "sessionState" | "state" | "isOnLastWorkflowStep" | "accessibleLabel" | "greenRunning"
+  "sessionState" | "state" | "isOnLastWorkflowStep" | "accessibleLabel"
 >) {
   if (sessionState === "IDLE" && state !== "SCHEDULING") {
     return <TaskReadyIcon accessibleLabel={accessibleLabel} />;
@@ -424,10 +412,7 @@ function TaskSessionStateIcon({
   }
   if (computeIsInProgress(state, sessionState)) {
     return withAccessibleLabel(
-      <TaskRunningIcon
-        phase="running"
-        className={`mt-[1px] h-3.5 w-3.5 shrink-0 ${greenRunning ? "text-green-500" : "text-yellow-500"}`}
-      />,
+      <TaskRunningIcon phase="running" className="mt-[1px] h-3.5 w-3.5 shrink-0 text-yellow-500" />,
       accessibleLabel,
     );
   }

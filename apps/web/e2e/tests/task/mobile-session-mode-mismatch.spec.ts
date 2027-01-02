@@ -32,7 +32,6 @@ test.describe("session mode mismatch on mobile", () => {
     });
     const { session_id: sessionId } = await apiClient.seedTaskSession(task.task_id, {
       state: "WAITING_FOR_INPUT",
-      agentProfileId: seedData.agentProfileId,
     });
 
     // This synthetic mismatch has no provider process that can replace its mode snapshot.
@@ -55,15 +54,16 @@ test.describe("session mode mismatch on mobile", () => {
     }, sessionId);
 
     const leftActions = testPage.getByTestId("mobile-chat-toolbar-left-actions");
-    const trigger = leftActions.getByTestId("model-config-trigger");
+    await expect(leftActions.getByTestId("session-mode-selector")).toHaveCount(0);
+    const trigger = leftActions.getByTestId("phone-composer-more");
     await trigger.tap();
-    const mode = testPage.getByTestId("session-mode-selector");
+    const picker = testPage.getByRole("dialog", { name: "More actions" });
+    const mode = picker.getByTestId("session-mode-selector");
     await expect(mode).toContainText("Default");
+    await expect(picker).toContainText("Requested Bypass Permissions, running in Default.");
     await mode.tap();
 
-    const picker = testPage.getByRole("dialog");
     await expect(picker).toBeVisible();
-    await expect(picker).toContainText("Requested Bypass Permissions, running in Default.");
     await expect(picker).toContainText("Bypass Permissions");
     await expect(picker).toContainText("Default");
 
@@ -71,7 +71,7 @@ test.describe("session mode mismatch on mobile", () => {
     await waitForFiniteAnimations(picker);
     await expectTouchSquareControl(close);
     await prCapture.screenshot("phone-session-mode-close-target", {
-      caption: "Phone permission-mode picker with a touch-sized close target.",
+      caption: "Phone permission-mode choices in More with a touch-sized close target.",
     });
     await close.tap();
     await expect(picker).not.toBeVisible();
@@ -88,7 +88,7 @@ test.describe("session mode mismatch on mobile", () => {
     });
     await trigger.tap();
     await mode.tap();
-    const scrollArea = picker.getByTestId("model-config-sheet-scroll");
+    const scrollArea = picker.locator("[data-vaul-no-drag]");
     await expect(scrollArea).toBeVisible();
     await waitForFiniteAnimations(picker);
     const scrollStyle = await scrollArea.evaluate((element) => ({

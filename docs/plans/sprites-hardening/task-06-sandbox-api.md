@@ -123,10 +123,12 @@ result for each, and tests a token with a real command.
 
 The most likely failure is a name check that an encoded path or a WebSocket request avoids.
 The second scenario sends invalid names through all three routes.
+Run the probe cancellation test under the race detector. The v1 WebSocket can still deliver output after the command returns on cancellation, so command output must be captured as a synchronized snapshot.
 
 ```bash
 (cd apps/backend && go test -trimpath ./internal/sprites -count=1 -timeout=180s)
 (cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run '^(TestSpritesProbe|TestSpritesExecutorTracks)' -count=1 -timeout=180s)
+(cd apps/backend && go test -race -trimpath -tags fts5 ./internal/agent/runtime/lifecycle -run '^TestSpritesProbeDeletesAfterCommandCancellation$' -count=25 -timeout=90s)
 (cd apps/backend && go test -trimpath ./internal/task/repository/sqlite -run 'SpriteNamesInUse|Sandbox' -count=1 -timeout=180s)
 ```
 
