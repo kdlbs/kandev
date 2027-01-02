@@ -123,14 +123,36 @@ export function createSettingsTargetRegistry(
 export function revealSettingsTarget(element: HTMLElement, options: RevealOptions = {}): void {
   openEnclosingDetails(element);
   const reducedMotion = options.reducedMotion ?? prefersReducedMotion();
-  element.scrollIntoView?.({
-    behavior: reducedMotion ? "auto" : "smooth",
-    block: "center",
-  });
+  scrollSettingsTarget(element, reducedMotion ? "auto" : "smooth");
 
   focusTargetWithin(element);
   restartTargetHighlight(element, options.highlightDurationMs ?? DEFAULT_HIGHLIGHT_DURATION_MS);
   keepTargetCentered(element, options.settleDurationMs ?? DEFAULT_SETTLE_DURATION_MS);
+}
+
+function scrollSettingsTarget(element: HTMLElement, behavior: ScrollBehavior): void {
+  settingsTargetScrollElement(element).scrollIntoView?.({ behavior, block: "center" });
+}
+
+function settingsTargetScrollElement(element: HTMLElement): HTMLElement {
+  const markedControl = element.querySelector<HTMLElement>(`[${SETTINGS_TARGET_FOCUS_ATTRIBUTE}]`);
+  if (
+    !markedControl ||
+    element.getBoundingClientRect().height <= settingsScrollAreaHeight(element)
+  ) {
+    return element;
+  }
+  return markedControl;
+}
+
+function settingsScrollAreaHeight(element: HTMLElement): number {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const style = window.getComputedStyle(node);
+    if (/^(auto|scroll|overlay)$/.test(style.overflowY) && node.clientHeight > 0) {
+      return node.clientHeight;
+    }
+  }
+  return document.documentElement.clientHeight || window.innerHeight;
 }
 
 function openEnclosingDetails(element: HTMLElement): void {
@@ -165,7 +187,7 @@ function keepTargetCentered(element: HTMLElement, durationMs: number): void {
       baselines.set(entry.target, size);
     }
     if (shifted && element.isConnected) {
-      element.scrollIntoView?.({ behavior: "auto", block: "center" });
+      scrollSettingsTarget(element, "auto");
     }
   });
   for (let node: HTMLElement | null = element; node; node = node.parentElement) {

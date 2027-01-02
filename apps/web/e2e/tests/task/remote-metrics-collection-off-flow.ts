@@ -68,8 +68,12 @@ export async function openCollectionSettingFromTaskCloud(
     await expect(page).toHaveURL(/\/settings\/preferences\/appearance#setting-resource-metrics$/);
     const target = page.locator('[data-settings-target="setting-resource-metrics"]');
     await expect(target).toHaveAttribute("data-settings-target-highlight", "true");
-    await expect(target).toBeInViewport();
-    await expect(target.locator("#collect-execution-metrics")).toBeEnabled();
+    const collectionSwitch = target.locator("#collect-execution-metrics");
+    await expect(collectionSwitch).toBeEnabled();
+    await expect(collectionSwitch).toBeInViewport();
+    await capture.screenshot(`resource-collection-on-setting-${phone ? "phone" : "desktop"}`, {
+      caption: "The collection setting switch is visible after opening it from the task cloud",
+    });
   } finally {
     await api.rawRequest("PATCH", "/api/v1/user/settings", {
       system_metrics_display: before.system_metrics_display,

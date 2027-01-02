@@ -123,20 +123,20 @@ Task 11 tightens the existing desktop and phone browser tests for **Turn on**.
 ## Work orders
 
 - [x] [01: Role authority](task-01-role-authority.md)
-- [ ] [02: Prepared start actor](task-02-prepared-start-actor.md)
+- [x] [02: Prepared start actor](task-02-prepared-start-actor.md)
 - [x] [03: Restart turn changes](task-03-restart-turn-changes.md)
-- [ ] [04: Clone source check](task-04-clone-source-check.md)
-- [ ] [05: First-start refresh](task-05-first-start-refresh.md)
-- [ ] [06: SSH branch identity](task-06-ssh-branch-identity.md)
-- [ ] [07: Retained question](task-07-retained-question.md)
-- [ ] [08: Dead process check](task-08-dead-process-check.md)
-- [ ] [09: Wait for the restart restore](task-09-restore-wait.md)
-- [ ] [10: Explain answers that cannot be sent yet](task-10-restore-messages.md)
-- [ ] [11: Collection switch visible](task-11-metrics-switch-visible.md)
+- [x] [04: Clone source check](task-04-clone-source-check.md)
+- [x] [05: First-start refresh](task-05-first-start-refresh.md)
+- [x] [06: SSH branch identity](task-06-ssh-branch-identity.md)
+- [x] [07: Retained question](task-07-retained-question.md)
+- [x] [08: Dead process check](task-08-dead-process-check.md)
+- [x] [09: Wait for the restart restore](task-09-restore-wait.md)
+- [x] [10: Explain answers that cannot be sent yet](task-10-restore-messages.md)
+- [x] [11: Collection switch visible](task-11-metrics-switch-visible.md)
 
 ## Verification results
 
-Pending.
+All eleven work orders passed their current implementation scenarios. Focused Go, Vitest, desktop Playwright, and phone Playwright results are recorded in each work order. Changed-file formatting and Go lint pass.
 
 ## Risks
 
