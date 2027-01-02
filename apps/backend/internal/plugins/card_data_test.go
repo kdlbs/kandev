@@ -157,12 +157,20 @@ func TestCardDataLimitsKeysAndBytes(t *testing.T) {
 	claim, _ := claimAndEnter(t, totalStore, author, "browser", totalLive.Pending.Operation)
 	_, err = totalStore.Confirm(context.Background(), author, "browser", claim.Operation, claim.Handle)
 	require.NoError(t, err)
+	largerThanOldLimit, err := json.Marshal(strings.Repeat("x", 64<<10))
+	require.NoError(t, err)
+	_, err = saveCardDataForTest(t, totalStore, author, CardDataRequest{ID: totalCandidate.ID, Key: "over-32k", Value: largerThanOldLimit})
+	require.NoError(t, err)
+	_, err = saveCardDataForTest(t, totalStore, author, CardDataRequest{ID: totalCandidate.ID, Key: "over-32k", BaseRevision: 1, Value: json.RawMessage(`null`)})
+	require.NoError(t, err)
+
 	halfValue, err := json.Marshal(strings.Repeat("x", cardSavedMaxBytes/2))
 	require.NoError(t, err)
 	_, err = saveCardDataForTest(t, totalStore, author, CardDataRequest{ID: totalCandidate.ID, Key: "first", Value: halfValue})
 	require.NoError(t, err)
 	_, err = saveCardDataForTest(t, totalStore, author, CardDataRequest{ID: totalCandidate.ID, Key: "second", Value: halfValue})
 	require.ErrorIs(t, err, ErrDraftValidation)
+	require.Equal(t, 256<<10, cardSavedMaxBytes)
 }
 
 func TestCardDataRejectsBadKeysAndCardsWithoutLiveVersion(t *testing.T) {
