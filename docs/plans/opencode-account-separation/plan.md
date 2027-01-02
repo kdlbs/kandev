@@ -73,8 +73,8 @@ REQ-AGENTS-PROFILE-DISCOVERY-005 adds it.
 
 ## UI mocks
 
-Source: [mocks.html](mocks.html). Before is drawn from the checked source of
-`profile-form-fields.tsx` and `profile-capabilities-row.tsx`.
+The user approved these mocks. Their source stays outside the repository, so the
+required structure below is the durable record.
 
 - `UI-01: Saved login warning, desktop` covers AC-AGENTS-PROFILE-DISCOVERY-005.1
   and 005.5.
@@ -109,9 +109,11 @@ at the network boundary. The Go test covers the real command and parsing.
 
 Implementation checks passed on the current `main` base. Account scoping and
 saved-login handling passed focused Go tests; the profile hook, typecheck,
-locales, docs, and desktop and phone E2E journeys passed. Native OpenCode was
-observed on Linux for the standalone export; managed runtime and other operating
-systems remain covered by tests rather than a local CLI smoke test.
+locales, docs, and desktop and phone E2E journeys passed. Review ran native
+OpenCode 2.6.7 on Linux through the real probe endpoint with a synthetic login:
+the warning appeared only with both a key and that login, and no credential data
+reached a response or instance file. Managed runtime and other operating systems
+remain covered by tests rather than a local CLI smoke test.
 
 ## Risks
 

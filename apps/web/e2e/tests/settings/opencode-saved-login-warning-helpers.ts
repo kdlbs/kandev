@@ -150,6 +150,13 @@ export async function exerciseOpenCodeSavedLoginWarning(
   await expect(warning).toContainText("OpenCode can use your saved login instead of this key");
   await expect(warning).toContainText("OPENCODE_API_KEY");
   await expect(warning).toContainText("XDG_DATA_HOME");
+  await expect
+    .poll(() =>
+      warning
+        .locator("code")
+        .evaluateAll((names) => names.map((name) => name.getClientRects().length)),
+    )
+    .toEqual([1, 1]);
   if (capture?.capturing)
     await capture.screenshot("opencode-saved-login-warning", { fullPage: isPhone });
   if (isPhone) await assertNoDocumentHorizontalOverflow(page, "OpenCode saved-login warning");

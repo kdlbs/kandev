@@ -407,8 +407,8 @@ function OpenCodeSavedLoginWarning({ visible }: { visible: boolean }) {
             i18nKey="agents:opencodeSavedLoginWarningDescription"
             values={{ apiKey: OPENCODE_API_KEY_NAME, dataHome: XDG_DATA_HOME_NAME }}
           >
-            <code className="break-all text-xs" />
-            <code className="break-all text-xs" />
+            <code className="text-xs" />
+            <code className="text-xs" />
           </Trans>
         </p>
       </div>

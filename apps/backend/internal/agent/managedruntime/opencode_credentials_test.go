@@ -12,27 +12,6 @@ func TestOpenCodeCredentialCommandRejectsOtherOperations(t *testing.T) {
 	}
 }
 
-func TestOpenCodeCredentialExportSupportIncludesDetectedNativeV2(t *testing.T) {
-	for _, test := range []struct {
-		name    string
-		runtime OpenCodeRuntime
-		want    bool
-	}{
-		{"managed v2 floor", OpenCodeRuntime{Family: OpenCodeFamilyV2, Source: OpenCodeSourceManaged, Version: "2.1.2"}, true},
-		{"native v2 floor", OpenCodeRuntime{Family: OpenCodeFamilyV2, Source: OpenCodeSourceNative, Version: "2.1.2"}, true},
-		{"managed old v2", OpenCodeRuntime{Family: OpenCodeFamilyV2, Source: OpenCodeSourceManaged, Version: "2.1.1"}, false},
-		{"native v1", OpenCodeRuntime{Family: OpenCodeFamilyV1, Source: OpenCodeSourceNative, Version: "2.8.0"}, false},
-		{"prerelease", OpenCodeRuntime{Family: OpenCodeFamilyV2, Source: OpenCodeSourceNative, Version: "2.2.0-beta.1"}, false},
-		{"unknown source", OpenCodeRuntime{Family: OpenCodeFamilyV2, Source: "unknown", Version: "2.2.0"}, false},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			if got := test.runtime.SupportsCredentialExport(); got != test.want {
-				t.Fatalf("SupportsCredentialExport() = %v, want %v", got, test.want)
-			}
-		})
-	}
-}
-
 // @covers AC-EXECUTORS-OPENCODE-AUTH-001.9
 func TestOpenCodeCredentialRuntimeMetadata(t *testing.T) {
 	for _, tc := range []struct {

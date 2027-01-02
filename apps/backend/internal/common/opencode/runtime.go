@@ -56,14 +56,6 @@ func (r Runtime) CredentialCommand(operation string) ([]string, error) {
 	return args, nil
 }
 
-// SupportsCredentialExport reports whether the runtime can safely run the
-// standalone auth export command, including a detected native V2 runtime.
-func (r Runtime) SupportsCredentialExport() bool {
-	return r.Family == FamilyV2 &&
-		(r.Source == SourceManaged || r.Source == SourceNative) &&
-		SupportsCredentials(r.Version)
-}
-
 // CredentialStoreCommand asks the public CLI for its effective database path.
 func (r Runtime) CredentialStoreCommand() ([]string, error) {
 	args, err := r.CredentialCommand("export")

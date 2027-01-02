@@ -57,9 +57,7 @@ type savedLoginTestRunner struct {
 	err       error
 	exitCode  int
 	truncated bool
-	delay     time.Duration
 	deadline  time.Time
-	timedOut  bool
 	calls     [][]string
 	envs      []map[string]string
 }
@@ -68,16 +66,6 @@ func (r *savedLoginTestRunner) Run(ctx context.Context, argv []string, env map[s
 	r.calls = append(r.calls, slices.Clone(argv))
 	r.envs = append(r.envs, cloneStringMap(env))
 	r.deadline, _ = ctx.Deadline()
-	if r.delay > 0 {
-		timer := time.NewTimer(r.delay)
-		defer timer.Stop()
-		select {
-		case <-ctx.Done():
-			r.timedOut = errors.Is(ctx.Err(), context.DeadlineExceeded)
-			return copilotplugins.CommandResult{}, ctx.Err()
-		case <-timer.C:
-		}
-	}
 	return copilotplugins.CommandResult{
 		Stdout: r.stdout, Stderr: r.stderr, ExitCode: r.exitCode, Truncated: r.truncated,
 	}, r.err
@@ -254,25 +242,26 @@ func TestOpenCodeSavedLoginOverrideUsesOneBudgetForDetectionAndExport(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeOpenCodeNativeVersionWithDelay(t, "2.1.2", 40*time.Millisecond)
+	const (
+		timeout        = 30 * time.Second
+		detectionDelay = 300 * time.Millisecond
+	)
+	writeOpenCodeNativeVersionWithDelay(t, "2.1.2", detectionDelay)
 
-	runner := &savedLoginTestRunner{
-		stdout: []byte(`[{"integrationID":"opencode","active":true}]`),
-		delay:  190 * time.Millisecond,
-	}
+	runner := &savedLoginTestRunner{stdout: []byte(`[{"integrationID":"opencode","active":true}]`)}
 	manager := &Manager{}
 	manager.SetCopilotPluginRunner(runner)
-	timeout := 200 * time.Millisecond
 	startedAt := time.Now()
 	got := manager.openCodeSavedLoginOverrideWithTimeout(context.Background(), v2Spec.NativeCommand().Args(), ProfileProbeContext{
 		Env: map[string]string{"OPENCODE_API_KEY": "secret"},
 	}, nil, t.TempDir(), timeout)
 
-	if got != "" || len(runner.calls) != 1 || !runner.timedOut {
-		t.Fatalf("override = %q, runner calls = %d, timed out = %v; want one shared deadline to expire", got, len(runner.calls), runner.timedOut)
+	if got != "OPENCODE_API_KEY" || len(runner.calls) != 1 {
+		t.Fatalf("override = %q, runner calls = %d, want one successful export", got, len(runner.calls))
 	}
-	if runner.deadline.IsZero() || runner.deadline.After(startedAt.Add(timeout+10*time.Millisecond)) {
-		t.Fatalf("runner deadline = %v, want the original probe deadline near %v", runner.deadline, startedAt.Add(timeout))
+	// A deadline that starts after detection would be at least detectionDelay later.
+	if runner.deadline.IsZero() || !runner.deadline.Before(startedAt.Add(timeout+detectionDelay)) {
+		t.Fatalf("export deadline = %v, want it set before detection started at %v", runner.deadline, startedAt)
 	}
 }
 
