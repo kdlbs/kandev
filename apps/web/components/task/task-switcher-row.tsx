@@ -45,6 +45,7 @@ export type TaskRowProps = {
   onEditTask?: (task: TaskSwitcherItem) => void;
   onRenameTask?: (taskId: string, currentTitle: string) => void;
   onArchiveTask?: (taskId: string, opts?: { cascade?: boolean }) => void;
+  onUnarchiveTask?: (taskId: string) => void;
   onCreateSubtask?: (taskId: string, taskTitle: string) => void;
   onDeleteTask?: (taskId: string) => void;
   onDetachTask?: (taskId: string) => void;
@@ -61,6 +62,7 @@ export type TaskRowProps = {
   isPinned?: boolean;
   pinnedTaskIds?: string[];
   deletingTaskId?: string | null;
+  unarchivingTaskIds?: ReadonlySet<string>;
   selectedTaskIds?: Set<string>;
   onToggleSelectTask?: (taskId: string, occurrenceKey?: string) => void;
   onSelectTaskRange?: (taskId: string, occurrenceKey?: string) => void;
@@ -101,6 +103,8 @@ function getContextMenuProps(props: SelectedTaskRowProps, isArchived: boolean) {
     onEditTask: archiveAware(props.onEditTask, isArchived),
     onRenameTask: archiveAware(props.onRenameTask, isArchived),
     onArchiveTask: archiveAware(props.onArchiveTask, isArchived),
+    onUnarchiveTask: isArchived ? props.onUnarchiveTask : undefined,
+    isUnarchiving: props.unarchivingTaskIds?.has(props.task.id) ?? false,
     onCreateSubtask: archiveAware(props.onCreateSubtask, isArchived),
     onDeleteTask: props.onDeleteTask,
     onDetachTask: archiveAware(props.onDetachTask, isArchived),
@@ -145,6 +149,7 @@ type TaskRowItemProps = Pick<
   | "onToggleSelectTask"
   | "onSelectTaskRange"
   | "deletingTaskId"
+  | "unarchivingTaskIds"
   | "isPinned"
   | "stepsByWorkflowId"
 > & { isArchived: boolean; archiveConfirmation?: ReactNode; flag?: ReactNode };

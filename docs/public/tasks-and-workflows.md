@@ -1731,12 +1731,13 @@ worktree keeps that task folder until reclamation can finish.
 | Git worktree  | Removes Kandev-owned worktrees and all local changes during archive cleanup. Kandev removes a managed local branch only when its exact head is integrated; unpublished, external, ambiguous, shared, or borrowed work remains. Remote branches are untouched.                  |
 | Local Docker  | Attempts to stop and remove the container; the host repository remains.                                                                                                                                                                                                        |
 | Kubernetes    | Deletes only the recorded Pod and Kandev-managed PVC after exact UID and ownership checks. An existing claim is retained.                                                                                                                                                      |
-| Remote Docker | Attempts to stop and remove the remote container; the host checkout remains untouched, and uncommitted work inside the container is lost.                                                                                                                               |
+| Remote Docker | Attempts to stop and remove the remote container; the host checkout remains untouched, and uncommitted work inside the container is lost.                                                                                                                                      |
 | Sprites       | Attempts to destroy the sandbox; if cleanup succeeds, uncommitted sandbox work is lost.                                                                                                                                                                                        |
 | SSH           | Attempts to stop the remote session runtime. The task directory stays by default; an enabled profile can reclaim it after terminal archive or delete. Reclamation can remove ignored files, including secrets. See [SSH cleanup](executors.md#repository-sources-and-cleanup). |
 
 The archive confirmation is on by default in **Settings → Preferences → Task Behavior → Tasks → Archiving**.
 
+- The confirmation checks task worktrees without delaying the archive action. It lists each affected worktree by repository and, when a repository has multiple task branches, by branch. It shows a changed-file count or says when a worktree could not be checked; it does not show file paths. Unstarted subtasks that use the parent workspace are also listed because they cannot start while the parent is archived.
 - For a Git worktree, expand **What happens to branches?** to see which branches Kandev keeps or may remove. Archiving deletes local changes in the worktree.
 - When you archive one parent task, **Also archive all subtasks** is off by default. Choose **Archive task** to leave subtasks active. Select the checkbox and choose **Archive all** to include every subtask, including nested ones.
 - Task MCP archive and delete actions affect only the selected task. They do not offer the cascade option.
@@ -1744,13 +1745,14 @@ The archive confirmation is on by default in **Settings → Preferences → Task
 
 **Restore**
 
-1. Open **List**, select **Archived**, and choose **Unarchive**. Cmd/Ctrl+K also offers **Go to archived tasks**. You can unarchive an open task on desktop or phone.
+1. Open **List**, select **Archived**, and choose **Unarchive**. Cmd/Ctrl+K also offers **Go to archived tasks**. You can unarchive an open task on desktop or phone. Archived task rows have **Unarchive** in their action menu, before **Delete**; the open task's action menu offers it too.
 2. If the parent was archived with its children, Kandev restores those children too.
-3. After unarchive, Kandev checks the existing session once and follows the normal start preference. It can resume that session or restore the worktree while keeping the session and environment identity.
+3. Kandev waits for archive cleanup already in progress before it restores the task, for up to 20 seconds. If cleanup is still running after that, wait briefly and choose **Unarchive** again. A retry is safe if the first response was lost.
+4. After unarchive, Kandev checks each recorded repository branch and follows the normal start preference. It keeps an available local branch or restores one from its recorded commit. A branch found only in the last fetched remote state is checked again when the next session prepares its worktree. If a branch is missing, the next session checks the remote. If it cannot restore the branch, the task offers a recovery action to continue on a new branch from its recorded base; it does not switch branches automatically. Kandev reports changed or unchecked branches in the result without blocking the task restore.
 
 If **Prevent auto-start on open** is on, select **Start agent** to begin recovery.
 
-While archived, a task keeps its history. Kandev does not start its agent or restore its workspace. If unarchive fails, the task stays archived.
+While archived, a task keeps its history. Kandev does not start its agent or restore its workspace. The result can also report stored workspace files that could not be restored; it does not include their paths. If unarchive fails before the task is active, it stays archived.
 
 Select an archived task to read its saved conversation in the current page. Archived conversations are read-only. Kandev does not launch, prepare, or resume an agent while you browse them. Unarchive the task to use its normal start or resume actions.
 
@@ -1765,9 +1767,9 @@ After a reload, Quick Chat checks the saved creation status but does not submit 
 <details>
 <summary>Worktree recovery after archive</summary>
 
-For worktree tasks, Kandev keeps the environment identity and either retains the local branch or records its exact integrated head before safe compaction. A later session restores a missing managed branch from that head, then tries `origin`. If neither source has the branch, it starts from the base branch. Recovery does not rewrite ambiguous multi-row repository attachments. Kandev recreates removed worktree directories, containers, and sandboxes on a later launch.
+For worktree tasks, Kandev keeps the environment identity and either retains the local branch or records its exact integrated head before safe compaction. A later session restores a missing managed branch from that head, then checks `origin`. If neither source has the branch, Kandev reports it as unavailable and offers an explicit recovery action to continue on a new branch from the recorded base; it does not switch branches automatically. Recovery does not rewrite ambiguous multi-row repository attachments. Kandev recreates removed worktree directories, containers, and sandboxes on a later launch.
 
-Unarchiving a task cancels a pending worktree recheck. If the recheck is already running, Kandev rejects the unarchive because removal is active; retry once cleanup stops.
+Unarchiving a task cancels a pending worktree recheck. If cleanup has already claimed the worktree, unarchive waits for it to stop before restoring the task. If the wait times out, the task stays archived and you can retry after cleanup settles.
 
 </details>
 

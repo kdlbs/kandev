@@ -104,6 +104,10 @@ func handleNotFound(c *gin.Context, log *logger.Logger, err error, fallback stri
 }
 
 func handleTaskMutationHTTPError(c *gin.Context, err error) bool {
+	if errors.Is(err, service.ErrArchiveCleanupStillRunning) {
+		c.JSON(http.StatusConflict, gin.H{errorDetailKeyErrorCode: "archive_cleanup_in_progress"})
+		return true
+	}
 	if errors.Is(err, taskrepository.ErrTaskHierarchyConflict) {
 		c.JSON(http.StatusConflict, taskErrorBody(err))
 		return true

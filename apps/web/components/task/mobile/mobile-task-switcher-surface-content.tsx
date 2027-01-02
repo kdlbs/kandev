@@ -115,6 +115,7 @@ function buildMobileTaskListSurfaceActions({
   | "onEditTask"
   | "onRenameTask"
   | "onArchiveTask"
+  | "onUnarchiveTask"
   | "onDeleteTask"
   | "onDetachTask"
   | "onLinkPullRequest"
@@ -128,6 +129,8 @@ function buildMobileTaskListSurfaceActions({
     onEditTask: surfaceAction(presentation, onOpenChange, edit.handleEditTask),
     onRenameTask: surfaceAction(presentation, onOpenChange, rename.handleRenameTask),
     onArchiveTask: surfaceAction(presentation, onOpenChange, actions.handleArchiveTask),
+    // Unarchiving changes list membership but must keep the phone switcher open.
+    onUnarchiveTask: actions.handleUnarchiveTask,
     onDeleteTask: surfaceAction(presentation, onOpenChange, actions.handleDeleteTask),
     onDetachTask: surfaceAction(presentation, onOpenChange, actions.handleDetachTask),
     onLinkPullRequest: surfaceAction(
@@ -418,6 +421,7 @@ export function TaskSwitcherSurfaceContent({
               onSelectTask={actions.handleSelectTask}
               {...mobileMoveActions(presentation, moveOptions, onOpenChange)}
               {...taskListActions}
+              unarchivingTaskIds={actions.unarchivingTaskIds}
               onCreateSubtask={onCreateSubtask}
               onNestTask={actions.handleNestTask}
               deletingTaskId={actions.deletingTaskId}

@@ -49,6 +49,7 @@ import {
 import { TaskLoadProgressState } from "@/components/task/task-load-progress-state";
 import { TaskRemovalBoundary } from "@/components/task/task-removal-boundary";
 import { GridSpinner } from "@/components/grid-spinner";
+import { useTaskDetailsUnarchiveRefresh } from "@/hooks/domains/task/use-task-details-unarchive-refresh";
 
 type TaskPageContentProps = {
   task: Task | null;
@@ -350,13 +351,7 @@ export function useTaskDetails(activeTaskId: string | null, initialTask: Task | 
     effectiveTaskId,
   );
 
-  const onTaskUnarchived = useCallback(
-    (taskId: string) => {
-      if (effectiveTaskId !== taskId) return;
-      void loadTaskDetails(true, taskId, false, true);
-    },
-    [effectiveTaskId, loadTaskDetails],
-  );
+  const onTaskUnarchived = useTaskDetailsUnarchiveRefresh(effectiveTaskId, loadTaskDetails);
   const isTemporaryTaskReadError =
     navigationReadState.exhausted ||
     (taskLoadError !== null && isTemporaryTaskNavigationError(taskLoadError));

@@ -2967,16 +2967,13 @@ func (s *Service) markOrphanedInheritParentChildren(ctx context.Context, archive
 // by-task-id environment lookup finds that row first and never falls
 // through to the (now-gone) inherited one.
 func (s *Service) markOrphanedInheritParentChild(ctx context.Context, archived, child *models.Task) {
-	if child == nil || taskWorkspaceMode(child.Metadata) != workspaceModeInheritParent {
-		return
-	}
-	ownEnv, err := s.taskEnvironments.GetTaskEnvironmentByTaskID(ctx, child.ID)
+	shouldMark, err := isUnmaterializedInheritParentChild(ctx, s.taskEnvironments, child)
 	if err != nil {
 		s.logger.Warn("check child task environment for orphan marking failed",
 			zap.String("task_id", child.ID), zap.String("parent_task_id", archived.ID), zap.Error(err))
 		return
 	}
-	if ownEnv != nil {
+	if !shouldMark {
 		return
 	}
 
@@ -4613,7 +4610,7 @@ func (s *Service) filterSharedWorktreesForTaskCleanup(
 	for _, wt := range worktrees {
 		count, err := guard.CountActiveWorktreeReferences(ctx, wt.ID, excludedSessionIDs)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("count active references for worktree %s: %w", wt.ID, err))
+			errs = append(errs, &worktreeReferenceCountError{WorktreeID: wt.ID, Err: err})
 			continue
 		}
 		if count == 0 {

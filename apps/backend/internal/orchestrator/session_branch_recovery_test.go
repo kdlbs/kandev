@@ -35,6 +35,42 @@ func TestBranchRecoveryErrorPreservesTypedCauseAndDetails(t *testing.T) {
 	require.Contains(t, recoveryErr.Error(), "continue on a new branch")
 }
 
+func TestBranchRecoveryBaseBranchPerAttachment(t *testing.T) {
+	store := branchRecoveryRowsStore{taskRepos: []*models.TaskRepository{
+		{RepositoryID: "repo-shared", CheckoutBranch: "feature/one", BaseBranch: "main-one"},
+		{RepositoryID: "repo-shared", CheckoutBranch: "feature/two", BaseBranch: "main-two"},
+		{RepositoryID: "repo-shared", BaseBranch: "feature/three", CheckoutBranch: ""},
+	}}
+	service := &Service{}
+	index, err := service.branchRecoveryBaseBranches(context.Background(), store, "task-1")
+	require.NoError(t, err)
+	rows := []*models.TaskEnvironmentRepo{
+		{RepositoryID: "repo-shared", BranchSlug: "feature-one", WorktreeID: "wt-one", WorktreeBranch: "feature/one"},
+		{RepositoryID: "repo-shared", BranchSlug: "feature-two", WorktreeID: "wt-two", WorktreeBranch: "feature/two"},
+		{RepositoryID: "repo-shared", BranchSlug: "feature-three", WorktreeID: "wt-three", WorktreeBranch: "feature/three"},
+		{RepositoryID: "repo-shared", BranchSlug: "unmatched", WorktreeID: "wt-unmatched", WorktreeBranch: "feature/other"},
+	}
+
+	snapshots := branchRecoveryRepoSnapshots(rows, index)
+	require.Len(t, snapshots, 4)
+	require.Equal(t, "main-one", snapshots[0].BaseBranch)
+	require.Equal(t, "main-two", snapshots[1].BaseBranch)
+	require.Equal(t, "feature/three", snapshots[2].BaseBranch)
+	require.Empty(t, snapshots[3].BaseBranch)
+}
+
+type branchRecoveryRowsStore struct {
+	taskRepos []*models.TaskRepository
+}
+
+func (s branchRecoveryRowsStore) ListTaskRepositories(context.Context, string) ([]*models.TaskRepository, error) {
+	return s.taskRepos, nil
+}
+
+func (branchRecoveryRowsStore) ListTaskEnvironmentRepos(context.Context, string) ([]*models.TaskEnvironmentRepo, error) {
+	return nil, nil
+}
+
 func TestPersistBranchRecoveryWarningsIsIdempotent(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)

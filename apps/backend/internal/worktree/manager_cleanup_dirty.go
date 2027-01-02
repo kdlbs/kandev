@@ -68,7 +68,7 @@ func (m *Manager) InspectDirtyWorktrees(
 			return nil, fmt.Errorf("pin worktree cleanup path %s: %w", wt.ID, classifyCleanupInspectionError(CleanupInspectionStageOwnership, err))
 		}
 		status, statusErr := m.runBoundedGitInspect(
-			ctx, wt.Path, "status", "--porcelain=v1", "--untracked-files=normal", "-z",
+			ctx, wt.Path, "status", "--porcelain=v1", "--untracked-files=all", "-z",
 		)
 		if pathHandle != nil {
 			_ = pathHandle.Close()

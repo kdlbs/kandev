@@ -23,13 +23,13 @@ import { TaskPluginLinkMenu, selectTaskLinkActions } from "./task-switcher-link-
 import {
   TaskArchiveItem,
   TaskCreateSubtaskItem,
-  TaskDeleteItem,
   TaskDetachItem,
   TaskInterruptionDismissItem,
   TaskRenameItem,
   TaskShowInGraphItem,
   TaskTurnErrorDismissItem,
 } from "./task-switcher-action-items";
+import { SingleRemoveGroup } from "./task-switcher-context-remove-group";
 import {
   useTaskPluginLinkActions,
   type PluginLinkMenuAction,
@@ -64,7 +64,9 @@ type SingleGroupProps = Pick<
   | "onCreateSubtask"
   | "onDetachTask"
   | "onArchiveTask"
+  | "onUnarchiveTask"
   | "onDeleteTask"
+  | "isUnarchiving"
   | "closeMenu"
   | "actingIds"
   | "actingOnSelection"
@@ -227,15 +229,27 @@ function hasSingleMoveGroup({
 }
 
 function hasSingleRemoveGroup({
+  task,
   actingOnSelection,
   onArchiveTask,
+  onUnarchiveTask,
   onBulkArchive,
   onDeleteTask,
 }: Pick<
   SingleSelectionMenuProps,
-  "actingOnSelection" | "onArchiveTask" | "onBulkArchive" | "onDeleteTask"
+  | "task"
+  | "actingOnSelection"
+  | "onArchiveTask"
+  | "onUnarchiveTask"
+  | "onBulkArchive"
+  | "onDeleteTask"
 >) {
-  return Boolean(onArchiveTask || onDeleteTask || (actingOnSelection && onBulkArchive));
+  return Boolean(
+    onArchiveTask ||
+    (task.isArchived && !actingOnSelection && onUnarchiveTask) ||
+    onDeleteTask ||
+    (actingOnSelection && onBulkArchive),
+  );
 }
 
 function SingleMarkGroup({
@@ -379,46 +393,6 @@ function SingleRelationshipsGroup({
         />
       )}
       <TaskDetachItem task={task} disabled={isDeleting} onDetachTask={onDetachTask} />
-    </>
-  );
-}
-
-function SingleRemoveGroup({
-  task,
-  isDeleting,
-  isArchiving,
-  onArchiveTask,
-  onDeleteTask,
-  actingIds,
-  actingOnSelection,
-  onBulkArchive,
-}: Pick<
-  SingleGroupProps,
-  | "task"
-  | "isDeleting"
-  | "isArchiving"
-  | "onArchiveTask"
-  | "onDeleteTask"
-  | "actingIds"
-  | "actingOnSelection"
-  | "onBulkArchive"
->) {
-  return (
-    <>
-      <TaskArchiveItem
-        taskId={task.id}
-        actingIds={actingIds}
-        actingOnSelection={actingOnSelection}
-        disabled={isDeleting || isArchiving}
-        onArchiveTask={onArchiveTask}
-        onBulkArchive={onBulkArchive}
-      />
-      <TaskDeleteItem
-        taskId={task.id}
-        isDeleting={isDeleting}
-        onDeleteTask={onDeleteTask}
-        showSeparator={false}
-      />
     </>
   );
 }

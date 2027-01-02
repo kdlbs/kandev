@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 const archiveAndSwitchMock = vi.fn();
 const toastMock = vi.fn();
 const mockGetSubtaskCount = vi.fn();
+const mockGetTaskArchivePreflight = vi.fn();
 const viewport = vi.hoisted(() => ({ isMobile: false }));
 vi.mock("@/hooks/use-responsive-breakpoint", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/use-responsive-breakpoint")>()),
@@ -96,6 +97,7 @@ vi.mock("@/components/toast-provider", () => ({
 
 vi.mock("@/lib/api", () => ({
   getSubtaskCount: (...args: unknown[]) => mockGetSubtaskCount(...args),
+  getTaskArchivePreflight: (...args: unknown[]) => mockGetTaskArchivePreflight(...args),
 }));
 
 vi.mock("@/lib/local-storage", async (importOriginal) => ({
@@ -124,6 +126,7 @@ beforeEach(() => {
   viewport.isMobile = false;
   archiveAndSwitchMock.mockResolvedValue(undefined);
   mockGetSubtaskCount.mockResolvedValue({ count: 0 });
+  mockGetTaskArchivePreflight.mockResolvedValue({ repositories: [], blocked_subtasks: 0 });
   mockState.userSettings.confirmTaskArchive = true;
   mockState.taskOverview.byId = {};
   taskPRHook.loaded = true;
