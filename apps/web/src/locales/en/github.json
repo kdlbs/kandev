@@ -717,5 +717,9 @@
   "review": "Review",
   "openOnGithub": "Open on GitHub",
   "prActions": "Pull request actions",
-  "showDetails": "Show details"
+  "showDetails": "Show details",
+  "watchSaveFailed": "Couldn't save the GitHub watcher. Try again.",
+  "watchQueryRequired": "Enter a GitHub search query.",
+  "defaultQueriesCount_one": "{{count}} query",
+  "defaultQueriesCount_other": "{{count}} queries"
 }

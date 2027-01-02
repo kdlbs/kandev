@@ -227,5 +227,7 @@
   "clearViewAsDefault": "Clear {{name}} as default view",
   "defaultViewDeleteFailed": "Could not delete the saved Jira view. Try again.",
   "defaultViewSaveFailed": "Could not save the default Jira view. Try again.",
-  "setViewAsDefault": "Set {{name}} as default view"
+  "setViewAsDefault": "Set {{name}} as default view",
+  "watchJqlRequired": "Enter a JQL query.",
+  "watchSaveFailed": "Couldn't save the Jira watcher. Try again."
 }

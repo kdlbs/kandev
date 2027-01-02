@@ -37,11 +37,8 @@ export async function createSecretFromSettings(
   await page.getByPlaceholder("Name (e.g. OpenAI Production Key)").fill(name);
   await page.getByPlaceholder("Secret value").fill(value);
 
-  const save = page
-    .getByTestId("settings-floating-save")
-    .getByRole("button", { name: "Save changes" });
-  await expect(save).toBeEnabled();
-  await save.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Add secret", exact: true }).click();
   await expect(page.getByText(name, { exact: true })).toBeVisible();
   await expect(page.locator("body")).not.toContainText(value);
 }

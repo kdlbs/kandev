@@ -587,5 +587,9 @@
   "conversationSearch_title": "Ćōḿḿàńď Ƥàĺēţţē",
   "offlineTitle": "Ćàńńōţ ŕēàćĥ Ķàńďēv",
   "offlineDescription": "Ćĥēćķ ţĥàţ Ķàńďēv ĩś ŕũńńĩńĝ àńď ŷōũŕ ńēţŵōŕķ ĩś ũƥ. Ţĥĩś ƥàĝē ŵĩĺĺ ŕēţŕŷ ƀŷ ĩţśēĺƒ.",
-  "offlineRetry": "Ţŕŷ ńōŵ"
+  "offlineRetry": "Ţŕŷ ńōŵ",
+  "watchSelectWorkspace": "Śēĺēćţ à ŵōŕķśƥàćē.",
+  "watchSelectWorkflow": "Śēĺēćţ à ŵōŕķƒĺōŵ.",
+  "watchSelectWorkflowStep": "Śēĺēćţ à ŵōŕķƒĺōŵ śţēƥ.",
+  "watchEnterPrompt": "Ēńţēŕ à ţàśķ ƥŕōḿƥţ."
 }

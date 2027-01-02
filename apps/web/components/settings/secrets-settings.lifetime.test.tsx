@@ -139,7 +139,9 @@ async function createThroughSettings() {
   fireEvent.change(screen.getByPlaceholderText("Secret value"), {
     target: { value: "synthetic-test-value" },
   });
-  await saveForm();
+  fireEvent.click(
+    within(screen.getByTestId("secret-create-dialog")).getByRole("button", { name: "Add secret" }),
+  );
   await waitFor(() =>
     expect(transport.create).toHaveBeenCalledWith(
       {

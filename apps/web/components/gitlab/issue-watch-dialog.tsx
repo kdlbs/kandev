@@ -14,6 +14,7 @@ type Props = {
   workspaceId: string;
   onCreate: (request: CreateIssueWatchRequest) => Promise<unknown>;
   onUpdate: (id: string, request: UpdateIssueWatchRequest) => Promise<unknown>;
+  onStaleError?: (error: unknown) => void;
 };
 
 export function IssueWatchDialog(props: Props) {

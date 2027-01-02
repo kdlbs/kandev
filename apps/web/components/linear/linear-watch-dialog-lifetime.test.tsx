@@ -322,7 +322,7 @@ it.each([true, false])(
 
     expect(within(dialog()).getByRole("button", { name: "Create" })).toHaveProperty(
       "disabled",
-      true,
+      false,
     );
     await choose("Workflow", "Fixture workflow");
     await choose("Workflow Step", "Fixture step");

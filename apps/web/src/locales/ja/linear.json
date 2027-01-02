@@ -182,5 +182,7 @@
   "workflowStep": "ワークフローステップ",
   "workflowStepHelp": "新規タスクの初期ステップ。",
   "workspaceHelp": "このウォッチャーが作成するタスクは、選択したワークスペースに入る。",
-  "yourLinearApiKeyIsInvalid": "Linear API キーが無効か、失効した。再接続してこの問題を見る。"
+  "yourLinearApiKeyIsInvalid": "Linear API キーが無効か、失効した。再接続してこの問題を見る。",
+  "watchFilterRequired": "検索クエリを入力するか、フィルターを1つ以上選択してください。",
+  "watchSaveFailed": "Linear ウォッチャーを保存できませんでした。もう一度お試しください。"
 }

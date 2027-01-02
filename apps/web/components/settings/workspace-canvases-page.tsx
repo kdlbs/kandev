@@ -11,16 +11,7 @@ import {
   IconShare3,
   IconTrash,
 } from "@tabler/icons-react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@kandev/ui/alert-dialog";
+import { SettingsConfirmDialog } from "@/components/settings/settings-dialog";
 import { Button } from "@kandev/ui/button";
 import Link from "@/components/routing/app-link";
 import { useAppStore } from "@/components/state-provider";
@@ -326,31 +317,17 @@ function CanvasRemoveDialog({
 }) {
   const { t } = useTranslation();
   return (
-    <AlertDialog open={target !== null} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t("canvases:removeCanvas")}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {t("canvases:removeCanvasDescription", { title: target?.title ?? "" })}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel className={canvasActionClassName}>
-            {t("common:cancel")}
-          </AlertDialogCancel>
-          <AlertDialogAction
-            className={canvasActionClassName}
-            disabled={busy}
-            onClick={(event) => {
-              event.preventDefault();
-              void onConfirm();
-            }}
-          >
-            {t("canvases:removeCanvas")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <SettingsConfirmDialog
+      open={target !== null}
+      onOpenChange={onOpenChange}
+      title={t("canvases:removeCanvas")}
+      description={t("canvases:removeCanvasDescription", { title: target?.title ?? "" })}
+      destructive
+      pending={busy}
+      contentTestId="canvas-remove-dialog"
+      confirmLabel={t("canvases:removeCanvas")}
+      onConfirm={onConfirm}
+    />
   );
 }
 

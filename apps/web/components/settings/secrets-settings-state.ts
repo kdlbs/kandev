@@ -351,6 +351,9 @@ export function useSecretsActions(state: ReturnType<typeof useSecretsState>) {
       if (!isValid || isBusy) return;
       await createRequest.run(formState);
     },
+    createSecret: async (draft: SecretFormState) => {
+      await createRequest.run(draft);
+    },
     handleUpdate: async () => {
       if (!isValid || isBusy || !editingId) return;
       await updateRequest.run(editingId, formState, orgPolicyBaseline.current ?? undefined);
@@ -503,6 +506,7 @@ export type SecretsSettingsActions = {
   isValid: boolean;
   isBusy: boolean;
   handleCreate: () => Promise<void>;
+  createSecret: (draft: SecretFormState) => Promise<void>;
   handleUpdate: () => Promise<void>;
   startEditing: (secret: SecretListItem) => void;
   startCreate: () => void;

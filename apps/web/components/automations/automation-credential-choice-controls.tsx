@@ -1,24 +1,10 @@
 "use client";
 
-import { type AnimationEvent, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-} from "@kandev/ui/drawer";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { SettingsOperationError } from "@/components/settings/settings-error";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import {
   grantWorkspaceCredential,
@@ -43,12 +29,6 @@ type WorkspaceCredentialRowData = {
   repository: Repository;
   choice: AutomationCredentialChoice;
 };
-
-function focusAfterDrawerClose(event: AnimationEvent<HTMLDivElement>, restoreFocus: () => void) {
-  if (event.target === event.currentTarget && event.currentTarget.dataset.state === "closed") {
-    restoreFocus();
-  }
-}
 
 function workspaceCredentialRows(
   automation: Automation | null,
@@ -240,7 +220,6 @@ function WorkspaceCredentialConfirmation({
   onGrant,
   onCancel,
   onCloseAutoFocus,
-  onAnimationEnd,
 }: {
   isMobile: boolean;
   target: GrantTarget | null;
@@ -249,7 +228,6 @@ function WorkspaceCredentialConfirmation({
   onGrant: () => void;
   onCancel: () => void;
   onCloseAutoFocus: (event: Event) => void;
-  onAnimationEnd: () => void;
 }) {
   const { t } = useTranslation();
   const description = target
@@ -260,72 +238,48 @@ function WorkspaceCredentialConfirmation({
         creator: target.creatorName,
       })
     : null;
-  const details = (
-    <div className={isMobile ? "space-y-3 px-4" : "space-y-3"}>
-      <p className="text-sm">{description}</p>
-      <p className="text-xs text-muted-foreground">
-        {t("automations:credentialGrantRuntimeEffect")}
-      </p>
-      {actionError ? (
-        <p role="alert" className="text-sm text-destructive">
-          {t("automations:credentialGrantFailed")}
-        </p>
-      ) : null}
-    </div>
-  );
-  const footer = isMobile ? (
-    <DrawerFooter className="px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
-      <Button onClick={onGrant} disabled={saving} className="min-h-12 w-full">
-        {t("automations:credentialGrantConfirm")}
-      </Button>
-      <Button variant="outline" disabled={saving} onClick={onCancel} className="min-h-12 w-full">
-        {t("common:cancel")}
-      </Button>
-    </DrawerFooter>
-  ) : (
-    <DialogFooter>
-      <Button variant="outline" disabled={saving} onClick={onCancel}>
-        {t("common:cancel")}
-      </Button>
-      <Button onClick={onGrant} disabled={saving}>
-        {t("automations:credentialGrantConfirm")}
-      </Button>
-    </DialogFooter>
-  );
-
-  if (isMobile) {
-    return (
-      <Drawer open={target !== null} onOpenChange={(open) => !open && onCancel()}>
-        <DrawerContent
-          className="max-h-[85dvh] pb-[env(safe-area-inset-bottom)]"
-          data-testid="automation-workspace-credential-confirmation-drawer"
-          onCloseAutoFocus={onCloseAutoFocus}
-          onAnimationEnd={(event) => focusAfterDrawerClose(event, onAnimationEnd)}
-        >
-          <DrawerHeader className="px-4">
-            <DrawerTitle>{t("automations:credentialGrantTitle")}</DrawerTitle>
-            <DrawerDescription>{t("automations:credentialGrantTarget")}</DrawerDescription>
-          </DrawerHeader>
-          {details}
-          {footer}
-        </DrawerContent>
-      </Drawer>
-    );
-  }
   return (
-    <Dialog open={target !== null} onOpenChange={(open) => !open && onCancel()}>
-      <DialogContent
-        data-testid="automation-workspace-credential-confirmation-dialog"
-        onCloseAutoFocus={onCloseAutoFocus}
-      >
-        <DialogHeader>
-          <DialogTitle>{t("automations:credentialGrantTitle")}</DialogTitle>
-          <DialogDescription>{t("automations:credentialGrantTarget")}</DialogDescription>
-        </DialogHeader>
-        {details}
-        {footer}
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open={target !== null}
+      onOpenChange={(open) => !open && onCancel()}
+      size="form"
+      title={t("automations:credentialGrantTitle")}
+      description={t("automations:credentialGrantTarget")}
+      contentTestId={
+        isMobile
+          ? "automation-workspace-credential-confirmation-drawer"
+          : "automation-workspace-credential-confirmation-dialog"
+      }
+      onCloseAutoFocus={onCloseAutoFocus}
+      error={
+        actionError ? (
+          <SettingsOperationError title={t("automations:credentialGrantFailed")} />
+        ) : undefined
+      }
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={saving}
+            onClick={onCancel}
+            className="cursor-pointer"
+          >
+            {t("common:cancel")}
+          </Button>
+          <Button type="button" onClick={onGrant} disabled={saving} className="cursor-pointer">
+            {t("automations:credentialGrantConfirm")}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <p className="text-sm">{description}</p>
+        <p className="text-xs text-muted-foreground">
+          {t("automations:credentialGrantRuntimeEffect")}
+        </p>
+      </div>
+    </SettingsDialog>
   );
 }
 
@@ -409,10 +363,6 @@ function useWorkspaceCredentialActions(
     event.preventDefault();
     focusRow();
   };
-  const restoreRowFocusAfterDrawerClose = () => {
-    focusRow();
-  };
-
   return {
     target,
     saving,
@@ -422,7 +372,6 @@ function useWorkspaceCredentialActions(
     openGrant,
     setRowRef,
     restoreRowFocus,
-    restoreRowFocusAfterDrawerClose,
     cancelGrant: () => setTarget(null),
     canGrant: (choice: AutomationCredentialChoice) =>
       Boolean(automation?.id) && choice.can_grant === true,
@@ -470,7 +419,6 @@ export function WorkspaceCredentialChoices({
         onGrant={actions.grant}
         onCancel={actions.cancelGrant}
         onCloseAutoFocus={actions.restoreRowFocus}
-        onAnimationEnd={actions.restoreRowFocusAfterDrawerClose}
       />
     </>
   );

@@ -587,5 +587,9 @@
   "conversationSearch_title": "命令面板",
   "offlineTitle": "無法連線到 Kandev",
   "offlineDescription": "請確認 Kandev 正在執行且網路正常。此頁面會自動重試。",
-  "offlineRetry": "立即重試"
+  "offlineRetry": "立即重試",
+  "watchSelectWorkspace": "請選擇工作區。",
+  "watchSelectWorkflow": "請選擇工作流程。",
+  "watchSelectWorkflowStep": "請選擇工作流程步驟。",
+  "watchEnterPrompt": "請輸入任務提示詞。"
 }

@@ -6,14 +6,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { SettingsOperationError } from "@/components/settings/settings-error";
 import { Input } from "@kandev/ui/input";
 import { Badge } from "@kandev/ui/badge";
 import { IconRefresh, IconSearch } from "@tabler/icons-react";
@@ -211,72 +205,68 @@ function MarketplaceReviewDialog({
 }: MarketplaceReviewDialogProps) {
   const { t } = useTranslation();
   return (
-    <Dialog open={Boolean(selected)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{selected?.title || selected?.name}</DialogTitle>
-          <DialogDescription>{selected?.trust_notice}</DialogDescription>
-        </DialogHeader>
-        {selected && (
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              {selected.description || t("settings:mcpNoDescription")}
-            </p>
-            <MarketplaceChoiceList
-              choices={selected.choices}
-              choice={choice}
-              onChoiceChange={onChoiceChange}
-            />
-            {choice?.selectable && (
-              <>
-                <MCPMarketplaceInputs
-                  workspaceId={workspaceId}
-                  choice={choice}
-                  values={inputValues}
-                  bindings={bindings}
-                  onValuesChange={onInputValuesChange}
-                  onBindingsChange={onBindingsChange}
-                />
-                {!marketplaceInputsComplete(choice, inputValues, bindings) && (
-                  <p className="text-sm text-muted-foreground" role="status">
-                    {t("settings:mcpRequiredInputsMissing")}
-                  </p>
-                )}
-              </>
-            )}
-            <div className="space-y-2">
-              <label htmlFor="mcp-marketplace-runtime" className="text-sm font-medium">
-                {t("settings:mcpRuntimeName")}
-              </label>
-              <Input
-                id="mcp-marketplace-runtime"
-                value={runtimeName}
-                onChange={(event) => onRuntimeNameChange(event.target.value)}
+    <SettingsDialog
+      open={Boolean(selected)}
+      onOpenChange={(open) => !open && onClose()}
+      title={selected?.title || selected?.name}
+      description={selected?.trust_notice}
+      contentTestId="mcp-marketplace-review-dialog"
+      error={installError ? <SettingsOperationError title={installError} /> : undefined}
+      footer={
+        <Button
+          type="button"
+          className={controlSizingClassName("standard", "cursor-pointer")}
+          onClick={onInstall}
+          disabled={
+            !choice?.selectable ||
+            installing ||
+            !marketplaceInputsComplete(choice, inputValues, bindings)
+          }
+        >
+          {installing ? t("settings:mcpInstalling") : t("settings:addMcpServer")}
+        </Button>
+      }
+    >
+      {selected && (
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            {selected.description || t("settings:mcpNoDescription")}
+          </p>
+          <MarketplaceChoiceList
+            choices={selected.choices}
+            choice={choice}
+            onChoiceChange={onChoiceChange}
+          />
+          {choice?.selectable && (
+            <>
+              <MCPMarketplaceInputs
+                workspaceId={workspaceId}
+                choice={choice}
+                values={inputValues}
+                bindings={bindings}
+                onValuesChange={onInputValuesChange}
+                onBindingsChange={onBindingsChange}
               />
-            </div>
-            {installError && (
-              <p className="text-sm text-destructive" role="alert">
-                {installError}
-              </p>
-            )}
+              {!marketplaceInputsComplete(choice, inputValues, bindings) && (
+                <p className="text-sm text-muted-foreground" role="status">
+                  {t("settings:mcpRequiredInputsMissing")}
+                </p>
+              )}
+            </>
+          )}
+          <div className="space-y-2">
+            <label htmlFor="mcp-marketplace-runtime" className="text-sm font-medium">
+              {t("settings:mcpRuntimeName")}
+            </label>
+            <Input
+              id="mcp-marketplace-runtime"
+              value={runtimeName}
+              onChange={(event) => onRuntimeNameChange(event.target.value)}
+            />
           </div>
-        )}
-        <DialogFooter>
-          <Button
-            type="button"
-            className={controlSizingClassName("standard", "cursor-pointer")}
-            onClick={onInstall}
-            disabled={
-              !choice?.selectable ||
-              installing ||
-              !marketplaceInputsComplete(choice, inputValues, bindings)
-            }
-          >
-            {installing ? t("settings:mcpInstalling") : t("settings:addMcpServer")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+      )}
+    </SettingsDialog>
   );
 }
 

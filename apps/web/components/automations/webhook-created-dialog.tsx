@@ -3,14 +3,7 @@
 import { IconCheck, IconCopy } from "@tabler/icons-react";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
@@ -35,32 +28,36 @@ export function WebhookCreatedDialog({
 }: WebhookCreatedDialogProps) {
   const { t } = useTranslation();
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-xl" data-testid="webhook-created-dialog">
-        <DialogHeader>
-          <DialogTitle>{t("automations:automationCreated")}</DialogTitle>
-          <DialogDescription>
-            <Trans
-              i18nKey="automations:webhookCreatedDescription"
-              values={{ header: WEBHOOK_SECRET_HEADER }}
-            >
-              <code className="bg-muted px-1 rounded" />
-            </Trans>
-          </DialogDescription>
-        </DialogHeader>
+    <SettingsDialog
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      size="form"
+      title={t("automations:automationCreated")}
+      description={
+        <Trans
+          i18nKey="automations:webhookCreatedDescription"
+          values={{ header: WEBHOOK_SECRET_HEADER }}
+        >
+          <code className="bg-muted px-1 rounded" />
+        </Trans>
+      }
+      contentTestId="webhook-created-dialog"
+      footer={
+        <Button
+          type="button"
+          onClick={onClose}
+          className="cursor-pointer"
+          data-testid="webhook-created-dialog-close"
+        >
+          {t("automations:done")}
+        </Button>
+      }
+    >
+      <div className="space-y-4">
         <CopyableField label={t("automations:webhookUrlLabel")} value={webhookUrl} />
         <CopyableField label={t("automations:webhookSecretLabel")} value={webhookSecret} mono />
-        <DialogFooter>
-          <Button
-            onClick={onClose}
-            className="cursor-pointer"
-            data-testid="webhook-created-dialog-close"
-          >
-            {t("automations:done")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </SettingsDialog>
   );
 }
 

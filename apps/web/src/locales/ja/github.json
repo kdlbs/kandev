@@ -717,5 +717,9 @@
   "review": "確認",
   "openOnGithub": "GitHub で開く",
   "prActions": "プルリクエストの操作",
-  "showDetails": "詳細を表示"
+  "showDetails": "詳細を表示",
+  "watchSaveFailed": "GitHub ウォッチャーを保存できませんでした。もう一度お試しください。",
+  "watchQueryRequired": "GitHub 検索クエリを入力してください。",
+  "defaultQueriesCount_one": "{{count}} 件のクエリ",
+  "defaultQueriesCount_other": "{{count}} 件のクエリ"
 }

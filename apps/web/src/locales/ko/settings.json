@@ -1177,7 +1177,7 @@
   "builtinMcp.owner": "Kandev가 이러한 기본 도구 패키지를 관리하고 주입합니다. 작업 공간 서버 기록과는 별개입니다.",
   "builtinMcp.required": "필수",
   "builtinMcp.coreRequired": "코어는 작업 수명 주기, 계획, 질문 및 조정에 필요합니다. 제거할 수 없습니다.",
-  "builtinMcp.configurationFixed": "설정 채팅에는 항상 코어와 설정 패키지가 제공됩니다. 작업 정책으로 이 고정 구성을 변경할 수 없습니다.",
+  "builtinMcp.configurationFixed": "구성 채팅은 항상 Core와 Configuration을 받습니다. 일반 작업은 작업에서 명시적으로 선택한 경우에만 Configuration을 사용할 수 있습니다.",
   "builtinMcp.configurationAuthority": "이 패키지는 공유 Kandev 설정과 리소스를 변경할 수 있습니다. 각 작업에는 기존 권한이 필요합니다.",
   "builtinMcp.ineligible": "이 대화 유형에서는 이 패키지를 사용할 수 없습니다.",
   "builtinMcp.taskChoice": "이 작업의 선택",
@@ -1215,8 +1215,8 @@
   "builtinMcp.walkthroughUnavailable": "이 프로세스에서는 둘러보기를 사용할 수 없습니다.",
   "builtinMcp.walkthroughRecovery": "MCP 연결 및 사용자 지정을 열어 패키지를 확인하세요. 작업 선택을 변경한 후 새 프로세스를 시작하세요. 새로 고쳐 수락 상태를 확인할 수 있습니다.",
   "builtinMcp.walkthroughReady": "둘러보기를 사용할 수 있습니다. 다시 요청할 수 있습니다.",
-  "builtinMcp.choices.blocked": "차단됨",
-  "builtinMcp.choices.available": "작업에서 명시적 선택 허용",
+  "builtinMcp.choices.blocked": "끄기",
+  "builtinMcp.choices.available": "작업에서 선택할 때",
   "builtinMcp.choices.default": "기본으로 켜짐",
   "builtinMcp.choices.inherit": "작업 공간 정책 상속",
   "builtinMcp.choices.on": "켜기",
@@ -1874,5 +1874,7 @@
   "utilityDeleteAgent": "{{name}} 삭제",
   "utilityLoadFailed": "유틸리티 에이전트를 불러올 수 없습니다.",
   "utilityRefreshFailed": "유틸리티 에이전트를 새로 고칠 수 없습니다.",
-  "installation": "설치"
+  "installation": "설치",
+  "aSecretValueIsRequired": "시크릿 값이 필요합니다.",
+  "secretCreateFailed": "시크릿을 만들 수 없습니다. 다시 시도하세요."
 }

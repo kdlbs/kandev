@@ -386,5 +386,19 @@
   "presetCreated": "我建立的",
   "presetReviewRequested": "請求我審查",
   "replacementTokenRequiredForHost": "請輸入新 GitLab 主機的個人存取權杖。",
-  "mrActions": "合併要求動作"
+  "mrActions": "合併要求動作",
+  "watchPollIntervalInvalid": "請輸入 60 到 3600 秒之間的輪詢間隔。",
+  "watchMaxInflightInvalid": "請輸入大於等於 1 的整數，或留空。",
+  "icon": "圖示",
+  "hint": "提示",
+  "editPrompt": "編輯提示詞",
+  "hidePrompt": "隱藏提示詞",
+  "presetIconCode": "程式碼",
+  "presetIconEye": "眼睛",
+  "presetIconSearch": "搜尋",
+  "presetIconMessage": "訊息",
+  "presetIconTool": "工具",
+  "presetIconBug": "錯誤",
+  "presetIconSparkle": "星光",
+  "presetIconCheck": "檢查"
 }

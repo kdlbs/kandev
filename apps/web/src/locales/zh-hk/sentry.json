@@ -172,5 +172,9 @@
   "workflowStep": "工作流程步驟",
   "workflowStepHelp": "新任務的初始步驟。",
   "workspaceHelp": "此監控建立的任務會進入所選工作區。",
-  "yourSentryAuthTokenIsInvalid": "你的 Sentry 驗證權杖無效或已吊銷。請重新連接以查看此議題。"
+  "yourSentryAuthTokenIsInvalid": "你的 Sentry 驗證權杖無效或已吊銷。請重新連接以查看此議題。",
+  "watchSelectInstance": "請選擇 Sentry 實例。",
+  "watchSelectOrganization": "請選擇組織。",
+  "watchSelectAtLeastOneProject": "請至少選擇一個專案。",
+  "watchSaveFailed": "無法儲存 Sentry 監視器。請重試。"
 }

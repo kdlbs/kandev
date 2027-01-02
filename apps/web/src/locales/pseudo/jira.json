@@ -227,5 +227,7 @@
   "clearViewAsDefault": "Ćĺēàŕ {{name}} àś ďēƒàũĺţ vĩēŵ",
   "defaultViewDeleteFailed": "Ćōũĺď ńōţ ďēĺēţē ţĥē śàvēď Ĵĩŕà vĩēŵ. Ţŕŷ àĝàĩń.",
   "defaultViewSaveFailed": "Ćōũĺď ńōţ śàvē ţĥē ďēƒàũĺţ Ĵĩŕà vĩēŵ. Ţŕŷ àĝàĩń.",
-  "setViewAsDefault": "Śēţ {{name}} àś ďēƒàũĺţ vĩēŵ"
+  "setViewAsDefault": "Śēţ {{name}} àś ďēƒàũĺţ vĩēŵ",
+  "watchJqlRequired": "Ēńţēŕ à ĴQĹ qũēŕŷ.",
+  "watchSaveFailed": "Ćōũĺďń'ţ śàvē ţĥē Ĵĩŕà ŵàţćĥēŕ. Ţŕŷ àĝàĩń."
 }

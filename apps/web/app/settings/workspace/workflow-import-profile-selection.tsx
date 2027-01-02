@@ -12,7 +12,7 @@ import {
   CommandList,
 } from "@kandev/ui/command";
 import { Button } from "@kandev/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { Drawer, DrawerContent, DrawerFooter } from "@kandev/ui/drawer";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
@@ -565,43 +565,41 @@ function DesktopProfileSelection({
   const canImport = missingSteps.length === 0;
   const copy = importSelectionCopyKeys(preview.steps.length === 0);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="flex max-h-[min(90dvh,48rem)] flex-col overflow-hidden sm:max-w-3xl"
-        data-testid="workflow-import-profile-selection"
-      >
-        <DialogHeader>
-          <DialogTitle>{t(copy.title)}</DialogTitle>
-          <p className="text-sm text-muted-foreground">{t(copy.description)}</p>
-        </DialogHeader>
-        <div className="-m-0.5 p-0.5 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain">
-          <AuthorExclusionWarningList warnings={preview.warnings ?? []} />
-          {preview.profiles.length === 0 && missingSteps.length > 0 && (
-            <EmptyProfileCallout onRetry={onRetryPreview} touch={false} />
-          )}
-          <SelectionRows
-            preview={preview}
-            selections={selections}
-            conflicts={profileConflicts}
-            mobile={false}
-            openStepKey={activeStepKey}
-            onOpenStep={onActiveStepKeyChange}
-            onSelectProfile={onSelectProfile}
-          />
-        </div>
-        <DialogFooter>
-          <SelectionFooter
-            canImport={canImport}
-            importLoading={importLoading}
-            touch={false}
-            showRetry={profileConflicts.length > 0}
-            onOpenChange={onOpenChange}
-            onImport={onImport}
-            onRetry={onRetryPreview}
-          />
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="wide"
+      title={t(copy.title)}
+      description={t(copy.description)}
+      contentTestId="workflow-import-profile-selection"
+      footer={
+        <SelectionFooter
+          canImport={canImport}
+          importLoading={importLoading}
+          touch={false}
+          showRetry={profileConflicts.length > 0}
+          onOpenChange={onOpenChange}
+          onImport={onImport}
+          onRetry={onRetryPreview}
+        />
+      }
+    >
+      <div className="space-y-4">
+        <AuthorExclusionWarningList warnings={preview.warnings ?? []} />
+        {preview.profiles.length === 0 && missingSteps.length > 0 && (
+          <EmptyProfileCallout onRetry={onRetryPreview} touch={false} />
+        )}
+        <SelectionRows
+          preview={preview}
+          selections={selections}
+          conflicts={profileConflicts}
+          mobile={false}
+          openStepKey={activeStepKey}
+          onOpenStep={onActiveStepKeyChange}
+          onSelectProfile={onSelectProfile}
+        />
+      </div>
+    </SettingsDialog>
   );
 }
 

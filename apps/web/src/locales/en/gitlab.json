@@ -386,5 +386,19 @@
   "presetCreated": "Created",
   "presetReviewRequested": "Review requested",
   "replacementTokenRequiredForHost": "Enter a personal access token for the new GitLab host.",
-  "mrActions": "Merge request actions"
+  "mrActions": "Merge request actions",
+  "watchPollIntervalInvalid": "Enter a poll interval from 60 to 3600 seconds.",
+  "watchMaxInflightInvalid": "Enter a whole number of one or more, or leave blank.",
+  "icon": "Icon",
+  "hint": "Hint",
+  "editPrompt": "Edit prompt",
+  "hidePrompt": "Hide prompt",
+  "presetIconCode": "Code",
+  "presetIconEye": "Eye",
+  "presetIconSearch": "Search",
+  "presetIconMessage": "Message",
+  "presetIconTool": "Tool",
+  "presetIconBug": "Bug",
+  "presetIconSparkle": "Sparkle",
+  "presetIconCheck": "Check"
 }

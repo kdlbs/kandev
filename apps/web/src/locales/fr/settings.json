@@ -1190,7 +1190,7 @@
   "builtinMcp.owner": "Kandev possède et injecte ces paquets d'outils natifs. Ils sont distincts des enregistrements de serveurs de l'espace de travail.",
   "builtinMcp.required": "Obligatoire",
   "builtinMcp.coreRequired": "Core est obligatoire pour le cycle de vie des tâches, les plans, les questions et la coordination. Il ne peut pas être supprimé.",
-  "builtinMcp.configurationFixed": "Les discussions de configuration reçoivent toujours Core et Configuration. La politique des tâches ne modifie pas cet ensemble fixe.",
+  "builtinMcp.configurationFixed": "Les discussions de configuration reçoivent toujours Core et Configuration. Les tâches standard peuvent utiliser Configuration uniquement lorsqu'une tâche la sélectionne explicitement.",
   "builtinMcp.configurationAuthority": "Ce paquet peut modifier les paramètres et ressources partagés de Kandev. Les permissions normales s'appliquent toujours.",
   "builtinMcp.ineligible": "Ce paquet n'est pas disponible dans ce type de conversation.",
   "builtinMcp.taskChoice": "Choix pour cette tâche",
@@ -1229,8 +1229,8 @@
   "builtinMcp.walkthroughUnavailable": "Les visites guidées ne sont pas disponibles pour ce processus.",
   "builtinMcp.walkthroughRecovery": "Ouvrez Connexions MCP et Personnaliser pour inspecter le paquet. Après avoir modifié les choix de tâche, démarrez un nouveau processus. Actualisez pour vérifier l'acceptation.",
   "builtinMcp.walkthroughReady": "Les visites guidées sont disponibles. Vous pouvez les demander à nouveau.",
-  "builtinMcp.choices.blocked": "Bloqué",
-  "builtinMcp.choices.available": "Autoriser la sélection explicite de tâche",
+  "builtinMcp.choices.blocked": "Désactivé",
+  "builtinMcp.choices.available": "Quand une tâche le sélectionne",
   "builtinMcp.choices.default": "Activé par défaut",
   "builtinMcp.choices.inherit": "Hériter de la politique de l'espace de travail",
   "builtinMcp.choices.on": "Activé",
@@ -1898,5 +1898,7 @@
   "utilityDeleteAgent": "Supprimer {{name}}",
   "utilityLoadFailed": "Impossible de charger les agents utilitaires.",
   "utilityRefreshFailed": "Impossible d'actualiser les agents utilitaires.",
-  "installation": "Installation du serveur"
+  "installation": "Installation du serveur",
+  "aSecretValueIsRequired": "Une valeur de secret est requise.",
+  "secretCreateFailed": "Impossible de créer le secret. Réessayez."
 }

@@ -112,7 +112,13 @@ async function createOrgViaUI(page: Page, setup: SharedSetup, mobile: boolean) {
   }
   await assertNoDocumentHorizontalOverflow(page, "org credential editor");
   await page.screenshot({ path: test.info().outputPath("org-secret-editor.png"), fullPage: true });
-  await saveSettings(page, mobile, "POST", /\/api\/v1\/secrets$/);
+  const created = waitForHttp(page, "POST", /\/api\/v1\/secrets$/);
+  await clickOrTap(
+    page.getByRole("dialog").getByRole("button", { name: "Add secret", exact: true }),
+    mobile,
+  );
+  const createdResponse = await created;
+  expect(createdResponse.ok(), await createdResponse.text()).toBe(true);
   const [secret] = await listOrg(setup);
   expect(secret).toMatchObject({
     name: ORG_NAME,

@@ -1177,7 +1177,7 @@
   "builtinMcp.owner": "這些原生工具包由 Kandev 管理並注入，與工作區伺服器記錄相互獨立。",
   "builtinMcp.required": "必需",
   "builtinMcp.coreRequired": "核心包用於任務生命週期、計劃、提問和協調，是必需的，無法移除。",
-  "builtinMcp.configurationFixed": "設定聊天始終獲得核心包和設定包。任務策略不會改變此固定組合。",
+  "builtinMcp.configurationFixed": "設定聊天始終會收到 Core 和 Configuration。一般任務僅在任務明確選擇時才能使用 Configuration。",
   "builtinMcp.configurationAuthority": "此工具包可以更改共享的 Kandev 設定和資源。各項操作仍需相應權限。",
   "builtinMcp.ineligible": "此對話型別不支援該工具包。",
   "builtinMcp.taskChoice": "此任務的選擇",
@@ -1215,8 +1215,8 @@
   "builtinMcp.walkthroughUnavailable": "此處理程序無法使用導覽工具包。",
   "builtinMcp.walkthroughRecovery": "開啟 MCP 連線和自訂以檢查工具包。更改任務選擇後，請啟動新處理程序。重新整理以檢查接受情況。",
   "builtinMcp.walkthroughReady": "導覽工具包已可用，您可以再次請求。",
-  "builtinMcp.choices.blocked": "已阻止",
-  "builtinMcp.choices.available": "允許任務明確指定的選擇",
+  "builtinMcp.choices.blocked": "關閉",
+  "builtinMcp.choices.available": "任務選擇時",
   "builtinMcp.choices.default": "預設開啟",
   "builtinMcp.choices.inherit": "繼承工作區策略",
   "builtinMcp.choices.on": "開啟",
@@ -1874,5 +1874,7 @@
   "utilityDeleteAgent": "刪除 {{name}}",
   "utilityLoadFailed": "無法載入實用代理。",
   "utilityRefreshFailed": "無法重新整理實用代理。",
-  "installation": "安裝"
+  "installation": "安裝",
+  "aSecretValueIsRequired": "需要填寫密鑰值。",
+  "secretCreateFailed": "無法建立密鑰。請重試。"
 }

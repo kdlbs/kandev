@@ -5,15 +5,8 @@ import type { TFunction } from "i18next";
 import { Trans, useTranslation } from "react-i18next";
 import { IconAlertTriangle, IconGitBranch, IconRobot, IconServer } from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@kandev/ui/alert-dialog";
+import { Button } from "@kandev/ui/button";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 
 import { ActionConfirmPopover } from "@/components/confirmation/action-confirm-popover";
 import { MobileActionConfirmation } from "@/components/confirmation/mobile-action-confirmation";
@@ -97,44 +90,46 @@ export function SecretDeleteConflictDialog({
 }: SecretDeleteConflictDialogProps) {
   const { t } = useTranslation();
   return (
-    <AlertDialog open={secret !== null} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent
-        data-testid="secret-delete-conflict-dialog"
-        data-layout="contained"
-        className="max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-lg"
+    <SettingsDialog
+      open={secret !== null}
+      onOpenChange={(open) => !open && onClose()}
+      size="confirm"
+      title={
+        <span className="flex items-center gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+            <IconAlertTriangle className="size-5" aria-hidden="true" />
+          </span>
+          {t("settings:cannotDeleteSecret")}
+        </span>
+      }
+      description={t("settings:secretInUseUnknown")}
+      contentProps={{ "data-layout": "contained" }}
+      contentTestId="secret-delete-conflict-dialog"
+      hideCloseButton
+      footer={
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onClose}
+          className={settingsActionClassName("w-full cursor-pointer sm:w-auto")}
+        >
+          {t("common:close")}
+        </Button>
+      }
+    >
+      <ul
+        data-testid="secret-delete-reference-list"
+        className="max-h-64 space-y-2 overflow-x-hidden overflow-y-auto overscroll-contain pr-1 [scrollbar-gutter:stable]"
       >
-        <AlertDialogHeader className="border-b px-5 py-4 text-left sm:px-6 sm:text-left">
-          <div className="flex items-center gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-              <IconAlertTriangle className="size-5" aria-hidden="true" />
-            </span>
-            <AlertDialogTitle>{t("settings:cannotDeleteSecret")}</AlertDialogTitle>
-          </div>
-        </AlertDialogHeader>
-        <AlertDialogDescription asChild>
-          <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-hidden px-5 py-4 text-left sm:px-6">
-            <p className="leading-6">{t("settings:secretInUseUnknown")}</p>
-            <ul
-              data-testid="secret-delete-reference-list"
-              className="min-h-0 space-y-2 overflow-x-hidden overflow-y-auto overscroll-contain pr-1 [scrollbar-gutter:stable]"
-            >
-              {references.map((reference, index) => (
-                <SecretReferenceCard
-                  key={`${reference.kind}:${reference.id ?? "hidden"}:${reference.key ?? index}`}
-                  reference={reference}
-                  workspaceId={secret?.workspace_id}
-                />
-              ))}
-            </ul>
-          </div>
-        </AlertDialogDescription>
-        <AlertDialogFooter className="border-t bg-muted/20 px-5 py-4 sm:px-6">
-          <AlertDialogCancel className={settingsActionClassName("w-full cursor-pointer sm:w-auto")}>
-            {t("common:close")}
-          </AlertDialogCancel>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+        {references.map((reference, index) => (
+          <SecretReferenceCard
+            key={`${reference.kind}:${reference.id ?? "hidden"}:${reference.key ?? index}`}
+            reference={reference}
+            workspaceId={secret?.workspace_id}
+          />
+        ))}
+      </ul>
+    </SettingsDialog>
   );
 }
 

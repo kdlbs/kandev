@@ -1,6 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
+import { settingsSelectTriggerClassName } from "@/components/settings/settings-control";
+import { cn } from "@kandev/ui/lib/utils";
 import type { BuiltinMCPDescriptor } from "@/lib/types/builtin-mcp";
 import type { BuiltinMCPEditor } from "./builtin-package-detail";
 import { builtinPackageChoice } from "./builtin-package-choice";
@@ -98,33 +101,49 @@ export function TaskPackageControls({ editor, item }: Props) {
   );
 }
 
+function workspacePolicyValue(choice: string, configuration: boolean) {
+  if (choice === "blocked") return "blocked";
+  if (choice === "default" && !configuration) return "default";
+  return "available";
+}
+
+const WORKSPACE_POLICY_OPTIONS = [
+  { value: "blocked", labelKey: "settings:builtinMcp.choices.blocked" },
+  { value: "available", labelKey: "settings:builtinMcp.choices.available" },
+  { value: "default", labelKey: "settings:builtinMcp.choices.default" },
+] as const;
+
 export function WorkspacePackageControls({ editor, item }: Props) {
   const { t } = useTranslation();
   const state = builtinPackageChoice(editor.view, editor.draft, "workspaces", item.id);
-  const allowed = state.choice !== "blocked";
+  const configuration = item.id === "configuration";
+  const options = configuration
+    ? WORKSPACE_POLICY_OPTIONS.filter((option) => option.value !== "default")
+    : WORKSPACE_POLICY_OPTIONS;
   const disabled = !editor.view!.can_edit || editor.pending;
   return (
-    <>
-      <BuiltinPackageSwitch
-        label={t("settings:builtinMcp.allowTasks")}
-        checked={allowed}
-        disabled={disabled}
-        onCheckedChange={(checked) => editor.setChoice(item.id, checked ? "available" : "blocked")}
-        testId={`builtin-mcp-choice-${item.id}`}
-        dirty={state.dirty}
-      />
-      {item.id !== "configuration" && (
-        <BuiltinPackageSwitch
-          label={t("settings:builtinMcp.choices.default")}
-          checked={state.enabled}
-          disabled={disabled || !allowed}
-          onCheckedChange={(checked) =>
-            editor.setChoice(item.id, checked ? "default" : "available")
-          }
-          testId={`builtin-mcp-default-${item.id}`}
-          dirty={state.dirty}
-        />
-      )}
-    </>
+    <Select
+      value={workspacePolicyValue(state.choice, configuration)}
+      onValueChange={(next) =>
+        editor.setChoice(item.id, next as "blocked" | "available" | "default")
+      }
+      disabled={disabled}
+    >
+      <SelectTrigger
+        aria-label={t(item.label_key)}
+        data-testid={`builtin-mcp-choice-${item.id}`}
+        data-settings-dirty={state.dirty}
+        className={cn(settingsSelectTriggerClassName, "w-full cursor-pointer md:w-56")}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value} className="cursor-pointer">
+            {t(option.labelKey)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

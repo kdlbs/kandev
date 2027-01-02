@@ -121,6 +121,7 @@ type WorkflowSelectorRowProps = {
   previewWorkspaceId?: string | null;
   clearLabel?: string;
   placeholder?: string;
+  triggerId?: string;
 };
 
 function LaunchDestinationInfo() {
@@ -522,6 +523,7 @@ export const WorkflowSelectorRow = memo(function WorkflowSelectorRow({
   previewWorkspaceId,
   clearLabel,
   placeholder,
+  triggerId,
   compact = false,
 }: WorkflowSelectorRowProps) {
   const [open, setOpen] = useState(false);
@@ -555,6 +557,7 @@ export const WorkflowSelectorRow = memo(function WorkflowSelectorRow({
           placeholder={placeholder}
           triggerRef={triggerRef}
           compact={compact}
+          id={triggerId}
         />
         {launchPreview && (
           <>

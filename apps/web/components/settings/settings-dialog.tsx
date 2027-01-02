@@ -49,12 +49,20 @@ export type SettingsDialogProps = {
   onSubmit?: FormEventHandler<HTMLFormElement>;
   contentTestId?: string;
   bodyTestId?: string;
+  /** Extra classes for the scrolling body surface. */
+  bodyClassName?: string;
+  /** Keeps the dialog surface while letting the footer own the only Close action. */
+  hideCloseButton?: boolean;
+  /** Disables the header close control while a mutation is in flight. */
+  disableClose?: boolean;
   /** Focus goes here on close instead of the control that opened the dialog. */
   getReturnFocus?: () => HTMLElement | null;
   /** Overrides the shell's focus return, for menus whose trigger owns it. */
   onCloseAutoFocus?: (event: Event) => void;
   /** Additional data attributes on the dialog or drawer surface. */
   contentProps?: Record<string, string | undefined>;
+  /** Keyboard handler on the dialog or drawer surface (e.g. Enter-to-confirm). */
+  onSurfaceKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
   children: ReactNode;
 };
 
@@ -66,6 +74,9 @@ function SettingsDialogLayout({
   onSubmit,
   closeLabel,
   bodyTestId,
+  bodyClassName,
+  hideCloseButton,
+  disableClose,
   children,
   mobile,
 }: Omit<SettingsDialogProps, "open" | "onOpenChange" | "size"> & {
@@ -87,21 +98,24 @@ function SettingsDialogLayout({
             <Description className="sr-only"> </Description>
           )}
         </div>
-        <Close asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className={controlSizingClassName("icon", "-mr-2 -mt-2 shrink-0")}
-            aria-label={closeLabel}
-            data-settings-dialog-close="true"
-          >
-            <IconX className="size-4" aria-hidden="true" />
-          </Button>
-        </Close>
+        {!hideCloseButton && (
+          <Close asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              disabled={disableClose}
+              className={controlSizingClassName("icon", "-mr-2 -mt-2 shrink-0")}
+              aria-label={closeLabel}
+              data-settings-dialog-close="true"
+            >
+              <IconX className="size-4" aria-hidden="true" />
+            </Button>
+          </Close>
+        )}
       </Header>
       <div
-        className="min-h-0 overflow-y-auto px-4 py-4"
+        className={bodyClassName ?? "min-h-0 overflow-y-auto px-4 py-4"}
         data-testid={bodyTestId ?? "settings-dialog-body"}
       >
         {children}
@@ -110,6 +124,7 @@ function SettingsDialogLayout({
       {footer && (
         <div
           className="grid grid-cols-2 gap-2 border-t px-4 py-3 pb-[calc(0.75rem_+_env(safe-area-inset-bottom))] sm:flex sm:justify-end [&>button]:w-full sm:[&>button]:w-auto"
+          data-slot="dialog-footer"
           data-testid="settings-dialog-footer"
         >
           {footer}
@@ -188,9 +203,13 @@ export function SettingsDialog({
   onSubmit,
   contentTestId,
   bodyTestId,
+  bodyClassName,
+  hideCloseButton,
+  disableClose,
   getReturnFocus,
   onCloseAutoFocus,
   contentProps,
+  onSurfaceKeyDown,
   children,
 }: SettingsDialogProps) {
   const { t } = useTranslation();
@@ -207,6 +226,9 @@ export function SettingsDialog({
       onSubmit={onSubmit}
       closeLabel={t("common:close")}
       bodyTestId={bodyTestId}
+      bodyClassName={bodyClassName}
+      hideCloseButton={hideCloseButton}
+      disableClose={disableClose}
       mobile={isMobile}
     >
       {children}
@@ -237,6 +259,7 @@ export function SettingsDialog({
         onOpenAutoFocus={handleOpenAutoFocus}
         onCloseAutoFocus={handleCloseAutoFocus}
         className={`grid max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto_auto] gap-0 overflow-hidden p-0 ${widthClass}`}
+        onKeyDown={onSurfaceKeyDown}
         {...contentProps}
         data-testid={contentTestId ?? "settings-dialog-content"}
         toastOutlet={false}

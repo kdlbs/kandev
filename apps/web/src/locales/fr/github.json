@@ -745,5 +745,10 @@
   "review": "Examiner",
   "openOnGithub": "Ouvrir sur GitHub",
   "prActions": "Actions de la pull request",
-  "showDetails": "Afficher les détails"
+  "showDetails": "Afficher les détails",
+  "watchSaveFailed": "Impossible d'enregistrer le veilleur GitHub. Réessayez.",
+  "watchQueryRequired": "Saisissez une requête de recherche GitHub.",
+  "defaultQueriesCount_one": "{{count}} requête",
+  "defaultQueriesCount_many": "{{count}} requêtes",
+  "defaultQueriesCount_other": "{{count}} requêtes"
 }

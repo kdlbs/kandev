@@ -32,8 +32,8 @@ test.describe("mobile-secrets-copy-move", () => {
     await testPage.getByPlaceholder("Name (e.g. OpenAI Production Key)").fill(longName);
     await testPage.getByPlaceholder("Secret value").fill(GLOBAL_VALUE);
     await testPage
-      .getByTestId("settings-floating-save")
-      .getByRole("button", { name: "Save changes" })
+      .getByRole("dialog")
+      .getByRole("button", { name: "Add secret", exact: true })
       .click();
     await expect(testPage.getByText(longName, { exact: true })).toBeVisible();
 
@@ -42,11 +42,10 @@ test.describe("mobile-secrets-copy-move", () => {
     await testPage.getByRole("button", { name: "Add secret", exact: true }).click();
     await testPage.getByPlaceholder("Name (e.g. OpenAI Production Key)").fill(sourceName);
     await testPage.getByPlaceholder("Secret value").fill(WORKSPACE_VALUE);
-    const secretSave = testPage
-      .getByTestId("settings-floating-save")
-      .getByRole("button", { name: "Save changes" });
-    await expect(secretSave).toBeEnabled();
-    await secretSave.click();
+    await testPage
+      .getByRole("dialog")
+      .getByRole("button", { name: "Add secret", exact: true })
+      .click();
     await expect(testPage.getByText(sourceName, { exact: true })).toBeVisible();
 
     // Move it to General through the dialog's own controls.

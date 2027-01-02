@@ -2,14 +2,7 @@
 
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 
 type DeleteRepositoryDialogProps = {
   open: boolean;
@@ -35,13 +28,15 @@ export function DeleteRepositoryDialog({
     ? t("workspaces:deleteRepositoryActiveSessions", { count: activeSessionCount })
     : t("workspaces:deleteRepositoryConfirm");
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("workspaces:deleteRepositoryTitle")}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
+    <SettingsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="confirm"
+      title={t("workspaces:deleteRepositoryTitle")}
+      description={description}
+      contentTestId="delete-repository-dialog"
+      footer={
+        <>
           <Button
             type="button"
             variant="outline"
@@ -61,8 +56,10 @@ export function DeleteRepositoryDialog({
               {t("workspaces:deleteRepository")}
             </Button>
           )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <span className="sr-only" aria-hidden="true" />
+    </SettingsDialog>
   );
 }

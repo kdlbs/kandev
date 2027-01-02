@@ -182,5 +182,7 @@
   "workflowStep": "Passo do fluxo de trabalho",
   "workflowStepHelp": "Passo inicial das novas tarefas.",
   "workspaceHelp": "As tarefas criadas por esta vigilância vão para a área de trabalho selecionada.",
-  "yourLinearApiKeyIsInvalid": "A sua chave de API do Linear é inválida ou foi revogada. Volte a ligar para ver esta issue."
+  "yourLinearApiKeyIsInvalid": "A sua chave de API do Linear é inválida ou foi revogada. Volte a ligar para ver esta issue.",
+  "watchFilterRequired": "Introduza uma consulta de pesquisa ou escolha pelo menos um filtro.",
+  "watchSaveFailed": "Não foi possível guardar o observador Linear. Tente novamente."
 }

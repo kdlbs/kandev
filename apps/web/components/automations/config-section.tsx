@@ -148,7 +148,12 @@ function RepositoryAccess({
     update: (item: RepositorySelection) => RepositorySelection,
   ) => onChange(selections.map((item, index) => (rows[index]?.key === key ? update(item) : item)));
   return (
-    <div className="space-y-2 sm:col-span-2" data-credential-field="repositorySelections">
+    <div
+      id="automation-repositories"
+      tabIndex={-1}
+      className="space-y-2 sm:col-span-2"
+      data-credential-field="repositorySelections"
+    >
       <div>
         <h3 className="text-sm font-medium">{t("automations:repositoryModeTitle")}</h3>
         <p className="text-xs text-muted-foreground">
@@ -405,6 +410,7 @@ export function WorkflowField({
             ? t("automations:selectWorkflowRequired")
             : t("automations:selectWorkflowOptional")
         }
+        triggerId="automation-workflow"
       />
       {required ? (
         <p className="text-xs text-muted-foreground">{t("automations:normalTaskWorkflowHelp")}</p>

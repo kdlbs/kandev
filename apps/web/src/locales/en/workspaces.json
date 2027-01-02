@@ -328,5 +328,6 @@
   "profileSlotUnavailable": "Unavailable credential",
   "profileSlotUnbound": "Not configured",
   "profileSlotChangeLimit": "Save at most 200 credential changes at once. Undo some changes before saving.",
-  "profileSlotRefreshFailed": "Credentials saved, but the latest view could not be loaded. Reload to refresh it."
+  "profileSlotRefreshFailed": "Credentials saved, but the latest view could not be loaded. Reload to refresh it.",
+  "resourceSummary": "{{label}} {{value}}"
 }

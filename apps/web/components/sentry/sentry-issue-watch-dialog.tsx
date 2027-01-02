@@ -1,19 +1,13 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
-import { Button } from "@kandev/ui/button";
+import { useId, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { Separator } from "@kandev/ui/separator";
 import { Switch } from "@kandev/ui/switch";
 import { Label } from "@kandev/ui/label";
 import { Input } from "@kandev/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { WatchDialogActions } from "@/components/settings/watch-dialog-actions";
+import { SettingsFieldError, SettingsOperationError } from "@/components/settings/settings-error";
 import { IconInfoCircle } from "@tabler/icons-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useAppStore } from "@/components/state-provider";
@@ -35,7 +29,6 @@ import { SelectField, FilterFields, type FormSetter } from "./sentry-issue-watch
 import {
   type FormState,
   parseMaxInflightTasks,
-  isWatchFormReady,
   buildWatchPayload,
   formStateFromWatch,
   makeEmptyForm,
@@ -47,7 +40,6 @@ import type {
   UpdateSentryIssueWatchRequest,
 } from "@/lib/types/sentry";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 
 type Props = {
   open: boolean;
@@ -60,6 +52,7 @@ type Props = {
     workspaceId: string,
     req: UpdateSentryIssueWatchRequest,
   ) => Promise<unknown>;
+  onStaleError?: (error: unknown) => void;
 };
 
 function useFormData(workspaceId: string) {
@@ -108,8 +101,17 @@ function PlaceholdersHelp({ placeholders }: { placeholders: ScriptPlaceholder[] 
   );
 }
 
-function PromptField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function PromptField({
+  value,
+  onChange,
+  error,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  error?: string;
+}) {
   const { t } = useTranslation();
+  const errorId = useId();
   // Memoized because ScriptEditor keys its completion-provider registration on
   // `placeholders` identity. This used to be a module-scope const, so it was
   // stable for free; now that it is built from `t`, a fresh array on every
@@ -137,6 +139,7 @@ function PromptField({ value, onChange }: { value: string; onChange: (v: string)
           </p>
         }
       />
+      {error && <SettingsFieldError id={errorId}>{error}</SettingsFieldError>}
     </div>
   );
 }
@@ -145,10 +148,12 @@ function WorkspacePicker({
   value,
   onChange,
   disabled,
+  error,
 }: {
   value: string;
   onChange: (v: string) => void;
   disabled?: boolean;
+  error?: string;
 }) {
   const { t } = useTranslation();
   const workspaces = useAppStore((s) => s.workspaces.items);
@@ -161,6 +166,7 @@ function WorkspacePicker({
       placeholder={t("sentry:selectWorkspace")}
       items={workspaces.map((w) => ({ id: w.id, label: w.name }))}
       disabled={disabled}
+      error={error}
     />
   );
 }
@@ -203,11 +209,13 @@ function InstancePicker({
   value,
   onChange,
   disabled,
+  error,
 }: {
   instances: SentryConfig[];
   value: string;
   onChange: (v: string) => void;
   disabled?: boolean;
+  error?: string;
 }) {
   const { t } = useTranslation();
   const noInstances = instances.length === 0;
@@ -220,11 +228,22 @@ function InstancePicker({
       placeholder={noInstances ? t("sentry:noInstancesInWorkspace") : t("sentry:selectAnInstance")}
       items={instances.map((i) => ({ id: i.id, label: i.name }))}
       disabled={disabled || noInstances}
+      error={error}
     />
   );
 }
 
-function AutomationFields({ form, setForm }: { form: FormState; setForm: FormSetter }) {
+type WatchErrors = { workflow?: string; workflowStep?: string };
+
+function AutomationFields({
+  form,
+  setForm,
+  errors,
+}: {
+  form: FormState;
+  setForm: FormSetter;
+  errors: WatchErrors;
+}) {
   const { t } = useTranslation();
   const { workflows, agentProfiles, dynamicRoutingEnabled, allExecutorProfiles } = useFormData(
     form.workspaceId,
@@ -240,6 +259,7 @@ function AutomationFields({ form, setForm }: { form: FormState; setForm: FormSet
           onChange={(v) => setForm((p) => ({ ...p, workflowId: v, workflowStepId: "" }))}
           placeholder={t("sentry:selectWorkflow")}
           items={workflows.map((w) => ({ id: w.id, label: w.name }))}
+          error={errors.workflow}
         />
         <SelectField
           label={t("sentry:workflowStep")}
@@ -249,6 +269,7 @@ function AutomationFields({ form, setForm }: { form: FormState; setForm: FormSet
           placeholder={stepPlaceholder(form.workflowId, stepsLoading, steps.length)}
           items={steps.map((s) => ({ id: s.id, label: s.name }))}
           disabled={!form.workflowId || stepsLoading || steps.length === 0}
+          error={errors.workflowStep}
         />
       </div>
       <WatcherRepositoryFields
@@ -318,13 +339,6 @@ function SettingsFields({ form, setForm }: { form: FormState; setForm: FormSette
   );
 }
 
-// `t` is threaded in rather than read from a hook: this is a plain function, so
-// a literal here would be invisible to the JSX-only guard.
-function savingLabel(t: TFunction, saving: boolean, isEdit: boolean): string {
-  if (saving) return t("sentry:saving");
-  return isEdit ? t("sentry:update") : t("sentry:create");
-}
-
 // useWatchOrgs loads the org list for the org dropdown and auto-selects the
 // sole org on a fresh create (with one choice there is nothing to pick).
 function useWatchOrgs(
@@ -378,12 +392,110 @@ export function SentryIssueWatchDialog(props: Props) {
   );
 }
 
-function WatchDialogOpening({ open, onOpenChange, watch, workspaceId, onCreate, onUpdate }: Props) {
-  const { t } = useTranslation();
-  const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState<FormState>(() =>
-    watch ? formStateFromWatch(watch) : makeEmptyForm(workspaceId ?? ""),
+function fieldError(attempted: boolean, valid: boolean, t: (key: string) => string, key: string) {
+  return attempted && !valid ? t(key) : undefined;
+}
+
+function sentryWatchErrors(
+  form: FormState,
+  watch: SentryIssueWatch | null,
+  attempted: boolean,
+  t: (key: string) => string,
+) {
+  return {
+    workspace: fieldError(attempted, Boolean(form.workspaceId), t, "common:watchSelectWorkspace"),
+    instance: fieldError(
+      attempted,
+      Boolean(watch || form.sentryInstanceId),
+      t,
+      "sentry:watchSelectInstance",
+    ),
+    org: fieldError(attempted, Boolean(form.orgSlug.trim()), t, "sentry:watchSelectOrganization"),
+    projects: fieldError(
+      attempted,
+      form.projectSlugs.length > 0,
+      t,
+      "sentry:watchSelectAtLeastOneProject",
+    ),
+    workflow: fieldError(attempted, Boolean(form.workflowId), t, "common:watchSelectWorkflow"),
+    workflowStep: fieldError(
+      attempted,
+      Boolean(form.workflowStepId),
+      t,
+      "common:watchSelectWorkflowStep",
+    ),
+    prompt: fieldError(attempted, Boolean(form.prompt.trim()), t, "common:watchEnterPrompt"),
+  };
+}
+
+function sentryWatchInvalid(form: FormState, watch: SentryIssueWatch | null) {
+  const pollInterval = Number(form.pollInterval);
+  return (
+    !form.workspaceId ||
+    (!watch && !form.sentryInstanceId) ||
+    !form.orgSlug.trim() ||
+    form.projectSlugs.length === 0 ||
+    !form.workflowId ||
+    !form.workflowStepId ||
+    !form.prompt.trim() ||
+    parseMaxInflightTasks(form.maxInflightTasks) === "invalid" ||
+    !Number.isInteger(pollInterval) ||
+    pollInterval < 60 ||
+    pollInterval > 3600
   );
+}
+
+function SentryWatchFields({
+  form,
+  updateForm,
+  errors,
+  instances,
+  orgs,
+  watch,
+  workspaceLocked,
+}: {
+  form: FormState;
+  updateForm: FormSetter;
+  errors: ReturnType<typeof sentryWatchErrors>;
+  instances: SentryConfig[];
+  orgs: string[];
+  watch: SentryIssueWatch | null;
+  workspaceLocked: boolean;
+}) {
+  return (
+    <div className="space-y-5">
+      <WorkspacePicker
+        value={form.workspaceId}
+        onChange={(v) => updateForm((p) => clearWorkspaceScopedForm(p, v))}
+        disabled={workspaceLocked}
+        error={errors.workspace}
+      />
+      <InstancePicker
+        instances={instances}
+        value={form.sentryInstanceId}
+        onChange={(v) =>
+          updateForm((p) => ({ ...p, sentryInstanceId: v, orgSlug: "", projectSlugs: [] }))
+        }
+        disabled={!!watch}
+        error={errors.instance}
+      />
+      <Separator />
+      <FilterFields form={form} setForm={updateForm} orgs={orgs} errors={errors} />
+      <Separator />
+      <AutomationFields form={form} setForm={updateForm} errors={errors} />
+      <Separator />
+      <PromptField
+        value={form.prompt}
+        onChange={(v) => updateForm((p) => ({ ...p, prompt: v }))}
+        error={errors.prompt}
+      />
+      <Separator />
+      <SettingsFields form={form} setForm={updateForm} />
+    </div>
+  );
+}
+
+function useLiveRef() {
   const live = useRef(false);
   useLayoutEffect(() => {
     live.current = true;
@@ -391,6 +503,24 @@ function WatchDialogOpening({ open, onOpenChange, watch, workspaceId, onCreate, 
       live.current = false;
     };
   }, []);
+  return live;
+}
+
+function WatchDialogOpening({
+  open,
+  onOpenChange,
+  watch,
+  workspaceId,
+  onCreate,
+  onUpdate,
+  onStaleError,
+}: Props) {
+  const { t } = useTranslation();
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState<FormState>(() =>
+    watch ? formStateFromWatch(watch) : makeEmptyForm(workspaceId ?? ""),
+  );
+  const live = useLiveRef();
   const changeOpen = useCallback(
     (nextOpen: boolean) => {
       if (!nextOpen) live.current = false;
@@ -402,14 +532,23 @@ function WatchDialogOpening({ open, onOpenChange, watch, workspaceId, onCreate, 
   const instances = useWorkspaceInstances(open, form.workspaceId, !!watch, setForm);
   const orgs = useWatchOrgs(open, form.workspaceId, form.sentryInstanceId, !!watch, setForm);
 
+  const [attempted, setAttempted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const updateForm = useCallback<FormSetter>(
+    (action) => {
+      setError(null);
+      setForm(action);
+    },
+    [setForm],
+  );
   const workspaceLocked = true;
-
-  const canSave = isWatchFormReady(form, { requiresInstance: !watch });
+  const errors = sentryWatchErrors(form, watch, attempted, t);
 
   const handleSave = useCallback(async () => {
     const maxInflight = parseMaxInflightTasks(form.maxInflightTasks);
     if (maxInflight === "invalid" || !live.current) return;
     setSaving(true);
+    setError(null);
     try {
       const payload = buildWatchPayload(form, maxInflight);
       if (watch) {
@@ -422,57 +561,49 @@ function WatchDialogOpening({ open, onOpenChange, watch, workspaceId, onCreate, 
         });
       }
       if (live.current) changeOpen(false);
-    } catch {
-      // Error surfaced by caller's toast.
+    } catch (cause) {
+      if (live.current)
+        setError(cause instanceof Error ? cause.message : t("sentry:watchSaveFailed"));
+      else onStaleError?.(cause);
     } finally {
       if (live.current) setSaving(false);
     }
-  }, [form, watch, onCreate, onUpdate, changeOpen]);
+  }, [changeOpen, form, onCreate, onStaleError, onUpdate, t, watch]);
+  const submit = () => {
+    setAttempted(true);
+    setError(null);
+    if (sentryWatchInvalid(form, watch)) return;
+    void handleSave();
+  };
 
   return (
-    <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent className="w-full max-w-full sm:w-[800px] sm:max-w-none max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>
-            {watch ? t("sentry:editSentryWatcher") : t("sentry:createSentryWatcher")}
-          </DialogTitle>
-          <DialogDescription>{t("sentry:watchDialogDescription")}</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-5">
-          <WorkspacePicker
-            value={form.workspaceId}
-            onChange={(v) => setForm((p) => clearWorkspaceScopedForm(p, v))}
-            disabled={workspaceLocked}
-          />
-          <InstancePicker
-            instances={instances}
-            value={form.sentryInstanceId}
-            onChange={(v) =>
-              setForm((p) => ({ ...p, sentryInstanceId: v, orgSlug: "", projectSlugs: [] }))
-            }
-            disabled={!!watch}
-          />
-          <Separator />
-          <FilterFields form={form} setForm={setForm} orgs={orgs} />
-          <Separator />
-          <AutomationFields form={form} setForm={setForm} />
-          <Separator />
-          <PromptField
-            value={form.prompt}
-            onChange={(v) => setForm((p) => ({ ...p, prompt: v }))}
-          />
-          <Separator />
-          <SettingsFields form={form} setForm={setForm} />
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => changeOpen(false)} className="cursor-pointer">
-            {t("common:cancel")}
-          </Button>
-          <Button onClick={handleSave} disabled={saving || !canSave} className="cursor-pointer">
-            {savingLabel(t, saving, !!watch)}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open={open}
+      onOpenChange={changeOpen}
+      size="wide"
+      title={watch ? t("sentry:editSentryWatcher") : t("sentry:createSentryWatcher")}
+      description={t("sentry:watchDialogDescription")}
+      contentTestId="sentry-issue-watch-dialog"
+      error={error ? <SettingsOperationError title={error} /> : undefined}
+      footer={
+        <WatchDialogActions
+          onCancel={() => changeOpen(false)}
+          onSubmit={submit}
+          saving={saving}
+          submitLabel={watch ? t("sentry:update") : t("sentry:create")}
+          savingLabel={t("sentry:saving")}
+        />
+      }
+    >
+      <SentryWatchFields
+        form={form}
+        updateForm={updateForm}
+        errors={errors}
+        instances={instances}
+        orgs={orgs}
+        watch={watch}
+        workspaceLocked={workspaceLocked}
+      />
+    </SettingsDialog>
   );
 }

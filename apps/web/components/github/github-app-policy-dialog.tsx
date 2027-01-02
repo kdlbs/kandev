@@ -1,15 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { IconShieldCheck } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { useTranslation } from "react-i18next";
 
 export const githubAppPermissions: Record<string, "read" | "write"> = {
@@ -39,19 +33,26 @@ export function GitHubAppPolicyDialog({
   events?: string[];
 }) {
   const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button variant="outline" className="cursor-pointer">
-          <IconShieldCheck className="mr-2 h-4 w-4" />
-          {t("github:reviewPermissions")}
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="flex max-h-[80dvh] flex-col overflow-hidden sm:max-w-lg">
-        <DialogHeader className="shrink-0">
-          <DialogTitle>{t("github:requiredGithubAppPolicy")}</DialogTitle>
-          <DialogDescription>{t("github:anImportedAppMustHaveAt")}</DialogDescription>
-        </DialogHeader>
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        className="cursor-pointer"
+        onClick={() => setOpen(true)}
+      >
+        <IconShieldCheck className="mr-2 h-4 w-4" />
+        {t("github:reviewPermissions")}
+      </Button>
+      <SettingsDialog
+        open={open}
+        onOpenChange={setOpen}
+        size="form"
+        title={t("github:requiredGithubAppPolicy")}
+        description={t("github:anImportedAppMustHaveAt")}
+        contentTestId="github-app-policy-dialog"
+      >
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain">
           <section>
             <h3 className="mb-2 text-sm font-medium">{t("github:repositoryPermissions")}</h3>
@@ -80,7 +81,7 @@ export function GitHubAppPolicyDialog({
             </div>
           </section>
         </div>
-      </DialogContent>
-    </Dialog>
+      </SettingsDialog>
+    </>
   );
 }

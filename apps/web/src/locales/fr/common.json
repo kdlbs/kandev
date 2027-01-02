@@ -608,5 +608,9 @@
   "offlineTitle": "Impossible de joindre Kandev",
   "offlineDescription": "Vérifiez que Kandev est en cours d'exécution et que votre réseau fonctionne. Cette page réessaiera automatiquement.",
   "offlineRetry": "Réessayer maintenant",
-  "go": "Aller"
+  "go": "Aller",
+  "watchSelectWorkspace": "Sélectionnez un espace de travail.",
+  "watchSelectWorkflow": "Sélectionnez un flux de travail.",
+  "watchSelectWorkflowStep": "Sélectionnez une étape du flux de travail.",
+  "watchEnterPrompt": "Saisissez une invite de tâche."
 }

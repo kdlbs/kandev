@@ -27,11 +27,10 @@ test.describe("Mobile repository secrets", () => {
       .getByPlaceholder("Name (e.g. OpenAI Production Key)")
       .fill("E2E Mobile Workspace Secret");
     await testPage.getByPlaceholder("Secret value").fill(WORKSPACE_VALUE);
-    const secretSave = testPage
-      .getByTestId("settings-floating-save")
-      .getByRole("button", { name: "Save changes" });
-    await expect(secretSave).toBeEnabled();
-    await secretSave.click();
+    await testPage
+      .getByRole("dialog")
+      .getByRole("button", { name: "Add secret", exact: true })
+      .click();
     await expect(testPage.getByText("E2E Mobile Workspace Secret", { exact: true })).toBeVisible();
     await expect(testPage.locator("body")).not.toContainText(WORKSPACE_VALUE);
 

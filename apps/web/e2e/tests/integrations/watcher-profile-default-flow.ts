@@ -10,14 +10,10 @@ export async function assertWatcherAgentProfileResetsToStepDefault(testPage: Pag
   await settings.goto();
 
   await testPage.getByRole("button", { name: /new watcher/i }).click();
-  const dialog = testPage.getByRole("dialog");
+  const dialog = testPage.getByTestId("linear-issue-watch-dialog");
   await expect(dialog).toBeVisible();
 
-  // Scope to the Agent Profile field; the label text is unique within the form.
-  const agentTrigger = dialog
-    .locator("div.space-y-1\\.5")
-    .filter({ hasText: "Agent Profile" })
-    .getByRole("combobox");
+  const agentTrigger = dialog.getByTestId("linear-issue-watch-agent-profile");
 
   // The select defaults to the sentinel option.
   await expect(agentTrigger).toContainText("(use step default)");

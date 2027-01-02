@@ -1177,7 +1177,7 @@
   "builtinMcp.owner": "これらのネイティブツールパッケージは Kandev が管理して注入します。ワークスペースのサーバーレコードとは別です。",
   "builtinMcp.required": "必須",
   "builtinMcp.coreRequired": "コアはタスクのライフサイクル、計画、質問、連携に必要です。削除できません。",
-  "builtinMcp.configurationFixed": "設定チャットには常にコアと設定が付与されます。タスクポリシーではこの固定構成を変更できません。",
+  "builtinMcp.configurationFixed": "構成チャットは常に Core と Configuration を受け取ります。通常のタスクは、タスクが明示的に選択した場合にのみ Configuration を使用できます。",
   "builtinMcp.configurationAuthority": "このパッケージは共有の Kandev 設定とリソースを変更できます。各操作には通常の権限が引き続き必要です。",
   "builtinMcp.ineligible": "この会話タイプでは、このパッケージを使用できません。",
   "builtinMcp.taskChoice": "このタスクの選択",
@@ -1215,8 +1215,8 @@
   "builtinMcp.walkthroughUnavailable": "このプロセスではウォークスルーを使用できません。",
   "builtinMcp.walkthroughRecovery": "MCP の接続とカスタマイズを開いてパッケージを確認してください。タスクの選択を変更した後は、新しいプロセスを起動してください。更新して受け入れ状況を確認できます。",
   "builtinMcp.walkthroughReady": "ウォークスルーを使用できます。もう一度リクエストしてください。",
-  "builtinMcp.choices.blocked": "禁止",
-  "builtinMcp.choices.available": "タスクでの明示的な選択を許可",
+  "builtinMcp.choices.blocked": "オフ",
+  "builtinMcp.choices.available": "タスクで選択したとき",
   "builtinMcp.choices.default": "既定でオン",
   "builtinMcp.choices.inherit": "ワークスペースポリシーを継承",
   "builtinMcp.choices.on": "オン",
@@ -1874,5 +1874,7 @@
   "utilityDeleteAgent": "{{name}}を削除",
   "utilityLoadFailed": "ユーティリティエージェントを読み込めませんでした。",
   "utilityRefreshFailed": "ユーティリティエージェントを更新できませんでした。",
-  "installation": "インストール"
+  "installation": "インストール",
+  "aSecretValueIsRequired": "シークレット値が必要です。",
+  "secretCreateFailed": "シークレットを作成できませんでした。もう一度お試しください。"
 }

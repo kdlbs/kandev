@@ -63,10 +63,6 @@ export function AutomationsListPage({ workspaceId }: AutomationsListPageProps) {
     try {
       await remove(id);
       setAutomationToDelete(null);
-    } catch (error) {
-      toast.error(t("automations:failedToDeleteAutomation"), {
-        description: error instanceof Error ? error.message : t("common:requestFailed"),
-      });
     } finally {
       setDeletingAutomationId(null);
     }

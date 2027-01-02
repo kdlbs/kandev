@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StateProvider } from "@/components/state-provider";
 import { ToastProvider } from "@/components/toast-provider";
@@ -110,9 +110,9 @@ async function submitCreation() {
   fireEvent.change(screen.getByPlaceholderText("Secret value"), {
     target: { value: "synthetic-workspace-input" },
   });
-  const save = screen.getByRole("button", { name: "Save changes" });
-  await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false));
-  fireEvent.click(save);
+  fireEvent.click(
+    within(screen.getByTestId("secret-create-dialog")).getByRole("button", { name: "Add secret" }),
+  );
   await screen.findByTestId(`secret-row-${saved.id}`);
   expectSavedRow();
 }

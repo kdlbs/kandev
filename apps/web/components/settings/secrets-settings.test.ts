@@ -501,7 +501,7 @@ describe("org default-policy update payloads", () => {
   });
 });
 
-it("blocks an open Shared secret draft after revocation and retains Cancel", async () => {
+it("blocks an open Shared secret dialog after revocation and retains Cancel", async () => {
   mocks.authMode = "enabled";
   const props = { scope: "workspace" as const, workspaceId: "workspace", initialItems: [] };
   const view = render(createElement(SecretsSettings, props));
@@ -510,12 +510,11 @@ it("blocks an open Shared secret draft after revocation and retains Cancel", asy
   const value = screen.getByPlaceholderText("Secret value");
   fireEvent.change(name, { target: { value: "Shared draft" } });
   fireEvent.change(value, { target: { value: "private-draft" } });
-  expect(mocks.page?.canSave).toBe(true);
   mocks.authority = false;
   view.rerender(createElement(SecretsSettings, props));
   expect(name).toHaveProperty("disabled", true);
+  expect(value).toHaveProperty("disabled", true);
   expect(value).toHaveProperty("value", "private-draft");
-  expect(mocks.page?.canSave).toBe(false);
   expect(createSecret).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.queryByPlaceholderText("Secret value")).toBeNull();

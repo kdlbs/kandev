@@ -234,5 +234,7 @@
   "clearViewAsDefault": "Retirer {{name}} comme vue par défaut",
   "defaultViewDeleteFailed": "Impossible de supprimer la vue Jira enregistrée. Réessayez.",
   "defaultViewSaveFailed": "Impossible d'enregistrer la vue Jira par défaut. Réessayez.",
-  "setViewAsDefault": "Définir {{name}} comme vue par défaut"
+  "setViewAsDefault": "Définir {{name}} comme vue par défaut",
+  "watchJqlRequired": "Saisissez une requête JQL.",
+  "watchSaveFailed": "Impossible d'enregistrer le veilleur Jira. Réessayez."
 }

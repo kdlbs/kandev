@@ -386,5 +386,19 @@
   "presetCreated": "我创建的",
   "presetReviewRequested": "请求我评审",
   "replacementTokenRequiredForHost": "请输入新 GitLab 主机的个人访问令牌。",
-  "mrActions": "合并请求操作"
+  "mrActions": "合并请求操作",
+  "watchPollIntervalInvalid": "请输入 60 到 3600 秒之间的轮询间隔。",
+  "watchMaxInflightInvalid": "请输入大于等于 1 的整数，或留空。",
+  "icon": "图标",
+  "hint": "提示",
+  "editPrompt": "编辑提示词",
+  "hidePrompt": "隐藏提示词",
+  "presetIconCode": "代码",
+  "presetIconEye": "眼睛",
+  "presetIconSearch": "搜索",
+  "presetIconMessage": "消息",
+  "presetIconTool": "工具",
+  "presetIconBug": "缺陷",
+  "presetIconSparkle": "星光",
+  "presetIconCheck": "检查"
 }

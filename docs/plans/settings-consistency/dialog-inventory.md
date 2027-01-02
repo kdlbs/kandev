@@ -121,7 +121,7 @@ Correct a size when its content shows that another step fits, and record the rea
 | `components/settings/workflow-card-dialogs.tsx` | form |
 | `components/settings/workflow-cycle-diagnostic.tsx` | wide |
 | `components/settings/workflow-export-dialog.tsx` | wide |
-| `components/settings/workflow-sync-dialog.tsx` | form |
+| `components/settings/workflow-sync-dialog.tsx` | form (kept off the shared shell: it morphs in place through `MobileConfirmationHost` for the remove confirmation and owns enter-to-confirm behavior across that state) |
 | `components/settings/workspace-canvases-page.tsx` | confirm |
 | `components/settings/workspaces/mcp-assignment-chooser.tsx` | form |
 | `components/settings/workspaces/mcp-marketplace.tsx` | wide |

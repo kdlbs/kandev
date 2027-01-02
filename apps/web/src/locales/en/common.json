@@ -587,5 +587,9 @@
   "conversationSearch_title": "Command Palette",
   "offlineTitle": "Cannot reach Kandev",
   "offlineDescription": "Check that Kandev is running and your network is up. This page will retry by itself.",
-  "offlineRetry": "Try now"
+  "offlineRetry": "Try now",
+  "watchSelectWorkspace": "Select a workspace.",
+  "watchSelectWorkflow": "Select a workflow.",
+  "watchSelectWorkflowStep": "Select a workflow step.",
+  "watchEnterPrompt": "Enter a task prompt."
 }

@@ -1,18 +1,12 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
-import { Button } from "@kandev/ui/button";
+import { useId, useState, useEffect, useCallback, useMemo } from "react";
 import { Switch } from "@kandev/ui/switch";
 import { Label } from "@kandev/ui/label";
 import { Input } from "@kandev/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { WatchDialogActions } from "@/components/settings/watch-dialog-actions";
+import { SettingsFieldError, SettingsOperationError } from "@/components/settings/settings-error";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { Textarea } from "@kandev/ui/textarea";
 import { IconInfoCircle } from "@tabler/icons-react";
@@ -39,7 +33,6 @@ import type {
   CleanupPolicy,
 } from "@/lib/types/github";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import {
   ISSUE_CLEANUP_POLICY_OPTIONS,
   cleanupPolicyDescription,
@@ -171,18 +164,27 @@ function PlaceholdersHelp() {
   );
 }
 
+type WatchErrors = {
+  workspace?: string;
+  workflow?: string;
+  workflowStep?: string;
+  prompt?: string;
+};
+
 function IssueWatchFormFields({
   form,
   setForm,
   workspaceLocked,
   onAllReposChange,
   onSelectedReposChange,
+  errors,
 }: {
   form: FormState;
   setForm: React.Dispatch<React.SetStateAction<FormState>>;
   workspaceLocked: boolean;
   onAllReposChange: (checked: boolean) => void;
   onSelectedReposChange: (repos: RepoFilter[]) => void;
+  errors: WatchErrors;
 }) {
   return (
     <div className="space-y-5">
@@ -199,6 +201,7 @@ function IssueWatchFormFields({
           }))
         }
         disabled={workspaceLocked}
+        error={errors.workspace}
       />
       <IssueFilterFields
         form={form}
@@ -206,7 +209,7 @@ function IssueWatchFormFields({
         onAllReposChange={onAllReposChange}
         onSelectedReposChange={onSelectedReposChange}
       />
-      <IssueAutomationFields form={form} setForm={setForm} />
+      <IssueAutomationFields form={form} setForm={setForm} errors={errors} />
       <IssueSettingsFields form={form} setForm={setForm} />
     </div>
   );
@@ -267,9 +270,11 @@ function IssueFilterFields({
 function IssueAutomationFields({
   form,
   setForm,
+  errors,
 }: {
   form: FormState;
   setForm: React.Dispatch<React.SetStateAction<FormState>>;
+  errors: WatchErrors;
 }) {
   const { t } = useTranslation();
   const { workflows, agentProfiles, dynamicRoutingEnabled, allExecutorProfiles } = useWatchFormData(
@@ -290,6 +295,7 @@ function IssueAutomationFields({
           onChange={(v) => setForm((prev) => ({ ...prev, workflowId: v, workflowStepId: "" }))}
           placeholder={t("github:selectWorkflow")}
           items={workflows.map((w) => ({ id: w.id, label: w.name }))}
+          error={errors.workflow}
         />
         <SelectField
           label={t("github:workflowStep")}
@@ -299,6 +305,7 @@ function IssueAutomationFields({
           placeholder={stepPlaceholder(form.workflowId, stepsLoading, workflowSteps.length)}
           items={workflowSteps.map((s) => ({ id: s.id, label: s.name }))}
           disabled={!form.workflowId || stepsLoading || workflowSteps.length === 0}
+          error={errors.workflowStep}
         />
       </div>
       <div className="grid grid-cols-2 gap-4">
@@ -347,6 +354,7 @@ function IssueAutomationFields({
             </p>
           }
         />
+        {errors.prompt && <SettingsFieldError>{errors.prompt}</SettingsFieldError>}
       </div>
     </>
   );
@@ -404,9 +412,34 @@ function parseLabels(labelsStr: string): string[] {
     .filter((l) => l.length > 0);
 }
 
-// Plain function, so `t` is threaded in — the guard never inspects return values.
-function getSaveLabel(t: TFunction, watch: IssueWatch | null | undefined): string {
-  return watch ? t("github:update") : t("github:create");
+function issueWatchErrors(form: FormState, attempted: boolean, t: (key: string) => string) {
+  return {
+    workspace: attempted && !form.workspaceId ? t("common:watchSelectWorkspace") : undefined,
+    workflow: attempted && !form.workflowId ? t("common:watchSelectWorkflow") : undefined,
+    workflowStep:
+      attempted && !form.workflowStepId ? t("common:watchSelectWorkflowStep") : undefined,
+    prompt: attempted && !form.prompt.trim() ? t("common:watchEnterPrompt") : undefined,
+  };
+}
+
+function issueWatchInvalid(form: FormState) {
+  return !form.workspaceId || !form.workflowId || !form.workflowStepId || !form.prompt.trim();
+}
+
+function issueWatchPayload(form: FormState) {
+  return {
+    workflow_id: form.workflowId,
+    workflow_step_id: form.workflowStepId,
+    repos: form.allRepos ? [] : form.selectedRepos,
+    agent_profile_id: form.agentProfileId,
+    executor_profile_id: form.executorProfileId,
+    prompt: form.prompt,
+    labels: parseLabels(form.labels),
+    custom_query: form.customQuery,
+    enabled: form.enabled,
+    poll_interval_seconds: form.pollInterval,
+    cleanup_policy: form.cleanupPolicy,
+  };
 }
 
 export function IssueWatchDialog({
@@ -420,6 +453,8 @@ export function IssueWatchDialog({
   const { t } = useTranslation();
   const activeWorkspaceId = useAppStore((s) => s.workspaces.activeId);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [attempted, setAttempted] = useState(false);
   const [form, setForm] = useState<FormState>(() => makeDefaultForm(workspaceId ?? ""));
 
   useEffect(() => {
@@ -428,7 +463,13 @@ export function IssueWatchDialog({
     } else {
       setForm(makeDefaultForm(workspaceId ?? activeWorkspaceId ?? ""));
     }
+    setError(null);
+    setAttempted(false);
   }, [watch, open, workspaceId, activeWorkspaceId]);
+  const updateForm = useCallback<React.Dispatch<React.SetStateAction<FormState>>>((action) => {
+    setError(null);
+    setForm(action);
+  }, []);
 
   const workspaceLocked = !!watch || !!workspaceId;
 
@@ -444,68 +485,61 @@ export function IssueWatchDialog({
     }));
   }, []);
 
+  const errors = issueWatchErrors(form, attempted, t);
+
   const handleSave = useCallback(async () => {
     setSaving(true);
+    setError(null);
     try {
-      const repos = form.allRepos ? [] : form.selectedRepos;
-      const payload = {
-        workflow_id: form.workflowId,
-        workflow_step_id: form.workflowStepId,
-        repos,
-        agent_profile_id: form.agentProfileId,
-        executor_profile_id: form.executorProfileId,
-        prompt: form.prompt,
-        labels: parseLabels(form.labels),
-        custom_query: form.customQuery,
-        enabled: form.enabled,
-        poll_interval_seconds: form.pollInterval,
-        cleanup_policy: form.cleanupPolicy,
-      };
+      const payload = issueWatchPayload(form);
       if (watch) {
         await onUpdate(watch.id, payload);
       } else {
         await onCreate({ ...payload, workspace_id: form.workspaceId });
       }
       onOpenChange(false);
-    } catch {
-      // Error handled by caller
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("github:watchSaveFailed"));
     } finally {
       setSaving(false);
     }
-  }, [form, watch, onCreate, onUpdate, onOpenChange]);
+  }, [form, watch, onCreate, onUpdate, onOpenChange, t]);
 
-  const canSave =
-    !!form.workspaceId &&
-    !!form.workflowId &&
-    !!form.workflowStepId &&
-    form.prompt.trim().length > 0;
+  const submit = () => {
+    setAttempted(true);
+    setError(null);
+    if (issueWatchInvalid(form)) return;
+    void handleSave();
+  };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-full max-w-full sm:w-[900px] sm:max-w-none max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>
-            {watch ? t("github:editIssueWatch") : t("github:createIssueWatch")}
-          </DialogTitle>
-          <DialogDescription>{t("github:automaticallyCreateTasksWhenNewGithub")}</DialogDescription>
-        </DialogHeader>
-        <IssueWatchFormFields
-          form={form}
-          setForm={setForm}
-          workspaceLocked={workspaceLocked}
-          onAllReposChange={handleAllReposChange}
-          onSelectedReposChange={handleSelectedReposChange}
+    <SettingsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="wide"
+      title={watch ? t("github:editIssueWatch") : t("github:createIssueWatch")}
+      description={t("github:automaticallyCreateTasksWhenNewGithub")}
+      contentTestId="github-issue-watch-dialog"
+      error={error ? <SettingsOperationError title={error} /> : undefined}
+      footer={
+        <WatchDialogActions
+          onCancel={() => onOpenChange(false)}
+          onSubmit={submit}
+          saving={saving}
+          submitLabel={watch ? t("github:update") : t("github:create")}
+          savingLabel={t("github:saving")}
         />
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} className="cursor-pointer">
-            {t("common:cancel")}
-          </Button>
-          <Button onClick={handleSave} disabled={saving || !canSave} className="cursor-pointer">
-            {saving ? t("github:saving") : getSaveLabel(t, watch)}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      }
+    >
+      <IssueWatchFormFields
+        form={form}
+        setForm={updateForm}
+        workspaceLocked={workspaceLocked}
+        onAllReposChange={handleAllReposChange}
+        onSelectedReposChange={handleSelectedReposChange}
+        errors={errors}
+      />
+    </SettingsDialog>
   );
 }
 
@@ -519,17 +553,25 @@ function SelectField(props: {
   placeholder: string;
   items: SelectFieldItem[];
   disabled?: boolean;
+  error?: string;
 }) {
+  const id = useId();
+  const errorId = `${id}-error`;
   return (
     <div className="space-y-1.5">
-      <Label>{props.label}</Label>
+      <Label htmlFor={id}>{props.label}</Label>
       {props.description && <p className="text-xs text-muted-foreground">{props.description}</p>}
       <Select
         value={props.value || undefined}
         onValueChange={props.onChange}
         disabled={props.disabled}
       >
-        <SelectTrigger className="cursor-pointer">
+        <SelectTrigger
+          id={id}
+          className="cursor-pointer"
+          aria-invalid={Boolean(props.error)}
+          aria-describedby={props.error ? errorId : undefined}
+        >
           <SelectValue placeholder={props.placeholder} />
         </SelectTrigger>
         <SelectContent>
@@ -547,6 +589,7 @@ function SelectField(props: {
           ))}
         </SelectContent>
       </Select>
+      {props.error && <SettingsFieldError id={errorId}>{props.error}</SettingsFieldError>}
     </div>
   );
 }
@@ -555,10 +598,12 @@ function WorkspacePicker({
   value,
   onChange,
   disabled,
+  error,
 }: {
   value: string;
   onChange: (v: string) => void;
   disabled?: boolean;
+  error?: string;
 }) {
   const { t } = useTranslation();
   const workspaces = useAppStore((s) => s.workspaces.items);
@@ -571,6 +616,7 @@ function WorkspacePicker({
       placeholder={t("github:selectWorkspace")}
       items={workspaces.map((w) => ({ id: w.id, label: w.name }))}
       disabled={disabled}
+      error={error}
     />
   );
 }

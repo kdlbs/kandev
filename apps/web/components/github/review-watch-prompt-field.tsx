@@ -4,6 +4,7 @@ import { IconInfoCircle } from "@tabler/icons-react";
 import { Label } from "@kandev/ui/label";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kandev/ui/tooltip";
 import { SettingsPromptEditor } from "@/components/settings/settings-prompt-editor";
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { reviewWatchPlaceholders } from "@/components/github/review-watch-placeholders";
 import { Trans, useTranslation } from "react-i18next";
 import { useMemo } from "react";
@@ -49,9 +50,11 @@ function PlaceholdersHelp() {
 export function ReviewWatchPromptField({
   value,
   onChange,
+  error,
 }: {
   value: string;
   onChange: (v: string) => void;
+  error?: string;
 }) {
   const { t } = useTranslation();
   const placeholders = useMemo(() => reviewWatchPlaceholders(t), [t]);
@@ -87,6 +90,7 @@ export function ReviewWatchPromptField({
           </p>
         }
       />
+      {error && <SettingsFieldError>{error}</SettingsFieldError>}
     </div>
   );
 }

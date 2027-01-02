@@ -102,26 +102,16 @@ function useReviewActions(
   const create = useCallback(
     async (request: Parameters<ReviewWatches["create"]>[0]) => {
       setError("");
-      try {
-        await watches.create(request);
-        toast({ description: t("gitlab:reviewWatchCreated"), variant: "success" });
-      } catch (error) {
-        setError(errorMessage(error, t("gitlab:reviewWatchCreationFailed")));
-        throw error;
-      }
+      await watches.create(request);
+      toast({ description: t("gitlab:reviewWatchCreated"), variant: "success" });
     },
     [setError, t, toast, watches],
   );
   const update = useCallback(
     async (id: string, request: Parameters<ReviewWatches["update"]>[1]) => {
       setError("");
-      try {
-        await watches.update(id, request, workspaceId);
-        toast({ description: t("gitlab:reviewWatchUpdated"), variant: "success" });
-      } catch (error) {
-        setError(errorMessage(error, t("gitlab:reviewWatchUpdateFailed")));
-        throw error;
-      }
+      await watches.update(id, request, workspaceId);
+      toast({ description: t("gitlab:reviewWatchUpdated"), variant: "success" });
     },
     [setError, t, toast, watches, workspaceId],
   );
@@ -135,6 +125,7 @@ function ReviewDialogs(props: {
   editing: ReviewWatch | null;
   deleting: ReviewWatch | null;
   setDeleting: (watch: ReviewWatch | null) => void;
+  setError: (message: string) => void;
   actions: ReturnType<typeof useReviewActions>;
 }) {
   const { t } = useTranslation();
@@ -147,6 +138,9 @@ function ReviewDialogs(props: {
         workspaceId={props.workspaceId}
         onCreate={props.actions.create}
         onUpdate={props.actions.update}
+        onStaleError={(error) =>
+          props.setError(errorMessage(error, t("gitlab:reviewWatchUpdateFailed")))
+        }
       />
       {props.actions.reset.resetting && (
         <ResetWatchDialog
@@ -240,6 +234,7 @@ function ReviewWatchSettings({ workspaceId }: { workspaceId: string }) {
         editing={editing}
         deleting={deleting}
         setDeleting={setDeleting}
+        setError={setActionError}
         actions={actions}
       />
     </SettingsSection>
@@ -302,26 +297,16 @@ function useIssueActions(
   const create = useCallback(
     async (request: Parameters<IssueWatches["create"]>[0]) => {
       setError("");
-      try {
-        await watches.create(request);
-        toast({ description: t("gitlab:issueWatchCreated"), variant: "success" });
-      } catch (error) {
-        setError(errorMessage(error, t("gitlab:issueWatchCreationFailed")));
-        throw error;
-      }
+      await watches.create(request);
+      toast({ description: t("gitlab:issueWatchCreated"), variant: "success" });
     },
     [setError, t, toast, watches],
   );
   const update = useCallback(
     async (id: string, request: Parameters<IssueWatches["update"]>[1]) => {
       setError("");
-      try {
-        await watches.update(id, request, workspaceId);
-        toast({ description: t("gitlab:issueWatchUpdated"), variant: "success" });
-      } catch (error) {
-        setError(errorMessage(error, t("gitlab:issueWatchUpdateFailed")));
-        throw error;
-      }
+      await watches.update(id, request, workspaceId);
+      toast({ description: t("gitlab:issueWatchUpdated"), variant: "success" });
     },
     [setError, t, toast, watches, workspaceId],
   );
@@ -335,6 +320,7 @@ function IssueDialogs(props: {
   editing: IssueWatch | null;
   deleting: IssueWatch | null;
   setDeleting: (watch: IssueWatch | null) => void;
+  setError: (message: string) => void;
   actions: ReturnType<typeof useIssueActions>;
 }) {
   const { t } = useTranslation();
@@ -347,6 +333,9 @@ function IssueDialogs(props: {
         workspaceId={props.workspaceId}
         onCreate={props.actions.create}
         onUpdate={props.actions.update}
+        onStaleError={(error) =>
+          props.setError(errorMessage(error, t("gitlab:issueWatchUpdateFailed")))
+        }
       />
       {props.actions.reset.resetting && (
         <ResetWatchDialog
@@ -440,6 +429,7 @@ function IssueWatchSettings({ workspaceId }: { workspaceId: string }) {
         editing={editing}
         deleting={deleting}
         setDeleting={setDeleting}
+        setError={setActionError}
         actions={actions}
       />
     </SettingsSection>

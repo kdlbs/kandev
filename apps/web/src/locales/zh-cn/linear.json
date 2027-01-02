@@ -182,5 +182,7 @@
   "workflowStep": "工作流步骤",
   "workflowStepHelp": "新任务的初始步骤。",
   "workspaceHelp": "此监控创建的任务会进入所选工作区。",
-  "yourLinearApiKeyIsInvalid": "你的 Linear API 密钥无效或已吊销。请重新连接以查看此议题。"
+  "yourLinearApiKeyIsInvalid": "你的 Linear API 密钥无效或已吊销。请重新连接以查看此议题。",
+  "watchFilterRequired": "请输入搜索查询或至少选择一个筛选条件。",
+  "watchSaveFailed": "无法保存 Linear 监视器。请重试。"
 }

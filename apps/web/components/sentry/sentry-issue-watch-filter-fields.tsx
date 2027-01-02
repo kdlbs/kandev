@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useId, useState, useEffect, useCallback, useMemo } from "react";
 import { Label } from "@kandev/ui/label";
 import { Input } from "@kandev/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
@@ -19,6 +19,7 @@ import {
 import type { SentryLevel, SentryProject, SentryStatus } from "@/lib/types/sentry";
 import { useTranslation } from "react-i18next";
 import { resolveOptionLabel } from "@/lib/i18n/option-label";
+import { SettingsFieldError } from "@/components/settings/settings-error";
 
 export type FormSetter = React.Dispatch<React.SetStateAction<FormState>>;
 
@@ -69,17 +70,25 @@ export function SelectField(props: {
   placeholder: string;
   items: { id: string; label: string }[];
   disabled?: boolean;
+  error?: string;
 }) {
+  const id = useId();
+  const errorId = `${id}-error`;
   return (
     <div className="space-y-1.5">
-      <Label>{props.label}</Label>
+      <Label htmlFor={id}>{props.label}</Label>
       {props.description && <p className="text-xs text-muted-foreground">{props.description}</p>}
       <Select
         value={props.value || undefined}
         onValueChange={props.onChange}
         disabled={props.disabled}
       >
-        <SelectTrigger className="cursor-pointer">
+        <SelectTrigger
+          id={id}
+          className="cursor-pointer"
+          aria-invalid={Boolean(props.error)}
+          aria-describedby={props.error ? errorId : undefined}
+        >
           <SelectValue placeholder={props.placeholder} />
         </SelectTrigger>
         <SelectContent>
@@ -90,6 +99,7 @@ export function SelectField(props: {
           ))}
         </SelectContent>
       </Select>
+      {props.error && <SettingsFieldError id={errorId}>{props.error}</SettingsFieldError>}
     </div>
   );
 }
@@ -102,7 +112,9 @@ function ProjectMultiSelectField(props: {
   placeholder: string;
   items: { id: string; label: string }[];
   disabled?: boolean;
+  error?: string;
 }) {
+  const errorId = useId();
   return (
     <div className="space-y-1.5">
       <Label>{props.label}</Label>
@@ -114,6 +126,7 @@ function ProjectMultiSelectField(props: {
         placeholder={props.placeholder}
         disabled={props.disabled}
       />
+      {props.error && <SettingsFieldError id={errorId}>{props.error}</SettingsFieldError>}
     </div>
   );
 }
@@ -123,11 +136,13 @@ function OrgProjectRow({
   setForm,
   projects,
   orgs,
+  errors,
 }: {
   form: FormState;
   setForm: FormSetter;
   projects: SentryProject[];
   orgs: string[];
+  errors: { org?: string; projects?: string };
 }) {
   const { t } = useTranslation();
   const onOrgChange = (v: string) =>
@@ -150,6 +165,7 @@ function OrgProjectRow({
         }
         items={orgItems}
         disabled={orgItems.length === 0}
+        error={errors.org}
       />
       <ProjectMultiSelectField
         label={t("sentry:projectSlug")}
@@ -161,6 +177,7 @@ function OrgProjectRow({
         }
         items={projectItems}
         disabled={projectItems.length === 0}
+        error={errors.projects}
       />
     </div>
   );
@@ -170,10 +187,12 @@ export function FilterFields({
   form,
   setForm,
   orgs,
+  errors = {},
 }: {
   form: FormState;
   setForm: FormSetter;
   orgs: string[];
+  errors?: { org?: string; projects?: string };
 }) {
   const { t } = useTranslation();
   const projects = useSentryProjects(form.workspaceId, form.sentryInstanceId, form.orgSlug);
@@ -199,7 +218,13 @@ export function FilterFields({
   );
   return (
     <>
-      <OrgProjectRow form={form} setForm={setForm} projects={projects} orgs={orgs} />
+      <OrgProjectRow
+        form={form}
+        setForm={setForm}
+        projects={projects}
+        orgs={orgs}
+        errors={errors}
+      />
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-1.5">
           <Label>{t("sentry:environment")}</Label>

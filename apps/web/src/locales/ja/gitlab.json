@@ -386,5 +386,19 @@
   "presetCreated": "作成日",
   "presetReviewRequested": "レビュー依頼済み",
   "replacementTokenRequiredForHost": "新しいGitLabホストのパーソナルアクセストークンを入力してください。",
-  "mrActions": "マージリクエストの操作"
+  "mrActions": "マージリクエストの操作",
+  "watchPollIntervalInvalid": "ポーリング間隔を 60〜3600 秒で入力してください。",
+  "watchMaxInflightInvalid": "1 以上の整数を入力するか、空欄にしてください。",
+  "icon": "アイコン",
+  "hint": "ヒント",
+  "editPrompt": "プロンプトを編集",
+  "hidePrompt": "プロンプトを隠す",
+  "presetIconCode": "コード",
+  "presetIconEye": "目",
+  "presetIconSearch": "検索",
+  "presetIconMessage": "メッセージ",
+  "presetIconTool": "ツール",
+  "presetIconBug": "バグ",
+  "presetIconSparkle": "スパークル",
+  "presetIconCheck": "チェック"
 }

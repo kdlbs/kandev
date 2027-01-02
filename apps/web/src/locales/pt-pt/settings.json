@@ -1177,7 +1177,7 @@
   "builtinMcp.owner": "O Kandev gere e injeta estes pacotes de ferramentas nativas. São independentes dos registos de servidores da área de trabalho.",
   "builtinMcp.required": "Obrigatório",
   "builtinMcp.coreRequired": "O pacote Base é obrigatório para o ciclo de vida das tarefas, planos, perguntas e coordenação. Não pode ser removido.",
-  "builtinMcp.configurationFixed": "As conversas de configuração recebem sempre Base e Configuração. A política de tarefas não altera este conjunto fixo.",
+  "builtinMcp.configurationFixed": "As conversas de configuração recebem sempre Core e Configuration. As tarefas normais só podem usar Configuration quando uma tarefa o seleciona explicitamente.",
   "builtinMcp.configurationAuthority": "Este pacote pode alterar definições e recursos partilhados do Kandev. As permissões normais continuam a aplicar-se.",
   "builtinMcp.ineligible": "Este pacote não está disponível neste tipo de conversa.",
   "builtinMcp.taskChoice": "Escolha para esta tarefa",
@@ -1215,8 +1215,8 @@
   "builtinMcp.walkthroughUnavailable": "As explicações guiadas não estão disponíveis para este processo.",
   "builtinMcp.walkthroughRecovery": "Abra Ligações MCP e Personalizar para consultar o pacote. Após alterar as escolhas da tarefa, inicie um novo processo. Atualize para verificar a aceitação.",
   "builtinMcp.walkthroughReady": "As explicações guiadas estão disponíveis. Pode pedi-las novamente.",
-  "builtinMcp.choices.blocked": "Bloqueado",
-  "builtinMcp.choices.available": "Permitir seleção explícita na tarefa",
+  "builtinMcp.choices.blocked": "Desligado",
+  "builtinMcp.choices.available": "Quando uma tarefa o seleciona",
   "builtinMcp.choices.default": "Ligado por predefinição",
   "builtinMcp.choices.inherit": "Herdar política da área de trabalho",
   "builtinMcp.choices.on": "Ligado",
@@ -1876,5 +1876,7 @@
   "utilityDeleteAgent": "Eliminar {{name}}",
   "utilityLoadFailed": "Não foi possível carregar os agentes utilitários.",
   "utilityRefreshFailed": "Não foi possível atualizar os agentes utilitários.",
-  "installation": "Instalação"
+  "installation": "Instalação",
+  "aSecretValueIsRequired": "É necessário um valor de segredo.",
+  "secretCreateFailed": "Não foi possível criar o segredo. Tente novamente."
 }

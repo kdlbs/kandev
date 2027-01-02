@@ -138,8 +138,8 @@ export async function createSharedViaUI(
   await expect(page.getByRole("radio", { name: "Personal", exact: true })).toBeChecked();
   await clickOrTap(page.getByRole("radio", { name: "Shared", exact: true }), mobile);
   await confirmCollaboratorPolicy(page, mobile);
-  const save = page.getByRole("button", { name: "Save changes" });
-  await expect(save).toBeEnabled();
+  const dialog = page.getByRole("dialog");
+  const save = dialog.getByRole("button", { name: "Add secret", exact: true });
   const created = waitForHttp(page, "POST", /\/api\/v1\/secrets$/);
   await clickOrTap(save, mobile);
   await created;

@@ -227,5 +227,7 @@
   "clearViewAsDefault": "取消 {{name}} 的默认视图",
   "defaultViewDeleteFailed": "无法删除已保存的 Jira 视图。请重试。",
   "defaultViewSaveFailed": "无法保存 Jira 默认视图。请重试。",
-  "setViewAsDefault": "将 {{name}} 设为默认视图"
+  "setViewAsDefault": "将 {{name}} 设为默认视图",
+  "watchJqlRequired": "请输入 JQL 查询。",
+  "watchSaveFailed": "无法保存 Jira 监视器。请重试。"
 }

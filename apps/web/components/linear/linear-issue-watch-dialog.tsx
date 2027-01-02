@@ -1,17 +1,11 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
-import { Button } from "@kandev/ui/button";
+import { useId, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { Separator } from "@kandev/ui/separator";
 import { Label } from "@kandev/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { WatchDialogActions } from "@/components/settings/watch-dialog-actions";
+import { SettingsFieldError, SettingsOperationError } from "@/components/settings/settings-error";
 import { IconInfoCircle } from "@tabler/icons-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useAppStore } from "@/components/state-provider";
@@ -31,7 +25,8 @@ import {
   type FormState,
   buildWatchPayload,
   formStateFromWatch,
-  isWatchFormReady,
+  filterIsEmpty,
+  parseMaxInflightTasks,
   makeEmptyForm,
   switchWatchWorkspace,
 } from "./linear-issue-watch-form";
@@ -41,7 +36,6 @@ import type {
   UpdateLinearIssueWatchInput,
 } from "@/lib/types/linear";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 
 type Props = {
   open: boolean;
@@ -50,6 +44,7 @@ type Props = {
   workspaceId?: string;
   onCreate: (req: CreateLinearIssueWatchInput) => Promise<unknown>;
   onUpdate: (id: string, req: UpdateLinearIssueWatchInput) => Promise<unknown>;
+  onStaleError?: (error: unknown) => void;
 };
 
 function useFormData(workspaceId: string) {
@@ -95,8 +90,17 @@ function PlaceholdersHelp() {
   );
 }
 
-function PromptField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function PromptField({
+  value,
+  onChange,
+  error,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  error?: string;
+}) {
   const { t } = useTranslation();
+  const errorId = useId();
   // Memoized because `ScriptEditor` keys its Monaco completion-provider
   // registration on `placeholders` identity. This used to be a module-scope
   // const, so it was stable for free; now that it is built from `t`, a fresh
@@ -123,6 +127,7 @@ function PromptField({ value, onChange }: { value: string; onChange: (v: string)
           </p>
         }
       />
+      {error && <SettingsFieldError id={errorId}>{error}</SettingsFieldError>}
     </div>
   );
 }
@@ -131,10 +136,12 @@ function WorkspacePicker({
   value,
   onChange,
   disabled,
+  error,
 }: {
   value: string;
   onChange: (v: string) => void;
   disabled?: boolean;
+  error?: string;
 }) {
   const { t } = useTranslation();
   const workspaces = useAppStore((s) => s.workspaces.items);
@@ -147,16 +154,21 @@ function WorkspacePicker({
       placeholder={t("linear:selectWorkspace")}
       items={workspaces.map((w) => ({ id: w.id, label: w.name }))}
       disabled={disabled}
+      error={error}
     />
   );
 }
 
+type WatchErrors = { workflow?: string; workflowStep?: string };
+
 function AutomationFields({
   form,
   setForm,
+  errors,
 }: {
   form: FormState;
   setForm: React.Dispatch<React.SetStateAction<FormState>>;
+  errors: WatchErrors;
 }) {
   const { t } = useTranslation();
   const stepDefaultLabel = t("common:useStepDefaultOption");
@@ -174,6 +186,7 @@ function AutomationFields({
           onChange={(v) => setForm((p) => ({ ...p, workflowId: v, workflowStepId: "" }))}
           placeholder={t("linear:selectWorkflow")}
           items={workflows.map((w) => ({ id: w.id, label: w.name }))}
+          error={errors.workflow}
         />
         <SelectField
           label={t("linear:workflowStep")}
@@ -183,6 +196,7 @@ function AutomationFields({
           placeholder={stepPlaceholder(form.workflowId, stepsLoading, steps.length)}
           items={steps.map((s) => ({ id: s.id, label: s.name }))}
           disabled={!form.workflowId || stepsLoading || steps.length === 0}
+          error={errors.workflowStep}
         />
       </div>
       <WatcherRepositoryFields
@@ -220,11 +234,6 @@ function AutomationFields({
       </div>
     </>
   );
-}
-
-function savingLabel(t: TFunction, saving: boolean, isEdit: boolean): string {
-  if (saving) return t("linear:saving");
-  return isEdit ? t("linear:update") : t("linear:create");
 }
 
 export function LinearIssueWatchDialog(props: Props) {
@@ -282,6 +291,28 @@ function useWatchOpening({
   return { form, setForm, saving, setSaving, live, submission, changeOpen, changeWorkspace };
 }
 
+function linearWatchErrors(form: FormState, attempted: boolean, t: (key: string) => string) {
+  return {
+    workspace: attempted && !form.workspaceId ? t("common:watchSelectWorkspace") : undefined,
+    workflow: attempted && !form.workflowId ? t("common:watchSelectWorkflow") : undefined,
+    workflowStep:
+      attempted && !form.workflowStepId ? t("common:watchSelectWorkflowStep") : undefined,
+    prompt: attempted && !form.prompt.trim() ? t("common:watchEnterPrompt") : undefined,
+    filter: attempted && filterIsEmpty(form) ? t("linear:watchFilterRequired") : undefined,
+  };
+}
+
+function linearWatchInvalid(form: FormState) {
+  return (
+    !form.workspaceId ||
+    !form.workflowId ||
+    !form.workflowStepId ||
+    !form.prompt.trim() ||
+    filterIsEmpty(form) ||
+    parseMaxInflightTasks(form.maxInflightTasks) === "invalid"
+  );
+}
+
 function WatchDialogOpening({
   open,
   onOpenChange,
@@ -289,14 +320,24 @@ function WatchDialogOpening({
   workspaceId,
   onCreate,
   onUpdate,
+  onStaleError,
   defaultWorkspaceId,
 }: Props & { defaultWorkspaceId: string }) {
   const { t } = useTranslation();
   const { form, setForm, saving, setSaving, live, submission, changeOpen, changeWorkspace } =
     useWatchOpening({ watch, workspaceId, defaultWorkspaceId, onOpenChange });
 
+  const [attempted, setAttempted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const updateForm = useCallback<React.Dispatch<React.SetStateAction<FormState>>>(
+    (action) => {
+      setError(null);
+      setForm(action);
+    },
+    [setForm],
+  );
   const workspaceLocked = !!watch || !!workspaceId;
-  const canSave = isWatchFormReady(form);
+  const errors = linearWatchErrors(form, attempted, t);
 
   const handleSave = useCallback(async () => {
     const payload = buildWatchPayload(form);
@@ -304,6 +345,7 @@ function WatchDialogOpening({
     const owner = Symbol();
     submission.current = owner;
     setSaving(true);
+    setError(null);
     try {
       if (watch) {
         await onUpdate(watch.id, payload);
@@ -311,56 +353,63 @@ function WatchDialogOpening({
         await onCreate({ ...payload, workspaceId: form.workspaceId });
       }
       if (live.current && submission.current === owner) changeOpen(false);
-    } catch {
-      // Error surfaced by caller's toast.
+    } catch (cause) {
+      if (live.current && submission.current === owner)
+        setError(cause instanceof Error ? cause.message : t("linear:watchSaveFailed"));
+      else onStaleError?.(cause);
     } finally {
       if (live.current && submission.current === owner) {
         submission.current = null;
         setSaving(false);
       }
     }
-  }, [form, watch, onCreate, onUpdate, changeOpen]);
+  }, [changeOpen, form, onCreate, onStaleError, onUpdate, t, watch]);
+  const submit = () => {
+    setAttempted(true);
+    setError(null);
+    if (linearWatchInvalid(form)) return;
+    void handleSave();
+  };
 
   return (
-    <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent className="w-full max-w-full sm:w-[800px] sm:max-w-none max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>
-            {watch ? t("linear:editLinearWatcher") : t("linear:createLinearWatcher")}
-          </DialogTitle>
-          <DialogDescription>{t("linear:watchDialogDescription")}</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-5">
-          <WorkspacePicker
-            value={form.workspaceId}
-            onChange={changeWorkspace}
-            disabled={workspaceLocked}
-          />
-          {/* Hairlines separate the five conceptual blocks (Destination /
-              Filter / Automation / Prompt / Settings). Each block answers a
-              different question, so a consistent rhythm helps users navigate
-              the form visually instead of reading it as one long stack. */}
-          <Separator />
-          <FilterFields form={form} setForm={setForm} />
-          <Separator />
-          <AutomationFields form={form} setForm={setForm} />
-          <Separator />
-          <PromptField
-            value={form.prompt}
-            onChange={(v) => setForm((p) => ({ ...p, prompt: v }))}
-          />
-          <Separator />
-          <SettingsFields form={form} setForm={setForm} />
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => changeOpen(false)} className="cursor-pointer">
-            {t("common:cancel")}
-          </Button>
-          <Button onClick={handleSave} disabled={saving || !canSave} className="cursor-pointer">
-            {savingLabel(t, saving, !!watch)}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open={open}
+      onOpenChange={changeOpen}
+      size="wide"
+      title={watch ? t("linear:editLinearWatcher") : t("linear:createLinearWatcher")}
+      description={t("linear:watchDialogDescription")}
+      contentTestId="linear-issue-watch-dialog"
+      error={error ? <SettingsOperationError title={error} /> : undefined}
+      footer={
+        <WatchDialogActions
+          onCancel={() => changeOpen(false)}
+          onSubmit={submit}
+          saving={saving}
+          submitLabel={watch ? t("linear:update") : t("linear:create")}
+          savingLabel={t("linear:saving")}
+        />
+      }
+    >
+      <div className="space-y-5">
+        <WorkspacePicker
+          value={form.workspaceId}
+          onChange={changeWorkspace}
+          disabled={workspaceLocked}
+          error={errors.workspace}
+        />
+        <Separator />
+        <FilterFields form={form} setForm={updateForm} filterError={errors.filter} />
+        <Separator />
+        <AutomationFields form={form} setForm={updateForm} errors={errors} />
+        <Separator />
+        <PromptField
+          value={form.prompt}
+          onChange={(v) => updateForm((p) => ({ ...p, prompt: v }))}
+          error={errors.prompt}
+        />
+        <Separator />
+        <SettingsFields form={form} setForm={updateForm} />
+      </div>
+    </SettingsDialog>
   );
 }
