@@ -17,7 +17,7 @@ import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useTaskRouteSessionHydrated } from "@/components/task/task-route-session-hydration";
 import { useEnsureTaskSession } from "@/hooks/domains/session/use-ensure-task-session";
 import { useExternalVcsFileLinkHydration } from "@/hooks/domains/workspace/use-external-vcs-file-link";
-import { linkToTaskOverview } from "@/lib/links";
+import { resolveHomeHref } from "@/lib/navigation/workspace-home";
 import {
   isTemporaryTaskNavigationError,
   readTaskNavigationIdentity,
@@ -219,7 +219,7 @@ export function TaskLoadErrorState({
           className="w-full max-w-xs px-3"
           data-testid="task-unavailable-overview-link"
         >
-          <Link href={linkToTaskOverview({ workspaceId: activeWorkspaceId ?? undefined })}>
+          <Link href={resolveHomeHref({ intent: "overview", workspaceId: activeWorkspaceId })}>
             {t("common:backToTaskOverview")}
           </Link>
         </Button>

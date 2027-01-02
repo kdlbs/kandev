@@ -1,41 +1,32 @@
-import { findMostRecentTaskForWorkspace, type RecentTaskEntry } from "./recent-tasks";
 import type { StartupPage } from "./types/http-user-settings";
-import { linkToTasks, linkToThreads } from "./links";
-import {
-  resolveHomeTaskListingRedirect,
-  type TaskListingView,
-} from "./task-listing/view-preference";
+import type { TaskListingView } from "./task-listing/view-preference";
+import { resolveHomeStartupListing } from "./navigation/workspace-home";
 
-type StartupTaskResolutionInput = {
-  startupPage: StartupPage;
-  workspaceId: string | undefined;
-  recentTasks: RecentTaskEntry[];
-  hasExplicitDestination: boolean;
-};
+export { resolveStartupTaskId } from "./navigation/workspace-home";
+
+export function readStartupHomeIntent(
+  searchParams: URLSearchParams,
+  initialTaskId?: string,
+  initialSessionId?: string,
+): "startup" | "overview" | "route-hint" {
+  if (
+    initialTaskId ||
+    initialSessionId ||
+    searchParams.get("taskId") ||
+    searchParams.get("sessionId") ||
+    searchParams.get("workflowId")
+  ) {
+    return "route-hint";
+  }
+  return searchParams.get("home") === "overview" ? "overview" : "startup";
+}
 
 export function isExplicitHomeDestination(
   searchParams: URLSearchParams,
   initialTaskId?: string,
   initialSessionId?: string,
 ): boolean {
-  return Boolean(
-    initialTaskId ||
-    initialSessionId ||
-    searchParams.get("taskId") ||
-    searchParams.get("sessionId") ||
-    searchParams.get("workflowId") ||
-    searchParams.get("home") === "overview",
-  );
-}
-
-export function resolveStartupTaskId({
-  startupPage,
-  workspaceId,
-  recentTasks,
-  hasExplicitDestination,
-}: StartupTaskResolutionInput): string | null {
-  if (startupPage !== "last_task" || hasExplicitDestination) return null;
-  return findMostRecentTaskForWorkspace(recentTasks, workspaceId)?.taskId ?? null;
+  return readStartupHomeIntent(searchParams, initialTaskId, initialSessionId) !== "startup";
 }
 
 export function resolveStartupListingRedirect({
@@ -53,19 +44,10 @@ export function resolveStartupListingRedirect({
   initialTaskId?: string;
   initialSessionId?: string;
 }): string | null {
-  if (
-    initialTaskId ||
-    initialSessionId ||
-    searchParams.get("taskId") ||
-    searchParams.get("sessionId") ||
-    searchParams.get("workflowId")
-  )
-    return null;
-  // Explicit overview skips the fixed default but still restores the remembered listing.
-  if (startupPage === "threads" && !isExplicitHomeDestination(searchParams)) {
-    return workspaceId ? linkToThreads(workspaceId) : null;
-  }
-  const routedView = resolveHomeTaskListingRedirect(preferredView, initialTaskId, initialSessionId);
-  if (routedView === "threads") return linkToThreads(workspaceId);
-  return routedView === "list" ? linkToTasks(workspaceId) : null;
+  return resolveHomeStartupListing({
+    startupPage,
+    preferredView,
+    workspaceId,
+    intent: readStartupHomeIntent(searchParams, initialTaskId, initialSessionId),
+  });
 }

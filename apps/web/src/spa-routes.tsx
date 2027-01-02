@@ -77,6 +77,7 @@ import {
   isIntegratedControlPath,
   isWorkspaceOverviewPath,
 } from "@/lib/navigation/integrated-control";
+import { resolveHomeRoute } from "@/lib/navigation/workspace-home";
 import { resolveTopLevelRoute } from "./spa-top-level-routes";
 const IntegratedControlPage = lazy(() =>
   import("@/components/integrated-control/integrated-control-page").then((mod) => ({
@@ -201,7 +202,7 @@ export function resolveSpaRoute(
     resolveCoordinatorRoute(normalized, options.coordinatorEnabled === true) ??
     resolveNestedRoute(normalized) ??
     resolvePluginRoute(normalized) ??
-    resolveKanbanRoute(searchParams)
+    resolveHomeRoute(readHomeRouteScope(searchParams))
   );
 }
 
@@ -328,9 +329,8 @@ function resolveNestedRoute(normalized: string): SpaRoute | null {
   return null;
 }
 
-function resolveKanbanRoute(searchParams: URLSearchParams): SpaRoute {
+function readHomeRouteScope(searchParams: URLSearchParams) {
   return {
-    kind: "kanban",
     workspaceId: searchParams.get("workspaceId") ?? undefined,
     workflowId: searchParams.get("workflowId") ?? undefined,
     taskId: searchParams.get("taskId") ?? undefined,

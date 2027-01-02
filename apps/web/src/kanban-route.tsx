@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { PageClient } from "@/app/page-client";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
-import { workspaceHomeHref } from "@/lib/navigation/workspace-home";
+import { resolveKanbanHomeRedirect, type HomeRouteScope } from "@/lib/navigation/workspace-home";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { resolveDesiredWorkflowId } from "@/lib/kanban/resolve-workflow";
 import { hasHydratedKanbanRouteState } from "@/lib/routing/kanban-route-hydration";
@@ -33,12 +33,7 @@ import { isOfficeWorkspace } from "@/lib/state/slices/workspace/selectors";
 import type { WorkspaceState } from "@/lib/state/slices/workspace/types";
 import { generateUUID } from "@/lib/utils";
 
-export type KanbanRouteSelection = {
-  workspaceId?: string;
-  workflowId?: string;
-  taskId?: string;
-  sessionId?: string;
-};
+export type KanbanRouteSelection = HomeRouteScope;
 
 /**
  * Honours an explicitly named workspace — route param, cookie, stored
@@ -81,10 +76,7 @@ function useKanbanWorkspaceMismatchRedirect(route: KanbanRouteSelection): string
   );
   const targetId = route.workspaceId ?? activeWorkspaceId;
   const targetWorkspace = workspaceItems.find((workspace) => workspace.id === targetId);
-  // With the feature off there is no Office surface to send anyone to, so an
-  // office workspace degrades to its kanban board instead.
-  const redirectHref =
-    officeEnabled && isOfficeWorkspace(targetWorkspace) ? workspaceHomeHref(targetWorkspace) : null;
+  const redirectHref = resolveKanbanHomeRedirect(targetWorkspace, officeEnabled);
 
   // eslint-disable-next-line max-lines-per-function -- bootstrap keeps its cancellation guard with its effect
   useEffect(() => {

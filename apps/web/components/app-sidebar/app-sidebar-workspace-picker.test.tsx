@@ -259,7 +259,8 @@ describe("AppSidebarWorkspacePicker — workspace select", () => {
     expect(navigationMock.push).toHaveBeenCalledWith("/office?workspaceId=w2");
   });
 
-  it("calls onActionComplete when selecting a different workspace", () => {
+  // @covers AC-UI-WORKSPACE-APPS-001.1
+  it("selects the workspace without opening Office when the runtime is unavailable", () => {
     const onActionComplete = vi.fn();
     storeState.features.office = false;
     render(<AppSidebarWorkspacePicker onActionComplete={onActionComplete} />);
@@ -267,6 +268,8 @@ describe("AppSidebarWorkspacePicker — workspace select", () => {
     fireEvent.click(screen.getByTestId(OFFICE_WORKSPACE_ITEM));
 
     expect(onActionComplete).toHaveBeenCalledOnce();
+    expect(storeState.setActiveWorkspace).toHaveBeenCalledWith("w2");
+    expect(navigationMock.push).not.toHaveBeenCalled();
   });
 
   it("navigates to the office workspace when the office feature is enabled", () => {

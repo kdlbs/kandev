@@ -33,7 +33,7 @@ import {
   IconSettings,
   IconTicket,
 } from "@tabler/icons-react";
-import { linkToTaskOverview, linkToTasks, linkToThreads } from "@/lib/links";
+import { linkToTasks, linkToThreads } from "@/lib/links";
 import { resolveHomeHref } from "./workspace-home";
 import { EVERYWHERE, MENU_AND_PALETTE, SIDEBAR_AND_MENU } from "./surface-policy";
 import type { Destination, NavContext } from "./types";
@@ -72,9 +72,7 @@ export const APP_DESTINATIONS: Destination[] = [
       id: "nav-home",
       labelKey: "common:commandGoToHome",
       keywordsKey: "common:commandGoToHomeKeywords",
-      // Existing startup choices retain the palette's workspace-less overview.
-      href: (ctx) =>
-        ctx.startupPage === "threads" ? homeDestinationHref(ctx) : linkToTaskOverview(),
+      href: (ctx) => resolveHomeHref({ ...ctx, intent: "palette" }),
     },
   },
   {

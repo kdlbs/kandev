@@ -23,7 +23,7 @@ export type { ParentCrumb } from "@/components/page-topbar-parent-crumb";
 import { AppStatusDrawerTrigger } from "@/components/app-status-bar/app-status-surface-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useTopbarPressure } from "@/hooks/use-topbar-pressure";
-import { linkToTaskOverview } from "@/lib/links";
+import { resolveHomeHref } from "@/lib/navigation/workspace-home";
 import { macTauriDragRegionProps } from "@/lib/desktop/window-chrome";
 
 /** The one bar height. Bespoke bars adopt this token instead of redeclaring it. */
@@ -666,7 +666,7 @@ export const PageTopbar = forwardRef<HTMLElement, PageTopbarProps>(function Page
           subtitle={subtitle}
           icon={icon}
           homeAffordance={homeAffordance}
-          homeHref={homeHref ?? linkToTaskOverview()}
+          homeHref={resolveHomeHref({ intent: "overview", returnHref: homeHref })}
           crumbsCollapsed={pressure.crumbsCollapsed}
         />
         {leftActions && (

@@ -25,7 +25,7 @@ import {
 import { TaskUnarchiveButton } from "@/components/task/task-unarchive-button";
 import { MRTaskLinkDialog, MRTopbarButton } from "@/components/gitlab/mr-topbar-button";
 import { PortForwardButton } from "@/components/task/port-forward-dialog";
-import { linkToTaskOverview } from "@/lib/links";
+import { resolveHomeHref } from "@/lib/navigation/workspace-home";
 import { PhoneTaskNavigation } from "./phone-task-navigation";
 import { WorkspaceCollaborationAction } from "@/components/task/workspace-collaboration-action";
 import { useWorkspaceCopilotLauncherSlotRegistration } from "@/hooks/domains/coordinator/workspace-copilot-context";
@@ -459,7 +459,7 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
           asChild
         >
           <Link
-            href={linkToTaskOverview({ workspaceId: props.workspaceId ?? undefined })}
+            href={resolveHomeHref({ intent: "overview", workspaceId: props.workspaceId })}
             aria-label={t("task:taskOverview")}
           >
             <IconArrowLeft className="h-4 w-4" />

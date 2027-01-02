@@ -22,7 +22,7 @@ import {
 } from "@/lib/api/domains/office-api";
 import type { WorkspaceState } from "@/lib/state/slices/workspace/types";
 import { isOfficeWorkspace } from "@/lib/state/slices/workspace/selectors";
-import { workspaceHomeHref } from "@/lib/navigation/workspace-home";
+import { resolveOfficeDeletionHomeHref } from "@/lib/navigation/workspace-home";
 import { useTranslation } from "react-i18next";
 
 type Workspace = WorkspaceState["items"][number];
@@ -36,7 +36,7 @@ export function resolvePostDeleteWorkspace(
 }
 
 export function postDeleteWorkspaceHref(workspace: Workspace | null): string {
-  return workspace ? workspaceHomeHref(workspace) : "/office/setup?mode=new";
+  return resolveOfficeDeletionHomeHref(workspace);
 }
 
 function SettingCard({ children }: { children: React.ReactNode }) {

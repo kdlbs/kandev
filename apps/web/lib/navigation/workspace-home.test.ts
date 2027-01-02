@@ -1,10 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { homeDestinationHref } from "./core-destinations";
+import { APP_DESTINATIONS, homeDestinationHref } from "./core-destinations";
 import { workspaceHomeHref } from "./workspace-home";
 import type { StartupPage } from "@/lib/types/http-user-settings";
 
+// @covers AC-UI-WORKSPACE-APPS-001.1
 // @covers AC-UI-TASK-LISTING-DISPLAY-PREFERENCES-003.4, 003.6, 003.7
-describe("Home destination", () => {
+describe("Home destination defaults", () => {
+  it.each<StartupPage>(["task_overview", "last_task", "threads"])(
+    "preserves the palette exception for %s",
+    (startupPage) => {
+      const home = APP_DESTINATIONS.find((destination) => destination.id === "home");
+      const href = home?.palette?.href;
+      if (typeof href !== "function") throw new Error("Missing palette Home href");
+      const workspaceId = "ws/2&x";
+      expect(href({ workspaceId, inOffice: false, startupPage })).toBe(
+        startupPage === "threads" ? "/threads?workspace=ws%2F2%26x" : "/?home=overview",
+      );
+      expect(href({ workspaceId, inOffice: true, startupPage })).toBe(
+        startupPage === "threads" ? "/office?workspaceId=ws%2F2%26x" : "/?home=overview",
+      );
+    },
+  );
+
   it.each<StartupPage>(["task_overview", "last_task", "threads"])(
     "preserves Office and no-workspace fallback for %s",
     (startupPage) => {
