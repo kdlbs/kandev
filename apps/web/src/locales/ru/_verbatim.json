@@ -1,0 +1,5 @@
+{
+  "agents:antigravityRuntimeCLI": "Antigravity CLI is the product name.",
+  "settings:ssoDomainExample": "The example uses the reserved domain names example.com and example.org.",
+  "settings:ssoCommaSeparatedPlaceholder": "These are example identity provider group IDs in the expected ASCII format."
+}
